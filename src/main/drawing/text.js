@@ -211,7 +211,8 @@ function style(samples) {
 function ticks(lo, hi, want = 5) {
   if (!(hi > lo)) hi = lo + (Math.abs(lo) || 1);
   const raw = (hi - lo) / want, mag = 10 ** Math.floor(Math.log10(raw));
-  const step = [1, 2, 2.5, 5, 10].map((k) => k * mag).find((s) => s >= raw * 0.999);
+  // Steps of two and a half are fine as 25 or 0.25, but "2.5, 7.5" beside counted things reads badly.
+  const step = [1, 2, 2.5, 5, 10].filter((k) => k !== 2.5 || mag !== 1).map((k) => k * mag).find((s) => s >= raw * 0.999);
   const from = Math.floor(lo / step + 1e-9) * step, out = [];
   for (let v = from; out.length < 40; v += step) {
     out.push(Number(v.toPrecision(12)));

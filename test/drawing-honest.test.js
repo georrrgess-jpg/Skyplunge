@@ -281,3 +281,10 @@ test('the shares on a pie add up to the whole: halves keep their half instead of
   assert.deepEqual(shares(['A: 1', 'B: 1', 'C: 1']), ['33%', '33%', '33%']);
   assert.deepEqual(shares(['A: 30', 'B: 50', 'C: 120']), ['15%', '25%', '60%']);
 });
+
+test('an axis over the months of a year counts in whole steps, not in "2.5" and "7.5"', () => {
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'].map((m, i) => `${m}: ${i + 1}`);
+  const texts = [...render('line Orders', months).svg.matchAll(/<text[^>]*>([^<]*)/g)].map((m) => m[1]);
+  assert.ok(!texts.some((x) => /^\d+\.5$/.test(x)), texts.join(' | '));
+  for (const x of ['0', '5', '10', '15']) assert.ok(texts.includes(x), `${x} in ${texts.join(' | ')}`);
+});
