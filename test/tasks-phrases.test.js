@@ -176,6 +176,10 @@ const NEW = [
   ['Could you please remind me to take out the trash tonight?', 'remind Take out the trash @ Today at 8 PM'],
   ['remind me to take out the trash every Tuesday night', 'remind Take out the trash @ Every Tuesday at 9 PM'],
   ['I need to remember to call the bank, can you remind me at 2?', 'remind Call the bank @ Today at 2 PM'],
+  ['remind me on the 15th of next month to renew my licence', 'remind Renew my licence @ Fri, Jan 15 at 9 AM'],
+  ['set a reminder for the last Friday of next month to do the payroll', 'remind Do the payroll @ Fri, Jan 29 at 9 AM'],
+  ['set an alarm for 20 minutes', 'remind Alarm @ Today at 10:37 AM'],
+  ['remind me in a bit to call back', 'remind Call back @ Today at 10:47 AM'],
   ['remind me at noon and again at 3 to drink water', 'remind Drink water @ Today at noon; remind Drink water @ Today at 3 PM'],
   ['remind me twice, at 2 and at 5, to take my pills', 'remind Take my pills @ Today at 2 PM; remind Take my pills @ Today at 5 PM'],
   ['remind me to feed the cat at 8 am, 1 pm and 6 pm', 'remind Feed the cat @ Tomorrow at 8 AM; remind Feed the cat @ Today at 1 PM; remind Feed the cat @ Today at 6 PM'],
@@ -470,6 +474,8 @@ const NOT_OURS = [
   'remind me when the download finishes',
   'remind me 10 minutes before my meeting',
   'remind me about this in an hour',
+  'remind me about this tomorrow',
+  "remind me at 2:45 for the 3 o'clock",
   'create a task to open this page every morning',
   'write an email to Dana that we meet every Friday at 9',
   'type every morning at 9 check my email',
@@ -910,6 +916,24 @@ test('ten minutes before the dentist: the calendar says when that is', async () 
   assert.equal(await none.say('remind me 10 minutes before my dentist appointment to leave'), null, 'no calendar');
 });
 
+test('a list for any day, and small words that put one off', async () => {
+  const b = bob();
+  await b.say('remind me on Friday at 3 to call Sam');
+  await b.say('remind me on Saturday at 10 to water the plants');
+  assert.match(await b.say('what reminders do I have for Friday'), /^One thing: call Sam/);
+  assert.match(await b.say('do I have anything due this weekend'), /^One thing: water the plants/);
+  assert.equal(await b.say('what do I have to do this evening'), 'Nothing for this evening.');
+  await b.say('wake me up at 7 tomorrow');
+  await b.say('wake me up at 8 tomorrow');
+  await b.say('remind me tomorrow at noon to water the plants');
+  assert.match(await b.say('change my alarm to 9'), /^Which one: “Wake up” tomorrow at \S+ AM or “Wake up” tomorrow at \S+ AM\?$/);
+  assert.match(await b.say('how many things are left on my list'), /^[A-Z][a-z]+ things: /);
+  assert.match(await b.say('remind me at like 6ish to leave'), /today at 6 PM to leave/);
+  assert.match(await b.say('push that back a bit'), /today at 6:15 PM/);
+  await b.say('remind me at 9 tonight and 9 tomorrow to take my antibiotics');
+  assert.equal(b.list.items.filter((x) => x.title === 'Take my antibiotics').length, 2);
+});
+
 test('what is done today, several at once, and one day off for what repeats', async () => {
   const b = bob();
   for (const t of ['add buy milk to my list', 'add call Sam to my list', 'add feed the cat to my list']) await b.say(t);
@@ -923,4 +947,7 @@ test('what is done today, several at once, and one day off for what repeats', as
   assert.equal(b.list.items.find((x) => /alarm/i.test(x.title)).when.type, 'week', 'the alarm stays as it was');
   assert.equal(await b.say('clear everything that is overdue'), 'Nothing. You’re up to date.');
   assert.match(await b.say('remind me when I unlock my computer to send the report'), /when you’re back/);
+  assert.match(await b.say('remind me the moment I unlock to check the oven'), /when you’re back/);
+  await b.say('remind me every weekday at 8:50 to join standup');
+  assert.match(await b.say('cancel the standup reminder for tomorrow'), /^Okay, next on Thursday at 8:50 AM/);
 });

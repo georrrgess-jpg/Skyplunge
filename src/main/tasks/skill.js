@@ -1,9 +1,10 @@
 'use strict';
 // Does what was understood, and says so in one short sentence.
 const { understand, mentions, perhaps, putOff, cut, FRESH_MS } = require('./phrases');
-const { pull, settle, shift, whenText, inline, spanText, repeats, list: listed, cap, dayKey, MINUTE } = require('./when');
+const { pull, settle, shift, whenText, inline, spanText, repeats, list: listed, cap, MINUTE } = require('./when');
 const { saved, savedAll, yours, lower, short, aloud, titleOf, isAlarm, money } = require('./words');
 const { kindOf } = require('./list');
+const { span } = require('../connect/days');
 
 const ASK_MS = 45000; // how long an answer to his question is an answer
 const BACK_MS = 10 * MINUTE; // how long "bring my tasks back" does
@@ -153,13 +154,14 @@ class TaskSkill {
   }
 
   names(ids) {
-    return listed(ids.map((id) => this.list.get(id)).filter(Boolean).map((t) => this.name(t)));
+    const all = ids.map((id) => this.list.get(id)).filter(Boolean), twice = new Set(all.map((t) => t.title.toLowerCase())).size < all.length;
+    return listed(all.map((t) => `${this.name(t)}${twice && t.when ? ` ${this.at(t.when)}` : ''}`)); // two alarms are told apart by their time
   }
 
   act(r) {
     if (r.many) {
       this.panel?.show(r.many);
-      return this.ask(`Which one: ${this.names(r.many.slice(0, 4)).replace(/ and (?=“[^“]*”$)/, ' or ')}?`, { ask: 'which', ids: r.many, intent: r });
+      return this.ask(`Which one: ${this.names(r.many.slice(0, 4)).replace(/ and (?=“[^“]*$)/, ' or ')}?`, { ask: 'which', ids: r.many, intent: r });
     }
     this.asked = null;
     return this.track(() => this[`do_${r.act}`](r));
@@ -487,12 +489,15 @@ class TaskSkill {
     this.look();
     this.panel?.open();
     const now = this.now();
+    // "This afternoon" is a part of today.
+    const part = { 'this morning': [0, 12], 'this afternoon': [12, 18], 'this evening': [17, 24], tonight: [17, 24] }[day], time = day && span(day, now); // { from, to }
+    if (part) Object.assign(time, { to: new Date(time.from).setHours(part[1], 0, 0, 0), from: new Date(time.from).setHours(part[0], 0, 0, 0), label: day });
     const on = (t) => {
       const next = this.list.next(t);
-      return next && dayKey(new Date(next)) === dayKey(new Date(day === 'tomorrow' ? new Date(now).setDate(new Date(now).getDate() + 1) : now));
+      return next && time && next >= time.from && next < time.to;
     };
     const all = this.list.open().filter((t) => t.on && (!kind || kindOf(t) === kind) && (!day || on(t) || (day === 'today' && kindOf(t) === 'todo')));
-    if (!all.length) return { answer: `${kind ? `No ${kind}s` : 'Nothing'}${day ? ` for ${day}` : kind ? ' set' : ' on your list'}.` };
+    if (!all.length) return { answer: `${kind ? `No ${kind}s` : 'Nothing'}${day ? ` for ${time?.label || day}` : kind ? ' set' : ' on your list'}.` };
     // What comes first in time is said first; things without a time keep the user's order.
     const soon = [...all].sort((a, b) => (this.list.next(a) ?? Infinity) - (this.list.next(b) ?? Infinity));
     const say = (t) => (kindOf(t) === 'timer' ? `your ${/timer$/i.test(t.title) ? t.title.toLowerCase() : `timer for “${t.title}”`}` : `${aloud(yours(lower(t.title)), 44)}${t.when ? ` ${this.at(t.when)}` : ''}`);

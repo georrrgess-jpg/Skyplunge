@@ -289,6 +289,8 @@ const PIECES = [
   [`${LEAD}(?:next )?${DAYNAME}(?: (?:${PART}))?(?: next week)?|next week(?: on)? ${DAYNAME}|(?:on |this |next )${DAYSHORT}`, weekday],
   [`${DAYSHORT}(?: ${PART})?`, weekday, 'terse'],
   ['(?:sometime )?next week', (s, o) => (o.date = 'nextweek')],
+  // "The 15th of next month", "the last Friday of this month"
+  [`(?:on |by |for )?(?:the )?(?:${ORDINAL}|last)(?: (?:day|${DAYNAME}))?(?: of|,)? (?:next|this|the coming|the next) month(?: ${PART})?`, inMonth],
   ['next month', (s, o) => (o.date = 'nextmonth')],
   [`(?:on |at |over )?(?:this|the|next) weekend`, (s, o) => (o.date = /next/.test(s) ? 'nextweekend' : 'weekend')],
   [`${LEAD}(?:the )?(?:${ORDINAL}|\\d{1,2})(?: of)? ${MONTHNAME}(?:,? \\d{4})?(?: ${PART})?`, calendarDay],
@@ -308,7 +310,8 @@ const PIECES = [
   [`(?:in|after|within) ${COUNT} (?:business|work(?:ing)?|week) ?days?|${COUNT} (?:business|work(?:ing)?) ?days? from (?:now|today)`, (s, o) => (o.rel = { work: toNumber(new RegExp(COUNT).exec(s.replace(/^(?:in|after|within) /, ''))[0]) })],
   [`in ${NUMBER}(?= to |$)`, (s, o) => { const n = toNumber(s.slice(3)); if (!(n >= 1 && n <= 90)) return false; o.rel = { ms: n * MINUTE }; }], // "in ten" is minutes
   [`(?:a|one|${NUMBER}) weeks? from (?:tomorrow|${DAYNAME})|${DAYNAME} week`, (s, o) => { weekday(s, o); o.addWeeks = /week$/.test(s) ? 1 : toNumber(s.split(' ')[0]); if (/tomorrow/.test(s)) o.date = 'tomorrow'; }],
-  ['(?:in )?a (?:bit|while|little while)|later (?:today|on)|later|some ?time(?: today| soon)?|soon', (s, o) => (o.vague = true)],
+  ['in a (?:little )?(?:bit|while)', (s, o) => { o.rel = { ms: 30 * MINUTE }; o.soft = true; }],
+  ['a (?:bit|while|little while)|later (?:today|on)|later|some ?time(?: today| soon)?|soon', (s, o) => (o.vague = true)],
   // --- again and again
   [`(?:every|each)(?: single)? day|every ?day|daily|once a day`, (s, o) => (o.rec = { unit: 'day', n: 1 })],
   [`(?:twice|${NUMBER} times) (?:a|per|every|each) day|twice daily`, (s, o) => {
@@ -340,7 +343,7 @@ const PIECES = [
   [`(?:between|from) ${LOOSE} (?:and|to|until|till) ${LOOSE}|(?:during|in) (?:work(?:ing)?|office|business) hours|during the (?:work ?)?day`, (s, o) => { const m = new RegExp(`(?:between|from) (${LOOSE}) (?:and|to|until|till) (${LOOSE})$`).exec(s); o.between = m ? [readClock(m[1]), readClock(m[2])] : [{ h: 9, m: 0, sure: true }, { h: 17, m: 0, sure: true }]; }],
   // --- with the PC
   ["(?:when(?:ever)?|every time|each time|as soon as|once) (?:(?:bob|you|windows|(?:the|my) (?:pc|computer|laptop)) (?:starts?(?: up)?|wakes?(?: up)?|boots?(?: up)?|turns? on|opens?|comes? on)|i (?:start|turn on|boot|boot up|open|log in to|log into|start up|log on to|switch on) (?:my |the )?(?:pc|computer|laptop)|i log (?:in|on))|(?:at|on) (?:start-?up|boot|log-?in|log ?on)", (s, o) => (o.start = true)],
-  ["(?:(?:as soon as|once|when(?:ever)?|next time|the next time|the moment) )(?:i(?:'m| am| get| come| return| sit down| go)(?: (?:back|again))*(?: (?:at|to|in|on|from|behind) (?:(?:my|the|this) )?(?:pc|computer|laptop|desk|office|home|lunch|(?:my |the )?(?:break|meeting|walk|gym|shop|store|work)))?|i(?:'m| am) home|i unlock (?:my |the )?(?:pc|computer|laptop|screen))", (s, o) => (/\b(?:back|again|return|computer|pc|laptop|screen|desk|home)\b/.test(s) ? void (o.back = true) : false)],
+  ["(?:(?:as soon as|once|when(?:ever)?|next time|the next time|the moment) )(?:i(?:'m| am| get| come| return| sit down| go)(?: (?:back|again))*(?: (?:at|to|in|on|from|behind) (?:(?:my|the|this) )?(?:pc|computer|laptop|desk|office|home|lunch|(?:my |the )?(?:break|meeting|walk|gym|shop|store|work)))?|i(?:'m| am) home|i unlock(?: (?:my |the |this )?(?:pc|computer|laptop|screen))?(?= to |$))", (s, o) => (/\b(?:back|again|return|computer|pc|laptop|screen|desk|home|unlock)\b/.test(s) ? void (o.back = true) : false)],
   ['just (?:this )?once|only once|one time(?: only)?', (s, o) => (o.once = true)],
 ];
 
@@ -395,6 +398,17 @@ function calendarDay(s, o) {
   o.md = [m, toOrdinal(d[0]) || Number(d[0]), y ? Number(y[1]) : undefined];
   if (o.md[1] < 1 || o.md[1] > 31) return false;
   if (/^(?:starting|beginning|from) /.test(s)) o.starting = true;
+  const part = new RegExp(`${PART}$`).exec(s);
+  if (part) o.part = part[0];
+}
+function inMonth(s, o, { now }) {
+  const d = new Date(now), first = new Date(d.getFullYear(), d.getMonth() + (/ this month/.test(` ${s}`) ? 0 : 1), 1), m = first.getMonth(), y = first.getFullYear();
+  const last = /\blast\b/.test(s), n = last ? 0 : toOrdinal(new RegExp(ORDINAL).exec(s)[0]), wd = new RegExp(`\\b${DAYNAME}\\b`).exec(s)?.[0], end = lastOf(y, m);
+  if (last && !wd && !/ day /.test(s)) return false;
+  let day = last ? end : n;
+  if (wd) day = last ? end - ((new Date(y, m, end).getDay() - dayIndex(wd) + 7) % 7) : 1 + ((dayIndex(wd) - first.getDay() + 7) % 7) + (n - 1) * 7;
+  if (day < 1 || day > end) return false;
+  o.md = [m, day, y];
   const part = new RegExp(`${PART}$`).exec(s);
   if (part) o.part = part[0];
 }
