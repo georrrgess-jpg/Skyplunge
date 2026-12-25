@@ -309,8 +309,9 @@ test('left alone he tires, and still hardly needs a picture', async (t) => {
   b.setState('ready');
   s.run(5 * 60);
   assert.ok(b.tired);
-  const frames = s.run(120);
-  assert.ok(frames > 20 && frames < 120 * 60 * 0.2, `${frames} of 7200`);
+  const minutes = 15; // what he does comes by chance, so two minutes may have more of it than most
+  const frames = s.run(minutes * 60);
+  assert.ok(frames > 20 && frames < minutes * 3600 * 0.2, `${frames} of ${minutes * 3600}`);
   b.level = 0.5;
   assert.ok(!b.tired, 'a voice, and he is there');
   b.level = 0;

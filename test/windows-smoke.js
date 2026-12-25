@@ -189,6 +189,17 @@ module.exports = async ({ app, settings, input, eyes, apps, uia, socket, agent, 
 
     // Double Escape, pressed the way a person would. It is the emergency stop, so once is not enough of a test.
     const { escape } = backend, slowest = [], misses = [];
+    let log = () => {};
+    const steps = ['still', 'connected', 'takeStock', 'inFront', 'sees', 'settle', 'turn', 'prove', 'ownUp'].filter((k) => typeof agent[k] === 'function');
+    for (const k of steps) {
+      const real = agent[k];
+      agent[k] = function (...a) {
+        log(`+${k}`);
+        const r = real.apply(this, a);
+        if (r?.then) r.then(() => log(`-${k}`), (e) => log(`!${k} ${e.message}`));
+        return r;
+      };
+    }
     for (let i = 0; i < 12; i++) {
       const seen = [], began = Date.now(), at = () => Date.now() - began;
       let stoppedAt = 0, looked = 0, gap = 0, was = '';
@@ -203,6 +214,7 @@ module.exports = async ({ app, settings, input, eyes, apps, uia, socket, agent, 
         seen.push(`${at()}:“${c.text}”`);
         if (c.text === 'Stopped.') stoppedAt = Date.now();
       };
+      log = (what) => seen.push(`${at()}${what}`);
       input.on('user', user).on('panic', panic);
       talk.on('caption', caption);
       script.length = 0;
@@ -213,14 +225,18 @@ module.exports = async ({ app, settings, input, eyes, apps, uia, socket, agent, 
       await doubleEscape();
       const pressed = Date.now() - 135;
       await sleep(250);
-      if (stoppedAt && running && !agent.running) slowest.push(stoppedAt - pressed);
-      else misses.push(`${i}: running before ${running}, after ${agent.running}, pressed from ${from}, longest look ${gap}, ${seen.join(' ')}`);
+      const after = agent.running;
+      while (agent.running && at() < 4000) await sleep(10);
+      if (after) seen.push(`${at()}:idle, stuck ${agent.stuck}`);
+      if (stoppedAt && running && !after) slowest.push(stoppedAt - pressed);
+      else misses.push(`${i}: running before ${running}, after ${after}, pressed from ${from}, longest look ${gap}, ${seen.join(' ')}`);
       input.off('user', user).off('panic', panic);
       talk.off('caption', caption);
       if (agent.running) talk.stopEverything();
       await sleep(300);
     }
     backend.escape = escape;
+    for (const k of steps) delete agent[k];
     script.length = 0;
     check('Esc Esc stops everything', !misses.length, misses.join(' | ') || `12 times, at most ${Math.max(...slowest)} ms after the second press`);
 
