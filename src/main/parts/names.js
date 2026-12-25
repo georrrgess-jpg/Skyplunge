@@ -16,6 +16,10 @@ const SENTENCE = new Set('The This That These Those There Then They You Your Yes
 // "Send it to Shivon, S-I-O-B-H-A-N, about lunch"
 const ALONG = /(?<![\p{L}\p{N}])(\p{Lu}[\p{L}'’]+)(?:, (?:(?:that['’]s|that is|it['’]s|which is) )?(?:(?:spelled|spelt)(?: with)?,? )?| \((?:spelled )?)(\p{L}(?:[-–. ]{1,2}\p{L}(?![\p{L}'’])){2,})\)?(,(?=\s*$)|,(?= (?:and|or|about|that|to|at|on|for|with|please|saying)\b))?/gu;
 
+// Only who and where: these names go along to be listened for. What is about health, faith or money stays out of it.
+const WHO = /\b(?:is|are|was) (?:my|our|the)\b|['’]s (?:my|our)\b|\bmy (?:[\p{L}'’-]+ ){0,3}(?:is|are|named|called)\b|\b(?:works?|lives?|moved|stud(?:y|ies)) (?:at|for|in|on|with|near)\b|\bnamed\b|\bcalled\b/iu;
+const TENDER = /\b(?:allerg|disease|syndrome|diagnos|cancer|illness|sick|suffer|medic|pills?\b|doses?\b|tablets?\b|therap|surger|hospital|clinic|doctor|dentist|pregnan|relig|church|mosque|synagogue|temple|pray|vote|party member|union|salary|debt|loan|divorc|lawyer|court|gay|lesbian)/i;
+
 const key = (s) => s.toLowerCase().replace(/[‘’]/g, "'").replace(/[^\p{L}\p{N}' ]+/gu, ' ').replace(/\s+/g, ' ').trim();
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -39,11 +43,11 @@ module.exports = (ctx) => {
   const { talk, settings } = ctx, all = () => settings.get('spellings') || {};
   /** Names worth listening for, likeliest first. */
   const names = () => {
-    const from = (list, text) => { try { return (list() || []).flatMap((x) => namesIn(text(x) || '')); } catch { return []; } };
+    const from = (list, text) => { try { return (list() || []).map((x) => text(x) || '').filter((t) => !TENDER.test(t)).flatMap(namesIn); } catch { return []; } };
     const found = [
       ...Object.values(all()).reverse(),
       ...from(() => ctx.parts?.tasks?.list?.().filter((t) => !t.done), (t) => t.title),
-      ...(settings.get('memory') === false ? [] : from(() => ctx.parts?.memory?.memory?.items.slice(-120).reverse(), (f) => f.text)),
+      ...(settings.get('memory') === false ? [] : from(() => ctx.parts?.memory?.memory?.items.filter((f) => WHO.test(f.text)).slice(-120).reverse(), (f) => f.text)),
     ];
     return [...new Set(found)];
   };

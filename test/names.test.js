@@ -38,11 +38,11 @@ test('spelled in passing, it is one name and not two, and he keeps it', () => {
 });
 
 test('he listens for the people and places he has been told about, before the names of programs', () => {
-  const items = [{ text: 'Dana is my manager' }, { text: 'Dr. Okafor works on Fern Street' }, { text: 'I drink my coffee black' }, { text: 'Always write in English' }];
+  const items = [{ text: 'Dana is my manager' }, { text: 'Dr. Okafor works on Fern Street' }, { text: 'I drink my coffee black' }, { text: 'Always write in English' }, { text: 'I have Crohn disease' }, { text: 'My therapist is Lindqvist' }];
   const parts = { memory: { memory: { items } }, tasks: { list: () => [{ title: 'Call Priya about the Mercer contract' }, { title: 'Milk' }] } };
   const b = part({}, parts), theirs = b.talk.theirNames();
   assert.deepEqual(['Priya', 'Mercer', 'Dana', 'Okafor', 'Fern Street'].filter((n) => !theirs.includes(n)), []);
-  assert.ok(!theirs.some((n) => /Milk|Always|coffee|Call/.test(n)), theirs.join());
+  assert.ok(!theirs.some((n) => /Milk|Always|coffee|Call|Crohn|Lindqvist/.test(n)), theirs.join());
   const words = vocabulary({ theirs, apps: Array.from({ length: 90 }, (_, i) => ({ name: `Program${String.fromCharCode(65 + (i % 26))}${i}x` })) });
   assert.ok(words.length <= 80 && words.indexOf('Dana') < 12);
   assert.ok(!part({ memory: false }, parts).talk.theirNames().includes('Dana'), 'not what is not to be remembered');

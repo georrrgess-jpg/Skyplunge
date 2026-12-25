@@ -694,13 +694,14 @@ function before(text, letters, select) {
   return at?.found ? at.found.same : null;
 }
 
-/** The letters right before the cursor, or null when nobody can say or something is selected. */
+/** { text, readonly }: the letters right before the cursor and whether it can be written there, or null when nobody can say or something is selected. */
 function behind(letters) {
   const at = chosen(([range]) => using(get(range, RANGE_OF.Clone, GetObject), (r) => {
     if (wordsOf(r, 2)) return null;
-    return method(r, RANGE_OF.MoveEnd, Shift)(r, START, ONE_LETTER, -letters, [0]) === 0 ? { words: wordsOf(r, letters * 2 + 8) || '' } : null;
+    const readonly = readOnly(r);
+    return method(r, RANGE_OF.MoveEnd, Shift)(r, START, ONE_LETTER, -letters, [0]) === 0 ? { text: wordsOf(r, letters * 2 + 8) || '', readonly } : null;
   }));
-  return at?.found ? at.found.words : null;
+  return at?.found || null;
 }
 
 // --- what a window looks like, also when others lie over it -------------------------------

@@ -354,10 +354,10 @@ class Uia {
     return typeof r === 'boolean' ? r : null;
   }
 
-  /** The last letters before the cursor as they stand there, with spaces, or null when the program does not say or something is selected. */
+  /** The last letters before the cursor as they stand there, with spaces, and whether it can be written there: { text, readonly }, or null when the program does not say or something is selected. */
   async behind(letters = 3) {
     const r = await this.scout.ask({ kind: 'behind', letters }, 500);
-    return typeof r === 'string' ? r.replace(/\r\n?/g, '\n').slice(-letters) : null;
+    return typeof r?.text === 'string' ? { text: r.text.replace(/\r\n?/g, '\n').slice(-letters), readonly: r.readonly ?? null } : null;
   }
 
   /** true, false, or null when Windows can't say. */

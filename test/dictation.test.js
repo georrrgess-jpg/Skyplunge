@@ -48,7 +48,7 @@ function desk(t, { app = { exe: 'winword', title: 'Letter - Word' } } = {}) {
     if (there && select) doc.from = doc.to - words.length;
     return there;
   };
-  b.uia.behind = async (n) => doc.text.slice(Math.max(0, doc.from - n), doc.from);
+  b.uia.behind = async (n) => ({ text: doc.text.slice(Math.max(0, doc.from - n), doc.from), readonly: null });
   doc.click = (at = doc.text.length) => ((doc.from = doc.to = at), b.input.emit('user', { x: 1, y: 1, pressed: true }));
   const buttons = {};
   const part = dictation({ talk: b.talk, agent: b.agent, input: b.input, uia: b.uia, settings: b.agent.settings, windows: () => ({}), listen: (_, ch, fn) => (buttons[ch] = fn), dictationTimes: { stopMs: 60, handsMs: 30 } });
@@ -116,6 +116,14 @@ test('never a word into a password box or into nothing: they wait until a place 
   b.doc.click();
   await sleep(200);
   assert.equal(b.doc.text, 'Hello there. This is for the comment box.', 'nothing was lost');
+  b.uia.editable = false;
+  b.uia.behind = async () => ({ text: '', readonly: true });
+  await b.said('Not on the page itself.');
+  assert.ok(!/itself/.test(b.doc.text));
+  b.uia.behind = async () => ({ text: 'ox.', readonly: false }); // a box that does not say it is one
+  b.doc.click();
+  await sleep(200);
+  assert.match(b.doc.text, /comment box\. Not on the page itself/);
 });
 
 test('once they have clicked somewhere else he takes back only what he can be sure of', async (t) => {

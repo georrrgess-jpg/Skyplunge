@@ -72,8 +72,11 @@ class Scribe extends EventEmitter {
     if (!id || id === '0') return 'nowhere';
     if (id !== this.window) Object.assign(this, { window: id, moved: true });
     const w = agent.front(), can = await uia.focusedIsEditable?.();
-    if (can === false) return DOCS.has(appOf(w)) ? '' : 'nowhere';
-    return can || DOCS.has(appOf(w)) || !w || !isBrowser(w) ? '' : 'nowhere'; // a page of which nothing is known has no box yet
+    if (can || DOCS.has(appOf(w))) return '';
+    // Many boxes on web pages call themselves something else. They have a cursor, though, and can be written in.
+    const at = await uia.behind?.(1).catch(() => null);
+    if (typeof at?.readonly === 'boolean') return at.readonly ? 'nowhere' : '';
+    return can === false || (w && isBrowser(w)) ? 'nowhere' : '';
   }
 
   /** Until their own hands are still. */
@@ -129,7 +132,7 @@ class Scribe extends EventEmitter {
     if (await this.unmoved()) return;
     this.fresh();
     // Tells whether a space or a capital is wanted. Where nobody knows, it is most likely the end of the same text.
-    this.tail = (await uia.behind?.(3).catch(() => null)) ?? tail;
+    this.tail = (await uia.behind?.(3).catch(() => null))?.text ?? tail;
   }
 
   /** Whether the cursor still stands right behind what he wrote, for certain. */
