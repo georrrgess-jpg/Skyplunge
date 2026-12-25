@@ -413,7 +413,13 @@ function countdown(text, c) {
     const at = got.when.type === 'at' ? got.when.at : got.when.type === 'once' ? dayAt(got.when) : 0;
     if (!at || at <= c.now) continue;
     const whole = got.when.type === 'once' && !/\d ?(?:am|pm|a\.m|p\.m|o'clock)|:\d\d|\bat \d|noon|midnight/i.test(when);
-    return { act: 'countdown', at: whole ? new Date(at).setHours(0, 0, 0, 0) : at, whole, title: cap(name || said), look };
+    let day = whole ? new Date(at).setHours(0, 0, 0, 0) : at;
+    // A day that is today has begun already: with a month and no year it is next year's, as with Christmas on Christmas Day.
+    if (day <= c.now) {
+      if (!/\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)|\d\/\d/i.test(when) || /\b\d{4}\b/.test(when)) continue;
+      day = new Date(day).setFullYear(new Date(day).getFullYear() + 1);
+    }
+    return { act: 'countdown', at: day, whole, title: cap(name || said), look };
   }
   return null;
 }
@@ -550,7 +556,9 @@ function looks(text, c) {
   m = /^(?:call|name|rename) (.+?) (?:to |as )?(.+)$/i.exec(text);
   if (m) {
     const words = text.replace(/^\S+ /, '').split(' ');
-    for (let i = 1; i < words.length; i++) {
+    // The cut at "to" or "as" is tried first: "rename the shopping list to Groceries" is not "List to Groceries".
+    const cuts = words.map((_, i) => i).slice(1), marked = (i) => /^(?:to|as)$/i.test(words[i]);
+    for (const i of [...cuts.filter(marked), ...cuts.filter((i) => !marked(i))]) {
       const ref = words.slice(0, i).join(' '), ids = /^(?:it|this|that)$/i.test(ref) ? (/^call/i.test(text) ? null : bare) : refer(ref, c);
       const title = strip(words.slice(i).join(' ').replace(/^(?:to|as) /i, ''));
       if (ids?.length === 1 && title && title.length < 60) return { act: 'name', id: ids[0], title: cap(title) };

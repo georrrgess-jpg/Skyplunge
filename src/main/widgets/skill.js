@@ -249,7 +249,8 @@ class WidgetSkill {
     const w = this.store.add({ kind: 'countdown', title, look, data: { at, whole, from: this.now() } });
     this.touch(w.id);
     const midnight = new Date(this.now()).setHours(0, 0, 0, 0), days = Math.round((new Date(at).setHours(0, 0, 0, 0) - midnight) / 86400e3);
-    return days > 1 ? `${days} days to go.` : days === 1 ? 'One more day.' : `${cap(spanText(Math.max(60e3, Math.round((at - this.now()) / 60e3) * 60e3)))} to go.`;
+    // A time of day less than a day off is told in hours, over midnight too: ten to twelve is not "one more day" from midnight.
+    return days > 1 ? `${days} days to go.` : days === 1 && (whole || at - this.now() >= 86400e3) ? 'One more day.' : `${cap(spanText(Math.max(60e3, Math.round((at - this.now()) / 60e3) * 60e3)))} to go.`;
   }
   do_pick({ mode, options = [], n = 1, sides = 6 }) {
     const { store, roll } = this;
