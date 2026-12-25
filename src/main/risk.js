@@ -3,7 +3,7 @@
 // checks its commands independently, so a forgotten confirm still stops here.
 
 const RISKY_LABEL =
-  /\b(send|post|publish|tweet|share now|reply|forward|delete|remove|erase|discard|empty (the )?(trash|recycle bin)|buy|purchase|pay|place (your |my )?order|order now|check ?out|book now|reserve|subscribe|unsubscribe|donate|transfer|withdraw|deposit|uninstall|format|factory reset|reset (this )?pc|sign (the )?(document|contract)|deactivate|close account|submit)\b/i;
+  /\b(send|post|publish|tweet|share now|reply|forward|delete|remove|erase|discard|empty (the )?(trash|recycle bin)|move to (the )?(trash|recycle bin|bin)|clear (all )?(browsing |site )?(data|history)|buy|purchase|pay|place (your |my |an? )?(order|bid)|(complete|confirm|finish) (the |your |my )?(order|purchase|payment|booking|reservation)|bid now|order now|check ?out|book now|reserve|subscribe|unsubscribe|donate|transfer|withdraw|deposit|uninstall|format|factory reset|reset (this )?pc|sign (the )?(document|contract)|deactivate|close account|submit)\b/i;
 
 // The same buttons in the languages that programs and sites here are most often in. They stand at the beginning, or are all there is.
 const RISKY_ABROAD = new RegExp(`^(?:${[
@@ -20,7 +20,7 @@ const HARMLESS_ABROAD = /filter|sortier|\btri(?:er)?\b|ordenar|ordina per|cookie
 
 // Words that make a match above harmless.
 const HARMLESS_LABEL =
-  /\b(submit search|search|reply (box|field|area|input)|message (box|field)|text (box|field|area)|input|composer|(?:send|reply|post|forward|share|delete|remove|submit) (?:tab|menu|options|settings|a copy to me)|sort|filter|play ?list|formatting|format (menu|painter|cells|tab|options)|post(s)? (title|by|from)|undo|cancel|don'?t|do not)\b/i;
+  /\b(submit search|search|reply (box|field|area|input)|message (box|field)|text (box|field|area)|input|composer|(?:send|reply|post|forward|share|delete|remove|submit) (?:tab|menu|options|settings|a copy to me)|send (?:to back|backward)|new post|sort|filter|play ?list|formatting|format (menu|painter|cells|tab|options)|post(s)? (title|by|from)|undo|cancel|don'?t|do not)\b/i;
 
 const CHAT_WINDOW =
   /\b(whatsapp|discord|slack|teams|messenger|telegram|signal|instagram|messages|imessage|google chat|snapchat|wechat|linkedin messaging|x \/ messages|direct messages)\b/i;
@@ -99,12 +99,12 @@ function assess(cmd, ctx = {}) {
 }
 
 const REFUSAL = /\b(no|nope|nah|not|don'?t|do not|wait|stop|cancel|hold on|hang on|never ?mind|skip)\b/i;
-const YES = /\b(yes|yeah|yep|yup|sure|ok|okay|do it|go ahead|go for it|confirm|confirmed|approve|approved|send it|please do|correct|sounds good|absolutely|definitely|of course)\b/i;
-const YES_WORDS = /^(?:(?:yes|yeah|yep|yup|sure|ok|okay|please|do|it|that|go|ahead|for|confirm|confirmed|approve|approved|send|correct|sounds|good|great|absolutely|definitely|of|course|thanks|thank|you|now|right|fine|perfect)\b\W*)+$/i;
+const YES = /\b(yes|yeah|yea|yep|yup|sure|ok|okay|fine|proceed|continue|do it|go ahead|go for it|confirm|confirmed|approve|approved|send it|please do|correct|sounds good|absolutely|definitely|of course)\b/i;
+const YES_WORDS = /^(?:(?:yes|yeah|yea|yep|yup|sure|ok|okay|then|proceed|continue|please|do|it|that|go|ahead|for|confirm|confirmed|approve|approved|send|correct|sounds|good|great|absolutely|definitely|of|course|thanks|thank|you|now|right|fine|perfect)\b\W*)+$/i;
 
 // Said in more words than one, and meaning nothing else. What to do with "it" is only taken after a yes.
 const OPENING = '(?:(?:yes|yeah|yep|yup|sure|ok|okay|alright|all right|great|perfect|please)[\\s,.!]+)';
-const YES_PLAINLY = new RegExp(`^(?:${OPENING}*(?:(?:go|carry) on(?: then)?|sure thing|just do it|al(?:l )?right(?: then)?|affirmative|by all means|fine by me|i(?:'m| am) sure|(?:all|(?:that|it)(?:'s| is|(?: looks| sounds))|looks|sounds) (?:fine|good|great|ok|okay|right|perfect|correct)(?: (?:by|with|to|for) me)?)|${OPENING}+(?:you (?:can|may)|(?:delete|remove|buy|send|post|book|order|submit|pay|install|close|replace) (?:it|them|that)|all of (?:it|them)|that one))[\\s.!]*$`, 'i');
+const YES_PLAINLY = new RegExp(`^(?:${OPENING}*(?:(?:go|carry) on(?: then)?|sure thing|just do it|al(?:l )?right(?: then)?|affirmative|i confirm|by all means|fine by me|i(?:'m| am) sure|(?:all|(?:that|it)(?:'s| is|(?: looks| sounds))|looks|sounds) (?:fine|good|great|ok|okay|right|perfect|correct)(?: (?:by|with|to|for) me)?)|${OPENING}+(?:you (?:can|may)|(?:delete|remove|buy|send|post|book|order|submit|pay|install|close|replace|click|press|run) (?:it|them|that)|all of (?:it|them)|that one))[\\s.!]*$`, 'i');
 const NO_PLAINLY = /^(?:(?:just )?leave (?:it|that)(?: (?:for now|alone))?|(?:maybe )?later|negative)[\s.!]*$/i;
 
 /** Only an unmixed yes counts. Anything with a "no" or "wait" in it refuses. */

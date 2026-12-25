@@ -177,3 +177,28 @@ test('clearing leaves nothing behind, not even what could not be read any more',
   m.clear();
   assert.deepEqual(fs.readdirSync(path.dirname(file)).filter((f) => fs.readFileSync(path.join(path.dirname(file), f), 'utf8').includes('Smith') && f !== 'memory.json'), []);
 });
+
+test('a button that pays, bids or throws away asks first, however the shop words it, and one that only arranges does not', () => {
+  const { labelRisk, assess } = require('../src/main/risk');
+  for (const l of ['Complete order', 'Confirm order', 'Confirm payment', 'Complete booking', 'Confirm your purchase', 'Place bid', 'Bid now', 'Move to trash', 'Move to Recycle Bin', 'Clear browsing data', 'Clear history']) assert.ok(labelRisk(l), l);
+  for (const l of ['Send to back', 'Send backward', 'New post', 'Order confirmation', 'Confirm', 'Confirm email address', 'Complete profile', 'Clear search', 'Clear formatting', 'Move to folder', 'Bid history']) assert.equal(labelRisk(l), null, l);
+  assert.equal(assess({ op: 'click', label: 'Confirm order' }, { windowTitle: 'Checkout - Shop', elementName: 'Confirm order' }), 'Click “Confirm order”?');
+  assert.equal(assess({ op: 'click', label: 'Send to back' }, { windowTitle: 'Drawing', elementName: 'Send to back' }), null);
+});
+
+test('a plain yes to a risky step is taken in the words people use, and more than a yes is still not one', () => {
+  const { classifyAnswer } = require('../src/main/risk');
+  for (const a of ['proceed', 'Yes, proceed.', 'continue', 'yea', 'Fine.', 'Okay then.', 'I confirm', 'Yes, I confirm.', 'yes click it', 'yes run it']) assert.equal(classifyAnswer(a), 'yes', a);
+  for (const a of ['fine but change the date', 'continue with the next one', 'proceed to checkout', 'okay then change it', 'click it', 'right', 'then']) assert.equal(classifyAnswer(a), 'other', a);
+  assert.equal(classifyAnswer('not fine'), 'no');
+});
+
+test('a sign-in token or a token of a code site is never kept and is blotted out of what he quotes', () => {
+  const { isSecret, blot } = require('../src/main/memory/secrets');
+  const token = ['eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9', 'eyJzdWIiOiIxMjM0NTY3ODkwIn0', 'SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c'].join('.');
+  for (const [text, gone] of [[`Authorization: Bearer ${token}`, token], ['the token glpat-AbCdEfGhIjKlMnOpQrSt goes here', 'glpat-AbCdEfGhIjKlMnOpQrSt'], ['use github_pat_11ABCDEFG0abcdefghijkl_mnop here', 'github_pat_11ABCDEFG0abcdefghijkl_mnop']]) {
+    assert.ok(isSecret(text), text);
+    assert.ok(!blot(text).includes(gone) && blot(text).includes('[key left out]'), blot(text));
+  }
+  for (const text of ['the eyJ thing', 'the keyboard shortcut is ctrl+k', 'see example.com/a.b.c for it', 'the file is called notes.final.docx']) assert.ok(!isSecret(text) && blot(text) === text, text);
+});
