@@ -563,3 +563,22 @@ test('switching windows goes on once something in the new one has the cursor', a
   await r.agent.bring(1);
   assert.ok(performance.now() - at >= 60);
 });
+
+test('a slow browser that said late what lies there is believed, also when it then says nothing more', async () => {
+  const { stillThere } = require('../src/main/aim');
+  const hit = { name: 'Buy now', type: BUTTON, x: 300, y: 300 };
+  const slow = (exe, second) => {
+    let asked = 0;
+    const lookAt = async () => (asked++ ? second : (await sleep(550), { name: 'Accept cookies', type: BUTTON, mine: false }));
+    return { input: { foregroundExe: () => exe }, uia: { lookAt, at: lookAt, around: async () => null } };
+  };
+  // The bar with the cookies has come over the button, and the browser is too busy to say that twice.
+  await assert.rejects(stillThere(slow('chrome', null), hit, hit), (e) => e.moved === true);
+  await assert.rejects(stillThere(slow('msedge', { name: 'Accept cookies', type: BUTTON, mine: false }), hit, hit), (e) => e.moved === true);
+  // A second answer that it is the button after all counts as before.
+  await stillThere(slow('chrome', { name: 'Buy now', type: BUTTON, mine: true }), hit, hit);
+  // Another program that hangs is not waited for.
+  const at = Date.now();
+  await stillThere(slow('notepad', null), hit, hit);
+  assert.ok(Date.now() - at < 520, `${Date.now() - at} ms`);
+});
