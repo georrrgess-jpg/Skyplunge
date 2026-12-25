@@ -157,7 +157,16 @@ function noteEnds() {
   ends.ids = now;
   if (!now.has(ends.last)) ends.last = null; // it was tried again, or is gone from the list
 }
+// A row that is redrawn between press and release loses the click, and a job under way is told of again and again. So the list waits for the release.
+let pressed = false, owed = false;
+$('jobList').addEventListener('pointerdown', () => (pressed = true));
+for (const e of ['pointerup', 'pointercancel', 'blur']) addEventListener(e, () => pressed && setTimeout(() => {
+  pressed = false;
+  if (owed) renderJobs(), render();
+}));
 function renderJobs() {
+  if (pressed) return void (owed = true);
+  owed = false;
   // The one he is doing is the plan above, if there is one. What is over stands below what goes on.
   // Under a plan there is room for two or three, so the one that ended last comes first, and then what did not work.
   const rank = (j) => (!plan ? RANK[j.state] ?? 2 : j.id === ends.last ? -2 : j.state === 'failed' ? -1 : RANK[j.state] ?? 2);
@@ -183,6 +192,7 @@ function renderJobs() {
     x.setAttribute('aria-label', `${over ? 'Remove' : 'Drop'} “${j.title}”`);
     x.onclick = () => {
       // It is gone at once, whatever becomes of it elsewhere.
+      pressed = false;
       dropped.set(j.id, performance.now());
       jobs = jobs.filter((i) => i.id !== j.id);
       bobApi.send('island:dropjob', j.id);
