@@ -401,7 +401,7 @@ module.exports = (ctx) => {
     streak: decks.streak(), next: nextDue(), remind: settings.get('studyRemind') !== false, hasKey: !!settings.key(), trouble: decks.trouble, up: !!talk.active, minutes: minutesFor(decks.allDue().reduce((n, d) => n + d.all, 0)),
     today: decks.today, days: Array.from({ length: HEAT }, (_, i) => decks.days[decks.today - HEAT + 1 + i] || 0), history: decks.history(), weak: weakest(), tests: decks.tests.slice(0, 4).map(shownTest),
     exams: decks.decks.filter((d) => decks.examOf(d) !== null).sort((x, y) => x.exam - y.exam).slice(0, 2).map((d) => ({ deck: d.id, name: d.name, days: d.exam - decks.today, text: dayText(d.exam, decks.today), plan: shownPlan(d, 7) })),
-    making: making && { name: making.name, done: making.done, all: making.all }, undo: decks.bin.length > 0, can: { sheets: !!parts.sheets, guides: (home.pages?.() || []).includes('guides'), sheet: typeof parts.sheets?.from === 'function' },
+    making: making && { name: making.name, done: making.done, all: making.all }, undo: decks.bin.length > 0, can: { sheets: (home.pages?.() || []).includes('sheets'), guides: (home.pages?.() || []).includes('guides'), sheet: typeof parts.sheets?.from === 'function' },
   });
   let telling = null;
   function changed() {
@@ -439,7 +439,7 @@ module.exports = (ctx) => {
     /** What the box on the page holds just now, so that it can say beforehand what will be made of it. */
     peek: (text) => (typeof text === 'string' && text.trim() ? kindOfText(text.slice(0, LONGEST)) : { kind: '' }),
     /** Covers are pictures and do not change, so they are asked for once and not sent with every change. */
-    covers: () => Object.fromEntries(decks.decks.map((d) => [d.id, parts.learn.subject(d.name, d.cards.slice(0, 6).map((c) => c.q).join(' '))])),
+    covers: () => ({ example: parts.learn.subject('The solar system'), ...Object.fromEntries(decks.decks.map((d) => [d.id, parts.learn.subject(d.name, d.cards.slice(0, 6).map((c) => c.q).join(' '))])) }),
     /** What the page of one deck needs besides its cards. */
     more: (id) => {
       const deck = one(id), kinds = {};
@@ -472,7 +472,7 @@ module.exports = (ctx) => {
       }
     },
     cancel: () => void making?.stop.abort(),
-    copied: () => copied().then((c) => c.text),
+    copied: () => copied({ copied: true }).then((c) => c.text),
     start({ id, all, pick, way, topic, ids, most } = {}) {
       free();
       const some = Array.isArray(ids) ? ids.map(String) : null, list = id ? [one(id)] : all || some ? decks.decks : decks.allDue().map((d) => d.deck);
