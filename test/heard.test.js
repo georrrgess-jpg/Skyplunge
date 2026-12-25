@@ -126,6 +126,7 @@ test('a reminder, an alarm or a timer that he had heard wrong is changed in its 
   const { everyone } = require('./all-parts');
   for (const [first, then, line] of [
     ['remind me on Thursday to call the bank', 'No, I said Tuesday.', /on Tuesday at 9 AM/], ['set a timer for fifteen minutes', 'No, I said fifty.', /50 minutes/],
+    ['set an alarm for seven', 'Sorry, I meant eight.', /\b8 [AP]M/], // the hour is the point, whatever time of day it is now
   ]) {
     const b = await everyone(t), kept = {};
     b.ctx.settings.set = (o) => Object.assign(kept, o);
