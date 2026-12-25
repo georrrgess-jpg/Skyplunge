@@ -253,6 +253,9 @@ function enter(on, said, sure, block = false) {
   if (!about && !block) return null;
   if (new RegExp(`\\b(?:today|tomorrow|(?:mon|tues|wednes|thurs|fri|satur|sun)day|\\d{1,2}(?:st|nd|rd|th)?(?: of)? ${MONTH}|${MONTH} \\d{1,2}(?:st|nd|rd|th)?|the \\d{1,2}(?:st|nd|rd|th))$`).test(about) && got.spec.wd === undefined && !got.spec.date) return null; // a day that was not understood would end up in the title
   if (/\b(?:invite|every|and then|zoom|teams)\b/.test(about)) return null;
+  // Another time in what would be its name: "lunch at 12 and dinner at 7" are two, and what was yesterday is not planned.
+  if (/ at \d{1,2}\b|\b\d{1,2}(?::\d\d)? ?[ap]m\b|\b(?:yesterday|ago|last (?:night|week|month))\b/.test(about) || /\blast (?:mon|tues|wednes|thurs|fri|satur|sun)day\b/.test(said)) return null;
+  if (hours && hours.to - hours.from > 600 && !/\d ?[ap]\.?m/.test(said)) return null; // "from 3 to 2"
   if (!sure && !got.spec.clock) {
     // "Schedule a meeting with Olga next week": nobody meets all day long. He names the hours that are free.
     const w = !where && !got.spec.rel && !got.spec.part && MEETS.test(about) && wanted(`time for ${said.replace(/^(?:an? |my |the )/, '')}`, on.now());

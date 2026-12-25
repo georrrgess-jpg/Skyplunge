@@ -273,6 +273,13 @@ test('“has Dana answered” is about the chat when one is in front, and “she
   assert.match(await w.say('did Dana email me back'), /Budget for Q1/);
 });
 
+test('two events in one sentence, a day that is over and hours that go backwards are never put in as one', async (t) => {
+  const w = world(t);
+  for (const text of ['add lunch with Sam tomorrow at 12 and dinner with Dana at 7', 'add a meeting yesterday at 5', 'add a meeting last Friday at 5', 'book a meeting with Sam from 3 to 2']) assert.equal(await w.say(text), null, text);
+  assert.deepEqual(w.done, []);
+  assert.match(await w.say('book a meeting with Sam tomorrow from 11 to 1'), /11 AM to 1 PM/);
+});
+
 test('a second wish in the sentence is no part of what is searched for', async (t) => {
   const w = world(t);
   for (const text of ['find the email about the contract and save the attachment', 'search my inbox for the contract and forward it to Sam', 'show me the mail from Dana and reply that it is fine']) assert.equal(await w.say(text), null, text);
