@@ -38,6 +38,8 @@ function review(c, mark, today, exam = null) {
   if (c.last === today) return { ...c, marks: mark === 'wrong' ? marks : c.marks };
   if (mark === 'wrong') return { ...next, ease: Math.max(LEAST, c.ease - 0.2), gap: 1, due: today + 1 };
   if (c.due !== null && c.due > today) return next; // asked before its day: that it was known says little
+  // Brought forward for an exam it has not waited its gap: the gap stays, or two days would count as weeks.
+  if (mark === 'right' && c.last !== null && today - c.last < c.gap) return { ...next, due: before(today + c.gap, today, exam) };
   const waited = c.last === null ? 0 : today - c.last, gap = c.gap + Math.max(0, waited - c.gap) / 2; // it was known longer than planned
   const grown = mark === 'almost' ? Math.max(1, Math.round(gap * 1.2)) : c.gap === 0 ? 1 : c.gap === 1 ? Math.max(3, Math.round(gap)) : Math.max(c.gap + 1, Math.round(gap * c.ease));
   const ease = mark === 'almost' ? Math.max(LEAST, c.ease - 0.1) : Math.min(MOST, c.ease + 0.05);

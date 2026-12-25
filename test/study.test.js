@@ -51,6 +51,9 @@ test('all cards are seen before the exam, and come back before it', () => {
   assert.ok(cards.every((c) => c.last !== null));
   assert.equal(allowance(cards.map((c) => ({ ...c, ...fresh() })), today), 10, 'without one, ten a day');
   assert.equal(dueOn([{ ...fresh(), topic: 'A', due: 1050, gap: 60, last: 990, marks: [1] }], 1003, exam).back, 1, 'one that would come after it comes the day before');
+  // A card brought forward for the exam keeps its gap: known after two days, it is not gone for weeks afterwards.
+  const early = review({ ...fresh(), gap: 8, due: 1003, first: 990, last: 1001, marks: [1] }, 'right', 1003, exam), after = review(early, 'right', exam, exam);
+  assert.deepEqual([early.gap, early.due, after.gap, after.due], [8, exam, 8, exam + 8]);
 });
 
 test('weak topics come first, and more often', () => {
@@ -396,4 +399,11 @@ test('"I think so" and "that is true" are a yes, "I don\'t think so" and "that i
   for (const said of ["I don't think so", 'I do not think so', "that's false", 'that is not true', 'That is wrong.']) assert.deepEqual([is('Yes', said), is('False', said), is('No', said)], ['wrong', 'right', 'right'], said);
   // More than a yes or a no is still not judged here.
   assert.deepEqual([is('Yes', 'so it is a planet'), is('Yes', 'I think so but not always')], ['unsure', 'unsure']);
+  // A unit the card does not have may make another number the same amount; a word of the question is no such unit.
+  const many = (a, said) => judge({ q: 'How many chromosomes does a human cell have?', a, also: [] }, said, { spoken: true });
+  assert.deepEqual([many('46', '23 pairs'), many('46', '46'), many('46', '47'), many('46', '47 chromosomes'), many('46 chromosomes', '23 pairs')], ['unsure', 'right', 'wrong', 'wrong', 'unsure']);
+  // Amounts that are said in words are known without the model.
+  const much = (a, said) => judge({ q: 'How much is it?', a, also: [] }, said, { spoken: true });
+  assert.deepEqual([much('1/2', 'a half'), much('0.5', 'one half'), much('25%', 'a quarter'), much('0.25', "it's a quarter"), much('12', 'a dozen'), much('90 minutes', 'an hour and a half'), much('1.5 hours', 'An hour and a half.')], Array(7).fill('right'));
+  assert.ok(![much('1/3', 'a half'), much('50%', 'a quarter'), much('24', 'a dozen'), much('2 hours', 'an hour and a half'), much('0.25%', 'a quarter')].includes('right'));
 });
