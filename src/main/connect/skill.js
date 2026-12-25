@@ -37,10 +37,11 @@ const ON = [
 const OTHER_DAY = re('(?:(?:what|how) about |on )?(.+)'); // "And on Friday?"
 const NEXT = [re(`(?:what|when|where)(?:'s| is) my next ${MEETING}`), re(`what(?:'s| is) (?:next|up next|coming up)(?: (?:on|in) my ${AGENDA})`)];
 const WHEN_FREE = re('(?:when|what time|what times) am i (?:free|available)(?: on)?(?: (.+))?');
-const IS_FREE = re('(?:am i|do i have time|do i have (?:a )?free time) ?(free|available|busy)?(?: (.+))?');
+const IS_FREE = re('(?:am i|do i have time(?: (?:for|to have|to get) (?:an? |some )?(?:quick |short )?(?:lunch|coffee|breakfast|dinner|drinks?|a call|call|walk|break|chat|run|meeting)(?= .))?|do i have (?:a )?free time) ?(free|available|busy)?(?: (.+))?');
 const NEW_MAIL = [
   re(`(?:(?:do i have|have i got|is there|are there|did i get|have i gotten) )?(?:any |some )?(?:new|unread) ${MAIL}(?: from ${NAME})?(?: today)?`),
   re(`(?:check|have a look at|look at) (?:my )?(?:${MAIL}|inbox)()`),
+  re(`(?:show|list|tell)(?: me)?(?: about)? (?:all )?(?:my |the |any )?(?:new|unread) ${MAIL}(?: from ${NAME})?(?: today)?`),
 ];
 const FROM = re(`(?:(?:do i have|have i got|is there|are there|did i get) )?any (?:new )?${MAIL} from (?:the (?=\\p{L}+$))?${NAME}`);
 const READ = re(`read (?:me |out )?(?:the|my) (?:last|latest|newest|most recent|new) ${MAIL}(?: from ${NAME})?(?: (?:out loud|aloud|to me|out))*`);

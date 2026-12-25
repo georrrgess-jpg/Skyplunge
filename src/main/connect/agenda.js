@@ -45,11 +45,12 @@ function between(t) {
 }
 
 const A_TIME = '(?:a (?:good |free )?(?:time|slot|gap|window|moment)|some (?:free )?time|(?:free )?time|an? (?:free )?(?:half (?:an )?hour|hour(?: and a half)?)|half an hour|\\w+(?:[ -]and a half)?[ -](?:minutes?|mins?|hours?)(?: slot| gap)?)';
+const DAYS = '(?: ((?:on |in |later |sometime )?(?:today|tonight|tomorrow|this|next|the weekend|mon|tues|wednes|thurs|fri|satur|sun)[\\w ]*))?';
 const FIND = [
   new RegExp(`^(?:find|get|look for|suggest|pick|give) (?:me |us )?(${A_TIME})(?: free)?(?: ((?:for|to|with|on|in|over|today|tomorrow|this|next|before|after|mon|tues|wednes|thurs|fri|satur|sun).*))?$`),
   new RegExp(`^when (?:can|could|should) i (?:fit in|fit|squeeze in|do|have|schedule|take|plan|get in) (.+)$`),
   new RegExp(`^when(?:'s| is| will be| do i have| have i got| will i have)? (?:the |my )?(?:next )?(?:time )?(?:i have |i'm free for |i am free for |free for )?(${A_TIME})(?: (?:free|available|open))(?: (?:for|to) (.+))?$`),
-  new RegExp(`^when (?:do i have|have i got|am i free for|is there|will i have) (${A_TIME})(?: free)?(?: (?:for|to) (.+))?$`),
+  new RegExp(`^when (?:do i have|have i got|am i free for|is there|will i have) (${A_TIME})(?: free)?(?: (?:for|to) (.+?))??${DAYS}$`),
   new RegExp(`^(?:when(?:'s| is) )?(?:the )?next (?:time|day) (?:i have|i'm free for|with) (${A_TIME})(?: free)?$`),
   new RegExp(`^do i have (${A_TIME})(?: free)?(?: (?:for|to) (.+))?$`),
 ];
@@ -118,7 +119,7 @@ function meant(on, t) {
   if (m && KIND.test(m[2])) return () => on.before(m[1], m[2]);
   // --- a time for something
   for (const r of FIND) {
-    if (!(m = r.exec(t)) || (/^give/.test(t) && !m[2] && !/\b(?:free|slot|gap)\b/.test(t))) continue; // "give me 5 minutes"
+    if (!(m = r.exec(t)) || /\bon the clock\b/.test(t) || (/^give/.test(t) && !m[2] && !/\b(?:free|slot|gap)\b/.test(t))) continue; // "give me 5 minutes"
     const got = wanted(m.slice(1).filter(Boolean).join(' for '), on.now());
     // "Find time to clean the garage" says nothing about when; "find a time" alone does.
     if (got) return () => on.suggest(got);
