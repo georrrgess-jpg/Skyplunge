@@ -5,9 +5,9 @@ const fs = require('fs/promises');
 const os = require('os');
 const path = require('path');
 const { Decks } = require('../study/store');
-const { Quiz, many } = require('../study/quiz');
+const { Quiz, many, near } = require('../study/quiz');
 const { make } = require('../study/maker');
-const { understand, during } = require('../study/phrases');
+const { understand, during, topicIn } = require('../study/phrases');
 const { startOf } = require('../study/schedule');
 const { Once } = require('../text/once');
 const { extract, canRead, PICTURE } = require('../library/extract');
@@ -143,16 +143,23 @@ module.exports = (ctx) => {
 
   async function startQuiz(about) {
     if (about.here) return begin(fromText(await copied(), 'My notes'), { name: 'Copied notes', from: 'what you copied', ask: true });
+    const { pick = '', most = 0 } = about;
+    if (pick) {
+      const deck = about.name && decks.named(about.name), q = decks.decks.length ? quiz.start(deck ? [deck] : decks.decks, { pick, most }) : '';
+      if (!decks.decks.length) return told(`I have nothing to ask you yet. ${PAGE_FIRST}`);
+      if (q) return told(`${pick === 'hard' ? 'The hard ones' : 'The easier ones'}${deck ? ` in ${deck.name}` : ''}, ${many(quiz.left, 'card')}.\n${q}`);
+      return told(pick === 'hard' ? `You haven’t had trouble with any${deck ? ` in ${deck.name}` : ''} so far. Say “quiz me” for the usual round.` : 'There are none yet that you know for sure. Say “quiz me” to begin.');
+    }
     if (!about.name || HELD.test(about.name)) {
       if (!decks.decks.length) return told(`I have nothing to ask you yet. ${PAGE_FIRST}`);
       const due = decks.allDue().map((d) => d.deck);
-      const q = quiz.start(due.length ? due : decks.decks, { all: !due.length });
+      const q = quiz.start(due.length ? due : decks.decks, { all: !due.length, most });
       return told(due.length ? `${opening()}\n${q}` : `Nothing is due today, so this is extra practice.\n${q}`);
     }
     const deck = decks.named(about.name);
     if (deck) {
-      const q = quiz.start([deck]);
-      return told(q ? `${opening()}\n${q}` : `Nothing in ${deck.name} is due today, so this is extra practice.\n${quiz.start([deck], { all: true })}`);
+      const q = quiz.start([deck], { most });
+      return told(q ? `${opening()}\n${q}` : `Nothing in ${deck.name} is due today, so this is extra practice.\n${quiz.start([deck], { all: true, most })}`);
     }
     if (!about.notes) return null; // a subject in general is for the model
     const file = await noteFile(about);
@@ -191,19 +198,21 @@ module.exports = (ctx) => {
     });
   }
 
+  const follow = (act) => (act === 'hard' || act === 'easy' ? quiz.only(act) : quiz[act]());
   const does = (run, care = 'soon') => ({ care, run: () => run().catch((e) => told(e.message)) });
   const skill = {
     order: 9, // while he asks, "next", "again" and "explain it" are about the card; what is for others is passed on
     match(text, { wasAsked = false, spoken = false } = {}) {
       if (wasAsked) return null;
       const said = understand(text, { h24: CLOCK24(), monthFirst: MONTH_FIRST() });
-      const another = said && (said.act !== 'quiz' || said.sure); // "quiz me on history", in the middle of biology
+      const another = said && (said.act !== 'quiz' || said.sure) && !during(text); // "quiz me on history", in the middle of biology
       if (quiz.going && !another && Date.now() - quiz.now.at < IDLE_MS) {
-        const act = during(text);
+        const act = during(text), topic = !act && !quiz.now.asking && !quiz.now.unsure && quiz.reads(text, spoken) !== 'right' && topicIn(text);
+        if (topic && quiz.now.list.some((d) => d.cards.some((c) => near(c.topic, topic)))) return does(async () => told(quiz.only(topic)));
         if (act === 'stop') return does(async () => told(quiz.finish()), 'now');
         // "I don't know" while the first answer is still being looked at would count twice.
         if (quiz.now.asking) return act ? does(async () => told('One moment.')) : null;
-        if (act && !(quiz.now.unsure && act === 'mine')) return does(async () => told(quiz[act]()));
+        if (act && !(quiz.now.unsure && act === 'mine')) return does(async () => told(follow(act)));
         if (quiz.now.unsure && /^(?:yes|yeah|yep|yup|no|nope|almost|nearly|i did|i didn['’]?t|right|wrong|not really|kind of|half)\b/i.test(text.trim())) return does(async () => told(quiz.settle(text.replace(/’/g, "'"))));
         if (!text.trim() || (/^(?:unsure|wrong)$/.test(quiz.reads(text, spoken)) && forOthers(text))) return null;
         return does(async () => {
@@ -211,7 +220,7 @@ module.exports = (ctx) => {
           return told === null ? null : told ? { answer: told } : true; // null: it was no answer at all, so somebody else has it
         }, 'certain');
       }
-      if (!said) return null;
+      if (!said || (said.held && !decks.decks.length)) return null;
       switch (said.act) {
         case 'page': return does(async () => (home.open('study'), told('Here are your cards.')));
         case 'due': return decks.decks.length || /stud|card/i.test(text) ? does(async () => told(facts())) : null;
@@ -257,7 +266,7 @@ module.exports = (ctx) => {
     ...decks.due(d), count: d.cards.length, seen: d.cards.filter((c) => c.due !== null).length, topics: decks.topics(d),
   });
   const view = () => ({
-    decks: decks.decks.map(shown), quiz: quiz.view(), result: quiz.going ? null : quiz.result || null, streak: decks.streak(), next: nextDue(), remind: settings.get('studyRemind') !== false, hasKey: !!settings.key(),
+    decks: decks.decks.map(shown), quiz: quiz.view(), result: quiz.going ? null : quiz.result || null, streak: decks.streak(), next: nextDue(), remind: settings.get('studyRemind') !== false, hasKey: !!settings.key(), trouble: decks.trouble,
     today: decks.today, days: Array.from({ length: 14 }, (_, i) => decks.days[decks.today - 13 + i] || 0),
     making: making && { name: making.name, done: making.done, all: making.all }, undo: decks.bin.length > 0,
   });
@@ -299,9 +308,9 @@ module.exports = (ctx) => {
       }
     },
     cancel: () => void making?.stop.abort(),
-    start({ id, all } = {}) {
+    start({ id, all, pick } = {}) {
       if (agent.running) throw new Error('I’m busy just now. Try again when I’m done.');
-      const list = id ? [one(id)] : all ? decks.decks : decks.allDue().map((d) => d.deck), q = quiz.start(list, { all: !!all });
+      const list = id ? [one(id)] : all ? decks.decks : decks.allDue().map((d) => d.deck), q = pick === 'hard' ? quiz.start(id ? list : decks.decks, { pick }) : quiz.start(list, { all: !!all });
       if (!q) throw new Error('Nothing is due. You can still practise.');
       return speaks(q);
     },
@@ -309,7 +318,7 @@ module.exports = (ctx) => {
       running();
       const said = String(text || '').trim().slice(0, 1000), act = during(said);
       if (!said) return view();
-      const told = act === 'stop' ? quiz.finish() : act ? quiz[act]() : await quiz.answer(said);
+      const told = act === 'stop' ? quiz.finish() : act ? follow(act) : await quiz.answer(said);
       if (told === null) throw new Error('That doesn’t look like an answer. Try again, or skip it.');
       return speaks(told);
     },

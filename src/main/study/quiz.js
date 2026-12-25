@@ -2,7 +2,7 @@
 // One quiz: asks, hears the answer, says how it was, and goes on. What it says is told to whoever shows
 // or speaks it; it knows nothing of windows and voices. One answer at a time.
 const EventEmitter = require('events');
-const { review, round } = require('./schedule');
+const { review, round, hard } = require('./schedule');
 const { judge, vocabulary, bare } = require('./grading');
 
 const LATER = 3; // so many cards on, a missed one comes again
@@ -16,7 +16,16 @@ const RIGHT = ['Right.', 'Yes, that’s it.', 'Correct.', 'That’s right.', 'Ex
 const WRONG = ['Not quite.', 'Not this time.', 'No, but it comes back.'];
 const end = (s) => (/[.!?…]$/.test(s) ? s : `${s}.`);
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+const plainly = (s) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').replace(/\b(?:the|and|of)\b/g, ' ').split(' ').filter(Boolean).map((w) => w.replace(/s$/, ''));
+/** Whether a topic is the one they name: "cells" is "Cell biology". */
+const near = (topic, said) => { const has = plainly(topic); return plainly(said).length > 0 && plainly(said).every((w) => has.includes(w)); };
 const many = (n, one, more = `${one}s`) => `${n} ${n === 1 ? one : more}`;
+
+/** The hard ones, the worst first, or those that sit. */
+function picked(cards, today, pick) {
+  const bad = hard(cards, today);
+  return (pick === 'hard' ? bad : cards.filter((c) => c.marks.length && !bad.includes(c))).slice(0, 20);
+}
 
 /** Events: 'change' when there is something new to show */
 class Quiz extends EventEmitter {
@@ -32,16 +41,17 @@ class Quiz extends EventEmitter {
   }
 
   /**
-   * @param list decks to ask from  @param o { all: also what is not due }
+   * @param list decks to ask from  @param o { all: also what is not due, pick: 'hard' or 'easy', most: so many }
    * @returns the first question, or '' when nothing is due
    */
-  start(list, { all = false } = {}) {
+  start(list, { all = false, pick = '', most = 0 } = {}) {
     const { today } = this.decks, cards = [];
-    for (const deck of list) cards.push(...round(deck.cards, today, { exam: this.decks.examOf(deck), all }).map((c) => ({ id: c.id, deck: deck.id, times: 0 })));
+    for (const deck of list) cards.push(...(pick ? picked(deck.cards, today, pick) : round(deck.cards, today, { exam: this.decks.examOf(deck), all })).map((c) => ({ id: c.id, deck: deck.id, times: 0 })));
     if (!cards.length) return '';
+    if (most) cards.splice(most);
     this.stop();
     this.now = {
-      name: list.length === 1 ? list[0].name : 'All decks', queue: cards.slice(0, 40), done: 0, right: 0, almost: 0, wrong: 0, hinted: '', last: null, missed: new Set(),
+      list, name: list.length === 1 ? list[0].name : 'All decks', queue: cards.slice(0, 40), done: 0, right: 0, almost: 0, wrong: 0, hinted: '', last: null, missed: new Set(),
       others: vocabulary(list.flatMap((d) => d.cards)), at: Date.now(), ends: new AbortController(), asking: null, unsure: null,
     };
     return this.next();
@@ -179,6 +189,23 @@ class Quiz extends EventEmitter {
     if (!last) return `Answer first, then I’ll tell you. ${this.card.q}`;
     return last.from ? `Your notes say: ${end(last.from)}\n${this.card.q}` : `This card has no notes with it.\n${this.card.q}`;
   }
+  /** "Ask me the hard ones", "only the history ones": what is left becomes that. */
+  only(pick) {
+    const { now, decks } = this, { list } = now, at = now.queue.map((x) => x.id), said = pick === 'hard' ? 'hard' : pick === 'easy' ? 'easier' : '';
+    now.at = Date.now();
+    const want = said ? list.flatMap((d) => picked(d.cards, decks.today, pick).map((c) => ({ id: c.id, deck: d.id }))) : list.flatMap((d) => d.cards.filter((c) => near(c.topic, pick)).map((c) => ({ id: c.id, deck: d.id })));
+    if (!want.length) return `${pick === 'hard' ? 'You haven’t had trouble with any so far.' : pick === 'easy' ? 'There are none yet that you know for sure.' : `I have no cards about ${pick} here.`}\n${this.card.q}`;
+    now.queue = want.slice(0, 20).map((x) => ({ ...x, times: now.queue[at.indexOf(x.id)]?.times || (x.id === now.last?.id ? 1 : 0) }));
+    // The one they have just answered is not asked again at once.
+    if (now.queue.length > 1 && now.queue[0].id === now.last?.id) now.queue.push(now.queue.shift());
+    return `${said ? `The ${said} ones` : cap(this.card.topic)}, ${many(now.queue.length, 'card')}.\n${this.next()}`;
+  }
+  /** How the one before was, once more. */
+  before() {
+    const { last } = this.now;
+    this.now.at = Date.now();
+    return `${last ? `${end(last.q)} ${end(cap(last.a))}` : 'This is the first one.'}\n${this.card.q}`;
+  }
   how() {
     const { done, right } = this.now;
     return done ? `${right} of ${done} right so far, and ${this.left} to go.\n${this.card.q}` : `That’s the first of ${this.left}.\n${this.card.q}`;
@@ -220,4 +247,4 @@ class Quiz extends EventEmitter {
   }
 }
 
-module.exports = { Quiz, many };
+module.exports = { Quiz, many, near };

@@ -97,4 +97,10 @@ function round(cards, today, { exam = null, most = ROUND, all = false } = {}) {
   return [...out, ...more.slice(0, Math.max(0, room))];
 }
 
-module.exports = { dayOf, startOf, fresh, review, allowance, isDue, dueOn, strength, topics, round, ROUND, NEW_A_DAY, WEAK };
+/** Those they had trouble with, the worst first: missed at the last try, or known less than two times in three. */
+function hard(cards, today) {
+  const trouble = (c) => c.marks.length > 0 && (c.marks.at(-1) < 1 || strength(c, today) < 0.66);
+  return cards.filter(trouble).sort((a, b) => strength(a, today) - strength(b, today));
+}
+
+module.exports = { hard, dayOf, startOf, fresh, review, allowance, isDue, dueOn, strength, topics, round, ROUND, NEW_A_DAY, WEAK };
