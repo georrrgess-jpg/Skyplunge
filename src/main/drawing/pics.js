@@ -4,7 +4,7 @@
 const { Paint } = require('./paint');
 const { group } = require('./scene');
 const { iconFor } = require('./icons');
-const ART = { ...require('./pics-life'), ...require('./pics-things'), ...require('./pics-ideas') };
+const ART = { ...require('./pics-life'), ...require('./pics-things'), ...require('./pics-ideas'), ...require('./pics-more') };
 const SOLIDS = 8;
 
 // Whole words or phrases, commas between them. The first picture that claims a phrase keeps it.
@@ -90,6 +90,11 @@ const ALSO_SAID = {
   rocket: 'acceleration, sprint', wheel: 'momentum, inertia, rolling', chip: 'resistance, capacitor, resistor, diode', moon: 'shadow, eclipse, lunar eclipse', river: 'erosion', earthquake: 'subduction', whistle: 'penalty, offside, foul', ball: 'serve, dribble, kick off', muscle: 'warm up, stretch, stretching, endurance, stamina, workout', music: 'chorus, verse, chord, chords, tempo, bridge of a song',
   palette: 'contrast, composition, shading', triangle: 'theorem, proof, proofs', numbers: 'decimal, decimals, integer, integers', gavel: 'appeal, lawsuit, prosecution',
 };
+const MORE_SAID = {
+  lemon: 'lemon juice, lemons, lime, citrus, orange juice, vinegar', eiffel: 'eiffel tower, paris', liberty: 'statue of liberty, statue', hair: 'human hair, hairs, strand of hair', elephant: 'elephants, mammoth', skyscraper: 'skyscrapers, empire state building, burj khalifa, high rise, tower block',
+  enzyme: 'helicase, polymerase, dna polymerase, ligase, primase, amylase, protease, lactase, catalyst, ribosome, ribosomes', strand: 'single strand, single strands, two single strands, strands, template strand, leading strand, lagging strand', bottle: 'bleach, detergent, cleaner, drain cleaner, ammonia', xray: 'x ray, x rays, scan, scans, mri', mirror: 'mirrors, reflection, reflected light', lever: 'levers, seesaw, fulcrum', pulley: 'pulleys, block and tackle',
+  transformer: 'transformers, substation', redlight: 'red light, infrared, infrared light, long waves, long wavelength', bluelight: 'blue light, ultraviolet, uv light, short waves, short wavelength', redgiant: 'red giant, dying star', tangent: 'tangents, derivative, gradient of a curve, steepness', area: 'area under the curve, integral, integration', prism: 'visible light, white light', bolt: 'gamma rays, gamma ray',
+};
 // The names the line icons have; each of them is a picture too.
 const ICON_IS = { user: 'person', team: 'people', home: 'house', building: 'office', shop: 'shop', factory: 'factory', screen: 'computer', tool: 'wrench', call: 'phonecall', money: 'cash', idea: 'bulb', edit: 'pencil', law: 'scales', food: 'plate', pen: 'pencil', heart: 'love', cloud: 'cloud' };
 
@@ -101,6 +106,7 @@ const claim = (words, name) => {
 };
 for (const name of Object.keys(ART)) if (!/^solid\d/.test(name)) claim(name.replace('_', ' '), name);
 for (const [name, list] of Object.entries(SAID)) for (const w of list.split(',')) claim(w.trim(), name);
+for (const [name, list] of Object.entries(MORE_SAID)) for (const w of list.split(',')) claim(w.trim(), name);
 for (const [name, list] of Object.entries(ALSO_SAID)) for (const w of list.split(',')) claim(w.trim(), name);
 
 const plain = (s) => String(s || '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/['\u2019]s?\b/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
@@ -164,6 +170,9 @@ function guessPic(label, world = 'neutral') {
       }
     }
   }
+  // "Frost in Brazil" is about frost.
+  const place = best === 'flag' && /^(.{3,}?) (?:in|from|of|over|across) /i.exec(label);
+  if (place) best = guessPic(place[1], world) || best;
   if (seen.size > 2000) seen.clear();
   seen.set(id, best);
   return best;

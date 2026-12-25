@@ -278,7 +278,7 @@ function table(scene, lines, headline, problems) {
 const PLACE = { top: [50, 12], bottom: [50, 88], left: [12, 50], right: [88, 50], middle: [50, 50], centre: [50, 50], center: [50, 50], 'top left': [18, 18], 'top right': [82, 18], 'bottom left': [18, 82], 'bottom right': [82, 82] };
 
 /** A figure in the middle and the names of its parts to both sides. @param picture { href, w, h } what is on the board */
-function parts(scene, lines, headline, problems, { picture, of } = {}) {
+function parts(scene, lines, headline, problems, { picture, of, stage = false } = {}) {
   const t = scene.theme, { about, rows } = body(lines, { meta: ['icon', 'picture', 'of'] });
   let sign = null, own = null;
   const all = [];
@@ -291,7 +291,7 @@ function parts(scene, lines, headline, problems, { picture, of } = {}) {
     let [name, rest] = pair(r.text), spot = null;
     let where = rest || '';
     const m = /^\(?(\d{1,3}(?:\.\d+)?)\s*%?\s*[, ]\s*(\d{1,3}(?:\.\d+)?)\s*%?\)?\s*(?:[:;,.]\s*|\s+)?([^]*)$/.exec(where);
-    const w = /^(top left|top right|bottom left|bottom right|top|bottom|left|right|middle|cent(?:er|re))\b\s*[:;,]?\s*([^]*)$/i.exec(where);
+    const w = /^(top left|top right|bottom left|bottom right|top|bottom|left|right|middle|cent(?:er|re))\b(?=\s*(?:[:;,]|$))\s*[:;,]?\s*([^]*)$/i.exec(where); // left behind says what happens, not where
     if (m && +m[1] <= 100 && +m[2] <= 100) (spot = [+m[1], +m[2]]), (where = m[3]);
     else if (w && (picture || w[2] || /^\w+$/.test(where))) (spot = PLACE[w[1].toLowerCase()]), (where = w[2]);
     const it = item(name);
@@ -310,10 +310,12 @@ function parts(scene, lines, headline, problems, { picture, of } = {}) {
   // What the picture has no place for is only named beside it: a wrong place would teach something wrong.
   if (own) for (const p of all) p.spot = placeOf(own, p.label);
   const pic = picture && !about.icon ? picture : null, art = pic ? null : (own && figure(scene, own)) || large(scene, sign), wide = !!art?.wide, box = pic || art;
-  const k = pic ? Math.min(430 / pic.h, 520 / pic.w) : wide ? Math.min(700 / art.w, 330 / art.h) : Math.min(410 / art.h, 440 / art.w), w = box.w * k, h = box.h * k;
+  // On the stage of an explanation the figure gets all that its names leave free.
+  const set = stage && !wide ? roomy(all, box) : {};
+  const k = set.k ? set.k : pic ? Math.min(430 / pic.h, 520 / pic.w) : wide ? Math.min(700 / art.w, 330 / art.h) : Math.min(410 / art.h, 440 / art.w), w = box.w * k, h = box.h * k;
   all.forEach((p, i) => (p.at = p.spot ? [(p.spot[0] / 100) * w, (p.spot[1] / 100) * h] : null, (p.hue = p.color ?? (all.length <= 8 ? i : 0))));
   if (pic && all.every((p) => !p.at)) problems.push('to point at the parts, say where each is in percent, such as "| Beak: 30, 40, cracks seeds"');
-  const drawn = pic ? { t: 'image', x: -w / 2, y: -h / 2, w, h, href: pic.href } : { t: 'g', x: 0, y: 0, k: Number(k.toFixed(4)), els: art.els }, size = wide ? rowed(all, w, h) : sided(all, w, h);
+  const drawn = pic ? { t: 'image', x: -w / 2, y: -h / 2, w, h, href: pic.href } : { t: 'g', x: 0, y: 0, k: Number(k.toFixed(4)), els: art.els }, size = wide ? rowed(all, w, h) : sided(all, w, h, set);
   scene.item('figure', { x: size.x + w / 2, y: size.y + h / 2, enter: pic ? 'fade' : 'pop' }, [drawn]);
   for (const p of all) {
     // What is hardly larger than the dot at the end of a line would vanish under it: the line stops at its rim.
@@ -330,9 +332,19 @@ function parts(scene, lines, headline, problems, { picture, of } = {}) {
   return { ...about, title: headline.title, w: size.w, h: size.h };
 }
 
-const sizeOf = (p, max) => {
-  p.m = wrap(p.label, { max, grow: max + 50, size: 17, weight: 700, lines: 3 });
-  p.d = p.sub ? wrap(p.sub, { max, size: 14, weight: 520, lines: 4 }) : null;
+/** How large a figure can be on a stage of 872 by 414 beside its names, and how wide those are. */
+function roomy(all, box) {
+  const few = all.length < 9;
+  return [215, 185, 160, 140].map((max) => {
+    const set = { max, big: few ? 18.5 : 17, small: 16.4 }, list = all.map((p) => ({ ...p }));
+    list.forEach((p) => sizeOf(p, max, set));
+    const side = Math.max(...list.map((p) => p.w)), long = list.some((p) => p.d && /…$/.test(p.d.lines.at(-1)));
+    return { ...set, k: Math.min(410 / box.h, (872 - side * 2 - 84) / box.w), long };
+  }).reduce((a, b) => (a.long && !b.long ? b : b.long ? a : b.k > a.k * 1.06 ? b : a));
+}
+const sizeOf = (p, max, { big = 17, small = 14 } = {}) => {
+  p.m = wrap(p.label, { max, grow: max + 50, size: big, weight: 700, lines: 3 });
+  p.d = p.sub ? wrap(p.sub, { max, size: small, weight: 520, lines: 4 }) : null;
   p.h = p.m.h + (p.d ? p.d.h + 2 : 0);
   p.w = Math.max(p.m.w, p.d?.w || 0);
 };
@@ -356,7 +368,7 @@ function untangle(list, set) {
 }
 
 /** Names to the left and right of a figure that is w wide and h high. @returns how large it all is, and where the figure stands in it */
-function sided(all, w, h) {
+function sided(all, w, h, set = {}) {
   const free = all.filter((p) => !p.at), half = Math.ceil(free.length / 2), arm = 38;
   free.forEach((p, i) => (p.side = i < half ? -1 : 1));
   // The rest go to the side they are nearer to, as evenly as possible.
@@ -364,7 +376,7 @@ function sided(all, w, h) {
   spots.forEach((p, i) => (p.side = i < spots.length / 2 ? -1 : 1));
   for (const s of [-1, 1]) {
     const col = all.filter((p) => p.side === s), x = s < 0 ? -arm : w + arm;
-    for (const p of col) sizeOf(p, 185), (p.a = s < 0 ? 'end' : 'start'), (p.x = x);
+    for (const p of col) sizeOf(p, set.max || 185, set), (p.a = s < 0 ? 'end' : 'start'), (p.x = x);
     const known = col.filter((p) => p.at).sort((a, b) => a.at[1] - b.at[1]), rest = col.filter((p) => !p.at);
     const order = [...known, ...rest];
     untangle(order, () => {

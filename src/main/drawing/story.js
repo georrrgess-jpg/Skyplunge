@@ -17,16 +17,22 @@ const { makeTheme } = require('./theme');
 const { Scene, toSvg } = require('./scene');
 const { sums, sheet } = require('./sums');
 const { speakable } = require('../voice');
-const { route, rect, path, words, wrap } = require('./page');
+const { route, rect, path, circle, words, wrap } = require('./page');
 const { arrange, meet, W, H, TOP, EDGE, LOW } = require('./stage');
-const { face, connector, numeral, well, at: moved, pictureOf } = require('./plates');
+const { face, measure, connector, numeral, well, at: moved, pictureOf } = require('./plates');
 const { drawPic, guessPic, heartOf, hash } = require('./pics');
 const { worldOf, worldFor, scenery } = require('./worlds');
 const { figure, nameOf } = require('./figures');
-const { SCENES } = require('./scenes');
+const { SCENES, plain: side } = require('./scenes');
+const { FORMS, listed, talking } = require('./forms');
+const { RULERS } = require('./ruler');
+const NEW = new Set([...Object.keys(FORMS), ...Object.keys(RULERS), 'plot']); // those without a plain diagram behind them
+NEW.delete('sequence');
+const { callouts } = require('./notes');
+const { toneOf, stateOf } = require('./states');
 
 const MOST = 12, SAY = 420;
-const own = new Set(['bar', 'line', 'area', 'stacked', 'pie', 'donut', 'scatter', 'table', 'timeline', 'steps', 'cycle', 'pyramid', 'funnel', 'waterfall', 'venn', 'matrix', 'swot', 'progress', 'kpi', 'sankey', 'heat', 'sparks', 'cards', 'decide', 'layers', 'before', 'calc', 'formula', 'code', 'shot', 'parts', 'tree', 'mind', 'sequence', 'gantt', 'info']);
+const own = new Set(['bar', 'line', 'area', 'stacked', 'pie', 'donut', 'scatter', 'table', 'timeline', 'steps', 'cycle', 'pyramid', 'funnel', 'waterfall', 'venn', 'matrix', 'swot', 'progress', 'kpi', 'sankey', 'heat', 'sparks', 'cards', 'decide', 'layers', 'before', 'calc', 'formula', 'code', 'shot', 'parts', 'tree', 'mind', 'sequence', 'gantt', 'info', 'zoom', 'worked', 'plot', 'cause', 'scale', 'spectrum', 'myth', 'recap']);
 
 /** "bar What it costs" is a chart, "Parts of the engine" is a title. */
 function heading(s) {
@@ -113,31 +119,52 @@ class Story {
     let drawn = false;
     const maths = this.sums(i);
     if (maths) (sheet(scene, maths, { w: W, h: H, top: TOP }), (drawn = true));
-    if (s.kind) {
+    // Messages to and fro lie on each other as arrows, so each has a line of its own.
+    const kind = s.kind || (!maths && talking(s.lines) && !this.scenes.some((q) => q !== s && !q.kind && q.lines.length) ? 'sequence' : null);
+    if (kind) {
       try {
-        this.other(scene, s, { picture, values, still, problems, of: `${s.title} ${this.title}`, seed: seed + i, topic: this.title });
+        this.other(scene, { ...s, kind }, { picture, values, still, problems, of: `${s.title} ${this.title}`, seed: seed + i, topic: this.title, before: kind === 'recap' ? this.before(i) : null });
         drawn = true;
       } catch (e) {
-        problems.push(e.message);
+        if (e.message) problems.push(e.message);
+        scene.items.length = 0;
       }
     }
     if (!drawn) this.shared(scene, i, seed);
     const body = scene.items.splice(0), hue = i % 8;
+    // Callouts look for free paper around what is there.
+    const noted = s.notes?.length ? callouts(scene, s.notes, this.parts({ items: body }, { ...s, kind }), body, { x0: 18, y0: TOP - 10, x1: W - 18, y1: H - 12, cx: W / 2 }) : [];
+    body.push(...scene.items.splice(0));
     scenery(scene, { w: W, h: H, seed, i, over: body });
     // What it is all about, and what this scene is about.
-    const n = this.scenes.length > 1 || i ? i + 1 : 0, big = wrap(s.title || this.title, { max: W - EDGE * 2 - 60, size: 28, weight: 720, lines: 1 }), left = n ? 56 : 0, two = this.title && s.title;
+    const n = this.scenes.length > 1 || i ? i + 1 : 0, big = wrap(s.title || this.title, { max: W - EDGE * 2 - 60, size: 26, weight: 720, lines: 1 }), left = n ? 56 : 0, two = this.title && s.title;
     if (n) scene.item('number', { x: EDGE + 19, y: 52, enter: 'pop' }, numeral(scene, n, hue));
-    if (two) scene.item('about', { x: EDGE + left, y: 34 }, words(wrap(this.title, { max: W - EDGE * 2 - 60, size: 13.5, weight: 600, lines: 1 }), 0, 0, { a: 'start', fill: t.soft }));
+    if (two) scene.item('about', { x: EDGE + left, y: 34 }, words(wrap(this.title, { max: W - EDGE * 2 - 60, size: 16.4, weight: 600, lines: 1 }), 0, 0, { a: 'start', fill: t.soft }));
     scene.item(`title:${i}`, { x: EDGE + left, y: two ? 60 : 52 }, words(big, 0, 0, { a: 'start', fill: t.ink }));
     scene.items.push(...body);
     const page = { w: W, h: H, paper: t.paper, title: s.title || this.title, items: scene.items, fills: scene.fills, ...(scene.motion.length ? { motion: scene.motion, loop: true } : {}) };
-    return { scene: page, svg: toSvg(page), problems, parts: this.parts(page, s) };
+    return { scene: page, svg: toSvg(page), problems, parts: this.parts(page, { ...s, kind }), notes: noted, pace: scene.pace || null };
   }
 
   /** A scene that is a diagram of another kind: set for the stage where there is a way to, else as large as fits, on a sheet. */
   other(scene, s, options) {
-    if (SCENES[s.kind]?.(scene, s.lines, options)) return;
-    const made = bare(s.kind, scene.theme, s.lines, options), sheeted = scene.theme.world !== 'neutral' && s.kind !== 'parts', pad = sheeted ? 20 : 0, room = { w: W - EDGE * 2 - pad * 2, h: H - TOP - LOW + 8 - pad * 2 }, k = Math.min(1.9, room.w / made.w, room.h / made.h);
+    const mark = scene.items.length;
+    let done = false;
+    try {
+      done = SCENES[s.kind]?.(scene, s.lines, options);
+    } catch (e) {
+      if (!NEW.has(s.kind)) throw e;
+      options.problems?.push(e.message);
+    }
+    if (done) return;
+    scene.items.splice(mark), scene.ids.clear(), (scene.motion.length = 0), (scene.pace = null);
+    if (NEW.has(s.kind)) {
+      // Its lines say something else than the form can show: they are shown all the same.
+      if (s.lines.length && ((/->|→/.test(s.lines[0]) && s.kind === 'cause') || !listed(scene, s.lines, options))) throw new Error('');
+      if (s.lines.length) return;
+      throw new Error('');
+    }
+    const made = bare(s.kind, scene.theme, s.lines, { ...options, stage: true }), sheeted = scene.theme.world !== 'neutral' && s.kind !== 'parts', pad = sheeted ? 20 : 0, room = { w: W - EDGE * 2 - pad * 2, h: H - TOP - LOW + 8 - pad * 2 }, k = Math.min(1.9, room.w / made.w, room.h / made.h);
     const dx = (W - made.w * k) / 2, dy = TOP + pad + (room.h - made.h * k) / 2;
     if (sheeted) {
       const t = scene.theme, w = Math.min(W - EDGE * 2, made.w * k + pad * 2 + 16), h = made.h * k + pad * 2;
@@ -151,6 +178,16 @@ class Story {
     scene.items.push(...made.scene.items);
     scene.motion.push(...made.scene.motion);
     Object.assign(scene.fills, made.scene.fills);
+  }
+
+  /** What the scenes before this one were about, for a scene that looks back: the title of each, and the first thing that is said in it. */
+  before(i) {
+    const world = this.setting();
+    return this.scenes.slice(0, i).filter((s) => s.title && s.kind !== 'recap').map((s) => {
+      const said = speakable(s.say || '').replace(/\*+/g, ''), first = /^.{12,95}?[.!?](?=\s|$)/.exec(said)?.[0] || (said.length < 96 ? said : '');
+      const things = s.kind ? s.lines.map((l) => item(l.split(/:\s/)[0])) : readGraph(s.lines).nodes, pic = guessPic(s.title.replace(/\b(?:in|into|inside|outside|out|round|step|first|then|how|what|why)\b/gi, ''), world) || things.map((q) => pictureOf(q.label, q.icon, world)).find((p) => !/^solid/.test(p));
+      return { title: s.title, gist: first.replace(/[.]$/, ''), pic };
+    });
   }
 
   /** The plain scenes that speak of the same things as scene i. What has nothing to do with them gets a picture of its own. */
@@ -171,19 +208,28 @@ class Story {
     const all = readGraph(plain.flatMap(({ s }) => s.lines)), upto = readGraph(plain.filter(({ k }) => k <= i).flatMap(({ s }) => s.lines)), now = readGraph(this.scenes[i].kind ? [] : this.scenes[i].lines);
     const known = new Set(upto.nodes.map((n) => n.id)), lit = new Set(now.nodes.map((n) => n.id)), fresh = new Set(now.edges.map((e) => e.id)), drawn = new Set(upto.edges.map((e) => e.id));
     if (!known.size) return this.words(scene, i, seed);
+    // Things that nothing joins, here or in another scene, stand side by side.
+    if (!all.edges.length && plain.length === 1 && side(scene, this.scenes[i].lines)) return;
     all.nodes.forEach((n, k) => {
       delete n.group;
       n.shape = /\?$/.test(n.label) ? 'choice' : 'box';
       n.hue = n.color ?? k % 8;
       n.pic = pictureOf(n.label, n.icon, t.world);
     });
-    const at = arrange(t, all.nodes, all.edges, seed), P = (id) => at.nodes.get(id), of = new Map(all.nodes.map((n) => [n.id, n]));
+    // Where a scene has callouts, paper is kept free for them in all that share the picture.
+    const low = plain.some(({ s }) => s.notes?.length) ? 62 : 0, at = arrange(t, all.nodes, all.edges, seed, low), P = (id) => at.nodes.get(id), of = new Map(all.nodes.map((n) => [n.id, n]));
     for (const e of all.edges) {
       const l = at.edges.get(e.id);
       if (!l || l.free) continue;
       const up = Math.abs(l.points[0][1] - l.points.at(-1)[1]) < 1 ? of.get(e.a).m.up : 0;
       l.points = meet(l.points, of.get(e.a).m, of.get(e.b).m);
       if (l.label) l.label = { x: l.label.x, y: l.label.y - up };
+    }
+    // What was cold may be hot by now: a state is what it was said to be last.
+    const lately = new Map(upto.nodes.map((n) => [n.id, n.sub]));
+    for (const n of all.nodes) {
+      const own = lately.get(n.id);
+      if (known.has(n.id) && own !== n.sub && n.m.label && n.shape !== 'choice' && (stateOf(own) || stateOf(n.sub) || !own)) n.now = { ...n, sub: own, m: { ...n.m, ...again(t, { ...n, sub: own }) } };
     }
     // The camera: everything so far when it can be read from there, else what this scene is about.
     const bounds = (ids) => {
@@ -196,7 +242,7 @@ class Story {
       }
       return b;
     };
-    const space = { w: W - EDGE * 2 + 16, h: H - TOP - LOW + 8 }, zoom = ([x0, y0, x1, y1]) => Math.min(1.9, space.w / (x1 - x0), space.h / (y1 - y0));
+    const keep = this.scenes[i].notes?.length && (at.name === 'columns' || at.rows === 1) ? low : 0, space = { w: W - EDGE * 2 + 16, h: H - TOP - LOW + 8 - keep }, zoom = ([x0, y0, x1, y1]) => Math.min(1.9, space.w / (x1 - x0), space.h / (y1 - y0));
     let view = bounds(known);
     if (zoom(view) < 0.8 && lit.size) {
       const near = bounds(lit);
@@ -204,7 +250,7 @@ class Story {
     }
     const k = Number(zoom(view).toFixed(4)), dx = W / 2 - ((view[0] + view[2]) / 2) * k, dy = TOP - 2 + space.h / 2 - ((view[1] + view[3]) / 2) * k;
     // A scene about nothing new looks back at the whole.
-    const quiet = (on) => (lit.size && !on ? { dim: 0.66 } : {}), put = (id, x, y, set, els) => Object.assign(scene.item(id, { ...set, x: dx + x * k, y: dy + y * k }, els), { k });
+    const quiet = (on) => (lit.size && !on ? { dim: 0.84 } : {}), put = (id, x, y, set, els) => Object.assign(scene.item(id, { ...set, x: dx + x * k, y: dy + y * k }, els), { k });
     const inside = (x, y) => dx + x * k > 4 && dx + x * k < W - 4 && dy + y * k > TOP - 22 && dy + y * k < H - 4;
     const depth = byDepth(all.nodes, all.edges);
     if (at.middle && known.size === all.nodes.length) {
@@ -214,13 +260,20 @@ class Story {
     for (const e of all.edges) {
       const l = at.edges.get(e.id);
       if (!drawn.has(e.id) || !l || !(inside(P(e.a).x, P(e.a).y) && inside(P(e.b).x, P(e.b).y))) continue; // a line to something out of sight is only a stump
-      const on = fresh.has(e.id) || !lit.size, hue = of.get(e.a).hue;
-      Object.assign(put(`e:${e.id}`, 0, 0, { enter: 'draw' }, connector(scene, l.points, hue, { on, dash: e.dash, from: e.both })), quiet(on), on ? {} : { dim: 0.42 });
+      const on = fresh.has(e.id) || !lit.size, tone = toneOf(e.label), hue = tone.hue || of.get(e.a).hue;
+      put(`e:${e.id}`, 0, 0, { enter: 'draw' }, connector(scene, l.points, hue, { on, dash: e.dash, from: e.both, wide: tone.k }));
       if (on && !e.plain) scene.moves(`e:${e.id}`, route(l.points, 16), { from: `n:${e.a}`, to: `n:${e.b}`, at: depth.get(e.a) });
       // It lies on its line, so it is paler rather than half clear.
       if (l.label) put(`l:${e.id}`, l.label.x, l.label.y, {}, [rect(-e.block.w / 2 - 9, -e.block.h / 2 - 4, e.block.w + 18, e.block.h + 8, 12, { fill: t.paper }), ...words(e.block, 0, 0, { fill: on ? t.word(hue) : t.soft })]);
     }
-    for (const n of all.nodes) if (known.has(n.id) && inside(P(n.id).x, P(n.id).y)) Object.assign(put(`n:${n.id}`, P(n.id).x, P(n.id).y, { enter: 'pop' }, n.shape === 'choice' ? asked(t, n) : face(scene, n)), quiet(lit.has(n.id)));
+    // What the scene is about has light behind it, once there are other things to tell it from.
+    const some = lit.size && lit.size < known.size;
+    for (const n of all.nodes) {
+      if (!known.has(n.id) || !inside(P(n.id).x, P(n.id).y)) continue;
+      const on = lit.has(n.id);
+      if (some && on && n.shape !== 'choice') put(`decor:lit:${n.id}`, P(n.id).x, P(n.id).y, {}, light(scene, n));
+      Object.assign(put(`n:${n.id}`, P(n.id).x, P(n.id).y, { enter: 'pop' }, n.shape === 'choice' ? asked(t, n) : face(scene, n.now || n)), quiet(on));
+    }
   }
 
   /** Nothing to draw: the thing itself, large, beside its title. */
@@ -242,7 +295,7 @@ class Story {
       if (!out.get(key).ids.includes(id)) out.get(key).ids.push(id);
     };
     for (const it of page.items) {
-      if (/^(?:back|decor|title|number|about|sheet|signs?$|hint|scale$|words|grid|l:\d|knob:)/.test(it.id)) continue;
+      if (/^(?:back|decor|note|title|number|about|sheet|signs?$|hint|scale$|words|grid|l:\d|knob:)/.test(it.id)) continue;
       const tail = keyOf(it.id.slice(it.id.indexOf(':') + 1)), said = it.els.filter((e) => e.t === 'text'), tidy = (list) => list.map((e) => e.v).join(' ').replace(/\u00ad|-(?= )/g, '').trim();
       if (!s.kind) put(it.id.startsWith('n:') ? this.nameOf(tail) || tidy(said) : tidy(said), it.id);
       // "Intake" in bold is the name, "piston goes down" under it is not.
@@ -264,6 +317,19 @@ class Story {
     for (const s of this.scenes) for (const n of s.kind ? [] : readGraph(s.lines).nodes) if (n.id === key) return n.label;
     return '';
   }
+}
+
+/** Measured once more with other words under its name, at the size it has. */
+const again = (t, n) => {
+  const { size, lying, hero, w, h, up } = n.m, m = measure(t, n, { size, lying, hero, max: hero ? 150 : Math.max(90, n.m.label.w) });
+  return { ...m, label: n.m.label, w, h, up };
+};
+
+/** Light behind a thing. */
+function light(scene, { m, hue }) {
+  const t = scene.theme, c = t.colour(hue), [o, r] = t.dark ? [0.5, 1.5] : [0.42, 1.46];
+  if (m.disc) return [circle(m.lying ? -m.w / 2 + m.r : 0, m.lying ? 0 : -m.h / 2 + m.r, m.r * r, { fill: scene.light(`lit${c.slice(1)}`, [[c, o], [c, o], [c, 0]], { cx: 0.5, cy: 0.5, r: 0.5 }) })];
+  return [14, 9, 4].map((by, i) => rect(-m.w / 2 - by, -m.h / 2 - by, m.w + by * 2, m.h + by * 2, 16 + by, { fill: c, o: [0.1, 0.14, 0.3][i] }));
 }
 
 /** A question, in its diamond. */
@@ -293,13 +359,28 @@ function mentions(said, parts) {
   return found.sort((a, b) => a.from - b.from).map(({ from, to, ids }) => ({ from, to, ids }));
 }
 
-const FRAME = /^(?:back|decor|title|number|about|sheet|axis|vs|figure)/; // what is there from the beginning
+/** A form that is read step by step comes step by step: as each is named, and evenly where nothing is. */
+function paced(said, scene, parts, pace, marks) {
+  const named = new Map(), out = {}, here = new Set(scene.items.map((it) => it.id));
+  for (const m of marks) for (const id of m.ids) named.set(id, Math.min(named.get(id) ?? Infinity, m.from));
+  let last = 0;
+  pace.forEach((ids, i) => {
+    const own = Math.min(...ids.map((id) => named.get(id) ?? Infinity)), even = Math.round((said.length * 0.62 * i) / pace.length);
+    last = Math.max(last, i ? Math.min(Number.isFinite(own) ? own : even, Math.round(said.length * 0.66)) : 0);
+    if (last > 0) for (const id of ids) if (here.has(id)) out[id] = last;
+  });
+  for (const it of scene.items) if (it.of) { const v = (out[it.of] || 0) + Math.round(said.length * 0.12); if (v) out[it.id] = v; }
+  return Object.keys(out).length ? out : null;
+}
+
+const FRAME = /^(?:back|decor|note|title|number|about|sheet|axis|vs|figure|scale|end|is$|grid)/; // what is there from the beginning
 /**
  * When each thing of a scene has its entrance: as its name is spoken. What is never named comes with
  * what leads to it, and nothing keeps anyone waiting for the end of the sentence.
  * @param marks from mentions()  @returns { id: letter } of what comes later than the beginning, or null
  */
-function cues(said, { scene, parts }, marks) {
+function cues(said, { scene, parts, pace }, marks) {
+  if (pace) return paced(said, scene, parts, pace, marks);
   const at = new Map(), all = scene.items.map((it) => it.id), here = new Set(all), lines = new Map((scene.motion || []).map((m) => [m.on, m]));
   const named = new Set(parts.flatMap((p) => p.ids)), line = (id) => /^[el]:/.test(id) && here.has(`e:${id.slice(2)}`);
   // Something here belongs to nobody, like the numbers of a chart: then it is one picture, and comes as one.
@@ -322,8 +403,11 @@ function cues(said, { scene, parts }, marks) {
       for (const id of p.ids) if (!at.has(id)) at.set(id, last);
     }
   }
+  // A callout comes a moment after the part it is for, and the light behind a thing with the thing.
+  for (const it of scene.items) if (it.of) at.set(it.id, (at.get(it.of) || 0) + Math.round(said.length * 0.12));
+  for (const id of all) if (id.startsWith('decor:lit:')) at.set(id, at.get(`n:${id.slice(10)}`) || 0);
   // Something is there from the first word on.
-  const first = Math.min(...at.values()), late = [...at].filter(([id, v]) => v > first && here.has(id) && !FRAME.test(id)).map(([id, v]) => [id, Math.min(v, Math.round(said.length * 0.66))]);
+  const first = Math.min(...at.values()), late = [...at].filter(([id, v]) => v > first && here.has(id) && (!FRAME.test(id) || /^(?:note|decor:lit)/.test(id))).map(([id, v]) => [id, Math.min(v, Math.round(said.length * 0.66))]);
   return late.length ? Object.fromEntries(late) : null;
 }
 

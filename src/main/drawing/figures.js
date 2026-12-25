@@ -5,10 +5,12 @@
 const { Paint } = require('./paint');
 const { drawPic } = require('./pics');
 const { later } = require('../later');
-const FIGURES = { ...require('./figures-nature'), ...require('./figures-things') };
+const FIGURES = { ...require('./figures-nature'), ...require('./figures-things'), ...require('./figures-body'), ...require('./figures-world') };
 
 // What a title may call them. The first that fits.
 const called = later(() => [
+  ['dnacopy', '(?:dna|gene|genome) (?:replicat\\w*|copie\\w*|copy\\w*)|replication fork|dna (?:makes|make) (?:a )?cop\\w+'], ['leafsection', 'lea(?:f|ves) (?:section|cross.?section|structure|tissue|layers?)|(?:inside|section of|cross.?section of|layers of|look into|into) (?:a |the )?leaf|stomata|palisade'], ['membrane', '(?:cell|plasma) membranes?|lipid bilayer|membrane transport|osmosis'], ['mitochondrion', 'mitochondri(?:on|a)|powerhouse of the cell'], ['chloroplast', 'chloroplasts?'], ['synapse', 'synaps(?:e|es|is)|neurotransmitters?'], ['nephron', 'nephrons?|kidney filters?'], ['digestion', 'digest(?:ion|ive)(?: \\w+)?|gut'], ['joint', 'knees?|joints?'],
+  ['nuclear', 'nuclear (?:power|plants?|reactors?|energy)|power reactors?'], ['motor', '(?:electric )?motors?'], ['circuit', '(?:electric(?:al)? |simple )?circuits?'], ['prism', 'prisms?|rainbows?|dispersion'], ['tides', 'tides?|tidal \\w+'], ['seasons', '(?:the |four |why we have )?seasons'], ['greenhouse', 'greenhouse (?:effect|gas\\w*)|global warming|climate change'], ['atmosphere', '(?:layers of the )?atmosphere'], ['matter', '(?:three |four )?(?:states?|phases?) of matter|solids?, liquids? and gas(?:es)?'],
   ['watercycle', 'water cycle|hydrologic\\w* cycle'], ['heatpump', 'heat pumps?'], ['windturbine', 'wind (?:turbines?|mills?|power)|windmills?'], ['jetengine', 'jet engines?|turbofans?|turbojets?'], ['plantcell', 'plant cells?'], ['coffeemachine', '(?:coffee|espresso) (?:machines?|makers?)'], ['solarpanel', 'solar (?:panels?|cells?|power)|photovoltaics?'],
   ['solarsystem', 'solar system|(?:the |eight |our )planets'], ['moonphases', '(?:phases? of the moon|moon phases?|lunar phases?)'], ['eclipse', '(?:solar |lunar )?eclipses?'], ['blackhole', 'black holes?'], ['bulb', '(?:light ?)?bulbs?'], ['phone', '(?:smart|cell|mobile ?)?\\s?phones?'], ['computer', 'computers?|pcs?|motherboards?'], ['battery', 'batter(?:y|ies)'],
   ['plates', 'plate tectonics|tectonic plates?|subduction\\w*|plates? collide|plates move'], ['earth', '(?:the )?earth(?:.s)? (?:layers?|core|inside|interior|mantle)|layers? of (?:the )?earth|inside (?:the )?earth'], ['mountain', 'glaciers?|mountains?'], ['volcano', 'volcano(?:es)?|eruptions?'], ['sun', 'the sun|inside the sun|sun.s layers|stars? (?:work|burn|shine)'],

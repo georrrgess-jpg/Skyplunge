@@ -42,6 +42,11 @@ function setFormula(tree, size, word, sign) {
       const a = box(q.args[0], z), s = z * 0.55;
       b = { w: a.w + s + 8, up: a.up + 7, down: a.down + 1, put: (x, y) => (sign(path(`M${n1(x + 1)} ${n1(y + a.down * 0.1)}L${n1(x + s * 0.34)} ${n1(y - 1)}L${n1(x + s * 0.62)} ${n1(y + a.down)}L${n1(x + s)} ${n1(y - a.up - 5)}H${n1(x + s + a.w + 7)}`, { stroke: '', sw: z * 0.065 })), a.put(x + s + 3, y)) };
     } else if (q.f) b = row(plain(q.f, z * 0.94, 560), held(row(...q.args.flatMap((a, i) => [...(i ? [plain(',', z), space(z * 0.25)] : []), box(a, z)])), z));
+    else if (q.op === '/' && (q.a.op === '/' || q.b.op === '/')) {
+      // A fraction of fractions is a tower that nobody can read: the sign of dividing stands between them.
+      b = row(box({ ...q.a, held: false }, z, 5), space(z * 0.24), plain('÷', z, 560), space(z * 0.24), box({ ...q.b, held: false }, z, 5));
+      rank = RANK['*'];
+    }
     else if (q.op === '/') {
       const small = z > 24 ? z * 0.86 : z * 0.94, a = box({ ...q.a, held: false }, small), c = box({ ...q.b, held: false }, small), w = Math.max(a.w, c.w) + z * 0.36, g = z * 0.16;
       b = { w: w + z * 0.16, up: a.up + a.down + g, down: c.up + c.down + g, put: (x, y) => ((x += z * 0.08), a.put(x + (w - a.w) / 2, y - g - a.down), sign(path(`M${n1(x)} ${n1(y)}H${n1(x + w)}`, { stroke: '', sw: Math.max(1.6, z * 0.065) })), c.put(x + (w - c.w) / 2, y + g + c.up)) };

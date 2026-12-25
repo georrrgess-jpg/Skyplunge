@@ -364,7 +364,7 @@ test('a line on the page may say more than the topic, and what they missed makes
   p.quit();
 });
 test('from cards and their weak topics, through what other parts can call', async () => {
-  const p = part({ once: scripted(reply([{ type: 'short', q: 'Which part of a cell holds the DNA?', answer: 'the nucleus', from: 'The nucleus holds the DNA.', hints: ['It is in the middle.'], steps: STEPS }])) });
+  const p = part({ once: scripted(...Array(3).fill(reply([{ type: 'short', q: 'Which part of a cell holds the DNA?', answer: 'the nucleus', from: 'The nucleus holds the DNA.', hints: ['It is in the middle.'], steps: STEPS }]))) });
   await p.api.from({ deck: p.decks.decks[0], topics: ['Cells'] });
   assert.match(p.once.asked[0].all, /nucleus/);
   assert.throws(() => p.api.from({ deck: { name: 'Empty', cards: [] } }), /no cards/);

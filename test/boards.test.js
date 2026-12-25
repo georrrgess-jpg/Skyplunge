@@ -140,6 +140,11 @@ test('words on a line are not struck out by it when something else is spoken of'
   view.light(['n:cup']);
   const words = [...view.items].find(([id]) => id.startsWith('l:'))[1];
   assert.equal(words.inner.style.opacity, 1, 'the paper behind them stays');
-  assert.equal(words.els.at(-1).style.opacity, 0.55);
-  assert.equal(view.items.get('n:water').inner.style.opacity, 0.55);
+  assert.equal(words.els.at(-1).style.opacity, 0.74);
+  assert.equal(view.items.get('n:water').inner.style.opacity, 0.74);
+  // What a callout says is never dimmed.
+  const noted = story('Tea', '# Boil', 'Water -> Kettle: heat', 'Kettle -> Cup', 'note Kettle: It clicks', 'say The cup.').frame(0, {}).scene;
+  Object.assign(view, { lit: [], items: new Map(noted.items.map((i) => [i.id, fake(i)])) });
+  view.light(['n:cup']);
+  assert.equal(view.items.get('note:0').inner.style.opacity, 1);
 });

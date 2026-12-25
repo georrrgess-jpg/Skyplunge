@@ -4,6 +4,7 @@
 const { rect, path, circle, text, words, wrap, sheen, lift, arrow } = require('./page');
 const { drawPic, picFor, pictureOf } = require('./pics');
 const { LOOK } = require('./worlds');
+const { stateOf, gauge, drawGauge } = require('./states');
 
 const n1 = (v) => Number(v.toFixed(1));
 const ring = (r, fn, count = 40) => `M${Array.from({ length: count }, (_, i) => { const a = (i / count) * Math.PI * 2, q = r + fn(a); return `${n1(Math.cos(a) * q)} ${n1(Math.sin(a) * q)}`; }).join('L')}Z`;
@@ -80,16 +81,27 @@ function plate(scene, x, y, w, h, hue, { split = 0, across = 0 } = {}) {
 }
 
 const PAD = 15;
+/** The words of a thing as they are set. A layout tries many sizes of pictures, but the words are the same in all. */
+const settled = new Map();
+function written(n, max, hero, big) {
+  const key = `${n.label}\n${n.sub}\n${max}\n${hero}\n${big}`;
+  if (settled.has(key)) return settled.get(key);
+  const state = stateOf(n.sub), label = wrap(n.label, { max: hero ? 220 : max, grow: hero ? 260 : max + 45, size: big, weight: 700, lines: 3 }), sub = state ? gauge(state) : n.sub ? wrap(n.sub, { max: hero ? 230 : max + 12, size: 16.4, weight: 520, lines: 3 }) : null;
+  if (settled.size > 600) settled.clear();
+  settled.set(key, { state, label, sub });
+  return settled.get(key);
+}
+
 /**
  * How large a thing is with its picture and its words, and where lines meet it: `up` above its middle.
  * @param n { label, sub, hue, pic }  @param size of the picture  @param lying the words stand beside the picture
  */
 function measure(t, n, { size = 84, lying = false, max = 150, hero = false } = {}) {
   const disc = look(t).node === 'disc', big = hero ? 20 : 17.5;
-  const label = wrap(n.label, { max: hero ? 220 : max, grow: hero ? 260 : max + 45, size: big, weight: 700, lines: 3 }), sub = n.sub ? wrap(n.sub, { max: hero ? 230 : max + 12, size: 13.5, weight: 520, lines: 3 }) : null;
-  const inner = label.h + (sub ? sub.h + 3 : 0), wide = Math.max(label.w, sub?.w || 0), r = size * 0.66;
+  const { state, label, sub } = written(n, max, hero, big);
+  const inner = label.h + (sub ? sub.h + (state ? 6 : 3) : 0), wide = Math.max(label.w, sub?.w || 0), r = size * 0.66;
   const strata = look(t).plate === 'strata' ? 12 : 0;
-  const m = { label, sub, inner, wide, size, lying, disc, r, hero, up: 0 };
+  const m = { label, sub, state, inner, wide, size, lying, disc, r, hero, up: 0 };
   if (lying) Object.assign(m, disc ? { w: r * 2 + 12 + wide, h: Math.max(r * 2, inner) } : { w: size + 26 + wide + PAD * 2 - 4, h: Math.max(size + 18, inner + 22) + strata * 0.6 });
   else if (disc) (m.w = Math.max(r * 2, wide + 8)), (m.h = r * 2 + 9 + inner), (m.up = m.h / 2 - r);
   else (m.w = Math.max(size + 46, wide + PAD * 2)), (m.h = size + 22 + inner + 20 + strata), (m.field = size + 22);
@@ -98,8 +110,8 @@ function measure(t, n, { size = 84, lying = false, max = 150, hero = false } = {
 
 /** The shapes of a thing around its middle. */
 function face(scene, n) {
-  const t = scene.theme, { m, hue } = n, pic = (x, y, k = 1) => drawPic(scene, n.pic, x, y, m.size * k, { hue: t.colour(hue) }), els = [];
-  const say = (x, y, a = 'middle') => [...words(m.label, x, y + m.label.h / 2, { a, fill: t.ink }), ...(m.sub ? words(m.sub, x, y + m.label.h + 3 + m.sub.h / 2, { a, fill: t.soft }) : [])];
+  const t = scene.theme, { m, hue } = n, pic = (x, y) => drawPic(scene, n.pic, x, y, m.size * (m.state?.grow || 1), { hue: t.colour(hue) }), els = [];
+  const say = (x, y, a = 'middle') => [...words(m.label, x, y + m.label.h / 2, { a, fill: t.ink }), ...(m.state ? drawGauge(t, m.state, hue, x, y + m.label.h + 6 + m.sub.h / 2, a) : m.sub ? words(m.sub, x, y + m.label.h + 3 + m.sub.h / 2, { a, fill: t.soft }) : [])];
   if (m.lying && m.disc) return [...at(well(scene, hue, m.r), -m.w / 2 + m.r, 0), pic(-m.w / 2 + m.r, 0), ...say(-m.w / 2 + m.r * 2 + 12, -m.inner / 2, 'start')];
   if (m.lying) return [...plate(scene, -m.w / 2, -m.h / 2, m.w, m.h, hue, { across: m.size + 20 }), pic(-m.w / 2 + m.size / 2 + 10, 0), ...say(-m.w / 2 + m.size + 20 + PAD - 2, -m.inner / 2, 'start')];
   if (m.disc) return [...at(well(scene, hue, m.r), 0, -m.h / 2 + m.r), pic(0, -m.h / 2 + m.r), ...say(0, -m.h / 2 + m.r * 2 + 9)];
@@ -119,8 +131,8 @@ function badge(scene, name, x, y, size, hue) {
 }
 
 /** A line between two things, in the manner of the world. @param on it is what the scene is about */
-function connector(scene, points, hue, { on = true, dash = false, from = false, r = 16 } = {}) {
-  const t = scene.theme, kind = look(t).line, colour = on ? t.colour(hue) : t.edge, sw = on ? 3.4 : 2.2, plain = (set = {}) => arrow(points, colour, { sw, from, r, dash: dash ? '2 7' : undefined, ...set });
+function connector(scene, points, hue, { on = true, dash = false, from = false, r = 16, wide: broad = 1 } = {}) {
+  const t = scene.theme, kind = look(t).line, colour = on ? t.colour(hue) : t.mix(t.paper, t.colour(hue), 0.55), sw = (on ? 3.6 : 2.6) * broad, plain = (set = {}) => arrow(points, colour, { sw, from, r, dash: dash ? '2 7' : undefined, ...set });
   if (dash) return plain();
   if (kind === 'orbit') return plain({ dash: '1 8', sw: sw + 1.2 });
   if (kind === 'route') return plain({ dash: '10 7' });
@@ -128,7 +140,7 @@ function connector(scene, points, hue, { on = true, dash = false, from = false, 
   if (kind === 'dashes') return plain({ dash: '14 7' });
   if (kind === 'circuit') return [...arrow(points, colour, { sw, from, r: 0.1 }), circle(points[0][0], points[0][1], 4.4, { fill: t.paper, stroke: colour, sw: 2.4 })];
   if (kind === 'pipe' || kind === 'vessel') {
-    const lines = plain({ sw: kind === 'vessel' ? 5 : 4 }), wide = { ...lines[0], stroke: t.mix(t.paper, colour, on ? 0.3 : 0.16), sw: kind === 'vessel' ? 13 : 11 };
+    const lines = plain({ sw: (kind === 'vessel' ? 5 : 4) * broad }), wide = { ...lines[0], stroke: t.mix(t.paper, colour, on ? 0.3 : 0.2), sw: (kind === 'vessel' ? 13 : 11) * (broad > 1 ? 1.35 : broad) };
     return [wide, ...lines];
   }
   if (kind === 'bond') return [{ ...plain()[0], stroke: t.mix(t.paper, colour, 0.35), sw: 10 }, ...plain()];

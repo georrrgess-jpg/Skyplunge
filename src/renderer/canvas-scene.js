@@ -41,8 +41,10 @@ const CLEAR = 0.85; // the size at which the small words of a diagram can still 
  * read for that takes as much of the screen as it needs.
  * @param size { w, h } of the picture  @param screen { w, h, free: the width beside the task list, top }  @param around { w, h } what the board adds  @param most how much larger than drawn it may be
  */
-export function scaleFor(size, screen, around, { diagram = false, grown = 1, most = 1 } = {}) {
+export function scaleFor(size, screen, around, { diagram = false, stage = false, grown = 1, most = 1 } = {}) {
   const at = (a, b) => Math.min(most, (Math.min(screen.free - 40, screen.w * a * grown) - around.w) / size.w, (Math.min(screen.h - screen.top - 20, screen.h * b * grown) - around.h) / size.h);
+  // Of an explanation every word is to be read from the sofa, so it gets nearly all of a small screen.
+  if (stage) return at(0.9, 0.93);
   const k = at(0.62, 0.74);
   return diagram && k < CLEAR ? Math.max(k, Math.min(CLEAR, at(0.94, 0.9))) : k;
 }
@@ -201,7 +203,7 @@ export class SceneView {
     });
   }
 
-  /** Lights up what is spoken of, and lets the rest step back. @param ids of items, none for all alike */
+  /** Lights up what is spoken of, and lets the rest step back a little: it can still be read. @param ids of items, none for all alike */
   light(ids = [], calm = false) {
     // With a line, what it joins stays clear as well.
     const on = new Set(ids.filter((id) => this.items.has(id))), ends = new Set([...on].flatMap((id) => this.links?.get(id.replace(/^l:/, 'e:')) || []));
@@ -212,7 +214,7 @@ export class SceneView {
       s.transition = calm ? 'none' : 'transform 0.45s cubic-bezier(0.3, 1.5, 0.5, 1), opacity 0.4s ease, filter 0.4s ease';
       const lit = on.has(id), b = lit && !/^(?:e|f):|^figure$/.test(id) ? it.inner.getBBox() : null, k = !b ? 1 : b.width > 240 ? 1.035 : b.height > 110 ? 1.045 : 1.07; // a tall one must not grow into its lines
       s.transform = b ? `translate(${((b.x + b.width / 2) * (1 - k)).toFixed(2)}px, ${((b.y + b.height / 2) * (1 - k)).toFixed(2)}px) scale(${k})` : 'none';
-      const o = !on.size || lit || ends.has(id) || (it.spec.dim ?? 1) < 1 || /^(?:title|number|about|back|decor|sheet|axis|figure|vs)/.test(id) ? 1 : 0.55;
+      const o = !on.size || lit || ends.has(id) || (it.spec.dim ?? 1) < 1 || /^(?:title|number|about|back|decor|sheet|axis|figure|note|vs)/.test(id) ? 1 : 0.74;
       // Words on a line stand on a piece of paper that hides it. Were that faint too, the line would strike them out.
       const held = it.spec.els.length > 1 && it.spec.els[0].t === 'rect' && id.startsWith('l:');
       s.opacity = held ? 1 : o;
