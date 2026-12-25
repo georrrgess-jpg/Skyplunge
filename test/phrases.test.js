@@ -45,6 +45,7 @@ const SAID = {
   ],
   ocr: [
     'Copy the text from this window', 'um can you copy the text from the screen please', 'read the text in this picture', 'what does this letter say', 'copy the text from this screenshot', 'copy the text from nowhere.png', 'summarise this scan', 'copy the text in the top half of the screen',
+    'copy the table from this screenshot', 'copy just the phone number from this picture', 'whats the total on this receipt', 'read me the second paragraph of this letter', 'copy the email address from the picture I copied',
   ],
   wake: ['Turn off hey Bob', 'Listen for your name'],
   art: ['draw a fox with mountains in the background'],

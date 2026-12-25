@@ -218,7 +218,7 @@ function paragraphs(list, usual) {
   const left = Math.min(...rows.map((r) => r.x)), right = Math.max(...rows.map((r) => r.x + r.w)), wide = right - left;
   // Short lines that all begin anew are a list of things, not a text.
   const prose = rows.slice(1).some((r) => LOW.test(r.text)) || middle(rows.map((r) => r.text.length)) > 40 || rows.some((r) => BROAD.test(r.text));
-  const steps = rows.slice(1).map((r, i) => (r.foot - rows[i].foot) / ((r.size + rows[i].size) / 2)), step = Math.min(middle(steps, 1.4), 2.1);
+  const steps = rows.slice(1).map((r, i) => (r.foot - rows[i].foot) / ((r.size + rows[i].size) / 2)), step = Math.min(middle(steps, 1.4), 2.7);
   const out = [];
   rows.forEach((r, i) => {
     const last = rows[i - 1], p = out.at(-1), many = (t) => (t.match(/[\p{L}\p{N}]/gu) || []).length > 2;
@@ -264,8 +264,9 @@ function layout(read, { only } = {}) {
     if (part.table && found.at(-1)?.row) now[0].gap = true;
     found.push(...now);
   }
-  const unsure = [], doubts = [], english = !read.lang || /^en/i.test(read.lang);
-  const blocks = found.map(({ text: was, head, row, gap, words = [] }) => {
+  // A sign that stands all alone is an arrow or a speck.
+  const kept = found.filter((b) => b.row || /[\p{L}\p{N}$€£%]/u.test(b.text) || b.text.length > 3), unsure = [], doubts = [], english = !read.lang || /^en/i.test(read.lang);
+  const blocks = kept.map(({ text: was, head, row, gap, words = [] }) => {
     const { text, doubts: wrong } = mend(was, { english });
     doubts.push(...wrong);
     for (const w of words) if (w.unsure && text.includes(w.text)) unsure.push(w.text);

@@ -26,21 +26,23 @@ function paper({ w, h, gray }) {
     for (let c = 0; c < cols; c++) {
       near.length = 0;
       for (let y = Math.max(0, r - 1); y <= Math.min(rows - 1, r + 1); y++) for (let x = Math.max(0, c - 1); x <= Math.min(cols - 1, c + 1); x++) near.push(first[y * cols + x]);
-      ground[r * cols + c] = near.sort((a, b) => a - b)[near.length >> 1];
+      const own = first[r * cols + c], usual = near.sort((a, b) => a - b)[near.length >> 1];
+      ground[r * cols + c] = Math.abs(own - usual) > 14 ? usual : own; // a slope of light is kept as it is
     }
   }
   return { cols, rows, ground };
 }
 
-/** Calls back with the corners of a grid of blocks and how near each point is to them. */
+/** Calls back with the corners of a grid of blocks and how near each point is to them. Along the edges the slope goes on. */
 function between(w, h, cols, rows, line) {
-  const left = new Uint16Array(w), right = new Uint16Array(w), part = new Uint16Array(w);
+  const left = new Uint16Array(w), right = new Uint16Array(w), part = new Int16Array(w);
+  const corner = (at, many) => Math.max(0, Math.min(many - 2, Math.floor(at)));
   for (let x = 0; x < w; x++) {
-    const f = Math.max(0, Math.min(cols - 1, (x + 0.5) / BLOCK - 0.5)), c = Math.floor(f);
+    const f = (x + 0.5) / BLOCK - 0.5, c = corner(f, cols);
     (left[x] = c), (right[x] = Math.min(cols - 1, c + 1)), (part[x] = Math.round((f - c) * 256));
   }
   for (let y = 0; y < h; y++) {
-    const f = Math.max(0, Math.min(rows - 1, (y + 0.5) / BLOCK - 0.5)), r = Math.floor(f);
+    const f = (y + 0.5) / BLOCK - 0.5, r = corner(f, rows);
     line(y, r * cols, Math.min(rows - 1, r + 1) * cols, Math.round((f - r) * 256), left, right, part);
   }
 }
@@ -52,7 +54,7 @@ function ink(pic) {
     for (let x = 0, i = y * w; x < w; x++, i++) {
       const a = ground[up + left[x]], b = ground[up + right[x]], c = ground[down + left[x]], d = ground[down + right[x]], v = gray[i], fx = part[x];
       if (Math.max(a, b, c, d) - Math.min(a, b, c, d) > PANEL) far[i] = Math.min(Math.abs(v - a), Math.abs(v - b), Math.abs(v - c), Math.abs(v - d));
-      else far[i] = Math.abs(v - (((a * (256 - fx) + b * fx) * (256 - fy) + (c * (256 - fx) + d * fx) * fy) >> 16));
+      else far[i] = Math.min(255, Math.abs(v - (((a * (256 - fx) + b * fx) * (256 - fy) + (c * (256 - fx) + d * fx) * fy) >> 16)));
     }
   });
   // How dark the ink is in each block, and what is only grain.
@@ -86,7 +88,7 @@ function even(pic, { cols, rows, far, strong, grain }) {
   between(w, h, cols, rows, (y, up, down, fy, left, right, part) => {
     for (let x = 0, i = y * w; x < w; x++, i++) {
       const fx = part[x], top = (full[up + left[x]] * (256 - fx) + full[up + right[x]] * fx) * (256 - fy), most = (top + (full[down + left[x]] * (256 - fx) + full[down + right[x]] * fx) * fy) / 65536;
-      const v = (far[i] - low) / (most * 0.92 - low);
+      const v = (far[i] - low) / (Math.max(floor, most) * 0.92 - low);
       out[i] = v <= 0 ? 255 : v >= 1 ? 0 : 255 - (v * 255 | 0);
     }
   });
@@ -158,13 +160,20 @@ function tilt(letters, high) {
   return Math.round(best * 10) / 10;
 }
 
+/** The height of most of the ink: grain is many pieces and hardly any ink. */
+function heavy(letters) {
+  const all = [...letters].sort((a, b) => a.h - b.h), half = all.reduce((n, p) => n + Math.min(p.n, p.h * p.h), 0) / 2;
+  let n = 0;
+  return all.find((p) => (n += Math.min(p.n, p.h * p.h)) >= half)?.h || 0;
+}
+
 /** What is hard about a picture. The rest is what `mend` needs again. */
 function look(pic) {
   const seen = ink(pic), out = even(pic, seen);
-  const parts = pieces(out, pic.w, pic.h), letters = parts.filter(isLetter), specks = parts.length - letters.length;
-  const high = middle(letters.map((p) => p.h)), grid = new Set(letters.map((p) => Math.floor((p.y + p.h / 2) / BLOCK) * seen.cols + Math.floor((p.x + p.w / 2) / BLOCK)));
+  const parts = pieces(out, pic.w, pic.h), like = parts.filter(isLetter), high = heavy(like);
+  const letters = like.filter((p) => p.h > high * 0.45 && p.h < high * 8), specks = parts.length - letters.length, grid = new Set(letters.map((p) => Math.floor((p.y + p.h / 2) / BLOCK) * seen.cols + Math.floor((p.x + p.w / 2) / BLOCK)));
   const places = [...grid], contrast = middle(places.map((i) => seen.strong[i])), dark = places.filter((i) => seen.ground[i] < 110).length / (places.length || 1);
-  return { seen, out, letters, high, contrast, dark, specks, grain: seen.grain, tilt: tilt(letters, high) };
+  return { seen, out, parts, letters, high, contrast, dark, specks, grain: seen.grain, tilt: tilt(letters, high) };
 }
 
 /** The middle one of nine: takes away specks and leaves edges. */
@@ -185,6 +194,17 @@ function calm(gray, w, h) {
   return out;
 }
 
+/** Wipes away what is too small for a letter and stands near none, as the points of an i and the end of a sentence do. */
+function wipe(out, w, { parts, high }) {
+  const cell = Math.max(6, high * 0.8), near = new Set(), key = (x, y) => Math.floor(y / cell) * 100003 + Math.floor(x / cell), small = (p) => p.h < high * 0.45 && p.w < high * 0.6;
+  for (const p of parts) if (!small(p) && p.h < high * 4) for (let y = p.y - cell; y <= p.y + p.h + cell; y += cell) for (let x = p.x - cell; x <= p.x + p.w + cell; x += cell) near.add(key(x, y));
+  for (const p of parts) {
+    if (!small(p) || near.has(key(p.x + p.w / 2, p.y + p.h / 2))) continue;
+    for (let y = Math.max(0, p.y - 1); y < Math.min(out.length / w, p.y + p.h + 1); y++) out.fill(255, y * w + Math.max(0, p.x - 1), y * w + Math.min(w, p.x + p.w + 1));
+  }
+  return out;
+}
+
 const AIM = 30; // so high the letters should be, small and large ones together
 const WIDE = 2000; // pictures up to this are read at twice their size anyway
 
@@ -199,7 +219,7 @@ function sizeFor({ w, h, high }, most = 10000) {
 
 /** @returns { w, h, gray, scale, turn, ox, oy }: the readable picture, and how to find the way back (`back`) */
 function mend(pic, about, most) {
-  const { w, h } = pic, noisy = about.specks > about.letters.length * 2.5 || about.grain > 6, from = noisy ? calm(about.out, w, h) : about.out;
+  const { w, h } = pic, noisy = about.specks > about.letters.length * 2.5 || about.grain > 6, clean = wipe(about.out, w, about), from = noisy ? calm(clean, w, h) : clean;
   const turn = (Math.abs(about.tilt) >= 0.4 ? about.tilt : 0) * (Math.PI / 180), scale = sizeFor({ w, h, high: about.high }, most);
   const c = Math.cos(turn), s = Math.sin(turn), wide = Math.ceil((w * Math.abs(c) + h * Math.abs(s)) * scale), tall = Math.ceil((h * Math.abs(c) + w * Math.abs(s)) * scale);
   if (!turn && scale === 1) return { w, h, gray: from, scale, turn, ox: 0, oy: 0 };
@@ -229,7 +249,7 @@ function back(lines, { w, h }, { scale, turn, ox, oy }) {
 function missed({ letters, high }, lines) {
   const tall = Math.max(8, high), cells = new Set(), key = (x, y) => Math.floor(y / tall) * 100003 + Math.floor(x / tall);
   for (const b of lines.flat()) for (let y = b.y - tall * 0.3; y <= b.y + b.h + tall * 0.3; y += tall * 0.8) for (let x = b.x - tall * 0.3; x <= b.x + b.w + tall * 0.3; x += tall * 0.8) cells.add(key(x, y));
-  const usual = letters.filter((p) => p.h > high * 0.5 && p.h < high * 3), rest = usual.filter((p) => !cells.has(key(p.x + p.w / 2, p.y + p.h / 2)));
+  const usual = letters.filter((p) => p.h > high * 0.55 && p.h < high * 3), rest = usual.filter((p) => !cells.has(key(p.x + p.w / 2, p.y + p.h / 2)));
   return usual.length ? rest.length / usual.length : 0;
 }
 
