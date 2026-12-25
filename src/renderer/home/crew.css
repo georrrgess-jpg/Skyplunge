@@ -244,7 +244,9 @@
   .rs-stats { grid-column: 2; }
 }
 @media (max-width: 720px) {
-  .cw-line { flex-wrap: wrap; }
+  .cw-line { flex-wrap: wrap; row-gap: 8px; }
+  .cw-line .grow { flex: 1 1 calc(100% - 40px); }
+  .cw-line > .cw-lanes { margin-right: auto; padding-left: 14px; }
   .cw-ask-foot > span { display: none; }
   .cw-ask-foot { justify-content: flex-end; }
 }

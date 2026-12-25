@@ -27,7 +27,7 @@ export async function mount(el, { call, on, ui }) {
 
   // --- adding and searching ---
   const input = h('input', { class: 'input', type: 'text', maxlength: '240', placeholder: `Tell me something, such as “${PLACE}”`, 'aria-label': 'Something I should know', onkeydown: (e) => e.key === 'Enter' && add() });
-  const addButton = button('Remember', () => add(), 'main');
+  const addButton = button('Remember', () => add(), 'flow');
   const search = h('input', { class: 'input', type: 'search', placeholder: 'Search what I know', 'aria-label': 'Search what I know', oninput: () => draw() });
   async function add() {
     const text = input.value.trim();

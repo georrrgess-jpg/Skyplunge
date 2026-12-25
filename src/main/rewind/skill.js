@@ -23,6 +23,8 @@ const FROM = new RegExp(`^(?:find|show(?: me)?|open|reopen|bring(?: me)?(?: back
 const FREE = new RegExp(`^${WHO} (?:${THE})?(?!(?:score|weather|time|capital|name|answer|reason|point|word)\\b).{2,70}? (?:that |which )?(?:${I} (?:${HAD})|(?<=\\s)did ${I} (?:just |last )?(?:look at|read|see|visit|watch|open|find|check(?: out)?|have open|work on|have (?:it |that )?on)|(?<=\\s)(?:was|were) ${I} (?:just |last )?${DOING_IT})(?: .{1,60})?$`, 'i');
 const LEFT = /^where (?:did i (?:leave|stop|get to)|was i)(?: off)?(?: (?:with|on|in|at) (.{2,60}))?$|^take me back to what (?:i|we) (?:was|were) (?:doing|working on|reading|looking at)$/i;
 const LAST = new RegExp(`^when (?:did|was the last time|have) (?:that )?${I} (?:last )?(?:have|had|look(?:ed)? at|read|see|saw|visit(?:ed)?|watch(?:ed)?|use[d]?|open(?:ed)?|work(?:ed)? (?:on|in)|edit(?:ed)?|was on|on|go to|went to|been on) (.{2,80}?)(?: (?:open|last))?$`, 'i');
+// "When did I last see my mother", "have a haircut", "use the car": about a page or a program only when something fits.
+const LOOSE = new RegExp(`^when (?:did|was the last time|have) (?:that )?${I} (?:last )?(?:have|had|see|saw|used?|was on|on|go to|went to|been on) `, 'i');
 const REWIND = /^(?:rewind|go back in time)(?: to| and (?:find|show me))? (.{2,120})$/i;
 const PAGE = /^(?:(?:show|open)(?: me)?|let me see|bring up|go to) (?:my |the |your )?(?:rewind(?: page| timeline| history)?|timeline|screen history)$/i;
 // Somebody else's: what was said, eaten, planned or sent, and what is on a list, in the calendar or in the mail.
@@ -68,7 +70,7 @@ function understand(text, now = Date.now()) {
     const p = past(when, now);
     return { act: 'forget', from: p.from, to: p.to, sure: false };
   }
-  if ((m = LAST.exec(t)) && !OTHERS.test(m[1])) return { act: 'last', ...asking(m[1]) };
+  if ((m = LAST.exec(t)) && !OTHERS.test(m[1])) return { act: 'last', ...asking(m[1]), weak: LOOSE.test(t) && !new RegExp(`\\b${THING}\\b`, 'i').test(m[1]) };
   const time = past(t, now);
   const strong = WHAT.test(t) || DOING.test(t) || LISTS.test(t) || (FIND.test(t) && !OTHERS.test(t)) || (REWIND.test(t) && time);
   // These may be about something else as well, so they count only when something fits.

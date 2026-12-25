@@ -14,6 +14,7 @@ const HERE = [
   ['folder', 'Your documents', 'I keep a list of the words in them on this PC. Searching it sends nothing.'],
   ['clock', 'What I did, and what you had open', 'My history with its copies for undoing, and Rewind, if you switch it on.'],
   ['tasks', 'Tasks, widgets, cards and rules', 'With everything in them, and the ways through a program that I found.'],
+  ['camera', 'Tutorials', 'A picture for each step you filmed. Boxes for passwords are painted over before it is saved.'],
   ['lock', 'Passwords and sign-ins', 'Encrypted with your Windows account. Those of my own browser stay apart from yours.'],
 ];
 const OUT = [

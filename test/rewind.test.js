@@ -180,6 +180,8 @@ test('asked and answered: the right one, then "not that one", then "open it"', a
   await ask('yes please');
   assert.equal(opened.at(-1), 'Heat pump costs in 2026 | Energy Guide');
   assert.match((await ask('When did I last open the budget?')).answer, /on Monday at 4:00 PM: “budget/);
+  for (const s of ['When did I last see my mom?', 'when did I last have a haircut']) assert.equal(await ask(s), null, `${s}: not about the screen, so the others may answer it`);
+  assert.match((await ask('When did I last see the budget?')).answer, /on Monday at 4:00 PM: “budget/);
   assert.match((await ask('what was that site about heat pumps I had open on monday')).answer, /^Not on Monday, but there was “Heat/);
   assert.equal(skill.match('open Chrome'), null);
   assert.equal(skill.match('what was that site I had open yesterday', { running: true }), null, 'the job in hand comes first');

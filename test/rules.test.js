@@ -364,6 +364,7 @@ test('a rule is spoken of and changed in the words that people use', async (t) =
   assert.match(await ask('remove the fifth step'), /only 2 steps/);
   assert.equal(skill.match('put it in the calendar'), null);
   assert.equal(skill.match('take the bins out'), null);
+  for (const s of ['delete the bills folder', 'delete the list', 'get rid of the old spreadsheet', 'call it a day', 'send it to Ana instead']) assert.equal(skill.match(s), null, `${s}: a request of its own, right after a rule was made`);
   assert.equal(w.store.get(rule.id).on, false, 'none of it switches it on');
   await ask('make it for any file');
   assert.match(await ask('yes, turn it on'), /is on/);

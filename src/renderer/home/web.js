@@ -102,7 +102,7 @@ export async function mount(el, { call, on, ui }) {
 
   el.append(
     head('Background browser', 'I look things up, compare and fill in forms in a browser of my own, while you keep your mouse and your windows.'),
-    h('div', { class: 'bar' }, asked, button('Look it up', begin, 'main')),
+    h('div', { class: 'bar' }, asked, button('Look it up', begin, 'flow')),
     live, results, below);
   on(draw);
   draw(await call('state'));

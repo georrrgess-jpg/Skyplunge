@@ -131,7 +131,7 @@ export async function mount(el, { call, on, ui }) {
     const at = document.activeElement?.getAttribute?.('aria-label'); // typing goes on where it was
     const parts = [head('Skills', 'Show me something once and I can do it from then on, by myself and without the AI.')];
     parts.push(h('div', { class: 'bar' },
-      button(state.watching ? 'Stop watching' : 'Teach me something', () => attempt(() => call(state.watching ? 'stop' : 'teach', ''))  , 'main'),
+      button(state.watching ? 'Stop watching' : 'Teach me something', () => attempt(() => call(state.watching ? 'stop' : 'teach', ''))  , state.watching ? 'main' : 'flow'),
       button('Add from a file', () => attempt(() => call('import')))));
     if (undone) parts.push(group('', row({ title: `Deleted “${undone}”`, acts: [button('Undo', () => attempt(async () => { await call('undo'); undone = ''; }))] })));
     if (state.watching) parts.push(group('', row({ mark: icon(...PATHS.eye), title: 'I’m watching', sub: 'Do it once as you always do. Then press Stop in the small window, or say “that’s it”.' })));

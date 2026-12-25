@@ -3,6 +3,7 @@
 .ru-top { display: flex; align-items: center; gap: 12px; }
 .ru-top h2 { flex: 1; min-width: 0; font-size: 17px; font-weight: 640; letter-spacing: -0.018em; line-height: 24px; overflow-wrap: anywhere; }
 .ru .note.bad { margin-top: 4px; }
+.ru + .group { margin-top: 36px; }
 
 .ru-flow { display: grid; grid-template-columns: minmax(0, 5fr) 44px minmax(0, 7fr); align-items: center; margin-top: 18px; }
 .ru-flow > small { grid-row: 1; margin: 0 2px 7px; font-size: 12px; font-weight: 640; line-height: 16px; color: var(--dust); }

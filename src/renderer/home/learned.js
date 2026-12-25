@@ -25,7 +25,7 @@ export async function mount(el, { call, on, ui }) {
 
   // --- a lesson of their own ---
   const ask = box('When you ask for', 'When I say “open my report”', () => said.focus()), said = box('I should', 'Use the one in the Clients folder', () => add());
-  const addButton = button('Teach', () => add(), 'main');
+  const addButton = button('Teach', () => add(), 'flow');
   async function add() {
     if (!ask.value.trim()) return ask.focus();
     if (!said.value.trim()) return said.focus();

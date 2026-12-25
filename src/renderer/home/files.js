@@ -74,7 +74,7 @@ export async function mount(el, { call, on, ui }) {
         row({ mark: sign('plus'), title: 'Another folder', sub: 'With everything in it.', acts: [button('Add a folder', () => attempt(() => call('add')))] }),
       ),
       ui.group('Options',
-        row({ mark: sign('search'), title: 'Search in my files', sub: state.on ? `Ask me things like “What does my lease say about pets?” I have read ${many(s.files, 'document')} so far.` : 'Switched off. I read none of your documents, and what I had read is wiped.', acts: [ui.toggle(state.on, 'Search in my files', (next) => call('switch', next))] }),
+        row({ mark: sign('search'), title: 'Search in my files', sub: state.on ? `Ask me things like “What does my lease say about pets?” ${s.files ? `I have read ${many(s.files, 'document')} so far.` : 'I haven’t read any yet.'}` : 'Switched off. I read none of your documents, and what I had read is wiped.', acts: [ui.toggle(state.on, 'Search in my files', (next) => call('switch', next))] }),
         scans && state.on ? row({ mark: sign('eye'), title: `${many(s.scans, 'scan or picture', 'scans and pictures')} still to read`, sub: 'I do that on this PC, without the internet, while you are away from it and it is plugged in.' }) : null,
         left.length && state.on ? row({ mark: sign('eye'), title: 'What I could not read', sub: `${left.join(', ')}.` }) : null,
         state.on ? row({ mark: sign('undo'), title: 'Start over', sub: 'If something is missing or out of date.', acts: [ui.sure('Read everything again', 'I forget what I have read and start again, which takes a while. Your documents are not touched.', 'Start over', () => attempt(() => call('rebuild')), { kind: '', no: 'Leave it' })] }) : null),

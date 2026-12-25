@@ -47,7 +47,7 @@ export async function mount(el, { call, on, ui, go }) {
   };
   const shown = NEWS.filter((x) => !x.page || pages.includes(x.page));
   el.append(
-    ui.head('What’s new', `What I can do since Bob ${v.version.replace(/\.0$/, '')}, and whether there is a newer one.`),
+    ui.head('What’s new', `What came with Bob ${v.version.replace(/\.0$/, '')}, and whether there is a newer version.`),
     group('', state, row({ mark: sign('clock'), title: 'Look by myself once a day', sub: 'I ask GitHub which version is the newest, and send nothing about you.', acts: [daily] })),
     h('section', { class: 'group' }, h('h2', {}, 'New in this version'), h('div', { class: 'tiles news' }, ...shown.filter((x) => !x.small).map(card))),
     ui.notes('And better than before', shown.filter((x) => x.small).map((x) => [sign(x.icon), x.title, x.text])));

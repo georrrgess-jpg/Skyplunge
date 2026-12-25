@@ -32,7 +32,7 @@ export async function mount(el, { call, on, ui }) {
 
   // --- a new one -----------------------------------------------------------------------------
   const name = h('input', { class: 'input', type: 'text', maxlength: '40', placeholder: 'School, work, music…', 'aria-label': 'Name of the setup', onkeydown: (e) => e.key === 'Enter' && save() });
-  const keep = button('Save what is open', () => save(), 'main'), about = h('div', { class: 'sub' });
+  const keep = button('Save what is open', () => save(), 'flow'), about = h('div', { class: 'sub' });
   async function save() {
     if (!name.value.trim()) return name.focus();
     keep.disabled = true;

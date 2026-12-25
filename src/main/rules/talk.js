@@ -139,7 +139,7 @@ function rulesSkill({ rules, own = () => true, request = () => 0, page, work }) 
       const rule = only ? recent() || (offered?.rule && store.get(offered.rule)) || (store.rules.length === 1 ? store.rules[0] : null) : store.named(name);
       if (act === 'undo') return does(async () => ({ answer: await rules.undo(rule && !only ? store.runs.findLast((r) => r.rule === rule.id && r.back.length)?.id : '') }));
       if (act === 'amend') {
-        const made = rule && amend(got.what, rule);
+        const made = rule && amend(got.what, rule, true);
         return made ? does(() => change(rule, made)) : null;
       }
       if (!rule) return does(async () => (page(), { answer: only ? 'Which one? Here they are.' : `I have no rule called ${name}. Here are the ones there are.` }));

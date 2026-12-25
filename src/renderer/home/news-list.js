@@ -5,7 +5,7 @@ export const NEWS = [
   { icon: 'undo', page: 'rewind', title: 'Rewind', text: 'Find the page, document or program you had open, by a word that was on it or by the time. Off until you switch it on, and it stays on this PC.' },
   { icon: 'bolt', page: 'rules', title: 'When this, do that', text: 'Say once what should happen when a file lands, a program opens or a mail comes in. You see a test run before it is on.' },
   { icon: 'cards', page: 'study', title: 'Study coach', text: 'Give me your notes and I quiz you aloud. What you miss comes back sooner, and all of it before the exam.' },
-  { icon: 'camera', page: 'tutorials', title: 'Tutorials', text: 'I record how something is done and make a guide of it, with steps, pictures and arrows.' },
+  { icon: 'camera', page: 'tutorials', title: 'Tutorials', text: 'Do something once, and I make a page of it with a picture for every step, or a video that I narrate. You look it over first.' },
   { icon: 'shield', page: 'privacy', title: 'Privacy in plain words', text: 'What stays on this PC, what goes to OpenAI and when, and what is on just now, with the way to change it.' },
   { icon: 'search', title: 'Find anything', text: 'Ctrl K finds pages, settings, tasks, what I did, what I know and your files, and does things on the spot.', small: true },
   { icon: 'start', title: 'A start page that helps', text: 'What needs you, your day, what I am on, and suggestions that fit the hour and what you use.', small: true },
