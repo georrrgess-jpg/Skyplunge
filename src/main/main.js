@@ -354,6 +354,8 @@ function wire() {
   onCapture('audio', (pcm) => talk.audio(pcm));
   onCapture('voice', (on) => talk.voiced(on));
   onCapture('start', () => talk.speechStart());
+  onCapture('how', (how) => talk.sounded(how));
+  onCapture('stirs', () => talk.stirs());
   onCapture('end', (valid) => talk.speechEnd(valid));
   onCapture('level', (l) => {
     send(island, 'level', l);
