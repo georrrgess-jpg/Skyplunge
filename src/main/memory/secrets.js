@@ -1,10 +1,11 @@
 'use strict';
 // What Bob must not keep, and must not send along when he quotes from a document.
 
-const PASS = "(?:pass ?(?:words?|codes?|phrases?|keys?)(?! manager)|(?<!\\b(?:i|to|you) )pin(?: codes?| numbers?)?|cvv|cvc|security (?:codes?|answers?|numbers?)|secret (?:codes?|answers?|keys?)|(?:recovery|backup|login|log-in|access|verification|alarm|door|safe|garage|gate|entry|entrance|building|locker|lock|sim) (?:codes?|phrases?|keys?)|(?:lock|locker|safe) combination|seed phrases?|private keys?|api keys?|(?:access )?tokens?)";
+const PASS = "(?:pass ?(?:words?|codes?|phrases?|keys?)(?! manager)|(?<!\\b(?:i|to|you) )pin(?: codes?| numbers?)?|cvv|cvc|security (?:codes?|answers?|numbers?)|secret (?:codes?|answers?|keys?)|(?:recovery|backup|login|log-in|access|verification|alarm|door|safe|garage|gate|entry|entrance|building|locker|lock|sim) (?:codes?|phrases?|keys?)|(?:lock|locker|safe) combination|seed phrases?|private keys?|api keys?|(?:access )?tokens?|codes? (?:for|to|of) (?:the |my |our )?(?:alarm|door|safe|garage|gate|entry|entrance|building|locker|lock|sim))";
 const SAID = new RegExp(`\\b${PASS}\\b[^.\\n]{0,40}?(?:\\bis\\b|\\bare\\b|\\bwas\\b|[:=])\\s*\\S`, 'i');
 const SAID_BACK = new RegExp(`\\bis (?:my|our|the) (?:\\w+ ){0,3}${PASS}(?:\\b|$)`, 'i');
-const LINE = new RegExp(`(\\b${PASS}\\b[^.\\n]{0,30}?(?:\\bis\\b|[:=])\\s*)(\\S{3,}?)(?=[,;.]?(?:\\s|$))`, 'gi');
+// A pass phrase has several words, so all of them go, up to the end of the clause.
+const LINE = new RegExp(`(\\b${PASS}\\b[^.\\n]{0,30}?(?:\\bis\\b|[:=])\\s*)(\\S{3,}?(?:[ \\t]+[^\\s,;]+?)*?)(?=\\s*(?:[,;\\n]|\\.(?:\\s|$)|$))`, 'gi');
 // The last one is a sign-in token as sites hand it out: three runs of letters with dots between.
 const KEYS = /\b(?:(?:sk|pk|rk|ghp|gho|github_pat|glpat|xox[abp]|AKIA|AIza)[-_A-Za-z0-9]{14,}|eyJ[-_A-Za-z0-9]{8,}\.[-_A-Za-z0-9]{8,}\.[-_A-Za-z0-9]{8,})\b/g;
 const SOCIAL = /\b\d{3}-\d{2}-\d{4}\b/g;

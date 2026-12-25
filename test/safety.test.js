@@ -186,6 +186,8 @@ test('a button that pays, bids or throws away asks first, however the shop words
   for (const l of ['Publish new post', 'Delete new post', 'Send new post', 'Send to back office']) assert.ok(labelRisk(l), l); // only the bare button is harmless
   for (const l of ['+ New post', 'Write a new post', 'Send to back (Ctrl+Shift+[)']) assert.equal(labelRisk(l), null, l);
   assert.equal(assess({ op: 'click', label: 'Send to back' }, { windowTitle: 'Drawing', elementName: 'Send to back' }), null);
+  for (const l of ['Cancel subscription', 'Cancel order', 'Cancel booking', 'Cancel membership', 'Cancel my subscription']) assert.ok(labelRisk(l), l);
+  for (const l of ['Cancel', 'Cancel send', "Don't cancel order", 'Cancel ordering by date']) assert.equal(labelRisk(l), null, l);
 });
 
 test('a plain yes to a risky step is taken in the words people use, and more than a yes is still not one', () => {

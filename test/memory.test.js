@@ -226,6 +226,12 @@ test('what counts as a secret', () => {
   for (const s of ['my wifi password is hunter2', 'hunter2 is my password', 'the alarm code is 4711', 'IBAN DE89 3704 0044 0532 0130 00', 'my key is sk-abcdefghijklmnop1234', 'my social is 078-05-1120']) assert.ok(isSecret(s), s);
   for (const s of ['my password manager is 1Password', 'I never save passwords in Chrome', 'My phone number is 613 555 0199', 'Order 1234567890123 is for Dana', 'I pin the tabs that I use: always']) assert.ok(!isSecret(s), s);
   assert.equal(blot('Wifi password: hunter2, card 4242 4242 4242 4242'), 'Wifi password: [left out], card [card number left out]');
+  assert.equal(blot('my password is correct horse battery staple'), 'my password is [left out]');
+  assert.equal(blot('The password is correct horse battery staple. Call me after.'), 'The password is [left out]. Call me after.');
+  assert.ok(isSecret('the code for the alarm is 4471'));
+  assert.equal(blot('the code for the alarm is 4471'), 'the code for the alarm is [left out]');
+  assert.ok(!isSecret('the code for the website is on my laptop'));
+  assert.equal(blot('the password is on a note'), 'the password is on a note');
 });
 
 test('what was only true this week does not go along next month', (t) => {

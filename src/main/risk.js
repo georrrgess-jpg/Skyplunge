@@ -3,7 +3,7 @@
 // checks its commands independently, so a forgotten confirm still stops here.
 
 const RISKY_LABEL =
-  /\b(send|post|publish|tweet|share now|reply|forward|delete|remove|erase|discard|empty (the )?(trash|recycle bin)|move to (the )?(trash|recycle bin|bin)|clear (all )?(browsing |site )?(data|history)|buy|purchase|pay|place (your |my |an? )?(order|bid)|(complete|confirm|finish) (the |your |my )?(order|purchase|payment|booking|reservation)|bid now|order now|check ?out|book now|reserve|subscribe|unsubscribe|donate|transfer|withdraw|deposit|uninstall|format|factory reset|reset (this )?pc|sign (the )?(document|contract)|deactivate|close account|submit)\b/i;
+  /\b(send|post|publish|tweet|share now|reply|forward|delete|remove|erase|discard|empty (the )?(trash|recycle bin)|move to (the )?(trash|recycle bin|bin)|clear (all )?(browsing |site )?(data|history)|buy|purchase|pay|place (your |my |an? )?(order|bid)|(complete|confirm|finish) (the |your |my )?(order|purchase|payment|booking|reservation)|bid now|order now|check ?out|book now|reserve|subscribe|unsubscribe|donate|transfer|withdraw|deposit|uninstall|format|factory reset|reset (this )?pc|sign (the )?(document|contract)|deactivate|close account|cancel (the |your |my |this )?(subscription|order|booking|membership)|submit)\b/i;
 
 // The same buttons in the languages that programs and sites here are most often in. They stand at the beginning, or are all there is.
 const RISKY_ABROAD = new RegExp(`^(?:${[
@@ -19,8 +19,9 @@ const RISKY_FAR = /送信|削除|購入|支払|注文|发送|發送|删除|刪�
 const HARMLESS_ABROAD = /filter|sortier|\btri(?:er)?\b|ordenar|ordina per|cookies?/i;
 
 // Words that make a match above harmless. "New post" only opens an empty one, but "Publish new post" sends it out, so a word before it keeps the question.
+// Cancel closes a box, but not when it ends something they pay for or have booked.
 const HARMLESS_LABEL =
-  /\b(submit search|search|reply (box|field|area|input)|message (box|field)|text (box|field|area)|input|composer|(?:send|reply|post|forward|share|delete|remove|submit) (?:tab|menu|options|settings|a copy to me)|send (?:to back|backward)(?! [a-z])|(?:(?:create|write|add|start|compose|make) (?:a )?|(?<![a-z] ))new post|sort|filter|play ?list|formatting|format (menu|painter|cells|tab|options)|post(s)? (title|by|from)|undo|cancel|don'?t|do not)\b/i;
+  /\b(submit search|search|reply (box|field|area|input)|message (box|field)|text (box|field|area)|input|composer|(?:send|reply|post|forward|share|delete|remove|submit) (?:tab|menu|options|settings|a copy to me)|send (?:to back|backward)(?! [a-z])|(?:(?:create|write|add|start|compose|make) (?:a )?|(?<![a-z] ))new post|sort|filter|play ?list|formatting|format (menu|painter|cells|tab|options)|post(s)? (title|by|from)|undo|cancel(?! (?:the |your |my |this )?(?:subscription|order|booking|membership)\b)|don'?t|do not)\b/i;
 
 const CHAT_WINDOW =
   /\b(whatsapp|discord|slack|teams|messenger|telegram|signal|instagram|messages|imessage|google chat|snapchat|wechat|linkedin messaging|x \/ messages|direct messages)\b/i;

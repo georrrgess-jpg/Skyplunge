@@ -179,7 +179,8 @@ class Skill {
         if (m) return () => this.newMail(m[1], day && !today ? came : {});
       }
       let m = FROM.exec(bare);
-      if (m) return () => this.newMail(m[1], { ...(day ? came : { any: true }), as: / from the /.test(t) ? `the ${m[1]}` : cap(m[1]) });
+      // "Anything new from Apple" asks for news, and what is on the clipboard is no mail either.
+      if (m && !(!day && /\banything new from /.test(t)) && !/^(?:clipboard|internet|web)$/.test(m[1])) return () => this.newMail(m[1], { ...(day ? came : { any: true }), as: / from the /.test(t) ? `the ${m[1]}` : cap(m[1]) });
       m = READ.exec(t);
       if (m) return () => this.readLast(m[1]);
       const recent = this.told && this.now() - this.told.at < FOLLOW_MS && this.told.mails;

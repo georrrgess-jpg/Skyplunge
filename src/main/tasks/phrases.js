@@ -96,7 +96,7 @@ function absent(text, c) {
   // Nothing has rung, so there is nothing to snooze. The bare word is left to the others.
   if (/^snooze(?= )(?: it| that| this(?: one)?| (?:the|my|that) (?:alarm|timer|reminder))?(?: (?:for|by) .+)?$/.test(t)) return { act: 'noTimer', what: 'snooze', care: care.now };
   // A day that is over or an hour past 24 can never come, and saying so takes no model.
-  if (/^(?:please )?remind me (?:.+ )?(?:yesterday|last (?:night|week|month|year))\b/.test(t)) return { act: 'past', care: care.now };
+  if (/^(?:please )?remind me (?:yesterday|last (?:night|week|month|year))\b/.test(t)) return { act: 'past', care: care.now };
   if (/^(?:please )?remind me (?:.+ )?at (?:2[5-9]|[3-9]\d):\d\d\b/.test(t)) return { act: 'noTimer', what: 'time', care: care.now };
   const m = /^(?:cancel|delete|remove|clear|erase|drop|stop|turn off|switch off|get rid of) ((all (?:of )?)?(?:(?:the|my|that|those|every) )?(?:[\w'-]+ ){0,3}(reminder|alarm)s?(?: (?:to|about|for|at) (.+))?)$/.exec(t);
   // A to-do that is called a reminder is still found by its name.
