@@ -27,9 +27,9 @@ const CONTENTS = new RegExp(`^(?:add|put|insert|make|create|update|refresh)(?: i
 /** "Tea, 4 and 2.50" as its cells. A comma within a number does not part anything. */
 function cellsOf(s) {
   const parts = /,\s|;/.test(s) ? s.split(/\s*(?:,\s+(?:and\s+)?|;\s*)/) : s.split(/\s+and\s+/i);
-  // The "and" that closes a list parts too when a number stands beside it; "Salt and Pepper, 3" stays whole.
+  // The "and" that closes a list parts too when numbers stand on both sides; "Salt and Pepper, 3" and "ages 4 and 5" stay whole.
   const last = /,\s|;/.test(s) && /^(.+?)\s+and\s+(.+)$/i.exec(parts[parts.length - 1]), figure = /^[$€£]?\d[\d.,:/-]*\s?[%$€£]?$/;
-  if (last && (figure.test(last[1]) || figure.test(last[2]))) parts.splice(-1, 1, last[1], last[2]);
+  if (last && figure.test(last[1]) && figure.test(last[2])) parts.splice(-1, 1, last[1], last[2]);
   return parts.map((c) => c.trim().replace(/^["“]|["”]$/g, '')).filter(Boolean);
 }
 
