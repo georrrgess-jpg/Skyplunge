@@ -322,3 +322,18 @@ test('questions are answered from what he was told, however they are put', async
   assert.equal(b.requests.length + b.asides.length, 0);
   for (const text of ['what should I cook for my kids', 'how do I make coffee', 'what is Leo short for', 'do I have any meetings on Fridays', 'where is my gym', 'what is my schedule', 'what is my next meeting']) assert.equal(b.skill.match(text, {}), null, text);
 });
+
+test('no two answers to one question, however the second one is put, and no fact lost that gets along', (t) => {
+  const instead = [['my home is in Montreal', 'I live in Toronto'], ['my company is Birch', 'I work at Acme'], ['I was born on May 4', 'my birthday is May 3'], ['I eat meat', 'I am vegetarian'], ['I love mushrooms', 'I hate mushrooms'], ['I have three kids', 'I have two kids'], ['I drive a Tesla', 'my car is a Golf'], ['the gym closes at 10', 'the gym closes at 9'], ['I start work at 8', 'I start work at 9'], ['Dana hates tulips', 'Dana likes tulips'], ['I use imperial units', 'I use metric units'], ['I wear size 44 shoes', 'my shoe size is 43'], ['I want long answers', 'I like short answers']];
+  for (const [now, old] of instead) assert.equal(against(now, old), 'instead', `${now} / ${old}`);
+  const known = [['my wife is Anna', 'my wife’s name is Anna'], ['I love tea', 'I like tea'], ['our cat is Milo', 'my cat is called Milo'], ['keep answers short', 'I like short answers']];
+  for (const [now, old] of known) assert.equal(against(now, old), 'same', `${now} / ${old}`);
+  const both = [['I go to church on Sundays', 'I go to the gym on Mondays'], ['the shop closes at 8', 'the shop opens at 8'], ['I have two cars', 'I have two kids'], ['Mia likes trains', 'Leo likes trains'], ['my cat is called Rex', 'my cat is called Milo'], ['I go to bed at 11', 'I get up at 7'], ['my shift starts on Monday', 'my shift starts at 8']];
+  for (const [now, old] of both) assert.equal(against(now, old), '', `${now} / ${old}`);
+  const m = fresh(t, ['my wife is Anna', 'Anna likes tulips', 'I live in Toronto', 'I use metric units', 'Dana is my manager', 'Dana likes tea']);
+  const sent = (text) => m.choose(text).map((f) => f.text).sort();
+  assert.deepEqual(sent('order flowers for my wife'), ['Anna likes tulips', 'My wife is Anna']);
+  assert.deepEqual(sent('write an email to my manager'), ['Dana is my manager'], 'what she drinks is no matter there');
+  assert.deepEqual(sent('how far is it to the airport'), ['I use metric units']);
+  assert.deepEqual(sent('find a restaurant for tonight'), ['I live in Toronto']);
+});
