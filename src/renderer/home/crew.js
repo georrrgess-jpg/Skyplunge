@@ -198,6 +198,12 @@ export async function mount(el, { call, on, ui }) {
   board.append(wires, columns);
   const cards = new Map(); // job id -> its card
 
+  /** What it waits for, by name: in a narrow window there are no lines to follow. */
+  function waits(job) {
+    const first = job.state === 'after' && now.jobs.find((j) => job.after.includes(j.id));
+    return first ? `Waits for “${first.title}”` : SAYS[job.state];
+  }
+
   function mini(job) {
     let m = minis.get(job.id);
     if (!m) {
@@ -211,7 +217,7 @@ export async function mount(el, { call, on, ui }) {
 
   function card(job) {
     const kind = KIND[job.kind], over = job.state === 'done' || job.state === 'failed';
-    const face = JSON.stringify([job.state, job.title, job.step, job.can, Math.round(job.usd * 1000), job.after, job.line, onStage()?.id === job.id]);
+    const face = JSON.stringify([job.state, job.title, job.step, job.can, Math.round(job.usd * 1000), job.after, waits(job), job.line, onStage()?.id === job.id]);
     let c = cards.get(job.id);
     if (!c) cards.set(job.id, (c = h('article', { class: 'cw-card' })));
     if (c.dataset.face === face) return c;
@@ -226,7 +232,7 @@ export async function mount(el, { call, on, ui }) {
     };
     c.replaceChildren(
       h('button', { class: 'cw-pick', onclick: pick || (() => {}), disabled: over, 'aria-label': over ? job.title : `Watch “${job.title}”` },
-        mini(job), h('span', { class: 'cw-words' }, h('b', {}, job.title), h('small', {}, over ? job.line || SAYS[job.state] : job.state === 'working' ? job.step || 'Starting' : job.needs && job.state === 'polite' ? `Needs the mouse: ${job.needs}` : job.step && BUSY.has(job.state) ? job.step : SAYS[job.state]))),
+        mini(job), h('span', { class: 'cw-words' }, h('b', {}, job.title), h('small', {}, over ? job.line || SAYS[job.state] : job.state === 'working' ? job.step || 'Starting' : job.needs && job.state === 'polite' ? `Needs the mouse: ${job.needs}` : job.step && BUSY.has(job.state) ? job.step : waits(job)))),
       h('div', { class: 'cw-foot' }, h('span', { class: 'cw-lane' }, icon(...ICONS[kind.icon]), h('span', {}, kind.tag)), job.usd > 0 && h('span', {}, cents(job.usd)), over && h('span', {}, time(job.ms)), h('span', { class: 'cw-acts' }, ...(over ? [job.result && small(ICONS.copy, 'Copy the result', tried(async () => (await call('copy', job.id), toast('Copied.'))))].filter(Boolean) : acts(job)))));
     return c;
   }
@@ -260,11 +266,11 @@ export async function mount(el, { call, on, ui }) {
   function tie(all, by) {
     const o = board.getBoundingClientRect(), NS = 'http://www.w3.org/2000/svg', lines = [];
     const narrow = columns.firstElementChild && getComputedStyle(columns).flexDirection === 'column';
-    for (const j of all) for (const id of j.after) {
+    for (const j of narrow ? [] : all) for (const id of j.after) { // one below the other, a line would run through those between
       const a = cards.get(id)?.getBoundingClientRect(), b = cards.get(j.id)?.getBoundingClientRect();
       if (!a?.width || !b?.width) continue;
-      const x1 = narrow ? a.left - o.left + 34 : a.right - o.left, y1 = narrow ? a.bottom - o.top : a.top + a.height / 2 - o.top, x2 = narrow ? b.left - o.left + 34 : b.left - o.left, y2 = narrow ? b.top - o.top : b.top + b.height / 2 - o.top;
-      const d = narrow ? `M${x1} ${y1} L${x2} ${y2}` : `M${x1} ${y1} C${(x1 + x2) / 2} ${y1} ${(x1 + x2) / 2} ${y2} ${x2} ${y2}`;
+      const x1 = a.right - o.left, y1 = a.top + a.height / 2 - o.top, x2 = b.left - o.left, y2 = b.top + b.height / 2 - o.top;
+      const d = `M${x1} ${y1} C${(x1 + x2) / 2} ${y1} ${(x1 + x2) / 2} ${y2} ${x2} ${y2}`;
       lines.push({ d, live: by.get(id)?.state === 'working', done: by.get(id)?.state === 'done' });
     }
     const face = JSON.stringify(lines);
