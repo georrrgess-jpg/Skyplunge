@@ -9,7 +9,7 @@ const FIRST = [['sun', 'What’s the weather this weekend?', 'files'], ['brush',
 const BARS = 28;
 const tinted = (area, el) => ((el.dataset.area = area), el);
 
-export async function mount(el, { call, on, ui, go: visit }) {
+export async function mount(el, { call, on, ui }) {
   const { h, icon, row, say, toggle, seg, keys } = ui, tried = new Set();
   const set = (name, data) => window.bobApi.invoke(`settings:${name}`, data);
   let s = await set('get'), at = 0, quiet = () => {};
@@ -125,7 +125,7 @@ export async function mount(el, { call, on, ui, go: visit }) {
     way.setAttribute('aria-label', `Step ${i + 1} of ${STEPS.length}`);
     back.textContent = i ? 'Back' : 'Look around first'; // what he can do without a key stands on the start page, and that he needs one
     onward();
-    (step.first || fresh.firstChild).focus({ preventScroll: true });
+    (step.first || fresh.querySelector('h1')).focus({ preventScroll: true });
   }
   el.append(h('div', { class: 'welcome' }, h('div', { class: 'sky-line rim' }, h('i', { class: 'rays' }), canvas, h('i', { class: 'pool' })), h('div', { class: 'steps' }, h('div', {}, way, easierHere(ui, s), inner, h('div', { class: 'next' }, back, next)))));
   s.canWake = await call('canWake').catch(() => false);

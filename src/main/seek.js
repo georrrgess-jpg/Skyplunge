@@ -35,18 +35,18 @@ async function seek(words, { ask, pages, tasks = [], slow = SLOW_MS }) {
   return [
     ['Tasks', fitting(tasks.filter((t) => !t.done), words, (t) => [t.title, t.prompt]).map((t) => ({ icon: 'tasks', text: t.title, note: t.when, call: ['start', 'tasks'] }))],
     ['Skills, setups and rules', [
-      ...fitting(skills?.skills, words, (x) => [x.name, x.about]).map((x) => ({ icon: 'teach', text: x.name, note: 'Skill', go: 'skills' })),
+      ...fitting(skills?.skills, words, (x) => [x.name, x.about]).map((x) => ({ icon: 'skill', text: x.name, note: 'Skill', go: 'skills' })),
       ...fitting(spaces?.setups, words, (x) => [x.name]).map((x) => ({ icon: 'layout', text: x.name, note: 'Open this setup', call: ['spaces', 'open', x.id] })),
       ...fitting(rules?.rules, words, (x) => [x.name, x.said]).map((x) => ({ icon: 'bolt', text: x.name, note: x.on === false ? 'Rule, off' : 'Rule', go: 'rules' })),
-      ...fitting(study?.decks, words, (x) => [x.name]).map((x) => ({ icon: 'cards', text: x.name, note: x.all ? `${x.all} due` : 'Cards', go: 'study' })),
+      ...fitting(study?.decks, words, (x) => [x.name]).map((x) => ({ icon: 'quiz', text: x.name, note: x.all ? `${x.all} due` : 'Cards', go: 'study' })),
     ].slice(0, EACH + 1)],
     ['Your files', (files || []).slice(0, EACH).map((f) => ({ icon: 'page', text: f.name, note: [f.place, f.folder].find(Boolean), call: ['files', 'open', f.id] }))],
-    ['What I did', fitting(jobs, words, (j) => [j.text, j.said, ...(j.did || [])]).map((j) => ({ icon: 'clock', text: short(j.text, 90), note: day(j.at), go: 'history', find: short(j.text, 60).replace(/…$/, '') }))],
+    ['What I did', fitting(jobs, words, (j) => [j.text, j.said, ...(j.did || [])]).map((j) => ({ icon: 'history', text: short(j.text, 90), note: day(j.at), go: 'history', find: short(j.text, 60).replace(/…$/, '') }))],
     ['What I know', [
       ...fitting(memory?.items, words, (x) => [x.text]).map((x) => ({ icon: 'memory', text: short(x.text, 90), go: 'memory', find: words })),
-      ...fitting(learned?.corrections, words, (x) => [x.said, x.ask]).map((x) => ({ icon: 'spark', text: short(x.said || x.ask, 90), note: 'Learned', go: 'learned' })),
+      ...fitting(learned?.corrections, words, (x) => [x.said, x.ask]).map((x) => ({ icon: 'bulb', text: short(x.said || x.ask, 90), note: 'Learned', go: 'learned' })),
     ].slice(0, EACH)],
-    ['What you had open', (seen || []).slice(0, EACH).map((e) => ({ icon: 'undo', text: short(e.title || e.name, 90), note: e.host || e.app || '', call: ['rewind', 'open', e.id] }))],
+    ['What you had open', (seen || []).slice(0, EACH).map((e) => ({ icon: 'rewind', text: short(e.title || e.name, 90), note: e.host || e.app || '', call: ['rewind', 'open', e.id] }))],
   ].filter(([, items]) => items.length).map(([name, items]) => ({ name, items }));
 }
 module.exports = { seek, fitting };

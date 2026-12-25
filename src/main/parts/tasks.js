@@ -177,6 +177,7 @@ module.exports = (ctx) => {
   list.on('change', changed);
   const board = () => ctx.parts?.canvas?.makeRoom?.();
   panel.on('closed', board);
+  for (const [what, on] of [['opening', true], ['closed', false]]) panel.on(what, () => ctx.home?.tell?.('start', { panel: on })); // its entry in his window shows it
   panel.on('opening', refresh); // "tomorrow" may have become "today" since
   runner.on('change', changed);
   // While it says "in ten seconds" the bar has its red button, and Escape twice is heard, also when Bob is asleep.
@@ -393,6 +394,7 @@ module.exports = (ctx) => {
     run: (id) => runner.run(id, { asked: true }),
     count: () => list.count(),
     open: (options) => panel.open(options),
+    isOpen: () => panel.isOpen(),
     close: () => panel.close(),
     /** Where the list is on the screen, or null when it is put away. */
     seen: () => panel.seen(),
