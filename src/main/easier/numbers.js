@@ -30,10 +30,10 @@ const NUMBERS = '(?:the |some |all the )?(?:number|label)s?(?: labels| overlay)?
 const SHOW = re(`(?:(?:show|display|give|put up|turn on|bring up|use)(?: me)? ${NUMBERS}|${NUMBERS} on|number everything|what can i (?:press|click|tap)(?: here)?)(?: (?:here|(on|for|in) (?:this|the) (?:window|page|program|app)|(?:on |for |in )?(?:the )?(taskbar|task bar)|(everywhere|on everything|for everything|on the whole screen)))?`);
 const HIDE = re(`(?:(?:hide|remove|clear|turn off|switch off|take away|close|stop|no)(?: me)? (?:showing )?${NUMBERS}|${NUMBERS} off|take ${NUMBERS} away)`);
 const KEEP = re(`(?:keep|leave)(?: showing)? ${NUMBERS}(?: (?:on|up|there|visible))?|always show(?: me)? ${NUMBERS}`);
-const GRID = re('(?:(?:show|display|give|put up|turn on|bring up|use|open)(?: me)? )?(?:the |a )?(?:mouse )?grid(?: on)?(?: (?:here|please))?');
+const GRID = re('(?:(?:show|display|give|put up|turn on|bring up|use|open)(?: me)? )?(?:the |a )?(?:mouse |window )?grid(?: on)?(?: (?:here|please))?');
 const GRID_OFF = re('(?:hide|remove|clear|turn off|switch off|close|no) (?:the )?(?:mouse )?grid|(?:mouse )?grid off');
-const HOW = { press: /^(?:press|click(?: on)?|tap(?: on)?|open|choose|select|hit|push|pick|go to|activate|check|tick|untick|uncheck)$/i, double: /^double[\s-]?click(?: on)?$/i, right: /^(?:right[\s-]?click(?: on)?|(?:open the )?menu (?:of|for|on))$/i, point: /^(?:hover(?: over| on)?|point (?:at|to)|move (?:the mouse )?to|mouse to)$/i, hold: /^(?:(?:press|click) and hold|hold(?: down)?|long press)$/i, focus: /^(?:focus(?: on)?|put the cursor in|cursor in)$/i, what: /^(?:what(?:'s| is)|read(?: me| out)?|describe)$/i };
-const DOES = '(?:double[\\s-]?click|right[\\s-]?click|press and hold|click and hold|long press|hold down|hold|press|click|tap|open|choose|select|hit|push|pick|go to|activate|check|tick|untick|uncheck|menu (?:of|for|on)|hover|point|move(?: the mouse)?|focus|put the cursor in|what(?:\'s| is)|read(?: me| out)?|describe)(?: (?:on|at|to|over))?';
+const HOW = { press: /^(?:press|click(?: on)?|tap(?: on)?|open|choose|select|hit|push|pick|go to|activate|check|tick|untick|uncheck)$/i, double: /^double[\s-]?(?:click|tap)(?: on)?$/i, right: /^(?:right[\s-]?click(?: on)?|(?:open the )?menu (?:of|for|on))$/i, point: /^(?:hover(?: over| on)?|point (?:at|to)|move (?:(?:the )?mouse )?to|mouse to)$/i, hold: /^(?:(?:press|click) and hold|hold(?: down)?|long press)$/i, focus: /^(?:focus(?: on)?|put the cursor in|cursor in)$/i, what: /^(?:what(?:'s| is)|read(?: me| out)?|describe)$/i };
+const DOES = '(?:double[\\s-]?(?:click|tap)|right[\\s-]?click|press and hold|click and hold|long press|hold down|hold|press|click|tap|open|choose|select|hit|push|pick|go to|activate|check|tick|untick|uncheck|menu (?:of|for|on)|hover|point|move(?: (?:the )?mouse)?|focus|put the cursor in|what(?:\'s| is)|read(?: me| out)?|describe)(?: (?:on|at|to|over))?';
 const ON_ONE = new RegExp(`^(?:(${DOES}) )?(?:(?:the )?(?:number|label|square|box|cell|field) )?(${N})(?: times)?$`, 'i');
 const TYPE = new RegExp(`^(?:type|write|enter|put|fill in) (.+?) (?:in|into|to|on) (?:(?:the )?(?:number|label|field|box) )?(${N})$`, 'i');
 const DRAG = new RegExp(`^(?:drag|move|pull) (?:from )?(?:(?:the )?(?:number|label|square) )?(${N}) (?:on ?to|over to|to|into|on) (?:(?:the )?(?:number|label|square) )?(${N})$`, 'i');
@@ -62,12 +62,13 @@ function parse(text, on = {}) {
     if (/^(?:back|go back|zoom out|out|bigger|undo)$/i.test(t)) return { act: 'out' };
     if (/^(?:mark|mark (?:it|this|here|that)|start (?:here|the drag)|drag from here|pick (?:it|this) up)$/i.test(t)) return { act: 'mark' };
     if ((m = MARK.exec(t))) return within({ act: 'mark', n: count(m[1]) }, on); // "mark 5": it is picked up in that square
-    if (/^(?:drop|drop (?:it|here|it here)|drag (?:it )?(?:here|to here)|let go(?: here)?)$/i.test(t)) return { act: 'drop' };
+    if (/^(?:drop|drag|drop (?:it|here|it here)|drag (?:it )?(?:here|to here)|let go(?: here)?)$/i.test(t)) return { act: 'drop' };
     const bare = howOf(t);
     if (bare && bare !== 'what' && bare !== 'focus') return { act: bare }; // "click": in the middle of what is chosen
   }
   if ((m = DRAG.exec(t))) return within({ act: 'drag', n: count(m[1]), to: count(m[2]) }, on);
-  if ((m = ON_ONE.exec(t))) {
+  const twice = /^(?:click|tap|press)(?: on)? (.+) twice$/i.exec(t); // "click 5 twice" is a double click
+  if ((m = ON_ONE.exec(twice ? `double click ${twice[1]}` : t))) {
     const how = howOf(m[1]), n = count(m[2]);
     if (!how || (/^(?:to|too|for|won|ate|oh)$/i.test(m[2]) && !m[1])) return null; // "too" by itself is a word
     return within({ act: on.grid && !m[1] ? 'zoom' : how, n }, on);
