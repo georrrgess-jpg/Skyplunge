@@ -419,3 +419,16 @@ test('the board is told when each part comes, and nothing waits once they go thr
   b.heard.play({ id: b.shown.at(-1).id, name: 'pause' });
   assert.equal(b.last().playing, false);
 });
+
+test('a line that leaves below a picture keeps clear of the name that stands there', () => {
+  const s = new Story('How a heat pump works');
+  for (const l of ['# Round and round', 'Outside air @wind -> Evaporator: heat', 'Evaporator -> Compressor: warm gas', 'Compressor -> Condenser: hot gas', 'Condenser -> Expansion valve: warm liquid', 'Expansion valve -> Evaporator: cold liquid', 'say Round it goes.']) s.add(l);
+  const { scene } = s.frame(0, {}), all = (els) => els.flatMap((e) => (e.t === 'g' ? all(e.els).map((q) => ({ ...q, x: (q.x || 0) + e.x, y: (q.y || 0) + e.y })) : [e]));
+  const names = scene.items.filter((it) => it.id.startsWith('n:')).flatMap((it) => all(it.els).filter((e) => e.t === 'text').map((e) => ({ x: it.x + e.x, y: it.y + e.y, size: e.s })));
+  let seen = 0;
+  for (const it of scene.items.filter((q) => q.id.startsWith('e:'))) {
+    const d = it.els.find((e) => e.t === 'path').d, [x, y] = /^M(-?[\d.]+) (-?[\d.]+)/.exec(d).slice(1).map(Number), at = [it.x + x, it.y + y];
+    for (const n of names) if (Math.abs(n.x - at[0]) < 30 && at[1] > n.y - 4 && at[1] < n.y + 60) (seen++, assert.ok(at[1] - n.y > n.size * 0.25 + 6, `the line begins ${(at[1] - n.y).toFixed(1)} below its line of writing`));
+  }
+  assert.ok(seen > 0, 'a line goes down from a name');
+});

@@ -356,3 +356,11 @@ test('a long or tall diagram takes the room it needs to be read, a small one lea
   assert.ok(600 * fit(600, 400) + 28 <= 1280 * 0.62);
   assert.ok(1489 * fit(1489, 381, { diagram: false }) + 28 <= 1280 * 0.62 + 1, 'a picture stays as it was');
 });
+
+test('a title stands once: in the drawing, or in the head of the board where the drawing has none', async () => {
+  const { headOf } = await import('../src/renderer/canvas-scene.js'), { render } = require('../src/main/drawing');
+  const { scene } = render('bar Sales by region', ['North: 10', 'South: 20'], {});
+  assert.deepEqual(headOf({ kind: 'diagram', title: 'Sales by region', scene }), { kind: true, words: 'Diagram' });
+  assert.deepEqual(headOf({ kind: 'picture', title: 'A red fox', image: 'x' }), { kind: false, words: 'A red fox' });
+  assert.deepEqual(headOf({ kind: 'diagram', title: 'Plan', svg: '<svg/>' }), { kind: false, words: 'Plan' });
+});

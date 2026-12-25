@@ -1,6 +1,6 @@
 import { applyTheme } from './themes.js';
 import { paintStrokes } from './canvas-strokes.js';
-import { SceneView, paperFor, scaleFor } from './canvas-scene.js';
+import { SceneView, headOf, paperFor, scaleFor } from './canvas-scene.js';
 import { Motion } from './canvas-motion.js';
 import { Player } from './canvas-player.js';
 import { openShelf } from './canvas-shelf.js';
@@ -324,7 +324,6 @@ function waitFor(w) {
   }, () => {});
 }
 
-const NAMES = { diagram: 'Diagram', picture: 'Picture' };
 bobApi.on('canvas:show', async (spec) => {
   const fresh = !shown || shown.id !== spec.id;
   const first = board.hidden || board.classList.contains('away');
@@ -335,7 +334,9 @@ bobApi.on('canvas:show', async (spec) => {
   $('talk').hidden = !spec.talks;
   if (!spec.talks) player.hide();
   board.querySelector('[data-do="move"]').hidden = !spec.scene?.motion?.length || !!spec.scene.loop || !!spec.growing;
-  $('name').textContent = spec.title || NAMES[spec.kind];
+  const { words, kind } = headOf(spec);
+  $('name').textContent = words;
+  $('name').classList.toggle('kind', kind);
   $('actions').replaceChildren(...(spec.actions || []).map((a) => Object.assign(document.createElement('button'), { textContent: a.label })));
   [...$('actions').children].forEach((b, i) => (b.dataset.id = spec.actions[i].id));
   $('actions').hidden = !spec.actions?.length && !spec.waiting?.size; // room for the buttons to come, so that nothing moves when they do

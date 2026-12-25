@@ -142,6 +142,7 @@ function arranged(nodes, edges, theme) {
   return { at, k: k(at) };
 }
 
+const AIR = 9;
 
 /** Where a line meets a thing: at its picture, not at the middle of picture and words together. */
 function meet(points, A, B) {
@@ -151,6 +152,9 @@ function meet(points, A, B) {
   if (z === 1 && first) return [[p[0][0] + reach(A, p[1][0] - p[0][0]), p[0][1] - A.up], [p[1][0] + reach(B, p[0][0] - p[1][0]), p[1][1] - B.up]];
   if (first && A.up) (p[1][1] -= A.up), (p[0][1] -= A.up), (p[0][0] += reach(A, p[1][0] - p[0][0]));
   if (last && B.up) (p[z - 1][1] -= B.up), (p[z][1] -= B.up), (p[z][0] += reach(B, p[z - 1][0] - p[z][0]));
+  // Below a picture stands its name: a line that begins or ends there keeps clear of the letters.
+  if (A.up && z > 0 && p[1][1] - p[0][1] > AIR * 4) p[0][1] += AIR;
+  if (B.up && z > 0 && p[z - 1][1] - p[z][1] > AIR * 4) p[z][1] += AIR;
   return p;
 }
 /** From the side of its box to the side of its picture. */

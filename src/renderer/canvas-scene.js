@@ -29,6 +29,12 @@ export function paperFor({ w, h }, growing, was) {
   return { w: more(was?.w || 0, w, w > h ? 110 : 40), h: more(was?.h || 0, h, 100) };
 }
 
+/** What stands in the head of the board. A drawing has its title in it: once more right above it would only be noise. */
+export function headOf({ kind, title, scene, talks }) {
+  const own = !!scene?.items?.some((it) => /^(?:title|about)/.test(it.id));
+  return { kind: own, words: own ? (talks ? 'Explanation' : 'Diagram') : title || (kind === 'picture' ? 'Picture' : 'Diagram') };
+}
+
 const CLEAR = 0.85; // the size at which the small words of a diagram can still be read without leaning forward
 /**
  * How large a picture stands on the board. It leaves room beside it, but a diagram that would be hard to
@@ -204,7 +210,7 @@ export class SceneView {
     for (const [id, it] of this.items) {
       const s = it.inner.style;
       s.transition = calm ? 'none' : 'transform 0.45s cubic-bezier(0.3, 1.5, 0.5, 1), opacity 0.4s ease, filter 0.4s ease';
-      const lit = on.has(id), b = lit && !/^(?:e|f):|^figure$/.test(id) ? it.inner.getBBox() : null, k = !b ? 1 : b.width > 240 ? 1.035 : 1.07;
+      const lit = on.has(id), b = lit && !/^(?:e|f):|^figure$/.test(id) ? it.inner.getBBox() : null, k = !b ? 1 : b.width > 240 ? 1.035 : b.height > 110 ? 1.045 : 1.07; // a tall one must not grow into its lines
       s.transform = b ? `translate(${((b.x + b.width / 2) * (1 - k)).toFixed(2)}px, ${((b.y + b.height / 2) * (1 - k)).toFixed(2)}px) scale(${k})` : 'none';
       const o = !on.size || lit || ends.has(id) || (it.spec.dim ?? 1) < 1 || /^(?:title|number|about|back|decor|sheet|axis|figure|vs)/.test(id) ? 1 : 0.55;
       // Words on a line stand on a piece of paper that hides it. Were that faint too, the line would strike them out.
