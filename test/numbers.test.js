@@ -53,7 +53,7 @@ test('holding, scrolling by itself and nudging the mouse', () => {
 });
 
 test('labels lie in the room, and never on each other', () => {
-  const list = Array.from({ length: 60 }, (_, i) => ({ n: i + 1, x: 12 + (i % 12) * 26, y: 10 + Math.floor(i / 12) * 22, w: 24, h: 18 }));
+  const list = Array.from({ length: 60 }, (_, i) => ({ n: i + 1, x: 14 + (i % 10) * 38, y: 12 + Math.floor(i / 10) * 30, w: 24, h: 18 }));
   const out = place(list, { w: 400, h: 200 }, 14);
   assert.strictEqual(out.length, 60);
   for (const a of out) {
@@ -88,13 +88,13 @@ test('"show numbers" and a number press what stands there', async (t) => {
 });
 
 test('a button that has moved is pressed where it is now, and one that has gone is not pressed', async (t) => {
-  const b = await bench(t, [button('File', 100, 20), button('Reply', 300, 60)]);
+  const b = await bench(t, [button('File', 100, 20), button('Bullets', 300, 60)]);
   await b.route('show numbers');
-  b.set([button('File', 100, 20), button('Reply', 300, 460)]);
+  b.set([button('File', 100, 20), button('Bullets', 300, 460)]);
   await b.route('press 2');
   assert.deepStrictEqual(b.done, [['click', 300, 460, 'left', 1]]);
   await b.route('show numbers');
-  b.set([button('File', 100, 20), button('Forward', 700, 700)]);
+  b.set([button('File', 100, 20), button('Numbering', 700, 700)]);
   const r = await b.route('press 2');
   assert.strictEqual(b.done.length, 1, 'nothing else was pressed');
   assert.match(r.said, /moved|no longer/);

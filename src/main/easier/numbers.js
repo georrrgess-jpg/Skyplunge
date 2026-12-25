@@ -94,7 +94,7 @@ function holding(text) {
   if (!m || t.length > 90 || HOLDS_ON.test(t.replace(/^hold /i, ''))) return null;
   const what = (m[1] || '').replace(/ (?:key|button)$/i, '').trim(), asked = /and hold|down/i.test(t);
   const s = !m[2] ? 0 : /half/i.test(m[2]) ? 0.5 : /few/i.test(m[2]) ? 3 : m[2] === 'a' ? 1 : count(m[2]);
-  if (!what || MOUSE.test(m[1])) return asked ? { act: 'hold', mouse: true, s } : null;
+  if (!what || MOUSE.test(m[1])) return asked || m[1] ? { act: 'hold', mouse: true, s } : null;
   const key = KEYS[what.toLowerCase()] || (/^[a-z0-9]$|^f\d{1,2}$/i.test(what) && what.toLowerCase());
   if (key) return { act: 'hold', key, s };
   return asked ? { act: 'hold', name: m[1], s } : null;

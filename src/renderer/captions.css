@@ -29,9 +29,9 @@ body { display: flex; }
 .say.cut::after { content: ' …'; }
 
 #list { flex: 1; min-height: 0; margin: 4px -8px 12px; padding: 4px 8px; list-style: none; overflow-y: auto; border-radius: var(--r-1); font-size: 0.72em; user-select: text; }
-#list li { display: grid; grid-template-columns: 4.6em 1fr; gap: 0.6em; padding: 0.35em 0; border-top: 1px solid color-mix(in srgb, var(--on) 16%, transparent); }
+#list li { display: grid; grid-template-columns: 5.4em 1fr; gap: 0.6em; padding: 0.35em 0; border-top: 1px solid color-mix(in srgb, var(--on) 16%, transparent); }
 #list li:first-child { border-top: 0; }
-#list time { color: var(--quiet); font-weight: var(--w); font-variant-numeric: tabular-nums; }
+#list time { white-space: nowrap; color: var(--quiet); font-weight: var(--w); font-variant-numeric: tabular-nums; }
 #list:focus-visible { outline: 2px solid var(--on); outline-offset: -2px; }
 .none { display: block !important; color: var(--quiet); font-weight: var(--w); }
 @media (forced-colors: active) { #strip { border: 1px solid CanvasText; forced-color-adjust: none; } }

@@ -1,7 +1,8 @@
 /* "Easier to use" in the settings; see settings-easier.js */
 .ez + .ez { margin-top: var(--gap-3); }
 .ez h3 { display: flex; align-items: center; gap: var(--gap-2); margin: 0; padding: var(--gap-3) 0 var(--gap-1); font-size: var(--t-3); font-weight: var(--w-3); }
-.ez h3 svg { width: 18px; height: 18px; color: var(--bob-ink, currentColor); }
+.ez h3 svg { width: 20px; height: 20px; fill: none; stroke: var(--area, currentColor); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.ez .icon-btn svg { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
 .ez .does { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--gap-2); min-width: 0; }
 .ez .line.wide { flex-wrap: wrap; }
 .ez .line.wide > span:first-child { flex: 1 1 100%; }
@@ -21,4 +22,9 @@
 .ez-keys .keycap.none { color: var(--quiet, inherit); }
 .ez-reader { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-2); padding: var(--gap-3) 0; font-size: var(--t-2); }
 .ez-reader span { flex: 1 1 14em; }
-.ez .bad { color: var(--bad, #ff8f98); }
+.ez .bad { color: var(--danger); }
+@media (max-width: 760px) {
+  .ez .line { flex-wrap: wrap; gap: var(--gap-2) var(--gap-4); }
+  .ez .line > span:first-child { flex: 1 1 12em; }
+  .ez input[type='range'] { width: 100%; min-width: 180px; margin: var(--gap-2) 0; }
+}

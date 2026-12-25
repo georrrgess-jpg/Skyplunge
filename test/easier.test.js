@@ -6,8 +6,8 @@ const assert = require('node:assert');
 const EventEmitter = require('node:events');
 const { wish, spells } = require('../src/main/easier/wishes');
 const { EASE, easeOf } = require('../src/main/ease');
-const Settings = require('../src/main/settings');
-const { Speaker } = require('../src/main/voice');
+const { DEFAULTS } = require('../src/main/settings');
+const { Voice } = require('../src/main/voice');
 const easierPart = require('../src/main/parts/easier');
 const { everyone } = require('./all-parts');
 
@@ -39,7 +39,7 @@ test('no step goes past the end, and the end is said', () => {
 });
 
 test('every wish is one the settings take', () => {
-  const fits = (k, x) => typeof x === typeof ({ ...Settings.DEFAULTS, ...EASE })[k];
+  const fits = (k, x) => typeof x === typeof (DEFAULTS)[k];
   for (const s of ['bigger text', 'captions at the top', 'yellow captions', 'bigger captions', 'wait longer for me', 'your messages disappear too fast', 'I’m blind']) for (const [k, x] of Object.entries(on(s).patch)) assert.ok(fits(k, x), `${s}: ${k}`);
 });
 
@@ -49,9 +49,8 @@ test('"spell that" takes the name or the address, letter by letter', () => {
   assert.ok(spells('spell that', 'It is rather far away from here today.').none);
 });
 
-const socket = () => ({ on() {}, ready: true, warm() {}, rest() {} });
 test('another pace is another recording, and the usual one is as before', () => {
-  const s = new Speaker({ settings: { get: () => 'natural', key: () => 'k' }, socket: socket(), dir: '' });
+  const s = new Voice({ getKey: () => 'k', mode: () => 'natural', dir: '' });
   assert.strictEqual(s.speed, 1.1);
   const usual = s.keyOf('Okay.');
   s.pace = () => 0.8;

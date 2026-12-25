@@ -265,13 +265,10 @@ module.exports = (ctx) => {
       return m ? { care: 'now', run: async () => mouse(m) } : null;
     },
   });
-  // "Stop" with nothing going on but this is about this.
-  process.nextTick(() => { // ./sense.js, which starts after this, has something to let go of too
-    const before = talk.letGo;
-    talk.letGo = (text) => (!agent.running && (stopRolling() || letGo()) ? { answer: 'Stopped.', voice: '' } : before?.call(talk, text) ?? null);
-  });
   talk.on?.('state', (s) => s.state === 'off' && (hide(), letGo(), stopRolling()));
   ctx.onQuit(() => (hide(), letGo(), stopRolling()));
 
-  return { show: (where = 'window') => (up ? (hide(), null) : show(where)), hide, grid, get up() { return up; }, inside: { act, about, held: () => held, rolls: () => rolls } };
+  /** "Stop" that is only about a key that is held or a page that scrolls by itself; ./sense.js asks. */
+  const stopped = () => (stopRolling() || letGo() ? { answer: 'Stopped.', voice: '' } : null);
+  return { stopped, show: (where = 'window') => (up ? (hide(), null) : show(where)), hide, grid, get up() { return up; }, inside: { act, about, held: () => held, rolls: () => rolls } };
 };

@@ -24,8 +24,8 @@ const PARTS = [
     { k: 'voiceVolume', as: 'range', min: 0.3, max: 1.5, step: 0.05, t: 'How loud I am', find: 'volume louder quieter voice', help: (v) => `${Math.round(v * 100)} percent. The rest of your PC stays as it is.` },
   ]],
   ['Speak and read', 'clock', 'speak', [
-    { k: 'patience', as: 'one', of3: { quick: 'Quick', relaxed: 'Relaxed', patient: 'Patient', endless: 'As long as I like' }, t: 'How long I wait when you pause', find: 'stutter slow speech cut off interrupt time', help: { quick: 'I answer as soon as I think you’re done.', relaxed: 'A second and a half of quiet.', patient: 'Three seconds of quiet. A thin line on my bar shows how much is left.', endless: 'I don’t start until you say “that’s all”.' } },
-    { k: 'stay', as: 'one', of3: { 1: 'As usual', 2: 'Twice as long', 0: 'Until I close them' }, t: 'How long my messages stay', find: 'time timeout disappear read slowly', number: true },
+    { k: 'patience', as: 'one', of3: { quick: 'Quick', relaxed: 'Relaxed', patient: 'Patient', endless: 'As long as you like' }, t: 'How long I wait when you pause', find: 'stutter slow speech cut off interrupt time', help: { quick: 'I answer as soon as I think you’re done.', relaxed: 'A second and a half of quiet.', patient: 'Three seconds of quiet. A thin line on my bar shows how much is left.', endless: 'I don’t start until you say “that’s all”.' } },
+    { k: 'stay', as: 'one', of3: { 1: 'As usual', 2: 'Twice as long', 0: 'Until you close them' }, order: [1, 2, 0], t: 'How long my messages stay', find: 'time timeout disappear read slowly', number: true },
   ]],
   ['Move and press', 'hand', 'press', [
     { k: 'roomy', as: 'switch', t: 'Bigger buttons', find: 'targets tremor touch large', help: 'More room for everything that can be pressed, and more space between.' },
@@ -57,13 +57,13 @@ export function easier({ get, set, ask }) {
     const words = el('span', {}, title, help), extra = r.try && el('button', { className: 'btn', type: 'button', textContent: r.try[1], onclick: () => ask(r.try[0]).then((x) => r.act && x?.none && toast('Nothing on this window can be pressed.')) });
     const said = (v) => (help.textContent = typeof r.help === 'function' ? r.help(v, about) : typeof r.help === 'object' ? r.help[v] || '' : r.help || '');
     let control = null;
-    if (r.as === 'switch') control = el('input', { type: 'checkbox', onchange: () => set({ [r.k]: control.checked }) });
+    if (r.as === 'switch') control = el('input', { type: 'checkbox', className: 'switch', onchange: () => set({ [r.k]: control.checked }) });
     if (r.as === 'range') {
       control = el('input', { type: 'range', min: r.min, max: r.max, step: r.step, oninput: () => said(Number(control.value)), onchange: () => set({ [r.k]: Number(control.value) }) });
       control.setAttribute('aria-describedby', help.id);
     }
     if (r.as === 'one') {
-      control = el('div', { className: 'seg', role: 'radiogroup' }, ...Object.entries(r.of3).map(([v, words]) => el('button', { type: 'button', role: 'radio', textContent: words, 'data-v': v, onclick: () => set({ [r.k]: r.number ? Number(v) : v }) })));
+      control = el('div', { className: 'seg', role: 'radiogroup' }, ...(r.order || Object.keys(r.of3)).map((v) => [String(v), r.of3[v]]).map(([v, words]) => el('button', { type: 'button', role: 'radio', textContent: words, 'data-v': v, onclick: () => set({ [r.k]: r.number ? Number(v) : v }) })));
     }
     control?.setAttribute('aria-labelledby', title.id);
     if (r.as === 'switch' && r.help) control.setAttribute('aria-describedby', help.id);

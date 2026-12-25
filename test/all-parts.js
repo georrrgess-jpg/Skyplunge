@@ -50,7 +50,7 @@ async function everyone(t, options) {
   Object.assign(ctx, {
     speaker: { on() {}, rest() {}, mode: () => 'off' }, apps: b.agent.apps, uia: b.uia, files: { ...b.files, roots: () => [] }, isWin: false, wake: async () => {}, rest() {}, toDip: (p) => p,
     shell: { trashItem: async () => {}, showItemInFolder() {}, openExternal: async () => {} },
-    home: { page() {}, tell() {}, open: (n) => opened.push(n), ask: async () => undefined, window: () => null },
+    home: { page: (n, handlers) => options?.pages?.set(n, handlers), tell() {}, open: (n) => opened.push(n), ask: async (p, n, d) => options?.pages?.get(p)?.[n]?.(d), window: () => null },
   });
   ctx.pc = { power: async () => true, setDark: async () => true }; // never this very PC
   Object.assign(ctx.clipboard, { readText: async () => '' });
@@ -85,6 +85,8 @@ async function everyone(t, options) {
   add('undo');
   add('wake');
   add('web');
+  // With `pages` (a Map) the pages of his window are wanted too, see access.test.js.
+  if (options?.pages) add('crew'), add('start'), add('updates', { fetch: async () => { throw new Error('no network here'); } }), add('privacy');
   talk.use = use;
 
   // What he knows, has and has been taught.
