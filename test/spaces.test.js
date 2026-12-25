@@ -185,7 +185,7 @@ test('tells what did not come up, and does not wait for ever', async (t) => {
   b.d.screens = b.d.screens.slice(0, 1);
   b.d.never.add('Slack');
   const said = await b.tell('set up for work');
-  assert.match(said, /^Your work setup is ready\. Slack did not come up; Gone could not be opened; one screen is missing/, said);
+  assert.match(said, /^Your work setup is ready\. Slack is still starting, and I’ll put it in place when it comes; Gone could not be opened; one screen is missing/, said);
 });
 
 test('a slow one is told about when it is done, and stopping leaves it at that', async (t) => {
@@ -278,4 +278,35 @@ test('a file that was tampered with starts nothing strange', (t) => {
   assert.deepEqual(s.items.map((i) => [i.kind, i.path, i.tabs?.map((x) => x.url), i.profile]), [['program', undefined, undefined, undefined], ['browser', undefined, ['https://ok.example/'], undefined]]);
   fs.writeFileSync(file, 'broken');
   assert.deepEqual(new Store(file).items, []);
+});
+
+test('a program that takes longer than anybody waits is put in its place when it comes, and not after an undo', async (t) => {
+  const b = bob(t, { most: 60 }), last = { ...ITEM, name: 'Photos', exe: 'photos', title: 'Photos' };
+  b.store.put('Pictures', { screens: b.d.screens, items: [ITEM, last] });
+  b.d.never.add('Photos');
+  b.d.start.app = async (name) => void setTimeout(() => b.d.add(name === 'Word' ? 'Letter - Word' : name, name === 'Word' ? 'winword' : 'photos', { at: { x: 7, y: 7, w: 500, h: 400 } }), name === 'Word' ? 5 : 150);
+  assert.match(await b.tell('open my pictures setup'), /ready\. Photos is still starting/);
+  await b.opener.waiting;
+  assert.deepEqual(b.d.windows.find((w) => w.exe === 'photos').at, ITEM.at);
+  b.d.windows = [];
+  await b.tell('open my pictures setup');
+  await b.tell('undo that');
+  await sleep(250);
+  assert.equal(b.d.windows.find((w) => w.exe === 'photos').at.x, 7);
+});
+
+test('all of a setup on one monitor, and a window that changes size on its way over is told once more', async (t) => {
+  const b = bob(t, { screens: [SCREEN(0), SCREEN(1920, 2560, 1440, false)], skill: { monitorIn: (w) => (/left|right/.test(w) ? { by: /left|right/.exec(w)[0] } : null), screenAt: (to) => (to.by === 'right' ? { at: 1 } : { problem: 'There is no such monitor.' }) } });
+  Object.assign(b.opener.times, { check: 20 });
+  b.d.add('Letter - Word', 'winword');
+  b.store.put('Work', { screens: b.d.screens, items: [ITEM, { ...ITEM, name: 'Slack', exe: 'slack', title: 'Slack', at: { x: 960, y: 0, w: 960, h: 1040 } }] });
+  const put = b.d.input.putWindow;
+  let first = true;
+  b.d.input.putWindow = async (id, at) => (await put(id, first ? { ...at, w: at.w * 1.5 } : at), (first = false), true); // as with a monitor of another scale
+  assert.match(await b.tell('Open my work setup on the right monitor'), /ready/);
+  const at = (exe) => b.d.windows.find((w) => w.exe === exe).at;
+  assert.deepEqual([at('winword'), at('slack')], [{ x: 1920, y: 0, w: 1280, h: 1400 }, { x: 3200, y: 0, w: 1280, h: 1400 }]);
+  assert.equal(await b.tell('open my work setup on the left monitor'), 'There is no such monitor.');
+  assert.match(await b.tell('open my gym setup on the left monitor'), /^I don’t know a setup called Gym/);
+  assert.equal(b.skill.match('open YouTube on the right monitor', { spoken: true }), null);
 });

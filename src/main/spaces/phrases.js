@@ -48,7 +48,7 @@ function nameIn(said) {
 const shown = (name) => name.charAt(0).toLocaleUpperCase() + name.slice(1);
 
 /**
- * @param c { find(name, loose), recent: the setup they were just talking about, opened: one was opened a moment ago, undoable, running }
+ * @param c { monitorIn(words), find(name, loose), recent: the setup they were just talking about, opened: one was opened a moment ago, undoable, running }
  * @returns { act, setup, name, what, rest } or null
  */
 function understand(text, c) {
@@ -114,6 +114,12 @@ function understand(text, c) {
   }
   // --- opening ---
   if (c.running) return null;
+  // "On my left monitor": all of it goes there, wherever it was when it was saved.
+  const [, before, place] = /^(.+?),? (?:(?:over|all) )?(?:on|onto|on to|to|at) ((?:the|my|this|that|monitor|screen|display)\b.+)$/i.exec(t) || [], to = before && c.monitorIn?.(place);
+  if (to) {
+    const r = understand(before, { ...c, monitorIn: null });
+    return r?.act === 'open' ? { ...r, to } : r?.act === 'none' ? r : null;
+  }
   if ((m = R.look.exec(t))) return known({ act: 'page', setup: which(m[1]) }, m[1]);
   if ((m = R.open.exec(t)) && !/^(?:a|an|new)$/i.test(m[1])) {
     const r = known({ act: 'open', setup: which(m[1]), rest: !!m[2] }, m[1]);

@@ -5,6 +5,7 @@
 const path = require('path');
 const { spawn } = require('child_process');
 const { Store } = require('../spaces/store');
+const { monitorIn } = require('../desk/places');
 const { Look, NAMES } = require('../spaces/look');
 const { Opener } = require('../spaces/open');
 const { SpacesSkill } = require('../spaces/skill');
@@ -95,6 +96,14 @@ module.exports = (ctx) => {
 
   const tell = ({ answer, voice = answer }) => (ctx.parts.tasks?.tell ? ctx.parts.tasks.tell(answer, voice) : talk.emit('caption', { kind: 'done', text: answer, voice }));
   const skill = new SpacesSkill({
+    monitorIn: (words) => monitorIn(words, ctx.parts?.desk?.monitors?.kept.names.map((n) => n.name) || []),
+    /** The screen that a word like "left" stands for: { at: its number in screens() } or { problem }. */
+    screenAt: (to) => {
+      const monitors = ctx.parts?.desk?.monitors, m = monitors?.resolve(to), all = screens();
+      if (!m || m.problem) return { problem: m?.problem || 'I don’t see that monitor.' };
+      const at = all.findIndex((s) => Math.abs(s.x - m.x) < 3 && Math.abs(s.y - m.y) < 3);
+      return at < 0 ? { problem: 'I don’t see that monitor.' } : { at };
+    },
     store, look, opener, talk, agent, home, files, apps, input, tell, music: music && playing, play: music && play, ...ctx.spaces?.skill,
     own: () => !talk.jobs?.starting || talk.jobs.starting.said,
     exeFor: (name) => Object.keys(NAMES).find((k) => NAMES[k].toLowerCase() === name.toLowerCase().replace(/^(?:google|microsoft) /, '')) || '',
@@ -128,6 +137,7 @@ module.exports = (ctx) => {
   }
   const changed = () => home.tell('spaces', { changed: true });
   store.on('change', changed);
+  store.on('removed', (gone) => ctx.parts?.undo?.inside?.done?.({ op: 'own', what: 'setup', name: gone.name, gone }, { text: `Delete the setup ${gone.name}`, said: `Deleted the setup “${gone.name}”.` }));
   const known = (id) => {
     const s = store.get(String(id));
     if (!s) throw new Error('That setup is no longer there.');
