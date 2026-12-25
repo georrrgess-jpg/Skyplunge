@@ -9,13 +9,14 @@ const { natural, inside } = require('../undo/pick');
 const { DOCUMENT } = require('../files');
 
 const MOST = 500;
+const MAKES = /^(?:winword|excel|powerpnt|outlook|olk|onenote|mspub|mspaint|photoshop|illustrator|figma|soffice(?:\.bin)?)$/i;
 const FOLDER = '(?:desktop|documents|downloads?|pictures|photos|music|videos|onedrive)';
 const no = (message) => Object.assign(new Error(message), { said: true });
 const list = (a) => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a.at(-1)}`);
 
 const POINTED = new RegExp(`^(?:(?:all (?:of )?|both (?:of )?)?(?:it|that|this|them|these|those)|(?:all (?:of )?|both (?:of )?)?(?:this|that|these|those|the(?=.*\\b(?:selected|marked|highlighted|open|picked)\\b)) (?:\\d+ )?(?:(?:selected|marked|highlighted|open|picked) )?(${ANY})(?: (?:(?:that |which )?(?:i|i've|i have)(?: just)? (?:selected|marked|highlighted|picked|chose|opened)|(?:that (?:is|are) )?(?:selected|open|here|in front)))?|(?:the )?(?:selected|marked|highlighted|open) (${ANY})|what i(?:'ve| have)?(?: just)? selected|the selection)$`, 'i');
 const LATEST = new RegExp(`^(?:the |my )?(?:(\\d+) )?(?:very )?(?:latest|newest|last|most recent)(?: (\\d+))?(?: downloaded)? (downloads?|${ANY})(?: (?:in|from|on|of) (?:the |my )?(${FOLDER})(?: folder)?| (?:that )?(?:i|i've)(?: just)? (?:downloaded|got|took|made|saved))?$`, 'i');
-const LOADED = new RegExp(`^(?:the |my )?(${ANY}) (?:that )?(?:i|i've|i have)(?: just)? (?:downloaded|got|took)$`, 'i');
+const LOADED = new RegExp(`^(?:the |my |both )?(?:(\\d+) )?(${ANY}) (?:that )?(?:i|i've|i have)(?: just)? (?:downloaded|got|took)$`, 'i');
 const ALL = new RegExp(`^(?:all (?:of )?|every |each )?(?:the |my )?(${ANY}|everything) (?:in|on|from|inside) (?:(?:the |my )?(${FOLDER})(?: folder)?|(this folder|here)|(?:the |my )?(.{2,60}?) folder)$`, 'i');
 
 /**
@@ -37,13 +38,17 @@ function meant(said, kind = '') {
     return { latest: true, ...(/screen ?shot/.test(s) ? { shot: true } : {}), n: Math.min(MOST, n || (k.plural ? 0 : 1)) || 1, folder: (m[4] || (/download/i.test(s) ? 'downloads' : '')).toLowerCase().replace(/^download$/, 'downloads'), ...k, kind: k.kind === 'file' && kind ? kind : k.kind, ext: k.kind === 'file' && kind ? KINDS[kind].ext : k.ext };
   }
   m = LOADED.exec(s);
-  if (m) return { latest: true, n: 1, folder: / (?:downloaded|got)$/.test(s) ? 'downloads' : '', ...kindOf(m[1]) };
+  if (m) return { latest: true, n: Number(m[1]) || 1, folder: / (?:downloaded|got)$/.test(s) ? 'downloads' : '', ...kindOf(m[2]) };
   m = ALL.exec(s);
   if (m) {
     const k = m[1] === 'everything' ? as() : kindOf(m[1]);
     if (k.plural || /^(?:all|every|each)\b/.test(s) || m[1] === 'everything') return { all: true, folder: (m[2] || (m[3] ? 'here' : m[4]) || '').toLowerCase().replace(/^(?:photos)$/, 'pictures').replace(/^download$/, 'downloads'), ...(k.kind === 'file' && kind ? { ...k, kind, ext: KINDS[kind].ext } : k) };
   }
   if (!bare || bare.length > 200 || /^(?:the |my |an? |some |all |any )?(?:(?:selected )?paragraphs?|text|words?|sentences?|cells?|rows?|columns?|window|screen|tabs?|email|mail|list|table|line|everything|one|video|song)$/i.test(bare)) return null;
+  // "Merge the PDFs", "split the PDF": those that are selected or open
+  m = new RegExp(`^((?:the|my|both|all|all the|all my) )?(?:\\d+ )?(${ANY})$`, 'i').exec(s);
+  const plain = m && kindOf(m[2]);
+  if (plain) return (m[1] || plain.kind !== 'file') && (plain.plural || plain.kind !== 'picture') ? { pointed: true, many: plain.plural, open: false, it: false, ...plain, loose: true } : null; // "the picture" is one in a letter, or on his board
   // "the lease pdf", "budget.xlsx and costs.xlsx", "the files A, B and C"
   const lead = new RegExp(`^(?:the |my |an? |both )?(?:${ANY} )?(?:(?:called|named) )?`, 'i');
   const one = (x) => x.trim().replace(/^["'“]|["'”]$/g, '').replace(/^(?:the|my|both|an?) /i, '').replace(/^(?:files?|pdfs?|pictures?|photos?) (?:called |named )?(?=\S)/i, '').trim();
@@ -72,6 +77,12 @@ class Found {
    * @returns { files: [path], how, folder }
    */
   async find(want, { most = MOST } = {}) {
+    if (want.both) {
+      const all = [];
+      for (const w of want.both) all.push(...(await this.find(w)).files);
+      return { files: [...new Set(all)], how: 'both' };
+    }
+    if (want.dir) return this.dirs(want);
     const got = want.pointed ? await this.pointed(want) : want.latest ? await this.latest(want) : want.all ? await this.all(want) : await this.named(want);
     const files = [...new Set(got.files)];
     if (files.length > most) throw no(most === 1 ? `That is one file at a time, and ${files.length} are selected.` : `Those are ${files.length} files, and I take ${most} at a time.`);
@@ -87,6 +98,8 @@ class Found {
   /** "These": what was made a moment ago, what is selected, or what is open in front. */
   async pointed(want) {
     const last = this.last(), fit = this.fits(want), w = this.front(), ex = /^explorer$/i.test(w?.exe || '');
+    // In a program where pictures are part of something, "this picture" is one of those and no file.
+    if (want.kind === 'picture' && MAKES.test(w?.exe || '') && !last?.given) throw Object.assign(no('That picture is part of a document.'), { pass: true });
     if ((want.it || last?.given) && last?.files.some(fit)) return { files: last.files.filter(fit), how: 'last' };
     const doc = async () => {
       const file = w && !ex ? await Promise.resolve(this.shown(w)).catch(() => '') : '';
@@ -120,6 +133,19 @@ class Found {
     const open = await doc();
     if (open) return open;
     throw no(`I can’t tell which ${this.kinds(want, 1)} you mean. Select it in File Explorer, open it, or tell me its name.`);
+  }
+
+  /** "This folder" is the one that is selected, or else the one that is open. */
+  async dirs({ name, many }) {
+    if (name) return { files: [await this.folderFor(name)], how: 'named' };
+    const w = this.front(), all = await this.explorer(), mine = all.filter((r) => /^explorer$/i.test(w?.exe || '') && r.id === String(w.id));
+    for (const r of [...mine, ...all.filter((x) => !mine.includes(x))]) {
+      const files = [];
+      for (const f of r.files) if ((await fs.promises.stat(f).catch(() => null))?.isDirectory()) files.push(f);
+      if (files.length) return { files, how: 'selected', folder: r.folder };
+    }
+    if (!many && mine[0]?.folder && path.isAbsolute(mine[0].folder)) return { files: [mine[0].folder], how: 'open' };
+    throw no(`I can’t tell which ${many ? 'folders' : 'folder'} you mean. Select ${many ? 'them' : 'it'} in File Explorer and ask me again.`);
   }
 
   /** The files of folders that are selected. */

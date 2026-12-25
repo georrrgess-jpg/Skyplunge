@@ -160,6 +160,9 @@ const WISHES = {
   'put these files into a zip called Backup': ['zip', 'these', { name: 'Backup' }], 'unzip my latest download': ['unzip', 'newest 1'], 'unzip photos.zip': ['unzip', 'photos.zip'], 'find duplicate photos in my pictures': ['twins', undefined, { in: 'pictures', only: 'photo' }],
   "what's filling up my disk": ['room', undefined, { in: '' }], 'show me the biggest files in my downloads': ['room', undefined, { in: 'downloads' }], 'rename these photos to Holiday 1, 2, 3': ['rename', 'these', { to: 'Holiday {n}' }], 'rename these photos by date': ['rename', 'these', { to: '{date} {nn}' }],
   'Tidy my Downloads folder by kind': ['tidy', undefined, { in: 'downloads', by: 'kind' }], 'organize the files on my desktop into folders': ['tidy', undefined, { in: 'desktop' }], 'organize my photos by month': ['tidy', undefined, { in: 'pictures', by: 'month' }],
+  'merge the pdfs': ['merge', 'these'], 'put these two pdfs together': ['merge', 'these'], 'combine the two pdfs I just downloaded': ['merge', 'newest 2'], 'split the pdf in two': ['split', 'this', { into: 2 }], 'export page 3 of this pdf as an image': ['topics', 'this', { spec: '3' }],
+  'rename this photo to beach': ['rename', 'this', { to: 'beach' }], 'how many pages does this pdf have': ['about', 'this'], 'how big is this file': ['about', 'this'], 'unzip everything in my downloads': ['unzip', 'all in downloads'], 'find and delete duplicate photos': ['twins', undefined, { only: 'photo' }],
+  'which files are taking up the most space': ['room', undefined, { in: '' }], 'free up some disk space': ['room', undefined, { in: '' }], 'convert my latest download to pdf': ['topdf', 'newest 1'],
   'replace IMG with Holiday in the names of these files': ['rename', 'these', { to: '{name/IMG/Holiday}' }],
 };
 const about = (w) => w && (w.pointed ? (w.many ? 'these' : 'this') : w.latest ? `newest ${w.n}` : w.all ? `all in ${w.folder}` : w.names.join('+'));
@@ -174,8 +177,8 @@ test('what people say about files is understood without the model', () => {
 
 test('what is about something else is left alone', () => {
   for (const said of ['combine these two paragraphs', 'merge these cells', 'split this cell', 'compress this text', 'make it smaller', 'make the text smaller', 'delete the last page', 'turn this into a list', 'convert 5 miles to km', "what's on my disk", 'summarize this pdf', 'what does this pdf say',
-    'copy the text from this pdf', 'find duplicate rows in this sheet', 'rename this file to budget', 'turn off the lights', 'turn left', 'make this window half the size', 'find my largest expense', 'combine these pdfs and email them to Dana', 'split the bill', 'split screen with chrome',
-    'delete page 3 of my essay', 'make a pdf', 'save this as a pdf', 'flip a coin', 'zip it', 'sort my downloads by date', 'organize my desktop icons', 'tidy up my windows', 'organize my day', 'sort my email folder', 'how big is the moon', 'add page numbers to this document', 'add milk to this pdf', 'put this pdf on my desktop', 'add a watermark to this pdf', 'convert the quarterly report to pdf', 'merge these word documents', 'make a presentation about whales', 'extract the main points from this pdf', 'rotate it', 'merge these branches']) assert.equal(understand(said), null, said);
+    'copy the text from this pdf', 'find duplicate rows in this sheet', 'turn off the lights', 'turn left', 'make this window half the size', 'find my largest expense', 'combine these pdfs and email them to Dana', 'split the bill', 'split screen with chrome',
+    'delete page 3 of my essay', 'make a pdf', 'save this as a pdf', 'flip a coin', 'zip it', 'sort my downloads by date', 'organize my desktop icons', 'tidy up my windows', 'organize my day', 'sort my email folder', 'rotate the picture', 'make the picture smaller', 'how big is the moon', 'add page numbers to this document', 'add milk to this pdf', 'put this pdf on my desktop', 'add a watermark to this pdf', 'convert the quarterly report to pdf', 'merge these word documents', 'make a presentation about whales', 'extract the main points from this pdf', 'rotate it', 'merge these branches']) assert.equal(understand(said), null, said);
   assert.equal(understand('rotate it', { made: 'pdf' }).do, 'turn', 'unless it was made just now');
   assert.equal(understand('zip these', { folder: true }).do, 'zip', 'or File Explorer is in front');
 });
@@ -194,7 +197,10 @@ test('which files are meant', async (t) => {
   await assert.rejects(names('these files'), (e) => e.said && /Select them in File Explorer/.test(e.message));
   b.input.windows = [{ id: 3, title: 'Terms', exe: 'acrobat', front: true }];
   b.shown = b.at('Documents/Terms and conditions.pdf');
+  b.select('Documents/IMG_9.png');
   assert.deepEqual(await names('this pdf'), ['Terms and conditions.pdf'], 'the one that is open in front');
+  b.input.windows = [{ id: 4, title: 'Letter', exe: 'winword', front: true }];
+  await assert.rejects(names('this picture'), (e) => e.pass, 'a picture in a letter is no file, whatever is selected behind it');
   assert.deepEqual(explorer.read('{"id":"5","name":"A","folder":"C:\\\\A","files":"C:\\\\A\\\\b.txt"}'), [{ id: '5', name: 'A', folder: 'C:\\A', files: ['C:\\A\\b.txt'] }]);
 });
 
@@ -262,6 +268,8 @@ test('a PDF’s pages, words and tables become files', async (t) => {
   b.select('Downloads/Bill.pdf');
   assert.match((await b.tell('Convert this PDF to pictures')).text, /each of the 3 pages, in the folder “Bill pictures”/);
   assert.deepEqual(b.ls('Downloads/Bill pictures'), ['Bill 1.png', 'Bill 2.png', 'Bill 3.png']);
+  await b.tell('Export page 2 of this PDF as an image');
+  assert.ok(b.ls('Downloads').includes('Bill 2.png'), 'one page needs no folder');
   assert.match((await b.tell('Save the text of this PDF as a text file')).text, /“Bill.txt”, 4 words/);
   assert.equal(b.read('Downloads/Bill.txt').trim(), 'The words of Bill.pdf');
   assert.match((await b.tell('Extract the tables from this PDF into Excel')).text, /1 table with 3 rows/);
@@ -355,6 +363,26 @@ test('sheets, zips and names, with a preview before many files are renamed', asy
   await b.tell('Undo that');
   assert.deepEqual(b.ls('Pictures'), ['IMG_1.jpg', 'IMG_10.jpg', 'IMG_2.jpg']);
   b.agent.askApproval = ask;
+});
+
+test('folders are zipped, one file goes behind another, one gets another name, and what there is to know is told', async (t) => {
+  const b = await tools(t, { 'Documents/Taxes/a.txt': 'a', 'Documents/Taxes/2025/b.txt': 'b', 'Documents/Lease.pdf': await paper(2), 'Documents/Annex.pdf': await paper(1), 'Documents/Beach.jpg': JPG });
+  b.agent.askApproval = async () => ({ yes: true });
+  assert.match((await b.tell('Zip my Taxes folder')).text, /in “Taxes\.zip”/);
+  b.input.windows = [{ id: 7, title: 'Downloads', exe: 'explorer', front: true }];
+  b.select('Documents/Taxes');
+  assert.match((await b.tell('Zip this folder')).text, /in “Taxes \(2\)\.zip”/);
+  b.select('Documents/Annex.pdf', 'Documents/Beach.jpg');
+  await b.tell('Add this photo to the end of this PDF');
+  assert.equal((await which(fs.readFileSync(b.at('Documents/Annex combined.pdf')))).length, 2);
+  await b.tell('Insert Annex.pdf before Lease.pdf');
+  assert.deepEqual(await which(fs.readFileSync(b.at('Documents/Annex combined (2).pdf'))), [1, 1, 2]);
+  b.select('Documents/Lease.pdf');
+  assert.match((await b.tell('How many pages does this PDF have?')).text, /^“Lease\.pdf” has 2 pages and is \d/);
+  assert.match((await b.tell('Rename this file to Rent 2026')).text, /It is called “Rent 2026\.pdf” now/);
+  await b.tell('Undo that');
+  assert.ok(b.ls('Documents').includes('Lease.pdf'));
+  assert.equal(b.requests.length, 0);
 });
 
 test('a messy folder is tidied into folders after a yes, without the model, and one undo brings all of it back', async (t) => {

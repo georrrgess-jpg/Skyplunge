@@ -21,7 +21,7 @@ const stem = (f) => path.parse(f).name;
 const ext = (f) => path.extname(f).toLowerCase();
 /** "2.4 MB", as Windows counts */
 function size(n) {
-  if (n < 1000) return `${n} bytes`;
+  if (n < 1000) return `${n} ${n === 1 ? 'byte' : 'bytes'}`;
   let u = -1;
   do (n /= 1024), u++; while (n >= 1000 && u < 3);
   return `${n < 10 ? Math.round(n * 10) / 10 : Math.round(n)} ${['KB', 'MB', 'GB', 'TB'][u]}`;
@@ -65,7 +65,7 @@ class Toolkit {
       Object.assign(job, { files: right, how, left: left + files.length - right.length });
     }
     this.stopped(job);
-    if (check && job.files && wish.do !== 'rename' && !(await check(list(job.files.length > 4 ? [...job.files.slice(0, 3).map((f) => cut(base(f), 40)), `${job.files.length - 3} more`] : job.files.map((f) => cut(base(f), 40)))))) return null;
+    if (check && job.files && !['rename', 'about'].includes(wish.do) && !(await check(list(job.files.length > 4 ? [...job.files.slice(0, 3).map((f) => cut(base(f), 40)), `${job.files.length - 3} more`] : job.files.map((f) => cut(base(f), 40)))))) return null;
     const got = await this[wish.do](job, wish);
     if (job.left && got?.files.length) got.said += ` I left out ${count(job.left, 'other file')}.`;
     return got;
@@ -230,6 +230,22 @@ class Toolkit {
     return this.pictures({ ...job, files: pics }, { name: 'turned', make: async (f) => ({ to: TYPE[ext(f)] || 'jpg', turn: by, quality: 0.93 }), said: (n, one) => `I turned ${one || `${n} pictures`} ${way}.` });
   }
 
+  /** How large it is, and how many pages it has. */
+  async about(job) {
+    const { files } = job, rows = [];
+    let all = 0, sheets = 0;
+    for (const file of files.slice(0, 200)) {
+      this.stopped(job);
+      const s = await fs.promises.stat(file).catch((e) => { throw no(hands.plain(e, base(file))); });
+      const n = ext(file) === '.pdf' ? (await job.run('count', { file, name: base(file) }).catch((e) => { if (files.length === 1 && !/password/.test(e.message)) throw e; return { count: 0 }; })).count : 0;
+      all += s.size;
+      sheets += n;
+      rows.push({ ...this.row(file, [n ? count(n, 'page') : '', size(s.size)].filter(Boolean).join(', ')) });
+    }
+    const one = files.length === 1, sheet_ = sheets ? `${one ? 'has' : 'have'} ${count(sheets, 'page')} and ` : '';
+    return this.told(`${one ? `“${cut(base(files[0]))}”` : `Those ${files.length} files`} ${sheet_}${one ? 'is' : 'take up'} ${size(all)}.`, `${one ? 'It' : 'They'} ${sheet_}${one ? 'is' : 'take up'} ${size(all)}.`, files, rows);
+  }
+
   async stamp(job, { spec, across = '' }) {
     return this.change(job, 'stamp', { spec, across }, () => (across ? across.toLowerCase().slice(0, 40) : 'numbered'), (g, n) => (across ? `“${cut(across)}” is across ${g.list.length === g.count ? (g.count === 1 ? 'the page' : 'every page') : pages.told(g.list)} of “${cut(n)}”.` : `The pages of “${cut(n)}” have numbers now.`));
   }
@@ -267,7 +283,7 @@ class Toolkit {
       for (const [i, p] of these.entries()) {
         this.stopped(job);
         if (n > 3) job.say(`Page ${i + 1} of ${these.length}`);
-        out.push(await fn({ key, page: p }, p, n));
+        out.push(await fn({ key, page: p }, p, n, these.length));
       }
       return out;
     } finally {
@@ -278,9 +294,9 @@ class Toolkit {
   async topics(job, { to = 'png', spec }) {
     const file = this.one(job);
     let dir = null;
-    const made = await this.leaf(job, file, async (at, p, n) => {
+    const made = await this.leaf(job, file, async (at, p, n, many) => {
       const pic = await this.darkroom.pdfpage({ ...at, to, dpi: 200 });
-      if (n > 1 && !dir) dir = await this.folder(job, path.join(await this.dir(file), `${stem(file)} pictures`));
+      if (many > 1 && !dir) dir = await this.folder(job, path.join(await this.dir(file), `${stem(file)} pictures`));
       const name = `${stem(file)}${n > 1 ? ` ${String(p).padStart(String(n).length, '0')}` : ''}.${to}`;
       return { ...(await this.save(job, pic.bytes, await hands.free(path.join(dir || (await this.dir(file)), name)), file)), about: `${pic.w} × ${pic.h}` };
     }, { most: MANY, spec });
@@ -480,12 +496,14 @@ class Toolkit {
   }
 
   async rename(job, { to }) {
+    if (job.how === 'open') throw Object.assign(no('It is open in a program.'), { pass: true });
     const moved = [], disk = this.disk({ note: (s) => (s.op === 'move' && moved.push(s), job.log.note(s)), mark: job.log.mark });
     const plan = await disk.plan({ act: 'rename', files: job.files.join(' | '), to }).catch((e) => { throw no(`${upper(e.message)}.`); });
     if (!plan.count) throw no(plan.say);
     const like = plan.say.replace(/^It would rename /, '').replace(/\.$/, '').replace(/^(\d+ files?): /, '$1 like this: ');
-    if (!(await job.ask(`Rename ${like}?`))) return null;
+    if (plan.count > 1 && !(await job.ask(`Rename ${like}?`))) return null;
     const said = await plan.run(job.signal), done = moved.filter((s) => !s.failed);
+    if (done.length === 1 && plan.count === 1) return this.told(`It is called “${base(done[0].to)}” now.`, 'Done.', [done[0].to], [this.row(done[0].to, '', { from: base(done[0].from) })]);
     return this.told(done.length === plan.count ? `Renamed ${count(done.length, 'file')}. The first is “${base(done[0].to)}”${done.length > 1 ? `, the last “${base(done.at(-1).to)}”` : ''}.` : said, `Done, ${count(done.length, 'file')} renamed.`, done.map((s) => s.to), done.map((s) => this.row(s.to, '', { from: base(s.from) })));
   }
 

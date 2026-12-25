@@ -30,6 +30,7 @@ const GATHER = [
   re(`(?:combine|merge|join)(?: together)? (.+?)(?: together)?(?: into one)?${NAME}`),
 ];
 const MERGE = [
+  re(`(?:put|bring|add|stick|glue|bind|join) (.+?) together(?: (?:in|into|as) ${ONE}(${PDF}|file|document))?${NAME}`),
   re(`(?:combine|merge|join|put|stitch|bind|glue|stick|add|bring|turn|make)(?: together)? (.+?)(?: together)?(?: (?:in|into|to|as)(?: to)? ${ONE}(${PDF}|file|document))(?: together)?${NAME}`),
   re(`(?:combine|merge|join|stitch|bind)(?: together)? (.+?)(?: together)?${NAME}`),
   re(`(?:make|create|build) ${ONE}${PDF} (?:out of|from|of|with) (.+?)${NAME}`),
@@ -81,16 +82,28 @@ const CONVERT = [
 const GET = '(?:get|extract|pull|take|grab|save|export|copy|put|convert|read|rip|scrape)(?: out)?(?: me)?';
 const TEXT = re(`${GET} (?:all (?:of )?)?(?:the |its )?(?:text|words|contents?)(?: out)? (?:of|from|in|out of) (.+?) (?:in ?to|to|as|in)(?: to)? (?:an? )?(?:new |plain |separate )*(?:text ?(?:file|document)?|txt(?: file)?|notepad(?: file)?|\\.txt(?: file)?)`);
 const TABLE = re(`${GET} (?:all (?:of )?)?(?:the |its |any )*(?:tables?|table data|data|rows|numbers|figures|transactions)(?: out)? (?:of|from|in|out of) (.+?)(?: (?:in ?to|to|as|in)(?: to)? (?:an? |my )?(?:new )?(excel|xlsx|spreadsheet|csv|sheet|workbook)(?: (?:file|sheet|spreadsheet|document|workbook))?)?`);
+const PAGE_PIC = re(`(?:convert|turn|change|save|export|extract|get|make|put)(?: out)? (${PAGES}) (?:of|from|in) (.+?) (?:in ?to|to|as)(?: to)? (?:an? |separate |individual |single )*(pngs?|jpe?gs?|webps?|pictures?|images?|photos?)(?: files?)?`);
+const APPEND = [
+  [re('(?:add|append|attach|insert|put|stick) (.+?) (?:to|at|onto|on)(?: the)? (?:very )?(end|back|bottom|start|front|beginning|top) of (.+)'), (m) => (/end|back|bottom/i.test(m[2]) ? [m[3], m[1]] : [m[1], m[3]])],
+  [re('(?:append|attach|add) (.+?) (?:on)?to (.+)'), (m) => [m[2], m[1]]],
+  [re('(?:insert|put|add) (.+?) (before|after|behind|in front of) (.+)'), (m) => (/before|front/i.test(m[2]) ? [m[1], m[3]] : [m[3], m[1]])],
+];
+const ABOUT = [
+  re('how many pages (?:does|do|has|have|are in|are there in|is in) (.+?)(?: have| got)?'),
+  re('how (?:big|large|heavy) (?:is|are) (.+)'),
+  re('what(?:\'s| is) the (?:file )?size of (.+)'),
+];
 const ZIP = [
   re(`(?:zip|compress|pack|archive)(?: up| together)? (.+?)(?: (?:up|together))?(?: (?:in ?to|to|as|in)(?: to)? (?:an? |one |a single )?(?:zip|archive|zip ?file|zipped folder|zip folder|compressed folder))?${NAME}`),
   re(`(?:make|create) (?:an? )?(?:zip|zip ?file|archive|zipped folder) (?:out of|from|of|with) (.+?)${NAME}`),
   re(`put (.+?) (?:in ?to|in) (?:an? |one |a single )?(?:zip|zip ?file|zipped folder)${NAME}`),
 ];
-const UNZIP = re('(?:unzip|unpack|decompress|un-zip|open up|extract)(?: everything (?:from|in)| all (?:of )?(?:the )?files (?:from|in))? (.+?)(?: here)?');
+const UNZIP = re('(?:unzip|unpack|decompress|un-zip|open up|extract)( everything (?:from|in)| all (?:of )?(?:the )?files (?:from|in))? (.+?)(?: here)?');
 
 const HERE = '(?:(?:(?:in|on|from|across|inside|within) )?(?:(?:my |the |this )?(?<at>desktop|documents|downloads?|pictures|photos|music|videos|onedrive|(?:computer|pc|laptop|disk|drive|hard ?drive|folder)|here|[\\w &-]{2,40}? folder)(?: folder)?))';
 const THINGS = '(?<thing>files?|photos?|pictures?|images?|documents?|pdfs?|songs?|music|videos?|downloads?)';
 const TWINS = [
+  re(`(?:find and |look for and )?(?:delete|remove|get rid of|clean up|clear out)(?: all| any| of| the| my)* (?:duplicate|double|identical|duplicated)s?(?: ${THINGS})?(?: ${HERE})?`),
   re(`(?:find|show(?: me)?|look for|search for|check for|list|are there|do i have|have i got|scan for)(?: me)? (?:all |any |the |my |of )*(?:duplicate|double|identical|duplicated)s?(?: ${THINGS})?(?: ${HERE})?`),
   re(`(?:which|what) ${THINGS} (?:do i have|are|have i got)(?: (?:in there|there))? (?:twice|double|duplicates?|more than once|several times)(?: ${HERE})?`),
   re(`(?:do i have|are there) ${THINGS} (?:twice|more than once)(?: ${HERE})?`),
@@ -101,6 +114,8 @@ const TIDY = [
   re(`(?:put|move|sort) (?:all )?(?:the |my )?(?:files|things|stuff|everything) (?:in|on|from) (?:my |the |this )?${MESS} (?<into>into|in)(?: different| separate)? (?:sub ?)?folders${BY}?`),
 ];
 const ROOM = [
+  re('(?:free up|make|clear up)(?: some| more)* (?:disk |storage )?(?:space|room) on (?:my |the )?(?:c drive|disk|hard ?(?:drive|disk)|drive|pc|computer|laptop)|free up(?: some| more)* (?:disk |storage )space'),
+  re('(?:which|what) (?:files|folders|files and folders) (?:are taking(?: up)?|take(?: up)?|use(?: up)?|are using(?: up)?) (?:the most|so much|all the|all my|most of my|most of the) (?:disk |storage )?(?:space|room)(?: on (?:my |the )?(?:disk|drive|pc|computer|c drive|laptop|hard drive))?'),
   re("(?:what(?:'s| is)|tell me what(?:'s| is)|show me what(?:'s| is)|find out what(?:'s| is)|find what(?:'s| is)) (?:filling(?: up)?|taking(?: up)?|using(?: up)?|eating(?: up)?|hogging|clogging(?: up)?|on|in|taking all the)(?: (?:all|most|so much)(?: of)?)? ?(?:the |my |of )*(?:space |room |storage )?(?:on |in |of )?(?:my |the )?(?:c drive|c:|hard ?(?:drive|disk)|disk|drive|storage|space|ssd|disk space|storage space|pc|computer|laptop)?(?: up| space)?(?: on (?:my |the )?(?:disk|drive|pc|computer|c drive|laptop|hard drive))?"),
   re("why is (?:my |the )?(?:c drive|disk|hard ?(?:drive|disk)|drive|storage|pc|computer|laptop) (?:so |almost |nearly )?full"),
   re("(?:where (?:did|has|does) (?:all )?my (?:disk |storage |free )?space (?:go|gone)|what can i (?:delete|remove|get rid of|clean up) to (?:free up|make|get|save) (?:some |more )?(?:disk |storage )?(?:space|room))"),
@@ -145,7 +160,7 @@ const called = (...names) => names.find(Boolean)?.replace(/^["']|["']$/g, '').re
  */
 function understand(text, { made = '', folder = false } = {}) {
   const s = tidy(text);
-  if (s.length < 4 || s.length > 260 || /[;\n]| and (?:then |also )?(?:send|e-?mail|open|print|upload|move|copy|delete|rename|put|show|attach|share|save|tell)\b|, (?:then|and then)\b/i.test(s)) return null;
+  if (s.length < 4 || s.length > 260 || /[;\n]|(?<!^(?:find|look for)) and (?:then |also )?(?:send|e-?mail|open|print|upload|move|copy|delete|rename|put|show|attach|share|save|tell)\b|, (?:then|and then)\b/i.test(s)) return null;
   const run = (list) => { for (const r of list) { const m = r.exec(s); if (m) return m; } return null; };
   /** "It" alone is only a file when there has just been one, or in a window of files. */
   const which = (said, kind = '') => {
@@ -160,19 +175,36 @@ function understand(text, { made = '', folder = false } = {}) {
   // --- the whole PC ---
   if ((m = run(TWINS)) && !/\b(?:rows?|lines?|words?|cells?|contacts?|emails?|entries|numbers|values)\b/i.test(s)) {
     const { thing = 'files', at = '' } = m.groups || {};
-    if (/^(?:are there|do i have|find|show|check|look|list|search|which|what|have|scan)/i.test(s) && (/\bfiles?\b/i.test(s) || at || /photo|picture|image|document|pdf|song|music|video|download/i.test(s) || /^(?:find|look for|check for|search for|scan for|show)(?: me)?(?: all| any| the| my)* (?:duplicate|double)s?$/i.test(s))) return { do: 'twins', in: spot(at || (/^downloads?$/i.test(thing) ? 'downloads' : '')), only: /^(?:files?|downloads?)$/i.test(thing) ? '' : thing.toLowerCase().replace(/s$/, '') };
+    if (/^(?:are there|do i have|find|show|check|look|list|search|which|what|have|scan|delete|remove|get rid|clean|clear)/i.test(s) && (/\bfiles?\b/i.test(s) || at || /photo|picture|image|document|pdf|song|music|video|download/i.test(s) || /^(?:find|look for|check for|search for|scan for|show)(?: me)?(?: all| any| the| my)* (?:duplicate|double)s?$/i.test(s))) return { do: 'twins', in: spot(at || (/^downloads?$/i.test(thing) ? 'downloads' : '')), only: /^(?:files?|downloads?)$/i.test(thing) ? '' : thing.toLowerCase().replace(/s$/, '') };
   }
   if ((m = run(TIDY))) {
     const { at, by = '', into } = m.groups, date = /date|month/i.test(by);
     if (!/mail|inbox|spam|bookmark|favou?rites/i.test(at) && !(date && !into && /^sort/i.test(s))) return { do: 'tidy', in: spot(at), by: date ? 'month' : by ? 'kind' : '' }; // "sort it by date" is said of the list in the window
   }
-  if ((m = ROOM[4].exec(s))) return { do: 'room', in: spot(m.groups.at) };
-  if ((m = run(ROOM.slice(0, 4))) && /disk|drive|space|storage|room|full|ssd|biggest|largest|\bbig\b|large|huge|heaviest/i.test(s) && !/^what(?:'s| is) (?:on|in) /i.test(s)) return { do: 'room', in: spot(m.groups?.at) };
+  if ((m = ROOM.at(-1).exec(s))) return { do: 'room', in: spot(m.groups.at) };
+  if ((m = run(ROOM.slice(0, -1))) && /disk|drive|space|storage|room|full|ssd|biggest|largest|\bbig\b|large|huge|heaviest/i.test(s) && !/^what(?:'s| is) (?:on|in) /i.test(s)) return { do: 'room', in: spot(m.groups?.at) };
 
   // --- several tables to one ---
   if ((m = run(GATHER))) {
     w = which(m[1]);
     if (w && ['csv', 'sheet'].includes(kindIn(w)) && (w.many || w.all || (w.latest && w.n > 1)) && !/\bpdfs?\b/i.test(s) && (/^(?:combine|merge|join|gather)/i.test(s) || /\b(?:one|single|same)\b/i.test(s))) return { do: 'gather', what: { ...w, ext: KINDS.sheet.ext }, name: called(m[2], m[3]) };
+  }
+
+  // --- what there is to know, and one to another ---
+  if ((m = run(ABOUT)) && !/\b(?:folder|desktop|downloads?|documents|disk|drive)$/i.test(m[1])) {
+    const page = /^how many/i.test(s);
+    w = sure(which(m[1], page ? 'pdf' : ''));
+    if (w && (page ? isPdf(w, m[1]) && /pdf/i.test(m[1]) || (w.it && made === 'pdf') : w.kind || w.sure)) return { do: 'about', what: w };
+  }
+  for (const [r, get] of APPEND) {
+    if (!(m = r.exec(s))) continue;
+    const both = get(m).map((x) => sure(which(x, /\bpdf/i.test(x) ? 'pdf' : ''))), pdf = both.filter((x) => x && isPdf(x, '')).length;
+    if (both.every((x) => x && ['pdf', 'picture', 'office'].includes(kindIn(x))) && pdf) return { do: 'merge', name: '', what: { both } };
+  }
+  if ((m = PAGE_PIC.exec(s))) {
+    const spec = pages.read(m[1]), to = target(m[3]);
+    w = sure(which(m[2], 'pdf'), 'pdf');
+    if (spec && w && isPdf(w, s)) return { do: 'topics', to: to === 'picture' ? 'png' : to, spec, what: w };
   }
 
   // --- pages of a PDF ---
@@ -220,8 +252,13 @@ function understand(text, { made = '', folder = false } = {}) {
 
   // --- zips ---
   if ((m = UNZIP.exec(s))) {
-    w = which(m[1], 'zip');
+    const spot = m[1] && /^(?:my |the )?(downloads?|desktop|documents)(?: folder)?$/i.exec(m[2]);
+    w = spot ? { all: true, folder: spot[1].toLowerCase().replace(/^download$/, 'downloads'), kind: 'zip' } : which(m[2], 'zip');
     if (w && (/^(?:unzip|un-zip)/i.test(s) || kindIn(w) === 'zip' && /zip|rar|7z|archive|compressed/i.test(s)) && !(w.names && w.names.some((n) => /\s(?:to|into|on)\s/i.test(n)))) return { do: 'unzip', what: { ...w, kind: 'zip', ext: KINDS.zip.ext } };
+  }
+  if ((m = run(ZIP)) && /^(?:this|that|these|those|the|my|the selected)(?: .{2,60}?)? folders?$/i.test(m[1]) && /\bzip|archive|zipped|^compress/i.test(s)) {
+    const [, name, more] = /^(?:this|that|these|those|the selected|the|my)(?: (.+?))? folder(s?)$/i.exec(m[1]);
+    if (!name || !/^th(?:is|at|ese|ose) /i.test(m[1])) return { do: 'zip', what: { dir: true, many: !!more, name: name ? spot(name) : '' }, name: called(m[2], m[3]) };
   }
   if ((m = run(ZIP)) && /\bzip|archive|zipped/i.test(s)) {
     w = sure(which(m[1]));
@@ -233,6 +270,7 @@ function understand(text, { made = '', folder = false } = {}) {
     if (!(m = r.exec(s))) continue;
     const g = get(m);
     w = sure(which(g.what));
+    if (w && w.pointed && !w.many && w.kind && /^rename (?:this|that)/i.test(s)) return /^[^\\/:*?"<>|]{1,80}$/.test(m[2] || '') ? { do: 'rename', to: m[2].trim(), what: { ...w, loose: true } } : null;
     if (w && (w.pointed ? w.many && (w.kind || made) : w.all || (w.latest && w.n > 1))) return { do: 'rename', to: g.to, what: w };
   }
 
@@ -245,6 +283,7 @@ function understand(text, { made = '', folder = false } = {}) {
       const single = /\b(?:one|single|same) (?:pdf|file|document)\b/i.test(s);
       if (to === 'pdf' && kind === 'picture') return { do: single || w.many || w.all || w.latest ? 'merge' : 'topdf', what: w };
       if (to === 'pdf' && ['office', 'sheet'].includes(kind)) return { do: single && (w.many || w.all) ? 'merge' : 'topdf', what: kind === 'sheet' && !w.names ? { ...w, ext: /\.xls[xm]?$/i } : w };
+      if (to === 'pdf' && w.latest && !kind) return { do: 'topdf', what: { ...w, ext: PAGED } };
       if (to === 'pdf' && w.pointed && w.kind === 'file') return { do: single && w.many ? 'merge' : 'topdf', together: w.many, what: { ...w, loose: true, ext: PAGED } };
       if (['jpg', 'png', 'webp', 'picture'].includes(to) && kind === 'pdf') return { do: 'topics', to: to === 'picture' ? 'png' : to, what: w };
       if (['jpg', 'png', 'webp'].includes(to) && (kind === 'picture' || (w.pointed && ['', 'file'].includes(kind)))) return { do: 'convert', to, what: w };
