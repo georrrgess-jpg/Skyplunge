@@ -477,6 +477,7 @@ class Session extends EventEmitter {
     this.emit('transcript', { text: this.held ? `${this.held.text} ${text}` : text, final: false });
     const heard = this.spoken[0] || this.heard;
     if (heard?.overBob && this.voice?.isEcho(text)) return;
+    if (this.scribe?.on) return; // every word is only written down, see parts/dictation.js
     this.live?.words(text);
     // "Stop" must not wait for the end of the sentence.
     if (!this.halfStopped && (this.agent.running || this.busy > 0) && isStop(text)) {
@@ -526,6 +527,7 @@ class Session extends EventEmitter {
       if (!stopped) this.stopEverything();
       return;
     }
+    if (text && this.scribe?.takes(text)) return;
     if (this.held) {
       if (text) text = `${this.held.text.replace(/[\s,.…]+$/, '')} ${text}`;
       else return this.waitForMore(this.held);
