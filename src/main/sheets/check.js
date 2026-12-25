@@ -19,7 +19,9 @@ const list = (v) => (Array.isArray(v) ? v : []);
 const flat = (s) => split(plain(s)).join(' ');
 const words = (s) => split(plain(s)).map(stem);
 const within = (v, lo, hi, or) => (Number.isFinite(Number(v)) && v !== null && v !== '' ? Math.min(hi, Math.max(lo, Number(v))) : or);
-const unique = (all) => new Set(all.map((x) => flat(x) || String(x).trim())).size === all.length;
+/** The same words, whatever stands around them; in "7" and "-7", or "x^2" and "2x", every sign counts. */
+const alike = (x) => (/[\d$=+\-−]/.test(x) ? String(x).replace(/[\s$]+/g, '').toLowerCase() : flat(x) || String(x).trim());
+const unique = (all) => new Set(all.map(alike)).size === all.length;
 /** Whether these words stand in there, as whole words. */
 const stands = (part, all) => !!flat(part) && ` ${flat(all)} `.includes(` ${flat(part)} `);
 
@@ -52,8 +54,8 @@ const no = (why) => ({ q: null, why });
 const MAKE = {
   choice(c, q) {
     let choices = list(c.choices).map((x) => text(x, 300).replace(/^\(?[A-Ha-h][).:]\s+/, '')).slice(0, 8);
-    let right = list(Array.isArray(c.right) ? c.right : [c.right]).map((r) => (typeof r === 'string' && /^[A-H]$/i.test(r.trim()) ? r.trim().toUpperCase().charCodeAt(0) - 65 : typeof r === 'string' && !/^\d+$/.test(r) ? choices.findIndex((x) => flat(x) === flat(r)) : Number(r)));
-    if (c.answer && !right.some((r) => choices[r])) right = [choices.findIndex((x) => flat(x) === flat(c.answer))];
+    let right = list(Array.isArray(c.right) ? c.right : [c.right]).map((r) => (typeof r === 'string' && /^[A-H]$/i.test(r.trim()) ? r.trim().toUpperCase().charCodeAt(0) - 65 : typeof r === 'string' && !/^\d+$/.test(r) ? choices.findIndex((x) => alike(x) === alike(r)) : Number(r)));
+    if (c.answer && !right.some((r) => choices[r])) right = [choices.findIndex((x) => alike(x) === alike(c.answer))];
     right = [...new Set(right)].filter((r) => Number.isInteger(r) && choices[r]);
     if (choices.length < 2 || choices.some((x) => !x) || !unique(choices)) return 'its answers are not whole';
     if (!right.length || (right.length === choices.length && right.length < 3)) return 'it does not say which answer is right';
@@ -178,9 +180,10 @@ const MAKE = {
   },
   label(c, q) {
     const f = c.figure || {}, all = [], lines = (Array.isArray(f.lines) ? f.lines : String(f.lines || '').split('\n')).slice(0, 24).map((l) => {
-      const { out, found } = holes(text(l, 200), () => `${all.length + 1} ?`);
-      all.push(...found);
-      return out;
+      // The same part named twice in one drawing is still one gap.
+      let n = 0;
+      const own = holes(text(l, 200)).found.map((g) => { const at = all.findIndex((x) => flat(x.a) === flat(g.a)); return at < 0 ? all.push(g) : (all[at].also.push(...g.also), at + 1); });
+      return holes(text(l, 200), () => `${own[n++]} ?`).out;
     });
     if (!all.length || all.length > 8) return 'nothing in its drawing is left to do';
     if (all.some((g) => stands(g.a, lines.join(' ')))) return 'the answer stands in the drawing';
@@ -268,7 +271,7 @@ function keyOf(q) {
 }
 /** Two questions that ask for the same. */
 function twins(a, b) {
-  if (flat(a.q) === flat(b.q) && flat(keyOf(a)) === flat(keyOf(b))) return true;
+  if (alike(a.q) === alike(b.q) && alike(keyOf(a)) === alike(keyOf(b))) return true;
   if (['solve', 'number'].includes(a.type) || ['solve', 'number'].includes(b.type)) return false; // the same words with other numbers are practice
   const x = new Set(words(a.q)), y = new Set(words(b.q)), both = [...x].filter((w) => y.has(w)).length / Math.max(1, Math.min(x.size, y.size));
   return both > 0.92 && x.size > 3 && Math.abs(x.size - y.size) < 4 ? true : flat(keyOf(a)) === flat(keyOf(b)) && both >= 0.6 && a.type !== 'true' && b.type !== 'true';
