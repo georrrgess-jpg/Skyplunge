@@ -463,7 +463,9 @@ function refer(said, c, sure = 'strict') {
   if (place && (noun || c.looking)) {
     // "The first one" is the one he named first, which goes by the time, and not the one at the top of the list.
     const told = (c.toldOf || []).map((id) => pool.find((x) => x.id === id)).filter(Boolean);
-    const t = (told.length && !(kinds && told.some((x) => !fits(x))) ? told : pool).at(ORDER[place[1]]);
+    // "Delete the last reminder" is no wish to lose the milk that was put on the list after it.
+    const own = pool.filter(fits);
+    const t = (told.length && !(kinds && told.some((x) => !fits(x))) ? told : own.length ? own : pool).at(ORDER[place[1]]);
     return t ? { ids: [t.id] } : null;
   }
   const wanted = tokens(r);
@@ -534,6 +536,8 @@ function about(text, c) {
   m = /^(?:when|what time)(?:'s| is| are)? (?:my|the) (?:next )?((?:.+ )?(?:reminders?|alarms?|to-?dos?|tasks?)(?: (?:to|for|about) .+)?)(?: (?:set|due|going off)(?: for)?)?$/i.exec(t) || /^(?:when|what time) (?:do i (?:have|need) to|am i supposed to|should i|will you remind me (?:to|about)|are you (?:going to )?remind(?:ing)? me (?:to|about)) (.+)$/i.exec(t);
   if (m) {
     const sayTask = /\b(?:reminders?|alarms?|to-?dos?|tasks?|remind)/i.test(t), found = refer(m[1].replace(/^(?:reminder|alarm|task|to-?do)s? (?:to|for|about) (.+)$/i, '$1'), c, 'named');
+    // "When is my alarm": the same answer as to "is my alarm set".
+    if (/^alarms?$/i.test(m[1])) return { act: 'list', kind: 'alarm', care: care.now };
     return found ? { act: 'whenIs', ids: found.ids || found.many, care: care.now } : sayTask ? { act: 'whenIs', ids: [], care: care.now } : null;
   }
   m = /^(?:did i (?:set|make|add|have)|do i (?:already )?have|is there|have i (?:set|got|made)|have you got|did you (?:set|save|add)|are you (?:going to )?remind(?:ing)? me) ?(?:(?:a|an|any|my|the) (?:reminders?|alarms?|tasks?|to-?dos?) )?(?:set )?(?:to|for|about|of) (?:my |the )?(.+)$/i.exec(t);
@@ -559,7 +563,7 @@ function manage(text, c) {
   if (new RegExp(`^(?:clear|empty|wipe)(?: all| out)?(?: of)? (?:${MYLIST})$|^(?:delete|remove|clear) everything (?:on|in|from) (?:${MYLIST})$`, 'i').test(t)) return act('remove', 'all my tasks');
   // Said plainly it is about the tasks; a bare "undo" may be meant for the letter they are writing.
   if (c.undo && new RegExp(`^(?:undo (?:the |that |my )?(?:last )?(?:delete|deletion|deleting|clearing)|(?:bring|put|get) (?:back )?(?:(?:all )?(?:of )?(?:the|my|that|those) )(?:\\w+ ){0,3}?${NOUN}(?: back)?|(?:restore|undelete|recover) .*\\b${NOUN})$`, 'i').test(t)) return { act: 'undo', gone: true, care: care.now };
-  if (c.undo && c.undo !== 'said' && /^undo(?: that| it| this| the last (?:one|change|thing))?$/i.test(t)) return { act: 'undo', care: care.now };
+  if (c.undo && c.undo !== 'said' && /^undo(?: that| it| this| the last (?:one|change|thing)| (?:that|the|this|my)(?: last)? (?:reminder|task|to-?do|alarm|timer))?$/i.test(t)) return { act: 'undo', care: care.now };
   if (c.undo === 'gone' && /^(?:(?:bring|put|get|take) (?:it|that|them|those) back|bring back (?:it|that|them|those)|restore (?:it|that|them|those))$/i.test(t)) return { act: 'undo', care: care.now };
 
   // --- finished
