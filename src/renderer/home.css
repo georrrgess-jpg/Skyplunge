@@ -9,7 +9,7 @@ body { display: grid; grid-template: 44px minmax(0, 1fr) / 248px minmax(0, 1fr);
 /* For whoever comes with the keyboard: past the list at once. It can be seen only while it has the focus. */
 .skip { position: fixed; z-index: 12; left: 12px; top: 8px; min-height: 36px; padding: 0 16px; border-radius: var(--r-2); background: var(--key-face); box-shadow: var(--key-light), var(--lift); color: var(--on-key); font-size: var(--t-2); font-weight: var(--w-2); -webkit-app-region: no-drag; }
 .skip:not(:focus) { opacity: 0; pointer-events: none; translate: 0 -60px; }
-#page h1 { outline: none; }
+#page h1 { outline: none !important; } /* it takes the keyboard when a page opens, but there is nothing to press */
 
 /* ---------------------------------------------------- the strip over the sheet --- */
 #strip { grid-area: 1 / 2; display: flex; align-items: center; gap: 2px; min-width: 0; padding: 4px 152px 0 0; } /* at the right stand the buttons of Windows */
@@ -427,4 +427,9 @@ body { display: grid; grid-template: 44px minmax(0, 1fr) / 248px minmax(0, 1fr);
   #side { overflow: hidden auto; scrollbar-width: none; }
   #nav { flex: none; overflow: visible; mask: none; }
   #live { display: none; }
+}
+:root[data-contrast='high'] .ask .input:not(:focus-visible) { box-shadow: inset 0 0 0 1.5px var(--edge); }
+@media (forced-colors: active) {
+  :is(#nav, #pins, #jump) svg { color: CanvasText; }
+  :is(#nav, #pins, #jump) [aria-current] svg { color: HighlightText; }
 }
