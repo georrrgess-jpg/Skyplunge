@@ -270,3 +270,21 @@ test('a number that stands on a river can be read, in light and in dark', () => 
     }
   }
 });
+
+test('the shares on a pie add up to the whole: halves keep their half instead of being rounded up', () => {
+  const shares = (lines) => [...render('pie Budget', lines).svg.matchAll(/<text[^>]*>([^<]*)/g)].map((m) => m[1]).filter((x) => x.endsWith('%'));
+  // Written as parts of a hundred: "13%, 13%, 13%, 63%" would be 102 percent, and not what was written.
+  assert.deepEqual([...new Set(shares(['A: 12.5', 'B: 12.5', 'C: 12.5', 'D: 62.5']))], ['12.5%', '62.5%']);
+  // Counted amounts: one and one of eight are 12.5 percent each.
+  assert.deepEqual(shares(['A: 1', 'B: 1', 'C: 6']), ['12.5%', '12.5%', '75.0%']);
+  // Where no number of decimals comes out even, the short one stays.
+  assert.deepEqual(shares(['A: 1', 'B: 1', 'C: 1']), ['33%', '33%', '33%']);
+  assert.deepEqual(shares(['A: 30', 'B: 50', 'C: 120']), ['15%', '25%', '60%']);
+});
+
+test('an axis over the months of a year counts in whole steps, not in "2.5" and "7.5"', () => {
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'].map((m, i) => `${m}: ${i + 1}`);
+  const texts = [...render('line Orders', months).svg.matchAll(/<text[^>]*>([^<]*)/g)].map((m) => m[1]);
+  assert.ok(!texts.some((x) => /^\d+\.5$/.test(x)), texts.join(' | '));
+  for (const x of ['0', '5', '10', '15']) assert.ok(texts.includes(x), `${x} in ${texts.join(' | ')}`);
+});
