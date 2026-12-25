@@ -288,7 +288,7 @@ function zoneOf(place) {
 }
 
 function elsewhere(t, now) {
-  const m = /^(?:what(?:'s| is) the (?:current |local )?time(?: right now)?|what time(?: is it| it is|'s it)?(?: right now)?|(?:the |current )?time|tell me the time|do you know what time it is) (?:over )?in (.{2,30}?)(?: (?:right )?now| at the moment| currently| today)?$/i.exec(t);
+  const m = /^(?:what(?:'s| is) the (?:current |local )?time(?: right now)?|what time(?: is it| it is|'s it)?(?: right now)?|(?:the |current )?time|(?:tell|show|give) me the (?:current |local )?time|do you know what time it is) (?:over )?in (.{2,30}?)(?: (?:right )?now| at the moment| currently| today)?$/i.exec(t);
   const zone = m && zoneOf(m[1]);
   if (!zone) return null;
   const there = new Intl.DateTimeFormat('en-US', { timeZone: zone, hour: 'numeric', minute: '2-digit', hourCycle: undefined }).format(now);

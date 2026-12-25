@@ -184,7 +184,7 @@ function understand(text) {
   t = t.replace(TAIL, '');
   m = FORGET.exec(t);
   if (m && !OTHER.test(m[2])) return { act: 'forget', text: m[2].replace(/\b(?:old|former|previous) /i, ''), some: /about/.test(m[1] || ''), plainly: !!m[1] };
-  const low = lower(t);
+  const low = lower(t).replace(/^(?:do you (?:know|remember)|remind me|tell me) (who|where) (.+) (is|are)$/, '$1 $3 $2'); // "do you remember who Dana is"
   for (const [re, slot] of ASKS) if ((m = re.exec(low))) return { act: 'ask', slot: slot(m) };
   m = QUESTION.exec(low);
   if (m) return { act: 'recall', text: m[2], how: m[1].split(/[' ]/)[0] };

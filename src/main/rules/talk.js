@@ -123,6 +123,7 @@ function rulesSkill({ rules, own = () => true, request = () => 0, page, work }) 
         if (!store.rules.length || (name && !only && !rule)) return null;
         return does(async () => ({ answer: did(rule, t) }));
       }
+      if (all && !store.rules.length && act !== 'list') return does(async () => ({ answer: 'You have no rules yet.' }));
       if (all && store.rules.length) return does(async () => {
         const want = act === 'on', some = store.rules.filter((r) => r.on !== want);
         let failed = 0;
