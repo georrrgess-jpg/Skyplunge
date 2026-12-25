@@ -269,7 +269,7 @@ function noted(bob, hit, way, { hwnd = workIn(bob), spot = hit, how = 'click', a
   };
 }
 
-const SURE_MS = 200;
+const SURE_MS = 400; // a browser on a busy PC takes its time to say that something has just moved
 /**
  * Asked when the pointer is there and the button about to go down: whether the thing still is. Pages move while they load.
  * @param by what tells it from others of that name, such as the label of its row: the next row may have moved up
