@@ -255,6 +255,30 @@ test('the list of jobs: what goes on first, what each one does under it, and a l
   assert.deepEqual(p.byId.more.kids.slice(0, 3).map((d) => d.hidden), [false, true, true], 'a light for each that is under way');
 });
 
+test('under a plan the job that ended last comes first, for there is little room below it', async (t) => {
+  const p = await open(t), names = () => p.byId.jobList.kids.map((r) => r.kids[1].textContent);
+  ready(p);
+  p.tell('state', { state: 'acting', detail: 'Typing' });
+  const items = [{ id: 1, title: 'Worksheet', state: 'running' }, { id: 2, title: 'Laptops', state: 'background' }, { id: 3, title: 'Mail', state: 'waiting' }, { id: 4, title: 'Summary', state: 'done' }, { id: 5, title: 'Paper', state: 'background' }];
+  const now = (id, state) => (items.find((j) => j.id === id).state = state, p.tell('jobs', { items: items.map((j) => ({ ...j })) }));
+  p.tell('plan', { steps: ['Open it', 'Fill it in'], at: 1 });
+  now(1, 'running');
+  near(p);
+  assert.deepEqual(names(), ['Summary', 'Laptops', 'Paper', 'Mail']);
+  p.byId.jobList.scrollTop = 60;
+  now(5, 'failed');
+  assert.deepEqual(names(), ['Paper', 'Laptops', 'Mail', 'Summary'], 'what went wrong is seen without scrolling');
+  assert.equal(p.byId.jobList.scrollTop, 0);
+  p.byId.jobList.scrollTop = 60;
+  now(3, 'waiting');
+  assert.equal(p.byId.jobList.scrollTop, 60, 'nothing new has ended: whoever scrolls is left alone');
+  now(5, 'background');
+  assert.deepEqual(names(), ['Laptops', 'Paper', 'Mail', 'Summary'], 'it is tried again');
+  p.tell('plan', null);
+  now(5, 'done');
+  assert.deepEqual(names(), ['Worksheet', 'Laptops', 'Mail', 'Summary', 'Paper'], 'without a plan there is room for all, in their usual order');
+});
+
 // ------------------------------------------------------------------ tooltips ---
 test('the small signs stay inside the window, and keys look like keys', async () => {
   const { placeTip, tipParts } = await load('tooltips.js');
