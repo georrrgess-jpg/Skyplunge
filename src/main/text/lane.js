@@ -189,12 +189,12 @@ class Lane {
       if (signal?.aborted) return true;
       this.openCard({ title: nameOf(last), text: last.out, replace: s.editable !== false && !!put });
       if (last.pictures && !last.wrote) return { answer: 'There’s a picture in that part, which I would take away. Here’s the new text to copy.', known: 'The new version of the text is in a card on the screen, not in the document.' };
-      return { answer: s.editable !== true && !last.wrote ? `Here it is.${short(last)}` : 'I couldn’t be sure of the place, so here it is to copy.', known: `The new version of the text is in a card on the screen, not in the document. They asked: ${last.wishes.at(-1)}` };
+      return { answer: s.editable !== true && !last.wrote ? honest('Here it is.', last) : 'I couldn’t be sure of the place, so here it is to copy.', known: `The new version of the text is in a card on the screen, not in the document. They asked: ${last.wishes.at(-1)}` };
     }
     this.landed(last);
     this.card.hide();
     const fixed = last.w?.fix && last.wishes.length === 1 && last.changes?.length ? last.changes : null;
-    return { answer: fixed ? tellFixed(fixed) : `${last.done}${short(last)}`, ...(fixed ? { voice: `Fixed ${counted(fixed.length, 'thing')}.` } : {}), known: `Changed the text they had selected in ${title(s.win.title)}, as they asked: ${last.wishes.at(-1)}`, mood: 'happy' };
+    return { answer: fixed ? tellFixed(fixed) : honest(last.done, last), ...(fixed ? { voice: `Fixed ${counted(fixed.length, 'thing')}.` } : {}), known: `Changed the text they had selected in ${title(s.win.title)}, as they asked: ${last.wishes.at(-1)}`, ...(last.bad?.length ? {} : { mood: 'happy' }) };
   }
 
   /** Whether Bob himself has done something else since, which where nothing can be told may have moved the selection. */
@@ -478,13 +478,13 @@ class Lane {
 }
 
 const counted = (n, what) => `${n} ${what}${n === 1 ? '' : 's'}`;
-/** What of a wish is still not met, said as it is. */
-function short({ bad = [], out, demands: d }) {
+/** What is said when it is done, without a claim that is not true: a wish that could be checked may still not be met. */
+function honest(done, { bad = [], out, demands: d }) {
   const what = new Set(bad.map((x) => x.what));
-  if (what.has('length')) return d?.size ? ` It’s ${counted(countOf(out, d.size.unit), { letter: 'character', item: 'point' }[d.size.unit] || d.size.unit)}, though.` : ' The length is not quite what you asked for, though.';
-  if (what.has('links') || what.has('numbers')) return ' Please check the numbers and links in it, some look different.';
-  if (what.has('names') || what.has('missing')) return ' Please read it over, something may be missing.';
-  return what.size ? ' Please read it over, it’s not quite what you asked for.' : '';
+  if (what.has('length')) return `This is as close as I got: ${d?.size ? `it’s ${counted(countOf(out, d.size.unit), { letter: 'character', item: 'point' }[d.size.unit] || d.size.unit)}` : 'the length is not quite what you asked for'}.`;
+  if (what.has('links') || what.has('numbers')) return `${done} Please check the numbers and links in it, some look different.`;
+  if (what.has('names') || what.has('missing')) return `${done} Please read it over, something may be missing.`;
+  return what.size ? 'This is as close as I got, but it’s not quite what you asked for.' : done;
 }
 const SHOWN = 3;
 function tellFixed(all) {

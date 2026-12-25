@@ -86,7 +86,7 @@ test('what is still not met after a second try is said', async (t) => {
   await b.ask('Put this in two sentences');
   assert.equal(b.asked.length, 2);
   assert.match(wanted(b.asked[1]), /It has 4 sentences\. Exactly 2 sentences are wanted\./);
-  assert.match(b.captions.at(-1), /It’s 4 sentences, though\./);
+  assert.match(b.captions.at(-1), /^This is as close as I got: it’s 4 sentences\./);
 });
 
 test('spelling: only what is wrong is changed, and one can see what', async (t) => {
@@ -154,7 +154,7 @@ test('names, lists, emojis and spaces need no model', async (t) => {
     assert.equal(b.e.text, want, wish);
   }
   assert.equal(swapped('you are', ['you', 'we']), null, 'a pronoun takes the verb along, so that is for the model');
-  const b = await desk({ t, text: 'one two three. four.', readonly: true, answer: () => assert.fail('no model') });
+  const b = await desk({ t, text: 'One two three. Four.', readonly: true, answer: () => assert.fail('no model') });
   await b.ask('How many words is this?');
   assert.equal(b.captions.at(-1), 'It’s 4 words, in 2 sentences.');
 });

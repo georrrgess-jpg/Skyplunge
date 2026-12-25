@@ -190,7 +190,7 @@ test('what can only be read comes on a card, and is never pasted', async (t) => 
   const b = await desk(t, { win: CHROME, readonly: true, replies: ['Envíame los números.'] });
   await b.ask('Translate this to Spanish');
   assert.ok(!b.e.keys.includes('ctrl+v'));
-  assert.deepEqual([b.shown[0].text, b.shown[0].replace], ['Envíame los números.', false]);
+  assert.deepEqual([b.shown.at(-1).text, b.shown.at(-1).replace, b.shown.at(-1).busy || false], ['Envíame los números.', false, false]);
   await b.ask('copy it');
   assert.deepEqual(b.kept, ['Envíame los números.']);
   await b.ask('close it');
@@ -200,7 +200,7 @@ test('what can only be read comes on a card, and is never pasted', async (t) => 
 test('where nobody knows, the card offers to replace it, and does when told', async (t) => {
   const b = await desk(t, { win: CHROME, tells: false, replies: ['Please send them.'] });
   await b.ask('make this nicer');
-  assert.equal(b.shown[0].replace, true);
+  assert.equal(b.shown.at(-1).replace, true);
   assert.equal(b.e.text, LETTER);
   await b.ask('replace it');
   assert.match(b.e.text, /\n\nPlease send them\. /);
@@ -230,7 +230,7 @@ test('passwords, private windows, password managers and terminals', async (t) =>
   b = await desk(t, { win: { ...NOTEPAD, exe: 'windowsterminal', title: 'PowerShell' }, replies: ['Lists files.', 'ls -la'] });
   await b.ask('simplify this');
   assert.ok(!b.e.keys.length, 'no ctrl+c and no paste in a terminal');
-  assert.equal(b.shown.length, 1);
+  assert.equal(b.shown.filter((c) => !c.busy).length, 1);
 });
 
 test('what a password manager marks as private is dropped', async (t) => {
@@ -370,7 +370,7 @@ test('a text is cut where one would breathe, the first piece short', () => {
   const p = pieces(STORY);
   assert.ok(p.length > 3 && p[0].length <= 260 && p.every((x) => x.length <= 460));
   assert.equal(p.join(' '), STORY, 'word for word');
-  assert.deepEqual(pieces('A heading\n\n- one thing\n- two things\n\nhttps://x.org/a'), ['A heading. one thing. two things. https://x.org/a']);
+  assert.deepEqual(pieces('A heading\n\n- one thing\n- two things\n\nhttps://x.org/a'), ['A heading. one thing. two things. a link to x dot org.']);
   assert.ok(pieces('word '.repeat(600)).every((x) => x.length <= 460));
   assert.deepEqual(pieces(' \n--- \n'), []);
 });
