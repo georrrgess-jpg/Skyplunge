@@ -97,6 +97,25 @@ module.exports = async ({ app, socket, talk, wake, parts, input, eyes, settings,
     r = await say('Put these two side by side', () => fills(pad, 'left') && fills(web, 'right'));
     check('the last two that were used, out of full size as well', r.ok, `${at(frame(pad))} and ${at(frame(web))}, ${heard}`);
 
+    // --- several at once, an exact size, and one on top of all ---
+    const { grid, topmost } = require('../src/main/desk/many'), both = grid(2, work), inGrid = () => both.every((c) => near(frame(pad), c) || near(frame(web), c));
+    await say('Move Notepad to the top right corner', () => fills(pad, 'topright'));
+    r = await say('Tile all my windows', inGrid);
+    check('all windows in a grid that fills the screen', r.ok, `${r.ms} ms, ${at(frame(pad))} and ${at(frame(web))}, ${heard}`);
+    r = await say('Only show Notepad', () => input.placement(web.id)?.state === 'min' && input.placement(pad.id)?.state === 'normal');
+    check('only one of them is left on the screen', r.ok, heard);
+    r = await say('Put it back', inGrid);
+    check('and the others come back where they were', r.ok, `${at(frame(web))}, ${heard}`);
+    r = await say('Make Notepad 900 by 600', () => Math.abs(frame(pad).w - 900) <= 2 && Math.abs(frame(pad).h - 600) <= 2);
+    check('an exact size', r.ok, `${at(frame(pad))}, ${heard}`);
+    const top = topmost();
+    await say('Keep Notepad on top');
+    await mover.front(web.id);
+    check('one stays above the others while another has the keyboard', top?.is(pad.id) && input.foreground() !== pad.id, heard);
+    await say('Stop keeping Notepad on top');
+    check('and is a window like any other again', top && !top.is(pad.id), heard);
+    r = await say('Put these two side by side', () => fills(pad, 'left') && fills(web, 'right'));
+
     // --- how quick it is without the sentence ---
     const times = [];
     for (const spot of ['right', 'left', 'topleft', 'right13', 'left']) {

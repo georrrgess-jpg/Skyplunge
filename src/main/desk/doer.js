@@ -5,7 +5,8 @@ const { pageTitle } = require('../guides');
 const { keyFor } = require('../browsers');
 const { told, cap, sleep } = require('./mover');
 const { and } = require('./monitors');
-const { split, CALLED } = require('./layout');
+const { grid, topmost } = require('./many');
+const { split, CALLED, OPPOSITE } = require('./layout');
 
 const OPENS_MS = 12000; // so long a program may take to show its window
 const FOLLOW_MS = 9000;
@@ -19,8 +20,8 @@ class Desk {
    * @param fresh opens a page in a new window of a browser: (key, url), or null where that is not possible
    * @param show shows the numbers on all monitors
    */
-  constructor({ input, agent, monitors, mover, tabs, open, perform, fresh = null, show = () => {} }) {
-    Object.assign(this, { input, agent, monitors, mover, tabs, open, perform, fresh, show });
+  constructor({ input, agent, monitors, mover, tabs, open, perform, fresh = null, show = () => {}, top }) {
+    Object.assign(this, { input, agent, monitors, mover, tabs, open, perform, fresh, show, top });
     this.launched = new Map(); // by the name of the program, when
   }
 
@@ -174,6 +175,12 @@ class Desk {
         const n = await this.mover.undo();
         return n ? did(n > 1 ? 'Put them back.' : 'Put it back.') : null;
       }
+      case 'grid': return this.grid(r);
+      case 'only': case 'putaway': return did(await this.away(r));
+      case 'closerest': case 'closethese': return this.closeMany(r);
+      case 'share': return did(await this.share(r));
+      case 'exact': return says(await this.exact(r));
+      case 'top': return says(await this.onTop(r));
       case 'where': {
         const m = this.monitors.here();
         if (!many) return says(`You have one monitor${m.label ? `, a ${m.label}` : ''}.`);
@@ -234,6 +241,92 @@ class Desk {
       }
       default: return null;
     }
+  }
+
+  // --- several at once --------------------------------------------------------------------------
+  /** All the windows of what was named: "Word" is every window of Word, "the budget window" is that one. */
+  async wins(list) {
+    const all = this.mover.windows(), out = [];
+    for (const what of list) {
+      const w = await this.window(what), own = all.find((x) => x.id === w.id);
+      const same = own && !what.here && nameOf(own).toLowerCase() === String(w.name).toLowerCase() && own.exe !== 'applicationframehost' ? all.filter((x) => x.exe === own.exe) : [w];
+      for (const x of same) if (!out.some((o) => o.id === x.id)) out.push({ id: x.id, name: w.name });
+    }
+    return out;
+  }
+
+  /** All that can be seen, side by side in a grid: on one monitor, or on each the windows that are there. */
+  async grid({ to }) {
+    const all = this.monitors.list(), only = to && this.monitor(to), jobs = [];
+    const open = this.mover.windows().filter((w) => !w.minimized).map((w) => ({ id: w.id, name: cap(nameOf(w)), at: this.mover.where(w.id, all) })).filter((w) => w.at && w.at.state !== 'min');
+    for (const m of only ? [only] : all) {
+      const here = open.filter((w) => w.at.monitor.id === m.id).slice(0, 9), cells = grid(here.length, m.work);
+      // Each goes to the place closest to where it is, so that nothing jumps across the screen.
+      for (const cell of here.length > 1 || only ? cells : []) {
+        const off = (w) => Math.hypot(w.at.x + w.at.w / 2 - cell.x - cell.w / 2, w.at.y + w.at.h / 2 - cell.y - cell.h / 2);
+        const w = here.reduce((a, b) => (off(b) < off(a) ? b : a));
+        here.splice(here.indexOf(w), 1);
+        jobs.push({ ...w, goal: { state: 'normal', ...cell } });
+      }
+    }
+    if (!jobs.length) return { answer: open.length ? `Only ${open[0].name} is open.` : 'There is no window open.' };
+    const front = this.mover.windows().find((w) => w.front)?.id, { moved, stayed, odd } = await this.mover.frames(jobs);
+    for (const j of jobs) this.input.raise(j.id);
+    if (jobs.some((j) => j.id === front)) this.input.raise(front);
+    return { answer: `${cap(NUMBERS[moved] || String(moved))} window${moved === 1 ? '' : 's'} side by side${only && all.length > 1 ? ` on ${this.monitors.call(only)}` : ''}.${left(stayed)}${notes(odd.slice(0, 2))}`, voice: '' };
+  }
+
+  /** Puts windows away: those that were named, or all but those. */
+  async away({ act, keep, list }) {
+    const all = this.mover.windows(), stay = act === 'only' ? await this.wins(keep) : [], gone = act === 'only' ? all.filter((w) => !w.minimized && !stay.some((s) => s.id === w.id)).map((w) => ({ id: w.id, name: nameOf(w) })) : await this.wins(list);
+    const min = (w) => ({ ...w, goal: { ...this.mover.where(w.id), state: 'min' } }), back = stay.filter((s) => all.find((w) => w.id === s.id)?.minimized).slice(0, 1);
+    const { stayed } = await this.mover.frames([...gone.map(min), ...back.map((w) => ({ ...w, goal: { ...this.mover.where(w.id), state: 'normal' } }))]);
+    if (stay.length) await this.mover.front(stay[0].id);
+    const names = [...new Set((act === 'only' ? stay : gone).map((w) => cap(w.name)))];
+    return act === 'only' ? `Only ${and(names)} ${names.length > 1 ? 'are' : 'is'} showing.${left(stayed)}` : `Put ${and(names)} away.${left(stayed)}`;
+  }
+
+  /** Closes several. Each program is only asked to, so it can offer to save. All but some is a lot, so he asks first. */
+  async closeMany({ act, keep, list }) {
+    const stay = keep?.length ? await this.wins(keep) : [], all = this.mover.windows(), go = act === 'closerest' ? all.filter((w) => !stay.some((s) => s.id === w.id)).map((w) => ({ id: w.id, name: nameOf(w) })) : await this.wins(list);
+    if (!go.length) return { answer: keep && !keep.length ? 'Nothing is open.' : 'Nothing else is open.' };
+    const names = [...new Set(go.map((w) => cap(w.name)))], said = names.length > 6 ? `${names.slice(0, 5).join(', ')} and ${names.length - 5} more` : and(names);
+    if (act === 'closerest') {
+      if (!this.agent.running) this.agent.halted = false; // an earlier stop is over
+      const { yes, why } = await this.agent.askApproval(`Close ${keep.length ? (go.length === 1 ? 'the other window' : `the ${go.length} other windows`) : go.length === 1 ? 'your window' : `all ${go.length} windows`}: ${said}?`);
+      if (!yes) return why ? true : { answer: 'Okay, they stay open.', voice: 'Okay.' };
+    }
+    for (const w of go) this.input.closeWindow(w.id);
+    const rest = () => go.filter((w) => this.mover.windows().some((x) => x.id === w.id));
+    for (const end = Date.now() + (this.closing ?? 2500); Date.now() < end && rest().length;) await sleep(60);
+    const still = [...new Set(rest().map((w) => cap(w.name)))], answer = still.length ? `${and(still)} ${still.length === 1 ? 'is' : 'are'} still open, and may be asking you whether to save.` : `Closed ${said}.`;
+    return { answer, voice: still.length ? answer : '' };
+  }
+
+  /** "Give Chrome two thirds": on the side it is on already, and another one may have the rest. */
+  async share({ what, rest, much, side }) {
+    const w = await this.window(what), other = rest && (await this.window(rest)), at = this.mover.where(w.id), m = other ? this.shared([w, other]) : at.monitor;
+    const on = side || (at.state === 'normal' && at.x + at.w / 2 > at.monitor.work.x + at.monitor.work.w * 0.55 ? 'right' : 'left'), spot = `${on}${much}`;
+    const jobs = [{ ...w, to: m, spot }, ...(other ? [{ ...other, to: m, spot: OPPOSITE[spot] }] : [])];
+    return this.report(jobs, await this.mover.put(jobs));
+  }
+
+  async exact({ what, w, h }) {
+    const win = await this.window(what), at = this.mover.where(win.id), { work } = at.monitor;
+    if (w > work.w || h > work.h) return `That does not fit: there is room for ${work.w} by ${work.h} here.`;
+    const from = at.state === 'normal' ? at : { ...work }, goal = { state: 'normal', x: Math.min(from.x, work.x + work.w - w), y: Math.min(from.y, work.y + work.h - h), w, h };
+    const got = (await this.mover.frames([{ ...win, goal }])).odd[0], now = this.mover.where(win.id);
+    await this.mover.front(win.id);
+    return got ? `${cap(win.name)} won’t take that size. It is ${now.w} by ${now.h} now.` : `${cap(win.name)} is ${w} by ${h} now.`;
+  }
+
+  /** Above all others, and stays there until told otherwise or closed. */
+  async onTop({ what, on }) {
+    const w = await this.window(what), native = (this.top ??= topmost());
+    if (!native) return 'I can’t keep a window on top here.';
+    if (!native.set(w.id, on)) return `Windows won’t let me change ${w.name}. It most likely runs as administrator.`;
+    if (on) await this.mover.front(w.id);
+    return on ? `${cap(w.name)} stays on top now. Say “unpin ${w.name}” to change that back.` : `${cap(w.name)} is a window like any other again.`;
   }
 
   /** The two that "them" are: those last put side by side if they are still in view, else the last two used. */
