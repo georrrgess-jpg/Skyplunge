@@ -399,3 +399,20 @@ test('a file that is open elsewhere waits, a folder that was moved is told, and 
   fs.renameSync(w.at('Elsewhere'), w.at('Downloads'));
   await until(() => !rule.away && !rule.why, 'the folder that is back');
 });
+
+test('a file that nobody may read yet is not taken for an empty one', async (t) => {
+  const w = world(t), { rule } = await w.rules.define(parse(LINE)), { open } = fs.promises;
+  await w.rules.switch(rule.id, true);
+  rule.first = false;
+  let shut = true;
+  fs.promises.open = async (f, ...a) => { if (shut && /scan/.test(f)) throw Object.assign(new Error('busy'), { code: 'EBUSY' }); return open(f, ...a); };
+  t.after(() => (fs.promises.open = open));
+  await w.watch.start();
+  w.put('scan.txt');
+  await sleep(300);
+  assert.equal(w.store.runs.length, 0);
+  assert.ok(w.watch.shut.size, 'it is waited for');
+  shut = false;
+  await until(() => w.store.runs[0]?.state === 'done', 'the invoice');
+  assert.equal(w.watch.shut.size, 0);
+});

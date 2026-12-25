@@ -134,7 +134,7 @@ export async function mount(el, { call, on, ui }) {
   el.replaceChildren(ui.head('Rewind', 'Find again what you had open: a page, a document, a program. By a word, by a time, or just ask me.'), controls, bar, days, list, options, notes);
   const redraw = () => (drawControls(), draw());
   on(async (next) => {
-    if (next.fresh) return search.value.trim().length < 2 && document.activeElement?.closest?.('.row') === null && draw();
+    if (next.fresh) return search.value.trim().length < 2 && document.activeElement?.closest?.('.row, .rw') === null && draw();
     state = next;
     redraw();
   });

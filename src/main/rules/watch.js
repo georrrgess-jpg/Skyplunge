@@ -5,10 +5,12 @@
 const fs = require('fs');
 const path = require('path');
 const { inside } = require('../undo/pick');
+const { HELD } = require('../undo/hands');
 const { findWindow } = require('../apps');
 
 const LOOK_MS = 5000, GONE_MS = 60e3, // a folder that was missing for so long is told
   STILL_MS = 1500; // a file that has not grown for so long is complete
+const SHUT_MS = 10 * 60e3; // so long he waits for a file that may not be read
 const MAIL_MS = 4 * 60e3, MAILS = 20, KEPT = 400;
 const COMING = /\.(?:crdownload|part|partial|download|tmp|temp|opdownload|!ut|aria2|filepart)$/i;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -23,6 +25,7 @@ class Watch {
     this.growing = new Map(); // file: { size, time, since }
     this.ears = new Map(); // folder: fs.watch
     this.open = new Map(); // rule: whether the program was there at the last look
+    this.shut = new Map(); // file that nobody may read yet: since when
     this.missed = new Map();
     this.gone = new Map(); // folder: since when it is missing
   }
@@ -103,7 +106,7 @@ class Watch {
         const id = print(f);
         if (seen.has(id)) now.push(id);
         else if (f.dir || f.link) now.push(id);
-        else if (this.whole(f)) {
+        else if (this.whole(f) && (await this.readable(f))) {
           now.push(id);
           if (this.may(id)) this.on.file(f.file, id, rules);
         }
@@ -113,7 +116,7 @@ class Watch {
         this.store.save();
       }
     }
-    for (const [file] of this.growing) if (!folders.has(path.dirname(file))) this.growing.delete(file);
+    for (const [file] of this.growing) if (!folders.has(path.dirname(file))) this.growing.delete(file), this.shut.delete(file);
   }
   /** Whether a file has arrived in one piece. */
   whole(f) {
@@ -126,6 +129,20 @@ class Watch {
     }
     setTimeout(() => !this.stopped && this.look(), still + 50).unref?.();
     return false;
+  }
+  /** A scanner or an editor may let nobody read it yet. Then it would look empty, so it is not taken up before it can be read. */
+  async readable({ file, size, time }) {
+    try {
+      await (await fs.promises.open(file, 'r')).close();
+    } catch (e) {
+      if (HELD.has(e.code)) {
+        const since = this.shut.get(file) ?? performance.now();
+        this.shut.set(file, since);
+        if (performance.now() - since < SHUT_MS) return this.growing.set(file, { size, time, since: -Infinity }), false;
+      }
+    }
+    this.shut.delete(file);
+    return true;
   }
   listen(dir) {
     if (this.stopped || this.ears.has(dir)) return; // a look that was under way at the end opens nothing any more
