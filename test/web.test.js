@@ -52,6 +52,9 @@ test('a reply is read line by line, and all after done is the result', () => {
 test('no address of this PC or the home network, however it is written', () => {
   for (const url of ['http://localhost/', 'http://127.0.0.1', 'http://0.0.0.0', 'http://10.1.2.3', 'http://172.20.0.1', 'http://192.168.1.1', 'http://169.254.169.254/latest', 'http://[::1]/', 'http://[fe80::1]/', 'http://[::ffff:10.0.0.1]/', 'http://0x7f000001/', 'http://nas.local/', 'http://router/', 'https://me:pw@bank.com/', 'file:///c:/x', 'data:text/html,x']) assert.ok(problem(url, { frame: true }), url);
   for (const url of ['https://example.com/a?b=c', 'http://8.8.8.8/', 'https://sub.shop.co.uk']) assert.ok(!problem(url, { frame: true }), url);
+  // An old address with only noughts before it, and the rest of that range, which no public page lives in.
+  for (const url of ['http://[::127.0.0.1]/', 'http://[::192.168.1.1]:8080/', 'http://[64:ff9b:1::7f00:1]/']) assert.ok(problem(url, { frame: true }), url);
+  for (const url of ['http://[64:ff9b::808:808]/', 'http://[2606:4700::1111]/']) assert.ok(!problem(url, { frame: true }), url);
   assert.deepEqual(['https://www.shop.co.uk/x', 'my.bank.com', 'http://127.0.0.1:80/', 'acme.com:8080'].map(siteOf), ['shop.co.uk', 'bank.com', '127.0.0.1', 'acme.com']);
 });
 

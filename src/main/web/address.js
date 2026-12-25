@@ -7,6 +7,10 @@ const net = require('net');
 const NEAR = new net.BlockList();
 for (const [ip, bits] of [['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16], ['172.16.0.0', 12], ['192.0.0.0', 24], ['192.168.0.0', 16], ['198.18.0.0', 15], ['224.0.0.0', 4], ['240.0.0.0', 4]]) NEAR.addSubnet(ip, bits, 'ipv4');
 for (const [ip, bits] of [['::', 128], ['::1', 128], ['fc00::', 7], ['fe80::', 10], ['fec0::', 10], ['ff00::', 8]]) NEAR.addSubnet(ip, bits, 'ipv6');
+// All that begins with noughts is kept back for this PC and for old addresses written anew: no public page lives there.
+// A list of its own, as the one above would take every old address for one of these.
+const NOUGHTS = new net.BlockList();
+NOUGHTS.addSubnet('::', 8, 'ipv6');
 
 /** @param ip as text, without brackets */
 function isNear(ip) {
@@ -16,7 +20,7 @@ function isNear(ip) {
     const [a, b] = inner.split(':').map((h) => parseInt(h, 16));
     return b === undefined || NEAR.check([a >> 8, a & 255, b >> 8, b & 255].join('.'), 'ipv4');
   }
-  return net.isIPv4(ip) ? NEAR.check(ip, 'ipv4') : net.isIPv6(ip) ? NEAR.check(ip, 'ipv6') : false;
+  return net.isIPv4(ip) ? NEAR.check(ip, 'ipv4') : net.isIPv6(ip) ? NEAR.check(ip, 'ipv6') || NOUGHTS.check(ip, 'ipv6') : false;
 }
 
 const LOCAL = /(?:^|\.)(?:localhost|local|internal|intranet|lan|home|corp|home\.arpa|localdomain)$/i;
