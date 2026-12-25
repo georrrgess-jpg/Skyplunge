@@ -51,8 +51,9 @@ function toCome(lines) {
 }
 
 const LEAVES_IT = /^(?:(?:just )?(?:you )?do (?:it|that|this(?: (?:one|step|bit|part))?|that (?:one|step|bit|part))(?: for me| yourself| instead)?|you (?:click|press|type|open) (?:it|that|this)|(?:click|press|type) (?:it|that|this) for me)$/;
-const LOST = /^(?:where(?: is (?:it|that|this))?|where's (?:it|that)|which one|i (?:can't|cannot|don't) (?:find|see) (?:it|that)|show me(?: again)?|what was that|what do i (?:do|click|press)(?: now)?)$/;
-const DID = /^(?:done|did it|i did(?: it| that)?|i've done (?:it|that)|got it|okay done|clicked(?: it)?|that's done|and now|what now|now what|what's next|then|and then)$/;
+// The microphone often leaves the apostrophe out or writes the words whole, so both are taken.
+const LOST = /^(?:where(?: is (?:it|that|this))?|where's (?:it|that)|which one|i (?:can't|cant|cannot|can not|don't|dont|do not) (?:find|see) (?:it|that)|show me(?: again)?|what was that|what do i (?:do|click|press)(?: now)?)$/;
+const DID = /^(?:(?:all |i'm |im |i am |it's |it is |that's |that is )?(?:done|finished)|did it|i did(?: it| that)?|i(?:'ve| have) (?:done|clicked|pressed|typed) (?:it|that)|i (?:clicked|pressed|typed) (?:it|that)|got it|okay done|clicked(?: it)?|and now|what now|now what|what(?:'s|s| is)? next|then|and then|move on|(?:just )?skip (?:it|this|that)(?: one)?|(?:the )?next one)$/;
 
 /** @returns 'next' 'back' 'again' 'yours' 'wait', or '' when it means something else */
 function guidePhrase(text) {
