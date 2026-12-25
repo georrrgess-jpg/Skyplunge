@@ -22,10 +22,14 @@ const SHOP = `<title>Shop 0</title><style>body{margin:0;font:40px sans-serif}but
 
 module.exports = async ({ app, settings, input, eyes, uia, socket, agent, talk, wake, setTyping, windows, browsers }) => {
   const watchdog = setTimeout(() => app.exit(1), 58000), procs = [];
+  let late = 0;
   const server = http.createServer((q, a) => {
     a.setHeader('content-type', 'text/html');
     if (q.url === '/slow') setTimeout(() => a.end('<title>Shop 50</title><body style="background:#246;color:#fff"><h1>Checkout page</h1>'), 900);
-    else a.end(SHOP);
+    else if (q.url === '/late') {
+      a.write(`<!doctype html><title>Shop 70</title><body>${' '.repeat(2048)}`); // it has its name at once, and is empty for a while
+      setTimeout(() => ((late = Date.now()), a.end('<h1 style="font-size:90px">Here it is</h1><p style="font-size:60px">With words</p>')), 1500);
+    } else a.end(SHOP);
   }).listen(0, '127.0.0.1');
   try {
     fs.mkdirSync(OUT, { recursive: true });
@@ -103,6 +107,8 @@ module.exports = async ({ app, settings, input, eyes, uia, socket, agent, talk, 
     check('of a dead button he is told that nothing has changed', calls.length === 2 && /exactly the same/.test(calls[1].said), calls[1]?.said.slice(-300));
     await run('press Checkout\n');
     check('a link to a slow page is waited for while the wheel in the tab turns', calls.length === 2 && calls[1].page === 50 && calls[1].at - calls[0].at < 3500, calls.map((c) => `${c.page} after ${c.at - calls[0].at}`).join());
+    await run(`open http://127.0.0.1:${server.address().port}/late\n`);
+    check('a page that is still empty is not shown to the model', calls.length === 2 && late > 0 && calls[1].at > late && calls[1].at - late < 1500, `asked ${calls[1]?.at - late} ms after the words were sent`);
   } catch (e) {
     check('no exceptions', false, e.stack);
   }

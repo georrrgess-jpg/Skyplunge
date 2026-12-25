@@ -56,3 +56,14 @@ test('a wheel that never stops turning, a stop, and another screen', async () =>
   assert.ok(all.waited && all.ms >= 2400 && all.ms < 3000, `${all.ms}`);
   await sleep(0);
 });
+
+test('a page in a tab of its own is empty at first, and that is no page yet', async () => {
+  const b = browser();
+  b.parts.push(WHEEL, { x: 200, y: 300, w: 900, h: 300, shade: 60, from: 600 });
+  const { waited, ms } = await wait(b, null);
+  assert.ok(waited && b.ms() >= 600 && ms < 900, `${ms}`);
+  assert.ok((await wait(b, null)).ms < 60, 'there is something on it');
+  const plain = browser(); // nothing is on it, and nothing comes
+  const { ms: gone } = await wait(plain, null);
+  assert.ok(gone >= 200 && gone < 600, `${gone}`);
+});

@@ -128,3 +128,18 @@ test('a link that lights up under the pointer is not the page that it leads to',
   assert.equal(b.requests.length, 2);
   assert.equal(b.seen.at(-1), 30, 'the model gets the new page');
 });
+
+test('a page that has its name and is still empty is waited for as long as the wheel turns, unless nobody needs to see it', async (t) => {
+  for (const [more, page, most] of [['', true, 1700], ['done Here it is.\n', false, 550]]) {
+    const b = browser(t), dot = (x, y) => Math.floor((y / 500) * 216) * 384 + Math.floor((x / 1000) * 384);
+    let at = Infinity, turn = 0;
+    const paint = (a) => (Date.now() > at + 600 ? a.fill(20, dot(100, 300), dot(100, 400)) : at < Infinity ? a.fill(60 + 40 * (turn++ % 4), dot(20, 10), dot(30, 10)) : a);
+    const { look, grab } = b.screen;
+    b.screen.look = async () => paint(await look());
+    b.screen.grab = async () => (b.seen.full = Date.now() > at + 600, grab());
+    b.agent.browsers.launch = async () => (b.show(200, 'Your cart'), (at = Date.now()), { exe: 'chrome' });
+    const ms = await b.took(`open https://shop.example.com/cart\n${more}`);
+    assert.ok(ms < most, `${ms}`);
+    if (page) assert.equal(b.seen.full, true, 'the model gets the page with something on it');
+  }
+});

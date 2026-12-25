@@ -720,20 +720,23 @@ class Agent extends EventEmitter {
       const w = this.front(), title = w && isBrowser(w) && this.input.foregroundTitle() !== batch.title ? pageTitle(w.title) : null;
       return title !== null && (UNTITLED.test(title) || (!!batch.opened && NEW_TAB.test(title)));
     };
+    const go = /^\s*(?:expect|until|done|say|open)\b/i; // what does not need to see the page
     if (!over() && coming()) {
       late = true;
       const titled = (async () => {
         for (const end = Date.now() + PAGE_MS; coming() && Date.now() < end && !over(); ) await sleep(30);
       })();
-      await Promise.race([titled, this.settle({ quiet: BARE_MS, idle: BARE_MS, max: PAGE_MS }, signal), batch.nextWaits(/^\s*(?:expect|until|done|say|open)\b/i)]);
+      await Promise.race([titled, this.settle({ quiet: BARE_MS, idle: BARE_MS, max: PAGE_MS }, signal), batch.nextWaits(go)]);
     }
+    // It has a name by now, and many a page is empty for a good while after that.
+    if (batch.opened && (await this.fetches(batch, () => over() || go.test(batch.upcoming() || ''), true))) late = true;
     if (late && !over()) await this.settle({ quiet: 110, max: 1100, ready: true }, signal);
   }
 
-  /** Waits as long as a browser fetches the page that he went to. @returns whether it did */
-  async fetches({ shot }, over) {
-    const w = this.front(), area = w && isBrowser(w) && this.input.area?.(w.id), was = shot.plain;
-    if (!area || !was || !shot.bounds?.width) return false;
+  /** Waits as long as a browser fetches the page that he went to. @param anew it is in a tab of its own, empty at first @returns whether it did */
+  async fetches({ shot }, over, anew = false) {
+    const w = this.front(), area = w && isBrowser(w) && this.input.area?.(w.id), was = anew ? null : shot.plain;
+    if (!area || !shot.plain || !shot.bounds?.width || over()) return false;
     return loading({ was, area, over, bounds: shot.bounds, scale: this.input.windowInfo?.(w.id)?.scale || 1, spots: this.spots, look: () => this.glimpse({ calm: true }).catch(() => null) });
   }
 

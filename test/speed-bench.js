@@ -97,7 +97,7 @@ async function one({ ...job }) {
   b.apps.find = (name) => ({ name });
   b.apps.launch = act(120);
   agent.socket.create = async (body, { onDelta, aside }) => {
-    const text = aside ? 'fine' : typeof job.says === 'function' ? job.says(pc.spent.seen || 0, b.log) : job.says[sent.turns], from = Date.now(), size = JSON.stringify(body).length;
+    const text = aside ? 'OK' : typeof job.says === 'function' ? job.says(pc.spent.seen || 0, b.log) : job.says[sent.turns], from = Date.now(), size = JSON.stringify(body).length;
     aside ? sent.asides++ : sent.turns++;
     sent.bytes += size;
     await sleep(size / UPLOAD + THINKS);
