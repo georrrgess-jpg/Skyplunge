@@ -14,12 +14,12 @@ const path = require('path');
 
 const PAPER = { dark: '#101114', light: '#f3f2ef' }; // as --ink in theme.css, so that the window does not flash
 
-const LEAST = { width: 460, height: 360 };
+const LEAST = { minWidth: 460, minHeight: 360 };
 
 /** Where the window opens: as it was left, as long as that is on a screen that is there. @param was { x, y, width, height } */
 function placeOf(was, displays, room) {
   const usual = { width: Math.min(1160, room.width), height: Math.min(824, room.height) };
-  if (!(was?.width >= LEAST.width && was.height >= LEAST.height)) return usual;
+  if (!(was?.width >= LEAST.minWidth && was.height >= LEAST.minHeight)) return usual;
   const { x, y, width, height } = was, on = displays.map((d) => d.workArea).find((a) => x + width > a.x + 120 && x < a.x + a.width - 120 && y >= a.y - 10 && y < a.y + a.height - 60);
   return on ? { x, y, width: Math.min(width, on.width), height: Math.min(height, on.height) } : { width: Math.min(width, room.width), height: Math.min(height, room.height) };
 }
@@ -39,7 +39,7 @@ function makeHome({ ipcMain, makeWindow, send, screen, ROOT, isWin, look = () =>
     const room = screen.getPrimaryDisplay().workAreaSize, was = left.get();
     first = page;
     win = makeWindow('home', {
-      ...placeOf(was, screen.getAllDisplays?.() || [], room), minWidth: LEAST.width, minHeight: LEAST.height, title: 'Bob', backgroundColor: PAPER[look()],
+      ...placeOf(was, screen.getAllDisplays?.() || [], room), ...LEAST, title: 'Bob', backgroundColor: PAPER[look()],
       icon: path.join(ROOT, 'assets', 'icon.png'), autoHideMenuBar: true,
       ...(isWin ? { titleBarStyle: 'hidden', titleBarOverlay: buttons() } : {}),
     });
