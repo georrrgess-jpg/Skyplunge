@@ -143,7 +143,7 @@ module.exports = async ({ app, socket, talk, wake, parts, input, eyes, settings,
     await say('Line up my widgets');
     await sleep(700);
     const over = await page(`(() => { const r = [...document.querySelectorAll('.w')].map((e) => e.getBoundingClientRect()); return r.flatMap((a, i) => r.slice(i + 1).filter((b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1)).length; })()`);
-    check('no card lies on another', over === 0, over || (await page(`JSON.stringify([...document.querySelectorAll('.w')].map((e) => [e.dataset.kind, ...Object.values(e.getBoundingClientRect().toJSON()).slice(0, 4).map(Math.round)]))`)));
+    check('no card lies on another', over === 0, `${over}, ` + (await page(`innerWidth + ' by ' + innerHeight + ' ' + JSON.stringify([...document.querySelectorAll('.w')].map((e) => [e.dataset.kind, ...Object.values(e.getBoundingClientRect().toJSON()).slice(0, 4).map(Math.round)]))`)));
 
     fs.writeFileSync(path.join(OUT, 'widgets.png'), (await win.webContents.capturePage()).toPNG());
     await say('Hide my widgets');

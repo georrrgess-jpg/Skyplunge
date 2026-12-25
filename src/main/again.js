@@ -20,15 +20,16 @@ const TWICE = /\b(?:(?:un)?mute|play|pause|(?:un)?like|(?:un)?follow|(?:un)?subs
 const BRINGS = /\b(?:open|show|view|see|details?|filters?|sort(?:ed)?|settings|preferences|options|properties|menu|search|find|edit|browse|choose|select|help|info(?:rmation)?|about|preview|profile|account|notifications|history|home|overview|dashboard|library|more|load more|advanced|customi[sz]e|configure|manage|explore|tools|calendar|inbox|contacts|einstellungen|optionen|mehr|suchen?|offnen|anzeigen|parametres|plus de|rechercher|ouvrir|afficher|ajustes|opciones|buscar|abrir|mostrar|impostazioni|cerca|apri|mostra|instellingen|zoeken|openen)\b/;
 const PROGRAM = /\.(?:exe|msi|bat|cmd|com|ps1|vbs|js|jar|scr|reg|lnk|appx|msix|py)$/i;
 
-/** How many dots of the small picture differ, leaving out the place where the pointer is. @param except the thing under it  @param area only in here */
+/** How many dots of the small picture differ, leaving out the place where the pointer is. @param except the thing under it, or several places  @param area only in here */
 function stirred(was, now, { x: left, y: top, width, height }, { except = null, area = null, room = 12 } = {}) {
   if (!was || !now || was.length !== now.length) return Infinity;
   const cols = 384, rows = was.length / cols;
+  const spared = [except || []].flat();
   let n = 0;
   for (let i = 0; i < was.length; i++) {
     if (Math.abs(was[i] - now[i]) <= 9) continue;
     const x = left + (((i % cols) + 0.5) * width) / cols, y = top + ((Math.floor(i / cols) + 0.5) * height) / rows;
-    if (except && Math.abs(x - except.x) <= except.w / 2 + room && Math.abs(y - except.y) <= except.h / 2 + room) continue;
+    if (spared.some((e) => Math.abs(x - e.x) <= e.w / 2 + room && Math.abs(y - e.y) <= e.h / 2 + room)) continue;
     if (area && (x < area.x || y < area.y || x > area.x + area.w || y > area.y + area.h)) continue;
     n++;
   }

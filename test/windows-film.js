@@ -17,8 +17,8 @@ const check = (name, ok, info = '') => {
 };
 const FILM = '#f{position:fixed;left:55%;top:5%;width:40%;height:42%;background:conic-gradient(red,blue,lime,red)}@keyframes t{to{filter:hue-rotate(360deg)}}#f.on{animation:t .6s linear infinite}';
 const PAGE = `<style>body{margin:0;background:#eee}${FILM}#b{position:fixed;left:5%;top:55%;width:30%;height:35%;background:#235;opacity:0;transition:opacity .2s}#b.on{opacity:1}</style><div id=f></div><div id=b></div>`;
-// "Continue" brings the next page after 0.7 s, and until then nothing tells that it is coming. "Dead" does nothing. "Checkout" is a link, and the server takes 0.9 s.
-const SHOP = `<title>Shop 0</title><style>body{margin:0;font:40px sans-serif}button{position:fixed;left:5%;width:240px;height:90px;font:28px sans-serif}#n{top:20%}#d{top:45%}h1{position:fixed;left:5%;top:65%}a{position:fixed;left:40%;top:20%}a:hover{color:red}</style><a href="/slow">Checkout</a><button id=n>Continue</button><button id=d>Dead</button><h1>Page 0</h1><script>let k=0;n.onclick=()=>setTimeout(()=>{k++;document.title='Shop '+k;document.querySelector('h1').textContent='Page '+k;document.body.style.background='hsl('+k*70+' 60% 80%)'},700)</script>`;
+// "Continue" brings the next page after 0.7 s, and until then nothing tells that it is coming. "Dead" does nothing. "Delivery" is a link, and the server takes 0.9 s.
+const SHOP = `<title>Shop 0</title><style>body{margin:0;font:40px sans-serif}button{position:fixed;left:5%;width:240px;height:90px;font:28px sans-serif}#n{top:20%}#d{top:45%}h1{position:fixed;left:5%;top:65%}a{position:fixed;left:40%;top:20%}a:hover{color:red}</style><a href="/slow">Delivery</a><button id=n>Continue</button><button id=d>Dead</button><h1>Page 0</h1><script>let k=0;n.onclick=()=>setTimeout(()=>{k++;document.title='Shop '+k;document.querySelector('h1').textContent='Page '+k;document.body.style.background='hsl('+k*70+' 60% 80%)'},700)</script>`;
 
 module.exports = async ({ app, settings, input, eyes, uia, socket, agent, talk, wake, setTyping, windows, browsers }) => {
   // On a slow machine all of it takes a minute and a half.
@@ -93,6 +93,20 @@ module.exports = async ({ app, settings, input, eyes, uia, socket, agent, talk, 
       await sleep(60);
       return { id: `r${Math.random()}`, usage: { input_tokens: 1000, output_tokens: 20 }, output: [{ type: 'custom_tool_call', call_id: 'c1' }] };
     };
+    // What he sees while he waits, to be told when something fails.
+    const { dots } = require('../src/main/loading'), seen = [], since = () => Date.now() - (calls[0]?.at || 0), { arrives, stirs, fetches, glimpse } = agent;
+    agent.glimpse = async function (how) {
+      const now = await glimpse.call(this, how);
+      if (now && seen.was?.length === now.length) seen.push(`${since()}: page ${dots(seen.was, now, bounds, { x: 0, y: 100, w: bounds.width, h: bounds.height - 180 }, 9)}, tabs ${seen.last ? dots(seen.last, now, bounds, { x: 0, y: 0, w: bounds.width, h: 44 }, 4) : ''}`);
+      return (seen.last = now);
+    };
+    for (const [k, was] of Object.entries({ arrives, stirs, fetches })) {
+      agent[k] = async function (batch, ...a) {
+        if (k === 'arrives') Object.assign(seen, { length: 0, was: batch.shot.plain, last: null }), seen.push(`awaits ${batch.awaits}, title ${input.foregroundTitle()}`);
+        const got = await was.call(this, batch, ...a);
+        return seen.push(`${since()}: ${k} ${got ?? ''}`), got;
+      };
+    }
     const run = async (...replies) => {
       doing = replies.join(' / ').replace(/\n/g, ' ');
       console.log(`INFO  ${((Date.now() - begun) / 1000).toFixed(1)} s: ${doing}`);
@@ -124,13 +138,15 @@ module.exports = async ({ app, settings, input, eyes, uia, socket, agent, talk, 
     check('and is not waited for longer than it takes', calls.length > 2 && calls[2].at - calls[1].at < 3000, calls.slice(1).map((c, i) => c.at - calls[i].at).join());
     await run('press Dead\n');
     check('of a dead button he is told that nothing has changed', calls.length === 2 && /exactly the same/.test(calls[1].said), calls[1]?.said.slice(-300));
-    await run('press Checkout\n');
+    await run('press Delivery\n');
+    console.log(`INFO  ${seen.join(' | ')}`);
     check('a link to a slow page is waited for while the wheel in the tab turns', calls.length === 2 && calls[1].page === 50 && calls[1].at - calls[0].at < 3500, calls.map((c) => `${c.page} after ${c.at - calls[0].at}`).join());
     await run(`open http://127.0.0.1:${server.address().port}/late\n`);
     check('a page that is still empty is not shown to the model', calls.length === 2 && late > 0 && calls[1].at > late && calls[1].at - late < 1500, `asked ${calls[1]?.at - late} ms after the words were sent`);
     await run('press Details\nexpect Paid in full\ndone It is paid.\n');
     check('a link to a page that takes 2.3 s is pressed once and no more', asked === 1 && calls.length === 1 && number() === 80, `asked for ${asked} times, ${calls.length} calls, page ${number()}`);
     await run(`key ctrl+l\ntype http://127.0.0.1:${server.address().port}/slow\\n\n`);
+    console.log(`INFO  ${seen.join(' | ')}`);
     check('an address that is typed and sent off with Enter is waited for as well', calls.length === 2 && calls[1].page === 50, calls.map((c) => `${c.page} after ${c.at - calls[0].at}`).join());
   } catch (e) {
     check('no exceptions', false, e.stack);

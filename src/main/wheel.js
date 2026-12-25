@@ -6,14 +6,18 @@ const { workIn } = require('./aim');
 const { stirred } = require('./again');
 
 const NOTICED_MS = 400; // a page that hears the wheel has moved by then
+const SPOT = 90; // pixels about the pointer that may look different because of it
 const DOTS = 12, NOTCH = 100; // pixels at 100 percent
 
 /** @param p where the pointer goes, in physical pixels  @param cmd { amount, horizontal } */
 async function turn(bob, p, cmd, { signal, notes, shot }) {
   const { input, uia, screen } = bob, look = () => Promise.resolve(screen.look()).catch(() => null);
   const watched = uia.quiet && screen?.look && shot?.bounds && !cmd.horizontal;
-  // The pointer goes there first: its coming, and what lights up under it, is no sign that the page has moved.
+  // The pointer goes there first: its coming, and what lights up under it, is no sign that the page has moved. Nor is its
+  // leaving, and the picture may still show it where it was.
+  const from = watched ? input.cursor?.() : null;
   if (watched) await input.glide?.(p.x, p.y, signal);
+  const spots = [p, from].filter(Boolean).map(({ x, y }) => ({ x, y, w: SPOT, h: SPOT }));
   const was = watched ? await look() : null;
   await input.scroll(p.x, p.y, cmd.amount, cmd.horizontal, signal);
   if (!was || !cmd.amount) return;
@@ -21,7 +25,7 @@ async function turn(bob, p, cmd, { signal, notes, shot }) {
     await sleep(35);
     const now = await look();
     if (signal?.aborted) throw new Aborted();
-    if (!now || stirred(was, now, shot.bounds, { except: { x: p.x, y: p.y, w: 24, h: 24 } }) > DOTS) return;
+    if (!now || stirred(was, now, shot.bounds, { except: spots }) > DOTS) return;
   }
   const hwnd = workIn(bob), down = cmd.amount > 0, r = await uia.scrollIn(hwnd, p, cmd.amount * NOTCH * (input.windowInfo?.(hwnd)?.scale || 1));
   if (signal?.aborted) throw new Aborted();

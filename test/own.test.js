@@ -18,6 +18,18 @@ test('a window that the user has gone to keeps the keyboard when the text box cl
   assert.equal(at.front, 'their letter');
 });
 
+test('also when Windows only hands it to the taskbar a moment later, and not when they have gone on themselves', async () => {
+  for (const [next, title, ends] of [['taskbar', '', 'their letter'], ['their mail', 'Inbox', 'their mail']]) {
+    const at = pc('their letter');
+    at.win.focused = false;
+    at.input.foregroundTitle = () => (at.front === 'their letter' ? 'Letter' : title);
+    at.win.setFocusable = () => setTimeout(() => (at.front = next), 40);
+    letGo(at.input, at.win);
+    await new Promise((r) => setTimeout(r, 250));
+    assert.equal(at.front, ends);
+  }
+});
+
 test('and a text box that Bob closes gives it back to where it came from', () => {
   const at = pc('Bob');
   letGo(at.input, at.win, 'their letter');

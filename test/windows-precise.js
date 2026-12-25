@@ -189,7 +189,21 @@ module.exports = async ({ app, socket, agent, talk, wake, setTyping, input, eyes
       await sleep(200);
       const boxes = (await uia.outline(one.id, { patience: 2000 }))?.items || [], value = (n) => boxes.find((r) => r.name === n)?.value;
       check('a text goes on where it belongs after the cursor was taken away', value('Full name') === 'Ada of the long name' && !value('Notes'), `${value('Full name')} | ${value('Notes')}; ${await keys()}; ${took}`);
+      // What he sees meanwhile: how much differs from the first look, in all and where the suggestions are, and what the box says.
+      const { dots } = require('../src/main/loading'), looks = [], t0 = Date.now(), { look } = eyes, { combo } = input;
+      eyes.look = async function (...a) {
+        const now = await look.apply(this, a), b = shot.bounds;
+        looks.first ||= now;
+        if (now) looks.push(`${Date.now() - t0}: ${dots(looks.first, now, b, { x: 0, y: 0, w: b.width, h: b.height }, 9)} of them ${dots(looks.first, now, b, { x: 750, y: 420, w: 260, h: 160 }, 9)}`);
+        return now;
+      };
+      input.combo = function (keys, ...a) {
+        looks.push(`${Date.now() - t0}: ${keys.join('+')}`);
+        return combo.call(this, keys, ...a);
+      };
       await comes('an old search makes way, and Enter searches though it only closed the suggestions at first', ['press Search', 'type cats\\n'], /search cats /);
+      Object.assign(eyes, { look }), Object.assign(input, { combo });
+      if (!/search cats /.test(title())) console.log(`INFO  ${looks.join(' | ')}; the box says ${JSON.stringify((await uia.focused({ value: true }))?.value)}`);
       await photo('hard');
     }
   } catch (e) {
