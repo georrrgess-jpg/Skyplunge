@@ -20,8 +20,8 @@ const PARTS = [
     { k: 'captionLines', as: 'one', of3: { 2: 'Two', 3: 'Three' }, t: 'How many lines', find: 'subtitles', number: true, help: () => 'More of them stay up longer.' },
   ]],
   ['Sounds and my voice', 'ear', 'hear', [
-    { k: 'flash', as: 'switch', t: 'Light for what has a sound', find: 'flash visual alerts deaf timer', help: 'The edge of the screen lights up when a timer rings, when I ask something and when something goes wrong.', try: ['flash', 'Show me'] },
-    { k: 'signalSounds', as: 'switch', t: 'Sounds for what you’d have to see', find: 'audio cues blind', help: 'Five short ones: I have heard you, I ask, I’m done, it went wrong, the microphone is off.', try: ['signal', 'Play one'] },
+    { k: 'flash', as: 'switch', t: 'Light for what has a sound', find: 'flash visual alerts deaf timer', help: 'The edge of the screen lights up for timers, questions and trouble.', try: ['flash', 'Show me'] },
+    { k: 'signalSounds', as: 'switch', t: 'Sounds for what you’d have to see', find: 'audio cues blind', help: 'Short ones for heard, asking, done, trouble and microphone off.', try: ['signal', 'Play one'] },
     { k: 'voiceSpeed', as: 'range', min: 0.7, max: 1.5, step: 0.05, t: 'How fast I speak', find: 'speed slower faster voice pace', help: (v) => (v < 0.9 ? 'Slowly' : v < 1.05 ? 'A little slower than usual' : v < 1.2 ? 'My usual pace' : v < 1.35 ? 'Quickly' : 'Very quickly'), try: ['hear', 'Hear me'] },
     { k: 'voiceVolume', as: 'range', min: 0.3, max: 1.5, step: 0.05, t: 'How loud I am', find: 'volume louder quieter voice', help: (v) => `${Math.round(v * 100)} percent. The rest of your PC stays as it is.` },
   ]],
