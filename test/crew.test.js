@@ -236,3 +236,11 @@ test('he makes room by himself when they stay at the mouse, and does not come ba
   await until(() => r.requests.length > n);
   assert.equal(r.crew.canMove(), false, 'it is not sent to and fro');
 });
+
+test('the page of an editor behind the others can be written in, though the keyboard is elsewhere', () => {
+  const { sort } = require('../src/main/outline'), page = { type: 50030, name: 'Text Editor', x: 200, y: 200, w: 380, h: 300, value: 'Milk' };
+  assert.equal(sort([{ ...page }]).items.length, 0);
+  assert.deepEqual(sort([{ ...page, focused: true }]).items.map((i) => i.value), [undefined]);
+  assert.deepEqual(sort([{ ...page }], { docs: true }).items.map((i) => i.value), ['Milk']);
+  assert.match(require('../src/main/crew/view').write(sort([{ ...page }], { docs: true }), { of: () => 1, things: new Map() }, 0)[0].text, /^\[1 field\] Text Editor: “Milk”/);
+});

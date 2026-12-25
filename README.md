@@ -63,6 +63,18 @@ Say "switch to natural conversation", or choose it under Voice in Settings. Then
 
 It costs 5¢ a minute while the line is open, pauses included, on top of the rest. The line opens when you begin to talk with him, not for orders like "open Chrome", and closes by itself after six quiet seconds, or three while he works. A daily limit, $1 unless you change it, is about 20 minutes: he tells you when it runs low, and then goes back to the usual way. It is off until you choose it, and your OpenAI account must have access to the live voice.
 
+### Several jobs while you keep working
+
+You need only one monitor for this. Bob splits a wish into jobs and does up to four of them side by side (you can set one to six), and the mouse and keyboard stay with you.
+
+- **One sentence, several jobs:** "while I work, find three hotels in Rome, put them in a sheet and tidy my downloads". What needs the result of another job waits for it and is given it.
+- **Behind your windows:** he fills in fields, presses buttons and picks from lists in other programs from the inside, without bringing them to the front. Files, folders and Office documents he does without any window, and websites in a browser of his own. If a program pushes a window to the front, he puts it behind yours again.
+- **Take your mouse whenever you like.** If he has it for a job and you go on using it, he finishes that job behind your windows. "Let me use my computer" does it at once. You can switch this off with "Make room for you" in Settings.
+- **The Workshop** in Bob's window shows every job as it goes on: a live picture of the window he is in, with Bob at the place where he presses and types, the letter as he writes it, and which job waits for which. There you can pause, stop, reorder, answer a question, or tell a job something: "only four stars, please".
+- **By voice:** "pause the hotel job", "tell the hotel job to only look at four stars", "do the sheet first", "show me what you're doing", "you can have the mouse".
+
+Some things can't be done from the inside: drawing, dragging, games, and programs that show nothing of themselves to Windows. These jobs wait until you take a break, or until you press "Do it now". Sending, buying and deleting are asked about as always, and he never types passwords.
+
 ### Monitors, windows and tabs
 
 None of this needs the model or drags anything with the mouse.
@@ -177,7 +189,7 @@ He does what takes one or two clicks straight away, and does not keep looking ar
 Bob plans before he starts: a short list of stages, which he ticks off. He writes a whole known route at once, across several screens, and checks at each one that the right screen has come up. If it hasn't, he stops there and looks again.
 
 - **The same thing many times.** "Rename these 20 files", "add these rows", "delete every second line": he works that out once and your PC does the rounds, with a look after each, "4 of 20" on the bar, and a pause at the first surprise.
-- **Several things at once.** Say "and when you're done, write to Ana" and it waits in line. Looking things up runs in the background, at most two at a time, while his hands stay on the main job. Your list of jobs is in the bar, where you can drop any of them.
+- **Several things at once.** Say "and when you're done, write to Ana" and it waits in line. Looking things up runs in the background while his hands stay on the main job. Your list of jobs is in the bar, where you can drop any of them; click one to watch it in the Workshop.
 - **He remembers what worked.** A job that went well twice can run again without the model, if nothing in it is risky. Only your own words, program names and keys are kept, on your PC. "Forget what you learned" deletes them.
 - **Hits what he aims at:** a position that is a little beside a small button is put right by what Windows says is there, and the pointer is checked once more before it goes down. "Press close" takes the dialog, message or banner on top, or else the window, and never the X of one of your tabs. A window is asked to close rather than clicked on its tiny X, and he looks whether it is gone before he says so. If it asks about unsaved work, he leaves that to you.
 - When a click changes nothing, he is told so, thinks harder and tries another route. When a button is missing he takes the other way he had in mind, and with twenty orders he leaves out the one that is locked and tells you so. He closes cookie boxes, sign-in offers and pop-ups by the button that says no. He never signs in for you.
@@ -264,6 +276,7 @@ npm run dist     # builds the installer, on Windows
 | `src/main/way.js`, `lessons.js` | Getting past surprises, and what he learned about a program |
 | `src/main/guides.js` | What he knows about each program |
 | `src/main/packs`, `src/main/parts` | Abilities that plug in: commands for the model, and parts with a window of their own |
+| `src/main/crew/`, `src/main/parts/crew.js`, `src/renderer/home/crew.js` | Several jobs behind the user's windows, splitting a wish, making room for the user, the Workshop |
 | `src/main/jobs.js`, `routines.js`, `src/main/packs/repeat.js`, `look-ahead.js` | Jobs in line and side by side, routes he remembers, repeating, thinking ahead |
 | `src/main/tasks`, `src/renderer/tasks.js` | The task list, its times and its window |
 | `src/main/drawing`, `src/renderer/canvas.js` | Lays out diagrams and charts, and the board they are on |

@@ -209,7 +209,7 @@ function detail(el) {
   if (readInt(el, CACHED.HasFocus)) r.focused = true;
   if (readInt(el, CACHED.IsPassword)) r.password = true;
   if (!readInt(el, CACHED.IsEnabled)) r.off = true;
-  if (VALUED.has(type) && !r.password) r.value = String(property(el, VALUE) ?? '').slice(0, 300);
+  if ((VALUED.has(type) || type === DOCUMENT) && !r.password) r.value = String(property(el, VALUE) ?? '').slice(0, 300);
   if (type === 50015) r.value = String(Math.round((property(el, RANGE) ?? 0) * 100) / 100);
   if (TOGGLES.has(type)) r.toggle = property(el, TOGGLE) ?? 2;
   if (OPENS.has(type)) r.open = property(el, OPEN) ?? 3;

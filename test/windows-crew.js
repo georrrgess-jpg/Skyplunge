@@ -68,7 +68,7 @@ module.exports = async ({ app, socket, agent, talk, wake, parts, input, eyes, se
     { re: /The job: Fill in the first order/, says: ['use First order', (t) => `fill ${numbered(t, 'Name')} Ada Lovelace\nfill ${numbered(t, 'Town')} London\nchoose ${numbered(t, 'Express')} on\nclick ${numbered(t, 'Keep')}`, 'done The first order is kept.'] },
     { re: /The job: Fill in the second order/, says: ['use Second order', (t) => `fill ${numbered(t, 'Name')} Alan Turing\nfill ${numbered(t, 'Town')} Wilmslow\nclick ${numbered(t, 'Keep')}`, 'wait kept', 'done The second order is kept.'] },
     { re: /The job: Rename the photos/, says: [() => `disk rename ${dir}\\*.jpg => Beach {nn}`, () => `disk list ${dir}`, 'done Twelve photos are renamed.'] },
-    { re: /The job: Write the shopping list/, says: ['open Notepad', (t) => `fill ${/\[(\d+) field\]/.exec(t)?.[1] || /\[(\d+)/.exec(t)?.[1] || 1} Milk\\nBread\\nPears`, 'read', 'done The list is in Notepad.'] },
+    { re: /The job: Write the shopping list/, says: ['open Notepad', (t) => `fill ${/\[(\d+) field\]/.exec(t)?.[1] || 99} Milk\\nBread\\nPears`, 'read', 'done The list is in Notepad.'] },
     { re: /The job: fill in the third order/i, says: ['use Third order', (t) => `fill ${numbered(t, 'Name')} Grace Hopper\nfill ${numbered(t, 'Town')} New York\nclick ${numbered(t, 'Keep')}`, 'done The third order is kept.'] },
   ].map((j) => ({ ...j, at: 0 }));
   const PLAN = `1 pc | First order | Fill in the first order for Ada Lovelace in London, express
@@ -188,7 +188,7 @@ module.exports = async ({ app, socket, agent, talk, wake, parts, input, eyes, se
     check('the photos are renamed', fs.readdirSync(dir).filter((f) => /^Beach \d\d\.jpg$/.test(f)).length === 12, fs.readdirSync(dir).join(', ').slice(0, 160));
     const pad = find(/Notepad/i), read = pad ? await parts.crew.desk().text(pad.id) : '';
     check('Notepad is open behind their window', !!pad, pad?.title);
-    if (read) check('with the list in it', /Milk\s+Bread\s+Pears/.test(read), read);
+    check('with the list in it', /Milk\s+Bread\s+Pears/.test(read), JSON.stringify(read).slice(0, 120));
 
     // --- and they did not notice a thing ---
     const text = fs.readFileSync(theirs, 'utf8'), theirsNow = text.slice(-typed.length);

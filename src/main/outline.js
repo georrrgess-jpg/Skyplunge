@@ -83,9 +83,10 @@ function stateOf(r) {
 /**
  * Turns what the worker found into a list of things to press or type in.
  * @param box the window: { x, y, width, height, scale }, x and y being its corner
+ * @param docs also what can be written in though the keyboard is elsewhere: for work in a window behind the others
  * @returns { items, headings, notes } where an item's x and y are its middle, in physical pixels
  */
-function sort(raw, { box = null, browser = false, max = 120 } = {}) {
+function sort(raw, { box = null, browser = false, max = 120, docs = false } = {}) {
   const scale = box?.scale || 1;
   const all = raw.map((r) => (r.front ? r : clip(r, box))).filter(Boolean).map((r) => ({ ...r, name: tidyName(r.name) }));
   const page = browser && all.filter((r) => r.type === PAGE && !r.front).sort((a, b) => area(b) - area(a))[0];
@@ -100,7 +101,8 @@ function sort(raw, { box = null, browser = false, max = 120 } = {}) {
     }
     if (r.off && r.name && !r.dialog && r.type !== WINDOW && r.type !== PAGE) grey.push(r);
     if (r.off || r.dialog || r.type === WINDOW) continue;
-    if (r.type === PAGE && (browser || !r.focused)) continue;
+    if (r.type === PAGE && (browser || !(r.focused || docs))) continue;
+    if (r.type === PAGE && !docs) delete r.value;
     if (r.type !== PAGE && (!PLAIN.has(r.type) || r.presses)) spots.push(r); // with or without a name, for aiming
     if (!r.name && !FIELDS.has(r.type)) continue;
     if (isCaption(r, box, scale)) {

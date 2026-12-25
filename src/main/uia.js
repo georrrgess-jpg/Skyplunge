@@ -193,7 +193,7 @@ class Uia {
     const rest = Date.now() - at < 800 ? 0 : this.heavy?.hwnd === hwnd ? Math.min(60000, this.heavy.rest * 2) : REST_MS;
     this.heavy = rest ? { hwnd, rest, until: Date.now() + rest } : null;
     if (!Array.isArray(raw)) return null;
-    const outline = new Outline(raw, { hwnd, at, box, browser, max, onShown: (o) => (this.numbered = o) });
+    const outline = new Outline(raw, { hwnd, at, box, browser, max, docs: all, onShown: (o) => (this.numbered = o) });
     // A browser gets its pages ready for this only once it is asked. Until then there are just its own buttons.
     if (browser && !outline.items.some((r) => !r.frame)) return null;
     if (!(this.seen?.at > at)) this.seen = outline;
