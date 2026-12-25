@@ -89,7 +89,7 @@ function meant(on, t) {
   }
   // --- a time for something
   for (const r of FIND) {
-    if (!(m = r.exec(t))) continue;
+    if (!(m = r.exec(t)) || (/^give/.test(t) && !m[2] && !/\b(?:free|slot|gap)\b/.test(t))) continue; // "give me 5 minutes"
     const got = wanted(m.slice(1).filter(Boolean).join(' for '), on.now());
     // "Find time to clean the garage" says nothing about when; "find a time" alone does.
     if (got) return () => on.suggest(got);
@@ -166,7 +166,7 @@ function change(on, t) {
   m = /^(?:cancel|delete|remove|call off|drop|skip) (?:my |the |our )(.+)$/.exec(t);
   if (m && KIND.test(m[1])) return () => on.cancel(m[1].replace(/ (?:from|on|in) my (?:calendar|schedule)$/, ''));
   // --- a new one
-  m = /^(?:add|put|schedule|enter|write|note) (.+?) (?:in|on|to|into) (?:my |the )?(?:calendar|schedule|diary|agenda)(?: (.+))?$/.exec(t) || /^(?:schedule|add|create|make|set up|plan|book) (?:an? |my |the )?(?:new )?((?:[\w' ]+ )?(?:meeting|appointment|event|call|calendar event|calendar entry)\b.*)$/.exec(t);
+  m = /^(?:add|put|schedule|enter|write|note) (.+?) (?:in|on|to|into) (?:my |the )?(?:calendar|schedule|diary|agenda)(?: (.+))?$/.exec(t) || /^(?:schedule|add|create|make|set up|plan|book) (?:an? |my |the )?(?:new )?((?:(?!(?:that|says?|saying|sentence|line|paragraph|slide|text|words?|rows?|columns?|with|about|to|for|on|in) )[\w']+ ){0,4}(?:meeting|appointment|event|call|calendar event|calendar entry)\b.*)$/.exec(t);
   if (m) return enter(on, `${m[1]}${m[2] ? ` ${m[2]}` : ''}`, /\b(?:calendar|schedule|diary|agenda)\b/.test(t));
   m = /^block (?:off |out )?(.+)$/.exec(t);
   return m && enter(on, m[1].replace(/ (?:in|on) my (?:calendar|schedule)$/, ''), true, true);

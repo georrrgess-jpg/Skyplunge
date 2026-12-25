@@ -154,6 +154,9 @@ test('new events go in, with a word when something is there already', async (t) 
   assert.equal(await w.say('yes'), 'Dentist is on your calendar for today, 3 PM to 4 PM.');
   assert.equal(await w.say('block off Thursday afternoon'), 'Thursday at 12 PM you already have Project kickoff. Add Blocked time anyway?');
   assert.equal(await w.say('book a table for two at seven'), null);
+  assert.equal(await w.say('add a sentence that says the meeting is at five'), null);
+  assert.equal(await w.say('give me 5 minutes'), null);
+  assert.equal(await w.say('do I have time to cook'), null);
 });
 
 test('who waits for an answer: people who ask something and got none', async (t) => {
