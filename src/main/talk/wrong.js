@@ -11,6 +11,7 @@ const { keyFor } = require('../browsers');
 const FRESH_MS = 2 * 60e3; // so long "wrong one" is about what he has just done
 const NO_MS = 20e3; // and a bare "no"
 const INSTEAD = /^(?:no+[\s,.]+)?(?:i (?:said|meant)[\s,]+)?not (?:the |my )?([\p{L}\d][\p{L}\d' ]{1,29}?)[\s,.]*[,.](?: but| i (?:said|meant)| it'?s)*(?: the| my)? ([\p{L}\d][^,.]{1,40})$/iu;
+const SURE = /^(?:are you (?:really |quite |absolutely |very )?(?:sure|certain)(?: about (?:that|this|it))?|(?:is )?(?:that|it) (?:really )?(?:right|correct|true)|sure|really)$/i; // after an exact answer
 const REPLY_MS = 90e3;
 
 const START = /^(?:(?:no+|nope|nah|hey|oh|oops|whoops|ugh|bob|but|sorry|wait|hang on|um+|uh+)[\s,.!]+)*/i;
@@ -86,6 +87,11 @@ class Wrong {
     return /^(?:Volume|Brightness|Next|Previous|New|Back)\b/.test(what) ? `${heard}: ${what.charAt(0).toLowerCase()}${what.slice(1)}.` : `${heard} and ${what.charAt(0).toLowerCase()}${what.slice(1)}.`;
   }
 
+  /** A sum or a date is not a matter of opinion, so what he heard is what may be wrong. */
+  exactly({ exact, sum }) {
+    return `${sum ? 'I worked it out on this PC' : 'That is what this PC says'}: ${exact.replace(/[.\s]+$/, '').replace(/^It’s\b/, 'it’s')}.`;
+  }
+
   /** @param kind 'ask' when anything may follow, 'say' for a yes or no that Session keeps as an offer */
   say(text, line, kind) {
     const { talk } = this; // no request of its own, or "it" would no longer be what they have just made
@@ -120,6 +126,7 @@ class Wrong {
     if (!did || agent.running || talk.asked || talk.jobs.paused || did.request !== talk.request || now - did.at > FRESH_MS) return null;
     const no = !t && /^\W*no+\W*$/i.test(text.replace(/(?:no+|bob)[\s,.!]+(?=no)/gi, '')); // nothing but "no"
     if (no && now - did.at > NO_MS) return null;
+    if (did.exact && SURE.test(t)) return this.say(text, `Yes. ${this.exactly(did)}`, 'say');
     // "Not YouTube, Spotify"
     const [, not, but] = (did.how === 'instant' && INSTEAD.exec(straight(text).replace(/[.!?\s]+$/, ''))) || [], where = not ? straight(did.text).toLowerCase().indexOf(not.toLowerCase()) : -1;
     if (where >= 0) {
@@ -141,7 +148,11 @@ class Wrong {
       if (did.how === 'instant') agent.note(`Bob had heard “${did.text.slice(0, 160)}” and did this on the spot: ${did.notes.join('; ')}. They say that it was wrong`);
       return null;
     }
-    if (did.how === 'chat') return { answer: true };
+    if (did.how === 'chat' && !did.exact) return { answer: true };
+    if (did.exact) {
+      this.open = { did, at: now };
+      return this.say(text, `${this.tale(did).slice(0, -1)}. ${this.exactly(did)} What did you mean?`, 'ask');
+    }
     const back = unasked && (reverse(did.step) || (did.how === 'said' && talk.knows('undo that') && { request: 'undo that', question: 'Should I take it back?' }));
     if (back && talk.knows(back.request)) {
       agent.offered = { question: back.question, request: back.request, at: now };

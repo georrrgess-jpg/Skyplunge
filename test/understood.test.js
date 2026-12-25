@@ -314,6 +314,19 @@ test('what he did on a day is told from his own history, not guessed', async (t)
   assert.ok(!out.some(byModel));
 });
 
+test('a doubt about an exact answer: he says what he had heard, and what it makes', async (t) => {
+  for (const [ask, then, line] of [
+    ['what’s 12 times 14', 'that’s wrong', 'I heard “what\'s 12 times 14”. I worked it out on this PC: 168. What did you mean?'], ['what’s 12 times 14', 'are you sure?', 'Yes. I worked it out on this PC: 168.'],
+    ['what’s 12 times 14', 'I meant 15', '180.'], ['what’s 12 times 14', 'no, 13 times 14', '182.'],
+  ]) {
+    const { lines, out } = await said(t, [ask, then]);
+    assert.equal(lines[1], line, then);
+    assert.ok(!out.some(byModel));
+  }
+  const { lines } = await said(t, ['what’s 12 times 14', 'that’s not right', '12 times 40']);
+  assert.equal(lines[2], '480.');
+});
+
 test('two alarms, two timers and the week are exact, and cost nothing', async (t) => {
   const { facts } = require('../src/main/facts'), now = new Date(2026, 11, 25, 14, 20);
   const asked = (q) => facts(q, { now })?.answer;

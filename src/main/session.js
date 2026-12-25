@@ -861,7 +861,7 @@ class Session extends EventEmitter {
     if (ready) {
       if (ready !== chat) this.answered = { text, answer: ready.answer, kind: sum && ready === sum ? 'sum' : 'fact', at: now, request: this.request };
       this.say(text, ready, { stock: !!chat, aside });
-      if (ready !== chat && !aside) this.wrong.after({ how: 'chat', text });
+      if (ready !== chat && !aside) this.wrong.after({ how: 'chat', text, spoken, exact: ready.answer, sum: ready === sum });
       return true;
     }
     const sky = this.weather && weatherQuestion(text, { forBob });
