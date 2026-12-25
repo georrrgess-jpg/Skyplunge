@@ -20,6 +20,11 @@ class El {
   get childNodes() { return this.kids; }
   get firstChild() { return this.kids[0] ?? null; }
   get lastChild() { return this.kids.at(-1) ?? null; }
+  get parentElement() { return this.parent; }
+  get firstElementChild() { return this.children[0] ?? null; }
+  get nextElementSibling() { const all = this.parent?.children || []; return all[all.indexOf(this) + 1] ?? null; }
+  get previousElementSibling() { const all = this.parent?.children || []; return all[all.indexOf(this) - 1] ?? null; }
+  insertBefore(k, at) { if (k.parent) k.remove(); k.parent = this; this.kids.splice(at ? this.kids.indexOf(at) : this.kids.length, 0, k); return k; }
   get previousSibling() { const { kids } = this.parent; return kids[kids.indexOf(this) - 1] ?? null; }
   get isConnected() { return true; }
   get textContent() { return this.kids.map((k) => (k instanceof El ? k.textContent : k)).join(''); }

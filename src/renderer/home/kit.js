@@ -4,7 +4,8 @@ import { lasts } from '../ease.js';
 import { say as tell } from '../live.js';
 import { ICONS } from '../icons.js';
 
-export { arrive, glide, leave, marker, swap } from '../motion.js';
+export { arrive, glide, leave, marker, play, swap } from '../motion.js';
+export { calm } from '../ease.js';
 export { tell };
 
 /** h('button', { class: 'btn', onclick }, 'Save') */
@@ -50,12 +51,27 @@ export async function busy(button, work) {
     button.removeAttribute('aria-busy');
   }
 }
-export const group = (title, ...children) => h('section', { class: 'group' }, title && h('h2', {}, title), h('div', { class: 'card' }, ...children));
+export const group = (title, ...children) => {
+  const all = children.flat().filter(Boolean), many = all.length > 1 && all.every((x) => /(?:^| )row(?: |$)/.test(x.className || ''));
+  if (many) all.forEach((x) => x.setAttribute('role', 'listitem')); // so that it can be told how many there are
+  return h('section', { class: 'group' }, title && h('h2', {}, title), h('div', { class: 'card', role: many ? 'list' : null }, ...all));
+};
 /** What is only to be read: side by side and without a sheet, so that it does not look like something to set. @param list [[icon, title, text]] */
 export const notes = (title, list) => h('section', { class: 'group notes' }, title && h('h2', {}, title), h('div', {}, ...list.filter(Boolean).map(([sign, name, text]) => h('div', {}, sign, h('div', {}, h('b', {}, name), h('p', {}, text))))));
-/** @param row { mark: icon, title, sub, acts: [elements] } */
-export const row = ({ mark, title, sub, acts = [] }) => h('div', { class: 'row' }, mark && h('span', { class: 'mark' }, mark), h('div', { class: 'grow' }, h('div', { class: 'title' }, title), sub && h('div', { class: 'sub' }, sub)), h('div', { class: 'acts' }, ...acts));
+/** @param row { time: words, mark: icon, title, sub, acts: [elements] } */
+export function row({ time, mark, title, sub, acts = [] }) {
+  const el = h('div', { class: 'row' }, time && h('time', {}, time), mark && h('span', { class: 'mark' }, mark), h('div', { class: 'grow' }, h('div', { class: 'title' }, title), sub && h('div', { class: 'sub' }, sub)), h('div', { class: 'acts' }, ...acts));
+  for (const b of el.lastChild.querySelectorAll('button')) named(b, el);
+  return el;
+}
+/** By ear, "Forget" eight times over says nothing: each is called by its row as well, "Forget: My sister is Anna". */
+function named(b, at) {
+  const title = at?.querySelector('.title')?.textContent.trim(), text = b.textContent.trim();
+  if (title && text && !b.getAttribute('aria-label')) b.setAttribute('aria-label', `${text}: ${title}`);
+}
 export const button = (text, onclick, kind = '') => h('button', { class: `btn ${kind}`.trim(), onclick }, text);
+/** A button that a key presses while its row has the keyboard: "Enter", "Delete", "F2". See rows(). */
+export const keyed = (key, b) => (b.setAttribute('aria-keyshortcuts', key), b);
 /** Nothing here yet: what would be, and what to do about it.
  *  @param more { mark: icon, act: button, ghost: [[icon, text]] for a shadow of the real rows, says: [say(...)] up to three examples } */
 export const empty = (title, text, { mark, act, ghost, says } = {}) => h('div', { class: 'empty' },
@@ -76,37 +92,97 @@ export function trouble({ what, means = 'Nothing is lost.', again, acts: more = 
 /** Rows that are on their way, for what takes longer than a moment. They stand still. */
 export const bones = (n = 4) => h('div', { class: 'bones', 'aria-hidden': 'true' }, ...Array.from({ length: n }, () => h('div', {}, h('i', {}), h('i', {}), h('i', {}))));
 
-const kept = new WeakMap();
+const FIELDS = 'button, input, select, textarea, summary, a[href]';
+const kept = new WeakMap(), nones = new WeakMap();
+/** What stands in a list of which nothing is left. */
+const bare = (box) => box && !box.children.length && nones.has(box) && (box.removeAttribute('role'), box.append(nones.get(box)()));
 /** Rows that stay the same elements for as long as they are there: they slide to new places, a new one comes in, and the
  *  keyboard stays where it was. Only what has changed is drawn again.
- *  @param key (item) => something that is its own  @param draw (item) => element  @returns the elements by their keys */
-export function list(box, items, key, draw) {
+ *  @param key (item) => something that is its own  @param draw (item) => element  @param none () => what stands there when nothing is left  @returns the elements by their keys */
+export function list(box, items, key, draw, none) {
+  if (none) nones.set(box, none);
   const was = kept.get(box) || new Map(), next = new Map(), first = !kept.has(box), active = document.activeElement;
-  const at = [...was.values()].findIndex((r) => r.el.contains(active)), nth = at < 0 ? -1 : [...[...was.values()][at].el.querySelectorAll('button, input, select, textarea')].indexOf(active);
+  const at = [...was.values()].findIndex((r) => r.el.contains(active)), nth = at < 0 ? -1 : [...[...was.values()][at].el.querySelectorAll(FIELDS)].indexOf(active);
   for (const x of items) {
     const id = key(x), sig = JSON.stringify(x), old = was.get(id);
     next.set(id, old?.sig === sig ? old : { sig, el: draw(x), fresh: !old && !first });
   }
+  /** Only what is out of place is moved, so the keyboard stays where it is; a line with the way back (undone) keeps its place. */
   const put = () => {
-    box.replaceChildren(...[...next.values()].map((r) => r.el));
+    const want = [...next.values()].map((r) => r.el);
+    for (const el of [...box.children]) if (!want.includes(el) && !el.classList.contains('undone')) el.remove();
+    let here = box.firstElementChild;
+    for (const el of want) {
+      while (here?.classList.contains('undone')) here = here.nextElementSibling;
+      if (here === el) here = el.nextElementSibling;
+      else box.insertBefore(el, here || null);
+      el.getAttribute('role') || el.setAttribute('role', 'listitem');
+    }
     box.setAttribute('role', 'list');
-    for (const r of next.values()) r.el.getAttribute('role') || r.el.setAttribute('role', 'listitem');
+    bare(box);
   };
   if (first) put();
   else glide(box, put);
+  rows(box);
   for (const r of next.values()) if (r.fresh) r.el.classList.add('fresh-row'), (r.fresh = false);
   kept.set(box, next);
   // Whoever was on a row that is gone goes on with the one that took its place.
   if (at >= 0 && !box.contains(document.activeElement)) {
-    const to = [...next.values()][Math.min(at, next.size - 1)]?.el;
-    (to?.querySelectorAll('button, input, select, textarea')[Math.max(0, nth)] || to?.querySelector('button, input') || box.closest('#page')?.querySelector('h1'))?.focus({ preventScroll: true });
+    const to = (next.get([...was.keys()][at]) || [...next.values()][Math.min(at, next.size - 1)])?.el;
+    ((nth < 0 ? to : to?.querySelectorAll(FIELDS)[nth]) || to?.querySelector(FIELDS) || box.closest('#page')?.querySelector('h1'))?.focus({ preventScroll: true });
   }
   return new Map([...next].map(([id, r]) => [id, r.el]));
 }
-/** In the place of a row that was taken away: what went, and the way back. It goes by itself once nobody is at it. */
+const moved = new WeakMap(); // box -> which rows it has
+/** One stop of the Tab key for a whole list, however long: up and down go from row to row, Home and End to its ends, Tab into
+ *  what the row has to press, and Enter, Delete and F2 press what is keyed() so. Call it again after rows have changed.
+ *  @param sel which children are rows, when they lie deeper */
+export function rows(box, sel = ':scope > :not(.undone)') {
+  const all = () => [...box.querySelectorAll(sel)].filter((r) => !r.hidden);
+  const put = (at) => all().forEach((r) => {
+    r.tabIndex = r === at ? 0 : -1;
+    const title = r.querySelector('.title');
+    if (title && !r.getAttribute('aria-label')) r.setAttribute('aria-label', title.textContent);
+    for (const f of r.querySelectorAll(FIELDS)) if (f.getAttribute('role') !== 'radio') f.tabIndex = r === at ? 0 : -1;
+  });
+  const list = all(), here = list.find((r) => r.contains(document.activeElement)) || list.find((r) => r.tabIndex === 0) || list[0];
+  if (here) put(here);
+  if (moved.has(box)) return;
+  moved.set(box, sel);
+  box.addEventListener('focusin', (e) => {
+    const r = all().find((x) => x.contains(e.target));
+    if (r && r.tabIndex !== 0) put(r);
+  });
+  box.addEventListener('keydown', (e) => {
+    const have = all(), i = have.findIndex((r) => r.contains(e.target)), typing = /^(?:INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName);
+    if (i < 0 || typing || e.ctrlKey || e.altKey || e.metaKey) return;
+    const to = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: have.length - 1 }[e.key];
+    if (to !== undefined && e.target.getAttribute('role') !== 'radio') {
+      if (!have[to]) return;
+      e.preventDefault();
+      put(have[to]);
+      have[to].focus();
+      return have[to].scrollIntoView({ block: 'nearest' });
+    }
+    const b = [...have[i].querySelectorAll('[aria-keyshortcuts]')].find((x) => x.getAttribute('aria-keyshortcuts').split(' ').includes(e.key));
+    if (!b || b.disabled || (e.key === 'Enter' && e.target !== have[i])) return; // on a button, Enter presses that button
+    e.preventDefault();
+    b.click();
+  });
+}
+let newest = null;
+/** In the place of a row that was taken away: what went, and the way back. It goes by itself once nobody is at it.
+ *  @param back brings it back; false when that did not work */
 export function undone(row, text, back, { ms = 8000 } = {}) {
-  const undo = button('Undo', () => busy(undo, back)), line = h('div', { class: 'undone' }, h('span', {}, text), undo);
+  const undo = button('Undo', async () => {
+    if ((await busy(undo, back)) === false) return;
+    const next = line.nextElementSibling || line.previousElementSibling, box = line.parentElement;
+    line.remove(); // the row is there again
+    (box?.querySelector('.fresh-row') || next)?.focus?.({ preventScroll: true });
+  }), line = h('div', { class: 'undone' }, h('span', {}, text), undo);
   const held = row.contains(document.activeElement);
+  newest?.remove(); // what keeps the last thing deleted keeps only that one
+  newest = line;
   row.replaceWith(line);
   arrive(line, { y: 0 });
   tell(text);
@@ -114,7 +190,8 @@ export function undone(row, text, back, { ms = 8000 } = {}) {
   const go = () => {
     if (!line.isConnected) return;
     if (line.matches(':hover') || line.contains(document.activeElement)) return void setTimeout(go, 1500);
-    leave(line, () => glide(line.parentElement || line, () => line.remove()));
+    const box = line.parentElement;
+    leave(line, () => glide(box || line, () => (line.remove(), bare(box))));
   };
   if (lasts(ms) !== Infinity) setTimeout(go, lasts(ms));
   return line;
@@ -195,6 +272,8 @@ export function meter(label, part = 0) {
   el.set(part);
   return el;
 }
+/** Two pages that belong together, below the head of either. @param all [[page, title]]  @param here the page this is  @param go as the page got it */
+export const tabs = (label, all, here, go) => h('nav', { class: 'seg tabs', 'aria-label': label }, ...all.map(([page, title]) => h('button', { 'aria-current': page === here ? 'page' : null, onclick: () => page !== here && go(page) }, title)));
 /** One of a few. @param choices [[value, text]] */
 export function seg(label, choices, value, fn) {
   const box = h('div', { class: 'seg', role: 'radiogroup', 'aria-label': label });
@@ -220,13 +299,15 @@ export const tile = ({ mark, title, text, act, onhide }) => h('div', { class: 't
 /** How far a job with stages has come. @param plan { steps, at } */
 export const path = ({ steps: all, at }) => h('div', { class: 'path', role: 'img', 'aria-label': `Step ${at} of ${all.length}` }, ...all.map((_, i) => h('i', { class: i + 1 < at ? 'on' : i + 1 === at ? 'at' : '' })));
 
-/** Columns from one line up, for a few numbers in a row. The last one is now. @param list [{ name, long, value, text }] */
+/** Columns from one line up, for a few numbers in a row. The last one is now.
+ *  @param list [{ name, long, value, text, run }]: with run, a column is a button that leads to what it counts */
 export function columns(label, list) {
-  const most = Math.max(...list.map((x) => x.value)), top = list.findLastIndex((x) => x.value === most);
-  return h('div', { class: 'cols', role: 'img', 'aria-label': `${label}: ${list.map((x) => `${x.long} ${x.text}`).join(', ')}` }, ...list.map((x, i) => {
+  const most = Math.max(...list.map((x) => x.value)), top = list.findLastIndex((x) => x.value === most), press = list.some((x) => x.run);
+  return h('div', { class: 'cols', role: press ? 'group' : 'img', 'aria-label': press ? label : `${label}: ${list.map((x) => `${x.long} ${x.text}`).join(', ')}` }, ...list.map((x, i) => {
     const bar = h('i', { class: x.value > 0 ? '' : 'none' });
     bar.style.height = `${x.value > 0 ? Math.max(6, (x.value / most) * 100) : 0}%`;
-    return h('div', { class: `col${i === list.length - 1 ? ' now' : ''}${i === top && x.value > 0 ? ' top' : ''}` }, h('div', { class: 'track' }, bar, h('b', {}, x.text)), h('span', {}, x.name));
+    const inside = [h('div', { class: 'track' }, bar, h('b', {}, x.text)), h('span', {}, x.name)], name = `col${i === list.length - 1 ? ' now' : ''}${i === top && x.value > 0 ? ' top' : ''}`;
+    return press ? h('button', { class: name, disabled: !x.value, 'aria-label': `${x.long}: ${x.text}`, onclick: x.run }, ...inside) : h('div', { class: name }, ...inside);
   }));
 }
 
@@ -248,6 +329,7 @@ export function sure(text, ask, yes, fn, { kind = 'danger', no = 'Keep it' } = {
     sub?.replaceChildren(...was);
     sub = null;
     const b = button(text, asks, kind);
+    named(b, box.closest('.row'));
     box.replaceChildren(b);
     if (focus) b.focus();
   };
