@@ -6,8 +6,8 @@ const { demands, together, check, locate, items, lines, paragraphs, sentences, c
 const { editsIn, apply, differences, likeness } = require('./mistakes');
 const { undressed } = require('./writer');
 
-const PIECE = 3200; // letters; a longer text goes in parts of this size, so that it takes no longer than one of them
-const LONG = 5200;
+const PIECE = 2400; // letters; a longer text goes in parts of this size, so that it takes no longer than one of them
+const LONG = 4000;
 const SIDE_BY_SIDE = 6;
 /** These are about the text as a whole and mean nothing for a part of it. */
 const WHOLE = /\b(?:title|headline|subject|slogan|tagline|e-?mail|mail|letter|post|tweet|memo|poem|haiku|song|rap|story|summar\w+|sum up|gist|table|outline|agenda|minutes|faqs?|one-?liner|caption|speech|script|greeting|sign-?off|order|structure|rearrange|bullets?|points|list|half|introduction|conclusion|call to action)\b/i;

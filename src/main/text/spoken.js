@@ -41,7 +41,7 @@ function english(t) {
     .replace(/(\d)\s?(km\/h|mph|km|cm|mm|kg|mg|ml|kWh|GB|MB|TB|KB|GHz|hrs?|mins?|secs?|lbs?|oz|sqft|ft|°C|°F|°)(?![\p{L}\d])/gu, (all, d, u, at, whole) => `${d} ${d === '1' && !/[\d.,]1$/.test(whole.slice(0, at + 1)) ? singular(UNITS[u]) : UNITS[u]}`)
     .replace(/(?<![\d/])(\d+ )?([1-3]\/[234]|[½⅓⅔¼¾])(?![\d/])/g, (all, n, f) => (NTHS[f] ? `${n ? `${n.trim()} and ` : ''}${NTHS[f]}` : all))
     .replace(/(\d)\s?[–—-]\s?([$€£]?\d)(?![\d-]*-\d)/g, (all, a, b, at, whole) => (/\d-\d+$/.test(whole.slice(0, at + 1)) || /^\d*-\d/.test(whole.slice(at + all.length)) ? all : `${a} to ${b}`)) // 10-12, but not a phone number
-    .replace(/(^|[\s(])#(\d)/g, '$1number $2').replace(/(\d)\s?%/g, '$1 percent').replace(/(\w)\s?&\s?(?=\w)/g, '$1 and ').replace(/(\d)\s?[x×]\s?(\d)/g, '$1 by $2')
+    .replace(/(^|[\s(])#(\d)/g, '$1number $2').replace(/(\d)\s?%/g, '$1 percent').replace(/(\w)\s*&\s*(?=\w)/g, '$1 and ').replace(/(\d)\s?[x×]\s?(\d)/g, '$1 by $2')
     .replace(/(\s)[=](?=\s)/g, '$1equals').replace(/(\d\s?)\+(?=\s?\d)/g, '$1 plus ').replace(/(\d)\+(?=\s|$)/g, '$1 or more').replace(/(^|\s)~\s?(?=\d)/g, '$1about ').replace(/≤/g, ' at most ').replace(/≥/g, ' at least ').replace(/(\p{L})\/(?=\p{L}{2})/gu, '$1 or ').replace(/ or or /g, ' or ');
 }
 

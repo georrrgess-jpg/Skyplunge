@@ -106,7 +106,7 @@ function demands(wish, { to = '' } = {}) {
   const most = d.bullets && !d.size && new RegExp(`\\b(?:(${NUMBER}) (?:at most|max(?:imum)?|tops|or (?:less|fewer))|(?:at most|max(?:imum)?|up to|no more than) (${NUMBER}))\\b`, 'i').exec(w);
   if (most) d.size = { unit: 'item', min: 1, max: count(most[1] || most[2]), said: most[0] };
   const rest = d.without ? d.without.reduce((t, x) => t.replace(x, ''), w).replace(/\b(?:without|leave out|take out|remove|drop)\b/gi, '') : w;
-  if ((LOSES.test(d.flat ? rest.replace(/\b(?:bullet\w*|points|without|remove|drop)\b/gi, '') : rest)) || d.size || /half|shorter/.test(d.than)) d.loses = true;
+  if ((LOSES.test(d.flat ? rest.replace(/\b(?:bullet\w*|points|without|remove|drop)\b/gi, '') : rest)) || (d.size && d.size.max < Infinity) || /half|shorter/.test(d.than)) d.loses = true;
   if (FREE.test(w)) d.free = true;
   return d;
 }

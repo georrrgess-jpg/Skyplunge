@@ -3,7 +3,7 @@
 // `understand`: the sentences of corpus/text-bench.json, written down before the rules that take them.
 // `keep`: 60 texts and wishes with the slips that models make, see corpus/text-slips.js: which end up in the document.
 //         It tells whether a slip is caught, not how often the real model makes one.
-// `speed`: a model that begins after 450 ms and writes 25 letters in 50 ms (about 125 tokens a second), ten times as fast here.
+// `speed`: a model that begins after 450 ms and writes 25 letters in 50 ms, about 125 tokens a second. Windows is quicker here than it is.
 const { understand, followUp, onReading } = require('../src/main/text/wishes');
 const { Selected } = require('../src/main/text/selected');
 const { Reader } = require('../src/main/text/reader');
@@ -16,11 +16,11 @@ const { slips, fine, LONG } = require('./corpus/text-slips');
 
 const over = [];
 /** Bob with a program in front that has a text in it, and a model that is `answer(what it was asked, how often) => text`. */
-async function desk({ text, selected = text, answer, first = 0, step = 0, piece = 25 }) {
-  const b = rig({ after: (f) => over.push(f) });
+async function desk({ text, selected = text, answer, times = { copy: 40, sure: 40, landed: 60, back: 5, wake: 1 }, first = 0, step = 0, piece = 25, t = { after: (f) => over.push(f) }, ...about }) {
+  const b = rig(t);
   await b.talk.start({ voice: false });
   b.input.windows = [{ id: 7, title: 'Letter - Notepad', exe: 'notepad', front: true }];
-  const e = editor(b, { text, selected }), asked = [], seen = { at: 0 };
+  const e = editor(b, { text, selected, ...about }), asked = [], seen = { at: 0 };
   b.voice.mode = () => 'off';
   b.agent.socket.create = async (body, { onDelta, signal }) => {
     asked.push(body);
@@ -36,14 +36,16 @@ async function desk({ text, selected = text, answer, first = 0, step = 0, piece 
     const tokens = (t) => Math.ceil(t.length / 4);
     return { usage: { input_tokens: tokens(body.instructions + body.input[0].content[0].text), output_tokens: tokens(said) }, output: [{ type: 'message', content: [{ text: said }] }] };
   };
-  const selection = new Selected({ input: b.input, uia: b.uia, clip: b.agent.clip, clipboard: b.board, agent: b.agent, times: { copy: 40, sure: 40, landed: 60, back: 5, wake: 1 } });
-  const card = { shown: false, now: null, show(a) { this.shown = true; this.now = a; }, hide() { this.shown = false; }, send() {} };
+  const selection = new Selected({ input: b.input, uia: b.uia, clip: b.agent.clip, clipboard: b.board, agent: b.agent, times });
+  const cards = [], card = { shown: false, now: null, show(a) { this.shown = true; cards.push((this.now = a)); }, hide() { this.shown = false; }, send() {} };
   const reader = new Reader({ speaker: b.voice, talk: b.talk, agent: b.agent, settings: b.agent.settings });
   const lane = new Lane({ talk: b.talk, agent: b.agent, selected: selection, writer: new Writer({ socket: b.agent.socket, settings: b.agent.settings }), reader, card, copy: async () => {}, undo: () => null });
+  b.talk.use({ order: 8, match: (x, a) => lane.control(x, a) });
   b.talk.use({ order: 16, match: (x, a) => lane.follow(x, a) });
   b.talk.use({ order: 26, match: (x, a) => lane.begin(x, a) });
   b.talk.on('caption', (c) => c.kind === 'stream' && (seen.at ||= Date.now()));
-  return { ...b, e, asked, card, seen, ask: (t) => b.talk.submit(t, { spoken: true }) };
+  t.after(() => reader.close());
+  return { ...b, e, asked, card, cards, seen, lane, reader, ask: (t) => b.talk.submit(t, { spoken: true }) };
 }
 const wanted = (body) => body.input[0].content[0].text;
 /** The text that was sent, for a model that only marks what it was given. */
@@ -67,9 +69,7 @@ const parts = {
   async keep() {
     let good = 0, twice = 0, same = 0;
     for (const [name, text, wish, first, second, right, how = {}] of slips) {
-      const b = await desk({ text, ...how, answer: (body, n) => (first === null ? given(body).split('\n').map((l) => (l.trim() ? `${l.replace(/[.!]$/, '')} *!` : l)).join('\n') : typeof first === 'object' ? (/=>/.test(body.instructions) ? first.fix : first.all) : n === 1 ? first : second) });
-      if (name.startsWith('nothing')) b.e.text = text;
-      await b.ask(wish);
+      const b = await slip([name, text, wish, first, second, right, how]);
       const ok = right(b.e.text) && !b.card.shown;
       if (ok) good++;
       else if (process.env.WRONG) console.log(`   wrong: ${name}: ${JSON.stringify(b.e.text.slice(0, 160))} ${b.captions.at(-1)}`);
@@ -88,7 +88,7 @@ const parts = {
   },
 
   async speed() {
-    const X = 10, MISTAKES = LONG.replace('everybody who works', 'everybody who work');
+    const MISTAKES = LONG.replace('everybody who works', 'everybody who work');
     const texts = {
       'one sentence, friendlier': ['The lift is broken, so take the stairs today.', 'Make this friendlier'],
       'a paragraph (45 words), friendlier': [LONG, 'Make this friendlier'],
@@ -99,24 +99,34 @@ const parts = {
       'ten pages (4000 words), to capitals': [Array(56).fill(LONG).join('\n\n'), 'Make this all caps'],
     };
     for (const [name, [text, wish]] of Object.entries(texts)) {
-      const b = await desk({ text, first: 450 / X, step: 50 / X, answer: (body) => (/=>/.test(body.instructions) ? 'everybody who work => everybody who works' : given(body).replace(/^The /, 'Our ')) });
+      const b = await desk({ text, times: {}, first: 450, step: 50, answer: (body) => (/=>/.test(body.instructions) ? 'everybody who work => everybody who works' : given(body).replace(/^The /, 'Our ')) });
       const from = Date.now();
       let placed = 0;
       const combo = b.input.combo;
       b.input.combo = async (k, ...rest) => (await combo(k, ...rest), k.join('+') === 'ctrl+v' && (placed = Date.now()));
       await b.ask(wish);
-      const secs = (t) => (t ? `${(((t - from) * X) / 1000).toFixed(1)} s` : 'never');
+      const secs = (t) => (t ? `${((t - from) / 1000).toFixed(1)} s` : 'never');
       const sent = b.asked.reduce((n, body) => n + Math.ceil((body.instructions + wanted(body)).length / 4), 0);
       console.log(`${name}: first word seen after ${secs(b.seen.at)}, in place after ${secs(placed || Date.now())}${placed ? '' : ' (not put there)'}; ${b.asked.length} request${b.asked.length === 1 ? '' : 's'}, ${sent} tokens sent, ${(b.talk.cost * 100).toFixed(3)} cents`);
     }
   },
 };
 
+/** What the document looks like after one of the slips. */
+async function slip([, text, wish, first, second, , how = {}], t) {
+  const b = await desk({ text, t, ...how, answer: (body, n) => (first === null ? given(body).split('\n').map((l) => (l.trim() ? `${l.replace(/[.!]$/, '')} *!` : l)).join('\n') : typeof first === 'object' ? (/=>/.test(body.instructions) ? first.fix : first.all) : n === 1 ? first : second) });
+  await b.ask(wish);
+  return b;
+}
+
 if (require.main === module) {
   const names = process.argv.slice(2);
+  require('../src/main/text/wishes').understand('Make this friendlier'); // the rules get ready once
   (async () => {
     for (const [name, run] of Object.entries(parts)) if (!names.length || names.includes(name)) await run();
     for (const f of over) f();
     process.exit();
   })();
 }
+
+module.exports = { desk, slip, wanted, given };

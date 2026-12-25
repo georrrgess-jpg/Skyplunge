@@ -89,7 +89,7 @@ class Selected {
     if (at.sheet && !write) return null; // a cell is always selected, which says nothing
     const seen = await this.seen(at);
     if (signal?.aborted) return null;
-    if (seen?.password || (await this.uia.focusedIsPassword?.())) return { no: 'password' };
+    if (seen ? seen.password : await this.uia.focusedIsPassword?.()) return { no: 'password' };
     if (seen && (isPrivate(seen.window) || VAULT.test(isBrowser(at.win) ? seen.window || '' : ''))) return { no: 'private' };
     if (/^terminal\b/i.test(seen?.name || '') && at.code) at.terminal = true; // the one inside an editor
     const knows = !!seen?.known && !PAINTED.has(at.app) && !at.sheet;
@@ -99,7 +99,7 @@ class Selected {
     if (!s.text.trim() && knows && !at.code) return null;
     if (!seen && at.code) return null; // the cursor may be in its terminal
     if (s.text.trim() && !write) return s;
-    const copied = await this.copy({ html: write, signal, patience: s.text.trim() ? this.times.sure : this.times.copy });
+    const copied = await this.copy({ html: write, looks: at.app === 'notepad' ? 1 : 2, signal, patience: s.text.trim() ? this.times.sure : this.times.copy });
     if (copied.no) return copied;
     if (this.changed(at.win)) return null;
     const text = plain(copied.text);
@@ -135,7 +135,7 @@ class Selected {
     return WRITES.has(app) ? true : null;
   }
 
-  async copy({ html, signal, patience }) {
+  async copy({ html, looks = 2, signal, patience }) {
     const { clip, input } = this;
     try {
       const text = await clip.take(() => input.combo(['ctrl', 'c']), { patience, signal });
@@ -143,7 +143,7 @@ class Selected {
       if (await clip.isSecret()) return { no: 'private' };
       let rich = '';
       // The formatting can be a moment behind the words.
-      for (let i = 0; html && !rich && i < 2; i++) {
+      for (let i = 0; html && !rich && i < looks; i++) {
         if (i) await sleep(60);
         const [item] = await this.clipboard.read().catch(() => []);
         if (item?.types.includes('text/html')) {
@@ -178,7 +178,7 @@ class Selected {
     if (!s.editable || this.changed(s.win) || signal?.aborted) return false;
     const now = s.told ? await this.ask(s.win.id) : null;
     if (s.told ? !now || now.password || !same(now.text, s.seen) : this.touchedSince(since)) return false;
-    if (signal?.aborted || (await this.uia.focusedIsPassword?.())) return false;
+    if (signal?.aborted || (!now && (await this.uia.focusedIsPassword?.()))) return false; // where Windows tells, it has just said so
     if (!(await this.paste(s, put, signal))) return false;
     if (!s.told || same(put.text, s.seen)) return true;
     // Still selected and still the old words: the program did not take it.
