@@ -43,6 +43,8 @@ const Hand = koffi.proto('int32 __stdcall UiaHand(void *self, void *value)');
 const Do = koffi.proto('int32 __stdcall UiaDo(void *self)');
 const Percent = koffi.proto('int32 __stdcall UiaPercent(void *self, double across, double down)');
 const Shift = koffi.proto('int32 __stdcall UiaShift(void *self, int32 end, int32 unit, int32 by, _Out_ int32 *moved)');
+const Seek = koffi.proto('int32 __stdcall UiaSeek(void *self, void *words, int32 backward, int32 ignoreCase, _Out_ void **found)');
+const Against = koffi.proto('int32 __stdcall UiaAgainst(void *self, int32 end, void *range, int32 itsEnd, _Out_ int32 *off)');
 const Switch = koffi.proto('int32 __stdcall UiaSwitch(void *self, int32 on)');
 const Release = koffi.proto('uint32 __stdcall UiaRelease(void *self)');
 
@@ -61,7 +63,7 @@ const AUTOMATION = { ElementFromHandle: 6, ElementFromPointBuildCache: 11, GetFo
 const REQUEST = { AddProperty: 3, PutTreeFilter: 9, PutMode: 11 };
 const ARRAY = { Length: 3, GetElement: 4 };
 const WALKER = { ParentBuildCache: 9 };
-const TEXT = { Selection: 5, DocumentRange: 7 }, RANGE_OF = { Clone: 3, Attribute: 9, GetText: 12, MoveEnd: 14, Select: 16 }; // IUIAutomationTextPattern, IUIAutomationTextRange
+const TEXT = { Selection: 5, DocumentRange: 7 }, RANGE_OF = { Clone: 3, CompareEnds: 5, FindText: 8, Attribute: 9, GetText: 12, MoveEnd: 14, Select: 16 }; // IUIAutomationTextPattern, IUIAutomationTextRange
 const ELEMENT = { SetFocus: 3, FindAllBuildCache: 8, CurrentPropertyValue: 10, CachedPropertyValue: 12, CurrentPattern: 16, CurrentName: 23 };
 const CACHED = { ControlType: 53, Name: 55, HasFocus: 58, IsEnabled: 60, IsPassword: 67, IsOffscreen: 70, BoundingRectangle: 75 };
 
@@ -637,7 +639,7 @@ function chosen(use) {
         const range = get(list, ARRAY.GetElement, GetElement, i);
         if (range) all.push(range);
       }
-      return all.length ? use(all) : null;
+      return all.length ? use(all, p) : null;
     } finally {
       all.forEach(release);
     }
@@ -692,6 +694,35 @@ function before(text, letters, select) {
     return { same };
   }));
   return at?.found ? at.found.same : null;
+}
+
+/**
+ * Selects words that were selected before, wherever the cursor is by now: only when they stand in the text once.
+ * @returns true, false when they are not there or more than once, or null when the program does not say
+ */
+function again(text, letters) {
+  const bare = (s) => s.replace(/[\s\u200b\ufeff\ufffc]+/g, ''), wanted = bare(text), START_OF = 0, END = 1;
+  const line = text.split(/[\r\n\v]+/).map((l) => l.trim()).find(Boolean)?.slice(0, 200);
+  if (!line) return false;
+  const at = chosen((_, p) => using(get(p, TEXT.DocumentRange, GetObject), (doc) => {
+    const words = SysAllocString(line), one = [null], two = [null], off = [1], moved = [0];
+    try {
+      const seek = method(doc, RANGE_OF.FindText, Seek);
+      if (seek(doc, words, 0, 0, one) !== 0 || !one[0]) return { done: false };
+      // The first one from the end has to be the very same.
+      if (seek(doc, words, 1, 0, two) !== 0 || !two[0] || method(one[0], RANGE_OF.CompareEnds, Against)(one[0], START_OF, two[0], START_OF, off) !== 0 || off[0]) return { done: false };
+      const r = one[0], move = method(r, RANGE_OF.MoveEnd, Shift);
+      for (let i = 0; i < 9; i++) {
+        const short = wanted.length - bare(wordsOf(r, letters * 2 + 400)).length;
+        if (!short || move(r, END, ONE_LETTER, short, moved) !== 0 || !moved[0]) break;
+      }
+      return { done: bare(wordsOf(r, letters * 2 + 400)) === wanted && method(r, RANGE_OF.Select, Do)(r) === 0 };
+    } finally {
+      SysFreeString(words);
+      for (const r of [one[0], two[0]]) if (r) release(r);
+    }
+  }));
+  return at?.found ? at.found.done : null;
 }
 
 // --- what a window looks like, also when others lie over it -------------------------------
@@ -779,6 +810,7 @@ const JOBS = {
   focus: (m) => focus(m.value),
   selection: (m) => selection(m.hwnd, m.max),
   before: (m) => before(m.text, m.letters, m.select),
+  again: (m) => again(m.text, m.letters),
   tabs: (m) => tabs(m.hwnd, m.bottom),
   address: (m) => address(m.hwnd, m.bottom),
   text: (m) => textOf(m.hwnd, m.tail, m.page),

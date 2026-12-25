@@ -45,7 +45,7 @@ async function desk({ text, selected = text, answer, times = { copy: 40, sure: 4
   b.talk.use({ order: 26, match: (x, a) => lane.begin(x, a) });
   b.talk.on('caption', (c) => c.kind === 'stream' && (seen.at ||= Date.now()));
   t.after(() => reader.close());
-  return { ...b, e, asked, card, cards, seen, lane, reader, ask: (t) => b.talk.submit(t, { spoken: true }) };
+  return { ...b, e, asked, card, cards, seen, lane, reader, selection, ask: (t) => b.talk.submit(t, { spoken: true }) };
 }
 const wanted = (body) => body.input[0].content[0].text;
 /** The text that was sent, for a model that only marks what it was given. */

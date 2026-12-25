@@ -196,6 +196,21 @@ test('a table, underlined words and what is struck out keep their look, and a pi
   assert.equal(b.card.now.replace, true, 'they may still say so');
 });
 
+test('they click elsewhere in the same text meanwhile: it goes where it was, unless they type or it stands there twice', async (t) => {
+  for (const [text, still, want] of [['Hi Sam.\n\nSend it now.\n\nAnn', 0, 'Hi Sam.\n\nPlease send it.\n\nAnn'], ['Hi Sam.\n\nSend it now.\n\nAnn', 5000, null], ['Send it now.\n\nSend it now.', 0, null]]) {
+    const b = await desk({ t, text, selected: 'Send it now.', first: 30, answer: () => 'Please send it.' });
+    b.selection.times.still = still;
+    b.uia.again = async (words) => b.e.text.split(words).length === 2 && !!b.e.select(words);
+    const going = b.ask('Make this friendlier');
+    while (!b.asked.length) await sleep(1);
+    b.e.select('');
+    b.input.emit('user', { pressed: true });
+    await going;
+    assert.equal(b.e.text, want ?? text);
+    assert.equal(b.card.shown, !want);
+  }
+});
+
 test('it stands there as the old one did', () => {
   assert.equal(settled('The new figures.', 'the numbers now', { wish: 'reword this' }), 'the new figures');
   assert.equal(settled('Could you send it?', 'can you send it', { wish: 'more polite' }), 'Could you send it?');

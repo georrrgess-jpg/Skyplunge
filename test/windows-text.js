@@ -182,6 +182,30 @@ module.exports = async ({ app, input, uia, socket, agent, talk, wake, parts, bro
     await until(() => /^Send/.test(now().box));
     check('one ctrl+z is enough', now().box === 'Send me the numbers now. ', JSON.stringify(now()));
 
+    // They click elsewhere in the same box while he writes, and then wait.
+    if (isWin) {
+      await pick('f7');
+      let left = false;
+      const create = socket.create;
+      socket.create = async (...x) => {
+        if (!left) (left = true), await theirs('ctrl', 'end'), await sleep(900);
+        return create(...x);
+      };
+      said = await say('Make this friendlier', 'Do send me the numbers.');
+      socket.create = create;
+      await until(() => /^Do send/.test(now().box));
+      check('clicked elsewhere meanwhile: it still goes where it was', now().box === 'Do send me the numbers. ' && now().lines === 5, `${said} ${JSON.stringify(now())}`);
+      await theirs('ctrl', 'z');
+      await until(() => /^Send/.test(now().box));
+    }
+
+    await pick('f8');
+    said = await say('Fix the grammar', 'to the meeting => to our meeting');
+    await until(() => /our meeting/.test(now().rich));
+    check('a correction leaves everything else as it is, bold too', /<b>red<\/b> book to our meeting\./.test(now().rich || '') || /<(?:b|strong)\b[^>]*>red<\/(?:b|strong)>.* book to our meeting\./.test(now().rich || ''), `${said} ${(now().rich || '').slice(0, 300)}`);
+    await theirs('ctrl', 'z');
+    await sleep(300);
+
     await pick('f8');
     said = await say('Make this nicer', 'Please bring the **red** book along.');
     await until(() => /Please/.test(now().rich));

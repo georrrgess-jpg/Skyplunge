@@ -11,6 +11,7 @@ const COPY_MS = 600; // a program that has something to copy has done so by then
 const SURE_MS = 1500; // the same where Windows has said that something is selected
 const LANDED_MS = 700; // so long a program may take to show what was pasted
 const WAKE_MS = 100; // between two looks at what has yet to come up
+const STILL_MS = 700; // so long they have touched nothing before what they had selected is selected once more
 const BACK_MS = 700; // and to fetch it, before the clipboard of the user comes back
 
 const SHEETS = new Set(['excel', 'excelweb', 'gsheets', 'localc']);
@@ -39,7 +40,7 @@ class Selected {
   /** @param deps { input, uia, clip, clipboard, agent, own: () => whether the pointer is on Bob's own card, times } */
   constructor(deps) {
     Object.assign(this, deps);
-    this.times = { copy: COPY_MS, sure: SURE_MS, landed: LANDED_MS, back: BACK_MS, wake: WAKE_MS, ...deps.times };
+    this.times = { copy: COPY_MS, sure: SURE_MS, landed: LANDED_MS, back: BACK_MS, wake: WAKE_MS, still: STILL_MS, ...deps.times };
     this.pressed = 0; // when the user last pressed something in the program in front
     // What is pressed on his own card or typed to him changes nothing there.
     this.input.on('user', (p) => p?.pressed && !this.own?.() && this.front() && (this.pressed = Date.now()));
@@ -176,7 +177,8 @@ class Selected {
    */
   async replace(s, put, { since, signal } = {}) {
     if (!s.editable || this.changed(s.win) || signal?.aborted) return false;
-    const now = s.told ? await this.ask(s.win.id) : null;
+    let now = s.told ? await this.ask(s.win.id) : null;
+    if (s.told && now && !now.password && !same(now.text, s.seen)) now = await this.reselect(s, signal);
     if (s.told ? !now || now.password || !same(now.text, s.seen) : this.touchedSince(since)) return false;
     if (signal?.aborted || (!now && (await this.uia.focusedIsPassword?.()))) return false; // where Windows tells, it has just said so
     if (!(await this.paste(s, put, signal))) return false;
@@ -187,6 +189,13 @@ class Selected {
       if (!after || !same(after.text, s.seen)) return true;
       if (Date.now() > end) return false;
     }
+  }
+
+  /** They have clicked elsewhere in the same text meanwhile. It is still clear what was meant, unless it stands there twice or they are typing. */
+  async reselect(s, signal) {
+    if (!this.uia.again || Date.now() - this.pressed < this.times.still) return null;
+    const done = await Promise.resolve(this.uia.again(s.seen)).catch(() => false);
+    return done && !signal?.aborted && !this.changed(s.win) ? this.ask(s.win.id) : null;
   }
 
   async paste(s, { text, html }, signal) {
