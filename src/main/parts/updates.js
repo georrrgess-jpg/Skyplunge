@@ -48,10 +48,10 @@ class Updates {
   constructor(o) {
     Object.assign(this, { now: Date.now, stall: 45e3, changed() {} }, o);
     Object.assign(this, { doing: '', part: 0, trouble: '' });
-    this.saved = { at: 0, latest: null, away: '', was: '' };
+    this.saved = { at: 0, heard: 0, latest: null, away: '', was: '' }; // asked at, and answered at: only an answer says that he is the newest
     try {
-      const { at, latest, away, was } = JSON.parse(fs.readFileSync(this.file, 'utf8'));
-      this.saved = { at: Number(at) || 0, latest: latest && numbers(latest.version).length ? latest : null, away: String(away || ''), was: String(was || '') };
+      const { at, heard, latest, away, was } = JSON.parse(fs.readFileSync(this.file, 'utf8'));
+      this.saved = { at: Number(at) || 0, heard: Number(heard) || 0, latest: latest && numbers(latest.version).length ? latest : null, away: String(away || ''), was: String(was || '') };
     } catch {}
     /** Since the last time he was started he has become a newer one. */
     this.fresh = this.saved.was ? later(this.version, this.saved.was) : !!this.known; // the ones before 3.9 did not write down which they were
@@ -89,7 +89,8 @@ class Updates {
     this.keep({ at: this.now() }); // it was asked, whatever the answer
     if (!r.ok) throw new Error(`GitHub said ${r.status}`);
     const latest = reading(await r.json());
-    if (latest) this.keep({ latest });
+    if (!latest) throw new Error('GitHub gave no release');
+    this.keep({ latest, heard: this.now() });
     return latest;
   }
 
@@ -162,7 +163,7 @@ class Updates {
 
   view() {
     const { newer, saved } = this;
-    return { version: this.version, fresh: this.fresh, newer: newer && { version: newer.version, at: newer.at, page: newer.page }, told: !!newer && saved.away === newer.version, looked: saved.at, looking: !!this.asking, doing: this.doing, part: this.part, trouble: this.trouble };
+    return { version: this.version, fresh: this.fresh, newer: newer && { version: newer.version, at: newer.at, page: newer.page }, told: !!newer && saved.away === newer.version, looked: saved.heard, looking: !!this.asking, doing: this.doing, part: this.part, trouble: this.trouble };
   }
 }
 
@@ -199,7 +200,7 @@ module.exports = (ctx, more = {}) => {
   home.page('news', {
     view,
     async check() {
-      if (updates.now() - updates.saved.at < AGAIN && updates.saved.latest) return view();
+      if (Math.abs(updates.now() - updates.saved.heard) < AGAIN) return view();
       await updates.look().catch(() => {
         throw new Error('I could not reach GitHub just now. Try again in a while, or open the release page.');
       });
@@ -214,7 +215,7 @@ module.exports = (ctx, more = {}) => {
     away() {
       updates.fresh = false;
       if (updates.newer) updates.keep({ away: updates.newer.version });
-      home.tell('start', {});
+      updates.changed(); // the card on the start page and the dot in the list go
     },
   });
   /** For the start page: what there is to tell once, or nothing. */
@@ -235,10 +236,9 @@ module.exports = (ctx, more = {}) => {
       if (VERSION.test(t)) return tell(async () => ({ answer: `I’m Bob ${updates.version}.${updates.newer ? ` There is a newer one, ${updates.newer.version}. You find it under What’s new.` : ''}` }));
       if (!NEWER.test(t)) return null;
       return tell(async () => {
-        await updates.look().catch(() => {});
-        const { newer, saved } = updates;
+        const heard = await updates.look().then(() => true, () => false), { newer } = updates;
         if (newer) return home.open('news'), { answer: `Yes, Bob ${newer.version} is there. Press “Update now” when it suits you. It takes about a minute.` };
-        return { answer: updates.now() - saved.at < HOUR ? `I’m Bob ${updates.version}, and that is the newest there is.` : `I’m Bob ${updates.version}. I couldn’t reach GitHub just now to see whether there is a newer one.` };
+        return { answer: heard ? `I’m Bob ${updates.version}, and that is the newest there is.` : `I’m Bob ${updates.version}. I couldn’t reach GitHub just now to see whether there is a newer one.` };
       });
     },
   });

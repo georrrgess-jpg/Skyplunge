@@ -106,7 +106,9 @@ test('a newer one is told once on the start page and stays in the settings', asy
   assert.deepStrictEqual(o.part.news(), { kind: 'fresh', version: '3.9.0' }, 'who knew him before the update is told that he is new');
   await o.part.quietly();
   assert.deepStrictEqual([o.part.news().kind, o.part.news().version], ['newer', '9.1.0']);
+  o.told.length = 0;
   o.news.away();
+  assert.deepStrictEqual([...new Set(o.told)].sort(), ['news', 'start'], 'the dot in the list goes with the card');
   assert.strictEqual(o.part.news(), null);
   assert.strictEqual(o.news.view().newer.version, '9.1.0');
   const next = bob(t, { dir: o.base });
@@ -195,4 +197,22 @@ test('asked about himself he answers without the model, and Windows’ own updat
   assert.strictEqual(o.skill.match('Are you up to date?', { wasAsked: true }), null);
   const off = bob(t, { api: () => { throw new Error('offline'); } });
   assert.match((await off.skill.match('are you up to date', {}).run()).answer, /couldn’t reach GitHub/);
+  const same = bob(t, { api: () => answer(release('v3.9.0')) });
+  assert.match((await same.skill.match('are you up to date', {}).run()).answer, /that is the newest/);
+});
+
+test('only an answer lets him say that he is the newest, not that he has asked', async (t) => {
+  for (const api of [() => answer({ message: 'API rate limit exceeded' }, 403), () => answer({ message: 'Not Found' }, 404), () => answer({})]) {
+    const o = bob(t, { api });
+    await o.part.quietly();
+    assert.strictEqual(o.news.view().looked, 0);
+    assert.match((await o.skill.match('are you up to date', {}).run()).answer, /couldn’t reach GitHub/);
+    await assert.rejects(o.news.check(), /could not reach GitHub/);
+    const asked = o.asked.length;
+    await o.part.quietly();
+    assert.strictEqual(o.asked.length, asked, 'and by himself he does not ask again on that day');
+  }
+  const o = bob(t, { api: () => answer(release('v3.9.0')) });
+  await o.part.quietly();
+  assert.strictEqual(o.news.view().looked, o.clock);
 });
