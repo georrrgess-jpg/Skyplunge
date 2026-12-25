@@ -26,7 +26,7 @@ let since = 0, paid = 0, stepAt = 0, took = []; // when this job began, what the
 
 const REST = {
   off: restLine,
-  ready: () => (muted ? 'Mic off' : dozing() ? 'Dozing. Say “Hey Bob”' : voice ? 'I’m listening' : 'Ready when you are'),
+  ready: () => (muted ? 'Mic off' : detail && voice ? detail : dozing() ? 'Dozing. Say “Hey Bob”' : voice ? 'I’m listening' : 'Ready when you are'),
   thinking: () => detail || 'On it',
   yielding: () => 'Go ahead, I’ll wait',
   asking: () => (approval ? 'Is this okay?' : 'Over to you'),

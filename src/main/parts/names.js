@@ -13,6 +13,9 @@ const WHOSE = /^(?:my|her|his|their|our|its|the|it|that|this)\b/i;
 const EVERYDAY = new Set('the and that this there their they you your yes no not okay stop open close for from with what when where who how can will have has had his her him she are was were but all any new one two three four five six seven eight nine ten bob right left back here now then today tomorrow'.split(' '));
 const SENTENCE = new Set('The This That These Those There Then They You Your Yes And But For From With What When Where Who How Can Will Have Has Had His Her She Are Was Were All Any New One Two Always Never Please Use Call Every After Before Monday Tuesday Wednesday Thursday Friday Saturday Sunday January February March April May June July August September October November December'.split(' '));
 
+// "Send it to Shivon, S-I-O-B-H-A-N, about lunch"
+const ALONG = /(?<![\p{L}\p{N}])(\p{Lu}[\p{L}'’]+)(?:, (?:(?:that['’]s|that is|it['’]s|which is) )?(?:(?:spelled|spelt)(?: with)?,? )?| \((?:spelled )?)(\p{L}(?:[-–. ]{1,2}\p{L}(?![\p{L}'’])){2,})\)?(,(?=\s*$)|,(?= (?:and|or|about|that|to|at|on|for|with|please|saying)\b))?/gu;
+
 const key = (s) => s.toLowerCase().replace(/[‘’]/g, "'").replace(/[^\p{L}\p{N}' ]+/gu, ' ').replace(/\s+/g, ' ').trim();
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -45,7 +48,18 @@ module.exports = (ctx) => {
     return [...new Set(found)];
   };
   talk.theirNames = names;
-  if (talk.stt) talk.stt.spelling = (text) => respelled(text, all());
+  const learn = (heard, right) => {
+    const { [heard]: _, ...rest } = all();
+    settings.set({ spellings: Object.fromEntries([...Object.entries(rest), [heard, right]].slice(-MOST)) });
+  };
+  /** A name that they spell while they are at it. It is written like that here and from now on. */
+  const alongside = (text) => text.replace(ALONG, (whole, heard, row) => {
+    const right = letters(row);
+    if (/[^\p{L}'’]/u.test(right) || right.length < 3 || (key(heard)[0] !== key(right)[0] && !near(heard, right))) return whole;
+    if (key(heard) !== key(right) && !EVERYDAY.has(key(heard))) learn(key(heard), right);
+    return right;
+  });
+  if (talk.stt) talk.stt.spelling = (text) => respelled(alongside(text), all());
 
   function taught(text) {
     const t = text.trim().replace(/[‘’]/g, "'").replace(/[.!?\s]+$/, ''), m = WHEN.exec(t) || TAUGHT.exec(t);
@@ -77,8 +91,7 @@ module.exports = (ctx) => {
       return it && {
         care: 'soon',
         run: async () => {
-          const { [it.heard]: _, ...rest } = all();
-          settings.set({ spellings: Object.fromEntries([...Object.entries(rest), [it.heard, it.right]].slice(-MOST)) });
+          learn(it.heard, it.right);
           return { answer: `Got it, ${it.right}. I’ll write it like that from now on.`, voice: 'Got it. I’ll write it like that from now on.' };
         },
       };

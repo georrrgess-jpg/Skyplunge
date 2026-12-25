@@ -7,23 +7,31 @@ const { unwrapped } = require('../plainer');
 const { straight } = require('../language');
 
 const WHAT = '(?:what i (?:say|am saying|\'m saying|tell you|dictate)|everything i say|my words|as i (?:talk|speak)|while i (?:talk|speak))';
-const START = new RegExp(`^(?:(?:start|begin|take|turn on|switch on|open|do|use|enable|go (?:in)?to|switch to|i (?:want|need) (?:some )?)(?: the| a| some)? ?dictation(?: mode)?|(?:start|begin) dictating|dictat(?:e|ion)(?: mode)?(?: on)?|(?:let me|i(?:'d like| want| would like) to|can i) dictate(?: (?:something|this|to you|an? (?:e-?mail|letter|text|note|message|paragraph)))?|(?:start )?(?:write|writing|type|typing|take|taking|note|noting)(?: down)? ${WHAT}(?: down)?|take this down|write this down for me)(?: (?:now|here|please|word for word))*$`, 'i');
+const START = new RegExp(`^(?:(?:start|begin|take|turn on|switch on|open|do|use|enable|go (?:in)?to|switch to|i (?:want|need) (?:some )?)(?: the| a| some)? ?dictation(?: mode)?|(?:start|begin) dictating|dictat(?:e|ion)(?: mode)?(?: on)?|(?:let me|i(?:'d like| want| would like) to|can i) dictate(?: (?:something|this|to you|an? (?:e-?mail|letter|text|note|message|paragraph)))?|(?:start )?(?:write|writing|type|typing|take|taking|note|noting)(?: down)? ${WHAT}(?: down)?|write this down for me)(?: (?:now|here|please|word for word))*$`, 'i');
 const TYPE = /^(?:type|write|enter|put)(?: down| in)?(?: (?:the words|this|the following|exactly))?[\s:,]+(.+)$/is;
 // What is to be made up, looked up or put somewhere else is no text to be written down as it is.
-const WISH = /^(?:an?|some|the|my|our|your|his|her|their|this|that|it|me|him|them|something|everything|anything|out|up|about|down|in|into|to|on|back|for|what|whatever|how|why|who|where|live|like|slowly|faster|slower|with|(?:one|two|three|four|five|\d+) (?:more |short |long )?(?:lines?|sentences?|paragraphs?|words|pages?|ideas|poems|stories)|(?:python|javascript|java|sql|html|css|code))\b/i;
-const ELSEWHERE = /\b(?:in|into|to|on|at|under|below|above|next to|inside|after|before) (?:the|my|that|this|a|an|google|word|excel|notepad|chrome|gmail|slack|cell|column|row)\b|\band (?:then |press|hit|send|save|click|search|submit|open)|\bthen (?:press|hit|send|save|click|open|go)|\b(?:for|to) me$|\bon (?:the |my )?screen\b/i;
+const WISH = /^(?:an?|some|the|my|our|your|his|her|their|this|that|it|me|him|them|something|everything|anything|out|up|about|down|in|into|to|on|back|for|what|whatever|how|why|who|where|live|like|slowly|faster|slower|quicker|again|please|with|(?:password|username|e-?mail|address|name|date|today's date|number|text|random)$|(?:one|two|three|four|five|\d+) (?:more |short |long )?(?:lines?|sentences?|paragraphs?|words|pages?|ideas|poems|stories)|(?:python|javascript|java|sql|html|css|code))\b/i;
+const ELSEWHERE = /\b(?:in|into|to|on|at|under|below|above|next to|inside|after|before) (?:the|my|that|this|a|an|google|word|excel|notepad|chrome|gmail|slack|cell|column|row)\b|\band (?:then |press|hit|send|save|click|search|submit|open)|\bthen (?:press|hit|send|save|click|open|go)|\b(?:for|to) me$|\bon (?:the |my )?screen\b|\bin (?:all )?(?:caps|capitals|upper ?case|lower ?case|bold|italics|english|french|spanish|german|italian|portuguese|dutch|chinese|japanese|python|javascript)\b/i;
 const SIGNS = /\b(?:comma|period|full stop|question mark|exclamation (?:mark|point)|colon|new line|new paragraph|open quotes?|close quotes?|hyphen|all caps|at sign|hashtag)\b/i;
 
 module.exports = (ctx) => {
   const { talk, agent, input, uia, settings, listen, windows } = ctx;
-  const deps = { input, uia, agent, own: () => !!agent.composer?.focused?.(), ...ctx.dictationTimes };
+  const onBob = (p) => {
+    const id = input.windowAt?.(p.x, p.y);
+    return !!id && !!input.raw?.buttonDown?.() && input.programOf?.(id)?.pid === process.pid;
+  };
+  const deps = { input, uia, agent, onBob, own: () => !!agent.composer?.focused?.(), ...ctx.dictationTimes };
   const scribe = new Scribe(deps);
   const tell = (text, more = {}) => talk.emit('caption', { kind: 'say', text, ...more });
   scribe.on('note', (text) => tell(text));
   scribe.on('read', (text) => tell(text || 'Nothing yet.', { kind: 'done' }));
 
+  /** The bar says all the while that whatever is said gets written. */
+  const sign = () => scribe.active && talk.active && talk.state === 'ready' && talk.emit('state', { state: 'ready', detail: 'Writing down what you say' });
+
   async function finish({ quiet = false } = {}) {
     const { words, left } = await scribe.end();
+    if (talk.active && talk.state === 'ready') talk.emit('state', { state: 'ready', detail: '' });
     if (words) agent.note?.(`The user has just dictated ${words} words into ${agent.front()?.title ? `“${agent.front().title.slice(0, 80)}”` : 'a text box'}; Bob wrote them down`);
     if (quiet) return null;
     if (left) return { answer: `Dictation is off. This had no place to go: “${left}”`, voice: 'I had no place to write the last of it.' };
@@ -34,9 +42,9 @@ module.exports = (ctx) => {
     scribe.begin();
     const why = await scribe.place();
     const text = why ? 'Click where I should write, then just talk. Say “stop dictation” when you are done.' : 'I’m writing down what you say. “New line”, “comma” and “scratch that” work too. Say “stop dictation” when you are done.';
-    scribe.moved = false;
     tell(text, { voice: why ? 'Click where I should write, then just talk.' : 'Go ahead.', stock: true, acts: [{ label: 'Stop dictation', send: 'island:dictation' }] });
     if (!agent.running) talk.setState('ready');
+    sign();
     return true;
   }
 
@@ -60,7 +68,11 @@ module.exports = (ctx) => {
     },
   };
   talk.on('stopped', () => scribe.active && finish({ quiet: true }));
-  talk.on('state', ({ state }) => state === 'off' && scribe.active && finish({ quiet: true }));
+  talk.on('state', ({ state, detail }) => {
+    if (!scribe.active) return;
+    if (state === 'off') finish({ quiet: true });
+    else if (state === 'ready' && !detail) setImmediate(sign);
+  });
   listen?.(() => windows().island, 'island:dictation', () => scribe.active && finish().then((told) => talk.emit('caption', { kind: 'done', text: told.answer, voice: '' })));
 
   // --- just this -------------------------------------------------------------------
@@ -69,8 +81,7 @@ module.exports = (ctx) => {
     const m = TYPE.exec(text.trim().replace(/^(?:(?:hey |ok |okay )?bob[\s,]+|please[\s,]+|(?:can|could) you (?:please )?)+/i, ''));
     if (!m) return '';
     const rest = m[1].trim(), verb = /^\w+/.exec(m[0])[0].toLowerCase();
-    if (SIGNS.test(rest) && !ELSEWHERE.test(rest)) return rest;
-    if (verb !== 'type' || WISH.test(rest) || ELSEWHERE.test(rest) || rest.length > 400) return '';
+    if (WISH.test(rest) || ELSEWHERE.test(rest) || rest.length > 400 || (verb !== 'type' && !SIGNS.test(rest))) return '';
     return rest;
   }
   async function once(words) {

@@ -30,6 +30,13 @@ test('a spelling is taught once, and from then on the name is written like that'
   assert.equal(await b.say('Shivon is spelled S-I-O-B-H-A-N.', { running: true }), null);
 });
 
+test('spelled in passing, it is one name and not two, and he keeps it', () => {
+  const b = part(), got = [];
+  b.talk.stt.on('final', (t) => got.push(t));
+  for (const t of ['Send an email to Shivon, S-I-O-B-H-A-N, about lunch.', 'Call Shivon.', 'Write to Kathryn, that’s K-A-T-H-R-Y-N.', 'We have Tom, D-A-D and me.']) b.talk.stt.final(t, {});
+  assert.deepEqual(got, ['Send an email to Siobhan about lunch.', 'Call Siobhan.', 'Write to Kathryn.', 'We have Tom, D-A-D and me.']);
+});
+
 test('he listens for the people and places he has been told about, before the names of programs', () => {
   const items = [{ text: 'Dana is my manager' }, { text: 'Dr. Okafor works on Fern Street' }, { text: 'I drink my coffee black' }, { text: 'Always write in English' }];
   const parts = { memory: { memory: { items } }, tasks: { list: () => [{ title: 'Call Priya about the Mercer contract' }, { title: 'Milk' }] } };
