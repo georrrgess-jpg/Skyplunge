@@ -38,7 +38,7 @@ test('every window gets it: before its first frame, after it is loaded again, an
   assert.match(main, /'did-finish-load', \(\) => putEase/);
   assert.match(/function broadcastSettings\(\) \{[\s\S]*?\n\}/.exec(main)[0], /easy\.forEach/);
   assert.match(fs.readFileSync(path.join(__dirname, '../src/preload.js'), 'utf8'), /'ease'/);
-  assert.match(main, /\^bob:.*app|window/, 'he hears them there as well');
+  assert.ok(main.includes('(?:app|window)'), 'the microphone is allowed there as well');
   assert.match(main, /page === 'home' \? 'window' : 'app'/, 'or the bar would be enlarged with his window: Chromium goes by the host');
   assert.match(read('themes.js'), /^import '\.\/ease\.js'/m);
 });
