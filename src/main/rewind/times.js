@@ -26,6 +26,8 @@ function past(text, now = Date.now()) {
     const n = Number(h) || 'one two three four five six seven eight nine ten eleven twelve'.split(' ').indexOf(h.toLowerCase()) + 1, to = /to/i.test(way);
     return `${lead || 'at'} ${to ? (n + 10) % 12 + 1 : n}:${/half/i.test(share) ? 30 : to ? 45 : 15}`;
   });
+  // "A week ago on Monday" and "Monday morning last week" are the Monday of last week, and the part of the day is kept.
+  rest = rest.replace(rxi`\\b(?:a|one) week ago (?:on )?(${WEEKDAY})\\b`, '$1 last week').replace(rxi`\\b(${WEEKDAY}) (morning|afternoon|evening|night),? (?:of )?last week\\b`, '$1 last week $2');
   const take = (re) => {
     const m = re.exec(rest);
     if (m) rest = `${rest.slice(0, m.index)} ${rest.slice(m.index + m[0].length)}`;
@@ -59,6 +61,10 @@ function past(text, now = Date.now()) {
   } else if (take(/\b(?:the )?day before yesterday\b/i)) [back, label] = [2, 'the day before yesterday'];
   else if (take(/\b(?:the )?night before last\b/i)) return done(day(now, 2, 18), day(now, 1, 4), 'the night before last');
   else if (take(/\b(?:the )?week before last\b/i)) return done(day(now, weekday + 14), day(now, weekday + 7), 'the week before last');
+  else if (take(/\b(?:the )?weekend before last\b/i)) return done(day(now, weekday + 9), day(now, weekday + 7), 'the weekend before last');
+  else if (take(/\b(?:about |around )?a fortnight ago\b/i)) return done(day(now, 17), day(now, 10), 'a fortnight ago');
+  else if (take(/\blate yesterday\b(?! (?:morning|afternoon|evening|night))/i)) return done(day(now, 1, 18), day(now), 'late yesterday');
+  else if (take(/\blast year\b/i)) return done(new Date(new Date(now).getFullYear() - 1, 0, 1).getTime(), new Date(new Date(now).getFullYear(), 0, 1).getTime(), 'last year');
   else if (take(/\blate last night\b/i)) return done(day(now, 1, 21), day(now, 0, 4), 'late last night');
   else if (take(/\blast night\b/i)) return done(day(now, 1, 18), day(now, 0, 4), 'last night');
   else if (take(/\byesterday\b/i)) [back, label] = [1, 'yesterday'];
