@@ -17,8 +17,10 @@ function make({ title, about, rows, ...rest }) {
   return { title, about, parts, ...rest };
 }
 
+/** The corners of a line cut off, and cut off again, until it is a curve. Its ends stay where they are. */
+const curved = (p, times = 3) => (times ? curved([p[0], ...p.slice(1).flatMap((b, i) => [0.25, 0.75].map((k) => [f(p[i][0] + (b[0] - p[i][0]) * k), f(p[i][1] + (b[1] - p[i][1]) * k)])), p.at(-1)], times - 1) : p);
 /** A car from the side, with room for the wheels */
-const CAR = [[-2.75, -0.3], [-2.82, 0.3], [-2.6, 0.58], [-1.3, 0.62], [1.1, 0.58], [2.4, 0.4], [2.8, 0.1], [2.78, -0.3], ...[1.85, -1.85].flatMap((x) => Array.from({ length: 9 }, (_, i) => [f(x + Math.cos((i / 8) * Math.PI) * 0.8), f(-0.3 + Math.sin((i / 8) * Math.PI) * 0.72)]))].map((p) => p.join(' ')).join(', ');
+const CAR = [...curved([[-2.75, -0.3], [-2.84, 0.3], [-2.62, 0.62], [-1.3, 0.63], [1.1, 0.6], [2.45, 0.46], [2.86, 0.14], [2.78, -0.3]]), ...[1.85, -1.85].flatMap((x) => Array.from({ length: 21 }, (_, i) => [f(x + Math.cos((i / 20) * Math.PI) * 0.8), f(-0.3 + Math.sin((i / 20) * Math.PI) * 0.74)]))];
 
 const planet = (name, r, orbit, secs, skin, note, more) => [`${name}: ball ${r} ${skin} orbits Sun ${orbit} ${secs}s spins ${f(r * 6 + 2)}s - ${note}`, more];
 
@@ -234,10 +236,11 @@ const MODELS = {
   car: {
     say: ['car', 'sports car', 'automobile'],
     make: () => ({ title: 'A car', tilt: 0.24, turn: 0.75, spin: 28, about: 'Take it apart to see what drives it.', rows: [
-      [`Body: slab ${CAR} turned 0 -90 0 #e5383b shiny - It crumples on purpose, to soften a crash`, { thick: 2.3, bevel: 0.13, burst: [0, 1.5, 0] }],
-      ['Cabin: slab -2.2 0.55, -1.35 1.25, 0.1 1.3, 1.25 0.55 turned 0 -90 0 #1b2738 shiny - Safety glass all around', { thick: 1.95, bevel: 0.16, burst: [0, 2.7, 0] }], ['(Roof): slab -1.42 1.24, -1.2 1.4, 0 1.44, 0.24 1.27 turned 0 -90 0 #e5383b shiny', { thick: 1.9, bevel: 0.05, burst: [0, 2.7, 0] }], ['(Post): slab -0.62 0.6, -0.62 1.4, -0.48 1.4, -0.48 0.6 turned 0 -90 0 #e5383b shiny', { thick: 2.02, bevel: 0.03, burst: [0, 2.7, 0] }],
+      ['Body: slab -2.8 -0.3, 2.8 -0.3, 2.4 0.6 turned 0 -90 0 #e5383b shiny - It crumples on purpose, to soften a crash', { points: CAR, thick: 2.4, bevel: 0.13, lean: 0.07, burst: [0, 1.5, 0] }],
+      ['Cabin: slab -2.2 0.55, -1.35 1.25, 0.1 1.3, 1.25 0.55 turned 0 -90 0 #1b2738 shiny - Safety glass all around', { thick: 2.05, bevel: 0.16, lean: 0.27, burst: [0, 2.7, 0] }], ['(Roof): slab -1.42 1.24, -1.2 1.4, 0 1.44, 0.24 1.27 turned 0 -90 0 #e5383b shiny', { thick: 1.6, bevel: 0.05, lean: 0.1, burst: [0, 2.7, 0] }], ['(Post): slab -0.62 0.6, -0.62 1.4, -0.48 1.4, -0.48 0.6 turned 0 -90 0 #e5383b shiny', { thick: 2.1, bevel: 0.03, lean: 0.29, burst: [0, 2.7, 0] }],
       ['(Under): box 1.9 0.12 5 at 0 -0.42 0 #23262d', { whole: true, burst: [0, -0.7, 0] }],
-      ...[[1.12, 1.85], [-1.12, 1.85], [1.12, -1.85], [-1.12, -1.85]].flatMap(([x, z], i) => [[`${i ? '(Tyre' + i + ')' : 'Wheels'}: ring 0.5 0.21 at ${x} -0.35 ${z} turned 0 0 90 #1b1d22 rough - Each touches the road with a patch no larger than a hand`, { spin: { axis: 'y', secs: 1.6 }, burst: [Math.sign(x) * 1.5, 0, 0] }], [`(Rim${i}): gear 0.36 0.24 5 at ${x} -0.35 ${z} turned 0 0 90 silver`, { spin: { axis: 'y', secs: 1.6 }, burst: [Math.sign(x) * 1.5, 0, 0] }]]),
+      ['(Bumper): box 1.9 0.2 0.16 at 0 -0.12 2.89 #23262d', { burst: [0, 0.2, 1] }], ['(BumperB): box 1.9 0.2 0.16 at 0 -0.12 -2.89 #23262d', { burst: [0, 0.2, -1] }], ['(Sill): box 2.24 0.14 2.1 at 0 -0.3 0 #23262d', { burst: [0, 1.5, 0] }],
+      ...[[1, 1.85], [-1, 1.85], [1, -1.85], [-1, -1.85]].flatMap(([x, z], i) => [[`${i ? '(Tyre' + i + ')' : 'Wheels'}: ring 0.5 0.21 at ${x} -0.35 ${z} turned 0 0 90 #1b1d22 rough - Each touches the road with a patch no larger than a hand`, { spin: { axis: 'y', secs: 1.6 }, burst: [Math.sign(x) * 1.5, 0, 0] }], [`(Rim${i}): ring 0.33 0.035 at ${x * 1.17} -0.35 ${z} turned 0 0 90 silver shiny`, { burst: [Math.sign(x) * 1.5, 0, 0] }], [`(Hub${i}): tube 0.33 0.3 at ${x} -0.35 ${z} turned 0 0 90 #2b2f37`, { burst: [Math.sign(x) * 1.5, 0, 0] }], [`(Spokes${i}): box 0.05 0.64 0.075 at ${x * 1.18} -0.35 ${z} silver x5 around x spins x 1.6s`, { flatfan: true, burst: [Math.sign(x) * 1.5, 0, 0] }]]),
       ['Engine: box 0.9 0.6 1 at 0 0 1.8 #9aa5b1 metal - Turns fuel into motion', { burst: [0, 0.2, 0.4], whole: true }], ['Drive shaft: tube 0.08 3.2 at 0 -0.35 -0.1 turned 90 0 0 steel - Takes the turning to the rear', { spin: { axis: 'y', secs: 1 }, whole: true, burst: [0, -0.4, 0] }], ['Fuel tank: box 1 0.35 0.7 at 0 -0.2 -1.9 amber - Holds about 50 litres', { whole: true, burst: [0, -0.4, -0.5] }],
       ...[0.62, -0.62].map((x, i) => [`${i ? '(Lamp' + i + ')' : 'Headlights'}: box 0.44 0.15 0.12 at ${x} 0.16 2.88 #fff4d0 glow - Let you see, and be seen`, { burst: [0, 0.6, 1] }]), ...[0.65, -0.65].map((x, i) => [`(Rear${i}): box 0.4 0.1 0.08 at ${x} 0.25 -2.95 #ff3030 glow`, { burst: [0, 0.6, -1] }]),
     ] }),
