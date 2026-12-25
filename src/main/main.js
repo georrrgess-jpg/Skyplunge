@@ -618,6 +618,7 @@ app.whenReady().then(async () => {
     ROOT, isWin, FLOATING, large, stays, reach, makeWindow, send, toDip, wake, rest, mic: updateMic, note, placeBar: placeIsland,
     electron: require('electron'), system, broadcast: broadcastSettings, switchMic: () => switchMic(), textFactor: () => textFactor(settings.view(), system),
     keys: (again) => globalShortcut.isRegistered(settings.get('shortcut')) || (again && registerShortcut(settings.get('shortcut'))),
+    type: () => talk.active && setTyping(true), // the bar, to write in it
     windows: () => ({ island, overlay, capture, settingsWindow: home.window(), home: home.window() }),
     listen: (win, channel, fn) => ipcMain.on(channel, (e, data) => win() && !win().isDestroyed() && e.sender === win().webContents && fn(data)),
     onSettings: (fn) => settingsHeard.push(fn),

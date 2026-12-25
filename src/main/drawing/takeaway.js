@@ -37,7 +37,7 @@ return { story: need('./story').exports, index: need('./index').exports }; })();
  */
 function webPage({ title, talks, pages, source, dark, accent }, font) {
   const live = pages.some((p) => p.scene?.items?.some((it) => it.knob)); // only then is it worth the size
-  const data = { talks: !!talks, dark: !!dark, accent, source: live ? source : '', pages: pages.map(({ scene, text, marks, cues, title: t }) => ({ scene, text, marks, cues, title: t })) };
+  const data = { talks: !!talks, dark: !!dark, accent, source: live ? source : '', pages: pages.map(({ scene, text, marks, cues, title: t, terms }) => ({ scene, text, marks, cues, title: t, terms })) };
   const alone = (s) => s.replaceAll('Drag a handle, or say a value.', 'Drag a handle.'); // Bob is not there to hear it
   const code = `${live ? `${alone(drawer())}\n` : ''}${player()}`.replace(/<\/(script)/gi, '<\\/$1').replace(/<!--/g, '<\\!--');
   const style = `${face(font)}\n${read('renderer', 'canvas-more.css')}\n${read('renderer', 'canvas-page.css')}`;

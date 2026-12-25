@@ -72,6 +72,10 @@ class Story {
     // A callout at a part of the picture, and a word that is new: beside the picture, never a thing in it.
     const extra = /^(note|term)\s+([^:>]{1,60}?)\s*:\s*(\S.*)$/.exec(t);
     if (extra && s.kind !== 'code') return void (s[`${extra[1]}s`] ||= []).push({ of: item(extra[2]).label, text: powers(strip(extra[3])).slice(0, 160) });
+    // A question to them, asked when all is told; what stands in it is read in ../explain/ask.js.
+    const ask = s.kind !== 'code' && !/->/.test(t) && /^ask\b:?\s+(\S.*\?.*)$/.exec(t), open = s.asks?.at(-1);
+    if (ask) return void (s.asks ||= []).push(ask[1].slice(0, 500));
+    if (open && !open.includes('|', open.indexOf('?')) && !said && /^(?:[-*•]\s|why\b)/.test(t)) return void (s.asks[s.asks.length - 1] += `\n${t}`.slice(0, 200)); // its answers on lines of their own
     if (said) s.say = `${s.say} ${strip(said[1])}`.trim().slice(0, SAY);
     // The kind on a line of its own, below the title.
     else if (!s.kind && !s.lines.length && /^[a-z]+$/.test(t) && own.has(KIND.get(t))) s.kind = KIND.get(t);
@@ -91,7 +95,7 @@ class Story {
 
   /** All the lines, as the model wrote them. */
   source() {
-    return [`explain ${this.title}${this.world && this.world !== 'neutral' ? ` @${this.world}` : ''}`, ...this.scenes.flatMap((s) => [`| # ${s.kind ? `${s.kind} ` : ''}${s.title}`, ...s.lines.map((l) => `| ${l}`), ...(s.notes || []).map((n) => `| note ${n.of}: ${n.text}`), ...(s.terms || []).map((n) => `| term ${n.of}: ${n.text}`), ...(s.say ? [`| say ${s.say}`] : [])])].join('\n');
+    return [`explain ${this.title}${this.world && this.world !== 'neutral' ? ` @${this.world}` : ''}`, ...this.scenes.flatMap((s) => [`| # ${s.kind ? `${s.kind} ` : ''}${s.title}`, ...s.lines.map((l) => `| ${l}`), ...(s.notes || []).map((n) => `| note ${n.of}: ${n.text}`), ...(s.terms || []).map((n) => `| term ${n.of}: ${n.text}`), ...(s.asks || []).flatMap((a) => `ask ${a}`.split('\n').map((l) => `| ${l}`)), ...(s.say ? [`| say ${s.say}`] : [])])].join('\n');
   }
 
   /** A scene of nothing but equations is set as mathematics, under the last lines of the scenes before it. */

@@ -108,23 +108,33 @@ const explain = {
 
 module.exports = {
   order: 42,
-  when: /\b(?:explain|walk me through|visuali[sz]e|how (?:do|does|did|is|are) (?!you\b|i\b|we\b).{2,60} (?:works?|made|done|run|happen|function)|what happens (?:when|if|in)|step by step|go deeper|show me how|teach me|how (?:do|can|would) (?:i|we)|how to|in the explanation)\b/i,
+  when: /\b(?:explain|walk me through|visuali[sz]e|how (?:do|does|did|is|are) (?!you\b|i\b|we\b).{2,60} (?:works?|made|done|run|happen|function)|what happens (?:when|if|in)|step by step|go deeper|show me how|teach me|how (?:do|can|would) (?:i|we)|how to|(?:in|of|for|with|about|after) the explanation)\b/i,
   section: `# Explaining, animated and spoken
 explain TITLE @WORLD
 | # Scene title
 | Air @wind -> Coil: heat
-| say A sentence or two, naming the parts.
+| term coil: a bent pipe that lets heat through
+| say Two or three sentences, naming the parts.
 | # parts What is inside
 | Aorta: the main pipe
+| note Aorta: wide as a thumb, so little pressure is lost
 | say ...
-| # bar What it costs
-| Gas: 1400
+| # recap All of it
+| Aorta: carries all the blood
 | say ...
-3 to 8 scenes, one idea each; a part keeps its name. No done after.
+| ask What fails first if X? | *the right one | a likely mistake | another | why: the reason
+4 to 8 scenes, one idea each; a part keeps its name. No done after.
 @WORLD, the look: space nature body earth sea history tech machine money food science maths law art sport
-A new form for each scene, whatever shows it best, never the same: arrows (paths, causes, loops), \`parts\` (a cutaway: name its real parts, no places needed), \`steps\`, \`timeline\`, \`cycle\`, \`table\` (two things: | : A, B, then | Price: 5, 9), \`cards\`, \`kpi\` (one big number), \`calc\` (they try it), any \`diagram\` KIND. @PICTURE after a name, if it does not say it.
-Open with the question or something they know. Give a real example or number. Say why, not only what. End with it all in one picture, or something to try.
-Like I'm five: 3 or 4 scenes, everyday things, no terms. In detail or for an exam: 6 to 8, the terms, a common mistake.
+Understanding, not facts. First settle which one idea makes the rest plain, and build up to it:
+- Open with a puzzle from their life, no definition: “The back of a fridge is warm. Why?” Answer it by the end.
+- Each scene answers the why that the last one left: because, so, but.
+- In each something to picture: who does what to what, a real name, a number beside one they know (“70 times a minute, about once a second”).
+- \`say\`: 25 to 45 words, as to a clever friend: what to look at and why it is so, not what the labels say. A new word comes with its meaning, and as \`term\`.
+- \`note PART:\` 4 to 10 words the picture can’t show, a figure or a reason. One or two a scene.
+- One scene for what most get wrong, or where a comparison breaks.
+- Last a \`recap\` and an \`ask\` to work out, not to remember: one right answer with *, the others what people really think.
+Let the form show the idea, seldom the same twice, with 3 or more things in it: arrows (paths, loops; states: Gas (hot)), \`parts\` (a cutaway), \`zoom\` (Leaf -> Cell -> Chloroplast, then what is in there), \`cause\` (A -> B: why), \`steps\`, \`timeline\`, \`cycle\`, \`compare\` (: A, B, then Price: 5, 9), \`scale\` (Hair: 0.08 mm), \`spectrum\` (Acid -> Basic: 0 to 14, then Lemon: 2), \`worked\` (given: a = 2, FORMULA: why, answer: ...), \`plot\` (y = x^2, slope 1), \`calc\` (they try it: Years: 25, then = Total: Price * Years), \`bar\`, \`line\` (series: Anna, Ben, then 2030: 17, 0), \`myth\` (think:, fact:, why:), \`sequence\` (A -> B: message), \`kpi\`, any \`diagram\` KIND. @PICTURE after a name that does not say it.
+Like I'm five: 3 or 4 scenes, everyday things, no terms. For an exam: 6 to 8, exact terms, a \`worked\` question.
 Showing how on screen, they do it. All steps you are sure of in one call, then done:
 explain click NAME: what to do       or double, right; look NAME only shows it
 explain type BOX = TEXT: what to do

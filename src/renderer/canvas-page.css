@@ -1,4 +1,7 @@
 /* A board on a page of its own. The colours of the buttons stand here, as there is no theme.css beside it. */
+/* Beside it there are no sizes either. */
+:root { --text: 1; --t-1: 12px; --t-2: 13px; --t-3: 15px; --t-4: 18px; --w-2: 600; --w-3: 700; --lh-1: 1.25; --r-1: 8px; --r-2: 12px; --d-press: 90ms; --d-quick: 140ms; --d-move: 220ms; --bob: #ffb020; --pick: rgba(125, 128, 145, 0.18); --ink-2: #fff; --lift: 0 12px 40px -12px rgba(20, 21, 30, 0.4); }
+.dark { --ink-2: #1b1c24; }
 :root { --cream: #1c1d26; --dust: #6b6e7d; --line: rgba(20, 21, 30, 0.1); --line-2: rgba(20, 21, 30, 0.2); --bob-2: #ff9d3c; --flow: linear-gradient(135deg, #ffb020, #ff7a4d); --spectrum: linear-gradient(90deg, #ffb020, #ff7a4d); --on-bob: #241138; --tint: #7a4a00; --fill: rgba(20, 21, 30, 0.05); --fill-2: rgba(20, 21, 30, 0.08); --fill-3: rgba(20, 21, 30, 0.14); --tile: #ffffff; --tile-light: 0 0 0 1px rgba(20, 21, 30, 0.07), 0 8px 20px -14px rgba(20, 21, 30, 0.3); --glow: 0 0 14px -3px rgba(255, 176, 32, 0.6); --spring: cubic-bezier(0.3, 1.5, 0.5, 1); --glide: cubic-bezier(0.2, 0.8, 0.2, 1); --round: Onest, 'Segoe UI', sans-serif; }
 .dark { --cream: #f5f4f2; --dust: #a4a7b5; --line: rgba(255, 255, 255, 0.13); --line-2: rgba(255, 255, 255, 0.22); --tint: #ffd58a; --fill: rgba(255, 255, 255, 0.05); --fill-2: rgba(255, 255, 255, 0.09); --fill-3: rgba(255, 255, 255, 0.15); --tile: linear-gradient(180deg, rgba(255, 255, 255, 0.062), rgba(255, 255, 255, 0.03)); --tile-light: inset 0 1px 0 rgba(255, 255, 255, 0.06), inset 0 0 0 1px rgba(255, 255, 255, 0.035); }
 * { box-sizing: border-box; margin: 0; }
@@ -12,5 +15,4 @@ main { height: 100%; max-width: 1280px; margin: 0 auto; padding: 24px 28px 20px;
 h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 #stage { flex: 1; min-height: 0; border-radius: 24px; background: #fff; box-shadow: 0 1px 2px rgba(20, 21, 30, 0.06), 0 18px 50px -20px rgba(20, 21, 30, 0.25); overflow: hidden; display: grid; padding: 10px; }
 #stage svg { width: 100%; height: 100%; min-height: 0; overflow: visible; font-family: var(--round); }
-.deeper, .crumb { display: none; }
 @media print { #talk { display: none; } }

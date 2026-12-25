@@ -1,0 +1,91 @@
+'use strict';
+// "Elaborate", "simpler", "give me an example": sends such a wish off with a brief of what they have been told and what is
+// to come of it, see plans.js. The brief goes with that one request and is not seen in the bar. It works for what is on the
+// board (parts/explain.js asks for it) and for an answer he only spoke.
+const { moreOf, telling } = require('./wishes');
+const { spokenBrief, meantOf } = require('./plans');
+const pack = require('../packs/explain');
+
+const FRESH_MS = 12 * 60e3; // so long "I don't get it" is about what he said last
+const EXPLAINED = /^\(Explained “/;
+const NOT_ONES = /^(?:Done|Okay|OK|Opened|Stopped|Sorry|I (?:couldn|can)['’]t)\b/;
+
+module.exports = ({ agent, talk }) => {
+  let going = null; // { text, brief, sent }: the request that a brief belongs to
+  let meant = null; // { text, line }
+
+  // ----------------------------------------------------------------- with the request ---
+  talk.on?.('asked', (text) => {
+    if (going && !(going.waits && going.text === text)) going = null;
+    if (going) going.waits = false;
+    meant = null;
+  });
+  agent.lore?.push(({ texts }) => {
+    if (!going || !texts.some((t) => t.trim() === going.text)) return '';
+    // "Elaborate" says nothing of explaining, so what he knows about that comes along.
+    going.teaches ??= !agent.guided?.has('explain.js') && !pack.when.test(texts.join(' '));
+    if (going.teaches) agent.guided?.add('explain.js');
+    return `${going.brief}${going.teaches ? `]\n[${pack.section}` : ''}`;
+  });
+  const board = agent.onBoard;
+  if (board) agent.onBoard = () => (going ? '' : board()); // the brief tells it better
+  /** What is on his screen has nothing to do with it. */
+  agent.unseen = (texts) => !!going && texts.length === 1 && texts[0].trim() === going.text;
+
+  function work(text, brief) {
+    going = { text: text.trim(), brief, waits: false };
+    if (agent.running) return void agent.send(text);
+    talk.screen?.followCursor?.();
+    talk.emit('caption', { kind: 'clear' });
+    talk.work(text, { fresh: false });
+  }
+  /** Sent as if they had said it, so that it counts, costs and is remembered like anything they ask. */
+  function send(text, brief) {
+    going = { text, brief, waits: true };
+    talk.submit?.(text, { whole: true });
+  }
+  talk.use?.({
+    order: 0, // his own words, which nobody else is to read anything into
+    match: (text) => (going?.text === text.trim() && going.brief && text.length > 40 ? { care: 'soon', run: async () => (work(text, going.brief), true) } : null),
+  });
+
+  // --------------------------------------------------------------- about what he said ---
+  /** @returns { asked, answer } of the last thing he told them, if it was something to be explained */
+  function lastTold() {
+    const past = agent.history || [], k = past.findLastIndex((h) => h.role === 'bob');
+    if (k < 1 || Date.now() - Math.max(talk.lastTalk || 0, agent.repliedAt || 0) > FRESH_MS) return null;
+    const answer = past[k].text, asked = past.slice(0, k).findLast((h) => h.role === 'user')?.text || '';
+    return EXPLAINED.test(answer) ? { asked, answer, board: true } : { asked, answer, tells: telling(asked, answer) && !NOT_ONES.test(answer) };
+  }
+
+  let level = '', subject = ''; // how they want it, for as long as it is about the same
+  talk.use?.({
+    order: 47, // whoever has something open that "more" or "again" may mean comes first
+    match(text, { running, wasAsked } = {}) {
+      const wish = !running && !wasAsked && moreOf(text), told = wish && lastTold();
+      if (!told || !(told.tells || told.board)) return null;
+      // A small question about the last answer is answered best in a sentence or two, as ever.
+      if (wish.weak && !(wish.kind === 'on' && /\b(?:explain|teach|how (?:do|does|did|is|are))\b/i.test(told.asked))) return null;
+      return { care: 'soon', run: async () => {
+        if (wish.kind === 'meaning') {
+          meant = { text, line: meantOf(told.answer) };
+          talk.answer?.(text);
+          return true;
+        }
+        if (moreOf(told.asked) === null && told.asked !== subject) (subject = told.asked), (level = '');
+        level = levelAfter(level, wish.kind);
+        work(text, spokenBrief({ asked: subject && moreOf(told.asked) ? `${subject}” and then “${told.asked}` : told.asked, answer: told.answer, level, kind: wish.kind, about: wish.about }));
+        return true;
+      } };
+    },
+  });
+
+  if (talk.chat) {
+    const before = talk.chat.lore;
+    talk.chat.lore = (text) => [before?.(text), meant?.text === text ? meant.line : ''].filter(Boolean).join(' ');
+  }
+  return { send, work, lastTold };
+};
+
+const levelAfter = (level, kind) => (kind === 'exam' ? 'exam' : ['simpler', 'lost', 'analogy'].includes(kind) ? 'beginner' : kind === 'deeper' && level === 'beginner' ? '' : level);
+module.exports.levelAfter = levelAfter;
