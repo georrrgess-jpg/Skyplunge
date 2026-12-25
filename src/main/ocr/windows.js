@@ -145,7 +145,7 @@ function Look($stream, $rect, $tag, $turn) {
       }
     }
   }
-  return @{ w = [int]$ow; h = [int]$oh; angle = [int][Math]::Round($angle * 10); lines = $lines; turned = [int]$sideways }
+  return @{ w = [int]$ow; h = [int]$oh; angle = [int][Math]::Round($angle * 10); lines = $lines; turned = [int]($turn -ne 'None') }
 }
 
 # The bare points of a picture, for when it has to be made easier to read. Bob does that himself (./improve.js).
