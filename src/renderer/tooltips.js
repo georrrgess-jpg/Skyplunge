@@ -23,7 +23,7 @@ export function setTip(el, words) {
 
 export function startTips(doc = document) {
   if (!doc.addEventListener || !doc.body?.append) return;
-  const tip = Object.assign(doc.createElement('div'), { className: 'tip' });
+  const tip = Object.assign(doc.createElement('div'), { className: 'tooltip' });
   tip.setAttribute('aria-hidden', 'true'); // the button has its name already
   let on = null, timer, lastAt = 0;
   const away = () => {

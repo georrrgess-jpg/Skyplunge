@@ -426,7 +426,7 @@ function render() {
 
   // Only what matters now is on the bar itself; coming near brings out the rest.
   const all = state !== 'off' && (hovering || typing);
-  const tools = { call: !!call && state !== 'off', more: !all && behind(jobs) > 0, home: all, tasks: all || tasks > 0, keys: all, mic: all || quiet, close: all && !busy, stop: busy };
+  const tools = { call: !!call && state !== 'off', more: !all && behind(jobs) > 0, home: all, tasks: all || tasks > 0, keys: all, mic: all || quiet, close: all && !busy && !(shown && !approval), stop: busy };
   for (const [id, on] of Object.entries(tools)) $(id).classList.toggle('gone', !on);
   renderMore();
   if (call) {
@@ -460,7 +460,7 @@ function render() {
     chips: all && !typing && free && idle && $('chips').children.length > 0,
   };
   const open = state !== 'off' && (all || Object.values(blocks).some(Boolean));
-  blocks.foot = open && all && free;
+  blocks.foot = open && all && free && (typing || busy || !shown);
   if (approval) {
     const { kind, text: words, yes } = riskOf(approval.question, approval.risk), { ask, about } = splitQuestion(approval.question);
     if ($('question').textContent !== ask) $('question').textContent = ask;
@@ -550,6 +550,10 @@ function showCaption({ kind, text: words, card, mood: feeling, acts: can, code, 
     acts = [...acts, ...can].slice(0, 4);
     if (reply) reply.acts = acts;
     return render();
+  }
+  if (kind === 'keep') {
+    if (!shown || !past.includes(reply)) turnTo(past.length - 1);
+    return void (shown && keep());
   }
   if (words && !card && reading() && (kind === 'say' || (kind === 'done' && (by || title)))) return addNote({ text: words, acts: can });
   clearTimeout(captionTimer);

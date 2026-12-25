@@ -14,5 +14,5 @@ html, body { height: 100%; background: transparent; overflow: hidden; }
 .main #n { background: linear-gradient(135deg, var(--bob) 15%, var(--bob-2) 60%, var(--bob-3)); background-clip: text; }
 #name { margin-top: 18px; max-width: 320px; font-size: 30px; line-height: 36px; font-weight: 680; letter-spacing: -0.024em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #name:empty { display: none; }
-#about { margin-top: 6px; max-width: 320px; font-size: 15px; line-height: 22px; color: var(--dust); font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#about { margin-top: 6px; max-width: 320px; font-size: 15px; line-height: 22px; color: var(--dust); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (prefers-reduced-motion: reduce) { .sign { transform: none; } }

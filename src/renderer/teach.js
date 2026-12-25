@@ -1,6 +1,7 @@
 // The list of what Bob has seen while he is being taught. It only shows; what is
 // kept of it is decided in main/teach.
 import { applyTheme } from './themes.js';
+import { startTips } from './tooltips.js';
 
 const api = window.bobApi, $ = (id) => document.getElementById(id);
 const send = (channel, data) => api.send(`teach:${channel}`, data);
@@ -64,4 +65,5 @@ $('head').addEventListener('pointerdown', (e) => {
   send('grab');
 });
 for (const over of ['pointerup', 'pointercancel']) $('head').addEventListener(over, () => send('drop'));
+startTips();
 send('ready');

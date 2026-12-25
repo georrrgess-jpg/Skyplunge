@@ -263,3 +263,62 @@ test('the small signs stay inside the window, and keys look like keys', async ()
   assert.deepEqual(tipParts('Stop everything (Esc Esc)'), { words: 'Stop everything', keys: ['Esc', 'Esc'] });
   assert.deepEqual(tipParts('Costs (today)'), { words: 'Costs (today)', keys: [] });
 });
+
+// --------------------------------------------------------------- kept cards ---
+test('an answer that is kept is a card of its own in the corner; the fourth takes the place of the oldest', async (t) => {
+  const { everyone } = require('./all-parts');
+  const b = await everyone(t), { keep, inside } = b.parts.text;
+  for (const n of [1, 2, 3, 4]) keep({ title: `Answer ${n}`, text: `Words of answer ${n}` });
+  const up = inside.kept.filter((c) => c.shown);
+  assert.deepEqual(up.map((c) => c.now.title).sort(), ['Answer 2', 'Answer 3', 'Answer 4']);
+  keep({ title: 'nothing', text: ' ' });
+  assert.ok(!inside.kept.some((c) => c.now.title === 'nothing'));
+  assert.ok(!inside.card.shown, 'the card of the highlighted text is another one');
+  b.talk.emit('caption', { kind: 'done', text: 'In room 204.' });
+  for (const s of ['keep that on the screen', 'Pin that answer.', 'leave it on my screen please']) assert.equal((await b.route(s)).who, 'text', s);
+  assert.notEqual((await b.route('keep it down')).who, 'text');
+});
+
+test('a card that is closed while it is being written stays closed, and the next one comes', () => {
+  const { TextCard } = require('../src/main/text/card');
+  const heard = {}, win = new Proxy({ isDestroyed: () => false }, { get: (o, k) => (k in o ? o[k] : () => {}) }), area = { x: 0, y: 0, width: 1920, height: 1040 };
+  const card = new TextCard({ listen: (_w, c, fn) => (heard[c] = fn), makeWindow: () => win, FLOATING: {}, send() {}, settings: {}, onSettings() {}, eyes: { current: () => ({ workArea: area }) }, screen: { getCursorScreenPoint: () => ({ x: 9, y: 9 }) } }, {});
+  card.show({ title: 'In German', text: 'Lie', busy: true });
+  heard['text:close']();
+  card.show({ title: 'In German', text: 'Liebe Ana', busy: true });
+  card.show({ title: 'In German', text: 'Liebe Ana, danke.' });
+  assert.ok(!card.shown);
+  card.show({ title: 'In short', text: 'A', busy: true });
+  assert.ok(card.shown);
+  card.hide();
+  card.close();
+  const low = new TextCard(card.ctx, {}, { kept: 2 });
+  low.show({ title: 'a', text: 'b' });
+  heard['text:ready']();
+  assert.deepEqual(low.spot, { x: 1488, y: 144 }, 'the kept ones lie in the corner, each a little lower');
+  low.hide();
+  low.close();
+});
+
+test('"keep that on the screen" sends what the bar shows, or showed last', async (t) => {
+  const p = await open(t);
+  ready(p);
+  p.tell('asked', 'where is my meeting');
+  p.tell('caption', { kind: 'done', text: 'In room 204.' });
+  p.wait(60000);
+  p.tell('caption', { kind: 'keep' });
+  assert.deepEqual(p.sent.find(([ch]) => ch === 'island:keep')[1], { title: 'Where is my meeting', text: 'In room 204.' });
+});
+
+test('there is one cross at a time, and it closes what is in front of you', async (t) => {
+  const p = await open(t);
+  ready(p);
+  near(p);
+  const cross = () => !p.byId.close.classList.contains('gone');
+  assert.ok(cross(), 'nothing is open: it lets him rest');
+  p.tell('caption', { kind: 'done', text: 'In room 204.' });
+  assert.ok(!cross() && signs(p).includes('Close'));
+  assert.ok(!p.shown('foot'));
+  p.press(sign(p, 'Close'));
+  assert.ok(cross() && p.shown('foot'));
+});

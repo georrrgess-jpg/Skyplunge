@@ -4,11 +4,15 @@
 // keyboard away, and clicks beside it go through to what is below.
 const WIDTH = 408, HEIGHT = 440, PAD = 24, GAP = 18, EDGE = 12;
 const LEAVE_MS = 200;
+const STEP = 60; // so far one kept card lies below the other: the titles of all of them can be read
 
 class TextCard {
-  /** @param on { copy(), replace(), read(), closed() } */
-  constructor(ctx, on) {
-    Object.assign(this, { ctx, on });
+  /**
+   * @param on { copy(), replace(), read(), closed() }
+   * @param kept it comes up in the corner instead of beside the pointer, `kept` places below the first one, and its window goes with it
+   */
+  constructor(ctx, on, { kept = -1 } = {}) {
+    Object.assign(this, { ctx, on, kept });
     this.shown = this.ready = this.over = false;
     const { listen } = ctx, win = () => this.win;
     listen(win, 'text:ready', () => {
@@ -18,7 +22,7 @@ class TextCard {
     });
     listen(win, 'text:rect', (r) => (this.rect = r && [r.x, r.y, r.width, r.height].every(Number.isFinite) ? r : null));
     for (const what of ['copy', 'replace', 'read']) listen(win, `text:${what}`, () => this.shown && !this.now.busy && on[what]());
-    listen(win, 'text:close', () => this.hide());
+    listen(win, 'text:close', () => this.shutIt());
     listen(win, 'text:grab', () => this.grab());
     listen(win, 'text:drop', () => this.drop());
     ctx.onSettings((s) => this.send('settings', s || ctx.settings.view?.() || {}));
@@ -38,8 +42,19 @@ class TextCard {
     this.win.setIgnoreMouseEvents(true);
   }
 
+  /** Closed while it was still being written: then the rest of that text does not bring it up again. */
+  shutIt() {
+    const writing = this.shown && !!this.now?.busy;
+    this.hide();
+    this.shut = writing;
+  }
+
   /** @param about { title, text, busy: it is still being written, replace: whether it can be put in the place of the old, note } */
   show(about) {
+    if (this.shut) {
+      this.shut = !!about.busy;
+      return;
+    }
     this.now = about;
     const fresh = !this.shown;
     this.shown = true;
@@ -58,6 +73,12 @@ class TextCard {
 
   /** Beside the pointer, where the text is, and not over it. */
   place() {
+    if (this.kept >= 0) {
+      const { workArea: w } = this.ctx.eyes.current();
+      this.up = false;
+      this.spot = this.inside({ x: w.x + w.width - WIDTH - 2 * EDGE, y: w.y + 2 * EDGE + this.kept * STEP }, w);
+      return;
+    }
     const { screen, eyes } = this.ctx, p = screen.getCursorScreenPoint();
     const { workArea: w } = screen.getDisplayNearestPoint?.(p) || eyes.current();
     const right = p.x + GAP + WIDTH <= w.x + w.width - EDGE;
@@ -71,6 +92,7 @@ class TextCard {
   }
 
   hide() {
+    this.shut = false;
     if (!this.shown) return;
     this.drag = null;
     this.shown = this.over = false;
@@ -80,7 +102,7 @@ class TextCard {
     if (!this.win || this.win.isDestroyed()) return;
     this.win.setIgnoreMouseEvents(true);
     this.send('hide');
-    this.leaving = setTimeout(() => this.win.isDestroyed() || this.win.hide(), LEAVE_MS);
+    this.leaving = setTimeout(() => this.win.isDestroyed() || (this.kept >= 0 ? this.win.destroy() : this.win.hide()), LEAVE_MS);
   }
 
   move() {
