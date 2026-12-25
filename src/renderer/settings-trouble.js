@@ -33,6 +33,6 @@ export function showTrouble(places) {
   setInterval(look, LOOK_MS);
   document.addEventListener('visibilitychange', look);
   addEventListener('focus', look);
-  look();
+  new ResizeObserver(look).observe(places.hear); // also when the page comes into sight
   return look;
 }
