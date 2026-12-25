@@ -81,7 +81,9 @@ export async function mount(el, { call, on, ui }) {
       title: job.text || 'Something you asked for', sub: [what, facts].filter(Boolean).join('  ·  '),
       acts: job.running ? [] : [ended && h('span', { class: `tag${job.outcome === 'failed' && !back ? ' bad' : ''}` }, ended), (job.undo || redo) && button(redo ? 'Redo' : job.whole === false ? 'Undo…' : 'Undo', () => begin(job, redo))].filter(Boolean),
     });
-    return h('div', { class: `entry${back ? ' back' : ''}` }, r, job.open && panel(job, job.open));
+    const ahead = job.open && panel(job, job.open);
+    if (ahead) ui.arrive(ahead, { y: -6 });
+    return h('div', { class: `entry${back ? ' back' : ''}` }, r, ahead);
   }
 
   /** The week at a glance; a day leads to what was done on it. */

@@ -122,7 +122,7 @@ export function list(box, items, key, draw, none) {
     bare(box);
   };
   if (first) put();
-  else glide(box, put);
+  else glide(box, put, new Map([...next].map(([id, r]) => [r.el, was.get(id)?.el])));
   rows(box);
   for (const r of next.values()) if (r.fresh) r.el.classList.add('fresh-row'), (r.fresh = false);
   kept.set(box, next);

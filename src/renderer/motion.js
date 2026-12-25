@@ -41,13 +41,14 @@ export function swap(el, change, from = { y: 4 }) {
   return arrive(el, { time: TIME.quick, ...from });
 }
 
-/** Whatever `change` does to the children of the box, they slide to their new places instead of jumping there. New ones come in. */
-export function glide(box, change) {
+/** Whatever `change` does to the children of the box, they slide to their new places instead of jumping there. New ones come in.
+ *  @param for_ new element -> the one it stands for: the same thing drawn again is no news and does not come in */
+export function glide(box, change, for_ = new Map()) {
   if (calm() || !box.animate) return void change();
   const was = new Map([...box.children].map((el) => [el, el.getBoundingClientRect()]));
   change();
   for (const el of box.children) {
-    const old = was.get(el), at = el.getBoundingClientRect();
+    const old = was.get(el) || was.get(for_.get(el)), at = el.getBoundingClientRect();
     if (!old) arrive(el, { y: -6 });
     else if (Math.abs(old.top - at.top) + Math.abs(old.left - at.left) > 1 && at.top < innerHeight + 200) play(el, [{ transform: `translate(${old.left - at.left}px, ${old.top - at.top}px)` }, { transform: 'none' }]);
   }
