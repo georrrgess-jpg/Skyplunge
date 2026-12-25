@@ -269,6 +269,7 @@ function noted(bob, hit, way, { hwnd = workIn(bob), spot = hit, how = 'click', a
   };
 }
 
+const SLIPS_MS = 50;
 const SURE_MS = 400; // a browser on a busy PC takes its time to say that something has just moved
 /**
  * Asked when the pointer is there and the button about to go down: whether the thing still is. Pages move while they load.
@@ -279,7 +280,9 @@ async function stillThere(bob, hit, spot, by = null) {
   const row = by && (await uia.lookAt?.(by.x, by.y, by));
   if (row && !row.mine && tidyName(row.name) !== by.name && !(await uia.around?.(by.x, by.y, by))) throw moved();
   // A browser says at first what was there a moment ago, so only its second answer counts. A program that hangs is not waited for.
-  const now = await Promise.race([uia.lookAt ? uia.lookAt(spot.x, spot.y, hit) : uia.at?.(spot.x, spot.y, hit), sleep(SURE_MS)]);
+  let now = await Promise.race([uia.lookAt ? uia.lookAt(spot.x, spot.y, hit) : uia.at?.(spot.x, spot.y, hit), sleep(SURE_MS)]);
+  // Some buttons slip away as the pointer comes, and on a busy PC the browser tells of that a little later still.
+  if (now?.mine && now.guess) await sleep(SLIPS_MS), (now = (await Promise.race([uia.at?.(spot.x, spot.y, hit), sleep(SURE_MS)])) || now);
   if (now && !now.mine && (await onTop(bob, hit, spot))) throw moved();
   if (bob.pressed) bob.pressed.at = Date.now();
 }

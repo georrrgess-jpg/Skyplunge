@@ -153,7 +153,7 @@ module.exports = async ({ app, settings, input, socket, agent, talk, wake, setTy
     // --- a question ---
     script.push('confirm Permanently delete the 3 files in “Old”?\n', 'done Left them\n');
     talk.submit('please clean up my old folder for good');
-    check('a question shows its risk and names what its yes does', await until(async () => (await bar("document.getElementById('approval').dataset.risk + document.getElementById('yes').textContent")) === 'lostYes, delete', 9000), await bar("document.getElementById('question').textContent + ' ' + document.getElementById('yes').textContent"));
+    check('a question shows its risk and names what its yes does', await until(async () => (await bar("document.getElementById('approval').dataset.risk + document.getElementById('yes').textContent")) === 'lostDelete 3 files', 9000), await bar("document.getElementById('question').textContent + ' ' + document.getElementById('yes').textContent"));
     await sleep(400);
     await photo(windows().island, 'question');
     const at = () => bar("document.activeElement.id");
@@ -162,7 +162,7 @@ module.exports = async ({ app, settings, input, socket, agent, talk, wake, setTy
     await sleep(1100);
     const ways = [];
     for (const key of ['Left', 'Right', 'Escape']) ways.push((await press(key), await at()));
-    check('the arrows go to the two answers and Esc comes back, answering nothing', ways.join() === 'yes,no,text' && !!agent.approval, ways.join());
+    check('the arrows go to the two answers and Esc comes back, answering nothing', ways.join() === 'no,yes,text' && !!agent.approval, ways.join());
     await photo(windows().island, 'question-keys');
     setTyping(false);
     agent.answer(false);
