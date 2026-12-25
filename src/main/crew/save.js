@@ -10,7 +10,7 @@ const { toRich } = require('../markup');
 const KINDS = ['docx', 'xlsx', 'pdf', 'csv', 'txt'];
 const NAMES = { docx: 'a Word document', xlsx: 'an Excel workbook', pdf: 'a PDF', csv: 'a table', txt: 'a text file' };
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-const nameOf = (title) => String(title).replace(/[<>:"/\\|?*\x00-\x1f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80).replace(/[. ]+$/, '').replace(/^(?:con|prn|aux|nul|com\d|lpt\d)$/i, '$& ') || 'Result from Bob';
+const nameOf = (title) => String(title).replace(/[<>:"/\\|?*\x00-\x1f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80).replace(/[. ]+$/, '').replace(/^(?:con|prn|aux|nul|com\d|lpt\d)(?= *(?:\.|$))/i, '$& from Bob') || 'Result from Bob';
 
 /** @param p { title, line, text, table, sources }: what there is of a result @returns Markdown with the table in it, for a page of writing */
 function whole({ text = '', table = null }) {
@@ -34,6 +34,8 @@ function lined(html) {
     return rows.reduce((all, row, i) => all.replace(row, () => `<tr>${cells[i].map((c, n) => (right[n] ? c.replace(/^<(t[hd])[^>]*>/, '<$1 style="padding:4px 8px;text-align:right">') : c)).join('')}</tr>`), table);
   });
 }
+/** Only addresses of the web are kept: a page may have put anything behind its links. */
+const outside = (url) => (/^https?:\/\/\S+$/i.test(url || '') && URL.canParse(url) ? url : '');
 const hostOf = (s) => { const host = URL.canParse(s.url) ? new URL(s.url).host.replace(/^www\./, '') : ''; return host && !(s.title || s.url).includes(host) ? host : ''; };
 
 /** For a page that is printed. Nothing in it can run. */
@@ -59,7 +61,8 @@ async function print(html) {
 const fitting = ({ type = '', table = null }) => (table && type !== 'report' ? 'xlsx' : 'docx');
 
 async function made(p, as) {
-  const { title, line = '', table = null, sources = [] } = p, text = p.text || (table ? '' : p.result || '');
+  const { title, line = '' } = p, sources = (p.sources || []).filter((s) => outside(s.url));
+  const table = p.table?.rows.length ? { ...p.table, rows: p.table.rows.map((r) => ({ ...r, href: outside(r.href) })) } : null, text = p.text || (table ? '' : p.result || '');
   if (as === 'xlsx' || as === 'csv') {
     if (!table) throw new Error('There is no table in that.');
     return as === 'csv' ? csv(table) : xlsx({ title, table, sources });

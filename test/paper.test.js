@@ -65,9 +65,23 @@ test('a letter is only the letter, a PDF is printed from a page that can run not
   assert.match(figures, /Costs<\/a>, energy\.example, 12 March 2026/);
   await assert.rejects(save(TABLE, { dir: to, as: 'exe' }), /can’t make/);
   await assert.rejects(save(letter, { dir: to, as: 'xlsx' }), /no table/);
-  assert.match(path.basename(await save({ ...letter, title: 'con' }, { dir: to, as: 'txt' })), /^con \.txt$/);
+  // "con .txt" and "con.v2.txt" are still the console for Windows 10, and not a file.
+  assert.deepEqual([path.basename(await save({ ...letter, title: 'con' }, { dir: to, as: 'txt' })), path.basename(await save({ ...letter, title: 'Aux.v2' }, { dir: to, as: 'txt' })), path.basename(await save({ ...letter, title: 'Construction' }, { dir: to, as: 'txt' }))], ['con from Bob.txt', 'Aux from Bob.v2.txt', 'Construction.txt']);
   assert.deepEqual([fitting(TABLE), fitting(REPORT)], ['xlsx', 'docx']);
   assert.match(whole(TABLE), /\| \[Nova\]\(https:\/\/nova\.example\) \| \$118 \|/);
+});
+
+test('an address that a page made up runs nothing: only those of the web get into a file', async (t) => {
+  const to = dir(t), bad = { ...TABLE, table: { head: ['Hotel'], rows: [{ cells: ['Nova'], href: 'javascript:alert(1)' }, { cells: ['Lux'], href: 'https://lux.example/?a=1&b=2' }] }, sources: [{ url: 'javascript:alert(2)', title: 'Costs' }, { url: 'file:///C:/x', title: 'Mine' }, { url: 'https://ok.example', title: 'Fine' }] };
+  let html = '';
+  await save({ ...bad, type: 'report', text: 'See [this](javascript:alert(3)).', print: async (h) => ((html = h), Buffer.from('%PDF')) }, { dir: to, as: 'pdf' });
+  assert.ok(!/href="(?!https:)/.test(html) && /href="https:\/\/ok\.example"/.test(html));
+  for (const as of ['xlsx', 'docx']) {
+    const all = Object.entries(parts(fs.readFileSync(await save(bad, { dir: to, as })))).filter(([n]) => /(?:sheet\d|document)\.xml\.rels$/.test(n)).map(([, x]) => x).join('');
+    assert.ok(!/javascript|file:/.test(all) && /https:\/\/lux\.example/.test(all) && /https:\/\/ok\.example/.test(all), as);
+  }
+  assert.ok(!/javascript/.test(fs.readFileSync(await save(bad, { dir: to, as: 'csv' }), 'utf8')));
+  await assert.rejects(save({ title: 'None', table: { head: [], rows: [] } }, { dir: to, as: 'xlsx' }), /no table/, 'Excel would call an empty one broken');
 });
 
 test('the list of sources is lifted out of a report, with names and dates, and joined with those that are known', () => {
