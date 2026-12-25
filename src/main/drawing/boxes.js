@@ -3,11 +3,11 @@
 const { body, item, arrows, pair, list, keyOf, strip } = require('./parse');
 const { readNumber } = require('./text');
 const { labelSpots } = require('./spots');
-const { readDate, spanOf, dateTicks } = require('./dates');
+const { readDate, spanOf, dateTicks, short, yearOn } = require('./dates');
 const { picFor, guessPic, guessPic: guessIcon } = require('./pics');
 const { badge, small } = require('./plates');
 const { figure, large, nameOf, isPlan, placeOf } = require('./figures');
-const { ramp, lift, icon, rect, path, circle, text, words, wrap, widthOf } = require('./page');
+const { ramp, lift, icon, rect, path, circle, text, words, wrap, widthOf, better } = require('./page');
 
 const white = '#ffffff';
 const fact = (s, max, set) => wrap(s, { max, size: 14, weight: 560, lines: 3, ...set });
@@ -193,6 +193,20 @@ function swot(scene, lines, headline) {
 
 const YES = /^(?:yes|y|true|✓|✔|✅|x|tick|check|included)$/i, NO = /^(?:no|n|false|✗|✘|❌|-|–|—|none|not included)$/i;
 
+/** The best number of each line, or of each column, where its name says what is good: the lowest price, the highest rating. Not where it is a draw. */
+function winners(heads, cells) {
+  const out = new Set(), only = (c) => (/^[^\d]{0,3}\d[\d.,]*\s?\S{0,8}$/.test(c.label) && !/\d\s?[:/-]\s?\d/.test(c.label) ? readNumber(c.label) : null);
+  const judge = (name, some) => {
+    const way = /\breturns?\b|\b(?:start|end|opening|closing|arrival|departure)\b/i.test(name) ? null : better(name, 1), v = some.map(([, c]) => only(c)?.value);
+    if (way === null || some.length < 2 || v.some((q) => q === undefined)) return;
+    const most = way ? Math.max(...v) : Math.min(...v);
+    if (v.filter((q) => q === most).length === 1) out.add(some[v.indexOf(most)][0]);
+  };
+  cells.forEach((r, j) => judge(r[0].label, r.slice(1).map((c, i) => [`${j}:${i + 1}`, c])));
+  if (!out.size) heads.forEach((h, i) => i && judge(h.label, cells.map((r, j) => [`${j}:${i}`, r[i]])));
+  return out;
+}
+
 /** Rows of cells between bars. yes and no become signs, numbers stand to the right. */
 function table(scene, lines, headline, problems) {
   const t = scene.theme, { about, rows } = body(lines, { keep: true });
@@ -234,7 +248,8 @@ function table(scene, lines, headline, problems) {
   const best = heads.findIndex((h, i) => i && h.color !== undefined), H = rh.reduce((a, b) => a + b, 0);
   const mid = (i) => (kinds[i] === 'sign' ? 'middle' : kinds[i] === 'number' ? 'end' : 'start');
   const at = (i) => ({ start: x[i] + 16, middle: (x[i] + x[i + 1]) / 2, end: x[i + 1] - 16 })[mid(i)];
-  if (!bare) scene.item('head', { x: 0, y: 0, enter: 'fade' }, [rect(0, 0, W, rh[0], 13, { fill: t.solid })]);
+  if (!bare) scene.item('head', { x: 0, y: 0, enter: 'fade' }, [rect(0, 0, W, rh[0], 13, { fill: t.tint(0, t.dark ? 0.8 : 0.9) })]);
+  const top = winners(heads, cells);
   if (best > 0) scene.item('best', { x: x[best], y: 0, enter: 'pop' }, [rect(0, -7, cw[best], H + 14, 14, { fill: t.tint(heads[best].color, 1.1), stroke: t.colour(heads[best].color), sw: 2 }), rect(0, -7, cw[best], rh[0] + 7, 14, { fill: t.deep(heads[best].color) })]);
   let y = 0;
   m.forEach((r, j) => {
@@ -242,7 +257,7 @@ function table(scene, lines, headline, problems) {
     if (bare && !j) return;
     if (j > 1) els.push(path(`M0 0H${W}`, { stroke: t.line, sw: 1.3 }));
     r.forEach((q, i) => {
-      const cy = rh[j] / 2, a = mid(i), h = q.b.h + (q.s?.h || 0), px = at(i) + (q.c.icon && a === 'start' ? 26 : 0), ink = !j ? (i === best ? white : t.onSolid) : t.ink;
+      const cy = rh[j] / 2, a = mid(i), h = q.b.h + (q.s?.h || 0), px = at(i) + (q.c.icon && a === 'start' ? 26 : 0), won = j && top.has(`${j - 1}:${i}`), ink = !j ? (i === best ? white : t.word(0)) : won ? t.good : t.ink;
       if (q.sign) {
         const yes = q.sign === 'yes';
         els.push(circle((x[i] + x[i + 1]) / 2, cy, 11.5, { fill: yes ? t.tint('green', 1.5) : t.card }), path(yes ? `M${(x[i] + x[i + 1]) / 2 - 4.6} ${cy + 0.4}l3.2 3.3l6 -6.8` : `M${(x[i] + x[i + 1]) / 2 - 3.6} ${cy - 3.6}l7.2 7.2m0 -7.2l-7.2 7.2`, { stroke: yes ? t.good : t.grey, sw: 2.4 }));
@@ -441,6 +456,8 @@ function room(scene, all, about) {
 }
 
 /** A plan: a bar for each task, from day to day or week to week. */
+const pill = (t, s, y) => [rect(-widthOf(s, 12.5, 680) / 2 - 9, y - 11, widthOf(s, 12.5, 680) + 18, 22, 11, { fill: t.tint('gold', 1.4) }), text(s, 0, y, 12.5, { b: 680, fill: t.word('gold') })];
+
 function gantt(scene, lines, headline, problems) {
   const t = scene.theme, { about, rows } = body(lines, { keep: true }), tasks = [];
   let phase = null, skipped = 0;
@@ -462,6 +479,8 @@ function gantt(scene, lines, headline, problems) {
       if (skipped++ < 2) problems.push(`"${raw.slice(0, 50)}" has no dates such as "Jan 3 - Jan 20" or "week 2 - 4"`);
       continue;
     }
+    // "Build: Dec 20 - Jan 20" and then "Launch: Jan 25": that is the January after it.
+    if (tasks.length && span.unit === 'date' && !/\b\d{4}\b/.test(raw) && span.from < tasks.at(-1).from - 200) (span.from = yearOn(span.from)), (span.to = yearOn(span.to));
     tasks.push({ ...item(name), ...span, done, phase });
   }
   if (!tasks.length) throw new Error('a plan needs lines such as "| Design: Jan 3 - Jan 20" or "| Design: week 1 - 3"');
@@ -471,7 +490,7 @@ function gantt(scene, lines, headline, problems) {
   if (mine.length < tasks.length) problems.push('dates and numbered weeks cannot be mixed in one plan');
   const phases = [...new Set(mine.map((q) => q.phase))];
   const lo = Math.min(...mine.map((q) => q.from)), hi = Math.max(...mine.map((q) => q.to));
-  const marksAt = dateTicks(lo, hi, unit), from = Math.min(lo, marksAt[0].at), to = Math.max(hi, marksAt.at(-1).at);
+  const marksAt = dateTicks(lo, hi, unit), from = marksAt[0].mid ? Math.min(lo, marksAt[0].at) : lo, to = Math.max(hi, marksAt.at(-1).at);
   const labels = mine.map((q) => wrap(q.label, { max: 210, size: 14.5, weight: 600, lines: 2 }));
   const left = Math.max(...labels.map((l) => l.w), ...phases.filter(Boolean).map((p) => widthOf(p.label, 14.5, 720))) + 22, W = Math.max(520, Math.min(760, marksAt.length * 74)), X = (v) => left + ((v - from) / (to - from || 1)) * W;
   let y = 34;
@@ -499,12 +518,16 @@ function gantt(scene, lines, headline, problems) {
     }
     y += 8;
   }
+  const now = Date.now() / 864e5;
+  if (from < marksAt[0].at || (marksAt[1] && marksAt[0].at < from && X(marksAt[1].at) - X(from) > 58)) marksAt.unshift({ at: from, label: short(from) });
+  if (unit === 'date' && now > lo && now < hi) late.unshift(() => scene.item('today', { x: X(now), y: 0, enter: 'draw' }, [path(`M0 26V${y}`, { stroke: t.word('gold'), sw: 2 }), ...pill(t, `Today, ${short(Math.floor(now))}`, y + 13)]));
   marksAt.forEach((m, k) => {
+    if (m.at < from) return; // before anything begins
     grid.els.push(path(`M${X(m.at).toFixed(1)} 26V${y}`, { stroke: t.line, sw: 1.2 }));
     if (m.label) grid.els.push(text(m.label, X(m.at) + (m.mid ? (X(m.mid) - X(m.at)) / 2 : 0), 12, 12.5, { b: 600, a: m.mid ? 'middle' : k === marksAt.length - 1 ? 'end' : 'start', fill: t.soft }));
   });
   late.forEach((f) => f());
-  return { ...about, title: headline.title, w: left + wide, h: y };
+  return { ...about, title: headline.title, w: left + wide, h: y + (scene.items.some((it) => it.id === 'today') ? 24 : 0) };
 }
 
 module.exports = { venn, matrix, swot, table, parts, gantt, ramp, strip };

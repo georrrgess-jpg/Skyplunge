@@ -102,4 +102,10 @@ function dateTicks(lo, hi, unit) {
   return out;
 }
 
-module.exports = { readDate, spanOf, dateTicks };
+/** The same day a year later. */
+const yearOn = (d) => {
+  const x = new Date(d * DAY);
+  return dayOf(x.getUTCFullYear() + 1, x.getUTCMonth(), x.getUTCDate());
+};
+
+module.exports = { readDate, spanOf, dateTicks, short, yearOn };

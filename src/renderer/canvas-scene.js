@@ -29,6 +29,18 @@ export function paperFor({ w, h }, growing, was) {
   return { w: more(was?.w || 0, w, w > h ? 110 : 40), h: more(was?.h || 0, h, 100) };
 }
 
+const CLEAR = 0.85; // the size at which the small words of a diagram can still be read without leaning forward
+/**
+ * How large a picture stands on the board. It leaves room beside it, but a diagram that would be hard to
+ * read for that takes as much of the screen as it needs.
+ * @param size { w, h } of the picture  @param screen { w, h, free: the width beside the task list, top }  @param around { w, h } what the board adds  @param most how much larger than drawn it may be
+ */
+export function scaleFor(size, screen, around, { diagram = false, grown = 1, most = 1 } = {}) {
+  const at = (a, b) => Math.min(most, (Math.min(screen.free - 40, screen.w * a * grown) - around.w) / size.w, (Math.min(screen.h - screen.top - 20, screen.h * b * grown) - around.h) / size.h);
+  const k = at(0.62, 0.74);
+  return diagram && k < CLEAR ? Math.max(k, Math.min(CLEAR, at(0.94, 0.9))) : k;
+}
+
 export class SceneView {
   constructor() {
     this.id = `s${++count}-`;

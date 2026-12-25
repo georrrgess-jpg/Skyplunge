@@ -85,3 +85,22 @@ test('verbs are not taken for the things that share their letters', () => {
   const code = draw('flow FizzBuzz', 'Set i = 1 -> i <= 100?\ni <= 100? yes -> Print Fizz\ni <= 100? no -> End\nPrint Fizz -> i = i + 1\ni = i + 1 -> i <= 100?');
   assert.ok(!code.scene.items.some((it) => it.els.some((e) => e.pic)), 'no printer for a line of a program');
 });
+
+test('a table brings out the best number where its name says what is good, and only there', () => {
+  const good = (made) => made.scene.items.filter((it) => /^r:/.test(it.id)).flatMap((it) => it.els.filter((e) => e.t === 'text' && e.fill === made.good).map((e) => e.v));
+  const { makeTheme } = require('../src/main/drawing/theme');
+  const at = (head, body) => good(Object.assign(draw(head, body), { good: makeTheme({}).good }));
+  assert.deepEqual(at('table Phones', ': Pixel, iPhone, Galaxy\nPrice: $799, $829, $859\nWeight: 198 g, 170 g, 162 g\nRating: 4.5, 4.7, 4.6'), ['$799', '4.7'], 'nobody said whether light is good');
+  assert.deepEqual(at('table Laptops', '| Model | Price | Year\n| Air | $999 | 2024\n| XPS | $1,299 | 2023'), ['$999']);
+  assert.deepEqual(at('table Same', ': A, B\nPrice: $5, $5'), [], 'a draw has no winner');
+  assert.deepEqual(at('table Open', ': A, B\nPrice: $799 and up, $150 to $1,800'), [], 'ranges are not compared');
+});
+
+test('a plan over New Year goes on in the next year, begins where its work begins and shows today', (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.UTC(2026, 11, 22, 12) });
+  const made = draw('gantt Launch', 'Research: Dec 1 - Dec 14\nBuild: Dec 20 - Jan 20\nLaunch: Jan 25'), x = (id) => item(made, id).x;
+  assert.ok(x('b:2') > x('b:1') && x('b:1') > x('b:0'), 'the launch comes last');
+  assert.ok(x('today') > x('b:1') && x('today') < x('b:2'));
+  assert.ok(said(made).includes('Today, 22 Dec') && said(made).includes('1 Dec'));
+  assert.ok(!item(draw('gantt Old', 'Design: Mar 1 - Mar 14\nBuild: Mar 10 - Apr 5'), 'today'));
+});

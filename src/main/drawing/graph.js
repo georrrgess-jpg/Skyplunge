@@ -101,7 +101,7 @@ function spotFor(g, b, best, w) {
 const RATIO = 1.45; // a pleasant shape for the whole
 const oddity = (w, h) => Math.abs(Math.log(Math.max(w, 60) / Math.max(h, 60) / RATIO));
 /** How much smaller than it is drawn it must become to fit on the board of an ordinary screen: 0 for not at all. */
-const lost = (w, h) => Math.max(0, Math.log(Math.max((w + 68) / 1050, (h + 120) / 600)));
+const lost = (w, h) => Math.max(0, Math.log(Math.max((w + 68) / 1250, (h + 120) / 680)));
 
 function place(nodes, edges, groups, theme, right) {
   // Pieces without a line between them are laid out one by one and then set side by side.
