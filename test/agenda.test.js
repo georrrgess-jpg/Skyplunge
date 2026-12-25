@@ -318,6 +318,7 @@ test('“where is it”, “move it to 5” and “how long is it” are about t
 test('“anything from the school today?” is a question about mail, and is answered for that day', async (t) => {
   const w = world(t, { mails: [...MAILS(), mail('s', 'Hill School', 'office@hillschool.example', 'Trip on Friday', 3, 'Please sign the form.')].sort((x, y) => y.date - x.date) });
   assert.equal(await w.say('any mail from Dana today'), '1 mail: Dana Fox about “Budget for Q1”.', 'the day is no part of her name');
+  assert.equal(await w.say('any new mail from Dana today'), '1 new mail: Dana Fox about “Budget for Q1”.');
   for (const text of ['Anything from the school today?', 'any mail from the school today', 'did I get anything from the school today', 'is there anything new from the school today']) assert.equal(await w.say(text), '1 mail: Hill School about “Trip on Friday”.', text);
   assert.match(await w.say('anything from the school?'), /^Yes, the last one .*“Trip on Friday”\.$/);
   assert.match(await w.say('anything from Dana'), /Budget for Q1/);

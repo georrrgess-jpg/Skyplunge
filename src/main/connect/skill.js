@@ -168,13 +168,13 @@ class Skill {
     if (this.hasMail()) {
       const mail = this.meantMail(t);
       if (mail) return mail;
+      const today = / today$/.test(t), bare = today ? t.slice(0, -6) : t; // "from Dana today" is from Dana
       for (const r of NEW_MAIL) {
-        const m = r.exec(t);
+        const m = r.exec(bare);
         if (m && /^new e?-?mail$/.test(t) && !/\?/.test(said)) continue; // "New email" may be an order for an empty one
         if (m) return () => this.newMail(m[1]);
       }
-      const today = / today$/.test(t);
-      let m = FROM.exec(today ? t.slice(0, -6) : t);
+      let m = FROM.exec(bare);
       if (m) return () => this.newMail(m[1], { ...(today ? { since: span('today', this.now()).from, day: 'today' } : { any: true }), as: / from the /.test(t) ? `the ${m[1]}` : cap(m[1]) });
       m = READ.exec(t);
       if (m) return () => this.readLast(m[1]);
