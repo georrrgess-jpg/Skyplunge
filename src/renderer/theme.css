@@ -215,5 +215,12 @@ button { border: 0; background: none; cursor: pointer; }
   .inks button, .lights button, .path i, .lamp, .col i, #bob, .track i { forced-color-adjust: none; }
   .sky-line::before, .rays, .wash { display: none !important; }
   .marker { forced-color-adjust: none; background: Highlight !important; }
+  /* Everything in a row that is lit takes its colour, times and signs as well */
+  :is([role='radio'], [role='option'], [role='tab']):is([aria-checked='true'], [aria-selected='true']) *, nav [aria-current] *, #jump [aria-current] *, .plan .now * { background-color: transparent; color: HighlightText !important; }
+  /* A slider is drawn with grounds alone, so all of it is drawn anew: a line, and a knob with a ring round it */
+  :root input[type='range'] { forced-color-adjust: none; border-radius: 0; background: linear-gradient(ButtonText, ButtonText) center / 100% 2px no-repeat Canvas !important; }
+  :root input[type='range']::-webkit-slider-thumb { width: 20px; height: 20px; border: 2px solid Canvas; border-radius: 50%; background: ButtonText; box-shadow: 0 0 0 2px ButtonText; }
+  :root input[type='range']:focus-visible { outline: 3px solid Highlight; outline-offset: 3px; }
+  :root input[type='range']:focus-visible::-webkit-slider-thumb { background: Highlight; }
   ::-webkit-scrollbar-thumb { background: ButtonText padding-box; }
 }

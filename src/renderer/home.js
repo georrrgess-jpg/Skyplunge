@@ -412,7 +412,7 @@ addEventListener('keydown', (e) => {
   const what = ctrl && key === 'k' ? seek
     : ctrl && e.key === ',' ? () => go('settings')
     : ctrl && /^[1-9]$/.test(e.key) && listed[e.key - 1] ? () => go(listed[e.key - 1].name)
-    : (ctrl && key === '/') || ((e.ctrlKey || !writing()) && e.key === '?') ? showKeys
+    : e.ctrlKey && !e.altKey && (key === '/' || e.key === '?') ? showKeys
     : ctrl && key === 'f' && (current === 'settings' || document.querySelector('#view input[type=search]:not([hidden])')) ? () => (current === 'settings' ? $('find') : document.querySelector('#view input[type=search]')).focus()
     : e.key === 'F6' ? around
     : e.altKey && ['ArrowLeft', 'ArrowRight'].includes(e.key) && !writing() ? () => step(e.key === 'ArrowLeft' ? -1 : 1)

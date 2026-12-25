@@ -45,7 +45,7 @@ style.textContent = `
 .guide { --yes: #4fd39c; }
 
 /* The card: dark, polished glass with a trace of his colour at the sign */
-#note { --ground: #1d1f28; --ground-2: #13141a; z-index: 5; width: max-content; max-width: min(420px, calc(100vw - 32px)); min-width: 212px; padding: 13px 20px 14px 13px; border-radius: 22px; background: radial-gradient(190px 120px at 30px 22px, color-mix(in srgb, var(--tone) 20%, transparent), transparent), linear-gradient(180deg, var(--ground), var(--ground-2) 78%); color: var(--cream); font-family: 'Onest', 'Segoe UI', sans-serif; letter-spacing: -0.011em; box-shadow: var(--lift), 0 0 0 0.5px rgba(0, 0, 0, 0.5); transition: left 0.62s var(--glide), top 0.62s var(--glide), opacity 0.25s; --tone: var(--bob-2); }
+#note { --ground: #1d1f28; --ground-2: #13141a; z-index: 5; width: max-content; max-width: min(calc(420px * (0.4 + 0.6 * var(--text))), calc(100vw - 32px)); min-width: 212px; padding: 13px 20px 14px 13px; border-radius: 22px; background: radial-gradient(190px 120px at 30px 22px, color-mix(in srgb, var(--tone) 20%, transparent), transparent), linear-gradient(180deg, var(--ground), var(--ground-2) 78%); color: var(--cream); letter-spacing: -0.011em; box-shadow: var(--lift), 0 0 0 0.5px rgba(0, 0, 0, 0.5); transition: left 0.62s var(--glide), top 0.62s var(--glide), opacity 0.25s; --tone: var(--bob-2); }
 :root[data-look='light'] #note { --ground: #ffffff; --ground-2: #f7f6f3; box-shadow: var(--lift), 0 0 0 0.5px rgba(20, 21, 26, 0.16); }
 #note.fresh { animation: rise 0.5s var(--spring) 0.16s backwards; }
 @keyframes rise { from { opacity: 0; transform: translate(var(--fx, 0), var(--fy, 12px)) scale(0.96); } }
@@ -64,7 +64,7 @@ style.textContent = `
 #note.tap.twice .lit { animation: lit 0.24s ease-out 2; }
 @keyframes lit { 0% { opacity: 1; } 35% { opacity: 0.15; } 100% { opacity: 1; } }
 #note .say { min-width: 0; }
-#note small { display: block; min-height: 1.3em; margin-bottom: 2px; color: var(--dust); font-size: 12.5px; font-weight: 550; line-height: 1.3; letter-spacing: 0; font-variant-numeric: tabular-nums; }
+#note small { display: block; min-height: 1.3em; margin-bottom: 2px; color: var(--dust); font-size: var(--t-2); font-weight: 550; line-height: 1.3; letter-spacing: 0; font-variant-numeric: tabular-nums; }
 #note small em { font-style: normal; color: var(--tint); }
 #note.miss small { color: var(--amber); }
 #note span { display: block; font-weight: 620; line-height: 1.3; overflow-wrap: anywhere; text-wrap: pretty; }
@@ -73,10 +73,10 @@ style.textContent = `
 #note .what:empty { display: none; }
 #note .what q { quotes: none; max-width: 100%; padding: 6px 11px 7px; border-radius: 10px; background: var(--fill-2); box-shadow: inset 0 0 0 1px var(--line-2); font-size: 0.88em; font-weight: 560; line-height: 1.35; overflow-wrap: anywhere; white-space: pre-wrap; }
 #note .what q::after { content: ''; display: inline-block; width: 2px; height: 1.05em; margin: 0 0 -0.17em 3px; border-radius: 2px; background: var(--bob); }
-#note kbd { display: grid; place-items: center; min-width: 38px; height: 36px; padding: 0 11px 2px; border-radius: 10px; background: linear-gradient(180deg, #ffffff, #e4e2dd); box-shadow: inset 0 1px 0 #fff, inset 0 -3px 0 rgba(20, 21, 26, 0.13), 0 0 0 0.5px rgba(20, 21, 26, 0.25), 0 3px 8px -2px rgba(0, 0, 0, 0.45); color: #17181d; font: 640 15px 'Onest', 'Segoe UI', sans-serif; }
+#note kbd { display: grid; place-items: center; min-width: 38px; min-height: calc(36px * var(--text)); padding: 0 11px 2px; border-radius: 10px; background: linear-gradient(180deg, #ffffff, #e4e2dd); box-shadow: inset 0 1px 0 #fff, inset 0 -3px 0 rgba(20, 21, 26, 0.13), 0 0 0 0.5px rgba(20, 21, 26, 0.25), 0 3px 8px -2px rgba(0, 0, 0, 0.45); color: #17181d; font: 640 var(--t-3) 'Onest', 'Segoe UI', sans-serif; }
 #note.tap kbd { animation: key 0.36s ease-out; }
 @keyframes key { 40% { transform: translateY(2px) scale(0.97); } }
-#note .plus { font-style: normal; color: var(--dust); font-size: 15px; font-weight: 600; }
+#note .plus { font-style: normal; color: var(--dust); font-size: var(--t-3); font-weight: 600; }
 /* How far along: one piece of road for each step */
 #note .road { display: flex; gap: 4px; margin: 13px -4px 0 3px; }
 #note .road:empty { display: none; }
@@ -84,6 +84,10 @@ style.textContent = `
 #note .road i::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(90deg, var(--bob), var(--bob-2)); transform: translateX(-102%); transition: transform 0.55s var(--glide); }
 #note .road i.now::after { transform: translateX(-55%); }
 #note .road i.past::after { transform: none; }
+/* The way on and out, for whoever does not know the words */
+#note .ways { position: relative; margin: 11px 0 0 3px; color: var(--dust); font-size: var(--t-2); font-weight: 500; line-height: 1.35; transition: color 0.3s; }
+#note .ways:empty { display: none; }
+#note.late .ways { color: var(--cream); }
 #note.done { --tone: var(--yes); }
 #note.done .sign { background: linear-gradient(145deg, #7ce8b9, #2fb98a); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), 0 6px 18px -5px color-mix(in srgb, var(--yes) 80%, transparent); animation: yes 0.45s var(--spring); }
 #note.done .sign svg { stroke: #04241a; stroke-width: 3.4; }
@@ -92,6 +96,12 @@ style.textContent = `
 @keyframes draw { from { stroke-dashoffset: 1; } }
 #note.end .road i::after { background: linear-gradient(90deg, #7ce8b9, #2fb98a); }
 
+:root[data-contrast='high'] #note { --ground: #000; --ground-2: #000; --line-2: #fff; background: #000; box-shadow: 0 0 0 2px #fff; }
+:root[data-contrast='high'][data-look='light'] #note { --ground: #fff; --ground-2: #fff; --line-2: #000; background: #fff; box-shadow: 0 0 0 2px #000; }
+/* Seen on every program, dark or light: one ring in white and one in black */
+:root[data-contrast='high'] #spot .ring { padding: 4px; background: #fff; }
+:root[data-contrast='high'] #spot .halo { box-shadow: 0 0 0 4px #000, 0 0 0 6px #fff; }
+:root[data-contrast='high'] #spot :is(.glint, .edge2) { display: none; }
 #hand { left: 0; top: 0; z-index: 6; width: 44px; height: 44px; filter: drop-shadow(0 1px 1px rgba(6, 7, 12, 0.4)) drop-shadow(0 6px 10px rgba(6, 7, 12, 0.5)); }
 #hand svg { width: 44px; height: 44px; margin: -5px 0 0 -5px; }
 #tap { left: 0; top: 0; z-index: 5; width: 54px; height: 54px; margin: -27px 0 0 -27px; border-radius: 50%; border: 2.5px solid #fff; box-shadow: 0 0 0 1.5px var(--bob-2), inset 0 0 14px color-mix(in srgb, var(--bob) 70%, transparent); }
@@ -142,8 +152,8 @@ const replay = (e, ...names) => {
 function build() {
   const part = (cls) => el('i', cls);
   const veil = el('div', 'guide'), spot = el('div', 'guide', part('halo'), part('ring'), part('edge2'), part('glint'), part('wave'));
-  const beak = part('beak'), sign = el('div', 'sign'), small = el('small'), words = el('span'), what = el('div', 'what'), road = el('div', 'road');
-  const note = el('div', 'guide rim', beak, el('div', 'row', sign, el('div', 'say', small, words, what)), road);
+  const beak = part('beak'), sign = el('div', 'sign'), small = el('small'), words = el('span'), what = el('div', 'what'), road = el('div', 'road'), ways = el('div', 'ways');
+  const note = el('div', 'guide rim', beak, el('div', 'row', sign, el('div', 'say', small, words, what)), ways, road);
   const hand = el('div', 'guide', document.querySelector('#cursor svg').cloneNode(true)), tap = el('div', 'guide');
   Object.assign(veil, { id: 'veil' });
   Object.assign(spot, { id: 'spot' });
@@ -151,7 +161,7 @@ function build() {
   Object.assign(hand, { id: 'hand' });
   Object.assign(tap, { id: 'tap' });
   document.body.append(veil, spot, note, tap, hand);
-  ui = { veil, spot, note, beak, sign, small, words, what, road, hand, tap };
+  ui = { veil, spot, note, beak, sign, small, words, what, ways, road, hand, tap };
 }
 
 /** Puts it there at once, instead of having it glide. */
@@ -266,8 +276,10 @@ function show(s, size) {
   veil.classList.remove('gone');
   sign.innerHTML = `<svg viewBox="0 0 48 48" aria-hidden="true">${SIGNS[act]}</svg>`;
   words.textContent = s.label || { type: 'Type here', press: 'Press this', look: 'Here it is', double: 'Double-click here', right: 'Right-click here' }[act] || 'Click here';
-  words.style.fontSize = `${Math.max(15, Math.min(26, size * 0.82))}px`;
+  words.style.fontSize = `calc(${Math.max(15, Math.min(26, size * 0.82))}px * var(--text))`;
   what.replaceChildren(...(s.text ? [el('q', '', s.text)] : (s.keys || []).flatMap((k, i) => [...(i ? [el('i', 'plus', '+')] : []), el('kbd', '', keyName(k))])));
+  ui.ways.textContent = s.ways || 'Say next, back or stop';
+  note.classList.remove('late');
   if (first) ui.road.replaceChildren();
   count();
   if (first) atOnce([veil, spot, note], place);
@@ -306,6 +318,7 @@ function end(s) {
   small.textContent = n > 1 ? `All ${n} steps` : 'Step by step';
   words.textContent = 'That’s it. Well done.';
   what.replaceChildren();
+  ui.ways.textContent = '';
   for (const i of road.children) i.className = 'past';
   note.classList.add('end');
   place();
@@ -323,6 +336,7 @@ export function showSpot(s, size = 21) {
   if (s.n) return show(s, size);
   if (!step || step.over) return;
   if (s.done) done();
+  else if (s.late) (ui.ways.textContent = s.late), ui.note.classList.add('late'), place();
   else if (s.miss) {
     ui.note.classList.add('miss');
     ui.small.textContent = 'Not quite. It’s this one';

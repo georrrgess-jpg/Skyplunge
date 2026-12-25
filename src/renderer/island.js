@@ -298,11 +298,27 @@ function renderTips() {
 }
 
 // What stands on the bar while he rests stands in the foot of the drawer while he works, with its name.
+let guide = null; // { back } while he waits for a step of a guide: then the way through it stands where his tools do
+bobApi.on('guide', (g) => ((guide = g), render()));
+function renderWays(box) {
+  if (box.dataset.ways !== String(guide.back)) {
+    box.dataset.ways = String(guide.back);
+    box.setAttribute('aria-label', 'The guide');
+    box.replaceChildren(...[guide.back && ['back', 'back', 'Back'], ['again', 'again', 'Show it again'], ['next', 'next', 'Skip']].filter(Boolean).map(([what, icon, words]) => {
+      const b = Object.assign(document.createElement('button'), { type: 'button', innerHTML: svg(icon) });
+      b.append(Object.assign(document.createElement('span'), { textContent: words }));
+      b.onclick = () => bobApi.send('island:guide', what);
+      return b;
+    }));
+  }
+}
 const FOOT = [['home', 'Window'], ['tasks', 'Tasks'], ['keys', 'Type'], ['mic', 'Mute']];
 function renderTools(on) {
   const box = $('tools');
   box.hidden = !on;
   if (!on) return;
+  if (guide) return renderWays(box);
+  if (box.dataset.ways) delete box.dataset.ways, box.setAttribute('aria-label', 'Bob'), box.replaceChildren();
   if (!box.children.length) box.append(...FOOT.map(([id, words]) => {
     const b = Object.assign(document.createElement('button'), { type: 'button', innerHTML: svg(id === 'home' ? 'window' : id) });
     b.append(Object.assign(document.createElement('span'), { textContent: words }));
@@ -926,8 +942,11 @@ bobApi.on('call', (c) => {
   render();
 });
 bobApi.on('pages', (names) => (pages = names || []));
+let asksAgain; // the bar never takes the keyboard, so for some the words are the only sign that he waits: they come once more
 bobApi.on('approval', (a) => {
   approval = a && { ...a, at: performance.now() };
+  clearTimeout(asksAgain);
+  if (a) asksAgain = setTimeout(() => approval?.id === a.id && say(`Still waiting for your answer. ${a.question}`, true), 20000);
   if (a) hideCaption();
   if (a) say(`Is this okay? ${a.question}${typing ? ' Type yes or no, then press Enter.' : canHear({ voice, muted }) ? ' Say yes or no.' : ''}`, true); // the bar never takes the focus by itself
   render();

@@ -112,7 +112,7 @@ kbd { font: inherit; }
 .more:hover { background: var(--fill-3); }
 .more i { width: 7px; height: 7px; border-radius: 50%; background: var(--bob); }
 .more b { margin-left: 1px; font-size: var(--t-1); font-weight: var(--w-2); color: var(--cream); }
-.stop { display: flex; align-items: center; justify-content: center; gap: 5px; min-width: 32px; min-height: 32px; margin-left: 4px; padding: 0 13px 0 10px; border-radius: 99px; background: color-mix(in srgb, var(--coral) 15%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--coral) 38%, transparent); color: var(--coral); font-size: var(--t-2); font-weight: var(--w-2); line-height: 1; white-space: nowrap; }
+.stop { display: flex; align-items: center; justify-content: center; gap: 5px; min-width: var(--hit); min-height: var(--hit); margin-left: 4px; padding: 0 13px 0 10px; border-radius: 99px; background: color-mix(in srgb, var(--coral) 15%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--coral) 38%, transparent); color: var(--coral); font-size: var(--t-2); font-weight: var(--w-2); line-height: 1; white-space: nowrap; }
 :root[data-look='light'] .stop { color: #9c1a2d; }
 .stop svg { flex: none; width: calc(16px * var(--sign)); height: calc(16px * var(--sign)); fill: currentColor; }
 .stop:hover { background: var(--danger); color: #fff; }
@@ -169,6 +169,8 @@ kbd { font: inherit; }
 .link { min-height: 28px; padding: 3px 10px; border-radius: var(--r-1); font-size: var(--t-1); font-weight: var(--w-2); line-height: var(--lh-1); color: var(--tint); transition: background var(--d-quick); }
 .foot .link { margin-left: -10px; }
 .link:hover { background: var(--fill-2); }
+:root[data-roomy] :is(.link, .more) { min-height: var(--hit); }
+:root[data-roomy] .stop { margin-left: 8px; }
 /* While he works his tools are down here, with their names: the line above keeps its whole width */
 .tools { display: flex; flex-wrap: wrap; gap: 2px; margin-left: -8px; }
 .tools button { display: flex; align-items: center; gap: 6px; min-height: var(--hit); padding: 4px 9px 4px 7px; border-radius: var(--r-1); font-size: var(--t-2); font-weight: var(--w); color: var(--dust); transition: background var(--d-quick), color var(--d-quick); }

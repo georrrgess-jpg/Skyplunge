@@ -61,6 +61,10 @@
 :root[data-roomy] .jobs li:has(.icon-btn) { grid-template-columns: calc(20px * var(--sign)) minmax(0, 1fr) auto auto; }
 :root[data-roomy] .jobs .icon-btn { position: static; grid-area: 1 / 4; opacity: 1; margin: -6px -6px -6px 0; }
 :root[data-roomy] .jobs li:has(.icon-btn) em { opacity: 1 !important; }
+:root[data-roomy] :is(.jobs .title, .jobs header .link) { min-height: var(--hit); }
+:root[data-roomy] #go { width: 44px; height: 44px; right: 2px; bottom: 2px; }
+:root[data-roomy] .composer textarea { padding-right: 60px; }
+:root[data-roomy] .palette li { min-height: var(--hit); }
 
 /* ----------------------------------------------------------- the question --- */
 /* What could go wrong stands above it, the facts below, and the two answers together at the right: the harmless one first. */
@@ -77,7 +81,7 @@
 .fact small { font-size: inherit; color: var(--dust); }
 .fact span { white-space: pre-line; overflow-wrap: anywhere; }
 .row { display: flex; align-items: center; gap: 8px; }
-.row button { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 6px 16px 6px 12px; border-radius: var(--r-2); font-weight: var(--w-2); font-size: var(--t-3); line-height: var(--lh-1); transition: background var(--d-quick), box-shadow var(--d-quick), scale var(--d-press); }
+.row button { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: max(40px, var(--hit)); padding: 6px 16px 6px 12px; border-radius: var(--r-2); font-weight: var(--w-2); font-size: var(--t-3); line-height: var(--lh-1); transition: background var(--d-quick), box-shadow var(--d-quick), scale var(--d-press); }
 .row svg { flex: none; width: calc(18px * var(--sign)); height: calc(18px * var(--sign)); fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .row button:active { scale: 0.97; }
 .row button:focus-visible { outline: 2px solid var(--tint); outline-offset: 2px; }
@@ -88,8 +92,10 @@
 .no:hover { background: var(--fill-3); }
 .mid { flex: 1; display: grid; gap: 3px; min-width: 0; }
 .hint { font-size: var(--t-1); line-height: 1.4; color: var(--dust); }
-/* With large words, one under the other: the yes, the no, and how to say it */
-:root[data-text='large'] .row { flex-direction: column-reverse; align-items: stretch; }
+/* With large words how to say it has a line of its own, and the two answers wrap when they must: always in the order of Tab, the harmless one first */
+:root[data-text='large'] .row { flex-wrap: wrap; justify-content: flex-end; gap: 12px; }
+:root[data-text='large'] .row .mid { flex: 1 0 100%; }
+:root[data-text='large'] .row button { flex: 0 1 auto; max-width: 100%; }
 :root[data-text='large'] .fact { grid-template-columns: 1fr; gap: 0; }
 .approval:not([hidden]) ~ .composer { margin: 12px 0 0; }
 .approval:has(~ .composer:not([hidden])) p { max-height: min(calc(225px * var(--text)), calc(100vh - 310px)); }

@@ -6,7 +6,7 @@ const HOUR_MS = 3600e3, MOST = 400, BYTES_PER_MS = 48;
 const REACH = 72; // from the edge of the screen: above the taskbar, and below his bar at the top
 
 module.exports = (ctx) => {
-  const { talk, speaker, settings, screen, eyes, makeWindow, send, listen, FLOATING, onSettings, onQuit } = ctx;
+  const { talk, speaker, settings, screen, eyes, makeWindow, send, listen, FLOATING, onSettings, onQuit, clipboard } = ctx;
   let win = null, ready = false, queue = [], open = false, moved = null, next = 1, tall = 0, place = '';
   const said = []; // { id, who: 'bob' | 'you', text, at }
   const choice = () => settings.get('captions') || 'off';
@@ -57,6 +57,15 @@ module.exports = (ctx) => {
     open = yes === true;
     if (open) send(win, 'captions:list', past());
     win.setBounds(bounds());
+  });
+  // F6 leads here too: Tab goes round the buttons, the arrows from sentence to sentence, Alt and the arrows move the strip.
+  ctx.reach?.add({
+    name: 'the captions', level: 1, win: mine, shown: () => on() && !!mine()?.isVisible?.(),
+    move: (x, y) => { const b = win.getBounds(); moved = { ...b, x: b.x + x, y: b.y + y }; win.setBounds(bounds()); },
+  });
+  listen(mine, 'captions:copy', (id) => {
+    const some = Number.isInteger(id) ? past().slice(id, id + 1) : past();
+    if (some.length) clipboard?.writeText?.(some.length === 1 ? some[0].text : some.map((s) => `${s.who === 'you' ? 'You' : 'Bob'}: ${s.text}`).join('\n'));
   });
   listen(mine, 'captions:moved', () => (moved = win.getBounds()));
   listen(mine, 'captions:close', () => talk.emit('prefer', { captions: 'off' }));

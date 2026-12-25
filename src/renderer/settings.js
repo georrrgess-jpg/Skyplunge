@@ -196,7 +196,15 @@ $('dropKey').onclick = async (e) => {
   }
   b.dataset.sure = '1';
   b.textContent = 'Remove it? I can’t work without one';
-  setTimeout(() => (delete b.dataset.sure, (b.textContent = 'Remove my key')), 4000);
+  // The second question stays until it is answered, left or closed with Escape: some need longer to read it.
+  const back = (e2) => {
+    if (e2.type === 'keydown' && e2.key !== 'Escape') return;
+    delete b.dataset.sure;
+    b.textContent = 'Remove my key';
+    for (const what of ['blur', 'keydown']) b.removeEventListener(what, back);
+  };
+  for (const what of ['blur', 'keydown']) b.addEventListener(what, back);
+  b.focus();
 };
 
 // The new keys are pressed on the button itself. Escape, or going elsewhere, leaves things as they were.

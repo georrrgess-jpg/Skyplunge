@@ -66,6 +66,8 @@ test('every key that is listed is listened to, and the other way round', async (
   const pages = ['Start', 'Tasks'], all = keyList({ wake: 'Control+Shift+Space', pages }).flatMap(([, list]) => list);
   assert.deepStrictEqual(all.filter((x) => x.id).map((x) => [x.id, x.keys[0]]), [['shortcut', 'Control+Shift+Space']]);
   assert.deepStrictEqual(all.slice(-2).map((x) => [x.keys[0], x.text]), [['Ctrl+1', 'Start'], ['Ctrl+2', 'Tasks']]);
+  assert.ok(!all.some((x) => x.keys.includes('?')), 'a single key is pressed by accident by who dictates or has shaking hands');
+  assert.match(frame, /e\.ctrlKey && !e\.altKey && \(key === '\/' \|\| e\.key === '\?'\)/, 'so it takes Ctrl');
   for (const need of ["'k'", "'f'", "','", "'F6'", "'/'", "'?'", 'ArrowLeft', 'ArrowRight']) assert.ok(frame.includes(need), `${need} does something in the window`);
   assert.match(bar, /'d'/);
   for (const x of all) assert.ok(x.text.length < 44 && !/[.]$/.test(x.text), x.text);

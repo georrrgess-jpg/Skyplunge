@@ -9,7 +9,7 @@ const FEW = [
   ['High contrast', { contrast: 'high' }, { contrast: 'auto' }, (s) => s.contrast === 'high'],
   ['Captions for what I say', { captions: 'his' }, { captions: 'off' }, (s) => s.captions && s.captions !== 'off'],
   ['Wait longer when you pause', { patience: 'patient' }, { patience: 'quick' }, (s) => s.patience === 'patient' || s.patience === 'endless'],
-  ['Tell you what is on the screen', { describe: true, readAll: true }, { describe: false }, (s) => s.describe],
+  ['Tell you what is on the screen', { describe: true, readAll: true }, { describe: false, readAll: false }, (s) => s.describe],
 ];
 /** A line that opens into five switches. @param s the settings, kept up to date here */
 export function easierHere(h, s) {

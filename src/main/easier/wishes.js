@@ -51,6 +51,7 @@ const BLIND = re('i(?:\'m| am) (?:blind|(?:visually impaired|partially sighted)|
 const PLACES = /^(?:(?:put|move|show) )?(?:the )?captions? (?:at|to|on) (?:the )?(top|bottom)$/i, LOOKS = /^(?:(yellow|white on black|black on white|dark|light) captions?|(?:make )?(?:the )?captions? (yellow|white on black|black on white|dark|light))$/i, CAPTION_SIZE = /^(?:(?:make )?(?:the )?captions? (?:much |a bit )?(bigger|larger|smaller)|(bigger|larger|smaller) captions?)$/i;
 const BOTH = re('(?:(?:show|write|put) (?:down )?)?captions? (?:for|of) (?:both(?: of us)?|me too|what i say(?: too)?|everything)|caption me too'), HERS = re('captions? (?:only )?(?:for|of) (?:you|bob|what you say)(?: only)?|only caption (?:you|yourself)');
 const OPENS = re('(?:open|show(?: me)?|go to|where are) (?:the |your )?(?:accessibility|ease of access)(?: (?:settings|options|page|features))?|(?:accessibility|ease of access)(?: (?:settings|options|features))?|make (?:me|yourself|bob|you|things) easier to (?:see|hear|use)(?:,? (?:hear )?or use)?');
+const LENS = /^(?:show yourself (?:in|to|on) (?:the )?magnifier|(?:let|make) (?:the )?magnifier (?:show|see) (?:you|your windows)|i (?:can't|cannot|can’t) see you (?:in|with) (?:the )?magnifier)$/i, NO_LENS = /^(?:hide yourself (?:from|in) (?:the )?(?:magnifier|recordings|shared screens?))$/i;
 const KEYS = re('(?:what are|show(?: me)?|open|list) (?:the |your |all )?(?:(?:keyboard )?shortcuts|keys)|(?:keyboard )?shortcuts');
 
 const SAYS = { quick: 'I answer as soon as you pause.', relaxed: 'I wait a second and a half for you now.', patient: 'I wait three seconds for you now. Say “as long as I like” for more.', endless: 'Take all the time you want. I start when you say “that’s all”.' };
@@ -81,6 +82,8 @@ function wish(text, v = {}) {
   if (t.includes(' ') && (on = T.clear(t)) !== null) return { patch: { glass: on ? 'auto' : 'solid' }, says: on ? 'My windows are glass again.' : 'Nothing shines through my windows now.' };
   if ((on = T.easy(t)) !== null) return { patch: { typeface: on ? 'easy' : 'usual' }, says: on ? 'I write in letters that are easier to tell apart now.' : 'I write in my usual letters again.' };
   if ((on = T.roomy(t)) !== null) return { patch: { roomy: on }, says: on ? 'Everything you can press is bigger now.' : 'My buttons are their usual size again.' };
+  if (LENS.test(t)) return same('seen', true, { seen: true }, 'You can see me in Magnifier now, and in recordings and shared screens too.', 'Magnifier shows me already.');
+  if (NO_LENS.test(t)) return same('seen', false, { seen: false }, 'Magnifier, recordings and shared screens leave me out now.', 'They leave me out already.');
   // --- to hear ---
   if (BOTH.test(t)) return { patch: { captions: 'both' }, says: 'Captions are on, for you and for me.' };
   if (HERS.test(t)) return { patch: { captions: 'his' }, says: 'Captions are on, for what I say.' };
