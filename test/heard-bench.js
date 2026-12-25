@@ -37,9 +37,11 @@ async function bench(t) {
   };
   /** @param mend what happens to a sentence first */
   async function right([heard, said], mend) {
-    const got = mend(heard), a = await goes(said), c = await goes(got);
+    clean();
+    const read = mend(heard), got = read.text, a = await goes(said), c = await goes(got);
+    const asked = !!read.ask?.some((x) => flat(x.text) === flat(said)); // "did you mean ...?", and it is
     const words = flat(got) === flat(said), model = /^(?:model|agent|question|alongside|web|art)$/.test(a.who);
-    return { ok: words || (!model && a.who === c.who && a.said === c.said && a.who !== 'nobody'), got, a, c };
+    return { ok: words || (!model && a.who === c.who && a.said === c.said && a.who !== 'nobody'), asked, got, a, c };
   }
   return { ...b, right, goes };
 }
@@ -49,23 +51,23 @@ module.exports = { bench, parts, RIGHT, flat };
 async function main() {
   const after = [], b = await bench({ after: (f) => after.push(f) });
   let put = null;
-  try { require('../src/main/heard'); put = (t) => b.talk.heardAs(t).text; } catch {}
+  try { require('../src/main/heard'); put = (t) => b.talk.heardAs(t); } catch {}
   for (const name of process.argv.includes('harm') ? [] : process.argv.includes('all') ? ['work', 'held'] : ['work']) {
-    for (const [how, mend] of [['before', (t) => t], ...(put ? [['now', put]] : [])]) {
+    for (const [how, mend] of [['before', (text) => ({ text })], ...(put ? [['now', put]] : [])]) {
       const wrong = [];
       for (const line of parts[name]) { const r = await b.right(line, mend); if (!r.ok) wrong.push([line, r]); }
       const n = parts[name].length;
-      console.log(`${name}, ${how}: ${n - wrong.length} of ${n} right (${(((n - wrong.length) / n) * 100).toFixed(1)}%)`);
+      console.log(`${name}, ${how}: ${n - wrong.length} of ${n} right (${(((n - wrong.length) / n) * 100).toFixed(1)}%), and for ${wrong.filter(([, r]) => r.asked).length} he asks whether it was that`);
       if (process.argv.includes(how) && name === 'work') wrong.forEach(([[h, s], r]) => console.log(`  ${h} -> ${r.got} | meant ${s} | ${r.c.who}: ${r.c.said.slice(0, 40)} | ${r.a.who}: ${r.a.said.slice(0, 40)}`));
     }
   }
   if (put) {
-    const right = RIGHT(), changed = right.filter((s) => put(s) !== s);
-    const at = process.hrtime.bigint();
-    for (const s of right) put(s);
-    const ms = Number(process.hrtime.bigint() - at) / 1e6;
-    console.log(`${changed.length} of ${right.length} right sentences changed; ${(ms / right.length).toFixed(3)} ms a sentence`);
-    if (process.argv.includes('harm')) changed.forEach((s) => console.log(`  ${s} -> ${put(s)}`));
+    const right = RIGHT(), changed = right.filter((s) => put(s).text !== s || put(s).ask);
+    // What it takes beyond finding out whether the sentence makes sense, which he has to do anyway.
+    const cpu = (f) => { const at = process.cpuUsage(); right.forEach(f); const d = process.cpuUsage(at); return (d.user + d.system) / 1000 / right.length; };
+    const sense = cpu((s) => b.talk.sense(s)), all = cpu((s) => put(s));
+    console.log(`${changed.length} of ${right.length} right sentences changed or asked about; ${(all - sense).toFixed(2)} ms more a sentence, of ${all.toFixed(2)}`);
+    if (process.argv.includes('harm')) changed.forEach((s) => console.log(`  ${s} -> ${put(s).ask ? `asks: ${put(s).ask.map((x) => x.text).join(' or ')}` : put(s).text}`));
   }
   after.forEach((f) => f());
 }

@@ -91,6 +91,16 @@ const PROGRAMS = new Set('word excel chrome edge teams zoom slack paint outlook 
 const FIRSTS = new Set('add set close remind copy paste select undo save refresh lock print scroll mute pause skip next previous what what\'s'.split(' ')); // only at the beginning
 const FOR = new Map();
 for (const [to, list] of Object.entries(TAKEN)) for (const w of list.split(' ')) if (w) FOR.set(w, [...(FOR.get(w) || []), to]);
+// Several words for one thing, wherever they come. `slot`: only as the whole of what is to be opened.
+const TOGETHER = [
+  [/\bscre(?:en|am|ech|w)s? ?(?:chart|charts|shocks?|shark|chat|shorts|jot|shots?|shut|shop|shout)\b/i, 'screenshot'], [/\b(?:the )screenshots?$/i, 'a screenshot', /^take\b/i], [/\bdes(?:k|t|ks) ?(?:stop|tops?|dub)\b/i, 'desktop'],
+  [/\b(?:to|too|two|2)[ -](?:do|due|dew|duo) (?:lift|least|lest|lists|lisp)\b/i, 'to do list'], [/\b(?:to|too|two|2)[ -](?:due|dew|duo) list\b/i, 'to do list'], [/\b(?:why|wye|wi|y|wife) ?-?(?:fight|fie|fire|fy|phi|five|i|eye|high)\b/i, 'wifi'],
+  [/\bin ?-?cog ?-?(?:neat|need|knee|nito|neato|meet) ?(?:oh|toe|o|to)?\b/i, 'incognito'], [/\b(?:vole|vol|fall|full|valley|bowl) ?(?:you|yum|you me|um|yume|human)\b/i, 'volume'], [/\b(?:time|tie|dime|tiny) ?(?:her|er|mer|more|ma)\b/i, 'timer'],
+  [/\b(?:bright|brite) ?(?:nest|ness|mess|nice)\b/i, 'brightness'], [/\b(?:stop|stock|top|start) ?(?:wash|watch|which|botch)\b/i, 'stopwatch'], [/\bzoom in (?:on|in|an)$/i, 'zoom in'], [/\bzoom (?:doubt|oat|out of|ow|ought)$/i, 'zoom out'], [/\b(?:blew|blue|blow) ?(?:tooth|two|too|to|truth|to the)\b/i, 'Bluetooth'],
+  [/\b(?:for|four) ?(?:tea|tee|t)\b/i, 'forty', /\b(?:volume|brightness|zoom|to)\b/i], [/\b(?:a|eight|8) ?(?:tea|tee|t|tee s)\b/i, 'eighty', /\b(?:volume|brightness|zoom)\b/i], [/\b(?:six|sick) ?(?:tea|tee|tease)\b/i, 'sixty', /\b(?:volume|brightness|zoom)\b/i], [/\b(?:fifth|if|fifty) ?(?:tea|tee)\b/i, 'fifty', /\b(?:volume|brightness|zoom)\b/i],
+  [/\b(?:you|u|yew|new|your) ?-?(?:too|tube|two|2|tooth|tubes|tub)$/i, 'YouTube', /^(?:open|go to|launch|switch to|start) \S+ ?-?\S+$/i], [/\b(?:how it|how to|out|about|al) look$/i, 'Outlook', /^(?:open|launch|switch to|start|close) /i], [/\b(?:cal|car|call|cow) (?:q ?)?(?:later|collate her|lator)\b/i, 'Calculator', /^(?:open|launch|start|close|show) /i],
+  [/\b(?:dog|dock|duck|doc) ?-?(?:you|u|humans?|yu|a) ?(?:mints?|ments?|men(?:ts)?)?$/i, 'Documents', /^(?:open|show|go to) /i],
+];
 // Words that people use every day. One of them is hardly ever a name that was misheard.
 const EVERYDAY = new Set(('a about above across after again against ago all almost alone along already also always am an and animal another answer any anyone anything are area arm around art as ask asked at aunt away baby back bad bag ball band bank bar base bath bathroom be beach bean bear beat beautiful became because become bed bedroom been beer before began begin beginning behind being believe bell below best better between big bike bill bird birthday bit black blood blue board boat body bone book border bored boss both bottle bought bowl box boy brain branch bread break breakfast bridge bring broke brother brought brown budget build building bus business busy but butter button buy by cake call called came can car card care carry case cat catch cause cell chair chance change chapter chart cheap check cheese chest chicken child children choice church circle city class clean clear client climb clock close clothes cloud club coach coat code coffee cold college colour color column come comes comment common company concert contact contacts contract cook cookie cool corner cost could count country couple course cousin cover cow cream crop cross cry cup customer cut dad daily dance dark data date daughter day days dead deal dear death decide deep delete desk detail did die difference different dinner dirty do doctor does dog doing dollar done door double doubt down dozen draft draw drawer dream dress drink drive driver drop dry due during each ear early earth east easy eat edge effect egg eggs eight either elbow else email empty end engine enough error errors essay even evening event ever every everyone everything exam example excuse exercise expensive explain eye eyes face fact fall family far farm fast fat father fault favourite favorite fear feel feeling feet fell felt few field fight figure fill final find fine finger finish fire first fish five fix flat flight floor flower flowers fly follow font food foot for form forest forget fork forward found four free fresh friday friend friends from front fruit full fun funny future game garage garden gas gate gave get gift girl give glad glass go god going gold gone good got great green grey ground group grow guess guest guy had hair half hall hand happen happy hard has hat hate have he head hear heard heart heat heavy hello help her here high hill him his history hold holiday home homework honest hope horse hospital hot hotel hour hours house how hundred hungry husband i ice idea if ill image important in inside interview into invoice is island it item its jacket job join joke july june just keep kept key keys kid kids kill kind king kiss kitchen knee knew knife know lady lake land language large last late later laugh law lay lead learn least leave left leg lesson let letter library lid lie life lift light like line link lion lip little live living logo long look lose lost lot loud love low luck lunch machine made magic main make man many map march mark market married matter may maybe me meal mean meat medicine meet meeting member men menu mess message met middle might mile milk million mind mine minute minutes mirror miss mistake mix mom moment monday money month moon moons more morning most mother mouth move movie much mum music must my name near neck need never new news next nice night nine no nobody noise none north nose not note notes nothing now number numbers nurse of off offer office often oh oil ok okay old on once one only open or orange order original other ought our out outside oven over own pack page pages paid pain paint pair paper parent parents park part party pass past path pay payday peace pen pencil people pepper perfect perhaps person phone photo piano pick picture pictures piece pin pink pizza place plan planet plane plant plate play please pocket point police pool poor possible post pot pound power present press pretty price print prize problem program project promise proud pull purple push put question queen quick quiet quite rain raining ran rather read ready real really reason red release remember rent report rest result rice rich ride right ring river road rock roll roof room round row rule run sad safe said salad sale salt same sand sat saturday saw say school science sea search season seat second seconds secret see seem seen sell send sent serious set seven several shake shall shape share she sheet ship shirt shoe shoes shop short should shoulder shout show shower shut sick side sign silver simple since sing sister sit six size skin sky sleep slide slow small smart smell smile snow so soap sock soft some somebody someone something son song soon sorry sort sound soup south space speak special spell spend spoon sport spring square stairs stand star stars start state station stay step still stock stone stood stop store storm story street strong student stuff study such sugar suit sum summer sun sunday support sure sweet swim table take talk tall taste tax taxi tea teach teacher team tell ten test text than thank thanks that the their them then there these they thing things think third this those thought three through throw thursday ticket tie till time tired title to today together told tomorrow tonight too took tooth top total touch toward town toy train travel tree trip trouble true trust try tuesday turn twelve twenty twice two type under understand until up upstairs us use used usual vegetable version very video view village visit voice wait wake walk wall want war warm was wash watch water way we wear weather wedding wednesday week weekend weight well went were west wet what when where which while white who whole whose why wide wife wild will win wind window wine winter wish with without woman wood word words work world worried worry worse would write wrong year yellow yes yesterday yet you young your zero').split(' '));
 for (const w of WORDS) EVERYDAY.add(w);
@@ -108,12 +118,19 @@ const cut = (text) => [...text.matchAll(/[\p{L}\p{N}'’+#&]+/gu)].map((m) => ({
 const like = (was, to) => (/^\p{Lu}/u.test(was) && /^\p{Ll}/u.test(to) ? to[0].toUpperCase() + to.slice(1) : to);
 
 const ready = (list) => list.map(({ name, proper = false }) => ({ name, proper, id: norm(name), s: heard(name) })).filter((x) => x.s.length > 1);
-let own = null, theirs = { of: null, list: [] };
+let own = null, theirs = { of: null, list: [], ids: new Set() };
 /** @returns readings of a sentence with one thing in it heard differently, best first: { text, score, from, to } */
 function guesses(text, names, pairs = {}) {
   const words = cut(text), out = [];
+  for (const [re, to, only] of TOGETHER) {
+    const m = (!only || only.test(tidy(text).trim())) && re.exec(text.replace(/[\s.!?]+$/, ''));
+    if (m && norm(m[0]) !== norm(to)) out.push({ from: m[0], to: like(m[0], to), at: m.index, end: m.index + m[0].length, score: 0.92 });
+  }
+  // "The window's": an s that is none, or no apostrophe.
+  const s1 = /['’]s(?=[\s.!?]*$)/.exec(text);
+  if (s1) for (const to of ['', 's']) out.push({ from: s1[0], to, at: s1.index, end: s1.index + 2, score: to ? 0.9 : 0.91 });
   own ||= ready(WORDS.map((name) => ({ name })));
-  if (theirs.of !== names) theirs = { of: names, list: ready(names) };
+  if (theirs.of !== names) theirs = { of: names, list: ready(names), ids: new Set(names.map((x) => norm(x.name))) };
   const lists = [own, theirs.list];
   for (let i = 0; i < words.length; i++) {
     for (let n = 1; n <= SPAN && i + n <= words.length; n++) {
@@ -122,14 +139,17 @@ function guesses(text, names, pairs = {}) {
       if (Object.hasOwn(pairs, bare)) out.push({ ...place, to: pairs[bare], score: 1.1, proper: true }); // they have said so themselves
       if (n === 1 && Object.hasOwn(SMALL, bare)) out.push({ ...place, to: SMALL[bare], score: 0.93 });
       if (s.length < 2) continue;
+      if (theirs.ids.has(bare)) continue; // that is somebody's name already
       const parts = words.slice(i, i + n).map((x) => x.w.toLowerCase()), daily = parts.every((w) => EVERYDAY.has(w.replace(/['’]s$/, ''))), some = parts.some((w) => EVERYDAY.has(w));
       // The whole of what is to be opened, and nothing that one opens: then even an everyday word may have been a program.
-      const slot = i > 0 && SLOT.test(tidy(text.slice(0, words[i].at)).trim()) && (i + n === words.length || /^\s*(?:and|app|window|on|for|please)\b/i.test(text.slice(words[i + n - 1].end))) && !parts.some((w) => THINGS.has(w)) && !/^go to/i.test(tidy(text));
+      const slot = i > 0 && SLOT.test(tidy(text.slice(0, words[i].at)).trim()) && (i + n === words.length || /^\s*(?:and|app|browser|windows?|program|on|for|please)\b/i.test(text.slice(words[i + n - 1].end))) && !parts.some((w) => THINGS.has(w)) && !/^go to/i.test(tidy(text));
       if (n === 1) for (const to of FOR.get(from.toLowerCase().replace(/’/g, "'")) || []) if (PROGRAMS.has(to) ? slot : !FIRSTS.has(to) || !tidy(text.slice(0, words[i].at))) out.push({ ...place, to: like(from, to), score: 0.91 });
       if (/\p{Ll}\p{Lu}/u.test(from) && !parts.some((w) => /'/.test(w))) continue; // "TeamViewer": whoever writes that knows the name
       for (const list of lists) for (const { name, proper, id, s: t } of list) {
         if (Math.abs(t.length - s.length) > 3 || (t.length < 4 && !proper && n > 2) || id === bare || (n > 1 && parts.includes(id)) || (!slot && norm(from.replace(/['’]s$/, '')) === id)) continue;
-        const least = slot && proper ? (daily ? 0.8 : LEAST) : daily ? (n > 1 && t.length > 3 ? 0.93 : 2) : some && n > 1 ? 0.88 : t.length < 4 ? 0.84 : LEAST;
+        // "Google says" is not Google News: what they have in common already does not count.
+        if (n > 1 && id.startsWith(`${parts[0].replace(/['’]s$/, '')} `) && (parts.slice(1).every((w) => EVERYDAY.has(w)) || near(heard(parts.slice(1).join(' ')), heard(id.slice(parts[0].length + 1)), 0.7) === 0)) continue;
+        const least = slot && proper ? (n > 2 && some ? 0.93 : daily ? 0.8 : LEAST) : daily ? (n > 1 && t.length > 3 ? 0.93 : 2) : some && n > 1 ? 0.88 : t.length < 4 ? 0.84 : LEAST;
         if (least > 1) continue;
         const score = near(s, t, least);
         if (score) out.push({ ...place, to: proper ? name : like(from, name), score: Math.min(score, 1) - (n - 1) * 0.005, proper });
@@ -151,7 +171,7 @@ function mend(text, { names = [], pairs, knows, risky = () => false, same = () =
   if (count < 2 || count > 12 || text.length > 110) return null;
   const lead = tidy(text), at = lead ? Math.max(0, text.toLowerCase().indexOf(lead.toLowerCase())) : 0, starts = BEGINS.has(norm(cut(lead)[0]?.w.replace(/’/g, "'") || '').replace(/ (?=s$)/, "'"));
   // Either it begins like something for him, or it does once its beginning is heard differently.
-  const all = guesses(text, names, pairs).filter((g) => (starts && g.at > at) || (g.at <= at && BEGINS.has(norm(g.to))) || (g.at > at && g.at < at + 12 && !starts)), seen = new Set(), good = [], doubt = [];
+  const all = guesses(text, names, pairs).filter((g) => (starts && g.at > at) || (g.at <= at && BEGINS.has(norm(g.to).split(' ')[0])) || (g.at > at && g.at < at + 12 && !starts)), seen = new Set(), good = [], doubt = [];
   if (!starts && !all.some((g) => g.at <= at)) return null;
   let tried = 0;
   const look = (t, score, g) => {
@@ -208,6 +228,10 @@ function script(text) {
   return all ? Object.keys(SCRIPTS).find((k) => (text.match(SCRIPTS[k]) || []).length > all / 2) || '' : '';
 }
 
+const COUNTED = /(?<=\b(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|fifty|sixty|few|more|couple of|\w+teen|\w+ty[ -]\w+) )(?:(minuet|minute['’])(s?)|(second)['’](s)|(hour)['’](s))(?![\p{L}'’])/giu;
+/** What can only be one thing, whether the rest makes sense or not: "ten minuets". */
+const plainly = (text) => text.replace(COUNTED, (all, m, s, sec, s2, h, s3, at) => (m ? `minute${s || (/\b(?:one|1) $/i.test(text.slice(0, at)) ? '' : 's')}` : sec ? 'seconds' : 'hours'));
+
 /** @returns what is left without the signs for music and noise */
 const bare = (text) => text.replace(NOTES, ' ').replace(/\s+/g, ' ').trim();
 
@@ -240,4 +264,4 @@ function madeUp(text, { voiced = 0, languages = [], hint = {}, known = () => fal
   return '';
 }
 
-module.exports = { mend, putRight, madeUp, alike, heard, near, guesses, bare, script, WORDS };
+module.exports = { mend, plainly, putRight, madeUp, alike, heard, near, guesses, bare, script, WORDS };

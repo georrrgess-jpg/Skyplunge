@@ -3,7 +3,7 @@
 // what is sent stays as the microphone gave it. How much louder goes by the loudest of the last seconds and by what
 // the room sounds like when nobody speaks, so that a fan does not become a voice.
 
-const AIM = 0.08; // about how loud somebody is who sits at the microphone
+const AIM = 0.05; // about how loud somebody is who sits at the microphone
 const MOST = 12; // times
 const FLOOR = 0.0035; // the room must not get louder than this
 const SINKS = 0.9975; // of the loudest, a block: half of it after some nine seconds

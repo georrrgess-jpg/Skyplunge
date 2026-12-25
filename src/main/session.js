@@ -12,7 +12,7 @@ const { Listener, LISTEN_PER_MINUTE } = require('./listen');
 const { smallTalk, sums, weatherQuestion, isQuestion } = require('./quick');
 const { facts } = require('./facts');
 const { vocabulary, isPrivate, namesIn } = require('./hearing');
-const { mend, madeUp, bare, script, alike } = require('./heard');
+const { mend, plainly, madeUp, bare, script, alike } = require('./heard');
 const { chatter } = require('./chatter');
 const { labelOf, SITES } = require('./phrases');
 const { begun: rightAtTheStart } = require('./language');
@@ -236,13 +236,13 @@ class Session extends EventEmitter {
    */
   heardAs(text) {
     if (this.heardLast?.was === text && this.heardLast.request === this.request) return this.heardLast.is;
-    const { agent } = this, as = { text };
+    const { agent } = this, was = text, as = { text: (text = this.scribe?.on ? text : plainly(text)) };
     let is = as;
     if (text && !agent.running && !agent.approval && !this.asked && !this.held && !this.scribe?.on && !this.corrected?.(text) && !this.sense(text)) {
       const does = (t) => labelsOf(this.understand(t).steps);
       is = mend(text, { names: this.namesHere(), pairs: this.misheard?.(), knows: (t) => this.sense(t, false), risky: (t) => this.understand(t).steps.some((s) => s.closes || s.kind === 'close' || /^(?:shutdown|restart|sleep|lock|signout)$/.test(s.kind)), same: (a, b) => !!does(a) && does(a) === does(b) }) || as;
     }
-    this.heardLast = { was: text, request: this.request, is };
+    this.heardLast = { was, request: this.request, is };
     return is;
   }
 

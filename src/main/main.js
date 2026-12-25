@@ -359,6 +359,8 @@ function wire() {
     send(island, 'level', l);
     send(home?.window(), 'level', l);
   });
+  // Only while nothing else is on the bar: they may be typing, and do not need it.
+  onCapture('deaf', (deaf) => talk.active && voice && !talk.muted && !agent.running && send(island, 'caption', deaf ? { kind: 'error', text: 'Your microphone is on, but nothing at all comes from it. Is it muted on the headset or by a key? You can pick another one in Settings.' } : { kind: 'clear' }));
   onCapture('error', (message) => talk.active && send(island, 'caption', { kind: 'error', text: message }));
   ipcMain.on('overlay:ready', () => {
     send(overlay, 'settings', { ...settings.view(), visible: !isWin });

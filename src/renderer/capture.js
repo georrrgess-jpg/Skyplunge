@@ -5,6 +5,7 @@ import { NameListener } from './wake.js';
 import { Spotter } from './wake-spotter.js';
 import { CALLS } from './wake-calls.js';
 import { Turns } from './turns.js';
+import { Level } from './level.js';
 
 const video = document.getElementById('video');
 
@@ -269,14 +270,36 @@ function loudness(block) {
 }
 
 let levelTick = 0;
+const nearer = new Level(); // for whoever speaks softly
 async function onBlock(block, detector) {
   const level = loudness(block);
+  deaf(block);
   if (++levelTick % 2 === 0) bobApi.send('mic:level', bobTalking && !turns.on ? 0 : level);
   if (bobTalking === 'hard') return turns.end(); // the Windows voice would be heard as speech
-  turns.hear(block, await detector.score(block), !!bobTalking);
+  turns.hear(block, await detector.score(bobTalking ? block : nearer.hear(block)), !!bobTalking); // not what is left of his own voice
+}
+
+// A microphone that is switched off at the headset, or that another program holds, gives nothing but zeros. And one
+// that the PC lost while it slept gives nothing at all. Neither says so by itself.
+const DEAF_BLOCKS = 250, STALLED_MS = 4000; // 8 seconds of nothing
+let zeros = 0, came = 0, watch = null;
+function deaf(block) {
+  came = performance.now();
+  for (let i = 0; i < block.length; i += 7) if (block[i]) {
+    if (zeros >= DEAF_BLOCKS) bobApi.send('mic:deaf', false);
+    return void (zeros = 0);
+  }
+  if (++zeros === DEAF_BLOCKS) bobApi.send('mic:deaf', true);
+}
+function stalled() {
+  if (!mic || !mode || performance.now() - came < STALLED_MS) return;
+  came = performance.now() + 10000; // it gets a while before the next try
+  restart();
 }
 
 function stopMic() {
+  clearInterval(watch);
+  zeros = 0;
   turns.end();
   mic?.stream.getTracks().forEach((t) => t.stop());
   mic?.ctx.close();
@@ -318,6 +341,7 @@ async function startMic() {
   await ctx.audioWorklet.addModule('mic-worklet.js');
   if (mine !== gen) return drop();
   detector.reset();
+  nearer.reset();
   listener?.reset();
   const node = new AudioWorkletNode(ctx, 'mic', { numberOfOutputs: 0, channelCount: 1, channelCountMode: 'explicit' });
   let chain = Promise.resolve();
@@ -325,6 +349,8 @@ async function startMic() {
   node.port.onmessage = (e) => (chain = chain.then(() => mine === gen && next(e.data)).catch((err) => console.error(err)));
   ctx.createMediaStreamSource(s).connect(node);
   const mike = (mic = { stream: s, ctx, deviceId });
+  came = performance.now() + 4000;
+  watch = setInterval(stalled, 2000);
   usual().then((name) => (mike.usual = name));
   s.getAudioTracks()[0].onended = () => mic?.stream === s && restart();
 }
