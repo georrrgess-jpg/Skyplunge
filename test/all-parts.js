@@ -66,6 +66,7 @@ async function everyone(t, options) {
   add('memory');
   add('ocr');
   add('pc');
+  add('rewind');
   add('sense');
   add('shelf');
   add('skills');
