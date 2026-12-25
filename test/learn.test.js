@@ -61,3 +61,11 @@ test('a place to fill in is a box and no question', () => {
   const [open, asked] = ['2 ?', 'Is it hot?'].map((label) => figure({ kind: 'flow', lines: [`Read -> ${label}`, `${label} -> Check`] }).light);
   assert.ok(open.length !== asked.length && !/<path d="M0 -[\d.]+L[\d.]+ 0L0/.test(open));
 });
+
+test('the numbers beside a chart can be read in the narrow column of a worksheet', () => {
+  for (const kind of ['line', 'area', 'bar', 'stacked']) {
+    const lines = kind === 'stacked' ? ['| | A | B', '| Mon | 4 | 5', '| Tue | 6 | 7'] : ['0 s: 0', '1 s: 15', '2 s: 20', '3 s: 15', '4 s: 0'], f = figure({ kind, lines });
+    const least = Math.min(...[...f.light.matchAll(/font-size="([\d.]+)"/g)].map((m) => +m[1]));
+    assert.ok((least * 408) / f.w >= 10.5, `${kind}: ${((least * 408) / f.w).toFixed(1)} px of ${f.w}`);
+  }
+});
