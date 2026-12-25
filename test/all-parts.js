@@ -73,6 +73,7 @@ async function everyone(t, options) {
   add('shelf');
   add('skills');
   add('spaces');
+  add('speech');
   add('study');
   add('text');
   add('undo');

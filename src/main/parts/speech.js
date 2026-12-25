@@ -1,8 +1,10 @@
 'use strict';
 // How fast he speaks, at a word: "speak slower", "a bit faster", "talk at your normal speed".
+// And "no, I mean Tuesday" right after something he has done: whoever did it is asked to make it Tuesday.
 const { unwrapped } = require('../plainer');
 const { straight } = require('../language');
 const { PACES } = require('../voice');
+const { mended, corrects } = require('../mended');
 
 const STEPS = Object.keys(PACES);
 const HOW = '(?: (?:just )?(?:a (?:bit|little)(?: bit)?|much|way|even|slightly))?';
@@ -10,6 +12,8 @@ const DOWN = new RegExp(`^(?:(?:speak|talk|read|go)${HOW} (?:more )?(?:slower|sl
 const UP = new RegExp(`^(?:(?:speak|talk|read|go)${HOW} (?:more )?(?:faster|quicker|quickly)|(?:you (?:talk|speak|read)|you're (?:talking|speaking|reading)|your voice is)(?: way| much| a (?:bit|little))? too (?:slow|slowly)(?: for me)?|speed up your (?:voice|speech)|speed your (?:voice|speech) up)$`, 'i');
 const USUAL = /^(?:(?:speak|talk|read)(?: again)? (?:normally|at (?:your|the|a) (?:normal|usual|regular) (?:speed|pace)|(?:in|with) your (?:normal|usual) (?:speed|pace))(?: again)?|(?:go )?back to your (?:normal|usual) (?:speed|pace)|reset your (?:speaking )?(?:speed|pace))$/i;
 const THAT = /^(?:say|repeat|read) (?:that|it)(?: (?:again|once more))?(?: (?:but|and))?(?: (?:just )?(?:a (?:bit|little)|much))? (?:more )?(?:slower|slowly)$/i;
+
+const CORRECT_MS = 90e3; // for this long it is about what they said last
 
 module.exports = (ctx) => {
   const { settings, talk, speaker } = ctx;
@@ -43,5 +47,27 @@ module.exports = (ctx) => {
       return null;
     },
   });
+
+  // --- put right after it was done -------------------------------------------------
+  let last = null; // { text, at }
+  talk.on('asked', (text) => corrects(text) || (last = { text, at: Date.now() }));
+  const mine = {
+    order: 5,
+    match(text, about = {}) {
+      const { running, wasAsked } = about, fix = !running && !wasAsked && last && Date.now() - last.at < CORRECT_MS && !talk.agent.approval && corrects(text);
+      if (!fix || fix.split(' ').length > 8) return null;
+      // A reminder, a timer or an alarm is changed in its place.
+      const way = `make it ${fix}`;
+      for (const s of talk.skills) {
+        const found = s !== mine && s.match(way, about);
+        if (found) return found;
+      }
+      // Something opened or looked up is done once more, the right way.
+      const whole = mended(`${last.text.replace(/[.!?\s]+$/, '')}, no, I mean ${fix}`);
+      if (whole.includes('I mean') || talk.skillFor(whole) || !talk.knows(whole)) return null;
+      return { care: 'soon', run: async () => (await talk.submit(whole), true) };
+    },
+  };
+  talk.use?.(mine);
   return { pace: now, by };
 };
