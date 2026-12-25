@@ -125,6 +125,27 @@ const memory = () => ({ used: os.totalmem() - os.freemem(), size: os.totalmem() 
 const uptime = () => os.uptime();
 const processors = () => os.cpus().length || 1;
 
+const SPECS = [['graphics', 'HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}', 'DriverDesc'], ['maker', 'HKLM\\HARDWARE\\DESCRIPTION\\System\\BIOS', 'SystemManufacturer'], ['model', 'HKLM\\HARDWARE\\DESCRIPTION\\System\\BIOS', 'SystemProductName'], ['shown', 'HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion', 'DisplayVersion']];
+/** What is in this PC. @returns { windows, processor, graphics, model } or null */
+async function specs() {
+  if (!isWin) return null;
+  const got = {};
+  await Promise.all(SPECS.map(async ([what, key, value]) => (got[what] = values(await run('reg.exe', ['query', key, '/v', value, ...(what === 'graphics' ? ['/s'] : [])])))));
+  return tidySpecs({ ...got, windows: os.version(), processor: os.cpus()[0]?.model || '' });
+}
+const values = (out) => [...String(out || '').matchAll(/REG_SZ\s+(.+?)\s*$/gm)].map((m) => m[1]);
+/** Of several graphics cards the one that is not part of the processor; and no name that a maker has left as it was. */
+function tidySpecs({ graphics = [], maker = [], model = [], shown = [], windows, processor }) {
+  const real = graphics.filter((g) => !/basic|remote|virtual|mirror|displaylink|parsec/i.test(g)), empty = /^(?:to be filled|system (?:product|manufacturer)|default string|not applicable|o\.?e\.?m|all series|none)/i;
+  const name = [maker[0], model[0]].map((x) => (empty.test(x || '') ? '' : (x || '').replace(/,? (?:inc|corp|corporation|co|ltd)\b\.?.*$/i, '')));
+  return {
+    windows: [windows, shown[0]].filter(Boolean).join(' '),
+    processor: processor.replace(/\((?:R|TM)\)/gi, '').replace(/ ?(?:CPU )?@.*$| \d+-Core Processor.*$/i, '').replace(/\s+/g, ' ').trim(),
+    graphics: (real.find((g) => /nvidia|radeon rx|radeon pro|arc/i.test(g)) || real[0] || '').replace(/\((?:R|TM)\)/gi, '').trim(),
+    model: name[1] ? (name[1].toLowerCase().startsWith(name[0].toLowerCase()) ? name[1] : name.join(' ')).trim() : '',
+  };
+}
+
 /** The programs that take the most, each with all its processes together. @returns [{ exe, name, bytes, cpu: percent }] or null */
 async function heavy() {
   if (!isWin) return null;
@@ -164,4 +185,4 @@ function address() {
   return all.find((a) => a.family === 'IPv4' && !a.internal && !/^169\.254\./.test(a.address))?.address || '';
 }
 
-module.exports = { radio, night, nightState, screenOff, bin, emptyBin, drives, busy, memory, uptime, heavy, weigh, network, wifi, joined, address, GB };
+module.exports = { radio, night, nightState, screenOff, bin, emptyBin, drives, busy, memory, uptime, heavy, weigh, specs, tidySpecs, network, wifi, joined, address, GB };

@@ -23,6 +23,7 @@ module.exports = function pretend() {
       GB, radio: async (kind, to) => (to === undefined ? state[kind] : state.refuses ? null : (state[kind] = to ? 'on' : 'off')), night: async (to) => (to === undefined ? state.night : (state.night = to ? 'on' : 'off')),
       screenOff: () => did.push('screen off'), bin: () => state.bin, emptyBin: async () => ((state.bin = { count: 0, size: 0 }), true),
       drives: async (d) => [{ drive: 'C', free: 41 * GB, size: 476 * GB }, { drive: 'D', free: 1.2 * 1024 * GB, size: 2 * 1024 * GB }].filter((x) => !d || x.drive === d),
+      specs: async () => ({ windows: 'Windows 11 Home 24H2', processor: 'Intel Core i7-13620H', graphics: 'NVIDIA GeForce RTX 4060', model: 'Zephyrus G14' }),
       memory: () => ({ used: 14 * GB, size: 16 * GB }), busy: () => 12, uptime: () => 9 * 86400,
       heavy: async () => [{ exe: 'chrome', name: 'Google Chrome', bytes: 6 * GB, cpu: 8 }, { exe: 'witcher3', name: '', bytes: 4 * GB, cpu: 55 }, { exe: 'idle', name: '', bytes: 1e6, cpu: 0 }],
       network: async () => ({ name: 'Home 5G', signal: 83, wireless: true }), address: () => '192.168.1.20',

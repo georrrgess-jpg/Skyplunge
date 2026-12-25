@@ -148,6 +148,35 @@ test('one program is turned down, up or off, and the others stay as they are', a
   assert.equal(b.undone[0].before.level, 80);
 });
 
+test('too loud, a bit quieter, how loud, and all that was muted at once', async (t) => {
+  const b = await withPc(t), of = (exe) => b.sound.get(exe);
+  assert.equal(await b.tell('Spotify is too loud'), 'Spotify is at 60%.');
+  assert.equal(await b.tell('make Spotify a bit louder'), 'Spotify is at 70%.');
+  assert.equal(await b.tell('the music is way too quiet'), 'The music is at 90%.');
+  assert.equal(await b.tell('Spotify volume 40'), 'Spotify is at 40%.');
+  assert.equal(await b.tell('how loud is Spotify?'), 'Spotify is at 40%.');
+  assert.equal(await b.tell('unmute everything'), 'No program is muted.');
+  await b.tell('mute Chrome');
+  assert.match(await b.tell('is Chrome muted?'), /^Chrome is muted\. Unmuted it would be at \d+%\.$/);
+  b.inside.pc.battery = () => ({ level: 62, charging: false, minutes: 150 });
+  assert.equal(await b.tell('how long will my battery last?'), 'It’s on battery, at 62%. That lasts about 2 hours and 30 minutes.');
+  b.inside.pc.battery = () => ({ level: 62, charging: true });
+  assert.equal(await b.tell('is my laptop charging?'), 'It’s charging, at 62%.');
+  await b.tell('mute Spotify');
+  assert.match(await b.tell('unmute everything'), /^(?:Chrome and Spotify|Spotify and Chrome) can be heard again\.$/);
+  assert.ok(!of('chrome').muted && !of('spotify').muted);
+  assert.equal(b.requests?.length || 0, 0);
+});
+
+test('what is in this PC, in plain names', async (t) => {
+  const b = await withPc(t), { tidySpecs } = require('../src/main/pc/hardware');
+  assert.equal(await b.tell("what are my PC's specs?"), 'This is a Zephyrus G14: Windows 11 Home 24H2, Intel Core i7-13620H, NVIDIA GeForce RTX 4060, 16 GB of memory and 2.5 TB of disk space.');
+  assert.equal(await b.tell('which graphics card do I have?'), 'It’s an NVIDIA GeForce RTX 4060.');
+  assert.equal(await b.tell('what version of Windows do I have'), 'This is Windows 11 Home 24H2.');
+  const s = tidySpecs({ graphics: ['Microsoft Basic Display Adapter', 'Intel(R) UHD Graphics', 'NVIDIA GeForce RTX 4060'], maker: ['To Be Filled By O.E.M.'], model: ['System Product Name'], windows: 'Windows 10 Pro', processor: 'AMD Ryzen 7 5800X 8-Core Processor            ' });
+  assert.deepEqual(s, { windows: 'Windows 10 Pro', processor: 'AMD Ryzen 7 5800X', graphics: 'NVIDIA GeForce RTX 4060', model: '' });
+});
+
 test('the sound goes to another output by what people call it, and he is honest when it can’t', async (t) => {
   const b = await withPc(t);
   assert.match(await b.tell('switch the sound to my headphones'), /comes out of Headphones \(WH-1000XM4 Stereo\) now/);
@@ -180,7 +209,7 @@ test('what the PC is doing is answered on the spot', async (t) => {
   const b = await withPc(t);
   assert.match(await b.tell('how much space do i have left'), /41 GB of 476 GB free on C and 1\.2 TB of 2\.0 TB free on D/);
   assert.match(await b.tell('how much free space is on my c drive'), /^You have 41 GB/);
-  assert.match(await b.tell("what's using my memory"), /Google Chrome with 6\.0 GB, Witcher3 with 4\.0 GB/);
+  assert.match(await b.tell("what's using my memory"), /Google Chrome with 6\.0 GB(?:,| and) Witcher3 with 4\.0 GB(?!.* MB)/);
   assert.match(await b.tell('why is my computer slow'), /Witcher3 takes 55% of the processor, 88% of the memory is full, most of it by Google Chrome with 6\.0 GB and it has been on for 9 days/);
   assert.match(await b.tell('how long has my pc been on'), /^It has been on for 9 days/);
   assert.equal(await b.tell('which wifi am i on'), 'You’re on Home 5G, with 83% signal.');
@@ -229,7 +258,7 @@ test('off in a while: asked, warned before it, and cancelled at a word', async (
 
 test('what only sounds like the volume or the PC is left alone', async (t) => {
   const b = await withPc(t);
-  for (const text of ['turn down the offer', 'turn the page down', 'make the text bigger', 'mute tom in the group chat', 'set the price to 40', 'turn down the lights', 'how much space does the sofa need', 'empty the bin in the kitchen', 'turn off the alarm in ten minutes', 'how long has the kettle been on', 'how much space do i have on my phone', 'keep my screen recording on the desktop', 'raise the invoice', 'turn up at eight', 'use the headphones emoji', 'mute this tab', 'turn down the music']) assert.equal(b.inside.read(text), null, text);
+  for (const text of ['turn down the offer', 'turn the page down', 'make the text bigger', 'mute tom in the group chat', 'set the price to 40', 'turn down the lights', 'how much space does the sofa need', 'empty the bin in the kitchen', 'turn off the alarm in ten minutes', 'how long has the kettle been on', 'how much space do i have on my phone', 'keep my screen recording on the desktop', 'raise the invoice', 'turn up at eight', 'use the headphones emoji', 'mute this tab', 'turn down the music', 'the price is too low', 'how loud is a jet engine', 'reset the volume mixer', 'what laptop should I buy']) assert.equal(b.inside.read(text), null, text);
 });
 
 test('times are read as people say them', () => {

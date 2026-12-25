@@ -20,7 +20,9 @@ const span = (ms) => {
 const words = (s) => s.toLowerCase().replace(/\([^)]*\)/g, ' ').split(/[^a-z0-9]+/).filter(Boolean);
 
 const PAGE = { sound: ['Sound settings', 'sound'], mixer: ['Volume mixer', 'apps-volume'], Bluetooth: ['Bluetooth settings', 'bluetooth'], WiFi: ['Wi-Fi settings', 'network-wifi'], night: ['Night light settings', 'nightlight'], mic: ['Sound settings', 'sound'] };
-const PROGRAMS = { 'task manager': ['taskmgr.exe'], 'device manager': ['mmc.exe', 'devmgmt.msc'], 'control panel': ['control.exe'], 'disk cleanup': ['cleanmgr.exe'] };
+// Windows wants to raise the rights of some of these, which only works when Explorer starts them.
+const own = (file) => ['explorer.exe', `${process.env.SystemRoot || 'C:\\Windows'}\\System32\\${file}`];
+const PROGRAMS = { 'task manager': own('Taskmgr.exe'), 'device manager': own('devmgmt.msc'), 'control panel': ['control.exe'], 'disk cleanup': own('cleanmgr.exe') };
 const KEYS = { 'quick settings': ['win', 'a'], 'notification centre': ['win', 'n'], 'notification center': ['win', 'n'], 'emoji panel': ['win', '.'], 'emoji picker': ['win', '.'] };
 const RADIO = { Bluetooth: 'Bluetooth', WiFi: 'Wi-Fi' };
 const DEED = { off: ['Shut down the computer', 'shuts down', 'Shutting down'], restart: ['Restart the computer', 'restarts', 'Restarting'], sleep: ['Put the computer to sleep', 'goes to sleep', 'Going to sleep'] };
@@ -78,7 +80,7 @@ class PcSkill {
   read(t) {
     const r = understand(t, this.now());
     if (!r) return null;
-    if (r.act === 'program' || r.act === 'only') {
+    if (['program', 'only', 'programIs'].includes(r.act)) {
       const who = this.who(r.who);
       if (!who || (r.act === 'only' && !who.exes.length)) return null;
       return { ...r, who };
@@ -114,6 +116,19 @@ class PcSkill {
     if (mute !== undefined) return { answer: mute ? `${cap(who.name)} is muted. Everything else still plays.` : `${cap(who.name)} is back, at ${now.level}%.`, step };
     if (by && was.level === now.level) return { answer: `${cap(who.name)} is at ${now.level}% already${by > 0 ? ', and that is as loud as it goes by itself' : ''}.` };
     return { answer: `${cap(who.name)} is at ${now.level}%.`, step };
+  }
+
+  do_programIs({ who }) {
+    const all = this.mixer.programs(this.exeOf), p = all?.find((x) => who.exes.includes(x.exe));
+    if (!all) return null;
+    return { answer: !p ? `${cap(who.name)} isn’t making any sound right now.` : p.muted ? `${cap(who.name)} is muted. Unmuted it would be at ${p.level}%.` : `${cap(who.name)} is at ${p.level}%.` };
+  }
+  do_unmuteAll() {
+    const all = this.mixer.programs(this.exeOf), was = all?.filter((p) => p.muted);
+    if (!all || (!was.length && this.pc.getVolume?.()?.muted)) return null; // the PC as a whole is what is muted
+    if (!was.length) return { answer: 'No program is muted.' };
+    this.mixer.setProgram(was.map((p) => p.exe), this.exeOf, { mute: false });
+    return { answer: `${list(was.map((p) => titled(p.exe)))} can be heard again.` };
   }
 
   do_only({ who }) {
@@ -239,7 +254,7 @@ class PcSkill {
   async do_heavy({ by }) {
     const all = await this.hw.heavy();
     if (!all?.length) return null;
-    const top = [...all].sort((a, b) => b[by] - a[by]).slice(0, 3).filter((p) => p[by] > 0);
+    const top = [...all].sort((a, b) => b[by] - a[by]).slice(0, 3).filter((p) => p[by] > (by === 'bytes' ? 50e6 : 0));
     const line = (p) => `${named(p)} with ${by === 'bytes' ? size(p.bytes) : `${p.cpu}%`}`;
     return { answer: top.length ? `Most ${by === 'bytes' ? 'memory' : 'of the processor'} goes to ${list(top.map(line))}.` : 'Nothing is keeping the processor busy right now.' };
   }
@@ -260,6 +275,20 @@ class PcSkill {
     await new Promise((r) => setTimeout(r, 400));
     const b = this.pc.battery?.();
     return { answer: `The processor is ${this.hw.busy()}% busy, ${Math.round((m.used / m.size) * 100)}% of the memory is in use${drive ? `, and there is ${size(drive.free)} free on ${drive.drive}` : ''}.${b && !b.none ? ` The battery is at ${b.level}%.` : ''}` };
+  }
+  async do_specs({ about }) {
+    const s = await this.hw.specs(), m = this.hw.memory(), drives = about ? [] : await this.hw.drives();
+    if (!s) return null;
+    if (about) return s[about] ? { answer: `${about === 'windows' ? 'This is' : 'It’s'} ${/^(?:windows)/i.test(s[about]) ? '' : 'an '}${s[about]}.`.replace(/\ban (?=[^AEION])/i, 'a ') } : null;
+    const parts = [s.windows, s.processor, s.graphics, `${Math.ceil(m.size / GB)} GB of memory`, drives.length && `${size(drives.reduce((n, d) => n + d.size, 0))} of disk space`].filter(Boolean);
+    return { answer: `${s.model ? `This is a ${s.model}: ` : ''}${list(parts)}.` };
+  }
+  do_charging() {
+    const b = this.pc.battery?.();
+    if (!b) return null;
+    if (b.none) return { answer: 'This PC has no battery, it runs on mains power.' };
+    if (b.level > 99 && !b.minutes) return { answer: 'It’s full, at 100%.' };
+    return { answer: b.charging ? `It’s charging, at ${b.level}%.` : `It’s on battery, at ${b.level}%${b.minutes ? `. That lasts about ${span(b.minutes * 6e4)}` : ''}.` };
   }
   do_uptime() {
     const ms = this.hw.uptime() * 1000, at = new Date(this.now() - ms);
