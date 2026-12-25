@@ -179,9 +179,9 @@ test('Ctrl K finds what is theirs as well: tasks, files, what he did and what he
 test('what Ctrl K finds wears the sign of the page it stands on', async () => {
   const table = new Map([...read('home.js').matchAll(/\{ name: '(\w+)', title: '[^']+', icon: '(\w+)'/g)].map((m) => [m[1], m[2]]));
   const full = { history: { list: () => ({ jobs: [{ text: 'blue one', at: 1 }] }) }, memory: { list: () => ({ items: [{ text: 'blue two' }] }) }, learned: { list: () => ({ corrections: [{ said: 'blue three' }] }) }, skills: { list: () => ({ skills: [{ name: 'blue four' }] }) },
-    spaces: { list: () => ({ setups: [{ id: 1, name: 'blue five' }] }) }, study: { view: () => ({ decks: [{ name: 'blue six' }] }) }, rules: { view: () => ({ rules: [{ name: 'blue seven' }] }) }, rewind: { search: () => [{ id: 1, title: 'blue eight' }] } };
+    spaces: { list: () => ({ setups: [{ id: 1, name: 'blue five' }] }) }, study: { view: () => ({ decks: [{ name: 'blue six' }] }) }, sheets: { view: () => ({ sheets: [{ id: 's', title: 'blue nine' }] }) }, rules: { view: () => ({ rules: [{ name: 'blue seven' }] }) }, rewind: { search: () => [{ id: 1, title: 'blue eight' }] } };
   const got = (await seek('blue', { ask: async (p, n, d) => full[p][n](d), pages: Object.keys(full), tasks: [] })).flatMap((g) => g.items);
-  assert.strictEqual(got.length, 8);
+  assert.strictEqual(got.length, 9);
   for (const x of got) assert.strictEqual(x.icon, table.get(x.go || x.call[0]), x.text);
 });
 

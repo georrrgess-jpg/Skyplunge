@@ -4,6 +4,7 @@ const { everyone, sleep } = require('./all-parts');
 const { Apps } = require('../src/main/apps');
 const { INSTALLED } = require('./corpus/world');
 const { event, scoreboard, service } = require('./live/board');
+const { example } = require('../src/main/sheets/example');
 
 const CARDS = [{ q: 'What makes most of the energy of a cell?', a: 'the mitochondria' }, { q: 'What holds the DNA?', a: 'the nucleus' }];
 const FRONT = { word: { id: 2, title: 'Letter - Word', exe: 'winword', front: true }, excel: { id: 4, title: 'Costs - Excel', exe: 'excel', front: true }, files: { id: 5, title: 'Papers', exe: 'explorer', front: true } };
@@ -17,6 +18,11 @@ const MOMENTS = {
     b.parts.study.decks.add({ name: 'Biology', cards: CARDS });
     await b.route('quiz me on biology', { wait: 5 });
     if (!b.parts.study.quiz.going) throw new Error('There is no quiz');
+  },
+  async sheet(b) {
+    const { sheets, coach } = b.parts.sheets;
+    coach.open(sheets.add(example()));
+    await coach.touch();
   },
   async selected(b) {
     const text = 'Send me the numbers of the new office now.', hands = b.parts.text.inside.selected;

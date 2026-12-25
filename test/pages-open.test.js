@@ -62,8 +62,10 @@ class El {
 }
 const doc = Object.assign(new El('document'), { head: new El('head'), body: new El('body'), documentElement: new El('html'), activeElement: null, hasFocus: () => false, createElement: (t) => new El(t), createElementNS: (_, t) => new El(t), getElementById: (id) => (id === 'toast' ? toast : null) }), toast = new El('div');
 doc.append(doc.body);
+doc.importNode = (e) => e;
 Object.assign(globalThis, {
   document: doc, window: { devicePixelRatio: 1, bobApi: { invoke: async () => ({}), on() {}, send() {} } }, matchMedia: () => ({ matches: true, addEventListener() {} }), addEventListener() {}, removeEventListener() {}, innerWidth: 1100, innerHeight: 800,
+  DOMParser: class { parseFromString() { return { documentElement: Object.assign(new El('svg'), { localName: 'svg' }), querySelector: () => null }; } }, // a drawing
   requestAnimationFrame: () => 1, cancelAnimationFrame() {}, IntersectionObserver: class { observe() {} unobserve() {} disconnect() {} }, ResizeObserver: class { observe() {} disconnect() {} }, OffscreenCanvas: class extends El { constructor() { super('canvas'); } },
 });
 
@@ -230,6 +232,56 @@ test('every way to practise is on the page, and an exam with its result', async 
   }
   const result = { id: 'e1', name: 'Biology', decks: ['d1'], at: now, ms: 60000, minutes: 2, right: 0, almost: 0, wrong: 1, none: 0, unsure: 0, part: 0, all: 1, missed: ['c1'], topics: [{ topic: 'Cells', part: 0, right: 0, all: 1 }], items: [{ ...item, ...last, there: true }] };
   assert.match((await open(t, 'study', { view: { ...STUDY, examined: 'e1' }, result })).words(), /Cells[^]*0 of 1[^]*Which one\?/);
+});
+
+test('worksheets: the shelf, every kind of question, the whole sheet, its result, a test, and with nothing', async (t) => {
+  const { part } = require('./pretend-sheets'), { example } = require('../src/main/sheets/example'), { sound } = require('../src/main/sheets/check');
+  const b = part(), { sheets, coach } = b.api, steps = [{ do: 'Look.', why: 'It helps.' }], hints = ['Think.'];
+  t.after(() => b.quit());
+  const say = new Proxy({}, { get: (_, what) => (what === 'here' ? null : (data) => b.call(what, data).then((r) => JSON.parse(JSON.stringify(r ?? null)))) });
+  const show = () => open(t, 'sheets', say), wait = () => new Promise((r) => setTimeout(r, 10));
+  assert.match((await show()).words(), /Practice with me beside you[^]*Try one now/);
+  const more = [{ type: 'true', q: 'Ice floats.', truth: true, because: 'It is lighter.' }, { type: 'order', q: 'Put in order.', items: ['one', 'two', 'three'] }, { type: 'table', q: 'Fill it.', head: ['x', 'y'], rows: [['1', '[[2]]']] }, { type: 'write', q: 'Explain why.', answer: 'Because it is so.', rubric: [{ what: 'A reason', points: 2 }], points: 2 }, { type: 'match', q: 'Match the letters.', pairs: [['a', 'ax'], ['b', 'bx'], ['c', 'cx']] }, { type: 'many', q: 'Which two?', choices: ['p', 'q', 'r'], right: [0, 2] }].map((q) => sound({ topic: 'More', hints, steps, ...q }).q).filter(Boolean);
+  assert.equal(more.length, 6);
+  const s = sheets.add({ ...example(), title: EVIL, questions: [...example().questions, ...more] });
+  coach.open(s);
+  let p = await show();
+  assert.ok(p.words().includes(EVIL) && !p.tags().has('img') && !p.tags().has('script'));
+  for (let i = 0; i < s.questions.length; i++) {
+    assert.match(p.words(), new RegExp(`Question ${i + 1}\n`), s.questions[i].type);
+    assert.ok(p.button('Check') && p.button('Give me a hint'), s.questions[i].type);
+    if (i < s.questions.length - 1) await p.button('Next').click(), await wait(), p.tell(b.api.view());
+  }
+  // What was typed stays, also when the main process has answered between two places to write in.
+  const solve = s.questions.findIndex((q) => q.type === 'solve'), type = (label, v) => { const e = p.el.all().find((x) => x.attrs['aria-label'] === label); e.value = v; e.heard.input.forEach((fn) => fn()); };
+  await p.el.all().find((e) => e.attrs['aria-label'] === `Question ${solve + 1}` && e.tag === 'button').click();
+  await wait();
+  type('Your working', '2x = 8');
+  await new Promise((r) => setTimeout(r, 400));
+  p.tell(JSON.parse(JSON.stringify(b.api.view())));
+  type('Your answer', '4');
+  await new Promise((r) => setTimeout(r, 400));
+  assert.deepEqual(s.work[s.questions[solve].id].a, { work: '2x = 8', final: '4' });
+  await p.el.all().find((e) => e.attrs['aria-label'] === `Question ${s.questions.length}` && e.tag === 'button').click();
+  await wait();
+  await p.button('Give me a hint').click();
+  await wait();
+  assert.match(p.words(), /Hint[^]*Think\./);
+  await p.button('Whole sheet').click();
+  await wait();
+  assert.ok(p.el.all().some((e) => e.classList.contains('paper')));
+  await coach.finish();
+  p = await show();
+  assert.match(p.words(), /Question by question/);
+  assert.ok(p.button('A new sheet of what I missed'));
+  coach.leave();
+  p = await show();
+  assert.ok(p.words().includes(EVIL) && !p.tags().has('img'));
+  const quiz = sheets.add({ ...example(), title: 'Quiet', kind: 'quiz', help: false });
+  coach.open(quiz);
+  p = await show();
+  assert.match(p.words(), /This is a test/);
+  assert.ok(!p.button('Check') && !p.button('Give me a hint'));
 });
 
 const step = (i, more = {}) => ({ id: `s${i}`, title: `Click “File ${i}”`, say: `Click “File ${i}”.`, end: false, pic: `a${i}.jpg`, w: 1280, h: 800, spot: { x: 0.2, y: 0.2 }, box: { x: 0.1, y: 0.1, w: 0.1, h: 0.05 }, seen: 0, ...more });

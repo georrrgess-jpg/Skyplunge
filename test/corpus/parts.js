@@ -296,6 +296,16 @@ exports.SAID = {
   learned: [
     'show me what you\'ve learned', 'Forget what you learned',
   ],
+  sheets: [
+    'make me a worksheet on fractions', 'give me 10 practice problems about quadratic equations', 'practice assignment from my biology notes, hard', 'make a practice test on chapter 3 with an answer key', 'um make a math test for grade 4',
+    'I need practice problems for physics', 'let\'s do my worksheet', 'open my worksheets', 'print the worksheet', 'save the worksheet as PDF', 'help me with this worksheet', 'walk me through this assignment', 'make a worksheet from what I copied',
+    '[sheet] give me a hint', '[sheet] hint', '[sheet] check my answer', '[sheet] I\'m stuck', '[sheet] next question', '[sheet] read it to me', '[sheet] show me the next step', '[sheet] why?', '[sheet] help me with question 4', '[sheet] print it', '[sheet] save it as PDF',
+    '[sheet] what is the question', '[sheet] go to question 3', '[sheet] a similar one', '[sheet] hand it in', '[sheet] how many are left', '[sheet] what do I do next', '[sheet] close the worksheet', '[sheet] make it harder',
+  ],
+  'agent|question|jobs|books|here|board|tasks|office|widgets|crew|undo|text|space': [
+    'help me with my homework', 'make a spreadsheet of my expenses', 'write a test for this function', 'set up a practice with the team on Friday',
+    '[sheet] what is the capital of France', '[sheet] open Spotify', '[sheet] write an email to Sam', '[sheet] what time is it', '[sheet] remind me at five to call Mum',
+  ],
   study: [
     'quiz me on my biology notes', 'test me on my history notes', 'turn my notes into flashcards', 'make flashcards from this', 'um quiz me', 'show my decks', 'make a quiz out of this PDF',
     '[quiz] hint', '[quiz] skip', '[quiz] I was right', '[quiz] explain that', '[quiz] only the hard ones', '[quiz] the mitochondria', '[quiz] I don\'t know',

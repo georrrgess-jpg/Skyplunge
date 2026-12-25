@@ -385,7 +385,12 @@ test('the page: marks, cards for a quiz, the board, names, deleting and bringing
   page.quiz({ guide: ex.id });
   assert.equal(b.parts.study.decks.decks.length, 1, 'the same deck grows');
   b.parts.study.quiz.stop();
-  await assert.rejects(async () => page.practise(at), /not there|undefined/);
+  const asked = [], { from } = b.parts.sheets;
+  b.parts.sheets.from = async (v) => (asked.push(v), null);
+  await page.practise(at);
+  assert.equal(asked[0].topic, `${ex.title}: ${p.title}`);
+  assert.ok(asked[0].text.includes(p.say[0].t), 'the practice is on this part of the guide');
+  b.parts.sheets.from = from;
   b.ctx.parts.sheets = { from: async (o) => o };
   assert.match((await page.practise(at)).topic, /Why we forget/);
   await assert.rejects(page.way({ ...at, way: 'field' }), /your field/);
