@@ -74,7 +74,7 @@ test('what can be told here is told here, and the rest is unsure', () => {
   for (const said of ['mitochondria', 'The mitochondria.', 'um, I think it’s the mitochondria', 'Mitochondrion', 'It’s the mitochondria, right?']) assert.equal(is('Mitochondria', said, { also: ['mitochondrion'] }), 'right', said);
   assert.equal(is('Mitochondria', 'mitochondira'), 'spelled');
   assert.equal(is('Mitochondria', 'mitochondira', {}, { spoken: true }), 'right');
-  for (const [a, said] of [['1945', 'nineteen forty-five'], ['1945', 'in 1945'], ['206', 'two hundred and six'], ['206 bones', '206'], ['3 million', 'three million'], ['red, white and blue', 'blue, white, red'], ['The second law', '2nd law'], ['25 km', '25km']]) assert.match(is(a, said), a === '206 bones' ? /unsure/ : /right/, `${a}: ${said}`);
+  for (const [a, said] of [['1945', 'nineteen forty-five'], ['1945', 'in 1945'], ['206', 'two hundred and six'], ['206 bones', '206'], ['3 million', 'three million'], ['red, white and blue', 'blue, white, red'], ['The second law', '2nd law'], ['25 km', '25km']]) assert.equal(is(a, said), 'right', `${a}: ${said}`); // a number counts without the word behind it, too
   assert.equal(is('1945', '1939'), 'wrong');
   for (const [a, said] of [['Mitochondria', 'the nucleus'], ['Mitochondria', 'not the mitochondria'], ['Mitochondria', 'mitochondria or the nucleus'], ['The heart pumps blood into the lungs', 'the lungs pump blood into the heart'], ['1945', 'around 1945 to 1950'], ['DNA', ''], ['Photosynthesis', 'plants make sugar from light']]) assert.equal(is(a, said), 'unsure', said);
   const others = vocabulary([{ a: 'afferent', q: '' }, { a: 'effluent', q: '' }, { a: 'affluent', q: '' }]);
