@@ -494,14 +494,14 @@ function hush() {
   setTalking('');
 }
 
-function speakWindows(words, more = false) {
+function speakWindows(words, more = false, tempo = 1) {
   if (hearing) return void (waitingText = words); // it would drown out what you are saying
   waitingText = '';
   if (!more) speechSynthesis.cancel();
   const u = new SpeechSynthesisUtterance(words);
   const voices = speechSynthesis.getVoices().filter((v) => v.lang.startsWith(navigator.language.slice(0, 2)));
   u.voice = voices.find((v) => /natural|online/i.test(v.name)) || voices[0] || null;
-  u.rate = 1.12;
+  u.rate = 1.12 * tempo;
   u.onstart = () => setTalking('hard');
   u.onend = u.onerror = () => !speechSynthesis.pending && setTalking('');
   speechSynthesis.speak(u);
@@ -510,7 +510,7 @@ function speakWindows(words, more = false) {
 bobApi.on('voice', (v) => {
   if (v.op === 'audio') play(v.pcm);
   else if (v.op === 'silence') hush();
-  else if (v.op === 'windows') speakWindows(v.text, v.more);
+  else if (v.op === 'windows') speakWindows(v.text, v.more, v.tempo);
 });
 
 // ---------------------------------------------------------------- events ---
