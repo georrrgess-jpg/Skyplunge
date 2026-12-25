@@ -238,8 +238,8 @@ class TaskSkill {
     return { answer: 'Okay, it stays on your list.' };
   }
 
-  do_noTimer() {
-    return { answer: 'There’s no timer running.' };
+  do_noTimer({ what } = {}) {
+    return { answer: what ? `No ${what} is set.` : 'There’s no timer running.' };
   }
 
   do_past() {
