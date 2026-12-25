@@ -60,7 +60,8 @@ function venn(scene, lines, headline, problems) {
   // The names stand outside, as their circles are full of words.
   let top = 0, left = 0, right = w, bottom = h;
   sets.forEach((s, i) => {
-    const m = wrap(s.label, { max: n === 3 && i ? r * 1.6 : 260, size: 18, weight: 720, lines: 2 });
+    // Two names beside each other have the way from one middle to the other for both of them.
+    const m = wrap(s.label, { max: n === 2 ? r * 1.52 - 22 : i ? r * 1.108 - 14 : 260, size: 18, weight: 720, lines: 2 });
     const x = at[i].x + (n === 2 ? (i ? r * 0.2 : -r * 0.2) : 0), y = n === 3 && i ? at[i].y + r + 10 + m.h / 2 : at[i].y - r - 10 - m.h / 2;
     scene.item(`n:${s.key}`, { x, y }, words(m, 0, 0, { fill: t.word(hues[i]) }));
     (top = Math.min(top, y - m.h / 2)), (bottom = Math.max(bottom, y + m.h / 2)), (left = Math.min(left, x - m.w / 2)), (right = Math.max(right, x + m.w / 2));

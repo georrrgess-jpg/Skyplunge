@@ -160,3 +160,20 @@ test('a timeline is as long as the time it shows, and no words meet', () => {
   const steps = apart(at(draw('timeline A day', 'Morning: Coffee\nNoon: Lunch\nNight: Sleep')));
   assert.ok(Math.abs(steps[0] - steps[1]) < 0.1);
 });
+
+test('long names over two circles, and names in a crowded field of points, keep apart', () => {
+  const { labelSpots, cover } = require('../src/main/drawing/spots');
+  const name = (made, i) => made.scene.items.filter((it) => /^n:/.test(it.id))[i], edge = (it, k) => it.x + (k * Math.max(...it.els.map((e) => widthOf(e.v, e.s, e.b)))) / 2;
+  const two = draw('venn Teams', 'Research and development: ideas\nQuarterly business review: numbers\nboth: people');
+  assert.ok(edge(name(two, 0), 1) + 12 < edge(name(two, 1), -1));
+  const three = draw('venn Teams', 'Sales: calls\nResearch and development: ideas\nQuarterly business review: numbers');
+  assert.ok(edge(name(three, 2), 1) + 8 < edge(name(three, 1), -1) || edge(name(three, 1), 1) + 8 < edge(name(three, 2), -1));
+  // Four hundred crowded fields, always the same ones: before, names met in ten of them.
+  let seed = 5, met = 0;
+  const chance = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let t = 0; t < 400; t++) {
+    const points = Array.from({ length: 8 + Math.floor(chance() * 8) }, () => ({ x: Math.round(40 + chance() * 640), y: Math.round(20 + chance() * 360), r: 7, w: Math.round(50 + chance() * 80), h: chance() < 0.4 ? 34 : 17 })), at = labelSpots(points, { x: 0, y: 0, w: 720, h: 400 });
+    if (at.some((a, i) => at.some((b, j) => j > i && cover(a, b) > 4))) met++;
+  }
+  assert.ok(met <= 4, `${met} of 400`);
+});
