@@ -79,6 +79,8 @@ function meant(on, t) {
   m = /^(?:do i have|have i got|is there|what(?:'s| is| do i have)|am i doing) ?(?:anything|any (?:meetings?|appointments?|calls?|plans)|on)?(?: on| planned)?(?: (.+?))? (after|before|past) (\d{1,2}(?::\d\d)?(?: ?[ap]m)?|noon|lunch|work)(?: (?:on )?(.+))?$/.exec(t);
   const hour = m && (m[3] === 'lunch' ? 780 : m[3] === 'work' ? 1020 : minutes(m[3]));
   if (m && hour !== null && !(m[1] && m[4]) && /anything|any |on\b|what/.test(t)) return ((d) => d?.days === 1 && (() => on.side(m[2] === 'before', hour < (/tonight|evening/.test(m[1] || m[4] || '') ? 720 : 420) && !/[ap]m/.test(m[3]) ? hour + 720 : hour, d)))(day(m[1] || m[4], 'today')) || null;
+  m = /^(?:what(?:'s| is)(?: on)?|what do i have(?: on)?|what have i got(?: on)?|do i have anything(?: on)?|have i got anything(?: on)?|is there anything|who am i (?:meeting|seeing)(?: with)?|who do i (?:meet|have))(?: (today|tomorrow|(?:on )?(?:mon|tues|wednes|thurs|fri|satur|sun)day))? at (\d{1,2}(?::\d\d)?(?: ?[ap]m| o'?clock)?|noon)(?: (today|tomorrow|(?:on )?(?:mon|tues|wednes|thurs|fri|satur|sun)day))?$/.exec(t);
+  if (m && minutes(m[2]) !== null) return ((d) => d && (() => on.during(minutes(m[2]), d)))(day(m[1] || m[3], 'today'));
   // --- how full
   m = new RegExp(`^how (?:busy|full|packed) (?:am i|is my (?:day|week|calendar|schedule)|does my (?:day|week|calendar) look)${WHEN}$`).exec(t);
   if (m) return ((d) => d && (() => on.full(d)))(day(m[1], /\bweek\b/.test(t) ? 'this week' : 'today'));
@@ -191,7 +193,7 @@ function change(on, t) {
       const sign = /earlier|\bup\b/.test(way) || (/forward/.test(way) && /^bring/.test(t)) ? -1 : 1;
       return () => on.move(by[1], { by: days ? 0 : lasts.ms * sign, days: days * sign });
     }
-    const to = /^(.+?) (?:to|until|till|for|on) (.+)$/.exec(m[1].replace(/,? (?:at )?(?:the )?same time$/, '')), got = to && [to[2], `at ${to[2]}`].map((x) => pull(x, { now: on.now(), monthFirst: on.monthFirst })).find((x) => x.found && !x.rest);
+    const to = /^(.+?) (?:to|until|till|for|on) (.+)$/.exec(m[1].replace(/,? (?:at )?(?:the )?same time$/, '')), got = to && [to[2], `at ${to[2]}`].map((x) => pull(x, { now: on.now(), monthFirst: on.monthFirst })).find((x) => x.found && !x.rest && !x.spec.sooner);
     if (got) return () => on.move(to[1], { spec: got.spec });
     return null;
   }
@@ -236,7 +238,7 @@ function enter(on, said, sure, block = false) {
   const who = !got.found && / (with [\p{L}' &-]+)$/u.exec(text), early = who && pull(text.slice(0, who.index), rule);
   if (early?.found) got = { ...early, rest: `${early.rest} ${who[1]}` };
   if (last && !got.found && pull(last[1], rule).found) [got, where] = [pull(last[1], rule), last[2]];
-  if (!got.found || got.spec.rec || got.spec.every || got.spec.back || (got.spec.rel && !got.spec.rel.days && !got.spec.clock)) return null;
+  if (!got.found || got.spec.sooner || got.spec.rec || got.spec.every || got.spec.back || (got.spec.rel && !got.spec.rel.days && !got.spec.clock)) return null;
   const spot = !block && !where && /^(.+?) (?:at|in) ((?:the )?(?!(?:the )?(?:office|morning|afternoon|evening)$)[\p{L}][\p{L}\d'& .-]{2,40})$/u.exec(got.rest);
   if (spot && KIND.test(spot[1])) [got.rest, where] = [spot[1], spot[2]];
   // Dinner at 7 is in the evening, whatever the time is now.
@@ -357,6 +359,14 @@ const answers = {
     if (!hit.length) return { answer: `Yes, you’re free ${time}.${this.but(got)}` };
     hit.forEach((e) => this.of(e));
     return { answer: `Not the whole time. ${cap(d.label)} you have ${and(hit.slice(0, 3).map((e) => `${title(e.title)} from ${clock(e.start)} to ${clock(e.end)}`))}.${this.but(got)}` };
+  },
+
+  /** "What do I have at 3?" */
+  async during(minute, d) {
+    const from = dayOf(d.from).getTime() + minute * MINUTE, got = await this.look(from, from + 60 * MINUTE), hit = timed(got.events).filter((e) => e.start < from + 60 * MINUTE && e.end > from), time = `${d.label} at ${clock(from)}`;
+    if (!hit.length) return { answer: `Nothing ${on(time)}.${this.but(got)}` };
+    hit.forEach((e) => this.of(e));
+    return { answer: `${hit.slice(0, 3).map((e) => `${title(e.title)}, ${clock(e.start)} to ${clock(e.end)}${place(e) ? `, ${where(e)}` : ''}${e.others?.length ? `, with ${and(e.others.slice(0, 3).map(person))}` : ''}.`).join(' ')}${this.but(got)}`, known: this.known(`Bob told them about event ${hit[0].n} “${title(hit[0].title)}”`) };
   },
 
   /** The best times for something: not over lunch, not right after a meeting, one for each day. */
