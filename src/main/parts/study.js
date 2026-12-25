@@ -72,12 +72,16 @@ module.exports = (ctx) => {
     return { text, left: missed > 0 ? `${many(missed, 'page is a scan', 'pages are scans')} that I did not read` : '' };
   }
 
-  async function copied() {
+  /** What is selected in front, else what they have copied. */
+  async function copied({ copied: only = false } = {}) {
+    const s = only ? null : await parts.text?.inside?.selected.take().catch(() => null);
+    if (s?.text?.trim().length > 40) return { text: s.text.slice(0, LONGEST), name: 'Selected notes', from: 'what you selected' };
     if (await ctx.clip.isSecret()) throw new Error('What you copied is marked as private, so I leave it alone.');
     const text = await clipboard.readText();
-    if (!text?.trim()) throw new Error('There is no copied text. Copy your notes first.');
-    return text.slice(0, LONGEST);
+    if (!text?.trim()) throw new Error('I see no text that is selected or copied. Select your notes and ask me again.');
+    return { text: text.slice(0, LONGEST), name: 'Copied notes', from: 'what you copied' };
   }
+  const begun = ({ text, ...from }, more) => begin(fromText(text, 'My notes'), { ...from, ...more });
 
   /** The document that "my biology notes" is, or null. */
   async function noteFile(about) {
@@ -145,7 +149,7 @@ module.exports = (ctx) => {
   };
 
   async function startQuiz(about) {
-    if (about.here) return begin(fromText(await copied(), 'My notes'), { name: 'Copied notes', from: 'what you copied', ask: true });
+    if (about.here) return begun(await copied(about), { ask: true });
     const { pick = '', most = 0 } = about;
     if (pick) {
       const deck = about.name && decks.named(about.name), q = decks.decks.length ? quiz.start(deck ? [deck] : decks.decks, { pick, most }) : '';
@@ -172,7 +176,7 @@ module.exports = (ctx) => {
   const opening = () => `${quiz.now.name}, ${many(quiz.left, 'card')}.`;
 
   async function makeCards(about) {
-    if (about.here) return begin(fromText(await copied(), 'My notes'), { name: 'Copied notes', from: 'what you copied' });
+    if (about.here) return begun(await copied(about));
     if (HELD.test(about.name)) return told(`Which notes? Tell me the name of the document. Or: ${PAGE_FIRST.charAt(0).toLowerCase()}${PAGE_FIRST.slice(1)}`);
     const file = await noteFile(about);
     return file ? begin(fromFile(file), { name: nameOf(file), from: path.basename(file) }) : told(`I found no notes called “${about.name}”. ${PAGE_FIRST}`);

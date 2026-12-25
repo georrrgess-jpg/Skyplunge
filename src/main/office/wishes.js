@@ -35,7 +35,7 @@ function wishOf(said, app) {
   const text = said.trim().replace(POLITE, '').trim();
   if (!THINGS[app] || text.length > 160 || /\b(?:and then|then|after that)\b/i.test(text)) return null;
   const things = `(?:it|this|that|(?:this|the|my) (?:${THINGS[app]}))`;
-  if (new RegExp(`^(?:save|export) ${things} (?:as|to|into) (?:a )?pdf(?: file)?$`, 'i').test(text) || new RegExp(`^(?:make|create) (?:a )?pdf (?:of|from|out of) ${things}$`, 'i').test(text)) return { do: 'pdf' };
+  if (new RegExp(`^(?:save|export|turn|make|convert) ${things} (?:as |to |into )?(?:an? )?pdf(?: file)?$`, 'i').test(text) || new RegExp(`^(?:make|create) (?:a )?pdf (?:of|from|out of) ${things}$`, 'i').test(text)) return { do: 'pdf' };
 
   if (app === 'word' || app === 'excel') {
     const m = new RegExp(`^(?:make|turn|set|colou?r|format) ${PIECE} (?:to |in |into |as )?(.+)$`, 'i').exec(text) || new RegExp(`^(bold|italicize|underline|highlight) ${PIECE}$`, 'i').exec(text);

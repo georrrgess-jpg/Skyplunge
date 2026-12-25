@@ -16,7 +16,7 @@ const TEACH = [
   /^(?:(?:can|could|may) i |(?:please )?(?:let me|i(?:'ll| will| want to| would like to|'d like to| can| am going to|'m going to)) )(?:teach you|(?:teach|show) you (?:something(?: new)?|a (?:new )?(?:skill|trick)|(?:this|it|how)|how (?:it'?s|this is) done|how (?:i do |to do )(?:it|this|that)))$/i,
   /^(?:(?:can|could|may) i |(?:please )?(?:let me|i(?:'ll| will| want to| would like to|'d like to| can| am going to|'m going to)) )(?:teach|show) you (?:how (?:i |to |we )(?:do |make |create |write |fill (?:in|out) )?|a (?:new )?skill(?: called| named|:)? )(?<name>.+)$/i,
   /^(?:let me|i want to|i'd like to|i'll) teach you (?<name>(?:the|my|our) .+)$/i,
-  /^(?:(?:please )?(?:learn|remember) (?:how i (?:do |make |create |write )?(?<name>.+)|(?:this|a new skill|something new)))$/i,
+  /^(?:(?:please )?(?:(?:learn|remember) how i (?:do |make |create |write )?(?<name>.+)|learn (?:this|a new skill|something new)))$/i, // "remember this" is about what they have there, and no wish to be watched
   /^(?:teach you(?: (?:a (?:new )?skill|something(?: new)?))?|new skill|learn a (?:new )?skill|start (?:teaching|watching me|recording (?:a (?:new )?skill|what i do)))$/i,
 ];
 const OVER = /^(?:(?:ok(?:ay)?|so|and|right|alright|there(?: you go)?|yes|yeah|bob)[\s,.!]+)*(?:that(?:'s| is| was) (?:it|all|that|everything|how (?:it'?s done|i do it|you do it))|(?:i(?:'m| am) |we(?:'re| are) |all )?(?:done|finished)|finish(?:ed)?|the end|(?:stop|end) (?:watching|recording|teaching|the lesson)|you can stop(?: watching)?(?: now)?|got it|did you get (?:that|it))(?:[\s,.!?]+(?:bob|now|thanks|thank you|then))*$/i;
