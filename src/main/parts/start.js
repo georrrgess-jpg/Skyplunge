@@ -12,9 +12,13 @@
 const fs = require('fs');
 const path = require('path');
 const { writeSync } = require('../safe-file');
-const { CREDIT } = require('../openai');
+const { CREDIT, checkKey } = require('../openai');
+const { needs, agenda, headline, ideas } = require('../day');
+const { seek } = require('../seek');
 
 const KEEP_DAYS = 62;
+const SLOW_MS = 250; // as long as the start page waits for another page
+const FRESH_CALENDAR_MS = 5 * 60e3;
 const FRESH_MS = 6000; // a file and the sentence about it belong together for this long
 const dayKey = (at = Date.now()) => new Date(at).toLocaleDateString('sv'); // 2026-12-22, by the user's own clock
 const dollars = (usd) => (usd < 0.995 ? `${Math.round(usd * 100)} cents` : `$${usd.toFixed(2)}`);
@@ -105,7 +109,7 @@ function today(tasks, at = Date.now()) {
 /** Is anything there yet? Pages answer in their own shapes: a list, or an object with lists in it. */
 const filled = (v) => (Array.isArray(v) ? v.length > 0 : !!v && typeof v === 'object' && Object.values(v).some((x) => Array.isArray(x) && x.length > 0));
 
-module.exports = (ctx) => {
+module.exports = (ctx, { check = checkKey } = {}) => {
   const { app, agent, talk, settings, home, shell, clipboard, windows, send, listen } = ctx;
   const purse = new Purse(path.join(app.getPath('userData'), 'spent.json'));
   const toBar = (channel, data) => send(windows().island, channel, data);
@@ -118,6 +122,19 @@ module.exports = (ctx) => {
     if (!home.window() || soon) return;
     soon = setTimeout(() => ((soon = null), home.tell('start', {})), 250);
   };
+  // The page itself does not wait for any one of the others: what takes too long is there from the last time, and comes in when it is ready.
+  const known = new Map();
+  function quick(page, name) {
+    const key = `${page}.${name}`;
+    let late = false;
+    const got = ask(page, name).then((v) => {
+      const said = JSON.stringify(v), news = said !== known.get(key)?.said;
+      known.set(key, { said, v });
+      if (late && news) changed();
+      return v;
+    });
+    return Promise.race([got, new Promise((r) => setTimeout(() => ((late = true), r(known.get(key)?.v)), SLOW_MS))]);
+  }
   talk.on('state', (s) => {
     state = s;
     if (s.state === 'off') now = null;
@@ -128,7 +145,18 @@ module.exports = (ctx) => {
     goEasy();
     changed();
   });
-  talk.on('paid', ({ kind, usd }) => purse.note(kind, usd));
+  talk.on('paid', ({ kind, usd }) => {
+    purse.note(kind, usd);
+    if (kind !== 'listen' && usd > 0) held('');
+  });
+  // No credit, or a key that OpenAI does not take any more: he can do nothing until they see to it, so it stands on the
+  // start page until something was answered again.
+  let stopped = null; // { code, key }
+  function held(code) {
+    if ((stopped?.code || '') === code) return;
+    stopped = code ? { code, key: settings.key() } : null;
+    changed();
+  }
 
   // Past the sum they have set for a day he goes on, the cheapest way that still does the job.
   // He says so once, when nothing else is going on, and one press gives him back his full strength.
@@ -194,6 +222,29 @@ module.exports = (ctx) => {
     return out.filter((k) => !purse.saved.hidden.includes(k));
   }
 
+  // The calendar is read in the background: the page is there at once with what was read before, and hears when there is more.
+  const planned = { at: 0, events: [], asking: null };
+  function lookAhead(now = Date.now()) {
+    const { calendars } = ctx.parts.connections || {}, from = new Date(now).setHours(0, 0, 0, 0);
+    if (!calendars?.accounts?.().length) return (planned.events = []);
+    if (!planned.asking && (now - planned.at > FRESH_CALENDAR_MS || planned.at < from)) {
+      planned.at = now;
+      planned.asking = Promise.resolve(calendars.list(from, new Date(from).setHours(24, 0, 0, 0))).then(({ events }) => {
+        const said = JSON.stringify(agenda(planned.events));
+        planned.events = events;
+        if (JSON.stringify(agenda(events)) !== said) changed();
+      }, () => {}).finally(() => (planned.asking = null)); // why it did not work stands on its page, and above as something that needs them
+    }
+    return agenda(planned.events, now);
+  }
+
+  /** What waits for them, from all the pages that are there. */
+  async function waiting() {
+    const [rules, study, connections, skills] = await Promise.all([quick('rules', 'view'), quick('study', 'view'), quick('connections', 'state'), quick('skills', 'list')]);
+    const known = ctx.parts.tasks?.inside?.list, tasks = (ctx.parts.tasks?.list?.() || []).map((x) => ({ ...x, rang: known?.get?.(x.id)?.rang || 0 }));
+    return { hasKey: !!settings.key(), stopped: stopped?.key === settings.key() ? stopped.code : '', crew: ctx.parts.crew?.view?.(), rules, study, connections, skills: skills?.skills, tasks };
+  }
+
   /** Does what the user clicked on. The window steps aside, so that they see him do it. */
   async function run(text) {
     const words = String(text || '').trim().slice(0, 4000);
@@ -212,12 +263,14 @@ module.exports = (ctx) => {
     state: () => state,
     now: present,
     async view() {
-      const kept = (await ask('history', 'list')) || {};
+      const [list, waits, spaces, hinted] = await Promise.all([ask('history', 'list'), waiting(), quick('spaces', 'list'), hints()]), kept = list || {};
+      const events = lookAhead(), tasks = today(ctx.parts.tasks?.list?.() || []);
       return {
         ...state, shortcut: settings.get('shortcut'), wakeWord: settings.get('wakeWord'), pages: home.pages(),
-        spent: purse.view(), where: purse.where(), easy: !!settings.sparing, limit: settings.get('budget'), jobs: await jobs(kept), hints: await hints(), now: present(),
+        spent: purse.view(), where: purse.where(), easy: !!settings.sparing, limit: settings.get('budget'), jobs: await jobs(kept), hints: hinted, now: present(),
         week: week(purse.saved.days, kept.days >= 7 ? kept.jobs : null), // a history that is kept for less knows no week
-        tasks: today(ctx.parts.tasks?.list?.() || []),
+        tasks, events, headline: headline(events, tasks), needs: needs(waits), news: ctx.parts.updates?.news?.() || null,
+        ideas: ideas({ pages: home.pages(), jobs: kept.jobs, events, skills: waits.skills, setups: spaces?.setups, mail: waits.connections?.mail?.length > 0 }),
       };
     },
     run, wake,
@@ -228,6 +281,15 @@ module.exports = (ctx) => {
     tick: (id) => void ctx.parts.tasks?.inside.list.tick(String(id)),
     tasks: () => void ctx.parts.tasks?.open?.({ keyboard: true }),
     undo: (id) => ask('history', 'turn', { id }),
+    credit: () => void shell.openExternal(CREDIT),
+    /** They have seen to the credit or the key: does it work again? */
+    async check() {
+      const got = await check(settings.key());
+      if (!got.ok) throw new Error(got.message);
+      held('');
+    },
+    /** Ctrl K, over everything that is theirs. */
+    find: (words) => seek(words, { ask: (...a) => home.ask(...a), pages: home.pages(), tasks: ctx.parts.tasks?.list?.() }),
   });
   home.page('settings', {});
   home.page('welcome', {
@@ -264,6 +326,7 @@ module.exports = (ctx) => {
   talk.on('caption', (c) => {
     c.acts?.forEach((a) => offered.add(a.data));
     if (c.kind === 'error') {
+      if (['quota', 'auth'].includes(c.code)) held(c.code);
       const acts = helps(c);
       if (acts.length) setImmediate(() => offer(acts));
     }

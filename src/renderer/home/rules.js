@@ -20,16 +20,12 @@ const STATE = { going: 'Under way', done: 'Done', waiting: 'Waits for the sheet'
 const PLACES = { dir: 'Folder to watch', named: 'Only when the name contains', about: 'Only when it is about', from: 'From', app: 'Program' };
 const HINT = { rename: 'New name', move: 'Move to', copy: 'Copy to', row: 'Row in a sheet', open: 'Open', tell: 'Tell me', do: 'Then do' };
 
-function when(at) {
-  const d = new Date(at), today = new Date().toDateString() === d.toDateString(), time = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-  return today ? `Today, ${time}` : `${d.toLocaleDateString([], { month: 'short', day: 'numeric' })}, ${time}`;
-}
 /** A step the way it can be changed in one box */
 const written = (s) => (s.act === 'row' ? `${s.file}: ${s.cells.map((c) => (c.head ? `${c.head}=${c.value}` : c.value)).join(' | ')}` : s.act === 'open' ? s.what : s.to ?? s.text);
 
 export async function mount(el, { call, on, ui }) {
   const { h, head, group, row, button, toggle, labelled, say } = ui, sign = (name) => ui.icon(...(ICONS[name] || ICONS.link));
-  let state = await call('view'), editing = null, sure = null;
+  let state = await call('view'), editing = null;
   const attempt = async (fn, done) => {
     try {
       const got = await fn();
@@ -94,11 +90,10 @@ export async function mount(el, { call, on, ui }) {
 
   function card(r) {
     const flip = toggle(r.on, `Switch ${r.name} ${r.on ? 'off' : 'on'}`, async (v) => {
-      if (!(await attempt(() => call('switch', { id: r.id, on: v })))) throw new Error('not switched');
+      if (!(await attempt(() => call('switch', { id: r.id, on: v })))) throw new Error(''); // the switch goes back
     });
-    const foot = sure === r.id
-      ? h('div', { class: 'ru-foot' }, h('p', { class: 'note' }, 'Delete this rule? What it has done stays as it is.'), button('Delete', () => ((sure = null), attempt(() => call('remove', r.id), 'Deleted.')), 'danger'), button('Keep it', () => ((sure = null), draw()), 'quiet'))
-      : h('div', { class: 'ru-foot' }, !r.on && button('Switch it on', () => attempt(() => call('switch', { id: r.id, on: true }), 'It’s on.'), 'main'), button('Test run', () => attempt(() => call('test', r.id))), button('Edit', () => ((editing = r.id), draw())), button('Delete', () => ((sure = r.id), draw()), 'quiet'));
+    const foot = h('div', { class: 'ru-foot' }, !r.on && button('Switch it on', () => attempt(() => call('switch', { id: r.id, on: true }), 'It’s on.'), 'main'), button('Test run', () => attempt(() => call('test', r.id))), button('Edit', () => ((editing = r.id), draw())),
+      ui.sure('Delete', 'What it has done stays as it is.', 'Delete the rule', () => attempt(() => call('remove', r.id), 'Deleted.'), { kind: 'quiet' }));
     return h('article', { class: `ru${r.on ? '' : ' off'}` },
       h('div', { class: 'ru-top' }, h('h2', {}, r.name), h('span', { class: `tag${r.on ? ' good' : r.why ? ' bad' : ''}` }, r.on ? 'On' : r.why ? 'Paused' : 'Off'), flip),
       h('p', { class: 'ru-say' }, r.sentence), r.why && h('p', { class: 'note bad' }, `${r.why}.`), flow(r),
@@ -112,7 +107,7 @@ export async function mount(el, { call, on, ui }) {
     const acts = r.state === 'asking' ? [button('Do it', () => attempt(() => call('answer', { id: r.id, yes: true })), 'main'), button('No', () => attempt(() => call('answer', { id: r.id, yes: false })), 'quiet')]
       : [r.state === 'failed' && button('Try again', () => attempt(() => call('retry', r.id))), r.undo && button('Undo', () => attempt(() => call('undo', r.id), 'Done.'))];
     const quiet = r.state === 'failed' || r.state === 'partly' ? ' bad' : '';
-    return row({ mark: sign(r.state === 'done' ? 'check' : r.state === 'undone' ? 'undo' : 'clock'), title: s.name, sub: [`${r.name}. ${when(r.at)}. ${what}`, r.why && ` ${r.why}.`].filter(Boolean).join(''), acts: [r.state !== 'done' && h('span', { class: `tag${quiet}` }, STATE[r.state] || r.state), ...acts].filter(Boolean) });
+    return row({ mark: sign(r.state === 'done' ? 'check' : r.state === 'undone' ? 'undo' : 'clock'), title: s.name, sub: [`${r.name}. ${ui.ago(r.at)}. ${what}`, r.why && ` ${r.why}.`].filter(Boolean).join(''), acts: [r.state !== 'done' && h('span', { class: `tag${quiet}` }, STATE[r.state] || r.state), ...acts].filter(Boolean) });
   }
 
   function draw() {

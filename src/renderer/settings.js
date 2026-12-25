@@ -2,7 +2,7 @@
 import { Bob } from './bob.js';
 import { THEMES, applyTheme } from './themes.js';
 import { bob } from './home/him.js';
-import { arrows, icon, scene } from './home/kit.js';
+import { ago, arrows, icon, scene, toast } from './home/kit.js';
 import { ICONS } from './icons.js';
 import { tryIt } from './wake-try.js';
 
@@ -10,7 +10,7 @@ const $ = (id) => document.getElementById(id);
 const call = (name, data) => bobApi.invoke(`settings:${name}`, data);
 
 const INKS = { 'Bob’s colour': '', Red: '#FF4D5E', Yellow: '#FFD43B', Green: '#2BD576', Blue: '#3D8BFF', Purple: '#9B5CFF', Pink: '#FF5CA8', White: '#FFFFFF' };
-const CHOICES = ['liveSpeed', 'liveSlips', 'voice', 'listening', 'conversation', 'pace', 'mouse', 'approval', 'check', 'units', 'look', 'wakeEase'], SWITCHES = ['liveOffer', 'launchAtLogin', 'wakeWord', 'wakeBare', 'wakeSound', 'learning', 'share', 'goOn', 'readAll'];
+const CHOICES = ['liveSpeed', 'liveSlips', 'voice', 'listening', 'conversation', 'pace', 'mouse', 'approval', 'check', 'units', 'look', 'wakeEase'], SWITCHES = ['liveOffer', 'launchAtLogin', 'wakeWord', 'wakeBare', 'wakeSound', 'learning', 'share', 'goOn', 'readAll', 'updates'];
 const HELP = {
   liveSpeed: { steady: 'For a document you want typed out before your eyes. About 40 words a minute.', natural: 'For a document you want typed out before your eyes. About 60 words a minute.', quick: 'For a document you want typed out before your eyes. About 95 words a minute.' },
   wakeEase: { strict: 'Hardly ever by mistake. Say it clearly, and not from too far.', balanced: 'Right for most rooms and voices.', easy: 'For quiet or far voices. Other words will wake me now and then.' },
@@ -22,7 +22,7 @@ const HELP = {
   approval: { risky: 'Before sending, buying or deleting.', always: 'Before every click and keystroke.', never: 'I won’t check with you, even before sending or deleting.' },
 };
 const BROWSERS = { chrome: 'Google Chrome', edge: 'Microsoft Edge', firefox: 'Firefox', brave: 'Brave', vivaldi: 'Vivaldi' };
-let current = {};
+let current = {}, newest = null; // what is known about newer versions, see main/parts/updates.js
 
 function show(s) {
   current = { ...current, ...s };
@@ -34,7 +34,7 @@ function show(s) {
   $('key').placeholder = current.hasKey ? `Saved, ending ${current.keyHint}` : 'sk-…';
   keyLabel();
   $('dropKey').hidden = !current.hasKey;
-  if (current.version) $('version').textContent = `Bob ${current.version}`;
+  if (current.version && !newest) $('versionSaid').textContent = `You have Bob ${current.version}`;
   for (const id of SWITCHES) $(id).checked = current[id];
   $('doze').value = String(current.doze);
   for (const id of ['budget', 'easyAfter', 'talkLimit', 'instructions', 'ownWords', 'town', 'inkSize']) if (document.activeElement !== $(id)) $(id).value = current[id];
@@ -82,6 +82,19 @@ async function set(patch) {
   return null;
 }
 
+/** As set, and says so when it did not work. What was typed is told that it is saved, for nothing else shows it. */
+async function save(patch, said) {
+  const error = await set(patch);
+  if (error || said) toast(error || said);
+}
+const cash = (n) => `$${Number.isInteger(n) ? n : n.toFixed(2)}`;
+/** A sum within its limits. What lies outside is brought back in, and that is said. */
+const sum = (id, low, high, none) => ($(id).onchange = (e) => {
+  const typed = Number(e.target.value), v = Math.max(low, Math.min(high, typed || none));
+  e.target.value = v;
+  save({ [id]: v }, typed !== v && `This can be from ${cash(low)} to ${cash(high)}. I set it to ${cash(v)}.`);
+});
+
 for (const { name, a, b, c } of THEMES) {
   const el = document.createElement('button');
   for (const [k, v] of Object.entries({ a, b, c })) el.style.setProperty(`--${k}`, v);
@@ -91,7 +104,7 @@ for (const { name, a, b, c } of THEMES) {
   him.draw(0);
   el.append(small, name);
   el.setAttribute('role', 'radio');
-  el.onclick = () => (set({ accent: a }), cheer());
+  el.onclick = () => (save({ accent: a }), cheer());
   $('accent').append(el);
 }
 for (const [name, v] of Object.entries(INKS)) {
@@ -100,37 +113,25 @@ for (const [name, v] of Object.entries(INKS)) {
   el.dataset.v = v;
   el.title = name;
   el.setAttribute('aria-label', name);
-  el.onclick = () => set({ inkColour: v });
+  el.onclick = () => save({ inkColour: v });
   $('inkColour').append(el);
 }
 // In a group of choices the arrow keys move along, as they do everywhere else.
 for (const box of $('settings').querySelectorAll('[role=radiogroup]')) box.addEventListener('keydown', arrows);
-for (const id of CHOICES) $(id).onclick = (e) => e.target.dataset.v && set({ [id]: e.target.dataset.v });
-for (const id of SWITCHES) $(id).onchange = (e) => set({ [id]: e.target.checked });
-$('budget').onchange = (e) => {
-  const v = Math.max(0.1, Math.min(100, Number(e.target.value) || 1));
-  e.target.value = v;
-  set({ budget: v });
-};
-$('easyAfter').onchange = (e) => {
-  const v = Math.max(0, Math.min(50, Number(e.target.value) || 0));
-  e.target.value = v;
-  set({ easyAfter: v });
-};
-$('talkLimit').onchange = (e) => {
-  const v = Math.max(0.25, Math.min(50, Number(e.target.value) || 1));
-  e.target.value = v;
-  set({ talkLimit: v });
-};
+for (const id of CHOICES) $(id).onclick = (e) => e.target.dataset.v && save({ [id]: e.target.dataset.v });
+for (const id of SWITCHES) $(id).onchange = (e) => save({ [id]: e.target.checked });
+sum('budget', 0.1, 100, 1);
+sum('easyAfter', 0, 50, 0);
+sum('talkLimit', 0.25, 50, 1);
 $('inkSize').oninput = (e) => show({ inkSize: Number(e.target.value) });
-$('inkSize').onchange = (e) => set({ inkSize: Number(e.target.value) });
-$('town').onchange = (e) => set({ town: e.target.value.trim() });
+$('inkSize').onchange = (e) => save({ inkSize: Number(e.target.value) });
+$('town').onchange = (e) => save({ town: e.target.value.trim() }, 'Saved.');
 $('openMeteo').onclick = (e) => (e.preventDefault(), call('weatherPage'));
-$('instructions').onchange = (e) => set({ instructions: e.target.value });
-$('ownWords').onchange = (e) => set({ ownWords: e.target.value });
-$('browser').onchange = (e) => set({ browser: e.target.value });
-$('doze').onchange = (e) => set({ doze: Number(e.target.value) });
-$('micId').onchange = (e) => set({ micId: e.target.value });
+$('instructions').onchange = (e) => save({ instructions: e.target.value }, 'Saved. I keep to it from now on.');
+$('ownWords').onchange = (e) => save({ ownWords: e.target.value }, 'Saved. What I write for you takes after it.');
+$('browser').onchange = (e) => save({ browser: e.target.value });
+$('doze').onchange = (e) => save({ doze: Number(e.target.value) });
+$('micId').onchange = (e) => save({ micId: e.target.value });
 
 $('keyForm').onsubmit = async (e) => {
   e.preventDefault();
@@ -190,10 +191,29 @@ $('shortcut').onclick = () => {
   addEventListener('keydown', onKey, true);
 };
 
+// --------------------------------------------------------------- the version ---
+const page = (name, data) => bobApi.invoke('home:call', { page: 'news', name, data }).then((r) => { if (!r?.ok) throw new Error(r?.message || 'I couldn’t look just now.'); return r.value; });
+const visit = (name, part) => document.dispatchEvent(new CustomEvent('go', { detail: { name, part } }));
+function versions(v) {
+  if (!v?.version) return;
+  newest = v;
+  const there = v.newer && !v.doing, b = $('versionAct');
+  $('versionSaid').textContent = v.doing === 'loading' ? `Fetching Bob ${v.newer?.version || ''}` : v.doing ? 'Starting the update' : there ? `Bob ${v.newer.version} is there` : `You have Bob ${v.version}`;
+  $('versionHelp').textContent = v.doing === 'loading' ? `${Math.round(v.part * 100)} %. You can go on working.` : v.doing ? 'I’ll be back in a moment.' : there ? v.trouble || `You have ${v.version}. Updating takes about a minute, and I keep everything I know.` : v.looking ? 'Looking for a newer one.' : v.looked ? `The newest there is. Looked ${ago(v.looked).replace(/^(?:Just|Yesterday)/, (w) => w.toLowerCase())}.` : 'I haven’t looked for a newer one yet.';
+  b.textContent = there ? (v.trouble ? 'Try again' : 'Update now') : 'Look now';
+  b.classList.toggle('main', there);
+  b.disabled = !!v.doing || v.looking;
+}
+$('versionAct').onclick = () => page(newest?.newer ? 'install' : 'check').then(versions).catch((e) => toast(e.message));
+$('whatsNew').onclick = () => visit('news');
+$('whatGoes').onclick = () => visit('privacy');
+document.addEventListener('versions', (e) => versions(e.detail));
+page('view').then(versions, () => {});
+
 // ---------------------------------------------------------- finding things ---
 const main = $('page'), sections = [...$('settings').querySelectorAll('section')];
 // A sign and a light for each, so that the eye finds them before the words do
-const SIGNS = { 's-key': ['key', 'files'], 's-wake': ['mic', 'memory'], 's-look': ['brush', 'skills'], 's-voice': ['sound', 'web'], 's-work': ['shield', 'connections'], 's-cost': ['money', 'history'], 's-weather': ['sun', 'files'], 's-start': ['keys', 'web'] };
+const SIGNS = { 's-key': ['key', 'files'], 's-wake': ['mic', 'memory'], 's-look': ['brush', 'skills'], 's-voice': ['sound', 'web'], 's-work': ['shield', 'connections'], 's-cost': ['money', 'history'], 's-write': ['text', 'learned'], 's-you': ['memory', 'files'], 's-start': ['keys', 'web'] };
 for (const s of sections) {
   const [sign, area] = SIGNS[s.id];
   s.dataset.area = area;
@@ -209,7 +229,7 @@ $('settings').querySelector('.page-head').classList.add('sky-line', 'rim');
 $('settings').querySelector('.page-head').prepend(...scene(ICONS.settings));
 $('jump').append(...sections.map((s) => {
   const a = document.createElement('a');
-  a.textContent = s.querySelector('h2').textContent;
+  a.textContent = s.dataset.short || s.querySelector('h2').textContent;
   a.href = `#${s.id}`;
   a.onclick = (e) => {
     e.preventDefault();
@@ -248,7 +268,10 @@ function search(words) {
   $('none').hidden = !want.length || hits > 0;
 }
 $('find').oninput = (e) => search(e.target.value);
-$('find').onkeydown = (e) => e.key === 'Escape' && search('');
+$('find').onkeydown = (e) => { // without a value: false would swallow every letter
+  if (e.key === 'Escape') search('');
+};
+$('findAll').onclick = () => document.dispatchEvent(new CustomEvent('seek', { detail: $('find').value }));
 
 async function listMics() {
   const devices = await navigator.mediaDevices.enumerateDevices();

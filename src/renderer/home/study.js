@@ -15,7 +15,7 @@ const MARK = { right: 'Right', almost: 'Almost', wrong: 'Not yet' };
 
 export async function mount(el, { call, on, ui }) {
   const { h, row, button } = ui, sign = (name) => ui.icon(...ICONS[name]);
-  let state = await call('view'), open = null, list = [], editing = null, adding = false, back = null, sure = null, timer = null;
+  let state = await call('view'), open = null, list = [], editing = null, adding = false, back = null, timer = null;
   const attempt = async (fn) => {
     try {
       return (await fn()) ?? true;
@@ -124,7 +124,7 @@ export async function mount(el, { call, on, ui }) {
 
   async function enter(id) {
     open = id;
-    editing = sure = null;
+    editing = null;
     adding = false;
     list = id ? (await attempt(() => call('cards', id))) || [] : [];
     draw();
@@ -167,9 +167,7 @@ export async function mount(el, { call, on, ui }) {
         row({ mark: sign('text'), title: 'Name', sub: d.source && `From ${d.source}`, acts: [title] }),
         row({ mark: sign('calendar'), title: 'Exam', sub: d.exam ? `${upper(d.exam.text)}. You’ll have seen every card before then.` : 'Set a day, and I spread the cards so you’ve seen them all before.', acts: [day, d.exam && button('Clear', () => attempt(() => call('edit', { id: d.id, exam: null })), 'quiet')].filter(Boolean) }),
         d.left && row({ mark: sign('page'), title: 'Not everything is in here', sub: `${d.left}.` }),
-        row({ mark: sign('bin'), title: 'Delete this deck', sub: sure ? 'The cards go, and what I know about them.' : 'Your own notes stay where they are.', acts: sure
-          ? [button('Keep it', () => ((sure = null), draw())), button('Yes, delete', async () => (await attempt(() => call('remove', d.id))) && ((open = sure = null), offerBack(`${d.name} is deleted.`)), 'danger')]
-          : [button('Delete', () => ((sure = true), draw()), 'danger')] })),
+        row({ mark: sign('bin'), title: 'Delete this deck', sub: 'Your own notes stay where they are.', acts: [ui.sure('Delete', 'The cards go, and what I know about how they sit.', 'Delete the deck', async () => (await attempt(() => call('remove', d.id))) && ((open = null), offerBack(`${d.name} is deleted.`)))] })),
       h('section', { class: 'group' }, h('h2', {}, 'Cards', button('Add a card', () => ((adding = true), (editing = null), draw()), 'quiet')),
         h('div', { class: 'card' }, adding && editor(), ...list.map((c) => (editing === c.id ? editor(c) : row({
           title: c.q, sub: `${c.a} · ${c.topic} · ${c.due}`,

@@ -11,7 +11,7 @@ const upper = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
 export async function mount(el, { call, on, ui }) {
   const { h, row, button } = ui;
-  let state = { on: true, corrections: [], tricks: [], ways: [], words: [] }, editing = null, sure = false, back = null;
+  let state = { on: true, corrections: [], tricks: [], ways: [], words: [] }, editing = null, back = null;
   const sign = (name) => ui.icon(...ICONS[name]);
   const attempt = async (fn) => {
     try {
@@ -84,9 +84,7 @@ export async function mount(el, { call, on, ui }) {
     ask.disabled = said.disabled = addButton.disabled = !state.on;
     controls.replaceChildren(ui.group('Options',
       row({ mark: sign('teach'), title: 'Learn from your corrections', sub: state.on ? 'When you put me right, I keep what to do instead.' : 'Switched off. I learn nothing new and use none of this.', acts: [ui.toggle(state.on, 'Learn from your corrections', (next) => call('switch', next))] }),
-      any ? row({ mark: sign('bin'), title: 'Forget everything', sub: sure ? 'This wipes every lesson on this page.' : 'Then I start again as on the first day.', acts: sure
-        ? [button('Keep it', () => ((sure = false), draw())), button('Yes, forget all', async () => ((sure = false), (await attempt(() => call('clear'))) && draw()), 'danger')]
-        : [button('Forget all', () => ((sure = true), draw()), 'danger')] }) : null),
+      any ? row({ mark: sign('bin'), title: 'Forget everything', sub: 'Then I start again as on the first day.', acts: [ui.sure('Forget all', `${any === 1 ? 'The one lesson' : `All ${any} lessons`} on this page ${any === 1 ? 'goes' : 'go'}, for good.`, 'Forget all of it', async () => (await attempt(() => call('clear'))) && draw())] }) : null),
       ui.notes('Good to know', [[sign('lock'), 'Where it is kept', 'On this PC, for your Windows account. A lesson that fits a request goes to OpenAI with it. The rest stays here.']]));
   }
 

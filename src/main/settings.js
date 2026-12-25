@@ -53,6 +53,7 @@ const DEFAULTS = {
   wakeSound: false, // a quiet sound once he has heard his name
   keepUndo: 7, // days that copies for undoing are kept
   launchAtLogin: false,
+  updates: true, // he asks GitHub once a day whether there is a newer Bob, see parts/updates.js
   onboarded: false,
   habits: {}, // what he has found out about how he is used, to save money: numbers only, see habits.js
   format: 2, // of this file. Before 2, `pace` said "fast" for everyone who had never chosen

@@ -14,7 +14,7 @@ export function whereabouts(dir, name = '') {
 
 export async function mount(el, { call, on, ui }) {
   const { h, row, button, icon } = ui;
-  let state = await call('view'), sure = '', asked = 0, timer = null;
+  let state = await call('view'), asked = 0, timer = null;
   const sign = (name) => icon(...ICONS[name]);
   const attempt = async (fn) => {
     try {
@@ -65,9 +65,6 @@ export async function mount(el, { call, on, ui }) {
     // "Three have no text in them": each part names a number and what is the matter.
     const n = (count, one, more) => count > 0 && `${count.toLocaleString()} ${count === 1 ? one : more}`;
     const scans = state.reader && s.scans > 0, left = [!state.reader && n(s.unread, 'is a scan, which Windows cannot read without a language with text recognition', 'are scans, which Windows cannot read without a language with text recognition'), n(s.empty, 'has no text in it', 'have no text in them'), n(s.locked, 'needs a password', 'need a password'), n(s.cloud, 'is only in the cloud', 'are only in the cloud'), n(s.failed, 'is too large or damaged', 'are too large or damaged'), n(s.more, 'older one did not fit', 'older ones did not fit')].filter(Boolean);
-    const twice = (key, title, sub, text, warning, fn, kind = 'danger') => row({ mark: sign('undo'), title, sub: sure === key ? warning : sub, acts: sure === key
-      ? [button('Keep it', () => ((sure = ''), drawControls())), button(text, async () => ((sure = ''), await attempt(fn), drawControls()), kind)]
-      : [button(text, () => ((sure = key), drawControls()))] });
     controls.replaceChildren(
       ui.group('Where I look',
         ...folders.map((f) => row({
@@ -80,7 +77,7 @@ export async function mount(el, { call, on, ui }) {
         row({ mark: sign('search'), title: 'Search in my files', sub: state.on ? `Ask me things like “What does my lease say about pets?” I have read ${many(s.files, 'document')} so far.` : 'Switched off. I read none of your documents, and what I had read is wiped.', acts: [ui.toggle(state.on, 'Search in my files', (next) => call('switch', next))] }),
         scans && state.on ? row({ mark: sign('eye'), title: `${many(s.scans, 'scan or picture', 'scans and pictures')} still to read`, sub: 'I do that on this PC, without the internet, while you are away from it and it is plugged in.' }) : null,
         left.length && state.on ? row({ mark: sign('eye'), title: 'What I could not read', sub: `${left.join(', ')}.` }) : null,
-        state.on ? twice('rebuild', 'Start over', 'If something is missing or out of date.', 'Read everything again', 'I forget what I have read and start again. Your documents are not touched.', () => call('rebuild'), 'main') : null),
+        state.on ? row({ mark: sign('undo'), title: 'Start over', sub: 'If something is missing or out of date.', acts: [ui.sure('Read everything again', 'I forget what I have read and start again, which takes a while. Your documents are not touched.', 'Start over', () => attempt(() => call('rebuild')), { kind: '', no: 'Leave it' })] }) : null),
       ui.notes('Good to know', [
         [sign('lock'), 'Where it is kept', 'In a file on this PC, for your Windows account. Searching here sends nothing. When you ask me a question about your documents, up to five short passages that fit it go to OpenAI with your question. The documents themselves stay here.'],
         [sign('page'), 'What I can read', `Word, PDF, Excel, PowerPoint, text, notes, saved web pages and saved mails${state.reader ? ', and the text in scans and pictures' : ''}. Files that seem to hold passwords are left out.`],

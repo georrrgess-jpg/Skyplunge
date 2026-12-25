@@ -14,7 +14,7 @@ const plain = (s) => s.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase();
 
 export async function mount(el, { call, on, ui }) {
   const { h, row, button } = ui;
-  let state = { on: true, items: [] }, editing = null, sure = false;
+  let state = { on: true, items: [] }, editing = null;
   const sign = (name) => ui.icon(...ICONS[name]);
   const attempt = async (fn) => {
     try {
@@ -91,9 +91,7 @@ export async function mount(el, { call, on, ui }) {
     controls.replaceChildren(
       ui.group('Options',
         row({ mark: sign('memory'), title: 'Remember things about me', sub: state.on ? 'I use what fits when you ask for something, and only that.' : 'Switched off. I keep nothing new and use none of this.', acts: [ui.toggle(state.on, 'Remember things about me', (next) => call('switch', next))] }),
-        items.length ? row({ mark: sign('bin'), title: 'Forget everything', sub: sure ? 'This wipes the whole list.' : 'You can take it back for ten minutes, by saying “bring it back”.', acts: sure
-          ? [button('Keep it', () => ((sure = false), draw())), button('Yes, forget all', async () => ((sure = false), (await attempt(() => call('clear'))) && offerBack('Everything is forgotten.')), 'danger')]
-          : [button('Forget all', () => ((sure = true), draw()), 'danger')] }) : null),
+        items.length ? row({ mark: sign('bin'), title: 'Forget everything', sub: 'You can take it back for ten minutes, by saying “bring it back”.', acts: [ui.sure('Forget all', items.length === 1 ? 'The one thing I know about you goes.' : `All ${items.length} things I know about you go.`, 'Forget all of it', async () => (await attempt(() => call('clear'))) && offerBack('Everything is forgotten.'))] }) : null),
       ui.notes('Good to know', [
         [sign('lock'), 'Where it is kept', 'In a file on this PC, for your Windows account. When something fits a request, up to five of these lines go to OpenAI with it. The rest stays here.'],
         [sign('shield'), 'What I never keep', 'Passwords, codes and card numbers. Health and beliefs only when you ask me to remember them.'],

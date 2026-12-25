@@ -7,7 +7,7 @@
 .st-in-foot > span svg { flex: none; width: 16px; height: 16px; fill: none; stroke: var(--area); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 
 .st-today, .st-over, .st-making { display: flex; align-items: center; gap: 24px; margin-bottom: 28px; padding: 20px 24px; border-radius: 20px; background: var(--wash), var(--tile); box-shadow: var(--tile-light); }
-.st-today strong { display: block; font-size: 30px; font-weight: 680; line-height: 36px; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+.st-today strong { display: block; font-size: 30px; font-weight: 680; line-height: 36px; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .st-today .grow, .st-over .grow, .st-making .grow, .st-last .grow { flex: 1; min-width: 0; }
 .st-today p, .st-over p { font-size: 15px; line-height: 20px; color: var(--dust); text-wrap: pretty; }
 .st-days { display: grid; gap: 8px; justify-items: end; font-size: 13px; color: var(--dust); }
@@ -70,6 +70,7 @@
 
 @media (max-width: 720px) {
   .st-today { flex-wrap: wrap; }
+  .st-today .grow { flex: 1 0 auto; }
   .st-days { justify-items: start; }
   .st-card { padding: 20px; }
   .st-card h2 { font-size: 22px; line-height: 28px; }

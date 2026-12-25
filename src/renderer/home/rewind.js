@@ -17,7 +17,7 @@ export function dayName(day, now = new Date()) {
 export async function mount(el, { call, on, ui }) {
   const { h, row, button, icon, group } = ui;
   const sign = (name) => icon(...ICONS[name]);
-  let state = await call('view'), day = key(new Date()), asked = 0, timer = null, sure = false;
+  let state = await call('view'), day = key(new Date()), asked = 0, timer = null;
   const attempt = async (fn) => {
     try {
       return (await fn()) ?? true;
@@ -75,9 +75,11 @@ export async function mount(el, { call, on, ui }) {
       row({ mark: sign('calendar'), title: 'Keep it for', sub: 'What is older is wiped by itself.', acts: [ui.seg('Keep it for', [[7, 'A week'], [30, 'A month'], [90, 'Three months']], state.keep, (d) => attempt(() => call('keep', d)))] }),
       row({ mark: sign('eye'), title: 'Leave out', sub: h('div', {}, 'Programs and sites, with commas between them.', skip) }),
       state.unproven.length ? row({ mark: sign('globe'), title: 'Pages I can’t keep', sub: `I can’t read the history of ${state.unproven.join(' and ')}, so I can’t tell whether a window is private. I leave its pages out.` }) : null,
-      row({ mark: sign('bin'), title: 'Forget', sub: sure ? 'All days, for good. This can’t be taken back.' : 'It is gone from the disk at once.', acts: sure
-        ? [button('Keep it', () => ((sure = false), drawControls())), button('Forget everything', async () => ((sure = false), await attempt(() => call('clear'))), 'danger')]
-        : [button('The last hour', async () => (await attempt(() => call('forget', { minutes: 60 }))) && (ui.toast('The last hour is forgotten.'), draw())), button('This day', async () => (await attempt(() => call('forget', { day }))) && (ui.toast(`${dayName(day)} is forgotten.`), draw())), button('Everything', () => ((sure = true), drawControls()))] }),
+      row({ mark: sign('bin'), title: 'Forget', sub: 'It is gone from the disk at once.', acts: [
+        button('The last hour', async () => (await attempt(() => call('forget', { minutes: 60 }))) && (ui.toast('The last hour is forgotten.'), draw())),
+        button('This day', async () => (await attempt(() => call('forget', { day }))) && (ui.toast(`${dayName(day)} is forgotten.`), draw())),
+        ui.sure('Everything', 'All days go, for good. This can’t be taken back.', 'Forget everything', () => attempt(() => call('clear')), { kind: '' }),
+      ] }),
     )] : []));
   }
 
