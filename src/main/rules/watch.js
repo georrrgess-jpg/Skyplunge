@@ -1,0 +1,172 @@
+'use strict';
+// Notices what a rule waits for: a new file in a folder, a program that opens or closes, a mail that comes in.
+// A folder is compared with how it was when Bob last looked, so what arrives while he is closed is found too,
+// and what has always been there never counts as new.
+const fs = require('fs');
+const path = require('path');
+const { inside } = require('../undo/pick');
+const { findWindow } = require('../apps');
+
+const LOOK_MS = 5000, STILL_MS = 1500; // a file that has not grown for so long is complete
+const MAIL_MS = 4 * 60e3, MAILS = 20, KEPT = 400;
+const COMING = /\.(?:crdownload|part|partial|download|tmp|temp|opdownload|!ut|aria2|filepart)$/i;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const print = (f) => f.id || `${f.name}|${f.size}|${f.time}`;
+
+class Watch {
+  /**
+   * @param deps { store, where, input, mail() the connected mail or null, on: { file(path, id, rules), app(rule), mail(rule, mail), trouble(rule, text) }, may(id): not one that is through }
+   */
+  constructor(deps) {
+    Object.assign(this, { times: {}, may: () => true }, deps);
+    this.growing = new Map(); // file: { size, time, since }
+    this.ears = new Map(); // folder: fs.watch
+    this.open = new Map(); // rule: whether the program was there at the last look
+    this.missed = new Map();
+  }
+
+  of(type) {
+    return this.store.rules.filter((r) => (r.on || r.flood) && r.trigger.type === type);
+  }
+  /** folder: its rules */
+  folders() {
+    const out = new Map();
+    for (const r of this.of('file')) {
+      const dir = this.where.path(r.trigger.dir);
+      out.set(dir, [...(out.get(dir) || []), r]);
+    }
+    return out;
+  }
+
+  start() {
+    this.stopped = false;
+    this.timer ||= setInterval(() => this.look(), this.times.look || LOOK_MS);
+    this.apps ||= setInterval(() => this.programs(), this.times.apps || 2000);
+    this.post ||= setInterval(() => this.mails(), this.times.mail || MAIL_MS);
+    for (const t of [this.timer, this.apps, this.post]) t.unref?.();
+    return this.look();
+  }
+  stop() {
+    this.stopped = true;
+    for (const k of ['timer', 'apps', 'post']) clearInterval(this[k]), (this[k] = null);
+    for (const w of this.ears.values()) w.close();
+    this.ears.clear();
+  }
+
+  /** From now on: what is there already is not new. */
+  async begin(rule) {
+    const { type } = rule.trigger;
+    if (type === 'app') return void this.open.set(rule.id, this.there(rule));
+    if (type === 'mail') {
+      delete this.store.mails[rule.id];
+      return this.mails();
+    }
+    const dir = this.where.path(rule.trigger.dir);
+    if (!this.of('file').some((r) => r !== rule && this.where.path(r.trigger.dir) === dir)) this.store.folders[dir] = (await inside(dir).catch(() => [])).filter((f) => !COMING.test(f.name)).map(print);
+    this.store.save();
+  }
+
+  // --- folders ----------------------------------------------------------------------------------
+  /** One look at a time; one that is asked for meanwhile comes after it. */
+  look() {
+    if (this.looking) return (this.again = true), this.looking;
+    this.looking = this.round().catch((e) => console.error('Rules:', e.message)).finally(() => {
+      this.looking = null;
+      if (this.again && !this.stopped) (this.again = false), this.look();
+    });
+    return this.looking;
+  }
+  async round() {
+    const folders = this.folders();
+    for (const [dir, w] of this.ears) if (!folders.has(dir)) w.close(), this.ears.delete(dir);
+    for (const dir of Object.keys(this.store.folders)) if (!folders.has(dir)) delete this.store.folders[dir];
+    for (const [dir, rules] of folders) {
+      this.listen(dir);
+      const files = await inside(dir).catch(() => null);
+      if (!files) continue; // a drive that is not there just now
+      const known = this.store.folders[dir];
+      if (!known) {
+        this.store.folders[dir] = files.filter((f) => !COMING.test(f.name)).map(print);
+        this.store.save();
+        continue;
+      }
+      const seen = new Set(known), now = [];
+      for (const f of files) {
+        const id = print(f);
+        if (seen.has(id)) now.push(id);
+        else if (f.dir || f.link) now.push(id);
+        else if (this.whole(f)) {
+          now.push(id);
+          if (this.may(id)) this.on.file(f.file, id, rules);
+        }
+      }
+      if (now.length !== known.length || now.some((id) => !seen.has(id))) {
+        this.store.folders[dir] = now;
+        this.store.save();
+      }
+    }
+    for (const [file] of this.growing) if (!folders.has(path.dirname(file))) this.growing.delete(file);
+  }
+  /** Whether a file has arrived in one piece. */
+  whole(f) {
+    if (COMING.test(f.name)) return false;
+    const was = this.growing.get(f.file), still = this.times.still ?? STILL_MS;
+    if (!was || was.size !== f.size || was.time !== f.time) this.growing.set(f.file, { size: f.size, time: f.time, since: Date.now() });
+    else if (Date.now() - was.since >= still && (f.size > 0 || Date.now() - was.since > still * 8)) {
+      this.growing.delete(f.file);
+      return true;
+    }
+    setTimeout(() => !this.stopped && this.look(), still + 50).unref?.();
+    return false;
+  }
+  listen(dir) {
+    if (this.stopped || this.ears.has(dir)) return; // a look that was under way at the end opens nothing any more
+    try {
+      const w = fs.watch(dir, () => {
+        clearTimeout(w.soon);
+        w.soon = setTimeout(() => !this.stopped && this.look(), 200);
+      });
+      w.on('error', () => (w.close(), this.ears.delete(dir))); // the regular look goes on
+      this.ears.set(dir, w);
+    } catch {}
+  }
+
+  // --- programs -----------------------------------------------------------------------------------
+  there(rule) {
+    return !!findWindow(this.input.listWindows(), rule.trigger.app, true);
+  }
+  programs() {
+    for (const r of this.of('app')) {
+      const now = this.there(r), was = this.open.get(r.id);
+      if (was === undefined) this.open.set(r.id, now);
+      else if (now === was) this.missed.delete(r.id);
+      else if (!now && !this.missed.has(r.id)) this.missed.set(r.id, true); // a window may be gone for a moment while another opens
+      else {
+        this.missed.delete(r.id);
+        this.open.set(r.id, now);
+        if (now === (r.trigger.what === 'opens')) this.on.app(r);
+      }
+    }
+  }
+
+  // --- mail ---------------------------------------------------------------------------------------
+  async mails() {
+    const box = this.mail?.();
+    if (!box || this.posting) return;
+    this.posting = true;
+    try {
+      for (const r of this.of('mail')) {
+        const { mails } = await box.list(r.trigger.from ? { from: r.trigger.from } : {}, { count: MAILS }), known = this.store.mails[r.id];
+        this.store.mails[r.id] = [...new Set([...mails.map((m) => String(m.key)), ...(known || [])])].slice(0, KEPT);
+        this.store.save();
+        if (known) for (const m of mails.filter((x) => !known.includes(String(x.key))).reverse()) this.on.mail(r, await box.read(m.n).catch(() => m));
+      }
+    } catch (e) {
+      console.error('Rules, mail:', e.message); // the connections page tells of it
+    } finally {
+      this.posting = false;
+    }
+  }
+}
+
+module.exports = { Watch, COMING, sleep, print };

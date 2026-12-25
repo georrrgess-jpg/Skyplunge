@@ -2,6 +2,7 @@
 // Notes down what is in front: its title, its address or file, and the first words of pages and documents. No
 // pictures and no keys. Whatever cannot be shown to be all right is left out: a page counts only once the
 // browser's own history has it too, and there a private window never leaves a trace.
+const path = require('path');
 const EventEmitter = require('events');
 const { isBrowser } = require('../apps');
 const { blot } = require('../memory/secrets');
@@ -104,7 +105,7 @@ class Watcher extends EventEmitter {
       const file = (await Promise.resolve(this.fileOf(w)).catch(() => '')) || '';
       const text = READS.test(w.exe || '') ? await this.words(w, false) : '';
       if (UNSAVED.test(title) && !text) return 'no';
-      return { kind: file ? 'file' : 'window', app, title, file, text };
+      return { kind: file ? 'file' : 'window', app, title: file ? path.basename(file) : title, file, text };
     }
     const browser = KEYS[w.exe];
     if (!browser) return 'no'; // without its history nobody can say that the window is not a private one

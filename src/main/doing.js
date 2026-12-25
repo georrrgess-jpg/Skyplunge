@@ -56,7 +56,7 @@ const fromWords = (text) => {
 const OPS = {
   open: 'open', browse: 'search', gather: 'search', aside: 'search', write: 'write', live: 'write', paste: 'write', insert: 'write', reword: 'write', fill: 'maths', cell: '',
   read: 'read', docs: 'files', disk: 'files', list: 'look', screen: 'look', wait: 'wait', until: 'wait', expect: 'wait', undo: 'undo', stroke: 'draw', picture: 'draw', canvas: 'draw', repaint: 'draw', drawing: 'chart', board: 'chart',
-  hologram: 'build', mail: 'mail', calendar: 'calendar', remember: 'remember', forget: 'remember', recall: 'remember', explain: 'teach', highlight: 'teach', bubble: 'teach', arrow: 'teach', circle: 'teach', box: 'teach', pen: 'teach', text: 'teach', watch: 'teach',
+  rule: 'files', hologram: 'build', mail: 'mail', calendar: 'calendar', remember: 'remember', forget: 'remember', recall: 'remember', explain: 'teach', highlight: 'teach', bubble: 'teach', arrow: 'teach', circle: 'teach', box: 'teach', pen: 'teach', text: 'teach', watch: 'teach',
   screenshot: 'photo', focus: 'windows', window: 'windows', windows: 'windows', split: 'windows', arrange: 'windows', tabs: 'windows',
 };
 /** These are not work, so they change nothing. */

@@ -464,7 +464,7 @@
     ["build me a class schedule","sense","table:Class timetable"],
     ["add a weather card for Miami to my screen","sense","weather:Miami"],
     ["create a blank table","sense","table:Table"],
-    ["turn my notes into flashcards","agent",""],
+    ["turn my notes into flashcards","study",""],
     ["make a table of the US presidents","agent",""],
     ["make a timeline of my life","agent",""],
     ["show me a chart of population growth","agent",""],

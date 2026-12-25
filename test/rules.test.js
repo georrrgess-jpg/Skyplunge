@@ -1,0 +1,346 @@
+'use strict';
+// "When this, do that": how a rule is written and read, what it would do, what it does with real files, and how it is taken back.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { rig, sleep } = require('./rig');
+const { parse, sentence } = require('../src/main/rules/rule');
+const { found, forName, nameOf, dateIn, money, fill } = require('../src/main/rules/fields');
+const { about, Reading } = require('../src/main/rules/reading');
+const { Store } = require('../src/main/rules/store');
+const { Rules } = require('../src/main/rules/engine');
+const { Work } = require('../src/main/rules/work');
+const { Watch } = require('../src/main/rules/watch');
+const { rulesSkill, understand, MAKES } = require('../src/main/rules/talk');
+const { Where } = require('../src/main/undo/where');
+const { book, make } = require('../src/main/rules/pages');
+const sheet = require('../src/main/rules/sheet');
+const bin = require('../src/main/undo/bin');
+const pack = require('../src/main/packs/rules');
+
+const LINE = 'Invoices ; when file in Downloads kind document about invoice ; rename {date} {vendor} {amount} ; move Documents\\Invoices\\{year} ; row Documents\\Invoices.csv: Date={date} | Vendor={vendor} | Amount={amount}';
+const INVOICE = 'INVOICE\nInvoice number: A-1042\nInvoice date: December 5, 2026\nLamp 100.00\nTotal due: $129.00\n';
+const until = async (ok, what, ms = 4000) => {
+  for (const end = Date.now() + ms; Date.now() < end; await sleep(15)) if (await ok()) return;
+  assert.fail(`waited in vain for ${what}`);
+};
+
+/** A user's folders, and the rules at work in them. */
+function world(t, { answers = {}, list = [] } = {}) {
+  const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'bob-rules-'))), asked = [], said = [], jobs = [], opened = [];
+  for (const d of ['Downloads', 'Documents', 'Desktop']) fs.mkdirSync(path.join(home, d));
+  const at = (...p) => path.join(home, ...p), put = (name, text = INVOICE) => (fs.writeFileSync(at('Downloads', name), text), at('Downloads', name));
+  const where = new Where({ folder: (n) => at(n[0].toUpperCase() + n.slice(1)), home, cloud: [], never: [at('own')] });
+  const begin = () => {
+    const store = new Store(at('own', 'rules.json'));
+    const once = { data: async (brief, material, ask) => (asked.push({ brief, material, ask }), typeof answers === 'function' ? answers(material) : { fits: true, vendor: 'Acme', ...answers }) };
+    const work = new Work({ where, keep: at('own', 'copies'), tell: (x) => said.push(x), open: async (x) => opened.push(x), job: (x, file) => jobs.push([x, file]) });
+    const rules = new Rules({ store, work, reading: new Reading({ once }), where, tell: (x) => said.push(x), again: 60 });
+    const watch = (rules.watch = new Watch({ store, where, input: { listWindows: () => list }, mail: () => null, may: (id) => !store.done.includes(id), times: { still: 40, look: 60, apps: 20 }, on: { file: (...a) => rules.arrived(...a), app: (r) => rules.happened(r), mail: (r, m) => rules.mailed(r, m) } }));
+    t.after(() => (watch.stop(), clearTimeout(store.timer)));
+    return { store, rules, watch };
+  };
+  const was = bin.trash, trash = async (f) => (fs.mkdirSync(at('bin'), { recursive: true }), fs.renameSync(f, at('bin', path.basename(f))));
+  bin.trash = trash;
+  t.after(() => (bin.trash = was));
+  return { home, at, put, where, asked, said, jobs, opened, trash, begin, ...begin() };
+}
+
+test('a rule in one line becomes a trigger and steps, and a sentence', () => {
+  const r = parse(LINE);
+  assert.deepEqual(r.trigger, { type: 'file', dir: 'Downloads', kind: 'document', named: '', about: 'invoice' });
+  assert.deepEqual(r.steps[2].cells[1], { head: 'Vendor', value: '{vendor}' });
+  assert.equal(sentence(r), 'When an invoice lands in Downloads, rename it to “date vendor amount”, move it to Documents › Invoices › year and add a row to Invoices.csv.');
+  assert.deepEqual(parse('Quiet calls ; when app opens Zoom ; do pause the music').trigger, { type: 'app', what: 'opens', app: 'Zoom' });
+  assert.deepEqual(parse('Boss ; when mail from Dana Reed about budget ; tell Dana wrote: {subject}').trigger, { type: 'mail', from: 'Dana Reed', about: 'budget' });
+  assert.deepEqual(parse('Shots ; when file in My Stuff\\In box kind photos named shot ; move Pictures').trigger, { type: 'file', dir: 'My Stuff\\In box', kind: 'picture', named: 'shot', about: '' });
+  for (const [bad, why] of [['x ; when file in Downloads', /something to do/], ['x ; when it rains ; tell hi', /no beginning/], ['x ; when app opens Zoom ; move Documents', /begin with a file/], ['x ; when file in Downloads ; rename a\\b', /without a folder/], ['x ; when app opens Zoom ; tell {vendor}', /not known/], ['x ; when file in Downloads ; delete it', /not "delete"/]]) assert.throws(() => parse(bad), why);
+});
+
+test('dates and sums are only taken where they can be read in one way', () => {
+  assert.equal(dateIn('5 December 2026'), '2026-12-05');
+  assert.equal(dateIn('05.12.2026'), '2026-12-05');
+  assert.equal(dateIn('13/02/2026'), '2026-02-13');
+  assert.equal(dateIn('03/04/2026'), '', 'March or April');
+  assert.equal(dateIn('31.02.2026'), '');
+  assert.deepEqual(['$1,299.50', '1.299,50 EUR', '1 299', '12.5'].map(money), ['1299.50', '1299.50', '1299.00', '12.50']);
+  assert.deepEqual(found(INVOICE), { date: '2026-12-05', amount: '129.00', number: 'A-1042' });
+  assert.equal(found('Total: 10.00\nTotal due: 12.00').amount, undefined, 'two totals');
+});
+
+test('what stands in a document can neither leave its folder nor become a formula', () => {
+  assert.equal(forName('..\\..\\Windows\\evil.exe'), '.-.-Windows-evil.exe');
+  assert.equal(nameOf('CON'), 'CON_');
+  assert.equal(nameOf('a<b>:"c"?*. '), 'a b c');
+  assert.throws(() => fill('{vendor} {date}', { date: 'x', vendor: '' }), /could not find the vendor/);
+  assert.match(sheet.csvWith('', [{ head: 'A', value: '=HYPERLINK("x")' }]).text, /"'=HYPERLINK\(""x""\)"/);
+  assert.equal(sheet.csvWith('', [{ head: 'A', value: '-12.50' }]).row, '-12.50');
+});
+
+test('what a paper is about is told by how such papers call themselves', () => {
+  assert.ok(about('invoice', 'ACME Ltd\nAmount due 12.00'));
+  assert.ok(about('invoices', 'Rechnung Nr. 12'));
+  assert.ok(!about('invoice', 'My holiday in Rome'));
+  assert.ok(!about('invoice', 'Billy the kid'), 'a bill is a word of its own');
+  assert.ok(about('biology homework', 'Homework for Monday, Biology'));
+});
+
+test('a row in a CSV goes under its headings, in the way that the file is written', () => {
+  const cells = [{ head: 'Amount', value: '12.50' }, { head: 'Vendor', value: 'A; B' }];
+  assert.equal(sheet.csvWith('Date;Vendor;Amount\nx;y;1\n', cells).text, 'Date;Vendor;Amount\nx;y;1\n;"A; B";12.50\n');
+  assert.equal(sheet.csvWith('', cells).text, 'Amount,Vendor\r\n12.50,A; B\r\n');
+});
+
+test('a row in an Excel sheet leaves all else as it is, looks like the one above, and can be taken out again', async (t) => {
+  const { at } = world(t), file = at('Documents', 'Old.xlsx');
+  const xml = '<worksheet><dimension ref="A1:C2"/><sheetData><row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c><c r="C1" t="s"><v>2</v></c></row><row r="2"><c r="A2" s="7"><v>46000</v></c><c r="B2" t="s"><v>1</v></c><c r="C2" s="8"><v>5</v></c></row><row r="3" s="1"/><row r="4"/></sheetData><tableParts/></worksheet>';
+  const data = make({
+    'xl/workbook.xml': '<workbook><sheets><sheet name="A" sheetId="1" r:id="rId9"/></sheets></workbook>', 'xl/_rels/workbook.xml.rels': '<Relationships><Relationship Id="rId9" Target="worksheets/one.xml"/></Relationships>',
+    'xl/sharedStrings.xml': '<sst><si><t>Date</t></si><si><r><t>Ven</t></r><r><t>dor</t></r></si><si><t>Amount</t></si></sst>', 'xl/worksheets/one.xml': xml, 'xl/vbaProject.bin': 'macro \u0001',
+    'xl/worksheets/_rels/one.xml.rels': '<Relationships><Relationship Id="r1" Type="http://x/table" Target="../tables/table1.xml"/></Relationships>', 'xl/tables/table1.xml': '<table id="1" ref="A1:C2"><autoFilter ref="A1:C2"/></table>',
+  });
+  fs.writeFileSync(file, data);
+  const row = await sheet.add(file, [{ head: 'Vendor', value: '=1+1 & <Co>' }, { head: 'date', value: '2026-12-05' }, { head: 'Amount', value: '129.00' }, { head: 'Note', value: 'n' }], { keep: at('own', 'copy.xlsx') });
+  const b = book(fs.readFileSync(file)), now = b.get('xl/worksheets/one.xml');
+  assert.match(now, /<row r="3"><c r="A3" s="7"><v>46361<\/v><\/c><c r="B3" t="inlineStr"><is><t xml:space="preserve">=1\+1 &amp; &lt;Co&gt;<\/t><\/is><\/c><c r="C3" s="8"><v>129\.00<\/v><\/c><c r="D3" t="inlineStr">.*<\/row><row r="4"\/>/);
+  assert.equal(sheet.serial('2026-12-05'), 46361);
+  assert.match(now, /<dimension ref="A1:D3"\/>/);
+  assert.equal(b.get('xl/tables/table1.xml'), '<table id="1" ref="A1:C3"><autoFilter ref="A1:C3"/></table>');
+  assert.equal(b.get('xl/vbaProject.bin'), 'macro \u0001');
+  assert.deepEqual(fs.readFileSync(at('own', 'copy.xlsx')), data, 'a copy of how it was');
+  assert.equal(require('../src/main/library/zip').open(fs.readFileSync(file)).text('xl/worksheets/one.xml'), now, 'others can read it too');
+  assert.equal(await sheet.takeOut(file, row), true);
+  assert.doesNotMatch(book(fs.readFileSync(file)).get('xl/worksheets/one.xml'), /46361/);
+  assert.equal(await sheet.takeOut(file, row), false);
+  fs.writeFileSync(at('Documents', '~$Old.xlsx'), '');
+  await assert.rejects(sheet.add(file, [{ head: '', value: 'x' }]), { held: true });
+});
+
+test('the test run shows it and touches nothing; once it is on, a file goes all the way, once', async (t) => {
+  const w = world(t);
+  w.put('scan 7.txt');
+  w.put('holiday.txt', 'My holiday in Rome was lovely and long.');
+  const before = fs.readdirSync(w.at('Downloads'));
+  const { rule, test: tried } = await w.rules.define(parse(LINE));
+  assert.deepEqual(tried.examples.map((x) => [x.name, x.to, x.folder, x.rows[0].cells.map((c) => c.value).join()]), [['scan 7.txt', '2026-12-05 Acme 129.00.txt', 'Documents › Invoices › 2026', '2026-12-05,Acme,129.00']]);
+  assert.equal(rule.on, false);
+  assert.deepEqual(fs.readdirSync(w.at('Downloads')), before);
+  assert.ok(!fs.existsSync(w.at('Documents', 'Invoices')));
+  assert.equal(w.asked.length, 1, 'nobody was asked about the holiday');
+  assert.match(w.rules.told(rule, tried), /Test run, nothing touched: scan 7\.txt → 2026-12-05 Acme/);
+
+  await w.rules.switch(rule.id, true);
+  assert.equal(rule.first, false, 'they have seen what it does');
+  w.watch.start();
+  w.put('new.txt.crdownload');
+  await sleep(200);
+  assert.equal(w.store.runs.length, 0, 'it is still coming, and the old ones are old');
+  fs.renameSync(w.at('Downloads', 'new.txt.crdownload'), w.at('Downloads', 'new.txt'));
+  const there = w.at('Documents', 'Invoices', '2026', '2026-12-05 Acme 129.00.txt');
+  await until(() => w.store.runs[0]?.state === 'done', 'the first run');
+  assert.ok(fs.existsSync(there));
+  assert.equal(fs.readFileSync(w.at('Documents', 'Invoices.csv'), 'utf8'), '\ufeffDate,Vendor,Amount\r\n2026-12-05,Acme,129.00\r\n');
+  w.put('again.txt');
+  await until(() => w.store.runs[1]?.state === 'done', 'the second run');
+  assert.ok(fs.existsSync(there.replace('.txt', ' (2).txt')), 'nothing is written over');
+
+  assert.match(await w.rules.undo(), /as it was/);
+  assert.ok(fs.existsSync(w.at('Downloads', 'again.txt')));
+  assert.equal(fs.readFileSync(w.at('Documents', 'Invoices.csv'), 'utf8').split('\r\n').length, 3, 'its row is gone, the other stays');
+  await sleep(250);
+  assert.equal(w.store.runs.length, 2, 'what was put back is not taken up again');
+});
+
+test('what arrives while Bob is closed is found; what a rule has filed starts no other', async (t) => {
+  const w = world(t);
+  w.put('old.txt');
+  const { rule } = await w.rules.define(parse(LINE)), other = (await w.rules.define(parse('Tidy ; when file in Documents\\Invoices ; move Desktop').name ? { ...parse('Tidy ; when file in Documents ; move Desktop') } : null)).rule;
+  await w.rules.switch(rule.id, true);
+  await w.rules.switch(other.id, true);
+  await w.watch.look();
+  w.watch.stop();
+  w.store.close();
+  w.put('meanwhile.txt');
+  const next = w.begin();
+  await next.watch.start();
+  await until(() => next.store.runs[0]?.state === 'done', 'the one from in between');
+  await sleep(250);
+  assert.deepEqual(next.store.runs.map((r) => [r.name, path.basename(r.file)]), [['Invoices', 'meanwhile.txt']]);
+  assert.ok(fs.existsSync(w.at('Documents', 'Invoices.csv')), 'the sheet that it made is not new either');
+});
+
+test('with nothing to show, the first one is asked about; a no pauses the rule', async (t) => {
+  const w = world(t), { rule, test: tried } = await w.rules.define(parse(LINE)), asks = [];
+  assert.match(tried.why, /no such file/);
+  w.rules.on('asks', (_r, run, text) => asks.push([run.id, text]));
+  await w.rules.switch(rule.id, true);
+  w.watch.start();
+  w.put('a.txt');
+  await until(() => asks.length, 'the question');
+  assert.match(asks[0][1], /I would call it “2026-12-05 Acme 129\.00\.txt”, move it to Documents › Invoices › 2026 and add a row to Invoices\.csv\. Shall I\?/);
+  assert.ok(fs.existsSync(w.at('Downloads', 'a.txt')));
+  await w.rules.answer(asks[0][0], true);
+  assert.equal(w.store.runs[0].state, 'done');
+  w.put('b.txt');
+  await until(() => w.store.runs[1]?.state === 'done', 'the next, without a question');
+});
+
+test('a sheet that is open is waited for, and the rest is done meanwhile', async (t) => {
+  const w = world(t);
+  w.put('x.txt');
+  const { rule } = await w.rules.define(parse(LINE)), lock = w.at('Documents', '~$Invoices.csv');
+  fs.writeFileSync(w.at('Documents', 'Invoices.csv'), 'Date,Vendor,Amount\n');
+  fs.writeFileSync(lock, '');
+  await w.rules.switch(rule.id, true);
+  w.watch.start();
+  w.put('y.txt');
+  await until(() => w.store.runs[0]?.state === 'waiting', 'the wait');
+  assert.ok(!fs.existsSync(w.at('Downloads', 'y.txt')));
+  await sleep(200);
+  assert.equal(w.said.length, 1, 'told once');
+  fs.renameSync(lock, w.at('Desktop', 'closed'));
+  await until(() => w.store.runs[0].state === 'done', 'the row');
+  assert.equal(fs.readFileSync(w.at('Documents', 'Invoices.csv'), 'utf8'), 'Date,Vendor,Amount\n2026-12-05,Acme,129.00\n');
+});
+
+test('a value that cannot be found, a place out of bounds and a flood stop it', async (t) => {
+  const w = world(t, { answers: () => ({ fits: true, vendor: 'unknown' }) });
+  await assert.rejects(w.rules.define(parse('X ; when file in Downloads ; move ~\\AppData\\Roaming')), /belongs to Windows/);
+  await assert.rejects(w.rules.define(parse('X ; when file in Downloads ; move own')), /belongs to Windows|which folder/);
+  w.put('a.txt');
+  const { rule, test: tried } = await w.rules.define(parse(LINE));
+  assert.match(tried.examples[0].problem, /could not find the vendor/);
+  await w.rules.switch(rule.id, true);
+  w.watch.start();
+  w.put('b.txt');
+  await until(() => w.store.runs[0]?.state === 'failed', 'the failure');
+  assert.ok(fs.existsSync(w.at('Downloads', 'b.txt')), 'nothing was done by halves');
+
+  const all = (await w.rules.define(parse('All ; when file in Desktop ; move Documents\\{name}'))).rule;
+  Object.assign(w.rules, { most: 2 });
+  await w.rules.switch(all.id, true);
+  all.first = false;
+  await w.watch.look();
+  for (const n of 'abcd') fs.writeFileSync(w.at('Desktop', `${n}.bin`), n);
+  await until(() => w.store.runs.filter((r) => r.rule === all.id).length === 4, 'all four');
+  assert.equal(all.on, false);
+  assert.match(all.why, /2 times within an hour/);
+  assert.equal(w.said.filter((s) => /paused the rule/.test(s)).length, 1);
+  await sleep(5);
+  await w.rules.switch(all.id, true);
+  await until(() => w.store.runs.filter((r) => r.rule === all.id && r.state === 'done').length === 4, 'the others after a yes');
+});
+
+test('a program that opens starts a rule once; one that was open does not', async (t) => {
+  const list = [{ id: 1, title: 'Spotify', exe: 'spotify' }], w = world(t, { list });
+  const a = (await w.rules.define(parse('Calls ; when app opens Zoom ; tell Quiet please ; do pause the music'))).rule, b = (await w.rules.define(parse('Bye ; when app closes Spotify ; tell Gone'))).rule;
+  await w.rules.switch(a.id, true);
+  await w.rules.switch(b.id, true);
+  w.watch.start();
+  await sleep(80);
+  assert.deepEqual(w.said, []);
+  list.push({ id: 2, title: 'Zoom', exe: 'zoom' });
+  await until(() => w.jobs.length, 'the job');
+  list.shift();
+  await until(() => w.said.length === 2, 'the goodbye');
+  await sleep(80);
+  assert.deepEqual([w.said, w.jobs], [['Quiet please', 'Gone'], [['pause the music', '']]]);
+});
+
+test('a mail starts a rule only when it is new and fits', async (t) => {
+  const w = world(t), { rule } = await w.rules.define(parse('Boss ; when mail from Dana about budget ; tell {from}: {subject} ; row Documents\\Mails.csv: From={from} | Subject={subject}'));
+  const mails = [{ key: 'a', n: 1, subject: 'Budget old', from: { name: 'Dana' }, date: 1 }];
+  w.watch.mail = () => ({ list: async () => ({ mails }), read: async (n) => mails.find((m) => m.n === n) });
+  await w.rules.switch(rule.id, true);
+  rule.first = false;
+  mails.unshift({ key: 'b', n: 2, subject: 'Lunch?', text: 'Noon', from: { name: 'Dana' }, date: 2 }, { key: 'c', n: 3, subject: '=cmd the budget', text: 'x', from: { name: 'Dana' }, date: 3 });
+  await w.watch.mails();
+  await until(() => w.said.length, 'the word');
+  assert.deepEqual(w.said, ['Dana: =cmd the budget']);
+  assert.match(fs.readFileSync(w.at('Documents', 'Mails.csv'), 'utf8'), /Dana,'=cmd the budget/);
+});
+
+test('what is said about rules is understood here', () => {
+  const says = (t) => { const g = understand(t); return g && `${g.act}:${g.name}`; };
+  assert.deepEqual(['What rules do I have?', 'pause the invoice rule', 'Bob, switch the invoices rule back on, please', 'delete my screenshot rule', 'test the invoice rule', 'undo that rule run', 'undo what the invoice rule did', 'resume that rule'].map(says), ['list:', 'off:invoice', 'on:invoices', 'remove:screenshot', 'test:invoice', 'undo:', 'undo:invoice', 'on:']);
+  for (const t of ['what are the rules of chess', 'stop', 'undo that', 'delete the invoice', 'start a timer', 'when an invoice lands in Downloads, rename it']) assert.equal(understand(t), null, t);
+  for (const t of ['When an invoice lands in Downloads, rename it and add it to my sheet', 'whenever I open Zoom, pause the music', 'every time a screenshot is saved on my desktop, move it to Pictures', 'when Spotify closes, tell me']) assert.ok(MAKES.test(t), t);
+  for (const t of ['When did the invoice arrive, do you know?', 'when does my lease end', 'when I say work mode, open Word', 'once upon a time there was a king', 'when you are done, open Spotify', 'When is my flight, and when does it land']) assert.ok(!MAKES.test(t), t);
+});
+
+test('through the agent: one sentence makes a rule, only the user’s yes switches it on', async (t) => {
+  const w = world(t), r = rig(t), pages = [];
+  const skill = rulesSkill({ rules: w.rules, request: () => r.talk.request || 0, page: () => pages.push(1) });
+  r.talk.use(skill);
+  pack.rules = { define: async (cmd) => { const { rule, test: tried } = await w.rules.define(cmd); skill.offer(rule.id); return w.rules.told(rule, tried); } };
+  t.after(() => (pack.rules = null));
+  w.put('scan.txt');
+  r.script.push({ text: `rule ${LINE}\nend\n` }, { text: 'done It would file scan.txt under Invoices. Shall I switch it on?\n' });
+  const go = async (text) => {
+    r.talk.submit(text);
+    await sleep(40);
+    for (let i = 0; i < 300 && (r.agent.running || r.talk.busy); i++) await sleep(10);
+    await sleep(20);
+  };
+  await go('when an invoice lands in Downloads, rename it, file it and add it to my sheet');
+  assert.match(JSON.stringify(r.requests[0].input), /# When this, do that/);
+  assert.match(r.lastText(), /scan\.txt → 2026-12-05 Acme 129\.00\.txt/);
+  assert.equal(w.store.rules[0].on, false);
+  const sent = r.requests.length;
+  await go('yes, switch it on');
+  assert.equal(w.store.rules[0].on, true);
+  await go('pause the invoice rule');
+  assert.equal(w.store.rules[0].on, false);
+  await go('what rules do I have?');
+  assert.equal(pages.length, 1);
+  assert.equal(r.requests.length, sent, 'without the model');
+  assert.match(r.captions.at(-1), /one rule\. Invoices, which is off/);
+});
+
+test('wired as in the app: the page, the words, the reading and a start with files that came meanwhile', async (t) => {
+  const { everyone } = require('./all-parts');
+  const w = world(t), b = await everyone(t, { bare: true, without: ['rules'] }), { ctx, talk } = b, pages = {}, shown = [], quit = [];
+  ctx.app = { getPath: (n) => (n === 'userData' ? w.at('own') : n === 'home' ? w.home : w.at(n[0].toUpperCase() + n.slice(1))), isPackaged: false };
+  Object.assign(ctx.home, { page: (name, handlers) => (pages[name] = handlers), tell: (name, view) => shown.push(view), open: (name) => shown.push(name) });
+  ctx.onQuit = (fn) => quit.push(fn);
+  process.env.BOB_TEST = '1';
+  t.after(() => (delete process.env.BOB_TEST, (pack.rules = null)));
+  delete b.agent.send; // here the model is really asked
+  bin.trash = w.trash; // that of the others only pretends
+  const part = (ctx.parts.rules = require('../src/main/parts/rules')(ctx)), page = pages.rules, { store } = part;
+  t.after(() => quit.forEach((fn) => fn()));
+  part.watch.times = { still: 40, look: 60, apps: 1000 };
+  w.put('scan.txt');
+  const say = async (text) => {
+    talk.submit(text);
+    await sleep(60);
+    await until(() => !b.agent.running && !talk.busy, `an answer to ${text}`, 6000);
+  };
+  b.chats.push('{"fits": true, "vendor": "Harbor Lamps"}');
+  b.script.push({ text: `rule ${LINE}\nend\n` }, { text: 'done It would file scan.txt. Shall I switch it on?\n' });
+  await say('when an invoice lands in Downloads, rename it, file it and add it to my sheet');
+  assert.equal(store.rules.length, 1);
+  const [rule] = store.rules, [seen] = page.view().rules;
+  assert.equal(seen.test.examples[0].to, '2026-12-05 Harbor Lamps 129.00.txt');
+  assert.deepEqual(seen.reads, ['vendor', 'amount']);
+  assert.equal(rule.on, false);
+  await say('what rules do I have?');
+  assert.equal(shown.at(-1) === 'rules' || shown.includes('rules'), true);
+  await page.switch({ id: rule.id, on: true });
+  await until(() => rule.on, 'the switch');
+  b.chats.push('{"fits": true, "vendor": "Northside Print"}');
+  w.put('next.txt');
+  await until(() => store.runs[0]?.state === 'done', 'the run');
+  assert.ok(fs.existsSync(w.at('Documents', 'Invoices', '2026', '2026-12-05 Northside Print 129.00.txt')));
+  await say('undo that rule run');
+  assert.equal(store.runs[0].state, 'undone');
+  assert.ok(fs.existsSync(w.at('Downloads', 'next.txt')));
+  b.chats.push('{"fits": true, "vendor": "Harbor Lamps"}', '{"fits": true, "vendor": "Harbor Lamps"}');
+  await page.edit({ id: rule.id, name: 'Bills', trigger: { dir: 'Downloads', kind: 'any', named: '', about: 'invoice' }, steps: ['{vendor} {date}', 'Documents\\Bills', 'Documents\\Bills.csv: Date={date}'] });
+  assert.deepEqual([rule.name, rule.on, rule.steps[1].to, rule.steps[2].cells.length], ['Bills', false, 'Documents\\Bills', 1]);
+  await assert.rejects(page.edit({ id: rule.id, steps: ['a\\b'] }), /without a folder/);
+  await say('delete the bills rule');
+  assert.equal(store.rules.length, 0);
+});

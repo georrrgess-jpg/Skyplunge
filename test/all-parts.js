@@ -54,7 +54,8 @@ async function everyone(t, options) {
   });
   ctx.pc = { power: async () => true, setDark: async () => true }; // never this very PC
   Object.assign(ctx.clipboard, { readText: async () => '' });
-  const add = (n, more) => ((part = n), (ctx.parts[n] = require(`../src/main/parts/${n}`)(ctx, more) || {}));
+  // without: parts that a test puts in itself
+  const add = (n, more) => !options?.without?.includes(n) && ((part = n), (ctx.parts[n] = require(`../src/main/parts/${n}`)(ctx, more) || {}));
   const { jobs } = talk;
   add('browsers');
   add('connections');
@@ -67,10 +68,12 @@ async function everyone(t, options) {
   add('ocr');
   add('pc');
   add('rewind');
+  add('rules');
   add('sense');
   add('shelf');
   add('skills');
   add('spaces');
+  add('study');
   add('text');
   add('undo');
   add('wake');
