@@ -1,0 +1,85 @@
+'use strict';
+// "No, I said Chrome": what was heard is put right and done at once, and the next time those words come where they
+// make no sense, he knows what is meant. The same when they type what he had heard wrongly. Kept in the settings,
+// on this PC; "forget what you learned" clears it.
+const { putRight, alike, EVERYDAY, BEGINS } = require('../heard');
+const { norm } = require('../names');
+
+const MOST = 80; // that are kept
+const SOON_MS = 90e3; // for this long it is about what was heard last
+const SAID = /^(?:(?:no+|nope|nah|wait|sorry|hey|oh|bob|um+)[\s,.!]+)*(?:i (?:said|was saying|meant to say|mean|meant)|it(?:'s| is)|that(?:'s| is| was)|not ["“]?(.{2,30}?)["”]?[\s,.;:-]+(?:but |it'?s |i (?:said|meant) )?)\s*["“]?(.{2,40}?)["”]?(?:[\s,]+not ["“]?(.{2,30}?)["”]?)?$/i;
+const HEARD = /^(?:(?:no+|nope|wait|sorry|oh|bob)[\s,.!]+)*i (?:said|was saying)\b/i;
+
+module.exports = (ctx) => {
+  const { talk, settings } = ctx, all = () => settings.get('misheard') || {};
+  let last = null; // what was heard last: { text, at }
+
+  talk.misheard = all;
+  function keep(from, to) {
+    const heard = norm(from), right = to.trim();
+    if (settings.get('learning') === false || heard === norm(right) || heard.length < 2 || right.length > 40) return;
+    // A name of somebody is written like that wherever it comes, see parts/names.js. Any other word only where it makes no sense.
+    if (/^\p{Lu}\p{L}+$/u.test(from) && /^\p{Lu}\p{L}+$/u.test(right) && !EVERYDAY.has(heard) && !talk.namesHere?.().some((n) => norm(n.name) === norm(right))) {
+      const { [heard]: gone, ...others } = settings.get('spellings') || {};
+      return settings.set({ spellings: { ...others, [heard]: right } });
+    }
+    const { [heard]: _, ...rest } = all();
+    settings.set({ misheard: Object.fromEntries([...Object.entries(rest), [heard, right]].slice(-MOST)) });
+  }
+
+  /** @returns { redo, from, to } when they put right what he had heard, and not what he had done */
+  function told(text) {
+    if (!last || Date.now() - last.at > SOON_MS) return null;
+    const m = SAID.exec(text.trim().replace(/[‘’]/g, "'").replace(/[.!?\s]+$/, ''));
+    if (!m) return null;
+    const to = m[2].trim(), not = m[1] || m[3];
+    if (/^(?:it|that|this|so|yes|no|ok(?:ay)?|not|fine|the (?:other|wrong|right)\b)/i.test(to)) return null;
+    // "I mean" and "it's" are said about what he did as well, so then it has to sound a lot like it.
+    const sure = HEARD.test(text.trim()) || (not && norm(last.text).includes(norm(not)));
+    // The whole sentence once more: "no, I said close the tab".
+    if (to.includes(' ') && BEGINS.has(norm(to.split(' ')[0]))) return sure && alike(to, last.text) > 0.6 && norm(to) !== norm(last.text) ? { redo: to, from: '', to } : null;
+    const right = putRight(last.text, to, sure ? 0.45 : 0.72);
+    return right && { redo: right.text, from: right.from, to };
+  }
+
+  /** One stretch of words that differs, and sounds alike. @returns { from, to } or null */
+  function differs(a, b) {
+    const x = a.trim().split(/\s+/), y = b.trim().split(/\s+/), eq = (p, q) => norm(p || '') === norm(q || '');
+    let i = 0, j = 0;
+    while (i < Math.min(x.length, y.length) && eq(x[i], y[i])) i++;
+    while (j < Math.min(x.length, y.length) - i && eq(x.at(-1 - j), y.at(-1 - j))) j++;
+    const from = x.slice(i, x.length - j).join(' ').replace(/[.,!?]+$/, ''), to = y.slice(i, y.length - j).join(' ').replace(/[.,!?]+$/, '');
+    return i + j && from && to && to.split(' ').length < 4 && !/^\d/.test(to) && alike(from, to) > 0.7 ? { from, to } : null;
+  }
+
+  talk.on('asked', (text, { spoken = false } = {}) => {
+    const now = Date.now(), was = last;
+    if (!spoken && was && now - was.at < SOON_MS) {
+      const d = differs(was.text, text);
+      if (d) keep(d.from, d.to);
+    }
+    if (!told(text)) last = spoken ? { text, at: now } : null;
+  });
+
+  talk.use?.({
+    order: 5,
+    match(text, { running, wasAsked, practice } = {}) {
+      if (wasAsked || practice || talk.agent?.approval) return null;
+      const t = told(text);
+      return t && {
+        care: 'soon',
+        run: async () => {
+          if (t.from) keep(t.from, t.to);
+          last = { text: t.redo, at: Date.now() };
+          if (running || talk.agent?.running) {
+            talk.onRevised(t.redo, { epoch: talk.epoch, outcome: 'sent' });
+            return true;
+          }
+          await talk.submit(t.redo, { spoken: true, whole: true });
+          return true;
+        },
+      };
+    },
+  });
+  return { told, differs, keep, forget: () => { const n = Object.keys(all()).length; settings.set({ misheard: {} }); return n; } };
+};

@@ -361,6 +361,8 @@ function wire() {
     send(island, 'level', l);
     send(home?.window(), 'level', l);
   });
+  // Only while nothing else is on the bar: they may be typing, and do not need it.
+  onCapture('deaf', (deaf) => talk.active && voice && !talk.muted && !agent.running && send(island, 'caption', deaf ? { kind: 'error', text: 'Your microphone is on, but nothing at all comes from it. Is it muted on the headset or by a key? You can pick another one in Settings.' } : { kind: 'clear' }));
   onCapture('error', (message) => talk.active && send(island, 'caption', { kind: 'error', text: message }));
   ipcMain.on('overlay:ready', () => {
     send(overlay, 'settings', { ...settings.view(), visible: !isWin });
@@ -535,6 +537,7 @@ app.whenReady().then(async () => {
   const weather = new Weather({ fetch: (url, options) => net.fetch(url, options), home: near, fahrenheit: () => (settings.get('units') === 'auto' ? /^(US|LR|BS|BZ|KY|PW)$/.test(app.getLocaleCountryCode()) : settings.get('units') === 'f') });
   const chat = new Chat({ sources: new Sources({ fetch: (url, options) => net.fetch(url, options) }), socket, settings, thrift: agent.thrift, history: () => agent.history, place: () => ({ city: near().town, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone }) });
   talk = new Session({ chat, weather, agent, socket, screen: eyes, input, apps, uia, settings, saveScreenshot, voice: speaker });
+  talk.languages = () => app.getPreferredSystemLanguages(); // what comes back in another alphabet than theirs, nobody said
   for (const now of ['hearing', 'state']) talk.on(now, hark);
 
   talk.setMaxListeners(40);

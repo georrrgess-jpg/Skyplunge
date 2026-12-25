@@ -170,7 +170,7 @@ module.exports = (ctx) => {
   }
   const taught = () => ctx.parts?.sense?.inside?.skill;
   function forgetAll() {
-    const n = book.clear() + routines.forget() + lessons.forget() + (ctx.parts?.sense?.unlearn?.() || 0);
+    const n = book.clear() + routines.forget() + lessons.forget() + (ctx.parts?.sense?.unlearn?.() || 0) + (ctx.parts?.heard?.forget?.() || 0);
     tell();
     return n;
   }

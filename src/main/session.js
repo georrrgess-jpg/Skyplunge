@@ -4,7 +4,7 @@
 const EventEmitter = require('events');
 const { plan, planEarly, rehearse, careFor, isStop, isUnfinished, waitsFor, clean } = require('./local');
 const { hums } = require('./breath');
-const { findWindow, isBrowser, pickTab } = require('./apps');
+const { findWindow, isBrowser, pickTab, shortNames } = require('./apps');
 const { classifyAnswer } = require('./risk');
 const { clicksOf } = require('./pace');
 const { open: openOffer } = require('./packs/offer');
@@ -14,9 +14,10 @@ const { judge, missing } = require('./over');
 const { Stops } = require('./stops');
 const { smallTalk, sums, weatherQuestion, isQuestion } = require('./quick');
 const { facts } = require('./facts');
-const { vocabulary, isPrivate } = require('./hearing');
+const { vocabulary, isPrivate, namesIn } = require('./hearing');
+const { mend, plainly, madeUp, bare, script, alike } = require('./heard');
 const { chatter } = require('./chatter');
-const { labelOf } = require('./phrases');
+const { labelOf, SITES } = require('./phrases');
 const { VERBS } = require('./asked');
 const { begun: rightAtTheStart } = require('./language');
 const system = require('./system');
@@ -47,6 +48,7 @@ const ALOUD = 260, LITTLE = 90; // letters of an answer that are read out, about
 const ALL_OF_IT = /\b(?:story|tale|poem|joke|song|sing|rhyme|prayer|recite|read|aloud|out loud|in detail|everything|full|whole)\b/i; // that is for listening to
 const READ_ON_MS = 180000; // for this long he can go on with it
 const ONWARD_MS = 90000; // for this long "and tomorrow?" goes on from the last answer
+const UNHEARD_MS = 700; // a voice for that long, and no words: he says so
 const AGAIN_MS = 60e3; // what is said twice within that was meant for him after all
 const TALKING_MS = 45000; // for this long after a word with Bob, a bare "hello" is meant for him
 // Titles of pages that stand between you and the page you asked for.
@@ -54,6 +56,10 @@ const IN_THE_WAY = /^(?:sign in|log ?in|choose an account|who[’']s using|befor
 const WELCOME = /^(?:welcome to (?:google |microsoft )?(?:chrome|edge|brave|vivaldi|firefox)|make .{2,12} your own|set up|google chrome$|chrome$|microsoft edge$)/i;
 const SUFFIX = / [-–—] (?:[^-–—]{1,30} [-–—] )?(?:google chrome|microsoft\W+edge|brave|vivaldi|(?:mozilla )?firefox)$/i;
 const WAY_OUT = ['Stay signed out', 'Continue without an account', 'Use without an account', 'Continue without signing in', "Don't sign in", 'Reject all', 'Not now', 'No thanks', 'Maybe later', 'Skip'];
+const BRANDS = { youtube: 'YouTube', github: 'GitHub', gitlab: 'GitLab', linkedin: 'LinkedIn', ebay: 'eBay', chatgpt: 'ChatGPT', tiktok: 'TikTok', whatsapp: 'WhatsApp', imdb: 'IMDb', bbc: 'BBC', 'bbc news': 'BBC News', cnn: 'CNN', espn: 'ESPN', npm: 'npm', onedrive: 'OneDrive', soundcloud: 'SoundCloud', duckduckgo: 'DuckDuckGo', tripadvisor: 'TripAdvisor' };
+const SITE_NAMES = Object.keys(SITES).map((n) => BRANDS[n] || n.replace(/(?:^| )\w/g, (c) => c.toUpperCase()));
+const LANGUAGES = new Intl.DisplayNames(['en'], { type: 'language' });
+const labelsOf = (steps) => steps.map((s) => [s.kind, s.app?.name || s.target || s.window || s.combo || s.name || ''].join(' ')).join();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 class Session extends EventEmitter {
@@ -63,6 +69,7 @@ class Session extends EventEmitter {
     this.skills = [];
     this.system = system;
     this.names = []; // what was opened or gone to in this session, newest first
+    this.tongues = new Set(); // alphabets that they have been heard to speak in, see madeUp()
     this.active = false;
     this.quiet = false;
     this.cost = 0;
@@ -99,6 +106,7 @@ class Session extends EventEmitter {
     this.stt.patience = (t) => {
       if (this.agent.approval) return null; // a yes must be the whole answer
       if (this.held) return this.patienceFor(t);
+      t = this.heardAs(t).text;
       const read = this.reading(t);
       if (!read.parts) return this.patienceFor(read.text);
       const waits = read.parts.map((part) => this.patienceFor(part));
@@ -211,6 +219,45 @@ class Session extends EventEmitter {
   /** What of it can be done here. "Keep going" with a repetition paused may be about that, whatever has happened since. */
   understand(text) {
     return this.jobs.carriesOn(text) || this.corrected?.(text) ? { steps: [], complete: false } : plan(text, this.env);
+  }
+
+  /** What exists by name here: programs, sites, open windows and tabs, and what the parts add. Kept until one of them changes. */
+  namesHere() {
+    const { strip } = this.agent, tabs = (!isPrivate(strip?.title) && strip?.names) || [], windows = this.windows().map((w) => w.title).filter((w) => !isPrivate(w)), { list } = this.apps;
+    const id = [list.length, ...windows, ...tabs].join('\n');
+    if (this.around?.id !== id || this.around.list !== list) {
+      const programs = list.map((a) => {
+        const short = shortNames(a.name).at(-1), at = a.name.toLowerCase().indexOf(short);
+        return at < 0 ? a.name : a.name.slice(at, at + short.length);
+      });
+      const all = [...programs, ...(programs.some((n) => /^visual studio code$/i.test(n)) ? ['VS Code'] : []), ...SITE_NAMES, ...[...windows, ...tabs].flatMap(namesIn)];
+      this.around = { id, list, names: [...new Map(all.filter((n) => n.length > 2 && n.length < 28).map((n) => [n.toLowerCase(), { name: n, proper: true }])).values()] };
+    }
+    return this.around.names;
+  }
+
+  /** Does it make sense here? @param all or without what is wrapped around it, or as several requests */
+  sense(t, all = true) {
+    if (isStop(t) || this.understand(t).complete || this.knows(t)) return true;
+    if (!all) return false;
+    const read = this.reading(t);
+    return read.text !== t || !!read.parts;
+  }
+
+  /**
+   * The sentence that was said, where the transcriber wrote what only sounds like it. See heard.js.
+   * @returns { text, from, to }: the same text when there is nothing to put right
+   */
+  heardAs(text) {
+    if (this.heardLast?.was === text && this.heardLast.request === this.request) return this.heardLast.is;
+    const { agent } = this, was = text, as = { text: (text = this.scribe?.on ? text : plainly(text)) };
+    let is = as;
+    if (text && !agent.running && !agent.approval && !this.asked && !this.held && !this.scribe?.on && !this.corrected?.(text) && !this.sense(text)) {
+      const does = (t) => labelsOf(this.understand(t).steps), some = this.understand(text).steps.length;
+      is = mend(text, { names: this.namesHere(), pairs: this.misheard?.(), knows: (t) => this.sense(t, false) || (!some && this.understand(t).steps.length > 0 && 'partly'), risky: (t) => this.understand(t).steps.some((s) => s.closes || s.kind === 'close' || /^(?:shutdown|restart|sleep|lock|signout)$/.test(s.kind)), same: (a, b) => !!does(a) && does(a) === does(b) }) || as;
+    }
+    this.heardLast = { was, request: this.request, is };
+    return is;
   }
 
   patienceFor(t) {
@@ -348,15 +395,33 @@ class Session extends EventEmitter {
     const warm = [this.socket.ready(), this.screen.ensure()];
     if (voice) warm.push(this.listen());
     this.voice?.warm();
-    rehearse(this.env, [smallTalk, sums, weatherQuestion, isQuestion, isUnfinished, (t) => facts(t), (t) => hums(t), (t) => meant(t), (t) => aloud(t)], this.skills.map((s) => (t) => s.match(t, { running: false, wasAsked: false, practice: true })));
+    rehearse(this.env, [smallTalk, sums, weatherQuestion, isQuestion, isUnfinished, (t) => facts(t), (t) => hums(t), (t) => meant(t), (t) => judge({ text: t }), (t) => aloud(t)], this.skills.map((s) => (t) => s.match(t, { running: false, wasAsked: false, practice: true })));
     const failed = (await Promise.allSettled(warm)).find((r) => r.status === 'rejected');
     if (failed && this.active) this.fail(failed.reason);
   }
 
   async listen() {
     this.listeningFor = null;
-    this.stt.configure({ context: ABOUT, keywords: vocabulary({ theirs: this.theirNames?.(), apps: this.apps.list }) });
+    this.tellHint(this.hintNow({ start: true }));
     await this.stt.start();
+  }
+
+  /**
+   * What helps to write down the next sentence right: who speaks, what he has just asked them, in what languages, and the names
+   * that are likely now. What he asked comes first, as the answer is nearly always in it; not where it takes a yes, which nothing
+   * may put in their mouth.
+   */
+  hintNow({ start = false } = {}) {
+    const { strip } = this.agent, asked = !start && !this.agent.approval && (this.asked || this.agent.offered?.among) && this.lastLine ? this.lastLine.replace(/\s+/g, ' ').slice(0, 160) : '';
+    const tongues = [...new Set((this.languages?.() || []).map((l) => l.split('-')[0].toLowerCase()))].slice(0, 3);
+    const speak = tongues.some((l) => l !== 'en') ? ` They speak ${tongues.map((l) => LANGUAGES.of(l)).join(' or ')}, and names may be in another language.` : '';
+    const keywords = vocabulary({ near: asked ? namesIn(asked) : [], theirs: this.theirNames?.(), apps: this.apps.list, ...(start ? {} : { windows: this.windows().map((w) => w.title), tabs: (!isPrivate(strip?.title) && strip?.names) || [], recent: this.names }) });
+    return { context: `${ABOUT}${speak}${asked ? ` Bob has just asked them: “${asked}”` : ''}`, keywords, asked };
+  }
+
+  tellHint(hint) {
+    this.hint = hint; // it comes back as a sentence now and then, when nobody speaks
+    this.stt.configure(hint);
   }
 
   /**
@@ -365,11 +430,10 @@ class Session extends EventEmitter {
    */
   attune() {
     if (this.muted || this.spoken.length || this.stt.writing) return; // an earlier sentence is still being written down
-    const { strip } = this.agent;
-    const keywords = vocabulary({ theirs: this.theirNames?.(), apps: this.apps.list, windows: this.windows().map((w) => w.title), tabs: (!isPrivate(strip?.title) && strip?.names) || [], recent: this.names });
-    if (keywords.join('\n') === this.listeningFor) return;
-    this.listeningFor = keywords.join('\n');
-    this.stt.configure({ context: ABOUT, keywords });
+    const hint = this.hintNow(), id = [hint.context, ...hint.keywords].join('\n');
+    if (id === this.listeningFor) return;
+    this.listeningFor = id;
+    this.tellHint(hint);
   }
 
   async setVoice(on) {
@@ -514,6 +578,7 @@ class Session extends EventEmitter {
   /** @param all whether that is everything they have said so far, for certain */
   onPartial(text, all = false) {
     if (!this.active) return;
+    if (text && !this.scribe?.on && madeUp(text, { languages: this.languages?.() || [], hint: this.hint, known: () => true }) && !this.tongues.has(script(text))) return;
     if (this.gate && !(text = this.gate(text, false))) return; // called by his name: is it really there? See wake.js
     this.emit('transcript', { text: this.held ? `${this.held.text} ${text}` : text, final: false });
     const heard = this.spoken[0] || this.heard;
@@ -547,7 +612,14 @@ class Session extends EventEmitter {
   /** @param turn this utterance; its `outcome` tells a later correction what became of it */
   onFinal(text, turn = {}) {
     const heard = this.spoken.shift() || {}, named = !!this.gate;
-    if (!this.active || (this.gate && !(text = this.gate(text, true)))) return;
+    if (!this.active) return;
+    const nobody = text && !this.scribe?.on && this.madeUp(text, turn.voiced); // before his name is looked for: what is made up is no call either
+    if (nobody) {
+      console.error('Nobody said that:', nobody);
+      this.emit('transcript', { text: this.held?.text || '', final: !this.held });
+      text = '';
+    } else text = bare(text) || text;
+    if (this.gate && !(text = this.gate(text, true))) return;
     const stopped = this.halfStopped;
     this.halfStopped = false;
     turn.epoch = this.epoch;
@@ -560,7 +632,12 @@ class Session extends EventEmitter {
         text = '';
       }
     }
-    if (!text) this.early = [];
+    if (!text) {
+      this.early = [];
+      if (!nobody && !this.held && turn.voiced > UNHEARD_MS && Date.now() - this.lastTalk < TALKING_MS && !this.live?.line && !this.agent.running && !this.scribe?.on && !heard.overBob) {
+        this.emit('caption', { kind: 'ask', text: 'I heard you, but could not make out the words. Say it once more, a little closer to the microphone, or type it.', voice: 'I heard you, but not the words. Once more, please.' });
+      }
+    }
     // Checked before joining it to an unfinished sentence: "Send it to the... never mind."
     if (text && isStop(text) && !this.agent.approval) {
       turn.outcome = 'stopped';
@@ -587,10 +664,13 @@ class Session extends EventEmitter {
       return;
     } else if (held) {
       const gap = heard.began ? heard.began - held.ended : 0;
-      text = held.how || heard.how ? meant(join(held.text, text, gap), this.stt.spelling) : `${held.text.replace(/[\s,.…]+$/, '')} ${text}`;
+      const first = held.said || held.text; // as it was heard: with the rest of it, something else may make sense
+      text = held.how || heard.how ? meant(join(first, text, gap), this.stt.spelling) : `${first.replace(/[\s,.…]+$/, '')} ${text}`;
       this.held = null;
       heard.approval = held.during && heard.approval;
     } else if (text) text = this.answersOpen(text);
+    const said = text, read = text && !this.live?.line ? this.heardAs(text) : { text };
+    text = read.text;
     this.emit('transcript', { text, final: true });
     if (!text || !(clean(text) || smallTalk(text))) return;
     if (!named && this.forOthers(text)) {
@@ -598,7 +678,7 @@ class Session extends EventEmitter {
       this.emit('overheard');
       return;
     }
-    const what = { text, during: heard.approval, turn, ended: heard.ended, began: heard.began, how: heard.how, resumed: !!held };
+    const what = { text, said, ask: read.ask, during: heard.approval, turn, ended: heard.ended, began: heard.began, how: heard.how, resumed: !!held };
     if (heard.how && !this.live?.line) {
       if (!held && this.wentOn(what)) return;
       const says = this.done(what), now = Date.now(), about = this.stirred > heard.ended && !this.speaking ? this.stirred + STIRS_MS - now : 0;
@@ -613,7 +693,7 @@ class Session extends EventEmitter {
     } else if (!this.agent.approval && !this.agent.running && !this.early.length && isUnfinished(text)) {
       // "Open the..." and a breath: wait for the rest instead of guessing.
       turn.outcome = 'held';
-      return this.waitForMore({ text, during: heard.approval, turn });
+      return this.waitForMore({ text, said, ask: read.ask, during: heard.approval, turn });
     }
     return this.begin(what);
   }
@@ -622,6 +702,7 @@ class Session extends EventEmitter {
   begin(what) {
     const { text, during, turn, ended } = what;
     this.listens(false);
+    if (what.ask) return this.askWhich(text, what.ask);
     if (this.live?.takes(text, { during, turn })) return;
     if (turn) turn.outcome = 'sent';
     if (ended) this.stops.over();
@@ -710,6 +791,26 @@ class Session extends EventEmitter {
     return true;
   }
 
+  /** It sounds like something that he had better not do by mistake, or like two things as much: one short question. */
+  askWhich(text, among) {
+    this.emit('transcript', { text, final: true });
+    this.lastTalk = Date.now();
+    const order = (t) => t.replace(/[.!?\s]+$/, ''), [a, b] = among, question = b ? `Did you mean ${a.to} or ${b.to}?` : `I heard “${order(text)}”. Did you mean “${order(a.text)}”?`;
+    this.agent.offered = { question, request: a.text, at: Date.now(), ...(b ? { among } : {}) };
+    this.emit('caption', { kind: 'ask', text: question, voice: b ? question : `Did you mean “${order(a.text)}”?` });
+    this.setState('ready');
+  }
+
+  /** Why nobody can have said this, or ''. See heard.js. Another alphabet counts from the second time on, as nobody goes on making that up. */
+  madeUp(text, voiced) {
+    const why = madeUp(text, { voiced, languages: this.languages?.() || [], hint: this.hint, known: (t) => this.knows(t) });
+    if (why !== 'script') return why;
+    const kind = script(text), now = Date.now(), before = this.foreign;
+    this.foreign = { kind, text, at: now };
+    if (this.tongues.has(kind) || (before?.kind === kind && before.text !== text && now - before.at < AGAIN_MS)) return this.tongues.add(kind) && '';
+    return why;
+  }
+
   /**
    * Talk in the room that plainly isn't for him, told without the model. Never in the middle of a job or a talk with
    * him, when it may add to what they said, and never twice: whoever says it again means him.
@@ -766,7 +867,8 @@ class Session extends EventEmitter {
   }
 
   onRevised(text, turn = {}) {
-    if (!this.active || !text) return;
+    if (!this.active || !text || this.madeUp(text, turn.voiced)) return;
+    text = this.heardAs(text).text;
     if (isStop(text)) return turn.outcome === 'stopped' ? undefined : this.stopEverything();
     if (turn.outcome === 'held' && this.held?.turn === turn) return void (this.held.text = text);
     if (this.live?.revised(text, turn)) return;
@@ -816,11 +918,14 @@ class Session extends EventEmitter {
     if (offer) {
       const a = classifyAnswer(text);
       if (a === 'no') {
+        if (/^(?:I heard|Did you mean)/.test(offer.question)) return this.say(text, { answer: 'Okay. What was it, then?' });
         this.agent.declined = (this.agent.declined || 0) + 1;
         this.agent.note(`They did not want what you offered: “${offer.question}”`);
         return this.say(text, { answer: 'Okay.' });
       }
-      if (a === 'yes') (text = offer.request), (this.agent.declined = 0);
+      const one = offer.among?.map((x) => ({ x, s: alike(text.replace(/^(?:the |i (?:mean|meant|said) |no,? )+/i, ''), x.to) })).sort((p, q) => q.s - p.s)[0]; // "Word or WordPad?" "Word."
+      if (one?.s > 0.75) text = one.x.text;
+      else if (a === 'yes') (text = offer.request), (this.agent.declined = 0);
     }
     text = rightAtTheStart(text);
     this.seen = null; // look again
@@ -830,7 +935,7 @@ class Session extends EventEmitter {
       if (read.text !== text && isStop(read.text)) return this.submit(read.text, { spoken, by, whole: true });
       text = read.text;
     }
-    this.emit('asked', text);
+    this.emit('asked', text, { spoken });
     // They have corrected just this before, see parts/learned.js. The quick ways would do it wrong again.
     let taught = this.asked ? null : this.corrected?.(text);
     if (taught?.redo) [text, taught] = [taught.redo, null];
