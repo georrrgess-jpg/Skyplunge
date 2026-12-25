@@ -11,6 +11,7 @@ const DONE = /(?:^|[\s,.;!?])(?:that(?:'s| is) (?:all|it)(?: bob)?|(?:okay |ok )
 const ACCESSIBLE = 'HKCU\\Software\\Microsoft\\Accessibility';
 const LENS = 'HKCU\\Software\\Microsoft\\ScreenMagnifier', LENS_EVERY_MS = 60e3;
 const SETTING_CHANGED = 0x001a; // what Windows tells every window when one of its settings has changed
+const OWN_WINDOW = /\b(?:your|bob['’]s) (?:own )?window\b/i;
 const FILM = /\bthe subtitles\b/i; // those of what they are watching, and not his captions
 const DEEDS = { bar: 'Go to my bar', stop: 'Stop everything', mute: 'Mute or unmute the microphone', again: 'Say it again', where: 'Where am I?', numbers: 'Numbers on everything', captions: 'Captions on or off' };
 
@@ -43,6 +44,7 @@ module.exports = (ctx) => {
     order: 6, // before the volume of the PC, which hears "louder" too
     match(text, { wasAsked } = {}) {
       if (wasAsked) return null;
+      if (OWN_WINDOW.test(text) && home.window?.()?.isVisible?.()) return null; // the window itself, and not what is written in it: ./placing.js
       const w = wish(text, now());
       if (w && (w.patch && 'voiceSpeed' in w.patch ? ctx.parts?.speech : FILM.test(text))) return null; // see below
       if (w) return { care: 'soon', run: async () => done(w) };

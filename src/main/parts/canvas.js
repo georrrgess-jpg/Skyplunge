@@ -36,7 +36,8 @@ module.exports = (ctx) => {
   const listeners = new Set(), heardLook = new Set(), heardChange = new Set(), heardValue = new Set(), heardDone = new Set(), jobs = new Map(); // jobs: exports and paintings under way
 
   // ------------------------------------------------------------- the window ---
-  const area = () => eyes.current().workArea;
+  let there = null; // the monitor they have moved it to
+  const area = () => ((there && screen.getAllDisplays().find((d) => d.id === there)) || eyes.current()).workArea;
 
   function open() {
     if (win && !win.isDestroyed()) return loaded;
@@ -138,7 +139,7 @@ module.exports = (ctx) => {
     watch = null;
     over = holding = false;
     pass(true);
-    rect = rest = null;
+    rect = rest = there = null;
     pointed = 0;
     win?.hide();
   }
@@ -362,6 +363,20 @@ module.exports = (ctx) => {
     return true;
   }
 
+  /** To a place on this monitor or another one. */
+  function to({ v = '', h = '', d = null }) {
+    if (!item) return false;
+    if (d && win && !win.isDestroyed()) (there = d.id), win.setBounds(d.workArea);
+    if (v || h) tell('canvas:view', { how: `${v || 'middle'} ${h || 'middle'}` });
+    return true;
+  }
+  /** Its middle on the monitor, 0 to 1 each way. */
+  function where() {
+    if (!win || win.isDestroyed()) return null;
+    const b = win.getBounds(), d = screen.getDisplayNearestPoint({ x: b.x + b.width / 2, y: b.y + b.height / 2 });
+    return { x: rect ? (rect.x + rect.w / 2) / b.width : 0.5, y: rect ? (rect.y + rect.h / 2) / b.height : 0.5, on: d?.id };
+  }
+
   /** Light or dark paper. Diagrams are drawn again by whoever listens. */
   function look(toDark) {
     dark = !!toDark;
@@ -371,7 +386,7 @@ module.exports = (ctx) => {
   }
 
   const api = {
-    show, makeRoom, strokes, current, close, copy, save, view, look, png, lend, attention, used,
+    to, where, show, makeRoom, strokes, current, close, copy, save, view, look, png, lend, attention, used,
     isDark: () => dark,
     accent: () => settings.get('accent'),
     onAction: (fn) => (listeners.add(fn), () => listeners.delete(fn)),

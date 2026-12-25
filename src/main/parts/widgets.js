@@ -477,7 +477,7 @@ module.exports = (ctx) => {
   }
 
   // --- the model's hands: ../packs/widgets.js ------------------------------------------------------------
-  require('../packs/widgets').widgets = { store, skill, setups, tasks, sense: () => ctx.parts.sense.inside.skill };
+  require('../packs/widgets').widgets = { store, skill, setups, tasks, sense: () => ctx.parts.sense.inside.skill, placing: () => ctx.parts.placing };
 
   // --- the clock ----------------------------------------------------------------------------------------
   let minute = new Date().getMinutes();
@@ -529,6 +529,26 @@ module.exports = (ctx) => {
     store.flush();
   });
 
+  /** The middle of a card on its monitor, 0 to 1 each way, and which one that is. */
+  function where(id) {
+    const w = store.get(id);
+    if (!w) return null;
+    const d = homeOf(w) || main(), r = wins.get(d.id)?.rects.find((x) => x.id === id), a = d.workArea, p = placeOf(w);
+    if (r) return { x: (r.x + r.width / 2) / a.width, y: (r.y + r.height / 2) / a.height, on: d.id };
+    if (p?.corner) return { x: { left: 0.15, middle: 0.5, right: 0.85 }[p.corner.split(' ')[1]], y: { top: 0.15, middle: 0.5, bottom: 0.85 }[p.corner.split(' ')[0]], on: d.id };
+    return { x: p?.h === 'l' ? 0.15 : 0.85, y: p?.v === 'b' ? 0.85 : 0.15, on: d.id };
+  }
+  /** To a place on its monitor or on another one. What is not said stays as it is. */
+  function to(id, { v = '', h = '', d = null }) {
+    const w = store.get(id), here = d || (w && settle(w));
+    if (!w) return;
+    if (!v && !h) return carry([id], here);
+    const now = where(id), was = (n, a, b) => (n < 0.36 ? a : n > 0.64 ? b : 'middle');
+    const corner = v === 'middle' && !h ? 'middle middle' : `${v || was(now.y, 'top', 'bottom')} ${h || was(now.x, 'left', 'right')}`;
+    if (w.folded) store.edit(id, { folded: false });
+    stand(w, here, { corner });
+  }
+
   const byKey = (key) => store.items.find((w) => w.key === key) || null;
   return {
     put(kind, data, { key = kind, title = '', look: own } = {}) {
@@ -540,6 +560,7 @@ module.exports = (ctx) => {
     has: (key) => !!byKey(key)?.open,
     get: byKey,
     drop: (key) => byKey(key) && store.remove(byKey(key).id),
+    where, to, grow: (id, by) => store.grow(id, by),
     takes, seen: () => [...wins.values()].filter((o) => o.up && !o.win.isDestroyed()).flatMap((o) => o.rects.map((r) => ({ ...r, x: r.x + o.win.getBounds().x, y: r.y + o.win.getBounds().y }))),
     inside: { store, skill, setups, live, wins, draw, fill, day, warm }, // for tests
   };

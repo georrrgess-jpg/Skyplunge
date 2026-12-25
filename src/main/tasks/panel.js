@@ -246,6 +246,16 @@ class Panel extends EventEmitter {
     this.keep();
   }
 
+  /** To a place by its name, on this monitor or another one. */
+  put({ v = '', h = '', d = null }) {
+    if (!this.at) return;
+    const { workArea: a } = d || this.ctx.screen.getDisplayNearestPoint({ x: this.at.x + this.wide / 2, y: this.at.y + 20 });
+    const tall = Math.min(this.rect?.height || this.rect?.h || 360, a.height), free = { x: a.width - this.wide - EDGE * 2, y: a.height - tall - EDGE * 2 };
+    const at = (n, room) => EDGE + Math.max(0, Math.round(n * room));
+    this.at = { x: a.x + at({ left: 0, right: 1 }[h] ?? 0.5, free.x), y: a.y + at({ top: 0, bottom: 1 }[v] ?? (v ? 0.5 : 0), free.y) };
+    this.keep();
+  }
+
   nudge({ x = 0, y = 0 }) {
     this.at = { x: this.at.x + clamp(Number(x) || 0, -200, 200), y: this.at.y + clamp(Number(y) || 0, -200, 200) };
     this.keep();

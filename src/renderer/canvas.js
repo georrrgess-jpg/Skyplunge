@@ -63,8 +63,9 @@ function fit({ still = false } = {}) {
     x = clamp(geo.x + (geo.w - w) / 2, 10, W - w - 10);
     y = clamp(geo.y, room.top || 10, H - h - 10);
   } else {
-    x = L + (shown?.place === 'left' ? 28 : shown?.place === 'right' ? W - w - 28 : (W - w) / 2);
-    y = clamp(TOP + (H - TOP - h) * 0.42, TOP, H - h - more - 14);
+    const at = String(shown?.place || ''); // 'left', 'bottom right'
+    x = L + (/left/.test(at) ? 28 : /right/.test(at) ? W - w - 28 : (W - w) / 2);
+    y = clamp(/top/.test(at) ? TOP : /bottom/.test(at) ? H : TOP + (H - TOP - h) * 0.42, TOP, H - h - more - 14);
   }
   h = Math.min(h + more, H - y - 12); // on a small screen the picture gives way, not the buttons
   put({ x: Math.round(x), y: Math.round(y), w, h }, { still });

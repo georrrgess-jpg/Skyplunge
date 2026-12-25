@@ -56,7 +56,7 @@ function lay() {
   const W = innerWidth, H = innerHeight, foot = 62;
   if (!owned) {
     const s = Math.round(clamp(Math.min((H - bar - foot) * 0.93, W * 0.52), 300, 900) * clamp(want.zoom, 1, 1.12));
-    geo = { s, x: Math.round((geo.place === 'left' ? W * 0.3 : geo.place === 'right' ? W * 0.7 : W / 2) - s / 2), y: Math.round(bar + (H - bar - foot - s) * 0.6), place: geo.place };
+    geo = { s, x: Math.round((/left/.test(geo.place) ? W * 0.3 : /right/.test(geo.place) ? W * 0.7 : W / 2) - s / 2), y: Math.round(bar + (H - bar - foot - s) * (/top/.test(geo.place) ? 0 : /bottom/.test(geo.place) ? 1 : 0.6)), place: geo.place };
   }
   geo.x = clamp(geo.x, -geo.s * 0.3, W - geo.s * 0.7);
   geo.y = clamp(geo.y, 0, H - geo.s * 0.8);

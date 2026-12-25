@@ -1,0 +1,154 @@
+'use strict';
+// "Move the flashcards that are in the top right of monitor 1 to the middle of the screen and make them bigger":
+// what is meant, where it stands now, and what is to become of it. Only reads the words; ../parts/placing.js
+// knows what is there. Nothing in here is a guess: what does not fit from end to end is null and goes to others.
+const { monitorIn } = require('../desk/places');
+
+const POLITE = /^(?:(?:hey|hi|ok|okay|so|um+|uh+|and|now|then|actually|no|wait|bob|please|just|(?:can|could|would|will) you(?: please)?|i want you to|i'd like you to|i need you to|go ahead and)\b[\s,]*)+/i;
+const tidy = (s) => String(s || '').replace(/[‘’]/g, "'").replace(/[“”"]/g, '').replace(/[.!?\s]+$/, '').replace(/\s+/g, ' ').trim().replace(POLITE, '').replace(/[\s,]+(?:please|bob|thanks|thank you|for me|now)$/i, '');
+
+const V = '(top|upper|bottom|lower|middle|cent(?:er|re))', H = '(left|right|middle|cent(?:er|re))(?:[- ]hand)?';
+const END = '(?: side| corner| edge| part| area| half| portion| section)?', FAR = '(?:(?:very|far|exact|dead|absolute|true|whole) )?';
+const mid = (s) => /^(?:mid|cent)/i.test(s || ''), up = (s) => (/^(?:top|upper)/i.test(s) ? 'top' : /^(?:bottom|lower)/i.test(s) ? 'bottom' : mid(s) ? 'middle' : '');
+const across = (s) => (mid(s) ? 'middle' : s.toLowerCase());
+const SPOTS = [
+  [new RegExp(`^${FAR}${V}[- ]?${H}${END}$`, 'i'), (m) => ({ v: up(m[1]), h: across(m[2]) })],
+  [new RegExp(`^${FAR}(left|right)(?:[- ]hand)?[- ]${V}${END}$`, 'i'), (m) => ({ v: up(m[2]), h: across(m[1]) })],
+  [new RegExp(`^${FAR}(?:middle|cent(?:er|re))$`, 'i'), () => ({ v: 'middle', h: 'middle' })],
+  [new RegExp(`^${FAR}(left|right)(?:[- ]hand)?${END}$`, 'i'), (m) => ({ v: '', h: across(m[1]) })],
+  [new RegExp(`^${FAR}(top|bottom)${END}$`, 'i'), (m) => ({ v: up(m[1]), h: '' })],
+];
+const SAME = /^(?:(?:the|my|this|that|its|same) )*(?:screen|monitor|display|desktop)$/i;
+
+/** "the top right of monitor 1", "my other monitor", "the center" @returns { v, h, on: a monitor for monitors.js or null } or null */
+function placeIn(said, names = []) {
+  const s = said.trim().replace(/^(?:over|right|back|up|down|all the way|just) (?=\S)/i, '');
+  const spot = (t) => {
+    t = t.trim().replace(/^(?:the|my|a) /i, '');
+    for (const [re, make] of SPOTS) {
+      const m = re.exec(t);
+      if (m) return make(m);
+    }
+    return null;
+  };
+  const alone = spot(s);
+  if (alone) return { ...alone, on: null };
+  if (SAME.test(s)) return null; // "on the screen" is no place
+  const whole = monitorIn(s, names);
+  if (whole) return { v: '', h: '', on: whole };
+  for (const m of s.matchAll(/ (?:of|on|in|at|onto|for) /gi)) {
+    const at = spot(s.slice(0, m.index)), rest = s.slice(m.index + m[0].length);
+    const on = at && (SAME.test(rest) ? null : monitorIn(rest, names));
+    if (at && (on || SAME.test(rest))) return { ...at, on };
+  }
+  // "monitor 2 in the top left", "my other screen's top right"
+  for (const m of s.matchAll(/(?:,? (?:in|at|on|to) |'s )/gi)) {
+    const on = monitorIn(s.slice(0, m.index), names), at = on && spot(s.slice(m.index + m[0].length));
+    if (at) return { ...at, on };
+  }
+  return null;
+}
+
+const MADE = /[ ,]+(?:(?:that|which) )?(?:you(?:'ve| have)? (?:just |already )?(?:made|created|built|put (?:up|there|on)|set|added|opened|showed|drew|gave me|started|pulled up|brought up)(?: (?:for me|me|earlier|before|just now|there|up))?|i(?:'ve| have)? (?:just )?(?:asked (?:you )?for|made|set|opened))(?= |$)/i;
+const ON_IT = /[ ,]+(?:(?:that|which)(?:'s| is| are|'re) )?(?:(?:currently|now|right now|still) )?(?:on|open on|up on|showing on) (?:the|my) (?:screen|desktop|display)$/i;
+const THERE = /[ ,]+(?:(?:(?:that|which)(?:'s|'re| is| are)|(?:that|which)) )?(?:(?:currently|now|right now|sitting|located|placed|standing|showing|up|over|there|open) )*(?:in|on|at|from|to|near|by) /gi;
+
+/** "the flashcards that are in the top right of monitor 1" @returns { name, from, made } */
+function thingIn(said, names = []) {
+  let s = said.trim(), made = false;
+  const strip = () => {
+    const was = s;
+    s = s.replace(ON_IT, '').replace(MADE, () => ((made = true), ''));
+    return s !== was;
+  };
+  while (strip());
+  for (const m of s.matchAll(THERE)) {
+    const from = placeIn(s.slice(m.index + m[0].length), names);
+    if (!from) continue;
+    s = s.slice(0, m.index);
+    while (strip());
+    return { name: s.trim(), from, made };
+  }
+  // "the top right timer", "the timer on the left"
+  const front = new RegExp(`^(?:the |my |that )?(${V}[- ]${H}|left|right|top|bottom)(?:[- ]hand)?(?: corner)? (?=\\S)(.+)$`, 'i').exec(s), from = front && placeIn(front[1], names);
+  return from ? { name: front.at(-1), from, made } : { name: s, from: null, made };
+}
+
+const MOVE = /^(?:move|put|drag|place|bring|send|shift|slide|stick|pin|take|get|relocate|reposition|push|pull|throw|have|set|i want|i need|i'd like) (.+)$/i;
+const MUCH = '(?:(?:a )?(?:little|bit|lot|tad|touch|little bit|tiny bit)|much|even|way|somewhat|slightly|twice as|double)';
+const MORE = `(?:${MUCH} )*`;
+const SIZES = [
+  [`${MORE}(?:bigger|larger|wider|taller|big enough to read|easier to (?:see|read))`, 1], [`${MORE}(?:smaller|tinier|narrower|shorter)`, -1],
+  ['(?:really |very |super |extra )?(?:huge|giant|enormous|massive)|(?:really|very|super|extra) (?:big|large)|as (?:big|large) as (?:possible|you can|it gets)', 'xl'], ['big|large', 'l'], ['small|little', 's'], ['tiny|(?:really|very|super) small', 's'],
+  ['(?:(?:the|its) )?(?:normal|usual|regular|original|default|medium)(?: sized?)?(?: again)?', 'm'],
+];
+const sizeIn = (s) => SIZES.find(([re]) => new RegExp(`^(?:${re})$`, 'i').test(s.trim()))?.[1];
+const strong = (s) => (/\b(?:much|a lot|lot|way|twice|double)\b/i.test(s) ? 2 : 1);
+
+/** One wish of the sentence. @returns { said: the words for the thing, to } | { said, size } | null */
+function wish(clause, names) {
+  const s = clause.trim();
+  let m = /^(?:make|get|turn|have|set|i (?:want|need)|i'd like) (.+)$/i.exec(s);
+  if (m) {
+    const words = m[1].split(' ');
+    for (let i = 0; i < words.length; i++) {
+      const size = sizeIn(words.slice(i).join(' '));
+      if (size !== undefined) return { said: words.slice(0, i).join(' ').replace(/ (?:to be|be|look)$/i, ''), size: typeof size === 'number' ? size * strong(words.slice(i).join(' ')) : size };
+    }
+  }
+  m = /^(enlarge|grow|blow up|scale up|increase the size of|zoom in on|shrink|scale down|reduce(?: the size of)?|decrease the size of) (.+)$/i.exec(s) || ((m = /^(blow|scale) (.+?) (up|down)$/i.exec(s)) && [m[0], `${m[1]} ${m[3]}`, m[2]]);
+  if (m) return { said: m[2].replace(new RegExp(` ${MUCH}$`, 'i'), ''), size: /^(?:shrink|scale down|reduce|decrease)/i.test(m[1]) ? -1 : 1 };
+  m = /^(.+?)(?: is| are|'s|'re| looks?) (?:(?:a (?:bit|little)|way|much|far) )?too (small|tiny|little|big|large|huge)(?: to (?:see|read))?$/i.exec(s);
+  if (m) return { said: m[1], size: /^(?:s|t|l(?!a))/i.test(m[2]) ? 1 : -1 };
+  const size = sizeIn(s);
+  if (size !== undefined) return { said: '', size };
+  m = /^cent(?:er|re) (.+)$/i.exec(s);
+  if (m) {
+    const on = / on (.+)$/i.exec(m[1]), to = on && (SAME.test(on[1]) ? { on: null } : placeIn(on[1], names));
+    return { said: on && to ? m[1].slice(0, on.index) : m[1], to: { v: 'middle', h: 'middle', on: to?.on || null } };
+  }
+  m = MOVE.exec(s);
+  if (!m) return null;
+  // The first cut where the rest is a place, but "the timer on the right side of the screen to the left side" is cut at "to".
+  let first = null;
+  for (const c of m[1].matchAll(/ (?:(?:over|back|up|down|all the way|out|away) )*(?:to|in|into|in to|on|onto|on to|at|towards?|toward|near|by) /gi)) {
+    const to = placeIn(m[1].slice(c.index + c[0].length), names);
+    if (!to) continue;
+    const said = m[1].slice(0, c.index), cut = { said, to };
+    if (!first) first = cut;
+    else if (/ (?:to|into|on ?to|towards?) $/i.test(c[0]) && thingIn(said, names).from) return cut;
+  }
+  if (first) return first;
+  const over = /^(.+?) (?:over |all the way |further )?(?:to the )?(left|right|up|down)(?: a (?:bit|little))?$/i.exec(m[1]);
+  return over && /^(?:it|them|that|this|the|my|your)\b/i.test(over[1]) ? { said: over[1], to: { v: { up: 'top', down: 'bottom' }[over[2].toLowerCase()] || '', h: /left|right/i.test(over[2]) ? over[2].toLowerCase() : '', on: null } } : null;
+}
+
+const IT = /^(?:it|them|that|this|those|these|that one|this one|the same|'em)$/i;
+const NEXT = /(?:,? (?:and(?: then| also)?|then|also|but)|[,.?!;]) (?=(?:(?:and|then|please|also|just|(?:can|could|would|will) you(?: please)?) )*(?:make|move|put|bring|send|drag|place|shift|slide|get|set|center|centre|enlarge|grow|shrink|blow|scale|(?:a (?:bit|little|lot) |much |even )?(?:bigger|larger|smaller))\b)/i;
+
+/**
+ * @param names those that they gave their monitors
+ * @returns { name: 'the flashcards' or '' for "it", from: where it stands or null, made: "that you made", to: { v, h, on } or null, size: 1, -1, 2, 'l' ... or null } or null
+ */
+function understand(raw, { names = [] } = {}) {
+  const text = tidy(raw);
+  if (!text || text.length > 260) return null;
+  const clauses = text.split(NEXT).map(tidy);
+  // "Grab the timer and move it", "see the cards in the top right? Move them", "the cards on the left, make them bigger"
+  const named = clauses.length > 1 && /^(?:(?:take|grab|get|pick(?: up)?|find|(?:do )?(?:you )?see|look at) )?((?:the|my|that|those|these|your|this) .+)$/i.exec(clauses[0]);
+  const wishes = clauses.map((c, i) => wish(c, names) || (!i && named ? { said: named[1] } : null));
+  if (!wishes.length || wishes.length > 3 || wishes.some((w) => !w)) return null;
+  const out = { name: '', from: null, made: false, to: null, size: null };
+  for (const [i, w] of wishes.entries()) {
+    const said = w.said.trim(), it = !said || IT.test(said);
+    if (!it && i) return null; // a second thing: two requests
+    if (!it) Object.assign(out, thingIn(said, names));
+    if (!i && !said) return null; // "bigger" alone may be about anything
+    if (w.to) out.to = { ...(out.to || {}), ...w.to, ...(!w.to.on && out.to?.on ? { on: out.to.on } : {}) };
+    if (w.size !== undefined) out.size = w.size;
+  }
+  if (IT.test(out.name)) out.name = '';
+  return (out.to || out.size !== null) && out.name.split(' ').length <= 12 ? out : null;
+}
+
+module.exports = { understand, placeIn, thingIn, sizeIn, strong };

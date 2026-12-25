@@ -66,8 +66,11 @@ const tokens = (s) => (String(s).toLowerCase().match(/[\p{L}\p{N}]+/gu) || []).f
 const KIND_WORDS = [
   ['list', /\b(?:checklist|check list|list|lists|checklists)\b/], ['stopwatch', /\bstop ?-?watch\b/], ['focus', /\b(?:focus|pomodoro)\b/], ['timer', /\btimers?\b/], ['countdown', /\bcount ?down\b/], ['note', /\b(?:notes?|sticky|stickies)\b/],
   ['habits', /\bhabits?\b/], ['counter', /\b(?:counter|tally|tracker|score ?(?:board|keeper|card))\b/], ['clock', /\b(?:clocks?|world clock)\b/], ['day', /\b(?:agenda|day)\b/], ['score', /\bscores?\b/], ['music', /\b(?:music|now playing|player)\b/], ['pick', /\b(?:dice|coin|decider|wheel)\b/],
+  ['cards', /\b(?:(?:flash|study|cue|index|revision) ?-?cards?|deck(?: of cards)?)\b/], ['progress', /\bprogress(?: bar)?\b/], ['weather', /\b(?:weather|forecast)\b/], ['table', /\b(?:time ?table|table)\b/],
   ['clips', /\b(?:clipboard(?: (?:shelf|history))?|copied things)\b/], ['convert', /\b(?:(?:unit|currency) )?converter\b/], ['month', /\b(?:month )?calendar\b/], ['pc', /\b(?:pc|computer|system) (?:status|monitor|widget|card)\b/],
 ];
+/** Kinds that nobody has in a program of theirs by the same word, so the only one up is meant even with a word that is not in its title. */
+const PLAIN = new Set(['timer', 'cards', 'stopwatch', 'focus', 'countdown', 'counter', 'weather', 'clock', 'convert', 'progress']);
 const kindIn = (s) => KIND_WORDS.find(([, re]) => re.test(s))?.[0] || '';
 
 /**
@@ -93,6 +96,17 @@ function refer(said, c, { put = false, kinds = null } = {}) {
   // A bare word needs the kind beside it or to be the whole name: "close groceries".
   const sure = kind ? hits : hits.filter((w) => tokens(w.title).length === want.length);
   return sure.length === 1 ? [sure[0].id] : sure.some((w) => w.id === last?.id) ? [last.id] : null;
+}
+
+/** All that "the timer" or "the biology flashcards" may stand for, for those who can ask which one. @returns ids */
+function named(said, c) {
+  const r = strip(said.toLowerCase()), one = refer(said, c);
+  if (one?.length === 1) return one;
+  const kind = kindIn(r);
+  if (!kind) return [];
+  const all = c.shown.filter((w) => w.kind === kind), want = tokens(r.replace(KIND_WORDS.find(([k]) => k === kind)[1], ' ').replace(/\b(?:about|on|with|called|named|for)\b/g, ' '));
+  const hits = all.filter((w) => want.every((t) => tokens(w.title).includes(t)));
+  return (hits.length ? hits : all.length === 1 && PLAIN.has(kind) ? all : []).map((w) => w.id);
 }
 
 /** The entries of the lists on the screen that a few words name. @returns { id, items } or null */
@@ -593,10 +607,10 @@ function screens(text, c) {
     if (ids.every((id) => c.items.find((w) => w.id === id)?.kind === 'timer')) return null;
     return { act: /^(?:delete|remove|get rid)/i.test(text) ? 'remove' : 'close', ids, care: ids.length > 1 ? care.certain : care.soon };
   }
-  m = /^(?:show(?: me)?|open|bring (?:up|back)|pull up|where(?:'s| is)|get) (?:back )?(?:the |my |our )?(.+?)(?: again| back)?(?: on (?:the|my) screen)?$/i.exec(text);
+  m = /^(?:show(?: me)?|open|bring(?: up| back)?|pull up|where(?:'s| is| are|'re)|get|put) (?:back )?(?:the |my |our |those |that )?(.+?)(?: again| back)?(?: up)?(?: on (?:the|my) screen)?$/i.exec(text);
   if (m) {
     const ids = refer(m[1], { ...c }, { put: true });
-    if (ids?.length === 1 && kindIn(m[1].toLowerCase()) && !/^(?:timers?|score|music|day|agenda|calendar)$/i.test(m[1])) return { act: 'show', ids };
+    if (ids?.length === 1 && (!/^(?:bring|get|put) /i.test(text) || /^\S+ (?:up|back)\b|\b(?:back|again|up)\b/i.test(text)) && kindIn(m[1].toLowerCase()) && !/^(?:timers?|score|music|day|agenda|calendar)$/i.test(m[1])) return { act: 'show', ids };
   }
   m = /^(?:fold|collapse|shrink|minimi[sz]e|roll up) (.+)$/i.exec(text) || /^(?:unfold|expand|roll out) (.+)$/i.exec(text);
   if (m) {
@@ -617,4 +631,4 @@ function answers(raw) {
   return list.length && list.every((t) => t.split(' ').length < 12) ? list : null;
 }
 
-module.exports = { understand, answers, refer, entry, things, mentions, tokens, FRESH_MS };
+module.exports = { understand, answers, refer, named, entry, things, mentions, tokens, FRESH_MS };

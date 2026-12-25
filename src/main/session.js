@@ -382,6 +382,7 @@ class Session extends EventEmitter {
     const two = alarms(text);
     if (two?.every((p) => this.knows(p))) return { text, parts: two };
     const ways = pieces(text);
+    if (ways.length && this.skillFor(text)?.all) return null; // "move it to the left and make it bigger" is one wish, and is taken back as one
     if (!ways.length || this.understand(text).complete) return null;
     const known = (p) => this.knows(p, true), here = (p) => this.understand(p).complete;
     return halves(text, ways, { known, here, alone: (p) => this.knows(p), taken: () => this.knows(text) });

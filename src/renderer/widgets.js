@@ -149,7 +149,8 @@ function stand(card, x, y) {
 }
 
 /** A free spot: along the right edge from the top, then the next column. @param corner where to begin, "bottom left" */
-function free(card, corner = 'top right') {
+function free(card, corner) {
+  corner ||= 'top right';
   const { width, height } = size(card.el), all = others(card).concat(bar());
   const [v, side] = corner.split(' ');
   // Columns: from the edge inwards, each right beside what is there already.
@@ -223,6 +224,7 @@ function place(card) {
     const x = p.h === 'r' ? innerWidth - p.x - width : p.x, y = p.v === 'b' ? innerHeight - p.y - height : p.y;
     stand(card, Math.max(4, Math.min(innerWidth - Math.min(width, innerWidth) - 4, x)), Math.max(4, Math.min(innerHeight - Math.min(height, innerHeight) - 4, y)));
     card.auto = !!p.auto;
+    if (!p.auto) card.corner = ''; // put there by hand: the same corner once more is a move again
     // Something else has taken its place while it was away, or it grew: the closest free one will do.
     if (!card.placed && !card.w.folded && !p.loose) {
       const open = clear(box(card), others(card), space());
@@ -249,7 +251,7 @@ function makeRoom(card) {
 let told = '';
 /** Tells the main process which parts of the window are real. */
 function report() {
-  const rects = [...cards.values()].filter((c) => c.placed && !c.gone).map(box);
+  const rects = [...cards.values()].filter((c) => c.placed && !c.gone).map((c) => ({ id: c.w.id, ...box(c) }));
   if (back.classList.contains('up')) rects.push((({ x, y, width, height }) => ({ x, y, width, height }))(back.getBoundingClientRect()));
   const now = JSON.stringify(rects);
   if (now !== told) send('rects', { rects: JSON.parse((told = now)) });

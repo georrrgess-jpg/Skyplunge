@@ -101,6 +101,23 @@ module.exports = async ({ app, socket, talk, wake, parts, input, eyes, settings,
     check('it is moved by its head', await until(() => JSON.stringify(list.place) !== was), JSON.stringify(list.place));
     await go(300, 500);
 
+    // By voice, however it is described: to a place, in another size, and by where it stands now.
+    const lies = () => page(`(() => { const r = [...document.querySelectorAll('.w')].find((e) => e.getAttribute('aria-label') === 'Shopping list').getBoundingClientRect(); return [(r.x + r.width / 2) / innerWidth, (r.y + r.height / 2) / innerHeight, r.width]; })()`);
+    const near = async (x, y) => ((at) => Math.abs(at[0] - x) < 0.2 && Math.abs(at[1] - y) < 0.24)(await lies()), wide = (await lies())[2];
+    await say('Move the shopping list to the bottom left');
+    check('it goes to the corner it is told', await until(() => near(0.12, 0.8)), JSON.stringify(await lies()));
+    await sleep(400);
+    await say('Move the list that is in the bottom left of monitor 1 to the middle of the screen and make it bigger');
+    check('...from where it stands to the middle, and larger', await until(async () => (await near(0.5, 0.5)) && (await lies())[2] > wide * 1.15), JSON.stringify(await lies()));
+    await sleep(400);
+    await say('Move it to the top left and make it smaller');
+    check('..."it" is the same one', await until(async () => (await near(0.12, 0.2)) && (await lies())[2] < wide * 1.1), JSON.stringify(await lies()));
+    check('...all without the model', asked === 0, asked);
+    await say('Open your study guide feature');
+    check('his own features open by their names', await until(() => windows().home?.isVisible() && !windows().home.isMinimized()) && asked === 0, asked);
+    windows().home?.minimize();
+    await sleep(400);
+
     // Bob's own picture, with it and without its protection.
     const b = eyes.current().bounds, card = await page(`(() => { const r = [...document.querySelectorAll('.w')].find((e) => e.getAttribute('aria-label') === 'Shopping list').getBoundingClientRect(); return [r.x + 80, r.y + r.height - 20]; })()`), at = win.getBounds();
     const spot = async () => {

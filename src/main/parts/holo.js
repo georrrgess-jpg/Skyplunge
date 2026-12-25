@@ -33,7 +33,8 @@ module.exports = (ctx) => {
   const jobs = new Map();
 
   // ------------------------------------------------------------- the window ---
-  const area = () => eyes.current().workArea;
+  let there = null; // the monitor they have moved it to
+  const area = () => ((there && screen.getAllDisplays().find((d) => d.id === there)) || eyes.current()).workArea;
   ctx.reach?.add({ name: 'the hologram', level: 1, win: () => win, shown: () => !!item, away: () => close() });
   function open() {
     clearTimeout(idle);
@@ -94,7 +95,20 @@ module.exports = (ctx) => {
     ctx.windows().island?.moveTop?.();
     watch ||= setInterval(track, 50);
   }
+  /** To a place on this monitor or another one. */
+  function to({ v = '', h = '', d = null }) {
+    if (!item) return false;
+    if (d && win && !win.isDestroyed()) (there = d.id), win.setBounds(d.workArea);
+    if (v || h) act({ act: 'place', value: `${v || 'middle'} ${h || 'middle'}` });
+    return true;
+  }
+  function where() {
+    if (!win || win.isDestroyed()) return null;
+    const b = win.getBounds(), r = rects[0], d = screen.getDisplayNearestPoint({ x: b.x + b.width / 2, y: b.y + b.height / 2 });
+    return { x: r ? (r.x + r.w / 2) / b.width : 0.5, y: r ? (r.y + r.h / 2) / b.height : 0.5, on: d?.id };
+  }
   function vanish() {
+    there = null;
     clearInterval(watch);
     watch = null;
     over = holding = false;
@@ -450,7 +464,7 @@ module.exports = (ctx) => {
   /** What the model is told when a conversation starts afresh */
   const about = () => (item ? `Floating over the screen, not in the screenshot: your hologram "${item.title}" with ${item.parts.filter((p) => !p.quiet).map((p) => p.name).slice(0, 24).join(', ')}.${picked ? ` They have picked ${picked.name}.` : at() ? ` You are explaining ${at().name} right now.` : ''}` : '');
   agent.lore?.push(({ texts, fresh }) => (item && (fresh || attention().near || /\b(?:hologram|3-?d|model)\b/i.test(texts.join(' '))) ? about() : ''));
-  const api = { show, start, add, finish, writing: () => !!draft, current: () => item, state: () => ({ ...state, picked: (picked || at())?.name || null, touring: !!going }), close, act, tour, save, known, attention, opens, names: Object.keys(MODELS) };
+  const api = { to, where, show, start, add, finish, writing: () => !!draft, current: () => item, state: () => ({ ...state, picked: (picked || at())?.name || null, touring: !!going }), close, act, tour, save, known, attention, opens, names: Object.keys(MODELS) };
   agent.holo = api;
   return api;
 };

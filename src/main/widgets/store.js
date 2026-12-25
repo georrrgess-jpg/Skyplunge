@@ -89,6 +89,7 @@ function placed(p) {
   return { screen: p.screen || null, h: p.h === 'r' ? 'r' : 'l', x: Math.round(p.x), v: p.v === 'b' ? 'b' : 't', y: Math.round(p.y), ...(p.auto ? { auto: true } : {}), ...(p.loose ? { loose: true } : {}) };
 }
 
+const SCALE = { s: 0.84, m: 1, l: 1.24, xl: 1.55 }; // as in widgets.css
 /** The size they pulled it to, or null for the usual one. */
 const fitted = (f) => (f?.scale > 0 ? { scale: num(f.scale, 0.7, 2.6, 1) } : f?.width > 0 ? { width: Math.round(num(f.width, 200, 900)), ...(f.height > 0 ? { height: Math.round(num(f.height, 100, 1200)) } : {}) } : null);
 const elsewhere = (a) => Object.fromEntries(Object.entries(a || {}).map(([k, p]) => [k.slice(0, 40), placed(p)]).filter(([, p]) => p).slice(-6));
@@ -169,6 +170,17 @@ class Store extends EventEmitter {
     Object.assign(w, next, { used: this.now() });
     this.changed();
     return w;
+  }
+
+  /** One size up or down from what it is now, also when it was pulled to a size of its own. @param by 1, 2, -1 or one of the sizes by name */
+  grow(id, by) {
+    const w = this.get(id);
+    if (!w) return null;
+    if (typeof by !== 'number') return this.edit(id, { look: { size: by } });
+    const wide = w.fit?.width ? w.fit : null, now = w.fit?.scale || SCALE[w.look.size] || 1, to = num(now * 1.26 ** by, 0.7, 2.6, 1);
+    const named = Object.keys(SCALE).find((s) => Math.abs(SCALE[s] / to - 1) < 0.07);
+    if (named) return this.edit(id, { look: { size: named }, fit: wide });
+    return wide ? this.edit(id, { look: { size: by > 0 ? 'xl' : 's' }, fit: wide }) : this.edit(id, { fit: { scale: Math.round(to * 100) / 100 } });
   }
 
   /** Off for good, though for a while it can be brought back. */
