@@ -21,6 +21,7 @@ module.exports = [
   ['a tab, a tick, a button', [S('Settings'), C('Privacy', TAB), C('Send usage data', 50002, { on: true }), C('OK')], ['Open the tab “Privacy”', 'Untick “Send usage data”', 'Click “OK”']],
   ['the start menu', [K('win'), S('Search', 'searchhost'), X('calculator', 'Search box'), K('enter'), S('Calculator', 'calc'), C('Seven')], ['Press the Windows key, type “calculator” and press Enter', 'Click “Seven”']],
   ['a file name in a dialog', [S('Save as'), C('File name:', DROP), X('Spring', 'File name:'), C('Save')], ['Type “Spring” into “File name” and click “Save”']],
+  ['a file name in a dialog, Save pressed twice', [S('Save as'), C('File name:', EDIT), X('report', 'File name:'), C('Save'), C('Save')], ['Type “report” into “File name” and click “Save”']],
   ['a sheet', [S('Budget - Excel', 'excel'), C('B2', 50029), X('1200'), K('enter'), X('950'), K('enter')], ['Click “B2”', 'Type “1200” and press Enter', 'Type “950” and press Enter']],
   ['a sign without a name', [S('Photos'), C('\uE74D'), C('Delete')], ['Click here', 'Click “Delete”']],
   ['what they said on the way', [S('Bank', 'chrome'), { k: 'hint', text: 'pick the right month' }, C('Month', DROP), { k: 'hint', text: 'always the last one' }, C('November', ITEM)], ['Choose “November” under “Month”']],
