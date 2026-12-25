@@ -23,6 +23,8 @@ const PAGE_FIRST = 'Open “Study coach” in my window to add notes, or copy a 
 // How an order or a question begins. An answer that is right comes first, so "open circuit" is still one.
 const POLITE = `(?:(?:hey|ok|okay|so|now|please|and|also|quickly|can you|could you|would you|will you|let[’']?s|how about you|i (?:want|need) you to|i(?:[’']d| would) like (?:you )?to|help me(?: to)?) )*`;
 const ORDER = new RegExp(`^${POLITE}(?:bob\\b|(?:open|close|play|pause|turn|set|write|send|type|click|press|search|google|find|show|tell|give|explain|translate|summari[sz]e|remind|call|text|email|message|start|launch|switch|mute|delete|move|rename|draw|paint|graph|make|create|code|build|put|read|scroll|save|copy|paste|add|cancel|go to|order|buy|book|schedule|clean|organi[sz]e|sort|fix|check|do my|let me know|watch|look (?:up|at))\\b(?= .))`, 'i');
+const THANKS = /^(?:(?:ok(?:ay)?|great|cool|nice)[ ,]+)*(?:thanks|thank you|cheers)(?: (?:a lot|so much|very much|bob))*[.!\s]*$/i; // one that is right has been taken as the answer before
+const MAYBE = /^(?:um+[ ,]+|uh+[ ,]+|hmm+[ ,]+)*(?:is|was) (?:it|that)(?: maybe| perhaps)? (?:the|an?) [\p{L}\d' -]{2,40}[?\s]*$/iu; // "is it the nucleus?", with some doubt
 const ASKS = /\?\s*$|^(?:and |but |so )?(?:what|who|whose|when|where|how|which|why|is|are|do|does|did|can|could|will|would|should|any idea|i wonder)(?:[’']s|[’']re)?\b|^(?:good ?night|goodbye|bye|time for bed)\b/i;
 const HELD = /^(?:(?:my |study |class |all )*(?:notes?|cards?|flash ?cards?|decks?|documents?|files?|summary))$/i; // a name that names nothing
 
@@ -188,7 +190,8 @@ module.exports = (ctx) => {
   /** Whether it is plainly for somebody else: an order, a question to Bob, or what another part of him understands. */
   function forOthers(text) {
     if (ORDER.test(text.trim()) || plan(text, talk.env).steps.length) return true;
-    if (ASKS.test(text.trim())) return true;
+    if (THANKS.test(text.trim())) return true;
+    if (ASKS.test(text.trim()) && !MAYBE.test(text.trim())) return true;
     if (text.trim().split(/\s+/).length < 3) return false;
     return talk.skills.some((s) => {
       try {
