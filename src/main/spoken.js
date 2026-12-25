@@ -3,6 +3,8 @@
 // quarters, a file by its name, an address by its site. Code, tables and the end of a long list are for the
 // eyes, so they are only mentioned. On the screen everything stays as it was written.
 
+const { later } = require('./later');
+
 const MOST_ITEMS = 4; // of a list; of a longer one he reads fewer and says how many are left
 const READ_ITEMS = 3;
 const LONGEST = 700;
@@ -162,19 +164,19 @@ const words = (t) =>
     .replace(/\s*(?:→|->|=>|›|»)\s*/g, ', then ')
     .replace(/\s+&\s+/g, ' and ');
 
-const DAY_FIRST = (() => {
+const theirDay = later(() => {
   try {
     return new Intl.DateTimeFormat().formatToParts(new Date(2026, 11, 25)).find((p) => ['day', 'month'].includes(p.type))?.type === 'day';
   } catch {
     return false;
   }
-})();
+});
 
 /** "17 × 23 = 391": in a sum a dash is a minus, and a cross no measure. */
 const summed = (t) => t.replace(/\d[\d.,]*(?:\s*[-−–+×x*÷/]\s*\d[\d.,]*)+(?=\s*=)/g, (sum) => sum.replace(/\s*[-−–]\s*/g, ' minus ').replace(/\s*[×x*]\s*/g, ' times ').replace(/\s*[÷/]\s*/g, ' divided by '));
 
 /** @returns what a voice is to say for this text */
-function aloud(text, { dayFirst = DAY_FIRST } = {}) {
+function aloud(text, { dayFirst = theirDay() } = {}) {
   let t = String(text);
   // Short code is part of a sentence. A whole command is not.
   t = forTheEyes(t).replace(/`([^`\n]+)`/g, (_, code) => (code.length > 28 || /[;{}()[\]|<>$=]|--?\w.*\s-/.test(code) ? 'the command on your screen' : code.replace(/(^|\s)--?(?=\w)/g, '$1'))).replace(/<\/?[a-z][a-z0-9]*(?: [^<>]*)?>/gi, ' ');

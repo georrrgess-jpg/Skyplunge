@@ -2,6 +2,7 @@
 // People rarely ask in the words of the paper. Each line holds words that stand for
 // the same thing in everyday documents.
 const { stem } = require('../memory/words');
+const { later } = require('../later');
 
 const LINES = `
 landlord landlady lessor owner proprietor
@@ -324,19 +325,23 @@ vegetable vegetables
 salt pepper
 minute minutes
 company business organisation organization
-`.trim().split('\n').map((l) => l.trim().split(/\s+/));
+`;
 
-const kin = new Map(), written = new Map(); // the index has its own way of shortening words, so it is asked for them as they are written
-for (const line of LINES) {
-  for (const w of line) {
-    const s = stem(w);
-    written.has(s) || written.set(s, w);
-    kin.set(s, new Set([...(kin.get(s) || []), ...line.map(stem).filter((x) => x !== s)]));
+const words = later(() => {
+  const kin = new Map(), written = new Map(); // the index has its own way of shortening words, so it is asked for them as they are written
+  for (const line of LINES.trim().split('\n')) {
+    const said = line.trim().split(/\s+/), stems = said.map(stem);
+    stems.forEach((s, i) => {
+      written.has(s) || written.set(s, said[i]);
+      kin.has(s) || kin.set(s, new Set());
+      for (const x of stems) if (x !== s) kin.get(s).add(x);
+    });
   }
-}
+  return { kin, written };
+});
 
 /** Stems of words that may stand for this one. */
-const kinOf = (s) => [...(kin.get(s) || [])];
-const asWritten = (s) => written.get(s) || s;
+const kinOf = (s) => [...(words().kin.get(s) || [])];
+const asWritten = (s) => words().written.get(s) || s;
 
 module.exports = { kinOf, asWritten };
