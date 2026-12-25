@@ -172,6 +172,37 @@ test('a reminder never speaks into an open question, where an “okay” would b
   b.talk.stopEverything();
 });
 
+test('a small wish is done while a question is open, and the question stays', async (t) => {
+  const b = await bob(t);
+  await b.talk.start();
+  b.script.push({ text: 'confirm Delete the old drafts folder?\nkey f5\n' }, { text: 'done Deleted.\n' });
+  b.talk.submit('tidy up my drafts');
+  await until(() => b.agent.approval, 'the question');
+  const open = b.agent.approval, asked = b.requests.length;
+  for (const s of ['What time is it?', 'turn the volume down']) {
+    await b.talk.submit(s, { spoken: true, during: open });
+    assert.equal(b.agent.approval, open, `${s}: still open`);
+    assert.equal(b.talk.state, 'asking', s);
+  }
+  assert.equal(b.requests.length, asked, 'none of it went to the model');
+  assert.ok(b.captions.some((c) => /\d/.test(c)), 'the time was told');
+  assert.ok(!b.log.includes('key f5'), 'and nothing was taken for a yes');
+  // Something else was said in between, so a yes takes a second one.
+  await b.talk.submit('Yes.', { spoken: true, during: open });
+  assert.equal(b.agent.approval, open);
+  assert.equal(b.captions.at(-1), 'Just to be sure: was that for my question?');
+  await b.talk.submit('Yes.', { spoken: true, during: open });
+  assert.equal(b.agent.approval, null);
+  await until(() => b.log.includes('key f5'), 'what he had asked about');
+  b.talk.stopEverything();
+
+  const { beside } = require('../src/main/talk/beside');
+  for (const s of ['Set a timer for 5 minutes.', 'Bob, what’s the date today?', 'mute', 'start a ten minute timer', 'set the volume to 30 percent', 'how long is left on the timer?']) assert.ok(beside(s, 'Send it to Ana?'), s);
+  assert.ok(beside('Will it rain tomorrow?', 'Send it to Ana?', true));
+  // What may be a correction, or an answer, is for the job.
+  for (const [s, q, sky] of [['set a timer for 10 minutes', 'Set a timer for 5 minutes?'], ['turn the volume down', 'Play the video at full volume?'], ['what’s the weather in Rome', 'Send “The weather is nice”?', true], ['yes, and mute it', 'Send it?'], ['mute him', 'Send it?'], ['set a timer and send it', 'Send it?'], ['what about tomorrow', 'Send it?', true], ['send it at 5', 'Send it?'], ['set a timer', 'Send it?'], ['okay', 'Send it?'], ['no, what time is it there', 'Send it?']]) assert.ok(!beside(s, q, sky), s);
+});
+
 test('after two new wallpapers, the user’s own comes back', async (t) => {
   const b = await bob(t);
   const { studio } = b;

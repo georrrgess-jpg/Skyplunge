@@ -1,0 +1,23 @@
+'use strict';
+// Small wishes that have nothing to do with the question Bob waits for a yes to. They are done at once and the question
+// stays open. Only whole sentences of a few harmless kinds: everything else may be a correction, and goes to the job.
+
+const WHEN = '(?: (?:now|right now|today|please))*';
+const KINDS = [
+  // what it is about, so that a question about the same thing keeps its corrections, and how it is said
+  // A timer needs its length here, or he would ask for it while another question is open.
+  [/\b(?:time|clock|date|day)\b/i, `(?:what time is it|what(?:'s| is) the (?:time|date)|what(?:'s| is) today's date|what day is it|(?:do you )?(?:know|have) the time)${WHEN}`],
+  [/\b(?:timers?|minutes?|seconds?|hours?|alarm|remind\w*)\b/i, `(?:(?:set|start|make)(?: me)? (?:a |an |another )?(?:timer (?:for|of) [\\w -]{2,30}|[\\w-]+[ -](?:second|minute|hour)s? timer)|how (?:long|much time) (?:is |do i have )?left(?: on (?:the|my) timer)?)${WHEN}`],
+  [/\b(?:volume|sound|audio|music|song|video|mute\w*|loud\w*|quiet\w*)\b/i, `(?:(?:turn|put) (?:the |my )?(?:volume|sound) (?:up|down)(?: a (?:bit|little))?|turn (?:up|down) the (?:volume|sound)|(?:volume|sound) (?:up|down)|(?:set|turn|put) (?:the )?volume (?:up |down )?to \\d{1,3}(?: ?%| percent)?|(?:un)?mute(?: (?:the )?(?:sound|volume|pc|computer))?)${WHEN}`],
+].map(([about, said]) => [about, new RegExp(`^${said}$`, 'i')]);
+const SKY = /\b(?:weather|rain|snow|sun|temperature|forecast|umbrella|degrees|cold|hot|warm)(?:y|ing|er)?\b/i;
+
+/** @param sky whether it is a question about the weather @returns whether it can be done while `question` stays open */
+function beside(text, question, sky = false) {
+  const t = String(text).trim().replace(/[‘’]/g, "'").replace(/[.!?\s]+$/, '').replace(/^(?:(?:hey|bob|please|can you|could you|tell me)[ ,]+)+/i, '').replace(/[ ,]+bob$/i, '');
+  if (sky && SKY.test(t)) return t.length < 80 && !SKY.test(question);
+  const kind = KINDS.find(([, said]) => said.test(t));
+  return !!kind && !kind[0].test(question);
+}
+
+module.exports = { beside };

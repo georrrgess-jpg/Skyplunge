@@ -19,6 +19,7 @@ const { mend, plainly, madeUp, bare, script, alike } = require('./heard');
 const { chatter } = require('./chatter');
 const { labelOf, SITES } = require('./phrases');
 const { VERBS } = require('./asked');
+const { beside } = require('./talk/beside');
 const { begun: rightAtTheStart, noNoise } = require('./language');
 const system = require('./system');
 const { later } = require('./later');
@@ -426,6 +427,23 @@ class Session extends EventEmitter {
   /** Something was said or shown that nobody had asked for just then. */
   cameUp() {
     this.up = Date.now();
+  }
+
+  /**
+   * "What time is it?" while a question of his is open: done at once, and the question stays. What he says to it has
+   * come up in between, so a yes right after it is asked about once more, see doubt().
+   * @returns whether it was one of those and is done
+   */
+  async meanwhile(text, { spoken, turn }) {
+    const { approval } = this.agent;
+    if (!beside(text, approval.question, !!(this.weather && weatherQuestion(text, { forBob: true })))) return false;
+    this.request = (this.request || 0) + 1;
+    for (const skill of this.skillsFor(text, { wasAsked: false, spoken })) {
+      const told = await (async () => skill.run())().catch((e) => void console.error('In between:', e.message));
+      if (told && told !== true) this.say(text, told, { aside: true });
+      if (told) return true;
+    }
+    return !!(await this.quick(text, { spoken, aside: true })) || !!(await this.jobs.hear(text, { turn }));
   }
 
   /**
@@ -1011,7 +1029,7 @@ class Session extends EventEmitter {
       if ((a === 'yes' || THANKS.test(text.trim())) && this.doubt(text)) return;
       if (a === 'yes') return this.agent.answer(true);
       if (a === 'no') return this.agent.answer(false);
-      return this.agent.send(text);
+      return (await this.meanwhile(text, { spoken, turn })) || this.agent.send(text);
     }
     const gone = isStop(text) && this.letGo?.(text); // it was only about the timer they have just set
     if (gone) return this.say(text, gone);
