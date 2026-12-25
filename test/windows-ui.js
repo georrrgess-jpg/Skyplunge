@@ -79,7 +79,7 @@ module.exports = async ({ app, settings, input, socket, agent, talk, wake, setTy
     await sleep(1500);
     const turns = await own(`(async () => {
       const got = [], rest = (ms) => new Promise((r) => setTimeout(r, ms));
-      for (const round of [1, 2]) for (const b of document.querySelectorAll('#nav button[data-page]:not([data-page=tasks]), #pins button')) {
+      for (const round of [1, 2]) for (const b of document.querySelectorAll('#nav button[data-page]:not([data-page=tasks]), #pins button[data-page]')) {
         const from = performance.now();
         let last = from, worst = 0, swapped = 0;
         b.click();
