@@ -641,7 +641,7 @@ function manage(text, c) {
   }
 
   // --- gone
-  m = new RegExp(`^(?:delete|remove|cancel|erase|get rid of|drop|scrap|trash|take|cross|clear|kill|strike) (.+?)(${FROM_LIST})?$`, 'i').exec(t);
+  m = new RegExp(`^(?:delete|remove|cancel|erase|get rid of|drop|scrap|trash|take|cross|clear|kill|strike|never ?mind(?: about)?(?= .*\\b(?:timer|reminder|alarm)$)) (.+?)(${FROM_LIST})?$`, 'i').exec(t);
   if (m && /^(?:everything|all|anything).* (?:over ?due|late|past due)$/i.test(m[1]) && !c.list.overdue().length) return { act: 'overdue', care: care.now };
   if (m && (m[2] || !/^(?:take|cross|strike)/i.test(t))) return act('remove', m[1], {}, m[2] ? 'named' : 'strict');
 
@@ -706,7 +706,7 @@ function panel(text, c) {
   if (/^(?:pin|keep) (?:(?:the|my|your) )?(?:tasks?|to-?dos?|task list|to-?do list|reminders)(?: (?:panel|list|window))?(?: open| there| on (?:the|my) screen)?$/.test(t)) return { act: 'pin', on: true, care: care.now };
   if (/^unpin (?:(?:the|my|your) )?(?:tasks?|to-?dos?|task list|to-?do list)(?: (?:panel|list|window))?$/.test(t)) return { act: 'pin', on: false, care: care.now };
   // Nothing is running, and saying so takes no model and no look at the screen.
-  if (!c.busy && !c.list.open().some((x) => kindOf(x) === 'timer') && !c.ringing.length && (/^(?:cancel|stop|pause|end|kill|turn off|switch off|resume|unpause|restart|reset|delete|remove) (?:the|my|that) timer$/.test(t) || /^(?:how much longer(?: (?:is )?left)?(?: (?:on|for) (?:the|my) timer)?|how (?:much time|long|much|many minutes)(?: is| do i have| have i got|'s)?(?: left| remaining| to go)? (?:(?:left|remaining) )?(?:on|in|for) (?:the|my) timer|how long (?:till|until|before) (?:the|my) timer (?:goes off|ends|is (?:up|done))|is (?:the|my) timer (?:still )?(?:running|on|going)(?: still)?|(?:check|how's) (?:the|my) timer)$/.test(t))) return { act: 'noTimer', care: care.now };
+  if (!c.busy && !c.list.open().some((x) => kindOf(x) === 'timer') && !c.ringing.length && (/^(?:cancel|stop|pause|end|kill|turn off|switch off|resume|unpause|restart|reset|delete|remove|never ?mind) (?:the|my|that) timer$/.test(t) || /^(?:how much longer(?: (?:is )?left)?(?: (?:on|for) (?:the|my) timer)?|how (?:much time|long|much|many minutes)(?: is| do i have| have i got|'s)?(?: left| remaining| to go)? (?:(?:left|remaining) )?(?:on|in|for) (?:the|my) timer|how long (?:till|until|before) (?:the|my) timer (?:goes off|ends|is (?:up|done))|is (?:the|my) timer (?:still )?(?:running|on|going)(?: still)?|(?:check|how's) (?:the|my) timer)$/.test(t))) return { act: 'noTimer', care: care.now };
   if (c.list.open().some((x) => kindOf(x) === 'timer') && /^(?:how (?:much time|long|much|many minutes)(?: is| do i have| have i got|'s)?(?: left| remaining| to go)?(?: (?:is )?(?:left|remaining))?(?: (?:on|in|for|with) (?:the|my) (?:.+ )?timer)?|(?:check|how's|how is) (?:the|my) (?:.+ )?timer(?: doing)?|is (?:the|my) (?:.+ )?timer (?:still )?(?:running|on|going)(?: still)?|how long (?:till|until|before) (?:the|my) (?:.+ )?timer (?:goes off|ends|is (?:up|done))|what's (?:left )?on (?:the|my) timer|time left)$/.test(t)) return { act: 'left', care: care.now };
   return null;
 }
