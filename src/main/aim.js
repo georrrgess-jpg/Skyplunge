@@ -269,7 +269,7 @@ function noted(bob, hit, way, { hwnd = workIn(bob), spot = hit, how = 'click', a
   };
 }
 
-const SLIPS_MS = 50;
+const SLIPS_MS = 80;
 const SLOW_MS = 700; // together with SURE_MS as long as a page that is still loading is worth
 const BROWSERS = /^(?:chrome|msedge|firefox|brave|opera|vivaldi|arc)$/;
 const SURE_MS = 400; // a browser on a busy PC takes its time to say that something has just moved
@@ -282,11 +282,18 @@ async function stillThere(bob, hit, spot, by = null) {
   const row = by && (await uia.lookAt?.(by.x, by.y, by));
   if (row && !row.mine && tidyName(row.name) !== by.name && !(await uia.around?.(by.x, by.y, by))) throw moved();
   // A browser says at first what was there a moment ago, so only its second answer counts. A program that hangs is not waited for.
-  const told = Promise.resolve(uia.lookAt ? uia.lookAt(spot.x, spot.y, hit) : uia.at?.(spot.x, spot.y, hit)), late = Symbol('late');
-  let now = await Promise.race([told, sleep(SURE_MS).then(() => late)]);
-  if (now === late) now = BROWSERS.test(bob.input.foregroundExe?.() || '') ? await Promise.race([told, sleep(SLOW_MS)]) : null; // a page that is still loading: better late than beside it
+  // A page that is still loading gets longer: better late than beside it. All looks together share that time.
+  const from = Date.now(), late = Symbol('late'), told = Promise.resolve(uia.lookAt ? uia.lookAt(spot.x, spot.y, hit) : uia.at?.(spot.x, spot.y, hit));
+  const within = (answer, most) => Promise.race([answer, sleep(Math.max(0, most - (Date.now() - from))).then(() => late)]);
+  let now = await within(told, SURE_MS);
+  if (now === late && BROWSERS.test(bob.input.foregroundExe?.() || '')) now = await within(told, SURE_MS + SLOW_MS);
+  if (now === late) now = null;
   // Some buttons slip away as the pointer comes, and on a busy PC the browser tells of that a little later still.
-  if (now?.mine && now.guess) await sleep(SLIPS_MS), (now = (await Promise.race([uia.at?.(spot.x, spot.y, hit), sleep(SURE_MS)])) || now);
+  if (now?.mine && now.guess) {
+    await sleep(SLIPS_MS);
+    const again = await within(uia.at?.(spot.x, spot.y, hit), SURE_MS + SLOW_MS);
+    if (again && again !== late) now = again;
+  }
   if (now && !now.mine && (await onTop(bob, hit, spot, now))) throw moved();
   if (bob.pressed) bob.pressed.at = Date.now();
 }
