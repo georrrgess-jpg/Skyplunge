@@ -7,7 +7,8 @@ const path = require('path');
 const { inside } = require('../undo/pick');
 const { findWindow } = require('../apps');
 
-const LOOK_MS = 5000, STILL_MS = 1500; // a file that has not grown for so long is complete
+const LOOK_MS = 5000, GONE_MS = 60e3, // a folder that was missing for so long is told
+  STILL_MS = 1500; // a file that has not grown for so long is complete
 const MAIL_MS = 4 * 60e3, MAILS = 20, KEPT = 400;
 const COMING = /\.(?:crdownload|part|partial|download|tmp|temp|opdownload|!ut|aria2|filepart)$/i;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -23,6 +24,7 @@ class Watch {
     this.ears = new Map(); // folder: fs.watch
     this.open = new Map(); // rule: whether the program was there at the last look
     this.missed = new Map();
+    this.gone = new Map(); // folder: since when it is missing
   }
 
   of(type) {
@@ -83,7 +85,13 @@ class Watch {
     for (const [dir, rules] of folders) {
       this.listen(dir);
       const files = await inside(dir).catch(() => null);
-      if (!files) continue; // a drive that is not there just now
+      if (!files) { // a drive that is not there just now, or a folder that was moved
+        if (!this.gone.has(dir)) this.gone.set(dir, performance.now());
+        if (performance.now() - this.gone.get(dir) >= (this.times.gone ?? GONE_MS)) for (const r of rules) if (!r.why) this.on.gone?.(r);
+        continue;
+      }
+      this.gone.delete(dir);
+      for (const r of rules) if (r.away) this.on.back?.(r);
       const known = this.store.folders[dir];
       if (!known) {
         this.store.folders[dir] = files.filter((f) => !COMING.test(f.name)).map(print);
@@ -111,8 +119,8 @@ class Watch {
   whole(f) {
     if (COMING.test(f.name)) return false;
     const was = this.growing.get(f.file), still = this.times.still ?? STILL_MS;
-    if (!was || was.size !== f.size || was.time !== f.time) this.growing.set(f.file, { size: f.size, time: f.time, since: Date.now() });
-    else if (Date.now() - was.since >= still && (f.size > 0 || Date.now() - was.since > still * 8)) {
+    if (!was || was.size !== f.size || was.time !== f.time) this.growing.set(f.file, { size: f.size, time: f.time, since: performance.now() }); // not by the clock, which may be set back meanwhile
+    else if (performance.now() - was.since >= still && (f.size > 0 || performance.now() - was.since > still * 8)) {
       this.growing.delete(f.file);
       return true;
     }

@@ -38,7 +38,7 @@ function world(t, { answers = {}, list = [] } = {}) {
     const once = { data: async (brief, material, ask) => (asked.push({ brief, material, ask }), typeof answers === 'function' ? answers(material) : { fits: true, vendor: 'Acme', ...answers }) };
     const work = new Work({ where, keep: at('own', 'copies'), tell: (x) => said.push(x), open: async (x) => opened.push(x), job: (x, file) => jobs.push([x, file]) });
     const rules = new Rules({ store, work, reading: new Reading({ once }), where, tell: (x) => said.push(x), again: 60 });
-    const watch = (rules.watch = new Watch({ store, where, input: { listWindows: () => list }, mail: () => null, may: (id) => !store.done.includes(id), times: { still: 40, look: 60, apps: 20 }, on: { file: (...a) => rules.arrived(...a), app: (r) => rules.happened(r), mail: (r, m) => rules.mailed(r, m) } }));
+    const watch = (rules.watch = new Watch({ store, where, input: { listWindows: () => list }, mail: () => null, may: (id) => !store.done.includes(id), times: { still: 40, look: 60, apps: 20 }, on: { file: (...a) => rules.arrived(...a), app: (r) => rules.happened(r), mail: (r, m) => rules.mailed(r, m), gone: (r) => rules.gone(r), back: (r) => rules.back(r) } }));
     t.after(() => (watch.stop(), clearTimeout(store.timer)));
     return { store, rules, watch };
   };
@@ -370,4 +370,32 @@ test('a rule is spoken of and changed in the words that people use', async (t) =
   assert.match(await ask('what have my rules done so far'), /have done nothing so far/);
   await ask('pause all my rules');
   assert.equal(w.store.get(rule.id).on, false);
+});
+
+test('a file that is open elsewhere waits, a folder that was moved is told, and a clock that is set back stops nothing', async (t) => {
+  const w = world(t), rule = (await w.rules.define(parse('All ; when file in Downloads ; move Documents\\{name}'))).rule, real = fs.promises.rename;
+  await w.rules.switch(rule.id, true);
+  rule.first = false;
+  let open = true;
+  fs.promises.rename = async (...a) => { if (open) throw Object.assign(new Error('busy'), { code: 'EBUSY' }); return real(...a); };
+  t.after(() => (fs.promises.rename = real));
+  // Forty runs of tomorrow, from before the clock was set right.
+  for (let i = 0; i < 40; i++) w.store.runs.push({ id: `x${i}`, rule: rule.id, state: 'done', began: Date.now() + 86400e3, at: Date.now() + 86400e3, back: [], values: {} });
+  await w.watch.start();
+  w.put('letter.txt');
+  await until(() => w.store.runs.some((r) => r.state === 'waiting'), 'the wait');
+  assert.match(w.said.join(), /open in another program.*I’ll go on with “All” as soon as it is free/);
+  open = false;
+  await until(() => fs.existsSync(w.at('Documents', 'letter.txt')) || fs.readdirSync(w.at('Documents')).length, 'the move');
+  assert.equal(rule.on, true);
+
+  w.watch.times.gone = 50;
+  fs.renameSync(w.at('Downloads'), w.at('Elsewhere'));
+  await until(() => rule.away, 'the missing folder');
+  assert.match(rule.why, /can’t find the folder Downloads/);
+  await sleep(150);
+  assert.equal(w.said.filter((x) => /not there any more/.test(x)).length, 1, 'once');
+  assert.equal(rule.on, true, 'a drive may come back');
+  fs.renameSync(w.at('Elsewhere'), w.at('Downloads'));
+  await until(() => !rule.away && !rule.why, 'the folder that is back');
 });
