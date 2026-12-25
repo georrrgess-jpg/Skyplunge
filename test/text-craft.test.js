@@ -105,7 +105,9 @@ test('corrections find their place, or the text is written anew', async (t) => {
   assert.deepEqual(apply('teh one, tehran, teh two', [['teh two', 'the two'], ['teh', 'the']]).lost, [], 'never inside of another word');
   assert.equal(apply('It’s "their" book', [["It's \"their\"", 'It’s “there”']]).text, 'It’s “there” book', 'whatever the quotation marks look like');
   assert.equal(apply('a b', [['c', 'd']]).lost.length, 1);
-  assert.deepEqual(editsIn('NOTHING').none, true);
+  assert.deepEqual(['NOTHING', 'There are no mistakes.', 'It is already correct.'].map((x) => editsIn(x).none), [true, true, true]);
+  assert.deepEqual(editsIn('teh => the (spelling)\n**a dog bark** => **a dog barks**').edits, [['teh', 'the'], ['a dog bark', 'a dog barks']], 'no remark or stars get into the text');
+  assert.deepEqual(apply('isnt it', [['isnt it', 'isn’t it'], ['isnt', 'isn’t']]).lost, [], 'said twice');
   assert.deepEqual(differences('one two three', 'one too three four'), [['two', 'too'], ['three', 'three four']]);
   const b = await desk({ t, text: 'He go home.', answer: (body, n) => (n === 1 ? 'He goes hom => He goes home' : 'He goes home.') });
   await b.ask('fix the grammar');

@@ -3,19 +3,27 @@
 // here. So nothing else can change, a long text is done as fast as a short one, and what was changed is known.
 
 const ARROW = /\s*(?:=>|⇒|→|->)\s*/;
+const NO_MISTAKES = /^(?:(?:there (?:are|were) )?no (?:mistakes|errors|corrections|changes)\b|(?:it|the text|everything) (?:is|looks) (?:already )?(?:correct|fine|good)\b)/i;
+const REMARK = /\s+\((?:[^()]*\b(?:spelling|grammar|typo|punctuation|agreement|tense|capital\w*|apostrophe|comma|missing|article|plural|verb|word|homophone|misspell\w*)\b[^()]*)\)$/i;
 const MOST = 1600; // words that are compared one by one
 
 /** @returns { edits: [[wrong, right]], whole }: `whole` is the reply when it is no list of corrections, or null when there is nothing wrong */
+/** Without the remark behind it or the stars around it that nobody asked for. */
+function plain([wrong, right]) {
+  const starred = /^(\*{1,2}|_)([^*]+)\1$/, a = starred.exec(wrong), b = starred.exec(right);
+  if (a && b) [wrong, right] = [a[2], b[2]];
+  return [wrong, wrong.includes('(') ? right : right.replace(REMARK, '')];
+}
 function editsIn(reply) {
   const t = reply.trim();
-  if (/^NOTHING\b/i.test(t) || !t) return { edits: [], none: true };
+  if (/^NOTHING\b/i.test(t) || !t || (t.length < 90 && NO_MISTAKES.test(t))) return { edits: [], none: true };
   const edits = [], other = [];
   for (const line of t.split('\n').map((l) => l.trim()).filter(Boolean)) {
     const at = ARROW.exec(line);
     if (!at) other.push(line);
     else edits.push([line.slice(0, at.index), line.slice(at.index + at[0].length)].map((x) => x.trim().replace(/^(?:[-*•]|\d+[.)])\s+(?=\S)/, '').replace(/^(["“`])([^]*)["”`]$/, '$2')));
   }
-  return edits.length ? { edits: edits.filter(([a, b]) => a && a !== b) } : { edits: [], whole: other.join('\n') };
+  return edits.length ? { edits: edits.map(plain).filter(([a, b]) => a && a !== b) } : { edits: [], whole: other.join('\n') };
 }
 
 const LETTER = /[\p{L}\p{N}]/u;
@@ -39,6 +47,7 @@ function apply(text, edits) {
     const all = places(flat, even(wrong)).filter((i) => !found.some((f) => i < f.to && i + wrong.length > f.from));
     const at = all.length === 1 ? all[0] : all.find((i) => i >= from); // they come in the order of the text
     if (at === undefined) {
+      if (done.some(([a, b]) => even(a).includes(even(wrong)) && even(b).includes(even(right)))) continue; // said twice
       lost.push([wrong, right]);
       continue;
     }
