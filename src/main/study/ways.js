@@ -91,6 +91,7 @@ function choiceOf(card, pool, { random = Math.random, wrong = null } = {}) {
 
 /** An answer that is right or is not. @returns { given, truth } or null */
 function claimOf(card, pool, { random = Math.random } = {}) {
+  if (kindOf(card) === 'yes') return null; // "yes: true or false?" only confuses
   if (random() < 0.5) return { given: cap(card.a), truth: true };
   const [x] = wrongs(card, pool, { most: 1, random });
   return x ? { given: cap(x), truth: false } : null;
@@ -173,7 +174,7 @@ function truthOf(text) {
 /** How it is said: the question, and what there is to choose from. */
 function line(card, a) {
   if (a.way === 'choice') return `${card.q}\n${a.options.map((o, i) => `${'ABCDEF'[i]}: ${o.replace(/[.\s]+$/, '')}.`).join(' ')}`;
-  if (a.way === 'truefalse') return `${card.q}\nIs it ${a.given.replace(/[.\s]+$/, '')}? True or false?`;
+  if (a.way === 'truefalse') return `${card.q}\n“${a.given.replace(/[.\s]+$/, '')}”. True or false?`;
   return a.way === 'gap' ? `Fill the gap: ${a.gap}` : card.q;
 }
 

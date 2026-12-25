@@ -337,8 +337,8 @@ module.exports = (ctx) => {
         if (open && SETTLES.test(text.trim())) return does(async () => told(quiz.settle(text.replace(/’/g, "'"))));
         if (!text.trim() || (/^(?:unsure|wrong)$/.test(quiz.reads(text, spoken)) && forOthers(text))) return null;
         return does(async () => {
-          const told = await quiz.answer(text, { spoken });
-          return told === null ? null : told ? { answer: told } : true; // null: it was no answer at all, so somebody else has it
+          const reply = await quiz.answer(text, { spoken });
+          return reply === null ? null : reply ? told(reply) : true; // null: it was no answer at all, so somebody else has it
         }, 'certain');
       }
       if (!said || (said.held && !decks.decks.length)) return null;
@@ -515,13 +515,7 @@ module.exports = (ctx) => {
       const turned = quiz.now.flipped, told = quiz.settle(yes === true ? 'yes' : yes === 'almost' ? 'almost' : 'no');
       return turned && quiz.going ? speaks(quiz.line) : onPage(told); // they have seen the back, so there is nothing to show
     },
-    mine() {
-      const { result } = quiz, last = result?.last;
-      if (quiz.going) return this.act('mine');
-      const at = last && decks.card(last.id);
-      if (at && last.mark !== 'right') Object.assign(last, { mark: 'right', say: 'Counted as right.' });
-      return view();
-    },
+    mine: () => (quiz.amend(), view()),
     pair: ({ q, a } = {}) => {
       const got = pairs.match(Number(q), Number(a));
       if (got.over) tell(pairsOver());
@@ -530,11 +524,11 @@ module.exports = (ctx) => {
     unpair: () => (pairs.stop(), (pairs.result = null), view()),
 
     // An exam: nothing is said about an answer before all of it is handed in.
-    examine({ id, n, minutes, topics, ids } = {}) {
+    examine({ id, n, minutes, topics } = {}) {
       free();
       quiz.stop(), pairs.stop();
       const list = id ? [one(id)] : decks.decks;
-      if (!exam.start(list, { n: Number(n) || undefined, minutes: Number.isFinite(minutes) ? minutes : null, topics: Array.isArray(topics) ? topics.map(String) : null, ids })) throw new Error('There are no cards to ask about.');
+      if (!exam.start(list, { n: Number(n) || undefined, minutes: Number.isFinite(minutes) ? minutes : null, topics: Array.isArray(topics) ? topics.map(String) : null })) throw new Error('There are no cards to ask about.');
       return view();
     },
     reply: ({ i, text } = {}) => (exam.reply(String(text ?? ''), { i: Number.isInteger(i) ? i : undefined }), view()),

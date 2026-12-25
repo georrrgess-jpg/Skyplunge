@@ -299,14 +299,30 @@ class Quiz extends EventEmitter {
   }
 
   finish() {
-    const { now, decks } = this, over = this.over(true);
+    const { now } = this, over = this.over(true);
     if (!now.done) return 'Okay, another time.';
-    const missed = [...now.missed].map((id) => decks.card(id)?.card).filter(Boolean), topics = [...new Set(missed.map((c) => c.topic))].filter((t) => t !== 'General');
-    const text = [`That’s it: ${now.right} of ${now.done} right${now.almost ? `, ${now.almost} almost` : ''}.`, missed.length ? `${topics.length ? cap(topics.slice(0, 2).join(' and ')) : many(missed.length, 'card')} ${topics.length > 1 || (!topics.length && missed.length > 1) ? 'come' : 'comes'} back tomorrow.` : ''].filter(Boolean).join(' ');
-    over.text = text;
+    over.text = this.summary(now);
     this.emit('change');
     this.emit('done', over);
-    return text;
+    return over.text;
+  }
+  summary(now) {
+    const { decks } = this, missed = [...now.missed].map((id) => decks.card(id)?.card).filter(Boolean), topics = [...new Set(missed.map((c) => c.topic))].filter((t) => t !== 'General');
+    return [`That’s it: ${now.right} of ${now.done} right${now.almost ? `, ${now.almost} almost` : ''}.`, missed.length ? `${topics.length ? cap(topics.slice(0, 2).join(' and ')) : many(missed.length, 'card')} ${topics.length > 1 || (!topics.length && missed.length > 1) ? 'come' : 'comes'} back tomorrow.` : ''].filter(Boolean).join(' ');
+  }
+  /** The very last one counts as right after all, when the round is over already. */
+  amend() {
+    const { ended, result, decks } = this, last = ended?.last, at = last && decks.card(last.id);
+    if (!result || !at || last.mark === 'right') return;
+    decks.put(last.id, review(last.before, 'right', decks.today, decks.examOf(at.deck), last.how.way));
+    if (last.first) ended.tally.set(last.id, 'right');
+    ended.missed.delete(last.id);
+    Object.assign(last, { mark: 'right', say: 'Counted as right.' });
+    Object.assign(result, this.counts(ended), { text: this.summary(ended) });
+    this.emit('change');
+  }
+  counts(now) {
+    return { done: now.done, right: now.right, almost: now.almost, wrong: now.wrong, missed: [...now.tally].filter(([, m]) => m !== 'right').map(([id]) => id), last: this.told(now.last) };
   }
 
   /** Ends it without a word. @returns how it went, which the page shows */
@@ -314,7 +330,8 @@ class Quiz extends EventEmitter {
     const { now } = this;
     now?.ends.abort();
     this.now = null;
-    this.result = now && { name: now.name, done: now.done, right: now.right, almost: now.almost, wrong: now.wrong, whole, text: '', way: now.way, decks: now.list.map((d) => d.id), missed: [...now.tally].filter(([, m]) => m !== 'right').map(([id]) => id), last: this.told(now.last) };
+    this.ended = now;
+    this.result = now && { name: now.name, whole, text: '', way: now.way, decks: now.list.map((d) => d.id), ...this.counts(now) };
     return this.result;
   }
   stop() {

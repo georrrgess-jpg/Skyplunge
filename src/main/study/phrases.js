@@ -104,7 +104,7 @@ function understand(text, { now = Date.now(), h24 = false, monthFirst = true } =
   if (PAGE.test(t)) return { act: 'page' };
   const like = LIKE.exec(t);
   if (like) {
-    const rest = like[2] || '', half = /\bhalf an hour\b/i.test(rest) ? 30 : /\b(?:an|one) hour\b/i.test(rest) ? 60 : 0, name = like[1] || /(?:^|[ ,])(?:on|about|in|for|from) (?!\d|half|an? hour|one hour)(?:my |the )?(.+?)(?=,| with | \d|$)/i.exec(rest)?.[1] || '';
+    const rest = like[2] || '', half = /\bhalf an hour\b/i.test(rest) ? 30 : /\b(?:an|one) hour\b/i.test(rest) ? 60 : 0, name = like[1] || /(?:^|[ ,])(?:on|about|in|for|from) (?!\d|half|an? hour|one hour)(?:my |the )?(.+?)(?=,| with(?:out)? | for (?:\d|half|an? hour|one hour)| \d|$)/i.exec(rest)?.[1] || '';
     return { act: 'examine', name: name.trim(), n: Number(/(\d+) (?:questions?|cards?|tasks?)/i.exec(rest)?.[1]) || 0, minutes: /\bno (?:time )?limit\b|\bwithout (?:a )?(?:clock|time)/i.test(rest) ? 0 : Number(/(\d+)[- ]?min/i.exec(rest)?.[1]) || half || null };
   }
   const how = HOW.exec(t);
