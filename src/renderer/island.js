@@ -24,7 +24,7 @@ let list = [], pick = -1, pages = []; // the lines of the palette, the one that 
 let call = null; // the open line: { usd, left }
 let wrong = ''; // what kind of trouble there was, see session.js
 let since = 0, paid = 0, stepAt = 0, took = []; // when this job began, what the session had cost by then, when this stage began, and how long the others took
-let asked = '', task = '', act = '', actAt = 0; // what was asked last, what this job is about, and the last thing he did for it
+let asked = '', task = '', act = ''; // what was asked last, what this job is about, and the last thing he did for it
 let ended = null; // the job that has just come to its end: { ms, usd, steps, at }
 let reply = null; // the one that is shown: { kind, words, title, over, card, acts }
 let past = [], page = -1, held = 0; // the answers of this session, the one of them that is looked at, and until when it is to stay

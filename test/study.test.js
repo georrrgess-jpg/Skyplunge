@@ -368,3 +368,11 @@ test('a full disk is told on the page, and the answers are saved once there is r
   assert.equal(decks.trouble, '');
   assert.equal(new Decks(decks.file).decks[0].cards.length, 3);
 });
+
+test('a minus, an age before Christ and half of a formula are no small matter', () => {
+  const is = (q, a, said, also = []) => judge({ q, a, also }, said);
+  for (const said of ['-3', 'minus three', 'negative 3', 'it’s −3']) assert.equal(is('What is 2 minus 5?', '-3', said), 'right', said);
+  assert.deepEqual([is('What is 2 minus 5?', '-3', '3'), is('What is 5 minus 2?', '3', 'minus 3'), is('What is 5 minus 2?', '3', '3')], ['wrong', 'wrong', 'right']);
+  assert.deepEqual([is('When did Rome fall?', '476 AD', '476 BC', ['476']), is('When did Caesar die?', '44 BC', '44 AD'), is('When did Caesar die?', '44 BC', '44 B.C.'), is('When did Caesar die?', '44 BC', '44')], ['wrong', 'wrong', 'right', 'right']);
+  assert.deepEqual([is('Derivative of x squared?', '2x', '2'), is('Derivative of x squared?', '2x', 'two x'), is('How long is it?', '5 m', '5')], ['unsure', 'right', 'right']);
+});

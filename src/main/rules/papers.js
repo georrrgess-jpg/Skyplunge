@@ -102,6 +102,7 @@ const PAY = /(?<![\p{L}-])(?:grand total|(?:grand |sub ?)?total (?:amount )?due|
 const REST = /(?<![\p{L}-])(?:balance due|remaining balance|outstanding(?: balance| amount)?|restbetrag|reste [àa] payer)(?![\p{L}])/giu;
 const PLAIN = /(?<![\p{L}-])(?<!sub[ -]?)(?<!net )(?:total|summe|totaal|totale|gesamt|合計)(?! (?:tax|vat|gst|discount|savings?|saved|items?|qty|quantity|hours?|before|excl|ex\b|net\b|netto|ht\b|h\.t|weight|number|pages|points|miles|km|due))(?![\p{L}])/giu;
 
+const ELSE = /(?:^|[^\p{L}])(?:page|p\.|pages|seite|see|siehe|item|no|nr|number|for|over|of|ref|note|sheet)[\s.:#]*$/iu; // "Total: see page 2" is no sum
 /** The sums behind such a label: on its line, or at the beginning of the next. */
 function sumsBehind(text, label) {
   const out = [];
@@ -109,7 +110,7 @@ function sumsBehind(text, label) {
     let [here = '', next = ''] = text.slice(m.index + m[0].length).split('\n');
     if (/^\s*(?:ht|netto?|net of|excl|before)\b/i.test(here)) continue;
     for (const d of datesIn(here, 'day').reverse()) here = `${here.slice(0, d.at)} ${here.slice(d.end)}`;
-    const read = (line) => [...line.matchAll(new RegExp(`(${COIN}\\s?)?(?<![\\d.,])(${SUM})(\\s?${COIN})?`, 'gu'))].map((x) => ({ at: x.index, value: money(x[2]), sure: !!x[1] || !!x[4] || /[.,]\d\d$/.test(x[2]), less: /[-\u2212]\s?$/.test(line.slice(0, x.index)) })).filter((x) => x.value);
+    const read = (line) => [...line.matchAll(new RegExp(`(${COIN}\\s?)?(?<![\\d.,])(${SUM})(\\s?${COIN})?`, 'gu'))].map((x) => ({ at: x.index, value: money(x[2]), sure: !!x[1] || !!x[4] || /[.,]\d\d$/.test(x[2]), less: /[-\u2212]\s?$/.test(line.slice(0, x.index)), told: ELSE.test(line.slice(0, x.index)) || /^\s?(?:items?|pages?|pcs|pieces?|units?|hours?|st[üu]ck)\b/i.test(line.slice(x.index + x[0].length)) })).filter((x) => x.value && (x.sure || !x.told));
     const cut = (line, list) => list.filter((x, i) => !i || !/\b(?:incl|inkl|of which|davon|dont|vat|mwst|tax|gst|iva|tva|btw)\b/i.test(line.slice(list[0].at, x.at)));
     const mine = cut(here, read(here)), all = mine.length ? mine : /^\s*(?:[A-Z]{3}|[$€£¥₹]|\d)/.test(next) && !/\p{L}{4,}/u.test(next) ? read(next).slice(0, 1) : [], sure = all.filter((x) => x.sure);
     const got = (sure.length ? sure : all.slice(0, 1)).at(-1);

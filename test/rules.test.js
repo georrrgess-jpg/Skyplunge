@@ -386,7 +386,8 @@ test('a file that is open elsewhere waits, a folder that was moved is told, and 
   await until(() => w.store.runs.some((r) => r.state === 'waiting'), 'the wait');
   assert.match(w.said.join(), /open in another program.*I’ll go on with “All” as soon as it is free/);
   open = false;
-  await until(() => fs.existsSync(w.at('Documents', 'letter.txt')) || fs.readdirSync(w.at('Documents')).length, 'the move');
+  await until(() => w.store.runs.some((r) => r.state === 'done' && !/^x/.test(r.id)), 'the move'); // to its end: the folder it comes from is taken away next
+  assert.ok(fs.readdirSync(w.at('Documents')).length);
   assert.equal(rule.on, true);
 
   w.watch.times.gone = 50;

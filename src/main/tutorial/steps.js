@@ -124,7 +124,8 @@ function stepsOf(all) {
     const goes = writes && ADDRESS.test(a.field?.name || ''), reached = goes && ((was?.k === 'key' && /^(?:ctrl\+l|alt\+d|f6)$/.test(was.combo.join('+'))) || (was?.k === 'click' && ADDRESS.test(was.name || '')));
     // A box that was only clicked on the way to another one, in the same place.
     const passed = was?.k === 'click' && was.type === T.edit && was.how !== 'right' && !before.said.length && !before.joined && before.place === place && ((a.k === 'click' && a.type === T.edit && a.name !== was.name) || (writes && a.field?.name && a.field.name !== was.name && !into && !goes));
-    const once = before && !writes && (before.place === place || a.k === 'key') && oftener(before, step), both = before && !once && !passed && together(before, step);
+    const near = before && (was.gap || 0) === (a.gap || 0); // nothing was left out between the two
+    const once = near && !writes && (before.place === place || a.k === 'key') && oftener(before, step), both = near && !once && !passed && together(before, step);
     if (passed) out.pop();
     if (reached) out[out.length - 1] = { ...step, point: before.point, box: step.box || before.box, pic: step.pic || before.pic, said: [...before.said, ...said] };
     else if (once) Object.assign(before, { once: before.once || before.title, times: once.n, title: once.title, said: [...before.said, ...said] });

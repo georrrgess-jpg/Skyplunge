@@ -1,0 +1,165 @@
+'use strict';
+// Every page of Bob's window is really put together here, on a stand-in for the browser: with much in it, with nothing,
+// with something wrong, and with hostile names. A page that asks for something that is not there would stay empty.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const path = require('path');
+const { pathToFileURL } = require('url');
+
+const at = (f) => pathToFileURL(path.join(__dirname, '../src/renderer', f)).href;
+const now = Date.now(), H = 3600e3, D = 24 * H;
+const key = (back) => new Date(now - back * D).toLocaleDateString('sv');
+
+class El {
+  constructor(tag) { Object.assign(this, { tag, kids: [], parent: null, attrs: {}, dataset: {}, heard: {}, value: '', hidden: false, className: '', scrollTop: 0 }); this.style = {}; }
+  get classList() {
+    const all = () => new Set(this.className.split(/\s+/).filter(Boolean)), put = (s) => (this.className = [...s].join(' '));
+    return { add: (c) => put(all().add(c)), remove: (c) => { const s = all(); s.delete(c); put(s); }, contains: (c) => all().has(c), toggle: (c, on = !all().has(c)) => (on ? put(all().add(c)) : (() => { const s = all(); s.delete(c); put(s); })(), on) };
+  }
+  get children() { return this.kids.filter((k) => k instanceof El); }
+  get childNodes() { return this.kids; }
+  get firstChild() { return this.kids[0] ?? null; }
+  get lastChild() { return this.kids.at(-1) ?? null; }
+  get previousSibling() { const { kids } = this.parent; return kids[kids.indexOf(this) - 1] ?? null; }
+  get isConnected() { return true; }
+  get textContent() { return this.kids.map((k) => (k instanceof El ? k.textContent : k)).join(''); }
+  set textContent(v) { this.kids = String(v) ? [String(v)] : []; }
+  append(...list) {
+    for (const k of list) {
+      const kid = k instanceof El ? k : String(k);
+      if (kid instanceof El) kid.parent = this;
+      this.kids.push(kid);
+    }
+    if (this.tag === 'head') list.at(-1).onload?.();
+  }
+  prepend(k) { this.kids.unshift(k); k.parent = this; }
+  appendChild(k) { this.append(k); return k; }
+  replaceChildren(...list) { this.kids = []; this.append(...list); }
+  replaceWith(k) { this.parent.kids[this.parent.kids.indexOf(this)] = k; k.parent = this.parent; }
+  remove() { this.parent?.kids.splice(this.parent.kids.indexOf(this), 1); }
+  setAttribute(k, v) { this.attrs[k] = String(v); if (k === 'class') this.className = v; }
+  getAttribute(k) { return this.attrs[k] ?? null; }
+  removeAttribute(k) { delete this.attrs[k]; }
+  addEventListener(name, fn) { (this.heard[name] ||= []).push(fn); }
+  removeEventListener() {}
+  all() { return [this, ...this.children.flatMap((k) => k.all())]; }
+  matches(q) { return q.split(',').some((one) => { const [, tag, cls, attr] = /^\s*([\w-]*)((?:\.[\w-]+)*)(?:\[([\w-]+).*\])?/.exec(one.trim()); return (!tag || tag === this.tag) && cls.split('.').filter(Boolean).every((c) => this.classList.contains(c)) && (!attr || attr in this.attrs); }); }
+  querySelectorAll(q) { const last = q.trim().split(/\s+/).at(-1); return this.all().slice(1).filter((e) => e.matches(last)); }
+  querySelector(q) { return this.querySelectorAll(q)[0] ?? null; }
+  closest(q) { return this.matches(q) ? this : this.parent?.closest(q) ?? null; }
+  contains(e) { return !!e && (e === this || this.contains(e.parent)); }
+  getBoundingClientRect() { return { x: 0, y: 0, left: 0, top: 0, width: 400, height: 300 }; }
+  getContext() { return new Proxy({ measureText: () => ({ width: 9 }) }, { get: (t, k) => t[k] ?? (() => ({ addColorStop() {} })), set: () => true }); }
+  focus() { doc.activeElement = this; }
+  click() { return Promise.all((this.heard.click || []).map((fn) => fn({ currentTarget: this, target: this, preventDefault() {} }))); }
+  scrollIntoView() {} scrollTo() {} setSelectionRange() {} blur() {}
+}
+const doc = Object.assign(new El('document'), { head: new El('head'), body: new El('body'), documentElement: new El('html'), activeElement: null, createElement: (t) => new El(t), createElementNS: (_, t) => new El(t), getElementById: (id) => (id === 'toast' ? toast : null) }), toast = new El('div');
+doc.append(doc.body);
+Object.assign(globalThis, {
+  document: doc, window: { devicePixelRatio: 1, bobApi: { invoke: async () => ({}), on() {}, send() {} } }, matchMedia: () => ({ matches: true, addEventListener() {} }), addEventListener() {}, removeEventListener() {}, innerWidth: 1100, innerHeight: 800,
+  requestAnimationFrame: () => 1, cancelAnimationFrame() {}, IntersectionObserver: class { observe() {} unobserve() {} disconnect() {} }, ResizeObserver: class { observe() {} disconnect() {} }, OffscreenCanvas: class extends El { constructor() { super('canvas'); } },
+});
+
+/** Opens a page. `say` are the answers of its part, and what it was asked is in `asked`. */
+async function open(t, name, say) {
+  const ui = await import(at('home/kit.js')), { mount } = await import(at(`home/${name}.js`)), el = new El('div'), asked = [], ears = [];
+  const give = (what, data) => (typeof say[what] === 'function' ? say[what](data) : structuredClone(say[what] ?? null));
+  doc.body.append(el);
+  const leave = await mount(el, { call: async (what, data) => (asked.push([what, data]), give(what, data)), on: (fn) => ears.push(fn), ui, go() {}, ask: async () => null });
+  await new Promise((r) => setTimeout(r, 5));
+  t.after(() => leave?.());
+  const button = (words) => el.all().find((e) => e.tag === 'button' && e.textContent === words);
+  return { el, asked, tell: (data) => ears.forEach((fn) => fn(data)), button, words: () => el.all().filter((e) => !e.hidden).map((e) => e.kids.filter((k) => typeof k === 'string').join('')).join('\n'), tags: () => new Set(el.all().map((e) => e.tag)) };
+}
+
+const EVIL = '<img src=x onerror=alert(1)>.pdf';
+const shown = (more = {}) => ({ name: 'scan.pdf', to: '2026-12-21 Lamps 12.00.pdf', folder: 'Documents › Invoices', copies: [], rows: [{ sheet: 'Invoices.xlsx', there: true, cells: [{ head: 'Date', value: '2026-12-21' }] }], others: [], ...more });
+const RULE = { id: 'r1', name: 'Invoices', on: true, why: '', type: 'file', when: 'An invoice lands in Downloads', sentence: 'When an invoice lands in Downloads, move it.', steps: [{ act: 'move', to: 'Documents', text: 'Move to Documents' }], reads: ['date', 'vendor'], trigger: { dir: 'Downloads', kind: 'pdf', named: '', about: 'invoice' }, test: { busy: false, why: '', examples: [shown(), { name: 'x.pdf', problem: 'it is locked' }] } };
+const rules = (runs) => ({ view: { kinds: { pdf: 'PDF' }, rules: [RULE, { ...RULE, id: 'r2', on: false, why: 'The folder is gone' }], runs } });
+
+test('rules with everything that can have become of a run, and with none at all', async (t) => {
+  const states = ['going', 'done', 'waiting', 'asking', 'held', 'failed', 'undone', 'partly', 'skipped'];
+  const p = await open(t, 'rules', rules(states.map((state, i) => ({ id: `n${i}`, rule: 'r1', name: 'Invoices', state, at: now - 5 * 60e3, undo: state === 'done', why: state === 'failed' ? 'It is open in another program' : '', shown: shown(i ? {} : { name: EVIL, to: '' }) }))));
+  assert.match(p.words(), /Invoices · 5 min ago · in Documents › Invoices · row in Invoices\.xlsx/);
+  assert.match(p.words(), /It is open in another program\./);
+  assert.ok(p.words().includes(EVIL) && !p.tags().has('img'), 'a name of a file is only ever words');
+  await p.button('Do it').click();
+  assert.deepEqual(p.asked.at(-1), ['answer', { id: 'n3', yes: true }]);
+  assert.match((await open(t, 'rules', { view: { kinds: {}, rules: [], runs: [] } })).words(), /Three to start with/);
+});
+
+test('a rule is deleted at the second press only, and waiting there does no harm', async (t) => {
+  const p = await open(t, 'rules', rules([]));
+  await p.button('Delete').click();
+  assert.ok(p.button('Keep it') && !p.asked.some(([what]) => what === 'remove'));
+  await p.button('Delete the rule').click();
+  assert.deepEqual(p.asked.at(-1), ['remove', 'r1']);
+});
+
+const SEEN = (id, kind, title, host, more = {}) => ({ id, kind, title, host: kind === 'page' ? host : '', url: kind === 'page' ? `https://${host}` : '', file: kind === 'file' ? host : '', app: 'Chrome', at: new Date().setHours(9, 5, 0, 0), ms: 12 * 60e3, text: 'A heat pump works in an old house', ...more });
+const REWIND = { on: true, able: true, paused: 0, keep: 30, skip: '', unproven: [], days: [key(0), key(1)], trouble: '' };
+test('Rewind with a day in it, with nothing, and with a disk that is full', async (t) => {
+  const items = [SEEN('1', 'page', EVIL, 'a.example'), SEEN('2', 'file', 'Budget.xlsx', 'Budget.xlsx'), SEEN('3', 'app', 'Standup', '')];
+  const p = await open(t, 'rewind', { view: { ...REWIND, trouble: 'Your disk is full.' }, day: { day: key(0), items }, search: items });
+  assert.match(p.words(), /Morning[^]*Budget\.xlsx[^]*Standup/);
+  assert.match(p.words(), /Your disk is full\./);
+  assert.ok(p.words().includes(EVIL) && !p.tags().has('img'));
+  await p.button('Everything').click();
+  assert.ok(!p.asked.some(([what]) => what === 'clear'));
+  await p.button('Forget everything').click();
+  assert.equal(p.asked.filter(([what]) => what === 'clear').length, 1);
+  assert.match((await open(t, 'rewind', { view: { ...REWIND, on: false, days: [] } })).words(), /I keep nothing so far/);
+});
+
+const deck = { id: 'd1', name: 'Biology', source: '', left: '', exam: null, all: 3, back: 3, fresh: 0, count: 60, seen: 30, topics: [{ topic: 'Cells', cards: 60, seen: 30, strength: 0.4, weak: true }] };
+const STUDY = { decks: [deck], quiz: null, result: null, streak: 2, next: '', remind: true, hasKey: true, today: 20812, days: Array(14).fill(3), making: null, undo: false, trouble: '' };
+test('the study coach with a deck, in a quiz, with a result, and with none', async (t) => {
+  const cards = Array.from({ length: 60 }, (_, i) => ({ id: `c${i}`, q: `Question ${i}`, a: EVIL, also: [], hint: '', topic: 'Cells', from: '', due: 'Today' }));
+  const p = await open(t, 'study', { view: STUDY, cards });
+  assert.match(p.words(), /Biology/);
+  await p.button('Open').click();
+  await new Promise((r) => setTimeout(r, 5));
+  assert.match(p.words(), /Question 39[^]*20 more/, 'a large deck opens with some of its cards');
+  assert.ok(!p.words().includes('Question 40') && !p.tags().has('img'));
+  const quiz = { name: 'Biology', id: 'c1', q: 'What makes energy?', topic: 'Cells', hint: '', done: 4, left: 8, right: 3, almost: 1, wrong: 0, again: false, checking: false, unsure: { a: 'ATP', said: 'atp?' }, last: { mark: 'almost', said: 'x', q: 'y', a: 'z', from: '', say: 'Almost.' } };
+  assert.match((await open(t, 'study', { view: { ...STUDY, quiz } })).words(), /What makes energy\?/);
+  assert.match((await open(t, 'study', { view: { ...STUDY, trouble: 'Your disk is full.', result: { name: 'Biology', done: 12, right: 9, almost: 1, wrong: 2, text: '9 of 12 right.' } } })).words(), /Not saved just now[^]*9 of 12 right\./);
+  assert.ok((await open(t, 'study', { view: { ...STUDY, decks: [] } })).words().length > 100);
+});
+
+const step = (i, more = {}) => ({ id: `s${i}`, title: `Click “File ${i}”`, say: `Click “File ${i}”.`, end: false, pic: `a${i}.jpg`, w: 1280, h: 800, spot: { x: 0.2, y: 0.2 }, box: { x: 0.1, y: 0.1, w: 0.1, h: 0.05 }, seen: 0, ...more });
+const TUTORIAL = { id: 't1', title: 'How to export', intro: '', made: now - D, left: 1, voice: true, page: true, film: true, pageOld: false, filmOld: true, steps: [step(1), step(2, { pic: '' }), step(3, { end: true, spot: null, box: null })] };
+const TUTORIALS = { list: [TUTORIAL], filming: false, busy: '', able: true, canWatch: true, making: null, gone: '', show: '' };
+test('tutorials: the list, one of them, one that is being drawn, and none', async (t) => {
+  const say = { view: TUTORIALS, picture: 'data:image/jpeg;base64,AAAA', price: 0.014 };
+  assert.match((await open(t, 'tutorials', say)).words(), /How to export/);
+  const p = await open(t, 'tutorials', { ...say, view: { ...TUTORIALS, show: 't1' } });
+  assert.match(p.words(), /You have changed something since/);
+  p.tell({ ...TUTORIALS, show: 't1', making: { id: 't1', stage: 'film', part: 0.42 } });
+  assert.match(p.words(), /42 percent/);
+  assert.match((await open(t, 'tutorials', { ...say, view: { ...TUTORIALS, list: [] } })).words(), /No tutorial yet/);
+});
+
+const NEWS = { version: '3.9.0', fresh: false, newer: null, told: false, looked: now - H, looking: false, doing: '', part: 0, trouble: '', on: true };
+test('what is new and privacy, as things stand', async (t) => {
+  const p = await open(t, 'news', { view: { ...NEWS, newer: { version: '4.1.0', at: now, page: '' } }, install: null });
+  assert.match(p.words(), /Bob 4\.1\.0 is there/);
+  p.tell({ ...NEWS, newer: { version: '4.1.0' }, doing: 'loading', part: 0.5 });
+  assert.match(p.words(), /50 %/);
+  const v = { ear: 'name', working: false, live: false, approval: 'risky', updates: true, memory: { on: true, count: 1 }, files: { on: false }, rewind: { on: true, days: 30 }, history: { days: 7 }, connections: { count: 0 } };
+  assert.match((await open(t, 'privacy', { view: v })).words(), /Only for my name|only for my name[^]*One thing I know about you/);
+});
+
+test('the start page with nothing at all, and with a job, a day and something that waits', async (t) => {
+  const { needs, ideas } = require('../src/main/day');
+  const bare = { state: 'off', shortcut: 'Control+Shift+Space', wakeWord: false, pages: ['start'], spent: { today: 0, month: 0 }, where: [], easy: false, limit: 0, jobs: [], hints: [], now: null, week: Array.from({ length: 7 }, (_, i) => ({ day: key(6 - i), usd: 0, jobs: null })), tasks: [], events: [], headline: '', needs: [], news: null, ideas: ideas({ pages: [] }) };
+  const p = await open(t, 'start', { view: bare });
+  assert.match(p.words(), /Nothing planned[^]*Nothing yet|Suggestions/);
+  const full = { ...bare, state: 'acting', detail: 'Reading', now: { title: EVIL, plan: { steps: ['One', 'Two'], at: 2 }, since: now - 9e3, usd: 0.02, others: [{ title: 'Other', state: 'waiting' }] }, events: [{ title: 'Standup', start: now, end: now + H, allDay: false, now: true, place: 'Room 2' }], jobs: [{ id: '1', text: 'Tidy up', at: now - H, said: 'Moved 3 files', undo: true, running: false }],
+    needs: needs({ hasKey: true, crew: { ask: { id: 1, question: 'Send it?' } } }), news: { kind: 'newer', version: '4.1.0', doing: '', part: 0, trouble: '' }, week: bare.week.map((x) => ({ ...x, usd: 0.1, jobs: 2 })) };
+  const q = await open(t, 'start', { view: full });
+  assert.match(q.words(), /Send it\?/);
+  assert.match(q.words(), /Right now, step 2 of 2/);
+  assert.ok(q.words().includes(EVIL) && !q.tags().has('img'));
+});

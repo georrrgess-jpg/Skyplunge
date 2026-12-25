@@ -86,13 +86,18 @@ function way(text) {
 }
 
 const UNITS = [['km', 'kilomet(?:er|re)s?'], ['m', 'met(?:er|re)s?'], ['cm', 'centimet(?:er|re)s?'], ['mm', 'millimet(?:er|re)s?'], ['kg', 'kilo(?:gram(?:me)?)?s?'], ['g', 'gram(?:me)?s?'], ['s', 'sec(?:ond)?s?'], ['h', 'hours?|hrs?'], ['min', 'minutes?|mins?'], ['percent', '%|per cent'], ['celsius', 'c(?= *$)|centigrade'], ['fahrenheit', 'f(?= *$)'], ['degree', '°|degrees?'], ['usd', '\\$|dollars?'], ['eur', '€|euros?'], ['l', 'lit(?:er|re)s?'], ['j', 'joules?'], ['v', 'volts?'], ['w', 'watts?'], ['n', 'newtons?'], ['hz', 'hertz']];
+const BELOW = /^(?:[-\u2212\u2013]\s?(?=\d)|(?:minus|negative) )/i; // -3
+const ERA = /\b(?:b\.? ?c\.?(?: ?e\.?)?|before christ)(?![\p{L}])/iu, SINCE = /\b(?:a\.? ?d\.?|c\.? ?e\.?|anno domini)(?![\p{L}])/iu;
+/** Before Christ or after, where both say it: 476 BC is not 476 AD. */
+const otherEra = (a, b) => (ERA.test(a) && !ERA.test(b) && SINCE.test(b)) || (ERA.test(b) && !ERA.test(a) && SINCE.test(a));
 /** A number with what it is measured in: { n, unit }, or null when it is not only that. */
 function measured(text) {
-  let t = ` ${inDigits(split(bare(text).toLowerCase().replace(/°/g, ' degrees ').replace(/%/g, ' percent ').replace(/\$/g, ' usd ').replace(/€/g, ' eur ').replace(/\//g, ' per ').replace(/\bper seconds?\b/g, 'per sec').replace(/\ban? (?=hundred|thousand|million)/g, 'one ').replace(/(\d)[ ,](?=\d{3}\b)/g, '$1').replace(/(\d)(?:st|nd|rd|th)\b/g, '$1').replace(/(\d)(?=\p{L})/gu, '$1 '))).join(' ')} `;
+  const own = bare(text), plain = own.replace(BELOW, '');
+  let t = ` ${inDigits(split(plain.toLowerCase().replace(/°/g, ' degrees ').replace(/%/g, ' percent ').replace(/\$/g, ' usd ').replace(/€/g, ' eur ').replace(/\//g, ' per ').replace(/\bper seconds?\b/g, 'per sec').replace(/\ban? (?=hundred|thousand|million)/g, 'one ').replace(/(\d)[ ,](?=\d{3}\b)/g, '$1').replace(/(\d)(?:st|nd|rd|th)\b/g, '$1').replace(/(\d)(?=\p{L})/gu, '$1 '))).join(' ')} `;
   t = t.replace(/ (?:about|around|roughly|approximately|exactly|nearly|almost|circa|some|the|at|in|of|is|a|an|and) /g, ' ').replace(/ (?:about|around|roughly|approximately|exactly|a|an) /g, ' ');
   for (const [short, long] of UNITS) t = t.replace(new RegExp(`(?<![\\p{L}])(?:${long})(?![\\p{L}])`, 'gu'), short);
   const m = /^\s*(?:(usd|eur) )?(\d+(?:\.\d+)?)((?: (?!\d)[\p{L}]+){0,4})\s*$/u.exec(t.replace(/\s+/g, ' '));
-  return m && { n: Number(m[2]), unit: `${m[1] || ''}${(m[3] || '').trim()}`.replace(/\bdegree\b/g, '').replace(/\s+/g, ' ').trim(), loose: /\b(?:about|around|roughly|approximately|nearly|almost|circa)\b/i.test(text) };
+  return m && { n: Number(m[2]) * (plain === own ? 1 : -1), unit: `${m[1] || ''}${(m[3] || '').trim()}`.replace(/\bdegree\b/g, '').replace(/\s+/g, ' ').trim(), loose: /\b(?:about|around|roughly|approximately|nearly|almost|circa)\b/i.test(text) };
 }
 
 const compact = (s) => split(bare(s)).join('');
@@ -128,6 +133,7 @@ function against(said, answer, { spoken, others, asked, who }) {
   if (year(said, answer.trim())) return 'right';
   const want = measured(answer), got = want && measured(said);
   if (want && got) {
+    if (/^[a-z]$/.test(want.unit) && !got.unit && !UNITS.some(([short]) => short === want.unit)) return 'unsure'; // "2" is not all of "2x"
     const fits = !got.unit || !want.unit || got.unit === want.unit;
     if (got.n === want.n) return fits ? 'right' : 'unsure';
     const near = Math.abs(got.n - want.n) <= Math.abs(want.n) * (got.loose ? 0.06 : 0.015) && !/^[12]\d{3}$/.test(answer.trim());
@@ -176,6 +182,7 @@ function swapped(wants, has, answer) {
  * @returns 'right', 'spelled' (right but for a letter), 'almost' (half of a list), 'wrong' or 'unsure'
  */
 function judge(card, said, { spoken = false, others = new Set() } = {}) {
+  if (/\d/.test(card.a) && otherEra(String(said), card.a)) return 'wrong';
   const all = [card.a, ...(card.also || [])], own = new Set(all.flatMap(wordsOf)), rest = new Set([...others].filter((w) => !own.has(w)));
   const how = { spoken, others: rest, asked: new Set(wordsOf(card.q || '').filter((w) => !own.has(w))), who: /^\s*(?:who|which (?:person|president|king|queen|composer|painter|writer|author|scientist)|name the (?:person|author|writer|composer|painter|scientist))\b/i.test(card.q || '') };
   const found = all.map((a) => against(said, a, how)), best = ['right', 'spelled'].find((f) => found.includes(f));

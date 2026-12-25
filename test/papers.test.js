@@ -25,6 +25,8 @@ test('thirty papers: nothing is read wrong, and hardly anything is left open', (
 test('what is not the total or the day of the paper is not taken for it', () => {
   assert.equal(found('Invoice\nDue date: 2027-01-14\nDate: 2026-12-15\nTotal 5.00').date, '2026-12-15');
   assert.equal(found('Invoice\nTotal $139.64 3 ITEMS').amount, '139.64', 'not 139643');
+  assert.equal(found('Invoice\nTotal: see page 2\nDate 5 April 2026').amount, undefined, 'a page is no sum');
+  assert.equal(found('Invoice\nTotal: 3 items\nTotal: $12.00').amount, '12.00');
   assert.equal(found('Credit note\nTotal -£640.00').amount, undefined);
   assert.equal(found('Total €1,400.00\nBalance due €1,000.00').amount, undefined);
   assert.equal(found('Invoice\nDate: 03/04/2026\nTotal 80.00').date, undefined);

@@ -104,7 +104,7 @@ export async function mount(el, { call, on, ui }) {
 
   // --- what they have done --------------------------------------------------------------------------
   function done(r) {
-    const s = r.shown, renamed = s.to && s.to !== s.name, what = [r.name, when(r.at), s.folder && `in ${s.folder}`, ...s.rows.map((x) => `row in ${x.sheet}`), ...s.others].filter(Boolean).join(' · ');
+    const s = r.shown, renamed = s.to && s.to !== s.name, what = [r.name, ui.ago(r.at), s.folder && `in ${s.folder}`, ...s.rows.map((x) => `row in ${x.sheet}`), ...s.others].filter(Boolean).join(' · ');
     const acts = r.state === 'asking' ? [button('Do it', () => attempt(() => call('answer', { id: r.id, yes: true })), 'main'), button('No', () => attempt(() => call('answer', { id: r.id, yes: false })), 'quiet')]
       : [r.state === 'failed' && button('Try again', () => attempt(() => call('retry', r.id))), r.undo && button('Undo', () => attempt(() => call('undo', r.id), 'Done.'))];
     const quiet = r.state === 'failed' || r.state === 'partly' ? ' bad' : '';
