@@ -43,6 +43,8 @@ const Hand = koffi.proto('int32 __stdcall UiaHand(void *self, void *value)');
 const Do = koffi.proto('int32 __stdcall UiaDo(void *self)');
 const Percent = koffi.proto('int32 __stdcall UiaPercent(void *self, double across, double down)');
 const Shift = koffi.proto('int32 __stdcall UiaShift(void *self, int32 end, int32 unit, int32 by, _Out_ int32 *moved)');
+const Seek = koffi.proto('int32 __stdcall UiaSeek(void *self, void *words, int32 backward, int32 ignoreCase, _Out_ void **found)');
+const Against = koffi.proto('int32 __stdcall UiaAgainst(void *self, int32 end, void *range, int32 itsEnd, _Out_ int32 *off)');
 const Switch = koffi.proto('int32 __stdcall UiaSwitch(void *self, int32 on)');
 const Release = koffi.proto('uint32 __stdcall UiaRelease(void *self)');
 
@@ -61,7 +63,7 @@ const AUTOMATION = { ElementFromHandle: 6, ElementFromPointBuildCache: 11, GetFo
 const REQUEST = { AddProperty: 3, PutTreeFilter: 9, PutMode: 11 };
 const ARRAY = { Length: 3, GetElement: 4 };
 const WALKER = { ParentBuildCache: 9 };
-const TEXT = { Selection: 5, DocumentRange: 7 }, RANGE_OF = { Clone: 3, Attribute: 9, GetText: 12, MoveEnd: 14, Select: 16 }; // IUIAutomationTextPattern, IUIAutomationTextRange
+const TEXT = { Selection: 5, DocumentRange: 7 }, RANGE_OF = { Clone: 3, CompareEnds: 5, FindText: 8, Attribute: 9, GetText: 12, MoveEnd: 14, Select: 16 }; // IUIAutomationTextPattern, IUIAutomationTextRange
 const ELEMENT = { SetFocus: 3, FindAllBuildCache: 8, CurrentPropertyValue: 10, CachedPropertyValue: 12, CurrentPattern: 16, CurrentName: 23 };
 const CACHED = { ControlType: 53, Name: 55, HasFocus: 58, IsEnabled: 60, IsPassword: 67, IsOffscreen: 70, BoundingRectangle: 75 };
 
@@ -70,7 +72,7 @@ const INVOKES = 30031, HAS_TEXT = 30040, VALUE = 30045, RANGE = 30047, OPEN = 30
 const BASICS = [TYPE, NAME, RECT, FOCUS, ENABLED, PASSWORD, OFFSCREEN];
 const DESCENDANTS = 4;
 
-const EDIT = 50004, WORDS = 50020, ROW = 50029, DOCUMENT = 50030, WINDOW = 50032;
+const EDIT = 50004, LINK = 50005, WORDS = 50020, ROW = 50029, DOCUMENT = 50030, WINDOW = 50032;
 // Button, check box, drop-down, edit box, link, list item, menu item, radio button, slider, spinner, tab, tree item, split button, column header.
 const PRESSED = [50000, 50002, 50003, EDIT, 50005, 50007, 50011, 50013, 50015, 50016, 50019, 50024, 50031, 50035];
 // Web pages and home-made programs also press these: picture, text, custom, group, pane.
@@ -203,13 +205,14 @@ const isIt = (r, wanted, slack = 4) => r.type === wanted.type && tidyName(r.name
 const TOGGLES = new Set([50000, 50002, 50011, 50031]), OPENS = new Set([50000, 50003, 50011, 50024, 50031]), CHOSEN = new Set([50007, 50013, 50019, 50024, ROW]), VALUED = new Set([50003, EDIT, 50016]);
 
 /** Everything about one found element that an outline can use. It has to come with `details`. */
-function detail(el) {
+function detail(el, urls = false) {
   const r = basic(el), { type } = r;
   if (r.w < 1 || r.h < 1) return null;
   if (readInt(el, CACHED.HasFocus)) r.focused = true;
   if (readInt(el, CACHED.IsPassword)) r.password = true;
   if (!readInt(el, CACHED.IsEnabled)) r.off = true;
   if ((VALUED.has(type) || type === DOCUMENT) && !r.password) r.value = String(property(el, VALUE) ?? '').slice(0, 300);
+  if (urls && type === LINK) r.url = String(property(el, VALUE) ?? '').slice(0, 600);
   if (type === 50015) r.value = String(Math.round((property(el, RANGE) ?? 0) * 100) / 100);
   if (TOGGLES.has(type)) r.toggle = property(el, TOGGLE) ?? 2;
   if (OPENS.has(type)) r.open = property(el, OPEN) ?? 3;
@@ -225,11 +228,11 @@ function detail(el) {
 const place = (r) => `${r.type} ${r.name} ${r.x} ${r.y} ${r.w} ${r.h}`;
 
 /** Everything in view that can be pressed or typed in. What is in a dialog or menu on top is marked as in front. */
-function outline(hwnd, popups, { words, rows, most = 700 }) {
+function outline(hwnd, popups, { words, rows, most = 700, urls = false }) {
   const gather = (root, options, front) => {
     const out = [];
     each(root, outlined(options), details(), most, (el) => {
-      const r = detail(el);
+      const r = detail(el, urls);
       if (r) out.push(front ? { ...r, front } : r);
     });
     return out;
@@ -520,6 +523,17 @@ function at(x, y, target) {
   });
 }
 
+/** At which of these points `target` lies on top. A browser only guesses about more than one: { guess } */
+function bare(target, points) {
+  const mine = [];
+  for (const { x, y } of points) {
+    const r = at(x, y, target);
+    if (r?.guess) return { guess: true };
+    mine.push(!!r?.mine);
+  }
+  return { mine };
+}
+
 /** Shows `look` what an element is in, one level after the other, for as long as it returns true. */
 function climb(el, level, look, more = true) {
   const walker = more && once('walker', () => get(uia, AUTOMATION.ControlViewWalker, GetObject));
@@ -540,10 +554,12 @@ function around(x, y, target) {
 }
 
 /** What has the keyboard. @param value also what is written in it, unless it is a password */
-function focus(value) {
+function focus(value, most) {
   return using(get(uia, AUTOMATION.GetFocusedElementBuildCache, FromOne, basics()), (el) => {
     const r = { ...basic(el), password: readInt(el, CACHED.IsPassword) !== 0 };
-    if (value && !r.password) r.value = valueOf(el);
+    // A whole book is not fetched only to see that it is one.
+    if (value && most && r.type === EDIT && !r.password && patternText(el, most + 1).length > most) r.long = true;
+    else if (value && !r.password) r.value = valueOf(el);
     return r;
   });
 }
@@ -637,7 +653,7 @@ function chosen(use) {
         const range = get(list, ARRAY.GetElement, GetElement, i);
         if (range) all.push(range);
       }
-      return all.length ? use(all) : null;
+      return all.length ? use(all, p) : null;
     } finally {
       all.forEach(release);
     }
@@ -692,6 +708,45 @@ function before(text, letters, select) {
     return { same };
   }));
   return at?.found ? at.found.same : null;
+}
+
+/**
+ * Selects words that were selected before, wherever the cursor is by now: only when they stand in the text once.
+ * @returns true, false when they are not there or more than once, or null when the program does not say
+ */
+function again(text, letters) {
+  const bare = (s) => s.replace(/[\s\u200b\ufeff\ufffc]+/g, ''), wanted = bare(text), START_OF = 0, END = 1;
+  const line = text.split(/[\r\n\v]+/).map((l) => l.trim()).find(Boolean)?.slice(0, 200);
+  if (!line) return false;
+  const at = chosen((_, p) => using(get(p, TEXT.DocumentRange, GetObject), (doc) => {
+    const words = SysAllocString(line), one = [null], two = [null], off = [1], moved = [0];
+    try {
+      const seek = method(doc, RANGE_OF.FindText, Seek);
+      if (seek(doc, words, 0, 0, one) !== 0 || !one[0]) return { done: false };
+      // The first one from the end has to be the very same.
+      if (seek(doc, words, 1, 0, two) !== 0 || !two[0] || method(one[0], RANGE_OF.CompareEnds, Against)(one[0], START_OF, two[0], START_OF, off) !== 0 || off[0]) return { done: false };
+      const r = one[0], move = method(r, RANGE_OF.MoveEnd, Shift);
+      for (let i = 0; i < 9; i++) {
+        const short = wanted.length - bare(wordsOf(r, letters * 2 + 400)).length;
+        if (!short || move(r, END, ONE_LETTER, short, moved) !== 0 || !moved[0]) break;
+      }
+      return { done: bare(wordsOf(r, letters * 2 + 400)) === wanted && method(r, RANGE_OF.Select, Do)(r) === 0 };
+    } finally {
+      SysFreeString(words);
+      for (const r of [one[0], two[0]]) if (r) release(r);
+    }
+  }));
+  return at?.found ? at.found.done : null;
+}
+
+/** { text, readonly }: the letters right before the cursor and whether it can be written there, or null when nobody can say or something is selected. */
+function behind(letters) {
+  const at = chosen(([range]) => using(get(range, RANGE_OF.Clone, GetObject), (r) => {
+    if (wordsOf(r, 2)) return null;
+    const readonly = readOnly(r);
+    return method(r, RANGE_OF.MoveEnd, Shift)(r, START, ONE_LETTER, -letters, [0]) === 0 ? { text: wordsOf(r, letters * 2 + 8) || '', readonly } : null;
+  }));
+  return at?.found || null;
 }
 
 // --- what a window looks like, also when others lie over it -------------------------------
@@ -773,12 +828,15 @@ else hr = CoCreateInstance(guid('ff48dba4-60ef-4201-aa87-54103eef594e'), null, 1
 const uia = hr === 0 ? slot[0] : null;
 
 const JOBS = {
-  sound: () => getVolume(), // here, as it can take Windows long, and a stalled main process misses keys of the user
+  sound: (m) => getVolume(m.mic ? 1 : 0), // here, as it can take Windows long, and a stalled main process misses keys of the user
   point: (m) => at(m.x, m.y, m.target),
   around: (m) => around(m.x, m.y, m.target),
-  focus: (m) => focus(m.value),
+  bare: (m) => bare(m.target, m.points),
+  focus: (m) => focus(m.value, m.most),
   selection: (m) => selection(m.hwnd, m.max),
   before: (m) => before(m.text, m.letters, m.select),
+  again: (m) => again(m.text, m.letters),
+  behind: (m) => behind(m.letters),
   tabs: (m) => tabs(m.hwnd, m.bottom),
   address: (m) => address(m.hwnd, m.bottom),
   text: (m) => textOf(m.hwnd, m.tail, m.page),

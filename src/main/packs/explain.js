@@ -113,7 +113,7 @@ module.exports = {
 explain TITLE @WORLD
 | # Scene title
 | Air @wind -> Coil: heat
-| say A sentence or two.
+| say A sentence or two, naming the parts.
 | # parts What is inside
 | Aorta: the main pipe
 | say ...
@@ -122,7 +122,7 @@ explain TITLE @WORLD
 | say ...
 3 to 8 scenes, one idea each; a part keeps its name. No done after.
 @WORLD, the look: space nature body earth sea history tech machine money food science maths law art sport
-A new form for each scene, whatever shows it best, not the same ones each time: arrows (paths, causes, loops), \`parts\` (a cutaway: name its real parts, no places needed), \`steps\`, \`timeline\`, \`cycle\`, \`table\` (two things: | : A, B, then | Price: 5, 9), \`cards\`, \`kpi\` (one big number), \`calc\` (they try it), any \`diagram\` KIND. @PICTURE after a name, if it does not say it.
+A new form for each scene, whatever shows it best, never the same: arrows (paths, causes, loops), \`parts\` (a cutaway: name its real parts, no places needed), \`steps\`, \`timeline\`, \`cycle\`, \`table\` (two things: | : A, B, then | Price: 5, 9), \`cards\`, \`kpi\` (one big number), \`calc\` (they try it), any \`diagram\` KIND. @PICTURE after a name, if it does not say it.
 Open with the question or something they know. Give a real example or number. Say why, not only what. End with it all in one picture, or something to try.
 Like I'm five: 3 or 4 scenes, everyday things, no terms. In detail or for an exam: 6 to 8, the terms, a common mistake.
 Showing how on screen, they do it. All steps you are sure of in one call, then done:

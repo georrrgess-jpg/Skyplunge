@@ -6,6 +6,7 @@ const { Player } = require('../music/player');
 const { Music } = require('../music/music');
 const { Playlists } = require('../music/links');
 const { musicSkill } = require('../music/skill');
+const { laterSkill } = require('../music/later');
 
 const PRESSES = new Set(['play', 'pause', 'next', 'previous', 'shuffle', 'repeat', 'restart']);
 
@@ -35,7 +36,22 @@ module.exports = (ctx) => {
   const skill = musicSkill({ music, playlists, talk, agent, widget, readClip: async () => ((await clip.isSecret()) ? '' : String((await clipboard.readText().catch(() => '')) || '')) });
   talk.use(skill);
   talk.on('hearing', (on) => on && player.warm()); // its thread is up by the time they have said what they want
+  let loud = null; // while it fades: how to have it as loud as it was
+  const later = laterSkill({ music, async fade(going) {
+    const pc = ctx.parts.pc?.inside, who = pc?.who?.('music'), was = who && pc.mixer.programs(pc.exeOf)?.find((p) => who.exes.includes(p.exe) && !p.muted);
+    if (!was) return () => {};
+    const to = (level) => pc.mixer.setProgram(who.exes, pc.exeOf, { level });
+    loud = () => ((loud = null), to(was.level));
+    for (let i = 11; i > 0 && going(); i--) {
+      to(Math.round((was.level * i) / 12));
+      await new Promise((r) => setTimeout(r, ctx.musicTimes?.fade ?? 1200));
+    }
+    return () => loud?.();
+  } });
+  talk.use(later);
   ctx.onQuit?.(() => {
+    later.close();
+    loud?.(); // Windows remembers how loud a program was
     quiet?.();
     player.rest();
   });

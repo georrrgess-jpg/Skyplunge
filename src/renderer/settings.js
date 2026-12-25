@@ -8,6 +8,7 @@ import { calm, onEase } from './ease.js';
 import { ICONS } from './icons.js';
 import { tryIt } from './wake-try.js';
 import { easier } from './settings-easier.js';
+import { showTrouble } from './settings-trouble.js';
 
 const $ = (id) => document.getElementById(id);
 const call = (name, data) => bobApi.invoke(`settings:${name}`, data);
@@ -334,4 +335,6 @@ bobApi.on('level', (l) => (bob.level = l));
 show(await call('get'));
 navigator.mediaDevices.addEventListener('devicechange', listMics);
 listMics();
+const lineOf = (id) => $(id).closest('.line');
+showTrouble({ hear: lineOf('micId'), sound: lineOf('voice'), key: $('keyForm').querySelector('.field'), keys: lineOf('shortcut') });
 mark();

@@ -12,7 +12,7 @@ const fs = require('fs');
 const path = require('path');
 const { boardSkill } = require('../drawing/phrases');
 const { Sketch } = require('../drawing/sketch');
-const { webPage, printPage } = require('../drawing/takeaway');
+const { webPage, printPage, face } = require('../drawing/takeaway');
 
 const KINDS = new Set(['diagram', 'picture']);
 const PLACES = new Set(['center', 'left', 'right']);
@@ -34,7 +34,6 @@ module.exports = (ctx) => {
   let rest = null, pointed = 0; // where the pointer last lay since the panel is there, and when the user last moved it on the panel
   let dark = settings.get('boardDark') === true;
   const listeners = new Set(), heardLook = new Set(), heardChange = new Set(), heardValue = new Set(), heardDone = new Set(), jobs = new Map(); // jobs: exports and paintings under way
-  let font = null;
 
   // ------------------------------------------------------------- the window ---
   const area = () => eyes.current().workArea;
@@ -240,8 +239,8 @@ module.exports = (ctx) => {
     open().then(() => {
       if (item !== next) return; // something newer took its place
       appear();
-      const { kind, title, svg, image, scene, waiting, actions, place, growing, live, parts, talks } = next;
-      tell('canvas:show', { room: room(), id, kind, title: String(title || ''), svg: scene || !svg ? null : portable(svg), hasSvg: !!svg, image, scene, waiting, actions: (actions || []).slice(0, 6), place, growing, live, parts, talks });
+      const { kind, title, svg, image, scene, waiting, actions, place, growing, live, parts, talks, cues } = next;
+      tell('canvas:show', { room: room(), id, kind, title: String(title || ''), svg: scene || !svg ? null : portable(svg), hasSvg: !!svg, image, scene, waiting, actions: (actions || []).slice(0, 6), place, growing, live, parts, talks, cues });
     });
     return id;
   }
@@ -273,10 +272,14 @@ module.exports = (ctx) => {
   };
 
   /** The drawing with its typeface inside, so that it looks the same anywhere. */
-  const nunito = () => (font ||= fs.readFileSync(path.join(ctx.ROOT, 'assets', 'nunito.woff2')).toString('base64'));
+  const kept = {}, asset = (name) => (kept[name] ||= fs.readFileSync(path.join(ctx.ROOT, 'assets', `${name}.woff2`)).toString('base64'));
+  const onest = () => asset('onest');
+  /** The typeface for these words: with the letters of Polish, Turkish and the like only where they occur. */
+  const fonts = (words) => (/[\u0100-\u02ff\u1e00-\u1eff]/.test(words) ? [onest(), asset('onest-ext')] : [onest()]);
   function portable(svg) {
-    if (!/Nunito/.test(svg) || /@font-face/.test(svg)) return svg;
-    return svg.replace(/(<svg\b[^>]*>)/, `$1<style>@font-face{font-family:Nunito;src:url(data:font/woff2;base64,${nunito()}) format('woff2');font-weight:200 1000}</style>`);
+    if (!/Onest|Nunito/.test(svg) || /@font-face/.test(svg)) return svg;
+    // Nunito is what boards of before were set in.
+    return svg.replaceAll('Nunito', 'Onest').replace(/(<svg\b[^>]*>)/, `$1<style>${face(fonts(svg))}</style>`);
   }
 
   /** The picture as a PNG, a diagram at twice its size. */
@@ -320,7 +323,7 @@ module.exports = (ctx) => {
     const { BrowserWindow } = require('electron');
     const pages = leaves(it, { dark: false, still: true }), [, w, h] = /viewBox="0 0 ([\d.]+) ([\d.]+)"/.exec(pages[0].svg) || [0, 960, 540];
     const file = path.join(app.getPath('temp'), `bob-board-${process.pid}-${++count}.html`);
-    await fs.promises.writeFile(file, printPage({ title: it.title, pages }, nunito()), { mode: 0o600 });
+    await fs.promises.writeFile(file, printPage({ title: it.title, pages }, fonts(`${it.title} ${it.source}`)), { mode: 0o600 });
     const page = new BrowserWindow({ show: false, webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, javascript: false } });
     try {
       await page.loadFile(file);
@@ -332,7 +335,7 @@ module.exports = (ctx) => {
     }
   }
 
-  const html = (it) => webPage({ title: it.title || 'A board from Bob', talks: it.talks, source: it.source, dark, accent: settings.get('accent'), pages: leaves(it, { dark }) }, nunito());
+  const html = (it) => webPage({ title: it.title || 'A board from Bob', talks: it.talks, source: it.source, dark, accent: settings.get('accent'), pages: leaves(it, { dark }) }, fonts(`${it.title} ${it.source}`));
 
   /** @returns the path of the file in Pictures/Bob */
   async function save(id, as = 'png') {
@@ -381,7 +384,7 @@ module.exports = (ctx) => {
     handles: () => (item?.scene?.items || []).filter((it) => it.knob).map((it) => it.knob),
     pull: (name, value) => item && heardValue.forEach((fn) => fn({ id: item.id, name, value })),
     /** The typeface, for drawings that are shown elsewhere. */
-    font: nunito,
+    font: onest,
     onDone: (fn) => (heardDone.add(fn), () => heardDone.delete(fn)),
     onLook: (fn) => (heardLook.add(fn), () => heardLook.delete(fn)),
     warm: open,

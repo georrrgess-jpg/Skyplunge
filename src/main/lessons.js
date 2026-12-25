@@ -7,7 +7,7 @@
 // tell Bob what to do later on.
 const fs = require('fs');
 const { harmless, SPELLED } = require('./routines');
-const { write } = require('./safe-file');
+const { read, write } = require('./safe-file');
 
 const MOST = 60;
 const OLD_MS = 120 * 24 * 3600e3;
@@ -32,7 +32,7 @@ class Lessons {
   load(file) {
     this.file = file;
     try {
-      const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
+      const saved = read(file) || {};
       // Checked like something new: whatever is in this file reaches the model.
       this.list = (saved.version === 1 && Array.isArray(saved.list) ? saved.list : [])
         .filter((l) => l && /^[\w.-]{1,40}$/.test(l.app) && keep(l.not) === l.not && keep(l.but) === l.but && l.not && l.but && Date.now() - l.at < OLD_MS)

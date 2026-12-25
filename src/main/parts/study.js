@@ -23,6 +23,8 @@ const PAGE_FIRST = 'Open “Study coach” in my window to add notes, or copy a 
 // How an order or a question begins. An answer that is right comes first, so "open circuit" is still one.
 const POLITE = `(?:(?:hey|ok|okay|so|now|please|and|also|quickly|can you|could you|would you|will you|let[’']?s|how about you|i (?:want|need) you to|i(?:[’']d| would) like (?:you )?to|help me(?: to)?) )*`;
 const ORDER = new RegExp(`^${POLITE}(?:bob\\b|(?:open|close|play|pause|turn|set|write|send|type|click|press|search|google|find|show|tell|give|explain|translate|summari[sz]e|remind|call|text|email|message|start|launch|switch|mute|delete|move|rename|draw|paint|graph|make|create|code|build|put|read|scroll|save|copy|paste|add|cancel|go to|order|buy|book|schedule|clean|organi[sz]e|sort|fix|check|do my|let me know|watch|look (?:up|at))\\b(?= .))`, 'i');
+const THANKS = /^(?:(?:ok(?:ay)?|great|cool|nice)[ ,]+)*(?:thanks|thank you|cheers)(?: (?:a lot|so much|very much|bob))*[.!\s]*$/i; // one that is right has been taken as the answer before
+const MAYBE = /^(?:um+[ ,]+|uh+[ ,]+|hmm+[ ,]+)*(?:is|was) (?:it|that)(?: maybe| perhaps)? (?:the|an?) [\p{L}\d' -]{2,40}[?\s]*$/iu; // "is it the nucleus?", with some doubt
 const ASKS = /\?\s*$|^(?:and |but |so )?(?:what|who|whose|when|where|how|which|why|is|are|do|does|did|can|could|will|would|should|any idea|i wonder)(?:[’']s|[’']re)?\b|^(?:good ?night|goodbye|bye|time for bed)\b/i;
 const HELD = /^(?:(?:my |study |class |all )*(?:notes?|cards?|flash ?cards?|decks?|documents?|files?|summary))$/i; // a name that names nothing
 
@@ -33,6 +35,7 @@ const dayText = (day, today) => {
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
 module.exports = (ctx) => {
+  const local = { h24: CLOCK24(), monthFirst: MONTH_FIRST() }; // asking Windows for it takes longer than all the rest
   const { app, agent, talk, settings, home, files, clipboard, parts = {}, onQuit } = ctx;
   const decks = new Decks(path.join(app.getPath('userData'), 'study.json'), ctx.study);
   const once = new Once({ socket: agent.socket, settings, spend: (usd, kind) => talk.addCost(usd, true, null, kind) });
@@ -69,12 +72,16 @@ module.exports = (ctx) => {
     return { text, left: missed > 0 ? `${many(missed, 'page is a scan', 'pages are scans')} that I did not read` : '' };
   }
 
-  async function copied() {
+  /** What is selected in front, else what they have copied. */
+  async function copied({ copied: only = false } = {}) {
+    const s = only ? null : await parts.text?.inside?.selected.take().catch(() => null);
+    if (s?.text?.trim().length > 40) return { text: s.text.slice(0, LONGEST), name: 'Selected notes', from: 'what you selected' };
     if (await ctx.clip.isSecret()) throw new Error('What you copied is marked as private, so I leave it alone.');
     const text = await clipboard.readText();
-    if (!text?.trim()) throw new Error('There is no copied text. Copy your notes first.');
-    return text.slice(0, LONGEST);
+    if (!text?.trim()) throw new Error('I see no text that is selected or copied. Select your notes and ask me again.');
+    return { text: text.slice(0, LONGEST), name: 'Copied notes', from: 'what you copied' };
   }
+  const begun = ({ text, ...from }, more) => begin(fromText(text, 'My notes'), { ...from, ...more });
 
   /** The document that "my biology notes" is, or null. */
   async function noteFile(about) {
@@ -142,7 +149,7 @@ module.exports = (ctx) => {
   };
 
   async function startQuiz(about) {
-    if (about.here) return begin(fromText(await copied(), 'My notes'), { name: 'Copied notes', from: 'what you copied', ask: true });
+    if (about.here) return begun(await copied(about), { ask: true });
     const { pick = '', most = 0 } = about;
     if (pick) {
       const deck = about.name && decks.named(about.name), q = decks.decks.length ? quiz.start(deck ? [deck] : decks.decks, { pick, most }) : '';
@@ -169,7 +176,7 @@ module.exports = (ctx) => {
   const opening = () => `${quiz.now.name}, ${many(quiz.left, 'card')}.`;
 
   async function makeCards(about) {
-    if (about.here) return begin(fromText(await copied(), 'My notes'), { name: 'Copied notes', from: 'what you copied' });
+    if (about.here) return begun(await copied(about));
     if (HELD.test(about.name)) return told(`Which notes? Tell me the name of the document. Or: ${PAGE_FIRST.charAt(0).toLowerCase()}${PAGE_FIRST.slice(1)}`);
     const file = await noteFile(about);
     return file ? begin(fromFile(file), { name: nameOf(file), from: path.basename(file) }) : told(`I found no notes called “${about.name}”. ${PAGE_FIRST}`);
@@ -187,7 +194,8 @@ module.exports = (ctx) => {
   /** Whether it is plainly for somebody else: an order, a question to Bob, or what another part of him understands. */
   function forOthers(text) {
     if (ORDER.test(text.trim()) || plan(text, talk.env).steps.length) return true;
-    if (ASKS.test(text.trim())) return true;
+    if (THANKS.test(text.trim())) return true;
+    if (ASKS.test(text.trim()) && !MAYBE.test(text.trim())) return true;
     if (text.trim().split(/\s+/).length < 3) return false;
     return talk.skills.some((s) => {
       try {
@@ -204,7 +212,7 @@ module.exports = (ctx) => {
     order: 9, // while he asks, "next", "again" and "explain it" are about the card; what is for others is passed on
     match(text, { wasAsked = false, spoken = false } = {}) {
       if (wasAsked) return null;
-      const said = understand(text, { h24: CLOCK24(), monthFirst: MONTH_FIRST() });
+      const said = understand(text, local);
       const another = said && (said.act !== 'quiz' || said.sure) && !during(text); // "quiz me on history", in the middle of biology
       if (quiz.going && !another && Date.now() - quiz.now.at < IDLE_MS) {
         const act = during(text), topic = !act && !quiz.now.asking && !quiz.now.unsure && quiz.reads(text, spoken) !== 'right' && topicIn(text);

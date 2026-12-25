@@ -76,6 +76,7 @@ module.exports = async ({ app, clip, socket, agent, talk, wake, input, eyes, set
   const script = [], captions = [], questions = [], answers = [], told = [];
   let turns = 0;
   socket.ready = async () => {};
+  socket.prewarm = null; // what is kept warm for later takes none of the answers below
   socket.create = async (_body, { onDelta, signal }) => {
     turns++;
     told.push(agent.lastReport || '');

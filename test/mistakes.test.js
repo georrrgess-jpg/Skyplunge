@@ -19,6 +19,23 @@ test('“no, wrong one” is told from thanks, orders and talk', () => {
   assert.equal(rule('what is up next time'), null);
 });
 
+test('the many ways to say that it is wrong, or how it should be from now on', () => {
+  for (const t of ['that’s still the wrong one', 'still not right', 'this isn’t what I wanted', 'I didn’t want that', 'you’re wrong', 'put it back the way it was']) assert.equal(objection(t)?.bare, true, t);
+  const wants = { 'close, but I wanted it in bold': 'it in bold', 'too long, make it two sentences': 'make it two sentences', 'Chrome, not Edge': 'Chrome', 'not him, Sam Ortiz': 'Sam Ortiz', 'wrong Sam, I mean Sam Ortiz': 'Sam Ortiz', 'I already told you to use Chrome': 'use Chrome', 'the date is wrong': 'the date is wrong', 'it was supposed to go to Dana': 'it was supposed to go to Dana', 'you sent it to the wrong person': 'you sent it to the wrong person', 'that’s backwards': 'the other way round' };
+  assert.deepEqual(Object.fromEntries(Object.keys(wants).map((t) => [t, objection(t)?.to])), wants);
+  for (const t of ['it’s too long to explain', 'it should be sunny tomorrow', 'no idea', 'too bad', 'almost done', 'that is not a problem', 'close but don’t save', 'which one is wrong', 'no more']) assert.equal(objection(t), null, t);
+  for (const [t, text] of [['always use Chrome for that', 'always use Chrome for that'], ['every time I ask for this, save it as a PDF', 'save it as a PDF'], ['I always want it in euros', 'I always want it in euros'], ['do it in bold next time', 'do it in bold'], ['don’t ever do that', 'don\'t ever do that']]) assert.equal(rule(t)?.text, text, t);
+  assert.equal(rule('do it like this every time').right, true);
+  for (const t of ['stop playing music', 'stop recording', 'next time I see Dana I will tell her', 'do you know what is up next time', 'always look on the bright side of life lyrics']) assert.equal(rule(t), null, t);
+});
+
+test('a newer rule takes the place of one that it cannot stand beside', () => {
+  const book = new Mistakes();
+  for (const said of ['save it as a PDF', 'use Chrome', 'save it in the Work folder', 'save it as a Word file', 'use Edge']) book.add({ ask: 'write the weekly report', said, also: true });
+  assert.equal(book.list.length, 1);
+  assert.equal(book.list[0].said, 'save it in the Work folder; save it as a Word file; use Edge');
+});
+
 async function bob(t, options) {
   const b = await whole(t, options), pages = (b.pages = {});
   Object.assign(b.ctx, { uia: b.uia, home: { page: (n, fns) => (pages[n] = fns), tell() {}, open() {} } });
@@ -62,15 +79,27 @@ test('a request much like it hears of the correction, once', async (t) => {
 
 test('what was done on the spot and was wrong is not done on the spot again', async (t) => {
   const b = await bob(t);
-  await b.ask('open spotify');
+  const { find } = b.apps;
+  b.apps.find = (n) => (/^(?:my )?tunes$/i.test(n) ? { name: 'spotify' } : find(n)); // a name of their own, which he took for the wrong program
+  await b.ask('open my tunes');
   assert.equal(b.log.filter((l) => /spotify/i.test(l)).length, 1);
   b.script.push({ text: 'open Chrome\ndone Here is Chrome.\n' });
   await b.ask('no, open Chrome');
   assert.match(b.captions.at(-1), /remember that/);
   const before = b.log.filter((l) => /spotify/i.test(l)).length, asked = b.requests.length;
-  await b.ask('open spotify');
+  await b.ask('open my tunes');
   assert.equal(b.log.filter((l) => /spotify/i.test(l)).length, before);
   assert.equal(b.requests.length, asked);
+});
+
+test('a slip of the tongue is no lesson: what they had called by its name goes on meaning that', async (t) => {
+  const b = await bob(t);
+  await b.ask('open spotify');
+  await b.ask('no, open Chrome');
+  assert.doesNotMatch(b.captions.at(-1), /remember that/);
+  const before = b.log.filter((l) => /spotify/i.test(l)).length;
+  await b.ask('open spotify');
+  assert.equal(b.log.filter((l) => /spotify/i.test(l)).length, before + 1);
 });
 
 test('“next time, …” is kept for that request, secrets and other people’s words are not', async (t) => {
@@ -85,6 +114,19 @@ test('“next time, …” is kept for that request, secrets and other people’
   await b.talk.submit('no, the other one', { by: 'some task' });
   await b.idle();
   assert.equal(b.book.list.length, 1);
+});
+
+test('“do it like this every time” keeps the way that was right', async (t) => {
+  const b = await bob(t);
+  b.files.found = [{ file: '/x/Forecast.xlsx', score: 2, time: 1 }];
+  b.script.push({ text: 'file forecast sheet\ndone Here it is.\n' });
+  await b.ask('Get me the forecast sheet for our club');
+  await b.ask('perfect, do it like this every time');
+  assert.equal(b.captions.at(-1), 'Got it. I’ll do it the same way every time.');
+  assert.deepEqual([b.book.list[0].route, b.book.list[0].did], [['file forecast sheet'], []]);
+  const n = b.requests.length;
+  await b.ask('Get me the forecast sheet for our club');
+  assert.equal(b.requests.length, n, 'the way is known');
 });
 
 test('names from the screen never get into a lesson', async (t) => {

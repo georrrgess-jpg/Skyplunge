@@ -17,9 +17,9 @@ const MOST = 600 << 20; // no installer of his is ever that large
 // What one may ask him about himself. "Check for updates" alone may as well mean Windows, and goes on to the model.
 const YOU = '(?:you|yourself|bob)';
 const VERSION = new RegExp(`^(?:(?:what|which) version (?:of ${YOU} )?(?:are you|do i have|is this|am i on)(?: of ${YOU})?|what's your version)$`);
-const NEWER = new RegExp(`^(?:(?:are|is) ${YOU} up to date|(?:is|are) there (?:an?|any)(?: newer?)? (?:updates?|versions?) (?:of|for) ${YOU}|(?:check|look)(?: if there(?:'s| is| are))? (?:for )?(?:(?:an?|any) )?(?:newer? )?(?:updates?|versions?) (?:of|for) ${YOU}|update (?:yourself|bob))$`);
+const NEWER = new RegExp(`^(?:(?:are|is) ${YOU} up to date|(?:is|are) there (?:an?|any)(?: new(?:er)?)? (?:updates?|versions?) (?:of|for) ${YOU}|(?:check|look)(?: if there(?:'s| is| are))? (?:for )?(?:(?:an?|any) )?(?:new(?:er)? )?(?:updates?|versions?) (?:of|for) ${YOU}|update (?:yourself|bob))$`);
 const WHATS_NEW = /^(?:what's|what is|show me what's) new (?:with you|in bob|in (?:this|the new|the latest|your(?: new| latest| last)?) (?:version|update))$/;
-const PRIVACY = /^(?:what (?:do you send|are you sending|gets sent|goes) to openai|what stays on (?:this|my) (?:pc|computer)|(?:open|show me) (?:your|the) privacy(?: page)?)$/;
+const PRIVACY = /^(?:what (?:do you send|are you sending|gets sent|goes) to openai|what (?:do you send|are you sending|gets sent) (?:out|away|(?:out |over |to )the internet)|what stays on (?:this|my) (?:pc|computer)|(?:open|show me) (?:your|the) privacy(?: page)?)$/;
 
 const trouble = (text) => Object.assign(new Error(text), { plain: true });
 const numbers = (v) => (/^v?(\d{1,5})\.(\d{1,5})\.(\d{1,5})$/.exec(String(v || '').trim()) || []).slice(1).map(Number);
@@ -230,7 +230,7 @@ module.exports = (ctx, more = {}) => {
     order: 31,
     match(text, { wasAsked } = {}) {
       if (wasAsked) return null;
-      const t = text.toLowerCase().replace(/[‘’]/g, "'").replace(/[.!?\s]+$/, '').replace(/^(?:(?:hey|hi|ok|okay|and|so|please)[ ,]+)*(?:bob[ ,]+)?(?:(?:can|could) you )?/, '').replace(/,? (?:bob|please)$/, '').trim();
+      const t = text.toLowerCase().replace(/[‘’]/g, "'").replace(/[.!?\s]+$/, '').replace(/^(?:(?:hey|hi|ok|okay|and|so|please)[ ,]+)*(?:bob[ ,]+)?(?:(?:can|could) you )?/, '').replace(/(?<! (?:of|for)),? (?:bob|please)$/, '').trim();
       if (WHATS_NEW.test(t)) return look('news');
       if (PRIVACY.test(t)) return look('privacy');
       if (VERSION.test(t)) return tell(async () => ({ answer: `I’m Bob ${updates.version}.${updates.newer ? ` There is a newer one, ${updates.newer.version}. You find it under What’s new.` : ''}` }));

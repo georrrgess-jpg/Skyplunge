@@ -3,6 +3,7 @@
 // picture, and the shape of things in it. The words of an explanation choose the world, so
 // that a volcano and a heartbeat do not look alike; a seed from its title varies the rest.
 const { Paint, oval } = require('./paint');
+const { later } = require('../later');
 const { mix, contrast } = require('./theme');
 const { widthOf } = require('./text');
 
@@ -28,7 +29,7 @@ const ALIAS = {
   universe: 'space', astronomy: 'space', ocean: 'sea', water: 'sea', medicine: 'body', health: 'body', weather: 'earth', geology: 'earth', geography: 'earth', biology: 'nature', life: 'nature', plants: 'nature', cooking: 'food', kitchen: 'food', arts: 'music', art: 'music', games: 'sport', politics: 'law', society: 'law', government: 'law', ancient: 'history', war: 'history', business: 'money', finance: 'money', economy: 'money',
   technology: 'tech', computing: 'tech', computer: 'tech', engineering: 'machines', machine: 'machines', mechanics: 'machines', chemistry: 'science', physics: 'science', math: 'maths', plain: 'neutral', none: 'neutral', simple: 'neutral',
 };
-const RULES = Object.entries(TOPIC).map(([name, re]) => [name, new RegExp(`(?<![\\p{L}\\p{N}])(?:${re})(?![\\p{L}\\p{N}])`, 'giu')]);
+const rules = later(() => Object.entries(TOPIC).map(([name, re]) => [name, new RegExp(`(?<![\\p{L}\\p{N}])(?:${re})(?![\\p{L}\\p{N}])`, 'giu')]));
 
 /** @returns the name of a world that was asked for in a word, or null */
 const worldFor = (word) => {
@@ -40,7 +41,7 @@ const worldFor = (word) => {
 function worldOf(title, more = '', least = 3) {
   let best = 'neutral', most = 0;
   const hits = (s, re) => new Set((String(s).match(re) || []).map((m) => m.toLowerCase())).size;
-  for (const [name, re] of RULES) {
+  for (const [name, re] of rules()) {
     const n = hits(title, re) * 3 + Math.min(5, hits(more, re));
     if (n > most) (most = n), (best = name);
   }
@@ -180,9 +181,9 @@ const SCENERY = {
     for (let k = 0; k < 6; k++) p.l(wavy(H - 34 + k * 6, 14, 60 + r() * 2, 120, W - 130), k % 2 ? a : c, 1.4);
   },
   tech(p, { W, H, a, b, c, r }) {
-    const trace = (x, y, s, v) => { const l = 60 + r() * 90, d = 14 + r() * 26; p.l(`M${n(x)} ${n(y)}h${n(s * l)}l${n(s * d)} ${n(v * d)}h${n(s * (30 + r() * 80))}`, a, 2.4).c(x + s * 2, y, 4.5, b); };
-    for (let k = 0; k < 6; k++) trace(14 + r() * 20, H - 14 - k * 13, 1, -1), trace(W - 14 - r() * 20, H - 14 - k * 13, -1, -1);
-    for (let k = 0; k < 4; k++) trace(W - 10 - r() * 10, 16 + k * 15, -1, 1);
+    const trace = (x, y, s, v) => { const l = 60 + r() * 90, d = 14 + r() * 26; p.l(`M${n(x)} ${n(y)}h${n(s * l)}l${n(s * d)} ${n(v * d)}h${n(s * (30 + r() * 80))}`, a, 1.6).c(x + s * 2, y, 3.2, b); };
+    for (let k = 0; k < 4; k++) trace(14 + r() * 20, H - 14 - k * 13, 1, -1), trace(W - 14 - r() * 20, H - 14 - k * 13, -1, -1);
+    for (let k = 0; k < 3; k++) trace(W - 10 - r() * 10, 16 + k * 15, -1, 1);
     for (let x = 30; x < W; x += 36) for (let y = 104; y < H - 70; y += 36) p.c(x, y, 1.1, c);
   },
   machines(p, { W, H, a, b, r }) {
@@ -251,6 +252,8 @@ function scenery(scene, { w, h, seed = 1, i = 0, over = [] }) {
     if (said.some((s) => s[0] < box[2] && box[0] < s[2] && s[1] < box[3] && box[1] < s[3])) for (const key of ['fill', 'stroke']) if (/^#/.test(e[key] || '')) e[key] = mix(t.paper, e[key], 0.35);
   };
   p.els.forEach((e) => calm(e, 1, 0, 0));
+  // Wires, axes and the fine rings of banknotes must not be taken for lines of the drawing itself.
+  if (/^(?:tech|maths|money|law)$/.test(t.world)) for (const e of p.els) if (/^#/.test(e.stroke || '')) e.stroke = mix(t.paper, e.stroke, 0.55);
   scene.item('back', {}, p.els);
 }
 

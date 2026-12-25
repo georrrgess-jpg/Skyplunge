@@ -119,7 +119,7 @@ function fold(nodes, edges) {
 
 /** Words for the lines, and how long a line must be to carry them. */
 function label(edges, max, air) {
-  for (const e of edges) if (e.label) (e.block = wrap(e.label, { max, size: 14.5, weight: 750, lines: 3 })), (e.room = e.block.w + air);
+  for (const e of edges) if (e.label) (e.block = wrap(e.label, { max, grow: /^\S+$/.test(e.label) ? 150 : max, size: 14.5, weight: 640, lines: 3 })), (e.room = e.block.w + air);
 }
 
 /** Across or down, whichever fills the board better. Where it would be small, its lines are shorter. */
@@ -142,6 +142,7 @@ function arranged(nodes, edges, theme) {
   return { at, k: k(at) };
 }
 
+const AIR = 9;
 
 /** Where a line meets a thing: at its picture, not at the middle of picture and words together. */
 function meet(points, A, B) {
@@ -151,6 +152,9 @@ function meet(points, A, B) {
   if (z === 1 && first) return [[p[0][0] + reach(A, p[1][0] - p[0][0]), p[0][1] - A.up], [p[1][0] + reach(B, p[0][0] - p[1][0]), p[1][1] - B.up]];
   if (first && A.up) (p[1][1] -= A.up), (p[0][1] -= A.up), (p[0][0] += reach(A, p[1][0] - p[0][0]));
   if (last && B.up) (p[z - 1][1] -= B.up), (p[z][1] -= B.up), (p[z][0] += reach(B, p[z - 1][0] - p[z][0]));
+  // Below a picture stands its name: a line that begins or ends there keeps clear of the letters.
+  if (A.up && z > 0 && p[1][1] - p[0][1] > AIR * 4) p[0][1] += AIR;
+  if (B.up && z > 0 && p[z - 1][1] - p[z][1] > AIR * 4) p[z][1] += AIR;
   return p;
 }
 /** From the side of its box to the side of its picture. */
@@ -227,7 +231,12 @@ function journey(t, nodes, edges, seed) {
   }
   const size = { 2: 176, 3: 150, 4: 116, 5: 94 }[n];
   order.forEach((q) => (q.m = measure(t, q, { size, max: n > 3 ? 130 : 160 })));
-  const words = Math.max(0, ...edges.map((e) => (e.block ? e.block.w + 16 : 0))), wide = order.reduce((s, q) => s + q.m.w, 0), gap = Math.max(words + 50, Math.min(150, (room.w - wide) / Math.max(1, n - 1)));
+  const wide = order.reduce((s, q) => s + q.m.w, 0), carried = (air) => Math.max(0, ...edges.map((e) => (e.block ? e.block.w + air : 0)));
+  // Where it would be small it says its words on two lines, on shorter ways; where that does not do, it is no way that can be read from afar.
+  const small = () => room.w / (wide + (carried(66)) * (n - 1)) < 0.86;
+  if (small()) label(edges, 84, 26);
+  if (small()) return void label(edges, 130, 56), null;
+  const gap = Math.max(carried(66), Math.min(150, (room.w - wide) / Math.max(1, n - 1)));
   const tall = Math.max(...order.map((q) => q.m.h)), amp = n < 3 ? 0 : Math.min(74, Math.max(0, (room.h - tall) / 2 - 6));
   const shape = [(i) => (i % 2 ? 1 : -1) * amp * 0.8, (i) => amp * (1 - (2 * i) / (n - 1)), (i) => amp * (Math.cos((i / (n - 1)) * Math.PI * 2) * 0.9), (i) => (i % 2 ? -1 : 1) * amp * 0.8][seed % 4];
   const at = new Map(), lines = new Map();
@@ -256,7 +265,7 @@ function arrange(t, nodes, edges, seed) {
 }
 
 function question(n) {
-  const label = wrap(n.label, { max: 130, size: 17, weight: 820, lines: 4 });
+  const label = wrap(n.label, { max: 130, size: 17, weight: 700, lines: 4 });
   return { label, w: Math.max(160, label.w * 1.7), h: Math.max(100, label.h * 2.1), up: 0, r: 0 };
 }
 

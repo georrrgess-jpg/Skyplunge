@@ -79,3 +79,16 @@ test('what Bob may not move is left to the keys, and so is every other shortcut'
   assert.deepEqual(d.keys, ['win', 'e', 'win', 'shift', 'left']);
   assert.equal(d.moves.length, 0);
 });
+
+test('sent somewhere else while it is still on its way, a window ends where it was sent last', async (t) => {
+  const d = desk(t);
+  backend.setFrame = (_id, want) => (d.moves.push(want), setTimeout(() => Object.assign(d.w, want), 100), true); // a program that takes its time
+  d.input.placement = () => ({ state: 'normal', x: d.w.x, y: d.w.y, w: d.w.w, h: d.w.h });
+  const left = { x: 100, y: 0, w: 960, h: 1040 }, right = { ...left, x: 1060 };
+  const first = d.input.putWindow(7, left);
+  await new Promise((go) => setTimeout(go, 60));
+  await Promise.all([first, d.input.putWindow(7, right)]);
+  await new Promise((go) => setTimeout(go, 1500));
+  assert.deepEqual(d.at(), [1060, 0, 960, 1040]);
+  assert.equal(d.moves.filter((m) => m.x === left.x).length, 1, 'the first one is not said again');
+});

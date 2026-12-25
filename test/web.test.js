@@ -121,6 +121,24 @@ test('a long job goes on with a clean page, its notes and what was asked', async
   assert.ok(sizes.some((s, i) => i && s < sizes[i - 1] / 2), 'it started afresh at some time');
 });
 
+test('cut off in the middle, he gives what he has by then; with nothing in hand he says what went wrong', async () => {
+  const run = (replies) => new Helper({ browser: { open: () => new Page() }, ask: async () => {
+    if (!replies.length) throw new Error('the line is down');
+    return replies.shift();
+  } }).run('compare shops');
+  const got = await run(['go a.com\nnote Shop A wants 40\nadd Shop A | 40']);
+  assert.match(got.spoken, /cut off before the end/);
+  assert.match(JSON.stringify(got), /Shop A wants 40/);
+  await assert.rejects(run(['go a.com']), /line is down/);
+});
+
+test('a link of a search engine is told as the page that it leads to', () => {
+  const { unwrap } = require('../src/main/web/address');
+  assert.equal(unwrap('https://duckduckgo.com/l/?uddg=https%3A%2F%2Fshop.example%2Fa%3Fb%3D1&rut=x'), 'https://shop.example/a?b=1');
+  assert.equal(unwrap(`https://www.bing.com/ck/a?!&&p=1&u=a1${Buffer.from('https://shop.example/x').toString('base64url')}&ntb=1`), 'https://shop.example/x');
+  assert.equal(unwrap('https://shop.example/l/?uddg=https%3A%2F%2Fevil.example'), 'https://shop.example/l/?uddg=https%3A%2F%2Fevil.example', 'of nobody else');
+});
+
 test('the instructions are short, and a page cannot end its own quotation', async () => {
   const { textTokens } = require('../src/main/sight');
   assert.ok(textTokens(BRIEF) < 850);

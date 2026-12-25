@@ -4,6 +4,7 @@
 const fs = require('fs');
 const path = require('path');
 const { Recogniser } = require('../ocr/recogniser');
+const { wrap, end } = require('../ocr/careful');
 const { Background } = require('../ocr/background');
 const { OcrSkill } = require('../ocr/skill');
 
@@ -52,7 +53,11 @@ module.exports = (ctx) => {
     };
     const shared = (b) => (r ? Math.max(0, Math.min(r.x + r.w, b.x + b.w) - Math.max(r.x, b.x)) * Math.max(0, Math.min(r.y + r.h, b.y + b.h) - Math.max(r.y, b.y)) : 0);
     const best = all.reduce((a, d) => (shared(real(d)) > shared(real(a)) ? d : a), now);
-    return { bounds: real(best), shot: async () => (best.id === now.id ? eyes.full() : (await eyes.still(best)).toPNG()) };
+    return { bounds: real(best), shot: async () => {
+      if (best.id === now.id) return eyes.full();
+      const still = await eyes.still(best), { width, height } = still.getSize();
+      return (await wrap(still.toBitmap(), width, height)) || still.toPNG(); // packing a full screen holds up everything else
+    } };
   }
 
   // The windows are known by another part, which may start after this one.
@@ -63,16 +68,14 @@ module.exports = (ctx) => {
       const p = screen.getCursorScreenPoint();
       return ctx.isWin ? screen.dipToScreenPoint(p) : p;
     },
-    copy: (text) => {
-      ctx.clip.keep(); // what was there before a job is not put back over it
-      return clipboard.writeText(text);
-    },
+    copy: (text, html = '') => ctx.clip.leave(text, html),
     own: () => !talk.jobs?.starting || talk.jobs.starting.said,
   });
   talk.use(skill);
   onQuit?.(() => {
     background?.stop();
     reader.end?.();
+    end();
   });
   return { reader, background, skill };
 };

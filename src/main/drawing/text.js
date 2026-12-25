@@ -23,7 +23,7 @@ function letter(c, weight) {
 }
 
 const known = new Map();
-function widthOf(text, size, weight = 700) {
+function widthOf(text, size, weight = 600) {
   const key = `${weight}\u0000${text}`;
   let sum = known.get(key);
   if (sum === undefined) {
@@ -81,7 +81,7 @@ function breakWord(word, max, size, weight) {
  * @param grow how wide it may become so that a long word stays in one piece
  * @returns { lines, w, h, size, cut } h counts the lines at their full height; cut: not all of it fits
  */
-function wrap(text, { max: usual = 180, grow = usual, size = 15, weight = 700, lines: most = 4, lead = 1.24 } = {}) {
+function wrap(text, { max: usual = 180, grow = usual, size = 15, weight = 600, lines: most = 4, lead = 1.24 } = {}) {
   const paragraphs = String(text ?? '').split('\n').map((p) => p.trim().replace(/\s+/g, ' ')).filter(Boolean);
   const longest = grow > usual ? Math.max(0, ...paragraphs.flatMap((p) => p.split(' ')).map((w) => widthOf(w, size, weight))) : 0;
   const max = longest > usual ? Math.min(grow, Math.ceil(longest)) : usual;
@@ -123,11 +123,19 @@ const NUMBER = /^([^\d.,+\-−–]*?)\s*([+\-−–]?)\s*([^\d.,+\-−–]*?)(\d
 
 /** @returns { value, before, after } or null. "$1.2M" is 1200000 with "$" before it. */
 function readNumber(text) {
-  const m = NUMBER.exec(String(text).trim());
+  let s = String(text).trim();
+  // "(1,200)" in accounts is what was lost.
+  const owed = /^\(\s*([^()+\-−–]*\d[^()]*)\)$/.exec(s), lost = owed && readNumber(owed[1]);
+  if (lost) return { ...lost, value: -lost.value };
+  s = s.replace(/(?<![\d.,:/])\d{1,3}(?: \d{3})+(?![\d.])/, (g) => g.replace(/ /g, '')); // "12 500"
+  s = s.replace(/\d+(?:\.\d+)?e[+-]?\d{1,2}(?![\w.])/i, (g) => Number(g).toLocaleString('en-US', { useGrouping: false, maximumFractionDigits: 20 })); // "1.2e6"
+  s = s.replace(/(\d)(h|hrs?|min|ms|[mk]?g|[kcm]m|m?l|[kmgt]b|k?wh?|mph|km\/h|fps|px)$/i, '$1 $2'); // "500MB"
+  const m = NUMBER.exec(s);
   if (!m || m[1].length > 6 || m[3].length > 6 || m[6].length > 14 || /^(?:[-–—/:x×]|(?:to|of|in|out of)\b)\s*\d/i.test(m[6])) return null; // "7-9" and "2 of 5" are not one number
   let digits = m[4].replace(/['\u2009\u00a0]/g, '').replace(/[.,]$/, '');
   if (/,\d{3}(?:\D|$)/.test(digits) || /,.*,|,.*\./.test(digits)) digits = digits.replace(/,/g, '');
-  else if (/\..*\.|\..*,/.test(digits)) digits = digits.replace(/\./g, '').replace(',', '.');
+  // "9.200 €" is nine thousand: who writes the sign behind the number writes the dot between the thousands.
+  else if (/\..*\.|\..*,/.test(digits) || (/^[1-9]\d{0,2}\.\d{3}$/.test(digits) && !m[5] && /^(?:€|eur(?:os?)?\b|chf\b|kr\b|sek\b|nok\b|dkk\b|zł|pln\b|₺|r\$)/i.test(m[6]))) digits = digits.replace(/\./g, '').replace(',', '.');
   else digits = digits.replace(',', '.');
   const n = Number(digits);
   if (!Number.isFinite(n)) return null;
@@ -152,7 +160,8 @@ function tidy(value, { compact = false, digits = 3, step = 0 } = {}) {
     const [unit, by] = v >= 999.5e9 ? ['T', 1e12] : v >= 999.5e6 ? ['B', 1e9] : v >= 999.5e3 ? ['M', 1e6] : ['K', 1e3];
     return sign + trim(step ? (v / by).toFixed(Math.min(4, decimals(step / by))) : Number((v / by).toPrecision(digits)).toString()) + unit;
   }
-  if (step) return sign + v.toLocaleString('en-US', { maximumFractionDigits: Math.min(12, decimals(step)) });
+  const places = Math.min(12, decimals(step));
+  if (step) return sign + v.toLocaleString('en-US', { minimumFractionDigits: v && places > 1 ? places : 0, maximumFractionDigits: places }); // 1.30 between 1.28 and 1.32
   const rounded = v >= 100 ? Math.round(v * 10) / 10 : Number(v.toPrecision(digits));
   return sign + rounded.toLocaleString('en-US', { maximumFractionDigits: 6 });
 }
@@ -176,7 +185,8 @@ function unitOf(samples) {
  * @returns (value, { free, plain }) => text; free: only as many decimals as it takes, for the steps of a scale; plain: without the word behind it
  */
 function style(samples) {
-  const list = samples.filter(Boolean), shared = unitOf(list);
+  const list = samples.filter(Boolean), shared = unitOf(list), own = list.find((s) => s.tell)?.tell;
+  if (own && list.every((s) => s.tell)) return (value) => own(value); // times, as they were written
   const given = (value) => {
     const own = list.filter((q) => q.value === value);
     return own.every((q) => q.rough === own[0].rough && kindOf(q) === kindOf(own[0])) ? own[0] : null;
@@ -187,8 +197,10 @@ function style(samples) {
   // Three decimals at most, unless the smallest of them would then be written as nothing.
   const small = Math.min(...list.map((s) => Math.abs(s.value)).filter(Boolean)), enough = small < 0.1 ? Math.min(10, Math.ceil(-Math.log10(small)) + 1) : 0;
   const most = compact ? 0 : Math.min(Math.max(3, enough), Math.max(0, ...list.map((s) => s.digits || 0))), digits = most === 1 && /^[$€£]$/.test(before || after) ? 2 : most;
+  // Where most were given as whole numbers, "3" stays "3" beside "1.5".
+  const whole = digits === 1 && list.filter((s) => !s.digits).length * 2 >= list.length;
   return (value, { free = false, plain = false, ...options } = {}) => {
-    const n = digits && !free && value ? `${value < 0 ? '−' : ''}${Math.abs(value).toLocaleString('en-US', { minimumFractionDigits: digits > 3 ? 0 : digits, maximumFractionDigits: digits })}` : tidy(value, { compact, ...options });
+    const n = digits && !free && value ? `${value < 0 ? '−' : ''}${Math.abs(value).toLocaleString('en-US', { minimumFractionDigits: digits > 3 || whole ? 0 : digits, maximumFractionDigits: digits })}` : tidy(value, { compact, ...options });
     const own = plain ? '' : list.find((q) => q.value === value && q.after && q.before === before)?.after || after; // "1 cup" but "3 cups"
     const unit = own && !/^[%°²³]/.test(own) ? `\u00a0${own}` : own, rough = (!free && given(value)?.rough) || ''; // "<5" is said of that one alone
     return n.startsWith('−') ? `${rough}−${before}${n.slice(1)}${unit}` : `${rough}${before}${n}${unit}`;

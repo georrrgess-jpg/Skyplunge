@@ -51,11 +51,17 @@ class Uia {
       }
       this.pending.get(m.id)?.(m.result);
     });
-    worker.on('error', (e) => {
-      console.error('UI Automation is unavailable:', e.message);
-      if (this.worker === worker) this.ready = false;
-    });
+    worker.on('error', (e) => console.error('UI Automation is unavailable:', e.message));
+    worker.on('exit', () => this.worker === worker && this.fell(worker));
     worker.unref();
+  }
+
+  /** Without it he would not know a button by its name until the next start. */
+  fell(worker) {
+    this.ready = false;
+    for (const answer of [...this.pending.values()]) answer(null);
+    this.falls = [...(this.falls || []).filter((at) => Date.now() - at < 60e3), Date.now()];
+    setTimeout(() => this.worker === worker && this.spawn(), this.falls.length > 3 ? 30e3 : 100).unref();
   }
 
   ask(msg, timeout = 180) {
@@ -115,6 +121,12 @@ class Uia {
   /** Whether what `at` told of is only what `target` is in, as this program doesn't look any closer. */
   around(x, y, target) {
     return this.scout.ask({ kind: 'around', x: Math.round(x), y: Math.round(y), target: bare(target) }, 1500);
+  }
+
+  /** At which of these points `target` is what a click would go to: a list of true and false, or null when nobody can say that for many at once. */
+  async bare(target, points) {
+    const r = await this.scout.ask({ kind: 'bare', target: bare(target), points }, 1500);
+    return !r || r.guess ? null : r.mine;
   }
 
   /** Name of the pressable thing at a physical pixel, or '' */
@@ -198,6 +210,14 @@ class Uia {
     if (browser && !outline.items.some((r) => !r.frame)) return null;
     if (!(this.seen?.at > at)) this.seen = outline;
     return outline;
+  }
+
+  /** All there is in a window with everything written around it, however much that is, for telling things of one name apart. Null when it does not say. */
+  async surroundings(hwnd, { patience = 1500, most = 900 } = {}) {
+    const { desk } = this, at = Date.now(), exe = desk.exeOfWindow(hwnd);
+    const raw = await this.scout.ask({ kind: 'outline', hwnd, popups: desk.popupsOver(hwnd), words: true, rows: exe !== 'excel', most: 2000, urls: true }, this.running?.hwnd === hwnd ? 4000 : patience);
+    if (!Array.isArray(raw)) return null;
+    return Object.assign(new Outline(raw, { hwnd, at, box: desk.windowInfo(hwnd), browser: BROWSER.test(exe), max: most }), { wide: true });
   }
 
   /** The windows to search: menus and lists that lie on top first. */
@@ -331,14 +351,17 @@ class Uia {
     this.worker = null;
   }
 
-  /** How loud the PC is: { level, muted }, or false when it can't be said. */
-  async sound() {
-    return (await this.scout.ask({ kind: 'sound' }, 3000)) || false;
+  /** How loud the PC is: { level, muted }, or false when it can't be said. @param mic the same of the microphone */
+  async sound(mic = false) {
+    return (await this.scout.ask({ kind: 'sound', ...(mic ? { mic } : {}) }, 3000)) || false;
   }
 
-  /** What has the keyboard, as { name, type, x, y, w, h, password }, or null when Windows can't say. @param value also what is written in it */
-  focused({ value = false } = {}) {
-    return this.ask({ kind: 'focus', value });
+  /**
+   * What has the keyboard, as { name, type, x, y, w, h, password }, or null when Windows can't say.
+   * @param value also what is written in it  @param most but not when that is more than so many letters; then { long }
+   */
+  focused({ value = false, most = 0 } = {}) {
+    return this.ask({ kind: 'focus', value, ...(most ? { most } : {}) });
   }
 
   /** The words that are selected where the keyboard is, as { text, readonly, known, password, name, type, window }, or null; see the worker. */
@@ -352,6 +375,17 @@ class Uia {
     const letters = [...new Intl.Segmenter().segment(text.replace(/\r\n?/g, '\n'))].length;
     const r = await this.scout.ask({ kind: 'before', text, letters, select }, 900);
     return typeof r === 'boolean' ? r : null;
+  }
+
+  /** Selects words that were selected before, when they stand in the text just once. @returns whether they are now */
+  async again(text) {
+    return (await this.scout.ask({ kind: 'again', text, letters: text.length }, 900)) === true;
+  }
+
+  /** The last letters before the cursor as they stand there, with spaces, and whether it can be written there: { text, readonly }, or null when the program does not say or something is selected. */
+  async behind(letters = 3) {
+    const r = await this.scout.ask({ kind: 'behind', letters }, 500);
+    return typeof r?.text === 'string' ? { text: r.text.replace(/\r\n?/g, '\n').slice(-letters), readonly: r.readonly ?? null } : null;
   }
 
   /** true, false, or null when Windows can't say. */

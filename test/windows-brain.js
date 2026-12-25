@@ -30,6 +30,7 @@ module.exports = async ({ app, settings, input, uia, eyes, socket, agent, talk, 
   const script = [];
   let told = [], pictures = [];
   socket.ready = async () => {};
+  socket.prewarm = null; // what is kept warm for later takes none of the answers below
   socket.create = async (body, { onDelta, signal }) => {
     const input = JSON.stringify(body.input);
     pictures.push(Math.round((input.match(/data:image[^"]*/g) || []).join('').length / 1000)); // kB; a small part that changed costs next to nothing

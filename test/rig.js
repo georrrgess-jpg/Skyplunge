@@ -39,6 +39,7 @@ function rig(t, { approval = 'risky', budget = 1 } = {}) {
       const tab = front && (await uia.tabs(front.id)).find?.((s) => s.x === x);
       if (tab && !input.deaf) front.title = `${tab.name} - Google Chrome`;
     }, foregroundExe: () => input.windows.find((w) => w.front)?.exe || '', type: async (s) => log.push(`type ${s}`),
+    taps: async (key, n) => { for (let i = 0; i < n; i++) await input.combo([key]); },
     glide: async () => {}, scroll: async () => log.push('scroll'), releaseAll() {}, startWatching() {}, stopWatching() {},
     windows: [], listWindows: () => input.windows, front: () => input.windows.find((w) => w.front), refuse: false, foreground: () => input.windows.find((w) => w.front)?.id,
     focusOwn: (w) => w.focus?.(),

@@ -112,6 +112,16 @@ class Mover {
     return done.filter((d) => d.fixed || d.larger);
   }
 
+  /**
+   * Many at once, each to a frame or a state of its own. What cannot be moved stays, and the others go all the same.
+   * @param jobs [{ id, name, goal: { state, x, y, w, h } }]  @returns { moved, stayed, odd: those that would not go that small }
+   */
+  async frames(jobs) {
+    this.begin(jobs.map((j) => j.id));
+    const done = await Promise.allSettled(jobs.map((j) => this.set(j.id, j.goal, j.name)));
+    return { moved: done.filter((d) => d.status === 'fulfilled').length, stayed: done.filter((d) => d.status === 'rejected').length, odd: jobs.map((j, i) => ({ ...j, ...done[i].value })).filter((j) => j.larger || j.fixed) };
+  }
+
   /** Makes a window larger or smaller, or changes its state. */
   async size(id, way, name) {
     this.begin([id]);

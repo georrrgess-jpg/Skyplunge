@@ -31,6 +31,7 @@ export async function mount(el, { call, on, ui }) {
   const days = new Map(); // the heading of a day -> its part of the page, kept so that its rows can glide
   let open = null; // the job whose way back is being looked at: { id, redo, found }
   let doing = false;
+  let known = []; // the jobs that are shown
   el.append(head('History', 'What I did for you, newest first, with a way back.'), finder, week, list, foot);
 
   const failed = (e) => toast(e.message);
@@ -50,11 +51,12 @@ export async function mount(el, { call, on, ui }) {
     await show();
     el.querySelector('[data-first]')?.focus();
   }
-  async function turn(job, redo) {
+  /** @param all this one and everything that was done after it */
+  async function turn(job, redo, all = false) {
     if (doing) return;
     doing = true;
     try {
-      toast(await call('turn', { id: job.id, redo }), [redo ? 'Undo' : 'Redo', () => begin(job, !redo)]);
+      toast(await call(all ? 'since' : 'turn', { id: job.id, redo }), all ? undefined : [redo ? 'Undo' : 'Redo', () => begin(job, !redo)]);
       open = null;
     } catch (e) {
       failed(e);
@@ -66,11 +68,13 @@ export async function mount(el, { call, on, ui }) {
   /** What would happen, below the job it is about. */
   function panel(job, { redo, found }) {
     const can = found.does.length > 0, close = button(can ? 'Leave it' : 'Close', () => begin(job), 'quiet'), go = can && button(redo ? 'Do it again' : 'Take it back', () => ui.busy(go, () => turn(job, redo)), 'main');
+    const later = can && !redo ? known.filter((j) => j.undo && j.at > job.at).length : 0; // what was done since and can come back with it
+    const more = later > 0 && button(later === 1 ? 'And the one after it' : `And the ${later} after it`, () => ui.busy(more, () => turn(job, false, true)));
     (go || close).dataset.first = '';
     return h('div', { class: 'ahead' },
       h('div', {}, h('b', {}, can ? (redo ? 'This will happen again' : 'This comes back') : redo ? 'There is nothing I could do again' : 'There is nothing left to take back'), ...lines(found.does)),
       found.stays.length > 0 && h('div', {}, h('b', {}, 'This stays as it is'), ...lines(found.stays)),
-      ui.acts({ quiet: close, main: go }));
+      ui.acts({ quiet: close, other: more, main: go }));
   }
   function entry(job) {
     const what = job.did.length ? job.did.join('. ') : job.said || 'Nothing that changed anything';
@@ -117,6 +121,7 @@ export async function mount(el, { call, on, ui }) {
       days.clear();
       return list.replaceChildren(ui.trouble({ what: 'I couldn’t read your history', means: 'Your files are untouched. The history is busy or can’t be read just now.', again: show, details: e.message }));
     }
+    known = all.jobs;
     const { jobs } = all, want = plain(search.value).split(/\s+/).filter(Boolean);
     finder.hidden = jobs.length < 6 && !want.length;
     const found = jobs.filter((j) => want.every((w) => plain([j.text, j.said, ...j.did].join(' ')).includes(w))), by = new Map();

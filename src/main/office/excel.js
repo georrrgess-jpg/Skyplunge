@@ -2,6 +2,7 @@
 // What Bob does in Excel, through its object model. Runs in ./worker.js. Excel forgets its own list of things
 // to undo whenever a program changes something, so every change tells here what was there before.
 const { ComError } = require('./com-error');
+const { neat, adds, hasHead, isTotal, titleOf } = require('./neat');
 
 const MOST_KEPT = 5000; // cells whose old content is kept; for more he asks first
 const MOST_ONE_BY_ONE = 400; // cells looked at one after the other when they differ in their look
@@ -9,6 +10,7 @@ const FILLED = 20; // that many cells with something in them are not written ove
 const SHOWN = { rows: 80, columns: 26, letters: 7000, formulas: 25 };
 const NAMES = { 2000: '#NULL!', 2007: '#DIV/0!', 2015: '#VALUE!', 2023: '#REF!', 2029: '#NAME?', 2036: '#NUM!', 2042: '#N/A', 2043: '#GETTING_DATA', 2045: '#SPILL!', 2046: '#CONNECT!', 2047: '#BLOCKED!', 2048: '#UNKNOWN!', 2049: '#FIELD!', 2050: '#CALC!' };
 const CHARTS = { column: 51, bar: 57, line: 4, pie: 5, area: 1, scatter: -4169, doughnut: -4120 };
+const DATA = -4121, UPWARDS = -4162, LOOKS_ONLY = 3, BY_FORMULA = -4123, WRONG = 16, LIKE_ABOVE = 0, LIKE_BELOW = 1; // xlShiftDown, xlFillFormats, xlCellTypeFormulas, xlErrors
 const NO_FILL = -4142, UP = 1, DOWN = 2, YES = 1, GUESS = 0, RANGE = 1, PDF = 0, XLSX = 51;
 
 const letters = (n) => (n > 26 ? letters(Math.floor((n - 1) / 26)) : '') + String.fromCharCode(65 + ((n - 1) % 26));
@@ -88,6 +90,16 @@ function typed(v) {
   return /^\+?0\d+$|^\+\d[\d ]{6,}$|^\d{16,}$/.test(s) ? `'${s}` : v; // phone numbers, article numbers and cards keep their zeros
 }
 
+/** The cells whose text Excel would take for a number, a date or a yes when it is put back, as a post code with a nought. */
+function wordy(range) {
+  const values = grid(range.get('Value')), out = [];
+  values.forEach((r, i) => r.forEach((v, j) => typeof v === 'string' && AS_FIGURE.test(v) && out.push(`${i},${j}`)));
+  return out;
+}
+const AS_FIGURE = /\d|^\s*(?:true|false)\s*$/i;
+/** Rows of formulas, with those cells marked as text. */
+const asText = (rows, texts = []) => (texts.length ? rows.map((r, i) => r.map((f, j) => (texts.includes(`${i},${j}`) && !String(f).startsWith('=') ? `'${f}` : f))) : rows);
+
 /** Whether all of it can be put back cell by cell. */
 function plainCells(r) {
   for (const p of ['HasArray', 'HasSpill']) {
@@ -119,14 +131,14 @@ function putBack(r, name, kept) {
 /** Changes what is in cells, and tells how to take it back. */
 function changing(ctx, sheet, range, work) {
   const [h, w] = size(range), at = full(sheet, range), can = h * w <= MOST_KEPT && plainCells(range);
-  const before = can ? formulas(range) : null, format = can ? keep(range, 'NumberFormat') : null;
+  const before = can ? formulas(range) : null, format = can ? keep(range, 'NumberFormat') : null, text = can ? wordy(range) : [];
   try {
     work();
   } catch (e) {
-    if (can) ctx.com.tidy(() => (setFormulas(range, before), putBack(range, 'NumberFormat', format)));
+    if (can) ctx.com.tidy(() => (setFormulas(range, asText(before, text)), putBack(range, 'NumberFormat', format)));
     throw /protected|read-only/i.test(e.message) ? new ComError('protected', 'the sheet is protected') : e;
   }
-  return can ? { undo: { kind: 'cells', at, before, after: formulas(range), format } } : {};
+  return can ? { undo: { kind: 'cells', at, before, after: formulas(range), format, text: [text, wordy(range)] } } : {};
 }
 
 /** Cells with something in them, as text: "B2 4". */
@@ -147,6 +159,59 @@ function results(range) {
   return { results: out.slice(0, 12), errors: wrong.slice(0, 20), wrong: wrong.length };
 }
 
+/** Every cell of the workbook that shows an error now, so that a change can tell what it broke elsewhere. */
+function broken({ doc }) {
+  const all = doc.get('Worksheets'), out = new Set();
+  for (let i = 1, n = Math.min(all.get('Count'), 12); i <= n; i++) {
+    const s = all.get('Item', i), at = quietly(() => s.get('UsedRange').get('SpecialCells', BY_FORMULA, WRONG)); // without any it is an error of its own
+    if (!at || at.get('Cells.Count') > 200) continue;
+    for (const a of address(at).split(',')) quietly(() => { const r = s.get('Range', a), top = r.get('Row'), left = r.get('Column'); grid(r.get('Value')).forEach((l, y) => l.forEach((v, j) => v?.error && out.add(`${quoted(s.get('Name'))}!${letters(left + j)}${top + y} (${show(v)})`))); });
+  }
+  return out;
+}
+/** What this program or this cell may not have is done without. */
+function quietly(fn) {
+  try {
+    return fn();
+  } catch (e) {
+    if (e.code !== 'unknown' && e.code !== 'failed') throw e;
+    return null;
+  }
+}
+/** Does something and tells which cells show an error since, apart from those just written. */
+function watching(ctx, work) {
+  const before = broken(ctx), got = work(), mine = new Set(got.errors?.map((e) => e.split(' ')[0]) || []), sheet = got.at?.split('!')[0];
+  const since = [...broken(ctx)].filter((c) => !before.has(c) && !(c.startsWith(`${sheet}!`) && mine.has(c.slice(sheet.length + 1).split(' ')[0])));
+  return since.length ? { ...got, broke: since.slice(0, 8), brokeAll: since.length } : got;
+}
+
+/** Gives a block of cells the look of a finished sheet. @returns the steps to take it back, or null when it is no table */
+function dress(ctx, sheet, range) {
+  const plan = neat(grid(range.get('Value')), formulas(range));
+  if (!plan) return null;
+  const part = ({ rows, cols }) => range.get('Cells').get('Item', rows[0], cols[0]).get('Resize', rows[1] - rows[0] + 1, cols[1] - cols[0] + 1), steps = [];
+  for (const l of plan.looks) {
+    const at = part(l);
+    // What somebody has chosen already stays: a format of their own, a colour of their own.
+    if (l.looks.NumberFormat && at.get('NumberFormat') !== 'General') continue;
+    const looks = { ...l.looks };
+    if (looks['Interior.Color'] !== undefined && at.get('Interior.ColorIndex') !== NO_FILL) delete looks['Interior.Color'], delete looks['Font.Color'];
+    const { undo } = JOBS.format(ctx, { at: full(sheet, at), looks });
+    if (undo) steps.push(undo);
+  }
+  range.get('Columns').get('AutoFit');
+  return { ...plan, steps };
+}
+
+/** A long list keeps its head in view. */
+function held({ app, win }, row) {
+  const w = win || app.get('ActiveWindow');
+  if (w.get('FreezePanes') || w.get('ScrollRow') !== 1) return;
+  w.set('SplitColumn', 0);
+  w.set('SplitRow', row);
+  w.set('FreezePanes', true);
+}
+
 /** Where the data is that the cell in use belongs to: a table, or the block of filled cells around it. */
 function region({ app, win, doc }, sheet) {
   const mine = win || app.get('ActiveWorkbook.Name') === doc.get('Name'), here = mine && sheet.get('Name') === doc.get('ActiveSheet.Name') ? (win || app).get('ActiveCell') : null;
@@ -154,6 +219,20 @@ function region({ app, win, doc }, sheet) {
   if (list) return { list, range: list.get('Range') };
   const around = here?.get('CurrentRegion');
   return { list: null, range: around && around.get('Cells.Count') > 1 ? around : used(sheet) };
+}
+
+/** The same, with the rows that empty ones cut off from it, as long as they are of its kind. */
+function listed(ctx, sheet) {
+  const { list, range } = region(ctx, sheet), all = used(sheet), [h, w] = size(range), rows = all.get('Rows.Count');
+  if (list || all.get('Column') !== range.get('Column') || all.get('Columns.Count') !== w || rows > 20000) return range;
+  const values = grid(all.get('Value')), at = range.get('Row') - all.get('Row'), empty = (r) => r.every((v) => v === null || v === ''), sort = (v) => (v?.date ? 'date' : typeof v);
+  // What two rows have in the same column is of one kind; a head or another list is not.
+  const alike = (a, b) => { const both = a.map((v, i) => [v, b[i]]).filter(([x, y]) => x !== null && x !== '' && y !== null && y !== ''); return both.length >= Math.ceil(w / 2) && both.every(([x, y]) => sort(x) === sort(y)); };
+  let from = at, to = at + h;
+  const sample = values[at + (h > 1 ? 1 : 0)];
+  for (let i = to; i < rows; i++) if (!empty(values[i])) { if (i - to > 5 || !alike(sample, values[i]) || hasHead(values.slice(i, i + 3))) break; to = i + 1; }
+  for (let i = at - 1; i >= 0; i--) if (!empty(values[i])) { if (from - i > 6 || (!alike(sample, values[i]) && !hasHead([values[i], sample]))) break; from = i; }
+  return all.get('Rows').get('Item', from + 1).get('Resize', to - from, w);
 }
 
 /** A column by its letter or by what stands at its top: its number in the range, counted from one. */
@@ -165,8 +244,77 @@ function columnOf(range, name) {
   throw new ComError('nothing', `there is no column “${name}”; there is ${head.filter(Boolean).slice(0, 12).join(', ')}`);
 }
 
+/** One row, where what stands as { r1c1 } is a formula as it reads in the row above. */
+function put(r, cells) {
+  setFormulas(r, [Array.from({ length: r.get('Columns.Count') }, (_, j) => (cells[j]?.r1c1 ? '' : cells[j] ?? ''))]);
+  cells.forEach((c, j) => c?.r1c1 && r.get('Cells').get('Item', 1, j + 1).set('FormulaR1C1', c.r1c1));
+}
+/** What a new row takes over from the one above it: its look, and its formulas where nothing was given. */
+function following(sheet, { n, w, left }, given) {
+  const up = sheet.get('Range', `${left}${n - 1}`).get('Resize', 1, w), f = formulas(up)[0], own = grid(up.get('FormulaR1C1'))[0];
+  const cells = Array.from({ length: w }, (_, j) => (given[j] === undefined || given[j] === '' ? (String(f[j]).startsWith('=') ? { r1c1: own[j] } : '') : given[j]));
+  return { cells, carried: cells.filter((c) => c?.r1c1).length, looks: () => quietly(() => up.get('AutoFill', up.get('Resize', 2, w), LOOKS_ONLY)) };
+}
+/** Makes room above the total, puts the row in, and has the total count it. */
+function above(ctx, sheet, { r, n, w, first, left, row }) {
+  const { cells, carried } = following(sheet, { n, w, left }, row), whole = sheet.get('Range', `${left}${n}`).get('Resize', 1, w), can = plainCells(whole);
+  if (!can) throw new ComError('nothing', 'the total there is of a kind that I can’t move');
+  whole.get('Insert', DATA, LIKE_ABOVE);
+  const made = sheet.get('Range', `${left}${n}`).get('Resize', 1, w), sums = sheet.get('Range', `${left}${n + 1}`).get('Resize', 1, w), was = formulas(sums);
+  try {
+    put(made, cells);
+    // A range that ended with the last row goes on to the new one.
+    const now = was.map((l) => l.map((f) => (String(f).startsWith('=') ? String(f).replace(new RegExp(`(:\\$?[A-Z]{1,3}\\$?)${n - 1}(?!\\d)`, 'gi'), `$1${n}`) : f)));
+    if (JSON.stringify(now) !== JSON.stringify(was)) setFormulas(sums, now);
+  } catch (e) {
+    ctx.com.tidy(() => made.get('Delete', UPWARDS));
+    throw e;
+  }
+  return { at: full(sheet, made), ...results(made), carried, total: `${left}${n + 1}`, sums: results(sums).results, undo: { kind: 'insert', at: full(sheet, made), after: formulas(made), first, sums: { from: was, to: formulas(sums) } } };
+}
+
 function state({ doc }) {
   return { name: doc.get('Name'), full: doc.get('FullName'), folder: doc.get('Path'), readonly: !!doc.get('ReadOnly'), saved: !!doc.get('Saved') };
+}
+
+/** What a chart is wanted of when nobody says so: the cells that are selected, or else the data around the cell in use. */
+function figuresHere(ctx) {
+  const sheet = ctx.doc.get('ActiveSheet'), picked = quietly(() => chosen(ctx).range), range = picked?.get('Cells.Count') > 2 ? picked : region(ctx, sheet).range, all = grid(range.get('Value'));
+  if (range.get('Cells.Count') > MOST_KEPT * 4) throw new ComError('nothing', 'that is too much for one chart; select the part that matters');
+  if (all.length < 2 || !all.some((l) => l.some((v) => typeof v === 'number'))) throw new ComError('nothing', 'there are no figures here to draw');
+  return { sheet, range };
+}
+
+/**
+ * The columns that can be drawn: one with nothing but words, after the first, would be a flat line.
+ * @returns { cols: counted from nought, labels: whether the first one holds years or numbers, which Excel would draw as figures }
+ */
+function drawable(range, named, kind) {
+  const [h, w] = size(range), all = Array.from({ length: w }, (_, c) => c);
+  if (h * w > MOST_KEPT * 4 || w > 20) return { cols: all, labels: false };
+  const body = grid(range.get('Value')).slice(named ? 1 : 0), figures = all.filter((c) => c && body.some((l) => typeof l[c] === 'number'));
+  if (!figures.length) return { cols: all, labels: false };
+  const labels = named && kind !== CHARTS.scatter && body.every((l) => typeof l[0] === 'number');
+  return { cols: labels ? figures : [0, ...figures], labels };
+}
+
+const WIDE = 460, HIGH = 280, GAP = 18;
+/** A place beside the data where no other chart or picture is: under those that are there. */
+function free(sheet, range) {
+  const filledIn = used(sheet), left = filledIn.get('Left') + filledIn.get('Width') + 20, shapes = sheet.get('Shapes'), others = [];
+  for (let i = 1, n = Math.min(shapes.get('Count'), 60); i <= n; i++) others.push(['Left', 'Top', 'Width', 'Height'].map((k) => shapes.get('Item', i).get(k)));
+  let top = range.get('Top');
+  for (const [x, y, w, h] of others.sort((a, b) => a[1] - b[1])) if (x < left + WIDE && x + w > left && y < top + HIGH + GAP && y + h + GAP > top) top = y + h + GAP;
+  return [left, top, WIDE, HIGH];
+}
+function drawn(sheet, kind, spot) {
+  const shapes = sheet.get('Shapes');
+  try {
+    return shapes.get('AddChart2', -1, kind, ...spot);
+  } catch (e) {
+    if (e.code !== 'unknown') throw e;
+    return shapes.get('AddChart', kind, ...spot);
+  }
 }
 
 const JOBS = {
@@ -196,7 +344,11 @@ const JOBS = {
   },
 
   /** @param rows texts by cell  @param sure whether writing over a lot was agreed to */
-  write(ctx, { at, rows, sure = false }) {
+  write(ctx, args) {
+    return watching(ctx, () => JOBS.put(ctx, args));
+  },
+
+  put(ctx, { at, rows, sure = false }) {
     const w = Math.max(...rows.map((r) => r.length)), all = rows.map((r) => Array.from({ length: w }, (_, j) => typed(r[j] ?? '')));
     const spot = at === 'selection' ? chosen(ctx) : place(ctx, at || 'A1'), { sheet } = spot;
     // One value for a whole range fills it, as with Ctrl+Enter.
@@ -205,8 +357,22 @@ const JOBS = {
     const [h, wide] = size(range), can = h * wide <= MOST_KEPT && plainCells(range), was = h * wide > MOST_KEPT ? [] : filled(range, fill ? null : all);
     if (!sure && was.length > FILLED) return { ask: `write over ${was.length} filled cells in ${full(sheet, range)} of ${ctx.doc.get('Name')}` };
     if (!sure && !can) return { ask: `write into ${h * wide} cells of ${ctx.doc.get('Name')}, which cannot be undone` };
+    const before = quietly(() => used(sheet)), empty = !!before && before.get('Cells.Count') === 1 && formulas(before)[0][0] === '';
     const undo = changing(ctx, sheet, range, () => setFormulas(range, all));
-    return { at: full(sheet, range), replaced: was.slice(0, 8), replacedLeft: Math.max(0, was.length - 8), ...results(range.get('Resize', Math.min(h, 500), wide)), ...undo };
+    // The first thing on an empty sheet gets the look that somebody would give it by hand.
+    const made = empty && h > 1 && wide > 1 && h * wide <= MOST_KEPT ? quietly(() => dress(ctx, sheet, range)) : null;
+    if (made && undo.undo) undo.undo.bare = true;
+    if (made && h > 20) quietly(() => held(ctx, range.get('Row')));
+    return { at: full(sheet, range), neat: !!made, replaced: was.slice(0, 8), replacedLeft: Math.max(0, was.length - 8), ...results(range.get('Resize', Math.min(h, 500), wide)), ...undo };
+  },
+
+  /** The look of a finished sheet for what is there already. */
+  neat(ctx, { at = '' }) {
+    const { sheet, range } = at === 'selection' ? chosen(ctx) : at ? place(ctx, at) : { sheet: ctx.doc.get('ActiveSheet'), range: region(ctx, ctx.doc.get('ActiveSheet')).range };
+    if (range.get('Cells.Count') > MOST_KEPT * 4) throw new ComError('nothing', 'that is too much at once; name a smaller range');
+    const made = dress(ctx, sheet, range);
+    if (!made) throw new ComError('nothing', `${full(sheet, range)} has no row of headings at its top, so it is no table yet`);
+    return { at: full(sheet, range), total: made.total, ...(made.steps.length ? { undo: { kind: 'several', steps: made.steps } } : {}) };
   },
 
   /** Adds a row below the data, in the look of what is above it. */
@@ -219,11 +385,14 @@ const JOBS = {
       return { at: full(sheet, r), ...results(r), undo: { kind: 'row', at: `${quoted(sheet.get('Name'))}!`, table: list.get('Name'), n: made.get('Index'), cells: address(r), after: formulas(r) } };
     }
     const blank = range.get('Cells.Count') === 1 && formulas(range)[0][0] === '';
-    const n = blank ? range.get('Row') : range.get('Row') + range.get('Rows.Count'), left = letters(range.get('Column'));
-    const r = sheet.get('Range', `${left}${n}`).get('Resize', 1, values.length);
+    const first = range.get('Row'), h = range.get('Rows.Count'), w = range.get('Columns.Count'), left = letters(range.get('Column'));
+    const tail = !blank && h > 2 ? range.get('Rows').get('Item', h) : null, total = tail && isTotal(grid(tail.get('Value'))[0], formulas(tail)[0]);
+    const n = blank ? first : first + h - (total ? 1 : 0), r = sheet.get('Range', `${left}${n}`).get('Resize', 1, Math.max(values.length, blank ? 1 : w));
+    if (total) return above(ctx, sheet, { r, n, w, first, left, row: row[0] });
     if (filled(r).length) throw new ComError('nothing', `the row below, ${n}, is not empty`);
-    const undo = changing({ ...ctx, doc }, sheet, r, () => setFormulas(r, row));
-    return { at: full(sheet, r), ...results(r), ...undo };
+    const like = !blank && h > 1 ? following(sheet, { n, w, left }, row[0]) : { cells: row[0], looks: () => {} };
+    const undo = changing(ctx, sheet, r, () => (like.looks(), put(r, like.cells)));
+    return { at: full(sheet, r), ...results(r), carried: like.carried || 0, ...undo };
   },
 
   /** What a column comes to; nothing is changed. @param how 'Sum', 'Average', 'Max', 'Min' or 'Count' */
@@ -269,33 +438,107 @@ const JOBS = {
   },
 
   chart(ctx, { at, type = 'column', title }) {
-    const { sheet, range } = place(ctx, at), beside = used(sheet), kind = CHARTS[type] ?? CHARTS.column;
-    const spot = [beside.get('Left') + beside.get('Width') + 20, range.get('Top'), 420, 260], shapes = sheet.get('Shapes');
-    let shape;
-    try {
-      shape = shapes.get('AddChart2', -1, kind, ...spot);
-    } catch (e) {
-      if (e.code !== 'unknown') throw e;
-      shape = shapes.get('AddChart', kind, ...spot);
-    }
-    const chart = shape.get('Chart');
-    chart.get('SetSourceData', range);
-    if (title) {
-      chart.set('HasTitle', true);
-      chart.set('ChartTitle.Text', title);
-    }
-    return { at: full(sheet, range), undo: { kind: 'chart', at: `${quoted(sheet.get('Name'))}!`, name: shape.get('Name') } };
+    const spot = at ? place(ctx, at) : figuresHere(ctx), { sheet } = spot, kind = CHARTS[type] ?? CHARTS.column, round = kind === CHARTS.pie || kind === CHARTS.doughnut;
+    let { range } = spot;
+    // A total among the figures would stand over all of them, and in a pie be half of it.
+    const [h, w] = size(range), last = h > 2 ? range.get('Rows').get('Item', h) : null, less = !!last && isTotal(grid(last.get('Value'))[0], formulas(last)[0]);
+    if (less) range = range.get('Resize', h - 1, w);
+    const head = grid(range.get('Rows').get('Item', 1).get('Value'))[0], named = head.slice(1).some((v) => typeof v === 'string' && v), { cols, labels } = drawable(range, named, kind);
+    const shape = drawn(sheet, kind, free(sheet, range)), chart = shape.get('Chart'), words = title || (named ? titleOf([head[0], ...cols.filter(Boolean).map((c) => head[c])].map(show)) : '');
+    const [top, left, bottom] = [range.get('Row'), range.get('Column'), range.get('Row') + size(range)[0] - 1], part = (c, from = top) => `${letters(left + c)}${from}:${letters(left + c)}${bottom}`;
+    chart.get('SetSourceData', cols.length === w ? range : sheet.get('Range', cols.map((c) => part(c)).join(',')), ...(labels ? [2] : [])); // 2: a column is a line of its own, however few rows
+    if (labels) cols.forEach((_, i) => quietly(() => chart.get('SeriesCollection', i + 1).set('XValues', sheet.get('Range', part(0, top + 1)))));
+    chart.set('HasTitle', !!words);
+    if (words) chart.set('ChartTitle.Text', words);
+    if (!round) quietly(() => chart.set('HasLegend', cols.filter(Boolean).length > 1)); // for one row of figures the title says it all
+    else quietly(() => { const s = chart.get('SeriesCollection', 1); s.set('HasDataLabels', true); s.set('DataLabels.ShowPercentage', true); s.set('DataLabels.ShowValue', false); });
+    return { at: full(sheet, range), title: words, less, undo: { kind: 'chart', at: `${quoted(sheet.get('Name'))}!`, name: shape.get('Name') } };
   },
 
   /** @param by [{ column, down }], at most three */
   sort(ctx, { at, by, sure = false }) {
-    const spot = place(ctx, at), { sheet } = spot, range = at && /[:\d]/.test(at.split('!').pop()) ? spot.range : region(ctx, sheet).range;
-    const [h, w] = size(range);
+    const spot = place(ctx, at), { sheet } = spot;
+    let range = at && /[:\d]/.test(at.split('!').pop()) ? spot.range : region(ctx, sheet).range;
+    const [all, w] = size(range), last = all > 3 ? range.get('Rows').get('Item', all) : null, h = last && isTotal(grid(last.get('Value'))[0], formulas(last)[0]) ? all - 1 : all;
+    if (h < all) range = range.get('Resize', h, w); // the total stays where it is
     if (!sure && (h * w > MOST_KEPT || !plainCells(range))) return { ask: `sort ${h} rows of ${ctx.doc.get('Name')}, which cannot be undone` };
     const keys = by.slice(0, 3).map((k) => [range.get('Columns').get('Item', columnOf(range, k.column)), k.down ? DOWN : UP]);
     const [a, b = [undefined, undefined], c = [undefined, undefined]] = keys;
-    const undo = changing(ctx, sheet, range, () => range.get('Sort', a[0], a[1], b[0], undefined, b[1], c[0], c[1], GUESS));
+    const undo = changing(ctx, sheet, range, () => range.get('Sort', a[0], a[1], b[0], undefined, b[1], c[0], c[1], h * w <= MOST_KEPT * 4 && hasHead(grid(range.get('Value'))) ? YES : GUESS));
     return { at: full(sheet, range), ...undo };
+  },
+
+  /** A row with the sums below the data, for the columns where a sum says something. */
+  totals(ctx) {
+    const sheet = ctx.doc.get('ActiveSheet'), { list, range } = region(ctx, sheet), [h, w] = size(range), top = range.get('Row'), left = range.get('Column');
+    if (h < 3 || h * w > MOST_KEPT * 20) throw new ComError('nothing', h < 3 ? 'there is no list of figures here to add up' : 'that is too much to go through at once');
+    const values = grid(range.get('Value')), was = formulas(range.get('Rows').get('Item', h))[0], head = hasHead(values), body = values.slice(head ? 1 : 0), names = values[0].map((v, j) => (head ? show(v) : `Column ${letters(left + j)}`));
+    if (list?.get('ShowTotals') || isTotal(values[h - 1], was)) throw new ComError('nothing', `there is a total already, in row ${top + h - 1}`);
+    const cols = names.map((n, j) => j).filter((j) => (j || w === 1) && adds(names[j], body.map((r) => r[j])));
+    if (!cols.length) throw new ComError('nothing', 'there are no figures here to add up');
+    const row = sheet.get('Range', `${letters(left)}${top + h}`).get('Resize', 1, w), column = (j) => letters(left + j);
+    if (list) {
+      list.set('ShowTotals', true);
+      names.forEach((_, j) => quietly(() => list.get('ListColumns').get('Item', j + 1).set('TotalsCalculation', cols.includes(j) ? 1 : 0))); // xlTotalsCalculationSum
+    } else if (filled(row).length) throw new ComError('nothing', `there is something in row ${top + h} already, where the total would go`);
+    const steps = [];
+    if (!list) {
+      const cells = names.map((_, j) => (cols.includes(j) ? `=SUM(${column(j)}${top + (head ? 1 : 0)}:${column(j)}${top + h - 1})` : j === 0 ? 'Total' : ''));
+      steps.push(changing(ctx, sheet, row, () => setFormulas(row, [cells])).undo);
+      for (const j of cols) {
+        const format = range.get('Cells').get('Item', h, j + 1).get('NumberFormat');
+        if (format && format !== 'General') steps.push(JOBS.format(ctx, { at: full(sheet, row.get('Cells').get('Item', 1, j + 1)), looks: { NumberFormat: format } }).undo);
+      }
+      steps.push(JOBS.format(ctx, { at: full(sheet, row), looks: { 'Font.Bold': true } }).undo);
+    }
+    const now = grid(row.get('Value'))[0];
+    return { at: full(sheet, row), row: top + h, sums: cols.map((j) => [names[j], now[j]]), undo: list ? { kind: 'totals', at: `${quoted(sheet.get('Name'))}!`, name: list.get('Name') } : { kind: 'several', steps: steps.filter(Boolean) } };
+  },
+
+  /** The first row stays in view when the sheet is scrolled. */
+  hold({ app, win, doc }) {
+    const w = win || app.get('ActiveWindow');
+    if (w.get('FreezePanes')) throw new ComError('nothing', 'a part of the sheet stays in view already');
+    w.set('ScrollRow', 1);
+    held({ app, win }, 1);
+    return { undo: { kind: 'hold', at: `${quoted(doc.get('ActiveSheet.Name'))}!` } };
+  },
+
+  /**
+   * Makes a list clean: words without spaces around them, no empty rows. Rows that are there twice only go when that is asked for.
+   * @param twice whether they go  @param by the columns that make two rows the same; all of them when left out
+   */
+  clean(ctx, args) {
+    return watching(ctx, () => JOBS.weed(ctx, args)); // a formula elsewhere may have pointed at a row that goes
+  },
+
+  weed(ctx, { at = '', twice = false, by = [], sure = false }) {
+    const { sheet } = place(ctx, at), range = at && /[:\d]/.test(at.split('!').pop()) ? place(ctx, at).range : listed(ctx, sheet), [h, w] = size(range);
+    if (sheet.get('FilterMode')) throw new ComError('nothing', 'some rows are hidden by a filter, so I left it; show them all first');
+    if (h * w > MOST_KEPT * 20) throw new ComError('nothing', 'that is too much to go through at once; name a part of it');
+    if (!sure && (h * w > MOST_KEPT || !plainCells(range))) return { ask: `clean up ${h} rows of ${ctx.doc.get('Name')}, which cannot be undone` };
+    const values = grid(range.get('Value')), was = formulas(range), total = h > 2 && isTotal(values[h - 1], was[h - 1]), keys = by.map((c) => columnOf(range, c) - 1), seen = new Set(), gone = [], same = [];
+    values.forEach((r, i) => {
+      if (!r.some((v) => v !== null && v !== '')) return void (twice || gone.push(i));
+      if (total && i === h - 1) return;
+      const key = JSON.stringify((keys.length ? keys.map((k) => r[k]) : r).map((v) => show(v).replace(/[\s\u00a0]+/g, ' ').trim().toLowerCase()));
+      if (seen.has(key)) same.push(i);
+      seen.add(key);
+    });
+    if (twice) gone.push(...same);
+    const clean = was.map((r, i) => r.map((f, j) => (typeof values[i][j] === 'string' && typeof f === 'string' && !f.startsWith('=') ? f.replace(/[ \u00a0]+/g, ' ').trim() : f)));
+    const cells = twice ? 0 : clean.flat().filter((f, n) => f !== was[Math.floor(n / w)][n % w]).length, text = wordy(range), format = h * w <= MOST_KEPT ? keep(range, 'NumberFormat') : null;
+    const told = { at: full(sheet, range), rows: gone.length, cells, twice: same.length, left: h - gone.length - (hasHead(values) ? 1 : 0) - (total ? 1 : 0) };
+    if (!gone.length && !cells) return told;
+    const top = range.get('Row'), left = letters(range.get('Column')), row = (i, n = 1) => sheet.get('Range', `${left}${top + i}`).get('Resize', n, w);
+    clean.forEach((r, i) => !twice && !gone.includes(i) && r.forEach((f, j) => f !== was[i][j] && setFormulas(range.get('Cells').get('Item', i + 1, j + 1), [[text.includes(`${i},${j}`) ? `'${f}` : f]])));
+    for (let n = gone.length - 1; n >= 0; n--) {
+      const to = gone[n];
+      while (n > 0 && gone[n - 1] === gone[n] - 1) n--;
+      row(gone[n], to - gone[n] + 1).get('Delete', UPWARDS);
+    }
+    const kept = row(0, h - gone.length);
+    return { ...told, ...(h * w <= MOST_KEPT ? { undo: { kind: 'rows', at: full(sheet, kept), h, gone, before: was, after: formulas(kept), text, format, args: { at: full(sheet, range), twice, by } } } : {}) };
   },
 
   /** @param is what to show, as "Food", ">100" or "*tea*"; nothing shows everything again */
@@ -327,15 +570,22 @@ const JOBS = {
 
   /** @returns { done, left }: how many cells were changed by somebody else since and stay as they are */
   undo(ctx, { step, redo }) {
-    const { app, doc } = ctx;
+    const { app, doc, win } = ctx;
     if (step.kind === 'cells') {
       const { range } = place(ctx, step.at), now = formulas(range), [from, to] = redo ? [step.before, step.after] : [step.after, step.before], same = (i, j) => String(now[i]?.[j]) === String(from[i][j]);
       const moved = from.flatMap((r, i) => r.map((v, j) => (String(v) !== String(to[i][j]) ? same(i, j) : null))).filter((v) => v !== null), left = moved.filter((v) => !v).length;
       if (left && left === moved.length) throw new ComError('nothing', `${step.at} has been changed since, so I left it`);
-      if (!left) setFormulas(range, to);
-      else to.forEach((r, i) => r.forEach((v, j) => String(v) !== String(from[i][j]) && same(i, j) && setFormulas(range.get('Cells').get('Item', i + 1, j + 1), [[v]])));
-      if (!redo) putBack(range, 'NumberFormat', step.format);
+      const back = asText(to, step.text?.[redo ? 1 : 0]);
+      if (!left) setFormulas(range, back);
+      else to.forEach((r, i) => r.forEach((v, j) => String(v) !== String(from[i][j]) && same(i, j) && setFormulas(range.get('Cells').get('Item', i + 1, j + 1), [[back[i][j]]])));
+      if (step.bare && redo && !left) quietly(() => dress(ctx, place(ctx, step.at).sheet, range));
+      else if (!redo && step.bare && !left) range.get('ClearFormats'), quietly(() => (win || app.get('ActiveWindow')).set('FreezePanes', false)); // the sheet was empty before, also of any look
+      else if (!redo) putBack(range, 'NumberFormat', step.format);
       return { done: true, left };
+    }
+    if (step.kind === 'several') {
+      for (const s of redo ? step.steps : [...step.steps].reverse()) JOBS.undo(ctx, { step: s, redo });
+      return { done: true };
     }
     if (step.kind === 'look') {
       const { range } = place(ctx, step.at);
@@ -344,6 +594,16 @@ const JOBS = {
         for (const [n, v] of Object.entries(step.after)) if (JSON.stringify(range.get(n)) !== JSON.stringify(v)) throw new ComError('nothing', `${step.at} looks different by now, so I left it`);
         for (const [n, v] of Object.entries(step.before)) putBack(range, v.as || n, v);
       }
+      return { done: true };
+    }
+    if (step.kind === 'rows') {
+      if (redo) return JOBS.weed(ctx, { ...step.args, sure: true }), { done: true };
+      const { sheet, range } = place(ctx, step.at), w = range.get('Columns.Count'), first = range.get('Row'), left = letters(range.get('Column')), row = (i, n = 1) => sheet.get('Range', `${left}${first + i}`).get('Resize', n, w);
+      if (JSON.stringify(formulas(range)) !== JSON.stringify(step.after)) throw new ComError('nothing', `${step.at} has been changed since, so I left it`);
+      for (const i of step.gone) row(i).get('Insert', DATA, i > 1 ? LIKE_ABOVE : LIKE_BELOW);
+      const whole = row(0, step.h);
+      setFormulas(whole, asText(step.before, step.text));
+      putBack(whole, 'NumberFormat', step.format);
       return { done: true };
     }
     if (redo) throw new ComError('nothing', 'that can’t be brought back');
@@ -359,10 +619,20 @@ const JOBS = {
       return { done: true };
     }
     const { sheet } = place(ctx, step.at);
+    if (step.kind === 'hold') (win || app.get('ActiveWindow')).set('FreezePanes', false);
+    if (step.kind === 'totals') sheet.get('ListObjects').get('Item', step.name).set('ShowTotals', false);
     if (step.kind === 'table') {
       const list = sheet.get('ListObjects').get('Item', step.name);
       list.set('TableStyle', '');
       list.get('Unlist');
+    }
+    if (step.kind === 'insert') {
+      const { range } = place(ctx, step.at);
+      if (JSON.stringify(formulas(range)) !== JSON.stringify(step.after)) throw new ComError('nothing', `that row of “${doc.get('Name')}” has been changed since, so I left it`);
+      const [w, spot] = [range.get('Columns.Count'), `${letters(range.get('Column'))}${range.get('Row')}`];
+      range.get('Delete', UPWARDS); // from here on the range itself is gone
+      const sums = sheet.get('Range', spot).get('Resize', 1, w);
+      if (JSON.stringify(formulas(sums)) !== JSON.stringify(step.sums.from)) setFormulas(sums, step.sums.from);
     }
     if (step.kind === 'chart') sheet.get('Shapes').get('Item', step.name).get('Delete');
     if (step.kind === 'row') {

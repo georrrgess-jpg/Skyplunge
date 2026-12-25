@@ -1,9 +1,10 @@
 'use strict';
 // Does what was understood, and says so in one short sentence.
 const { understand, mentions, perhaps, putOff, cut, FRESH_MS } = require('./phrases');
-const { pull, settle, shift, whenText, inline, spanText, list: listed, cap, dayKey, MINUTE } = require('./when');
-const { saved, yours, lower, short, aloud, titleOf, isAlarm, money } = require('./words');
+const { pull, settle, shift, whenText, inline, spanText, repeats, list: listed, cap, MINUTE } = require('./when');
+const { saved, savedAll, yours, lower, short, aloud, titleOf, isAlarm, money } = require('./words');
 const { kindOf } = require('./list');
+const { span } = require('../connect/days');
 
 const ASK_MS = 45000; // how long an answer to his question is an answer
 const BACK_MS = 10 * MINUTE; // how long "bring my tasks back" does
@@ -19,12 +20,13 @@ class TaskSkill {
    *   note(text)       something for the model
    *   panel            { show(ids), gone(tasks), open(), close(), isOpen(), pin(on) }
    *   request()        the number of the request being handled
+   *   event(words)     { title, start, end } the next thing in the calendar with that name, or null; none without a calendar
    *   costs(prompt)    whether doing this takes the model; budget() what may be spent
    *   own()            false when the words may be Bob's: a request out of his line of jobs, which he may have put there after reading a page
    * }
    */
-  constructor({ list, runner, panel, note = () => {}, now = Date.now, request = () => 0, costs = () => true, budget = () => 1, own = () => true, h24 = CLOCK24(), monthFirst = MONTH_FIRST() }) {
-    Object.assign(this, { list, runner, panel, note, now, request, costs, budget, own, h24, monthFirst });
+  constructor({ list, runner, panel, note = () => {}, now = Date.now, request = () => 0, event = null, costs = () => true, budget = () => 1, own = () => true, h24 = CLOCK24(), monthFirst = MONTH_FIRST() }) {
+    Object.assign(this, { list, runner, panel, note, now, request, event, costs, budget, own, h24, monthFirst });
     this.order = 10; this.brief = true; // for session.use(): what is ringing comes before anything else
     this.touched = null; // { ids, at, request } the tasks "it" stands for
     this.looked = null; // { at, request } when they asked to see the list
@@ -46,8 +48,8 @@ class TaskSkill {
     const open = this.panel?.isOpen() || false;
     const last = did && now - did.at < FRESH_MS && this.other <= did.request ? did.how : '';
     return {
-      now, h24: this.h24, monthFirst: this.monthFirst, list, busy: running,
-      recent: (t?.ids || []).filter((id) => list.get(id)),
+      now, h24: this.h24, monthFirst: this.monthFirst, list, busy: running, calendar: !!this.event?.(),
+      recent: (t?.ids || []).filter((id) => list.get(id)), toldOf: this.fresh(this.toldOf, FRESH_MS)?.ids,
       pending: this.fresh(this.asked, ASK_MS), asked, askedAt: runner?.askedAt,
       ringing: runner?.ringing() || [], heard: runner?.heard?.() || [], soon: runner?.soon() || null,
       // A panel that is pinned, or came up by itself, does not make "the report" or "the first one" a task.
@@ -152,13 +154,14 @@ class TaskSkill {
   }
 
   names(ids) {
-    return listed(ids.map((id) => this.list.get(id)).filter(Boolean).map((t) => this.name(t)));
+    const all = ids.map((id) => this.list.get(id)).filter(Boolean), twice = new Set(all.map((t) => t.title.toLowerCase())).size < all.length;
+    return listed(all.map((t) => `${this.name(t)}${twice && t.when ? ` ${this.at(t.when)}` : ''}`)); // two alarms are told apart by their time
   }
 
   act(r) {
     if (r.many) {
       this.panel?.show(r.many);
-      return this.ask(`Which one: ${this.names(r.many.slice(0, 4)).replace(/ and (?=“[^“]*”$)/, ' or ')}?`, { ask: 'which', ids: r.many, intent: r });
+      return this.ask(`Which one: ${this.names(r.many.slice(0, 4)).replace(/ and (?=“[^“]*$)/, ' or ')}?`, { ask: 'which', ids: r.many, intent: r });
     }
     this.asked = null;
     return this.track(() => this[`do_${r.act}`](r));
@@ -193,12 +196,30 @@ class TaskSkill {
     this.panel?.show(ids);
     const t = all[0];
     if (!added.length) return { answer: `${t.title} is already on your list${t.when ? `, ${this.at(t.when)}` : ''}.` };
-    if (added.length > 1) return { answer: `Added ${added.length} things to your list.` };
+    if (added.length > 1) return { answer: savedAll(added, { now: this.now(), h12: !this.h24 }) };
     if (t.when?.type === 'timer') return { answer: `${spanText(t.when.ms).replace(/^\w/, (c) => c.toUpperCase())}, starting now.` };
     if (r.ask) return this.ask(r.ask === 'past' ? 'That time has already passed. When should I remind you?' : saved(t, { ask: true }), { ask: 'time', ids });
     if (r.guessed) this.asked = { ask: 'time', soft: true, ids, at: this.now(), request: this.request() }; // "at 8" is enough to change it
     if (r.offer) this.offer(t.id);
     return { answer: saved(t, { now: this.now(), h12: !this.h24, guessed: r.guessed }) };
+  }
+
+  /** "Ten minutes before the dentist" */
+  async do_byEvent({ words, after, ms, title, otherwise }) {
+    const e = await Promise.race([Promise.resolve(this.event(words)).catch(() => null), new Promise((r) => setTimeout(r, 6000, null).unref?.())]);
+    if (!e) return otherwise ? this.act(otherwise) : null;
+    const at = after ? e.end + ms : e.start - ms, now = this.now(), say = (t) => this.at({ type: 'at', at: t }), name = aloud(e.title, 50);
+    if (at <= now) return { answer: `It’s too late for that: ${name} ${after ? 'was over' : e.start > now ? 'is' : 'started'} ${say(after ? e.end : e.start)}.` };
+    const told = this.act({ act: 'add', tasks: [{ title: title || (after ? `${name} is over` : `${name} at ${say(e.start).replace(/^.* at /, '')}`), prompt: '', when: { type: 'at', at } }], ask: '', guessed: false });
+    return title && told.answer ? { ...told, answer: `${told.answer} ${cap(name)} ${after ? `ends ${say(e.end)}` : `is ${say(e.start)}`}.` } : told;
+  }
+
+  /** "Three things today: ..." */
+  do_finished({ since }) {
+    const d = new Date(this.now()), from = new Date(d.getFullYear(), d.getMonth(), d.getDate() - (since === 'yesterday' ? 1 : since === 'this week' ? (d.getDay() + 6) % 7 : 0)).getTime(), to = since === 'yesterday' ? from + 864e5 : Infinity, when = since === 'so far' ? 'today' : since;
+    const done = this.list.items.filter((t) => t.done >= from && t.done < to).sort((a, b) => a.done - b.done);
+    if (!done.length) return { answer: `Nothing is ticked off on your list ${when}.` };
+    return { answer: `${cap(count(done.length))} thing${done.length > 1 ? 's' : ''} ${when}: ${listed([...done.slice(0, 5).map((t) => aloud(yours(lower(t.title)), 44)), ...(done.length > 5 ? [`${count(done.length - 5)} more`] : [])])}.` };
   }
 
   do_askTitle(r) {
@@ -231,6 +252,7 @@ class TaskSkill {
     const done = [];
     for (const id of ids) {
       const t = this.list.get(id);
+      if (ids.length > 1 && (repeats(t.when) || t.when?.type === 'timer')) continue; // "everything to tomorrow" is not about what comes every day
       const wake = /^(?:alarm|wake up)$/i.test(t.title);
       const got = ready ? { when: ready } : settle(spec, { now: this.now(), old: t.when, wake });
       if (got.unsure === 'past') return { answer: 'That time has already passed, so I left it as it was.' };
@@ -243,7 +265,17 @@ class TaskSkill {
     this.touch(done);
     this.panel?.show(done);
     const t = this.list.get(done[0]);
-    return { answer: done.length > 1 ? `Moved ${done.length} of them to ${this.at(t.when)}.` : `Okay, ${this.at(t.when)}.` };
+    return { answer: done.length > 1 ? `Moved ${done.length} of them to ${new Set(done.map((id) => this.at(this.list.get(id).when))).size > 1 ? this.at(t.when).replace(/ at .*$/, '').replace(/^on /, '') : this.at(t.when)}.` : `Okay, ${this.at(t.when)}.` };
+  }
+
+  /** Not today: it stays quiet for a while, and then goes on as ever. */
+  do_notNow({ ids, at }) {
+    ids.forEach((id) => this.list.mark(id, { skip: at, from: this.now(), again: 0, rang: 0 }));
+    this.runner?.quiet(ids);
+    this.touch(ids);
+    this.panel?.show(ids);
+    const t = this.list.get(ids[0]), next = this.list.next(t);
+    return { answer: `Okay, ${next ? `next ${this.at({ type: 'at', at: next })}` : 'not any more'}.` };
   }
 
   do_shift({ ids, ms }) {
@@ -420,32 +452,78 @@ class TaskSkill {
     return { answer: `${timers.slice(0, 3).map((t) => `${t.title}: ${left(t)}`).join('. ')}.` };
   }
 
+  /** "Call Sam, today at 3 PM" */
+  do_whenIs({ ids, yes }) {
+    const found = ids.map((id) => this.list.get(id)).filter(Boolean);
+    if (!found.length) return { answer: `No, I have no reminder like that. Say “remind me” with a time and I’ll set one.`.replace(/^No, /, yes ? 'No, ' : '').replace(/^\w/, (c) => c.toUpperCase()) };
+    this.touch(ids.slice(0, 1));
+    this.panel?.show(ids);
+    const say = (t) => {
+      const next = this.list.next(t);
+      if (!t.when) return `${aloud(yours(lower(t.title)), 50)} is on your list without a time`;
+      return `${aloud(yours(lower(t.title)), 50)}${t.on ? '' : ', switched off'}, ${this.at(t.when)}${next && repeats(t.when) && t.when.type !== 'every' ? `, next ${this.at({ type: 'at', at: next }).replace(/ at .*$/, '')}` : ''}`;
+    };
+    // An alarm has no title but its time.
+    if (found.length === 1 && isAlarm(found[0]) && found[0].when && found[0].on) return { answer: `${yes ? 'Yes, your' : 'Your'} alarm is set for ${this.at(found[0].when).replace(/^on /, '')}.` };
+    return { answer: `${yes ? 'Yes: ' : ''}${cap(listed(found.slice(0, 3).map(say)))}.`.replace(/^Yes: (\w)/, (_, x) => `Yes: ${x.toLowerCase()}`) };
+  }
+
+  do_next() {
+    const [t] = this.list.open().filter((x) => this.list.next(x)).sort((a, b) => this.list.next(a) - this.list.next(b));
+    if (!t) return this.do_list({});
+    this.touch([t.id]);
+    this.panel?.show([t.id]);
+    return { answer: `${kindOf(t) === 'timer' ? 'Your ' : ''}${kindOf(t) === 'timer' ? t.title.toLowerCase() : cap(aloud(yours(lower(t.title)), 60))}, ${this.at({ type: 'at', at: this.list.next(t) })}.` };
+  }
+
+  /** What has been left lying, in one breath, with the oldest first and no reproach. */
+  do_overdue() {
+    const late = this.list.overdue();
+    if (!late.length) return { answer: 'Nothing. You’re up to date.' };
+    this.touch(late.map((x) => x.t.id));
+    this.panel?.show(late.map((x) => x.t.id));
+    const say = ({ t, at }) => `${aloud(yours(lower(t.title)), 44)}, from ${this.at({ type: 'at', at }).replace(/^on /, '').replace(/^today at /, '')}`;
+    return { answer: `${late.length === 1 ? 'One thing is' : `${cap(count(late.length))} things are`} still open: ${late.slice(0, 3).map(say).join('; ')}${late.length > 3 ? `; and ${count(late.length - 3)} more` : ''}.${late.length > 1 ? ' Say “move them to tomorrow”, or tell me what is done.' : ''}` };
+  }
+
   /** "Three things: buy milk, call Sam today at 3 PM, and your email check every weekday." */
   do_list({ kind, day }) {
     this.look();
     this.panel?.open();
     const now = this.now();
+    // "This afternoon" is a part of today.
+    const part = { 'this morning': [0, 12], 'this afternoon': [12, 18], 'this evening': [17, 24], tonight: [17, 24] }[day], time = day && span(day, now); // { from, to }
+    if (part) Object.assign(time, { to: new Date(time.from).setHours(part[1], 0, 0, 0), from: new Date(time.from).setHours(part[0], 0, 0, 0), label: day });
     const on = (t) => {
       const next = this.list.next(t);
-      return next && dayKey(new Date(next)) === dayKey(new Date(day === 'tomorrow' ? new Date(now).setDate(new Date(now).getDate() + 1) : now));
+      return next && time && next >= time.from && next < time.to;
     };
-    const all = this.list.open().filter((t) => t.on && (!kind || kindOf(t) === kind) && (!day || on(t) || (day === 'today' && kindOf(t) === 'todo')));
-    if (!all.length) return { answer: `${kind ? `No ${kind}s` : 'Nothing'}${day ? ` for ${day}` : kind ? ' set' : ' on your list'}.` };
+    const all = this.list.open().filter((t) => t.on && (!kind || (kind === 'alarm' ? isAlarm(t) : kindOf(t) === kind)) && (!day || on(t) || (day === 'today' && kindOf(t) === 'todo')));
+    if (!all.length) return { answer: `${kind ? `No ${kind}s` : 'Nothing'}${day ? ` for ${time?.label || day}` : kind ? ' set' : ' on your list'}.` };
     // What comes first in time is said first; things without a time keep the user's order.
     const soon = [...all].sort((a, b) => (this.list.next(a) ?? Infinity) - (this.list.next(b) ?? Infinity));
-    const say = (t) => (kindOf(t) === 'timer' ? `your ${/timer$/i.test(t.title) ? t.title.toLowerCase() : `timer for “${t.title}”`}` : `${aloud(yours(lower(t.title)), 44)}${t.when ? ` ${this.at(t.when)}` : ''}`);
+    const say = (t) => (kind === 'alarm' ? this.at(t.when).replace(/^on /, '') : kindOf(t) === 'timer' ? `your ${/timer$/i.test(t.title) ? t.title.toLowerCase() : `timer for “${t.title}”`}` : `${aloud(yours(lower(t.title)), 44)}${t.when ? ` ${this.at(t.when)}` : ''}`);
+    this.toldOf = { at: now, ids: soon.map((t) => t.id) };
+    if (kind === 'alarm' && all.length === 1) return { answer: `Your alarm is set for ${this.at(all[0].when).replace(/^on /, '')}.` };
     if (all.length === 1) return { answer: `One thing: ${say(all[0])}.` };
     const first = soon.slice(0, 3).map(say);
     const more = all.length - first.length;
-    return { answer: `${cap(count(all.length))} things: ${more ? `${first.join(', ')}, and ${count(more)} more` : listed(first)}.` };
+    return { answer: `${cap(count(all.length))} ${kind === 'alarm' ? kind : 'thing'}s: ${more ? `${first.join(', ')}, and ${count(more)} more` : listed(first)}.` };
+  }
+
+  /** What he will remind them of in this time, in words, for whoever is asked about a day: ["call mum at 6 PM"]. */
+  during(from, to) {
+    const due = (t) => this.list.next(t);
+    return this.list.open().filter((t) => t.on && kindOf(t) === 'reminder' && due(t) >= from && due(t) < to).sort((a, b) => due(a) - due(b))
+      .map((t) => `${aloud(yours(lower(t.title)), 44)} at ${new Date(due(t)).toLocaleTimeString([], { hour: 'numeric', ...(new Date(due(t)).getMinutes() && { minute: '2-digit' }) }).replace(/\u202f/g, ' ')}`);
   }
 
   // --- typed into the panel -----------------------------------------------------
   /** What the add field would make of this text. @returns { act, tasks } or null; it knows the same phrases and takes anything else as a new task */
   read(text) {
-    const c = { ...this.context(), pending: null };
+    const c = { ...this.context(), pending: null, calendar: false };
     const r = understand(text, c);
-    if (r && (r.tasks || r.act === 'askTitle' || r.act === 'askSpan' || !/^(?:open|close|list|run|dismiss|snooze|skip|now)$/.test(r.act))) return r;
+    if (r && (r.tasks || r.act === 'askTitle' || r.act === 'askSpan' || !/^(?:open|close|list|run|dismiss|snooze|skip|now|next|overdue|finished|whenIs)$/.test(r.act))) return r;
     const front = pull(text, { now: c.now, h24: c.h24, monthFirst: c.monthFirst, ends: 'front' });
     const got = cut(front.found ? front.rest.replace(/^(?:to|,) /, '') : text, c, front.spec, { terse: false });
     const title = titleOf(got.rest);
@@ -473,7 +551,7 @@ class TaskSkill {
 }
 
 /** It only shows something or writes down something to remember; Bob does nothing by himself because of it, and nothing goes. */
-const harmless = (r) => /^(?:askTitle|askSpan|open|close|list|left)$/.test(r.act) || (r.act === 'add' && !r.tasks.some((t) => t.prompt));
+const harmless = (r) => /^(?:askTitle|askSpan|open|close|list|left|next|overdue|finished|whenIs)$/.test(r.act) || (r.act === 'add' && !r.tasks.some((t) => t.prompt));
 const foreign = (r) => (r.tasks ? { ...r, tasks: r.tasks.map((t) => ({ ...t, foreign: true })) } : r);
 
 const NUMBERS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];

@@ -140,7 +140,9 @@ function parseLine(raw) {
       return { op, x: nums[0], y: nums[1], x2: nums[2], y2: nums[3], label: tail };
     }
     case 'scroll': {
-      const how = scrollOf(rest);
+      const [, words] = /^\s*(?:down\s+|up\s+)?(?:to|until)\s+(?![-\d])(.+)$/i.exec(rest) || [], end = /^(?:the\s+)?(?:very\s+)?(top|start|beginning|bottom|end)(?:\s+of\b.*)?$/i.exec(words?.trim() || '');
+      if (words && !end) return { op, to: words.split('|').map((n) => n.trim().replace(/^["“]|["”]$/g, '')).filter(Boolean).slice(0, 4), x: null, y: null, amount: 0 };
+      const how = end ? { ...scrollOf('down'), amount: /^[tsb](?!ottom)/i.test(end[1]) ? -50 : 50 } : scrollOf(rest);
       if (!how) throw new Error('scroll needs X Y and how many notches, or a direction such as "scroll down 5"');
       return { op, ...how, amount: Math.max(-50, Math.min(50, how.amount)) };
     }

@@ -1,5 +1,6 @@
 'use strict';
 // Days and hours, as people say them and as the model writes them.
+const { rx } = require('../patterns');
 const DAY = 86400e3;
 const DAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
 const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
@@ -34,8 +35,14 @@ function span(text, now = Date.now()) {
   if (t === 'yesterday') return make(dayOf(now, -1));
   if (/^tomorrow(?: morning| afternoon| evening| night)?$/.test(t)) return make(dayOf(now, 1));
   if (t === 'day after tomorrow') return make(dayOf(now, 2));
+  const { HOLIDAYS } = require('../tasks/when'), feast = Object.hasOwn(HOLIDAYS, t) && HOLIDAYS[t];
+  if (feast) return make(new Date(today.getFullYear() + (new Date(today.getFullYear(), ...feast) < today), ...feast));
   if (t === 'this week' || t === 'week' || t === 'rest of the week') return { ...make(today, 7 - ((today.getDay() + 6) % 7), 'this week') }; // what is over is of no interest
   if (t === 'next week') return make(week(1), 7, 'next week');
+  if (t === 'this month' || t === 'month' || t === 'rest of the month') return make(today, new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate() - today.getDate() + 1, 'this month');
+  if (t === 'next month') return make(new Date(today.getFullYear(), today.getMonth() + 1, 1), new Date(today.getFullYear(), today.getMonth() + 2, 0).getDate(), 'next month');
+  if (/^(?:rest of (?:the|my) day|later(?: today)?|later on)$/.test(t)) return make(today);
+  if (/^(?:next )?(?:couple of|few) days$/.test(t)) return make(today, 3, 'the next three days');
   if (/^(?:this |coming |next )?weekend$/.test(t)) {
     const sat = dayOf(now, (6 - today.getDay() + 7) % 7 - (today.getDay() === 0 ? 7 : 0));
     return t.startsWith('next') ? make(dayOf(sat, 7), 2, 'next weekend') : make(today.getDay() === 0 ? today : sat, today.getDay() === 0 ? 1 : 2, 'this weekend');
@@ -45,7 +52,7 @@ function span(text, now = Date.now()) {
     const n = Number(m[1]) || { two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, ten: 10 }[m[1]];
     return make(today, Math.min(62, n), `the next ${n} days`);
   }
-  m = new RegExp(`^(this |next |coming )?${WEEKDAY}(?: morning| afternoon| evening| night)?$`).exec(t);
+  m = rx`^(this |next |coming )?${WEEKDAY}(?: morning| afternoon| evening| night)?$`.exec(t);
   if (m) {
     const ahead = (DAYS.indexOf(m[2]) - today.getDay() + 7) % 7 || 7;
     // On a Monday, "next Friday" is for some this week's and for others next week's. That is not for Bob to decide.
@@ -54,7 +61,15 @@ function span(text, now = Date.now()) {
   }
   m = /^(\d{4}-\d{2}-\d{2})(?:\s*(?:to|until|\.\.|–|-)\s*(\d{4}-\d{2}-\d{2}))?$/.exec(t);
   if (m && isDay(m[1]) && (!m[2] || (isDay(m[2]) && m[2] >= m[1]))) return make(dayOf(m[1]), Math.min(366, m[2] ? daysBetween(dayOf(m[1]), dayOf(m[2])) + 1 : 1), m[2] && m[2] !== m[1] ? `${dayName(dayOf(m[1]), now)} to ${dayName(dayOf(m[2]), now)}` : '');
-  m = new RegExp(`^(?:${MONTH} (\\d{1,2})(?:st|nd|rd|th)?|(\\d{1,2})(?:st|nd|rd|th)?(?: of)? ${MONTH})$`).exec(t);
+  m = /^(\d{1,2})(?:st|nd|rd|th)$/.exec(t); // "the 31st"
+  if (m) {
+    for (let k = 0; k < 3; k++) {
+      const day = new Date(today.getFullYear(), today.getMonth() + k, Number(m[1]));
+      if (day.getDate() === Number(m[1]) && day >= today) return make(day);
+    }
+    return null;
+  }
+  m = rx`^(?:${MONTH} (\\d{1,2})(?:st|nd|rd|th)?|(\\d{1,2})(?:st|nd|rd|th)?(?: of)? ${MONTH})$`.exec(t);
   if (m) {
     const month = MONTHS.findIndex((x) => x.startsWith((m[1] || m[4]).slice(0, 3))), date = Number(m[2] || m[3]);
     let day = new Date(today.getFullYear(), month, date);
@@ -72,7 +87,7 @@ function dayName(day, now = Date.now()) {
   if (n === 1) return 'tomorrow';
   if (n === -1) return 'yesterday';
   if (n > 1 && n < 7) return d.toLocaleDateString('en-US', { weekday: 'long' });
-  return d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', ...(d.getFullYear() !== new Date(now).getFullYear() ? { year: 'numeric' } : {}) });
+  return d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', ...(Math.abs(n) > 300 ? { year: 'numeric' } : {}) });
 }
 
 /** "9 AM", "2:30 PM" or "14:30", as this PC writes the time. */

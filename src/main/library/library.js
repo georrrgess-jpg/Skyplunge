@@ -168,6 +168,20 @@ class Library extends EventEmitter {
     return list;
   }
 
+  /** Sees to it that what was saved a moment ago is in there too, as far as that goes in a few seconds. */
+  async fresh({ within = 4000, old = 10e3 } = {}) {
+    if (this.now() - this.lookedAt < old && this.status.state === 'idle') return;
+    const end = Date.now() + within;
+    if (this.status.state === 'idle') await this.update();
+    await this.pace(true);
+    const looked = new Promise((resolve) => {
+      const seen = (s) => s.state === 'idle' && resolve(this.off('status', seen));
+      this.on('status', seen);
+      setTimeout(() => resolve(this.off('status', seen)), Math.max(0, end - Date.now())).unref?.();
+    });
+    await looked;
+  }
+
   /** The next file with pages that only the reader of pictures can read: { file, mtime, size, pages }, or null */
   nextScan(without) {
     return this.ask('waiting', { without });

@@ -181,6 +181,24 @@
 .rs-from { display: flex; flex-wrap: wrap; gap: 2px 12px; margin-top: 12px; color: var(--dust); font-size: var(--t-1); line-height: var(--lh); }
 .rs-card > .acts { margin: auto -6px -4px 0; padding-top: 14px; }
 .rs-more { align-self: start; margin: 6px 0 0 -10px; }
+.rs-report { max-width: 720px; font-size: var(--t-2); line-height: var(--lh); user-select: text; }
+.rs-report h3 { margin-top: 20px; font-size: var(--t-2); font-weight: var(--w-2); line-height: var(--lh); }
+.rs-report h3:first-child { margin-top: 4px; }
+.rs-report :is(ul, ol) { padding-left: 20px; }
+.rs-report li + li { margin-top: 5px; }
+.rs-report li::marker { color: var(--lane); }
+.rs-report .table { margin: 10px 0; }
+.rs-pages { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
+.rs-pages h4 { margin: 0 0 6px; color: var(--dust); font-size: var(--t-1); font-weight: var(--w-2); line-height: var(--lh); }
+.rs-pages ol { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 6px 24px; margin: 0; padding: 0; list-style: none; counter-reset: page; }
+.rs-pages li { display: grid; grid-template-columns: 18px minmax(0, 1fr); column-gap: 8px; counter-increment: page; font-size: var(--t-2); line-height: var(--lh); }
+.rs-pages li::before { content: counter(page); color: var(--dust); font-size: var(--t-1); font-variant-numeric: tabular-nums; }
+.rs-pages .inline-link { overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
+.rs-pages small { grid-column: 2; color: var(--dust); font-size: var(--t-1); line-height: var(--lh); }
+.rs-kinds { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; padding: 6px 6px 6px 14px; border-radius: var(--r-2); background: var(--fill); color: var(--dust); font-size: var(--t-2); line-height: var(--lh); }
+.rs-kinds[hidden] { display: none; }
+.rs-keep { --lane: var(--c-web); display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 0 16px; }
+.rs-keep .rs-kinds { flex-basis: 100%; margin: 0; }
 /* The heading of a wish whose jobs are all told */
 .rs-wish { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 16px; margin-bottom: 14px; padding: 0 4px; }
 .rs-wish h2 { font-size: var(--t-5); font-weight: var(--w-2); line-height: var(--lh-1); letter-spacing: -0.02em; }

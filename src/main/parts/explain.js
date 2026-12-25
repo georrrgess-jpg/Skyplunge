@@ -3,7 +3,7 @@
 // lights up the part that is spoken of, and goes on when the sentence is over.
 // The voice sets the pace; without one the captions do. It plays by itself, so
 // the model is long done with it, and stopping, going back or on costs nothing.
-const { Story, mentions } = require('../drawing/story');
+const { Story, mentions, cues } = require('../drawing/story');
 const { tourPhrase } = require('../drawing/tour');
 
 const BYTES_PER_MS = 48;
@@ -110,7 +110,7 @@ module.exports = (ctx) => {
     const f = story.frame(i, { dark: board.isDark(), accent: board.accent(), values: tour.values, picture: tour.picture });
     tour.marks = mentions(tour.text, f.parts);
     tour.seen = f;
-    board.show({ id, kind: 'diagram', title: story.title || 'Explanation', source: story.source(), svg: f.svg, scene: f.scene, parts: f.parts, talks: true, live, pages });
+    board.show({ id, kind: 'diagram', title: story.title || 'Explanation', source: story.source(), svg: f.svg, scene: f.scene, parts: f.parts, talks: true, live, pages, cues: tour.playing && !live ? cues(tour.text, f, tour.marks) : null });
   }
 
   /** All of it, for a file. */
@@ -118,7 +118,8 @@ module.exports = (ctx) => {
     const { story, values } = tour;
     return story.scenes.map((s, i) => {
       const f = story.frame(i, { accent: board.accent(), values, picture: tour.picture, ...look });
-      return { scene: f.scene, svg: f.svg, text: story.spoken(i), marks: mentions(story.spoken(i), f.parts), title: s.title };
+      const text = story.spoken(i), marks = mentions(text, f.parts);
+      return { scene: f.scene, svg: f.svg, text, marks, cues: cues(text, f, marks), title: s.title };
     });
   }
 

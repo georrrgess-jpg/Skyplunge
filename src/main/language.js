@@ -3,6 +3,8 @@
 // This file takes a sentence down to what was meant and matches it against
 // phrases with gaps in them. What the phrases do is in phrases.js.
 
+const { later } = require('./later');
+
 // --- what is said around a request ------------------------------------------------
 const NAME = "(?:bob|bobby|buddy|mate|man|bro|dude|pal|friend)";
 const LEAD = new RegExp(`^(?:(?:${[
@@ -206,6 +208,12 @@ const GAPS = {
 };
 const WORD = /\[|\]|\(|\)|\||\{\w+(?::\w+)?\}|<\w+>|[^\s[\]()|{}<>]+/g;
 
+const shared = new WeakMap(); // groups that many phrases have in common are read once
+function group(name, groups) {
+  const known = shared.get(groups) || shared.set(groups, new Map()).get(groups);
+  return known.get(name) || known.set(name, parse(groups[name], groups)).get(name);
+}
+
 function parse(template, groups) {
   const tokens = template.match(WORD);
   let i = 0;
@@ -216,7 +224,7 @@ function parse(template, groups) {
       if (t === '|') options.push([]);
       else if (t === '(') options.at(-1).push({ any: either(')') });
       else if (t === '[') options.at(-1).push({ any: either(']'), maybe: true });
-      else if (t[0] === '<') options.at(-1).push({ any: parse(groups[t.slice(1, -1)], groups) });
+      else if (t[0] === '<') options.at(-1).push({ any: group(t.slice(1, -1), groups) });
       else if (t[0] === '{') {
         const [name, type = name] = t.slice(1, -1).split(':');
         options.at(-1).push({ gap: name, type });
@@ -230,11 +238,11 @@ function parse(template, groups) {
 
 /** One phrase as a regular expression and the words it can begin with ('*' for any). */
 function compile(template, groups = {}) {
-  const tree = parse(template, groups), names = [];
-  const source = (options) => options.map((seq) => seq.map((x) => {
+  const tree = parse(template, groups);
+  const source = (options, names) => options.map((seq) => seq.map((x) => {
     if (x.word) return `${x.word.replace(/[.*+?^$\\]/g, '\\$&')}(?![\\w'])[\\s,]*`;
     if (x.gap) return names.push(x.gap), `(${GAPS[x.type] || '.+?'})(?![\\w'])[\\s,]*`;
-    return `(?:${source(x.any)})${x.maybe ? '?' : ''}`;
+    return `(?:${source(x.any, names)})${x.maybe ? '?' : ''}`;
   }).join('')).join('|');
   const first = (options) => {
     const out = new Set();
@@ -255,7 +263,11 @@ function compile(template, groups = {}) {
     }
     return { out, empty };
   };
-  return { re: new RegExp(`^(?:${source(tree)})$`, 'i'), names, first: first(tree).out };
+  const read = later(() => {
+    const names = [], re = new RegExp(`^(?:${source(tree, names)})$`, 'i');
+    return { re, names };
+  });
+  return { read, first: first(tree).out, get re() { return read().re; } };
 }
 
 /** A list of phrases that finds the one a sentence fits, looking only at those that begin the same way. */
@@ -268,14 +280,14 @@ class Phrases {
 
   /** Small jobs that make the phrases quick from the first sentence on: a pattern is only built when it is first used, and built for good at the second. */
   warmUp() {
-    return [...new Set([...this.byWord.values()].flat())].map(({ re }) => () => re.test('a') || re.test('a'));
+    return [...new Set([...this.byWord.values()].flat())].flatMap(({ read }) => [read, () => read().re.test('a') || read().re.test('a')]);
   }
 
   /** @param act (gaps, env) => steps, or null when it means something else after all */
   add(templates, act, about = {}) {
     for (const template of [].concat(templates)) {
-      const { re, names, first } = compile(template, this.groups);
-      const entry = { re, names, act, order: this.size++, template, ...about };
+      const { read, first } = compile(template, this.groups);
+      const entry = { read, act, order: this.size++, template, ...about };
       for (const w of first) this.byWord.get(w)?.push(entry) || this.byWord.set(w, [entry]);
     }
     return this;
@@ -287,10 +299,10 @@ class Phrases {
     const a = this.byWord.get(word) || [], b = this.byWord.get('*') || [];
     for (let i = 0, j = 0; i < a.length || j < b.length; ) {
       const entry = j >= b.length || (i < a.length && a[i].order < b[j].order) ? a[i++] : b[j++];
-      const m = entry.re.exec(t);
+      const { re, names } = entry.read(), m = re.exec(t);
       if (!m) continue;
       const gaps = {};
-      entry.names.forEach((n, k) => m[k + 1] !== undefined && (gaps[n] = m[k + 1].trim()));
+      names.forEach((n, k) => m[k + 1] !== undefined && (gaps[n] = m[k + 1].trim()));
       const steps = entry.act(gaps, env, t);
       if (steps) return { steps: [].concat(steps), entry, gaps };
     }

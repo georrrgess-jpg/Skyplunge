@@ -53,7 +53,7 @@ test('a crooked page reads as a straight one, a part of it can be had alone, and
   assert.equal(layout({ ...flat, lines: flat.lines.map((l) => l.map(turn)) }).text, layout(flat).text);
   assert.equal(layout(page([['left side', 50, 100], ['right side', 700, 100]]), { only: { x: 500, y: 0, w: 500, h: 500 } }).text, 'right side');
   assert.equal(layout(page([['日 本 語', 50, 100]])).text, '日本語');
-  assert.deepEqual(layout(page([])), { blocks: [], text: '' });
+  assert.deepEqual(layout(page([])), { blocks: [], text: '', unsure: [], doubts: [] });
 });
 
 test('noise is told from words', () => {

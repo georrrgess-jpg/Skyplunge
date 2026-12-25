@@ -50,6 +50,8 @@ const COUNT = { a: 1, an: 1, two: 2, three: 3, four: 4, five: 5, ten: 10, fiftee
 const UNIT = { minute: 60e3, hour: 3600e3, day: 86400e3 };
 const FRESH_MS = 4 * 60e3;
 
+const TAB_BACK = /\b(?:the|that|this|my|a) (?:last )?(?:tab|window) (?:that )?i(?:'ve)?(?: have)? (?:just |only just |accidentally )?closed(?: just now| by (?:accident|mistake))?$/i; // the browser opens that one again by itself
+
 const tidy = (text) => text.trim().replace(/[‘’]/g, "'").replace(/[ ,]+(?:um+|uh+|er+|you know|i think|i guess|i believe|or (?:something|so|whatever)(?: like that)?)\b,?(?= |[.!?]|$)/gi, '').replace(/[.!?\s]+$/, '').replace(/^(?:(?:hey|hi|ok|okay|so|um+|uh+|and|bob|please|can you|could you|would you|will you|help me(?: to)?|hmm+|wait|tell me|do you (?:know|remember)|any idea)[ ,]+)+(?=\w)/i, '').replace(/[ ,]+(?:please|bob|thanks|thank you|again|for me)$/i, '');
 
 /** What a sentence asks of it: { act, ... } or null. @param strong is said when only this can be meant, also with rewind switched off */
@@ -71,6 +73,7 @@ function understand(text, now = Date.now()) {
     return { act: 'forget', from: p.from, to: p.to, sure: false };
   }
   if ((m = LAST.exec(t)) && !OTHERS.test(m[1])) return { act: 'last', ...asking(m[1]), weak: LOOSE.test(t) && !new RegExp(`\\b${THING}\\b`, 'i').test(m[1]) };
+  if (TAB_BACK.test(t)) return null;
   const time = past(t, now);
   const strong = WHAT.test(t) || DOING.test(t) || LISTS.test(t) || (FIND.test(t) && !OTHERS.test(t)) || (REWIND.test(t) && time);
   // These may be about something else as well, so they count only when something fits.

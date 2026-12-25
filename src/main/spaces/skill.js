@@ -46,7 +46,7 @@ class SpacesSkill {
   context(running) {
     const { store } = this, fresh = this.recent && this.now() - this.recent.at < ABOUT_MS ? store.get(this.recent.id) : null;
     const last = this.last && this.now() - this.last.at < UNDO_MS && this.talk.request - this.last.request <= 1;
-    return { find: (n, loose) => store.find(n, loose), recent: fresh, opened: this.opened && this.now() - this.opened.at < ABOUT_MS ? store.get(this.opened.id) : null, undoable: !running && last, running };
+    return { find: (n, loose) => store.find(n, loose), recent: fresh, opened: this.opened && this.now() - this.opened.at < ABOUT_MS ? store.get(this.opened.id) : null, undoable: !running && last, running, monitorIn: this.monitorIn };
   }
 
   match(text, { running = false, wasAsked = false, ...about } = {}) {
@@ -230,12 +230,14 @@ class SpacesSkill {
   }
 
   // --- opening -----------------------------------------------------------------------------------------
-  async do_open({ setup, rest = false }) {
+  async do_open({ setup, rest = false, to = null }) {
     this.touch(setup);
+    const on = to ? this.screenAt(to) : null; // says so when there is no such monitor
+    if (on?.problem) return on.problem;
     if (!setup.items.length) return `${upper(called(setup))} is empty. Open what belongs to it and say “update my ${setup.name.toLowerCase()} setup”.`;
     this.talk.setState?.('acting', `Opening ${called(setup)}`);
     const { epoch } = this.talk, mine = (this.opening = {}), going = () => epoch === this.talk.epoch && this.opening === mine;
-    const begun = this.now(), work = this.bring(setup, going).catch((e) => (console.error('Setup:', e), { failed: true }));
+    const begun = this.now(), work = this.bring(setup, going, on?.at ?? null).catch((e) => (console.error('Setup:', e), { failed: true }));
     const done = (r) => {
       if (this.opening === mine) this.opening = null;
       if (!r || r.failed) return r;
@@ -264,8 +266,8 @@ class SpacesSkill {
     return { answer: `Opening ${called(setup)}.`, voice: `Opening ${called(setup)}.` };
   }
   /** The windows, and then the music, whose player likes to come to the front. */
-  async bring(setup, going) {
-    const r = await this.opener.open(setup, { going });
+  async bring(setup, going, on = null) {
+    const r = await this.opener.open(setup, { going, on });
     if (r && setup.music && this.play && going()) {
       if (!(await Promise.resolve(this.play(setup.music, going)).catch(() => false))) r.wrong.push({ name: setup.music.name, why: 'music' });
       if (r.front && going()) await this.opener.front(r.front);
@@ -281,9 +283,10 @@ class SpacesSkill {
   /** What did not work, each with its reason in a few words. */
   told(setup, r) {
     if (r.failed) return { answer: `Something went wrong with ${called(setup)}. Please try once more.` };
-    const late = r.wrong.filter((w) => w.why === 'late').map((w) => w.name), fixed = r.wrong.filter((w) => w.why === 'fixed').map((w) => w.name), other = r.wrong.filter((w) => !['late', 'fixed'].includes(w.why));
+    const [late, slow] = ['late', 'slow'].map((why) => r.wrong.filter((w) => w.why === why).map((w) => w.name)), fixed = r.wrong.filter((w) => w.why === 'fixed').map((w) => w.name), other = r.wrong.filter((w) => !['late', 'slow', 'fixed'].includes(w.why));
     const but = [
       late.length && `${say(late)} did not come up`,
+      slow.length && `${say(slow)} ${slow.length === 1 ? 'is still starting, and I’ll put it in place when it comes' : 'are still starting, and I’ll put them in place when they come'}`,
       other.length && `${say(other.map((w) => w.name))} could not be opened`,
       fixed.length && `Windows doesn’t let me move ${say(fixed)}`,
       r.unseen && `${things(r.unseen, 'tab')} had no address I could keep`,

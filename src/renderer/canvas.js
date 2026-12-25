@@ -1,7 +1,7 @@
 import { calm } from './ease.js';
 import { applyTheme } from './themes.js';
 import { paintStrokes } from './canvas-strokes.js';
-import { SceneView, paperFor } from './canvas-scene.js';
+import { SceneView, headOf, paperFor, scaleFor } from './canvas-scene.js';
 import { Motion } from './canvas-motion.js';
 import { Player } from './canvas-player.js';
 import { openShelf } from './canvas-shelf.js';
@@ -41,9 +41,7 @@ function fit({ still = false } = {}) {
   const beside = !owned && (room.right || all) - (room.left || 0) >= 560, L = beside ? room.left || 0 : 0, W = (beside ? room.right || all : all) - L;
   const TOP = Math.max(BAR, room.top || 0);
   const sides = EDGE * 2, foot = footHeight(), more = Math.max(0, foot - FOOT), chrome = headHeight() + EDGE + foot - more; // a second row of buttons takes nothing from the picture
-  const maxW = Math.min(W - 40, all * 0.62 * grown), maxH = Math.min(H - TOP - 20, H * (shown?.kind === 'diagram' && size.h > size.w * 1.4 ? 0.9 : 0.74) * grown); // a long, narrow diagram would be hard to read
-  const roomy = clamp(W / 1500, 1, 1.7) * grown;
-  const k = Math.min(roomy, (maxW - sides) / size.w, (maxH - chrome) / size.h);
+  const k = scaleFor(size, { w: all, h: H, free: W, top: TOP }, { w: sides, h: chrome }, { diagram: shown?.kind === 'diagram', grown, most: clamp(W / 1500, 1, 1.7) * grown });
   let w = Math.max(400, Math.round(size.w * k) + sides), h = Math.max(260, Math.round(size.h * k) + chrome);
   // While it is being drawn, only ever larger.
   if (shown?.growing && !owned) (floor = { w: Math.max(w, floor.w), h: Math.max(h, floor.h) }), ({ w, h } = floor);
@@ -209,6 +207,7 @@ const player = new Player({
   root: $('talk'), calm: () => calm(),
   act: (name, i) => bobApi.send('canvas:play', { id: shown?.id, name, i }),
   light: (ids) => part.hidden && drawn?.view.light(ids, calm()),
+  reach: (letter) => drawn?.view.reach(letter),
 });
 bobApi.on('canvas:talk', (s) => {
   if (!s || s.id !== shown?.id) return;
@@ -294,7 +293,7 @@ async function draw(spec) {
     }
     if (!painting) $('dry').style.opacity = 0;
     if (!spec.live) fit();
-    drawn.view.show(spec.scene, { calm: calm(), live: spec.live, room: size });
+    drawn.view.show(spec.scene, { calm: calm(), live: spec.live, room: size, cues: spec.cues });
     nameParts(spec.parts);
     if (!spec.growing && !spec.live) run(spec.scene);
     return;
@@ -326,7 +325,6 @@ function waitFor(w) {
   }, () => {});
 }
 
-const NAMES = { diagram: 'Diagram', picture: 'Picture' };
 bobApi.on('canvas:show', async (spec) => {
   const fresh = !shown || shown.id !== spec.id;
   const first = board.hidden || board.classList.contains('away');
@@ -337,7 +335,9 @@ bobApi.on('canvas:show', async (spec) => {
   $('talk').hidden = !spec.talks;
   if (!spec.talks) player.hide();
   board.querySelector('[data-do="move"]').hidden = !spec.scene?.motion?.length || !!spec.scene.loop || !!spec.growing;
-  $('name').textContent = spec.title || NAMES[spec.kind];
+  const { words, kind } = headOf(spec);
+  $('name').textContent = words;
+  $('name').classList.toggle('kind', kind);
   $('actions').replaceChildren(...(spec.actions || []).map((a) => Object.assign(document.createElement('button'), { textContent: a.label })));
   [...$('actions').children].forEach((b, i) => (b.dataset.id = spec.actions[i].id));
   $('actions').hidden = !spec.actions?.length && !spec.waiting?.size; // room for the buttons to come, so that nothing moves when they do

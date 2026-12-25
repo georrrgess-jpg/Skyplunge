@@ -10,36 +10,42 @@ export const MIN_BLOCKS = 5; // with a voice in them, or it was a cough
 const MAX_BLOCKS = 940; // 30 s
 // While Bob talks through the speakers, only a clear, sustained voice counts.
 const BARGE_AT = 0.85, BARGE_HITS = 7, DOUBT = 0.5;
+const HINT_HITS = 3; // the first ~100 ms of what may be a voice: enough for him to speak more softly, not to stop
 const FIRM = 16; // that many blocks with a voice in them (~510 ms) are no cough and no “uh-huh”
 
-// Quiet that ends a turn. Short commands end sooner; long ones get room to breathe.
-const SHORT = 50, SOON = 8, LATER = 12; // ~1.6 s, ~260 ms, ~380 ms
-// Somebody who pauses gets as long a pause again, and a little more.
-const PAUSE = 4, AND_MORE = 3, LONGEST = 22;
-// Whoever goes on right after he took them to be done was cut off. Then he waits longer, until that stops happening.
-const GOES_ON = 26, CUT_OFF = 5, MOST = 10, CALMS = 1;
+// Quiet that ends a turn, ~260 ms. That only means that what was said can be written down: whether they are done is
+// decided with the words, see main/over.js. A last bit of a word or two is hard to make out by itself, so it gets longer.
+const SOON = 8, LATER = 12, BIT = 10; // the last: blocks with a voice in them
+const PAUSE = 5; // blocks of quiet that are a stop inside a sentence, and not one between two words
+const GOES_ON = 80; // whoever says something that soon after may only say "to"
 // A television goes on when they are done, but it is not as loud as they were.
 const FAINT = 0.17, FAINT_FOR = 9; // of how loud they talk, and how many blocks longer that takes to end a turn
 const SMOOTH = 0.35, SINKS = 0.992;
 const LINE = 6; // blocks of quiet after which it is shown how much is left, for those he waits longer for
 
 export class Turns {
-  /** @param out { start(), audio(block, voice), end(valid), firm(), pause(ms) } what is to happen; firm, if it is there, once they talk for longer than one does by the way, and pause with the quiet that is left before the turn ends, 0 when they go on */
+  /**
+   * @param out what is to happen: start(), audio(block, voice), end(valid, quiet) with for how many ms it has been quiet
+   *   by then; if they are there, firm() once they talk for longer than one does by the way, stirs() when somebody may
+   *   be about to begin, hint(on) when they may have begun while Bob talks, and false when that was nothing, and
+   *   pause(ms) with the quiet that is left before the turn ends, for those he waits longer for; 0 when they go on
+   */
   constructor(out) {
     this.out = out;
     this.on = false;
-    this.extra = 0; // blocks that he waits longer for this person
+    this.hinted = false;
     this.since = Infinity; // blocks since the last turn ended
-    this.least = 0; // see wait()
+    this.floor = 0; // see wait()
     this.fresh();
   }
 
   fresh() {
-    Object.assign(this, { hits: 0, quiet: 0, blocks: 0, voiced: 0, called: false, after: 0, pre: [], paused: 0, loud: 0, now: 0, faint: 0 });
+    Object.assign(this, { hits: 0, quiet: 0, blocks: 0, voiced: 0, called: false, after: 0, pre: [], paused: 0, bit: 0, loud: 0, now: 0, faint: 0 });
   }
 
   /** A turn that began with his name, of which some has been heard already. */
   join(call) {
+    this.least = MIN_BLOCKS;
     Object.assign(this, { on: true, called: true, after: call.after, quiet: call.quiet, blocks: call.blocks.length, voiced: MIN_BLOCKS });
     this.out.start();
     call.blocks.forEach((b) => this.out.audio(b));
@@ -47,17 +53,16 @@ export class Turns {
 
   /** Somebody who needs longer gets it: no pause shorter than this ends a turn, and nobody is cut off after half a minute. @param ms */
   wait(ms) {
-    this.least = Math.round((ms || 0) / 1000 / BLOCK_S);
+    this.floor = Math.round((ms || 0) / 1000 / BLOCK_S);
   }
 
   /** How many blocks of quiet mean that they are done. */
   patience() {
-    return Math.max(this.least, this.usual());
+    return Math.max(this.floor, this.usual());
   }
   usual() {
     if (this.called && this.after < MIN_BLOCKS) return AFTER_NAME;
-    const usual = (this.blocks < SHORT ? SOON : LATER) + this.extra;
-    return this.paused >= PAUSE ? Math.max(usual, Math.min(this.paused + AND_MORE, LONGEST)) : usual;
+    return this.paused >= PAUSE && this.bit < BIT ? LATER : SOON;
   }
 
   /** @param p how likely there is a voice in it  @param over does Bob talk? */
@@ -68,9 +73,12 @@ export class Turns {
       if (this.pre.length > PREROLL) this.pre.shift();
       if (p > (over ? BARGE_AT : START_AT)) this.hits++;
       else if (!over || p < DOUBT) this.hits = 0; // from across the room a voice has weak moments
+      if (this.hits === 1 && !over) this.out.stirs?.();
+      this.hint(over && (this.hits >= HINT_HITS || (this.hinted && this.hits > 0)));
       if (this.hits < (over ? BARGE_HITS : STARTS)) return;
-      this.extra = this.since < GOES_ON && !over ? Math.min(MOST, this.extra + CUT_OFF) : Math.max(0, this.extra - CALMS);
+      this.hinted = false; // from here on it is no guess
       this.on = true;
+      this.least = this.since < GOES_ON && !over ? MIN_BLOCKS - 1 : MIN_BLOCKS;
       this.voiced = this.hits;
       this.out.start();
       this.pre.forEach((b) => this.out.audio(b));
@@ -82,25 +90,32 @@ export class Turns {
     this.now += (loud - this.now) * SMOOTH;
     if (p > KEEP_AT) {
       if (this.after || !this.called) this.paused = Math.max(this.paused, this.quiet); // the breath after his name says nothing
-      if (this.least && this.quiet) this.out.pause?.(0);
+      if (this.floor && this.quiet) this.out.pause?.(0);
+      if (this.quiet >= PAUSE) this.bit = 0;
+      this.bit++;
       this.quiet = 0;
       if (++this.voiced === FIRM) this.out.firm?.();
       this.after++;
       this.loud = Math.max(this.now, this.loud * SINKS);
-    } else if (++this.quiet === LINE && this.least > LINE) this.out.pause?.((this.patience() - LINE) * BLOCK_S * 1000);
+    } else if (++this.quiet === LINE && this.floor > LINE) this.out.pause?.((this.patience() - LINE) * BLOCK_S * 1000);
     this.faint = this.now < this.loud * FAINT ? this.faint + 1 : 0;
     const enough = this.patience();
-    if (this.quiet >= enough || this.faint >= enough + FAINT_FOR || this.blocks >= (this.least ? MAX_BLOCKS * 4 : MAX_BLOCKS)) this.end();
+    if (this.quiet >= enough || this.faint >= enough + FAINT_FOR || this.blocks >= (this.floor ? MAX_BLOCKS * 4 : MAX_BLOCKS)) this.end();
+  }
+
+  hint(on) {
+    if (on !== this.hinted) this.out.hint?.((this.hinted = on));
   }
 
   end() {
+    this.hint(false);
     if (!this.on) return;
     this.on = false;
-    this.since = 0;
-    const valid = this.voiced >= MIN_BLOCKS;
-    if (this.least) this.out.pause?.(0);
+    const valid = this.voiced >= (this.least || MIN_BLOCKS), quiet = Math.round(this.quiet * BLOCK_S * 1000);
+    this.since = valid ? 0 : Infinity;
+    if (this.floor) this.out.pause?.(0);
     this.fresh();
-    this.out.end(valid);
+    this.out.end(valid, quiet);
   }
 }
 

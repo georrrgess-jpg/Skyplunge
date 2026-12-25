@@ -44,3 +44,23 @@ test('what the user copies in between stays', async () => {
   await clip.giveBack();
   assert.equal(clipboard.now(), 'something new');
 });
+
+test('what they asked to have there is there when he says so, a table as a table, also where another program looks at the clipboard just then', async () => {
+  // Held, it says that it is empty, and takes what it is given without a word, as Windows does.
+  for (const [until, html, want] of [[90, '<table><tr><td>Tea</td></tr></table>', ['text/html', 'text/plain']], [90, '', ['text/plain']], [0, '<b>Tea</b>', ['text/html', 'text/plain']]]) {
+    const free = Date.now() + until, held = () => Date.now() < free;
+    let parts = { 'text/plain': 'old' };
+    const clipboard = {
+      readText: async () => (held() ? '' : parts['text/plain']), writeText: async (t) => void (held() || (parts = { 'text/plain': t })),
+      read: async () => (held() ? [] : [{ types: Object.keys(parts), getType: async (t) => new Blob([parts[t]]) }]),
+      write: async ([item]) => { if (!held()) parts = { 'text/plain': await item.parts['text/plain'].text(), 'text/html': await item.parts['text/html'].text() }; },
+    };
+    const clip = new Clip({ clipboard, ClipboardItem: class { constructor(p) { this.parts = p; } } });
+    await clip.leave('Tea', html);
+    assert.deepEqual([Object.keys(parts).sort(), parts['text/plain'], parts['text/html'] || ''], [want, 'Tea', html]);
+    await clip.giveBack();
+    assert.equal(parts['text/plain'], 'Tea', 'it is theirs, and stays');
+  }
+  const never = new Clip({ clipboard: { readText: async () => '', writeText: async () => {}, write: async () => {} }, ClipboardItem: class {} });
+  await assert.rejects(never.leave('Tea', '<b>Tea</b>'), /holding the clipboard/);
+});

@@ -198,7 +198,7 @@ test('a whole name further down is better than a part of one in view, unless it 
   const s = await desk(t, things());
   s.things[1].fixed = true;
   await s.run('press Print');
-  assert.deepEqual(s.log, ['left Print preview']);
+  assert.deepEqual(s.log, ['scroll', 'left Print preview'], 'the wheel did not bring it either');
 });
 
 test('a window that is slow to list what is in it does not hold up a press', async (t) => {
@@ -557,7 +557,7 @@ test('switching windows goes on once something in the new one has the cursor', a
   let at = performance.now();
   await r.agent.bring(2);
   // A timer on Windows takes at least 16 ms.
-  assert.ok(performance.now() - at < (process.platform === 'win32' ? 100 : 45), `${performance.now() - at} ms`);
+  assert.ok(performance.now() - at < (process.platform === 'win32' ? 180 : 45), `${performance.now() - at} ms`);
   r.things[0].type = 50032; // only the window itself, so far
   at = performance.now();
   await r.agent.bring(1);

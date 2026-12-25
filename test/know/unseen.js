@@ -1,0 +1,38 @@
+'use strict';
+// More windows and requests, written after the guides had been mended for those of windows.js: how well it holds for what nobody had in mind.
+const chrome = (t) => `${t} - Google Chrome`, edge = (t) => `${t} - Personal - Microsoft\u200b Edge`, fox = (t) => `${t} — Mozilla Firefox`;
+
+module.exports = [
+  ['Rechnungen.xlsx - Excel', 'excel', 'show only the ones that are not paid yet', 'excel', /ctrl\+shift\+l/],
+  ['Stock.xlsx - Excel', 'excel', 'the price column should show euros with two decimals', 'excel', /ctrl\+shift\+4/],
+  ['Offer.docx - Word', 'winword', 'the company is called Berg and Sons now, change it everywhere', 'word', /ctrl\+h/],
+  ['Offer.docx - Word', 'winword', 'put our logo in the top right corner', 'word', /press Pictures/],
+  ['Quarterly.pptx - PowerPoint', 'powerpnt', 'let the points come in one after another', 'powerpoint', /Animation|animat/i],
+  ['Inbox - tom@firm.com - Outlook', 'outlook', 'tell everybody who writes that I am away until Monday', 'outlook', /Automatic Replies/],
+  ['Calendar - tom@firm.com - Outlook', 'outlook', 'move the dentist to Friday afternoon', 'outlook', /ctrl\+2/],
+  [edge('Mail - Tom Berg - Outlook'), 'msedge', 'answer Eva that Friday is fine for me', 'outlookweb', /Reply/],
+  ['Mail - Tom Berg - Outlook', 'olk', 'send this to Eva tomorrow morning and not now', 'outlookweb', /Schedule send/],
+  ['Sales | General | Microsoft Teams', 'ms-teams', 'post in the sales channel that we are closed on Friday', 'teams', /Start a post/],
+  [chrome('Untitled document - Google Docs'), 'chrome', 'write a letter to the school about the trip', 'gdocs', /`write`/],
+  [chrome('Shifts - Google Sheets'), 'chrome', 'who has the most hours this month', 'gsheets', /`read`/],
+  [chrome('Posteingang (12) - eva@berg-sons.com - Berg and Sons Mail'), 'chrome', 'write to the landlord about the heating', 'gmail', /view=cm/],
+  [chrome('Shared with me - Google Drive'), 'chrome', 'where is the photo folder from Eva', 'gdrive', /drive\/search/],
+  [fox('Lisbon - Google Maps'), 'firefox', 'find a pharmacy that is open now', 'gmaps', /maps\/search/],
+  [chrome('ChatGPT'), 'chrome', 'ask it for a recipe with leeks', 'chatbots', /chatgpt\.com\/\?q=/],
+  [chrome('Notion – Reading list'), 'chrome', 'sort the books by rating', 'notion', /sort/],
+  ['Eva Berg (DM) - Firm - Slack', 'slack', 'what did I miss since yesterday', 'slack', /ctrl\+shift\+a/],
+  ['WhatsApp', 'whatsapp.root', 'what did Dad write last', 'whatsapp', /`read`/],
+  [chrome('Slow cooker chicken - Recipe Tin'), 'chrome', 'write the ingredients into my shopping list', 'web', /`read`/],
+  [chrome('Word of the year 2026 - Oxford University Press'), 'chrome', 'what is this about', 'web', /`read`/],
+  [chrome('Outlook for 2027: rates and growth - Reuters'), 'chrome', 'what is this about', 'web', /`read`/],
+  [chrome('Facebook owner fined by the EU - BBC News'), 'chrome', 'what is this about', 'web', /`read`/],
+  [chrome('excel sumif two conditions - Google Search'), 'chrome', 'what is the right formula for this', 'web', /`read`/],
+  [chrome('canva pro price - Google Search'), 'chrome', 'what does it cost for a year', 'web', /`read`/],
+  ['Program Manager', 'explorer', 'my computer keeps going to sleep while I read', 'explorer', /powersleep/],
+  ['Program Manager', 'explorer', 'free up space on my computer', 'explorer', /storagesense/],
+  ['Task Manager', 'taskmgr', 'which program is making the fan so loud', 'windows', /CPU|Processes|win\+s/],
+  ['Pictures - File Explorer', 'explorer', 'put the pictures from May into a folder of their own', 'explorer', /ctrl\+shift\+n/],
+  ['Factorio on Steam', 'steamwebhelper', 'put this on my wish list', 'steam', /Steam/],
+  [fox('Add-ons Manager'), 'firefox', 'clear the cache of the browser', 'web', /about:preferences/],
+  [chrome('The Beatles - Something - YouTube'), 'chrome', 'play the next one', 'youtube', /shift\+n/],
+];

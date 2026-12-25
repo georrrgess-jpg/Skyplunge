@@ -113,7 +113,7 @@ const ITEMS = {
   beach(p, i, g) { g.wet = false; const y = g.y(i.n[0], 82), n = L.ridge(p, y, 46, { rough: 0.4 }); p.shape(L.down(n.map((v, k) => (k % 2 ? v - 13 : v)), p), '#ffffff', { op: 0.75, flat: true, bare: true }); L.land(p, L.down(n, p), i.colours[0] || '#f0d9a4', 0, y - 40, p.H + 60); },
   sea(p, i, g) { g.wet = true; L.sea(p, g.y(i.n[0], 60), i.colours[0] || '#3b78b8', { lightAt: g.lightAt, to: i.n[1] ? g.y(i.n[1]) : undefined }); },
   lake(p, i, g) { L.lake(p, g.x(i.n[0], 50), g.y(i.n[1], 80), g.u(i.n[2], 60), i.colours[0] || '#3f86c4'); },
-  road(p, i, g) { const wet = i.spoken === 'river'; L.road(p, g.x(i.n[0], 58), g.y(i.n[1], 66), i.colours[0] || (wet ? '#4f9bd8' : '#d8bf94'), { width: g.u(i.n[2], 33), dashes: has(i, 'dashes', 'line'), bend: has(i, 'left') ? -1 : 1 }); },
+  road(p, i, g) { const wet = i.spoken === 'river'; L.road(p, g.x(i.n[0], 58), g.y(i.n[1], Math.max(66, g.horizon / 10)), i.colours[0] || (wet ? '#4f9bd8' : '#d8bf94'), { width: g.u(i.n[2], 33), dashes: has(i, 'dashes', 'line'), bend: has(i, 'left') ? -1 : 1 }); },
   city(p, i, g) { L.city(p, g.y(i.n[0], 74), i.colours[0] || '#6a6f9c', { rise: g.u(i.n[1], 40), rows: Math.max(1, Math.min(3, i.n[2] || 2)) }); },
   forest(p, i, g) {
     const y = g.y(i.n[0], 70), size = g.u(i.n[1], 26), kind = ['pine', 'snowpine', 'birch', 'palm', 'autumn', 'blossom', 'tree', 'oak'].find((k) => has(i, k)) || (p.time === 'winter' ? 'snowpine' : 'pine');
@@ -244,6 +244,17 @@ function read(script) {
   }
   return { kept, unknown, title, medium, seed };
 }
+const HORIZON = new Set(['mountains', 'city']), LAND = new Set(['ground', 'hills', 'dunes', 'beach', 'sea', 'forest', 'floor', 'lake', 'waterline']), ON_LAND = new Set(['road', 'grass', 'meadow', 'flowers', 'scatter']);
+/** Mountains and houses end at the horizon. What stands in front of them must not stand in the sky, so there is ground. */
+function grounded(kept, time) {
+  const far = kept.findLastIndex((i) => HORIZON.has(i.name)), y = kept[far]?.n[0] ?? 66;
+  if (far < 0 || time === 'space' || kept.some((i) => LAND.has(i.name))) return kept;
+  if (!kept.some((i) => ON_LAND.has(i.name) || (PLACED.has(i.name) && !OPEN_AIR.has(i.name) && (i.n[1] ?? 86) > y))) return kept;
+  const white = time === 'winter' || kept.some((i) => i.name === 'snow' || i.words.includes('snowpine')), colour = white ? '#f4f8fd' : kept[far].name === 'city' ? '#8b91a1' : '';
+  const text = `ground ${Number((y - 0.6).toFixed(1))} ${colour}`.trim();
+  return kept.toSpliced(far + 1, 0, { ...readItem(text), text });
+}
+
 /** Whether a script is worth painting: how many of its lines are understood. */
 const count = (script) => { const { kept, unknown } = read(script); return { count: kept.length, unknown }; };
 
@@ -253,12 +264,12 @@ const count = (script) => { const { kept, unknown } = read(script); return { cou
  * @returns { svg, title, count, unknown } `unknown` are words it did not understand
  */
 function paint(script, { w = 1536, h = 1024, medium, clear = false, sticker = false, seed } = {}) {
-  const { kept, unknown, title, medium: named, seed: sown } = read(script);
+  const { kept: said, unknown, title, medium: named, seed: sown } = read(script);
   medium ||= named;
   seed ||= sown;
-  if (kept.some((i) => i.name === 'clear')) clear = true;
-  const sky = kept.find((i) => i.name === 'sky' || i.name === 'light');
-  const time = sky?.words.map(P.timeOf).find(Boolean) || (kept.some((i) => i.name === 'sky') ? 'day' : 'studio');
+  if (said.some((i) => i.name === 'clear')) clear = true;
+  const sky = said.find((i) => i.name === 'sky' || i.name === 'light');
+  const time = sky?.words.map(P.timeOf).find(Boolean) || (sky?.name === 'sky' ? 'day' : 'studio'), kept = clear ? said : grounded(said, time);
   const p = new Pic({ w, h, medium: medium || 'paint', time, seed: seed || script, clear, sticker });
   const flatLand = kept.find((i) => ['sea', 'hills', 'mountains', 'city', 'dunes', 'ground', 'beach', 'forest', 'floor'].includes(i.name));
   const lamp = kept.find((i) => i.name === 'sun' || i.name === 'moon');
@@ -296,7 +307,7 @@ function paint(script, { w = 1536, h = 1024, medium, clear = false, sticker = fa
   }
   if (mirrored !== null) double(p, mirrored);
   if (!clear && (sky || kept.some((i) => i.name === 'paper')) && !kept.some((i) => i.name === 'vignette')) L.vignette(p, 0.3);
-  return { svg: p.finish(), title, count: kept.length, unknown, medium: p.medium, time };
+  return { svg: p.finish(), title, count: said.length, unknown, medium: p.medium, time };
 }
 const MEDIUM = { watercolor: 'watercolour', aquarelle: 'watercolour', sketch: 'pencil', drawing: 'pencil', charcoal: 'pencil', line: 'ink', lineart: 'ink', comic: 'ink', crayon: 'pastel', oil: 'paint', painting: 'paint', gouache: 'flat', vector: 'flat', blackboard: 'chalk', chalkboard: 'chalk', paper: 'papercut', collage: 'papercut', coloring: 'colouring' };
 

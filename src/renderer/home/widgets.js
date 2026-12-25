@@ -33,7 +33,11 @@ const GALLERY = [
   ['cards', 'cards', 'Flashcards', '“Make flashcards for Spanish verbs”', { title: 'Spanish', data: { cards: [{ id: 'a', front: 'to run', back: 'correr', box: 1 }, { id: 'b', front: 'to eat', back: 'comer', box: 0 }], at: 0, turned: false } }],
   ['week', 'table', 'Weekly timetable', '“Make a weekly schedule”, then “math on Monday at 9”', { title: 'My week', data: { week: true, cols: ['', 'Mon', 'Tue', 'Wed'], rows: [['9:00', 'Math', '', 'Math'], ['10:00', '', 'Biology', ''], ['11:00', 'English', '', 'Gym']] } }],
   ['weather', 'weather', 'Weather', '“Put the weather on my screen”', { title: 'Weather', data: { place: '', card: { type: 'weather', icon: 'partly', temp: 71, hi: 75, lo: 60, wet: 10, place: 'Austin' } } }],
-  ['', 'countdown', 'Countdown', '“Countdown to June 5”', { title: 'Holiday', data: { at: at + 12 * 864e5, whole: true } }],
+  ['clips', 'clips', 'Clipboard shelf', '“Open my clipboard shelf”', { title: 'Copied', data: { items: [{ id: 'a', pin: true, sort: 'text', text: '221 Harbor Street, Boston' }, { id: 'b', at: at - 9e4, sort: 'link', text: 'metmuseum.org/art/collection' }, { id: 'c', at: at - 6e5, sort: 'text', text: 'Thanks, Friday works for me' }] } }],
+  ['convert', 'convert', 'Converter', '“Open a currency converter”', { title: 'Converter', data: { group: 'length', from: 'mi', to: 'km', value: 26.2, table: { money: { name: 'Money' }, length: { name: 'Length', units: [['mi', 'Miles', 1609.344], ['km', 'Kilometers', 1000]] }, weight: { name: 'Weight' }, heat: { name: 'Heat' } } } }],
+  ['pc', 'pc', 'This PC', '“Put my PC status on my screen”', { title: 'This PC', data: { busy: 0.18, top: '', memory: { used: 10.4, all: 16 }, disk: { free: 212, all: 512 }, net: 'Home network', up: 'On for 3 days' } }],
+  ['month', 'month', 'Calendar', '“Put a calendar on my screen”', { title: 'Calendar', data: { at: '', busy: [] } }],
+  ['', 'countdown', 'Countdown', '“Countdown to June 5”', { title: 'Holiday', data: { at: at + 12 * 864e5, whole: true, from: at - 18 * 864e5 } }],
   ['', 'pick', 'Coin, dice, choices', '“Pick one: pizza, sushi or tacos”', { title: 'Dice', data: { at: 1, mode: 'dice', sides: 6, result: [6, 3], options: [] } }],
 ];
 

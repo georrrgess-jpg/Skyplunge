@@ -55,7 +55,8 @@ const q = (s) => (s === null || s === undefined ? 'NIL' : `"${String(s).replace(
 const person = (p) => (p ? `((${q(p[0])} NIL ${p[1].split('@').map(q).join(' ')}))` : 'NIL');
 
 /**
- * @param mails { uid, from: [name, address], to, subject, date: '20-Dec-2026 09:14:00 +0000', seen, id, structure, parts: { '1': bytes } }
+ * @param mails { uid, from: [name, address], to, subject, date: '20-Dec-2026 09:14:00 +0000', seen, id, structure, parts: { '1': bytes }, box }
+ *   Once one of them names its box, each lies in one only; before that every box holds them all.
  */
 async function fakeImap({ user, pass, mails, can = 'IMAP4rev1 MOVE UIDPLUS', folders, tlsOptions, gmail = false }) {
   const log = [], kept = [], moved = [], sockets = new Set();
@@ -67,6 +68,7 @@ async function fakeImap({ user, pass, mails, can = 'IMAP4rev1 MOVE UIDPLUS', fol
     const read = reader(socket), say = (s) => socket.write(s);
     if (state.silent) return;
     say('* OK ready\r\n');
+    let here = mails;
     for (;;) {
       let line = await read.line();
       const literals = [];
@@ -86,15 +88,18 @@ async function fakeImap({ user, pass, mails, can = 'IMAP4rev1 MOVE UIDPLUS', fol
       if (command === 'LOGIN') rest === `${q(user)} ${q(pass)}` ? ok() : say(`${tag} NO [AUTHENTICATIONFAILED] Invalid credentials\r\n`);
       else if (command === 'CAPABILITY') say(`* CAPABILITY ${can}${gmail ? ' X-GM-EXT-1' : ''}\r\n`), ok();
       else if (command === 'LIST') say(boxes.map((b) => `* LIST ${b}\r\n`).join('')), ok();
-      else if (command === 'EXAMINE' || command === 'SELECT') say(`* ${mails.length} EXISTS\r\n* OK [UIDVALIDITY ${state.valid}] UIDs valid\r\n`), ok();
-      else if (command === 'UID SEARCH') {
+      else if (command === 'EXAMINE' || command === 'SELECT') {
+        const box = rest.replace(/^"|"$/g, '');
+        here = mails.some((m) => m.box) ? mails.filter((m) => (m.box || 'INBOX') === box) : mails;
+        say(`* ${mails.length} EXISTS\r\n* OK [UIDVALIDITY ${state.valid}] UIDs valid\r\n`), ok();
+      } else if (command === 'UID SEARCH') {
         const want = rest.replace(/<(\d)>/g, (_, i) => `"${literals[i]}"`);
         const has = (key) => new RegExp(`${key} "([^"]*)"`).exec(want)?.[1]?.toLowerCase();
         const from = has('FROM') || /from:(\S+)/.exec(has('X-GM-RAW') || '')?.[1], id = has('MESSAGE-ID');
-        const hit = mails.filter((m) => (!/UNSEEN|is:unread/.test(want) || !m.seen) && (!from || m.from.join(' ').toLowerCase().includes(from)) && (!has('SUBJECT') || m.subject.toLowerCase().includes(has('SUBJECT'))) && (!id || m.id.toLowerCase() === id));
+        const hit = here.filter((m) => (!/UNSEEN|is:unread/.test(want) || !m.seen) && (!from || m.from.join(' ').toLowerCase().includes(from)) && (!has('SUBJECT') || m.subject.toLowerCase().includes(has('SUBJECT'))) && (!id || m.id.toLowerCase() === id));
         say(`* SEARCH${hit.map((m) => ` ${m.uid}`).join('')}\r\n`), ok();
       } else if (command === 'UID FETCH') {
-        for (const m of mails.filter((x) => uids().includes(x.uid))) {
+        for (const m of here.filter((x) => uids().includes(x.uid))) {
           const out = [`* ${m.uid} FETCH (UID ${m.uid}`];
           if (rest.includes('FLAGS')) out.push(` FLAGS (${m.seen ? '\\Seen' : ''})`);
           if (rest.includes('INTERNALDATE')) out.push(` INTERNALDATE "${m.date}"`);

@@ -13,7 +13,7 @@ const DOWN_MS = 60e3; // after two failures in a row nobody has to wait for a th
 const LIVE_MS = 20e3; // how long an answer counts as new while somebody plays
 const CALM_MS = 5 * 60e3; // and otherwise
 const LIST_MS = 24 * 3600e3; // the teams of a league
-const STALE_MS = 3 * 60e3; // what does when the service cannot be reached
+const STALE_MS = 15 * 60e3; // what does when the service cannot be reached: every game in it then says of when it is
 
 const num = (v) => {
   const n = v && typeof v === 'object' ? v.value ?? v.displayValue : v;
@@ -59,6 +59,11 @@ function game(e, league) {
   };
 }
 const games = (data, league) => list(data?.events).map((e) => game(e, league)).filter(Boolean);
+
+/** Games that could not be asked for again, with the time when they were as they are here. */
+const dated = (v, at) => (Array.isArray(v) ? v.map((g) => ({ ...g, asOf: at })) : v?.games ? { ...v, games: dated(v.games, at) } : v);
+
+const schedulePath = (league, id) => `${LEAGUES[league].path}/teams/${encodeURIComponent(id)}/schedule`;
 
 /** The days of the scoreboard are those of New York. */
 const dayThere = (ms) => new Intl.DateTimeFormat('sv', { timeZone: 'America/New_York' }).format(ms).replace(/-/g, '');
@@ -128,9 +133,9 @@ class Feed {
       return value;
     }).catch((e) => {
       if (this.kept.get(path) === entry) this.kept.delete(path);
-      if (!old?.ready || this.now() - old.at > STALE_MS || e.status) throw e;
+      if (!old?.ready || this.now() - old.at > STALE_MS || (e.status && e.status < 500)) throw e;
       this.kept.set(path, { ...old, until: 0 });
-      return old.value;
+      return dated(old.value, old.at);
     });
     entry.promise.catch(() => {});
     this.kept.set(path, entry);
@@ -168,10 +173,12 @@ class Feed {
       const known = e.value.ids.find((t) => same(team, t));
       if (known) return known.id;
     }
+    const short = team.abbr?.toLowerCase();
+    if (short && !sure && this.kept.has(schedulePath(league, short))) return short; // asked for just before under that name
     // A game on the board tells it as well, without another question.
     const board = this.kept.get(`${LEAGUES[league].path}/scoreboard${LEAGUES[league].query ? `?${new URLSearchParams(LEAGUES[league].query)}` : ''}`);
     if (board?.ready) for (const g of board.value) for (const s of [g.home, g.away]) if (s.id && same(team, s.team)) return s.id;
-    if (team.abbr && !sure) return team.abbr.toLowerCase();
+    if (short && !sure) return short;
     const { ids } = await this.read(`${LEAGUES[league].path}/teams?limit=1000`, (d) => ({ ids: list(list(list(d.sports)[0]?.leagues)[0]?.teams).map((t) => t?.team).filter((t) => t?.id).map((t) => ({ id: String(t.id), displayName: t.displayName, shortDisplayName: t.shortDisplayName, name: t.name, location: t.location })) }), (v) => (v.ids.length ? LIST_MS : 0));
     return ids.find((t) => same(team, t))?.id || null;
   }
@@ -193,7 +200,7 @@ class Feed {
   }
 
   async schedule(team, league, id) {
-    const path = `${LEAGUES[league].path}/teams/${encodeURIComponent(id)}/schedule`;
+    const path = schedulePath(league, id);
     const make = (d) => {
       const t = d.team && typeof d.team === 'object' ? d.team : {};
       if (t.displayName && !same(team, t)) throw Object.assign(new Error('that is another team'), { other: true });

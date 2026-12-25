@@ -26,7 +26,7 @@ const { figure, nameOf } = require('./figures');
 const { SCENES } = require('./scenes');
 
 const MOST = 12, SAY = 420;
-const own = new Set(['bar', 'line', 'area', 'stacked', 'pie', 'donut', 'scatter', 'table', 'timeline', 'steps', 'cycle', 'pyramid', 'funnel', 'venn', 'matrix', 'swot', 'progress', 'kpi', 'sankey', 'heat', 'sparks', 'cards', 'decide', 'layers', 'before', 'calc', 'formula', 'code', 'shot', 'parts', 'tree', 'mind', 'sequence', 'gantt', 'info']);
+const own = new Set(['bar', 'line', 'area', 'stacked', 'pie', 'donut', 'scatter', 'table', 'timeline', 'steps', 'cycle', 'pyramid', 'funnel', 'waterfall', 'venn', 'matrix', 'swot', 'progress', 'kpi', 'sankey', 'heat', 'sparks', 'cards', 'decide', 'layers', 'before', 'calc', 'formula', 'code', 'shot', 'parts', 'tree', 'mind', 'sequence', 'gantt', 'info']);
 
 /** "bar What it costs" is a chart, "Parts of the engine" is a title. */
 function heading(s) {
@@ -97,7 +97,7 @@ class Story {
     if (!own) return null;
     const before = [];
     for (let k = i - 1; k >= 0 && !this.scenes[k].kind && (sums(this.scenes[k].lines) || !this.scenes[k].lines.length); k--) before.unshift(...(sums(this.scenes[k].lines) || []));
-    return { own, before: before.filter((l) => !own.includes(l)).slice(-Math.max(1, 5 - own.length)) };
+    return { own, before: [...new Set(before)].filter((l) => !own.includes(l)).slice(-Math.max(1, 5 - own.length)) };
   }
 
   /** @returns { scene, svg, problems, parts: [{ name, ids }] } what is on the board during scene i */
@@ -118,9 +118,9 @@ class Story {
     const body = scene.items.splice(0), hue = i % 8;
     scenery(scene, { w: W, h: H, seed, i, over: body });
     // What it is all about, and what this scene is about.
-    const n = this.scenes.length > 1 || i ? i + 1 : 0, big = wrap(s.title || this.title, { max: W - EDGE * 2 - 60, size: 28, weight: 850, lines: 1 }), left = n ? 56 : 0, two = this.title && s.title;
+    const n = this.scenes.length > 1 || i ? i + 1 : 0, big = wrap(s.title || this.title, { max: W - EDGE * 2 - 60, size: 28, weight: 720, lines: 1 }), left = n ? 56 : 0, two = this.title && s.title;
     if (n) scene.item('number', { x: EDGE + 19, y: 52, enter: 'pop' }, numeral(scene, n, hue));
-    if (two) scene.item('about', { x: EDGE + left, y: 34 }, words(wrap(this.title, { max: W - EDGE * 2 - 60, size: 13.5, weight: 700, lines: 1 }), 0, 0, { a: 'start', fill: t.soft }));
+    if (two) scene.item('about', { x: EDGE + left, y: 34 }, words(wrap(this.title, { max: W - EDGE * 2 - 60, size: 13.5, weight: 600, lines: 1 }), 0, 0, { a: 'start', fill: t.soft }));
     scene.item(`title:${i}`, { x: EDGE + left, y: two ? 60 : 52 }, words(big, 0, 0, { a: 'start', fill: t.ink }));
     scene.items.push(...body);
     const page = { w: W, h: H, paper: t.paper, title: s.title || this.title, items: scene.items, fills: scene.fills, ...(scene.motion.length ? { motion: scene.motion, loop: true } : {}) };
@@ -219,7 +219,7 @@ class Story {
   /** Nothing to draw: the thing itself, large, beside its title. */
   words(scene, i, seed) {
     const t = scene.theme, s = this.scenes[i], big = nameOf(s.title) || nameOf(this.title), sign = guessPic(s.title, t.world) || guessPic(this.title, t.world), side = seed % 2 ? 1 : -1, some = big || sign;
-    const m = wrap(s.title || this.title, { max: some ? 440 : 760, size: 46, weight: 850, lines: 4, lead: 1.18 }), x = some ? W / 2 - side * 225 : W / 2, y = TOP + (H - TOP - LOW) / 2;
+    const m = wrap(s.title || this.title, { max: some ? 440 : 760, size: 46, weight: 720, lines: 4, lead: 1.18 }), x = some ? W / 2 - side * 225 : W / 2, y = TOP + (H - TOP - LOW) / 2;
     const art = big && figure(scene, big);
     if (art) scene.item('sign', { x: W / 2 + side * 215, y, enter: 'pop' }, [{ t: 'g', x: 0, y: 0, k: Math.min(1.7, 420 / art.w, 392 / art.h), els: art.els }]);
     else if (sign) scene.item('sign', { x: W / 2 + side * 215, y, enter: 'pop' }, [...moved(well(scene, i % 8, 165), 0, 0), drawPic(scene, sign, 0, 0, 250)]);
@@ -242,7 +242,7 @@ class Story {
       else for (let i = 0; i < said.length; ) {
         const from = i, like = (e) => e.s === said[from].s && e.b === said[from].b && (e.x === said[from].x || it.id[0] === 'l');
         while (i < said.length && like(said[i])) i++;
-        if ((said[from].b || 0) >= 700) put(tidy(said.slice(from, i)), it.id);
+        if ((said[from].b || 0) >= 600) put(tidy(said.slice(from, i)), it.id);
       }
     }
     // The bar of "Gas" is as much Gas as the word under it, and the mark over "Bake" as much Bake.
@@ -286,4 +286,38 @@ function mentions(said, parts) {
   return found.sort((a, b) => a.from - b.from).map(({ from, to, ids }) => ({ from, to, ids }));
 }
 
-module.exports = { Story, mentions, W, H };
+const FRAME = /^(?:back|decor|title|number|about|sheet|axis|vs|figure)/; // what is there from the beginning
+/**
+ * When each thing of a scene has its entrance: as its name is spoken. What is never named comes with
+ * what leads to it, and nothing keeps anyone waiting for the end of the sentence.
+ * @param marks from mentions()  @returns { id: letter } of what comes later than the beginning, or null
+ */
+function cues(said, { scene, parts }, marks) {
+  const at = new Map(), all = scene.items.map((it) => it.id), here = new Set(all), lines = new Map((scene.motion || []).map((m) => [m.on, m]));
+  const named = new Set(parts.flatMap((p) => p.ids)), line = (id) => /^[el]:/.test(id) && here.has(`e:${id.slice(2)}`);
+  // Something here belongs to nobody, like the numbers of a chart: then it is one picture, and comes as one.
+  if (!marks.length || all.some((id) => !FRAME.test(id) && !named.has(id) && !line(id))) return null;
+  const least = (id, v) => v !== undefined && at.set(id, Math.min(at.get(id) ?? Infinity, v));
+  for (const m of marks) for (const id of m.ids) least(line(id) ? `e:${id.slice(2)}` : id, m.from);
+  const boxes = all.filter((id) => id.startsWith('n:'));
+  if (boxes.length) {
+    const ends = all.filter((id) => id.startsWith('e:')).map((id) => ({ id, from: lines.get(id)?.from, to: lines.get(id)?.to }));
+    const told = new Set(at.keys());
+    for (const e of ends) if (at.has(e.id)) for (const n of [e.from, e.to]) if (n && !told.has(n)) least(n, at.get(e.id));
+    for (let i = 0; i < boxes.length; i++) for (const e of ends) if (e.to && !at.has(e.to) && at.has(e.from)) at.set(e.to, at.get(e.from));
+    for (const n of boxes) if (!at.has(n)) at.set(n, 0);
+    for (const e of ends) at.set(e.id, Math.max(at.get(e.id) || 0, at.get(e.from) || 0, at.get(e.to) || 0));
+    for (const id of all) if (line(id)) at.set(id, at.get(`e:${id.slice(2)}`));
+  } else {
+    let last = 0;
+    for (const p of parts) {
+      last = Math.min(...p.ids.map((id) => at.get(id) ?? Infinity), Infinity) === Infinity ? last : Math.min(...p.ids.map((id) => at.get(id) ?? Infinity));
+      for (const id of p.ids) if (!at.has(id)) at.set(id, last);
+    }
+  }
+  // Something is there from the first word on.
+  const first = Math.min(...at.values()), late = [...at].filter(([id, v]) => v > first && here.has(id) && !FRAME.test(id)).map(([id, v]) => [id, Math.min(v, Math.round(said.length * 0.66))]);
+  return late.length ? Object.fromEntries(late) : null;
+}
+
+module.exports = { Story, mentions, cues, W, H };

@@ -45,17 +45,30 @@ class Watch {
 
   start() {
     this.stopped = false;
-    this.timer ||= setInterval(() => this.look(), this.times.look || LOOK_MS);
-    this.apps ||= setInterval(() => this.programs(), this.times.apps || 2000);
-    this.post ||= setInterval(() => this.mails(), this.times.mail || MAIL_MS);
-    for (const t of [this.timer, this.apps, this.post]) t.unref?.();
+    this.tune();
+    this.store.on('changed', (this.tuned ||= () => this.tune()));
     return this.look();
   }
   stop() {
     this.stopped = true;
+    if (this.tuned) this.store.off('changed', this.tuned);
     for (const k of ['timer', 'apps', 'post']) clearInterval(this[k]), (this[k] = null);
     for (const w of this.ears.values()) w.close();
     this.ears.clear();
+  }
+
+  /** Each kind of look goes on only while there is a rule that needs it. */
+  tune() {
+    if (this.stopped) return;
+    for (const [k, type, look, ms] of [['timer', 'file', () => this.look(), this.times.look || LOOK_MS], ['apps', 'app', () => this.programs(), this.times.apps || 2000], ['post', 'mail', () => this.mails(), this.times.mail || MAIL_MS]]) {
+      const wanted = this.of(type).length > 0;
+      if (wanted === !!this[k]) continue;
+      if (wanted) (this[k] = setInterval(look, ms)), this[k].unref?.();
+      else {
+        this[k] = clearInterval(this[k]) || null;
+        if (type === 'file') this.look(); // so that no folder is listened to any more
+      }
+    }
   }
 
   /** From now on: what is there already is not new. */

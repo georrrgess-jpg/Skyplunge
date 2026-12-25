@@ -141,11 +141,18 @@ function blob(balls) {
   return g;
 }
 
-function slab(points, thick, bevel = Math.min(0.03, thick * 0.2)) {
+/** @param lean how much narrower it is at the top than at the foot, as the cabin of a car: 0 to 1 */
+function slab(points, thick, bevel = Math.min(0.03, thick * 0.2), lean = 0) {
   const s = new T.Shape();
   points.forEach(([x, y = 0], i) => s[i ? 'lineTo' : 'moveTo'](x, y));
   s.closePath();
-  return extrude(s, Math.max(0.01, thick - bevel * 2), bevel);
+  const g = extrude(s, Math.max(0.01, thick - bevel * 2), bevel);
+  if (lean) {
+    const ys = points.map((p) => p[1] || 0), foot = Math.min(...ys), high = Math.max(...ys) - foot, at = g.attributes.position;
+    for (let i = 0; i < at.count; i++) at.setZ(i, at.getZ(i) * (1 - lean * Math.max(0, (at.getY(i) - foot) / high)));
+    g.computeVertexNormals();
+  }
+  return g;
 }
 
 function star(r, h) {
@@ -180,7 +187,7 @@ export function shapeOf(p) {
     case 'path': return path(p.points, a ?? 0.1);
     case 'turned': return new T.LatheGeometry(p.points.map(([x, y = 0]) => new T.Vector2(Math.abs(x), y)), 64);
     case 'blob': return blob(p.points);
-    case 'slab': return slab(p.points, p.thick ?? 0.18, p.bevel);
+    case 'slab': return slab(p.points, p.thick ?? 0.18, p.bevel, p.lean);
     default: return new T.SphereGeometry(0.5, 24, 16);
   }
 }

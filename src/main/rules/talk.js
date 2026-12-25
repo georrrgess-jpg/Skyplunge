@@ -4,6 +4,7 @@
 
 const { amend } = require('./amend');
 const { sentence } = require('./rule');
+const { rxi } = require('../patterns');
 
 const YES = /^(?:(?:yes|yeah|yep|yup|sure|of course|absolutely|definitely|ok(?:ay)?|alright|please|go ahead|go for it|do it|do that|sounds (?:good|great|right)|looks? (?:good|right|great|fine)|that(?:'s| is|s) (?:right|good|it|fine|perfect)|perfect|great|fine|good|exactly|correct)[,.! ]*)+(?:bob)?$/i;
 const NO = /^(?:no|nope|nah|not (?:now|yet|today)|don't|better not|rather not|leave it(?: off)?|later|maybe later|no,? thanks?|no,? thank you|never ?mind|forget it)$/i;
@@ -12,17 +13,19 @@ const RULE = '(?:the |my |that |this |your )?(.{1,50}?)? ?(?:rule|automation)';
 const ALL = '(?:all(?: of)? )(?:(?:my|the|your) )?(?:rules|automations)|(?:my|the|your) (?:rules|automations)|every rule|everything automatic';
 const SAYS = [
   ['list', /^(?:what|which)(?: are)?(?: of)?(?: all)?(?: my| the)? (?:rules|automations)(?: (?:do|have) i (?:have|got|made|set up)| are (?:there|on|off|active|running|switched on|paused)| (?:do|have) you (?:have|got))?$|^(?:show|list|open|see|go to|bring up)(?: me)? (?:all )?(?:of )?(?:my |the )?(?:rules|automations)(?: page)?$|^(?:do i have|have i got|are there) any (?:rules|automations)(?: (?:on|running|set up))?$|^how many (?:rules|automations) (?:do i have|have i got|are there)$|^what (?:do|are) my (?:rules|automations)(?: (?:do|doing))?$|^what (?:do|are) you (?:do(?:ing)?|have) (?:automatically|by yourself|on your own)(?: for me)?$|^what happens (?:automatically|by itself)$/i],
-  ['did', new RegExp(`^what (?:did|have|has) (?:${ALL}|${RULE}) (?:do|done|been doing)(?: (?:today|yesterday|lately|so far|recently|this week|for me|while i was (?:away|out|gone)))*$|^(?:did|has) ${RULE} (?:run|do(?:ne)? (?:anything|something)|work(?:ed)?)(?: (?:today|yesterday|yet|lately|already|this week))?$|^when did ${RULE} (?:last |first )?(?:run|do something|work)(?: last)?$|^how (?:often|many times) (?:did|has) ${RULE} (?:run|do(?:ne)? something|work(?:ed)?)(?: (?:today|this week|so far))?$|^(?:is|does) ${RULE} (?:still )?(?:on|running|working|work|off|paused)$`, 'i')],
+  ['did', rxi`^what (?:did|have|has) (?:${ALL}|${RULE}) (?:do|done|been doing)(?: (?:today|yesterday|lately|so far|recently|this week|for me|while i was (?:away|out|gone)))*$|^(?:did|has) ${RULE} (?:run|do(?:ne)? (?:anything|something)|work(?:ed)?)(?: (?:today|yesterday|yet|lately|already|this week))?$|^when did ${RULE} (?:last |first )?(?:run|do something|work)(?: last)?$|^how (?:often|many times) (?:did|has) ${RULE} (?:run|do(?:ne)? something|work(?:ed)?)(?: (?:today|this week|so far))?$|^(?:is|does) ${RULE} (?:still )?(?:on|running|working|work|off|paused)$`],
   ['undo', /^(?:undo|take back|revert|reverse) what (?:the |that |my )(?:(.{1,40}?) )?(?:rule|automation) (?:did|just did|has done)$|^(?:undo|take back|revert|reverse) (?:the |that |this |my )?(?:last )?(?:thing (?:the|that|my) )?(?:(.{1,40}?) )?(?:rule|automation)(?:'s)?(?: (?:run|thing|did|just did))?$|^the (?:(.{1,40}?) )?rule (?:got (?:that|it) wrong|did (?:that|it) wrong|was wrong|made a mistake)(?:[,.]? (?:undo|take back|revert) (?:it|that))?$/i],
-  ['off', new RegExp(`^(?:pause|stop|disable|switch off|turn off|deactivate|suspend|hold|halt) (?:(${ALL})|${RULE})(?: for (?:now|today))?$|^(?:switch|turn) (?:(${ALL})|${RULE}) off(?: for (?:now|today))?$|^put (?:(${ALL})|${RULE}) on (?:hold|pause)$|^no more (.{2,50}?) rule$`, 'i')],
-  ['on', new RegExp(`^(?:resume|enable|switch on|turn on|start|activate|reactivate|restart|unpause|continue|go on with) (?:(${ALL})|${RULE})(?: again)?$|^(?:switch|turn|put) (?:(${ALL})|${RULE}) (?:back )?on(?: again)?$|^let ${RULE} run(?: again)?$`, 'i')],
-  ['remove', new RegExp(`^(?:delete|remove|get rid of|forget|scrap|bin|throw (?:away|out)|drop) ${RULE}$|^i (?:don't|do not|no longer) need ${RULE}(?: any ?more| any longer)?$`, 'i')],
-  ['test', new RegExp(`^(?:test|try|try out|check|do a (?:test|dry|trial) run (?:of|for|with)|dry run|show me what|run a test (?:of|for|with)) ${RULE}(?: would do| does| out| again)?$|^what would ${RULE} do(?: now| today| with what'?s there)?$|^(?:give|let) ${RULE} (?:a try|a test|a go)$`, 'i')],
+  ['off', rxi`^(?:pause|stop|disable|switch off|turn off|deactivate|suspend|hold|halt) (?:(${ALL})|${RULE})(?: for (?:now|today))?$|^(?:switch|turn) (?:(${ALL})|${RULE}) off(?: for (?:now|today))?$|^put (?:(${ALL})|${RULE}) on (?:hold|pause)$|^no more (.{2,50}?) rule$`],
+  ['on', rxi`^(?:resume|enable|switch on|turn on|start|activate|reactivate|restart|unpause|continue|go on with) (?:(${ALL})|${RULE})(?: again)?$|^(?:switch|turn|put) (?:(${ALL})|${RULE}) (?:back )?on(?: again)?$|^let ${RULE} run(?: again)?$`],
+  ['remove', rxi`^(?:delete|remove|get rid of|forget|scrap|bin|throw (?:away|out)|drop) ${RULE}$|^i (?:don't|do not|no longer) need ${RULE}(?: any ?more| any longer)?$`],
+  ['test', rxi`^(?:test|try|try out|check|do a (?:test|dry|trial) run (?:of|for|with)|dry run|show me what|run a test (?:of|for|with)) ${RULE}(?: would do| does| out| again)?$|^what would ${RULE} do(?: now| today| with what'?s there)?$|^(?:give|let) ${RULE} (?:a try|a test|a go)$`],
 ];
 const EITHER = new RegExp(`^(?:make|change|set|let|have) ${RULE}(?: so (?:that )?it(?:'s| is)?| to(?: be)?)? (.{3,120})$|^(?:in|for|with|on) ${RULE}[, ]+(.{3,120})$|^((?:take|leave|remove|drop|skip|cut) (?:out )?(?:the |that )?.{3,40}?) (?:out )?(?:of|from|in) ${RULE}$|^(?:rename|call) ${RULE} (?:to |as |into )?(.{2,50})$`, 'i');
 // "When an invoice lands in Downloads, rename it": a wish for a rule, which only the model can put into a line. Without a
 // word here the quick lane would take "my sheet" and "invoice" for a question about their papers.
 const LANDS = '\\b(?:lands?|arrives?|comes? in|gets? (?:saved|downloaded|added)|(?:is|are) (?:saved|downloaded|added)|(?:is|are) (?:a )?new|appears?|shows? up|turns? up|i (?:download|save|get|receive|open|close|start|quit)|(?:opens?|closes?|starts?)(?=,))\\b';
+// Outlook and Gmail have rules of their own, and those are made there.
+const THEIRS = /\brules? (?:in|on|for|of|inside) (?:my |the )?(?:outlook|gmail|thunderbird|excel|router|firewall|e-?mails?|mails?|inbox)\b/i;
 const MAKES = new RegExp(`^(?:from now on,? )?(?:when(?:ever)?|every ?time|each time|any ?time|as soon as|once|if) (?!(?:did|do|does|is|are|was|were|will|would|can|could|should|i (?:say|ask|tell))\\b)[^?]{0,120}?${LANDS}[^?]{0,120}?, (?:then )?(?:please )?(?!(?:did|do|does|what|who|where|how|why|is|are|will|can) )\\p{L}[^?]*$`
   + '|^(?:from now on,? )?(?:when(?:ever)?|every ?time|any ?time) there(?:\'s| is) (?:a |any )?new [^?]{3,100}?,? (?:then )?(?:move|put|file|copy|rename|sort|open|tell|add|save|send) [^?]{2,}$'
   + '|^(?:from now on,? )?(?:automatically |always )?(?:move|put|file|copy|rename|sort|save|add) (?:every|each|all|any) (?:new )?[^?]{3,80}?(?: from now on| automatically| by yourself| as (?:it|they) (?:comes?|arrives?|lands?)(?: in)?)$|^(?:from now on,? )automatically (?:move|put|file|copy|rename|sort|save|add) [^?]{4,120}$|^from now on,? (?:move|put|file|copy|rename|sort|save|add) (?:every|each|all|any|new) [^?]{4,120}$|^automatically (?:move|put|file|copy|rename|sort|save|add) (?:every|each|all|any|new|my) [^?]{4,120}$'
@@ -40,7 +43,7 @@ function understand(text) {
     if (!m) continue;
     const name = (m.slice(1).find(Boolean) || '').trim();
     if (/ (?:from|of|out of|in) (?:the|my|that) /i.test(` ${name}`)) continue; // a part of it, not all of it
-    return new RegExp(`^(?:${ALL})$`, 'i').test(name) || (!name && new RegExp(`\\b(?:${ALL})\\b`, 'i').test(t) && act === 'did') ? { act, name: '', all: true } : { act, name };
+    return rxi`^(?:${ALL})$`.test(name) || (!name && rxi`\\b(?:${ALL})\\b`.test(t) && act === 'did') ? { act, name: '', all: true } : { act, name };
   }
   const m = EITHER.exec(t);
   if (m) {
@@ -114,7 +117,7 @@ function rulesSkill({ rules, own = () => true, request = () => 0, page, work }) 
       const it = !running && !wasAsked && !practice && recent();
       const patch = it && !understand(text) && amend(t, it);
       if (patch) return does(() => change(it, patch));
-      if (work && !running && !wasAsked && !practice && MAKES.test(t)) return { care: 'soon', run: async () => (work(text), true) };
+      if (work && !running && !wasAsked && !practice && MAKES.test(t) && !THEIRS.test(t)) return { care: 'soon', run: async () => (work(text), true) };
       const got = understand(text);
       if (!got) return null;
       const { act, name, all } = got;
@@ -123,6 +126,7 @@ function rulesSkill({ rules, own = () => true, request = () => 0, page, work }) 
         if (!store.rules.length || (name && !only && !rule)) return null;
         return does(async () => ({ answer: did(rule, t) }));
       }
+      if (all && !store.rules.length && act !== 'list') return does(async () => ({ answer: 'You have no rules yet.' }));
       if (all && store.rules.length) return does(async () => {
         const want = act === 'on', some = store.rules.filter((r) => r.on !== want);
         let failed = 0;

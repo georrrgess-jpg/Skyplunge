@@ -155,6 +155,13 @@ test('a download is over when the file is there, whatever the window shows', { t
   fs.renameSync(path.join(dir, 'Unconfirmed 12.crdownload'), path.join(dir, 'plan (1).pdf'));
   assert.equal(await plan.arrived(), 'plan (1).pdf');
 
+  // Windows writes the time of a file in steps, so one that came right after the press may seem to be from before it.
+  const pressed = Date.now() + 60e3;
+  put('slides.pptx', 'x');
+  fs.utimesSync(path.join(dir, 'slides.pptx'), pressed / 1000, (pressed - 12) / 1000);
+  assert.equal(await follow(dir, ['slides.pptx'], pressed).arrived(), 'slides.pptx');
+  fs.unlinkSync(path.join(dir, 'slides.pptx'));
+
   // The page has the name of the file on it from the first moment.
   const page = { title: 'Files - Google Chrome', text: 'plan.pdf', buttons: { Get: () => {
     put('Unconfirmed 13.crdownload', 'half');

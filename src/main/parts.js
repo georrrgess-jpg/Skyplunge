@@ -8,6 +8,7 @@
 //      windows() the app's own windows, send(win, channel, data), toDip(point),
 //      wake({ quiet }) gets Bob up, quiet for something nobody asked for just now; rest(),
 //      home: a page in Bob's own window, see home.js,
+//      note(text) into bob.log, keys(again) whether the wake shortcut is his, tried again if need be,
 //      listen(getWindow, channel, fn) messages from that window only, onSettings(fn), onQuit(fn), parts
 const fs = require('fs');
 const path = require('path');
@@ -19,7 +20,8 @@ function loadParts(ctx) {
     try {
       ctx.parts[path.basename(f, '.js')] = require(path.join(dir, f))(ctx) || {};
     } catch (e) {
-      console.error(`Part ${f} did not start:`, e); // the rest of Bob still works
+      (ctx.note || console.error)(`Part ${f} did not start: ${e?.stack || e}`); // the rest of Bob still works
+      (ctx.lame ||= []).push(path.basename(f, '.js')); // and parts/trouble.js says what does not
     }
   }
   return ctx.parts;

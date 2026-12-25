@@ -12,7 +12,8 @@ const { read, meant } = require('../crew/phrases');
 const planner = require('../crew/plan');
 const { outcome, gist } = require('../crew/outcome');
 const { Uia } = require('../uia');
-const { write } = require('../safe-file');
+const { read: load, write } = require('../safe-file');
+const { appOf } = require('../guides');
 const packs = { office: require('../packs/office'), disk: require('../packs/disk'), crew: require('../packs/crew') };
 
 const KEPT = 24; // cards of jobs that are over
@@ -23,6 +24,7 @@ const GLANCE_MS = 3600; // and of the others
 const FOLDER = /\b(?:my|the|in|from|to) (downloads|desktop|documents|pictures|music|videos)\b(?! (?:pc|computer|background|wallpaper|app))/gi;
 const AMISS = /could not be done|The rest was stopped|did not approve|did not want|\bErrors:|Changed in 0 places|does not know everybody/;
 const TRAIL = 40; // steps kept for each job
+const PAPERS = new Set(['word', 'gdocs', 'lowriter']); // where "write a report" means the page that is open
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const short = (s, n) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
@@ -293,9 +295,18 @@ module.exports = (ctx) => {
   /** Results stay from one day to the next, on this PC only. */
   let writing = Promise.resolve();
   const recent = (p) => Date.now() - p.over < (settings.get('keepUndo') ?? 7) * 86400e3; // as long as the history, and with 0 days not at all
-  const save = () => (writing = writing.then(() => write(file, JSON.stringify({ past: past.filter(recent) }))).catch((e) => console.error('Workshop:', e.message)));
+  const save = () => (writing = writing.then(() => write(file, JSON.stringify({ past: past.filter(recent), under }))).catch((e) => console.error('Workshop:', e.message)));
+  // What is under way is noted too, so that nothing is lost without a word when Bob is closed or the PC goes off.
+  let under = [], closing = false;
+  agent.on('jobs', () => {
+    if (closing) return;
+    const now = [...jobs.asides, ...jobs.queue].filter((j) => j.kind && !j.ended).map((j) => ({ id: j.id, title: j.title, ask: j.text, kind: j.kind, at: j.at || Date.now() }));
+    if (now.map((j) => j.id).join() !== under.map((j) => j.id).join()) (under = now), save();
+  });
+  ctx.onQuit?.(() => (closing = true));
   try {
-    const kept = JSON.parse(fs.readFileSync(file, 'utf8')).past;
+    const { past: kept, under: left } = load(file) || {};
+    if (Array.isArray(left)) past.push(...left.filter((j) => j?.title && j.ask && j.kind).slice(0, 8).map((j) => ({ id: `cut-${j.id}-${j.at}`.slice(0, 80), title: String(j.title), ask: String(j.ask), kind: j.kind, state: 'failed', line: 'I was closed while I was at it, so it is not finished.', result: '', usd: 0, ms: 0, over: j.at, steps: [], after: [], group: 0, web: '', ready: false, show: null, book: '', undone: '', wish: '', wishAt: 0 })));
     // The numbers of jobs begin anew each time, so those from before get names of their own.
     if (Array.isArray(kept)) past.push(...kept.filter((p) => p?.id && p.title && p.kind && recent(p)).slice(0, KEPT).map((p) => ({ ...p, id: `old-${String(p.id).replace(/^old-/, '')}-${p.over}`.slice(0, 80), after: [], steps: p.steps || [] })));
   } catch {}
@@ -305,7 +316,9 @@ module.exports = (ctx) => {
     const items = list.map((j) => past.find((p) => p.id === j.id)).filter(Boolean).slice(0, 4).map((p) => ({ title: p.title, kind: p.kind, state: p.state, lines: p.show ? gist(p.show, list.length === 1).slice(0, list.length > 1 ? 1 : 3) : [] }));
     if (!items.length || (items.length === 1 && !items[0].lines.length)) return null;
     const one = list.length === 1 && past.find((p) => p.id === list[0].id), doc = one && (one.show?.documents.find((d) => d.file) || (one.show?.files.length === 1 && one.show.files[0].file && one.show.files[0]));
-    const acts = [{ label: 'See it all', send: 'island:home', data: 'crew' }, ...(doc ? [{ label: 'Open', send: 'island:open', data: doc.file }] : []), ...(one && undoable(one) ? [{ label: 'Undo', send: 'island:undo', data: one.book }] : [])];
+    // Writing with headings and rows are of use in their program; a letter too.
+    const kept = one?.state === 'done' && !doc && (['report', 'letter'].includes(one.show?.type) || one.show?.table?.rows.length > 1) && ctx.listen ? (one.show.table && !['report', 'letter'].includes(one.show.type) ? 'Excel' : 'Word') : '';
+    const acts = [...(kept ? [{ label: `Open in ${kept}`, send: 'island:paper', data: one.id, said: 'Opening' }] : []), { label: 'See it all', send: 'island:home', data: 'crew' }, ...(doc ? [{ label: 'Open', send: 'island:open', data: doc.file }] : []), ...(one && undoable(one) ? [{ label: 'Undo', send: 'island:undo', data: one.book }] : [])];
     return { type: 'jobs', items, acts };
   };
   const undoable = (p) => {
@@ -405,6 +418,8 @@ module.exports = (ctx) => {
     changed();
     return job;
   }
+  const openFile = (where) => (ctx.files?.open ? ctx.files.open(where) : ctx.shell.openPath(where));
+  const paperOf = (p, as) => require('../crew/save').save({ title: p.title, line: p.line, result: p.result, ...(p.show || {}), print: ctx.print }, { dir: path.join(app.getPath('documents'), 'Bob'), as });
   const handlers = {
     state: () => ((looking = Date.now()), film(), { ...view(), shots: Object.fromEntries(frames) }),
     /** The page is there, and this is the job that it shows large. */
@@ -448,8 +463,12 @@ module.exports = (ctx) => {
     },
     goOn: (on) => (talk.emit('prefer', { goOn: on === true }), view()),
     copy: async (id) => {
-      const p = over(id), { table, text } = p.show || {}, { tsv, html, plain } = require('../web/result');
-      if (table && ctx.ClipboardItem) await ctx.clipboard.write([new ctx.ClipboardItem({ 'text/html': new Blob([html(table)], { type: 'text/html' }), 'text/plain': new Blob([tsv(table)], { type: 'text/plain' }) })]);
+      const p = over(id), { table, text, type, sources = [] } = p.show || {}, { tsv, html, plain } = require('../web/result');
+      if ((type === 'report' || type === 'letter') && ctx.ClipboardItem) {
+        // A report goes into a mail or a document with its headings, tables and links.
+        const md = [type === 'report' ? `# ${p.title}\n\n${p.line}` : '', text, sources.length ? `## Sources\n${sources.map((s) => `- [${(s.title || s.url).replace(/[[\]]/g, '')}](${s.url})${s.date ? `, ${s.date}` : ''}`).join('\n')}` : ''].filter(Boolean).join('\n\n'), rich = require('../markup').toRich(md);
+        await ctx.clipboard.write([new ctx.ClipboardItem({ 'text/html': new Blob([rich.html], { type: 'text/html' }), 'text/plain': new Blob([rich.text], { type: 'text/plain' }) })]);
+      } else if (table && ctx.ClipboardItem) await ctx.clipboard.write([new ctx.ClipboardItem({ 'text/html': new Blob([html(table)], { type: 'text/html' }), 'text/plain': new Blob([tsv(table)], { type: 'text/plain' }) })]);
       else await ctx.clipboard.writeText(table ? tsv(table) : p.show?.type === 'files' ? p.show.files.map((f) => f.file || f.name).join('\n') : p.show?.type === 'form' ? p.show.fields.map((f) => `${f.name}: ${f.value}`).join('\n') : plain(text || p.result || p.line));
       ctx.clip?.keep?.();
     },
@@ -464,7 +483,7 @@ module.exports = (ctx) => {
       const where = (show?.files[n] || show?.documents[doc])?.file;
       if (!where || !fs.existsSync(where)) throw new Error('That file is not there any more.');
       if (how === 'folder') return void ctx.shell.showItemInFolder(where);
-      await (ctx.files.open ? ctx.files.open(where) : ctx.shell.openPath(where));
+      await openFile(where);
     },
     undo: async (id) => {
       const p = over(id);
@@ -473,19 +492,11 @@ module.exports = (ctx) => {
       save();
       return view();
     },
-    save: async (id) => {
-      const p = over(id), { csv, plain } = require('../web/result'), { table, text, sources = [] } = p.show || {}, dir = path.join(app.getPath('documents'), 'Bob');
-      const name = p.title.replace(/[<>:"/\\|?*\x00-\x1f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80).replace(/[. ]+$/, '') || 'Result from Bob';
-      await fs.promises.mkdir(dir, { recursive: true });
-      for (let n = 1; ; n++) {
-        const where = path.join(dir, `${name}${n > 1 ? ` (${n})` : ''}.${table ? 'csv' : 'txt'}`);
-        try {
-          await fs.promises.writeFile(where, table ? csv(table) : `${plain(text || p.result || p.line)}\n${sources.length ? `\n${sources.map((s) => s.url).join('\n')}\n` : ''}`, { flag: 'wx' }); // never over an older one
-          return where;
-        } catch (e) {
-          if (e.code !== 'EEXIST' || n > 200) throw new Error('That could not be saved.');
-        }
-      }
+    /** Into Documents\\Bob. @param as the kind of file, or the plain one that everything opens  @param show opens it in its program */
+    save: async (what) => {
+      const { id, as = '', show = false } = typeof what === 'object' && what ? what : { id: what }, p = over(id), where = await paperOf(p, String(as) || (p.show?.table ? 'csv' : 'txt'));
+      if (show) await require('../crew/save').show(where, openFile);
+      return where;
     },
     /** The same job once more, with what is known of how it went wrong. */
     again: async (id) => {
@@ -504,6 +515,10 @@ module.exports = (ctx) => {
     clear: () => (past.splice(0).forEach((p) => frames.delete(p.id)), save(), view()),
   };
   home?.page('crew', handlers);
+  ctx.listen?.(() => ctx.windows().island, 'island:paper', (id) => {
+    const p = past.find((x) => x.id === String(id));
+    if (p) handlers.save({ id: p.id, as: require('../crew/save').fitting(p.show || {}), show: true }).catch((e) => ctx.parts.web.say(e.message));
+  });
   const openPage = () => home?.open('crew');
 
   // --- by voice --------------------------------------------------------------------------------------------
@@ -526,6 +541,13 @@ module.exports = (ctx) => {
       return done(said.act === 'pause' ? `Paused ${name}.` : `${name} goes on.`);
     } };
   }
+  /** The result that "save that as a Word document" is about: the one that was told last, or the one that is named. */
+  function toSave(name) {
+    const some = past.filter((p) => p.state === 'done' && (p.show?.text || p.show?.table || (p.result && p.result !== p.line)));
+    if (name) return /^(?:report|results?|research|comparison|findings)$/i.test(name) ? (Date.now() - (some[0]?.over || 0) < 3600e3 ? some[0] : null) : meant(name.replace(/ (?:report|results?|research|comparison|findings|table|list|summary)$/i, ''), some);
+    const last = (agent.history || []).filter((h) => h.role === 'bob').at(-1)?.text || '';
+    return some[0] && some[0] === past[0] && !agent.running && some[0].line && last.includes(some[0].line.slice(0, 80)) ? some[0] : null;
+  }
   talk.use({
     order: 17, // before the background browser, which would take the first half of "find a hotel and write to Sam"
     match(text, { practice } = {}) {
@@ -538,6 +560,31 @@ module.exports = (ctx) => {
       if (said.act === 'show') return mine().length || jobs.current ? { care: 'soon', run: async () => (openPage(), done('Here you go.')) } : null;
       if (said.act === 'move') return canMove() ? { care: 'soon', run: async () => done(moveBehind() ? 'Sure, it’s yours. I’ll finish that behind your windows.' : 'That one needs the mouse.') } : null;
       if (said.act === 'take') return jobs.queue.some((j) => j.polite) ? { care: 'soon', run: async () => (jobs.queue.filter((j) => j.polite).reverse().forEach((j) => jobs.hurry(j.id)), done('Thanks, I’ll take over.')) } : null;
+      if (said.act === 'save') {
+        // With a document in front, "save this as a PDF" means that one.
+        const p = said.this && packs.office.office?.front() ? null : toSave(said.told ? '' : said.name);
+        return p ? { care: 'soon', run: async () => {
+          const { fitting, show, NAMES } = require('../crew/save'), as = said.as === 'xlsx' && !p.show?.table ? 'docx' : said.as || fitting(p.show || {}), where = await paperOf(p, as);
+          try {
+            await show(where, openFile);
+          } catch (e) {
+            return done(e.message);
+          }
+          return done(`${said.as && as !== said.as ? `There is no table in that, so I made ${NAMES[as]} of it` : `Here is “${short(p.title, 40)}” as ${NAMES[as]}`}. It’s in Documents, in the folder Bob.`);
+        } } : null;
+      }
+      if (said.act === 'recall') {
+        const on = said.name ? meant(said.name, jobs.asides) : jobs.asides.length === 1 && said.how === 'tell' ? jobs.asides[0] : null;
+        if (on) return { care: 'soon', run: async () => (said.how === 'show' && openPage(), done(`I’m still at it: ${jobs.standing(on)}.`)) };
+        // "The results" may be those of a match on the screen; the last thing that he told is certain.
+        const p = said.name ? past.find((x) => x.state === 'done' && meant(said.name, [x])) : toSave(/^(?:results?|)$/.test(said.what) ? '' : said.what);
+        return p ? { care: 'soon', run: async () => {
+          if (said.how === 'show') return openPage(), done('Here you go.');
+          if (said.how === 'copy') return await handlers.copy(p.id), done('Copied. Paste it anywhere.');
+          const days = Math.floor((Date.now() - p.over) / 86400e3), more = p.show?.type === 'report' ? gist(p.show).map((g) => g.text.replace(/[.…]*$/, '.')).filter((g) => !p.line.includes(g.slice(0, 30))).join(' ') : '';
+          return done(`${days ? `${days === 1 ? 'A day' : `${days} days`} ago I found: ` : ''}${p.line}${more ? ` ${more}` : ''}`);
+        } } : null;
+      }
       if (said.act === 'again') {
         const p = said.name ? meant(said.name, past.filter((x) => x.state === 'failed')) : past[0]?.state === 'failed' && Date.now() - past[0].over < 5 * 60e3 && !agent.running ? past[0] : null;
         return p && jobs.room ? { care: 'soon', run: async () => (again(p), done(`I’ll have another go at “${p.title}”.`)) } : null;
@@ -550,6 +597,9 @@ module.exports = (ctx) => {
     order: 21,
     match(text, { practice } = {}) {
       const said = read(text);
+      // "Write a report on whales" with a document before them means that document.
+      const here = said?.act === 'study' && !/^\W*(?:(?:can|could|would) you |please )*(?:research|find out|look into)\b/i.test(said.text) && PAPERS.has(appOf(agent.front()));
+      if (!practice && said?.act === 'study' && !here && jobs.room && talk.chat) return { care: 'certain', run: async () => ({ spent: start({ kind: 'think', text: said.text }).spent, ...done('I’ll look into it and put a report together. Carry on.') }) };
       if (practice || said?.act !== 'behind' || !jobs.room || (!able() && planner.kindOf(said.text) === 'pc')) return null;
       return { care: 'certain', run: async () => done(told([start({ kind: planner.kindOf(said.text), text: said.text })])) };
     },

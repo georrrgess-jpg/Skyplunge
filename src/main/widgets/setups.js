@@ -44,7 +44,11 @@ function makeSetups(deps) {
     }
     open('morning', { kind: 'list', title: 'Morning', data: { items: MORNING, daily: true } });
     touch(day.id);
-    const [d, game] = await Promise.all([within(deps.day(0), 2500, null), within(deps.score?.(), 2000, '')]);
+    // With a calendar or mail at hand the day is told as a whole: what clashes, what is tight, who waits. All of it is fetched at once.
+    const list = keyed('today')?.data.items.filter((i) => !i.done).map((i) => ({ title: i.text })) || [], score = within(deps.score?.(), 2000, '');
+    const whole = deps.brief?.({ list, more: score });
+    const [d, game, told] = await Promise.all([within(deps.day(0), 2500, null), score, whole && within(whole, 5000, null)]);
+    if (told) return told;
     const lines = [];
     if (d?.weather) lines.push(d.weather.answer.split('. ')[0].replace(/\.?$/, '.'));
     const events = d?.events?.filter((e) => !e.allDay && e.end > now()) || [];

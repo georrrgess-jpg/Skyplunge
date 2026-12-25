@@ -5,7 +5,7 @@ const { render } = require('./index');
 const { header, item, pair, arrows, keyOf } = require('./parse');
 
 const PACE = 130; // between two looks at a growing diagram
-const CHARTS = ['bar', 'stacked', 'line', 'area', 'pie', 'donut', 'table', 'progress'], CHAINS = ['steps', 'cycle', 'timeline', 'pyramid', 'funnel'], WEBS = ['flow', 'net'], TREES = ['tree', 'mind'];
+const CHARTS = ['bar', 'stacked', 'line', 'area', 'pie', 'donut', 'table', 'progress', 'waterfall'], CHAINS = ['steps', 'cycle', 'timeline', 'pyramid', 'funnel'], WEBS = ['flow', 'net'], TREES = ['tree', 'mind'];
 const FAMILIES = [CHARTS, CHAINS, WEBS, TREES];
 
 /** What a line is about: the name before its colon, or the two ends of its arrow. */

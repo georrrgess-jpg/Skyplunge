@@ -24,6 +24,7 @@ module.exports = async ({ app, settings, input, uia, socket, agent, talk, wake, 
   const script = [], captions = [], labels = [], errors = [], sent = [];
   for (const e of ['uncaughtException', 'unhandledRejection']) process.on(e, (x) => errors.push(x?.stack || String(x)));
   socket.ready = async () => {};
+  socket.prewarm = null; // what is kept warm for later takes none of the answers below
   socket.create = async (body, { onDelta }) => {
     sent.push(JSON.stringify(body.input).replace(/data:image[^"]+/g, 'PICTURE'));
     onDelta('tool', script.length ? script.shift() : 'done ok\n');
@@ -88,19 +89,28 @@ module.exports = async ({ app, settings, input, uia, socket, agent, talk, wake, 
     check('the rest goes in at once', await idle(8000));
     check('...and is whole', (await text()) === `${FIRST}\n${plain(SECOND)}`, (await text()).slice(FIRST.length));
 
-    // --- stopped by a key of theirs ---
+    // --- a key of theirs: he waits, and goes on by himself once their hands are off ---
     const before = await text();
     await combo(['ctrl', 'end']);
     await begin(`live +fast \\n${FIRST}\ndone There.\n`);
     await sleep(1800);
-    input.raw.keyEvent('shift', true);
-    await sleep(320);
-    input.raw.keyEvent('shift', false);
-    check('a key of theirs stops it', await until(() => !pen.now, 1500));
+    const press = async (key, ms = 60) => (input.raw.keyEvent(key, true), await sleep(ms), input.raw.keyEvent(key, false));
+    await press('shift', 320);
+    check('a key of theirs halts it', await until(() => pen.now?.yields, 1500));
+    const halted = await text();
+    await sleep(600);
+    check('...nothing is typed meanwhile', (await text()) === halted);
+    check('...and it goes on by itself', await until(async () => (await text()).length > halted.length + 4, 8000));
+    // --- they write there themselves: it is theirs ---
+    const { givesUp } = pen.times;
+    pen.times.givesUp = 3000;
+    await press('x');
+    check('their own letters end it', await until(() => !pen.now, 9000));
+    pen.times.givesUp = givesUp;
     check('the model hears how far it came', await until(() => sent.some((s) => /Typed up to/.test(s)), 8000));
     await idle(8000);
     const part = (await text()).slice(before.length);
-    check('...and nothing more came', part.length < 80, part.length);
+    check('...and nothing more came', part.length < 140 && /x/.test(part.slice(-4)), part.slice(-30));
 
     // --- stopped by a word ---
     pen.left = null;

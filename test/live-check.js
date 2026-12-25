@@ -76,9 +76,9 @@ const attempt = async (what, fn) => {
     return { ok: got.startsWith('Wikipedia') && word.test(got), more: got.slice(0, 160).replace(/\n/g, ' ') };
   });
   const news = new News({ fetch, limit: 8000 });
-  for (const topic of ['', 'world', 'business', 'technology', 'science', 'health', 'sport']) await attempt(`headlines ${topic}`, async () => ({ more: (await news.read(topic))[0] }));
+  for (const topic of ['', 'world', 'business', 'technology', 'science', 'health', 'sport']) await attempt(`headlines ${topic}`, async () => ({ more: (await news.read(topic)).all[0] }));
   await attempt('sunset', async () => {
-    const r = await new Sun({ weather: () => new Weather({ fetch, home: () => ({ town: 'London' }), fahrenheit: () => false }) }).answer({ rise: false, day: 1, place: 'Paris' });
+    const r = await new Sun({ weather: () => new Weather({ fetch, home: () => ({ town: 'London' }), fahrenheit: () => false }) }).answer({ kind: 'at', rise: false, day: 1, place: 'Paris' });
     return { ok: !!r, more: r?.answer };
   });
   console.log(failed ? `${failed} did not hold` : 'All of it holds');

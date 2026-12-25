@@ -5,7 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const EventEmitter = require('events');
 const crypto = require('crypto');
-const { write, writeSync } = require('../safe-file');
+const { read, write, writeSync } = require('../safe-file');
 const { check, visible, gaps, valueOf, filledIn, MOST } = require('./lines');
 const { READY } = require('./ready');
 
@@ -45,8 +45,8 @@ class Skills extends EventEmitter {
     this.file = file;
     this.items = [];
     try {
-      const { skills } = JSON.parse(fs.readFileSync(file, 'utf8'));
-      for (const s of skills) {
+      const saved = read(file, { copy: true, fits: (v) => Array.isArray(v?.skills) });
+      for (const s of saved?.skills || []) {
         try {
           this.items.push({ ...proper(s), id: String(s.id), from: s.from === 'file' ? 'file' : s.from === 'ready' ? 'ready' : 'taught', made: Number(s.made) || 0, runs: Number(s.runs) || 0, last: Number(s.last) || 0, ...(s.better && Array.isArray(s.better.lines) ? { better: { ...proper({ ...s, ...s.better }), at: Number(s.better.at) || 0 } } : {}) });
         } catch (e) {
@@ -54,10 +54,7 @@ class Skills extends EventEmitter {
         }
       }
     } catch (e) {
-      if (e.code !== 'ENOENT') {
-        console.error('The skills could not be read:', e.message);
-        try { fs.renameSync(file, `${file}.broken`); } catch {} // never overwritten by an empty list
-      }
+      console.error('The skills could not be read:', e.message);
     }
   }
 
@@ -149,6 +146,7 @@ class Skills extends EventEmitter {
     if (i < 0) return null;
     const [gone] = this.items.splice(i, 1);
     this.changed();
+    this.emit('removed', { skill: structuredClone(gone), at: i });
     return { skill: gone, at: i };
   }
 

@@ -94,6 +94,7 @@ module.exports = async ({ app, socket, agent, talk, wake, parts, input, eyes, se
 3 pc | Holiday photos | Rename the photos in the folder
 4 pc | Shopping list | Write the shopping list into Notepad: milk, bread, pears`;
   socket.ready = async () => {};
+  socket.prewarm = null; // what is kept warm for later takes none of the answers below
   socket.create = async (body, { onDelta, signal, aside }) => {
     const text = JSON.stringify(body.input);
     if (!aside) {
@@ -248,6 +249,18 @@ module.exports = async ({ app, socket, agent, talk, wake, parts, input, eyes, se
     check('what he had begun gets done', kept('Third order') === 'Grace Hopper|New York|False', kept('Third order'));
     const after = fs.readFileSync(theirs, 'utf8');
     check('while they went on typing in theirs', /x{20,}/.test(after) && String(raw.foreground()) === String(form.id), `${more.length} typed, ${(/x+/.exec(after)?.[0] || '').length} there, ${raw.foregroundTitle()}`);
+
+    // --- a result as a file ---
+    parts.crew.past.unshift({ id: 'paper', title: 'Heat pumps: worth it?', kind: 'think', state: 'done', line: 'Yes, after nine years.', result: '', steps: [], after: [], over: Date.now(), ms: 1, usd: 0, show: { type: 'report', files: [], documents: [], fields: [], text: '## At a glance\n- **$11,900** to put in, é ☺\n\n| | Pump | Gas |\n|---|---|---|\n| To put in | $11,900 | $4,600 |', table: { head: ['', 'Pump', 'Gas'], rows: [{ cells: ['To put in', '$11,900', '$4,600'], href: '' }] }, sources: [{ url: 'https://energy.example/a?x=1&y=2', title: 'Costs & more', date: '12 March 2026' }] } });
+    const made = [];
+    for (const as of ['docx', 'xlsx', 'pdf', 'txt']) made.push(await parts.crew.handlers.save({ id: 'paper', as }));
+    check('a report is kept as Word, Excel, PDF and text in Documents', made.every((f) => fs.statSync(f).size > 60 && path.basename(path.dirname(f)) === 'Bob'), made.map((f) => `${path.basename(f)} ${fs.statSync(f).size}`).join(', '));
+    check('the PDF was printed by Windows', fs.readFileSync(made[2]).subarray(0, 5).toString() === '%PDF-' && fs.statSync(made[2]).size > 4000, fs.statSync(made[2]).size);
+    // A part that is no XML ends the script, so that it never says how many it has read. What PowerShell tells about its own progress is no fault.
+    const READ = `$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'; Add-Type -AssemblyName System.IO.Compression.FileSystem; $n = 0; foreach ($f in $env:PAPERS.Split('|')) { $z = [IO.Compression.ZipFile]::OpenRead($f); foreach ($e in $z.Entries) { $r = New-Object IO.StreamReader($e.Open()); [void][xml]$r.ReadToEnd(); $r.Close(); $n++ }; $z.Dispose() }; Write-Output "read $n"`;
+    const [told, trouble] = await new Promise((done) => { let out = '', err = ''; const p = spawn('powershell.exe', ['-NoProfile', '-EncodedCommand', Buffer.from(READ, 'utf16le').toString('base64')], { env: { ...process.env, PAPERS: made.slice(0, 2).join('|') }, windowsHide: true }); p.stdout.on('data', (d) => (out += d)); p.stderr.on('data', (d) => (err += d)); p.on('close', (code) => done([out.trim(), `${code || ''} ${/<S S="Error">/.test(err) || !/CLIXML/.test(err) ? err.replace(/\s+/g, ' ').slice(0, 400) : ''}`.trim()])); });
+    check('every part of the Word and the Excel file is sound for Windows itself', /^read \d\d$/.test(told) && !trouble, `${told} ${trouble}`);
+    made.forEach((f) => fs.unlinkSync(f));
     await shot('end');
   } catch (e) {
     for (const l of seen.splice(0)) console.log('note ', l);

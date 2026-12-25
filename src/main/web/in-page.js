@@ -18,6 +18,7 @@ function inPage() {
   const REAL = 'a[href],button,input:not([type=hidden]),select,textarea,[contenteditable=""],[contenteditable=true],[role=button],[role=link],[role=textbox]';
   const ROBOT = /recaptcha|hcaptcha|turnstile|challenges\.cloudflare|arkoselabs|funcaptcha|geetest|captcha-delivery/i;
   const ROBOT_WORDS = /\b(?:verify (?:that )?you(?:'re| are) (?:a )?human|are you a robot|not a robot|unusual traffic|press (?:&|and) hold|complete the (?:captcha|security check))\b/i;
+  const NONE = /\b(?:(?:did not|didn['’]t|doesn['’]t|does not) match any|no (?:results?|matches|products?|items?|listings?|articles?|entries|hits)(?: (?:were|was|have been))? ?(?:found|for|match|available|to show)|(?:couldn['’]t|could not|didn['’]t|did not) find (?:any|what|anything|a match)|(?:^|\s)0 (?:results|matches|items|products|hits)\b|nothing (?:was )?found|there are no results)/i;
   const CARD = /\b(?:card ?(?:number|no\b)|credit ?card|debit ?card|cvv|cvc|cv2|security code|iban|sort code|account number|routing number)\b/i;
   const CODE = /\b(?:one[- ]time|verification|security|authentication|confirmation|2fa|sms) ?(?:pass)?(?:code|pin)\b|\botp\b/i;
   const clean = (s) => String(s || '').replace(/[\s\u200b-\u200f\u2028-\u202e\ufeff]+/g, ' ').trim();
@@ -252,8 +253,9 @@ function inPage() {
     return {
       url: location.href, title: clean(document.title), lines: lines.filter((l) => l.p.some((p) => (typeof p === 'string' ? /[^\s|·]/.test(p) : true))),
       y: Math.round(root.scrollTop), high: root.scrollHeight, room: window.innerHeight,
-      password: secret(), robot: robot() || (text.length < 1500 && ROBOT_WORDS.test(text)),
-      drawn: [...document.querySelectorAll('canvas,img,video')].some((x) => x.clientWidth * x.clientHeight > 120000),
+      date: dated(), password: secret(), robot: robot() || (text.length < 1500 && ROBOT_WORDS.test(text)),
+      // A search that has found nothing says so near the top.
+      none: text.length < 3000 && NONE.test(text), drawn: [...document.querySelectorAll('canvas,img,video')].some((x) => x.clientWidth * x.clientHeight > 120000),
     };
   }
 
@@ -511,10 +513,39 @@ function inPage() {
 
   // --- cookie walls ------------------------------------------------------------------------------
   const REFUSE = /^(?:reject|decline|refuse|deny|disagree)(?: (?:all|everything|non-essential|optional|cookies|all cookies|additional cookies|optional cookies|and close))*$|^(?:only|use|accept|allow|continue with) ?(?:only )?(?:strictly )?(?:necessary|essential|required)(?: cookies)?(?: only)?$|^(?:necessary|essential) (?:cookies )?only$|^(?:continue|proceed) without (?:accepting|agreeing|consent)$|^(?:do not|don['’]t) (?:accept|consent|allow)$|^(?:alle ablehnen|ablehnen|nur (?:notwendige|erforderliche)(?: cookies)?|tout refuser|refuser(?: tout)?|continuer sans accepter|rechazar(?: todo| todas)?|rifiuta(?: tutto)?|alles afwijzen)$/i;
-  /** Turns cookies down where there is a plain button for that. @returns what was pressed, or '' */
-  function refuse() {
-    if (!/\bcookies?\b|consent|privacy|datenschutz|confidentialit/i.test(document.body?.innerText.slice(0, 200000) || '')) return '';
-    const all = [];
+  // "Only allow essential cookies", "Accept only what is necessary", "Use essential cookies only".
+  const FEW = /^(?=.*\b(?:only|just|solely)\b)(?=.*\b(?:essential|necessary|required|functional)\b)(?:only |just )?(?:allow|accept|use|keep|continue with|agree to|enable)\b[^.]{0,50}$/i;
+  const CHOICES = /^(?:manage|customi[sz]e|change|set|review|see|show|more|adjust|let me)?(?: my| your| the)? ?(?:cookies?|privacy|consent|tracking)? ?(?:options|settings|preferences|choices|choose|customi[sz]e)$|^(?:manage|customi[sz]e) (?:cookies|consent)$/i;
+  const SAVE = /^(?:save|confirm|submit|apply|accept|allow)(?: (?:my|your|these|the|current))?(?: (?:selected|selection|choices?|preferences|settings|cookies))+(?:(?: and| &) (?:close|exit|continue))?$|^(?:save|confirm)(?: (?:and|&) (?:close|exit))?$/i;
+  const COOKIES = /\bcookies?\b|consent|privacy|datenschutz|confidentialit/i;
+  const OFFER = /\b(?:newsletter|subscribe|sign up|signup|mailing list|% off|discount|(?:our|the|in|get|download|open) (?:the )?app\b|notifications?|special offer|enjoying|don['’]t miss|stay (?:in the loop|informed|up to date)|join (?:us|our|now)|free trial|survey|feedback|rate us)/i;
+  const MINE = /newsletter|subscri|sign(?:ing)? ?up|coupon|discount|survey|feedback|notification|\bapps?\b/i; // the job itself is about such a thing
+  const AWAY = /^(?:[×✕✖✗xX]|close(?: (?:this|the))?(?: (?:dialog|modal|window|popup|pop-up|banner|message|offer|ad|overlay))?|dismiss|no,? ?thanks?(?: you)?|no,? thank you|not (?:now|today|interested)|maybe later|later|skip(?: (?:this|for now))?|remind me later|i['’]?m not interested|(?:continue|stay|read|go on|keep reading)(?: (?:in|on|to|with))?(?: (?:the|this|your|mobile))* ?(?:browser|web ?site|site|web(?: version)?|article|reading)|continue without .{2,40}|no,? i .{3,60})$/i;
+  const signOf = (el) => (nameOf(el) || (/\b(?:close|dismiss)\b/i.test(`${el.className?.baseVal ?? el.className} ${el.id}`) ? 'close' : '')).replace(/[.!→>\s]+$/, '');
+
+  /** What lies over the page as it is now, the topmost first. */
+  function above() {
+    const [w, h] = [window.innerWidth, window.innerHeight], out = new Set();
+    for (const [x, y] of [[w / 2, h / 2], [w / 2, h - 60], [w / 2, 60], [w - 90, h - 90], [90, h - 90]]) {
+      for (let el = deepest(x, y), most = null; ; el = el.parentElement || el.getRootNode().host) {
+        if (!el || el === document.body || el === document.documentElement) {
+          if (most) out.add(most);
+          break;
+        }
+        const cs = getComputedStyle(el);
+        if (cs.position === 'fixed' || el.getAttribute('aria-modal') === 'true' || el.tagName === 'DIALOG' || covers(el, cs)) most = el;
+      }
+    }
+    return [...out];
+  }
+
+  /**
+   * Turns cookies down, if need be on the second page of their wall, and closes an offer that lies over the page. Never
+   * agrees to anything, and leaves alone what the job is about.
+   * @param wanted the words of the job  @returns what was pressed, or ''
+   */
+  function refuse(wanted = '') {
+    const all = [], text = document.body?.innerText.slice(0, 200000) || '';
     const seek = (root) => {
       for (const el of root.querySelectorAll('*')) {
         if (el.shadowRoot) seek(el.shadowRoot);
@@ -522,14 +553,44 @@ function inPage() {
       }
     };
     seek(document);
-    const hit = all.find((el) => REFUSE.test(words(el).replace(/[.!→>\s]+$/, '')) && visible(el));
-    if (!hit) return '';
-    const said = words(hit);
-    hit.click();
-    return said;
+    const press = (el) => {
+      const said = signOf(el);
+      el.click();
+      return said || 'close';
+    };
+    const cookies = COOKIES.test(text), short = (el) => words(el).replace(/[.!→>\s]+$/, '');
+    const plain = cookies && all.find((el) => (REFUSE.test(short(el)) || FEW.test(short(el))) && visible(el));
+    if (plain) return press(plain);
+    for (const over of above()) {
+      const said = clean(over.innerText).slice(0, 3000), mine = all.filter((el) => (over.contains(el) || over.contains(el.getRootNode().host)) && visible(el));
+      if (!said || said.length > 2500 || over.querySelector('input[type=password]')) continue;
+      if (COOKIES.test(said)) {
+        const save = mine.find((el) => SAVE.test(short(el)) && !/\ball\b/i.test(short(el))), way = mine.find((el) => CHOICES.test(short(el)) && !(el.tagName === 'A' && /^https?:/.test(el.href) && el.getAttribute('href')[0] !== '#'));
+        if (save) {
+          for (const box of over.querySelectorAll('input[type=checkbox],[role=switch],[role=checkbox]')) if (isOn(box) && !dead(box)) box.click();
+          return press(save);
+        }
+        // Once: a wall that comes back is one for whoever does the job.
+        if (way && !globalThis.__bobWay) return (globalThis.__bobWay = true), press(way);
+      }
+      if (!OFFER.test(said) || MINE.test(wanted)) continue;
+      const away = mine.find((el) => AWAY.test(signOf(el)) && !(el.tagName === 'A' && /^https?:/.test(el.href) && new URL(el.href).pathname !== location.pathname));
+      if (away) return press(away);
+    }
+    return '';
   }
 
-  globalThis.__bobPage = { look, about, point, press, amiss, enter, set, choose, scroll, read, extract, refuse, holds: holdsNow, still: () => ({ quiet: performance.now() - last, ready: document.readyState, leaving: performance.now() - left < 2500 }) };
+  /** When the page says it was written or last changed, as 2026-01-31. */
+  function dated() {
+    const day = (s) => /^\s*((?:19|20)\d\d-[01]\d-[0-3]\d)/.exec(s || '')?.[1] || '';
+    const meta = (n) => document.querySelector(`meta[property="${n}"],meta[name="${n}"],meta[itemprop="${n}"]`)?.content;
+    const data = [...document.querySelectorAll('script[type="application/ld+json"]')].slice(0, 8).map((x) => x.textContent.slice(0, 200000)).join('\n');
+    const from = (k) => day(new RegExp(`"${k}"\\s*:\\s*"([^"]{8,40})"`).exec(data)?.[1]);
+    const times = [...document.querySelectorAll('article time[datetime],main time[datetime],header time[datetime]')];
+    return from('dateModified') || day(meta('article:modified_time')) || from('datePublished') || day(meta('article:published_time') || meta('date') || meta('datePublished') || meta('dcterms.date')) || (times.length && times.length < 4 ? day(times[0].getAttribute('datetime')) : '');
+  }
+
+  globalThis.__bobPage = { look, about, point, press, amiss, enter, set, choose, scroll, read, extract, refuse, holds: holdsNow, words: () => (document.body?.innerText || '').length, still: () => ({ quiet: performance.now() - last, ready: document.readyState, leaving: performance.now() - left < 2500 }) };
 }
 
 /** The text that puts it into a page and calls one of its functions, with a failure told as a value: errors lose their words on the way out. */

@@ -1,7 +1,9 @@
 'use strict';
 // "Yesterday afternoon", "last Tuesday around 3", "two hours ago", "the 14th", "before lunch": the span of time
 // that is meant, always in the past.
+const { rxi } = require('../patterns');
 const DAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+const WEEKDAY = DAYS.join('|');
 const MONTHS = 'january february march april may june july august september october november december'.split(' ');
 const NUMBERS = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, twelve: 12, fifteen: 15, twenty: 20, thirty: 30, forty: 40, 'forty-five': 45, 'forty five': 45, 'a couple of': 2, 'a couple': 2, 'a few': 3, several: 4, half: 0.5, 'half an': 0.5, 'an hour or two': 1.5, 'one or two': 1.5, 'a week or two': 1.5, 'two or three': 2.5, 'three or four': 3.5 };
 const MINUTE = 60e3, HOUR = 3600e3;
@@ -28,7 +30,7 @@ function past(text, now = Date.now()) {
   const backTo = (name) => (new Date(now).getDay() - DAYS.indexOf(name.toLowerCase()) + 7) % 7 || 7;
   const big = (s) => s[0].toUpperCase() + s.slice(1).toLowerCase();
   let m;
-  if ((m = take(new RegExp(`\\b(?:about |around |like |some |maybe )?(${NUMBER})(?: (?:(minute|hour|day|week|month)s?))?( and a half)?(?: (minute|hour|day|week|month)s?)? ago\\b`, 'i'))) && (m[2] || m[4] || /hour|week/.test(m[1]))) {
+  if ((m = take(rxi`\\b(?:about |around |like |some |maybe )?(${NUMBER})(?: (?:(minute|hour|day|week|month)s?))?( and a half)?(?: (minute|hour|day|week|month)s?)? ago\\b`)) && (m[2] || m[4] || /hour|week/.test(m[1]))) {
     const n = (Number(m[1]) || NUMBERS[m[1].toLowerCase()]) + (m[3] ? 0.5 : 0), unit = (m[2] || m[4] || /hour|week/.exec(m[1])[0]).toLowerCase(), said = m[0].trim(), loose = /couple|few|several| or /i.test(m[1]);
     if (unit === 'day' || unit === 'week' || unit === 'month') {
       const b = Math.round(n * { day: 1, week: 7, month: 30.4 }[unit]), wide = { day: loose ? 1 : 0, week: loose ? 8 : 3, month: 12 }[unit];
@@ -38,9 +40,9 @@ function past(text, now = Date.now()) {
     at = now - ms;
     return done(at - slack, Math.min(now, at + slack), said);
   }
-  if ((m = take(new RegExp(`\\b(?:in |over |within |during )?the (?:last|past) (?:(${NUMBER}) )?(minute|hour)s?\\b`, 'i')))) return done(now - (Number(m[1]) || NUMBERS[m[1]?.toLowerCase()] || 1) * (m[2].toLowerCase() === 'hour' ? HOUR : MINUTE), now, `in ${m[0].trim().replace(/^(?:in|over|within|during) /i, '')}`);
+  if ((m = take(rxi`\\b(?:in |over |within |during )?the (?:last|past) (?:(${NUMBER}) )?(minute|hour)s?\\b`))) return done(now - (Number(m[1]) || NUMBERS[m[1]?.toLowerCase()] || 1) * (m[2].toLowerCase() === 'hour' ? HOUR : MINUTE), now, `in ${m[0].trim().replace(/^(?:in|over|within|during) /i, '')}`);
   // "Tuesday last week" is not the last Tuesday.
-  if ((m = take(new RegExp(`\\b(?:on )?(${DAYS.join('|')})(?:,)? (?:of )?last week\\b|\\blast week,? (?:on )?(${DAYS.join('|')})\\b`, 'i')))) {
+  if ((m = take(rxi`\\b(?:on )?(${WEEKDAY})(?:,)? (?:of )?last week\\b|\\blast week,? (?:on )?(${WEEKDAY})\\b`))) {
     const name = m[1] || m[2];
     back = weekday + 7 - ((DAYS.indexOf(name.toLowerCase()) + 6) % 7);
     label = `on ${big(name)} last week`;
@@ -59,7 +61,7 @@ function past(text, now = Date.now()) {
   else if (take(/\blast month\b/i)) {
     const d = new Date(now);
     return done(new Date(d.getFullYear(), d.getMonth() - 1, 1).getTime(), new Date(d.getFullYear(), d.getMonth(), 1).getTime(), 'last month');
-  } else if ((m = take(new RegExp(`\\b(?:on )?(?:the )?(${MONTH})\\.? (\\d{1,2})(?:st|nd|rd|th)?\\b(?! ?[:%])|\\b(?:on )?(?:the )?(\\d{1,2})(?:st|nd|rd|th)?(?: of)? (${MONTH})\\b|\\bon the (\\d{1,2})(?:st|nd|rd|th)\\b`, 'i')))) {
+  } else if ((m = take(rxi`\\b(?:on )?(?:the )?(${MONTH})\\.? (\\d{1,2})(?:st|nd|rd|th)?\\b(?! ?[:%])|\\b(?:on )?(?:the )?(\\d{1,2})(?:st|nd|rd|th)?(?: of)? (${MONTH})\\b|\\bon the (\\d{1,2})(?:st|nd|rd|th)\\b`))) {
     const d = new Date(now), name = (m[1] || m[4] || '').slice(0, 3).toLowerCase(), date = Number(m[2] || m[3] || m[5]);
     const month = name ? MONTHS.findIndex((x) => x.startsWith(name)) : d.getMonth();
     // The last one that there has been: not every month has a 31st, nor every year a 29th of February.
@@ -74,7 +76,7 @@ function past(text, now = Date.now()) {
   } else if ((m = take(new RegExp(`\\b(?:back )?in (${MONTHS.join('|')})\\b`, 'i')))) {
     const d = new Date(now), i = MONTHS.indexOf(m[1].toLowerCase()), y = d.getFullYear() - (i > d.getMonth() ? 1 : 0);
     return done(new Date(y, i, 1).getTime(), Math.min(now, new Date(y, i + 1, 1).getTime()), `in ${big(m[1])}`);
-  } else if ((m = take(new RegExp(`\\b(?:on |last |this past )?(${DAYS.join('|')})\\b`, 'i')))) {
+  } else if ((m = take(rxi`\\b(?:on |last |this past )?(${WEEKDAY})\\b`))) {
     [back, label] = [backTo(m[1]), `on ${big(m[1])}`];
     if (back === 1 && /\blast\b/i.test(m[0])) [back, label] = [8, `on ${big(m[1])} last week`]; // the one of yesterday would be called that
   }

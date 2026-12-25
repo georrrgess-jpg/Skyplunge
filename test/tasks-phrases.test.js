@@ -49,6 +49,58 @@ function bob({ some = false, recent = '', live = {}, h24 = false, open = false, 
 // ---------------------------------------------------------------- new ones ---
 // A question mark at the end: it is saved, and he asks for the time.
 const NEW = [
+  // times that people say without a number on the clock
+  ['remind me after lunch to call the bank', 'remind Call the bank @ Today at 1:30 PM'],
+  ['remind me to take my pills before bed', 'remind Take my pills @ Today at 10 PM'],
+  ['remind me every day after work to walk the dog', 'remind Walk the dog @ Every day at 5:30 PM'],
+  ['remind me at the end of the week to submit my hours', 'remind Submit my hours @ Friday at 4 PM'],
+  ['remind me quarter past to join the call', 'remind Join the call @ Today at 11:15 AM'],
+  ['remind me at the top of the hour to call Sam', 'remind Call Sam @ Today at 11 AM'],
+  ['remind me at five-ish to leave', 'remind Leave @ Today at 5 PM'],
+  ['remind me at 4 30 pm to call the school', 'remind Call the school @ Today at 4:30 PM'],
+  ['remind me no later than 5 to leave', 'remind Leave @ Today at 5 PM'],
+  ['remind me before 5 to call Sam', 'remind Call Sam @ Today at 4:45 PM'],
+  ['remind me at ten to call Sam', 'remind Call Sam @ Today at 10 PM'],
+  ['remind me in ten to check the oven', 'remind Check the oven @ Today at 10:27 AM'],
+  ['remind me tomorrow at the same time to call grandma', 'remind Call grandma @ Tomorrow at 10:17 AM'],
+  ['remind me on Friday the 1st to pay rent', 'remind Pay rent @ Fri, Jan 1 at 9 AM'],
+  // Two days in one sentence: the first is when, the second belongs to what.
+  ['remind me tonight to take the 9 am train tomorrow', 'remind Take the 9 am train tomorrow @ Today at 8 PM'],
+  ['remind me in two days to pay the rent on Friday', 'remind Pay the rent on Friday @ Thursday at 9 AM'],
+  ['remind me on Friday to call Sam next week', 'remind Call Sam next week @ Friday at 9 AM'],
+  ['tomorrow remind me to call Sam at 5', 'remind Call Sam @ Tomorrow at 5 PM'],
+  ['remind me to buy a present before Christmas', 'remind Buy a present @ Thursday at 9 AM'],
+  ['remind me in 3 business days to chase the invoice', 'remind Chase the invoice @ Friday at 9 AM'],
+  ['remind me ten minutes before my 3 o\'clock meeting to print the slides', 'remind Print the slides @ Today at 2:50 PM'],
+  // again and again, with an end or a gap
+  ['remind me three times a day to drink water', 'remind Drink water @ Every day at 9 AM, 2:30 PM and 8 PM'],
+  ['remind me every 45 minutes until 5 to drink water', 'remind Drink water @ Every 45 minutes until 5 PM'],
+  ['remind me every morning except Sunday to take vitamins', 'remind Take vitamins @ Every day except Sunday at 9 AM'],
+  ['remind me every day this week at 4 to check the build', 'remind Check the build @ Every day at 4 PM until Sunday'],
+  ['remind me every day at 8 for the next 5 days to take my antibiotics', 'remind Take my antibiotics @ Every day at 8 AM until Saturday'],
+  ['remind me every weekday at 9 until January 15 to check the visa page', 'remind Check the visa page @ Every weekday at 9 AM until Fri, Jan 15'],
+  ['remind me every year on March 3rd that it\'s Anna\'s birthday', 'remind It\'s Anna\'s birthday @ Every March 3 at 9 AM'],
+  // when they are there again
+  ['remind me when I\'m back to call Sam', 'remind Call Sam @ When you’re back'],
+  ['remind me to send the file next time I\'m at my computer', 'remind Send the file @ When you’re back'],
+  ['when I get back from lunch remind me to send the file', 'remind Send the file @ When you’re back'],
+  // the same wish in other words
+  ['make sure I call Sam at 3', 'remind Call Sam @ Today at 3 PM'],
+  ['I have to call Sam at 3, remind me', 'remind Call Sam @ Today at 3 PM'],
+  ['I need to remember to call Sam at 3', 'remind Call Sam @ Today at 3 PM'],
+  ['give me a heads up at 2:45 for the meeting', 'remind The meeting @ Today at 2:45 PM'],
+  ['poke me in 20 minutes about the laundry', 'remind The laundry @ Today at 10:37 AM'],
+  ['let me know when it\'s 5', 'remind It’s 5 PM @ Today at 5 PM'],
+  ['ping me in 20 minutes', 'remind 20 minutes are up @ Today at 10:37 AM'],
+  ['alarm for 6', 'remind Alarm @ Tomorrow at 6 AM'],
+  ['set an alarm for every weekday at 7', 'remind Alarm @ Every weekday at 7 AM'],
+  // two at once
+  ['remind me to call Sam at 3 and to email Dana at 4', 'remind Call Sam @ Today at 3 PM; remind Email Dana @ Today at 4 PM'],
+  ['remind me tomorrow at 9 to call the bank and at 11 to call mom', 'remind Call the bank @ Tomorrow at 9 AM; remind Call mom @ Tomorrow at 11 AM'],
+  ['wake me at 7 and 7:15', 'remind Wake up @ Tomorrow at 7 AM; remind Wake up @ Tomorrow at 7:15 AM'],
+  // what is not whole goes to the model
+  ['remind me to call Sam tomorrow or Friday', null],
+  ['remind me on my birthday to call mom', null],
   ['Bob, create a task to check my email every morning at 9', 'job Check my email @ Every day at 9 AM'],
   ['remind me to call Sam at 3', 'remind Call Sam @ Today at 3 PM'],
   ['Add buy milk to my tasks.', 'todo Buy milk'],
@@ -128,8 +180,31 @@ const NEW = [
   ['remind me on Monday to call Dana', 'remind Call Dana @ Monday at 9 AM'],
   ['Could you please remind me to take out the trash tonight?', 'remind Take out the trash @ Today at 8 PM'],
   ['remind me to take out the trash every Tuesday night', 'remind Take out the trash @ Every Tuesday at 9 PM'],
-  ['I need to remember to call the bank, can you remind me at 2?', null],
-  ['remind me to feed the cat twice a day', null],
+  ['I need to remember to call the bank, can you remind me at 2?', 'remind Call the bank @ Today at 2 PM'],
+  ['remind me on the 15th of next month to renew my licence', 'remind Renew my licence @ Fri, Jan 15 at 9 AM'],
+  ['set a reminder for the last Friday of next month to do the payroll', 'remind Do the payroll @ Fri, Jan 29 at 9 AM'],
+  ['remind me at 7 to have breakfast', 'remind Have breakfast @ Tomorrow at 7 AM'],
+  ['remind me to check the roast in an hour, and again an hour later', 'remind Check the roast @ Today at 11:17 AM; remind Check the roast @ Today at 12:17 PM'],
+  ['remind me 2 days before May 4 to buy a gift', 'remind Buy a gift @ Sun, May 2 at 9 AM'],
+  ['remind me to call Dana two days before Friday', 'remind Call Dana @ Tomorrow at 9 AM'],
+  ['remind me a day before next Friday to call Dana', 'remind Call Dana @ Thu, Dec 31 at 9 AM'],
+  // two things that each wait for a time of their own
+  ['remind me to turn off the oven in 20 minutes and take the bread out in 30 minutes', 'remind Turn off the oven @ Today at 10:37 AM; remind Take the bread out @ Today at 10:47 AM'],
+  ['remind me to stretch in an hour and drink water every 2 hours', 'remind Stretch @ Today at 11:17 AM; remind Drink water @ Every 2 hours'],
+  ['remind me after 5 to call mom', 'remind Call mom @ Today at 5:15 PM'],
+  ['remind me after 5 minutes to call mom', 'remind Call mom @ Today at 10:22 AM'],
+  ['remind me early tomorrow to pack', 'remind Pack @ Tomorrow at 8 AM'],
+  ['remind me at 11 to start dinner', 'remind Start dinner @ Today at 11 AM'],
+  ['remind me the day before Christmas to wrap the gifts', 'remind Wrap the gifts @ Thursday at 9 AM'],
+  ['remind me to take the bins out Tuesday nights', 'remind Take the bins out @ Every Tuesday at 9 PM'],
+  ['remind me the day after Christmas to return the gift', 'remind Return the gift @ Saturday at 9 AM'],
+  ['set an alarm for 20 minutes', 'remind Alarm @ Today at 10:37 AM'],
+  ['remind me in a bit to call back', 'remind Call back @ Today at 10:47 AM'],
+  ['remind me at noon and again at 3 to drink water', 'remind Drink water @ Today at noon; remind Drink water @ Today at 3 PM'],
+  ['remind me twice, at 2 and at 5, to take my pills', 'remind Take my pills @ Today at 2 PM; remind Take my pills @ Today at 5 PM'],
+  ['remind me to feed the cat at 8 am, 1 pm and 6 pm', 'remind Feed the cat @ Tomorrow at 8 AM; remind Feed the cat @ Today at 1 PM; remind Feed the cat @ Today at 6 PM'],
+  ['remind me tomorrow at 9 and at 5 to call Sam', 'remind Call Sam @ Tomorrow at 9 AM; remind Call Sam @ Tomorrow at 5 PM'],
+  ['remind me to feed the cat twice a day', 'remind Feed the cat @ Every day at 9 AM and 8 PM'],
   ['remind me every 45 minutes to look away from the screen', 'remind Look away from the screen @ Every 45 minutes'],
   ['remind me every hour from 9 to 5 to stand up', 'remind Stand up @ Every hour from 9 AM to 5 PM'],
   ['remind me to check the oven in half an hour', 'remind Check the oven @ Today at 10:47 AM'],
@@ -238,6 +313,24 @@ test(`${NEW.length} ways to ask for something new`, async (t) => {
 
 // ------------------------------------------------------------ those at hand ---
 const CHANGES = [
+  // what is done, late, and coming
+  ['', 'I called Sam', 'Done! One more on your list.', 'Call Sam|Today at 3 PM|on|done'],
+  ['', 'I bought milk', 'Done!', 'Buy milk||on|done'],
+  ['', 'I watched a movie', null, ''],
+  ['', 'I called Dana', null, ''],
+  ['', 'what\'s overdue', 'Nothing. You’re up to date.', ''],
+  ['', 'what\'s next on my list', 'Your pasta timer, today at 10:23 AM.', ''],
+  ['', 'when do I need to call Sam', 'Call Sam, today at 3 PM.', ''],
+  ['', 'did I set a reminder for Sam', 'Yes: call Sam, today at 3 PM.', ''],
+  ['', 'did I set a reminder for the dentist', 'No, I have no reminder like that. Say “remind me” with a time and I’ll set one.', ''],
+  ['', 'when is my reminder to water the plants', 'Water the plants, every other day at 9 AM, next on Thursday.', ''],
+  // not this time
+  ['', 'skip the plants today', 'Okay, next on Thursday at 9 AM.', ''],
+  ['', 'don\'t remind me about the plants this week', 'Okay, next on Monday at 9 AM.', ''],
+  ['', 'pause the plants reminder until Friday', 'Okay, next on Saturday at 9 AM.', ''],
+  ['', 'change the plants to every Sunday', 'Okay, every Sunday at 9 AM.', 'Water the plants|Every Sunday at 9 AM|on'],
+  ['', 'remind me about Sam at 4 instead', 'Okay, today at 4 PM.', 'Call Sam|Today at 4 PM|on'],
+  ['', 'snooze the Sam reminder until tomorrow', 'Okay, tomorrow at 3 PM.', 'Call Sam|Tomorrow at 3 PM|on'],
   // out of the blue
   ['', 'delete the email task', 'Deleted “Check my email”.', 'GONE Check my email [check my email]'],
   ['', 'delete the email check', 'Deleted “Check my email”.', 'GONE Check my email [check my email]'],
@@ -401,6 +494,9 @@ const NOT_OURS = [
   'remind me when the download finishes',
   'remind me 10 minutes before my meeting',
   'remind me about this in an hour',
+  'remind me about this tomorrow',
+  "remind me at 2:45 for the 3 o'clock",
+  'remind me of that tonight',
   'create a task to open this page every morning',
   'write an email to Dana that we meet every Friday at 9',
   'type every morning at 9 check my email',
@@ -824,4 +920,60 @@ test('a sentence is judged well within the time of one frame', () => {
   for (const [x] of all) b.skill.match(x);
   const each = (performance.now() - start) / all.length;
   assert.ok(each < 4, `${each.toFixed(2)} ms each`);
+});
+
+test('ten minutes before the dentist: the calendar says when that is', async () => {
+  const b = bob(), H = 3600e3, asked = [];
+  const day = new Date(NOW).setHours(15, 0, 0, 0);
+  b.skill.event = (words) => (words === undefined ? true : (asked.push(words), Promise.resolve(/dentist/.test(words) ? { title: 'Dentist', start: day, end: day + H } : null)));
+  assert.equal(await b.say('remind me 10 minutes before my dentist appointment to leave'), 'I’ll remind you today at 2:50 PM to leave. Dentist is today at 3 PM.');
+  assert.equal(await b.say('remind me an hour before my dentist appointment'), 'I’ll remind you today at 2 PM about Dentist at 3 PM.');
+  assert.equal(await b.say('remind me when the dentist appointment ends to call Sam'), 'I’ll remind you today at 4 PM to call Sam. Dentist ends today at 4 PM.');
+  assert.deepEqual(asked, ['dentist appointment', 'dentist appointment', 'dentist appointment']);
+  assert.equal(await b.say('remind me 10 minutes before my flight'), null, 'not in the calendar, so the model hears it');
+  b.pass(8 * H);
+  assert.match(await b.say('remind me 10 minutes before my dentist appointment to leave'), /^It’s too late for that: Dentist started today at 3 PM\.$/);
+  const none = bob();
+  assert.equal(await none.say('remind me 10 minutes before my dentist appointment to leave'), null, 'no calendar');
+});
+
+test('a list for any day, and small words that put one off', async () => {
+  const b = bob();
+  await b.say('remind me on Friday at 3 to call Sam');
+  await b.say('remind me on Saturday at 10 to water the plants');
+  assert.match(await b.say('what reminders do I have for Friday'), /^One thing: call Sam/);
+  assert.match(await b.say('do I have anything due this weekend'), /^One thing: water the plants/);
+  assert.equal(await b.say('what do I have to do this evening'), 'Nothing for this evening.');
+  await b.say('wake me up at 7 tomorrow');
+  await b.say('wake me up at 8 tomorrow');
+  await b.say('remind me tomorrow at noon to water the plants');
+  assert.match(await b.say('change my alarm to 9'), /^Which one: “Wake up” tomorrow at \S+ AM or “Wake up” tomorrow at \S+ AM\?$/);
+  assert.match(await b.say('how many things are left on my list'), /^[A-Z][a-z]+ things: /);
+  assert.match(await b.say('remind me at like 6ish to leave'), /today at 6 PM to leave/);
+  assert.match(await b.say('push that back a bit'), /today at 6:15 PM/);
+  await b.say('remind me at 9 tonight and 9 tomorrow to take my antibiotics');
+  assert.equal(b.list.items.filter((x) => x.title === 'Take my antibiotics').length, 2);
+});
+
+test('what is done today, several at once, and one day off for what repeats', async () => {
+  const b = bob();
+  for (const t of ['add buy milk to my list', 'add call Sam to my list', 'add feed the cat to my list']) await b.say(t);
+  assert.equal(await b.say('what did I get done today'), null, 'nothing is ticked off, so it is a question about their work');
+  assert.equal(await b.say('which tasks did I finish today'), 'Nothing is ticked off on your list today.');
+  await b.say('mark buy milk as done');
+  assert.equal(await b.say('what did I finish today?'), 'One thing today: buy milk.');
+  await b.say('set an alarm for 6:30 on weekdays');
+  assert.match(await b.say('turn off my alarm for tomorrow'), /^Okay, next (?!tomorrow)/);
+  assert.match(await b.say('push everything on my list to tomorrow'), /^Moved 2 of them to tomorrow/);
+  assert.equal(b.list.items.find((x) => /alarm/i.test(x.title)).when.type, 'week', 'the alarm stays as it was');
+  assert.equal(await b.say('clear everything that is overdue'), 'Nothing. You’re up to date.');
+  assert.match(await b.say('remind me when I unlock my computer to send the report'), /when you’re back/);
+  assert.match(await b.say('remind me the moment I unlock to check the oven'), /when you’re back/);
+  await b.say('remind me every weekday at 8:50 to join standup');
+  assert.match(await b.say('cancel the standup reminder for tomorrow'), /^Okay, next on Thursday at 8:50 AM/);
+});
+
+test('two numbers that are no time do not trip him up', () => {
+  const { pull } = require('../src/main/tasks/when');
+  for (const said of ['read pages 25 to 30', 'bake it for 25 to 30']) assert.equal(pull(said, { now: Date.now() }).rest, said);
 });

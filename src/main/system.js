@@ -42,8 +42,8 @@ const must = (hr, what) => {
   if (hr < 0) throw new Error(`${what} failed (0x${(hr >>> 0).toString(16)})`);
 };
 
-/** Calls fn with the volume control of the speakers in use now: they change when headphones go in. */
-function speakers(fn) {
+/** Calls fn with the volume control of the speakers in use now: they change when headphones go in. @param flow 1 for the microphone instead */
+function speakers(fn, flow = 0) {
   const s = sound(), open = [];
   const get = (call, what) => {
     const out = [null];
@@ -53,7 +53,7 @@ function speakers(fn) {
   };
   try {
     const list = get((o) => s.create(guid('BCDE0395-E52F-467C-8E3D-C4579291692E'), null, ALL, guid('A95664D2-9614-4F35-A746-DE8DB63617E6'), o), 'finding the speakers');
-    const device = get((o) => s.method(list, 4, s.endpoint)(list, 0, 1, o), 'finding the speakers');
+    const device = get((o) => s.method(list, 4, s.endpoint)(list, flow, flow ? 0 : 1, o), 'finding the speakers');
     const volume = get((o) => s.method(device, 3, s.activate)(device, guid('5CDF2C82-841E-4546-9722-0CF74078229A'), ALL, null, o), 'reaching the volume');
     return fn((slot, proto, ...args) => must(s.method(volume, slot, s[proto])(volume, ...args), 'setting the volume'));
   } finally {
@@ -81,13 +81,13 @@ const setVolume = (percent) => quietly(() => speakers((call) => {
 /** Really off or on. The mute key only turns it over, which is wrong half of the time. */
 const setMuted = (on) => quietly(() => speakers((call) => (call(VOLUME.SetMute, 'setMute', on ? 1 : 0, null), true)));
 
-/** @returns { level, muted } or false */
-const getVolume = () => quietly(() => speakers((call) => {
+/** @param flow 1 for the microphone that Windows prefers  @returns { level, muted } or false */
+const getVolume = (flow = 0) => quietly(() => speakers((call) => {
   const level = [0], muted = [0];
   call(VOLUME.GetScalar, 'getLevel', level);
   call(VOLUME.GetMute, 'getMute', muted);
   return { level: Math.round(level[0] * 100), muted: !!muted[0] };
-}));
+}, flow));
 
 /**
  * Makes a built-in screen brighter or dimmer. Most separate monitors don't take this from Windows.
@@ -145,10 +145,13 @@ function setPower(kind) {
   });
 }
 
+const THEME = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize';
+/** @returns whether dark mode is on, or null when Windows does not say */
+const isDark = () => new Promise((resolve) => (isWin ? execFile('reg.exe', ['query', THEME, '/v', 'AppsUseLightTheme'], { windowsHide: true, timeout: 3000 }, (err, out) => resolve(/0x([01])\b/.exec(err ? '' : out)?.[1] ? /0x0\b/.test(out) : null)) : resolve(null)));
 /** The colours of Windows and of the programs that go by them. @returns whether it was done */
 async function setDark(on) {
   if (!isWin) return false;
-  const key = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize';
+  const key = THEME;
   const set = (name) => new Promise((resolve) => execFile('reg.exe', ['add', key, '/v', name, '/t', 'REG_DWORD', '/d', on ? '0' : '1', '/f'], { windowsHide: true, timeout: 5000 }, (err) => resolve(!err)));
   if (!(await set('AppsUseLightTheme')) || !(await set('SystemUsesLightTheme'))) return false;
   try {
@@ -158,4 +161,4 @@ async function setDark(on) {
   return true;
 }
 
-module.exports = { power: setPower, setDark, setVolume, setMuted, getVolume, setBrightness, lock, battery, charge };
+module.exports = { power: setPower, isDark, setDark, setVolume, setMuted, getVolume, setBrightness, lock, battery, charge };

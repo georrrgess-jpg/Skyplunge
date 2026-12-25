@@ -13,7 +13,7 @@ const COPY = new RegExp(`^(?:copy|grab|get|extract|pull|take|lift|scan|ocr|recog
 const AROUND = new RegExp(`^(copy|grab|get|read)(?: out)?(?: me)? ${TEXT} ((?:around|under|near|at|by|next to) (?:the |my )?(?:mouse|cursor|pointer))$`, 'iu');
 const READ = new RegExp(`^(?:read|speak|say)(?: out)?(?: (?:to )?me)? ${TEXT}(?: out)? ${FROM} (.+?)(?: (?:out )?(?:aloud|loud|to me))?$`, 'iu');
 const READ_IT = new RegExp(`^read(?: out)?(?: me)? ((?:this|that|the|my) (?:[\\p{L}'-]+ ){0,3}?${PICTURE})(?: (?:out )?(?:aloud|loud|to me))?$`, 'iu');
-const SAYS = new RegExp(`^(?:what (?:does|do|did) (.+?) say|what(?:'s| is) (?:written|printed) (?:in|on) (.+)|what(?:'s| is) ${TEXT} ${FROM} (.+)|tell me what (.+?) says)$`, 'iu');
+const SAYS = new RegExp(`^(?:what (?:does|do|did) (.+?) say|what(?:'s| is) (?:written|printed) (?:in|on) (.+)|what(?:'s| is) ${TEXT} ${FROM} (.+)|(?:tell|read)(?: me)? what (.+?) says)$`, 'iu');
 const SUM = new RegExp(`^(?:summari[sz]e|sum up|give me (?:a|the) (?:short )?summary of)(?: ${TEXT} ${FROM})? (.+)$`, 'iu');
 
 const FILE = /\b[^\s\\/:*?"<>|][^\\/:*?"<>|]*\.(?:pdf|png|jpe?g|webp|bmp|tiff?|heic)$/i;
@@ -46,6 +46,37 @@ function source(words, act) {
   return null;
 }
 
+// One thing out of it: "copy just the phone number from this card", "what's the total on this receipt?"
+const THINGS = { table: /^table$/i, phone: /^(?:(?:tele)?phone|mobile|cell)(?: number)?s?$|^phone numbers$/i, mail: /^(?:e-?mail|mail)(?: address)?(?:es)?$/i, link: /^(?:link|url|web ?(?:address|site)|web ?page address)s?$/i, iban: /^(?:iban|bank account(?: number)?|account number)$/i, date: /^dates?$/i, total: /^(?:(?:grand )?total(?: (?:amount|price|sum))?|(?:total )?amount(?: due| to pay)?|sum|balance due)$/i };
+const COUNT = { first: 1, second: 2, third: 3, fourth: 4, fifth: 5, sixth: 6, seventh: 7, eighth: 8, ninth: 9, tenth: 10, last: -1 };
+const THING = "(?:just |only )?(?:the |its |their |that |this )?((?:[\\w-]+ ){0,2}?[\\w-]+?)";
+const GET = new RegExp(`^(copy|grab|get|extract|read)(?: out)?(?: me)?(?: just| only)? ${THING}(?: ${FROM} (.+?))?(?: (?:to|into|onto) (?:the |my )?clipboard)?$`, 'iu');
+const WHICH = new RegExp(`^(?:what(?:'s| is| was)|tell me|read(?: me)?) ${THING}(?: ${FROM} (.+?))?$`, 'iu');
+const NTH = new RegExp(`^(copy|read|what(?:'s| is| does))(?: out)?(?: me)? the (${Object.keys(COUNT).join('|')}|\\d{1,2}(?:st|nd|rd|th)) (paragraph|line|heading)(?: say)?(?: ${FROM} (.+?))?(?: (?:to|into) (?:the |my )?clipboard)?$`, 'iu');
+
+/** @returns { act: 'copy' | 'read' | 'say', pick, n, from } or null; without `from` it is about what was read just now */
+function part(text) {
+  const t = tidy(text);
+  let m = NTH.exec(t), got = null;
+  if (m) got = { act: /^copy/i.test(m[1]) ? 'copy' : 'read', pick: m[3].toLowerCase(), n: COUNT[m[2].toLowerCase()] || parseInt(m[2], 10), where: m[4] };
+  else {
+    for (const [re, act] of [[GET, 'copy'], [WHICH, 'say']]) {
+      if (!(m = re.exec(t))) continue;
+      const [what, where] = re === GET ? m.slice(2) : m.slice(1), pick = Object.keys(THINGS).find((k) => THINGS[k].test(what));
+      if (pick) got = { act: re === GET && /^read$/i.test(m[1]) ? 'say' : act, pick, where };
+      if (got) break;
+    }
+  }
+  if (!got || (got.pick === 'table' && got.act !== 'copy')) return null;
+  const { where, ...wish } = got;
+  if (!where || /^(?:it|that|there)$/i.test(where)) return !where && got.pick === 'date' && got.act === 'say' ? null : wish; // "what's the date?" is about today
+  const from = source(where, 'copy');
+  // A window holds more than what one sees of it, and its links lie behind the words: that is for whoever can ask the program.
+  if (['window', 'screen'].includes(from?.from) && !['phone', 'mail', 'iban'].includes(wish.pick)) return null;
+  // "The total on this page" may be on a website that is longer than what one sees; a receipt is there as a whole.
+  return from && !(from.from === 'this' && /^(?:page|document|statement|note|contract|lease)$/.test(from.what)) ? { ...wish, ...from } : null;
+}
+
 /** @returns { act: 'copy' | 'read' | 'say' | 'sum', lang, from, ... } or null */
 function understand(text) {
   const t = tidy(text);
@@ -66,4 +97,4 @@ function understand(text) {
   return { act: copies ? 'copy' : reads ? 'read' : act, ...(lang ? { lang: lang[2] } : {}), ...from };
 }
 
-module.exports = { understand };
+module.exports = { understand, part };

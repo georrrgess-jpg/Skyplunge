@@ -3,6 +3,8 @@
 // can be used has a number. Numbers stay with their things for as long as a job
 // goes on, also from one page of a shop to the next, so that after the first
 // look only the lines that are new have to be sent.
+const { unwrap } = require('./address');
+
 const LOOK = 5200; // characters of a page that are shown at first, about 1,300 tokens
 const LINE = 260; // of one paragraph; `read` gives all of it
 const MENU = 8; // links of a menu that are shown
@@ -70,7 +72,7 @@ function write(looks, numbers, tab) {
         const base = `${f}|${p.kind}|${p.label || p.name}|${p.href || above}`, times = (seen.get(base) || 0) + 1;
         seen.set(base, times);
         const n = numbers.of(tab, `${base}|${times}`);
-        numbers.things.set(n, { tab, frame, i: p.i, label: p.label || p.name || '', kind: p.kind, href: p.href });
+        numbers.things.set(n, { tab, frame, i: p.i, label: p.label || p.name || '', kind: p.kind, href: unwrap(p.href) });
         nums.push(n);
         return show(p, n);
       }).join('').replace(/\s+/g, ' ').replace(/(?: · )+$/, '').trim();

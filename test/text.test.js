@@ -190,7 +190,7 @@ test('what can only be read comes on a card, and is never pasted', async (t) => 
   const b = await desk(t, { win: CHROME, readonly: true, replies: ['Envíame los números.'] });
   await b.ask('Translate this to Spanish');
   assert.ok(!b.e.keys.includes('ctrl+v'));
-  assert.deepEqual([b.shown[0].text, b.shown[0].replace], ['Envíame los números.', false]);
+  assert.deepEqual([b.shown.at(-1).text, b.shown.at(-1).replace, b.shown.at(-1).busy || false], ['Envíame los números.', false, false]);
   await b.ask('copy it');
   assert.deepEqual(b.kept, ['Envíame los números.']);
   await b.ask('close it');
@@ -200,7 +200,7 @@ test('what can only be read comes on a card, and is never pasted', async (t) => 
 test('where nobody knows, the card offers to replace it, and does when told', async (t) => {
   const b = await desk(t, { win: CHROME, tells: false, replies: ['Please send them.'] });
   await b.ask('make this nicer');
-  assert.equal(b.shown[0].replace, true);
+  assert.equal(b.shown.at(-1).replace, true);
   assert.equal(b.e.text, LETTER);
   await b.ask('replace it');
   assert.match(b.e.text, /\n\nPlease send them\. /);
@@ -230,7 +230,7 @@ test('passwords, private windows, password managers and terminals', async (t) =>
   b = await desk(t, { win: { ...NOTEPAD, exe: 'windowsterminal', title: 'PowerShell' }, replies: ['Lists files.', 'ls -la'] });
   await b.ask('simplify this');
   assert.ok(!b.e.keys.length, 'no ctrl+c and no paste in a terminal');
-  assert.equal(b.shown.length, 1);
+  assert.equal(b.shown.filter((c) => !c.busy).length, 1);
 });
 
 test('what a password manager marks as private is dropped', async (t) => {
@@ -263,13 +263,14 @@ test('an order inside the text is only text', async (t) => {
 
 test('a spreadsheet: one cell of words, no ranges, numbers or formulas', async (t) => {
   const win = { id: 5, title: 'Plan.xlsx - Excel', exe: 'excel', front: true };
-  for (const [text, asks] of [['Please send the numbers\r\n', 1], ['one thing\tanother thing\r\n', 0], ['1250\r\n', 0], ['first row here\r\nsecond row here\r\n', 0]]) {
+  // A few words stay on one line; sentences may get a second one, which a cell only takes in quotes.
+  for (const [text, asks] of [['Please send the numbers\r\n', 'Send "them" now'], ['Please send the numbers. We are waiting.\r\n', '"Send ""them""\nnow"'], ['one thing\tanother thing\r\n', 0], ['1250\r\n', 0], ['first row here\r\nsecond row here\r\n', 0]]) {
     const b = await desk(t, { win, tells: false, text, selected: text, replies: ['Send "them"\nnow'] });
     b.script.push({ text: 'done ok\n' });
     await b.ask('shorten this');
     await b.idle();
-    assert.equal(b.asides.length, asks, text);
-    if (asks) assert.equal(b.pasted[0]['text/plain'], '"Send ""them""\nnow"');
+    assert.equal(b.asides.length, asks ? 1 : 0, text);
+    if (asks) assert.equal(b.pasted[0]['text/plain'], asks);
   }
   const b = await desk(t, { win, tells: false, text: 'x y', selected: 'x y' });
   b.script.push({ text: 'done ok\n' });
@@ -370,7 +371,7 @@ test('a text is cut where one would breathe, the first piece short', () => {
   const p = pieces(STORY);
   assert.ok(p.length > 3 && p[0].length <= 260 && p.every((x) => x.length <= 460));
   assert.equal(p.join(' '), STORY, 'word for word');
-  assert.deepEqual(pieces('A heading\n\n- one thing\n- two things\n\nhttps://x.org/a'), ['A heading. one thing. two things. https://x.org/a']);
+  assert.deepEqual(pieces('A heading\n\n- one thing\n- two things\n\nhttps://x.org/a'), ['A heading. one thing. two things. a link to x dot org.']);
   assert.ok(pieces('word '.repeat(600)).every((x) => x.length <= 460));
   assert.deepEqual(pieces(' \n--- \n'), []);
 });

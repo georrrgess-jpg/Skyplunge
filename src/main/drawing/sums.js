@@ -31,8 +31,8 @@ function sheet(scene, { own, before }, { w, h, top }) {
     const last = i === all.length - 1, tree = /\b(?:or|and)\b/.test(s) ? null : read(s, [], { free: true }), z = size, els = [], ink = last ? t.word(0) : t.ink;
     const paint = (e) => els.push(e.t === 'text' ? { ...e, fill: ink } : { ...e, stroke: ink }), word = (_, made) => made.forEach(paint);
     // "x = 2 or x = 3" stays a line of words.
-    const plain = tree ? null : wrap(s, { max: w - 180, size: z * 0.8, weight: 800, lines: 1 });
-    const b = tree ? setFormula(tree, z, word, paint) : { w: plain.w, up: plain.h / 2, down: plain.h / 2, put: () => words(plain, 0, 0, { a: 'start' }).forEach(paint) }, left = tree?.a && tree.op !== 'neg' ? setFormula(tree.a, z, () => {}, () => {}).w : widthOf(s.split(/[=≈<>≤≥]/)[0], z * 0.8, 800);
+    const plain = tree ? null : wrap(s, { max: w - 180, size: z * 0.8, weight: 680, lines: 1 });
+    const b = tree ? setFormula(tree, z, word, paint) : { w: plain.w, up: plain.h / 2, down: plain.h / 2, put: () => words(plain, 0, 0, { a: 'start' }).forEach(paint) }, left = tree?.a && tree.op !== 'neg' ? setFormula(tree.a, z, () => {}, () => {}).w : widthOf(s.split(/[=≈<>≤≥]/)[0], z * 0.8, 680);
     return { s, on, b, left, els };
   });
   const gap = 24, air = all.length > 1 ? 16 : 0, tall = (m) => m.reduce((a, r) => a + r.b.up + r.b.down + gap, air - gap), wide = (m) => Math.max(...m.map((r) => r.left)) + Math.max(...m.map((r) => r.b.w - r.left));

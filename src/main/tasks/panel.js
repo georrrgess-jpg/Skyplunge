@@ -3,6 +3,7 @@
 // and that it never takes the mouse or the keyboard unless the user reaches for it.
 const EventEmitter = require('events');
 const { grown } = require('../ease');
+const { letGo, onLeft } = require('../input/own');
 
 const WIDTH = 372, PAD = 24; // the window is a little larger than the panel, for its shadow
 const BAR_WINDOW = 620, BAR_HALF = 270, GAP = 16, EDGE = 12, TOP = 10;
@@ -72,7 +73,7 @@ class Panel extends EventEmitter {
       e.preventDefault(); // Alt+F4
       this.close();
     });
-    this.win.on('blur', () => this.type(false, { back: false }));
+    onLeft(this.win, () => this.type(false, { back: false }));
   }
 
   /** It grows with the words in it, see ease.js. */
@@ -217,8 +218,7 @@ class Panel extends EventEmitter {
       this.win.setFocusable(true);
       input.focusOwn(this.win);
     } else {
-      this.win.setFocusable(false);
-      if (back && this.before) input.focusWindow(this.before);
+      letGo(input, this.win, back ? this.before : null);
       this.before = null;
       this.send('typed');
     }

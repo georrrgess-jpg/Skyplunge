@@ -9,6 +9,7 @@ const { Thrift, LUNA, oneStep, leans } = require('./thrift');
 const { Pace, partsOf } = require('./pace');
 const { changes, cuts, enough, imageTokens, readOff } = require('./sight');
 const { Aborted, sleep } = require('./input');
+const { loading } = require('./loading');
 const { siteFor } = require('./local');
 const { toUrl, isBrowser, findWindow, pickTab, fits, ofSite } = require('./apps');
 const { appOf, pageTitle, demanding, advice } = require('./guides');
@@ -16,8 +17,8 @@ const { isPlace, openPlace } = require('./places');
 const { toRich, toCells } = require('./markup');
 const { keyFor } = require('./browsers');
 const { OPS, PACKS } = require('./ops');
-const { press, locate, isNumber } = require('./aim');
-const { aim } = require('./marksman');
+const { press, locate, isNumber, noted, stillThere, bring } = require('./aim');
+const { aim, hold } = require('./marksman');
 const { dismiss, isCloser, shutWindow } = require('./closing');
 const { toEditor } = require('./office/editor');
 const { Trail, Routines, placeOf } = require('./routines');
@@ -27,6 +28,10 @@ const { leftOut, startsElsewhere, unsaid } = require('./asked');
 const check = require('./check');
 const worded = require('./worded');
 const aftermath = require('./aftermath');
+const { again } = require('./again');
+const { saying } = require('./which');
+const { typeInto } = require('./typing');
+const { turn } = require('./wheel');
 const arriving = require('./downloads');
 const { Outside, tame, legible } = require('./outside');
 
@@ -69,12 +74,13 @@ const A_CLOCK = 60; // so few dots may be the clock beside the taskbar, or a bad
 /** Whether something has moved between two small pictures of the screen; so little that it may be a clock counts only inside `area`. */
 function moved(a, b, { bounds } = {}, area = null) {
   const share = difference(a, b);
-  if (share < SAME || !area || !bounds?.w || share * a.length >= A_CLOCK) return share >= SAME;
+  const wide = bounds?.width ?? bounds?.w, high = bounds?.height ?? bounds?.h;
+  if (share < SAME || !area || !wide || share * a.length >= A_CLOCK) return share >= SAME;
   const cols = 384, rows = a.length / cols; // whatever the shape of the screen, see look() in capture.js
   let n = 0;
   for (let i = 0; i < a.length; i++) {
     if (Math.abs(a[i] - b[i]) <= 9) continue;
-    const x = bounds.x + (((i % cols) + 0.5) * bounds.w) / cols, y = bounds.y + ((Math.floor(i / cols) + 0.5) * bounds.h) / rows;
+    const x = bounds.x + (((i % cols) + 0.5) * wide) / cols, y = bounds.y + ((Math.floor(i / cols) + 0.5) * high) / rows;
     if (x >= area.x && y >= area.y && x < area.x + area.w && y < area.y + area.h) n++;
   }
   return n / a.length >= SAME;
@@ -88,8 +94,14 @@ const leavesNoTrace = (cmd) => ['type', 'read', 'cell'].includes(cmd.op) || (cmd
 const SILENT = /\b(?:copy|copied|mute|unmute|volume|refresh|reload|sync|play|pause|next|previous|skip|like|download|empty|blank|background|outside|canvas|desktop)\b/i;
 const SHOWS = /^(?:enter|space|delete|backspace|(?:ctrl\+)(?:enter|v|n|p|t|w|z|y)|f2)$/;
 const shows = (cmd) => (cmd.op === 'key' ? cmd.combos.every((c) => SHOWS.test(c.join('+'))) : ['click', 'double', 'press'].includes(cmd.op) && !SILENT.test(cmd.label || cmd.names?.join(' ') || ''));
+// The same for a page that is on its way: there "Next" is no song.
+const brings = (cmd) => shows(cmd) || (['click', 'double', 'press'].includes(cmd.op) && /^(?:next|previous|refresh|reload)\b/i.test(cmd.label || cmd.names?.[0] || ''));
 const WRITING = new Set(['word', 'excel', 'powerpoint', 'lowriter', 'localc', 'gdocs', 'gsheets', 'gslides', 'notepad', 'vscode', 'visualstudio', 'jetbrains', 'notion']); // here saving and a new line show next to nothing
 const SOON_MS = 200, ANSWER_MS = 500, EFFECT_MS = 1100; // so long after a click there would be something to see
+const PAGE_MS = 2500, BARE_MS = 1000; // a page that has no title yet is waited for so long, and only so long while nothing at all moves
+// What a browser has for a title as long as the page has not come: nothing, or the address. And right after it was opened, that of an empty tab.
+const UNTITLED = /^(?:|untitled|about:blank|loading\W*)$|^(?:https?:\/\/)?[\w-]+(?:\.[\w-]+)+(?:[/?#:]\S*)?$/i;
+const NEW_TAB = /^(?:new (?:tab|inprivate tab|incognito tab|private tab)|neuer tab|nouvel onglet|nueva pestaña|nuova scheda|nieuw tabblad|nova guia)$/i;
 const picture = (url) => ({ type: 'input_image', image_url: url, detail: 'original' });
 const BUTTON = { click: 'left', double: 'left', right: 'right', middle: 'middle' };
 const SUM_UP = 'You will not see the screens so far again. Begin with `note`: which items are done, which one is next, and what else you still need from them.';
@@ -246,9 +258,9 @@ class Batch {
   }
 
   /** Resolves when the next line turns out to wait for the screen itself, so that waiting here would only cost time. */
-  nextWaits() {
+  nextWaits(ways = /^\s*(?:expect|until)\s/i) {
     return new Promise((resolve) => {
-      this.arrived = () => /^\s*(?:expect|until)\s/i.test(this.upcoming() || '') && resolve();
+      this.arrived = () => ways.test(this.upcoming() || '') && resolve();
       this.arrived();
     });
   }
@@ -345,7 +357,7 @@ class Batch {
           return true; // the stop came just after it; what follows sees the signal
         }
         // A box that came up, or a page that was still on its way: worth another try before the model is asked.
-        if (!again && !this.signal.aborted && e.missing && (await this.agent.secondChance(this, e))) continue;
+        if (!again && !this.signal.aborted && e.missing && (await this.agent.secondChance(this, e, cmd))) continue;
         this.fail(e, cmd, line, app);
         return false;
       }
@@ -421,6 +433,11 @@ class Agent extends EventEmitter {
     this.uia.changed = () => this.input.injectedAt || 0; // what was read from the screen before that is out of date
     this.input.on('user', () => {
       if (this.running && !this.watching && !this.approval) this.emit('state', 'yielding');
+    });
+    this.spots = []; // where he clicked last, and before that
+    this.input.on('click', (at) => {
+      this.screen.mark?.(at); // the pointer took a while to get there
+      this.spots = [at, ...this.spots.slice(0, 1)];
     });
   }
 
@@ -619,9 +636,18 @@ class Agent extends EventEmitter {
   }
 
   /** Before a step that found nothing is given up: something may be in the way, or still be on its way. @returns true when it is worth another try */
-  async secondChance(batch, e) {
+  async secondChance(batch, e, cmd) {
     const { signal } = batch;
     if (await clearTheWay(this, batch)) return true;
+    if (await this.coming(batch)) {
+      await this.settle({ quiet: 110, max: 1100 }, signal);
+      return !signal.aborted;
+    }
+    // What is not there may be missing because the press before it did nothing.
+    if (await again(this, batch, { since: 1, here: true, opens: ['expect', 'until'].includes(cmd?.op) })) {
+      await this.settle({ quiet: 150, max: 1200, expectChange: true }, signal);
+      return !signal.aborted;
+    }
     if (e.waited) return false;
     const before = await this.glimpse();
     await this.settle({ quiet: 250, max: LATE_MS, idle: 200 }, signal);
@@ -630,8 +656,8 @@ class Agent extends EventEmitter {
   }
 
   /** The small grey copy of the screen as it is now, if there is one. */
-  async glimpse() {
-    return this.screen.look ? this.screen.look() : (await this.screen.grab()).look;
+  async glimpse(how) {
+    return this.screen.look ? this.screen.look(how) : (await this.screen.grab()).look;
   }
 
   /** Keeps in mind what did not work in a program, and what did after that. See lessons.js. */
@@ -688,7 +714,65 @@ class Agent extends EventEmitter {
   calm(batch) {
     if (!batch.touched || batch.settled || batch.signal.aborted || batch.outcome) return;
     const calming = (batch.calming = { moves: batch.moves });
-    calming.done = this.settle({ quiet: 110, max: 1100, ready: true }, batch.signal).then(() => (calming.at = Date.now()));
+    calming.done = this.settle({ quiet: 110, max: 1100, ready: true }, batch.signal).then(() => this.arrives(batch)).then(() => (calming.at = Date.now()));
+  }
+
+  /**
+   * It is quiet, but is what he did there to be seen? A page takes a while to answer, and until then the old one stands
+   * still. To ask the model with that costs a whole turn, and it takes the button for a dead one.
+   */
+  async arrives(batch) {
+    const { signal, moves } = batch, over = () => signal.aborted || batch.moves !== moves || !!batch.outcome;
+    let late = false;
+    if (batch.awaits && !batch.proof && !batch.opened && this.screen.look && !over()) {
+      late = !(await this.stirs(batch, over, 0, { calm: true })); // a film beside it is no answer
+      if (late && !(await this.stirs(batch, over, EFFECT_MS, { calm: true }))) return;
+      if (!over() && (await this.fetches(batch, over))) late = true;
+    }
+    // One that stood there before, such as "report.pdf", is really called that.
+    const coming = () => {
+      const w = this.front(), title = w && isBrowser(w) && this.input.foregroundTitle() !== batch.title ? pageTitle(w.title) : null;
+      return title !== null && (UNTITLED.test(title) || (!!batch.opened && NEW_TAB.test(title)));
+    };
+    const go = /^\s*(?:expect|until|done|say|open)\b/i; // what does not need to see the page
+    if (!over() && coming()) {
+      late = true;
+      const titled = (async () => {
+        for (const end = Date.now() + PAGE_MS; coming() && Date.now() < end && !over(); ) await sleep(30);
+      })();
+      await Promise.race([titled, this.settle({ quiet: BARE_MS, idle: BARE_MS, max: PAGE_MS }, signal), batch.nextWaits(go)]);
+    }
+    // It has a name by now, and many a page is empty for a good while after that.
+    if (batch.opened && (await this.fetches(batch, () => over() || go.test(batch.upcoming() || ''), true))) late = true;
+    if (late && !over()) await this.settle({ quiet: 110, max: 1100, ready: true }, signal);
+  }
+
+  /** Waits as long as a browser fetches the page that he went to. @param anew it is in a tab of its own, empty at first  @param was how it looked before that  @returns whether it did */
+  async fetches({ shot }, over, anew = false, was = shot.plain) {
+    const w = this.front(), area = w && isBrowser(w) && this.input.area?.(w.id), box = this.filled && Date.now() - this.filled.at < 5000 ? this.filled : null;
+    if (!area || !shot.plain || !shot.bounds?.width || over()) return false;
+    // What he has typed is no page either.
+    const spots = [...this.spots, ...(box ? Array.from({ length: Math.ceil(box.w / 200) }, (_, i) => ({ x: box.x - box.w / 2 + 100 + i * 200, y: box.y })) : [])];
+    return loading({ was: anew ? null : was, area, over, bounds: shot.bounds, scale: this.input.windowInfo?.(w.id)?.scale || 1, spots, look: () => this.glimpse({ calm: true }).catch(() => null) });
+  }
+
+  /** Whether the page that his last press asked for is still on its way: whoever presses again then asks for it twice. It is waited for. */
+  async coming(batch) {
+    const { pressed: p } = this, before = p?.look && Date.now() - p.at < 12e3 ? await p.look : null;
+    return !!before && this.fetches(batch, () => batch.signal.aborted, false, before.seen);
+  }
+
+  /** Whether anything has moved since the model's picture was taken. Nothing to compare with counts as yes. @param within so many ms after the last click */
+  async stirs(batch, over, within, how) {
+    const { shot } = batch, was = shot.plain || shot.look; // made the same way as what it is compared with
+    if (!was) return true;
+    for (;;) {
+      if (this.input.foregroundTitle() !== batch.title) return true;
+      const now = await this.glimpse(how).catch(() => null);
+      if (over() || !now || moved(was, now, shot, this.input.area?.(this.input.foreground()))) return true;
+      if (Date.now() - this.actedAt >= within) return false;
+      await sleep(40);
+    }
   }
 
   /** The window in front. */
@@ -705,6 +789,12 @@ class Agent extends EventEmitter {
     if (!w || (this.warmed?.id === w.id && Date.now() - this.warmed.at < 20000)) return;
     this.warmed = { id: w.id, at: Date.now() };
     Promise.resolve(this.uia.outline?.(w.id)).catch(() => {});
+  }
+
+  /** Their words are over and will be there in a moment: the picture and the tabs that go with them, in case the model is asked. */
+  nearly() {
+    this.screen.prepare?.();
+    this.lookAtTabs();
   }
 
   lookAtTabs() {
@@ -1151,6 +1241,7 @@ class Agent extends EventEmitter {
         request = this.body({ texts, shot, view, choice, effort });
         const sent = Date.now();
         let first = 0;
+        this.screen.watch?.(); // while he thinks nobody does anything
         response = await this.socket.create(request, {
           onDelta: (kind, delta) => {
             first ||= Date.now();
@@ -1256,7 +1347,7 @@ class Agent extends EventEmitter {
       const early = calming?.moves === batch.moves;
       if (early) await calming.done;
       // It came to rest a while ago. The next picture tells whether anything has moved since, see still().
-      if (!early) await this.settle({ quiet: 110, max: 1100, ready: true }, signal);
+      if (!early) await this.settle({ quiet: 110, max: 1100, ready: true }, signal).then(() => this.arrives(batch));
       else if (Date.now() - calming.at > 60) this.rested = true;
     }
     return false;
@@ -1343,6 +1434,7 @@ class Agent extends EventEmitter {
       if (!later) await this.guard(cmd, at, signal);
       this.before = input.foregroundTitle(); // to tell the next screen from this one
       this.actedAt = Date.now();
+      if (cmd.op !== 'move') this.screen.mark?.();
       if (cmd.op !== 'move') {
         batch.touched = true;
         batch.settled = false;
@@ -1350,6 +1442,7 @@ class Agent extends EventEmitter {
         if (!leavesNoTrace(cmd)) batch.acts.push(cmd.op);
         const box = !/\s[-–—]\s/.test(this.front()?.title || ''); // the "Save As" of a program is no document
         const writing = cmd.op !== 'scroll' && !box && WRITING.has(appOf(this.front())), typing = writing && ['key', 'type'].includes(cmd.op);
+        batch.awaits = (brings(cmd) || (cmd.op === 'type' && /\n$/.test(cmd.text))) && !writing; // an address or a search, with Enter
         if (!shows(cmd) || typing || (writing && /^save\b/i.test(cmd.label || cmd.names?.[0] || ''))) batch.unseen = true;
         if (cmd.op !== 'scroll') batch.committed = !typing && aftermath.commits(cmd); // a new line in a letter is no order
         if (batch.committed && this.screen.look) batch.before = { title: input.foregroundTitle(), look: this.glimpse().catch(() => null) };
@@ -1367,17 +1460,29 @@ class Agent extends EventEmitter {
       case 'double':
       case 'right':
       case 'middle': {
-        const p = at(cmd.x, cmd.y);
-        const { thing, to = p, window } = cmd.op === 'click' || cmd.op === 'double' ? await this.approach(cmd, p, signal) : {};
-        if (window) {
-          this.granted = false;
-          batch.notes.push((await shutWindow(this, window, signal)).note);
+        const p = at(cmd.x, cmd.y), button = { button: BUTTON[cmd.op], count: cmd.op === 'double' ? 2 : 1, mods: cmd.mods, signal };
+        for (let again = false; ; again = true) {
+          const { thing, to = p, window, asked } = cmd.op !== 'middle' ? await this.approach(cmd, p, signal, again) : {};
+          if (window) {
+            this.granted = false;
+            batch.notes.push((await shutWindow(this, window, signal)).note);
+            break;
+          }
+          const { hit } = to;
+          this.pressed = null;
+          if (hit && !cmd.mods?.length) noted(this, hit, 'mouse', { spot: to, how: cmd.op, asked });
+          try {
+            await input.click(to.x, to.y, { ...button, sure: hit && !again ? () => stillThere(this, hit, to) : undefined });
+          } catch (e) {
+            if (!e.moved) throw e;
+            this.uia.seen = null; // it went elsewhere while the pointer was on its way
+            continue;
+          }
+          if (Math.hypot(to.x - p.x, to.y - p.y) > 12 && to.moved) batch.notes.push(`${cmd.x},${cmd.y} was beside “${short(to.name || cmd.label, 40)}”${to.mark ? ` ${to.mark}` : ''}, so that was clicked.`);
+          this.granted = false; // one approval covers one step
+          this.touchdown(to, thing);
           break;
         }
-        if (Math.hypot(to.x - p.x, to.y - p.y) > 12 && to.moved) batch.notes.push(`${cmd.x},${cmd.y} was beside “${short(to.name || cmd.label, 40)}”, so that was clicked.`);
-        await input.click(to.x, to.y, { button: BUTTON[cmd.op], count: cmd.op === 'double' ? 2 : 1, mods: cmd.mods, signal });
-        this.granted = false; // one approval covers one step
-        this.touchdown(to, thing);
         break;
       }
       case 'press':
@@ -1407,18 +1512,22 @@ class Agent extends EventEmitter {
         break;
       }
       case 'drag': {
-        const a = at(cmd.x, cmd.y), b = at(cmd.x2, cmd.y2);
+        const b = at(cmd.x2, cmd.y2), a = await hold(this, at(cmd.x, cmd.y));
         await input.drag(a.x, a.y, b.x, b.y, signal);
         break;
       }
       case 'scroll': {
+        if (cmd.to) {
+          batch.notes.push(await bring(this, cmd.to, signal));
+          break;
+        }
         // Without a place it is the middle of the window in front.
         const w = cmd.x === null && input.area?.(input.foreground()), p = w ? { x: w.x + w.w / 2, y: w.y + w.h / 2 } : at(cmd.x ?? shot.w / 2, cmd.y ?? shot.h / 2);
-        await input.scroll(p.x, p.y, cmd.amount, cmd.horizontal, signal);
+        await turn(this, p, cmd, { signal, notes: batch.notes, shot });
         break;
       }
       case 'type':
-        await input.type(cmd.text, signal);
+        await typeInto(this, cmd.text, { signal, notes: batch.notes, shot });
         if (/\n/.test(cmd.text)) this.granted = false;
         if (/\S/.test(cmd.text)) this.lastTyped = cmd.text.trim();
         this.typed = /\n$/.test(cmd.text) ? '' : this.typed + cmd.text;
@@ -1446,11 +1555,11 @@ class Agent extends EventEmitter {
         break;
       case 'open':
         if (!toUrl(cmd.target.split(/\s/)[0]) && !isPlace(cmd.target)) batch.starting = { title: input.foregroundTitle(), at: Date.now() };
-        await this.open(cmd.target, null, signal);
+        await this.openedAnew(cmd.target, () => this.open(cmd.target, null, signal));
         batch.opened = true;
         batch.settled = true; // the wait below is enough
         // Anything after this in the same reply needs the new window, unless it waits for that itself.
-        await Promise.race([this.settle({ quiet: 160, max: 3500, expectChange: true, ready: true }, signal), batch.nextWaits()]);
+        await Promise.race([this.settle({ quiet: 160, max: 3500, expectChange: true, ready: true }, signal).then(() => this.arrives(batch)), batch.nextWaits()]);
         break;
       case 'focus': {
         const q = cmd.target.toLowerCase(), list = input.listWindows();
@@ -1649,16 +1758,20 @@ class Agent extends EventEmitter {
    * success. It takes no time when something has changed already, and is said once in a job, as there are silent buttons.
    */
   async tookEffect(batch, signal) {
-    const { shot } = batch, was = shot.plain || shot.look; // made the same way as what it is compared with
-    if (this.doubted || this.refused || !this.screen.look || !was || !batch.acts.length || batch.unseen || batch.proof || batch.opened) return;
-    const title = batch.title, front = () => this.input.foregroundTitle();
-    for (;;) {
-      if (front() !== title) return;
-      const now = await this.glimpse().catch(() => null);
+    if (this.doubted || this.refused || !this.screen.look || !batch.acts.length || batch.unseen || batch.proof || batch.opened) return;
+    const there = async (ms) => {
+      const yes = await this.stirs(batch, () => signal.aborted, ms);
       if (signal.aborted) throw new Aborted();
-      if (!now || moved(was, now, shot, this.input.area?.(this.input.foreground()))) return;
-      if (Date.now() - this.actedAt >= EFFECT_MS) break;
-      await sleep(40);
+      return yes;
+    };
+    for (;;) {
+      if (await there(EFFECT_MS)) return;
+      if (await this.coming(batch)) {
+        if (await there(0)) return;
+        break; // it is still on its way
+      }
+      if (!(await again(this, batch, { here: true }))) break;
+      this.actedAt = Date.now();
     }
     this.doubted = true;
     throw Object.assign(new Error('Not said to the user yet: nothing on the screen has changed since. If what they wanted is there to see, repeat the done.'), { pushedBack: true });
@@ -1718,6 +1831,7 @@ class Agent extends EventEmitter {
   /** Remembers where a click went. @param thing what is there, or a promise of it */
   touchdown(p, thing) {
     this.landing = { at: Date.now(), x: p?.x, y: p?.y, thing };
+    this.clicked = { at: Date.now(), x: p?.x, y: p?.y, typed: this.typed };
   }
 
   /** Waits until the last click has moved the keyboard to where it went. */
@@ -1736,21 +1850,31 @@ class Agent extends EventEmitter {
     }
   }
 
-  /** Moves the pointer while checking what is under the target, so that the check costs no time. `to` is where the click really has to go. */
-  async approach(cmd, p, signal) {
+  /**
+   * Moves the pointer while checking what is under the target, so that the check costs no time. `to` is where the click really has to go.
+   * @param again the same click once more, as the thing has moved: what was agreed to still holds
+   */
+  async approach(cmd, p, signal, again = false) {
     const thing = this.uia.at?.(p.x, p.y), first = { ...cmd };
     const [to, asked] = await Promise.all([aim(this, cmd, p), this.risk(first, () => p).catch((e) => e), this.input.glide(p.x, p.y, signal)]);
     const window = to.window && this.input.listWindows().find((w) => String(w.id) === String(to.window));
+    const permit = async (question) => {
+      const known = again && question === this.agreed;
+      this.agreed = question;
+      if (!known) await this.permit(question, signal);
+    };
     if (!window && !to.moved) {
       if (asked instanceof Error) throw asked;
       cmd.name = first.name;
-      await this.permit(asked, signal);
-      return { thing, to };
+      await permit(asked);
+      return { thing, to, asked: !!asked };
     }
     // It is about another thing after all, so that is the one to ask about.
-    await this.permit(await this.risk(cmd, () => to, window ? 'Close' : null), signal);
+    let question = await this.risk(cmd, () => to, window ? 'Close' : null);
+    if (!this.batch?.going) question = saying(question, to.mark);
+    await permit(question);
     if (window) cmd.name = ''; // "press Close" would not be the same thing another time
-    return { thing: this.uia.at?.(to.x, to.y), to, window };
+    return { thing: this.uia.at?.(to.x, to.y), to, window, asked: !!question };
   }
 
   /** Closes a window and sees to it that it is gone. @returns { gone, name, asks, note } */
@@ -1903,6 +2027,14 @@ class Agent extends EventEmitter {
     const by = keyFor(app.name) && (await this.browsers?.launch(this.browsers.meant?.(app.name) ?? app.name).catch(() => null));
     if (by) return this.raise(by, signal);
     await this.apps.launch(app);
+  }
+
+  /** A browser that has come to the front still shows the page from before for a moment, and that is not the one to wait for. */
+  async openedAnew(target, open) {
+    const was = toUrl(target.split(/\s/)[0]) ? new Map(this.input.listWindows().map((w) => [String(w.id), w.title])) : null;
+    await open();
+    const now = was && this.front();
+    if (now && was.get(String(now.id)) === now.title) this.screen.mark?.();
   }
 
   /** Windows may open a browser behind what is in front. Wait for its window and bring it forward. */

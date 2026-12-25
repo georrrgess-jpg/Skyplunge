@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { app } = require('electron');
 const { start, scripted } = require('./web-world');
+const rough = require('./rough-web');
 
 const out = process.env.WEB_OUT, only = process.env.WEB_ONLY || '';
 app.setPath('userData', path.join(out, 'user'));
@@ -14,9 +15,9 @@ app.on('window-all-closed', () => {});
 app.whenReady().then(async () => {
   const { Browser } = require('../src/main/web/browser');
   const { Helper } = require('../src/main/web/helper');
-  const web = await start();
+  const web = await start(), bad = await rough.start();
   const answers = { download: true }, questions = [], saved = [], checks = [];
-  const browser = new Browser({ ask: async (q) => (questions.push(q), answers.download), downloads: () => path.join(out, 'downloads'), allow: web.allow, workArea: () => ({ x: 0, y: 0, width: 1920, height: 1080 }), onSaved: (s) => saved.push(s) });
+  const browser = new Browser({ ask: async (q) => (questions.push(q), answers.download), downloads: () => path.join(out, 'downloads'), allow: [...web.allow, ...bad.allow], workArea: () => ({ x: 0, y: 0, width: 1920, height: 1080 }), onSaved: (s) => saved.push(s) });
   fs.mkdirSync(path.join(out, 'downloads'), { recursive: true });
   const at = (p) => web.origin + p;
   /** One job. @returns what came of it, with the requests that were made */
@@ -31,6 +32,7 @@ app.whenReady().then(async () => {
     }
   }
   require('./web-checks')({ check: (name, fn) => checks.push({ name, fn }), assert, web, browser, job, at, answers, questions, saved, out });
+  require('./web-rough-checks')({ check: (name, fn) => checks.push({ name, fn }), assert, web: bad, browser, Helper });
   for (const { name, fn } of checks.filter((c) => c.name.includes(only))) {
     const began = Date.now();
     let problem = '', timer;
@@ -45,5 +47,6 @@ app.whenReady().then(async () => {
   }
   browser.close();
   web.close();
+  bad.close();
   app.exit(0);
 });

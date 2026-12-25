@@ -19,15 +19,32 @@ function item(app, id) {
   }
 }
 
-function write(m, { to, subject, html }) {
+const wordsOf = (html) => html.replace(/<style[\s\S]*?<\/style>|<[^>]*>/gi, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+const SPEAKS_OF_FILES = /\b(?:attach(?:ed|ments?|ing)|enclosed|im anhang|angehängt|anbei|ci-joint|pièce jointe|adjunt[oa]s?)\b/i, GAP = /\[[^\]\n]{2,40}\]|\bX{3,}\b|_{4,}/g;
+/** What somebody would be sorry about after sending. @param files how many files are with it */
+function missing({ to, subject, text, files }) {
+  const gaps = [...new Set(text.match(GAP) || [])];
+  return [!to && 'nobody is in To', !subject && 'it has no subject', !files && SPEAKS_OF_FILES.test(text) && 'the text speaks of an attachment, but nothing is attached', gaps.length && `still to fill in: ${gaps.slice(0, 4).join(', ')}`].filter(Boolean);
+}
+
+function write(m, { to, subject, html, files = [] }) {
   if (to) m.set('To', to);
   if (subject) m.set('Subject', subject);
-  const under = m.get('HTMLBody') || '';
+  // With its window, which stays out of sight, a new mail gets the signature that is set in Outlook.
+  const bare = wordsOf(m.get('HTMLBody') || '');
+  try {
+    m.get('GetInspector');
+  } catch (e) {
+    if (e.code !== 'unknown' && e.code !== 'failed') throw e;
+  }
+  const under = m.get('HTMLBody') || '', signed = wordsOf(under).length > bare.length;
+  for (const f of files) m.get('Attachments').get('Add', f);
   // In an answer the mail that it answers stays below.
   m.set('HTMLBody', /<body[^>]*>/i.test(under) ? under.replace(/<body[^>]*>/i, (b) => b + html) : html + under);
   const unknown = m.get('Recipients.Count') && !m.get('Recipients').get('ResolveAll');
   m.get('Save');
-  return { ...about(m), unknown: !!unknown };
+  const told = about(m);
+  return { ...told, unknown: !!unknown, signed, files: files.map((f) => f.split(/[\\/]/).pop()), missing: missing({ ...told, text: wordsOf(html), files: files.length }) };
 }
 
 const JOBS = {
@@ -49,14 +66,16 @@ const JOBS = {
   },
 
   /** @param show also opens it, which takes the front */
-  draft({ app }, { show, ...mail }) {
+  draft({ app }, { show, instead, ...mail }) {
     const m = app.get('CreateItem', MAIL), made = write(m, mail);
+    if (instead) thrown(app, instead); // the same one, written better
     if (show) m.get('Display', false);
     return { ...made, undo: { kind: 'draft', id: made.id, changed: m.get('LastModificationTime')?.date } };
   },
 
-  reply({ app }, { id, all, show, html }) {
-    const m = (id ? item(app, id) : open(app)).get(all ? 'ReplyAll' : 'Reply'), made = write(m, { html });
+  reply({ app }, { id, all, show, html, files, instead }) {
+    const m = (id ? item(app, id) : open(app)).get(all ? 'ReplyAll' : 'Reply'), made = write(m, { html, files });
+    if (instead) thrown(app, instead);
     if (show) m.get('Display', false);
     return { ...made, undo: { kind: 'draft', id: made.id, changed: m.get('LastModificationTime')?.date } };
   },
@@ -95,12 +114,28 @@ const JOBS = {
 
   undo({ app }, { step, redo }) {
     if (redo) throw new ComError('nothing', 'that can’t be brought back');
-    const m = item(app, step.id);
+    let m;
+    try {
+      m = item(app, step.id);
+    } catch (e) {
+      if (e.code === 'nothing') return { done: true }; // thrown away already, by them or for a better one
+      throw e;
+    }
     if (m.get('LastModificationTime')?.date !== step.changed) throw new ComError('nothing', `“${m.get('Subject')}” has been changed or sent since, so I left it`);
     m.get('Delete');
     return { done: true };
   },
 };
+
+/** An earlier draft of Bob's own, unless somebody has worked on it since. */
+function thrown(app, { id, changed }) {
+  try {
+    const m = item(app, id);
+    if (!m.get('Sent') && m.get('LastModificationTime')?.date === changed) m.get('Delete');
+  } catch (e) {
+    if (e.code !== 'nothing' && e.code !== 'failed') throw e;
+  }
+}
 
 /** The mail that is open in a window of its own, or the one that is selected. */
 function open(app) {

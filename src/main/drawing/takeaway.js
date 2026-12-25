@@ -11,7 +11,9 @@ const read = (...p) => fs.readFileSync(path.join(SRC, ...p), 'utf8');
 const safe = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 /** For inside a script element: nothing in it can end the element. */
 const json = (v) => JSON.stringify(v).replace(/[<>&\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
-const face = (font) => (font ? `@font-face{font-family:Nunito;src:url(data:font/woff2;base64,${font}) format('woff2');font-weight:200 1000}` : '');
+const MORE = 'U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+1E00-1E9F,U+1EF2-1EFF,U+20A0-20AB,U+20AD-20C0,U+2C60-2C7F,U+A720-A7FF';
+/** @param font a woff2 in base64, or two: the second has the rarer letters */
+const face = (font) => [].concat(font || []).map((data, i) => `@font-face{font-family:Onest;src:url(data:font/woff2;base64,${data}) format('woff2');font-weight:100 900${i ? `;unicode-range:${MORE}` : ''}}`).join('');
 const hashOf = (s) => `'sha256-${crypto.createHash('sha256').update(s).digest('base64')}'`;
 
 /** The same code that plays it on the board, without its imports. */
@@ -30,12 +32,12 @@ return { story: need('./story').exports, index: need('./index').exports }; })();
 }
 
 /**
- * @param board { title, talks, pages: [{ scene, svg, text, marks, title }], source, dark, accent }
- * @param font a woff2 in base64  @returns the page as a string
+ * @param board { title, talks, pages: [{ scene, svg, text, marks, cues, title }], source, dark, accent }
+ * @param font see face()  @returns the page as a string
  */
 function webPage({ title, talks, pages, source, dark, accent }, font) {
   const live = pages.some((p) => p.scene?.items?.some((it) => it.knob)); // only then is it worth the size
-  const data = { talks: !!talks, dark: !!dark, accent, source: live ? source : '', pages: pages.map(({ scene, text, marks, title: t }) => ({ scene, text, marks, title: t })) };
+  const data = { talks: !!talks, dark: !!dark, accent, source: live ? source : '', pages: pages.map(({ scene, text, marks, cues, title: t }) => ({ scene, text, marks, cues, title: t })) };
   const alone = (s) => s.replaceAll('Drag a handle, or say a value.', 'Drag a handle.'); // Bob is not there to hear it
   const code = `${live ? `${alone(drawer())}\n` : ''}${player()}`.replace(/<\/(script)/gi, '<\\/$1').replace(/<!--/g, '<\\!--');
   const style = `${face(font)}\n${read('renderer', 'canvas-more.css')}\n${read('renderer', 'canvas-page.css')}`;
@@ -62,10 +64,10 @@ ${code}
 /** For the printer: one picture on each page, with what is said under it. The drawings are made by us, so they go in as they are. */
 function printPage({ title, pages }, font) {
   return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:"><title>${safe(title)}</title><style>${face(font)}
-@page{margin:0}*{margin:0;box-sizing:border-box}body{font-family:Nunito,'Segoe UI',sans-serif;color:#1c1d26;print-color-adjust:exact}
+@page{margin:0}*{margin:0;box-sizing:border-box}body{font-family:Onest,'Segoe UI',sans-serif;color:#1c1d26;print-color-adjust:exact}
 section{width:100vw;height:100vh;padding:34px 40px 30px;display:flex;flex-direction:column;justify-content:center;gap:18px;break-after:page;overflow:hidden}section:last-child{break-after:auto}
-svg{flex:0 1 auto;min-height:0;width:100%;max-height:100%}p{flex:none;font-size:17px;line-height:1.45;font-weight:600;text-align:center;max-width:46em;margin:0 auto}small{flex:none;text-align:center;font-size:11px;color:#777a88}
+svg{flex:0 1 auto;min-height:0;width:100%;max-height:100%}p{flex:none;font-size:17px;line-height:1.45;font-weight:520;text-align:center;max-width:46em;margin:0 auto}small{flex:none;text-align:center;font-size:11px;color:#777a88}
 </style></head><body>${pages.map((p, i) => `<section>${p.svg}${p.text ? `<p>${safe(p.text)}</p><small>${safe(title)} · ${i + 1} of ${pages.length}</small>` : ''}</section>`).join('')}</body></html>`;
 }
 
-module.exports = { webPage, printPage };
+module.exports = { webPage, printPage, face };

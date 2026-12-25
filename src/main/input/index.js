@@ -16,6 +16,14 @@ class Aborted extends Error {
   }
 }
 
+/** Said to the model, and through it to the user. */
+class OutOfReach extends Error {
+  constructor(title) {
+    super(`“${String(title || 'That window').replace(/\s+/g, ' ').slice(0, 60)}” runs as administrator, so Windows keeps Bob’s mouse and keyboard out of it, and nothing has happened. Don’t try again: ask the user to do this step themselves`);
+    this.name = 'OutOfReach';
+  }
+}
+
 class Input extends EventEmitter {
   constructor() {
     super();
@@ -88,6 +96,19 @@ class Input extends EventEmitter {
     this.injectedAt = Date.now();
   }
 
+  /** Windows drops what goes to a window that runs as administrator, and says nothing. So he does. @returns its name, or '' */
+  blocked(id = this.foreground()) {
+    try {
+      return backend.outOfReach?.(id) ? backend.titleOf(id) || 'That window' : '';
+    } catch {
+      return '';
+    }
+  }
+  reach(id) {
+    const title = this.blocked(id);
+    if (title) throw new OutOfReach(title);
+  }
+
   // --- actions ------------------------------------------------------------
   async glide(x, y, signal) {
     return this.share ? this.share.during(() => this.glideNow(x, y, signal), signal, { stay: true }) : this.glideNow(x, y, signal);
@@ -143,13 +164,16 @@ class Input extends EventEmitter {
     this.mark();
   }
 
-  async click(x, y, { button = 'left', count = 1, mods = [], signal } = {}) {
-    return this.share ? this.share.during(() => this.clickNow(x, y, { button, count, mods, signal }), signal) : this.clickNow(x, y, { button, count, mods, signal });
+  /** @param sure asked when the pointer is there and nothing is pressed yet; it throws when that is no longer the place */
+  async click(x, y, { button = 'left', count = 1, mods = [], signal, sure } = {}) {
+    return this.share ? this.share.during(() => this.clickNow(x, y, { button, count, mods, signal, sure }), signal) : this.clickNow(x, y, { button, count, mods, signal, sure });
   }
-  async clickNow(x, y, { button = 'left', count = 1, mods = [], signal } = {}) {
+  async clickNow(x, y, { button = 'left', count = 1, mods = [], signal, sure } = {}) {
     await this.glide(x, y, signal);
+    await sure?.();
     await this.onSpot(x, y);
     if (signal?.aborted) throw new Aborted();
+    this.reach(this.windowAt(x, y));
     this.emit('click', { x, y, button, count });
     await this.withMods(mods, async () => {
       for (let i = 0; i < count; i++) {
@@ -258,6 +282,7 @@ class Input extends EventEmitter {
     if (await this.desk?.(keys)) return; // a window to another monitor, see parts/desk.js
     if (keys.length === 2 && keys[0] === 'win' && (await this.place(keys[1]))) return;
     if (this.share) await this.share.sure(signal);
+    this.reach();
     const mods = keys.slice(0, -1);
     const main = keys[keys.length - 1];
     await this.withMods(mods, async () => {
@@ -265,6 +290,21 @@ class Input extends EventEmitter {
       await sleep(14);
       this.press(main, false);
     });
+    await sleep(10);
+  }
+
+  /** The same key many times in a row, as when it is held down. */
+  async taps(key, times, signal) {
+    return this.share ? this.share.during(() => this.tapsNow(key, times, signal), signal) : this.tapsNow(key, times, signal);
+  }
+  async tapsNow(key, times, signal) {
+    for (let i = 0; i < times; i++) {
+      if (signal?.aborted) throw new Aborted();
+      if (this.share && i % 12 === 0) await this.share.sure(signal);
+      this.press(key, true);
+      this.press(key, false);
+      if (i % 4 === 3) await sleep(6);
+    }
     await sleep(10);
   }
 
@@ -308,6 +348,7 @@ class Input extends EventEmitter {
   }
   async typeNow(text, signal) {
     const chars = Array.from(text);
+    this.reach();
     for (let i = 0; i < chars.length; i += 12) {
       if (signal?.aborted) throw new Aborted();
       if (this.share) await this.share.sure(signal);
@@ -392,22 +433,25 @@ class Input extends EventEmitter {
     const near = (a) => a && ['x', 'y', 'w', 'h'].every((k) => Math.abs(a[k] - want[k]) <= 3);
     const now = this.placement(id);
     if (!now) return false;
-    delete this.moved[id];
+    // Told again meanwhile, it goes where it was sent last, and this one leaves it alone.
+    const turn = (this.moved[id] = {}), mine = () => this.moved[id] === turn;
     if (now.state === state && near(now)) return true;
     // Out of full size first. One that was at full size before it was put away needs that twice.
-    for (let i = 0; i < 2 && now.state !== 'normal' && backend.unfold(id); i++) await sleep(60);
+    for (let i = 0; i < 2 && now.state !== 'normal' && mine() && backend.unfold(id); i++) await sleep(60);
+    if (!mine()) return true;
     if (!near(backend.frame(id))) {
       const size = backend.frame(id), fixed = !backend.sizable(id) && size; // a box of a fixed size only moves
       if (fixed) Object.assign(want, { w: size.w, h: size.h });
       // On a screen with another scale Windows changes the size once more, so it is told twice.
-      for (let i = 0; i < 3 && !near(backend.frame(id)); i++) {
+      for (let i = 0; i < 3 && mine() && !near(backend.frame(id)); i++) {
         if (!backend.setFrame(id, want)) return false;
-        for (const end = Date.now() + 160; Date.now() < end && !near(backend.frame(id)); ) await sleep(15);
+        for (const end = Date.now() + 160; Date.now() < end && mine() && !near(backend.frame(id)); ) await sleep(15);
       }
-      if (!near(backend.frame(id))) await this.stirs(id, size);
+      if (mine() && !near(backend.frame(id))) await this.stirs(id, size);
     }
+    if (!mine()) return true;
     if (state !== 'normal') backend.setState(id, state);
-    else this.stays(id, want);
+    else this.stays(id, want, turn);
     return true;
   }
   /** One that is still busy opening hears only later that it was moved. @returns where it then is */
@@ -417,9 +461,9 @@ class Input extends EventEmitter {
     return at;
   }
   /** A window that has only just opened may put itself back where it wanted to be. Once that is seen, it is told again. */
-  stays(id, want) {
+  stays(id, want, turn = {}) {
     const same = (a, b) => a && b && ['x', 'y', 'w', 'h'].every((k) => Math.abs(a[k] - b[k]) <= 3);
-    const at = this.frame(id), turn = {}, user = this.lastUserAt;
+    const at = this.frame(id), user = this.lastUserAt;
     this.moved[id] = turn;
     if (!at) return;
     for (const ms of [250, 600, 1100]) {

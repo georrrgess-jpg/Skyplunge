@@ -1,0 +1,376 @@
+{
+ "settings.json": {
+  "pace": "smart",
+  "mouse": "fast",
+  "browser": "",
+  "approval": "always",
+  "share": true,
+  "lanes": 2,
+  "goOn": true,
+  "check": "always",
+  "learning": true,
+  "shortcut": "Control+Alt+B",
+  "listening": "live",
+  "doze": 25,
+  "voice": "windows",
+  "conversation": "quick",
+  "talkLimit": 4,
+  "readAll": true,
+  "accent": "#7F5AF0",
+  "look": "dark",
+  "monitors": {
+   "main": "Left",
+   "names": [
+    {
+     "name": "left",
+     "id": 1
+    }
+   ]
+  },
+  "inkSize": 28,
+  "inkColour": "#112233",
+  "boardDark": false,
+  "town": "Ottawa",
+  "units": "c",
+  "widgetTimers": true,
+  "budget": 3,
+  "easyAfter": 2,
+  "wallpaper": {
+   "before": "",
+   "mine": ""
+  },
+  "liveSpeed": "quick",
+  "liveSlips": "natural",
+  "liveOffer": true,
+  "ownWords": "Short sentences, please.",
+  "instructions": "Call me Sam. Metric units.",
+  "memory": true,
+  "fileSearch": true,
+  "wakeWord": true,
+  "wakeEase": "easy",
+  "wakeBare": false,
+  "wakeSound": false,
+  "keepUndo": 20,
+  "launchAtLogin": false,
+  "onboarded": true,
+  "habits": {
+   "quick": {},
+   "goesOn": {},
+   "day": {}
+  },
+  "format": 2,
+  "secret": ""
+ },
+ "memory.json": {
+  "items": [
+   {
+    "text": "Dana is my manager",
+    "at": 1798193588666,
+    "by": "you"
+   },
+   {
+    "text": "My sister is Anna",
+    "at": 1798193588668,
+    "by": "you"
+   },
+   {
+    "text": "I drink my coffee black",
+    "at": 1798193588669,
+    "by": "you"
+   },
+   {
+    "text": "My car is blue",
+    "at": 1798193593628,
+    "by": "you"
+   }
+  ]
+ },
+ "corrections.json": {
+  "version": 1,
+  "list": [
+   {
+    "ask": "open my notes",
+    "said": "open OneNote",
+    "did": [],
+    "route": [],
+    "sure": false,
+    "redo": "",
+    "end": "",
+    "by": "told",
+    "at": 1798193588670,
+    "n": 1,
+    "id": 1
+   }
+  ]
+ },
+ "lessons.json": {
+  "version": 1,
+  "list": [
+   {
+    "app": "word",
+    "not": "key f12",
+    "but": "key ctrl+s",
+    "n": 2,
+    "at": 1798193588675
+   }
+  ]
+ },
+ "skills.json": {
+  "version": 1,
+  "skills": [
+   {
+    "name": "weekly invoice",
+    "about": "makes the invoice",
+    "wordings": [
+     "do the invoice"
+    ],
+    "lines": [
+     "open https://example.com/invoice",
+     "expect Invoice",
+     "type {customer}"
+    ],
+    "params": [
+     {
+      "key": "customer",
+      "label": "Customer",
+      "kind": "text",
+      "value": "Baker",
+      "ask": true
+     }
+    ],
+    "id": "b3792934-b32e-495e-be35-d3fb6df13fc5",
+    "from": "taught",
+    "made": 1798193588674,
+    "runs": 0,
+    "last": 0
+   }
+  ]
+ },
+ "tasks.json": {
+  "version": 1,
+  "panel": {},
+  "spent": {
+   "day": "",
+   "usd": 0
+  },
+  "items": [
+   {
+    "id": "tmy2u1c0o4j83f",
+    "title": "Send the report",
+    "prompt": "",
+    "when": {
+     "type": "week",
+     "n": 1,
+     "times": [
+      540
+     ],
+     "anchor": "2026-12-25",
+     "days": [
+      1
+     ]
+    },
+    "on": true,
+    "done": 0,
+    "from": 1798193592600,
+    "rang": 0,
+    "again": 0,
+    "last": null,
+    "fails": 0,
+    "made": 1798193592600
+   },
+   {
+    "id": "tmy2u1bps9r3wr",
+    "title": "Buy milk",
+    "prompt": "",
+    "when": null,
+    "on": true,
+    "done": 0,
+    "from": 1798193592208,
+    "rang": 0,
+    "again": 0,
+    "last": null,
+    "fails": 0,
+    "made": 1798193592208
+   },
+   {
+    "id": "tmy2u1bedvnnqu",
+    "title": "Call Anna",
+    "prompt": "",
+    "when": {
+     "type": "once",
+     "day": "2026-12-26",
+     "times": [
+      1020
+     ]
+    },
+    "on": true,
+    "done": 0,
+    "from": 1798193591797,
+    "rang": 0,
+    "again": 0,
+    "last": null,
+    "fails": 0,
+    "made": 1798193591797
+   }
+  ]
+ },
+ "widgets.json": {
+  "base": {
+   "colour": "",
+   "font": "",
+   "size": "m",
+   "paper": ""
+  },
+  "items": [
+   {
+    "id": "wmy2u18zo00ksm",
+    "kind": "note",
+    "title": "Shopping",
+    "look": {
+     "colour": "",
+     "font": "",
+     "size": "m",
+     "paper": ""
+    },
+    "place": {
+     "screen": {
+      "id": 60,
+      "bounds": {
+       "x": 0,
+       "y": 0,
+       "width": 1280,
+       "height": 1024
+      }
+     },
+     "h": "r",
+     "x": 16,
+     "v": "t",
+     "y": 16,
+     "auto": true
+    },
+    "folded": false,
+    "open": true,
+    "tucked": false,
+    "used": 1798193589181,
+    "key": "",
+    "foreign": false,
+    "data": {
+     "text": "eggs and milk"
+    }
+   },
+   {
+    "id": "wmy2u18zp01pf6",
+    "kind": "counter",
+    "title": "Water",
+    "look": {
+     "colour": "",
+     "font": "",
+     "size": "m",
+     "paper": ""
+    },
+    "place": {
+     "screen": {
+      "id": 60,
+      "bounds": {
+       "x": 0,
+       "y": 0,
+       "width": 1280,
+       "height": 1024
+      }
+     },
+     "h": "r",
+     "x": 16,
+     "v": "t",
+     "y": 166,
+     "auto": true
+    },
+    "folded": false,
+    "open": true,
+    "tucked": false,
+    "used": 1798193589202,
+    "key": "",
+    "foreign": false,
+    "data": {
+     "rows": [
+      {
+       "name": "",
+       "n": 0
+      }
+     ],
+     "goal": 0,
+     "unit": "",
+     "daily": false,
+     "day": "2026-12-25"
+    }
+   }
+  ]
+ },
+ "undo/my2u18zo-lzekd.jsonl": [
+  {
+   "job": {
+    "id": "my2u18zo-lzekd",
+    "at": 1798193588676,
+    "text": "move the bills",
+    "how": "job"
+   }
+  },
+  {
+   "step": {
+    "op": "move",
+    "how": "move",
+    "from": "/nowhere/bill.pdf",
+    "to": "/nowhere/Bills/bill.pdf"
+   }
+  },
+  {
+   "patch": {
+    "end": 1798193588676,
+    "said": "The bills are in a folder.",
+    "outcome": "done"
+   }
+  }
+ ],
+ "connections.json": {
+  "accounts": [
+   {
+    "kind": "mail",
+    "name": "Post",
+    "address": "sam@example.com",
+    "imap": {
+     "host": "imap.example.com",
+     "port": 993
+    },
+    "smtp": {
+     "host": "smtp.example.com",
+     "port": 465
+    },
+    "id": "a1b2",
+    "added": 1798193588676,
+    "secret": "ImEgcGFzc3dvcmQi"
+   },
+   {
+    "kind": "ical",
+    "name": "Work",
+    "id": "c3d4",
+    "added": 1798193588676,
+    "secret": "Imh0dHBzOi8vZXhhbXBsZS5jb20vYS5pY3Mi"
+   }
+  ],
+  "clients": {}
+ },
+ "playlists.json": {
+  "version": 1,
+  "items": [
+   {
+    "id": 1,
+    "name": "focus",
+    "title": "Deep Focus",
+    "service": "spotify",
+    "kind": "playlist",
+    "link": "https://open.spotify.com/playlist/37i9dQZF1DWZeKCadgRdKQ",
+    "how": "copied",
+    "at": 1798193588676
+   }
+  ]
+ }
+}

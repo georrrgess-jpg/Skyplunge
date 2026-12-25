@@ -1,9 +1,8 @@
 'use strict';
 // What sort of thing do they want? Joins ../sense to the widgets, the tasks, the board and the
 // painter, and keeps what "no, I meant a timer" has taught him.
-const fs = require('fs');
 const path = require('path');
-const { writeSync } = require('../safe-file');
+const { read, writeSync } = require('../safe-file');
 const { SenseSkill, learnt } = require('../sense/skill');
 const { sense, lineFor, taught } = require('../sense/kind');
 const { zoneOf } = require('../facts');
@@ -16,7 +15,7 @@ module.exports = (ctx) => {
   const file = path.join(app.getPath('userData'), 'sense.json');
   const kept = () => {
     try {
-      const all = JSON.parse(fs.readFileSync(file, 'utf8')).learnt;
+      const all = read(file)?.learnt;
       return Object.fromEntries(Object.entries(all || {}).filter(([k, v]) => k.length <= 120 && typeof v === 'string'));
     } catch {
       return {}; // nothing learnt yet

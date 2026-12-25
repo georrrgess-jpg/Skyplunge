@@ -3,6 +3,8 @@
 // One line each: place ; name ; short form in the scoreboard ; what else they are called.
 // Leagues that change every summer are not listed by league: a club belongs to its country.
 
+const { later } = require('../later');
+
 // path: where the scoreboard keeps it. months: when it is played, 1 to 12, for names that two sports share.
 // parts: how the game is divided, over: from which part on it is overtime. few: goals are few enough to tell each one.
 const LEAGUES = {
@@ -505,7 +507,8 @@ Xavier*;Musketeers;
 Yale*;Bulldogs;`;
 
 /** As names are compared: no accents, no "FC", no signs. */
-const flat = (s) => String(s ?? '').normalize('NFKD').replace(/\p{M}+/gu, '').toLowerCase().replace(/&/g, ' and ').replace(/[.’'‘]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+const FLAT = /^[a-z\d]+(?: [a-z\d]+)*$/; // most of what is said is already
+const flat = (s) => (typeof s === 'string' && FLAT.test(s) ? s : String(s ?? '').normalize('NFKD').replace(/\p{M}+/gu, '').toLowerCase().replace(/&/g, ' and ').replace(/[.’'‘]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim());
 const club = (s) => flat(s).replace(/\b(?:fc|cf|sc|afc|ac|as|sl|cp)\b/g, ' ').replace(/\s+/g, ' ').trim() || flat(s);
 
 /** Words that are a place or a nickname with other meanings: on their own they need more of a sentence around them. */
@@ -517,34 +520,36 @@ const call = (name, team, weak = false) => {
   if (!list.some((x) => x.team === team)) list.push({ team, weak });
 };
 
-for (const [league, lines] of Object.entries(TABLE)) for (const line of lines.split('\n')) {
-  const [place, name, abbr, more = ''] = line.split(';');
-  const team = { key: `${league}:${flat(name)}`, leagues: [league], sport: LEAGUES[league].sport, name: `the ${name}`, bare: name, full: `${place} ${name}`.trim(), place, abbr, plural: true };
-  teams.push(team);
-  for (const n of [name, team.full, ...more.split(',')]) call(n, team);
-  if (/^(?:Los Angeles|LA)$/.test(place)) call('la', team, true), call('los angeles', team, true);
-  if (place) call(place, team, true);
-  if (place === 'New York') call('ny', team, true);
-}
-for (const [leagues, lines] of Object.values(CLUBS)) for (const line of lines.split('\n')) {
-  const [full, name, more = ''] = line.split(';'), others = more.split(',');
-  const bare = name.replace(/^the /, ''), towns = others.filter((n) => n.startsWith('~')).map((n) => n.slice(1)); // "~nice" is a town or a word before it is a club
-  const team = { key: `${leagues[0]}:${flat(full)}`, leagues, sport: 'soccer', name, bare, full, place: '', abbr: '', plural: true, known: [full, bare, ...others, ...towns].map(club).filter(Boolean) };
-  teams.push(team);
-  for (const n of [full, bare, ...others]) if (!n.startsWith('~')) call(n, team);
-  for (const n of towns) call(n, team, true);
-  if (!towns.length) call(club(full), team, leagues[0] === 'mls'); // "Toronto" is a club here, and a city first of all
-}
-for (const line of SCHOOLS.split('\n')) {
-  const [star, nick, more = ''] = line.split(';'), school = star.replace('*', '');
-  const team = { key: `college:${flat(school)}`, leagues: star === school ? ['cfb', 'cbb', 'wcbb'] : ['cbb', 'wcbb'], sport: 'college', name: school, bare: school, full: `${school} ${nick}`, nick, place: school, abbr: '', plural: false, college: true };
-  teams.push(team);
-  for (const n of [team.full, nick, ...more.split(',')]) call(n, team);
-  call(school, team, true);
-}
+const all = later(() => {
+  for (const [league, lines] of Object.entries(TABLE)) for (const line of lines.split('\n')) {
+    const [place, name, abbr, more = ''] = line.split(';');
+    const team = { key: `${league}:${flat(name)}`, leagues: [league], sport: LEAGUES[league].sport, name: `the ${name}`, bare: name, full: `${place} ${name}`.trim(), place, abbr, plural: true };
+    teams.push(team);
+    for (const n of [name, team.full, ...more.split(',')]) call(n, team);
+    if (/^(?:Los Angeles|LA)$/.test(place)) call('la', team, true), call('los angeles', team, true);
+    if (place) call(place, team, true);
+    if (place === 'New York') call('ny', team, true);
+  }
+  for (const [leagues, lines] of Object.values(CLUBS)) for (const line of lines.split('\n')) {
+    const [full, name, more = ''] = line.split(';'), others = more.split(',');
+    const bare = name.replace(/^the /, ''), towns = others.filter((n) => n.startsWith('~')).map((n) => n.slice(1)); // "~nice" is a town or a word before it is a club
+    const team = { key: `${leagues[0]}:${flat(full)}`, leagues, sport: 'soccer', name, bare, full, place: '', abbr: '', plural: true, known: [full, bare, ...others, ...towns].map(club).filter(Boolean) };
+    teams.push(team);
+    for (const n of [full, bare, ...others]) if (!n.startsWith('~')) call(n, team);
+    for (const n of towns) call(n, team, true);
+    if (!towns.length) call(club(full), team, leagues[0] === 'mls'); // "Toronto" is a club here, and a city first of all
+  }
+  for (const line of SCHOOLS.split('\n')) {
+    const [star, nick, more = ''] = line.split(';'), school = star.replace('*', '');
+    const team = { key: `college:${flat(school)}`, leagues: star === school ? ['cfb', 'cbb', 'wcbb'] : ['cbb', 'wcbb'], sport: 'college', name: school, bare: school, full: `${school} ${nick}`, nick, place: school, abbr: '', plural: false, college: true };
+    teams.push(team);
+    for (const n of [team.full, nick, ...more.split(',')]) call(n, team);
+    call(school, team, true);
+  }
+  return { teams, names };
+});
 for (const [league, l] of Object.entries(LEAGUES)) l.key = league;
 
-const byKey = new Map(teams.map((t) => [t.key, t]));
 const LONGEST = 4; // words in a name
 
 /**
@@ -552,7 +557,7 @@ const LONGEST = 4; // words in a name
  * @returns [{ team, weak }]; weak: it is only the name of a town, which may be about anything
  */
 function called(name) {
-  const plain = flat(name);
+  const plain = flat(name), { names } = all();
   // "The Raptors' score", and the "Raptor's" that the transcript makes of it
   return names.get(plain) || names.get(flat(name.replace(/['’]s$/i, ''))) || names.get(flat(name.replace(/['’]s$/i, 's'))) || null;
 }
@@ -566,4 +571,4 @@ function same(team, theirs) {
   return full === flat(team.full) || nick === flat(team.bare) || (!!full && full.endsWith(` ${flat(team.bare)}`));
 }
 
-module.exports = { LEAGUES, teams, byKey, called, same, flat, LONGEST };
+module.exports = { LEAGUES, called, same, flat, LONGEST, get teams() { return all().teams; } };

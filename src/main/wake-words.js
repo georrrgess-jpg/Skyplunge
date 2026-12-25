@@ -54,7 +54,7 @@ function toRest(text, { wasAsked = false } = {}) {
 
 // --- listening for his name -------------------------------------------------------
 const CALLING = "(?:hey bob|(?:the )?wake ?(?:word|up word)|(?:the )?name calling)";
-const LISTEN = new RegExp(`^(?:please )?(?:(?:start |keep )?listen(?:ing)? (?:out )?for your name|wake up when (?:i|you hear me) (?:say|call) (?:your name|hey bob)|(?:turn|switch) on ${CALLING}|(?:turn|switch) ${CALLING} on)(?: please)?$`);
+const LISTEN = new RegExp(`^(?:please )?(?:(?:start |keep )?listen(?:ing)? (?:out )?for your name|only listen (?:when|if|after) i (?:say|call) (?:your name|hey bob)|wake up when (?:i|you hear me) (?:say|call) (?:your name|hey bob)|(?:turn|switch) on ${CALLING}|(?:turn|switch) ${CALLING} on)(?: please)?$`);
 const DONT = new RegExp(`^(?:please )?(?:(?:stop|quit) listening (?:out )?for your name|don't (?:listen for|wake up to) your name(?: any ?more)?|(?:turn|switch) off ${CALLING}|(?:turn|switch) ${CALLING} off)(?: please)?$`);
 
 /** @returns true to listen for his name, false not to, null when it is about something else */

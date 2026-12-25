@@ -101,6 +101,11 @@ function lasting(title) {
 /** Whether a name is one of many that look alike, such as the third row of a list with last week's date in it. */
 const fleeting = (name) => dates(name).length > 0 || /\d{3,}/.test(name) || /\b\d{1,2}:\d{2}\b/.test(name) || name.length > 90;
 const nameFor = (name) => flat(name).replace(/["“”]/g, '').slice(0, 60).trim();
+/** The same button on another day: "Inbox (3)" and "Save as… (Ctrl+Shift+S)" are looked for by what stays, if they are not there as they were. */
+function pressing(name) {
+  const plain = name.replace(/\s*\((?:\d+|(?:ctrl|alt|shift|win)\+[^)]*)\)|[,:]?\s+\d+ (?:unread|new|items?|notifications?|messages?)\b.*$/giu, '').replace(/\s*(?:…|\.{3})$/u, '').trim();
+  return plain !== name && /\p{L}{2}/u.test(plain) ? `press ${name} | ${plain}` : `press ${name}`;
+}
 const boxName = (name) => (/[:|]/.test(name) ? `"${flat(name).replace(/"/g, '')}"` : flat(name));
 
 class Distiller {
@@ -257,7 +262,7 @@ class Distiller {
       return i + 1;
     }
     if (LISTED.has(a.type) && fleeting(a.name)) return this.eye(`Press the right one in the list${this.screen ? ` in “${lasting(this.screen.title)}”` : ''}; when it was shown, that was “${name}”`, a);
-    this.put(`press ${name}`, { link: a.type === T.link, nav: a.type === T.link, hints: a.hints });
+    this.put(pressing(name), { link: a.type === T.link, nav: a.type === T.link, hints: a.hints });
     return i + 1;
   }
 

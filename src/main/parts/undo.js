@@ -9,6 +9,7 @@ const { Disk } = require('../undo/disk');
 const { Back, some, whole } = require('../undo/back');
 const { Watch, faces, sleep } = require('../undo/watch');
 const { understand } = require('../undo/phrases');
+const { several } = require('../undo/many');
 const { gist, restored, redone, reasons, short, list: listed, title, upper, money } = require('../undo/tell');
 const { labelRisk } = require('../risk');
 const bin = require('../undo/bin');
@@ -18,6 +19,8 @@ const BACK_MS = 5 * 60e3; // "put it back" is about the last job for this long
 const THAT_MS = 60e3; // and "undo that", which means the program in front at any other time, for this long
 const REPLY_MS = 10 * 60e3;
 const MOST_KEYS = 60; // ctrl+z, until the text is as it was
+const JUST_MS = 10 * 60e3; // "undo the last two things" is about his own for this long, and about the program in front after that
+const MOVES = 25; // so many times of moving windows are kept, as they are many and soon of no use
 const LATE_MS = 2500; // a program takes this long to show its window
 
 const ago = (at, now = Date.now()) => {
@@ -80,6 +83,20 @@ module.exports = (ctx) => {
   }
   /** The same rules for files, with a memory of its own for bare names. */
   const diskOf = () => new Disk({ where: Object.assign(Object.create(where), { last: null }), note: (step) => journal.step(current(), step), mark: (step, m) => journal.mark(current(), step, m) });
+
+  /** Something that was done on the spot by another part of him, which can be taken back. */
+  function done(step, { text = '', said = '' } = {}) {
+    if (agent.running) return void journal.step(current(), step);
+    const at = journal.begin({ text: String(text).slice(0, 300), how: 'instant', said });
+    journal.step(at, step);
+    journal.patch(at, { end: Date.now(), said, outcome: 'done' });
+    journal.close(at);
+    if (step.op === 'windows') for (const old of journal.jobs.filter((j) => j.steps.length && j.steps.every((x) => x.op === 'windows')).slice(MOVES)) journal.drop(old);
+    changed();
+    return at;
+  }
+  /** What another part of him has taken back by itself is no longer there to be undone. */
+  const forget = (entry) => entry && journal.jobs.includes(entry) && (journal.drop(entry), changed());
 
   let early = null; // the windows from before what was done on the spot
   const windowsBefore = () => {
@@ -253,6 +270,33 @@ module.exports = (ctx) => {
       if (settings.get(step.name) !== from) return no('you have changed that setting since');
       return { act: async () => void talk.emit('prefer', { [step.name]: to }) };
     },
+    async pc(step, { redo }) {
+      return { act: async () => {
+        const why = await ctx.parts.pc.inside.back(step, redo);
+        if (why) throw new Error(why);
+      } };
+    },
+    /** Windows go back to where they were, as long as they are still open and nobody has moved them since. */
+    async windows(step, { redo }) {
+      const mover = ctx.parts.desk?.mover, open = mover?.windows() || [], [from, to] = redo ? [step.was, step.after] : [step.after, step.was];
+      const here = to.filter((w) => open.some((o) => o.id === w.id && o.exe === w.exe)), name = to.length === 1 ? to[0].name : 'those windows';
+      if (!here.length) return no(`${name} ${to.length === 1 ? 'is' : 'are'} closed`);
+      const still = here.filter((w) => {
+        const now = mover.where(w.id), then = from.find((f) => f.id === w.id);
+        return now && then && now.state === then.state && (now.state !== 'normal' || ['x', 'y', 'w', 'h'].every((k) => Math.abs(now[k] - then[k]) < 12));
+      });
+      if (!still.length) return no(`you have moved ${name} since`);
+      return { act: async () => {
+        await mover.frames(still.map((w) => ({ id: w.id, name: w.name, goal: { state: w.state, x: w.x, y: w.y, w: w.w, h: w.h } })));
+        mover.last = null; // or "put it back" would move them once more
+      } };
+    },
+    /** A setup or a routine that was deleted. */
+    async own(step, { redo }) {
+      const part = step.what === 'setup' ? ctx.parts.spaces : ctx.parts.skills;
+      if (!part?.store) return no(`the ${step.what} “${step.name}” cannot be brought back`);
+      return { act: async () => (redo ? part.store.remove(step.gone.id || step.gone.skill?.id) : step.what === 'setup' ? part.store.bring(step.gone) : part.store.putBack(structuredClone(step.gone)), {}) };
+    },
     async tasks(step, { redo }) {
       const list = tasks(), stay = no('your tasks have changed since, so I left them');
       if (!list) return no('the task list is not there');
@@ -353,6 +397,57 @@ module.exports = (ctx) => {
     return tell(target, await turn(target, redo), redo);
   }
 
+  // --- more than one at once ---------------------------------------------------------------------------
+  const didOf = (j) => gist(j.steps, where.name.bind(where));
+  const face = (j) => didOf(j)[0] || named(j);
+  /** Those that can be taken back, the newest first. */
+  const takable = () => (journal.load(), journal.jobs.filter((j) => j !== job && j.steps.length && some(j)));
+  const time = (at) => new Date(at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+
+  /** Takes several back, the newest first, after saying which these are. */
+  async function takeSeveral(all) {
+    if (all.length === 1) {
+      const { yes, why } = await agree(`Take back ${named(all[0])}, ${ago(all[0].end || all[0].at)}?`);
+      if (!yes) return why ? '' : 'Okay, I’ll leave it.';
+      return tell(all[0], await turn(all[0]), false);
+    }
+    const what = all.map((j) => face(j).replace(/^./, (c) => c.toLowerCase())), more = what.length - 4;
+    const { yes, why } = await agree(`Take back these ${all.length}: ${more > 0 ? `${what.slice(0, 4).join('; ')}; and ${more} more` : listed(what)}?`);
+    if (!yes) return why ? '' : 'Okay, I’ll leave everything as it is.';
+    return turnAll(all);
+  }
+  /** Without a question, for the page, where it was a button. */
+  async function turnAll(all) {
+    const got = { does: [], left: [], notes: [] };
+    for (const j of all) for (const [k, v] of Object.entries(await turn(j))) got[k]?.push(...v);
+    const whole = all.filter((j) => j.undone && !some(j)).length, rest = stays(got.left);
+    agent.note(`Since then the user took back: ${all.map(named).join(', ')}`);
+    if (!got.does.length && !got.notes.length) return `I couldn’t take back any of them. ${rest}`;
+    return `${whole === all.length ? `Taken back all ${all.length}` : `Taken back ${whole} of ${all.length}`}: ${listed([...restored(got.does), ...got.notes].slice(0, 5))}.${rest ? ` ${rest}` : ''}`;
+  }
+
+  /** What can still be undone, in a sentence, with the page beside it where each has its button. */
+  function whatCan() {
+    const all = takable();
+    if (!all.length) return { answer: 'There’s nothing I could take back at the moment.' };
+    home.open('history');
+    const last = all.slice(0, 3).map((j) => `${face(j).replace(/^./, (c) => c.toLowerCase())} (${ago(j.end || j.at)})`);
+    const answer = all.length === 1 ? `One thing: ${last[0]}. Say “undo the last thing you did”.` : `${all.length} things. The latest: ${last.join('; ')}. Each has an Undo button in my history, or say “undo the last two things you did”.`;
+    return { answer, voice: all.length === 1 ? answer : `${all.length} things. They’re in my history, each with a button.` };
+  }
+
+  /** What was changed in a stretch of time. */
+  function whatSince({ words, from, to }) {
+    journal.load();
+    const all = journal.jobs.filter((j) => j !== job && real(j) && j.at >= from && j.at <= to), did = all.filter((j) => didOf(j).length && !(j.undone && !some(j)));
+    if (!all.length) return { answer: `Nothing ${words}.` };
+    if (!did.length) return { answer: `Nothing that changed anything ${words}.` };
+    const day = /yesterday/.test(words), lines = did.slice(0, 5).reverse().map((j) => `${didOf(j).slice(0, 2).join(', ')} at ${time(j.end || j.at)}`);
+    if (did.length > 5) home.open('history');
+    const answer = `${upper(words)}: ${lines.join('. ')}.${did.length > 5 ? ` And ${did.length - 5} more before that, in my history.` : ''}`;
+    return { answer, voice: did.length > 2 ? `${did.length} things ${day ? 'yesterday' : words}. The last one: ${didOf(did[0])[0]}.` : answer };
+  }
+
   function whatWasDone() {
     const { target } = lastJob(job);
     const did = (j) => {
@@ -367,6 +462,20 @@ module.exports = (ctx) => {
   talk.use({
     order: 15, // after the tasks, which know best what was done to them
     match(text, { running, wasAsked }) {
+      const more = several(text);
+      if (more && !wasAsked) {
+        if (more.act === 'can') return running ? null : { care: 'soon', run: async () => whatCan() };
+        if (more.act === 'did') return { care: 'soon', run: async () => whatSince(more) };
+        if (running) return null;
+        const can = takable(), all = more.act === 'last' ? can.slice(0, more.n) : can.filter((j) => j.at >= more.from && j.at <= more.to);
+        // Without "you did" it may be ctrl+z a few times, in what they are writing.
+        if (more.act === 'last' && !more.sure && !(more.loose && all.length === more.n && Date.now() - (all[0].end || all[0].at) < JUST_MS)) return null;
+        return { care: 'certain', run: async () => {
+          if (!all.length) return { answer: more.act === 'since' ? `There’s nothing ${/^since/.test(more.words) ? '' : 'from '}${more.words.replace(/^(?:in|within|over|during) /, '')} that I could take back.` : 'There’s nothing yet that I could take back.' };
+          talk.setState('acting', 'Taking it back');
+          return { answer: await takeSeveral(all).catch((e) => e.message) };
+        } };
+      }
       const what = understand(text);
       if (!what || (wasAsked && !/\b(?:undo|revert|reverse|take back)\b/i.test(text))) return null; // those are no answer to a question of his
       if (what === 'show') return { care: 'soon', run: async () => (home.open('history'), { answer: 'Here’s what I did lately.' }) };
@@ -380,7 +489,7 @@ module.exports = (ctx) => {
       if (what === 'redo' && (running || !lastJob().target?.undone)) return null;
       if (what === 'back' || what === 'that') {
         const { target, sure } = lastJob();
-        if (running || !sure || Date.now() - (target.end || target.at) > (what === 'that' ? THAT_MS : BACK_MS) || !target.steps.some((s) => ['move', 'bin', 'doc'].includes(s.op) && !s.undone && !s.failed)) return null;
+        if (running || !sure || Date.now() - (target.end || target.at) > (what === 'that' ? THAT_MS : BACK_MS) || !target.steps.some((s) => ['move', 'bin', 'doc', 'pc', 'windows', 'own'].includes(s.op) && !s.undone && !s.failed)) return null;
       }
       return { care: 'certain', run: async () => {
         if (agent.running) {
@@ -460,6 +569,12 @@ module.exports = (ctx) => {
       agent.note(`Since then the user ${redo ? 'did again' : 'took back'} the job ${named(target)} on Bob’s history page: ${[...(redo ? redone(got.does) : restored(got.does)), ...got.notes].join('; ') || 'nothing could be changed'}`);
       return tell(target, got, !!redo);
     },
+    /** A job and all that came after it, so that things are as they were before it. */
+    since({ id } = {}) {
+      const target = find(id), all = takable().filter((j) => j.at >= target.at);
+      if (!all.length) throw new Error('There is nothing left to take back.');
+      return all.length === 1 ? undoJob(all[0].id) : turnAll(all);
+    },
     remove({ id } = {}) {
       journal.drop(find(id));
       changed();
@@ -484,5 +599,5 @@ module.exports = (ctx) => {
     if (job) journal.close(job);
   });
 
-  return { inside: { journal, some, watch, disk, diskOf, beside, undoJob, back, where, takeBack, whatWasDone, current: () => (agent.running || job ? current() : null), settled: () => settling }, last: () => lastJob().target };
+  return { inside: { journal, some, watch, disk, diskOf, beside, done, forget, undoJob, back, where, takeBack, whatWasDone, current: () => (agent.running || job ? current() : null), settled: () => settling }, last: () => lastJob().target };
 };

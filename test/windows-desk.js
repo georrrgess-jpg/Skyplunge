@@ -97,6 +97,46 @@ module.exports = async ({ app, socket, talk, wake, parts, input, eyes, settings,
     r = await say('Put these two side by side', () => fills(pad, 'left') && fills(web, 'right'));
     check('the last two that were used, out of full size as well', r.ok, `${at(frame(pad))} and ${at(frame(web))}, ${heard}`);
 
+    // --- several at once, an exact size, and one on top of all ---
+    const { grid, topmost } = require('../src/main/desk/many'), many = mover.windows().filter((w) => !w.minimized).length, cells = grid(many, work); // the runner may have a window of its own
+    const cellOf = (w) => cells.findIndex((c) => near(frame(w), c)), inGrid = () => cellOf(pad) >= 0 && cellOf(web) >= 0 && cellOf(pad) !== cellOf(web);
+    await say('Move Notepad to the top right corner', () => fills(pad, 'topright'));
+    const moves = [], frames = mover.frames.bind(mover), seen = () => mover.windows().map((w) => `${w.exe}${w.minimized ? ' (away)' : ` ${at(input.frame(w.id))}`}`).join(', ');
+    moves.push(`before: ${seen()}`);
+    const hands = require('../src/main/input/win32'), began = Date.now(), name = (id) => (String(id) === String(pad.id) ? 'notepad' : String(id) === String(web.id) ? 'chrome' : id);
+    for (const k of ['setFrame', 'setState', 'raise', 'focusWindow', 'unfold']) {
+      const was = hands[k];
+      hands[k] = (id, ...a) => {
+        if (Date.now() - began < 4000) moves.push(`${Date.now() - began} ms ${k} ${name(id)} ${k === 'setFrame' ? `${at(a[0])} by ${/at (?:async )?(\S+)/.exec(new Error().stack.split('\n')[2])?.[1]}` : ''}`);
+        return was(id, ...a);
+      };
+    }
+    let last = '';
+    const watch = setInterval(() => (at(frame(pad)) !== last && moves.push(`${Date.now() - began} ms notepad is at ${(last = at(frame(pad)))}`), Date.now() - began > 4000 && clearInterval(watch)), 20);
+    mover.frames = async (jobs) => {
+      moves.push(`wanted: ${jobs.map((j) => `${j.name} ${at(j.goal)}`).join(', ')}`);
+      const done = await frames(jobs);
+      return moves.push(`after: ${seen()}`), done;
+    };
+    r = await say('Tile all my windows', inGrid);
+    await sleep(r.ok ? 1500 : 0); // it has to stay there as well
+    r.ok &&= inGrid();
+    console.log(`INFO  ${moves.join(' | ')} | now: ${seen()}`);
+    check('all windows in a grid that fills the screen', r.ok, `${many} windows, ${r.ms} ms, ${at(frame(pad))} and ${at(frame(web))}, ${heard}`);
+    r = await say('Only show Notepad', () => input.placement(web.id)?.state === 'min' && input.placement(pad.id)?.state === 'normal');
+    check('only one of them is left on the screen', r.ok, heard);
+    r = await say('Put it back', inGrid);
+    check('and the others come back where they were', r.ok, `${at(frame(web))}, ${heard}`);
+    r = await say('Make Notepad 900 by 600', () => Math.abs(frame(pad).w - 900) <= 2 && Math.abs(frame(pad).h - 600) <= 2);
+    check('an exact size', r.ok, `${at(frame(pad))}, ${heard}`);
+    const top = topmost();
+    await say('Keep Notepad on top');
+    await mover.front(web.id);
+    check('one stays above the others while another has the keyboard', top?.is(pad.id) && input.foreground() !== pad.id, heard);
+    await say('Stop keeping Notepad on top');
+    check('and is a window like any other again', top && !top.is(pad.id), heard);
+    r = await say('Put these two side by side', () => fills(pad, 'left') && fills(web, 'right'));
+
     // --- how quick it is without the sentence ---
     const times = [];
     for (const spot of ['right', 'left', 'topleft', 'right13', 'left']) {

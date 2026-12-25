@@ -15,7 +15,7 @@ const widgets = require('../src/main/packs/widgets');
 const corpus = require('./corpus/sense.json');
 
 async function ready(t) {
-  const b = await everyone(t, {}), cards = b.ctx.parts.widgets.inside, part = b.ctx.parts.sense;
+  const b = await everyone(t, { without: ['holo'] }), cards = b.ctx.parts.widgets.inside, part = b.ctx.parts.sense;
   const fresh = () => {
     cards.store.items = [];
     Object.assign(cards.skill, { recent: null, asked: null, before: null });
@@ -189,4 +189,13 @@ test('lengths, corrections and small talk by themselves', () => {
   for (const text of ['I lost my file', "I'm sick of this page", 'my mom is calling']) assert.ok(!confides(text), text);
   assert.ok(waits('give me a minute') && !waits('wait') && !waits('give me 5 minutes'));
   assert.ok(orders('could you play some jazz') && !orders('could you tell me who Einstein was'));
+});
+
+test('a length of time with a capital letter does not hold him up for ever', () => {
+  const vm = require('node:vm');
+  globalThis.senseOf = require('../src/main/sense/kind').sense;
+  for (const said of ['A second', 'A second paragraph begins after a wider gap', 'Ten minutes', 'An hour or two', 'A minute, Bob']) {
+    assert.doesNotThrow(() => vm.runInThisContext(`senseOf(${JSON.stringify(said)}, { now: ${Date.now()} })`, { timeout: 2000 }), said);
+  }
+  delete globalThis.senseOf;
 });

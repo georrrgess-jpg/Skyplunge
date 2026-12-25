@@ -29,6 +29,7 @@ module.exports = async ({ app, settings, socket, talk, wake, parts, home, files 
   for (const e of ['uncaughtException', 'unhandledRejection']) process.on(e, (x) => errors.push(x?.stack || String(x)));
   socket.ready = async () => {};
   socket.create = async (body, { onDelta }) => {
+    if (body.prompt_cache_options?.prewarm) return { id: 'warm', usage: { input_tokens: 9000, output_tokens: 0 }, output: [] }; // his instructions go into the cache; nothing is asked
     const text = script.length ? script.shift() : '{}';
     sent.push(JSON.stringify(body));
     onDelta('text', text);

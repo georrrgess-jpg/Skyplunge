@@ -139,6 +139,7 @@ test('quick answers never touch the screen, and the main model hears of them', a
   assert.deepEqual(r.spoken, ['Paris is the capital.', 'It has about 2.1 million people!', 'Shall I go on?']);
   assert.equal(r.requests.length, 0);
   assert.doesNotMatch(JSON.stringify(r.asides), /input_image/);
+  assert.match(JSON.stringify(r.asides.at(-1)), /No “Sure” or “Great question” before the answer/);
   r.chats.push('About 84 million.');
   r.say('and Germany?');
   await r.answered();

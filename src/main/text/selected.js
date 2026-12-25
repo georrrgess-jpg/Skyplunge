@@ -11,6 +11,7 @@ const COPY_MS = 600; // a program that has something to copy has done so by then
 const SURE_MS = 1500; // the same where Windows has said that something is selected
 const LANDED_MS = 700; // so long a program may take to show what was pasted
 const WAKE_MS = 100; // between two looks at what has yet to come up
+const STILL_MS = 700; // so long they have touched nothing before what they had selected is selected once more
 const BACK_MS = 700; // and to fetch it, before the clipboard of the user comes back
 
 const SHEETS = new Set(['excel', 'excelweb', 'gsheets', 'localc']);
@@ -30,7 +31,7 @@ const EDIT = 50004;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const same = (a, b) => squash(a) === squash(b);
-const plain = (t) => String(t || '').replace(/\r\n?/g, '\n');
+const plain = (t) => String(t || '').replace(/\r\n?|\v/g, '\n');
 
 /** Whether a window is none of his business: a password manager or a private one. */
 const offLimits = (w) => VAULT_EXE.test(w.exe || '') || (isBrowser(w) && VAULT.test(pageTitle(w.title))) || isPrivate(w.title);
@@ -39,7 +40,7 @@ class Selected {
   /** @param deps { input, uia, clip, clipboard, agent, own: () => whether the pointer is on Bob's own card, times } */
   constructor(deps) {
     Object.assign(this, deps);
-    this.times = { copy: COPY_MS, sure: SURE_MS, landed: LANDED_MS, back: BACK_MS, wake: WAKE_MS, ...deps.times };
+    this.times = { copy: COPY_MS, sure: SURE_MS, landed: LANDED_MS, back: BACK_MS, wake: WAKE_MS, still: STILL_MS, ...deps.times };
     this.pressed = 0; // when the user last pressed something in the program in front
     // What is pressed on his own card or typed to him changes nothing there.
     this.input.on('user', (p) => p?.pressed && !this.own?.() && this.front() && (this.pressed = Date.now()));
@@ -89,7 +90,7 @@ class Selected {
     if (at.sheet && !write) return null; // a cell is always selected, which says nothing
     const seen = await this.seen(at);
     if (signal?.aborted) return null;
-    if (seen?.password || (await this.uia.focusedIsPassword?.())) return { no: 'password' };
+    if (seen ? seen.password : await this.uia.focusedIsPassword?.()) return { no: 'password' };
     if (seen && (isPrivate(seen.window) || VAULT.test(isBrowser(at.win) ? seen.window || '' : ''))) return { no: 'private' };
     if (/^terminal\b/i.test(seen?.name || '') && at.code) at.terminal = true; // the one inside an editor
     const knows = !!seen?.known && !PAINTED.has(at.app) && !at.sheet;
@@ -99,7 +100,7 @@ class Selected {
     if (!s.text.trim() && knows && !at.code) return null;
     if (!seen && at.code) return null; // the cursor may be in its terminal
     if (s.text.trim() && !write) return s;
-    const copied = await this.copy({ html: write, signal, patience: s.text.trim() ? this.times.sure : this.times.copy });
+    const copied = await this.copy({ html: write, looks: at.app === 'notepad' ? 1 : 2, signal, patience: s.text.trim() ? this.times.sure : this.times.copy });
     if (copied.no) return copied;
     if (this.changed(at.win)) return null;
     const text = plain(copied.text);
@@ -110,9 +111,9 @@ class Selected {
     s.raw = copied.text;
     if (copied.html && !at.code) {
       const m = toMarks(copied.html);
-      Object.assign(s, { rich: true, font: m.font });
+      Object.assign(s, { rich: true, font: m.font, pictures: m.pictures });
       // Where the text has such marks of its own, nobody could tell them apart any more.
-      if (m.marked && !/[*`]|\]\(/.test(text) && squash(unmarked(m.text)).replace(/^(?:-|\d+\.)/, '').length >= squash(text).length * 0.9) s.marks = m.text;
+      if (m.marked && !/[*`]|\]\(|<\/?u>|~~/.test(text) && squash(unmarked(m.text)).replace(/^(?:-|\d+\.)/, '').length >= squash(text).length * 0.9) s.marks = m.text;
     }
     return s;
   }
@@ -135,7 +136,7 @@ class Selected {
     return WRITES.has(app) ? true : null;
   }
 
-  async copy({ html, signal, patience }) {
+  async copy({ html, looks = 2, signal, patience }) {
     const { clip, input } = this;
     try {
       const text = await clip.take(() => input.combo(['ctrl', 'c']), { patience, signal });
@@ -143,7 +144,7 @@ class Selected {
       if (await clip.isSecret()) return { no: 'private' };
       let rich = '';
       // The formatting can be a moment behind the words.
-      for (let i = 0; html && !rich && i < 2; i++) {
+      for (let i = 0; html && !rich && i < looks; i++) {
         if (i) await sleep(60);
         const [item] = await this.clipboard.read().catch(() => []);
         if (item?.types.includes('text/html')) {
@@ -176,9 +177,10 @@ class Selected {
    */
   async replace(s, put, { since, signal } = {}) {
     if (!s.editable || this.changed(s.win) || signal?.aborted) return false;
-    const now = s.told ? await this.ask(s.win.id) : null;
+    let now = s.told ? await this.ask(s.win.id) : null;
+    if (s.told && now && !now.password && !same(now.text, s.seen)) now = await this.reselect(s, signal);
     if (s.told ? !now || now.password || !same(now.text, s.seen) : this.touchedSince(since)) return false;
-    if (signal?.aborted || (await this.uia.focusedIsPassword?.())) return false;
+    if (signal?.aborted || (!now && (await this.uia.focusedIsPassword?.()))) return false; // where Windows tells, it has just said so
     if (!(await this.paste(s, put, signal))) return false;
     if (!s.told || same(put.text, s.seen)) return true;
     // Still selected and still the old words: the program did not take it.
@@ -187,6 +189,13 @@ class Selected {
       if (!after || !same(after.text, s.seen)) return true;
       if (Date.now() > end) return false;
     }
+  }
+
+  /** They have clicked elsewhere in the same text meanwhile. It is still clear what was meant, unless it stands there twice or they are typing. */
+  async reselect(s, signal) {
+    if (!this.uia.again || Date.now() - this.pressed < this.times.still) return null;
+    const done = await Promise.resolve(this.uia.again(s.seen)).catch(() => false);
+    return done && !signal?.aborted && !this.changed(s.win) ? this.ask(s.win.id) : null;
   }
 
   async paste(s, { text, html }, signal) {

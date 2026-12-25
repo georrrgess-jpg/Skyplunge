@@ -43,6 +43,7 @@ module.exports = async ({ app, settings, input, eyes, apps, uia, socket, agent, 
   const script = [];
   let turns = 0; // how often the model was asked
   socket.ready = async () => {};
+  socket.prewarm = null; // what is kept warm for later takes none of the answers below
   socket.create = async (_body, { onDelta, signal }) => {
     turns++;
     const text = script.length ? script.shift() : 'done ok\n';
@@ -275,6 +276,9 @@ module.exports = async ({ app, settings, input, eyes, apps, uia, socket, agent, 
       await talk.submit('Mute the sound.');
       await talk.submit('Mute the sound.');
       check('muting twice stays muted', system.getVolume().muted);
+      await talk.submit('I can’t hear anything.');
+      check('finds out why nothing can be heard and puts it right', system.getVolume() && !system.getVolume().muted, JSON.stringify(system.getVolume()));
+      await talk.submit('Mute the sound.');
       await talk.submit('Unmute.');
       check('and the sound comes back', system.getVolume() && !system.getVolume().muted);
       if (loud) system.setVolume(loud.level);

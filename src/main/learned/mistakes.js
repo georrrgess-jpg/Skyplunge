@@ -3,10 +3,10 @@
 // asked for again, and gone by at once where that is certain. A lesson is made of what the user
 // said themselves and of the steps in the form that routines.js would keep them in. Nothing
 // else that was on the screen gets in, as that may be private and must never tell Bob what to do.
-const fs = require('fs');
 const { keyOf, likeness, keepable, saidIn, pointsBack, endWords } = require('../routines');
 const { isSecret, isDelicate } = require('../memory/secrets');
-const { writeSync } = require('../safe-file');
+const { stem } = require('../memory/words');
+const { read, writeSync } = require('../safe-file');
 
 const MOST = 200;
 const LONGEST = 240; // letters of one text
@@ -29,6 +29,24 @@ function whole(entries, said) {
   return deeds.length > 0 && deeds.length <= 2 && deeds.every((e) => GOES.has(e.op) && keepable(e, words, false)?.sure);
 }
 
+// Words that ask for the same: a rule for "summarize the notes" holds for "make a summary of the notes".
+const ALSO = new Map(Object.entries({ mail: 'email', draft: 'write', compose: 'write', create: 'make', build: 'make', summary: 'summarize', sum: 'summarize', summarise: 'summarize', photo: 'picture', image: 'picture', into: 'to', ppt: 'presentation', deck: 'presentation', slides: 'presentation', sheet: 'spreadsheet', excel: 'spreadsheet', doc: 'document' }).map(([a, b]) => [stem(a), b]));
+const sense = (key) => {
+  const words = key.split(' ').map((w) => stem(ALSO.get(stem(w)) || w));
+  return words.filter((w) => w !== 'make' || !words.includes('summar')).join(' '); // "make a summary" has the deed in its noun
+};
+const nearness = (a, b) => Math.max(likeness(a, b), likeness(sense(a), sense(b)));
+
+const PREP = /\b(as|in|into|to|with|on|at|from|by)\b/i;
+/** What a rule is about: "always save it as PDF" is about what it is saved as. */
+function matter(rule) {
+  const t = rule.toLowerCase().replace(/[‘’]/g, "'").replace(/^(?:(?:please|always|just|you should|you must|i want you to|next time|do) )+/, ''), not = /^(?:never|don't|do not|stop)\b/.test(t), bare = t.replace(/^(?:never|don't|do not|stop)(?: ever)? /, '');
+  const verb = bare.split(' ')[0].replace(/ing$/, '');
+  return { not, what: `${verb} ${/^(?:use|open|us)$/.test(verb) ? '' : (PREP.exec(bare) || [''])[0]}`, bare };
+}
+/** Two rules that cannot both be kept: the newer one is what they want. */
+const instead = (a, b) => ((x, y) => (x.not === y.not ? !x.not && x.what === y.what : x.bare === y.bare))(matter(a), matter(b));
+
 class Mistakes {
   constructor(file = null, now = Date.now) {
     this.now = now;
@@ -41,7 +59,7 @@ class Mistakes {
   load(file) {
     this.file = file;
     try {
-      const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
+      const saved = read(file) || {};
       for (const l of Array.isArray(saved.list) ? saved.list : []) {
         const m = l && this.shape(l);
         if (m) this.list.push({ ...m, id: this.next++ });
@@ -74,7 +92,7 @@ class Mistakes {
     if (!l) return null;
     const old = this.list.find((x) => same(x.ask, l.ask) && !!x.chat === !!l.chat);
     // A second rule for the same request does not put the first one out, unless it is about the same steps.
-    const both = old && lesson.also && old.said && !same(old.said, l.said) ? tidy(`${old.said}; ${l.said}`) : l.said;
+    const both = old && lesson.also && old.said && !same(old.said, l.said) ? tidy([...old.said.split('; ').filter((r) => !instead(r, l.said)), l.said].join('; ')) : l.said;
     const fresh = { ...l, said: both, ...(lesson.also && old ? { did: old.did, route: old.route, sure: old.sure, redo: old.redo, end: old.end } : {}), n: (old?.n || 0) + 1, id: this.next++ };
     this.list = [...this.list.filter((x) => x !== old), fresh].slice(-MOST);
     this.save();
@@ -118,7 +136,7 @@ class Mistakes {
   about(text, { chat = false } = {}) {
     const key = keyOf(text);
     if (!key || pointsBack(text)) return [];
-    return this.list.filter((l) => !!l.chat === chat).map((l) => ({ l, s: keyOf(l.ask) === key ? 2 : likeness(keyOf(l.ask), key) })).filter((x) => x.s >= ALIKE).sort((a, b) => b.s - a.s || b.l.at - a.l.at).slice(0, TOLD).map((x) => x.l);
+    return this.list.filter((l) => !!l.chat === chat).map((l) => ({ l, s: keyOf(l.ask) === key ? 2 : nearness(keyOf(l.ask), key) })).filter((x) => x.s >= ALIKE).sort((a, b) => b.s - a.s || b.l.at - a.l.at).slice(0, TOLD).map((x) => x.l);
   }
 
   /** One line for the model, or ''. */
@@ -136,4 +154,4 @@ class Mistakes {
   }
 }
 
-module.exports = { Mistakes, stepsOf, whole, tidy, endWords, same };
+module.exports = { Mistakes, nearness, stepsOf, whole, tidy, endWords, same };

@@ -65,7 +65,7 @@ function sankey(scene, lines, headline, problems) {
   // What ends early stands at the far side with the other ends, where there is room for its name.
   all.forEach((n) => !n.out.length && (n.at = cols));
   const columns = Array.from({ length: cols + 1 }, (_, c) => all.filter((n) => n.at === c));
-  const name = (n) => (n.m ||= wrap(n.label, { max: n.at && n.at < cols ? 132 : 168, size: 14.5, weight: 800, lines: 2 }));
+  const name = (n) => (n.m ||= wrap(n.label, { max: n.at && n.at < cols ? 132 : 168, size: 14.5, weight: 680, lines: 2 }));
   const gapOf = (c) => Math.max(18, ...columns[c].map((n) => (c && c < cols ? name(n).h + 26 : 14)));
   const need = (c) => columns[c].reduce((s, n) => s + (c && c < cols ? 0 : Math.max(0, name(n).h + 22)), 0);
   const most = Math.max(...columns.map((c) => c.length)), H = Math.max(300, Math.min(620, 90 + most * 52), ...columns.map((_, c) => need(c)));
@@ -117,7 +117,7 @@ function sankey(scene, lines, headline, problems) {
   all.forEach((n, i) => (n.y = calm.at[i]));
   columns.forEach((c) => c.sort((p, q) => p.y - q.y));
   const top = Math.min(...all.map((n) => n.y - tall(n) / 2 - (n.at && n.at < cols ? name(n).h + 24 : 0)));
-  const side = (c) => Math.max(...columns[c].map((n) => Math.max(name(n).w, widthOf(show(n.v), 13, 700)))) + 14;
+  const side = (c) => Math.max(...columns[c].map((n) => Math.max(name(n).w, widthOf(show(n.v), 13, 600)))) + 14;
   const L = side(0), R = side(cols), X = (c) => L + (c / cols) * (W - L - R - BAR);
   // Colours belong to the ends that differ: on the side with more of them.
   const wide = columns[0].length > columns[cols].length ? 0 : cols;
@@ -143,8 +143,8 @@ function sankey(scene, lines, headline, problems) {
     const h = tall(n), first = !n.at, last = n.at === cols, value = show(n.v), els = [rect(0, -h / 2, BAR, h, 5, { fill: paint(n) })];
     if (first || last) {
       const x = first ? -10 : BAR + 10, a = first ? 'end' : 'start', full = name(n).h + 17;
-      els.push(...words(name(n), x, -full / 2 + name(n).h / 2, { a, fill: t.ink }), text(value, x, full / 2 - 8, 13, { a, b: 700, fill: t.soft }));
-    } else els.push(...words(name(n), BAR / 2, -h / 2 - 22 - name(n).h / 2, { fill: t.ink }), text(value, BAR / 2, -h / 2 - 12, 13, { b: 700, fill: t.soft }));
+      els.push(...words(name(n), x, -full / 2 + name(n).h / 2, { a, fill: t.ink }), text(value, x, full / 2 - 8, 13, { a, b: 600, fill: t.soft }));
+    } else els.push(...words(name(n), BAR / 2, -h / 2 - 22 - name(n).h / 2, { fill: t.ink }), text(value, BAR / 2, -h / 2 - 12, 13, { b: 600, fill: t.mix(t.soft, t.ink, 0.7) })); // it stands on a river, not on paper
     scene.item(`n:${n.key}`, { x: X(n.at), y: n.y, enter: 'pop', tip: `${n.label}: ${value}` }, els);
   }
   const from = Math.min(0, top);

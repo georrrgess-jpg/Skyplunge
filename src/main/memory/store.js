@@ -3,10 +3,10 @@
 // along with a request is decided here, by rules, without asking anybody.
 const fs = require('fs');
 const EventEmitter = require('events');
-const { writeSync } = require('../safe-file');
+const { writeSync, hurt } = require('../safe-file');
 const { split, stem, terms } = require('./words');
 const { isSecret } = require('./secrets');
-const { tidy, against, endOf, isOver, isPassing, slotOf, LONGEST } = require('./facts');
+const { tidy, against, endOf, isOver, isPassing, slotOf, slotName, LONGEST } = require('./facts');
 
 const MOST = 400; // facts
 const BUDGET = 270; // letters of facts that go along at once: with the words around them about 80 tokens
@@ -28,6 +28,8 @@ const TOPICS = [
   [/\b(?:restaurants?|dinner|lunch|breakfast|brunch|recipes?|cook|meals?|takeaway|takeout|food|groceries|eat|table for)\b/, /\b(?:vegan|vegetarian|pescatarian|gluten|dairy|lactose|halal|kosher|allergic|eat|food|spicy|nuts?|cook|meat|fish|shellfish)\b/],
   [/\b(?:e-?mails?|reply|write (?:to|back)|letter|message to|draft)\b/, /\b(?:sign (?:my|off|with|as)|signature|tone|formal|informal|(?:my|full) name is|my e-?mails?)\b/],
   [/\b(?:deliver\w*|ship(?:ping)?|order (?:me|a|some)|checkout|directions|nearest|near me|nearby|commute|route)\b/, /\b(?:my (?:home |work )?address|i (?:live|work) (?:in|at|for)|my office is|zip|post ?code)\b/],
+  [/\b(?:restaurants?|table for|cinema|movies?|plumber|electrician|hairdresser|barber|pharmacy|supermarket|things to do|events? (?:near|this|in)|concerts?)\b/, /\bi live in\b/],
+  [/\b(?:how (?:far|tall|heavy|hot|cold|high|deep|fast)|convert|distance|temperature|weigh\w*)\b/, /\b(?:metric|imperial|celsius|fahrenheit)\b/],
   [/\b(?:schedule|meetings?|appointments?|calendar|book (?:a )?(?:call|time)|reschedule)\b/, /\b(?:meetings?|working hours|work (?:hours|from|until|on)|calendar|before (?:9|10|11|noon)|after \d|day off|lunch break)\b/],
   [/\b(?:shoes?|shirts?|trousers|jeans|jacket|clothes|dress|size|sneakers|buy me)\b/, /\bsize\b/],
   [/\b(?:play|music|songs?|playlist)\b/, /\b(?:spotify|apple music|youtube music|tidal|listen|music)\b/],
@@ -39,6 +41,10 @@ const LOOSE = new Set('folder file document window tab page name time day week w
 // How to talk to them matters whatever it is about.
 const ALWAYS = /^(?:(?:always |please )?(?:call me|(?:answer|reply|speak|talk)\b)|keep (?:your )?answers\b)/i;
 const APPS = { excel: /\bExcel\b/, excelweb: /\bExcel\b/, gsheets: /\bGoogle Sheets?\b/i, word: /\bWord\b/, gdocs: /\bGoogle Docs?\b/i, gmail: /\bGmail\b/i, outlook: /\bOutlook\b/i, outlookweb: /\bOutlook\b/i, vscode: /\b(?:VS ?Code|Visual Studio Code)\b/i, powerpoint: /\bPowerPoint\b/i, gslides: /\bGoogle Slides\b/i, notion: /\bNotion\b/, slack: /\bSlack\b/i, teams: /\bTeams\b/ };
+
+// Something for somebody: what that person likes matters, though they only said "my wife".
+const FOR_SOMEBODY = /\b(?:gifts?|presents?|flowers?|surprise|buy|order|cook|dinner|lunch|restaurants?|recipes?|cake|party|birthday|anniversary|book|plan)\b/;
+const ABOUT_SOMEBODY = /\b(?:likes?|loves?|hates?|dislikes?|doesn.t (?:like|eat|drink)|allergic|favou?rite|size|wears?|eats?|drinks?|vegan|vegetarian|birthday|collects?|wants?|prefers?)\b/i;
 
 /** The names in a fact: words with a capital that do not just begin it, unless what follows shows that it is one. */
 function namesIn(text) {
@@ -67,7 +73,9 @@ class Memory extends EventEmitter {
       const { items } = JSON.parse(fs.readFileSync(file, 'utf8'));
       for (const f of items) if (typeof f?.text === 'string' && f.text) this.items.push({ id: this.next++, text: f.text.slice(0, LONGEST), at: Number(f.at) || 0, by: f.by === 'bob' ? 'bob' : 'you' });
     } catch (e) {
-      if (e.code !== 'ENOENT') fs.copyFile(file, `${file}.damaged`, () => {}); // not lost for good when the next one is written
+      if (e.code === 'ENOENT') return;
+      fs.copyFile(file, `${file}.damaged`, () => {}); // not lost for good when the next one is written
+      hurt(file);
     }
   }
 
@@ -87,11 +95,12 @@ class Memory extends EventEmitter {
 
   /**
    * Keeps a fact. What it contradicts goes.
+   * @param but those that go for it in any case
    * @returns { fact, instead: the texts it replaced, known: true when that is nothing new }
    */
-  add(text, { by = 'you' } = {}) {
+  add(text, { by = 'you', but = [] } = {}) {
     const t = fit(text);
-    const rel = this.items.map((f) => [f, against(t, f.text)]);
+    const rel = this.items.map((f) => [f, but.includes(f.id) ? 'instead' : against(t, f.text)]);
     const known = rel.find(([, r]) => r === 'same')?.[0];
     const instead = rel.filter(([, r]) => r === 'instead').map(([f]) => f);
     if (known && !instead.length && known.text === t) return { fact: known, instead: [], known: true };
@@ -154,7 +163,7 @@ class Memory extends EventEmitter {
 
   /** The fact with the one answer to this: slot 'my manager', 'dana's birthday'. */
   about(slot) {
-    return this.items.findLast((f) => slotOf(f.text)?.slot === slot) || null;
+    return this.items.findLast((f) => slotName(slotOf(f.text)?.slot) === slotName(slot)) || null;
   }
 
   /** Best first: [{ fact, score }], only what bears on the text. */
@@ -174,6 +183,10 @@ class Memory extends EventEmitter {
       if (TOPICS.some(([asks, tells]) => asks.test(low) && tells.test(lf))) score += 1;
       if (app && APPS[app]?.test(fact.text) && said.size > 1) score += 1;
       return { fact, score };
+    }).map((r, _i, all) => {
+      if (r.score >= ENOUGH || !FOR_SOMEBODY.test(low) || !ABOUT_SOMEBODY.test(r.fact.text)) return r;
+      const names = namesIn(r.fact.text), who = all.some((o) => o.score >= ENOUGH && / is (?:my|our) |^(?:my|our) .+ is /i.test(o.fact.text) && [...namesIn(o.fact.text)].some((n) => names.has(n)));
+      return who ? { ...r, score: ENOUGH } : r;
     }).filter((r) => r.score >= ENOUGH).sort((a, b) => b.score - a.score || b.fact.at - a.fact.at);
   }
 

@@ -7,8 +7,10 @@
 import { h, icon as draw } from '../home/kit.js';
 import { ICONS } from '../icons.js';
 import { cards, chooser, progress, table, weather } from './makers.js';
+import { clips, convert, month, pc } from './shelf.js';
 
 const MORE = {
+  pin: ['M9 4.500h6l-.8 5.500 2.800 3H7l2.800-3z', 'M12 13v6.500'], swap: ['M8.500 5v13.500M5.500 15.500l3 3 3-3', 'M15.500 19V5.500M12.500 8.500l3-3 3 3'], chip: ['M7.500 7.500h9v9h-9z', 'M10 4.500v3M14 4.500v3M10 16.500v3M14 16.500v3M4.500 10h3M4.500 14h3M16.500 10h3M16.500 14h3'], left: ['M14 7l-5 5 5 5'], right: ['M10 7l5 5-5 5'],
   table: ['M4.500 6.500h15v11h-15z', 'M4.500 10.500h15M10 10.500v7'], stack: ['M7.500 9.500h11v9h-11z', 'M5.500 15.500v-10h10.500'], gauge: ['M4.500 12h15', 'M4.500 8.500v7M19.500 8.500v7', 'M10.500 9.500v5'],
   pause: ['M9.2 6.5v11M14.8 6.5v11'], minus: ['M6 12h12'], lap: ['M6.5 4.5v15', 'M6.5 5.5h9l-1.6 3.2 1.6 3.3h-9'], restart: ['M5.5 12a6.5 6.5 0 1 0 2-4.7', 'M5 4.8v3.4h3.4'],
   forward: ['M7 6.500v11l7.500-5.500z', 'M17 6.500v11'], back: ['M17 6.500v11L9.500 12z', 'M7 6.500v11'], shuffle: ['M4.500 7.500h2.800c4.500 0 4.900 9 9.400 9h2.300', 'M4.500 16.500h2.800c1.500 0 2.500-1 3.300-2.300', 'M13.400 9.800c.8-1.300 1.800-2.300 3.300-2.300h2.300', 'M17 5.300l2.300 2.200L17 9.700', 'M17 14.300l2.300 2.200-2.300 2.200'],
@@ -168,7 +170,14 @@ function ring(size = 176) {
 
 const pill = (text, onclick, cls = '') => h('button', { class: `w-pill ${cls}`.trim(), type: 'button', onclick }, text);
 /** The digits of a clock that runs down. Long ones are set smaller, so that they stay inside the ring. */
-const show = (digits, text) => (put(digits, text), digits.classList.toggle('long', text.length > 5), digits.classList.toggle('five', text.length === 5));
+const show = (digits, text) => (digit(digits, text), digits.classList.toggle('long', text.length > 5), digits.classList.toggle('five', text.length === 5));
+/** Only the seconds stand in columns, for they change all the time. The rest is set as a number should be, without holes. */
+function digit(el, text) {
+  if (el.dataset.now === text) return;
+  el.dataset.now = text;
+  const m = /^(.*:)(\d\d)$/.exec(text);
+  m ? el.replaceChildren(m[1], h('i', { class: 'w-tn' }, m[2])) : (el.textContent = text);
+}
 
 function timer(ctx) {
   const r = ring(204), digits = h('b', { class: 'w-digits' }), sub = h('span', { class: 'w-sub' }), act = (how) => () => ctx.act('timer', { how });
@@ -215,7 +224,7 @@ function focus(ctx) {
   const tick = () => {
     if (!d) return 0;
     const rest = d.long && d.round % 4 === 0 ? d.long : d.rest, whole = (d.phase === 'rest' ? rest : d.work) * 60e3, left = d.phase === 'done' ? 0 : d.ends ? d.ends - Date.now() : d.left;
-    d.phase === 'done' ? put(digits, '✓') : show(digits, clock(left));
+    d.phase === 'done' ? digit(digits, '✓') : show(digits, clock(left));
     r.set(d.phase === 'done' ? 1 : left / whole);
     return d.ends && left > 0 ? (left % 1000) + 4 : 0;
   };
@@ -254,7 +263,8 @@ function stopwatch(ctx) {
   const tick = () => {
     if (!d) return 0;
     const ms = d.sum + (d.from ? Math.max(0, Date.now() - d.from) : 0), s = Math.floor(ms / 1000), hours = Math.floor(s / 3600);
-    put(digits, `${hours ? `${hours}:${pad(Math.floor(s / 60) % 60)}` : Math.floor(s / 60)}:${pad(s % 60)}`);
+    digit(digits, `${hours ? `${hours}:${pad(Math.floor(s / 60) % 60)}` : Math.floor(s / 60)}:${pad(s % 60)}`);
+    digits.classList.toggle('hours', !!hours);
     put(small, `.${pad(Math.floor(ms / 10) % 100)}`);
     return d.from ? 40 : 0;
   };
@@ -279,15 +289,19 @@ function stopwatch(ctx) {
 }
 
 function countdown() {
-  const big = h('b', { class: 'w-huge' }), unit = h('span', { class: 'w-sub' }), when = h('span', { class: 'w-note' });
-  const el = h('div', { class: 'w-round w-count' }, big, unit, when);
+  const big = h('b', { class: 'w-huge' }), unit = h('span', { class: 'w-sub' }), when = h('span', { class: 'w-note' }), bar = h('i', {}), track = h('div', { class: 'w-bar', role: 'progressbar', 'aria-label': 'How much of the time is over' }, bar);
+  const el = h('div', { class: 'w-round w-count' }, big, unit, track, when);
   let d = null;
   const tick = () => {
     if (!d) return 0;
-    const left = d.at - Date.now(), midnight = new Date().setHours(0, 0, 0, 0), days = Math.round((new Date(d.at).setHours(0, 0, 0, 0) - midnight) / 864e5);
-    if (left <= 0) return put(big, days === 0 ? 'Today' : 'Done'), put(unit, ''), big.classList.add('word'), 60e3;
-    if (d.whole || days > 1) return put(big, String(days)), put(unit, days === 1 ? 'day to go' : 'days to go'), big.classList.remove('word'), 60e3;
-    put(big, clock(left));
+    const left = d.at - Date.now(), part = d.from && d.at > d.from ? Math.max(0, Math.min(1, 1 - left / (d.at - d.from))) : 0;
+    track.hidden = !d.from;
+    bar.style.scale = `${Math.max(0.02, part)} 1`;
+    track.setAttribute('aria-valuenow', String(Math.round(part * 100)));
+    const midnight = new Date().setHours(0, 0, 0, 0), days = Math.round((new Date(d.at).setHours(0, 0, 0, 0) - midnight) / 864e5);
+    if (left <= 0) return digit(big, days === 0 ? 'Today' : 'Done'), put(unit, ''), big.classList.add('word'), 60e3;
+    if (d.whole || days > 1) return digit(big, String(days)), put(unit, days === 1 ? 'day to go' : 'days to go'), big.classList.remove('word'), 60e3;
+    digit(big, clock(left));
     big.classList.add('word');
     put(unit, 'to go');
     return (left % 1000) + 4;
@@ -379,8 +393,8 @@ function habits(ctx) {
   });
   const show = rows(box, (first) => {
     let row = first;
-    const name = h('span', { class: 'w-words' }), flame = h('span', { class: 'w-flame' }, icon('flame'), h('b', {})), dots = h('span', { class: 'w-boxes' });
-    const line = h('div', { class: 'w-habit' }, h('span', { class: 'w-who' }, name, flame), dots, key('close', 'Remove this habit', () => ctx.act('unrow', { row: row.id })));
+    const name = h('span', { class: 'w-words' }), flame = h('span', { class: 'w-flame' }, icon('flame'), h('b', {})), best = h('span', { class: 'w-sub' }), dots = h('span', { class: 'w-boxes' });
+    const line = h('div', { class: 'w-habit' }, h('span', { class: 'w-who' }, name, best, flame, key('close', 'Remove this habit', () => ctx.act('unrow', { row: row.id }))), dots);
     return { el: line, set(next) {
       row = next;
       put(name, row.name);
@@ -388,12 +402,14 @@ function habits(ctx) {
       name.classList.toggle('long', row.name.length > 22);
       flame.hidden = !(row.streak > 1);
       put(flame.lastChild, String(row.streak || 0));
+      flame.title = `${row.streak} days in a row`;
+      put(best, row.best > Math.max(2, row.streak || 0) ? `best ${row.best}` : '');
       dots.replaceChildren(...week().map((d, i) => h('button', { type: 'button', class: `w-tick${i === 6 ? ' today' : ''}`, role: 'checkbox', 'aria-checked': String(row.days.includes(d.key)), 'aria-label': `${row.name}, ${d.long}`, title: d.long, onclick: () => ctx.act('habit', { row: row.id, day: d.key }) }, icon('check'))));
     } };
   });
   return { el, write: () => ctx.type(add), set(w) {
     head.hidden = !w.data.rows.length;
-    head.replaceChildren(h('span', {}), ...week().map((d, i) => h('i', { class: i === 6 ? 'today' : '' }, d.name)));
+    head.replaceChildren(...week().map((d, i) => h('i', { class: i === 6 ? 'today' : '' }, d.name)));
     show(w.data.rows);
     const now = week()[6].key, n = w.data.rows.filter((r) => r.days.includes(now)).length;
     ctx.badge(w.data.rows.length ? `${n} of ${w.data.rows.length} today` : '');
@@ -438,7 +454,7 @@ function clocks(ctx) {
         put(big, `${get('hour')}:${get('minute')}`);
         put(half, get('dayPeriod'));
         if (dial) dial.set(new Date(wall(z.zone, now)));
-        put(sub, z.zone ? away(z.zone, now) : now.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }));
+        put(sub, z.zone ? away(z.zone, now) : now.toLocaleDateString('en-US', { weekday: one ? 'long' : 'short', month: one ? 'long' : 'short', day: 'numeric' }));
       });
       return h('div', { class: one ? 'w-round one' : 'w-zone' }, dial && dial.el, !one && h('span', { class: 'w-who' }, h('span', { class: 'w-words' }, z.name || 'Here'), sub), h('div', { class: 'w-time' }, big, half), one && sub);
     }));
@@ -544,8 +560,8 @@ function music(ctx) {
   } };
 }
 
-export const KINDS = { list, timer, stopwatch, focus, countdown, note, counter, habits, clock: clocks, pick, day, score, music, progress, table, cards, weather };
-export const SIGN = { list: 'tasks', timer: 'clock', stopwatch: 'clock', focus: 'eye', countdown: 'calendar', note: 'page', counter: 'chart', habits: 'check', clock: 'globe', pick: 'spark', day: 'sun', score: 'chart', music: 'sound', progress: 'gauge', table: 'table', cards: 'stack', weather: 'sun' };
+export const KINDS = { list, timer, stopwatch, focus, countdown, note, counter, habits, clock: clocks, pick, day, score, music, progress, table, cards, weather, clips, convert, pc, month };
+export const SIGN = { list: 'tasks', timer: 'clock', stopwatch: 'clock', focus: 'eye', countdown: 'calendar', note: 'page', counter: 'chart', habits: 'check', clock: 'globe', pick: 'spark', day: 'sun', score: 'chart', music: 'sound', progress: 'gauge', table: 'table', cards: 'stack', weather: 'sun', clips: 'copy', convert: 'swap', pc: 'chip', month: 'calendar' };
 
 /** Dresses a card in a look: { colour, font, size, paper }. */
 export function dress(el, look, night = true) {

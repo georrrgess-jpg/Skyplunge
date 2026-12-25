@@ -53,7 +53,10 @@ function readGraph(lines, { net = false } = {}, problems = []) {
     edges.push({ id: `${a.id}>${b.id}`, a: a.id, b: b.id, label: set.label || '', both: set.both, dash: set.dash, plain: set.plain });
   };
 
-  const cut = rows.map((r) => ({ r, ...arrows(r.text) }));
+  let cut = rows.map((r) => ({ r, ...arrows(r.text) }));
+  // "Anna - Ben: school": where nothing has an arrow, a dash is a line between two.
+  const dashed = /^([^:]{1,40}?)\s+-\s+([^:]{1,40}?)(?=\s*(?::|$))/;
+  if (!cut.some((c) => c.arrows.length) && rows.filter((r) => dashed.test(r.text)).length * 2 > rows.length) cut = rows.map((r) => ({ r, ...arrows(r.text.replace(dashed, '$1 -- $2')) }));
   // Names that stand alone somewhere, so that "Step 2: Bake" is not taken for a box with a word on its line.
   const whole = new Set(cut.flatMap(({ parts, arrows: a }) => (a.length ? parts.slice(0, -1) : [])).map((p) => keyOf(item(p).label)));
   let inside = null;

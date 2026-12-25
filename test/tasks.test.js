@@ -54,6 +54,15 @@ function world(t, start, { file = folder(t) } = {}) {
 }
 
 // -------------------------------------------------------------------- when ---
+test('a day that this month does not have is looked for in the next one that has it', () => {
+  for (const [now, text, want] of [
+    [at(2027, 2, 10, 9), 'on the 31st at noon', at(2027, 3, 31, 12)], // it was March 3
+    [at(2028, 2, 29, 9), 'on the 30th at noon', at(2028, 3, 30, 12)],
+    [at(2027, 1, 31, 13), 'on Friday the 31st at noon', at(2027, 12, 31, 12)],
+    [at(2027, 4, 30, 9), 'on the last day at noon', at(2027, 4, 30, 12)],
+  ]) assert.equal(nextAfter(rule(text, now), now), want, text);
+});
+
 test('the next moment of a rule, by the clock on the wall', () => {
   const now = at(2026, 12, 22, 10, 17); // a Tuesday
   for (const [text, ...want] of [

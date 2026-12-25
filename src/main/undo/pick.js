@@ -4,12 +4,14 @@ const fs = require('fs');
 const path = require('path');
 const { PRIVATE, FOLDS, key, refuse } = require('./where');
 const { takenAt } = require('./taken');
+const { later } = require('../later');
 
 const MOST = 2000; // files in one line
 const DEEP = 6;
 const SPAN = { h: 3600e3, d: 86400e3, w: 7 * 86400e3, m: 30 * 86400e3, y: 365 * 86400e3 };
 const SIZE = { kb: 1 << 10, mb: 1 << 20, gb: 2 ** 30 };
-const natural = new Intl.Collator('en', { numeric: true, sensitivity: 'base' }).compare;
+const collator = later(() => new Intl.Collator('en', { numeric: true, sensitivity: 'base' }));
+const natural = (a, b) => collator().compare(a, b);
 
 /** "*.jpg" to a pattern that also catches what each star stood for. */
 const glob = (s) => new RegExp(`^${s.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*+/g, '(.*)').replace(/\?/g, '(.)')}$`, FOLDS ? 'i' : '');

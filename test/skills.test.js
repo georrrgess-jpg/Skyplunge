@@ -125,7 +125,7 @@ test('where the screen has changed the model takes over with the steps, and the 
   await sleep(700);
   assert.match(b.captions.at(-1), /Part of “weekly invoice” went another way/);
   await b.talk.submit('yes');
-  assert.ok(skill.lines.includes('press Finish') && !skill.lines.includes('press Save'));
+  assert.ok(skill.lines.includes('press Finish | Save') && !skill.lines.includes('press Save'), 'the old name is kept behind the new one');
   assert.ok(skill.lines.includes('set Customer: {customer}'), 'Baker is still a gap');
   assert.equal(skill.better, undefined);
 });
@@ -265,6 +265,16 @@ test('the page: values, steps, names, undo and a run', async (t) => {
   assert.equal(pages.list().skills[0].name, 'Friday bill');
   fillable(b);
   pages.step({ id: id(), at: save, value: 'Save' });
+  // Added, moved and taken back again.
+  const lines = () => b.part.store.items[0].lines, before = [...lines()];
+  pages.add_step({ id: id(), kind: 'until', text: 'Saved invoice' });
+  assert.equal(lines().at(-1), 'until Saved invoice');
+  pages.step_back(id());
+  pages.step({ id: id(), at: 0, by: 1 });
+  assert.notDeepEqual(lines(), before);
+  pages.step_back(id());
+  assert.deepEqual(lines(), before);
+  assert.throws(() => pages.add_step({ id: id(), kind: 'scroll', text: '3' }), /not known/);
   await pages.run({ id: id(), values: { customer: 'Dean' } });
   await b.idle();
   assert.ok(b.log.includes('type Dean'));

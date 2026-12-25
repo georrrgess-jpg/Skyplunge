@@ -25,6 +25,7 @@ module.exports = async ({ app, settings, talk, agent, socket, parts, wake }) => 
   const script = [], captions = [], errors = [];
   for (const e of ['uncaughtException', 'unhandledRejection']) process.on(e, (x) => errors.push(x?.stack || String(x)));
   socket.ready = async () => {};
+  socket.prewarm = null; // what is kept warm for later takes none of the answers below
   socket.create = async (body, { onDelta } = {}) => {
     const custom = (body.tools || []).some((t) => t.type === 'custom');
     if (custom) onDelta?.('tool', script.length ? script.shift() : 'done ok\n');

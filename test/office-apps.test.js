@@ -11,7 +11,7 @@ const { rig } = require('./rig');
 const { PretendCom, word, excel, powerpoint, outlook } = require('./pretend-office');
 const { perform } = require('../src/main/office/jobs');
 const { Helper } = require('../src/main/office/helper');
-const { wishOf } = require('../src/main/office/wishes');
+const { wishOf, cleaned } = require('../src/main/office/wishes');
 const { typed } = require('../src/main/office/excel');
 const { ComError } = require('../src/main/office/com-error');
 const { Journal } = require('../src/main/undo/journal');
@@ -196,6 +196,15 @@ test('PowerPoint: slides with points, notes and a picture', async (t) => {
   assert.equal(show.slides.length, 0);
 });
 
+test('the path of a file keeps its backslashes, written once or twice', () => {
+  const { unescapeText } = require('../src/main/unescape'), at = (app, line) => pack.ops[app].parse(line, unescapeText).args;
+  for (const file of ['C:\\Users\\Dana\\new\\table.png', 'C:\\\\Users\\\\Dana\\\\new\\\\table.png']) {
+    assert.equal(at('slides', `add: X\\npicture: ${file}\\nnotes: Hi`).file, 'C:\\Users\\Dana\\new\\table.png');
+    assert.equal(at('slides', `picture 2 ${file}`).file, 'C:\\Users\\Dana\\new\\table.png');
+    assert.deepEqual(at('outlook', `draft a@b.example | S | Hi\\nattach: ${file}`).files, ['C:\\Users\\Dana\\new\\table.png']);
+  }
+});
+
 test('Outlook: finds mail, writes drafts, and sends only with a yes', async (t) => {
   const o = outlook(), b = office(t, { word: word(), outlook: o });
   o.receive('Anna', 'The budget', 'It’s “fine”');
@@ -214,6 +223,197 @@ test('Outlook: finds mail, writes drafts, and sends only with a yes', async (t) 
   assert.equal(o.sent.length, 1);
   await b.go('outlook delete 1');
   assert.equal(o.mails.length, 0);
+});
+
+test('a row goes in above the total, which counts it, and all of it comes back', () => {
+  const x = excel(), s = x.open([['Item', 'Price', 'Sold', 'Sum'], ['Tea', 4, 2, '=B2*C2'], ['Soap', 3, 5, '=B3*C3'], ['Total', '', '=SUM(C2:C3)', '=SUM(D2:D3)'], ['', '', '', ''], ['Note', 'keep me']]).front, com = new PretendCom({ excel: x });
+  const go = (what, args) => perform(com, { app: 'excel', do: what, args }), before = JSON.stringify(s.UsedRange.Formula);
+  s.Range('B2:B3').NumberFormat = '0.00';
+  s.Range('A4:D4').Font.Bold = true;
+  const r = go('row', { values: ['Jam', '6', '10'] });
+  assert.deepEqual(s.Range('A4:D5').Formula, [['Jam', 6, 10, '=B4*C4'], ['Total', '', '=SUM(C2:C4)', '=SUM(D2:D4)']]);
+  assert.deepEqual([s.look('B4').NumberFormat, s.look('A4').ink.Bold, s.look('A5').ink.Bold], ['0.00', false, true]);
+  assert.equal(s.Range('B7').Formula, 'keep me', 'what stands below goes down with it');
+  assert.match(pack.told('excel', { do: 'row' }, r), /above the total, which is now C5 = 17; D5 = 83/);
+  go('undo', { step: r.undo });
+  assert.equal(JSON.stringify(s.UsedRange.Formula), before);
+  // Without a total it takes over the look and the formulas of the row above.
+  const y = excel(), l = y.open([['Item', 'Price', 'Twice'], ['Tea', 4, '=B2*2'], ['Soap', 3, '=B3*2']]).front, c = new PretendCom({ excel: y });
+  perform(c, { app: 'excel', do: 'row', args: { values: ['Jam', '6'] } });
+  assert.deepEqual(l.Range('A4:C4').Formula, [['Jam', 6, '=B4*2']]);
+});
+
+test('a table on an empty sheet looks finished, and undo leaves the sheet empty and plain', () => {
+  const x = excel(), s = x.open([]).front, com = new PretendCom({ excel: x }), go = (what, args) => perform(com, { app: 'excel', do: what, args });
+  const r = go('write', { at: 'A1', rows: [['Item', 'Price', 'Year', 'Growth'], ['Tea', '1400.5', '2026', '0.125'], ['Soap', '20', '2025', '-0.04'], ['Total', '=SUM(B2:B3)', '', '']] });
+  assert.deepEqual(['B2', 'C2', 'D2', 'A2'].map((a) => s.look(a).NumberFormat), ['#,##0.00', 'General', '0.0%', 'General']);
+  assert.deepEqual([s.look('A1').ink.Bold, s.look('A2').ink.Bold, s.look('B4').ink.Bold, s.look('B1').HorizontalAlignment, s.look('A1').fill !== null], [true, false, true, -4152, true]);
+  assert.match(pack.told('excel', { do: 'write' }, r), /Its head, number formats and widths are set/);
+  go('undo', { step: r.undo });
+  assert.deepEqual([s.Range('A1').Formula, s.look('A1').ink.Bold, s.look('A1').fill, s.look('B2').NumberFormat], ['', false, null, 'General']);
+  go('undo', { step: r.undo, redo: true });
+  assert.deepEqual([s.Range('B4').Formula, s.look('A1').ink.Bold], ['=SUM(B2:B3)', true]);
+});
+
+test('a first row that is a row like the others does not become a head, and figures get the format that they need', () => {
+  const { neat } = require('../src/main/office/neat'), of = (rows) => neat(rows, rows), format = (name, ...all) => of([['Item', name], ...all.map((v, i) => [`x${i}`, v])])?.looks.find((l) => l.looks.NumberFormat)?.looks.NumberFormat || '';
+  assert.equal(of([['Mon', 'Gym'], ['Tue', 'Swim'], ['Wed', 'Rest']]), null);
+  assert.equal(of([[1, 2], [3, 4]]), null);
+  assert.ok(of([['Name', 'E-mail'], ['Ada', 'ada@example.com'], ['Bo', 'bo@example.com']]));
+  assert.deepEqual([format('Price', 4, 2.5), format('Revenue', 12000, 800), format('Year', 2024, 2025), format('Order no', 10001, 10002), format('Growth', 0.12, -0.03), format('Visitors', 1200, 80), format('Rating', 4.5, 4.1), format('Rooms', 3, 2)], ['#,##0.00', '#,##0', '', '', '0.0%', '#,##0', '', '']);
+});
+
+test('a formula that used a row which is taken out is told, and not left to be found some day', () => {
+  const x = excel(), s = x.open([['Item', 'Price'], ['Tea', 4], ['Milk', 2], ['Tea', 4], ['Rice', 7]]).front, com = new PretendCom({ excel: x });
+  s.Range('E1').Formula = '=B4*2';
+  const r = perform(com, { app: 'excel', do: 'clean', args: { twice: true } });
+  assert.equal(r.rows, 1);
+  assert.match(cleaned(r, { twice: true }), /^I took out 1 row that was there twice; 3 are left\. 1 formula elsewhere used what is gone and shows an error now: Sheet1!E1\.$/);
+});
+
+test('a list is made clean, rows that are there twice only go when asked, and all of it can be taken back', () => {
+  const x = excel(), rows = [['Name', 'Code', 'Paid'], ['Ada ', 'x', 4], ['', '', ''], ['Bo  Lee', 'y', 2], ['ada', 'x', 4], ['Cy', 'z', 9], ['Total', '', '=SUM(C2:C6)']], s = x.open(rows).front, com = new PretendCom({ excel: x });
+  s.Range('B2').Formula = "'007 ";
+  const all = (at) => s.Range(at).Formula, was = JSON.stringify(all('A1:C7')), first = perform(com, { app: 'excel', do: 'clean', args: {} });
+  assert.deepEqual([first.rows, first.cells, first.twice], [1, 3, 0], 'Ada has another code than ada');
+  assert.deepEqual(all('A1:C6'), [['Name', 'Code', 'Paid'], ['Ada', '007', 4], ['Bo Lee', 'y', 2], ['ada', 'x', 4], ['Cy', 'z', 9], ['Total', '', '=SUM(C2:C5)']]);
+  assert.equal(s.Range('B2').Value, '007', 'a code keeps its noughts');
+  const second = perform(com, { app: 'excel', do: 'clean', args: { twice: true, by: ['Name'] } });
+  assert.deepEqual([second.rows, second.left, s.Range('A5').Formula, s.Range('C5').Formula], [1, 3, 'Total', '=SUM(C2:C4)']);
+  assert.equal(perform(com, { app: 'excel', do: 'clean', args: { twice: true } }).rows, 0);
+  perform(com, { app: 'excel', do: 'undo', args: { step: second.undo } });
+  perform(com, { app: 'excel', do: 'undo', args: { step: first.undo } });
+  assert.equal(JSON.stringify(all('A1:C7')), was);
+  assert.equal(s.Range('B2').Value, '007 ');
+  perform(com, { app: 'excel', do: 'undo', args: { step: first.undo, redo: true } });
+  assert.deepEqual(all('A6:C6'), [['Total', '', '=SUM(C2:C5)']]);
+  s.Range('A2').Formula = 'Eve';
+  assert.throws(() => perform(com, { app: 'excel', do: 'undo', args: { step: first.undo } }), /changed since/);
+});
+
+test('another list below the gap is not touched, and a total stays below when its list is sorted', () => {
+  const x = excel(), s = x.open([['Item', 'Price'], ['Tea', 4], ['Milk', 2], ['Rice', 7], ['Total', '=SUM(B2:B4)'], ['', ''], ['Name', 'Town'], ['Ada', 'Rome'], ['Ada', 'Rome']]).front, com = new PretendCom({ excel: x });
+  assert.deepEqual(perform(com, { app: 'excel', do: 'clean', args: { twice: true } }).rows, 0);
+  perform(com, { app: 'excel', do: 'sort', args: { at: '', by: [{ column: 'Price', down: true }] } });
+  assert.deepEqual(s.Range('A1:A5').Formula.flat(), ['Item', 'Rice', 'Tea', 'Milk', 'Total']);
+  const y = excel(), t = y.open([['Item', 'Price'], ['Tea', 4], ['', ''], ['Milk', 2], ['', ''], ['', ''], ['Rice', 7]]).front, r = perform(new PretendCom({ excel: y }), { app: 'excel', do: 'clean', args: {} });
+  assert.deepEqual([r.at, r.rows, t.Range('A1:A4').Formula.flat()], ['Sheet1!A1:B7', 3, ['Item', 'Tea', 'Milk', 'Rice']], 'its own rows below a gap belong to the list');
+});
+
+test('a total row sums what can be summed, and the top row stays in view', () => {
+  const x = excel(), s = x.open([['Item', 'Price', 'Year', 'Rating'], ['Tea', 4, 2024, 4.5], ['Milk', 2.5, 2025, 4]]).front, com = new PretendCom({ excel: x });
+  s.Range('B2:B3').NumberFormat = '#,##0.00';
+  const r = perform(com, { app: 'excel', do: 'totals' });
+  assert.deepEqual([r.row, r.sums, s.Range('A4:D4').Formula[0]], [4, [['Price', 6.5]], ['Total', '=SUM(B2:B3)', '', '']]);
+  assert.deepEqual([s.look('A4').ink.Bold, s.look('B4').NumberFormat], [true, '#,##0.00']);
+  assert.throws(() => perform(com, { app: 'excel', do: 'totals' }), /a total already, in row 4/);
+  perform(com, { app: 'excel', do: 'undo', args: { step: r.undo } });
+  assert.deepEqual([s.Range('A4:D4').Formula[0], s.look('B4').NumberFormat], [['', '', '', ''], 'General']);
+  const h = perform(com, { app: 'excel', do: 'hold' });
+  assert.deepEqual([x.ActiveWindow.FreezePanes, x.ActiveWindow.SplitRow], [true, 1]);
+  perform(com, { app: 'excel', do: 'undo', args: { step: h.undo } });
+  assert.equal(x.ActiveWindow.FreezePanes, false);
+});
+
+test('sorting, totals and the like are understood at once, and other things that sound like it are not', () => {
+  const by = (s) => { const w = wishOf(s, 'excel'); return w?.do === 'sort' ? w.args.by.map((b) => `${b.column}${b.down ? ' down' : ''}`).join() : w?.do || null; };
+  for (const [s, is] of Object.entries({
+    'sort by price': 'price', 'Sort this table by price descending.': 'price down', 'can you sort it by date, newest first': 'date down', 'sort the list by highest price': 'price down', 'order by name a to z': 'name',
+    'sort by country and city': 'country,city', 'sort this by price from low to high': 'price', 'add a total row': 'totals', 'add totals': 'totals', 'total this up': 'totals', 'put a total at the bottom': 'totals', 'freeze the top row': 'hold', 'freeze the header': 'hold',
+    'autofit the columns': 'format', 'make the columns fit': 'format', 'clear the filter': 'filter', 'show all rows': 'filter',
+    'sort my photos by date': null, 'sort by colour': null, 'add a total of 12 rows': null, 'order me a pizza': null, 'show me everything about cats': null, 'freeze': null,
+  })) assert.equal(by(s), is, s);
+  assert.equal(wishOf('sort by price', 'word'), null);
+});
+
+test('a table of contents stands under the title and above the first heading, and page numbers come once', () => {
+  const w = word(), d = w.open('', 'R.docx', 'C:\\D'), com = new PretendCom({ word: w }), go = (what, args = {}) => perform(com, { app: 'word', do: what, args });
+  assert.throws(() => go('contents'), /no headings to list yet/);
+  go('write', { blocks: toBlocks('# Heat pumps\n\nIn short.\n\n## Cost\n\nMuch.\n\n## Noise\n\nLittle.') });
+  const was = d.plain, r = go('contents');
+  assert.equal(r.headings, 2);
+  assert.match(d.plain, /^Heat pumps\nContents\nCost\t1\nNoise\t1\nIn short\.\nCost\n/);
+  assert.deepEqual([d.lookAt('Contents', 'Bold'), d.lookAt('Contents', 'Size'), d.seen.find(([, t]) => t === 'Contents')[0]], [-1, 14, -1]);
+  assert.equal(go('contents').updated, true);
+  d.contents = [];
+  d.Undo();
+  go('undo', { step: r.undo });
+  assert.equal(d.plain, was);
+  const n = go('numbers'), at = () => d.Sections.Item(1).fields.length;
+  assert.equal(at(), 1);
+  assert.throws(() => go('numbers'), /page numbers already/);
+  go('undo', { step: n.undo });
+  assert.equal(at(), 0);
+});
+
+test('what is a total and what is a row like the others', () => {
+  const { isTotal } = require('../src/main/office/neat'), is = (...row) => isTotal(row, row);
+  for (const row of [['Total', '=SUM(B2:B9)'], ['Grand total:', 40], ['', '=SUM(B2:B9)'], ['Total costs', 12], ['Average', '=AVERAGE(B2:B9)']]) assert.ok(is(...row), row.join());
+  for (const row of [['Ada', '=AVERAGE(C2:E2)'], ['Total Wine', 40], ['Tea', 4], ['Sum it up Ltd', 3], ['Milk', '=B2*C2']]) assert.ok(!is(...row), row.join());
+});
+
+test('writing into a sheet that has its own look leaves the look alone, and "neat" keeps what somebody chose', () => {
+  const x = excel(), s = x.open(SHOP).front, com = new PretendCom({ excel: x }), go = (what, args) => perform(com, { app: 'excel', do: what, args });
+  s.Range('B2').NumberFormat = '0.000';
+  s.Range('A1').Interior.Color = 0x00ff00;
+  go('write', { at: 'B2', rows: [['5']] });
+  assert.deepEqual([s.look('B2').NumberFormat, s.look('A1').ink.Bold], ['0.000', false]);
+  s.Range('B2:B4').NumberFormat = '0.000';
+  const r = go('neat', {});
+  assert.deepEqual([s.look('B3').NumberFormat, s.look('A1').ink.Bold], ['0.000', true]);
+  assert.equal(s.look('A1').fill, 0x00ff00);
+  go('undo', { step: r.undo });
+  assert.deepEqual([s.look('A1').ink.Bold, s.look('B1').fill, s.look('A1').fill], [false, null, 0x00ff00]);
+  assert.throws(() => perform(new PretendCom({ excel: (() => { const e = excel(); e.open([[1, 2], [3, 4]]); return e; })() }), { app: 'excel', do: 'neat', args: {} }), /no row of headings/);
+});
+
+test('a chart leaves the total out, and a change tells what it breaks elsewhere', () => {
+  const x = excel(), s = x.open([['Item', 'Price'], ['Tea', 4], ['Soap', 2], ['Total', '=SUM(B2:B3)'], ['', ''], ['Each', '=B4/B3']]).front, com = new PretendCom({ excel: x }), go = (what, args) => perform(com, { app: 'excel', do: what, args });
+  const r = go('chart', { at: 'A1:B4', type: 'pie' });
+  assert.deepEqual([s.charts[0].source, s.charts[0].Chart.ChartTitle.Text, s.charts[0].labels.DataLabels.ShowPercentage], ['A1:B3', 'Price by Item', true]);
+  assert.match(pack.told('excel', { do: 'chart' }, r), /without the row of totals/);
+  const w = go('write', { at: 'B3', rows: [['0']] });
+  assert.match(pack.told('excel', { do: 'write' }, w), /broken cells elsewhere: .*B6 \(#DIV\/0!\)/);
+  assert.equal(go('write', { at: 'B3', rows: [['0']] }).broke, undefined, 'what was broken before is not told as new');
+});
+
+test('years at the side of a chart are its labels, not figures of their own', () => {
+  const x = excel(), s = x.open([['Year', 'Note', 'Sales'], [2024, 'a', 40], [2025, 'b', 55]]).front, com = new PretendCom({ excel: x });
+  perform(com, { app: 'excel', do: 'chart', args: { at: 'A1:C3', type: 'line' } });
+  assert.deepEqual([s.charts[0].source, s.charts[0].Chart.ChartTitle.Text, s.charts[0].labels.XValues !== null, s.charts[0].Chart.HasLegend], ['C1:C3', 'Sales by Year', true, false]);
+  assert.throws(() => perform(new PretendCom({ excel: (() => { const e = excel(); e.open([['A', 'B'], ['x', 'y']]); return e; })() }), { app: 'excel', do: 'chart', args: { at: '' } }), /no figures here/);
+});
+
+test('links and bold words land where they belong, also when a link comes before them', () => {
+  const w = word(), d = w.open('Intro', 'Doc.docx', 'C:\\Docs'), com = new PretendCom({ word: w });
+  const r = perform(com, { app: 'word', do: 'write', args: { blocks: toBlocks('See [the page](https://a.example) and **this**, then [more](https://b.example)\n\n| City | Price |\n|---|---|\n| [Oslo](https://oslo.example) **now** | $90 |\n| Rome | $1,200 |') } });
+  assert.deepEqual(d.links.map((l) => l[0]).sort(), ['Oslo', 'more', 'the page']);
+  assert.deepEqual([d.lookAt('this', 'Bold'), d.lookAt('and', 'Bold'), d.lookAt('now', 'Bold')], [-1, 0, -1]);
+  assert.deepEqual(d.grids[0].fits, [1, 2], 'as wide as its words need, and then as the page');
+  perform(com, { app: 'word', do: 'undo', args: { step: r.undo } });
+  assert.equal(d.plain, 'Intro\n');
+});
+
+test('PowerPoint: a front page first, and a word when a slide is too full', async (t) => {
+  const p = powerpoint(), show = p.open(), b = office(t, { powerpoint: p });
+  await b.go('slides add: Sales in 2026\\n- For the board');
+  assert.deepEqual([show.slides[0].layout, show.slides[0].shapes.map((s) => s.TextFrame.TextRange.Text)], [1, ['Sales in 2026', 'For the board']]);
+  assert.match(await b.go(`slides add: Much\\n${Array.from({ length: 11 }, (_, i) => `- Point ${i}`).join('\\n')}`), /too much to read on one slide/);
+  assert.equal(show.slides[1].layout, 2);
+});
+
+test('a draft: files go with it, a better version takes its place, and what is missing is asked before sending', async (t) => {
+  const o = outlook(), b = office(t, { outlook: o }), file = path.join(b.dir, 'offer.pdf');
+  fs.writeFileSync(file, 'x');
+  o.signature = '<p>Dana Fox, Sales</p>';
+  b.talk.on('approval', (a) => a && setTimeout(() => b.agent.answer(true), 5));
+  assert.match(await b.go(`outlook draft dana@example.com | Offer | Dear Dana, the offer is attached.\\nattach: ${file}`), /with offer\.pdf, and has their signature\.(?! Look)/);
+  assert.deepEqual([o.drafts[0].attached, /attach:/.test(o.drafts[0].HTMLBody)], [[file], false]);
+  assert.match(await b.go(`outlook draft dana@example.com | Offer | Hi\\nattach: ${path.join(b.dir, 'none.pdf')}`), /there is no file .*none\.pdf/);
+  assert.equal(o.drafts.length, 1);
+  await b.go('outlook draft anna@example.com | Report | Dear Anna, please find the report attached. [Your name]', 'outlook draft anna@example.com | Report for May | Dear Anna, please find the report attached.', 'outlook send');
+  assert.deepEqual([o.drafts.length, o.sent.map((m) => m.Subject)], [1, ['Report for May']]);
+  assert.match(JSON.stringify(b.questions), /The text speaks of an attachment, but nothing is attached\. Send “Report for May” to anna@example\.com anyway\?/);
 });
 
 test('the right document: one that is named, the one of the window, and the same all through a job', async (t) => {
@@ -271,6 +471,22 @@ test('sentences that are certain are done at once, without the model', async (t)
   await b.back.run(b.journal.jobs[0]);
   assert.equal(s.Range('A5').Formula, '');
   assert.match(await say('what’s in this spreadsheet?'), /Costs\.xlsx has 3 rows and 3 columns: Item, Price and Kind\./);
+  assert.equal(await say('make this table look professional'), 'It has a clear head, number formats and fitting columns now.');
+  assert.equal(s.look('A1').ink.Bold, true);
+  assert.equal(await say('make a bar chart of this'), 'Here’s Price by Item, beside your data.');
+  assert.deepEqual([s.charts[0].source, s.charts[0].kind], ['A1:A4,B1:B4', 57], 'a column of words is not drawn');
+  await b.back.run(b.journal.jobs[0]);
+  assert.equal(s.charts.length, 0);
+  assert.equal(await say('sort this by price, cheapest first'), 'Sorted by price.');
+  assert.deepEqual(s.Range('B2:B4').Formula.flat(), [1, 2.5, 4]);
+  assert.match(await say('sort by weight'), /There is no column “weight”; there is item, price, kind/i);
+  assert.equal(await say('add a total row'), 'The total is in row 5: Price 7.5.');
+  await b.back.run(b.journal.jobs[0]);
+  assert.equal(s.Range('A5').Formula, '');
+  s.Range('A5:C5').Formula = s.Range('A4:C4').Formula;
+  assert.equal(await say('clean up this data'), 'It was clean already. 1 row is there twice. Say “remove the duplicates” to take it out.');
+  assert.equal(await say('remove the duplicates'), 'I took out 1 row that was there twice; 3 are left.');
+  assert.equal(await say('freeze the top row'), 'The top row stays in view now.');
   b.input.windows.forEach((v) => (v.front = v.exe === 'winword'));
   d.sel = [5, 10];
   await say('make the selected text bold');
@@ -284,6 +500,17 @@ test('sentences that are certain are done at once, without the model', async (t)
 
 test('what those sentences are, and what they are not', () => {
   assert.deepEqual(wishOf('add a row with Milk and 2', 'excel').args.values, ['Milk', '2']);
+  for (const s of ['how many words are in this document', 'word count', 'what’s the word count', 'how long is this essay', 'how many pages does this document have']) assert.equal(wishOf(s, 'word')?.do, 'count', s);
+  for (const s of ['add page numbers', 'number the pages', 'put page numbers in the footer', 'insert page numbers at the bottom of every page']) assert.equal(wishOf(s, 'word')?.do, 'numbers', s);
+  for (const s of ['add a table of contents', 'insert a table of contents at the top', 'update the table of contents']) assert.equal(wishOf(s, 'word')?.do, 'contents', s);
+  for (const s of ['how many words are in this sentence I am about to say', 'how long is the river nile', 'add page numbers starting on page three']) assert.equal(wishOf(s, 'word'), null, s);
+  for (const s of ['make this sheet look nice', 'tidy up this table', 'format the spreadsheet properly']) assert.equal(wishOf(s, 'excel')?.do, 'neat', s);
+  assert.deepEqual(['make a pie chart of this data', 'create a graph from the selected cells', 'draw a chart of our sales in May', 'tidy up my data'].map((s) => wishOf(s, 'excel')?.args.type), ['pie', 'column', undefined, undefined]);
+  for (const s of ['remove the duplicates', 'delete duplicate rows', 'get rid of all the duplicates in this list']) assert.deepEqual(wishOf(s, 'excel'), { do: 'clean', args: { twice: true } }, s);
+  for (const s of ['clean up this data', 'remove the empty rows', 'delete all blank rows from this sheet']) assert.deepEqual(wishOf(s, 'excel'), { do: 'clean', args: {} }, s);
+  assert.equal(wishOf('remove the duplicate photos', 'excel'), null);
+  assert.equal(cleaned({ rows: 2, cells: 1, twice: 3, left: 9 }), '2 empty rows are gone, and 1 cell had spaces too many. 3 rows are there twice. Say “remove the duplicates” to take them out.');
+  assert.equal(cleaned({ rows: 3, left: 41 }, { twice: true }), 'I took out 3 rows that were there twice; 41 are left.');
   for (const s of ['make the selected text shorter', 'sum column B and put it below', 'add a row with the total', 'add a row for each day', 'what’s in this email?', 'save this', 'make it nice', 'sum up this document']) assert.equal(wishOf(s, 'excel'), null, s);
   assert.equal(wishOf('sum column B', 'word'), null);
   assert.equal(wishOf('make the selected text bold', 'outlook'), null);

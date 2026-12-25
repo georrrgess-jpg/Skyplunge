@@ -13,6 +13,7 @@ modules.enableCompileCache?.(path.join(app.getPath('userData'), 'compiled'));
 const { Settings, DEFAULTS } = require('./settings');
 const { Input } = require('./input');
 const { Reach } = require('./reach');
+const { letGo, onLeft } = require('./input/own');
 const { Screen } = require('./screen');
 const { Apps } = require('./apps');
 const { Uia } = require('./uia');
@@ -33,6 +34,7 @@ const { makeHome } = require('./home');
 const { trayTip, trayMenu, barMenu } = require('./tray');
 const { barBounds } = require('./bar-place');
 const { easeOf, textFactor, grown } = require('./ease');
+const { revive } = require('./revive');
 
 const ROOT = path.join(__dirname, '..', '..');
 const ISLAND = { width: 620, height: 560 };
@@ -59,7 +61,7 @@ const send = (win, channel, data) => win && !win.isDestroyed() && win.webContent
 
 // ---------------------------------------------------------------- windows ---
 function serveFiles() {
-  const mounts = { ort: path.join(ROOT, 'node_modules', 'onnxruntime-web', 'dist'), three: path.join(ROOT, 'node_modules', 'three', 'build'), assets: path.join(ROOT, 'assets') };
+  const mounts = { ort: path.join(ROOT, 'node_modules', 'onnxruntime-web', 'dist'), three: path.join(ROOT, 'node_modules', 'three', 'build'), pdfjs: path.join(ROOT, 'node_modules', 'pdfjs-dist'), assets: path.join(ROOT, 'assets') };
   protocol.handle('bob', (req) => {
     const parts = decodeURIComponent(new URL(req.url).pathname).split('/').filter(Boolean);
     const mount = mounts[parts[0]];
@@ -67,19 +69,6 @@ function serveFiles() {
     const file = path.normalize(path.join(base, ...(mount ? parts.slice(1) : parts)));
     if (!file.startsWith(base + path.sep)) return new Response('Not found', { status: 404 });
     return net.fetch(pathToFileURL(file).toString());
-  });
-}
-
-/** A page that crashes is loaded again: without his bar or his ears he would be gone until the next start. */
-function revive(win, page) {
-  const { webContents } = win;
-  let falls = [];
-  webContents.on('render-process-gone', (_e, { reason }) => {
-    if (quitting || reason === 'clean-exit' || webContents.listenerCount('render-process-gone') > 1) return; // some are seen to by those who made them
-    note(`The page ${page} went down (${reason})`);
-    falls = [...falls.filter((at) => Date.now() - at < 60e3), Date.now()];
-    if (win === capture) eyes.lost();
-    setTimeout(() => !win.isDestroyed() && webContents.reload(), falls.length > 3 ? 30e3 : 100);
   });
 }
 
@@ -106,12 +95,24 @@ function makeWindow(page, options) {
     win.webContents.on('before-input-event', (e, k) => reach.key(win, k) && e.preventDefault());
     win.on('blur', () => reach.lost(win));
   }
-  revive(win, page);
+  const url = `bob://${page === 'home' ? 'window' : 'app'}/${page}.html`; // his window has a host of its own: Chromium enlarges all windows of one host alike
+  revive(win, page, { url, note, off: () => quitting, lost: () => lost(win), hopeless: (p) => parts.trouble?.hopeless(p) });
   win.webContents.on('did-finish-load', () => putEase(win, page)); // also after it was loaded again
   easy.set(win, page);
   win.once('closed', () => easy.delete(win));
-  win.loadURL(`bob://${page === 'home' ? 'window' : 'app'}/${page}.html`); // a host of its own: Chromium enlarges all windows of one host alike
+  win.loadURL(url).catch(() => {}); // see revive.js
   return win;
+}
+
+/** What that page was in the middle of is over, whoever waited for it. */
+function lost(win) {
+  if (win === capture) {
+    eyes.lost();
+    if (talk?.speaking) talk.speechEnd(false);
+  } else if (win === island) {
+    speaker?.heardPlaying(false);
+    send(capture, 'duck', '');
+  }
 }
 
 const FLOATING = { frame: false, transparent: true, resizable: false, movable: false, minimizable: false, maximizable: false, fullscreenable: false, skipTaskbar: true, hasShadow: false, focusable: false, alwaysOnTop: true, backgroundColor: '#00000000' };
@@ -131,7 +132,7 @@ function createIsland() {
     e.preventDefault();
     setTyping(false);
   });
-  island.on('blur', () => typing && !agent.running && setTyping(false, { refocus: false }));
+  onLeft(island, () => typing && !agent.running && setTyping(false, { refocus: false }));
 }
 
 function createOverlay() {
@@ -233,13 +234,12 @@ function setTyping(on, { refocus = true } = {}) {
   alone = false; // somebody is here, so what they type is answered as quietly as ever
   if (on) {
     previousFocus = input.foreground();
-    eyes.ensure().catch(() => {}); // what they type may be about the screen
+    talk.comes();
     offerIdeas();
     island.setFocusable(true);
     input.focusOwn(island);
   } else {
-    island.setFocusable(false);
-    if (refocus && previousFocus) input.focusWindow(previousFocus);
+    letGo(input, island, refocus ? previousFocus : null);
     previousFocus = null;
   }
   island.setAlwaysOnTop(true, 'screen-saver', 2); // changing focusability can drop this
@@ -293,7 +293,10 @@ async function saveScreenshot() {
   fs.promises
     .mkdir(path.dirname(file), { recursive: true })
     .then(() => fs.promises.writeFile(file, png))
-    .catch((e) => console.error('Could not save the screenshot:', e.message));
+    .catch((e) => {
+      note(`Could not save the screenshot: ${e.message}`);
+      talk.emit('caption', { kind: 'error', text: `The screenshot is on your clipboard, ready to paste, but I could not save it in Pictures${e.code === 'ENOSPC' ? ': your disk is full' : ''}.` });
+    });
   talk.emit('made', { file });
   return file;
 }
@@ -371,6 +374,7 @@ function wire() {
     send(island, 'settings', settings.view());
     send(island, 'state', { state: talk.state && talk.active ? talk.state : 'off', detail: '' });
     sendMode();
+    if (agent.approval) send(island, 'approval', { id: agent.approval.id, question: agent.approval.question }); // he still waits for the answer
     island.showInactive();
   });
   onIsland('rect', (r) => (islandRect = r));
@@ -399,12 +403,14 @@ function wire() {
   onCapture('audio', (pcm) => talk.audio(pcm));
   onCapture('voice', (on) => talk.voiced(on));
   onCapture('start', () => talk.speechStart());
+  onCapture('how', (how) => talk.sounded(how));
+  onCapture('stirs', () => talk.stirs());
   onCapture('end', (valid) => talk.speechEnd(valid));
   onCapture('level', (l) => {
     send(island, 'level', l);
     send(home?.window(), 'level', l);
   });
-  onCapture('error', (message) => talk.active && send(island, 'caption', { kind: 'error', text: message }));
+  onCapture('error', (message) => talk.active && !parts.trouble && send(island, 'caption', { kind: 'error', text: message })); // see parts/trouble.js
   ipcMain.on('overlay:ready', () => {
     send(overlay, 'settings', { ...settings.view(), visible: !isWin });
     overlay.showInactive();
@@ -499,17 +505,22 @@ function note(what) {
     fs.appendFileSync(file, line);
   } catch {} // a full disk is no reason to say nothing at all
 }
-function onCrash(e) {
+let toldAt = 0;
+/** @param loose a promise that nobody waited for: one thing that did not work. The job in hand has its own, and goes on */
+function onCrash(e, loose = false) {
   note(e?.stack || e);
   try {
-    if (quitting) return;
+    if (quitting || (loose && agent?.running)) return;
     if (agent?.running) talk.stopEverything();
+    if (Date.now() - toldAt < 60e3 && talk?.state === 'ready') return; // the same again, and nobody waits for anything
+    toldAt = Date.now();
     send(island, 'caption', { kind: 'error', text: 'Something went wrong on my side. Please try that again.' });
+    if (['thinking', 'acting'].includes(talk?.state)) talk.setState('ready'); // or he would seem to be at it for ever
   } catch {}
 }
 const LOG_BYTES = 1e6;
-process.on('uncaughtException', onCrash);
-process.on('unhandledRejection', onCrash);
+process.on('uncaughtException', (e) => onCrash(e));
+process.on('unhandledRejection', (e) => onCrash(e, true));
 
 app.on('second-instance', () => (settings?.key() ? wake() : openSettings()));
 app.on('window-all-closed', () => {});
@@ -585,6 +596,7 @@ app.whenReady().then(async () => {
   const weather = new Weather({ fetch: (url, options) => net.fetch(url, options), home: near, fahrenheit: () => (settings.get('units') === 'auto' ? /^(US|LR|BS|BZ|KY|PW)$/.test(app.getLocaleCountryCode()) : settings.get('units') === 'f') });
   const chat = new Chat({ sources: new Sources({ fetch: (url, options) => net.fetch(url, options) }), socket, settings, thrift: agent.thrift, history: () => agent.history, place: () => ({ city: near().town, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone }) });
   talk = new Session({ chat, weather, agent, socket, screen: eyes, input, apps, uia, settings, saveScreenshot, voice: speaker });
+  talk.languages = () => app.getPreferredSystemLanguages(); // what comes back in another alphabet than theirs, nobody said
   for (const now of ['hearing', 'state']) talk.on(now, hark);
 
   talk.setMaxListeners(40);
@@ -603,8 +615,9 @@ app.whenReady().then(async () => {
   parts = loadParts({
     home,
     openLink, app, screen, clipboard, ClipboardItem, shell, settings, input, eyes, apps, uia, agent, talk, speaker, socket, files, clip,
-    ROOT, isWin, FLOATING, large, stays, reach, makeWindow, send, toDip, wake, rest, mic: updateMic, placeBar: placeIsland,
+    ROOT, isWin, FLOATING, large, stays, reach, makeWindow, send, toDip, wake, rest, mic: updateMic, note, placeBar: placeIsland,
     electron: { globalShortcut }, system, broadcast: broadcastSettings, switchMic: () => switchMic(), textFactor: () => textFactor(settings.view(), system),
+    keys: (again) => globalShortcut.isRegistered(settings.get('shortcut')) || (again && registerShortcut(settings.get('shortcut'))),
     windows: () => ({ island, overlay, capture, settingsWindow: home.window(), home: home.window() }),
     listen: (win, channel, fn) => ipcMain.on(channel, (e, data) => win() && !win().isDestroyed() && e.sender === win().webContents && fn(data)),
     onSettings: (fn) => settingsHeard.push(fn),
@@ -620,11 +633,13 @@ app.whenReady().then(async () => {
     for (const line of [socket, talk.stt, speaker]) line.renew();
     eyes.live = null;
   });
-  screen.on('display-metrics-changed', () => {
-    eyes.live = null;
-    placeAll();
-  });
-  screen.on('display-removed', placeAll);
+  powerMonitor.on('unlock-screen', () => (eyes.live = null)); // behind the lock the live picture stands still, and may stay so
+  for (const change of ['display-metrics-changed', 'display-removed', 'display-added']) {
+    screen.on(change, () => {
+      eyes.live = null; // a monitor that comes back may have the same number, and its old picture is dead
+      placeAll();
+    });
+  }
 
   const icon = nativeImage.createFromPath(path.join(ROOT, 'assets', 'icon.png')).resize({ width: 32, height: 32 });
   tray = new Tray(icon);
