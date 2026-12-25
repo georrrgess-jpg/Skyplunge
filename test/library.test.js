@@ -404,3 +404,14 @@ test('what was saved a moment ago is found when they ask for it', async (t) => {
   await l.fresh({ old: 0 });
   assert.equal((await l.search('the offer from today'))[0].name, 'Offer Birch.txt');
 });
+
+test('his window shows files with the signs that Windows has for them', async (t) => {
+  const pages = new Map(), b = await require('./all-parts').everyone(t, { pages }), real = process.platform;
+  t.after(() => Object.defineProperty(process, 'platform', { value: real }));
+  b.ctx.app.getFileIcon = async (name) => ({ isEmpty: () => name === 'x.odd', toDataURL: () => `data:${name}` });
+  const { kind } = pages.get('files');
+  Object.defineProperty(process, 'platform', { value: 'win32' });
+  assert.deepEqual([await kind('pdf'), await kind('odd'), await kind('exe'), await kind('../a')], ['data:x.pdf', '', '', '']);
+  Object.defineProperty(process, 'platform', { value: 'linux' });
+  assert.equal(await kind('pdf'), '');
+});
