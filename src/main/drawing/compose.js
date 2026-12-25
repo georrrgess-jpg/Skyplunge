@@ -2,7 +2,7 @@
 // Compositions that fill the stage of an explanation: what leads to what in columns, and a
 // long chain to and fro. The pictures are made as large as the room lets them be, and the
 // words keep their size, so that nothing has to be shrunk to fit.
-const { measure } = require('./plates');
+const { measure, look } = require('./plates');
 const { wrap } = require('./page');
 
 const bend = (a, b, k = 0.5) => Array.from({ length: 25 }, (_, i) => {
@@ -21,7 +21,7 @@ function question(n) {
   const block = wrap(n.label, { max: 130, size: 17, weight: 700, lines: 4 });
   return { label: block, w: Math.max(160, block.w * 1.7), h: Math.max(100, block.h * 2.1), up: 0, r: 0 };
 }
-const sized = (t, n, size, max) => (n.m = n.shape === 'choice' ? question(n) : measure(t, n, { size, max }));
+const sized = (t, n, size, max, lying) => (n.m = n.shape === 'choice' ? question(n) : measure(t, n, { size, max, lying }));
 const side = (n) => (n.m.up ? n.m.r + 4 : n.m.w / 2);
 const cutOff = (m) => [m.label, m.sub].some((b) => b && /…$/.test(b.lines.at(-1)));
 const boxOf = (l, b) => ({ x: l.x - b.w / 2 - 6, y: l.y - b.h / 2 - 3, w: b.w + 12, h: b.h + 6 });
@@ -63,8 +63,10 @@ function columns(t, nodes, edges, room) {
   for (const max of [120, 88]) {
     label(edges, max, 34);
     const need = Array.from({ length: count - 1 }, (_, c) => Math.max(58, ...edges.filter((e) => e.block && at.get(e.a) === c).map((e) => e.room + 8)));
-    for (let size = rows > 2 ? 128 : 160; size >= 62; size -= 7) {
-      nodes.forEach((n) => sized(t, n, size, Math.max(112, Math.min(170, (room.w - need.reduce((a, b) => a + b, 0)) / count - 26))));
+    for (let size = rows > 2 ? 128 : 160; size >= 55; size -= 7) {
+      // Where many stand over each other in cards, the picture lies beside its name.
+      const flat = (n) => look(t).node !== 'disc' && cols[at.get(n.id)].length > 2;
+      nodes.forEach((n) => sized(t, n, flat(n) ? Math.min(size, 84) : size, Math.max(112, Math.min(170, (room.w - need.reduce((a, b) => a + b, 0)) / count - 26))));
       const wide = cols.map((c) => Math.max(...c.map((n) => n.m.w))), sum = wide.reduce((a, b) => a + b, 0) + need.reduce((a, b) => a + b, 0);
       if (sum > room.w || cols.some((c) => c.reduce((s, n) => s + n.m.h, 0) + (c.length - 1) * 16 > room.h)) continue;
       const extra = Math.min(70, (room.w - sum) / (count - 1)), places = new Map(), lines = new Map();
@@ -126,7 +128,7 @@ function winding(t, nodes, edges, room) {
   const { cols, rows, w, h, size } = best;
   edges.forEach((e) => (e.block = best.edges.get(e.id)));
   nodes.forEach((q) => sized(t, q, size, Math.max(116, Math.min(190, (room.w - best.gap * (cols - 1)) / cols - 20))));
-  const step = w + Math.min(best.gap + 70, (room.w - cols * w) / Math.max(1, cols - 1)), fall = h + (rows > 1 ? Math.min(best.down + 26, (room.h - rows * h) / (rows - 1)) : 0), at = new Map(), lines = new Map();
+  const step = w + Math.min(best.gap + 70, (room.w - cols * w) / Math.max(1, cols - 1)), fall = h + (rows > 1 ? Math.min(best.down + 26, (room.h - rows * h) / (rows - 1)) + (room.low || 0) / (rows - 1) : 0), at = new Map(), lines = new Map();
   chain.forEach((q, i) => {
     const r = Math.floor(i / cols), c = i % cols, here = Math.min(cols, n - r * cols), x = (c - (here - 1) / 2) * step * (here < cols && here > 1 ? Math.min(1.3, (cols - 0.6) / here) : 1);
     at.set(q.id, { x: r % 2 ? -x : x, y: (r - (rows - 1) / 2) * fall, r });
@@ -142,7 +144,7 @@ function winding(t, nodes, edges, room) {
       lines.set(e.id, { points: p, label: e.block ? { x: m[0], y: m[1] } : null, free: true });
     }
   });
-  return { nodes: at, edges: lines, name: 'winding' };
+  return { nodes: at, edges: lines, name: 'winding', rows };
 }
 
 module.exports = { columns, winding, chainOf, bend, label, question };

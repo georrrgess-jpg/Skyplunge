@@ -248,7 +248,7 @@ function arrange(t, nodes, edges, seed, low = 0) {
   const size = nodes.length <= 4 ? 108 : nodes.length <= 6 ? 96 : 84;
   nodes.forEach((n) => (n.m = n.shape === 'choice' ? question(n) : measure(t, n, { size })));
   label(edges, 130, 56);
-  const own = { w: room.w, h: room.h - low }, got = hub(t, nodes, edges) || loops(t, nodes, edges) || (nodes.length < 5 && journey(t, nodes, edges, seed)) || winding(t, nodes, edges, own) || columns(t, nodes, edges, own) || ring(nodes, edges) || loop(nodes, edges);
+  const own = { w: room.w, h: room.h - low, low }, got = hub(t, nodes, edges) || loops(t, nodes, edges) || (nodes.length < 5 && journey(t, nodes, edges, seed)) || winding(t, nodes, edges, own) || columns(t, nodes, edges, own) || ring(nodes, edges) || loop(nodes, edges);
   if (got) return got;
   label(edges, 130, 56);
   nodes.forEach((n) => (n.m = n.shape === 'choice' ? question(n) : measure(t, n, { size })));

@@ -35,7 +35,7 @@ function amount(s) {
   const raw = strip(String(s)), ten = /^(?:(\d+(?:[.,]\d+)?)\s*[x×*·]\s*)?10\s*\^\s*([-−]?\d+)\s*(.*)$/.exec(raw), q = ten ? { value: Number((ten[1] || '1').replace(',', '.')) * 10 ** Number(ten[2].replace('−', '-')), after: ten[3], before: '' } : readNumber(raw.replace(/^(?:about|around|roughly|some|circa|ca\.|up to|over|nearly|almost)\s+/i, ''));
   if (!q || !(q.value > 0)) return null;
   const name = q.after.replace(/\s*(?:long|tall|high|wide|across|deep|old|heavy|ago|away|thick|in diameter)\.?$/i, '').trim(), found = name && units().find(([re]) => re.test(name));
-  const shown = raw.replace(/\^\s*([-−]?\d+)/, (_, p) => [...p.replace('−', '-')].map((c) => '⁰¹²³⁴⁵⁶⁷⁸⁹'[c] || '⁻').join('')).replace(/(\d)\s*[x*]\s*(?=10)/, '$1 × ');
+  const shown = raw.replace(/(?<![\d.,])\d{5,}(?![\d.,])/g, (d) => Number(d).toLocaleString('en-US')).replace(/\^\s*([-−]?\d+)/, (_, p) => [...p.replace('−', '-')].map((c) => '⁰¹²³⁴⁵⁶⁷⁸⁹'[c] || '⁻').join('')).replace(/(\d)\s*[x*]\s*(?=10)/, '$1 × ');
   return found ? { v: q.value * found[2], kind: found[1], shown } : { v: q.value, kind: `${q.before}|${name.toLowerCase().replace(/s$/, '')}`, shown };
 }
 
@@ -54,7 +54,7 @@ function scale(scene, lines) {
   if (all.length < 2 || all.length > 8 || all.some((e) => !e.a || e.a.kind !== all[0].a.kind)) return false;
   const v = all.map((e) => e.a.v), ratio = Math.max(...v) / Math.min(...v);
   if (all.length === 2 && ratio >= 2.4 && ratio <= 2000) return howMany(scene, all, ratio) || beside(scene, all);
-  if (ratio <= 45 && all.length <= 6) return beside(scene, all) || along(scene, all);
+  if (ratio <= (all[0].a.kind === 'length' ? 220 : 45) && all.length <= 6) return beside(scene, all) || along(scene, all);
   return along(scene, all);
 }
 
@@ -91,7 +91,7 @@ function beside(scene, all) {
     const py = within ? -h + pic / 2 + 8 : -h - size / 2 - 2;
     scene.item(`d:${i}`, { x: x + w / 2, y: base + py, enter: 'pop' }, [drawPic(scene, e.pic, 0, 0, size, { hue: c })]);
     scene.item(`v:${i}`, { x: x + w / 2, y: base - h - (within ? 0 : size + 4) - 17 }, [text(e.a.shown, 0, 0, Math.min(21, (21 * w) / widthOf(e.a.shown, 21, 720)), { b: 720, fill: t.word(e.hue) })]);
-    if (e !== least && k >= 1.5 && h > 34 + (within ? pic + 10 : 0)) scene.item(`k:${i}`, { x: x + w / 2, y: base - 20 }, [text(times(k), 0, 0, 15, { b: 640, fill: t.ink })]);
+    if (e !== least && k >= 1.5 && h > 34 + (within ? pic + 10 : 0)) scene.item(`k:${i}`, { x: x + w / 2, y: base - 20 }, [text(widthOf(`${times(k).replace(/ times$/, '')} × ${least.label}`, 15, 640) < w * 0.84 ? `${times(k).replace(/ times$/, '')} × ${least.label}` : times(k), 0, 0, 15, { b: 640, fill: t.ink })]);
     scene.item(`t:${i}`, { x: x + w / 2, y: base + 11 }, [...words(m[i].name, 0, m[i].name.h / 2, { fill: t.ink }), ...(m[i].about ? words(m[i].about, 0, m[i].name.h + 2 + m[i].about.h / 2, { fill: t.soft }) : [])]);
   });
   scene.pace = all.map((_, i) => [`b:${i}`, `d:${i}`, `v:${i}`, `k:${i}`, `t:${i}`]);
@@ -100,15 +100,20 @@ function beside(scene, all) {
 
 /** Puts things over and under a line, each with a stem to its true place. @returns false when their words have no room */
 function stand(scene, all, y0, { said = () => '', band = 11 } = {}) {
-  const t = scene.theme, order = [...all].sort((a, b) => a.x - b.x), n = order.length, P = n > 6 ? 36 : 42;
+  const t = scene.theme, order = [...all].sort((a, b) => a.x - b.x), n = order.length;
+  let P = n > 6 ? 40 : 58;
   const rows = [order.filter((_, i) => i % 2 === 0), order.filter((_, i) => i % 2)], max = Math.min(216, wide / Math.max(...rows.map((r) => r.length)) - 18);
+  const tall = (e, i) => e.high > (i % 2 ? B - y0 - band - 40 : y0 - TOP - band - 14);
   for (const e of order) {
     e.name = block(e.label, max, n > 5 ? 17 : 18.5, { weight: 700, lines: 2, lead: 1.2 });
     e.sub = e.about ? block(e.about, max, 15, { lines: 2 }) : null;
+  }
+  for (; P >= 34; P -= 4) if ((order.forEach(size), !order.some(tall))) break;
+  function size(e) {
     e.high = P * 2 + 8 + e.name.h + (said(e) ? 21 : 0) + (e.sub ? e.sub.h : 0);
     e.wide = Math.max(P * 2, e.name.w, e.sub?.w || 0, widthOf(said(e), 16.5, 700));
   }
-  if (cut(...order.flatMap((e) => [e.name, e.sub])) || order.some((e, i) => e.high > (i % 2 ? B - y0 - band - 40 : y0 - TOP - band - 14))) return false;
+  if (cut(...order.flatMap((e) => [e.name, e.sub])) || order.some(tall)) return false;
   rows.forEach((row) => {
     row.forEach((e) => (e.at = Math.max(L + e.wide / 2 - 14, Math.min(R + 14 - e.wide / 2, e.x))));
     for (let k = 0; k < 60; k++) for (let i = 1; i < row.length; i++) {

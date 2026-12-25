@@ -10,10 +10,10 @@ const { drawPic, guessPic, heartOf } = require('./pics');
 const { face, plate, well, numeral, connector, pictureOf, look } = require('./plates');
 const { arrange, W, H, TOP, EDGE, LOW } = require('./stage');
 const { route, sheen, rect, path, circle, text, words, wrap, widthOf } = require('./page');
-
 const { FORMS } = require('./forms');
 const { RULERS } = require('./ruler');
 const { plot } = require('./plot');
+const { versus, named } = require('./versus');
 
 const L = EDGE, R = W - EDGE, wide = R - L, B = H - LOW, high = B - TOP, n1 = (v) => Number(v.toFixed(1));
 const small = (scene, i, hue, x, y, k = 0.72) => ({ t: 'g', x: n1(x), y: n1(y), k, els: numeral(scene, i, hue) });
@@ -91,7 +91,6 @@ function line(scene, all) {
 /** One word out of a whole sentence proves little about what it shows. */
 const brief = (s) => !!s && s.split(/\s+/).length < 5;
 /** What is called blue is shown in blue. */
-const named = (s) => /^(?:red|blue|green|gold|teal|violet|pink|coral)$/.exec(String(s || '').toLowerCase())?.[0];
 const dress = (scene, all, topic) => {
   const world = scene.theme.world;
   all.forEach((e, i) => {
@@ -163,37 +162,6 @@ function kpi(scene, lines, { of = '' }) {
     const label = wrap(f.label, { max, size: across ? 25 : 21, weight: 680, lines: 2 }), sub = [f.delta, f.sub].filter(Boolean).join(', '), more = sub ? wrap(sub, { max, size: 16.5, weight: 520, lines: 2 }) : null, tall = size + label.h + (more ? more.h + 6 : 0), top = split + (h - split - tall) / 2;
     scene.item(`k:${f.label}`, { x: L + i * (w + 30), y, enter: 'pop' }, [...plate(scene, 0, 0, w, h, f.hue, { across, split }), drawPic(scene, f.pic, across ? across / 2 : w / 2, across ? h / 2 : split / 2, across ? 240 : 128, { hue: t.colour(f.hue) }), text(f.value, left, top + size * 0.46, size, { a, b: 720, fill: t.mix(t.word(f.hue), t.ink, 0.2) }), ...words(label, left, top + size + label.h / 2, { a, fill: t.ink }), ...(more ? words(more, left, top + size + label.h + 6 + more.h / 2, { a, fill: t.soft }) : [])]);
   });
-  return true;
-}
-
-/** Two things face to face: what is compared stands between them. */
-function versus(scene, lines) {
-  const t = scene.theme, grid = body(lines, { keep: true }).rows.map(({ text: r }, i) => {
-    if (!i) r = r.replace(/^\s*:\s*(?=[^\s:-])/, ''); // ": Blue, Red" has nothing over the first column
-    if (r.includes('|')) return r.replace(/^\s*\|/, '').replace(/\|\s*$/, '').split('|').map((c) => c.trim());
-    const [name, rest] = pair(r);
-    return rest !== null ? [name, ...list(rest)] : list(r);
-  }).filter((r) => !r.every((c) => /^:?-*:?$/.test(c)));
-  if (grid.length < 2 || grid.length > 7) return false;
-  if (grid[0].length === 2 && grid.slice(1).every((r) => r.length === 3)) grid[0].unshift('');
-  if (grid.some((r) => r.length !== 3) || grid.slice(1).some((r) => /^(?:yes|no|x|✓|✗|-)?$/i.test(r[1]) || /^(?:yes|no|x|✓|✗|-)?$/i.test(r[2]))) return false;
-  const [head, ...rows] = grid, sides = [head[1], head[2]].map((s, i) => { const it = item(s); return { ...it, hue: it.color ?? named(it.label) ?? i * 2, pic: pictureOf(it.label, it.icon, t.world) }; });
-  if (sides.some((s) => !s.label)) return false;
-  const half = (wide - 20) / 2, top = 126, mid = Math.min(150, Math.max(...rows.map((r) => widthOf(item(r[0]).label, 14.5, 680))) + 34), max = half - mid / 2 - 40, m = rows.map((r) => ({ name: wrap(item(r[0]).label, { max: mid - 22, size: 14.5, weight: 680, lines: 2 }), of: [1, 2].map((k) => wrap(item(r[k]).label, { max, size: rows.length > 4 ? 16 : 18, weight: 600, lines: 3 })) }));
-  const need = m.map((q) => Math.max(q.name.h, ...q.of.map((b) => b.h)) + 20), sum = need.reduce((a, b) => a + b, 0), spare = (high - top - 10 - sum) / rows.length;
-  if (spare < 0 || m.some((q) => q.of.some((b) => /…$/.test(b.lines.at(-1))))) return false;
-  const more = Math.min(26, spare), h = top + 10 + sum + more * rows.length, y0 = TOP + (high - h) / 2;
-  sides.forEach((s, i) => {
-    const name = wrap(s.label, { max: half - 170, size: 26, weight: 720, lines: 2 }), px = i ? half - 72 : 72;
-    scene.item(`s:${i}`, { x: L + i * (half + 20), y: y0, enter: 'pop' }, [...plate(scene, 0, 0, half, h, s.hue, { split: top }), drawPic(scene, s.pic, px, top / 2, 108, { hue: t.colour(s.hue) }), ...words(name, i ? half - 138 : 138, top / 2, { a: i ? 'end' : 'start', fill: t.ink })]);
-  });
-  let y = y0 + top + 5;
-  m.forEach((q, i) => {
-    const rh = need[i] + more, cy = rh / 2;
-    scene.item(`r:${i}`, { x: W / 2, y, enter: 'up' }, [...(i ? [path(`M${n1(-half + 14)} 0H${n1(-mid / 2 - 14)}M${n1(mid / 2 + 14)} 0H${n1(half - 14)}`, { stroke: t.line, sw: 1.4 })] : []), rect(-mid / 2, cy - q.name.h / 2 - 8, mid, q.name.h + 16, Math.min(18, q.name.h / 2 + 8), { fill: t.solid }), ...words(q.name, 0, cy, { fill: t.onSolid }), ...words(q.of[0], -mid / 2 - 22, cy, { a: 'end', fill: t.ink }), ...words(q.of[1], mid / 2 + 22, cy, { a: 'start', fill: t.ink })]);
-    y += rh;
-  });
-  scene.item('vs', { x: W / 2, y: y0 + top / 2, enter: 'pop' }, [circle(0, 0, 25, { fill: t.paper }), circle(0, 0, 21, { fill: t.solid }), text('vs', 0, -1, 17, { b: 720, fill: t.onSolid })]);
   return true;
 }
 

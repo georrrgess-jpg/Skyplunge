@@ -140,6 +140,6 @@ test('words on a line are not struck out by it when something else is spoken of'
   view.light(['n:cup']);
   const words = [...view.items].find(([id]) => id.startsWith('l:'))[1];
   assert.equal(words.inner.style.opacity, 1, 'the paper behind them stays');
-  assert.equal(words.els.at(-1).style.opacity, 0.55);
-  assert.equal(view.items.get('n:water').inner.style.opacity, 0.55);
+  assert.equal(words.els.at(-1).style.opacity, 0.74);
+  assert.equal(view.items.get('n:water').inner.style.opacity, 0.74);
 });

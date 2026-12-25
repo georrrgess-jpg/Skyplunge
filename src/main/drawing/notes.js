@@ -95,11 +95,11 @@ function callouts(scene, notes, parts, items, room) {
   if (!wanted.length) return [];
   const shapes = [230, 300, 170], tries = [1, 0.92, 0.85];
   const squeeze = (k) => { for (const it of items) (it.x = n1(room.cx + (it.x - room.cx) * k)), (it.y = n1(room.y0 + (it.y - room.y0) * k)), (it.k = Number(((it.k || 1) * k).toFixed(4))); };
-  let made = [];
+  let made = [], best = null, stands = 0;
   for (const [round, k] of tries.entries()) {
     if (round) squeeze(k / tries[round - 1]);
     const solid = obstacles(items);
-    made = wanted.map(({ n, it }) => {
+    const got = wanted.map(({ n, it }) => {
       const to = thing(it);
       let best = null;
       for (const [s, max] of shapes.entries()) {
@@ -113,7 +113,7 @@ function callouts(scene, notes, parts, items, room) {
           const [a, b] = lead(box, to), steps = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 9);
           for (let i = 1; i < steps - 1; i++) {
             const p = { x: a[0] + ((b[0] - a[0]) * i) / steps - 1, y: a[1] + ((b[1] - a[1]) * i) / steps - 1, w: 2, h: 2 };
-            for (const o of solid) if (cover(p, o, 0) && !cover(p, to, 0)) cost += o.said ? 90 : 14;
+            for (const o of solid) if (cover(p, o, 0) && !cover(p, to, 0)) cost += o.said ? 90 : 40;
           }
           if (!best || cost < best.cost) best = { cost, box, m, a, b, n, it };
         }
@@ -121,9 +121,14 @@ function callouts(scene, notes, parts, items, room) {
       if (best) solid.push({ ...best.box });
       return best && best.cost < 640 ? best : null;
     });
-    if (made.every(Boolean)) break;
+    // A picture that stays as large as it was is worth a longer way, but not a line across another.
+    const cost = got.reduce((sum, b) => sum + (b ? b.cost : 900), 0) + round * 60;
+    if (!best || cost < best.cost) (best = { cost, k }), (made = got);
+    stands = k;
+    if (got.every((b) => b && b.cost < 190)) break;
   }
-  if (!made.some(Boolean) && tries.length) squeeze(1 / tries.at(-1)); // no room at all: the picture stands as it stood
+  if (best.k !== stands) squeeze(best.k / stands);
+  if (!made.some(Boolean) && best.k !== 1) squeeze(1 / best.k); // no room at all: the picture stands as it stood
   made = made.filter(Boolean);
   made.forEach(({ box, m, a, b, it }, i) => {
     const hue = t.word(i ? 2 : 0), at = (p) => `${n1(p[0] - box.x)} ${n1(p[1] - box.y)}`, mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], bow = Math.min(12, Math.hypot(b[0] - a[0], b[1] - a[1]) * 0.12), d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, c = [mid[0] - ((b[1] - a[1]) / d) * bow, mid[1] + ((b[0] - a[0]) / d) * bow], line = `M${at(a)}Q${at(c)} ${at(b)}`;

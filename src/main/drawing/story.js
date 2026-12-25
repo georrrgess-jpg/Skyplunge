@@ -181,7 +181,7 @@ class Story {
     const world = this.setting();
     return this.scenes.slice(0, i).filter((s) => s.title && s.kind !== 'recap').map((s) => {
       const said = speakable(s.say || '').replace(/\*+/g, ''), first = /^.{12,95}?[.!?](?=\s|$)/.exec(said)?.[0] || (said.length < 96 ? said : '');
-      const things = s.kind ? s.lines.map((l) => item(l.split(/:\s/)[0])) : readGraph(s.lines).nodes, pic = guessPic(s.title, world) || things.map((q) => pictureOf(q.label, q.icon, world)).find((p) => !/^solid/.test(p));
+      const things = s.kind ? s.lines.map((l) => item(l.split(/:\s/)[0])) : readGraph(s.lines).nodes, pic = guessPic(s.title.replace(/\b(?:in|into|inside|outside|out|round|step|first|then|how|what|why)\b/gi, ''), world) || things.map((q) => pictureOf(q.label, q.icon, world)).find((p) => !/^solid/.test(p));
       return { title: s.title, gist: first.replace(/[.]$/, ''), pic };
     });
   }
@@ -238,7 +238,7 @@ class Story {
       }
       return b;
     };
-    const keep = this.scenes[i].notes?.length ? low : 0, space = { w: W - EDGE * 2 + 16, h: H - TOP - LOW + 8 - keep }, zoom = ([x0, y0, x1, y1]) => Math.min(1.9, space.w / (x1 - x0), space.h / (y1 - y0));
+    const keep = this.scenes[i].notes?.length && (at.name === 'columns' || at.rows === 1) ? low : 0, space = { w: W - EDGE * 2 + 16, h: H - TOP - LOW + 8 - keep }, zoom = ([x0, y0, x1, y1]) => Math.min(1.9, space.w / (x1 - x0), space.h / (y1 - y0));
     let view = bounds(known);
     if (zoom(view) < 0.8 && lit.size) {
       const near = bounds(lit);
