@@ -1,5 +1,5 @@
 'use strict';
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 const RECEIVE = new Set([
   'state', 'doing', 'pages', 'hearing', 'transcript', 'caption', 'approval', 'level', 'look', 'cost', 'spent', 'hover', 'mode', 'settings',
@@ -18,6 +18,8 @@ contextBridge.exposeInMainWorld('bobApi', {
   send(channel, data) {
     if (SEND.test(channel)) ipcRenderer.send(channel, data);
   },
+  /** Where files lie that were dropped on the page, for his file tools. */
+  paths: (files) => [...files].slice(0, 200).map((f) => webUtils.getPathForFile(f)).filter(Boolean),
   invoke(channel, data) {
     return INVOKE.test(channel) ? ipcRenderer.invoke(channel, data) : Promise.reject(new Error('not allowed'));
   },

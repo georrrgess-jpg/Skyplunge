@@ -1,5 +1,7 @@
 // The cards of answers from the internet: a score, the games of a day, a sum of money, the news. And what jobs have brought.
 // Whatever stands on them comes from outside, so it goes in as text and never as markup.
+import { files } from './file-cards.js';
+
 const make = (tag, className, ...inside) => {
   const el = document.createElement(tag);
   if (className) el.className = className;
@@ -56,7 +58,7 @@ function jobs(card) {
   }));
 }
 
-const CARDS = { score, games, money, news, jobs };
+const CARDS = { score, games, money, news, jobs, files };
 /** Fills the place for it in the bar. @returns whether this is one of these cards */
 export function drawLive(host, card) {
   const fn = Object.hasOwn(CARDS, card?.type || '') ? CARDS[card.type] : null;
