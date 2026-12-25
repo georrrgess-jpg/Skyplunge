@@ -163,6 +163,40 @@ test('double Escape works while Bob is typing, but his own Escape does not count
   }
 });
 
+test('on a busy PC an Escape that was over before he looked still counts, his own and a held one do not', () => {
+  const real = { ...backend }, input = new Input();
+  let key = { down: false, tapped: false }, panics = 0;
+  Object.assign(backend, { escape: () => { const now = key; key = { ...key, tapped: false }; return now; }, anyKeyDown: () => false, cursor: () => ({ x: 0, y: 0 }), keyEvent() {} });
+  input.on('panic', () => panics++);
+  const look = (down, tapped) => ((key = { down, tapped }), input.poll());
+  try {
+    look(false, true); // from before he looked for the first time
+    look(false, true);
+    assert.equal(panics, 0);
+    look(false, true); // the second whole tap that nobody saw go down
+    assert.equal(panics, 1);
+    look(true, true); // seen going down, and let go and pressed again before the next look
+    look(true, true);
+    assert.equal(panics, 2);
+    look(false, false);
+    input.lastEsc = 0;
+    look(true, true);
+    input.escAt -= 1000; // held: Windows presses it again and again
+    look(true, true);
+    look(false, true);
+    assert.equal(panics, 2);
+    input.lastEsc = Date.now();
+    input.press('esc', true); // Bob's own, and the next look comes late
+    input.ownEscAt -= 500;
+    input.polledAt = input.ownEscAt - 10;
+    look(false, true);
+    assert.equal(panics, 2);
+  } finally {
+    Object.assign(backend, real);
+    if (!real.escape) delete backend.escape;
+  }
+});
+
 test('a chain of shortcuts runs in order without the model', async (t) => {
   const r = rig(t);
   await r.talk.start();

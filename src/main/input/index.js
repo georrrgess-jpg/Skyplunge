@@ -24,6 +24,8 @@ class OutOfReach extends Error {
   }
 }
 
+const REPEATS_MS = 240;
+
 class Input extends EventEmitter {
   constructor() {
     super();
@@ -34,6 +36,7 @@ class Input extends EventEmitter {
     this.lastUserAt = 0;
     this.lastEsc = 0;
     this.escWasDown = false;
+    this.escAt = this.polledAt = 0;
     this.watching = false;
     this.held = new Set();
     this.bobMovedLast = false;
@@ -45,6 +48,7 @@ class Input extends EventEmitter {
 
   // --- user watcher -------------------------------------------------------
   startWatching() {
+    this.polledAt = 0; // a tap from before he looked is none of his business
     if (this.timer) return;
     this.expected = backend.cursor();
     this.timer = setInterval(() => this.poll(), process.platform === 'win32' ? 12 : 60);
@@ -64,8 +68,13 @@ class Input extends EventEmitter {
 
   poll() {
     const now = Date.now();
-    const esc = backend.escapeDown();
-    if (esc && !this.escWasDown && now - this.ownEscAt > 80) {
+    const { down: esc, tapped } = backend.escape?.() || { down: backend.escapeDown() };
+    // On a busy PC a whole tap falls between two looks. It counts too, unless Bob has pressed Escape himself since the last
+    // one, or it is held: from a quarter of a second on, Windows presses a held key again and again.
+    const missed = tapped && this.ownEscAt < this.polledAt && (this.escWasDown ? now - this.escAt < REPEATS_MS : !esc);
+    this.polledAt = now;
+    if (((esc && !this.escWasDown) || missed) && now - this.ownEscAt > 80) {
+      this.escAt = now;
       if (now - this.lastEsc < 1000) {
         this.lastEsc = 0;
         this.emit('panic');

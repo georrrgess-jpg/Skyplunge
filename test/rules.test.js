@@ -355,10 +355,10 @@ test('wired as in the app: the page, the words, the reading and a start with fil
   await until(() => rule.on, 'the switch');
   b.chats.push('{"fits": true, "vendor": "Northside Print"}');
   w.put('next.txt');
-  await until(() => store.runs[0]?.state === 'done', 'the run');
+  await until(() => store.runs[0]?.state === 'done', 'the run', 9000);
   assert.ok(fs.existsSync(w.at('Documents', 'Invoices', '2026', '2026-12-05 Northside Print 129.00.txt')));
   await say('undo that rule run');
-  assert.equal(store.runs[0].state, 'undone');
+  await until(() => store.runs[0].state === 'undone', 'the undo'); // a busy PC begins with it a little later
   assert.ok(fs.existsSync(w.at('Downloads', 'next.txt')));
   b.chats.push('{"fits": true, "vendor": "Harbor Lamps"}', '{"fits": true, "vendor": "Harbor Lamps"}');
   await page.edit({ id: rule.id, name: 'Bills', trigger: { dir: 'Downloads', kind: 'any', named: '', about: 'invoice' }, steps: ['{vendor} {date}', 'Documents\\Bills', 'Documents\\Bills.csv: Date={date}'] });

@@ -162,6 +162,8 @@ function cursor() {
 
 const isDown = (vk) => (GetAsyncKeyState(vk) & 0x8000) !== 0;
 const escapeDown = () => isDown(0x1b);
+/** Down now, or pressed and let go since the last question: on a busy PC a quick tap falls between two of them. */
+const escape = () => { const s = GetAsyncKeyState(0x1b); return { down: (s & 0x8000) !== 0, tapped: (s & 1) !== 0 }; };
 
 const WATCHED = [];
 for (let vk = 0x08; vk <= 0xde; vk++) if (vk !== 0x1b && !(vk >= 0xa6 && vk <= 0xb9)) WATCHED.push(vk);
@@ -461,4 +463,4 @@ const ownWindow = (id) => pidOf(id) === GetCurrentProcessId();
 /** What Windows holds two windows for, in its own flags: 8 is on top, 20 lets the mouse through, 80000 is layered. */
 const styles = (...ids) => ids.map((id) => (GetWindowLongW(id, -20) >>> 0).toString(16)).join(' over ');
 
-module.exports = { titleOf: (id) => titleOf(id), ownWindow, styles, windowAt, partAt, closerAt, closeSpot, exists, menuOpen, buttonDown, holding, letClick, placement, monitorAt, setState, raise, lower, pidOf, programOf, frame, workArea, unfold, sizable, setFrame, frontWindow, popupsOver, exeOfWindow, outOfReach, fineTimers, closeWindow, windowInfo, area, showForeground, moveTo, button, wheel, keyEvent, typeChunk, cursor, escapeDown, anyKeyDown, foreground, foregroundTitle, listWindows, focusWindow, vkFor };
+module.exports = { escape, titleOf: (id) => titleOf(id), ownWindow, styles, windowAt, partAt, closerAt, closeSpot, exists, menuOpen, buttonDown, holding, letClick, placement, monitorAt, setState, raise, lower, pidOf, programOf, frame, workArea, unfold, sizable, setFrame, frontWindow, popupsOver, exeOfWindow, outOfReach, fineTimers, closeWindow, windowInfo, area, showForeground, moveTo, button, wheel, keyEvent, typeChunk, cursor, escapeDown, anyKeyDown, foreground, foregroundTitle, listWindows, focusWindow, vkFor };
