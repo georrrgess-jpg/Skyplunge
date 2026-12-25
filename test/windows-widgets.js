@@ -134,14 +134,16 @@ module.exports = async ({ app, socket, talk, wake, parts, input, eyes, settings,
     // Nothing on top of anything else, the grid, a size by hand, and what lives from this PC.
     await clipboard.writeText('Copied on Windows');
     await say('Open my clipboard shelf');
+    const onShelf = (...all) => page(`[...document.querySelectorAll('.w')].some((w) => ${JSON.stringify(all)}.every((x) => w.textContent.includes(x)))`);
+    check('...with what was there', await until(() => onShelf('Copied on Windows'), 4000));
     await clipboard.writeText('And once more');
-    check('the clipboard shelf keeps what is copied', await until(() => page(`[...document.querySelectorAll('.w')].some((w) => /Copied on Windows/.test(w.textContent) && /And once more/.test(w.textContent))`), 4000));
+    check('the clipboard shelf keeps what is copied', await until(() => onShelf('Copied on Windows', 'And once more'), 4000));
     await say('Put my PC status on my screen');
     check('the PC card shows real numbers', await until(() => page(`/\\d+ ?%/.test(document.querySelector('.w[data-kind="pc"]')?.textContent || '')`), 5000), await page(`document.querySelector('.w[data-kind="pc"]')?.textContent || 'none'`));
     await say('Line up my widgets');
     await sleep(700);
     const over = await page(`(() => { const r = [...document.querySelectorAll('.w')].map((e) => e.getBoundingClientRect()); return r.flatMap((a, i) => r.slice(i + 1).filter((b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1)).length; })()`);
-    check('no card lies on another', over === 0, over);
+    check('no card lies on another', over === 0, over || (await page(`JSON.stringify([...document.querySelectorAll('.w')].map((e) => [e.dataset.kind, ...Object.values(e.getBoundingClientRect().toJSON()).slice(0, 4).map(Math.round)]))`)));
 
     fs.writeFileSync(path.join(OUT, 'widgets.png'), (await win.webContents.capturePage()).toPNG());
     await say('Hide my widgets');

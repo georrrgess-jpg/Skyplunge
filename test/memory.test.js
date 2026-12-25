@@ -341,7 +341,8 @@ test('a birthday that is this Friday takes nothing from the date that is known',
 
 test('what is plainly told to be known is kept without a “remember”, and nothing that belongs to the work in hand', async (t) => {
   const b = await bob(t);
-  const told = { 'my dog’s name is Biscuit': 'Got it. Your dog’s name is Biscuit.', 'my wife is called Lena': 'Got it. Your wife is called Lena.', 'call me Alex': 'Got it. I’ll call you Alex.', 'I hate cilantro': 'Got it. You hate cilantro.', 'my anniversary is June 3': 'Got it. Your anniversary is June 3.', 'Priya is my sister in law': 'Got it. Priya is your sister in law.', 'I take my tea with honey': 'Got it. You take your tea with honey.', 'I work from home on Fridays': 'Got it. You work from home on Fridays.', 'my shoe size is 43': 'Got it. Your shoe size is 43.', 'that’s outdated, I work at Birch now': 'Got it. You work at Birch.' };
+  // “Got it.” is said once and not ten times in a row.
+  const told = { 'my dog’s name is Biscuit': 'Got it. Your dog’s name is Biscuit.', 'my wife is called Lena': 'Your wife is called Lena.', 'call me Alex': 'I’ll call you Alex.', 'I hate cilantro': 'You hate cilantro.', 'my anniversary is June 3': 'Your anniversary is June 3.', 'Priya is my sister in law': 'Priya is your sister in law.', 'I take my tea with honey': 'You take your tea with honey.', 'I work from home on Fridays': 'You work from home on Fridays.', 'my shoe size is 43': 'Your shoe size is 43.', 'that’s outdated, I work at Birch now': 'You work at Birch.' };
   for (const [text, want] of Object.entries(told)) assert.equal(await b.hear(text), want, text);
   assert.equal(await b.hear('who is Lena?'), 'Your wife is called Lena.');
   assert.equal(await b.hear('what’s my name?'), 'You’re Alex.');

@@ -484,7 +484,7 @@ test('closing all the others is asked about first, and one that wants to be save
   b.input.closeWindow = (id) => id !== 2 && (b.own.windows = b.own.windows.filter((w) => w.id !== id));
   assert.equal(await b.say('close all other windows'), 'Okay, they stay open.');
   assert.match(asked[0], /^Close the 2 other windows: Word and Excel\?$/);
-  assert.equal(await b.say('close all apps'), 'Okay, they stay open.');
+  assert.equal(await b.say('close all apps'), 'They stay open.', 'no second “Okay” in a row');
   assert.match(asked[1], /^Close all 3 windows: .*Chrome/);
   assert.equal(b.own.windows.length, 3);
   b.yes = true;

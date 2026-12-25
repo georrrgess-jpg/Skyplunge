@@ -71,8 +71,23 @@ export function clear(box, others, room) {
  * @param blocks what nothing may lie on, such as Bob's bar  @returns [{ x, y }] for every box, null where no room is left
  */
 export function columns(sizes, blocks, room, side = 'right') {
+  // Where the screen is too small for all of them in this order, the tallest first may still fit.
+  const missing = (l) => l.filter((x) => !x).length, asked = inColumns(sizes, sizes.map((_, i) => i), blocks, room, side);
+  if (!missing(asked)) return asked;
+  const tall = inColumns(sizes, sizes.map((_, i) => i).sort((a, b) => sizes[b].height - sizes[a].height), blocks, room, side);
+  const out = missing(tall) < missing(asked) ? tall : asked, stands = () => out.flatMap((at, i) => (at ? [{ ...at, ...sizes[i] }] : []));
+  // What is still left takes any hole that is big enough.
+  sizes.forEach((s, i) => {
+    if (out[i]) return;
+    const at = clear({ x: side === 'right' ? room.width - EDGE - s.width : EDGE, y: EDGE, ...s }, [...blocks, ...stands()], room);
+    if (at) out[i] = { x: at.x, y: at.y };
+  });
+  return out;
+}
+
+function inColumns(sizes, order, blocks, room, side) {
   const out = sizes.map(() => null), done = [];
-  let rest = sizes.map((s, i) => ({ ...s, i }));
+  let rest = order.map((i) => ({ ...sizes[i], i }));
   for (let edge = EDGE; rest.length && edge < room.width - 40;) {
     let y = EDGE, wide = 0;
     const later = [];

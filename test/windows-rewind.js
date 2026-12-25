@@ -25,7 +25,7 @@ module.exports = async ({ app, settings, input, socket, talk, wake, parts, brows
   for (const e of ['uncaughtException', 'unhandledRejection']) process.on(e, (x) => errors.push(x?.stack || String(x)));
   let asked = 0;
   socket.ready = async () => {};
-  socket.create = async (body, { onDelta }) => (asked++, onDelta('tool', 'done ok\n'), { id: 'r', usage: { input_tokens: 1, output_tokens: 1 }, output: [{ type: 'custom_tool_call', call_id: 'c' }] });
+  socket.create = async (body, { onDelta }) => ((asked += body.prompt_cache_options?.prewarm ? 0 : 1), onDelta('tool', 'done ok\n'), { id: 'r', usage: { input_tokens: 1, output_tokens: 1 }, output: [{ type: 'custom_tool_call', call_id: 'c' }] });
   talk.on('caption', (c) => captions.push(c.text));
   const server = http.createServer((q, r) => (r.setHeader('content-type', 'text/html'), r.end(q.url.startsWith('/pumps') ? '<title>Heat pump costs</title><h1>What a heat pump costs</h1><p>Installation in an older house.</p>' : '<title>Surprise party</title><p>Nobody may know</p>')));
   await new Promise((r) => server.listen(0, '127.0.0.1', r));

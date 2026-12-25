@@ -463,6 +463,8 @@ class TaskSkill {
       if (!t.when) return `${aloud(yours(lower(t.title)), 50)} is on your list without a time`;
       return `${aloud(yours(lower(t.title)), 50)}${t.on ? '' : ', switched off'}, ${this.at(t.when)}${next && repeats(t.when) && t.when.type !== 'every' ? `, next ${this.at({ type: 'at', at: next }).replace(/ at .*$/, '')}` : ''}`;
     };
+    // An alarm has no title but its time.
+    if (found.length === 1 && isAlarm(found[0]) && found[0].when && found[0].on) return { answer: `${yes ? 'Yes, your' : 'Your'} alarm is set for ${this.at(found[0].when).replace(/^on /, '')}.` };
     return { answer: `${yes ? 'Yes: ' : ''}${cap(listed(found.slice(0, 3).map(say)))}.`.replace(/^Yes: (\w)/, (_, x) => `Yes: ${x.toLowerCase()}`) };
   }
 

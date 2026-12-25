@@ -7,6 +7,8 @@ const { INSTALLED, TABS, world, rows, brain } = require('./corpus/world');
 const lines = require('./corpus/misheard.json');
 
 const flat = (t) => t.toLowerCase().replace(/[‘’]/g, "'").replace(/[^\p{L}\p{N}' ]+/gu, ' ').replace(/\s+/g, ' ').trim();
+/** "Opened Task Manager", "Opening Task Manager" and "open Task Manager" are the same end, whoever gets there. */
+const end = (said) => flat(said).replace(/^open(?:ed|ing)?(?: the)? /, 'open ');
 const HELD = 3;
 const parts = { work: lines.filter((_, i) => i % HELD !== HELD - 1), held: lines.filter((_, i) => i % HELD === HELD - 1) };
 /** Sentences that were written down right: commands, look-alikes, requests for the model, talk. */
@@ -41,7 +43,7 @@ async function bench(t) {
     const read = mend(heard), got = read.text, a = await goes(said), c = await goes(got);
     const asked = !!read.ask?.some((x) => flat(x.text) === flat(said)); // "did you mean ...?", and it is
     const words = flat(got) === flat(said), model = /^(?:model|agent|question|alongside|web|art)$/.test(a.who);
-    return { ok: words || (!model && a.who === c.who && a.said === c.said && a.who !== 'nobody'), asked, got, a, c };
+    return { ok: words || (!model && a.who !== 'nobody' && ((a.who === c.who && a.said === c.said) || (/^open /.test(end(a.said)) && end(a.said) === end(c.said)))), asked, got, a, c };
   }
   return { ...b, right, goes };
 }

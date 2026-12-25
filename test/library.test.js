@@ -134,6 +134,7 @@ test('a document that is only in the cloud is found by its name, never fetched, 
   const dir = folder(t), index = new Index(':memory:'), roots = put(dir, { 'Documents/Notes.txt': 'The boiler is loud.' }), lease = path.join(dir, 'Documents', 'Lease Birch.pdf');
   t.after(() => index.close());
   fs.closeSync(fs.openSync(lease, 'w'));
+  if (process.platform === 'win32') require('child_process').execFileSync('fsutil', ['sparse', 'setflag', lease]);
   fs.truncateSync(lease, 50000); // no block of it is on the disk, as Windows shows such a file
   const { files, cloud } = await scan(roots, { isWin: true });
   assert.equal(cloud, 1);
