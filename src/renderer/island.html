@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="panel.css">
 <link rel="stylesheet" href="island.css">
 <link rel="stylesheet" href="live-cards.css">
+<link rel="stylesheet" href="answers.css">
 </head>
 <body>
   <main id="island" data-state="off">
@@ -28,15 +29,15 @@
       <kbd class="combo" id="combo" hidden></kbd>
       <div class="controls" id="controls">
         <span class="call gone" id="call" role="img"><i class="you"></i><i class="him"></i><b id="callSum"></b></span>
-        <span class="more" id="more" title="More jobs in line"></span>
-        <button class="icon-btn" id="home" aria-label="Open Bob’s window" title="Bob’s window">
+        <button class="more" id="more" aria-label="More jobs" title="Watch them work"><i></i><i></i><i></i><b id="moreSum"></b></button>
+        <button class="icon-btn" id="home" aria-label="Open Bob’s window" title="Open Bob’s window">
           <svg viewBox="0 0 24 24"><path d="M4 7.5a2.5 2.5 0 0 1 2.5-2.5h11A2.5 2.5 0 0 1 20 7.5v9a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 16.5zM4 9.5h16"/></svg>
         </button>
         <button class="icon-btn" id="tasks" aria-label="Your tasks" title="Your tasks">
           <svg viewBox="0 0 24 24"><path d="M4.5 7l1.6 1.6L9 5.7M4.5 16.2l1.6 1.6L9 14.9M12.5 7.5h7M12.5 16.7h7"/></svg>
           <b id="count" aria-hidden="true"></b>
         </button>
-        <button class="icon-btn" id="keys" aria-label="Type instead" title="Type (Ctrl+D)">
+        <button class="icon-btn" id="keys" aria-label="Type instead" title="Type">
           <svg viewBox="0 0 24 24"><path d="M3.5 9A2.5 2.5 0 0 1 6 6.5h12A2.5 2.5 0 0 1 20.5 9v6a2.5 2.5 0 0 1-2.5 2.5H6A2.5 2.5 0 0 1 3.5 15zM7.5 10.5h.01M12 10.5h.01M16.5 10.5h.01M9 14h6"/></svg>
         </button>
         <button class="icon-btn" id="mic" aria-label="Mute microphone" title="Mute">
@@ -55,7 +56,11 @@
     <div class="drawer" id="drawer">
       <div class="drawer-in" id="drawerIn">
         <ol class="plan" id="plan" aria-label="Bob’s plan" hidden></ol>
-        <ul class="jobs" id="jobs" aria-label="What Bob is doing" hidden></ul>
+        <section class="jobs" id="jobs" aria-label="What Bob is doing" hidden>
+          <header><span id="jobsSum"></span><button class="link" id="watch">Watch</button></header>
+          <ul id="jobList"></ul>
+        </section>
+        <p class="whole" id="whole" hidden></p>
         <div class="sky" id="sky" hidden>
           <div class="art" id="art" aria-hidden="true"></div>
           <div class="temp" id="temp"></div>
@@ -65,24 +70,28 @@
         <div class="fresh" id="fresh" hidden></div>
         <p class="caption" id="caption" role="status" hidden></p>
         <div class="acts" id="acts" role="group" aria-label="What you can do with this" hidden></div>
-        <div class="approval" id="approval" role="alertdialog" aria-labelledby="question" aria-describedby="risk" hidden>
+        <ul class="notes" id="notes" aria-label="News" aria-live="polite" hidden></ul>
+        <div class="approval" id="approval" role="alertdialog" aria-labelledby="question" aria-describedby="risk about" hidden>
           <span class="risk" id="risk"></span>
           <p id="question"></p>
+          <div class="about" id="about" tabindex="-1" hidden></div>
           <div class="row">
             <button class="yes" id="yes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 12.5l4.3 4.3L18.5 8"/></svg><span id="yesWord">Yes, do it</span></button>
-            <span class="hint" id="hint" role="status">or just say yes or no</span>
+            <span class="mid"><span class="hint" id="hint" role="status">or just say yes or no</span><span class="hint" id="byKeys" hidden></span></span>
             <button class="no" id="no"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg>Don’t</button>
           </div>
         </div>
         <form class="composer" id="composer" hidden>
-          <input id="text" type="text" autocomplete="off" spellcheck="true" placeholder="Ask me, or tell me what to do" aria-label="Message Bob" role="combobox" aria-expanded="false" aria-controls="palette" aria-autocomplete="list">
+          <textarea id="text" rows="1" maxlength="4000" autocomplete="off" spellcheck="true" placeholder="Ask me, or tell me what to do" aria-label="Message Bob" role="combobox" aria-expanded="false" aria-controls="palette" aria-autocomplete="list"></textarea>
           <button type="submit" id="go" aria-label="Send">
             <svg viewBox="0 0 24 24"><path d="M12 18.5v-13M6.5 11 12 5.5 17.5 11"/></svg>
           </button>
         </form>
         <ul class="palette" id="palette" role="listbox" aria-label="What you can ask" hidden></ul>
+        <button class="last" id="last" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4.500a7.500 7.500 0 1 0 0 15 7.500 7.500 0 0 0 0-15zM12 8v4.200l2.800 1.700"/></svg><span><small id="lastWhen">Last answer</small><b id="lastWords"></b></span></button>
         <div class="chips" id="chips" role="group" aria-label="Suggestions" hidden></div>
         <div class="foot" id="foot" hidden>
+          <button class="link" id="all">See all I can do</button>
           <span class="tips" id="tips"></span>
           <span id="cost"></span>
         </div>

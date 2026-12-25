@@ -1,0 +1,97 @@
+/* What the bar says and asks: the line over an answer, its tools, news that came meanwhile, the list of jobs, the question,
+   and the small signs under the buttons (.tip, also worn by the other small windows). Load after island.css. */
+.over { font-variant-numeric: normal; }
+.over b { font-variant-numeric: tabular-nums; }
+.over b.ok { color: var(--mint); }
+.line.swap { animation-duration: 0.18s; }
+
+/* What the small signs beside an answer do: the one before, copy, keep, close */
+.acts { align-items: center; }
+.acts .signs { display: flex; gap: 2px; margin-left: auto; }
+.acts .signs .icon-btn { width: 32px; height: 32px; padding: 0; border-radius: 50%; background: none; box-shadow: none; color: var(--dust); }
+.acts .signs .icon-btn:hover { background: var(--fill-2); color: var(--cream); }
+.acts .signs .said, .acts .signs .said:hover { color: var(--mint); }
+.acts button:not(.icon-btn):not(.main) { background: var(--fill-2); }
+.acts button:not(.icon-btn):not(.main):hover { background: var(--fill-3); }
+
+/* A step that is too long for the bar, in full */
+.whole { padding: 10px 14px; border-radius: 16px; background: var(--tile); box-shadow: var(--tile-light); font-size: 14px; line-height: 20px; overflow-wrap: anywhere; max-height: 104px; overflow-y: auto; }
+.whole:not([hidden]) ~ .jobs { margin-top: 10px; }
+
+/* News: a line each, under what is being read */
+.notes { list-style: none; padding: 0; display: grid; gap: 6px; }
+.drawer-in > :not([hidden]) ~ .notes { margin-top: 12px; }
+.notes li { display: grid; grid-template-columns: 18px 1fr auto 28px; align-items: center; column-gap: 10px; min-height: 40px; padding: 6px 6px 6px 12px; border-radius: 14px; background: var(--tile); box-shadow: var(--tile-light); font-size: 13px; line-height: 18px; animation: rise 0.24s var(--glide); }
+.notes li > svg { width: 18px; height: 18px; fill: none; stroke: var(--tint); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.notes span { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow-wrap: anywhere; }
+.notes .icon-btn { grid-column: 4; width: 28px; height: 28px; border-radius: 50%; }
+.notes .icon-btn svg { width: 16px; height: 16px; }
+
+.link { height: 28px; padding: 0 10px; border-radius: 14px; font-size: 12px; font-weight: 600; color: var(--tint); white-space: nowrap; transition: background 0.12s; }
+.foot .link { margin-left: -10px; }
+.link:hover { background: var(--fill-2); }
+
+/* The last answer, to be had again */
+.last { display: grid; grid-template-columns: 18px 1fr; align-items: center; column-gap: 12px; width: 100%; padding: 8px 14px; border-radius: 16px; background: var(--tile); box-shadow: var(--tile-light); text-align: left; transition: background 0.12s; }
+.last:hover { background: var(--fill-2); }
+.last svg { width: 18px; height: 18px; fill: none; stroke: var(--dust); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.last span { min-width: 0; }
+.last small { display: block; font-size: 12px; line-height: 16px; color: var(--dust); }
+.last b { display: block; font-size: 14px; font-weight: 550; line-height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.last:not([hidden]) ~ .chips { margin-top: 10px; }
+
+/* The jobs: what it is, what he does for it, and how it stands. What goes on comes first. */
+.jobs { padding: 6px; }
+.jobs header { display: flex; align-items: center; justify-content: space-between; height: 30px; padding: 0 4px 0 10px; font-size: 12px; color: var(--dust); font-variant-numeric: tabular-nums; }
+.jobs ul { list-style: none; margin: 0; padding: 0; }
+.jobs li { grid-template-columns: 22px minmax(0, 1fr) auto; min-height: 40px; padding: 7px 12px 7px 9px; row-gap: 0; }
+.jobs li + li { margin-top: 2px; }
+.jobs b { cursor: pointer; }
+.jobs small { grid-column: 2 / -1; max-width: none; line-height: 17px; white-space: normal; overflow-wrap: anywhere; }
+.jobs em { font-size: 12px; font-style: normal; font-weight: 500; color: var(--dust); white-space: nowrap; transition: opacity 0.12s; }
+.jobs .running em { color: var(--tint); font-weight: 600; }
+.jobs .running small { font-weight: 450; color: var(--dust); }
+.jobs .background em { color: color-mix(in srgb, var(--lane) 72%, var(--cream)); }
+.jobs .failed em { color: var(--coral); }
+.jobs li:has(.icon-btn):is(:hover, :focus-within) small { opacity: 1; }
+.jobs li:has(.icon-btn):is(:hover, :focus-within) em { opacity: 0; }
+.jobs li .icon-btn { top: 7px; }
+
+/* The others, while the bar is small: a light for each that is under way */
+.more { display: flex; align-items: center; justify-content: center; gap: 4px; width: auto; height: 26px; margin-left: 6px; padding: 0 10px; border-radius: 13px; background: var(--fill-2); font-variant-numeric: tabular-nums; }
+.more:hover { background: var(--fill-3); }
+.more i { width: 7px; height: 7px; border-radius: 50%; background: var(--lane); }
+.more b { margin-left: 1px; font-size: 12px; font-weight: 600; color: var(--cream); }
+
+/* ----------------------------------------------------------- the question --- */
+.approval p { font-size: 17px; line-height: 24px; margin-bottom: 16px; }
+.approval p:has(+ .about:not([hidden])) { margin-bottom: 10px; }
+.risk { background: color-mix(in srgb, var(--stake) 11%, transparent); }
+.approval[data-risk='lost'] .risk { background: color-mix(in srgb, var(--coral) 9%, transparent); }
+.approval:is([data-risk='out'], [data-risk='money']) .risk { background: color-mix(in srgb, var(--amber) 10%, transparent); }
+/* What the question is about, in full: a path, or the words that go out */
+.about { margin: 0 0 16px; padding: 10px 14px; border-radius: 14px; background: var(--well); box-shadow: inset 0 0 0 1px var(--line); font-size: 13px; line-height: 20px; color: var(--cream); white-space: pre-line; overflow-wrap: anywhere; max-height: 104px; overflow-y: auto; user-select: text; }
+.approval[data-risk='lost'] .yes { background: linear-gradient(180deg, #cf2f45, #b9273c); }
+.mid { display: grid; justify-items: center; gap: 3px; min-width: 0; }
+.hint kbd { margin: 0; padding: 0 6px; box-shadow: inset 0 0 0 1px var(--line); color: var(--cream); }
+.row button:focus-visible { outline: 2px solid var(--tint); outline-offset: 3px; }
+
+/* ----------------------------------------------------------- the text box --- */
+.composer textarea { display: block; width: 100%; height: 48px; padding: 13px 54px 13px 18px; border: 0; border-radius: 16px; resize: none; background: var(--well); box-shadow: inset 0 0 0 1px var(--line-2); font-size: 15px; line-height: 22px; font-weight: 450; user-select: text; overflow-y: auto; transition: box-shadow 0.12s; }
+.composer textarea:focus { outline: none; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--bob) 78%, white), 0 0 0 4px color-mix(in srgb, var(--bob) 14%, transparent); }
+.composer textarea::placeholder { color: var(--dust); }
+.composer:has(textarea:placeholder-shown) #go { background: var(--fill-2); box-shadow: none; color: var(--dust); }
+#go { top: auto; bottom: 7px; }
+.palette [aria-selected='true'] small { color: var(--cream); }
+
+.tips { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.tips kbd { box-shadow: inset 0 0 0 1px var(--line); }
+
+/* --------------------------------------------------------------- the signs --- */
+.tip { position: fixed; z-index: 99; display: flex; align-items: center; gap: 4px; max-width: 280px; padding: 6px 10px; border-radius: 10px; background: #2b2e39; color: #f6f5f2; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12), 0 6px 18px -4px rgba(0, 0, 0, 0.55); font-size: 12px; font-weight: 500; line-height: 16px; pointer-events: none; opacity: 0; translate: 0 -3px; transition: opacity 0.1s, translate 0.14s var(--glide); }
+.tip.over { translate: 0 3px; }
+.tip.shown { opacity: 1; translate: none; }
+.tip kbd { padding: 0 5px; border-radius: 5px; background: rgba(255, 255, 255, 0.16); font: inherit; font-size: 11px; font-weight: 600; }
+.tip kbd:first-of-type { margin-left: 4px; }
+:root[data-look='light'] .tip { background: #1f2027; }
+@media (prefers-reduced-motion: reduce) { .tip, .notes li { transition: none; animation: none; } }

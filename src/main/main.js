@@ -232,7 +232,8 @@ function rest() {
   sendMode();
 }
 
-const toggle = () => (talk.dozing ? talk.emit('stir') : talk.active ? rest() : wake()); // dozing he comes back first
+// Dozing he comes back first, and while he waits for a yes or a no the keys open the question: it could not be answered from the keyboard otherwise.
+const toggle = () => (talk.dozing ? talk.emit('stir') : agent.approval && !typing ? setTyping(true) : talk.active ? rest() : wake());
 
 async function saveScreenshot() {
   const png = await eyes.full();
@@ -269,7 +270,7 @@ function wire() {
     send(overlay, 'working', ['acting', 'thinking', 'yielding'].includes(s.state));
     tray?.setToolTip(s.state === 'off' ? 'Bob is resting' : 'Bob is awake');
   });
-  for (const ch of ['hearing', 'transcript', 'approval', 'cost', 'plan', 'jobs']) talk.on(ch, (v) => send(island, ch, v));
+  for (const ch of ['hearing', 'transcript', 'approval', 'cost', 'plan', 'jobs', 'asked']) talk.on(ch, (v) => send(island, ch, v));
   agent.on('spent', (s) => send(island, 'spent', s));
   talk.on('caption', (c) => {
     send(island, 'caption', c);

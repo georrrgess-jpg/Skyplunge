@@ -1,0 +1,265 @@
+'use strict';
+// What the bar shows: a title over every answer, what a job is about while it goes on, news that does not push an answer
+// away, the last answer to be had again, a question with everything it is about, and one list of jobs.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const path = require('path');
+const { pathToFileURL } = require('url');
+const { open } = require('./bar-page');
+const at = (f) => path.join(__dirname, '../src/renderer', f);
+const read = (f) => fs.readFileSync(at(f), 'utf8');
+const load = (f) => import(pathToFileURL(at(f)).href);
+const ready = (p) => (p.tell('mode', { typing: false, voice: true, muted: false }), p.tell('state', { state: 'ready', detail: '' }));
+const near = (p, on = true) => (p.tell('hover', on), p.wait(200));
+const signs = (p) => p.byId.acts.kids.flatMap((k) => (k.classList.contains('signs') ? k.kids : [])).map((b) => b['aria-label']);
+const sign = (p, label) => p.byId.acts.kids.flatMap((k) => k.kids).find((b) => b['aria-label'] === label);
+
+// ----------------------------------------------------------- what it is called ---
+test('a request becomes a title, an answer or an order does not', async () => {
+  const { titleOf } = await load('bar.js');
+  for (const [said, title] of [
+    ['can you fill in my biology worksheet', 'Fill in my biology worksheet'], ['Hey Bob, could you please open Word?', 'Open Word'], ['What’s the weather?', 'What’s the weather?'], ['please tidy my downloads folder.', 'Tidy my downloads folder'],
+    ['yes', ''], ['Okay', ''], ['stop', ''], ['no thanks', ''], ['the second one', ''], ['go on', ''], ['', ''], [undefined, ''],
+    ['stop the timer when I get back to my desk', 'Stop the timer when I get back to my desk'],
+  ]) assert.equal(titleOf(said), title, said);
+});
+
+test('the end of a job says how long it took and what it cost, and says "done" only when it was', async () => {
+  const { endText } = await load('bar.js');
+  assert.equal(endText({ ms: 42300, usd: 0.031, steps: 5, words: 'It is filled in.' }), 'Done in 0:42 · 5 steps · 3¢');
+  assert.equal(endText({ ms: 2000, usd: 0.01, words: 'It is noon.' }), '', 'what takes no time needs no clock');
+  assert.equal(endText({ ms: 8000, words: 'Stopped.' }), 'Stopped after 0:08');
+  assert.equal(endText({ ms: 65000, words: 'I couldn’t find the file.' }), 'After 1:05');
+  assert.equal(endText({ ms: 65000, words: 'Sorry, the shop wants a sign-in.' }), 'After 1:05');
+});
+
+test('an answer stands under what was asked, with the time it took', async (t) => {
+  const p = await open(t);
+  ready(p);
+  p.tell('asked', 'can you fill in my biology worksheet');
+  p.tell('state', { state: 'thinking', detail: '' });
+  assert.equal(p.words('line'), 'On it');
+  assert.equal(p.words('over'), 'Fill in my biology worksheet', 'and while he is at it one sees what for');
+  p.tell('state', { state: 'acting', detail: 'Opening Word' });
+  assert.equal(p.words('line'), 'Opening Word');
+  p.wait(42000);
+  p.tell('cost', 0.03);
+  p.tell('caption', { kind: 'done', text: 'Your worksheet is filled in.' });
+  p.tell('state', { state: 'ready', detail: '' });
+  assert.equal(p.words('line'), 'Fill in my biology worksheet');
+  assert.equal(p.words('over'), 'Done in 0:42  ·  3¢');
+  p.wait(9000);
+  assert.ok(!p.shown('caption'), 'it goes by itself');
+  assert.equal(p.words('line'), 'I’m listening');
+  // The next one has a title of its own, and none of the time of the last.
+  p.tell('asked', 'what time is it');
+  p.tell('caption', { kind: 'done', text: 'Ten past four.' });
+  assert.deepEqual([p.words('line'), p.shown('over')], ['What time is it', false]);
+  // What a task of its own says is not the answer to what was asked last.
+  p.wait(60000);
+  p.tell('caption', { kind: 'done', text: 'The backup is made.', by: 4 });
+  assert.equal(p.words('line'), 'I’m listening');
+});
+
+test('while he thinks, the last thing he did stays for a moment, and then it says so', async (t) => {
+  const p = await open(t);
+  ready(p);
+  p.tell('state', { state: 'thinking', detail: '' });
+  p.tell('state', { state: 'acting', detail: 'Clicking Save' });
+  p.wait(500);
+  p.tell('state', { state: 'thinking', detail: '' });
+  assert.equal(p.words('line'), 'Clicking Save', 'no flicker between two steps');
+  p.wait(2600);
+  assert.equal(p.words('line'), 'Working out the next step');
+  p.tell('plan', { steps: ['Open it', 'Fill it in', 'Save it'], at: 2 });
+  assert.equal(p.words('line'), 'Fill it in');
+  assert.match(p.words('over'), /^2 of 3 {2}· {2}Working out/);
+});
+
+// ------------------------------------------------------------------- answers ---
+test('an answer can be copied, kept on the screen and closed, and all of it goes along', async (t) => {
+  const p = await open(t);
+  ready(p);
+  near(p);
+  p.tell('asked', 'compare three laptops');
+  const card = { type: 'jobs', items: [{ state: 'done', kind: 'web', title: 'Laptops', lines: [{ text: 'Swift 14', best: 'Best', more: '$799' }, { text: 'IdeaPad', more: '$729' }] }] };
+  p.tell('caption', { kind: 'done', text: 'Here they are.', card });
+  assert.deepEqual(signs(p), ['Copy', 'Keep it on the screen', 'Close']);
+  p.press(sign(p, 'Copy'));
+  const [, copied] = p.sent.find(([ch]) => ch === 'island:copy');
+  assert.match(copied, /Here they are\.\n\n### Laptops\n- Swift 14: \$799 \(Best\)\n- IdeaPad: \$729/);
+  p.press(sign(p, 'Keep it on the screen'));
+  assert.deepEqual(p.sent.find(([ch]) => ch === 'island:keep')[1], { title: 'Compare three laptops', text: copied });
+  assert.ok(!p.shown('caption'), 'it has left the bar');
+});
+
+test('the last answer can be had again, and the one before it', async (t) => {
+  const p = await open(t);
+  ready(p);
+  near(p);
+  assert.ok(!p.shown('last'), 'there is none yet');
+  near(p, false);
+  p.tell('asked', 'where is my meeting');
+  p.tell('caption', { kind: 'done', text: 'In room 204.' });
+  p.wait(60000);
+  p.tell('asked', 'who comes to it');
+  p.tell('caption', { kind: 'done', text: 'Ana and Sam.' });
+  p.wait(60000);
+  assert.ok(!p.shown('caption'));
+  near(p);
+  assert.ok(p.shown('last'));
+  assert.equal(p.words('lastWords'), 'Ana and Sam.');
+  p.press(p.byId.last);
+  assert.deepEqual([p.words('caption'), p.words('line')], ['Ana and Sam.', 'Who comes to it']);
+  p.press(sign(p, 'The answer before'));
+  assert.deepEqual([p.words('caption'), p.words('line')], ['In room 204.', 'Where is my meeting']);
+  assert.ok(signs(p).includes('The next answer') && !signs(p).includes('The answer before'));
+  p.wait(60000);
+  assert.ok(p.shown('caption'), 'it stays as long as the pointer is on it');
+  near(p, false);
+  p.wait(20000);
+  assert.ok(!p.shown('caption'));
+});
+
+test('news takes a line under an answer that is being read, and never its place', async (t) => {
+  const p = await open(t);
+  ready(p);
+  p.tell('asked', 'explain photosynthesis');
+  p.tell('caption', { kind: 'done', text: 'Plants take in light and water and turn them into sugar. '.repeat(4) });
+  p.wait(1000);
+  p.tell('caption', { kind: 'say', text: 'It’s time: call Sam.' });
+  p.tell('caption', { kind: 'done', text: 'The laptops are compared.', title: 'Compare laptops', by: null, acts: [{ label: 'See them', send: 'island:home', data: 'crew' }] });
+  assert.match(p.words('caption'), /^Plants/);
+  assert.equal(p.words('line'), 'Explain photosynthesis');
+  assert.equal(p.byId.notes.kids.length, 2);
+  const [first, second] = p.byId.notes.kids;
+  assert.equal(first.textContent, 'It’s time: call Sam.');
+  p.press(second.kids.find((k) => k.classList.contains('link')));
+  assert.deepEqual(p.sent.at(-1), ['island:home', 'crew']);
+  assert.equal(p.byId.notes.kids.length, 1, 'what was pressed is done with');
+  for (const n of [1, 2, 3, 4, 5]) p.tell('caption', { kind: 'say', text: `News ${n}` });
+  assert.equal(p.byId.notes.kids.length, 3, 'never more than three');
+  p.wait(60000);
+  assert.ok(!p.shown('notes') && !p.shown('caption'), 'and all of it goes by itself');
+  p.tell('caption', { kind: 'say', text: 'On its own it has the bar for itself.' });
+  assert.match(p.words('caption'), /^On its own/);
+});
+
+test('an error is told once, not in the title and the text', async (t) => {
+  const p = await open(t);
+  ready(p);
+  p.tell('state', { state: 'error', detail: '' });
+  p.tell('caption', { kind: 'error', text: 'Something went wrong on my side. Please try that again.' });
+  assert.deepEqual([p.words('line'), p.words('caption')], ['Something went wrong', 'Please try that again.']);
+  p.tell('state', { state: 'ready', detail: '' });
+  assert.equal(p.words('line'), 'Something went wrong', 'and he does not say he is listening over it');
+});
+
+// ------------------------------------------------------------------ question ---
+test('a long path or text stands under the question in full, and the question stays short', async () => {
+  const { splitQuestion } = await load('bar.js');
+  const where = 'C:\\Users\\Me\\Documents\\School\\History\\Old versions';
+  assert.deepEqual(splitQuestion(`Permanently delete the 14 files in “${where}”?`), { ask: 'Permanently delete the 14 files in “Old versions”?', about: where });
+  const mail = 'Hi Ana, here are the notes from today. The quiz is on chapter 4 and the report is due on Monday.';
+  const { ask, about } = splitQuestion(`Send this to Ana: “${mail}”?`);
+  assert.ok(ask.length < 70 && ask.endsWith('…”?'), ask);
+  assert.equal(about, mail, 'nothing of it is left out');
+  for (const short of ['Delete old-report.docx?', 'Run “ipconfig /flushdns”?', 'Buy “HP Printer Paper, 500 sheets” for $12.99?', 'Delete “C:\\Temp\\a.txt”?']) assert.deepEqual(splitQuestion(short), { ask: short, about: '' });
+});
+
+test('a question says what it belongs to, that it waits, and how to answer it with the keys', async (t) => {
+  const p = await open(t);
+  p.tell('settings', { accent: '#FFB020', look: 'dark', shortcut: 'Control+Shift+Space' });
+  ready(p);
+  p.tell('asked', 'clean up my old folder');
+  p.tell('state', { state: 'thinking', detail: '' });
+  p.ask(3, 'Permanently delete the files in “C:\\Users\\Me\\Documents\\Old versions\\2019”?');
+  assert.equal(p.words('over'), 'Clean up my old folder');
+  assert.equal(p.words('question'), 'Permanently delete the files in “2019”?');
+  assert.equal(p.words('about').replace(/\u200b/g, ''), 'C:\\Users\\Me\\Documents\\Old versions\\2019');
+  assert.equal(p.words('byKeys'), 'Ctrl Shift Space to type it');
+  p.wait(25000);
+  p.tell('hearing', false);
+  assert.match(p.words('over'), /^Waiting for you, 0:25 {2}· {2}Clean up/);
+  p.keyboard();
+  assert.ok(!p.shown('byKeys'));
+  p.type(['ArrowLeft']);
+  assert.equal(p.focus, 'yes');
+  p.type(['ArrowRight']);
+  assert.equal(p.focus, 'no');
+  p.type(['Escape']);
+  assert.equal(p.focus, 'text', 'Esc comes back to the box, and answers nothing');
+  assert.deepEqual(p.answers, []);
+  p.type(['ArrowRight', 'Enter']);
+  assert.deepEqual(p.answers, [{ id: 3, yes: false }]);
+});
+
+test('the shortcut opens the question instead of sending him to rest', () => {
+  const main = fs.readFileSync(path.join(__dirname, '../src/main/main.js'), 'utf8');
+  assert.match(main, /const toggle = .*agent\.approval && !typing \? setTyping\(true\) : talk\.active \? rest\(\)/);
+  assert.match(main, /'jobs', 'asked'\]\) talk\.on\(ch/);
+  assert.match(fs.readFileSync(path.join(__dirname, '../src/preload.js'), 'utf8'), /'asked'/);
+});
+
+// ------------------------------------------------------------------ text box ---
+test('Enter sends, Shift+Enter begins a line, and what is typed in another script is not sent half way', async (t) => {
+  const p = await open(t);
+  ready(p);
+  p.keyboard();
+  p.type('first');
+  p.wait(10);
+  p.text.value += '\nsecond';
+  p.text.oninput();
+  p.type(['ArrowUp']);
+  assert.equal(p.text.value, 'first\nsecond', 'the arrows move in the text, and do not bring back old words');
+  p.type(['Enter']);
+  assert.deepEqual(p.messages, ['first\nsecond']);
+  assert.match(read('island.js'), /e\.key === 'Enter' && !e\.shiftKey && !e\.isComposing/);
+});
+
+test('all he can do is one press away', async (t) => {
+  const p = await open(t);
+  ready(p);
+  near(p);
+  assert.ok(p.shown('all') && !p.shown('tips'));
+  p.press(p.byId.all);
+  assert.deepEqual(p.sent.at(-1), ['island:keys']);
+  p.keyboard();
+  assert.equal(p.text.value, '/');
+  assert.ok(p.byId.palette.kids.length > 10);
+});
+
+// ---------------------------------------------------------------------- jobs ---
+test('the list of jobs: what goes on first, what each one does under it, and a line that counts', async (t) => {
+  const { jobsText } = await load('bar.js');
+  const items = [{ id: 5, title: 'Summary', state: 'done' }, { id: 1, title: 'Worksheet', state: 'running' }, { id: 6, title: 'Paper', state: 'failed', detail: 'The shop wants a sign-in' }, { id: 4, title: 'Mail', state: 'waiting' }, { id: 7, title: 'Call', state: 'waiting' }, { id: 2, title: 'Laptops', state: 'background', kind: 'web', detail: 'Reading bestbuy.com, step 4' }];
+  assert.equal(jobsText(items), '2 under way, 2 waiting, 1 done, 1 didn’t work');
+  const p = await open(t);
+  ready(p);
+  p.tell('state', { state: 'acting', detail: 'Typing' });
+  p.tell('jobs', { items });
+  near(p);
+  const rows = p.byId.jobList.kids;
+  assert.deepEqual(rows.map((r) => r.kids[1].textContent), ['Worksheet', 'Laptops', 'Mail', 'Call', 'Paper', 'Summary']);
+  assert.deepEqual(rows.map((r) => r.kids[2].textContent), ['Now', 'Under way', 'Next', 'Later', 'Didn’t work', 'Done']);
+  assert.equal(rows[1].kids[3].textContent, 'Reading bestbuy.com, step 4');
+  p.press(p.byId.watch);
+  assert.deepEqual(p.sent.at(-1), ['island:home', 'crew']);
+  near(p, false);
+  p.wait(5000);
+  assert.equal(p.words('moreSum'), '+3');
+  assert.deepEqual(p.byId.more.kids.slice(0, 3).map((d) => d.hidden), [false, true, true], 'a light for each that is under way');
+});
+
+// ------------------------------------------------------------------ tooltips ---
+test('the small signs stay inside the window, and keys look like keys', async () => {
+  const { placeTip, tipParts } = await load('tooltips.js');
+  const room = { w: 620, h: 560 };
+  assert.deepEqual(placeTip({ x: 300, y: 10, w: 32, h: 32 }, { w: 80, h: 28 }, room), { x: 276, y: 50, over: false });
+  assert.equal(placeTip({ x: 2, y: 10, w: 32, h: 32 }, { w: 200, h: 28 }, room).x, 6);
+  assert.equal(placeTip({ x: 600, y: 10, w: 32, h: 32 }, { w: 200, h: 28 }, room).x, 414);
+  assert.ok(placeTip({ x: 300, y: 520, w: 32, h: 32 }, { w: 80, h: 28 }, room).over);
+  assert.deepEqual(tipParts('Stop everything (Esc Esc)'), { words: 'Stop everything', keys: ['Esc', 'Esc'] });
+  assert.deepEqual(tipParts('Costs (today)'), { words: 'Costs (today)', keys: [] });
+});
