@@ -134,9 +134,9 @@ class Screen {
   }
 
   /** Only the small grey copy, to see whether anything changed. It goes with the `plain` of a grab(): its `look` is made in two steps and is never quite the same. Undefined when there is no live view. */
-  async look() {
+  async look({ calm = false } = {}) {
     await this.ensure().catch(() => {});
-    return this.call('look').catch(() => undefined);
+    return this.call('look', { calm }).catch(() => undefined);
   }
 
   async still(display = this.current(), w, h) {
@@ -173,9 +173,10 @@ class Screen {
     if (this.live && this.window && !this.window.isDestroyed?.()) this.window.webContents.send('capture:call', { id: 0, method, args });
   }
 
-  /** Something is about to be done: what it changes counts, also when that comes before anybody waits for it. */
-  mark() {
-    this.tell('mark');
+  /** Something is about to be done: what it changes counts, also when that comes before anybody waits for it. @param at the point that is clicked */
+  mark(at = null) {
+    const b = at && this.physicalBounds(this.current()), x = at && (at.x - b.x) / b.width, y = at && (at.y - b.y) / b.height;
+    this.tell('mark', { at: at && x >= 0 && y >= 0 && x < 1 && y < 1 ? { x, y } : null });
   }
 
   /** Nobody does anything for the next moment, so whatever moves does so by itself: a film, an advertisement. */

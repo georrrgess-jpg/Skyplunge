@@ -59,13 +59,15 @@ export class Still {
     Object.assign(this, { copy, now, pause });
     this.restless = null; // for each dot whether it keeps moving by itself, or null when nothing does
     this.before = null; // the screen just before the last thing that he did
+    this.at = null; // the dot where he did it
     this.turn = 0;
   }
 
-  /** Something is about to be done. */
-  mark() {
+  /** Something is about to be done. @param at where on the screen, each from 0 to 1, if that is known */
+  mark(at = null) {
     this.turn++;
     this.before = this.copy();
+    this.at = at && Math.min(ROWS - 1, Math.floor(at.y * ROWS)) * COLS + Math.min(COLS - 1, Math.floor(at.x * COLS));
   }
 
   /** Another screen, or none: what was known of it counts for nothing. */
@@ -102,6 +104,13 @@ export class Still {
       if (!restless || !restless[(((i / width) | 0) / k | 0) * COLS + (((i % width) / k) | 0)]) return false;
     }
     return true;
+  }
+
+  /** A larger grey copy with the film as it was in `old`, so that only the rest tells them apart. Not when the film is what he clicked on, or nearly all there is. */
+  calmed(now, old, width) {
+    const { restless, at } = this, k = width / COLS;
+    if (!restless || !old || restless[at] || restless.reduce((n, v) => n + v, 0) > CELLS / 2) return now;
+    return now.map((v, i) => (restless[(((i / width) | 0) / k | 0) * COLS + (((i % width) / k) | 0)] ? old[i] : v));
   }
 
   /**

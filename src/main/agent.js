@@ -428,7 +428,7 @@ class Agent extends EventEmitter {
     this.input.on('user', () => {
       if (this.running && !this.watching && !this.approval) this.emit('state', 'yielding');
     });
-    this.input.on('click', () => this.screen.mark?.()); // the pointer took a while to get there
+    this.input.on('click', (at) => this.screen.mark?.(at)); // the pointer took a while to get there
   }
 
   /** Drops server-side context. `history` still carries the gist forward. */
@@ -637,8 +637,8 @@ class Agent extends EventEmitter {
   }
 
   /** The small grey copy of the screen as it is now, if there is one. */
-  async glimpse() {
-    return this.screen.look ? this.screen.look() : (await this.screen.grab()).look;
+  async glimpse(how) {
+    return this.screen.look ? this.screen.look(how) : (await this.screen.grab()).look;
   }
 
   /** Keeps in mind what did not work in a program, and what did after that. See lessons.js. */
@@ -706,8 +706,8 @@ class Agent extends EventEmitter {
     const { signal, moves } = batch, over = () => signal.aborted || batch.moves !== moves || !!batch.outcome;
     let late = false;
     if (batch.awaits && !batch.proof && !batch.opened && this.screen.look && !over()) {
-      late = !(await this.stirs(batch, over, 0));
-      if (late && !(await this.stirs(batch, over, EFFECT_MS))) return;
+      late = !(await this.stirs(batch, over, 0, { calm: true })); // a film beside it is no answer
+      if (late && !(await this.stirs(batch, over, EFFECT_MS, { calm: true }))) return;
     }
     // One that stood there before, such as "report.pdf", is really called that.
     const coming = () => {
@@ -725,12 +725,12 @@ class Agent extends EventEmitter {
   }
 
   /** Whether anything has moved since the model's picture was taken. Nothing to compare with counts as yes. @param within so many ms after the last click */
-  async stirs(batch, over, within) {
+  async stirs(batch, over, within, how) {
     const { shot } = batch, was = shot.plain || shot.look; // made the same way as what it is compared with
     if (!was) return true;
     for (;;) {
       if (this.input.foregroundTitle() !== batch.title) return true;
-      const now = await this.glimpse().catch(() => null);
+      const now = await this.glimpse(how).catch(() => null);
       if (over() || !now || moved(was, now, shot, this.input.area?.(this.input.foreground()))) return true;
       if (Date.now() - this.actedAt >= within) return false;
       await sleep(40);

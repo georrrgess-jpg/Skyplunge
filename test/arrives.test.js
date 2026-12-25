@@ -96,3 +96,14 @@ test('"open it, done" does not wait for the page, and a file that is called like
   pressed(c, () => c.show(30), 0);
   assert.ok((await c.took('press Next\n')) < 500);
 });
+
+test('a film beside a slow page is no answer to the click', async (t) => {
+  const b = browser(t);
+  let n = 0;
+  const { look } = b.screen;
+  // Without the film it is the page alone, see calmed() in still.js.
+  b.screen.look = async ({ calm } = {}) => (calm ? look() : (await look()).fill(n++, 0, 9000));
+  pressed(b, () => b.show(30), 500);
+  await b.took('press Next\n');
+  assert.equal(b.seen.at(-1), 30, 'the model gets the new page');
+});

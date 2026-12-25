@@ -147,3 +147,21 @@ test('a cursor that blinks and a clock are no reason to wait', async () => {
   const s = await scene([{ x: 20, y: 20, w: 1, h: 2, shade: (at) => (at % 200 < 100 ? 0 : 200) }]);
   assert.ok((await s.settle()).ms <= 160);
 });
+
+test('whether a click did anything: the film beside it does not count, and the film itself does when that was clicked', async () => {
+  const s = await scene([film()]), W = 384, old = new Uint8Array(W * 216).fill(90), now = Uint8Array.from(old);
+  const dot = (x, y) => y * 4 * W + x * 4, same = () => Buffer.from(s.still.calmed(now, old, W)).equals(Buffer.from(old));
+  now[dot(60, 12)] = 200;
+  assert.equal(same(), false, 'nobody knows of a film');
+  await s.still.watch();
+  s.still.mark({ x: 0.1, y: 0.8 });
+  assert.equal(same(), true);
+  now[dot(5, 40)] = 200;
+  assert.equal(same(), false, 'something came up beside it');
+  now[dot(5, 40)] = 90;
+  s.still.mark({ x: 0.7, y: 0.2 });
+  assert.equal(same(), false, 'he clicked on the film');
+  s.still.mark();
+  s.still.restless = s.still.restless.map(() => 1);
+  assert.equal(same(), false, 'a film that fills the screen hides nothing');
+});

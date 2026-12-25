@@ -112,7 +112,7 @@ async function part({ frame, x, y, w, h, left, top }) {
 
 // The picture for the next step, made while the screen comes to rest instead of after it. It only counts when the
 // screen still looks the same by the time it is asked for, apart from what always moves.
-let wanted = null, early = null; // the size last asked for; { look, drawn, w, h, frame, plain }
+let wanted = null, early = null, given = null; // the size last asked for; { look, drawn, w, h, frame, plain }; the grey copy of the last picture that went out
 function getReady() {
   const { w, h } = wanted;
   const drawn = encode(0, 0, video.videoWidth, video.videoHeight, w, h);
@@ -139,15 +139,17 @@ const calls = {
     wanted = { w, h };
     const was = early;
     early = null;
-    if (was && was.w === w && was.h === h && was.frame === frames && still.alike(was.plain, look(video), 384)) return { bytes: await was.drawn, look: was.look, frame: was.frame, plain: was.plain, ready: true };
+    if (was && was.w === w && was.h === h && was.frame === frames && still.alike(was.plain, look(video), 384)) return (given = was.plain), { bytes: await was.drawn, look: was.look, frame: was.frame, plain: was.plain, ready: true };
     const drawn = encode(0, 0, video.videoWidth, video.videoHeight, w, h);
     const seen = look(), frame = hold(w, h), plain = look(video); // before the canvas is reused
+    given = plain;
     return { bytes: await drawn, look: seen, frame, plain };
   },
   part,
-  look: async () => {
+  // @param calm for whoever wants to know whether anything but a film has changed since the last picture
+  look: async ({ calm }) => {
     need();
-    return look(video);
+    return calm ? still.calmed(look(video), given, 384) : look(video);
   },
   png: () => encode(0, 0, video.videoWidth, video.videoHeight, video.videoWidth, video.videoHeight, 'image/png'),
   crop: ({ x, y, w, h }) => {
@@ -166,7 +168,7 @@ const calls = {
     getReady();
   },
   // Something is about to be done, and what it changes is what he waits for.
-  mark: () => stream && still.mark(),
+  mark: ({ at }) => stream && still.mark(at),
   // He thinks, and does nothing.
   watch: () => stream && void still.watch(),
 };
