@@ -21,6 +21,7 @@ module.exports = async ({ app, socket, agent, talk, wake, parts, home, windows, 
   }, 235000);
   const script = [], captions = [], questions = [];
   socket.ready = async () => {};
+  socket.prewarm = null; // what is kept warm for later takes none of the answers below
   socket.create = async (body, { onDelta }) => {
     onDelta('tool', script.shift() || 'done ok\n');
     return { id: `r${Math.random()}`, usage: { input_tokens: 1000, output_tokens: 20 }, output: [{ type: 'custom_tool_call', call_id: 'c1' }] };

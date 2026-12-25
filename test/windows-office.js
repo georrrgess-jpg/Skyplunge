@@ -36,6 +36,7 @@ module.exports = async ({ app, settings, input, uia, socket, agent, talk, wake, 
   }, 150000);
   const script = [], captions = [], sent = [];
   socket.ready = async () => {};
+  socket.prewarm = null; // what is kept warm for later takes none of the answers below
   socket.create = async (body, { onDelta }) => {
     sent.push(JSON.stringify(body.input).replace(/data:image[^"]+/g, 'PICTURE'));
     onDelta('tool', script.length ? script.shift() : 'done ok\n');

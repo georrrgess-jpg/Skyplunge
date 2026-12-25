@@ -24,6 +24,7 @@ module.exports = async ({ app, settings, input, uia, socket, agent, talk, wake, 
   const script = [], captions = [], labels = [], errors = [], sent = [];
   for (const e of ['uncaughtException', 'unhandledRejection']) process.on(e, (x) => errors.push(x?.stack || String(x)));
   socket.ready = async () => {};
+  socket.prewarm = null; // what is kept warm for later takes none of the answers below
   socket.create = async (body, { onDelta }) => {
     sent.push(JSON.stringify(body.input).replace(/data:image[^"]+/g, 'PICTURE'));
     onDelta('tool', script.length ? script.shift() : 'done ok\n');

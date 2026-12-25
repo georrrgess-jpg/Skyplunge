@@ -52,6 +52,7 @@ module.exports = async ({ app, settings, input, eyes, uia, socket, agent, talk, 
   process.env.BOB_API_BASE = fake.base;
   const script = [], captions = [];
   socket.ready = async () => {};
+  socket.prewarm = null; // what is kept warm for later takes none of the answers below
   socket.create = async (_body, { onDelta }) => {
     onDelta('tool', script.length ? script.shift() : 'done ok\n');
     await sleep(20);

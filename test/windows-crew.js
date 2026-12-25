@@ -94,6 +94,7 @@ module.exports = async ({ app, socket, agent, talk, wake, parts, input, eyes, se
 3 pc | Holiday photos | Rename the photos in the folder
 4 pc | Shopping list | Write the shopping list into Notepad: milk, bread, pears`;
   socket.ready = async () => {};
+  socket.prewarm = null; // what is kept warm for later takes none of the answers below
   socket.create = async (body, { onDelta, signal, aside }) => {
     const text = JSON.stringify(body.input);
     if (!aside) {

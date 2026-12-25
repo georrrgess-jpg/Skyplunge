@@ -35,6 +35,7 @@ module.exports = async ({ app, socket, agent, talk, wake, parts, input, eyes, se
   }, 150000);
   const script = [];
   socket.ready = async () => {};
+  socket.prewarm = null; // what is kept warm for later takes none of the answers below
   const said = [];
   socket.create = async (body, { onDelta, signal }) => {
     const text = script.length ? script.shift() : 'done ok\n';

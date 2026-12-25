@@ -43,6 +43,7 @@ module.exports = async ({ app, settings, input, eyes, apps, uia, socket, agent, 
   const script = [];
   let turns = 0; // how often the model was asked
   socket.ready = async () => {};
+  socket.prewarm = null; // what is kept warm for later takes none of the answers below
   socket.create = async (_body, { onDelta, signal }) => {
     turns++;
     const text = script.length ? script.shift() : 'done ok\n';

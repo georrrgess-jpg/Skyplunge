@@ -24,6 +24,7 @@ module.exports = async ({ app, settings, input, socket, agent, talk, wake, setTy
   const photo = async (w, name) => fs.writeFileSync(path.join(OUT, `ui-${name}.png`), (await w.webContents.capturePage()).toPNG());
   const script = [];
   socket.ready = async () => {};
+  socket.prewarm = null; // what is kept warm for later takes none of the answers below
   socket.create = async (_body, { onDelta }) => {
     onDelta('tool', script.length ? script.shift() : 'done ok\n');
     await sleep(20);

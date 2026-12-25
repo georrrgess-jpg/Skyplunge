@@ -17,6 +17,7 @@ module.exports = async ({ app, settings, input, eyes, uia, socket, agent, talk, 
   const script = [], calls = [];
   let closes = 60;
   socket.ready = async () => {};
+  socket.prewarm = null; // what is kept warm for later takes none of the answers below
   socket.create = async (_body, { onDelta }) => {
     calls.push(Date.now());
     onDelta('tool', script.length ? script.shift() : 'done ok\n');
