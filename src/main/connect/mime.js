@@ -86,7 +86,7 @@ function withoutQuotes(text) {
   const lines = text.split('\n');
   let end = lines.findIndex((l, i) => {
     if (WROTE.test(l.trim()) || WROTE.test(`${l} ${lines[i + 1] || ''}`.trim())) return true;
-    return /^from: .+/i.test(l) && lines.slice(i + 1, i + 5).filter((x) => /^(?:sent|to|subject|date|cc): /i.test(x)).length >= 2;
+    return /^(?:from|von|de|da) ?: .+/i.test(l) && lines.slice(i + 1, i + 5).filter((x) => /^(?:sent|to|subject|date|cc|gesendet|datum|an|betreff|envoyé|à|objet|enviado(?: el)?|para|asunto|fecha|inviato|a|oggetto|data) ?: /i.test(x)).length >= 2;
   });
   if (end < 0) {
     end = lines.length;

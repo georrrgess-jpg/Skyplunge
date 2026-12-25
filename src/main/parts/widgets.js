@@ -290,6 +290,7 @@ module.exports = (ctx) => {
     store, h12, touch: (id) => skill.touch(id), ask: (id) => skill.ask(id),
     day: async (n) => (n ? day(n) : ((await fill(true)) || day(0))), calendar: hasCalendar,
     score: async () => ctx.parts.live?.skill.day(),
+    brief: (more) => ctx.parts.connections?.brief?.(more),
     copy: (text) => clipboard.writeText(text), toTasks, note: (text) => agent.note(text), chime,
     doneToday: () => (tasks()?.list.items || []).filter((t) => t.done >= new Date().setHours(0, 0, 0, 0)).length,
     tell: (text, voice) => (tasks()?.tell ? tasks().tell(text, voice) : talk.emit('caption', { kind: 'done', text, voice })),

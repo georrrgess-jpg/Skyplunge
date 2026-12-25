@@ -15,24 +15,33 @@ const LEAGUE = [
   [/\b(?:english )?premier league\b|\bepl\b/g, 'epl'], [/\bla ?liga\b/g, 'laliga'], [/\bchampions league\b|\bucl\b/g, 'ucl'], [/\beuropa league\b/g, 'uel'], [/\bbundesliga\b/g, 'bundesliga'], [/\bserie a\b/g, 'seriea'], [/\bligue (?:1|one|un)\b/g, 'ligue1'],
 ];
 const SPORT = /\b(women's )?(basketball|football|hockey|baseball|soccer|college)\b/g;
-const WHEN = new RegExp(`\\b(?:(?:for|from|on|of|during|in) )?(?:right now|now|at the moment|currently|tonight|today|this (?:morning|afternoon|evening|weekend|week|season|year)|(?:last|yesterday) (?:night|evening)|last weekend|tomorrow(?: (?:night|evening|afternoon))?|yesterday(?: afternoon)?|so far(?: this (?:season|year))?|lately|recently|(?:(?:this|last|next) )?(?:${DAYS})(?: (?:night|evening|afternoon))?)\\b`, 'g');
+const WHEN = new RegExp(`\\b(?:(?:for|from|on|of|during|in) )?(?:right now|now|at the moment|currently|tonight|today|this (?:morning|afternoon|evening|weekend|week|season|year)|(?:last|yesterday) (?:night|evening)|last weekend|tomorrow(?: (?:night|evening|afternoon))?|yesterday(?: afternoon)?|so far(?: this (?:season|year))?|lately|recently|(?:(?:this|last|next) )?(?:${DAYS})(?: (?:night|evening|afternoon))?)\\b(?:'s)?`, 'g');
 
 // T a team, L a league, S a sport, W a time
 const N = '(?:the )?T(?:(?: (?:and|or|vs|versus|v|against|at|playing) (?:the )?| )T)?';
 const MY = '(?:my|our) (?:own )?(?:favou?rite )?(?:(?:S|L) )?teams?';
 const WHO = `(?:${N}|${MY}|they|we)`;
 const G = '(?:(?:S|L) )?(?:game|match|matchup|fixture)';
-const ABOUT = `(?:(?:the |that |this )?(?:${N}|${MY}|their) (?:last |latest |current )?${G}|${WHO}|(?:the |that )?${G}(?: (?:between|with|against|for|of|from) ${N})?)`;
+const ABOUT = `(?:(?:the |that |this )?(?:W )?(?:${N}|${MY}|their) (?:last |latest |current )?${G}|${WHO}|(?:the |that )?(?:W )?${G}(?: (?:between|with|against|for|of|from) ${N})?)`;
 const W = '(?: W)*';
 const LATEST = '(?:current |latest |live |final |last )?';
 const re = (s) => new RegExp(`^${s}$`);
 
+/** About a game, and not about the people alone: "is Boston done" may be anything. */
+const playing = (m) => /\b(?:game|match|matchup|fixture)\b/.test(m[0]);
+
 const FORMS = [
   ['score', re(`(?:(?:what is|what was|tell me|give me|get(?: me)?|check|show me) )?(?:the )?${LATEST}score(?: (?:of|in|for|from|on|at|with|between) ${ABOUT})?${W}`)],
-  ['score', re(`(?:(?:what is|what was|what are|tell me|give me|get(?: me)?|check|show me) )?(?:${N}|${MY}|(?:the )?S)(?: G)? scores?${W}`)],
+  ['score', re(`(?:(?:what is|what was|what are|tell me|give me|get(?: me)?|check|show me) )?(?:W )?(?:${N}|${MY}|(?:the )?S)(?: G)? scores?${W}`)],
   ['score', re(`(?:who is|which team is) (?:winning|ahead|leading|up)(?: (?:in |at )?${ABOUT})?${W}`)],
   ['score', re(`(?:is|are) ${WHO} (?:winning|losing|ahead|behind|leading|trailing|still playing|on)${W}`)],
   ['score', re(`(?:how is|what is happening(?: in| with)?|what is going on (?:in|with)|how does) ${ABOUT}(?: (?:going|looking|look))?${W}`), (m) => /\b(?:game|match|matchup|fixture)\b/.test(m[0])],
+  ['score', re(`(?:the )?T (?:vs|versus|v|against) (?:the )?T${W}`)],
+  ['score', re(`(?:(?:give|get) me |is there |are there |do you have )?(?:an? |any |the )?(?:latest|quick |new )?(?:updates?|word|news|score) (?:on|from|in|about) ${ABOUT}${W}`), playing],
+  ['score', re(`(?:what is the latest|update me|catch me up|fill me in)(?: (?:on|from|in|with))? ${ABOUT}${W}`), playing],
+  ['score', re(`how (?:much (?:time|longer)|long|many minutes)(?: is| are)? (?:left|remaining|to go)(?: (?:in|of|on))? ${ABOUT}${W}`), playing],
+  ['over', re(`(?:is|has|did) ${ABOUT} (?:already |still )?(?:over|done|finished|ended|end|finish|on|going|going on|started|start|begun|begin)(?: yet| already| now)?${W}`), playing],
+  ['won', re(`(?:by )?how (?:much|many(?: points| goals| runs)?) did ${N} (?:win|lose|score|get|have|put up)(?: by)?(?: (?:in|against|at) ${ABOUT})?${W}`)],
   ['won', re(`(?:did|have|has|had) ${WHO} (?:just )?(?:win|won|lose|lost|beat|tie|draw|played|play)(?: (?:the|their|its|that|a) (?:last |latest )?${G}| (?:against |to |with )?(?:the )?T)*${W}`)],
   ['won', re(`who (?:won|lost)(?: (?:in |at )?${ABOUT})${W}`)],
   ['won', re(`(?:how|what) did ${WHO} (?:do|play|get on|get|fare)(?: in (?:the|their|that) (?:last |latest )?${G})?(?: against (?:the )?T)?${W}`)],
@@ -40,7 +49,7 @@ const FORMS = [
   ['won', re(`(?:(?:what is|what was|what were|give me|tell me) )?(?:the )?(?:final )?(?:result|results|outcome) (?:of|for|from) ${ABOUT}${W}`)],
   ['won', re(`(?:the )?T(?: ${G})? results?${W}`)],
   ['next', re(`(?:when|what time|what day|where) (?:is|are|do|does|will) ${WHO} (?:next )?(?:play|playing|on)(?: next| again| (?:against |at )?(?:the )?T| (?:a|their) (?:next )?${G})*${W}`)],
-  ['next', re(`(?:when|what time|what day) (?:is|are|does|do) (?:(?:${N}|${MY}|the|their) )?(?:next )?(?:T )?${G}(?: (?:for|of|with|against|between) ${WHO})?(?: (?:start|starting|on|begin|being played))?${W}`)],
+  ['next', re(`(?:when|what time|what day) (?:is|are|does|do) (?:(?:${N}|${MY}|the|their) )?(?:W )?(?:next )?(?:T )?${G}(?: (?:for|of|with|against|between) ${WHO})?(?: (?:start|starting|on|begin|being played))?${W}`)],
   ['next', re(`who (?:is|are|do|does|did|will) ${WHO} (?:next )?(?:play|playing|played|face|facing|up against|against)(?: next| in (?:the|their) next ${G})?${W}`)],
   ['next', re(`(?:do|does|is|are|will) ${WHO} (?:play|playing|have a ${G}|got a ${G})(?: (?:against )?(?:the )?T)?${W}`)],
   ['next', re(`is there an? (?:T )?${G}(?: on)?${W}`)],
@@ -50,7 +59,7 @@ const FORMS = [
   ['record', re(`(?:where|what place|what position|which place|how high) (?:is|are) ${WHO}(?: in(?: the (?:standings|table|league|L))?)?${W}`), (m) => /^wh.*(?:place|position)|standings|table/.test(m[0])],
   ['record', re(`how many games (?:have|has|did) ${WHO} (?:won|win|lost|lose)${W}`)],
   ['doing', re(`how (?:is|are|have|has) ${WHO} (?:doing|been doing|been|looking|playing|done)${W}`)],
-  ['list', re(`(?:(?:what are|what were|tell me|give me|show me|check|get) )?(?:the |any |all the )?(?:latest |live )?(?:S|L) scores?${W}`)],
+  ['list', re(`(?:(?:what are|what were|tell me|give me|show me|check|get) )?(?:the |any |all the )?(?:W )?(?:latest |live )?(?:S|L) scores?${W}`)],
   ['list', re(`(?:(?:what|which) (?:is|are) the score|what are the scores) (?:in|for) the (?:S|L)${W}`)],
   ['list', re(`(?:are there |is there |what |which |any )+(?:the )?(?:S|L) (?:games?|matche?s?)(?: (?:are|is))?(?: (?:on|there|playing|being played|going on))*${W}`)],
   ['list', re(`who (?:is|are) playing in the (?:S|L)${W}`)],
@@ -94,7 +103,7 @@ function plain(text) {
 function strip(t) {
   const leagues = [], sports = [], whens = [], teams = [];
   for (const [r, key] of LEAGUE) t = t.replace(r, () => (leagues.push(key), ' L '));
-  t = t.replace(WHEN, (w) => (whens.push(w), ' W '));
+  t = t.replace(WHEN, (w) => (whens.push(w), /'s$/.test(w) ? ` ${/^(?:for|from|on|of|in) /.exec(w)?.[0] || ''}W ` : ' W ')); // "of tonight's Suns game" is of the game
   const words = t.split(/\s+/).filter(Boolean), out = [];
   for (let i = 0; i < words.length; ) {
     let took = 0;
@@ -118,7 +127,7 @@ function strip(t) {
  * @param past whether the question looks back, for "on Sunday"
  */
 function span(whens, past, now) {
-  const w = whens.map((x) => x.replace(/^(?:for|from|on|of|during|in) /, '')).filter((x) => !/^(?:right now|now|at the moment|currently)$/.test(x))[0];
+  const w = whens.map((x) => x.replace(/^(?:for|from|on|of|during|in) /, '').replace(/'s$/, '')).filter((x) => !/^(?:right now|now|at the moment|currently)$/.test(x))[0];
   if (!w) return null;
   if (/season|year|so far|lately|recently/.test(w)) return { season: true };
   if (/^this week$/.test(w)) return { word: 'this week', from: 0, to: 6 };
@@ -141,7 +150,7 @@ function span(whens, past, now) {
 
 /**
  * @returns null, or { act, ... }:
- *   'score' | 'won' | 'next' | 'record' | 'doing' | 'list', with
+ *   'score' | 'over' | 'won' | 'next' | 'record' | 'doing' | 'list', with
  *     teams [{ said, list: [{ team, weak }] }], who: 'team' | 'mine' | 'they' | '' (nobody named), leagues, sports, women, when, now, lose
  *   'also' the same question about another team
  *   'fan' | 'unfan' | 'whose' about the user's own teams
@@ -171,12 +180,13 @@ function understand(text, { now = Date.now() } = {}) {
   for (const [act, r, sure] of FORMS) {
     const m = r.exec(form);
     if (!m || (sure && !sure(m))) continue;
+    if (town && !leagues.length && !sports.length && /^(?:the )?T (?:vs|versus|v|against) /.test(form)) return null; // two towns
     if (act === 'doing' && town && !whens.length && !leagues.length && !sports.length) return null;
     if (who === 'they' && /\bwe\b/.test(form) && !whens.length && !/\b(?:game|match)\b/.test(form)) return null; // "did we win?" may be about a contract
     const past = act === 'won' || (act === 'score' && /\bwas\b/.test(form)) || /\bdid\b|\bplayed\b/.test(form);
     return {
       act: act === 'next' && /^who did|\bplayed\b/.test(form) ? 'won' : act, who, ...about, when: span(whens, past, now),
-      now: whens.some((w) => /now|moment|currently/.test(w)), lose: /\b(?:lose|lost|losing)\b/.test(form), yes: /^(?:did|have|has|had|do|does|is|are|will)\b/.test(form) && !/^is there/.test(form), time: /^what time|^when/.test(form),
+      now: whens.some((w) => /now|moment|currently/.test(w)), lose: /\b(?:lose|lost|losing)\b/.test(form), yes: /^(?:did|have|has|had|do|does|is|are|will)\b/.test(form) && !/^is there/.test(form), started: /\b(?:started|start|begun|begin)\b/.test(form), still: /\b(?:on|going|still)\b/.test(form), time: /^what time|^when/.test(form),
       plainly: /\bscore\b|\bnext\b/.test(form), bare: !teams.length && !leagues.length && !sports.length && who === '',
     };
   }

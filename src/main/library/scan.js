@@ -16,7 +16,7 @@ const PRIVATE = /pass ?w(?:or)?ds?|passwort|recovery.?(?:codes?|keys?|phrase)|ba
 
 /**
  * @param pictures whether there is a reader for them
- * @returns { files: [{ file, root, mtime, size }], reached: roots that could be read, cloud: how many are only in the cloud }
+ * @returns { files: [{ file, root, mtime, size, away: only in the cloud }], reached: roots that could be read, cloud: how many are only in the cloud }
  */
 async function scan(roots, { pause = async () => {}, isWin = process.platform === 'win32', skip = [], pictures = false } = {}) {
   const files = [], shots = [], reached = [], seen = new Set();
@@ -49,10 +49,11 @@ async function scan(roots, { pause = async () => {}, isWin = process.platform ==
           const stats = await Promise.all(docs.slice(i, i + 32).map((f) => fs.promises.stat(f).catch(() => null)));
           stats.forEach((s, j) => {
             if (!s?.size) return;
-            // It would have to be fetched from the cloud first, for which nobody has asked.
-            if (isWin && s.blocks === 0 && s.size > 4096) return void cloud++;
-            const shot = PICTURE.test(docs[i + j]);
-            if (!shot || (s.size >= SMALL && s.size <= LARGE)) (shot ? shots : files).push({ file: docs[i + j], root, mtime: Math.round(s.mtimeMs), size: s.size });
+            // It would have to be fetched from the cloud first, for which nobody has asked. A document is found by its name meanwhile.
+            const shot = PICTURE.test(docs[i + j]), away = isWin && s.blocks === 0 && s.size > 4096;
+            if (away) cloud++;
+            if (away && shot) return;
+            if (!shot || (s.size >= SMALL && s.size <= LARGE)) (shot ? shots : files).push({ file: docs[i + j], root, mtime: Math.round(s.mtimeMs), size: s.size, ...(away ? { away } : {}) });
           });
         }
         await pause();
@@ -61,8 +62,19 @@ async function scan(roots, { pause = async () => {}, isWin = process.platform ==
     }
     if (ok) reached.push(root);
   }
-  for (const l of [files, shots]) l.sort((a, b) => b.mtime - a.mtime);
+  for (const l of [files, shots]) l.sort((a, b) => !!a.away - !!b.away || b.mtime - a.mtime);
   return { files: [...files.slice(0, MOST), ...shots.slice(0, PICTURES)], reached, cloud, more: Math.max(0, files.length - MOST) };
 }
 
-module.exports = { scan };
+/**
+ * Those that have to be read: new, changed, or here at last after only their names were known.
+ * What was read before it went to the cloud stays as it is known.
+ */
+function news(files, known) {
+  return files.filter((f) => {
+    const k = known.get(f.file);
+    return !k || Math.abs(k.mtime - f.mtime) > 1 || k.size !== f.size || (k.state === 'cloud' && !f.away);
+  });
+}
+
+module.exports = { scan, news };

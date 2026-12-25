@@ -10,13 +10,13 @@ const { readLook, lookWords } = require('../src/main/widgets/look');
 const { zoneOf } = require('../src/main/facts');
 
 const NOON = new Date(2026, 11, 22, 12, 0).getTime();
-function desk({ day = async () => ({ events: [], tasks: [], weather: null }), calendar = false, front = '' } = {}) {
+function desk({ day = async () => ({ events: [], tasks: [], weather: null }), calendar = false, front = '', more = {} } = {}) {
   const at = { now: NOON }, now = () => at.now, heard = { copied: '', tasks: [], told: [], notes: [], chimes: [] };
   const store = new Store(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'bob-w-')), 'widgets.json'), { now });
   const skill = new WidgetSkill({ store, now, zoneOf, front: () => front, note: (t) => heard.notes.push(t), roll: (n) => Math.min(n, 4), h24: false, monthFirst: true });
   const setups = (skill.setups = makeSetups({
     store, now, h12: true, touch: (id) => skill.touch(id), ask: (id) => skill.ask(id), day, calendar: () => calendar, copy: (t) => (heard.copied = t), toTasks: (t) => heard.tasks.push(...t),
-    note: (t) => heard.notes.push(t), tell: (t) => heard.told.push(t), chime: (k) => heard.chimes.push(k), doneToday: () => 0,
+    note: (t) => heard.notes.push(t), tell: (t) => heard.told.push(t), chime: (k) => heard.chimes.push(k), doneToday: () => 0, ...more,
   }));
   const say = async (text, about = { spoken: 1 }) => {
     const m = skill.match(text, about);
@@ -236,6 +236,17 @@ test('start my day: weather, calendar, what is to do, and last night’s list', 
   const said = await d.say('Start my day');
   for (const part of [/Sunny, 64/, /Stand-up at 1/, /send the invoice/i]) assert.match(said, part);
   assert.deepEqual(d.store.shown().map((w) => w.key).sort(), ['day', 'morning']);
+});
+
+test('start my day tells the day as a whole when a calendar or mail is there to ask, and by itself when that fails', async () => {
+  const asked = [], day = async () => ({ events: [], tasks: [], weather: { answer: 'Sunny, 64 degrees.' } });
+  const d = desk({ calendar: true, day, more: { score: async () => 'The Leafs play at 7.', brief: async (o) => (asked.push({ ...o, more: await o.more }), { answer: 'Good morning. One clash.', known: 'k' }) } });
+  await d.say('Make a checklist with call Sam');
+  d.find('list').key = 'today';
+  assert.equal(await d.say('Start my day'), 'Good morning. One clash.');
+  assert.deepEqual(asked, [{ list: [{ title: 'Call Sam' }], more: 'The Leafs play at 7.' }]);
+  const sick = desk({ calendar: true, day, more: { brief: async () => { throw new Error('no line'); } } });
+  assert.match(await sick.say('Start my day'), /Sunny, 64 degrees\. Nothing on your calendar today\./);
 });
 
 test('a meeting: agenda, notes and action items end on the clipboard and the task list', async () => {

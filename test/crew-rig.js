@@ -13,8 +13,8 @@ const until = async (ok, ms = 4000) => {
   assert.ok(ok(), String(ok));
 };
 
-async function bob(t, { desk = new Desk() } = {}) {
-  const r = rig(t), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bob-crew-')), handlers = {}, told = [], quit = [];
+async function bob(t, { desk = new Desk(), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bob-crew-')) } = {}) {
+  const r = rig(t), handlers = {}, told = [], quit = [];
   const page = { alive: true, url: 'about:blank', begun: 0, async go(u) { this.url = u; }, async settle() {}, async refuseCookies() { return ''; }, async look() { return [{ url: this.url, title: 'A page', y: 0, high: 900, room: 900, lines: [{ h: 0, z: '', p: ['Hotel Nova 90'] }] }]; }, async picture() { return 'data:image/jpeg;base64,w'; }, async run() { return []; }, show() {}, hide() {}, close() {} };
   const ctx = {
     desk, Browser: class { open() { return { ...page }; } close() {} }, ROOT: dir, app: { getPath: () => dir, isPackaged: true }, agent: r.agent, talk: r.talk, input: r.input, files: r.files, apps: r.apps, settings: Object.assign(r.agent.settings, { key: () => 'k' }), eyes: { current: () => ({ workArea: {} }) },

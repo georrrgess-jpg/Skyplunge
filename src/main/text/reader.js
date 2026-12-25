@@ -3,17 +3,15 @@
 // starts at once and a stop costs nothing but the sentence he is in. When somebody speaks he falls
 // silent, as always; was it only a cough, he goes on by himself with the sentence he was in.
 
+const { lines } = require('./spoken');
+
 const FIRST = 170, PIECE = 300, LONGEST = 460; // letters
 const AHEAD_MS = 2600; // the next piece is made this long before the last one is over
 const LOOK_MS = 90;
+const A_LETTER_MS = 62; // about so long takes a letter, until it is known better
+const JUST_MS = 900; // "say that again" this early in a sentence means the one before
+const PACES = [0.7, 0.85, 1, 1.17, 1.35]; // times his usual speed
 const KEPT_MS = 10 * 60e3; // so long "go on" finds the place again
-
-/** What a voice can say of a text: its words, with marks and addresses left to `speakable`. */
-const clean = (text) => String(text)
-  .replace(/\r\n?/g, '\n')
-  .replace(/^[ \t]*(?:[-*•◦▪·–]|#{1,6})[ \t]+/gm, '')
-  .replace(/^[ \t]*[-=_*]{3,}[ \t]*$/gm, '')
-  .replace(/\[([^\]]+)\]\(https?:[^)]+\)/g, '$1');
 
 /** Cuts a long sentence where one would breathe. */
 function breaths(sentence, most) {
@@ -30,23 +28,32 @@ function breaths(sentence, most) {
   return out;
 }
 
+/** What is read one after the other, each no longer than a breath or two: [{ say, show, block }], see spoken.js. */
+function steps(text) {
+  return lines(text).flatMap((l, k) => {
+    const parts = breaths(l.say, k ? LONGEST : FIRST * 1.5);
+    return parts.map((say) => ({ ...l, say, show: parts.length > 1 ? say : l.show }));
+  });
+}
+
+/** As many of them as go in one piece from the one at `i` on. A paragraph begins a piece of its own, unless what came before is very short. */
+function piece(all, i) {
+  let n = 1, say = all[i].say;
+  const room = i ? PIECE : FIRST;
+  for (let next; (next = all[i + n]) && say.length + next.say.length < room && (next.block === all[i + n - 1].block || say.length < 60); n++) {
+    if (next.block !== all[i + n - 1].block && !/[.!?:;,…]["”’)]*$/.test(say)) say += '.';
+    say += ` ${next.say}`;
+  }
+  return { i, n, say, show: all.slice(i, i + n).map((x) => x.show).join(' ') };
+}
+
 /** @returns the pieces to read, the first one short */
 function pieces(text) {
-  const out = [];
-  const seg = new Intl.Segmenter(undefined, { granularity: 'sentence' });
-  for (const paragraph of clean(text).split(/\n+/)) {
-    let fresh = true; // a paragraph begins a piece of its own, unless what came before is very short
-    for (const { segment } of seg.segment(paragraph.trim())) {
-      for (let s of breaths(segment, out.length ? LONGEST : FIRST * 1.5)) {
-        if (!/[\p{L}\p{N}]/u.test(s)) continue;
-        // A heading or a line of a list has no full stop, and would run into the next.
-        if (fresh && out.length && !/[.!?:;,…]["”’)]*$/.test(out.at(-1))) out[out.length - 1] += '.';
-        const last = out.at(-1), room = out.length === 1 ? FIRST : PIECE;
-        if (last && last.length + s.length < room && (!fresh || last.length < 60)) out[out.length - 1] = `${last} ${s}`;
-        else out.push(s);
-        fresh = false;
-      }
-    }
+  const all = steps(text), out = [];
+  for (let i = 0; i < all.length; ) {
+    const p = piece(all, i);
+    out.push(p.say);
+    i += p.n;
   }
   return out;
 }
@@ -57,7 +64,9 @@ class Reader {
     Object.assign(this, { now: Date.now }, deps);
     this.state = 'off'; // 'on', 'held' while somebody speaks, 'paused'
     this.all = [];
-    this.i = 0; // the piece that goes next
+    this.i = 0; // the sentence that goes next
+    this.into = 0; // ms of it that were heard before he fell silent
+    this.pace = PACES.indexOf(1);
     const { talk, agent } = this;
     talk.on('hearing', (on) => (on ? this.hold() : this.cough()));
     talk.on('transcript', ({ text, final }) => {
@@ -89,8 +98,8 @@ class Reader {
 
   begin(text) {
     this.stop();
-    this.all = pieces(text);
-    this.i = 0;
+    this.all = steps(text);
+    this.i = this.into = 0;
     if (!this.all.length) return false;
     this.go();
     return true;
@@ -107,11 +116,19 @@ class Reader {
     this.feed();
   }
 
-  /** The one that is being heard now. */
+  /** The sentence that is being heard now, and `into` how long already. Of a piece with several, by how many letters of it are over. */
   at() {
-    const now = this.now();
-    const heard = this.begins.filter((b) => b.at <= now);
-    return heard.length ? heard.at(-1).i : this.begins[0]?.i ?? this.i;
+    const now = this.now(), k = this.begins.findLastIndex((b) => b.at <= now), b = this.begins[Math.max(0, k)];
+    this.into = 0;
+    if (!b) return this.i;
+    if (k < 0) return b.i;
+    const left = k === this.begins.length - 1 ? this.speaker.left() : 0, letters = b.say.length;
+    const end = this.begins[k + 1]?.at ?? (Number.isFinite(left) && left > 0 ? now + left : b.at + (letters * A_LETTER_MS) / PACES[this.pace]);
+    const a = Math.max(1, end - b.at) / letters; // ms for a letter
+    let over = Math.max(0, now - b.at - 150) / a, i = b.i;
+    for (; i < b.i + b.n - 1 && over >= this.all[i].say.length + 1; i++) over -= this.all[i].say.length + 1;
+    this.into = over * a;
+    return i;
   }
 
   feed() {
@@ -122,7 +139,7 @@ class Reader {
     const next = this.begins.at(-1);
     if (next && !next.shown) {
       next.shown = true;
-      this.show(next.i);
+      this.show(next);
     }
     if (left > AHEAD_MS) return;
     if (this.i >= this.all.length) {
@@ -130,18 +147,19 @@ class Reader {
       return;
     }
     const mode = speaker.mode(), wanted = this.settings.get('voice');
-    this.begins.push({ i: this.i, at: this.now() + left });
+    const p = piece(this.all, this.i), tempo = PACES[this.pace];
+    this.begins.push({ ...p, at: this.now() + left });
     this.mine = true;
-    speaker.say(this.all[this.i], { more: !this.first, as: mode === 'off' ? (wanted === 'windows' ? 'windows' : 'natural') : '' });
+    speaker.say(p.say, { more: !this.first, as: mode === 'off' ? (wanted === 'windows' ? 'windows' : 'natural') : '', ...(tempo === 1 ? {} : { tempo }) });
     this.mine = false;
     this.first = false;
-    this.i++;
+    this.i += p.n;
   }
 
   /** The words come up on the bar as they are heard. */
-  show(i) {
-    const text = this.all[i], wait = Math.max(0, (this.begins.find((b) => b.i === i)?.at || 0) - this.now());
-    setTimeout(() => this.state === 'on' && this.at() === i && this.talk.emit('caption', { kind: 'done', text, voice: '', mood: 'happy' }), wait + 5);
+  show(b) {
+    const text = b.show, wait = Math.max(0, b.at - this.now());
+    setTimeout(() => this.state === 'on' && this.begins.findLast((x) => x.at <= this.now() + 5) === b && this.talk.emit('caption', { kind: 'done', text, voice: '', mood: 'happy' }), wait + 5);
   }
 
   hush() {
@@ -197,16 +215,29 @@ class Reader {
     this.i = 0;
   }
 
-  /** @param what one of 'pause', 'stop', 'on', 'back', 'start', 'skip'  @returns whether there was something to do */
+  /** Another speed, from the sentence he is in. @param afresh counted from his usual one */
+  hurry(what, afresh = false) {
+    const usual = PACES.indexOf(1), from = afresh ? usual : this.pace;
+    this.pace = what === 'normal' ? usual : Math.max(0, Math.min(PACES.length - 1, from + (what === 'faster' ? 1 : -1)));
+  }
+
+  /** @param what one of those of `onReading` in wishes.js  @returns whether there was something to do */
   act(what) {
-    const here = this.state === 'on' ? this.at() : this.i;
+    const here = this.state === 'on' ? this.at() : this.i, block = this.all[here]?.block, first = this.all.findIndex((x) => x.block === block);
     if (what === 'pause') return this.pause();
     if (what === 'stop') return this.stop();
     if (what === 'on') return this.state === 'on' ? true : this.resume();
+    if (['faster', 'slower', 'normal'].includes(what)) {
+      this.hurry(what);
+      if (this.state === 'paused') return true;
+    }
+    const to = {
+      back: this.into < JUST_MS && this.into > 0 ? here - 1 : here, earlier: here - 1, start: 0, skip: here + 1,
+      'last paragraph': here > first ? first : this.all.findIndex((x) => x.block === this.all[Math.max(0, first - 1)]?.block),
+      'next paragraph': this.all.findIndex((x) => x.block > block),
+    }[what] ?? here;
     this.hush();
-    if (what === 'back') return this.resume(here);
-    if (what === 'start') return this.resume(0);
-    return this.resume(here + 1) || (this.over(), true);
+    return (to >= 0 && this.resume(Math.max(0, to))) || (this.over(), true);
   }
 
   close() {

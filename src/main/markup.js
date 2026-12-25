@@ -84,7 +84,7 @@ function toMarks(line) {
   return { text, marks };
 }
 
-/** The same source as toRich takes, as paragraphs and tables: [{ kind: 'p' | 'h' | 'li' | 'quote' | 'hr' | 'table', text, marks, level, tag, first, rows, head }] */
+/** The same source as toRich takes, as paragraphs and tables: [{ kind: 'p' | 'h' | 'li' | 'quote' | 'hr' | 'table', text, marks, level, tag, first, rows, head }], where the marks of a table are those of each cell of each row */
 function toBlocks(source) {
   const out = [], lines = source.replace(/\r/g, '').split('\n');
   for (let i = 0; i < lines.length; i++) {
@@ -96,7 +96,8 @@ function toBlocks(source) {
       const rows = [];
       while (i < lines.length && /^\s*\|.*\|\s*$/.test(lines[i])) rows.push(lines[i++]);
       i--;
-      out.push({ kind: 'table', head: rows.length > 1 && RULE.test(rows[1]), rows: rows.filter((r) => !RULE.test(r)).map((r) => cells(r).map((c) => plainInline(c).replace(/[\t\n]/g, ' '))) });
+      const all = rows.filter((r) => !RULE.test(r)).map((r) => cells(r).map((c) => toMarks(c.replace(/[\t\n]/g, ' '))));
+      out.push({ kind: 'table', head: rows.length > 1 && RULE.test(rows[1]), rows: all.map((r) => r.map((c) => c.text)), marks: all.map((r) => r.map((c) => c.marks)) });
     } else if (h) out.push({ kind: 'h', level: h[1].length, ...toMarks(h[2]) });
     else if (/^\s*(?:-{3,}|\*{3,})\s*$/.test(line)) out.push({ kind: 'hr', text: '', marks: [] });
     else if (/^>\s?/.test(line)) out.push({ kind: 'quote', ...toMarks(line.replace(/^>\s?/, '')) });

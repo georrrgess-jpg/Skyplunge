@@ -33,10 +33,10 @@ class Watch {
     return { shown: this.on.shown };
   }
 
-  show(first = false) {
+  show(first = false, game = this.on.game) {
     const { on } = this, cards = this.widgets();
     if (!cards?.put) return;
-    const { type, won, mine, ...data } = W.card(on.game, on.team, this.now());
+    const { type, won, mine, ...data } = W.card(game, on.team, this.now());
     try {
       on.shown = cards.put('score', data, { key: KEY, title: data.league }) !== null || !first;
     } catch (e) {
@@ -68,8 +68,9 @@ class Watch {
       fresh = find(await this.feed.board(on.game.league)) || find(await this.feed.board(on.game.league, { from: on.game.start }));
     } catch {}
     if (this.on !== on) return;
-    if (!fresh) {
+    if (!fresh || fresh.asOf) {
       on.missed = (on.missed || 0) + 1;
+      if (on.shown && on.missed === 2) this.show(false, { ...on.game, asOf: on.seen }); // the card stays, and says of when it is
       if (this.now() - on.seen > LOST_MS) return this.stop({ keep: true });
       return this.plan();
     }

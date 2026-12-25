@@ -130,13 +130,13 @@ test('the other address is asked when the first is slow', async () => {
 });
 
 test('it is asked for once, while they are still talking', async () => {
-  const b = bob({ [NBA]: scoreboard([GAME()]) });
+  const b = bob({ [NBA]: scoreboard([GAME()]), [SUNS]: SEASON() });
   b.begin('How did the Suns');
   await sleep(20);
-  assert.equal(b.net.calls.length, 1);
+  assert.deepEqual(b.net.calls, [NBA, SUNS]); // what goes on today, and what they played before
   b.begin(Q);
   const n = b.net.calls.length;
-  assert.equal(n, 1);
+  assert.equal(n, 2);
   await b.ask(Q);
   assert.equal(b.net.calls.length, n);
   b.now += 21e3; // somebody plays, so that is old by now
@@ -273,4 +273,52 @@ test('the board of the morning gets the game that their team plays today, and no
   assert.equal(await later.skill.day(), '');
   assert.equal(cards.up, null);
   assert.equal(await bob({}, { widgets: cards }).skill.day(), '');
+});
+
+test('is it over, how much is left, by how much: more ways to ask', async () => {
+  const on = bob({ [NBA]: scoreboard([GAME()]) }), over = bob({ [NBA]: scoreboard([GAME({ state: 'post', at: -3 * HOUR, score: [104, 98] })]) }), soon = bob({ [NBA]: scoreboard([GAME({ state: 'pre', at: HOUR / 2 })]) });
+  const live = 'The Suns lead the Bucks 78 to 71 with 4:12 left in the third quarter.', won = 'The Suns beat the Bucks 104 to 98 tonight.';
+  assert.equal(await on.say('Is the Suns game over yet?'), `Not yet. ${live}`);
+  assert.equal(await on.say('Has the Suns game started?'), `Yes, it’s on. ${live}`);
+  assert.equal(await on.say('Is the Suns game still on?'), `Yes, it’s still on. ${live}`);
+  assert.equal(await over.say('Is the Suns game over?'), `Yes, it’s over. ${won}`);
+  assert.equal(await over.say('Is the Suns game still going?'), `No, it’s over. ${won}`);
+  assert.equal(await soon.say('Has the Suns game started yet?'), 'Not yet. The Suns play the Bucks tonight at 10 PM.');
+  for (const t of ['How much time is left in the Suns game?', 'Suns versus Bucks', 'Give me an update on the Suns game', 'Any score in the Suns game?', 'What’s the score of tonight’s Suns game?']) assert.equal(await on.say(t), live, t);
+  for (const t of ['By how much did the Suns win?', 'How many points did the Suns score?']) assert.equal(await over.say(t), won, t);
+  assert.match(await on.say('Show me today’s NBA scores'), /^One NBA game is on now/);
+  for (const t of ['Paris versus London', 'Is the game over?', 'Is Boston done?', 'Any update on the report?', 'How long is left in the video?']) assert.equal((await bob({ [NBA]: scoreboard([GAME()]) }).ask(t))?.answer ?? null, null, t);
+});
+
+test('with the scoreboard out of reach, a score from before is given with its time', async () => {
+  const b = bob({ [NBA]: scoreboard([GAME()]) });
+  await b.ask(Q);
+  const then = new Date(b.now).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  b.net.pages[NBA] = 500;
+  b.now += 6 * 60e3;
+  const r = await b.ask(Q);
+  assert.equal(r.answer, `The Suns lead the Bucks 78 to 71 with 4:12 left in the third quarter. That was at ${then}. I can’t reach the scoreboard right now.`);
+  assert.match(r.card.detail, new RegExp(`, as of ${then}$`));
+  b.now += 20 * 60e3;
+  assert.equal(await b.ask(Q), null); // too long ago to be worth anything
+  const done = bob({ [NBA]: scoreboard([GAME({ state: 'post', at: -3 * HOUR, score: [104, 98] })]) });
+  await done.ask(Q);
+  done.net.pages[NBA] = 500;
+  done.now += 8 * 60e3;
+  assert.equal(await done.say(Q), 'The Suns beat the Bucks 104 to 98 tonight.'); // that stays true
+});
+
+test('a name alone sends for the board, and a season is asked for once', async () => {
+  const b = bob({ [NBA]: scoreboard([GAME({ at: -30 * HOUR, state: 'post', score: [1, 2] })]), [SUNS]: SEASON() });
+  b.begin('Suns');
+  await sleep(20);
+  assert.deepEqual(b.net.calls, [NBA]);
+  b.begin('How did the Suns');
+  await sleep(20);
+  await b.ask('How did the Suns do on Sunday?');
+  assert.equal(b.net.calls.filter((c) => /schedule/.test(c)).length, 1, b.net.calls.join(' '));
+  const c = bob({});
+  for (const t of ['Phoenix', 'Open the Suns', 'the', 'I met a king']) c.begin(t);
+  await sleep(20);
+  assert.deepEqual(c.net.calls, []);
 });

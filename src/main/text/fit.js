@@ -40,7 +40,10 @@ function fit(s, out, { rich = false } = {}) {
   }
   const ends = (t) => (/\r\n/.test(s.raw || '') ? t.replace(/\r?\n/g, '\r\n') : t);
   if (!rich) return { text: ends(`${lead}${out}${trail}`), now: `${lead}${out}${trail}` };
-  const made = toRich(out), one = /^<p>((?:(?!<p>)[^])*)<\/p>$/.exec(made.html);
+  const made = toRich(out);
+  made.html = made.html.replace(/&lt;(\/?)u&gt;/g, '<$1u>').replace(/~~(?=\S)(.+?)~~/g, '<s>$1</s>');
+  made.text = made.text.replace(/<\/?u>|~~/g, '');
+  const one = /^<p>((?:(?!<p>)[^])*)<\/p>$/.exec(made.html);
   const alone = one && !/\n/.test(trail), style = s.font ? ` style="${s.font.replace(/"/g, "'")}"` : '';
   const space = (t) => t.replace(/\n/g, '').replace(/ /g, '&nbsp;');
   const html = alone ? `<span${style}>${space(lead)}${one[1]}${space(trail)}</span>` : `<div${style}>${made.html.replace(/<p>/g, `<p style="margin:0">`)}</div>`;

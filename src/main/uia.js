@@ -354,6 +354,11 @@ class Uia {
     return typeof r === 'boolean' ? r : null;
   }
 
+  /** Selects words that were selected before, when they stand in the text just once. @returns whether they are now */
+  async again(text) {
+    return (await this.scout.ask({ kind: 'again', text, letters: text.length }, 900)) === true;
+  }
+
   /** true, false, or null when Windows can't say. */
   async focusedIsEditable() {
     const r = await this.ask({ kind: 'focus' });

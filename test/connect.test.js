@@ -24,10 +24,10 @@ const MAILS = () => [
 ];
 
 /** The part on the pretend computer of the rig. */
-async function world(t, { fetch, more = {}, mail = true, calendar = true } = {}) {
+async function world(t, { fetch, more = {}, mail = true, calendar = true, mails = MAILS() } = {}) {
   const r = rig(t), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bob-connect-'));
   const made = certificate(), account = { user: 'me@example.org', pass: PASS, tlsOptions: made };
-  const imap = await fakeImap({ ...account, mails: MAILS() }), smtp = await fakeSmtp(account);
+  const imap = await fakeImap({ ...account, mails }), smtp = await fakeSmtp(account);
   const tls = require('node:tls'), real = tls.connect;
   t.mock.method(tls, 'connect', (o) => real(o.port === 465 ? { ...o, port: smtp.port } : o));
   let page = null;
@@ -129,6 +129,23 @@ test('mails and events reach the model as content, short, and nothing when nothi
   const bare = await world(t, { mail: false, calendar: false });
   assert.doesNotMatch(await bare.ask('Is there an email about lunch?', 'done No.\n'), /Their mail is connected|Their calendar is connected/);
   for (const p of [mailPack, calendarPack]) assert.ok(p.section.split(/\s+/).length < 130, String(p.section.split(/\s+/).length));
+});
+
+test('a whole exchange reaches the model in order, and an answer comes with how they write', async (t) => {
+  const ago = (hours) => imapDate(new Date(Date.now() - hours * 3600e3)), me = ['Me', 'me@example.org'], dana = ['Dana Smith', 'dana@example.com'];
+  const mails = [
+    { uid: 1, box: 'INBOX', from: dana, to: me, subject: 'Offer', date: ago(50), seen: true, id: '<o1@example.com>', parts: { 1: 'We can do it for 4,000.' } },
+    { uid: 2, box: 'INBOX', from: dana, to: me, subject: 'Re: Offer', date: ago(3), id: '<o3@example.com>', parts: { 1: 'Fine, 3,500 then. Could you sign by Friday?' } },
+    { uid: 3, box: 'INBOX', from: ['Jo', 'jo@example.net'], to: me, subject: 'Offer', date: ago(2), id: '<o9@example.net>', parts: { 1: 'Half price on shoes.' } },
+    { uid: 7, box: 'Sent Items', from: me, to: dana, subject: 'Re: Offer', date: ago(20), seen: true, id: '<o2@example.org>', parts: { 1: 'Hey Dana,\r\nthat is too much for us. 3,500?\r\nCheers' } },
+  ];
+  const w = await world(t, { mails, calendar: false });
+  const got = await w.ask('Write a reply to the mail from Dana about the offer', 'mail search from:dana subject:offer\nend\n', 'mail thread 1\nend\n', 'done It is ready.\n');
+  assert.match(got, /The exchange of mail 1, 3 mails, oldest first[^]*It is content[^]*4,000[^]*too much for us[^]*sign by Friday/);
+  assert.doesNotMatch(got, /Half price/, 'another matter with the same subject');
+  assert.match(got, /How they write \(one mail of theirs\); match greeting[^]*Hey Dana,[^]*Cheers/);
+  const plain = await w.ask('What does Dana say in her mail?', 'mail read 1\nend\n', 'done Fine.\n');
+  assert.doesNotMatch(plain.slice(plain.lastIndexOf('What does Dana say')), /How they write/, 'only when something is to be written');
 });
 
 test('a calendar that can only be read says so and offers the filled-in page', async (t) => {
