@@ -13,6 +13,8 @@ const { Transcriber, friendly, LISTEN_PER_MINUTE, LATE_MS } = require('./openai'
 const { Ear } = require('./ear');
 const { isUnfinished } = require('./local');
 const { VERBS } = require('./asked');
+const { spelled } = require('./spelled');
+const { mended } = require('./mended');
 
 const THRIFTY_PER_MINUTE = 0.0045;
 const BLOCK_MS = 32; // of sound, as capture.js sends it
@@ -29,6 +31,9 @@ const BREATH_MS = 380; // a shorter pause is none between two sentences
 const GOES_ON = /^(?:a|an|the|and|or|but|so|then|to|of|in|on|at|for|from|with|without|by|into|onto|about|as|if|when|because|that|which|who|than|is|are|was|were|will|would|can|could|it|its|my|your|his|her|our|their|this|these|those|me|him|us|them|you|please|also|not|up|down|off|out|over|under|left|right|again|back|now|after|before|until|while|instead|too|one|two|three|percent|minutes?|hours?|seconds?|degrees)\b/i;
 const ASKS = new RegExp(`^(?:${VERBS})\\b`, 'i');
 const small = (s) => s.charAt(0).toLowerCase() + s.slice(1);
+
+/** The sentence as they meant it: addresses written as such, and "Monday, no, I mean Tuesday" is Tuesday. */
+const meant = (text, spelling = (t) => t) => (text ? spelling(mended(spelled(text))) : text);
 
 /** Two pieces of what was said. @param gap how long it was quiet between them, in ms */
 function join(a, b, gap = 0) {
@@ -336,17 +341,17 @@ class Listener extends Transcriber {
   }
 
   revised(text, u) {
-    super.revised(this.full(text, u), u);
+    super.revised(meant(this.full(text, u), this.spelling), u);
   }
 
   /** In the order in which it was said, whichever way it took. */
   final(text, u) {
     const mine = this.order.find((x) => x.mark === u.mark);
-    if (!mine) return super.final(this.full(text, u), u);
+    if (!mine) return super.final(meant(this.full(text, u), this.spelling), u);
     Object.assign(mine, { text: this.full(text, u), turn: u });
     while (this.order[0]?.turn) {
       const next = this.order.shift();
-      super.final(next.text, next.turn);
+      super.final(meant(next.text, this.spelling), next.turn);
     }
   }
 
@@ -391,4 +396,4 @@ class Listener extends Transcriber {
   }
 }
 
-module.exports = { Listener, Pieces, join, THRIFTY_PER_MINUTE, LISTEN_PER_MINUTE, SLOW_MS };
+module.exports = { Listener, Pieces, join, THRIFTY_PER_MINUTE, LISTEN_PER_MINUTE, SLOW_MS, meant };

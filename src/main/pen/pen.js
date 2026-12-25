@@ -2,7 +2,8 @@
 // Types a text into the document in front letter by letter, at the pace of a person, slips and all.
 // It takes minutes, so it can be told to go faster or slower, to wait, or to put the rest in at once.
 // Every letter goes to the window it began in: once the user clicks or types there, or another
-// window comes up, it stops, as the cursor may be anywhere by then. What is left is kept.
+// window comes up, it stops, as the cursor may be anywhere by then. When Windows says that it is back
+// right behind what was typed, it goes on by itself. Otherwise what is left is kept.
 const EventEmitter = require('events');
 const { Aborted } = require('../input');
 const { toRich } = require('../markup');
@@ -13,6 +14,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const REST_MS = 500; // after a move of the mouse, which is no reason to stop
 const KEYS_MS = 260; // a shortcut takes a hand as long as a few letters
 const LOST_MS = 6000; // so long another window may be in front, such as a message that goes away
+const STILL_MS = 1400; // so long their hands are off before he goes on
+const GIVES_UP_MS = 25e3, AT_MOST_MS = 180e3; // when they have been still for so long and the cursor is somewhere else, and in all
 const FASTEST = 6, SLOWEST = 0.35;
 
 const same = (a, b) => String(a) === String(b);
@@ -22,10 +25,11 @@ const minutes = (ms) => (ms < 50e3 ? 'under a minute' : ms < 90e3 ? 'about a min
 const lasts = (text, speed) => (Array.from(text).length * 12000) / speed;
 
 class Pen extends EventEmitter {
-  /** @param deps { agent, input, settings, random } */
+  /** @param deps { agent, input, settings, random, before: (text) => whether the words right before the cursor are these, or null when nobody knows, times } */
   constructor(deps) {
     super();
     Object.assign(this, { random: Math.random }, deps);
+    this.times = { still: STILL_MS, givesUp: GIVES_UP_MS, atMost: AT_MOST_MS, ...deps.times };
     this.now = null; // the text that is being typed
     this.left = null; // what an earlier one did not get to: { strokes, words }
   }
@@ -41,7 +45,7 @@ class Pen extends EventEmitter {
     if (how === 'faster') now.pace = Math.min(FASTEST, now.pace * 1.5);
     if (how === 'slower') now.pace = Math.max(SLOWEST, now.pace / 1.5);
     if (how === 'wait') now.waits = true;
-    if (how === 'on') now.waits = false;
+    if (how === 'on') Object.assign(now, { waits: false, told: 0, goOn: true });
     if (how === 'rest') Object.assign(now, { atOnce: true, waits: false });
     this.tell(true);
     return true;
@@ -52,7 +56,7 @@ class Pen extends EventEmitter {
     const { now } = this, t = Date.now();
     if (!now || (!force && t - now.told < 2500)) return;
     now.told = t;
-    this.emit('state', now.waits ? 'Waiting with the typing. Say “go on”' : now.atOnce ? 'Putting the rest in' : `Typing it live, ${minutes(now.ms / now.pace)} left`);
+    this.emit('state', now.waits ? 'Waiting with the typing. Say “go on”' : now.yields ? 'Waiting until you are done, then I go on typing' : now.atOnce ? 'Putting the rest in' : `Typing it live, ${minutes(now.ms / now.pace)} left`);
   }
 
   /**
@@ -66,7 +70,7 @@ class Pen extends EventEmitter {
     if (!list?.length) throw new Error(rest ? 'nothing is left to type' : 'nothing to write');
     const make = (text) => plan(text, { speed, slips: slips || 'natural', random: this.random });
     const todo = list.map((s) => (s.text ? { ...s, steps: make(s.text) } : s));
-    const now = (this.now = { window: input.foreground(), pace: 1, waits: false, atOnce: false, told: 0, touched: '', moved: 0, due: Date.now(), ms: todo.reduce((n, s) => n + (s.steps ? s.steps.reduce((m, x) => m + x.wait, 0) : KEYS_MS), 0) });
+    const now = (this.now = { window: input.foreground(), pace: 1, waits: false, atOnce: false, yields: false, goOn: false, pressed: 0, there: '', told: 0, touched: '', moved: 0, due: Date.now(), ms: todo.reduce((n, s) => n + (s.steps ? s.steps.reduce((m, x) => m + x.wait, 0) : KEYS_MS), 0) });
     this.left = null;
     const began = Date.now();
     let at = 0, shown = [], letters = 0;
@@ -74,7 +78,9 @@ class Pen extends EventEmitter {
       if (!p?.pressed) return void (now.moved = Date.now());
       if (this.onBob(p)) return;
       now.touched = 'user';
+      now.pressed = Date.now();
     };
+    const add = (t) => (now.there = (now.there + t).slice(-120));
     input.on('user', onUser);
     try {
       for (; at < todo.length; at++) {
@@ -83,9 +89,11 @@ class Pen extends EventEmitter {
         if (s.keys) {
           await this.rest(KEYS_MS, signal);
           await input.combo(s.keys, signal);
+          if (s.keys.at(-1) === 'enter') add('\n');
         } else if (s.paste) {
           await this.rest(KEYS_MS * 2, signal);
           await agent.insert(s.paste, signal);
+          now.there = ''; // it may look like anything there
         } else {
           for (const step of s.steps) {
             if (now.atOnce) break;
@@ -93,10 +101,12 @@ class Pen extends EventEmitter {
             if (now.atOnce) break;
             if (step.back) {
               await input.combo(['backspace']);
-              shown.pop();
+              const gone = shown.pop();
+              if (gone) now.there = now.there.slice(0, -gone.length);
             } else {
               await input.type(step.put);
               shown.push(step.put);
+              add(step.put);
               letters++;
             }
           }
@@ -126,9 +136,13 @@ class Pen extends EventEmitter {
       const raw = input.raw;
       // Bob's own keys are never held down, so one that is down now is theirs. The watcher looks only between his keys.
       if (!input.share?.active && raw?.anyKeyDown?.()) {
-        if (!raw.buttonDown?.() || !this.onBob(raw.cursor())) now.touched = 'user';
+        if (!raw.buttonDown?.() || !this.onBob(raw.cursor())) [now.touched, now.pressed] = ['user', Date.now()];
       }
-      if (now.touched) throw new Aborted('user');
+      if (now.touched) {
+        if (!(await this.yields(signal))) throw new Aborted('user');
+        [lost, now.due] = [0, Date.now() + 500];
+        continue;
+      }
       if (!same(input.foreground(), now.window)) {
         lost ||= Date.now();
         if (Date.now() - lost > LOST_MS) throw new Error('another window came to the front, so the typing stopped');
@@ -146,6 +160,30 @@ class Pen extends EventEmitter {
       if (left <= 0) return;
       await sleep(Math.min(left, 45));
       this.tell();
+    }
+  }
+
+  /** They are in there themselves, so he takes his hands off. @returns whether his place is again where he left it, and they are done */
+  async yields(signal) {
+    const { now, input, times } = this, line = now.there.split('\n').at(-1), words = (line.trim().length > 5 ? line : now.there).slice(-40), began = Date.now();
+    if (!this.before || words.trim().length < 3) return false;
+    Object.assign(now, { yields: true, goOn: false });
+    this.tell(true);
+    try {
+      for (let asked = 0; ; await sleep(50)) {
+        if (signal?.aborted) throw new Aborted();
+        if (!input.share?.active && input.raw?.anyKeyDown?.()) now.pressed = Date.now();
+        const t = Date.now(), still = t - now.pressed;
+        if (still > times.givesUp || t - began > times.atMost) return false;
+        if ((!now.goOn && (still < times.still || t - asked < times.still)) || !same(input.foreground(), now.window)) continue;
+        asked = t;
+        const there = await Promise.resolve(this.before(words)).catch(() => null);
+        if (there === null || (now.goOn && !there)) return false;
+        if (there && t >= now.pressed) return !(now.touched = '');
+      }
+    } finally {
+      now.yields = false;
+      this.tell(true);
     }
   }
 

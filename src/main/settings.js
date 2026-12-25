@@ -20,6 +20,8 @@ const DEFAULTS = {
   listening: 'thrifty', // thrifty | live: what a word costs to be written down, see listen.js
   doze: 10, // minutes without a word for him after which he only listens for his name, on this PC; 0 for never
   voice: 'natural', // natural | windows | off
+  spellings: {}, // how names are written that sound otherwise, as they have taught him: { shivon: 'Siobhan' }, see parts/names.js
+  voicePace: 'normal', // slowest | slow | normal | fast | fastest: how fast he speaks
   conversation: 'quick', // quick | natural: like on the phone, for which OpenAI is paid by the minute; see talk/call.js
   talkLimit: 1, // dollars a day for that
   readAll: false, // long answers are read out to the end; else the first sentences are, and the rest is shown

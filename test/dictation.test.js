@@ -1,0 +1,185 @@
+'use strict';
+// "Take dictation": what is said is written, at the right place, with signs and changes by voice, without the model.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { heard } = require('../src/main/dictation/words');
+const { rig, sleep } = require('./rig');
+const dictation = require('../src/main/parts/dictation');
+
+const writes = (said, text, ends = false) => assert.deepEqual([heard(said).text, heard(said).ends], [text, ends], said);
+
+test('signs are written, words that sound like signs stay words', () => {
+  writes('Hello comma how are you question mark', 'Hello, how are you?');
+  writes('Hello, comma, how are you? Question mark.', 'Hello, how are you?');
+  writes('Dear Anna, comma, new line, thank you for the flowers. Period. New paragraph. We loved them.', 'Dear Anna,\nThank you for the flowers.\n\nWe loved them', true);
+  writes('Shopping list, colon, bullet point, milk, bullet point, eggs.', 'Shopping list:\n- Milk\n- Eggs', true);
+  writes('He said, open quote, I am late, close quote, and left.', 'He said, "I am late" and left', true);
+  writes('It costs $20 open parenthesis with tax close parenthesis', 'It costs $20 (with tax)');
+  writes('My email is anna dot smith at gmail dot com.', 'My email is anna.smith@gmail.com', true);
+  writes('The meeting is on Monday, no, I mean Tuesday, at 3.', 'The meeting is on Tuesday at 3', true);
+  writes('cap hello all caps urgent', 'Hello URGENT');
+  writes('I would like, um, two of them.', 'I would like two of them', true);
+  writes('Um, we are late.', 'We are late', true);
+  writes('Um.', '');
+  for (const t of ['The Victorian period was long', 'Add a dash of salt', 'A new line of products', 'The capital city of France', 'The word comma is long']) writes(t, t);
+  assert.equal(heard('Hi Bob, thanks for your letter.').text, 'Hi Bob, thanks for your letter', 'a letter to somebody of his name');
+  assert.equal(heard('Bob, open Chrome.').aside, 'open Chrome.');
+});
+
+/** A document with a cursor, and Bob with nothing but the part for this. */
+function desk(t, { app = { exe: 'winword', title: 'Letter - Word' } } = {}) {
+  const b = rig(t), doc = { text: '', from: 0, to: 0, keys: [], bold: [] };
+  b.input.windows = [{ id: 2, front: true, ...app }];
+  const put = (s) => ((doc.text = doc.text.slice(0, doc.from) + s + doc.text.slice(doc.to)), (doc.from = doc.to = doc.from + s.length));
+  b.input.type = async (s) => put(s);
+  b.input.combo = async (k) => {
+    const keys = k.join('+');
+    doc.keys.push(keys);
+    if (keys === 'backspace') {
+      if (doc.from === doc.to) doc.from = Math.max(0, doc.from - 1);
+      put('');
+    } else if (keys === 'shift+left') doc.from--;
+    else if (keys === 'right') doc.from = doc.to;
+    else if (keys === 'ctrl+b' && doc.from < doc.to) doc.bold.push(doc.text.slice(doc.from, doc.to));
+    else if (/enter$/.test(keys)) put('\n');
+  };
+  b.uia.before = async (words, { select } = {}) => {
+    const there = doc.text.slice(0, doc.to).endsWith(words);
+    if (there && select) doc.from = doc.to - words.length;
+    return there;
+  };
+  b.uia.behind = async (n) => ({ text: doc.text.slice(Math.max(0, doc.from - n), doc.from), readonly: null });
+  doc.click = (at = doc.text.length) => ((doc.from = doc.to = at), b.input.emit('user', { x: 1, y: 1, pressed: true }));
+  const buttons = {};
+  const part = dictation({ talk: b.talk, agent: b.agent, input: b.input, uia: b.uia, settings: b.agent.settings, windows: () => ({}), listen: (_, ch, fn) => (buttons[ch] = fn), dictationTimes: { stopMs: 60, handsMs: 30 } });
+  const said = async (...list) => {
+    for (const s of list) {
+      b.say(s);
+      await part.scribe.busy;
+      await sleep(5);
+    }
+  };
+  return { ...b, doc, said, part, buttons };
+}
+
+test('takes dictation until told to stop: sentences run on, and what is wrong is taken back by voice', async (t) => {
+  const b = desk(t);
+  await b.talk.start();
+  const bar = [];
+  b.talk.on('state', (s) => s.state === 'ready' && bar.push(s.detail));
+  await b.said('Take dictation.');
+  assert.match(b.captions.at(-1), /stop dictation/);
+  assert.equal(bar.at(-1), 'Writing down what you say');
+  await b.said('Dear Anna, comma, new line.', 'Thank you for the flowers.', 'And for the cake.');
+  assert.equal(b.doc.text, 'Dear Anna,\nThank you for the flowers and for the cake', 'a pause in a sentence does not end it');
+  await b.said('We loved both of them.');
+  assert.equal(b.doc.text, 'Dear Anna,\nThank you for the flowers and for the cake. We loved both of them');
+  await b.said('Scratch that.');
+  assert.equal(b.doc.text, 'Dear Anna,\nThank you for the flowers and for the cake.');
+  await b.said('We loved it, and Tom took two pieces.', 'Change Tom to Peter.');
+  assert.match(b.doc.text, /cake\. We loved it, and Peter took two pieces$/);
+  await b.said('Delete the last two words.');
+  assert.match(b.doc.text, /and Peter took$/);
+  await b.said('three pieces.', 'Make that bold.', 'See you soon exclamation mark');
+  assert.deepEqual(b.doc.bold, ['three pieces']);
+  assert.match(b.doc.text, /took three pieces\. See you soon!$/);
+  await b.said('Open Chrome and turn it up.');
+  assert.match(b.doc.text, /See you soon! Open Chrome and turn it up$/, 'orders are words like any other');
+  assert.ok(!b.log.some((l) => /launch|browser|volume/.test(l)), 'and nothing was done about them');
+  await sleep(110);
+  assert.match(b.doc.text, /turn it up\.$/, 'the full stop comes once they have been quiet for a while');
+  await b.said('Stop dictation.');
+  await sleep(10);
+  assert.match(b.captions.at(-1), /Dictation is off\. \d+ words written/);
+  assert.equal(bar.at(-1), '');
+  const was = b.doc.text;
+  await b.said('Open Chrome.');
+  await sleep(20);
+  assert.equal(b.doc.text, was);
+  assert.ok(b.log.some((l) => /launch|browser/.test(l)), 'he works as ever again');
+  assert.equal(b.requests.length + b.asides.length, 0, 'no model was asked');
+});
+
+test('never a word into a password box or into nothing: they wait until a place is clicked', async (t) => {
+  const b = desk(t, { app: { exe: 'chrome', title: 'Sign in - Google Chrome' } });
+  await b.talk.start();
+  await b.said('Start dictation');
+  b.uia.focusedIsPassword = async () => true;
+  await b.said('Hello there.');
+  assert.equal(b.doc.text, '');
+  assert.match(b.captions.at(-1), /password/);
+  b.uia.focusedIsPassword = async () => false;
+  b.uia.editable = false;
+  await b.said('This is for the comment box.');
+  assert.equal(b.doc.text, '');
+  b.uia.editable = true;
+  b.doc.click();
+  await sleep(200);
+  assert.equal(b.doc.text, 'Hello there. This is for the comment box.', 'nothing was lost');
+  b.uia.editable = false;
+  b.uia.behind = async () => ({ text: '', readonly: true });
+  await b.said('Not on the page itself.');
+  assert.ok(!/itself/.test(b.doc.text));
+  b.uia.behind = async () => ({ text: 'ox.', readonly: false }); // a box that does not say it is one
+  b.doc.click();
+  await sleep(200);
+  assert.match(b.doc.text, /comment box\. Not on the page itself/);
+});
+
+test('once they have clicked somewhere else he takes back only what he can be sure of', async (t) => {
+  const b = desk(t);
+  await b.talk.start();
+  await b.said('Take dictation', 'One sentence for the end of it.');
+  b.doc.click(3);
+  await b.said('Scratch that.');
+  assert.equal(b.doc.text, 'One sentence for the end of it', 'the cursor stands elsewhere, so nothing is erased');
+  assert.match(b.captions.at(-1), /cursor has moved/);
+});
+
+test('at another place he sees what stands before the cursor, and a key pressed by the way changes nothing', async (t) => {
+  const b = desk(t);
+  b.doc.text = 'They said yes.';
+  b.doc.click();
+  await b.talk.start();
+  await b.said('Take dictation');
+  await b.said('We were glad about it.');
+  assert.equal(b.doc.text, 'They said yes. We were glad about it');
+  b.doc.click(); // the cursor is where it was
+  await b.said('Scratch that.', 'and went home');
+  assert.equal(b.doc.text, 'They said yes. And went home');
+  b.doc.click(9);
+  await b.said('at once');
+  assert.equal(b.doc.text, 'They said at once yes. And went home');
+});
+
+test('“stop” ends it at once, and Bob can be asked for something in between', async (t) => {
+  const b = desk(t);
+  await b.talk.start();
+  await b.said('Take dictation', 'Some words.', 'Bob, open Spotify.');
+  await sleep(20);
+  assert.equal(b.doc.text, 'Some words');
+  assert.ok(b.log.some((l) => /spotify/i.test(l)));
+  await b.said('Stop.');
+  assert.equal(b.part.scribe.active, false);
+});
+
+test('“type hello comma world” writes that, on this PC; what has to be made up goes to the model', async (t) => {
+  const b = desk(t);
+  await b.talk.start();
+  await b.said('Type hello comma world exclamation mark');
+  await sleep(20);
+  assert.equal(b.doc.text, 'Hello, world!');
+  b.doc.text = '';
+  b.doc.click(0);
+  await b.said('Type Bob is here.');
+  await sleep(60);
+  assert.equal(b.doc.text, 'Bob is here');
+  assert.equal(b.requests.length, 0);
+  for (const wish of ['Type an email to Anna about lunch.', 'Type my address.', 'Type hello into the search box.', 'Type three sentences about cats.', 'Write a poem.', 'Write a comma separated list of countries.', 'Type a new paragraph about dogs.', 'Type hello in French.']) {
+    b.script.push({ text: 'done ok\n' });
+    const n = b.requests.length;
+    await b.said(wish);
+    await b.idle();
+    assert.equal(b.requests.length, n + 1, wish);
+  }
+});

@@ -2,12 +2,14 @@
 // One "press the button and talk" session: speech in, decisions about who
 // handles it (this machine or the model), and state out to the interface.
 const EventEmitter = require('events');
-const { plan, planEarly, rehearse, careFor, isStop, isUnfinished, clean } = require('./local');
+const { plan, planEarly, rehearse, careFor, isStop, isUnfinished, waitsFor, clean } = require('./local');
+const { hums } = require('./breath');
 const { findWindow, isBrowser, pickTab } = require('./apps');
 const { classifyAnswer } = require('./risk');
 const { clicksOf } = require('./pace');
 const { open: openOffer } = require('./packs/offer');
-const { Listener, LISTEN_PER_MINUTE } = require('./listen');
+const { Listener, LISTEN_PER_MINUTE, meant } = require('./listen');
+const { aloud } = require('./spoken');
 const { smallTalk, sums, weatherQuestion, isQuestion } = require('./quick');
 const { facts } = require('./facts');
 const { vocabulary, isPrivate } = require('./hearing');
@@ -23,7 +25,8 @@ const { Ahead, rest } = require('./ahead');
 const { SENTENCE } = require('./chat');
 const { readings, pieces, onward, refused, pardon } = require('./plainer');
 
-const HOLD_MS = 1500; // how long half a sentence waits for its other half
+const HOLD_MS = 1500; // how long half a sentence waits for its other half, unless breath.js knows better
+const THINK_MS = 4500; // and how long when they have said that they are thinking
 const PATIENCE = { now: 35, soon: 90, certain: null }; // ms of no new words; null waits for the official transcript
 const THANKS = /^(?:(?:ok(?:ay)?|alright|all right|got it|thanks|thank you|bob)\b\W*)+$/i; // no yes, and nothing new either
 const OFFHAND_MS = 10000; // this soon after Bob spoke up by himself, "okay" may be for that
@@ -333,14 +336,14 @@ class Session extends EventEmitter {
     const warm = [this.socket.ready(), this.screen.ensure()];
     if (voice) warm.push(this.listen());
     this.voice?.warm();
-    rehearse(this.env, [smallTalk, sums, weatherQuestion, isQuestion, isUnfinished, (t) => facts(t)], this.skills.map((s) => (t) => s.match(t, { running: false, wasAsked: false, practice: true })));
+    rehearse(this.env, [smallTalk, sums, weatherQuestion, isQuestion, isUnfinished, (t) => facts(t), (t) => hums(t), (t) => meant(t), (t) => aloud(t)], this.skills.map((s) => (t) => s.match(t, { running: false, wasAsked: false, practice: true })));
     const failed = (await Promise.allSettled(warm)).find((r) => r.status === 'rejected');
     if (failed && this.active) this.fail(failed.reason);
   }
 
   async listen() {
     this.listeningFor = null;
-    this.stt.configure({ context: ABOUT, keywords: vocabulary({ apps: this.apps.list }) });
+    this.stt.configure({ context: ABOUT, keywords: vocabulary({ theirs: this.theirNames?.(), apps: this.apps.list }) });
     await this.stt.start();
   }
 
@@ -351,7 +354,7 @@ class Session extends EventEmitter {
   attune() {
     if (this.muted || this.spoken.length || this.stt.writing) return; // an earlier sentence is still being written down
     const { strip } = this.agent;
-    const keywords = vocabulary({ apps: this.apps.list, windows: this.windows().map((w) => w.title), tabs: (!isPrivate(strip?.title) && strip?.names) || [], recent: this.names });
+    const keywords = vocabulary({ theirs: this.theirNames?.(), apps: this.apps.list, windows: this.windows().map((w) => w.title), tabs: (!isPrivate(strip?.title) && strip?.names) || [], recent: this.names });
     if (keywords.join('\n') === this.listeningFor) return;
     this.listeningFor = keywords.join('\n');
     this.stt.configure({ context: ABOUT, keywords });
@@ -477,6 +480,7 @@ class Session extends EventEmitter {
     this.emit('transcript', { text: this.held ? `${this.held.text} ${text}` : text, final: false });
     const heard = this.spoken[0] || this.heard;
     if (heard?.overBob && this.voice?.isEcho(text)) return;
+    if (this.scribe?.on) return; // every word is only written down, see parts/dictation.js
     this.live?.words(text);
     // "Stop" must not wait for the end of the sentence.
     if (!this.halfStopped && (this.agent.running || this.busy > 0) && isStop(text)) {
@@ -524,6 +528,14 @@ class Session extends EventEmitter {
       turn.outcome = 'stopped';
       this.emit('transcript', { text, final: true });
       if (!stopped) this.stopEverything();
+      return;
+    }
+    if (text && this.scribe?.takes(text)) return;
+    // "Um, let me think" is for nobody. What they had begun waits, and he says nothing.
+    if (text && !this.agent.approval && !this.live?.line && hums(text, this.agent.running)) {
+      this.lastTalk = Date.now();
+      this.emit('transcript', { text: this.held?.text || '', final: !this.held });
+      if (this.held) this.waitForMore(this.held, THINK_MS);
       return;
     }
     if (this.held) {
@@ -576,7 +588,7 @@ class Session extends EventEmitter {
     return '';
   }
 
-  waitForMore(held) {
+  waitForMore(held, ms = waitsFor(held.text) || HOLD_MS) {
     this.held = held;
     clearTimeout(this.holdTimer);
     if (this.speaking || this.spoken.length) return; // the rest is on its way
@@ -584,7 +596,7 @@ class Session extends EventEmitter {
       this.held = null;
       if (this.live?.takes(held.text, held)) return;
       this.submit(held.text, { spoken: true, during: held.during });
-    }, HOLD_MS);
+    }, ms);
   }
 
   /** The finished transcript differs from what Bob already acted on. Rare. */

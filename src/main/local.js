@@ -4,6 +4,7 @@
 // chained: "take a screenshot and paste it into the chat".
 // language.js takes a sentence apart, phrases.js knows what each phrase does,
 // and this file puts the two together.
+const { restAfter, SURE_MS } = require('./breath');
 const { keyFor } = require('./browsers');
 const { spokenStyle } = require('./ink');
 const { straight, tidy, loose, repaired, takenBack, secondThought, amended, count, Phrases } = require('./language');
@@ -519,15 +520,13 @@ function rehearse(env, others = [], takers = []) {
 
 const isStop = (text) => STOP.test(text.trim().replace(/[‘’]/g, "'").replace(/[.!?\s]+$/, ''));
 
-// "Open the..." followed by a breath: more is coming. After a full stop only
-// words that cannot end a sentence count ("Summarize this." is finished).
-const NEVER_LAST = 'the|a|an|my|your|to|and|or|then|with|into|for|of|from|about|called|named|um|uh|can you|could you';
-const DANGLING = new RegExp(`(?:\\b(?:${NEVER_LAST})|^(?:open|close|search|google|type|write|go|switch|take|tell|send|like|so))[\\s,.…]*$`, 'i');
-const DANGLING_OPEN = new RegExp(`\\b(?:${NEVER_LAST}|this|in|on|at|by|open|close|search|google|type|write|go|switch|take|tell|send|like|so)[\\s,…]*$`, 'i');
-const isUnfinished = (text) => {
-  const t = text.trim().replace(/^(?:hey |hi |ok |okay )?bob\b[,.!]*\s*/i, '');
-  return !/[?!]\s*$/.test(t) && (DANGLING.test(t) || DANGLING_OPEN.test(t)) && !matchClause(t, context({ findApp: () => null, findWindow: () => null }));
+// "Open the..." followed by a breath: more is coming. What makes one is in ./breath.
+/** @returns how long to wait for the rest, in milliseconds, 0 when nothing is missing */
+const waitsFor = (text) => {
+  const t = text.trim().replace(/^(?:hey |hi |ok |okay )?bob\b[,.!]*\s*/i, ''), ms = restAfter(t);
+  return ms && (ms >= SURE_MS || !matchClause(t, context({ findApp: () => null, findWindow: () => null }))) ? ms : 0;
 };
+const isUnfinished = (text) => waitsFor(text) > 0;
 
 /**
  * How sure a finished-sounding command must be before Bob acts on it.
@@ -542,4 +541,4 @@ function careFor({ steps }) {
 const words = (text) => text.toLowerCase().replace(/[‘’]/g, "'").replace(/[^\p{L}\p{N}' ]+/gu, ' ').split(/\s+/).filter(Boolean);
 const sameWords = (a, b) => words(a).join(' ') === words(b).join(' ');
 
-module.exports = { plan, planEarly, rehearse, careFor, isStop, isUnfinished, siteFor, clean, words, sameWords };
+module.exports = { plan, planEarly, rehearse, careFor, isStop, isUnfinished, waitsFor, siteFor, clean, words, sameWords };
