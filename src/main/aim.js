@@ -225,8 +225,8 @@ async function byNumber(bob, id, signal, { again = false } = {}) {
  * can't tell that: a banner around a button looks like what the button is in.
  * So Windows is asked whether what is there belongs to the button.
  */
-async function onTop(bob, hit, { x, y } = hit) {
-  const under = await bob.uia.lookAt?.(x, y, hit);
+async function onTop(bob, hit, { x, y } = hit, told = null) {
+  const under = (await bob.uia.lookAt?.(x, y, hit)) || told; // a busy browser may not answer twice: what it said the first time then stands
   if (!under || under.mine) return ''; // nobody knows, or it is itself
   const name = tidyName(under.name), button = tidyName(under.button);
   if (hit.name && [name, button].includes(tidyName(hit.name))) return '';
@@ -287,7 +287,7 @@ async function stillThere(bob, hit, spot, by = null) {
   if (now === late) now = BROWSERS.test(bob.input.foregroundExe?.() || '') ? await Promise.race([told, sleep(SLOW_MS)]) : null; // a page that is still loading: better late than beside it
   // Some buttons slip away as the pointer comes, and on a busy PC the browser tells of that a little later still.
   if (now?.mine && now.guess) await sleep(SLIPS_MS), (now = (await Promise.race([uia.at?.(spot.x, spot.y, hit), sleep(SURE_MS)])) || now);
-  if (now && !now.mine && (await onTop(bob, hit, spot))) throw moved();
+  if (now && !now.mine && (await onTop(bob, hit, spot, now))) throw moved();
   if (bob.pressed) bob.pressed.at = Date.now();
 }
 
