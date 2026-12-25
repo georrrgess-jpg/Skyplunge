@@ -413,7 +413,13 @@ function countdown(text, c) {
     const at = got.when.type === 'at' ? got.when.at : got.when.type === 'once' ? dayAt(got.when) : 0;
     if (!at || at <= c.now) continue;
     const whole = got.when.type === 'once' && !/\d ?(?:am|pm|a\.m|p\.m|o'clock)|:\d\d|\bat \d|noon|midnight/i.test(when);
-    return { act: 'countdown', at: whole ? new Date(at).setHours(0, 0, 0, 0) : at, whole, title: cap(name || said), look };
+    let day = whole ? new Date(at).setHours(0, 0, 0, 0) : at;
+    // A day that is today has begun already: with a month and no year it is next year's, as with Christmas on Christmas Day.
+    if (day <= c.now) {
+      if (!/\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)|\d\/\d/i.test(when) || /\b\d{4}\b/.test(when)) continue;
+      day = new Date(day).setFullYear(new Date(day).getFullYear() + 1);
+    }
+    return { act: 'countdown', at: day, whole, title: cap(name || said), look };
   }
   return null;
 }

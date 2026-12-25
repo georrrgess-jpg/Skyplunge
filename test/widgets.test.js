@@ -401,6 +401,19 @@ test('a countdown knows when it began, so that its bar can fill', async () => {
   assert.equal(d.find('countdown').data.from, NOON);
 });
 
+test('a countdown over midnight tells the hours, and a day that is today counts to next year', async () => {
+  const d = desk();
+  d.at.now = new Date(2026, 11, 22, 23, 50).getTime();
+  assert.equal(await d.say('Countdown to midnight'), '10 minutes to go.');
+  assert.equal(await d.say('Countdown to 1 am'), '1 hour and 10 minutes to go.');
+  assert.equal(await d.say('Countdown to tomorrow'), 'One more day.');
+  d.at.now = NOON;
+  assert.equal(await d.say('Countdown to 5 pm tomorrow'), 'One more day.');
+  assert.match(await d.say('Countdown to my birthday on December 22'), /^365 days/);
+  assert.equal(new Date(d.find('countdown').data.at).getFullYear(), 2027);
+  assert.equal(d.find('countdown').title, 'Birthday');
+});
+
 test('the longest row of days', () => {
   const { longest } = require('../src/main/widgets/skill');
   assert.equal(longest([]), 0);
