@@ -258,11 +258,13 @@ function dates(t, now) {
     if (!a?.name || !b?.name || a.after || b.after) return null;
     return { answer: `${Math.abs(apart(a.date, b.date))} days.` };
   }
-  m = /^(?:(?:what|which) (?:day|weekday|day of the week|date)(?:'s| is| was| will| does| did)|when(?:'s| is)|what(?:'s| is| was| will) the (?:date|day)(?: be)?(?: for)?|on (?:what|which) day (?:is|does)) (?:it )?(.+?)(?: (?:fall|be|land)(?: on)?)?$/i.exec(t);
+  m = /^(?:(?:what|which) (?:day|weekday|day of the week|date)(?:'s| is| was| will| does| did)|when(?:'s| is| was)|what(?:'s| is| was| will) the (?:date|day)(?: be)?(?: for)?|on (?:what|which) day (?:is|does)) (?:it )?(.+?)(?: (?:fall|be|land)(?: on)?)?$/i.exec(t);
   if (!m) return null;
   const said = m[1].replace(/^(?:be )?(?:on )?/i, '');
   const to = dayOf(said, now);
   if (!to || /^today$/i.test(said)) return null; // the clock on this machine says that
+  // "When was Easter" means the one gone by, and only the coming one is worked out here.
+  if (/^when was\b/i.test(t) && day(to.date) > day(now)) return null;
   if (to.after) return { answer: `This ${to.name} is ${long(to.date, now).replace(/^\w+, /, '')}, and the one after is ${long(to.after, now).replace(/^\w+, /, '')}.` };
   if (to.plain) return { answer: `${to.name}${to.date.getFullYear() === now.getFullYear() ? '' : `, ${to.date.getFullYear()}`} ${verb(to.date, now)} a ${upper(DAYS[to.date.getDay()])}.` };
   return { answer: `${to.name && !DAYS.includes(to.name.toLowerCase()) ? `${to.name} ${verb(to.date, now)}${/^(?:the day|tomorrow|yesterday)/i.test(to.name) ? '' : ' on'} ` : `${verb(to.date, now) === 'was' ? 'That was' : 'That’s'} `}${long(to.date, now)}.` };
