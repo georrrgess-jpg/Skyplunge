@@ -13,11 +13,11 @@ const DURING = [
   ['step', /^(?:(?:show|give|tell) me (?:the |a )?(?:next|first|another|one more) step|(?:the )?next step|(?:what(?:'s| is) )?the next step|what (?:do i|comes|is|would you) (?:do )?next(?: here)?|one (?:more )?step(?: further)?|another step|(?:show|walk) me (?:how|through (?:it|this|this one|the (?:solution|question|problem)))|how (?:do i|does one|would you) (?:do|solve|work out) (?:it|this|this one|that))$/i],
   ['answer', /^(?:(?:just )?(?:show|tell|give) me (?:the |its )?(?:answer|solution|whole solution|full solution)|show (?:the )?(?:answer|solution)|what(?:'s| is) the (?:right |correct )?(?:answer|solution)|i give up)$/i],
   ['check', new RegExp(`^(?:(?:can you |now )?(?:check|mark|grade|correct|look (?:at|over)) (?:${IT}|what i (?:have|wrote|did))(?: for me| please| again)?|check|(?:is|was) (?:it|that|this|my answer) (?:right|correct|ok|okay|good)|(?:did i|have i) (?:get|got) (?:it|that|this|this one) right|am i right|how did i do(?: (?:here|on this one))?)$`, 'i')],
-  ['stuck', /^(?:(?:i(?:'m| am) )?(?:totally |completely |really |a bit )?stuck(?: (?:here|on (?:it|this|this one|that)))?|i(?:'m| am) lost(?: here)?|i (?:don't|do not) (?:get|understand) (?:it|this|this one|this question|that)|where(?: did i|'s my| is my) (?:go wrong|mistake|error)|what(?:'s| is) wrong(?: (?:here|with (?:it|this|my (?:answer|working|work))))?|what did i do wrong|(?:look at|check) my working|find my mistake|i (?:don't|do not) know (?:how to (?:go on|continue|start|begin|do (?:it|this))|what to do(?: next)?))$/i],
+  ['stuck', /^(?:(?:i(?:'m| am) )?(?:totally |completely |really |a bit )?stuck(?: (?:here|on (?:it|this|this one|that)))?|i(?:'m| am) lost(?: here)?|i (?:don't|do not) (?:get|understand) (?:it|this|this one|this question|that)|i (?:don't|do not) know(?: (?:it|this|this one|how))?|why (?:is|was) (?:it|that|this) wrong|where(?: did i|'s my| is my) (?:go wrong|mistake|error)|what(?:'s| is) wrong(?: (?:here|with (?:it|this|my (?:answer|working|work))))?|what did i do wrong|(?:look at|check) my working|find my mistake|i (?:don't|do not) know (?:how to (?:go on|continue|start|begin|do (?:it|this))|what to do(?: next)?))$/i],
   ['read', /^(?:read (?:it|this|that|the question|this question|the text|the problem)(?: (?:to me|out|aloud|out loud|again|once more|to me again))*|what(?:'s| is| was) the question(?: again)?|repeat the question|(?:say|read) the question(?: again)?)$/i],
   ['similar', /^(?:(?:give me |make (?:me )?|i want |show me |can i have |ask me )?(?:a|one|another) (?:more )?(?:similar (?:one|question|problem)|(?:one|question|problem) like (?:it|this|that|this one))|(?:give me )?(?:another|one more) (?:one )?like (?:it|this|that|this one)|something similar|(?:give me |i want )(?:one more|another) of (?:these|those)|(?:one|a) similar(?: one)?(?: please)?)$/i],
   ['harder', /^(?:(?:give me |make (?:me )?)?a harder (?:one|question|problem)(?: like (?:it|this))?|(?:make it |something )harder)$/i],
-  ['board', /^(?:(?:explain|show|draw) (?:it|this|that|this question|this problem|this one)(?: to me)? on (?:the|a|your) (?:board|canvas|whiteboard)|(?:put|draw) (?:it|this) on the board)$/i],
+  ['board', /^(?:(?:explain|show|draw) (?:it|this|that|this question|this problem|this one)(?: to me)? on (?:the|a|your) (?:board|canvas|whiteboard)|(?:put|draw) (?:it|this) on the board|(?:show me )?on the board)$/i],
   ['why', /^(?:why|why(?: is (?:that|it|this)(?: so)?| not| do (?:you|we|i) do that| that)|how come|i (?:don't|do not) (?:get|understand) (?:that|the) step|explain (?:that|the|this|the last) step|(?:please )?explain (?:it|that|this)(?: to me)?(?: (?:again|better|more|differently))?)$/i],
   ['asks', /^(?:i (?:still )?(?:don't|do not) (?:get|understand)|explain|what about|what happens in|why) (?:the )?(?:(?:first|second|third|fourth|last) (?:step|line|part)|(?:step|line|part) \w+)(?: (?:again|to me|better))*$|^(?:(?:please )?(?:explain|say|put) (?:it|that|this)(?: to me)?(?:,? (?:again|but))* )?(?:(?:a (?:bit|little) |much )?simpler|more simply|in (?:simple|simpler|other|plain) words)$/i],
   ['next', new RegExp('^(?:(?:the |go to the |on to the |let\'s do the )?next (?:question|one|problem|exercise)|skip (?:it|this|this one|this question|the question)|move on)$', 'i')],
@@ -61,7 +61,7 @@ const SHEET = '(?:work ?sheets?|practi[cs]e (?:assignments?|work ?sheets?|sheets
 const QUESTIONS = '(?:(?:word|practi[cs]e|math|maths|hard|harder|easy|tricky|test|exam|different|short|quick|physics|chemistry|algebra|multiple[- ]choice|true or false|essay|fill in the blank|gap[- ]fill) )*(?:problems?|questions?|exercises?|tasks?|sums)';
 const VERB = '(?:make|create|write|give|prepare|generate|build|design|put together|set|get)(?: me| us| my \\w+| him| her)?';
 const ON = '(?:about|on|for|with|covering|in|to practi[cs]e|over|around|of)';
-const COUNT = '(\\d{1,2}|two|three|four|five|six|seven|eight|nine|ten|twelve|fifteen|twenty|a few|some|a couple of|a dozen)';
+const COUNT = '(\\d{1,3}|two|three|four|five|six|seven|eight|nine|ten|twelve|fifteen|twenty|a few|some|a couple of|a dozen)';
 const COUNTS = { two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, twelve: 12, fifteen: 15, twenty: 20, 'a few': 5, some: 0, 'a couple of': 2, 'a dozen': 12 };
 const MAKE = new RegExp(`^(?:${VERB} |i (?:need|want|could use)(?: to make)? |let me have )(?:an? |some |the |another |one more |my )?((?:[\\w-]+ ){0,4}?)(${SHEET})(?:\\s*(?:,|\\b(?=${ON}\\b|from\\b|out of\\b|based\\b|using\\b|with\\b|that\\b|like\\b|and\\b|please\\b))\\s*(.*))?$`, 'i');
 const BARE = new RegExp(`^(?:an? |some )?((?:[\\w-]+ ){0,3}?)(work ?sheet|practi[cs]e (?:assignment|work ?sheet|sheet|test|exam|problems|questions))s? (?:about|on|from|covering|out of) (.*)$`, 'i');
@@ -125,11 +125,12 @@ function understand(said) {
     const count = some ? COUNTS[some[1].toLowerCase()] ?? Number(some[1]) : w.count, weak = WEAK.exec(about);
     const how = { act: 'make', kind: kindOf(what), level: w.level || (HARD.test(what) ? 'hard' : EASY.test(what) ? 'easy' : ''), count: count || 0, minutes: w.minutes || 0, age: w.age || '', key: !!w.key, only: /multiple[- ]choice/i.test(t) ? 'choice' : /true or false/i.test(t) ? 'true' : /fill in the blank|gap[- ]fill/i.test(t) ? 'gaps' : '' };
     if (weak) return { ...how, weak: true, name: weak[1] || '' };
-    if (HERE.test(about)) return { ...how, here: true, copied: /copied|clipboard/i.test(about) };
+    if (HERE.test(about)) return { ...how, here: true, copied: /copied|clipboard/i.test(about), ...(/^(?:that|it)$/i.test(about) && { that: true }) };
     // "Chapter 3" alone may be a topic, but there may be a document of that name.
     if (NOTES.test(about) || /^chapter \d+$/i.test(about)) return { ...how, notes: true, name: about.replace(/^(?:my|our|the|these|those)\s+/i, ''), sure: !/^chapter/i.test(about) };
     const topic = [subject && !/^(?:homework|word|reading)$/i.test(subject) && !new RegExp(subject, 'i').test(about) ? subject : '', about].filter(Boolean).join(': ');
-    return { ...how, topic };
+    const word = /(?:^|[\s,]+)(?:in|as) (?:a |an )?(?:microsoft |ms )?(?:word|pdf|docx)(?: (?:document|doc|file))?$/i;
+    return { ...how, topic: topic.replace(word, ''), ...(word.test(topic) && !/pdf/i.test(topic) && { word: true }) };
   }
   return null;
 }

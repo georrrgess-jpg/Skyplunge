@@ -23,7 +23,7 @@ class Exam extends EventEmitter {
     super();
     Object.assign(this, { decks, once, may, random, now: null, shown: null, marking: false });
     const was = decks.test;
-    if (Array.isArray(was?.items) && was.items.length && was.items.every((x) => decks.card(x.id) && typeof x.q === 'string')) this.now = { ...was, i: Math.min(was.items.length - 1, was.i || 0), ends: was.left ? Date.now() + was.left : null, at: Date.now() };
+    if (Array.isArray(was?.items) && was.items.length && was.items.every((x) => (x.key?.a || decks.card(x.id)) && typeof x.q === 'string')) this.now = { ...was, i: Math.min(was.items.length - 1, was.i || 0), ends: was.left ? Date.now() + was.left : null, at: Date.now() };
     this.watch();
   }
   get going() {
@@ -46,7 +46,7 @@ class Exam extends EventEmitter {
     const items = some.map(({ card, deck }, i) => {
       const long = recall(card) === 'flip', want = long ? (i % 3 === 2 ? 'truefalse' : 'choice') : ['choice', 'type', 'choice', 'truefalse', gapOf(card) ? 'gap' : 'type'][i % 5];
       const p = ask(card, want, deck.cards, { random: this.random });
-      return { id: card.id, q: card.q, topic: card.topic, ...p, way: p.way === 'flip' ? 'type' : p.way, said: '', picked: null };
+      return { id: card.id, q: card.q, topic: card.topic, key: { a: card.a, also: card.also, from: card.from, general: card.general }, ...p, way: p.way === 'flip' ? 'type' : p.way, said: '', picked: null };
     });
     this.shown = null;
     this.now = { id: crypto.randomBytes(6).toString('hex'), name: list.length === 1 ? list[0].name : 'All decks', decks: list.map((d) => d.id), items, i: 0, minutes: time, left: time * 60e3, ends: time ? Date.now() + time * 60e3 : null, begun: Date.now(), at: Date.now() };
@@ -134,7 +134,8 @@ class Exam extends EventEmitter {
     try {
       const cards = now.items.map((x) => decks.card(x.id)), others = vocabulary(cards.filter(Boolean).map((x) => x.card));
       const items = now.items.map((x, i) => {
-        const card = cards[i]?.card || { q: x.q, a: '', also: [], from: '' };
+        // A card that was put away or changed meanwhile: it is marked as it was asked.
+        const now = cards[i]?.card, card = now && (!x.key || now.a === x.key.a) ? now : { a: '', also: [], from: '', ...x.key, id: x.id, q: x.q };
         return { id: x.id, q: x.q, topic: x.topic, way: x.way, options: x.options || null, right: x.right ?? null, given: x.given || '', truth: x.truth ?? null, gap: x.gap || '', said: x.said, picked: x.picked, a: card.a, from: card.from, general: !!card.general, mark: card.a ? this.markOf(x, card, others) : 'none', say: '' };
       });
       await this.judged(items);

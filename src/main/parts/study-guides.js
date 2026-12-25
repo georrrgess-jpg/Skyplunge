@@ -173,7 +173,7 @@ module.exports = (ctx) => {
     if (said.here) {
       const now = sheet && !said.copied && current();
       if (now) return has(now.guide);
-      const { text: t, name, from } = await source.copied(said);
+      const { text: t, name, from } = await source.copied({ ...said, guides: false });
       return begin(fromText(t, name), { of: from, sheet });
     }
     if (said.none) {
@@ -257,9 +257,10 @@ module.exports = (ctx) => {
     let deck = guide.deck && decks.get(guide.deck);
     if (deck) decks.extend(deck, cards);
     else guides.edit(guide, { deck: (deck = decks.add({ name: guide.title, source: 'Your study guide', left: '', cards })).id });
-    const first = asker.start([deck], { all: true });
+    const asked = new Set(cards.map((c) => c.q)), some = part && guide.parts.length > 1, ids = some ? deck.cards.filter((c) => asked.has(c.q)).map((c) => c.id) : null;
+    const first = asker.start([deck], { all: true, ids });
     if (!first) throw new Error('There is nothing to ask in this part.');
-    return part && guide.parts.length > 1 ? asker.only(part.title) : `${deck.name}, ${many(asker.left ?? cards.length, 'card')}.\n${first}`;
+    return `${some ? part.title : deck.name}, ${many(some ? ids.length : asker.left ?? cards.length, 'card')}.\n${first}`;
   }
   const materialOf = (p) => [p.title, ...p.say.map((x) => x.t), ...p.formulas.map((f) => `$${f.f}$`), p.example?.t, ...p.terms.map((t) => `${t.w}: ${t.m}`)].filter(Boolean).join('\n\n');
   function practise(guide, part) {
@@ -615,5 +616,10 @@ module.exports = (ctx) => {
     guides.sweep();
     guides.close();
   });
-  return { guides, skill, view, make, current, from: take };
+  /** The part that is open before them, as material for cards and worksheets, or null. */
+  function reads() {
+    const { guide, part, front } = current() || {};
+    return front && part ? { text: materialOf(part), name: `${guide.title}: ${part.title}`, from: `“${part.title}” in your guide` } : null;
+  }
+  return { guides, skill, view, make, current, reads, from: take };
 };

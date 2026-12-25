@@ -115,7 +115,7 @@ module.exports = (ctx) => {
   const onTopic = (topic, most = 0) => async () => ({ topic, most: most && Math.min(30, Math.max(5, most)), name: cap(topic).slice(0, 80), source: 'General knowledge' });
 
   /** Tells at once that it is being done, and what came of it when it is there. */
-  function begin(source, { name, from, ask, way, topic, ready = 0, needs = true, into = null }) {
+  function begin(source, { name, from, ask, way, topic, most = 0, ready = 0, needs = true, into = null }) {
     const { epoch } = talk;
     if (making) return told(STILL);
     if (needs && !ready && !settings.key()) return told(NO_KEY);
@@ -129,7 +129,7 @@ module.exports = (ctx) => {
     }, (e) => tell(e.message));
     making?.stop.signal.addEventListener('abort', () => (halted = true));
     if (ready) return told(`${cap(many(ready, 'card'))} stand there ready made. I take them as they are.`);
-    if (topic) return told(`I’m writing cards about ${topic}, from general knowledge and not from your notes. Check what has to be exact.`);
+    if (topic) return told(`I’m writing ${most > 30 ? '30 cards, the most at once,' : 'cards'} about ${topic}, from general knowledge and not from your notes. Check what has to be exact.`);
     return told(`I’m making cards from ${from}. For that its text goes to OpenAI once; the cards stay on this PC.`);
   }
 
@@ -290,7 +290,7 @@ module.exports = (ctx) => {
     return deck?.rest && making?.deck !== deck ? begin(restOf(deck), { name: deck.name, from: `the rest of your notes for ${deck.name}`, into: deck }) : null;
   }
   async function makeCards(about) {
-    if (about.topic) return begin(onTopic(about.topic, about.most), { topic: about.topic });
+    if (about.topic) return begin(onTopic(about.topic, about.most), { topic: about.topic, most: about.most });
     if (about.here) return begun(await copied(about));
     if (HELD.test(about.name)) return told(`Which notes? Tell me the name of the document. Or: ${PAGE_FIRST.charAt(0).toLowerCase()}${PAGE_FIRST.slice(1)}`);
     const file = await noteFile(about);

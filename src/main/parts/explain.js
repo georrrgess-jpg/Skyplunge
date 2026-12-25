@@ -645,6 +645,7 @@ module.exports = (ctx) => {
     now: () => (tour ? { id: tour.id, title: tour.story.title, i: tour.i, scenes: tour.story.scenes, playing: tour.playing, over: tour.over, text: tour.text, ms: tour.ms, marks: tour.marks } : null),
     /** Something else for the board: the wish as they see it, and what it is about for the one who draws. */
     about: (text, brief) => more.send(text, brief),
+    lastTold: () => more.lastTold(),
     /** From the shelf: plays it again. */
     reopen(source) {
       const [head, ...lines] = String(source).split('\n');

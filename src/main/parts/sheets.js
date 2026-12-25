@@ -74,7 +74,7 @@ module.exports = (ctx) => {
       if (stop.signal.aborted) return leftOver(mine);
       if (!mine.sheet) throw new Error(got.why.some((w) => /notes/.test(w)) ? 'I found nothing in it that I could ask about for sure. Notes with facts, terms or examples work best.' : kind === 'theirs' ? 'I found no questions there that I could read. Open the worksheet in front, or select its questions, and ask me again.' : 'None of the questions was good enough, so I left them out. Try once more, or say it in other words.');
       const s = mine.sheet;
-      s.left = [got.cut && 'The answer broke off, so it is shorter than you wanted', got.left && kind !== 'theirs' && `I left out ${many(got.left, 'question')} whose answer I could not stand behind`, got.left && kind === 'theirs' && `${many(got.left, 'question')} I could not turn into something to work on`].filter(Boolean).join('. ');
+      s.left = [got.part && 'Your notes are too long for one worksheet, so it asks about parts from all over them', got.unread && `In the file ${got.unread}`, got.cut && 'The answer broke off, so it is shorter than you wanted', got.left && kind !== 'theirs' && `I left out ${many(got.left, 'question')} whose answer I could not stand behind`, got.left && kind === 'theirs' && `${many(got.left, 'question')} I could not turn into something to work on`].filter(Boolean).join('. ');
       made = { sheet: s, at: sheets.now() };
       sheets.changed(s);
       return s;
@@ -98,14 +98,17 @@ module.exports = (ctx) => {
   /** @param v { topic, notes, name, source, kind, level, count, minutes, weak, like, avoid, age, only } */
   function create(v, from = v.notes ? 'notes' : 'topic') {
     const how = bounded(v), topic = String(v.topic || '').trim().slice(0, 400);
-    if (!topic && !v.notes) throw new Error('What should it be about?');
+    if (!topic && !v.notes && !v.file) throw new Error('What should it be about?');
     const all = how.count || USUAL[how.kind];
-    return build((o) => make(once, { ...v, ...how, topic, count: all, title: v.name || topic }, o), { name: v.name || topic, kind: how.kind, all, level: how.level, minutes: how.minutes || Math.max(5, Math.round(all * { essay: 20, problems: 5, quiz: 2.5 }[how.kind] || all * 2)), from, topic, notes: v.notes || '', source: v.source || '', help: how.kind !== 'quiz', deck: v.deck || '' });
+    const write = (o, notes) => make(once, { ...v, ...how, notes, topic, count: all, title: v.name || topic }, o);
+    // Reading a long file takes its time as well, and can be stopped like the rest.
+    const read = async (o) => {
+      const got = await source.readFile(v.file, o.signal);
+      return o.signal.aborted ? null : { ...(await write(o, got.text)), unread: got.left };
+    };
+    return build(v.file ? read : (o) => write(o, v.notes), { name: v.name || topic, kind: how.kind, all, level: how.level, minutes: how.minutes || Math.max(5, Math.round(all * { essay: 20, problems: 5, quiz: 2.5 }[how.kind] || all * 2)), from, topic, source: v.source || '', help: how.kind !== 'quiz', deck: v.deck || '' });
   }
-  const fromFile = async (file, v) => {
-    const stop = new AbortController(), got = await source.readFile(file, stop.signal);
-    return create({ ...v, notes: got.text, name: source.nameOf(file), source: path.basename(file) });
-  };
+  const fromFile = (file, v) => create({ ...v, file, name: source.nameOf(file), source: path.basename(file) }, 'notes');
   /** From study cards, or their weak topics, or first of all some of the cards, those that were missed. @param v { deck, topics, cards, count, kind, level } */
   function from({ deck, topics = [], cards: some = [], ...v }) {
     const list = deck ? [deck].flat() : parts.study?.decks.decks || [], weak = topics.length ? topics : [...new Set(some.map((c) => c.topic))];
@@ -152,13 +155,13 @@ module.exports = (ctx) => {
     }, (e) => tell(e.message));
     return told(saying);
   }
-  const wanted = (v) => `${v.count ? many(v.count, v.kind === 'problems' ? 'problem' : 'question') : { quiz: 'a test', problems: 'a problem set', essay: 'essay questions', worksheet: 'a worksheet' }[v.kind] || 'practice'}`;
+  const wanted = (v) => `${v.count > MOST ? `${MOST} questions, the most I put on one sheet,` : v.count ? many(v.count, v.kind === 'problems' ? 'problem' : 'question') : { quiz: 'a test', problems: 'a problem set', essay: 'essay questions', worksheet: 'a worksheet' }[v.kind] || 'practice'}`;
   const ONCE = 'For that the text goes to OpenAI once.';
 
   async function makeOne(v) {
     if (!hasKey()) return home.open('sheets'), told('For new worksheets I need your OpenAI key. Until then there is one to try on the page.');
     if (making) return told('I’m still making the worksheet before this one.');
-    const { act, key, here: near, copied, notes, name, sure: named, weak, ...how } = v;
+    const { act, key, here: near, that, copied, notes, name, sure: named, weak, ...how } = v;
     if (weak) {
       const { decks } = parts.study || {}, deck = name && decks?.named(name), list = deck ? [deck] : decks?.decks || [];
       const topics = list.flatMap((d) => decks.topics(d).filter((t) => t.weak).map((t) => t.topic));
@@ -167,7 +170,7 @@ module.exports = (ctx) => {
       return begin(() => from({ deck: list, topics: [...new Set(topics)], ...how }), `I’m making ${wanted(how)} on ${[...new Set(topics)].slice(0, 3).join(', ')}. ${ONCE}`, { key });
     }
     if (near) {
-      const got = await source.copied({ copied });
+      const got = await source.copied({ copied, that });
       return begin(() => create({ ...how, notes: got.text, name: got.name, source: cap(got.from) }), `I’m making ${wanted(how)} from ${got.from}. ${ONCE}`, { key });
     }
     if (notes) {
@@ -177,7 +180,7 @@ module.exports = (ctx) => {
       return told(`I found no “${name}” among your documents. Open the text and say “make a worksheet from what I selected”, or tell me its topic.`);
     }
     if (!how.topic) return home.open('sheets'), told('What should it be about? Say for example “a worksheet on fractions, easy”, or choose it on the page.');
-    return begin(() => create(how), `I’m making ${wanted(how)} on ${how.topic.replace(/^\w+: /, '')}. The first questions are there in a moment.`, { key });
+    return begin(() => create(how), `I’m making ${wanted(how)} on ${how.topic.replace(/^\w+: /, '')}. The first questions are there in a moment.${how.word ? ' When it is ready, say “save it as Word”.' : ''}`, { key });
   }
 
   /** The worksheet they have in front of them: selected, in a document, or on the screen. */
