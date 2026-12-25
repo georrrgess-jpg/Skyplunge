@@ -68,6 +68,8 @@ function feet(metres) {
 
 function units(t) {
   let label = '';
+  // Typed without a space: "180cm", "70kg", "10k".
+  t = t.replace(/(\d)(?=(?:k|kms?|cms?|mms?|m|kgs?|g|lbs?|oz|ft|mph|kph|mls?|l)\b)/gi, '$1 ');
   // "5 foot 10 in centimetres", "5 feet and 10 inches"
   t = t.replace(/\b(\d+|\w+) ?(?:foot|feet|ft|')(?: and)? (\d+|\w+)(?: ?(?:inch(?:es)?|"))?(?= (?:in|to|into) )/i, (all, a, b) => {
     const f = amount(a), i = amount(b);
@@ -84,7 +86,8 @@ function units(t) {
       const b = unitsNamed(m[to]).find((u) => u.group === a.group && u.one !== a.one);
       if (!b || twoSizes(a, b)) continue;
       const v = converted(much, a, b);
-      const about = b.group === 'time' ? '' : Math.abs(v * 100 - Math.round(v * 100)) > 0.02 && Math.abs(v) >= 1 ? 'about ' : '';
+      // "About" whenever the number he says is not the exact one: 176.37 is said as 176.4.
+      const about = b.group === 'time' ? '' : Math.abs(v - Number(show(v).replace(/,/g, ''))) > 0.0002 && Math.abs(v) >= 1 ? 'about ' : '';
       const tall = b.one === 'foot' && a.group === 'length' && a.one !== 'inch' && v >= 3 && v < 9 ? `, or ${feet(much * a.worth)}` : '';
       return { answer: `${label || `${show(much)} ${Math.abs(much) === 1 || Math.abs(much) === 0.5 ? a.one : a.many}`} is ${about}${show(v)} ${show(v) === '1' ? b.one : b.many}${tall}.` };
     }
@@ -93,11 +96,13 @@ function units(t) {
 }
 
 // --- percentages ------------------------------------------------------------------
-const MONEY = '(?:[$£€] ?)?', CASH = '(?: ?(?:dollars?|pounds?|euros?|bucks|quid))?', PC = '(?: ?%| per ?cent)';
+const MONEY = '(?:[$£€] ?)?', CASH = '(?: ?(?:dollars?|pounds?|euros?|bucks|quid))?', PC = '(?: ?%| per ?cent)', BILL = '(?: (?:bill|check|cheque|tab|meal))?';
 const SHARES = [
+  // "20 percent of 50 dollars": the plain sum is done elsewhere, and the word for the money is in its way.
+  [`^${NUMBER_('p')}${PC} of (?=.*(?:[$£€]|dollars?|pounds?|euros?|bucks|quid))${MONEY}${NUMBER_('n')}${CASH}$`, (p, n) => `${show((n * p) / 100)}.`],
   [`^${NUMBER_('p')}${PC} off(?: of)? ${MONEY}${NUMBER_('n')}${CASH}$`, (p, n) => `${show(n * (1 - p / 100))}. That’s ${show((n * p) / 100)} off.`],
-  [`^(?:an? )?${NUMBER_('p')}${PC} tip (?:on|for|of) ${MONEY}${NUMBER_('n')}${CASH}$`, (p, n) => `${show((n * p) / 100)}. With the tip that makes ${show(n * (1 + p / 100))}.`],
-  [`^(?:the |a )?tip on ${MONEY}${NUMBER_('n')}${CASH} at ${NUMBER_('p')}${PC}$`, (p, n) => `${show((n * p) / 100)}. With the tip that makes ${show(n * (1 + p / 100))}.`],
+  [`^(?:an? )?${NUMBER_('p')}${PC} tip (?:on|for|of) (?:an? |my |the )?${MONEY}${NUMBER_('n')}${CASH}${BILL}$`, (p, n) => `${show((n * p) / 100)}. With the tip that makes ${show(n * (1 + p / 100))}.`],
+  [`^(?:the |a )?tip on (?:an? |my |the )?${MONEY}${NUMBER_('n')}${CASH}${BILL} at ${NUMBER_('p')}${PC}$`, (p, n) => `${show((n * p) / 100)}. With the tip that makes ${show(n * (1 + p / 100))}.`],
   [`^${MONEY}${NUMBER_('n')}${CASH} (?:plus|and|with|add) (?:an? )?${NUMBER_('p')}${PC}(?: (?:tax|vat|tip|on top))?$`, (p, n) => `${show(n * (1 + p / 100))}.`],
   [`^${MONEY}${NUMBER_('n')}${CASH} (?:minus|less|take away|with) (?:an? )?${NUMBER_('p')}${PC}(?: (?:discount|off))?$`, (p, n) => `${show(n * (1 - p / 100))}.`],
 ].map(([re, say]) => [new RegExp(re, 'i'), say]);
