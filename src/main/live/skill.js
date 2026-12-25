@@ -12,6 +12,7 @@ const SLOW_MS = 120; // before that, "Checking the score" would only flash up
 const LIMIT_MS = 3500; // for all of it
 const DUE_MS = 16 * W.HOUR; // a game this near can go on the screen before it starts
 const HINT = /\b(?:score|scores|game|games|match|play|playing|plays|win|won|winning|did|lose|lost|record|standings|doing|results?)\b/;
+const AHEAD = /^(?:when|what time|what day|who do|how did|did)\b|\b(?:next|record|standings)\b/;
 const and = (names) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`);
 
 class ScoreSkill {
@@ -79,11 +80,20 @@ class ScoreSkill {
   /** Half a sentence, "how did the Raptors": the boards that it is going to be about. */
   hint(text) {
     const t = plain(text);
-    if (t.length > 80 || !HINT.test(t)) return;
-    const month = new Date(this.now()).getMonth() + 1, found = strip(t);
-    if (!found.teams.length || found.teams.length > 2) return;
+    if (t.length > 80) return;
+    const month = new Date(this.now()).getMonth() + 1, found = strip(t), alone = /^(?:the )?[TL]$/.test(found.form) && !found.teams.some((x) => x.list.every((o) => o.weak)); // "Suns" and "NBA" are how "Suns score" begins
+    if (!alone && !HINT.test(t)) return;
+    if (!found.teams.length) {
+      if (/\bscores?\b/.test(t)) this.warm(); // of the game of theirs, most likely
+      if (found.leagues.length === 1 && LEAGUES[found.leagues[0]].months.includes(month)) this.feed.board(found.leagues[0]).catch(() => {});
+      return;
+    }
+    if (found.teams.length > 2) return;
     const leagues = new Set(choices(found).flatMap((c) => c.options.flatMap((o) => o.leagues.slice(0, o.team.college ? 2 : 1))).filter((l) => LEAGUES[l].months.includes(month)));
     if (leagues.size < 4) for (const l of leagues) this.feed.board(l).catch(() => {});
+    // "When do the Suns..." takes their whole season besides.
+    const only = AHEAD.test(t) && found.teams.length === 1 && choices(found)[0].options;
+    if (only?.length === 1 && !only[0].team.college) for (const l of only[0].leagues) if (leagues.has(l)) this.feed.season(only[0].team, l).catch(() => {});
   }
 
   /** The answer, or null for the model. */

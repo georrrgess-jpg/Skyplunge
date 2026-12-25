@@ -1,14 +1,20 @@
 'use strict';
 // Pictures, video and sound.
+const { WEB } = require('./ways');
 const DESIGN = ['Line these up', 'Export this as PNG', 'Make a copy'];
 
 const programs = [
   {
-    key: 'canva', exe: ['canva'], page: /[-–|] Canva$|^Canva\b/i, said: /\bcanva\b/i, ideas: ['Find a template', 'Change the colours', 'Download as PDF'],
-    guide: 'Canva. Start from a template: https://www.canva.com/templates/?query=WORDS, press Customize this template. On the canvas with no text box open: t adds text, r rectangle, l line, c circle; ctrl+d duplicates, ctrl+g groups, delete removes. Double-click text to change it, then ctrl+a and type. Elements, Uploads and Text are on the left. press Share, press Download, pick PNG or PDF. Things with a crown cost money. It saves by itself.',
+    key: 'canva', exe: ['canva'], page: /[-–|] Canva$|^Canva(?:$| [-–|])/i, said: /\bcanva\b/i, ideas: ['Find a template', 'Change the colours', 'Download as PDF'],
+    guide: 'Canva. Double-click text to change it, then ctrl+a and type. Elements, Uploads and Text are on the left. Things with a crown cost money. It saves by itself, ctrl+z takes back.',
+    more: [
+      [/\btemplate|\b(?:make|create|design|new|start)\b/i, `Start from a template: open ${WEB.canva}, press Customize this template.`],
+      [/\b(?:add|put|text|draw|shape|line|circle|copy|duplicate|group)\b/i, 'With no text box open: t adds text, r rectangle, l line, c circle; ctrl+d duplicates, ctrl+g groups, delete removes.'],
+      [/\bdownload|\bexport|\bpdf|\bpng|\bprint|\bsave|\bshare/i, 'press Share, press Download, pick PNG, PDF Standard or PDF Print, press Download; it lands in Downloads.'],
+    ],
   },
   {
-    key: 'figma', exe: ['figma'], page: /[-–] Figma$|^Figma\b/i, said: /\bfigma\b/i, ideas: DESIGN,
+    key: 'figma', exe: ['figma'], page: /[-–] Figma$|^Figma(?:$| [-–|])/i, said: /\bfigma\b/i, ideas: DESIGN,
     guide: 'Figma. Keys: v move, f frame, r rectangle, o ellipse, l line, p pen, t text, i pick a colour. enter goes into a frame, shift+enter out, esc deselects; ctrl+d duplicate, ctrl+g group, shift+a auto layout, shift+1 fit all, shift+2 fit the selection, ctrl+k finds any command. Exact numbers go into X, Y, W and H on the right, enter. Export is at the bottom right. In a file you can only view, comment or copy it first. It saves by itself.',
   },
   {

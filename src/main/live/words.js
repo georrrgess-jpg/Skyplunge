@@ -142,7 +142,7 @@ function card(g, team, now) {
   };
   const { a, b, mine } = sides(g, team), o = g.state === 'post' ? outcome(g, a, b) : null;
   return {
-    type: 'score', league: LEAGUES[g.league].name, state: g.state === 'off' ? 'post' : g.state, detail: badge(g, now), start: g.start,
+    type: 'score', league: LEAGUES[g.league].name, state: g.state === 'off' ? 'post' : g.state, detail: `${badge(g, now)}${g.asOf && g.state === 'live' ? `, as of ${clock(g.asOf)}` : ''}`, start: g.start,
     home: part(g.home), away: part(g.away), won: o ? ((o > 0) === (a === g.home) ? 'home' : 'away') : '', mine: mine ? (a === g.home ? 'home' : 'away') : '',
   };
 }

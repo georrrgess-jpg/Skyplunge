@@ -8,6 +8,7 @@ const { merge } = require('./feed');
 const W = require('./words');
 
 const NEAR = 18 * W.HOUR; // a game that began this long ago is still "the game"
+const LATE_MS = 45e3; // a score older than this is given with its time
 const RECENT_MS = 10 * 60e3; // how long "they" are the team he spoke of last
 const cap = W.cap;
 const or = (names) => (names.length < 3 ? names.join(' or ') : `${names.slice(0, -1).join(', ')} or ${names.at(-1)}`);
@@ -106,7 +107,7 @@ class Scores {
       throw failed || new Error(`${entry.team.full} is not in the league`);
     };
     // What goes on or has just ended stands on the board, and that is often here already.
-    const least = !ask.other && !range && { score: 1, won: 2, doing: 3, next: 3 }[ask.act];
+    const least = !ask.other && !range && { score: 1, over: 1, won: 2, doing: 3, next: 3 }[ask.act];
     if (least) {
       const more = ask.act === 'score' ? null : season(); // needed as well, unless a game is on
       more?.catch(() => {});
@@ -179,8 +180,14 @@ class Scores {
     if (ask.bare && ask.act === 'won' && !(worth(first) < 1e14)) return null; // "who won the game last night", and theirs did not play
     const told = this.tell(ask, first);
     if (!told) return null;
+    told.answer += this.late(told.game);
     const league = told.game?.league && LEAGUES[told.game.league].path !== LEAGUES.ucl.path ? told.game.league : first.league || first.entry.leagues[0];
     return { ...told, team: first.entry.team, league, card: told.game ? W.card(told.game, first.entry.team, now) : undefined };
+  }
+
+  /** With the scoreboard out of reach he has only what it said before, and tells from when that is. */
+  late(g) {
+    return g?.asOf && g.state !== 'post' && this.now() - g.asOf > LATE_MS ? ` That was at ${W.clock(g.asOf)}. I can’t reach the scoreboard right now.` : '';
   }
 
   /** @returns { answer, game } or null */
@@ -227,7 +234,7 @@ class Scores {
       const { a, b } = W.sides(g, team), o = W.outcome(g, a, b), text = W.result(g, team, now);
       return !ask.yes || !o || act !== 'won' ? text : `${(o > 0) === !ask.lose ? 'Yes' : 'No'}, ${lower(text)}`;
     };
-    if (live) return say(live, act === 'won' && 'It’s not over yet', W.live(live, team));
+    if (live) return say(live, act === 'won' ? 'It’s not over yet' : act === 'over' && (ask.started ? 'Yes, it’s on' : ask.still ? 'Yes, it’s still on' : 'Not yet'), W.live(live, team));
     if (act === 'won' || (range && ask.when.to < 0)) {
       const g = over.find(inside);
       if (off && (!g || g.start < off.start) && !range) return say(off, W.called(off, team, now), next(soon));
@@ -241,8 +248,8 @@ class Scores {
     }
     // The score, of now or of the last thing there was today.
     const done = over.find((g) => (range ? inside(g) : now - g.start < NEAR)), there = ahead.find((g) => (range ? inside(g) : g.start - now < NEAR && W.daysTo(g.start, now) === 0));
-    if (done) return say(done, W.result(done, team, now), there && next(there));
-    if (there) return say(there, 'It hasn’t started yet', W.coming(there, team, now));
+    if (done) return say(done, act === 'over' && (ask.still ? 'No, it’s over' : 'Yes, it’s over'), W.result(done, team, now), there && next(there));
+    if (there) return say(there, act === 'over' && ask.started ? 'Not yet' : 'It hasn’t started yet', W.coming(there, team, now));
     if (off) return say(off, W.called(off, team, now), next(soon));
     if (!sure || (!last && !soon) || (range && ask.when.from > 0)) return null;
     if (ask.other) return last ? say(last, W.result(last, team, now)) : null;
@@ -269,7 +276,7 @@ class Scores {
     const one = (g) => (g.state === 'live' ? W.live(g, null) : g.state === 'post' ? W.result(g, winner(g), now) : g.state === 'pre' ? `${cap(versus(g))}${g.timeless ? '' : ` at ${W.clock(g.start)}`}` : W.called(g, null, now));
     const head = playing.length ? `${cap(count(playing.length))} ${name} ${about}${s(playing.length)} ${playing.length === 1 ? 'is' : 'are'} on now` : to.length === games.length ? `${cap(count(games.length))} ${name} ${about}${s(games.length)} ${span.word}` : `${cap(count(done.length))} ${name} ${about}${s(done.length)} played ${span.word}${to.length ? `, ${count(to.length)} to come` : ''}`;
     const some = (playing.length ? playing : done.length ? done : to).slice(0, 2).map(one).filter(Boolean);
-    return { answer: `${head}. ${some.join('. ')}.`, card: { type: 'games', league: name, games: games.slice(0, 5).map((g) => W.card(g, null, now)), more: Math.max(0, games.length - 5) } };
+    return { answer: `${head}. ${some.join('. ')}.${this.late(playing[0])}`, card: { type: 'games', league: name, games: games.slice(0, 5).map((g) => W.card(g, null, now)), more: Math.max(0, games.length - 5) } };
   }
 
   /** "The New York Giants or the San Francisco Giants?" */
