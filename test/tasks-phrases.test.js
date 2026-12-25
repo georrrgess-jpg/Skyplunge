@@ -1004,6 +1004,10 @@ test('a reminder that is not on a full list, and a snooze when nothing rang, are
   assert.doesNotMatch(String(await full.say('cancel my reminder to call sam')), /find that|is set/);
   assert.ok(!full.list.open().some((t) => t.title === 'Call Sam'));
   assert.doesNotMatch(String(await full.say('delete all my reminders')), /find that|is set/);
+  // A time that can never come gets a short answer, and a real one still makes a reminder.
+  assert.equal(await full.say('remind me yesterday to go'), 'That time has already passed.');
+  assert.equal(await full.say('remind me at 25:00 to go'), 'That’s not a time on the clock. Please give me another one.');
+  assert.doesNotMatch(String(await full.say('remind me at 23:00 to go')), /passed|on the clock/);
   // What rang a moment ago is still snoozed.
   const rung = bob({ some: true });
   rung.live.ringing = rung.live.heard = [rung.id('Call Sam')];
