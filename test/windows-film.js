@@ -21,7 +21,13 @@ const PAGE = `<style>body{margin:0;background:#eee}${FILM}#b{position:fixed;left
 const SHOP = `<title>Shop 0</title><style>body{margin:0;font:40px sans-serif}button{position:fixed;left:5%;width:240px;height:90px;font:28px sans-serif}#n{top:20%}#d{top:45%}h1{position:fixed;left:5%;top:65%}a{position:fixed;left:40%;top:20%}a:hover{color:red}</style><a href="/slow">Checkout</a><button id=n>Continue</button><button id=d>Dead</button><h1>Page 0</h1><script>let k=0;n.onclick=()=>setTimeout(()=>{k++;document.title='Shop '+k;document.querySelector('h1').textContent='Page '+k;document.body.style.background='hsl('+k*70+' 60% 80%)'},700)</script>`;
 
 module.exports = async ({ app, settings, input, eyes, uia, socket, agent, talk, wake, setTyping, windows, browsers }) => {
-  const watchdog = setTimeout(() => app.exit(1), 75000), procs = [];
+  // On a slow machine all of it takes a minute and a half.
+  const begun = Date.now(), procs = [];
+  let doing = 'the film';
+  const watchdog = setTimeout(() => {
+    console.log(`FAIL  timed out while he did: ${doing}`);
+    app.exit(1);
+  }, 200000);
   let late = 0, asked = 0;
   const server = http.createServer((q, a) => {
     a.setHeader('content-type', 'text/html');
@@ -88,11 +94,21 @@ module.exports = async ({ app, settings, input, eyes, uia, socket, agent, talk, 
       return { id: `r${Math.random()}`, usage: { input_tokens: 1000, output_tokens: 20 }, output: [{ type: 'custom_tool_call', call_id: 'c1' }] };
     };
     const run = async (...replies) => {
+      doing = replies.join(' / ').replace(/\n/g, ' ');
+      console.log(`INFO  ${((Date.now() - begun) / 1000).toFixed(1)} s: ${doing}`);
       script.push(...replies);
       calls.length = 0;
       talk.submit('scripted test request');
       await sleep(5);
-      while (agent.running) await sleep(2);
+      // One thing that never ends must not hide what comes after it.
+      const end = Date.now() + 30000;
+      while (agent.running && Date.now() < end) await sleep(2);
+      if (agent.running) {
+        check('he comes to an end', false, `${doing}: ${calls.length} calls, ${agent.lastReport || 'no report'}`);
+        talk.stopEverything();
+        for (const stopped = Date.now() + 3000; agent.running && Date.now() < stopped; ) await sleep(20);
+      }
+      script.length = 0;
     };
     await wake({ keyboard: true });
     setTyping(false);

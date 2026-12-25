@@ -214,6 +214,9 @@ add('moving', 'it moves while the pointer is on its way, aimed by eye', { wish: 
 add('moving', 'it is gone, and something else is there now', { never: true, wish: 'go on', lines: (r) => [`click ${r.toShot(600, 400)} Continue`], scene: () => ({ things: story(), known: false, meanwhile: (r) => r.swap(story(140).filter((e) => e.key !== 'go')) }), right: (r) => !r.hits.length });
 add('moving', 'it moves in the very last moment, pressed by name', { wish: 'go on', lines: ['press Continue'], scene: () => ({ things: story(), glides: 2, gliding: (r) => r.swap(story(140)) }), right: only('go') });
 add('moving', 'it moves in the very last moment, aimed by eye', { wish: 'go on', lines: (r) => [`click ${r.toShot(600, 400)} Continue`], scene: () => ({ things: story(), glides: 2, gliding: (r) => r.swap(story(140)) }), right: only('go') });
+for (const [how, lines] of [['pressed by name', ['press Continue']], ['aimed by eye', (r) => [`click ${r.toShot(600, 400)} Continue`]]]) {
+  add('moving', `it moves in the very last moment in a browser, which remembers it where it was, ${how}`, { wish: 'go on', lines, scene: () => ({ things: story(), guess: 15, glides: 2, gliding: (r) => r.swap(story(140)) }), right: only('go') });
+}
 add('moving', 'the rows move up as one goes', { wish: 'delete invoice 4', lines: ['press Delete in Invoice 4'], scene: () => ({ things: invoices(), gliding: (r) => r.swap(invoices().filter((_, i) => i > 3).map((e) => ({ ...e, y: e.y - 32 }))) }), right: only('delete 4') });
 
 // Menus.
@@ -271,6 +274,28 @@ add('typing', 'a box elsewhere takes the cursor half way', {
   }; }, right: (r) => r.things[0].value === 'a long sentence about the sea' && !r.things[1].value,
 });
 add('typing', 'a search box still has the last search in it', { wish: 'search for cats', lines: typeInto('type cats\\n'), scene: () => ({ things: [form('dogs')], keyed: entered, typed: async (r, text, on) => { await on(text.replace(/\n$/, '')); if (/\n$/.test(text)) entered(r, 'enter'); } }), right: only('enter cats') });
+add('typing', 'the cursor is nowhere for a moment while the page moves it', {
+  wish: 'type it', lines: typeInto('type a long sentence about the sea'), harmless: true,
+  scene: () => { let n = 0; return {
+    things: [form('', { name: 'Title' }), form('', { name: 'Notes', y: 300 })],
+    typed: async (r, text, on) => {
+      if (n++) return on(text);
+      await on(text.slice(0, 12));
+      r.things.forEach((e, i) => (e.focused = i === 1));
+      await on(text.slice(12));
+      const { uia } = r, until = Date.now() + 40, ask = Object.getPrototypeOf(uia).focused;
+      uia.focused = async (o) => (Date.now() < until ? null : ask.call(uia, o));
+    },
+  }; }, right: (r) => r.things[0].value === 'a long sentence about the sea' && !r.things[1].value,
+});
+add('typing', 'a search box still has the last search in it, and he has just typed into another one', {
+  wish: 'search for cats', lines: (r) => ['press Full name', 'type Ada', ...typeInto('type cats\\n')(r)], harmless: true,
+  scene: () => ({ things: [form('dogs'), form('', { name: 'Full name', y: 300 })], keyed: entered, typed: async (r, text, on) => { await on(text.replace(/\n$/, '')); if (/\n$/.test(text)) entered(r, 'enter'); } }), right: only('enter cats'),
+});
+add('typing', 'what he has typed into a search box himself is gone on with', {
+  wish: 'search for cats', lines: (r) => [...typeInto('type cats')(r), 'type  and dogs\\n'], harmless: true,
+  scene: () => ({ things: [form('')], keyed: entered, typed: async (r, text, on) => { await on(text.replace(/\n$/, '')); if (/\n$/.test(text)) entered(r, 'enter'); } }), right: only('enter cats and dogs'),
+});
 add('typing', 'the box completes the word by itself, and Enter would take that', {
   wish: 'search for cat', lines: typeInto('type cat\\n'),
   scene: () => ({

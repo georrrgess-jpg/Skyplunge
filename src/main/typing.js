@@ -13,6 +13,8 @@ const SEARCHES = /\b(?:search|find|look ?up|filter|address and search bar|addres
 const GOES_ON = /\b(?:add|append|also|as well|refine|narrow|at the end|behind|after|continue)\b/i; // then what is there stays
 const ARRIVED_MS = 60, LATE_MS = 800; // how long a box holds still before it is put right, when the last letters are there and when they are not
 const SILENT_MS = 300, AWAY_MS = 200, MOST_MS = 4000; // it shows nothing at all; the cursor is elsewhere; the longest that is waited
+const UNKNOWN_MS = 350; // a page that moves the cursor has none for a moment, which is no reason to look away
+const LISTED_MS = 150; // the letters and the suggestions for them are in the picture by then
 const SWALLOW_MS = 420; // after so long without any answer an Enter has only closed the suggestions
 
 const bare = (s) => (s || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
@@ -58,6 +60,7 @@ async function settled(bob, box, before, line, signal) {
   for (let wait = 12; ; wait = Math.min(120, wait * 1.6)) {
     await sleep(wait);
     const it = await now(bob, signal);
+    if (!it && Date.now() - begun < UNKNOWN_MS) continue;
     if (!it || Date.now() - begun > MOST_MS) return { it, right: true }; // nobody knows
     const here = it.type === EDIT && covers(box, it), sees = `${it.type} ${it.x} ${it.y} ${it.value}`;
     // Some pages take what is typed over into another box, all of it.
@@ -150,9 +153,10 @@ async function typeInto(bob, text, { signal, notes = [], shot }) {
   if (!isBox(box) || box.value.length > LONG) return void (await input.type(text, signal));
 
   const searches = SEARCHES.test(box.name || ''), clicked = bob.clicked && Date.now() - bob.clicked.at < 5000 && covers(box, bob.clicked);
+  const untouched = !bob.typed || bob.typed === bob.clicked?.typed; // what he typed before that click went into another box
   let before = box.value;
   const empty = searches && enter && bob.screen?.look && shot?.bounds ? Promise.resolve(bob.screen.look()).catch(() => null) : null;
-  if (before.trim() && searches && clicked && !bob.typed && !GOES_ON.test(bob.wish || '') && !line.startsWith(' ')) {
+  if (before.trim() && searches && clicked && untouched && !GOES_ON.test(bob.wish || '') && !line.startsWith(' ')) {
     await input.combo(['ctrl', 'a'], signal);
     notes.push(`“${short(before, 40)}” was still in the search box and has been replaced.`);
     before = '';
@@ -197,7 +201,9 @@ async function submit(bob, box, want, it, { signal, notes, shot, empty, searches
     notes.push(`The box had added “${short(value.slice(want.length), 40)}” by itself, which was taken out before Enter.`);
   }
   const was = await empty, look = async () => Promise.resolve(bob.screen.look()).catch(() => null), title = input.foregroundTitle?.();
-  const open = was && (await look()), changed = (a, b) => stirred(a, b, shot.bounds, { except: box });
+  const changed = (a, b) => stirred(a, b, shot.bounds, { except: box });
+  let open = was && (await look());
+  if (was && searches) for (const end = Date.now() + LISTED_MS; changed(was, open) < 30 && Date.now() < end; open = await look()) await sleep(30);
   await press();
   if (!was || !searches || changed(was, open) < 30) return; // no list of suggestions was there
   for (const end = Date.now() + SWALLOW_MS; ; await sleep(45)) {

@@ -48,7 +48,7 @@ module.exports = async ({ app, settings, input, socket, agent, talk, wake, setTy
       const all = async () => (await Promise.all([windows().island, windows().overlay, home.window()].map((w) => js(w, 'document.documentElement.dataset.look')))).join();
       check(`${look} reaches every window at once`, await until(async () => (await all()) === [look, look, look].join(), 2500), await all());
       await sleep(300);
-      for (const page of home.pages().filter((p) => !['welcome', 'wake'].includes(p)) /* the test of his name is a part of the settings */) {
+      for (const page of home.pages().filter((p) => !['welcome', 'wake', 'trouble'].includes(p)) /* the test of his name and what is broken are parts of the settings */) {
         home.open(page);
         const there = await until(() => own(`document.body.dataset.page === '${page}'`));
         await sleep(500);
@@ -60,6 +60,10 @@ module.exports = async ({ app, settings, input, socket, agent, talk, wake, setTy
       home.open('settings');
       await until(() => own("document.body.dataset.page === 'settings'"));
     }
+    // This machine may have no microphone, no speakers and no key that works. The settings say so where it matters.
+    const broken = Object.entries(await parts.trouble.report()).filter(([, v]) => v).map(([k, v]) => `${k}: ${v.id}`), tells = "document.querySelectorAll('#settings .note.trouble').length";
+    if (broken.length) check('the settings say what does not work here', await until(async () => (await own(tells)) > 0, 9000), `${broken.join()}; ${await own(tells)} said`);
+    else console.log('INFO  nothing is broken here, so the settings have nothing to say about it');
 
     // --- the window comes with its page in it, and the pages come at once ---
     home.window().close();
@@ -170,13 +174,13 @@ module.exports = async ({ app, settings, input, socket, agent, talk, wake, setTy
     talk.submit('Take a screenshot');
     const has = () => bar("[...document.querySelectorAll('#acts button')].map((b) => b.textContent).join()");
     check('a picture he took offers to be opened', await until(async () => /^Open/.test(await has()), 9000), await has());
+    check('the answer stands under what was asked', (await bar("document.getElementById('line').textContent")) === 'Take a screenshot', await bar("document.getElementById('line').textContent"));
     await photo(windows().island, 'acts');
     await bar("document.querySelector('#acts button')?.click()");
     check('and the button opens it', await until(() => opened.length === 1 && fs.existsSync(opened[0])), opened.join());
     shell.openPath = open;
 
     // --- what is new on the bar: a title, a card that stays, a place of its own ---
-    check('the answer stands under what was asked', (await bar("document.getElementById('line').textContent")) === 'Take a screenshot', await bar("document.getElementById('line').textContent"));
     const { BrowserWindow, screen } = require('electron'), before = new Set(BrowserWindow.getAllWindows());
     parts.text.keep({ title: 'Where is my meeting', text: 'In room 204, at 3 PM.' });
     const card = () => BrowserWindow.getAllWindows().find((w) => !before.has(w) && !w.isDestroyed());
