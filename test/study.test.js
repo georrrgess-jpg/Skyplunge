@@ -378,3 +378,22 @@ test('a minus, an age before Christ and half of a formula are no small matter', 
   assert.deepEqual([is('When did Rome fall?', '476 AD', '476 BC', ['476']), is('When did Caesar die?', '44 BC', '44 AD'), is('When did Caesar die?', '44 BC', '44 B.C.'), is('When did Caesar die?', '44 BC', '44')], ['wrong', 'wrong', 'right', 'right']);
   assert.deepEqual([is('Derivative of x squared?', '2x', '2'), is('Derivative of x squared?', '2x', 'two x'), is('How long is it?', '5 m', '5')], ['unsure', 'right', 'right']);
 });
+
+test('numbers as they are said aloud: halves, points, "oh" for a nought and the teens in order', () => {
+  const is = (a, said) => judge({ q: 'How much is it?', a, also: [] }, said, { spoken: true });
+  const right = [['3.5', 'three and a half'], ['1.5 million', 'one and a half million'], ['2500', 'two and a half thousand'], ['1.5 hours', 'one and a half hours'], ['3.14', 'three point one four'], ['3.14', '3 point 14'], ['0.5', 'zero point five'], ['0.5', 'point five'], ['1905', 'nineteen oh five'], ['206', 'two oh six'], ['18th century', 'the eighteenth century'], ['12th', 'the twelfth']];
+  for (const [a, said] of right) assert.equal(is(a, said), 'right', `${said} for ${a}`);
+  // Another number stays another number.
+  const wrong = [['3.5', 'four and a half'], ['3.5', 'three'], ['3.14', 'three point four one'], ['1905', 'nineteen oh six'], ['206', 'two oh seven hundred']];
+  for (const [a, said] of wrong) assert.notEqual(is(a, said), 'right', `${said} for ${a}`);
+  assert.deepEqual([is('3.5', 'four and a half'), is('1905', 'nineteen oh six')], ['wrong', 'wrong']);
+  assert.deepEqual([inDigits(['nineteen', 'oh', 'five']), inDigits(['oh', 'five']), inDigits(['the', 'eighteenth', 'century'])], [['1905'], ['oh', '5'], ['the', '18', 'century']]);
+});
+
+test('"I think so" and "that is true" are a yes, "I don\'t think so" and "that is false" a no', () => {
+  const is = (a, said) => judge({ q: 'Is the sun a star?', a, also: [] }, said, { spoken: true });
+  for (const said of ['I think so', 'I guess so.', "that's true", 'That is correct', "it's true"]) assert.deepEqual([is('Yes', said), is('True', said), is('No', said)], ['right', 'right', 'wrong'], said);
+  for (const said of ["I don't think so", 'I do not think so', "that's false", 'that is not true', 'That is wrong.']) assert.deepEqual([is('Yes', said), is('False', said), is('No', said)], ['wrong', 'right', 'right'], said);
+  // More than a yes or a no is still not judged here.
+  assert.deepEqual([is('Yes', 'so it is a planet'), is('Yes', 'I think so but not always')], ['unsure', 'unsure']);
+});

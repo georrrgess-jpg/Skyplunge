@@ -11,6 +11,7 @@ const ONES = 'zero one two three four five six seven eight nine ten eleven twelv
 const TENS = { twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90 };
 const TIMES = { hundred: 100, thousand: 1e3, million: 1e6, billion: 1e9 };
 const ORDER = { first: 1, second: 2, third: 3, fourth: 4, fifth: 5, sixth: 6, seventh: 7, eighth: 8, ninth: 9, tenth: 10 };
+const NTH = { eleventh: 11, twelfth: 12, thirteenth: 13, fourteenth: 14, fifteenth: 15, sixteenth: 16, seventeenth: 17, eighteenth: 18, nineteenth: 19, twentieth: 20, thirtieth: 30 }; // "the eighteenth century"
 
 /** "nineteen forty-five" and "two hundred and six" as digits. */
 function inDigits(words) {
@@ -25,9 +26,11 @@ function inDigits(words) {
     else if (big && now !== null) big === 100 ? (now *= 100) : ((sum += now * big), (now = null));
     else if (big && /^\d/.test(out.at(-1) || '')) out.push(String(Number(out.pop()) * big));
     else if (w === 'and' && (now >= 100 || sum) && (ONES.includes(words[i + 1]) || TENS[words[i + 1]])) continue;
-    else end(), out.push(ORDER[w] ? String(ORDER[w]) : w.replace(/^(\d+)(?:st|nd|rd|th)$/, '$1'));
+    else end(), out.push(ORDER[w] || NTH[w] ? String(ORDER[w] || NTH[w]) : w.replace(/^(\d+)(?:st|nd|rd|th)$/, '$1'));
   }
   end();
+  // "Nineteen oh five" and "two oh six": between two numbers an "oh" is a nought.
+  for (let i = out.length - 2; i > 0; i--) if (out[i] === 'oh' && /^\d+$/.test(out[i - 1]) && /^\d$/.test(out[i + 1])) out.splice(i - 1, 3, `${out[i - 1]}0${out[i + 1]}`);
   return out;
 }
 
@@ -68,9 +71,12 @@ function alike(said, meant, others) {
 const OF = /^(?:da|de|di|del|van|von|der|den|la|le|al|ibn|bin)$/i; // da Vinci, van Gogh
 const YES = /^(?:yes|yeah|yep|yup|ya|sure|of course|certainly|definitely|absolutely|true|correct|indeed)$/i, NO = /^(?:no|nope|nah|not (?:really|at all)|never|false|certainly not|of course not)$/i;
 const IS = '(?:(?:it|they|he|she|that|this|we|you) )?(?:is|are|was|were|does|do|did|can|has|have|will)';
+// Whole answers that are a yes or a no without the word: "I think so" is left as "so" below.
+const SO = /^(?:so|(?:that|it)(?:'s| is) (?:true|right|correct))$/, NOT_SO = /^(?:i (?:don't|do not) think so|(?:that|it)(?:'s| is) (?:false|wrong|incorrect|not true|not right|not correct))$/;
 /** 1 for a yes, -1 for a no, 0 for neither. "It isn't" is a no as well. */
 function yesNo(text) {
   const t = String(text).toLowerCase().replace(/[’‘]/g, "'").replace(/[.,!?]+/g, ' ').replace(/\b(?:um+|uh+|i think|i guess|i believe|i'd say)\b/g, ' ').replace(/\s+/g, ' ').trim(), [first] = t.split(' ');
+  if (SO.test(t) || NOT_SO.test(t)) return SO.test(t) ? 1 : -1;
   if (YES.test(t) || (YES.test(first) && !NOT.test(t) && !/\bbut\b/.test(t)) || new RegExp(`^${IS}$`).test(t)) return 1;
   return NO.test(t) || (/^(?:no|nope|nah)$/.test(first) && !/\bbut\b/.test(t)) || new RegExp(`^${IS}(?:n't| not)$|^(?:it|they|he|she)(?:'s|'re) not$`).test(t) ? -1 : 0;
 }
@@ -94,6 +100,8 @@ const otherEra = (a, b) => (ERA.test(a) && !ERA.test(b) && SINCE.test(b)) || (ER
 function measured(text) {
   const own = bare(text), plain = own.replace(BELOW, '');
   let t = ` ${inDigits(split(plain.toLowerCase().replace(/°/g, ' degrees ').replace(/%/g, ' percent ').replace(/\$/g, ' usd ').replace(/€/g, ' eur ').replace(/\//g, ' per ').replace(/\bper seconds?\b/g, 'per sec').replace(/\ban? (?=hundred|thousand|million)/g, 'one ').replace(/(\d)[ ,](?=\d{3}\b)/g, '$1').replace(/(\d)(?:st|nd|rd|th)\b/g, '$1').replace(/(\d)(?=\p{L})/gu, '$1 '))).join(' ')} `;
+  // As numbers are said aloud: "three and a half" is 3.5, "three point one four" is 3.14.
+  t = t.replace(/ (\d+) and a half(?: (hundred|thousand|million|billion))? /, (_, n, big) => ` ${(Number(n) + 0.5) * (TIMES[big] || 1)} `).replace(/ (?:(\d+) )?point((?: \d+)+) /, (_, n, d) => ` ${n || 0}.${d.replace(/ /g, '')} `);
   t = t.replace(/ (?:about|around|roughly|approximately|exactly|nearly|almost|circa|some|the|at|in|of|is|a|an|and) /g, ' ').replace(/ (?:about|around|roughly|approximately|exactly|a|an) /g, ' ');
   for (const [short, long] of UNITS) t = t.replace(new RegExp(`(?<![\\p{L}])(?:${long})(?![\\p{L}])`, 'gu'), short);
   const m = /^\s*(?:(usd|eur) )?(\d+(?:\.\d+)?)((?: (?!\d)[\p{L}]+){0,4})\s*$/u.exec(t.replace(/\s+/g, ' '));
@@ -189,7 +197,7 @@ function judge(card, said, { spoken = false, others = new Set() } = {}) {
   if (best) return best;
   // "Canberra, not Sydney": what they rule out themselves is no answer.
   const but = /^(.{2,}?),? (?:and |but )?(?:not|rather than|instead of) (.{2,40})$/i.exec(String(said).replace(/[’‘]/g, "'").trim());
-  if (but && !NOT.test(card.a) && !NOT.test(but[1]) && !wordsOf(but[2]).some((w) => own.has(w)) && split(but[1]).length > 0 && !/\b(?:is|are|was|were|does|do|did|can|has|have|it's|will)$/i.test(but[1])) {
+  if (but && !NOT.test(card.a) && !NOT.test(but[1]) && !wordsOf(but[2]).some((w) => own.has(w)) && split(but[1]).length > 0 && !/\b(?:is|are|was|were|does|do|did|can|has|have|it's|will|so)$/i.test(but[1])) {
     const [again] = ['right', 'spelled'].filter((f) => all.some((a) => against(but[1], a, how) === f));
     if (again) return again;
   }
