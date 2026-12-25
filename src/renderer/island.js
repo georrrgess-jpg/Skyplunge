@@ -492,7 +492,7 @@ function render() {
   if (open) $('drawerIn').style.width = `${w}px`;
   size = { w, h: open ? Math.min($('drawerIn').offsetHeight, innerHeight - 100) : 0 };
   island.style.setProperty('--h', `${size.h}px`);
-  if (open) for (const id of ['caption', 'palette', 'about']) if (!$(id).hidden) fade($(id));
+  if (open) for (const id of ['caption', 'palette', 'about', 'jobList']) if (!$(id).hidden) fade($(id));
 
   bob.setState(now < happyUntil && state === 'ready' ? mood : hearing ? 'hearing' : drawing ? 'drawing' : state === 'ready' && quiet && !typing ? 'muted' : near() ? 'muted' : state === 'soon' ? 'ready' : state);
   thread.set(state === 'off' || (quiet && state === 'ready' && !hearing) ? 'none' : hearing ? 'hearing' : drawing ? 'drawing' : ['watching', 'yielding', 'soon'].includes(state) ? 'ready' : state, { width: w - 58, plan: step ? plan : null });
@@ -865,8 +865,33 @@ bobApi.on('settings', (s) => {
 });
 
 // ----------------------------------------------------------------- hands ---
+// The bar can be drawn along the top edge, away from what it covers. The window follows the pointer, see parts/bar.js.
+let from = null, drawn = false, letGo = 0;
+const drop = () => {
+  if (drawn) {
+    letGo = performance.now() + 250;
+    bobApi.send('island:drop');
+  }
+  from = null;
+  island.classList.toggle('drawn', (drawn = false));
+};
+$('bar').onpointerdown = (e) => {
+  const on = e.target.closest?.('button:not(#face), input, textarea');
+  from = e.button === 0 && !on ? { x: e.screenX, id: e.pointerId } : null;
+};
+$('bar').onpointermove = (e) => {
+  if (!from || drawn || Math.abs(e.screenX - from.x) < 6) return;
+  island.classList.toggle('drawn', (drawn = true));
+  $('bar').setPointerCapture?.(from.id);
+  bobApi.send('island:grab');
+};
+$('bar').onpointerup = $('bar').onpointercancel = $('bar').onlostpointercapture = drop;
+$('bar').ondblclick = (e) => {
+  if (state !== 'off' && !e.target.closest?.('button')) bobApi.send('island:middle');
+};
 // At rest that is anywhere: above him, at the very edge of the screen, is where a hurried hand ends up.
 document.onclick = (e) => {
+  if (performance.now() < letGo) return; // this was the end of a drag
   if (state === 'off' || (dozing() && !e.target.closest('button:not(#face), input, #drawerIn'))) bobApi.send('island:face');
   else if ($('face').contains(e.target)) bob.poke();
 };

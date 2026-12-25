@@ -44,24 +44,25 @@ class TextCard {
 
   /** Closed while it was still being written: then the rest of that text does not bring it up again. */
   shutIt() {
-    const writing = this.shown && !!this.now?.busy;
+    const writing = this.shown && this.now?.busy && this.now;
     this.hide();
-    this.shut = writing;
+    this.shut = writing || null;
   }
 
   /** @param about { title, text, busy: it is still being written, replace: whether it can be put in the place of the old, note } */
   show(about) {
-    if (this.shut) {
-      this.shut = !!about.busy;
+    if (this.shut?.title === about.title) {
+      if (!about.busy) this.shut = null;
       return;
     }
+    this.shut = null;
+    clearTimeout(this.leaving);
     this.now = about;
     const fresh = !this.shown;
     this.shown = true;
     this.at = about.at || this.at;
     this.create();
     if (!this.ready) return;
-    clearTimeout(this.leaving);
     if (fresh || !this.spot) this.place();
     this.send('show', { ...about, up: this.up });
     if (this.timer) return;
@@ -92,7 +93,7 @@ class TextCard {
   }
 
   hide() {
-    this.shut = false;
+    this.shut = null;
     if (!this.shown) return;
     this.drag = null;
     this.shown = this.over = false;

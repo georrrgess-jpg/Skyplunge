@@ -290,6 +290,9 @@ test('a card that is closed while it is being written stays closed, and the next
   assert.ok(!card.shown);
   card.show({ title: 'In short', text: 'A', busy: true });
   assert.ok(card.shown);
+  heard['text:close']();
+  card.show({ title: 'In French', text: 'Ch', busy: true });
+  assert.ok(card.shown, 'another text is not the one that was closed');
   card.hide();
   card.close();
   const low = new TextCard(card.ctx, {}, { kept: 2 });

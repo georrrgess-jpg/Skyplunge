@@ -30,6 +30,7 @@ const { appOf, IDEAS } = require('./guides');
 const { loadParts } = require('./parts');
 const { makeHome } = require('./home');
 const { trayTip, trayMenu } = require('./tray');
+const { barBounds } = require('./bar-place');
 
 const ROOT = path.join(__dirname, '..', '..');
 const ISLAND = { width: 620, height: 560 };
@@ -124,10 +125,7 @@ function createOverlay() {
 const overlayBounds = (d) => ({ x: d.bounds.x, y: d.bounds.y, width: d.bounds.width, height: d.bounds.height - 1 });
 
 function placeIsland() {
-  const { bounds } = eyes.current();
-  // Never wider or taller than the screen, however small it is or however large its scale.
-  const width = Math.min(ISLAND.width, bounds.width), height = Math.min(ISLAND.height, bounds.height);
-  island.setBounds({ x: Math.round(bounds.x + (bounds.width - width) / 2), y: bounds.y, width, height });
+  if (!parts.bar?.moving()) island.setBounds(barBounds(eyes.current().bounds, ISLAND, settings.get('barAt')));
 }
 
 function placeAll() {
@@ -153,7 +151,7 @@ function trackPointer() {
   const on = x >= islandRect.x && x <= islandRect.x + islandRect.width && y >= islandRect.y && y <= islandRect.y + islandRect.height;
   // If Bob put the pointer there, it isn't you reaching for his bar.
   const mine = input.bobMovedLast && !agent.approval;
-  const next = on && !mine;
+  const next = (on && !mine) || !!parts.bar?.moving();
   if (next !== hovering) {
     hovering = next;
     island.setIgnoreMouseEvents(!next);
@@ -162,7 +160,7 @@ function trackPointer() {
   }
   if (talk.active) {
     const d = eyes.current().bounds;
-    send(island, 'look', { x: ((p.x - (d.x + d.width / 2)) / d.width) * 2.4, y: ((p.y - d.y) / d.height) * 1.5 - 0.15 });
+    send(island, 'look', { x: ((p.x - (b.x + b.width / 2)) / d.width) * 2.4, y: ((p.y - d.y) / d.height) * 1.5 - 0.15 });
   }
 }
 
@@ -568,7 +566,7 @@ app.whenReady().then(async () => {
   parts = loadParts({
     home,
     openLink, app, screen, clipboard, ClipboardItem, shell, settings, input, eyes, apps, uia, agent, talk, speaker, socket, files, clip,
-    ROOT, isWin, FLOATING, makeWindow, send, toDip, wake, rest, mic: updateMic,
+    ROOT, isWin, FLOATING, makeWindow, send, toDip, wake, rest, mic: updateMic, placeBar: placeIsland,
     windows: () => ({ island, overlay, capture, settingsWindow: home.window(), home: home.window() }),
     listen: (win, channel, fn) => ipcMain.on(channel, (e, data) => win() && !win().isDestroyed() && e.sender === win().webContents && fn(data)),
     onSettings: (fn) => settingsHeard.push(fn),

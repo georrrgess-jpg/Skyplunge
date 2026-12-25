@@ -29,6 +29,14 @@ class El {
   setAttribute(k, v) { this[k] = v; }
   removeAttribute(k) { delete this[k]; }
   contains(el) { return !!el && (el === this || this.contains(el.parent)); }
+  /** For lists of tags, each with an id that is left out: 'button:not(#face), input'. */
+  closest(list) {
+    const fits = list.split(', ').some((one) => {
+      const [, tag, not] = /^(\w*)(?::not\(#(\w+)\))?/.exec(one);
+      return tag && tag === this.tag && this.id !== not;
+    });
+    return fits ? this : this.parent?.closest?.(list) || null;
+  }
   get shown() { return !this.hidden && !this.classList.contains('gone') && (!this.parent || this.parent.shown); }
   get offsetParent() { return this === doc.body || !this.shown ? null : doc.body; }
   focus() { if (this.shown && KEYED.has(this.tag)) doc.at = this; }
@@ -95,6 +103,7 @@ async function open(t) {
     const e = { target: el, detail, preventDefault() {} };
     el.onclick?.(e);
     if (el.type === 'submit') byId.composer.onsubmit(e);
+    doc.onclick?.(e);
   };
   let pressed = null;
   const down = (key, { repeat = false, ctrlKey = false } = {}) => {

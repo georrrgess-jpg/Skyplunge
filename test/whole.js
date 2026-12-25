@@ -31,7 +31,7 @@ async function whole(t, options) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bob-tasks-'));
   const heard = new Map(), sent = [], quit = [], made = [];
   const win = new Proxy({ isDestroyed: () => false, isVisible: () => true, getBounds: () => big.bounds, webContents: { focus() {}, on() {} } }, { get: (o, k) => (k in o ? o[k] : k === 'then' ? undefined : () => {}) });
-  const settings = Object.assign(r.agent.settings, { view: () => ({ accent: 'blue' }) });
+  const settings = Object.assign(r.agent.settings, { view: () => ({ accent: 'blue' }), set() {} });
   const ctx = {
     app: { getPath: () => dir, isPackaged: false }, ROOT: dir, FLOATING: {},
     screen: Object.assign(new EventEmitter(), { getAllDisplays: () => [big], getCursorScreenPoint: () => ({ x: 5, y: 900 }) }),
