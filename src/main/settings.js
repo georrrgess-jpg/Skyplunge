@@ -42,6 +42,10 @@ const DEFAULTS = {
   instructions: '',
   memory: true, // Bob keeps what he learns about the user, on this PC
   fileSearch: true, // the words in the user's documents are kept in an index, on this PC
+  rewind: false, // what was on the screen is kept as words, on this PC, so that it can be found again; see rewind/
+  rewindDays: 30, // and for how long
+  rewindSkip: '', // programs and sites that are left out, separated by commas
+  studyRemind: true, // he says so once a day when study cards are due
   wakeWord: false, // he listens for “Hey Bob” while he rests, on this PC
   wakeEase: 'balanced', // strict | balanced | easy: how near to it has to sound
   wakeBare: false, // “Bob, open Chrome” wakes him too, without a “hey”

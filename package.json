@@ -1,7 +1,7 @@
 {
   "name": "bob",
   "productName": "Bob",
-  "version": "3.7.0",
+  "version": "3.8.0",
   "description": "Bob: a fast, friendly voice assistant that sees your screen and works your computer.",
   "main": "src/main/main.js",
   "author": "Skyplunge",
