@@ -68,7 +68,11 @@ function filesOf(steps, there = fs.existsSync) {
 
 const documentsOf = (steps) => [...new Map(steps.filter((s) => s.op === 'office' && !s.failed && !s.undone).map((s) => [s.doc || s.title, { name: s.title, app: s.app, file: /^(?:[a-z]:\\|\\\\|\/)/i.test(s.doc || '') ? s.doc : '' }])).values()];
 
-const SOURCES = /^#+\s*(?:sources?|references|links|where (?:this|it) (?:is|comes) from)\b[^a-z]*$/i;
+// The heading may also be written bold or as a plain word with a colon, without '#'.
+const SOURCES = /^(?:#+\s*(?:sources?|references|links|where (?:this|it) (?:is|comes) from)\b[^a-z]*|\*\*sources?:?\*\*:?|sources?:)$/i;
+// A line that is only an address counts as a source too, with the host as its title.
+const BARE = /^(?:\d+[.)])?\W*(https?:\/\/[^\s<>]+?)[>.,;)]*$/;
+const host = (url) => url.replace(/^https?:\/\/(?:www\.)?/, '').split(/[/:?#]/)[0];
 /** The list of sources at the end of a report, taken out of its text and put together with those that are known. @returns { text, sources } */
 function apart(text, known = []) {
   const lines = String(text || '').split('\n'), from = lines.findIndex((l) => SOURCES.test(l.trim())), all = new Map(known.map((s) => [s.url, { ...s }]));
@@ -76,9 +80,9 @@ function apart(text, known = []) {
   if (from >= 0) {
     let to = from + 1;
     while (to < lines.length && !/^#/.test(lines[to].trim())) to++;
-    const own = lines.slice(from + 1, to).filter((l) => l.trim()), read = own.map((l) => ({ m: /\[([^\]]*)\]\((https?:[^)\s]+)\)/.exec(l), date: /\b((?:(?:\d{1,2} )?(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.? (?:\d{1,2}, )?)?(?:19|20)\d\d(?:-\d\d(?:-\d\d)?)?)\b(?![^([]*\]\()/i.exec(l.replace(/\[[^\]]*\]\([^)]*\)/g, ''))?.[1] || '' }));
+    const own = lines.slice(from + 1, to).filter((l) => l.trim()), read = own.map((l) => ({ m: /\[([^\]]*)\]\((https?:[^)\s]+)\)/.exec(l) || (BARE.test(l.trim()) ? [l, '', BARE.exec(l.trim())[1]] : null), date: /\b((?:(?:\d{1,2} )?(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.? (?:\d{1,2}, )?)?(?:19|20)\d\d(?:-\d\d(?:-\d\d)?)?)\b(?![^([]*\]\()/i.exec(l.replace(/\[[^\]]*\]\([^)]*\)|https?:\/\/\S+/g, ''))?.[1] || '' }));
     if (own.length && read.every((r) => r.m)) {
-      for (const { m, date } of read) all.set(m[2], { title: m[1], ...all.get(m[2]), ...(m[1] && !/^https?:/.test(m[1]) ? { title: m[1] } : {}), url: m[2], ...(date ? { date } : {}) });
+      for (const { m, date } of read) all.set(m[2], { title: m[1] || host(m[2]), ...all.get(m[2]), ...(m[1] && !/^https?:/.test(m[1]) ? { title: m[1] } : {}), url: m[2], ...(date ? { date } : {}) });
       rest = [...lines.slice(0, from), ...lines.slice(to)].join('\n').trim();
     }
   }
