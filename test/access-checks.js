@@ -98,6 +98,13 @@ async function faint(page, reader, words, least = 4.5) {
   });
 }
 
+/** Colours that are still on their way from one look to the other say nothing; what goes round for ever is not waited for. */
+const settle = (page) => page.evaluate(async () => {
+  for (const end = performance.now() + 4000; performance.now() < end; await new Promise((r) => setTimeout(r, 60))) {
+    if (!document.getAnimations().some((a) => a.playState === 'running' && a.effect?.getComputedTiming().iterations !== Infinity)) return;
+  }
+});
+
 /** Tab from the beginning to the end: what is never reached, and where one can't see that one is there. */
 async function walk(page, most = 260) {
   await page.evaluate(() => {
@@ -129,4 +136,4 @@ async function walk(page, most = 260) {
   });
 }
 
-module.exports = { playwright, serve, nameless, look, faint, walk, ratio };
+module.exports = { playwright, serve, nameless, look, faint, settle, walk, ratio };

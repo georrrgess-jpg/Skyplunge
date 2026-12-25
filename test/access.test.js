@@ -5,7 +5,7 @@
 // the whole PC (npm install -g playwright) and it is found; without it these tests say so and are left out.
 const test = require('node:test');
 const assert = require('node:assert');
-const { playwright, serve, nameless, look, faint, walk } = require('./access-checks');
+const { playwright, serve, nameless, look, faint, settle, walk } = require('./access-checks');
 const { EASE, easeOf } = require('../src/main/ease');
 
 const tool = playwright(), WITHOUT = tool ? false : 'Playwright is not installed: npm install -g playwright';
@@ -55,6 +55,7 @@ async function open({ page = '', file = 'home', tells = [], look: how = 'dark', 
   await p.evaluate((e) => window.tell('ease', e), easeOf(set, {}, { zoomed: file === 'home' }));
   for (const [channel, data] of tells) await p.evaluate(([c, d]) => window.tell(c, d), [channel, data]);
   await p.waitForTimeout(file === 'home' ? 700 : 500);
+  await settle(p);
   return Object.assign(p, { errors });
 }
 const none = (list, what) => assert.deepStrictEqual([...new Set(list)], [], what);
