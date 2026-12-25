@@ -9,6 +9,7 @@ const { Thrift, LUNA, oneStep, leans } = require('./thrift');
 const { Pace, partsOf } = require('./pace');
 const { changes, cuts, enough, imageTokens, readOff } = require('./sight');
 const { Aborted, sleep } = require('./input');
+const { loading } = require('./loading');
 const { siteFor } = require('./local');
 const { toUrl, isBrowser, findWindow, pickTab, fits, ofSite } = require('./apps');
 const { appOf, pageTitle, demanding, advice } = require('./guides');
@@ -69,12 +70,12 @@ const A_CLOCK = 60; // so few dots may be the clock beside the taskbar, or a bad
 /** Whether something has moved between two small pictures of the screen; so little that it may be a clock counts only inside `area`. */
 function moved(a, b, { bounds } = {}, area = null) {
   const share = difference(a, b);
-  if (share < SAME || !area || !bounds?.w || share * a.length >= A_CLOCK) return share >= SAME;
+  if (share < SAME || !area || !bounds?.width || share * a.length >= A_CLOCK) return share >= SAME;
   const cols = 384, rows = a.length / cols; // whatever the shape of the screen, see look() in capture.js
   let n = 0;
   for (let i = 0; i < a.length; i++) {
     if (Math.abs(a[i] - b[i]) <= 9) continue;
-    const x = bounds.x + (((i % cols) + 0.5) * bounds.w) / cols, y = bounds.y + ((Math.floor(i / cols) + 0.5) * bounds.h) / rows;
+    const x = bounds.x + (((i % cols) + 0.5) * bounds.width) / cols, y = bounds.y + ((Math.floor(i / cols) + 0.5) * bounds.height) / rows;
     if (x >= area.x && y >= area.y && x < area.x + area.w && y < area.y + area.h) n++;
   }
   return n / a.length >= SAME;
@@ -428,7 +429,11 @@ class Agent extends EventEmitter {
     this.input.on('user', () => {
       if (this.running && !this.watching && !this.approval) this.emit('state', 'yielding');
     });
-    this.input.on('click', (at) => this.screen.mark?.(at)); // the pointer took a while to get there
+    this.spots = []; // where he clicked last, and before that
+    this.input.on('click', (at) => {
+      this.screen.mark?.(at); // the pointer took a while to get there
+      this.spots = [at, ...this.spots.slice(0, 1)];
+    });
   }
 
   /** Drops server-side context. `history` still carries the gist forward. */
@@ -708,6 +713,7 @@ class Agent extends EventEmitter {
     if (batch.awaits && !batch.proof && !batch.opened && this.screen.look && !over()) {
       late = !(await this.stirs(batch, over, 0, { calm: true })); // a film beside it is no answer
       if (late && !(await this.stirs(batch, over, EFFECT_MS, { calm: true }))) return;
+      if (!over() && (await this.fetches(batch, over))) late = true;
     }
     // One that stood there before, such as "report.pdf", is really called that.
     const coming = () => {
@@ -722,6 +728,13 @@ class Agent extends EventEmitter {
       await Promise.race([titled, this.settle({ quiet: BARE_MS, idle: BARE_MS, max: PAGE_MS }, signal), batch.nextWaits(/^\s*(?:expect|until|done|say|open)\b/i)]);
     }
     if (late && !over()) await this.settle({ quiet: 110, max: 1100, ready: true }, signal);
+  }
+
+  /** Waits as long as a browser fetches the page that he went to. @returns whether it did */
+  async fetches({ shot }, over) {
+    const w = this.front(), area = w && isBrowser(w) && this.input.area?.(w.id), was = shot.plain;
+    if (!area || !was || !shot.bounds?.width) return false;
+    return loading({ was, area, over, bounds: shot.bounds, scale: this.input.windowInfo?.(w.id)?.scale || 1, spots: this.spots, look: () => this.glimpse({ calm: true }).catch(() => null) });
   }
 
   /** Whether anything has moved since the model's picture was taken. Nothing to compare with counts as yes. @param within so many ms after the last click */

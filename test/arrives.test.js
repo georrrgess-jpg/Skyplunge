@@ -13,7 +13,7 @@ function browser(t, title = 'Orders - Google Chrome') {
   const look = () => new Uint8Array(DOTS).fill(shade);
   const seen = [];
   Object.assign(b.screen, {
-    grab: async () => (seen.push(shade), { w: 1000, h: 500, screens: 1, index: 1, displayId: 1, bounds: { x: 0, y: 0, w: 1000, h: 500, width: 1000, height: 500 }, dataUrl: 'data:', look: look(), plain: look() }),
+    grab: async () => (seen.push(shade), { w: 1000, h: 500, screens: 1, index: 1, displayId: 1, bounds: { x: 0, y: 0, width: 1000, height: 500 }, dataUrl: 'data:', look: look(), plain: look() }),
     look: async () => look(),
     settle: async () => void (await sleep(5)),
     part: async () => 'data:',
@@ -105,5 +105,26 @@ test('a film beside a slow page is no answer to the click', async (t) => {
   b.screen.look = async ({ calm } = {}) => (calm ? look() : (await look()).fill(n++, 0, 9000));
   pressed(b, () => b.show(30), 500);
   await b.took('press Next\n');
+  assert.equal(b.seen.at(-1), 30, 'the model gets the new page');
+});
+
+test('a link that lights up under the pointer is not the page that it leads to', async (t) => {
+  const b = browser(t), dot = (x, y) => Math.floor((y / 500) * 216) * 384 + Math.floor((x / 1000) * 384);
+  let at = 0, turn = 0;
+  const light = (a) => {
+    if (at && Date.now() - at < 700) a.fill(180, dot(480, 250), dot(520, 250)), a.fill(60 + 40 * (turn++ % 4), dot(20, 10), dot(30, 10));
+    return a;
+  };
+  const { look } = b.screen, { click } = b.input;
+  b.screen.look = async () => light(await look());
+  b.uia.buttons.Orders = { x: 490, y: 245, w: 20, h: 10, type: 50005 };
+  b.input.click = async (x, y, how) => {
+    b.input.emit('click', { x: 500, y: 250 });
+    at = Date.now();
+    setTimeout(() => b.show(30), 700);
+    return click(x, y, how);
+  };
+  await b.took('press Orders\n');
+  assert.equal(b.requests.length, 2);
   assert.equal(b.seen.at(-1), 30, 'the model gets the new page');
 });
