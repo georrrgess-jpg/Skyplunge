@@ -87,12 +87,13 @@ test('his features open under any of their names, and what is wanted of them is 
   const opens = async (text) => (b.opened.splice(0), await say(text), b.opened.at(-1));
   for (const [text, page] of [
     ['bring up your study guide feature', 'guides'], ['Open your study guide feature.', 'guides'], ['open the study guide tool', 'guides'], ['can you pull up the study guides', 'guides'], ['i want to use the study guide thing you built', 'guides'], ['use your study guide feature', 'guides'],
-    ['where is the study guide feature', 'guides'], ['launch the cheat sheet maker', 'guides'], ['open the worksheet maker', 'sheets'], ['show me your practice assignments feature', 'sheets'], ['open study mode', 'study'], ['go to the study section', 'study'], ['open the study tab', 'study'],
+    ['where is the study guide feature', 'guides'], ['launch the cheat sheet maker', 'guides'], ['open the worksheet maker', 'sheets'], ['show me your practice assignments feature', 'sheets'], ['open study mode', 'study'], ['go to the study section', 'study'], ['open your study tab', 'study'], ['where do i find your study guide feature', 'guides'], ['i wanna see your study guides', 'guides'], ['i\'d like to try out your study guide feature', 'guides'], ['bring up that study guide feature of yours', 'guides'],
     ['bring up the flashcard tool', 'study'], ['open your tutorial maker', 'tutorials'], ['bring up the workshop', 'crew'], ['open your rules page', 'rules'], ['open your widgets', 'widgets'], ['open your memory page', 'memory'],
   ]) assert.equal(await opens(text), page, text);
   assert.equal((await say('Open your study guide feature and make one on photosynthesis')).who, 'study-guides');
   assert.equal((await say('Use your worksheet tool to make one about fractions')).who, 'sheets');
-  for (const text of ['open the history page', 'open the settings app', 'open the study document', 'open teams', 'open file explorer', 'use the drawing tool in paint', 'open my files', 'go to the news page', 'use the fill tool', 'open the rules document']) assert.notEqual((await say(text)).who, 'features', text);
+  for (const text of ['open the history page', 'open the settings app', 'open the study document', 'open teams', 'open file explorer', 'use the drawing tool in paint', 'open my files', 'go to the news page', 'use the fill tool', 'open the rules document', 'go to the news section', 'go to the privacy section', 'go to the home section', 'use the drawing tool', 'use the browser tool', 'go to the worksheet tab', 'find my worksheet', 'where is my cheat sheet', 'where is the worksheet', 'find the practice problems', 'open my problem set',
+    'how do i study', 'i need to study', 'can i study', 'how do i rewind', 'i want to rewind', 'give me your explanation', 'show me your drawing', 'start study mode on my phone', 'use your skills to fix my essay', 'use your browser to find flights to paris']) assert.notEqual((await say(text)).who, 'features', text);
 });
 
 test('the model can move, size and find them, and open his pages', async (t) => {
@@ -128,6 +129,8 @@ test('the explanation, the hologram, the task list and his own window move as we
   stub('canvas');
   assert.equal((await say('move the explanation to the top left of monitor 2 and make it bigger')).said, 'Moved to the top left of the right monitor and made bigger.');
   assert.deepEqual(did.splice(0), [['canvas', 'bigger'], ['canvas', 'top', 'left', 2]]);
+  await say('make the explanation normal size');
+  assert.deepEqual(did.splice(0), [['canvas', 'usual']]);
   stub('holo');
   await say('move the hologram to monitor 2');
   await say('make the hologram smaller');
@@ -151,7 +154,35 @@ test('the explanation, the hologram, the task list and his own window move as we
   assert.deepEqual([bounds.width, bounds.height], [1200, 840]);
   await say('move the study guide to the left');
   assert.equal(bounds.x, 1920);
+  let big = false;
+  ctx.home.window = () => ({ getBounds: () => bounds, setBounds: (r) => (bounds = r), isVisible: () => true, isMinimized: () => false, isMaximized: () => big, maximize: () => (big = true), unmaximize: () => (big = false) });
+  await say('move your window to the middle and make it huge');
+  assert.equal(big, true, 'and it stays so');
   ctx.home.window = before;
+});
+
+test('what is said of all of them is done to all, and names that programs have as well are left to those', async (t) => {
+  const { say, deck, add } = await desk(t), w = deck(), note = add('note', 'Ideas', { text: 'x' });
+  await say('make the flashcards bigger');
+  await say('move all my widgets to the left');
+  assert.deepEqual([w, note].map((x) => /left$/.test(x.place?.corner || '')), [true, true]);
+  await say('make all my widgets bigger');
+  assert.notEqual(note.look.size, 'm');
+  add('weather', 'Weather'), add('progress', 'Reading', { value: 4 }), add('clock', 'World clock', { zones: [] });
+  for (const text of ['move the weather app to the left', 'move the weather window to the left', 'move the weather tab to the right', 'put the weather channel on the left', 'make the weather map bigger', 'make the progress photo bigger', 'move the progress report to the right', 'move the clock app to the left', 'move the timer app to the left',
+    'move my practice test to the left', 'put my worksheet on the left', 'move the worksheet to monitor 2']) assert.notEqual((await say(text)).who, 'placing', text);
+});
+
+test('other ways to say it', async (t) => {
+  const { say, deck } = await desk(t), w = deck();
+  for (const [text, want] of [
+    ['move the flashcards to the center instead', 'middle middle, m'], ['move the flashcards to the top left of the screen so I can read them', 'top left, m'], ['double the size of the flashcards', 'top left, xl'], ['make the flashcards normal size', 'top left, m'],
+    ['increase the flashcards size', 'top left, l'], ['can the flashcards be bigger', 'top left, xl'], ['put the flashcards front and center', 'middle middle, xl'], ['make the flashcards small', 'middle middle, s'], ['make the flashcards full screen', 'middle middle, xl'],
+  ]) {
+    await say(text);
+    assert.equal(at(w), want, text);
+  }
+  for (const [text, by] of [['move the flashcards down a little', [0, 1]], ['move the flashcards a bit to the left', [-1, 0]], ['nudge it slightly up', [0, -1]], ['move the flashcards a little higher', [0, -1]], ['move it over to the right a bit', [1, 0]]]) assert.deepEqual(understand(text)?.to.by, by, text);
 });
 
 test('only whole sentences count', () => {

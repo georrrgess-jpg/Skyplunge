@@ -148,7 +148,7 @@ function tick() {
 const SAYS = { running: 'Now', waiting: 'Next', background: 'Under way', done: 'Done', failed: 'Didn’t work' };
 const KIND = { web: 'globe', think: 'page', hands: 'hand' }; // anything else goes on in windows behind the others
 const RANK = { running: 0, background: 1, waiting: 2, failed: 3, done: 4 };
-const dropped = new Set(); // taken off by hand, until it is no longer told of
+const dropped = new Map(); // taken off by hand, until it is no longer told of
 const ends = { ids: new Set(), last: null }; // the jobs that have ended, and the one of them that did so last
 function noteEnds() {
   const now = new Set(jobs.filter((j) => j.state === 'done' || j.state === 'failed').map((j) => j.id)), news = [...now].filter((id) => !ends.ids.has(id));
@@ -183,7 +183,7 @@ function renderJobs() {
     x.setAttribute('aria-label', `${over ? 'Remove' : 'Drop'} “${j.title}”`);
     x.onclick = () => {
       // It is gone at once, whatever becomes of it elsewhere.
-      dropped.add(j.id);
+      dropped.set(j.id, performance.now());
       jobs = jobs.filter((i) => i.id !== j.id);
       bobApi.send('island:dropjob', j.id);
       renderJobs();
@@ -938,7 +938,7 @@ bobApi.on('plan', (p) => {
 bobApi.on('jobs', ({ items = [] } = {}) => {
   const was = jobs.map((j) => j.id);
   jobs = items.filter((j) => !dropped.has(j.id));
-  for (const id of dropped) if (!items.some((j) => j.id === id)) dropped.delete(id);
+  for (const [id, at] of dropped) if (performance.now() - at > 15e3 && !items.some((j) => j.id === id)) dropped.delete(id); // one that is being stopped may be told of once more
   noteEnds();
   renderJobs(); // also when there is none left, or the last one would stay on the bar for good
   // A job that joins the queue is shown for a moment, so that you know he heard you.

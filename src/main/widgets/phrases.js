@@ -70,7 +70,7 @@ const KIND_WORDS = [
   ['clips', /\b(?:clipboard(?: (?:shelf|history))?|copied things)\b/], ['convert', /\b(?:(?:unit|currency) )?converter\b/], ['month', /\b(?:month )?calendar\b/], ['pc', /\b(?:pc|computer|system) (?:status|monitor|widget|card)\b/],
 ];
 /** Kinds that nobody has in a program of theirs by the same word, so the only one up is meant even with a word that is not in its title. */
-const PLAIN = new Set(['timer', 'cards', 'stopwatch', 'focus', 'countdown', 'counter', 'weather', 'clock', 'convert', 'progress']);
+const PLAIN = new Set(['timer', 'cards', 'stopwatch', 'focus', 'countdown']), FOREIGN = /\b(?:apps?|applications?|programs?|windows?|tabs?|pages?|(?:web)?sites?|channels?|maps?|photos?|pictures?|images?|reports?|files?|folders?|documents?|videos?|icons?|spreadsheets?|slides?|emails?)\b/;
 const kindIn = (s) => KIND_WORDS.find(([, re]) => re.test(s))?.[0] || '';
 
 /**
@@ -103,8 +103,9 @@ function named(said, c) {
   const r = strip(said.toLowerCase()), one = refer(said, c);
   if (one?.length === 1) return one;
   const kind = kindIn(r);
-  if (!kind) return [];
-  const all = c.shown.filter((w) => w.kind === kind), want = tokens(r.replace(KIND_WORDS.find(([k]) => k === kind)[1], ' ').replace(/\b(?:about|on|with|called|named|for)\b/g, ' '));
+  if (!kind || FOREIGN.test(r)) return [];
+  const all = c.shown.filter((w) => w.kind === kind), want = tokens(r.replace(KIND_WORDS.find(([k]) => k === kind)[1], ' ').replace(/\b(?:about|on|with|called|named|for|widget|card|bar|little|big|small)\b/g, ' '));
+  if (!want.length) return all.map((w) => w.id);
   const hits = all.filter((w) => want.every((t) => tokens(w.title).includes(t)));
   return (hits.length ? hits : all.length === 1 && PLAIN.has(kind) ? all : []).map((w) => w.id);
 }

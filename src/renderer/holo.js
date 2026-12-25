@@ -454,7 +454,7 @@ function act(m) {
     case 'turn': want.turn = !!value; want.frozen = false; push = 0; break;
     case 'freeze': want.frozen = !!value; push = 0; break;
     case 'speed': want.speed = clamp(want.speed * value, 0.1, 12); want.frozen = false; break;
-    case 'zoom': want.zoom = clamp(want.zoom * value, 0.5, 3.2); break;
+    case 'zoom': want.zoom = value === 0 ? 1 : clamp(want.zoom * value, 0.5, 3.2); break;
     case 'around': yawTo = now.yaw + (value * Math.PI) / 180; break;
     case 'view': want.pitch = { top: 1.45, below: -0.55, side: 0.02, front: 0.12 }[value] ?? (model.tilt ?? 0.2); if (value === 'front') yawTo = Math.round(now.yaw / TAU) * TAU; break;
     case 'names': want.names = !!value; break;

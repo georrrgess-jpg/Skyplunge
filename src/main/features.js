@@ -30,10 +30,10 @@ const FEATURES = [
   { key: 'drawing', name: 'drawing', may: W('drawings?|diagrams?|mind ?maps?|charts?'), says: 'What should I draw? Say for example “draw a mind map of my project”.' },
 ];
 
-const KIND = '(?:features?|functions?|functionality|tools?|modes?|sections?|pages?|parts?|areas?|screens?|panels?|menus?|windows?|makers?|builders?|generators?|creators?|things?|stuff|apps?|options?|coach|helper|hub|centers?|tabs?|capabilit(?:y|ies)|abilit(?:y|ies)|systems?)';
-const OPEN = "(?:open(?: up)?|show(?: me)?|bring(?: me)?(?: up)?|pull(?: me)?(?: up)?|launch|start(?: up)?|begin|use|go (?:in)?to|take me(?: in)?to|load(?: up)?|switch(?: over)? to|get(?: me)?(?: up)?|give me|display|access|run|view|see|find|activate|enter|turn on|enable|where(?:'s| is| are| can i find)|(?:i(?:'d like| want| need| would like)(?: to| you to)?|let me|let's|can i|could i|may i|how do i)(?: (?:open(?: up)?|see|use|go to|have|access|get to|find|bring up|pull up|look at|view|try))?|try)";
+const KIND = '(?:features?|functions?|functionality|tools?|modes?|sections?|pages?|parts?|areas?|screens?|panels?|menus?|windows?|makers?|builders?|generators?|creators?|things?|stuff|apps?|options?|coach|helper|hub|centers?|capabilit(?:y|ies)|abilit(?:y|ies)|systems?)';
+const OPEN = "(?:open(?: up)?|show(?: me)?|bring(?: me)?(?: up)?|pull(?: me)?(?: up)?|launch|start(?: up)?|begin|use|go (?:in)?to|take me(?: in)?to|load(?: up)?|switch(?: over)? to|get(?: me)?(?: up)?|give me|display|access|run|view|see|find|activate|enter|turn on|enable|where(?:'s| is| are| can i find)|(?:i(?:'d like| want| wanna| need| would like)(?: to| you to)?|let me|let's|can i|could i|may i|(?:how|where) (?:do|can) i)(?: (?:open(?: up)?|see|use|go to|have|access|get to|find|bring up|pull up|look at|view|try(?: out)?|check out))|(?:i(?:'d like| want| need| would like))(?= (?:your|the|that) )|try(?: out)?|check out)";
 const TAIL = "(?: (?:up|again|for me|please|now|real quick|on (?:my|the) screen|(?:that|which) (?:you|i|we)(?:'ve| have)? .{2,30}|you(?:'ve)? (?:have|got|made|built)|(?:here|there)))*";
-const ASK = new RegExp(`^(?:${OPEN} )?((?:up |the |my |a |an |some |all |of |in )*)((?:your|bob's|bobs|its|you're|you are) (?:own |built[- ]in )?)?(.+?)$`, 'i');
+const ASK = new RegExp(`^(?:${OPEN} )?((?:up |the |my |that |this |a |an |some |all |of |in )*)((?:your|bob's|bobs|its|you're|you are) (?:own |built[- ]in )?)?(.+?)$`, 'i');
 const POLITE = /^(?:(?:hey|hi|ok|okay|so|um+|uh+|and|now|then|bob|please|just|(?:can|could|would|will) you(?: please)?|i(?:'d like| want| need) you to|go ahead and)\b[\s,]*)+/i;
 const tidy = (s) => String(s || '').replace(/[‘’]/g, "'").replace(/[“”"]/g, '').replace(/[.!?\s]+$/, '').replace(/\s+/g, ' ').trim().replace(POLITE, '').replace(/[\s,]+(?:please|bob|thanks|thank you|for me)$/i, '');
 
@@ -51,11 +51,14 @@ function understand(raw) {
   const read = (said) => {
     const m = ASK.exec(said);
     if (!m) return null;
-    const own = !!m[2] || /\b(?:of|in) bob$/i.test(m[3]), name = m[3].replace(/ (?:of|in|inside) bob$/i, '').replace(/^bob /i, '');
-    const kind = new RegExp(`^(.+?)((?: ${KIND})+)$`, 'i').exec(name);
+    const own = !!m[2] || /\b(?:(?:of|in) bob|of yours)$/i.test(m[3]), name = m[3].replace(/ (?:(?:of|in|inside) bob|of yours)$/i, '').replace(/^bob /i, '');
+    const kind = new RegExp(`^(.+?)((?: ${own ? `(?:${KIND}|tabs?)` : KIND})+)$`, 'i').exec(name); // "the study tab" may be one of the browser
     // "The settings page" and "the history tab" may be those of a website; "study mode" is not.
-    const plain = kind && called(kind[1], own || /feature|function|tool|mode|maker|builder|generator|creator|coach|hub|capabilit|abilit|section/i.test(kind[2]) || (/^(?:study|tutorials?|widgets?)$/i.test(kind[1])));
+    const plain = kind && called(kind[1], own || /feature|maker|builder|generator|creator|coach|hub|capabilit|abilit/i.test(kind[2]) || (/^(?:study|tutorials?|widgets?)$/i.test(kind[1])));
     const feature = called(name, own) || plain;
+    // Theirs: "find my worksheet", "where is the cheat sheet", "open my problem set", "the worksheet". What has no page is only asked for as a feature.
+    if (feature && !own && !kind && (/^(?:find|where|see|view|access)\b/i.test(said) || /\bmy /i.test(m[1]) || (feature.key === 'sheets' && !/s$/i.test(name)))) return null;
+    if (feature && !feature.page && !kind) return null;
     return feature && (opened || own || plain) ? { feature, own, kind: !!kind, sure: own || !!feature.sure?.test(name) || !!feature.sure?.test(kind?.[1] || '') } : null;
   };
   const whole = read(words) || read(text);
@@ -64,8 +67,10 @@ function understand(raw) {
   for (const m of text.matchAll(/,? (and(?: then)?|then|so (?:that )?you can|to) (?=\w)|,? (on|about|for|covering) (?=\w)/gi)) {
     const got = read(text.slice(0, m.index)), after = text.slice(m.index + m[0].length).trim();
     if (!got || !(got.kind || got.own)) continue; // "the study guide on cells" is one of theirs, which others open
+    if (/^(?:my|the|your|this|that) (?:phone|computer|pc|laptop|tablet|ipad|screen|(?:other |second |main |left |right )?(?:monitor|screen)|web|internet|left|right)\b/i.test(after)) return null;
     if (m[2]) return got.feature.on ? { feature: got.feature, rest: got.feature.on(after), sure: got.sure } : null;
     const { make } = got.feature;
+    if (!make) return null; // "use your browser to find flights" is one job, for the model
     const rest = make ? after.replace(/^(make|create|write|build|generate|give me|start|do) (?:me )?(?:one|it|some|a new one|another(?: one)?)\b/i, `$1 ${make}`).replace(/^(help me (?:study|learn|understand|practi[cs]e))(?: for| about| on)? (?=\S)/i, () => `make ${make} about `) : after;
     return { feature: got.feature, rest, sure: got.sure };
   }

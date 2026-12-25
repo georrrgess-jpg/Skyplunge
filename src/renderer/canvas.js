@@ -446,6 +446,7 @@ bobApi.on('canvas:view', ({ how }) => {
     grown = clamp(grown * (how === 'bigger' ? 1.28 : 1 / 1.28), 0.45, 1.7);
     return fit();
   }
+  if (how === 'usual') return (grown = 1), fit();
   owned = false;
   shown = { ...shown, place: how };
   fit();

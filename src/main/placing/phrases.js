@@ -5,7 +5,7 @@
 const { monitorIn } = require('../desk/places');
 
 const POLITE = /^(?:(?:hey|hi|ok|okay|so|um+|uh+|and|now|then|actually|no|wait|bob|please|just|(?:can|could|would|will) you(?: please)?|i want you to|i'd like you to|i need you to|go ahead and)\b[\s,]*)+/i;
-const tidy = (s) => String(s || '').replace(/[‘’]/g, "'").replace(/[“”"]/g, '').replace(/[.!?\s]+$/, '').replace(/\s+/g, ' ').trim().replace(POLITE, '').replace(/[\s,]+(?:please|bob|thanks|thank you|for me|now)$/i, '');
+const tidy = (s) => String(s || '').replace(/[‘’]/g, "'").replace(/[“”"]/g, '').replace(/[.!?\s]+$/, '').replace(/\s+/g, ' ').trim().replace(POLITE, '').replace(/[\s,]+(?:please|bob|thanks|thank you|for me|now|instead)$/i, '').replace(/[\s,]+(?:so (?:that )?(?:i|we) can .{2,40}|so (?:that )?it(?:'s| is) .{2,40}|because i .{2,40})$/i, '');
 
 const V = '(top|upper|bottom|lower|middle|cent(?:er|re))', H = '(left|right|middle|cent(?:er|re))(?:[- ]hand)?';
 const END = '(?: side| corner| edge| part| area| half| portion| section)?', FAR = '(?:(?:very|far|exact|dead|absolute|true|whole) )?';
@@ -14,7 +14,7 @@ const across = (s) => (mid(s) ? 'middle' : s.toLowerCase());
 const SPOTS = [
   [new RegExp(`^${FAR}${V}[- ]?${H}${END}$`, 'i'), (m) => ({ v: up(m[1]), h: across(m[2]) })],
   [new RegExp(`^${FAR}(left|right)(?:[- ]hand)?[- ]${V}${END}$`, 'i'), (m) => ({ v: up(m[2]), h: across(m[1]) })],
-  [new RegExp(`^${FAR}(?:middle|cent(?:er|re))$`, 'i'), () => ({ v: 'middle', h: 'middle' })],
+  [new RegExp(`^${FAR}(?:middle|cent(?:er|re)|front and cent(?:er|re))$`, 'i'), () => ({ v: 'middle', h: 'middle' })],
   [new RegExp(`^${FAR}(left|right)(?:[- ]hand)?${END}$`, 'i'), (m) => ({ v: '', h: across(m[1]) })],
   [new RegExp(`^${FAR}(top|bottom)${END}$`, 'i'), (m) => ({ v: up(m[1]), h: '' })],
 ];
@@ -79,7 +79,7 @@ const MUCH = '(?:(?:a )?(?:little|bit|lot|tad|touch|little bit|tiny bit)|much|ev
 const MORE = `(?:${MUCH} )*`;
 const SIZES = [
   [`${MORE}(?:bigger|larger|wider|taller|big enough to read|easier to (?:see|read))`, 1], [`${MORE}(?:smaller|tinier|narrower|shorter)`, -1],
-  ['(?:really |very |super |extra )?(?:huge|giant|enormous|massive)|(?:really|very|super|extra) (?:big|large)|as (?:big|large) as (?:possible|you can|it gets)', 'xl'], ['big|large', 'l'], ['small|little', 's'], ['tiny|(?:really|very|super) small', 's'],
+  ['(?:really |very |super |extra )?(?:huge|giant|enormous|massive)|(?:really|very|super|extra) (?:big|large)|as (?:big|large) as (?:possible|you can|it gets)|full ?-?screen', 'xl'], ['big|large', 'l'], ['small|little', 's'], ['tiny|(?:really|very|super) small', 's'],
   ['(?:(?:the|its) )?(?:normal|usual|regular|original|default|medium)(?: sized?)?(?: again)?', 'm'],
 ];
 const sizeIn = (s) => SIZES.find(([re]) => new RegExp(`^(?:${re})$`, 'i').test(s.trim()))?.[1];
@@ -88,7 +88,17 @@ const strong = (s) => (/\b(?:much|a lot|lot|way|twice|double)\b/i.test(s) ? 2 : 
 /** One wish of the sentence. @returns { said: the words for the thing, to } | { said, size } | null */
 function wish(clause, names) {
   const s = clause.trim();
-  let m = /^(?:make|get|turn|have|set|i (?:want|need)|i'd like) (.+)$/i.exec(s);
+  let m = /^(?:can|could) ((?:the|my|your|that|this|those) .+?) (?:be|get) (.+)$/i.exec(s);
+  if (m && sizeIn(m[2]) !== undefined) return wish(`make ${m[1]} ${m[2]}`, names);
+  m = /^(increase|decrease|reduce|double) (?:the size of (.+)|(.+?)(?:'s)? size)$/i.exec(s);
+  if (m) return { said: m[2] || m[3], size: { increase: 1, double: 2 }[m[1].toLowerCase()] || -1 };
+  // "Down a little", "a bit to the left": from where it is, and not to the edge.
+  m = /^(?:move|nudge|shift|slide|push|drag|scoot|bring|put) (.+?) (?:(?:just )?(?:slightly|(?:a |just a )?(?:little|bit|tad|touch|smidge)(?: bit)?(?: (?:more|further))?) (?:to(?:wards?)? the |over to the )?(left|right|up|down|higher|lower|upwards?|downwards?)|(?:over |further )?(?:to(?:wards?)? the )?(left|right|up|down|higher|lower)(?: just)? (?:slightly|(?:a )?(?:little|bit|tad|touch|smidge)(?: bit)?(?: more)?))$/i.exec(s);
+  if (m) {
+    const way = (m[2] || m[3]).toLowerCase(), by = { left: [-1, 0], right: [1, 0], up: [0, -1], higher: [0, -1], down: [0, 1], lower: [0, 1] }[way.replace(/wards?$/, '')];
+    return { said: m[1], to: { v: '', h: '', on: null, by } };
+  }
+  m = /^(?:make|get|turn|have|set|i (?:want|need)|i'd like) (.+)$/i.exec(s);
   if (m) {
     const words = m[1].split(' ');
     for (let i = 0; i < words.length; i++) {
@@ -131,7 +141,7 @@ const NEXT = /(?:,? (?:and(?: then| also)?|then|also|but)|[,.?!;]) (?=(?:(?:and|
  * @returns { name: 'the flashcards' or '' for "it", from: where it stands or null, made: "that you made", to: { v, h, on } or null, size: 1, -1, 2, 'l' ... or null } or null
  */
 function understand(raw, { names = [] } = {}) {
-  const text = tidy(raw);
+  const text = tidy(raw).replace(/\bfront and cent(?:er|re)\b/i, 'in the middle');
   if (!text || text.length > 260) return null;
   const clauses = text.split(NEXT).map(tidy);
   // "Grab the timer and move it", "see the cards in the top right? Move them", "the cards on the left, make them bigger"

@@ -549,6 +549,14 @@ module.exports = (ctx) => {
     stand(w, here, { corner });
   }
 
+  /** A little to one side. @param by [x, y], each -1, 0 or 1 */
+  function nudge(id, [dx, dy]) {
+    const w = store.get(id), d = w && settle(w), r = d && wins.get(d.id)?.rects.find((x) => x.id === id), a = d?.workArea;
+    if (!r) return;
+    if (w.folded) return;
+    stand(w, d, { h: 'l', v: 't', x: Math.round(Math.max(4, Math.min(a.width - r.width - 4, r.x + dx * a.width * 0.08))), y: Math.round(Math.max(4, Math.min(a.height - r.height - 4, r.y + dy * a.height * 0.1))) });
+  }
+
   const byKey = (key) => store.items.find((w) => w.key === key) || null;
   return {
     put(kind, data, { key = kind, title = '', look: own } = {}) {
@@ -560,7 +568,7 @@ module.exports = (ctx) => {
     has: (key) => !!byKey(key)?.open,
     get: byKey,
     drop: (key) => byKey(key) && store.remove(byKey(key).id),
-    where, to, grow: (id, by) => store.grow(id, by),
+    where, to, nudge, grow: (id, by) => store.grow(id, by),
     takes, seen: () => [...wins.values()].filter((o) => o.up && !o.win.isDestroyed()).flatMap((o) => o.rects.map((r) => ({ ...r, x: r.x + o.win.getBounds().x, y: r.y + o.win.getBounds().y }))),
     inside: { store, skill, setups, live, wins, draw, fill, day, warm }, // for tests
   };

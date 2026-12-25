@@ -4,20 +4,25 @@
 // there and what the pointer is on, takes away what is over, and tells the model when it is about that.
 const pack = require('../packs/features');
 
-const HUD = "(?:hud|bar|top bar|island|overlay|display|status bar|pill|interface|ui|head-?up display)";
-const ITS = `(?: (?:that(?:'s| is)|which is|still|stuck|showing|sitting|left))*(?: (?:in|on|from|off|out of|at|under|inside)(?: the top of)? (?:your|bob's|the|my) (?:screen's )?(?:${HUD}|list))`;
+// Only what can be nobody else's: "the status bar" and "my list" belong to programs and to the to-do list.
+const HUD = "(?:(?:your|bob's) (?:own )?(?:hud|bar|top bar|island|overlay|display|status bar|pill|interface|ui)|(?:the |my )?(?:hud|head-?up display)|the overlay)";
+const ITS = `(?: (?:that(?:'s| is)|which is|still|stuck|showing|sitting|left))*(?: (?:in|on|from|off|off of|out of|at|under|inside)(?: the top of)? ${HUD})`;
 const ROW = '(?:tasks?|jobs?|requests?|rows?|entry|entries|items?|things?|ones?|stuff|messages?|answers?|cards?|notices?|notifications?|text|it|that|this)';
 const OVER = '(?:(?:finished|completed?|done|old|stuck|leftover|last|previous|ended|failed) )';
-const RID = "(?:remove|clear(?: out| off| up)?|close|dismiss|get rid of|hide|delete|take (?:off|away|down)|take|x out|clean(?: up| out)?|tidy(?: up)?|empty)";
+const RID = "(?:remove|clear(?: out| off| up)?|close|dismiss|get rid of|get|hide|delete|take (?:off|away|down)|take|x out|clean(?: up| out)?|tidy(?: up)?|empty)";
+const POINT = "(?:(?:my|the) (?:cursor|mouse|pointer)(?:'s| is)? (?:on|over|at|hovering (?:on|over|at)|pointing (?:at|to|on))|(?:i'?m|i am|am i) (?:pointing (?:at|to|on)|hovering (?:over|on)))";
 const re = (s) => new RegExp(`^(?:${s})$`, 'i');
-const CLEAR_HUD = re(`${RID}(?: (?:the|that|this|those|these|all|my|your|of|any))* ?${OVER}?${ROW}(?: (?:that|which)(?:'s| is| are)?(?: already)? (?:done|finished|completed?|over))?${ITS}(?: (?:off|away|down|please|now))*|(?:clear|clean(?: up| out)?|tidy(?: up)?|empty) (?:your|bob's) ${HUD}`);
-const CLEAR_OVER = re(`${RID}(?: (?:the|that|this|those|these|all|my|your|of|any))* ?${OVER}(?:tasks?|jobs?|requests?)(?: (?:off|away|please|now))*`);
-const CLEAR_THIS = re(`${RID} (?:this|that|it|these|those|(?:the )?(?:thing|one|task|job|row)|(?:this|that) (?:thing|one|task|job|row))(?: (?:off|away|down))?(?: (?:that )?(?:my|the) (?:cursor|mouse|pointer) is (?:on|over|pointing (?:at|to)))?|${RID} (?:what|whatever)(?:'s| is)? (?:my|the) (?:cursor|mouse|pointer) is (?:on|over|pointing (?:at|to))`);
-const STILL = re(`(?:why (?:is|are|does|do) )?(?:the|that|this|those|my|your) ${OVER}?(?:tasks?|jobs?|requests?|thing)(?: (?:that )?you(?:'ve| have)? (?:just )?(?:finished|completed|did))?(?: (?:is|are|'s))?(?: still| stuck)+ (?:there|showing|up|here|appear(?:s|ing)?|shows?|stuck)?(?: ?(?:in|on|at) (?:your|the|my) (?:${HUD}|screen))?|(?:the|your) x (?:button )?(?:does(?:n't| not) work|isn't working|won't (?:close|remove) it|does nothing)(?: (?:in|on) your ${HUD})?`);
-const LOOK = re(`(?:can|do) you (?:not )?see (?:this|that|it|(?:the )?(?:thing|task|job)|what(?:'s| is)? (?:my|the) (?:cursor|mouse|pointer) is (?:on|over|pointing (?:at|to)))|look at (?:this|that|it|(?:the )?thing|what|where)(?: (?:that )?(?:my|the) (?:cursor|mouse|pointer) is(?: (?:on|over|at|pointing (?:at|to)))?)?|(?:what(?:'s| is) (?:this|that|it)|what(?:'s| is)? (?:my|the) (?:cursor|mouse|pointer) (?:is )?(?:on|over|pointing (?:at|to)))|what(?:'s| is) (?:in|on) (?:your|the) ${HUD}(?: right now)?|what does your ${HUD} (?:say|show)`);
+const CLEAR_HUD = re(`${RID}(?: (?:the|that|this|those|these|all|my|your|of|any))* ?${OVER}?${ROW}(?: (?:that|which)(?:'s| is| are)?(?: already)? (?:done|finished|completed?|over))?${ITS}(?: (?:off|away|down|please|now))*|(?:clear|clean(?: up| out)?|tidy(?: up)?|empty) ${HUD}`);
+// One of his, not "my finished tasks", which are on the to-do list.
+const CLEAR_OVER = re(`${RID} (?:the|that|this) (?:(?:finished|completed?|done|stuck|leftover) (?:task|job|request)|(?:task|job|request) (?:that )?you(?:'ve| have)? (?:just |already )?(?:finished|completed|did))(?: (?:off|away|please|now))*|${RID} (?:the|those|these) (?:finished|completed?|done) jobs`);
+const CLEAR_THIS = re(`${RID} (?:this|that|it|these|those|(?:the )?(?:thing|one|task|job|row)|(?:this|that) (?:thing|one|task|job|row))(?: (?:off|away|down))?(?: (?:that )?${POINT})?|${RID} (?:what|whatever)(?:'s| is)? ${POINT}`);
+const STILL = re(`(?:why (?:is|are|does|do) )?(?:the|that|this|those|your) ${OVER}?(?:tasks?|jobs?|requests?|thing)(?: (?:that )?you(?:'ve| have)? (?:just )?(?:finished|completed|did))?(?: (?:is|are|'s))?(?: still| stuck)+ (?:there|showing|up|here|appear(?:s|ing)?|shows?|stuck)?(?: ?(?:in|on|at) (?:${HUD}|(?:my|the) screen))?|(?:the|your) x (?:button )?(?:does(?:n't| not) work|isn't working|won't (?:close|remove) it|does nothing)(?: (?:in|on) ${HUD})?|i (?:pressed|clicked|hit|pushed) the x(?: button)?(?: and| but) (?:it|that|the (?:task|job))(?: (?:did(?:n't| not) (?:go away|work|close|disappear|do anything)|won't (?:go away|close)|(?:is|'s) still there)|'s still there)`);
+// "It's still in your HUD", "the task in your HUD won't go away", "you finished it but it's showing in your HUD": a complaint in any words.
+const NAMES_HUD = new RegExp(`\\b${HUD}(?![\\w-])`, 'i'), COMPLAINS = /\b(?:still|stuck|(?:won't|will not|doesn't|didn't|does not|did not|can't|isn't) (?:go(?:ing)?|close|closing|leave|leaving|disappear|work|working|get rid)|(?:finished|completed|done) (?:task|job|request))\b/i, OTHER_WISH = /\b(?:move|put|drag|bigger|smaller|colou?r|turn|open|font|see|look|what|how|when|where)\b/i;
+const LOOK = re(`(?:can|do) you (?:not )?see (?:this|that|it|(?:the |this |that )?(?:thing|task|job)|what(?:'s| is)? ${POINT}|(?:the|that|this) .{2,40} (?:in|on) ${HUD})|look at (?:this|that|it|(?:the )?thing|what|where)(?: (?:that )?(?:${POINT}|(?:my|the) (?:cursor|mouse|pointer) is))?|(?:what(?:'s| is) (?:this|that|it)|what(?:'s| is)? ${POINT}|what(?:'s| is) (?:under|below|beneath) (?:my|the) (?:cursor|mouse|pointer)|what is (?:my|the) (?:cursor|mouse|pointer) (?:on|over|hovering over|pointing (?:at|to)))|what(?:'s| is) (?:in|on) ${HUD}(?: right now)?|what does ${HUD} (?:say|show)`);
 const POLITE = /^(?:(?:hey|hi|ok|okay|so|no|and|now|bob|please|just|(?:can|could|would|will) you(?: please)?|i(?:'d like| want| need) you to|go ahead and)\b[\s,]*)+/i;
 const tidy = (s) => { const t = String(s || '').replace(/[‘’]/g, "'").replace(/[.!?\s]+$/, '').replace(/\s+/g, ' ').trim().replace(/[\s,]+(?:please|bob|for me|thanks)$/i, ''); return [t, t.replace(POLITE, '')]; };
-const ABOUT = new RegExp(`\\b(?:hud|overlay|island|(?:your|top) bar|still (?:there|showing|up|on)|cursor|mouse|pointer|pointing|finished task|completed task|look at|can(?:'t| ?not| you) see|the x\\b)`, 'i');
+const ABOUT = new RegExp(`\\b(?:hud|overlay|island|your (?:top )?bar|still (?:there|showing|up|on)|cursor|mouse|pointer|pointing|finished task|completed task|look at|can(?:'t| ?not| you) see|the x\\b)`, 'i');
 const SAYS = { running: 'going on now', background: 'under way', waiting: 'waiting', done: 'done', failed: 'did not work' };
 
 module.exports = (ctx) => {
@@ -68,10 +73,11 @@ module.exports = (ctx) => {
       const said = tidy(text), is = (r) => said.some((t) => r.test(t)), does = (fn) => ({ care: 'soon', run: async () => fn() });
       if (is(CLEAR_HUD)) return does(cleared);
       if (is(CLEAR_OVER) && over().length) return does(cleared);
-      if (is(STILL) && (over().length || /\b(?:hud|your bar|overlay|island)\b/i.test(text))) return does(cleared);
+      if (is(STILL) && (over().length || NAMES_HUD.test(text) || pointed().startsWith('the job'))) return does(cleared);
+      if (said.some((t) => NAMES_HUD.test(t) && COMPLAINS.test(t) && !OTHER_WISH.test(t))) return does(cleared);
       const asks = is(LOOK), wants = !asks && is(CLEAR_THIS);
       if (!asks && !wants) return null;
-      const what = pointed(), hud = /\b(?:hud|bar|island|overlay)\b/i.test(text);
+      const what = pointed(), hud = NAMES_HUD.test(said[0]);
       if (asks && hud) return does(() => ({ answer: shows().length ? `On my bar: ${mine(shows().join('; '))}.` : 'Nothing but me: no job and no answer stands on my bar.' }));
       if (!what || (what === 'your bar itself' && (asks || !shows().length))) return null; // it is on something else
       if (asks) return does(() => ({ answer: `That’s ${mine(what)}, on my own bar.`.replace(/(card “.*”), on my own bar/, '$1') }));

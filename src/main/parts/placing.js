@@ -35,20 +35,20 @@ module.exports = (ctx) => {
   // --- what there is: { key, name, where() => { x, y, on }, move({ v, h, d }), size(by) } --------------------
   const card = (w) => ({
     key: w.id, kind: w.kind, name: w.kind === 'timer' ? w.title : `“${w.title}”`, title: w.title, where: () => parts().widgets.where(w.id),
-    move: (to) => (parts().widgets.to(w.id, to), wid().skill.touch(w.id)), size: (by) => (parts().widgets.grow(w.id, by), wid().skill.touch(w.id)),
+    nudge: (by) => (parts().widgets.nudge(w.id, by), wid().skill.touch(w.id)), move: (to) => (parts().widgets.to(w.id, to), wid().skill.touch(w.id)), size: (by) => (parts().widgets.grow(w.id, by), wid().skill.touch(w.id)),
   });
   const cards = () => (wid()?.store.shown() || []).map(card);
   function board() {
     const b = parts().canvas, it = b?.current?.();
-    return it && b.to ? { key: 'board', name: it.kind === 'picture' ? 'the picture' : 'the explanation', title: it.title || '', where: () => b.where(), move: (to) => b.to(to), size: (by) => b.view(by === 's' || by < 0 ? 'smaller' : 'bigger') } : null;
+    return it && b.to ? { key: 'board', name: it.kind === 'picture' ? 'the picture' : 'the explanation', title: it.title || '', where: () => b.where(), move: (to) => b.to(to), size: (by) => b.view(by === 'm' ? 'usual' : by === 's' || by < 0 ? 'smaller' : 'bigger') } : null;
   }
   function holo() {
     const g = parts().holo, it = g?.current?.();
-    return it && g.to ? { key: 'holo', name: 'the hologram', title: it.title || '', where: () => g.where(), move: (to) => g.to(to), size: (by) => g.act({ act: 'zoom', value: by === 's' || by < 0 ? 0.7 : 1.4 }) } : null;
+    return it && g.to ? { key: 'holo', name: 'the hologram', title: it.title || '', where: () => g.where(), move: (to) => g.to(to), size: (by) => g.act({ act: 'zoom', value: by === 'm' ? 0 : by === 's' || by < 0 ? 0.7 : 1.4 }) } : null;
   }
   function tasks() {
     const p = parts().tasks?.inside?.panel;
-    return p?.isOpen?.() && p.at ? { key: 'tasks', name: 'the task list', title: 'Tasks', where: () => middleOf({ ...p.at, width: p.wide || 300, height: 200 }, screen.getDisplayNearestPoint(p.at)), move: (to) => p.put(to) } : null;
+    return p?.isOpen?.() && p.at ? { key: 'tasks', name: 'the task list', title: 'Tasks', where: () => middleOf({ ...p.at, width: p.wide || 300, height: 200 }, screen.getDisplayNearestPoint(p.at)), move: (to) => p.put(to), nudge: ([x, y]) => p.nudge({ x: x * 120, y: y * 100 }) } : null;
   }
   function own() {
     const w = home.window?.();
@@ -56,6 +56,10 @@ module.exports = (ctx) => {
     const on = () => screen.getDisplayMatching?.(w.getBounds()) || eyes.current();
     return {
       key: 'home', name: 'my window', title: 'Bob', where: () => middleOf(w.getBounds(), on()),
+      nudge([dx, dy]) {
+        const a = on().workArea, b = w.getBounds();
+        w.setBounds({ ...b, x: Math.round(clamp(b.x + dx * 140, a.x, a.x + a.width - b.width)), y: Math.round(clamp(b.y + dy * 110, a.y, a.y + a.height - b.height)) });
+      },
       move({ v, h, d = on() }) {
         if (w.isMaximized?.()) w.unmaximize();
         const a = d.workArea, b = w.getBounds(), width = Math.min(b.width, a.width), height = Math.min(b.height, a.height);
@@ -77,6 +81,8 @@ module.exports = (ctx) => {
   // --- which of them is meant ----------------------------------------------------------------------
   /** @returns { one }, { many } to ask about, or null when it may be something that is not his */
   function which({ name, from, made }, { model = false } = {}) {
+    // "All my widgets", "both timers", "the cards": more than one, which the cards' own words are for.
+    if (/\b(?:all|both|every|each)\b/i.test(name) || (!from && /^(?:widgets|cards|things)$/i.test(bareName(name)))) return null;
     const said = bareName(name), all = everything();
     const nearest = (some) => {
       const spots = some.map((x) => ({ x, at: x.where?.() })), on = from.on && displayOf(from.on);
@@ -145,14 +151,20 @@ module.exports = (ctx) => {
       if (on.problem) return { problem: true, answer: on.problem };
     }
     const { store, skill } = wid() || {}, was = store && x.kind ? { at: Date.now(), turn: talk.request || 0, items: store.kept() } : null;
-    const done = [];
+    const done = [], sizes = size !== null && size !== undefined;
+    if (to?.by) {
+      x.nudge(to.by);
+      done.push('Moved a little');
+      to = null;
+    }
+    if (x.key === 'home' && to && sizes) x.move({ v: to.v, h: to.h, ...(on ? { d: on.d } : {}) }); // full size comes last, or the move takes it back
     if (size !== null && size !== undefined && x.size) {
       const at = x.where?.(), centred = !to && x.kind && at && Math.abs(at.x - 0.5) < 0.04 && Math.abs(at.y - 0.5) < 0.06;
       x.size(size);
       if (centred) x.move({ v: 'middle', h: 'middle' }); // it grows round its middle, and not off to one side
     }
     if (to) {
-      x.move({ v: to.v, h: to.h, ...(on ? { d: on.d } : {}) });
+      if (x.key !== 'home' || !sizes) x.move({ v: to.v, h: to.h, ...(on ? { d: on.d } : {}) });
       const spot = to.v && to.h && to.v !== to.h ? `the ${to.v} ${to.h}` : to.v || to.h ? `the ${to.h && to.h !== 'middle' ? to.h : to.v || to.h}` : '';
       done.push(`Moved to ${[spot, on?.name].filter(Boolean).join(' of ')}`.replace(/ to $/, ''));
     }
@@ -187,6 +199,7 @@ module.exports = (ctx) => {
       if (!wish || (wasAsked && !wish.name)) return null;
       const got = which(wish);
       if (!got) return absent(wish, running);
+      if (wish.to?.by && (got.many || !got.one.nudge)) return null;
       if (!wish.name) {
         // "It" has its own rules with the cards, the board and the hologram, which know what else it may be.
         if (['board', 'holo'].includes(got.one?.key) && !wish.to?.on && !(wish.to?.v && wish.to?.h)) return null;
@@ -199,7 +212,7 @@ module.exports = (ctx) => {
   /** Only Bob has it, but it is not up: that is said, and nothing is looked for on the screen. */
   function absent({ name, to }, running) {
     const said = bareName(name), feature = !running && to && called(said.replace(/ (?:page|window|feature|tool)$/, ''), /\byour\b/i.test(name));
-    if (feature?.page && feature.sure) {
+    if (feature?.page && feature.sure && /\b(?:your|bob's)\b|\bfeature\b/i.test(name)) { // "my worksheet" is a window or a file of theirs
       return { care: 'soon', run: async () => {
         home.open(feature.page);
         const x = own();
