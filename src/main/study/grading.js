@@ -109,6 +109,13 @@ function measured(text) {
 }
 
 const compact = (s) => split(bare(s)).join('');
+// Amounts that are said in words, in the forms a card may have them.
+const SAID = [[/^(?:(?:a|one) )?half$/, ['1/2', '0.5', '50 percent']], [/^(?:(?:a|one) )?quarter$/, ['1/4', '0.25', '25 percent']], [/^(?:a|one) dozen$/, ['12']], [/^(?:an|one) hour and a half$/, ['90 minutes', '1.5 hours']]];
+/** Whether "a half", "a quarter", "a dozen" or "an hour and a half" is the amount of the answer. */
+function amount(said, answer) {
+  const [, forms] = SAID.find(([re]) => re.test(split(bare(said)).join(' '))) || [], want = forms && measured(answer);
+  return !!forms && forms.some((f, _, all, m = measured(f)) => f === answer.replace(/\s+/g, '') || (want && m && m.n === want.n && (m.unit === want.unit || (!m.unit && want.unit !== 'percent'))));
+}
 const HOMONYMS = { for: '4', fore: '4', to: '2', too: '2', won: '1', ate: '8', sex: '6', tree: '3', fife: '5' };
 /** A year that is said in halves, "12 15", or without its century, "'89". */
 function year(text, answer) {
@@ -136,6 +143,7 @@ function against(said, answer, { spoken, others, asked, who }) {
   const yes = yesNo(answer);
   if (yes && split(answer).length === 1) return yesNo(said) ? (yesNo(said) === yes ? 'right' : 'wrong') : /^(?:no|yes)$/i.test(answer.trim()) && yes < 0 && NOT.test(said) && wordsOf(said).every((w) => asked.has(w) || NOT.test(w)) ? 'right' : 'unsure';
   if (/\p{L}/u.test(answer) && compact(said) === compact(answer)) return 'right'; // "a t p", "carbondioxide"
+  if (amount(said, answer)) return 'right';
   const up = way(answer);
   if (up && way(said)) return way(said) === up ? 'right' : 'wrong';
   if (year(said, answer.trim())) return 'right';
@@ -144,6 +152,7 @@ function against(said, answer, { spoken, others, asked, who }) {
     if (/^[a-z]$/.test(want.unit) && !got.unit && !UNITS.some(([short]) => short === want.unit)) return 'unsure'; // "2" is not all of "2x"
     const fits = !got.unit || !want.unit || got.unit === want.unit;
     if (got.n === want.n) return fits ? 'right' : 'unsure';
+    if (got.unit && !want.unit && !wordsOf(got.unit).every((w) => asked.has(w))) return 'unsure'; // "23 pairs" may be the "46" of the card
     const near = Math.abs(got.n - want.n) <= Math.abs(want.n) * (got.loose ? 0.06 : 0.015) && !/^[12]\d{3}$/.test(answer.trim());
     return fits && !near && !(/^[12]\d{3}$/.test(answer.trim()) && got.n < 100) ? 'wrong' : 'unsure';
   }
