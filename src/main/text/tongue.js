@@ -38,7 +38,7 @@ const codeOf = (name) => CODES[String(name || '').toLowerCase().split(' ').pop()
 
 /** @returns the code of the language, or '' when it is too short or too mixed to tell */
 function tongueOf(text) {
-  const t = String(text || '').replace(/https?:\S+|\S+@\S+/g, ' ').toLowerCase().replace(/’/g, "'");
+  const t = String(text || '').replace(/https?:\S+|(?<!\S)\S+@\S+/g, ' ').toLowerCase().replace(/’/g, "'");
   const letters = (t.match(/\p{L}/gu) || []).length;
   if (letters < 8) return '';
   for (const [code, rule] of SCRIPTS) if ((t.match(rule) || []).length > letters * (code === 'ja' ? 0.12 : 0.4)) return code;

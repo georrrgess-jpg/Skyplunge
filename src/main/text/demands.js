@@ -130,12 +130,12 @@ function together(before = {}, now = {}) {
 }
 
 // --- whether it was met -------------------------------------------------------------------------
-const LINK = /https?:\/\/[^\s<>()[\]"“”]*[^\s<>()[\]"“”.,;:!?]|\bwww\.[^\s<>()[\]"“”]*[^\s<>()[\]"“”.,;:!?]|[\w.+-]+@[\w-]+(?:\.[\w-]+)+/gi;
+const LINK = /https?:\/\/[^\s<>()[\]"“”]*[^\s<>()[\]"“”.,;:!?]|\bwww\.[^\s<>()[\]"“”]*[^\s<>()[\]"“”.,;:!?]|(?<![\w.+-])[\w.+-]+@[\w-]+(?:\.[\w-]+)+/gi;
 const EMOJI = /\p{Extended_Pictographic}/gu;
 const LOW_NUMBER = 12; // up to here a number may well be written as a word
 /** The numbers that say something, by their figures alone: 1,250.00 is 1.250,00 in another language. */
 function numbersIn(text) {
-  return (text.replace(LINK, ' ').replace(/^\s*\d{1,3}[.)]\s/gm, ' ').match(/\d+(?:[.,:\u00a0' ]\d{2,3}(?!\d))*(?:[.,:]\d+)?/g) || []).map((n) => n.replace(/[.,]0{1,2}$/, '').replace(/\D/g, '')).filter((n) => Number(n) > LOW_NUMBER || n.length > 2);
+  return (text.replace(LINK, ' ').replace(/^[ \t]*\d{1,3}[.)]\s/gm, ' ').match(/\d+(?:[.,:\u00a0' ]\d{2,3}(?!\d))*(?:[.,:]\d+)?/g) || []).map((n) => n.replace(/[.,]0{1,2}$/, '').replace(/\D/g, '')).filter((n) => Number(n) > LOW_NUMBER || n.length > 2);
 }
 const DAYS = /^(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|january|february|march|april|may|june|july|august|september|october|november|december)$/i;
 const COMMON = /^(?:i|i'\w+|the|a|an|mr|mrs|ms|dr|prof|ok|okay|re|fw|fwd|ps|asap|fyi|btw|english|hi|hello|dear|best|regards|thanks|thank|kind|cheers|sincerely|yours|please|you|we|and|but|so)$/i;

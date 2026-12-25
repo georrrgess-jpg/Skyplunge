@@ -41,7 +41,7 @@ function english(t) {
     .replace(/\b(Chapter|Part|Act|Volume|Section|Phase|Book|World War) ([IVX]+)\b/g, (all, what, n) => (ROMAN[n] ? `${what} ${ROMAN[n]}` : all))
     .replace(/(?<=\s)@(?=\s)/g, 'at').replace(/(\d)'(\d{1,2})"/g, '$1 foot $2')
     .replace(/\b(USD|EUR|GBP)\s?(\d+(?:,\d{3})*(?:\.\d+)?)/g, (_, c, n) => `${n} ${CODES[c]}`).replace(/(\d)\s?(USD|EUR|GBP)\b/g, (_, d, c) => `${d} ${CODES[c]}`)
-    .replace(/(?<=\d|dollars|euros|pounds)\s?\/\s?(month|year|week|day|night|person|hour)\b/g, (_, w) => ` ${w === 'hour' ? 'an' : 'a'} ${w}`)
+    .replace(/(?<=\d|\d\s?(?:[KMBT]|bn)|dollars|euros|pounds)\s?\/\s?(month|year|week|day|night|person|hour)\b/g, (_, w) => ` ${w === 'hour' ? 'an' : 'a'} ${w}`)
     .replace(/(?<![\d/]|\d )(?:1\/2|½) (cup|tsp|tbsp|teaspoon|tablespoon|hour|inch|mile|pound|litre|liter|pint|day)s?\b/g, (_, w) => `half ${/^[hi]/.test(w) ? 'an' : 'a'} ${singular(UNITS[w] || w)}`)
     .replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g, (all, y, m, d) => (MONTHS[m - 1] && d < 32 ? `${MONTHS[m - 1]} ${Number(d)}, ${y}` : all))
     .replace(/([$€£¥])\s?(\d[\d,]*(?:\.\d+)?)\s?(K|M|B|bn|T)\b/g, (_, c, n, k) => `${n} ${TIMES[k]} ${MONEY[c]}`)
@@ -57,11 +57,11 @@ function english(t) {
 function spoken(line, inEnglish = true) {
   let t = line.replace(/(^|\s)[*_~]{2,}(?=\s|$)/g, '$1')
     .replace(/\[([^\]]+)\]\((?:https?:|mailto:)[^)]+\)/g, '$1').replace(/(\*\*|__|~~)(?=\S)(.+?)\1/g, '$2').replace(/(^|[^\w*])\*(?=[^\s*])([^*]*[^\s*])\*(?![\w*])/g, '$1$2').replace(/`([^`]+)`/g, '$1')
-    .replace(/(?:https?:\/\/|\bwww\.)[^\s<>()[\]"“”]*[^\s<>()[\]"“”.,;:!?]/gi, link).replace(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, mail)
+    .replace(/(?:https?:\/\/|\bwww\.)[^\s<>()[\]"“”]*[^\s<>()[\]"“”.,;:!?]/gi, link).replace(/(?<![\w.+-])[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, mail)
     .replace(/\p{Extended_Pictographic}[\p{Extended_Pictographic}\u200d\ufe0f\u{1f3fb}-\u{1f3ff}]*/gu, (m) => (/^[©®™]/.test(m) ? '' : ''))
     .replace(/\s*(?:→|⇒|=>|->|➜|►)\s*/g, ', then ').replace(/(\s)[|](?=\s)/g, ',').replace(/\s*(?:\.{4,}|_{3,}|-{3,}|={3,})\s*/g, ' ').replace(/([!?])\1+/g, '$1');
   if (inEnglish) t = english(t);
-  return t.replace(/\s+([,.;:!?])/g, '$1').replace(/,\s*,+/g, ',').replace(/\s+/g, ' ').trim();
+  return t.replace(/(?<!\s)\s+([,.;:!?])/g, '$1').replace(/,\s*,+/g, ',').replace(/\s+/g, ' ').trim();
 }
 
 /**
