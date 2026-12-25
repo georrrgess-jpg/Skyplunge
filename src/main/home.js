@@ -14,8 +14,18 @@ const path = require('path');
 
 const PAPER = { dark: '#101114', light: '#f3f2ef' }; // as --ink in theme.css, so that the window does not flash
 
-/** @param look 'dark' or 'light', as the windows are shown just now */
-function makeHome({ ipcMain, makeWindow, send, screen, ROOT, isWin, look = () => 'dark' }) {
+const LEAST = { width: 460, height: 360 };
+
+/** Where the window opens: as it was left, as long as that is on a screen that is there. @param was { x, y, width, height } */
+function placeOf(was, displays, room) {
+  const usual = { width: Math.min(1160, room.width), height: Math.min(824, room.height) };
+  if (!(was?.width >= LEAST.width && was.height >= LEAST.height)) return usual;
+  const { x, y, width, height } = was, on = displays.map((d) => d.workArea).find((a) => x + width > a.x + 120 && x < a.x + a.width - 120 && y >= a.y - 10 && y < a.y + a.height - 60);
+  return on ? { x, y, width: Math.min(width, on.width), height: Math.min(height, on.height) } : { width: Math.min(width, room.width), height: Math.min(height, room.height) };
+}
+
+/** @param look 'dark' or 'light', as the windows are shown just now  @param left { get, set }: how the window was left */
+function makeHome({ ipcMain, makeWindow, send, screen, ROOT, isWin, look = () => 'dark', left = { get: () => null, set() {} } }) {
   const buttons = () => ({ color: '#00000000', symbolColor: look() === 'light' ? '#3a3c43' : '#c9ccd6', height: 44 });
   const pages = new Map();
   let win = null, first = '';
@@ -26,15 +36,17 @@ function makeHome({ ipcMain, makeWindow, send, screen, ROOT, isWin, look = () =>
       win.show();
       return win.focus();
     }
-    const room = screen.getPrimaryDisplay().workAreaSize;
+    const room = screen.getPrimaryDisplay().workAreaSize, was = left.get();
     first = page;
     win = makeWindow('home', {
-      width: Math.min(1160, room.width), height: Math.min(824, room.height), minWidth: 460, minHeight: 360, title: 'Bob', backgroundColor: PAPER[look()],
+      ...placeOf(was, screen.getAllDisplays?.() || [], room), minWidth: LEAST.width, minHeight: LEAST.height, title: 'Bob', backgroundColor: PAPER[look()],
       icon: path.join(ROOT, 'assets', 'icon.png'), autoHideMenuBar: true,
       ...(isWin ? { titleBarStyle: 'hidden', titleBarOverlay: buttons() } : {}),
     });
     // It is shown with its page in it, not as an empty frame that fills up; but nobody waits longer than this for it.
     const mine = win;
+    if (was?.max) win.maximize?.();
+    win.on?.('close', () => mine.getNormalBounds && left.set({ ...mine.getNormalBounds(), max: mine.isMaximized() }));
     win.once('ready-to-show', () => setTimeout(() => appear(mine), 400));
   };
   ipcMain.handle('home:call', async (e, { page, name, data } = {}) => {
@@ -66,4 +78,4 @@ function makeHome({ ipcMain, makeWindow, send, screen, ROOT, isWin, look = () =>
   };
 }
 
-module.exports = { makeHome };
+module.exports = { makeHome, placeOf };

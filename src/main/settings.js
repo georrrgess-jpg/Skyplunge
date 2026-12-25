@@ -7,6 +7,7 @@ const { writeSync } = require('./safe-file');
 const { EASE } = require('./ease');
 
 const DEFAULTS = {
+  homeAt: {}, // how his window was left: { x, y, width, height, max }
   pace: 'smart', // smart | fast | careful | saver
   mouse: 'fast', // instant | fast | balanced | slow
   browser: '', // chrome | edge | brave | vivaldi | firefox, for every page Bob opens; empty for the one that Windows uses

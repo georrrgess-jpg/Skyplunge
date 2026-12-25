@@ -10,7 +10,7 @@ if (!app.requestSingleInstanceLock()) app.exit(0); // at once: the one that is u
 // His 200 files are compiled once and kept, not at every start.
 modules.enableCompileCache?.(path.join(app.getPath('userData'), 'compiled'));
 
-const { Settings } = require('./settings');
+const { Settings, DEFAULTS } = require('./settings');
 const { Input } = require('./input');
 const { Screen } = require('./screen');
 const { Apps } = require('./apps');
@@ -417,7 +417,7 @@ function wireSettings() {
       if (e.sender !== home?.window()?.webContents) throw new Error('not allowed');
       return fn(data);
     });
-  handle('get', () => ({ ...settings.view(), version: app.getVersion(), guessedTown: townFromZone().town, browsers: agent.browsers.installed() }));
+  handle('get', () => ({ ...settings.view(), usual: DEFAULTS, version: app.getVersion(), guessedTown: townFromZone().town, browsers: agent.browsers.installed() }));
   handle('set', (patch) => {
     if (patch.shortcut && patch.shortcut !== settings.get('shortcut') && !registerShortcut(patch.shortcut)) {
       registerShortcut(settings.get('shortcut'));
@@ -572,7 +572,7 @@ app.whenReady().then(async () => {
   eyes.attach(capture);
   createIsland();
   createOverlay();
-  home = makeHome({ ipcMain, makeWindow, send, screen, ROOT, isWin, look: () => (nativeTheme.shouldUseDarkColors ? 'dark' : 'light') });
+  home = makeHome({ ipcMain, makeWindow, send, screen, ROOT, isWin, look: () => (nativeTheme.shouldUseDarkColors ? 'dark' : 'light'), left: { get: () => settings.get('homeAt'), set: (homeAt) => settings.set({ homeAt }) } });
   nativeTheme.on('updated', () => {
     home.restyle();
     for (const w of [island, overlay]) send(w, 'settings', { ...settings.view(), visible: !isWin }); // they may be asleep
