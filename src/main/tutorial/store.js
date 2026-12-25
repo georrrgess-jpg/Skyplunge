@@ -43,15 +43,20 @@ class Tutorials {
   /** @param pictures the picture of each step, or null */
   add(t, pictures) {
     const id = `t${Date.now().toString(36)}${crypto.randomBytes(3).toString('hex')}`, dir = path.join(this.dir, id);
-    fs.mkdirSync(dir, { recursive: true });
-    const steps = t.steps.map((s, i) => {
-      const pic = pictures[i] ? this.put(id, pictures[i].jpeg) : '';
-      return { ...s, id: `s${i + 1}`, pic, w: pictures[i]?.w || 0, h: pictures[i]?.h || 0 };
-    });
-    const made = { ...t, id, made: Date.now(), steps };
-    this.items.set(id, made);
-    this.save(made);
-    return made;
+    try {
+      fs.mkdirSync(dir, { recursive: true });
+      const steps = t.steps.map((s, i) => {
+        const pic = pictures[i] ? this.put(id, pictures[i].jpeg) : '';
+        return { ...s, id: `s${i + 1}`, pic, w: pictures[i]?.w || 0, h: pictures[i]?.h || 0 };
+      });
+      const made = { ...t, id, made: Date.now(), steps };
+      this.save(made);
+      this.items.set(id, made);
+      return made;
+    } catch (e) {
+      fs.rmSync(dir, { recursive: true, force: true }); // half a tutorial helps nobody
+      throw e.code === 'ENOSPC' ? new Error('Your disk is full, so I couldn’t keep the tutorial. Make some room and do it once more.') : e;
+    }
   }
 
   put(id, jpeg) {

@@ -12,12 +12,13 @@ const { Tutorials } = require('../tutorial/store');
 const { Narrator } = require('../tutorial/narrator');
 const { Film, planOf, linesOf, fileName } = require('../tutorial/film');
 const { stepsOf, titled, sentence, MOST } = require('../tutorial/steps');
-const { understand } = require('../tutorial/phrases');
+const { understand, follow } = require('../tutorial/phrases');
 const { polish } = require('../tutorial/polish');
 const { page } = require('../tutorial/page');
 const { Once } = require('../text/once');
 
 const LONGEST_MS = 20 * 60e3; // they have forgotten about it
+const FRESH = 3; // so many sentences later, "take the last step out" still means the tutorial that was just made
 const FORGET = /^(?:.{0,20}\b)?(?:cancel|never ?mind|forget (?:it|that|about it)|throw (?:it|that) away|abort)\b/i;
 const WORDS = { heading: 'I’m filming the steps', start: 'Do it once, slowly. What you say out loud becomes the narration of that step.' };
 
@@ -40,7 +41,7 @@ module.exports = (ctx) => {
   const film = new Film({ ...ctx, accent: () => settings.get('accent') });
   const panel = new FilmPanel(ctx, { stop: () => finish(), cancel: () => cancel() });
 
-  let on = null, busy = '', gone = null, making = null, heard = '', fresh = '', timer = null; // on: { name } while he watches
+  let on = null, busy = '', gone = null, making = null, heard = '', fresh = '', timer = null, talked = null; // on: { name } while he watches
   const teacher = () => ctx.parts?.skills?.teacher;
 
   // --- watching -------------------------------------------------------------------------------------
@@ -112,6 +113,7 @@ module.exports = (ctx) => {
       const made = store.add({ title: titled(name, steps), intro: '', voice: null, left, steps: steps.map(({ pic, ...s }) => s) }, pictures);
       const n = steps.filter((s) => !s.end).length;
       fresh = made.id;
+      recall(made.id);
       home.tell('tutorials', { ...view(), show: made.id });
       say(`I have ${n === 1 ? 'one step' : `${n} steps`}. Look them over, then save them as a page or a video.${left ? ' I left out what was in private windows.' : ''}`, 'Here it is. Look it over, then make a page or a video of it.');
       return made;
@@ -137,6 +139,35 @@ module.exports = (ctx) => {
     heard = '';
     setImmediate(() => (off ? cancel().then(() => say('Okay, I’ve thrown it away.')) : finish())); // the session is still putting everything away
   });
+  /** "Take the last step out", "call it …", "make a video of it": about the one that was just made. */
+  async function after(t, { act, step, text }) {
+    const pages = handlers, real = t ? t.steps.filter((s) => !s.end) : [];
+    const at = step < 0 ? real.length - 1 : step - 1, s = real[at], id = t?.id;
+    if (t) recall(id);
+    if (step && !s) return { answer: `It has ${real.length === 1 ? 'only one step' : `${real.length} steps`}.` };
+    const name = s && `step ${at + 1}, “${s.title}”`;
+    switch (act) {
+      case 'drop':
+        if (real.length === 1) return { answer: 'That is the only step. Say “delete the tutorial” if you don’t want it.' };
+        pages.drop({ id, step: s.id });
+        return { answer: `I took out ${name}. Say “undo that” to have it back.`, voice: 'It’s out.' };
+      case 'up': case 'down': {
+        if (act === 'up' ? at === 0 : at === real.length - 1) return { answer: act === 'up' ? 'It is the first one already.' : 'It is the last one already.' };
+        pages.move({ id, step: s.id, by: act === 'up' ? -1 : 1 });
+        return { answer: `It is step ${at + (act === 'up' ? 0 : 2)} now.` };
+      }
+      case 'word': pages.edit({ id, step: s.id, title: text.charAt(0).toUpperCase() + text.slice(1) }); return { answer: `Step ${at + 1} says “${s.title}” now.`, voice: 'Changed.' };
+      case 'call': pages.edit({ id, title: text.charAt(0).toUpperCase() + text.slice(1) }); return { answer: `It’s called “${t.title}” now.`, voice: 'Okay.' };
+      case 'film': makeFilm(t).catch((e) => say(e.message)); return { answer: 'I’m making the video. I’ll tell you when it’s ready.' };
+      case 'page': return (await pages.page({ id })) ? { answer: `Saved as ${path.basename(t.page)}.`, voice: 'Saved.' } : { answer: 'Okay, not now.' };
+      case 'mute': case 'voice': pages.voice({ id, on: act === 'voice' }); return { answer: act === 'voice' ? 'The video will have my voice.' : 'The video will have captions only.' };
+      case 'polish': await pages.polish({ id }); return { answer: 'I wrote the words anew. Say “undo that” to have yours back.', voice: 'Done. Have a look.' };
+      case 'read': return { answer: `${real.length === 1 ? 'One step' : `${real.length} steps`}:\n${real.slice(0, 12).map((x, i) => `${i + 1}. ${x.title}`).join('\n')}`, voice: `${real.length === 1 ? 'One step' : `${real.length} steps`}. ${real.slice(0, 5).map((x) => sentence(x.title)).join(' ')}` };
+      case 'delete': pages.remove({ id }); return { answer: 'It’s deleted. Say “undo that” to have it back.', voice: 'Deleted.' };
+      default: pages.undo(); return { answer: 'It’s back as it was.', voice: 'It’s back.' };
+    }
+  }
+
   const skill = {
     order: 4, // while he films, all that is said belongs to it
     match(text) {
@@ -146,6 +177,9 @@ module.exports = (ctx) => {
         if (OVER.test(t)) return { care: 'certain', run: answer(async () => void (await finish())) };
         return { care: 'certain', run: answer(() => void filmer.hint(text.trim())) };
       }
+      const ago = talked ? (talk.request || 0) - talked.at : Infinity, t = ago <= FRESH && store.items.get(talked.id), next = ago <= FRESH && (t || gone?.kind === 'tutorial') && !agent.running && follow(text);
+      // "Undo that" is about whatever came last, so only when that was a tutorial.
+      if (next && (next.act === 'undo' ? gone && ago <= 1 : t)) return { care: 'soon', run: answer(() => after(t, next)) };
       const found = understand(text);
       if (!found) return null;
       if (found.show) return { care: 'soon', run: () => (home.open('tutorials'), { answer: 'Here they are.' }) };
@@ -185,7 +219,7 @@ module.exports = (ctx) => {
   const address = (jpeg) => (jpeg ? `data:image/jpeg;base64,${jpeg.toString('base64')}` : '');
   const within = (n) => Number.isFinite(n) && n >= 0 && n <= 1;
 
-  home.page('tutorials', {
+  const handlers = {
     /** What was just filmed is shown first, also when the page only opens by it. */
     view() {
       const show = fresh;
@@ -295,12 +329,21 @@ module.exports = (ctx) => {
       }
       changed();
     },
-  });
+  };
+  home.page('tutorials', handlers);
 
   async function savePage(t, file) {
     const pictures = [];
     for (const s of t.steps) pictures.push(address(await pictureOf(t, s)));
-    await fs.promises.writeFile(file, page(t, pictures));
+    // Written beside it first, so that an old page is not lost when the disk is full.
+    const half = `${file}.part`;
+    try {
+      await fs.promises.writeFile(half, page(t, pictures));
+      await fs.promises.rename(half, file);
+    } catch (e) {
+      await fs.promises.rm(half, { force: true }).catch(() => {});
+      throw e.code === 'ENOSPC' ? new Error('Your disk is full, so the page could not be saved.') : ['EBUSY', 'EPERM', 'EACCES'].includes(e.code) ? new Error('I can’t write there. If the page is open somewhere, close it, or choose another folder.') : e;
+    }
     Object.assign(t, { page: file, pageAt: Date.now() });
     store.save(t);
     changed();
@@ -350,5 +393,6 @@ module.exports = (ctx) => {
     narrator.close();
   });
 
-  return { store, watch, filmer, camera, narrator, film, panel, skill, begin, finish, cancel, savePage, makeFilm, view, filming: () => !!on };
+  const recall = (id) => (talked = { id, at: talk.request || 0 });
+  return { recall, store, watch, filmer, camera, narrator, film, panel, skill, begin, finish, cancel, savePage, makeFilm, view, filming: () => !!on };
 };
