@@ -2,6 +2,7 @@
 // speakers that were pulled out in the middle of a word. Bob would stay deaf for ever, as he does not listen while it speaks.
 const BEGINS = 5000; // ms it may take to begin. The first time after a start Windows loads it
 const A_LETTER = 150, SPARE = 5000; // a slow voice takes about 90 ms for a letter
+const LONGEST = 60e3;
 const STANDS = 2500; // ms in which the clock of the sound has to have moved
 
 export class VoiceGuard {
@@ -18,7 +19,8 @@ export class VoiceGuard {
   }
 
   begun() {
-    this.set(() => this.over(), Math.max(0, this.until - this.now()));
+    const left = this.until - this.now();
+    this.set(() => this.over(), left > 0 ? left : LONGEST); // the end of the line before may have been told after this one began
   }
 
   failed(why) {
