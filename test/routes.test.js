@@ -21,7 +21,7 @@ test('every sentence reaches the part it is for, once', { timeout: 300000 }, asy
     const g = got[i], takers = new Set(g.all.filter((x) => !WAYS.has(x) && !g.tried.includes(x)));
     if (!who.split('|').some((w) => w === g.who || g.tried.includes(w))) wrong.push(`${line}: ${g.who} instead of ${who}`);
     if (takers.size > 1) twice.push(`${line}: ${[...takers].join(' and ')}`);
-    if (takers.size && g.all.includes('quick') && /^(?:agent|question)$/.test(g.all.at(-1))) twice.push(`${line}: answered, and the model asked as well`);
+    if (takers.size && g.all.includes('quick') && /^(?:agent|question)$/.test(g.all.at(-1)) && !/\bagent\b/.test(who)) twice.push(`${line}: answered, and the model asked as well`);
     if (g.asks && !RISKY.includes(g.text.replace(/^um /, ''))) asked.push(`${line}: ${g.asks}`);
   });
   assert.deepEqual(wrong, []);

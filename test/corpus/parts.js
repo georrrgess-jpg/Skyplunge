@@ -32,7 +32,7 @@ exports.SAID = {
     '[after: set a timer for ten minutes] make it 15', '[after: set a timer for ten minutes] pause', '[after: set a timer for ten minutes] add 5 minutes',
     '[after: set a timer for ten minutes] how much is left', '[after: set a timer for ten minutes] how long have I got left',
     'put 5 minutes on the clock',
-    'um so I was wondering could you set a timer for like ten minutes', 'set a timer for ten no wait fifteen minutes', 'quiz me on biology and set a timer for 20 minutes',
+    'um so I was wondering could you set a timer for like ten minutes', 'set a timer for ten no wait fifteen minutes',
     'never mind, set a timer for 5 minutes', 'I just need a timer for 5 minutes',
   ],
   'tasks|sense|widgets|quick': [
@@ -330,6 +330,8 @@ exports.SAID = {
     'why can\'t I hear you', 'are you broken', 'why aren\'t you working', 'my microphone isn\'t working', 'I can\'t hear you', 'why are you not listening',
     'is my microphone working',
   ],
+  // two wishes: the timer runs at once, and the quiz is made by the model as there are no cards about biology yet
+  'sense|widgets|agent': ['quiz me on biology and set a timer for 20 minutes'],
   'around|trouble': ['the sound isn\'t working', 'I can\'t hear anything'],
   'trouble|agent|question': [
     'why did that not work', 'um why did you stop', 'why didn\'t you do it', 'why did it fail',
