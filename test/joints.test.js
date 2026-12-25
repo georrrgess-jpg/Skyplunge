@@ -17,7 +17,7 @@ const folder = (t) => {
 };
 const source = (name) => fs.readFileSync(path.join(__dirname, '../src', name), 'utf8');
 
-test('a part that fails says so, and he is ready for the next request', async (t) => {
+test('a part that fails says so, and he does it the long way instead', async (t) => {
   const r = rig(t), log = console.error;
   console.error = () => {};
   t.after(() => (console.error = log));
@@ -25,9 +25,11 @@ test('a part that fails says so, and he is ready for the next request', async (t
   await r.talk.start();
   for (const s of ['first thing', 'second thing']) {
     r.captions.length = 0;
+    r.script.push('done Here it is.');
     await r.talk.submit(s);
-    assert.match(r.captions.at(-1), /went wrong on my side/, s);
-    assert.equal(r.talk.state, 'ready', s);
+    assert.match(r.captions.join('|'), /My quick way of doing that failed, so I’m doing it step by step\./, s);
+    assert.match(r.lastText(), new RegExp(s), s);
+    assert.match(r.lastText(), /quick way of doing this failed/, s);
   }
   await r.talk.submit('third thing');
   assert.equal(r.captions.at(-1), 'Here.', 'one that answers at once is fine');

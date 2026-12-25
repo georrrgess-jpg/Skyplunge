@@ -136,8 +136,9 @@ test('facts that take no model', () => {
     ['What’s 20 percent off 60?', '48. That’s 12 off.'], ['What percentage of 80 is 20?', '25%.'], ['How do you spell rhythm?', 'Rhythm: R, H, Y, T, H, M.'],
   ]) assert.equal(ask(q), a, q);
   assert.match(ask('What time is it in Tokyo?', { now: new Date('2026-12-22T10:30:00Z') }), /^It’s 7:30 PM.* in Tokyo\.$/);
+  assert.equal(ask('What date is next Friday?'), 'This Friday is December 25, and the one after is January 1, 2027.'); // people do not agree, so both
   // Two right answers, somebody else's calendar, money, or a guess at the letters: not here.
-  for (const q of ['What day is Thanksgiving?', 'What date is next Friday?', 'What time is it in Australia?', 'When is the meeting?', 'How many days until the deadline?', 'How much is 20 pounds in dollars?', 'How many cells are selected?', 'What’s 20 percent of the total?', 'Spell it out', 'How much does that cost?']) assert.equal(ask(q), undefined, q);
+  for (const q of ['What day is Thanksgiving?', 'What time is it in Australia?', 'When is the meeting?', 'How many days until the deadline?', 'How much is 20 pounds in dollars?', 'How many cells are selected?', 'What’s 20 percent of the total?', 'Spell it out', 'How much does that cost?']) assert.equal(ask(q), undefined, q);
   // A pint has 16 or 20 ounces, a gigabyte 1,000 or 1,024 megabytes, and there are two Portlands.
   for (const q of ['How many ounces in a pint?', 'How many litres in a gallon?', 'How many megabytes in a gigabyte?', 'What time is it in Portland?', 'What time is it in Washington?', 'What time is it in San Juan?', 'How do you spell their?', 'How do you spell Caitlin?']) assert.equal(ask(q), undefined, q);
   for (const [q, a] of [['How many pints in a gallon?', '1 gallon is 8 pints.'], ['How do you spell February?', 'February: F, E, B, R, U, A, R, Y.']]) assert.equal(ask(q), a, q);

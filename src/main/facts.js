@@ -188,6 +188,12 @@ function dayOf(said, now) {
     const k = (DAYS.indexOf(m[1]) - today.getDay() + 7) % 7;
     return k ? { date: plus(today, k), name: upper(m[1]) } : null; // today, or in a week?
   }
+  // "Next Tuesday" is the one of next week, on which people do not agree when it is less than a week off: the answer names both.
+  m = /^next (\w+day)$/.exec(t);
+  if (m && DAYS.includes(m[1])) {
+    const k = (DAYS.indexOf(m[1]) - today.getDay() + 7) % 7 || 7, date = plus(today, k);
+    return { date, name: upper(m[1]), after: k < 7 ? plus(date, 7) : null };
+  }
   for (const [re, name, on] of HOLIDAYS) if (re.test(about[1])) return { date: coming(on), name };
   for (const [k, re] of DATED.entries()) {
     m = re.exec(about[1]);
@@ -211,7 +217,7 @@ function dates(t, now) {
   m = /^how many (days|weeks|sleeps) (?:are there |is it |are left |left |do i have |have i got )*(?:until|till|til|to|before) (.+)$/i.exec(t) || /^how (long|far)(?:'s| is)?(?: it)? (?:until|till|til|to|before|away is|off is) (.+)$/i.exec(t);
   if (m) {
     const to = dayOf(m[2].replace(/ from (?:now|today)$/, ''), now), n = to && apart(now, to.date);
-    if (!to || !to.name || n < 0) return null;
+    if (!to || !to.name || to.after || n < 0) return null;
     if (n === 0) return { answer: `${to.name} is today!`, mood: 'happy' };
     const weeks = /week/i.test(m[1]) ? Math.floor(n / 7) : 0, left = n % 7;
     const days = `${n} ${n === 1 ? 'day' : 'days'}`;
@@ -225,14 +231,15 @@ function dates(t, now) {
   m = /^how many days (?:are )?(?:there )?between (.+) and (.+)$/i.exec(t);
   if (m) {
     const a = dayOf(m[1], now), b = dayOf(m[2], now);
-    if (!a?.name || !b?.name) return null;
+    if (!a?.name || !b?.name || a.after || b.after) return null;
     return { answer: `${Math.abs(apart(a.date, b.date))} days.` };
   }
-  m = /^(?:(?:what|which) (?:day|weekday|day of the week|date)(?:'s| is| was| will| does| did)|when(?:'s| is)|what(?:'s| is| was| will) the (?:date|day)(?: be)?|on (?:what|which) day (?:is|does)) (?:it )?(.+?)(?: (?:fall|be|land)(?: on)?)?$/i.exec(t);
+  m = /^(?:(?:what|which) (?:day|weekday|day of the week|date)(?:'s| is| was| will| does| did)|when(?:'s| is)|what(?:'s| is| was| will) the (?:date|day)(?: be)?(?: for)?|on (?:what|which) day (?:is|does)) (?:it )?(.+?)(?: (?:fall|be|land)(?: on)?)?$/i.exec(t);
   if (!m) return null;
   const said = m[1].replace(/^(?:be )?(?:on )?/i, '');
   const to = dayOf(said, now);
   if (!to || /^today$/i.test(said)) return null; // the clock on this machine says that
+  if (to.after) return { answer: `This ${to.name} is ${long(to.date, now).replace(/^\w+, /, '')}, and the one after is ${long(to.after, now).replace(/^\w+, /, '')}.` };
   if (to.plain) return { answer: `${to.name}${to.date.getFullYear() === now.getFullYear() ? '' : `, ${to.date.getFullYear()}`} ${verb(to.date, now)} a ${upper(DAYS[to.date.getDay()])}.` };
   return { answer: `${to.name && !DAYS.includes(to.name.toLowerCase()) ? `${to.name} ${verb(to.date, now)}${/^(?:the day|tomorrow|yesterday)/i.test(to.name) ? '' : ' on'} ` : `${verb(to.date, now) === 'was' ? 'That was' : 'That’s'} `}${long(to.date, now)}.` };
 }

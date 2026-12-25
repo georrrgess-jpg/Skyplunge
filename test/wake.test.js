@@ -357,7 +357,8 @@ test('he says goodbye before he goes to rest, and stays if they go on after all'
   await new Promise(setImmediate);
   e.say('Good night, Bob.');
   await new Promise(setImmediate);
-  assert.deepEqual(e.captions, ['See you soon!']);
+  assert.equal(e.captions.length, 1);
+  assert.match(e.captions[0], /^(?:See you soon|Goodbye for now)\.$/);
   pass(t, 1000);
   assert.equal(e.talk.active, true);
   pass(t, 3000);

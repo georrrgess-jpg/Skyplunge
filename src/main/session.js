@@ -16,13 +16,16 @@ const { labelOf } = require('./phrases');
 const { begun: rightAtTheStart } = require('./language');
 const system = require('./system');
 const { clampSize } = require('./ink');
-const { Jobs, sort } = require('./jobs');
+const { Jobs, sort, titleOf } = require('./jobs');
 const { placeOf } = require('./routines');
 const { Meant, doubtful } = require('./meant');
 const { Ahead, rest } = require('./ahead');
 const { SENTENCE } = require('./chat');
 const { readings, pieces, onward, refused, pardon } = require('./plainer');
 const { mended } = require('./mended');
+const { halves } = require('./talk/halves');
+const { Opener } = require('./talk/opener');
+const { trouble } = require('./talk/troubles');
 const { Wrong } = require('./talk/wrong');
 
 const HOLD_MS = 1500; // how long half a sentence waits for its other half
@@ -125,6 +128,7 @@ class Session extends EventEmitter {
     this.jobs = new Jobs(this);
     this.wrong = new Wrong(this);
     this.phrase = phrase;
+    this.opener = new Opener();
     input.on('panic', () => this.stopEverything());
 
     this.env = {
@@ -233,12 +237,16 @@ class Session extends EventEmitter {
     // "At 7, wait, no, 7:30": what they ended up with comes first, or somebody takes "wait, no" for a part of it.
     const meant = mended(text).find((t) => this.knows(t));
     if (meant) return { text: meant };
+    if (!this.agent.running) {
+      const two = this.halves(text);
+      if (two) return two;
+    }
     if (this.knows(text)) return as;
     const last = this.answered && Date.now() - this.answered.at < ONWARD_MS && this.answered.request === this.request ? this.answered : null;
     // YouTube is open because they have just asked for it: a search now is a search there.
     const opened = this.last && Date.now() - this.last.at < ONWARD_MS && this.last.steps.at(-1), hunt = opened?.kind === 'open' && opened.title && /^(?:(?:and|now|then|ok(?:ay)?)[\s,]+)*search(?: up)?(?: for)? (?!it\b|this\b|that\b|on\b|in\b)(.{2,80}?)[.!?\s]*$/i.exec(text);
     const front = this.windows().find((w) => w.front);
-    const other = [...(hunt ? [`search ${opened.title} for ${hunt[1]}`] : []), ...onward(text, last), ...readings(text, { browser: !!front && isBrowser(front) })].find((t) => isStop(t) || this.knows(t));
+    const other = [...(hunt ? [`search ${opened.title} for ${hunt[1]}`] : []), ...onward(text, last), ...readings(text, { browser: !!front && isBrowser(front), named: (n) => this.named(n) })].find((t) => isStop(t) || this.knows(t));
     if (other) return { text: other };
     // While a job runs, a second half may be meant for that.
     if (!this.agent.running) for (const way of pieces(text)) {
@@ -246,6 +254,23 @@ class Session extends EventEmitter {
       if (parts.every(Boolean)) return { text, parts };
     }
     return as;
+  }
+
+  /**
+   * "Open Word and set a timer for 20 minutes": whoever knows about timers would set one, and Word would stay shut.
+   * See talk/halves.js. @returns { text, parts }, { text, deep: true } when it takes the model as a whole, or null
+   */
+  halves(text) {
+    const ways = pieces(text);
+    if (!ways.length || this.understand(text).complete) return null;
+    const known = (p) => this.knows(p, true), here = (p) => this.understand(p).complete;
+    return halves(text, ways, { known, here, alone: (p) => this.knows(p), taken: () => this.knows(text) });
+  }
+
+  /** Whether a word is the name of a program or a page as it stands. What only looks like one is a guess. */
+  named(name) {
+    const [s] = this.understand(`open ${name}`).steps, [has, is] = [s?.app?.name || s?.title || s?.note, name].map((x) => String(x || '').toLowerCase().replace(/[^\p{L}\d]/gu, ''));
+    return s?.kind === 'open' && !!is && has.includes(is);
   }
 
   /** Several requests in one breath, one after the other, and one line about all of it. */
@@ -669,8 +694,10 @@ class Session extends EventEmitter {
     if (wrong?.answer) return this.emit('asked', text), (this.request = (this.request || 0) + 1), this.answer(text);
     const theirs = wrong?.teaches && text; // what parts/learned.js hears of it
     if (wrong) text = wrong.text;
+    let deep = false; // it takes the model, whatever a part of it sounds like
     if (!whole && !this.early.length) {
       const read = this.reading(text);
+      deep = !!read.deep;
       if (read.parts) return this.together(read.parts, { spoken, during, turn, by });
       if (read.text !== text && isStop(read.text)) return this.submit(read.text, { spoken, by, whole: true });
       text = read.text;
@@ -691,12 +718,18 @@ class Session extends EventEmitter {
     if (due?.kind === 'later') text = due.text; // "after that, open Spotify": there is nothing left to wait for
     if (!early.length) {
       const { epoch, request } = this;
-      for (const skill of taught ? [] : this.skillsFor(text, { wasAsked, spoken })) {
+      for (const skill of taught || deep ? [] : this.skillsFor(text, { wasAsked, spoken })) {
         const told = await (async () => skill.run())().catch((e) => {
           if (this.jobs.starting) throw e;
           console.error('That did not work:', e);
           if (epoch !== this.epoch || !this.active) return true;
-          this.emit('caption', { kind: 'error', text: 'Something went wrong on my side. Please try that again.' });
+          // His own quick way failed. There is a longer one, so they need not ask twice.
+          if (!this.agent.running && !wasAsked) {
+            this.emit('caption', { kind: 'say', text: 'My quick way of doing that failed, so I’m doing it step by step.' });
+            this.agent.note(`Bob's own quick way of doing this failed (${String(e.message).slice(0, 120)}). It may have done a part of it: look at what is there before you do anything twice`);
+            return null;
+          }
+          this.emit('caption', { kind: 'error', text: `I couldn’t do “${titleOf(text)}”: something went wrong on my side. Say “try again”, or ask in other words.` });
           if (!this.agent.running) this.setState('ready'); // or he would seem to be at it for ever
           return true;
         });
@@ -716,7 +749,7 @@ class Session extends EventEmitter {
     }
     const unanswered = this.answering && !this.answering.began ? this.answering.question : '';
     this.answering?.abort();
-    const handled = !early.length && this.quick(text, { spoken, wasAsked, wasChat });
+    const handled = !early.length && !deep && this.quick(text, { spoken, wasAsked, wasChat });
     if (handled && (await handled)) return;
     const again = !early.length && !wasAsked && this.jobs.again(text);
     if (again && (await again)) return;
@@ -854,6 +887,7 @@ class Session extends EventEmitter {
   /** Shows and speaks an answer that is already complete. `common`: what is spoken says nothing about anyone, and will be said again. */
   say(question, { answer, card, acts, mood, voice, spent, by, known, common = false }, { stock = false, aside = false } = {}) {
     this.lastTalk = Date.now();
+    if (!(stock || common)) [answer, voice] = this.opener.next(answer, voice);
     this.told(question, known || answer); // `known`: what the model is told instead of words that came from outside, such as a mail
     if (answer) this.emit('caption', { kind: 'done', text: answer, card, mood, stock: stock || common, voice, ...(acts ? { acts } : {}), ...(spent ? { spent } : {}), ...(by === undefined ? {} : { by }) });
     if (!aside && !this.agent.running) this.setState('ready');
@@ -1235,7 +1269,10 @@ class Session extends EventEmitter {
   /** @param by the task that it happened to, if any */
   fail(e, by = this.by) {
     if (!this.active) return;
-    this.emit('caption', { kind: 'error', text: e.message, code: e.code, by: by || null });
+    // Several things of theirs may be under way, so he says which one it was.
+    const { current } = this.jobs, job = e.spoken || by || !this.agent.running || !current ? null : { title: current.title, begun: !!this.agent.underWay };
+    if (job) console.error('It broke off:', e.message);
+    this.emit('caption', { kind: 'error', text: e.spoken ? e.message : trouble(e, job), code: e.code, by: by || null });
     this.setState('error');
   }
 }

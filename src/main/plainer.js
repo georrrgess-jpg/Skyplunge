@@ -12,6 +12,7 @@ const FRONT = new RegExp(`^(?:${[
   `${NAME}(?=[\\s,.!-])`,
   '(?:next|another|quick|one more|one) (?:question|thing)(?: for you)?(?=[\\s,.:!-])', '(?:go|come) on(?: then)?', 'then',
   "(?:do|would you do) (?:me|us) a (?:quick |big |massive )?(?:favou?r|solid)(?: and| then)?", 'be (?:a|an) (?:love|dear|darling|sweetheart|star|legend|angel|good (?:lad|girl|boy|man|sport))(?: and| then)?',
+  "(?:scratch|forget|ignore) that|never ?mind(?: that)?|(?:no )?actually(?: no)?",
   "if (?:it's|it is|its|that's) (?:not (?:too much|a|any)(?: (?:trouble|bother|problem|hassle))?|(?:ok|okay|alright|possible)(?: with you)?)(?: for you)?", "if you (?:don't|wouldn't|do not) mind(?: me asking)?", 'if you (?:could|can|would)(?: please)?(?: just)?',
   "when(?:ever)? you(?:'ve got|'re| have| get| are)? (?:a (?:minute|sec|second|moment|chance)|ready|free)", 'sorry to (?:bother|trouble|interrupt|disturb) you(?: again)?(?: but)?',
   "(?:i(?:'m| am| was)? (?:just )?(?:hoping|wondering|thinking)(?: that| if| whether)*(?: maybe)? you (?:could|can|would|might)(?: be able to)?)", 'is there any (?:way|chance)(?: that)? you (?:could|can)',
@@ -41,6 +42,7 @@ function unwrapped(text) {
 
 // "I need word" and "I want signal" could be about anything. With "open" there is no doubt.
 const EVERYDAY = /^(?:paint|signal|cursor|camera|photos?|pictures?|weather|news|maps?|code|terminal|store|documents?|downloads?|help|words?|slack|teams?|notion|copilot|narrator|magnifier|clock|calendar|files?|music|videos?|signal|settings?|access|discord|steam|zoom|edge|brave|opera|arc|publisher|project|outlook|excel|excess|mail|e-?mails?|google|games?|messages?|phone|weather|sleep|focus|notes?)$/i;
+const NO_NAME = /^(?:open|close|next|back|again|more|less|stop|go|up|down|left|right|on|off|yes|no|ok(?:ay)?|undo|redo|bob|target|visa|ring|shell|apple|canvas|orange|gap|indeed|monster|here|there|now|then|today|tomorrow|tonight|help|what|why|who|how|when|where)\b/i; // a word people say for itself
 const THING = '((?!(?:it|this|that|them|these|those|me|you|us|him|her|some|any|something|a|an)\\b)[\\p{L}\\d][\\p{L}\\d .\'&+-]{1,34}?)';
 const SITE = '(youtube|netflix|facebook|instagram|gmail|reddit|amazon|ebay|twitter|tiktok|wikipedia|twitch|pinterest|linkedin|disney plus|prime video|bbc iplayer|iplayer|google docs|google drive|google classroom)';
 const PUT = '(?:pop|get|stick|chuck|whack|bung|have|put|bring|throw|fire|load|give me|let me have|slap|start)';
@@ -85,11 +87,26 @@ const USUAL = [
   [/^today's date$/i, () => "what's today's date"],
   [/^what date is (?:it )?(next .+|this .+)$/i, (m) => `what's the date ${m[1]}`],
   [/^(.*\bto )([\w-]+)[\s,.]+(?:(?:no|actually|wait|sorry|i mean)[\s,.]+)+(?:make (?:it|that) )?([\w-]+)$/i, (m) => (/\d|^(?:ten|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|a hundred)/i.test(m[3]) ? `${m[1]}${m[3]}` : null)],
-  [/^mute it$/i, () => 'mute'],
+  [/^mute it(?: (?:again|back))?$/i, () => 'mute'],
+  [/^(?:get|come|go|take (?:me|it)|bring (?:me|it)) out of full ?screen(?: mode)?$/i, () => 'exit full screen'],
+  // "Chrome." "Spotify now." "Downloads folder.": a name and nothing else is a wish to see it.
+  [new RegExp(`^(?:the |my )?${THING}(?: (?:app|website))?(?: (?:now|quick))?$`, 'iu'), (m, { named }) => (EVERYDAY.test(m[1]) || NO_NAME.test(m[1]) || !named?.(m[1]) ? null : `open ${m[1]}`)],
+  [/^(?:the |my )?(e-?mails?|gmail|inbox)(?: now)?$/i, () => 'open my email'],
+  [/^(?:the |my )?(downloads?|documents?|pictures|desktop|music|videos) folder(?: now)?$/i, (m) => `open the ${m[1]} folder`],
+  // "Open Chrome, open Chrome": said twice is meant once.
+  [/^((?:open|launch|start|show|close|go to|switch to|mute|play|set|put|search) .{2,60}?)[\s,.!]+\1$/i, (m) => m[1]],
   // Google Maps knows which one is near them.
   [/^(?:(?:get|give|show|find) me )?directions to the ((?:nearest |closest )?(?:airport|(?:train |bus |railway |petrol |gas |police )?station|beach|hospital|supermarket|pharmacy|chemist|post office|bank|cinema|city cent(?:er|re)|town cent(?:er|re))\b.*)$/i, (m) => `directions to ${m[1]}`],
   [/^take a (?:picture|photo|snap|shot) of (?:my|the|this) (?:screen|desktop)$/i, () => 'take a screenshot'],
   [/^paste (?:that|it|this) (?:in|in here|here|down)$/i, () => 'paste'],
+  // About what he has put on their screen; whoever put it there knows whether that is still what "it" is.
+  [/^(?:please )?(?:take|clear) (it|that|this)(?: (?:away|off(?: (?:my|the) screen)?|down))+$/i, () => 'get rid of it'],
+  [/^(?:put|move|stick) (?:it|that|this) (?:in|to|into) (?:the|a) corner$/i, () => 'move it to the top right'],
+  [/^(?:(?:a (?:bit|little)|much|even) )?(bigger|larger|smaller)$/i, (m) => `make it ${/small/i.test(m[1]) ? 'smaller' : 'bigger'}`],
+  [/^(?:cancel|stop|kill|clear|delete) both(?: (?:of them|timers))?$/i, () => 'cancel the timers'],
+  [/^(?:add|give (?:it|me)) (.{1,20}?) more (seconds?|minutes?|mins?|hours?)(?: to (?:it|that|the timer))?$/i, (m) => `${m[1]} more ${m[2]}`],
+  [/^(?:the |these |this )?(?:letters?|text|writing|words|print|font|page) (?:is|are) (?:(?:way|far|much|a bit) )?too (small|big)(?: (?:for me|to (?:read|see)))?(?:[\s,.]+(?:and )?i can'?t (?:read|see) (?:it|a thing|anything|that))?$/i, (m, { browser }) => (browser ? `zoom ${/small/i.test(m[1]) ? 'in' : 'out'}` : null)],
+  [/^make the (?:text|writing|letters|words|font|print|page) (bigger|larger|smaller)$/i, (m, { browser }) => (browser ? `zoom ${/small/i.test(m[1]) ? 'out' : 'in'}` : null)],
   // time and tasks
   [/^(?:put |stick |give me |set )?(.{2,30}? (?:seconds?|minutes?|mins?|hours?)) on the (?:clock|timer)$/i, (m) => `set a timer for ${m[1]}`],
   [/^(?:an? )?alarm (?:for|at) (.+)$/i, (m) => `set an alarm for ${m[1]}`],
@@ -181,6 +198,14 @@ function onward(text, last) {
     if (!n) return [];
     let m = /^(times|multiplied by|divided by|over|plus|minus|less|add|take away|subtract|multiply (?:it |that )?by|divide (?:it |that )?by) (\d[\d.]*)$/.exec(s);
     if (m) return [`${n} ${{ times: 'times', multiply: 'times', multiplied: 'times', divided: 'divided by', divide: 'divided by', over: 'divided by', plus: 'plus', add: 'plus' }[m[1].split(' ')[0]] || 'minus'} ${m[2]}`];
+    m = /^(add|subtract|take away|take) (\d[\d.]*) (?:to|from|off|away from) (?:that|it)$/.exec(s);
+    if (m) return [`${n} ${m[1] === 'add' ? 'plus' : 'minus'} ${m[2]}`];
+    m = /^(?:(?:add|plus|with) )?(\d[\d.]*) ?(?:%|percent)(?: (?:tip|tax|vat|on top|more|to (?:that|it)))*$/.exec(s);
+    if (m) return [`${n} times ${1 + Number(m[1]) / 100}`];
+    m = /^(?:what is |what's )?(\d[\d.]*) ?(?:%|percent) (?:of|off) (?:that|it)$/.exec(s);
+    if (m) return [/ off /.test(s) ? `${n} times ${1 - Number(m[1]) / 100}` : `${m[1]}% of ${n}`];
+    m = /^(?:split|divide|share) (?:that|it)? ?(?:by|between|among|into) (\w+)(?: (?:people|of us|ways|parts))?$/.exec(s) || /^split (?:that|it)? ?(\w+) ways$/.exec(s);
+    if (m && /^\d+$/.test(m[1])) return [`${n} divided by ${m[1]}`];
     m = /^(half|double|twice|squared|a third|a quarter)(?: (?:of )?(?:that|it))?$/.exec(s) || /^(half|double|halve) (?:of )?(?:that|it)$/.exec(s);
     if (m) return [{ half: `${n} divided by 2`, halve: `${n} divided by 2`, double: `${n} times 2`, twice: `${n} times 2`, squared: `${n} squared`, 'a third': `${n} divided by 3`, 'a quarter': `${n} divided by 4` }[m[1]]];
     return [];
@@ -188,7 +213,7 @@ function onward(text, last) {
   if (!/^(?:and|what about|how about|same for|ok(?:ay)? and|so what about)\b/i.test(t) && !/^(?:in|on|at) /i.test(t)) return [];
   const rest = AND.exec(t)[1];
   if (last.kind === 'sky') {
-    const day = /^(?:(?:for|on|at|over) )?(?:the )?(today|tonight|tomorrow|this week|(?:this |next )?weekend|(?:mon|tues|wednes|thurs|fri|satur|sun)day)$/i.exec(rest);
+    const day = /^(?:(?:for|on|at|over) )?(?:the )?(today|tonight|later|this (?:morning|afternoon|evening)|tomorrow(?: (?:morning|afternoon|evening|night))?|this week|(?:this |next )?weekend|(?:mon|tues|wednes|thurs|fri|satur|sun)day)$/i.exec(rest);
     if (day) return [`what's the weather ${/weekend/i.test(day[1]) ? 'this weekend' : day[1]}${last.place ? ` in ${last.place}` : ''}`];
     return /^in [\p{L}]/iu.test(rest) ? [`what's the weather ${rest}${last.when && last.when !== 'now' ? ` ${last.when === 'weekend' ? 'this weekend' : last.when === 'week' ? 'this week' : last.when}` : ''}`] : [];
   }

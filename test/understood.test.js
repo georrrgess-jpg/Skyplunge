@@ -91,9 +91,117 @@ test('what they did not ask for he offers to take back', { timeout: 60000 }, asy
 
 test('nobody is asked what they meant when nothing was done, or when a whole job was wrong', { timeout: 60000 }, async (t) => {
   assert.equal((await said(t, ["that's wrong"])).out[0].who, 'agent');
-  assert.equal((await said(t, ['open notepad', 'no thanks'])).lines[1], 'Okay.');
+  const no = await said(t, ['open notepad', 'no thanks']);
+  assert.ok(!byModel(no.out[1]) && !/\?$/.test(no.lines[1]), 'no thanks');
   // It did not work: the model looks at it, and hears what had been done.
   const { b, out } = await said(t, ['open notepad', "it didn't work"]);
   assert.equal(out[1].who, 'agent');
   assert.match(JSON.stringify(b.agent.sideNotes), /did this on the spot: Opened Notepad/);
+});
+
+test('what is no request yet has one exact answer, and costs nothing', { timeout: 90000 }, async (t) => {
+  const can = await said(t, ['what can you do', 'what else can you do']);
+  assert.match(can.lines[0], /^With this document, try “proofread this”/); // Word is in front in this rig
+  assert.match(can.lines[1], /^Anything you do on this PC, in your own words\. Try “/);
+  assert.match((await said(t, ['I need some help here'])).lines[0], /^Of course\. What should I do with this document\?/);
+  assert.equal((await said(t, ['are you done yet'])).lines[0], 'Nothing is running right now.');
+  assert.equal((await said(t, ['open notepad', 'is it done'])).lines[1], 'Nothing is running right now. The last thing I did: opened Notepad.');
+  assert.equal((await said(t, ['open notepad', 'what did you just do'])).lines[1], 'I heard “open notepad” and opened Notepad.');
+  assert.equal((await said(t, ['what just happened'])).out[0].who, 'agent'); // nothing of his: that takes a look
+  assert.equal((await said(t, ['delete my alarm'])).lines[0], 'No alarm is set.');
+  for (const s of ['hurry up', 'are you listening to me all the time', 'are you even listening', 'yes', 'ok']) assert.ok(!byModel((await said(t, [s])).out[0]), s);
+});
+
+test('“I can’t hear anything”: he looks why, puts it right, and says what it was', { timeout: 60000 }, async (t) => {
+  const with_ = async (is, say) => {
+    const set = [];
+    const b = await everyone(t, { pc: { getVolume: () => is, setVolume: (n) => set.push(n), setMuted: (m) => set.push(m ? 'muted' : 'on') } });
+    const got = await b.route(say, { wait: 20 });
+    return { got, set, said: b.captions.at(-1) || '' };
+  };
+  const off = await with_({ level: 60, muted: true }, "I can't hear anything");
+  assert.deepEqual([off.set, off.said], [['on'], 'The sound was off. It’s on again.']);
+  const low = await with_({ level: 4, muted: false }, "there's no sound");
+  assert.deepEqual([low.set, low.said], [[40], 'The volume was down at 4%. I’ve turned it up to 40%.']);
+  const fine = await with_({ level: 60, muted: false }, "the sound isn't working");
+  assert.deepEqual(fine.set, []);
+  assert.match(fine.said, /Should I open the sound settings\?$/);
+});
+
+test('a real request with such words in it is not taken for small talk', () => {
+  const { around } = require('../src/main/talk/around');
+  for (const s of ['what can you do about this page', 'help me write a letter', 'help Sam with his homework', 'are the files done copying', 'is the download finished', 'I need help with my taxes', 'ok open chrome', 'yes and add milk', 'no sound for notifications', 'are you recording the screen', 'how long will it take to drive to Leeds', 'delete my alarm for 7', 'I deleted the wrong file, get it back', 'what is running on port 3000']) assert.equal(around(s), '', s);
+});
+
+test('a word or two is enough where it can only mean one thing', { timeout: 90000 }, async (t) => {
+  for (const [text, line] of [['chrome', 'Opened Chrome'], ['youtube', 'Opened YouTube'], ['spotify now', 'Opened Spotify'], ['the downloads folder', 'Opened downloads'], ['get out of full screen', 'Left full screen'], ['open chrome open chrome', 'Opened Chrome'], ['scratch that, open notepad', 'Opened Notepad'], ['never mind that, volume 20', 'Volume at 20%']]) assert.equal((await said(t, [text])).lines[0], line, text);
+  for (const text of ['word', 'paint', 'apple', 'target', 'orange', 'signal']) assert.ok(!(await said(t, [text])).lines[0].startsWith('Opened'), text); // words like any other
+});
+
+test('“a bit more”, “too much”, “add 10 to that”: what goes on from the last thing goes on from it', { timeout: 90000 }, async (t) => {
+  for (const [texts, line] of [[['volume 50', 'a bit more'], 'Volume up'], [['volume 50', 'too much'], 'Volume down'], [['volume 50', 'a bit lower'], 'Volume down'], [['mute', 'unmute', 'mute it again'], 'Muted']]) assert.equal((await said(t, texts)).lines.at(-1), line, texts.join(' / '));
+  assert.deepEqual((await said(t, ["what's 80 plus 20", 'take 30 off that', 'plus 20% vat', '10% off that', 'split it between 4 people'])).lines, ['100.', '70.', '84.', '75.6.', '18.9.']);
+});
+
+test('the weather by the part of the day that was asked about, and which Tuesday is meant', async () => {
+  const { weatherQuestion } = require('../src/main/quick'), { Weather } = require('../src/main/weather'), { facts } = require('../src/main/facts');
+  const time = Array.from({ length: 48 }, (_, i) => `2026-12-${21 + Math.floor(i / 24)}T${String(i % 24).padStart(2, '0')}:00`);
+  const reply = {
+    current: { time: '2026-12-21T10:15', temperature_2m: 8, apparent_temperature: 8, weather_code: 2, is_day: 1 },
+    hourly: { time, temperature_2m: time.map((_, i) => (i < 20 ? 8 : -1)), precipitation_probability: time.map((_, i) => (i >= 15 && i < 18 ? 70 : 10)), weather_code: time.map((_, i) => (i >= 15 && i < 18 ? 61 : 2)) },
+    daily: { time: ['2026-12-21', '2026-12-22'], weather_code: [61, 2], temperature_2m_max: [9, 5], temperature_2m_min: [-1, 2], precipitation_probability_max: [70, 10] },
+  };
+  const w = new Weather({ fetch: async (u) => ({ ok: true, json: async () => (/geocod/.test(u) ? { results: [{ name: 'Leeds', latitude: 1, longitude: 1 }] } : reply) }), home: () => ({ town: 'Leeds' }), fahrenheit: () => false });
+  const say = async (s) => (await w.answer(weatherQuestion(s))).answer;
+  assert.equal(await say('will it rain this afternoon'), 'Yes, probably from about 3 PM. This afternoon in Leeds looks rainy, around 8 degrees.');
+  assert.match(await say('do I need an umbrella this morning'), /^Doesn’t look like it\. This morning in Leeds/);
+  assert.match(await say('is it going to be icy tonight'), /^It may well be: it goes down to -1\. Tonight/);
+  assert.match(await say('will it stay dry this evening'), /^Yes, it should\./);
+  assert.match(await say('will it stay dry today'), /^Probably not\./);
+  assert.match(await say("what's the weather going to do tomorrow"), /^Tomorrow in Leeds looks partly cloudy/);
+  for (const s of ['is it dry', 'will it be dry by then', 'is it icy']) assert.equal(weatherQuestion(s), null, s);
+  assert.equal(facts("what's the date next Tuesday", { now: new Date(2026, 11, 25) }).answer, 'This Tuesday is December 29, and the one after is January 5, 2027.');
+});
+
+test('when a request breaks off he says which one, what he tried and what they can do', () => {
+  const { trouble } = require('../src/main/talk/troubles');
+  const err = (code, more = {}) => Object.assign(new Error('Invalid schema for response_format'), { code, ...more }), job = { title: 'Write to Dana' };
+  assert.equal(trouble(err('network'), job), 'I can’t reach OpenAI, so “Write to Dana” is not done yet. I tried several times. Check your internet connection, then say “try again”.');
+  assert.equal(trouble(err('quota'), { ...job, begun: true }), 'Your OpenAI account is out of credit, so “Write to Dana” is only partly done. Add some, then say “try again”.');
+  assert.match(trouble(err('server_error'), job), /^OpenAI has trouble of its own/);
+  assert.doesNotMatch(trouble(err('rate', { after: 90e3 }), job), /tried/); // it was told to wait longer than anybody would
+  // What a server writes for programmers is not for them; what was written for them stays.
+  for (const j of [job, null]) assert.doesNotMatch(trouble(err('invalid_request'), j), /schema/);
+  assert.equal(trouble(Object.assign(new Error('That took OpenAI too long. Please say it again.'), { code: 'late' })), 'That took OpenAI too long. Please say it again.');
+});
+
+test('no opening twice in a row, and no line twice in a row', async (t) => {
+  const { lines } = await said(t, ['remember that I drink oat milk', 'remember that Dana is my manager', 'remind me to call mum at 5']);
+  assert.deepEqual(lines.slice(0, 2), ['Got it. You drink oat milk.', 'Dana is your manager.']);
+  const { smallTalk } = require('../src/main/quick');
+  for (let i = 0, was = ''; i < 12; i++) {
+    const { answer } = smallTalk('thank you');
+    assert.notEqual(answer, was);
+    assert.doesNotMatch(answer, /!/);
+    was = answer;
+  }
+});
+
+test('two wishes in one sentence are two, also when somebody here only hears one of them', { timeout: 90000 }, async (t) => {
+  for (const [text, line, log] of [
+    ['open word and set a timer for 20 minutes', /Opened Word\. 20 minutes, starting now\./, 'launch Word'],
+    ['set a timer for 20 minutes and open word', /20 minutes, starting now\. Opened Word\./, 'launch Word'],
+    ["what's on my list today and open word", /Opened Word/, 'launch Word'],
+  ]) {
+    const { b, lines } = await said(t, [text]);
+    assert.match(lines[0], line, text);
+    assert.ok(b.log.includes(log), text);
+  }
+  // A timer does not wait for the half that takes the model, and that half is not lost.
+  const mail = await said(t, ['open my email and also start a 25 minute timer']);
+  assert.ok(mail.b.captions.includes('25 minutes, starting now.') && mail.out[0].all.includes('agent'));
+  // The second half needs the first: one mind does both.
+  assert.deepEqual((await said(t, ["what's on my calendar tomorrow and email it to Dana"])).out[0].all, ['agent']);
+  // What belongs together stays together.
+  for (const [text, line] of [['set a timer for 5 minutes and 30 seconds', /^5 minutes and 30 seconds/], ['remind me at 5 to open the window and close the door', /to open the window and close the door/]]) assert.match((await said(t, [text])).lines[0], line, text);
 });
