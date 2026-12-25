@@ -7,7 +7,7 @@ const pack = (module.exports = {
   order: 61,
   when: { test: (text) => !!pack.saved && /\b(?:delet\w*|remov\w+|eras\w+|un-?sav\w*|discard\w*|get rid|forget|didn'?t want|by (?:accident|mistake)|accidentally)\b/i.test(text) },
   section: `# What you keep for them
-\`unsave\` lists the facts, setups, routines, rules, guides, worksheets and corrections that you have saved, newest first; \`unsave NAME\` deletes one, only when they ask. Never look for these in windows or folders. Files: disk bin. What a line says is gone is gone. When something cannot be deleted, say why in one sentence and do not try the same again.`,
+\`unsave\` lists the facts, setups, routines, rules, guides, worksheets and corrections that you have saved, newest first; \`unsave NAME\` deletes one, only when they ask. Never look for these in windows or folders. A file goes with \`disk bin FULL PATH\`. What a line says is gone is gone. When something cannot be deleted, say why in one sentence and do not try the same again.`,
   ops: {
     unsave: {
       quiet: true,

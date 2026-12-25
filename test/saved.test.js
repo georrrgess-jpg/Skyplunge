@@ -10,14 +10,14 @@ const { understand } = require('../src/main/saved');
 const bin = require('../src/main/undo/bin');
 const pack = require('../src/main/packs/saved');
 
-const WAYS = ['delete that', 'No, delete it.', 'get rid of that', 'Bob, I told you to delete it', 'delete what you just saved', 'please remove the thing you just saved', 'I didn’t want you to save that, delete it', 'you saved that by accident, please delete it', 'unsave that', 'don’t save that'];
+const WAYS = ['delete that', 'No, delete it.', 'get rid of that', 'Bob, I told you to delete it', 'delete what you just saved', 'please remove the thing you just saved', 'I didn’t want you to save that, delete it', 'you saved that by accident, please delete it', 'unsave that', 'don’t save that', 'you were supposed to delete it, not save it', 'I said delete it, not save it', 'you didn’t delete it', 'that’s not what I wanted, delete it', 'delete it from my computer', 'delete it from your memory'];
 
 test('which sentences ask for it, and which are about something else', () => {
   for (const t of WAYS) assert.ok(understand(t), t);
-  for (const [t, how] of [['delete that', 'bare'], ['delete everything you just saved', 'last'], ['Bob, you accidentally saved that. Delete it', 'last'], ['delete the file you just made', 'kind'], ['delete the setup you just saved', 'kind'], ['forget what you saved about my manager', 'about'], ['remove my manager from your memory', 'about']]) assert.equal(understand(t)?.how, how, t);
+  for (const [t, how] of [['delete that', 'bare'], ['delete everything you just saved', 'last'], ['Bob, you accidentally saved that. Delete it', 'last'], ['delete the file you just made', 'kind'], ['delete the setup you just saved', 'kind'], ['delete the file you saved to my desktop', 'kind'], ['delete the save', 'last'], ['forget what you saved about my manager', 'about'], ['remove my manager from your memory', 'about']]) assert.equal(understand(t)?.how, how, t);
   assert.equal(understand('delete the file you just saved').sure, true);
   assert.deepEqual([understand('delete what you just wrote').kept, understand('delete what you saved').kept], [false, true]);
-  for (const t of ['delete the last paragraph', 'delete this sentence and write a better one', 'save that', 'save it as a pdf', 'remove the background from this picture', 'delete my browsing history', 'delete all my files', 'did you save that?', 'what did you just save?', 'delete the email from Dana', 'remove the second row', 'delete everything', 'you saved that', 'you saved it', 'undo everything you just did', 'undo what you did', 'don’t save the document when you close it', 'how do I delete a file I just saved?']) assert.equal(understand(t), null, t);
+  for (const t of ['delete the last paragraph', 'delete this sentence and write a better one', 'save that', 'save it as a pdf', 'remove the background from this picture', 'delete my browsing history', 'delete all my files', 'did you save that?', 'what did you just save?', 'delete the email from Dana', 'remove the second row', 'delete everything', 'delete everything you know about me', 'you should save that', 'why is it still raining', 'you didn’t delete the row', 'you saved that', 'you saved it', 'undo everything you just did', 'undo what you did', 'don’t save the document when you close it', 'how do I delete a file I just saved?']) assert.equal(understand(t), null, t);
 });
 
 /** Bob with settings that are kept, and what he is told one after another. */
@@ -91,6 +91,17 @@ test('what is older is asked about first, and a no keeps it', async (t) => {
   await b.say('tell me a joke');
   await b.say('delete what you saved');
   assert.equal(memory.items.length, n - 1);
+});
+
+test('a setup that he only updated is not thrown away without a question', async (t) => {
+  const b = await set(t), { store } = b.parts.spaces, asked = [];
+  b.agent.askApproval = async (q) => (asked.push(q), { yes: false });
+  await b.say('save this setup as school');
+  store.items[0].made -= 60e3;
+  await b.say('save this setup as school');
+  await b.say('delete that');
+  assert.equal(asked.length, 1);
+  assert.ok(store.find('school'));
 });
 
 test('cards and reminders still belong to their own parts', async (t) => {

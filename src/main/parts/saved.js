@@ -97,7 +97,7 @@ module.exports = (ctx) => {
         if (born >= from - 1000 && born <= to) out.set(file, { file, sure: path.basename(dir) === 'Bob', at: born });
       }
     }
-    return [...out.values()].sort((a, b) => b.at - a.at);
+    return [...out.values()].sort((a, b) => b.sure - a.sure || b.at - a.at); // his own first
   }
   const agree = async (question) => {
     if (!agent.running) agent.halted = false; // an earlier stop is over
@@ -124,6 +124,7 @@ module.exports = (ctx) => {
       }
       return false;
     };
+    gone = null; // “put it back” is about the file from now on
     const done = said(`“${cut(name)}” is in the Recycle Bin. Say “put it back” if you want it again.`, 'It’s in the Recycle Bin.');
     if (await attempt(4)) return done;
     const w = holder(file);
@@ -161,6 +162,9 @@ module.exports = (ctx) => {
     if (!yes) return why ? true : { answer: 'Okay, I’ll leave it.' };
     return dropped(x);
   }
+
+  /** Kept under a name that was there already: then the older one would go with it. */
+  const newly = (x) => (x.raw?.made < x.raw?.changed - 1000 ? last(x) : dropped(x));
 
   const me = {
     order: 6.6, brief: true, // before the parts, each of which only knows its own things
@@ -209,13 +213,13 @@ module.exports = (ctx) => {
       if (kinds) {
         const mine = kinds.filter((k) => k !== 'file'), fits = (x) => mine.includes(x.kind);
         const x = new1 && fits(new1) ? new1 : want.sure ? mine.flatMap(listed).map((y) => ({ ...y, at: y.at || when.get(keyOf(y)) || 0 })).filter((y) => y.at > 1).sort((a, b) => b.at - a.at)[0] : null;
-        if (x) return KEPT[x.kind].theirs ? theirs() : does(() => (x === new1 ? dropped(x) : last(x)));
+        if (x) return KEPT[x.kind].theirs ? theirs() : does(() => (x === new1 ? newly(x) : last(x)));
         return file() && (want.sure || SAVES.test(was?.text || '')) ? does(files) : null;
       }
       if (new1) {
         if (KEPT[new1.kind].theirs) return how === 'bare' ? null : theirs();
         if (how === 'bare' && running) return null;
-        return does(() => dropped(new1));
+        return does(() => newly(new1));
       }
       if (gone && (how !== 'last' || want.kept) && (talk.request || 0) - gone.request <= 2) return does(async () => ({ answer: `${called(gone.x).replace(/^./, (c) => c.toUpperCase())} is already gone.`, voice: 'That’s already gone.' }));
       if (file()) return does(files);
