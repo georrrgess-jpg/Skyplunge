@@ -8,7 +8,8 @@ const { norm } = require('../names');
 const MOST = 80; // that are kept
 const SOON_MS = 90e3; // for this long it is about what was heard last
 const SAID = /^(?:(?:no+|nope|nah|wait|sorry|hey|oh|bob|um+)[\s,.!]+)*(?:i (?:said|was saying|meant to say|mean|meant)|it(?:'s| is)|that(?:'s| is| was)|not ["“]?(.{2,30}?)["”]?[\s,.;:-]+(?:but |it'?s |i (?:said|meant) )?)\s*["“]?(.{2,40}?)["”]?(?:[\s,]+not ["“]?(.{2,30}?)["”]?)?$/i;
-const COUNTS = /^(?:\d[\d:.,]*|(?:mon|tues|wednes|thurs|fri|satur|sun)day|tomorrow|today|tonight|(?:twen|thir|for|fif|six|seven|eigh|nine)ty|\w+teen|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)$/i; // one time it was the one, the next time it may be the other
+const KINDS = [/^(?:mon|tues|wednes|thurs|fri|satur|sun)day$|^(?:tomorrow|today|tonight)$/i, /^(?:\d[\d:.,]*|(?:twen|thir|for|fif|six|seven|eigh|nine)ty|\w+teen|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|(?:a )?hundred)$/i];
+const kindOf = (word) => KINDS.findIndex((re) => re.test(word)); // one time it was the one, the next time it may be the other
 const HEARD = /^(?:(?:no+|nope|wait|sorry|oh|bob)[\s,.!]+)*i (?:said|was saying)\b/i;
 
 module.exports = (ctx) => {
@@ -18,7 +19,7 @@ module.exports = (ctx) => {
   talk.misheard = all;
   function keep(from, to) {
     const heard = norm(from), right = to.trim();
-    if (settings.get('learning') === false || heard === norm(right) || heard.length < 2 || right.length > 40 || COUNTS.test(heard)) return;
+    if (settings.get('learning') === false || heard === norm(right) || heard.length < 2 || right.length > 40 || kindOf(heard) >= 0) return;
     // A name of somebody is written like that wherever it comes, see parts/names.js. Any other word only where it makes no sense.
     if (/^\p{Lu}\p{L}+$/u.test(from) && /^\p{Lu}\p{L}+$/u.test(right) && !EVERYDAY.has(heard) && !talk.namesHere?.().some((n) => norm(n.name) === norm(right))) {
       const { [heard]: gone, ...others } = settings.get('spellings') || {};
@@ -41,11 +42,17 @@ module.exports = (ctx) => {
     if (to.includes(' ') && BEGINS.has(norm(to.split(' ')[0]))) return sure && alike(to, last.text) > 0.6 && norm(to) !== norm(last.text) ? { redo: to, from: '', to } : null;
     // "Not Monday, Tuesday": they have said themselves what it was.
     if (not) {
-      const at = last.text.toLowerCase().indexOf(not.toLowerCase());
+      const at = ` ${last.text} `.search(new RegExp(`(?<![\\p{L}\\d])${not.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\d])`, 'iu')) - 1; // a word of its own
       return at < 0 ? null : { redo: last.text.slice(0, at) + to + last.text.slice(at + not.length), from: alike(not, to) > 0.6 ? not : '', to };
     }
+    // "Eight" is for "seven", whatever else sounds like it.
+    const kind = kindOf(norm(to));
+    if (kind >= 0) {
+      const [m] = [...last.text.matchAll(/[\p{L}\d][\p{L}\d:.,]*(?<![.,:])/gu)].filter((x) => kindOf(x[0]) === kind).sort((a, b) => alike(b[0], to) - alike(a[0], to));
+      return m && norm(m[0]) !== norm(to) ? { redo: last.text.slice(0, m.index) + to + last.text.slice(m.index + m[0].length), from: m[0], to } : null;
+    }
     const right = putRight(last.text, to, sure ? 0.45 : 0.72);
-    if (right && COUNTS.test(norm(to)) !== COUNTS.test(norm(right.from))) return null; // "eight" is for "seven", whatever else sounds like it
+    if (right && kindOf(norm(right.from)) >= 0) return null;
     return right && { redo: right.text, from: sure ? right.from : '', to };
   }
 

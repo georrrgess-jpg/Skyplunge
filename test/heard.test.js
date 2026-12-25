@@ -144,6 +144,7 @@ test('a number is only taken for a number, “not milk, bread” says itself wha
   await b.route('Look up seven good books.');
   assert.equal(told('I said eight.').redo, 'Look up eight good books.');
   assert.equal(told('not good, bad').redo, 'Look up seven bad books.');
+  assert.equal(told('not even, odd'), null, 'that is only a part of “seven”');
   await b.route('Look up a set of good books.');
   assert.equal(told('I said eight.'), null, '“set” sounds like it');
   await b.route('add milk to the shopping list', { spoken: true });
