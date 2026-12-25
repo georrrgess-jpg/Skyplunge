@@ -77,7 +77,8 @@ function moreOf(text) {
 
 /** "What if there was no gas in it?" A question that turns on something in the explanation. */
 const WHATIF = /^(?:what (?:if|(?:would |will )?happens? (?:if|when)|about when|would change if|would it look like if)|suppose|imagine) (.{4,100})$/;
-const supposed = (text) => WHATIF.exec(plain(text))?.[1] || '';
+const WITHOUT = /^what (?:would|will) happen (without .{3,60})$/;
+const supposed = (text) => (WHATIF.exec(plain(text)) || WITHOUT.exec(plain(text)))?.[1] || '';
 
 /** Was it something one can want explained, and not a thing that has been done for them? */
 const KNOWING = /\b(?:explain|what(?:'s| is| are| was| were| does| do| causes?| happens)|why|how (?:do|does|did|is|are|can|come|much|many|long|far)|who|when|where|which|difference|mean|meaning|define|tell me|teach|describe)\b/i;

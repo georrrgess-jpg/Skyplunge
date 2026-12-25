@@ -56,7 +56,7 @@ function briefOf({ title, world = '', scenes = [], i = 0, part = '', trail = [],
     ...seen,
     part ? `They mean “${part}”${whole ? '' : ` in step ${i + 1}`}. All of the new one is about that.` : whole ? '' : `They are at step ${i + 1}, “${s.title}”. The new one is about that step, not about all of it.`,
     asked.length ? `Before this they asked: ${asked.slice(-3).map((a) => `“${short(a, 80)}”`).join(', ')}.` : '',
-    `Now: ${kind === 'whatif' && about ? `what if ${short(about, 120)}? ` : kind === 'compare' && about ? `compared with ${short(about, 80)}. ` : ''}${planOf(kind)}`,
+    `Now: ${kind === 'whatif' && about ? `${/^without /.test(about) ? 'what would happen' : 'what if'} ${short(about, 120)}? ` : kind === 'compare' && about ? `compared with ${short(about, 80)}. ` : ''}${planOf(kind)}`,
     [LEVELS[level], kind === 'deeper' ? DEEP[Math.min(3, trail.length + 1)] : ''].filter(Boolean).join(' '),
     `${KEEP}Keep the names of the parts${world && world !== 'neutral' ? ` and @${world}` : ''}. ${BOARD}`,
   ];

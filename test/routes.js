@@ -8,6 +8,9 @@ const { event, scoreboard, service } = require('./live/board');
 const CARDS = [{ q: 'What makes most of the energy of a cell?', a: 'the mitochondria' }, { q: 'What holds the DNA?', a: 'the nucleus' }];
 const FRONT = { word: { id: 2, title: 'Letter - Word', exe: 'winword', front: true }, excel: { id: 4, title: 'Costs - Excel', exe: 'excel', front: true }, files: { id: 5, title: 'Papers', exe: 'explorer', front: true } };
 
+const TOLD = ['# Cold air holds heat', 'Air -> Evaporator: heat', 'term evaporator: the coil that takes up heat', 'say Even cold air holds heat.', '# Squeezing makes it hot', 'Evaporator -> Compressor: gas', 'say The compressor squeezes the gas until it is hot.', 'ask What makes the gas hot? | *being squeezed | the outside air | a flame'];
+const told = ({ agent: { explainer } }) => (explainer.begin('How a heat pump works'), TOLD.forEach((l) => explainer.add(l)), explainer.finish());
+
 /** What is said while this goes on: what goes on. */
 const MOMENTS = {
   async quiz(b) {
@@ -23,6 +26,10 @@ const MOMENTS = {
     Object.assign(hands.times, { landed: 10, back: 1, wake: 1 });
     b.input.windows = [{ id: 1, title: 'Notes - Notepad', exe: 'notepad', front: true }];
   },
+  /** An explanation plays; and it is over, with its question. */
+  explained: async (b) => void told(b),
+  over: async (b) => void (told(b), b.agent.explainer.act('go', 1), b.agent.explainer.act('next')),
+  answered: async (b) => void (b.agent.history.push({ role: 'user', text: 'why is the sky blue' }, { role: 'bob', text: 'Because the air scatters blue light far more than red light on its way to your eyes.' }), (b.talk.lastTalk = Date.now())),
   asked: async (b) => void (b.talk.asked = true),
   rings: async (b) => b.runner.due(b.list.add({ title: 'Call Sam', when: { type: 'at', at: Date.now() } }), Date.now()),
   ...Object.fromEntries(Object.entries(FRONT).map(([k, w]) => [k, async (b) => {

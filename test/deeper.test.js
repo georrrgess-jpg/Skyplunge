@@ -57,6 +57,7 @@ test('what they want more of is understood in many words, and nothing else is ta
   assert.equal(moreOf('go deeper on step 3').i, 2);
   assert.equal(moreOf('how is that different from a fridge').about, 'a fridge');
   assert.equal(supposed('What would happen if there was no gas in it?'), 'there was no gas in it');
+  assert.equal(supposed('what would happen without the compressor'), 'without the compressor');
   assert.equal(telling('open spotify', 'Opened Spotify.'), false);
   assert.equal(telling('why is the sky blue', 'Because air scatters blue light far more than red light on its way to us.'), true);
 });
@@ -277,7 +278,7 @@ test('with all his other parts there, such sentences come to the explanation and
     b.talk.end();
     return { who: got.who, planned: /Never say again what they have heard/.test(work[0]?.[1] || ''), said: got.said };
   };
-  for (const s of ['elaborate', 'simpler please', 'give me an example', 'I still don’t understand', 'how is that different from a fridge', 'what if there was no gas in it']) assert.ok((await to(s)).planned, s);
+  for (const s of ['elaborate', 'simpler please', 'give me an example', 'I still don’t understand', 'how is that different from a fridge', 'what if there was no gas in it', 'what if the gas leaks', 'what would happen without the compressor']) assert.ok((await to(s)).planned, s);
   for (const s of ['go on', 'explain it in detail for my exam']) assert.ok((await to(s, { over: true })).planned, s);
   assert.equal((await to('B', { over: true })).who, 'explain');
   assert.equal((await to('what does that word mean')).who, 'explain');

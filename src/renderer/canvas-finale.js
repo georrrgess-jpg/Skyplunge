@@ -39,7 +39,7 @@ export class Finale {
     const inside = this.quiz.contains?.(document.activeElement);
     this.quiz.hidden = !s.ask;
     if (s.ask) this.quiz.replaceChildren(...this.question(s));
-    if (inside) (this.quiz.querySelector('.go') || this.quiz.querySelector('button:not(:disabled)'))?.focus({ preventScroll: true });
+    if (inside) (this.quiz.querySelector('.go') || this.quiz.querySelector('button:not(:disabled)') || this.quiz.querySelector('.verdict'))?.focus({ preventScroll: true });
     if (s.got) this.quiz.querySelector?.('.verdict')?.scrollIntoView?.({ block: 'nearest' });
   }
 
@@ -64,9 +64,10 @@ export class Finale {
       return out;
     }
     const [name, words] = HEADS[got.state] || HEADS.shown, open = !ask.options.length;
-    const text = [open || got.state === 'shown' ? got.answer.replace(/([^.!?…])$/, '$1.') : '', got.why].filter(Boolean).join(' ');
+    const text = [open || got.state === 'shown' ? got.answer.replace(/^\p{Ll}/u, (c) => c.toUpperCase()).replace(/([^.!?…])$/, '$1.') : '', got.why].filter(Boolean).join(' ');
     const verdict = make('div', { className: `verdict ${got.state}` }, make('p', {}, sign(name), make('span', {}, make('b', { textContent: `${words}. ` }), text)));
     verdict.setAttribute('role', 'status');
+    verdict.setAttribute('tabindex', '-1');
     if (['unsure', 'almost'].includes(got.state)) verdict.append(button('go', () => act('mine', 1), { words: 'I had it' }), button('go quiet', () => act('mine', 0), { words: 'Not yet' }));
     else if (k + 1 < n) verdict.append(button('go', () => act('another-ask'), { words: 'Next question' }));
     else if (n > 1) verdict.append(make('small', { textContent: `${right} of ${n} right` }));

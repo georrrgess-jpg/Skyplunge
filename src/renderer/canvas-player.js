@@ -85,7 +85,9 @@ export class Player {
     for (const s of [this.chapters, this.rest]) {
       const on = s === sheet && s.hidden;
       s.hidden = !on;
-      (s === this.chapters ? this.where : this.others).setAttribute('aria-expanded', String(on));
+      const from = s === this.chapters ? this.where : this.others;
+      from.setAttribute('aria-expanded', String(on));
+      if (on && this.reel.clientWidth) s.style.right = `${Math.max(14, Math.min(this.reel.clientWidth - s.offsetWidth, this.reel.offsetLeft + this.reel.clientWidth - from.offsetLeft - from.offsetWidth))}px`;
       if (on) (s.querySelector('[aria-current]') || [...s.children].find((b) => b.offsetHeight))?.focus({ preventScroll: true });
     }
   }

@@ -27,7 +27,7 @@ const ASIDE_MS = 4 * 60e3; // so long after they last heard of it a question may
 const WANTS = {
   deeper: (at) => `Go deeper on ${at}`, simpler: (at) => `Explain ${at} more simply`, example: (at) => `Give me an example for ${at}`, another: (at) => `Explain ${at} another way`, lost: (at) => `I don’t get ${at} yet. Explain it another way`,
   analogy: (at) => `Give me a comparison from everyday life for ${at}`, steps: (at) => `Walk me step by step through ${at}`, exam: (at) => `Explain for an exam ${at}`, why: (at) => `Explain why, about ${at}`, on: (at) => `What comes after ${at}?`,
-  whatif: (at, about) => `What if ${about}? About ${at}`, compare: (at, about) => `Compare ${at} with ${about}`,
+  whatif: (at, about) => `${/^without /.test(about) ? 'What would happen' : 'What if'} ${about}? About ${at}`, compare: (at, about) => `Compare ${at} with ${about}`,
 };
 
 module.exports = (ctx) => {
@@ -609,13 +609,13 @@ module.exports = (ctx) => {
     const m = /^What is “(.+)” in the explanation “/.exec(more.lastTold()?.asked || '');
     return m && Date.now() - (tour.heardAt || 0) < ASIDE_MS ? m[1] : '';
   }
-  const COMMON = /^(?:there|were|have|that|this|them|they|then|when|with|would|could|never|always|more|less|only|into|from|what|about|your|does|just|some|step|works?|make[sn]?|much|many|very)$/;
+  const COMMON = /^(?:the|and|for|was|are|but|not|you|how|why|who|can|had|has|did|all|any|one|two|out|off|now|get|got|too|its|our|his|her|say|see|use|way|new|old|big|than|over|does|will|there|were|have|that|this|them|they|then|when|with|would|could|never|always|more|less|only|into|from|what|about|your|does|just|some|step|works?|make[sn]?|much|many|very)$/;
   /** Does a sentence speak of what is on the board? */
   function ofThis(text) {
     const t = String(text).toLowerCase(), { story } = tour;
     if (/\b(?:it|its|that|this|they|them|these|those)\b/.test(t)) return true;
-    const known = new Set(`${story.title} ${story.scenes.map((s) => `${s.title} ${s.lines.join(' ')} ${s.say}`).join(' ')}`.toLowerCase().match(/[\p{L}]{4,}/gu) || []);
-    return (t.match(/[\p{L}]{4,}/gu) || []).some((w) => !COMMON.test(w) && (known.has(w) || known.has(w.replace(/s$/, ''))));
+    const known = new Set(`${story.title} ${story.scenes.map((s) => `${s.title} ${s.lines.join(' ')} ${s.say}`).join(' ')}`.toLowerCase().match(/[\p{L}]{3,}/gu) || []);
+    return (t.match(/[\p{L}]{3,}/gu) || []).some((w) => !COMMON.test(w) && (known.has(w) || known.has(w.replace(/s$/, ''))));
   }
   // A small question in between is answered shortly, by one who knows what they are looking at.
   if (talk.chat) {
