@@ -515,3 +515,16 @@ test('says what a day cost, over all the times he was awake, and what it went on
   assert.match(await ask('Where does my money go?'), /^In the last seven days it’s about 12 cents: about 7/);
   assert.equal(r.requests.length, 0);
 });
+
+test('what is made of the same words is worked out once, and does not pile up', () => {
+  const { remembered } = require('../src/main/later');
+  let made = 0;
+  const low = remembered((t) => (made++, t.toLowerCase()), 3);
+  assert.deepEqual([low('Open Word'), low('Open Word'), made], ['open word', 'open word', 1]);
+  for (const t of ['A', 'B', 'C', 'D']) low(t); // more than are kept: the oldest are forgotten
+  assert.deepEqual([low('Open Word'), made], ['open word', 6]);
+  const long = 'A letter '.repeat(100);
+  assert.equal(low(long), low(long));
+  assert.equal(made, 8, 'a long text is not kept');
+  assert.equal(low(''), '');
+});
