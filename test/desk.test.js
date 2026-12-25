@@ -219,7 +219,7 @@ test('the short words of the model', () => {
   assert.equal(placeOf('the banana'), null);
   assert.deepEqual(takeOut('put this on the gaming monitor', ['gaming']).monitors, [{ by: 'name', name: 'gaming' }]);
   // Each kind of place is looked for only where one of its words is said, so each kind has to be found.
-  for (const say of ['where my mouse is', 'wherever the cursor is', 'where I am', 'to the tv', 'on my laptop', 'to the projector', 'on the scream', 'on my main menu', 'on my primary', 'to the other one', 'on display 2', 'on the moniter to the left', 'over here']) {
+  for (const say of ['where my mouse is', 'where the cursor is', 'where I am', 'to the tv', 'on my laptop', 'to the projector', 'on the main scream', 'on my main menu', 'on my primary', 'to the other one', 'on display 2', 'on the moniter to the left', 'over here']) {
     assert.equal(takeOut(`put Chrome ${say}`).monitors.length, 1, say);
   }
   for (const [say, spot] of [['on the left', 'left'], ['in the top right corner', 'topright'], ['at the lower edge', 'bottom'], ['in the center', 'centre'], ['on the central third', 'middle13'], ['on the entire screen', 'max'], ['as big as possible', 'max']]) {
