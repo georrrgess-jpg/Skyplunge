@@ -71,7 +71,9 @@ function together(before, { act: a, title }) {
 function oftener(before, { act: a }) {
   const was = before.act, n = (before.times || 1) + 1;
   if (a.k === 'key' && was.k === 'key' && a.combo.join() === was.combo.join()) return { n, title: `${before.once || before.title} ${TIMES[n] || 'a few times'}` };
-  if (a.k !== 'click' || was.k !== 'click' || a.name !== was.name || a.type !== was.type || a.how !== was.how || a.double || was.double || !nameOf(a) || a.type === T.check || VAGUE.has(a.type) || before.joined) return null;
+  if (a.k !== 'click' || was.k !== 'click' || a.name !== was.name || a.type !== was.type || a.how !== was.how || a.double || was.double || !nameOf(a) || a.type === T.check || VAGUE.has(a.type)) return null;
+  // An impatient second press of Save after a joined step is no step of its own.
+  if (before.joined) return ONCE.test(nameOf(a)) ? { n: 1, title: before.title } : null;
   if (BOX.has(a.type) || ONCE.test(nameOf(a)) || [T.item, T.tab, T.radio, T.tree, T.cell].includes(a.type)) return { n: 1, title: before.title };
   return { n, title: `${before.once || before.title} ${TIMES[n] || 'a few times'}` };
 }

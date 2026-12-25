@@ -60,6 +60,8 @@ module.exports = (ctx) => {
     say('I can’t watch on this PC just now. Close and open me once, then try again.', '');
   });
   const say = (text, voice = text) => talk.emit('caption', { kind: 'done', text, voice, by: talk.by || null });
+  // Our own errors are sentences for the ear. What the system throws is not read out.
+  const gentle = (e) => (e?.constructor === Error && !e.code && /^[A-Z].*[.!?]$/.test(e.message) ? e.message : 'The video didn’t work out this time. Please try again.');
 
   function begin(name = '') {
     if (agent.running) throw new Error('I’m still busy. Say it again when I’m done.');
@@ -158,7 +160,7 @@ module.exports = (ctx) => {
       }
       case 'word': pages.edit({ id, step: s.id, title: text.charAt(0).toUpperCase() + text.slice(1) }); return { answer: `Step ${at + 1} says “${s.title}” now.`, voice: 'Changed.' };
       case 'call': pages.edit({ id, title: text.charAt(0).toUpperCase() + text.slice(1) }); return { answer: `It’s called “${t.title}” now.`, voice: 'Okay.' };
-      case 'film': makeFilm(t).catch((e) => say(e.message)); return { answer: 'I’m making the video. I’ll tell you when it’s ready.' };
+      case 'film': makeFilm(t).catch((e) => say(gentle(e))); return { answer: 'I’m making the video. I’ll tell you when it’s ready.' };
       case 'page': return (await pages.page({ id })) ? { answer: `Saved as ${path.basename(t.page)}.`, voice: 'Saved.' } : { answer: 'Okay, not now.' };
       case 'mute': case 'voice': pages.voice({ id, on: act === 'voice' }); return { answer: act === 'voice' ? 'The video will have my voice.' : 'The video will have captions only.' };
       case 'polish': await pages.polish({ id }); return { answer: 'I wrote the words anew. Say “undo that” to have yours back.', voice: 'Done. Have a look.' };
