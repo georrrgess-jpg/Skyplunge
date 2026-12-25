@@ -591,4 +591,4 @@ function kpi(scene, lines, head, problems, { width = 0 } = {}) {
   return { ...about, title: head.title, w, h: tiles(scene, all, { width: w, cols }) };
 }
 
-module.exports = { bars, line, pie, scatter, progress, kpi, tiles, readFigure, TOLD, readData, keyOf };
+module.exports = { bars, line, pie, scatter, progress, kpi, tiles, readFigure, TOLD, readData, keyOf, grid, below, bar, scales };

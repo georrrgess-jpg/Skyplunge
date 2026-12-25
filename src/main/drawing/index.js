@@ -11,6 +11,7 @@ const boxes = require('./boxes');
 const charts = require('./charts');
 const { info } = require('./info');
 const { sankey } = require('./rivers');
+const { waterfall } = require('./waterfall');
 const { heat, sparks } = require('./cells');
 const { cards, decide, layers, before } = require('./cards');
 const { calc } = require('./calc');
@@ -19,7 +20,7 @@ const { finish } = require('./page');
 const { worldOf, scenery } = require('./worlds');
 const { hash } = require('./pics');
 
-const CHARTS = new Set(['bar', 'stacked', 'line', 'area', 'pie', 'donut', 'scatter', 'progress', 'kpi', 'heat', 'sparks', 'calc', 'table', 'code', 'shot', 'gantt', 'before']);
+const CHARTS = new Set(['bar', 'stacked', 'line', 'area', 'pie', 'donut', 'scatter', 'progress', 'kpi', 'heat', 'sparks', 'calc', 'table', 'code', 'shot', 'gantt', 'before', 'waterfall']);
 
 const DRAW = {
   tree,
@@ -47,6 +48,7 @@ const DRAW = {
   kpi: charts.kpi,
   info,
   sankey,
+  waterfall,
   heat,
   sparks,
   cards,
@@ -72,6 +74,8 @@ function render(head, lines, { dark = false, accent, picture, growing, way, valu
   // A headline on a line of its own is a headline, not the first of the things.
   const own = !h.title && /^\s*\|?\s*title\s*:\s*(\S[^|]*)$/i.exec(lines.find((l) => l.trim()) || '');
   if (own) (h.title = own[1].trim()), (lines = lines.slice(lines.findIndex((l) => l.trim()) + 1));
+  // The waterfall model of software, and one in the woods, have no amounts.
+  if (h.kind === 'waterfall' && lines.filter((l) => /\d/.test(l)).length < 2) (h.kind = null), (h.title = /^waterfall\b/i.test(h.title) ? h.title : `Waterfall ${h.title}`.trim());
   const kind = h.kind || guessKind(lines);
   // A topic brings its world, as in an explanation. Figures and what is for paper stay plain.
   const world = h.color || still || CHARTS.has(kind) ? 'neutral' : worldOf(h.title);

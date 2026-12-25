@@ -187,3 +187,22 @@ test('the dot between the thousands is no decimal point, and series can be named
   assert.deepEqual(problems, []); // it once sent Bob back to write it all again
   assert.ok(/>North</.test(svg) && /<text[^>]*>South</.test(svg) && !/Series 1/.test(svg));
 });
+
+test('a waterfall shows how one amount became another, and says when the steps do not come out', () => {
+  const { stepsOf } = require('../src/main/drawing/waterfall');
+  const texts = (svg) => [...svg.matchAll(/<text[^>]*>([^<]*)/g)].map((m) => m[1].replace(/\u00a0/g, ' '));
+  const budget = render('waterfall chart Budget in March', ['Income: 3,000 €', 'Rent: 1,200 €', 'Food: 450 €', 'Left: 1,350 €']);
+  assert.equal(budget.kind, 'waterfall');
+  assert.deepEqual(budget.problems, []);
+  for (const said of ['3,000 €', '−1,200 €', '−450 €', '1,350 €', 'Rent', 'Left']) assert.ok(texts(budget.svg).includes(said), said); // what was spent goes off, though it was written without a sign
+  const rows = (l) => l.map(([label, v, signed = false]) => ({ label, v: [v], from: [{ signed }] }));
+  assert.deepEqual(stepsOf(rows([['Start', 100], ['Loss', -250], ['Aid', 80, true]])).steps.map((s) => [s.from, s.to]), [[0, 100], [100, -150], [-150, -70]]);
+  assert.match(render('waterfall Cash', ['Start: 100', 'Sales: +50', 'End: 170']).problems.join(), /come to 150, not 170/);
+  assert.ok(texts(render('waterfall Staff', ['January: 212', 'Hired: +38', 'Left the company: -21']).svg).includes('229')); // the end is worked out
+  // Every one of twelve steps keeps its name.
+  const year = ['Opening balance', 'January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November'], named = texts(render('waterfall Cash in a year', year.map((m, i) => `${m}: ${i ? (i % 2 ? '+' : '-') : ''}${1000 + i}`)).svg).join(' ');
+  for (const m of year) assert.ok(named.includes(m), m);
+  // The waterfall model of software has no amounts and stays a flow.
+  const model = render('waterfall model', ['Requirements -> Design', 'Design -> Code']);
+  assert.deepEqual([model.kind, model.title], ['flow', 'Waterfall model']);
+});

@@ -20,7 +20,7 @@ const KINDS = {
   matrix: '2x2 quadrant quadrants matrix2x2 priority', swot: '', table: 'compare comparison versus vs grid', cards: 'card pricing', steps: 'process stages step phases procedure chevron pipeline journey', gantt: 'schedule plan project',
   bar: 'bars chart graph column columns hbar horizontal barchart histogram ranking', stacked: 'stack stackedbar stacked-bar', line: 'lines linechart trend', area: '', pie: 'share', donut: 'doughnut ring', scatter: 'points xy bubble', progress: 'meter goals bullet', kpi: 'kpis metrics numbers tiles stats figures scorecard dashboard',
   sankey: 'alluvial moneyflow', heat: 'heatmap heat-map calendar', sparks: 'spark sparkline sparklines sparktable', decide: 'decision-tree decisiontree outcomes', layers: 'layer layered onion',
-  before: 'beforeafter before-after', calc: 'calculator whatif what-if simulator', formula: 'equation', code: 'snippet', shot: 'screenshot',
+  waterfall: '', before: 'beforeafter before-after', calc: 'calculator whatif what-if simulator', formula: 'equation', code: 'snippet', shot: 'screenshot',
   info: 'infographic poster facts page onepager one-pager', parts: 'label labels labelled labeled callout callouts anatomy annotate annotated',
 };
 const KIND = new Map(Object.entries(KINDS).flatMap(([k, also]) => [k, ...also.split(' ').filter(Boolean)].map((w) => [w, k])));
@@ -217,7 +217,7 @@ function header(text) {
   if (known(words[0]) || known(`${words[0]}${words[1] || ''}`)) {
     out.given = words[0].toLowerCase();
     out.kind = known(`${words[0]}${words[1] || ''}`) || known(words[0]);
-    if (!known(words[0]) || /^(?:mind|org|flow|bar|line|pie|donut|area|stacked|scatter|gantt|venn|swot|sequence|network|tree|column|2x2|kpi|heat|decision|spark)$/i.test(words[0])) {
+    if (!known(words[0]) || /^(?:mind|org|flow|bar|line|pie|donut|area|stacked|scatter|gantt|venn|swot|sequence|network|tree|column|2x2|kpi|heat|decision|spark|waterfall)$/i.test(words[0])) {
       if (/^(?:chart|map|diagram|graph|plot|matrix|tree)$/i.test(words[1] || '') || !known(words[0])) i = 1;
     }
     i++;
