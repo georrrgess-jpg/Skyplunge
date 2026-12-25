@@ -68,7 +68,7 @@ export function trouble({ what, means = 'Nothing is lost.', again, acts: more = 
   const words = details && h('pre', { tabindex: '0' }, String(details)), copy = details && button('Copy details', () => navigator.clipboard.writeText(String(details)).then(() => toast('Copied.'), () => {}), 'quiet');
   if (words) words.hidden = copy.hidden = true;
   const open = words && button('Show details', () => ((words.hidden = copy.hidden = !words.hidden), (open.textContent = words.hidden ? 'Show details' : 'Hide details')), 'quiet');
-  const retry = again && button('Try again', () => busy(retry, again));
+  const retry = again && button('Try again', () => busy(retry, again), 'main');
   box.append(acts({ quiet: [copy, open], other: more, main: retry }), words || '');
   tell(what, true);
   return box;
