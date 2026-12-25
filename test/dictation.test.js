@@ -22,6 +22,10 @@ test('signs are written, words that sound like signs stay words', () => {
   writes('Um, we are late.', 'We are late', true);
   writes('Um.', '');
   for (const t of ['The Victorian period was long', 'Add a dash of salt', 'A new line of products', 'The capital city of France', 'The word comma is long']) writes(t, t);
+  // Said last, the name is the sign.
+  writes('Dear John comma new line thank you for the letter period', 'Dear John,\nThank you for the letter.');
+  writes('The Victorian period was long period', 'The Victorian period was long.');
+  for (const t of ['I love the Victorian period', 'Write the word period', 'Write the letter period for me']) writes(t, t);
   assert.equal(heard('Hi Bob, thanks for your letter.').text, 'Hi Bob, thanks for your letter', 'a letter to somebody of his name');
   assert.equal(heard('Bob, open Chrome.').aside, 'open Chrome.');
 });
