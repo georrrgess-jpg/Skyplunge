@@ -24,6 +24,14 @@ test('every kind of page keeps its shape: paragraphs, columns, tables with empty
   for (const p of PICTURES) for (const joined of [true, false]) assert.equal(flat(layout(perfect(p, { joined })).text), flat(p.truth), `${p.name}, ${joined ? 'told line by line over the columns' : 'told piece by piece'}`);
 });
 
+test('a box that came out too tall keeps its row, and the dots of a list are dots whatever they were read as', () => {
+  const p = perfect(PICTURES.find((q) => q.name === 'form')), truth = PICTURES.find((q) => q.name === 'form').truth;
+  Object.assign(p.lines[2][0], { h: p.lines[2][0].h * 1.5 });
+  assert.equal(flat(layout(p).text), flat(truth));
+  assert.equal(layout(page([['« Bring a coat', 60, 60], ['e Something to eat', 60, 90], ['* A ticket', 60, 120]])).text, '• Bring a coat\n\n• Something to eat\n\n• A ticket');
+  assert.equal(layout(page([['© Harbour Tools', 60, 60]])).text, '© Harbour Tools');
+});
+
 test('a page of short pieces that lies crooked is a table all the same', () => {
   const p = PICTURES.find((q) => q.name === 'timetable');
   for (const tilt of [-11, -3, 6, 14]) assert.equal(flat(layout(perfect({ ...p, tilt }, { joined: false })).text), flat(p.truth), `${tilt} degrees`);

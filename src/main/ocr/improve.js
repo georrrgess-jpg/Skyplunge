@@ -196,8 +196,8 @@ function calm(gray, w, h) {
 
 /** Wipes away what is too small for a letter and stands near none, as the points of an i and the end of a sentence do. */
 function wipe(out, w, { parts, high }) {
-  const cell = Math.max(6, high * 0.8), near = new Set(), key = (x, y) => Math.floor(y / cell) * 100003 + Math.floor(x / cell), small = (p) => p.h < high * 0.45 && p.w < high * 0.6;
-  for (const p of parts) if (!small(p) && p.h < high * 4) for (let y = p.y - cell; y <= p.y + p.h + cell; y += cell) for (let x = p.x - cell; x <= p.x + p.w + cell; x += cell) near.add(key(x, y));
+  const cell = Math.max(6, high * 0.8), at = (v) => Math.floor(v / cell), near = new Set(), key = (x, y) => at(y) * 100003 + at(x), small = (p) => p.h < high * 0.45 && p.w < high * 0.6;
+  for (const p of parts) if (!small(p) && p.h < high * 4) for (let y = at(p.y - cell); y <= at(p.y + p.h + cell); y++) for (let x = at(p.x - cell); x <= at(p.x + p.w + cell); x++) near.add(y * 100003 + x);
   for (const p of parts) {
     if (!small(p) || near.has(key(p.x + p.w / 2, p.y + p.h / 2))) continue;
     for (let y = Math.max(0, p.y - 1); y < Math.min(out.length / w, p.y + p.h + 1); y++) out.fill(255, y * w + Math.max(0, p.x - 1), y * w + Math.min(w, p.x + p.w + 1));
@@ -247,8 +247,8 @@ function back(lines, { w, h }, { scale, turn, ox, oy }) {
 
 /** The letters that no word lies on, as a share of all. */
 function missed({ letters, high }, lines) {
-  const tall = Math.max(8, high), cells = new Set(), key = (x, y) => Math.floor(y / tall) * 100003 + Math.floor(x / tall);
-  for (const b of lines.flat()) for (let y = b.y - tall * 0.3; y <= b.y + b.h + tall * 0.3; y += tall * 0.8) for (let x = b.x - tall * 0.3; x <= b.x + b.w + tall * 0.3; x += tall * 0.8) cells.add(key(x, y));
+  const tall = Math.max(8, high), cells = new Set(), at = (v) => Math.floor(v / tall), key = (x, y) => at(y) * 100003 + at(x);
+  for (const b of lines.flat()) for (let y = at(b.y - tall * 0.3); y <= at(b.y + b.h + tall * 0.3); y++) for (let x = at(b.x - tall * 0.3); x <= at(b.x + b.w + tall * 0.3); x++) cells.add(y * 100003 + x);
   const usual = letters.filter((p) => p.h > high * 0.55 && p.h < high * 3), rest = usual.filter((p) => !cells.has(key(p.x + p.w / 2, p.y + p.h / 2)));
   return usual.length ? rest.length / usual.length : 0;
 }

@@ -99,7 +99,7 @@ function runs(lines) {
     const close = () => {
       if (!now.length) return;
       const about = now.map(stand), sizes = about.map((s) => s.size).filter(Boolean), box = bound(now);
-      out.push({ ...box, size: middle(sizes, box.h), foot: sizes.length ? middle(about.filter((s) => s.size).map((s) => s.foot)) : box.y + box.h / 2 + 4, first: now[0].w, words: now, text: (back ? [...now].reverse() : now).reduce((t, b) => glue(t, b.text), '') });
+      out.push({ ...box, line: i, size: middle(sizes, box.h), foot: sizes.length ? middle(about.filter((s) => s.size).map((s) => s.foot)) : box.y + box.h / 2 + 4, first: now[0].w, words: now, text: (back ? [...now].reverse() : now).reduce((t, b) => glue(t, b.text), '') });
     };
     for (const b of words) {
       const last = now.at(-1);
@@ -115,7 +115,8 @@ function runs(lines) {
 function rowsOf(list) {
   const rows = [];
   for (const b of [...list].sort((p, q) => p.foot - q.foot)) {
-    const row = rows.findLast((r) => Math.abs(r.foot - b.foot) < Math.min(r.size, b.size) * 0.45);
+    // Boxes are now and then too tall, so what the reader told as one line may stand a little further apart.
+    const row = rows.findLast((r) => Math.abs(r.foot - b.foot) < Math.min(r.size, b.size) * 0.45 || (Math.abs(r.foot - b.foot) < Math.min(r.size, b.size) * 0.9 && r.list.some((o) => o.line === b.line)));
     if (row) row.list.push(b), (row.foot = (row.foot * (row.list.length - 1) + b.foot) / row.list.length), (row.size = Math.max(row.size, b.size));
     else rows.push({ foot: b.foot, size: b.size, list: [b] });
   }
@@ -206,6 +207,7 @@ function order(list, high, deep = 0) {
 }
 
 const LOW = /^\p{Ll}[\p{L}'’-]*[,.;:!?)]*(?:\s|$)/u; // the middle of a sentence, and no address
+const DOT = /^(?:[•▪◦‣«»°¤¢©®►▶*]|[eo](?= \p{Lu}))\s+(?=\p{L})/u;
 const CUT = /\p{L}[-\u00ad]$/u;
 // "well-" and "known" are one word with its line, "instru-" and "ments" are not.
 const KEEPS = /(?:^|[\s(])(?:well|self|non|half|high|low|long|short|ex|all|co|pre|post|anti|multi|semi|cross|part|full|re|e|x|mid|user|open|old|new|[a-z]|[\w]+-[\w]+)-$/iu;
@@ -215,6 +217,9 @@ const join = (a, b) => (CUT.test(a) && /^\p{Ll}/u.test(b) ? (KEEPS.test(a) ? a +
 /** The lines of one column as paragraphs. @returns [{ text, size, y, head }] */
 function paragraphs(list, usual) {
   const rows = rowsOf(list).map((r) => ({ ...bound(r.list), foot: r.foot, size: middle(r.list.map((b) => b.size)), first: r.list[0].first, words: r.list.flatMap((b) => b.words), text: r.list.reduce((t, b) => glue(t, b.text), '') }));
+  // The dots before the things of a list are read as all sorts of signs.
+  const dots = rows.filter((r) => DOT.test(r.text));
+  if (dots.length > 1) for (const r of dots) r.text = r.text.replace(DOT, '• ');
   const left = Math.min(...rows.map((r) => r.x)), right = Math.max(...rows.map((r) => r.x + r.w)), wide = right - left;
   // Short lines that all begin anew are a list of things, not a text.
   const prose = rows.slice(1).some((r) => LOW.test(r.text)) || middle(rows.map((r) => r.text.length)) > 40 || rows.some((r) => BROAD.test(r.text));
