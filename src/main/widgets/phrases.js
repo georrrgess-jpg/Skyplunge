@@ -556,7 +556,9 @@ function looks(text, c) {
   m = /^(?:call|name|rename) (.+?) (?:to |as )?(.+)$/i.exec(text);
   if (m) {
     const words = text.replace(/^\S+ /, '').split(' ');
-    for (let i = 1; i < words.length; i++) {
+    // The cut at "to" or "as" is tried first: "rename the shopping list to Groceries" is not "List to Groceries".
+    const cuts = words.map((_, i) => i).slice(1), marked = (i) => /^(?:to|as)$/i.test(words[i]);
+    for (const i of [...cuts.filter(marked), ...cuts.filter((i) => !marked(i))]) {
       const ref = words.slice(0, i).join(' '), ids = /^(?:it|this|that)$/i.test(ref) ? (/^call/i.test(text) ? null : bare) : refer(ref, c);
       const title = strip(words.slice(i).join(' ').replace(/^(?:to|as) /i, ''));
       if (ids?.length === 1 && title && title.length < 60) return { act: 'name', id: ids[0], title: cap(title) };

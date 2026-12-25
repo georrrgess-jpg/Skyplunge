@@ -414,6 +414,17 @@ test('a countdown over midnight tells the hours, and a day that is today counts 
   assert.equal(d.find('countdown').title, 'Birthday');
 });
 
+test('a new name is what comes after "to", also when the old name is only half said', async () => {
+  const d = desk();
+  await d.say('Make a shopping list with milk and eggs');
+  await d.say('Make a checklist called Trip with tickets and snacks');
+  assert.equal(await d.say('Rename the shopping list to Groceries'), 'It’s called “Groceries” now.');
+  assert.equal(await d.say('Rename the trip list to Road to nowhere'), 'It’s called “Road to nowhere” now.');
+  assert.deepEqual(d.store.items.map((w) => w.title), ['Groceries', 'Road to nowhere']);
+  await d.say('Rename it Holiday');
+  assert.equal(d.find('list').title, 'Holiday');
+});
+
 test('the longest row of days', () => {
   const { longest } = require('../src/main/widgets/skill');
   assert.equal(longest([]), 0);
