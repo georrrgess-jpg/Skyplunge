@@ -17,6 +17,8 @@ const UNDO = [
 ];
 // These could be about anything, so they only count straight after a job that moved, renamed or changed files.
 const PUT_BACK = /^(?:put|bring|get|move|change) (?:it|that|them|those|these|(?:the|my|those|these) (?:files?|photos?|pictures?|documents?|folders?))(?: all)? back(?: (?:where|how) (?:it|they) (?:was|were|belongs?|came from))?$/i;
+// Said of one kind of work: "undo the move", "restore the file you deleted". They count like "put it back".
+const BACK_KIND = /^(?:(?:undo|reverse|revert|take back) (?:the|that) (?:move|moving|rename|renaming|tidying(?: up)?)|(?:restore|recover|bring back|get back|put back) (?:the|that|those|these) (?:files?|photos?|pictures?|documents?|folders?)(?: that)? (?:you|i)(?:\x27ve| have)?(?: just)? deleted)$/i;
 const REDO = [
   new RegExp(`^(?:redo|re-do) (?:${LAST_JOB}|everything(?: you (?:just )?(?:undid|took back))?|(?:all|what|all that|all of (?:it|that)) you (?:just )?(?:undid|took back)|all of (?:it|that))$`, 'i'),
   /^(?:undo|reverse|take back) (?:the|that|your) undo(?:ing)?$/i,
@@ -31,8 +33,8 @@ function understand(text) {
   let t = text.replace(/[‘’]/g, "'").replace(/\s+/g, ' ').trim().replace(/[.!?\s]+$/, '').replace(POLITE, '').replace(AFTER, '').trim();
   if (t.length > 120) return null;
   if (UNDO.some((re) => re.test(t))) return 'undo';
-  if (PUT_BACK.test(t)) return 'back';
-  if (/^(?:undo|reverse|revert) (?:that|it|this)$/i.test(t)) return 'that';
+  if (PUT_BACK.test(t) || BACK_KIND.test(t)) return 'back';
+  if (/^(?:(?:undo|reverse|revert) (?:that|it|this)|take (?:that|it|this) back)$/i.test(t)) return 'that';
   if (REDO.some((re) => re.test(t))) return 'redo';
   if (WHAT.test(t)) return 'what';
   if (CLEAR.test(t)) return 'clear';
