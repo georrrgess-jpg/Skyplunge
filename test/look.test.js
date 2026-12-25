@@ -84,3 +84,9 @@ test('the sign that he is watching follows dark and light', () => {
   assert.match(read('teach.js'), /applyTheme\(s\.accent, s\.look\)/);
   assert.doesNotMatch(read('teach.css'), /rgba\(255, 255, 255|, white\)/, 'white on white cannot be seen');
 });
+
+test('Bob stands on the start page as large as he always has', () => {
+  const css = read('home.css');
+  assert.match(css, /^\.hero \{[^}]*grid-template-columns: 200px /m);
+  assert.doesNotMatch(/^\.hero canvas \{[^}]*\}/m.exec(css)[0], /zoom|scale/); // only a small window makes him smaller
+});

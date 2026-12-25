@@ -116,9 +116,9 @@ body { display: grid; grid-template: 44px minmax(0, 1fr) / 248px minmax(0, 1fr);
 :root[data-look='light'] .rays { background: repeating-linear-gradient(110deg, rgba(255, 255, 255, 0.6) 0 1px, transparent 1px 9px, rgba(255, 255, 255, 0.35) 9px 11px, transparent 11px 26px); }
 
 /* ------------------------------------------------------------ Bob's place --- */
-.hero { display: grid; grid-template-columns: 172px minmax(0, 1fr); align-items: center; gap: 16px; border-radius: 26px; padding: 22px 30px 18px 16px; margin-bottom: 28px; }
+.hero { display: grid; grid-template-columns: 200px minmax(0, 1fr); align-items: center; gap: 16px; border-radius: 26px; padding: 22px 30px 18px 16px; margin-bottom: 28px; }
 .hero::before { width: 900px; opacity: 0.72; }
-.hero canvas { justify-self: center; margin: -8px; zoom: 0.84; view-transition-name: bob; cursor: pointer; }
+.hero canvas { justify-self: center; margin: -8px; view-transition-name: bob; cursor: pointer; }
 .hero h1 { font-size: 34px; font-weight: 700; letter-spacing: -0.034em; line-height: 40px; }
 .hero .lead-in { margin: 3px 0 16px; font-size: 16px; line-height: 24px; color: color-mix(in srgb, var(--cream) 62%, var(--dust)); text-wrap: pretty; }
 .ask { position: relative; }
