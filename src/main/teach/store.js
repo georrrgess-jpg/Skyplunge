@@ -149,6 +149,7 @@ class Skills extends EventEmitter {
     if (i < 0) return null;
     const [gone] = this.items.splice(i, 1);
     this.changed();
+    this.emit('removed', { skill: structuredClone(gone), at: i });
     return { skill: gone, at: i };
   }
 

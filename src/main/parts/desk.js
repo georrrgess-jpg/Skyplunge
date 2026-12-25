@@ -3,7 +3,7 @@
 // The pieces are in ../desk; here they get the real screens, the browsers and their ears.
 const { spawn } = require('child_process');
 const { Monitors } = require('../desk/monitors');
-const { Mover } = require('../desk/mover');
+const { Mover, cap } = require('../desk/mover');
 const { Tabs } = require('../desk/tabs');
 const { Desk, nameOf } = require('../desk/doer');
 const { DeskSkill } = require('../desk/skill');
@@ -87,6 +87,20 @@ module.exports = (ctx) => {
   const plainEnv = () => ({ ...talk.env, desk: null }); // or opening something would come back here
   const env = () => ({ ...plainEnv(), opening: (text) => opening(text, plainEnv(), plan) });
   const skill = new DeskSkill({ desk, talk, agent, env });
+  // Every move is noted down, so that it is among what can be undone later on, too.
+  const run = desk.run.bind(desk);
+  let entry = null; // the last one, which "put it back" takes away again
+  desk.run = async (r, signal) => {
+    const was = mover.last, told = await run(r, signal), undo = ctx.parts?.undo?.inside, now = mover.last;
+    if (r.act === 'undo') return undo?.forget?.(entry), (entry = null), told;
+    if (!undo?.done || !now || now === was) return told;
+    const open = mover.windows(), known = now.was.filter((w) => open.some((o) => o.id === w.id)), frame = ({ state, x, y, w, h }) => ({ state, x, y, w, h });
+    const about = (id) => ({ id, exe: open.find((o) => o.id === id).exe, name: cap(nameOf(open.find((o) => o.id === id))) });
+    const step = { op: 'windows', was: known.map((w) => ({ ...about(w.id), ...frame(w) })), after: known.map((w) => ({ ...about(w.id), ...frame(mover.where(w.id)) })) };
+    if (JSON.stringify(step.was) !== JSON.stringify(step.after)) entry = undo.done(step, { text: skill.heard || told?.answer || '', said: told?.answer || '' }) || null;
+    return told;
+  };
+  skill.setup = () => ctx.parts?.spaces?.skill?.context?.().opened;
   talk.use(skill);
   talk.env.desk = (text) => skill.step(text);
   talk.desk = skill;

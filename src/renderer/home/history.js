@@ -19,6 +19,7 @@ export async function mount(el, { call, on, ui }) {
   let open = null; // the job whose way back is being looked at: { id, redo, found }
   let sure = false; // "Clear" was pressed once
   let doing = false;
+  let known = []; // the jobs that are shown
   el.append(head('History and undo', 'What I did for you lately. If something turned out wrong, take the whole job back. What you have changed since stays as it is.'), body);
 
   const failed = (e) => toast(e.message);
@@ -37,12 +38,12 @@ export async function mount(el, { call, on, ui }) {
     el.querySelector('[data-first]')?.focus();
   }
 
-  async function turn(job, redo) {
+  async function turn(job, redo, all = false) {
     if (doing) return;
     doing = true;
     el.querySelectorAll('button').forEach((b) => (b.disabled = true));
     try {
-      toast(await call('turn', { id: job.id, redo }));
+      toast(await call(all ? 'since' : 'turn', { id: job.id, redo }));
       open = null;
     } catch (e) {
       failed(e);
@@ -55,11 +56,11 @@ export async function mount(el, { call, on, ui }) {
     const { redo, found } = open;
     const go = button(redo ? 'Do it again' : 'Take it back', () => turn(job, redo), 'main');
     go.dataset.first = '';
-    const can = found.does.length > 0;
+    const can = found.does.length > 0, later = known.filter((j) => j.undo && j.at > job.at).length; // what was done since and can be taken back with it
     const rows = [
       row({
         title: can ? (redo ? 'This will happen again' : 'After this') : redo ? 'There is nothing I could do again' : 'There is nothing left to take back', sub: can && lines(found.does),
-        acts: [can && go, button(can ? 'Leave it' : 'Close', () => look(job))].filter(Boolean),
+        acts: [can && go, can && !redo && later > 0 && button(later === 1 ? 'And the one after it' : `And the ${later} after it`, () => turn(job, false, true)), button(can ? 'Leave it' : 'Close', () => look(job))].filter(Boolean),
       }),
       found.stays.length > 0 && row({ title: 'This stays as it is', sub: lines(found.stays) }),
     ].filter(Boolean);
@@ -77,6 +78,7 @@ export async function mount(el, { call, on, ui }) {
 
   async function show() {
     const { days, bytes, jobs } = await call('list');
+    known = jobs;
     const groups = new Map();
     for (const job of jobs) groups.set(dayOf(job.at), [...(groups.get(dayOf(job.at)) || []), jobRow(job)]);
     const keep = h('select', { class: 'input', 'aria-label': 'How long to keep this', onchange: (e) => call('keep', { days: Number(e.target.value) }).then(show, failed) }, ...KEEP.map(([n, t]) => h('option', { value: String(n), selected: n === days }, t)));

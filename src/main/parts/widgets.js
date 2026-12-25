@@ -9,13 +9,26 @@
 const path = require('path');
 const { powerMonitor, ipcMain } = require('electron');
 const { Store, KINDS, passing } = require('../widgets/store');
-const { WidgetSkill, streak } = require('../widgets/skill');
+const { WidgetSkill, streak, longest } = require('../widgets/skill');
 const { makeSetups } = require('../widgets/setups');
+const { makeLive } = require('../widgets/live');
 const { COLOURS, FONTS, WINDOWS, SIZES, PAPERS } = require('../widgets/look');
 const { zoneOf } = require('../facts');
 const { plan } = require('../local');
+const { pair } = require('../widgets/units');
+const { moneySkill } = require('../widgets/money');
+const { monitorIn } = require('../desk/places');
 const { CLOCK24, MONTH_FIRST } = require('../tasks/skill');
 
+/** Whether a week begins with Monday here. */
+const MONDAY = () => {
+  try {
+    const l = new Intl.Locale(Intl.DateTimeFormat().resolvedOptions().locale), w = l.getWeekInfo?.() || l.weekInfo;
+    return !!w && w.firstDay === 1;
+  } catch {
+    return false;
+  }
+};
 const START_MS = 3200;
 const NEAR_MS = 40, FAR_MS = 160, CLOSE_BY = 220; // how often the pointer is looked at, by how near it is
 const WRITING = /\b(?:word|winword|excel|powerpnt|onenote|notepad|wordpad|notion|obsidian|figma|photoshop|code|libreoffice|soffice)\b/i;
@@ -31,18 +44,37 @@ module.exports = (ctx) => {
   // --- the windows --------------------------------------------------------------------
   const displays = () => screen.getAllDisplays();
   const main = () => ctx.eyes.current?.() || screen.getPrimaryDisplay();
-  /** The monitor a widget is on, whatever has become of the monitors since. */
-  function homeOf(w) {
-    const s = w.place?.screen, all = displays();
-    return (s && (all.find((d) => d.id === s.id) || all.find((d) => s.bounds && d.bounds.x === s.bounds.x && d.bounds.y === s.bounds.y))) || (s ? screen.getPrimaryDisplay() : null);
-  }
+  const seenOf = (s, all) => s && (all.find((d) => d.id === s.id) || all.find((d) => s.bounds && d.bounds.x === s.bounds.x && d.bounds.y === s.bounds.y && (!s.bounds.width || d.bounds.width === s.bounds.width)));
+  /** The monitor a widget is on. While its own is unplugged, the main one stands in for it. */
+  const homeOf = (w) => seenOf(w.place?.screen, displays()) || (w.place?.screen ? screen.getPrimaryDisplay() : null);
+  const guest = (w) => !!w.place?.screen && !seenOf(w.place.screen, displays());
+  const print = (d) => `${d.bounds.width}x${d.bounds.height}@${d.bounds.x},${d.bounds.y}`;
+  const spot = (d) => ({ id: d.id, bounds: d.bounds });
+  /** Where it stands: on its own monitor, or where it was put on the one that stands in. */
+  const placeOf = (w) => (guest(w) ? w.away[print(homeOf(w))] || { auto: true } : w.place);
   function settle(w) {
     let d = homeOf(w);
     if (!d) {
       d = main();
-      w.place = { ...(w.place || { auto: true }), screen: { id: d.id, bounds: d.bounds } };
+      w.place = { ...(w.place || { auto: true }), screen: spot(d) };
     }
     return d;
+  }
+  /** Keeps where it was put, and on which monitor. Its place on every other one is remembered too. */
+  function stand(w, d, place) {
+    const p = { ...place, screen: spot(d) }, away = { ...w.away };
+    if (guest(w)) return store.edit(w.id, { away: { ...away, [print(d)]: p } });
+    const from = seenOf(w.place?.screen, displays());
+    if (from && from.id !== d.id) away[print(from)] = w.place;
+    store.edit(w.id, { place: p, away });
+  }
+  /** To another monitor: where it stood there before, or a free spot. */
+  function carry(ids, d) {
+    for (const w of ids.map((id) => store.get(id))) if (homeOf(w)?.id !== d.id || guest(w)) {
+      const p = w.away[print(d)] || { auto: true };
+      if (guest(w)) w.place = null; // it lives here from now on
+      stand(w, d, p);
+    }
   }
 
   function windowOn(d) {
@@ -63,8 +95,8 @@ module.exports = (ctx) => {
 
   /** What a page needs to draw them. */
   function view(w) {
-    const { id, kind, title, look, place, folded, key } = w;
-    return { id, kind, title, look, folded, key, place: Number.isFinite(place?.x) || place?.corner ? place : null, data: kind === 'timer' ? timerData(w) : kind === 'habits' ? { ...w.data, rows: w.data.rows.map((r) => ({ ...r, streak: streak(r.days), days: r.days.slice(-14) })) } : w.data };
+    const { id, kind, title, look, folded, key, fit } = w, place = placeOf(w);
+    return { id, kind, title, look, folded, key, fit, place: Number.isFinite(place?.x) || place?.corner ? place : null, data: kind === 'timer' ? timerData(w) : kind === 'habits' ? { ...w.data, rows: w.data.rows.map((r) => ({ ...r, streak: streak(r.days), best: longest(r.days), days: r.days.slice(-14) })) } : live.data[kind] ? live.data[kind](w.data) : w.data };
   }
   const env = () => ({ h12, themes: { colours: COLOURS, fonts: FONTS, windows: WINDOWS, sizes: SIZES, papers: PAPERS } });
 
@@ -78,6 +110,7 @@ module.exports = (ctx) => {
       on.set(d.id, [...(on.get(d.id) || []), view(w)]);
       windowOn(d);
     }
+    live.follow(shown);
     each((o) => {
       const items = on.get(o.id) || [];
       tell(o, 'list', { items });
@@ -225,7 +258,28 @@ module.exports = (ctx) => {
     return w && (WRITING.test(w.exe || '') || PAGES.test(w.title || '')) ? 'writing' : '';
   };
   const toTasks = (titles) => titles.forEach((title) => tasks()?.list.add({ title }));
+  const live = makeLive({
+    store, clip: ctx.clip, clipboard, changed, hardware: ctx.hardware || require('../pc/hardware'), battery: ctx.battery || require('../system').battery, file: path.join(app.getPath('userData'), 'rates.json'),
+    fetch: ctx.ratesFetch || ((url, options) => require('electron').net.fetch(url, options)),
+    thumb: (png) => {
+      const pic = require('electron').nativeImage.createFromBuffer(png), { height } = pic.getSize();
+      return (height > 120 ? pic.resize({ height: 120 }) : pic).toDataURL();
+    },
+    open: (name, cmd) => name && agent.open(name, cmd ? { name, cmd } : null).catch((e) => console.error('Widgets:', e.message)),
+    busy: async (from, to) => (hasCalendar() ? (await calendar().list(from, to)).events : []), monday: MONDAY(),
+  });
   const skill = new WidgetSkill({
+    pair, monitorIn: (said) => monitorIn(said, displays().length > 1 ? ctx.parts.desk?.monitors?.list().map((m) => m.name).filter(Boolean) : []),
+    /** @returns the monitor's name for a sentence, or { problem } */
+    toMonitor(ids, ref) {
+      const all = ctx.parts.desk?.monitors;
+      if (!all || displays().length < 2) return { problem: 'I see only one monitor here.' };
+      const at = homeOf(store.get(ids[0])) || main(), m = all.resolve(ref, { from: all.list().find((x) => x.id === String(at.id)) }), d = !m.problem && displays().find((x) => String(x.id) === m.id);
+      if (!d) return { problem: m.problem || 'I can’t find that monitor.' };
+      carry(ids, d);
+      return { name: all.call(m) };
+    },
+    arrange: (side) => each((o) => o.up && tell(o, 'arrange', { side })),
     store, h24: !h12, monthFirst: MONTH_FIRST(), zoneOf, front,
     note: (text) => agent.note(text), gallery: () => home.open('widgets'),
     plans: (text) => plan(text, talk.env).complete,
@@ -241,9 +295,10 @@ module.exports = (ctx) => {
     tell: (text, voice) => (tasks()?.tell ? tasks().tell(text, voice) : talk.emit('caption', { kind: 'done', text, voice })),
   }));
   talk.use(skill);
+  talk.use(moneySkill({ rates: live.rates }));
   talk.on('transcript', ({ text }) => {
     // The window is there by the end of the sentence.
-    if (/\b(?:lists?|checklist|timer|stop ?watch|sticky|note|counter|tracker|focus|pomodoro|meeting|countdown|my day|coin|dice|clock|widgets?|score|progress|timetable|flash ?cards?|interval|table)\b/i.test(text)) warm();
+    if (/\b(?:lists?|checklist|timer|stop ?watch|sticky|note|counter|tracker|focus|pomodoro|meeting|countdown|my day|coin|dice|clock|widgets?|score|progress|timetable|flash ?cards?|interval|table|converter|clipboard|copied|calendar)\b/i.test(text)) warm();
   });
   const warm = () => windowOn(main());
 
@@ -273,20 +328,22 @@ module.exports = (ctx) => {
   on('grab', (_, o) => (o.held = true));
   on('drop', known((w, d, o) => {
     o.held = false;
-    const at = o.win.getBounds(), p = screen.getCursorScreenPoint(), there = screen.getDisplayNearestPoint(p);
+    const at = o.win.getBounds(), there = d.here ? displays().find((x) => x.id === o.id) : screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+    if (!there) return;
     let { x, y } = d;
     if (![x, y, d.width, d.height].every(Number.isFinite)) return;
-    if (there.id !== o.id) [x, y] = [x + at.x - there.workArea.x, y + at.y - there.workArea.y];
+    if (there.id !== o.id && !d.here) [x, y] = [x + at.x - there.workArea.x, y + at.y - there.workArea.y];
     const { width: W, height: H } = there.workArea;
     x = Math.max(4, Math.min(W - Math.min(d.width, W) - 4, x));
     y = Math.max(4, Math.min(H - Math.min(d.height, H) - 4, y));
     const h = x + d.width / 2 > W / 2 ? 'r' : 'l', v = y + d.height / 2 > H / 2 ? 'b' : 't';
-    store.edit(w.id, { place: { screen: { id: there.id, bounds: there.bounds }, h, v, x: h === 'r' ? W - x - d.width : x, y: v === 'b' ? H - y - d.height : y } });
+    stand(w, there, { h, v, x: h === 'r' ? W - x - d.width : x, y: v === 'b' ? H - y - d.height : y, loose: d.loose === true });
   }));
   on('let', (_, o) => (o.held = false));
   /** The page has found a free spot for one without a place of its own. */
-  on('settled', known((w, d) => {
-    if (!w.place || w.place.auto || w.place.corner) store.edit(w.id, { place: { screen: w.place?.screen, h: d.h === 'r' ? 'r' : 'l', v: d.v === 'b' ? 'b' : 't', x: Number(d.x) || 0, y: Number(d.y) || 0, auto: true } });
+  on('settled', known((w, d, o) => {
+    const was = placeOf(w), here = displays().find((x) => x.id === o.id);
+    if (here && homeOf(w)?.id === here.id && (!was || was.auto || was.corner)) stand(w, here, { h: d.h === 'r' ? 'r' : 'l', v: d.v === 'b' ? 'b' : 't', x: Number(d.x) || 0, y: Number(d.y) || 0, auto: true });
   }));
   const text = (s, n) => String(s ?? '').slice(0, n);
   const ACTS = {
@@ -350,6 +407,8 @@ module.exports = (ctx) => {
     task: (w, d) => (tasks()?.list.tick(d.task, true), fill(true)),
     music: (w, d) => ctx.parts.music?.act?.(String(d.how)),
     event: () => fill(true),
+    fit: (w, d) => store.edit(w.id, { fit: d.scale || d.width ? { scale: d.scale, width: d.width, height: d.height } : null }),
+    ...live.acts,
     gallery: () => home.open('widgets'),
     connect: () => home.open('connections'),
   };
@@ -363,7 +422,7 @@ module.exports = (ctx) => {
   const PRESETS = {
     list: { title: 'Checklist' }, shopping: { kind: 'list', title: 'Shopping list' }, note: { title: 'Note' }, stopwatch: {}, counter: { title: 'Counter' },
     water: { kind: 'counter', title: 'Water', key: 'water', look: { colour: '#3fd3f2' }, data: { rows: [{ name: '' }], goal: 8, unit: 'glasses', daily: true } },
-    score: { kind: 'counter', title: 'Score', data: { rows: [{ name: 'Us' }, { name: 'Them' }] } }, habits: { title: 'Habits' }, progress: { title: 'Progress' }, cards: { title: 'Flashcards' }, weather: { title: 'Weather' }, focus: { title: 'Focus', data: { left: 25 * 60e3 } },
+    score: { kind: 'counter', title: 'Score', data: { rows: [{ name: 'Us' }, { name: 'Them' }] } }, habits: { title: 'Habits' }, progress: { title: 'Progress' }, cards: { title: 'Flashcards' }, weather: { title: 'Weather' }, clips: { title: 'Copied' }, convert: { title: 'Converter' }, pc: { title: 'This PC' }, month: { title: 'Calendar' }, focus: { title: 'Focus', data: { left: 25 * 60e3 } },
     week: { kind: 'table', title: 'My week', key: 'week', data: { week: true, cols: ['', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri'], rows: ['9:00', '10:00', '11:00', '13:00', '14:00'].map((t) => [t]) } }, clock: { data: { zones: [{ name: '', zone: '' }] } }, day: { title: 'Today' },
   };
   const SETUPS = { morning: {}, meeting: {}, focus: {}, evening: {}, cook: {} };
@@ -376,7 +435,7 @@ module.exports = (ctx) => {
       }
       const p = Object.hasOwn(PRESETS, what) && PRESETS[what];
       if (!p) throw new Error('That is not a widget I know.');
-      const kind = p.kind || what, there = ['stopwatch', 'day', 'habits', 'weather', 'focus'].includes(kind) || p.key ? store.items.find((w) => w.kind === kind && (!p.key || w.key === p.key)) : null;
+      const kind = p.kind || what, there = ['stopwatch', 'day', 'habits', 'weather', 'focus', 'clips', 'convert', 'pc', 'month'].includes(kind) || p.key ? store.items.find((w) => w.kind === kind && (!p.key || w.key === p.key)) : null;
       const w = there ? store.edit(there.id, { open: true, folded: false }) : store.add({ kind, title: p.title, key: p.key, look: p.look, data: p.data || {} });
       skill.touch(w.id);
       return w.id;
@@ -409,6 +468,8 @@ module.exports = (ctx) => {
     if (w.kind === 'progress') return d.unit && d.unit !== '%' ? `${d.value} of ${d.goal} ${d.unit}` : `${Math.round((d.value / d.goal) * 100)}%`;
     if (w.kind === 'table') return `${d.rows.filter((r) => r.some(Boolean)).length} rows filled`;
     if (w.kind === 'cards') return `${d.cards.length} cards, ${d.cards.filter((c) => c.box > 1).length} known`;
+    if (w.kind === 'clips') return d.pins.length ? `${d.pins.length} kept` : 'What you copy, to be had again';
+    if (w.kind === 'convert') return `${d.from} to ${d.to}`;
     if (w.kind === 'clock') return d.zones.map((z) => z.name || 'Here').join(', ');
     return '';
   }
@@ -424,6 +485,7 @@ module.exports = (ctx) => {
   tick.unref?.();
   powerMonitor.on('resume', () => setTimeout(() => (store.fresh(), setups.look(), fill(true)), 1500));
   powerMonitor.on('unlock-screen', () => store.fresh());
+  /** Monitors come and go, one after the other when the PC wakes up. */
   const rearrange = () => {
     each((o) => {
       const d = displays().find((x) => x.id === o.id);
@@ -435,6 +497,7 @@ module.exports = (ctx) => {
   };
   screen.on('display-metrics-changed', rearrange);
   screen.on('display-removed', rearrange);
+  screen.on('display-added', rearrange); // whatever lives there goes home
   ctx.onSettings((s) => each((o) => tell(o, 'settings', s)));
 
   store.on('change', () => {
@@ -456,6 +519,7 @@ module.exports = (ctx) => {
     clearTimeout(starting);
     clearTimeout(watch);
     clearInterval(tick);
+    live.stop();
     store.flush();
   });
 
@@ -471,6 +535,6 @@ module.exports = (ctx) => {
     get: byKey,
     drop: (key) => byKey(key) && store.remove(byKey(key).id),
     takes, seen: () => [...wins.values()].filter((o) => o.up && !o.win.isDestroyed()).flatMap((o) => o.rects.map((r) => ({ ...r, x: r.x + o.win.getBounds().x, y: r.y + o.win.getBounds().y }))),
-    inside: { store, skill, setups, wins, draw, fill, day, warm }, // for tests
+    inside: { store, skill, setups, live, wins, draw, fill, day, warm }, // for tests
   };
 };

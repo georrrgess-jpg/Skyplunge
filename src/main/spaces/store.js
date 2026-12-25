@@ -127,6 +127,17 @@ class Store extends EventEmitter {
     this.keep(s);
     this.items = this.items.filter((x) => x !== s);
     this.save();
+    this.emit('removed', structuredClone(s));
+    return s;
+  }
+
+  /** Puts one back that was deleted, also after a new start. */
+  bring(was) {
+    const s = setup(was);
+    if (!s || this.get(s.id)) return null;
+    if (this.find(s.name, false)) s.name = `${s.name} (before)`;
+    this.items.unshift(s);
+    this.save();
     return s;
   }
 

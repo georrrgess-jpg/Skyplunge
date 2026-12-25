@@ -32,6 +32,7 @@ open NAME on main                     or left, right, 2, other, cursor (where th
 arrange NAME | right half, main       also thirds, two thirds, corners, centre, max, min, restore, bigger, smaller; NAME this: the one in front; part or monitor may be left out
 arrange split NAME | NAME | on 2      2 to 4 windows side by side
 arrange swap NAME | NAME
+arrange grid on 2                     all windows there; also only NAME | NAME, the rest put away; top NAME, always in front, untop NAME
 arrange back                          undo it
 tabs out NAME | left                  into its own window; also join, beside NAME | NAME, others, duplicates, pin, mute`,
   ops: {
@@ -40,6 +41,12 @@ tabs out NAME | left                  into its own window; also join, beside NAM
       parse(rest) {
         const said = rest.trim(), how = /^(split|swap)\s+(.+)$/i.exec(said);
         if (/^(?:back|undo)$/i.test(said)) return { how: 'back' };
+        const all = /^(grid|only|top|untop)\b\s*(.*)$/i.exec(said), way = all?.[1].toLowerCase();
+        if (all && !/^\|/.test(all[2]) && !(way !== 'only' && all[2].includes('|'))) {
+          const names = parts(all[2]), to = way === 'grid' && all[2] ? placeOf(all[2])?.to : undefined;
+          if (way === 'grid' ? all[2] && !to : !names.length) throw new Error('arrange grid on 2, arrange only NAME | NAME, arrange top NAME');
+          return { how: way, names: way === 'grid' ? [] : names, to };
+        }
         const list = parts(how ? how[2] : said), at = list.length > 1 && /^(?:on|to|at) /i.test(list.at(-1)) ? placeOf(list.at(-1)) : null;
         if (how) {
           const names = at ? list.slice(0, -1) : list;
@@ -53,11 +60,14 @@ tabs out NAME | left                  into its own window; also join, beside NAM
         if (!place) throw new Error(`"${where}" is no place; say left half, top right, right third, centre, max, and main, left, 2, other or cursor for the monitor`);
         return { how: 'put', names: [name], ...place };
       },
-      describe: ({ how, names = [] }) => ({ split: 'Putting them side by side', swap: 'Swapping them', back: 'Putting it back' }[how] || `Moving ${/^(?:this|it|front)$/i.test(names[0]) ? 'the window' : names[0]}`),
+      describe: ({ how, names = [] }) => ({ split: 'Putting them side by side', swap: 'Swapping them', back: 'Putting it back', grid: 'Laying out your windows', only: 'Putting the others away' }[how] || `Moving ${/^(?:this|it|front)$/i.test(names[0]) ? 'the window' : names[0]}`),
       async run(agent, cmd, about) {
         const { how, names = [], to, spot, way } = cmd;
         if (how === 'back') return told(cmd, { act: 'undo' }, about);
+        if (how === 'grid') return told(cmd, { act: 'grid', to }, about);
         const things = named(names);
+        if (how === 'only') return told(cmd, { act: 'only', keep: things }, about);
+        if (/top$/.test(how)) return told(cmd, { act: 'top', on: how === 'top', what: things[0] }, about);
         if (how === 'size') return told(cmd, { act: 'size', way, what: things[0] }, about);
         return told(cmd, how === 'put' ? { act: 'put', things: [{ ...things[0], to, spot }] } : { act: how, things, to }, about);
       },

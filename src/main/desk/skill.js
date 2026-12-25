@@ -6,8 +6,8 @@ const { cap } = require('./mover');
 
 const UNDO_MS = 5 * 60e3;
 const LOOKS = new Set(['where', 'whichmain', 'whereis', 'list', 'identify', 'name', 'unname', 'setmain']); // these touch nothing of theirs
-const CHAINED = new Set(['put', 'split', 'swap', 'swapscreens', 'gather', 'size', 'tabout', 'tabgo', 'tabjoin', 'tabside']); // may be a part of a longer request
-const DOING = { split: 'Putting them side by side', swap: 'Swapping them', swapscreens: 'Swapping the windows', gather: 'Moving your windows', tabout: 'Moving the tab', tabjoin: 'Moving the tab', tabside: 'Putting the tabs side by side', tabgo: 'Looking for the tab', undo: 'Putting it back' };
+const CHAINED = new Set(['put', 'split', 'swap', 'swapscreens', 'gather', 'size', 'tabout', 'tabgo', 'tabjoin', 'tabside', 'grid', 'only', 'putaway', 'closethese', 'share', 'exact', 'top']); // may be a part of a longer request
+const DOING = { grid: 'Laying out your windows', only: 'Putting the others away', putaway: 'Putting them away', closethese: 'Closing them', closerest: 'Closing the others', share: 'Making room', exact: 'Setting its size', top: 'Changing what is on top', split: 'Putting them side by side', swap: 'Swapping them', swapscreens: 'Swapping the windows', gather: 'Moving your windows', tabout: 'Moving the tab', tabjoin: 'Moving the tab', tabside: 'Putting the tabs side by side', tabgo: 'Looking for the tab', undo: 'Putting it back' };
 
 class DeskSkill {
   constructor({ desk, talk, agent, env }) {
@@ -19,7 +19,7 @@ class DeskSkill {
   context() {
     const { talk, desk } = this, { last } = desk.mover, since = (talk.request || 0) - this.at;
     return Object.assign(this.env(), {
-      names: desk.monitors.kept.names.map((n) => n.name),
+      names: desk.monitors.kept.names.map((n) => n.name), pinned: (w) => !!w.id && !!desk.top?.is?.(w.id),
       moved: !!last && since <= 1 && Date.now() - last.at < 60e3,
       undoable: !!last?.was.length && since <= 2 && Date.now() - last.at < UNDO_MS,
     });
@@ -28,8 +28,10 @@ class DeskSkill {
   match(text, { running = false } = {}) {
     const r = understand(text, this.context());
     if (r && this.elsewhere(r)) return null;
+    // Right after a setup has been opened, "close everything else" means all that is not of it.
+    if (r?.act === 'closerest' && r.keep.length && r.keep.every((k) => k.here) && this.setup?.()) return null;
     if (!r || (running && !LOOKS.has(r.act))) return null; // with a job going on it is a word to that
-    return { care: r.act === 'tabs' ? 'certain' : 'soon', run: () => this.run(r) };
+    return { care: r.act === 'tabs' || /^close/.test(r.act) ? 'certain' : 'soon', run: () => ((this.heard = text), this.run(r)) };
   }
 
   /** "On the TV" with no TV among the monitors may be about casting to it. */
@@ -85,6 +87,7 @@ class DeskSkill {
   }
 
   async perform(step) {
+    this.heard = step.name;
     const { answer } = await this.desk.run(step.does, this.talk.stopped?.signal);
     this.at = this.talk.request || 0;
     step.note = answer.replace(/\.$/, '');

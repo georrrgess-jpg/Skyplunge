@@ -164,7 +164,18 @@ function repaired(skill, values, entries) {
   }
   // Each gap must still be there, or it would do the same for everyone from now on.
   if (!lines.length || lines.length > MOST.lines || skill.params.some((p) => !lines.some((l) => gaps(l).includes(p.key)))) return null;
+  bothNames(skill.lines, lines);
   return lines.join('\n') === skill.lines.join('\n') ? null : lines;
+}
+/** A button that is called something else now keeps its old name behind the new one, for a PC on which nothing has changed yet. */
+function bothNames(old, now) {
+  for (const [i, line] of now.entries()) {
+    if (opOf(line) !== 'press' || old.includes(line) || (i && !old.includes(now[i - 1]))) continue;
+    const was = old[i ? old.indexOf(now[i - 1]) + 1 : 0];
+    if (!was || opOf(was) !== 'press' || now.includes(was)) continue;
+    const names = [...new Set([line, was].flatMap((l) => l.slice(6).split('|').map((n) => n.trim())))];
+    now[i] = `press ${names.slice(0, 4).join(' | ')}`;
+  }
 }
 
 /** Whether a talk with the model is about one of the skills: the one whose words are nearly all there. */

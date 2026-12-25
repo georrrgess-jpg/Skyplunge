@@ -5,10 +5,13 @@ import { h } from './home/kit.js';
 import { chime } from './chime.js';
 import { KINDS, SIGN, dress, icon } from './widgets/kinds.js';
 import { lookSheet } from './widgets/look.js';
+import { GAP, EDGE, COLUMN, meet, snapped, onGrid, clear, columns, pulled } from './widgets/places.js';
 
 const room = document.getElementById('room'), back = document.getElementById('back');
 const send = (channel, data) => bobApi.send(`widgets:${channel}`, data);
-const GAP = 12, EDGE = 16, SNAP = 9, BAR = { half: 270, height: 84 }; // Bob's bar has the middle of the top
+const BAR = { half: 270, height: 84 }; // Bob's bar has the middle of the top
+// What is in these is set anew when they get wider or higher. The others are figures, which only get larger.
+const FLOWS = new Set(['list', 'note', 'habits', 'day', 'table', 'cards', 'clips', 'convert', 'month']), TALL = new Set(['list', 'note', 'clips']);
 
 const cards = new Map(); // id -> card
 let env = { h12: true, themes: { colours: {}, fonts: {}, windows: [] } }, over = false, moving = null;
@@ -37,7 +40,7 @@ function make(w) {
     cheer: () => chime('all', 0.5),
   };
   const kind = KINDS[w.kind](ctx), body = h('div', { class: 'w-body' }, kind.el);
-  const el = h('section', { class: 'w panel coming', 'aria-label': w.title }, head, body);
+  const el = h('section', { class: 'w panel coming', 'aria-label': w.title }, head, body, ...['l', 'r'].map((side) => h('span', { class: `w-pull ${side}`, title: 'Pull to resize, double-click for the usual size', 'aria-hidden': 'true', onpointerdown: (e) => e.button === 0 && pull(card, side, e), ondblclick: () => act('fit') })));
   el.dataset.kind = w.kind;
   const card = { el, kind, w, timer: 0, open: null };
   const raise = () => (el.style.zIndex = String(++top));
@@ -85,6 +88,7 @@ function make(w) {
     if (title.textContent !== next.title) title.textContent = next.title;
     el.setAttribute('aria-label', next.title);
     dress(el, next.look, !isLight());
+    if (pulling !== card) fit(card, next.fit);
     el.classList.toggle('folded', next.folded);
     fold.title = next.folded ? 'Unfold it' : 'Fold it up';
     fold.setAttribute('aria-label', fold.title);
@@ -102,10 +106,19 @@ function make(w) {
 
 // ------------------------------------------------------------------------- places ---
 const size = (el) => ({ width: el.offsetWidth * zoomOf(el), height: el.offsetHeight * zoomOf(el) });
-const zoomOf = (el) => ({ s: 0.84, l: 1.24, xl: 1.55 }[el.dataset.size] || 1);
+const zoomOf = (el) => Number(el.style.zoom) || { s: 0.84, l: 1.24, xl: 1.55 }[el.dataset.size] || 1;
 const box = (card) => ({ x: card.x, y: card.y, ...size(card.el) });
-const meet = (a, b, gap = 0) => a.x < b.x + b.width + gap && b.x < a.x + a.width + gap && a.y < b.y + b.height + gap && b.y < a.y + a.height + gap;
 const bar = () => ({ x: innerWidth / 2 - BAR.half, y: 0, width: BAR.half * 2, height: BAR.height });
+const space = () => ({ width: innerWidth, height: innerHeight });
+const others = (card) => [...cards.values()].filter((c) => c !== card && c.placed && !c.gone).map(box);
+
+/** The size it was pulled to: { scale } or { width, height }. */
+function fit({ el }, to) {
+  el.style.zoom = to?.scale && to.scale !== 1 ? String(to.scale) : '';
+  el.style.setProperty('--wide', to?.width ? `${to.width}px` : '');
+  el.style.setProperty('--high', to?.height ? `${to.height}px` : '');
+  el.classList.toggle('tall', !!to?.height);
+}
 
 function stand(card, x, y) {
   card.x = Math.round(x);
@@ -117,19 +130,19 @@ function stand(card, x, y) {
 
 /** A free spot: along the right edge from the top, then the next column. @param corner where to begin, "bottom left" */
 function free(card, corner = 'top right') {
-  const { width, height } = size(card.el), others = [...cards.values()].filter((c) => c !== card && c.placed && !c.gone).map(box).concat(bar());
+  const { width, height } = size(card.el), all = others(card).concat(bar());
   const [v, side] = corner.split(' ');
   // Columns: from the edge inwards, each right beside what is there already.
-  const xs = side === 'left' ? [EDGE, ...others.map((o) => o.x + o.width + GAP)].sort((p, q) => p - q)
-    : side === 'middle' ? [(innerWidth - width) / 2, ...others.flatMap((o) => [o.x - GAP - width, o.x + o.width + GAP])].sort((p, q) => Math.abs(p - (innerWidth - width) / 2) - Math.abs(q - (innerWidth - width) / 2))
-      : [innerWidth - EDGE - width, ...others.map((o) => o.x - GAP - width)].sort((p, q) => q - p);
+  const xs = side === 'left' ? [EDGE, ...all.map((o) => o.x + o.width + GAP)].sort((p, q) => p - q)
+    : side === 'middle' ? [(innerWidth - width) / 2, ...all.flatMap((o) => [o.x - GAP - width, o.x + o.width + GAP])].sort((p, q) => Math.abs(p - (innerWidth - width) / 2) - Math.abs(q - (innerWidth - width) / 2))
+      : [innerWidth - EDGE - width, ...all.map((o) => o.x - GAP - width)].sort((p, q) => q - p);
   const down = v === 'bottom' ? innerHeight - EDGE - height : v === 'middle' ? (innerHeight - height) / 2 : EDGE;
   for (const x of xs) {
     if (x < 4 || x + width > innerWidth - 4) continue;
     // In a column only the places right after something else are worth a look.
-    const tries = [down, ...others.filter((o) => o.x < x + width && x < o.x + o.width).map((o) => (v === 'bottom' ? o.y - height - GAP : o.y + o.height + GAP))].filter((y) => y >= 4 && y + height <= innerHeight - 4);
+    const tries = [down, ...all.filter((o) => o.x < x + width && x < o.x + o.width).map((o) => (v === 'bottom' ? o.y - height - GAP : o.y + o.height + GAP))].filter((y) => y >= 4 && y + height <= innerHeight - 4);
     tries.sort((a, b) => Math.abs(a - down) - Math.abs(b - down));
-    const y = tries.find((t) => !others.some((o) => meet({ x, y: t, width, height }, o, GAP - 1)));
+    const y = tries.find((t) => !all.some((o) => meet({ x, y: t, width, height }, o, GAP - 1)));
     if (y !== undefined) return { x, y };
   }
   return { x: Math.max(4, innerWidth - width - EDGE - cards.size * 14), y: EDGE + cards.size * 14 }; // no room left, so on top of the others
@@ -149,11 +162,17 @@ function settle(card, corner = card.corner) {
 function place(card) {
   const p = card.w.place;
   if (moving?.card === card) return;
+  if (pulling === card) return;
   if (p && Number.isFinite(p.x)) {
     const { width, height } = size(card.el);
     const x = p.h === 'r' ? innerWidth - p.x - width : p.x, y = p.v === 'b' ? innerHeight - p.y - height : p.y;
     stand(card, Math.max(4, Math.min(innerWidth - Math.min(width, innerWidth) - 4, x)), Math.max(4, Math.min(innerHeight - Math.min(height, innerHeight) - 4, y)));
     card.auto = !!p.auto;
+    // Something else has taken its place while it was away, or it grew: the closest free one will do.
+    if (!card.placed && !card.w.folded && !p.loose) {
+      const open = clear(box(card), others(card), space());
+      if (open) stand(card, open.x, open.y);
+    }
   } else if (!card.placed || p?.corner !== card.corner) settle(card, p?.corner);
   card.placed = true;
 }
@@ -186,38 +205,113 @@ const sizes = new ResizeObserver((all) => {
 });
 
 // ---------------------------------------------------------------------- moving one ---
+const guides = [0, 1].map(() => room.appendChild(h('i', { class: 'w-guide' })));
+/** The lines that show with what it lines up. */
+function guide(list = []) {
+  guides.forEach((g, i) => {
+    const l = list[i];
+    g.classList.toggle('on', !!l);
+    if (!l) return;
+    const across = l.axis === 'y';
+    g.style.cssText = across ? `left:${l.from}px;top:${l.at}px;width:${l.to - l.from}px;height:1px` : `left:${l.at}px;top:${l.from}px;width:1px;height:${l.to - l.from}px`;
+  });
+}
+
 function grab(card, e) {
   const from = { x: e.clientX, y: e.clientY, cx: card.x, cy: card.y };
   moving = { card, moved: false };
   card.el.setPointerCapture(e.pointerId);
   send('grab');
-  const others = [...cards.values()].filter((c) => c !== card && !c.gone).map(box), { width, height } = size(card.el);
-  /** Close to another's edge it lines up with it. */
-  const snap = (at, long, lines) => {
-    for (const l of lines) for (const off of [0, long]) if (Math.abs(at + off - l) < SNAP) return l - off;
-    return at;
-  };
+  const beside = others(card), { width, height } = size(card.el);
+  let loose = false, held = {};
   const move = (m) => {
     if (!moving.moved && Math.hypot(m.clientX - from.x, m.clientY - from.y) < 4) return;
     moving.moved = true;
     card.el.classList.add('moving');
-    let x = from.cx + m.clientX - from.x, y = from.cy + m.clientY - from.y;
-    if (!m.altKey) {
-      x = snap(x, width, [EDGE, innerWidth - EDGE, ...others.flatMap((o) => [o.x, o.x + o.width, o.x + o.width + GAP, o.x - GAP])]);
-      y = snap(y, height, [EDGE, innerHeight - EDGE, ...others.flatMap((o) => [o.y, o.y + o.height, o.y + o.height + GAP, o.y - GAP])]);
-    }
-    stand(card, x, y);
+    const at = { x: from.cx + m.clientX - from.x, y: from.cy + m.clientY - from.y, width, height };
+    loose = m.altKey; // anywhere, also on top of another
+    held = loose ? { ...at, guides: [] } : snapped(at, beside, space());
+    guide(held.guides);
+    stand(card, held.x, held.y);
   };
   const end = () => {
     card.el.removeEventListener('pointermove', move);
     card.el.classList.remove('moving');
+    guide();
     const { moved } = moving;
     moving = null;
-    moved ? send('drop', { id: card.w.id, ...box(card) }) : send('let');
+    if (moved && !loose && inRoom(card)) {
+      // What lines up with nothing lines up with the grid, and what lies on another makes way.
+      const even = onGrid(box(card), space()), at = clear({ ...even, x: held.onx ? card.x : even.x, y: held.ony ? card.y : even.y }, beside, space());
+      if (at) glide(card, at.x, at.y);
+    }
+    moved ? send('drop', { id: card.w.id, ...box(card), loose }) : send('let');
     report();
   };
   card.el.addEventListener('pointermove', move);
   card.el.addEventListener('lostpointercapture', end, { once: true });
+}
+/** Whether it was let go on this monitor and not on its way to the next one. */
+const inRoom = (card) => {
+  const b = box(card);
+  return b.x + b.width / 2 > 0 && b.x + b.width / 2 < innerWidth && b.y + b.height / 2 > 0 && b.y + b.height / 2 < innerHeight;
+};
+function glide(card, x, y) {
+  if (Math.hypot(card.x - x, card.y - y) < 1) return;
+  card.el.classList.add('gliding');
+  stand(card, x, y);
+  setTimeout(() => card.el.classList.remove('gliding'), 240);
+}
+
+let pulling = null;
+/** By a lower corner to another size. The other side stays where it is. */
+function pull(card, side, e) {
+  e.stopPropagation();
+  e.preventDefault();
+  const flows = FLOWS.has(card.w.kind), z = zoomOf(card.el), from = { ...box(card), scale: z }, x = e.clientX, y = e.clientY, right = from.x + from.width;
+  const widths = [COLUMN * z, (COLUMN * 2 + GAP) * z, ...others(card).map((o) => o.width)];
+  let to = card.w.fit || null, any = false;
+  pulling = card;
+  send('grab');
+  const handle = e.currentTarget;
+  handle.setPointerCapture(e.pointerId);
+  card.el.classList.add('pulling');
+  const move = (m) => {
+    const dx = (m.clientX - x) * (side === 'l' ? -1 : 1), dy = m.clientY - y;
+    if (!any && Math.hypot(dx, dy) < 4) return;
+    any = true;
+    to = pulled(from, dx, dy, { flows, lines: widths });
+    if (flows && !TALL.has(card.w.kind)) delete to.height; // as high as what is in it
+    fit(card, to);
+    stand(card, side === 'l' ? right - size(card.el).width : from.x, from.y);
+  };
+  handle.addEventListener('pointermove', move);
+  handle.addEventListener('lostpointercapture', () => {
+    handle.removeEventListener('pointermove', move);
+    card.el.classList.remove('pulling');
+    pulling = null;
+    if (!any) return void send('let');
+    send('act', { id: card.w.id, act: 'fit', ...to });
+    send('drop', { id: card.w.id, ...box(card), here: true });
+    // Those it has grown over make way, each by as little as possible.
+    for (const c of [...cards.values()].filter((o) => o !== card && o.placed && !o.gone && meet(box(o), box(card)))) {
+      const at = clear(box(c), others(c), space());
+      if (at) glide(c, at.x, at.y), send('drop', { id: c.w.id, ...box(c), here: true });
+    }
+    report();
+  }, { once: true });
+}
+
+/** "Line up my widgets": tidy columns from the right edge, the tallest kinds of one width together. */
+function arrange(side = 'right') {
+  const all = [...cards.values()].filter((c) => c.placed && !c.gone).sort((a, b) => Math.round((b.x - a.x) / 80) || a.y - b.y);
+  const spots = columns(all.map((c) => size(c.el)), [bar()], space(), side);
+  all.forEach((c, i) => {
+    if (!spots[i]) return;
+    glide(c, spots[i].x, spots[i].y);
+    send('drop', { id: c.w.id, ...box(c), here: true });
+  });
+  report();
 }
 document.addEventListener('pointermove', (e) => {
   const on = over && e.target.closest?.('.w');
@@ -273,6 +367,7 @@ on('hover', (now) => {
   over = now;
   if (!now) cards.forEach((c) => c.el.classList.toggle('near', !!c.open));
 });
+on('arrange', ({ side } = {}) => arrange(side));
 on('typed', () => document.activeElement?.blur());
 on('room', () => setTimeout(() => cards.forEach(place), 50));
 on('chime', (kind) => chime(kind));

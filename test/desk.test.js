@@ -286,6 +286,37 @@ test('of tabs with the same name only those with the same page are closed', asyn
   assert.deepEqual(b.windows[0].tabs, ['Report|docs/1', 'Inbox|mail', 'Report|docs/2']);
 });
 
+test('several windows at once, and what only sounds like it', () => {
+  const w = world(), said = (t) => {
+    const r = w.understand(t);
+    return r ? [r.act, ...(r.keep || r.list || (r.what ? [r.what] : [])).map((x) => (x.here ? 'this' : x.name)), ...(r.to ? [`@${r.to.by}`] : []), ...(r.w ? [`${r.w}x${r.h}`] : []), ...('on' in r ? [r.on ? 'on' : 'off'] : []), ...(r.much ? [r.much, r.rest?.name || ''] : [])].join(' ').trim() : '';
+  };
+  for (const [text, want] of [
+    ['Tile all my windows', 'grid'], ['Arrange all the windows in a grid on my left monitor', 'grid @left'], ['Show all my windows at once', 'grid'],
+    ['Keep this window on top', 'top this on'], ['Always keep Spotify on top', 'top Spotify on'], ['Stop keeping Spotify on top', 'top Spotify off'], ['Turn off always on top', 'top this off'],
+    ['Make this window 1280 by 720', 'exact this 1280x720'], ['Resize Word to 1000x800', 'exact Word 1000x800'],
+    ['Only show Word', 'only Word'], ['Minimize everything except Word and Excel', 'only Word Excel'], ['Hide all the other windows', 'only this'], ['Minimize Chrome and Word', 'putaway Chrome Word'],
+    ['Close Word and Chrome', 'closethese Word Chrome'], ['Close all other windows', 'closerest this'], ['Close everything except Excel', 'closerest Excel'],
+    ['Let Chrome take two thirds of the screen', 'share Chrome 23'], ['Give Chrome two thirds and Word the rest', 'share Chrome 23 Word'],
+    // Not about windows, or not sure enough.
+    ['Make it 800 by 600', ''], ['Hide the taskbar', ''], ['Put the title at the top', ''], ['Keep the milk on top of the list', ''], ['Close the document and save it', ''], ['Only show me unread mail', ''], ['Unpin Spotify', ''], ['Kill the lights and music', ''], ['Close all other tabs', 'tabs'],
+    ['Quit Spotify', ''], ['Close my report and send it', ''],
+  ]) assert.equal(said(text), want, text);
+});
+
+test('a grid has no gaps and no overlaps, and fits the monitor', () => {
+  const { grid } = require('../src/main/desk/many');
+  const wide = { x: 0, y: 0, w: 2560, h: 1400 }, tall = { x: 2560, y: -300, w: 1080, h: 1920 };
+  assert.equal(new Set(grid(4, wide).map((c) => c.y)).size, 2, 'two by two');
+  assert.equal(new Set(grid(3, tall).map((c) => c.x)).size, 1, 'one above the other on an upright monitor');
+  for (const work of [wide, tall, { x: -1920, y: 200, w: 1366, h: 728 }]) for (let n = 1; n <= 9; n++) {
+    const all = grid(n, work);
+    assert.equal(all.length, n);
+    assert.equal(all.reduce((sum, c) => sum + c.w * c.h, 0), work.w * work.h, `${n} fill it all`);
+    all.forEach((a, i) => all.slice(i + 1).forEach((b) => assert.ok(!(a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h))));
+  }
+});
+
 // --- all of it together ------------------------------------------------------------------------------------------
 function whole(t) {
   const r = rig(t), { input, agent, talk } = r;
@@ -381,6 +412,18 @@ test('the model can say where, and is told how the monitors lie', async (t) => {
   assert.match(first, /Report - Word \(monitor 1\)/);
 });
 
+test('the model lays out, clears and pins as well, and is told the form when it is wrong', () => {
+  const op = require('../src/main/packs/desk').ops.arrange;
+  assert.deepEqual(op.parse('grid'), { how: 'grid', names: [], to: undefined });
+  assert.ok(op.parse('grid on 2').to);
+  assert.deepEqual(op.parse('only Word | Excel').names, ['Word', 'Excel']);
+  assert.deepEqual([op.parse('top Word').how, op.parse('untop Word').names], ['top', ['Word']]);
+  assert.throws(() => op.parse('top'), /arrange top NAME/);
+  assert.throws(() => op.parse('grid under the table'), /arrange grid on 2/);
+  assert.equal(op.parse('Word | top half').how, 'put', 'a part of the screen is still one');
+  assert.deepEqual(op.parse('Top Gun | left half').names, ['Top Gun']);
+});
+
 test('in a longer request the window part is done here and the rest goes on', async (t) => {
   const b = whole(t);
   await b.say('put Word on my main monitor and then write a poem about rain in it');
@@ -407,4 +450,44 @@ test('questions about the monitors are answered at once', async (t) => {
   assert.equal(b.part.monitors.resolve({ by: 'name', name: 'reading' }).id, '13');
   assert.equal(await b.say('move Word to the reading monitor'), 'Word is on the reading monitor.');
   assert.match(await b.say('put Word on monitor 7'), /There is no monitor 7/);
+});
+
+test('all windows in a grid, one alone, one on top, two away: and back again', async (t) => {
+  const b = whole(t);
+  await b.say('put Word on my main monitor');
+  await b.say('put Excel on my main monitor');
+  assert.equal(await b.say('tile all my windows on my main monitor'), 'Three windows side by side on your main monitor.');
+  const at = [1, 2, 3].map((id) => b.at(id)), { work } = at[0].monitor;
+  assert.equal(at.reduce((sum, w) => sum + w.w * w.h, 0), work.w * work.h);
+  assert.equal(await b.say('only show Word'), 'Only Word is showing.');
+  assert.deepEqual([1, 2, 3].map((id) => b.at(id).state), ['min', 'normal', 'min']);
+  await b.say('put them back');
+  assert.deepEqual([1, 2, 3].map((id) => b.at(id).state), ['normal', 'normal', 'normal']);
+  assert.equal(await b.say('make Excel 1000 by 700'), 'Excel is 1000 by 700 now.');
+  assert.deepEqual([b.at(3).w, b.at(3).h], [1000, 700]);
+  assert.match(await b.say('make Excel 9000 by 9000'), /does not fit/);
+  const on = new Set();
+  b.part.desk.top = { is: (id) => on.has(id), set: (id, yes) => (yes ? on.add(id) : on.delete(id), true) };
+  assert.match(await b.say('keep Excel on top'), /stays on top/);
+  assert.ok(on.has(3));
+  assert.match(await b.say('unpin Excel'), /like any other/);
+  assert.equal(on.size, 0);
+  assert.match(await b.say('give Word two thirds and Excel the rest'), /two thirds/);
+  assert.equal(b.at(2).w + b.at(3).w, 2560);
+  assert.equal(b.requests.length, 0);
+});
+
+test('closing all the others is asked about first, and one that wants to be saved is told', async (t) => {
+  const b = whole(t), asked = [];
+  b.agent.askApproval = async (q) => (asked.push(q), { yes: b.yes });
+  b.part.desk.closing = 60;
+  b.input.closeWindow = (id) => id !== 2 && (b.own.windows = b.own.windows.filter((w) => w.id !== id));
+  assert.equal(await b.say('close all other windows'), 'Okay, they stay open.');
+  assert.match(asked[0], /^Close the 2 other windows: Word and Excel\?$/);
+  assert.equal(await b.say('close all apps'), 'Okay, they stay open.');
+  assert.match(asked[1], /^Close all 3 windows: .*Chrome/);
+  assert.equal(b.own.windows.length, 3);
+  b.yes = true;
+  assert.match(await b.say('close everything except Chrome'), /Word is still open, and may be asking/);
+  assert.deepEqual(b.own.windows.map((w) => w.id).sort(), [1, 2]);
 });

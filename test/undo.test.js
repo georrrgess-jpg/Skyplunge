@@ -302,3 +302,78 @@ test('an editor that shows the whole path names the document itself, and what is
     assert.ok(section.split(/\s+/).length <= 70 && !brief, name);
   }
 });
+
+test('which jobs are meant: the last few, those of a stretch of time, and what can be undone at all', () => {
+  const { several } = require('../src/main/undo/many');
+  const now = new Date(2026, 5, 10, 15, 30).getTime(), at = (h, m = 0) => new Date(2026, 5, 10, h, m).getTime(), said = (t) => several(t, now);
+  assert.deepEqual(said('Undo the last three things you did'), { act: 'last', n: 3, sure: true, loose: true });
+  assert.deepEqual(said('Bob, take back your last two changes please'), { act: 'last', n: 2, sure: true, loose: false });
+  assert.deepEqual(said('undo the last 3 things'), { act: 'last', n: 3, sure: false, loose: true });
+  for (const [t, from, to] of [
+    ['Undo everything you did in the last ten minutes', now - 10 * 60e3, now], ['Undo everything you changed since three', at(15), now], ['Take back everything you did this morning', at(0), at(12)],
+    ['Undo all your changes from the last hour', null], ['Undo all your changes in the last hour', now - 36e5, now], ['undo what you did since 2:15 pm', at(14, 15), now], ['undo everything you did since 9', at(9), now],
+  ]) assert.deepEqual(from === null ? said(t) : [said(t)?.from, said(t)?.to], from === null ? null : [from, to], t);
+  for (const t of ['What can I undo?', 'what can you still take back', 'Is there anything I can undo', 'show me everything I can undo']) assert.equal(said(t)?.act, 'can', t);
+  for (const t of ['What did you change today?', 'what have you done in the last hour', 'show me everything you did yesterday']) assert.equal(said(t)?.act, 'did', t);
+  for (const t of ['undo the last thing', 'undo the changes from yesterday', 'undo everything since the second paragraph', 'what did you do before you were an assistant', 'what can I do today', 'undo my last two commits', 'what did I do today', 'undo everything since 25']) assert.equal(said(t), null, t);
+});
+
+test('several are named, asked about once and taken back, the newest first', async (t) => {
+  const b = await bob(t, { 'Pictures/a.jpg': 'a', 'Downloads/x.zip': 'x' });
+  const say = async (text, yes) => {
+    const n = b.questions.length, went = b.tell(text);
+    for (let i = 0; i < 100 && b.questions.length === n; i++) await sleep(5);
+    if (b.questions.length > n) b.agent.answer(yes);
+    return went;
+  };
+  assert.equal(await b.tell('What can I undo?'), 'There’s nothing I could take back at the moment.');
+  b.script.push({ text: 'disk rename Pictures\\a.jpg => b\ndone Renamed.\n' }, { text: 'disk rename Pictures\\b.jpg => c\ndone Renamed.\n' });
+  await b.tell('Rename the picture to b');
+  await b.tell('Rename it to c');
+  assert.match(await b.tell('What can I undo?'), /^2 things\. The latest: renamed “b\.jpg” to “c\.jpg” \(just now\); renamed “a\.jpg” to “b\.jpg”/);
+  assert.equal(b.opened.at(-1), 'history');
+  assert.match(await b.tell('What did you change today?'), /^Today: Renamed “a\.jpg” to “b\.jpg” at .+\. Renamed “b\.jpg” to “c\.jpg” at /);
+  assert.equal(await say('Undo the last two things', false), 'Okay, I’ll leave everything as it is.');
+  assert.deepEqual(b.ls('Pictures'), ['c.jpg']);
+  assert.match(b.questions.at(-1).question, /^Take back these 2: renamed “b\.jpg” to “c\.jpg” and renamed “a\.jpg” to “b\.jpg”\?$/);
+  assert.match(await say('Undo everything you did in the last ten minutes', true), /^Taken back all 2: /);
+  assert.deepEqual(b.ls('Pictures'), ['a.jpg']);
+  // The same from the page: one of them and what came after it.
+  const [last, first] = b.undo.journal.jobs.filter((j) => j.how === 'job');
+  await b.page.turn({ id: first.id, redo: true });
+  await b.page.turn({ id: last.id, redo: true });
+  assert.deepEqual(b.ls('Pictures'), ['c.jpg']);
+  assert.match(await b.page.since({ id: first.id }), /^Taken back all 2/);
+  assert.deepEqual(b.ls('Pictures'), ['a.jpg']);
+  assert.equal(b.requests.length, 2, 'the model was only asked for the two renames');
+  assert.match(await b.tell('Undo the last two things you did'), /nothing yet that I could take back/);
+});
+
+test('windows that were moved, a deleted setup and a switch of the PC are taken back as well', async (t) => {
+  const b = await bob(t, {}), windows = new Map([[1, { state: 'normal', x: 0, y: 0, w: 500, h: 400 }], [2, { state: 'normal', x: 500, y: 0, w: 500, h: 400 }]]);
+  const open = [{ id: 1, exe: 'winword' }, { id: 2, exe: 'excel' }], switched = [];
+  b.parts.desk = { mover: { windows: () => open, where: (id) => ({ ...windows.get(id) }), frames: async (jobs) => jobs.forEach((j) => windows.set(j.id, j.goal)) } };
+  b.parts.pc = { inside: { back: async (step, redo) => void switched.push([step.name, redo ? step.after.level : step.before.level]) } };
+  const kept = [];
+  b.parts.spaces = { store: { bring: (s) => kept.push(s.name), remove: () => kept.pop() } };
+  const at = (id, x) => ({ id, exe: ['winword', 'excel'][id - 1], name: ['Word', 'Excel'][id - 1], state: 'normal', x, y: 0, w: 500, h: 400 });
+  const swap = () => b.undo.done({ op: 'windows', was: [at(1, 500), at(2, 0)], after: [at(1, 0), at(2, 500)] }, { text: 'swap them', said: 'Swapped.' });
+  swap();
+  b.undo.done({ op: 'pc', what: 'program', name: 'Spotify', before: { level: 80, muted: false }, after: { level: 30, muted: false } }, { text: 'set Spotify to 30', said: 'Spotify is at 30%.' });
+  b.undo.done({ op: 'own', what: 'setup', name: 'Work', gone: { id: 's1', name: 'Work' } }, { text: 'delete my work setup', said: 'Deleted.' });
+  assert.match(await b.tell('undo everything you just did'), /^Taken back: the setup “Work” is back\.$/);
+  const went = b.tell('undo the last two things you did');
+  for (let i = 0; i < 100 && !b.questions.length; i++) await sleep(5);
+  b.agent.answer(true);
+  assert.match(await went, /^Taken back all 2: Spotify at 80% and Word and Excel are back where they were\.$/);
+  assert.deepEqual([windows.get(1).x, windows.get(2).x, switched[0], kept], [500, 0, ['Spotify', 80], ['Work']]);
+  // One that has been moved by hand since stays where it is.
+  windows.set(1, { state: 'normal', x: 0, y: 0, w: 500, h: 400 }), windows.set(2, { state: 'normal', x: 900, y: 90, w: 300, h: 300 });
+  swap();
+  await b.tell('undo everything you just did');
+  assert.deepEqual([windows.get(1).x, windows.get(2).x], [500, 900]);
+  windows.clear();
+  open.length = 0;
+  swap();
+  assert.match(await b.tell('undo everything you just did'), /those windows are closed/i);
+});
