@@ -19,6 +19,11 @@ const DOWNWARDS = 'descending|desc|z to a|high(?:est)? to low(?:est)?|(?:newest|
 const SORT = new RegExp(`^(?:sort|order|arrange)(?: (?:it|this|that|these|everything|the (?:rows|list|data|lines)|(?:this|my) (?:list|data)|${SHEET}))? by (?:the )?(?:column )?["“]?(?:(highest|biggest|largest|newest|latest) |(?:lowest|smallest|cheapest|oldest|earliest) )?(.{1,40}?)["”]?(?:,? (?:in |from )?(?:(${DOWNWARDS})|(?:${UPWARDS}))(?: order)?)?$`, 'i');
 const CHART = /^(?:make|create|add|draw|insert|build|show)(?: me)? (?:a |an )?(?:(bar|line|pie|column|area|scatter|doughnut|donut) )?(?:chart|graph) (?:of|from|for|with|out of) (?:this|these|it|(?:this|the|my|these) (?:data|table|sheet|spreadsheet|numbers|figures|values|cells|selection)|(?:the )?selected (?:data|cells|numbers|figures|table)|what i(?:’ve|'ve| have)? selected)$/i;
 
+const DOC = '(?:this|the|my) (?:document|doc|file|text|letter|essay|report|paper|page)';
+const COUNT = new RegExp(`^(?:how many (?:words|pages) (?:are|is|does|do|have i)(?: there)?(?: in)?(?: ${DOC})?(?: (?:have|got|written|so far))*|(?:what(?:'s|’s| is) (?:the|my) )?(?:word|page) count(?: (?:of|for|in) ${DOC})?|how long is ${DOC})$`, 'i');
+const NUMBERED = new RegExp(`^(?:(?:add|put|insert)(?: in)? page numbers?(?: (?:(?:at the bottom|in the footer)(?: of (?:every|each|the|all) pages?)?|(?:to|on|in|for) (?:${DOC}|(?:all|every|each)(?: the)? pages?|it|this)))*|number the pages)$`, 'i');
+const CONTENTS = new RegExp(`^(?:add|put|insert|make|create|update|refresh)(?: in)? (?:a |the |my )?(?:table of contents|contents (?:page|list)|toc)(?: (?:to|for|in|at) (?:${DOC}|the (?:start|top|beginning)|it|this))*$`, 'i');
+
 /** "Tea, 4 and 2.50" as its cells. A comma within a number does not part anything. */
 function cellsOf(s) {
   const parts = /,\s|;/.test(s) ? s.split(/\s*(?:,\s+(?:and\s+)?|;\s*)/) : s.split(/\s+and\s+/i);
@@ -39,6 +44,7 @@ function wishOf(said, app) {
       return Object.keys(looks).length && !unknown.length ? { do: 'format', args: { on: 'selection', at: 'selection', looks } } : null;
     }
   }
+  if (app === 'word') return COUNT.test(text) ? { do: 'count' } : NUMBERED.test(text) ? { do: 'numbers', args: {} } : CONTENTS.test(text) ? { do: 'contents', args: {} } : null;
   if (app !== 'excel') return null;
   if (NEAT.test(text)) return { do: 'neat', args: {} };
   if (TWICE.test(text)) return { do: 'clean', args: { twice: true } };

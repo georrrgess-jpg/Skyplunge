@@ -25,6 +25,8 @@ const FORMS = {
     }],
     [/^change\s+([\s\S]+?)\s*=>\s*([\s\S]*)$/i, (m) => ({ do: 'replace', changes: true, args: { find: quotes(m[1]), by: quotes(m[2]) } })],
     [/^format\s+((?:"[^"]+"|“[^”]+”|[^:])+):\s*(.+)$/i, (m) => ({ do: 'format', changes: true, args: { on: /^(?:the )?selection$/i.test(m[1]) ? 'selection' : /^all$/i.test(m[1]) ? 'all' : /^under /i.test(m[1]) ? { under: quotes(m[1].slice(6)) } : { words: quotes(m[1]) }, looks: looks(m[2], 'word') } })],
+    [/^contents$/i, () => ({ do: 'contents', changes: true, args: {} })],
+    [/^(?:page ?)?numbers$/i, () => ({ do: 'numbers', changes: true, args: {} })],
     [/^comment(?:\s+("[^"]+"|“[^”]+”|selection))?:\s*([\s\S]+)$/i, (m) => ({ do: 'comment', changes: true, args: { words: !m[1] || /^selection$/i.test(m[1]) ? '' : quotes(m[1]), text: m[2] } })],
   ],
   excel: [
@@ -130,7 +132,7 @@ function report(name, cmd, r) {
   }
 }
 
-const DOING = { read: 'Reading', list: 'Looking through the mail', write: 'Writing', row: 'Adding a row', replace: 'Changing words', format: 'Formatting', neat: 'Tidying up the look', comment: 'Commenting', sheet: 'Adding a sheet', table: 'Making a table', chart: 'Drawing a chart', sort: 'Sorting', clean: 'Cleaning up the list', filter: 'Filtering', add: 'Adding a slide', set: 'Changing a slide', picture: 'Adding a picture', save: 'Saving', pdf: 'Making a PDF', draft: 'Writing a draft', reply: 'Writing an answer', send: 'Sending', remove: 'Deleting a mail', meeting: 'Making an appointment' };
+const DOING = { read: 'Reading', list: 'Looking through the mail', write: 'Writing', row: 'Adding a row', replace: 'Changing words', format: 'Formatting', neat: 'Tidying up the look', comment: 'Commenting', contents: 'Adding a table of contents', numbers: 'Adding page numbers', sheet: 'Adding a sheet', table: 'Making a table', chart: 'Drawing a chart', sort: 'Sorting', clean: 'Cleaning up the list', filter: 'Filtering', add: 'Adding a slide', set: 'Changing a slide', picture: 'Adding a picture', save: 'Saving', pdf: 'Making a PDF', draft: 'Writing a draft', reply: 'Writing an answer', send: 'Sending', remove: 'Deleting a mail', meeting: 'Making an appointment' };
 /** With these another way may still be tried: nothing has happened, and the screen may do. */
 const ELSEWHERE = new Set(['missing', 'closed', 'nothing', 'protected', 'busy', 'unknown']);
 
@@ -210,6 +212,7 @@ word write: TEXT      at the end. Also: write at cursor: / over selection: / und
 word change OLD => NEW          everywhere
 word format "WORDS": bold, red, 14 pt, heading 2, centered   Also: format selection: / all: / under HEADING:
 word comment "WORDS": TEXT
+word contents         a table of contents, or brings it up to date; word numbers   page numbers
 word save, word save as NAME, word pdf, word new, word use NAME`,
     excel: `excel read            the sheet with its formulas. Also: read Sheet2!A1:D20, read selection
 excel write B2 TEXT   cells split by \\t, rows by \\n, formulas with =. It tells results and errors

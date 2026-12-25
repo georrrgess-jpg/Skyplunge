@@ -52,7 +52,7 @@ function word() {
         d.chars.splice(at, 0, ...[...t].map((c) => ({ ...near, c })));
       };
       return attach(looks(['Bold', 'Italic', 'Underline', 'HighlightColorIndex'], false, r), {
-        get Start() { return r.a; }, get End() { return r.z; },
+        get Start() { return r.a; }, get End() { return r.z; }, LanguageID: 1033,
         get Text() { return part().slice(0, r.z - r.a).filter((c) => c.c !== HIDDEN).map((c) => (c.c === MARK ? '\r\x07' : c.c)).join('') || null; },
         set Text(t) { touch(); d.chars.splice(r.a, r.z - r.a, ...[...t].map((c) => ({ ...d.chars[r.a], c }))); r.z = r.a + t.length; },
         InsertAfter(t) { put(r.z, t); r.z += t.length; },
@@ -136,6 +136,16 @@ function word() {
       ComputeStatistics: (k) => (k === 0 ? d.chars.map((c) => c.c).join('').split(/[\s\x07]+/).filter(Boolean).length : 1),
       GetCrossReferenceItems() { const p = heads(); return Array.from({ length: p.Count }, (_, i) => p.Item(i + 1)).filter((x) => x.OutlineLevel < 10).map((x) => '  '.repeat(x.OutlineLevel - 1) + x.Range.Text.trim()); },
       Undo: step(() => d.past, () => d.future), Redo: step(() => d.future, () => d.past),
+      TablesOfContents: list(() => (d.contents ||= []), { Add(r, _own, from, to) {
+        const lines = () => d.chars.map((c, i) => [c, i]).filter(([c, i]) => level(c) >= from && level(c) <= to && (!i || /[\r\x07]/.test(d.chars[i - 1].c))).map(([, i]) => d.chars.slice(i, d.chars.findIndex((c, j) => j >= i && c.c === '\r')).map((c) => c.c).join(''));
+        const t = lines().map((l) => `${l}\t1`).join('\r');
+        r.InsertAfter(t);
+        d.contents.push({ Update() { touch(); d.updated = (d.updated || 0) + 1; } });
+      } }),
+      Sections: list(() => (d.sections ||= [0, 1].map((i) => {
+        const fields = [], side = (own) => ({ LinkToPrevious: false, Range: { Fields: list(() => own) }, PageNumbers: list(() => own, { Add(how) { const f = { Type: 33, how, Delete: () => own.splice(own.indexOf(f), 1) }; own.push(f); } }) });
+        return { Headers: list(() => [side([])]), Footers: list(() => [side(fields)]), linked: i > 0, fields };
+      }).slice(0, 1))),
       Comments: list(() => d.notes, { Add(r, t) { const c = { Author: 'Dana', Scope: range(r.a, r.z), Range: { Text: t }, Delete() { d.notes = d.notes.filter((x) => x !== c); } }; d.notes.push(c); return c; } }),
       // As in Word, the address stands in the text itself, where nobody sees it, and takes room there.
       Hyperlinks: { Add(r, href) { touch(); d.links.push([r.Text, href]); d.chars.splice(r.a, 0, ...Array.from({ length: href.length + 13 }, () => ({ ...d.chars[r.a], c: HIDDEN }))); } },

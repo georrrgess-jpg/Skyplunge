@@ -318,6 +318,26 @@ test('sorting, totals and the like are understood at once, and other things that
   assert.equal(wishOf('sort by price', 'word'), null);
 });
 
+test('a table of contents stands under the title and above the first heading, and page numbers come once', () => {
+  const w = word(), d = w.open('', 'R.docx', 'C:\\D'), com = new PretendCom({ word: w }), go = (what, args = {}) => perform(com, { app: 'word', do: what, args });
+  assert.throws(() => go('contents'), /no headings to list yet/);
+  go('write', { blocks: toBlocks('# Heat pumps\n\nIn short.\n\n## Cost\n\nMuch.\n\n## Noise\n\nLittle.') });
+  const was = d.plain, r = go('contents');
+  assert.equal(r.headings, 2);
+  assert.match(d.plain, /^Heat pumps\nContents\nCost\t1\nNoise\t1\nIn short\.\nCost\n/);
+  assert.deepEqual([d.lookAt('Contents', 'Bold'), d.lookAt('Contents', 'Size'), d.seen.find(([, t]) => t === 'Contents')[0]], [-1, 14, -1]);
+  assert.equal(go('contents').updated, true);
+  d.contents = [];
+  d.Undo();
+  go('undo', { step: r.undo });
+  assert.equal(d.plain, was);
+  const n = go('numbers'), at = () => d.Sections.Item(1).fields.length;
+  assert.equal(at(), 1);
+  assert.throws(() => go('numbers'), /page numbers already/);
+  go('undo', { step: n.undo });
+  assert.equal(at(), 0);
+});
+
 test('what is a total and what is a row like the others', () => {
   const { isTotal } = require('../src/main/office/neat'), is = (...row) => isTotal(row, row);
   for (const row of [['Total', '=SUM(B2:B9)'], ['Grand total:', 40], ['', '=SUM(B2:B9)'], ['Total costs', 12], ['Average', '=AVERAGE(B2:B9)']]) assert.ok(is(...row), row.join());
@@ -472,6 +492,10 @@ test('sentences that are certain are done at once, without the model', async (t)
 
 test('what those sentences are, and what they are not', () => {
   assert.deepEqual(wishOf('add a row with Milk and 2', 'excel').args.values, ['Milk', '2']);
+  for (const s of ['how many words are in this document', 'word count', 'what’s the word count', 'how long is this essay', 'how many pages does this document have']) assert.equal(wishOf(s, 'word')?.do, 'count', s);
+  for (const s of ['add page numbers', 'number the pages', 'put page numbers in the footer', 'insert page numbers at the bottom of every page']) assert.equal(wishOf(s, 'word')?.do, 'numbers', s);
+  for (const s of ['add a table of contents', 'insert a table of contents at the top', 'update the table of contents']) assert.equal(wishOf(s, 'word')?.do, 'contents', s);
+  for (const s of ['how many words are in this sentence I am about to say', 'how long is the river nile', 'add page numbers starting on page three']) assert.equal(wishOf(s, 'word'), null, s);
   for (const s of ['make this sheet look nice', 'tidy up this table', 'format the spreadsheet properly']) assert.equal(wishOf(s, 'excel')?.do, 'neat', s);
   assert.deepEqual(['make a pie chart of this data', 'create a graph from the selected cells', 'draw a chart of our sales in May', 'tidy up my data'].map((s) => wishOf(s, 'excel')?.args.type), ['pie', 'column', undefined, undefined]);
   for (const s of ['remove the duplicates', 'delete duplicate rows', 'get rid of all the duplicates in this list']) assert.deepEqual(wishOf(s, 'excel'), { do: 'clean', args: { twice: true } }, s);

@@ -39,6 +39,16 @@ module.exports = (ctx, more = {}) => {
       const head = r.head.filter(Boolean).slice(0, 6), sheets = r.sheets.length > 1 ? ` There are ${r.sheets.length} sheets: ${list(r.sheets.slice(0, 5))}.` : '';
       return done(`${name} has ${count(Math.max(0, r.rows - 1), 'row')} and ${count(r.columns, 'column')}: ${list(head)}.${sheets}`);
     }
+    if (what === 'count') {
+      const r = await office.ask(key, 'read', { part: 'outline' });
+      return done(`${short(r.name)} has ${amount(r.words)} ${r.words === 1 ? 'word' : 'words'} on ${count(r.pages, 'page')}.`);
+    }
+    if (what === 'numbers' || what === 'contents') {
+      await agent.vet(what === 'numbers' ? 'Adding page numbers' : 'Adding a table of contents');
+      office.now.said = what === 'numbers' ? 'Every page has its number at the bottom now.' : 'The table of contents is in.';
+      const r = await office.ask(key, what, args);
+      return done(r.updated ? 'The table of contents is up to date.' : what === 'contents' ? `The table of contents is in, with ${count(r.headings, 'heading')}.` : office.now.said);
+    }
     if (what === 'neat' || what === 'chart') {
       await agent.vet(what === 'chart' ? 'Adding a chart' : 'Tidying up the look');
       office.now.said = what === 'chart' ? 'The chart is beside your data.' : 'It has a clear head, number formats and fitting columns now.';

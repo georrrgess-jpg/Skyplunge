@@ -182,8 +182,50 @@ function dress(doc, at, marks) {
   for (const m of marks.filter((x) => x.href).sort((a, b) => b.from - a.from)) doc.get('Hyperlinks').get('Add', place(m), m.href);
 }
 
+const PAGE_FIELD = 33, MAIN = 1, IN_THE_MIDDLE = 1;
+/** Whether a part of the document has page numbers, however they got there. */
+function numbered(part) {
+  return ['Headers', 'Footers'].some((where) => {
+    const fields = part.get(where).get('Item', MAIN).get('Range.Fields');
+    for (let i = Math.min(fields.get('Count'), 20); i > 0; i--) if (fields.get('Item', i).get('Type') === PAGE_FIELD) return true;
+    return false;
+  });
+}
+const CONTENTS = { 9: 'Contents', 7: 'Inhalt', 12: 'Sommaire', 10: 'Contenido', 16: 'Sommario', 22: 'Sumário', 19: 'Inhoud' }; // by Word's number of the language
+
 const JOBS = {
   state,
+
+  /** A table of contents from the headings, above the first of them; one that is there is brought up to date. */
+  contents(ctx) {
+    const { doc } = ctx, all = doc.get('TablesOfContents'), heads = headings(doc);
+    if (all.get('Count')) return { ...change(ctx, 'table of contents', [], () => void all.get('Item', 1).get('Update')), updated: true, headings: heads.length };
+    if (heads.length < 2) throw new ComError('nothing', heads.length ? 'there is only one heading, so there is nothing to list yet' : 'there are no headings to list yet; they need one of Word’s heading styles');
+    const first = section(doc, heads[0].text), top = Math.min(...heads.map((h) => h.level)), titled = first.from === 0 && heads.filter((h) => h.level === top).length === 1; // then that one is the title
+    const at = titled ? first.to : first.from, label = CONTENTS[between(doc, first.from, first.to).get('LanguageID') & 0x3ff] || '';
+    return { headings: heads.length - (titled ? 1 : 0), ...change(ctx, 'table of contents', [], () => {
+      const { from } = insert(doc, at, [...(label ? [{ kind: 'p', text: label, marks: [] }] : []), { kind: 'p', text: '', marks: [] }], {});
+      if (label) {
+        const r = between(doc, from, from + label.length);
+        r.set('Bold', true);
+        r.set('Font.Size', 14);
+      }
+      all.get('Add', between(doc, from + (label ? label.length + 1 : 0)), true, top + (titled ? 1 : 0), Math.min(9, top + (titled ? 3 : 2)));
+    }) };
+  },
+
+  /** Page numbers at the bottom, in the middle. */
+  numbers({ doc }) {
+    const all = doc.get('Sections'), parts = Array.from({ length: Math.min(all.get('Count'), 60) }, (_, i) => all.get('Item', i + 1)), made = [];
+    if (parts.some(numbered)) throw new ComError('nothing', 'there are page numbers already');
+    parts.forEach((p, i) => {
+      const foot = p.get('Footers').get('Item', MAIN);
+      if (i && foot.get('LinkToPrevious')) return; // it shows what the one before has
+      foot.get('PageNumbers').get('Add', IN_THE_MIDDLE, true);
+      made.push(i + 1);
+    });
+    return { undo: { numbers: made } };
+  },
 
   /** @param part 'all', 'selection', 'outline' or 'comments' */
   read(ctx, { part = 'all' }) {
@@ -287,6 +329,14 @@ const JOBS = {
 
   /** Only as long as everything is as Bob left it: Word's undo takes back whatever came last. @param step what `change` told */
   undo({ com, doc }, { step, redo }) {
+    if (step.numbers) {
+      if (redo) return JOBS.numbers({ doc }), { done: true };
+      for (const i of step.numbers) {
+        const all = doc.get('Sections').get('Item', i).get('Footers').get('Item', MAIN).get('PageNumbers'), n = all.get('Count');
+        if (n) all.get('Item', n).get('Delete');
+      }
+      return { done: true };
+    }
     if (step.comment) {
       if (redo) throw new ComError('nothing', 'that comment is gone');
       const all = doc.get('Comments');
