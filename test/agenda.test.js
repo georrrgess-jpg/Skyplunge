@@ -314,3 +314,17 @@ test('“where is it”, “move it to 5” and “how long is it” are about t
   assert.match(await w.say('make the dentist shorter by 15 minutes'), /30 minutes\./);
   assert.match(await w.say('am I free on Christmas'), /^Friday you’re free all the time/);
 });
+
+test('“anything from the school today?” is a question about mail, and is answered for that day', async (t) => {
+  const w = world(t, { mails: [...MAILS(), mail('s', 'Hill School', 'office@hillschool.example', 'Trip on Friday', 3, 'Please sign the form.')].sort((x, y) => y.date - x.date) });
+  assert.equal(await w.say('any mail from Dana today'), '1 mail: Dana Fox about “Budget for Q1”.', 'the day is no part of her name');
+  for (const text of ['Anything from the school today?', 'any mail from the school today', 'did I get anything from the school today', 'is there anything new from the school today']) assert.equal(await w.say(text), '1 mail: Hill School about “Trip on Friday”.', text);
+  assert.match(await w.say('anything from the school?'), /^Yes, the last one .*“Trip on Friday”\.$/);
+  assert.match(await w.say('anything from Dana'), /Budget for Q1/);
+  assert.equal(await w.say('anything from Priya today'), 'No mail from Priya today.', 'hers came yesterday');
+  assert.equal(await w.say('any mail from the nursery today'), 'No mail from the nursery today.');
+  assert.equal(await w.say('anything from the nursery'), 'I found no mail from the nursery.');
+  for (const text of ['anything from my boss today', 'anything from the top of the list', 'anything from it', 'take anything from the school today']) assert.equal(await w.say(text), null, text);
+  t.mock.timers.reset();
+  assert.equal(await world(t, { box: false }).say('anything from the school today'), null, 'without mail it is not his to answer');
+});
