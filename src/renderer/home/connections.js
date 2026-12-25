@@ -81,17 +81,8 @@ export async function mount(el, { call, on, ui }) {
       }
       render();
     }, 'quiet');
-    // Asked on the button itself: a second press within a few seconds means it.
-    let sure;
-    const off = button('Disconnect', async () => {
-      if (!sure) {
-        off.textContent = a.kind === 'google' || a.kind === 'microsoft' ? 'Mail and calendar?' : 'Really?';
-        off.classList.replace('quiet', 'danger');
-        sure = setTimeout(() => ((off.textContent = 'Disconnect'), off.classList.replace('danger', 'quiet'), (sure = null)), 4000);
-        return;
-      }
-      clearTimeout(sure);
-      off.disabled = true;
+    const both = a.kind === 'google' || a.kind === 'microsoft';
+    const off = ui.sure('Disconnect', both ? 'I lose the way into this mail and calendar, and forget the sign-in.' : 'I lose the way in, and forget the sign-in. Nothing there is changed.', 'Disconnect', async () => {
       try {
         const { view, left } = await call('disconnect', { id: a.id });
         state = view;
@@ -100,7 +91,7 @@ export async function mount(el, { call, on, ui }) {
         toast(e.message);
       }
       render();
-    }, 'quiet');
+    }, { kind: 'quiet' });
     const facts = [a.name !== a.address && a.address, a.readOnly && 'I can read it, not change it', a.checked && !a.trouble && `Worked ${ago(a.checked)}`].filter(Boolean).join(' · ');
     return tagged(status, { mark: icon(...ICONS[mark]), title: a.name, sub: a.trouble || facts, acts: [...extra, test, off] });
   }

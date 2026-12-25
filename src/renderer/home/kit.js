@@ -38,7 +38,7 @@ export const empty = (title, text, { mark, act } = {}) => h('div', { class: 'emp
 export const labelled = (label, box, help) => h('label', { class: 'labelled' }, h('span', {}, label), box, help && h('small', {}, help));
 /** Steps close together. @param list [[text or element]] */
 export const steps = (list) => h('ol', { class: 'steps-in' }, ...list.map((x) => h('li', {}, x)));
-/** fn(on) is called with the new state; when it fails, the switch goes back. */
+/** fn(on) is called with the new state; when it fails, the switch goes back and says why. */
 export function toggle(on, label, fn) {
   const el = h('button', { class: 'switch', role: 'switch', 'aria-checked': String(!!on), 'aria-label': label });
   el.addEventListener('click', async () => {
@@ -46,8 +46,9 @@ export function toggle(on, label, fn) {
     el.setAttribute('aria-checked', String(next));
     try {
       await fn(next);
-    } catch {
+    } catch (e) {
       el.setAttribute('aria-checked', String(!next));
+      if (e?.message) toast(e.message); // none when it has been said already
     }
   });
   return el;

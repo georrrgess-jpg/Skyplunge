@@ -146,6 +146,10 @@ test('what cannot be taken back is asked about first, in place, with the harmles
   const kit = read('home/kit.js');
   assert.match(kit, /export (?:const|function) sure\b/);
   assert.match(kit, /Escape/);
+  for (const [f, what] of [['history', "call('clear')"], ['memory', "call('clear')"], ['learned', "call('clear')"], ['rewind', "call('clear')"], ['files', "call('rebuild')"], ['study', "call('remove', d.id)"], ['rules', "call('remove', r.id)"], ['connections', "call('disconnect'"]]) {
+    const js = read(`home/${f}.js`), at = js.indexOf(what), from = js.lastIndexOf('ui.sure(', at);
+    assert.ok(from > 0 && at - from < 420, `${f}: ${what} is asked about like everywhere else`);
+  }
 });
 
 // ----------------------------------------------------------------- Ctrl K ---
@@ -218,4 +222,10 @@ test('the search of the settings takes what is typed: no handler for keys gives 
     // onkeydown = (e) => cond && fn() is false for every other key, and false cancels it
     assert.doesNotMatch(read(f), /\.on(?:keydown|keypress|beforeinput|wheel|mousedown) = \(?\w*\)? => (?!\{|e\.preventDefault)[^;]*&&/, f);
   }
+});
+
+test('the welcome is three steps: the key, how to talk to him, a first try', () => {
+  const js = read('home/welcome.js');
+  assert.match(js, /const STEPS = \[key, talking, tryOut\];/);
+  for (const need of ['Hi, I’m Bob.', 'I ask before I send, buy or delete anything', 'creditPage', 'keysPage', '“Hey Bob”', 'Esc+Esc', 'How I answer']) assert.ok(js.includes(need), `${need} is still told`);
 });
