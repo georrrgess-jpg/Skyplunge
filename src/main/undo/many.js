@@ -58,7 +58,7 @@ function several(text, now = Date.now()) {
   for (const [act, re] of [['since', SINCE], ['did', DID]]) {
     const words = re.exec(t)?.[1], when = words && span(words, now);
     // "The changes from today" may be those in a document; with "you did" they are Bob's.
-    if (when && (act === 'did' || /\byou(?:r|'ve)?\b/i.test(t))) return { act, words: words.toLowerCase(), ...when };
+    if (when && (act === 'did' || /\byou(?:r|'ve)?\b/i.test(t) || /^\w+(?: back)? everything since\b/i.test(t))) return { act, words: words.toLowerCase(), ...when };
   }
   return null;
 }
