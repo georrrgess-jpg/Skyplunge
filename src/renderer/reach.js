@@ -17,7 +17,7 @@ export const step = (all, on, by) => all[(all.indexOf(on) + by + all.length) % a
 
 let inside = false;
 const inWriting = (el) => /^(?:TEXTAREA|INPUT|SELECT)$/.test(el?.tagName);
-if (island) {
+if (island?.addEventListener) {
   bobApi.on('easier:reach', (on) => {
     inside = on;
     island.classList.toggle('reached', on);

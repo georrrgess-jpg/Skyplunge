@@ -21,7 +21,7 @@ function bench(settings = {}) {
   const set = (p) => { Object.assign(store, p); changed.forEach((fn) => fn()); };
   return { api, talk, speaker, sent, heard, made, win, set, lines: () => sent.filter(([c]) => c === 'captions:line').map(([, l]) => l) };
 }
-const soon = () => new Promise((r) => setTimeout(r, 5));
+const soon = () => new Promise((r) => setTimeout(() => setImmediate(() => setImmediate(r)), 5)); // the window is there an instant later, however busy the PC is
 
 test('the words come with the sound, and it still plays', async () => {
   const b = bench();

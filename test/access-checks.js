@@ -47,8 +47,7 @@ function look() {
   const small = can.filter((e) => {
     const whole = (/checkbox|radio/.test(e.type) && e.labels?.[0]) || e, b = whole.getBoundingClientRect();
     if (!b.width || (e.matches('a') && getComputedStyle(e).display === 'inline')) return false;
-    const thumb = e.type === 'range' ? 8 : 0; // the round handle is larger than its line
-    return b.height + thumb * 2 < 23.5 || b.width < 23.5;
+    return b.height < 23.5 || b.width < 23.5;
   }).map((e) => `${called(e)} ${Math.round(e.getBoundingClientRect().width)}x${Math.round(e.getBoundingClientRect().height)}`);
   const see = (el) => { let o = 1; for (let e = el; e; e = e.parentElement) o *= Number(getComputedStyle(e).opacity); return o; };
   const words = [], walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
@@ -69,10 +68,11 @@ function look() {
     words.push({ text: text.slice(0, 40), x: b.x, y: b.y, w: b.width, h: b.height, ink: [red, green, blue].map((v) => (v * 255) / a > 255 ? 255 : v), a: (a / 255) * see(el), large: parseFloat(c.fontSize) >= 24 || (parseFloat(c.fontSize) >= 18.66 && Number(c.fontWeight) >= 700) });
   }
   const wide = Math.max(...[document.documentElement, document.getElementById('page')].filter(Boolean).map((e) => e.scrollWidth - e.clientWidth));
-  // Writing that is cut off for good: no dots, no scrolling, and more of it than there is room for
+  // Writing that is cut off for good: no dots, no scrolling, and more of it than there is room for. What
+  // is one pixel large is there for the ear only.
   const cut = [...document.querySelectorAll('button, h1, h2, h3, p, label, span, small')].filter((e) => shown(e) && e.children.length === 0 && e.textContent.trim()).filter((e) => {
     const c = getComputedStyle(e);
-    return /hidden|clip/.test(c.overflowX) && c.textOverflow !== 'ellipsis' && !e.closest('.only-read') && c.webkitLineClamp === 'none' && (e.scrollWidth > e.clientWidth + 2 || e.scrollHeight > e.clientHeight + 4);
+    return /hidden|clip/.test(c.overflowX) && c.textOverflow !== 'ellipsis' && !e.closest('.only-read') && e.clientWidth > 1 && e.clientHeight > 1 && c.webkitLineClamp === 'none' && (e.scrollWidth > e.clientWidth + 2 || e.scrollHeight > e.clientHeight + 4);
   }).map(called);
   return { can: can.length, small, words, wide, cut };
 }

@@ -9,7 +9,7 @@ body { display: flex; }
 #strip[hidden] { display: none; }
 
 .tools { display: flex; align-items: center; justify-content: space-between; min-height: 32px; margin: 0 -14px; font-size: var(--t-2); font-weight: var(--w-2); color: var(--quiet); -webkit-app-region: drag; }
-.tools button { display: inline-flex; align-items: center; gap: 4px; min-width: var(--hit); min-height: 28px; padding: 0 10px 0 6px; border-radius: var(--r-1); color: inherit; opacity: 0.72; -webkit-app-region: no-drag; transition: opacity var(--d-quick), background var(--d-quick); }
+.tools button { display: inline-flex; align-items: center; gap: 4px; min-width: var(--hit); min-height: 28px; padding: 0 10px 0 6px; border-radius: var(--r-1); color: inherit; opacity: 0.88; -webkit-app-region: no-drag; transition: opacity var(--d-quick), background var(--d-quick); }
 #strip:hover .tools button, .tools button:focus-visible { opacity: 1; }
 .tools button:hover { background: color-mix(in srgb, var(--on) 16%, transparent); color: var(--on); }
 .tools button:active { scale: 0.97; }
