@@ -41,7 +41,9 @@ test('no step goes past the end, and the end is said', () => {
 
 test('every wish is one the settings take', () => {
   const fits = (k, x) => typeof x === typeof (DEFAULTS)[k];
-  for (const s of ['bigger text', 'captions at the top', 'yellow captions', 'bigger captions', 'wait longer for me', 'your messages disappear too fast', 'I’m blind']) for (const [k, x] of Object.entries(on(s).patch)) assert.ok(fits(k, x), `${s}: ${k}`);
+  for (const s of ['bigger text', 'captions at the top', 'yellow captions', 'bigger captions', 'wait longer for me', 'your messages disappear too fast', 'I’m blind', 'I am deaf']) for (const [k, x] of Object.entries(on(s).patch)) assert.ok(fits(k, x), `${s}: ${k}`);
+  for (const s of ['I am deaf', 'I’m deaf', 'I am hard of hearing', 'I’m hard of hearing']) { const r = on(s); assert.deepStrictEqual(r.patch, { captions: 'his', flash: true }, s); assert.match(r.says, /^Okay\. Captions are on/, s); }
+  assert.strictEqual(on('I am deaf to that'), null);
 });
 
 test('"spell that" takes the name or the address, letter by letter', () => {
