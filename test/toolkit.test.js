@@ -41,13 +41,13 @@ const pretend = (asked = [], pic = (a) => ({ bytes: new Uint8Array(JPG), w: a.wi
 
 /** Bob with the file tools and the undo of files, in a home folder of his own; `select` is what File Explorer has selected. */
 async function tools(t, tree, { asked = [], darkroom, letters, ...options } = {}) {
-  const b = await bob(t, tree, { listening: false, ...options }), quit = [];
+  const b = await bob(t, tree, { listening: false, ...options }), quit = [], opened = [];
   let selected = [];
   b.files.roots = () => ['Desktop', 'Documents', 'Downloads', 'Pictures'].map((n) => b.at(n));
   b.input.windows = [{ id: 7, title: 'Downloads', exe: 'explorer', front: true }];
   const { Files } = require('../src/main/files');
   const api = require('../src/main/parts/toolkit')({
-    talk: b.talk, agent: b.agent, files: new Files(b.files.roots), home: { tell() {} }, listen() {}, makeWindow() {}, send() {}, onQuit: (fn) => quit.push(fn),
+    talk: b.talk, agent: b.agent, files: Object.assign(new Files(b.files.roots), { open: async (f) => void opened.push(path.basename(f)) }), shell: { showItemInFolder: (f) => opened.push(`in the folder: ${path.basename(f)}`) }, home: { tell() {} }, listen() {}, makeWindow() {}, send() {}, onQuit: (fn) => quit.push(fn),
     parts: { undo: { inside: b.undo }, spaces: { look: { windows: () => b.input.windows, shown: async () => b.shown || '' } }, ocr: { skill: { document: async (file) => ({ text: `The words of ${path.basename(file)}`, name: '', more: 0 }) } } },
     toolkit: { letters, darkroom: darkroom || pretend(asked), explorer: async () => [{ id: '7', name: 'Downloads', folder: b.at('Downloads'), files: selected }] },
   });
@@ -60,7 +60,7 @@ async function tools(t, tree, { asked = [], darkroom, letters, ...options } = {}
     await tell(text);
     return full.slice(n).filter((c) => c.kind === 'done').at(-1) || { text: 'nothing' };
   };
-  return Object.assign(b, { full, tell: say, api: api.inside, select: (...names) => (selected = names.map((n) => b.at(n))) });
+  return Object.assign(b, { opened, full, tell: say, api: api.inside, select: (...names) => (selected = names.map((n) => b.at(n))) });
 }
 
 test('pages are understood the way people say them', () => {
@@ -382,6 +382,25 @@ test('folders are zipped, one file goes behind another, one gets another name, a
   assert.match((await b.tell('Rename this file to Rent 2026')).text, /It is called “Rent 2026\.pdf” now/);
   await b.tell('Undo that');
   assert.ok(b.ls('Documents').includes('Lease.pdf'));
+  assert.equal(b.requests.length, 0);
+});
+
+test('what was just made is opened or shown when they ask for it, and only then', async (t) => {
+  const b = await tools(t, { 'Downloads/a.pdf': await paper(1), 'Downloads/b.pdf': await paper(2), 'Downloads/setup.exe': 'x' }), { skill } = b.api;
+  assert.equal(skill.match('Open it'), null, 'nothing has been made yet');
+  b.select('Downloads/a.pdf', 'Downloads/b.pdf');
+  await b.tell('Combine these PDFs');
+  assert.match((await b.tell('Open it')).text, /^“a combined\.pdf” is open\.$/);
+  assert.equal((await b.tell('Where did you save it?')).text, 'It’s in Downloads.');
+  b.select('Downloads/b.pdf');
+  await b.tell('Split this PDF into single pages');
+  await b.tell('Show me the files');
+  b.select('Downloads/setup.exe');
+  await b.tell('Rename this file to new setup');
+  await b.tell('Open it');
+  assert.deepEqual(b.opened, ['a combined.pdf', 'in the folder: a combined.pdf', 'in the folder: b page 1.pdf', 'in the folder: new setup.exe'], 'a program is shown and not started');
+  b.talk.request += 2;
+  assert.equal(skill.match('Open it'), null, 'they have talked about something else since');
   assert.equal(b.requests.length, 0);
 });
 

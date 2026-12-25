@@ -12,7 +12,7 @@ const { asPdf } = require('../toolkit/letters');
 const { pick } = require('../undo/pick');
 
 module.exports = (ctx) => {
-  const { talk, agent, files, home, listen, makeWindow, send, onQuit } = ctx;
+  const { talk, agent, files, shell, home, listen, makeWindow, send, onQuit } = ctx;
   // Reached when they are needed, as undo and the windows are known by parts that start after or before this one.
   const inside = () => ctx.parts.undo.inside, look = () => ctx.parts.spaces?.look;
   const darkroom = ctx.toolkit?.darkroom || new Darkroom({ makeWindow, send, listen });
@@ -31,7 +31,7 @@ module.exports = (ctx) => {
       return [...new Set(all)].filter((d) => !all.some((o) => o !== d && d.startsWith(o + path.sep)));
     },
   });
-  skill = new ToolSkill({ toolkit, found, talk, agent, get journal() { return inside().journal; }, takeBack: () => inside().takeBack(), changed: () => home?.tell('history', {}) });
+  skill = new ToolSkill({ toolkit, found, talk, agent, files, shell, get journal() { return inside().journal; }, takeBack: () => inside().takeBack(), changed: () => home?.tell('history', {}) });
   talk.use(skill);
   listen(() => ctx.windows?.().island, 'island:files', ({ paths, alone } = {}) => Array.isArray(paths) && skill.given(paths, !!alone));
 
