@@ -67,6 +67,7 @@ export function easier(section, { get, set, ask }) {
     if (r.as === 'one') {
       control = el('div', { className: 'seg', role: 'radiogroup', onkeydown: arrows }, ...(r.order || Object.keys(r.of3)).map((v) => [String(v), r.of3[v]]).map(([v, words]) => el('button', { type: 'button', role: 'radio', textContent: words, 'data-v': v, onclick: () => set({ [r.k]: r.number ? Number(v) : v }) })));
     }
+    if (control) control.id = r.k;
     control?.setAttribute('aria-labelledby', title.id);
     if (r.as === 'switch' && r.help) control.setAttribute('aria-describedby', help.id);
     said(r.k ? get()[r.k] : '');

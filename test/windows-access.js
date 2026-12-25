@@ -66,7 +66,7 @@ app.whenReady().then(async () => {
   // --- the numbers ---
   const signals = require('../src/main/parts/signals')(ctx), d = screen.getPrimaryDisplay();
   signals.show(d, 'numbers', { labels: [{ n: 1, x: 60, y: 60, w: 24, h: 20 }], size: 14 });
-  const signs = await until(() => wins.find((w) => /signs/.test(w.webContents.getURL()) && w.isVisible()));
+  const signs = await until(() => wins.find((w) => /onscreen/.test(w.webContents.getURL()) && w.isVisible()));
   check('the numbers have a window of their own', !!signs);
   check('it never takes the keyboard', signs && !signs.isFocused() && other.isFocused());
   check('it draws them', await until(() => signs.webContents.executeJavaScript('document.querySelectorAll("#labels b").length === 1')));
