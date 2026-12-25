@@ -216,6 +216,25 @@ test('"save that as a Word document" is about the result that was just told, and
   assert.deepEqual(r.talk.jobs.cardOf([{ id: 'x' }]).acts.map((a) => a.label), ['Open in Excel', 'See it all']);
 });
 
+test('what he brought before is told, shown or copied again and not looked up a second time', async (t) => {
+  const { read } = require('../src/main/crew/phrases');
+  for (const [say, how, name] of [['Show me the report on heat pumps', 'show', 'heat pumps'], ['open the heat pump report', 'show', 'heat pump'], ['what did you find out about heat pumps?', 'tell', 'heat pumps'], ['copy that report', 'copy', ''], ['is the research done yet', 'tell', ''], ['what did you find', 'tell', '']]) assert.deepEqual([read(say)?.act, read(say)?.how, read(say)?.name], ['recall', how, name], say);
+  for (const say of ['what did you find in my downloads', 'email me that report', 'stop the research', 'Research heat pumps', 'copy the file', 'show me the photos']) assert.notEqual(read(say)?.act, 'recall', say);
+  const r = await bob(t), does = (say) => r.talk.skills.filter((s) => s.order === 17).map((s) => s.match(say, {})).find(Boolean) || null;
+  assert.equal(does('what did you find out about heat pumps'), null, 'without a result it is a question like any other');
+  const one = (id, title, line, days) => ({ id, title, text: title, kind: 'think', state: 'done', line, result: 'x', steps: [], over: Date.now() - days * 86400e3, show: { type: 'report', files: [], documents: [], sources: [], fields: [], text: '## At a glance\n- A grant takes a third off\n- Old houses need more', table: null } });
+  r.crew.past.unshift(one('a', 'Heat pumps against gas', 'They pay off after nine years.', 0), one('b', 'Heat pumps in old houses', 'They work there too.', 2), one('c', 'Electric cars', 'The small one is best.', 2));
+  assert.equal((await does('what did you find out about heat pumps').run()).answer, 'They pay off after nine years. A grant takes a third off. Old houses need more.');
+  assert.match((await does('what did you find out about electric cars').run()).answer, /^2 days ago I found: The small one is best\./);
+  assert.equal(does('show me the football results'), null);
+  assert.equal(does('show me the results'), null, 'nothing was told just now');
+  const copied = [];
+  Object.assign(r.ctx.clipboard, { writeText: (s) => copied.push(s), write: async (s) => copied.push(s) });
+  assert.equal((await does('copy the report').run()).answer, 'Copied. Paste it anywhere.');
+  assert.equal(copied.length, 1);
+  assert.equal((await does('open the heat pump report').run()).answer, 'Here you go.');
+});
+
 test('plain research goes on beside their work at once; what is about their own things does not', async (t) => {
   const { read } = require('../src/main/crew/phrases');
   for (const say of ['Research heat pumps against gas boilers', 'Can you research the best electric cars under 40000 dollars and tell me which is best?', 'write me a short report about solar panels in Texas', 'Find out everything about the James Webb telescope', 'make a report comparing Slack and Teams']) assert.equal(read(say)?.act, 'study', say);

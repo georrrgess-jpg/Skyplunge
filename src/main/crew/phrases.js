@@ -32,6 +32,18 @@ const TELL = /^(?:(?:ok(?:ay)?|hey|and|so|now|bob|please|can you|could you)[, ]+
 const FOR = /^(?:(?:ok(?:ay)?|hey|and|so|now|bob|please)[, ]+)*(?:for|about|on|with|in) (?:the |that )(.+?) (?:job|task|one|search|research)[, ]+(.+)$/i;
 const EVERYTHING = /^(?:everything|all(?: of (?:it|them|that))?|(?:all )?(?:the |your )?(?:jobs|tasks|work|others?)|them(?: all)?)$/i;
 
+// What he brought before is shown, told or copied again; it is not looked up a second time.
+const BROUGHT = '(report|research|findings|results?|comparison)', ABOUT = '(?: (?:on|about|of|from|for|into) (.{2,60}))?';
+const RECALL = [
+  ['show', new RegExp(`^${HEY}(?:show|open|bring up|pull up|get)(?: me)?(?: back)? (?:the|that|my|your) ${BROUGHT}${ABOUT}(?: again)?$`, 'i')],
+  ['show', new RegExp(`^${HEY}(?:show|open|bring up|pull up|get)(?: me)?(?: back)? (?:the|that|my|your) (.{2,50}?) ${BROUGHT}(?: again)?$`, 'i'), true],
+  ['copy', new RegExp(`^${HEY}copy (?:the|that|my|your) ${BROUGHT}${ABOUT}$`, 'i')],
+  ['copy', new RegExp(`^${HEY}copy (?:the|that|my|your) (.{2,50}?) ${BROUGHT}$`, 'i'), true],
+  ['tell', new RegExp(`^${HEY}(?:read|tell)(?: me)? (?:the|that|your) ${BROUGHT}${ABOUT}(?: again)?$`, 'i')],
+  ['tell', new RegExp(`^${HEY}(?:is|are) (?:the|that|your) ${BROUGHT}${ABOUT} (?:done|ready|finished|in)(?: yet)?$`, 'i')],
+  ['tell', new RegExp(`^${HEY}(?:is|are) (?:the|that|your) (.{2,50}?) ${BROUGHT} (?:done|ready|finished|in)(?: yet)?$`, 'i'), true],
+  ['tell', new RegExp(`^${HEY}what (?:did|have) you (?:find|found|learn|learned|learnt|got|get)()(?: out)?${ABOUT}(?: again)?$`, 'i')],
+];
 // Research that says all it needs: it goes on beside whatever they do, and ends in a report.
 const STUDY = new RegExp(`^${HEY}(?:i(?:'d| would) like you to |i (?:want|need) you to |help me )?(?:(?:research|investigate|do (?:some |a bit of |a little )?(?:deep |thorough |proper )?research (?:on|about|into)|find out (?:everything|all(?: there is)?) about) (.{6,})|(?:write|make|prepare|put together|give me|do|get me)(?: me)? (?:an? )?(?:(?:short|brief|detailed|full|quick|thorough|proper|research) )*report (?:on|about|comparing) (.{6,}))$`, 'i');
 // Something that is here, that was talked about, or that has to be done with it afterwards is not for the web alone.
@@ -53,7 +65,7 @@ const AT_ONCE = /^(?:play|pause|resume|mute|unmute|skip|open (?:youtube|netflix|
 
 /**
  * @returns { act: 'split', text } several things, or { act: 'behind', text } one that should not need their screen;
- *   { act: 'move' | 'take' | 'show' }; { act: 'save', name, this, told: the one just told, as } a result as a file; { act: 'study', text } research that needs nothing of theirs; { act: 'pause' | 'resume' | 'drop' | 'first' | 'tell', name, text }, where `name` may be '' for all; or null
+ *   { act: 'move' | 'take' | 'show' }; { act: 'recall', how: 'show' | 'tell' | 'copy', name, what } something he brought before; { act: 'save', name, this, told: the one just told, as } a result as a file; { act: 'study', text } research that needs nothing of theirs; { act: 'pause' | 'resume' | 'drop' | 'first' | 'tell', name, text }, where `name` may be '' for all; or null
  */
 function read(text) {
   const t = plain(text);
@@ -75,6 +87,10 @@ function read(text) {
   for (const [act, re] of [['first', SOONER], ['pause', HOLD], ['resume', GO_ON], ['drop', STOP]]) {
     const m = re.exec(t);
     if (m) return about(act, m);
+  }
+  for (const [how, re, first] of RECALL) {
+    const m = re.exec(t);
+    if (m) return { act: 'recall', how, name: (first ? m[1] : m[2]) || '', what: ((first ? m[2] : m[1]) || '').toLowerCase() };
   }
   if (STUDY.test(t) && !HERE.test(t.replace(new RegExp(`^${HEY}(?:i(?:'d| would) like you to |i (?:want|need) you to |help me )?(?:make|write|give me|get me|put together)?(?: me)?`, 'i'), ''))) return { act: 'study', text: capital(t.replace(new RegExp(`^${HEY}`, 'i'), '')) };
   return null;

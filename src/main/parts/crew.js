@@ -571,6 +571,18 @@ module.exports = (ctx) => {
           return done(`${said.as && as !== said.as ? `There is no table in that, so I made ${NAMES[as]} of it` : `Here is “${short(p.title, 40)}” as ${NAMES[as]}`}. It’s in Documents, in the folder Bob.`);
         } } : null;
       }
+      if (said.act === 'recall') {
+        const on = said.name ? meant(said.name, jobs.asides) : jobs.asides.length === 1 && said.how === 'tell' ? jobs.asides[0] : null;
+        if (on) return { care: 'soon', run: async () => (said.how === 'show' && openPage(), done(`I’m still at it: ${jobs.standing(on)}.`)) };
+        // "The results" may be those of a match on the screen; the last thing that he told is certain.
+        const p = said.name ? past.find((x) => x.state === 'done' && meant(said.name, [x])) : toSave(/^(?:results?|)$/.test(said.what) ? '' : said.what);
+        return p ? { care: 'soon', run: async () => {
+          if (said.how === 'show') return openPage(), done('Here you go.');
+          if (said.how === 'copy') return await handlers.copy(p.id), done('Copied. Paste it anywhere.');
+          const days = Math.floor((Date.now() - p.over) / 86400e3), more = p.show?.type === 'report' ? gist(p.show).map((g) => g.text.replace(/[.…]*$/, '.')).filter((g) => !p.line.includes(g.slice(0, 30))).join(' ') : '';
+          return done(`${days ? `${days === 1 ? 'A day' : `${days} days`} ago I found: ` : ''}${p.line}${more ? ` ${more}` : ''}`);
+        } } : null;
+      }
       if (said.act === 'again') {
         const p = said.name ? meant(said.name, past.filter((x) => x.state === 'failed')) : past[0]?.state === 'failed' && Date.now() - past[0].over < 5 * 60e3 && !agent.running ? past[0] : null;
         return p && jobs.room ? { care: 'soon', run: async () => (again(p), done(`I’ll have another go at “${p.title}”.`)) } : null;
