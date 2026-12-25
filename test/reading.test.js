@@ -210,7 +210,7 @@ test('one thing out of a text: only what stands there beyond doubt', () => {
 test('what people say when they want one thing out of it', () => {
   const is = { 'copy the table': ['copy', 'table'], 'Copy just the phone number please': ['copy', 'phone'], 'read me the second paragraph': ['read', 'paragraph'], "what's the total?": ['say', 'total'], 'what is the total on this receipt': ['say', 'total', 'this'], 'copy the table from this screenshot': ['copy', 'table', 'this'], 'grab the email address from the picture I copied': ['copy', 'mail', 'copied'], 'copy the last line': ['copy', 'line'] };
   for (const [text, [act, pick, from]] of Object.entries(is)) assert.deepEqual([part(text)?.act, part(text)?.pick, part(text)?.from], [act, pick, from], text);
-  for (const text of ["what's the date?", 'what is the phone number of the dentist', 'what is the total in this spreadsheet', 'copy the table of contents', 'copy the table from this page', 'read the news', 'copy the file']) assert.equal(part(text), null, text);
+  for (const text of ["what's the date?", 'what is the phone number of the dentist', 'what is the total in this spreadsheet', 'copy the table of contents', 'copy the table from this page', 'copy the table from this window', 'copy the link from this window', 'read the news', 'copy the file']) assert.equal(part(text), null, text);
 });
 
 test('the table, the number and the paragraph are answered without a model, and he says what he is not sure of', async () => {
@@ -241,6 +241,10 @@ test('the table, the number and the paragraph are answered without a model, and 
   assert.match((await say('what is the total on this screenshot')).given, /want to know the total: answer only that/);
   talk.request += 5;
   assert.equal(await say("what's the total?"), null, 'long ago');
+  // A window may hold more than what one sees of it, so what is not there is looked for by others.
+  Object.assign(skill, { look: { windows: () => [{ id: 1, title: 'Mail', exe: 'mail', front: true }], shown: async () => '' }, input: { windowInfo: () => ({ x: 0, y: 0, width: 900, height: 600 }) }, uia: { address: async () => null }, screenOf: () => ({ bounds: { x: 0, y: 0, w: 900, h: 600 }, shot: async () => Buffer.from('parts') }) });
+  assert.equal(await say('what is the total on this receipt'), null);
+  assert.equal(await say('copy the phone number from this window'), null);
   book.two = { ...page([['The code is Friday', 60, 60]]), missed: 0.4 };
   book.two.lines[0][3].unsure = true;
   assert.match((await say('what does this picture say?')).answer, /“The code is Friday” A good part of it I could not make out\. I’m not sure of “Friday”\.$/);

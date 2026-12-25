@@ -71,6 +71,8 @@ function part(text) {
   const { where, ...wish } = got;
   if (!where || /^(?:it|that|there)$/i.test(where)) return !where && got.pick === 'date' && got.act === 'say' ? null : wish; // "what's the date?" is about today
   const from = source(where, 'copy');
+  // A window holds more than what one sees of it, and its links lie behind the words: that is for whoever can ask the program.
+  if (['window', 'screen'].includes(from?.from) && !['phone', 'mail', 'iban'].includes(wish.pick)) return null;
   // "The total on this page" may be on a website that is longer than what one sees; a receipt is there as a whole.
   return from && !(from.from === 'this' && /^(?:page|document|statement|note|contract|lease)$/.test(from.what)) ? { ...wish, ...from } : null;
 }

@@ -88,6 +88,7 @@ class OcrSkill {
       if (!wish.pick) return this.give(wish.act, this.last);
       const got = this.pick(wish, this.last);
       if (got) return got;
+      if (found.live) return null; // the rest of it may be further down in the window
       if (wish.pick === 'total') return { given: this.wrap(this.last, 'the total') }; // several, or one that does not say so
       return { answer: `I see no ${WHAT[wish.pick]?.[0] || wish.pick} ${found.name ? `in ${found.name}` : 'there'}.${doubtful(this.last)}` };
     } catch (e) {
@@ -243,20 +244,20 @@ class OcrSkill {
       const p = this.rect(w.id), s = this.screenOf(p), b = s.bounds;
       // The part of it that is on that screen.
       const x = Math.max(p.x, b.x), y = Math.max(p.y, b.y), rect = { x: x - b.x, y: y - b.y, w: Math.min(p.x + p.w, b.x + b.w) - x, h: Math.min(p.y + p.h, b.y + b.h) - y };
-      return { ...(await this.picture({ data: await s.shot(), rect, lang })), name: '' };
+      return { ...(await this.picture({ data: await s.shot(), rect, lang })), name: '', live: true };
     }
     const mouse = at === 'mouse' && this.cursor(), s = this.screenOf(mouse ? { x: mouse.x, y: mouse.y, w: 1, h: 1 } : null), b = s.bounds;
     const there = this.look.windows().filter((v) => !v.minimized && this.overlaps(v.id, b));
     if ((await Promise.all(there.map((v) => this.closed(v)))).some(Boolean)) throw no('There is a private window on the screen, so I don’t read all of it. Say “this window” for the one in front.');
     const read = await this.reader.read({ data: await s.shot(), lang });
-    if (from === 'screen') return { ...this.words(read), name: '' };
+    if (from === 'screen') return { ...this.words(read), name: '', live: true };
     if (mouse) {
       const m = { x: mouse.x - b.x, y: mouse.y - b.y }, r = Math.max(220, b.h * 0.2);
-      return { ...this.words(read, { only: { x: m.x - r * 1.8, y: m.y - r, w: r * 3.6, h: r * 2 } }), name: '' };
+      return { ...this.words(read, { only: { x: m.x - r * 1.8, y: m.y - r, w: r * 3.6, h: r * 2 } }), name: '', live: true };
     }
     const has = (word) => at.includes(word), third = at === 'middle';
     const only = third ? { x: b.w * 0.2, y: b.h * 0.2, w: b.w * 0.6, h: b.h * 0.6 } : { x: has('right') ? b.w / 2 : 0, y: has('bottom') ? b.h / 2 : 0, w: has('left') || has('right') ? b.w / 2 : b.w, h: has('top') || has('bottom') ? b.h / 2 : b.h };
-    return { ...this.words(read, { only }), name: '' };
+    return { ...this.words(read, { only }), name: '', live: true };
   }
 
   rect(id) {
