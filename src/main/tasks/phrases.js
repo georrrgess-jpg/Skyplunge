@@ -27,6 +27,8 @@ const ENOUGH = /^(?:mute|unmute|pause|screenshot|restart|back-?up|sync|hibernate
 const MORE = /\bfrom now on\b|\bdo (?:it|this|that|the same)\b|\bremind me\b/i; // two requests in one, which the model can take apart
 const ONLY_RUNS = '(?:runs?|repeats?|happens?|recurs?|occurs?|starts?|fires?|works?|goes? off)';
 
+const SHOWN = /^remind me (?:about|of) (?:this|that|it) (?:today|tonight|tomorrow|next|on|at|in|later)\b/i; // what "this" is can only be seen on the screen
+
 const care = { now: 'now', certain: 'certain' };
 
 /**
@@ -44,7 +46,7 @@ const care = { now: 'now', certain: 'certain' };
  */
 function understand(raw, c) {
   const text = clean(raw.replace(/[‘’]/g, "'")).replace(/(\d|\d ?[ap]\.?m\.?|o'clock|noon|midnight) (?:sharp|exactly|on the dot)\b/gi, '$1');
-  if (!text || text.length > 400) return null;
+  if (!text || text.length > 400 || SHOWN.test(text)) return null;
   // "Call mum at five, no, at six": the second time is meant, and the first is no part of what is to be done.
   const twice = /^(.*?) (?:at|for|by) (?:\d[\d:]*(?: ?[ap]m)?|[a-z]+|half past [a-z]+|quarter (?:past|to) [a-z]+)[\s,.]+(?:(?:no|actually|sorry|wait|i mean|or rather)[\s,.]+)+(?:make (?:it|that) )?((?:at|for|by) .+)$/i.exec(text);
   if (twice && /^(?:remind|wake|set|don'?t let)\b/i.test(twice[1])) return understand(`${twice[1]} ${twice[2]}`, c);

@@ -401,6 +401,8 @@ const NOT_OURS = [
   'remind me when the download finishes',
   'remind me 10 minutes before my meeting',
   'remind me about this in an hour',
+  'remind me about this tomorrow',
+  'remind me of that tonight',
   'create a task to open this page every morning',
   'write an email to Dana that we meet every Friday at 9',
   'type every morning at 9 check my email',

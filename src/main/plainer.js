@@ -123,6 +123,7 @@ const USUAL = [
   [/^(?:what(?:'s| is| was) the (?:last|latest) thing (?:that )?you(?:'ve| have)? (?:did|done|changed)|what did you (?:last do|do last))$/i, () => 'what did you just do'],
   [/^(?:(?:can|could) you |let'?s |i (?:need|want) (?:to (?:make|start|write) )?)?(?:(?:make|create|start|write)(?: me)? )?a (?:new |quick )?list$|^new list$/i, () => 'make a checklist'],
   [/^i (?:just |have |think i )*(?:(?:accidentally|mistakenly) closed (?:the|a|that|my|this)(?: wrong)? tab|closed (?:(?:the|a|that|my|this) tab by (?:accident|mistake)|the wrong tab))$/i, () => 'reopen the last tab'],
+  [/^who (?:am i|are we|do i) (?:meet(?:ing)?|see(?:ing)?|have)(?: with)? (today|tomorrow|this (?:morning|afternoon|evening)|on (?:mon|tues|wednes|thurs|fri|satur|sun)day|(?:mon|tues|wednes|thurs|fri|satur|sun)day)$/i, (m) => `what's on my calendar ${m[1]}`],
   [/^and (?:what(?:'s| is) )?the (date|time)$/i, (m) => `what's the ${m[1]}`],
   [/^(?:is (?:my|the|an|any) alarm|do i have (?:an|any) alarms?|have i got (?:an|any) alarms?|(?:when|what time)(?:'s| is) (?:my|the) (?:next )?alarm)(?: (?:set|on))?(?: (?:for|to go off))?$/i, () => 'what are my alarms'],
   [/^(?:an? )?alarm (?:for|at) (.+)$/i, (m) => `set an alarm for ${m[1]}`],

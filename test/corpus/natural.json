@@ -1,6 +1,8 @@
 {
   "//": "What people say to him in a day, as they say it, the first of each conversation. here: somebody on this PC takes it up. question: the cheap lane. model: whoever takes one of these for his own does something nobody asked for. either: a part may take it up, or the model.",
   "here": [
+    "who am I meeting today",
+    "who am I seeing tomorrow",
     "reopen the tab I just closed",
     "I closed a tab by accident",
     "open the tabs I closed yesterday",
@@ -347,6 +349,9 @@
     "when is the longest day"
   ],
   "model": [
+    "when is the dentist",
+    "I'm done with the report",
+    "remind me about this tomorrow",
     "when I get home remind me to call mum",
     "write an email to Dana about Friday",
     "what files did you move yesterday",
