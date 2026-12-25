@@ -22,6 +22,7 @@ class El {
   get lastChild() { return this.kids.at(-1) ?? null; }
   get parentElement() { return this.parent; }
   get firstElementChild() { return this.children[0] ?? null; }
+  get lastElementChild() { return this.children.at(-1) ?? null; }
   get nextElementSibling() { const all = this.parent?.children || []; return all[all.indexOf(this) + 1] ?? null; }
   get previousElementSibling() { const all = this.parent?.children || []; return all[all.indexOf(this) - 1] ?? null; }
   insertBefore(k, at) { if (k.parent) k.remove(); k.parent = this; this.kids.splice(at ? this.kids.indexOf(at) : this.kids.length, 0, k); return k; }
@@ -240,4 +241,25 @@ test('a page that can’t be read says so, and tries again', async (t) => {
   broken = false;
   await p.button('Try again').click();
   assert.match(p.words(), /Nothing here yet/);
+});
+
+const WORK = (id, more = {}) => ({ id, kind: 'think', title: `Job ${id}`, state: 'working', step: 'Writing', steps: ['Reading', 'Writing'], can: { pause: true, tell: true }, after: [], usd: 0, ms: 9000, at: now, ...more });
+const CREW = { jobs: [], past: [], ask: null, lanes: 4, going: 0, able: true, goOn: true, active: true, saved: 0, shots: {} };
+const BROUGHT = (id, type, more = {}) => ({ id, kind: 'web', state: 'done', title: `Result ${id}`, line: 'Here it is.', result: 'x', undone: null, undo: false, ms: 5000, usd: 0.01, over: now - id * 60e3, wishAt: now, group: '', wish: '', show: { type, table: null, best: null, rows: 0, text: 'Hi', files: [], count: 0, folders: [], documents: [], sources: [], fields: [] }, ...more });
+const seen = (e) => !e || (!e.hidden && seen(e.parent));
+test('the Workshop shows one job once, several on the board, and says a step a single time', async (t) => {
+  const cards = (p) => p.el.all().filter((e) => /(?:^| )cw-card(?: |$)/.test(e.className) && seen(e)).length;
+  const words = (p) => p.el.all().filter(seen).map((e) => e.kids.filter((k) => typeof k === 'string').join('')).filter(Boolean);
+  const one = await open(t, 'crew', { state: { ...CREW, jobs: [WORK('a')], going: 1 } });
+  assert.equal(cards(one), 0, 'what stands above is not repeated below');
+  assert.equal(words(one).filter((w) => w === 'Writing').length, 1);
+  const two = await open(t, 'crew', { state: { ...CREW, jobs: [WORK('a'), WORK('b')], going: 2 } });
+  assert.equal(cards(two), 2);
+  assert.ok(words(two).includes('2 jobs'));
+});
+
+test('a small result with nothing beside it takes the whole row', async (t) => {
+  const p = await open(t, 'crew', { state: { ...CREW, past: [BROUGHT(1, 'words'), BROUGHT(2, 'letter'), BROUGHT(3, 'words'), BROUGHT(4, 'words'), BROUGHT(5, 'words')] } });
+  const cards = p.el.all().filter((e) => /^rs-card /.test(e.className));
+  assert.deepEqual(cards.map((c) => (c.classList.contains('wide') ? 'wide' : c.classList.contains('alone') ? 'alone' : 'half')), ['alone', 'wide', 'half', 'half', 'alone']);
 });

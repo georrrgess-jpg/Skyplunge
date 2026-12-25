@@ -82,9 +82,11 @@ export async function mount(el, { call, on, ui }) {
     for (const e of items) by.set(new Date(e.at).getHours(), (by.get(new Date(e.at).getHours()) || 0) + e.ms);
     const from = Math.min(...by.keys()), to = Math.max(...by.keys());
     if (by.size < 3) return hours.replaceChildren();
-    const name = (n, how) => new Date(2026, 0, 1, n).toLocaleTimeString([], how);
+    const name = (n) => new Date(2026, 0, 1, n).toLocaleTimeString([], { hour: 'numeric' });
+    const step = to - from > 11 ? 3 : 1, first = Math.ceil(from / step) * step; // over a long day, every third hour has its name
+    const short = (n) => (n % step ? '' : n === first || n === 12 ? name(n) : name(n).replace(/ ?[AP]M/i, ''));
     hours.replaceChildren(h('div', { class: 'rw-hours' }, ui.columns('How long things were open, by the hour', Array.from({ length: to - from + 1 }, (_, i) => from + i).map((n) => ({
-      name: n === from || n === 12 ? name(n, { hour: 'numeric' }) : name(n, { hour: 'numeric' }).replace(/ ?[AP]M/i, ''), long: name(n, { hour: 'numeric' }), value: by.get(n) || 0, text: by.has(n) ? long(Math.min(by.get(n), 3600e3)) : '',
+      name: short(n), long: name(n), value: by.get(n) || 0, text: by.has(n) ? long(Math.min(by.get(n), 3600e3)) : '',
       run: () => {
         const at = [...list.querySelectorAll('.rw')].find((r) => Number(r.dataset.hour) === n);
         at?.scrollIntoView({ block: 'center', behavior: ui.calm() ? 'auto' : 'smooth' });

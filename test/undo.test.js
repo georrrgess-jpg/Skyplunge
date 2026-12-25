@@ -158,6 +158,7 @@ test('sent things are named as what cannot be taken back', async (t) => {
   await b.idle();
   await b.undo.settled();
   const said = await b.tell('undo everything you just did');
+  assert.equal(b.page.list().jobs[0].whole, false, 'the page asks before it takes back a part only');
   assert.match(said, /^Taken back: “a\.txt” is in the Recycle Bin\. .*cannot be taken back: .*Send/);
   assert.deepEqual(b.ls('Desktop'), []);
 });
@@ -245,6 +246,7 @@ test('the history page: what was done, what it cost, a preview that touches noth
   const { jobs: [job], days } = b.page.list();
   assert.deepEqual([days, job.text, job.did, job.undo, job.redo, job.outcome], [7, 'Rename the picture to b', ['Renamed “a.jpg” to “b.jpg”'], true, false, 'done']);
   assert.match(job.cost, /cent|\$/);
+  assert.equal(job.whole, true, 'nothing of it stays, so the page needs no question');
   assert.deepEqual(await b.page.preview({ id: job.id }), { does: ['“a.jpg” has its old name back'], stays: [] });
   assert.deepEqual(b.ls('Pictures'), ['b.jpg']);
   assert.match(await b.page.turn({ id: job.id }), /^Taken back/);

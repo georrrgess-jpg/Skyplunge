@@ -141,6 +141,14 @@ export function results(ui, { call, draw: redraw, tried }) {
       else if (blocks.at(-1)?.dataset.single) blocks.at(-1).lastElementChild.append(card(g[0]));
       else blocks.push(h('section', { class: 'rs-group' }, h('h2', { class: 'h2' }, blocks.length ? 'Earlier' : 'Results', h('small', {}, ago(g[0].over))), h('div', { class: 'rs-cards' }, card(g[0])))), (blocks.at(-1).dataset.single = '1');
     }
+    // Half a row with nothing beside it is a hole: such a one takes the whole of it.
+    for (const cards of blocks.map((b) => [...b.lastElementChild.children])) {
+      for (let i = 0, beside = false; i < cards.length; i++) {
+        const wide = cards[i].classList.contains('wide'), next = cards[i + 1];
+        cards[i].classList.toggle('alone', !wide && !beside && (!next || next.classList.contains('wide')));
+        beside = !wide && !beside;
+      }
+    }
     el.replaceChildren(...blocks);
     if (!first) [...el.querySelectorAll('.rs-card')].filter((c) => !old.has(c.dataset.id)).slice(0, 6).forEach(come);
     first = false;

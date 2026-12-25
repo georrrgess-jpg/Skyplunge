@@ -14,7 +14,7 @@
 .st-days b { font-weight: var(--w-2); color: var(--cream); }
 .st-days span { display: flex; gap: 4px; }
 .st-days i { width: 8px; height: 8px; border-radius: 4px; background: var(--fill-3); }
-.st-days i.on { background: var(--tint); }
+.st-days i.on { background: var(--full); }
 .st-over b { font-size: var(--t-5); font-weight: var(--w-2); line-height: var(--lh-1); letter-spacing: -0.02em; }
 .st-making { gap: 16px; padding: 12px 12px 12px 20px; font-size: var(--t-3); }
 .st-making > i { width: 8px; height: 8px; border-radius: 50%; background: var(--amber); animation: st-beat 0.9s ease-in-out infinite alternate; }
@@ -29,7 +29,7 @@
 .st-topics { padding: 12px 0; }
 .st-topics > div { display: grid; grid-template-columns: minmax(96px, 200px) minmax(0, 1fr) 168px; align-items: center; gap: 16px; min-height: 32px; font-size: var(--t-3); }
 .st-topics .fill { height: 8px; border-radius: 4px; }
-.st-topics .fill i { background: var(--tint); }
+.st-topics .fill i { background: var(--full); }
 .st-topics .none .fill i { background: transparent; }
 .st-topics b { font-size: var(--t-2); font-weight: var(--w-2); font-variant-numeric: tabular-nums; }
 .st-topics small { font-size: var(--t-1); font-weight: var(--w); color: var(--dust); }
@@ -44,7 +44,7 @@
 .st-top { display: flex; align-items: center; gap: 16px; margin-bottom: 16px; font-size: var(--t-2); color: var(--dust); }
 .st-top b { font-size: var(--t-3); font-weight: var(--w-2); color: var(--cream); }
 .st-top .fill { flex: 1; }
-.st-top .fill i { background: var(--tint); }
+.st-top .fill i { background: var(--full); }
 .st-card { padding: 28px 32px 20px; border-radius: var(--r-4); background: var(--tile); box-shadow: var(--tile-light); }
 .st-card.fresh > h2 { animation: st-in var(--d-move) var(--out); }
 @keyframes st-in { from { opacity: 0; translate: 0 8px; } }

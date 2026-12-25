@@ -117,7 +117,7 @@ export async function mount(el, { call, on, ui, go: leadTo }) {
     return out;
   }
 
-  const told = h('input', { class: 'input', maxlength: '1000', placeholder: 'Only four stars, please', 'aria-label': 'Tell this job something' });
+  const told = h('input', { class: 'input', maxlength: '1000', placeholder: 'Change something about it', 'aria-label': 'Change something about this job' });
   const pass = tried(async () => {
     const job = onStage();
     if (!job || !told.value.trim()) return told.focus();
