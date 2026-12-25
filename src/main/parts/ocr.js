@@ -68,12 +68,7 @@ module.exports = (ctx) => {
       const p = screen.getCursorScreenPoint();
       return ctx.isWin ? screen.dipToScreenPoint(p) : p;
     },
-    copy: (text, html = '') => {
-      ctx.clip.keep(); // what was there before a job is not put back over it
-      const { ClipboardItem } = ctx, plain = () => clipboard.writeText(text);
-      if (!html || !ClipboardItem) return plain();
-      return clipboard.write([new ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([text], { type: 'text/plain' }) })]).catch(plain);
-    },
+    copy: (text, html = '') => ctx.clip.leave(text, html),
     own: () => !talk.jobs?.starting || talk.jobs.starting.said,
   });
   talk.use(skill);

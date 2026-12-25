@@ -126,8 +126,15 @@ module.exports = async ({ app, socket, talk, wake, parts, settings, windows }) =
     const show = async (name) => clipboard.write([new ClipboardItem({ 'image/png': new Blob([await drawn(PICTURES.find((p) => p.name === name))], { type: 'image/png' }) })]);
     await show('parts list');
     let said = await say('Copy the table from this screenshot');
-    const [item] = await clipboard.read(), html = item.types.includes('text/html') ? await (await item.getType('text/html')).text() : '';
-    check('copies a table as a table', /5 rows/.test(said) && /<table/.test(html) && /Hinge/.test(html), `${said} | ${item.types.join(', ')} | ${html.slice(0, 80)}`);
+    // While another program looks at it, as the history of the clipboard does with everything new, Windows says that nothing is there.
+    let types = [], html = '', looks = 0;
+    for (const end = Date.now() + 2000; Date.now() < end && (!types.length || (types.includes('text/html') && !html)); looks++) {
+      if (looks) await sleep(60);
+      const [item] = await clipboard.read().catch(() => []);
+      types = item?.types || [];
+      html = types.includes('text/html') ? await item.getType('text/html').then((b) => b.text()).catch(() => '') : '';
+    }
+    check('copies a table as a table', /5 rows/.test(said) && /<table/.test(html) && /Hinge/.test(html), `${said} | ${looks} looks: ${types.filter((t) => !/^electron/.test(t)).join(', ') || 'nothing there'} | ${html.slice(0, 80)}`);
     await show('invoice');
     said = await say('What is the total on this screenshot?');
     check('tells the total', /65\.27/.test(said), said);
