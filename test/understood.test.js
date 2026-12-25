@@ -247,6 +247,12 @@ test('how loud it is, whether the alarm is set, and his own window', async (t) =
   assert.equal(b.requests.length, 0);
 });
 
+test('every plain way of saying stop stops him there and then', () => {
+  const { isStop } = require('../src/main/local');
+  for (const s of ['I said stop', 'Can you stop?', 'Will you stop, please', 'Oh my God, stop!', 'stop what you’re doing right now', 'cut it out', 'you can stop now', 'stop clicking', 'Stop moving my mouse!', 'could you stop doing that']) assert.ok(isStop(s), s);
+  for (const s of ['can you stop the music', 'will you stop the timer', 'I said no', 'I said open Chrome', 'can you cancel my subscription', 'you should cancel the meeting', 'stop the hotel job', 'you can']) assert.ok(!isStop(s), s);
+});
+
 test('two alarms, two timers and the week are exact, and cost nothing', async (t) => {
   const { facts } = require('../src/main/facts'), now = new Date(2026, 11, 25, 14, 20);
   const asked = (q) => facts(q, { now })?.answer;

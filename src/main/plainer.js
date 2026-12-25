@@ -13,6 +13,7 @@ const FRONT = new RegExp(`^(?:${[
   '(?:next|another|quick|one more|one) (?:question|thing)(?: for you)?(?=[\\s,.:!-])', '(?:go|come) on(?: then)?', 'then',
   "(?:do|would you do) (?:me|us) a (?:quick |big |massive )?(?:favou?r|solid)(?: and| then)?", 'be (?:a|an) (?:love|dear|darling|sweetheart|star|legend|angel|good (?:lad|girl|boy|man|sport))(?: and| then)?',
   '(?:oh )?(?:wait|hold on|hang on)(?: a (?:second|sec|minute|moment))?(?=[,.!-])',
+  '(?:no )?i (?:just )?(?:said|(?:asked|told) you)(?: to)?',
   "(?:scratch|forget|ignore) that|never ?mind(?: that)?|(?:no )?actually(?: no)?",
   "if (?:it's|it is|its|that's) (?:not (?:too much|a|any)(?: (?:trouble|bother|problem|hassle))?|(?:ok|okay|alright|possible)(?: with you)?)(?: for you)?", "if you (?:don't|wouldn't|do not) mind(?: me asking)?", 'if you (?:could|can|would)(?: please)?(?: just)?',
   "when(?:ever)? you(?:'ve got|'re| have| get| are)? (?:a (?:minute|sec|second|moment|chance)|ready|free)", 'sorry to (?:bother|trouble|interrupt|disturb) you(?: again)?(?: but)?',
@@ -115,6 +116,8 @@ const USUAL = [
   // time and tasks
   [/^(?:put |stick |give me |set )?(.{2,30}? (?:seconds?|minutes?|mins?|hours?)) on the (?:clock|timer)$/i, (m) => `set a timer for ${m[1]}`],
   [/^(?:(?:set|start|put on) )?(?:an? )?timer for (?:the|my) ([a-z]{3,15}),? (?:for )?(\S+) (minutes?|mins?|hours?),? and (?:one|another|another one|a timer) for (?:the|my) ([a-z]{3,15}),? (?:for )?(\S+?)(?: (?:minutes?|mins?|hours?))?$/i, (m) => `set a ${m[2]} minute timer for the ${m[1]} and a ${m[5]} minute timer for the ${m[4]}`.replace(/minute/g, /hour/i.test(m[3]) ? 'hour' : 'minute')],
+  [/^turn (?:this|the|that) (?:song|tune|track|film|movie|video|programme|show|podcast) (up|down)(?: a (?:bit|little|touch))?$/i, (m) => `turn the volume ${m[1]}`],
+  [/^(?:show me|let me see) (?:what(?:'s| is)|everything(?: that(?:'s| is))?) open(?: right now| at the moment)?$/i, () => 'show all windows'],
   [/^and (?:what(?:'s| is) )?the (date|time)$/i, (m) => `what's the ${m[1]}`],
   [/^(?:is (?:my|the|an|any) alarm|do i have (?:an|any) alarms?|have i got (?:an|any) alarms?|(?:when|what time)(?:'s| is) (?:my|the) (?:next )?alarm)(?: (?:set|on))?(?: (?:for|to go off))?$/i, () => 'what are my alarms'],
   [/^(?:an? )?alarm (?:for|at) (.+)$/i, (m) => `set an alarm for ${m[1]}`],
