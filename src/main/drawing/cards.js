@@ -5,6 +5,7 @@ const { body, item, arrows, list, pair, keyOf } = require('./parse');
 const { guessPic: guessIcon } = require('./pics');
 const { badge, small } = require('./plates');
 const { ellipsis, readNumber, style, unitOf, tidy } = require('./text');
+const { readSpan, alike } = require('./units');
 const { better, lift, arrow, icon, rect, path, circle, text, words, wrap, widthOf } = require('./page');
 
 const n1 = (v) => Number(v.toFixed(1));
@@ -254,7 +255,9 @@ function before(scene, lines, headline, problems, { values = {}, still = false }
       problems.push(`"${raw.slice(0, 50)}" needs both sides, such as "Commute: 50 min -> 20 min"`);
       continue;
     }
-    const a = item(cut.parts[0]), b = item(cut.parts.at(-1)), p = readNumber(a.label), q = readNumber(b.label), same = p && q && unitOf([p, q]);
+    const a = item(cut.parts[0]), b = item(cut.parts.at(-1)), p = readSpan(a.label) || readNumber(a.label), q = readSpan(b.label) || readNumber(b.label);
+    if (p && q) alike([p, q]); // "2 h -> 45 min"
+    const same = p && q && unitOf([p, q]);
     const it = item(rest === null ? '' : name);
     all.push({ ...it, a: a.label, b: b.label, ...(same ? { p: p.value, q: q.value, show: style([p, q]), points: p.after === '%' && q.after === '%', digits: Math.max(p.digits, q.digits) } : {}) });
   }
@@ -272,7 +275,7 @@ function before(scene, lines, headline, problems, { values = {}, still = false }
       scene.item(`w:${id}`, { x: left, y: y + cy }, [...words(word, 0, -9, { a: 'start', fill: k < 0.5 ? t.soft : t.word(hue) }), ...words(low, 0, word.h / 2 + 4, { a: 'start', fill: t.soft })]);
     } else {
       // The whole of a percentage is 100, not the larger of the two.
-      const most = Math.max(Math.abs(r.p), Math.abs(r.q)), far = (r.points && most <= 100 ? 100 : most) || 1, at = r.p + (r.q - r.p) * k, len = (v) => Math.max(5, (Math.abs(v) / far) * bar), move = r.p ? ((at - r.p) / Math.abs(r.p)) * 100 : null;
+      const most = Math.max(Math.abs(r.p), Math.abs(r.q)), far = (r.points && most <= 100 ? 100 : most) || 1, at = r.p + (r.q - r.p) * k, len = (v) => Math.max(5, (Math.abs(v) / far) * bar), move = r.p && r.p * r.q >= 0 ? ((at - r.p) / Math.abs(r.p)) * 100 : null; // from a loss to a gain is no percentage
       const said = r.show(k === 0 ? r.p : k === 1 ? r.q : Number(at.toFixed(Math.max(r.digits, Math.abs(r.q - r.p) < 5 ? 1 : 0))));
       scene.item(`g:${id}`, { x: left, y: y + cy, enter: 'right', tip: `${r.label}: ${r.a} before, ${r.b} after` }, [rect(0, -11, bar, 22, 8, { fill: t.card }), rect(0, -11, len(r.p), 22, 8, { fill: t.mix(t.paper, t.grey, 0.55) })]);
       scene.item(`b:${id}`, { x: left, y: y + cy, enter: 'right' }, [rect(0, -11, len(at), 22, 8, { fill: t.colour(hue) })]);

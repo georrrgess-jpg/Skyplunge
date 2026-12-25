@@ -232,3 +232,9 @@ test('amounts are read as people write them: times, losses in brackets, decimal 
   // What cannot be compared is still not compared.
   assert.match(render('bar A title', ['A: 5 km', 'B: 2 h']).problems.join(), /different units/);
 });
+
+test('before and after compares a time in hours with one in minutes, and gives no percentage from a loss to a gain', () => {
+  const texts = (line) => [...render('before Speed', [line]).svg.matchAll(/<text[^>]*>([^<]*)/g)].map((m) => m[1].replace(/\u00a0/g, ' '));
+  for (const [line, ...said] of [['Report: 3h 20m -> 20 min', '20 min', 'was 3h 20m', '−90%'], ['File: 2 GB -> 500 MB', '0.5 GB', '−75%'], ['Lap: 1:30 -> 1:12', '1:12', '−20%']]) for (const s of said) assert.ok(texts(line).includes(s), `${s} in ${texts(line).join(' | ')}`);
+  assert.ok(!texts('Profit: (1,200) -> 900').join().includes('%'));
+});
