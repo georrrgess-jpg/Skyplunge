@@ -48,4 +48,4 @@ const blot = (text) => text
 const DELICATE = /\b(?:diagnos\w+|depress\w+|anxiety|medicat\w+|medicines?|prescri\w+|pills?|pregnan\w+|miscarr\w+|hiv|aids|cancer|tumou?rs?|diabet\w+|epilep\w+|asthma|allerg\w+|adhd|autis\w+|bipolar|therap(?:y|ist)|psych\w+|rehab|addict\w*|alcoholic|disab\w+|disease|illness|surgery|religio\w+|muslim|islam\w*|christian|catholic|protestant|jew(?:ish)?|hindu|buddhist|atheis\w+|pray(?:ers?)?|gay|lesbian|bisexual|queer|trans(?:gender|sexual)?|sexual\w*|vote[ds]?|republican|democrat|conservative|socialist|union member|ethnic\w*|immigration|asylum|criminal|convict\w+|arrested|debts?|bankrupt\w*|divorc\w+|affair)\b/i;
 const isDelicate = (text) => DELICATE.test(text);
 
-module.exports = { isSecret, isDelicate, isCard, blot };
+module.exports = { isSecret, isDelicate, isCard, isIban, blot };
