@@ -4,7 +4,7 @@
  * it, which may be the taskbar. So the front goes to `back`, or stays with what the user has gone to by themselves.
  */
 function letGo(input, win, back = null) {
-  const id = back || input.foreground();
+  const id = back || (win.isFocused?.() ? null : input.foreground());
   win.setFocusable(false);
   if (id && (back || String(input.foreground()) !== String(id))) input.focusWindow(id);
 }

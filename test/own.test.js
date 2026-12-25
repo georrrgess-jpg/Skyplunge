@@ -13,6 +13,7 @@ function pc(front) {
 
 test('a window that the user has gone to keeps the keyboard when the text box closes', () => {
   const at = pc('their letter');
+  at.win.focused = false;
   letGo(at.input, at.win);
   assert.equal(at.front, 'their letter');
 });
@@ -21,9 +22,9 @@ test('and a text box that Bob closes gives it back to where it came from', () =>
   const at = pc('Bob');
   letGo(at.input, at.win, 'their letter');
   assert.equal(at.front, 'their letter');
-  const none = pc(0);
+  const none = pc('Bob');
   letGo(none.input, none.win);
-  assert.equal(none.front, 'taskbar', 'nothing was in front, so nothing is put there');
+  assert.equal(none.front, 'taskbar', 'and never to itself, when nobody knows where it came from');
 });
 
 test('a window is left once Windows knows for what, and not when the keyboard is back at once', async () => {
