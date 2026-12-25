@@ -116,7 +116,7 @@ function ideas(s, now = Date.now()) {
   const fit = IDEAS.filter(([, , , page]) => !page || has(page)), turn = Math.floor((now - d.getTimezoneOffset() * 60e3) / DAY) * 3;
   fit.forEach((_, i) => { const [icon, text, why] = fit[(turn + i) % fit.length]; put(icon, text, why, 20 - i); });
   const seen = new Set();
-  return out.sort((a, b) => b.weight - a.weight).filter((x) => !seen.has(plain(x.text)) && seen.add(plain(x.text))).slice(0, 12).map(({ icon, text, why }) => ({ icon, text, why }));
+  return out.sort((a, b) => b.weight - a.weight).filter((x) => !seen.has(plain(x.text)) && seen.add(plain(x.text))).slice(0, 18).map(({ icon, text, why }) => ({ icon, text, why }));
 }
 
 module.exports = { needs, agenda, headline, ideas, IDEAS };

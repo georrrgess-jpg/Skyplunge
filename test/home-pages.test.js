@@ -179,3 +179,43 @@ test('a page that is broken, switched off or slow does not hold up the rest, and
   await seek('ab', { ask: async (p, n) => void asked.push(`${p}.${n}`), pages: ['files', 'rewind', 'history'], slow: 5 });
   assert.deepStrictEqual(asked, ['history.list'], 'the big ones begin with three letters');
 });
+
+// --------------------------------------------------------------- settings ---
+test('the settings are grouped so that none is a long wall, and every one is explained', () => {
+  const html = read('settings.html'), sections = [...html.matchAll(/<section id="([\w-]+)"[^>]*>([\s\S]*?)<\/section>/g)].map(([, id, body]) => ({ id, body, rows: body.match(/class="(?:line|stack)"/g)?.length || 0 }));
+  assert.ok(sections.length >= 8 && sections.length <= 9, `${sections.length}`);
+  for (const s of sections) {
+    assert.ok(s.rows <= 7, `${s.id} has ${s.rows}`);
+    assert.match(s.body, /<p class="lead">[^<]{20,130}\.<\/p>/, `${s.id} says in a sentence what it is about`);
+    for (const [, row] of s.body.matchAll(/<(?:div|label) class="(?:line|stack)"[^>]*><span>([\s\S]*?)<\/span>/g)) assert.ok(/<small/.test(row) || row === 'Do I hear you?', `${s.id}: ${row}`);
+  }
+  assert.match(read('settings.css'), /\.lead \{(?![^}]*display: none)/, 'and that sentence can be seen');
+  const js = read('settings.js');
+  for (const { id } of sections) assert.ok(js.includes(`'${id}': [`), `${id} has a sign`);
+});
+
+test('a setting that could not be saved says so, a sum outside its limits too, and a search without a find leads on', () => {
+  const js = read('settings.js');
+  assert.match(js, /async function save\(patch, said\) \{\s*const error = await set\(patch\);\s*if \(error \|\| said\) toast\(error \|\| said\);/);
+  assert.doesNotMatch(js, /on(?:click|change) = \(e?\) => \(?set\(/, 'none of them fails without a word');
+  for (const id of ['budget', 'easyAfter', 'talkLimit']) assert.match(js, new RegExp(`sum\\('${id}', `));
+  assert.match(js, /findAll[^\n]*'seek'/);
+  assert.match(read('home.js'), /addEventListener\('seek'/);
+});
+
+test('whether there is a newer Bob stands in the settings, with the switch for looking', () => {
+  const html = read('settings.html'), { DEFAULTS } = (() => {
+    const M = require('module'), load = M._load;
+    M._load = function (n, ...a) { return n === 'electron' ? { app: { getPath: () => '/tmp' }, safeStorage: {} } : load.call(this, n, ...a); };
+    try { return require('../src/main/settings'); } finally { M._load = load; }
+  })();
+  for (const id of ['updates', 'versionAct', 'versionSaid', 'versionHelp', 'whatsNew', 'whatGoes']) assert.ok(html.includes(`id="${id}"`), id);
+  assert.strictEqual(DEFAULTS.updates, true);
+});
+
+test('the search of the settings takes what is typed: no handler for keys gives back false', () => {
+  for (const f of fs.readdirSync(dir).concat(fs.readdirSync(path.join(dir, 'home')).map((x) => `home/${x}`)).filter((x) => x.endsWith('.js'))) {
+    // onkeydown = (e) => cond && fn() is false for every other key, and false cancels it
+    assert.doesNotMatch(read(f), /\.on(?:keydown|keypress|beforeinput|wheel|mousedown) = \(?\w*\)? => (?!\{|e\.preventDefault)[^;]*&&/, f);
+  }
+});

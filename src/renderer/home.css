@@ -266,6 +266,7 @@ body { display: grid; grid-template: 44px minmax(0, 1fr) / 248px minmax(0, 1fr);
   #pins { margin-bottom: 6px; padding-top: 6px; }
   #pins button:first-child { justify-content: center; padding: 0; height: 36px; }
   #pins { flex-direction: column; }
+  #pins button:first-child { flex: none; }
   #pins button:not(:first-child, .some, [aria-current]) { display: none; }
   #pins button:not(:first-child) { width: auto; height: 36px; }
   #live { display: grid; grid-template-columns: 1fr; min-height: 44px; padding: 0; }

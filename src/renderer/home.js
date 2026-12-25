@@ -170,6 +170,8 @@ function versions(v) {
   document.dispatchEvent(new CustomEvent('versions', { detail: v }));
 }
 api.on('home:go', (name) => go(name));
+document.addEventListener('go', ({ detail }) => go(detail.name, detail.part)); // from the settings, which have no other way to say it
+document.addEventListener('seek', ({ detail }) => seek(detail));
 const wear = (s) => {
   bob.accent = applyTheme(s.accent, s.look).a;
   shortcut = String(s.shortcut || shortcut).replace('Control', 'Ctrl').replaceAll('+', ' ');

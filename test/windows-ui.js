@@ -74,7 +74,7 @@ module.exports = async ({ app, settings, input, socket, agent, talk, wake, setTy
     await sleep(1500);
     const turns = await own(`(async () => {
       const got = [], rest = (ms) => new Promise((r) => setTimeout(r, ms));
-      for (const round of [1, 2]) for (const b of document.querySelectorAll('#nav button')) {
+      for (const round of [1, 2]) for (const b of document.querySelectorAll('#nav button, #pins button')) {
         const from = performance.now();
         let last = from, worst = 0, swapped = 0;
         b.click();
@@ -122,11 +122,11 @@ module.exports = async ({ app, settings, input, socket, agent, talk, wake, setTy
 
     // --- an example that is clicked is done ---
     home.open('start');
-    await until(() => own("document.querySelectorAll('.say').length > 3"));
+    await until(() => own("document.querySelectorAll('.say').length > 2"));
     const asked = [];
     agent.on('begin', ({ text }) => asked.push(text));
     script.push('done That is done\n');
-    await own("[...document.querySelectorAll('.say')].find((b) => /my screen/.test(b.textContent)).click()");
+    await own("(() => { for (let i = 0; i < 8; i++) { const all = [...document.querySelectorAll('button')], b = all.find((x) => x.matches('.say') && /my screen/.test(x.textContent)); if (b) return b.click(); all.find((x) => x.textContent === 'Other ideas').click(); } })()"); // three at a time, others with a press
     check('an example starts when it is clicked', await until(() => asked.some((t) => /screen/i.test(t)), 9000), asked.join());
     check('and the window steps aside', await until(() => home.window().isMinimized()));
     await until(() => !agent.running);

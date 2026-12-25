@@ -124,11 +124,13 @@ export function finder({ pages, openSettings, go, run, ask, state = () => 'off' 
     e.preventDefault();
   });
   el.addEventListener('click', (e) => e.target === el && el.close()); // beside it
-  return async () => {
+  /** @param words to begin with, when they come from a search that found nothing */
+  return async (words = '') => {
     if (el.open) return el.close();
-    box.value = '';
+    box.value = words;
     moved = false;
     theirs = { words: '', groups: [] };
+    look(words.trim());
     draw();
     el.showModal();
     box.focus();

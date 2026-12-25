@@ -10,12 +10,12 @@
   <main>
     <header class="page-head">
       <h1>Settings</h1>
-      <p>How I look, sound and work, and what I may spend.</p>
+      <p>How I look, sound and work, and what I may spend. A change counts at once.</p>
     </header>
     <div class="tools">
       <input class="input" id="find" type="search" placeholder="Find a setting" aria-label="Find a setting" autocomplete="off" spellcheck="false">
       <div id="jump" role="navigation" aria-label="Settings"></div>
-      <p class="note" id="none" hidden>Nothing here by that name.</p>
+      <p class="note" id="none" hidden>No setting by that name. <button type="button" class="link" id="findAll">Look everywhere</button></p>
     </div>
 
     <section id="s-key" data-first="1">
@@ -26,13 +26,13 @@
           <input class="input" id="key" type="password" autocomplete="off" spellcheck="false" placeholder="sk-…" aria-label="OpenAI API key">
           <button class="btn main" id="saveKey">Save key</button>
         </div>
-        <p class="note" id="keyNote" role="status"><span id="keySaid">Encrypted on this PC and sent only to OpenAI.</span> <button type="button" class="link" id="getKey">Get a key</button><button type="button" class="link" id="addCredit" hidden>Add credit</button><button type="button" class="link" id="dropKey" hidden>Remove my key</button></p>
+        <p class="note" id="keyNote" role="status"><span id="keySaid">Encrypted on this PC and sent only to OpenAI.</span> <button type="button" class="link" id="whatGoes">What goes there, and when</button><button type="button" class="link" id="getKey">Get a key</button><button type="button" class="link" id="addCredit" hidden>Add credit</button><button type="button" class="link" id="dropKey" hidden>Remove my key</button></p>
       </form>
     </section>
 
     <section id="s-wake" data-first="2" hidden>
       <h2>“Hey Bob”</h2>
-      <p class="lead">Want to wake me by calling me? You can change your mind at any time.</p>
+      <p class="lead">Call me from across the room, with your hands full.</p>
       <div class="card">
         <label class="line" data-find="wake word listen microphone privacy name"><span>Listen for my name while I rest<small>“Hey Bob, open Chrome” in one breath. “Okay Bob”, “Hi Bob” and “Wake up, Bob” work too. Until then the sound stays on this PC.</small></span><input type="checkbox" class="switch" id="wakeWord"></label>
         <div class="line" data-find="wake word sensitivity easily strict threshold"><span>How easily I wake<small id="wakeEaseHelp"></small></span>
@@ -46,24 +46,25 @@
 
     <section id="s-look" data-first="3">
       <h2>Look</h2>
-      <p class="lead">Pick the light you like best.</p>
+      <p class="lead">My colours, light or dark, and how what I write on your screen looks.</p>
       <div class="card">
         <div class="themes" id="accent" role="radiogroup" aria-label="Bob’s colours"></div>
         <div class="later">
-          <div class="line" data-find="dark light theme bright night appearance"><span>Dark or light</span>
+          <div class="line" data-find="dark light theme bright night appearance"><span>Dark or light<small>Automatic goes with what Windows does.</small></span>
             <div class="seg" id="look" role="radiogroup" aria-label="Dark or light"><button data-v="auto">Automatic</button><button data-v="dark">Dark</button><button data-v="light">Light</button></div></div>
           <div class="stage" id="stage" aria-hidden="true"><div class="sample" id="sample">I write like this</div></div>
           <label class="line"><span>Text I put on your screen<small>Or just say “make your text bigger”.</small></span>
             <span class="range"><i class="s">A</i><input type="range" id="inkSize" min="14" max="60" step="1"><i class="l">A</i></span></label>
-          <div class="line"><span>Its colour</span><div class="inks" id="inkColour"></div></div>
+          <div class="line"><span>Its colour<small>The first one goes with my own colours.</small></span><div class="inks" id="inkColour"></div></div>
         </div>
       </div>
     </section>
 
     <section id="s-voice">
       <h2>Voice</h2>
+      <p class="lead">How I hear you, how I answer, and when I stop listening.</p>
       <div class="card">
-        <label class="line"><span>Microphone</span><select class="input" id="micId"></select></label>
+        <label class="line"><span>Microphone<small>The one you speak into. A headset hears you best.</small></span><select class="input" id="micId"></select></label>
         <div class="line"><span>How I answer<small id="voiceHelp"></small></span>
           <div class="seg" id="voice" role="radiogroup" aria-label="How I answer"><button data-v="natural">Natural</button><button data-v="windows">Windows</button><button data-v="off">Off</button></div></div>
         <label class="line" data-find="read aloud long answers speak cost"><span>Read long answers to the end<small>Otherwise I say the first sentences and show the rest, which costs less. Say “go on” and I read on.</small></span><input type="checkbox" class="switch" id="readAll"></label>
@@ -80,6 +81,7 @@
 
     <section id="s-work">
       <h2>How I work</h2>
+      <p class="lead">When I ask first, how carefully I check, and how I share the PC with you.</p>
       <div class="card">
         <div class="line" data-find="permission confirm safety"><span>Ask before acting<small id="approvalHelp"></small></span>
           <div class="seg" id="approval" role="radiogroup" aria-label="Ask before acting"><button data-v="risky">Risky steps</button><button data-v="always">Every step</button><button data-v="never">Never</button></div></div>
@@ -88,23 +90,29 @@
         <label class="line" data-find="learn mistakes corrections lessons"><span>Learn from your corrections<small>When you put me right, I remember it. See it all under What I’ve learned.</small></span><input class="switch" id="learning" type="checkbox" role="switch"></label>
         <label class="line" data-find="monitor second screen share mouse menus"><span>Share the PC on two monitors<small>You can go on with your own windows on one monitor while I work on the other.</small></span><input class="switch" id="share" type="checkbox" role="switch"></label>
         <label class="line" data-find="background mouse multitask workshop one monitor"><span>Make room for you<small>When you take the mouse, I finish the job behind your windows instead of waiting.</small></span><input class="switch" id="goOn" type="checkbox" role="switch"></label>
-        <div class="line" data-find="pointer cursor"><span>Mouse speed</span>
+        <div class="line" data-find="pointer cursor"><span>Mouse speed<small>How quickly you see me go from one place to the next.</small></span>
           <div class="seg" id="mouse" role="radiogroup" aria-label="Mouse speed"><button data-v="slow">Slow</button><button data-v="balanced">Balanced</button><button data-v="fast">Fast</button><button data-v="instant">Instant</button></div></div>
-        <label class="line" data-find="chrome edge firefox links search internet web"><span>Open links and searches in</span><select class="input" id="browser"></select></label>
+        <label class="line" data-find="chrome edge firefox links search internet web"><span>Open links and searches in<small>Pages I open for you turn up in this browser.</small></span><select class="input" id="browser"></select></label>
+      </div>
+    </section>
+
+    <section id="s-write">
+      <h2>Writing</h2>
+      <p class="lead">So that what I write sounds like you, and how it is typed out while you watch.</p>
+      <div class="card">
+        <label class="stack" data-find="my voice tone style write like me sample"><span>How you write<small>Paste something of yours, and what I write for you takes after it. It is kept on this PC and goes to OpenAI when I write for you.</small></span>
+          <textarea class="input" id="ownWords" rows="3" maxlength="3000" placeholder="An email or a page you wrote yourself"></textarea></label>
+        <label class="line" data-find="live typing offer ask suggest"><span>Offer to type live<small>For a letter or a story, I ask whether you’d like to watch it being typed.</small></span><input class="switch" id="liveOffer" type="checkbox" role="switch"></label>
         <div class="line" data-find="live typing human speed document type letter"><span>Live typing speed<small id="liveSpeedHelp"></small></span>
           <div class="seg" id="liveSpeed" role="radiogroup" aria-label="Live typing speed"><button data-v="steady">Steady</button><button data-v="natural">Natural</button><button data-v="quick">Quick</button></div></div>
         <div class="line" data-find="live typing typos mistakes slips errors"><span>Slips while I type live<small>I make them like anybody, and put every one right as I go.</small></span>
           <div class="seg" id="liveSlips" role="radiogroup" aria-label="Slips while I type live"><button data-v="natural">Now and then</button><button data-v="few">Hardly any</button><button data-v="none">None</button></div></div>
-        <label class="line" data-find="live typing offer ask suggest"><span>Offer to type live<small>For a letter or a story, I ask whether you’d like to watch it being typed.</small></span><input class="switch" id="liveOffer" type="checkbox" role="switch"></label>
-        <label class="stack" data-find="my voice tone style write like me sample"><span>How you write<small>Paste something of yours, and what I write for you takes after it. It is kept on this PC and goes to OpenAI when I write for you.</small></span>
-          <textarea class="input" id="ownWords" rows="3" maxlength="3000" placeholder="An email or a page you wrote yourself"></textarea></label>
-        <label class="stack" data-find="instructions about you preferences"><span>Anything I should always know?</span>
-          <textarea class="input" id="instructions" rows="3" maxlength="2000" placeholder="I use Spotify for music. Keep emails short."></textarea></label>
       </div>
     </section>
 
-    <section id="s-cost">
+    <section id="s-cost" data-short="Cost">
       <h2>Pace and cost</h2>
+      <p class="lead">What matters more to you: quick, thorough or cheap, and where I should stop and ask.</p>
       <div class="card">
         <div class="line" data-find="speed cheap money"><span>Pace<small id="paceHelp"></small></span>
           <div class="seg" id="pace" role="radiogroup" aria-label="Pace"><button data-v="smart">Smart</button><button data-v="fast">Fast</button><button data-v="careful">Careful</button><button data-v="saver">Saver</button></div></div>
@@ -115,25 +123,30 @@
       </div>
     </section>
 
-    <section id="s-weather">
-      <h2>Weather</h2>
+    <section id="s-you">
+      <h2>About you</h2>
+      <p class="lead">What you would otherwise have to tell me every time.</p>
       <div class="card">
-        <label class="line" for="town" data-find="city place location"><span>Your town<small>Only the town’s name goes to the weather service, <button type="button" class="link" id="openMeteo">Open-Meteo</button>.</small></span>
+        <label class="stack" data-find="instructions about you preferences"><span>Anything I should always know?<small>I keep to this in everything I do for you.</small></span>
+          <textarea class="input" id="instructions" rows="3" maxlength="2000" placeholder="I use Spotify for music. Keep emails short."></textarea></label>
+        <label class="line" for="town" data-find="weather city place location"><span>Your town<small>Only the town’s name goes to the weather service, <button type="button" class="link" id="openMeteo">Open-Meteo</button>.</small></span>
           <input class="input" id="town" aria-label="Your town" type="text" maxlength="60" autocomplete="off" spellcheck="false"></label>
-        <div class="line" data-find="celsius fahrenheit units degrees"><span>Temperature</span>
+        <div class="line" data-find="weather celsius fahrenheit units degrees"><span>Temperature<small>Automatic goes with your country.</small></span>
           <div class="seg" id="units" role="radiogroup" aria-label="Temperature"><button data-v="auto">Automatic</button><button data-v="c">°C</button><button data-v="f">°F</button></div></div>
         <p class="note aside" data-find="scores sports team news money currency rates privacy">Ask me for scores, the news or what your money is worth abroad as well. ESPN learns only which team or league you ask about, the BBC which headlines, and exchange rates come as one whole list. Your teams stand on the Memory page.</p>
       </div>
     </section>
 
     <section id="s-start">
-      <h2>Starting up</h2>
+      <h2>Start and updates</h2>
+      <p class="lead">The keys that call me, and whether I am the newest there is.</p>
       <div class="card">
-        <div class="line" data-find="keyboard hotkey keys"><span>Wake shortcut</span><button class="btn" id="shortcut"></button></div>
-        <label class="line" data-find="login boot launch"><span>Start with Windows</span><input type="checkbox" class="switch" id="launchAtLogin"></label>
+        <div class="line" data-find="keyboard hotkey keys wake"><span>Wake shortcut<small>Calls me from anywhere. Click it, then press the keys you want.</small></span><button class="btn" id="shortcut"></button></div>
+        <label class="line" data-find="login boot launch autostart"><span>Start with Windows<small>I wait quietly by the clock until you call me.</small></span><input type="checkbox" class="switch" id="launchAtLogin"></label>
+        <div class="line" id="version" data-find="version update upgrade newest release new"><span><b id="versionSaid">Bob</b><small id="versionHelp"></small></span><span class="pair"><button class="btn quiet" id="whatsNew">What’s new</button><button class="btn" id="versionAct">Look now</button></span></div>
+        <label class="line" data-find="update automatic check github daily"><span>Look for a newer version once a day<small>I ask GitHub which one is the newest, and send nothing about you. Nothing is installed without your word.</small></span><input type="checkbox" class="switch" id="updates"></label>
       </div>
     </section>
-    <p class="note" id="version"></p>
   </main>
 </body>
 </html>
