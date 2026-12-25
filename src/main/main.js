@@ -30,7 +30,7 @@ const { Files } = require('./files');
 const { appOf, IDEAS } = require('./guides');
 const { loadParts } = require('./parts');
 const { makeHome } = require('./home');
-const { trayTip, trayMenu } = require('./tray');
+const { trayTip, trayMenu, barMenu } = require('./tray');
 const { barBounds } = require('./bar-place');
 const { easeOf, textFactor, grown } = require('./ease');
 
@@ -144,6 +144,8 @@ const overlayBounds = (d) => ({ x: d.bounds.x, y: d.bounds.y, width: d.bounds.wi
 
 /** How large words are just now, 1 to 2. The windows that hold them grow with them. */
 const large = () => textFactor(settings.view(), system);
+/** How long something stays that would stay for `ms`: Infinity when they close it themselves. */
+const stays = (ms) => ms * (easeOf(settings.view(), system).stay || Infinity);
 
 function placeIsland() {
   const { bounds } = eyes.current();
@@ -592,7 +594,7 @@ app.whenReady().then(async () => {
   parts = loadParts({
     home,
     openLink, app, screen, clipboard, ClipboardItem, shell, settings, input, eyes, apps, uia, agent, talk, speaker, socket, files, clip,
-    ROOT, isWin, FLOATING, large, reach, makeWindow, send, toDip, wake, rest, mic: updateMic, placeBar: placeIsland,
+    ROOT, isWin, FLOATING, large, stays, reach, makeWindow, send, toDip, wake, rest, mic: updateMic, placeBar: placeIsland,
     windows: () => ({ island, overlay, capture, settingsWindow: home.window(), home: home.window() }),
     listen: (win, channel, fn) => ipcMain.on(channel, (e, data) => win() && !win().isDestroyed() && e.sender === win().webContents && fn(data)),
     onSettings: (fn) => settingsHeard.push(fn),
@@ -627,6 +629,11 @@ app.whenReady().then(async () => {
   if (isWin) tray.on('right-click', () => tray.popUpContextMenu(menu())); // made when it is opened, so it is never behind
   else tray.setContextMenu(menu());
   tray.on('click', toggle);
+  ipcMain.on('island:menu', (e, { writing, x, y } = {}) => {
+    if (e.sender !== island.webContents) return;
+    const at = Number.isFinite(x) && Number.isFinite(y) ? { x: Math.round(x), y: Math.round(y) } : {};
+    Menu.buildFromTemplate(barMenu(trayNow(), { ...does, place: parts.bar.put }, { at: settings.get('barAt'), writing: !!writing })).popup({ window: island, ...at });
+  });
 
   registerShortcut(settings.get('shortcut'));
   apps.load();

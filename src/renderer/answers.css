@@ -35,7 +35,7 @@
 /* --------------------------------------------------------------- the jobs --- */
 /* The kind of work is a small sign at the start, how it stands is said at the end. What goes on comes first.
    With a long plan over it, the list gives way and scrolls: what is under it stays in sight. */
-.drawer-in > .jobs { flex: 0 1 auto; display: flex; flex-direction: column; min-height: calc(132px * var(--text)); padding: 6px; }
+.drawer-in > .jobs { flex: 0 100 auto; display: flex; flex-direction: column; min-height: calc(132px * var(--text)); padding: 6px; }
 .jobs header { flex: none; display: flex; align-items: center; justify-content: space-between; min-height: 30px; padding: 0 2px 0 10px; font-size: var(--t-1); color: var(--dust); font-variant-numeric: tabular-nums; }
 .jobs ul { list-style: none; margin: 0; padding: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .jobs li { position: relative; display: grid; grid-template-columns: calc(20px * var(--sign)) minmax(0, 1fr) auto; align-items: center; column-gap: 10px; min-height: 40px; padding: 7px 10px 7px 8px; border-radius: var(--r-1); transition: background var(--d-quick); }

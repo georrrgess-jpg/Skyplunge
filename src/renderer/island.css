@@ -71,7 +71,8 @@ body:has([data-state='off']) { cursor: pointer; }
 .line.cut { display: flex; justify-content: flex-end; mask: linear-gradient(90deg, transparent, #000 44px); }
 .line.cut > bdi { flex: none; }
 .hearing .status { translate: 0 -3px; } /* room for the waves of your voice */
-.line.swap { animation: rise var(--d-move) var(--out); }
+.line.swap { animation: turn var(--d-quick) var(--out); } /* never quite gone, so the bar is at no moment without words */
+@keyframes turn { from { transform: translateY(4px); opacity: 0.4; } }
 @keyframes rise { from { transform: translateY(6px); opacity: 0; } }
 .near .status { cursor: grab; }
 #island.drawn, #island.drawn * { cursor: grabbing; }
@@ -130,6 +131,8 @@ kbd { font: inherit; }
 .drawer-in > :not([hidden]) ~ :is(.jobs, .notes, .caption, .acts, .composer, .foot) { margin-top: 12px; }
 
 /* The plan: what is done, what goes on, what comes, each with a sign of its own, and the time each stage took. */
+/* Where there is little room the list of jobs gives way first and the plan after it. Both scroll, and the foot stays. */
+.drawer-in > .plan { flex: 0 1 auto; min-height: calc(100px * var(--text)); overflow-y: auto; overscroll-behavior: contain; }
 .plan { list-style: none; padding: 6px; font-size: var(--t-3); line-height: 1.35; }
 .plan li { position: relative; display: grid; grid-template-columns: calc(20px * var(--sign)) minmax(0, 1fr) auto; column-gap: 10px; align-items: start; padding: 6px 10px 6px 8px; border-radius: var(--r-1); color: var(--dust); transition: color var(--d-move); }
 .plan span { min-width: 0; overflow-wrap: anywhere; }

@@ -45,6 +45,7 @@ test('nothing else that is typed is an answer, wherever the keyboard was', async
     p.ask();
     p.wait(1500);
     p.keyboard();
+    if (!words.trim()) for (let i = 0; i < 40 && p.focus !== 'text'; i++) p.type(['Tab']); // it starts on “Don’t”, which a space presses as it does every button
     p.type(words);
     assert.deepEqual(p.answers, [], `“${words}”`);
     if (words.trim() === 'yes') continue; // with Enter that is one

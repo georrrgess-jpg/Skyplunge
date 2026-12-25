@@ -43,4 +43,14 @@ function trayMenu(now, does) {
   ];
 }
 
-module.exports = { trayTip, trayMenu };
+/** A right-click on the bar, or the menu key: the same, and where the bar stands. In the box to write in it is what every such box has. */
+function barMenu(now, does, { at = 0.5, writing = false } = {}) {
+  if (writing) return [...['cut', 'copy', 'paste'].map((role) => ({ role })), { type: 'separator' }, { role: 'selectAll' }];
+  const side = at < 0.34 ? 0 : at > 0.66 ? 1 : 0.5;
+  return [
+    ...trayMenu(now, does).slice(2, -1),
+    { label: 'Where the bar stands', submenu: [['Left', 0], ['Middle', 0.5], ['Right', 1]].map(([label, to]) => ({ label, type: 'radio', checked: to === side, click: () => does.place(to) })) },
+  ];
+}
+
+module.exports = { trayTip, trayMenu, barMenu };

@@ -3,7 +3,7 @@
 import { applyTheme, isLight } from './themes.js';
 import { h } from './home/kit.js';
 import { chime } from './chime.js';
-import { ease, onEase } from './ease.js';
+import { ease, lasts, onEase } from './ease.js';
 import { say } from './live.js';
 import { KINDS, SIGN, dress, icon } from './widgets/kinds.js';
 import { lookSheet } from './widgets/look.js';
@@ -109,10 +109,10 @@ function make(w) {
     card.open?.set(next);
     card.run();
   };
-  if (w.kind === 'pick' && !w.data.stay) card.leave = setTimeout(function go() {
+  if (w.kind === 'pick' && !w.data.stay && lasts(14000) < Infinity) card.leave = setTimeout(function go() {
     if (el.matches('.near')) return void (card.leave = setTimeout(go, 4000));
     act('close');
-  }, 14000);
+  }, lasts(14000));
   return card;
 }
 
@@ -250,7 +250,7 @@ function offer(text, id) {
   say(`${text}. Undo is at the bottom right.`);
   back.lastElementChild.onclick = () => (send('undo', { id }), back.classList.remove('up'), report());
   clearTimeout(offering);
-  offering = setTimeout(() => (back.classList.remove('up'), report()), 6000);
+  if (lasts(6000) < Infinity) offering = setTimeout(() => (back.classList.remove('up'), report()), lasts(6000));
   setTimeout(report, 300);
 }
 

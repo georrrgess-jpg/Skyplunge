@@ -113,6 +113,7 @@ function renderPlan() {
     if (i + 1 === plan.at) li.setAttribute('aria-current', 'step');
     else li.removeAttribute('aria-current');
     li.children[2].textContent = i + 1 < plan.at && took[i] ? clockText(took[i]) : '';
+    if (li.how === 'now' && box.at !== (box.at = `${laid} ${i}`)) requestAnimationFrame(() => box.scrollHeight > box.clientHeight + 4 && (box.scrollTop = li.offsetTop - box.clientHeight / 3)); // a long plan shows where he is
   });
 }
 
@@ -908,7 +909,11 @@ bobApi.on('spent', (s) => {
 
 // Brushing past the bar on the way to something else should not open it, nor a slip off its edge close it.
 let beyond = ''; // what F6 goes on to, see main/reach.js
-let hoverTimer, onNo = false, given = false; // the keyboard is to start on “Don’t”, and it was put there and not taken there
+let hoverTimer, onNo = false; // the keyboard is to start on “Don’t”
+addEventListener('contextmenu', (e) => {
+  e.preventDefault();
+  bobApi.send('island:menu', { writing: e.target === text, x: e.clientX, y: e.clientY });
+});
 bobApi.on('hover', (on) => {
   clearTimeout(hoverTimer);
   if (hovering === on) return;
@@ -936,7 +941,6 @@ bobApi.on('mode', (m) => {
   if (typing) {
     // Opened for a question about something that is lost or paid, the keyboard starts on the harmless answer. Words still go into the box.
     const start = onNo && approval ? $('no') : text;
-    given = start !== text;
     onNo = false;
     start.focus();
     if (opened && m.next && !approval) say(`F6 goes on to ${m.next}`);
@@ -1046,8 +1050,7 @@ addEventListener('keydown', (e) => {
   // A key that is held down says nothing new. It may have been down since before the question.
   if (e.repeat && (e.key === 'Enter' || (e.key === ' ' && document.activeElement !== text))) return e.preventDefault();
   // Words always go into the box: Enter after a typed yes must not press “Don’t”.
-  if (['Tab', 'ArrowLeft', 'ArrowRight'].includes(e.key)) given = false;
-  if (approval && typing && e.key.length === 1 && (e.key !== ' ' || given) && !e.ctrlKey && !e.altKey && !e.metaKey) text.focus();
+  if (approval && typing && e.key.length === 1 && e.key !== ' ' && !e.ctrlKey && !e.altKey && !e.metaKey) text.focus();
   const inBox = document.activeElement === text, down = e.key === 'ArrowDown', many = text.value.includes('\n');
   if (inBox && e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
     e.preventDefault(); // Shift+Enter begins a new line

@@ -120,7 +120,7 @@
 .w-items:empty { display: none; }
 .w-item { position: relative; display: flex; align-items: flex-start; gap: 11px; padding: 7px 9px; border-radius: var(--r-2); }
 .w.near .w-item:hover { background: var(--fill); }
-.w-tick { display: grid; place-items: center; flex: none; width: 20px; height: 20px; padding: 0; border: 1.5px solid var(--line-2); border-radius: 50%; color: var(--on); transition: border-color var(--d-quick), scale var(--d-press); }
+.w-tick { display: grid; place-items: center; flex: none; width: 20px; height: 20px; padding: 0; border: 1.5px solid color-mix(in srgb, var(--cream) 46%, transparent); border-radius: 50%; color: var(--on); transition: border-color var(--d-quick), scale var(--d-press); }
 .w[data-font='hand'] .w-item .w-tick { margin-top: 1px; }
 .w-tick svg { width: 14px; height: 14px; stroke-width: 2.8; opacity: 0; scale: 0.4; transition: opacity 0.1s, scale var(--d-press); }
 .w-tick:hover { border-color: var(--lit); background: color-mix(in srgb, var(--lit) 14%, transparent); }
@@ -239,10 +239,10 @@
 
 /* The small ones, two columns wide */
 .w:is([data-kind='clock'], [data-kind='countdown']) .w-body { padding: 0 12px; }
-.w[data-kind='clock'] .w-digits.wide { font-size: 42px; }
+.w[data-kind='clock'] .w-digits.wide { font-size: 37px; }
 .w[data-kind='countdown'] .w-huge:not(.word) { font-size: 72px; }
 .w[data-kind='countdown'] .w-huge.word { font-size: 32px; }
-.w.near:is([data-kind='clock'], [data-kind='countdown']):not(.folded):not(:has(.w-zone)) :is(.w-mark) { display: none; }
+.w:is([data-kind='clock'], [data-kind='countdown']):not(.folded):not(:has(.w-zone)) .w-mark { display: none; } /* its name needs the room */
 
 /* The timer is what people look at from across the room: the digits fill the ring. */
 .w-dial .w-digits { font-size: 56px; line-height: 1.04; }
@@ -367,7 +367,7 @@
 .w-habit .w-words { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: break-word; line-height: 1.22; }
 .w-habit .w-words.long { font-size: 0.86em; }
 .w-boxes { display: flex; gap: 5px; }
-.w-boxes .w-tick { width: 22px; height: 22px; border: 0; border-radius: var(--r-1); background: var(--fill-2); box-shadow: inset 0 0 0 1px var(--line); }
+.w-boxes .w-tick { width: 22px; height: 22px; border: 0; border-radius: var(--r-1); background: var(--fill-2); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cream) 34%, transparent); }
 .w-boxes .w-tick[aria-checked='true'] { background: var(--face); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35); }
 .w-boxes .today:not([aria-checked='true']) { box-shadow: inset 0 0 0 1.5px var(--lit); }
 .w-flame { display: flex; align-items: center; flex: none; gap: 1px; height: 18px; padding: 0 6px 0 3px; border-radius: var(--r-1); background: color-mix(in srgb, var(--lit) 14%, transparent); font: var(--w-2) 11.5px/1 var(--own); color: var(--tint); font-variant-numeric: tabular-nums; }

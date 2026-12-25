@@ -36,7 +36,7 @@ class Labels {
         one.timer = setTimeout(() => {
           if (!win.isDestroyed()) ctx.send(win, 'desk:hide');
           one.timer = setTimeout(() => this.drop(one), FADE_MS);
-        }, STAY_MS);
+        }, Math.min(20e3, ctx.stays?.(STAY_MS) ?? STAY_MS)); // nobody can close them, so they go in the end
       });
     }
   }

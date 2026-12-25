@@ -31,7 +31,7 @@ function placeFor(spot, displays, bar, at = 0.5, large = 1) {
   let x, y;
   if (kept) [x, y] = [w.x + spot.x, w.y + spot.y];
   else {
-    const middle = b.x + (b.width - Math.min(b.width, BAR_WINDOW)) * at + Math.min(b.width, BAR_WINDOW) / 2;
+    const bar = grown({ width: BAR_WINDOW, height: 0 }, large, b).width, room = Math.min(b.width, bar), middle = b.x + (b.width - room) * at + room / 2;
     x = Math.round(middle + half + GAP);
     y = Math.max(b.y + TOP, w.y);
     if (x > right && at > 0.5) x = Math.round(middle - half - GAP - wide); // it stands far right, so to the left of it
@@ -136,7 +136,7 @@ class Panel extends EventEmitter {
   show(ids = [], { stay = GLANCE_MS, keyboard = false } = {}) {
     this.create();
     if (!this.ready) return void this.onReady.push(() => this.show(ids, { stay, keyboard }));
-    this.until = Math.max(this.until, Date.now() + stay);
+    this.until = Math.max(this.until, Date.now() + (this.ctx.stays?.(stay) ?? stay));
     clearTimeout(this.leaving);
     if (!this.shown) {
       this.shown = true;
