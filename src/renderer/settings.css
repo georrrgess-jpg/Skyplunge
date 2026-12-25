@@ -43,6 +43,10 @@
 .finding .trouble { display: none; }
 .line > .input { width: 220px; flex: none; }
 .line > .btn { min-width: 120px; }
+/* A list to choose from is a button here, as the choices beside it are: what it says and its arrow tell what it is. The bright line is for what one types in. */
+#settings select.input { background-color: var(--fill-2); box-shadow: inset 0 0 0 1px var(--line-2); transition: background-color var(--d-quick); }
+#settings select.input:hover { background-color: var(--fill-3); }
+#settings select.input:focus-visible { box-shadow: inset 0 0 0 1.5px var(--tint), 0 0 0 4px color-mix(in srgb, var(--tint) 18%, transparent); }
 .stack { display: block; padding: 17px 0 18px; font-weight: var(--w-2); }
 .stack .input { margin-top: 10px; }
 .stack .note { font-weight: var(--w); letter-spacing: 0; }

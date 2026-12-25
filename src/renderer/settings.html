@@ -48,10 +48,10 @@
         <label class="line"><span>Microphone<small>The one you speak into. A headset hears you best.</small></span><select class="input" id="micId"></select></label>
         <div class="line" data-find="voice off mute silent quiet speak aloud text"><span>How I answer<small id="voiceHelp"></small></span>
           <div class="seg" id="voice" role="radiogroup" aria-label="How I answer"><button data-v="natural">Natural</button><button data-v="windows">Windows</button><button data-v="off">Text</button></div></div>
-        <label class="line" data-find="read aloud long answers speak cost"><span>Read long answers to the end<small>Otherwise I say the first sentences and show the rest, which costs less. Say “go on” and I read on.</small></span><input type="checkbox" class="switch" id="readAll"></label>
+        <label class="line" data-find="read aloud long answers speak cost"><span>Read long answers to the end<small>Costs more. Otherwise I say the beginning, and the rest when you say “go on”.</small></span><input type="checkbox" class="switch" id="readAll"></label>
         <div class="line" data-find="listen words transcribe cost cheap money microphone"><span>How I take down your words<small id="listeningHelp"></small></span>
           <div class="seg" id="listening" role="radiogroup" aria-label="How I take down your words"><button data-v="thrifty">Thrifty</button><button data-v="live">Live words</button></div></div>
-        <label class="line" data-find="doze sleep television background call listen cost money privacy"><span>Stop listening when nobody talks to me<small>After that long, or once it’s only the TV or a call, I just wait for “Hey Bob”. That is free and stays on this PC.</small></span>
+        <label class="line" data-find="doze sleep television background call listen cost money privacy"><span>Stop listening when nobody talks to me<small>From then on I only wait for “Hey Bob”, which is free and stays on this PC.</small></span>
           <select class="input" id="doze"><option value="2">After 2 minutes</option><option value="5">After 5 minutes</option><option value="10">After 10 minutes</option><option value="30">After 30 minutes</option><option value="0">Never</option></select></label>
         <div class="line" data-find="talk phone live interrupt conversation"><span>Conversation<small id="conversationHelp"></small></span>
           <div class="seg" id="conversation" role="radiogroup" aria-label="Conversation"><button data-v="quick">Quick</button><button data-v="natural">Natural</button></div></div>
@@ -64,11 +64,11 @@
       <h2>“Hey Bob”</h2>
       <p class="lead">Call me from across the room, with your hands full.</p>
       <div class="card">
-        <label class="line" data-find="wake word listen microphone privacy name"><span>Listen for my name while I rest<small>“Hey Bob, open Chrome” in one breath. “Okay Bob”, “Hi Bob” and “Wake up, Bob” work too. Until then the sound stays on this PC.</small></span><input type="checkbox" class="switch" id="wakeWord"></label>
+        <label class="line" data-find="wake word listen microphone privacy name"><span>Listen for my name while I rest<small>Say “Hey Bob, open Chrome”. Until you call me, the sound stays on this PC.</small></span><input type="checkbox" class="switch" id="wakeWord"></label>
         <div class="line" data-find="wake word sensitivity easily strict threshold"><span>How easily I wake<small id="wakeEaseHelp"></small></span>
           <div class="seg" id="wakeEase" role="radiogroup" aria-label="How easily I wake"><button data-v="strict">Strictly</button><button data-v="balanced">Balanced</button><button data-v="easy">Easily</button></div></div>
         <div class="stack" data-find="wake word test try hear name microphone" id="wakeTry"><span>Do I hear you?</span></div>
-        <label class="line" data-find="wake word bare name without hey"><span>Wake at my bare name<small>“Bob, open Chrome” is enough then, without the “hey”. Other words wake me more often that way.</small></span><input type="checkbox" class="switch" id="wakeBare"></label>
+        <label class="line" data-find="wake word bare name without hey"><span>Wake at my bare name<small>“Bob, open Chrome” is enough. Other words will wake me more often.</small></span><input type="checkbox" class="switch" id="wakeBare"></label>
         <label class="line" data-find="wake word sound chime"><span>A quiet sound when I wake<small>So that you know without looking.</small></span><input type="checkbox" class="switch" id="wakeSound"></label>
         <p class="note aside" id="wakeNote">If something only sounded like my name, the few words with it go to OpenAI before I notice. The microphone is off while I’m muted or the screen is locked.</p>
       </div>
@@ -95,7 +95,7 @@
       <h2>Writing</h2>
       <p class="lead">So that what I write sounds like you, and how it is typed out while you watch.</p>
       <div class="card">
-        <label class="stack" data-find="my voice tone style write like me sample"><span>How you write<small>Paste something of yours, and what I write for you takes after it. It is kept on this PC and goes to OpenAI when I write for you.</small></span>
+        <label class="stack" data-find="my voice tone style write like me sample"><span>How you write<small>Paste something of yours, and I write like it. It stays on this PC and goes to OpenAI only when I write for you.</small></span>
           <textarea class="input" id="ownWords" rows="3" maxlength="3000" placeholder="An email or a page you wrote yourself"></textarea></label>
         <label class="line" data-find="live typing offer ask suggest"><span>Offer to type live<small>For a letter or a story, I ask whether you’d like to watch it being typed.</small></span><input class="switch" id="liveOffer" type="checkbox" role="switch"></label>
         <div class="line" data-find="live typing human speed document type letter"><span>Live typing speed<small id="liveSpeedHelp"></small></span>
@@ -138,7 +138,7 @@
       <div class="card">
         <label class="line" data-find="login boot launch autostart"><span>Start with Windows<small>I wait quietly by the clock until you call me.</small></span><input type="checkbox" class="switch" id="launchAtLogin"></label>
         <div class="line" id="version" data-find="version update upgrade newest release new"><span><b id="versionSaid">Bob</b><small id="versionHelp"></small></span><span class="pair"><button class="btn quiet" id="whatsNew">What’s new</button><button class="btn" id="versionAct">Check for updates</button></span></div>
-        <label class="line" data-find="update automatic check github daily"><span>Check for updates once a day<small>I ask GitHub which one is the newest, and send nothing about you. Nothing is installed without your word.</small></span><input type="checkbox" class="switch" id="updates"></label>
+        <label class="line" data-find="update automatic check github daily"><span>Check for updates once a day<small>I ask GitHub and send nothing about you. You decide what is installed.</small></span><input type="checkbox" class="switch" id="updates"></label>
       </div>
     </section>
 

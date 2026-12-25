@@ -165,6 +165,15 @@ test('Rewind with a day in it, with nothing, and with a disk that is full', asyn
   assert.match((await open(t, 'rewind', { view: { ...REWIND, on: false, days: [] } })).words(), /I keep nothing so far/);
 });
 
+test('Rewind shows the sign of a program as Windows has it, and its first letter where there is none', async (t) => {
+  const items = [SEEN('1', 'page', 'Heat pumps', 'a.example'), SEEN('2', 'window', 'Standup', '', { app: 'Slack' }), SEEN('3', 'window', 'Notes', '', { app: 'Obsidian' })];
+  const p = await open(t, 'rewind', { view: REWIND, day: { day: key(0), items }, search: items, sign: (name) => (name === 'Slack' ? 'data:image/png;base64,AAAA' : '') });
+  await new Promise((r) => setTimeout(r, 5));
+  assert.deepEqual(p.asked.filter(([what]) => what === 'sign').map(([, name]) => name).sort(), ['Obsidian', 'Slack'], 'a page keeps the letter of its site');
+  assert.ok(p.tags().has('img'));
+  assert.match(p.words(), /O[^]*Notes/);
+});
+
 const deck = { id: 'd1', name: 'Biology', source: '', left: '', exam: null, all: 3, back: 3, fresh: 0, count: 60, seen: 30, topics: [{ topic: 'Cells', cards: 60, seen: 30, strength: 0.4, weak: true }] };
 const STUDY = { decks: [deck], quiz: null, result: null, streak: 2, next: '', remind: true, hasKey: true, today: 20812, days: Array(14).fill(3), making: null, undo: false, trouble: '' };
 test('the study coach with a deck, in a quiz, with a result, and with none', async (t) => {

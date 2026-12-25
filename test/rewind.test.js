@@ -201,3 +201,18 @@ test('beside all the other parts it takes its own sentences and no others', asyn
   const b = await everyone(t);
   for (const s of ['what was that site I had open yesterday', 'turn on rewind', 'what was I looking at last night', 'forget the last hour from rewind']) assert.equal((await b.route(s)).who, 'rewind', s);
 });
+
+test('the sign of a program comes from its own file, is asked for once, and is nothing where that file is another one', async (t) => {
+  const { everyone } = require('./all-parts');
+  const b = await everyone(t), { signOf } = b.ctx.parts.rewind, asked = [];
+  const { input, app } = b.ctx, was = [input.listWindows, input.programOf, app.getFileIcon];
+  t.after(() => ([input.listWindows, input.programOf, app.getFileIcon] = was));
+  input.listWindows = () => [{ id: 1, exe: 'slack', title: 'Standup' }, { id: 2, exe: 'whatsapp', title: 'WhatsApp' }];
+  input.programOf = (id) => ({ path: id === 1 ? 'C:\\Apps\\Slack.exe' : 'C:\\Windows\\System32\\ApplicationFrameHost.exe' });
+  app.getFileIcon = async (file) => (asked.push(file), { isEmpty: () => false, toDataURL: () => 'data:image/png;base64,AAAA' });
+  assert.equal(await signOf('Slack'), 'data:image/png;base64,AAAA');
+  input.listWindows = () => [];
+  assert.equal(await signOf('Slack'), 'data:image/png;base64,AAAA', 'also when it no longer runs');
+  assert.equal(await signOf('WhatsApp'), '');
+  assert.deepEqual(asked, ['C:\\Apps\\Slack.exe']);
+});

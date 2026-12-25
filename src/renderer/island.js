@@ -148,9 +148,19 @@ function tick() {
 const SAYS = { running: 'Now', waiting: 'Next', background: 'Under way', done: 'Done', failed: 'Didn’t work' };
 const KIND = { web: 'globe', think: 'page', hands: 'hand' }; // anything else goes on in windows behind the others
 const RANK = { running: 0, background: 1, waiting: 2, failed: 3, done: 4 };
+const ends = { ids: new Set(), last: null }; // the jobs that have ended, and the one of them that did so last
+function noteEnds() {
+  const now = new Set(jobs.filter((j) => j.state === 'done' || j.state === 'failed').map((j) => j.id)), news = [...now].filter((id) => !ends.ids.has(id));
+  if (news.length) ends.last = news.at(-1);
+  if (news.length && plan) $('jobList').scrollTop = 0; // there it stands first; without a plan it does not, and the list stays where it is
+  ends.ids = now;
+  if (!now.has(ends.last)) ends.last = null; // it was tried again, or is gone from the list
+}
 function renderJobs() {
   // The one he is doing is the plan above, if there is one. What is over stands below what goes on.
-  const list = jobs.filter((j) => !(plan && j.state === 'running')).sort((a, b) => (RANK[a.state] ?? 2) - (RANK[b.state] ?? 2));
+  // Under a plan there is room for two or three, so the one that ended last comes first, and then what did not work.
+  const rank = (j) => (!plan ? RANK[j.state] ?? 2 : j.id === ends.last ? -2 : j.state === 'failed' ? -1 : RANK[j.state] ?? 2);
+  const list = jobs.filter((j) => !(plan && j.state === 'running')).sort((a, b) => rank(a) - rank(b));
   const next = list.find((j) => j.state === 'waiting');
   $('jobsSum').textContent = jobsText(list);
   $('jobList').replaceChildren(...list.slice(0, 6).map((j) => {
@@ -919,6 +929,7 @@ bobApi.on('plan', (p) => {
 bobApi.on('jobs', ({ items = [] } = {}) => {
   const was = jobs.map((j) => j.id);
   jobs = items;
+  noteEnds();
   if (jobs.length) renderJobs();
   // A job that joins the queue is shown for a moment, so that you know he heard you.
   if (jobs.length > 1 && jobs.some((j) => !was.includes(j.id))) {

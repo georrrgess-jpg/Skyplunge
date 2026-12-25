@@ -242,6 +242,15 @@ test('in the settings one list has words, choices stay in one piece, and what is
   assert.doesNotMatch(js, /Remove my key'\)\), \d+\)/, 'nobody is hurried while his key is at stake');
 });
 
+test('in the settings the sample stays in sight, lists look like the choices beside them, and a line of help is short', () => {
+  const css = read('settings.css'), ez = read('settings-easier.css');
+  assert.match(ez, /\.ez-sample, \.ez-caption:not\(\[data-off='true'\]\) \{ position: sticky;/);
+  assert.match(ez, /scroll-margin-top: 200px/, 'what the keyboard reaches does not lie under the sample');
+  assert.match(css, /#settings select\.input \{ background-color: var\(--fill-2\)/);
+  assert.match(css, /#settings select\.input:focus-visible \{ box-shadow: inset 0 0 0 1\.5px var\(--tint\)/, 'and still shows where the keyboard is');
+  for (const [, words] of read('settings.html').matchAll(/<small[^>]*>([^<]+)/g)) assert.ok(words.length < 125, words);
+});
+
 test('whether there is a newer Bob stands in the settings, with the switch for looking', () => {
   const html = read('settings.html'), { DEFAULTS } = (() => {
     const M = require('module'), load = M._load;

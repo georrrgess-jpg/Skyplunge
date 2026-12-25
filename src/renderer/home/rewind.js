@@ -11,6 +11,7 @@ if (!document.querySelector('link[href="home/rewind.css"]')) {
 const SHOWN = 30; // rows of a part of the day, until more are asked for
 const MINUTE = 60e3;
 const PAGE = 'M12 3.5a8.5 8.5 0 100 17 8.5 8.5 0 000-17zM3.5 12h17M12 3.5c2.6 2.4 3.6 5.2 3.6 8.5s-1 6.1-3.6 8.5c-2.6-2.4-3.6-5.2-3.6-8.5s1-6.1 3.6-8.5', FILE = 'M6 3.5h8l4 4v13H6zM14 3.5v4h4M9 12h6M9 16h6', WINDOW = 'M4 5h16v14H4zM4 9h16';
+const signs = new Map(), asks = new Map(); // the pictures of programs that are known, and those that were asked for
 const clock = (at) => new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 const long = (ms) => (ms < 90e3 ? 'a minute' : ms < 60 * MINUTE ? `${Math.round(ms / MINUTE)} minutes` : `${(ms / 3600e3).toFixed(1).replace(/\.0$/, '')} ${ms < 63 * MINUTE ? 'hour' : 'hours'}`);
 const key = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -43,6 +44,7 @@ export async function mount(el, { call, on, ui }) {
   const { h, row, button, icon, group, keyed } = ui;
   const sign = (name) => icon(...ICONS[name]);
   let shownNow = '', state = await call('view'), day = key(new Date()), asked = 0, timer = null;
+  const picture = (name) => h('img', { class: 'kind', src: signs.get(name), alt: '' });
   const attempt = async (fn) => {
     try {
       return (await fn()) ?? true;
@@ -60,6 +62,15 @@ export async function mount(el, { call, on, ui }) {
     for (const id of e.ids || [e.id]) if (!(await attempt(() => call('forget', { id })))) break;
     draw();
   } }, sign('bin')));
+  /** The sign of a program as Windows has it. Until it is there, and where there is none, its first letter. */
+  function program(name) {
+    const box = h('span', { class: 'kindof' }, signs.has(name) ? picture(name) : ui.letter(name));
+    if (!signs.has(name)) {
+      if (!asks.has(name)) asks.set(name, Promise.resolve(call('sign', name)).then((src) => typeof src === 'string' && src.startsWith('data:image/') && signs.set(name, src), () => {}).finally(() => asks.delete(name)));
+      asks.get(name).then(() => signs.has(name) && box.replaceChildren(picture(name)));
+    }
+    return box;
+  }
   /** @param found what they looked for, or nothing in a list of a day  @param first the one that is most likely meant */
   function item(e, found = '', first = false) {
     const opens = e.url || e.file, inside = (text) => lit(text, found).map(([piece, on]) => (on ? h('mark', {}, piece) : piece)), day = dayName(key(new Date(e.at))), at = first ? `${day}, ${clock(e.at)}` : clock(e.at);
@@ -67,7 +78,7 @@ export async function mount(el, { call, on, ui }) {
     // The name of a document is there already.
     const where = [found ? at : '', e.host || (e.file && e.file !== e.title ? e.file : '') || e.app, found ? `open for ${long(e.ms)}` : e.times > 1 ? `${e.times} times` : ''].filter(Boolean).join(' · ');
     if (opens) keyed('Enter', title);
-    return h('div', { class: `rw${first ? ' first' : ''}`, 'aria-label': [e.title || e.app, where].join(', '), 'data-hour': String(new Date(e.at).getHours()) }, !first && h('time', {}, found ? day : at), h('span', { class: 'mark' }, e.kind === 'file' ? ui.kind(e.file || e.title, icon(FILE)) : ui.letter(e.kind === 'page' ? e.host || e.title : e.app)),
+    return h('div', { class: `rw${first ? ' first' : ''}`, 'aria-label': [e.title || e.app, where].join(', '), 'data-hour': String(new Date(e.at).getHours()) }, !first && h('time', {}, found ? day : at), h('span', { class: 'mark' }, e.kind === 'file' ? ui.kind(e.file || e.title, icon(FILE)) : e.kind === 'page' ? ui.letter(e.host || e.title) : program(e.app)),
       h('div', { class: 'grow' }, title, h('div', { class: 'rw-sub' }, where), e.text && found ? h('div', { class: 'rw-sub' }, inside(`${e.text}…`)) : null),
       h('div', { class: 'acts' }, !found && h('span', { class: 'rw-long' }, long(e.ms)), forget(e), first && opens && button('Open', () => attempt(() => call('open', e.id)))));
   }

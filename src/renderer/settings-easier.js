@@ -10,7 +10,7 @@ const PARTS = [
     { k: 'typeface', as: 'one', of3: { usual: 'Usual', easy: 'Easier to read' }, t: 'Letters', find: 'font dyslexia hyperlegible typeface', help: { usual: 'The letters I always write in.', easy: 'Wider apart, and l, I and 1 can’t be mixed up.' } },
     { k: 'motion', as: 'one', of3: { auto: 'As Windows', less: 'Less' }, t: 'Movement', find: 'animation reduce motion dizzy vestibular', help: { auto: 'Less when Windows has animation effects off.', less: 'Things fade in and out. Nothing slides, grows or bounces.' } },
     { k: 'glass', as: 'one', of3: { auto: 'As Windows', solid: 'Solid' }, t: 'See-through windows', find: 'transparency opaque blur solid', help: { auto: 'Your desktop shines through a little.', solid: 'Nothing shines through.' } },
-    { k: 'seen', as: 'switch', t: 'Show my windows to other programs', find: 'magnifier zoom remote help screen share record', help: 'For Windows Magnifier in a window, remote help and recordings. I then see myself on my pictures of the screen, too.' },
+    { k: 'seen', as: 'switch', t: 'Show my windows to other programs', find: 'magnifier zoom remote help screen share record', help: 'For Windows Magnifier, remote help and recordings. I see myself then, too.' },
   ]],
   ['Captions', 'text', 'captions', [
     { k: 'captions', as: 'one', of3: { off: 'Off', his: 'What I say', both: 'Both of us' }, t: 'Whose words', find: 'subtitles deaf hard of hearing live words', help: { off: 'Say “captions on” whenever you need them.', his: 'Word for word, as I say them.', both: 'What I say, and what I heard you say.' } },
@@ -20,8 +20,8 @@ const PARTS = [
     { k: 'captionLines', as: 'one', of3: { 2: 'Two', 3: 'Three' }, t: 'How many lines', find: 'subtitles', number: true, help: () => 'More of them stay up longer.' },
   ]],
   ['Sounds and my voice', 'ear', 'hear', [
-    { k: 'flash', as: 'switch', t: 'Light for what has a sound', find: 'flash visual alerts deaf timer', help: 'The edge of the screen lights up when a timer rings, when I ask something and when something goes wrong.', try: ['flash', 'Show me'] },
-    { k: 'signalSounds', as: 'switch', t: 'Sounds for what you’d have to see', find: 'audio cues blind', help: 'Five short ones: I have heard you, I ask, I’m done, it went wrong, the microphone is off.', try: ['signal', 'Play one'] },
+    { k: 'flash', as: 'switch', t: 'Light for what has a sound', find: 'flash visual alerts deaf timer', help: 'The edge of the screen lights up for timers, questions and trouble.', try: ['flash', 'Show me'] },
+    { k: 'signalSounds', as: 'switch', t: 'Sounds for what you’d have to see', find: 'audio cues blind', help: 'Short ones for heard, asking, done, trouble and microphone off.', try: ['signal', 'Play one'] },
     { k: 'voiceSpeed', as: 'range', min: 0.7, max: 1.5, step: 0.05, t: 'How fast I speak', find: 'speed slower faster voice pace', help: (v) => (v < 0.9 ? 'Slowly' : v < 1.05 ? 'A little slower than usual' : v < 1.2 ? 'My usual pace' : v < 1.35 ? 'Quickly' : 'Very quickly'), try: ['hear', 'Hear me'] },
     { k: 'voiceVolume', as: 'range', min: 0.3, max: 1.5, step: 0.05, t: 'How loud I am', find: 'volume louder quieter voice', help: (v) => `${Math.round(v * 100)} percent. The rest of your PC stays as it is.` },
   ]],

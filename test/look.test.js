@@ -142,3 +142,11 @@ test('what is only a spot of colour is still to be seen in the contrast themes o
     assert.ok(block?.includes(what), `${f}: ${what}`);
   }
 });
+
+test('in a contrast theme the colours of a widget can still be seen where one chooses among them', () => {
+  const css = read('widgets.css'), block = css.split('@media (forced-colors: active)').at(-1);
+  assert.match(block, /:is\(\.w-swatch, \.w-hue\) \{ forced-color-adjust: none;/);
+  assert.match(block, /:root \.w-look \.w-swatch \{ background: var\(--c\) !important;/, 'also the chosen one, which would else be in the colour of what is chosen');
+  assert.match(block, /:root \.w-look \.w-hue \{ background: var\(--hues\) padding-box !important;/);
+  assert.match(css, /--hues: linear-gradient\(90deg, hsl\(0 /);
+});

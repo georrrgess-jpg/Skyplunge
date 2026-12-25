@@ -9,6 +9,7 @@ const { seek, asking } = require('../rewind/find');
 const { past } = require('../rewind/times');
 const { lookUp, filesOf } = require('../spaces/history');
 const { DOCUMENT } = require('../files');
+const { NAMES } = require('../spaces/look');
 const pack = require('../packs/rewind');
 
 const KEEP = [7, 30, 90];
@@ -70,8 +71,26 @@ module.exports = (ctx) => {
     const spans = e.spans.filter(([a, b]) => a <= to && b >= from);
     return { id: e.id, kind: e.kind, app: e.app, title: e.title, host: hostOf(e.url), url: e.url || '', file: e.file ? path.basename(e.file) : '', text: (e.text || '').slice(0, 180), at: spans.at(-1)?.[0] || 0, times: spans.length, ms: lasted({ spans }) };
   };
+  // Where a program is can only be asked while it runs, so it is noted whenever one is seen, and never written down.
+  const places = new Map(), signs = new Map(); // by the name of the program: its file, and its sign as a picture
+  const lookRound = () => {
+    for (const w of input?.listWindows?.() || []) {
+      const name = NAMES[w.exe] || w.exe || '';
+      if (!name || places.has(name)) continue;
+      const file = input.programOf?.(w.id)?.path || '';
+      if (path.win32.basename(file).toLowerCase() === `${w.exe}.exe`.toLowerCase()) places.set(name, file); // not that of the frame round an app from the Store
+    }
+  };
+  async function signOf(name) {
+    if (!places.has(name)) lookRound();
+    const file = places.get(name);
+    if (!file || !app.getFileIcon) return '';
+    if (!signs.has(name)) signs.set(name, app.getFileIcon(file, { size: 'normal' }).then((i) => (i.isEmpty() ? '' : i.toDataURL()), () => ''));
+    return signs.get(name);
+  }
   let telling = null;
   watcher.on('kept', () => {
+    lookRound();
     telling ||= setTimeout(() => ((telling = null), home.window?.() && home.tell('rewind', { fresh: true })), 4000);
     telling.unref?.();
   });
@@ -94,6 +113,7 @@ module.exports = (ctx) => {
       const said = String(text || '').slice(0, 200), t = past(said);
       return (await seek(store, asking(said, t), 30)).map((x) => shown(x.e, t?.from, t?.to));
     },
+    sign: (name) => signOf(String(name || '').slice(0, 100)),
     open: async (id) => open(one(id)),
     forget: ({ id, host, day, minutes } = {}) => {
       if (id) return store.forget({ id: one(id).id });
@@ -121,5 +141,5 @@ module.exports = (ctx) => {
     keep: (days) => void (KEEP.includes(days) && prefer({ rewindDays: days })),
     skip: (text) => void prefer({ rewindSkip: String(text || '').slice(0, 1000) }),
   });
-  return { store, watcher, skill, state };
+  return { store, watcher, skill, state, signOf };
 };
