@@ -409,7 +409,10 @@ exports.SAID = {
     'speak more slowly', 'talk faster',
   ],
   'speech|agent': [
-    'talk a bit louder', 'change your voice',
+    'change your voice',
+  ],
+  easier: [
+    'talk a bit louder', 'speak up',
   ],
   books: [
     'how much have I spent?', 'how much are you costing me', 'um how much have I spent on you today', '[busy] how much have I spent today', '[after: open Chrome] how much did that cost?',
