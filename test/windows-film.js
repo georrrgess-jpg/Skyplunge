@@ -1,0 +1,108 @@
+'use strict';
+// How long he waits on a real screen: with a film playing beside the work, for what came up before he waited, and for
+// a page that takes its time. The first half watches a window of the app itself, the second works in Chrome.
+const fs = require('fs');
+const path = require('path');
+const { spawn, execFileSync } = require('child_process');
+const { BrowserWindow, screen } = require('electron');
+
+const OUT = path.join(__dirname, '..', 'test-output');
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const middle = (list) => [...list].sort((a, b) => a - b)[Math.floor(list.length / 2)];
+const results = [];
+const check = (name, ok, info = '') => {
+  results.push(!!ok);
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${info !== '' ? `  (${info})` : ''}`);
+};
+const FILM = '#f{position:fixed;left:55%;top:5%;width:40%;height:42%;background:conic-gradient(red,blue,lime,red)}@keyframes t{to{filter:hue-rotate(360deg)}}#f.on{animation:t .6s linear infinite}';
+const PAGE = `<style>body{margin:0;background:#eee}${FILM}#b{position:fixed;left:5%;top:55%;width:30%;height:35%;background:#235;opacity:0;transition:opacity .2s}#b.on{opacity:1}</style><div id=f></div><div id=b></div>`;
+// "Next" brings the next page after 0.7 s, and until then nothing tells that it is coming. "Dead" does nothing.
+const SHOP = `<title>Shop 0</title><style>body{margin:0;font:40px sans-serif}button{position:fixed;left:5%;width:240px;height:90px;font:28px sans-serif}#n{top:20%}#d{top:45%}h1{position:fixed;left:5%;top:65%}</style><button id=n>Continue</button><button id=d>Dead</button><h1>Page 0</h1><script>let k=0;n.onclick=()=>setTimeout(()=>{k++;document.title='Shop '+k;document.querySelector('h1').textContent='Page '+k;document.body.style.background='hsl('+k*70+' 60% 80%)'},700)</script>`;
+
+module.exports = async ({ app, settings, input, eyes, uia, socket, agent, talk, wake, setTyping, windows, browsers }) => {
+  const watchdog = setTimeout(() => app.exit(1), 58000), procs = [];
+  try {
+    fs.mkdirSync(OUT, { recursive: true });
+    settings.set({ onboarded: true });
+    const { bounds } = screen.getPrimaryDisplay();
+    const win = new BrowserWindow({ ...bounds, frame: false });
+    await win.loadURL(`data:text/html,${encodeURIComponent(PAGE)}`);
+    await sleep(2500);
+    windows().settingsWindow?.close();
+    await eyes.ensure();
+    const js = (s) => win.webContents.executeJavaScript(`${s};0`);
+    /** What he waits after something faded in, in ms, five times over. */
+    const waits = async (film, act) => {
+      await js(`f.className='${film ? 'on' : ''}';b.className=''`);
+      await sleep(700);
+      const ms = [], ready = [];
+      for (let i = 0; i < 5; i++) {
+        await eyes.grab();
+        eyes.watch(); // as when he waits for the model
+        await sleep(900);
+        eyes.mark();
+        if (act) await js(`b.className='${i % 2 ? '' : 'on'}'`);
+        const from = Date.now();
+        await eyes.settle({ quiet: 110, max: 1100, ready: true });
+        ms.push(Date.now() - from);
+        ready.push(!!(await eyes.grab()).ready);
+      }
+      return { ms, ready };
+    };
+    const still = await waits(false, true), film = await waits(true, true), idle = await waits(true, false);
+    check('what fades in is waited for until it stands still', middle(still.ms) >= 200 && middle(still.ms) < 700, still.ms.join());
+    check('a film beside it costs next to nothing', middle(film.ms) >= 200 && middle(film.ms) < 800, `${film.ms.join()}; picture ready ${film.ready.filter(Boolean).length} of 5`);
+    check('and when nothing happens, he does not wait for the film', middle(idle.ms) < 600, idle.ms.join());
+    await js("f.className='';b.className=''");
+    await sleep(700);
+    eyes.mark();
+    await js("b.className='on'");
+    await sleep(500);
+    const from = Date.now();
+    await eyes.settle({ quiet: 160, max: 3500, expectChange: true });
+    check('what was there before he waited counts', Date.now() - from < 700, `${Date.now() - from} ms`);
+    win.destroy();
+
+    const script = [], calls = [];
+    const number = () => Number(/^Shop (\d+)/.exec(input.foregroundTitle())?.[1] ?? -1);
+    socket.ready = async () => {};
+    socket.prewarm = null;
+    socket.create = async (body, { onDelta }) => {
+      calls.push({ at: Date.now(), page: number(), said: JSON.stringify(body.input.filter((i) => i.role !== 'developer')).replace(/"data:[^"]*"/g, '') });
+      await sleep(600); // while he thinks, the hands are still
+      onDelta('tool', script.shift() || 'done ok\n');
+      await sleep(60);
+      return { id: `r${Math.random()}`, usage: { input_tokens: 1000, output_tokens: 20 }, output: [{ type: 'custom_tool_call', call_id: 'c1' }] };
+    };
+    const run = async (...replies) => {
+      script.push(...replies);
+      calls.length = 0;
+      talk.submit('scripted test request');
+      await sleep(5);
+      while (agent.running) await sleep(2);
+    };
+    await wake({ keyboard: true });
+    setTyping(false);
+    await browsers.load?.();
+    const file = path.join(OUT, 'shop.html');
+    fs.writeFileSync(file, SHOP);
+    const chrome = spawn(browsers.find('chrome').file, ['--no-first-run', '--no-default-browser-check', `--user-data-dir=${path.join(OUT, 'film-profile')}`, '--start-maximized', `file:///${file.replace(/\\/g, '/')}`], { stdio: 'ignore' });
+    procs.push(chrome);
+    for (let i = 0; i < 160 && number() < 0; i++) await sleep(50);
+    await sleep(1500);
+    // A fresh Chrome only tells what is in it once it has been asked.
+    for (let i = 0; i < 12 && !(await uia.find(input.foreground(), ['Continue']))?.x; i++) await uia.nameAt(bounds.width / 2, bounds.height / 2).then(() => sleep(400));
+    await run('press Continue\n', 'press Continue\n');
+    check('a page that comes after 0.7 s is in the next picture', calls.length === 3 && calls[1].page === 1 && calls[2].page === 2, calls.map((c) => c.page).join());
+    check('and is not waited for longer than it takes', calls.length > 2 && calls[2].at - calls[1].at < 3000, calls.slice(1).map((c, i) => c.at - calls[i].at).join());
+    await run('press Dead\n');
+    check('of a dead button he is told that nothing has changed', calls.length === 2 && /exactly the same/.test(calls[1].said), calls[1]?.said.slice(-300));
+  } catch (e) {
+    check('no exceptions', false, e.stack);
+  }
+  for (const p of procs) try { execFileSync('taskkill', ['/PID', String(p.pid), '/T', '/F'], { stdio: 'ignore' }); } catch {}
+  clearTimeout(watchdog);
+  const failed = results.filter((r) => !r).length;
+  console.log(failed ? `${failed} of ${results.length} failed` : `All ${results.length} passed`);
+  app.exit(failed ? 1 : 0);
+};
