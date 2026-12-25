@@ -327,6 +327,15 @@ test('a doubt about an exact answer: he says what he had heard, and what it make
   assert.equal(lines[2], '480.');
 });
 
+test('the tab they have just closed comes back at once, and is no question for Rewind', async (t) => {
+  for (const ask of ['reopen the tab I just closed', 'open the tab that I closed by accident', 'I closed a tab by accident', 'I accidentally closed the wrong tab']) {
+    const { lines } = await said(t, [ask]);
+    assert.equal(lines[0], 'Reopened the tab', ask);
+  }
+  const { understand } = require('../src/main/rewind/skill');
+  for (const s of ['open the tabs I closed yesterday', 'open the page I closed earlier', 'what was the recipe I had open this morning']) assert.ok(understand(s), s);
+});
+
 test('two alarms, two timers and the week are exact, and cost nothing', async (t) => {
   const { facts } = require('../src/main/facts'), now = new Date(2026, 11, 25, 14, 20);
   const asked = (q) => facts(q, { now })?.answer;
