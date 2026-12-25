@@ -8,6 +8,7 @@ const ASKING = /^(?:please |also )*(?:what|how|who|when|where|which|any|show me|
 const CLOCKS = /\b(?:timer|stopwatch|countdown|pomodoro|alarm)\b/i;
 const ANOTHER = /^(?:please |just |also )*(?:open|close|play|find|search|write|send|e-?mail|reply|go to|put|create|draw|check|read|look up|summari[sz]e|print|move|book|order|make|quiz|mute|unmute|translate|explain|merge|zip|compress|convert|rename|scan) \S/i;
 const HANGS_ON = /\b(?:it|that|this|them|these|those|one|both|at the end|when|after|timer|stopwatch|alarm|sound|on (?:the|my) screen)\b/i;
+const ASKED = /^(?:please |also )*(?:what|how|who|when|where)(?:['’]s| is| are| time is| do| does| will)\b/i, WONDERS = /\b(?:ask|find out|check|know|see|figure|look|write|says?|tell|note|remember|decide|explain|show)\b/i;
 const ALSO = /[\s,]and also\s/i;
 
 /**
@@ -19,6 +20,9 @@ function halves(text, ways, { known, alone, here, taken }) {
   const first = (p) => !FREE.test(p) || ASKING.test(p) || ALSO.test(text);
   const both = ways.find((way) => way.every(ALSO.test(text) ? alone : known) && (here(way[0]) || (first(way[0]) && here(way.at(-1)))));
   if (both) return { text, parts: both };
+  // "Remind me at 5 to call Mum, and what's the weather?" Nobody is to be reminded of a question, unless there is something to ask or to find out.
+  const asked = ways.find((way) => way.length === 2 && /\bremind(?:er)?\b/i.test(way[0]) && ASKED.test(way[1]) && !WONDERS.test(way[0]) && known(way[0]) && alone(way[1]));
+  if (asked) return { text, parts: asked };
   const own = (p) => (CLOCKS.test(p) || ASKING.test(p)) && !/^remind/i.test(p) && alone(p);
   for (const way of ways.filter((w) => w.length === 2)) {
     const i = way.findIndex((p, n) => own(p) && ANOTHER.test(way[1 - n]) && !CLOCKS.test(way[1 - n]));

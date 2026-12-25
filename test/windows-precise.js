@@ -129,8 +129,18 @@ module.exports = async ({ app, socket, agent, talk, wake, setTyping, input, eyes
       // His text box is open, and the user goes on in another window instead: that one has the keyboard, and keeps it when the box closes.
       setTyping(true);
       await sleep(300);
+      const { island } = windows(), t0 = Date.now(), trace = [], note = (what) => what !== trace.last && trace.push(`${Date.now() - t0}: ${(trace.last = what)}`), was = { focus: input.focusWindow, set: island.setFocusable };
+      input.focusWindow = function (id) {
+        const done = was.focus.call(this, id);
+        return note(`focusWindow ${Number(id) === Number(ledger.id) ? 'the ledger' : id} ${done}, then ${front()}`), done;
+      };
+      island.setFocusable = (on) => (note(`box ${on}, focused ${island.isFocused()}, ${front()}`), was.set.call(island, on), note(`after it ${front()}`));
+      const watching = setInterval(() => note(front()), 4);
       input.focusWindow(ledger.id);
       await sleep(500);
+      clearInterval(watching);
+      Object.assign(input, { focusWindow: was.focus }), (island.setFocusable = was.set);
+      if (Number(raw.foreground()) !== Number(ledger.id)) console.log(`INFO  ${trace.join(' | ')}`);
       check('a window that the user goes to keeps the keyboard while his text box closes', Number(raw.foreground()) === Number(ledger.id), front());
       await bringUp(ledger.id);
       const listed = await until(async () => ((o) => o?.items.filter((r) => r.name === 'Delete').length === 8 && o)(await uia.outline(ledger.id, { patience: 1500 })), 8000);

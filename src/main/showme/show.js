@@ -36,7 +36,7 @@ module.exports = (ctx) => {
    */
   function spot(hit, words, { n = steps + 1, total = 0, act = 'click', text, keys } = {}) {
     steps = n;
-    talk.inked = true; // so that it goes when marks on the screen go
+    talk.inked = Date.now(); // so that it goes when marks on the screen go
     tell({ n, ...(total && { total }), act, label: String(words || '').slice(0, 160), ...(text && { text: String(text).slice(0, 120) }), ...(keys && { keys }), ...(hit && place(hit)) });
   }
 
