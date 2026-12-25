@@ -366,6 +366,13 @@ test('an explanation gets nearly all of a small screen, and its player stays on 
   assert.match(fs.readFileSync(path.join(__dirname, '../src/renderer/canvas.js'), 'utf8'), /shown\?\.talks \? chrome \+ more : chrome/);
 });
 
+test('an ending that leaves no room for a picture worth looking at stands alone, as high as its words', async () => {
+  const { endOf } = await import('../src/renderer/canvas-scene.js');
+  assert.deepEqual(endOf({ h: 600, lack: 60, picture: 260, most: 700, words: 480 }), { h: 660, alone: false }, 'there is room for both');
+  assert.deepEqual(endOf({ h: 600, lack: 160, picture: 200, most: 700, words: 480 }), { h: 480, alone: true }, 'the picture had been a stamp of 100');
+  assert.deepEqual(endOf({ h: 430, lack: 300, picture: 140, most: 536, words: 900 }), { h: 536, alone: true }, 'on a small screen it can be scrolled');
+});
+
 test('a title stands once: in the drawing, or in the head of the board where the drawing has none', async () => {
   const { headOf } = await import('../src/renderer/canvas-scene.js'), { render } = require('../src/main/drawing');
   const { scene } = render('bar Sales by region', ['North: 10', 'South: 20'], {});

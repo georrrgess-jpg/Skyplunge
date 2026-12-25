@@ -280,6 +280,14 @@ export class SceneView {
   }
 }
 
+const PICTURE = 230; // lower than this it is a stamp nobody can read
+/** What an explanation ends with needs more room than its words: the board grows as far as the screen allows. Where that is too little for both, the picture goes until it is asked for.
+ *  @param b { h: the board as it is, lack: what the ending cannot show, picture: how high that is, most: the room there is, words: how high a board with the ending alone is } */
+export function endOf({ h, lack, picture, most, words }) {
+  const both = h + lack + Math.max(0, PICTURE - picture), alone = both > most + 4;
+  return { h: Math.min(most, alone ? words : both), alone };
+}
+
 /** Only paths with the same commands can flow into each other. */
 const shapeOf = (d) => String(d).replace(/[^A-Za-z]/g, '');
 const likes = (a, b) => shapeOf(a) === shapeOf(b);

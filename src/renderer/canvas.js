@@ -1,7 +1,7 @@
 import { calm } from './ease.js';
 import { applyTheme } from './themes.js';
 import { paintStrokes } from './canvas-strokes.js';
-import { SceneView, headOf, paperFor, scaleFor } from './canvas-scene.js';
+import { SceneView, endOf, headOf, paperFor, scaleFor } from './canvas-scene.js';
 import { Motion } from './canvas-motion.js';
 import { Player } from './canvas-player.js';
 import { openShelf } from './canvas-shelf.js';
@@ -225,14 +225,16 @@ bobApi.on('canvas:talk', (s) => {
   const was = $('talk').hidden ? 0 : talk, ended = !!player.now?.end;
   $('talk').hidden = false;
   player.show(s);
+  if (!s.end) board.classList.remove('worded');
   if (geo && Math.abs(talkHeight() - was) > 3 && !owned) fit();
   if (geo && !owned && !!s.end !== ended) s.end ? ending() : fit();
 });
-/** What an explanation ends with needs more room than its words: the board grows as far as the screen allows, and only then the picture gives way. */
 function ending() {
-  const el = $('talk').querySelector('.finale'), lack = el.scrollHeight - el.clientHeight + Math.max(0, 230 - stage.clientHeight), top = Math.max(BAR, room.top || 0);
-  const h = Math.min(innerHeight - top - 12, geo.h + lack);
-  if (h > geo.h + 4) put({ ...geo, h, y: clamp(geo.y, top, innerHeight - h - 12) });
+  const talkEl = $('talk'), el = talkEl.querySelector('.finale'), top = Math.max(BAR, room.top || 0);
+  const words = headHeight() + talkEl.offsetHeight - el.clientHeight + el.firstElementChild.offsetHeight + 40;
+  const { h, alone } = endOf({ h: geo.h, lack: el.scrollHeight - el.clientHeight, picture: stage.clientHeight, most: innerHeight - top - 12, words });
+  board.classList.toggle('worded', alone);
+  if (Math.abs(h - geo.h) > 4) put({ ...geo, h, y: clamp(geo.y, top, innerHeight - h - 12) });
 }
 addEventListener('keydown', (e) => shown && !$('talk').hidden && $('shelf').hidden && player.keys(e) && e.preventDefault());
 /** Lights travel along the lines once the drawing stands there. */
@@ -354,7 +356,7 @@ bobApi.on('canvas:show', async (spec) => {
   if (!spec.live) hidePart(), motion.stop(), (tip.hidden = true);
   $('shelf').hidden = $('ways').hidden = true;
   $('talk').hidden = !spec.talks;
-  if (!spec.talks) player.hide();
+  if (!spec.talks) player.hide(), board.classList.remove('worded');
   board.querySelector('[data-do="move"]').hidden = !spec.scene?.motion?.length || !!spec.scene.loop || !!spec.growing;
   const { words, kind } = headOf(spec);
   $('name').textContent = words;
