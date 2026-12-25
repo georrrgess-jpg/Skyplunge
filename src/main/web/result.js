@@ -120,7 +120,7 @@ function csv({ head, rows }) {
   const links = rows.some((r) => r.href);
   const cell = (s) => {
     let v = String(s ?? '').replace(/\s+/g, ' ');
-    if (/^[=+\-@\t]/.test(v) && !/^[+-]?[\d.,\s]+%?$/.test(v)) v = `'${v}`;
+    if (/^[=+\-@\t]/.test(v) && !/^[+-]?[\d.,\s]*%?$/.test(v)) v = `'${v}`;
     return /[",\n;]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
   };
   const all = [...(head.some(Boolean) ? [[...head, ...(links ? ['Link'] : [])]] : []), ...rows.map((r) => [...r.cells, ...(links ? [r.href] : [])])];
