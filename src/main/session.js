@@ -19,7 +19,7 @@ const { mend, plainly, madeUp, bare, script, alike } = require('./heard');
 const { chatter } = require('./chatter');
 const { labelOf, SITES } = require('./phrases');
 const { VERBS } = require('./asked');
-const { begun: rightAtTheStart } = require('./language');
+const { begun: rightAtTheStart, noNoise } = require('./language');
 const system = require('./system');
 const { clampSize } = require('./ink');
 const { Jobs, sort, titleOf } = require('./jobs');
@@ -301,6 +301,9 @@ class Session extends EventEmitter {
     // "At 7, wait, no, 7:30": what they ended up with comes first, or somebody takes "wait, no" for a part of it.
     const meant = mended(text).find((t) => this.knows(t));
     if (meant) return { text: meant };
+    // "With eggs and, uh, bread", "can you like merge these". What is to be written down as it stands is known already.
+    const quiet = noNoise(text).replace(/\b((?:can|could|would) you|and|to) like,? (?=\w)/gi, '$1 ');
+    if (quiet !== text && !this.knows(text) && this.knows(quiet)) return { text: quiet };
     if (!this.agent.running) {
       const two = this.halves(text);
       if (two) return two;
