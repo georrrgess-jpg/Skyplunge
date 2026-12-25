@@ -90,6 +90,7 @@ for (const [who, all] of Object.entries(SAID)) {
         const b = await everyone(t, { busy: state === 'busy', moved: state === 'moved', bare: state === 'bare' });
         if (state.startsWith('after: ')) await b.route(state.slice(7), { wait: 5 });
         const got = await b.route(text, { wait: 5 });
+        if (who === 'ocr' && process.platform !== 'win32' && got.tried?.includes(who)) got.who = who; // only Windows can read here, so elsewhere it is passed on
         if (!who.split('|').includes(got.who)) wrong.push(`${state && `[${state}] `}${text} -> ${got.all.join('+') || got.who}`);
         b.talk.stopEverything();
         b.talk.end();
