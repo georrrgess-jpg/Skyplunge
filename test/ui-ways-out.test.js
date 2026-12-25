@@ -55,7 +55,7 @@ test('an error offers what helps against it, and only that can be pressed', asyn
 
 test('the question about the budget is about a limit, and is not a purchase', async () => {
   const { riskOf } = await load('bar.js'), r = riskOf('You’ve used $1.02 this session. Keep going?');
-  assert.deepStrictEqual([r.kind, r.text, r.yes], ['money', 'You’ve reached your limit', 'Yes, keep going']);
+  assert.deepStrictEqual([r.kind, r.text, r.yes], ['money', 'You’ve reached your limit', 'Keep going']);
 });
 
 test('the window is shown when its page is there, and at the latest a moment after it could be', async () => {

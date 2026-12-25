@@ -19,7 +19,7 @@
 .icon-btn:hover { background: var(--fill-2); color: var(--cream); }
 .icon-btn:active { scale: 0.92; }
 .icon-btn[aria-pressed='true'] { background: var(--fill-2); color: var(--cream); }
-.icon-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.icon-btn svg { width: calc(18px * var(--sign)); height: calc(18px * var(--sign)); fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 /* A button with aria-checked, or a checkbox. Off it is an outline with a small knob, on it is full of his colour with a
    large one: told by its shape too, and the outline stands out 3 to 1 on any ground. */
 .switch { appearance: none; position: relative; width: 40px; height: 24px; padding: 0; border-radius: 99px; background: var(--fill); box-shadow: inset 0 0 0 1.5px var(--edge); transition: background var(--d-quick), box-shadow var(--d-quick); flex: none; cursor: pointer; }

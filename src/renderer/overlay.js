@@ -1,3 +1,4 @@
+import { calm } from './ease.js';
 import { applyTheme } from './themes.js';
 import { paintStrokes } from './canvas-strokes.js';
 import { clearSpot, showSpot } from './overlay-spot.js';
@@ -81,7 +82,7 @@ function flow(paths, line, width, shape, seconds) {
     const d = ribbon(line.slice(0, n), width, shape, long);
     paths.forEach((p) => p.setAttribute('d', d));
   };
-  if (calmly || matchMedia('(prefers-reduced-motion: reduce)').matches || line.length < 3) return to(line.length);
+  if (calmly || calm() || line.length < 3) return to(line.length);
   let start = 0;
   const step = (now) => {
     start ||= now;

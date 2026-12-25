@@ -1,4 +1,6 @@
 // Paints a picture stroke by stroke, on the board and on the screen.
+import { calm } from './ease.js';
+
 const NS = 'http://www.w3.org/2000/svg';
 const MOST = 6000;
 
@@ -88,7 +90,7 @@ export function paintStrokes({ dry, wet }, box, { width, height, strokes, base, 
     }
     frame = requestAnimationFrame(step);
   };
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches || !list.length) queueMicrotask(finish);
+  if (calm() || !list.length) queueMicrotask(finish);
   else frame = requestAnimationFrame(step);
   return { finish };
 }

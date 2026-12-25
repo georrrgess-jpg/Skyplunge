@@ -1,19 +1,19 @@
 /* The card with a text. The window is see-through and a little larger than this, for the shadow. */
 /* No wider than the window has room for */
-:root { --shade: 0 1px 2px rgba(0, 0, 0, 0.4), 0 6px 20px -4px rgba(0, 0, 0, 0.5); --edge: rgba(255, 255, 255, 0.07); }
-:root[data-look='light'] { --shade: 0 1px 2px rgba(30, 32, 44, 0.12), 0 6px 20px -4px rgba(30, 32, 44, 0.26); --edge: #fff; }
+:root { --shade: 0 1px 2px rgba(0, 0, 0, 0.4), 0 6px 20px -4px rgba(0, 0, 0, 0.5); --top: rgba(255, 255, 255, 0.07); }
+:root[data-look='light'] { --shade: 0 1px 2px rgba(30, 32, 44, 0.12), 0 6px 20px -4px rgba(30, 32, 44, 0.26); --top: #fff; }
 html, body { height: 100%; background: transparent; overflow: hidden; }
 [hidden] { display: none !important; }
 .panel {
-  position: absolute; left: 24px; top: 24px; width: 408px; max-height: 440px; display: flex; flex-direction: column; border: 0; box-shadow: inset 0 1px 0 var(--edge), var(--shade);
+  position: absolute; left: 24px; top: 24px; width: calc(100vw - 48px); max-height: calc(100vh - 48px); display: flex; flex-direction: column; border: 0; box-shadow: inset 0 1px 0 var(--top), var(--shade);
   opacity: 0; visibility: hidden; transform: translateY(-8px) scale(0.97); transform-origin: 0 0;
   transition: opacity 0.14s ease-in, transform 0.15s ease-in, visibility 0s 0.16s;
 }
 .up .panel { top: auto; bottom: 24px; transform: translateY(8px) scale(0.97); transform-origin: 0 100%; }
-.shown .panel { opacity: 1; visibility: visible; transform: none; transition: opacity 0.14s ease-out, transform 0.28s var(--glide); }
+.shown .panel { opacity: 1; visibility: visible; transform: none; transition: opacity var(--d-quick) ease-out, transform var(--d-move) var(--out); }
 .panel-head { position: relative; touch-action: none; padding: 14px 12px 14px 20px; }
 .panel-head { align-items: flex-start; }
-.panel-head h1 { padding: 4px 0; font-size: 17px; line-height: 24px; font-weight: 650; letter-spacing: -0.018em; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
+.panel-head h1 { padding: 4px 0; font-size: var(--t-4); line-height: 1.33; font-weight: var(--w-2); letter-spacing: -0.018em; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
 .panel-head .icon-btn, footer .icon-btn { border-radius: 50%; }
 .grow { flex: 1; min-width: 0; }
 /* His light runs out along a thread under the title, and to and fro on it while he writes. */
@@ -24,43 +24,50 @@ html, body { height: 100%; background: transparent; overflow: hidden; }
 
 .scroll { flex: 0 1 auto; min-height: 0; overflow: hidden auto; padding: 12px 18px 12px 20px; user-select: text; cursor: text; }
 .scroll.below { mask-image: linear-gradient(#000 calc(100% - 28px), transparent); }
-#body { font-size: 15px; line-height: 24px; text-wrap: pretty; overflow-wrap: anywhere; }
+#body { font-size: var(--t-3); line-height: 1.6; text-wrap: pretty; overflow-wrap: anywhere; }
 #body > * + * { margin-top: 10px; }
-#body :is(h2, h3) { font-size: 15px; line-height: 22px; font-weight: 650; letter-spacing: -0.01em; }
+#body :is(h2, h3) { font-size: var(--t-3); line-height: 1.47; font-weight: var(--w-2); letter-spacing: -0.01em; }
 #body > * + :is(h2, h3) { margin-top: 18px; }
-#body b { font-weight: 650; }
+#body b { font-weight: var(--w-2); }
 #body a { color: var(--tint); text-decoration: underline; text-underline-offset: 2px; }
-#body code { padding: 1px 5px; border-radius: 5px; background: var(--fill-2); font: 13px/19px 'Cascadia Mono', Consolas, monospace; }
+#body code { padding: 1px 5px; border-radius: 5px; background: var(--fill-2); font: var(--t-2)/1.45 'Cascadia Mono', Consolas, monospace; }
 #body :is(ul, ol) { list-style: none; padding: 0; display: grid; gap: 6px; }
 #body li { position: relative; padding-left: 21px; }
 #body li::before { content: ''; position: absolute; left: 6px; top: 10px; width: 5px; height: 5px; border-radius: 50%; background: var(--flow); }
 #body ol { counter-reset: n; }
 #body ol > li { counter-increment: n; }
-#body ol > li::before { content: counter(n) '.'; left: 0; top: 0; width: auto; height: auto; background: none; color: var(--tint); font-weight: 600; font-variant-numeric: tabular-nums; }
-#body table { width: 100%; border-spacing: 0; border-radius: 14px; background: var(--tile); box-shadow: var(--tile-light); font-size: 13px; line-height: 19px; font-variant-numeric: tabular-nums; }
+#body ol > li::before { content: counter(n) '.'; left: 0; top: 0; width: auto; height: auto; background: none; color: var(--tint); font-weight: var(--w-2); font-variant-numeric: tabular-nums; }
+#body table { width: 100%; border-spacing: 0; border-radius: var(--r-2); background: var(--tile); box-shadow: var(--tile-light); font-size: var(--t-2); line-height: 1.46; font-variant-numeric: tabular-nums; }
 #body :is(td, th) { padding: 8px 14px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
 #body tr:last-child td { border-bottom: 0; }
-#body th { font-size: 12px; font-weight: 600; color: var(--dust); }
+#body th { font-size: var(--t-1); font-weight: var(--w-2); color: var(--dust); }
 
 footer { display: flex; align-items: center; gap: 8px; padding: 10px 14px 14px; }
-footer .icon-btn { width: 36px; height: 36px; margin-left: -4px; }
-.act { display: flex; align-items: center; gap: 7px; height: 36px; padding: 0 16px; border-radius: 18px; background: var(--fill-2); box-shadow: inset 0 0 0 1px var(--line); font-size: 13px; font-weight: 600; transition: background 0.12s, filter 0.12s, opacity 0.14s, scale 0.2s var(--spring); }
+footer .icon-btn { width: max(36px, var(--hit)); height: max(36px, var(--hit)); margin-left: -4px; }
+.act { display: flex; align-items: center; gap: 7px; min-height: max(36px, var(--hit)); padding: 4px 16px; border-radius: var(--r-2); background: var(--fill-2); box-shadow: inset 0 0 0 1px var(--line); font-size: var(--t-2); font-weight: var(--w-2); transition: background var(--d-quick), filter var(--d-quick), opacity var(--d-quick), scale var(--d-press); }
 .act:hover { background: var(--fill-3); }
 .act:active { scale: 0.96; }
-.act svg { width: 17px; height: 17px; margin-left: -3px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.act svg { width: calc(17px * var(--sign)); height: calc(17px * var(--sign)); margin-left: -3px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .main { min-width: 96px; justify-content: center; background: var(--key-face); box-shadow: var(--key-light); color: var(--on-key); }
 .main:hover { background: var(--key-face); filter: brightness(0.93); }
 .copied svg { stroke-width: 2.4; }
 .tick, .copied .sheets { display: none; }
 .copied .tick { display: inline; }
 .busy :is(.act, #read) { display: none; }
-#count { padding-left: 2px; font-size: 12px; line-height: 16px; color: var(--dust); }
+#count { padding-left: 2px; font-size: var(--t-1); line-height: 1.33; color: var(--dust); }
 .busy footer { min-height: 60px; padding-left: 20px; }
 /* Where the words will be */
 .bones { display: grid; gap: 12px; padding: 5px 0 6px; }
 #body:not(:empty) + .bones { padding-top: 16px; }
-.bones i { height: 12px; border-radius: 6px; background: linear-gradient(90deg, var(--fill-2) 30%, var(--fill-3) 50%, var(--fill-2) 70%) 0 0 / 300% 100%; animation: bones 1.4s linear infinite; }
+.bones i { height: calc(12px * var(--text)); border-radius: 6px; background: var(--fill-2); } /* still: his light above says that he is at it */
 .bones i:nth-child(2) { width: 88%; }
 .bones i:last-child { width: 56%; }
-@keyframes bones { from { background-position: 100% 0; } to { background-position: -50% 0; } }
-@media (prefers-reduced-motion: reduce) { .panel { transition: none !important; } .busy .thread::after { transform: translateX(70%); } .bones i { animation: none; } }
+:root[data-motion='less'] .panel { transition: none !important; }
+:root[data-motion='less'] .busy .thread::after { transform: translateX(70%); }
+/* Large words: the buttons go below one another before any of them is cut */
+:root[data-text='large'] footer { flex-wrap: wrap; }
+:root[data-text='large'] .main { flex: 1 0 100%; }
+
+@media (forced-colors: active) {
+  #body ul > li::before { forced-color-adjust: none; background: CanvasText; }
+}

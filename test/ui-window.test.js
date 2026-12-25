@@ -43,10 +43,10 @@ test('every line of the list does something, and has a sign', async () => {
 test('a question shows what it risks, and its yes says what will happen', async () => {
   const { riskOf } = await load('bar.js');
   const of = (q, given) => { const r = riskOf(q, given); return [r.kind, r.yes]; };
-  assert.deepStrictEqual(of('Send “See you at 6” to Dana?'), ['out', 'Yes, send']);
-  assert.deepStrictEqual(of('Permanently delete the 14 files in “Reports”?'), ['lost', 'Yes, delete']);
+  assert.deepStrictEqual(of('Send “See you at 6” to Dana?'), ['out', 'Send']);
+  assert.deepStrictEqual(of('Permanently delete the 14 files in “Reports”?'), ['lost', 'Delete 14 files']);
   assert.strictEqual(riskOf('Permanently delete 3 files?').text, 'This can’t be undone');
-  assert.deepStrictEqual(of('Buy 2 tickets for $48?'), ['money', 'Yes, buy']);
+  assert.deepStrictEqual(of('Buy 2 tickets for $48?'), ['money', 'Buy']);
   assert.strictEqual(of('Click “Delete account”?')[0], 'lost', 'the name of a button counts');
   assert.strictEqual(of('Save “How to delete a branch.docx”?')[0], 'plain', 'the name of a file does not');
   assert.deepStrictEqual(of('Shall I go on?'), ['plain', 'Yes, do it']);

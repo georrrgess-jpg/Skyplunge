@@ -11,6 +11,7 @@
 //   off: true                          away with it
 // Everything moves for a moment and then stands still: a light that never rests would have the
 // whole screen put together again for every frame.
+import { calm } from './ease.js';
 import { bow, cardBeside, lightOn } from './overlay-place.js';
 
 const style = document.createElement('style');
@@ -95,7 +96,7 @@ style.textContent = `
 #hand svg { width: 44px; height: 44px; margin: -5px 0 0 -5px; }
 #tap { left: 0; top: 0; z-index: 5; width: 54px; height: 54px; margin: -27px 0 0 -27px; border-radius: 50%; border: 2.5px solid #fff; box-shadow: 0 0 0 1.5px var(--bob-2), inset 0 0 14px color-mix(in srgb, var(--bob) 70%, transparent); }
 .still .guide, .still .guide * { animation: none !important; transition: none !important; }
-@media (prefers-reduced-motion: reduce) { .guide, .guide * { animation: none !important; transition: opacity 0.2s !important; } }`;
+:root[data-motion='less'] :is(.guide, .guide *) { animation: none !important; transition: opacity 0.2s !important; }`;
 document.head.append(style);
 
 // The signs, on a field of 48: a mouse with the button lit that is meant, a keyboard, an eye for "look here", a tick.
@@ -118,8 +119,7 @@ const el = (tag, cls = '', ...kids) => {
   e.append(...kids);
   return e;
 };
-const calm = matchMedia('(prefers-reduced-motion: reduce)');
-const quiet = () => calm.matches || document.body.classList.contains('still');
+const quiet = () => calm() || document.body.classList.contains('still');
 
 let ui = null; // the elements, once there was something to show
 let step = null; // the one that is shown: what was told, and `light`, where it is lit

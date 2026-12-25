@@ -1,6 +1,7 @@
 'use strict';
 // Big numbers on the monitors, so that everyone means the same one. They let the mouse
 // through, never take the keyboard, and are gone after a few seconds.
+const { grown } = require('../ease');
 
 const STAY_MS = 3600, FADE_MS = 320, CHECK_MS = 2500;
 const WIDTH = 460, HEIGHT = 380;
@@ -18,7 +19,7 @@ class Labels {
     for (const m of list) {
       const d = displays.find((x) => String(x.id) === m.id);
       if (!d) continue;
-      const { x, y, width, height } = d.workArea, w = Math.min(WIDTH, width), h = Math.min(HEIGHT, height);
+      const { x, y, width, height } = d.workArea, size = grown({ width: WIDTH, height: HEIGHT }, ctx.large?.(), d.workArea), w = Math.min(size.width, width), h = Math.min(size.height, height);
       const win = ctx.makeWindow('monitors', { ...ctx.FLOATING, x: Math.round(x + (width - w) / 2), y: Math.round(y + (height - h) / 2), width: w, height: h, title: 'Bob’s monitor numbers' });
       win.setAlwaysOnTop(true, 'screen-saver', 3);
       win.setContentProtection?.(true);
@@ -35,7 +36,7 @@ class Labels {
         one.timer = setTimeout(() => {
           if (!win.isDestroyed()) ctx.send(win, 'desk:hide');
           one.timer = setTimeout(() => this.drop(one), FADE_MS);
-        }, STAY_MS);
+        }, Math.min(20e3, ctx.stays?.(STAY_MS) ?? STAY_MS)); // nobody can close them, so they go in the end
       });
     }
   }

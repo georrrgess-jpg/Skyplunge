@@ -316,7 +316,8 @@ test('the bar says what a click on Bob does, and offers the voice only while he 
   assert.ok(canHear({ voice: true, muted: false }));
   assert.ok(!canHear({ voice: true, muted: true }) && !canHear({ voice: false, muted: false }));
   const html = read('island.html'), js = read('island.js');
-  assert.match(html, /id="aloud" role="alert"/, 'a question is said aloud by a screen reader, though the window never takes the focus');
+  assert.match(js, /if \(a\) say\(`Is this okay\? [^;]*, true\)/, 'a question is said aloud by a screen reader, though the window never takes the focus');
+  assert.doesNotMatch(html, /aria-live|role="(?:status|alert)"/, 'and nothing that changes by itself is read out: only live.js speaks');
   assert.match(js, /\$\('hint'\)\.hidden = !canHear/);
 });
 
@@ -327,11 +328,11 @@ test('settings fit a small or strongly enlarged screen', () => {
   assert.match(css, /@media \(max-width: 760px\)/);
 });
 
-test('the yes and the no stand at opposite ends, with words and signs of their own', () => {
-  const html = read('island.html'), css = read('island.css');
+test('the no stands before the yes, together at the right, with words and signs of their own', () => {
+  const html = read('island.html'), css = read('answers.css');
   const row = /<div class="row">([\s\S]*?)<\/div>/.exec(html)[1];
-  assert.match(row, /id="yes"[\s\S]*Yes, do it[\s\S]*id="hint"[\s\S]*id="no"[\s\S]*Don’t/);
-  assert.match(css, /\.row \{[^}]*justify-content: space-between/);
+  assert.match(row, /id="hint"[\s\S]*id="no"[\s\S]*Don’t[\s\S]*id="yes"[\s\S]*Yes, do it/);
+  assert.match(css, /\.mid \{ flex: 1/, 'what else one can do stands at the left');
   assert.match(html, /id="approval" role="alertdialog" aria-labelledby="question"/);
 });
 

@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
-const { trayTip, trayMenu } = require('../src/main/tray');
+const { trayTip, trayMenu, barMenu } = require('../src/main/tray');
 const does = Object.fromEntries(['toggle', 'type', 'stop', 'mic', 'tasks', 'home', 'settings', 'quit'].map((k) => [k, () => k]));
 const names = (now) => trayMenu(now, does).filter((i) => i.click).map((i) => i.label);
 const keys = 'Control+Shift+Space';
@@ -43,4 +43,15 @@ test('the menu is made when it is opened, and the words change with him', () => 
   const main = fs.readFileSync(path.join(__dirname, '../src/main/main.js'), 'utf8');
   assert.match(main, /tray\.on\('right-click', \(\) => tray\.popUpContextMenu\(menu\(\)\)\)/);
   assert.match(main, /for \(const ch of \['plan', 'jobs', 'approval'\]\) talk\.on\(ch, .*tellTray\(\)/);
+});
+
+test('a right-click on the bar offers what the sign beside the clock does, and where the bar stands', () => {
+  const placed = [], menu = barMenu({ state: 'ready', muted: false }, { ...does, place: (at) => placed.push(at) }, { at: 1 });
+  assert.ok(menu.some((i) => i.label === 'Let Bob rest') && !menu.some((i) => i.label === 'Quit Bob'), 'nobody ends him by a slip on the bar');
+  assert.notEqual(menu.at(-1).type, 'separator');
+  const where = menu.at(-1).submenu;
+  assert.deepEqual(where.filter((i) => i.checked).map((i) => i.label), ['Right']);
+  where[0].click();
+  assert.deepEqual(placed, [0]);
+  assert.deepEqual(barMenu({}, does, { writing: true }).map((i) => i.role).filter(Boolean), ['cut', 'copy', 'paste', 'selectAll']);
 });

@@ -12,6 +12,7 @@ modules.enableCompileCache?.(path.join(app.getPath('userData'), 'compiled'));
 
 const { Settings } = require('./settings');
 const { Input } = require('./input');
+const { Reach } = require('./reach');
 const { Screen } = require('./screen');
 const { Apps } = require('./apps');
 const { Uia } = require('./uia');
@@ -29,9 +30,9 @@ const { Files } = require('./files');
 const { appOf, IDEAS } = require('./guides');
 const { loadParts } = require('./parts');
 const { makeHome } = require('./home');
-const { trayTip, trayMenu } = require('./tray');
+const { trayTip, trayMenu, barMenu } = require('./tray');
 const { barBounds } = require('./bar-place');
-const { easeOf, textFactor } = require('./ease');
+const { easeOf, textFactor, grown } = require('./ease');
 
 const ROOT = path.join(__dirname, '..', '..');
 const ISLAND = { width: 620, height: 560 };
@@ -47,7 +48,7 @@ app.on('session-created', (s) => s.setSpellCheckerLanguages([])); // switching t
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'bob', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }]);
 
-let settings, input, eyes, apps, uia, socket, agent, talk, tray, speaker;
+let settings, input, reach, eyes, apps, uia, socket, agent, talk, tray, speaker;
 let island, overlay, capture;
 let islandRect = null, hovering = false, typing = false, voice = true, alone = false;
 let previousFocus = null, quitting = false;
@@ -100,7 +101,11 @@ function makeWindow(page, options) {
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', (e) => e.preventDefault());
   if (process.env.BOB_DEBUG) win.webContents.on('console-message', (e) => console.log(`[${page}]`, e.message));
-  if (options.focusable === false) input.takeClicks(win);
+  if (options.focusable === false) {
+    input.takeClicks(win);
+    win.webContents.on('before-input-event', (e, k) => reach.key(win, k) && e.preventDefault());
+    win.on('blur', () => reach.lost(win));
+  }
   revive(win, page);
   win.webContents.on('did-finish-load', () => putEase(win, page)); // also after it was loaded again
   easy.set(win, page);
@@ -137,8 +142,14 @@ function createOverlay() {
 // One pixel short of full screen, so Windows doesn't treat it as a full-screen app.
 const overlayBounds = (d) => ({ x: d.bounds.x, y: d.bounds.y, width: d.bounds.width, height: d.bounds.height - 1 });
 
+/** How large words are just now, 1 to 2. The windows that hold them grow with them. */
+const large = () => textFactor(settings.view(), system);
+/** How long something stays that would stay for `ms`: Infinity when they close it themselves. */
+const stays = (ms) => ms * (easeOf(settings.view(), system).stay || Infinity);
+
 function placeIsland() {
-  if (!parts.bar?.moving()) island.setBounds(barBounds(eyes.current().bounds, ISLAND, settings.get('barAt')));
+  const { bounds } = eyes.current();
+  if (!parts.bar?.moving()) island.setBounds(barBounds(bounds, grown(ISLAND, large(), bounds), settings.get('barAt')));
 }
 
 function placeAll() {
@@ -185,7 +196,7 @@ function nearBar() {
 
 // ---------------------------------------------------------------- session ---
 const sendMode = () => {
-  send(island, 'mode', { typing, voice, muted: talk.muted });
+  send(island, 'mode', { typing, voice, muted: talk.muted, next: (typing && reach.next(island)?.name) || '' });
   tellTray();
 };
 const doing = { state: 'off', detail: '', plan: null, jobs: null };
@@ -407,6 +418,7 @@ function registerShortcut(accel) {
 function broadcastSettings() {
   applyLook();
   easy.forEach((page, win) => putEase(win, page));
+  if (island && !island.isDestroyed()) placeIsland();
   for (const w of [island, overlay, home?.window()]) send(w, 'settings', { ...settings.view(), visible: !isWin });
   settingsHeard.forEach((fn) => fn(settings.view()));
 }
@@ -514,6 +526,8 @@ app.whenReady().then(async () => {
   settings = new Settings();
   applyLook();
   input = new Input();
+  reach = new Reach(input);
+  reach.add({ name: 'the bar', win: () => island, shown: () => talk.active, take: (on, how = {}) => setTyping(on, { refocus: how.back !== false }), before: (id) => (id ? (previousFocus = id) : previousFocus) });
   eyes = new Screen();
   apps = new Apps();
   uia = new Uia();
@@ -580,7 +594,7 @@ app.whenReady().then(async () => {
   parts = loadParts({
     home,
     openLink, app, screen, clipboard, ClipboardItem, shell, settings, input, eyes, apps, uia, agent, talk, speaker, socket, files, clip,
-    ROOT, isWin, FLOATING, makeWindow, send, toDip, wake, rest, mic: updateMic, placeBar: placeIsland,
+    ROOT, isWin, FLOATING, large, stays, reach, makeWindow, send, toDip, wake, rest, mic: updateMic, placeBar: placeIsland,
     windows: () => ({ island, overlay, capture, settingsWindow: home.window(), home: home.window() }),
     listen: (win, channel, fn) => ipcMain.on(channel, (e, data) => win() && !win().isDestroyed() && e.sender === win().webContents && fn(data)),
     onSettings: (fn) => settingsHeard.push(fn),
@@ -615,6 +629,11 @@ app.whenReady().then(async () => {
   if (isWin) tray.on('right-click', () => tray.popUpContextMenu(menu())); // made when it is opened, so it is never behind
   else tray.setContextMenu(menu());
   tray.on('click', toggle);
+  ipcMain.on('island:menu', (e, { writing, x, y } = {}) => {
+    if (e.sender !== island.webContents) return;
+    const at = Number.isFinite(x) && Number.isFinite(y) ? { x: Math.round(x), y: Math.round(y) } : {};
+    Menu.buildFromTemplate(barMenu(trayNow(), { ...does, place: parts.bar.put }, { at: settings.get('barAt'), writing: !!writing })).popup({ window: island, ...at });
+  });
 
   registerShortcut(settings.get('shortcut'));
   apps.load();

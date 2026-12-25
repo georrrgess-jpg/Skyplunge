@@ -51,8 +51,9 @@ test('the head of a page is plain words on the sheet: no frame, no tile, and its
   assert.doesNotMatch(read('home/kit.js') + read('settings.js'), /sky-line|'rays'/);
 });
 
-test('words, weights and corners in Bob’s window come in steps, and in no others', () => {
-  for (const f of ['home.css', 'settings.css', 'home/kit.css', 'home/crew.css', 'home/rewind.css', 'home/rules.css', 'home/study.css', 'home/tutorials.css']) {
+test('words, weights and corners in Bob’s window and on the desktop come in steps, and in no others', () => {
+  for (const f of ['home.css', 'settings.css', 'home/kit.css', 'home/crew.css', 'home/rewind.css', 'home/rules.css', 'home/study.css', 'home/tutorials.css',
+    'island.css', 'answers.css', 'live-cards.css', 'tasks.css', 'text.css', 'teach.css', 'monitors.css', 'canvas.css']) {
     for (const line of read(f).split('\n').filter((l) => !/\.su-|\.likeness|\.combo|\.cw-|\.rs-leaf/.test(l))) {
       for (const [, px] of line.matchAll(/font-size: ([\d.]+)px/g)) assert.ok(Number(px) > 36, `${f}: ${line.trim().slice(0, 120)}`); // only a figure of its own may stand outside
       assert.doesNotMatch(line, /font-weight: \d/, `${f}: ${line.trim().slice(0, 120)}`);
@@ -111,4 +112,35 @@ test('Bob stands on the start page as large as he always has', () => {
   const css = read('home.css');
   assert.match(css, /^\.hero \{[^}]*grid-template-columns: 200px /m);
   assert.doesNotMatch(/^\.hero canvas \{[^}]*\}/m.exec(css)[0], /zoom|scale/); // only a small window makes him smaller
+});
+
+test('on the desktop only live.js speaks to a screen reader', () => {
+  for (const f of ['island', 'text', 'teach', 'tasks', 'widgets', 'monitors']) {
+    assert.doesNotMatch(read(`${f}.html`), /aria-live|role="(?:status|alert)"/, f);
+    if (f !== 'monitors') assert.match(read(`${f}.js`), /from '\.\/live\.js'/, f);
+  }
+});
+
+test('widgets stand on one grid of 168, and nothing on a task that is open looks struck out', () => {
+  const css = read('widgets.css');
+  assert.match(css, /--col: 80px; --gap: 8px;/); // two of them and the gap are 168
+  for (const line of css.split('\n').filter((l) => /^\.w(?:\[data-kind|:is\(\[data-kind)[^{]*\{ width:/.test(l) && !/\.w-/.test(l.split('{')[0].replace(':has(.w-zone)', '')))) {
+    const [, n, m] = /width: calc\((\d) \* var\(--col\) \+ (?:(\d) \* )?var\(--gap\)\)/.exec(line) || [];
+    if (!/'table'/.test(line)) assert.equal(Number(m || 1), n - 1, line.slice(0, 140));
+  }
+  assert.match(read('widgets.js'), /const GAP = 8,/);
+  // The contrast themes of Windows draw a line through words in their own colour, also one that was meant to be clear.
+  for (const line of read('tasks.css').split('\n').filter((l) => /line-through/.test(l))) assert.match(line.split('{')[0], /\.ticked|\.done/, line.slice(0, 120));
+});
+
+test('signs grow with the words beside them, and nothing asks Windows alone whether to stand still', () => {
+  for (const f of ['island.css', 'answers.css', 'tasks.css', 'panel.css']) assert.match(read(f), /svg \{[^}]*width: calc\(\d+px \* var\(--sign\)\)/, f);
+  for (const f of ['island.js', 'thread.js', 'tasks.js', 'overlay.js', 'overlay-spot.js', 'canvas.js', 'canvas-strokes.js', 'holo.js', 'widgets.js']) assert.doesNotMatch(read(f), /prefers-reduced-motion/, f);
+});
+
+test('what is only a spot of colour is still to be seen in the contrast themes of Windows', () => {
+  for (const [f, what] of [['text.css', 'li::before'], ['teach.css', '.eye'], ['tasks.css', '.row'], ['answers.css', '.glass'], ['widgets.css', '.w']]) {
+    const block = read(f).split('@media (forced-colors: active)')[1];
+    assert.ok(block?.includes(what), `${f}: ${what}`);
+  }
 });

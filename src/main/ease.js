@@ -39,4 +39,7 @@ function easeOf(values, system = {}, { zoomed = false } = {}) {
   };
 }
 
-module.exports = { EASE, easeOf, textFactor };
+/** A window that holds words grows with them, as far as the screen goes. @param area where it is to fit in, if that is known */
+const grown = ({ width, height }, factor = 1, area = { width: Infinity, height: Infinity }) => ({ width: Math.min(Math.round(width * factor), Math.max(width, area.width - 48)), height: Math.min(Math.round(height * factor), Math.max(height, area.height - 48)) });
+
+module.exports = { EASE, easeOf, textFactor, grown };
