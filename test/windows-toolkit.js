@@ -168,6 +168,21 @@ module.exports = async ({ app, socket, talk, wake, parts, eyes, settings, window
     check('duplicates are found', /there more than once/.test(got.text || ''), got.text);
     got = await say('How big is my documents folder?');
     check('and what takes up the room', got.card?.rows?.length > 0, got.ms + ' ms');
+    await select('Lease.pdf');
+    await say('Convert page 2 of this PDF to a picture');
+    check('one page becomes one picture', size('Lease 2.png') > 3000);
+    got = await say('How many pages does this PDF have?');
+    check('he knows how many pages it has', / has 3 pages /.test(got.text || ''), got.text);
+    fs.mkdirSync(at('Mess'));
+    for (const n of ['a.pdf', 'b.docx', 'c.jpg', 'd.jpg', 'odd.xyz']) fs.writeFileSync(at(`Mess/${n}`), n);
+    const yes = setInterval(() => parts.toolkit.inside.skill.agent.answer?.(true), 400);
+    got = await say(`Tidy the Mess folder by kind`);
+    clearInterval(yes);
+    await sleep(900);
+    await picture('toolkit-tidy.png');
+    check('a messy folder is sorted into folders after a yes', fs.existsSync(at('Mess/Pictures/c.jpg')) && fs.existsSync(at('Mess/Documents/b.docx')) && fs.existsSync(at('Mess/odd.xyz')), got.text);
+    got = await say('Undo that');
+    check('and one undo puts all of it back', fs.existsSync(at('Mess/c.jpg')) && !fs.existsSync(at('Mess/Pictures')), got.text);
     check('no model was asked', asked === 0, asked);
   } catch (e) {
     check('no error', false, e.stack);
