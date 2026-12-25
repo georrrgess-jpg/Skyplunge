@@ -552,10 +552,12 @@ function around(x, y, target) {
 }
 
 /** What has the keyboard. @param value also what is written in it, unless it is a password */
-function focus(value) {
+function focus(value, most) {
   return using(get(uia, AUTOMATION.GetFocusedElementBuildCache, FromOne, basics()), (el) => {
     const r = { ...basic(el), password: readInt(el, CACHED.IsPassword) !== 0 };
-    if (value && !r.password) r.value = valueOf(el);
+    // A whole book is not fetched only to see that it is one.
+    if (value && most && r.type === EDIT && !r.password && patternText(el, most + 1).length > most) r.long = true;
+    else if (value && !r.password) r.value = valueOf(el);
     return r;
   });
 }
@@ -789,7 +791,7 @@ const JOBS = {
   point: (m) => at(m.x, m.y, m.target),
   around: (m) => around(m.x, m.y, m.target),
   bare: (m) => bare(m.target, m.points),
-  focus: (m) => focus(m.value),
+  focus: (m) => focus(m.value, m.most),
   selection: (m) => selection(m.hwnd, m.max),
   before: (m) => before(m.text, m.letters, m.select),
   tabs: (m) => tabs(m.hwnd, m.bottom),

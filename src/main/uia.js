@@ -350,9 +350,12 @@ class Uia {
     return (await this.scout.ask({ kind: 'sound' }, 3000)) || false;
   }
 
-  /** What has the keyboard, as { name, type, x, y, w, h, password }, or null when Windows can't say. @param value also what is written in it */
-  focused({ value = false } = {}) {
-    return this.ask({ kind: 'focus', value });
+  /**
+   * What has the keyboard, as { name, type, x, y, w, h, password }, or null when Windows can't say.
+   * @param value also what is written in it  @param most but not when that is more than so many letters; then { long }
+   */
+  focused({ value = false, most = 0 } = {}) {
+    return this.ask({ kind: 'focus', value, ...(most ? { most } : {}) });
   }
 
   /** The words that are selected where the keyboard is, as { text, readonly, known, password, name, type, window }, or null; see the worker. */

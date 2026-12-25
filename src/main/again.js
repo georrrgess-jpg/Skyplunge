@@ -13,7 +13,7 @@ const LISTED = new Set([50007, 50024, 50029]), PRESSED = new Set([BUTTON, LINK, 
 const DOTS = 6; // so few of the small picture may be a blinking cursor
 const OLD_MS = 12e3, MOST = 2;
 // What goes back to how it was when it is pressed twice, or does its work without showing it.
-const TWICE = /\b(?:(?:un)?mute|play|pause|(?:un)?like|(?:un)?follow|(?:un)?subscribe|(?:un)?star|favou?rite|(?:un)?pin|bookmark|next|previous|prev|skip|forward|back|undo|redo|plus|minus|increase|decrease|up|down|zoom|rotate|(?:down|up)loads?|install|file|print|copy|cut|paste|record|start|stop|call|join|like|vote|roll|spin|refresh|reload|volume|toggle|switch|turn (?:on|off)|power|shut ?down|restart|log ?out|sign ?out)\b/;
+const TWICE = /\b(?:(?:un)?mute|play|pause|(?:un)?like|(?:un)?follow|(?:un)?subscribe|(?:un)?star|favou?rite|(?:un)?pin|bookmark|next|previous|prev|skip|forward|back|undo|redo|plus|minus|increase|decrease|up|down|zoom|rotate|(?:down|up)loads?|install|file|print|copy|cut|paste|record|start|stop|call|join|like|vote|roll|spin|refresh|reload|volume|toggle|switch|turn (?:on|off)|power|shut ?down|restart|log ?out|sign ?out|new|insert|run|execute|launch|generate|convert|invite|approve|accept|agree|sync|reset|clear|duplicate|donate|withdraw|bid|sell|trade|swap|rent|claim|redeem|check|mark|tick|complete|resend|dial|ring|unlock|lock|shuffle|repeat)\b/;
 
 /** How many dots of the small picture differ, leaving out the place where the pointer is. @param except the thing under it  @param area only in here */
 function stirred(was, now, { x: left, y: top, width, height }, { except = null, area = null, room = 12 } = {}) {
@@ -35,8 +35,7 @@ function harmless({ hit, asked, how }) {
   const name = plain(hit.name || '');
   if (asked || how === 'right' || how === 'middle' || !name || labelRisk(hit.name)) return false;
   if (LISTED.has(hit.type)) return how === 'click';
-  if (!PRESSED.has(hit.type) || hit.on !== undefined || (TWICE.test(name) && hit.type !== TAB)) return false;
-  return hit.type === LINK || hit.type === TAB || hit.type === MENU || !commits({ op: 'press', label: name });
+  return hit.type === TAB || (PRESSED.has(hit.type) && hit.on === undefined && !TWICE.test(name) && !commits({ op: 'press', label: name }));
 }
 
 /** Whether everything is as it was before the last press. */

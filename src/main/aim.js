@@ -249,16 +249,16 @@ function noted(bob, hit, way, { spot = hit, how = 'click', asked = false } = {})
   };
 }
 
-const MOVED = 'moved';
 /**
  * Asked when the pointer is there and the button about to go down: whether the thing still is. Pages move while they load.
  * @param by what tells it from others of that name, such as the label of its row: the next row may have moved up
  */
 async function stillThere(bob, hit, spot, by = null) {
-  const { uia } = bob, moved = () => Object.assign(new Error(MOVED), { moved: true });
-  const [now, row] = await Promise.all([uia.at?.(spot.x, spot.y, hit), by && uia.around ? uia.scout?.ask({ kind: 'point', x: by.x, y: by.y, target: by }, 400) : null]);
+  const { uia } = bob, moved = () => Object.assign(new Error('moved'), { moved: true });
+  const row = by && (await uia.lookAt?.(by.x, by.y, by));
+  if (row && !row.mine && tidyName(row.name) !== by.name && !(await uia.around?.(by.x, by.y, by))) throw moved();
+  const now = await uia.at?.(spot.x, spot.y, hit);
   if (now && !now.mine && (await onTop(bob, hit, spot))) throw moved();
-  if (row && !row.mine && tidyName(row.name) !== by.name) throw moved();
 }
 
 /**

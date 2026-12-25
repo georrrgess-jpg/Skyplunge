@@ -45,7 +45,7 @@ drag X1 Y1 X2 Y2
 scroll X Y N           N notches, positive is down. Add "h" for sideways
 type TEXT              into the focused field. \\n for a new line or Enter
 key ctrl+s             several in a row: key tab tab enter. Close a tab: key ctrl+w
-press NAME | NAME      the button or link with these words, wherever it is in the front window; other wordings after a |, best first
+press NAME | NAME      the button or link with these words, anywhere in the front window; other wordings after a |, best first. Of several: press Delete in Invoice 3
 open NAME              an app or a web address. "in chrome" picks the browser
 focus TITLE            bring an open window to the front
 tab NAME               the browser tab with these words in its title. Also tab next, previous, 3, last, new, close, close NAME
