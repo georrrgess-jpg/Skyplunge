@@ -116,11 +116,13 @@ function linked(text, things) {
 const plain = (text) => text.replace(/\[([^\]]*)\]\((https?:[^)]+)\)/g, (_, words, url) => (words === 'link' ? `(${url})` : `${words} (${url})`)).replace(/^#+ /gm, '').replace(/\*\*|__/g, '');
 
 /** For a file that Excel opens: a cell that starts like a formula must not become one. */
+// A signed figure, also with a short unit or a currency sign behind it, is no formula.
+const FIGURE = /^[+-]?(?:[\d.,\s]*%?|\d[\d.,]*\s?(?:°?[a-zµ]{1,4}|°|[€$£¥]))$/i;
 function csv({ head, rows }) {
   const links = rows.some((r) => r.href);
   const cell = (s) => {
     let v = String(s ?? '').replace(/\s+/g, ' ');
-    if (/^[=+\-@\t]/.test(v) && !/^[+-]?[\d.,\s]*%?$/.test(v)) v = `'${v}`;
+    if (/^[=+\-@\t]/.test(v) && !FIGURE.test(v)) v = `'${v}`;
     return /[",\n;]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
   };
   const all = [...(head.some(Boolean) ? [[...head, ...(links ? ['Link'] : [])]] : []), ...rows.map((r) => [...r.cells, ...(links ? [r.href] : [])])];

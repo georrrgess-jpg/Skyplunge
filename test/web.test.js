@@ -76,6 +76,8 @@ test('rows: sums in both ways of writing, sorting, and files that cannot run any
   assert.match(csv(rows.made()), /B,"\$1,100",https:\/\/x\.com\/b/);
   // A dash for "nothing" is no formula and stays as it is.
   assert.match(csv({ head: ['Name', 'Change'], rows: [{ cells: ['A', '-'] }, { cells: ['B', '-5%'] }, { cells: ['C', '-cmd|x'] }] }), /A,-\r\nB,-5%\r\nC,'-cmd\|x/);
+  // A figure below zero with a unit is no formula either, while letters without a figure still are held back.
+  assert.match(csv({ head: ['Town', 'Now'], rows: [{ cells: ['Oslo', '-12.5 °C'] }, { cells: ['Load', '-3 kg'] }, { cells: ['Debt', '-5 €'] }, { cells: ['X', '-kg'] }, { cells: ['Y', '-1+cmd|x'] }, { cells: ['Z', '=1 kg'] }] }), /Oslo,-12\.5 °C\r\nLoad,-3 kg\r\nDebt,-5 €\r\nX,'-kg\r\nY,'-1\+cmd\|x\r\nZ,'=1 kg/);
   assert.equal(linked('The Nova [5] and [9]', new Map([[5, { href: 'https://x.com/n' }], [9, { href: 'javascript:x' }]])), 'The Nova [link](https://x.com/n) and');
 });
 
