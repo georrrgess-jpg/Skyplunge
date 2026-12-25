@@ -231,20 +231,20 @@ test('what he is asked about himself is answered from how he is set, not made up
   assert.match(says('how do I turn you off'), /“Quit Bob”/);
   assert.match(says('how do I stop you'), /Esc twice/);
   for (const s of ['is this safe to open', 'what model is this laptop', 'how do I close this', 'do you remember my birthday', 'can you see my screen and tell me what is wrong', 'how do I turn off the wifi']) assert.equal(says(s), '', s);
-  const { lines, b } = await said(t, ['what can you do in excel', 'what can’t you do']);
+  const { lines, out, b } = await said(t, ['what can you do in excel', 'what can’t you do']);
   assert.equal(lines[0], 'There you can say “summarize this sheet”, “add a total row” or “make a chart of this”, among many other things.');
   assert.match(lines[1], /^I can’t work in programs that run as administrator/);
-  assert.equal(b.requests.length, 0);
+  assert.ok(!out.some(byModel));
 });
 
 test('how loud it is, whether the alarm is set, and his own window', async (t) => {
   const pc = { getVolume: () => ({ level: 35, muted: false }) };
-  const { lines, b } = await said(t, ['what’s the volume', 'set an alarm for 7', 'is my alarm set', 'when is my alarm', 'what time is it', 'and the date', 'open your settings', 'show me your window'], { pc });
+  const { lines, out, b } = await said(t, ['what’s the volume', 'set an alarm for 7', 'is my alarm set', 'when is my alarm', 'what time is it', 'and the date', 'open your settings', 'show me your window'], { pc });
   assert.equal(lines[0], 'The volume is at 35%.');
   for (const n of [2, 3]) assert.match(lines[n], /^Your alarm is set for \w+ at 7.AM\.$/);
   assert.match(lines[5], /^It’s \w+, \w+ \d+\.$/);
   assert.deepEqual(b.opened.slice(-2), ['settings', 'start']);
-  assert.equal(b.requests.length, 0);
+  assert.ok(!out.some(byModel));
 });
 
 test('every plain way of saying stop stops him there and then', () => {
@@ -260,6 +260,31 @@ test('a yes or a no before a risky step is heard however it is said, and nothing
   all('other', ['delete it', 'right', 'what will you send', 'read it to me first', 'That looks good but change the date', 'yes send it to Dana', 'go on Amazon', 'maybe', 'that is good news', 'you can', 'all of it is wrong']);
 });
 
+test('a wish with nothing in it gets one question at once, and the answer goes where it belongs', async (t) => {
+  for (const [first, question, then, line] of [
+    ['take a note', 'What should I write down?', 'call the plumber', 'It’s on your screen.'], ['Search the web.', 'What should I search for?', 'red shoes', 'Searched for “red shoes”'], ['can you open something', 'What should I open?', 'youtube', 'Opened YouTube'],
+    ['make a list', 'What should be on it?', 'milk, eggs and bread', 'Here’s your checklist with 3 things on it.'], ['search', 'What should I search for?', 'what time is it', /^It’s \d+:\d\d.[AP]M\.$/], ['open', 'What should I open?', 'no', 'Okay, I’ll leave it.'],
+  ]) {
+    const { lines, out, b } = await said(t, [first, then]);
+    assert.equal(lines[0], question);
+    line instanceof RegExp ? assert.match(lines[1], line) : assert.equal(lines[1], line, first);
+    assert.ok(!out.some(byModel), first);
+    assert.equal(b.talk.asked, false, first);
+  }
+  // What takes the model takes it once, with all of it.
+  const { lines, out, b } = await said(t, ['write an email']), sent = [];
+  b.agent.send = (text) => void sent.push(text);
+  await b.route('to Dana, that I am late');
+  assert.equal(lines[0], 'Who is it for, and what should it say?');
+  assert.ok(!byModel(out[0]));
+  assert.deepEqual(sent, ['write an email: to Dana, that I am late']);
+  // Nothing of this is without its content.
+  const { Missing } = require('../src/main/talk/missing');
+  const idle = { agent: {}, jobs: {}, wrong: { say: () => ({ over: true }) }, lastTalk: Date.now() };
+  for (const s of ['open this file', 'open the file', 'search this page', 'write an email to Dana', 'make a list of planets', 'take a note of this', 'open it', 'start', 'write this down', 'reply']) assert.equal(new Missing(idle).hear(s), null, s);
+  assert.equal(new Missing({ ...idle, lastTalk: 0 }).hear('open', { spoken: true }), null, 'a word said in the room is no wish');
+});
+
 test('two alarms, two timers and the week are exact, and cost nothing', async (t) => {
   const { facts } = require('../src/main/facts'), now = new Date(2026, 11, 25, 14, 20);
   const asked = (q) => facts(q, { now })?.answer;
@@ -270,9 +295,9 @@ test('two alarms, two timers and the week are exact, and cost nothing', async (t
   assert.equal(asked('How long until the meeting?'), undefined);
   // The second alarm became a reminder "about an alarm for".
   for (const say of ['set an alarm for 7 and an alarm for 7:15', 'set two alarms, 7 and 7:15', 'wake me at 7 and again at 7:15']) {
-    const { lines, b } = await said(t, [say]);
+    const { lines, out, b } = await said(t, [say]);
     assert.match(lines[0], /^Alarm set for \w+ at 7.AM\. Alarm set for \w+ at 7:15.AM\.$/, say);
-    assert.equal(b.requests.length, 0);
+    assert.ok(!out.some(byModel));
   }
   assert.match((await said(t, ['set two alarms, 7 and 7:15 pm'])).lines[0], /at 7.PM\. .* at 7:15.PM\.$/);
   assert.equal((await said(t, ['timer for the eggs, 6 minutes, and one for the pasta, 9'])).lines[0], '6 minutes for the eggs and 9 minutes for the pasta. Both running.');

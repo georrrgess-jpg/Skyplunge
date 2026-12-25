@@ -237,7 +237,7 @@ function dates(t, now) {
   if (m) {
     const to = dayOf(m[2].replace(/ from (?:now|today)$/, ''), now), n = to && apart(now, to.date);
     if (!to || !to.name || to.after || n < 0) return null;
-    if (n === 0) return { answer: `${to.name} is today!`, mood: 'happy' };
+    if (n === 0) return { answer: `${to.name} is today.`, mood: 'happy' };
     const weeks = /week/i.test(m[1]) ? Math.floor(n / 7) : 0, left = n % 7;
     const days = `${n} ${n === 1 ? 'day' : 'days'}`;
     return { answer: weeks ? `${weeks} ${weeks === 1 ? 'week' : 'weeks'}${left ? ` and ${left} ${left === 1 ? 'day' : 'days'}` : ''} until ${to.name}.` : `${days} until ${to.name}.` };
@@ -313,7 +313,7 @@ function spelling(t) {
 
 const roll = (n) => 1 + Math.floor(Math.random() * n);
 function chance(t) {
-  if (/^(?:flip|toss) (?:me )?a coin$|^heads or tails$/i.test(t)) return { answer: roll(2) === 1 ? 'Heads!' : 'Tails!', about: 'coin', mood: 'happy' };
+  if (/^(?:flip|toss) (?:me )?a coin$|^heads or tails$/i.test(t)) return { answer: roll(2) === 1 ? 'Heads.' : 'Tails.', about: 'coin', mood: 'happy' };
   const dice = /^(?:roll|throw) (?:me )?(?:(a|one|two|the) )?(die|dice)$/i.exec(t);
   if (dice) {
     if (!/two/i.test(dice[1] || '')) return { answer: `${roll(6)}!`, about: 'dice', mood: 'happy' };

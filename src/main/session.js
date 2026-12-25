@@ -27,6 +27,7 @@ const { halves, alarms } = require('./talk/halves');
 const { Opener } = require('./talk/opener');
 const { trouble } = require('./talk/troubles');
 const { Wrong } = require('./talk/wrong');
+const { Missing } = require('./talk/missing');
 
 const HOLD_MS = 1500; // how long half a sentence waits for its other half
 const PATIENCE = { now: 35, soon: 90, certain: null }; // ms of no new words; null waits for the official transcript
@@ -127,6 +128,7 @@ class Session extends EventEmitter {
     agent.on('finished', () => this.active && this.setState('ready'));
     this.jobs = new Jobs(this);
     this.wrong = new Wrong(this);
+    this.missing = new Missing(this);
     this.phrase = phrase;
     this.opener = new Opener();
     input.on('panic', () => this.stopEverything());
@@ -696,6 +698,10 @@ class Session extends EventEmitter {
     if (wrong?.answer) return this.emit('asked', text), (this.request = (this.request || 0) + 1), this.answer(text);
     const theirs = wrong?.teaches && text; // what parts/learned.js hears of it
     if (wrong) text = wrong.text;
+    // "Take a note.": what should be in it, see talk/missing.js.
+    const missing = !whole && !by && !wrong && !this.early.length && this.missing.hear(text, { spoken });
+    if (missing?.over) return;
+    if (missing) text = missing.text;
     let deep = false; // it takes the model, whatever a part of it sounds like
     if (!whole && !this.early.length) {
       const read = this.reading(text);
