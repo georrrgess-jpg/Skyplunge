@@ -73,10 +73,10 @@ const alike = (a, b, least = 0) => near(heard(a), heard(b), least);
 // --- the words that orders are made of -----------------------------------------------------------
 const WORDS = ('open close launch start stop switch go show hide minimize maximize snap scroll zoom print save copy paste select undo redo refresh reload play pause skip mute unmute lock set turn take read add remind cancel search next previous ' +
   'tab window page file document text screen screenshot desktop computer pc bluetooth wifi settings display brightness volume sound music song dark light mode incognito ' +
-  'left right top bottom up down back forward in out on off all here for to me my it time timer stopwatch minutes seconds hours alarm list shopping calendar weather today tomorrow mail mails email checklist note notes manager code').split(' ');
+  'left right top bottom up down back forward in out on off all here for to me my it time timer stopwatch minutes seconds hours alarm list shopping calendar weather today tomorrow mail mails email checklist note notes manager code when night times percent three five six seven eight nine ten').split(' ');
 // What an order or a question for him begins with. Talk that begins in another way is left alone, whatever it sounds like.
 const BEGINS = new Set(('open close launch start stop switch go show hide minimize minimise maximize maximise snap scroll zoom print save copy paste select undo redo refresh reload play pause skip mute unmute lock set turn take read add remind cancel search next previous put move quit shut exit ' +
-  'reopen google find remember make create delete raise lower increase decrease new full what what\'s who who\'s when where how do is which tell bring get give jump my run boot fire pull last press tick mark check wake dim use look').split(' '));
+  'reopen google find remember make create delete raise lower increase decrease new full what what\'s who who\'s when where how do is which tell bring get give jump my run boot fire pull last press tick mark check wake dim use look let volume brightness bookmark resume restore convert translate').split(' '));
 // Small words are taken for one another, and say nothing by themselves.
 const SMALL = { four: 'for', fore: 'for', two: 'to', too: 'to', '2': 'to', '4': 'for', of: 'off', app: 'up', op: 'up', inn: 'in', id: 'it' };
 // Real words that are written for the ones he waits for, as they sound alike or nearly: tried first, and only where the sentence makes no sense.
@@ -124,8 +124,10 @@ const SPAN = 3; // words that may have been one
 const cut = (text) => [...text.matchAll(/[\p{L}\p{N}'’+#&]+/gu)].map((m) => ({ w: m[0], at: m.index, end: m.index + m[0].length }));
 const like = (was, to) => (/^\p{Lu}/u.test(was) && /^\p{Ll}/u.test(to) ? to[0].toUpperCase() + to.slice(1) : to);
 
+/** Where it begins after "um, could you please". */
+const startOf = (text) => Math.max(0, text.toLowerCase().indexOf((tidy(text) || text).toLowerCase()));
 const ready = (list) => list.map(({ name, proper = false }) => ({ name, proper, id: norm(name), s: heard(name) })).filter((x) => x.s.length > 1);
-let own = null, theirs = { of: null, list: [], ids: new Set() };
+let own = null, firsts = null, theirs = { of: null, list: [], ids: new Set() };
 /** @returns readings of a sentence with one thing in it heard differently, best first: { text, score, from, to } */
 function guesses(text, names, pairs = {}) {
   const words = cut(text), out = [];
@@ -137,6 +139,8 @@ function guesses(text, names, pairs = {}) {
   const s1 = /['’]s(?=[\s.!?]*$)/.exec(text);
   if (s1) for (const to of ['', 's']) out.push({ from: s1[0], to, at: s1.index, end: s1.index + 2, score: to ? 0.9 : 0.91 });
   own ||= ready(WORDS.map((name) => ({ name })));
+  firsts ||= ready([...BEGINS].map((name) => ({ name })));
+  const first = startOf(text);
   if (theirs.of !== names) theirs = { of: names, list: ready(names), ids: new Set(names.map((x) => norm(x.name))) };
   const lists = [own, theirs.list];
   for (let i = 0; i < words.length; i++) {
@@ -151,11 +155,17 @@ function guesses(text, names, pairs = {}) {
       // The whole of what is to be opened, and nothing that one opens: then even an everyday word may have been a program.
       const slot = i > 0 && SLOT.test(tidy(text.slice(0, words[i].at)).trim()) && (i + n === words.length || /^\s*(?:and|app|browser|windows?|program|on|for|please)\b/i.test(text.slice(words[i + n - 1].end))) && !parts.some((w) => THINGS.has(w)) && !/^go to/i.test(tidy(text));
       if (n === 1) for (const to of FOR.get(from.toLowerCase().replace(/’/g, "'")) || []) if (PROGRAMS.has(to) ? slot : NEEDS[to] ? NEEDS[to].test(text) : !FIRSTS.has(to) || !tidy(text.slice(0, words[i].at))) out.push({ ...place, to: like(from, to), score: 0.91 });
+      // Nothing begins like that: "Opener Edge", "Tern the sound off".
+      if (n === 1 && words[i].at === first && !BEGINS.has(bare)) for (const { name, s: t } of firsts) {
+        const score = Math.abs(t.length - s.length) < 4 && near(s, t, EVERYDAY.has(bare) ? 0.9 : t.length < 4 ? 0.84 : LEAST);
+        if (score) out.push({ ...place, to: like(from, name), score });
+      }
       if (/\p{Ll}\p{Lu}/u.test(from) && !parts.some((w) => /'/.test(w))) continue; // "TeamViewer": whoever writes that knows the name
       for (const list of lists) for (const { name, proper, id, s: t } of list) {
         if (Math.abs(t.length - s.length) > 3 || (t.length < 4 && !proper && n > 2) || id === bare || (n > 1 && parts.includes(id)) || (!slot && norm(from.replace(/['’]s$/, '')) === id)) continue;
         // "Google says" is not Google News: what they have in common already does not count.
         if (n > 1 && id.startsWith(`${parts[0].replace(/['’]s$/, '')} `) && (parts.slice(1).every((w) => EVERYDAY.has(w)) || near(heard(parts.slice(1).join(' ')), heard(id.slice(parts[0].length + 1)), 0.7) === 0)) continue;
+        if (n === 1 && /['’]s$/.test(from) && id.startsWith(`${norm(from.replace(/['’]s$/, ''))} `)) continue; // "Google's price"
         const least = slot && proper ? (n > 2 && some ? 0.93 : daily ? 0.8 : LEAST) : daily ? (n > 1 && t.length > 3 ? 0.93 : 2) : some && n > 1 ? 0.88 : t.length < 4 ? 0.84 : proper ? LEAST : 0.8;
         if (least > 1) continue;
         const score = near(s, t, least);
@@ -168,7 +178,7 @@ function guesses(text, names, pairs = {}) {
 const put = (text, g) => text.slice(0, g.at) + g.to + text.slice(g.end);
 
 /**
- * @param names what exists here: [{ name, proper: true }]  @param knows (text) => whether it makes sense here
+ * @param names what exists here: [{ name, proper: true }]  @param knows (text) => whether it makes sense here, 'partly' when only some of it does
  * @param pairs { heard: meant } what they have put right themselves, see parts/heard.js
  * @param risky (text) => whether that would close, delete or lock something  @param same (a, b) => whether both come to the same
  * @returns { text, score, from, to }, or with `ask: [{ text, to }]` what it might be when that is not certain, or null when it is better left alone
@@ -176,7 +186,7 @@ const put = (text, g) => text.slice(0, g.at) + g.to + text.slice(g.end);
 function mend(text, { names = [], pairs, knows, risky = () => false, same = () => false }) {
   const count = cut(text).length;
   if (count < 2 || count > 12 || text.length > 110) return null;
-  const lead = tidy(text), at = lead ? Math.max(0, text.toLowerCase().indexOf(lead.toLowerCase())) : 0, starts = BEGINS.has(norm(cut(lead)[0]?.w.replace(/’/g, "'") || '').replace(/ (?=s$)/, "'"));
+  const lead = tidy(text), at = startOf(text), starts = BEGINS.has(norm(cut(lead)[0]?.w.replace(/’/g, "'") || '').replace(/ (?=s$)/, "'"));
   // Either it begins like something for him, or it does once its beginning is heard differently.
   const all = guesses(text, names, pairs).filter((g) => (starts && g.at > at) || (g.at <= at && BEGINS.has(norm(g.to).split(' ')[0])) || (g.at > at && g.at < at + 12 && !starts)), seen = new Set(), good = [], doubt = [];
   if (!starts && !all.some((g) => g.at <= at)) return null;
@@ -185,7 +195,8 @@ function mend(text, { names = [], pairs, knows, risky = () => false, same = () =
     if (seen.has(t) || tried >= TRIED) return;
     seen.add(t);
     tried++;
-    if (!knows(t)) return;
+    const does = knows(t);
+    if (!does || (does === 'partly' && score < 0.86)) return;
     (score >= SURE || !risky(t) ? good : doubt).push({ text: t, score, from: g.from, to: g.to, at: g.at, proper: g.proper });
   };
   for (const g of all) {

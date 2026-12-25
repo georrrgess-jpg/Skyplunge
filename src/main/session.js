@@ -240,8 +240,8 @@ class Session extends EventEmitter {
     const { agent } = this, was = text, as = { text: (text = this.scribe?.on ? text : plainly(text)) };
     let is = as;
     if (text && !agent.running && !agent.approval && !this.asked && !this.held && !this.scribe?.on && !this.corrected?.(text) && !this.sense(text)) {
-      const does = (t) => labelsOf(this.understand(t).steps);
-      is = mend(text, { names: this.namesHere(), pairs: this.misheard?.(), knows: (t) => this.sense(t, false), risky: (t) => this.understand(t).steps.some((s) => s.closes || s.kind === 'close' || /^(?:shutdown|restart|sleep|lock|signout)$/.test(s.kind)), same: (a, b) => !!does(a) && does(a) === does(b) }) || as;
+      const does = (t) => labelsOf(this.understand(t).steps), some = this.understand(text).steps.length;
+      is = mend(text, { names: this.namesHere(), pairs: this.misheard?.(), knows: (t) => this.sense(t, false) || (!some && this.understand(t).steps.length > 0 && 'partly'), risky: (t) => this.understand(t).steps.some((s) => s.closes || s.kind === 'close' || /^(?:shutdown|restart|sleep|lock|signout)$/.test(s.kind)), same: (a, b) => !!does(a) && does(a) === does(b) }) || as;
     }
     this.heardLast = { was, request: this.request, is };
     return is;
