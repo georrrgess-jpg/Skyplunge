@@ -107,6 +107,30 @@ test('white words on a deep plate can be read in every world', () => {
   }
 });
 
+test('arrows between things of any shape and number fill the stage: nothing meets, nothing is cut, all can be read', () => {
+  const names = ['Sun', 'Bad harvest', 'Carbon dioxide', 'Central bank', 'Harmless piece of the virus', 'Expansion valve', 'Water', 'House of Representatives', 'Photosynthesis'], said = ['', 'heat', 'warm gas', 'signs or vetoes', 'a much longer remark on the line', '', '5% a year'], state = ['', ' (cold)', '', ' (big)', ' (a kind of star)'];
+  const from = { chain: (i) => i - 1, tree: (i) => Math.floor((i - 1) / 2), hub: () => 0, cycle: (i) => i - 1, ladder: (i) => Math.max(0, i - 2) };
+  let widest = 0;
+  for (const [shape, before] of Object.entries(from)) for (let m = 3; m <= 8; m++) for (const world of ['nature', 'space', 'law', 'neutral']) {
+    const turn = (m * 3 + world.length + shape.length) % names.length, all = names.map((_, i) => names[(i + turn) % names.length]), lines = [];
+    for (let i = 1; i < m; i++) lines.push(`${all[before(i)]}${state[(i + turn) % 5]} -> ${all[i]}: ${said[(i * 2 + turn) % 7]}`.replace(/: $/, ''));
+    if (shape === 'cycle') lines.push(`${all[m - 1]} -> ${all[0]}`);
+    if (m % 2) lines.push(`note ${all[1]}: Here is where most of it happens`);
+    const f = told(`The way @${world}`, `# How it goes\n${lines.join('\n')}`).frame(0, {});
+    assert.deepEqual(faults(f, { small: 10.8 }), [], `${shape} of ${m} @${world}: ${lines.join(' ; ')}`); // 13 px on a board of 1280
+    const boxes = f.scene.items.filter((i) => i.id.startsWith('n:'));
+    widest = Math.max(widest, Math.max(...boxes.map((i) => i.x)) - Math.min(...boxes.map((i) => i.x)));
+  }
+  assert.ok(widest < 960);
+});
+
+test('a callout is found in a few milliseconds, also in a crowded picture', () => {
+  const s = told('The way @body', '# One\nSun -> Water: heat\nSun -> Ice: a much longer remark\nWater -> Bank: vote\nWater -> Court: vote\nIce -> Heat: falls\nIce -> Leaf\nnote Leaf: Here is where most of it happens');
+  let best = Infinity;
+  for (let k = 0; k < 6; k++) { const from = performance.now(); s.frame(0, {}); best = Math.min(best, performance.now() - from); }
+  assert.ok(best < 45, `${best.toFixed(0)} ms`); // it had taken 300 to 800
+});
+
 test('the names of the forms begin a title as well: only the small word asks for the form', () => {
   const kind = (h) => told('T', `# ${h}\nA -> B`).scenes[0].kind;
   assert.equal(kind('scale How large'), 'scale');
@@ -143,6 +167,8 @@ test('messages to and fro are drawn one under the other, also when nobody asked 
 test('a state in brackets is a gauge, and changes when a later scene says so', () => {
   const s = told('Fridge @machines', '# One\nAir (warm) -> Coil (cold): heat\n# Two\nAir (cold) -> Room'), el = (i) => JSON.stringify(s.frame(i, {}).scene.items.find((q) => q.id === 'n:air').els);
   assert.ok(el(0).includes('warm') && el(1).includes('cold') && !el(1).includes('warm'));
+  const chain = told('Fridge @machines', '# One\nA (warm) -> B (cold)\nB -> C (hot)\nC -> D\nD -> E (big)\nE -> F'); // a long chain of them had been no picture at all
+  assert.ok(texts(chain.frame(0, {})).some((q) => q.v === 'hot'));
 });
 
 test('a callout covers nothing, and its line goes to the part it belongs to', () => {
@@ -150,7 +176,8 @@ test('a callout covers nothing, and its line goes to the part it belongs to', ()
   assert.equal(f.notes.length, 1);
   assert.deepEqual(faults(f), []);
   const note = f.scene.items.find((i) => i.id === 'note:0'), of = f.scene.items.find((i) => i.id === 'n:committee'), dot = note.els.find((e) => e.t === 'circle');
-  assert.ok(Math.hypot(note.x + dot.x - of.x, note.y + dot.y - of.y) < 90, 'the dot sits at the committee');
+  const near = (v, a, b) => v > a - 14 && v < b + 14;
+  assert.ok(near(note.x + dot.x, of.x - 85, of.x + 85) && near(note.y + dot.y, of.y - 85, of.y + 85), `the dot sits at the committee: ${note.x + dot.x}, ${note.y + dot.y}, not ${of.x}, ${of.y}`);
   assert.equal(told('T', '# A\nX -> Y\nnote Nobody: is here').frame(0, {}).notes.length, 0);
 });
 

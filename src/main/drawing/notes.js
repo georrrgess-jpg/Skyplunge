@@ -60,7 +60,43 @@ function obstacles(items) {
 /** The thing itself, without the words under it. */
 const thing = (it) => { const k = it.k || 1; return it.els.map((e) => (e.t === 'text' || (e.o !== undefined && e.o < 0.4) ? null : around(e, k, it.x, it.y))).reduce(join, null) || it.els.map((e) => around(e, k, it.x, it.y)).reduce(join, null); };
 
-const cover = (a, b, air) => Math.max(0, Math.min(a.x + a.w, b.x + b.w + air) - Math.max(a.x, b.x - air)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h + air) - Math.max(a.y, b.y - air));
+/**
+ * The paper in small squares: where something lies, and what a line pays to run over it.
+ * Thousands of places are tried for one callout, so each has to be answered at a glance.
+ */
+const CELL = 4, COLS = 240, ROWS = 135;
+class Paper {
+  constructor(solid) {
+    this.taken = new Uint8Array(COLS * ROWS);
+    this.price = new Uint16Array(COLS * ROWS);
+    solid.forEach((o) => this.mark(o));
+    this.sum();
+  }
+  cells(o, air, fn) {
+    const x1 = Math.min(COLS, Math.ceil((o.x + o.w + air) / CELL)), y1 = Math.min(ROWS, Math.ceil((o.y + o.h + air) / CELL));
+    for (let y = Math.max(0, Math.floor((o.y - air) / CELL)); y < y1; y++) for (let x = Math.max(0, Math.floor((o.x - air) / CELL)); x < x1; x++) fn(y * COLS + x);
+  }
+  mark(o) {
+    this.cells(o, AIR, (i) => (this.taken[i] = 1));
+    this.cells(o, 0, (i) => (this.price[i] += o.said ? 90 : 40));
+  }
+  /** How much is taken above and to the left of each square. */
+  sum() {
+    const all = (this.all = new Uint32Array((COLS + 1) * (ROWS + 1)));
+    for (let y = 0; y < ROWS; y++) for (let x = 0, row = 0; x < COLS; x++) (row += this.taken[y * COLS + x]), (all[(y + 1) * (COLS + 1) + x + 1] = all[y * (COLS + 1) + x + 1] + row);
+  }
+  add(o) {
+    this.mark(o);
+    this.sum();
+  }
+  free({ x, y, w, h }) {
+    const x0 = Math.max(0, Math.floor(x / CELL)), y0 = Math.max(0, Math.floor(y / CELL)), x1 = Math.min(COLS, Math.ceil((x + w) / CELL)), y1 = Math.min(ROWS, Math.ceil((y + h) / CELL)), at = (c, r) => this.all[r * (COLS + 1) + c];
+    return at(x1, y1) - at(x0, y1) - at(x1, y0) + at(x0, y0) === 0;
+  }
+  at(x, y) {
+    return x < 0 || y < 0 || x >= COLS * CELL || y >= ROWS * CELL ? 0 : this.price[Math.floor(y / CELL) * COLS + Math.floor(x / CELL)];
+  }
+}
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 /** From a box to a thing: where the line leaves, and where it arrives. */
 function lead(box, to) {
@@ -98,7 +134,7 @@ function callouts(scene, notes, parts, items, room) {
   let made = [], best = null, stands = 0;
   for (const [round, k] of tries.entries()) {
     if (round) squeeze(k / tries[round - 1]);
-    const solid = obstacles(items);
+    const paper = new Paper(obstacles(items));
     const got = wanted.map(({ n, it }) => {
       const to = thing(it);
       let best = null;
@@ -109,16 +145,16 @@ function callouts(scene, notes, parts, items, room) {
           const box = { x, y, w, h }, far = Math.hypot(Math.max(to.x - x - w, x - to.x - to.w, 0), Math.max(to.y - y - h, y - to.y - to.h, 0));
           let cost = far + s * 26 + (far < 16 ? 60 : 0);
           if (best && cost >= best.cost) continue;
-          if (solid.some((o) => cover(box, o, AIR))) continue;
+          if (!paper.free(box)) continue;
           const [a, b] = lead(box, to), steps = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 9);
-          for (let i = 1; i < steps - 1; i++) {
-            const p = { x: a[0] + ((b[0] - a[0]) * i) / steps - 1, y: a[1] + ((b[1] - a[1]) * i) / steps - 1, w: 2, h: 2 };
-            for (const o of solid) if (cover(p, o, 0) && !cover(p, to, 0)) cost += o.said ? 90 : 40;
+          for (let i = 1; i < steps - 1 && !(best && cost >= best.cost); i++) {
+            const x1 = a[0] + ((b[0] - a[0]) * i) / steps, y1 = a[1] + ((b[1] - a[1]) * i) / steps;
+            if (x1 < to.x || x1 > to.x + to.w || y1 < to.y || y1 > to.y + to.h) cost += paper.at(x1, y1);
           }
           if (!best || cost < best.cost) best = { cost, box, m, a, b, n, it };
         }
       }
-      if (best) solid.push({ ...best.box });
+      if (best) paper.add(best.box);
       return best && best.cost < 640 ? best : null;
     });
     // A picture that stays as large as it was is worth a longer way, but not a line across another.

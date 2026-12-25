@@ -14,7 +14,7 @@ const drop = (a, b) => bend([a[1], a[0]], [b[1], b[0]]).map(([y, x]) => [x, y]);
 
 /** Words for the lines, and how long a line must be to carry them. */
 function label(edges, max, air) {
-  for (const e of edges) if (e.label) (e.block = wrap(e.label, { max, grow: /^\S+$/.test(e.label) ? 150 : max, size: 15.5, weight: 640, lines: 3 })), (e.room = e.block.w + air);
+  for (const e of edges) if (e.label) (e.block = wrap(e.label, { max, grow: /^\S+$/.test(e.label) ? 150 : max, size: 15.5, weight: 640, lines: 4 })), (e.room = e.block.w + air);
 }
 
 function question(n) {
@@ -22,8 +22,8 @@ function question(n) {
   return { label: block, w: Math.max(160, block.w * 1.7), h: Math.max(100, block.h * 2.1), up: 0, r: 0 };
 }
 const sized = (t, n, size, max, lying) => (n.m = n.shape === 'choice' ? question(n) : measure(t, n, { size, max, lying }));
-const side = (n) => (n.m.up ? n.m.r + 4 : n.m.w / 2);
-const cutOff = (m) => [m.label, m.sub].some((b) => b && /…$/.test(b.lines.at(-1)));
+const side = (n) => (n.m.up ? n.m.r + 4 : n.m.w / 2 + (n.m.lying && n.m.disc ? 7 : 0));
+const cutOff = (m) => [m.label, m.sub].some((b) => b?.lines && /…$/.test(b.lines.at(-1)));
 const boxOf = (l, b) => ({ x: l.x - b.w / 2 - 6, y: l.y - b.h / 2 - 3, w: b.w + 12, h: b.h + 6 });
 const meets = (p, q, air = 0) => p.x < q.x + q.w + air && q.x < p.x + p.w + air && p.y < q.y + q.h + air && q.y < p.y + p.h + air;
 
@@ -50,7 +50,7 @@ function columns(t, nodes, edges, room) {
   const at = levels(nodes, edges);
   if (!at) return null;
   const count = Math.max(...at.values()) + 1, cols = Array.from({ length: count }, (_, c) => nodes.filter((n) => at.get(n.id) === c)), rows = Math.max(...cols.map((c) => c.length));
-  if (count < 2 || count > 5 || rows > 4 || rows < 2) return null;
+  if (count < 2 || count > 5 || rows > 5 || rows < 2) return null;
   // Each stands at the height of what it belongs to.
   const rank = new Map();
   cols.forEach((c) => c.forEach((n, i) => rank.set(n.id, i - (c.length - 1) / 2)));
@@ -60,13 +60,15 @@ function columns(t, nodes, edges, room) {
     c.sort((a, b) => want.get(a.id) - want.get(b.id)).forEach((n, i) => rank.set(n.id, i - (c.length - 1) / 2));
   }
   const byId = new Map(nodes.map((n) => [n.id, n])), many = (id, end) => edges.filter((e) => e[end] === id).length;
-  for (const max of [120, 88]) {
-    label(edges, max, 34);
-    const need = Array.from({ length: count - 1 }, (_, c) => Math.max(58, ...edges.filter((e) => e.block && at.get(e.a) === c).map((e) => e.room + 8)));
+  // Where they do not fit above each other, the things of a full column lie on their side.
+  for (const [max, lying] of rows > 4 ? [[120, true], [88, true]] : rows > 2 ? [[120, false], [88, false], [88, true]] : count > 4 ? [[88, false], [77, false], [64, false]] : [[120, false], [88, false]]) {
+    label(edges, max, max < 80 ? 18 : 34);
+    const need = Array.from({ length: count - 1 }, (_, c) => Math.max(count > 4 ? 44 : 58, ...edges.filter((e) => e.block && at.get(e.a) === c).map((e) => e.room + 8)));
     for (let size = rows > 2 ? 128 : 160; size >= 55; size -= 7) {
       // Where many stand over each other in cards, the picture lies beside its name.
       const flat = (n) => look(t).node !== 'disc' && cols[at.get(n.id)].length > 2;
-      nodes.forEach((n) => sized(t, n, flat(n) ? Math.min(size, 84) : size, Math.max(112, Math.min(170, (room.w - need.reduce((a, b) => a + b, 0)) / count - 26))));
+      const most = Math.max(count > 4 ? 98 : 112, Math.min(170, (room.w - need.reduce((a, b) => a + b, 0)) / count - 26));
+      nodes.forEach((n) => (lying && cols[at.get(n.id)].length > 2 ? sized(t, n, size * 0.8, most - 20, true) : sized(t, n, flat(n) ? Math.min(size, 84) : size, most)));
       const wide = cols.map((c) => Math.max(...c.map((n) => n.m.w))), sum = wide.reduce((a, b) => a + b, 0) + need.reduce((a, b) => a + b, 0);
       if (sum > room.w || cols.some((c) => c.reduce((s, n) => s + n.m.h, 0) + (c.length - 1) * 16 > room.h)) continue;
       const extra = Math.min(70, (room.w - sum) / (count - 1)), places = new Map(), lines = new Map();
@@ -74,7 +76,8 @@ function columns(t, nodes, edges, room) {
       cols.forEach((c, i) => {
         const high = c.reduce((s, n) => s + n.m.h, 0), gap = c.length > 1 ? Math.min(c.length > 2 ? 34 : 64, (room.h - high) / (c.length - 1)) : 0;
         let y = -(high + gap * (c.length - 1)) / 2;
-        for (const n of c) places.set(n.id, { x: x + wide[i] / 2, y: y + n.m.h / 2 }), (y += n.m.h + gap);
+        // Pictures that lie beside their names stand in one line.
+        for (const n of c) places.set(n.id, { x: x + (n.m.lying ? n.m.w : wide[i]) / 2, y: y + n.m.h / 2 }), (y += n.m.h + gap);
         x += wide[i] + (need[i] || 0) + extra;
       });
       const said = [];
@@ -106,28 +109,29 @@ function chainOf(nodes, edges) {
 }
 
 /** A chain of four and more runs to and fro in rows, with its words over its lines. */
-function winding(t, nodes, edges, room) {
+function winding(t, nodes, edges, room, lying = false) {
   const n = nodes.length, chain = n >= 4 && n <= 10 && chainOf(nodes, edges);
   if (!chain) return null;
   const next = new Map(edges.map((e) => [e.a, e]));
+  const set = (q, size, max) => sized(t, q, size, lying ? Math.max(96, max - size - 24) : max, lying);
   let best = null;
   for (let cols = 2; cols <= Math.min(5, n); cols++) {
     const rows = Math.ceil(n / cols);
     if (rows > 3 || n - cols * (rows - 1) < 1 || (rows === 1 && n > 4)) continue;
     label(edges, cols > 3 ? 88 : 116, 26);
     const across = chain.flatMap((q, i) => (i + 1 < n && Math.floor(i / cols) === Math.floor((i + 1) / cols) ? [next.get(q.id)] : [])), turns = edges.filter((e) => !across.includes(e)), gap = Math.max(58, ...across.map((e) => e.room || 0)), down = Math.max(46, ...turns.map((e) => (e.block ? e.block.h + 40 : 0)));
-    for (let size = 168; size >= 66 && size > (best?.size || 0); size -= 6) {
-      nodes.forEach((q) => sized(t, q, size, Math.max(116, Math.min(190, (room.w - gap * (cols - 1)) / cols - 20))));
+    for (let size = 168; size >= 48 && size > (best?.size || 0); size -= 6) {
+      nodes.forEach((q) => set(q, size, Math.max(116, Math.min(190, (room.w - gap * (cols - 1)) / cols - 20))));
       const w = Math.max(...nodes.map((q) => q.m.w)), h = Math.max(...nodes.map((q) => q.m.h));
       if (cols * w + (cols - 1) * gap > room.w || rows * h + (rows - 1) * down > room.h || nodes.some((q) => cutOff(q.m))) continue;
       best = { size, cols, rows, gap, down, w, h, edges: new Map(edges.map((e) => [e.id, e.block])) };
       break;
     }
   }
-  if (!best) return null;
+  if (!best) return lying || n < 5 ? null : winding(t, nodes, edges, room, true); // names beside their pictures need less height
   const { cols, rows, w, h, size } = best;
   edges.forEach((e) => (e.block = best.edges.get(e.id)));
-  nodes.forEach((q) => sized(t, q, size, Math.max(116, Math.min(190, (room.w - best.gap * (cols - 1)) / cols - 20))));
+  nodes.forEach((q) => set(q, size, Math.max(116, Math.min(190, (room.w - best.gap * (cols - 1)) / cols - 20))));
   const step = w + Math.min(best.gap + 70, (room.w - cols * w) / Math.max(1, cols - 1)), fall = h + (rows > 1 ? Math.min(best.down + 26, (room.h - rows * h) / (rows - 1)) + (room.low || 0) / (rows - 1) : 0), at = new Map(), lines = new Map();
   chain.forEach((q, i) => {
     const r = Math.floor(i / cols), c = i % cols, here = Math.min(cols, n - r * cols), x = (c - (here - 1) / 2) * step * (here < cols && here > 1 ? Math.min(1.3, (cols - 0.6) / here) : 1);

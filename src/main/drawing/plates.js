@@ -81,13 +81,24 @@ function plate(scene, x, y, w, h, hue, { split = 0, across = 0 } = {}) {
 }
 
 const PAD = 15;
+/** The words of a thing as they are set. A layout tries many sizes of pictures, but the words are the same in all. */
+const settled = new Map();
+function written(n, max, hero, big) {
+  const key = `${n.label}\n${n.sub}\n${max}\n${hero}\n${big}`;
+  if (settled.has(key)) return settled.get(key);
+  const state = stateOf(n.sub), label = wrap(n.label, { max: hero ? 220 : max, grow: hero ? 260 : max + 45, size: big, weight: 700, lines: 3 }), sub = state ? gauge(state) : n.sub ? wrap(n.sub, { max: hero ? 230 : max + 12, size: 15, weight: 520, lines: 3 }) : null;
+  if (settled.size > 600) settled.clear();
+  settled.set(key, { state, label, sub });
+  return settled.get(key);
+}
+
 /**
  * How large a thing is with its picture and its words, and where lines meet it: `up` above its middle.
  * @param n { label, sub, hue, pic }  @param size of the picture  @param lying the words stand beside the picture
  */
 function measure(t, n, { size = 84, lying = false, max = 150, hero = false } = {}) {
   const disc = look(t).node === 'disc', big = hero ? 20 : 17.5;
-  const state = stateOf(n.sub), label = wrap(n.label, { max: hero ? 220 : max, grow: hero ? 260 : max + 45, size: big, weight: 700, lines: 3 }), sub = state ? gauge(state) : n.sub ? wrap(n.sub, { max: hero ? 230 : max + 12, size: 15, weight: 520, lines: 3 }) : null;
+  const { state, label, sub } = written(n, max, hero, big);
   const inner = label.h + (sub ? sub.h + (state ? 6 : 3) : 0), wide = Math.max(label.w, sub?.w || 0), r = size * 0.66;
   const strata = look(t).plate === 'strata' ? 12 : 0;
   const m = { label, sub, state, inner, wide, size, lying, disc, r, hero, up: 0 };

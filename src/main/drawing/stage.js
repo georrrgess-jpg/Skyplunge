@@ -118,9 +118,9 @@ function fold(nodes, edges) {
 }
 
 /** Across or down, whichever fills the board better. Where it would be small, its lines are shorter. */
-function best(nodes, edges, theme) {
+function best(nodes, edges, theme, words) {
   const wide = arranged(nodes, edges, theme);
-  if (wide.k >= 0.85) return wide.at;
+  if (wide.k >= 0.85 || words) return wide.at;
   label(edges, 84, 26);
   const tight = arranged(nodes, edges, theme);
   if (tight.k > wide.k * 1.08) return tight.at;
@@ -142,7 +142,7 @@ const AIR = 9;
 /** Where a line meets a thing: at its picture, not at the middle of picture and words together. */
 function meet(points, A, B) {
   const p = points.map((q) => [...q]), z = p.length - 1;
-  const level = (i, j) => Math.abs(p[i][1] - p[j][1]) < 1 && Math.abs(p[i][0] - p[j][0]) > 1;
+  const level = (i, j) => z < 8 && Math.abs(p[i][1] - p[j][1]) < 1 && Math.abs(p[i][0] - p[j][0]) > 1;
   const first = z > 0 && level(0, 1), last = z > 0 && level(z, z - 1);
   if (z === 1 && first) return [[p[0][0] + reach(A, p[1][0] - p[0][0]), p[0][1] - A.up], [p[1][0] + reach(B, p[0][0] - p[1][0]), p[1][1] - B.up]];
   if (first && A.up) (p[1][1] -= A.up), (p[0][1] -= A.up), (p[0][0] += reach(A, p[1][0] - p[0][0]));
@@ -159,7 +159,7 @@ const reach = (m, way) => (m.up ? -Math.sign(way) * Math.max(0, m.w / 2 - m.r - 
  * One thing that all the others lead to, or that leads to all: it stands large in the
  * middle, what goes in on its left, what comes out on its right.
  */
-function hub(t, nodes, edges) {
+function hub(t, nodes, edges, k = 1) {
   if (nodes.length < 3 || nodes.length > 9 || edges.length !== nodes.length - 1 || edges.some((e) => e.both)) return null;
   const mid = nodes.find((n) => edges.every((e) => e.a === n.id || e.b === n.id));
   if (!mid || mid.shape === 'choice') return null;
@@ -168,8 +168,8 @@ function hub(t, nodes, edges) {
   const half = Math.ceil(others.length / 2), one = !into.length || !out.length, cols = !one ? [into, out] : others.length > 3 ? [others.slice(0, half), others.slice(half)] : into.length ? [others, []] : [[], others];
   const most = Math.max(cols[0].length, cols[1].length);
   if (most > 4) return null;
-  mid.m = measure(t, mid, { size: most > 1 ? 150 : 124, hero: true });
-  others.forEach((n) => n.shape !== 'choice' && (n.m = measure(t, n, { size: most > 3 ? 62 : most > 2 ? 76 : 88, lying: true, max: 140 })));
+  mid.m = measure(t, mid, { size: (most > 1 ? 150 : 124) * k, hero: true });
+  others.forEach((n) => n.shape !== 'choice' && (n.m = measure(t, n, { size: (most > 3 ? 62 : most > 2 ? 76 : 88) * Math.max(0.7, k), lying: true, max: 140 })));
   const wide = (c) => Math.max(0, ...c.map((n) => n.m.w)), words = (c) => Math.max(0, ...edges.filter((e) => e.block && c.some((n) => n.id === e.a || n.id === e.b)).map((e) => e.block.w + 16)), at = new Map([[mid.id, { x: 0, y: 0 }]]), lines = new Map();
   cols.forEach((c, k) => {
     const s = k ? 1 : -1, x = s * (mid.m.w / 2 + Math.max(110, words(c) + 74) + wide(c) / 2), high = c.reduce((sum, n) => sum + n.m.h, 0), gap = c.length > 1 ? Math.min(40, Math.max(18, (330 - high) / (c.length - 1))) : 0;
@@ -243,16 +243,45 @@ function journey(t, nodes, edges, seed) {
   return { nodes: at, edges: lines, name: 'journey' };
 }
 
+/** How much a layout has to be shrunk (or can grow) to fit, and whether words had to be cut for it. */
+function fits(at, nodes, edges, low) {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, cut = 0;
+  const take = (x, y, w, h) => ((x0 = Math.min(x0, x - w / 2)), (x1 = Math.max(x1, x + w / 2)), (y0 = Math.min(y0, y - h / 2)), (y1 = Math.max(y1, y + h / 2)));
+  const short = (b) => b?.lines && /…$/.test(b.lines.at(-1)) && cut++;
+  for (const n of nodes) take(at.nodes.get(n.id).x, at.nodes.get(n.id).y, n.m.w + 16, n.m.h + 16), short(n.m.label), short(n.m.sub);
+  for (const e of edges) {
+    const l = at.edges.get(e.id);
+    l?.points.forEach(([x, y]) => take(x, y, 12, 12));
+    if (l?.label && e.block) take(l.label.x, l.label.y, e.block.w + 16, 28), short(e.block);
+  }
+  return Math.min(room.w / (x1 - x0), (room.h - low) / (y1 - y0)) - cut * 0.15;
+}
+
 /** Everything of an explanation in its place. @param low how much is kept free below for notes  @returns { nodes, edges, name } */
 function arrange(t, nodes, edges, seed, low = 0) {
-  const size = nodes.length <= 4 ? 108 : nodes.length <= 6 ? 96 : 84;
-  nodes.forEach((n) => (n.m = n.shape === 'choice' ? question(n) : measure(t, n, { size })));
-  label(edges, 130, 56);
-  const own = { w: room.w, h: room.h - low, low }, got = hub(t, nodes, edges) || loops(t, nodes, edges) || (nodes.length < 5 && journey(t, nodes, edges, seed)) || winding(t, nodes, edges, own) || columns(t, nodes, edges, own) || ring(nodes, edges) || loop(nodes, edges);
-  if (got) return got;
-  label(edges, 130, 56);
-  nodes.forEach((n) => (n.m = n.shape === 'choice' ? question(n) : measure(t, n, { size })));
-  return best(nodes, edges, t);
+  const size = nodes.length <= 4 ? 108 : nodes.length <= 6 ? 96 : 84, own = { w: room.w, h: room.h - low, low }, whole = { ...room, low: 0 }, more = [1.12, 1.25].map((k) => ({ w: room.w * k, h: room.h * k, low: 0 }));
+  const set = (k, max, words, air) => (nodes.forEach((n) => (n.m = n.shape === 'choice' ? question(n) : measure(t, n, { size: size * k, max }))), label(edges, words, air));
+  // Pictures and ways get smaller before any word does.
+  const ways = [
+    () => (set(1, 150, 130, 56), hub(t, nodes, edges) || loops(t, nodes, edges) || (nodes.length < 5 && journey(t, nodes, edges, seed)) || winding(t, nodes, edges, own) || columns(t, nodes, edges, own) || ring(nodes, edges) || loop(nodes, edges)),
+    () => low > 0 && winding(t, nodes, edges, whole),
+    () => low > 0 && columns(t, nodes, edges, whole),
+    () => (set(1, 150, 130, 56), best(nodes, edges, t)),
+    // A little smaller as a whole is still better than a long row or a tall tree.
+    ...more.flatMap((o) => [() => winding(t, nodes, edges, o), () => columns(t, nodes, edges, o)]),
+    ...[[0.8, 130, 104, 34], [0.62, 116, 88, 26], [0.5, 100, 76, 22]].flatMap(([k, ...rest]) => [() => (set(k, ...rest), hub(t, nodes, edges, k) || (nodes.length < 7 && ring(nodes, edges)) || loop(nodes, edges)), () => (set(k, ...rest), best(nodes, edges, t, rest))]),
+  ];
+  let top = null;
+  for (const way of ways) {
+    const at = way();
+    if (!at) continue;
+    const k = fits(at, nodes, edges, 0), good = k * (at.middle ? 1.25 : 1); // what goes round is drawn round
+    if (!top || good > top.good * 1.04) top = { at, k, good, m: nodes.map((n) => n.m), b: edges.map((e) => e.block) };
+    if (top.k >= 0.88) break;
+  }
+  nodes.forEach((n, i) => (n.m = top.m[i]));
+  edges.forEach((e, i) => (e.block = top.b[i]));
+  return top.at;
 }
 
 module.exports = { arrange, meet, bend, room, W, H, TOP, EDGE, LOW };
