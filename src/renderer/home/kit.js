@@ -89,6 +89,38 @@ export function trouble({ what, means = 'Nothing is lost.', again, acts: more = 
   tell(what, true);
   return box;
 }
+let warned = '';
+/** A fault that has to be seen among the rows of a page that works otherwise: what it is, what it means, and the ways out as buttons.
+ *  @param acts buttons, the best one last */
+export function notice({ what, means, acts: ways = [] }) {
+  const said = `${what}. ${means}`;
+  if (said !== warned) tell(said, true); // once, however often the page is drawn
+  warned = said;
+  return h('div', { class: 'notice', role: 'group', 'aria-label': what }, icon(...ICONS.warn), h('div', { class: 'grow' }, h('b', {}, what), h('p', {}, means)), h('div', { class: 'acts' }, ...ways));
+}
+/** The first letter of a site, a service or a program, in a colour that is always the same for it. */
+export function letter(name) {
+  const text = String(name || '').replace(/^(?:https?:\/\/)?(?:www\.)?/, ''), first = [...text].find((c) => /[\p{L}\p{N}]/u.test(c)) || '?';
+  const el = h('span', { class: 'letter', 'aria-hidden': 'true' }, first.toUpperCase());
+  el.style?.setProperty?.('--hue', String([...text.toLowerCase()].reduce((n, c) => (n * 31 + c.codePointAt(0)) % 360, 7)));
+  return el;
+}
+const kinds = new Map(); // what a kind of file looks like on this PC
+/** The sign that Windows itself has for a kind of file. Until that is known, and where there is none, the drawing stands there. */
+export function kind(name, drawing) {
+  const end = /\.([a-z\d]{1,8})$/i.exec(name || '')?.[1]?.toLowerCase(), box = h('span', { class: 'kindof' }, drawing);
+  const show = (src) => src && box.replaceChildren(h('img', { class: 'kind', src, alt: '' }));
+  if (!end || typeof bobApi === 'undefined') return drawing;
+  if (!kinds.has(end)) kinds.set(end, Promise.resolve(bobApi.invoke('home:call', { page: 'files', name: 'kind', data: end })).then((r) => (r?.ok ? r.value : ''), () => ''));
+  kinds.get(end).then((src) => typeof src === 'string' && src.startsWith('data:image/') && show(src));
+  return box;
+}
+/** How much of something is there, from 0 to 1, as a ring with the number in it; null when nobody knows yet. */
+export function ring(part, label) {
+  const n = part === null ? 0 : Math.round(part * 100), el = h('span', { class: `ring${part === null ? ' none' : ''}`, role: 'img', 'aria-label': `${label}: ${part === null ? 'not known yet' : `${n} percent`}` }, h('span', {}, part === null ? '–' : String(n)));
+  el.style?.setProperty?.('--part', String(n));
+  return el;
+}
 /** Rows that are on their way, for what takes longer than a moment. They stand still. */
 export const bones = (n = 4) => h('div', { class: 'bones', 'aria-hidden': 'true' }, ...Array.from({ length: n }, () => h('div', {}, h('i', {}), h('i', {}), h('i', {}))));
 

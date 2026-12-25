@@ -95,12 +95,47 @@ test('rules with everything that can have become of a run, and with none at all'
   assert.match((await open(t, 'rules', { view: { kinds: {}, rules: [], runs: [] } })).words(), /Three to start with/);
 });
 
-test('a rule is deleted at the second press only, and waiting there does no harm', async (t) => {
-  const p = await open(t, 'rules', rules([]));
+/** One of a kind goes at once, and a line with the way back stands where it was, also once the page was drawn without it. */
+async function goesAndComes(p, press, { remove, without, back, still }) {
+  const was = p.asked.length;
+  await press();
+  await new Promise((r) => setTimeout(r, 5));
+  assert.deepEqual(p.asked[was], remove);
+  if (without) p.tell(without);
+  assert.ok(p.button('Undo'), 'the way back stands there');
+  if (still) assert.match(p.words(), still);
+  await p.button('Undo').click();
+  await new Promise((r) => setTimeout(r, 5));
+  assert.equal(p.asked.at(-1)[0], back);
+  assert.ok(!p.button('Undo'), 'and goes once it was pressed');
+}
+test('a single rule, setup, result, way, trick or word goes at once and can be brought back in its place', async (t) => {
+  const { rules: [, two], kinds } = rules([]).view;
+  const r = await open(t, 'rules', rules([]));
+  await goesAndComes(r, () => r.button('Delete').click(), { remove: ['remove', 'r1'], without: { kinds, rules: [two], runs: [] }, back: 'restore', still: /Deleted: Invoices/ });
+  const lent = { on: true, corrections: [], ways: [{ key: 'w', ask: 'open my calendar', steps: 1, sure: true, at: now }], tricks: [{ key: 't', app: 'word', not: 'press Insert', but: 'press Layout', sure: true }], words: [{ key: 'k', words: 'my list', thing: 'a checklist' }] };
+  for (const [list, drop, key] of [['ways', 'dropWay', 'w'], ['tricks', 'dropTrick', 't'], ['words', 'dropWord', 'k']]) {
+    const state = { ...lent, ways: [], tricks: [], words: [], [list]: lent[list] }, p = await open(t, 'learned', { list: state });
+    await goesAndComes(p, () => p.button('Forget').click(), { remove: [drop, key], without: { ...state, [list]: [] }, back: 'undrop', still: /Forgotten: / });
+  }
+  const found = (id) => ({ id, kind: 'done', title: `Dishwashers ${id}`, at: now, steps: 3, usd: 0.02, result: 'Here.', spoken: 'Here.', sources: [], table: null }), web = { live: [], results: [found('a'), found('b')], accounts: [], keep: true };
+  const w = await open(t, 'web', { state: web, remove: { ...web, results: [found('b')] }, restore: web });
+  await goesAndComes(w, () => w.el.all().find((e) => e.attrs?.['aria-label'] === 'Remove Dishwashers a').click(), { remove: ['remove', 'a'], back: 'restore', still: /Removed: Dishwashers a/ });
+  assert.match(w.words(), /Dishwashers a/);
+});
+test('a setup has two buttons, Open and Edit; replacing it and deleting it stand inside, each with a way back', async (t) => {
+  const s = { id: 's1', name: 'School', items: [], screens: [{ x: 0, y: 0, w: 1920, h: 1080, work: { x: 0, y: 0, w: 1920, h: 1032 }, main: true }], used: now, changed: now }, p = await open(t, 'spaces', { list: { open: 2, setups: [s] }, update: { id: 's1', text: 'Updated.' } });
+  assert.ok(p.button('Open') && p.button('Edit') && !p.button('Rename') && !p.button('Update') && !p.button('Delete'));
+  await p.button('Edit').click();
+  assert.ok(p.button('Replace with what is open now') && p.button('Done'));
+  await p.button('Replace with what is open now').click();
+  await new Promise((r) => setTimeout(r, 5));
+  const back = toast.all().find((e) => e.tag === 'button' && e.textContent === 'Undo');
+  await back.click();
+  assert.deepEqual(p.asked.slice(-2).map(([what]) => what).includes('restore'), true);
   await p.button('Delete').click();
-  assert.ok(p.button('Keep it') && !p.asked.some(([what]) => what === 'remove'));
-  await p.button('Delete the rule').click();
-  assert.deepEqual(p.asked.at(-1), ['remove', 'r1']);
+  await new Promise((r) => setTimeout(r, 5));
+  assert.ok(p.asked.some(([what]) => what === 'remove') && p.button('Undo'));
 });
 
 const SEEN = (id, kind, title, host, more = {}) => ({ id, kind, title, host: kind === 'page' ? host : '', url: kind === 'page' ? `https://${host}` : '', file: kind === 'file' ? host : '', app: 'Chrome', at: new Date().setHours(9, 5, 0, 0), ms: 12 * 60e3, text: 'A heat pump works in an old house', ...more });
@@ -130,7 +165,7 @@ test('the study coach with a deck, in a quiz, with a result, and with none', asy
   assert.ok(!p.words().includes('Question 40') && !p.tags().has('img'));
   const quiz = { name: 'Biology', id: 'c1', q: 'What makes energy?', topic: 'Cells', hint: '', done: 4, left: 8, right: 3, almost: 1, wrong: 0, again: false, checking: false, unsure: { a: 'ATP', said: 'atp?' }, last: { mark: 'almost', said: 'x', q: 'y', a: 'z', from: '', say: 'Almost.' } };
   assert.match((await open(t, 'study', { view: { ...STUDY, quiz } })).words(), /What makes energy\?/);
-  assert.match((await open(t, 'study', { view: { ...STUDY, trouble: 'Your disk is full.', result: { name: 'Biology', done: 12, right: 9, almost: 1, wrong: 2, text: '9 of 12 right.' } } })).words(), /Couldn’t save just now[^]*9 of 12 right\./);
+  assert.match((await open(t, 'study', { view: { ...STUDY, trouble: 'Your disk is full.', result: { name: 'Biology', done: 12, right: 9, almost: 1, wrong: 2, text: '9 of 12 right.' } } })).words(), /I couldn’t save your cards[^]*Try again[^]*9 of 12 right\./);
   assert.ok((await open(t, 'study', { view: { ...STUDY, decks: [] } })).words().length > 100);
 });
 

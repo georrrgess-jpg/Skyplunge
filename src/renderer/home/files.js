@@ -52,7 +52,7 @@ export async function mount(el, { call, on, ui }) {
   }
 
   const hit = (p) => row({
-    mark: icon(drawing(p.name)),
+    mark: ui.kind(p.name, icon(drawing(p.name))),
     title: p.name,
     sub: [
       h('div', {}, [p.place, `in ${p.folder}`, day(p.mtime)].filter(Boolean).join(' · ')),

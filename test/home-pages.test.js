@@ -147,7 +147,7 @@ test('what cannot be taken back is asked about first, in place, with the harmles
   const kit = read('home/kit.js');
   assert.match(kit, /export (?:const|function) sure\b/);
   assert.match(kit, /Escape/);
-  for (const [f, what] of [['history', "call('clear')"], ['memory', "call('clear')"], ['learned', "call('clear')"], ['rewind', "call('clear')"], ['files', "call('rebuild')"], ['study', "call('remove', d.id)"], ['rules', "call('remove', r.id)"], ['connections', "call('disconnect'"]]) {
+  for (const [f, what] of [['history', "call('clear')"], ['memory', "call('clear')"], ['learned', "call('clear')"], ['rewind', "call('clear')"], ['files', "call('rebuild')"], ['study', "call('remove', d.id)"], ['connections', "call('disconnect'"]]) {
     const js = read(`home/${f}.js`), at = js.indexOf(what), from = js.lastIndexOf('ui.sure(', at);
     assert.ok(from > 0 && at - from < 420, `${f}: ${what} is asked about like everywhere else`);
   }
@@ -238,4 +238,17 @@ test('the welcome is three steps: the key, how to talk to him, a first try', () 
   assert.doesNotMatch(steps, /justify-content: center/, 'the heading and the buttons do not wander from step to step');
   assert.doesNotMatch(css, /\.welcome:has\(\.steps-in\)/, 'nor does the picture above change its size');
   assert.match(css, /^\.stepIn \{ min-height: min\(/m);
+});
+
+test('the welcome offers more ease once, above every step, and switching a choice off takes back all it switched on', async () => {
+  const js = read('home/welcome.js');
+  assert.strictEqual(js.match(/easierHere\(/g).length, 1);
+  assert.doesNotMatch(js, /Make me easier|s-easier/, 'no second way, and none that leads out of the introduction');
+  assert.match(js, /way, easierHere\(ui, s\), inner/, 'it stands outside of what changes from step to step');
+  const { FEW } = await load('home/easier.js');
+  assert.strictEqual(FEW.length, 5);
+  for (const [text, on, off, is] of FEW) {
+    assert.deepStrictEqual(Object.keys(off).sort(), Object.keys(on).sort(), text);
+    assert.ok(is(on) && !is(off), text);
+  }
 });

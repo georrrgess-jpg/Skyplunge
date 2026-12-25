@@ -67,7 +67,7 @@ export async function mount(el, { call, on, ui }) {
     // The name of a document is there already.
     const where = [found ? at : '', e.host || (e.file && e.file !== e.title ? e.file : '') || e.app, found ? `open for ${long(e.ms)}` : e.times > 1 ? `${e.times} times` : ''].filter(Boolean).join(' · ');
     if (opens) keyed('Enter', title);
-    return h('div', { class: `rw${first ? ' first' : ''}`, 'aria-label': [e.title || e.app, where].join(', '), 'data-hour': String(new Date(e.at).getHours()) }, !first && h('time', {}, found ? day : at), h('span', { class: 'mark' }, icon({ page: PAGE, file: FILE }[e.kind] || WINDOW)),
+    return h('div', { class: `rw${first ? ' first' : ''}`, 'aria-label': [e.title || e.app, where].join(', '), 'data-hour': String(new Date(e.at).getHours()) }, !first && h('time', {}, found ? day : at), h('span', { class: 'mark' }, e.kind === 'file' ? ui.kind(e.file || e.title, icon(FILE)) : ui.letter(e.kind === 'page' ? e.host || e.title : e.app)),
       h('div', { class: 'grow' }, title, h('div', { class: 'rw-sub' }, where), e.text && found ? h('div', { class: 'rw-sub' }, inside(`${e.text}…`)) : null),
       h('div', { class: 'acts' }, !found && h('span', { class: 'rw-long' }, long(e.ms)), forget(e), first && opens && button('Open', () => attempt(() => call('open', e.id)))));
   }
@@ -139,7 +139,7 @@ export async function mount(el, { call, on, ui }) {
     const paused = state.paused > Date.now();
     if (!state.on && !state.days.length && state.able) controls.replaceChildren(group('', ui.empty('I keep nothing so far', 'Switch it on, and I note the title, the address and the first words of what you have in front. Never a picture, and never what you type.', { mark: sign('rewind'), act: button('Switch it on', () => attempt(() => call('switch', true)), 'flow') })));
     else controls.replaceChildren(
-      state.trouble ? group('', row({ mark: sign('warn'), title: 'Couldn’t save just now', sub: state.trouble })) : '',
+      state.trouble ? ui.notice({ what: 'I couldn’t save what I noted', means: state.trouble, acts: [/disk is full/.test(state.trouble) && button('Free up space', () => attempt(() => call('room'))), button('Try again', () => attempt(() => call('save')), 'main')].filter(Boolean) }) : '',
       group('', row({
         mark: sign('rewind'), title: 'Remember what I had open',
         sub: !state.able ? 'This PC can’t encrypt what I would keep, so this stays off.' : state.on ? (paused ? `Looking away until ${clock(state.paused)}.` : 'On. I note the title, the address and the first words, never a picture and never what you type.') : 'Off. I keep nothing of what is on your screen.',

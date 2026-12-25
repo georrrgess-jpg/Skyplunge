@@ -95,7 +95,7 @@ export async function mount(el, { call, on, ui }) {
       render();
     }, { kind: 'quiet' });
     const facts = [a.name !== a.address && a.address, a.readOnly && 'I can read it, not change it', a.checked && !a.trouble && `Worked ${ago(a.checked)}`].filter(Boolean).join(' · ');
-    return tagged(status, { mark: icon(...ICONS[mark]), title: a.name, sub: a.trouble || facts, acts: [...extra, test, off] });
+    return tagged(status, { mark: mark === 'app' ? ui.letter(a.name) : icon(...ICONS[mark]), title: a.name, sub: a.trouble || facts, acts: [...extra, test, off] });
   }
 
   function tools(a) {

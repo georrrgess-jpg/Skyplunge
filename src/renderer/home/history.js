@@ -76,14 +76,16 @@ export async function mount(el, { call, on, ui }) {
       found.stays.length > 0 && h('div', {}, h('b', {}, 'This stays as it is'), ...lines(found.stays)),
       ui.acts({ quiet: close, other: more, main: go }));
   }
+  /** Only what did not simply work has a sign, beside its words. */
+  const state = (sign, words, bad) => h('span', { class: `tag signed${bad ? ' bad' : ''}` }, icon(...ICONS[sign]), words);
   function entry(job) {
     const what = job.did.length ? job.did.join('. ') : job.said || 'Nothing that changed anything';
-    const facts = [job.scheduled && 'from your task list', job.cost && (job.cost === 'free' ? 'free' : `cost ${job.cost}`), job.running && 'still on it'].filter(Boolean).join(' · ');
+    const facts = [job.scheduled && 'from your task list', job.cost && (job.cost === 'free' ? 'free' : `cost ${job.cost}`),].filter(Boolean).join(' · ');
     const back = job.undone > 0 && !job.undo, redo = back && job.redo, ended = back ? 'Taken back' : ENDED[job.outcome] && ENDED[job.outcome].replace(/^./, (c) => c.toUpperCase());
     const r = row({
-      time: clock(job.at), mark: icon(...ICONS[back ? 'undo' : job.running ? 'clock' : job.outcome === 'failed' ? 'warn' : job.instant ? 'bolt' : ENDED[job.outcome] ? 'close' : 'check']),
+      time: clock(job.at),
       title: job.text || 'Something you asked for', sub: [what, facts].filter(Boolean).join('  ·  '),
-      acts: job.running ? [] : [ended && h('span', { class: `tag${job.outcome === 'failed' && !back ? ' bad' : ''}` }, ended), (job.undo || redo) && button(redo ? 'Redo' : job.whole === false ? 'Undo…' : 'Undo', () => begin(job, redo))].filter(Boolean),
+      acts: job.running ? [state('clock', 'Under way')] : [ended && state(back ? 'undo' : job.outcome === 'failed' ? 'warn' : 'close', ended, job.outcome === 'failed' && !back), (job.undo || redo) && button(redo ? 'Redo' : job.whole === false ? 'Undo…' : 'Undo', () => begin(job, redo))].filter(Boolean),
     });
     const ahead = job.open && panel(job, job.open);
     if (ahead) ui.arrive(ahead, { y: -6 });
@@ -119,7 +121,7 @@ export async function mount(el, { call, on, ui }) {
       all = await call('list');
     } catch (e) {
       days.clear();
-      return list.replaceChildren(ui.trouble({ what: 'I couldn’t read your history', means: 'Your files are untouched. The history is busy or can’t be read just now.', again: show, details: e.message }));
+      return list.replaceChildren(group('', ui.trouble({ what: 'I couldn’t read your history', means: 'Your files are untouched. The history is busy or can’t be read just now.', again: show, details: e.message })));
     }
     known = all.jobs;
     const { jobs } = all, want = plain(search.value).split(/\s+/).filter(Boolean);

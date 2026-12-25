@@ -144,7 +144,10 @@ option { background: var(--ink-2); color: var(--cream); }
 .tag { flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 99px; background: var(--fill-2); font-size: var(--t-1); font-weight: var(--w-2); line-height: 16px; white-space: nowrap; }
 .tag.good { color: var(--mint); background: color-mix(in srgb, var(--mint) 12%, transparent); }
 .tag.bad { color: var(--coral); background: color-mix(in srgb, var(--coral) 13%, transparent); }
-.tag:is(.good, .bad)::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.tag.signed { padding-left: 8px; }
+.tag.signed svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.tag.signed::before { display: none; }
+.tag:is(.good, .bad):not(.signed)::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 .empty { padding: 48px 24px; text-align: center; font-size: var(--t-3); line-height: 21px; color: var(--dust); text-wrap: balance; }
 .empty .mark { width: 56px; height: 56px; margin: 0 auto 16px; border-radius: var(--r-3); }
 .empty .mark svg { width: 27px; height: 27px; }
@@ -324,6 +327,31 @@ mark { padding: 0 2px; border-radius: 4px; background: color-mix(in srgb, var(--
 @keyframes fresh { 0%, 60% { outline-color: var(--bob); } }
 /* A row that has the keyboard, as one goes through a list with the arrows */
 [role='listitem']:focus-visible { outline-offset: 6px; border-radius: var(--r-1); }
+/* Things that are cards of their own, one below the other; the way back stands on the same ground */
+.ones > .card + .card { margin-top: 12px; }
+:is(.ones, .setups, .st-shelf) > .undone { padding: 0 20px; border-radius: var(--r-3); background: var(--tile); box-shadow: var(--tile-light); }
+.ones > .undone { margin-bottom: 12px; }
+.group.lent:not(:has(> .card > *)) { display: none; }
+/* A fault among rows: its edge is the one line of colour on the page */
+.notice { display: flex; align-items: flex-start; flex-wrap: wrap; gap: 10px 14px; margin-bottom: var(--gap-5); padding: 16px 20px 16px 18px; border-left: 2px solid var(--coral); border-radius: var(--r-1) var(--r-3) var(--r-3) var(--r-1); background: color-mix(in srgb, var(--coral) 7%, var(--tile)); font-size: var(--t-2); line-height: var(--lh); }
+.notice > svg { width: 22px; height: 22px; flex: none; fill: none; stroke: var(--coral); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.notice .grow { flex: 1 1 24ch; min-width: 0; }
+.notice b { font-size: var(--t-3); font-weight: var(--w-2); color: var(--cream); }
+.notice p { max-width: 62ch; color: var(--dust); text-wrap: pretty; }
+.notice .acts { align-self: center; margin-left: auto; }
+.letter { display: grid; place-items: center; width: 100%; height: 100%; border-radius: inherit; background: oklch(0.62 0.13 var(--hue) / 0.24); color: var(--cream); font-size: var(--t-3); font-weight: var(--w-3); }
+.kindof { display: grid; place-items: center; }
+.mark:has(.kind) { background: none; }
+.mark .kind { width: 28px; height: 28px; object-fit: contain; }
+.mark:has(> .ring) { background: none; }
+.ring { position: relative; display: grid; place-items: center; width: 40px; height: 40px; font-size: var(--t-1); font-weight: var(--w-2); font-variant-numeric: tabular-nums; color: var(--cream); }
+.ring::before { content: ''; position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(var(--area) calc(var(--part) * 1%), var(--fill-3) 0); mask: radial-gradient(closest-side, transparent calc(100% - 4px), #000 calc(100% - 3px)); }
+.ring.none { color: var(--dust); }
+@media (forced-colors: active) {
+  .notice { border: 1px solid CanvasText; border-left: 4px solid CanvasText; }
+  .letter { border: 1px solid CanvasText; }
+  .ring::before { forced-color-adjust: none; background: conic-gradient(Highlight calc(var(--part) * 1%), GrayText 0); }
+}
 .undone { display: flex; align-items: center; gap: 14px; min-height: 52px; font-size: var(--t-2); color: var(--dust); }
 .undone span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Bigger things to press, for those who asked for them */
@@ -416,6 +444,7 @@ img.su-prog { background: none; object-fit: contain; border-radius: 0; }
 .su-prog svg { width: 62%; height: 62%; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
 .su-about { display: flex; flex-direction: column; min-width: 0; padding: 20px 20px 18px 22px; }
 .su-about h2 { font-size: var(--t-4); font-weight: var(--w-2); letter-spacing: -0.018em; line-height: var(--lh-1); overflow-wrap: anywhere; }
+.su-more { grid-column: 1 / -1; padding: 0 20px 16px; border-top: 1px solid var(--line); }
 .su-about > .input { height: 34px; margin: -4px 0; max-width: 260px; font-size: var(--t-3); }
 .su-about > p { margin-top: 4px; font-size: var(--t-2); line-height: var(--lh); color: var(--dust); }
 .su-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 13px 0 16px; }

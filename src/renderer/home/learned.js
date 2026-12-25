@@ -34,7 +34,7 @@ export async function mount(el, { call, on, ui, go }) {
     ui.toast('Got it. I’ll do it that way next time.');
   }
 
-  const heading = h('h2', {}, 'Corrections'), sheet = h('div', { class: 'card' }), lessons = h('section', { class: 'group' }, heading, sheet), rest = h('div', {}), controls = h('div', {});
+  const heading = h('h2', {}, 'Corrections'), sheet = h('div', { class: 'card' }), lessons = h('section', { class: 'group' }, heading, sheet), controls = h('div', {});
 
   function editor(c) {
     const a = box('When you ask for', '', () => b.focus()), b = box('I should', '', () => save());
@@ -64,18 +64,29 @@ export async function mount(el, { call, on, ui, go }) {
     return r;
   }
 
-  const drop = (what, key) => keyed('Delete', button('Forget', () => attempt(() => call(what, key)), 'quiet'));
+  /** The other things he has learned: each group stands there for as long as something is in it, or the way back is. */
+  const others = [
+    ['ways', 'Quicker ways', 'dropWay', (w) => ({ mark: sign('bolt'), title: upper(w.ask), sub: `${w.steps === 1 ? 'One step' : `${w.steps} steps`} I know by heart${w.sure ? '' : ', still being tried out'} · learned ${day(w.at)}`.replace(/ · learned $/, '') })],
+    ['tricks', 'Tricks in your apps', 'dropTrick', (t) => ({ mark: sign('window'), title: `${upper(t.app)}: ${t.but}`, sub: `Instead of ${t.not}${t.sure ? '' : ', seen once so far'}` })],
+    ['words', 'Your words for things', 'dropWord', (w) => ({ mark: sign('text'), title: `“${w.words}”`, sub: `Means ${w.thing}` })],
+  ].map(([list, title, drop, shows]) => {
+    const card = h('div', { class: 'card' }), el = h('section', { class: 'group lent' }, h('h2', {}, title), card);
+    const line = (x) => {
+      const what = shows(x), r = row({ ...what, acts: [keyed('Delete', button('Forget', async () => {
+        const way = ui.undone(r, `Forgotten: ${what.title}`, () => attempt(() => call('undrop')));
+        if (!(await attempt(() => call(drop, x.key)))) way.replaceWith(r);
+      }, 'quiet'))] });
+      return r;
+    };
+    return { el, draw: () => ui.list(card, state[list], (x) => x.key, line) };
+  }), rest = h('div', {}, ...others.map((o) => o.el));
   function draw() {
     const { corrections, tricks, ways, words } = state, any = corrections.length + tricks.length + ways.length + words.length;
     heading.hidden = !corrections.length;
+    for (const o of others) o.draw();
     ui.list(sheet, corrections.map((c) => ({ ...c, edit: editing === c.id })), (c) => c.id, lesson, () => ui.empty('No corrections yet', 'When I get something wrong, say “no, the other one” or take the mouse. I do it your way from then on.', {
       ghost: [[sign('bulb'), 'Use the report in Clients'], [sign('bulb'), 'Keep it to three sentences']],
     }));
-    rest.replaceChildren(...[
-      ways.length && ui.group('Quicker ways', ...ways.map((w) => row({ mark: sign('bolt'), title: upper(w.ask), sub: `${w.steps === 1 ? 'One step' : `${w.steps} steps`} I know by heart${w.sure ? '' : ', still being tried out'} · learned ${day(w.at)}`.replace(/ · learned $/, ''), acts: [drop('dropWay', w.key)] }))),
-      tricks.length && ui.group('Tricks in your apps', ...tricks.map((t) => row({ mark: sign('window'), title: `${upper(t.app)}: ${t.but}`, sub: `Instead of ${t.not}${t.sure ? '' : ', seen once so far'}`, acts: [drop('dropTrick', t.key)] }))),
-      words.length && ui.group('Your words for things', ...words.map((w) => row({ mark: sign('text'), title: `“${w.words}”`, sub: `Means ${w.thing}`, acts: [drop('dropWord', w.key)] }))),
-    ].filter(Boolean));
     ask.disabled = said.disabled = addButton.disabled = !state.on;
     controls.replaceChildren(ui.group('Options',
       row({ mark: sign('bulb'), title: 'Learn from your corrections', sub: state.on ? 'When you put me right, I keep what to do instead.' : 'Switched off. I learn nothing new and use none of this.', acts: [ui.toggle(state.on, 'Learn from your corrections', (next) => call('switch', next))] }),

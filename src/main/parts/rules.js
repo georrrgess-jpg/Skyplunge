@@ -107,6 +107,7 @@ module.exports = (ctx) => {
     switch: ({ id, on } = {}) => void rules.switch(words(id, 40), on === true).catch(capital),
     test: (id) => void rules.test(words(id, 40)).catch(() => {}),
     remove: (id) => void rules.remove(words(id, 40)),
+    restore: () => rules.restore().then(() => undefined, capital),
     undo: (id) => rules.undo(words(id, 40)),
     retry: (id) => Promise.resolve(rules.retry(words(id, 40))).then(() => undefined),
     answer: ({ id, yes } = {}) => rules.answer(words(id, 40), yes === true).then(() => undefined),

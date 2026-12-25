@@ -307,7 +307,16 @@ module.exports = (ctx) => {
     return r;
   };
   const words = (r) => [r.spoken, plain(r.result)].filter(Boolean).join('\n\n');
+  let gone = null; // the result that was taken away last
   const handlers = {
+    /** It is there again, in its place. Its page was closed and stays so. */
+    restore: () => {
+      if (!gone) throw new Error('That can’t be brought back any more.');
+      saved.results = saved.results.toSpliced(gone.at, 0, gone.result).slice(0, KEPT);
+      gone = null;
+      save();
+      return view();
+    },
     state: () => (watch(), view()),
     start: async (text) => {
       const t = String(text || '').trim().slice(0, 2000);
@@ -347,6 +356,8 @@ module.exports = (ctx) => {
       return where;
     },
     remove: (id) => {
+      const at = saved.results.findIndex((r) => r.id === String(id));
+      if (at >= 0) gone = { at, result: saved.results[at] };
       saved.results = saved.results.filter((r) => r.id !== String(id));
       if (last?.id === String(id)) drop();
       ready.get(String(id))?.onClosed();
@@ -369,6 +380,7 @@ module.exports = (ctx) => {
       jobs.asides.filter((j) => j.work === work).forEach((j) => jobs.drop(j.id));
       drop();
       [...ready.values()].forEach((tab) => tab.onClosed());
+      gone = null;
       saved = { ...saved, results: [], accounts: [] };
       await save();
       await engine().clear();

@@ -293,6 +293,8 @@ module.exports = (ctx) => {
   };
   home.page('study', {
     view,
+    save: () => decks.save(),
+    room: () => void ctx.shell.openExternal('ms-settings:storagesense'),
     cards: (id) => one(id).cards.map(({ id: c, q, a, also, hint, topic, from, due }) => ({ id: c, q, a, also, hint, topic, from, due: due === null ? 'New' : due <= decks.today ? 'Today' : cap(dayText(due, decks.today).replace(/^on /, '')) })),
     async text({ text, name, into } = {}) {
       if (typeof text !== 'string' || !text.trim()) throw new Error('Paste some notes first.');

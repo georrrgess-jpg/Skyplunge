@@ -50,8 +50,7 @@ export async function mount(el, { call, on, ui, go: visit }) {
       body: [tinted('files', h('div', { class: 'card' }, h('ol', { class: 'steps-in' },
         h('li', {}, h('span', {}, 'Put a little credit on an OpenAI account', h('small', {}, 'The smallest amount goes a long way. A ChatGPT plan does not count here.')), out('Add credit', 'creditPage')),
         h('li', {}, h('span', {}, 'Make a key there and copy it', h('small', {}, 'OpenAI shows it only once.')), out('Get a key', 'keysPage')),
-        h('li', {}, h('form', { class: 'bar', onsubmit: check }, box, save))))), note,
-        h('p', { class: 'note after' }, h('button', { type: 'button', class: 'link easier', onclick: () => visit('settings', 's-easier') }, 'Make me easier to see, read or use'))],
+        h('li', {}, h('form', { class: 'bar', onsubmit: check }, box, save))))), note],
       next: 'Next', ready: () => s.hasKey, waits: 'First I need a key', first: known ? box : null, wants: () => box.focus(),
     };
   };
@@ -120,7 +119,7 @@ export async function mount(el, { call, on, ui, go: visit }) {
     at = i;
     step = STEPS[i]();
     // A new element each time, so that it comes in from the side it belongs to
-    const fresh = h('div', { class: 'stepIn' }, h('h1', { tabindex: '-1' }, step.title), h('p', {}, step.text), ...step.body, i ? null : easierHere(h, s));
+    const fresh = h('div', { class: 'stepIn' }, h('h1', { tabindex: '-1' }, step.title), h('p', {}, step.text), ...step.body);
     el.querySelector('.stepIn').replaceWith(fresh);
     [...way.children].forEach((x, n) => x.classList.toggle('on', n <= i));
     way.setAttribute('aria-label', `Step ${i + 1} of ${STEPS.length}`);
@@ -128,7 +127,7 @@ export async function mount(el, { call, on, ui, go: visit }) {
     onward();
     (step.first || fresh.firstChild).focus({ preventScroll: true });
   }
-  el.append(h('div', { class: 'welcome' }, h('div', { class: 'sky-line rim' }, h('i', { class: 'rays' }), canvas, h('i', { class: 'pool' })), h('div', { class: 'steps' }, h('div', {}, way, inner, h('div', { class: 'next' }, back, next)))));
+  el.append(h('div', { class: 'welcome' }, h('div', { class: 'sky-line rim' }, h('i', { class: 'rays' }), canvas, h('i', { class: 'pool' })), h('div', { class: 'steps' }, h('div', {}, way, easierHere(ui, s), inner, h('div', { class: 'next' }, back, next)))));
   s.canWake = await call('canWake').catch(() => false);
   go(0);
   const look = (e) => bob.lookAt((e.clientX - innerWidth * 0.21) / 420, (e.clientY - innerHeight / 2) / 320);

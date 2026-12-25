@@ -19,7 +19,7 @@ const SAMPLE = {
 };
 
 export async function mount(el, { call, on, ui }) {
-  const { h, icon, row, button, empty, toast } = ui, sign = (name) => icon(...ICONS[name]);
+  const { h, icon, row, button, empty, toast, keyed } = ui, sign = (name) => icon(...ICONS[name]);
   let v = await call('list'), opened = '', naming = '';
   const attempt = async (name, data) => {
     try {
@@ -73,20 +73,22 @@ export async function mount(el, { call, on, ui }) {
     const sub = [things(s.items.length, 'window'), tabs > 0 && things(tabs, 'page'), s.screens.length > 1 && `${s.screens.length} screens`, s.used ? `opened ${day(s.used)}` : `saved ${day(s.changed)}`].filter(Boolean).join(' · ');
     const seen = new Map(s.items.map((i) => [i.file || i.name, i])), chips = [...seen].slice(0, 5).map(([text, it]) => h('span', { class: 'su-chip' }, badge(it), h('span', {}, text)));
     if (seen.size > 5) chips.push(h('span', { class: 'su-chip more' }, `+${seen.size - 5}`));
-    const update = button('Update', async () => {
-      update.disabled = true;
-      const done = await attempt('update', s.id);
-      update.disabled = false;
-      if (done) toast(done.text);
-    });
-    update.title = 'Take what is open now instead';
-    const inside = h('button', { class: 'btn quiet', 'aria-expanded': String(open), onclick: () => ((opened = open ? '' : s.id), draw()) }, open ? 'Done' : 'Edit');
-    const bin = h('button', { class: 'icon-btn', title: 'Delete', 'aria-label': `Delete ${s.name}`, onclick: async () => (await attempt('remove', s.id)) && toast(`${s.name} is deleted.`, ['Undo', () => attempt('restore', s.id)]) }, sign('bin'));
-    return h('article', { class: 'setup', id: `setup-${s.id}` },
+    const inside = keyed('Enter F2', h('button', { class: 'btn quiet', 'aria-expanded': String(open), onclick: () => ((opened = naming = open ? '' : s.id), draw()) }, open ? 'Done' : 'Edit'));
+    const swap = button('Replace with what is open now', async () => {
+      const done = await ui.busy(swap, () => attempt('update', s.id));
+      if (done) toast(done.text, ['Undo', () => attempt('restore', s.id)]);
+    }, 'quiet');
+    const bin = keyed('Delete', button('Delete', async () => {
+      opened = naming = '';
+      const way = ui.undone(el, `Deleted: ${s.name}`, () => attempt('restore', s.id));
+      if (!(await attempt('remove', s.id))) way.replaceWith(el);
+    }, 'quiet'));
+    const el = h('article', { class: 'setup', id: `setup-${s.id}` },
       h('button', { class: 'su-stage', title: `Open ${s.name}`, 'aria-label': `Open ${s.name}`, onclick: () => attempt('open', s.id) }, miniature(s)),
       h('div', { class: 'su-about' }, title(s), h('p', {}, sub), h('div', { class: 'su-chips' }, ...chips),
-        ui.acts({ away: bin, quiet: [button('Rename', () => ((naming = s.id), draw()), 'quiet'), inside], other: [update, button('Open', () => attempt('open', s.id))] })),
-      open && details(s));
+        ui.acts({ quiet: inside, other: button('Open', () => attempt('open', s.id)) })),
+      open && h('div', { class: 'su-more' }, details(s), ui.acts({ away: bin, other: swap })));
+    return el;
   }
 
   const list = h('div', { class: 'setups' });
@@ -94,7 +96,7 @@ export async function mount(el, { call, on, ui }) {
     if (naming && list.querySelector('h3 + *, .su-about > .input') && document.activeElement?.matches('.su-about > .input')) return; // they are typing its new name
     about.textContent = v.open ? `${things(v.open, 'window')}, with ${v.open === 1 ? 'its place' : 'their places'}, files and pages` : 'Nothing is open just now';
     const none = !v.setups.length && h('div', { class: 'card first' }, h('div', { class: 'su-stage' }, miniature(SAMPLE, { wide: 420, high: 150 })), empty('One word, and everything is where it was', 'Open what you need for school, work or a hobby and arrange it. Then say “save this as my school setup”. From then on “open my school setup” brings it all back.'));
-    list.replaceChildren(...[none, ...v.setups.map(card)].filter(Boolean));
+    ui.list(list, v.setups.map((s) => ({ ...s, open: opened === s.id, naming: naming === s.id })), (s) => s.id, card, () => none || '');
   }
   const tips = h('section', { class: 'group' }, h('h2', {}, 'What you can say'), h('div', { class: 'card' },
     row({ mark: sign('sound'), title: '“Set up for work”', sub: 'Opens it. What is open already is only moved. “Undo that” puts the windows back.' }),

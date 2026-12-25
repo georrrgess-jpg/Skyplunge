@@ -108,7 +108,18 @@ class Rules extends EventEmitter {
   remove(id) {
     for (const r of this.store.runs) if (r.rule === id && OPEN.has(r.state)) Object.assign(r, { state: 'failed', why: 'the rule was deleted' });
     this.tests.delete(id);
-    return this.store.remove(id);
+    const at = this.store.rules.findIndex((r) => r.id === id), rule = this.store.remove(id);
+    if (rule) this.gone = { rule, at };
+    return rule;
+  }
+  /** The rule that was deleted last is there again, where it was. What it watches begins anew: nothing that came meanwhile is touched. */
+  async restore() {
+    const { rule, at } = this.gone || {};
+    this.gone = null;
+    if (!rule) throw new Error('That can’t be brought back any more.');
+    this.store.back({ ...rule, on: false }, at);
+    if (rule.on) await this.switch(rule.id, true);
+    return rule;
   }
 
   /** Another name, folder or template. It is tried out again, and stays off until they have seen that. */
