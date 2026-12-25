@@ -24,12 +24,14 @@ test('a part that fails says so, and he does it the long way instead', async (t)
   r.talk.use({ order: 1, match: (s) => (/^first/.test(s) ? { run: async () => { throw new Error('broken'); } } : /^second/.test(s) ? { run: () => { throw new Error('broken'); } } : /^third/.test(s) ? { run: () => ({ answer: 'Here.' }) } : null) });
   await r.talk.start();
   for (const s of ['first thing', 'second thing']) {
-    r.captions.length = 0;
+    r.captions.length = r.requests.length = 0;
     r.script.push('done Here it is.');
     await r.talk.submit(s);
+    for (let i = 0; i < 200 && !r.captions.includes('Here it is.'); i++) await sleep(10);
     assert.match(r.captions.join('|'), /My quick way of doing that failed, so I’m doing it step by step\./, s);
-    assert.match(r.lastText(), new RegExp(s), s);
-    assert.match(r.lastText(), /quick way of doing this failed/, s);
+    const asked = JSON.stringify(r.requests);
+    assert.match(asked, new RegExp(s), s);
+    assert.match(asked, /quick way of doing this failed/, s);
   }
   await r.talk.submit('third thing');
   assert.equal(r.captions.at(-1), 'Here.', 'one that answers at once is fine');
