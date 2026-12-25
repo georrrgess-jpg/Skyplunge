@@ -6,8 +6,9 @@ const later = (make) => {
 };
 
 /**
- * What is made of some words is the same each time, and with one sentence every part of him asks for it anew: kept for the
- * last ones. @param find (text) => a string  @param most so many are kept, and none that is long, so that they weigh nothing
+ * What is made of some words is the same each time, and with one sentence every part of him asks for it anew: so it is kept.
+ * Once there are too many, all are forgotten and it begins again, so that they weigh little; a long text is never kept.
+ * @param find (text) => a string that hangs on nothing but the text  @param most so many are kept
  */
 const remembered = (find, most = 1000) => {
   const known = new Map();

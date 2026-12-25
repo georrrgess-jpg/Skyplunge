@@ -521,7 +521,7 @@ test('what is made of the same words is worked out once, and does not pile up', 
   let made = 0;
   const low = remembered((t) => (made++, t.toLowerCase()), 3);
   assert.deepEqual([low('Open Word'), low('Open Word'), made], ['open word', 'open word', 1]);
-  for (const t of ['A', 'B', 'C', 'D']) low(t); // more than are kept: the oldest are forgotten
+  for (const t of ['A', 'B', 'C', 'D']) low(t); // more than are kept: all are forgotten, and it begins again
   assert.deepEqual([low('Open Word'), made], ['open word', 6]);
   const long = 'A letter '.repeat(100);
   assert.equal(low(long), low(long));
