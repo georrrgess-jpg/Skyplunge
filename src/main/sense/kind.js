@@ -87,9 +87,9 @@ const NUM = `(?:${NUMBER}|an?)`;
 const halves = (s) => s.replace(/(\w)-(?=(?:minute|second|hour|min|sec|hr)s?\b)/gi, '$1 ').replace(/\b(\d+) ?(m|min|h|hr|s|sec)\b(?!')/gi, (_, n, u) => `${n} ${{ m: 'minutes', min: 'minutes', h: 'hours', hr: 'hours', s: 'seconds', sec: 'seconds' }[u.toLowerCase()]}`)
   .replace(/\b(?:an? |one )?hour and a half\b/gi, '90 minutes').replace(/\b(\d+(?:\.\d+)?|one|two|three|four|five) (?:and a half|1\/2) (minutes?|hours?)\b/gi, (_, n, u) => `${(toNumber(n) || 0) + 0.5} ${/s$/i.test(u) ? u : `${u}s`}`)
   .replace(/\b(?:a )?half (?:a minute|minute)\b/gi, '30 seconds').replace(/\bfor (\d{1,2}):([0-5]\d)\b(?! ?[ap]\.?m)/gi, (_, m, s) => `for ${Number(m) * 60 + Number(s)} seconds`).replace(/\b(minutes?|hours?) and a half\b/gi, (_, u) => (/^h/i.test(u) ? 'hours 30 minutes' : 'minutes 30 seconds'));
-const spans = (s) => {
-  const out = [];
-  for (let rest = s, got; (got = spanIn(rest)) && got.ms; rest = rest.replace(got.said, ' ')) out.push(got);
+const spans = (text) => {
+  const low = (x) => x.toLowerCase().replace(/\s+/g, ' '), s = low(text), out = []; // as spanIn reads it, or what it found is not there to be taken out, and this never ends
+  for (let rest = s, got; (got = spanIn(rest)) && got.ms; rest = low(rest.replace(got.said, ' '))) out.push(got);
   return out.sort((a, b) => s.indexOf(a.said) - s.indexOf(b.said));
 };
 const fits = (ms) => ms >= 1000 && ms <= DAY;
