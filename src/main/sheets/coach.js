@@ -162,8 +162,18 @@ class Coach extends EventEmitter {
     return [lines, q.because, q.mistake && `A common mistake: ${q.mistake}`, q.unsure && 'I could not check this one, so compare it with your class.'].filter(Boolean).join('\n\n');
   }
 
+  /** The whole of it, when they ask for it in so many words. */
+  reveal(id) {
+    const q = this.one(id), w = this.work(q);
+    this.touch();
+    if (this.quiet()) return this.hush(q);
+    w.seen = true;
+    w.steps = q.steps.length + 1;
+    return this.say(q, 'why', this.solution(q), { title: 'The answer' });
+  }
+
   // --- looking at what they did ---------------------------------------------------------------------
-  /** Looks at one answer. @param tryout an answer they only said, not written */
+  /** Looks at one answer, here if that can be told here. */
   async check(id) {
     const q = this.one(id), w = this.work(q);
     this.touch();

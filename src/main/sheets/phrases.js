@@ -119,7 +119,7 @@ function understand(said) {
   const into = INTO.exec(t), some = SOME.exec(t), made = !into && !some && (MAKE.exec(t) || BARE.exec(t)), practise = PRACTISE.exec(t);
   if (into || some || made || practise) {
     const [rest, before, what] = into ? [into[3], '', into[2]] : some ? [some[3] || '', '', some[2]] : made ? [made[3] || '', made[1], made[2]] : [practise[1], '', 'practice'];
-    if (OTHER.test(t) || /\b(?:list|plan|copy|note|photo|picture|folder|file) of$/i.test((made && made[1] || '').trim()) || (some && /^questions?$/i.test(some[2]) && !some[3])) return null;
+    if (OTHER.test(t) || (/^(?:some )?practi[cs]e$|^exercises$/i.test(what.trim()) && !practise && !into && (!/^(?:give me|i (?:need|want|could use)|let me have|make me|create me)\b/i.test(t) || /^(?:with|at|for (?:the )?(?:team|band|choir))\b/i.test(rest))) || /\b(?:list|plan|copy|note|photo|picture|folder|file) of$/i.test((made && made[1] || '').trim()) || (some && /^questions?$/i.test(some[2]) && !some[3])) return null;
     const w = wants(rest, before), about = into ? into[1].trim() : w.about.replace(/^(?:sheet|paper)s?\b/i, '').trim(), subject = /\b(homework|math|maths|physics|chemistry|grammar|vocab(?:ulary)?|spelling|algebra|geometry|reading|word)\b/i.exec(what)?.[1];
     const count = some ? COUNTS[some[1].toLowerCase()] ?? Number(some[1]) : w.count, weak = WEAK.exec(about);
     const how = { act: 'make', kind: kindOf(what), level: w.level || (HARD.test(what) ? 'hard' : EASY.test(what) ? 'easy' : ''), count: count || 0, minutes: w.minutes || 0, age: w.age || '', key: !!w.key, only: /multiple[- ]choice/i.test(t) ? 'choice' : /true or false/i.test(t) ? 'true' : /fill in the blank|gap[- ]fill/i.test(t) ? 'gaps' : '' };

@@ -95,6 +95,7 @@ async function everyone(t, options) {
   add('rewind');
   add('rules');
   add('sense');
+  add('sheets');
   add('shelf');
   add('signals');
   add('skills');
