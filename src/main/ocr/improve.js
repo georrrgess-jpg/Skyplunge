@@ -245,6 +245,19 @@ function back(lines, { w, h }, { scale, turn, ox, oy }) {
   }));
 }
 
+/**
+ * The letters where they stand once the picture is turned straight about its middle. The reader of Windows sets a crooked page
+ * straight by itself, and its words lie where they are then, not where they lie on the picture.
+ * @param angle how crooked the reader found it, in degrees
+ */
+function upright({ letters, high }, { w, h }, angle) {
+  const a = (-angle * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
+  return { high, letters: letters.map((p) => {
+    const x = p.x + p.w / 2 - w / 2, y = p.y + p.h / 2 - h / 2;
+    return { ...p, x: x * c - y * s + w / 2 - p.w / 2, y: x * s + y * c + h / 2 - p.h / 2 };
+  }) };
+}
+
 /** The letters that no word lies on, as a share of all. */
 function missed({ letters, high }, lines) {
   const tall = Math.max(8, high), cells = new Set(), at = (v) => Math.floor(v / tall), key = (x, y) => at(y) * 100003 + at(x);
@@ -283,4 +296,4 @@ function solid({ letters, high }, lines) {
   return lines.map((l) => l.filter(real)).filter((l) => l.length);
 }
 
-module.exports = { look, mend, back, missed, clipped, solid, sizeFor, pieces };
+module.exports = { look, mend, back, upright, missed, clipped, solid, sizeFor, pieces };

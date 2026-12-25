@@ -87,7 +87,7 @@ module.exports = async ({ app, socket, talk, wake, parts, input, settings, windo
   const { reader, background } = parts.ocr;
   const read = async (what) => {
     const t = Date.now(), r = await reader.read(what);
-    return { ...layout(r), lang: r.lang, pages: r.pages, angle: r.angle, ms: Date.now() - t };
+    return { ...layout(r), lang: r.lang, pages: r.pages, angle: r.angle, reason: r.reason, ms: Date.now() - t };
   };
   try {
     settings.set({ onboarded: true });
@@ -126,7 +126,7 @@ module.exports = async ({ app, socket, talk, wake, parts, input, settings, windo
     r = await read({ data: lease });
     check('...from memory as well, and quickly now that it is warm', whole.test(r.text) && r.ms < 4000, `${r.ms} ms: ${short(r.text)}`);
     r = await read({ data: await draw({ ...LEASE, tilt: 4 }) });
-    check('reads a crooked page', /small dog or two cats/.test(r.text) && /Quiet hours/.test(r.text), `${r.angle}°: ${short(r.text)}`);
+    check('reads a crooked page', /small dog or two cats/.test(r.text) && /Quiet hours/.test(r.text), `${r.angle}°, ${r.reason || 'read once'}: ${short(r.text)}`);
     r = await read({ data: await draw({ ...LEASE, side: true }) });
     check('reads a page that lies on its side', /small dog or two cats/.test(r.text), `${r.ms} ms: ${short(r.text)}`);
     r = await read({ data: await draw(COLUMNS) });

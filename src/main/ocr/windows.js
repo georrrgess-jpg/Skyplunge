@@ -131,7 +131,10 @@ function Look($stream, $rect, $tag, $turn) {
     $bmp = Await ($dec.GetSoftwareBitmapAsync([Windows.Graphics.Imaging.BitmapPixelFormat]::Bgra8, [Windows.Graphics.Imaging.BitmapAlphaMode]::Premultiplied, $t, [Windows.Graphics.Imaging.ExifOrientationMode]::RespectExifOrientation, [Windows.Graphics.Imaging.ColorManagementMode]::DoNotColorManage)) ([Windows.Graphics.Imaging.SoftwareBitmap])
     $r = Await ((Engine $tag).RecognizeAsync($bmp)) ([Windows.Media.Ocr.OcrResult])
     $bmp.Dispose()
-    if ($r.TextAngle) { $angle = [double]$r.TextAngle }
+    # The reader sets a crooked picture straight by itself, and its places are those of the straight one. Bob knows how far it
+    # was turned; strips are turned each about its own middle, so their words are laid back onto the picture here.
+    $back = 0.0
+    if ($r.TextAngle) { if ($strips -gt 1) { $back = [double]$r.TextAngle * [Math]::PI / 180 } else { $angle = [double]$r.TextAngle } }
     foreach ($line in $r.Lines) {
       $words = @($line.Words)
       if (!$words.Count) { continue }
@@ -140,8 +143,12 @@ function Look($stream, $rect, $tag, $turn) {
       if (($i -gt 0 -and $mid -lt $over / 2) -or ($i -lt $strips - 1 -and $mid -ge $most - $over / 2)) { continue }
       $lines.Add('L')
       foreach ($v in $words) {
-        $q = $v.BoundingRect
-        $lines.Add(('W', [int][Math]::Round($q.X / $s + $x), [int][Math]::Round(($q.Y + $top) / $s + $y), [int][Math]::Ceiling($q.Width / $s), [int][Math]::Ceiling($q.Height / $s), (Clean $v.Text)) -join $tab)
+        $q = $v.BoundingRect; $qx = [double]$q.X; $qy = [double]$q.Y
+        if ($back) {
+          $mx = $qx + ($q.Width - $b.Width) / 2; $my = $qy + ($q.Height - $b.Height) / 2
+          $qx += $mx * ([Math]::Cos($back) - 1) - $my * [Math]::Sin($back); $qy += $mx * [Math]::Sin($back) + $my * ([Math]::Cos($back) - 1)
+        }
+        $lines.Add(('W', [int][Math]::Round($qx / $s + $x), [int][Math]::Round(($qy + $top) / $s + $y), [int][Math]::Ceiling($q.Width / $s), [int][Math]::Ceiling($q.Height / $s), (Clean $v.Text)) -join $tab)
       }
     }
   }

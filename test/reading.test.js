@@ -13,7 +13,7 @@ const { page, reader } = require('./pretend-scan');
 const { layout } = require('../src/main/ocr/layout');
 const { mend: put } = require('../src/main/ocr/mend');
 const { decode, encode, fromRaw } = require('../src/main/ocr/pixels');
-const { look, mend, back, missed, clipped, solid } = require('../src/main/ocr/improve');
+const { look, mend, back, upright, missed, clipped, solid } = require('../src/main/ocr/improve');
 const careful = require('../src/main/ocr/careful');
 const { find, table, nth, html } = require('../src/main/ocr/find');
 const { part } = require('../src/main/ocr/phrases');
@@ -54,13 +54,13 @@ test('mix-ups are put right where the context proves it, and only there', () => 
 });
 
 // --- pictures. Pretended letters are enough to see what becomes of them: dark blocks of the size and rhythm of a text.
-function sheet({ w = 900, h = 300, size = 16, paper = 250, ink = 30, tilt = 0, shade = () => 1, rows = 6, noise = 0 }) {
+function sheet({ w = 900, h = 300, size = 16, paper = 250, ink = 30, tilt = 0, shade = () => 1, rows = 6, noise = 0, left = 60, top = 40 }) {
   const gray = new Uint8Array(w * h), a = (tilt * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a), step = size * 2;
   let n = 11;
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
-      const u = (x - w / 2) * c + (y - h / 2) * s + w / 2 - 60, v = -(x - w / 2) * s + (y - h / 2) * c + h / 2 - 40, row = Math.floor(v / step), k = Math.floor(u / size);
-      const on = v >= 0 && row < rows && v % step < size && u >= 0 && u < w - 120 && u % size < size * 0.65 && (k * 7 + row * 3) % 6 && (v % step < size * 0.25 || u % size < size * 0.25);
+      const u = (x - w / 2) * c + (y - h / 2) * s + w / 2 - left, v = -(x - w / 2) * s + (y - h / 2) * c + h / 2 - top, row = Math.floor(v / step), k = Math.floor(u / size);
+      const on = v >= 0 && row < rows && v % step < size && u >= 0 && u < w - 2 * left && u % size < size * 0.65 && (k * 7 + row * 3) % 6 && (v % step < size * 0.25 || u % size < size * 0.25);
       n = (n * 48271) % 2147483647;
       gray[y * w + x] = Math.max(0, Math.min(255, (on ? ink : paper) * shade(x / w, y / h) + (noise ? (n % (2 * noise)) - noise : 0)));
     }
@@ -144,6 +144,43 @@ test('only a hard picture is read twice, the better reading counts, and what the
   assert.deepEqual([first.x, first.y, first.w].map(Math.round), [620, 172, 160]);
 });
 
+test('a crooked page that the reader has set straight by itself is read once, and what a second reading adds is not said twice', async () => {
+  const text = 'the water in the house is switched off on friday between nine and eleven because the old pipe in the cellar gets replaced please fill while bottles stand evening before keep them closed until somebody rings again then open every door slowly'.split(' ');
+  // The words of the straight page, each over four letters of it, and the same where they lie on a crooked one.
+  const of = { w: 1000, h: 700, rows: 9, left: 120, top: 200 }, { letters } = look(sheet(of)), rows = [];
+  for (const p of [...letters].sort((a, b) => a.y - b.y || a.x - b.x)) (rows.find((r) => Math.abs(r[0].y - p.y) < 10) || rows[rows.push([]) - 1]).push(p);
+  let n = 0;
+  const straight = rows.map((r) => Array.from({ length: Math.ceil(r.length / 4) }, (_, i) => r.slice(i * 4, i * 4 + 4)).map((four) => {
+    const x = Math.min(...four.map((p) => p.x)), y = Math.min(...four.map((p) => p.y));
+    return { x, y, w: Math.max(...four.map((p) => p.x + p.w)) - x, h: 16, text: text[n++ % text.length] };
+  }));
+  const turned = (lines, deg, w = 1000, h = 700, k = 1) => lines.map((l) => l.map((b) => {
+    const a = (deg * Math.PI) / 180, x = (b.x + b.w / 2 - 500) * k, y = (b.y + b.h / 2 - 350) * k;
+    return { ...b, w: b.w * k, h: b.h * k, x: x * Math.cos(a) - y * Math.sin(a) + w / 2 - (b.w * k) / 2, y: x * Math.sin(a) + y * Math.cos(a) + h / 2 - (b.h * k) / 2 };
+  }));
+  const words = (lines) => layout({ w: 1000, h: 700, lang: 'en-US', lines }).text.replace(/\s+/g, ' '), whole = words(straight);
+  for (const tilt of [-9, 5, 13]) {
+    const png = encode(sheet({ ...of, tilt }));
+    let asked = 0;
+    // What it says about the picture that was made easier: all of it, straight, however large that one is.
+    const again = async (bytes) => {
+      const { w, h } = decode(bytes), a = (Math.abs(tilt) * Math.PI) / 180;
+      return asked++, { w, h, angle: 0, lines: turned(straight, 0, w, h, w / (1000 * Math.cos(a) + 700 * Math.sin(a))) };
+    };
+    const first = (lines, angle) => ({ first: Promise.resolve({ w: 1000, h: 700, pages: 1, lang: 'en-US', angle, lines }) });
+    let r = await careful.read(png, again, first(straight, tilt));
+    assert.deepEqual([asked, r.reason, r.missed < 0.05, words(r.lines)], [0, undefined, true, whole], `${tilt} degrees: Windows had it straight`);
+    r = await careful.read(png, again, first(turned(straight, tilt), 0));
+    assert.deepEqual([asked, r.reason, words(r.lines)], [1, 'crooked', whole], `${tilt} degrees: it lay as it was`);
+    // The ends of some lines were lost. They come from the second reading, and nothing else does.
+    r = await careful.read(png, again, first(straight.map((l, i) => (i % 2 ? l.slice(0, 5) : l)), tilt));
+    assert.deepEqual([asked, r.reason, words(r.lines)], [2, 'missing', whole], `${tilt} degrees: some of it was lost`);
+  }
+  const { together } = careful, plain = { lines: straight }, off = { lines: turned(straight, 0, 1000, 740) };
+  assert.equal(words(together(plain, off, 'missing').lines), whole, 'two readings that do not lie on each other are not mixed');
+  assert.ok(upright({ high: 16, letters }, { w: 1000, h: 700 }, 5).letters.every((p, i) => p.w === letters[i].w));
+});
+
 test('a page of a PDF is fetched from the helper when it was hard to read', async (t) => {
   const pic = sheet({ shade: (x) => 1 - 0.8 * x }), asked = [];
   const words = (list) => ['L', ...list.map((w, i) => `W\t${60 + i * 90}\t40\t80\t20\t${w}`)];
@@ -224,6 +261,13 @@ test('the table, the number and the paragraph are answered without a model, and 
     talk.request++;
     return (await skill.match(text, { spoken: true })?.run()) ?? null;
   };
+  // A table is a moment on its way to the clipboard, and "Copied" is not said before it is there.
+  let there = 0;
+  skill.copy = () => new Promise((ok) => setTimeout(() => ok(there++), 40));
+  for (const [i, text] of ['copy the table from this screenshot', 'copy the text from this screenshot', 'copy the table'].entries()) assert.deepEqual([/^Copied/.test((await say(text)).answer), there], [true, i + 1], text);
+  skill.copy = async () => { throw new Error('held'); };
+  assert.match((await say('copy the table from this screenshot')).answer, /^I couldn’t copy that\./);
+  skill.copy = (...a) => copies.push(a);
   assert.match((await say('copy the table from this screenshot')).answer, /^Copied the table, 5 rows and 4 columns\.$/);
   assert.equal(copies[0][0].split('\n')[1], 'A-101\tHinge, brass\t4\t$12.00');
   assert.match(copies[0][1], /^<table[^>]*><tr><td>No\.<\/td><td>Part<\/td>/);

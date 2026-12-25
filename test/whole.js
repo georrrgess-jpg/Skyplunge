@@ -44,7 +44,7 @@ async function whole(t, options) {
       return win;
     },
     parts: {}, ClipboardItem: class {}, clipboard: { read: async () => [], write: async () => {}, writeText: async () => {} },
-    clip: { isSecret: async () => false, keep() {}, pasted() {}, lend: async () => {}, giveBack: async () => {} },
+    clip: { isSecret: async () => false, keep() {}, leave: async () => {}, pasted() {}, lend: async () => {}, giveBack: async () => {} },
     send: (w, channel, data) => {
       sent.push({ to: w === 'island' ? 'island' : 'panel', channel, data: structuredClone(data) });
       // The pages answer at once: the board with a picture, the easel that it cannot paint here.

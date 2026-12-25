@@ -137,16 +137,19 @@ async function office() {
     });
     await check('Excel: a table on an empty sheet looks finished, a chart has its place and its title, and a broken cell elsewhere is told', async () => {
       await excel.eval("(app.open([], 'New.xlsx'), 1)");
-      const r = await helper.ask({ app: 'excel', do: 'write', args: { at: 'A1', rows: [['City', 'Sales'], ['Oslo', '1200'], ['Rome', '800'], ['Total', '=SUM(B2:B3)'], ['Share', '=B2/B3']] } });
-      assert.equal(r.neat, true);
-      assert.deepEqual(await excel.eval("[app.books[0].front.look('A1').ink.Bold, app.books[0].front.look('B2').NumberFormat]"), [true, '#,##0']);
-      for (let i = 0; i < 2; i++) await helper.ask({ app: 'excel', do: 'chart', args: { at: 'A1:B3' } });
-      const spots = await excel.eval('app.books[0].front.charts.map((c) => [c.Top, c.Height, c.Chart.ChartTitle.Text])');
-      assert.ok(spots[1][0] >= spots[0][0] + spots[0][1], JSON.stringify(spots));
-      assert.equal(spots[0][2], 'Sales by City');
-      const w = await helper.ask({ app: 'excel', do: 'write', args: { at: 'B3', rows: [['0']] } });
-      assert.match(String(w.broke), /B5 \(#DIV\/0!\)/);
-      await excel.eval('(app.books.splice(0, 2), 1)');
+      try {
+        const r = await helper.ask({ app: 'excel', do: 'write', args: { at: 'A1', rows: [['City', 'Sales'], ['Oslo', '1200'], ['Rome', '800'], ['Total', '=SUM(B2:B3)'], ['Share', '=B2/B3']] } });
+        assert.equal(r.neat, true);
+        assert.deepEqual(await excel.eval("[app.books[0].front.look('A1').ink.Bold, app.books[0].front.look('B2').NumberFormat]"), [true, '#,##0.00']); // B5 comes to 1.5, which would be a 2 without its decimals
+        for (let i = 0; i < 2; i++) await helper.ask({ app: 'excel', do: 'chart', args: { at: 'A1:B3' } });
+        const spots = await excel.eval('app.books[0].front.charts.map((c) => [c.Top, c.Height, c.Chart.ChartTitle.Text])');
+        assert.ok(spots[1][0] >= spots[0][0] + spots[0][1], JSON.stringify(spots));
+        assert.equal(spots[0][2], 'Sales by City');
+        const w = await helper.ask({ app: 'excel', do: 'write', args: { at: 'B3', rows: [['0']] } });
+        assert.match(String(w.broke), /B5 \(#DIV\/0!\)/);
+      } finally {
+        await excel.eval('(app.books.splice(0, 2), 1)'); // the checks below want the first sheet, whatever became of this one
+      }
     });
     await check('PowerPoint and Outlook: a front page, and a draft with the signature that says what is missing', async () => {
       await slides.eval("(app.open('Deck.pptx'), 1)");

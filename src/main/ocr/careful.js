@@ -60,7 +60,7 @@ function why(seen, read, gone, cut = []) {
   if (!seen || !seen.letters) return '';
   const { high, contrast, tilt } = seen;
   if ((gone > 0.1 && seen.letters * gone > 8) || cut.length) return 'missing';
-  if (Math.abs(tilt) >= 1.5) return 'crooked';
+  if (Math.abs(tilt - (read.angle || 0)) >= 1.5) return 'crooked'; // the reader has not set it straight by itself
   if (contrast < 70) return 'faint';
   if (high <= 7 && seen.w * seen.h < 1.2e6) return 'small';
   return seen.letters > 8 && sense(read.lines).doubt ? 'doubtful' : '';
@@ -69,9 +69,19 @@ function why(seen, read, gone, cut = []) {
 const over = (a, b) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
 const bare = (t) => t.normalize('NFKC').replace(/[^\p{L}\p{N}]/gu, '');
 
+/** Whether two readings do not lie on each other: the words that both have stand in different places. Mixed, they would say things twice. */
+function astray(plain, again) {
+  const where = new Map();
+  for (const w of again.lines.flat()) where.set(bare(w.text), [...(where.get(bare(w.text)) || []), w]);
+  const both = plain.lines.flat().filter((w) => bare(w.text).length > 3 && where.has(bare(w.text)));
+  return both.length > 3 && both.filter((w) => where.get(bare(w.text)).some((o) => over(w, o))).length < both.length * 0.7;
+}
+
 /** One reading out of two of the same picture. */
 function together(plain, again, reason) {
-  const a = sense(plain.lines), b = sense(again.lines), mended = b.score > a.score * (reason === 'crooked' ? 0.96 : reason === 'small' ? 1 : 0.985); // in doubt the one that was made easier
+  const a = sense(plain.lines), b = sense(again.lines);
+  if (astray(plain, again)) return b.score > a.score * 1.2 ? { lines: again.lines, mended: true } : { lines: plain.lines, mended: false };
+  const mended = b.score > a.score * (reason === 'crooked' ? 0.96 : reason === 'small' ? 1 : 0.985); // in doubt the one that was made easier
   const [best, other] = mended ? [again, plain] : [plain, again], rest = other.lines.flat();
   const lines = best.lines.map((l) => l.map((w) => {
     const there = rest.filter((o) => over(w, o) > 0.45 * Math.min(w.w * w.h, o.w * o.h));
@@ -104,10 +114,10 @@ async function read(bytes, ask, { first = ask(bytes), raw = null, rect = null, v
   try {
     first.catch(() => {}); // it is waited for below
     const own = Uint8Array.from(bytes), seen = await before.then(() => desk.ask({ what: 'look', bytes: own, raw, rect }, [own.buffer])), was = await first;
-    const { k } = view, plain = { ...was, lines: was.lines.map((l) => l.map((b) => ({ ...b, x: (b.x - view.x) * k, y: (b.y - view.y) * k, w: b.w * k, h: b.h * k }))) };
+    const { k } = view, angle = was.angle || 0, plain = { ...was, lines: was.lines.map((l) => l.map((b) => ({ ...b, x: (b.x - view.x) * k, y: (b.y - view.y) * k, w: b.w * k, h: b.h * k }))) };
     // What is missing, as a share of all, and which numbers have lost a figure.
     const lacks = async (lines) => {
-      const { gone = 0, cut = [] } = (seen && !was.turned && (await desk.ask({ what: 'missed', lines }))) || {};
+      const { gone = 0, cut = [] } = (seen && !was.turned && (await desk.ask({ what: 'missed', lines, angle }))) || {};
       for (const [i, j] of cut) lines[i][j].cut = true;
       return { gone, cut };
     };
@@ -118,13 +128,15 @@ async function read(bytes, ask, { first = ask(bytes), raw = null, rect = null, v
       for (const [i, j] of cut) was.lines[i][j].unsure = true;
       return { ...was, missed: gone, reason };
     }
-    const real = async (lines) => (await desk.ask({ what: 'solid', lines })) || lines;
+    const real = async (lines) => (await desk.ask({ what: 'solid', lines, angle })) || lines;
     const fresh = async (lines) => {
       const mine = await real(lines);
       await lacks(mine);
       return mine;
     };
-    const both = together({ lines: await real(plain.lines) }, { lines: await fresh(back(again.lines, seen, better)) }, reason);
+    // Both readings have to lie as the first one does: turned straight by the reader, or crooked as the picture is.
+    const turn = better.turn + (((again.angle || 0) - angle) * Math.PI) / 180;
+    const both = together({ lines: await real(plain.lines) }, { lines: await fresh(back(again.lines, seen, { ...better, turn })) }, reason);
     return { ...was, reason, mended: both.mended, missed: (await lacks(both.lines)).gone, lines: both.lines.map((l) => l.map(({ cut: lost, ...b }) => ({ ...b, ...(lost ? { unsure: true } : {}), x: b.x / k + view.x, y: b.y / k + view.y, w: b.w / k, h: b.h / k }))) };
   } finally {
     desk.ask({ what: 'done' }).catch(() => {});

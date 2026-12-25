@@ -139,6 +139,14 @@ class Clip {
     return '';
   }
 
+  /** What the user has asked to have on the clipboard: it stays there, and this only comes back when it does. @param html the same for programs that take more than letters */
+  async leave(text, html = '') {
+    this.keep();
+    const plain = () => this.clipboard.writeText(text);
+    if (!html || !this.ClipboardItem) return this.sure(text, plain);
+    return this.sure(text, () => this.clipboard.write([new this.ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([text], { type: 'text/plain' }) })])).catch(() => this.sure(text, plain));
+  }
+
   /** Something was copied on purpose, so there is nothing to put back any more. */
   keep() {
     this.saved = this.mine = null;

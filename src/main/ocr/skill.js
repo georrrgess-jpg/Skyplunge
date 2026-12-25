@@ -56,6 +56,28 @@ class OcrSkill {
   }
 
   match(text, about = {}) {
+    this.landing = null;
+    const found = this.plan(text, about);
+    return found && { ...found, run: () => this.landed(found.run) };
+  }
+
+  /** "Copied" is only said once it is there: a table takes a moment longer than words. */
+  async landed(run) {
+    const told = await run();
+    try {
+      await this.landing;
+    } catch (e) {
+      console.error('Copying what was read:', e.message);
+      return { answer: 'I couldn’t copy that. Another program is holding on to the clipboard. Ask me again in a moment.' };
+    }
+    return told;
+  }
+
+  put(text, rich) {
+    this.landing = this.copy(text, rich);
+  }
+
+  plan(text, about) {
     const t = plain(text), fresh = this.last && this.talk.request - this.last.at <= 2;
     if (about.wasAsked) return null;
     if (fresh && !about.running) {
@@ -107,20 +129,20 @@ class OcrSkill {
       const rows = table(blocks);
       if (!rows) return null;
       const text = rows.map((r) => r.join('\t')).join('\n');
-      this.copy(text, grid(rows));
+      this.put(text, grid(rows));
       const said = `Copied the table${where}, ${rows.length} rows and ${rows[0].length} columns.`;
       return { answer: `${said}${doubtful({ ...last, text, missed: 0 })}`, voice: 'Copied the table.', known: known('a table') };
     }
     if (n) {
       const { text, many } = nth(blocks, pick, n);
       if (!text) return many ? { answer: `There ${many === 1 ? 'is only one' : `are only ${many}`} ${pick}${many === 1 ? '' : 's'}${where}.` } : null;
-      if (act === 'copy') this.copy(text);
+      if (act === 'copy') this.put(text);
       return { answer: act === 'copy' ? `Copied: “${text.replace(/\s+/g, ' ').slice(0, 90)}${text.length > 90 ? '…' : ''}”` : text.replace(/\t/g, '   '), voice: act === 'copy' ? 'Copied.' : spoken(text), known: known(`a ${pick}`) };
     }
     const hits = find(pick, { text: last.text, blocks });
     if (!hits.length) return null;
     const [one, several] = WHAT[pick], unsure = doubtful({ ...last, text: hits.join(' '), missed: 0 });
-    if (act === 'copy') this.copy(hits.join('\n'));
+    if (act === 'copy') this.put(hits.join('\n'));
     if (hits.length === 1) return { answer: `${act === 'copy' ? 'Copied the' : 'The'} ${one}${act === 'copy' ? ':' : ' is'} ${hits[0]}${/[.!?]$/.test(hits[0]) ? '' : '.'}${unsure}`, known: known(`the ${one}`) };
     return { answer: `${act === 'copy' ? `Copied ${COUNTED[hits.length - 1] || `all ${hits.length}`} ${several}` : `There are ${hits.length} ${several}`}: ${hits.slice(0, 5).join(', ')}.${unsure}`, known: known(`the ${several}`) };
   }
@@ -131,7 +153,7 @@ class OcrSkill {
     const left = more ? ` It is the first ${more} pages.` : '';
     if (act === 'copy') {
       this.last.copied = true; // "copy that" is about something else from now on
-      this.copy(text, html(last.blocks || []));
+      this.put(text, html(last.blocks || []));
       const start = text.replace(/\s+/g, ' ').slice(0, 70);
       return { answer: `Copied ${n === 1 ? 'one word' : `${n.toLocaleString('en-US')} words`}: “${start}${text.length > 70 ? '…' : ''}”${left}${doubt}`, voice: `Copied.${left}${doubt}`, known };
     }

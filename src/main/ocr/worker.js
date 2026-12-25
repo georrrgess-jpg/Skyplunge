@@ -2,7 +2,7 @@
 // The thread where pictures are looked at and made easier to read (./improve.js), so that a full screen holds up nobody.
 const { parentPort } = require('worker_threads');
 const { decode, encode, fromRaw } = require('./pixels');
-const { look, mend, missed, clipped, solid } = require('./improve');
+const { look, mend, upright, missed, clipped, solid } = require('./improve');
 
 let last = null; // the picture that was looked at, until the next one or until it is let go
 
@@ -15,7 +15,15 @@ function cut(pic, { x, y, w, h }) {
   return { w: wide, h: tall, gray };
 }
 
-function run({ what, bytes, raw, rect, lines, most }) {
+/** The letters as the reader has turned them. */
+function straight(angle) {
+  if (!angle) return last.about;
+  if (last.angle !== angle) (last.angle = angle), (last.upright = upright(last.about, last.pic, angle));
+  return last.upright;
+}
+
+/** @param angle how far the reader has turned the picture before it told where the `lines` are */
+function run({ what, bytes, raw, rect, lines, most, angle = 0 }) {
   if (what === 'look') {
     const all = raw ? fromRaw(bytes, raw.w, raw.h, raw.per) : decode(bytes), pic = all && rect ? cut(all, rect) : all;
     last = pic && { pic, about: look(pic) };
@@ -23,8 +31,8 @@ function run({ what, bytes, raw, rect, lines, most }) {
     const { letters, high, contrast, dark, specks, grain, tilt } = last.about;
     return { w: pic.w, h: pic.h, letters: letters.length, high, contrast, dark, specks, grain, tilt };
   }
-  if (what === 'missed') return last ? { gone: missed(last.about, lines), cut: clipped(last.about, lines) } : null;
-  if (what === 'solid') return last && last.about.letters.length ? solid(last.about, lines) : lines;
+  if (what === 'missed') return last ? { gone: missed(straight(angle), lines), cut: clipped(straight(angle), lines) } : null;
+  if (what === 'solid') return last && last.about.letters.length ? solid(straight(angle), lines) : lines;
   if (what === 'mend' && last) {
     const { gray, ...rest } = mend(last.pic, last.about, most);
     return { ...rest, png: encode({ gray, w: rest.w, h: rest.h }) };
