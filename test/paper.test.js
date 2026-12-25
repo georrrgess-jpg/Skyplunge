@@ -50,6 +50,8 @@ test('rows as an Excel workbook: figures are numbers with their format, and no t
 test('a letter is only the letter, a PDF is printed from a page that can run nothing, and no file is written over', async (t) => {
   const to = dir(t), letter = { type: 'letter', title: 'To Sam', line: 'Here is the letter.', text: 'Dear Sam,\n\nthank you.', sources: [] };
   const words = parts(fs.readFileSync(await save(letter, { dir: to, as: 'docx' })))['word/document.xml'].replace(/<[^>]+>/g, '|');
+  const { docx } = require('../src/main/office/paper');
+  assert.deepEqual([docx({ title: 'T', a4: true }), docx({ title: 'T' })].map((d) => /<w:pgSz w:w="(\d+)"/.exec(parts(d)['word/document.xml'])[1]), ['11906', '12240']);
   assert.ok(/Dear Sam,/.test(words) && !/Here is the letter/.test(words));
   let html = '';
   const [a, b] = [await save({ ...REPORT, text: `${REPORT.text}\n\n<img src=x onerror=alert(1)>`, print: async (h) => ((html = h), Buffer.from('%PDF')) }, { dir: to, as: 'pdf' }), await save({ ...REPORT, print: async () => Buffer.from('%PDF-2') }, { dir: to, as: 'pdf' })];
@@ -58,6 +60,9 @@ test('a letter is only the letter, a PDF is printed from a page that can run not
   assert.match(html, /default-src 'none'/);
   assert.ok(!/<img/.test(html), 'what a page said is text here');
   assert.match(page(REPORT), /<table/);
+  const figures = page({ title: 'T', text: '| | Pump | Note |\n|---|---|---|\n| To put in | $11,900 | once |\n| Running | $890 | a year |', sources: [{ url: 'https://www.energy.example/a', title: 'Costs', date: '12 March 2026' }] });
+  assert.match(figures, /<th[^>]*right">Pump<.*<td[^>]*right">\$11,900<\/td><td style="padding:4px 8px">once</, 'figures stand on the right, words do not');
+  assert.match(figures, /Costs<\/a>, energy\.example, 12 March 2026/);
   await assert.rejects(save(TABLE, { dir: to, as: 'exe' }), /can’t make/);
   await assert.rejects(save(letter, { dir: to, as: 'xlsx' }), /no table/);
   assert.match(path.basename(await save({ ...letter, title: 'con' }, { dir: to, as: 'txt' })), /^con \.txt$/);

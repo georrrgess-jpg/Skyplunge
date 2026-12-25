@@ -255,6 +255,20 @@ test('a table on an empty sheet looks finished, and undo leaves the sheet empty 
   assert.deepEqual([s.Range('B4').Formula, s.look('A1').ink.Bold], ['=SUM(B2:B3)', true]);
 });
 
+test('a first row that is a row like the others does not become a head, and figures get the format that they need', () => {
+  const { neat } = require('../src/main/office/neat'), of = (rows) => neat(rows, rows), format = (name, ...all) => of([['Item', name], ...all.map((v, i) => [`x${i}`, v])])?.looks.find((l) => l.looks.NumberFormat)?.looks.NumberFormat || '';
+  assert.equal(of([['Mon', 'Gym'], ['Tue', 'Swim'], ['Wed', 'Rest']]), null);
+  assert.equal(of([[1, 2], [3, 4]]), null);
+  assert.ok(of([['Name', 'E-mail'], ['Ada', 'ada@example.com'], ['Bo', 'bo@example.com']]));
+  assert.deepEqual([format('Price', 4, 2.5), format('Revenue', 12000, 800), format('Year', 2024, 2025), format('Order no', 10001, 10002), format('Growth', 0.12, -0.03), format('Visitors', 1200, 80), format('Rating', 4.5, 4.1), format('Rooms', 3, 2)], ['#,##0.00', '#,##0', '', '', '0.0%', '#,##0', '', '']);
+});
+
+test('what is a total and what is a row like the others', () => {
+  const { isTotal } = require('../src/main/office/neat'), is = (...row) => isTotal(row, row);
+  for (const row of [['Total', '=SUM(B2:B9)'], ['Grand total:', 40], ['', '=SUM(B2:B9)'], ['Total costs', 12], ['Average', '=AVERAGE(B2:B9)']]) assert.ok(is(...row), row.join());
+  for (const row of [['Ada', '=AVERAGE(C2:E2)'], ['Total Wine', 40], ['Tea', 4], ['Sum it up Ltd', 3], ['Milk', '=B2*C2']]) assert.ok(!is(...row), row.join());
+});
+
 test('writing into a sheet that has its own look leaves the look alone, and "neat" keeps what somebody chose', () => {
   const x = excel(), s = x.open(SHOP).front, com = new PretendCom({ excel: x }), go = (what, args) => perform(com, { app: 'excel', do: what, args });
   s.Range('B2').NumberFormat = '0.000';
@@ -278,6 +292,13 @@ test('a chart leaves the total out, and a change tells what it breaks elsewhere'
   const w = go('write', { at: 'B3', rows: [['0']] });
   assert.match(pack.told('excel', { do: 'write' }, w), /broken cells elsewhere: .*B6 \(#DIV\/0!\)/);
   assert.equal(go('write', { at: 'B3', rows: [['0']] }).broke, undefined, 'what was broken before is not told as new');
+});
+
+test('years at the side of a chart are its labels, not figures of their own', () => {
+  const x = excel(), s = x.open([['Year', 'Note', 'Sales'], [2024, 'a', 40], [2025, 'b', 55]]).front, com = new PretendCom({ excel: x });
+  perform(com, { app: 'excel', do: 'chart', args: { at: 'A1:C3', type: 'line' } });
+  assert.deepEqual([s.charts[0].source, s.charts[0].Chart.ChartTitle.Text, s.charts[0].labels.XValues !== null, s.charts[0].Chart.HasLegend], ['C1:C3', 'Sales by Year', true, false]);
+  assert.throws(() => perform(new PretendCom({ excel: (() => { const e = excel(); e.open([['A', 'B'], ['x', 'y']]); return e; })() }), { app: 'excel', do: 'chart', args: { at: '' } }), /no figures here/);
 });
 
 test('links and bold words land where they belong, also when a link comes before them', () => {
@@ -367,6 +388,12 @@ test('sentences that are certain are done at once, without the model', async (t)
   await b.back.run(b.journal.jobs[0]);
   assert.equal(s.Range('A5').Formula, '');
   assert.match(await say('what’s in this spreadsheet?'), /Costs\.xlsx has 3 rows and 3 columns: Item, Price and Kind\./);
+  assert.equal(await say('make this table look professional'), 'It has a clear head, number formats and fitting columns now.');
+  assert.equal(s.look('A1').ink.Bold, true);
+  assert.equal(await say('make a bar chart of this'), 'Here’s Price by Item, beside your data.');
+  assert.deepEqual([s.charts[0].source, s.charts[0].kind], ['A1:A4,B1:B4', 57], 'a column of words is not drawn');
+  await b.back.run(b.journal.jobs[0]);
+  assert.equal(s.charts.length, 0);
   b.input.windows.forEach((v) => (v.front = v.exe === 'winword'));
   d.sel = [5, 10];
   await say('make the selected text bold');
@@ -380,6 +407,8 @@ test('sentences that are certain are done at once, without the model', async (t)
 
 test('what those sentences are, and what they are not', () => {
   assert.deepEqual(wishOf('add a row with Milk and 2', 'excel').args.values, ['Milk', '2']);
+  for (const s of ['make this sheet look nice', 'tidy up this table', 'format the spreadsheet properly']) assert.equal(wishOf(s, 'excel')?.do, 'neat', s);
+  assert.deepEqual(['make a pie chart of this data', 'create a graph from the selected cells', 'draw a chart of our sales in May', 'tidy up my data'].map((s) => wishOf(s, 'excel')?.args.type), ['pie', 'column', undefined, undefined]);
   for (const s of ['make the selected text shorter', 'sum column B and put it below', 'add a row with the total', 'add a row for each day', 'what’s in this email?', 'save this', 'make it nice', 'sum up this document']) assert.equal(wishOf(s, 'excel'), null, s);
   assert.equal(wishOf('sum column B', 'word'), null);
   assert.equal(wishOf('make the selected text bold', 'outlook'), null);

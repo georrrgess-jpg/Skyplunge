@@ -7,6 +7,10 @@ const PIECE = '(?:(?:the |this |my )?(?:selected|highlighted|marked) (?:text|wor
 const HOW = { sum: 'Sum', total: 'Sum', 'add up': 'Sum', average: 'Average', mean: 'Average', highest: 'Max', maximum: 'Max', biggest: 'Max', largest: 'Max', lowest: 'Min', minimum: 'Min', smallest: 'Min' };
 const THINGS = { word: 'document|doc|file|letter|page', excel: 'spreadsheet|sheet|workbook|file|table|excel(?: file)?', powerpoint: 'presentation|deck|slides?|slideshow|powerpoint|file' };
 
+const SHEET = '(?:this|the|my) (?:spreadsheet|sheet|table)';
+const NEAT = new RegExp(`^(?:(?:make|get) ${SHEET} (?:to )?(?:look )?(?:nicer?|neat(?:er)?|clean(?:er)?|tidy|tidier|professional|good|better|presentable|pretty|prettier|readable)|(?:tidy|neaten)(?: up)? ${SHEET}(?: up)?|format ${SHEET}(?: (?:nicely|neatly|properly|professionally|well))?|(?:clean|tidy) up the (?:formatting|look)(?: of ${SHEET})?)$`, 'i');
+const CHART = /^(?:make|create|add|draw|insert|build|show)(?: me)? (?:a |an )?(?:(bar|line|pie|column|area|scatter|doughnut|donut) )?(?:chart|graph) (?:of|from|for|with|out of) (?:this|these|it|(?:this|the|my|these) (?:data|table|sheet|spreadsheet|numbers|figures|values|cells|selection)|(?:the )?selected (?:data|cells|numbers|figures|table)|what i(?:’ve|'ve| have)? selected)$/i;
+
 /** "Tea, 4 and 2.50" as its cells. A comma within a number does not part anything. */
 function cellsOf(s) {
   const parts = /,\s|;/.test(s) ? s.split(/\s*(?:,\s+(?:and\s+)?|;\s*)/) : s.split(/\s+and\s+/i);
@@ -28,6 +32,9 @@ function wishOf(said, app) {
     }
   }
   if (app !== 'excel') return null;
+  if (NEAT.test(text)) return { do: 'neat', args: {} };
+  const chart = CHART.exec(text);
+  if (chart) return { do: 'chart', args: { at: '', type: (chart[1] || 'column').toLowerCase().replace('donut', 'doughnut') } };
   const column = 'column ([a-z]{1,3}|[“"][^“”"]+[”"])';
   const sum = new RegExp(`^(sum|total|average|add up)(?: up)? (?:all (?:of )?)?(?:the (?:numbers|values) in )?(?:the )?${column}$`, 'i').exec(text)
     || new RegExp(`^what(?:’s|'s| is) the (sum|total|average|mean|highest|maximum|biggest|largest|lowest|minimum|smallest)(?: number| value)? (?:of|in|for) (?:the )?${column}$`, 'i').exec(text);

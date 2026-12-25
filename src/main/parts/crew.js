@@ -314,7 +314,9 @@ module.exports = (ctx) => {
     const items = list.map((j) => past.find((p) => p.id === j.id)).filter(Boolean).slice(0, 4).map((p) => ({ title: p.title, kind: p.kind, state: p.state, lines: p.show ? gist(p.show, list.length === 1).slice(0, list.length > 1 ? 1 : 3) : [] }));
     if (!items.length || (items.length === 1 && !items[0].lines.length)) return null;
     const one = list.length === 1 && past.find((p) => p.id === list[0].id), doc = one && (one.show?.documents.find((d) => d.file) || (one.show?.files.length === 1 && one.show.files[0].file && one.show.files[0]));
-    const acts = [{ label: 'See it all', send: 'island:home', data: 'crew' }, ...(doc ? [{ label: 'Open', send: 'island:open', data: doc.file }] : []), ...(one && undoable(one) ? [{ label: 'Undo', send: 'island:undo', data: one.book }] : [])];
+    // Writing with headings and rows are of use in their program; a letter too.
+    const kept = one?.state === 'done' && !doc && (['report', 'letter'].includes(one.show?.type) || one.show?.table?.rows.length > 1) && ctx.listen ? (one.show.table && !['report', 'letter'].includes(one.show.type) ? 'Excel' : 'Word') : '';
+    const acts = [...(kept ? [{ label: `Open in ${kept}`, send: 'island:paper', data: one.id, said: 'Opening' }] : []), { label: 'See it all', send: 'island:home', data: 'crew' }, ...(doc ? [{ label: 'Open', send: 'island:open', data: doc.file }] : []), ...(one && undoable(one) ? [{ label: 'Undo', send: 'island:undo', data: one.book }] : [])];
     return { type: 'jobs', items, acts };
   };
   const undoable = (p) => {
@@ -491,7 +493,7 @@ module.exports = (ctx) => {
     /** Into Documents\\Bob. @param as the kind of file, or the plain one that everything opens  @param show opens it in its program */
     save: async (what) => {
       const { id, as = '', show = false } = typeof what === 'object' && what ? what : { id: what }, p = over(id), where = await paperOf(p, String(as) || (p.show?.table ? 'csv' : 'txt'));
-      if (show) await openFile(where);
+      if (show) await require('../crew/save').show(where, openFile);
       return where;
     },
     /** The same job once more, with what is known of how it went wrong. */
@@ -511,6 +513,10 @@ module.exports = (ctx) => {
     clear: () => (past.splice(0).forEach((p) => frames.delete(p.id)), save(), view()),
   };
   home?.page('crew', handlers);
+  ctx.listen?.(() => ctx.windows().island, 'island:paper', (id) => {
+    const p = past.find((x) => x.id === String(id));
+    if (p) handlers.save({ id: p.id, as: require('../crew/save').fitting(p.show || {}), show: true }).catch((e) => ctx.parts.web.say(e.message));
+  });
   const openPage = () => home?.open('crew');
 
   // --- by voice --------------------------------------------------------------------------------------------
@@ -556,8 +562,12 @@ module.exports = (ctx) => {
         // With a document in front, "save this as a PDF" means that one.
         const p = said.this && packs.office.office?.front() ? null : toSave(said.told ? '' : said.name);
         return p ? { care: 'soon', run: async () => {
-          const { fitting, NAMES } = require('../crew/save'), as = said.as === 'xlsx' && !p.show?.table ? 'docx' : said.as || fitting(p.show || {}), where = await paperOf(p, as);
-          await openFile(where);
+          const { fitting, show, NAMES } = require('../crew/save'), as = said.as === 'xlsx' && !p.show?.table ? 'docx' : said.as || fitting(p.show || {}), where = await paperOf(p, as);
+          try {
+            await show(where, openFile);
+          } catch (e) {
+            return done(e.message);
+          }
           return done(`${said.as && as !== said.as ? `There is no table in that, so I made ${NAMES[as]} of it` : `Here is “${short(p.title, 40)}” as ${NAMES[as]}`}. It’s in Documents, in the folder Bob.`);
         } } : null;
       }

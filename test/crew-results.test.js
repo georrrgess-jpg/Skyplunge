@@ -201,19 +201,25 @@ test('"save that as a Word document" is about the result that was just told, and
   r.ctx.files = { open: async (f) => opened.push(path.basename(f)) };
   const does = (say) => r.talk.skills.filter((s) => s.order === 17).map((s) => s.match(say, {})).find(Boolean) || null;
   assert.equal(does('save that as a Word document'), null, 'there is nothing yet');
+  r.ctx.listen = () => {};
   r.crew.past.unshift({ id: 'x', title: 'Heat pumps', kind: 'think', state: 'done', line: 'They pay off after nine years.', steps: [], over: Date.now(), show: { type: 'report', files: [], documents: [], sources: [], text: '## At a glance\nYes.', table: null } });
   r.agent.history.push({ role: 'bob', text: 'They pay off after nine years. It is all in the Workshop.' });
   assert.match((await does('save that as a Word document').run()).answer, /as a Word document. It’s in Documents, in the folder Bob\./);
   assert.match((await does('open the report in Excel').run()).answer, /There is no table in that, so I made a Word document/);
+  r.ctx.files.open = async () => { throw new Error('nothing opens that'); };
+  assert.match((await does('save that as a PDF', (r.ctx.print = async () => Buffer.from('%PDF'))).run()).answer, /“Heat pumps\.pdf” is in Documents, in the folder Bob, but no program here opened it/);
   r.agent.history.push({ role: 'user', text: 'what time is it' }, { role: 'bob', text: 'Ten past four.' });
   assert.equal(does('save that as a Word document'), null, 'something else was talked about since');
   assert.deepEqual(opened, ['Heat pumps.docx', 'Heat pumps (2).docx']);
+  assert.deepEqual(r.talk.jobs.cardOf([{ id: 'x' }]).acts.map((a) => a.label), ['Open in Word', 'See it all']);
+  Object.assign(r.crew.past[0].show, { type: 'table', table: { head: ['A', 'B'], rows: [{ cells: ['x', '1'], href: '' }, { cells: ['y', '2'], href: '' }] } });
+  assert.deepEqual(r.talk.jobs.cardOf([{ id: 'x' }]).acts.map((a) => a.label), ['Open in Excel', 'See it all']);
 });
 
 test('plain research goes on beside their work at once; what is about their own things does not', async (t) => {
   const { read } = require('../src/main/crew/phrases');
   for (const say of ['Research heat pumps against gas boilers', 'Can you research the best electric cars under 40000 dollars and tell me which is best?', 'write me a short report about solar panels in Texas', 'Find out everything about the James Webb telescope', 'make a report comparing Slack and Teams']) assert.equal(read(say)?.act, 'study', say);
-  for (const say of ['research this', 'research my notes', 'research hotels in Rome and put them in a sheet', 'research a good laptop and email it to Sam', 'write a report on this document', 'write a report on my expenses', 'write a report in Word about tea', 'open the report on tea', 'find out everything about him', 'research more about the second one', 'write a story about tea', 'look into the printer problem']) assert.notEqual(read(say)?.act, 'study', say);
+  for (const say of ['research this', 'research my notes', 'research',  'research hotels in Rome and put them in a sheet', 'research a good laptop and email it to Sam', 'write a report on this document', 'write a report on my expenses', 'write a report in Word about tea', 'open the report on tea', 'find out everything about him', 'research more about the second one', 'write a story about tea', 'look into the printer problem']) assert.notEqual(read(say)?.act, 'study', say);
   const r = await bob(t);
   r.answers.push({ re: /heat pumps against gas/, replies: ['done They pay off after nine years.'] });
   await r.talk.submit('Research heat pumps against gas boilers');

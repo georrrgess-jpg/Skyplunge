@@ -344,7 +344,7 @@ module.exports = (ctx) => {
     save: async (what) => {
       const { id, as = '', show = false } = typeof what === 'object' && what ? what : { id: what }, r = find(id);
       const where = await require('../crew/save').save({ title: r.title, line: r.spoken, text: r.result, table: r.table, sources: r.sources, print: ctx.print }, { dir: path.join(app.getPath('documents'), 'Bob'), as: String(as) || (r.table ? 'csv' : 'txt') });
-      if (show) await (ctx.files?.open ? ctx.files.open(where) : ctx.shell.openPath(where));
+      if (show) await require('../crew/save').show(where, ctx.files?.open || ctx.shell.openPath);
       return where;
     },
     remove: (id) => {

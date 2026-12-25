@@ -268,13 +268,14 @@ function excel() {
       }
     }
     const a1 = (t) => {
+      if (t.includes(',')) return { Address: () => t, areas: t.split(',').map(a1) };
       const two = t.split(':').map((x) => /^([A-Z]{1,3})?(\d+)?$/i.exec(x));
       if (two.some((m) => !m || !(m[1] || m[2]))) fail('Application-defined or object-defined error');
       const [a, b = a] = two;
       return range(+(a[2] || 1), a[1] ? number(a[1]) : 1, +(b[2] || 1048576), b[1] ? number(b[1]) : 16384);
     };
     const inUse = () => { const at = [...cells].filter(([, c]) => c.f !== '').map(([k]) => k.split(',').map(Number)); return at.length ? range(Math.min(...at.map((x) => x[0])), Math.min(...at.map((x) => x[1])), Math.max(...at.map((x) => x[0])), Math.max(...at.map((x) => x[1]))) : range(1, 1, 1, 1); };
-    const chart = (kind, ...spot) => { const c = { Name: `Chart ${s.charts.length + 1}`, kind, spot, Left: spot[0], Top: spot[1], Width: spot[2], Height: spot[3], Chart: { HasTitle: false, HasLegend: true, SeriesCollection: () => (c.labels ||= { HasDataLabels: false, DataLabels: { ShowPercentage: false, ShowValue: true } }), ChartTitle: { Text: '' }, SetSourceData(r) { c.source = r.Address(false); } }, Delete() { s.charts = s.charts.filter((x) => x !== c); } }; s.charts.push(c); return c; };
+    const chart = (kind, ...spot) => { const c = { Name: `Chart ${s.charts.length + 1}`, kind, spot, Left: spot[0], Top: spot[1], Width: spot[2], Height: spot[3], Chart: { HasTitle: false, HasLegend: true, SeriesCollection: () => (c.labels ||= { XValues: null, HasDataLabels: false, DataLabels: { ShowPercentage: false, ShowValue: true } }), ChartTitle: { Text: '' }, SetSourceData(r) { c.source = r.Address(false); } }, Delete() { s.charts = s.charts.filter((x) => x !== c); } }; s.charts.push(c); return c; };
     return attach(s, {
       Range: a1, get UsedRange() { return inUse(); }, Activate() { book.front = s; }, ShowAllData() { s.filters = []; s.FilterMode = false; },
       Delete() { if (app.DisplayAlerts) fail('a window asks whether to delete it'); book.sheets = book.sheets.filter((x) => x !== s); book.front = book.sheets[0]; },

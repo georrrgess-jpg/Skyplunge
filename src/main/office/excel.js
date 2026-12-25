@@ -253,6 +253,27 @@ function state({ doc }) {
   return { name: doc.get('Name'), full: doc.get('FullName'), folder: doc.get('Path'), readonly: !!doc.get('ReadOnly'), saved: !!doc.get('Saved') };
 }
 
+/** What a chart is wanted of when nobody says so: the cells that are selected, or else the data around the cell in use. */
+function figuresHere(ctx) {
+  const sheet = ctx.doc.get('ActiveSheet'), picked = quietly(() => chosen(ctx).range), range = picked?.get('Cells.Count') > 2 ? picked : region(ctx, sheet).range, all = grid(range.get('Value'));
+  if (range.get('Cells.Count') > MOST_KEPT * 4) throw new ComError('nothing', 'that is too much for one chart; select the part that matters');
+  if (all.length < 2 || !all.some((l) => l.some((v) => typeof v === 'number'))) throw new ComError('nothing', 'there are no figures here to draw');
+  return { sheet, range };
+}
+
+/**
+ * The columns that can be drawn: one with nothing but words, after the first, would be a flat line.
+ * @returns { cols: counted from nought, labels: whether the first one holds years or numbers, which Excel would draw as figures }
+ */
+function drawable(range, named, kind) {
+  const [h, w] = size(range), all = Array.from({ length: w }, (_, c) => c);
+  if (h * w > MOST_KEPT * 4 || w > 20) return { cols: all, labels: false };
+  const body = grid(range.get('Value')).slice(named ? 1 : 0), figures = all.filter((c) => c && body.some((l) => typeof l[c] === 'number'));
+  if (!figures.length) return { cols: all, labels: false };
+  const labels = named && kind !== CHARTS.scatter && body.every((l) => typeof l[0] === 'number');
+  return { cols: labels ? figures : [0, ...figures], labels };
+}
+
 const WIDE = 460, HIGH = 280, GAP = 18;
 /** A place beside the data where no other chart or picture is: under those that are there. */
 function free(sheet, range) {
@@ -393,17 +414,19 @@ const JOBS = {
   },
 
   chart(ctx, { at, type = 'column', title }) {
-    const spot = place(ctx, at), { sheet } = spot, kind = CHARTS[type] ?? CHARTS.column, round = kind === CHARTS.pie || kind === CHARTS.doughnut;
+    const spot = at ? place(ctx, at) : figuresHere(ctx), { sheet } = spot, kind = CHARTS[type] ?? CHARTS.column, round = kind === CHARTS.pie || kind === CHARTS.doughnut;
     let { range } = spot;
     // A total among the figures would stand over all of them, and in a pie be half of it.
     const [h, w] = size(range), last = h > 2 ? range.get('Rows').get('Item', h) : null, less = !!last && isTotal(grid(last.get('Value'))[0], formulas(last)[0]);
     if (less) range = range.get('Resize', h - 1, w);
-    const head = grid(range.get('Rows').get('Item', 1).get('Value'))[0], named = head.slice(1).some((v) => typeof v === 'string' && v), shape = drawn(sheet, kind, free(sheet, range));
-    const chart = shape.get('Chart'), words = title || (named ? titleOf(head.map(show)) : '');
-    chart.get('SetSourceData', range);
+    const head = grid(range.get('Rows').get('Item', 1).get('Value'))[0], named = head.slice(1).some((v) => typeof v === 'string' && v), { cols, labels } = drawable(range, named, kind);
+    const shape = drawn(sheet, kind, free(sheet, range)), chart = shape.get('Chart'), words = title || (named ? titleOf([head[0], ...cols.filter(Boolean).map((c) => head[c])].map(show)) : '');
+    const [top, left, bottom] = [range.get('Row'), range.get('Column'), range.get('Row') + size(range)[0] - 1], part = (c, from = top) => `${letters(left + c)}${from}:${letters(left + c)}${bottom}`;
+    chart.get('SetSourceData', cols.length === w ? range : sheet.get('Range', cols.map((c) => part(c)).join(',')), ...(labels ? [2] : [])); // 2: a column is a line of its own, however few rows
+    if (labels) cols.forEach((_, i) => quietly(() => chart.get('SeriesCollection', i + 1).set('XValues', sheet.get('Range', part(0, top + 1)))));
     chart.set('HasTitle', !!words);
     if (words) chart.set('ChartTitle.Text', words);
-    if (!round) quietly(() => chart.set('HasLegend', w > 2)); // for one row of figures the title says it all
+    if (!round) quietly(() => chart.set('HasLegend', cols.filter(Boolean).length > 1)); // for one row of figures the title says it all
     else quietly(() => { const s = chart.get('SeriesCollection', 1); s.set('HasDataLabels', true); s.set('DataLabels.ShowPercentage', true); s.set('DataLabels.ShowValue', false); });
     return { at: full(sheet, range), title: words, less, undo: { kind: 'chart', at: `${quoted(sheet.get('Name'))}!`, name: shape.get('Name') } };
   },

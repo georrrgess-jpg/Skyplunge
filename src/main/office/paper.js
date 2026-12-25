@@ -34,7 +34,7 @@ const lists = (fresh) => {
  * @param text Markdown  @param lead the answer in one sentence, which stands large at the top
  * @param sources [{ url, title, date }]  @param bare only the text, as for a letter  @returns the file as a Buffer
  */
-function docx({ title, lead = '', text = '', sources = [], at = Date.now(), note = '', bare = false }) {
+function docx({ title, lead = '', text = '', sources = [], at = Date.now(), note = '', bare = false, a4 = false }) {
   const links = []; // addresses, one relationship each
   let numbered = 0;
   const target = (url) => `rId${(links.includes(url) ? links.indexOf(url) : links.push(url) - 1) + 10}`;
@@ -51,7 +51,7 @@ function docx({ title, lead = '', text = '', sources = [], at = Date.now(), note
   const para = (inner, look = '', more = '') => `<w:p>${look || more ? `<w:pPr>${look ? `<w:pStyle w:val="${look}"/>` : ''}${more}</w:pPr>` : ''}${inner}</w:p>`;
   function table({ rows, marks, head }) {
     const wide = Math.max(...rows.map((r) => r.length)), body = head ? rows.slice(1) : rows, right = Array.from({ length: wide }, (_, n) => n > 0 && figures(body.map((r) => r[n] || '')));
-    const longest = Array.from({ length: wide }, (_, n) => Math.min(46, Math.max(6, ...rows.map((r) => (r[n] || '').length)))), sum = longest.reduce((a, b) => a + b, 0), widths = longest.map((n) => Math.round((n / sum) * 9360));
+    const longest = Array.from({ length: wide }, (_, n) => Math.min(46, Math.max(6, ...rows.map((r) => (r[n] || '').length)))), sum = longest.reduce((a, b) => a + b, 0), widths = longest.map((n) => Math.round((n / sum) * (a4 ? 9026 : 9360)));
     const row = (r, i) => `<w:tr><w:trPr><w:cantSplit/>${head && !i ? '<w:tblHeader/>' : ''}</w:trPr>${widths.map((w, n) => `<w:tc><w:tcPr><w:tcW w:w="${w}" w:type="dxa"/>${head && !i ? `<w:shd w:val="clear" w:color="auto" w:fill="${SHADE}"/>` : ''}<w:vAlign w:val="center"/></w:tcPr>${para(runs(r[n] || '', [...(marks?.[i]?.[n] || []), ...(head && !i && r[n] ? [{ from: 0, to: r[n].length, b: true }] : [])]), 'Cell', right[n] ? '<w:jc w:val="right"/>' : '')}</w:tc>`).join('')}</w:tr>`;
     const edge = (n) => `<w:${n} w:val="single" w:sz="4" w:space="0" w:color="${LINE}"/>`;
     return `<w:tbl><w:tblPr><w:tblW w:w="5000" w:type="pct"/><w:tblBorders>${edge('top')}${edge('bottom')}${edge('insideH')}</w:tblBorders><w:tblCellMar><w:left w:w="90" w:type="dxa"/><w:right w:w="90" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>${widths.map((w) => `<w:gridCol w:w="${w}"/>`).join('')}</w:tblGrid>${rows.map(row).join('')}</w:tbl>${para('', '', '<w:spacing w:after="60"/>')}`;
@@ -78,7 +78,7 @@ function docx({ title, lead = '', text = '', sources = [], at = Date.now(), note
   return make({
     '[Content_Types].xml': types([['/word/document.xml', 'officedocument.wordprocessingml.document.main'], ['/word/styles.xml', 'officedocument.wordprocessingml.styles'], ['/word/numbering.xml', 'officedocument.wordprocessingml.numbering'], ['/word/footer1.xml', 'officedocument.wordprocessingml.footer'], ['/docProps/core.xml', 'package.core-properties']]),
     '_rels/.rels': rels([['rId1', 'officeDocument', 'word/document.xml'], ['rId2', CORE, 'docProps/core.xml']]),
-    'word/document.xml': `${HEAD}<w:document ${W}><w:body>${body}<w:sectPr><w:footerReference w:type="default" r:id="rId3"/><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1300" w:right="1440" w:bottom="1200" w:left="1440" w:header="700" w:footer="600" w:gutter="0"/></w:sectPr></w:body></w:document>`,
+    'word/document.xml': `${HEAD}<w:document ${W}><w:body>${body}<w:sectPr><w:footerReference w:type="default" r:id="rId3"/><w:pgSz w:w="${a4 ? 11906 : 12240}" w:h="${a4 ? 16838 : 15840}"/><w:pgMar w:top="1300" w:right="1440" w:bottom="1200" w:left="1440" w:header="700" w:footer="600" w:gutter="0"/></w:sectPr></w:body></w:document>`,
     'word/styles.xml': STYLES,
     'word/numbering.xml': lists(numbered + 1),
     'word/footer1.xml': `${HEAD}<w:ftr ${W}><w:p><w:pPr><w:jc w:val="right"/></w:pPr>${field('PAGE')}</w:p></w:ftr>`,

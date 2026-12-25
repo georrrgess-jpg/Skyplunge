@@ -39,6 +39,12 @@ module.exports = (ctx, more = {}) => {
       const head = r.head.filter(Boolean).slice(0, 6), sheets = r.sheets.length > 1 ? ` There are ${r.sheets.length} sheets: ${list(r.sheets.slice(0, 5))}.` : '';
       return done(`${name} has ${count(Math.max(0, r.rows - 1), 'row')} and ${count(r.columns, 'column')}: ${list(head)}.${sheets}`);
     }
+    if (what === 'neat' || what === 'chart') {
+      await agent.vet(what === 'chart' ? 'Adding a chart' : 'Tidying up the look');
+      office.now.said = what === 'chart' ? 'The chart is beside your data.' : 'It has a clear head, number formats and fitting columns now.';
+      const r = await office.ask(key, what, args);
+      return done(what === 'chart' && r.title ? `Here’s ${short(r.title, 60)}, beside your data.${r.less ? ' I left the total out.' : ''}` : office.now.said);
+    }
     await agent.vet(what === 'row' ? 'Adding a row' : 'Changing how it looks');
     office.now.said = what === 'row' ? `Added ${list(args.values)}.` : 'Done.';
     await office.ask(key, what, args);
