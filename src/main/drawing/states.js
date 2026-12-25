@@ -38,7 +38,7 @@ function drawGauge(t, s, hue, x, y, a = 'middle') {
 function toneOf(words) {
   const s = ` ${String(words || '').toLowerCase()} `;
   const used = / (?:(?:used|blue|stale|dark|venous) blood|deoxygenated|(?:low in|poor in|without|little|no) oxygen|oxygen.poor) /.test(s), fresh = / (?:(?:fresh|red|bright|arterial) blood|oxygenated|(?:rich in|full of|with) oxygen|oxygen.rich) /.test(s);
-  const hue = used ? 'blue' : fresh ? 'red' : / (?:hot|very hot|boiling|heated|heat|steam|burning) /.test(s) ? 'red' : / (?:warm|warmed) /.test(s) ? 'coral' : / (?:cold|cool|cooled|chilled|icy|freezing|frozen) /.test(s) ? 'blue' : null;
+  const hue = used ? 'blue' : fresh ? 'red' : / (?:hot|very hot|boiling|heated|heat|steam|burning) /.test(s) ? 'red' : / (?:warm|warmed) /.test(s) ? 'coral' : / (?:cold|cool|cooled|chilled|icy|freezing|frozen) /.test(s) ? 'blue' : / blood /.test(s) ? 'red' : null; // blood of which nothing is said is red, never the colour of the thing it comes from
   const k = / (?:strong|strongest|stronger|most|much|lots|a lot|huge|high|heavy|big|very hot|high pressure|all) /.test(s) ? 1.6 : / (?:weak|weaker|weakest|little|few|less|thin|low|slow|tiny|small|only some) /.test(s) ? 0.6 : 1;
   return { hue, k };
 }

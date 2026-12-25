@@ -261,7 +261,7 @@ test('a scene in a new form is ready in a few milliseconds', () => {
 test('used blood is blue and fresh blood red, on every line that says so', () => {
   const { toneOf } = require('../src/main/drawing/states');
   for (const w of ['used blood', 'blue blood', 'deoxygenated blood']) assert.equal(toneOf(w).hue, 'blue', w);
-  for (const w of ['fresh blood', 'red blood', 'oxygenated blood']) assert.equal(toneOf(w).hue, 'red', w);
+  for (const w of ['fresh blood', 'red blood', 'oxygenated blood', 'blood', 'pumps blood']) assert.equal(toneOf(w).hue, 'red', w);
 });
 
 test('the letters of DNA stand in the pairs they have, A with T and G with C', () => {
