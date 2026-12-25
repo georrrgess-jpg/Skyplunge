@@ -43,6 +43,13 @@ test('in the grid a number goes closer, and a click is said by itself', () => {
   for (const s of ['cancel grid', 'cancel the grid', 'dismiss the grid']) assert.strictEqual(acts(s, GRID), 'hide', s);
   for (const s of ['cancel numbers', 'cancel the numbers', 'dismiss numbers']) assert.strictEqual(acts(s, SOME), 'hide', s);
   assert.strictEqual(parse('cancel numbers', NONE), null);
+  // More of them: "show window grid", "drag" to let go, "move mouse to 5", "double tap 5", "click 5 twice".
+  assert.strictEqual(acts('show window grid', NONE), 'grid');
+  assert.strictEqual(acts('drag', GRID), 'drop');
+  assert.strictEqual(parse('drag', SOME), null);
+  for (const [s, act] of [['move mouse to 5', 'point'], ['double tap 5', 'double'], ['click 5 twice', 'double'], ['tap on 5 twice', 'double']]) for (const on of [SOME, GRID]) assert.deepStrictEqual({ ...parse(s, on) }, { act, n: 5 }, s);
+  assert.strictEqual(parse('click 12 twice', GRID), null);
+  assert.strictEqual(parse('call mum twice', SOME), null);
   const box = { x: 0, y: 0, w: 900, h: 900 };
   assert.deepStrictEqual(part(box, 5), { x: 300, y: 300, w: 300, h: 300 });
   assert.deepStrictEqual(middle(part(part(box, 9), 1)), { x: 650, y: 650 });
