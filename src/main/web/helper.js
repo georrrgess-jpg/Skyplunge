@@ -58,6 +58,8 @@ done SENTENCE          the outcome in one spoken sentence of at most 25 words, n
 
 const BLIND = new Set(['search', 'go', 'click', 'fill', 'choose', 'back', 'read', 'find', 'more', 'scroll', 'picture', 'user']); // what comes of these has to be seen
 const DOES = new Set(['click', 'choose', 'fill', 'open']); // of these it is enough to know that they worked; the others are there to be read
+/** What an answer that is no page means for the job. */
+const SHUT = (status) => (status === 404 || status === 410 ? 'There is no such page. Look for it on the site itself or search.' : [401, 402, 403, 451].includes(status) ? 'This site lets nobody in here. Take another one.' : status === 429 || status >= 500 ? 'This site is out of order right now, also at the second try. Take another one.' : '');
 const CODES = /\b(?:code|verif\w+|two[- ]?(?:step|factor)|2fa|authenticat\w+)\b/i;
 
 const MILD = new Set(['note', 'page', 'table']);
@@ -246,7 +248,7 @@ class Helper {
   /** The pages that it is from; of a list over several pages only the first. */
   seen() {
     const all = new Map();
-    for (const [url, title] of this.sources) if (!all.has(siteOf(url) + title)) all.set(siteOf(url) + title, { url, title });
+    for (const [url, { title, date }] of this.sources) if (!all.has(siteOf(url) + title)) all.set(siteOf(url) + title, { url, title, ...(date ? { date } : {}) });
     return [...all.values()].slice(-6);
   }
 
@@ -278,9 +280,12 @@ class Helper {
     const [top] = looks;
     page.robot = top.robot;
     page.password = top.password;
+    page.shut = SHUT(page.tab.status || 0);
+    page.none = !!top.none;
     if (!/^https?:/.test(top.url) || this.searched?.has(top.url)) return page;
     this.sources.delete(top.url);
-    this.sources.set(top.url, top.title || address(top.url));
+    // Where nobody was let in, nothing was read.
+    if (!page.shut && !page.robot) this.sources.set(top.url, { title: top.title || address(top.url), date: top.date || '' });
     const site = siteOf(top.url);
     if (this.accounts().some((h) => siteOf(h) === site)) this.behind = site;
     if (this.behind === site) this.private.add(page.view.all.map((l) => l.text).join(' '));
@@ -292,15 +297,19 @@ class Helper {
     const page = this.page;
     await page.tab.settle(this.signal);
     if (!press) {
-      const said = await page.tab.refuseCookies();
-      if (said) await page.tab.settle(this.signal);
+      await this.clear(page.tab);
     }
     await this.take(page);
   }
 
+  /** What lies over a page is put away without asking the model, which would only say the same each time. A cookie wall may have a second page, and an offer behind it. */
+  async clear(tab) {
+    for (let i = 0; i < 4 && (await tab.refuseCookies(this.job)); i++) await tab.settle(this.signal);
+  }
+
   header(page) {
     const { head } = page.view, n = this.tabs.indexOf(page) + 1, screens = Math.ceil(head.high / (head.room || 900));
-    return `Page ${n}: ${tame(head.title).slice(0, 90) || 'no title'} | ${tame(address(head.url)).slice(0, 110)}${screens > 2 ? ` | ${screens} screens long` : ''}`;
+    return `Page ${n}: ${tame(head.title).slice(0, 90) || 'no title'} | ${tame(address(head.url)).slice(0, 110)}${head.date ? ` | dated ${head.date}` : ''}${screens > 2 ? ` | ${screens} screens long` : ''}`;
   }
 
   show(pages = [this.page]) {
@@ -310,6 +319,8 @@ class Helper {
     if (!parts.length) return '';
     const hints = parts.flatMap(({ p }) => [
       p.robot ? '(There is a check for robots on this page: that is for the user, or go elsewhere.)' : '',
+      p.shut && !p.robot ? `(${p.shut})` : '',
+      p.none && !p.shut ? '(The search found nothing. Fewer or more common words, another spelling, or another site.)' : '',
       p.password ? '(This page asks for a password: that is for the user.)' : '',
       p.view.bare && p.view.head.drawn ? '(Hardly any text here. `picture` shows it.)' : '',
     ]).filter(Boolean);
@@ -344,11 +355,18 @@ class Helper {
     for (;;) {
       const url = ENGINES[this.engine] + encodeURIComponent(text);
       this.searched.add(url);
-      await this.page.tab.go(url, this.signal);
-      this.searched.add(this.page.tab.url);
-      await this.after();
-      // Another search engine is a plain way on when one of them wants to see a person first.
-      if (!this.page.robot || this.engine === ENGINES.length - 1) return '';
+      const last = this.engine === ENGINES.length - 1;
+      try {
+        await this.page.tab.go(url, this.signal);
+        this.searched.add(this.page.tab.url);
+        await this.after();
+      } catch (e) {
+        if (last || this.signal?.aborted) throw e;
+        this.engine++;
+        continue;
+      }
+      // Another search engine is a plain way on when one of them wants to see a person first, or is out of order.
+      if (last || !(this.page.robot || this.page.shut)) return '';
       this.engine++;
     }
   }
@@ -385,7 +403,7 @@ class Helper {
       const page = this.tabs[n];
       try {
         await page.tab.go(url, this.signal);
-        if (await page.tab.refuseCookies()) await page.tab.settle(this.signal);
+        await this.clear(page.tab);
         await this.take(page);
       } catch (e) {
         problems.push(`page ${n + 1}: ${e.message}`);
@@ -415,7 +433,7 @@ class Helper {
     await tab.press(now, { again: same });
     await tab.settle(this.signal);
     const amiss = tab.begun === begun && facts.submits ? await tab.run('amiss', [now.i], now.frame).catch(() => []) : [];
-    if (tab.begun !== begun) await tab.refuseCookies().then((said) => said && tab.settle(this.signal));
+    if (tab.begun !== begun) await this.clear(tab);
     const old = this.lines();
     await this.take();
     if (tab.url === before && this.lines() === old && !amiss.length) {

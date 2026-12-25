@@ -12,6 +12,11 @@ const PARTITION = 'persist:web';
 const WORLD = 1021; // where Bob's own script lives, away from the page's
 const SIZE = { width: 1280, height: 900 };
 const LOAD_MS = 20000; // a page that has shown nothing by then is given up on
+const SLOW_MS = 4000; // after that, what is there already is read, although something of the page is still under way
+const THERE_MS = 900; // a page that has all its words and rests for so long need not wait for its last picture
+const AGAIN_MS = 1200; // before a second try, when a server was busy or the line broke
+const BUSY = new Set([429, 500, 502, 503, 504]);
+const BROKE = /TIMED_OUT|CONNECTION_(?:RESET|CLOSED|ABORTED|REFUSED|FAILED)|EMPTY_RESPONSE|NETWORK_CHANGED|HTTP2_|QUIC_/;
 const CALM_MS = 220; // nothing has changed for so long
 const CALM_MOST = 3500; // some pages never come to rest
 const REQUEST_MS = 3000; // a request that takes longer is one that stays open
@@ -176,14 +181,20 @@ class Tab {
     wc.on('did-start-navigation', (d) => {
       if (!d.isMainFrame || d.isSameDocument) return;
       this.loading = true;
+      this.arrived = false;
       this.begun++;
       browser.busy.delete(this.id);
+    });
+    wc.on('did-navigate', (_e, _url, code) => {
+      this.arrived = true;
+      this.status = code > 0 ? code : 0;
     });
     wc.on('dom-ready', () => (this.loading = false));
     wc.on('did-stop-loading', () => (this.loading = false));
     wc.on('did-fail-load', (_e, code, text, _url, main) => {
       if (!main || code === -3) return; // -3: it went somewhere else instead
       this.loading = false;
+      this.broke = BROKE.test(text);
       this.problem ||= /NAME_NOT_RESOLVED/.test(text) ? 'there is no such site' : /INTERNET_DISCONNECTED|PROXY/.test(text) ? 'there is no connection to the internet' : `the page did not load (${text.replace(/^ERR_/, '').toLowerCase().replace(/_/g, ' ')})`;
     });
     wc.on('render-process-gone', () => (this.problem = 'the page crashed'));
@@ -219,10 +230,22 @@ class Tab {
   async go(url, signal) {
     const why = await this.browser.gate.check(url, { frame: true });
     if (why) throw new Error(why);
-    this.problem = '';
-    this.loading = true;
-    this.wc.loadURL(url).catch(() => {}); // told by did-fail-load
-    await this.settle(signal);
+    // A server that is busy, or a line that breaks, is often there again a moment later.
+    for (let tries = 0; ; tries++) {
+      Object.assign(this, { problem: '', status: 0, broke: false, loading: true, arrived: false });
+      this.wc.loadURL(url).catch(() => {}); // told by did-fail-load
+      let failed = null;
+      try {
+        await this.settle(signal);
+      } catch (e) {
+        failed = e;
+      }
+      if (tries || signal?.aborted || !(failed ? this.broke : BUSY.has(this.status))) {
+        if (failed) throw failed;
+        return;
+      }
+      await sleep(AGAIN_MS, signal);
+    }
   }
 
   async back(signal) {
@@ -237,11 +260,13 @@ class Tab {
   /** Waits until the page is there and has come to rest. */
   async settle(signal, { fresh = 60 } = {}) {
     await sleep(fresh, signal); // a press takes a moment to start something
-    const { browser, id } = this;
-    for (let end = Date.now() + LOAD_MS, calm = 0; Date.now() < end && this.alive; await sleep(70, signal)) {
+    const { browser, id } = this, from = Date.now();
+    for (let end = from + LOAD_MS, calm = 0; Date.now() < end && this.alive; await sleep(70, signal)) {
       if (this.problem || this.download) break;
       if (this.loading) {
         calm = 0;
+        // Something in the page never comes, but what people read is there.
+        if (this.arrived && Date.now() - from > SLOW_MS && (await this.run('words').catch(() => 0)) > 200) this.loading = false;
         continue;
       }
       calm ||= Date.now();
@@ -251,7 +276,7 @@ class Tab {
         calm = 0; // it is on its way to another page, which a busy computer has not begun to load yet
         continue;
       }
-      if (Date.now() - calm > CALM_MOST || (quiet >= CALM_MS && !waiting && ready === 'complete')) break;
+      if (Date.now() - calm > CALM_MOST || (!waiting && (ready === 'complete' ? quiet >= CALM_MS : quiet >= THERE_MS && Date.now() - calm >= THERE_MS))) break;
     }
     if (this.loading && !this.problem) this.problem = 'the page is taking too long';
     const { problem: trouble, download } = this;
@@ -269,13 +294,19 @@ class Tab {
   async run(name, args = [], frame = null) {
     if (!this.alive) throw new Error('the window is gone');
     const code = call(name, ...args);
-    const work = frame ? frame.executeJavaScript(code, true) : this.wc.executeJavaScriptInIsolatedWorld(WORLD, [{ code }], true);
+    const work = frame ? frame.executeJavaScript(code, true) : this.inside([{ code }]);
     // A page that is just being left never answers.
     let timer;
     const late = new Promise((_, reject) => (timer = setTimeout(() => reject(new Error('the page does not answer')), 8000)));
     const out = await Promise.race([work, late]).finally(() => clearTimeout(timer));
     if (out?.error) throw new Error(out.error);
     return out?.ok;
+  }
+
+  /** The usual way waits until the last picture of the page has come, or for ever. This is the same without the wait. */
+  inside(scripts) {
+    const { wc } = this;
+    return typeof wc._executeJavaScript === 'function' ? wc._executeJavaScript(WORLD, scripts, true) : wc.executeJavaScriptInIsolatedWorld(WORLD, scripts, true);
   }
 
   /** The boxes of other sites that hold something to read, such as a cookie wall. Those of the same site too. */
@@ -292,10 +323,13 @@ class Tab {
     return [page, ...others.filter((o) => o.lines.length)];
   }
 
-  /** Turns cookies down, in the page or in the box of whoever asks for them. */
-  async refuseCookies() {
+  /**
+   * Turns cookies down, in the page or in the box of whoever asks for them, and closes offers that lie over the page.
+   * @param wanted the words of the job: what it is about is not closed
+   */
+  async refuseCookies(wanted = '') {
     for (const f of [null, ...this.frames()]) {
-      const said = await this.run('refuse', [], f).catch(() => '');
+      const said = await this.run('refuse', [wanted.slice(0, 2000)], f).catch(() => '');
       if (said) return said;
     }
     return '';
