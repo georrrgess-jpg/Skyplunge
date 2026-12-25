@@ -111,7 +111,7 @@ function brief({ now, day, greet = true, events = null, tasks = [], late = [], m
   }
   if (failed) out.push(failed);
   if (!out.length) return null;
-  const hello = !greet ? '' : h < 5 || h >= 18 ? 'Good evening.' : h < 12 ? 'Good morning.' : 'Good afternoon.';
+  const hello = !greet ? '' : h < 3 || h >= 18 ? 'Good evening.' : h < 12 ? 'Good morning.' : 'Good afternoon.';
   return { answer: [hello, ...out].filter(Boolean).join(' ') };
 }
 

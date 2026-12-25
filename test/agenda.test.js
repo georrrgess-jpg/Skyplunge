@@ -69,6 +69,7 @@ test('a short day is told shortly, and what starts soon comes first', () => {
   assert.equal(brief({ ...o, events: EVENTS().slice(0, 5) }).answer, 'Good afternoon. Dentist starts in 20 minutes, at 12 King Street. After that: Client visit at 4 PM, Acme. You have only 15 minutes to get from Dentist to Client visit at Acme.');
   assert.equal(brief({ ...o, events: [] }).answer, 'Good afternoon. Nothing on your calendar today.');
   assert.equal(brief({ ...o, now: at(0, 7), events: null, tasks: [{ title: 'Buy milk' }] }).answer, 'Good morning. To do: Buy milk.');
+  assert.match(brief({ ...o, now: at(0, 4, 20), events: null, tasks: [{ title: 'Buy milk' }] }).answer, /^Good morning\./, 'who starts the day at four gets no good evening');
   assert.equal(brief({ ...o, events: null }), null, 'nothing is known, so nothing is said');
   const run = [event('A', 0, 9, 0, 60), event('B', 0, 10, 0, 60), event('C', 0, 11, 5, 55)];
   assert.match(brief({ ...o, now: at(0, 7), events: run }).answer, /No break from 9 AM to 12 PM\./);
