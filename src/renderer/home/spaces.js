@@ -47,13 +47,13 @@ export async function mount(el, { call, on, ui }) {
     if (naming !== s.id) return h('h2', {}, s.name);
     const box = h('input', { class: 'input', type: 'text', maxlength: '40', 'aria-label': 'New name' });
     box.value = s.name;
-    const done = async (yes) => {
-      if (naming !== s.id) return;
-      naming = '';
-      if (yes && box.value.trim() && box.value.trim() !== s.name) await attempt('rename', { id: s.id, name: box.value.trim() });
-      draw();
+    // The box stays for as long as the setup is open. A moment later only, so that a press on another button is not lost to a card that is drawn anew.
+    const done = (yes) => {
+      const to = box.value.trim();
+      if (!yes || !to) box.value = s.name;
+      else if (to !== s.name && box.isConnected) setTimeout(() => attempt('rename', { id: s.id, name: to }), 250);
     };
-    box.addEventListener('keydown', (e) => (e.key === 'Enter' ? done(true) : e.key === 'Escape' && done(false)));
+    box.addEventListener('keydown', (e) => (e.key === 'Enter' ? box.blur() : e.key === 'Escape' && done(false)));
     box.addEventListener('blur', () => done(true));
     setTimeout(() => (box.focus(), box.select()));
     return box;
