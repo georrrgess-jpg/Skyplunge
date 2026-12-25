@@ -16,7 +16,7 @@ const TYPES = [
   'Storage.StorageFile', 'Storage.FileAccessMode', 'Storage.Streams.InMemoryRandomAccessStream', 'Storage.Streams.IRandomAccessStream',
   'Globalization.Language', 'Graphics.Imaging.BitmapDecoder', 'Graphics.Imaging.SoftwareBitmap', 'Graphics.Imaging.BitmapTransform',
   'Graphics.Imaging.BitmapBounds', 'Graphics.Imaging.BitmapRotation', 'Graphics.Imaging.BitmapInterpolationMode', 'Graphics.Imaging.BitmapPixelFormat',
-  'Graphics.Imaging.BitmapAlphaMode', 'Graphics.Imaging.ExifOrientationMode', 'Graphics.Imaging.ColorManagementMode', 'Media.Ocr.OcrEngine',
+  'Graphics.Imaging.BitmapAlphaMode', 'Graphics.Imaging.ExifOrientationMode', 'Graphics.Imaging.ColorManagementMode', 'Graphics.Imaging.PixelDataProvider', 'Media.Ocr.OcrEngine',
   'Media.Ocr.OcrResult', 'Data.Pdf.PdfDocument', 'Data.Pdf.PdfPageRenderOptions',
 ];
 
@@ -61,7 +61,7 @@ ${TYPES.map((t) => `  $null = [Windows.${t}, Windows.${t.replace(/\.\w+$/, '')},
   $own = [Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages()
   $first = ''
   if ($own) { $first = $own.RecognizerLanguage.LanguageTag } elseif ($tags.Count) { $first = $tags[0] }
-  $out.WriteLine('READY' + $tab + $first + $tab + ($tags -join ','))
+  $out.WriteLine('READY' + $tab + $first + $tab + ($tags -join ',') + $tab + $most)
 } catch { $out.WriteLine((Trouble $_)) }
 $out.WriteLine('END')
 $out.Flush()
@@ -145,7 +145,30 @@ function Look($stream, $rect, $tag, $turn) {
       }
     }
   }
-  return @{ w = [int]$ow; h = [int]$oh; angle = [int][Math]::Round($angle * 10); lines = $lines }
+  return @{ w = [int]$ow; h = [int]$oh; angle = [int][Math]::Round($angle * 10); lines = $lines; turned = [int]$sideways }
+}
+
+# The bare points of a picture, for when it has to be made easier to read. Bob does that himself (./improve.js).
+function Points($stream) {
+  $dec = Await ([Windows.Graphics.Imaging.BitmapDecoder]::CreateAsync($stream)) ([Windows.Graphics.Imaging.BitmapDecoder])
+  $pw = [double]$dec.PixelWidth; $ph = [double]$dec.PixelHeight; $ow = [double]$dec.OrientedPixelWidth
+  if ($pw * $ph -gt 150e6) { throw 'bob:large' }
+  $s = [Math]::Min(1.0, [Math]::Sqrt(5e6 / ($pw * $ph)))
+  $t = [Windows.Graphics.Imaging.BitmapTransform]::new()
+  $w = [int][Math]::Max(1, [Math]::Floor($pw * $s)); $h = [int][Math]::Max(1, [Math]::Floor($ph * $s))
+  $t.ScaledWidth = [uint32]$w; $t.ScaledHeight = [uint32]$h
+  $t.InterpolationMode = [Windows.Graphics.Imaging.BitmapInterpolationMode]::Fant
+  $all = $null
+  foreach ($kind in 'Gray8', 'Bgra8') {
+    try {
+      $got = Await ($dec.GetPixelDataAsync([Windows.Graphics.Imaging.BitmapPixelFormat]::$kind, [Windows.Graphics.Imaging.BitmapAlphaMode]::Ignore, $t, [Windows.Graphics.Imaging.ExifOrientationMode]::RespectExifOrientation, [Windows.Graphics.Imaging.ColorManagementMode]::DoNotColorManage)) ([Windows.Graphics.Imaging.PixelDataProvider])
+      $all = [byte[]]$got.DetachPixelData()
+      break
+    } catch { if ($kind -eq 'Bgra8') { throw } }
+  }
+  if ($ow -ne $pw) { $w, $h = $h, $w }
+  $per = [int]($all.Length / ($w * $h))
+  return ('POINTS', $w, $h, $per, $s.ToString([Globalization.CultureInfo]::InvariantCulture), [Convert]::ToBase64String($all)) -join $tab
 }
 
 $doc = $null; $docOf = ''
@@ -190,21 +213,25 @@ while ($true) {
         AwaitDone ($page.RenderToStreamAsync($stream, $o))
       } else { $stream = Open-File $path }
     }
-    $best = Look $stream $rect $tag 'None'; $used = $tag
-    # Hardly anything, or nothing that makes sense: it may lie on its side, or be in the letters of another language.
-    $sense = Sense $best.lines $tag
-    if ($full -and $sense.doubt) {
-      $more = @(); foreach ($l in $tags) { if ($l -ne $tag) { $more += ,@($l, 'None') } }
-      foreach ($way in 'Clockwise90Degrees', 'Clockwise270Degrees', 'Clockwise180Degrees') { $more += ,@($tag, $way) }
-      foreach ($m in ($more | Select-Object -First 6)) {
-        $r = Look $stream $rect $m[0] $m[1]
-        $now = Sense $r.lines $m[0]
-        if ($now.score -gt 1.3 * $sense.score + 8) { $best = $r; $used = $m[0]; $sense = $now }
-        if (!$sense.doubt) { break }
+    if ($f[7] -eq '1') {
+      $out.WriteLine((Points $stream))
+    } else {
+      $best = Look $stream $rect $tag 'None'; $used = $tag
+      # Hardly anything, or nothing that makes sense: it may lie on its side, or be in the letters of another language.
+      $sense = Sense $best.lines $tag
+      if ($full -and $sense.doubt) {
+        $more = @(); foreach ($l in $tags) { if ($l -ne $tag) { $more += ,@($l, 'None') } }
+        foreach ($way in 'Clockwise90Degrees', 'Clockwise270Degrees', 'Clockwise180Degrees') { $more += ,@($tag, $way) }
+        foreach ($m in ($more | Select-Object -First 6)) {
+          $r = Look $stream $rect $m[0] $m[1]
+          $now = Sense $r.lines $m[0]
+          if ($now.score -gt 1.3 * $sense.score + 8) { $best = $r; $used = $m[0]; $sense = $now }
+          if (!$sense.doubt) { break }
+        }
       }
+      $out.WriteLine(('OK', $best.w, $best.h, $best.angle, $used, $pages, $best.turned) -join $tab)
+      foreach ($l in $best.lines) { $out.WriteLine($l) }
     }
-    $out.WriteLine(('OK', $best.w, $best.h, $best.angle, $used, $pages) -join $tab)
-    foreach ($l in $best.lines) { $out.WriteLine($l) }
   } catch { $out.WriteLine((Trouble $_)) }
   try { if ($page) { $page.Dispose() } } catch {}
   try { if ($stream) { $stream.Dispose() } } catch {}
