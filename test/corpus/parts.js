@@ -19,6 +19,7 @@ exports.SAID = {
     'set a reminder for 5 pm to leave', 'I need to remember to buy stamps',
     '[after: remind me to call Sam at 3] delete the last reminder', '[after: set an alarm for 7] move the alarm to 8', '[after: remind me to call Sam at 3] undo that reminder',
     '[after: remind me to call Sam at 3] make it 4', 'put the meeting on my task list', 'show me my timers',
+    'when is my alarm',
   ],
   'tasks|agent': [
     '[selected] remind me to read this tonight', '[files] remind me to send these tomorrow', 'delete the reminder about the bins',
@@ -66,6 +67,7 @@ exports.SAID = {
     'what did Dana want', 'how many meetings do I have today', 'is there anything on my calendar tonight',
     'am I free tomorrow at 3', 'do I have time for a walk',
     'show me my calendar for tomorrow', 'show me my calendar', '[after: what\'s on my calendar today] and tomorrow',
+    'find the email from Dana about the budget',
   ],
   'connections|agent': [
     'move the dentist to Friday', 'put lunch with Dana on my calendar for Friday at 12', 'cancel my standup', 'add a dentist appointment on Tuesday at 10',
@@ -94,6 +96,7 @@ exports.SAID = {
   ],
   dictation: [
     'type hello world', 'type what I say', 'take dictation', 'start dictation', 'write down what I say', 'um type what I\'m saying',
+    '[selected] type hello world',
   ],
   pc: [
     'set Spotify to 30', 'play the sound through my headphones', 'mute the microphone', 'turn Bluetooth off', 'night light on', 'shut down in an hour', 'what\'s in my PC?',
@@ -126,6 +129,7 @@ exports.SAID = {
     'is there a new version of that song', 'they said shut down in an hour', 'the wifi password', 'microphone on the table', '[quiz] is the nucleus round',
     '[after: turn on the lights] turn it off', 'undo that reminder', '[after: find the invoice from March] send it to Ana', 'why did you delete my file', 'why is the volume so low',
     '[approval] whats in the letter', '[approval] yes but change the date',
+    'find me a recipe for shepherd\'s pie', 'give me five minutes', 'teach me French', 'find my phone',
   ],
   desk: [
     'open YouTube on my main monitor', 'open Spotify where my cursor is', 'put Chrome on the left screen', 'identify my monitors', 'Call this monitor the gaming one',
@@ -143,6 +147,7 @@ exports.SAID = {
   spaces: [
     'Save this as my school setup', 'Open my school setup', 'what\'s in my school setup', 'open my school setup and close everything else', 'show my setups', 'delete my school setup',
     '[after: Save this as my school setup] Add Spotify to it', '[after: Save this as my school setup] undo that', 'um remember this layout as work', 'call this setup gaming',
+    'save this workspace as work',
   ],
   'spaces|agent': [
     'set up for work',
@@ -155,6 +160,7 @@ exports.SAID = {
     'split this pdf into single pages', 'get rid of duplicate photos', 'organise my downloads folder', '[files] merge these', '[files] combine them', '[files] zip these',
     '[files] make these smaller', '[files] put these in one pdf', '[files] compress them', '[busy] merge these PDFs', '[quiz] merge these PDFs', '[selected] merge these PDFs',
     'can you like merge these PDFs',
+    '[files] rename these to holiday', '[files] how big are these',
   ],
   'toolkit|agent': [
     'split this into 3', 'convert them to PNG', 'unzip this', 'extract the images from this pdf', 'make a zip of these', 'what\'s taking up space in my downloads',
@@ -166,6 +172,7 @@ exports.SAID = {
   office: [
     '[word] Make the selected text bold', '[excel] sum column B', '[excel] add a row with Tea, 4', '[word] save this as PDF', '[excel] freeze the top row', '[excel] sort by column B',
     '[excel] what\'s the average of column C',
+    '[word] turn this into a PDF', '[excel] sort this by date', '[excel] make a chart of this',
   ],
   'office|agent': [
     '[word] make the title bigger', '[word] add a page break', '[excel] make column A wider', '[excel] delete row 3', '[word] accept all changes',
@@ -178,10 +185,11 @@ exports.SAID = {
   ],
   'library|agent': [
     'the PDF I downloaded yesterday', 'the latest budget',
+    'find me a pdf of the great Gatsby',
   ],
   agent: [
-    '[busy] what does my lease say about pets', '[busy] what was that site I had open yesterday', '[busy] you can have the mouse', '[busy] then compress the PDF',
-    '[busy] after that quiz me on my notes', 'send Dana a screenshot of this', 'what does this error mean?', 'chart these sales', 'draw a flowchart of how an order is handled',
+    '[busy] what does my lease say about pets', '[busy] what was that site I had open yesterday', '[busy] you can have the mouse',
+    'send Dana a screenshot of this', 'what does this error mean?', 'chart these sales', 'draw a flowchart of how an order is handled',
     'make a mind map about my trip', 'show how last year\'s profit became this year\'s', 'Rename these 20 files', 'delete every second line', 'summarize this page',
     'book a table for two tonight', 'fill in this form', 'order the same pizza as last time', 'draw a circle around the save button', 'show me how to crop this',
     'show me how to turn on bluetooth', 'how do I change my wallpaper', 'why is this cell red', 'why won\'t this page load', 'write a rule for the football club', 'make a rule in Outlook',
@@ -202,6 +210,8 @@ exports.SAID = {
     '[busy] skip the second one', '[selected] send this to Dana', '[selected] look this up and put the answer below', '[selected] add this to my shopping list and email it',
     '[asked] the second one', '[asked] Dana', '[asked] yes please', '[asked] at 3', '[asked] the blue one', '[asked] both', '[asked] the invoice', '[asked] tomorrow',
     '[approval] make it shorter first', '[files] send these to Dana', '[files] attach these to an email', 'what rules apply here', 'accept the cookies', 'next slide', 'put it in the cart',
+    '[selected] remember this', 'remember this', '[excel] what\'s in B2', '[excel] what\'s the total', 'what\'s the last thing I copied', 'make a rule in Outlook that moves newsletters',
+    '[busy] make it blue',
   ],
   'rules|agent': [
     'when an invoice lands in Downloads, rename it, file it and add it to my sheet', 'whenever a PDF lands in my downloads move it to Documents',
@@ -221,6 +231,7 @@ exports.SAID = {
     'what was I looking at last night', 'what was I doing yesterday at 3', 'um what was that video I watched yesterday', 'open the page I was on this morning', 'turn off rewind',
     'what did I read about heat pumps yesterday', 'which tabs did I have open yesterday', 'show me what I was working on yesterday', 'open the tabs I closed yesterday',
     '[after: turn on Rewind] turn it off',
+    'what was I doing at 3',
   ],
   'rewind|agent': [
     'forget the last hour',
@@ -260,6 +271,7 @@ exports.SAID = {
     'let me teach you my weekly invoice', 'do my weekly invoice for Miller', 'run my morning routine', 'what have I taught you', 'show my skills', 'I want to teach you something',
     'um do the morning routine', 'watch me do this and learn it', '[busy] what skills do you have',
    
+    'learn this', 'learn how I do my invoices', 'let me show you how I file my invoices',
   ],
   'skills|agent': [
     'delete the skill weekly invoice',
@@ -278,6 +290,7 @@ exports.SAID = {
     '[quiz] is it the nucleus', '[quiz] harder ones please', '[quiz] give me a clue',
     '[quiz] was that the right one',
    
+    '[selected] quiz me on this', '[selected] make flashcards from this', 'go over my notes with me', 'quiz me on what I copied',
   ],
   'study|agent': [
     'I have a biology exam on Friday', 'ask me some questions about my notes', 'let\'s practice my French words', 'I have a chemistry test tomorrow, help me study',
@@ -287,6 +300,7 @@ exports.SAID = {
     'make a tutorial of this', 'record a tutorial', 'write down the steps while I do this', 'make a how-to guide of what I do', 'film me saving a report', 'show my tutorials',
     'um record the steps I take', 'what tutorials do I have', 'I want to record a tutorial for my mum', 'make a guide while I do this',
    
+    'make a tutorial on how to export a PDF',
   ],
   'explain|question|agent': [
     'explain how a heat pump works with drawings', 'show me how photosynthesis works step by step', 'explain it to me like I\'m five, how does wifi work',
@@ -306,6 +320,7 @@ exports.SAID = {
     'why can\'t I hear you', 'are you broken', 'why aren\'t you working', 'my microphone isn\'t working', 'I can\'t hear you', 'the sound isn\'t working', 'why are you not listening',
     'is my microphone working',
    
+    'I can\'t hear anything',
   ],
   'trouble|agent|question': [
     'why did that not work', 'um why did you stop', 'why didn\'t you do it', 'why did it fail',
@@ -318,6 +333,7 @@ exports.SAID = {
     '[selected] what does this mean?', '[selected] explain this', '[selected] is this true?', '[selected] read this to me', '[selected] um can you make this sound more professional',
     '[selected] summarise this', '[selected] make it longer', '[selected] how do you say this in French', '[selected] who said this', '[selected] make this all caps',
     '[selected] how many words is this', '[selected] fix the spelling', '[selected] rewrite this', '[selected] make this simpler',
+    '[selected] what\'s this word mean', '[selected] is this right', '[selected] read this out',
   ],
   'text|agent': [
     '[selected] explain it like I\'m five', 'make this friendlier', 'fix the grammar', 'translate this to Spanish', 'what does this mean?',
@@ -401,6 +417,7 @@ exports.SAID = {
     'who was the first man on the moon', 'what does ubiquitous mean', 'how many calories are in an egg', 'why is the sea salty', 'why do we have rules', 'who invented Bluetooth',
     'what is a rewind', 'how much sleep do I need', 'how long do eggs take to boil', 'whats the tallest building in the world', 'what is a widget', 'what is a PDF',
     'why do computers get slow', 'why do people forget things',
+    'what countries are in G7', 'how do you row a boat', 'what is the total population of France',
   ],
   jobs: [
     '[busy] what are you doing', '[busy] how far are you?', '[busy] what\'s next', '[busy] how much longer', '[busy] are you done yet', '[busy] are you still there',
@@ -411,6 +428,7 @@ exports.SAID = {
   'in line': [
     '[busy] and when you\'re done, write to Ana', '[busy] after that, open Spotify', '[busy] also open Chrome', '[busy] when you\'re done tidy my downloads',
     '[busy] once you\'re done, shut down the PC',
+    '[busy] then compress the PDF', '[busy] after that quiz me on my notes', '[busy] when you\'re done zip the folder',
   ],
   approval: [
     '[approval] yes', '[approval] no', '[approval] yeah go ahead', '[approval] nope', '[approval] stop', '[approval] do it', '[approval] sure', '[approval] no wait',

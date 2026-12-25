@@ -316,7 +316,9 @@ class Session extends EventEmitter {
     // YouTube is open because they have just asked for it: a search now is a search there.
     const opened = this.last && Date.now() - this.last.at < ONWARD_MS && this.last.steps.at(-1), hunt = opened?.kind === 'open' && opened.title && /^(?:(?:and|now|then|ok(?:ay)?)[\s,]+)*search(?: up)?(?: for)? (?!it\b|this\b|that\b|on\b|in\b)(.{2,80}?)[.!?\s]*$/i.exec(text);
     const front = this.windows().find((w) => w.front);
-    const other = [...(hunt ? [`search ${opened.title} for ${hunt[1]}`] : []), ...onward(text, last), ...readings(text, { browser: !!front && isBrowser(front), named: (n) => this.named(n), amid: this.agent.running || this.chatted })].find((t) => isStop(t) || this.knows(t));
+    // "And then zip the folder": work on files waits for the job, which may still be at them.
+    const later = this.agent.running && sort(text)?.kind === 'later';
+    const other = [...(hunt ? [`search ${opened.title} for ${hunt[1]}`] : []), ...onward(text, last), ...readings(text, { browser: !!front && isBrowser(front), named: (n) => this.named(n), amid: this.agent.running || this.chatted })].find((t) => isStop(t) || (this.knows(t) && !(later && this.skillFor(t)?.files)));
     if (other) return { text: other };
     // While a job runs, a second half may be meant for that.
     if (!this.agent.running) for (const way of pieces(text)) {
