@@ -500,6 +500,19 @@ test('sentences that are certain are done at once, without the model', async (t)
 
 test('what those sentences are, and what they are not', () => {
   assert.deepEqual(wishOf('add a row with Milk and 2', 'excel').args.values, ['Milk', '2']);
+  // The "and" that closes a list parts the last two cells when one of them is a figure.
+  const { cellsOf } = require('../src/main/office/wishes'), { looksOf } = require('../src/main/office/looks');
+  assert.deepEqual(['Tea, 4 and 2.50', 'Tea, €3.50 and 12/05/2026', 'Salt and Pepper, 3', 'Bread, Salt and Pepper', 'Tea, 3,50', '1,200.50, Rent', 'Tea; 4; 2.50'].map(cellsOf),
+    [['Tea', '4', '2.50'], ['Tea', '€3.50', '12/05/2026'], ['Salt and Pepper', '3'], ['Bread', 'Salt and Pepper'], ['Tea', '3,50'], ['1,200.50', 'Rent'], ['Tea', '4', '2.50']]);
+  assert.deepEqual(wishOf('add a row with Tea, 4 and 2.50', 'excel').args.values, ['Tea', '4', '2.50']);
+  // "underlined" is a look of its own, and "not underlined" and "unbold" take one away.
+  assert.deepEqual(looksOf('italic, underlined', 'word'), { looks: { 'Font.Italic': true, 'Font.Underline': 1 }, unknown: [] });
+  assert.deepEqual([looksOf('underline', 'excel').looks, looksOf('not underlined', 'word').looks, looksOf('unbold', 'word').looks], [{ 'Font.Underline': 2 }, { 'Font.Underline': 0 }, { 'Font.Bold': false }]);
+  assert.deepEqual(wishOf('underline the selected text', 'word'), { do: 'format', args: { on: 'selection', at: 'selection', looks: { 'Font.Underline': 1 } } });
+  assert.deepEqual(wishOf('make the selection italic and underlined', 'word')?.args.looks, { 'Font.Italic': true, 'Font.Underline': 1 });
+  for (const s of ['save as pdf', 'export as PDF', 'save as a PDF file please', 'export to pdf']) for (const app of ['word', 'excel', 'powerpoint']) assert.deepEqual(wishOf(s, app), { do: 'pdf' }, s);
+  for (const s of ['save as', 'save as pdf and send it to Ana', 'save as pdf then close it', 'export as a picture']) assert.equal(wishOf(s, 'word'), null, s);
+  assert.equal(wishOf('save as pdf', 'outlook'), null);
   for (const s of ['how many words are in this document', 'word count', 'what’s the word count', 'how long is this essay', 'how many pages does this document have']) assert.equal(wishOf(s, 'word')?.do, 'count', s);
   for (const s of ['add page numbers', 'number the pages', 'put page numbers in the footer', 'insert page numbers at the bottom of every page']) assert.equal(wishOf(s, 'word')?.do, 'numbers', s);
   for (const s of ['add a table of contents', 'insert a table of contents at the top', 'update the table of contents']) assert.equal(wishOf(s, 'word')?.do, 'contents', s);

@@ -21,7 +21,8 @@ function looksOf(words, app) {
   for (const part of words.match(/\s*format\s+"[^"]*"|[^,;]+/gi) || []) {
     const raw = part.trim(), w = raw.toLowerCase().replace(/ (?:text|font|letters)$/, '');
     if (!w) continue;
-    const off = /^(?:not?|un|remove|without) ?-?/.exec(w), plain = off ? w.slice(off[0].length) : w;
+    // "underlined" begins with "un" and is no denial of "derlined".
+    const off = /^(?:not?|un(?!derlin)|remove|without) ?-?/.exec(w), plain = off ? w.slice(off[0].length) : w;
     const size = /^(?:size )?(\d{1,3}(?:\.5)?) ?(?:pt|points?)?$/.exec(w), font = /^font (.+)$/.exec(raw), fill = /^(?:fill|background|highlight(?:ed)?)(?: (.+))?$/.exec(w), format = excel && (/^format "(.*)"$/i.exec(raw)?.[1] || FORMATS[w.replace(/^as /, '')]);
     const align = ALIGN[w.replace(/^align(?:ed)? |ed$|d$/g, '')] || ALIGN[w.replace(/ aligned$/, '')], spacing = /^(single|1\.5|double) spac(?:ing|ed)$/.exec(w);
     if (plain === 'bold') looks['Font.Bold'] = !off;
