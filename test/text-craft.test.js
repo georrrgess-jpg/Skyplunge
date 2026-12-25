@@ -282,12 +282,16 @@ test('"read from here" goes on to the end of the document', async (t) => {
 });
 
 test('a line has its own speed: told to the voice before it, and kept apart from the same line at the usual one', async () => {
-  const v = new Voice({ getKey: () => 'k', mode: () => 'natural', dir: '/nowhere' }), sent = [];
-  v.ready = async () => ({ send: (x) => sent.push(JSON.parse(x)), readyState: 1 });
+  const v = new Voice({ getKey: () => 'k', mode: () => 'natural', dir: '/nowhere' }), sent = [], line = { send: (x) => sent.push(JSON.parse(x)), readyState: 1 };
+  v.ready = async () => line;
   v.say('Hello there you.', { tempo: 1.35 });
   await sleep(5);
   assert.deepEqual(sent.map((x) => x.type), ['session.update', 'response.create']);
   assert.ok(sent[0].session.audio.output.speed > 1.4);
+  v.stop();
+  v.say('Another line.');
+  await sleep(5);
+  assert.equal(sent.findLast((x) => x.type === 'session.update').session.audio.output.speed, 1.1, 'and back for the next one');
   v.stop();
   const heard = [];
   v.on('windows', (...x) => heard.push(x));

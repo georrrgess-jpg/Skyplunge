@@ -27,11 +27,12 @@ function scopeIn(text) {
 }
 
 const SHORT_END = /(?:^|[\s(])(?:Mr|Mrs|Ms|Dr|Prof|St|vs|etc|No|Nr|e\.g|i\.e|z\.B|approx|Inc|Ltd|Jr|Sr|a\.m|p\.m|\p{Lu})\.\s*$/u;
-const segmenter = new Intl.Segmenter(undefined, { granularity: 'sentence' });
+let segmenter; // takes a while to come up, so not before there is a text
 /** Where each sentence stands: [[from, to]], without the space around it. */
 function sentences(text) {
   const out = [];
   let from = -1;
+  segmenter ||= new Intl.Segmenter(undefined, { granularity: 'sentence' });
   const all = [...segmenter.segment(text)];
   all.forEach(({ segment, index }, i) => {
     if (from < 0) from = index;
