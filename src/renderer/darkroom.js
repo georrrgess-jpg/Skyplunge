@@ -1,0 +1,181 @@
+// A window that is never shown: it turns pictures into other formats and sizes, and pages of a PDF into pictures.
+// Files come in as bytes and go out as bytes; nothing leaves this PC. Used by main/toolkit/darkroom.js.
+const TYPES = { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp' };
+const SIDE = 16000, AREA = 120e6; // dots, as many as a canvas takes without trouble
+
+const canvas = (w, h) => {
+  const c = new OffscreenCanvas(Math.max(1, Math.round(w)), Math.max(1, Math.round(h))), x = c.getContext('2d', { willReadFrequently: false });
+  if (!x) throw new Error('large');
+  x.imageSmoothingQuality = 'high';
+  return [c, x];
+};
+
+async function decode(bytes, { turned = true } = {}) {
+  const head = new TextDecoder('latin1').decode(bytes.subarray(0, 600));
+  if (/<svg[\s>]/i.test(head)) {
+    const img = new Image(), url = URL.createObjectURL(new Blob([bytes], { type: 'image/svg+xml' }));
+    img.src = url;
+    try {
+      await img.decode();
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+    const w = img.naturalWidth || 512, h = img.naturalHeight || 512, k = Math.max(1, 1600 / Math.max(w, h)); // it has no size of its own that would be worth keeping
+    return Object.assign(img, { width: w * k, height: h * k });
+  }
+  try {
+    return await createImageBitmap(new Blob([bytes]), { imageOrientation: turned ? 'from-image' : 'none' });
+  } catch {
+    throw new Error('unreadable');
+  }
+}
+
+/** In steps of a half, or thin lines would come and go. */
+function sized(img, w, h, back = '') {
+  let from = img, fw = img.width, fh = img.height;
+  while (fw / 2 > w && fh / 2 > h) {
+    const [c, x] = canvas(fw / 2, fh / 2);
+    x.drawImage(from, 0, 0, c.width, c.height);
+    [from, fw, fh] = [c, c.width, c.height];
+  }
+  const [c, x] = canvas(w, h);
+  if (back) (x.fillStyle = back), x.fillRect(0, 0, c.width, c.height);
+  x.drawImage(from, 0, 0, c.width, c.height);
+  return c;
+}
+
+const bytesOf = async (c, to, quality) => {
+  const blob = await c.convertToBlob({ type: TYPES[to], quality });
+  if (blob.type !== TYPES[to]) throw new Error('large');
+  return new Uint8Array(await blob.arrayBuffer());
+};
+
+function clear(img) {
+  const k = Math.min(1, 400 / Math.max(img.width, img.height)), [c, x] = canvas(img.width * k, img.height * k);
+  x.drawImage(img, 0, 0, c.width, c.height);
+  const { data } = x.getImageData(0, 0, c.width, c.height);
+  for (let i = 3; i < data.length; i += 4) if (data[i] < 250) return true;
+  return false;
+}
+
+/** As good as it can be within so many bytes: first the quality goes down to what still looks fine, then the size. */
+async function within(img, w, h, to, under, back) {
+  for (let k = 1; ; k *= 0.8) {
+    const c = sized(img, w * k, h * k, back);
+    if (to !== 'png') {
+      let low = 0.45, high = 0.92, best = await bytesOf(c, to, high);
+      if (best.length <= under) return { c, bytes: best };
+      best = await bytesOf(c, to, low);
+      if (best.length <= under) {
+        for (let i = 0; i < 5; i++) {
+          const q = (low + high) / 2, now = await bytesOf(c, to, q);
+          if (now.length <= under) (low = q), (best = now);
+          else high = q;
+        }
+        return { c, bytes: best };
+      }
+    } else {
+      const bytes = await bytesOf(c, to);
+      if (bytes.length <= under) return { c, bytes };
+    }
+    if (Math.max(c.width, c.height) < 160) throw new Error('under');
+  }
+}
+
+let pdfjs = null;
+const open = new Map(); // key: the document
+async function pdf() {
+  return (pdfjs ??= (async () => {
+    globalThis.pdfjsWorker = await import('/pdfjs/legacy/build/pdf.worker.min.mjs'); // in this very page: nobody sees it stand still
+    return import('/pdfjs/legacy/build/pdf.min.mjs');
+  })());
+}
+
+const DO = {
+  /**
+   * @param most on its longer side, or `width`/`height`, or `scale`; `to` jpg, png, webp or 'small' for the one that fits it best
+   * @returns { bytes, w, h, from: { w, h }, to }
+   */
+  async picture({ bytes, to, most = 0, width = 0, height = 0, scale = 0, quality = 0.9, under = 0 }) {
+    const img = await decode(bytes), W = img.width, H = img.height;
+    let k = scale || 1;
+    if (most) k = Math.min(1, most / Math.max(W, H));
+    let w = W * k, h = H * k;
+    if (width || height) [w, h] = width && height ? [width, height] : width ? [width, (H * width) / W] : [(W * height) / H, height];
+    const limit = Math.min(1, SIDE / Math.max(w, h), Math.sqrt(AREA / (w * h)));
+    [w, h] = [w * limit, h * limit];
+    if (to === 'small') to = clear(img) ? 'webp' : 'jpg';
+    const back = to === 'jpg' ? '#ffffff' : '';
+    const { c, bytes: out } = under ? await within(img, w, h, to, under, back) : await (async (c) => ({ c, bytes: await bytesOf(c, to, quality) }))(sized(img, w, h, back));
+    img.close?.();
+    return { bytes: out, w: c.width, h: c.height, from: { w: Math.round(W), h: Math.round(H) }, to };
+  },
+  /** A picture out of a PDF, smaller. @param kind 'raw' for bare dots with n colours each */
+  async shrink({ bytes, kind, w, h, n, most, quality }) {
+    let img;
+    if (kind === 'raw') {
+      const data = new Uint8ClampedArray(w * h * 4);
+      for (let i = 0, k = 0; i < w * h; i++, k += n) {
+        data[i * 4] = bytes[k];
+        data[i * 4 + 1] = bytes[n === 3 ? k + 1 : k];
+        data[i * 4 + 2] = bytes[n === 3 ? k + 2 : k];
+        data[i * 4 + 3] = 255;
+      }
+      img = await createImageBitmap(new ImageData(data, w, h));
+    } else img = await decode(bytes, { turned: false });
+    const k = Math.min(1, most / Math.max(img.width, img.height)), c = sized(img, img.width * k, img.height * k);
+    img.close?.();
+    return { bytes: await bytesOf(c, 'jpg', quality), w: c.width, h: c.height };
+  },
+  async pdfopen({ key, bytes }) {
+    const { getDocument, VerbosityLevel } = await pdf();
+    try {
+      const doc = await getDocument({ data: bytes, verbosity: VerbosityLevel.ERRORS, wasmUrl: '/pdfjs/wasm/', standardFontDataUrl: '/pdfjs/standard_fonts/', cMapUrl: '/pdfjs/cmaps/', cMapPacked: true, isEvalSupported: false, stopAtErrors: false }).promise;
+      open.set(key, doc);
+      return { pages: doc.numPages };
+    } catch (e) {
+      throw new Error(e?.name === 'PasswordException' ? 'locked' : 'unreadable');
+    }
+  },
+  async pdfpage({ key, page, dpi = 200, to = 'png', quality = 0.9 }) {
+    const p = await open.get(key).getPage(page), one = p.getViewport({ scale: 1 }), want = dpi / 72;
+    const viewport = p.getViewport({ scale: Math.min(want, 8000 / Math.max(one.width, one.height)) });
+    const c = Object.assign(document.createElement('canvas'), { width: Math.ceil(viewport.width), height: Math.ceil(viewport.height) });
+    // A window that is not shown never paints a frame, which 'display' would wait for.
+    await p.render({ canvas: c, canvasContext: c.getContext('2d'), viewport, intent: 'print', background: '#ffffff' }).promise;
+    const blob = await new Promise((r) => c.toBlob(r, TYPES[to], quality));
+    p.cleanup();
+    [c.width, c.height] = [0, 0];
+    return { bytes: new Uint8Array(await blob.arrayBuffer()), w: Math.ceil(viewport.width), h: Math.ceil(viewport.height) };
+  },
+  /** Where each word stands, with y from the top. */
+  async pdfwords({ key, page }) {
+    const p = await open.get(key).getPage(page), v = p.getViewport({ scale: 1 }), { items } = await p.getTextContent();
+    const out = [];
+    for (const it of items) {
+      if (!it.str?.trim()) continue;
+      const [a, b, , , x, y] = it.transform;
+      if (Math.abs(b) > Math.abs(a)) continue; // letters that stand on their side
+      const [px, py] = v.convertToViewportPoint(x, y);
+      out.push({ s: it.str, x: px, y: py, w: it.width, h: it.height || Math.abs(it.transform[3]) });
+    }
+    p.cleanup();
+    return out;
+  },
+  async pdfclose({ key }) {
+    const doc = open.get(key);
+    open.delete(key);
+    await doc?.destroy();
+  },
+};
+
+globalThis.bobApi?.on('canvas:darkroom', async ({ job, name, args }) => {
+  try {
+    if (!Object.hasOwn(DO, name)) throw new Error('unknown');
+    bobApi.send('canvas:darkdone', { job, value: await DO[name](args) });
+  } catch (e) {
+    bobApi.send('canvas:darkdone', { job, error: String(e?.message || e) });
+  }
+});
+globalThis.darkroom = DO; // for the tests
+globalThis.bobApi?.send('canvas:darkready');
