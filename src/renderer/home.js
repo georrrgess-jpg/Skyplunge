@@ -14,6 +14,7 @@ import { finder } from './home/find.js';
 // The list in the order it is shown; `words` are others by which a page can be found.
 const PAGES = [
   { name: 'start', title: 'Start', icon: 'start', words: 'home dashboard today' },
+  { name: 'crew', title: 'Workshop', icon: 'flow', part: 'Everyday', words: 'jobs tasks multitask background at once side by side workshop watch working' },
   { name: 'widgets', title: 'Widgets', icon: 'tasks', part: 'Everyday', words: 'timer checklist note clock focus stopwatch' },
   { name: 'spaces', title: 'Setups', icon: 'layout', part: 'Everyday', words: 'windows workspace layout programs' },
   { name: 'web', title: 'Background browser', icon: 'globe', part: 'Everyday', words: 'web internet research look up results signed in' },

@@ -1,0 +1,357 @@
+// The page "Workshop": every job that is going on, as it goes on. On the stage is the window that one of them works in, with
+// Bob at the very place where he presses and types; below it all of them, tied together where one waits for another.
+// Everything from windows and pages goes in as text or as a picture.
+import { ICONS } from '../icons.js';
+import { Bob } from '../bob.js';
+
+const KIND = {
+  web: { name: 'On the web', tag: 'Web', icon: 'globe', act: 'search', colour: '--c-web' },
+  pc: { name: 'Behind your windows', tag: 'Behind', icon: 'window', act: 'windows', colour: '--c-pc' },
+  think: { name: 'Writing and thinking', tag: 'Writing', icon: 'keys', act: 'write', colour: '--c-think' },
+  hands: { name: 'With the mouse', tag: 'Mouse', icon: 'spark', act: '', colour: '--c-hands' },
+};
+const PROGRAM = { files: 'files', word: 'write', excel: 'maths', slides: 'chart', outlook: 'mail' };
+const SAYS = { working: 'Working', waiting: 'Next in line', after: 'Waits for another', polite: 'Waits until the mouse is free', paused: 'Paused', asking: 'Has a question', yours: 'Your turn', done: 'Done', failed: 'Did not work out' };
+const BUSY = new Set(['working', 'asking', 'yours']);
+const FIRST = 'Find three hotels in Rome under 150, put them in a sheet, and tidy my downloads';
+const FRESH_MS = 1600; // so long a press still shows
+
+const cents = (usd) => (usd < 0.0005 ? 'under 0.1¢' : usd < 1 ? `${(usd * 100).toFixed(1)}¢` : `$${usd.toFixed(2)}`);
+const time = (ms) => (ms < 60e3 ? `${Math.max(1, Math.round(ms / 1000))} s` : `${Math.floor(ms / 60e3)} min ${Math.round((ms % 60e3) / 1000)} s`);
+const isPicture = (src) => typeof src === 'string' && /^data:image\/(?:jpeg|png);base64,/.test(src);
+
+export async function mount(el, { call, on, ui }) {
+  const { h, icon, head, button, toast, empty } = ui;
+  const calm = matchMedia('(prefers-reduced-motion: reduce)');
+  const tried = (fn) => async (...a) => {
+    try {
+      return await fn(...a);
+    } catch (e) {
+      toast(e.message);
+    }
+  };
+  const ask = (name, data) => tried(async () => draw(await call(name, data)))();
+  const small = (sign, title, onclick, kind = '') => h('button', { class: `icon-btn ${kind}`.trim(), title, 'aria-label': title, onclick }, icon(...sign));
+  const PAUSE = ['M9 6.5v11', 'M15 6.5v11'], PLAY = ['M8.500 6l9 6-9 6z'], TELL = ['M5 7.500A2.500 2.500 0 0 1 7.500 5h9A2.500 2.500 0 0 1 19 7.500v5a2.500 2.500 0 0 1-2.500 2.500H11l-4 4v-4.200a2.500 2.500 0 0 1-2-2.300z'];
+
+  let now = null, chosen = '', followed = ''; // the job on the stage: picked by hand, or else the liveliest
+  const shots = new Map(), minis = new Map(); // pictures, and the small Bobs on the cards
+
+  // --- telling him ---------------------------------------------------------------------
+  const wish = h('textarea', { class: 'input', rows: '2', maxlength: '4000', 'aria-label': 'What should I get done?', placeholder: FIRST });
+  const begin = tried(async () => {
+    const text = wish.value.trim();
+    if (!text) return wish.focus();
+    go.disabled = true;
+    go.classList.add('busy');
+    try {
+      const state = await call('start', { text });
+      wish.value = '';
+      draw(state);
+    } finally {
+      go.disabled = false;
+      go.classList.remove('busy');
+    }
+  });
+  const go = button('Get it done', begin, 'flow');
+  wish.addEventListener('keydown', (e) => e.key === 'Enter' && !e.shiftKey && (e.preventDefault(), begin()));
+  const desk = h('div', { class: 'cw-ask' }, wish, h('div', { class: 'cw-ask-foot' }, h('span', {}, icon(...ICONS.flow), 'Several things in one go: I split them up and do them side by side.'), go));
+
+  // --- the stage ---------------------------------------------------------------------------
+  const picture = h('img', { alt: '', class: 'cw-shot' }), paper = h('div', { class: 'cw-paper' }), sheet = h('div', { class: 'cw-sheet' }), trail = h('i', { class: 'cw-ring' });
+  const bubble = h('span', { class: 'cw-bubble' }), face = h('canvas', {}), him = h('div', { class: 'cw-him' }, face, bubble);
+  const glass = h('div', { class: 'cw-glass' }, picture, paper, sheet, trail, him), plate = h('div', { class: 'cw-plate' }), side = h('div', { class: 'cw-side' });
+  const stage = h('section', { class: 'cw-stage', 'aria-label': 'What Bob is doing now' }, h('div', { class: 'cw-screen' }, plate, glass), side);
+  const bob = new Bob(face, { size: 92, body: 0.62 });
+  let spotAt = 0, resting = null;
+
+  /** Where the picture lies on the glass, as it keeps its shape. */
+  function box() {
+    const W = glass.clientWidth, H = glass.clientHeight, w = picture.naturalWidth, hh = picture.naturalHeight;
+    if (!w || picture.hidden) return { x: 0, y: 0, w: W, h: H };
+    const k = Math.min(W / w, H / hh);
+    return { x: (W - w * k) / 2, y: 0, w: w * k, h: hh * k };
+  }
+  function move(x, y) {
+    him.style.translate = `${Math.round(x)}px ${Math.round(y)}px`;
+  }
+  /** He goes to where the work is, stops a little beside it, and shows what he does there. */
+  function at(job) {
+    const { spot } = job, b = box();
+    if (!spot || !isPicture(shots.get(job.id))) {
+      const writing = !paper.hidden && paper.querySelector('span');
+      if (writing) {
+        const r = [...writing.getClientRects()].at(-1), g = glass.getBoundingClientRect();
+        move(Math.min(glass.clientWidth - 70, r.right - g.left + 40), Math.min(glass.clientHeight - 60, r.bottom - g.top + 26));
+      } else move(glass.clientWidth * (sheet.hidden ? 0.5 : 0.84), glass.clientHeight * (sheet.hidden ? 0.5 : 0.76));
+      bubble.hidden = true;
+      return;
+    }
+    const x = b.x + Math.min(1, Math.max(0, spot.x)) * b.w, y = b.y + Math.min(1, Math.max(0, spot.y)) * b.h;
+    const right = x < b.x + b.w * 0.72;
+    move(Math.min(glass.clientWidth - 40, Math.max(40, x + (right ? 44 : -44))), Math.min(glass.clientHeight - 40, Math.max(34, y + 16)));
+    bob.lookAt(right ? -0.9 : 0.9, -0.3);
+    if (spot.at === spotAt) return;
+    spotAt = spot.at;
+    trail.style.translate = `${Math.round(x)}px ${Math.round(y)}px`;
+    if (spot.act && Date.now() - spot.at < FRESH_MS + 1500 && !calm.matches) {
+      trail.getAnimations().forEach((a) => a.cancel());
+      trail.animate([{ opacity: 0, scale: 0.3 }, { opacity: 1, scale: 0.7, offset: 0.35 }, { opacity: 0, scale: 1.9 }], { duration: 900, delay: 320, easing: 'cubic-bezier(0.2, 0.7, 0.3, 1)' });
+    }
+    bubble.textContent = spot.act === 'type' ? spot.text : '';
+    bubble.hidden = !bubble.textContent;
+    him.classList.toggle('left', !right);
+    clearTimeout(resting);
+    resting = setTimeout(() => (bubble.hidden = true), 4200);
+  }
+
+  const doing = (job) => ({ name: PROGRAM[job.program] || (job.state === 'polite' ? 'wait' : KIND[job.kind].act) });
+  const moodOf = (state) => ({ working: 'acting', asking: 'asking', yours: 'asking', done: 'done', failed: 'error', paused: 'muted' })[state] || 'ready';
+
+  function acts(job, large = false) {
+    const { can, id } = job, out = [];
+    const put = (text, sign, fn, kind) => out.push(large ? button(text, fn, kind) : small(sign, text, fn, kind === 'danger' ? 'danger' : ''));
+    if (can.on) put('Carry on', ICONS.next, () => ask('on', id), 'main');
+    if (can.move) put('Finish it behind my windows', ICONS.window, () => ask('move'), 'main');
+    if (can.now) put('Do it now', PLAY, () => ask('now', id));
+    if (can.pause) job.state === 'paused' ? put('Go on', PLAY, () => ask('resume', id)) : put('Pause', PAUSE, () => ask('pause', id));
+    if (can.first && !can.now) put('Do this first', ICONS.up, () => ask('first', id));
+    if (large && can.show) put('Show me the window', ICONS.open, () => tried(() => call('show', id))());
+    if (job.kind !== 'hands' || job.can.pause || large) put('Stop', ICONS.close, () => ask('drop', id), 'danger');
+    return out;
+  }
+
+  const told = h('input', { class: 'input', maxlength: '1000', placeholder: 'Only four stars, please', 'aria-label': 'Tell this job something' });
+  const pass = tried(async () => {
+    const job = onStage();
+    if (!job || !told.value.trim()) return told.focus();
+    draw(await call('tell', { id: job.id, text: told.value }));
+    told.value = '';
+    toast('Passed on. It hears of it before its next step.');
+  });
+  told.addEventListener('keydown', (e) => e.key === 'Enter' && pass());
+  const tell = h('div', { class: 'cw-tell' }, told, small(TELL, 'Tell it', pass));
+  const timeline = h('ol', { class: 'cw-steps', 'aria-label': 'Steps so far' }), about = h('div', { class: 'cw-about' }), keys = h('div', { class: 'cw-keys' }), question = h('div', { class: 'cw-question', hidden: true });
+  side.append(about, question, timeline, tell, keys);
+
+  const onStage = () => now?.jobs.find((j) => j.id === chosen) || now?.jobs.find((j) => j.id === followed) || null;
+  /** Of those that work, the one that has just done something; but it does not jump about. */
+  function follow() {
+    const { jobs } = now, there = jobs.find((j) => j.id === followed);
+    if (there && BUSY.has(there.state)) return;
+    const next = jobs.find((j) => ['yours', 'asking'].includes(j.state)) || jobs.filter((j) => j.state === 'working').sort((a, b) => (b.spot?.at || 0) - (a.spot?.at || 0))[0] || jobs[0];
+    followed = next?.id || '';
+  }
+
+  /** What there is to see of a job that has no window. */
+  function scenery(job) {
+    const src = shots.get(job.id), pictured = isPicture(src) && !['files'].includes(job.program);
+    picture.hidden = !pictured;
+    if (pictured && picture.src !== src) picture.src = src;
+    const text = !pictured && job.written;
+    paper.hidden = !text;
+    if (text) {
+      const lines = text.replace(/[*_`#]+/g, '').split('\n').filter((l) => l.trim()).slice(-9);
+      paper.replaceChildren(...lines.map((l, i) => h('p', {}, i === lines.length - 1 ? h('span', {}, l.slice(-260)) : l.slice(-260))));
+    }
+    sheet.hidden = pictured || !!text;
+    if (!sheet.hidden) {
+      const kind = KIND[job.kind], sign = { files: ICONS.folder, word: ICONS.page, excel: ICONS.chart, slides: ICONS.layout, outlook: ICONS.mail }[job.program] || ICONS[kind.icon];
+      sheet.replaceChildren(...(sheet.dataset.of === `${job.id}${job.program}` ? [...sheet.children] : [h('span', { class: 'cw-sign' }, icon(...sign)), ...Array.from({ length: 5 }, (_, i) => h('i', { style: `--n: ${i}` }))]));
+      sheet.dataset.of = `${job.id}${job.program}`;
+      sheet.classList.toggle('still', job.state !== 'working');
+    }
+  }
+
+  function drawStage() {
+    const job = onStage();
+    stage.hidden = !job;
+    if (!job) return;
+    const kind = KIND[job.kind];
+    stage.style.setProperty('--lane', `var(${kind.colour})`);
+    plate.replaceChildren(h('i', { class: `lamp ${job.state === 'working' ? 'lit' : BUSY.has(job.state) ? 'ask' : 'hollow'}` }), h('b', {}, job.place || kind.name), h('span', {}, job.kind === 'hands' ? 'In front, with the mouse' : 'You keep the mouse'));
+    scenery(job);
+    bob.setState(moodOf(job.state));
+    bob.setDoing(BUSY.has(job.state) ? doing(job) : null);
+    about.replaceChildren(h('div', { class: 'cw-tag' }, icon(...ICONS[kind.icon]), kind.name), h('h2', {}, job.title), h('p', {}, job.step || SAYS[job.state]));
+    const steps = job.steps.slice(-7);
+    if (timeline.dataset.of !== `${job.id}|${steps.join('|')}`) {
+      timeline.dataset.of = `${job.id}|${steps.join('|')}`;
+      timeline.replaceChildren(...steps.map((s, i) => h('li', { class: i === steps.length - 1 && job.state === 'working' ? 'now' : '' }, s)));
+    }
+    tell.hidden = !job.can.tell;
+    const { ask: q } = now;
+    question.hidden = !q;
+    if (q) question.replaceChildren(h('b', {}, q.question), h('div', {}, button('Yes', tried(() => call('answer', { id: q.id, yes: true })), 'main'), button('No', tried(() => call('answer', { id: q.id, yes: false })))));
+    if (keys.dataset.of !== JSON.stringify([job.id, job.can, job.state])) {
+      keys.dataset.of = JSON.stringify([job.id, job.can, job.state]);
+      keys.replaceChildren(...acts(job, true));
+    }
+    requestAnimationFrame(() => at(job));
+  }
+  picture.addEventListener('load', () => onStage() && at(onStage()));
+
+  // --- all of them, tied together -----------------------------------------------------------------
+  const board = h('div', { class: 'cw-board' }), wires = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), columns = h('div', { class: 'cw-columns' });
+  wires.setAttribute('aria-hidden', 'true');
+  wires.classList.add('cw-wires');
+  board.append(wires, columns);
+  const cards = new Map(); // job id -> its card
+
+  function mini(job) {
+    let m = minis.get(job.id);
+    if (!m) {
+      const canvas = h('canvas', {});
+      minis.set(job.id, (m = { canvas, bob: new Bob(canvas, { size: 46, body: 0.66 }) }));
+    }
+    m.bob.setState(moodOf(job.state));
+    m.bob.setDoing(BUSY.has(job.state) ? doing(job) : null);
+    return m.canvas;
+  }
+
+  function card(job) {
+    const kind = KIND[job.kind], over = job.state === 'done' || job.state === 'failed';
+    const face = JSON.stringify([job.state, job.title, job.step, job.can, Math.round(job.usd * 1000), job.after, job.line, onStage()?.id === job.id]);
+    let c = cards.get(job.id);
+    if (!c) cards.set(job.id, (c = h('article', { class: 'cw-card' })));
+    if (c.dataset.face === face) return c;
+    c.dataset.face = face;
+    c.dataset.id = job.id;
+    c.className = `cw-card ${job.state}${onStage()?.id === job.id ? ' on' : ''}`;
+    c.style.setProperty('--lane', `var(${kind.colour})`);
+    const pick = over ? null : () => {
+      chosen = job.id;
+      draw(now);
+      call('look', job.id).catch(() => {});
+    };
+    c.replaceChildren(
+      h('button', { class: 'cw-pick', onclick: pick || (() => {}), disabled: over, 'aria-label': over ? job.title : `Watch “${job.title}”` },
+        mini(job), h('span', { class: 'cw-words' }, h('b', {}, job.title), h('small', {}, over ? job.line || SAYS[job.state] : job.state === 'working' ? job.step || 'Starting' : job.needs && job.state === 'polite' ? `Needs the mouse: ${job.needs}` : job.step && BUSY.has(job.state) ? job.step : SAYS[job.state]))),
+      h('div', { class: 'cw-foot' }, h('span', { class: 'cw-lane' }, icon(...ICONS[kind.icon]), h('span', {}, kind.tag)), job.usd > 0 && h('span', {}, cents(job.usd)), over && h('span', {}, time(job.ms)), h('span', { class: 'cw-acts' }, ...(over ? [job.result && small(ICONS.copy, 'Copy the result', tried(async () => (await call('copy', job.id), toast('Copied.'))))].filter(Boolean) : acts(job)))));
+    return c;
+  }
+
+  /** Jobs of which one waits for another stand to its right. */
+  function drawBoard() {
+    const { jobs, past } = now, ids = new Set(jobs.map((j) => j.id)), groups = new Set(jobs.map((j) => j.group).filter(Boolean));
+    // What is over stays on the board as long as others of the same wish go on.
+    const with_ = past.filter((p) => !ids.has(p.id) && groups.has(p.group)), all = [...with_.reverse(), ...jobs], by = new Map(all.map((j) => [j.id, j]));
+    const depth = (j, seen = new Set()) => (seen.has(j.id) ? 0 : (seen.add(j.id), Math.max(0, ...j.after.filter((id) => by.has(id)).map((id) => 1 + depth(by.get(id), seen)))));
+    const cols = [];
+    for (const j of all) (cols[Math.min(3, depth(j))] ||= []).push(j);
+    const next = [...cols].map((c) => (c || []).map(card));
+    if (JSON.stringify(next.map((c) => c.map((x) => x.dataset.id))) !== columns.dataset.of) {
+      const old = new Map([...cards.values()].filter((c) => c.isConnected).map((c) => [c, c.getBoundingClientRect()]));
+      columns.dataset.of = JSON.stringify(next.map((c) => c.map((x) => x.dataset.id)));
+      columns.replaceChildren(...next.map((c) => h('div', { class: 'cw-column' }, ...c)));
+      for (const c of next.flat()) {
+        if (calm.matches) break;
+        const was = old.get(c), is = c.getBoundingClientRect();
+        if (!was) c.animate([{ opacity: 0, translate: '0 14px', scale: 0.96 }, { opacity: 1, translate: '0 0', scale: 1 }], { duration: 380, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
+        else if (was.x !== is.x || was.y !== is.y) c.animate([{ translate: `${was.x - is.x}px ${was.y - is.y}px` }, { translate: '0 0' }], { duration: 380, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
+      }
+    }
+    for (const [id, c] of cards) if (!by.has(id)) c.remove(), cards.delete(id);
+    for (const [id, m] of minis) if (!by.has(id) && !past.slice(0, 6).some((p) => p.id === id)) m.bob.stop(), minis.delete(id);
+    requestAnimationFrame(() => tie(all, by));
+    return with_.length;
+  }
+
+  function tie(all, by) {
+    const o = board.getBoundingClientRect(), NS = 'http://www.w3.org/2000/svg', lines = [];
+    const narrow = columns.firstElementChild && getComputedStyle(columns).flexDirection === 'column';
+    for (const j of all) for (const id of j.after) {
+      const a = cards.get(id)?.getBoundingClientRect(), b = cards.get(j.id)?.getBoundingClientRect();
+      if (!a?.width || !b?.width) continue;
+      const x1 = narrow ? a.left - o.left + 34 : a.right - o.left, y1 = narrow ? a.bottom - o.top : a.top + a.height / 2 - o.top, x2 = narrow ? b.left - o.left + 34 : b.left - o.left, y2 = narrow ? b.top - o.top : b.top + b.height / 2 - o.top;
+      const d = narrow ? `M${x1} ${y1} L${x2} ${y2}` : `M${x1} ${y1} C${(x1 + x2) / 2} ${y1} ${(x1 + x2) / 2} ${y2} ${x2} ${y2}`;
+      lines.push({ d, live: by.get(id)?.state === 'working', done: by.get(id)?.state === 'done' });
+    }
+    const face = JSON.stringify(lines);
+    if (wires.dataset.of === face) return;
+    wires.dataset.of = face;
+    wires.setAttribute('viewBox', `0 0 ${o.width} ${o.height}`);
+    wires.replaceChildren(...lines.flatMap(({ d, live, done }) => ['', ...(live ? ['pulse'] : [])].map((c) => {
+      const p = document.createElementNS(NS, 'path');
+      p.setAttribute('d', d);
+      p.setAttribute('class', c || (done ? 'done' : ''));
+      return p;
+    })));
+  }
+
+  // --- putting it together --------------------------------------------------------------------------
+  const calmLine = h('div', { class: 'cw-line' }), done = h('div', {}), none = h('div', {}), title = h('h2', { class: 'h2' });
+  const boardBox = h('section', { class: 'cw-all' }, title, board);
+
+  function top() {
+    const { jobs, going, lanes, goOn } = now, busy = jobs.filter((j) => BUSY.has(j.state)), withMouse = jobs.find((j) => j.kind === 'hands' && BUSY.has(j.state)), free = !withMouse;
+    const face = JSON.stringify([busy.length, going, lanes, goOn, withMouse?.title, jobs.length, jobs.every((j) => j.state === 'paused' || !j.can.pause)]);
+    if (calmLine.dataset.of === face) return;
+    calmLine.dataset.of = face;
+    const paused = jobs.some((j) => j.state === 'paused'), others = jobs.filter((j) => j.can.pause);
+    calmLine.className = `cw-line${free ? ' free' : ''}`;
+    calmLine.replaceChildren(
+      h('i', { class: `lamp ${free ? 'ready' : 'ask'}` }),
+      h('span', { class: 'grow' }, h('b', {}, free ? 'The mouse and keyboard are yours' : `I have the mouse for “${withMouse.title}”`), h('small', {}, free ? (busy.length ? `${busy.length === 1 ? 'One of me is' : `${busy.length} of me are`} at work, and none of us touches your screen.` : 'Nothing is going on.') : goOn ? 'Just take it: I then finish the job behind your windows, or wait where I can’t.' : 'I wait whenever you use it.')),
+      h('span', { class: 'cw-lanes' }, h('small', {}, 'At once'), small(['M6 12h12'], 'Fewer at once', () => lanes > 1 && ask('lanes', lanes - 1)), h('b', {}, String(lanes)), small(ICONS.plus, 'More at once', () => lanes < 6 && ask('lanes', lanes + 1))),
+      ...(others.length > 1 ? [button(paused ? 'All go on' : 'Pause all', () => ask('pauseAll', !paused))] : []));
+  }
+
+  function draw(state) {
+    if (!state) return;
+    if (state.shot) {
+      if (isPicture(state.shot.src)) shots.set(state.shot.id, state.shot.src);
+      const job = onStage();
+      if (job?.id === state.shot.id) scenery(job), at(job);
+      return;
+    }
+    for (const [id, src] of Object.entries(state.shots || {})) shots.set(id, src);
+    now = state;
+    if (chosen && !state.jobs.some((j) => j.id === chosen)) chosen = '';
+    follow();
+    const ids = new Set([...state.jobs, ...state.past].map((j) => j.id));
+    for (const id of shots.keys()) if (!ids.has(id)) shots.delete(id);
+    top();
+    boardBox.hidden = !state.jobs.length;
+    desk.classList.toggle('slim', !!state.jobs.length);
+    wish.rows = state.jobs.length ? 1 : 2;
+    wish.placeholder = state.jobs.length ? 'Something else, while these go on' : FIRST;
+    title.textContent = state.jobs.length === 1 ? 'One job' : `${state.jobs.length} jobs`;
+    drawBoard();
+    drawStage();
+    none.replaceChildren(...(state.jobs.length || state.past.length ? [] : [h('div', { class: 'cw-none' }, ...examples())]));
+    const past = state.past.filter((p) => !cards.has(p.id)), face = JSON.stringify(past.map((p) => p.id));
+    if (done.dataset.of !== face) {
+      done.dataset.of = face;
+      done.replaceChildren(...(past.length ? [ui.group('Done', ...past.map((p) => ui.row({ mark: icon(...(p.state === 'done' ? ICONS.check : ICONS.close)), title: p.title, sub: `${p.line || SAYS[p.state]}  ·  ${time(p.ms)}${p.usd ? `, ${cents(p.usd)}` : ''}`, acts: [p.result && button('Copy', tried(async () => (await call('copy', p.id), toast('Copied.'))))].filter(Boolean) }))),
+        button('Clear this list', () => ask('clear'), 'quiet')] : []));
+    }
+  }
+
+  const examples = () => [
+    empty('Give me a few things at once', 'I do them in my own browser, in files and Office documents, and in windows behind yours. Your mouse and keyboard stay with you.', { mark: icon(...ICONS.flow) }),
+    ...[
+      ['globe', 'Compare the price of three noise-cancelling headphones, write a short note to Sam about the best one, and sort my Downloads by kind'],
+      ['page', 'Rename my screenshots by date and make a list of them in a new Excel sheet'],
+      ['keys', 'Draft a thank-you letter to my landlord while you find three moving companies near me'],
+    ].map(([sign, text]) => ui.say(icon(...ICONS[sign]), text, () => {
+      wish.value = text;
+      wish.focus();
+    }))];
+
+  el.append(head('Workshop', 'Every job I am on, side by side. Watch me at it, change your mind, or just get on with your own work.'), desk, calmLine, stage, boardBox, none, done);
+  on(draw);
+  const resize = new ResizeObserver(() => now && (drawStage(), (wires.dataset.of = ''), drawBoard()));
+  resize.observe(board);
+  resize.observe(glass);
+  const beat = setInterval(() => call('look', onStage()?.id || '').catch(() => {}), 2500); // as long as somebody looks, there are pictures
+  draw(await call('state'));
+  call('look', onStage()?.id || '').catch(() => {});
+  return () => {
+    clearInterval(beat);
+    clearTimeout(resting);
+    resize.disconnect();
+    bob.stop();
+    minis.forEach((m) => m.bob.stop());
+  };
+}

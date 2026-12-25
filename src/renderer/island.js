@@ -118,8 +118,10 @@ function renderJobs() {
     const known = j.state in SAYS ? j.state : 'waiting';
     li.className = known;
     const lamp = Object.assign(document.createElement('i'), { className: 'lamp' });
-    const title = Object.assign(document.createElement('b'), { textContent: j.title, title: j.title });
+    const title = Object.assign(document.createElement('b'), { textContent: j.title });
     const when = Object.assign(document.createElement('small'), { textContent: j.detail || (known === 'waiting' && next && j !== next ? 'Later' : SAYS[known]), className: known === 'failed' ? 'bad' : '' });
+    title.onclick = () => bobApi.send('island:home', 'crew');
+    title.title = `${j.title}: click to watch`;
     li.append(lamp, title, when);
     if (known !== 'done' && known !== 'failed') {
       const x = Object.assign(document.createElement('button'), { className: 'icon-btn', innerHTML: svg('close'), title: 'Drop this' });

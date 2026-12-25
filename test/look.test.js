@@ -32,7 +32,7 @@ test('the scrollbars are slim and have no arrows, in every window', () => {
 
 test('the light of each page can be read on its cards, dark and light', () => {
   const css = read('home/kit.css'), theme = read('theme.css');
-  for (const page of [...PAGES.slice(1), 'settings']) {
+  for (const page of [...PAGES.slice(1), 'crew', 'settings']) {
     const [night, day] = [...css.matchAll(new RegExp(`\\[data-area='${page}'\\]\\)? \\{ --area: (#[0-9a-f]{6})`, 'g'))].map((m) => rgb(m[1]));
     assert.ok(night && day, page);
     const sheet = over([255, 255, 255], rgb(/--ink-2: (#[0-9a-f]{6})/.exec(theme)[1]), 0.052);

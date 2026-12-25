@@ -455,7 +455,7 @@ module.exports = (ctx) => {
     desk?.uia.close();
     eyes?.uia.close();
   });
-  const api = { start, split, moveBehind, canMove, changed, able, view, handlers, live, past, openPage, taken };
+  const api = { desk: theDesk, start, split, moveBehind, canMove, changed, able, view, handlers, live, past, openPage, taken };
   agent.crew = packs.crew.crew = api;
   return api;
 };

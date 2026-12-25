@@ -8,6 +8,7 @@ export const COMMANDS = [
   { group: 'Do', icon: 'page', text: 'Copy the text from this window', say: 'Copy the text from this window', words: 'ocr scan picture screenshot read letters' },
   { group: 'Do', icon: 'page', text: 'Copy the text from the picture I copied', say: 'Copy the text from the picture I copied', words: 'ocr scan screenshot photo read' },
   { group: 'Do', icon: 'layout', text: 'Open one of my setups', fill: 'Set up for ', words: 'workspace layout windows school work', page: 'spaces' },
+  { group: 'Do', icon: 'flow', text: 'Do several things while I work', fill: 'While I work, ', words: 'multitask jobs background at once workshop', page: 'crew' },
   { group: 'Do', icon: 'globe', text: 'Look something up while I work', fill: 'In the background, find ', words: 'web research browser compare', page: 'web' },
   { group: 'Do', icon: 'undo', text: 'Undo the last job', say: 'Undo everything you just did', words: 'take back revert', page: 'history' },
   { group: 'Ask', icon: 'eye', text: 'What’s on my screen?', say: 'What’s on my screen?', words: 'see look explain' },

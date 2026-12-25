@@ -14,7 +14,9 @@
 [data-page='widgets'], [data-area='widgets'] { --area: #ffb35c; --s1: #ffd07a; --s2: #ff7f50; --s3: #c93d86; }
 [data-page='spaces'], [data-area='spaces'] { --area: #8fc3ff; --s1: #ffb9a0; --s2: #5b8def; --s3: #35409e; }
 [data-page='settings'], [data-area='settings'] { --area: #b9c1d6; --s1: #ffd3a1; --s2: #8d8fb5; --s3: #515c92; }
+[data-page='crew'], [data-area='crew'] { --area: #ffa98f; --s1: #ffc37a; --s2: #f0647c; --s3: #5b55d6; }
 :root[data-look='light'] { --area: #8a5600; }
+:root[data-look='light'] :is([data-page='crew'], [data-area='crew']) { --area: #b03a2e; }
 :root[data-look='light'] :is([data-page='memory'], [data-area='memory']) { --area: #b52b50; }
 :root[data-look='light'] :is([data-page='learned'], [data-area='learned']) { --area: #9c2f7d; }
 :root[data-look='light'] :is([data-page='files'], [data-area='files']) { --area: #8a5600; }
