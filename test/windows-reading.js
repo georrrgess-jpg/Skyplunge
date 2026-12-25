@@ -23,7 +23,7 @@ module.exports = async ({ app, socket, talk, wake, parts, settings, windows }) =
   const watchdog = setTimeout(() => {
     console.log('FAIL  timed out');
     app.exit(1);
-  }, 200000);
+  }, 120000);
   const finish = () => {
     clearTimeout(watchdog);
     console.log(`${results.filter(Boolean).length}/${results.length} passed`);
@@ -60,7 +60,7 @@ module.exports = async ({ app, socket, talk, wake, parts, settings, windows }) =
     const started = Date.now();
     for (const p of PICTURES) {
       if (p.lang === 'de' && !german) continue;
-      if (Date.now() - started > 75000) {
+      if (Date.now() - started > 40000) {
         console.log(`INFO  stopped before “${p.name}”, this PC is slow`);
         break;
       }

@@ -20,9 +20,12 @@ const TALL = /[\p{Lu}\p{N}bdfhijklt|$€£%&()[\]{}/@•]/u, DEEP = /[gjpqyçQ,;
 const reach = (t) => [TALL.test(t) || BROAD.test(t) ? 0.72 : 0.53, DEEP.test(t) || BROAD.test(t) ? 0.21 : 0];
 /** What a word says about its line: where it stands, and how large its type is. */
 function stand(b) {
-  const [up, down] = reach(b.text);
-  return FLAT.test(b.text) ? { foot: b.y + b.h / 2, size: 0 } : { foot: b.y + (b.h * up) / (up + down), size: b.h / (up + down) };
+  if (stands.has(b)) return stands.get(b);
+  const [up, down] = reach(b.text), out = FLAT.test(b.text) ? { foot: b.y + b.h / 2, size: 0 } : { foot: b.y + (b.h * up) / (up + down), size: b.h / (up + down) };
+  stands.set(b, out);
+  return out;
 }
+const stands = new WeakMap(); // a screen has thousands of words, and each is asked about several times
 
 /**
  * A page that was put in crooked is set straight: only where the words are, not the picture.
@@ -124,16 +127,19 @@ function rowsOf(list) {
   return rows.sort((p, q) => p.foot - q.foot);
 }
 
-/** The empty lanes from top to bottom of a group. @returns where to cut */
-function lanes(list, high) {
-  const cuts = [];
-  let end = -Infinity;
-  for (const b of [...list].sort((p, q) => p.x - q.x)) {
-    if (end > -Infinity && b.x - end > high * 0.45) cuts.push((b.x + end) / 2);
-    end = Math.max(end, b.x + b.w);
+/** The breadths that are taken, from left to right, with some more things put in. What stands closer than a small gap is one. */
+function taken(spans, list, high) {
+  const out = [];
+  for (const s of [...spans, ...list.map((b) => ({ from: b.x, to: b.x + b.w }))].sort((p, q) => p.from - q.from)) {
+    const last = out.at(-1);
+    if (last && s.from - last.to <= high * 0.45) last.to = Math.max(last.to, s.to);
+    else out.push({ ...s });
   }
-  return cuts;
+  return out;
 }
+const between = (spans) => spans.slice(1).map((s, i) => (s.from + spans[i].to) / 2);
+/** The empty lanes from top to bottom of a group. @returns where to cut */
+const lanes = (list, high) => between(taken([], list, high));
 const column = (b, cuts) => cuts.filter((c) => b.x + b.w / 2 >= c).length;
 /** Where two things stand beside each other that have nothing to do with one another, as an address and the number of an invoice. */
 function strangers(list, cuts) {
@@ -163,19 +169,20 @@ function bands(rows, high) {
   for (const row of rows) {
     const now = out.at(-1), side = row.list.length > 1;
     if (now?.side) {
-      const all = [...now.list, ...row.list], cuts = lanes(all, high), far = row.foot - now.rows.at(-1).foot > Math.max(4.5 * high, 3 * (now.step || Infinity));
+      const spans = taken(now.spans, row.list, high), cuts = between(spans), far = row.foot - now.rows.at(-1).foot > Math.max(4.5 * high, 3 * (now.step || Infinity));
       // A row without a second cell belongs to it when it keeps to one lane, and stands no further down than the others.
       if (!far && cuts.length >= now.cuts.length && (side || now.rows.length > 1 || row.foot - now.rows.at(-1).foot < high * 2.2) && (side || row.list[0].w < (now.right - now.x) * 0.6)) {
         now.step = now.step ? Math.min(now.step, row.foot - now.rows.at(-1).foot) : row.foot - now.rows.at(-1).foot;
-        Object.assign(now, { list: all, cuts, x: Math.min(now.x, row.list[0].x), right: Math.max(now.right, ...row.list.map((b) => b.x + b.w)) });
-        now.rows.push(row);
+        Object.assign(now, { spans, cuts, x: Math.min(now.x, row.list[0].x), right: Math.max(now.right, ...row.list.map((b) => b.x + b.w)) });
+        now.rows.push(row), now.list.push(...row.list);
         continue;
       }
     } else if (now && !side) {
       now.rows.push(row), now.list.push(...row.list);
       continue;
     }
-    out.push({ side, rows: [row], list: [...row.list], cuts: side ? lanes(row.list, high) : [], x: row.list[0].x, right: row.list.at(-1).x + row.list.at(-1).w });
+    const spans = taken([], row.list, high);
+    out.push({ side, rows: [row], list: [...row.list], spans, cuts: side ? between(spans) : [], x: row.list[0].x, right: row.list.at(-1).x + row.list.at(-1).w });
   }
   return out;
 }
@@ -183,7 +190,7 @@ function bands(rows, high) {
 /** Of several lanes the one that parts more than the others: wide, and with lines on both sides that do not stand beside each other. */
 function widest(list, cuts, rows) {
   const parts = cuts.map((c) => {
-    const right = list.filter((b) => column(b, [c])), left = list.filter((b) => !column(b, [c])), both = rows.filter((r) => r.list.some((b) => left.includes(b)) && r.list.some((b) => right.includes(b))).length;
+    const over = (b) => b.x + b.w / 2 >= c, right = list.filter(over), left = list.filter((b) => !over(b)), both = rows.filter((r) => r.list.some(over) && !r.list.every(over)).length;
     return { c, worth: (Math.min(...right.map((b) => b.x)) - Math.max(...left.map((b) => b.x + b.w))) * (1.3 - both / rows.length) };
   });
   return parts.reduce((a, b) => (b.worth > a.worth ? b : a)).c;
@@ -244,14 +251,14 @@ function paragraphs(list, usual) {
 
 /** The rows of a table, their cells apart by a tab. What a cell has below itself belongs to it. */
 function cells(list, cuts) {
-  const rows = rowsOf(list), firm = rows.filter((r) => column(r.list[0], cuts) === 0), steps = firm.slice(1).map((r, i) => r.foot - firm[i].foot), usual = middle(steps), out = [];
+  const rows = rowsOf(list), firm = rows.filter((r) => column(r.list[0], cuts) === 0), steps = firm.slice(1).map((r, i) => r.foot - firm[i].foot), usual = middle(steps), size = middle(rows.map((r) => r.size)), out = [];
   rows.forEach((r, i) => {
     const row = Array(cuts.length + 1).fill('');
     for (const b of r.list) row[column(b, cuts)] = glue(row[column(b, cuts)], b.text);
     const last = out.at(-1), near = i && r.foot - rows[i - 1].foot;
     const more = last && !row[0] && near < usual * 0.75 && row.every((t, c) => !t || last.row[c].length > 8);
     if (more) row.forEach((t, c) => t && (last.row[c] = join(last.row[c], t))), last.words.push(...r.list.flatMap((b) => b.words));
-    else out.push({ row, words: r.list.flatMap((b) => b.words), gap: !!last && near > Math.max((usual || near) * 1.55, middle(rows.map((o) => o.size)) * 2.2) });
+    else out.push({ row, words: r.list.flatMap((b) => b.words), gap: !!last && near > Math.max((usual || near) * 1.55, size * 2.2) });
   });
   return out.map(({ row, words, gap }) => ({ text: row.join('\t').replace(gap ? /^\t+|\t+$/g : /\t+$/, ''), head: false, row: true, gap, words }));
 }

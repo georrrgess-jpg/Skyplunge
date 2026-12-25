@@ -41,7 +41,7 @@ test('mix-ups are put right where the context proves it, and only there', () => 
   const is = {
     'Total $l2.5O': 'Total $12.50', 'Total\t16. 43': 'Total\t16.43', '€l,2O4.5O': '€1,204.50', 'Due O3/02/2O24 at 1O:30': 'Due 03/02/2024 at 10:30', 'since 2O19.': 'since 2019.', '(l5%)': '(15%)',
     'l have a question': 'I have a question', "l'm here": "I'm here", 'the rnost of the arnount': 'the most of the amount', 'the h0tel, a hotel': 'the hotel, a hotel', 'fr0m n0t': 'from not',
-    'anna@example.corn': 'anna@example.com', 'bob@grnail.com': 'bob@gmail.com', 'Mail: anna@ example.com': 'Mail: anna@example.com', 'anna©example. com': 'anna@example.com',
+    'anna@example.corn': 'anna@example.com', 'name@grnail.com': 'name@gmail.com', 'Mail: anna@ example.com': 'Mail: anna@example.com', 'anna©example. com': 'anna@example.com',
     'IBAN: DE89 37O4 0044 0532 0l30 00': 'IBAN: DE89 3704 0044 0532 0130 00', 'GB82 WEST l234 5698 7654 32': 'GB82 WEST 1234 5698 7654 32', '4111 1111 1l11 1111': '4111 1111 1111 1111', '+49 3O 1234 5678': '+49 30 1234 5678',
   };
   for (const [was, right] of Object.entries(is)) assert.equal(put(was).text, right, was);
@@ -196,8 +196,8 @@ test('one thing out of a text: only what stands there beyond doubt', () => {
   assert.deepEqual(is('Gesamtbetrag 1.204,50 €'), ['1.204,50 €']);
   for (const none of ['Total 12.00\nTotal 14.00', 'Total items 4', 'Subtotal 4.00', 'the total was high', 'Total 20%']) assert.deepEqual(is(none), [], none);
   assert.deepEqual(of('phone', CARD), ['+44 20 7946 0958']);
-  assert.deepEqual(of('mail', CARD), ['mia@oldenburg-gardens.co.uk']);
-  assert.deepEqual(of('link', CARD), ['www.oldenburg-gardens.co.uk']);
+  assert.deepEqual(of('mail', CARD), ['mia@example.com']);
+  assert.deepEqual(of('link', CARD), ['www.example.com']);
   assert.deepEqual(of('phone', INVOICE), []);
   assert.deepEqual(find('phone', { text: 'IBAN DE89 3704 0044 0532 0130 00, 03/02/2024, 4111 1111 1111 1111, order 40018872' }), []);
   assert.deepEqual(find('iban', { text: 'IBAN: DE89 3704 0044 0532 0130 00 BIC X' }), ['DE89 3704 0044 0532 0130 00']);

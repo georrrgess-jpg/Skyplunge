@@ -23,7 +23,7 @@ const RIGHT = ['Tickets can be had at the kiosk', 'beside the lighthouse, which 
 const THIRD = ['Bicycles go on the lower deck.', 'Tie them to the rail and keep', 'the way to the stairs clear.', 'The crew helps with heavy', 'luggage if you ask in time', 'before the boat leaves.'];
 const SETTINGS = [['Sound', 'On'], ['Brightness', '70%'], ['Night light', 'Off'], ['Sleep after', '10 minutes'], ['Language', 'English']];
 const CODE = ['const total = items.length;', 'for (const item of items) {', '  if (item.price > 100) mark(item);', '}', 'return total;'];
-const BANK = ['Please pay by bank transfer to', 'IBAN: DE89 3704 0044 0532 0130 00', 'BIC: COBADEFFXXX', 'Reference: RE-2024-0117', 'Questions: billing@harbour-tools.com', 'Phone: +49 30 1234 5678'];
+const BANK = ['Please pay by bank transfer to', 'IBAN: DE89 3704 0044 0532 0130 00', 'BIC: COBADEFFXXX', 'Reference: RE-2024-0117', 'Questions: billing@example.com', 'Phone: +49 30 1234 5678'];
 
 const PICTURES = [
   // --- pages, large and small ---
@@ -87,7 +87,7 @@ const PICTURES = [
   // --- what only one reading makes sense of ---
   { name: 'bank', kind: 'data', w: 760, h: 330, items: at(BANK, 40, 60, 46, 24), truth: BANK.join('\n') },
   { name: 'bank small', kind: 'data', w: 330, h: 140, items: at(BANK, 12, 22, 20, 10.5), truth: BANK.join('\n') },
-  { name: 'card', kind: 'data', w: 560, h: 300, paper: '#f7f5f0', items: [{ text: 'Mia Oldenburg', x: 40, y: 80, size: 32 }, { text: 'Garden design', x: 40, y: 114, size: 20 }, ...at(['+44 20 7946 0958', 'mia@oldenburg-gardens.co.uk', 'www.oldenburg-gardens.co.uk'], 40, 180, 32, 18)], truth: 'Mia Oldenburg\n\nGarden design\n\n+44 20 7946 0958\nmia@oldenburg-gardens.co.uk\nwww.oldenburg-gardens.co.uk' },
+  { name: 'card', kind: 'data', w: 560, h: 300, paper: '#f7f5f0', items: [{ text: 'Mia Oldenburg', x: 40, y: 80, size: 32 }, { text: 'Garden design', x: 40, y: 114, size: 20 }, ...at(['+44 20 7946 0958', 'mia@example.com', 'www.example.com'], 40, 180, 32, 18)], truth: 'Mia Oldenburg\n\nGarden design\n\n+44 20 7946 0958\nmia@example.com\nwww.example.com' },
   { name: 'german', kind: 'data', lang: 'de', w: 1000, h: 280, font: SERIF, items: at(['Sehr geehrte Frau Müller, die Heizung wird am Donnerstag', 'geprüft. Bitte sorgen Sie dafür, dass jemand zu Hause ist,', 'und räumen Sie die Möbel vor den Heizkörpern beiseite.'], 60, 80, 46, 27), truth: 'Sehr geehrte Frau Müller, die Heizung wird am Donnerstag geprüft. Bitte sorgen Sie dafür, dass jemand zu Hause ist, und räumen Sie die Möbel vor den Heizkörpern beiseite.' },
 ];
 for (const p of PICTURES) {
