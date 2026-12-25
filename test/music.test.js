@@ -279,7 +279,7 @@ test('what is kept: only links to music, his own word before what was found, and
   p.keep({ name: 'gym', link: LINK(1), how: 'copied' });
   p.keep({ name: 'Gym', link: LINK(2) });
   assert.equal(p.items.length, 1);
-  await sleep(400);
+  for (let i = 0; i < 100 && !(fs.existsSync(file) && fs.readFileSync(file, 'utf8').includes(ID(2))); i++) await sleep(50); // a busy PC writes it late
   const again = new Playlists(file);
   assert.equal(again.find('gym').hit.link, `spotify:playlist:${ID(1)}`);
   again.remove(again.items[0].id);

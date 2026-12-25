@@ -93,7 +93,7 @@ test('a press is not done again when nobody knows how it looked before, or when 
   const panel = (x) => ({ things: [el(BUTTON, 'Filters', x, 300, { key: 'filters', does: (r) => (r.things.length > 1 ? r.things.pop() : r.add(el(WORDS, 'Colour', x, 600, { w: 300 }))) })] });
   const late = (r) => {
     const { screen } = r.agent, { look } = screen;
-    screen.look = async () => (await new Promise((go) => setTimeout(go, 120)), look()); // by then it shows what came of it: a browser is asked twice before the button goes down, which takes 40
+    screen.look = async () => (await new Promise((go) => setTimeout(go, 260)), look()); // by then it shows what came of it: a browser is asked up to three times before the button goes down, which takes 90
     return ['press Filters', 'expect Price'];
   };
   const slow = await play(t, { wish: 'the filters', lines: late, scene: () => panel(300), right: () => true });

@@ -14,7 +14,8 @@ const GOES_ON = /\b(?:add|append|also|as well|refine|narrow|at the end|behind|af
 const ARRIVED_MS = 60, LATE_MS = 800; // how long a box holds still before it is put right, when the last letters are there and when they are not
 const SILENT_MS = 300, AWAY_MS = 200, MOST_MS = 4000; // it shows nothing at all; the cursor is elsewhere; the longest that is waited
 const UNKNOWN_MS = 350; // a page that moves the cursor has none for a moment, which is no reason to look away
-const LISTED_MS = 150; // the letters and the suggestions for them are in the picture by then
+const LISTED_MS = 230; // the letters and the suggestions for them are in the picture by then
+const SHUTS_MS = 300;
 const A_PAGE = 600; // dots of the small copy: that is more than a list
 const SWALLOW_MS = 420; // after so long without any answer an Enter has only closed the suggestions
 
@@ -221,7 +222,7 @@ async function submit(bob, box, want, it, { signal, notes, shot, empty, searches
     if (!seen || !has || has.type !== EDIT || !covers(box, has) || (typeof has.value === 'string' && bare(has.value) !== bare(want))) return;
     const more = fresh(seen);
     if (more > A_PAGE) return; // something else has come
-    if (Date.now() < end) continue;
+    if (Date.now() < (more > 6 ? end + SHUTS_MS : end)) continue; // on a slow PC the list is still seen for a moment after it has closed
     if (more > 6) return;
     await press();
     notes.push('The first Enter only closed the suggestions, so it was pressed once more.');

@@ -1,0 +1,2 @@
+# The same on every PC: files with other line ends once broke checks on Windows only.
+* text=auto eol=lf

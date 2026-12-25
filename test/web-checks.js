@@ -158,7 +158,10 @@ module.exports = ({ check, assert, web, browser, job, at, answers, questions, sa
     assert.match(questions.at(-1), /127\.0\.0\.1/);
     assert.deepEqual(list(), []);
     answers.download = true;
-    await job('Get the manual', [`go ${at('/file')}`, ({ n }) => `click ${n('Download the manual')}`, () => sleep(900).then(() => 'done Saved.')]);
+    await job('Get the manual', [`go ${at('/file')}`, ({ n }) => `click ${n('Download the manual')}`, async () => {
+      for (let i = 0; i < 60 && !list().includes('manual.pdf'); i++) await sleep(100); // a busy PC takes a moment
+      return sleep(300).then(() => 'done Saved.');
+    }]);
     assert.deepEqual(list(), ['manual.pdf']);
     assert.equal(fs.readFileSync(path.join(out, 'downloads', 'manual.pdf'), 'utf8'), '%PDF-1.4 pretend');
     assert.equal(saved.length, 1);
