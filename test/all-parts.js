@@ -93,6 +93,7 @@ async function everyone(t, options) {
   add('ocr');
   add('office');
   add('pc');
+  add('recall');
   add('rewind');
   add('rules');
   add('sense');

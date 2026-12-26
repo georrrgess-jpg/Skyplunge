@@ -399,6 +399,16 @@ test('undo in the history is done at once, unless something would stay behind', 
   assert.equal(p.asked.filter(([what]) => what === 'turn').at(-1)[1].id, 2);
 });
 
+test('what is not finished yet stands at the top of the history, with a way on', async (t) => {
+  const left = [{ id: 'a', title: 'Plan the trip', at: 1, done: 4, of: 6, far: 'Four of six are done', open: 'Open: book the hotel and rent the car', stop: 'You stopped it yesterday' }], said = [];
+  const p = await open(t, 'history', { list: () => ({ days: 7, bytes: 0, jobs: [JOB(1)], left }), goOn: ({ id }) => (said.push(id), 'Going on with “Plan the trip”.'), leave: ({ id }) => (said.push(`not ${id}`), left.splice(0), null) });
+  assert.match(p.words(), /Not finished yet.*Plan the trip.*Four of six are done\. Open: book the hotel and rent the car\. You stopped it yesterday/s);
+  await p.button('Go on').click();
+  await p.button('Leave it').click();
+  await new Promise((r) => setTimeout(r, 10));
+  assert.deepEqual(said, ['a', 'not a']);
+  assert.doesNotMatch(p.words(), /Not finished yet/);
+});
 test('the week in the history counts each day, and is not there for a single one', async () => {
   const { lately } = await import(at('home/history.js')), noon = new Date(2026, 4, 20, 12).getTime(), day = 864e5;
   assert.deepEqual(lately([{ at: noon }, { at: noon - day }, { at: noon - day }, { at: noon - 9 * day }], noon).map((d) => d.n), [0, 0, 0, 0, 0, 2, 1]);

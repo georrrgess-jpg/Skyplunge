@@ -28,11 +28,12 @@ export async function mount(el, { call, on, ui }) {
   const { h, head, group, row, button, empty, icon, toast } = ui;
   const search = h('input', { class: 'input', type: 'search', maxlength: '200', placeholder: 'Search what I did', 'aria-label': 'Search what I did', oninput: () => show() }), finder = h('div', { class: 'bar', hidden: true }, search);
   const week = h('div', {}), list = h('div', {}), foot = h('div', {});
+  const left = h('div', {}); // what is not finished yet
   const days = new Map(); // the heading of a day -> its part of the page, kept so that its rows can glide
   let open = null; // the job whose way back is being looked at: { id, redo, found }
   let doing = false;
   let known = []; // the jobs that are shown
-  el.append(head('History', 'What I did for you, newest first, with a way back.'), finder, week, list, foot);
+  el.append(head('History', 'What I did for you, newest first, with a way back.'), finder, left, week, list, foot);
 
   const failed = (e) => toast(e.message);
   const lines = (all) => all.map((t) => h('div', {}, t));
@@ -92,6 +93,17 @@ export async function mount(el, { call, on, ui }) {
     return h('div', { class: `entry${back ? ' back' : ''}` }, r, ahead);
   }
 
+  /** Jobs with something open: how far they are, and on with them. */
+  function drawLeft(tasks) {
+    if (!tasks.length) return left.replaceChildren();
+    const one = (t) => {
+      const go = button('Go on', () => ui.busy(go, () => call('goOn', { id: t.id }).then(toast, failed)), 'main');
+      const leave = button('Leave it', () => call('leave', { id: t.id }).then(() => (toast('I won’t bring it up again.', ['Undo', () => call('leave', { id: t.id, back: true }).then(show, failed)]), show()), failed), 'quiet');
+      return row({ mark: t.of ? ui.ring(t.done / t.of, 'Done') : icon(...ICONS.clock), title: t.title, sub: [t.far, t.open, t.stop].filter(Boolean).join('. '), acts: [leave, go] });
+    };
+    left.replaceChildren(group('Not finished yet', ...tasks.map(one)));
+  }
+
   /** The week at a glance; a day leads to what was done on it. */
   function drawWeek(jobs) {
     const all = lately(jobs), sum = all.reduce((n, d) => n + d.n, 0);
@@ -128,6 +140,7 @@ export async function mount(el, { call, on, ui }) {
     finder.hidden = jobs.length < 6 && !want.length;
     const found = jobs.filter((j) => want.every((w) => plain([j.text, j.said, ...j.did].join(' ')).includes(w))), by = new Map();
     for (const job of found) by.set(dayOf(job.at), [...(by.get(dayOf(job.at)) || []), { ...job, open: open?.id === job.id ? open : null }]);
+    drawLeft(want.length ? [] : all.left || []);
     drawWeek(want.length ? [] : jobs);
     for (const day of days.keys()) if (!by.has(day)) days.delete(day);
     for (const [day, mine] of by) {

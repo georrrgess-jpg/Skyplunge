@@ -9,7 +9,7 @@ const { toYou } = require('../memory/facts');
 const bin = require('../undo/bin');
 const pack = require('../packs/saved');
 
-const NAMES = { offer: 'what I learned about offers', job: 'the unfinished job', fact: 'what I remembered', setup: 'the setup', routine: 'the routine', rule: 'the rule', spelling: 'the spelling', lesson: 'the correction', playlist: 'the playlist', monitor: 'the monitor’s name', deck: 'the deck', guide: 'the study guide', sheet: 'the worksheet', tutorial: 'the tutorial', task: 'the task', widget: 'the card' };
+const NAMES = { earlier: 'the earlier job', offer: 'what I learned about offers', job: 'the unfinished job', fact: 'what I remembered', setup: 'the setup', routine: 'the routine', rule: 'the rule', spelling: 'the spelling', lesson: 'the correction', playlist: 'the playlist', monitor: 'the monitor’s name', deck: 'the deck', guide: 'the study guide', sheet: 'the worksheet', tutorial: 'the tutorial', task: 'the task', widget: 'the card' };
 const SAVES = /\b(?:sav(?:e|ed|ing)|export(?:ed)?|screen ?shots?|download(?:ed)?|(?:made|make|creat(?:e|ed)|wr(?:ite|ote)|new) .{0,40}\b(?:file|document|pdf|folder|note|letter)|write (?:it|that|this) down)\b/i;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const cut = (s, n = 70) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
@@ -57,6 +57,8 @@ module.exports = (ctx) => {
     task: { all: () => parts().tasks?.list?.().map((t) => ({ id: t.id, name: t.title, at: t.made })), theirs: true },
     widget: { all: () => parts().widgets?.inside?.store?.items?.map((w) => ({ id: w.id, name: w.title })), theirs: true },
   };
+  // How far his earlier jobs got. He notes that down by himself all the time, so "delete that" never means it (`quiet`).
+  KEPT.earlier = { all: () => parts().recall?.kept?.(), drop: (id) => parts().recall.drop(parts().recall.get(id)), quiet: true };
   const listed = (kind) => {
     try {
       return (KEPT[kind].all() || []).map((x) => ({ ...x, kind }));
@@ -68,7 +70,7 @@ module.exports = (ctx) => {
   // --- what is new since the last request --------------------------------------------------------
   let seen = null, anchor = null, before = { text: '', at: 0, wish: false }, tried = null, gone = null;
   const keyOf = (x) => `${x.kind} ${x.id} ${x.kind === 'setup' ? x.at : ''}`;
-  const all = () => Object.keys(KEPT).flatMap(listed);
+  const all = (quiet = false) => Object.keys(KEPT).filter((k) => quiet || !KEPT[k].quiet).flatMap(listed);
   const fresh = () => {
     const came = seen ? all().filter((x) => !seen.has(keyOf(x))) : [], now = Date.now();
     return came.map((x) => ({ ...x, at: x.at || now })).sort((a, b) => a.at - b.at);
@@ -235,7 +237,7 @@ module.exports = (ctx) => {
   talk.use(me);
 
   // --- for the model ------------------------------------------------------------------------------------------------
-  const kept = () => all().filter((x) => !KEPT[x.kind].theirs).map((x) => ({ ...x, at: x.at || when.get(keyOf(x)) || 0 })).sort((a, b) => b.at - a.at);
+  const kept = () => all(true).filter((x) => !KEPT[x.kind].theirs).map((x) => ({ ...x, at: x.at || when.get(keyOf(x)) || 0 })).sort((a, b) => b.at - a.at);
   pack.saved = {
     list() {
       const some = kept().slice(0, 25);

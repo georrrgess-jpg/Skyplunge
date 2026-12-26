@@ -173,3 +173,15 @@ test('what he learned about his offers can be forgotten, and is never what “de
   await b.say('stop suggesting things');
   await b.say('be more proactive');
 });
+
+test('how far earlier jobs got is kept as well: the model can take it out, and “delete that” never means it', async (t) => {
+  const b = await set(t), { journal } = b.parts.undo.inside, job = journal.begin({ text: 'plan the trip to Lisbon', how: 'job' });
+  journal.step(job, { op: 'page', name: 'Trains' });
+  journal.patch(job, { end: Date.now(), outcome: 'stopped', turns: 9 });
+  journal.far(job, { plan: { list: ['One', 'Two', 'Three'], proof: [[], [], []], before: [], at: 2 } });
+  assert.notEqual((await b.say('delete that')).who, 'saved');
+  assert.ok(journal.get(job.id));
+  assert.match(pack.saved.list(), /earlier: plan the trip to Lisbon/);
+  assert.match(await pack.saved.drop('earlier: plan the trip to Lisbon'), /^Gone/);
+  assert.equal(journal.get(job.id), null);
+});

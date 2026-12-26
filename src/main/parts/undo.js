@@ -551,7 +551,7 @@ module.exports = (ctx) => {
     list() {
       journal.load();
       return {
-        days: settings.get('keepUndo'), bytes: journal.size(),
+        days: settings.get('keepUndo'), bytes: journal.size(), left: ctx.parts.recall?.page?.left() || [], // see recall.js, as are the next two
         jobs: journal.jobs.filter(real).map((j) => ({
           id: j.id, at: j.at, text: j.text, scheduled: !!j.by, instant: j.how === 'instant', running: j === job, said: j.said || '', did: gist(j.steps, where.name.bind(where)).slice(0, 6),
           cost: j.usd > 0 ? money(j.usd) : j.how === 'instant' || !j.turns ? 'free' : '', outcome: j.cut ? 'cut' : j.outcome || '', undone: j.undone || 0, undo: some(j), whole: whole(j), redo: !!j.undone && some(j, true),
@@ -575,6 +575,8 @@ module.exports = (ctx) => {
       if (!all.length) throw new Error('There is nothing left to take back.');
       return all.length === 1 ? undoJob(all[0].id) : turnAll(all);
     },
+    goOn: ({ id } = {}) => ctx.parts.recall.page.goOn(id),
+    leave: ({ id, back } = {}) => ctx.parts.recall.page.leave(id, !!back),
     remove({ id } = {}) {
       journal.drop(find(id));
       changed();
