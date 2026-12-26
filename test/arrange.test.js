@@ -177,6 +177,13 @@ test('as large and as small as it goes, and he says what became of it', () => {
   assert.equal(steps('get the model off my document')[0].clear, 'my document');
 });
 
+test('a number of something is not how large it is', () => {
+  for (const s of ['set my essay progress to 60 percent', 'increase the volume by 10 percent', 'make my progress 80 percent', 'turn the brightness down to 40 percent']) assert.equal(steps(s, { just: true }), null, s);
+  assert.equal(steps('reduce the size of the hologram by 20 percent')[0].k, 0.8);
+  assert.equal(steps('set the explanation to 50 percent of the screen')[0].share, 0.5);
+  assert.equal(steps('make the model 30 percent smaller')[0].k, 0.7);
+});
+
 test('the size that the page has answered is the one that counts, not the one from before', async () => {
   const { Keeper } = require('../src/main/placing/keeper');
   const d = { id: 1, bounds: { x: 0, y: 0, width: 1920, height: 1080 }, workArea: { x: 0, y: 0, width: 1920, height: 1040 } }, sent = [];
