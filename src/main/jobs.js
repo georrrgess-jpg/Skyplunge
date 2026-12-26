@@ -72,6 +72,8 @@ const ALSO = /^(?:(?:ok(?:ay)?|oh|and|bob)[, ]+)*also[, ]+(?:please )?(.+)$/i;
 const ASIDE = /^(?:(?:ok(?:ay)?|oh|and|bob)[, ]+)*(?:in the (?:meantime|background)|meanwhile|on the side|while you(?:'re| are) (?:at it|working|busy|doing (?:that|this|it))(?: on (?:that|this|it))?)[, ]+(.+)$/i;
 const ASIDE_TAIL = /^(.+?),? (?:in the background|in the meantime|on the side|while you(?:'re| are) (?:working|busy|doing (?:that|this|it)))(?: please)?$/i;
 const ORDER = new RegExp(`^(?:(?:please|can you|could you|would you|will you|go ahead and|just|i want you to|i need you to)[, ]+)*(?:${VERBS}|research|compare|calculate|fix|update|insert|pull|bring|mute|unmute|pause|resume|zoom|attach|clean|organi[sz]e|order|pay|sign|log|join|upload|record|draw|edit|format|replace|count|list|remind|schedule|minimi[sz]e|maximi[sz]e|reload|refresh|shuffle|tidy|answer|respond|empty|restart|shut|lock|merge|combine|split|crop|resize|rotate|convert|extract|install|proofread|shorten|rewrite|explain|group|filter|duplicate|undo|redo|archive|mark|star|pin|run|build|test|double.check|proof.?read|reorgani[sz]e|make sure|work out|go through|look|quiz|compress|zip|unzip|back up|scan|eject|snooze|wake)\\b`, 'i');
+// "When you're done, save it to my desktop": the last step of this job, and none of its own.
+const ITS_END = /^(?:please )?(?:save|store|export|name|call|rename|print) (?:it|that|this|them|everything|the (?:file|document|result|picture)s?)\b/i;
 // Until this is done, "and then make it shorter" may still be meant for it.
 const FINAL = /\b(?:send|e-?mail|message|text|post|publish|submit|reply|book|buy|order|pay|delete|share|tweet|invite)\b/i;
 const RESEARCH = /^(?:(?:please|can you|could you|would you)[, ]+)*(?:look (?:up|into)|find out|research|search (?:the web|online|google) for|google|compare|check (?:the )?(?:price|weather|news|score|reviews|opening)\w*|write (?:me )?(?:a|an|some)|draft|come up with|think of|brainstorm|translate|explain|make (?:me )?a list of|give me|what|who|how|when|where|why|which)\b/i;
@@ -96,6 +98,7 @@ function sort(text, { job = '', env = null } = {}) {
   if (side) return RESEARCH.test(side[1]) && !ON_SCREEN.test(side[1]) ? { kind: 'aside', text: capital(side[1]) } : null;
   const order = (s) => ORDER.test(s) && !isStop(s);
   const plain = AFTER.exec(t) || TAIL.exec(t);
+  if (plain && ITS_END.test(plain[1])) return null;
   if (plain && order(plain[1])) return { kind: 'later', text: capital(plain[1]) };
   const then = THEN.exec(t);
   if (then && order(then[1]) && !FINAL.test(job)) return { kind: 'later', text: capital(then[1]) };
