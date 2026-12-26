@@ -38,6 +38,7 @@ const DEFAULTS = {
   inkColour: '', // empty for Bob's own colour
   boardDark: false, // paper of the board for diagrams and pictures
   placed: {}, // where they have put his boards and holograms, and how large: { explanation: { at, on } }, see placing/keeper.js
+  // (numbers and the kind of thing, nothing of theirs: a setting like the size of a window, so not in KEPT of parts/saved.js)
   town: '', // for the weather; empty to go by the clock's time zone
   units: 'auto', // auto | c | f
   widgetTimers: true, // a timer shows itself as a widget on the screen instead of in the task list

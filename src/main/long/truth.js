@@ -37,12 +37,18 @@ const AGREED = { sent: 'send|submit|post|publish|share|reply|forward|invite|e-?m
 const agreed = (name, did) => new RegExp(`^confirm\\b.*\\b(?:${AGREED[name]})\\b.*\\n(?:.*\\n)*?(?:press|click|double|key|type)\\b`, 'im').test(did);
 const sentences = (s) => straight(s).split(/(?<=[.!?;])\s+|\n+|\s+(?:but|though|although)\s+/).filter((x) => x.trim());
 
+/** "Download the March statement", and the last thing he pressed was "March": links to files are called by what they are, not "Download". */
+function fetched(wish, did) {
+  const what = /\bdownload (.+)/is.exec(straight(wish))?.[1].split(/[,;.]| and /)[0].toLowerCase(), last = did.split('\n').filter((l) => /^(?:press|click|double)\b/i.test(l)).at(-1)?.toLowerCase();
+  return !!what && !!last && (what.match(/[\p{L}\p{N}]{3,}/gu) || []).some((w) => !/^(?:the|this|that|from|with|for|file|page|website|app|program|my|our|new|all)$/.test(w) && new RegExp(`(?<![\\p{L}\\p{N}])${w}(?![\\p{L}\\p{N}])`, 'u').test(last));
+}
+
 /**
  * Deeds that are claimed and of which there is no sign.
- * @param did every line that worked in this job, one below the other  @param told what he has been told meanwhile
+ * @param did every line that worked in this job, one below the other  @param told what he has been told meanwhile  @param wish what they asked for
  * @returns their names, such as ['sent']
  */
-function undone(words, did, told = '') {
+function undone(words, did, told = '', wish = '') {
   if (OPAQUE.test(did)) return [];
   const own = sentences(words).filter((s) => !/\?\s*$/.test(s));
   // Only what stands before the verb, and right after it, can turn it round: "I sent her word that you will not come".
@@ -51,7 +57,7 @@ function undone(words, did, told = '') {
     return !!m && !NOT.test(s.slice(0, end)) && !/^\W*(?:nothing|none|no\b|as (?:a )?draft|it as (?:a )?draft|to your drafts|by [A-Z])/.test(s.slice(end)) && !/\b(?:he|she|they|who|which|that)\b.{0,24}$/.test(s.slice(0, m.index + 1));
   };
   return DEEDS.filter(([name, claims, shows]) => {
-    if (shows(did, told) || agreed(name, did)) return false;
+    if (shows(did, told) || agreed(name, did) || (name === 'saved' && fetched(wish, did))) return false;
     // A parcel that "has been sent" is news from the page, and so is what somebody else did.
     const news = !did.trim() || /\bhas been|have been\b/.test(words) ? own.some((s) => new RegExp(`\\b${(claims.exec(s)?.[0].match(/[\w-]+$/) || [name])[0]}\\b`, 'i').test(told)) : false;
     return !news && own.some((s) => meant(s, claims));

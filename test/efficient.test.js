@@ -187,6 +187,22 @@ test('nothing else is changed in a request than one name, date or number', () =>
   assert.equal(vary([{ ask: ASK, key: '', lines: ['open Bank', 'press Statements'], end: 'Statements', sure: true, wins: 5 }], 'download the April statement from my bank'), null, 'March was nowhere on the way');
 });
 
+test('what only stood on the screen is not kept, though one form of a word counts for the other', () => {
+  const learned = (text, all, title) => {
+    const routines = new Routines(), trail = new Trail();
+    all.forEach((l) => trail.add(parseLine(l), l));
+    routines.learn({ text, trail, title, from: 'Notes', place: 'notepad' });
+    return JSON.stringify(routines.list);
+  };
+  assert.match(learned(ASK, LINES, 'March statement'), /press Statements/, 'they said "statement"');
+  for (const seen of ['Jonathan Reed', 'Marchetti', 'Accounts of Reed', '4471 2208', 'Overdraft']) {
+    for (const [all, title] of [[['open Bank', `press ${seen}`, 'press March'], 'March statement'], [['open Bank', 'press Statements', `menu File > ${seen}`, 'press March'], 'March statement'], [LINES, `${seen} - March statement`]]) {
+      const kept = learned(ASK, all, title);
+      for (const word of seen.split(' ').filter((w) => !/^(?:of|accounts)$/i.test(w))) assert.ok(!kept.includes(word), `${word} in ${kept}`);
+    }
+  }
+});
+
 test('a way that failed for something else is left to the model from then on, and still good for what it was learned for', () => {
   const r = known(), go = r.ready('download the April statement from my bank');
   go.failed();

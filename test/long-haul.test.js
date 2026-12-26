@@ -344,6 +344,10 @@ test('what counts as known: other ways to write a number, a date or a time, and 
   for (const s of ['That is $23.10 each.', 'It runs for two hours and 14 minutes.']) assert.deepEqual(unfounded(s, more), [], s);
   assert.deepEqual(undone('I moved it to the archive.', 'read'), ['moved']);
   assert.deepEqual(undone('Your plan is cancelled.', 'press Next'), ['cancelled']);
+  // A link to a file is called by what it is.
+  assert.deepEqual(undone('I downloaded the March statement.', 'press Statements\npress March', '', 'download the March statement from my bank'), []);
+  assert.deepEqual(undone('I downloaded the March statement.', 'press March\npress Back', '', 'download the March statement from my bank'), ['saved']);
+  assert.deepEqual(undone('I saved the March statement.', 'press March', '', 'open the March statement'), ['saved']);
   assert.deepEqual(undone('Your parcel has been posted.', 'read', 'your parcel was posted yesterday'), []);
   const abroad = new Known();
   abroad.add('<<<\nAm 14. März um 15.15 Uhr, 100 km von hier. Встреча: Анна Иванова\n>>>');

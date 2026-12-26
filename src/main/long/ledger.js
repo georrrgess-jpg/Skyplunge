@@ -53,6 +53,7 @@ class Ledger {
   constructor(known = new Known()) {
     this.known = Object.assign(known, { told: 0 });
     this.lines = []; // what worked, in order
+    this.wish = ''; // what they asked for, as far as his words are held against it
     this.turns = 0;
     this.saved = [];
     this.read = [];
@@ -171,7 +172,7 @@ class Ledger {
   // --- at the end ---------------------------------------------------------------------------------------
   /** What in these words has nothing behind it. @returns { deeds: ['sent'], facts: ['$42'] } */
   doubt(words) {
-    return { deeds: undone(words, this.lines.join('\n'), this.known.text), facts: this.lines.length || this.turns > 1 ? unfounded(words, this.known) : [] }; // whoever has not done anything answers from what he knows
+    return { deeds: undone(words, this.lines.join('\n'), this.known.text, this.wish), facts: this.lines.length || this.turns > 1 ? unfounded(words, this.known) : [] }; // whoever has not done anything answers from what he knows
   }
 
   /** Before something is paid for or goes out: a sum, a date or an address in the question that nobody gave him. What he entered himself is no proof. */
@@ -208,7 +209,7 @@ class Ledger {
   honest(words, { facts: judge = true } = {}) {
     let text = this.tally && this.tally.items.length > 1 ? this.tally.put(words) : words;
     const { deeds, facts } = this.doubt(words), low = telling(text);
-    if (deeds.length) text = `${sentences(text).filter((s) => !undone(s, this.lines.join('\n'), '').length).join(' ')} I can’t confirm that it was ${deeds.join(' or ')}, so please check.`.trim();
+    if (deeds.length) text = `${sentences(text).filter((s) => !undone(s, this.lines.join('\n'), '', this.wish).length).join(' ')} I can’t confirm that it was ${deeds.join(' or ')}, so please check.`.trim();
     const odd = judge ? facts : [];
     if (odd.length) text = `${text.replace(/\s+$/, '')} I couldn’t find ${odd.join(' or ')} in what I read, so please check that.`;
     const left = this.left.filter((l) => ![...telling(l.what)].some((w) => low.has(w)) || !/\b(?:not|n't|couldn|except|without|left|missing|failed|but)/i.test(text.replace(/’/g, "'")));

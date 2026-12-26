@@ -167,3 +167,12 @@ test('at night a plain ground is dark itself and its things keep their colours; 
     assert.ok(parseInt(found[0].slice(1, 3), 16) < 90, `${name}: ${found[0]}`);
   }
 });
+
+test('coins stand for the growth of money, not of a plant or a town, and “how it works” is about the thing', () => {
+  const { guessPic } = require('../src/main/drawing/pics');
+  assert.deepEqual(['nature', 'body', 'science', 'money'].map((w) => guessPic('Growth', w)), ['sprout', 'curve', 'curve', 'growth']);
+  assert.equal(guessPic('Interest growth', 'neutral') !== 'curve', true);
+  assert.equal(guessPic('Bacteria growth', 'body'), guessPic('Bacteria', 'body'));
+  assert.equal(guessPic('How sleep works', 'body'), guessPic('Sleep', 'body'));
+  assert.equal(guessPic('Rome falls', 'history'), 'ruin');
+});

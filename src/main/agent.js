@@ -2097,6 +2097,7 @@ class Agent extends EventEmitter {
   async vouch(words, batch, signal) {
     const { ledger } = this;
     if (batch.known || !words) return words;
+    ledger.wish = wishOf(this);
     let { facts } = ledger.doubt(words), tells = false, text = '';
     if (facts.length || (ledger.lines.length && claims(words))) {
       text = await check.wordsInFront(this);

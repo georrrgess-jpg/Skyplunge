@@ -136,7 +136,7 @@ const HERE = {
   machines: { power: 'bolt', stroke: 'piston', crankshaft: 'gears', nose: 'plane', climb: 'plane', exhaust: 'smoke', intake: 'air', faster: 'gauge', wing: 'plane', plane: 'plane', arm: 'robot', gravity: 'earthcore', drag: 'wind', thrust: 'rocket' },
   food: { rise: 'dough', rises: 'dough', cool: 'window', rest: 'hourglass', plate: 'plate', fold: 'dough', culture: 'yeast', starter: 'yeast', net: 'dough', cut: 'scissors', simmer: 'pot', boil: 'pot' },
   body: { memory: 'brain', drill: 'muscle', tiredness: 'sleeper', tired: 'sleeper', beat: 'heart', litre: 'blood', pump: 'heart', cell: 'cell', culture: 'bacteria', plate: 'bloodcell', dream: 'dream', attack: 'virus', memory_cell: 'whitecell', deep: 'moon' },
-  history: { arm: 'swords', battle: 'swords', raid: 'swords', treaty: 'scroll', ultimatum: 'scroll', power: 'crown', empire: 'colosseum', republic: 'temple', colony: 'sailship', bank: 'bank', court: 'castle', crisis: 'storm', chaos: 'storm', disease: 'virus', executed: 'swords', execution: 'swords' },
+  history: { fall: 'ruin', falls: 'ruin', bastille: 'castle', arm: 'swords', battle: 'swords', raid: 'swords', treaty: 'scroll', ultimatum: 'scroll', power: 'crown', empire: 'colosseum', republic: 'temple', colony: 'sailship', bank: 'bank', court: 'castle', crisis: 'storm', chaos: 'storm', disease: 'virus', executed: 'swords', execution: 'swords' },
   law: { party: 'people', court: 'scales', house: 'capitol', chamber: 'capitol', floor: 'capitol', seal: 'stamp', suit: 'gavel', bill: 'contract', act: 'contract', power: 'capitol', body: 'people', fine: 'cash' },
   money: { interest: 'growth', bond: 'contract', stock: 'curve', share: 'pie', spread: 'crossing', bear: 'down', bull: 'up', balance: 'scales', market: 'shop', supply: 'crates', saving: 'piggy', frost: 'snow', bean: 'coffee', beans: 'coffee' },
   tech: { root: 'server', host: 'server', client: 'laptop', key: 'key', shell: 'terminal', bug: 'bug', tree: 'network', cloud: 'cloud', table: 'database', record: 'database', name: 'book', address: 'pin', window: 'browser', mouse: 'computer', memory: 'chip', web: 'globe', wall: 'shield', packet: 'box', balancer: 'network', worker: 'gears', queue: 'list', gateway: 'network', branch: 'network' },
@@ -167,9 +167,10 @@ const DOING = [
 const seen = new Map();
 /** The picture that suits a label, or null: the longest phrase it holds, and of equals the last, "customer database". */
 function guessPic(label, world = 'neutral') {
-  const id = `${senses.length ? topic : ''}|${world}|${label}`;
+  const id = `${senses.length || /growth/i.test(label) ? topic : ''}|${world}|${label}`;
   if (seen.has(id)) return seen.get(id);
-  const all = plain(label).split(' ').filter(Boolean), doing = DOING.find(([re]) => re.test(label));
+  // "How sleep works" is about sleep, and nobody sits at a desk.
+  const all = plain(label.replace(/^(?:how|why) (.+?) works?$/i, '$1')).split(' ').filter(Boolean), doing = DOING.find(([re]) => re.test(label));
   let best = doing ? doing[1] : null;
   const strong = all.filter((w) => !SMALL.has(w)).length;
   for (let n = Math.min(longest, all.length); n >= 1 && !best; n--) {
@@ -190,6 +191,8 @@ function guessPic(label, world = 'neutral') {
   if (head) best = guessPic(head[1], world) || best;
   const place = best === 'flag' && /^(.{3,}?) (?:in|from|of|over|across) /i.exec(label);
   if (place) best = guessPic(place[1], world) || best;
+  // Coins that pile up are the growth of money and of nothing else.
+  if (best === 'growth' && world !== 'money' && !/\b(?:money|interest|invest\w*|savings?|bank|pension|economy)\b/i.test(`${topic} ${label}`)) best = world === 'nature' ? 'sprout' : 'curve';
   if (seen.size > 2000) seen.clear();
   seen.set(id, best);
   return best;
