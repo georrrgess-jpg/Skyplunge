@@ -3,6 +3,7 @@
 const { byNumber, hitIt, locate, workIn } = require('../aim');
 const { FIELDS, plain, short } = require('../outline');
 const { labelOf } = require('../which');
+const { tame } = require('../outside');
 const { Aborted, sleep } = require('../input');
 const { written, told: inPicture } = require('../menus/written');
 
@@ -89,6 +90,13 @@ async function choose(bob, box, text, batch, hit, patience) {
   const done = await uia.act(hwnd, far, 'press');
   input.mark?.();
   return done !== '';
+}
+
+/** What an open list has to choose from, so that the next try need not be a guess as well. */
+async function offered(bob, box) {
+  const list = await bob.uia.outline(workIn(bob), { patience: 500 }).catch(() => null), fits = listOf(box);
+  const names = [...new Set((list?.items || []).filter((r) => CHOICES.has(r.type) && r.name && fits(r) && under(r, box)).map((r) => tame(short(r.name, 40))))];
+  return names.length > 1 ? `; it has, as content: ${names.slice(0, 12).join(' | ')}${names.length > 12 ? ' | and more' : ''}` : '';
 }
 
 const unlessAborted = (e) => {
@@ -209,8 +217,9 @@ async function setBox(bob, cmd, batch, at) {
       if (!marked && (value == null || reads(value, text))) return;
       if (box.type === LIST) {
         if (marked && !reads(value, text)) {
+          const has = await offered(bob, box);
           await input.combo(['esc'], signal);
-          throw new Error(`"${name}" has no choice called "${short(text, 60)}"`);
+          throw new Error(`"${name}" has no choice called "${short(text, 60)}"${has}`);
         }
         // The choice may only be marked in the open list. Tab takes it, where Enter could send off the form.
         await input.combo(['tab'], signal);

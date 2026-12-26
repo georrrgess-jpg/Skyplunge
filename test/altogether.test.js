@@ -240,3 +240,12 @@ test('“the same for May” after March: gone once, the known way, without the 
   assert.equal(b.requests.length, asked);
   assert.equal(b.captions.length, 3, b.captions.join(' | '));
 });
+
+test('what they asked for has one owner: nobody else can write it over', () => {
+  const { get, set } = Object.getOwnPropertyDescriptor(require('../src/main/agent').Agent.prototype, 'request');
+  assert.ok(get && !set);
+  const fs = require('node:fs'), path = require('node:path'), wrong = [];
+  const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).forEach((f) => (f.isDirectory() ? walk(path.join(dir, f.name)) : f.name.endsWith('.js') && /\bagent\.request\s*=[^=]/.test(fs.readFileSync(path.join(dir, f.name), 'utf8')) && wrong.push(f.name)));
+  walk(path.join(__dirname, '..', 'src', 'main'));
+  assert.deepEqual(wrong, []);
+});

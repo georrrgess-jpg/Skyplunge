@@ -488,6 +488,10 @@ test('a choice far down a long list is taken without the mouse, or typed while t
   const u = await desk(t, [el(LIST, 'Year', 200, 130, { value: '1950' })]), none = years(u, false);
   assert.match(await u.run('set Year: 1066'), /has no choice called .*1066/);
   assert.equal(none.value, '1950');
+  // What it has instead is said at once.
+  const v = await desk(t, [el(LIST, 'Year', 200, 130, { value: '1950' })]), few = years(v, false), open = few.onClick;
+  few.onClick = () => (open(), v.things.push(el(ITEM, '1951', 200, 190, { front: true }), el(ITEM, '1952', 200, 220, { front: true }), el(ITEM, 'Elsewhere', 900, 220, {})));
+  assert.match(await v.run('set Year: 1066'), /has no choice called .*1066.*it has, as content: .*1951 \| 1952(?!.*Elsewhere)/);
 });
 
 test('a drop-down that is right already is left alone', async (t) => {
