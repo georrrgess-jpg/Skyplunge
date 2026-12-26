@@ -12,6 +12,7 @@ const white = '#ffffff';
 const scaled = (at) => ({ free: true, step: at[1] - at[0] || 0 });
 const BLANK = /^(?:[-–—?]|n\/?a|n\.a\.|none|null|missing|no data)$/i; // a day without a number is a gap, not a mistake
 const n1 = (v) => Number(v.toFixed(1));
+const BROAD = 800; // as wide as the stage of an explanation wants it
 const TIME = /^(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|mon|tue|wed|thu|fri|sat|sun|q[1-4]|week|w|day|month|year|h)[a-z]*\.?[\s'’-]*\d*$|^['’]?\d{1,4}(?:[/:.-]\d{1,4})*(?:\s?[ap]m|h)?$|^\d{1,2}\s[a-z]{3,9}$/i;
 
 /**
@@ -154,7 +155,8 @@ function scales(scene, about, { x, w, y, top = -26 }) {
 
 const nothing = (kind) => new Error(`${kind} needs lines with a name and a number, such as "| Q1: 120" or "| Q1: 120, 90" with "| series: 2024, 2025"`);
 
-function bars(scene, lines, head, problems, { width = 0, stacked = false, small = false, way } = {}) {
+function bars(scene, lines, head, problems, { width = 0, stacked = false, small = false, way, stage = false } = {}) {
+  if (stage && !width) width = BROAD;
   const t = scene.theme, d = readData(lines, problems);
   if (!d.rows.length) throw nothing('a bar chart');
   if (d.rows.length > 40) (d.rows.length = 40), problems.push('only the first 40 bars fit');
@@ -165,10 +167,10 @@ function bars(scene, lines, head, problems, { width = 0, stacked = false, small 
   const time = rows.every((r) => TIME.test(r.label)), long = Math.max(...rows.map((r) => widthOf(r.label, 13.5, 600)));
   const room = width || (n * (stacked ? 1 : s) > 14 ? 780 : 660), said = /^h|horiz/.test(head.given) || head.right === true ? true : head.right === false || /^col/.test(head.given) || time ? false : null;
   const lie = said ?? (long > (room / n) * 1.7 || n > (way ? 7 : 9)); // bars that lie already are not raised for a trifle
-  return { ...(lie ? lyingBars : standingBars)(scene, d, { about, show, rows, series, n, s, stacked, width: room, small, head }), right: lie };
+  return { ...(lie ? lyingBars : standingBars)(scene, d, { about, show, rows, series, n, s, stacked, width: room, small, head, stage }), right: lie };
 }
 
-function standingBars(scene, d, { about, show, rows, series, n, s, stacked, width, small, head }) {
+function standingBars(scene, d, { about, show, rows, series, n, s, stacked, width, small, head, stage }) {
   const t = scene.theme, hue = (r, i) => (s > 1 ? series[i].color ?? i : r.color ?? 0), goal = goalOf(about);
   const total = (r) => r.v.reduce((a, v) => a + (v || 0), 0);
   const hi = Math.max(stacked ? Math.max(...rows.map(total)) : most(rows), goal?.value ?? 0) || 1, lo = stacked ? 0 : least(rows);
@@ -179,7 +181,7 @@ function standingBars(scene, d, { about, show, rows, series, n, s, stacked, widt
   const direct = columns > 1 ? (longest + 5) * columns <= (width / n) * 0.84 : longest <= width / n - 6;
   const scale = scaleOf(about, show, direct ? '' : d.word);
   const left = direct ? 0 : gutter(lo, hi, scale.step, small ? 4 : 5), w = width - left, pitch = w / n;
-  const thick = Math.min(columns > 1 ? Math.max(34, direct ? longest + 3 : 0) : n1(Math.max(46, Math.min(84, pitch * 0.3))), Math.max(3, (pitch * (columns > 1 ? (direct ? 0.84 : 0.76) : 0.58)) / columns - (columns > 1 ? 2 : 0)));
+  const thick = Math.min(columns > 1 ? Math.max(34, direct ? longest + 3 : 0) : n1(stage ? Math.min(124, pitch * 0.5) : Math.max(46, Math.min(84, pitch * 0.3))), Math.max(3, (pitch * (columns > 1 ? (direct ? 0.84 : 0.76) : 0.58)) / columns - (columns > 1 ? 2 : 0)));
   const whole = d.percent && rows.every((r) => Math.abs(total(r) - 100) < 1); // all are 100%, which need not be said
   let top = 0;
   if (s > 1) top = legend(scene, series.map((x) => x.label), series.map((x, i) => t.colour(x.color ?? i)), { x: 0, y: 0, max: width }) + 12;
@@ -217,7 +219,7 @@ const tag = (t, words, w) => {
   return [rect(w - len, -11, len, 22, 11, { fill: t.solid }), text(words, w - len / 2, 0, 12.5, { b: 680, fill: t.onSolid })];
 };
 
-function lyingBars(scene, d, { about, show, rows, series, n, s, stacked, width, small, head }) {
+function lyingBars(scene, d, { about, show, rows, series, n, s, stacked, width, small, head, stage }) {
   const t = scene.theme, hue = (r, i) => (s > 1 ? series[i].color ?? i : r.color ?? 0), goal = goalOf(about);
   const total = (r) => r.v.reduce((a, v) => a + (v || 0), 0);
   const labels = rows.map((r) => wrap(r.label, { max: Math.min(small ? 130 : 220, width * 0.38), size: 14.5, weight: 600, lines: 2 }));
@@ -225,7 +227,7 @@ function lyingBars(scene, d, { about, show, rows, series, n, s, stacked, width, 
   const signs = rows.every((r) => r.icon) ? 30 : 0;
   const left = Math.max(...labels.map((l) => l.w)) + 14 + signs, end = Math.max(...rows.flatMap((r) => (stacked ? [widthOf(show(total(r)), 14, 680)] : r.v.map((v) => (v === null ? 0 : widthOf(show(v), 14, 680)))))) + 12;
   const w = width - left - end - (lo < 0 ? end : 0), x0 = left + (lo < 0 ? end : 0), X = (v) => ((v - lo) / (hi - lo)) * w;
-  const columns = stacked ? 1 : s, thick = Math.min(24, Math.max(9, (n > 16 ? 14 : 22) - (columns > 2 ? 6 : columns > 1 ? 3 : 0))), pitch = Math.max(thick * columns + 2 * (columns - 1) + (n > 16 ? 9 : 14), Math.max(...labels.map((l) => l.h)) + 8);
+  const columns = stacked ? 1 : s, thick = Math.min(stage ? 46 : 24, Math.max(9, (stage ? Math.min(46, (290 / n) * 0.62) : n > 16 ? 14 : 22) - (columns > 2 ? 6 : columns > 1 ? 3 : 0))), pitch = Math.max(thick * columns + 2 * (columns - 1) + (stage ? Math.max(9, thick * 0.55) : n > 16 ? 9 : 14), Math.max(...labels.map((l) => l.h)) + 8);
   let top = 0;
   if (s > 1) top = legend(scene, series.map((x) => x.label), series.map((x, i) => t.colour(x.color ?? i)), { x: 0, y: 0, max: width }) + 14;
   const mark = scene.items.length, H = pitch * n, late = [];
@@ -277,7 +279,8 @@ function curve(pts) {
 }
 
 /** Lines over time, or areas on top of each other. */
-function line(scene, lines, head, problems, { width = 0, area = false, small = false } = {}) {
+function line(scene, lines, head, problems, { width = 0, area = false, small = false, stage = false } = {}) {
+  if (stage && !width) width = BROAD;
   const t = scene.theme, d = readData(lines, problems);
   if (!d.rows.length) throw nothing('a line chart');
   const { rows, series, about, show } = d, n = rows.length, s = series.length, W = width || 720, H = small ? 170 : W < 560 ? 230 : 300;
@@ -318,7 +321,7 @@ function line(scene, lines, head, problems, { width = 0, area = false, small = f
           const name = `under${k}`;
           scene.item(`a:${series[k].label}`, { enter: 'fade' }, [path(`${top2}L${n1(run.at(-1)[0])} ${n1(base)}L${n1(run[0][0])} ${n1(base)}Z`, { fill: scene.gradient(name, [t.mix(t.paper, t.colour(hue), area ? 0.6 : 0.3), t.mix(t.paper, t.colour(hue), area ? 0.12 : 0.02)], { x2: 0, y2: 1 }) })]);
         }
-        scene.item(`s:${series[k].label}`, { enter: 'draw' }, [path(top2, { stroke: t.colour(hue), sw: small ? 2.6 : 3 })]);
+        scene.item(`s:${series[k].label}`, { enter: 'draw' }, [path(top2, { stroke: t.colour(hue), sw: small ? 2.6 : stage ? 4 : 3 })]);
         if (run.length === 1) scene.item(`p:${series[k].label}`, { x: run[0][0], y: run[0][1] }, [circle(0, 0, 4, { fill: t.colour(hue) })]);
       }
     }
@@ -336,7 +339,7 @@ function line(scene, lines, head, problems, { width = 0, area = false, small = f
     }
     for (const e of named ? col : spots) {
       const hue = e.x.color ?? e.k;
-      scene.item(`p:${e.x.label}:end`, { x: e.x0, y: e.y, enter: 'pop' }, [circle(0, 0, 5.5, { fill: t.colour(hue), stroke: t.paper, sw: 2.5 })]);
+      scene.item(`p:${e.x.label}:end`, { x: e.x0, y: e.y, enter: 'pop' }, [stage && circle(0, 0, 14, { fill: t.colour(hue), o: 0.18 }), circle(0, 0, stage ? 7 : 5.5, { fill: t.colour(hue), stroke: t.paper, sw: 2.5 })]);
       if (named) scene.item(`n:${e.x.label}`, { x: X(n - 1) + 24, y: e.at }, [rect(-11, -15, 4, 30, 2, { fill: t.colour(hue) }), Math.abs(e.at - e.y) > 6 && path(`M${n1(e.x0 - X(n - 1) - 16)} ${n1(e.y - e.at)}L-13 0`, { stroke: t.colour(hue), sw: 1.2, o: 0.55 }), text(ellipsis(e.x.label, 150, 14, 680), 0, -8, 14, { a: 'start', b: 680, fill: t.ink }), text(show(rows[e.i].v[e.k]), 0, 9, 13.5, { a: 'start', b: 600, fill: t.soft })]);
     }
     if (s === 1) {
@@ -365,7 +368,7 @@ function line(scene, lines, head, problems, { width = 0, area = false, small = f
 }
 
 /** Shares of a whole, with a list beside the ring that says what each is. */
-function pie(scene, lines, head, problems, { width = 0, small = false, donut = true } = {}) {
+function pie(scene, lines, head, problems, { width = 0, small = false, donut = true, stage = false } = {}) {
   const t = scene.theme, d = readData(lines, problems, { one: true });
   let rows = d.rows.filter((r) => r.v[0] > 0).map((r) => ({ ...r, value: r.v[0] }));
   if (d.rows.length === 1 && d.series.length > 1) rows = d.series.map((s, i) => ({ label: s.label, color: s.color, value: d.rows[0].v[i] })).filter((r) => r.value > 0);
@@ -398,7 +401,7 @@ function pie(scene, lines, head, problems, { width = 0, small = false, donut = t
     angle = a1;
     const whole = rows.length === 1, d2 = whole ? `M0 ${-R}A${R} ${R} 0 1 1 0 ${R}A${R} ${R} 0 1 1 0 ${-R}Z${hole ? `M0 ${-hole}A${hole} ${hole} 0 1 0 0 ${hole}A${hole} ${hole} 0 1 0 0 ${-hole}Z` : ''}` : `M${at(a0, R)}A${R} ${R} 0 ${big} 1 ${at(a1, R)}L${at(a1, hole)}${hole ? `A${hole} ${hole} 0 ${big} 0 ${at(a0, hole)}` : ''}Z`;
     const els = [path(d2, { fill: colour(r, i), stroke: t.paper, sw: whole ? 0 : 3 })], rr = hole ? (R + hole) / 2 : R * 0.66, room = small ? 0.11 : 0.055;
-    const plain = pct(r.value), fits = !hole || !already || widthOf(plain, small ? 12 : 15, 720) + 12 <= R - hole; // the list says it as well
+    const plain = pct(r.value), fits = !hole || !already || (!stage && widthOf(plain, small ? 12 : 15, 720) + 12 <= R - hole); // the list says it as well
     if (r.value / total >= room && !(whole && hole) && fits) els.push(text(plain, Math.sin(mid) * rr, -Math.cos(mid) * rr, small ? 12 : 15, { b: 720, fill: r.color === 'grey' ? t.ink : t.on(r.color ?? i) }));
     scene.item(`s:${r.label}`, { x: R, y: R, enter: 'pop', tip: `${r.label}: ${d.show(r.value)}${already ? '' : ` (${pct(r.value)})`}` }, els);
   });
@@ -412,7 +415,7 @@ function pie(scene, lines, head, problems, { width = 0, small = false, donut = t
     const top = rows.reduce((a, r) => (r.value > a.value ? r : a));
     scene.item('total', { x: R, y: R }, [text(pct(top.value), 0, -7, Math.min(34, ((hole * 1.5) / widthOf(pct(top.value), 10, 720)) * 10), { b: 720, fill: t.ink }), text(ellipsis(top.label, hole * 1.5, 13.5, 600), 0, 19, 13.5, { b: 600, fill: t.soft })]);
   }
-  const step = small ? 25 : 34, max = width ? Math.max(90, width - R * 2 - 34 - (already ? 48 : 60)) : 230, size = small ? 13 : 15;
+  const step = small ? 25 : stage ? 46 : 34, max = width ? Math.max(90, width - R * 2 - 34 - (already ? 48 : 60)) : stage ? 300 : 230, size = small ? 13 : stage ? 19 : 15;
   const names = rows.map((r) => wrap(r.label, { max, size, weight: 640, lines: 2 })), gaps = names.map((b) => Math.max(step, b.h + 10));
   const wide = Math.max(...names.map((b) => b.w)), h = gaps.reduce((a, b) => a + b, 0), numbers = Math.max(...rows.map((r) => widthOf(already ? pct(r.value) : d.show(r.value), size, 720)));
   const y0 = Math.max(0, R - h / 2), x = R * 2 + (small ? 24 : 44);

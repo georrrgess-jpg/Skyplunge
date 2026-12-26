@@ -138,13 +138,7 @@ module.exports = {
   chessboard: (p) => { p.r(-42, -42, 84, 84, 6, 'bark'); for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) p.R(-36 + i * 18, -36 + j * 18, 18, 18, 0, (i + j) % 2 ? '#a06a3b' : 'cream'); },
   whistle: (p) => p.f('M-40 -14H14A24 24 0 1 1 -8 14L-40 8Z', 'red').c(13, 10, 11, '#8f1d2c').c(13, 10, 6, 'cream').l('M-20 -24L-26 -36M0 -26V-40M20 -24L26 -36', 'amber', 4),
   // --- shapes that stand for nothing in particular
-  solid0: (p, c) => p.E(0, 38, 28, 5, '#1c1038', 0.12).b(0, 0, 34, c),
-  solid1: (p, c) => p.f('M-32 -16L0 -34L32 -16L0 2Z', c, {}).q('M-32 -16L0 2V40L-32 20Z', c, 1).d('M-32 -16L0 2V40L-32 20Z', 0.12).q('M32 -16L0 2V40L32 20Z', c, 1).d('M32 -16L0 2V40L32 20Z', 0.3),
-  solid2: (p, c) => p.f('M0 -42L36 -10L0 42L-36 -10Z', c).s('M0 -42L-14 -10L0 42L-36 -10Z', 0.3).d('M0 -42L14 -10L0 42L36 -10Z', 0.16),
-  solid3: (p, c) => p.f('M0 -40L36 24C24 40 -24 40 -36 24Z', c).s('M0 -40L-36 24C-32 30 -24 34 -14 35Z', 0.25).d('M0 -40L36 24C32 30 24 34 12 35Z', 0.16),
-  solid4: (p, c) => p.f('M-28 -26V24C-28 38 28 38 28 24V-26Z', c).E(0, -26, 28, 10, '#ffffff', 0.35).E(0, -26, 28, 10, c, 0.5).s('M-20 -14H-10V32C-16 31 -20 30 -20 28Z', 0.25),
-  solid5: (p, c) => p.put({ t: 'circle', x: 0, y: 0, r: 27, fill: 'none', stroke: p.vol(c), sw: 18 }).l('M-24 -20C-18 -28 -8 -32 2 -31', '#ffffff', 4, 0.5),
-  solid6: (p, c) => p.f('M-20 -36H20L40 0L20 36H-20L-40 0Z', c).s('M-20 -36H20L0 0H-40Z', 0.25).d('M20 36H-20L0 0H40Z', 0.14),
-  solid7: (p, c) => p.f('M-34 22A16 16 0 0 1 -30 -8A20 20 0 0 1 6 -26A18 18 0 0 1 34 -2A14 14 0 0 1 30 26Z', c).c(-10, -8, 5, '#ffffff', 0.45).c(14, 4, 7, '#ffffff', 0.3),
+  // Where nothing true can be shown: discs of clear glass that lie on each other, and nothing one could take for a thing.
+  ...Object.fromEntries([[0, -16, -8, 26, 16, -2, 22, -2, 20, 18], [1, 0, -16, 24, -18, 12, 22, 18, 12, 20], [2, -20, 0, 20, 4, 0, 24, 26, 0, 14], [3, 12, -14, 26, -14, 8, 22, 18, 22, 12], [4, -14, -14, 22, 14, -12, 18, 0, 14, 26], [5, 0, 0, 34, 0, 0, 22, 0, 0, 10], [6, -18, 14, 24, 2, -14, 20, 22, 10, 16], [7, 18, -8, 22, -4, 14, 26, -20, -16, 14]].map(([i, ...v]) => [`solid${i}`, (p, c) => [0, 3, 6].forEach((k, j) => p.put({ t: 'circle', x: v[k], y: v[k + 1], r: v[k + 2], fill: p.scene.gradient(`glass${j}${c.slice(1)}`, [[p.scene.theme.mix(c, '#ffffff', 0.5 - j * 0.12), 0.95 - j * 0.1], [c, 0.6 + j * 0.1]], { x1: 0.15, x2: 0.8, y2: 1 }), stroke: '#ffffff', sw: 1.2 }))])),
 };
 Object.defineProperty(module.exports, 'shapes', { value: { coin, stack }, enumerable: false });

@@ -44,7 +44,7 @@ function head(x, y, angle, colour, size = 10.5) {
 }
 
 /** A line with a head at its end, and at its start if asked. It ends a little before the box. */
-function arrow(points, colour, { sw = EDGE, dash, from = false, to = true, r = 10, off = 2.5 } = {}) {
+function arrow(points, colour, { sw = EDGE, dash, from = false, to = true, r = 10, off = 2.5, size = 10.5 } = {}) {
   const pts = points.map((p) => [...p]);
   const cut = (i, j, by) => {
     const [a, b] = [pts[i], pts[j]], d = Math.hypot(a[0] - b[0], a[1] - b[1]) || 1, k = Math.min(by, d * 0.8);
@@ -55,13 +55,13 @@ function arrow(points, colour, { sw = EDGE, dash, from = false, to = true, r = 1
   const end = pts.length - 1;
   if (to) {
     const angle = cut(end, end - 1, off);
-    out.push(head(...pts[end], angle, colour));
-    cut(end, end - 1, 8);
+    out.push(head(...pts[end], angle, colour, size));
+    cut(end, end - 1, size * 0.76);
   }
   if (from) {
     const angle = cut(0, 1, off);
-    out.push(head(...pts[0], angle, colour));
-    cut(0, 1, 8);
+    out.push(head(...pts[0], angle, colour, size));
+    cut(0, 1, size * 0.76);
   }
   return [path(route(pts, r), { stroke: colour, sw, ...(dash ? { dash } : {}) }), ...out];
 }

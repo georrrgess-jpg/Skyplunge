@@ -4,7 +4,8 @@
 const { Paint } = require('./paint');
 const { group } = require('./scene');
 const { iconFor } = require('./icons');
-const ART = { ...require('./pics-life'), ...require('./pics-things'), ...require('./pics-ideas'), ...require('./pics-more') };
+const TRUE = require('./pics-true');
+const ART = { ...require('./pics-life'), ...require('./pics-things'), ...require('./pics-ideas'), ...require('./pics-more'), ...TRUE.ART };
 const SOLIDS = 8;
 
 // Whole words or phrases, commas between them. The first picture that claims a phrase keeps it.
@@ -104,6 +105,7 @@ const claim = (words, name) => {
   if (!PHRASES.has(words)) PHRASES.set(words, name);
   longest = Math.max(longest, words.split(' ').length);
 };
+for (const [name, list] of Object.entries(TRUE.SAYS)) for (const w of list.split(',')) claim(w.trim(), name);
 for (const name of Object.keys(ART)) if (!/^solid\d/.test(name)) claim(name.replace('_', ' '), name);
 for (const [name, list] of Object.entries(SAID)) for (const w of list.split(',')) claim(w.trim(), name);
 for (const [name, list] of Object.entries(MORE_SAID)) for (const w of list.split(',')) claim(w.trim(), name);
@@ -129,11 +131,11 @@ const WEAK = new Set('run runs move moves more less fewer higher lower bigger sm
 const HERE = {
   neutral: { spring: 'sprout', autumn: 'leaf', fall: 'leaf' },
   earth: { spring: 'sprout', autumn: 'leaf', shield: 'volcano', stratovolcano: 'volcano', plate: 'earthcore', core: 'earthcore', crust: 'rock', fault: 'earthquake', pressure: 'pressure', cycle: 'recycle', apart: 'volcano', together: 'mountain', sideways: 'earthquake', bed: 'rock', current: 'waves' },
-  space: { star: 'sun', core: 'sun', supernova: 'bomb', explosion: 'bomb', marble: 'ball', collapse: 'atom', collapses: 'atom', shield: 'satellite', gas: 'gas', probe: 'satellite', ring: 'planet', iss: 'satellite', mir: 'satellite' },
+  space: { star: 'sun', core: 'sun', explosion: 'supernova', marble: 'ball', collapse: 'atom', collapses: 'atom', shield: 'satellite', gas: 'gas', probe: 'satellite', ring: 'planet', iss: 'satellite', mir: 'satellite' },
   machines: { power: 'bolt', stroke: 'piston', crankshaft: 'gears', nose: 'plane', climb: 'plane', exhaust: 'smoke', intake: 'air', faster: 'gauge', wing: 'plane', plane: 'plane', arm: 'robot', gravity: 'earthcore', drag: 'wind', thrust: 'rocket' },
   food: { rise: 'dough', rises: 'dough', cool: 'window', rest: 'hourglass', plate: 'plate', fold: 'dough', culture: 'yeast', starter: 'yeast', net: 'dough', cut: 'scissors', simmer: 'pot', boil: 'pot' },
   body: { memory: 'brain', drill: 'muscle', tiredness: 'sleeper', tired: 'sleeper', beat: 'heart', litre: 'blood', pump: 'heart', cell: 'cell', culture: 'bacteria', plate: 'bloodcell', dream: 'dream', attack: 'virus', memory_cell: 'whitecell', deep: 'moon' },
-  history: { arm: 'swords', battle: 'swords', raid: 'swords', treaty: 'scroll', ultimatum: 'scroll', power: 'crown', empire: 'colosseum', republic: 'temple', colony: 'sailship', bank: 'bank', court: 'castle', crisis: 'storm', chaos: 'storm', disease: 'virus', fall: 'ruin', falls: 'ruin', fell: 'ruin', executed: 'swords', execution: 'swords' },
+  history: { arm: 'swords', battle: 'swords', raid: 'swords', treaty: 'scroll', ultimatum: 'scroll', power: 'crown', empire: 'colosseum', republic: 'temple', colony: 'sailship', bank: 'bank', court: 'castle', crisis: 'storm', chaos: 'storm', disease: 'virus', executed: 'swords', execution: 'swords' },
   law: { party: 'people', court: 'scales', house: 'capitol', chamber: 'capitol', floor: 'capitol', seal: 'stamp', suit: 'gavel', bill: 'contract', act: 'contract', power: 'capitol', body: 'people', fine: 'cash' },
   money: { interest: 'growth', bond: 'contract', stock: 'curve', share: 'pie', spread: 'crossing', bear: 'down', bull: 'up', balance: 'scales', market: 'shop', supply: 'crates', saving: 'piggy', frost: 'snow', bean: 'coffee', beans: 'coffee' },
   tech: { root: 'server', host: 'server', client: 'laptop', key: 'key', shell: 'terminal', bug: 'bug', tree: 'network', cloud: 'cloud', table: 'database', record: 'database', name: 'book', address: 'pin', window: 'browser', mouse: 'computer', memory: 'chip', web: 'globe', wall: 'shield', packet: 'box', balancer: 'network', worker: 'gears', queue: 'list', gateway: 'network', branch: 'network' },
@@ -142,7 +144,7 @@ const HERE = {
   music: { bridge: 'guitar', key: 'piano', scale: 'piano', note: 'music', bow: 'string', beat: 'drum', bar: 'music', pitch: 'soundwave', record: 'music', head: 'guitar', wind: 'whistle' },
   nature: { spring: 'sprout', autumn: 'leaf', net: 'network', food: 'carrot', bark: 'tree', sugar: 'glucose', capsule: 'seed', light: 'sun', energy: 'bolt' },
   science: { compound: 'atom', solution: 'flask', bond: 'atom', base: 'flask', culture: 'bacteria', pump: 'pump', power: 'plug', hour: 'clock', gas: 'gas' },
-  sea: { bed: 'waves', current: 'waves', school: 'fish', pull: 'magnet', bulge: 'water', tide: 'waves' },
+  sea: { bed: 'waves', current: 'waves', school: 'fish', pull: 'magnet', bulge: 'water', tide: 'hightide', trench: 'trench' },
 };
 // Verbs that share their letters with a thing: nobody presses a newspaper.
 const DOING = [
