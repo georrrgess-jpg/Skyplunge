@@ -21,7 +21,7 @@ const within = (promise, ms) => Promise.race([promise, sleep(ms).then(() => unde
 const LETTERS = new Set(['type', 'write', 'live', 'paste', 'fill', 'set', 'insert', 'cell']);
 const EDITS = /^(?:backspace|delete|del|enter|return|space|tab|ctrl\+(?:shift\+)?[xvbiukzy]|ctrl\+(?:enter|backspace|delete|shift\+v|[1-9])|shift\+(?:insert|delete)|.)$/i;
 const SAVES = /^(?:ctrl\+(?:shift\+)?s|f12|alt\+f4|ctrl\+w|ctrl\+f4)$/i;
-const POINTS = new Set(['click', 'double', 'right', 'middle', 'drag', 'press', 'list', 'stroke']);
+const POINTS = new Set(['click', 'double', 'right', 'middle', 'drag', 'press', 'menu', 'list', 'stroke']);
 const OPENS = new Set(['open', 'file']);
 const SENDS = new Set(['whatsapp', 'discord', 'slack', 'teams', 'telegram', 'signal', 'messenger', 'terminal']); // enter sends or runs it, and no ctrl+z brings it back
 const WHOLE = 119000; // of a longer text Windows gives only the beginning, so nobody can tell what has changed
@@ -218,7 +218,7 @@ class Watch {
     if (letters && kept?.first && !kept.step) kept.step = this.journal.step(job, { op: 'typed', win: id, exe: kept.exe, title: w.title, before: kept.first });
     else if ((letters && !kept?.first) || POINTS.has(cmd.op)) this.acted(job, w);
     // Without a question first, as with approval switched off, nobody else notices what went out.
-    const sent = (cmd.op === 'click' || cmd.op === 'press') && labelRisk(cmd.name || cmd.label || cmd.names?.[0]);
+    const sent = ['click', 'press', 'menu'].includes(cmd.op) && labelRisk(cmd.name || cmd.label || cmd.names?.[0]);
     if (sent) this.out(`“${String(cmd.name || cmd.label || cmd.names[0]).slice(0, 40)}” in ${pageTitle(w.title).slice(0, 40)}`);
   }
 

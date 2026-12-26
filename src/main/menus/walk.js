@@ -6,6 +6,7 @@
 const { hitIt, locate, missing, reach, workIn } = require('../aim');
 const { Aborted, sleep } = require('../input');
 const { nearby, short } = require('../outline');
+const { placeOf } = require('../routines');
 const { bare, key, match, rank } = require('./names');
 
 const FIRST_MS = 700, OPEN_MS = 1100; // for the first level, which is mostly there, and for one that was just opened
@@ -161,11 +162,45 @@ async function context(w, on) {
 }
 
 /**
- * @param way { on: names of the thing to right-click, path: [names of each level], turn: true or false for what has a tick }
- * @returns { keys: its shortcut, things: what is in it when it is only opened, names: as they are called here }
+ * Goes the way as it was said, or as it went well before when the program has moved things since or a part of it was left out.
+ * See `once` for what goes in and comes out.
  */
-async function walk(bob, { on = null, path, turn }, batch) {
-  const w = new Walk(bob, batch), done = on ? [on[0]] : [];
+async function walk(bob, cmd, batch) {
+  const { lessons } = bob, app = placeOf(bob.front?.()), { path } = cmd, plainly = cmd.on || !path.length || path.length > 6;
+  const known = plainly ? null : lessons?.wayTo(app, path.at(-1)), other = known && known.map(key).join('>') !== path.map((n) => key(n[0])).join('>');
+  const gone = (e) => e.missing && !e.grey;
+  let went = null, first = null;
+  if (other && path.length === 1) went = await old().catch(remember);
+  try {
+    went ||= await once(bob, cmd, batch);
+  } catch (e) {
+    if (!known || !gone(e) || e.keep) throw e;
+    if (!other) lessons.lost(app, known);
+    if (!other || first) throw e;
+    went = await old().catch(remember);
+    if (!went) throw e;
+    batch.notes.push(`"${went.names.at(-1)}" is under ${known.slice(0, -1).join(' > ')} here.`);
+  }
+  if (!plainly && went.trace && !went.things) lessons?.went(app, went.trace);
+  return went;
+
+  function old() {
+    return once(bob, { ...cmd, path: known.map((n) => [n]) }, batch);
+  }
+  function remember(e) {
+    if (!gone(e) || e.keep) throw e;
+    lessons.lost(app, known);
+    first = e;
+    return null;
+  }
+}
+
+/**
+ * @param way { on: names of the thing to right-click, path: [names of each level], turn: true or false for what has a tick }
+ * @returns { keys: its shortcut, things: what is in it when it is only opened, names: as they are called here, trace: all that was opened and pressed }
+ */
+async function once(bob, { on = null, path, turn }, batch) {
+  const w = new Walk(bob, batch), done = on ? [on[0]] : [], trace = [];
   w.agreed = bob.settings.get('approval') === 'always'; // then the whole way was agreed to before it began, see agent.guard
   try {
     let before = on ? await context(w, on) : null;
@@ -190,6 +225,7 @@ async function walk(bob, { on = null, path, turn }, batch) {
         if (one && !path.some((p) => p.some((n) => key(n) === key(one.name)))) {
           looked = true; // once: what is not there either is not here at all
           before = w.all;
+          trace.push(name(one));
           w.opened.push({ hit: one, how: await w.open(one) });
           i--;
           continue;
@@ -197,18 +233,19 @@ async function walk(bob, { on = null, path, turn }, batch) {
       }
       if (!hit) throw w.miss(names, things, done, dumb);
       let { item } = hit;
-      if (item.off) throw missing(`"${name(item)}" in ${done.join(' > ') || 'this window'} is greyed out, so it can't be used now: something has to be selected, opened or filled in first`, { waited: true });
+      if (item.off) throw missing(`"${name(item)}" in ${done.join(' > ') || 'this window'} is greyed out, so it can't be used now: something has to be selected, opened or filled in first`, { waited: true, grey: true });
       if (item.away) item = { ...(await reach(bob, w.hwnd, item, new Set([item.type]), w.signal)) };
       item = { ...item, wanted: hit.wanted, near: hit.near, ...(on ? { mark: `on “${short(on[0], 40)}”` } : {}) };
       done.push(name(item));
+      trace.push(name(item));
       if (last && !(item.open !== undefined && turn === undefined)) {
         if (turn !== undefined && !!item.on === turn) {
           await w.close();
-          return { names: done, was: turn };
+          return { names: done, trace, was: turn };
         }
         await w.press(item);
         w.opened = [];
-        return { keys: item.keys && short(item.keys, 24), names: done };
+        return { keys: item.keys && short(item.keys, 24), names: done, trace };
       }
       if (more && item.near) batch.notes.push(`Took "${name(item)}" for "${hit.wanted}".`);
       before = item.open || (item.type === TAB && item.on) ? null : w.all;

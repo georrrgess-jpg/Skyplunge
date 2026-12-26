@@ -25,7 +25,7 @@ const OWNS_UP = /\b(?:error|wrong|fail\w*|could(?: not|n't)|couldn't|did(?: not|
 function commits(cmd) {
   if (cmd.op === 'key') return cmd.combos.some((c) => /^(?:ctrl\+)?enter$|^alt\+s$/.test(c.join('+')));
   if (cmd.op === 'type') return /\n$/.test(cmd.text);
-  return ['click', 'double', 'press'].includes(cmd.op) && COMMITS.test(cmd.label || cmd.names?.join(' ') || '');
+  return ['click', 'double', 'press', 'menu'].includes(cmd.op) && COMMITS.test(cmd.label || cmd.names?.join(' ') || '');
 }
 
 /** The first line in which a page or program says that it did not work, or ''. @param own what was typed there, which is no message */

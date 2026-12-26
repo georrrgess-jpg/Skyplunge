@@ -124,3 +124,27 @@ test('a menu by itself is opened and told', async (t) => {
   assert.match(sent, /File is open, with: New, Open, Open Recent >, Save \(greyed out\), Save As, Export >, Print, Exit/);
   assert.strictEqual(p.levels.length, 1);
 });
+
+test('a way that worked is known the next time, also from its last name alone, and dropped when it is gone', async (t) => {
+  const { r, p } = await open(t, { bar: EDITOR });
+  await r.run('menu View > Zoom > Zoom in');
+  const { lessons } = r.agent;
+  assert.deepStrictEqual(lessons.list.map((l) => [l.not, l.but]), [['press Zoom In', 'menu View > Zoom > Zoom In']]);
+  await r.run('menu Zoom in');
+  const sent = await r.run('menu Tools > Zoom in');
+  assert.strictEqual(p.chosen.length, 3, sent);
+  assert.match(sent, /\\"Zoom In\\" is under View > Zoom here/);
+  assert.match(lessons.about(lessons.list[0].app, 'please zoom in a bit').map((l) => l.text).join(), /menu View > Zoom > Zoom In/);
+  assert.deepStrictEqual(lessons.about(lessons.list[0].app, 'what is new?'), []);
+  // The program was changed: it is no more where it was.
+  const now = program(r, { bar: [{ name: 'View', sub: [{ name: 'Status Bar' }] }] });
+  assert.match(await r.run('menu Zoom in'), /failed/);
+  assert.deepStrictEqual([lessons.list, now.chosen], [[], []]);
+});
+
+test('names of files and people on the way are not kept', async (t) => {
+  const { r, p } = await open(t, { bar: EDITOR, items: FILES });
+  await r.run('menu File > Open recent > plan.md', 'menu on plan.xlsx > Rename');
+  assert.strictEqual(p.chosen.length, 2);
+  assert.deepStrictEqual(r.agent.lessons.list, []);
+});

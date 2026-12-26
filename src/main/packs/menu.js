@@ -16,7 +16,7 @@ function parse(rest) {
   const parts = text.split(/\s*(?:->|→|»|›|>)\s*/).map(namesOf).filter((n) => n.length);
   if (!parts.length) throw new Error('menu needs the way, such as `menu File > Save as` or `menu on NAME > Rename`');
   if (parts.length > 7) throw new Error('that way is too long');
-  return { op: 'menu', on: on ? parts[0] : null, path: on ? parts.slice(1) : parts, ...(state ? { turn: /on/i.test(state) } : {}) };
+  return { op: 'menu', on: on ? parts[0] : null, path: on ? parts.slice(1) : parts, names: parts.at(-1), ...(state ? { turn: /on/i.test(state) } : {}) };
 }
 
 /** The way in short. Its end is never left out: that is what somebody says yes to. */
