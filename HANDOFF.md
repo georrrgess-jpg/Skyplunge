@@ -44,6 +44,7 @@ Who works where right now. A request to others, not a lock. Only seen once it is
 | Area (paths) | Branch | What for | Since (UTC) | Until (UTC) |
 | --- | --- | --- | --- | --- |
 | `src/main/openai.js`, `src/main/listen.js`, `src/main/talk/troubles.js`, `src/main/trouble.js`, `src/main/parts/trouble.js`, `fail()` in `src/main/session.js`, the version | `claude/dazzling-ritchie-sf1bvx` | 4.2.1: says and logs why OpenAI refuses, and goes on listening where it can | 2026-12-26 23:45 | 2026-12-27 12:00 |
+| Publishing 4.8.0 and the version; most of `src` has changed there | `claude/release-4.8.0-3e27` | 4.3 to 4.8 in one release, approved by the user before the 4.2.1 claim. Please do not publish 4.2.1 on top of it: merge that branch first, or ask the user which goes first | 2026-12-26 23:35 | 2026-12-27 12:00 |
 
 ## Handoffs
 
