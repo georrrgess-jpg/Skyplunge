@@ -33,6 +33,7 @@ class PaintApp {
     this.sizes = {}; // of each tool, as Paint counts them
     this.tool = '';
     this.rgb = null;
+    this.mixed = 0; // colours of his own so far
     this.squares = new Map(); // a colour to where it can be picked
     this.scale = 1; // dots of the screen for one of Paint's
     this.pace = 0;
@@ -297,6 +298,8 @@ class PaintApp {
     let hit = this.squares.get(key);
     if (!hit && basic && !this.squares.looked) await this.findSquares();
     hit ||= basic && this.squares.get(basic.rgb.join());
+    // There are only so many places for mixed colours: each new one may have pushed this one on, or out.
+    if (hit && hit.mixed !== undefined && hit.mixed !== this.mixed) hit = (this.squares.delete(key), await this.remember(rgb)) ? this.squares.get(key) : null;
     if (hit) {
       await this.press({ ...hit, type: BUTTON });
       return (this.rgb = basic ? basic.rgb : rgb);
@@ -311,6 +314,7 @@ class PaintApp {
         }
         this.cost.colour = Math.max(400, Date.now() - began + (often ? 250 : 0));
         [this.exact, this.failed] = [true, 0];
+        this.mixed++;
         if (often) await this.remember(rgb);
         return (this.rgb = rgb);
       }
@@ -388,7 +392,7 @@ class PaintApp {
     }
     if (!mine.length) return false;
     const one = mine.filter((p) => Math.hypot(p.x - mine[0].x, p.y - mine[0].y) < 40);
-    this.squares.set(rgb.join(), { x: Math.round(top.x + one.reduce((n, p) => n + p.x, 0) / one.length / k), y: Math.round(top.y + one.reduce((n, p) => n + p.y, 0) / one.length / k) });
+    this.squares.set(rgb.join(), { x: Math.round(top.x + one.reduce((n, p) => n + p.x, 0) / one.length / k), y: Math.round(top.y + one.reduce((n, p) => n + p.y, 0) / one.length / k), mixed: this.mixed });
     return true;
   }
 

@@ -246,8 +246,8 @@ function install(b, paint, { there = true } = {}) {
   apps.find = (name) => (/paint/i.test(name) ? { name: 'Paint' } : null);
   apps.launch = async () => { paint.opened = (paint.opened || 0) + 1; if (paint.shown && paint.renew) paint.renew(); paint.shown = true; paint.behind = false; };
   const read = studio.easel.read;
-  studio.easel.read = async (o) => (o.part ? paint.look(o.part) : read(o));
-  studio.wide = async () => ({ src: 'data:', bounds: { x: 0, y: 0, width: W, height: H } });
+  studio.easel.read = async (o) => (o.part ? paint.look(o.part) : o.src === 'data:screen' ? paint.look({ x: 0, y: 0, w: W, h: H }) : read(o));
+  studio.wide = async () => ({ src: 'data:screen', bounds: { x: 0, y: 0, width: W, height: H } });
   studio.patience = { pause: (ms) => new Promise((r) => setTimeout(r, Math.min(3, ms / 40))), restMs: 60, patienceMs: 4000, ...studio.patience };
   agent.emit ||= () => {};
   return paint;

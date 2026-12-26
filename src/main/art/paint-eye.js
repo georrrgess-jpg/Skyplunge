@@ -117,10 +117,10 @@ function breadth(px, a, b) {
   return Math.round(found.sort((x, y) => x - y)[2] * 10) / 10;
 }
 
-/** The sheet as Bob imagines it, line after line, half as fine as the screen. What is really there is held against it. */
+/** The sheet as Bob imagines it, line after line; half as fine as the screen when it is very large. What is really there is held against it. */
 class Paper {
   /** @param box { w, h } in dots of the screen @param start its pixels when something is on it already */
-  constructor({ w, h }, start = null, k = w * h > 5e5 ? 0.5 : 1) {
+  constructor({ w, h }, start = null, k = w * h > 1.3e6 ? 0.5 : 1) {
     this.k = k;
     this.width = Math.max(1, Math.round(w * k));
     this.height = Math.max(1, Math.round(h * k));

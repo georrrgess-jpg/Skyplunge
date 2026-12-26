@@ -298,3 +298,18 @@ test('what is said to his hand gets there, whether he was asked directly or draw
     assert.ok(b.requests.length - before <= 2, `${by}: not a matter for the model`);
   }
 });
+
+test('a mixed colour whose place has gone to another one is mixed again', async (t) => {
+  const { PaintApp } = require('../src/main/art/paint-app');
+  const b = await ready(t, {}), app = new PaintApp({ agent: b.agent, look: (a) => b.studio.dots(a), pause: async () => {} });
+  assert.ok(await app.recognise(71));
+  const tint = (i) => [10 + i * 17, 90, 200 - i * 11];
+  for (let i = 0; i < 14; i++) await app.colour(tint(i), { often: true });
+  for (const i of [13, 0, 6, 1]) {
+    await app.colour(tint(i), { often: true });
+    assert.deepEqual(b.paint.rgb, tint(i), `colour ${i}`);
+  }
+  const { dialogs } = b.paint.seen;
+  await app.colour(tint(13));
+  assert.equal(b.paint.seen.dialogs, dialogs, 'one that is still there takes a single press');
+});
