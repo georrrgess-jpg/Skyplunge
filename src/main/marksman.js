@@ -7,6 +7,7 @@ const { choose, called, mark, pointed, texted } = require('./which');
 const { FIELDS, holds, isCloser, plain, nearby, PRESSABLE, tidyName, short } = require('./outline');
 const { named, wantsOut, stands, telling, bare } = require('./agree');
 const { labelRisk } = require('./risk');
+const { sleep } = require('./input');
 
 const SMALL = 60; // up to this size a thing is hit in its middle
 const NAMED = 48; // so far beside a thing with the very name of the label, it is that one which is meant
@@ -19,6 +20,7 @@ const isThing = (r) => !!r && (PRESSABLE.has(r.type) || ITEMS.has(r.type));
 const beside = (r, p) => Math.hypot(Math.max(0, Math.abs(p.x - r.x) - r.w / 2), Math.max(0, Math.abs(p.y - r.y) - r.h / 2));
 
 const AGAIN_MS = 30e3; // a click that was held back and comes again in the next reply is meant
+const SETTLES_MS = 400; // so long a browser may be behind with what lies at a point after its page has moved
 const ROW = 220; // so far beside at most, when the label says in which row or part it is
 const FILL = /^(?:the|a|an|of|in|on|at|for|to|my|your|this|that|and|with|from|by|row|line|entry|item|section|card|first|second|third|last|next|icon|button|link|box|field|checkbox|tab|menu|option)$/;
 
@@ -264,7 +266,12 @@ const lasting = ({ uia, input }, hwnd) => !!uia.seen && String(uia.seen.hwnd) ==
 async function there(bob, r, p, scale, far = beside(r, p) > 0) {
   const pad = (size) => Math.min(size / 2, Math.max(8 * scale, size * 0.2)), into = (v, c, size) => Math.round(Math.max(c - size / 2 + pad(size), Math.min(c + size / 2 - pad(size), v)));
   const spot = { x: r.w <= SMALL * scale ? r.x : into(p.x, r.x, r.w), y: r.h <= SMALL * scale ? r.y : into(p.y, r.y, r.h) };
-  const now = await bob.uia.lookAt?.(spot.x, spot.y, r);
+  let now = await bob.uia.lookAt?.(spot.x, spot.y, r);
+  // A page has just moved it there. For a moment longer than its list the browser says that there is only the page.
+  for (const end = Date.now() + SETTLES_MS; now && !now.mine && now.type === PAGE && far && Date.now() < end && BROWSERS.test(bob.input.foregroundExe?.() || ''); ) {
+    await sleep(50);
+    now = await bob.uia.lookAt(spot.x, spot.y, r);
+  }
   return now && !now.mine ? null : { ...spot, moved: far, name: r.name, hit: r, ...(r.mark ? { mark: r.mark } : {}) };
 }
 

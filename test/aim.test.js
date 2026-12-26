@@ -586,3 +586,20 @@ test('a slow browser that said late what lies there is believed, also when it th
   await stillThere(slow('notepad', null), hit, hit);
   assert.ok(Date.now() - at < 520, `${Date.now() - at} ms`);
 });
+
+test('a page has moved the button away, and the browser still says for a moment that only the page is there', async () => {
+  const { aim } = require('../src/main/marksman');
+  const page = { type: PAGE, name: 'Shop', x: 500, y: 400, w: 1000, h: 800 }, go = { type: BUTTON, name: 'Continue', x: 900, y: 160, w: 56, h: 24, id: 1 };
+  /** @param late how many looks it takes until the browser knows of the move */
+  const bob = (late, exe = 'chrome') => ({
+    batch: { slid: true }, tidy: '',
+    uia: { seen: null, at: async () => page, outline: async () => ({ hwnd: 1, at: Date.now(), items: [go], spots: [go, { ...go, id: 2, name: 'Back', x: 100 }] }), lookAt: async (x, y) => (late-- > 0 || Math.abs(x - go.x) > 28 ? page : { ...go, mine: true }), find: async () => null },
+    input: { foreground: () => 1, foregroundExe: () => exe, windowInfo: () => ({ scale: 1 }), closerAt: () => null, windowAt: () => 1, listWindows: () => [{ id: 1, front: true }] },
+  });
+  const to = await aim(bob(3), { op: 'click', x: 700, y: 160, label: 'Continue' }, { x: 700, y: 160 });
+  assert.deepEqual([to.x, to.y, to.moved], [900, 160, true]);
+  // What really lies on top of it goes on being said, and then he does not press on.
+  const from = Date.now(), not = await aim(bob(99), { op: 'click', x: 700, y: 160, label: 'Continue' }, { x: 700, y: 160 }).catch((e) => e);
+  assert.ok(not instanceof Error || not.x === 700);
+  assert.ok(Date.now() - from < 900);
+});

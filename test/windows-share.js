@@ -165,6 +165,11 @@ module.exports = async ({ app, socket, agent, talk, wake, parts, input, eyes, se
     }
     check('he gets through a long text all the same', await until(() => finished, 30000), `${clicks} clicks into theirs meanwhile`);
     await sleep(900);
+    if (!read().includes(long)) {
+      // Where it went wrong, and in what way: a letter lost, doubled, or two in the wrong order.
+      const text = read(), start = text.indexOf('number 0 of'), got = text.slice(start), i = [...long].findIndex((c, n) => got[n] !== c);
+      console.log(`note  from letter ${i}: ${JSON.stringify(got.slice(Math.max(0, i - 40), i + 60))} instead of ${JSON.stringify(long.slice(Math.max(0, i - 40), i + 60))}; ${got.length} of ${long.length}`);
+    }
     check('without losing a letter', read().includes(long), read().length);
     check('and still not one of his is in theirs', /has hello$/i.test(find(/^Their window/)?.title || ''), find(/^Their window/)?.title);
 
