@@ -27,7 +27,8 @@ const secondsOf = (s, least = 15) => (typeof s === 'string' ? LADDER[s] : 0) || 
 
 /** Where the picture lies in the box, and the size at which it is planned. */
 function frameOf(image, box) {
-  const k = Math.min(box.w / image.width, box.h / image.height), W = Math.max(8, Math.floor(image.width * k)), H = Math.max(8, Math.floor(image.height * k)), q = Math.min(1, Math.sqrt(MOST / (W * H)));
+  // A canvas that is nearly of its shape is filled to the edge: a sliver of white looks like a mistake.
+  const k = Math.min(box.w / image.width, box.h / image.height), fit = (size, room) => (size * k > room - Math.max(3, room * 0.015) ? Math.floor(room) : Math.floor(size * k)), W = Math.max(8, fit(image.width, box.w)), H = Math.max(8, fit(image.height, box.h)), q = Math.min(1, Math.sqrt(MOST / (W * H)));
   return { x: Math.round(box.x + (box.w - W) / 2), y: Math.round(box.y + (box.h - H) / 2), W, H, q, w: Math.max(8, Math.round(W * q)), h: Math.max(8, Math.round(H * q)) };
 }
 
@@ -556,17 +557,20 @@ class Painter {
   mend({ id, all }, limit) {
     const { w, h, q } = this.frame, { canvas, pace } = this, { px } = canvas, want = new Int32Array(w * h).fill(-1), by = new Map();
     for (let i = 0; i < want.length; i++) { const { c } = all[id[i]]; if (px[i] !== c && this.offAt(i, px[i]) > this.offAt(i, c) + 0.004) want[i] = c; }
-    const p = pieces(want, w, h), some = p.colour.map((c, k) => ({ k, c, n: 0, gain: 0, x0: w, y0: h, x1: 0, y1: 0, edge: 0 }));
+    const p = pieces(want, w, h), some = p.colour.map((c, k) => ({ k, c, n: 0, gain: 0, x0: w, y0: h, x1: 0, y1: 0, edge: 0, stray: 0 }));
+    // A colour that belongs right beside this place has only slipped a little; one that does not is a stray line.
+    const slipped = (i, x, y) => { for (const r of [1, 2, 3]) for (const [u, v] of [[r, 0], [-r, 0], [0, r], [0, -r]]) if (x + u >= 0 && y + v >= 0 && x + u < w && y + v < h && all[id[i + v * w + u]].c === px[i]) return true; return false; };
     for (let i = 0; i < want.length; i++) {
       if (want[i] < 0) continue;
       const a = some[p.id[i]], x = i % w, y = (i / w) | 0;
       a.n++;
+      if (px[i] >= 0 && this.offAt(i, px[i]) > this.weight[i] * 0.02 && !slipped(i, x, y)) a.stray++;
       a.gain += this.offAt(i, px[i]) - this.offAt(i, a.c);
       for (const j of [x ? i - 1 : i, x < w - 1 ? i + 1 : i, y ? i - w : i, y < h - 1 ? i + w : i]) if (p.id[j] !== a.k) a.edge += 0.85;
       if (x < a.x0) a.x0 = x; if (x > a.x1) a.x1 = x; if (y < a.y0) a.y0 = y; if (y > a.y1) a.y1 = y;
     }
     for (const a of some) {
-      if (a.c < 0 || a.n < 9 || (2 * a.n) / a.edge < 1.7) continue; // a hair's breadth beside the line is no fault
+      if (a.c < 0 || a.n < 9 || ((2 * a.n) / a.edge < 1.7 && a.stray < Math.max(9, a.n * 0.6))) continue; // a hair's breadth beside the line is no fault
       a.ms = pace.lift * 1.5 + (a.edge * pace.step) / 6 / q;
       if (a.gain < this.worth * a.ms) continue;
       const g = by.get(a.c) || by.set(a.c, { c: a.c, own: [], gain: 0, ms: pace.colour }).get(a.c);
@@ -667,6 +671,8 @@ function livelier({ L, A, B }) {
   for (let i = 0; i < L.length; i++) (L[i] = clamp(L[i] * 1.02, 0, 1)), (A[i] *= 1.45), (B[i] *= 1.45);
 }
 
+/** Tells two pictures of one size apart. */
+const mark = ({ data }) => { let n = data.length; for (let i = 0; i < data.length; i += 997) n = (Math.imul(n, 31) + data[i]) | 0; return n; };
 let last = null; // the picture that is being painted, for the second look at it
 
 /**
@@ -676,7 +682,7 @@ let last = null; // the picture that is being painted, for the second look at it
  */
 function planPicture(image, box, opts = {}) {
   const p = new Painter(image, box, opts), limit = p.seconds * 1000, out = (done, of) => {
-    last = { p, box, size: image.data.length };
+    last = { p, box, mark: mark(image) };
     return { ...done, expected: p.expected(box), frame: { x: p.frame.x, y: p.frame.y, w: p.frame.W, h: p.frame.H }, colours: done.steps.reduce((n, s) => n.add(s.rgb.join()), new Set()).size, score: score(of, p.expected()) };
   };
   if (p.style === 'line' && !(p.look(), p.flat && p.paperish())) return out(p.sketch(), image);
@@ -705,7 +711,7 @@ function planPicture(image, box, opts = {}) {
  * @returns { steps, ms }, without steps when it is as good as it gets
  */
 function touchUp(image, seen, box, opts = {}) {
-  let p = last && last.size === image.data.length && ['x', 'y', 'w', 'h'].every((k) => last.box[k] === box[k]) && last.p;
+  let p = last && last.mark === mark(image) && ['x', 'y', 'w', 'h'].every((k) => last.box[k] === box[k]) && last.p;
   if (p && !p.map) return { steps: [], ms: 0 }; // a sketch
   const limit = secondsOf(opts.seconds ?? 45, 4) * 1000;
   if (!p) {

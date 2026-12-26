@@ -302,14 +302,15 @@ class Areas {
    */
   simplify(ms, floor) {
     const heap = new Heap(), alive = new Uint8Array(this.n).fill(1);
-    let time = 0;
+    let time = 0, top = 0;
     for (let k = 0; k < this.n; k++) (time += this.time(k)), heap.push(this.dear(k).key, k);
     while (heap.size) {
       const [key, k] = heap.pop();
       if (!alive[k] || !this.near[k].size) continue;
       const now = this.dear(k);
       if (now.key > key * 1.02 + 1e-12 && heap.size && now.key > heap.top()) { heap.push(now.key, k); continue; }
-      if (time <= ms && now.key > floor) { this.key = now.key; break; }
+      if (time <= ms && now.key > floor) break;
+      top = Math.max(top, now.key);
       const to = now.to, before = this.time(to) + this.time(k);
       alive[k] = 0;
       this.join(k, to);
@@ -326,7 +327,7 @@ class Areas {
       const it = this.root(to);
       heap.push(this.dear(it).key, it);
     }
-    this.time_ = time;
+    this.key = top; // where the line was drawn
     return time;
   }
 
