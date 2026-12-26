@@ -538,6 +538,8 @@ function readFigure(line) {
     if (!m) return null;
     return { label: m[2], value: nicely(m[1]), icon: it.icon, color: it.color, trend: [], sub: it.sub };
   }
+  // "71%: covered by water" is the same figure, said the other way round.
+  if (/^\D{0,2}\d/.test(name) && /[%°]|\d\D*$/.test(name) && !/\d/.test(rest) && !/^\d{4}$/.test(name)) [name, rest] = [rest, name];
   const it = item(name), end = item(rest), bits = list(end.label.replace(/^([^,(]*\d[^,(]*?)\s*\(([+−–-][^(),]*\d[^(),]*)\)(?=,|$)/, '$1, $2')), value = bits.shift() || '';
   const out = { label: it.label, value: TOLD.test(value) ? nicely(value) : value, icon: it.icon || end.icon, color: it.color ?? end.color, sub: end.sub || it.sub, delta: '', trend: [] };
   // "Revenue: 1234567 (+12%)": what stands in brackets is the change as well.

@@ -26,4 +26,12 @@ const tree = (p, x, y, k, c = 'moss') => p.under(x, y, 26 * k, 6 * k, 0.25).g(x,
 const cloud = (p, x, y, k, o = 0.95) => p.g(x, y, k, 0, () => p.n('M-46 16A20 20 0 0 1 -38 -20A28 28 0 0 1 14 -32A24 24 0 0 1 48 -4A14 14 0 0 1 44 16Z', [['#ffffff', o], ['#dfe9f5', o]]));
 const water = (p, y, deep, stops = ['#5cbcec', '#1f6fb5']) => p.n(`M${L} ${y}H${R}V${deep}H${L}Z`, stops);
 
-module.exports = { person, tree, cloud, water, tube, soft, many, one, other, n, W, H, L, T, R, B, all };
+/** Clouds, steam and smoke: round heads [x, y, r] in one white, their shade below them, no single balls. */
+function puffs(p, heads, { light = '#ffffff', shade = '#c6d3e6', o } = {}) {
+  p.f(heads.map(([x, y, r]) => oval(n(x + r * 0.06), n(y + r * 0.16), r, r)).join(''), shade, 0);
+  p.els.at(-1).o = o;
+  p.q(heads.map(([x, y, r]) => oval(x, n(y - r * 0.04), n(r * 0.92), n(r * 0.92))).join(''), light, o);
+  return p.q(heads.filter((q, i) => i % 2 === 0).map(([x, y, r]) => oval(n(x + r * 0.2), n(y + r * 0.34), n(r * 0.5), n(r * 0.36))).join(''), shade, 0.35);
+}
+
+module.exports = { puffs, person, tree, cloud, water, tube, soft, many, one, other, n, W, H, L, T, R, B, all };

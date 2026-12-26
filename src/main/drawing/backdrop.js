@@ -111,7 +111,7 @@ const BACK = {
     // A floor that runs away to the horizon.
     const h = H - 74;
     for (let k = 0; k < 17; k++) { const u = (k - 8) / 8; p.n(`M${n(W / 2 + u * 640 - 0.6)} ${h}h1.2L${n(W / 2 + u * 1500 + 1.6)} ${H}h-3.2Z`, [[x, 0], [x, 0.2]]); }
-    [0.12, 0.3, 0.56, 0.9].forEach((k) => p.R(0, h + k * 74, W, 0.8 + k, 0, x, Number((0.04 + k * 0.12).toFixed(2))));
+    [0.12, 0.3, 0.56, 0.9].forEach((k) => p.R(0, h + k * 74, W, 0.8 + k, 0, x, Number((0.04 + k * (t.dark ? 0.07 : 0.12)).toFixed(2))));
   },
   machines(p, { W, H, a, b, r, t }) {
     const x = t.colour(0), y = H - 66;

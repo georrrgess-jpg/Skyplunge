@@ -18,7 +18,7 @@ const { calc } = require('./calc');
 const { formula, code, shot } = require('./closeup');
 const { finish } = require('./page');
 const { worldOf, scenery } = require('./worlds');
-const { hash } = require('./pics');
+const { hash, within } = require('./pics');
 
 const CHARTS = new Set(['bar', 'stacked', 'line', 'area', 'pie', 'donut', 'scatter', 'progress', 'kpi', 'heat', 'sparks', 'calc', 'table', 'code', 'shot', 'gantt', 'before', 'waterfall', 'plot', 'worked', 'effect']);
 
@@ -95,7 +95,7 @@ function render(head, lines, { dark = false, accent, picture, growing, way, valu
   const world = h.color || still || CHARTS.has(kind) ? 'neutral' : worldOf(h.title);
   const theme = makeTheme({ dark, accent, world, lead: h.color && makeTheme({}).colour(h.color) });
   const scene = new Scene(theme);
-  const drawn = DRAW[kind](scene, lines, h, problems, { picture, growing, way, values, still });
+  const drawn = within(h.title, () => DRAW[kind](scene, lines, h, problems, { picture, growing, way, values, still }));
   const page = finish(scene, { ...drawn, sub: drawn.sub || drawn.subtitle });
   if (world !== 'neutral') {
     const count = scene.items.length;
@@ -107,8 +107,8 @@ function render(head, lines, { dark = false, accent, picture, growing, way, valu
 }
 
 /** A drawing without its title and margins, for a page that has its own. @returns { scene, w, h } */
-function bare(kind, theme, lines, { picture, values, still, of, stage, width, problems = [] } = {}) {
-  const scene = new Scene(theme), { w, h } = DRAW[kind](scene, lines, header(''), problems, { picture, values, still, of, stage, ...(width && { width }) });
+function bare(kind, theme, lines, { picture, values, still, of, stage, width, title = '', problems = [] } = {}) {
+  const scene = new Scene(theme), { w, h } = DRAW[kind](scene, lines, { ...header(''), title }, problems, { picture, values, still, of, stage, ...(width && { width }) });
   return { scene, w, h };
 }
 

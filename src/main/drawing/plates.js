@@ -129,6 +129,9 @@ function around(points, { x, y, w, h }) {
   if (long(last) < 12) return null; // no room for its head
   return long(first) < 9 ? [last] : [first, last];
 }
+const many = (n, fn) => Array.from({ length: n }, (_, i) => fn(i));
+/** Does a line go on below words that it could not leave room for? */
+const lies = (points, box) => !around(points, box) && points.slice(1).flatMap((b, i) => many(8, (k) => [0, 1].map((j) => points[i][j] + ((b[j] - points[i][j]) * k) / 7))).some(([x, y]) => x > box.x - 4 && x < box.x + box.w + 4 && y > box.y - 2 && y < box.y + box.h + 2);
 /** What runs along a way. @param gap from one drop to the next, a part of 72 */
 const stream = (d, colour, sw = 5, { gap = 18, ms = 2900, o } = {}) => [{ t: 'g', x: 0, y: 0, k: 1, els: [path(d, { stroke: colour, sw, dash: `0.1 ${gap - 0.1}`, ...(o === undefined ? {} : { o }) })], move: { how: 'flow', ms } }];
 
@@ -137,4 +140,4 @@ function numeral(scene, i, hue) {
   return [circle(0, 0, 19, { fill: sheen(scene, hue, { deep: true }) }), text(i, 0, 0, 19, { b: 720, fill: '#ffffff' })];
 }
 
-module.exports = { small, well, plate, measure, face, badge, connector, stream, numeral, field, ground, halo, at, look, pictureOf };
+module.exports = { small, well, plate, measure, face, badge, connector, lies, stream, numeral, field, ground, halo, at, look, pictureOf };

@@ -19,8 +19,8 @@ const { sums, sheet } = require('./sums');
 const { speakable } = require('../voice');
 const { route, rect, path, circle, words, wrap, lift } = require('./page');
 const { arrange, meet, W, H, TOP, EDGE, LOW } = require('./stage');
-const { face, measure, connector, numeral, well, at: moved, pictureOf } = require('./plates');
-const { drawPic, guessPic, heartOf, hash } = require('./pics');
+const { face, measure, connector, lies, numeral, well, at: moved, pictureOf } = require('./plates');
+const { within, drawPic, guessPic, heartOf, hash } = require('./pics');
 const { worldOf, worldFor, scenery } = require('./worlds');
 const { figure, candidates, groundOf } = require('./figures');
 const { situated, told, panel } = require('./situ');
@@ -37,10 +37,16 @@ const own = new Set(['bar', 'line', 'area', 'stacked', 'pie', 'donut', 'scatter'
 
 /** "bar What it costs" is a chart, "Parts of the engine" is a title. */
 function heading(s) {
-  const flow = /^flow\s+(\p{Lu}.*)$/u.exec(s); // what stands for no kind of its own is no part of a title either
+  const flow = /^(?:flow|chain)\s+(\p{Lu}.*)$/u.exec(s); // what stands for no kind of its own is no part of a title either
   if (flow) return { kind: null, title: flow[1] };
   const m = /^([a-z]+)\s+(\S.*)$/.exec(s), kind = m && KIND.get(m[1]);
   return kind && own.has(kind) && !/^(?:of|for|in|by|and|to|the|a|an|is|are)\b/.test(m[2]) ? { kind, title: m[2] } : { kind: null, title: s };
+}
+
+/** "Tea or coffee" with "Tea: ..." and "Coffee: ..." below it: each has what is its own, there is no table of both. */
+function faced(s) {
+  const names = s.lines.map((l) => /^\s*([^:|]{2,30}):\s*\S/.exec(l)?.[1].trim().toLowerCase());
+  return names.length > 1 && names.length < 5 && names.every((n) => n && ` ${s.title.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ')} `.includes(` ${n} `));
 }
 
 class Story {
@@ -128,7 +134,11 @@ class Story {
   }
 
   /** @returns { scene, svg, problems, parts: [{ name, ids }] } what is on the board during scene i */
-  frame(i, { dark = false, accent, picture, values, still = false } = {}) {
+  frame(i, options) {
+    return within(`${this.title} ${this.scenes[i]?.title || ''}`, () => this.framed(i, options));
+  }
+
+  framed(i, { dark = false, accent, picture, values, still = false } = {}) {
     const s = this.scenes[i], theme = makeTheme({ dark, accent, world: this.setting() }), scene = new Scene(theme), problems = [], t = theme, seed = hash(this.title);
     let drawn = false;
     const maths = this.sums(i);
@@ -178,7 +188,7 @@ class Story {
     const mark = scene.items.length;
     let done = false;
     try {
-      done = ((s.kind === 'cycle' || s.kind === 'steps') && told(scene, s, [options.topic, s.title])) || SCENES[s.kind]?.(scene, s.lines, options);
+      done = (['cycle', 'steps', 'layers'].includes(s.kind) && told(scene, s, [options.topic, s.title])) || (s.kind === 'table' && faced(s) ? SCENES.cards : SCENES[s.kind])?.(scene, s.lines, options);
     } catch (e) {
       if (!NEW.has(s.kind)) throw e;
       options.problems?.push(e.message);
@@ -191,7 +201,7 @@ class Story {
       if (s.lines.length) return;
       throw new Error('');
     }
-    const made = bare(s.kind, scene.theme, s.lines, { ...options, stage: true }), sheeted = scene.theme.world !== 'neutral' && s.kind !== 'parts', pad = sheeted ? 20 : 0, room = { w: W - EDGE * 2 - pad * 2, h: H - TOP - LOW + 8 - pad * 2 }, k = Math.min(1.9, room.w / made.w, room.h / made.h);
+    const made = bare(s.kind, scene.theme, s.lines, { ...options, stage: true, ...(/^(?:tree|mind)$/.test(s.kind) && { title: s.title || this.title }) }), sheeted = scene.theme.world !== 'neutral' && s.kind !== 'parts', pad = sheeted ? 20 : 0, room = { w: W - EDGE * 2 - pad * 2, h: H - TOP - LOW + 8 - pad * 2 }, k = Math.min(1.9, room.w / made.w, room.h / made.h);
     const dx = (W - made.w * k) / 2, dy = TOP + pad + (room.h - made.h * k) / 2;
     if (sheeted) {
       const t = scene.theme, w = Math.max(W - EDGE * 2, made.w * k + pad * 2 + 16), h = made.h * k + pad * 2;
@@ -235,8 +245,6 @@ class Story {
     const all = readGraph(plain.flatMap(({ s }) => s.lines)), upto = readGraph(plain.filter(({ k }) => k <= i).flatMap(({ s }) => s.lines)), now = readGraph(this.scenes[i].kind ? [] : this.scenes[i].lines);
     const known = new Set(upto.nodes.map((n) => n.id)), lit = new Set(now.nodes.map((n) => n.id)), fresh = new Set(now.edges.map((e) => e.id)), drawn = new Set(upto.edges.map((e) => e.id));
     if (!known.size) return this.words(scene, i, seed);
-    // Things that nothing joins, here or in another scene, stand side by side.
-    if (!all.edges.length && plain.length === 1 && side(scene, this.scenes[i].lines)) return;
     all.nodes.forEach((n, k) => {
       delete n.group;
       n.shape = /\?$/.test(n.label) ? 'choice' : 'box';
@@ -246,6 +254,8 @@ class Story {
     // Where all this is known as one picture, it is told there.
     const set = { lit, fresh, sub: new Map(upto.nodes.map((n) => [n.id, n.sub])) };
     if (situated(scene, { ...set, titles: [this.title, ...plain.map(({ s }) => s.title)], all, upto }) || (now.edges.length && plain.length > 1 && situated(scene, { ...set, titles: [this.title, this.scenes[i].title], all: now, upto: now }))) return;
+    // Things that nothing joins, here or in another scene, stand side by side.
+    if (!all.edges.length && plain.length === 1 && side(scene, this.scenes[i].lines)) return;
     // Where a scene has callouts, paper is kept free for them in all that share the picture.
     const low = plain.some(({ s }) => s.notes?.length) ? 62 : 0, at = arrange(t, all.nodes, all.edges, seed, low), P = (id) => at.nodes.get(id), of = new Map(all.nodes.map((n) => [n.id, n]));
     for (const e of all.edges) {
@@ -288,13 +298,13 @@ class Story {
       if (own) put('decor:middle', 0, 0, { enter: 'pop' }, [...well(scene, all.nodes.length % 8, r * 0.66), drawPic(scene, own, 0, 0, r)]);
     }
     for (const e of all.edges) {
-      const l = at.edges.get(e.id);
+      const l = at.edges.get(e.id), gap = l?.label ? { x: l.label.x - e.block.w / 2 - 8, y: l.label.y - e.block.h / 2 - 5, w: e.block.w + 16, h: e.block.h + 10 } : null;
       if (!drawn.has(e.id) || !l || !(inside(P(e.a).x, P(e.a).y) && inside(P(e.b).x, P(e.b).y))) continue; // a line to something out of sight is only a stump
       const on = fresh.has(e.id) || !lit.size, tone = toneOf(e.label), hue = tone.hue || of.get(e.a).hue;
-      put(`e:${e.id}`, 0, 0, { enter: 'draw' }, connector(scene, l.points, hue, { on, dash: e.dash, from: e.both, wide: tone.k, gap: l.label ? { x: l.label.x - e.block.w / 2 - 8, y: l.label.y - e.block.h / 2 - 5, w: e.block.w + 16, h: e.block.h + 10 } : null }));
+      put(`e:${e.id}`, 0, 0, { enter: 'draw' }, connector(scene, l.points, hue, { on, dash: e.dash, from: e.both, wide: tone.k, gap }));
       if (on && !e.plain) scene.moves(`e:${e.id}`, route(l.points, 16), { from: `n:${e.a}`, to: `n:${e.b}`, at: depth.get(e.a) });
-      // Its line leaves room for it, so nothing has to lie between the two.
-      if (l.label) put(`l:${e.id}`, l.label.x, l.label.y, {}, [...words(e.block, 0, 0, { fill: on ? t.word(hue) : t.soft })]);
+      // Its line leaves room for it, so nothing has to lie between the two. Only a line too short for that goes on below a piece of paper.
+      if (l.label) put(`l:${e.id}`, l.label.x, l.label.y, {}, [...(lies(l.points, gap) ? [rect(-e.block.w / 2 - 5, -e.block.h / 2 - 2, e.block.w + 10, e.block.h + 4, 7, { fill: t.paper, o: 0.92 })] : []), ...words(e.block, 0, 0, { fill: on ? t.word(hue) : t.soft })]);
     }
     // What the scene is about has light behind it, once there are other things to tell it from.
     const some = lit.size && lit.size < known.size;

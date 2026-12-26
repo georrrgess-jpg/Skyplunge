@@ -2,7 +2,7 @@
 // More places that fill the stage: the sky, the grid, a street, a parliament, a game and a
 // network of numbers. As in figures-scenes.js.
 const { oval } = require('./paint');
-const { person, tree, cloud, soft, many, one, n, W, H, L, T, R, B, all } = require('./figures-kit');
+const { puffs, person, tree, cloud, soft, many, one, n, W, H, L, T, R, B, all } = require('./figures-kit');
 
 const stars = (p, count, seed = 1) => many(count, (i) => { const x = L + ((i * 389 * seed + 57) % 900), y = T + ((i * 211 * seed + 31) % 430), r = 0.6 + ((i * 7) % 5) * 0.32; p.c(x, y, r, '#ffffff', 0.35 + ((i * 13) % 6) / 10); });
 
@@ -42,7 +42,7 @@ module.exports = {
     p.n(all, ['#a9d6f5', '#fdf0dc']).glow(-120, 60, 420, '#fff3d0', 0.8); cloud(p, -20, -170, 0.7, 0.9); cloud(p, 300, -180, 0.8, 0.8);
     p.f(`M${L} 60C-340 20 -240 40 -120 56S120 10 260 40S400 30 ${R} 50V${B}H${L}Z`, '#a7d4b6').f(`M${L} 100C-300 80 -140 96 20 92S300 84 ${R} 96V${B}H${L}Z`, '#7cc270').n(`M${L} 140C-300 124 -100 136 60 132S320 128 ${R} 138V${B}H${L}Z`, ['#62b05c', '#3d8447']).n(`M${L} 196C-300 188 120 192 ${R} 190V${B}H${L}Z`, ['#87664c', '#6a4e3a']);
     // Two ways to make it.
-    p.under(-390, 138, 90, 10).f('M-440 136C-426 90 -426 60 -432 20H-388C-394 60 -394 90 -380 136Z', '#e6ebf3').E(-410, 20, 22, 6, '#aab6cc').g(-410, 8, 1, 0, () => p.b(-6, -10, 15, 'white', 0.1).b(10, -22, 18, 'white', 0.1).b(-2, -38, 20, 'white', 0.1), { how: 'rise', ms: 3400, by: -7 }).n('M-376 84H-312V138H-376Z', ['#eef2f8', '#b4c0d6']).r(-382, 76, 76, 10, 3, 'red').r(-364, 98, 13, 13, 2, 'amber').r(-340, 98, 13, 13, 2, 'amber');
+    p.under(-390, 138, 90, 10).f('M-440 136C-426 90 -426 60 -432 20H-388C-394 60 -394 90 -380 136Z', '#e6ebf3').E(-410, 20, 22, 6, '#aab6cc').g(-410, 8, 1, 0, () => puffs(p, [[-6, -8, 13], [8, -14, 13], [2, -28, 17], [-12, -36, 13], [14, -42, 14]]), { how: 'rise', ms: 3400, by: -7 }).n('M-376 84H-312V138H-376Z', ['#eef2f8', '#b4c0d6']).r(-382, 76, 76, 10, 3, 'red').r(-364, 98, 13, 13, 2, 'amber').r(-340, 98, 13, 13, 2, 'amber');
     const mill = (x, y, k, a) => p.g(x, y, k, 0, () => { p.f('M-5 0L-3 -130H3L5 0Z', 'white').g(0, -132, 1, a, () => many(3, (i) => p.g(0, 0, 1, i * 120, () => p.f('M-3 0C-8 -20 -5 -60 0 -74C5 -60 4 -20 3 0Z', 'white'))), { how: 'spin', ms: 9000 }).b(0, -132, 6, 'steel'); }); mill(-270, 66, 0.62, 10); mill(-226, 78, 0.78, 50);
     // Up, across the land, and down again.
     const box = (x, y, k) => p.under(x, y + 2, 44 * k, 7 * k).g(x, y, k, 0, () => { p.r(-34, -46, 68, 44, 4, 'steel'); many(6, (i) => p.r(-31 + i * 11, -42, 6, 36, 2, 'iron')); [-20, 0, 20].forEach((q) => p.f(`M${q - 4} -46V-64H${q + 4}V-46Z`, 'brick').l(`M${q - 7} -52H${q + 7}M${q - 6} -58H${q + 6}`, 'brick', 3)); p.q('M4 -36L-9 -20H-1L-4 -8L9 -25H1Z', 'yellow'); }); 
