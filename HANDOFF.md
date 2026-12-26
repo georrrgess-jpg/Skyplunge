@@ -59,6 +59,17 @@ The newest first. Keep about ten; older ones are in the Git history. Copy this:
 - Next step:
 ```
 
+### 2026-12-26, tests keep away from real user files
+
+- Branch and last commit: `claude/second-account-bf41`, on top of `673fa8c`: `439b004` (the isolation), `d1af66f` (two Windows failures and the rig for undo), then this handoff. Only on the computer of the second account until it is pushed; not merged.
+- Done: the logic tests get a home folder of their own, so that they no longer read the real OneDrive, browser history or Recycle Bin, ask Explorer and Office what is open, or set the brightness of the screen. The two tests that failed on a PC with the project on `C:` and no right to make links are mended. Nothing under `src` was changed.
+- Changed files: new `test/own-home.js` and `test/own-home.test.js`; `package.json` (only the `test` script), `CLAUDE.md` (one line under Testing), `test/access-checks.js`; one line each in `test/rig.js`, `test/undo-rig.js` and in `engine`, `library`, `main-voice`, `ocr`, `reading`, `rewind`, `spaces`, `toolkit`, `undo-disk` and `worker` (`test/*.test.js`).
+- Not done: not pushed, not merged, no claim made. The version was not touched.
+- Tested: the whole logic suite on a Windows 11 PC at `439b004`: 3133 passed, 2 failed, 60 skipped (58 need Playwright, 2 need ffmpeg). After `d1af66f` only the files it affects, each by itself: `undo-disk`, `library`, `undo`, `joints`, `safety`, `toolkit` and `own-home`, 120 passed, none failed, among them the two from before. A record of the file calls made in Node showed none to personal folders.
+- Not checked: the whole suite after `d1af66f`; whether that computer may push to this repository; the `test/windows-*.js` scripts and the GitHub run with this change; what Electron itself reads during its one test.
+- Watch out for: a new test file that does not use `test/rig.js` or `test/undo-rig.js` begins with `require('./own-home');`. The isolation covers `execFile` with a callback; a test that asks the desktop through `spawn` would get past it. Work on the files above may overlap.
+- Next step: hear from the main account what it is working on, merge the shared branch into this one if it has moved, run the whole suite, and ask the owner before pushing.
+
 ### 2026-12-25, "delete what you just saved"
 
 - Branch and last commit: `claude/dazzling-ritchie-sf1bvx`, see `git log -1 -- src/main/parts/saved.js`
