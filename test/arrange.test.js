@@ -202,3 +202,45 @@ test('"smaller" is silent as long as it does something, and he says so when it d
   assert.equal(await smaller(), 'It can’t get any smaller.');
   assert.equal(box('holo').width, 380);
 });
+
+test('as people really say it: with fillers, two things at once, and other verbs', async (t) => {
+  const { b, say, box } = await desk(t);
+  b.parts.canvas.attention = () => ({ fresh: true, near: true });
+  const meant = async (text, name, sign) => {
+    const was = box(name);
+    assert.equal((await say(text)).who, 'placing', text);
+    const now = box(name), d = { left: was.x - now.x, up: was.y - now.y, down: now.y - was.y, less: was.width - now.width }[sign];
+    assert.ok(d > 0, `${text}: ${JSON.stringify([was, now])}`);
+  };
+  await meant('uh can you scooch the explanation over to the left a bit', 'canvas', 'left');
+  await meant('make the explanation, like, half the screen dude', 'canvas', 'less');
+  await meant('shove the hologram up a little', 'holo', 'up');
+  assert.match((await say('they’re on top of each other, fix that')).said, /Side by side/);
+  assert.ok(!meet(box('canvas'), box('holo')));
+  await say('put the 3d thing in the corner');
+  assert.ok(box('holo').x + box('holo').width > 1850);
+});
+
+test('of two things in one sentence both are done, and he says which one did what', async (t) => {
+  const { say, box } = await desk(t);
+  const was = [box('canvas').width, box('holo').width], got = await say('make the model bigger and the explanation smaller');
+  assert.ok(box('holo').width > was[1] && box('canvas').width < was[0]);
+  assert.equal(got.said, 'The hologram is bigger now. The explanation is smaller now.');
+  const two = await say('put the explanation on the left and the 3d model on the right');
+  assert.match(two.said, /^The explanation is on the left now and the hologram on the right/);
+  assert.ok(!meet(box('canvas'), box('holo')) && box('canvas').x < box('holo').x);
+});
+
+test('what cannot be is not claimed: twice as large on a full screen, or another monitor where there is one', async (t) => {
+  const { say } = await desk(t);
+  assert.equal((await say('make the hologram twice as big')).said, 'As large as fits on this screen.');
+  assert.equal((await say('put the explanation on my other monitor')).said, 'I see only one monitor here.');
+});
+
+test('“move it” is about his things only while they are looking at one', async (t) => {
+  const { b, say } = await desk(t, { up: ['canvas'] });
+  assert.notEqual((await say('move it')).who, 'placing');
+  b.parts.canvas.attention = () => ({ fresh: true, near: true });
+  assert.match((await say('I can’t see behind this thing, move it')).said, /Out of the way/);
+  for (const s of ['get it', 'move the file to the desktop', 'move on', 'can you move the meeting to three']) assert.notEqual((await say(s)).who, 'placing', s);
+});

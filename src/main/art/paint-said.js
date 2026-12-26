@@ -9,13 +9,14 @@ const PAINT = '(?:the )?(?:ms |microsoft )?paint(?: (?:app|program))?';
 const FIRST = [
   new RegExp(`^(?:open|start|launch|go (?:to|into)|bring up|use)(?: up)? ${PAINT}(?:,? and(?: then)?|,? then|,? to|,)\\s+(?=\\w)`, 'i'),
   new RegExp(`^(?:in|with|using|on) ${PAINT},?\\s+(?=\\w)`, 'i'),
+  /^(?:use|take|grab|move) (?:my|the) mouse(?: cursor)?(?: and|,)?(?: to)? (?=(?:draw|sketch|paint|doodle|copy|trace|replicate|recreate)\b)/i,
 ];
 const WITHIN = new RegExp(`^((?:can you |please )?(?:draw|sketch|paint|doodle|copy|replicate|recreate|redraw|trace)(?: me)?) (?:in|into|on|with|using) ${PAINT},? (.+)$`, 'i');
 const LAST = new RegExp(`,? (?:in|into|on|onto|with|using|inside) ${PAINT}$`, 'i');
 const MOUSE = /,? (?:with|using|by) (?:my|the|your) (?:own )?mouse$/i;
 const HERE = /,? (?:on|onto|in|into) (?:this|the open|the current|my current|the same) (?:canvas|picture|drawing|paint(?: window)?)$/i;
 const FAST = /,? (?:quickly|real(?:ly)? quick(?:ly)?|(?:as )?fast(?: as you can)?|in a (?:few seconds|minute|hurry)|simply|roughly)$/i;
-const BEST = /,? (?:(?:and )?take your time|as (?:well|good|detailed|realistic(?:ally)?|closely|exactly|accurately|precisely|faithfully) as (?:you can|possible)|(?:in|with) (?:(?:great|full|high|fine|extreme|a lot of|lots of|as much) )?details?(?: as (?:you can|possible))?|in high quality|(?:very |really )?(?:detailed|realistic(?:ally)?|properly|carefully|accurately|precisely))$/i;
+const BEST = /,? (?:(?:and )?take your time|as (?:well|good|detailed|realistic(?:ally)?|closely|exactly|accurately|precisely|faithfully) as (?:you can|possible)|(?:in|with) (?:(?:great|full|high|fine|extreme|a lot of|lots of|as much) )?details?(?: as (?:you can|possible))?|in high quality|(?:and )?(?:make (?:it|sure it's) )(?:look )?(?:as )?(?:very |really |super |extra |so )?(?:good|nice|great|amazing|awesome|cool|pretty|beautiful|detailed|realistic)(?: as (?:you can|possible))?|as (?:close(?:ly)?|near) (?:as you can|as possible|to (?:it|the (?:original|picture|photo)) as (?:you can|possible))|(?:very |really )?(?:detailed|realistic(?:ally)?|properly|carefully|accurately|precisely))$/i;
 const ELSEWHERE = /\b(?:board|whiteboard|screen|desktop|image model|open ?ai|widget|for free by)\b/i;
 const LONG = 420, SHORT = 60;
 
@@ -47,7 +48,9 @@ function forPaint(text, { front = false, given = false } = {}) {
   const ref = fromReference(named ? `${t} in paint` : t);
   if (ref?.way === 'hand') return { ref: { ...ref, paint: true }, ...how };
   if (ref) return null;
-  const wish = newPicture(t);
+  // "Draw goku in Paint": with Paint named, a word by itself is the thing, and no piece of a sentence.
+  const one = named && /^((?:draw|sketch|paint|doodle)(?: me)?) (?!(?:it|this|that|these|those|them|him|her|something|anything|what|again|more|on|in|with|the|my|your|over|here|there|now)\b)([a-z][\w'-]*(?: [a-z][\w'-]*){0,2})$/.exec(t);
+  const wish = newPicture(t) || (one && newPicture(`${one[1]} ${one[2][0].toUpperCase()}${one[2].slice(1)}`));
   return wish && !wish.screen ? { wish: wish.wish, ...how } : null;
 }
 

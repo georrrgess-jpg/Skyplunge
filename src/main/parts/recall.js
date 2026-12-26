@@ -201,6 +201,7 @@ module.exports = (ctx, more = {}) => {
     if (how === 'again') return again(t, got.change, 'again', text);
     if (how === 'open') return show(t);
     if (how === 'forget') return forget(t);
+    if (how === 'leave') return page.leave(t.id), { answer: `Okay, I leave ${tell.quoted(t)} as it is and won’t bring it up again.`, voice: 'Okay, I leave that.' };
     return about(t, got.ask, got.unnamed);
   }
   async function forget(t) {
@@ -273,6 +274,8 @@ module.exports = (ctx, more = {}) => {
         if (one) shown = { task: one, at: request() };
         return { answer: `${tell.unfinished(got.tasks)}${got.tasks.length === 1 && !running ? ` ${agent.offered.question}` : ''}` };
       });
+      // What has just been stopped is known better by those who hold it, see ../jobs.js.
+      if (said.how === 'left off' && (running || agent.parked || talk.jobs.last)) return null;
       if (got.how === 'which') return running ? null : does(async () => askWhich(got));
       const t = got.task;
       // What runs is told by those who know it best, and what waits for its turn needs no push.

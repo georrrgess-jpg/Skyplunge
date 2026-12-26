@@ -3,7 +3,8 @@
 // explore; `within` only while a picture is in front, and knows its handles, parts and layers by name.
 const { plain, core, bare } = require('.');
 
-const PLEASE = /^(?:(?:hey|hi|ok|okay|so|and|now|then|well|bob|please|just|can you|could you|would you|will you|can we|could we|can i|could i|may i|lets|let us|i want to|i want you to|id like to|i would like to|i d like to) )+/;
+const PLEASE = /^(?:(?:hey|hi|ok|okay|so|and|now|then|well|bob|please|just|can you|could you|would you|will you|can we|could we|can i|could i|may i|lets|let us|i want to|i want you to|id like to|i would like to|i d like to|i wanna|i want|i gotta|wanna|i need to|let me|is there a way to|show me how to|umm?|uhh?|oh|you know what) )+/;
+const PLAY = '(?:play|tinker|experiment|mess|fiddle|fool|toy|have fun)(?: around)? with|try out|explore|look inside|go inside|take apart';
 const trim = (s) => plain(s).replace(PLEASE, '').replace(/ (?:please|now|for me|bob)$/, '').trim();
 // Things on a PC, and games: to explore or play with those is something else
 const THEIRS = /\b(?:my|files?|folders?|desktop|windows|settings?|options?|menus?|internet|web|websites?|chrome|browser|apps?|programs?|documents?|downloads?|photos?|emails?|e mails?|spotify|songs?|games?|minecraft|chess|solitaire|cards?|youtube|cat|dog|kids?|friends?|you|it|this|that|them|him|her|widgets?|playlists?|music|holograms?|slides?|excel|word|code|repo|project)\b/;
@@ -12,14 +13,17 @@ const THEIRS = /\b(?:my|files?|folders?|desktop|windows|settings?|options?|menus
 function opening(text) {
   const s = trim(text).replace(/^(?:open|show me|go to|show) (?=(?:the )?discover\b)/, 'open ');
   if (/^open (?:the )?discover(?: page| tab)?$|^discover$|^(?:show me|open) (?:the )?map of ideas$/.test(s)) return { act: 'page' };
+  if (/^what (?:is there|is|can i (?:do|see|explore|try|learn|find)|do you have|have you got|things are there)(?: to (?:do|see|explore|try))? (?:in|on|with|under) (?:the )?discover(?: page| tab)?$|^whats (?:in|on) (?:the )?discover(?: page| tab)?$/.test(s)) return { act: 'page' };
   let m = /^open (.+) in discover$/.exec(s) || /^discover (?!weekly\b)(.+)$/.exec(s);
   if (m) return { act: 'open', topic: core(m[1]), sure: true };
-  m = /^(?:show me|tell me|explain(?: to me)?|teach me) (.+?) (?:and |so (?:that )?|then )?(?:let me|i can|id like to|i want to) (?:play|tinker|experiment|try|explore|mess|fiddle)(?: (?:around|with|it|out|myself|that|things))*$/.exec(s)
+  m = /^(?:show me|explain(?: to me)?|teach me) (.+?) (?:with )?(?:something|a thing|a model|one) (?:that )?i can (?:play|mess|tinker|experiment|fiddle|interact)(?: around)?(?: with)?$/.exec(s)
+    || /^(?:show me|tell me|explain(?: to me)?|teach me) (.+?) (?:and |so (?:that )?|then )?(?:let me|i can|id like to|i want to) (?:play|tinker|experiment|try|explore|mess|fiddle)(?: (?:around|with|it|out|myself|that|things))*$/.exec(s)
+    || /^(?:is there|do you have|have you got|got|give me|show me) (?:something|anything|an?) (?:interactive|hands on|playable|i can (?:play|mess|experiment) with)(?: \w+)? (?:about|on|for|of|to understand) (.+)$/.exec(s)
     || /^(?:make|build|create|give|show)(?: me)? (?:an? |the )?(?:interactive|living|hands on|playable)(?: \w+)? (?:of|about|for|on|that shows|to understand) (.+)$/.exec(s)
     || /^(?:make|build|create|give|show)(?: me)? (?:an? )?(?:simulation|simulator|interactive model) (?:of|about|for) (.+)$/.exec(s) || /^simulate (.+)$/.exec(s);
   if (m && !THEIRS.test(core(m[1]))) return { act: 'open', topic: core(m[1]), sure: true };
-  m = /^(?:let me |help me |lets )?(?:explore|play (?:around )?with|tinker with|experiment with|try out|look inside|go inside|take apart)(?: how)? (.+?)(?: with me| together| (?:on|by) my own| myself)?$/.exec(s);
-  if (m && (/\blet me\b|\bi want to\b|\bid like to\b|\bi would like to\b|\bhelp me\b|\blets\b|\bcan (?:i|we)\b/.test(plain(text)) || /^explore\b/.test(s)) && !THEIRS.test(core(m[1])) && core(m[1]).split(' ').length < 7) return { act: 'open', topic: core(m[1]), sure: false };
+  m = new RegExp(`^(?:let me |help me |lets )?(?:${PLAY})(?: how)? (.+?)(?: with me| together| (?:on|by) my own| myself| a bit)?$`).exec(s);
+  if (m && (/\blet me\b|\bi want(?: to)?\b|\bwanna\b|\bid like to\b|\bi would like to\b|\bhelp me\b|\blets\b|\bcan (?:i|we)\b/.test(plain(text)) || /^explore\b/.test(s)) && !THEIRS.test(core(m[1])) && core(m[1]).split(' ').length < 7) return { act: 'open', topic: core(m[1]), sure: false };
   return null;
 }
 

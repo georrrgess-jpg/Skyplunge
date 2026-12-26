@@ -38,3 +38,9 @@ test('while he draws', () => {
   for (const [how, list] of Object.entries(said)) for (const text of list) assert.equal(whileDrawing(text), how, text);
   for (const text of ['stop', 'what is the weather', 'draw a dog', 'wait for me at the station']) assert.equal(whileDrawing(text), '', text);
 });
+
+test('as people really ask for it: how good it should be, the mouse first, and a name in small letters', () => {
+  for (const [said, wish] of [['umm draw a dragon in paint make it look really good', 'draw a dragon'], ['use my mouse to draw a car in microsoft paint', 'draw a car'], ['draw goku in paint', 'draw goku'], ['sketch a wolf in ms paint and make it super detailed', 'sketch a wolf']]) assert.equal(forPaint(said)?.wish.toLowerCase(), wish, said);
+  assert.equal(forPaint('replicate this image in paint as close as you can')?.ref?.way, 'hand');
+  for (const s of [ 'use my mouse to open the file', 'draw goku']) assert.equal(forPaint(s), null, s);
+});

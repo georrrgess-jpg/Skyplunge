@@ -163,6 +163,14 @@ test('a correction that nobody here can carry out goes on once and word for word
   assert.ok(got.length <= 5, got.join(' | '));
 });
 
+test('"it’s too loud, turn it down" puts nothing right, and least of all in itself', { timeout: 60000 }, async (t) => {
+  const { everyone } = require('./all-parts'), b = await everyone(t), got = [], { submit } = b.talk;
+  b.talk.submit = function (text, ...more) { got.push(text); return submit.call(this, text, ...more); };
+  const all = ['it’s too loud, turn it down', 'that’s too small, make it bigger', 'it’s too dark in here, isn’t it'];
+  for (const s of all) await b.route(s, { spoken: true });
+  assert.deepEqual(got, all);
+});
+
 test('the right word is found in what was heard', () => {
   assert.equal(putRight('Open the crumb browser', 'Chrome').text, 'Open the Chrome browser');
   assert.equal(putRight('Put it in pay int', 'Paint').text, 'Put it in Paint');

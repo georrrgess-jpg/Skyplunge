@@ -32,11 +32,12 @@ module.exports = (ctx) => {
 
   /** @returns { redo, from, to } when they put right what he had heard, and not what he had done */
   function told(text) {
-    if (!last || Date.now() - last.at > SOON_MS) return null;
+    if (!last || last.text === text || Date.now() - last.at > SOON_MS) return null; // "it's too loud, turn it down" puts nothing right in itself
     const m = SAID.exec(text.trim().replace(/[‘’]/g, "'").replace(/[.!?\s]+$/, ''));
     if (!m) return null;
     const to = m[2].trim(), not = m[1] || m[3];
     if (/^(?:it|that|this|so|yes|no|ok(?:ay)?|not|fine|the (?:other|wrong|right)\b)/i.test(to)) return null;
+    if (!HEARD.test(text.trim()) && /^(?:too|so|very|really|way|pretty|much|a (?:bit|little))\b|, ?(?:make|turn|put|do|can|could|please|move|change|try)\b/i.test(to)) return null; // what they think of it, and what to do about it
     // "I mean" and "it's" are said about what he did as well, so then it has to sound a lot like it.
     const sure = HEARD.test(text.trim()) || (not && norm(last.text).includes(norm(not)));
     // The whole sentence once more: "no, I said close the tab".

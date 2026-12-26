@@ -411,3 +411,13 @@ test('the page: names, sizes, contrast and keys, dark and light, and nothing cut
   }
   assert.deepEqual(p.errors, []);
 });
+
+test('wishes to try something out, as people say them', () => {
+  const { opening } = require('../src/main/lab/phrases');
+  for (const [s, topic] of [['I wanna mess with an electric circuit', 'electric circuit'], ['show me how the heart works something I can play with', 'heart'], ['is there something interactive about sound waves', 'sound waves'], ['can I try out how compound interest works', 'compound interest']]) assert.equal(opening(s)?.topic, topic, s);
+  for (const s of ['hey what can I explore in discover', 'what’s in Discover?', 'open discover']) assert.equal(opening(s)?.act, 'page', s);
+  for (const s of ['let me try again', 'I want to try the other one', 'is there something on my calendar', 'play some music', 'I want to try my new headphones', 'let me see', 'have fun']) assert.equal(opening(s), null, s);
+  const { sense } = require('../src/main/sense/kind');
+  assert.notEqual(sense('I wanna mess with an electric circuit')?.thing, 'interval');
+  assert.equal(sense('start a circuit training timer')?.thing, 'interval');
+});

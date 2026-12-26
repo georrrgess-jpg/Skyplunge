@@ -19,6 +19,8 @@ const list = (all) => (all.length < 2 ? all.join('') : `${all.slice(0, -1).join(
 const STEP = 1.25; // "bigger"
 const BIGGER = { l: STEP, s: 0.75 };
 const WORK = /^(?:(?:my|the|this|that|a) )?(?:\w+ )?(?:document|doc|page|text|window|work|essay|sheet|spreadsheet|e-?mail|mail|browser|tab|video|movie|game|slides?|presentation|app|program|code|screen|everything|it|that|this|what i(?:'?m| am) .+)$/i;
+// What the board and the hologram read themselves; any other way of saying it is for here.
+const PLAINLY = /^\W*(?:(?:hey |ok(?:ay)? |bob |now |please |(?:can|could|would) you |and |then |no |just )[\s,]*)*(?:make|get|move|put|slide|shift|nudge|enlarge|shrink|double)\b[^,.;]{0,60}[.!?]*$/i;
 const BIG = /\b(?:hologram|3-?d|model|explanation|explainer|diagram|picture|image|board)s?\b/i;
 
 /** How far something at x, y (0 to 1) is from the place they named, 0 being there. */
@@ -94,7 +96,7 @@ module.exports = (ctx) => {
     if (hits.length) return pick(up.filter((x) => hits.includes(x.key)));
     const b = board(), g = holo(), t = tasks();
     if (g && (/\b(?:hologram|3-?d (?:model|thing|picture))$/.test(said) || /^model$/.test(said) || ((made || from) && /\bmodel$/.test(said)))) return { one: g };
-    if (b && (/\b(?:explanation|explainer|walk-?through|lesson|diagram|drawing|board|sketch|illustration|infographic|mind ?map|flow ?chart)$/.test(said) || ((made || from || model) && /\b(?:chart|graph|picture|image|timeline|table)$/.test(said)))) return { one: b };
+    if (b && (/\b(?:explanation|explainer|walk-?through|lesson|diagram|drawing|board|sketch|illustration|infographic|mind ?map|flow ?chart)$/.test(said) || ((made || from || model || (/^(?:chart|graph|picture|image|timeline)$/.test(said) && parts().canvas.attention?.().fresh)) && /\b(?:chart|graph|picture|image|timeline|table)$/.test(said)))) return { one: b };
     if (t && /^(?:tasks?|to-?dos?|to-?do list|tasks? (?:list|panel|window)|reminders?|timers?)$/.test(said)) return { one: t };
     const feature = called(said.replace(/ (?:page|window|feature|tool|section|screen|panel)$/, ''), /\byour\b/i.test(name));
     if (feature?.page && own_ && (feature.sure || /\byour\b/i.test(name))) return { one: own_ };
@@ -114,7 +116,7 @@ module.exports = (ctx) => {
   /** @returns { d, name } or { problem } */
   function displayOf(ref, from = null) {
     const all = monitors(), many = displays();
-    if (many.length < 2 || !all) return ref.by === 'number' && ref.n > 1 ? { problem: 'I see only one monitor here.' } : { d: many[0] || eyes.current(), name: '' };
+    if (many.length < 2 || !all) return ref.by === 'number' && ref.n > 1 || ref.by === 'other' || ref.by === 'second' ? { problem: 'I see only one monitor here.' } : { d: many[0] || eyes.current(), name: '' };
     const m = all.resolve(ref, { from: from && all.list().find((x) => x.id === String(from)) }), d = !m.problem && many.find((x) => String(x.id) === m.id);
     return d ? { d, name: all.call(m) } : { problem: m.problem || 'I can’t find that monitor.' };
   }
@@ -151,6 +153,7 @@ module.exports = (ctx) => {
       // He says what became of it, not what was asked for.
       if (x.fixed) done.push(`but ${x.name} has only one size`);
       else if (grown && larger && grown < 1.02) done.push(`${done.length ? 'and it already is' : 'It already is'} as large as fits on this screen`);
+      else if (grown && x.big && (full || size === 'xl' || k >= 1.5) && grown < (k || 9) * 0.85) done.push(`${done.length ? 'and as' : 'As'} large as fits on this screen`); // asked for twice, and not twice what it was
       else if (grown && smaller && grown > 0.98) done.push(`${done.length ? 'but it can’t' : 'It can’t'} get any smaller`);
       else done.push(`${done.length ? 'and made ' : ''}${share ? `${Math.round(share * 100)}% of the screen wide` : { l: 'large', xl: 'extra large', s: 'small', m: 'the usual size' }[size] || (full ? 'as large as fits' : larger ? 'bigger' : 'smaller')}`);
     }
@@ -322,11 +325,15 @@ module.exports = (ctx) => {
           return got;
         });
       } else asked = null;
-      const wish = understand(text, { names: names() }), can = !wish && !wasAsked && able(text);
+      const read = understand(text, { names: names() }), can = !read && !wasAsked && able(text);
       if (can) return run(() => can);
+      // "Put the explanation on the left and the model on the right" is two things, and not one with a long name.
+      const two = read && / and /i.test(read.name) ? plan(text) : null;
+      if (two?.length > 1) return run(() => ((asked = null), all(two)), true);
+      const wish = read;
       if (wasAsked && !wish?.name) return null;
       const got = wish && which(wish), it = wish && !wish.name;
-      if (got && !(it && leaves(wish, got.one))) return run(() => ((asked = null), got.one ? carry(got.one, wish) : question(got.many, wish)), !!wish.to && wish.size !== null);
+      if (got && !(it && PLAINLY.test(text) && leaves(wish, got.one))) return run(() => ((asked = null), got.one ? carry(got.one, wish) : question(got.many, wish)), !!wish.to && wish.size !== null);
       if (it && got) return null;
       const more = plan(text);
       if (more) return run(() => ((asked = null), all(more)), more.length > 1);
@@ -388,7 +395,7 @@ module.exports = (ctx) => {
         out.push([two[0], { ...s, other: two[1] }]);
         continue;
       }
-      const got = s.name ? which(s)?.one : it || implied({ alone: only || s.clear === '' });
+      const got = s.name ? which(s)?.one : it || implied({ alone: !s.seen && (only || s.clear === '') });
       if (!got) {
         const name = s.name && (s.front || s.size > 0 || s.k > 1 || s.back) && bareName(s.name), x = name && [holo(), board()].find((q) => q?.parts().some((p) => bareName(p).toLowerCase() === name));
         if (!x) return null;
@@ -414,20 +421,36 @@ module.exports = (ctx) => {
     }
     return out;
   }
+  /** Of two things it is said which one did what: "The hologram is bigger now." */
+  const named = (x, s) => (!x ? s : /^Moved /.test(s) ? `${cap(x.name)} moved ${s.slice(6)}` : /^(?:bigger|smaller|large|small|as large|the usual|\d+%)/i.test(s) ? `${cap(x.name)} is ${s.charAt(0).toLowerCase()}${s.slice(1, -1)} now.` : s);
+  /** "One on the left and the other on the right": both are to be seen, so they share the room when they are too wide for it. */
+  function opposite(list_) {
+    if (list_.length !== 2 || !list_.every(([x, s]) => x?.big && x.box?.() && ['left', 'right'].includes(s.to?.h) && !s.to.v && !s.to.on && s.size === null && !s.k && !s.share && !s.full)) return null;
+    const [[a, p], [b, q]] = list_, A = a.box(), B = b.box(), d = displayFor(A);
+    if (a.key === b.key || p.to.h === q.to.h || d.id !== displayFor(B).id || A.width + B.width < d.workArea.width) return null;
+    return async () => {
+      const two = p.to.h === 'left' ? [a, b] : [b, a], boxes = lay.row(two.map((t) => t.box()), d.workArea);
+      for (const [i, t] of two.entries()) await t.seat({ box: boxes[i], still: true }, d);
+      about(b.key, null);
+      return okay(`${cap(two[0].name)} is on the left now and ${two[1].name} on the right, a little smaller so that both fit.`);
+    };
+  }
   async function all(list_) {
-    const said = [];
+    const said = [], things = new Set(list_.map(([x]) => x?.key).filter(Boolean));
     let got = null;
+    const apart = opposite(list_);
+    if (apart) return apart();
     for (const [x, s] of list_) {
       got = await does(x && (byKey(x.key) || x), s);
       said.push(got.answer);
       if (got.problem) break;
     }
-    return list_.length === 1 || !got ? got : { answer: said.filter((x, i) => said.indexOf(x) === i).join(' '), voice: got.problem ? undefined : got.voice };
+    return list_.length === 1 || !got ? got : { answer: (things.size > 1 ? said.map((s, i) => named(list_[i][0], s)) : said).filter((x, i, a) => a.indexOf(x) === i).join(' '), voice: got.problem ? undefined : got.voice };
   }
   /** "Can you move your explanations?" */
   function able(text) {
-    const m = /^(?:(?:hey |ok )?bob,? )?(?:can|could|are|do) you (?:able to |know how to |know (?:that )?you can )?((?:move|resize|rearrange|arrange|drag|re-?size|change the size of|enlarge|shrink|make)(?:(?:,| and| or|, and) (?:move|resize|rearrange|arrange|enlarge|shrink))*) (?:around )?(?:your|the|these|those|my)? ?(.{3,60}?)(?: around)?(?: (?:bigger|smaller)(?: (?:and|or) (?:bigger|smaller))?)?(?: (?:on|around) (?:the|my) screen)?\?*$/i.exec(text.trim());
-    if (!m || !/^(?:(?:explanations?|(?:3-?d )?models?|holograms?|pictures?|images?|diagrams?|cards?|widgets?|things?|drawings?)(?:,? (?:and|or) |, )?)+$/i.test(m[2]) || (/s\b/i.test(m[2]) === false && everything().some((x) => x.big))) return null;
+    const m = /^(?:(?:hey |ok )?bob,? )?(?:can|could|are|do) you (?:even |actually |also )?(?:able to |know how to |know (?:that )?you can )?((?:move|resize|rearrange|arrange|drag|re-?size|change the size of|enlarge|shrink|make)(?:(?:,| and| or|, and) (?:move|resize|rearrange|arrange|enlarge|shrink))*) (?:around )?(?:your|the|these|those|this|that|my)? ?(.{3,60}?)(?: around)?(?: (?:bigger|smaller)(?: (?:and|or) (?:bigger|smaller))?)?(?: (?:on|around) (?:the|my) screen)?\?*$/i.exec(text.trim());
+    if (!m || !/^(?:(?:explanations?|(?:3-?d )?models?|holograms?|pictures?|images?|diagrams?|cards?|widgets?|things?|drawings?)(?:,? (?:and|or) |, )?)+$/i.test(m[2]) || (/s\b/i.test(m[2]) === false && !/\byou (?:even|actually)\b/i.test(text) && everything().some((x) => x.big))) return null;
     return { answer: 'Yes. Say where, such as “put it on the right”, “bigger”, or “next to the model”. You can also drag it by its top, and pull its corner.' };
   }
   /** Only Bob has it, but it is not up: that is said, and nothing is looked for on the screen. */

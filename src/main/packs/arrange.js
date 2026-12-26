@@ -9,7 +9,7 @@ const SHORT = 'Write: arrange NAME: right, bigger. Also: top left; left a little
 const arrange = (module.exports = {
   SHORT,
   /** Words that may be about where something is or how large */
-  WORDS: new RegExp(`\\b(?:move|put|drag|place|shift|slide|nudge|swap|resize|size|bigger|smaller|larger|enlarge|shrink|wider|full ?screen|rearrange|arrange|tidy|spread|stack|side by side|next to|beside|cover(?:s|ed|ing)?|block(?:s|ed|ing)?|in (?:the|my) way|out of (?:the|my) way|in front|aside|close|hide|you (?:just )?(?:made|created|put|opened)|(?:top|bottom|upper|lower) (?:left|right)|(?:left|right) (?:side|half)|corner|middle|cent(?:er|re)|(?:other|second) (?:screen|monitor)|monitor \\d|can'?t see|too (?:big|small|large))\\b`, 'i'),
+  WORDS: new RegExp(`\\b(?:move|put|drag|place|shift|slide|nudge|scoo?ch|scoot|shove|stick|overlap\\w*|on top of each other|half (?:of )?(?:the|my) (?:screen|monitor)|swap|resize|size|bigger|smaller|larger|enlarge|shrink|wider|full ?screen|rearrange|arrange|tidy|spread|stack|side by side|next to|beside|cover(?:s|ed|ing)?|block(?:s|ed|ing)?|in (?:the|my) way|out of (?:the|my) way|in front|aside|close|hide|you (?:just )?(?:made|created|put|opened)|(?:top|bottom|upper|lower) (?:left|right)|(?:left|right) (?:side|half)|corner|middle|cent(?:er|re)|(?:other|second) (?:screen|monitor)|monitor \\d|can'?t see|too (?:big|small|large))\\b`, 'i'),
   order: 44,
   when: new RegExp(`\\b${THING}\\b.{0,120}\\b${WHERE}\\b|\\b${WHERE}\\b.{0,60}\\b${THING}\\b`, 'i'),
   section: `# Arranging what you have put on their screen

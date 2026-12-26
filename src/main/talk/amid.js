@@ -8,8 +8,8 @@ const { plan, isUnfinished } = require('../local');
 const { telling } = require('../goal');
 
 const straight = (t) => String(t).trim().replace(/[‘’]/g, "'").replace(/[“”]/g, '"');
-const LEAD = /^(?:(?:hey|hi|oh|ah|uh+|um+|er+m?|hmm+|so|well|okay|ok|alright|all right|and|but|plus|bob|please|sorry|by the way|btw|(?:a |one |just a )?quick (?:question|one)|(?:one|another|just one)(?: more)? question|question|just|real quick|quickly|actually|wait|hang on|hold on|(?:one|just a) (?:sec(?:ond)?|moment|minute)|listen|look|no(?= (?:wait|sorry|actually)))[\s,.:!–—-]+)+/i;
-const TAIL = /(?:[\s,]+(?:please|bob|thanks|thank you|for me|while you're at it|if you can|real quick|though))+$/i;
+const LEAD = /^(?:(?:(?:oh )?(?:yeah|yep|yes)(?=[\s,]+(?:and|also|so|plus|add|can|could|make)\b)|(?:oh |and )?(?:one|another|(?:one )?last)(?: more)? thing|lol|dude|hey|hi|oh|ah|uh+|um+|er+m?|hmm+|so|well|okay|ok|alright|all right|and|but|plus|bob|please|sorry|by the way|btw|(?:a |one |just a )?quick (?:question|one)|(?:one|another|just one)(?: more)? question|question|just|real quick|quickly|actually|wait|hang on|hold on|(?:one|just a) (?:sec(?:ond)?|moment|minute)|listen|look|no(?= (?:wait|sorry|actually)))[\s,.:!–—-]+)+/i;
+const TAIL = /(?:[\s,]+(?:please|bob|thanks|thank you|for me|while you're at it|if you can|real quick|though|dude|man|bro|buddy|mate))+$/i;
 /** @returns { t: the sentence without what is wrapped around it, lead: that, asks: it ends in a question mark } */
 function bare(text) {
   const s = straight(text), asks = /\?["\s]*$/.test(s), whole = s.replace(/[.!?…\s]+$/, ''), lead = LEAD.exec(`${whole} `)?.[0] || '';
@@ -22,7 +22,7 @@ const ON = /^(?:you can |now )?(?:go on|go ahead|carry on|continue|keep going|ke
 const READY = /^(?:(?:i'm|im|i am) (?:done|ready|back|finished|in|signed in|logged in)(?: now)?|(?:i've |i have )?(?:signed|logged) in(?: now)?|(?:it's |that's )?(?:done|ready))$/i;
 const FAST = /^(?:(?:can|could) you )?(?:(?:go |be |work |do (?:it|that) )?(?:a (?:bit|little) )?(?:faster|quicker)|hurry(?: up)?|speed (?:it )?up|be quick|make it quick|quickly|i'm in a (?:hurry|rush)|we're in a (?:hurry|rush)|step on it|chop chop)$/i;
 const SLOW = /^(?:(?:can|could) you )?(?:(?:go |work |do (?:it|that) )?(?:a (?:bit|little) )?slower|slow (?:it )?down|take your time|(?:there's )?no (?:hurry|rush))$/i;
-const NOD = /^(?:(?:yes|yeah|yea|yep|yup|okay|ok|k|sure|right|cool|nice(?: one)?|great|good|perfect|awesome|excellent|brilliant|lovely|fantastic|thanks|thank you|thanks a lot|wow|whoa|m+-?hm+|mm+|uh-?huh|aha|i see|got it|gotcha|fine|exactly|correct|(?:that |it |this )?looks (?:good|great|nice|right|perfect|amazing)|(?:that|it)'s (?:good|great|nice|right|fine|perfect|it|okay|ok|cool|amazing)|well done|good (?:job|work|boy)|nice work|(?:i )?(?:love|like) (?:it|that)|ha+(?:ha+)*|lol|interesting|keep it up|of course|absolutely|so far so good|don't worry(?: about (?:it|that|me))?|no worries)[\s,.!]*)+$/i;
+const NOD = /^(?:(?:(?:(?:thanks|thank you)(?:[\s,]+(?:so much|a lot|buddy|man|bro|bob|dude|mate))*[\s,]+|(?:nice|great|good|awesome),? )?(?:you(?:'re| are) (?:doing (?:great|good|amazing|awesome|a (?:great|good) job)|the best|awesome|great|a lifesaver|amazing))|yes|yeah|yea|yep|yup|okay|ok|k|sure|right|cool|nice(?: one)?|great|good|perfect|awesome|excellent|brilliant|lovely|fantastic|thanks|thank you|thanks a lot|wow|whoa|m+-?hm+|mm+|uh-?huh|aha|i see|got it|gotcha|fine|exactly|correct|(?:that |it |this )?looks (?:good|great|nice|right|perfect|amazing)|(?:that|it)'s (?:good|great|nice|right|fine|perfect|it|okay|ok|cool|amazing)|well done|good (?:job|work|boy)|nice work|(?:i )?(?:love|like) (?:it|that)|ha+(?:ha+)*|lol|interesting|keep it up|of course|absolutely|so far so good|don't worry(?: about (?:it|that|me))?|no worries)[\s,.!]*)+$/i;
 const NO = /^(?:(?:no+|nope|nah|oops|whoops)[\s,.!]*)+$|^(?:(?:no+|nope)[\s,.!]+)?(?:not (?:that|this|like (?:that|this)|(?:that|this) one|there)|(?:that's|that is|this is|it's) (?:wrong|not (?:right|it|what i (?:meant|wanted|asked for)|the (?:right )?one))|wrong(?: one)?|you're doing it wrong|that's a mistake)$/i;
 
 const SWAP = /^(?:(?:no|nah)[\s,]+)?(?:forget|never ?mind|leave|drop|scrap|cancel|stop|abandon) (?:(?:about )?(?:that|it|this|all (?:of )?that|everything)|(?:the|this|that) (?:job|task|whole thing)|what you're doing)?[\s,.;:–—-]*(?:(?:and|then|instead|now|just|please|i want you to|i'd rather you|can you|could you)[\s,]+)*(.{4,})$/i;
@@ -39,7 +39,7 @@ const OURS = /\b(?:my|mine|our|ours|we|us|i|me|he|she|him|her|his|they|them|thei
 
 const JUST = '(?:(?: right| just)? now| at the moment| currently)?';
 const STATUS = [
-  ['doing', new RegExp(`^(?:what (?:are you|you) (?:doing|up to|working on|on|at)${JUST}|what's (?:going on|happening|up|this about)${JUST}|are you (?:still )?(?:there|working|busy|at it|on it|going|alive|stuck|okay|ok)(?: on (?:it|that))?${JUST}|(?:do|can) you (?:still )?hear me|where are you(?: at)?${JUST}|which step are you (?:on|at)${JUST}|what step (?:are you|is (?:it|this))(?: (?:on|at))?${JUST}|(?:how's|how is) (?:it|that|everything|the (?:job|task)) (?:going|coming along|looking)(?: so far)?|how are (?:you|things) (?:getting on|doing with (?:it|that)|coming along|going)|how far (?:are you|along are you|have you (?:got|gotten|come)|did you get)(?: (?:with (?:it|that)|yet|now|so far))?|(?:give me |any )?(?:an? )?(?:update|status|progress)(?: (?:please|on (?:it|that)))?|any (?:news|luck|progress)(?: yet)?|is it (?:still )?(?:working|going)(?: (?:well|okay|ok))?)$`, 'i')],
+  ['doing', new RegExp(`^(?:what (?:are you|you) (?:doing|up to|working on|on|at)${JUST}|what's (?:going on|happening|up|this about)${JUST}|are you (?:still )?(?:there|working|busy|at it|on it|going|alive|stuck|okay|ok)(?: (?:on|with) (?:it|(?:that|the|my|this|those)(?: [\\w'-]+){0,4}))?${JUST}|(?:do|can) you (?:still )?hear me|where are you(?: at)?${JUST}|which step are you (?:on|at)${JUST}|what step (?:are you|is (?:it|this))(?: (?:on|at))?${JUST}|(?:how's|how is) (?:it|that|everything|the (?:job|task)) (?:going|coming along|looking)(?: so far)?|how are (?:you|things) (?:getting on|doing with (?:it|that)|coming along|going)|how far (?:are you|along are you|have you (?:got|gotten|come)|did you get)(?: (?:with (?:it|that)|yet|now|so far))?|(?:give me |any )?(?:an? )?(?:update|status|progress)(?: (?:please|on (?:it|that)))?|any (?:news|luck|progress)(?: yet)?|is it (?:still )?(?:working|going)(?: (?:well|okay|ok))?)$`, 'i')],
   ['long', /^(?:how (?:much )?long(?:er)?(?: (?:still|now|to go|left|will (?:it|this|that|you) (?:take|be|need)|(?:does|is) (?:it|this|that) (?:going to )?(?:take|left)|(?:do|are) you (?:still )?(?:need|going to (?:need|take|be))|until (?:you're|it's|that's) (?:done|finished|ready)|have you (?:been|got))(?: (?:still|more|longer|left|for (?:it|that)))?)?|how much (?:longer|more time)(?: .{0,30})?|when (?:will|are|is) (?:you|it|that|this)(?: be)?(?: going to be)? (?:done|finished|ready|over)|(?:will|is) (?:it|this|that) (?:going to )?take (?:much )?(?:long|longer)|how much (?:is |do you have )?(?:left|to go))$/i],
   ['ended', /^(?:(?:are|aren't) you (?:nearly |almost |already |about )?(?:done|finished|there|ready)(?: (?:yet|already|with (?:it|that)))*|(?:is|isn't) (?:it|that|this|everything) (?:nearly |almost |already |all )?(?:done|finished|ready|over)(?: yet| already)?|(?:did|have) you (?:finish|finished|do|done)(?: (?:it|that|already|yet))*|(?:done|finished|ready)(?: yet)?)$/i],
   ['left', /^(?:what's (?:left|next|missing|still (?:to do|open|missing))(?: to do)?|what (?:is|do you have|have you got|else is|else do you have|remains)(?: still)?(?: left)?(?: to (?:do|be done))?|what (?:comes|are you doing|will you do|happens|do you do) (?:next|after (?:that|this))|what's the (?:plan|next step)|what(?: are| is) the (?:next|remaining|other) steps?|what are you going to do(?: next| now)?)$/i],
@@ -55,6 +55,8 @@ const FIX = /\b(?:instead|rather)\b|^(?:i )?(?:meant|mean|said|wanted)\b|^(?:not
 const MORE = /\b(?:also|too|as well|on top)\b|^(?:add|include|mention|with|attach|cc|bcc|append|insert|and)\b/i;
 const PIECE = /^(?:the|a|an|to|in|into|for|with|from|on|onto|at|by|only|all|both|every|each|about|between|until|till|before|after|under|over|as|my|her|his|their|our|another|one|two|three|four|five|six|seven|eight|nine|ten|\d[\d.,:]*|bigger|smaller|larger|longer|shorter|darker|lighter|brighter|louder|quieter|bold|italic|higher|lower|left|right|up|down|(?:a (?:bit|little|lot) |much |even )?(?:more|less|fewer|bigger|smaller|longer|shorter|darker|lighter|brighter)|red|orange|yellow|green|blue|purple|pink|black|white|gr[ae]y|brown)\b/i;
 const LEANS = /\b(?:it|this|that(?! (?:i|he|she|we|you|they|the|there|my|it)\b)|these|those|them|here|there|one|ones|same)\b/i;
+// "When you're done, save it to my desktop": the last step of this job.
+const ITS_END = /^(?:(?:when|once|after|as soon as) (?:you(?:'re| are|'ve| have)|that(?:'s| is)|it(?:'s| is)) (?:all )?(?:done|finished|ready|through)(?: with (?:it|that))?|after (?:that|this)|afterwards|at the end|(?:and )?then)[, ]+(?:please )?(?:save|store|export|name|call|rename|print) (?:it|that|this|them|everything|the (?:file|document|result|picture)s?)\b/i;
 const OWN = new Set(['open', 'focus', 'folder', 'screenshot', 'window', 'close']);
 
 const words = (t) => t.split(/\s+/).filter(Boolean).length;
@@ -82,6 +84,8 @@ function amid(text, { job = '', env = null, paused = false, watching = false, sp
   if (swap && ORDER.test(swap[1]) && !/^(?:it|that|them)\b/i.test(swap[1])) return { kind: 'swap', text: capital(swap[1]) };
   if (isUnfinished(whole) && !asks && words(whole) < 7) return { kind: 'half' };
 
+  if (ITS_END.test(t) && !asks) return { kind: 'add' };
+
   // --- a question
   if (HINTS.test(t)) return null; // "what about the March one?" is as good as an order now and then
   const asked = YOU_ASK.test(t) ? t.replace(YOU_ASK, '') : t, does = YOU_DO.test(t) && !YOU_ASK.test(t);
@@ -95,7 +99,7 @@ function amid(text, { job = '', env = null, paused = false, watching = false, sp
 
   // --- something to be done
   const order = (does ? t.replace(YOU_DO, '') : t).replace(/^(?:also|then|now|just)\s+/i, '').replace(/[\s,]+(?:also|too|as well)$/i, '');
-  const more = /\b(?:and|plus|also)\b/.test(lead) || MORE.test(does ? t.replace(YOU_DO, '') : t), known = new Set(telling(job));
+  const more = /\b(?:and|plus|also|(?:more|another|last) thing)\b/.test(lead) || MORE.test(does ? t.replace(YOU_DO, '') : t), known = new Set(telling(job));
   const shared = telling(order).some((w) => known.has(w));
   if (/^(?:also|then|now|just|(?:can|could|would|will) you)?$/i.test(order)) return { kind: 'half' };
   if (REMEMBER.test(order)) return { kind: 'add' };
