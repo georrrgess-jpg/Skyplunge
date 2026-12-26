@@ -102,6 +102,7 @@ node --test test/saved.test.js        # one file, while you work
 
 - `test/*.test.js` run anywhere. `test/windows-*.js` drive a real desktop and run on GitHub for every push without `[skip ci]`; that run also builds the installer. A new Windows script has to be added to the list in `.github/workflows/windows.yml`.
 - A few Windows scripts depend on timing. Run a failed one again before you change anything, look at why it failed, and say so if it only passed the second time. Never skip or weaken a test to get green.
+- `test/own-home.js` gives the logic tests a home folder of their own, so that they never see the real OneDrive, browser history, Recycle Bin or open folders. `npm test` and `test/rig.js` load it; a new test file that does not use the rig begins with `require('./own-home');`.
 - No test uses a real key. What the model really answers is therefore not tested: say so.
 
 ## Publishing

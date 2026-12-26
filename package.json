@@ -9,7 +9,7 @@
   "private": true,
   "scripts": {
     "start": "electron .",
-    "test": "node --test test/*.test.js",
+    "test": "node --require ./test/own-home.js --test test/*.test.js",
     "smoke": "node -e \"process.env.BOB_TEST='test/windows-smoke.js';process.env.BOB_OPENAI_KEY='not-a-real-key';require('child_process').spawnSync(require('electron'),['.'],{stdio:'inherit'})\"",
     "icons": "electron scripts/make-icon.js",
     "dist": "electron-builder --win --publish never"

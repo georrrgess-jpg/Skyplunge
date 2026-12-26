@@ -1,5 +1,6 @@
 'use strict';
 // Reading pictures and scans: the order of what is on a page, the helper that reads, and what people ask for.
+require('./own-home');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const net = require('node:net');

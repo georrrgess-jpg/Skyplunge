@@ -1,6 +1,7 @@
 'use strict';
 // The file tools: what is understood, which files are meant, and what comes of them. PDFs, sheets and zips are real
 // ones here; only the hidden page that draws pictures is a pretend one (test/windows-toolkit.js has the real one).
+require('./own-home');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');

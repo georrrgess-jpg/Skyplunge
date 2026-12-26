@@ -1,5 +1,6 @@
 'use strict';
 // The real agent and session on a pretend computer, with a scripted model.
+require('./own-home'); // before anything of Bob's asks where the user's files are
 // Whatever a test forgets to replace stays on this machine: nobody answers at this address. The real address must never be the default here.
 process.env.BOB_API_BASE ||= 'http://127.0.0.1:9';
 const assert = require('node:assert/strict');

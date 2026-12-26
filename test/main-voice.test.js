@@ -1,5 +1,6 @@
 'use strict';
 // When Bob speaks and when he is quiet, in the real main.js with a stand-in for Electron.
+require('./own-home');
 const Module = require('node:module');
 const EventEmitter = require('node:events');
 const fs = require('node:fs');

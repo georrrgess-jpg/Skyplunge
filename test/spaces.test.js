@@ -1,5 +1,6 @@
 'use strict';
 // Setups: what is said about them, what is saved, where windows go, and what comes back.
+require('./own-home');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');

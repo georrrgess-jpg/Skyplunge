@@ -2,6 +2,7 @@
 // What comes before and after the reader of pictures: hard pictures made easy, the shape of a page, mix-ups that the
 // context proves, one thing out of a text, and what Bob says about what he could not read. How well a real reader does
 // with it is measured by reading-bench.js here and by windows-reading.js on Windows.
+require('./own-home');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');

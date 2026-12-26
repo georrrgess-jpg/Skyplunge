@@ -1,5 +1,6 @@
 'use strict';
 // Rewind: what is kept and what never is, the times that people say, and finding it again.
+require('./own-home');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');

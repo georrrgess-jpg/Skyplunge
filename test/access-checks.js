@@ -6,12 +6,13 @@ const { execSync } = require('child_process');
 const fs = require('fs');
 const http = require('http');
 const path = require('path');
+const { outside } = require('./own-home');
 
 const ROOT = path.join(__dirname, '..'), TYPES = { '.js': 'text/javascript', '.html': 'text/html', '.css': 'text/css', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.png': 'image/png', '.wasm': 'application/wasm' };
 
 /** Playwright is not among what Bob is made of. It is taken from this folder or from what is installed for all of the PC. */
 function playwright() {
-  for (const from of ['playwright', () => path.join(execSync('npm root -g', { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(), 'playwright')]) {
+  for (const from of ['playwright', () => path.join(execSync('npm root -g', { env: outside(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(), 'playwright')]) {
     try { return require(typeof from === 'string' ? from : from()); } catch {}
   }
   return null;

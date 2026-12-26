@@ -1,5 +1,6 @@
 'use strict';
 // The code that talks to Windows, on a pretend one: the UI Automation worker, and which windows lie on top of another.
+require('./own-home');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const Module = require('node:module');

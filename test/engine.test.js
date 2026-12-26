@@ -1,4 +1,5 @@
 'use strict';
+require('./own-home');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { parseLine, LineStream } = require('../src/main/parser');
