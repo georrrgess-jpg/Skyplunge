@@ -94,12 +94,14 @@ class Painter {
   areas(budget) {
     const { q } = this.frame, p = this.pace, thin = this.pen * q;
     const a = new Areas(this.goal, this.weight, this.set, this.labels, { lift: p.lift, px: (p.step / 8) / q, click: p.click, thin });
-    a.simplify(budget, (this.floor = this.flat ? 5e-4 : 1.5e-3));
+    a.simplify(budget, (this.floor = 5e-4));
     this.worth = Math.max(a.key || 0, this.floor);
     a.spare(this.worth, p.colour + p.tool + p.again / 2);
     const r = a.result();
     rounded(r, this.calm, this.set, this.flat ? 1 : 2);
-    return this.sorted(pieces(r.id, this.frame.w, this.frame.h), (k) => r.colour[k]);
+    const map = this.sorted(pieces(r.id, this.frame.w, this.frame.h), (k) => r.colour[k]);
+    this.trim(map);
+    return this.sorted(pieces(map.id, this.frame.w, this.frame.h), (k) => map.all[k].c);
   }
 
   /** Splinters go to their neighbours, and every area learns where it is. */
@@ -116,6 +118,36 @@ class Painter {
       for (const j of [x < w - 1 ? i + 1 : -1, y < h - 1 ? i + w : -1]) if (j >= 0 && id[j] !== id[i]) { const b = all[id[j]]; a.near.add(b); b.near.add(a); a.edge += 0.85; b.edge += 0.85; }
     }
     return { id, all };
+  }
+
+  /** Gives the tips of an area that the brush would not reach, and that are not worth a line of their own, to those beside them. */
+  trim({ id, all }) {
+    const { w, h, q } = this.frame, r = (this.pen * q) / 2 + 0.5, lost = [];
+    for (const a of all) {
+      if (a.n < 60 || (2 * a.n) / a.edge < r * 2) continue;
+      const x0 = a.x0 - 1, y0 = a.y0 - 1, W = a.x1 - a.x0 + 3, H = a.y1 - a.y0 + 3, own = new Uint8Array(W * H);
+      for (let y = a.y0; y <= a.y1; y++) for (let x = a.x0; x <= a.x1; x++) if (id[y * w + x] === a.k) own[(y - y0) * W + x - x0] = 1;
+      const d = depths(own, W, H), far = new Uint8Array(W * H).fill(1);
+      for (let i = 0; i < d.length; i++) if (d[i] >= r) far[i] = 0;
+      const back = depths(far, W, H); // how far it is to where the middle of the brush can be
+      for (let s = 0; s < own.length; s++) {
+        if (!own[s] || back[s] <= r + 0.3) continue;
+        const tip = [s];
+        let g = 0;
+        own[s] = 0;
+        for (let k = 0; k < tip.length; k++) for (const o of [1, -1, W, -W, W + 1, W - 1, 1 - W, -W - 1]) if (own[tip[k] + o] && back[tip[k] + o] > r + 0.3) (own[tip[k] + o] = 0), tip.push(tip[k] + o);
+        const at = tip.map((i) => ((i / W | 0) + y0) * w + (i % W) + x0);
+        for (const i of at) { let e = Infinity; for (const o of [1, -1, w, -w]) { const b = all[id[i + o]]; if (b && b !== a) e = Math.min(e, this.offAt(i, b.c)); } g += (e < Infinity ? e : this.offAt(i, a.c) + 0.01) - this.offAt(i, a.c); }
+        if (g < this.worth * (this.pace.lift + (at.length / this.pen) * 0.6)) lost.push([a, at]);
+      }
+    }
+    for (const [a, at] of lost) for (const i of at) id[i] = -1;
+    for (const [, at] of lost) for (let left = at; left.length; ) {
+      const to = left.map((i) => { let b = -1, e = Infinity; for (const o of [i % w ? -1 : 0, i % w < w - 1 ? 1 : 0, i >= w ? -w : 0, i < w * h - w ? w : 0]) { const k = id[i + o]; if (o && k >= 0) { const f = this.offAt(i, all[k].c); if (f < e) (e = f), (b = k); } } return b; }), next = [];
+      left.forEach((i, k) => (to[k] >= 0 ? (id[i] = to[k]) : next.push(i)));
+      if (next.length === left.length) { for (const i of next) id[i] = 0; break; }
+      left = next;
+    }
   }
 
   /** Which area when: what lies round another one before it, large before small, and as few changes of colour as can be. */
