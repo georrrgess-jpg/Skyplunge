@@ -98,7 +98,7 @@ function weights({ L, A, B, w, h }) {
     skin[i] = a > 0.02 && a < 0.12 && b > 0.015 && b < 0.12 && L[i] > 0.34 && L[i] < 0.92 && b < a * 3.2 ? 1 : 0;
   }
   const face = blur(skin, w, h, Math.max(2, Math.round(big / 40)), 2);
-  for (let i = 0; i < n; i++) out[i] = (1 + Math.min(1.5, apart(soft, i) * 6) + Math.min(1.5, apart(wide, i) * 4)) * (1 + 1.6 * clamp((face[i] - 0.45) * 3, 0, 1));
+  for (let i = 0; i < n; i++) out[i] = (1 + Math.min(1.5, apart(soft, i) * 6) + Math.min(1.5, apart(wide, i) * 4)) * (1 + 3 * clamp((face[i] - 0.45) * 3, 0, 1));
   return out;
 }
 
