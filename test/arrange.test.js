@@ -244,3 +244,14 @@ test('“move it” is about his things only while they are looking at one', asy
   assert.match((await say('I can’t see behind this thing, move it')).said, /Out of the way/);
   for (const s of ['get it', 'move the file to the desktop', 'move on', 'can you move the meeting to three']) assert.notEqual((await say(s)).who, 'placing', s);
 });
+
+test('said as people say it: a tiny bit, shrink that down, both at once, no go back', () => {
+  const { understand } = require('../src/main/placing/phrases'), more = require('../src/main/placing/more');
+  assert.equal(understand('shrink that down')?.size, -1);
+  assert.equal(understand('shrink that down')?.name, '');
+  assert.equal(understand('shrink the sidebar down')?.name, 'the sidebar');
+  assert.ok(more.steps('no go back to how it was before', { just: true })?.[0].back);
+  assert.equal(more.steps('can I see both of them at the same time')?.[0].tidy, 'them');
+  assert.ok(more.steps('nudge that a tiny bit to the right'));
+  assert.equal(more.steps('can I see the match tonight'), null);
+});

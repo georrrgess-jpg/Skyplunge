@@ -264,3 +264,13 @@ test('asked in passing, as people do: by the time alone, with a tag at the end, 
   for (const s of ['what were you doing for me yesterday', 'what have you got done today']) assert.ok(lately(s, NOW), s);
   for (const s of ['forget about the laptop charger', 'I don’t need this window anymore', 'never mind', 'what happened yesterday in the news', 'pick up the phone', 'remember that Dana is my manager', 'you never call me', 'do that again']) assert.equal(got(s), null, s);
 });
+
+test('“you did X already, right?” asks, and a weekday says when', () => {
+  const { asked } = require('../src/main/recall/ask'), { lately } = require('../src/main/talk/lately');
+  assert.deepEqual([asked('you did my packing list already, right')].map((a) => a && [a.how, a.ask]), [['about', 'done']]);
+  const saturday = new Date(2026, 11, 26, 14).getTime(), got = lately('what did I have you do on Wednesday', saturday);
+  assert.equal(got?.name, 'On Wednesday');
+  assert.equal(new Date(got.from).getDate(), 23);
+  assert.equal(new Date(lately('what did you do on Saturday', saturday).from).getDate(), 19, 'a day of that name that is over');
+  assert.equal(lately('what do you do on Wednesday', saturday), null);
+});

@@ -27,7 +27,7 @@ const RULES = [
   [`(?:put|move|bring|take|send|set|get) (.+?) back(?: again)? (?:(?:to )?(?:where|how) (?:it|they|that) (?:was|were)|(?:to|in|into) (?:its|their|the) (?:old|previous|original|last|former) (?:place|spot|position|size))(?: (?:before|again))?`, (m) => ({ said: m[1], back: true })],
   ['(?:put|move) (.+?) back(?: again)?', (m) => ({ said: m[1], back: true })],
   ['(?:make|get) (.+?) (?:the size (?:it was|that it was)|as (?:big|large|small) as it was|its (?:old|original|previous) size)(?: (?:before|again))?', (m) => ({ said: m[1], back: true })],
-  ['(?:go )?back (?:to )?(?:where|how) it was(?: before)?|(?:undo|reverse|revert) (?:that|it|the (?:move|resize|last (?:move|change)))|no,? put it back', () => ({ said: '', back: true, now: true })],
+  ['(?:no,? )?(?:(?:can you )?(?:go|change it|put it) )?back (?:to )?(?:where|how) it was(?: before)?|(?:undo|reverse|revert) (?:that|it|the (?:move|resize|last (?:move|change)))|no,? put it back', () => ({ said: '', back: true, now: true })],
   // in numbers
   ['(?:make|get|scale|resize|enlarge|shrink|reduce|increase|decrease|set|turn) (.+?) (?:(up|down) )?(?:(to|by|at) )?(\\d{1,3}) ?(?:%|percent|per cent)(?: (bigger|larger|smaller|of (?:the |my )?(?:screen|monitor|display)(?:\'s width)?|of (?:its|the) (?:usual |normal |current )?(?:size|original)|(?:the )?size))?', (m, t) => {
     const p = Number(m[4]) / 100;
@@ -55,7 +55,7 @@ const RULES = [
   ['(?:make|get|shrink|scale) (.+?) (?:down )?(?:as (?:small|little|tiny) as (?:possible|you can|it (?:gets|goes)|it can (?:be|get|go))|the smallest(?: size)?(?: possible| it can be)?)', (m) => ({ said: m[1], k: 0.05 })],
   // by another thing
   [`${PUT} (.+?) (?:right |just |directly |over )?(?:(next to|beside|besides|alongside)|(?:to |on )?(?:the )?(left|right)(?: side)? of|(above|over(?! (?:to|there|here|by)\\b))|(below|under|underneath|beneath)) (.+)`, (m, _t, names) => (SCREEN.test(m[6]) || monitorIn(m[6], names) || /^(?:screen|monitor|display|desktop) \w+$/.test(m[6]) ? null : { said: m[1], by: m[6], side: m[2] ? '' : m[3] || (m[4] ? 'above' : 'below') })],
-  [`(?:move|get|put|push|take|keep|bring|pull) (.+?) (?:(?:further |far |well )?away (?:from)|off(?: of)?|clear of|out of the way of) (.+)`, (m) => (/^(?:it|that|this|them) /i.test(m[1]) ? null : { said: m[1], clear: m[2] })],
+  [`(?:move|get|put|push|take|keep|bring|pull) (.+?) (?:(?:further |far |well )?away (?:from)|off(?: of)?|clear of|out of the way of) (.+)`, (m) => (/^(?:it|that|this|them) (?!(?:big |3-?d )?(?:hologram|model|explanation|diagram|drawing|picture|board|widget|card|timer|thing)$)/i.test(m[1]) ? null : { said: m[1], clear: m[2] })],
   ['(?:move|get|put|push|take|keep|bring) (.+?) (?:out of (?:the|my) way|to the side(?: a bit)?|aside)', (m) => ({ said: m[1], clear: '' })],
   ["(.+?)(?: is| are|'s|'re) (?:still |now |always )?(?:covering|blocking|hiding|obscuring|overlapping|in front of|on top of|in the way of)(?: up)? (?!each other)(.+?)(?: now| again)?", (m) => ({ said: m[1], clear: m[2] })],
   ["(.+?)(?: is| are|'s|'re) (?:still |now |always )?in (?:the|my) way(?: again)?", (m) => ({ said: m[1], clear: '' })],
@@ -70,6 +70,7 @@ const RULES = [
   ['(?:swap|switch|exchange) (.+?) (?:and|with|for) (.+?)(?: around| over)?', (m) => ({ said: m[1], swap: m[2] })],
   [`(?:tidy|arrange|organi[sz]e|line|lay|rearrange|straighten|space|spread|clean|sort) (?:(?:up|out) )?(everything|it all|them(?: all)?|all of (?:them|it|that)|(?:all )?your (?:things|stuff)|(?:the|your|my) .+? and (?:the |your |my )?.+?)(?: (?:up|out|neatly|nicely|properly|${EACH}|on (?:the|my) screen|so (?:that )?i can see (?:them|it|everything|both)(?: all)?))*`, (m) => ({ said: '', tidy: m[1] })],
   [`(?:put|place|show|have|set|show me) (them|everything|both(?: of them)?|them (?:both|all)|.+? and .+?) ${EACH}`, (m) => ({ said: '', tidy: m[1] })],
+  ['(?:(?:can|could) i |let me |i (?:want|need) to |i wanna |show me |so i can )?(?:see |have |show )?(?:both(?: of (?:them|those|these))?|them both|them all|everything|all of (?:them|it)|the two(?: of them)?) (?:at once|at the same time|together|on (?:the|my|one) screen(?: at once| together)?)', () => ({ said: '', tidy: 'them' })],
   // before the others
   ['(?:bring|put|move|pull|get) (.+?) (?:(?:to|in|into) (?:the )?(?:front|foreground)(?: of (?:everything|all|the others?))?|forwards?|on top(?: of everything)?)', (m) => ({ said: m[1], front: true })],
 ];

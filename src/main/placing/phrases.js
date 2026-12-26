@@ -97,7 +97,7 @@ function wish(clause, names) {
   m = /^(increase|decrease|reduce|double) (?:the size of (.+)|(.+?)(?:'s)? size)$/i.exec(s);
   if (m) return { said: m[2] || m[3], size: { increase: 1, double: 2 }[m[1].toLowerCase()] || -1 };
   // "Down a little", "a bit to the left": from where it is, and not to the edge.
-  m = /^(?:move|nudge|shift|slide|push|drag|scoot|scoo?ch|shove|bump|shuffle|pull|bring|put) (.+?) (?:over )?(?:(?:just )?(?:slightly|(?:a |just a )?(?:little|bit|tad|touch|smidge)(?: bit)?(?: (?:more|further))?) (?:to(?:wards?)? the |over to the )?(left|right|up|down|higher|lower|upwards?|downwards?)|(?:over |further )?(?:to(?:wards?)? the )?(left|right|up|down|higher|lower)(?: just)? (?:slightly|(?:a )?(?:little|bit|tad|touch|smidge)(?: bit)?(?: more)?))$/i.exec(s);
+  m = /^(?:move|nudge|shift|slide|push|drag|scoot|scoo?ch|shove|bump|shuffle|pull|bring|put) (.+?) (?:over )?(?:(?:just )?(?:slightly|(?:a |just a )?(?:(?:tiny |wee |small |teeny |little )?(?:little|bit|tad|touch|smidge|hair|tiny))(?: bit)?(?: (?:more|further|over))?) (?:to(?:wards?)? the |over to the )?(left|right|up|down|higher|lower|upwards?|downwards?)|(?:over |further )?(?:to(?:wards?)? the )?(left|right|up|down|higher|lower)(?: just)? (?:slightly|(?:a )?(?:little|bit|tad|touch|smidge)(?: bit)?(?: more)?))$/i.exec(s);
   if (m) {
     const way = (m[2] || m[3]).toLowerCase(), by = { left: [-1, 0], right: [1, 0], up: [0, -1], higher: [0, -1], down: [0, 1], lower: [0, 1] }[way.replace(/wards?$/, '')];
     return { said: m[1], to: { v: '', h: '', on: null, by } };
@@ -110,8 +110,8 @@ function wish(clause, names) {
       if (size !== undefined) return { said: words.slice(0, i).join(' ').replace(/ (?:to be|be|look)$/i, ''), size: typeof size === 'number' ? size * strong(words.slice(i).join(' ')) : size };
     }
   }
-  m = /^(enlarge|grow|blow up|scale up|increase the size of|zoom in on|shrink|scale down|reduce(?: the size of)?|decrease the size of) (.+)$/i.exec(s) || ((m = /^(blow|scale) (.+?) (up|down)$/i.exec(s)) && [m[0], `${m[1]} ${m[3]}`, m[2]]);
-  if (m) return { said: m[2].replace(new RegExp(` ${MUCH}$`, 'i'), ''), size: /^(?:shrink|scale down|reduce|decrease)/i.test(m[1]) ? -1 : 1 };
+  m = /^(enlarge|grow|blow up|scale up|increase the size of|zoom in on|shrink|scale down|reduce(?: the size of)?|decrease the size of) (.+)$/i.exec(s) || ((m = /^(blow|scale|size|shrink) (.+?) (up|down)(?: a (?:bit|little))?$/i.exec(s)) && [m[0], `${m[1]} ${m[3]}`, m[2]]);
+  if (m) return { said: m[2].replace(new RegExp(` ${MUCH}$`, 'i'), '').replace(/^(it|that|this|them|the \S+) down$/i, '$1'), size: /^(?:shrink|scale down|size down|reduce|decrease)/i.test(m[1]) ? -1 : 1 };
   m = /^(.+?)(?: is| are|'s|'re| looks?) (?:(?:a (?:bit|little)|way|much|far) )?too (small|tiny|little|big|large|huge)(?: to (?:see|read))?$/i.exec(s);
   if (m) return { said: m[1], size: /^(?:s|t|l(?!a))/i.test(m[2]) ? 1 : -1 };
   const size = sizeIn(s);

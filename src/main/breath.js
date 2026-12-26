@@ -35,6 +35,7 @@ function restAfter(text) {
   const t = plain(text), stop = /\.\s*$/.test(t) && !/\.\.\.\s*$/.test(t);
   if (!t || /[?!]\s*$/.test(t)) return 0;
   const s = t.replace(/[\s,.…:;–-]+$/, '').replace(/\s+/g, ' ');
+  const asked = s.replace(/^(?:(?:wait|so|um+|uh+|yo|hey|ok(?:ay)?|and|but|oh|well|no)[\s,]+)+(?=\S)/i, ''); // "wait, which website are you on"
   if (/^open \p{L}+ if i$/iu.test(s)) return 0; // that is how Spotify is written down
   if (LEADS.test(s) || BEGUN.test(s) || SUMS.test(s) || HALF.test(s) || (LACKS.test(s) && !/^(?:if|as|when|whenever) (?:i|you|we|they) \w+ to$/i.test(s))) return SURE_MS;
   if (NEVER.test(s) && !(TAIL.test(s) && (ASKS.test(s) || CLAUSE.test(s)))) return SURE_MS;
@@ -42,7 +43,7 @@ function restAfter(text) {
   if (TOLD.test(s) && !NOT_OPEN.test(s)) return SURE_MS;
   if (COUNTS.test(s)) return LIKELY_MS;
   // A full stop was put there because it sounded like the end.
-  return !stop && LOOSE_END.test(s) && !NOT_OPEN.test(s) && !(ASKS.test(s) || CLAUSE.test(s)) ? LIKELY_MS : 0;
+  return !stop && LOOSE_END.test(s) && !NOT_OPEN.test(s) && !(ASKS.test(asked) || CLAUSE.test(asked)) ? LIKELY_MS : 0;
 }
 
 /** "Hmm", "um, let me think", "hold on, let me check": said while thinking. Nobody has to answer. */

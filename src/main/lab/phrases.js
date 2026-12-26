@@ -13,7 +13,7 @@ const THEIRS = /\b(?:my|files?|folders?|desktop|windows|settings?|options?|menus
 function opening(text) {
   const s = trim(text).replace(/^(?:open|show me|go to|show) (?=(?:the )?discover\b)/, 'open ');
   if (/^open (?:the )?discover(?: page| tab)?$|^discover$|^(?:show me|open) (?:the )?map of ideas$/.test(s)) return { act: 'page' };
-  if (/^what (?:is there|is|can i (?:do|see|explore|try|learn|find)|do you have|have you got|things are there)(?: to (?:do|see|explore|try))? (?:in|on|with|under) (?:the )?discover(?: page| tab)?$|^whats (?:in|on) (?:the )?discover(?: page| tab)?$/.test(s)) return { act: 'page' };
+  if (/^what (?:is there|is|can i (?:do|see|explore|try|learn|find)|do you have|have you got|(?:things|topics|pictures) (?:are|do you have)(?: there)?)(?: to (?:do|see|explore|try))? (?:in|on|with|under) (?:the )?discover(?: page| tab)?$|^whats (?:in|on) (?:the )?discover(?: page| tab)?$/.test(s)) return { act: 'page' };
   let m = /^open (.+) in discover$/.exec(s) || /^discover (?!weekly\b)(.+)$/.exec(s);
   if (m) return { act: 'open', topic: core(m[1]), sure: true };
   m = /^(?:show me|explain(?: to me)?|teach me) (.+?) (?:with )?(?:something|a thing|a model|one) (?:that )?i can (?:play|mess|tinker|experiment|fiddle|interact)(?: around)?(?: with)?$/.exec(s)
