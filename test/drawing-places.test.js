@@ -152,3 +152,18 @@ test('a page that is saved carries no lines that only people who read the projec
   assert.doesNotMatch(code, /^\s*(?:\/\/|\/\*\*)/m);
   assert.ok(page.length < 140000, String(page.length));
 });
+
+test('at night a plain ground is dark itself and its things keep their colours; only a landscape has a veil', () => {
+  const veil = (title, text, dark) => { const [f] = told(title, text).frame(0, { dark }).scene.items.filter((it) => it.id === 'figure'); return f.els.at(-1).els.at(-1); };
+  for (const [title, text, name] of TOPICS) {
+    const last = veil(title, text, true), land = ['internet', 'photosynthesis', 'solarhome', 'hurricane'].includes(name);
+    if (groundOf(name)) assert.equal(last.fill === '#0b0e2c' && last.o > 0.2, land, name);
+    assert.notEqual(veil(title, text, false).fill, '#0b0e2c', `${name} by day`);
+  }
+  for (const name of ['circulation', 'protein', 'immune', 'microwave', 'lock', 'chessboard', 'gps']) {
+    const s = new Scene(makeTheme({ dark: true, world: 'neutral' }), 'n'), [ground] = figure(s, name).els;
+    const fill = Object.entries(s.fills).find(([id]) => String(ground.fill).includes(`${id})`) || ground.fill === id), found = JSON.stringify(fill).match(/#[0-9a-f]{6}(?=")/i);
+    assert.ok(found, name);
+    assert.ok(parseInt(found[0].slice(1, 3), 16) < 90, `${name}: ${found[0]}`);
+  }
+});
