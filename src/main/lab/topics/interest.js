@@ -13,7 +13,7 @@ module.exports = {
   out: {
     total: { name: 'All of it', unit: '', digits: 0 }, paid: { name: 'Paid in', unit: '', digits: 0 }, grown: { name: 'Interest', unit: '', digits: 0 }, simple: { name: 'Without interest on interest', short: 'Simple interest', unit: '', digits: 0 }, worth: { name: 'Worth in today’s money', short: 'Today’s money', unit: '', digits: 0 }, share: { name: 'Share that is interest', unit: '%', digits: 0 }, twice: { name: 'It doubles in', unit: 'years', digits: 1 }, end: { name: 'After 50 years', unit: '', digits: 0 },
   },
-  time: { span: 50, unit: 'years', name: 'Years', rate: 5, digits: 0, start: 30 },
+  time: { span: 50, unit: 'years', name: 'Years', rate: 5, digits: 0, start: 20 },
   layers: [{ id: 'real', name: 'In today’s money', words: 'real value, todays money, worth' }],
   places: [
     { id: 'years', name: 'Year by year', frame: [800, 450, 1600, 900], parts: [

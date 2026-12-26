@@ -3,8 +3,8 @@ import { alpha, clamp, lerp, mix, tone } from '../paint.js';
 import { lattice } from '../scenery.js';
 
 export function sim(v) {
-  const on = v.shut ? 1 : 0, whole = v.way ? 1 / (1 / v.ohm1 + 1 / v.ohm2) : v.ohm1 + v.ohm2, amp = (on * v.volt) / whole, ampA = v.way ? (on * v.volt) / v.ohm1 : amp, ampB = v.way ? (on * v.volt) / v.ohm2 : amp, uA = ampA * v.ohm1, uB = ampB * v.ohm2;
-  return { at: () => ({ v, on, uA, uB, out: { amp, ampA, ampB, wA: ampA ** 2 * v.ohm1, wB: ampB ** 2 * v.ohm2, whole, life: amp > 0.001 ? Math.min(999, 2.5 / amp) : 999, power: amp * v.volt } }) };
+  const on = v.shut ? 1 : 0, whole = v.way ? 1 / (1 / v.ohm1 + 1 / v.ohm2) : v.ohm1 + v.ohm2, amp = (on * v.volt) / whole, ampa = v.way ? (on * v.volt) / v.ohm1 : amp, ampb = v.way ? (on * v.volt) / v.ohm2 : amp, uA = ampa * v.ohm1, uB = ampb * v.ohm2;
+  return { at: () => ({ v, on, uA, uB, out: { amp, ampa, ampb, wa: ampa ** 2 * v.ohm1, wb: ampb ** 2 * v.ohm2, whole, life: amp > 0.001 ? Math.min(999, 2.5 / amp) : 999, power: amp * v.volt } }) };
 }
 export const lives = true;
 export const cover = { v: { way: 1, ohm2: 24 }, frame: { x: 800, y: 450, w: 1500 } };
@@ -37,7 +37,7 @@ function loop(k, m, s) {
   const mid = hi - (m.on ? m.uA * H * (s.show.high ? 1 : 0) : 0), open = m.on ? 0 : hi, ways = [];
   const up = seg(210, 0, 210, 0.94, 0, hi, 14), back = (x) => [...seg(x, 0.94, x, 0, open, open), ...seg(x, 0, 700, 0, open, open)], gap = seg(700, 0, 540, 0, open, 0, 6), end = seg(540, 0, 210, 0, 0, 0);
   if (!par) ways.push({ i: m.out.amp, pts: [...up, ...seg(210, 0.94, 490, 0.94, hi, hi), ...seg(490, 0.94, 630, 0.94, hi, m.on ? mid : hi, 14), ...seg(630, 0.94, 880, 0.94, m.on ? mid : hi, m.on ? mid : hi), ...seg(880, 0.94, 1020, 0.94, m.on ? mid : hi, open, 14), ...seg(1020, 0.94, 1130, 0.94, open, open), ...back(1130), ...gap, ...end] });
-  else for (const z of [0.94, 0.42]) ways.push({ i: z > 0.5 ? m.out.ampA : m.out.ampB, z, pts: [...seg(210, 0, 210, 0.42, 0, z > 0.5 ? hi * 0.45 : hi * 0.45, 6), ...(z > 0.5 ? seg(210, 0.42, 210, 0.94, hi * 0.45, hi, 8) : seg(210, 0.42, 210, 0.94, hi * 0.45, hi, 8)), ...seg(210, 0.94, 480, 0.94, hi, hi, 6), ...(z > 0.5 ? [] : seg(480, 0.94, 480, 0.42, hi, hi, 6)), ...seg(480, z, 675, z, hi, hi, 6), ...seg(675, z, 815, z, hi, open, 14), ...seg(815, z, 1130, z, open, open, 8), ...seg(1130, z, 1130, 0, open, open, 6), ...seg(1130, 0, 700, 0, open, open), ...gap, ...end] });
+  else for (const z of [0.94, 0.42]) ways.push({ i: z > 0.5 ? m.out.ampa : m.out.ampb, z, pts: [...seg(210, 0, 210, 0.42, 0, z > 0.5 ? hi * 0.45 : hi * 0.45, 6), ...(z > 0.5 ? seg(210, 0.42, 210, 0.94, hi * 0.45, hi, 8) : seg(210, 0.42, 210, 0.94, hi * 0.45, hi, 8)), ...seg(210, 0.94, 480, 0.94, hi, hi, 6), ...(z > 0.5 ? [] : seg(480, 0.94, 480, 0.42, hi, hi, 6)), ...seg(480, z, 675, z, hi, hi, 6), ...seg(675, z, 815, z, hi, open, 14), ...seg(815, z, 1130, z, open, open, 8), ...seg(1130, z, 1130, 0, open, open, 6), ...seg(1130, 0, 700, 0, open, open), ...gap, ...end] });
   // Curtains from the wire down to the board show the height
   const top = Math.max(1, m.v.volt * H), tint = (h) => mix(c.blue, c.coral, clamp(h / Math.max(60, top)));
   if (s.show.high && U) for (const w of ways) for (let i = 1; i < w.pts.length; i++) { const a = w.pts[i - 1], b = w.pts[i]; if (a[2] + b[2] < 2) continue; k.way([P(...a), P(...b), P(b[0], b[1]), P(a[0], a[1])], true).fill(alpha(tint((a[2] + b[2]) / 2), 0.13)); }
@@ -45,11 +45,11 @@ function loop(k, m, s) {
   const under = (p) => (s.show.high && U > 30 ? k.way([P(p[0], p[1]), P(...p)]).line(alpha(c.ink, 0.2), -1.4) : null);
   const hA = m.on ? (hi + (par ? 0 : mid)) / 2 : hi, hB = m.on ? (par ? hi / 2 : mid / 2) : hi, A = par ? [745, 0.94, m.on ? hi / 2 : hi] : [560, 0.94, hA], B = par ? [745, 0.42, hB] : [950, 0.94, hB];
   under(A); under(B);
-  lamp(k, ...P(A[0], A[1], A[2]), m.out.wA, 'A');
+  lamp(k, ...P(A[0], A[1], A[2]), m.out.wa, 'A');
   // Charge on its way: more of it and faster with more current
   const fly = () => { for (const w of ways) { const pts = w.pts.map((p) => P(...p)), n = 26; k.run(pts, n, s.calm ? 0.02 : s.clock * clamp(w.i / 2.4, 0, 0.6) * 0.32, (x, y) => { k.ball(x, y - 2, 8, c.gold, { edge: 0.4 }); }); } };
   if (!par) fly();
-  lamp(k, ...P(B[0], B[1], B[2]), m.out.wB, 'B');
+  lamp(k, ...P(B[0], B[1], B[2]), m.out.wb, 'B');
   if (par) fly();
   // Battery, standing at the lift; and the switch
   const [bx, by] = P(210, 0.47, 0);
@@ -62,7 +62,7 @@ function loop(k, m, s) {
 
 }
 function thread(k, m, s) {
-  const { c } = k, v = k.view, w = m.out.wA, heat = clamp(Math.sqrt(w / 6)), col = mix(mix(c.steel, c.iron, 0.3), mix('#ff6a1e', '#ffe9b0', clamp(heat * 1.3 - 0.3)), clamp(heat * 1.6)), a = 116, drift = s.calm ? 0 : s.clock * clamp(m.out.ampA / 1.2) * 190;
+  const { c } = k, v = k.view, w = m.out.wa, heat = clamp(Math.sqrt(w / 6)), col = mix(mix(c.steel, c.iron, 0.3), mix('#ff6a1e', '#ffe9b0', clamp(heat * 1.3 - 0.3)), clamp(heat * 1.6)), a = 116, drift = s.calm ? 0 : s.clock * clamp(m.out.ampa / 1.2) * 190;
   k.ground(mix(k.dark ? '#120f16' : '#f6eee6', '#ff8a3a', 0.4 * heat));
   k.bright(() => k.glow(800, 450, 1000, c.fire, 0.4 * heat));
   lattice(k, { a, r: 45, col, clock: s.calm ? 0 : s.clock, jump: 1.5 + 15 * heat, x0: v.x0 - 60, y0: v.y0 - 60, x1: v.x1 + 60, y1: v.y1 + 60 });
@@ -70,8 +70,8 @@ function thread(k, m, s) {
     const r = (n) => { const q = Math.sin(n * 91.7 + 3.1) * 9341.7; return q - Math.floor(q); }, wide = v.x1 - v.x0 + 200, x = v.x0 - 100 + ((((r(i) * wide + drift) % wide) + wide) % wide), y = v.y0 + r(i + 80) * (v.y1 - v.y0), zx = Math.sin(s.clock * (5 + r(i + 4) * 4) + i * 3) * 40, zy = Math.cos(s.clock * (4 + r(i + 5) * 5) + i * 7) * 36;
     k.way([[x + zx * 0.4, y + zy * 0.4], [x + zx, y + zy]]).line(alpha(c.blue, 0.4), 6); k.ball(x + zx, y + zy, 11, c.blue);
   }
-  if (m.out.ampA > 0.005) k.arrow(560, 70, 480 * clamp(0.3 + m.out.ampA), 0, c.gold, { w: 7 });
-  k.text(m.out.ampA > 0.005 ? 'they all drift this way' : 'without a push they dart about and get nowhere', 800, 116, { s: 14.5, w: 650 });
+  if (m.out.ampa > 0.005) k.arrow(560, 70, 480 * clamp(0.3 + m.out.ampa), 0, c.gold, { w: 7 });
+  k.text(m.out.ampa > 0.005 ? 'they all drift this way' : 'without a push they dart about and get nowhere', 800, 116, { s: 14.5, w: 650 });
   if (heat > 0.05) k.bright(() => { for (let i = 0; i < 12; i++) { const q = (s.clock * 0.5 + i / 12) % 1, an = i * 2.4, x = 800 + Math.cos(an) * q * 900, y = 450 + Math.sin(an) * q * 520; k.way(Array.from({ length: 18 }, (_, j) => [x + Math.cos(an) * j * 6 - Math.sin(an) * Math.sin(j * 1.1) * 8, y + Math.sin(an) * j * 6 + Math.cos(an) * Math.sin(j * 1.1) * 8])).line(alpha('#ffd98a', heat * Math.sin(q * Math.PI)), 4); } });
 }
 export const places = { loop, thread };

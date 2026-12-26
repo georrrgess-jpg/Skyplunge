@@ -29,7 +29,7 @@ const has = (s, w) => ` ${s} `.includes(` ${w} `);
 const best = (list, s, words) => list.flatMap((x) => words(x).filter((w) => w && has(s, w)).map((w) => ({ x, n: w.length }))).sort((a, b) => b.n - a.n)[0]?.x || null;
 const small = new Set(['the', 'a', 'an', 'of', 'and', 'in', 'on', 'one', 'it', 'is', 'to', 'with']);
 /** A handle that is named. */
-const handle = (topic, s) => best(topic.vars, s, (v) => [plain(v.name), v.id, ...wordy(v.words)]);
+const handle = (topic, s) => best(topic.vars, s, (v) => [plain(v.name), ...wordy(v.words)]);
 const parts = (topic) => topic.places.flatMap((p) => (p.parts || []).map((x) => ({ place: p, part: x })));
 /** A part or place that is named: that of the place one is in first. */
 function partOf(topic, s, here) {
@@ -43,6 +43,10 @@ function stepOf(x, now, how, times = 1) {
   const to = x.log ? now * (how > 0 ? 1.6 ** times : 1.6 ** -times) : now + how * d * times;
   return Math.max(x.min, Math.min(x.max, Math.round((to - x.min) / x.step) * x.step + x.min));
 }
+/** "steep" of "steeper", "heavy" of "heavier". */
+const baseOf = (w) => { const s = plain(w); return !/er$/.test(s) || s.includes(' ') ? [] : /ier$/.test(s) ? [s.replace(/ier$/, 'y')] : [s.slice(0, -2), s.slice(0, -1)]; };
+const least0 = (x) => (x.min <= 0 ? { act: 'set', id: x.id, to: 0 } : { act: 'set', id: x.id, to: x.min, least: true });
+const FILL = new Set('make making it its this that the a an bit little lot much far way even more less very get let be have as possible try turn put set go push bring keep still again now then and or all up down to so too slightly somewhat what if i we you would were was is there everything thing things them they one touch'.split(' '));
 const many = (s) => (/\b(?:a bit|a little|slightly|a touch|somewhat)\b/.test(s) ? 0.5 : /\b(?:much|a lot|way|far|really|lots)\b/.test(s) ? 2.2 : 1);
 
 /**
@@ -84,7 +88,9 @@ function within(text, topic, now = {}) {
   // Handles
   const what = s.replace(/^what if (?:there (?:were|was|is|are) |i |we |you |it (?:were|was|is) |the |its )?/, '');
   const none = /^(?:no|without(?: any)?|take away(?: all)?(?: the)?|remove(?: all)?(?: the)?|zero|get rid of(?: the)?|(?:turn|switch) off(?: the)?) (.+)$/.exec(what) || /^(.+?) (?:is |were |was |to )?(?:gone|zero|off|nothing)$/.exec(what);
-  if (none) { const x = handle(topic, none[1]); if (x && 'on' in x) return { act: 'set', id: x.id, to: 0 }; if (x && !x.options) return x.zero !== undefined || x.min === 0 ? { act: 'set', id: x.id, to: x.zero ?? 0 } : { act: 'set', id: x.id, to: x.min, least: true }; }
+  if (none) { const x = handle(topic, none[1]); if (x && 'on' in x) return { act: 'set', id: x.id, to: 0 }; if (x && !x.options) return least0(x); }
+  const nil = topic.vars.find((q) => typeof q.zero === 'string' && wordy(q.zero).some((w) => has(what, w)));
+  if (nil) return least0(nil);
   const x = handle(topic, s);
   const number = /(-?\d+(?:[.,]\d+)?)(?: ?(k|thousand|million))?/.exec(String(text).replace(/(\d),(?=\d{3}\b)/g, '$1')), said = number ? Number(number[1].replace(',', '.')) * ({ k: 1e3, thousand: 1e3, million: 1e6 }[number[2]] || 1) : Object.entries(NUMBER).sort((a, b) => b[0].length - a[0].length).find(([w]) => new RegExp(`\\b(?:to|at|is|by) ${w}\\b`).test(s))?.[1];
   if (said !== undefined && /\b(?:set|make|put|turn|change|give|move|slide|take|what if|at|to|try)\b/.test(s)) {
@@ -95,9 +101,14 @@ function within(text, topic, now = {}) {
   if (x && 'on' in x) { const on = /\b(?:on|close|closed|shut|enable|start|with)\b/.test(s), off = /\b(?:off|open|disable|without|stop)\b/.test(s); if (on !== off) return { act: 'set', id: x.id, to: Number(on) }; }
   const verb = /\b(?:make|turn|set|give|add|raise|lower|increase|decrease|reduce|more|less|higher|up|down|double|halve|what if|as|all the way|most|fewer|even|bit|much|drop|boost|put)\b/, line = topic.vars.filter((q) => !q.options && !('on' in q));
   const stem = (w) => plain(w), up = line.find((q) => q.more && has(s, stem(q.more))), down = line.find((q) => q.less && has(s, stem(q.less))), most = /\b(?:as (?:much|high|far|\w+) as (?:possible|it goes|you can)|all the way up|to the (?:max|maximum|top)|maximum)\b/.test(s), least = /\b(?:as (?:little|low|few) as possible|all the way down|to the (?:min|minimum|bottom)|minimum)\b/.test(s);
+  const lessOf = line.find((q) => baseOf(q.more).some((w) => has(s, `less ${w}`) || has(s, `not so ${w}`) || has(s, `not as ${w}`) || has(s, `too ${w}`))), moreOf = line.find((q) => baseOf(q.more).some((w) => has(s, `more ${w}`) || has(s, `not ${w} enough`) || has(s, `as ${w}`)));
   const go = (q, how) => ({ act: 'set', id: q.id, to: most ? (how > 0 ? q.max : q.min) : least ? q.min : stepOf(q, v[q.id] ?? q.start, how, many(s)), how });
-  if (up && !(x && x !== up && /\bmore\b/.test(s)) && s.split(' ').length < 9) return go(up, 1);
-  if (down && s.split(' ').length < 9) return go(down, -1);
+  // "open" is what leaves do, but "open Chrome" is not: beside the word itself there may only be small ones and the handle
+  const alone = (q) => { const mine = new Set(plain([q.name, q.id, q.words, q.more, q.less, ...baseOf(q.more), ...baseOf(q.less)].join(' ')).split(' ')); return s.split(' ').every((w) => FILL.has(w) || mine.has(w)); };
+  if (lessOf) return go(lessOf, -1);
+  if (moreOf) return go(moreOf, 1);
+  if (up && !(x && x !== up && /\bmore\b/.test(s)) && alone(up)) return go(up, 1);
+  if (down && alone(down)) return go(down, -1);
   if (x && !x.options && !('on' in x)) {
     if (most) return { act: 'set', id: x.id, to: x.max };
     if (least) return { act: 'set', id: x.id, to: x.min };
