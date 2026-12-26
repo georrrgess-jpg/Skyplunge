@@ -147,7 +147,7 @@ class PretendPaint {
     if (this.stop?.(this.seen.lines)) return;
     if (points[0].x < s.x || points[0].y < s.y || points[0].x >= s.x + s.w || points[0].y >= s.y + s.h) return void (this.seen.beside = (this.seen.beside || 0) + 1);
     let p = points.map((q) => ({ x: (q.x - s.x + this.offset[0]) / this.k, y: (q.y - s.y + this.offset[1]) / this.k }));
-    if (this.cuts && (pace.step ?? 14) > 20 && p.length > 3) p = p.filter((_, i) => i === 0 || i === p.length - 1 || i % 3 === 0);
+    if (this.cuts && (pace.step ?? 14) > 20 && p.length > 3) p = p.filter((_, i) => i < 2 || i === p.length - 1 || i % 3 === 0);
     if (this.tool === 'fill') return this.touch(p[0].x, p[0].y);
     this.keep();
     if (this.tool === 'airbrush') return;

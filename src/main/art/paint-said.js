@@ -44,7 +44,7 @@ function forPaint(text, { front = false, given = false } = {}) {
     if (!named && !(given || !/^copy/i.test(t))) return null;
     return { ref: { way: 'hand', source: { kind: 'pointed' }, medium: 'paint', paint: true, clear: true }, ...how };
   }
-  const ref = fromReference(t);
+  const ref = fromReference(named ? `${t} in paint` : t);
   if (ref?.way === 'hand') return { ref: { ...ref, paint: true }, ...how };
   if (ref) return null;
   const wish = newPicture(t);

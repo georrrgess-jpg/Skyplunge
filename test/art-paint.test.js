@@ -42,7 +42,8 @@ test('a Paint that loses corners is drawn in more slowly', async (t) => {
   const b = await ready(t, { cuts: true }), paces = [];
   const stroke = b.input.stroke;
   b.input.stroke = (p, s, pace) => (paces.push(pace.step), stroke(p, s, pace));
-  assert.ok((await b.draw()).ok);
+  const r = await b.draw();
+  assert.ok(r.ok, r.text);
   assert.ok(paces.at(-1) <= 20, `step at the end: ${paces.at(-1)}`);
 });
 
@@ -84,9 +85,10 @@ test('“on this canvas” with something on it asks first', async (t) => {
   const b = await ready(t, { dirty: true }), old = Buffer.from(b.paint.sheet.data);
   const job = b.draw({ here: true });
   await b.asked(1);
-  b.talk.answer?.(false) ?? b.agent.answerApproval?.(false);
-  await job;
-  assert.deepEqual(Buffer.from(b.paint.sheet.data).equals(old) || b.paint.opened === 1, true);
+  assert.match(b.questions[0].question, /draw over it/);
+  b.agent.answer(false);
+  assert.equal((await job).refused, true);
+  assert.ok(Buffer.from(b.paint.sheet.data).equals(old), 'not a dot was changed');
 });
 
 test('a fill that would run out is not made, and a closed one is', async (t) => {
@@ -196,4 +198,26 @@ test('said in everyday words it works without the model', async (t) => {
     assert.equal(b.paint.opened, 1, text);
     assert.ok(b.paint.seen.lines > 20, `${text}: ${b.paint.seen.lines}`);
   }
+});
+
+test('a question in between is answered, and the drawing goes on to its end', async (t) => {
+  const b = await ready(t, {}, { there: true });
+  b.chats.push('Ottawa is the capital.');
+  let asked = 0;
+  b.paint.after = async (n) => { if (n === 40 && !asked++) b.talk.submit('what is the capital of Canada?'); if (n > 40 && n < 90) await new Promise((r) => setTimeout(r, 4)); };
+  await b.ask('copy this photo in Paint');
+  assert.equal(asked, 1);
+  assert.ok([...b.captions, ...b.spoken].some((x) => /Ottawa/.test(x)), 'answered');
+  assert.ok(distance(b.paint.picture, scene()) < 15, `finished: ${distance(b.paint.picture, scene()).toFixed(1)}`);
+});
+
+test('typing in his bar does not leave him waiting: he takes Paint to the front again', async (t) => {
+  const b = await ready(t, {}, { there: true });
+  b.input.programOf = (id) => ({ pid: id === 1 ? process.pid : 5 });
+  const area = b.input.area;
+  b.input.area = (id) => (id === 1 ? { x: 400, y: 0, w: 400, h: 60 } : area(id));
+  b.paint.after = async (n) => { if (n === 40) b.paint.behind = true; };
+  const r = await b.draw();
+  assert.ok(r.ok && !/unfinished/.test(r.note), r.note);
+  assert.ok(distance(b.paint.picture, scene()) < 15);
 });

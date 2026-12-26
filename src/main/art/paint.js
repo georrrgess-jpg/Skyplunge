@@ -56,7 +56,7 @@ const methods = {
       if (!app) continue;
       const paper = await app.paper();
       if (paper && paper.ink < CLEAN) return { app, paper };
-      if (here && paper && (await this.ask('There’s already something on that canvas. Shall I draw over it?'))) return { app, paper, over: true };
+      if (here && paper) return (await this.ask('There’s already something on that canvas. Shall I draw over it?')) ? { app, paper, over: true } : { refused: true };
     }
     const before = new Set(there.map((w) => String(w.id)));
     try {
@@ -93,9 +93,10 @@ const methods = {
       onBegin({ ...c, doing: ref ? 'Drawing it in Paint' : c.doing });
       const found = await this.paintWith(halt, { here, box });
       if (!found) return this.noPaint(c, ref);
+      if (found.refused) return { ok: false, refused: true, text: 'Okay, I won’t.' };
       const { app } = found, alone = !found.over;
       let { paper } = found;
-      input.hurry?.(!agent.running);
+      input.hurry?.(true);
       let hand = null;
       const tell = (text) => { if (agent.running) agent.emit('state', 'acting', text); else this.talk.setState?.('drawing', text); };
       try {

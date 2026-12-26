@@ -173,11 +173,17 @@ class Paper {
       return sum / some.length;
     };
     const here = cost(0, 0);
-    let best = { dx: 0, dy: 0, c: here };
-    const look = (cx, cy, far, step) => { for (let dy = cy - far; dy <= cy + far; dy += step) for (let dx = cx - far; dx <= cx + far; dx += step) { const c = cost(dx, dy) + Math.hypot(dx, dy) * 0.2; if (c < best.c) best = { dx, dy, c }; } };
+    // Coarsely all around, then dot by dot around the likeliest few: between lines that run side by side there are false bottoms.
+    const tried = new Map([['0,0', { dx: 0, dy: 0, c: here }]]);
+    const look = (cx, cy, far, step) => {
+      for (let dy = cy - far; dy <= cy + far; dy += step) for (let dx = cx - far; dx <= cx + far; dx += step) if (!tried.has(`${dx},${dy}`)) tried.set(`${dx},${dy}`, { dx, dy, c: cost(dx, dy) + Math.hypot(dx, dy) * 0.2 });
+    };
+    const ranked = () => [...tried.values()].sort((p, q) => p.c - q.c);
     look(0, 0, reach, 2);
-    look(best.dx, best.dy, 1, 1);
-    return { dx: best.dx, dy: best.dy, sure: best.c < here * 0.72 && here > 25, edges: edges.length, cost: best.c, here };
+    for (const one of ranked().slice(0, 5)) look(one.dx, one.dy, 1, 1);
+    for (let i = 0; i < 3; i++) look(ranked()[0].dx, ranked()[0].dy, 1, 1);
+    const [best] = ranked();
+    return { dx: best.dx, dy: best.dy, sure: best.c < here * 0.72 && here - best.c > 8, edges: edges.length, cost: best.c, here };
   }
 
   /**

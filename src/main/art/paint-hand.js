@@ -26,7 +26,8 @@ class PaintHand {
   constructor(deps) {
     Object.assign(this, { now: Date.now, tell() {}, say() {}, touchUp: null, pause: sleep, restMs: REST_MS, patienceMs: PATIENCE_MS }, deps);
     this.sheet = { ...this.box }; // where it was when the plan was made
-    this.map = { kx: 1, ky: 1, dx: 0, dy: 0 }; // from the plan to where the sheet really is
+    this.map = { kx: 1, ky: 1, dx: 0, dy: 0 }; // what he aims beside a place so that the line lands on it
+    this.moved = { x: 0, y: 0 }; // how far the window has been moved since
     this.waits = this.goOn = this.enough = this.more = false;
     this.told = this.away = 0;
     this.left = 0;
@@ -37,12 +38,13 @@ class PaintHand {
   /** What they say meanwhile. @returns whether it changed anything */
   steer(how) {
     if (how === 'wait') this.waits = true;
-    else if (how === 'on') Object.assign(this, { waits: false, goOn: true });
+    else if (how === 'on') this.waits = false;
     else if (how === 'faster') this.app.pace = Math.max(0, this.app.pace - 1), (this.limit = Math.max(this.now() - this.start - this.away + 8000, this.limit * 0.6));
     else if (how === 'slower') this.app.pace = Math.min(2, this.app.pace + 1), (this.limit *= 1.5);
     else if (how === 'enough') this.enough = true;
     else if (how === 'detail') (this.more = true), (this.limit *= 1.6);
     else return false;
+    if (how !== 'wait') this.goOn = true;
     this.show(true);
     return true;
   }
@@ -96,10 +98,10 @@ class PaintHand {
     for (;;) {
       if (this.signal?.aborted) throw new Aborted();
       if (this.now() - from > this.patienceMs) throw Object.assign(new Error('waited'), { waited: true });
-      const [id] = this.window.split(','), front = String(this.input.foreground()), still = this.input.userIdleFor() > (this.goOn ? 350 : this.restMs);
+      const [id] = this.window.split(','), at = this.input.foreground(), front = String(at), still = this.input.userIdleFor() > (this.goOn ? 350 : this.restMs);
       if (!this.input.area(this.app.id)) throw Object.assign(new Error('Paint was closed before the drawing was finished'), { closed: true });
       if (!this.waits && still) {
-        if (front !== id && this.goOn) {
+        if (front !== id && (this.goOn || this.asides(at))) {
           this.input.focusWindow(this.app.id);
           await this.pause(300);
         }
@@ -119,6 +121,13 @@ class PaintHand {
     this.show(true);
   }
 
+  /** They have asked or answered him something in his own bar: that keeps nobody from drawing on. */
+  asides(id) {
+    if (this.input.programOf?.(id)?.pid !== process.pid) return false;
+    const a = this.input.area(id);
+    return !a || a.h < 260;
+  }
+
   /** The window has been moved or made larger or smaller: the sheet goes with it. */
   async follow() {
     const now = this.key();
@@ -131,8 +140,8 @@ class PaintHand {
     }
     const b = this.input.area(this.app.id);
     if (Math.abs(b.w - w) > 2 || Math.abs(b.h - h) > 2) throw Object.assign(new Error('the Paint window has another size now, so I can’t find my place in it again'), { closed: true });
-    this.map.dx += b.x - x;
-    this.map.dy += b.y - y;
+    this.moved.x += b.x - x;
+    this.moved.y += b.y - y;
     this.shiftTools(b.x - x, b.y - y);
     this.window = this.key();
   }
@@ -145,14 +154,17 @@ class PaintHand {
   // ---------------------------------------------------------------- the sheet ---
   /** From the plan to the screen, and never off the sheet. */
   put({ x, y }) {
-    const { sheet: s, map: m } = this, u = m.dx + s.x + (x - s.x) * m.kx, v = m.dy + s.y + (y - s.y) * m.ky, a = this.app.input.area(this.app.id);
-    return { x: Math.round(Math.max(s.x + m.dx + 1, Math.min(s.x + m.dx + s.w - 2, a.x + a.w - 2, u))), y: Math.round(Math.max(s.y + m.dy + 1, Math.min(s.y + m.dy + s.h - 2, a.y + a.h - 2, v))) };
+    const { sheet: s, map: m, moved: o } = this, a = this.app.input.area(this.app.id), left = s.x + o.x, top = s.y + o.y;
+    return {
+      x: Math.round(Math.max(left + 1, Math.min(left + s.w - 2, a.x + a.w - 2, left + m.dx + (x - s.x) * m.kx))),
+      y: Math.round(Math.max(top + 1, Math.min(top + s.h - 2, a.y + a.h - 2, top + m.dy + (y - s.y) * m.ky))),
+    };
   }
   here(p) { return { x: p.x - this.sheet.x, y: p.y - this.sheet.y }; }
   async see() {
     await this.pause(130); // until the last line is on the screen
-    const { sheet: s, map: m } = this;
-    return this.look({ x: Math.round(s.x + m.dx), y: Math.round(s.y + m.dy), w: s.w, h: s.h });
+    const { sheet: s, moved: o } = this;
+    return this.look({ x: s.x + o.x, y: s.y + o.y, w: s.w, h: s.h });
   }
 
   // ------------------------------------------------------------------ drawing ---
