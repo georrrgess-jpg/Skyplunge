@@ -688,7 +688,7 @@ class Agent extends EventEmitter {
   }
 
   askApproval(question) {
-    question = legible(question); // names of files and mails are in it, which must not make it read as something else
+    question = [legible(question), this.beforeAsking?.(question)].filter(Boolean).join(' '); // names of files and mails are in it, which must not make it read as something else
     if (this.halted) return Promise.resolve({ yes: false, why: 'they pressed stop' });
     return new Promise((resolve) => {
       this.approval = { id: ++this.asked, resolve, question, at: Date.now() };

@@ -1040,6 +1040,7 @@ class Session extends EventEmitter {
     this.agent.offered = null;
     if (offer) {
       const a = classifyAnswer(text);
+      if (offer.next) this.agent.offers?.heard(offer, a);
       if (a === 'no') {
         if (/^(?:I heard|Did you mean)/.test(offer.question)) return this.say(text, { answer: 'Okay. What was it, then?' });
         this.agent.declined = (this.agent.declined || 0) + 1;
