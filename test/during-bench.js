@@ -7,7 +7,7 @@ const { whole, sleep } = require('./whole');
 
 const JOB = 'Write a letter to Ana about the trip in March and save it as Trip';
 /**
- * [what they say, what should become of it, the small model's reply when it needs one]
+ * [what they say, what should become of it, the reply to the small request when it takes one]
  *   beside: answered, and the job never notices   job: it reaches the job, which goes on with all that was asked
  *   other: a job of its own, in line or alongside   nothing: no reply, no change   pause, on, stop   new: this instead of the job
  */
