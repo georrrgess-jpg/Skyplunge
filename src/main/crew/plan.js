@@ -92,4 +92,4 @@ function kindOf(text) {
   return 'pc';
 }
 
-module.exports = { BRIEF, parse, simple, kindOf, MOST };
+module.exports = { BRIEF, parse, simple, kindOf, MOST, HERE, ONLINE, KNOWN };
