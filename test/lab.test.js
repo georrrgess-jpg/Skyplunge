@@ -387,6 +387,17 @@ test('the page: names, sizes, contrast and keys, dark and light, and nothing cut
   await p.focus('.lab-handles input[type=range]');
   for (let i = 0; i < 5; i++) await p.keyboard.press('ArrowRight');
   assert.notEqual(await p.textContent('.lab-handles output'), was);
+  // Come from an explanation, there is a way back to it; and what sounds can be heard, and stopped
+  const told = [];
+  b.ctx.parts.explain.back = (x) => (told.push(x.scene), true);
+  b.ctx.parts.lab.open({ id: 'chords', from: { kind: 'explain', scene: 3, title: 'Harmony' } });
+  await p.evaluate(() => window.tell('home:event', { page: 'lab', data: { act: { id: 'chords' } } }));
+  await p.click('button:has-text("Listen")');
+  await p.waitForTimeout(300);
+  await p.click('button:has-text("Stop")');
+  await p.click('button:has-text("Back to the explanation")');
+  await p.waitForTimeout(200);
+  assert.deepEqual(told, [3]);
   // Every topic opens and draws all of its places without an error
   for (const topic of TOPICS) {
     await p.evaluate((x) => window.tell('home:event', { page: 'lab', data: { act: { id: x } } }), topic.id);

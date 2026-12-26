@@ -36,6 +36,7 @@
 :root[data-motion='less'] .lab-making .spin { animation: none; }
 
 /* One picture */
+#page > div:has(.lab) { max-width: 1480px; } /* in a large window the picture is large, with the handles beside it */
 .lab { container-type: inline-size; }
 .lab-main { display: grid; gap: 14px; }
 .lab-view { display: flex; flex-direction: column; min-width: 0; }

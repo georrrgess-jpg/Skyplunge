@@ -70,7 +70,7 @@ export class Chart {
     let end = -99;
     for (const v of tx) { const words = brief(v), half = g.measureText(words).width / 2, x = Math.max(left + half - 4, Math.min(w - right - half + 4, X(v))); if (x - half < end + 6) continue; end = x + half; g.fillText(words, x, low + fs); }
     g.textAlign = 'right';
-    const foot = `${xs.name || ''}${xs.unit ? `${xs.name ? ', ' : ''}${xs.unit}` : ''}`;
+    const foot = `${xs.name || ''}${xs.unit && xs.unit.toLowerCase() !== xs.name?.toLowerCase() ? `${xs.name ? ', ' : ''}${xs.unit}` : ''}`;
     g.fillText(foot, w - 4, h - fs * 0.55);
     for (const [v, words] of marks) {
       const x = X(v), fits = g.measureText(words).width;

@@ -23,7 +23,7 @@ module.exports = {
       { id: 'lines', name: 'Dials', at: [330, 380], label: [260, 780], r: 60, out: 'dials', what: 'A line for each. The thicker, the more it counts. Whole lines are for, dashed ones against.', does: 'All that a network knows is in these numbers. Large ones have hundreds of billions.' },
     ] },
     { id: 'cell', name: 'One neuron', parts: [
-      { id: 'sum', name: 'Adds up', at: [640, 450], label: [640, 800], r: 100, what: 'It takes each number times its dial, and adds them.', does: 'That is all. It is a small sum.' },
+      { id: 'sum', name: 'Adds up', at: [640, 536], label: [640, 800], r: 100, what: 'It takes each number times its dial, and adds them.', does: 'That is all. It is a small sum.' },
       { id: 'bend', name: 'Bends', at: [1040, 450], label: [1040, 800], r: 110, what: 'Then the sum is squeezed between minus one and one.', does: 'Without this bend a hundred layers would be no better than one.' },
     ] },
   ],
