@@ -8,11 +8,13 @@ const { path, rect, circle, text, words, wrap, lift, route, arrow } = require('.
 const { drawPic, pictureOf } = require('./pics');
 const { stream, halo } = require('./plates');
 const { stateOf, gauge, drawGauge, toneOf } = require('./states');
-const { item } = require('./parse');
+const { body, item, pair } = require('./parse');
 const { W, H, TOP, EDGE, LOW } = require('./stage');
 
 const n1 = (v) => Number(v.toFixed(1)), B = H - LOW, AREA = { x0: 16, y0: TOP - 14, x1: W - 16, y1: H - 12 };
 const SPOT = 8;
+// By day these are bright. On dark paper the sun goes down over them, except where it is night already.
+const NIGHT = new Set(['starlife', 'neuralnet', 'tides']);
 
 /** The picture in which most of these things have a place of their own. @returns { name, at: Map(id => [x, y] in the picture) } or null */
 function settingFor(titles, nodes) {
@@ -108,6 +110,14 @@ const beside = (pts, w, h) => [0.5, 0.42, 0.58, 0.34, 0.66, 0.26, 0.74].flatMap(
   return [8, 22].flatMap((air, r) => [-1, 1].map((s) => ({ x: x + nx * (off + air) * s, y: y + ny * (off + air) * s, cost: i * 7 + r * 12 + (ny * s > 0 ? 5 : 0) })));
 });
 
+/** The picture itself, as large as the stage has room, on a ground of its own where it has one. @returns how to find a place in it */
+function panel(scene, name) {
+  const t = scene.theme, whole = !!groundOf(name), [fw, fh] = FIGURES[name], room = whole ? { w: W - 2 * EDGE + 34, h: B - TOP + 12 } : { w: W - 2 * EDGE - 150, h: B - TOP - 26 }, k = Math.min(1.9, room.w / fw, room.h / fh), cx = W / 2, cy = TOP + (B - TOP) / 2 + (whole ? 3 : 0), art = figure(scene, name);
+  if (!whole) scene.item('decor:air', { x: cx, y: cy }, [halo(scene, 0, 0, Math.max(fw, fh) * k * 0.62, '#ffffff', t.dark ? 0.1 : 0.6)]);
+  scene.item('figure', { x: cx, y: cy, enter: 'fade' }, [...(whole ? lift(t, (-fw * k) / 2, (-fh * k) / 2, fw * k, fh * k, 22, 0.8) : []), { t: 'g', x: 0, y: 0, k: Number(k.toFixed(4)), els: whole && t.dark && !NIGHT.has(name) ? [...art.els, rect(-fw / 2, -fh / 2, fw, fh, 0, { fill: '#0b0e2c', o: 0.27 })] : art.els, ...(whole ? { clip: rounded(fw, fh, 22 / k) } : {}) }]);
+  return { k, cx, cy, at: ([x, y]) => [cx + x * k, cy + y * k] };
+}
+
 /**
  * @param all, upto { nodes, edges } of all scenes and of those so far  @param lit, fresh the ids of what this scene is about
  * @param sub what each thing is said to be by now  @returns false where there is no such picture
@@ -116,10 +126,7 @@ function situated(scene, { titles, all, upto, lit, fresh, sub }) {
   const t = scene.theme, set = settingFor(titles, all.nodes);
   if (!set) return false;
   all.nodes.forEach((n, i) => ((n.hue = n.color ?? i % 8), (n.pic = pictureOf(n.label, n.icon, t.world))));
-  const own = FIGURES[set.name], whole = !!groundOf(set.name), [fw, fh] = own, room = whole ? { w: W - 2 * EDGE + 34, h: B - TOP + 20 } : { w: W - 2 * EDGE - 150, h: B - TOP - 26 }, k = Math.min(1.9, room.w / fw, room.h / fh), cx = W / 2, cy = TOP + (B - TOP) / 2 - (whole ? 2 : 0), at = ([x, y]) => [cx + x * k, cy + y * k];
-  const art = figure(scene, set.name);
-  if (!whole) scene.item('decor:air', { x: cx, y: cy }, [halo(scene, 0, 0, Math.max(fw, fh) * k * 0.62, '#ffffff', t.dark ? 0.1 : 0.6)]);
-  scene.item('figure', { x: cx, y: cy, enter: 'fade' }, [...(whole ? lift(t, -fw * k / 2, -fh * k / 2, fw * k, fh * k, 22, 0.8) : []), { t: 'g', x: 0, y: 0, k: Number(k.toFixed(4)), els: art.els, ...(whole ? { clip: rounded(fw, fh, 22 / k) } : {}) }]);
+  const { k, cx, cy, at } = panel(scene, set.name);
 
   const known = upto.nodes.map((n) => ({ ...all.nodes.find((q) => q.id === n.id), sub: sub.get(n.id) })), spots = new Map(), insets = [], still = { boxes: [], ways: [] }, labels = [];
   // What the picture does not show stands beside it as a picture of its own.
@@ -172,7 +179,7 @@ function situated(scene, { titles, all, upto, lit, fresh, sub }) {
     const rel = ([u, v]) => `${n1(u - x)} ${n1(v - y)}`;
     if (on && lit.size && !inset) scene.item(`decor:lit:${l.id}`, { x: p[0], y: p[1] }, [halo(scene, 0, 0, 40, t.mix(c, '#ffffff', 0.55), 0.85)]);
     if (inset) els.push(circle(p[0] - x, p[1] - y + 3, inset.r + 2, { fill: t.shade, o: 0.12 }), circle(p[0] - x, p[1] - y, inset.r, { fill: t.raised, stroke: t.mix(t.paper, c, 0.6), sw: 2 }), drawPic(scene, l.n.pic, p[0] - x, p[1] - y, inset.r * 1.5, { hue: c }));
-    else { const [a, b] = lead(l, l.at); els.push(path(`M${rel(a)}L${rel(b)}`, { stroke: t.paper, sw: 5 }), path(`M${rel(a)}L${rel(b)}`, { stroke: t.ink, sw: 1.7 }), circle(p[0] - x, p[1] - y, SPOT, { fill: t.paper }), ...(l.n.nr ? [circle(p[0] - x, p[1] - y, 12, { fill: t.chip(hue), stroke: t.paper, sw: 2 }), text(String(l.n.nr), p[0] - x, p[1] - y + 5.2, 15, { b: 750, fill: '#ffffff' })] : [circle(p[0] - x, p[1] - y, SPOT - 2.6, { fill: t.chip(hue) })])); }
+    else { const [a, b] = lead(l, l.at); els.push(path(`M${rel(a)}L${rel(b)}`, { stroke: t.paper, sw: 5 }), path(`M${rel(a)}L${rel(b)}`, { stroke: t.ink, sw: 1.7 }), circle(p[0] - x, p[1] - y, SPOT, { fill: t.paper }), ...(l.n.nr ? [circle(p[0] - x, p[1] - y, 12, { fill: t.chip(hue), stroke: t.paper, sw: 2 }), text(String(l.n.nr), p[0] - x, p[1] - y, 15, { b: 750, fill: '#ffffff' })] : [circle(p[0] - x, p[1] - y, SPOT - 2.6, { fill: t.chip(hue) })])); }
     els.push(...lift(t, -l.w / 2, -l.h / 2, l.w, l.h, 11), rect(-l.w / 2, -l.h / 2, l.w, l.h, 11, { fill: t.raised }), ...words(l.m, 0, top + l.m.h / 2, { fill: t.ink }), ...(l.state ? drawGauge(t, l.state, hue, 0, top + l.m.h + 3 + l.s.h / 2) : l.s ? words(l.s, 0, top + l.m.h + 3 + l.s.h / 2, { fill: t.soft }) : []));
     Object.assign(scene.item(`n:${l.id}`, { x, y, enter: 'pop' }, els), on ? {} : { dim: 0.84 });
   }
@@ -181,11 +188,11 @@ function situated(scene, { titles, all, upto, lit, fresh, sub }) {
 
 /** Steps and rounds whose every station has its place in one picture go through that picture. */
 function told(scene, s, titles) {
-  const nodes = s.lines.filter((l) => l.trim()).map((l) => ({ ...item(l) })).filter((q) => q.label).map((q, i) => ({ ...q, id: `${i}`, nr: s.kind === 'steps' ? i + 1 : 0 }));
+  const nodes = body(s.lines).rows.map(({ text: l }) => { const [a, b] = pair(l.replace(/^\(?\d{1,2}[.)]\s+/, '')); return { ...item(a), ...(b ? { sub: item(b).label } : {}) }; }).filter((q) => q.label).map((q, i) => ({ ...q, id: `${i}`, nr: s.kind === 'steps' ? i + 1 : 0 }));
   const set = settingFor(titles, nodes);
-  if (!set || set.at.size < nodes.length || nodes.length < 3) return false;
+  if (!set || set.at.size < nodes.length || nodes.length < 3 || nodes.length > 6) return false;
   const edges = nodes.map((n, i) => ({ id: `${i}`, a: n.id, b: nodes[(i + 1) % nodes.length].id })).slice(0, s.kind === 'cycle' ? nodes.length : -1), all = { nodes, edges };
   return situated(scene, { titles, all, upto: all, lit: new Set(), fresh: new Set(), sub: new Map(nodes.map((n) => [n.id, n.sub])) });
 }
 
-module.exports = { situated, told, settingFor };
+module.exports = { situated, told, panel, settingFor };

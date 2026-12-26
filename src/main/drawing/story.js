@@ -17,13 +17,13 @@ const { makeTheme } = require('./theme');
 const { Scene, toSvg } = require('./scene');
 const { sums, sheet } = require('./sums');
 const { speakable } = require('../voice');
-const { route, rect, path, circle, words, wrap } = require('./page');
+const { route, rect, path, circle, words, wrap, lift } = require('./page');
 const { arrange, meet, W, H, TOP, EDGE, LOW } = require('./stage');
 const { face, measure, connector, numeral, well, at: moved, pictureOf } = require('./plates');
 const { drawPic, guessPic, heartOf, hash } = require('./pics');
 const { worldOf, worldFor, scenery } = require('./worlds');
-const { figure, candidates } = require('./figures');
-const { situated, told } = require('./situ');
+const { figure, candidates, groundOf } = require('./figures');
+const { situated, told, panel } = require('./situ');
 const { SCENES, plain: side } = require('./scenes');
 const { FORMS, listed, talking } = require('./forms');
 const { RULERS } = require('./ruler');
@@ -37,6 +37,8 @@ const own = new Set(['bar', 'line', 'area', 'stacked', 'pie', 'donut', 'scatter'
 
 /** "bar What it costs" is a chart, "Parts of the engine" is a title. */
 function heading(s) {
+  const flow = /^flow\s+(\p{Lu}.*)$/u.exec(s); // what stands for no kind of its own is no part of a title either
+  if (flow) return { kind: null, title: flow[1] };
   const m = /^([a-z]+)\s+(\S.*)$/.exec(s), kind = m && KIND.get(m[1]);
   return kind && own.has(kind) && !/^(?:of|for|in|by|and|to|the|a|an|is|are)\b/.test(m[2]) ? { kind, title: m[2] } : { kind: null, title: s };
 }
@@ -66,7 +68,7 @@ class Story {
     if (head && !(last?.kind === 'code' && !last.say)) {
       if (this.scenes.length >= MOST) return void (this.full ||= this.problems.push(`only the first ${MOST} scenes are shown`));
       const h = heading(strip(head[1].replace(/^\d{1,2}[.)]\s+/, '')));
-      this.scenes.push({ ...h, title: item(h.title).label, lines: [], say: '' });
+      this.scenes.push({ ...h, title: item(h.title).label.replace(/^\p{Ll}(?=\p{Ll}{2,}(?:\s|$))/u, (c) => c.toUpperCase()), lines: [], say: '' });
       return;
     }
     if (this.full) return;
@@ -86,6 +88,8 @@ class Story {
     if (said) s.say = `${s.say} ${strip(said[1])}`.trim().slice(0, SAY);
     // The kind on a line of its own, below the title.
     else if (!s.kind && !s.lines.length && /^[a-z]+$/.test(t) && own.has(KIND.get(t))) s.kind = KIND.get(t);
+    // "line Price of a weekly shop" below a title is the kind as well, with what the picture shows.
+    else if (!s.kind && !s.lines.length && s.title && /^[a-z]+ \p{Lu}[^:>|]*$/u.test(t) && heading(t).kind) s.kind = heading(t).kind;
     else if (t || s.kind === 'code') s.lines.push(raw);
   }
 
@@ -168,8 +172,8 @@ class Story {
     const made = bare(s.kind, scene.theme, s.lines, { ...options, stage: true }), sheeted = scene.theme.world !== 'neutral' && s.kind !== 'parts', pad = sheeted ? 20 : 0, room = { w: W - EDGE * 2 - pad * 2, h: H - TOP - LOW + 8 - pad * 2 }, k = Math.min(1.9, room.w / made.w, room.h / made.h);
     const dx = (W - made.w * k) / 2, dy = TOP + pad + (room.h - made.h * k) / 2;
     if (sheeted) {
-      const t = scene.theme, w = Math.min(W - EDGE * 2, made.w * k + pad * 2 + 16), h = made.h * k + pad * 2;
-      scene.item('sheet', { x: (W - w) / 2, y: dy - pad }, [rect(0, 0, w, h, 18, { fill: t.paper, stroke: t.line, sw: 1.4 })]);
+      const t = scene.theme, w = Math.max(W - EDGE * 2, made.w * k + pad * 2 + 16), h = made.h * k + pad * 2;
+      scene.item('sheet', { x: (W - w) / 2, y: dy - pad }, [...lift(t, 0, 0, w, h, 20, 0.8), rect(0, 0, w, h, 20, { fill: t.mix(t.paper, t.raised, 0.6) })]);
     }
     for (const it of made.scene.items) {
       it.x = Number((dx + it.x * k).toFixed(2));
@@ -218,7 +222,8 @@ class Story {
       n.pic = pictureOf(n.label, n.icon, t.world);
     });
     // Where all this is known as one picture, it is told there.
-    if (situated(scene, { titles: [this.title, ...plain.map(({ s }) => s.title)], all, upto, lit, fresh, sub: new Map(upto.nodes.map((n) => [n.id, n.sub])) })) return;
+    const set = { lit, fresh, sub: new Map(upto.nodes.map((n) => [n.id, n.sub])) };
+    if (situated(scene, { ...set, titles: [this.title, ...plain.map(({ s }) => s.title)], all, upto }) || (now.edges.length && plain.length > 1 && situated(scene, { ...set, titles: [this.title, this.scenes[i].title], all: now, upto: now }))) return;
     // Where a scene has callouts, paper is kept free for them in all that share the picture.
     const low = plain.some(({ s }) => s.notes?.length) ? 62 : 0, at = arrange(t, all.nodes, all.edges, seed, low), P = (id) => at.nodes.get(id), of = new Map(all.nodes.map((n) => [n.id, n]));
     for (const e of all.edges) {
@@ -283,6 +288,8 @@ class Story {
   words(scene, i, seed) {
     const t = scene.theme, s = this.scenes[i], big = candidates(s.title)[0] || candidates(this.title)[0], sign = guessPic(s.title, t.world) || guessPic(this.title, t.world), side = seed % 2 ? 1 : -1, some = big || sign;
     const m = wrap(s.title || this.title, { max: some ? 440 : 760, size: 46, weight: 720, lines: 4, lead: 1.18 }), x = some ? W / 2 - side * 225 : W / 2, y = TOP + (H - TOP - LOW) / 2;
+    // A whole place fills the stage; its title stands above it anyway.
+    if (big && groundOf(big) === 'scene') return void panel(scene, big);
     const art = big && figure(scene, big);
     if (art) scene.item('sign', { x: W / 2 + side * 215, y, enter: 'pop' }, [{ t: 'g', x: 0, y: 0, k: Math.min(1.7, 420 / art.w, 392 / art.h), els: art.els }]);
     else if (sign) scene.item('sign', { x: W / 2 + side * 215, y, enter: 'pop' }, [...moved(well(scene, i % 8, 165), 0, 0), drawPic(scene, sign, 0, 0, 250)]);
