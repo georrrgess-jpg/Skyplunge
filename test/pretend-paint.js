@@ -185,7 +185,7 @@ class PretendPaint {
       if (keys === 'end') s[this.tool] = 100;
     }
   }
-  type(text) { if (this.dialog?.focus) this.dialog.fields[this.dialog.focus] = text; }
+  type(text) { this.typed = (this.typed || 0) + 1; if (this.dialog?.focus) this.dialog.fields[this.dialog.focus] = text; }
 
   // ----------------------------------------------------------------- what is seen ---
   /** @param part { x, y, w, h } of the screen @returns { width, height, data } */
@@ -242,7 +242,7 @@ function install(b, paint, { there = true } = {}) {
   input.withMods = async (mods, fn) => { input.mods = mods; try { return await fn(); } finally { input.mods = null; } };
   input.type = async (text) => paint.type(text);
   uia.scout = { ask: async (q) => (q.kind === 'outline' && paint.shown ? paint.outline() : null) };
-  uia.setIn = async (_w, field, text) => { if (!paint.dialog || !(field.name in paint.dialog.fields) || paint.stiff) return null; paint.dialog.fields[field.name] = text; return { quiet: true, value: text }; };
+  uia.setIn = async (_w, field, text) => { if (!paint.dialog || !(field.name in paint.dialog.fields) || paint.stiff) return null; if (paint.deaf && paint.dialog.kind === 'colour') return { quiet: true }; paint.dialog.fields[field.name] = text; return { quiet: true, value: text }; };
   apps.find = (name) => (/paint/i.test(name) ? { name: 'Paint' } : null);
   apps.launch = async () => { paint.opened = (paint.opened || 0) + 1; if (paint.shown && paint.renew) paint.renew(); paint.shown = true; paint.behind = false; };
   const read = studio.easel.read;

@@ -170,7 +170,7 @@ class PaintApp {
   async write(field, value) {
     this.mine();
     const same = (v) => String(v ?? '').replace(/^#/, '').toLowerCase() === String(value).toLowerCase();
-    const r = await this.uia.setIn?.(this.input.foreground() || this.id, field, String(value)).catch?.(() => null);
+    const r = this.types ? null : await this.uia.setIn?.(this.input.foreground() || this.id, field, String(value)).catch?.(() => null);
     if (r?.quiet) return true;
     await this.input.click(field.x, field.y, { signal: this.signal, count: 2 });
     await this.key('ctrl', 'a');
@@ -304,6 +304,11 @@ class PaintApp {
     if (this.has.edit && this.exact !== false) {
       const began = Date.now();
       if (await this.mix(rgb)) {
+        if (!this.exact && !this.types && !(await this.shows(rgb))) {
+          // The boxes had the numbers, but Paint has not taken notice of them. Typed ones it can't miss.
+          this.types = true;
+          await this.mix(rgb);
+        }
         this.cost.colour = Math.max(400, Date.now() - began + (often ? 250 : 0));
         [this.exact, this.failed] = [true, 0];
         if (often) await this.remember(rgb);
@@ -317,6 +322,17 @@ class PaintApp {
     if (!near) return null;
     await this.press({ ...near, type: BUTTON });
     return (this.rgb = near.rgb);
+  }
+
+  /** Is this what lies in "Color 1" now? True as well when that button is nowhere to be seen. */
+  async shows(rgb) {
+    const r = this.has.first;
+    if (!r) return true;
+    await this.pause(80);
+    const px = await this.look({ x: Math.round(r.x - r.w / 2), y: Math.round(r.y - r.h / 2), w: Math.round(r.w), h: Math.round(r.h) });
+    let n = 0;
+    for (let i = 0; i < px.data.length; i += 4) if (Math.abs(px.data[i] - rgb[0]) + Math.abs(px.data[i + 1] - rgb[1]) + Math.abs(px.data[i + 2] - rgb[2]) < 14) n++;
+    return n > 30;
   }
 
   /** The two rows of colours, by name or else by eye. */

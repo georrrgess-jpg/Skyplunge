@@ -111,7 +111,7 @@ const methods = {
         Object.assign(hand, { start: hand.now(), since: hand.now(), window: hand.key(), limit: 6e5 });
         input.expected = input.cursor();
         tell('Getting Paint ready');
-        if (alone && !box) await app.atFullSize();
+        if (alone && !box && (await app.atFullSize())) paper = (await app.paper()) || paper;
         const image = await source;
         if (image.refused) return image;
         if (halt.aborted) throw stop();
@@ -121,15 +121,15 @@ const methods = {
         if (!trial.ok) throw new Error('the brush leaves nothing on the canvas in Paint');
         const fit = this.fitted(image, paper), time = seconds || NORMAL;
         tell('Working out the strokes');
-        const { pace, ...tools } = app.tools(), whole = alone && fit.w === paper.w && fit.h === paper.h;
+        const { pace, ...tools } = app.tools(), whole = alone && !paper.cut?.length && fit.w === paper.w && fit.h === paper.h;
         if (!whole) tools.fill = false; // round about it lies something that a fill would run into
-        const over = whole ? null : await this.dots(fit);
+        const over = found.over ? await this.dots(fit) : null;
         const plan = await planner.plan(image, fit, { seconds: time, tools, pace, style: LINES.has(style || c.style) ? 'line' : ref ? 'copy' : 'drawing' });
         if (halt.aborted) throw stop();
         if (!plan?.steps?.length) throw new Error('there was nothing to draw in that picture');
         Object.assign(hand, { box: fit, sheet: { ...fit } });
         const done = await hand.draw(plan, image, { seconds: time, over });
-        return this.drawn(c, ref, app, done);
+        return this.drawn(c, ref, app, { ...done, box: fit, planned: plan.ms });
       } catch (e) {
         if (!e.closed && !e.dead) throw e;
         return { ok: false, text: `I stopped: ${e.message}.`, note: `The drawing in Paint is unfinished: ${e.message}.` };
@@ -166,10 +166,11 @@ const methods = {
     return this.easel.read({ src: image, most: 1100 });
   },
 
-  drawn(c, ref, app, { lines, ms, cut, again, rounds, error, pauses }) {
+  drawn(c, ref, app, done) {
+    const { lines, ms, cut, again, rounds, error, pauses } = done;
     const some = cut === 'waited' ? ' It is unfinished, as the mouse was in use for a long time.' : cut === 'time' ? ' It was cut short, so the finest parts are missing; offer to add more detail.' : '';
     const text = cut === 'waited' ? 'I’ve left the drawing unfinished, since you were using the mouse.' : cut === 'time' ? 'There it is, though I ran out of time for the finest details.' : 'There it is, drawn in Paint.';
-    this.lastPainted = { at: Date.now(), ref, wish: c.wish };
+    this.lastPainted = { at: Date.now(), wish: c.wish, version: app.version, ...done };
     return { ok: true, text, note: `Drew ${ref ? ref.name : c.title} in Paint with ${lines} strokes in ${Math.round(ms / 1000)} s${rounds ? `, and looked at it ${rounds + 1} times to mend it` : ''}.${some} It is not saved.${again > 20 ? ' Many strokes had to be drawn twice.' : ''}${pauses ? ' They used the mouse in between.' : ''}${error > 45 ? ' It has not come out close to the picture: say so.' : ''}` };
   },
 

@@ -67,6 +67,49 @@ module.exports = async ({ app, settings, input, eyes, uia, socket, agent, talk, 
   const settled = () => until(() => !studio.job && !agent.running, 150000);
   const photo = async (name) => fs.writeFileSync(path.join(OUT, `${name}.png`), await eyes.full());
 
+  /** Paint with its own brushes, sizes and exact colours, as he finds it himself. The drawing that is open stays as it is. */
+  async function withTools({ paint, calls }) {
+    if (!studio.planner) return console.log('NOTE  no planner for strokes here: Paint is not drawn in with its own tools');
+    const { PaintApp, isPaint } = require('../src/main/art/paint-app'), { distance } = require('../src/main/art/paint-eye');
+    const look = (area) => studio.dots(area), app1 = new PaintApp({ agent, look });
+    const known = await app1.recognise(paint);
+    console.log(`NOTE  Paint is recognised: ${known}, ${app1.version}; ${JSON.stringify(Object.fromEntries(Object.entries(app1.has).map(([k, r]) => [k, r && [r.name, r.type, r.x, r.y, r.w, r.h]])))}`);
+    check('knows the tools of this Paint', known && app1.has.brush && app1.has.first, app1.version);
+    if (!known) return;
+    const old = await app1.paper(), was = old && (await look(old));
+    console.log(`NOTE  its sheet: ${JSON.stringify(old)}, room for it: ${JSON.stringify(app1.room())}, ${JSON.stringify(app1.dots(await app1.things()))}`);
+    const asked = calls.length, t = Date.now(), marks = [], { mix, size } = PaintApp.prototype;
+    PaintApp.prototype.mix = async function (rgb) { const from = Date.now(), ok = await mix.call(this, rgb); marks.push(`mix ${rgb} ${ok ? '' : 'FAILED '}${Date.now() - from} ms`); return ok; };
+    PaintApp.prototype.size = async function (n) { const from = Date.now(), had = this.sizes[this.tool], got = await size.call(this, n); if (had !== got) marks.push(`${this.tool} size ${n}: ${got} ${Date.now() - from} ms`); return got; };
+    talk.submit('copy the photo harbour view.jpg from my downloads in Paint quickly');
+    // In the middle of it the mouse goes elsewhere, as if somebody had taken it.
+    let taken = 0;
+    if (await until(() => studio.brush?.count.lines > 25, 60000)) {
+      taken = studio.brush.count.lines;
+      input.raw.moveTo(300, 20);
+      await sleep(1500);
+      const { brush } = studio;
+      check('waits while the user has the mouse', brush && brush.count.pauses > 0 && brush.count.lines <= taken + 2, `${taken} lines, then ${brush?.count.lines}, ${brush?.count.pauses} pauses`);
+    } else check('begins to draw with its own tools', false, captions.at(-1) || '');
+    await settled();
+    Object.assign(PaintApp.prototype, { mix, size });
+    const { lastPainted: done } = studio;
+    await photo('art-paint-tools');
+    for (const line of marks.slice(0, 60)) console.log(`note  ${line}`);
+    console.log(`NOTE  Paint with its own tools: ${JSON.stringify(done && { ...done, wish: undefined })}, ${((Date.now() - t) / 1000).toFixed(1)} s in all; ${captions.at(-1) || ''}`);
+    check('copies a photo with exact colours, for nothing', done && calls.length === asked && done.lines > taken, `${done?.lines} lines in ${Math.round((done?.ms || 0) / 1000)} s`);
+    if (!done) return;
+    const goal = await easel.read({ src: `data:image/jpeg;base64,${fs.readFileSync(path.join(__dirname, '..', 'assets', 'drawn-by-bob.jpg')).toString('base64')}`, most: 1100 }), off = distance(await look(done.box), goal);
+    check('and it looks like the photo', off < 40, `${off.toFixed(1)} of 255 away from it`);
+    // The first Paint, behind the new one, still has what was on it.
+    const others = input.listWindows().filter(isPaint);
+    if (others.length > 1 && was) {
+      input.focusWindow(paint);
+      await sleep(700);
+      check('leaves the drawing that was open alone', distance(await look(old), was) < 2, `${others.length} windows`);
+    }
+  }
+
   try {
     settings.set({ onboarded: true });
     await sleep(2500);
@@ -142,7 +185,7 @@ module.exports = async ({ app, settings, input, eyes, uia, socket, agent, talk, 
         while (bottom < px.height - 1 && white(mid, bottom + 1)) bottom++;
         const box = [left + 6, top + 6, right - 6, bottom - 6];
         check('finds the canvas', right - left > 200 && bottom - top > 150, box.join());
-        const own = input.area(input.foreground()), at = [box[0] / kx + shot.bounds.x, box[1] / ky + shot.bounds.y, box[2] / kx + shot.bounds.x, box[3] / ky + shot.bounds.y];
+        const own = input.area(input.foreground()), { planner } = studio, at = [box[0] / kx + shot.bounds.x, box[1] / ky + shot.bounds.y, box[2] / kx + shot.bounds.x, box[3] / ky + shot.bounds.y];
         check('knows the inside of the window', own && at[0] >= own.x && at[1] >= own.y && at[2] <= own.x + own.w && at[3] <= own.y + own.h && own.w <= width && own.h <= height, JSON.stringify([own, at.map(Math.round), [x, y, width, height]]));
         // What Paint calls its colours differs from one version to the next.
         const paint = input.foreground(), list = await uia.outline(paint, { patience: 1500 });
@@ -151,6 +194,7 @@ module.exports = async ({ app, settings, input, eyes, uia, socket, agent, talk, 
         console.log(`NOTE  Paint has by name: ${JSON.stringify((called || []).map?.((r) => [r.name, r.type, r.x, r.y, r.w, r.away || false]))}`.slice(0, 1500));
         const squares = await studio.squares({ x: Math.round(at[0]), y: Math.round(at[1]) }).catch((e) => e.message);
         console.log(`NOTE  Paint's colours by eye: ${squares instanceof Map ? JSON.stringify([...squares].map(([n, p]) => [n, p.x, p.y])) : squares}`);
+        studio.planner = null; // first as in any program with a canvas, with what is in its hand. Paint's own tools have their turn below
         t = Date.now();
         script.push(`canvas ${box.join(' ')} draw an orange cat +free\ndone There it is.\n`);
         talk.submit('scripted test request');
@@ -222,6 +266,11 @@ module.exports = async ({ app, settings, input, eyes, uia, socket, agent, talk, 
         check('and in its colours', Object.entries(hues).filter(([h, n]) => n > 300 && Math.max(...h.split('-')) - Math.min(...h.split('-')) > 1).length > 2, JSON.stringify(Object.entries(hues).sort((a, b) => b[1] - a[1]).slice(0, 14)));
         await photo('art-paint-reference');
         check('draws a copied picture in Paint', full > empty + 0.05 && Date.now() - t < 150000, `${(full * 100).toFixed(1)}% covered in ${Math.round((Date.now() - t) / 1000)} s. ${reports.join(' / ')}`);
+        Object.assign(input, { click, stroke });
+        Object.assign(agent, { findNamed });
+        Object.assign(easel, { mark });
+        studio.planner = planner;
+        await withTools({ paint, calls: fake.asked });
       }
     }
   } catch (e) {

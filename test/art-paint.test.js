@@ -166,6 +166,24 @@ test('a dialog whose boxes have to be typed into works as well', async (t) => {
   assert.ok(distance(b.paint.picture, scene()) < 14);
 });
 
+test('a dialog that takes the numbers but not the colour is noticed, and then typed into', async (t) => {
+  const b = await ready(t, {});
+  b.paint.deaf = true;
+  assert.ok((await b.draw()).ok);
+  assert.ok(b.paint.typed >= 3, 'typed');
+  assert.ok(distance(b.paint.picture, scene()) < 14);
+});
+
+test('a sheet that is zoomed is shown at its full size first', async (t) => {
+  for (const zoom of [50, 200]) {
+    const b = await ready(t, { make: 'new', zoom });
+    const r = await b.draw();
+    assert.ok(r.ok, r.text);
+    assert.equal(b.paint.zoom, 100);
+    assert.ok(distance(b.paint.picture, scene()) < 14, `${zoom} %`);
+  }
+});
+
 test('after the layers a closer look mends what is still wrong, twice at most', async (t) => {
   let looks = 0;
   const b = await ready(t, {}, { planner: {
