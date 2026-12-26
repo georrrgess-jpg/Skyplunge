@@ -278,3 +278,10 @@ test('a yes in a comparison is no praise: it has the same colour whatever is ask
   assert.equal(guessPic('Electric car'), 'ecar');
   assert.equal(guessPic('Petrol car') === 'ecar', false);
 });
+
+test('a table whose rows are the things compared holds the rows against each other, not their heads', () => {
+  const heads = (body) => { const f = told('Two of them', `# table Two of them\n${body}`).frame(0), text = (it) => it.els.filter((e) => e.t === 'text').map((e) => e.v).join(' '); return ['s:0', 's:1'].map((id) => text((f.items || f.scene.items).find((it) => it.id === id))); };
+  assert.deepEqual(heads('Side | Goes to | Pressure\nRight | the lungs | 25 mmHg\nLeft | the body | 120 mmHg'), ['Right', 'Left']);
+  assert.deepEqual(heads('| Petrol car | Electric car\nRange | 800 km | 450 km\nDoors | 5 | 5'), ['Petrol car', 'Electric car'], 'one unit all across: the row is told of both');
+  assert.deepEqual(heads('Aspect | Tea | Coffee\nCaffeine | 40 mg | 95 mg\nWater | 80 degrees | 95 degrees'), ['Tea', 'Coffee']);
+});

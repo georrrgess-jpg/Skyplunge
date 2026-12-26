@@ -33,8 +33,20 @@ const cellOf = (s) => {
   return { sign, said: sign < 0 ? v : (yes || no)?.[1] || (sign ? 'Yes' : 'No'), num: sign < 0 ? amount(s) : null };
 };
 
+const ASPECT = /^(?:|features?|aspects?|propert(?:y|ies)|criteri(?:on|a)|what|topic|quality|trait|measure|point|question)$/i;
+/**
+ * "Side | Goes to | Pressure" with "Right | the lungs | 25 mmHg" below: here the rows are what is compared, and the heads are
+ * what is told of each. It shows when a column has one unit all the way down and no row has one all across.
+ */
+function turned(grid) {
+  const [head, ...rows] = grid;
+  if (rows.length < 2 || rows.length > 4 || ASPECT.test(head[0].trim()) || rows.some((r) => r.length !== head.length)) return grid;
+  const kinds = rows.map((r) => r.slice(1).map((c) => cellOf(c).num?.kind ?? null)), one = (l) => l.every((k) => k !== null && k === l[0]);
+  return kinds.some(one) || !head.slice(1).some((_, i) => one(kinds.map((k) => k[i]))) ? grid : head.map((_, i) => grid.map((r) => r[i]));
+}
+
 function versus(scene, lines) {
-  const t = scene.theme, grid = gridOf(lines);
+  const t = scene.theme, written = gridOf(lines), grid = written && turned(written);
   if (!grid || grid.length > 8 || grid[0].length < 3 || grid[0].length > 5) return false;
   const [head, ...rows] = grid, sides = head.slice(1).map((s, i) => { const it = item(s); return { ...it, hue: it.color ?? named(it.label) ?? (i * 2) % 8, pic: pictureOf(it.label, it.icon, t.world) }; });
   if (sides.some((s) => !s.label) || rows.some((r) => !item(r[0]).label)) return false;
