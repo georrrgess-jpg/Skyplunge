@@ -122,6 +122,7 @@ function entitle() {
   const { words, kind } = headOf(shown || {}), s = player.now, own = board.classList.contains('small') && s?.titles?.[s.i];
   $('name').textContent = own ? `${s.n > 1 ? `${s.i + 1}. ` : ''}${own}` : words;
   $('name').classList.toggle('kind', kind && !own);
+  tight();
 }
 
 // Moving by the head, resizing by the edges and corners.
@@ -236,10 +237,70 @@ stage.addEventListener('pointerdown', (e) => {
 const part = $('part');
 let names = new Map(); // by the id of an item
 const hidePart = () => (part.hidden = true);
+const known = new Map(); // by name: what the explanation says of it
 function nameParts(list) {
   names = new Map((list || []).flatMap((p) => p.ids.map((id) => [id, p.name])));
-  drawn?.view.items.forEach((it, id) => it.g.classList.toggle('ask', names.has(id)));
+  known.clear();
+  (list || []).forEach((p) => known.set(p.name, p));
+  const had = new Set();
+  drawn?.view.items.forEach((it, id) => {
+    const name = names.get(id), { knob } = it.spec, once = name && !had.has(name) && !/^(?:[el]|decor):/.test(id) && !knob;
+    it.g.classList.toggle('ask', !!name);
+    if (once) had.add(name);
+    // Each part is reached with the Tab key once, and so is each handle.
+    const set = knob ? { tabindex: 0, role: 'slider', 'aria-label': knob.name, 'aria-valuemin': knob.min, 'aria-valuemax': knob.max, 'aria-valuenow': knob.value } : once && shown?.talks ? { tabindex: 0, role: 'button', 'aria-label': name } : {};
+    for (const a of ['tabindex', 'role', 'aria-label', 'aria-valuemin', 'aria-valuemax', 'aria-valuenow']) a in set ? it.g.setAttribute(a, set[a]) : it.g.removeAttribute(a);
+  });
 }
+/** "This" is what the pointer is on, or was on a moment ago. */
+let pointed = '';
+function point(name) {
+  if (name && name !== pointed) bobApi.send('canvas:point', { id: shown?.id, name });
+  pointed = name || '';
+}
+stage.addEventListener('pointermove', (e) => !e.buttons && shown?.talks && point(names.get(e.target.closest?.('[data-id]')?.dataset.id)));
+/** The card beside a part: what it is, what goes in and comes out, and what can be done with it. */
+function askAt(id, name, x, y) {
+  const k = known.get(name) || {}, line = (word, list) => (list?.length ? [Object.assign(document.createElement('dt'), { textContent: word }), Object.assign(document.createElement('dd'), { textContent: list.join(', ') })] : []);
+  part.querySelector('b').textContent = name;
+  part.setAttribute('aria-label', name);
+  part.querySelector('p').textContent = k.what || '';
+  part.querySelector('dl').replaceChildren(...line('In', k.takes), ...line('Out', k.gives));
+  part.querySelector('p').hidden = !k.what;
+  part.querySelector('dl').hidden = !k.takes?.length && !k.gives?.length;
+  part.querySelector('[data-ask="what"]').hidden = !!k.what;
+  part.querySelector('[data-ask="without"]').hidden = !k.away;
+  part.dataset.name = name;
+  part.hidden = false;
+  point(name);
+  const r = stage.getBoundingClientRect();
+  part.style.left = `${clamp(x - r.left + 10, 6, Math.max(6, r.width - part.offsetWidth - 6))}px`;
+  part.style.top = `${clamp(y - r.top + 10, 6, Math.max(6, r.height - part.offsetHeight - 6))}px`;
+  drawn?.view.light([id], calm());
+}
+stage.addEventListener('focusin', (e) => e.target.dataset?.id && point(names.get(e.target.dataset.id)));
+stage.addEventListener('keydown', (e) => {
+  const g = e.target.closest?.('[data-id]'), id = g?.dataset.id, it = drawn?.view.items.get(id);
+  if (e.key === 'Escape' && !part.hidden) {
+    e.stopPropagation();
+    hidePart();
+    part.from?.focus?.();
+  } else if (it?.spec.knob) {
+    const { knob } = it.spec, by = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, PageUp: 10, PageDown: -10 }[e.key], to = e.key === 'Home' ? knob.min : e.key === 'End' ? knob.max : by ? knob.value + by * knob.step * (e.shiftKey ? 10 : 1) : null;
+    if (to === null) return;
+    e.preventDefault();
+    e.stopPropagation();
+    bobApi.send('canvas:value', { id: shown?.id, name: knob.name, value: clamp(Number(to.toFixed(6)), knob.min, knob.max) });
+    bobApi.send('canvas:value', { id: shown?.id, done: true });
+  } else if (g && names.has(id) && ['Enter', ' '].includes(e.key)) {
+    e.preventDefault();
+    e.stopPropagation();
+    const r = g.getBoundingClientRect();
+    askAt(id, names.get(id), r.x + r.width / 2, r.y + r.height / 2);
+    part.from = g;
+    [...part.querySelectorAll('button')].find((b) => !b.hidden)?.focus({ preventScroll: true });
+  }
+});
 let downAt = null;
 stage.addEventListener('pointerdown', (e) => (downAt = { x: e.clientX, y: e.clientY }));
 stage.addEventListener('click', (e) => {
@@ -247,15 +308,7 @@ stage.addEventListener('click', (e) => {
   // The paper holds the pointer while a button is down, so the click is said to be on the paper.
   const id = document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-id]')?.dataset.id, name = names.get(id);
   if (!name || (downAt && Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) > 5)) return hidePart();
-  const [what, deeper] = part.querySelectorAll('button'), r = stage.getBoundingClientRect();
-  part.querySelector('b').textContent = name;
-  part.dataset.name = name;
-  what.textContent = 'What is this?';
-  deeper.textContent = 'Go deeper on this';
-  part.hidden = false;
-  part.style.left = `${clamp(e.clientX - r.left + 10, 6, r.width - part.offsetWidth - 6)}px`;
-  part.style.top = `${clamp(e.clientY - r.top + 10, 6, r.height - part.offsetHeight - 6)}px`;
-  drawn?.view.light([id], calm());
+  askAt(id, name, e.clientX, e.clientY);
 });
 part.addEventListener('click', (e) => {
   const how = e.target.closest('button')?.dataset.ask;
@@ -268,20 +321,42 @@ part.addEventListener('click', (e) => {
 const motion = new Motion();
 const player = new Player({
   root: $('talk'), calm: () => calm(),
-  act: (name, i) => bobApi.send('canvas:play', { id: shown?.id, name, i }),
+  act: (name, i) => (name === 'ways' ? setTimeout(() => ($('ways').hidden = false)) : bobApi.send('canvas:play', { id: shown?.id, name, i })),
   light: (ids) => part.hidden && drawn?.view.light(ids, calm()),
   reach: (letter) => drawn?.view.reach(letter),
+  seek: (letter, cues) => (motion.stop(), drawn?.view.seek(letter, cues)),
 });
 bobApi.on('canvas:talk', (s) => {
   if (!s || s.id !== shown?.id) return;
   const was = $('talk').hidden ? 0 : talk, ended = !!player.now?.end;
   $('talk').hidden = false;
   player.show(s);
+  depth(s);
   if (!s.end) board.classList.remove('worded');
   if (geo) entitle();
   if (geo && !s.end && Math.abs(talkHeight() - was) > 3) fit();
   if (geo && !!s.end !== ended) s.end ? ending() : fit();
 });
+/** How deep it is told: in the head, where it takes no room from the picture. */
+function depth(s) {
+  const el = $('levels');
+  el.hidden = !s || s.live === false;
+  if (el.hidden) return;
+  for (const b of el.children) {
+    const on = Number(b.dataset.level) === s.level;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', String(on));
+    b.disabled = s.more && Number(b.dataset.level) < 3;
+  }
+  tight();
+}
+/** Where it has no room there it is among what can be wanted, under "More". */
+function tight() {
+  const head = $('head');
+  board.classList.remove('tight');
+  if (!$('levels').hidden && (head.scrollWidth > head.clientWidth + 1 || $('name').scrollWidth > $('name').clientWidth + 1 || board.classList.contains('small'))) board.classList.add('tight');
+}
+$('levels').addEventListener('click', (e) => e.target.dataset.level && player.now && bobApi.send('canvas:play', { id: shown?.id, name: 'level', i: Number(e.target.dataset.level) }));
 function ending() {
   lay();
   const talkEl = $('talk'), el = talkEl.querySelector('.finale'), top = Math.max(BAR, room.top || 0);
@@ -303,7 +378,7 @@ const DO = { move: () => run(shown?.scene, { again: true }), ways: () => ($('way
 board.addEventListener('click', (e) => {
   const b = e.target.closest('button');
   if (!e.target.closest('#ways, #save')) $('ways').hidden = true;
-  if (!b || b.closest('#shelf, #talk, #part, #spread')) return;
+  if (!b || b.closest('#shelf, #talk, #part, #spread, #levels')) return;
   if (b.dataset.act && b.closest('#ways')) $('ways').hidden = true;
   if (b.dataset.act === 'shelf' && !$('shelf').hidden) return void ($('shelf').hidden = true);
   if (b.dataset.do) DO[b.dataset.do]();
@@ -411,6 +486,7 @@ bobApi.on('canvas:show', async (spec) => {
   $('shelf').hidden = $('ways').hidden = true;
   if (fresh) $('spread').hidden = true;
   $('talk').hidden = !spec.talks;
+  if (!spec.talks) $('levels').hidden = true;
   if (!spec.talks) player.hide(), board.classList.remove('worded');
   board.querySelector('[data-do="move"]').hidden = !spec.scene?.motion?.length || !!spec.scene.loop || !!spec.growing;
   $('actions').replaceChildren(...(spec.actions || []).map((a) => Object.assign(document.createElement('button'), { textContent: a.label })));

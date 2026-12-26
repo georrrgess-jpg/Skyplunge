@@ -85,9 +85,10 @@ test('it begins while the model still writes, and waits for a scene that is not 
   write(b, LINES.slice(0, 3), false);
   assert.equal(b.told.length, 0, 'the first scene may still be growing');
   await sleep(5);
-  assert.ok(b.shown.length === 1 && b.shown[0].growing, 'but it can be seen already, without its words');
+  const drawn = () => b.shown.filter((s) => s.source); // before it there may be the title alone, see depth.test.js
+  assert.ok(drawn().length === 1 && drawn()[0].growing, 'but it can be seen already, without its words');
   b.api.add(LINES[3]);
-  assert.ok(b.shown.length === 2 && !b.shown[1].growing && b.shown[1].id === b.shown[0].id);
+  assert.ok(drawn().length === 2 && !drawn()[1].growing && drawn()[1].id === drawn()[0].id);
   assert.ok(b.last().more && b.last().playing);
   LINES.slice(4).forEach((l) => b.api.add(l));
   b.api.finish();
@@ -396,12 +397,13 @@ test('put away while its first scene is being written, an explanation does not c
   const b = bench(t);
   write(b, LINES.slice(0, 2), false);
   await sleep(5);
-  assert.equal(b.shown.length, 1);
+  const n = b.shown.length;
+  assert.ok(n >= 1);
   b.other();
   LINES.slice(2).forEach((l) => b.api.add(l));
   b.api.finish();
   await sleep(5);
-  assert.equal(b.shown.length, 1);
+  assert.equal(b.shown.length, n);
 });
 
 test('a part makes its entrance as its name is spoken, with the line that leads to it', () => {

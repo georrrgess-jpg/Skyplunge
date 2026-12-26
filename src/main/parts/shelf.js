@@ -6,7 +6,7 @@
 const fs = require('fs');
 const path = require('path');
 const { write } = require('../safe-file');
-const { shelfPhrase, chartPhrase, valuePhrase } = require('../drawing/wishes');
+const { shelfPhrase, resumePhrase, chartPhrase, valuePhrase } = require('../drawing/wishes');
 const { chartOf } = require('../drawing/data');
 
 const MOST = 40, LARGEST = 3 << 20;
@@ -18,7 +18,7 @@ module.exports = (ctx) => {
   if (!board) return {};
   const dir = path.join(app.getPath('userData'), 'boards');
   const fileOf = (id) => path.join(dir, `${id}.json`);
-  let kept = null, at = new Map(), timer = null, next = null; // at: which file belongs to what is on the board
+  let kept = null, at = new Map(), timer = null, next = null, steps = new Map(); // at: which file belongs to what is on the board
   let queue = Promise.resolve();
   const inTurn = (fn) => (queue = queue.then(fn, fn));
 
@@ -28,7 +28,7 @@ module.exports = (ctx) => {
     const all = await Promise.all(names.map(async (f) => {
       try {
         const b = JSON.parse(await fs.promises.readFile(path.join(dir, f), 'utf8'));
-        return typeof b.svg === 'string' && typeof b.source === 'string' && Number(b.at) ? { id: f.slice(0, -5), title: String(b.title || 'Board').slice(0, 120), at: Number(b.at), source: b.source, svg: b.svg } : null;
+        return typeof b.svg === 'string' && typeof b.source === 'string' && Number(b.at) ? { id: f.slice(0, -5), title: String(b.title || 'Board').slice(0, 120), at: Number(b.at), source: b.source, svg: b.svg, ...(Number.isInteger(b.step?.i) && b.step.i > 0 && b.step.n > b.step.i ? { step: { i: b.step.i, n: b.step.n } } : {}) } : null;
       } catch {
         return null; // damaged, or not one of ours
       }
@@ -44,11 +44,25 @@ module.exports = (ctx) => {
     const early = kept.filter((b) => b !== same && b.id === at.get(id));
     const name = same?.id || `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
     at.set(id, name);
-    const b = { id: name, title: String(title || 'Board').slice(0, 120), at: Math.max(Date.now(), (kept[0]?.at || 0) + 1), source, svg };
+    const b = { id: name, title: String(title || 'Board').slice(0, 120), at: Math.max(Date.now(), (kept[0]?.at || 0) + 1), source, svg, ...(steps.get(id) ? { step: steps.get(id) } : {}) };
     kept = [b, ...kept.filter((x) => x.id !== name && !early.includes(x))];
     const gone = [...early, ...kept.splice(MOST)];
-    await write(fileOf(name), JSON.stringify({ title: b.title, at: b.at, source, svg }));
+    await write(fileOf(name), dataOf(b));
     await Promise.all(gone.map((x) => fs.promises.unlink(fileOf(x.id)).catch(() => {})));
+  }
+  const dataOf = ({ title, at: when, source, svg, step }) => JSON.stringify({ title, at: when, source, svg, ...(step ? { step } : {}) });
+  /** Where they stopped in an explanation, so that it goes on there. @param step { i, n }, i 0 when they are through with it */
+  function place(id, { i, n }) {
+    const step = i > 0 && i < n ? { i, n } : null, name = at.get(id);
+    if (step) steps.set(id, step);
+    else steps.delete(id);
+    if (!name) return queue; // it is kept in a moment, with its place
+    return inTurn(async () => {
+      const b = (await load()).find((x) => x.id === name);
+      if (!b || String(b.step?.i) === String(step?.i)) return;
+      b.step = step || undefined;
+      await write(fileOf(name), dataOf(b));
+    }).catch((e) => console.error('Could not keep the place:', e.message));
   }
   const keepNow = () => {
     clearTimeout(timer);
@@ -71,7 +85,7 @@ module.exports = (ctx) => {
   function open(b) {
     const again = (id) => (at.set(id, b.id), id);
     try {
-      if (/^explain\s/.test(b.source) && agent.explainer) return again(agent.explainer.reopen(b.source));
+      if (/^explain\s/.test(b.source) && agent.explainer) return again(agent.explainer.reopen(b.source, b.step?.i));
       const [head, ...lines] = b.source.split('\n');
       if (/^diagram\s/.test(head) && !/data:image\//.test(b.svg)) {
         agent.sketch.begin(head.replace(/^diagram\s+/, ''));
@@ -102,7 +116,7 @@ module.exports = (ctx) => {
       agent.explainer?.act('pause');
       await new Promise((r) => setTimeout(r, 400));
     }
-    board.tell('canvas:shelf', { font: board.font(), list: list.map(({ id, title, at: when, svg }) => ({ id, title, at: when, svg })) });
+    board.tell('canvas:shelf', { font: board.font(), list: list.map(({ id, title, at: when, svg, step }) => ({ id, title, at: when, svg, ...(step ? { step } : {}) })) });
     return true;
   }
 
@@ -127,6 +141,18 @@ module.exports = (ctx) => {
   talk.use?.({
     order: 20,
     match(text) {
+      const on = resumePhrase(text);
+      if (on && !agent.explainer?.now?.()?.playing) {
+        return { care: 'soon', run: async () => {
+          await keepNow();
+          const words = on.title.toLowerCase().split(/\s+/).filter(Boolean), today = new Date().setHours(0, 0, 0, 0);
+          const all = (await load()).filter((b) => /^explain\s/.test(b.source) && words.every((w) => b.title.toLowerCase().includes(w)) && (!on.day || (b.at < today && b.at >= today - 864e5 * 1.2)));
+          const b = all.find((x) => x.step) || all[0];
+          if (!b) return null;
+          open(b);
+          return { answer: b.step ? `We were at step ${b.step.i + 1} of ${b.step.n}.` : '' };
+        } };
+      }
       const shelf = shelfPhrase(text);
       if (shelf) {
         return { care: 'soon', run: async () => {
@@ -157,5 +183,5 @@ module.exports = (ctx) => {
       return pull ? { care: 'soon', run: async () => (board.pull(pull.name, pull.value), { answer: '' }) } : null;
     },
   });
-  return { show, forget, open: async (id) => open((await load()).find((b) => b.id === id)), list: async () => (await keepNow(), (await load()).map(({ svg, ...b }) => b)) };
+  return { show, forget, place, open: async (id) => open((await load()).find((b) => b.id === id)), list: async () => (await keepNow(), (await load()).map(({ svg, ...b }) => b)) };
 };

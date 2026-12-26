@@ -10,7 +10,13 @@ const { tourPhrase } = require('../drawing/tour');
 const { moreOf, supposed, plain } = require('../explain/wishes');
 const { briefOf, besideOf } = require('../explain/plans');
 const { pointsOf, asksOf, termsOf, cardsOf, textOf } = require('../explain/ending');
-const { optionIn, markOpen, LETTERS } = require('../explain/ask');
+const { readAsk, optionIn, markOpen, LETTERS } = require('../explain/ask');
+const { LEVELS, ideaOf, wholeOf, levelIn, pairIn, partIn, putBack } = require('../explain/levels');
+const { net, about: knows, without, gistOf, near } = require('../explain/knows');
+const { missingOf, worth, setIn, BRIEF } = require('../explain/whole');
+const { taken } = require('../drawing/missing');
+const { makeTheme } = require('../drawing/theme');
+const { dataIn } = require('../text/once');
 const { isQuestion } = require('../quick');
 const turnOf = require('../learn/turn');
 
@@ -23,6 +29,8 @@ const LATE_MS = 7000; // a voice that has not begun by then will not
 const COUGH_MS = 2600; // they said something, but asked for nothing
 const TRAIL = 6;
 const SPEEDS = [0.75, 1, 1.25, 1.5];
+const GUESS_MS = 11e3; // so long a question to guess at waits, then it goes on by itself
+const POINT_MS = 9000; // so long "this" is what the pointer was on
 const ASIDE_MS = 4 * 60e3; // so long after they last heard of it a question may be about it
 /** What stands in the bar when they want more, in words that say which explanation it is about. */
 const WANTS = {
@@ -55,10 +63,16 @@ module.exports = (ctx) => {
   function begin(title) {
     quietDown();
     hush();
-    tour = { id: `explain${++count}`, story: new Story(title), i: -1, playing: true, over: false, writing: true, lines: new Map(), values: {}, trail: deeper ? [...deeper.trail, deeper].slice(-TRAIL) : [], wishes: deeper?.next?.wishes || [], level: deeper?.next?.level || '' };
+    tour = { id: `explain${++count}`, story: new Story(title), i: -1, playing: true, over: false, writing: true, lines: new Map(), values: {}, trail: deeper ? [...deeper.trail, deeper].slice(-TRAIL) : [], wishes: deeper?.next?.wishes || [], level: deeper?.next?.level || '', fine: !!deeper?.next?.fine, view: 3 };
+    if (deeper) deeper.below = tour;
     deeper = null;
     if (!ctx.parts?.placing?.both()) agent.holo?.close?.(); // it would stand in front of the board
     board.warm();
+    // Something is there from the first word on: what it is about, large, until the first scene takes its place.
+    try {
+      const f = tour.story.cover({ dark: board.isDark(), accent: board.accent() });
+      if (f) (tour.covered = true), board.show({ id: tour.id, kind: 'diagram', title: tour.story.title, source: '', svg: f.svg, scene: f.scene, parts: [], talks: true, growing: true });
+    } catch {} // then it begins with the first scene, as ever
   }
 
   function add(line) {
@@ -72,19 +86,34 @@ module.exports = (ctx) => {
     if (!tour?.writing) return [];
     tour.writing = false;
     if (!tour.story.scenes.length) {
+      const { covered } = tour;
       tour = null;
+      if (covered) board.close?.(); // a title alone explains nothing
       throw new Error('the scenes are missing; write "| # Scene title", its lines, and "| say ..." for each');
     }
     proceed();
     if (there()) tell();
+    complete();
     return tour.story.problems;
+  }
+
+  /** What a good explanation has and this one lacks is asked for once, while it is being told. */
+  function complete() {
+    const mine = tour, { story } = tour, missing = missingOf(story), once = ctx.parts?.learn?.once;
+    if (!once || tour.old || tour.level === 'beginner' || tour.trail.length || !worth(missing)) return;
+    const stop = (mine.stop = new AbortController());
+    once.data(BRIEF(missing), { explanation: story.source() }, `Write the missing pieces: ${missing.join(', ')}.`, { signal: stop.signal, read: (t) => dataIn(t) || {} }).then((data) => {
+      if (stop.signal.aborted || mine.over || !setIn(story, data, Math.max(mine.i, mine.asked ?? 0))) return;
+      mine.known = null;
+      if (tour === mine && there()) tell();
+    }).catch((e) => console.error('An explanation stays as it was:', e.message));
   }
 
   /** More has been written: begins, or goes on where it had to wait. */
   function proceed() {
     const { story, writing } = tour;
     if (tour.away) return;
-    if (tour.i < 0) return void (story.ready(0, !writing) ? enter(0) : grow());
+    if (tour.i < 0) return void (story.ready(0, !writing) ? enter(tour.from || 0) : grow());
     const next = writing ? tour.wanted || tour.i + 1 : Math.min(tour.wanted || tour.i + 1, Math.max(tour.i + 1, story.scenes.length - 1));
     if (!story.ready(next, !writing)) {
       if (!writing && tour.starved) end();
@@ -115,7 +144,7 @@ module.exports = (ctx) => {
     if (!tour?.story.scenes[i]) return;
     quietDown();
     if (!line) tour.lines.clear();
-    Object.assign(tour, { i, over: false, starved: false, wanted: 0, text: tour.story.spoken(i) });
+    Object.assign(tour, { i, over: false, starved: false, wanted: 0, aside: null, gone: null, rested: false, scrubbed: false, text: tour.view === 1 ? gistOf(tour.story) : tour.story.spoken(i) });
     tour.started = tour.ended = 0;
     draw();
     if (line) clock(line.start, line.end ? line.ms : guess(), line);
@@ -125,10 +154,22 @@ module.exports = (ctx) => {
 
   function draw({ live = false } = {}) {
     const { story, i, id } = tour;
-    const f = story.frame(i, { dark: board.isDark(), accent: board.accent(), values: tour.values, picture: tour.picture });
+    const o = { dark: board.isDark(), accent: board.accent() }, f0 = story.frame(i, { ...o, values: tour.values, picture: tour.picture }), f = tour.gone ? taken(f0, makeTheme({ ...o, world: story.setting() }), tour.gone) : f0;
+    if (!live) f.parts = f.parts.map((p) => ({ ...p, ...told(p.name) }));
     tour.marks = mentions(tour.text, f.parts);
     tour.seen = f;
-    board.show({ id, kind: 'diagram', title: story.title || 'Explanation', source: story.source(), svg: f.svg, scene: f.scene, parts: f.parts, talks: true, live, pages, cues: tour.playing && !live ? cues(tour.text, f, tour.marks) : null });
+    board.show({ id, kind: 'diagram', title: story.title || 'Explanation', source: story.source(), svg: f.svg, scene: f.scene, parts: f.parts, talks: true, live, pages, cues: tour.playing && !live && tour.view !== 1 ? cues(tour.text, f, tour.marks) : null });
+  }
+  /** What the explanation itself says of a part, for the card beside it. */
+  function told(name) {
+    const { story } = tour, n = `${story.scenes.length} ${tour.writing}`;
+    if (tour.known?.n !== n) tour.known = { n, net: net(story), by: new Map() };
+    const { by } = tour.known;
+    if (!by.has(name)) {
+      const k = knows(story, name, tour.known.net);
+      by.set(name, { what: k.what || (k.like ? `Here it is like ${k.like}.` : ''), takes: k.takes, gives: k.gives, away: !!without(story, name) });
+    }
+    return by.get(name);
   }
 
   /** All of it, for a file. */
@@ -154,7 +195,7 @@ module.exports = (ctx) => {
   }
 
   function order(j) {
-    const line = { j, text: tour.story.spoken(j), start: 0, ms: 0 };
+    const line = { j, text: j === tour.i ? tour.text : tour.story.spoken(j), start: 0, ms: 0 };
     tour.lines.set(speaker.next, line);
     tour.asked = j;
     speaker.say(line.text, { more: true, ...(speed === 1 ? {} : { tempo: speed }) });
@@ -164,8 +205,12 @@ module.exports = (ctx) => {
   /** The next sentence is made while this one is still being spoken, so that there is no pause for it. */
   function ahead() {
     if (!tour.playing || !speaks() || speaker.mode() !== 'natural' || tour.byWindows || !tour.done || tour.asked > tour.i) return;
-    if (tour.story.ready(tour.i + 1, !tour.writing)) order(tour.i + 1);
+    const j = after(tour.i);
+    if (j >= 0 && !guessAt(j) && tour.story.ready(j, !tour.writing)) order(j);
   }
+
+  /** What comes after a scene on the way they have chosen, or -1. */
+  const after = (i) => (tour.view === 1 ? -1 : tour.view === 2 ? ideaOf(tour.story).find((k) => k > i) ?? -1 : i + 1);
 
   function clock(start, ms, line = null) {
     if (!tour) return;
@@ -184,11 +229,20 @@ module.exports = (ctx) => {
     if (tour.asked > tour.i && speaks()) {
       // Its voice is on the way.
       const line = [...tour.lines.values()].find((l) => l.j === tour.asked);
-      return void (tour.timer = later(() => tour?.playing && line && !line.start && ((tour.asked = tour.i), enter(tour.i + 1)), LATE_MS));
+      return void (tour.timer = later(() => tour?.playing && line && !line.start && enter(line.j), LATE_MS));
     }
-    if (tour.story.ready(tour.i + 1, !tour.writing)) return enter(tour.i + 1);
+    const next = after(tour.i);
+    if (next < 0) return rest();
+    if (guessAt(next) && tour.story.ready(next, !tour.writing)) return wonder(next);
+    if (tour.story.ready(next, !tour.writing)) return enter(next);
     if (tour.writing) return void (tour.starved = true);
     end();
+  }
+
+  /** The end of a shorter way: it stays there, and going on means going further in. */
+  function rest() {
+    Object.assign(tour, { playing: false, rested: true, at: tour.ms, pausedAt: Date.now(), heardAt: Date.now() });
+    tell();
   }
 
   function end() {
@@ -196,6 +250,7 @@ module.exports = (ctx) => {
     tour.check ||= { list: asksOf(tour.story), k: 0, got: [], sheet: true };
     tour.check.sheet = true;
     tell();
+    place();
     if (speaks() && tour.check.list.length && !tour.check.asked) (tour.check.asked = true), speaker.say(`${tour.check.list.length > 1 ? 'Now you.' : 'One question for you.'} ${tour.check.list[0].q}`, { more: true });
   }
 
@@ -203,7 +258,7 @@ module.exports = (ctx) => {
     if (!tour || tour.i < 0) return;
     const { id, i, story, text, marks, ms, playing, over, writing, trail } = tour, { terms = [] } = story.scenes[i];
     if (tour.playing && tour.started) tour.at = Date.now() - tour.started;
-    board.tell('canvas:talk', { id, title: story.title, i, n: story.scenes.length, titles: story.scenes.map((s) => s.title), text, marks, ms, at: tour.at || 0, playing, hold: playing && !tour.started, over, more: writing, home: trail.at(-1)?.story.title || '', path: trail.map((t) => t.story.title), terms: terms.slice(0, 4), speed, end: over && tour.check?.sheet ? ending() : null, ...set });
+    board.tell('canvas:talk', { id, title: story.title, i, n: story.scenes.length, titles: story.scenes.map((s) => s.title), text, marks, ms, at: tour.at || 0, playing, hold: playing && !tour.started, over, more: writing, home: trail.at(-1)?.story.title || '', path: trail.map((t) => t.story.title), terms: tour.view === 1 ? [] : terms.slice(0, 4), speed, level: tour.fine && tour.view === 3 ? 4 : tour.view, way: tour.view === 2 ? ideaOf(story) : null, rested: !!tour.rested, aside: tour.aside, guessed: tour.guessed?.i === i ? tour.guessed : null, end: over && tour.check?.sheet ? ending() : null, ...set });
   }
 
   speaker?.on('audio', ({ id, pcm }) => {
@@ -255,6 +310,7 @@ module.exports = (ctx) => {
   }
 
   function pause() {
+    if (tour?.aside?.kind === 'guess') return quietDown(), hush(), true; // then it waits as long as they like
     if (!tour?.playing) return false;
     tell(); // so that `at` is right
     tour.at = tour.started ? Math.min(tour.ms, Date.now() - tour.started) : 0;
@@ -264,12 +320,19 @@ module.exports = (ctx) => {
     hush();
     tour.lines.clear();
     tell();
+    place();
     return true;
   }
+  /** Where they are is kept with it, so that it can go on there tomorrow. */
+  const place = () => ctx.parts?.shelf?.place?.(tour.id, { i: tour.over || tour.i < 1 ? 0 : tour.view === 3 ? tour.i : tour.stay || 0, n: tour.story.scenes.length });
 
   function play() {
     if (!tour || tour.i < 0) return false;
     if (tour.over) return go(0);
+    if (tour.rested) return level(tour.view + 1);
+    if (tour.aside?.kind === 'guess') return pass();
+    if (tour.gone) whole();
+    tour.scrubbed = false;
     if (tour.playing) return true;
     tour.playing = true;
     tour.asked = tour.i;
@@ -298,16 +361,137 @@ module.exports = (ctx) => {
     return true;
   }
 
+  // ------------------------------------------------------------- how deep they want it ---
+  /** In a sentence, the idea, how it works, the details. They come back to where they were. */
+  function level(to) {
+    if (!tour || tour.i < 0 || !LEVELS[to - 1]) return false;
+    const own = tour.fine && tour.view === 3 ? 4 : tour.view;
+    if (to === own && !tour.rested) return play();
+    if (to === 4) {
+      if (tour.fine) return deepen('', tour.i), true;
+      if (tour.below?.fine && tour.below.story.scenes.length && !tour.below.writing) return into(tour.below) && play(); // it was written before
+      return deepen('', tour.over || tour.view < 3 ? -1 : tour.i, { fine: true }), true;
+    }
+    if (tour.fine && tour.trail.length) {
+      home();
+      if (to === 3) return true;
+    }
+    if (tour.view === 3) tour.stay = tour.over ? 0 : tour.i;
+    if (tour.writing && to < 3) return false; // the end of it is not there yet
+    tour.view = to;
+    return go(to === 1 ? wholeOf(tour.story) : to === 2 ? ideaOf(tour.story)[0] : tour.stay || 0);
+  }
+  /** One on or back, on the way they have chosen. */
+  function step(by) {
+    if (tour.aside?.kind === 'guess' && by > 0) return pass();
+    if (tour.view === 3) return by > 0 ? go(tour.i + 1) || last() : go(Math.max(0, tour.i - 1));
+    if (tour.view === 1) return by > 0 ? level(2) : go(tour.i);
+    const way = ideaOf(tour.story), k = by > 0 ? way.find((q) => q > tour.i) : way.findLast((q) => q < tour.i);
+    return k === undefined ? (by > 0 ? level(3) : go(tour.i)) : go(k);
+  }
+  /** Another explanation of the same family, as it was left. */
+  function into(other) {
+    quietDown();
+    hush();
+    tour = Object.assign(other, { lines: new Map(), playing: false, over: false, starved: false });
+    return enter(tour.i < 0 ? 0 : tour.i), true;
+  }
+
+  /** Any moment of a scene, held still. @param k 0 to 1 of its sentence */
+  function scrub(i, k) {
+    if (tour.writing && !tour.story.ready(i, false)) return false;
+    if (!tour.story.scenes[i] || !Number.isFinite(k)) return false;
+    if (tour.playing) pause();
+    quietDown();
+    if (i !== tour.i || tour.over || tour.gone || tour.aside || tour.view !== 3) (tour.view = 3), (tour.playing = false), enter(i);
+    Object.assign(tour, { at: Math.max(0, Math.min(1, k)) * tour.ms, scrubbed: true, pausedAt: Date.now() });
+    tell({ scrub: cues(tour.text, tour.seen, tour.marks) || {} });
+    return true;
+  }
+
+  // ----------------------------------------------------- a guess before they are shown ---
+  /** The question that comes before scene i, if they have not had it. */
+  function guessAt(i) {
+    const s = tour.story.scenes[i], g = tour.view === 3 && s?.guess && !tour.guesses?.has(i) && !tour.old ? readAsk(s.guess) : null;
+    return g?.options.length > 1 ? g : null;
+  }
+  function wonder(i) {
+    const g = guessAt(i), mine = tour;
+    (tour.guesses ||= new Set()).add(i);
+    Object.assign(tour, { playing: false, at: tour.ms, heardAt: Date.now(), aside: { kind: 'guess', i, q: g.q, options: g.options, ms: GUESS_MS }, truth: g });
+    quietDown();
+    tell();
+    if (speaks()) speaker.say(`What do you think? ${g.q}`, { more: true });
+    later(() => tour === mine && tour.aside?.i === i && there() && pass(), GUESS_MS + (speaks() ? g.q.length * SPOKEN_MS : 0));
+  }
+  /** What they think. It is no test: the next scene shows what is so. */
+  function guessed(k) {
+    const { aside, truth } = tour || {};
+    if (aside?.kind !== 'guess' || !truth.options[k]) return null;
+    tour.guessed = { i: aside.i, said: truth.options[k], right: k === truth.right, answer: truth.answer };
+    tour.aside = { ...aside, got: k };
+    quietDown();
+    tell();
+    later(() => tour?.aside?.i === aside.i && pass(), 700);
+    return 'Let’s see.';
+  }
+  function pass() {
+    const i = tour.aside.i;
+    tour.aside = null;
+    return go(i);
+  }
+
+  // --------------------------------------------------------------- what if it were gone ---
+  /** The picture without a part. It is read out of the arrows, so it costs nothing. @returns what follows, in words, or '' */
+  function take(name) {
+    const w = tour && without(tour.story, name);
+    if (!w) return '';
+    pause();
+    const has = (k) => tour.story.together(k).some(({ s, k: q }) => q <= k && net({ scenes: [s] }).nodes.some((n) => n.id === w.id)), { i } = tour, all = tour.story.scenes;
+    let at = i;
+    if (w.id && (all[i].kind || !all[i].lines.length || !has(i))) at = all.findLastIndex((s, k) => !s.kind && s.lines.length && tour.story.ready(k, !tour.writing) && has(k));
+    const back = tour.aside?.back ?? i;
+    (tour.playing = false), (tour.over = false), (tour.view = 3);
+    if (at >= 0 && at !== i) enter(at);
+    tour.gone = w.id ? w : null;
+    tour.aside = { kind: 'without', name: w.name, text: w.text, sure: w.sure, back };
+    tour.heardAt = Date.now();
+    draw();
+    tell();
+    return `Without ${w.name}: ${w.text}`;
+  }
+  function whole() {
+    if (tour?.aside?.kind !== 'without') return false;
+    const { back } = tour.aside;
+    if (back !== tour.i && tour.story.scenes[back]) return enter(back), true;
+    (tour.gone = null), (tour.aside = null);
+    draw();
+    tell();
+    return true;
+  }
+  /** The part they mean: by its name, or the one under the pointer. */
+  function partOf(name) {
+    if (!name) return tour.pointed && Date.now() - tour.pointed.at < POINT_MS ? tour.pointed.name : '';
+    const g = net(tour.story).nodes.map((n) => n.label), all = [...new Set([...(tour.seen?.parts || []).map((p) => p.name), ...g, ...tour.story.without.map((w) => w.of)])];
+    return all.find((n) => near(n, name)) || all.filter((n) => near(n.split(' ').at(-1), name)).find((n, _, l) => l.length === 1) || '';
+  }
+
   function act(name, i) {
     if (!tour) return false;
     if (tour.over) tour.heardAt = Date.now();
     if (name === 'pause') return pause();
     if (name === 'play') return play();
     if (name === 'again') return go(tour.over ? 0 : tour.i);
-    if (name === 'start') return go(0);
-    if (name === 'back') return go(Math.max(0, tour.i - 1));
-    if (name === 'next') return go(tour.i + 1) || last();
-    if (name === 'go') return go(i);
+    if (name === 'start') return (tour.view = 3), go(0);
+    if (name === 'back') return step(-1);
+    if (name === 'next') return step(1);
+    if (name === 'go') return (tour.view = 3), go(i);
+    if (name === 'level') return level(i);
+    if (name === 'scrub') return scrub(i?.i, i?.k);
+    if (name === 'guess') return !!guessed(i);
+    if (name === 'whole') return whole();
+    if (name === 'pair') return pair(i);
+    if (name === 'lack') return deepen('', tour.i, { kind: 'whatif', about: `without ${String(i).slice(0, 80)}` }), true;
     if (name === 'home') return home(i);
     if (WANTS[name]) return deepen('', i ?? (tour.over ? -1 : tour.i), { kind: name }), true;
     if (name === 'ask') return invite(''), true;
@@ -322,6 +506,16 @@ module.exports = (ctx) => {
     if (name === 'sheet') return sheet(!!i);
     if (['quiz', 'guide', 'practise'].includes(name)) return void keep(name), true;
     return false;
+  }
+
+  /** Two scenes beside each other. */
+  function pair(two) {
+    const all = tour.story.scenes;
+    if (!Array.isArray(two) || two.length !== 2 || !two.every((k) => all[k]) || tour.writing) return false;
+    pause();
+    const seen = pages({ dark: board.isDark(), still: true });
+    board.tell('canvas:spread', { i: tour.i, pair: two, scenes: seen.map(({ svg, title }) => ({ svg, title })) });
+    return true;
   }
 
   /** The scenes in another order. @param o { from, to: 1 or -1 } | { from, before | after: another one } | { swap: [a, b] }, counted from 1, -1 is the last @returns the scene that was moved, where it is now, or null */
@@ -383,8 +577,9 @@ module.exports = (ctx) => {
     if (!was) return false;
     quietDown();
     hush();
-    tour = Object.assign(was, { lines: new Map(), playing: false, over: false, starved: false });
-    enter(tour.i);
+    const from = tour;
+    into(was);
+    if (from !== was) was.below = from; // they may want it again
     return true;
   }
 
@@ -392,14 +587,14 @@ module.exports = (ctx) => {
    * More of it, their way: deeper, simpler, an example. What they have seen goes along, and what is to come of it.
    * @param name the part of the picture that is meant, if it is one  @param i the scene, or -1 for all of it
    */
-  function deepen(name, i, { kind = 'deeper', about = '', said = '' } = {}) {
+  function deepen(name, i, { kind = 'deeper', about = '', said = '', fine = false } = {}) {
     const { story, trail } = tour, s = story.scenes[i], all = kind === 'on' || !s;
     const level = levelAfter(tour.level, kind), wishes = [...tour.wishes, said || WANTS[kind]('this', about)].slice(-4);
     const at = `${name ? `“${name}” in ` : ''}${all ? '' : `step ${i + 1}${s?.title ? `, “${s.title}”,` : ''} of `}the explanation “${story.title}”`;
     const scenes = story.scenes.map((x, k) => ({ title: x.title, kind: x.kind, say: x.say, parts: k === i ? story.frame(k, {}).parts.map((p) => p.name) : [] }));
     const brief = briefOf({ title: story.title, world: story.world, scenes, i: all ? -1 : i, part: name, trail: trail.map((t) => t.story.title), asked: tour.wishes, level, kind, about });
     pause();
-    deeper = Object.assign(tour, { next: { wishes, level } });
+    deeper = Object.assign(tour, { next: { wishes, level, fine } });
     more.send(WANTS[kind](at, about), brief);
   }
   /** They want to ask something of their own: he listens, and there is a place to write it. */
@@ -423,7 +618,7 @@ module.exports = (ctx) => {
     return {
       points: pointsOf(story), n: check.list.length, k: check.k, right: check.got.filter((g) => g?.state === 'right').length,
       ask: a ? { q: a.q, options: a.options } : null, got: got && { ...got, right: a.right, answer: a.answer, why: a.why },
-      can: { quiz: canQuiz(), guide: !!ctx.parts['study-guides']?.from, practise: !!ctx.parts.sheets?.ask },
+      can: { quiz: canQuiz(), guide: !!ctx.parts['study-guides']?.from, practise: !!ctx.parts.sheets?.ask, print: true },
     };
   }
   const canQuiz = () => !!ctx.parts.study?.decks && cardsOf(tour.story).length > 2;
@@ -509,6 +704,11 @@ module.exports = (ctx) => {
 
   // They speak, or someone else has him say something: he falls silent. A cough is no reason to stop for good.
   speaker?.on('silence', () => {
+    if (!own && tour?.aside?.kind === 'guess') {
+      const mine = tour, { i } = tour.aside;
+      quietDown(); // perhaps they answer
+      return void later(() => tour === mine && tour.aside?.i === i && there() && !talk.speaking && pass(), GUESS_MS);
+    }
     if (own || !tour?.playing || !there()) return;
     const mine = tour, { epoch, request } = talk, from = Date.now();
     pause();
@@ -521,6 +721,7 @@ module.exports = (ctx) => {
   });
   talk.on?.('stopped', () => {
     if (!tour) return;
+    tour.stop?.abort();
     pause();
     quietDown(); // stopped is stopped
   });
@@ -532,7 +733,7 @@ module.exports = (ctx) => {
   });
   board.onChange((now) => {
     if (!tour || now?.id === tour.id) return;
-    if (tour.i < 0) return void (tour.away = !!tour.grown); // put away before it had begun: it stays away
+    if (tour.i < 0) return void (tour.away = !!(tour.grown || tour.covered)); // put away before it had begun: it stays away
     if (tour.playing) pause();
   });
   board.onLook(() => there() && !tour.writing && draw());
@@ -543,9 +744,13 @@ module.exports = (ctx) => {
     draw({ live: true });
   });
   board.listen('play', ({ id, name, i }) => tour?.id === id && act(name, i));
+  board.listen('point', ({ id, name }) => {
+    if (tour?.id === id && typeof name === 'string') tour.pointed = { name: name.slice(0, 80), at: Date.now() };
+  });
   board.listen('ask', ({ id, how, name }) => {
     if (tour?.id !== id || typeof name !== 'string') return;
     name = name.replace(/\s+/g, ' ').slice(0, 80);
+    if (how === 'without') return void take(name);
     if (WANTS[how]) deepen(name, tour.i, { kind: how });
     else if (how === 'own') invite(name);
     else question(name);
@@ -612,6 +817,22 @@ module.exports = (ctx) => {
     order: 15, // before the jobs, for which "again" and "go on" mean something else
     match(text, { running } = {}) {
       if (!there()) return null;
+      if (about() && !running && itsTurn()) {
+        const depth = levelIn(text), two = pairIn(text), it = partIn(text), part = it && partOf(it.name);
+        if (tour.aside?.kind === 'guess' && optionIn(text, tour.truth.options) >= 0) return says(() => guessed(optionIn(text, tour.truth.options)));
+        if (putBack(text) && tour.aside?.kind === 'without') return says(() => (whole(), ''));
+        if (two && tour.story.scenes[two[0]] && tour.story.scenes[two[1]]) return says(() => (pair(two), ''));
+        if (depth) return { care: 'soon', run: async () => (level(depth) ? { answer: '' } : null) };
+        // A part by its name, or "this" for the one they point at.
+        if (part && it.how === 'without' && without(tour.story, part)) return says(() => take(part));
+        if (part && it.how === 'deeper') return { care: 'soon', run: async () => (deepen(part, tour.i, { said: text }), true) };
+        if (part && it.how === 'what' && (!it.name || (told(part).what && !tour.story.scenes.some((q) => q.terms?.some((w) => near(w.of, part)))))) return { care: 'soon', run: async () => {
+          const k = told(part);
+          if (!k.what) return question(part), true;
+          pause();
+          return { answer: `${part}: ${k.what}` };
+        } };
+      }
       const found = tourPhrase(text, { playing: tour.playing, over: tour.over, steps: tour.story.scenes.length, titles: tour.story.scenes.map((s) => s.title), asks: tour.over && tour.check?.sheet });
       if (found && !(found.act === 'home' && !tour.trail.length)) {
         if (found.act === 'skip' && !waits()) return null;
@@ -630,6 +851,8 @@ module.exports = (ctx) => {
       // More of it, one way or another.
       const wish = moreOf(text), if_ = !wish && supposed(text);
       if (wish?.kind === 'meaning' && !running) return { care: 'soon', run: async () => (pause(), (tour.heardAt = Date.now()), talk.answer?.(text), true) }; // a short answer, which knows what is on the board
+      // A simpler way through it may be there already.
+      if (wish?.kind === 'simpler' && wish.i === undefined && tour.view === 3 && !tour.writing && !tour.eased && tour.story.scenes.some((s) => s.kind === 'like')) return { care: 'soon', run: async () => ((tour.eased = true), level(2) ? { answer: '' } : null) };
       if (wish && (wish.i === undefined || tour.story.scenes[wish.i])) return { care: 'soon', run: async () => (deepen(wish.i === undefined ? recentPart() : '', wish.i ?? (tour.over && !recentPart() ? -1 : tour.i), { kind: wish.kind === 'on' && !tour.over ? 'deeper' : wish.kind, about: wish.about, said: text }), true) };
       if (if_ && !running && ofThis(if_)) return { care: 'soon', run: async () => (deepen('', tour.over ? -1 : tour.i, { kind: 'whatif', about: if_, said: text }), true) };
       // In their own words, when a question is open that asks for it, and nobody else knows what to do with it.
@@ -670,17 +893,19 @@ module.exports = (ctx) => {
 
   const showing = require('../showme/show')(ctx); // the steps that are shown on the screen itself
   const api = {
-    begin, add, finish, act, reorder,
+    begin, add, finish, act, reorder, take,
     writing: () => !!tour?.writing,
-    now: () => (tour ? { id: tour.id, title: tour.story.title, i: tour.i, scenes: tour.story.scenes, playing: tour.playing, over: tour.over, text: tour.text, ms: tour.ms, marks: tour.marks } : null),
+    now: () => (tour ? { id: tour.id, title: tour.story.title, i: tour.i, scenes: tour.story.scenes, playing: tour.playing, over: tour.over, view: tour.view, aside: tour.aside, text: tour.text, ms: tour.ms, marks: tour.marks } : null),
     /** Something else for the board: the wish as they see it, and what it is about for the one who draws. */
     about: (text, brief) => more.send(text, brief),
     lastTold: () => more.lastTold(),
     /** From the shelf: plays it again. */
-    reopen(source) {
+    reopen(source, from = 0) {
       const [head, ...lines] = String(source).split('\n');
       begin(head.replace(/^explain\s*/, ''));
+      tour.old = true; // it was whole then, and they have had its questions
       lines.forEach((l) => tour.story.add(l.replace(/^\| ?/, '')));
+      if (tour.story.scenes[from]) tour.from = from;
       finish();
       return tour.id;
     },

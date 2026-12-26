@@ -247,6 +247,17 @@ export class SceneView {
     });
   }
 
+  /** The picture as it is at one moment of the sentence, forwards and backwards. @param cues { id: letter } what comes later than the beginning */
+  seek(letter, cues) {
+    this.reach(Infinity, true);
+    for (const [id, at] of Object.entries(cues)) {
+      const it = this.items.get(id);
+      if (!it) continue;
+      it.g.style.visibility = at > letter ? 'hidden' : '';
+      if (at > letter) this.waiting.push([at, it]); // it comes in as ever when they go on from here
+    }
+  }
+
   /** Lights up what is spoken of, and lets the rest step back a little: it can still be read. @param ids of items, none for all alike */
   light(ids = [], calm = false) {
     // With a line, what it joins stays clear as well.

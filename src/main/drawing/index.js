@@ -20,7 +20,7 @@ const { finish } = require('./page');
 const { worldOf, scenery } = require('./worlds');
 const { hash } = require('./pics');
 
-const CHARTS = new Set(['bar', 'stacked', 'line', 'area', 'pie', 'donut', 'scatter', 'progress', 'kpi', 'heat', 'sparks', 'calc', 'table', 'code', 'shot', 'gantt', 'before', 'waterfall', 'plot', 'worked']);
+const CHARTS = new Set(['bar', 'stacked', 'line', 'area', 'pie', 'donut', 'scatter', 'progress', 'kpi', 'heat', 'sparks', 'calc', 'table', 'code', 'shot', 'gantt', 'before', 'waterfall', 'plot', 'worked', 'effect']);
 
 /** The forms made for the stage of an explanation, cut out of it to stand alone. Lines that such a form can not read become a list. */
 const staged = (kind) => (scene, lines, head, problems, o) => {
@@ -33,7 +33,7 @@ const staged = (kind) => (scene, lines, head, problems, o) => {
   scene.shift(-EDGE, -TOP);
   return { title: head.title, w: W - EDGE * 2, h: H - TOP - LOW + 6 };
 };
-const LIKE = { zoom: 'Leaf -> Leaf cell -> Chloroplast', worked: '3x = 15: take 5 away on both sides', plot: 'y = x^2', cause: 'Frost -> Less coffee: the beans freeze', scale: 'Virus: 100 nm', spectrum: 'Acid -> Basic: 0 to 14', myth: 'think: The Sun is yellow', recap: 'Leaf: turns light into sugar' };
+const LIKE = { zoom: 'Leaf -> Leaf cell -> Chloroplast', worked: '3x = 15: take 5 away on both sides', plot: 'y = x^2', cause: 'Frost -> Less coffee: the beans freeze', scale: 'Virus: 100 nm', spectrum: 'Acid -> Basic: 0 to 14', myth: 'think: The Sun is yellow', like: 'Compressor = your hand on a bicycle pump', effect: 'Pressure: 1 to 8 bar, 2', recap: 'Leaf: turns light into sugar' };
 
 const DRAW = {
   tree,

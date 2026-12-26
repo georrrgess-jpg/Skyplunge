@@ -13,7 +13,7 @@ export class Finale {
     root.replaceChildren(make('div', { className: 'halves' }, make('section', { className: 'keep' }, make('h3', { textContent: 'What to keep' }), this.points, this.after), this.quiz));
   }
 
-  /** @param s { points: [{ of, text, i }], ask: { q, options } or null, n, k, right, got: { state, chosen, right, answer, why } or null, can: { quiz, guide, practise } } */
+  /** @param s { points: [{ of, text, i }], ask: { q, options } or null, n, k, right, got: { state, chosen, right, answer, why } or null, can: { quiz, guide, practise, print } } */
   show(s) {
     const { make, act, button } = this, had = JSON.stringify([s.points, s.can]), was = this.now;
     this.now = s;
@@ -31,6 +31,7 @@ export class Finale {
         s.can.quiz && button('step', () => act('quiz'), { name: 'cards', words: 'Quiz me on this' }),
         s.can.guide && button('step', () => act('guide'), { name: 'guide', words: 'Save as study guide' }),
         s.can.practise && button('step', () => act('practise'), { name: 'practise', words: 'Practise' }),
+        s.can.print && button('step', () => act('ways'), { name: 'print', words: 'Print or save' }),
         button('step quiet', () => act('sheet', 0), { words: 'See the picture' }),
       ].filter(Boolean));
     }

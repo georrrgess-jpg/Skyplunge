@@ -14,6 +14,7 @@
     <header id="head" class="panel-head">
       <i class="grip" aria-hidden="true"></i>
       <span id="name"></span>
+      <div id="levels" role="group" aria-label="How deep" hidden><button data-level="1" title="All of it in a sentence (1)">In a sentence</button><button data-level="2" title="Only what carries the idea (2)">The idea</button><button data-level="3" title="Step by step (3)">How it works</button><button data-level="4" title="One level further in (4)">The details</button></div>
       <nav>
         <div class="tools">
         <button class="icon-btn" data-do="out" title="Smaller" aria-label="Zoom out"><svg viewBox="0 0 24 24"><path d="M6 12h12"/></svg></button>
@@ -34,7 +35,7 @@
       <div id="view"><div id="layers"></div><canvas id="dry"></canvas><canvas id="wet"></canvas></div>
       <div id="wait" hidden><div class="aurora"><i></i><i></i><i></i></div><p id="waiting"></p></div>
       <div id="tip" hidden></div>
-      <div id="part" class="rim" hidden><b></b><button data-ask="what"></button><button data-ask="deeper"></button></div>
+      <div id="part" class="rim" role="dialog" hidden><b></b><p></p><dl></dl><button data-ask="what">What is this?</button><button data-ask="deeper">Go inside</button><button data-ask="without">Take it away</button><button data-ask="own">Ask about it</button></div>
     </div>
     <section id="talk" hidden></section>
     <footer id="actions" hidden></footer>

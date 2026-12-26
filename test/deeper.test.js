@@ -234,7 +234,7 @@ test('cards, a guide and exercises are offered only where there is a part for th
   write(b);
   b.api.act('go', 1);
   b.api.act('next');
-  assert.deepEqual(b.last().end.can, { quiz: true, guide: true, practise: false });
+  assert.deepEqual(b.last().end.can, { quiz: true, guide: true, practise: false, print: true });
   await b.say('quiz me on this');
   assert.deepEqual([made[0].name, made[0].cards.length >= 3, made[1][0]], ['How a heat pump works', true, 'start']);
   assert.ok(b.captions.some((c) => c.page === 'study') && /cards on “How a heat pump works”/.test(b.captions.at(-1).text));
