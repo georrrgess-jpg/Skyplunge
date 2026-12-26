@@ -97,8 +97,13 @@ function weights({ L, A, B, w, h }) {
     const a = A[i] / HUE, b = B[i] / HUE;
     skin[i] = a > 0.02 && a < 0.12 && b > 0.015 && b < 0.12 && L[i] > 0.34 && L[i] < 0.92 && b < a * 3.2 ? 1 : 0;
   }
+  // A colour that is hardly anywhere else, as a green eye in brown fur, is what one remembers of a picture.
+  const cell = (i) => clamp(Math.round((soft[1][i] + 0.8) * 25), 0, 40) * 41 + clamp(Math.round((soft[2][i] + 0.8) * 25), 0, 40), share = new Float32Array(41 * 41), rare = new Float32Array(41 * 41), common = [];
+  for (let i = 0; i < n; i++) share[cell(i)] += 1 / n;
+  share.forEach((v, k) => { if (v > 0.03) common.push([(k / 41) | 0, k % 41]); });
+  rare.forEach((_, k) => { rare[k] = common.length ? clamp((Math.min(...common.map(([a, b]) => Math.hypot(a - ((k / 41) | 0), b - (k % 41)))) - 0.5) / 1.5, 0, 1) : 0; });
   const face = blur(skin, w, h, Math.max(2, Math.round(big / 40)), 2);
-  for (let i = 0; i < n; i++) out[i] = (1 + Math.min(1.5, apart(soft, i) * 6) + Math.min(1.5, apart(wide, i) * 4)) * (1 + 3 * clamp((face[i] - 0.45) * 3, 0, 1));
+  for (let i = 0; i < n; i++) out[i] = (1 + Math.min(1.5, apart(soft, i) * 6) + Math.min(1.5, apart(wide, i) * 4) + 4 * rare[cell(i)]) * (1 + 3 * clamp((face[i] - 0.45) * 3, 0, 1));
   return out;
 }
 

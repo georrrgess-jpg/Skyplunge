@@ -682,17 +682,19 @@ function planPicture(image, box, opts = {}) {
   if (p.style === 'line' && !(p.look(), p.flat && p.paperish())) return out(p.sketch(), image);
   if (!p.goal) p.look();
   const { pace } = p;
-  let was = 0, budget = (p.flat ? 1 : 0.78) * Math.max(limit * 0.35, limit - Math.min(p.set.length, 8 + p.seconds / 13) * (pace.colour + pace.tool * 2 + pace.again)), done = null;
-  // The guess at how long it takes is put right by what it really came to.
-  for (let k = 0, low = 0, high = Infinity; k < 5; k++) {
-    p.map = p.areas(budget);
-    done = p.paint(p.map);
-    if (done.ms > limit * 1.02) high = budget;
-    else if (done.ms > limit * 0.9 || p.worth <= p.floor || k > 3 || done.ms === was) break;
+  let budget = (p.flat ? 1 : 0.78) * Math.max(limit * 0.35, limit - Math.min(p.set.length, 8 + p.seconds / 13) * (pace.colour + pace.tool * 2 + pace.again)), best = null;
+  // The guess at how long it takes is put right by what it really came to. Kept is the fullest that is still in time.
+  for (let k = 0, low = 0, high = Infinity, was = 0; k < 4; k++) {
+    const map = p.areas(budget), done = p.paint(map), late = done.ms > limit * 1.03;
+    if (!best || (late ? best.late && done.ms < best.done.ms : best.late || done.ms > best.done.ms)) best = { done, late, map, canvas: p.canvas, batches: p.batches, worth: p.worth };
+    if (!late && (done.ms > limit * 0.88 || p.worth <= p.floor || done.ms === was)) break;
+    if (late) high = budget;
     else low = budget;
     was = done.ms;
-    budget = high < Infinity && low ? (low + high) / 2 : budget * clamp((limit * 0.97) / done.ms, 0.45, 2.5);
+    budget = high < Infinity && low ? (low + high) / 2 : budget * clamp((limit * (late ? 0.93 : 0.97)) / done.ms, 0.45, 2.5);
   }
+  let { done } = best;
+  Object.assign(p, { map: best.map, canvas: best.canvas, batches: best.batches, worth: best.worth });
   if (p.style === 'drawing' && p.flat) p.outlined(p.map), (done = p.steps());
   return out(done, image);
 }
