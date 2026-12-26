@@ -5,7 +5,7 @@
 const { dayOf } = require('../connect/days');
 const { clues } = require('../library/clues');
 
-const LEAD = /^(?:(?:hey|hi|ok(?:ay)?|alright|right|so|and|well|now|oh|please|bob|actually|hmm+|then|just|also|good morning|morning|can you|could you|would you|will you|can we|could we|let'?s|let us|i want you to|i need you to|i'd like you to|go ahead and|quickly|tell me|remind me(?= (?:what|where|how|when|why|whether|if)\b))[,.! ]+)+/i;
+const LEAD = /^(?:(?:hey|hi|yo|um+|uh+|er+|wait|hold on|quick question|by the way|btw|sorry|lol|ok(?:ay)?|alright|right|so|and|well|now|oh|please|bob|actually|hmm+|then|just|also|good morning|morning|can you|could you|would you|will you|can we|could we|let'?s|let us|i want you to|i need you to|i'd like you to|go ahead and|quickly|tell me|remind me(?= (?:what|where|how|when|why|whether|if)\b))[,.! ]+)+/i;
 const TAIL = /(?:[, ]+(?:please|bob|for me|thanks|thank you|now|right now|then|will you|would you|can you|do that now))+$/i;
 const YOU = "(?:you|we)(?:'ve| have| had)?(?: just| already)?";
 const MADE = '(?:made|make|filled (?:in|out)|wrote|write|written|did|done|do|saved?|created?|put together|drew|drawn|prepared|built|set up|started|began|were (?:making|writing|doing|working on))';
@@ -56,7 +56,13 @@ const AGAIN = [
 
 const DO = '(?:finish(?:ed)?|complete[d]?|do|done|make|made|manage[d]?|get (?:done|finished|through|to the end)(?: with)?|got(?:ten)? (?:done|finished|through)(?: with)?|end up (?:finishing|doing))';
 const STATIVE = /^(?:know|knew|known|sleep|slept|see|seen|saw|hear|heard|like|mean|say|said|understand|understood|think|thought|want|remember|notice|noticed|miss|ever|love|need|have|had|feel|enjoy|believe|try|tried|learn|learned|learnt|get|got|just)\b/i;
+// "You never finished the flights, did you?" asks, and wants nothing done yet.
+const TAG = /,? (?:did|didn't|have|haven't|were|weren't|is|isn't|are|aren't|was|wasn't) (?:you|we|it|that|they)$|,? right$/i;
+const THING = '(?:thing|job|task|one|stuff|work)s?';
 const ABOUT = [
+  ['where', re(`(?:remember|you know|do you (?:remember|know)) (?:that|the|my) ${REF}(?: (?:that |which )?${YOU} ${MADE})(?: (.+?))?,? (?:and )?where(?:'s| is| did| are) (?:it|that|they|them|you (?:put|save) (?:it|that|them))(?: at| now)?`)],
+  ['what', re(`what (?:was|were|is) (?:that|the|those) ${THING} (?:that )?(?:i|we) (?:asked|told|wanted|had|got|gave) you (?:to )?(?:do|for|about|work on|look at)? ?${REF}`)],
+  ['what', re(`(?:what|how) (?:happened|went|did it go|did you do|became) (?:to|with|of|on|about) (?:that|the|those) ${THING} ${REF}`)],
   ['left', re(`what(?:'s| is| was)?(?: still| there)? ?(?:left|open|missing|to do|to be done|outstanding|unfinished)(?: to do| to be done| open)? (?:for|on|with|about|of|in) ${REF}`)],
   ['left', re(`(?:how much|how many(?: \\S+)?|what) (?:is|are|do ${YOU}|do you|have you)(?: still)? (?:left|open|missing|have left|to do) (?:for|on|with|of|in) ${REF}`)],
   ['left', re(`what(?: do| does)?(?: you| we)? still (?:has|have|need)(?:s)? to (?:do|be done) (?:for|on|with|about) ${REF}`)],
@@ -93,8 +99,8 @@ const OPEN = [
   re(`((?:that|the) (?:file|document|sheet|spreadsheet|letter|list|table|picture|poster|presentation|report)) (?:that |which )?${YOU} ${MADE}(?: (.+))?`),
 ];
 
-const WHERE_WERE_WE = re("(?:where were (?:we|you)|where did (?:we|you) (?:stop|leave off)|what were (?:we|you) (?:doing|working on|up to|at)(?: (?:before|last|earlier|last time|when i left|yesterday))?|what was (?:the last thing )?(?:you|we) were (?:doing|working on)|what did (?:we|you) (?:do|work on) last)(?: again)?");
-const UNFINISHED = re("(?:is|was|are) (?:there )?(?:any ?thing|something|any (?:jobs?|tasks?|work))(?: of yours)? (?:still )?(?:unfinished|left (?:unfinished|half done)|half (?:done|finished))|what (?:did|have) you (?:left?|leave|not finish(?:ed)?|leave)(?: (?:unfinished|open|half done|half finished))?|what(?:'s| is| are)(?: still)? (?:unfinished|half (?:done|finished))|(?:what|which) (?:jobs?|tasks?|things)? ?(?:are|is|did you)(?: still| leave| left)* (?:unfinished|half (?:done|finished))|(?:show me |do you have |list )(?:your |any |all |the )?(?:unfinished|half finished) (?:jobs?|tasks?|work|things)|what haven't you finished(?: yet)?|what (?:have|did) you not finish(?:ed)?(?: yet)?");
+const WHERE_WERE_WE = re("(?:where were (?:we|you)|where did (?:we|you) (?:stop|leave off)|what were (?:we|you) (?:doing|working on|up to|at)(?: (?:before|last|earlier|last time|when i left|yesterday))?|what was (?:the last thing )?(?:you|we) were (?:doing|working on)|what did (?:we|you) (?:do|work on|make) last|(?:show|tell)(?: me)? (?:what (?:we|you) (?:did|made|were (?:doing|working on)) last|the last thing (?:we|you) (?:did|made|were doing)))(?: again| time| for me)*");
+const UNFINISHED = re("(?:what|which)(?: (?:things?|jobs?|tasks?|stuff|ones?))?(?: of (?:my|your|the|our) (?:things|jobs|tasks|stuff))? (?:is|are|do you|have you)(?: got| have)?(?: still)? (?:unfinished|not (?:done|finished)|open|half (?:done|finished)|left to do)(?: yet)?|what(?:'s| is)(?: still| left)* on your (?:plate|list|desk)|what do you still have(?: left)? to do(?: for me)?|(?:is there )?any ?thing (?:else )?(?:left|you (?:still )?(?:have|need) to finish)|(?:is|was|are) (?:there )?(?:any ?thing|something|any (?:jobs?|tasks?|work))(?: of yours)? (?:still )?(?:unfinished|left (?:unfinished|half done)|half (?:done|finished))|what (?:did|have) you (?:left?|leave|not finish(?:ed)?|leave)(?: (?:unfinished|open|half done|half finished))?|what(?:'s| is| are)(?: still)? (?:unfinished|half (?:done|finished))|(?:what|which) (?:jobs?|tasks?|things)? ?(?:are|is|did you)(?: still| leave| left)* (?:unfinished|half (?:done|finished))|(?:show me |do you have |list )(?:your |any |all |the )?(?:unfinished|half finished) (?:jobs?|tasks?|work|things)|what haven't you finished(?: yet)?|what (?:have|did) you not finish(?:ed)?(?: yet)?");
 const DID = re(`(?:but |no,? |wait,? )*(?:(?:you|we)(?:'ve| have)?(?: already)? (?:did|done) (?:that|this|it)(?: (?:already|before|(?:the day before )?yesterday|last (?:week|time|night|month|\\w+day)|(?:on )?\\w+day|earlier(?: today)?|this morning|a (?:while|few days) ago))*|(?:that|this|it)(?:'s| is| was) (?:already|all) (?:done|finished)|(?:didn't|haven't) (?:you|we)(?: already)? (?:do|done) (?:that|this|it)(?: (?:already|before|yesterday|last (?:week|time)))*)`);
 const IT = { where: re('where (?:did you (?:save|put|store|leave) (?:it|that|this|them|the file)|(?:is|did) (?:it|that) (?:saved|go|end up))'), left: re("what(?:'s| is)(?: still)? (?:left|open|missing)(?:(?: to do)? (?:of|on|with|for|in) (?:it|that|this))?|how (?:much|many)(?: of it)? (?:is|are) (?:still )?(?:left|open|missing)|how far did you get(?: with (?:it|that))?"), changed: re('what (?:exactly )?(?:did|have) you change[d]? (?:in|on|about) (?:it|that|there)'), done: re('did you (?:ever |actually )?(?:finish|complete|get done with) (?:it|that|this)|is (?:it|that) (?:done|finished|ready)') };
 const OTHER = re("(?:no,? |i (?:mean|meant) )*(?:the other(?: one)?|not (?:that|this)(?: one)?|(?:that|this)(?:'s| is) not the one)(?:,? the other(?: one)?)?");
@@ -103,6 +109,14 @@ const MATTER = /\b(?:left|open|missing) (?:in|of|on) (?:my|the|our|this) (?:\w+ 
 const PLACE = /^(?:go |come |get )?back to (?:(?:the|my|that|a) )?(?:(?:last|previous|first|next|other|main|home|start|top|same) )*(?:page|slide|tab|screen|window|top|start|beginning|end|home|menu|song|track|chapter|step|line|folder|site|website|desktop|sleep|bed|bob|normal|english)s?$/i;
 const CHANGE = /(?:,| )\s*(?:but|only|except|just)(?: (?:this time|now|please|do it|make it|with|that it))*(?= )\s+(.+)$|,? (?:this time|instead)(?: (?:for|with|about|in|on))? (.+)$/i;
 const FORGET = re("(?:forget|drop|delete|remove|clear|take) (?:about )?(?:the |that |your )?(?:unfinished |earlier |old |half finished )?(?:job|task|work|thing) (?:about |with |for |on |of |called )?(.+?)(?: (?:from|off|out of) (?:your |the )?(?:history|list|memory))?");
+
+const ON_NEVER = re(`(?:so )?(?:you|we)(?: still)? (?:never|didn't|did not|haven't|have not)(?: actually| ever| even)? (?:finish(?:ed)?|complete[d]?|done?|do|get to|got to|get around to|got around to|sent|send|made|make) ${REF}`);
+// "Forget about the flights, I don't need them any more": it stays in the history, and is not brought up again.
+const DROP = [
+  re(`(?:just )?(?:forget|never ?mind|drop|skip|leave|cancel|scrap|stop)(?: about| with)? ${REF}[,.;]? (?:(?:because|cause|cuz|since|as) )?(?:i|we) (?:don't|do not|won't|no longer) (?:need|want)(?: (?:it|that|them|'?em|those|this))?(?: (?:anymore|any more|now|any longer))*`),
+  re(`(?:i|we) (?:don't|do not|no longer) (?:need|want) ${REF} (?:anymore|any more|any longer)`),
+  re(`(?:just )?(?:forget about|never ?mind about|don't bother with|you (?:don't have|don't need) to finish) ${REF}`),
+];
 
 /** When it was, as they say it. @returns { text: the rest, when: { from, to } or null, last } */
 function whenOf(text, now) {
@@ -137,11 +151,15 @@ function asked(text, now = Date.now()) {
   for (const [ask, one] of Object.entries(IT)) if (one.test(t)) return { how: 'it', ask };
   if (OTHER.test(t)) return { how: 'other' };
   if (MATTER.test(t) || PLACE.test(t)) return null;
+  // "Pick up where you left off", with no word for what it was
+  if (/^(?:carry on|continue|go on|keep going|pick (?:it |that |things )?(?:back )?up|resume|start(?: again)?)(?: again)?(?: from)? where (?:you|we)(?:'d| had|'ve| have)? (?:left (?:off|it)|stopped|were)$/i.test(t)) return { how: 'left off' };
+  const tag = TAG.exec(t), never = tag && ON_NEVER.exec(t.slice(0, tag.index));
   const give = (how, ref, more = {}) => {
     const { text: rest, when, last } = whenOf(ref || '', now);
     if (/^(?:this|these|here)\b/i.test(rest)) return null; // that is in front of them
     return { how, ref: rest, when, last, ...more };
   };
+  if (never) return give('about', never[1], { ask: 'done' });
   for (const [ask, one, loose] of ABOUT) {
     const m = one.exec(t);
     if (!m) continue;
@@ -154,6 +172,8 @@ function asked(text, now = Date.now()) {
     const m = one.exec(t);
     if (m) return give('open', m.slice(1).filter(Boolean).join(' '), { file: /\b(?:file|document)\b/i.test(m[1]) });
   }
+  const drop = DROP.map((q) => q.exec(t)?.[1]).find(Boolean);
+  if (drop) return give('leave', drop);
   const forget = FORGET.exec(t);
   if (forget && /\b(?:unfinished|earlier|old|half finished|history)\b/i.test(t)) return give('forget', forget[1]);
   for (const [one, strong] of ON) {
@@ -163,7 +183,7 @@ function asked(text, now = Date.now()) {
   const split = CHANGE.exec(t), change = split ? (split[1] || split[2]).trim() : '', base = split ? t.slice(0, split.index).trim() : t;
   for (const one of AGAIN) {
     const m = one.exec(base);
-    if (!m || /^(?:try|say|tell|open|go|play|show|look|it|that|this|do (?:it|that|this))\b(?: me)?/i.test(m[1]) || /^(?:you|we|i)$/i.test(m[1])) continue;
+    if (!m || /^(?:try|say|tell|open|go|play|show|look|it|that|this|do (?:it|that|this)(?! \w+ (?!as|like|with|for|when|in|on|at|to)\w))\b(?: me)?/i.test(m[1]) || /^(?:you|we|i)$/i.test(m[1])) continue;
     return give('again', m.slice(1).filter(Boolean).join(' '), { change });
   }
   for (const [one, strong] of ON) {

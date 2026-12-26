@@ -248,3 +248,19 @@ test('neighbours keep what is theirs', async (t) => {
   }
   for (const s of ['stop', 'what time is it', 'did you hear that', 'undo that', 'what did you do yesterday', 'continue', 'open the budget', 'remind me to finish the budget tomorrow', 'delete that', 'how far is Lisbon', 'what is left on my list', 'play the same song again', 'where is my phone']) assert.notEqual((await b.route(s)).who, 'recall', s);
 });
+
+test('asked in passing, as people do: by the time alone, with a tag at the end, and to be left alone', () => {
+  const { asked } = require('../src/main/recall/ask'), { recognise } = require('../src/main/recall/match'), { lately } = require('../src/main/talk/lately');
+  const day = 864e5, one = (id, ago, text, more = {}) => ({ id, at: NOW - ago * day, end: NOW - ago * day + 6e5, text, how: 'job', steps: [], said: 'Done.', outcome: 'done', turns: 9, ...more });
+  const plan = { plan: { list: ['Look at one', 'Look at two', 'Compare'], proof: [[], [], []], before: [], at: 2 } };
+  const tasks = picture({ jobs: [one('receipts', 0.1, 'sort the receipts by month', { outcome: 'stopped', far: plan }), one('laptops', 1, 'find three laptops under 800 dollars'), one('flights', 3, 'look up flights to Denver', { outcome: 'stopped', far: plan })] });
+  const got = (s) => { const r = recognise(s, tasks, { now: NOW }); return r && [r.how, r.task?.id, ...(r.ask ? [r.ask] : [])].join(' '); };
+  assert.equal(got('pick up where you left off'), 'on receipts');
+  assert.equal(got('you never finished the flights did you'), 'about flights done', 'a question starts nothing');
+  assert.equal(got('forget about the Denver flights I don’t need em anymore'), 'leave flights');
+  assert.equal(got('do that laptop search again but cheaper'), 'again laptops');
+  assert.equal(got('uh what happened with the thing from yesterday'), 'about laptops what');
+  for (const s of ['what’s still on your plate', 'which of my things are still unfinished']) assert.equal(asked(s)?.how, 'unfinished', s);
+  for (const s of ['what were you doing for me yesterday', 'what have you got done today']) assert.ok(lately(s, NOW), s);
+  for (const s of ['forget about the laptop charger', 'I don’t need this window anymore', 'never mind', 'what happened yesterday in the news', 'pick up the phone', 'remember that Dana is my manager', 'you never call me', 'do that again']) assert.equal(got(s), null, s);
+});

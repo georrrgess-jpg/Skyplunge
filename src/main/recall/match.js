@@ -14,7 +14,7 @@ const ALIAS = new Map(SAME.flatMap((l) => l.flatMap((w) => formsOf(w).map((x) =>
 for (const l of SAME) for (const w of l) ALIAS.set(w, `#${l[0]}`); // no form of one word is another word
 const KIND = { docx: '#document', doc: '#document', odt: '#document', rtf: '#document', xlsx: '#sheet', xls: '#sheet', csv: '#sheet', ods: '#sheet', pptx: '#slides', ppt: '#slides', png: '#picture', jpg: '#picture', jpeg: '#picture' };
 // Says nothing about which one it is.
-const LOOSE = new Set('job task work project file document thing one stuff bit part rest version whole entire last latest other old new recent earlier previous begin began start started finish finished complete made wrote did done unfinished still ever yet please time today little small big'.split(' ').map((w) => ALIAS.get(w) || stem(w)));
+const LOOSE = new Set('search hunt lookup job task work project file document thing one stuff bit part rest version whole entire last latest other old new recent earlier previous begin began start started finish finished complete made wrote did done unfinished still ever yet please time today little small big'.split(' ').map((w) => ALIAS.get(w) || stem(w)));
 const FIELDS = { text: 1, words: 0.95, file: 1, where: 0.9, part: 0.8, said: 0.6 };
 const ENOUGH = 0.76; // of what they call it has to fit
 const CLEAR = 0.12; // so much better than the next, and it is the one
@@ -93,6 +93,11 @@ function recognise(text, tasks, { now = Date.now(), last = null, open = tasks.fi
   if (!said) return like(text, tasks);
   const one = (how, all, more = {}) => (!all.length ? null : all.length === 1 ? { how, task: all[0], ...more } : all.length > 4 ? null : { how: 'which', tasks: all.slice(0, 3), want: how, ...more });
   const { how, ask, ref = '', when, change = '' } = said, words = named(ref);
+  if (how === 'left off') return open.length ? { how: 'on', task: open[0] } : null;
+  if (how === 'leave') {
+    const hit = words.length ? rank(ref, tasks).filter((x) => isOpen(x.task) && x.fit >= ENOUGH) : [];
+    return hit.length ? one('leave', best(hit)) : null;
+  }
   if (how === 'unfinished') return { how: 'unfinished', tasks: open };
   if (how === 'where were we') {
     const [t] = open.length ? open : tasks;
@@ -126,7 +131,11 @@ function recognise(text, tasks, { now = Date.now(), last = null, open = tasks.fi
     return with1.length ? one('open', best(with1)) : null;
   }
   // A question. Without a word that fits, or with one that does not, it is about something else.
-  if (!words.length) return null;
+  if (!words.length) {
+    // "What happened with the thing from this morning?": the time says which.
+    const then = when ? found.map((x) => x.task) : [];
+    return then.length && then.length <= 3 && ['what', 'done', 'far', 'where', 'left'].includes(ask) ? one('about', then, { ask, unnamed: true }) : null;
+  }
   const hit = found.length && found[0].fit >= (said.loose ? 0.82 : ENOUGH) ? best(found, { prefer: ['what', 'changed', 'where', 'when'].includes(ask) ? (t) => t.state === 'done' : (t) => goes(t) || isOpen(t) }) : [];
   // A printer that stopped is no job of his that did.
   return one('about', ask === 'why' && said.loose ? hit.filter(isOpen) : hit, { ask });
