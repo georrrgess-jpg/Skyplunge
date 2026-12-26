@@ -50,7 +50,7 @@ async function everyone(t, options) {
     };
     return skill;
   };
-  const known = new Map([[8.7, 'widgets'], [9.5, 'music'], [10, 'tasks'], [20, 'jobs'], [30, 'books'], [50, 'board']]);
+  const known = new Map([[8.7, 'widgets'], [9.5, 'music'], [10, 'tasks'], [19.5, 'jobs'], [20, 'jobs'], [30, 'books'], [50, 'board']]);
   for (const s of talk.skills) name({ MoneySkill: 'money', Later: 'music' }[s.constructor.name] || (s === b.widgets.inside.skill ? 'widgets' : s === b.music.skill ? 'music' : known.get(s.order ?? 50)) || `order ${s.order}`, s);
   const use = talk.use.bind(talk), opened = [];
   let part = '';
