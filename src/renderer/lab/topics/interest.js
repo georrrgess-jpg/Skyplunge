@@ -60,13 +60,13 @@ function coins(k, x, y, n, col, seed, wide = 330) { // a heap of coins in piles
 function year(k, m) {
   const { c } = k, a = m.g.list[Math.max(1, m.i)], one = Math.max(1, a.before / 72);
   k.room(k.dark ? '#141a1c' : '#f4f5ee');
-  k.rect(k.view.x0 - 5, 700, k.view.x1 - k.view.x0 + 10, 900).fill(k.dark ? '#1f2a28' : '#dfe6d6');
+  k.rect(k.view.x0 - 5, 610, k.view.x1 - k.view.x0 + 10, 1000).fill(k.dark ? '#1f2a28' : '#dfe6d6');
   const n1 = Math.min(120, Math.round(a.first / one)), n2 = Math.min(120, Math.round(a.second / one)), n0 = Math.min(100, Math.round(a.before / one));
-  const heap = (x, n, col, seed, wide, q) => k.at(x, 690, 0, () => coins(k, 0, 0, n, col, seed, wide), q);
-  heap(400, n0, mix(c.gold, c.stone, 0.42), 1, 420, 1.45);
-  k.arrow(760, 560, 120, 0, c.dust, { w: 6 });
-  heap(990, Math.max(a.first > 0 ? 1 : 0, n1), c.green, 40, 260, 1.9); heap(1330, Math.max(a.second > one * 0.02 ? 1 : 0, n2), c.gold, 90, 260, 1.9);
+  const heap = (x, n, col, seed, wide, q) => k.at(x, 600, 0, () => coins(k, 0, 0, n, col, seed, wide), q);
+  heap(330, n0, mix(c.gold, c.stone, 0.42), 1, 420, 1.45);
+  k.arrow(645, 480, 120, 0, c.dust, { w: 6 });
+  heap(850, Math.max(a.first > 0 ? 1 : 0, n1), c.green, 40, 260, 1.9); heap(1140, Math.max(a.second > one * 0.02 ? 1 : 0, n2), c.gold, 90, 260, 1.9);
   k.text(`Year ${Math.max(1, m.i)}`, 800, 90, { s: 22, w: 700 });
-  k.text(`there were ${money(a.before)}`, 400, 430, { s: 15, w: 650 }).text(`your money earned ${money(a.first)}`, 985, 760, { s: 15, w: 650, col: c.green }).text(`earlier interest earned ${money(a.second)}`, 1330, 500, { s: 15, w: 650, col: c.gold });
+  k.text(`there were ${money(a.before)}`, 330, 340, { s: 15, w: 650 }).text(`your money earned ${money(a.first)}`, 850, 672, { s: 15, w: 650, col: c.green }).text(`earlier interest earned ${money(a.second)}`, 1140, 410, { s: 15, w: 650, col: c.gold });
 }
 export const places = { years, year };

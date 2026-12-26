@@ -22,8 +22,8 @@ module.exports = {
       { id: 'now', name: 'This year', at: [900, 400], label: [900, 80], r: 50, lens: 120, glass: [330, 200], inside: 'year', out: 'total', what: 'Go in and see what happens within one year.', does: '' },
     ] },
     { id: 'year', name: 'Within one year', parts: [
-      { id: 'was', name: 'What was there', at: [400, 690], label: [400, 850], r: 120, what: 'All of last year, your own money and its interest together.', does: 'The bank does not ask which coin is which.' },
-      { id: 'new', name: 'New interest', at: [1330, 690], label: [1330, 850], r: 120, what: 'The green coins were earned by your own money. The golden ones by earlier interest.', does: 'Every year there are more golden ones.' },
+      { id: 'was', name: 'What was there', at: [330, 600], label: [330, 760], r: 120, what: 'All of last year, your own money and its interest together.', does: 'The bank does not ask which coin is which.' },
+      { id: 'new', name: 'New interest', at: [1140, 600], label: [1140, 770], r: 120, what: 'The green coins were earned by your own money. The golden ones by earlier interest.', does: 'Every year there are more golden ones.' },
     ] },
   ],
   charts: [{ name: 'How it grows', of: 'time', lines: [['total', 'green'], ['simple', 'blue', [6, 4]], ['paid', 'gold']], y: { digits: 0, from: 0 }, n: 50 }, { name: 'After 50 years, by interest rate', of: 'rate', lines: [['end', 'coral']], fill: true, y: { digits: 0, from: 0 }, n: 48 }],

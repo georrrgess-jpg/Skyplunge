@@ -159,7 +159,7 @@
 .lab-node { position: absolute; width: max-content; display: grid; justify-items: center; gap: 5px; translate: -50% -34px; border-radius: 12px; transition: opacity var(--d-quick); }
 .lab-node canvas { width: 64px; height: 64px; border-radius: 50%; box-shadow: 0 0 0 2px var(--line-2); }
 .lab-node.seen canvas { box-shadow: 0 0 0 2.5px var(--mint); }
-.lab-node span { max-width: calc(128px * min(var(--text), 1.6)); padding: 2px 7px; border-radius: 7px; font-size: var(--t-2); font-weight: var(--w-2); line-height: 1.25; text-align: center; background: var(--ink-2); }
+.lab-node span { max-width: calc(106px * min(var(--text), 1.6)); padding: 2px 7px; border-radius: 7px; font-size: var(--t-2); font-weight: var(--w-2); line-height: 1.25; text-align: center; background: var(--ink-2); }
 .lab-node:hover canvas { box-shadow: 0 0 0 3px var(--tint); }
 .lab-node.off { opacity: 0.35; }
 .lab-told { margin-top: 12px; min-height: 2.9em; font-size: var(--t-2); line-height: 1.5; color: var(--dust); }
