@@ -13,8 +13,9 @@ const { W, H, TOP, EDGE, LOW } = require('./stage');
 
 const n1 = (v) => Number(v.toFixed(1)), B = H - LOW, AREA = { x0: 16, y0: TOP - 14, x1: W - 16, y1: H - 12 };
 const SPOT = 8;
-// By day these are bright. On dark paper the sun goes down over them, except where it is night already.
-const NIGHT = new Set(['starlife', 'neuralnet', 'tides']);
+// By day these are bright. On dark paper the sun goes down over a landscape. The others have a dark ground of
+// their own then, on which the things keep their full colours.
+const NIGHT = new Set(['starlife', 'neuralnet', 'tides', 'gps', 'circulation', 'protein', 'immune', 'microwave', 'lock', 'chessboard']);
 
 /** The picture in which most of these things have a place of their own. @returns { name, at: Map(id => [x, y] in the picture) } or null */
 function settingFor(titles, nodes) {
