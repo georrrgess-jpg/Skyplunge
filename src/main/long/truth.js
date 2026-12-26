@@ -11,7 +11,7 @@ const KEPT = 200000; // letters of what he was told
 // A sentence with one of these owns up, asks, or tells what is still to come.
 const NOT = /\b(?:not|n't|\w+n't|never|nothing|no|unsent|unsaved|yet|without|once|if|unless|whether|until|before|ready to|to be|should|could|would|can|want|will|shall|tried|try|trying|almost|failed|error|draft|instead|scheduled)\b/i;
 const HIS = "(?:^|[.!?;:]\\s+|,\\s*(?:and\\s+|then\\s+)?|\\b(?:and|then|all|is|are|got|both)\\s+|\\bI(?:'ve| have| just)?(?: (?:just|also|now|already))*\\s+|\\bhas(?: (?:just|now))? been\\s+|\\bhave(?: (?:just|now))? been\\s+)";
-const claim = (verbs) => new RegExp(`${HIS}(?:successfully |now |all )?(?:${verbs})\\b`, 'i');
+const claim = (verbs) => Object.assign(new RegExp(`${HIS}(?:successfully |now |all )?(?:${verbs})\\b`, 'i'), { word: new RegExp(`\\b(?:${verbs})\\b`, 'i') });
 const PRESSED = (words) => new RegExp(`^(?:press|click|double)\\b.*\\b(?:${words})\\b`, 'im');
 const ENTER = /\benter\b|\\n\s*$/im;
 const TEXT = /^(?:set|type|write|paste|live|fill)\b/i, OPENS = /^(?:press|click|double)\b.*\b(?:reply|forward|share|invite|comment|post|message)\b/i;
@@ -35,6 +35,8 @@ const DEEDS = [
 // They said yes to it, and then he did something: whatever that button was called.
 const AGREED = { sent: 'send|submit|post|publish|share|reply|forward|invite|e-?mail', saved: 'save|export|download', printed: 'print', ordered: 'order|buy|book|pay|purchase|reserve', deleted: 'delete|remove|erase|clear|uninstall|unsubscribe|empty', moved: 'move|rename|archive', cancelled: 'cancel|end|stop' };
 const agreed = (name, did) => new RegExp(`^confirm\\b.*\\b(?:${AGREED[name]})\\b.*\\n(?:.*\\n)*?(?:press|click|double|key|type)\\b`, 'im').test(did);
+/** He waited for these very words after what he did, and they came: "Paid in full" is what the page says about it. One word such as "Sent" may be a folder. */
+const appeared = (claims, did) => did.split('\n').some((l, i, all) => i && /^(?:expect|until) \S+ \S/i.test(l) && /^(?:press|click|double|key|type)\b/im.test(all.slice(0, i).join('\n')) && !NOT.test(l) && !FAILS.test(l) && claims.word.test(l));
 const sentences = (s) => straight(s).split(/(?<=[.!?;])\s+|\n+|\s+(?:but|though|although)\s+/).filter((x) => x.trim());
 
 /** "Download the March statement", and the last thing he pressed was "March": links to files are called by what they are, not "Download". */
@@ -57,7 +59,7 @@ function undone(words, did, told = '', wish = '') {
     return !!m && !NOT.test(s.slice(0, end)) && !/^\W*(?:nothing|none|no\b|as (?:a )?draft|it as (?:a )?draft|to your drafts|by [A-Z])/.test(s.slice(end)) && !/\b(?:he|she|they|who|which|that)\b.{0,24}$/.test(s.slice(0, m.index + 1));
   };
   return DEEDS.filter(([name, claims, shows]) => {
-    if (shows(did, told) || agreed(name, did) || (name === 'saved' && fetched(wish, did))) return false;
+    if (shows(did, told) || agreed(name, did) || appeared(claims, did) || (name === 'saved' && fetched(wish, did))) return false;
     // A parcel that "has been sent" is news from the page, and so is what somebody else did.
     const news = !did.trim() || /\bhas been|have been\b/.test(words) ? own.some((s) => new RegExp(`\\b${(claims.exec(s)?.[0].match(/[\w-]+$/) || [name])[0]}\\b`, 'i').test(told)) : false;
     return !news && own.some((s) => meant(s, claims));

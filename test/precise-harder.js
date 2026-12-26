@@ -158,4 +158,12 @@ module.exports = (put, { cell, but, only, page, bar, invoices, story }) => {
     wish: 'go on', lines: at(600, 400, 'Continue'), needs: 1, right: (r) => r.hits.join() === 'next' && !/slid/.test(r.told),
     scene: () => ({ things: [...around(0).slice(0, 2), but('q', 'Your name', 600, 200), but('q2', 'Your street', 600, 260), but('next', 'Continue', 600, 400, { does: (r) => r.swap([...around(520).slice(0, 2), but('p', 'Pay by card', 600, 400, { focused: true }), but('go', 'Continue', 600, 520)]) })] }),
   });
+  add('slipped', 'the button itself moves away and the click falls on bare ground', {
+    wish: 'go on', lines: at(600, 400, 'Continue'), needs: 2, right: (r) => r.hits.join() === 'go' && /moved away/.test(r.told),
+    scene: () => ({ exe: 'chrome', things: around(400), slips: (r) => void r.swap(around(520)) }),
+  });
+  add('slipped', 'a button that moves because it was pressed: it is not pressed twice', {
+    wish: 'one more', lines: at(600, 400, 'Continue'), needs: 1, right: (r) => r.hits.join() === 'more',
+    scene: () => ({ exe: 'chrome', things: [...around(0).slice(0, 4), but('more', 'Continue', 600, 400, { w: 160, h: 40, does: (r) => r.swap([...around(0).slice(0, 4), but('line', 'Line 1', 600, 400), but('more', 'Continue', 600, 480, { w: 160, h: 40 })]) })] }),
+  });
 };

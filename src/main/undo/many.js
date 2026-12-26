@@ -38,7 +38,8 @@ function span(words, now = Date.now()) {
   if (m[3]) h = (h % 12) + (m[3] === 'p' ? 12 : 0);
   // "Since three" is the last three that has been.
   else if (h > 0 && h < 12 && at(h + 12, Number(m[2] || 0)) <= now) h += 12;
-  const from = at(h, Number(m[2] || 0));
+  // At half past midnight, "since two" was yesterday afternoon.
+  const early = !m[3] && h > 0 && h < 12 && at(h, Number(m[2] || 0)) > now, from = at(early ? h + 12 : h, Number(m[2] || 0), early ? -1 : 0);
   return from <= now ? { from, to: now } : null;
 }
 

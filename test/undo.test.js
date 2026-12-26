@@ -324,6 +324,11 @@ test('which jobs are meant: the last few, those of a stretch of time, and what c
   ]) assert.deepEqual(from === null ? said(t) : [said(t)?.from, said(t)?.to], from === null ? null : [from, to], t);
   for (const t of ['What can I undo?', 'what can you still take back', 'Is there anything I can undo', 'show me everything I can undo']) assert.equal(said(t)?.act, 'can', t);
   for (const t of ['What did you change today?', 'what have you done in the last hour', 'show me everything you did yesterday']) assert.equal(said(t)?.act, 'did', t);
+  // Half past midnight: "two" is yesterday afternoon, "ten past midnight" was just now.
+  const night = new Date(now).setHours(0, 30, 0, 0), two = new Date(night);
+  two.setDate(two.getDate() - 1);
+  assert.equal(several('undo everything since two o\'clock', night)?.from, two.setHours(14, 0, 0, 0));
+  assert.equal(several('undo everything since midnight', night)?.from, new Date(night).setHours(0, 0, 0, 0));
   for (const t of ['undo the last thing', 'undo the changes from yesterday', 'undo everything since the second paragraph', 'what did you do before you were an assistant', 'what can I do today', 'undo my last two commits', 'what did I do today', 'undo everything since 25']) assert.equal(said(t), null, t);
 });
 

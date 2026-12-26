@@ -395,6 +395,11 @@ test('what counts as known: other ways to write a number, a date or a time, and 
   assert.deepEqual(undone('I moved it to the archive.', 'read'), ['moved']);
   assert.deepEqual(undone('Your plan is cancelled.', 'press Next'), ['cancelled']);
   // A link to a file is called by what it is.
+  // He waited for what the page says after his click, and it came; a word on its own may be the name of a folder.
+  assert.deepEqual(undone('It is paid.', 'press Details\nexpect Paid in full'), []);
+  assert.deepEqual(undone('It is paid.', 'expect Paid in full'), ['ordered']);
+  assert.deepEqual(undone('It is paid.', 'press Details\nexpect Not paid yet'), ['ordered']);
+  assert.deepEqual(undone('I sent the mail.', 'press Folders\nexpect Sent'), ['sent']);
   assert.deepEqual(undone('I downloaded the March statement.', 'press Statements\npress March', '', 'download the March statement from my bank'), []);
   assert.deepEqual(undone('I downloaded the March statement.', 'press March\npress Back', '', 'download the March statement from my bank'), ['saved']);
   assert.deepEqual(undone('I saved the March statement.', 'press March', '', 'open the March statement'), ['saved']);

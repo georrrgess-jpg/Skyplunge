@@ -8,10 +8,13 @@ const { labelRisk } = require('./risk');
 const { Aborted, sleep } = require('./input');
 
 const TOLD_MS = 25; // a program has moved the keyboard by then
+const LATE_MS = 90; // so much later a busy browser tells of what has moved
 const COMES_MS = 700; // so long a page or box that was opened by mistake may take to come
 const CHECK = 50002, LINK = 50005, BUTTON = 50000, MENU = 50011, SPLIT = 50031;
 const PRESSED = new Set([BUTTON, CHECK, LINK, MENU, SPLIT, 50007, 50013, 50019]);
 const BROWSERS = /^(?:chrome|msedge|firefox|brave|opera|vivaldi|arc)$/;
+
+const BARE = { name: '' }; // nothing at all got the click
 
 const covers = (r, p) => Math.abs(p.x - r.x) <= r.w / 2 + 1 && Math.abs(p.y - r.y) <= r.h / 2 + 1;
 const same = (a, b) => a.type === b.type && tidyName(a.name) === tidyName(b.name);
@@ -37,6 +40,26 @@ async function other(bob, hit, spot, was) {
   if (!list?.spots?.some((r) => same(r, hit) && !covers(r, spot))) return null;
   if (!before.length && !samePage(was || [], list.spots)) return null;
   return { ...now, from: before[0] };
+}
+
+/**
+ * Did the click fall beside `hit` on bare ground, as the page moved it away at the last moment and the browser told of that too
+ * late? Only when nothing but its place has changed: a press that did something changes more, and must not be made twice.
+ */
+async function missed(bob, hit, spot, was, title) {
+  const { uia, input } = bob;
+  if (!was || !uia.lookAt || !BROWSERS.test(input.foregroundExe?.() || '')) return false;
+  const on = await uia.focused?.();
+  if (on && same(on, hit)) return false; // what is pressed gets the keyboard
+  await sleep(LATE_MS);
+  const under = await uia.lookAt(spot.x, spot.y, hit);
+  if (!under || under.mine || PRESSED.has(under.type)) return false;
+  uia.seen = null;
+  const now = (await uia.outline?.(input.foreground(), { patience: 400 }))?.spots || [], key = (r) => `${r.type} ${tidyName(r.name)} ${r.x},${r.y} ${r.value || ''}${r.on || ''}`;
+  const there = now.filter((r) => same(r, hit)), before = was.filter((r) => same(r, hit));
+  if (there.length !== 1 || before.length !== 1 || covers(there[0], spot) || !covers(before[0], spot)) return false;
+  const rest = (list, it) => list.filter((r) => r !== it).map(key).sort().join('\n');
+  return input.foregroundTitle() === title && was.length > 1 && rest(now, there[0]) === rest(was, before[0]);
 }
 
 /** Takes back what the wrong press did. @returns what was done, 'nothing' when there is nothing to take back, or '' when that is not safe */
@@ -76,7 +99,7 @@ function watch(bob, hit, spot, asked) {
   const { input, uia } = bob, p = bob.pressed;
   if (!uia.focused || !hit?.name || !p?.was) return;
   const was = { hwnd: p.hwnd, title: p.title, windows: p.windows, boxes: p.boxes || 0, front: new Set(p.was.filter((r) => r.front).map((r) => `${r.type} ${tidyName(r.name)}`)) };
-  const answer = other(bob, hit, spot, p.was).catch(() => null), tried = bob.tried;
+  const answer = other(bob, hit, spot, p.was).then(async (it) => it || ((await missed(bob, hit, spot, p.was, p.title)) && BARE)).catch(() => null), tried = bob.tried;
   const slip = (bob.slip = {
     async settled(batch) {
       if (bob.slip !== slip) return false;
@@ -90,17 +113,17 @@ function watch(bob, hit, spot, asked) {
 
 /** @returns true, so that whoever was about to click looks again */
 async function putRight(bob, { it, hit, was, asked }, batch) {
-  const { notes = [], signal } = batch || {}, name = short(it.name, 40), meant = short(hit.name, 40);
-  const did = await takeBack(bob, it, was, signal);
+  const { notes = [], signal } = batch || {}, name = short(it.name, 40), meant = short(hit.name, 40), bare = it === BARE;
+  const did = bare ? 'nothing' : await takeBack(bob, it, was, signal);
   bob.uia.seen = bob.pressed = null;
   if (batch) (batch.touched = true), (batch.settled = false);
   if (!did) return notes.push(`“${name}” slid under the pointer and was pressed instead of “${meant}”. That is not taken back; look at what it did first.`), batch?.halt?.(), true;
-  const said = `“${name}” slid under the pointer and was pressed instead of “${meant}”${did === 'nothing' ? '' : `, so I ${did}`}`;
+  const said = bare ? `“${meant}” moved away as it was clicked, and nothing was hit` : `“${name}” slid under the pointer and was pressed instead of “${meant}”${did === 'nothing' ? '' : `, so I ${did}`}`;
   if (asked || labelRisk(hit.name)) return notes.push(`${said}. “${meant}” is still to be pressed.`), true;
   const { locate, hitIt } = require('./aim'); // which needs this
   try {
     await hitIt(bob, (again) => locate(bob, [hit.name], signal, { exact: true, again: true || again }), 'click', { signal, notes });
-    notes.push(`${said} and pressed “${meant}”.`);
+    notes.push(bare ? `${said}, so it was clicked where it is now.` : `${said} and pressed “${meant}”.`);
   } catch (e) {
     if (e instanceof Aborted) throw e;
     notes.push(`${said}. “${meant}” is still to be pressed.`);

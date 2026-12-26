@@ -18,7 +18,8 @@ test('every sentence reaches the part it is for, once', { timeout: 300000 }, asy
   const got = await askAll(t, rows.map((r) => r.line)), wrong = [], twice = [], asked = [];
   rows.forEach(({ who, line }, i) => {
     // A part that understood it and passed it on, for want of a file or a window in the pretend world, was the right one.
-    const g = got[i], takers = new Set(g.all.filter((x) => !WAYS.has(x) && !g.tried.includes(x)));
+    // A wish that he splits is for the crew, which hands each piece to the part that it is for.
+    const g = got[i], split = g.who === 'crew' && who.split('|').includes('crew'), takers = new Set(split ? [] : g.all.filter((x) => !WAYS.has(x) && !g.tried.includes(x)));
     if (!who.split('|').some((w) => w === g.who || g.tried.includes(w))) wrong.push(`${line}: ${g.who} instead of ${who}`);
     if (takers.size > 1) twice.push(`${line}: ${[...takers].join(' and ')}`);
     if (takers.size && g.all.includes('quick') && /^(?:agent|question)$/.test(g.all.at(-1)) && !/\bagent\b/.test(who)) twice.push(`${line}: answered, and the model asked as well`);
