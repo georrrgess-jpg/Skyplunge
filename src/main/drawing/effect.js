@@ -94,7 +94,7 @@ function effect(scene, lines, { values = {}, still = false } = {}) {
     scene.item(`words:${i}`, { x: x1 + bx, y: y + 17, enter: 'fade' }, [rect(0, -6, bar, 12, 6, { fill: t.mix(t.raised, t.ink, 0.1) }), rect(sx, -6, len, 12, 6, { fill: c }), rect(mid - 1.5, -10, 3, 20, 1.5, { fill: t.ink, o: 0.55 }), ...(on ? [path(o.d > 0 ? `M${bar + 18} 6v-12m-5 5l5 -5l5 5` : `M${bar + 18} -6v12m-5 -5l5 5l5 -5`, { stroke: t.word(o.hue), sw: 2.4 }), text(wordOf(o.d, o.label), bar + 34, 0, 16.4, { a: 'start', b: 640, fill: t.word(o.hue) })] : [])]);
   });
   if (foot) {
-    const m = said ? wrap(said.text, { max: R - L - 80, size: 18, weight: 640, lines: 1 }) : null;
+    const m = said ? wrap(said.text.replace(/^\p{Ll}(?=\p{Ll}|\s)/u, (c) => c.toUpperCase()), { max: R - L - 80, size: 18, weight: 640, lines: 1 }) : null;
     const first = from[0], hint = m || wrap(`Something changes ${first.over ? 'above' : 'below'} ${knob.ends ? 'a certain point' : show(first.at)}. Try it.`, { max: R - L - 80, size: 17, weight: 560, lines: 1 });
     scene.item('note:from', { x: L, y: B - foot / 2 }, [rect(0, -foot / 2, R - L, foot, 16, { fill: said ? t.raised : t.mix(t.paper, t.raised, 0.6), stroke: said ? t.rim('gold') : t.line, sw: said ? 1.8 : 1.4 }), circle(32, 0, 7, { fill: said ? t.word('gold') : 'none', stroke: said ? t.word('gold') : t.soft, sw: 2 }), ...words(hint, 56, 0, { a: 'start', fill: said ? t.ink : t.soft })]);
   }

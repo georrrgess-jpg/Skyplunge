@@ -332,6 +332,7 @@ bobApi.on('canvas:talk', (s) => {
   if (!s || s.id !== shown?.id) return;
   const was = $('talk').hidden ? 0 : talk, ended = !!player.now?.end;
   $('talk').hidden = false;
+  $('talk').classList.remove('soon');
   player.show(s);
   depth(s);
   if (!s.end) board.classList.remove('worded');
@@ -489,6 +490,7 @@ bobApi.on('canvas:show', async (spec) => {
   if (fresh) $('spread').hidden = true;
   $('talk').hidden = !spec.talks;
   if (!spec.talks) $('levels').hidden = true;
+  if (fresh) $('talk').classList.toggle('soon', !!spec.growing); // its buttons have nothing to do yet
   if (!spec.talks) player.hide(), board.classList.remove('worded');
   board.querySelector('[data-do="move"]').hidden = !spec.scene?.motion?.length || !!spec.scene.loop || !!spec.growing;
   $('actions').replaceChildren(...(spec.actions || []).map((a) => Object.assign(document.createElement('button'), { textContent: a.label })));

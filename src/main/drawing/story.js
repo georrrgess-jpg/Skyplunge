@@ -161,7 +161,9 @@ class Story {
     this.scenes.push({ kind: null, title: '', lines: [], say: '' });
     const { world } = this;
     try {
-      return this.frame(0, o);
+      const f = this.frame(0, o), rest = f.scene.items.filter((it) => !/^(?:title:|number$|about$)/.test(it.id));
+      if (rest.some((it) => !/^(?:back|decor)/.test(it.id) && it.els.some((e) => e.t === 'text'))) f.scene = { ...f.scene, items: rest }; // large in the middle is enough
+      return { ...f, svg: toSvg(f.scene) };
     } finally {
       this.scenes.pop();
       this.world = world;

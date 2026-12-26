@@ -163,7 +163,9 @@ export class Player {
     this.pace.title = 'How fast it is told (+ and -)';
     this.pace.setAttribute('aria-label', `Speed: ${s.speed || 1}. Change it`);
     this.tryIt.hidden = !s.lab || !!s.end; // the end has one of its own
-    for (const at of [this.chips, this.rest]) at.classList.toggle('tries', !!s.lab && !s.end);
+    const tries = s.lab && !s.end ? ' tries' : '';
+    this.chips.className = `chips${tries}`;
+    this.rest.className = `sheet rest rim${tries}`;
     this.chips.hidden = this.pace.hidden = s.live === false;
     // The ending, over the place of the words.
     const over = !!s.end;

@@ -183,6 +183,7 @@
 .beads .off { opacity: 0.35; }
 .beads { touch-action: none; }
 #stage [data-id]:focus:not(:focus-visible) { outline: none; } /* a click does not need the ring that the Tab key does */
+#talk.soon > * { visibility: hidden; }
 .beads.pulled { cursor: ew-resize; }
 .beads.pulled button { pointer-events: none; }
 #stage .ask:focus-visible, #stage [data-knob]:focus-visible { outline: 3px solid var(--bob); outline-offset: 5px; border-radius: 12px; }

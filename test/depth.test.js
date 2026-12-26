@@ -81,7 +81,7 @@ test('what they turn moves all that hangs on it, and only the directions that we
   assert.deepEqual([e.knob.min, e.knob.max, e.knob.value, e.out.length, e.from[0].at], [1, 8, 2, 2, 7]);
   assert.ok(follows(e.out[0].way, 8, 2, 1, 8) > 0.9 && follows(e.out[1].way, 8, 2, 1, 8) < -0.5 && follows(e.out[0].way, 2, 2, 1, 8) === 0);
   const s = storyOf(['# effect Squeeze it', ...lines, 'say Pull it.']), said = (v) => JSON.stringify(s.frame(0, { values: { Pressure: v } }).scene.items);
-  assert.match(said(7.5), /much hotter.*smaller.*the valve opens/);
+  assert.match(said(7.5), /much hotter.*smaller.*The valve opens/);
   assert.doesNotMatch(said(2), /hotter|smaller|more|less|the valve opens/, 'before it is moved there is only the line');
   // "Up, then down": there is a best place in between.
   const w = readEffect(['Water: dry to flooded', 'Growth: up, then down']).out[0].way;
@@ -246,7 +246,8 @@ test('nonsense that comes back changes nothing, and a failure is not noticed', a
 test('there is a picture as soon as there is a title, and none is left when nothing follows', (t) => {
   const b = bench(t);
   b.api.begin('How a heat pump works');
-  assert.ok(b.shown.length === 1 && b.shown[0].growing && b.shown[0].scene.items.length > 3);
+  assert.ok(b.shown.length === 1 && b.shown[0].growing && b.shown[0].scene.items.length > 2);
+  assert.equal(JSON.stringify(b.shown[0].scene.items).match(/heat/g).length, 1, 'the title once, not over itself');
   assert.throws(() => b.api.finish(), /scenes are missing/);
   assert.equal(b.board.current(), null);
 });
@@ -300,7 +301,7 @@ test('saved as a page or for the printer, the new scenes are in it, and their ha
   await page.mouse.down();
   await page.mouse.move(at.x + at.width + 300, at.y + at.height / 2, { steps: 4 });
   await page.mouse.up();
-  assert.match(await words(), /much hotter.*the valve opens/);
+  assert.match(await words(), /much hotter.*The valve opens/);
   assert.deepEqual(errors, []);
 });
 
