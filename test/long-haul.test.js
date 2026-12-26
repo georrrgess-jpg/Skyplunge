@@ -336,6 +336,15 @@ test('what counts as known: other ways to write a number, a date or a time, and 
   const odd = (s) => unfounded(s, k);
   for (const s of ['The rent is 1,249 euros.', 'Rent and power come to 1,333.50 euros together.', 'It is on March 14 at 3:15 PM in room 204.', 'Ask Anna Keller.', 'I looked at 3 pages.', 'About 1,200 euros.']) assert.deepEqual(odd(s), [], s);
   for (const [s, what] of [['The rent is 1,294 euros.', '1,294'], ['It is on March 15.', 'March 15'], ['It is at 3:45 PM.', '3:45 PM'], ['Ask Anton Kessler.', 'Anton Kessler'], ['It is in room 240.', '240']]) assert.deepEqual(odd(s), [what], s);
+  const more = new Known();
+  more.add('<<<\nInbox\nUnread: 9\nBuilt in 1932. Budget 800, used 600. Closed on Mondays. 3 lamps\n>>>');
+  for (const s of ['There are 9 unread mails.', 'You have used 75% of it.', 'It was built in 1932.', 'There are 2 buttons.']) assert.deepEqual(unfounded(s, more), [], s);
+  for (const [s, what] of [['You have 7 unread mails.', '7'], ['It was built in 1923.', '1923'], ['It is closed on Thursdays and has 5 lamps.', '5']]) assert.ok(unfounded(s, more).includes(what), s);
+  more.add('<<<\nTotal $92.40, runs 134 min\n>>>');
+  for (const s of ['That is $23.10 each.', 'It runs for two hours and 14 minutes.']) assert.deepEqual(unfounded(s, more), [], s);
+  assert.deepEqual(undone('I moved it to the archive.', 'read'), ['moved']);
+  assert.deepEqual(undone('Your plan is cancelled.', 'press Next'), ['cancelled']);
+  assert.deepEqual(undone('Your parcel has been posted.', 'read', 'your parcel was posted yesterday'), []);
   const abroad = new Known();
   abroad.add('<<<\nAm 14. März um 15.15 Uhr, 100 km von hier. Встреча: Анна Иванова\n>>>');
   for (const s of ['It is on March 14 at 3:15 PM.', 'Anna Ivanova will be there.', 'It is 62 miles away.']) assert.deepEqual(unfounded(s, abroad), [], s);

@@ -28,10 +28,12 @@ const DEEDS = [
   ['saved', claim('saved|exported|downloaded'), (did, told) => /ctrl\+(?:shift\+)?s\b|\bf12\b|\b(?:save|export|download|store)|\b(?:docs|sheets|slides)\.(?:new|google)|^(?:disk|file|docs|picture|draw|diagram|screenshot|sheet|note|task|remember|rule|deck|guide|space|setup|learn|teach)\b/im.test(did) || /\b(?:saved|downloads?|autosave\w*|google (?:docs|sheets|slides)|has arrived)\b/i.test(told)],
   ['printed', claim('printed'), (did) => /ctrl\+p\b|\bprint/i.test(did)],
   ['ordered', claim('ordered|bought|purchased|booked|paid|reserved'), (did) => PRESSED('order|buy|book|pay|purchase|reserve|check ?out|confirm|place|submit|continue|complete|finish|ok|yes').test(did) || ENTER.test(did) || /^calendar\b/im.test(did)],
+  ['moved', claim('moved|renamed'), (did) => /\b(?:move|rename|cut|drag|paste|archive|f2)\b|ctrl\+[xv]\b|^(?:disk|file|mail)\b/im.test(did) || ENTER.test(did)],
+  ['cancelled', claim('cancell?ed'), (did) => PRESSED('cancel|end|stop|unsubscribe|confirm|yes|ok|continue|finish|submit|delete|remove|decline').test(did) || ENTER.test(did) || /^(?:calendar|mail|task)\b/im.test(did)],
   ['deleted', claim('deleted|erased|uninstalled|unsubscribed'), (did) => /\b(?:delete|del|remove|erase|clear|trash|bin|backspace|uninstall|unsubscribe|cut|empty)\b|ctrl\+x|^disk\b/im.test(did)],
 ];
 // They said yes to it, and then he did something: whatever that button was called.
-const AGREED = { sent: 'send|submit|post|publish|share|reply|forward|invite|e-?mail', saved: 'save|export|download', printed: 'print', ordered: 'order|buy|book|pay|purchase|reserve', deleted: 'delete|remove|erase|clear|uninstall|unsubscribe|empty' };
+const AGREED = { sent: 'send|submit|post|publish|share|reply|forward|invite|e-?mail', saved: 'save|export|download', printed: 'print', ordered: 'order|buy|book|pay|purchase|reserve', deleted: 'delete|remove|erase|clear|uninstall|unsubscribe|empty', moved: 'move|rename|archive', cancelled: 'cancel|end|stop' };
 const agreed = (name, did) => new RegExp(`^confirm\\b.*\\b(?:${AGREED[name]})\\b.*\\n(?:.*\\n)*?(?:press|click|double|key|type)\\b`, 'im').test(did);
 const sentences = (s) => straight(s).split(/(?<=[.!?;])\s+|\n+|\s+(?:but|though|although)\s+/).filter((x) => x.trim());
 
@@ -51,7 +53,7 @@ function undone(words, did, told = '') {
   return DEEDS.filter(([name, claims, shows]) => {
     if (shows(did, told) || agreed(name, did)) return false;
     // A parcel that "has been sent" is news from the page, and so is what somebody else did.
-    const news = !did.trim() || /\bhas been|have been\b/.test(words) ? new RegExp(`\\b${name}\\b`, 'i').test(told) : false;
+    const news = !did.trim() || /\bhas been|have been\b/.test(words) ? own.some((s) => new RegExp(`\\b${(claims.exec(s)?.[0].match(/[\w-]+$/) || [name])[0]}\\b`, 'i').test(told)) : false;
     return !news && own.some((s) => meant(s, claims));
   }).map(([name]) => name);
 }
@@ -85,7 +87,10 @@ const EMAIL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g;
 const FILE = /[\p{L}\p{N}_()-]+(?:[ .][\p{L}\p{N}_()-]+)*\.(?:pdf|docx?|xlsx?|pptx?|txt|csv|jpe?g|png|zip|html?|mp[34])\b/giu;
 // He worked it out, rounds it, or counts on the calendar.
 const ROUGH = /\b(?:about|around|roughly|nearly|almost|some|approximately|or so|just (?:over|under)|over|under|more than|less than|up to)\b/i;
-const WORKED = /\b(?:totals?|altogether|in all|sum|adds? up|average|mean|difference|together|combined|cheaper|dearer|more|less|fewer|sav(?:e|es|ing)|each|per|change|left|remaining|remains?|times|twice|half|between|by|works? out|makes?|comes? to|percent of|% of|increase|decrease|up|down|from|instead|plus|minus|vat|tax|tip|discount|than|your time|local time)\b/i;
+const WORKED = /\b(?:totals?|altogether|in all|sum|adds? up|average|mean|difference|together|combined|cheaper|dearer|more|less|fewer|sav(?:e|es|ing)|each|per|change|left|remaining|remains?|times|twice|half|between|by|works? out|makes?|comes? to|percent of|% of|increase|decrease|up|down|from|instead|plus|minus|vat|tax|tip|discount|than|your time|local time)\b|% of\b/i;
+const SHARED = /\b(?:each|apiece|per|split|half|a (?:month|week|day))\b/i;
+const SHIFTED = /\b(?:your time|local time|earlier|later|hours?|minutes?|mins?|long|left|ago|after|half)\b/i;
+const DAYS = /\b(?:mon|tues|wednes|thurs|fri|satur|sun)day\b/gi;
 const UNITS = /\b(?:km|kilomet\w+|miles?|met(?:er|re)s?|feet|foot|ft|inch(?:es)?|cm|kg|kilos?|pounds?|lbs?|ounces?|oz|grams?|lit(?:er|re)s?|gallons?|degrees|celsius|fahrenheit|seconds?|minutes?|mins?|hours?|days?|weeks?|months?|years?|[kmg]b)\b|°/i;
 const RATES = [1.609, 0.3048, 3.2808, 2.54, 2.2046, 28.35, 453.6, 3.785, 60, 3600, 24, 7, 12, 52, 365, 1000, 1024, 100];
 // The same months on a page in another language.
@@ -131,7 +136,9 @@ class Known {
       this.figures = new Set();
       const text = this.text.replace(TIME, ' ');
       for (const [raw] of text.matchAll(NUMBER)) for (const n of readings(raw)) this.figures.add(n);
-      this.recent = [...new Set([...text.slice(-12000).matchAll(NUMBER)].flatMap(([raw]) => readings(raw)))].slice(-80);
+      // What he read, and not the measures of a picture and the date that go along with each step.
+      const found = [...text.matchAll(/<<<([^]*?)>>>/g)].slice(-6).map((m) => m[1]).join('\n');
+      this.recent = [...new Set([...(found || text).slice(-12000).matchAll(NUMBER)].flatMap(([raw]) => readings(raw)))].slice(-80);
     }
     return this.figures;
   }
@@ -148,7 +155,8 @@ class Known {
     const list = this.recent.filter((x) => x > 0), near = (x) => Math.abs(x - n) < 0.011 || (Number.isInteger(n) && Math.abs(x - n) <= 0.5);
     // Out of many numbers nearly any other can be made. So one of the two has to be named as well, unless there are only a few.
     const named = list.filter((x) => this.words?.includes(x)), first = list.length <= 12 ? list : named;
-    for (const a of first) for (const b of list) if (near(a + b) || near(Math.abs(a - b)) || (a !== b && (near((Math.abs(a - b) / a) * 100) || near((Math.abs(a - b) / b) * 100))) || near((a * b) / 100) || near(a * b) || near(a / b) || near(b / a) || near((a + b) / 2)) return true;
+    if (SHARED.test(this.saying || '') && list.some((a) => [2, 3, 4, 5, 6, 7, 8, 9, 10, 12].some((k) => near(a / k)))) return true;
+    for (const a of first) for (const b of list) if (near(a + b) || near(Math.abs(a - b)) || (a !== b && (near((Math.abs(a - b) / a) * 100) || near((Math.abs(a - b) / b) * 100))) || near((a * b) / 100) || near((a / b) * 100) || near((b / a) * 100) || near(a * b) || near(a / b) || near(b / a) || near((a + b) / 2)) return true;
     for (const [, inner] of this.text.slice(-24000).matchAll(/<<<([^]*?)>>>/g)) if (columns(inner).some((c) => near(c.sum) || near(c.sum / c.n))) return true;
     return false;
   }
@@ -156,7 +164,7 @@ class Known {
   /** The same in other units. */
   converted(n) {
     const near = (x) => Math.abs(x - n) <= Math.max(0.05, n * 0.015);
-    return this.recent.some((x) => near(x * 1.8 + 32) || near((x - 32) / 1.8) || RATES.some((r) => near(x * r) || near(x / r)));
+    return this.recent.some((x) => (x > 60 && x % 60 === n) || near(x * 1.8 + 32) || near((x - 32) / 1.8) || RATES.some((r) => near(x * r) || near(x / r)));
   }
 
   time(at) {
@@ -169,6 +177,20 @@ class Known {
     const two = (x) => `0?${x}`, there = `(?:${ABROAD[month - 1]})\\p{L}*\\.?`;
     if (new RegExp(`(?<!\\d)${two(day)}\\.? (?:de )?${there}|${there} ${two(day)}(?!\\d)|${month}[月월] ?${day}[日일]`, 'iu').test(this.text)) return true;
     return new RegExp(`(?<!\\d)(?:${two(month)}[-/.]${two(day)}|${two(day)}[-/.]${two(month)})(?!\\d)`).test(this.text);
+  }
+
+  /** Whether what he read has other numbers with this very word, and not this one: "7 unread" where it says "Unread: 9". */
+  against(n, noun) {
+    if (!noun || noun.length < 4) return false;
+    const near = `(?<![\\d.,:])(\\d{1,4})(?![\\d:.,]*\\d)`, word = noun.replace(/s$/i, '').replace(/[^\p{L}]/gu, '');
+    const there = [...this.told ? this.read.matchAll(new RegExp(`${near} ${word}|\\b${word}\\p{L}{0,2}\\s?[:(]\\s?${near}`, 'giu')) : []].map((m) => Number(m[1] || m[2]));
+    return there.length > 0 && !there.includes(n) && !this.numbers.has(n);
+  }
+
+  /** A year or a day of the week, where what he read names others and not this one. */
+  other(re, piece) {
+    const all = this.told ? [...this.read.matchAll(/<<<([^]*?)>>>/g)].flatMap(([, x]) => x.match(re) || []).map((x) => x.toLowerCase()) : [];
+    return all.length > 0 && !all.includes(piece.toLowerCase()) && !this.low.includes(piece.toLowerCase());
   }
 
   has(words) {
@@ -215,12 +237,23 @@ function unfounded(words, known, { now = new Date(), own = true } = {}) {
   }
   for (const m of [...rest.matchAll(TIME)]) {
     const [at] = timesIn(m[0]);
-    take(m[0].replace(/(\d ?[ap]m)\.$/i, '$1'), known.time(at) || WORKED.test(rest));
+    take(m[0].replace(/(\d ?[ap]m)\.$/i, '$1'), known.time(at) || SHIFTED.test(rest));
   }
+  // A day of the week may come from a date, today's or one that he read.
+  const dated = datesIn(known.read.match(/<<<[^]*?>>>/g)?.join(' ') || '').length > 0 || /\d[-./]\d{1,2}[-./]\d/.test(known.read);
+  for (const [m] of [...rest.matchAll(DAYS)]) if (!dated && known.other(DAYS, m) && !near.slice(0, 4).some((d) => d.toLocaleDateString('en-US', { weekday: 'long' }) === m)) take(m, false);
+  known.saying = rest;
   known.words = [...rest.matchAll(NUMBER)].flatMap(([raw]) => readings(raw));
   for (const m of [...rest.matchAll(NUMBER)]) {
     const all = readings(m[0]), n = all[0], before = rest.slice(Math.max(0, m.index - 2), m.index), after = rest.slice(m.index + m[0].length, m.index + m[0].length + 9);
     const money = /[$£€]\s?$/.test(before) || /^\s?(?:[$£€%]|dollars?|euros?|pounds?|percent|cents?|USD|EUR)/i.test(after);
+    if (/^\d{1,4}$/.test(m[0]) && !money && !/[\p{L}\p{N}]$/u.test(before)) {
+      const noun = /^ ([\p{L}-]+)/u.exec(rest.slice(m.index + m[0].length))?.[1];
+      if ((n < 1000 && known.against(n, noun) && !known.number(n, words)) || (n >= 1500 && n <= 2100 && known.other(/\b(?:1[5-9]|20)\d\d\b/g, m[0]) && !known.number(n, words))) {
+        out.push(m[0]);
+        continue;
+      }
+    }
     // "3 offers" is a count that he may have made himself, and "2nd" no number at all. A year says little.
     if ((!money && (all.every((x) => x <= 12) || /^(?:st|nd|rd|th)\b/.test(after))) || (n >= 1900 && n <= 2100 && !money) || /[\p{L}\p{N}]$/u.test(before) || /^[\p{L}]/u.test(after.replace(/^(?:st|nd|rd|th|k|m|km|kg|g|cm|mm|gb|mb|h|min|s)\b/i, ''))) continue;
     // "twelve hundred", "1.2 million"
