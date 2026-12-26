@@ -167,9 +167,29 @@ class Desk {
         return moved ? did(`Moved ${count(moved, 'window')} to ${this.monitors.call(to)}.${left(stayed)}`) : stayed ? says(`Windows won’t let me move ${stayed === 1 ? 'that one' : 'those'}.`) : did(`Everything is on ${this.monitors.call(to)} already.`);
       }
       case 'size': {
-        const w = await this.window(r.what), got = await this.mover.size(w.id, r.way, w.name);
+        const w = await this.window(r.what), got = await this.mover.size(w.id, r.way, w.name, r.factor);
         if (got.full) return says(`${cap(w.name)} fills the screen already.`);
+        if (got.same && r.factor) return says('That window is at its size limit.');
         return got.fixed ? says(`${cap(w.name)} only comes in one size.`) : did(r.way === 'restore' ? 'Back to its usual size.' : `Made ${w.name} ${r.way}.`);
+      }
+      case 'dismissmenu': {
+        const { input, agent } = this, id = input.foreground();
+        if (Object.hasOwn(r, 'window') && String(id) !== String(r.window)) return says('The window changed, so I left it alone.');
+        // A menu has no minimize button. Escape only while this window
+        // actually owns an open menu, never as a guess in a document.
+        const open = async () => {
+          if (input.menuOpen?.(id)) return true;
+          const things = await agent.uia?.level?.(id, { over: true, patience: 500 });
+          return things?.some((r) => !r.away && ((r.type === 50011 && (r.front || r.open)) || (r.type === 50003 && r.open)));
+        };
+        if (!id || !(await open())) return says('I don’t see an open menu in this window.');
+        if (signal?.aborted || String(input.foreground()) !== String(id)) return says('The window changed, so I left it alone.');
+        await input.combo(['esc'], signal);
+        if (agent.uia) agent.uia.seen = null;
+        await sleep(100);
+        if (String(input.foreground()) !== String(id)) return says('I pressed Escape. The active window changed.');
+        const still = await open();
+        return still === false ? did('Closed the menu.') : says(still ? 'A menu is still open.' : 'I pressed Escape, but couldn’t verify the menu closed.');
       }
       case 'undo': {
         const n = await this.mover.undo();
@@ -177,7 +197,7 @@ class Desk {
       }
       case 'grid': return this.grid(r);
       case 'only': case 'putaway': return did(await this.away(r));
-      case 'closerest': case 'closethese': return this.closeMany(r);
+      case 'closerest': case 'closethese': return this.closeMany(r, signal);
       case 'share': return did(await this.share(r));
       case 'exact': return says(await this.exact(r));
       case 'top': return says(await this.onTop(r));
@@ -287,15 +307,20 @@ class Desk {
   }
 
   /** Closes several. Each program is only asked to, so it can offer to save. All but some is a lot, so he asks first. */
-  async closeMany({ act, keep, list }) {
+  async closeMany({ act, keep, list }, signal) {
     const stay = keep?.length ? await this.wins(keep) : [], all = this.mover.windows(), go = act === 'closerest' ? all.filter((w) => !stay.some((s) => s.id === w.id)).map((w) => ({ id: w.id, name: nameOf(w) })) : await this.wins(list);
     if (!go.length) return { answer: keep && !keep.length ? 'Nothing is open.' : 'Nothing else is open.' };
+    const review = this.review?.();
+    const picked = review && await review.windows(go, signal);
+    if (picked) go.splice(0, go.length, ...picked.targets);
     const names = [...new Set(go.map((w) => cap(w.name)))], said = names.length > 6 ? `${names.slice(0, 5).join(', ')} and ${names.length - 5} more` : and(names);
     if (act === 'closerest') {
       if (!this.agent.running) this.agent.halted = false; // an earlier stop is over
       const { yes, why } = await this.agent.askApproval(`Close ${keep.length ? (go.length === 1 ? 'the other window' : `the ${go.length} other windows`) : go.length === 1 ? 'your window' : `all ${go.length} windows`}: ${said}?`);
       if (!yes) return why ? true : { answer: 'Okay, they stay open.', voice: 'Okay.' };
     }
+    if (signal?.aborted) return true;
+    if (picked && !picked.valid()) return { answer: 'The windows changed while you were deciding. I left them open.' };
     for (const w of go) this.input.closeWindow(w.id);
     const rest = () => go.filter((w) => this.mover.windows().some((x) => x.id === w.id));
     for (const end = Date.now() + (this.closing ?? 2500); Date.now() < end && rest().length;) await sleep(60);

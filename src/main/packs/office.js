@@ -2,6 +2,7 @@
 // Work inside Word, Excel, PowerPoint and classic Outlook, without mouse, keyboard or focus: the user can go on
 // with something else meanwhile. The model hears of the lines for a program once that one is in front or named.
 const fs = require('fs');
+const { win32 } = require('path');
 const { agreed, until } = require('./connections');
 const { toBlocks, toRich, toCells } = require('../markup');
 const { looksOf } = require('../office/looks');
@@ -79,12 +80,15 @@ function looks(words, app) {
 const html = (text) => toRich(text.trim()).html || '';
 /** The text of a mail; a line "attach: FILE" is no part of it. */
 function letter(text) {
-  const files = [], own = text.split('\n').filter((l) => {
+  const files = new Map(), own = text.split('\n').filter((l) => {
     const m = /^\s*attach:\s*(.+)$/i.exec(l);
-    if (m) files.push(quotes(m[1]));
+    if (m) {
+      const file = quotes(m[1]), key = win32.normalize(file).toLowerCase();
+      if (!files.has(key)) files.set(key, file);
+    }
     return !m;
   }).join('\n');
-  return { html: html(own), files };
+  return { html: html(own), files: [...files.values()] };
 }
 const bullets = (text) => text.replace(/\n+$/, '').split('\n').filter((l) => l.trim()).map((l) => {
   const m = /^(\s*)(?:[-*•]\s+)?(.*)$/.exec(l.replace(/\t/g, '  '));

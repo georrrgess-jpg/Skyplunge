@@ -41,6 +41,8 @@ async function open({ page = '', file = 'home', tells = [], look: how = 'dark', 
     if (channel === 'settings:set') return Object.assign(set, d), {};
     if (channel !== 'home:call') return null;
     if (d.page === 'home') return d.name === 'start' ? { page, pages: [...pages.keys()].filter((n) => !['wake', 'easier'].includes(n)), now: null, state: { state: 'off', detail: '' } } : {};
+    // BrowserWindow normally returns a protected window ID. This fixture has no Electron window or camera.
+    if (d.page === 'camera' && d.name === 'here') return { ok: true, value: 1 };
     try { return { ok: true, value: JSON.parse(JSON.stringify((await pages.get(d.page)?.[d.name]?.(d.data)) ?? null)) }; } catch (e) { return { ok: false, message: e.message }; }
   });
   await p.addInitScript((e) => {
@@ -56,11 +58,16 @@ async function open({ page = '', file = 'home', tells = [], look: how = 'dark', 
   for (const [channel, data] of tells) await p.evaluate(([c, d]) => window.tell(c, d), [channel, data]);
   await p.waitForTimeout(file === 'home' ? 700 : 500);
   await settle(p);
+  // A page that failed to mount can still have named, reachable navigation and a retry button.
+  const content = { start: '.capabilities', camera: '.camera-stage', review: '.review-panel', evidence: '.evidence-home' }[page];
+  if (content) {
+    await p.locator(content).waitFor({ state: 'attached', timeout: 4000 });
+  }
   return Object.assign(p, { errors });
 }
 const none = (list, what) => assert.deepStrictEqual([...new Set(list)], [], what);
 
-const HOME = ['start', 'crew', 'widgets', 'rules', 'study', 'sheets', 'guides', 'tutorials', 'spaces', 'web', 'history', 'rewind', 'memory', 'learned', 'files', 'connections', 'skills', 'news', 'privacy', 'settings', 'welcome'];
+const HOME = ['start', 'camera', 'review', 'evidence', 'crew', 'widgets', 'rules', 'study', 'sheets', 'guides', 'tutorials', 'spaces', 'web', 'history', 'rewind', 'memory', 'learned', 'files', 'connections', 'skills', 'news', 'privacy', 'settings', 'welcome'];
 for (const page of HOME) {
   test(`the window, ${page}: names, reach, focus, size and contrast`, { skip: WITHOUT }, async () => {
     const p = await open({ page, h: page === 'settings' ? 1600 : 820 });
@@ -82,6 +89,22 @@ for (const page of HOME) {
     }
   });
 }
+
+test('Enter in capability search focuses a result, then Enter on it offers a reversible draft', { skip: WITHOUT }, async () => {
+  const p = await open({ page: 'start' });
+  const draft = p.locator('.ask input'), search = p.getByRole('searchbox', { name: 'Search capabilities' });
+  await draft.fill('Finish these notes');
+  await search.fill('Remind me');
+  await search.press('Enter');
+  assert.ok(await p.locator('#cap-results button').first().evaluate((button) => button === document.activeElement));
+  assert.strictEqual(await draft.inputValue(), 'Finish these notes');
+  await p.keyboard.press('Enter');
+  assert.strictEqual(await draft.inputValue(), 'Remind me to ');
+  await p.keyboard.press('ArrowUp');
+  assert.strictEqual(await draft.inputValue(), 'Finish these notes');
+  assert.deepStrictEqual(p.errors, []);
+  await p.close();
+});
 
 test('the window at 200 percent, and as narrow as it gets: nothing is cut off or lies outside', { skip: WITHOUT }, async () => {
   for (const page of HOME) {

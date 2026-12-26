@@ -113,7 +113,7 @@ class TaskList extends EventEmitter {
   save() {
     this.stale = true;
     this.writing ||= (async () => {
-      while (this.stale) {
+      while (this.stale && !this.closed) {
         this.stale = false;
         const text = this.text();
         try {
@@ -127,10 +127,13 @@ class TaskList extends EventEmitter {
           }
           if (this.closed) break; // the last word was written by flush()
           await fs.promises.copyFile(this.file, `${this.file}.bak`).catch(() => {});
-          // A virus scanner may hold the file for a moment.
+          // flush() can run during the backup or any retry delay. Check again
+          // and commit the completed file in the same turn. A queued rename
+          // could otherwise put an older list back after the final save.
           for (let i = 0; ; i++) {
+            if (this.closed) break;
             try {
-              await fs.promises.rename(`${this.file}.tmp`, this.file);
+              fs.renameSync(`${this.file}.tmp`, this.file);
               break;
             } catch (e) {
               if (i >= 5) throw e;
@@ -149,11 +152,13 @@ class TaskList extends EventEmitter {
   /** Bob is closing: write what is left right now. */
   flush() {
     if (!this.writing && !this.stale) return;
-    this.closed = true;
     try {
       const tmp = `${this.file}.last`;
+      fs.mkdirSync(path.dirname(this.file), { recursive: true });
       fs.writeFileSync(tmp, this.text(), { mode: 0o600 });
       fs.renameSync(tmp, this.file);
+      this.closed = true;
+      this.stale = false;
     } catch (e) {
       console.error('Could not save the tasks:', e.message);
     }

@@ -2,6 +2,7 @@
 // From "do my weekly invoice for Miller" to the lines to run, and what is
 // learned when a step had to be done another way.
 const { keyOf } = require('./store');
+const { guarded } = require('./checkpoint');
 const { meant } = require('./dates');
 const { filledIn, valueOf, escape, flat, opOf, gaps, TYPES, check, MOST } = require('./lines');
 const { VERBS } = require('../asked');
@@ -123,8 +124,15 @@ function ready(skill, given, about = {}) {
   return { values };
 }
 
-/** @param from 'file' to have what goes into the gaps checked, when it was not the user who said it */
-const linesOf = (skill, values, { from = '' } = {}) => filledIn(skill, values, { from });
+/** Voice, the page, rehearsal and model calls all check the same filled-in steps. */
+function linesOf(skill, values, { from = '' } = {}) {
+  const lines = filledIn(skill, values, { from: skill.from === 'file' ? 'file' : from, resolved: true });
+  if (guarded(lines)) {
+    const eye = lines.findIndex((l) => opOf(l) === 'byeye');
+    if (eye >= 0) throw new Error(`Step ${eye + 1} needs a picture. Replace it with a named button or a step you do yourself before using checkpoints.`);
+  }
+  return lines;
+}
 
 /**
  * The way it went after the model had to step in, as lines with the same gaps.
@@ -132,6 +140,7 @@ const linesOf = (skill, values, { from = '' } = {}) => filledIn(skill, values, {
  * @returns the lines, or null when they can't be kept
  */
 function repaired(skill, values, entries) {
+  if (guarded(skill.lines)) return null; // an automatic suggestion must never drop a checkpoint
   const filled = linesOf(skill, values), lines = [];
   const back = (line) => {
     const i = filled.indexOf(line);

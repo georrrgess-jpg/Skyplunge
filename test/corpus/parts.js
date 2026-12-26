@@ -197,6 +197,9 @@ exports.SAID = {
     'the PDF I downloaded yesterday', 'the latest budget',
     'find me a pdf of the great Gatsby',
   ],
+  review: ['Rename these 20 files', 'show me first, open Paint', 'show me first', 'close 15 tabs'],
+  'desktop tools': ['open evidence tables', 'pull up the newspaper', 'show my dinner plan', 'show my grocery list', 'open the camera page', 'open scam guard', 'guide me through finish it'],
+  evidence: ['make an evidence table', 'compare my invoices', 'compare these documents side by side', 'compare my contracts in a table', 'how far along is my evidence table', 'resume my evidence table'],
   agent: [
     // More of an explanation, or of what he has only said: with a plan, which deeper.test.js looks at.
     '[explained] elaborate', '[explained] simpler please', '[explained] um can you give me an example', '[explained] I still don\'t understand', '[explained] what if there was no gas', '[explained] what would happen without the compressor',
@@ -204,8 +207,8 @@ exports.SAID = {
     '[answered] I still don\'t get it', '[explained] open the settings of Word', '[over] write a letter to my landlord',
     '[busy] what does my lease say about pets', '[busy] what was that site I had open yesterday', '[busy] you can have the mouse',
     'send Dana a screenshot of this', 'what does this error mean?', 'chart these sales', 'draw a flowchart of how an order is handled',
-    'make a mind map about my trip', 'show how last year\'s profit became this year\'s', 'Rename these 20 files', 'delete every second line', 'summarize this page',
-    'book a table for two tonight', 'fill in this form', 'order the same pizza as last time', 'draw a circle around the save button', 'show me how to crop this',
+    'make a mind map about my trip', 'show how last year\'s profit became this year\'s', 'delete every second line', 'summarize this page',
+    'book a table for two tonight', 'order the same pizza as last time', 'draw a circle around the save button', 'show me how to crop this',
     'show me how to turn on bluetooth', 'how do I change my wallpaper', 'why is this cell red', 'why won\'t this page load', 'write a rule for the football club', 'make a rule in Outlook',
     'open the rules of the game', 'turn on the subtitles', 'turn on dark mode in Word', 'turn off notifications for this chat', 'turn off the lights in the picture',
     'turn on tracked changes', 'play the video in this folder', 'pause the download', 'rewind the video a bit', 'forget the last paragraph',
@@ -373,6 +376,7 @@ exports.SAID = {
   'text|agent': [
     '[selected] explain it like I\'m five', 'make this friendlier', 'fix the grammar', 'translate this to Spanish', 'what does this mean?',
   ],
+  paperwork: ['fill in this form', 'use my details to fill out this form'],
   ocr: [
     'Copy the text from this window', 'what does this letter say?', 'summarise this scan', 'Copy the table from this picture', 'what\'s the total on this receipt',
     'copy the text in this picture', 'um read me what this letter says', 'grab the text from this screenshot',

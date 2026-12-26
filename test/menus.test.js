@@ -30,6 +30,16 @@ test('names are compared without what a menu adds to them', () => {
   assert.deepStrictEqual(['File', 'Save', 'Save as', 'Exit', 'Print'].map(said), ['Datei', 'Speichern', 'Speichern unter', 'Beenden', undefined]);
 });
 
+test('repeated entries can be named by direction and a partial name cannot widen a destructive command', () => {
+  const names = ['Open', 'Details', 'Open', 'Delete all'], things = names.map((name, i) => ({ name, type: 50011, x: 200, y: 100 + i * 30, w: 160, h: 24 }));
+  assert.strictEqual(match(things, ['Open below Details']).item.y, 160);
+  assert.strictEqual(match(things, ['Open above Details']).item.y, 100);
+  assert.strictEqual(match(things, ['Open']).many.length, 2);
+  assert.strictEqual(match(things, ['Delete']), null);
+  assert.strictEqual(match(things, ['Delete al']), null);
+  assert.strictEqual(match(things, ['Delete all']).item.y, 190);
+});
+
 test('a way through three levels is gone in one command, from inside', async (t) => {
   const { r, p } = await open(t, { bar: EDITOR });
   const sent = await r.run('menu File > Export > PDF document');
@@ -90,6 +100,7 @@ test('a tick that only shows the old way, as in the menus of Windows, is not tur
 test('where a program does not say whether a tick is there, nothing is pressed', async (t) => {
   const { r, p } = await open(t, { bar: EDITOR }, { ticks: 'none' });
   assert.match(await r.run('menu View > Status bar = on'), /does not tell whether \\"Status Bar\\" is on/);
+  assert.match(await r.run('menu View > Status bar = off'), /does not tell whether \\"Status Bar\\" is on/);
   assert.deepStrictEqual([p.chosen, p.levels.length], [[], 0]);
   await r.run('menu View > Status bar');
   assert.strictEqual(p.chosen.length, 1, 'without that it is pressed as any other');
@@ -270,4 +281,106 @@ test('a program that draws itself is read from the picture, and its menus are go
   assert.strictEqual(clicked.length, 2, sent);
   assert.ok(Math.abs(clicked[1][1] - 60) < 12, String(clicked));
   assert.match(sent, /Went by what is written there: File > Open score/);
+});
+
+test('OCR waits for the submenu and ignores a matching word in the document behind it', async (t) => {
+  const { walkWritten } = require('../src/main/menus/written');
+  const r = await desk(t, []), clicked = [], bar = [['File', 20, 10], ['Export', 200, 310]];
+  let looks = 0;
+  r.agent.reader = { read: async () => page(clicked.length && ++looks >= 2 ? [...bar, ['Export', 20, 60]] : bar, { joined: true, w: 1000, h: 500 }) };
+  r.agent.screen.full = async () => Buffer.from('png');
+  r.input.click = async (x, y, options) => { await options.sure(); clicked.push([x, y]); };
+  const batch = { notes: [], shot: { bounds: { x: 0, y: 0, width: 1000, height: 500 } } };
+  await walkWritten(r.agent, [['File'], ['Export']], batch);
+  assert.equal(clicked.length, 2);
+  assert.ok(clicked[1][1] < 100, String(clicked));
+});
+
+test('a drawn menu that disappears under the pointer is never clicked through', async (t) => {
+  const { walkWritten } = require('../src/main/menus/written');
+  const r = await desk(t, []);
+  let visible = true, clicks = 0;
+  r.agent.reader = { read: async () => page([[visible ? 'Export' : 'Discard', 20, 40]], { joined: true, w: 1000, h: 500 }) };
+  r.agent.screen.full = async () => Buffer.from('png');
+  r.input.click = async (x, y, options) => { visible = false; await options.sure(); clicks++; };
+  await assert.rejects(walkWritten(r.agent, [['Export']], { notes: [], shot: { bounds: { x: 0, y: 0, width: 1000, height: 500 } } }), /moved or disappeared/);
+  assert.equal(clicks, 0);
+});
+
+/** Move or replace the menu item after the pointer starts travelling, just before the real button check. */
+async function changingMenu(t, change, turn) {
+  const { walk } = require('../src/main/menus/walk');
+  const { r, p } = await open(t, { bar: [{ name: 'View', sub: [{ name: 'Details', own: 'view-details', on: false }] }] });
+  const { click } = r.input;
+  let moved = false;
+  r.input.click = async (x, y, options) => {
+    if (!moved) {
+      moved = true;
+      change(r.things.find((it) => it.front), r, p);
+    }
+    await options.sure();
+    await click(x, y, options);
+  };
+  const go = () => walk(r.agent, { path: [['View'], ['Details']], turn }, { notes: [] });
+  return { go, r, p };
+}
+
+test('a moving command can be reacquired once in the same menu', async (t) => {
+  const { go, p, r } = await changingMenu(t, (item) => { item.x += 250; });
+  await go();
+  assert.deepStrictEqual([clicks(r), p.chosen], [['left Details'], ['View > Details']]);
+});
+
+test('a closing menu never passes a click to an identically named control underneath', async (t) => {
+  const { go, p, r } = await changingMenu(t, (item, rig, program) => {
+    program.shut(0);
+    rig.things.push({ ...item, front: false });
+  });
+  await assert.rejects(go(), /changed or disappeared/);
+  assert.deepStrictEqual([clicks(r), p.chosen], [[], []]);
+});
+
+test('a changed, disabled, duplicated or newly checked menu entry is not pressed', async (t) => {
+  for (const change of [
+    (it) => { it.own = 'unrelated'; }, (it) => { it.off = true; }, (it) => { it.toggle = 1; },
+    (it, r) => { it.y += 80; r.things.push({ ...it, y: it.y + 60 }); },
+  ]) {
+    const { go, p, r } = await changingMenu(t, change, true);
+    await assert.rejects(go(), /Check the menu again/);
+    assert.deepStrictEqual([clicks(r), p.chosen], [[], []]);
+  }
+});
+
+test('OCR can follow a moving submenu when another entry moves with it and the new point is verified', async (t) => {
+  const { walkWritten } = require('../src/main/menus/written');
+  const r = await desk(t, []), pressed = [], bar = [['File', 20, 10]];
+  let left = 20, glides = 0;
+  r.agent.reader = { read: async () => page(pressed.length ? [...bar, ['Export', left, 50], ['Print', left, 80]] : bar) };
+  r.agent.screen.full = async () => Buffer.from('png');
+  r.input.click = async (x, y, options) => {
+    if (++glides === 2) left = 200;
+    await options.sure();
+    pressed.push([x, y]);
+  };
+  await walkWritten(r.agent, [['File'], ['Export']], { notes: [], shot: { bounds: { x: 0, y: 0, width: 1000, height: 500 } } });
+  assert.deepStrictEqual(pressed, [[40, 20], [230, 60]]);
+  assert.strictEqual(glides, 3);
+});
+
+test('a single shifted document word or a newly ambiguous OCR label cannot stand in for a menu entry', async (t) => {
+  const { walkWritten } = require('../src/main/menus/written');
+  for (const behind of [true, false]) {
+    const r = await desk(t, []), pressed = [], bar = [['File', 20, 10]];
+    let pointing = false;
+    r.agent.reader = { read: async () => page(!pressed.length ? [...bar, ...(behind ? [['Export', 200, 300]] : [])] :
+      [...bar, ['Export', 20, 70], ...(pointing ? [['Export', 20, 120]] : [])]) };
+    r.agent.screen.full = async () => Buffer.from('png');
+    r.input.click = async (x, y, options) => {
+      pointing = !!pressed.length;
+      await options.sure();
+      pressed.push([x, y]);
+    };
+    await assert.rejects(walkWritten(r.agent, [['File'], ['Export']], { notes: [], shot: { bounds: { x: 0, y: 0, width: 1000, height: 500 } } }), /not written|moved or disappeared/);
+    assert.deepStrictEqual(pressed, [[40, 20]]);
+  }
 });

@@ -9,6 +9,7 @@
 const path = require('path');
 const { read } = require('../web/phrases');
 const { read: load, write } = require('../safe-file');
+const { saveExport, shareExports } = require('../save-once');
 const { plain, tsv, html } = require('../web/result');
 
 const KEPT = 20; // results
@@ -35,6 +36,7 @@ module.exports = (ctx) => {
   const { app, agent, talk, home } = ctx, { jobs } = talk;
   const file = path.join(app.getPath('userData'), 'web.json');
   const live = new Map(); // job id -> { job, helper, waiting, step, picture }
+  const saving = shareExports();
   const ready = new Map(); // result id -> a filled-in page; it is theirs until they close it, whatever else he does
   let browser = null, last = null, told = null, watching = null;
   let saved = { results: [], accounts: [], keep: true, hints: 0 };
@@ -52,9 +54,10 @@ module.exports = (ctx) => {
     const { Browser } = ctx.Browser ? ctx : require('../web/browser');
     return (browser = new Browser({
       ask: askUser, downloads: () => app.getPath('downloads'),
+      inspect: (item) => ctx.parts?.guard?.browser?.(item),
       allow: app.isPackaged ? [] : (process.env.BOB_WEB_ALLOW || '').split(',').filter(Boolean), // pages on this PC, for tests only
       workArea: () => ctx.eyes.current().workArea, icon: path.join(ctx.ROOT, 'assets', 'icon.png'),
-      onSaved: ({ file: where, ok }) => say(ok ? `Saved ${short(path.basename(where), 60)} to your Downloads.` : 'That file could not be saved.'),
+      onSaved: ({ file: where, ok, reused }) => say(!ok ? 'That file could not be saved.' : reused ? `${short(path.basename(where), 60)} is already in your Downloads.` : `Saved ${short(path.basename(where), 60)} to your Downloads.`),
     }));
   }
 
@@ -172,7 +175,7 @@ module.exports = (ctx) => {
           job.spot = { ...spot, at: Date.now() };
           agent.crew?.changed();
         },
-        user: (what) => handOver(run, what, signal),
+        user: (what) => jobs.duringWait(job, signal, () => handOver(run, what, signal)),
         account: (host) => {
           if (!host || saved.accounts.includes(host)) return;
           saved.accounts.push(host);
@@ -350,7 +353,9 @@ module.exports = (ctx) => {
     /** Into Documents\\Bob. @param as the kind of file, or the plain one that everything opens  @param show opens it in its program */
     save: async (what) => {
       const { id, as = '', show = false } = typeof what === 'object' && what ? what : { id: what }, r = find(id);
-      const where = await require('../crew/save').save({ title: r.title, line: r.spoken, text: r.result, table: r.table, sources: r.sources, print: ctx.print }, { dir: path.join(app.getPath('documents'), 'Bob'), as: String(as) || (r.table ? 'csv' : 'txt') });
+      const result = { title: r.title, line: r.spoken, text: r.result, table: r.table, sources: r.sources, print: ctx.print };
+      const format = String(as) || (r.table ? 'csv' : 'txt'), folder = path.join(app.getPath('documents'), 'Bob');
+      const where = await saving(JSON.stringify([folder, format, result]), () => saveExport(folder, (dir) => require('../crew/save').save(result, { dir, as: format })));
       if (show) await require('../crew/save').show(where, ctx.files?.open || ctx.shell.openPath);
       return where;
     },

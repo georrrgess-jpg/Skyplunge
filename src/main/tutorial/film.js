@@ -2,7 +2,7 @@
 // Has the film made in a page of its own that nobody sees (renderer/tutorial-film.js) and puts what comes back into a file.
 const fs = require('fs');
 const path = require('path');
-const { free } = require('../undo/hands');
+const { publish, discard } = require('../save-once');
 const { BYTES_A_SECOND } = require('./narrator');
 
 const START_S = 0.35, REST_S = 0.7, LEAST_S = 3.2, READ_LETTERS = 17; // letters a second, for whoever reads along
@@ -42,12 +42,14 @@ class Film {
 
   /** @param pictures the jpegs of the steps, or null  @returns the file */
   async make({ plan, pictures, folder, name, signal, onProgress = () => {} }) {
-    if (this.job) throw new Error('One video is being made already.');
-    await fs.promises.mkdir(folder, { recursive: true });
-    const tmp = path.join(folder, `~${process.pid}-${Date.now()}.part`), out = fs.createWriteStream(tmp);
-    let quiet, broken = null;
-    out.on('error', (e) => (broken = e));
+    if (this.making) throw new Error('One video is being made already.');
+    this.making = true; // reserve the renderer before yielding to another request
+    let quiet, broken = null, tmp, out;
     try {
+      await fs.promises.mkdir(folder, { recursive: true });
+      tmp = path.join(await fs.promises.mkdtemp(path.join(folder, '.bob-')), 'film.part');
+      out = fs.createWriteStream(tmp, { flags: 'wx' });
+      out.on('error', (e) => (broken = e));
       const { ext, error } = await new Promise((resolve, reject) => {
         const stop = () => reject(Object.assign(new Error('Stopped.'), { name: 'Aborted' }));
         const alive = (p) => {
@@ -63,17 +65,17 @@ class Film {
         this.win.webContents?.on?.('render-process-gone', () => reject(new Error('The video could not be finished on this PC. Save it as a page instead.')));
       });
       if (error) throw new Error(error);
-      await new Promise((r) => out.end(r));
+      if (!out.closed) await new Promise((r) => out.once('close', r).end());
       if (broken) throw new Error(broken.code === 'ENOSPC' ? 'Your disk is full, so the video could not be saved.' : 'The video could not be saved.');
-      const file = await free(path.join(folder, `${fileName(name)}.${ext === 'webm' ? 'webm' : 'mp4'}`));
-      await fs.promises.rename(tmp, file);
-      return file;
+      const file = path.join(folder, `${fileName(name)}.${ext === 'webm' ? 'webm' : 'mp4'}`);
+      return (await publish(file, tmp)).file;
     } catch (e) {
-      out.destroy();
-      await fs.promises.rm(tmp, { force: true }).catch(() => {});
+      if (out && !out.closed) await new Promise((resolve) => out.once('close', resolve).destroy());
+      if (tmp) await discard(tmp);
       throw e;
     } finally {
       clearTimeout(quiet);
+      this.making = false;
       this.job = null;
       if (this.win && !this.win.isDestroyed()) this.win.destroy();
       this.win = null;

@@ -53,34 +53,62 @@ function inner(name) {
   return parts.map((s) => { const c = clean(s) || '_'; return TAKEN.test(c) ? `_${c}` : c; }).join(path.sep);
 }
 
+/** Assign safe names before filtering. Skipping the first of two names
+ * must not change the target of the second. Parent folders are implicit. */
+function plan(all) {
+  const files = all.filter((e) => !e.dir), left = [], used = new Set(), parents = new Set(), entries = [];
+  if (files.length > MOST) throw said(`there are more than ${MOST.toLocaleString('en-US')} files in it`);
+  if (files.length && files.every((e) => e.locked)) throw said('it has a password. Open it in File Explorer, which asks for it');
+  for (const e of all) {
+    let name = inner(e.name);
+    if (name === null || e.locked || (!e.dir && ![0, 8].includes(e.method))) {
+      left.push(e.name);
+      continue;
+    }
+    if (!name) continue;
+    const { dir, name: bare, ext } = path.parse(name);
+    if (!e.dir) {
+      for (let n = 2; used.has(name.toLowerCase()); n++) name = path.join(dir, `${bare} (${n})${ext}`);
+      used.add(name.toLowerCase());
+    }
+    for (let parent = dir; parent && parent !== '.' && !parents.has(parent); parent = path.dirname(parent)) parents.add(parent);
+    entries.push({ name, e });
+  }
+  return { entries: entries.filter(({ e, name }) => !e.dir || !parents.has(name)), left };
+}
+
+async function names(zipFile) {
+  const f = await fs.promises.open(zipFile, 'r');
+  try {
+    return plan(await contents(f)).entries.map(({ name }) => name);
+  } finally {
+    await f.close();
+  }
+}
+
 /**
  * @param dir a folder that is there and empty
  * @returns { files, bytes, left: names that were not unpacked, top: what lies at the top of it }
  */
-async function unzip(zipFile, dir, { report = () => {}, stopped = () => false } = {}) {
+async function unzip(zipFile, dir, { report = () => {}, stopped = () => false, only } = {}) {
   const f = await fs.promises.open(zipFile, 'r');
   try {
-    const all = await contents(f), files = all.filter((e) => !e.dir), total = files.reduce((n, e) => n + e.size, 0), left = [], used = new Set();
-    if (files.length > MOST) throw said(`there are more than ${MOST.toLocaleString('en-US')} files in it`);
-    if (files.length && files.every((e) => e.locked)) throw said('it has a password. Open it in File Explorer, which asks for it');
+    const { entries, left } = plan(await contents(f));
+    const chosen = only ? entries.filter(({ name }) => only.has(name)) : entries;
+    if (only && chosen.length !== only.size) throw said('the archive changed during review');
+    const files = chosen.filter(({ e }) => !e.dir), total = files.reduce((n, { e }) => n + e.size, 0);
     const disk = await fs.promises.statfs(dir).catch(() => null);
     if (disk && total > disk.bavail * disk.bsize * 0.98) throw said(`there is not enough room for it on the disk: it needs ${(total / 2 ** 30).toFixed(1)} GB`);
     const mark = process.platform === 'win32' ? await fs.promises.readFile(`${zipFile}:Zone.Identifier`).catch(() => null) : null;
     let done = 0, bytes = 0;
-    for (const e of all) {
+    for (const { name, e } of chosen) {
       if (stopped()) break;
-      const name = inner(e.name);
-      if (name === null || e.locked || (!e.dir && ![0, 8].includes(e.method))) left.push(e.name);
-      if (!name || left.at(-1) === e.name) continue;
-      let to = path.join(dir, name);
+      const to = path.join(dir, name);
       if (e.dir) {
         await fs.promises.mkdir(to, { recursive: true });
         continue;
       }
-      const { dir: below, name: bare, ext } = path.parse(to);
-      for (let n = 2; used.has(to.toLowerCase()); n++) to = path.join(below, `${bare} (${n})${ext}`);
-      used.add(to.toLowerCase());
-      await fs.promises.mkdir(below, { recursive: true });
+      await fs.promises.mkdir(path.dirname(to), { recursive: true });
       const head = Buffer.alloc(30);
       await f.read(head, 0, 30, e.at);
       if (head.readUInt32LE(0) !== 0x04034b50) throw said('it is damaged');
@@ -108,4 +136,4 @@ async function unzip(zipFile, dir, { report = () => {}, stopped = () => false } 
   }
 }
 
-module.exports = { unzip, contents, inner };
+module.exports = { unzip, contents, inner, names };

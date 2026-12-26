@@ -4,10 +4,42 @@
 const { missing, workIn } = require('../aim');
 const { Aborted, sleep } = require('../input');
 const { short } = require('../outline');
-const { bare, match } = require('./names');
+const { bare, key, match } = require('./names');
 
 const MOST = 60;
-const OPENS_MS = 260; // a menu that such a program draws, before it is read again
+const SETTLE = [90, 180, 340]; // an animated submenu may not have its words on the first frame
+
+/** A moving document behind a menu doesn't create new commands. Count names before comparing positions. */
+function appeared(before, now) {
+  if (!before.length) return now;
+  const had = new Map(), has = new Map();
+  for (const r of before) {
+    const name = key(r.name);
+    if (!had.has(name)) had.set(name, []);
+    had.get(name).push(r);
+  }
+  for (const r of now) {
+    const name = key(r.name);
+    has.set(name, (has.get(name) || 0) + 1);
+  }
+  return now.filter((r) => {
+    const name = key(r.name), old = had.get(name);
+    return !old || (has.get(name) > old.length && !old.some((o) => Math.hypot(o.x - r.x, o.y - r.y) < 8));
+  });
+}
+
+/** OCR has no element handles. Follow a moving menu only when a second, distinct entry moves with it. */
+function together(one, next, was, now) {
+  const dx = next.x - one.x, dy = next.y - one.y;
+  return was.some((r) => {
+    if (r.name === one.name || was.filter((o) => o.name === r.name).length !== 1) return false;
+    const row = Math.abs(r.y - one.y) <= 5 && Math.abs(r.x - one.x) <= 250;
+    const column = Math.abs((r.x - r.w / 2) - (one.x - one.w / 2)) <= 8 && Math.abs(r.y - one.y) <= 100;
+    if (!row && !column) return false;
+    const same = now.filter((o) => o.name === r.name);
+    return same.length === 1 && Math.hypot(same[0].x - r.x - dx, same[0].y - r.y - dy) <= 5;
+  });
+}
 
 /** The words of a line with a wide gap between them are different things: "File   Edit   View". */
 function pieces(line) {
@@ -45,26 +77,61 @@ function told(things, shot, only = null) {
 async function walkWritten(bob, path, batch) {
   const { input, uia } = bob, { signal } = batch, hwnd = workIn(bob), always = bob.settings.get('approval') === 'always', done = [];
   let before = [], from = null;
-  for (const names of path) {
-    const all = await written(bob, hwnd, batch.shot?.bounds);
+  const live = () => {
     if (signal?.aborted) throw new Aborted();
-    if (!all) return null;
-    const fresh = all.filter((r) => !before.some((o) => o.name === r.name && Math.hypot(o.x - r.x, o.y - r.y) < 8));
-    const some = from && fresh.length ? fresh : all, hit = match(some, names);
-    // In a text the word may stand anywhere. A menu is at the top, or near what was pressed.
-    const one = hit?.item || hit?.many?.sort((p, q) => (from ? Math.hypot(p.x - from.x, p.y - from.y) - Math.hypot(q.x - from.x, q.y - from.y) : p.y - q.y))[0];
+    if (String(workIn(bob)) !== String(hwnd)) throw missing('the window changed while reading the menu. Look again', { waited: true, keep: true });
+  };
+  const read = async () => {
+    live();
+    const all = await written(bob, hwnd, batch.shot?.bounds);
+    live();
+    return all;
+  };
+  for (const names of path) {
+    let all, some, hit;
+    for (const wait of from ? SETTLE : [0]) {
+      if (wait) await sleep(wait);
+      all = await read();
+      if (!all && !from) return null;
+      // A word in the document behind a slow menu is never a submenu entry.
+      some = appeared(before, all || []);
+      hit = match(some, names, { loose: false });
+      if (hit) break;
+    }
+    if (hit?.many) throw missing(`Several places say "${short(bare(names[0]), 50)}". Look at the picture to tell them apart`, { waited: true, keep: true });
+    let one = hit?.item;
     if (!one) {
-      if (from) await input.combo(['esc'], signal);
+      if (from && input.menuOpen?.(hwnd)) await input.combo(['esc'], signal);
       throw missing(`"${names[0]}" is not written ${done.length ? `in ${done.join(' > ')}` : 'in this window'}${some.length ? `. There is: ${some.slice(0, 20).map((r) => short(bare(r.name), 30)).join(', ')}` : ''}`, { waited: true });
     }
     const label = short(bare(one.name), 60);
     if (!always) await bob.permit(await bob.risk({ op: 'click', mods: [], label }, () => one, label), signal);
-    await input.click(one.x, one.y, { button: 'left', signal });
+    // OCR has no live element handle. Re-read at the end of the glide, after
+    // consent, so a menu that closed or moved cannot redirect the press.
+    const changed = missing(`"${label}" moved or disappeared before the click. Look again`, { waited: true, keep: true });
+    for (let turn = 0; ; turn++) {
+      let retry;
+      const sure = async () => {
+        const view = await read(), now = appeared(before, view || []), next = match(now, names, { loose: false })?.item;
+        if (!next || next.name !== one.name) throw changed;
+        all = view;
+        if (Math.hypot(next.x - one.x, next.y - one.y) <= 5) return;
+        if (!turn && together(one, next, some, now)) retry = next;
+        throw changed; // stops the input before the button goes down
+      };
+      live();
+      try {
+        await input.click(one.x, one.y, { button: 'left', signal, sure });
+        break;
+      } catch (e) {
+        if (e !== changed || !retry) throw e;
+        one = retry;
+      }
+    }
     bob.granted = false;
     uia.seen = null;
     done.push(label);
     [before, from] = [all, one];
-    if (names !== path.at(-1)) await sleep(OPENS_MS);
   }
   batch.notes.push(`Went by what is written there: ${done.join(' > ')}. Look whether it is what you wanted.`);
   return { names: done };

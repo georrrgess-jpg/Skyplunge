@@ -40,7 +40,7 @@ const DO = {
     return { count, out };
   },
   /** @param every pages in each part, or into so many parts, or at these pages a new one begins */
-  async split({ file, name, every = 0, into = 0, at = '' }) {
+  async split({ file, name, every = 0, into = 0, at = '', preview = false }) {
     const from = await doc(file, name), count = from.getPageCount(), parts = [];
     if (count === 1) return { count, out: [] };
     if (at) {
@@ -51,11 +51,11 @@ const DO = {
       if (into) for (let i = 0; i < many; i++) parts.push([upTo(i) + 1, upTo(i + 1)]);
       else for (let n = 1; n <= count; n += every || 1) parts.push([n, Math.min(count, n + (every || 1) - 1)]);
     }
-    const out = [];
-    for (const [i, [a, b]] of parts.entries()) {
+    const out = [], selected = preview ? await ask('choose', { count, parts }) : parts;
+    for (const [i, [a, b]] of selected.entries()) {
       const list = Array.from({ length: b - a + 1 }, (_, k) => a + k);
       out.push({ list, bytes: await pdf.pick(from, list) });
-      report(i, parts.length);
+      report(i, selected.length);
     }
     return { count, out };
   },
@@ -112,7 +112,7 @@ const DO = {
     return { was: bytes.length, ...(await pdf.smaller(bytes, name, { under, report, shrink: (p) => ask('shrink', p) })) };
   },
   /** @returns { sheets: [{ name, rows }], by } of a CSV or an Excel file */
-  async sheet({ file, to, sheets }) {
+  async sheet({ file, to, sheets, listOnly, only }) {
     const s = require('./sheets'), bytes = sheets ? null : await read(file);
     if (to === 'xlsx') {
       const got = sheets ? null : s.readCsv(Buffer.from(bytes));
@@ -120,9 +120,11 @@ const DO = {
       return { rows: all.map((x) => x.rows.length), files: [{ name: '', bytes: s.writeXlsx(all) }] };
     }
     const all = (sheets || s.readXlsx(bytes)).filter((x) => x.rows.length && !x.hidden);
-    return { rows: all.map((x) => x.rows.length), files: all.map((x) => ({ name: all.length > 1 ? x.name : '', bytes: s.writeCsv(x.rows) })) };
+    const selected = only ? only.map((i) => all[i]).filter(Boolean) : all;
+    return { rows: selected.map((x) => x.rows.length), files: selected.map((x) => ({ name: all.length > 1 ? x.name : '', bytes: listOnly ? undefined : s.writeCsv(x.rows) })) };
   },
-  unzip: ({ file, dir }) => require('./unzip').unzip(file, dir, { report }),
+  entries: ({ file }) => require('./unzip').names(file),
+  unzip: ({ file, dir, only }) => require('./unzip').unzip(file, dir, { report, only }),
   twins: ({ dirs, only }) => require('./folders').twins(dirs, { report, only }),
   room: ({ dirs, own }) => require('./folders').room(dirs, { report, own }),
 };

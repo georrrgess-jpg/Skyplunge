@@ -6,6 +6,7 @@
 //   tell(name, words) does what the model writes in `arrange NAME: right, bigger`, see ../packs/arrange.js
 //   about(key, step)  something was done to one of them elsewhere: "a bit more" is more of that
 const { understand, placeIn } = require('../placing/phrases');
+const { panelName, panelAction, changePanel } = require('../placing/panel');
 const { steps, word } = require('../placing/more');
 const lay = require('../placing/layout');
 const arrange = require('../packs/arrange');
@@ -82,6 +83,7 @@ module.exports = (ctx) => {
       return it ? { one: it } : null;
     }
     const own_ = own(), up = cards();
+    if (panelName(name, home.window?.())) return own_ ? { one: own_ } : null;
     if (/^(?:bob|bob window|bob's window|own window|(?:main |app |application )?window)$/.test(said) && /\b(?:your|bob)/i.test(name)) return own_ ? { one: own_ } : null;
     if (THING.test(said)) {
       if (/^windows?$/.test(said)) return null;
@@ -351,6 +353,8 @@ module.exports = (ctx) => {
   talk.use({
     order: 6.9, brief: true, own: true, // before the windows, which "swap them" and "put it back" are about as long as nothing of his was just handled
     match(text, { wasAsked = false } = {}) {
+      const win = home.window?.(), action = !wasAsked && panelAction(text, win);
+      if (action && action !== 'arrange') return { care: 'soon', run: () => changePanel(win, action) };
       const lately = last && Date.now() - last.at < FRESH_MS && (talk.request || 0) - last.turn <= 2;
       if (wasAsked || (!lately && !parts().canvas?.attention?.().fresh && !parts().holo?.attention?.().fresh)) return null;
       const found = steps(text, { names: names(), just: lately });

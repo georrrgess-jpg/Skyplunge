@@ -1,0 +1,14 @@
+/* A readable clue over either a bright sky or a dark room. */
+* { box-sizing: border-box; }
+body { margin: 0; color: #f8fafc; font: 15px/1.4 'Segoe UI', system-ui, sans-serif; }
+section { position: fixed; inset: auto 5px 5px; background: rgb(17 21 28 / 97%); border: 1px solid #515969; border-radius: 16px; padding: 14px 18px; }
+header { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+svg { width: 17px; height: 17px; flex: none; stroke: #ffc873; fill: none; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
+strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+span { color: #ffd38f; font-weight: 650; margin-left: auto; text-transform: capitalize; }
+p { margin: 8px 0 0; overflow-wrap: anywhere; }
+footer { margin-top: 10px; font-size: 12px; color: #c6cede; }
+@media (prefers-reduced-motion: no-preference) {
+  section { animation: arrive 160ms ease-out; }
+  @keyframes arrive { from { opacity: 0; transform: translateY(4px); } }
+}

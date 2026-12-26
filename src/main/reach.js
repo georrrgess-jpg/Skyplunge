@@ -63,7 +63,7 @@ class Reach {
       win.setFocusable(false);
       win.setAlwaysOnTop(true, 'screen-saver', one.level ?? 3);
     }
-    if (back && before) this.input.focusWindow(before);
+    if (back && before) this.input.focusWindow(before, { keys: false });
   }
 
   /** A key in one of his windows. @returns whether it was meant for this */

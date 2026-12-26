@@ -56,6 +56,72 @@ test('lines that never arrived are drawn again', async (t) => {
   assert.ok(distance(b.paint.picture, scene()) < 16);
 });
 
+test('an unresponsive Paint receives no more strokes, no restart and no clearing', async (t) => {
+  const b = await ready(t);
+  let probes = 0;
+  b.paint.after = async (n) => {
+    if (n === 30) b.input.raw = { responsive: () => { probes++; return false; } };
+  };
+  const r = await b.draw();
+  assert.equal(r.ok, false);
+  assert.match(r.text, /stopped responding/);
+  assert.equal(b.paint.seen.lines, 30);
+  assert.ok(probes > 1 && probes < 10);
+  assert.ok(!b.paint.seen.keys.includes('delete'));
+});
+
+test('a delayed Paint catches up before any more input and resumes with a slower brush', async (t) => {
+  const b = await ready(t);
+  let probes = 0, before, after;
+  const stroke = b.input.stroke;
+  b.input.stroke = async (points, signal, pace) => {
+    if (b.paint.seen.lines === 29) before = pace.wait;
+    if (b.paint.seen.lines === 30) {
+      assert.ok(probes >= 4);
+      after = pace.wait;
+    }
+    return stroke(points, signal, pace);
+  };
+  b.paint.after = async (n) => {
+    if (n === 30) b.input.raw = { responsive: () => ++probes > 3 };
+  };
+  const r = await b.draw();
+  assert.ok(r.ok, r.text);
+  assert.ok(after > before);
+  assert.ok(distance(b.paint.picture, scene()) < 15);
+});
+
+test('a long layer that stops landing halfway through is not drawn over and over', async (t) => {
+  const b = await ready(t);
+  b.paint.after = async (n) => { if (n === 30) b.paint.drops = 1; };
+  const r = await b.draw();
+  assert.equal(r.ok, false);
+  assert.match(r.text, /strokes/);
+  assert.ok(b.paint.seen.lines < 65, String(b.paint.seen.lines));
+  assert.ok(!b.paint.seen.keys.includes('delete'));
+});
+
+test('when calibration fails twice, the last drawing is left in place', async () => {
+  const { PaintHand } = require('../src/main/art/paint-hand');
+  const hand = new PaintHand({ input: { foreground: () => 1, area: () => ({ x: 0, y: 0, w: 400, h: 300 }) }, box: { w: 200, h: 150 }, app: { id: 1, inFront: true } });
+  let runs = 0, wipes = 0;
+  hand.steps = async () => { runs++; return 'again'; };
+  hand.wipe = async () => { wipes++; };
+  await assert.rejects(hand.draw({ steps: [] }), /left the drawing in place/);
+  assert.equal(runs, 2);
+  assert.equal(wipes, 1);
+});
+
+test('repeated takeovers in the same operation do not cause an endless restart', async () => {
+  const { PaintHand } = require('../src/main/art/paint-hand');
+  const { Aborted } = require('../src/main/input');
+  const hand = new PaintHand({ box: { w: 200, h: 150 } });
+  hand.ready = hand.yields = async () => {};
+  let times = 0;
+  await assert.rejects(hand.hold(async () => { times++; throw new Aborted('user'); }), /mouse kept moving/);
+  assert.equal(times, 3);
+});
+
 test('when all of it lands beside its place, it is seen and begun again in the right one', async (t) => {
   const b = await ready(t, { offset: [9, 6] });
   const r = await b.draw();

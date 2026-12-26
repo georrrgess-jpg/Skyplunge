@@ -64,6 +64,126 @@ async function tools(t, tree, { asked = [], darkroom, letters, ...options } = {}
   return Object.assign(b, { opened, full, tell: say, api: api.inside, select: (...names) => (selected = names.map((n) => b.at(n))) });
 }
 
+// Real threshold and review scope, a fake home window and Recycle Bin.
+function checklist(b, decide) {
+  let page;
+  const cards = [];
+  const review = require('../src/main/parts/review')({
+    agent: b.agent, talk: b.talk,
+    home: {
+      page: (_, handlers) => (page = handlers), open() {},
+      tell(_, { current }) {
+        if (!current) return;
+        cards.push(current);
+        queueMicrotask(() => page.decide({ id: current.id, selected: decide(current.items, cards.length) }));
+      },
+    },
+  });
+  Object.defineProperty(b.api.toolkit, 'review', { value: review });
+  return { cards, forced: (text) => review.run({ review: true }, () => b.tell(text)) };
+}
+
+test('one PDF previews eleven actual outputs before creating a folder, and split ranges keep their page numbers', async (t) => {
+  const b = await tools(t, { 'Downloads/Book.pdf': await paper(11) });
+  b.select('Downloads/Book.pdf');
+  const { cards, forced } = checklist(b, (_, n) => n === 1 ? [1, 10] : n === 2 ? [1] : null);
+  const got = await b.tell('Split this PDF into single pages');
+  assert.equal(cards.length, 1, got.text);
+  assert.equal(cards[0].items.length, 11);
+  assert.match(cards[0].items[1].title, /Book pages[\\/]Book 02\.pdf$/);
+  assert.match(cards[0].items[10].detail, /page 11/);
+  assert.match(got.text, /into 2 PDFs/);
+  assert.deepEqual(b.ls('Downloads/Book pages'), ['Book 02.pdf', 'Book 11.pdf']);
+  assert.deepEqual(await which(fs.readFileSync(b.at('Downloads/Book pages/Book 11.pdf'))), [11]);
+  await b.tell('Undo that');
+  assert.deepEqual(b.ls('Downloads'), ['Book.pdf']);
+  await forced('Split this PDF every 4 pages');
+  assert.equal(cards[1].items.length, 3);
+  assert.deepEqual(await which(fs.readFileSync(b.at('Downloads/Book pages 5-8.pdf'))), [5, 6, 7, 8]);
+  await b.tell('Split this PDF into single pages');
+  assert.equal(cards.length, 3);
+  assert.ok(!fs.existsSync(b.at('Downloads/Book pages')));
+});
+
+test('page pictures and workbook exports keep checked output identities only', async (t) => {
+  const drawn = [], darkroom = pretend();
+  darkroom.pdfopen = async () => ({ pages: 11 });
+  darkroom.pdfpage = async ({ page }) => (drawn.push(page), { bytes: Buffer.from([page]), w: 2, h: 3 });
+  const book = sheets.writeXlsx(Array.from({ length: 11 }, (_, i) => ({ name: `Week ${i + 1}`, rows: [['Total'], [String(i + 1)]] })));
+  const b = await tools(t, { 'Downloads/Plans.pdf': 'test', 'Downloads/Budget.xlsx': book }, { darkroom });
+  const { cards } = checklist(b, () => [2, 9]);
+  b.select('Downloads/Plans.pdf');
+  await b.tell('Convert this PDF to pictures');
+  assert.deepEqual(drawn, [3, 10]);
+  assert.deepEqual(b.ls('Downloads/Plans pictures'), ['Plans 03.png', 'Plans 10.png']);
+  b.select('Downloads/Budget.xlsx');
+  const got = await b.tell('Convert this spreadsheet to CSV');
+  assert.equal(cards.length, 2, got.text);
+  assert.equal(cards[1].items.length, 11);
+  assert.deepEqual(b.ls('Downloads').filter((f) => f.endsWith('.csv')), ['Budget Week 10.csv', 'Budget Week 3.csv']);
+  assert.match(b.read('Downloads/Budget Week 10.csv'), /10/);
+});
+
+test('duplicate cleanup previews each extra, then asks about only the checked copies', async (t) => {
+  const data = 'a'.repeat(4096);
+  const copies = Array.from({ length: 11 }, (_, i) => [`Downloads/Copy ${i + 1}.pdf`, [data, 10000 + i]]);
+  const b = await tools(t, { 'Documents/Lease.pdf': [data, 1000], ...Object.fromEntries(copies) });
+  const { cards, forced } = checklist(b, (_, i) => i === 1 ? [1, 4] : i === 2 ? [3] : null);
+  const asks = [];
+  b.agent.askApproval = async (q) => (asks.push(q), { yes: asks.length > 1 });
+  await b.tell('Find duplicate files');
+  await b.tell('Delete the extra copies');
+  assert.match(asks[0], /2 extra copies/);
+  assert.equal(cards[0].items.length, 11);
+  assert.equal(b.ls('Downloads').length, 11);
+  await b.tell('Delete the extra copies');
+  assert.match(asks[1], /1 extra copy/);
+  assert.equal(b.ls('Downloads').length, 10);
+  assert.match(cards[1].items[3].detail, /Keep Documents[\\/]Lease\.pdf/);
+  const removed = path.basename(cards[1].items[3].title);
+  assert.ok(!b.ls('Downloads').includes(removed));
+  await forced('Find duplicate files');
+  await b.tell('Delete the extra copies');
+  assert.equal(cards[2].items.length, 10);
+  assert.equal(asks.length, 2);
+  assert.equal(b.ls('Downloads').length, 10);
+});
+
+test('a PDF table CSV checklist keeps source page numbers when only one is checked', async (t) => {
+  const darkroom = pretend();
+  darkroom.pdfopen = async () => ({ pages: 11 });
+  darkroom.pdfwords = async ({ page }) => words([[`Goods ${page}`, 'Quantity'], [`No. ${page}`, '100'], ['Glue', '120']]);
+  const b = await tools(t, { 'Downloads/Items.pdf': 'test' }, { darkroom });
+  const { cards } = checklist(b, () => [7]);
+  const got = await b.api.skill.run('Export tables', { do: 'tables', to: 'csv', files: [b.at('Downloads/Items.pdf')] });
+  assert.equal(cards.length, 1, got.answer);
+  assert.equal(cards[0].items.length, 11);
+  assert.deepEqual(b.ls('Downloads'), ['Items tables page 8.csv', 'Items.pdf']);
+  assert.match(b.read('Downloads/Items tables page 8.csv'), /No. 8/);
+});
+
+test('archives get one checklist before extraction and unchecked directories never appear', async (t) => {
+  const names = Array.from({ length: 11 }, (_, i) => `nested/${i}.txt`);
+  const b = await tools(t, Object.fromEntries(names.map((f) => ['Documents/' + f, f])));
+  const entries = names.map((name) => {
+    const file = b.at('Documents/' + name);
+    return { ...fs.statSync(file), file, name, time: Date.now(), dir: false };
+  });
+  await zip(entries, b.at('Downloads/Example.zip'));
+  require('node:child_process').execFileSync('tar', ['-czf', b.at('Downloads/Other.tar.gz'), ...names], { cwd: b.at('Documents') });
+  const { cards } = checklist(b, (_, n) => n === 1 ? [0, 10] : [2, 4]);
+  b.select('Downloads/Example.zip');
+  const got = await b.tell('Unzip this file');
+  assert.equal(cards.length, 1, got.text);
+  assert.equal(cards[0].items.length, 11);
+  assert.deepEqual(b.ls('Downloads/Example/nested'), ['0.txt', '10.txt']);
+  b.select('Downloads/Other.tar.gz');
+  const other = await b.tell('Unpack this archive');
+  assert.equal(cards.length, 2, other.text);
+  assert.match(other.text, /2 files/);
+  assert.deepEqual(b.ls('Downloads/Other/nested'), ['2.txt', '4.txt']);
+});
+
 test('pages are understood the way people say them', () => {
   for (const [said, spec] of [['pages 2 to 4', '2-4'], ['the first three pages', 'first:3'], ['page seven', '7'], ['the last page', 'last'], ['pages 1, 3 and 5', '1,3,5'], ['the last two pages', 'last:2']]) assert.equal(pages.read(said), spec, said);
   assert.deepEqual(pages.numbers('2-4,last', 9), [2, 3, 4, 9]);
@@ -226,8 +346,17 @@ test('"combine these PDFs" makes one beside them, shows it on a card, and "undo 
   assert.deepEqual(said.acts.map((a) => a.label), ['Open', 'Show in folder', 'Undo']);
   assert.deepEqual(await which(fs.readFileSync(b.at('Downloads/Annex combined.pdf'))), [1, 2, 1, 2, 3]);
   assert.equal(b.requests.length, 0, 'without the model');
+  const same = await b.tell('Combine these PDFs');
+  assert.match(same.text, /already there/);
+  assert.ok(!same.acts.some((a) => a.label === 'Undo'));
+  assert.ok(!b.ls('Downloads').includes('Annex combined (2).pdf'));
+  assert.match((await b.tell('Undo that')).text, /already there/);
+  assert.ok(b.ls('Downloads').includes('Annex combined.pdf'));
+  b.put('Downloads/Lease.pdf', await paper(4));
   await b.tell('Combine these PDFs');
   assert.ok(b.ls('Downloads').includes('Annex combined (2).pdf'), 'and never over what is there');
+  assert.deepEqual(await which(fs.readFileSync(b.at('Downloads/Annex combined.pdf'))), [1, 2, 1, 2, 3]);
+  assert.deepEqual(await which(fs.readFileSync(b.at('Downloads/Annex combined (2).pdf'))), [1, 2, 1, 2, 3, 4]);
   const back = await b.tell('Undo that');
   assert.match(back.text, /Recycle Bin|Taken back/);
   assert.deepEqual(b.ls('Downloads'), ['Annex combined.pdf', 'Annex.pdf', 'Lease.pdf']);
@@ -316,7 +445,8 @@ test('letters, sheets and slides become PDFs through Office, and are left to oth
   assert.match((await b.tell('Convert this document to PDF')).text, /^“Letter\.docx” is there as “Letter\.pdf”, beside the original\.$/);
   b.select('Documents/Letter.docx', 'Documents/Secret.docx', 'Documents/Slides.pptx');
   assert.match((await b.tell('Convert these documents to PDF')).text, /I made 2 PDFs, one for each file\. It is as it was saved last.*“Secret\.docx”: it is protected with a password/);
-  assert.ok(b.ls('Documents').includes('Letter (2).pdf'));
+  assert.ok(!b.ls('Documents').includes('Letter (2).pdf'));
+  assert.ok(b.ls('Documents').includes('Slides.pdf'), 'a different requested name is kept even for the same bytes');
   b.select('Documents/Letter.docx', 'Documents/Annex.pdf');
   await b.tell('Combine these files into one PDF');
   assert.deepEqual(await which(fs.readFileSync(b.at('Documents/Annex combined.pdf'))), [1, 1, 2]);
@@ -384,6 +514,9 @@ test('folders are zipped, one file goes behind another, one gets another name, a
   assert.match((await b.tell('Zip my Taxes folder')).text, /in “Taxes\.zip”/);
   b.input.windows = [{ id: 7, title: 'Downloads', exe: 'explorer', front: true }];
   b.select('Documents/Taxes');
+  assert.match((await b.tell('Zip this folder')).text, /“Taxes\.zip” is already there/);
+  assert.ok(!fs.existsSync(b.at('Documents/Taxes (2).zip')));
+  b.put('Documents/Taxes/a.txt', 'a new version');
   assert.match((await b.tell('Zip this folder')).text, /in “Taxes \(2\)\.zip”/);
   assert.match((await b.tell('How big is this folder?')).text, /^Taxes has 2 files/);
   b.select('Documents/Annex.pdf', 'Documents/Beach.jpg');
@@ -457,20 +590,20 @@ test('a stop ends the work and leaves nothing half done, and an answer comes eve
   slow.picture = async (a) => (await new Promise((r) => (go = r)), picture(a));
   const b = await tools(t, { 'Pictures/a.png': 'x'.repeat(9000) }, { darkroom: slow });
   b.select('Pictures/a.png');
-  b.talk.submit('Convert this picture to JPG');
+  const stopped = b.talk.submit('Convert this picture to JPG');
   while (!go) await sleep(5);
   b.talk.stopEverything();
   await sleep(150);
   go();
-  await sleep(30);
+  await stopped;
   assert.deepEqual(b.ls('Pictures'), ['a.png']);
   assert.ok(!b.full.some((c) => /there as JPG/.test(c.text || '')));
   go = null;
-  b.talk.submit('Convert this picture to JPG');
+  const finished = b.talk.submit('Convert this picture to JPG');
   while (!go) await sleep(5);
   await b.talk.submit('What is 5 times 5?');
   go();
-  await sleep(60);
+  await finished;
   assert.ok(b.full.some((c) => /there as JPG/.test(c.text || '')), b.full.map((c) => c.text).join(' | '));
 });
 

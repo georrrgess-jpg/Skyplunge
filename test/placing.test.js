@@ -19,6 +19,31 @@ async function desk(t, { two = false } = {}) {
 }
 const at = (w) => `${w.place?.corner}, ${w.fit?.scale || w.look.size}`;
 
+test('resize, put away, restore and close Bob’s menu without touching another app', async (t) => {
+  const { b, say, deck, store } = await desk(t, { two: true }), w = deck();
+  let bounds = { x: 80, y: 50, width: 900, height: 650 }, small = false, big = false, gone = false;
+  const menu = {
+    getBounds: () => bounds, setBounds: (r) => (bounds = r), isVisible: () => !gone, isDestroyed: () => gone, isFocused: () => !small && !gone,
+    isMinimized: () => small, minimize: () => (small = true), restore: () => (small = false),
+    isMaximized: () => big, maximize: () => (big = true), unmaximize: () => (big = false), close: () => (gone = true),
+  };
+  b.ctx.home.window = () => gone ? null : menu;
+  b.ctx.screen.getDisplayMatching = () => TWO[0];
+  assert.equal((await say('Could you resize your main menu to be a little bigger?')).who, 'placing');
+  assert.equal(bounds.width, 1080);
+  await say('make the flashcards take up less space');
+  assert.equal(store.get(w.id).look.size, 's');
+  await say('minimize this menu');
+  assert.equal(small, true);
+  await say('bring your menu back up');
+  assert.equal(small, false);
+  await say('maximize your main window');
+  assert.equal(big, true);
+  await say('close your menu');
+  assert.equal(gone, true);
+  assert.equal(b.input.windows.length, 2);
+});
+
 test('the sentence that did not work: from the top right of monitor 1 to the middle, and bigger', async (t) => {
   const { say, deck, add, store } = await desk(t, { two: true }), w = deck(), note = add('note', 'Ideas', { text: 'x' });
   const got = await say('Move the flashcards that are in the top right of monitor 1 to the middle of the screen and make it bigger');

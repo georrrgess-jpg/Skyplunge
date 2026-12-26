@@ -2,14 +2,14 @@
 const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 const RECEIVE = new Set([
-  'state', 'doing', 'pages', 'hearing', 'transcript', 'caption', 'approval', 'level', 'look', 'cost', 'spent', 'hover', 'mode', 'settings',
+  'state', 'doing', 'pages', 'hearing', 'transcript', 'caption', 'approval', 'level', 'look', 'hover', 'mode', 'settings',
   'glide', 'click', 'working', 'draw', 'style', 'clear', 'plan', 'jobs', 'asked', 'ideas', 'call', 'capture:call', 'mic', 'duck', 'soften', 'voice',
   'home:event', 'home:go',
   'wake', 'ears', 'deaf', 'ease', 'guide',
 ]);
-const PANEL = /^(tasks|canvas|teach|widgets|holo|text|desk):[a-z]+$/;
-const SEND = /^(island|overlay|capture|mic|tasks|canvas|teach|widgets|holo|text):[a-z]+$/;
-const EASIER = /^(signs|captions|easier):[a-z]+$/; // numbers and light on the screen, captions, the bar from the keyboard
+const PANEL = /^(?:(tasks|canvas|teach|widgets|holo|text|desk):[a-z]+|play:(?:scene|away))$/;
+const SEND = /^(?:(island|overlay|capture|mic|tasks|canvas|teach|widgets|holo|text):[a-z]+|play:(?:ready|motion))$/;
+const EASIER = /^(signs|captions|easier|translation):[a-z]+$/; // numbers and light on the screen, captions, the bar from the keyboard
 const INVOKE = /^(?:settings:[a-z]+|home:call)$/i;
 
 /** What makes him easier to see and use, as it was when this window was made: known before the first frame, see main/ease.js */

@@ -36,15 +36,21 @@ function time(start) {
   return t;
 }
 
+const active = new WeakMap();
 const folder = (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bob-tasks-'));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }));
+  active.set(t, []);
+  t.after(async () => {
+    await Promise.all(active.get(t).map((list) => list.writing));
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+  });
   return path.join(dir, 'tasks.json');
 };
 
 function world(t, start, { file = folder(t) } = {}) {
   const clockwork = time(start);
   const list = new TaskList(file, { now: () => clockwork.now });
+  active.get(t)?.push(list);
   const clock = new Clock(list, { now: () => clockwork.now, later: clockwork.later, cancel: clockwork.cancel });
   const seen = [];
   clock.on('due', (task) => seen.push(`due ${task.title} ${say(clockwork.now).slice(5)}`));
@@ -147,15 +153,35 @@ test('odd entries in the file are put right or left out', (t) => {
   assert.match(list.items[1].id, /^t[a-z0-9]+$/);
 });
 
-test('what is left to write is written when Bob closes', (t) => {
+test('what is left to write is written when Bob closes', async (t) => {
   const file = folder(t);
   const list = new TaskList(file);
   list.add({ title: 'Last thing' });
   list.flush();
   assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).items[0].title, 'Last thing');
+  await list.writing;
 });
 
-test('deleting can be undone, each to its own place', (t) => {
+test('a delayed backup of the old list cannot replace changes saved at shutdown', async (t) => {
+  const file = folder(t), list = new TaskList(file);
+  const copy = fs.promises.copyFile;
+  let started, release;
+  const copying = new Promise((resolve) => { started = resolve; });
+  const gate = new Promise((resolve) => { release = resolve; });
+  t.mock.method(fs.promises, 'copyFile', async (a, b) => {
+    if (a === file) { started(); await gate; }
+    return copy(a, b);
+  });
+  list.add({ title: 'First' });
+  await copying;
+  list.add({ title: 'Last' });
+  list.flush();
+  release();
+  await list.writing;
+  assert.deepEqual(new TaskList(file).items.map((item) => item.title), ['Last', 'First']);
+});
+
+test('deleting can be undone, each to its own place', async (t) => {
   const list = new TaskList(folder(t));
   for (const title of ['C', 'B', 'A']) list.add({ title });
   const [a, b, c] = list.items.map((x) => x.id);
@@ -166,6 +192,7 @@ test('deleting can be undone, each to its own place', (t) => {
   list.undo(b);
   assert.deepEqual(list.items.map((x) => x.title), ['A', 'B', 'C']);
   assert.deepEqual(list.undo(), []);
+  await list.writing;
 });
 
 test('another name for a job is only another name', () => {

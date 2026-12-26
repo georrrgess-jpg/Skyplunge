@@ -13,6 +13,8 @@ const PATIENCE_MS = 12 * 60e3; // after that nobody is coming back
 const TWICE_MS = 520, NEAR = 5; // two presses so close in time and place are one double click for a program
 const ROUNDS = 2;
 const LOOK_MS = 6000;
+const BATCH = 24; // a single layer can contain hundreds of strokes
+const stalled = (message = 'the last strokes aren’t showing up in Paint') => Object.assign(new Error(message), { dead: true });
 const OWN_MS = 4000; // so long something else may lie in front when nobody has touched anything
 const LID_MS = 7000; // so long he waits for a message that lies over the sheet to go away again
 const WAITING = { user: 'Paused. I’ll go on when you let go of the mouse', window: 'Paused while you’re in another window. Say “go on” to carry on', wait: 'Paused. Say “go on” to carry on' };
@@ -45,6 +47,7 @@ class PaintHand {
     this.left = 0;
     this.slow = 1;
     this.count = { lines: 0, again: 0, undone: 0, rounds: 0, pauses: 0, skipped: 0 };
+    this.retried = new WeakSet(); // the first-stroke check and layer repair must not both replay a line
   }
 
   /** What they say meanwhile. @returns whether it changed anything */
@@ -228,7 +231,7 @@ class PaintHand {
 
   /** Does something with the mouse, again from the start when they have taken it in the middle. */
   async hold(fn) {
-    for (let had = this.count.pauses; ;) {
+    for (let had = this.count.pauses, interrupted = 0; ;) {
       await this.ready();
       try {
         // After each pause, however it came about, there may be another tool in Paint's hand.
@@ -238,6 +241,7 @@ class PaintHand {
       } catch (e) {
         if (!(e instanceof Aborted) && e.name !== 'Aborted') throw e;
         if (e.message !== 'user' || this.signal?.aborted) throw e;
+        if (++interrupted >= 3) throw stalled('the mouse kept moving during the same step. I left the drawing in place');
         await this.yields('user');
       }
     }
@@ -273,6 +277,8 @@ class PaintHand {
       if (Math.hypot(p.at(-1).x - last.x, p.at(-1).y - last.y) >= NEAR && !this.lid(p.at(-1))) p = [...p].reverse();
       else await this.pause(TWICE_MS - (this.now() - last.at));
     }
+    await this.app.ready();
+    if (this.key() !== this.window) throw stalled('the Paint window changed before a stroke');
     this.last = { x: p[0].x, y: p[0].y, at: this.now() };
     if (p.length === 1) p.push({ x: p[0].x + 1, y: p[0].y });
     await this.input.stroke(p, this.signal, this.app.speed);
@@ -289,6 +295,7 @@ class PaintHand {
     const paper = new Paper(this.sheet, start).owned(), { expected } = this, fills = [];
     for (const [i, step] of steps.entries()) {
       if (i % 12 === 11) await new Promise((r) => setImmediate(r));
+      if (this.signal?.aborted) throw new Aborted();
       const rgb = step.rgb || [0, 0, 0];
       for (const [n, points] of step.strokes.entries()) {
         if (step.tool === 'fill') (paper.by = fills.length + 1), fills.push({ step, n, rgb, ...rename(paper.fill(this.here(points[0]), rgb)), shows: 0, wrong: 0 });
@@ -337,7 +344,7 @@ class PaintHand {
       }
       if (!own.n || apart(colourAt(seen, x, y), this.rgb) < 6) continue; // there already
       if (runs()) { this.count.skipped++; continue; }
-      const clicked = await this.hold(async () => { this.mine(); const q = this.put(point); return (await this.bare(q)) && (await this.input.click(q.x, q.y, { signal: this.signal }), true); });
+      const clicked = await this.hold(async () => { await this.app.ready(); const q = this.put(point); return (await this.bare(q)) && (await this.input.click(q.x, q.y, { signal: this.signal }), true); });
       if (!clicked) { this.count.skipped++; continue; }
       mask = own.mask;
       done++;
@@ -363,10 +370,20 @@ class PaintHand {
   }
 
   /** After a layer: is all of it there, and where it should be? */
-  async check(first) {
-    const lines = this.fresh, seen = await this.see();
+  async check(first, seen = null) {
+    const lines = this.fresh;
+    seen ||= await this.see();
     this.fresh = [];
     if (!lines.length) return seen;
+    let gone = this.paper.missing(seen, lines);
+    if (!first && !gone.length) return seen;
+    // A screenshot can be one frame behind, especially when Paint is catching up.
+    if (gone.length > 2) {
+      await this.pause(240);
+      seen = await this.see();
+      gone = this.paper.missing(seen, lines);
+      if (!first && !gone.length) return seen;
+    }
     const whole = this.paper.shift(seen);
     if (whole.sure && Math.hypot(whole.dx, whole.dy) >= 2) {
       this.count.moved = [whole.dx, whole.dy];
@@ -385,26 +402,30 @@ class PaintHand {
       this.map.ky /= ky;
       return 'again';
     }
-    const gone = this.paper.missing(seen, lines);
     if (!gone.length) return seen;
-    const none = !this.landed && gone.length > lines.length * 0.5 && lines.length > 5;
-    this.landed ||= gone.length < lines.length * 0.3;
+    const none = gone.length > lines.length * 0.5 && lines.length > 5;
     if (none) {
-      // Not a line lost here and there: he has another tool in his hand.
-      if (this.retook) throw Object.assign(new Error('nothing that I draw shows up on the sheet'), { dead: true });
-      this.retook = true;
+      // The window may have stopped painting long after it drew its first layer.
       Object.assign(this.app, { tool: '', rgb: null, sizes: {} });
     }
     if (gone.length > 3 && this.app.pace < 2) this.app.pace++;
     let held = '';
+    const tried = [];
     for (const l of gone) {
       if (this.enough || this.spent) break;
+      if (this.retried.has(l.raw)) continue;
       const key = [l.step.tool, l.step.size, l.rgb].join();
       if (key !== held && !(await this.hold(() => this.takes((this.step = l.step), this.uses)))) continue;
       held = key;
-      await this.hold(() => this.line(l.raw));
+      this.retried.add(l.raw);
+      if (!(await this.hold(() => this.line(l.raw)))) continue;
       this.count.again++;
-      if (l === gone[2] && none) { const now = await this.see(); if (this.paper.missing(now, gone.slice(0, 3)).length === 3) throw Object.assign(new Error('nothing that I draw shows up on the sheet'), { dead: true }); }
+      tried.push(l);
+      if (tried.length === 3) {
+        await this.pause(180);
+        if (this.paper.missing(await this.see(), tried).length === tried.length) throw stalled();
+        tried.length = 0;
+      }
     }
     return gone.length ? this.see() : seen;
   }
@@ -437,7 +458,13 @@ class PaintHand {
       const took = await this.hold(() => this.takes(step, this.uses));
       this.show();
       if (!took) { this.left -= cost(step) * this.each; this.count.skipped += step.strokes.length; continue; }
-      if (step.tool === 'fill') { await this.fill(step); continue; }
+      if (step.tool === 'fill') {
+        await this.fill(step);
+        // A previous layer's screenshot predates this fill. Don't plan repairs
+        // from it if this is the last step.
+        seen = null;
+        continue;
+      }
       const began = this.now(), { away } = this, long = cost(step) > 1200;
       let drawn = 0;
       for (const [n, raw] of step.strokes.entries()) {
@@ -449,6 +476,19 @@ class PaintHand {
         this.left -= costs(step, n) * this.each;
         this.show();
         if (n === 0 && long && landed) await this.sees(step, raw);
+        if ((landed && this.fresh.length % BATCH === 0) || (this.fresh.length >= 6 && this.now() - looked >= LOOK_MS)) {
+          const frame = await this.see();
+          // Detect a frozen canvas within a long run, without running alignment
+          // on every frame. Keep the first layer together for its calibration.
+          const tail = this.fresh.slice(-10);
+          if (!first || this.paper.missing(frame, tail).length > tail.length / 2) {
+            seen = await this.check(first, frame);
+            if (seen === 'again') return seen;
+            first = false;
+            if (this.step !== step && !(await this.hold(() => this.takes((this.step = step), this.uses)))) throw stalled('the brush is no longer available');
+          }
+          looked = this.now();
+        }
       }
       this.done += drawn;
       this.real += this.now() - began - (this.away - away);
@@ -484,16 +524,16 @@ class PaintHand {
       return Math.min(...near) < 48;
     };
     if (await there()) return;
-    // Perhaps that press has only closed something: the same line again, before he takes everything anew.
+    await this.pause(220);
+    if (await there() || this.enough || this.spent || this.retried.has(raw)) return;
+    // Try a fresh tool once. Never send a third copy of the same stroke.
     this.note(`the first line of a step is not there: ${step.tool} ${step.size} ${this.rgb}`);
-    this.count.again++;
-    await this.hold(() => this.line(raw));
-    if (await there()) return;
+    this.retried.add(raw);
     this.app.rgb = null;
     this.app.squares.delete(this.rgb.join());
     this.app.tool = '';
-    await this.hold(() => this.takes(step, this.uses));
-    await this.hold(() => this.line(raw));
+    if (!(await this.hold(() => this.takes(step, this.uses)))) throw stalled('the brush is no longer available');
+    if (await this.hold(() => this.line(raw))) this.count.again++;
   }
 
   /**
@@ -502,6 +542,7 @@ class PaintHand {
    * @returns { ok, lines, ms, cut: '' | 'waited' | 'enough' | 'time', error: how far from what was planned }
    */
   async draw(plan, image, { seconds = 180, over = null } = {}) {
+    if (!this.app.inFront) throw stalled('Paint is no longer in front');
     this.start = this.since = this.now();
     this.window = this.key();
     this.frame = this.input.placement?.(this.app.id) || this.input.frame?.(this.app.id);
@@ -514,9 +555,10 @@ class PaintHand {
     for (const s of plan.steps) if (s.rgb) uses.set(s.rgb.join(), (uses.get(s.rgb.join()) || 0) + 1);
     let cut = '', error = null, seen = null;
     try {
-      for (let i = 0; i < 3; i++) {
+      for (let i = 0; i < 2; i++) {
         seen = await this.steps(plan.steps, { ms: plan.ms, start: over });
         if (seen !== 'again') break;
+        if (i || this.enough || this.spent || !this.clean) throw stalled('the strokes still don’t line up. I left the drawing in place');
         // It is a new sheet with nothing on it but his own lines: off with them, and once more in the right place.
         await this.wipe();
         Object.assign(this, { fresh: [], under: [], paper: new Paper(this.sheet) });
@@ -554,6 +596,7 @@ class PaintHand {
   async wipe() {
     if (!this.clean) return;
     await this.hold(async () => {
+      if (!this.clean) throw stalled('the drawing changed while I was waiting');
       await this.app.key('ctrl', 'a');
       await this.pause(120);
       await this.app.key('delete');

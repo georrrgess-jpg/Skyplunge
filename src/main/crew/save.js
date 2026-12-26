@@ -1,7 +1,7 @@
 'use strict';
 // What a job brought, as a file in Documents\Bob: a Word document, an Excel workbook, a PDF, or plain text and rows.
 // Never over a file that is there already.
-const fs = require('fs');
+const { saveNew } = require('../save-once');
 const path = require('path');
 const { docx, xlsx, figures } = require('../office/paper');
 const { csv, plain } = require('../web/result');
@@ -61,15 +61,15 @@ async function print(html) {
 const fitting = ({ type = '', table = null }) => (table && type !== 'report' ? 'xlsx' : 'docx');
 
 async function made(p, as) {
-  const { title, line = '' } = p, sources = (p.sources || []).filter((s) => outside(s.url));
+  const { title, line = '', at } = p, sources = (p.sources || []).filter((s) => outside(s.url));
   const table = p.table?.rows.length ? { ...p.table, rows: p.table.rows.map((r) => ({ ...r, href: outside(r.href) })) } : null, text = p.text || (table ? '' : p.result || '');
   if (as === 'xlsx' || as === 'csv') {
     if (!table) throw new Error('There is no table in that.');
-    return as === 'csv' ? csv(table) : xlsx({ title, table, sources });
+    return as === 'csv' ? csv(table) : xlsx({ title, table, sources, at });
   }
   const body = whole({ text, table }), note = sources.length ? `${sources.length} ${sources.length === 1 ? 'source' : 'sources'}` : '';
   // A letter is only itself, without what Bob said about it.
-  if (as === 'docx') return p.type === 'letter' ? docx({ text: body, bare: true, title, a4: a4() }) : docx({ title, lead: line, text: body, sources, note, a4: a4() });
+  if (as === 'docx') return p.type === 'letter' ? docx({ text: body, bare: true, title, a4: a4(), at }) : docx({ title, lead: line, text: body, sources, note, a4: a4(), at });
   if (as === 'pdf') return (p.print || print)(page(p.type === 'letter' ? { title, text: body } : { title, line, text: body, sources }));
   return `${[line && line !== body && line, plain(body)].filter(Boolean).join('\n\n')}\n${sources.length ? `\n${sources.map((s) => s.url).join('\n')}\n` : ''}`;
 }
@@ -78,15 +78,10 @@ async function made(p, as) {
 async function save(p, { dir, as }) {
   if (!KINDS.includes(as)) throw new Error('That kind of file I can’t make.');
   const data = await made(p, as), name = nameOf(p.title);
-  await fs.promises.mkdir(dir, { recursive: true });
-  for (let n = 1; ; n++) {
-    const where = path.join(dir, `${name}${n > 1 ? ` (${n})` : ''}.${as}`);
-    try {
-      await fs.promises.writeFile(where, data, { flag: 'wx' });
-      return where;
-    } catch (e) {
-      if (e.code !== 'EEXIST' || n > 200) throw new Error(e.code === 'EPERM' || e.code === 'EACCES' ? 'Windows did not let me write into your Documents folder.' : 'That could not be saved.');
-    }
+  try {
+    return (await saveNew(path.join(dir, `${name}.${as}`), data)).file;
+  } catch (e) {
+    throw new Error(e.code === 'EPERM' || e.code === 'EACCES' ? 'Windows did not let me write into your Documents folder.' : 'That could not be saved.');
   }
 }
 

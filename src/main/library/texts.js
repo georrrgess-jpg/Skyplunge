@@ -41,7 +41,9 @@ function markdown(s, out) {
 }
 
 function csv(s, out) {
-  const first = s.slice(0, 5000).split('\n')[0];
+  const lines = s.slice(0, 5000).split('\n');
+  // A quoted column name can contain more commas than a TSV header has tabs.
+  const first = out.table ? lines.map((line) => line.replace(/"[^"]*"/g, '')).find((line) => /[\t;,|]/.test(line)) || '' : lines[0];
   const mark = ['\t', ';', ',', '|'].map((c) => [c, first.split(c).length]).sort((a, b) => b[1] - a[1])[0][0];
   const rows = [];
   let row = [], cell = '', quoted = false;

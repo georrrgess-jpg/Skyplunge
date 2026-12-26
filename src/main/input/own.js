@@ -8,9 +8,9 @@ function letGo(input, win, back = null) {
   win.setFocusable(false);
   if (!id) return;
   const lost = () => String(input.foreground()) !== String(id);
-  if (back || lost()) input.focusWindow(id);
+  if (back || lost()) input.focusWindow(id, { keys: false });
   // Windows may only do it a moment later. A window without a name is the taskbar or the like, where nobody has gone to type.
-  for (const ms of [20, 70, 160]) setTimeout(() => lost() && !input.foregroundTitle?.() && input.focusWindow(id), ms).unref?.();
+  for (const ms of [20, 70, 160]) setTimeout(() => lost() && !input.foregroundTitle?.() && input.focusWindow(id, { keys: false }), ms).unref?.();
 }
 
 const LEFT_MS = 30; // in the very moment in which a window loses the keyboard, Windows cannot say yet who has it now

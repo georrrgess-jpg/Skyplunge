@@ -20,6 +20,7 @@ const day = (back) => {
 };
 // What is on the likenesses, and what one says to get the real one.
 const GALLERY = [
+  ['quick', 'quick', 'Desktop tools', '“Pin my desktop tools”', { title: 'Desktop tools', data: { shortcuts: [['paper', 'Morning paper'], ['dinner', 'Dinner planner'], ['shopping', 'Groceries'], ['finish', 'Finish it']] } }],
   ['list', 'list', 'Checklist', '“Make a packing list with socks and a charger”', { title: 'Packing', data: { items: [['Passport', 1], ['Charger', 1], ['Sunscreen'], ['Something to read']].map(([text, done], i) => ({ id: String(i), text, done: done ? at : 0 })) } }],
   ['timer', 'timer', 'Timer', '“Set a timer for 5 minutes”', { title: 'Pasta', data: { ms: 480e3, ends: null, left: 312e3 } }],
   ['focus', 'focus', 'Pomodoro', '“Pomodoro, 50 minutes and 10 minutes break”', { title: 'Focus', data: { goal: '', work: 25, rest: 5, long: 0, rounds: 4, round: 2, mode: '', phase: 'work', ends: 0, left: 1122e3, minutes: {} } }],
@@ -73,7 +74,8 @@ export async function mount(el, { call, on, ui }) {
     const l = likeness(kind, w);
     shown.push(l);
     return h('div', { class: 'show' }, h('div', { class: 'likeness', onclick: () => what && act('add', { what }) }, l.card),
-      h('div', { class: 'under' }, h('div', { class: 'grow' }, h('div', { class: 'title' }, title), h('div', { class: 'sub' }, said)), what && button('Add', () => act('add', { what }))));
+      h('div', { class: 'under' }, h('div', { class: 'grow' }, h('div', { class: 'title' }, title), h('div', { class: 'sub' }, said)),
+        what && h('button', { class: 'btn', 'aria-label': 'Add ' + title, onclick: () => act('add', { what }) }, 'Add')));
   }));
 
   const yours = h('h2', {}), box = h('div', { class: 'card' }), kept = h('section', { class: 'group' }, yours, box);
@@ -105,7 +107,7 @@ export async function mount(el, { call, on, ui }) {
   const sheet = lookSheet({ kind: '', look: v.base, data: {} }, { themes: v.env }, change);
   const looks = h('section', { class: 'group' }, h('h2', {}, 'How new ones look'), h('div', { class: 'card dress' }, h('div', { class: 'likeness' }, sample.card), h('div', { class: 'w sheet' }, sheet)));
 
-  el.append(head('Widgets', 'Lists, clocks and notes that stay on your screen, over any program. Say it, or start one here.'),
+  el.append(head('Widgets', 'Keep shortcuts, lists and clocks on your screen. Drag a title to move it, or focus the title and use the arrow keys.'),
     group('Five to start with', five), group('All kinds', gallery), kept, looks);
   el.querySelectorAll('.group > .card:has(> .five, > .gallery)').forEach((c) => c.replaceWith(...c.children)); // these are cards themselves
   keep();

@@ -111,6 +111,22 @@ async function again(t, was = null, { days = 1, settings } = {}) {
   return b;
 }
 const WISH = 'compare three laptops and write a list, a table and a summary of them';
+test('a task narrowed in preview keeps its history but cannot replay the original wish after restart', async (t) => {
+  const b = await again(t);
+  b.agent.once('begin', () => b.talk.jobs.declinedPreview());
+  b.script.push({ text: 'key f2\ndone I did the selected part.\n' });
+  await b.talk.submit(WISH);
+  await b.idle();
+  await b.undo.settled();
+  const c = await again(t, b), [task] = c.recall.tasks();
+  assert.equal(task.noReplay, true);
+  assert.match((await c.recall.goOn(task)).answer, /preview/);
+  await c.talk.submit('do that laptop comparison again');
+  assert.match(c.captions.at(-1), /preview/);
+  assert.equal(c.requests.length, 0);
+  assert.equal(c.recall.offer(task, 'Go on?'), false);
+});
+
 /** Yesterday: a plan of four, of which two were done when it was stopped. */
 async function yesterday(t) {
   const b = await again(t);

@@ -10,6 +10,7 @@ const { wordOf } = require('./openai');
 const { blot } = require('./memory/secrets');
 const { textTokens, imageTokens } = require('./sight');
 const { appOf } = require('./guides');
+const { isProtected, version } = require('./private-view');
 
 const PATIENCE_MS = 9000; // after that he goes by his own judgement
 const MOST = 2; // looks at the end of one job
@@ -105,15 +106,41 @@ function question({ wish, did, made = [], words = '', asking = '', lessons = '',
   return [{ type: 'input_text', text: said }, ...(shot ? [{ type: 'input_image', image_url: shot.dataUrl, detail: 'original' }] : [])];
 }
 
+// Some Windows calls and a socket still opening cannot observe an abort.
+// Stop waiting for those too, and never start the next part of a cancelled check.
+async function untilStopped(signal, work) {
+  if (signal.aborted) return;
+  let stop;
+  try {
+    const stopped = new Promise((resolve) => {
+      stop = () => resolve();
+      signal.addEventListener('abort', stop, { once: true });
+    });
+    return await Promise.race([work(), stopped]);
+  } finally {
+    signal.removeEventListener('abort', stop);
+  }
+}
+
 /** The words in front, unless it is a program that is slow to tell them or a page to sign in on. */
-async function wordsInFront(agent) {
-  const id = agent.input.foreground?.();
-  if (!id || (await Promise.resolve(agent.uia.focusedIsPassword?.()).catch(() => true))) return '';
-  let timer;
-  const late = new Promise((r) => (timer = setTimeout(() => r(''), 1200)));
-  const text = await Promise.race([Promise.resolve(agent.uia.text?.(id)).catch(() => ''), late]);
-  clearTimeout(timer);
-  return typeof text === 'string' ? text : text?.text || '';
+async function wordsInFront(agent, signal) {
+  if (signal?.aborted) return '';
+  const id = agent.input.foreground?.(), since = version();
+  if (!id || isProtected(id)) return '';
+  const ctl = new AbortController(), stop = () => ctl.abort(), timer = setTimeout(stop, 1200);
+  signal?.addEventListener('abort', stop, { once: true });
+  try {
+    const password = await untilStopped(ctl.signal, () => agent.uia.focusedIsPassword?.());
+    if (password || ctl.signal.aborted || id !== agent.input.foreground() || isProtected(id, since)) return '';
+    const text = await untilStopped(ctl.signal, () => agent.uia.text?.(id));
+    if (ctl.signal.aborted || id !== agent.input.foreground() || isProtected(id, since)) return '';
+    return typeof text === 'string' ? text : text?.text || '';
+  } catch {
+    return '';
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', stop);
+  }
 }
 
 /**
@@ -122,21 +149,25 @@ async function wordsInFront(agent) {
  * @returns what is wrong, in a sentence, or '' when all is well or nobody could tell
  */
 async function look(agent, { words = '', asking = '' }, signal) {
+  if (signal?.aborted) return '';
   const ctl = new AbortController(), stop = () => ctl.abort();
   signal?.addEventListener('abort', stop, { once: true });
   let timer = setTimeout(stop, PATIENCE_MS);
   agent.emit('state', 'thinking', asking ? 'Checking before I ask' : 'Checking my work');
   try {
-    const [shot, text] = await Promise.all([agent.screen.grab(), wordsInFront(agent)]), title = agent.input.foregroundTitle();
+    const view = await untilStopped(ctl.signal, () => Promise.all([agent.screen.grab(), wordsInFront(agent, ctl.signal)]));
+    if (!view || ctl.signal.aborted) return '';
+    const [shot, text] = view, title = agent.input.foregroundTitle();
     const about = { wish: agent.wish, did: agent.trail.short(1800), made: agent.made, words, asking, lessons: agent.corrections?.(agent.wish) || '', title, text };
     const exe = agent.input.listWindows?.().find((w) => w.front)?.exe || '';
     if (told({ ...about, exe })) {
-      const said = await put(agent, question(about), ctl.signal);
+      const said = await untilStopped(ctl.signal, () => put(agent, question(about), ctl.signal));
+      if (ctl.signal.aborted) return '';
       if (!/^\W*LOOK\b/.test(said)) return verdict(said);
       clearTimeout(timer);
       timer = setTimeout(stop, PATIENCE_MS);
     }
-    return verdict(await put(agent, question({ ...about, shot }), ctl.signal, shot));
+    return verdict(await untilStopped(ctl.signal, () => put(agent, question({ ...about, shot }), ctl.signal, shot)));
   } catch (e) {
     if (!ctl.signal.aborted) console.error('The second look did not work:', e.message);
     return ''; // his own judgement has to do

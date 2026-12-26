@@ -3,6 +3,9 @@ const path = require('path');
 const { Worker } = require('worker_threads');
 const { sign, leave } = require('./leave');
 const { Outline, PRESSABLE, pick, stateOf } = require('./outline');
+const privateView = require('./private-view');
+const { isProtected, version } = privateView;
+const visible = (ids) => privateView.active() ? ids.filter((id) => !isProtected(id)) : ids;
 
 // Also worth clicking when they carry the name asked for: check box, combo box, edit box,
 // list item, radio button, tab, text, tree item, picture, group and custom parts of web pages.
@@ -15,13 +18,30 @@ const REST_MS = 8000; // how long such a program is left alone, and twice that w
 const TRUTH_MS = 40; // a browser that was asked what lies at a point has gone and looked by then
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-const bare = ({ name, own, type, x, y, w, h }) => ({ name: own ?? name, type, x, y, w, h }); // `own` is what it calls itself, where it goes by its help text here
+// Keep the identity Windows supplied through the last point check and the direct action. Never send a field's value.
+function bare({ name, own, type, x, y, w, h, origin, layer, automationId, url, help, check }) {
+  const target = { name: own ?? name, type, x, y, w, h };
+  return Object.assign(target, layer && { layer }, origin && { origin }, automationId && { automationId }, url && { url }, help && { help }, check && { check });
+}
 
 // What is pressed from the inside. Lists, trees and boxes for text stay with the mouse, as programs do more there than they tell.
 const QUIET = new Set([50000, 50002, 50005, 50011, 50013, 50019, 50031]);
 const WINDOW = 50032, MENU = 50011; // the kind of a whole window, and of an entry of a menu
 
 class Uia {
+  // A number can be used without a fresh outline. Retire both caches across
+  // a private page visit, even if nobody asked for them during the visit.
+  get seen() { return isProtected(this._seen?.hwnd, this.seenAt) ? null : this._seen; }
+  set seen(list) {
+    this._seen = isProtected(list?.hwnd) ? null : list;
+    this.seenAt = version();
+  }
+  get numbered() { return isProtected(this._numbered?.hwnd, this.numberedAt) ? null : this._numbered; }
+  set numbered(list) {
+    this._numbered = isProtected(list?.hwnd) ? null : list;
+    this.numberedAt = version();
+  }
+
   /**
    * There are three workers, as each does one thing at a time: this one for the
    * safety checks, `scout` for searches and reading, `lister` for outlines.
@@ -82,13 +102,22 @@ class Uia {
   }
 
   ask(msg, timeout = 180) {
-    if (!this.ready) return Promise.resolve(null);
+    if (!this.ready || msg.hwnds?.length === 0) return Promise.resolve(null);
+    // All three workers pass here, including background reads. A window
+    // specified by handle is independent of which one has the keyboard.
+    const since = version(), follows = privateView.follows(msg.kind);
+    const blocked = () => {
+      const skip = (h) => isProtected(h, since);
+      return skip(msg.hwnd) || msg.hwnds?.some(skip) || msg.popups?.some(skip) ||
+        (follows && (since !== version() || (privateView.active() && privateView.blockedAt(msg, this.desk, skip))));
+    };
+    if (blocked()) return Promise.resolve(null);
     return new Promise((resolve) => {
       const id = this.next++, { worker } = this;
       const answer = (r) => {
         clearTimeout(timer);
         this.pending.delete(id);
-        resolve(r);
+        resolve(r && blocked() ? null : r);
       };
       const timer = setTimeout(() => {
         answer(null);
@@ -98,7 +127,8 @@ class Uia {
         this.leave(worker);
       }, timeout);
       this.pending.set(id, { worker, answer });
-      worker.postMessage({ id, ...msg });
+      const excluded = follows && privateView.active() && privateView.handles();
+      worker.postMessage({ id, ...msg, ...(excluded && { excluded }) });
     });
   }
 
@@ -131,7 +161,8 @@ class Uia {
   async lookAt(x, y, target = null) {
     const asked = Date.now(), first = await this.at(x, y, target);
     if (!first?.guess) return first;
-    await sleep(Math.max(0, TRUTH_MS - (Date.now() - asked)));
+    const remaining = TRUTH_MS - (Date.now() - asked);
+    if (remaining > 0) await sleep(remaining); // a zero-delay timer still costs a scheduling tick on Windows
     return (await this.at(x, y, target)) || first;
   }
 
@@ -159,8 +190,9 @@ class Uia {
   }
 
   /** Browser tabs, or [] when they can't be read in time. */
-  async tabs(hwnd, info) {
-    const ask = (ms) => this.scout.ask({ kind: 'tabs', hwnd, bottom: info.y + 64 * info.scale }, ms);
+  async tabs(hwnd, info, { identity = false } = {}) {
+    if (isProtected(hwnd)) return [];
+    const ask = (ms) => this.scout.ask({ kind: 'tabs', hwnd, bottom: info.y + 64 * info.scale, identity }, ms);
     let r = await ask(this.running?.hwnd === hwnd ? 2500 : 900); // as in find()
     // A browser begins to tell what is in it only once it is asked, and the first time that takes a while.
     // Until then it may well answer at once that there are none, so it is asked for a little while.
@@ -169,13 +201,60 @@ class Uia {
       if (r?.length || Date.now() > end) break;
     }
     if (r?.length) this.toldTabs.add(hwnd);
+    if (identity) return Array.isArray(r) ? r : [];
     // Chrome tells more than the title there.
     return Array.isArray(r) ? r.map((t) => ({ ...t, name: t.name.replace(/ - (?:High memory usage|Memory usage|Inactive tab|Audio playing|Audio muted|Part of (?:unnamed )?group)\b.*$/i, '') })) : [];
   }
 
+  /** Only the Close button inside this exact tab. Never send keys to whichever tab has focus. */
+  async closeTab(hwnd, info, { runtime, name }, signal) {
+    if (!runtime || !name || signal?.aborted) return false;
+    const stop = sign(), cancel = () => Atomics.store(stop, 0, 1);
+    signal?.addEventListener('abort', cancel, { once: true });
+    try {
+      return await this.scout.ask({ kind: 'closeTab', hwnd, bottom: info.y + 64 * info.scale, runtime, name, stop }, 1600) === true;
+    } finally {
+      cancel(); // don't act on a late answer, even if Windows was stuck
+      signal?.removeEventListener('abort', cancel);
+    }
+  }
+
   /** What the bar of a browser shows, and whether it is a private window: { address, hidden }. Null when it does not say. */
-  address(hwnd, info) {
+  address(hwnd, info, { privacy = false } = {}) {
+    if (privacy) return this.scout.ask({ kind: 'address', hwnd, top: info.y, privacy: true }, 2500);
     return this.scout.ask({ kind: 'address', hwnd, bottom: info.y + 130 * info.scale }, 2500);
+  }
+
+  /** Paperwork discovery or one reviewed change. A queued or stalled job
+   * must see cancellation inside the worker, before calling SetValue. */
+  async webForm({ hwnd, pid, exe }, change, { signal } = {}) {
+    if (!hwnd || !pid || !BROWSER.test(exe) || signal?.aborted || isProtected(hwnd) || (change && !this.quiet)) return null;
+    const stop = sign(), timeout = 5000;
+    // Bit 0 cancels a pending job. Bit 1 records that Windows may already
+    // have received the write, including when its reply goes missing.
+    let cancel, result;
+    const cancelled = new Promise((resolve) => { cancel = () => { Atomics.or(stop, 0, 1); resolve(null); }; });
+    signal?.addEventListener('abort', cancel, { once: true });
+    try {
+      const task = { kind: 'webForm', hwnd, pid, exe, change, stop, until: Date.now() + timeout };
+      const ask = () => Promise.race([this.scout.ask(task, Math.max(1, task.until - Date.now())), cancelled]);
+      result = await ask();
+      // Chrome can expose its document a little after the very first UIA
+      // request. Only an empty document list can ask for more time, and
+      // only during discovery. Never repeat a change, even after a timeout.
+      for (let i = 0; i < 5 && !change && result === 'loading' && Date.now() < task.until; i++) {
+        await Promise.race([sleep(100), cancelled]);
+        if (signal?.aborted) return null;
+        result = await ask();
+      }
+    } catch {
+      result = null;
+    } finally {
+      cancel();
+      signal?.removeEventListener('abort', cancel);
+    }
+    if (change && result !== 'filled' && (Atomics.load(stop, 0) & 2)) return 'uncertain';
+    return result === 'loading' ? null : result;
   }
 
   /**
@@ -187,7 +266,7 @@ class Uia {
    * @returns null when the program does not say so in time, which must never hold anything up
    */
   async outline(hwnd, { max = 120, patience = OUTLINE_MS, words = false } = {}) {
-    if (!this.lister.ready || !hwnd || (patience < LONG_MS && this.slow(hwnd))) return null;
+    if (!this.lister.ready || !hwnd || isProtected(hwnd) || (patience < LONG_MS && this.slow(hwnd))) return null;
     // One that was begun before Bob's last click shows how things were.
     if (this.taking?.hwnd !== hwnd || this.taking.at <= this.changed()) {
       const before = this.taking?.answer, taking = (this.taking = { hwnd, at: Infinity });
@@ -209,16 +288,17 @@ class Uia {
   }
 
   async takeOutline(hwnd, max, all = false) {
-    if (!this.lister.ready) return null; // it is being replaced, which says nothing about this window
-    const at = Date.now(), { desk } = this;
+    if (!this.lister.ready || isProtected(hwnd)) return null;
+    const at = Date.now(), { desk } = this, since = version();
     const box = desk.windowInfo(hwnd), exe = desk.exeOfWindow(hwnd), browser = BROWSER.test(exe);
     const raw = await this.lister.ask({
       kind: 'outline',
       hwnd,
-      popups: desk.popupsOver(hwnd),
+      popups: visible(desk.popupsOver(hwnd)),
       words: all || !browser && (box.width * box.height) / box.scale ** 2 < 6e5, // a message box means little without its words
       rows: exe !== 'excel', // each cell is one; `cell` is for those
     }, 2500);
+    if (isProtected(hwnd, since)) return null;
     const rest = Date.now() - at < 800 ? 0 : this.heavy?.hwnd === hwnd ? Math.min(60000, this.heavy.rest * 2) : REST_MS;
     this.heavy = rest ? { hwnd, rest, until: Date.now() + rest } : null;
     if (!Array.isArray(raw)) return null;
@@ -230,10 +310,18 @@ class Uia {
   }
 
   /** All there is in a window with everything written around it, however much that is, for telling things of one name apart. Null when it does not say. */
-  async surroundings(hwnd, { patience = 1500, most = 900 } = {}) {
-    const { desk } = this, at = Date.now(), exe = desk.exeOfWindow(hwnd);
-    const raw = await this.scout.ask({ kind: 'outline', hwnd, popups: desk.popupsOver(hwnd), words: true, rows: exe !== 'excel', most: 2000, urls: true }, this.running?.hwnd === hwnd ? 4000 : patience);
-    if (!Array.isArray(raw)) return null;
+  async surroundings(hwnd, { patience = 1500, most = 900, privacy = false } = {}) {
+    if (isProtected(hwnd)) return null;
+    const { desk } = this, at = Date.now(), exe = desk.exeOfWindow(hwnd), since = version();
+    // Guard needs page words and password markers, never the box contents,
+    // address bar, browser history, or an actionable numbered outline.
+    if (privacy) {
+      if (!BROWSER.test(exe) || desk.popupsOver(hwnd).length) return null;
+      const items = await this.scout.ask({ kind: 'outline', hwnd, popups: [], most: 2000, privacy: true, pageOnly: true }, patience);
+      return Array.isArray(items) && !isProtected(hwnd, since) ? { items } : null;
+    }
+    const raw = await this.scout.ask({ kind: 'outline', hwnd, popups: visible(desk.popupsOver(hwnd)), words: true, rows: exe !== 'excel', most: 2000, urls: true }, this.running?.hwnd === hwnd ? 4000 : patience);
+    if (!Array.isArray(raw) || isProtected(hwnd, since)) return null;
     return Object.assign(new Outline(raw, { hwnd, at, box: desk.windowInfo(hwnd), browser: BROWSER.test(exe), max: most }), { wide: true });
   }
 
@@ -244,6 +332,7 @@ class Uia {
    * @returns the things as they were found, in no order, or null when the program does not say
    */
   async level(hwnd, { over = false, far = false, patience = 1500 } = {}) {
+    if (isProtected(hwnd)) return null;
     const popups = this.layers(hwnd).slice(0, -1), all = await this.lister.ask({ kind: 'level', hwnd, popups, over, far }, patience);
     if (!Array.isArray(all)) return null;
     const came = new Set(this.arrived(hwnd).map(Number)), full = new Set(all.map((r) => r.layer));
@@ -269,13 +358,14 @@ class Uia {
 
   /** The windows to search: menus and lists that lie on top first. */
   layers(hwnd) {
+    if (isProtected(hwnd)) return [];
     const over = this.desk?.popupsOver(hwnd) || [], known = new Set(over.map(Number));
-    return [...over, ...this.arrived(hwnd).filter((h) => !known.has(Number(h))), hwnd];
+    return visible([...over, ...this.arrived(hwnd).filter((h) => !known.has(Number(h))), hwnd]);
   }
 
   /** From here on each window of this program that comes up belongs on top of this one, whatever kind it is. @param hwnd null to stop that */
   watchFor(hwnd) {
-    this.watch = hwnd ? { hwnd, stood: new Set((this.desk?.siblings?.(hwnd) || []).map(Number)) } : null;
+    this.watch = hwnd && !isProtected(hwnd) ? { hwnd, stood: new Set((this.desk?.siblings?.(hwnd) || []).map(Number)) } : null;
   }
 
   /** The windows that have come up since `watchFor`. */
@@ -349,6 +439,7 @@ class Uia {
     if (!this.canPress(target)) return mouse('it is not the kind of thing that can be pressed from the inside');
     if (!this.scout.ready) return mouse('Windows does not answer');
     const r = await this.scout.ask({ kind: 'press', hwnds: this.layers(hwnd), target: bare(target) }, 1500);
+    if (r?.moved) return { moved: true }; // Windows answered without pressing anything
     // Some programs only answer once the dialog that they have opened is closed again.
     if (!r) return { quiet: true, way: '', sure: false };
     if (r.error || !r.way || r.took === false) return mouse(r.way ? 'it did nothing' : 'it can’t be pressed from the inside');
@@ -388,7 +479,10 @@ class Uia {
    * @param page it is a browser: only what the page says counts, never what stands in the address bar
    */
   async text(hwnd, { tail = false, page = false } = {}) {
+    if (isProtected(hwnd)) return '';
+    const since = version();
     const r = await this.scout.ask({ kind: 'text', hwnd, tail, page }, 3000);
+    if (isProtected(hwnd, since)) return '';
     return typeof r === 'string' ? r.replace(/\ufffc/g, '').replace(/\r\n?/g, '\n').replace(/[ \t\u00a0]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim() : '';
   }
 
@@ -396,9 +490,10 @@ class Uia {
    * What a window looks like, also while others lie over it: { w, h, bits, area }, or null.
    * @param area the part of the screen; without it the whole window
    */
-  async picture(hwnd, width = 640, area = this.desk?.frame(hwnd)) {
-    if (!area || area.w < 2 || area.h < 2) return null;
-    const r = await this.scout.ask({ kind: 'picture', hwnds: [hwnd, ...this.layers(hwnd).slice(0, -1).reverse()], area, width }, 2500);
+  async picture(hwnd, width = 640, area = this.desk?.frame(hwnd), expected) {
+    if (!area || area.w < 2 || area.h < 2 || isProtected(hwnd)) return null;
+    const hwnds = expected ? [hwnd] : [hwnd, ...this.layers(hwnd).slice(0, -1).reverse()];
+    const r = await this.scout.ask({ kind: 'picture', hwnds, area, width, ...(expected && { expected }) }, 2500);
     return r?.bits ? { ...r, area } : null;
   }
 
@@ -463,6 +558,7 @@ class Uia {
     // Right after a window has come to the front, Windows may know of the window only and not yet of the
     // box in it, or say nothing at all. That must not pass for "no password", so it is asked again.
     for (let i = 0; ; i++) {
+      if (privateView.active() && privateView.blockedAt({ kind: 'focus' }, this.desk, isProtected)) return true;
       const r = await this.sure({ kind: 'focus' });
       if (r?.password) return true;
       if (i === 3 || !this.worker || (r?.type && r.type !== WINDOW)) return false;

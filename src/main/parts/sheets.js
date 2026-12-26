@@ -3,6 +3,7 @@
 // beside, by hand or by voice, marked, and printed. How they are made, checked, marked and kept is in ../sheets; here they get
 // their voice, their page and their paper.
 const fs = require('fs/promises');
+const { saveNew, shareExports } = require('../save-once');
 const os = require('os');
 const path = require('path');
 const { Sheets, MOST_QUESTIONS } = require('../sheets/store');
@@ -31,6 +32,7 @@ module.exports = (ctx) => {
   const sheets = new Sheets(path.join(app.getPath('userData'), 'sheets'), ctx.sheets), hasKey = () => !!settings.key();
   const coach = new Coach({ sheets, once, may: hasKey, now: sheets.now });
   const press = { ...paper, ...ctx.paper }; // a test gives its own, there is no printer there
+  const rendering = shareExports();
   const HALF = 'Something came in between, so it is shorter than you wanted';
   let leaving = false;
   let making = null; // { name, kind, done, all, sheet, stop }
@@ -308,19 +310,16 @@ module.exports = (ctx) => {
   async function printed(sheet, key) {
     return press.print(await paper.page(sheet, { what: what(key) }), { title: sheet.title });
   }
-  /** @returns the path of the new file in Documents\Bob; never over one that is there */
+  /** @returns the path in Documents\Bob, including an unchanged earlier export */
   async function saved(sheet, as, key) {
-    const data = as === 'docx' ? await docx(sheet, { what: what(key), pictures: press.pictures, a4: press.size() === 'A4' }) : await press.pdf(await paper.page(sheet, { what: what(key) }), { title: sheet.title });
-    const dir = path.join(app.getPath('documents'), 'Bob'), name = `${fileName(plain(sheet.title))}${key === 'only' ? ' (answers)' : ''}`;
-    await fs.mkdir(dir, { recursive: true });
-    for (let n = 1; ; n++) {
-      const file = path.join(dir, `${name}${n > 1 ? ` (${n})` : ''}.${as === 'docx' ? 'docx' : 'pdf'}`);
-      try {
-        await fs.writeFile(file, data, { flag: 'wx' });
-        return file;
-      } catch (e) {
-        if (e.code !== 'EEXIST' || n > 200) throw new Error(e.code === 'EPERM' || e.code === 'EACCES' ? 'Windows did not let me write into your Documents folder.' : 'That could not be saved.');
-      }
+    const { title } = sheet;
+    const html = as !== 'docx' && await paper.page(sheet, { what: what(key) });
+    const data = as === 'docx' ? await docx(sheet, { what: what(key), pictures: press.pictures, a4: press.size() === 'A4', at: sheet.made }) : await rendering(html, () => press.pdf(html, { title }));
+    const dir = path.join(app.getPath('documents'), 'Bob'), name = `${fileName(plain(title))}${key === 'only' ? ' (answers)' : ''}`;
+    try {
+      return (await saveNew(path.join(dir, `${name}.${as === 'docx' ? 'docx' : 'pdf'}`), data)).file;
+    } catch (e) {
+      throw new Error(e.code === 'EPERM' || e.code === 'EACCES' ? 'Windows did not let me write into your Documents folder.' : 'That could not be saved.');
     }
   }
 

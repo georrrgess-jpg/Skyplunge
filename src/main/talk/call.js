@@ -123,7 +123,8 @@ class Call extends EventEmitter {
   /** Do they want it, and is he up and listening? */
   wanted() {
     const { talk, settings, speaker } = this;
-    return settings.get('conversation') === 'natural' && !settings.sparing && talk.active && !talk.muted && !talk.scribe?.on && !this.denied && speaker.mode() === 'natural';
+    return settings.get('conversation') === 'natural' && !settings.sparing && talk.active && !talk.muted && !talk.scribe?.on &&
+      !this.denied && speaker.mode() === 'natural' && !talk.screen?.blocked?.() && !speaker.muted?.();
   }
 
   /** May a line be opened right now? */
@@ -155,7 +156,7 @@ class Call extends EventEmitter {
     const phone = (this.ringing = new this.Phone({ key: this.settings.key(), voice: VOICES[this.voice], instructions: INSTRUCTIONS, input: before(agent.history, this.situation()) }));
     phone.on('sound', (pcm) => this.line === phone && this.sound(pcm));
     phone.on('said', (t) => this.line === phone && this.said(t));
-    phone.on('heard', (t) => this.line === phone && (this.lost += t.text));
+    phone.on('heard', (t) => this.line === phone && !this.outside && (this.lost += t.text));
     phone.on('task', (id) => this.line === phone && this.task(id));
     phone.on('trouble', (e) => this.line === phone && this.trouble(e));
     phone.on('seconds', (n) => this.book(phone, n));
@@ -328,6 +329,7 @@ class Call extends EventEmitter {
   // --- they speak -------------------------------------------------------------
   /** @returns true when he may go on for now, because it might be no more than a cough */
   begins() {
+    this.outside = false;
     this.beganAt = Date.now();
     this.burst = 0;
     this.heardNow = '';
@@ -401,6 +403,7 @@ class Call extends EventEmitter {
   /** Can it be done here and now, without asking any model? */
   instant(text, whole = true) {
     const { talk, agent } = this;
+    if (talk.personal?.(text)) return true;
     if (talk.early.length || talk.jobs.carriesOn(text) || talk.skillsFor(text, whole ? { spoken: true } : {}).next().value) return true;
     if (sums(text) || facts(text, { spoken: true }) || (talk.weather && weatherQuestion(text))) return true;
     if (agent.running) return sort(text)?.kind === 'later';
@@ -518,9 +521,20 @@ class Call extends EventEmitter {
     this.tell('thinking', note || `The app has heard “${text.slice(0, 300)}” and is on it. Do not delegate it again.`, this.last.task || null);
   }
 
+  /** The voice can hear a different program being called too. Its transcript
+   * and any late delegation must never become a command or repeat the last one. */
+  passOver() {
+    this.outside = true;
+    this.waits = this.unwritten = false;
+    this.kept = [];
+    this.pending = this.lost = '';
+    if (this.held) this.arm();
+  }
+
   // --- the voice --------------------------------------------------------------
   /** It wants something done. What, only their own words can say. */
   task(id) {
+    if (this.outside) return;
     const { talk, agent, last } = this;
     if (agent.approval) return void this.tell('thinking', 'The app is waiting for their yes or no and hears it itself. There is nothing for you to do.', id);
     if (talk.speaking || talk.spoken.length || talk.held) return void (this.pending = id); // there is more to come
@@ -579,6 +593,7 @@ class Call extends EventEmitter {
 
   /** Does what arrives now belong to what was cut off? The other side does not say where something new begins. */
   stale() {
+    if (this.outside && !this.held && !this.utterance && !this.owed.length && !this.agent.running) return true;
     const now = Date.now(), gap = now - this.soundAt;
     this.soundAt = now;
     // Cut off by their voice, he goes by that voice himself. Cut off by the app he may well talk on for a while.

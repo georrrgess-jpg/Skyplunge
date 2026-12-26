@@ -254,14 +254,16 @@ export function menu(at, items) {
 
 /** Something over all else, with a question or more to see. Escape and a click beside it close it, and the keyboard goes back.
  *  @param body elements  @param acts (close) => acts({ … })  @param first the element that has the keyboard; the harmless one */
-export function dialog({ title, text, body = [], acts: foot, first, wide = false, onclose }) {
+export function dialog({ title, text, body = [], acts: foot, first, wide = false, immediate = false, onclose }) {
   const back = document.activeElement, id = `d${Math.random().toString(36).slice(2, 8)}`;
   const box = h('dialog', { class: `dialog${wide ? ' wide' : ''}`, 'aria-labelledby': id }, h('h2', { id }, title), text && h('p', {}, text), ...[body].flat());
   let going = false;
   const close = (value) => {
     if (going) return;
     going = true;
-    leave(box, () => (box.close(), box.remove(), back?.isConnected && back.focus(), onclose?.(value)), { scale: 0.985 });
+    const finish = () => { box.close(); box.remove(); back?.isConnected && back.focus(); onclose?.(value); };
+    if (immediate) finish(); // Sensitive previews must be gone before the page releases screen protection.
+    else leave(box, finish, { scale: 0.985 });
   };
   const row = foot?.(close);
   if (row) box.append(row);

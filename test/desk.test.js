@@ -68,6 +68,54 @@ function pretendInput(windows) {
 }
 const win = (id, title, exe, at, more = {}) => ({ id, title, exe, at, state: 'normal', ...more });
 
+test('spoken size changes keep the right window, respect the percentage and can be undone', async () => {
+  const { understand } = world({ moved: false });
+  const got = understand('could you make this window 20% smaller?');
+  assert.deepEqual(got, { act: 'size', what: { here: true }, way: 'smaller', factor: 0.8 });
+  assert.equal(understand('please widen Word by 30 percent').factor, 1.3);
+  assert.equal(understand('resize Word to 75%').factor, 0.75);
+  assert.equal(understand('make this window narrower by 15%').factor, 0.85);
+  assert.equal(understand('make this window take up less room').way, 'smaller');
+  assert.equal(understand('make this app a notch taller').way, 'taller');
+  assert.equal(understand('scale this window down').way, 'smaller');
+  for (const s of ['increase volume by 10%', 'make this picture 30% smaller', 'do not make this window 25% smaller', 'shrink this window by 100%']) assert.equal(understand(s), null, s);
+  const input = pretendInput([win(1, 'Draft', 'notepad', { x: 100, y: 100, w: 1000, h: 700 }, { front: true })]);
+  const mover = new Mover({ input, monitors: three({ input }), front: async () => {} });
+  await mover.size(1, got.way, 'Draft', got.factor);
+  assert.deepEqual(input.frame(1), { x: 200, y: 170, w: 800, h: 560 });
+  await mover.undo();
+  assert.deepEqual(input.frame(1), { x: 100, y: 100, w: 1000, h: 700 });
+});
+
+test('everyday requests to minimize or close use the existing window and safe close paths', () => {
+  const { plan } = require('../src/main/local'), { env } = world();
+  for (const text of ['tuck this window away', 'send this window down to the taskbar']) assert.equal(plan(text, env).steps[0].how, 'minimize');
+  for (const text of ['close out of that window', 'x out of the active window']) {
+    const [step] = plan(text, env).steps;
+    assert.equal(step.combo, 'alt+f4');
+    assert.equal(step.closes, true);
+  }
+});
+
+test('minimize a dropdown only dismisses an observed menu and stops on a focus change', async () => {
+  const { Desk } = require('../src/main/desk/doer');
+  const { understand } = world();
+  const r = understand('please minimize the menu');
+  assert.equal(r.act, 'dismissmenu');
+  assert.equal(understand('back out of that drop-down menu').act, r.act);
+  assert.equal(understand('how do I close this menu'), null);
+  let up = true, id = 1;
+  const keys = [];
+  const input = { foreground: () => id, menuOpen: () => up, combo: async (key) => (keys.push(key), up = false) };
+  const agent = { uia: { level: async () => [] } };
+  const desk = new Desk({ input, agent, monitors: three({ input }) });
+  assert.match((await desk.run(r)).answer, /Closed the menu/);
+  assert.match((await desk.run(r)).answer, /don’t see/);
+  agent.uia.level = async () => { id = 2; return [{ type: 50003, open: true }]; };
+  assert.match((await desk.run(r)).answer, /changed/);
+  assert.deepEqual(keys, [['esc']]);
+});
+
 // --- which monitor ------------------------------------------------------------------------------------
 test('three monitors with mixed scales are known by place, kind and number, in real pixels', () => {
   const all = three().list();
@@ -236,7 +284,7 @@ test('a tab by what it is about', () => {
 
 /** A pretend browser: windows with tabs that can be clicked, and the menu that a tab has. */
 function browser(strips) {
-  const b = { windows: strips.map((tabs, i) => ({ id: i + 1, exe: 'chrome', tabs: [...tabs], at: 0 })), front: 1, next: 90, menu: null, log: [] };
+  const b = { windows: strips.map((tabs, i) => ({ id: i + 1, exe: 'chrome', tabs: [...tabs], ids: tabs.map((_, j) => 'tab-' + j), at: 0 })), front: 1, next: 90, menu: null, log: [] };
   const by = (id) => b.windows.find((w) => w.id === id), name = (t) => t.split('|')[0], title = (w) => `${name(w.tabs[w.at])} - Google Chrome`;
   const input = {
     listWindows: () => [...b.windows].sort((x, y) => (y.id === b.front) - (x.id === b.front)).map((w) => ({ id: w.id, exe: 'chrome', title: title(w), front: w.id === b.front, minimized: false })),
@@ -249,12 +297,20 @@ function browser(strips) {
     },
     async combo(keys) {
       b.log.push(keys.join('+'));
-      const w = by(b.front);
-      if (keys.join('+') === 'ctrl+w') w.tabs.splice(w.at, 1), (w.at = Math.max(0, w.at - 1));
     },
   };
   const uia = {
-    tabs: async (id) => by(id).tabs.map((t, x) => ({ name: name(t), x, y: 5 })),
+    tabs: async (id, info, { identity } = {}) => by(id).tabs.map((t, x) => ({
+      name: name(t), x, y: 5, ...(identity && { runtime: by(id).ids[x], selected: x === by(id).at }),
+    })),
+    async closeTab(id, info, tab) {
+      const w = by(id);
+      if (w.ids[w.at] !== tab.runtime || name(w.tabs[w.at]) !== tab.name) return false;
+      w.tabs.splice(w.at, 1);
+      w.ids.splice(w.at, 1);
+      w.at = Math.max(0, w.at - 1);
+      return true;
+    },
     address: async (id) => ({ address: by(id).tabs[by(id).at].split('|')[1] || '' }),
     outline: async () => null,
     find: async (_, names) => {
@@ -292,6 +348,7 @@ test('of tabs with the same name only those with the same page are closed', asyn
   const b = browser([['Report|docs/1', 'Inbox|mail', 'Report|docs/2', 'Report|docs/1']]);
   assert.equal(await b.tabs.duplicates(), 1);
   assert.deepEqual(b.windows[0].tabs, ['Report|docs/1', 'Inbox|mail', 'Report|docs/2']);
+  assert.deepEqual(b.log, []);
 });
 
 test('several windows at once, and what only sounds like it', () => {

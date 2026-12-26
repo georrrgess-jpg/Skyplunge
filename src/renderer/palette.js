@@ -2,6 +2,10 @@
 // A line either says something as it stands (`say`), begins a sentence for the user to finish (`fill`),
 // or opens something (`send`). `page` names the part of Bob's window that it needs.
 export const COMMANDS = [
+  { group: 'Do', icon: 'review', text: 'Show me first', send: 'island:home', data: 'review', words: 'review preview changes before approve plan', page: 'review' },
+  { group: 'Do', icon: 'camera', text: 'Ask about a photo', send: 'island:home', data: 'camera', words: 'webcam camera picture scan receipt circuit homework snapshot', page: 'camera' },
+  { group: 'Do', icon: 'quick', text: 'Desktop tools', send: 'island:home', data: 'quick', words: 'pin widgets side panel voice steps everyday guide quick access', page: 'quick' },
+  { group: 'Do', icon: 'flow', text: 'Open the Workshop', send: 'island:home', data: 'crew', words: 'jobs progress multitask parallel monitor', page: 'crew' },
   { group: 'Do', icon: 'open', text: 'Open an app or a site', fill: 'Open ', words: 'start launch go to website program' },
   { group: 'Do', icon: 'camera', text: 'Take a screenshot', say: 'Take a screenshot', words: 'picture capture' },
   { group: 'Do', icon: 'window', text: 'Put two windows side by side', fill: 'Put these side by side: ', words: 'split arrange' },
@@ -20,8 +24,22 @@ export const COMMANDS = [
   { group: 'Ask', icon: 'eye', text: 'What’s on my screen?', say: 'What’s on my screen?', words: 'see look explain' },
   { group: 'Ask', icon: 'page', text: 'Summarize this page', say: 'Summarize this page', words: 'short tldr read' },
   { group: 'Ask', icon: 'folder', text: 'Ask my own files', fill: 'What do my files say about ', words: 'documents search find pdf', page: 'files' },
+  { group: 'Ask', icon: 'dinner', text: 'Dinner planner', send: 'island:home', data: 'dinner', words: 'meals plates fridge shopping list cooking menu groceries', page: 'dinner' },
+  { group: 'Ask', icon: 'paper', text: 'Morning paper', send: 'island:home', data: 'paper', words: 'newspaper news rss atom feeds sports daily briefing', page: 'paper' },
+  { group: 'Ask', icon: 'finish', text: 'Finish it', send: 'island:home', data: 'finish', words: 'you start he finishes learn examples table list folder spreadsheet patterns', page: 'finish' },
+  { group: 'Ask', icon: 'evidence', text: 'Evidence tables', send: 'island:home', data: 'evidence', words: 'compare documents files invoices contracts pdf quotes source spreadsheet csv', page: 'evidence' },
+  { group: 'Ask', icon: 'paperwork', text: 'Paperwork', send: 'island:home', data: 'paperwork', words: 'my details fill web form pdf scan contact address', page: 'paperwork' },
+  { group: 'Ask', icon: 'guard', text: 'Scam guard', send: 'island:home', data: 'guard', words: 'is this real check mail fraud password site phishing', page: 'guard' },
+  { group: 'Ask', icon: 'translation', text: 'Translate window', send: 'island:home', data: 'translation', words: 'translate screen language original overlay cost', page: 'translation' },
+  { group: 'Ask', icon: 'sidekick', text: 'Game sidekick', send: 'island:home', data: 'sidekick', words: 'stuck game nudge hint quest build weak spot', page: 'sidekick' },
+  { group: 'Ask', icon: 'desktopPlay', text: 'Desktop play', send: 'island:home', data: 'play', words: 'come out and play companion desktop go home', page: 'play' },
   { group: 'Ask', icon: 'sun', text: 'What’s the weather?', say: 'What’s the weather?', words: 'rain forecast' },
   { group: 'Ask', icon: 'spark', text: 'What’s the score?', say: 'What’s the score?', words: 'game team sports win nba nfl nhl' },
+  { group: 'Learn', icon: 'compass', text: 'Discover', send: 'island:home', data: 'lab', words: 'interactive experiments visual learn explore', page: 'lab' },
+  { group: 'Learn', icon: 'quiz', text: 'Study cards', send: 'island:home', data: 'study', words: 'quiz review flashcards', page: 'study' },
+  { group: 'Learn', icon: 'book', text: 'Study guides', send: 'island:home', data: 'guides', words: 'reading exam school', page: 'guides' },
+  { group: 'Learn', icon: 'text', text: 'Worksheets', send: 'island:home', data: 'sheets', words: 'practice test homework', page: 'sheets' },
+  { group: 'Learn', icon: 'clapper', text: 'Tutorials', send: 'island:home', data: 'tutorials', words: 'record instructions', page: 'tutorials' },
   { group: 'Show', icon: 'flow', text: 'Draw a flowchart', fill: 'Draw a flowchart of ', words: 'diagram process steps' },
   { group: 'Show', icon: 'chart', text: 'Make a chart', fill: 'Make a chart of ', words: 'graph bars pie numbers' },
   { group: 'Show', icon: 'brush', text: 'Draw a picture', fill: 'Draw ', words: 'image paint logo art' },
@@ -45,6 +63,9 @@ export const COMMANDS = [
   { group: 'Bob', icon: 'clock', text: 'What you did lately', send: 'island:home', data: 'history', words: 'history undo', page: 'history' },
   { group: 'Bob', icon: 'money', text: 'What did that cost?', say: 'How much did that cost?', words: 'price spent money' },
   { group: 'Bob', icon: 'settings', text: 'Settings', send: 'island:settings', words: 'options preferences voice look key' },
+  { group: 'Bob', icon: 'bolt', text: 'Automation rules', send: 'island:home', data: 'rules', words: 'when this do that automatic schedule', page: 'rules' },
+  { group: 'Bob', icon: 'layout', text: 'Setups', send: 'island:home', data: 'spaces', words: 'restore workspace windows layouts', page: 'spaces' },
+  { group: 'Bob', icon: 'rewind', text: 'Rewind', send: 'island:home', data: 'rewind', words: 'timeline yesterday history', page: 'rewind' },
 ];
 // What to see first in an empty box, before anything is typed
 const FIRST = ['What’s on my screen?', 'Open an app or a site', 'Remind me', 'Draw a flowchart', 'Look something up while I work', 'Summarize this page'];

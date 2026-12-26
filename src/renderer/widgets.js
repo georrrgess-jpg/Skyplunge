@@ -13,7 +13,7 @@ const room = document.getElementById('room'), back = document.getElementById('ba
 const send = (channel, data) => bobApi.send(`widgets:${channel}`, data);
 const BAR = { half: 270, height: 84 }; // Bob's bar has the middle of the top
 // What is in these is set anew when they get wider or higher. The others are figures, which only get larger.
-const FLOWS = new Set(['list', 'note', 'habits', 'day', 'table', 'cards', 'clips', 'convert', 'month']), TALL = new Set(['list', 'note', 'clips']);
+const FLOWS = new Set(['list', 'note', 'habits', 'day', 'table', 'cards', 'clips', 'convert', 'month', 'quick']), TALL = new Set(['list', 'note', 'clips']);
 
 const cards = new Map(); // id -> card
 let env = { h12: true, themes: { colours: {}, fonts: {}, windows: [] } }, over = false, moving = null;
@@ -150,7 +150,7 @@ function stand(card, x, y) {
 
 /** A free spot: along the right edge from the top, then the next column. @param corner where to begin, "bottom left" */
 function free(card, corner) {
-  corner ||= 'top right';
+  corner ||= card.w.startCorner || 'top right';
   const { width, height } = size(card.el), all = others(card).concat(bar());
   const [v, side] = corner.split(' ');
   // Columns: from the edge inwards, each right beside what is there already.

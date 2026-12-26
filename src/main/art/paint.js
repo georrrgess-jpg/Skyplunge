@@ -130,6 +130,7 @@ const methods = {
           say: (text) => agent.emit('caption', { kind: 'say', text, voice: '' }), note: (text) => this.noted?.(text), ...this.patience,
         });
         app.mine = () => hand.mine();
+        app.onWait = () => tell('Waiting for Paint to catch up');
         app.note = hand.note;
         Object.assign(hand, { start: hand.now(), since: hand.now(), window: hand.key(), limit: 6e5 });
         input.expected = input.cursor();

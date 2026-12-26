@@ -1,6 +1,7 @@
 'use strict';
 // Working with what a window says is in it: things by number, and filling in forms by the names of their boxes.
 const { byNumber, hitIt, locate, workIn } = require('../aim');
+const replay = require('../replay');
 const { FIELDS, plain, short } = require('../outline');
 const { labelOf } = require('../which');
 const { tame } = require('../outside');
@@ -142,6 +143,7 @@ async function setBox(bob, cmd, batch, at) {
   try {
     if (box.type === CHECK || box.type === RADIO) return await tick(bob, box, cmd, name, batch, hit);
     await fill();
+    replay.entered(bob, text, box.name || cmd.names[0]);
     bob.filled = { x: box.x, y: box.y, w: box.w, h: box.h, hwnd: workIn(bob), at: Date.now() }; // the button for it is near, see which.js
   } finally {
     if (always) bob.granted = false;

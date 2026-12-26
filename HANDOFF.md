@@ -25,9 +25,51 @@ If "backups stay local" and "push so that others can see it" pull in different d
 | | |
 | --- | --- |
 | Published version | 4.2.0, from commit `ea99424` (Windows run 51909349403, 44 of 44 green) |
-| Version in the code | 4.2.0 |
+| Version in the code | 4.8.0, approved for publishing on 2026-12-26 |
 | Shared branch | `claude/dazzling-ritchie-sf1bvx` (also the default branch) |
 | Download | <https://github.com/georrrgess-jpg/skyplunge/releases/latest/download/Bob-Setup.exe> |
+
+### Changes in 4.8.0
+
+Desktop tools opens existing Home pages in an optional side panel. The desktop widget is opt-in. It stores tool IDs and window preferences. Keep form data, examples, editions and grocery items inside their protected pages. The widget never grants permission to take a picture, submit a form, send mail or run a batch. The named launch commands and guide steps are in `src/main/daily/desktop.js` and `src/main/daily/guide.js`. The main controller is `src/main/parts/quick.js`. Session uses `desktopCommand` for these requests and keeps its existing `quick` method for conversational replies.
+
+Run `node --require ./test/own-home.js --test test/desktop-tools.test.js test/desktop-ui.js test/tool-widget.test.js test/paper-panel.test.js test/dinner-panel.test.js` with Chromium available. Run `node test/assistants-electron.js` and repeat with `--packaged` after building. The hidden Electron check uses a disposable profile, fixture news and a simulated speaker. Also check a real microphone, Windows narration, the widget across multiple monitors and edge docking with display scaling before distribution.
+
+### Changes in 4.7.0
+
+Everyday adds Dinner planner, Morning paper and Finish it. See README → Everyday for limits and commands. The main parts register automatically. Shared helpers are in `src/main/daily`. The planner and the paper use separate encrypted records. The pattern engine keeps examples in memory and runs reviewed batches through `src/main/routines.js`. Never run the live folder tests against personal files. The included regression suite creates its own files.
+
+Use `node --test test/daily.test.js test/daily-ui.js` with a local Chromium installation and `node test/assistants-electron.js --packaged` after a Windows build. The 60 hand-authored regression jobs give 47 uniquely correct continuations, 11 with the intended continuation among the choices, one stop and one unsupported transformation after two examples. These jobs informed development. They are not a blind estimate of user success. Check real provider delivery, site permissions and writing quality before release. The grocery checker is a planning aid and does not verify package contents or cross-contact.
+
+### Changes in 4.6.0
+
+Includes the 4.5 work below. Personalize opens from the header and Settings → Look. The editor previews preferences locally. Apply writes the changed appearance keys through the existing settings channel. The optional styleKit contains only visual choices and tool IDs. Reset in the editor restores defaults on Apply. Start follows the current plan and the toolbar has optional automatic pinning. Bob’s overlay shares its pointer drawing with the editor and a click cancels any unfinished glide.
+
+Run the offline menu checks in README → Develop. Check pointer placement on live high-DPI and mixed-scale displays before release.
+
+### Changes in 4.5.0
+
+Includes 4.3 and 4.4 below. Start groups the new tools, the bar marks completed work and local commands can use the site from the previous request. Voice routing checks who was addressed and carries the original source of a direct request through to the feature. Keep scheduled work, suggestions, rewritten commands and recalled text out of the direct path.
+
+- Paperwork keeps a fixed set of user-entered details in the Windows encrypted vault. The card is separate from ordinary memory. A private page owns the form and single-use review tokens. Only reviewed labels can go to the model. Saved PDFs have readable answers. Web filling uses accessible, initially empty controls and can trigger a site's own input handlers. Signing, declarations and submission belong to the user.
+- Scam guard starts off. Automatic checks stay on the PC. A domain registration lookup and a model review have separate destination and payload previews. Read [the archived password-page benchmark](test/guard-benchmark.md) before drawing conclusions. The reserved sample had 63 missed phishing pages out of 200 and no alerts on 200 legitimate pages. It covers neither mail nor download prompts.
+- Translate window uses Windows OCR and checks the foreground again before sending new text. The in-memory cache and rolling minute of charges belong to translation. Check unusual app layouts, private fields, scaling and language packs on Windows.
+- Game sidekick uses one requested window picture for a visual question. A separate topmost window shows clues in borderless solo play. Competitive detection relies on visible signals and game recognition. Check mixed-mode games before release. No game process memory or injected input is needed.
+- Desktop play starts only on a direct invitation. The idle benchmark runs a hidden Electron window and simulated desktop. Test on a live desktop with full-screen apps, meeting tools, screen sharing, reduced motion and multiple displays before making performance or coverage claims.
+
+Use the isolated checks under Develop in the README. Live provider responses, actual websites and mail accounts, and real games still need field testing.
+
+### Changes in 4.4.0
+
+Includes the local 4.3 work below. The resting face, listening expressions, toolbar shortcuts, pinned progress, UI targeting, guarded skill rehearsal and long-job recovery have changed.
+
+Evidence tables reads user-selected documents in workers and saves rows after each file. A saved comparison contains local paths and short quotes. Files with only scanned images need a text copy. The optional model step sends one previewed packet per approval. Tests use synthetic documents, a simulated file chooser and scripted model replies. Check the live Windows chooser, real-world layouts, speech and model accuracy before a release.
+
+### Changes in 4.3.0
+
+Home, the toolbar and tasks have new layouts. Session spending stays in Home and Settings. See the README for Camera, Show me first, workspace cleanup and repeat protection. The changes also cover parallel jobs, screen controls and Paint.
+
+The camera test uses a synthetic device and the UI checks use fixtures. Before release, check a physical camera, a live model response, real Paint under load, multi-monitor cleanup and user takeover on Windows. A mock Paint stall reproduces the repeated work pattern. There is no crash dump identifying the cause of the original crash.
 
 Known weak spots, open to anyone:
 

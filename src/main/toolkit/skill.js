@@ -5,6 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const hands = require('../undo/hands');
 const bin = require('../undo/bin');
+const { identical } = require('../save-once');
 const { understand, tidy } = require('./wishes');
 const { size, count } = require('./toolkit');
 const { KINDS, kindOfFile } = require('./kinds');
@@ -146,9 +147,9 @@ class ToolSkill {
     });
   }
 
-  told({ said, voice, files, card, known, show, twins }) {
-    if (files.length) this.last = { files, show, request: this.talk.request, at: Date.now() };
-    this.extras = twins?.length ? { files: twins, at: Date.now() } : null;
+  told({ said, voice, files, card, known, show, twins, reused }) {
+    if (files.length) this.last = { files, show, request: this.talk.request, at: Date.now(), reused: reused?.length === files.length };
+    this.extras = twins?.length ? { files: twins, at: Date.now(), reviewed: this.toolkit.review?.current?.()?.review } : null;
     const one = files[0], dir = show || one;
     const acts = [
       ...(one && files.length === 1 ? [{ label: 'Open', send: 'island:open', data: one }] : files.length && show ? [{ label: 'Open folder', send: 'island:open', data: show }] : []),
@@ -174,6 +175,9 @@ class ToolSkill {
 
   /** "Undo that", right after something of this kind: ../parts/undo.js takes it for the program in front. */
   back() {
+    if (this.last?.reused && this.talk.request - this.last.request <= 1 && !this.agent.running) {
+      return { care: 'certain', run: async () => ({ answer: 'That file was already there. I didn’t make a new copy to undo.' }) };
+    }
     const [job] = this.journal.jobs;
     if (!this.last || this.last.given || this.agent.running || Date.now() - this.last.at > THAT_MS || !job || job.undone || job.how !== 'instant' || !job.steps.some((s) => ['made', 'folder', 'move'].includes(s.op) && this.last.files.some((f) => s.to === f || f.startsWith(s.to + path.sep)))) return null;
     return { care: 'certain', run: async () => {
@@ -186,8 +190,15 @@ class ToolSkill {
 
   /** The copies go to the Recycle Bin, after a yes, and one of each stays. */
   clear(text) {
-    const { files, at } = this.extras;
-    return this.work(text, 'To the Recycle Bin', async ({ signal, say, log }) => {
+    const { files: extras, at, reviewed } = this.extras;
+    return this.work(text, 'To the Recycle Bin', async (job) => {
+      const { signal, say, log } = job;
+      const select = () => this.toolkit.choose(job, extras, ({ file, keep, size: bytes }) => ({
+        title: `Recycle ${this.toolkit.where.short(file)}`,
+        detail: `${size(bytes)} · Keep ${this.toolkit.where.short(keep)}`,
+      }));
+      // A reviewed search can finish with a separate "Delete the extras" button.
+      const files = reviewed ? await this.toolkit.review.run({ review: true }, select) : await select();
       const all = `${count(files.length, 'extra copy', 'extra copies')}`;
       // Always asked: it is about many files that nobody has looked at one by one.
       if (!this.agent.running) this.agent.halted = false;
@@ -198,6 +209,8 @@ class ToolSkill {
         // Only what is still the same, with the other one still there.
         const [a, b] = await Promise.all([hands.stamp(file), hands.stamp(keep)]);
         if (![a, b].every((s) => s && s.size === was && s.time < at)) continue;
+        if (!(await identical(file, keep, was))) continue;
+        if (signal.aborted) break;
         const step = log.note({ op: 'bin', from: file, time: Date.now() });
         try {
           log.mark(step, { at: await bin.put(file) });

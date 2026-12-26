@@ -71,8 +71,8 @@ const layout = (g, kind) => ({
  * @returns the bytes of the PDF, or whether it was printed
  */
 async function print(g, kind, { dialog = false } = {}) {
-  const { app, BrowserWindow } = require('electron'), file = path.join(app.getPath('temp'), `bob-guide-${process.pid}-${Date.now()}.html`);
-  await fs.promises.writeFile(file, await html(g, kind), { mode: 0o600 });
+  const { app, BrowserWindow } = require('electron'), file = path.join(app.getPath('temp'), `bob-guide-${require('crypto').randomUUID()}.html`);
+  await fs.promises.writeFile(file, await html(g, kind), { mode: 0o600, flag: 'wx' });
   const win = new BrowserWindow({ show: false, width: 900, height: 1200, webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, partition: 'paper' } });
   try {
     await win.loadFile(file);

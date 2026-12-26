@@ -1,0 +1,351 @@
+'use strict';
+// node test/assistants-electron.js [--packaged]
+// Exercise the real Home renderer, its sandboxed preload and the private parts
+// without starting Bob, connecting to a service or looking at the desktop.
+const { home: temp } = require('./own-home');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { EventEmitter } = require('node:events');
+const { pathToFileURL } = require('node:url');
+const { setTimeout: delay } = require('node:timers/promises');
+const profile = path.join(temp, 'assistants-profile');
+
+if (!process.versions.electron) {
+  const env = { ...process.env, BOB_CHECK_ASSISTANTS: process.argv.includes('--packaged') ? 'packaged' : 'source' };
+  delete env.ELECTRON_RUN_AS_NODE;
+  fs.mkdirSync(profile, { recursive: true });
+  const result = require('node:child_process').spawnSync(require('electron'), [
+    '--user-data-dir=' + profile, '--disable-background-networking', '--host-resolver-rules=MAP * ~NOTFOUND', __filename,
+  ], { env, stdio: 'inherit', windowsHide: true, timeout: 65000 });
+  if (result.error) throw result.error;
+  if (result.status === 0) assert.ok(fs.existsSync(path.join(profile, 'passed')), 'Electron exited before the last check');
+  process.exitCode = result.status ?? 1;
+} else {
+  const { app, protocol } = require('electron');
+  const mode = process.env.BOB_CHECK_ASSISTANTS;
+  if (!['source', 'packaged'].includes(mode) || app.commandLine.getSwitchValue('user-data-dir') !== profile) {
+    console.error('Run this check with node test/assistants-electron.js');
+    app.exit(1);
+  } else {
+    app.setPath('userData', profile);
+    app.setPath('sessionData', profile);
+    app.disableHardwareAcceleration();
+    app.on('window-all-closed', () => {}); // no active window between independent fixtures
+    app.on('session-created', (s) => s.setSpellCheckerLanguages([]));
+    protocol.registerSchemesAsPrivileged([{ scheme: 'bob', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }]);
+    setTimeout(() => { console.error('Home check timed out.'); app.exit(1); }, 55000);
+    app.whenReady().then(() => check(mode)).then(() => app.exit(0), (e) => { console.error(e); app.exit(1); });
+  }
+}
+
+async function check(mode) {
+  const { app, BrowserWindow, ipcMain, net, protocol, safeStorage, session } = require('electron');
+  const ROOT = path.join(__dirname, '..', mode === 'packaged' ? 'dist/win-unpacked/resources/app.asar' : '.');
+  const load = (name) => require(path.join(ROOT, 'src/main', name + '.js'));
+  const privacy = load('private-view'), errors = [], protection = [], quit = [];
+  session.defaultSession.webRequest.onBeforeRequest({ urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*'] }, (_, done) => {
+    errors.push('Unexpected network request');
+    done({ cancel: true });
+  });
+  session.defaultSession.setPermissionRequestHandler((_, __, done) => done(false));
+  protocol.handle('bob', (req) => {
+    const { hostname, pathname } = new URL(req.url);
+    if (!['window', 'app'].includes(hostname) || !/^\/(?:[\w-]+\/)*[\w.-]+$/.test(pathname)) return new Response('', { status: 404 });
+    if (pathname.startsWith('/pdfjs/')) return net.fetch(pathToFileURL(path.join(ROOT, 'node_modules/pdfjs-dist', pathname.slice(7))).href);
+    const base = pathname.startsWith('/assets/') ? ROOT : path.join(ROOT, 'src/renderer');
+    return net.fetch(pathToFileURL(path.join(base, pathname)).href);
+  });
+
+  const isWin = process.platform === 'win32', prefs = { look: 'dark', accent: '#FFB020', motion: 'less', hasKey: false };
+  ipcMain.handle('settings:get', () => prefs);
+  const { Settings } = load('settings');
+  ipcMain.handle('settings:set', (event, patch) => {
+    assert.equal(event.sender, home.window().webContents);
+    assert.deepEqual(Object.keys(patch).sort(), ['accent', 'styleKit']);
+    const settings = new Settings();
+    settings.set(patch);
+    const reopened = new Settings();
+    assert.deepEqual(reopened.get('styleKit'), patch.styleKit);
+    assert.equal(reopened.get('accent'), patch.accent);
+    Object.assign(prefs, patch);
+    event.sender.send('settings', prefs);
+    return { ok: true };
+  });
+  const send = (win, channel, data) => win?.webContents.send(channel, data);
+  const area = {x:0,y:0,width:1200,height:880};
+  const screen = { getPrimaryDisplay: () => ({workAreaSize:area, workArea:area}),getAllDisplays:() => [{workArea:area}] };
+  function makeWindow(name, options) {
+    assert.ok(['home', 'darkroom', 'translation', 'translation-bar'].includes(name));
+    const win = new BrowserWindow({ ...options, show: false, webPreferences: {
+      preload: path.join(ROOT, 'src/preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false,
+      additionalArguments: ['--bob-ease=' + JSON.stringify(load('ease').easeOf(prefs, {}, { zoomed: true }))],
+    } });
+    win.on('show', () => errors.push('The test window became visible'));
+    win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    win.webContents.on('console-message', (e) => { if (e.level === 'error') errors.push(e.message); });
+    if (name !== 'home') {
+      win.showInactive = () => {};
+      win.loadURL('bob://app/' + name + '.html').catch((e) => errors.push(e.message));
+      return win;
+    }
+    // Keep the native window hidden. Only the focus checks in the test
+    // fixture believe that it is in front, so the card can be edited.
+    win.show = win.focus = () => {};
+    win.isVisible = win.isFocused = () => true;
+    const set = win.setContentProtection.bind(win);
+    win.setContentProtection = (on) => { protection.push(on); set(on); };
+    return win;
+  }
+  function listen(get, channel, fn) {
+    ipcMain.on(channel, (event, value) => { if (get()?.webContents === event.sender) fn(value); });
+  }
+  const home = load('home').makeHome({ ipcMain, makeWindow, send, screen, ROOT, isWin });
+  const spoken = [];
+  const ctx = {
+    speaker: Object.assign(new EventEmitter(),{mode:() => 'windows',say:(text) => spoken.push(text),stop(){}}),
+    app, home, ROOT, isWin, screen, send, electron: { safeStorage }, parts: {},
+    settings: { key: () => '', get: (key) => prefs[key], set:(change) => Object.assign(prefs,change) },
+    talk: Object.assign(new EventEmitter(), { use() {}, active: false }),
+    input: { listWindows: () => [] }, agent: {}, windows: () => ({}), listen() {}, onQuit: (f) => quit.push(f),
+  };
+  for (const part of ['guard', 'paperwork', 'play', 'sidekick', 'translation', 'dinner', 'finish']) ctx.parts[part] = load('parts/' + part)(ctx);
+  ctx.parts.paper = load('parts/paper')(ctx,{fetchFeed:async () => [{title:'Fixture news',summary:'Example',date:0,source:'news.example.org',link:'https://news.example.org/story'}]});
+  ctx.parts.quick = load('parts/quick')(ctx);
+  const say = (text) => ctx.talk.desktopCommand(text,'spoken').run();
+  home.open('paperwork');
+  const win = home.window(), wc = win.webContents;
+  await win.loadURL('bob://window/home.html');
+  const run = (code) => wc.executeJavaScript(code);
+  const wait = async (code) => {
+    for (const start = Date.now(); Date.now() - start < 9000; ) {
+      assert.deepEqual(errors, []);
+      if (await run(code)) return;
+      await delay(25);
+    }
+    assert.fail('Home did not reach ' + code + '. ' + await run('document.querySelector("#view").innerText.slice(0, 280)'));
+  };
+  const page = (name) => wait(`!!document.querySelector('#side button[data-page="${name}"][aria-current="page"]') &&
+    !!document.querySelector('#view .${name}-home h1')`);
+  const click = async (name) => {
+    const button = '[...document.querySelectorAll("button")].find(b => !b.disabled && b.textContent.trim() === ' + JSON.stringify(name) + ')';
+    await wait('!!' + button);
+    await run(button + '.click()');
+  };
+  await page('paperwork');
+  assert.ok(await run('!window.require && !window.process && typeof bobApi.invoke === "function"'));
+  await run("document.querySelector('.customize').click()");
+  await wait("!!document.querySelector('dialog.personalize[open]')");
+  await click('Focus');
+  await click('Apply');
+  await wait("!document.querySelector('dialog.personalize')");
+  assert.equal(prefs.styleKit.pointer, 'scope');
+  assert.equal(prefs.styleKit.layout, 'compact');
+  assert.equal(prefs.accent, '#77E1F3');
+  assert.equal(await run('document.documentElement.dataset.tiles'), 'compact');
+  console.log('Personalize applied through the sandbox. A new Settings instance read the saved layout, pointer and color.');
+  assert.ok(privacy.active());
+  if (isWin) assert.equal(win.isContentProtected(), true);
+  const encrypted = await safeStorage.isAsyncEncryptionAvailable() && safeStorage.getSelectedStorageBackend?.() !== 'basic_text';
+  if (isWin) assert.ok(encrypted, 'Windows encryption unavailable');
+  if (encrypted) {
+    await click('Set up my details');
+    await click('Add detail');
+    await run(`{
+      document.querySelector("dialog[open] select").value = "city";
+      const field = document.querySelector("dialog[open] input");
+      field.value = "Exampleton";
+      field.dispatchEvent(new Event("input"));
+    }`);
+    await click('Save detail');
+    await wait('document.querySelector("#view").innerText.includes("Exampleton")');
+    const saved = fs.readFileSync(path.join(profile, 'paperwork.json'), 'utf8');
+    assert.ok(!saved.includes('Exampleton'));
+    const bytes = Buffer.from(JSON.parse(saved).accounts[0].secret, 'base64');
+    const { result } = await safeStorage.decryptStringAsync(bytes);
+    assert.equal(JSON.parse(result).values.city, 'Exampleton');
+  }
+  for (const name of ['guard', 'translation', 'sidekick', 'play']) {
+    await run(`document.querySelector('#side button[data-page="${name}"]').click()`);
+    await page(name);
+    assert.ok(await run('!document.body.innerText.includes("Exampleton")'));
+    assert.equal(privacy.active(), name !== 'play', name);
+    if (isWin) assert.equal(win.isContentProtected(), name !== 'play', name);
+  }
+  assert.deepEqual(protection, [true, false]);
+  const everyday = async (id) => {
+    home.open(id);
+    await wait('!!document.querySelector("#view .'+id+'-page h1")');
+    assert.ok(privacy.active());
+  };
+  await say('Open desktop tools');
+  await wait('!!document.querySelector(".quick-page .deck-tool") && document.body.classList.contains("toolbox")');
+  assert.equal(win.getBounds().width,614);
+  await say('Guide me through Finish it');
+  await wait('!!document.querySelector(".finish-page .guide-target")');
+  await say('Next step');
+  await wait('!!document.querySelector(".daily-pair.guide-target")');
+  await say('Stop the guide');
+  await wait('!document.querySelector(".tool-step")');
+  await click('Try an example');
+  await wait('document.querySelectorAll(".pattern-scroll input").length === 7');
+  await say('Open the newspaper');
+  await wait('document.querySelector("dialog[open] h2")?.textContent === "Leave this page?"');
+  await click('Stay here');
+  await wait('!document.querySelector("dialog[open]") && document.querySelectorAll(".pattern-scroll input").length === 7');
+  await say('Full window');
+  await wait('!document.body.classList.contains("toolbox")');
+  assert.ok(win.getBounds().width>614);
+  await say('Preview the changes');
+  await click('Apply to 5 rows');
+  await wait('document.querySelector("#view").innerText.includes("Stone Lane, Porto")');
+  await click('Undo batch');
+  await wait('document.querySelectorAll(".pattern-scroll input").length === 7');
+  if (encrypted) {
+    await everyday('dinner');
+    await run('document.querySelector(".daily-grid input").value = "A household"');
+    await click('Plan dinners');
+    await wait('document.querySelectorAll(".dish").length === 5');
+    assert.ok(!fs.readFileSync(path.join(profile,'dinner-private.json'),'utf8').includes('A household'));
+    await click('♡ Like');
+    await wait('document.querySelector("#view").innerText.includes("♥ Liked")');
+    await say('Cook Wednesday’s dinner');
+    await wait('!!document.querySelector(".dinner-walk")');
+    await say('Next step');
+    await wait('document.querySelector(".dinner-walk progress")?.value === 2');
+    await say('Pull up the newspaper');
+    await wait('!!document.querySelector(".paper-page textarea")');
+    await run('document.querySelector(".paper-page textarea").value = "https://news.example.org/feed"');
+    await click('Save preferences');
+    await click('Make paper');
+    await wait('!!document.querySelector(".folio article")');
+    await say('Read this story');
+    for (let i=0; i<100 && !spoken.some((s) => s.includes('Fixture news')); i++) await delay(25);
+    assert.equal(spoken.filter((s) => s.includes('Fixture news')).length,1);
+    const pdf = path.join(profile,'fixture.pdf');
+    ctx.electron.dialog = {showSaveDialog:async () => ({filePath:pdf})};
+    await click('Save PDF');
+    await wait('document.querySelector(".daily-note").innerText.includes("Saved to")');
+    assert.equal(fs.readFileSync(pdf).subarray(0,4).toString(),'%PDF');
+    await everyday('dinner');
+    await wait('document.querySelector("#view").innerText.includes("♥ Liked")');
+  }
+  console.log('Everyday pages opened through Home. Verified batch preview and undo' + (encrypted ? ', encrypted planner, paper and native PDF.' : '.'));
+  home.open('play');
+  await page('play');
+  assert.equal(ctx.parts.guard.enabled(), false);
+  assert.equal(ctx.parts.translation.active(), false);
+  assert.deepEqual(ctx.parts.sidekick.list(), []);
+  assert.equal(ctx.parts.play.view().active, false);
+  assert.equal(BrowserWindow.getAllWindows().length, 1);
+  if (encrypted) {
+    home.open('paperwork');
+    await page('paperwork');
+    await click('Manage details');
+    await wait('document.querySelector("#view").innerText.includes("Exampleton")');
+    await click('Done');
+    // Exercise the renderer, real canvas, worker and native PDF fields using
+    // only a disposable document. The file pickers never open on the desktop.
+    const { Darkroom } = load('toolkit/darkroom');
+    const darkroom = new Darkroom({ makeWindow, send, listen });
+    ctx.parts.toolkit = { inside: { darkroom } };
+    const original = path.join(temp, 'Registration.pdf'), copy = path.join(temp, 'Reviewed.pdf');
+    ctx.electron.dialog = {
+      showOpenDialog: async () => ({ filePaths: [original] }),
+      showSaveDialog: async () => ({ filePath: copy }),
+    };
+    const { PDFDocument } = require(path.join(ROOT, 'node_modules/pdf-lib/dist/pdf-lib.min.js'));
+    const doc = await PDFDocument.create(), sheet = doc.addPage([400, 400]);
+    for (const [label, y] of [['City', 300], ['Signature', 230]]) {
+      sheet.drawText(label, { x: 27, y, size: 14 });
+      doc.getForm().createTextField(label).addToPage(sheet, { x: 124, y: y - 6, width: 220, height: 24 });
+    }
+    const bytes = Buffer.from(await doc.save());
+    fs.writeFileSync(original, bytes);
+    try {
+      await click('Choose a file');
+      await wait('document.querySelectorAll(".pw-row").length === 2');
+      assert.equal(await run('document.querySelectorAll(".pw-row .pw-check input").length'), 1);
+      assert.ok(await run('document.querySelector(".pw-locked").innerText.includes("Signature")'));
+      await run('document.querySelector(".pw-row .pw-check input").click()');
+      await click('Review answers');
+      assert.equal(fs.existsSync(copy), false);
+      await click('Save a copy');
+      await wait('document.querySelector("#view").innerText.includes("Saved a PDF copy")');
+      assert.ok(fs.readFileSync(original).equals(bytes));
+      const output = fs.readFileSync(copy);
+      assert.ok(output.includes('%BobPrivateForm'));
+      const saved = (await PDFDocument.load(output)).getForm();
+      assert.equal(saved.getTextField('City').getText(), 'Exampleton');
+      assert.ok(!saved.getTextField('Signature').getText());
+      console.log('Verified PDF preview and reviewed copy. Signature blank and original unchanged.');
+    } finally { darkroom.end(); }
+  }
+  for (const stop of quit) stop();
+  assert.equal(privacy.active(), false);
+  win.destroy();
+  await checkPanels({ load, ROOT, BrowserWindow, listen, send, makeWindow });
+  assert.equal(privacy.active(), false);
+  assert.deepEqual(errors, []);
+  fs.writeFileSync(path.join(profile, 'passed'), mode);
+  console.log('Electron ' + mode + ' passed. Desktop tools, voice navigation, sandbox, privacy transitions and defaults. ' +
+    (encrypted ? 'Verified encrypted My details write and readback.' : 'No OS encryption backend, skipped card write.'));
+}
+
+// Check the detached windows against the packaged preloads. No desktop or
+// game is needed. Even a successful show request leaves the window hidden.
+async function checkPanels({ load, ROOT, BrowserWindow, listen, send, makeWindow }) {
+  const area = { x: 0, y: 0, w: 800, h: 500 }, bounds = { x: 0, y: 0, width: 1200, height: 850 };
+  const screen = { screenToDipRect: (_, r) => r, getDisplayMatching: () => ({ workArea: bounds }), getDisplayNearestPoint: () => ({ bounds }) };
+  async function until(read) {
+    for (let i = 0; i < 125; i++) {
+      if (await read()) return;
+      await delay(40);
+    }
+    assert.fail('Detached panel did not respond');
+  }
+  const { Surface } = load('translation/windows'), events = [];
+  const surface = new Surface({
+    screen, makeWindow, listen, send, FLOATING: { transparent: true, frame: false, focusable: false, skipTaskbar: true },
+  }, { stop: (reason) => events.push(reason || 'stop'), follow: (on) => events.push(on) });
+  try {
+    await surface.open({ area });
+    assert.ok(!surface.bar.isVisible() && !surface.sheet.isVisible());
+    const bar = (s) => surface.bar.webContents.executeJavaScript(s);
+    const sheet = (s) => surface.sheet.webContents.executeJavaScript(s);
+    surface.draw({ w: area.w, h: area.h, rows: [{ x: 20, y: 20, w: 180, h: 30, bg: '#fff', fg: '#222', weight: 600, size: 22, label: 'Next train' }] });
+    surface.status({ language: 'English', following: true, usd: 0.00256 });
+    await until(() => sheet('document.querySelector("#lines").textContent === "Next train"'));
+    await until(() => bar('document.querySelector("#info").textContent.includes("$0.0026/min")'));
+    assert.equal(await sheet(`{
+      const line = document.querySelector("#lines div"), { x, y } = line.getBoundingClientRect();
+      window.dispatchEvent(new MouseEvent('mousemove', { clientX: x + 5, clientY: y + 5 }));
+      getComputedStyle(line).pointerEvents === 'none' && line.style.opacity === '0';
+    }`), true);
+    await bar('document.querySelector("#follow").click(); document.querySelector("#stop").click()');
+    await until(() => events.length >= 2);
+    assert.deepEqual(events, [false, 'stop']);
+  } finally { surface.close(); }
+
+  const { Card } = load('sidekick/window');
+  let shown = false, failed = false;
+  class Hidden {
+    constructor(options) {
+      assert.equal(options.focusable, false);
+      assert.ok(options.alwaysOnTop && !options.show);
+      const win = new BrowserWindow(options);
+      win.showInactive = () => { shown = true; };
+      return win;
+    }
+  }
+  const card = new Card({ ROOT, screen, electron: { BrowserWindow: Hidden }, toDip: (p) => p });
+  try {
+    const stop = () => { failed = true; };
+    card.show(area, { game: 'Example', level: 'nudge', text: 'Look up.' }, () => true, stop, stop);
+    await until(() => shown || failed);
+    assert.ok(!failed && !card.win.isVisible());
+    await until(() => card.win.webContents.executeJavaScript(`!window.bobApi && !window.require &&
+      !document.querySelector('#clue').hidden && document.querySelector('#words').textContent === 'Look up.'`));
+  } finally { card.hide(); }
+  console.log('Verified translation text, hover, price, Pause and Stop, and a sandboxed one-way game clue.');
+}

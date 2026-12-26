@@ -26,6 +26,7 @@ module.exports = (ctx) => {
   const monitors = new Monitors({ screen, settings, input, isWin, native: input.monitorAt && ((x, y) => input.monitorAt(x, y)) });
   const mover = new Mover({ input, monitors, front: (id) => agent.bring(id).catch(() => input.raise?.(id)) });
   const tabs = new Tabs({ agent, input, uia });
+  tabs.review = () => talk.review;
   const labels = new Labels(ctx);
   const open = agent.open.bind(agent);
   /** A page in a window of its own, where a browser would else add it to one on another monitor. */
@@ -36,6 +37,7 @@ module.exports = (ctx) => {
     return true;
   }
   const desk = new Desk({ input, agent, monitors, mover, tabs, open, perform: (step) => talk.perform(step), fresh: ctx.desk?.fresh || fresh, show: (list) => labels.show(list) });
+  desk.review = () => talk.review;
 
   // --- opening somewhere --------------------------------------------------------------------------
   // The model's `open NAME on main` and everything that is opened without a word about where come through here.

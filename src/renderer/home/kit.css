@@ -4,6 +4,16 @@
    --area is for signs and lines; --s1 to --s3 are its aurora, as his own three are on the start page. */
 :root { --area: #ffc46b; }
 [data-page='start'] { --area: var(--tint); }
+[data-page='quick'], [data-area='quick'] { --area: #9edbff; --s1: #8eddeb; --s2: #5286ee; --s3: #675abb; }
+:root[data-look='light'] :is([data-page='quick'], [data-area='quick']) { --area: #095f88; }
+[data-page='tasks'], [data-area='tasks'] { --area: var(--mint); }
+[data-page='dinner'], [data-area='dinner'] { --area: #ffc078; --s1: #87e1fd; --s2: #5882ee; --s3: #6048ba; }
+[data-page='paper'], [data-area='paper'] { --area: #7ce5cc; --s1: #87e1fd; --s2: #5882ee; --s3: #6048ba; }
+[data-page='finish'], [data-area='finish'] { --area: #beaaff; --s1: #87e1fd; --s2: #5882ee; --s3: #6048ba; }
+[data-page='paperwork'], [data-area='paperwork'] { --area: #96baff; --s1: #87e1fd; --s2: #5882ee; --s3: #6048ba; }
+[data-page='sidekick'], [data-area='sidekick'] { --area: #edabf7; --s1: #ffb1e6; --s2: #cb70ec; --s3: #7240da; }
+[data-page='camera'], [data-area='camera'] { --area: #80e1d4; --s1: #8ef3d3; --s2: #25afa3; --s3: #274ade; }
+[data-page='review'], [data-area='review'] { --area: #c4aaff; --s1: #c6afff; --s2: #ae51df; --s3: #4a4fc0; }
 [data-page='memory'], [data-area='memory'] { --area: #ff9bab; --s1: #ff9f7d; --s2: #ec5479; --s3: #8d3fc4; }
 [data-page='learned'], [data-area='learned'] { --area: #f2b8e6; --s1: #ffb38a; --s2: #d862b4; --s3: #6a3fc0; }
 [data-page='files'], [data-area='files'] { --area: #ffc46b; --s1: #ffc04a; --s2: #ef7d3a; --s3: #b23a63; }
@@ -23,6 +33,13 @@
 [data-page='news'], [data-area='news'] { --area: #ffb95e; --s1: #ffc65c; --s2: #ff7a59; --s3: #e0529a; }
 [data-page='privacy'], [data-area='privacy'] { --area: #7fd6c2; --s1: #a5ecc4; --s2: #2f9c94; --s3: #27568f; }
 :root[data-look='light'] { --area: #8a5600; }
+:root[data-look='light'] :is([data-page='camera'], [data-area='camera']) { --area: #056b64; }
+:root[data-look='light'] :is([data-page='dinner'], [data-area='dinner']) { --area: #855013; }
+:root[data-look='light'] :is([data-page='paper'], [data-area='paper']) { --area: #186661; }
+:root[data-look='light'] :is([data-page='finish'], [data-area='finish']) { --area: #5144b0; }
+:root[data-look='light'] :is([data-page='paperwork'], [data-area='paperwork']) { --area: #2256a9; }
+:root[data-look='light'] :is([data-page='sidekick'], [data-area='sidekick']) { --area: #8a3298; }
+:root[data-look='light'] :is([data-page='review'], [data-area='review']) { --area: #6b44c8; }
 :root[data-look='light'] :is([data-page='rewind'], [data-area='rewind']) { --area: #3a4bb8; }
 :root[data-look='light'] :is([data-page='rules'], [data-area='rules']) { --area: #0c6e4c; }
 :root[data-look='light'] :is([data-page='study'], [data-area='study'], [data-area='sheets'], [data-area='guides']) { --area: #8a5600; }

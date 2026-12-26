@@ -13,6 +13,7 @@ const path = require('path');
 const { read, writeSync } = require('../safe-file');
 const { CREDIT, checkKey } = require('../openai');
 const { needs, agenda, headline, ideas } = require('../day');
+const { panelAction } = require('../placing/panel');
 const { seek } = require('../seek');
 const { isQuestion, smallTalk, weatherQuestion } = require('../quick');
 
@@ -140,7 +141,15 @@ module.exports = (ctx, { check = checkKey } = {}) => {
     if (s.state === 'off') now = null;
     home.tell('home', s);
   });
+  // Keep savings in memory alongside the session total, even when Home is closed.
+  let savings = {};
+  const count = (n) => Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+  agent.on('spent', ({ saved } = {}) => {
+    for (const kind of ['pictures', 'parts']) savings[kind] = (savings[kind] || 0) + count(saved?.[kind]);
+    changed();
+  });
   talk.on('cost', (usd) => {
+    if (usd === 0) savings = {};
     purse.count(usd);
     goEasy();
     changed();
@@ -193,7 +202,11 @@ module.exports = (ctx, { check = checkKey } = {}) => {
   });
   agent.on('finished', () => ((now = null), working()));
   talk.on('plan', (plan) => now && ((now.plan = plan && { steps: plan.steps, at: plan.at }), working()));
-  talk.on('jobs', (list) => ((others = (Array.isArray(list) ? list : list?.items || []).filter((j) => ['waiting', 'background'].includes(j.state)).map(({ id, title, state }) => ({ id, title, state }))), working()));
+  talk.on('jobs', (list) => {
+    others = (Array.isArray(list) ? list : list?.items || []).filter((j) => ['waiting', 'background'].includes(j.state))
+      .map(({ id, title, state, detail, kind }) => ({ id, title, state, ...(detail && { detail }), ...(kind && { kind }) }));
+    working();
+  });
 
   // Without the history page there is at least what was asked since he was started.
   const lately = [];
@@ -264,16 +277,49 @@ module.exports = (ctx, { check = checkKey } = {}) => {
 
   /** Does what the user clicked on or wrote. Where he needs the screen, the window steps aside, so that they see him do it.
    *  @returns { taken: he has it, stays: the answer comes into the window } */
-  async function run(text) {
+  async function run(text, direct = false) {
     const words = String(text || '').trim().slice(0, 4000);
     if (!words) return { taken: false };
-    if (!settings.key()) return (typed = words), home.open('welcome'), { taken: false };
+    telling = null;
+    const paper = talk.paperwork?.match(words) || (talk.daily && require('../daily/common').direct(talk,words,direct ? 'typed' : null));
+    if (paper) {
+      // A detail entered here must not become a draft, the last question
+      // or an onboarding example. Only the private page accepts answers.
+      typed = '';
+      await paper.run();
+      return { taken: true, stays: false };
+    }
+    const game = direct && ctx.parts.sidekick && require('../sidekick/phrases').parse(words);
+    const question = game && !['open', 'pause', 'resume'].includes(game.kind);
+    const personal = talk.personal?.(words) || ctx.parts.guard?.asks?.(words);
+    if (!settings.key()) return (typed = personal || question ? '' : words), home.open('welcome'), { taken: false };
     typed = '';
-    const stays = plainly(words);
+    // Home has focus, so a game that was just in front cannot be recognized
+    // by foreground alone. Remember only the first visible window behind it.
+    const raw = ctx.input?.raw;
+    const target = question && raw?.listWindows?.().find((w) => !w.minimized);
+    const gameBehind = target && ctx.parts.sidekick.isGame(target);
+    const pid = gameBehind && raw.pidOf(target.id);
+    const stays = !personal && !gameBehind && plainly(words);
     if (stays) telling = words;
-    else aside();
+    else if (!panelAction(words, home.window?.())) aside();
+    const restored = () => {
+      const w = raw.frontWindow?.();
+      return !!w && !w.bubble && pid && pid === raw.pidOf(w.id) && String(w.id) === String(target.id) && w.title === target.title;
+    };
+    const moved = () => {
+      talk.emit('caption', { kind: 'say', voice: '', text: 'Bring your game to the front and ask again. I didn’t take a picture.' });
+      return { taken: true, stays: false };
+    };
+    if (gameBehind) {
+      // Minimize hands focus back without synthesizing a key. Never choose
+      // a different game or send a generic command if Windows refuses.
+      for (let i = 0; i < 15 && !restored(); i++) await new Promise((resolve) => setTimeout(resolve, 20));
+      if (!restored()) return moved();
+    }
     if (!talk.active) await ctx.wake({ quiet: true });
-    talk.submit(words);
+    if (gameBehind && !restored()) return moved();
+    talk.submit(words, direct ? { direct: 'typed' } : {});
     return { taken: true, stays };
   }
 
@@ -289,13 +335,14 @@ module.exports = (ctx, { check = checkKey } = {}) => {
       const events = lookAhead(), tasks = today(ctx.parts.tasks?.list?.() || []);
       return {
         ...state, typed, shortcut: settings.get('shortcut'), wakeWord: settings.get('wakeWord'), pages: home.pages(),
-        spent: purse.view(), where: purse.where(), easy: !!settings.sparing, limit: settings.get('budget'), jobs: await jobs(kept), hints: hinted, now: present(),
+        spent: { ...purse.view(), session: purse.last, ...savings }, where: purse.where(), easy: !!settings.sparing, limit: settings.get('budget'), jobs: await jobs(kept), hints: hinted, now: present(),
         week: week(purse.saved.days, kept.days >= 7 ? kept.jobs : null), // a history that is kept for less knows no week
         tasks, events, headline: headline(events, tasks), needs: needs(waits), news: ctx.parts.updates?.news?.() || null,
         ideas: ideas({ pages: home.pages(), jobs: kept.jobs, events, skills: waits.skills, setups: spaces?.setups, mail: waits.connections?.mail?.length > 0 }),
       };
     },
-    run, wake,
+    run: (v) => v?.direct === 'typed' && typeof v.text === 'string' ? run(v.text, true) : run(typeof v === 'string' ? v : ''),
+    wake,
     hide(key) {
       purse.saved.hidden.push(String(key).slice(0, 20));
       purse.save();

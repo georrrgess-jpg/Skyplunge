@@ -244,7 +244,7 @@ function inFront() {
   return id;
 }
 
-function listWindows() {
+function listWindows(includeUntitled = false) {
   const self = GetCurrentProcessId();
   const out = [], pids = new Set();
   const front = Number(frontOwner());
@@ -253,9 +253,10 @@ function listWindows() {
     if (GetWindowLongW(h, -20) & 0x80) continue; // tool windows
     const title = titleOf(h);
     const pid = pidOf(h);
-    if (!title || title === 'Program Manager' || pid === self || isCloaked(h)) continue;
+    if ((!title && includeUntitled !== true) || title === 'Program Manager' || pid === self || isCloaked(h)) continue;
     pids.add(pid);
-    out.push({ id: h, title, exe: exeOf(pid), minimized: IsIconic(h), front: Number(h) === front });
+    out.push({ id: h, title, exe: exeOf(pid), minimized: IsIconic(h), front: Number(h) === front,
+      ...(includeUntitled === true && { className: classOf(h) }) });
   }
   // Windows reuses the numbers of programs that have ended.
   for (const known of [exeNames, above]) for (const pid of known.keys()) if (!pids.has(pid)) known.delete(pid);
@@ -335,7 +336,10 @@ function tellWindows(id) {
   return out;
 }
 
-function focusWindow(id) {
+function focusWindow(id, options) {
+  // Giving the keyboard to or from Bob's own windows is never permission
+  // to send input to the foreground app. Accept a refusal from Windows.
+  if (options?.keys === false) return Number(GetForegroundWindow()) === Number(id) || SetForegroundWindow(id);
   if (IsIconic(id)) ShowWindow(id, 9);
   if (Number(GetForegroundWindow()) === Number(id)) return true;
   // Windows only lets the process that had the last input take the front, so tap a harmless key first.
@@ -347,6 +351,10 @@ function focusWindow(id) {
 }
 
 const exists = (id) => IsWindow(id);
+
+// WM_NULL asks the window's thread for a reply without changing anything. Never
+// wait indefinitely on the thread whose drawing queue we're trying to relieve.
+const responsive = (id) => !!SendMessageTimeoutW(id, 0, 0, 0, 0x2, 35, [0]);
 
 /** Whether a menu of this window is open: one of Windows' own, or a list or menu that the program has put up in a window of its own. */
 function menuOpen(id) {
@@ -488,4 +496,5 @@ const ownWindow = (id) => pidOf(id) === GetCurrentProcessId();
 /** What Windows holds two windows for, in its own flags: 8 is on top, 20 lets the mouse through, 80000 is layered. */
 const styles = (...ids) => ids.map((id) => (GetWindowLongW(id, -20) >>> 0).toString(16)).join(' over ');
 
-module.exports = { escape, titleOf: (id) => titleOf(id), ownWindow, styles, windowAt, partAt, closerAt, closeSpot, exists, menuOpen, buttonDown, holding, letClick, placement, monitorAt, setState, raise, lower, pidOf, programOf, frame, workArea, unfold, sizable, setFrame, frontWindow, popupsOver, siblings, tellWindows, exeOfWindow, outOfReach, fineTimers, closeWindow, windowInfo, area, showForeground, moveTo, button, wheel, keyEvent, typeChunk, cursor, escapeDown, anyKeyDown, foreground, foregroundTitle, listWindows, focusWindow, vkFor };
+module.exports = { escape, titleOf: (id) => titleOf(id), ownWindow, styles, windowAt, partAt, closerAt, closeSpot, exists, responsive, menuOpen, buttonDown, holding, letClick, placement, monitorAt, setState, raise, lower, pidOf, programOf, frame, workArea, unfold, sizable, setFrame, frontWindow, popupsOver, siblings, tellWindows, exeOfWindow, outOfReach, fineTimers, closeWindow, windowInfo, area, showForeground, moveTo, button, wheel, keyEvent, typeChunk, cursor, escapeDown, anyKeyDown, foreground, foregroundTitle, listWindows, focusWindow, vkFor };
+module.exports.offscreen = (id) => !!IsIconic(id) || isCloaked(id);

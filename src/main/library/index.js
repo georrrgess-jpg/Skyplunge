@@ -108,7 +108,10 @@ class Index {
    * @param doc { title, passages, state, scans }. State is 'wait' and 'blank' for a picture that nobody has read yet and for one
    *   without words, 'cloud' for a document of which only the name is here. `scans` are the pages that the reader of pictures has still to look at
    */
-  put({ file, root, mtime, size }, { title = '', passages = [], state = 'ok', scans = [] }) {
+  put({ file, root, mtime, size }, { title = '', passages = [], state = 'ok', scans = [], privateForm = false }) {
+    // An ordinary empty file can still be found by name. A private form
+    // must not produce a search hit, even if this path was indexed before.
+    if (privateForm) return this.remove([file]);
     const { sql } = this, name = path.basename(file);
     const folder = path.relative(path.dirname(root), path.dirname(file)).split(path.sep).join(' ');
     const said = `${name.replace(/\.\w+$/, '').replace(/[_.-]+/g, ' ').replace(/(\p{Ll})(\p{Lu})/gu, '$1 $2')} ${title && !name.includes(title) ? title : ''}`.trim();

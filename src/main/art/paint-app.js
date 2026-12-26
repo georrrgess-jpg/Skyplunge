@@ -5,6 +5,7 @@
 const { SWATCHES } = require('./hand');
 const { palette } = require('./palette');
 const { sheet, alone, framed, apart, breadth, colourAt } = require('./paint-eye');
+const { Aborted } = require('../input');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const BUTTON = 50000, EDIT = 50004, ITEM = 50007, MENU = 50011, RADIO = 50013, SLIDER = 50015, SPINNER = 50016, WORDS = 50020, SPLIT = 50031;
@@ -30,6 +31,23 @@ const isPaint = (w) => /^mspaint(?:\.exe)?$/i.test(w?.exe || '') || (/(?:^|[-–
 /** Nothing has been saved or opened in it yet, as far as its title says. */
 const isNew = (w) => /^\*?untitled\b/i.test((w?.title || '').replace(/[\u200e\u200f]/g, ''));
 
+// Do not send more input into a stalled window. This also protects the simpler
+// drawing path used when the palette or the brush could not be identified.
+async function waitForCanvas(input, id, signal, pause = sleep, onWait) {
+  if (signal?.aborted) throw new Aborted();
+  if (!input.raw?.responsive || input.raw.responsive(id)) return false;
+  onWait?.();
+  const before = input.foreground();
+  for (const delay of [100, 200, 400, 700, 1000, 1400]) {
+    await pause(delay);
+    if (signal?.aborted) throw new Aborted();
+    if (!input.area(id)) throw Object.assign(new Error('the drawing window was closed'), { closed: true });
+    if (String(input.foreground()) !== String(before)) throw Object.assign(new Error('the window changed while I was waiting for the drawing'), { closed: true });
+    if (input.raw.responsive(id)) return true;
+  }
+  throw Object.assign(new Error('the drawing window stopped responding. I left the drawing in place'), { dead: true });
+}
+
 class PaintApp {
   /**
    * @param deps agent (its input and uia), look(area) the dots of that part of the screen, signal, mine() throws once the user has the mouse
@@ -52,6 +70,14 @@ class PaintApp {
   }
 
   get speed() { return FAST[this.pace]; }
+
+  async ready() {
+    if (await waitForCanvas(this.input, this.id, this.signal, this.pause, this.onWait)) {
+      this.pace = Math.min(FAST.length - 1, this.pace + 1);
+      this.note?.('Paint was slow to answer. Slowing the brush down.');
+    }
+    this.mine();
+  }
 
   /** All that Windows knows of this window and of what lies on top of it, with places. */
   async things() {
@@ -83,14 +109,14 @@ class PaintApp {
   }
 
   async press(r, { list = false } = {}) {
-    this.mine();
+    await this.ready();
     const tall = r.type === SPLIT && r.h > 40; // the lower half of a split button opens its list
     await this.input.click(r.x, Math.round(r.y + (tall ? (list ? r.h / 4 : -r.h / 4) : 0)), { signal: this.signal });
     await this.pause(70);
   }
 
   async key(...keys) {
-    this.mine();
+    await this.ready();
     await this.input.combo(keys, this.signal);
   }
 
@@ -581,6 +607,7 @@ class PaintApp {
       const long = Math.min(150, paper.w * 0.35), points = [{ x: ox, y: oy }, { x: ox + long, y: oy }];
       for (let i = 1; i <= 6; i++) points.push({ x: Math.round(ox + long - (i % 2) * 34), y: oy + 8 + i * 9 + Math.round(size * s) });
       const began = Date.now(), { step } = this.speed, moves = points.slice(1).reduce((n, p, i) => n + Math.max(1, Math.ceil(Math.hypot(p.x - points[i].x, p.y - points[i].y) / step)), 0);
+      await this.ready();
       await this.input.stroke(points, this.signal, this.speed);
       this.cost.step = Math.max(1.2, Math.min(24, (Date.now() - began - this.speed.down - this.speed.up - 60) / moves));
       await this.pause(130);
@@ -645,4 +672,4 @@ class PaintApp {
   }
 }
 
-module.exports = { PaintApp, LEAST, isPaint, isNew, FAST, SHARE };
+module.exports = { PaintApp, LEAST, isPaint, isNew, FAST, SHARE, waitForCanvas };

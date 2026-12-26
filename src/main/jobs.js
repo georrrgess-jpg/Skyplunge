@@ -9,6 +9,7 @@
 const { plan, isStop, clean } = require('./local');
 const { isQuestion } = require('./quick');
 const { SEARCH_USD } = require('./openai');
+const { ABOUT_NOW, followsUp } = require('./chat');
 const { textTokens } = require('./sight');
 const { VERBS } = require('./asked');
 const { CHECKS, placeOf } = require('./routines');
@@ -57,7 +58,10 @@ const tidy = (t) => t.trim().replace(/[‘’]/g, "'").replace(/[.!\s]+$/, '');
 /** A search leaves its own mark in the addresses that it gives. */
 const untracked = (url) => String(url).replace(/([?&])utm_[a-z]+=[^&#)\s]*(&?)/g, (_, a, more) => (more ? a : '')).replace(/[?&](?=#|$)/, '');
 const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
-const plainly = (t) => clean(tidy(t)).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+// Keep punctuation such as the '+' in a filename or the '-' in a price.
+const plainly = (t) => tidy(t).toLowerCase().replace(/\s+/g, ' ').replace(/^(?:(?:please|bob|could you|can you)[, ]+)+/, '');
+const WRITING = /^(?:please )?(?:translate|rewrite|proofread|rephrase|shorten|paraphrase|(?:write|compose|draft|make up|come up with) (?:me )?(?:(?:a|an|some|short|long|thank[- ]you|friendly|warm|funny|formal|birthday|wedding|original|little|quick|polite|brief) )*(?:poem|toast|story|joke|letter|e-?mail|invitation|greeting|message|note|card|haiku|limerick|speech|caption|slogan|riddle))\b/i;
+const REQUIRES_SEARCH = /\b(?:research|investigate|sources?|references?|citations?|cite|links?|statistics?|facts?|find out|verify|check|report|reviews?|compare|comparison|according to)\b|https?:\/\//i;
 const titleOf = (text) => short(capital(clean(text) || text.trim()), 44);
 
 // --- what new speech means while a job is running -----------------------------------
@@ -120,6 +124,7 @@ const AGAIN = new RegExp(`^(?:and )?(?:${DO_IT} (?:all )?(?:over )?again|(?:do|r
 const MORE = new RegExp(`^(?:and )?(?:${DO_IT} )?(?:again )?(${N}|once|twice)(?: (?:more|additional))(?: times?)?(?: please)?$|^(?:and )?${DO_IT} again (${N}|twice|once)(?: times?)?$`, 'i');
 const CHANGED = new RegExp(`^(?:and |now )*(?:${DO_IT} again|again|${DO_IT}|the same(?: thing)?|same(?: thing)?)[, ]+(?:but |only |except |this time )*(?:(?:with|for|in|on|to|from|using|at|about) .+|(?:make|use|call|put|name|type|write|search|instead) .+)$`, 'i');
 const CARRY_ON = /^(?:(?:ok(?:ay)?|alright|please|now)[, ]+)*(?:carry on|continue|keep going|go on|resume|finish (?:it|that|the rest)|do the rest)(?: (?:with (?:it|that|the rest)|from there|(?:from )?where you (?:left off|were|stopped)))?$/i;
+const REVIEW_AGAIN = 'You left some changes out of the preview. Tell me exactly which items you want this time.';
 
 /** "Three more times" to { times: 3 }, "again but in French" to { changed: true }, anything else to null. */
 function againWish(text) {
@@ -145,9 +150,11 @@ class Jobs {
     this.next = 1;
     this.queue = []; // waiting for the mouse and keyboard
     this.asides = []; // research and writing: waiting, running or not yet told
+    this.reviews = new WeakMap(); // live review context is private to this job, never part of saved history
     this.recent = []; // just over
     this.current = null; // what the agent is on
     this.last = null; // what "do that again" is about
+    this.reviewBlocked = false;
     this.paused = null; // the repetition that was stopped, as long as nothing else has come up since
     this.freeAt = 0;
     this.detail = '';
@@ -169,6 +176,9 @@ class Jobs {
     });
     agent.on('rounds', (p) => this.progress(p ? (p.of ? `${p.at} of ${p.of}` : `round ${p.at}`) : ''));
     agent.on('plan', (p) => this.progress(p ? `step ${p.at} of ${p.steps.length}` : '', p?.steps[p.at - 1]));
+    // Before a shortcut, a crew retry or a model can reinterpret the original
+    // request. A fresh, explicit job can still be requested in the usual way.
+    talk.use({ order: 1, match: (text) => this.blockedReplay(text) ? { care: 'certain', run: async () => ({ answer: REVIEW_AGAIN }) } : null });
     talk.use({ order: 20, match: (text, { running }) => this.skill(tidy(text).replace(/\?+$/, ''), running) });
   }
 
@@ -191,12 +201,68 @@ class Jobs {
 
   /** How many are under way alongside. One that is held back leaves its place to others. */
   get going() {
-    return this.asides.filter((j) => j.state === 'background' && !j.paused).length;
+    // A pause takes effect at the next checkpoint. A request already in flight still uses a place.
+    return this.asides.filter((j) => j.state === 'background' && !j.parked).length;
   }
 
   /** Whether one more can be put alongside. */
   get room() {
     return this.asides.length < MOST_ASIDE;
+  }
+
+  /** The last job to finish wakes the queue, often in a different preview from the job that starts. */
+  inReview(job, run) {
+    return this.talk.review?.run ? this.talk.review.run(this.reviews.get(job), run) : run();
+  }
+
+  /** Queue a whole plan before dispatch. This lets the scheduler see what unblocks other jobs,
+   * and avoids doing only the first half of a request when there isn't room for all of it. */
+  bundle(kinds, add) {
+    const hands = kinds.filter((k) => k === 'hands').length;
+    if (hands + this.queue.length > MOST_WAITING || kinds.length - hands + this.asides.length > MOST_ASIDE) {
+      throw new Error('There is not room for that many jobs. Wait for some to finish first.');
+    }
+    this.bundling = true;
+    try {
+      return add();
+    } finally {
+      this.bundling = false;
+      this.side();
+      this.pump();
+      this.show();
+    }
+  }
+
+  /** A sign-in or a question may take minutes. Keep the job's claims on its files and windows,
+   * but let a writer or researcher use the idle place. Rejoin before doing any more work. */
+  async duringWait(job, signal, wait) {
+    if (!job || job.parked || !this.asides.includes(job)) return wait();
+    job.parked = true;
+    try {
+      const pending = wait();
+      this.side();
+      this.show();
+      const result = await pending;
+      if (signal?.aborted || !this.asides.includes(job)) throw Object.assign(new Error('Stopped.'), { cancelled: true });
+      await new Promise((resolve, reject) => {
+        job.resume = (stop = false) => {
+          signal?.removeEventListener('abort', abort);
+          job.resume = null;
+          job.parked = false;
+          if (stop) reject(Object.assign(new Error('Stopped.'), { cancelled: true }));
+          else resolve();
+        };
+        const abort = () => job.resume?.(true);
+        signal?.addEventListener('abort', abort, { once: true });
+        this.side();
+        // The user answered, but a borrowed slot can still be occupied.
+        if (job.resume) this.show();
+      });
+      return result;
+    } finally {
+      job.parked = false;
+      this.show();
+    }
   }
 
   // --- jobs that belong together ---------------------------------------------------
@@ -260,10 +326,15 @@ class Jobs {
   async hold(job, signal) {
     const from = Date.now();
     while (job.paused && !signal.aborted) {
-      await new Promise((resolve) => {
-        job.goOn = resolve;
-        signal.addEventListener('abort', resolve, { once: true });
-      });
+      await this.duringWait(job, signal, () => new Promise((resolve) => {
+        const resume = () => {
+          signal.removeEventListener('abort', resume);
+          job.goOn = null;
+          resolve();
+        };
+        job.goOn = resume;
+        signal.addEventListener('abort', resume, { once: true });
+      }));
     }
     return Date.now() - from;
   }
@@ -320,8 +391,27 @@ class Jobs {
 
   /** The bar already says what a job on its own is doing, so there is only a list when there is more than one thing. */
   show() {
+    if (this.bundling) return;
     const others = this.others();
-    const item = ({ id, title, state, detail, paused, kind = 'hands', spot, at }) => ({ id, title, state, kind, ...(at ? { at } : {}), ...(spot?.at ? { beat: spot.at } : {}), ...(paused && ['waiting', 'background'].includes(state) ? { detail: 'Paused' } : detail ? { detail } : {}) });
+    const item = (job) => {
+      const { id, title, state, kind = 'hands', spot, at } = job;
+      let detail = job.detail, phase;
+      const active = state === 'waiting' || state === 'background';
+      if (job.paused && active) {
+        phase = 'paused';
+        detail = 'Paused';
+      } else if (job.parked && active) {
+        phase = job.resume ? 'resume' : 'attention';
+        detail = job.resume ? 'Ready to resume' : 'Waiting for you';
+      } else if (state === 'waiting') {
+        const before = job.after?.find((j) => !j.ended) || this.blockedBy(job);
+        if (before) {
+          phase = 'blocked';
+          detail = `Waiting for ${short(before.title || before.text || 'another job', 36)}`;
+        }
+      }
+      return { id, title, state, kind, ...(phase && { phase }), ...(at ? { at } : {}), ...(spot?.at ? { beat: spot.at } : {}), ...(detail ? { detail } : {}) };
+    };
     const now = this.current && others.length ? [{ ...this.current, state: 'running', detail: this.detail }] : [];
     this.agent.emit('jobs', { items: [...now, ...others].map(item) });
   }
@@ -346,6 +436,9 @@ class Jobs {
   begin(text, { known = false, reply = false } = {}) {
     const title = this.starting?.title || (reply && this.last?.title) || titleOf(text);
     this.current = { id: this.starting?.id || `job-${this.next++}`, title, text, place: placeOf(this.agent.front()), from: this.agent.input.foregroundTitle(), queued: !!this.starting, said: !this.starting || !!this.starting.said, known, reply, at: Date.now(), source: this.starting || null };
+    const review = this.talk.review?.current?.();
+    this.reviews.set(this.current, review);
+    if (review?.limited || this.starting?.noReplay || (reply && this.reviewBlocked)) this.current.noReplay = true;
     this.starting = this.paused = null;
     this.detail = '';
     if (this.others().length) this.show();
@@ -359,11 +452,15 @@ class Jobs {
     this.detail = '';
     if (current) {
       const { trail, ended } = agent;
-      if (agent.halted && !ended) this.paused = agent.parked;
-      if (ended?.op === 'done' && !current.failed && !agent.refused && !current.again && !current.known && !current.reply) agent.routines.learn({ ...current, trail, title: ended.title });
-      if (current.again && !trail.mixed) this.last = { ...current.again, at: Date.now() };
-      else if (trail.acts) this.last = { ...current, trail, at: Date.now(), good: ended?.op === 'done' && !current.failed && !agent.refused };
-      else if (agent.halted) this.last = null; // stopped before it did anything, so "again" cannot mean the one before it
+      if (current.noReplay) this.declinedPreview(current);
+      else {
+        if (agent.halted && !ended) this.paused = agent.parked;
+        if (ended?.op === 'done' && !current.failed && !agent.refused && !current.again && !current.known && !current.reply) agent.routines.learn({ ...current, trail, title: ended.title });
+        if (current.again && !trail.mixed) this.last = { ...current.again, at: Date.now() };
+        else if (trail.acts) this.last = { ...current, trail, at: Date.now(), good: ended?.op === 'done' && !current.failed && !agent.refused };
+        else if (agent.halted) this.last = null; // stopped before it did anything, so "again" cannot mean the one before it
+        if (this.last?.good) this.reviewBlocked = false;
+      }
       const state = current.failed || !ended ? 'failed' : 'done';
       if (current.moved) this.show(); // it goes on alongside
       else {
@@ -385,7 +482,30 @@ class Jobs {
   /** Something was done on the spot, without the agent. "Again" is about that now, and local.js knows what it was. */
   instant() {
     this.paused = this.last = null;
+    // talk.last still describes the checked steps for the undo journal.
+    this.reviewBlocked = !!(this.talk.review?.current?.()?.limited || this.starting?.noReplay);
     this.freeAt = Date.now();
+  }
+
+  /** A checked subset has no safe representation in the original command,
+   * especially for numbered rounds, wildcards and output selections. */
+  declinedPreview(job = this.current || this.starting) {
+    if (job) {
+      job.noReplay = true;
+      if (job.source) job.source.noReplay = true;
+      if (job.parent && job.parent === this.current?.id) this.current.noReplay = true;
+      if (this.asides.includes(job)) this.show(); // invalidate recovery of a running helper
+    }
+    const foreground = this.current?.noReplay || (!job && this.agent.running);
+    if (foreground && this.agent.trail) this.agent.trail.noReplay = this.agent.trail.mixed = true;
+    if (foreground || this.asides.includes(job)) this.agent.emit('previewNarrowed', job);
+    this.reviewBlocked = true;
+    this.last = this.paused = this.talk.last = null;
+    if (!this.current || this.current.noReplay) this.agent.parked = null;
+  }
+
+  blockedReplay(text) {
+    return this.reviewBlocked && (againWish(text) || CARRY_ON.test(tidy(text)) || /^(?:please )?(?:try again|repeat|redo|repeat the last (?:step|job|task)|do it over)$/i.test(tidy(text)));
   }
 
   // --- waiting in line ----------------------------------------------------------------
@@ -401,6 +521,9 @@ class Jobs {
   lineUp(text, { title = '', turn = null, said = false, polite = false, after = [], note = '', group = 0 } = {}) {
     if (this.queue.length >= MOST_WAITING) throw new Error('there are too many jobs waiting already');
     const job = { id: `job-${this.next++}`, title: title ? capital(title.trim()).slice(0, 60) : titleOf(text), text, state: 'waiting', turn, said, polite, after, note, group, kind: 'hands', since: Date.now() };
+    const review = this.talk.review?.current?.();
+    this.reviews.set(job, review);
+    if (review?.limited) job.noReplay = true;
     // What is urgent goes before what is not; else they are done in the order in which they were said.
     const at = URGENT.test(text) ? this.queue.findIndex((j) => !URGENT.test(j.text) && !j.sooner) : -1;
     at < 0 ? this.queue.push(job) : this.queue.splice(at, 0, job);
@@ -419,10 +542,11 @@ class Jobs {
   }
 
   pump() {
+    if (this.bundling) return;
     clearTimeout(this.timer);
     const next = this.queue.find((j) => this.due(j));
     if (!this.queue.length) return;
-    if (next && this.free() && (!next.polite || this.agent.input.userIdleFor() >= this.times.polite)) return void this.start(next);
+    if (next && this.free() && (!next.polite || this.agent.input.userIdleFor() >= this.times.polite)) return void this.inReview(next, () => this.start(next));
     this.timer = setTimeout(() => this.pump(), next ? 100 : 400);
     this.timer.unref?.();
   }
@@ -480,12 +604,15 @@ class Jobs {
   leave(aside) {
     aside.anew = false;
     aside.ctl?.abort();
+    aside.resume?.(true);
+    aside.settle?.(null); // one still in line has no worker that will resolve it
     if (aside.spent) aside.spent.going = false;
   }
 
   clear() {
     const had = this.busy;
     clearTimeout(this.timer);
+    clearTimeout(this.sideTimer);
     clearTimeout(this.telling);
     this.held = [];
     this.out = [];
@@ -590,13 +717,14 @@ class Jobs {
   /** What a job waits for, when it is not simply its turn. */
   why(job) {
     const before = (job.after || []).find((j) => !j.ended), other = !before && this.blockedBy(job);
-    return job.paused ? ' (paused)' : before ? `, after ${lower(aloud(before.title))}` : other ? `, as ${other.id === this.current?.id ? 'I’m' : `“${aloud(other.title)}” is`} at the same place` : '';
+    return job.paused ? ' (paused)' : before ? `, after ${lower(aloud(before.title || before.text || 'another job'))}` : other ? `, as ${other.id === this.current?.id ? 'I’m' : `“${aloud(other.title || other.text || 'another job')}” is`} at the same place` : '';
   }
 
   /** Where one job is, in a few words. */
   standing(job) {
     if (job.paused) return 'paused';
     if (job.asks) return `it has a question: ${job.asks}`;
+    if (job.parked) return job.resume ? 'ready to resume' : 'waiting for you';
     if (job.state === 'waiting') return `waiting${this.why(job) || ' for its turn'}`;
     const s = Math.round((Date.now() - (job.at || Date.now())) / 1000), long = s < 10 ? 'just begun' : s < 90 ? `${Math.round(s / 10) * 10} seconds in` : `${Math.round(s / 60)} minutes in`;
     const doing = job.spot?.step || job.detail || (job.written ? 'writing it up' : job.kind === 'think' ? 'looking things up' : '');
@@ -617,13 +745,16 @@ class Jobs {
    * @param carry what is known about it already  @returns { id, spent } and what else is known of it
    */
   aside(text, { title = '', own = false, work = null, kind = work ? 'web' : 'think', after = [], carry = '', group = 0, opening = '' } = {}) {
-    if (!this.room) throw new Error('so many things are going on alongside already that one more would have to wait too long');
     // Asked for twice, by voice and on the page or because the first yes was not heard: that is one job.
-    const same = !own && !after.length && !carry && this.asides.find((j) => !j.own && !j.after?.length && !j.carry && j.kind === kind && plainly(j.text) === plainly(text));
-    if (same) return same;
     const by = (own ? this.agent.by : this.talk.by) || null; // the task that it belongs to
-    const job = { id: `side-${this.next++}`, title: title ? capital(title.trim()).slice(0, 60) : titleOf(text), text, state: 'waiting', own, by, work, kind, after, carry, group, opening, since: Date.now(), spent: { usd: 0, searches: 0, going: true, by } };
+    const parent = own ? this.current?.id : null, review = this.talk.review?.current?.();
+    const same = !carry && !after.length && this.asides.find((j) => j.own === own && j.by === by && j.parent === parent && this.reviews.get(j) === review && !j.after?.length && !j.carry && j.kind === kind && j.opening === opening && plainly(j.text) === plainly(text));
+    if (same) return same;
+    if (!this.room) throw new Error('so many things are going on alongside already that one more would have to wait too long');
+    const job = { id: `side-${this.next++}`, title: title ? capital(title.trim()).slice(0, 60) : titleOf(text), text, state: 'waiting', own, by, parent, work, kind, after, carry, group, opening, since: Date.now(), spent: { usd: 0, searches: 0, going: true, by } };
     job.over = new Promise((resolve) => (job.settle = resolve));
+    this.reviews.set(job, review);
+    if (review?.limited) job.noReplay = true;
     this.asides.push(job);
     this.side();
     this.show();
@@ -632,14 +763,23 @@ class Jobs {
 
   /** Starts as many as may run side by side. */
   side() {
+    if (this.bundling) return;
     clearTimeout(this.sideTimer);
     const waiting = byTurn(this.asides.filter((j) => j.state === 'waiting'), { waited: (j) => this.waitingFor(j).length });
     // What waits for a moment, and not for another job, has nobody who would call this again.
-    const soon = Math.min(...waiting.map((j) => j.notBefore || Infinity), (this.hardTill > Date.now() && this.hardTill) || Infinity);
+    const now = Date.now(), soon = Math.min(...[...waiting.map((j) => j.notBefore), this.hardTill].filter((at) => at > now));
     if (soon < Infinity) (this.sideTimer = setTimeout(() => this.side(), Math.max(20, soon - Date.now() + 5))).unref?.();
-    for (const job of waiting) {
-      if (!this.due(job)) continue;
+    for (const job of this.asides) {
       if (this.going >= this.places) return;
+      if (job.resume && !job.paused) job.resume();
+    }
+    const usesWindow = (j) => j.kind !== 'think' || j.work;
+    for (const job of waiting) {
+      // A job may itself reach a user prompt synchronously and call side() again.
+      if (job.state !== 'waiting' || !this.asides.includes(job) || !this.due(job)) continue;
+      if (this.going >= this.places) return;
+      // A second desktop job might itself need a window held by the one that lent the place.
+      if (usesWindow(job) && this.asides.filter((j) => j.state === 'background' && !j.paused && usesWindow(j)).length >= this.places) continue;
       if (this.agent.spent >= this.agent.limit) {
         // The main job asks the user about the budget; only one question at a time.
         clearTimeout(this.sideTimer);
@@ -650,7 +790,7 @@ class Jobs {
       job.state = 'background';
       job.at = Date.now();
       this.show();
-      this.research(job).catch((e) => console.error('Alongside:', e.message));
+      this.inReview(job, () => this.research(job)).catch((e) => console.error('Alongside:', e.message));
     }
   }
 
@@ -663,28 +803,42 @@ class Jobs {
       text = await (job.work ? job.work(job, ctl.signal) : this.think(job, ctl.signal));
     } catch (e) {
       job.problem = ctl.signal.aborted ? 'it took too long' : e.message;
+      if (e.cancelled) job.cancelled = true;
       // Most of a long answer is worth more than none.
-      if (!job.anew) text = this.half(job);
+      if (!job.anew && !job.cancelled) text = this.half(job);
     } finally {
       clearTimeout(timer);
       job.spent.going = false;
     }
     if (!this.asides.includes(job)) return job.settle(null); // dropped or stopped
-    if (job.anew) {
-      Object.assign(job, { anew: false, problem: '' });
+    if (job.anew && !job.cancelled && !job.noReplay) {
+      Object.assign(job, { anew: false, problem: '', state: 'waiting', written: '' });
       job.spent.going = true;
-      return this.research(job);
+      return this.side();
     }
-    if (/^\s*SCREEN\b/.test(text)) {
+    if (/^\s*SCREEN\b/.test(text) && job.noReplay) {
+      job.problem = REVIEW_AGAIN;
+      text = '';
+    } else if (/^\s*SCREEN\b/.test(text) && !job.own && this.queue.length >= MOST_WAITING) {
+      job.problem = 'the foreground queue is full';
+      job.cancelled = true;
+      text = '';
+    } else if (/^\s*SCREEN\b/.test(text)) {
       // It takes hands after all.
       this.asides = this.asides.filter((j) => j !== job);
       Object.assign(job, { problem: 'it needs the screen, so do it yourself' });
       job.settle(job);
       if (!job.own) {
-        const next = this.lineUp(job.text, { title: job.title, polite: job.kind === 'pc', note: job.sofar || '', group: job.group });
-        next.needs = job.needs || '';
-        this.waitingFor(job).forEach((j) => (j.after = j.after.map((x) => (x === job ? next : x))));
-      } else if (!job.awaited) agent.note(this.noteOf(job));
+        // Submission can be synchronous. Attach workspace ownership before the handoff starts.
+        return this.bundle(['hands'], () => {
+          const next = this.lineUp(job.text, { title: job.title, polite: job.kind === 'pc', note: job.sofar || '', group: job.group });
+          if (job.effects) next.effects = job.effects;
+          this.talk.workspace?.transfer?.(job, next);
+          next.needs = job.needs || '';
+          this.waitingFor(job).forEach((j) => (j.after = j.after.map((x) => (x === job ? next : x))));
+        });
+      }
+      if (!job.awaited) agent.note(this.noteOf(job));
       this.show();
       return this.side();
     }
@@ -712,8 +866,9 @@ class Jobs {
    * it may have been sent or paid all the same. @returns whether it is in line again
    */
   anew(job, text) {
+    if (job.noReplay) return false;
     const line = text.trim(), why = job.problem || (COULD_NOT.test(line) && line.length < 400 ? line : '');
-    if ((line && !COULD_NOT.test(line)) || (line && line.length >= 400) || job.retried || job.own || job.partial || job.unanswered || job.agreed || FINAL_WORD.test(why) || this.agent.spent >= this.agent.limit) return false;
+    if ((line && !COULD_NOT.test(line)) || (line && line.length >= 400) || job.retried || job.own || job.partial || job.unanswered || job.agreed || job.cancelled || job.changed || FINAL_WORD.test(why) || this.agent.spent >= this.agent.limit) return false;
     const steps = (job.steps || []).slice(-6).map((s) => s.text).join('; ');
     Object.assign(job, {
       retried: true, state: 'waiting', problem: '', written: '', sources: null, detail: 'Trying another way', needs: '',
@@ -750,13 +905,24 @@ class Jobs {
     const { talk, agent } = this;
     const { chat } = talk, { thrift } = agent;
     const now = new Date().toLocaleString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
-    const past = agent.history.slice(-6).map((h) => `${h.role}: ${h.text}`).join('\n').slice(-1500);
+    // A stand-alone assignment needs none of the other jobs' conversation. Keep it for real
+    // follow-ups, where leaving it out could change who or what the user meant.
+    const needsPast = followsUp(job.text) || /\b(?:my|our|mine|we|previously|discussed|usual|above|earlier|as before|like me)\b/i.test(job.text);
+    const past = needsPast ? agent.history.slice(-6).filter((h) => h.text !== job.text).map((h) => `${h.role}: ${h.text}`).join('\n').slice(-1500) : '';
+    const writing = WRITING.test(job.text) && !ABOUT_NOW.test(job.text) && !REQUIRES_SEARCH.test(job.text);
+    const search = !writing && chat?.search !== false;
+    const brief = search ? ASIDE_BRIEF : ASIDE_BRIEF.replace(/^- Research:.*\n/m, '');
     const custom = agent.settings.get('instructions').trim();
-    const instructions = custom ? `${ASIDE_BRIEF}\n\nWhat this user prefers: ${custom}` : ASIDE_BRIEF;
+    const instructions = custom ? `${brief}\n\nWhat this user prefers: ${custom}` : brief;
     const said = `[${now}]${past ? `\n[Said earlier, for context]\n${past}\n` : ''}\nThe job: ${job.text}${job.after?.length || job.carry ? `\n${this.givenTo(job)}` : ''}`;
     let once = null, good = '', tries = 0;
     for (;;) {
-      if ((await this.hold(job, signal)) && signal.aborted) throw new Error('stopped');
+      await this.hold(job, signal);
+      if (signal.aborted) throw new Error('stopped');
+      if (agent.spent >= agent.limit) {
+        if (good) return good;
+        throw new Error('there was not enough left of the limit for it');
+      }
       const { model } = thrift.pick({ asked: job.text, stuck: 0 });
       const charge = (r) => this.charge(job, model, r);
       // Nobody reads this again, so a long one must not be put in the cache, which costs extra.
@@ -766,8 +932,8 @@ class Jobs {
         store: false,
         instructions,
         ...(long ? { prompt_cache_options: { mode: 'explicit' } } : {}),
-        ...(chat?.search !== false && !chat?.unlimited ? { max_tool_calls: SEARCHES[agent.settings.get('pace')] || SEARCHES.other } : {}),
-        ...(chat?.search !== false ? { tools: [{ type: 'web_search', search_context_size: 'low', user_location: { type: 'approximate', ...(chat?.place?.() || {}) } }] } : {}),
+        ...(search && !chat?.unlimited ? { max_tool_calls: SEARCHES[agent.settings.get('pace')] || SEARCHES.other } : {}),
+        ...(search ? { tools: [{ type: 'web_search', search_context_size: 'low', user_location: { type: 'approximate', ...(chat?.place?.() || {}) } }] } : {}),
         reasoning: { effort: 'low' },
         service_tier: 'default',
         input: [{ role: 'user', content: [{ type: 'input_text', text: said }] }],
@@ -785,7 +951,7 @@ class Jobs {
         const text = all || (response.output || []).filter((o) => o.type === 'message').flatMap((o) => o.content).map((c) => c.text || '').join(' ');
         const [spoken = '', ...rest] = text.trim().split(/\n\s*\n/);
         this.found(job, response, text);
-        const amiss = once || /^\s*SCREEN\b/.test(text) ? '' : lacking(job.text, { spoken, result: rest.join('\n\n'), sources: chat?.search === false ? null : job.sources.length });
+        const amiss = once || /^\s*SCREEN\b/.test(text) ? '' : lacking(job.text, { spoken, result: rest.join('\n\n'), sources: search ? job.sources.length : null });
         if (!amiss) return text.replace(/https?:\/\/[^\s)\]]+/g, untracked);
         // Once more with what is missing. Should that bring nothing, the first answer still stands.
         good = text;
@@ -918,10 +1084,14 @@ class Jobs {
   async gather(signal) {
     const jobs = this.asides.filter((j) => j.own);
     jobs.forEach((j) => (j.awaited = true)); // told here, so not again as a note
-    const stopped = new Promise((resolve) => (signal.aborted ? resolve() : signal.addEventListener('abort', resolve, { once: true })));
+    let abort;
+    const stopped = new Promise((resolve) => (abort = resolve));
+    if (signal.aborted) abort();
+    else signal.addEventListener('abort', abort, { once: true });
     const look = setInterval(() => this.starved(jobs), 200);
     await Promise.race([Promise.all(jobs.map((j) => j.over)), stopped]);
     clearInterval(look);
+    signal.removeEventListener('abort', abort);
     if (signal.aborted) return void jobs.forEach((j) => (j.awaited = false));
     return jobs.length ? jobs.map((j) => this.noteOf(j, 4000)) : ['Nothing is going on alongside.'];
   }
@@ -966,6 +1136,10 @@ class Jobs {
    */
   again(text) {
     const { talk, agent, paused, last } = this;
+    if (this.blockedReplay(text)) {
+      talk.say(text, { answer: REVIEW_AGAIN });
+      return true;
+    }
     if (this.carriesOn(text)) {
       // "Keep going" is said about many things. It can only mean the repetition when that was the
       // last thing that happened and all is as it was; anything else takes a look at the screen.
@@ -1040,4 +1214,4 @@ class Jobs {
   }
 }
 
-module.exports = { Jobs, sort, againWish, ORDER, titleOf, CARRY_ON };
+module.exports = { Jobs, sort, againWish, ORDER, titleOf, CARRY_ON, REVIEW_AGAIN };

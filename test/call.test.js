@@ -6,7 +6,7 @@ const path = require('node:path');
 const { bench, sleep } = require('./call-rig');
 const { utter } = require('./speech');
 const { listens, ordering } = require('../src/main/talk/call');
-const { fitting } = require('../src/main/talk/line');
+const { fitting, PER_MINUTE } = require('../src/main/talk/line');
 
 test('a word of listening is told from a word to him', () => {
   for (const t of ['Uh-huh.', 'uh huh', 'Mm-hmm', 'mhm', 'Yeah.', 'yeah, yeah', 'Okay.', 'Right.', 'I see.', 'Hm', 'Oh wow', 'haha', 'Got it.']) assert.ok(listens(t), t);
@@ -349,7 +349,11 @@ test('the day’s money: a word before it runs out, then the quick way', async (
   await r.until(() => r.seen.some((c) => /of natural conversation left/.test(c.text)), 'the warning', 9000);
   assert.ok(/about 4 minutes/.test(r.seen.find((c) => /left for today/.test(c.text)).text));
   await sleep(1200);
-  r.allowance.kept.usd = 0.999;
+  // Simulate another charge through the actual ledger. The last periodic
+  // report and the closing bill can cover the same second, in which case
+  // there is no new charge to persist an in-memory test edit.
+  const extra = 0.999 - r.allowance.kept.usd;
+  r.allowance.spend(extra);
   await r.until(() => r.seen.some((c) => /all the natural conversation for today/.test(c.text)), 'the end', 9000);
   await r.until(() => r.fake.said.some((s) => /for today/.test(s)));
   const { length } = r.line.calls;
@@ -357,7 +361,9 @@ test('the day’s money: a word before it runs out, then the quick way', async (
   await r.until(() => r.launched().length === 1);
   assert.equal(r.line.calls.length, length);
   assert.equal(r.seen.filter((c) => /for today\. I’m still here/.test(c.text)).length, 1);
-  assert.ok(JSON.parse(fs.readFileSync(path.join(r.dir, 'talk.json'))).usd >= 0.999);
+  const saved = JSON.parse(fs.readFileSync(path.join(r.dir, 'talk.json'))).usd;
+  assert.ok(saved >= 0.999);
+  assert.ok(Math.abs(saved - (0.798 + extra + r.now().bill * PER_MINUTE / 60)) < 1e-9, 'each billed second persisted exactly once');
 });
 
 test('it is offered once, in writing, and never while something is going on', async (t) => {

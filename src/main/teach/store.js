@@ -48,7 +48,8 @@ class Skills extends EventEmitter {
       const saved = read(file, { copy: true, fits: (v) => Array.isArray(v?.skills) });
       for (const s of saved?.skills || []) {
         try {
-          this.items.push({ ...proper(s), id: String(s.id), from: s.from === 'file' ? 'file' : s.from === 'ready' ? 'ready' : 'taught', made: Number(s.made) || 0, runs: Number(s.runs) || 0, last: Number(s.last) || 0, ...(s.better && Array.isArray(s.better.lines) ? { better: { ...proper({ ...s, ...s.better }), at: Number(s.better.at) || 0 } } : {}) });
+          const from = s.from === 'file' ? 'file' : s.from === 'ready' ? 'ready' : 'taught';
+          this.items.push({ ...proper(s, { from }), id: String(s.id), from, made: Number(s.made) || 0, runs: Number(s.runs) || 0, last: Number(s.last) || 0, ...(s.better && Array.isArray(s.better.lines) ? { better: { ...proper({ ...s, ...s.better }, { from }), at: Number(s.better.at) || 0 } } : {}) });
         } catch (e) {
           console.error('A skill could not be read:', e.message);
         }

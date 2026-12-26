@@ -224,6 +224,7 @@ function understand(text, c = {}) {
   const about = asked(t.replace(/^(?:from now on|remember(?: that)?|by the way|just so you know),? /i, ''), names, c);
   if (about) return about;
   const wide = loose(t) || t;
+  if (/^(?:close(?: out of)?|shut|collapse|dismiss|hide|minimi[sz]e|back out of|exit|get rid of|put away) (?:(?:this|that|the) )?(?:(?:open|current|little|active|context|right[ -]click|drop[ -]?down|pop[ -]?up|sub) )?(?:menu|submenu|drop[ -]?down|drop[ -]?down list)$/i.test(t)) return { act: 'dismissmenu' };
 
   // back again
   let back = null;
@@ -287,6 +288,8 @@ function understand(text, c = {}) {
   }
 
   // size
+  const sized = relativeSize(body, c);
+  if (sized) return sized;
   if ((m = exactly`(?:make|resize|scale|stretch|have|get) (.+?) (?:(?:a )?(?:little|bit|lot|tad|touch|little bit|tiny bit|way|much|even) )*(${ANYWAY})(?: than it is)?`.exec(body)) || (m = exactly`(shrink|grow|enlarge|widen) (.+?)(?: (?:a )?(?:little|bit|lot|down|up|little bit))*`.exec(body))) {
     const swap = /^(?:shrink|grow|enlarge|widen)$/i.test(m[1]), said = swap ? m[2] : m[1], word = (swap ? m[1] : m[2]).toLowerCase();
     if (/\b(?:page|tab|thing)$/i.test(said)) return null; // that is the zoom
@@ -340,6 +343,43 @@ function surely(t, got, c) {
   if (/\bwindow\b|\b(?:app|program|programme|application)\b|^(?:snap|dock|tile)\b/i.test(t)) return true;
   if (/\b(?:screen|monitor|display|half|corner|quarter|third|thirds)\b/i.test(t) && !/^(?:align|centre|center)\b/i.test(t)) return true;
   return !!c.moved;
+}
+
+/** Resize only a known application or an explicit window. A recent move
+ * provides context for “it”, which may otherwise mean text or a picture. */
+function relativeSize(words, c) {
+  let m, target, way, k;
+  words = words.replace(/^(make|resize|get) (.+?) (bigger|larger|smaller|wider|narrower|taller|shorter) by (\d{1,3} ?(?:%|per ?cent))$/i, '$1 $2 $4 $3')
+    .replace(/^(?:make|get) (.+?) (?:take up|use) (less|more) (?:screen )?(?:room|space)$/i, (_, name, how) => 'scale ' + name + (/less/i.test(how) ? ' down' : ' up'));
+  if ((m = /^(?:make|resize|scale|get) (.+?) (?:by )?(\d{1,3}) ?(?:%|per ?cent) (bigger|larger|smaller|wider|narrower|taller|shorter)$/i.exec(words))) {
+    target = m[1];
+    way = wayOf(m[3]);
+    k = 1 + (/bigger|wider|taller/.test(way) ? 1 : -1) * Number(m[2]) / 100;
+  } else if ((m = /^(increase|enlarge|grow|widen|shrink|reduce|decrease|narrow) (?:the size of )?(.+?) by (\d{1,3}) ?(?:%|per ?cent)$/i.exec(words))) {
+    target = m[2];
+    way = /^widen/i.test(m[1]) ? 'wider' : /^narrow/i.test(m[1]) ? 'narrower' : /^(?:shrink|reduce|decrease)/i.test(m[1]) ? 'smaller' : 'bigger';
+    k = 1 + (/bigger|wider/.test(way) ? 1 : -1) * Number(m[3]) / 100;
+  } else if ((m = /^(?:resize|scale|size|shrink|reduce|enlarge) (.+?) (?:down |up )?to (\d{1,3}) ?(?:%|per ?cent)(?: of (?:its |the )?(?:current )?size)?$/i.exec(words))) {
+    target = m[1];
+    k = Number(m[2]) / 100;
+    way = k > 1 ? 'bigger' : 'smaller';
+  } else if ((m = /^(?:make|resize|scale|get|stretch) (.+?) (?:to (?:be )?)?(?:just )?(?:slightly|somewhat|a notch|a hair|a smidge|a little bit|a tad|a touch) (bigger|larger|smaller|wider|narrower|taller|shorter)$/i.exec(words))) {
+    target = m[1];
+    way = wayOf(m[2]);
+    k = /bigger|wider|taller/.test(way) ? 1.1 : 0.9;
+  } else if ((m = /^(?:resize|scale|size) (.+?) (up|down)(?: a (?:little|bit|notch))?$/i.exec(words))) {
+    target = m[1];
+    way = /^up$/i.test(m[2]) ? 'bigger' : 'smaller';
+  } else if ((m = /^(increase|reduce|decrease|expand|halve|double) (?:the size of (.+?)|(.+?)(?:'s)? size)$/i.exec(words))) {
+    target = m[2] || m[3];
+    way = /^(?:increase|expand|double)$/i.test(m[1]) ? 'bigger' : 'smaller';
+    k = /^halve$/i.test(m[1]) ? 0.5 : /^double$/i.test(m[1]) ? 2 : undefined;
+  } else return null;
+  if (k !== undefined && (k < 0.1 || k > 4 || k === 1)) return null;
+  if (/\b(?:page|tab|thing|volume|text|font|zoom|picture|image|screen|file|menu|your|bob's)\b/i.test(target)) return null;
+  const what = thing(target, { ...c, opening: null });
+  if (!what || what.other || (what.here && !c.moved && !/\b(?:window|app|application|program)\b/i.test(target))) return null;
+  return { act: 'size', what, way, ...(k && { factor: k }) };
 }
 
 module.exports = { understand, plain, thing, things, monitorIn, number, GENERIC, NOT_A_NAME, bare };

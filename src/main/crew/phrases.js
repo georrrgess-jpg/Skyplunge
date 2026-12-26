@@ -74,7 +74,7 @@ function read(text) {
   if (all && orders(all[1]) > 1) return { act: 'split', text: capital(all[1]) };
   const first = FIRST.exec(t), last = !first && LAST.exec(t), job = first?.[3] || last?.[1];
   if (job && ORDER.test(job) && !AT_ONCE.test(job) && job.split(/\s+/).length > 2) {
-    if (orders(job) > 1) return { act: 'split', text: capital(job) };
+    if (orders(job) > 1) return { act: 'split', text: capital(job), background: true };
     if (!(last?.[2] && PICTURED.test(job))) return { act: 'behind', text: capital(job) };
   }
   const about = (act, m, extra = {}) => ({ act, name: EVERYTHING.test(m[1]) ? '' : m[1], ...extra });

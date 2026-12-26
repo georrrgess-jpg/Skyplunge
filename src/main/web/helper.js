@@ -4,7 +4,7 @@
 // lines (view.js) and not as pictures, answers with a few commands
 // (commands.js), and after the first look is only told what has changed. What
 // it may press is settled in guard.js, whatever it was told by a page.
-const { textTokens } = require('../sight');
+const { textTokens, imageTokens } = require('../sight');
 const { demanding } = require('../guides');
 const { parse } = require('./commands');
 const { View, Numbers, address, tame, LOOK } = require('./view');
@@ -22,6 +22,9 @@ const LIMITS = {
 };
 const WRAP_UP = 4; // replies before the last one, when it is told to finish
 const PAGE_AT = 14000; // tokens; from there on it goes on with a clean page and its notes
+// Helpers ask for a picture 768 or 900 pixels across. Count the approximate area
+// instead of treating every previous screenshot in a long conversation as free.
+const PICTURE = imageTokens(900, 675);
 const READ = 6500;
 const ENGINES = ['https://www.bing.com/search?q=', 'https://duckduckgo.com/html/?q='];
 
@@ -159,6 +162,7 @@ class Helper {
   // --- the model ---------------------------------------------------------------------
   fresh() {
     this.input = [{ role: 'developer', content: [{ type: 'input_text', text: this.brief }] }];
+    this.lastPicture = '';
     this.effort = demanding(this.job) ? 'low' : 'none';
     this.first = this.effort;
   }
@@ -166,7 +170,7 @@ class Helper {
   /** Everything is sent anew each time: OpenAI's cache makes what was there before cost a twentieth, and nothing is kept there. */
   async think(news) {
     const day = new Date(this.now()).toLocaleString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
-    if (this.input.reduce((n, m) => n + (m.size ||= textTokens(m.content.map((c) => c.text || '').join(' '))), 0) > PAGE_AT) {
+    if (this.input.reduce((n, m) => n + (m.size ??= m.content.reduce((sum, item) => sum + (item.type === 'input_image' ? PICTURE : textTokens(item.text || '')), 0)), 0) > PAGE_AT) {
       this.fresh();
       const page = this.page;
       this.tabs.forEach((t) => t.view.reset());
@@ -174,7 +178,11 @@ class Helper {
     }
     const first = this.input.length === 1;
     const content = [{ type: 'input_text', text: first ? `[${day}]\n${news}` : news }];
-    if (this.pictured) content.push({ type: 'input_image', image_url: this.pictured, detail: 'original' });
+    if (this.pictured && this.pictured === this.lastPicture) content[0].text += '\n[The picture is identical to the last one.]';
+    else if (this.pictured) {
+      content.push({ type: 'input_image', image_url: this.pictured, detail: 'original' });
+      this.lastPicture = this.pictured;
+    }
     this.pictured = '';
     this.input.push({ role: 'user', content });
     const reply = await this.ask({ input: this.input.map(({ role, content: c }) => ({ role, content: c })), reasoning: { effort: this.stuck >= 2 && this.first === 'none' ? 'low' : this.first } }, { signal: this.signal, asked: this.job, stuck: this.stuck });
@@ -215,6 +223,7 @@ class Helper {
         if (!this.mild.has(cmd.op)) this.log.push(cmd.line.slice(0, 100));
       } catch (e) {
         if (this.signal?.aborted) throw stopped();
+        if (e.cancelled) throw e; // a declined preview or a guard stop ends this job, including any later commands
         said.push(`“${cmd.line.slice(0, 80)}” did not work: ${e.message}.${cmds.length > ran + 1 ? ' The commands after it were not run.' : ''}`);
         this.failed = true;
         break;
@@ -369,7 +378,7 @@ class Helper {
         this.searched.add(this.page.tab.url);
         await this.after();
       } catch (e) {
-        if (last || this.signal?.aborted) throw e;
+        if (e.cancelled || last || this.signal?.aborted) throw e;
         this.engine++;
         continue;
       }
@@ -414,6 +423,7 @@ class Helper {
         await this.clear(page.tab);
         await this.take(page);
       } catch (e) {
+        if (e.cancelled) throw e;
         problems.push(`page ${n + 1}: ${e.message}`);
       }
     }));
@@ -566,6 +576,7 @@ class Helper {
         try {
           await this.do_click({ n: this.onward(next, i) });
         } catch (e) {
+          if (e.cancelled) throw e;
           how = ` After page ${i}: ${e.message}.`; // the last page has no next one
           break;
         }

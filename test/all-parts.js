@@ -58,7 +58,7 @@ async function everyone(t, options) {
   Object.assign(ctx, {
     speaker: { on() {}, off() {}, rest() {}, say() {}, stop() {}, cut() {}, left: () => 0, talking: () => false, playing: () => false, mode: () => 'off' }, apps: b.agent.apps, uia: b.uia, files: { ...b.files, roots: () => [] }, isWin: false, wake: async () => {}, rest() {}, toDip: (p) => p,
     shell: { trashItem: async () => {}, showItemInFolder() {}, openExternal: async () => {} },
-    home: { page: (n, handlers) => options?.pages?.set(n, handlers), tell() {}, open: (n) => opened.push(n), ask: async (p, n, d) => options?.pages?.get(p)?.[n]?.(d), window: () => null },
+    home: { page: (n, handlers) => options?.pages?.set(n, handlers), pages: () => [...(options?.pages?.keys() || [])], tell() {}, open: (n) => opened.push(n), ask: async (p, n, d) => options?.pages?.get(p)?.[n]?.(d), window: () => null },
   });
   if (options?.pages) Object.assign(ctx.app, { getVersion: () => '3.8.0', getLocale: () => 'en-US', getLoginItemSettings: () => ({}), on() {} });
   ctx.pc = { power: async () => true, setDark: async () => true, ...options?.pc }; // never this very PC
@@ -73,15 +73,22 @@ async function everyone(t, options) {
   add('around');
   add('bar');
   add('browsers');
+  add('camera');
   add('captions');
   add('connections');
   add('crew');
   add('desk');
   add('dictation');
   add('easier');
+  add('dinner');
+  add('quick');
+  add('paper');
+  add('finish');
+  add('evidence');
   add('explain');
   add('features');
   add('forward');
+  add('guard');
   add('heard');
   add('holo');
   add('lab');
@@ -97,15 +104,19 @@ async function everyone(t, options) {
   add('ocr');
   add('office');
   add('own');
+  add('paperwork');
   add('pc');
   add('placing');
+  add('play');
   add('recall');
+  add('review');
   add('rewind');
   add('rules');
   add('saved');
   add('sense');
   add('sheets');
   add('shelf');
+  add('sidekick');
   add('signals');
   add('skills');
   add('spaces');
@@ -116,12 +127,22 @@ async function everyone(t, options) {
   add('tell');
   add('text');
   add('toolkit');
+  add('translation');
   add('trouble');
   add('tutorials');
   add('undo');
   add('updates', options?.pages && { fetch: async () => { throw new Error('no network here'); } });
   add('wake');
   add('web');
+  add('workspace');
+  // A request containing a personal answer now has its own route before
+  // ordinary conversation, separate from the registered skill.
+  if (talk.paperwork) name('paperwork', talk.paperwork);
+  // So do the shortcuts of Desktop tools, which open a page before its own part is asked.
+  if (talk.desktopCommand) {
+    const shortcut = name('desktop tools', { match: talk.desktopCommand });
+    talk.desktopCommand = (...args) => shortcut.match(...args);
+  }
   // With `pages` (a Map) the pages of his window are wanted too, see access.test.js.
   if (options?.pages) add('start'), add('privacy');
   talk.use = use;
@@ -173,6 +194,7 @@ async function everyone(t, options) {
     };
   };
   tap(talk, 'stopEverything', 'stop');
+  tap(talk.review, 'begin', 'review', () => {});
   tap(agent, 'answer', 'approval');
   tap(jobs, 'enqueue', 'in line');
   tap(jobs, 'aside', (_, o) => (o?.work ? 'web' : 'alongside'), () => ({ id: 'x', spent: {} }));

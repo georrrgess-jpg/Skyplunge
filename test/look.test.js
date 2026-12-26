@@ -32,7 +32,7 @@ test('the scrollbars are slim and have no arrows, in every window', () => {
 
 test('the light of each page can be read on its cards, dark and light', () => {
   const css = read('home/kit.css'), theme = read('theme.css');
-  for (const page of [...PAGES.slice(1), 'crew', 'settings']) {
+  for (const page of [...PAGES.slice(1), 'crew', 'settings', 'camera', 'review']) {
     const [night, day] = [...css.matchAll(new RegExp(`\\[data-area='${page}'\\]\\)? \\{ --area: (#[0-9a-f]{6})`, 'g'))].map((m) => rgb(m[1]));
     assert.ok(night && day, page);
     const sheet = over([255, 255, 255], rgb(/--ink-2: (#[0-9a-f]{6})/.exec(theme)[1]), 0.052);
@@ -122,7 +122,7 @@ test('the sign that he is watching follows dark and light', () => {
 
 test('Bob stands on the start page as large as he always has', () => {
   const css = read('home.css');
-  assert.match(css, /^\.hero \{[^}]*grid-template-columns: 200px /m);
+  assert.match(css, /^\.hero \{[^}]*grid-template-columns: minmax\(0, 1fr\) 200px;/m);
   assert.doesNotMatch(/^\.hero canvas \{[^}]*\}/m.exec(css)[0], /zoom|scale/); // only a small window makes him smaller
 });
 

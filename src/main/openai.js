@@ -189,9 +189,12 @@ class ResponsesSocket {
     }
   }
 
-  async once(body, { onDelta, signal, onLate, aside } = {}) {
+  async once(body, { onDelta, signal, onLate, aside, beforeSend } = {}) {
     const ws = await this.ready();
     if (signal?.aborted) throw new ApiError('aborted', 'aborted');
+    // A slow connection can outlive the permission to use a window. This
+    // synchronous check runs after readiness, before installing any handlers.
+    beforeSend?.();
     // Requests on one lane queue up, so a new lane lets us abandon a stale one.
     // An aside runs next to the main job, in a lane of its own.
     const lane = aside ? `aside-${(this.asides = (this.asides || 0) + 1) % 8}` : `lane-${this.lane % 24}`;

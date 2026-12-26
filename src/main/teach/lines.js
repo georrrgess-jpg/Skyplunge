@@ -6,7 +6,7 @@ const { labelRisk, assess } = require('../risk');
 const { dates, meant, write, inWords } = require('./dates');
 
 // Nothing else may be in a skill. Whatever isn't here can't be taught, imported or typed in.
-const MAY = new Set(['open', 'focus', 'tab', 'press', 'set', 'type', 'write', 'paste', 'key', 'cell', 'fill', 'file', 'expect', 'until', 'wait', 'if', 'unless', 'say', 'confirm', 'yours', 'byeye']);
+const MAY = new Set(['open', 'focus', 'tab', 'press', 'set', 'type', 'write', 'paste', 'key', 'cell', 'fill', 'file', 'expect', 'until', 'wait', 'checkpoint', 'if', 'unless', 'say', 'confirm', 'yours', 'byeye']);
 const TYPES = new Set(['type', 'write', 'paste', 'fill', 'set']);
 const MOST = { lines: 80, letters: 4000, params: 12 };
 const SHELLS = /\b(?:cmd(?:\.exe)?|command prompt|powershell|pwsh|windows terminal|terminal|wsl|bash|git bash|regedit|registry editor|run dialog|task scheduler|group policy)\b/i;
@@ -23,25 +23,26 @@ const gaps = (line) => [...line.matchAll(GAP)].map((m) => m[1]);
  * Whether a line may be in a skill. Throws with words for the user when not.
  * @param from 'file' for one that somebody else made: there are things only the user's own may do
  */
-function check(line, { from = '' } = {}) {
+function check(line, { from = '', resolved = false } = {}) {
   const { parseLine } = require('../parser');
   if (typeof line !== 'string' || !line.trim() || line.length > MOST.letters) throw new Error('One of the steps is empty or far too long.');
   if (/[\r\n]/.test(line) || visible(line) !== line) throw new Error('One of the steps has hidden characters in it.');
   let cmd;
   try {
-    cmd = parseLine(line.replace(GAP, 'x'));
+    cmd = parseLine(resolved ? line : line.replace(GAP, 'x'));
   } catch (e) {
     throw new Error(`Bob does not understand the step “${line.slice(0, 60)}”.`);
   }
   if (!cmd) throw new Error(`Bob does not understand the step “${line.slice(0, 60)}”.`);
-  for (const c of [cmd, cmd.then].filter(Boolean)) {
-    if (!MAY.has(c.op) || c.id) throw new Error(`“${line.slice(0, 60)}” is not something a skill may do.`);
+  for (let c = cmd; c; c = c.then) {
+    if (!MAY.has(c.op) || c.id !== undefined) throw new Error(`“${line.slice(0, 60)}” is not something a skill may do.`);
+    if (c.op === 'checkpoint' && (c !== cmd || !/^checkpoint\s/i.test(line.trim()))) throw new Error('A checkpoint needs a step of its own.');
     const text = [c.text, c.target, c.name, ...(c.names || [])].filter((s) => typeof s === 'string').join(' ');
     if (c.op === 'open' && /^[a-z][\w+.-]*:/i.test(c.target) && !toUrl(c.target)) throw new Error(`“${c.target.slice(0, 60)}” is not a web address that a skill may open.`);
     if (['file', 'open'].includes(c.op) && PROGRAM_FILE.test(c.name || c.target || '') && !toUrl(c.target || '')) throw new Error('A skill may not start a program file.');
     if (from !== 'file') continue;
     if (c.op === 'key' && c.combos.some((k) => k.includes('win') && k.some((x) => /^(?:r|x)$/.test(x)))) throw new Error('This skill wants to start something through Windows’ Run box, which one from a file may not.');
-    if (['open', 'focus', 'press', 'file', 'if'].includes(c.op) && SHELLS.test(text) && !toUrl(c.target || '')) throw new Error('This skill wants to use a command window, which one from a file may not.');
+    if (['open', 'focus', 'press', 'file', 'if', 'unless'].includes(c.op) && SHELLS.test(text) && !toUrl(c.target || '')) throw new Error('This skill wants to use a command window, which one from a file may not.');
     if (TYPES.has(c.op) && (assess({ op: 'type', text: `${c.text}\n` }, { app: 'terminal', windowTitle: 'Terminal' }) || SHELLS.test(text.split(/\s/)[0]))) throw new Error('This skill has a dangerous command in it.');
   }
   return cmd;
@@ -72,11 +73,25 @@ function fill(line, values) {
   });
 }
 
-/** All steps with their gaps filled in. In one from a file each is checked once more, as it is what is in the gaps that counts. */
-function filledIn({ lines, params }, values, { from = '' } = {}) {
-  return lines.map((l) => {
+/** Check the actual command too. A name can become a key or an address when filled in. */
+function filledIn({ lines }, values, { from = '', resolved = false } = {}) {
+  return lines.map((l, i) => {
     const line = fill(l, values);
-    if (from === 'file' && line !== l) check(line, { from });
+    if (line !== l) {
+      try {
+        const actual = check(line, { from, resolved });
+        // “Press [button]” must not become a keyboard shortcut, and a tab
+        // name that happens to begin with “close” must not close the tab.
+        let planned = check(l, { from }), now = actual;
+        while (planned || now) {
+          if (planned?.op !== now?.op || planned?.act !== now?.act) throw new Error('That value changes the action. Use a different label or edit the step.');
+          planned = planned.then;
+          now = now.then;
+        }
+      } catch (e) {
+        throw new Error(`Step ${i + 1} can’t run. ${e.message}`);
+      }
+    }
     return line;
   });
 }
@@ -88,7 +103,10 @@ const KNOWN = { 'ctrl+s': 'Save it', 'ctrl+p': 'Print it', 'ctrl+c': 'Copy it', 
 const keyWords = (combos) => combos.map((c) => KNOWN[c.join('+')] || `Press ${c.map((k) => KEYS[k] || k.toUpperCase()).join('+')}`).join(', then ').replace(/, then (\w)/g, (_, c) => `, then ${c.toLowerCase()}`);
 const place = (target) => target.replace(/^https?:\/\/(?:www\.)?/i, '').replace(/\/$/, '');
 
-/** @returns { text, kind: 'do'|'wait'|'yours'|'eye', risky, value: what can be changed about it, with [Label] for a gap } */
+const byName = new Set(['press', 'expect', 'until', 'checkpoint']);
+const risk = (c) => (c.op === 'press' && c.names.some((n) => !!labelRisk(n))) || (c.op === 'key' && !!assess(c, { windowTitle: 'x', typed: '' })) || c.op === 'confirm' || (!!c.then && risk(c.then));
+
+/** @returns { text, kind: 'do'|'wait'|'checkpoint'|'yours'|'eye', risky, value: what can be changed about it, with [Label] for a gap } */
 function explain(line, params = []) {
   const { parseLine } = require('../parser');
   const named = Object.fromEntries(params.map((p) => [p.key, `[${p.label}]`]));
@@ -97,9 +115,9 @@ function explain(line, params = []) {
   try { c = parseLine(shown); } catch {}
   if (!c) return { text: cut(shown), kind: 'do', risky: false, value: null };
   const text = say(c), body = c.text?.replace(/\n+$/, '');
-  const value = { open: () => c.target, focus: () => c.target, tab: () => c.name, press: () => c.names[0], set: () => body, type: () => body, write: () => body, paste: () => body, file: () => c.name, say: () => c.text, yours: () => c.what, cell: () => c.range, confirm: () => c.text }[c.op]?.();
-  const risky = (c.op === 'press' && !!labelRisk(c.names[0])) || (c.op === 'key' && !!assess(c, { windowTitle: 'x', typed: '' })) || c.op === 'confirm';
-  return { text: text.replace(/“(\[[^\]“”]+\])”/g, '$1'), kind: ['expect', 'until', 'wait'].includes(c.op) ? 'wait' : c.op === 'yours' ? 'yours' : c.op === 'byeye' ? 'eye' : 'do', risky, value: value === undefined ? null : value };
+  const value = byName.has(c.op) ? c.names.join(' | ') : { open: () => c.target, focus: () => c.target, tab: () => c.name, key: () => c.combos.map((k) => k.join('+')).join(' '), set: () => body, type: () => body, write: () => body, paste: () => body, file: () => c.name, say: () => c.text, yours: () => c.what, cell: () => c.range, confirm: () => c.text }[c.op]?.();
+  const kind = { checkpoint: 'checkpoint', wait: 'wait', expect: 'wait', until: 'wait', yours: 'yours', byeye: 'eye' }[c.op] || 'do';
+  return { text: text.replace(/“(\[[^\]“”]+\])”/g, '$1'), kind, risky: risk(c), value: value ?? null };
 }
 
 function say(c) {
@@ -109,15 +127,16 @@ function say(c) {
     case 'open': return `Open ${cut(place(c.target))}`;
     case 'focus': return `Go to the ${cut(c.target)} window`;
     case 'tab': return `${c.act === 'close' ? 'Close' : 'Go to'} the tab “${cut(c.name)}”`;
-    case 'press': return `Press “${cut(c.names[0])}”`;
+    case 'press': return `Press ${c.names.map((n) => `“${cut(n)}”`).join(' or ')}`;
     case 'set': return /^(?:on|off)$/.test(c.text) ? `Switch “${c.names[0]}” ${c.text}` : `Fill in “${c.names[0]}” with “${body}”${enter}`;
     case 'type': case 'write': case 'paste': return body ? `Type “${body}”${enter}` : 'Press Enter';
     case 'fill': return `Fill in the cells${c.at ? ` from ${c.at}` : ''}: ${cut(c.text.replace(/\t/g, ' | ').replace(/\n/g, ' / '))}`;
     case 'cell': return `Go to cell ${c.range}`;
     case 'file': return `Open the file “${cut(c.name)}”`;
     case 'key': return keyWords(c.combos);
-    case 'expect': case 'until': return `Wait until “${cut(c.names[0], 40)}” shows`;
-    case 'wait': return 'Wait a moment';
+    case 'expect': case 'until': return `Wait until ${c.names.map((n) => `“${cut(n, 60)}”`).join(' or ')} shows`;
+    case 'checkpoint': return `Check for ${c.names.map((n) => `“${cut(n, 60)}”`).join(' or ')}`;
+    case 'wait': return `Wait up to ${c.ms / 1000} s`;
     case 'if': return `If “${cut(c.names[0], 40)}” shows: ${lower(say(c.then))}`;
     case 'unless': return `If “${cut(c.names[0], 40)}” doesn’t show: ${lower(say(c.then))}`;
     case 'say': return `Say “${body}”`;
@@ -140,11 +159,21 @@ function withValue(line, text) {
     return `${m[1]}${escape(v)}${enter}`;
   }
   if (['type', 'write', 'paste'].includes(op)) return `${op} ${escape(v)}${enter}`;
-  if (op === 'press') return `press ${flat(v)}`;
+  if (byName.has(c.op)) return `${c.op} ${labels(v, c.op)}`;
+  if (c.op === 'key') return `key ${flat(v)}`;
+  if (op === 'tab' && c.act === 'close') return `tab close ${flat(v)}`;
   if (op === 'confirm') return `confirm ${flat(v)}`;
   if (op === 'yours') return `yours ${flat(v)}${c.names?.length ? ` | ${c.names.join(' | ')}` : ''}`;
   if (['open', 'focus', 'tab', 'file', 'say', 'cell'].includes(op)) return `${op} ${flat(v)}`;
   throw new Error('This step has nothing to change.');
 }
 
-module.exports = { check, fill, filledIn, valueOf, dateFor, explain, withValue, escape, flat, visible, opOf, gaps, dates, inWords, MOST, TYPES };
+/** Several names for one control, in the order to try them. Only explicit edits may add alternatives. */
+function labels(text, kind) {
+  const names = [...new Set(text.split('|').map(flat))];
+  if (names.includes('')) throw new Error('Give each alternative a name on both sides of the | mark.');
+  if (names.length > (kind === 'press' ? 8 : 5)) throw new Error('Too many alternatives. Try fewer names.');
+  return names.join(' | ');
+}
+
+module.exports = { check, fill, filledIn, valueOf, dateFor, explain, withValue, escape, flat, visible, opOf, gaps, dates, inWords, MOST, TYPES, labels };

@@ -1,0 +1,9 @@
+/* The animated tip never owns the transform that places the target. */
+.bob-pointer { position: absolute; width: 0; height: 0; pointer-events: none; }
+.bob-pointer svg { position: absolute; top: 0; left: 0; width: 36px; height: 36px; overflow: visible; transform-origin: 0 0; transform: scale(var(--magnify)); filter: drop-shadow(0 2px 3px #05041388); transition: transform 155ms var(--spring); }
+.bob-pointer.halo::before { content: ''; position: absolute; inset: -33px; border-radius: 50%; background: radial-gradient(closest-side, color-mix(in srgb, var(--bob) 34%, transparent), transparent); transform: scale(var(--magnify)); }
+:root:not([data-motion='less']) .bob-pointer.press svg { transform: scale(calc(var(--magnify) * 0.86)); transition-duration: 58ms; }
+#cursor { position: fixed; left: 0; top: 0; opacity: 0; z-index: 5; transition: opacity 150ms; }
+#cursor.on { opacity: 1; }
+#touchpoint { position: fixed; width: 44px; height: 44px; margin: -22px; border-radius: 50%; border: 2px solid var(--bob); box-shadow: 0 0 0 1px #13172999, inset 0 0 0 1px #fff; pointer-events: none; }
+#glow[hidden], #touchpoint[hidden] { display: none; }

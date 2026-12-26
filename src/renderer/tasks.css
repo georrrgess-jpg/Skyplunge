@@ -24,7 +24,7 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round
 .shown .panel { opacity: 1; visibility: visible; transform: none; transition: opacity var(--d-quick) ease-out, transform var(--d-scene) var(--out); }
 
 /* ------------------------------------------------------------------- head --- */
-.panel-head { position: relative; gap: 2px; padding: 18px 12px 12px 18px; touch-action: none; }
+.panel-head { position: relative; gap: 2px; padding: 18px 12px 12px 18px; touch-action: none; background: radial-gradient(ellipse 70% 115% at 12% 0, color-mix(in srgb, var(--bob) 12%, transparent), transparent); }
 .when-is { flex: 1; min-width: 0; }
 .panel-head h1 { font-size: var(--t-5); line-height: 1.08; font-weight: var(--w-3); letter-spacing: -0.024em; }
 .panel-head p { font-size: var(--t-2); line-height: 1.38; font-weight: var(--w); letter-spacing: 0; color: var(--dust); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -71,7 +71,13 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round
 .shown .group:nth-child(n + 4), .shown #past { animation-delay: 0.06s; }
 @keyframes come { from { opacity: 0; transform: translateY(8px); } }
 .label { display: flex; align-items: center; gap: 7px; min-height: 26px; padding: 0 6px 4px 8px; font-size: var(--t-1); font-weight: var(--w-2); color: var(--dust); }
-.label h2 { font-size: var(--t-1); font-weight: var(--w-2); }
+.label h2 { font-size: var(--t-2); font-weight: var(--w-2); }
+.label::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--edge); }
+[data-group='now'] .label::before { background: var(--bob); }
+[data-group='today'] .label::before { background: var(--c-web); }
+[data-group='done'] .label::before { background: var(--mint); }
+.card.next { background: linear-gradient(100deg, color-mix(in srgb, var(--bob) 9%, transparent), transparent); }
+.next .title { font-weight: var(--w-2); }
 .label i { flex: 1; font-style: normal; font-weight: var(--w); font-variant-numeric: tabular-nums; opacity: 0.85; }
 .group > ul { display: grid; gap: 1px; padding: 4px; border-radius: var(--r-3); background: var(--tile); box-shadow: var(--tile-light); }
 .group > ul > li { min-width: 0; }
@@ -92,23 +98,35 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round
 .mark .bell { display: none; }
 
 /* The circle fills from its middle, the tick is drawn, and a ring runs off. */
-.mark.round::before { content: ''; grid-area: 1 / 1; width: 20px; height: 20px; border-radius: 50%; box-shadow: inset 0 0 0 1.6px color-mix(in srgb, var(--dust) 62%, transparent); transition: box-shadow var(--d-quick); }
+.mark.round::before { content: ''; grid-area: 1 / 1; width: 20px; height: 20px; border-radius: 50%; box-shadow: inset 0 0 0 1.7px var(--edge); transition: box-shadow var(--d-quick); }
 .mark.round::after { content: ''; grid-area: 1 / 1; width: 20px; height: 20px; border-radius: 50%; background: var(--mint); scale: 0; transition: scale var(--d-scene) var(--spring); }
 .mark.round svg:first-child { grid-area: 1 / 1; z-index: 1; width: calc(16px * var(--sign)); height: calc(16px * var(--sign)); color: var(--ink-2); stroke-width: 2.8; stroke-dasharray: 18; stroke-dashoffset: 18; transition: stroke-dashoffset var(--d-move) 0.08s ease-out; }
 .near .mark.round:hover::before { box-shadow: inset 0 0 0 1.6px var(--mint), 0 0 0 4px color-mix(in srgb, var(--mint) 16%, transparent); }
-.near .card:not(.done, .ticked) .mark.round:hover svg:first-child { color: var(--mint); stroke-dashoffset: 0; transition-delay: 0s; }
+.near .card:not(.done) .mark.round:hover svg:first-child { color: var(--mint); stroke-dashoffset: 0; transition-delay: 0s; }
 .mark.round:active { scale: 0.92; }
-.ticked .mark.round::after { scale: 1; }
-.ticked .mark.round::before { animation: ripple 0.42s ease-out; }
-@keyframes ripple { from { box-shadow: 0 0 0 0 color-mix(in srgb, var(--mint) 60%, transparent); } to { box-shadow: 0 0 0 9px transparent; } }
-:is(.done, .ticked) .mark.round svg:first-child { stroke-dashoffset: 0; }
-:is(.ticked, .done) .title { color: var(--dust); text-decoration: line-through; } /* and none at all on the others: a clear one is drawn by the contrast themes of Windows */
+.mark.round:focus-visible { outline-offset: 1px; }
+.done .title { color: var(--dust); text-decoration: line-through; }
 /* What is done steps back. */
 .done .mark.round::before { box-shadow: none; }
 .done .mark.round::after { scale: 1; opacity: 0.2; }
-.done .mark.round svg:first-child { color: var(--mint); }
+.done .mark.round svg:first-child { color: var(--mint); stroke-dashoffset: 0; }
+.set-aside .mark.round::after { background: var(--dust); }
+.set-aside .mark.round svg:first-child { color: var(--dust); stroke-dasharray: none; }
+.set-aside .title { text-decoration: none; }
 
-.words { flex: 1; min-width: 0; padding: 0; text-align: left; border-radius: var(--r-1); cursor: text; transition: opacity var(--d-quick); }
+/* Only fresh, confirmed changes get the flourish. The row itself can
+   already be moving into Done, so motion is confined to its contents. */
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion='less']) {
+    .row[data-completed]::before { content: ''; position: absolute; inset: 0; border-radius: var(--r-2); pointer-events: none; transform-origin: left; background: linear-gradient(95deg, color-mix(in srgb, var(--mint) 15%, transparent), transparent); animation: task-light 720ms var(--out) both; }
+    .row[data-completed] .mark { animation: mark-arrives 430ms var(--out) both; }
+    .row[data-completed] .mark.round svg:first-child { animation: draw-check 230ms 90ms ease-out backwards; }
+    .today[data-completed]::after { content: ''; position: absolute; inset: 3px; border-radius: 50%; border: 1.5px solid var(--mint); animation: check-ripple 580ms 80ms var(--out) both; }
+    .today[data-completed] b, .today.full[data-completed] .tick { animation: mark-arrives 390ms var(--out) both; }
+  }
+}
+
+.words { flex: 1; min-width: 0; min-height: max(24px, var(--hit)); padding: 0; text-align: left; border-radius: var(--r-1); cursor: text; transition: opacity var(--d-quick); }
 .words:focus-visible { outline: none; }
 .card:has(.words:focus-visible) { outline: 2px solid var(--tint); outline-offset: 0; }
 .title { font-size: var(--t-3); font-weight: var(--w); line-height: 1.27; letter-spacing: -0.006em; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
@@ -170,7 +188,7 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round
 .near [data-group='now'] .card:not(.hero):hover { background: var(--sheet); }
 .card.hero { --lamp: var(--bob); --word: var(--tint); }
 .card:is(.ringing, .soon, .asking) { --lamp: var(--warn); --word: var(--amber); }
-[data-group='now'] .card.hero { background: var(--tile); box-shadow: var(--tile-light); }
+[data-group='now'] .card.hero { background: linear-gradient(120deg, color-mix(in srgb, var(--lamp) 11%, transparent), transparent 80%), var(--tile); box-shadow: var(--tile-light), inset 0 0 0 1px color-mix(in srgb, var(--lamp) 26%, transparent); }
 .hero .row > * { align-self: center; margin-top: 0; }
 .hero .row { display: grid; grid-template: 'mark over act' auto 'words words words' auto / auto 1fr auto; align-items: center; row-gap: 9px; padding: 14px 14px 14px 16px !important; }
 .hero .mark { grid-area: mark; width: 30px; height: 30px; margin-right: 11px; border-radius: 50%; color: var(--on-bob); background: var(--flow); }
@@ -325,7 +343,10 @@ footer { position: relative; flex: none; padding: 6px 12px 12px; }
 .told.bad { color: var(--amber); }
 
 /* Less motion, by Windows or by the setting (ease.js puts data-motion on for both) */
-:root[data-motion='less'] :is(.panel, .shown .panel) { transform: none; transition: opacity var(--d-quick) !important; }
+/* Giving every descendant even a tiny duration transitions inherited visibility
+   one generation at a time. The add field must be focusable as soon as we open. */
+:root[data-motion='less'] .panel { transform: none; }
+:root[data-motion='less'] :is(.panel, .panel *) { transition: none !important; }
 /* These tell the time, so they go on, in steps rather than gliding. */
 :root[data-motion='less'] .card.soon .bar i { animation-duration: var(--left) !important; animation-timing-function: steps(10) !important; }
 :root[data-motion='less'] .gone i { animation-duration: 5s !important; animation-timing-function: steps(5) !important; }
@@ -340,6 +361,6 @@ footer { position: relative; flex: none; padding: 6px 12px 12px; }
   .row :is(.words, .mark) { border: 0 !important; } /* the card has the frame */
   .card svg { stroke: currentColor !important; }
   .mark.round::before { border: 2px solid CanvasText; }
-  :is(.done, .ticked) .mark.round::before { border: 0; }
+  .done .mark.round::before { border: 0; }
   .extras { background: Canvas; }
 }

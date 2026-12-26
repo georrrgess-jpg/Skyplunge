@@ -48,7 +48,7 @@ class Gmail {
     }).sort((a, b) => b.date - a.date);
   }
 
-  async read({ id }) {
+  async read({ id }, inspectHtml) {
     const m = await call(this.pass, `${GMAIL}/messages/${id}?format=full`);
     const all = [];
     (function walk(p) {
@@ -56,9 +56,14 @@ class Gmail {
       all.push(p);
     })(m.payload || {});
     const words = all.filter((p) => /^text\//.test(p.mimeType) && !p.filename), plain = words.filter((p) => p.mimeType === 'text/plain');
+    // Gmail usually supplies both variants. Do not download extra attachments for a check.
+    if (inspectHtml && plain.length) for (const p of words.filter((p) => p.mimeType === 'text/html' && p.body?.data).slice(0, 3)) {
+      inspectHtml(mime.decode(Buffer.from(p.body.data.slice(0, 300000), 'base64url'), /charset="?([^";]+)/i.exec(heads(p)['content-type'])?.[1] || 'utf-8'));
+    }
     const body = await Promise.all((plain.length ? plain : words.filter((p) => p.mimeType === 'text/html')).slice(0, 6).map(async (p) => {
       const data = p.body?.data || (p.body?.attachmentId ? (await call(this.pass, `${GMAIL}/messages/${id}/attachments/${p.body.attachmentId}`)).data : '');
       const s = mime.decode(Buffer.from(data || '', 'base64url'), /charset="?([^";]+)/i.exec(heads(p)['content-type'])?.[1] || 'utf-8');
+      if (p.mimeType === 'text/html') inspectHtml?.(s);
       return p.mimeType === 'text/html' ? mime.fromHtml(s) : s;
     }));
     return { text: mime.tidy(body.join('\n')), files: all.map((p) => p.filename).filter(Boolean), references: heads(m.payload).references || '' };

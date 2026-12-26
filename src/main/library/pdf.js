@@ -56,6 +56,14 @@ function page(items, out) {
 }
 
 async function pdf(buf, out, { pause, see } = {}) {
+  // Copies from Paperwork can land inside an indexed folder. Before PDF.js
+  // reads the contents, omit text, metadata and any requests for OCR. The
+  // comment travels with the document even after a move or a rename.
+  const end = Buffer.from(buf.subarray(-128)).toString('latin1');
+  if (/(?:^|[\r\n])%BobPrivateForm\r?\nstartxref\s+\d+\s+%%EOF\s*$/.test(end)) {
+    out.privateForm = true;
+    return;
+  }
   const { getDocument, VerbosityLevel } = await load();
   const task = getDocument({ data: new Uint8Array(buf), verbosity: VerbosityLevel.ERRORS, disableFontFace: true, useSystemFonts: false, isOffscreenCanvasSupported: false, isImageDecoderSupported: false, useWasm: false, stopAtErrors: false });
   try {

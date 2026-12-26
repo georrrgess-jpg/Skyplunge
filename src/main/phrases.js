@@ -413,7 +413,7 @@ P.add(['(minimise|minimize|hide|put away) (everything|all|all [of] [(my|the|thes
 P.add(['(minimise|minimize|hide|put away) (everything|all|all [of] [(my|the)] windows|every window|everything else|all windows) (else|except|but|apart from|other than) [(for|this|that|it)] [(this|that|it)] [(one|window)]', '(minimise|minimize|hide) [(all|everything)] [of] [(the|my)] other windows', '(minimise|minimize|hide) everything else'], () => key('win+home', 'Minimized the other windows'));
 P.add(['(bring|get|put) (everything|all [of] [(my|the)] windows|my windows|the windows|them all) back [up]', '(restore|unhide|unminimise|unminimize|bring back|get back) (everything|all [of] [(my|the)] [open] windows|my windows|the windows|all)'], () => key('win+shift+m', 'Brought the windows back'));
 P.add(['(show|go to|see|view|back to) [me] [(the|my)] desktop'], () => key('win+d', 'Showing the desktop'));
-P.add(['(minimise|minimize) [(<win>|<it>|this one)]', '(hide|put away) <win>'], () => ({ kind: 'window', how: 'minimize', note: 'Minimized' }));
+P.add(['(minimise|minimize) [(<win>|<it>|this one)]', '(hide|put away|tuck away) <win>', '(put|tuck|send|move) <win> (away|[down] to [the] taskbar|out of [my] way)'], () => ({ kind: 'window', how: 'minimize', note: 'Minimized' }));
 P.add(['(maximise|maximize) [(<win>|<it>|this one)]', 'make (<win>|<it>) [(as big as (possible|it goes|you can)|full size|full sized|fill the [whole] screen|maximum size|maximised|maximized)]'], (_, c, t) => (/^make/i.test(t) && !/big|full|fill|maxim/i.test(t) ? null : { kind: 'window', how: 'maximize', note: 'Maximized' }));
 P.add(['(minimise|minimize|hide) {name}', '(maximise|maximize) {name}'], ({ name }, c, t) => {
   const x = !NOT_A_NAME.test(name) && windowOf(name, c), hide = !/^max/i.test(t);
@@ -425,7 +425,7 @@ const ON_IT = '[(on|in|at|off|of) [(my|the|this|that)] [(top|upper)] [(right|lef
 const out = (own, note = 'Closed it') => ({ kind: 'dismiss', own, late: true, closes: true, doing: 'Closing it', note });
 P.add([`(press|click|hit|tap|push|select|choose) [on] [the] close [(button|icon|x|sign)] ${ON_IT}`, `(press|click|hit|tap|push) [on] the (x|cross|ex) [(button|icon|sign)] ${ON_IT}`, `(press|click|hit|tap|push) [on] (x|cross) (button|icon) ${ON_IT}`, `click [on] x ${ON_IT}`], (_, c, t) => out(!/\b(?:page|pop ?up|dialog\w*|box|message|notification|banner)\b/i.test(t)));
 P.add('(close|dismiss|get rid of|clear) (the|this|that) [(little|small|annoying|stupid|open)] (popup|pop up|pop-up|dialog|dialogue|dialog box|dialogue box|message box|message|notification|banner|alert|prompt|warning|error|error message|ad|overlay) [(box|window|message)] [(please|now|for me)]', () => out(false));
-P.add('(close|shut) [(the|this|that|my)] [(current|active|whole)] [(app|program|application)] window [[that] (i am|i\'m|we\'re) (in|on|using)]', () => key('alt+f4', 'Closed the window', { late: true, closes: true }));
+P.add('(close|shut|close out of|x out of|exit out of) [(the|this|that|my)] [(current|active|whole)] [(app|program|application)] window [[that] (i am|i\'m|we\'re) (in|on|using)]', () => key('alt+f4', 'Closed the window', { late: true, closes: true }));
 P.add(['(switch|swap|change|flip|toggle) windows', '(<goto>|previous|last|show me) [the] (last|previous|other) (window|app|program|programme)', '(previous|last|other) window', 'switch window'], () => key('alt+tab', 'Switched windows'));
 P.add(['<show> all [of] [(my|the)] [open] windows', '[(open|show)] [me] [the] task view', '<show> everything [(that\'s|that is)] open'], () => key('win+tab', 'Showing your windows'));
 P.add('[(make|create|add|open)] [(a|another)] new [virtual] desktop', () => key('win+ctrl+d', 'Made a new desktop'));
@@ -529,7 +529,7 @@ P.add('[(get|give|show) me] directions from {q} to {p}', ({ q, p }) => ([q, p].s
 /** "...in my contacts", "...in Slack": to be looked for in there, not on the web. */
 const somewhere = (q, c) => {
   const at = /\b(?:in|on|from|inside) (?!.*\b(?:in|on|from|inside) )(.{2,30})$/i.exec(q);
-  return !!at && (/^(?:this|that|my|our|the|here)\b/i.test(at[1]) || !!c.findApp(bare(at[1])) || !!c.findWindow(bare(at[1])));
+  return !!at && (/^(?:this|that|my|our|the|here)\b/i.test(at[1]) || !!siteFor(at[1]) || !!keyFor(at[1]) || !!c.findApp(bare(at[1])) || !!c.findWindow(bare(at[1])));
 };
 // "Look up the total in this spreadsheet" is about what is on screen, "Google is down" about Google.
 const lookUp = ({ q }, c, t) => {
@@ -539,6 +539,12 @@ const lookUp = ({ q }, c, t) => {
   if (/^look up\b/i.test(t) && /^(?:from|at|to|in|here|there|and|for (?:a|one) (?:second|moment|minute)|when|now)\b/i.test(q)) return null;
   if (/^look up\b/i.test(t) && somewhere(q, c)) return null;
   if (OWN.test(q) && !/^(?:where|when|if)\b/i.test(q)) return null;
+  // A quick "look up…" or "search up…" can still belong to the page just
+  // opened. An explicitly named site or web search has already had its turn.
+  if (/^(?:look|search) up /i.test(t) && !/ (?:online|on the (?:internet|web))$/i.test(t)) {
+    const at = c.at?.();
+    if (at && !at.old && !somewhere(q, c)) return lookFor(q, at.where, at.about);
+  }
   return lookFor(q);
 };
 P.add(['google [for] {q}', '(search|look on|check) (google|the web|online|the internet|the net) for {q}', 'look up {q} (online|on the internet|on the web)', 'look up {q}', '(do|run) (a|another) (google|web|internet) search (for|on) {q}', 'search up {q}', 'search [for] {q} (online|on the internet|on the web)'], lookUp);

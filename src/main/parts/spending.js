@@ -40,9 +40,10 @@ function spending({ talk, agent, parts = {} }) {
     const most = always || usd >= 0.05 ? list.filter((x) => WENT[x.kind]).slice(0, 2).map((x) => `${money(x.usd)} for ${WENT[x.kind]}`).join(' and ') : '';
     return `${when} it’s ${money(usd)}${most ? `: ${most}${list.length > 2 ? ', and the rest for smaller things' : ''}` : ''}.`;
   };
-  let last, all, free, later, mine, answers, about;
+  let last, all, free, later, mine, answers, about, question;
   const reset = () => {
     last = null;
+    question = null;
     about = '';
     all = free = 0;
     later = []; // the bills of pictures and research, which are settled only when those are done
@@ -91,10 +92,13 @@ function spending({ talk, agent, parts = {} }) {
   };
   const tell = (what) => ({ care: 'soon', run: async () => ({ answer: (mine = what()) }) });
   /** The model decides what they mean, and knows this in case it is Bob himself. */
-  const passOn = () => {
+  // A running job can start another step while the question is still being routed.
+  // Keep the figures with that question. Fresh conversations have them in history.
+  agent.lore?.push(({ texts, fresh }) => !fresh && question && question.request === talk.request && texts.includes(question.text) ? question.known : '');
+  const passOn = (text) => {
     const known = `If they ask what Bob himself cost: ${aboutLast()}`;
     agent.remember('note', known);
-    if (agent.previousId || agent.running) agent.note(known); // a first reply that is on its way may still come in
+    question = { text, known, request: talk.request };
     return null;
   };
   const forFree = () => free + later.filter((b) => !b.going && !b.usd).length;
@@ -112,7 +116,7 @@ function spending({ talk, agent, parts = {} }) {
       // When Bob had just asked something himself, the model has to go on from there.
       if (all && !wasAsked) return tell(aboutAll);
       if (that && !wasAsked && (running || fresh()) && !PRICES.test(`${running ? agent.wish : ''} ${about}`)) return tell(aboutLast);
-      return { care: 'soon', run: async () => passOn() };
+      return { care: 'soon', run: async () => passOn(text) };
     },
   });
   return { last: () => last };

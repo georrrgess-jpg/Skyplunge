@@ -23,6 +23,7 @@ module.exports = (ctx) => {
     windows: () => look()?.windows() || [], shown: async (w) => (await look()?.shown(w)) || '', explorer: ctx.toolkit?.explorer || explorer,
   });
   const toolkit = new Toolkit({
+    get review() { return ctx.parts.review; },
     found, bench, darkroom, get where() { return inside().where; }, throughWindows: ctx.toolkit?.throughWindows || throughWindows, letters: ctx.toolkit?.letters || asPdf,
     disk: (journal) => new (require('../undo/disk').Disk)({ where: Object.assign(Object.create(inside().where), { last: null }), ...journal }),
     words: (file) => ctx.parts.ocr.skill.document(file),
@@ -52,13 +53,14 @@ module.exports = (ctx) => {
       wish.files = list.map((f) => f.file);
     }
     const got = await toolkit.do(wish, { signal, ask, check, log: journal, say });
-    return got && { known: got.known || got.said, files: got.files, card: skill.told(got).card, show: got.show };
+    return got && { known: got.known || got.said, files: got.files, card: skill.told(got).card, show: got.show, reused: got.reused };
   };
   require('../packs/toolkit').tools = async (wish, said, { signal, ask, check }) => {
     const now = inside(), journal = { note: (s) => now.journal.step(now.current(), s), mark: (s, m) => now.journal.mark(now.current(), s, m) };
     const got = await work(wish, said, { signal, ask, check, journal, say: (more) => agent.running && agent.emit('state', 'acting', more) });
     if (got?.files.length) {
-      talk.emit('made', { file: got.show || got.files[0], card: got.card });
+      const made = got.files.find((f) => !got.reused?.includes(f));
+      if (made) talk.emit('made', { file: got.show || made, card: got.card });
       const rows = [...(card?.rows || []), ...(got.card?.rows || [])];
       card = { type: 'files', rows: rows.slice(0, 5), more: (card?.more || 0) + (got.card?.more || 0) + Math.max(0, rows.length - 5) };
     }

@@ -3,6 +3,7 @@
 // sheet; each part can be told simpler or deeper, and be explained back to him. How they are written, checked, kept and printed
 // is in ../study-guides; here they get their voice and their page.
 const fs = require('fs/promises');
+const { saveExport, shareExports } = require('../save-once');
 const os = require('os');
 const path = require('path');
 const { Guides, level, grasp, minutes } = require('../study-guides/store');
@@ -275,9 +276,12 @@ module.exports = (ctx) => {
 
   // --- on paper --------------------------------------------------------------------------------------
   const dressed = (g) => paper.dress(g, { subject, figure: draw }, a4(app));
+  const rendering = shareExports();
   async function toPdf(guide, kind) {
-    const bytes = await print(dressed(guide), kind), { save, show } = require('../crew/save');
-    const where = await save({ title: kind === 'sheet' ? `${guide.title}, cheat sheet` : `${guide.title}, study guide`, text: ' ', print: async () => bytes }, { dir: path.join(app.getPath('documents'), 'Bob'), as: 'pdf' });
+    const page = dressed(guide), { save, show } = require('../crew/save');
+    const title = kind === 'sheet' ? `${guide.title}, cheat sheet` : `${guide.title}, study guide`;
+    const bytes = await rendering(JSON.stringify([page, kind]), () => print(page, kind));
+    const where = await saveExport(path.join(app.getPath('documents'), 'Bob'), (dir) => save({ title, text: ' ', print: async () => bytes }, { dir, as: 'pdf' }));
     await show(where, ctx.files?.open || ctx.shell.openPath);
     return `“${path.basename(where)}” is in Documents, in the folder Bob.`;
   }

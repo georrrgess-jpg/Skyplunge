@@ -560,8 +560,29 @@ function music(ctx) {
   } };
 }
 
-export const KINDS = { list, timer, stopwatch, focus, countdown, note, counter, habits, clock: clocks, pick, day, score, music, progress, table, cards, weather, clips, convert, pc, month };
-export const SIGN = { list: 'tasks', timer: 'clock', stopwatch: 'clock', focus: 'eye', countdown: 'calendar', note: 'page', counter: 'chart', habits: 'check', clock: 'globe', pick: 'spark', day: 'sun', score: 'chart', music: 'sound', progress: 'gauge', table: 'table', cards: 'stack', weather: 'sun', clips: 'copy', convert: 'swap', pc: 'chip', month: 'calendar' };
+function quick(ctx) {
+  const launch = (tool) => ctx.act('launch', { tool });
+  const grid = h('div', { class: 'w-shortcuts', role: 'group', 'aria-label': 'Pinned tools' });
+  const edit = h('button', { type: 'button', class: 'w-customize', 'aria-label': 'Customize desktop tools', onclick: () => launch('quick') }, icon('settings'), 'Customize');
+  const el = h('div', { class: 'w-quick' }, grid, edit);
+  let previous;
+  return { el, set({ data }) {
+    // Preserve keyboard focus when a timer ticks or an unrelated card changes.
+    const key = data.shortcuts.map(([id]) => id).join(',');
+    if (previous === key) return;
+    previous = key;
+    const focus = grid.contains(document.activeElement) && document.activeElement.dataset.tool;
+    const buttons = data.shortcuts.map(([id, title, phrase]) => h('button', {
+      type: 'button', class: 'w-shortcut', 'data-tool': id,
+      title: phrase ? 'Say “' + phrase + '”' : title, onclick: () => launch(id),
+    }, icon(id === 'play' ? 'desktopPlay' : id), h('span', {}, title)));
+    grid.replaceChildren(...buttons);
+    if (focus) (buttons.find((b) => b.dataset.tool === focus) || edit).focus({ preventScroll: true });
+  } };
+}
+
+export const KINDS = { list, timer, stopwatch, focus, countdown, note, counter, habits, clock: clocks, pick, day, score, music, progress, table, cards, weather, clips, convert, pc, month, quick };
+export const SIGN = { list: 'tasks', timer: 'clock', stopwatch: 'clock', focus: 'eye', countdown: 'calendar', note: 'page', counter: 'chart', habits: 'check', clock: 'globe', pick: 'spark', day: 'sun', score: 'chart', music: 'sound', progress: 'gauge', table: 'table', cards: 'stack', weather: 'sun', clips: 'copy', convert: 'swap', pc: 'chip', month: 'calendar', quick: 'quick' };
 
 /** Dresses a card in a look: { colour, font, size, paper }. */
 export function dress(el, look, night = true) {

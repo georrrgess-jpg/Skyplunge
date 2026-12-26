@@ -53,7 +53,7 @@ protocol.registerSchemesAsPrivileged([{ scheme: 'bob', privileges: { standard: t
 let settings, input, reach, eyes, apps, uia, socket, agent, talk, tray, speaker;
 let island, overlay, capture;
 let islandRect = null, hovering = false, felt = false /* it takes the mouse */, typing = false, voice = true, alone = false;
-let previousFocus = null, quitting = false;
+let previousFocus = null, typingInGame = false, typingInMatch = false, quitting = false;
 let parts = {}, home;
 const settingsHeard = [], quitHeard = [];
 
@@ -236,14 +236,19 @@ function setTyping(on, { refocus = true } = {}) {
   typing = on;
   alone = false; // somebody is here, so what they type is answered as quietly as ever
   if (on) {
-    previousFocus = input.foreground();
+    previousFocus = input.raw?.foreground?.() || input.foreground();
+    typingInGame = !!parts.sidekick?.isGame();
+    typingInMatch = typingInGame && parts.sidekick.competitive();
     talk.comes();
     offerIdeas();
+    parts.translation?.composer?.(true, island);
     island.setFocusable(true);
     input.focusOwn(island);
   } else {
     letGo(input, island, refocus ? previousFocus : null);
+    parts.translation?.composer?.(false, island);
     previousFocus = null;
+    typingInGame = typingInMatch = false;
   }
   island.setAlwaysOnTop(true, 'screen-saver', 2); // changing focusability can drop this
   sendMode();
@@ -319,7 +324,7 @@ function toOverlay(p) {
 const TROUBLE = new Set(['network', 'auth', 'quota', 'rate', 'busy', 'model_not_found']);
 
 function wire() {
-  const aloud = (text, how) => talk.live?.says(text, how) || speaker.say(text, how); // see parts/talk.js
+  const aloud = (text, how) => !speaker.muted?.() && (talk.live?.says(text, how) || speaker.say(text, how)); // see parts/talk.js
   talk.on('state', (s) => {
     send(island, 'state', s);
     send(overlay, 'working', ['acting', 'thinking', 'yielding'].includes(s.state));
@@ -327,8 +332,7 @@ function wire() {
     tellTray();
   });
   for (const ch of ['plan', 'jobs', 'approval']) talk.on(ch, (v) => (ch in doing && (doing[ch] = v), tellTray()));
-  for (const ch of ['hearing', 'transcript', 'approval', 'cost', 'plan', 'jobs', 'asked']) talk.on(ch, (v) => send(island, ch, v));
-  agent.on('spent', (s) => send(island, 'spent', s));
+  for (const ch of ['hearing', 'transcript', 'approval', 'plan', 'jobs', 'asked']) talk.on(ch, (v) => send(island, ch, v));
   talk.on('caption', (c) => {
     send(island, 'caption', c);
     const line = c.voice ?? (['done', 'ask', 'say'].includes(c.kind) ? c.text : '');
@@ -386,7 +390,10 @@ function wire() {
   onIsland('stop', () => talk.stopEverything());
   onIsland('settings', openSettings);
   onIsland('tasks', () => parts.tasks?.toggle?.());
-  onIsland('home', (page) => home.open(typeof page === 'string' ? page : ''));
+  onIsland('home', (page) => {
+    if (parts.quick && ['quick','paper','dinner','finish'].includes(page)) return parts.quick.show(page);
+    home.open(typeof page === 'string' ? page : '');
+  });
   onIsland('dropjob', (id) => talk.dropJob?.(id));
   onIsland('answer', ({ id, yes }) => agent.answer(yes === true, '', Number(id)));
   onIsland('speaking', (kind) => {
@@ -397,9 +404,13 @@ function wire() {
   onIsland('keys', () => setTyping(!typing));
   onIsland('submit', (text) => {
     // Give the keyboard back to the user's app before Bob starts using it.
-    if (previousFocus) input.focusWindow(previousFocus);
+    if (previousFocus) input.focusWindow(previousFocus, { keys: false });
     setTyping(false);
-    talk.submit(String(text).slice(0, 4000));
+    // Action chips, the palette and previous answers have no authority to take
+    // a game picture or bring Bob onto the desktop. Only the composer sets this.
+    const typed = text?.direct === 'typed' && typeof text.text === 'string';
+    const words = typed ? text.text : typeof text === 'string' ? text : '';
+    if (words.trim()) talk.submit(words.slice(0, 4000), typed ? { direct: 'typed' } : {});
   });
 
   ipcMain.on('capture:ready', from(() => capture, () => talk.active && updateMic())); // it was wanted before the page was there, or the page is there again
@@ -540,11 +551,9 @@ app.on('will-quit', () => {
 app.whenReady().then(async () => {
   app.setAppUserModelId('com.skyplunge.bob');
   serveFiles();
-  // Microphone for Bob's own pages; the screen only for the hidden capture page.
-  const allowed = (wc, permission) =>
-    !!wc && /^bob:\/\/(?:app|window)\//.test(wc.getURL()) && (permission === 'media' || (permission === 'display-capture' && wc === capture?.webContents));
-  electronSession.defaultSession.setPermissionRequestHandler((wc, permission, done) => done(allowed(wc, permission)));
-  electronSession.defaultSession.setPermissionCheckHandler((wc, permission) => allowed(wc, permission));
+  require('./camera/access').mediaAccess(electronSession.defaultSession, {
+    capture: () => capture, home: () => home?.window(), camera: () => parts.camera,
+  });
 
   settings = new Settings();
   applyLook();
@@ -627,9 +636,24 @@ app.whenReady().then(async () => {
     onSettings: (fn) => settingsHeard.push(fn),
     onQuit: (fn) => quitHeard.push(fn),
   });
+  // Guard the real foreground as well as the window Bob is working in. Never
+  // keep a desktop feed open for a game or read unrelated replies over a match.
+  if (isWin && parts.sidekick) {
+    input.protectedGame = (id) => !!id && parts.sidekick.isGame({ id, exe: input.raw.exeOfWindow(id), title: input.raw.titleOf(id) });
+    eyes.blocked = () => typingInGame || parts.sidekick.isGame();
+    eyes.covered = require('./game-display').gameDisplay(input.raw, (w) => parts.sidekick.isGame(w));
+    speaker.muted = () => typingInMatch || (parts.sidekick.isGame() && parts.sidekick.competitive());
+  }
+  let nextFocusCheck = 0;
   // Less often while he rests and the pointer is far from his bar, as this is all that goes on then.
   const track = () => {
     trackPointer();
+    if (eyes.blocked && Date.now() >= nextFocusCheck) {
+      nextFocusCheck = Date.now() + 250;
+      if ((eyes.live != null || eyes.opening) && eyes.restricted()) void eyes.release();
+      if ((talk.live?.line || talk.live?.ringing) && eyes.blocked()) talk.live.hangUp();
+      if ((speaker.talking() || speaker.current || speaker.queue.length) && speaker.muted()) speaker.stop();
+    }
     setTimeout(track, talk.active || hovering || nearBar() ? 50 : 200);
   };
   track();

@@ -437,4 +437,32 @@ class Routines {
   }
 }
 
-module.exports = { Trail, Routines, keepable, saidIn, keyOf, likeness, endWords, placeOf, pointsBack, saysWhat, harmless, SPELLED, CHECKS };
+// A demonstrated transformation stays in memory, separate from saved voice
+// routines. Each successful step hands back its inverse. A failed inverse
+// stays on the stack, so Undo can be retried without replaying any step.
+async function runPattern(steps, apply, check = () => {}) {
+  const back = [], odd = steps.filter((x) => !x.after).map((x) => x.i);
+  let stopped, reason;
+  for (const step of steps) {
+    if (!step.after) { stopped = step.i; reason = 'No matching result'; break; }
+    try {
+      check();
+      back.push(await apply(step));
+    } catch (e) {
+      stopped = step.i;
+      reason = e.code === 'EEXIST' ? 'That name is already taken' : 'The row, folder or file changed or is unavailable';
+      if (!odd.includes(step.i)) odd.unshift(step.i);
+      break;
+    }
+  }
+  return {
+    get count() { return back.length; }, stopped, odd, reason,
+    async undo() {
+      while (back.length) {
+        await back.at(-1)();
+        back.pop();
+      }
+    },
+  };
+}
+module.exports = { Trail, Routines, keepable, saidIn, keyOf, likeness, endWords, placeOf, pointsBack, saysWhat, harmless, SPELLED, CHECKS, runPattern };

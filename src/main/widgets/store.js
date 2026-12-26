@@ -31,7 +31,7 @@ const { read, writeSync } = require('../safe-file');
 const { dayKey } = require('../tasks/when');
 const look = require('./look');
 
-const KINDS = ['list', 'timer', 'stopwatch', 'focus', 'countdown', 'note', 'counter', 'habits', 'clock', 'pick', 'day', 'score', 'music', 'progress', 'table', 'cards', 'weather', 'clips', 'convert', 'pc', 'month'];
+const KINDS = ['list', 'timer', 'stopwatch', 'focus', 'countdown', 'note', 'counter', 'habits', 'clock', 'pick', 'day', 'score', 'music', 'progress', 'table', 'cards', 'weather', 'clips', 'convert', 'pc', 'month', 'quick'];
 const LIVE = new Set(['timer', 'pick', 'score', 'music', 'weather']); // nothing of these is kept
 const passing = (w) => LIVE.has(w.kind) && !w.data?.stay;
 const MOST = 60, ITEMS = 200, SAVE_MS = 400, DAYS = 60;
@@ -43,10 +43,11 @@ let count = 0;
 const newId = (letter) => `${letter}${Date.now().toString(36)}${(count++ % 1296).toString(36).padStart(2, '0')}${Math.random().toString(36).slice(2, 5)}`;
 const isDay = (s) => /^\d{4}-\d\d-\d\d$/.test(s);
 
-const NAMES = { list: 'Checklist', stopwatch: 'Stopwatch', focus: 'Focus', countdown: 'Countdown', note: 'Note', counter: 'Counter', habits: 'Habits', clock: 'Clock', pick: 'Decider', day: 'Today', timer: 'Timer', score: 'Score', music: 'Now playing', progress: 'Progress', table: 'Table', cards: 'Flashcards', weather: 'Weather', clips: 'Copied', convert: 'Converter', pc: 'This PC', month: 'Calendar' };
+const NAMES = { list: 'Checklist', stopwatch: 'Stopwatch', focus: 'Focus', countdown: 'Countdown', note: 'Note', counter: 'Counter', habits: 'Habits', clock: 'Clock', pick: 'Decider', day: 'Today', timer: 'Timer', score: 'Score', music: 'Now playing', progress: 'Progress', table: 'Table', cards: 'Flashcards', weather: 'Weather', clips: 'Copied', convert: 'Converter', pc: 'This PC', month: 'Calendar', quick: 'Desktop tools' };
 
 /** What a kind keeps, made sound. */
 const DATA = {
+  quick: (d) => ({ pins: require('../daily/desktop').preferences(d).pins }),
   list: (d) => ({
     items: some(d.items, ITEMS).map((i) => (typeof i === 'string' ? { text: i } : i || {})).map((i) => ({ id: /^i\w{4,20}$/.test(i.id) ? i.id : newId('i'), text: line(i.text, 200), done: num(i.done === true ? Date.now() : i.done, 0, 1e14) })).filter((i) => i.text),
     daily: !!d.daily, day: isDay(d.day) ? d.day : '', made: isDay(d.made) ? d.made : '',
@@ -102,7 +103,7 @@ function sound(w) {
   if (w.kind === 'countdown' && !data.at) return null;
   return {
     id: /^w\w{4,24}$/.test(w.id) ? w.id : newId('w'), kind: w.kind, title: line(w.title, 80) || NAMES[w.kind], look: look.sound(w.look), place: placed(w.place), away: elsewhere(w.away), fit: fitted(w.fit),
-    folded: !!w.folded, open: w.open !== false, tucked: w.open === false && !!w.tucked, used: num(w.used, 0, 1e14, 0) || Date.now(), key: line(w.key, 60), foreign: !!w.foreign, data,
+    folded: !!w.folded, open: w.open !== false, tucked: w.open === false && !!w.tucked, used: num(w.used, 0, 1e14, 0) || Date.now(), key: w.kind === 'quick' ? 'desktop-tools' : line(w.key, 60), foreign: !!w.foreign, data,
   };
 }
 
@@ -114,7 +115,8 @@ class Store extends EventEmitter {
     const kept = read(file, { copy: true });
     if (kept) {
       this.base = look.sound(kept.base);
-      this.items = some(kept.items, MOST).map(sound).filter((w) => w && !passing(w));
+      this.items = some(kept.items, MOST).map(sound).filter((w) => w && !passing(w))
+        .filter((w, i, all) => w.kind !== 'quick' || i === all.findIndex((x) => x.kind === 'quick'));
     }
     this.fresh();
   }
@@ -147,6 +149,11 @@ class Store extends EventEmitter {
   }
 
   add({ kind, title, data, look: own = {}, place = null, key = '', foreign = false }) {
+    if (kind === 'quick') {
+      const existing = this.of(kind)[0];
+      if (existing) return this.edit(existing.id, { open: true, folded: false, data });
+      if (this.items.length >= MOST && this.items.every((w) => w.open)) return null;
+    }
     const w = sound({ kind, title, data, look: look.change(this.base, own), place, key, foreign, used: this.now() });
     if (!w) return null;
     if (['list', 'counter'].includes(kind)) w.data.day ||= dayKey(new Date(this.now()));
@@ -198,7 +205,7 @@ class Store extends EventEmitter {
     const at = id ? this.gone.findLastIndex((g) => g.items.some((w) => w.id === id)) : this.gone.length - 1;
     const [last] = at < 0 ? [] : this.gone.splice(at, 1);
     if (!last) return [];
-    const back = last.items.filter((w) => !this.get(w.id));
+    const back = last.items.filter((w) => !this.get(w.id) && (w.kind !== 'quick' || !this.of('quick').length));
     back.forEach((w) => (w.open = true));
     this.items.push(...back);
     this.changed();

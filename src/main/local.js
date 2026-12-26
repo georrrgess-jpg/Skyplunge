@@ -9,10 +9,10 @@ const { keyFor } = require('./browsers');
 const { spokenStyle } = require('./ink');
 const { straight, tidy, loose, repaired, takenBack, secondThought, amended, count, Phrases } = require('./language');
 const {
-  P, SITES, SEARCHES, FRESH, bare, siteFor, titled, openStep, searchStep, installed, openable, opener, openAll, windowOf, focusOn, front, program, key, snap, turn, shine, scroll, size, NOT_A_NAME, INSIDE, GENERIC, OWN, place, lookFor, somewhere,
+  P, SEARCHES, FRESH, bare, siteFor, titled, openStep, searchStep, installed, openable, opener, openAll, windowOf, focusOn, front, program, key, snap, turn, shine, scroll, size, NOT_A_NAME, INSIDE, GENERIC, OWN, place, lookFor, somewhere,
 } = require('./phrases');
-const { pageTitle } = require('./guides');
-const { ofSite, fits, isBrowser } = require('./apps');
+const { fits, isBrowser } = require('./apps');
+const { siteName, siteOf, onSite, stillThere } = require('./talk/search');
 
 /** What is left when nobody is being polite; '' when nothing was asked at all ("um, Bob?"). */
 const clean = (text) => tidy(text) || straight(text).replace(/\b(?:um+|uh+|erm?|hmm+|hey|hi|hello|bob|please)\b|[^\p{L}\p{N}' ]/giu, ' ').trim();
@@ -80,7 +80,6 @@ const tabCould = (name, c) => {
   const names = c.tabs?.() || [];
   return !names.length || (c.windows?.() || []).filter(isBrowser).length > 1 || names.some((n) => fits(n, name, true)); // only the tabs of the browser in front are known
 };
-const siteName = (url) => Object.keys(SITES).find((k) => SITES[k] === url);
 
 P.add(['<close> {name}', 'close (out of|down) {name}', '(shut|close) {name} (down|off)', "(i'm|i am) (done|finished) with {name} (close it|you can close it)"], ({ name: raw }, c, t) => {
   if (NOT_A_NAME.test(raw.replace(/^of /i, ''))) return null;
@@ -92,11 +91,15 @@ P.add(['<close> {name}', 'close (out of|down) {name}', '(shut|close) {name} (dow
 });
 
 // "Open YouTube and search for lofi beats", or right after it opened: there.
-P.add('(search|look) [up] [for] {q} [(there|on there|in there|on it|in it)]', ({ q }, c, t) => {
+P.add(['(search|look) (there|on there|in there|on it|in it) for {q}', '(search|look) [up] [for] {q} [(there|on there|in there|on it|in it)]'], ({ q }, c, t) => {
   const at = c.at?.();
   // "Look for a parking spot" is said to people as well, and "look up" has had its turn: "look up, he's here".
-  if (!at || /^look up\b/i.test(t) || (at.old && /^look/i.test(t)) || !/\b(?:for|up)\b/i.test(t) || OWN.test(q) || NOT_A_NAME.test(q.split(' ')[0]) || /\b(?:and|then)\b/i.test(q) || somewhere(q, c)) return null;
-  return at.where ? lookFor(q, at.where, at.browser && { browser: at.browser }) : null;
+  if (!at || /^look up\b/i.test(t) || (at.old && /^look/i.test(t)) || OWN.test(q) || NOT_A_NAME.test(q.split(' ')[0]) || /\b(?:and|then)\b/i.test(q) || somewhere(q, c)) return null;
+  // "Search NFL highlights" also works right away. "Search Chrome for …" or
+  // "search my files for …" names somewhere else, even when we can't do it.
+  if (!/^(?:search|look)(?: up| (?:in |on )?(?:there|it))? for /i.test(t) &&
+      (at.old || !/^search /i.test(t) || /\b(?:for|emails?|messages?|documents?|files?|contacts?|folder|computer|pc)\b/i.test(q))) return null;
+  return lookFor(q, at.where, at.about);
 });
 
 
@@ -172,19 +175,15 @@ function context(env, before = []) {
   // The site a bare "search for shoes" is about: the one just named, or the one just opened if it is still in front.
   c.at = () => {
     const s = c.before?.at(-1);
-    if (s?.kind === 'open' && s.app && keyFor(s.app.name)) return { where: 'google', browser: keyFor(s.app.name) };
-    const here = s || env.last?.()?.steps.at(-1), url = here?.orOpen || (here?.kind === 'open' && here.target);
-    const name = url && (here.where || siteName(url));
-    if (!name || !Object.hasOwn(SEARCHES, name)) return null;
-    return s || onPage(name, env) ? { where: name, browser: here.browser, old: !s && !recent(c) } : null;
+    if (s?.kind === 'open' && s.app && keyFor(s.app.name)) return { where: 'google', about: { browser: keyFor(s.app.name) } };
+    const last = !s && env.last?.(), here = s || last?.steps.at(-1), where = siteOf(here);
+    if (!where || (!s && !(last.page ? stillThere(last, front(env)) : onSite(front(env), where)))) return null;
+    const browser = here.browser || last?.page?.browser;
+    return { where, old: !s && !recent(c), about: { ...(browser && { browser }), ...(!s && { followSearch: true }) } };
   };
   c.before = before;
   return c;
 }
-const onPage = (site, env) => {
-  const w = front(env);
-  return !!w && (ofSite(pageTitle(w.title), site.replace(/^google (?=maps|drive)/, 'google ')) || pageTitle(w.title).toLowerCase().includes(site));
-};
 
 // --- "again", "it", "the same in Edge" ------------------------------------------------
 // Only right after something Bob did by himself, and only when it is plain what was meant.
@@ -256,7 +255,7 @@ function lastThing(c) {
     return w ? { w, name: s.name || w.title } : null;
   }
   const site = s.orOpen ? s.name : s.kind === 'open' && /^https?:/.test(s.target) && (s.where || siteName(s.target));
-  return site && onPage(site, c) ? { page: true, w: front(c), name: site } : null;
+  return site && onSite(front(c), site) ? { page: true, w: front(c), name: site } : null;
 }
 R.add(['(close|shut|quit|kill) (it|that|this) [(down|again|now)]'], (_, c) => {
   const x = lastThing(c);
@@ -451,6 +450,10 @@ function merged(steps) {
   const out = steps.map((s, k) => {
     const before = steps[k - 1];
     if (!site(s) || !before) return s;
+    if (s.query && !s.browser && siteOf(before) === s.where) {
+      const key = before.browser || (steps[k - 2] && browser(steps[k - 2]));
+      if (key) return { ...s, browser: key };
+    }
     // Its own page, not a tab that may be open in another browser.
     if (browser(before)) return { ...(s.orOpen ? openStep(s.title, { target: s.orOpen }) : s), browser: s.browser || browser(before) };
     return s.orOpen && before.combo === 'ctrl+t' ? openStep(s.title, { target: s.orOpen }) : s;
@@ -479,6 +482,7 @@ function hintFor(t, c, steps) {
  * certain, because the user has moved on to the next one.
  */
 function planEarly(partial, env) {
+  if (!/[,;.!?]|\b(?:and|then|after that)\b/i.test(partial)) return [];
   const t = straight(partial), c = context(env);
   const parts = t.split(SPLIT).filter((p) => tidy(p));
   const steps = [];
@@ -507,7 +511,8 @@ function planEarly(partial, env) {
 
 // The first sentences take a hundred times as long as those that follow, because every phrase has
 // to be made ready once. Bob does that as he wakes up, a few at a time so that nothing on screen stutters.
-const REHEARSAL = ['Um', 'Open Chrome', 'Switch to Slack', 'Turn it up', 'Open Word, no, Excel and go back', 'Put Word on the left, please', 'What is it about', 'Set the volume to forty', 'What is a hundred and twenty divided by four', 'What time is it in Tokyo', 'How many ounces in a pound'];
+const FIRST = ['Open Chrome', 'Switch to Slack', 'Turn it up', 'Close the active tab', 'Look up train times', 'Search YouTube for highlights'];
+const REHEARSAL = ['Um', 'Open Word, no, Excel and go back', 'Put Word on the left, please', 'What is it about', 'Set the volume to forty', 'What is a hundred and twenty divided by four', 'What time is it in Tokyo', 'How many ounces in a pound'];
 // What goes to the parts of Bob: to draw, to show, to remind, to look something up. Only asked who takes it.
 const WISHES = ['Draw a cat', 'Make a flowchart of making tea', 'Make a bar chart: rent 900, food 400', 'Show me a hologram of the heart', 'Explain how a heat pump works', 'Set a timer for five minutes', 'Remind me to call Sam at 3 tomorrow', 'Make this friendlier', 'What is on my calendar on Friday', 'Do my homework'];
 let rehearsed = false;
@@ -515,15 +520,26 @@ let rehearsed = false;
 function rehearse(env, others = [], takers = []) {
   if (rehearsed) return;
   rehearsed = true;
-  const jobs = [...P.warmUp(), ...R.warmUp(), ...REHEARSAL.flatMap((say) => [planEarly, plan, ...others].map((fn) => () => fn(say, env)))];
-  jobs.push(...[...WISHES, ...REHEARSAL.slice(1, 4)].flatMap((say) => takers.map((fn) => () => fn(say))));
+  // Prime the common paths end to end before the hundreds of less frequent
+  // patterns. Keep the work sliced even when system timers are running late.
+  const jobs = [], queued = new Set();
+  const practice = (say, fns) => jobs.push(...fns.map((fn) => () => fn(say, env)));
+  for (const say of FIRST) {
+    jobs.push(...P.warmUp(['*', say.split(' ')[0].toLowerCase()], queued));
+    practice(say, [planEarly, plan]);
+  }
+  jobs.push(...P.warmUp(undefined, queued), ...R.warmUp());
+  for (const say of FIRST) practice(say, others);
+  for (const say of REHEARSAL) practice(say, [planEarly, plan, ...others]);
+  jobs.push(...[...WISHES, ...FIRST.slice(0, 3)].flatMap((say) => takers.map((fn) => () => fn(say))));
+  let index = 0;
   const next = () => {
-    for (const end = Date.now() + 4; jobs.length && Date.now() < end; ) {
+    for (const end = performance.now() + 4; index < jobs.length && performance.now() < end; ) {
       try {
-        jobs.shift()();
+        jobs[index++]();
       } catch {} // it was only practice
     }
-    if (jobs.length) setTimeout(next, 8).unref?.();
+    if (index < jobs.length) setTimeout(next, 8).unref?.();
   };
   setTimeout(next, 8).unref?.();
 }

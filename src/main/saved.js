@@ -18,6 +18,9 @@ const KINDS = [
   ['setup', '(?:set-?ups?|workspaces?|layouts?)'], ['routine', '(?:routines?|skills?)'], ['rule', '(?:rules?|automations?)'],
   ['spelling', '(?:spellings?|names?)'], ['lesson', '(?:corrections?|lessons?)'], ['playlist', '(?:play ?lists?)'],
   ['guide', '(?:(?:study )?guides?)'], ['sheet', '(?:work ?sheets?|(?:practice )?(?:tests?|quiz(?:zes)?))'], ['tutorial', '(?:tutorials?|step[- ]by[- ]steps?)'],
+  ['dinner', '(?:dinner plans?|dinner planners?)'], ['paper', '(?:morning papers?|morning editions?)'],
+  ['evidence', '(?:evidence tables?|document comparisons?)'],
+  ['game', '(?:game (?:notes?|memories|memory|profiles?)|sidekick (?:notes?|memories|memory|profiles?))'],
   ['file', '(?:files?|documents?|docs?|pictures?|images?|photos?|screenshots?|screen ?grabs?|drawings?|pdfs?|spreadsheets?|copy|copies|folders?|letters?|text files?|zips?|downloads?|recordings?)'],
 ];
 const NOUN = `(?:${KINDS.map(([, re]) => re).join('|')})`;

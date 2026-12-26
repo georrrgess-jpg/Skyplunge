@@ -6,6 +6,7 @@ const { tame } = require('./outside');
 const { appOf } = require('./guides');
 const { isBrowser } = require('./apps');
 const { LOOKS, DRAWN, gist } = require('./check');
+const { isProtected, version } = require('./private-view');
 
 const IN_A_ROW = 2; // then a picture again, so that nothing goes unseen for long
 const PATIENCE_MS = 350; // a picture would be ready at once, so words may not keep them waiting
@@ -23,10 +24,12 @@ const soon = (promise) => {
 
 /** @returns what to send in place of the picture, or '' when that is needed */
 async function inWords(agent, shot) {
-  const id = agent.input.foreground(), w = agent.front() || {};
-  if (!id || !agent.uia.outline || LOOKS.test(agent.wish || '') || DRAWN.has(appOf(w)) || agent.uia.slow?.(id)) return '';
+  const id = agent.input.foreground(), since = version();
+  if (!id || isProtected(id)) return '';
+  const w = agent.front() || {};
+  if (!agent.uia.outline || LOOKS.test(agent.wish || '') || DRAWN.has(appOf(w)) || agent.uia.slow?.(id)) return '';
   const [list, text] = await Promise.all([soon(agent.uia.outline(id, { patience: PATIENCE_MS })), soon(agent.uia.text?.(id, { page: isBrowser(w) }))]);
-  if (!list || typeof text !== 'string' || text.trim().length < LETTERS) return '';
+  if (!list || typeof text !== 'string' || text.trim().length < LETTERS || isProtected(id, since) || id !== agent.input.foreground()) return '';
   if (list.items.filter((i) => i.name && !i.frame).length < NAMES || list.items.some((i) => i.password)) return '';
   const names = list.text(shot, undefined, { most: MOST_NAMES });
   if (!names) return '';

@@ -92,6 +92,35 @@
 .w:not(.near) .w-tools { display: none; }
 .w.near .w-badge { display: none; }
 .w-body { padding: 0 16px; }
+
+/* Desktop tools. Let each card respond to its own width, including in the gallery. */
+.w-quick { container-type: inline-size; }
+.w-shortcuts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 110px), 1fr)); gap: 8px; }
+.w-shortcut, .w-customize {
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+  min-width: 0; color: var(--cream); font: var(--w-2) 13px/1.28 var(--hand, var(--own)); border-radius: var(--r-2);
+}
+.w[data-font='hand'] .w-quick button { font-size: 18px; }
+.w-shortcut {
+  --hue: var(--bob); flex-direction: column; min-height: 68px; padding: 9px 6px; text-align: center;
+  overflow-wrap: anywhere; background: linear-gradient(130deg, color-mix(in srgb, var(--hue) 12%, transparent), transparent), var(--fill);
+  box-shadow: inset 0 0 0 1px var(--line-2);
+}
+.w-shortcut:is([data-tool='dinner'], [data-tool='sidekick'], [data-tool='review']) { --hue: var(--amber); }
+.w-shortcut:is([data-tool='paper'], [data-tool='shopping'], [data-tool='guard']) { --hue: var(--mint); }
+.w-shortcut:is([data-tool='finish'], [data-tool='play'], [data-tool='camera']) { --hue: var(--coral); }
+.w-shortcut svg { width: 24px; height: 24px; flex: none; color: color-mix(in srgb, var(--hue) 58%, var(--cream)); }
+.w-customize { width: 100%; min-height: 34px; margin-top: 8px; background: var(--fill); }
+.w-customize svg { width: 19px; height: 19px; }
+.w-quick button:is(:hover, :focus-visible) { background-color: var(--fill-3); }
+.w-quick button:focus-visible { outline: 2px solid var(--cream); outline-offset: 2px; }
+@container (width < 228px) {
+  .w-shortcut { flex-direction: row; min-height: 43px; text-align: left; justify-content: start; padding: 8px 10px; gap: 9px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion='less']) .w-quick button { transition: background-color var(--d-quick), scale var(--d-press); }
+  :root:not([data-motion='less']) .w-quick button:active { scale: .97; }
+}
 .w.folded { width: auto; min-width: 168px; max-width: 344px; padding-bottom: 0; border-radius: var(--r-3); }
 .w.folded .w-body, .w.folded .w-look { display: none; }
 .w.folded .w-head { min-height: 42px; padding: 6px 10px 6px 9px; }

@@ -98,6 +98,7 @@ class Voice extends EventEmitter {
    * @param tempo how fast, times his usual speed
    */
   say(text, { stock = false, urgent = false, more = false, as = '', tempo = 1 } = {}) {
+    if (this.muted?.()) return;
     const line = speakable(text || ''), shown = String(text || '').trim();
     const mode = as || this.mode();
     if (!line || mode === 'off') return;
@@ -220,6 +221,7 @@ class Voice extends EventEmitter {
 
   // --- inside ---------------------------------------------------------------
   useWindows(line, more = false, { tempo = 1, shown = '' } = {}) {
+    if (this.muted?.()) return;
     const rate = (tempo * this.speed) / PACES.normal;
     this.byWindows = true;
     this.noteSaid(line, (line.length * 70) / rate, shown);
@@ -228,6 +230,7 @@ class Voice extends EventEmitter {
 
   /** What the live conversation says goes the same way as his own lines, so that all that asks whether he talks, and what, is right. */
   play(line, pcm) {
+    if (this.muted?.()) return;
     this.byWindows = false;
     this.playedBy = Math.max(this.playedBy, Date.now()) + pcm.length / BYTES_PER_MS;
     this.emit('audio', { id: line.id, pcm });

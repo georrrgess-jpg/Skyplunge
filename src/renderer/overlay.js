@@ -1,4 +1,6 @@
-import { calm } from './ease.js';
+import { calm, onEase } from './ease.js';
+import { styleOf } from './appearance.js';
+import { drawPointer } from './pointer.js';
 import { applyTheme } from './themes.js';
 import { paintStrokes } from './canvas-strokes.js';
 import { clearSpot, showSpot } from './overlay-spot.js';
@@ -9,40 +11,75 @@ const cursor = $('cursor'), marks = $('marks'), tags = $('tags');
 const NS = 'http://www.w3.org/2000/svg';
 
 let pos = { x: innerWidth / 2, y: innerHeight / 2 };
-let anim = null;
+let anim = null, release, ring, style = styleOf(), destination;
+const marker = $('touchpoint');
+drawPointer(cursor, style);
 const place = () => (cursor.style.transform = `translate(${pos.x}px, ${pos.y}px)`);
 place();
+function stopClick() {
+  clearTimeout(release);
+  ring?.cancel();
+  ring = null;
+  marker.hidden = true;
+  cursor.classList.remove('press');
+}
+function land(point) {
+  cancelAnimationFrame(anim);
+  anim = destination = null;
+  pos = point;
+  place();
+}
+onEase(() => {
+  if (!calm()) return;
+  stopClick();
+  if (destination) land(destination);
+});
 
 // Same easing as the real pointer, so the two move as one.
 bobApi.on('glide', ({ x, y, ms }) => {
   cancelAnimationFrame(anim);
   cursor.classList.add('on');
+  if (calm() || !ms || (pos.x === x && pos.y === y)) return land({ x, y });
+  destination = { x, y };
   const from = { ...pos }, t0 = performance.now();
   const step = (now) => {
-    const t = ms ? Math.min(1, (now - t0) / ms) : 1;
+    const t = Math.max(0, (now - t0) / ms);
+    if (t >= 1) return land({ x, y });
     const e = 1 - (1 - t) ** 3;
     pos = { x: from.x + (x - from.x) * e, y: from.y + (y - from.y) * e };
     place();
-    if (t < 1) anim = requestAnimationFrame(step);
+    anim = requestAnimationFrame(step);
   };
-  step(t0);
+  anim = requestAnimationFrame(step);
 });
 
 bobApi.on('click', ({ x, y }) => {
+  // A native click can beat the last animation frame, especially on a busy
+  // desktop. The confirmed point takes precedence over the intended glide.
+  land({ x, y });
+  stopClick();
   cursor.classList.add('press');
-  setTimeout(() => cursor.classList.remove('press'), 110);
-  for (const delay of [0, 70]) {
-    const r = document.createElement('div');
-    r.className = 'ripple';
-    Object.assign(r.style, { left: `${x}px`, top: `${y}px`, animationDelay: `${delay}ms`, animationFillMode: 'both' });
-    r.onanimationend = () => r.remove();
-    document.body.append(r);
-  }
+  release = setTimeout(() => {
+    cursor.classList.remove('press');
+    if (!ring) marker.hidden = true;
+  }, 140);
+  if (!style.rings) return;
+  marker.hidden = false;
+  Object.assign(marker.style, { left: x + 'px', top: y + 'px' });
+  if (calm() || document.body.classList.contains('still')) return;
+  const effect = ring = marker.animate([{ transform: 'scale(.28)', opacity: 1 }, { transform: 'scale(1.12)', opacity: 0 }],
+    { duration: 360, easing: 'cubic-bezier(.16,.7,.24,1)', fill: 'both' });
+  effect.onfinish = () => { if (ring === effect) stopClick(); };
 });
 
 bobApi.on('working', (on) => {
   $('glow').classList.toggle('on', on);
-  if (!on) cursor.classList.remove('on');
+  if (!on) {
+    cursor.classList.remove('on');
+    cancelAnimationFrame(anim);
+    anim = destination = null;
+    stopClick();
+  }
 });
 
 // -------------------------------------------------------------- drawings ---
@@ -367,6 +404,10 @@ bobApi.on('clear', () => {
 
 bobApi.on('settings', (s) => {
   applyTheme(s.accent, s.look);
+  style = styleOf(s.styleKit);
+  drawPointer(cursor, style);
+  $('glow').hidden = !style.edges;
+  if (!style.rings) stopClick();
   Object.assign(look, { accent: s.accent, size: s.inkSize, colour: s.inkColour });
   document.body.classList.toggle('still', !!s.visible); // an overlay that the camera can see must hold still
 });

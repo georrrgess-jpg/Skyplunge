@@ -35,34 +35,51 @@
 /* --------------------------------------------------------------- the jobs --- */
 /* The kind of work is a small sign at the start, how it stands is said at the end. What goes on comes first.
    With a long plan over it, the list gives way and scrolls: what is under it stays in sight. */
-.drawer-in > .jobs { flex: 0 100 auto; display: flex; flex-direction: column; min-height: calc(132px * var(--text)); padding: 6px; }
-.jobs header { flex: none; display: flex; align-items: center; justify-content: space-between; min-height: 30px; padding: 0 2px 0 10px; font-size: var(--t-1); color: var(--dust); font-variant-numeric: tabular-nums; }
+.drawer-in > .jobs { flex: 0 100 auto; display: flex; flex-direction: column; min-height: calc(116px * var(--text)); padding: 6px; }
+.drawer-in > .jobs:has(li:only-child) { min-height: calc(84px * var(--text)); }
+.jobs header { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 4px; min-height: 30px; padding: 0 2px 0 10px; font-size: var(--t-1); line-height: 1.35; color: color-mix(in srgb, var(--dust) 72%, var(--cream)); font-variant-numeric: tabular-nums; }
+.jobs.attention header { color: var(--amber); font-weight: var(--w-2); }
+#watch { display: inline-flex; gap: 3px; align-items: center; flex: none; }
+#jobTrack { display: flex; flex: none; gap: 4px; margin: 2px 8px 8px; }
+#jobTrack i { height: 3px; flex: 1; background: var(--fill-3); border-radius: 2px; }
+#jobTrack .running { background: var(--bob); }
+#jobTrack .background { background: var(--c-web); }
+#jobTrack .done { background: var(--mint); }
+#jobTrack .failed { background: var(--coral); }
+#jobTrack :is(.attention, .resume) { background: var(--amber); }
+#jobTrack .paused { background: repeating-linear-gradient(120deg, var(--line-2) 0 3px, transparent 3px 6px); }
 .jobs ul { list-style: none; margin: 0; padding: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
-.jobs li { position: relative; display: grid; grid-template-columns: calc(20px * var(--sign)) minmax(0, 1fr) auto; align-items: center; column-gap: 10px; min-height: 34px; padding: 4px 10px 4px 8px; border-radius: var(--r-1); transition: background var(--d-quick); }
+.jobs li { position: relative; display: grid; grid-template-columns: calc(30px * var(--sign)) minmax(0, 1fr) auto auto; align-items: center; column-gap: 9px; min-height: 40px; padding: 5px 9px 5px 6px; border-radius: var(--r-1); transition: background var(--d-quick); }
 .jobs li:is(:hover, :focus-within) { background: var(--fill-2); }
-.jobs .kind { width: calc(18px * var(--sign)); height: calc(18px * var(--sign)); margin: 0 1px; fill: none; stroke: var(--dust); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.jobs .kind { display: grid; grid-row: 1 / span 2; place-items: center; width: calc(30px * var(--sign)); height: calc(30px * var(--sign)); border-radius: var(--r-1); color: var(--lane, var(--c-pc)); background: color-mix(in srgb, currentColor 10%, transparent); fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.jobs .kind svg { width: calc(19px * var(--sign)); height: calc(19px * var(--sign)); }
 .jobs .title { min-width: 0; padding: 0; text-align: left; font-size: var(--t-3); font-weight: var(--w-2); line-height: 1.35; min-height: 24px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.jobs :is(.done, .failed, .waiting) .title { font-weight: var(--w); }
-.jobs small { grid-column: 2 / -1; font-size: var(--t-2); line-height: 1.35; color: var(--dust); overflow-wrap: anywhere; }
+.jobs :is(.done, .failed, .waiting, .paused, .blocked) .title { font-weight: var(--w); }
+.jobs small { grid-column: 2 / -1; font-size: var(--t-2); line-height: 1.35; color: color-mix(in srgb, var(--dust) 80%, var(--cream)); overflow-wrap: anywhere; }
 .jobs small.bad { color: var(--coral); }
 .jobs em { display: flex; align-items: center; gap: 6px; min-height: calc(16px * var(--sign)); font-size: var(--t-1); line-height: 1; font-style: normal; font-weight: var(--w); color: var(--dust); white-space: nowrap; transition: opacity var(--d-quick); }
 /* The lamp stands on the middle of its word. It is the one sign that a job is at work: the line in the header speaks for all. */
 .jobs em .sign { flex: none; display: grid; place-items: center; width: calc(16px * var(--sign)); height: calc(16px * var(--sign)); margin: 0; padding: 0; line-height: 0; }
 .jobs em svg { display: block; width: calc(16px * var(--sign)); height: calc(16px * var(--sign)); }
+.jobs em > svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.jobs :is(.attention, .resume) em { color: var(--amber); background: color-mix(in srgb, var(--amber) 9%, transparent); font-weight: var(--w-2); }
+.jobs .attention em .sign { stroke: currentColor; }
+.jobs :is(.paused, .blocked) em { color: color-mix(in srgb, var(--dust) 76%, var(--cream)); }
 .jobs .running em { color: var(--tint); font-weight: var(--w-2); }
 .jobs .failed em { color: var(--coral); }
-.jobs .icon-btn { position: absolute; right: 4px; top: 4px; opacity: 0; }
+.jobs li + li { margin-top: 2px; }
+.jobs em { padding: 4px 8px; background: var(--fill); border-radius: 99px; }
+.jobs .done em { color: var(--mint); }
+/* A job's state stays readable under the pointer. Give the close button its
+   own target so a click on that state cannot accidentally drop a job. */
+.jobs .icon-btn { grid-area: 1 / 4; margin: -4px -6px -4px -4px; opacity: 0.74; }
 .jobs .icon-btn svg { width: calc(16px * var(--sign)); height: calc(16px * var(--sign)); }
 .jobs li:hover .icon-btn, .jobs .icon-btn:focus-visible { opacity: 1; }
-.jobs li:has(.icon-btn):is(:hover, :focus-within) em { opacity: 0; }
-/* With larger keys that one has a place of its own, always in sight, and the state keeps its words. */
-:root[data-roomy] .jobs li:has(.icon-btn) { grid-template-columns: calc(20px * var(--sign)) minmax(0, 1fr) auto auto; }
-:root[data-roomy] .jobs .icon-btn { position: static; grid-area: 1 / 4; opacity: 1; margin: -6px -6px -6px 0; }
-:root[data-roomy] .jobs li:has(.icon-btn) em { opacity: 1 !important; }
+/* With larger keys the close button takes the full row height. */
+:root[data-roomy] .jobs .icon-btn { grid-area: 1 / 4; opacity: 1; margin: 0 -6px 0 0; }
 :root[data-roomy] .jobs .title { min-height: 44px; }
 :root[data-roomy] .jobs li { padding-block: 0; }
 :root[data-roomy] .jobs small { padding-bottom: 8px; }
-:root[data-roomy] .jobs .icon-btn { margin: 0 -6px 0 0; }
 :root[data-roomy] :is(.jobs .title, .jobs header .link) { min-height: var(--hit); }
 :root[data-roomy] #go { width: 44px; height: 44px; right: 2px; bottom: 2px; }
 :root[data-roomy] .composer textarea { padding-right: 60px; }

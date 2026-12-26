@@ -295,6 +295,14 @@ test('filmed once: steps, pictures, passwords and keys covered before anything i
   await assert.rejects(pages.cover({ ...at(1), rect: { x: 2, y: 0, w: 1, h: 1 } }));
   assert.equal(await pages.page({ id: made.id }), true);
   assert.match(fs.readFileSync(made.page, 'utf8'), /How to save a report/);
+  const first = made.page;
+  assert.equal(await tutorials.savePage(made, first), first);
+  fs.writeFileSync(first, 'edited');
+  fs.writeFileSync(first + '.part', 'also mine');
+  await tutorials.savePage(made, first);
+  assert.notEqual(made.page, first);
+  assert.equal(fs.readFileSync(first, 'utf8'), 'edited');
+  assert.equal(fs.readFileSync(first + '.part', 'utf8'), 'also mine');
   pages.remove({ id: made.id });
   assert.equal(pages.view().list.length, 0);
   pages.undo();

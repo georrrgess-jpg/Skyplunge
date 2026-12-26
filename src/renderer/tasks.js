@@ -128,6 +128,8 @@ const alike = (a, b) => groupOf(a) === groupOf(b) && rankOf(a) === rankOf(b);
 /** Something for once has a tick; what repeats or is Bob's to do has a switch. */
 const ticks = (t) => t.kind === 'todo' || (t.kind === 'reminder' && !t.repeats) || t.done;
 const shape = (t) => `${t.kind}|${ticks(t)}|${t.repeats}`;
+// A one-off job leaves the schedule even if the user stopped or skipped it.
+const setAside = (t) => t.kind === 'job' && t.done && ['stopped', 'skipped'].includes(t.last?.how);
 
 function card(t) {
   const { id } = t;
@@ -180,8 +182,9 @@ function card(t) {
     const keep = ['fresh', 'still', 'fading', 'editing', 'lifted'].filter((c) => el.classList.contains(c));
     el.className = ['card', next.kind, v, hero ? 'hero' : '', next.done ? 'done' : '', next.on || next.done ? '' : 'off', el.contains(flip) ? 'has-switch' : '', ...keep].filter(Boolean).join(' ');
     put(title, next.title);
-    time();
-    const r = next.kind === 'job' && !next.live && !next.done && next.last && RESULT[next.last.how];
+    const stopped = !!setAside(next);
+    el.classList.toggle('set-aside', stopped);
+    const r = next.kind === 'job' && !next.live && (!next.done || stopped) && next.last && RESULT[next.last.how];
     result.hidden = !next.offer && (!r || next.last.how === 'missed');
     if (next.offer) {
       result.className = 'result';
@@ -191,11 +194,23 @@ function card(t) {
     } else if (r) {
       result.className = `result ${r[1]}`;
       put(how, `${r[0]} ${ago(next.last.at)}`);
-      put(what, next.last.text ? `  ${next.last.text}` : '');
+      put(what, !stopped && next.last.text ? `  ${next.last.text}` : '');
       result.title = next.last.text;
     }
-    mark.setAttribute('aria-label', round ? next.title : next.kind === 'timer' ? `${next.on ? 'Pause' : 'Go on with'} ${next.title}` : '');
-    if (round) mark.setAttribute('aria-checked', String(!!next.done));
+    time();
+    mark.setAttribute('aria-label', stopped ? `Reopen ${next.title}, ${RESULT[next.last.how][0]}` : round ? next.title : next.kind === 'timer' ? `${next.on ? 'Pause' : 'Go on with'} ${next.title}` : '');
+    if (round) {
+      mark.firstChild.firstChild.setAttribute('href', stopped ? '#i-again' : '#i-tick');
+      mark.removeAttribute('aria-busy');
+      if (stopped) {
+        mark.removeAttribute('role');
+        mark.removeAttribute('aria-checked');
+      } else {
+        mark.setAttribute('role', 'checkbox');
+        mark.setAttribute('aria-checked', String(!!next.done));
+      }
+      if (!next.done) delete row.dataset.completed;
+    }
     if (next.kind === 'timer') mark.lastChild.firstChild.setAttribute('href', next.live ? '#i-bell' : next.on ? '#i-pause' : '#i-play');
     flip.setAttribute('aria-checked', String(next.on));
     flip.setAttribute('aria-label', next.title);
@@ -260,7 +275,7 @@ function card(t) {
     } else if (!result.hidden && !task.offer && task.last) put(how, `${RESULT[task.last.how][0]} ${ago(task.last.at)}`);
   }
   set(t);
-  return { el, set, time, shape: shape(t), words };
+  return { el, set, time, shape: shape(t), words, mark, row };
 }
 
 // ---------------------------------------------------------------- the list ---
@@ -301,7 +316,12 @@ lists.done = $('finished');
 function render() {
   if (dragging) return void (late = true);
   late = false;
-  const active = document.activeElement?.closest?.('.card')?.dataset.id;
+  const focus = document.activeElement, active = focus?.closest?.('.card')?.dataset.id;
+  // Moving a card between lists removes focus. A keyboard user ticking off
+  // a list can keep going at the next checkbox without visiting Done.
+  const wasTick = focus?.matches('.mark.round');
+  const checks = wasTick && byKeys ? [...$('list').querySelectorAll('.mark.round')] : [];
+  const at = checks.indexOf(focus);
   glide(() => {
     const seen = new Set(items.map((t) => t.id));
     for (const [id, c] of cards) {
@@ -321,7 +341,8 @@ function render() {
       else cards.set(t.id, (c = card(t)));
       groups[groupOf(t)].push(c.el);
     }
-    const past = groups.done.length;
+    const past = groups.done.length, mixed = items.some(setAside);
+    put($('pastTitle'), mixed ? 'Past tasks' : 'Done');
     groups.done.splice(30);
     // The undo of a deleted card stands where the card was.
     for (const g of gone.values()) groups[g.group].splice(groups[g.group].findIndex((el) => el.dataset.id === g.after) + 1, 0, g.el);
@@ -338,21 +359,27 @@ function render() {
     const open = Object.entries(groups).some(([name, els]) => name !== 'done' && els.length);
     $('empty').hidden = open;
     $('empty').classList.toggle('done-all', !!past);
-    put($('emptyTitle'), past ? 'All done' : 'All clear');
+    put($('emptyTitle'), past && !mixed ? 'All done' : 'All clear');
     put($('emptyText'), past ? 'Nothing else is on your list.' : 'Tell me what to remember, or what to do for you and when.');
   });
   today();
-  if (active && !document.activeElement?.closest?.('.card')) cards.get(active)?.words.focus();
+  if (at >= 0 && $('finished').contains(focus)) {
+    const open = $('list').querySelectorAll('.mark.round');
+    (open[at] || open[at - 1] || $('text')).focus();
+  } else if (active && !document.activeElement?.closest?.('.card')) {
+    const card = cards.get(active);
+    (card ? (wasTick && card.mark.matches('button') ? card.mark : card.words) : $('text')).focus();
+  }
   point();
 }
 /** The head: which day it is, and how far this day has come. Timers do not count, they are gone once they have rung. */
 function today() {
   const now = Date.now(), from = dawn();
   const left = items.filter((t) => t.kind !== 'timer' && ['now', 'today'].includes(groupOf(t))).length;
-  const did = items.filter((t) => (t.done ? t.done >= from : t.last?.how === 'done' && t.last.at >= from && !['now', 'today'].includes(groupOf(t)))).length;
+  const did = items.filter((t) => (t.done ? t.done >= from && !setAside(t) : t.last?.how === 'done' && t.last.at >= from && !['now', 'today'].includes(groupOf(t)))).length;
   const all = left + did, ring = $('ring');
   put($('day'), day(now, { weekday: 'long' }));
-  put($('date'), [day(now, { month: 'long', day: 'numeric' }), left ? `${left} to go` : did ? 'all done today' : items.length ? 'nothing due today' : ''].filter(Boolean).join(' · '));
+  put($('date'), [day(now, { month: 'long', day: 'numeric' }), left ? `${left} to go` : did ? `${did} done today` : items.length ? 'nothing due today' : ''].filter(Boolean).join(' · '));
   ring.className = `today ${all ? (left ? '' : 'full') : 'none'}`;
   ring.style.setProperty('--part', all ? did / all : 0);
   put($('share'), all ? `${did}/${all}` : '');
@@ -385,13 +412,24 @@ function point(still = false) {
 }
 
 function tick(t) {
-  const c = cards.get(t.id);
-  // At once; the list follows when the tick has been seen.
-  if (t.done) c.el.classList.remove('done');
-  else c.el.classList.add('ticked');
-  c.el.querySelector('.mark').setAttribute('aria-checked', String(!t.done));
-  setTimeout(() => send('tick', { id: t.id, done: !t.done }), t.done || calm() ? 0 : 420);
-  say(`${t.title}, ${t.done ? 'open again' : 'done'}`);
+  const { mark } = cards.get(t.id);
+  if (mark.hasAttribute('aria-busy')) return;
+  mark.setAttribute('aria-busy', 'true');
+  send('tick', { id: t.id, done: !t.done });
+}
+
+/** A stopped or skipped one-off job can also move to Done. Only its result
+ * tells us whether it succeeded. An ordinary check needs a new tick. */
+function finished(before, t) {
+  if (!before || before.done || t.kind === 'timer') return false;
+  if (t.kind === 'job') return t.last?.how === 'done' && t.last.at !== before.last?.at;
+  return !!t.done;
+}
+function celebrate(el) {
+  if (!el?.isConnected || calm()) return;
+  el.dataset.completed = '';
+  clearTimeout(el.settles);
+  el.settles = setTimeout(() => delete el.dataset.completed, 900);
 }
 
 /** Where the undo of a card belongs. */
@@ -680,7 +718,7 @@ document.addEventListener('pointerdown', () => (byKeys = false), true);
 document.addEventListener('click', (e) => {
   const field = isField(e.target) ? e.target : e.target.closest('label')?.control;
   if (isField(field)) typeInto(field);
-  else if (!editing) send('type', { on: false }); // done typing, so the keyboard goes back
+  else if (!editing && !byKeys) send('type', { on: false }); // pointer users are done typing, keyboard users keep their place
 });
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Tab') byKeys = true;
@@ -703,7 +741,7 @@ document.addEventListener('keydown', (e) => {
     e.preventDefault();
     byKeys = true;
     (all[i] || (step > 0 ? $('text') : all[0]))?.focus();
-  } else if (e.key === 'Delete' && at && !isField(document.activeElement)) remove(items.find((t) => t.id === at.dataset.id));
+  } else if (e.key === 'Delete' && at?.matches('.card') && !isField(document.activeElement)) remove(items.find((t) => t.id === at.dataset.id));
 });
 
 // ------------------------------------------------------ from the main process ---
@@ -716,9 +754,14 @@ const pinned = (yes) => {
 let heard = false; // the list has come at least once
 on('list', (l) => {
   const first = !heard;
+  const before = shown && heard ? new Map(items.map((t) => [t.id, t])) : null;
+  const completed = [];
   heard = true;
   ({ items, h12 } = l);
   for (const t of items) {
+    const was = before?.get(t.id);
+    if (finished(was, t)) completed.push(t.id);
+    if (was && !!was.done !== !!t.done && cards.get(t.id)?.mark.hasAttribute('aria-busy')) say(`${t.title}, ${t.done ? 'done' : 'open again'}`);
     if (!['running', 'asking'].includes(t.live?.state)) began.delete(t.id);
     else if (!began.has(t.id)) began.set(t.id, first ? 0 : Date.now());
   }
@@ -727,6 +770,10 @@ on('list', (l) => {
   pinned(l.pinned);
   $('hint').hidden = !l.autostart;
   render();
+  if (completed.length && !dragging) {
+    for (const id of completed) celebrate(cards.get(id)?.row);
+    celebrate($('ring'));
+  }
 });
 let beat, coming = 0; // the timer of the panel's way in
 on('show', ({ ids, pinned: yes, keyboard }) => {
@@ -750,7 +797,14 @@ on('show', ({ ids, pinned: yes, keyboard }) => {
     requestAnimationFrame(() => requestAnimationFrame(() => {
       if (!shown) return;
       root.classList.add('shown');
-      if (keyboard) $('text').focus(); // nothing takes the focus before it can be seen
+      // Stop trying as soon as the user moves focus, or once the opening transition is over.
+      const until = performance.now() + 300;
+      function focusTask() {
+        if (!shown || !byKeys || document.activeElement !== document.body) return;
+        $('text').focus();
+        if (document.activeElement === document.body && performance.now() < until) requestAnimationFrame(focusTask);
+      }
+      focusTask();
     }));
   } else if (keyboard) $('text').focus();
   if (keyboard) byKeys = true;

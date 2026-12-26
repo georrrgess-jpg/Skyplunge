@@ -2,6 +2,7 @@
 // The study coach: notes, a topic or a list become cards, he asks them in many ways, and each comes back on its day. The cards
 // and their days are in ../study; here they get their documents, their voice, the reminder and the page.
 const fs = require('fs/promises');
+const { saveNew } = require('../save-once');
 const os = require('os');
 const path = require('path');
 const { Decks } = require('../study/store');
@@ -613,8 +614,7 @@ module.exports = (ctx) => {
       const { dialog } = require('electron'), deck = one(id);
       const { filePath } = await dialog.showSaveDialog(home.window(), { title: 'Save the cards as a table', defaultPath: `${deck.name.replace(/[\\/:*?"<>|]+/g, ' ').trim()}.csv`, filters: [{ name: 'Table', extensions: ['csv'] }] });
       if (!filePath) return null;
-      await fs.writeFile(filePath, csv(deck), 'utf8');
-      return path.basename(filePath);
+      return path.basename((await saveNew(filePath, csv(deck))).file);
     },
     stop: () => (quiz.going ? speaks(quiz.finish()) : view()),
     dismiss: () => ((quiz.result = pairs.result = null), view()),

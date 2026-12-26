@@ -1,0 +1,45 @@
+html, body { margin: 0; background: transparent; height: 100%; overflow: hidden; user-select: none; }
+.sheet { pointer-events: none; font-family: 'Segoe UI', sans-serif; }
+#lines > div {
+  position: absolute; display: flex; align-items: center; justify-content: center;
+  overflow: hidden; white-space: pre; line-height: 1;
+}
+#lines span { flex: none; transform-origin: center; }
+#detail {
+  box-sizing: border-box; position: absolute; max-width: min(420px, calc(100vw - 8px)); max-height: 50vh;
+  border: 1px solid #ffffff38; border-radius: 8px; padding: 6px 10px; color: white; background: #15212b;
+  font: 500 15px/1.35 'Segoe UI', sans-serif; overflow-wrap: anywhere; overflow: hidden; box-shadow: 0 4px 14px #0004;
+}
+.controls { color-scheme: dark; padding: 2px; box-sizing: border-box; color: #f5f9ff; font: 500 13px/1.25 'Onest', 'Segoe UI', sans-serif; }
+.controls main {
+  display: flex; height: 100%; box-sizing: border-box; align-items: center; gap: 8px; padding: 7px 8px 7px 14px;
+  border-radius: 17px; border: 1px solid #ffffff34; -webkit-app-region: drag;
+  background: radial-gradient(ellipse at 0% 0%, #254255, transparent 75%), #151920;
+}
+.controls main > svg { width: 24px; flex: none; fill: none; stroke: #9cf4dc; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.65; }
+.controls .readout { display: grid; flex: 1; min-width: 0; gap: 2px; }
+.controls .readout > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.controls strong { font-weight: 620; }
+#info { color: #bccbd7; font-size: 12px; font-variant-numeric: tabular-nums; }
+.live #info { color: #a4f2d4; }
+.controls button {
+  border: 0; border-radius: 10px; padding: 0 13px; height: 34px; font: inherit; font-weight: 620; color: inherit;
+  display: flex; align-items: center; gap: 6px; background: #ffffff14; cursor: pointer; white-space: nowrap;
+  -webkit-app-region: no-drag;
+}
+.controls button:hover { filter: brightness(1.13); }
+.controls button:focus-visible { outline: 2px solid white; outline-offset: 2px; }
+.controls button:active { filter: brightness(.87); }
+#follow { color: #123127; background: #9be9d4; }
+#follow[aria-pressed=true] { background: #263e42; color: #a7eddd; }
+#stop svg { width: 12px; fill: #ffa3a1; }
+#stop:hover { background: #7e364055; }
+@media (max-width: 376px) {
+  .controls main { padding-inline: 6px; gap: 5px; }
+  .controls main > svg { display: none; }
+  .controls button { padding-inline: 8px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .reading main > svg { animation: reading 1.6s ease-in-out infinite alternate; }
+  @keyframes reading { to { opacity: .55; } }
+}

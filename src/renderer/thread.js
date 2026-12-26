@@ -23,6 +23,7 @@ export class Thread {
     this.width = this.to = 200;
     this.level = this.voice = this.swell = 0;
     this.mode = 'ready';
+    this.work = 'pulse';
     this.show = {}; // how much of each look is on, from 0 to 1, so that one melts into the next
     this.plan = null;
     this.fill = 0;
@@ -42,7 +43,7 @@ export class Thread {
     this.mode = mode;
     if (width) this.to = width;
     if (plan && !this.plan) this.fill = Math.max(0, plan.at - 1);
-    this.plan = plan || null;
+    this.plan = plan;
     this.at = plan?.at;
     this.wake();
   }
@@ -66,7 +67,7 @@ export class Thread {
     this.time += dt;
     const ease = (from, to, rate) => from + (to - from) * Math.min(1, dt * rate);
     let busy = false;
-    const still = calm();
+    const still = calm() || (this.work === 'steady' && ['thinking', 'acting', 'drawing'].includes(this.mode));
     for (const k of ['ready', 'hearing', 'thinking', 'acting', 'drawing', 'asking', 'error', 'plan']) {
       const want = k === 'plan' ? +!!this.plan : +(k === this.mode);
       const now = this.show[k] || 0;
@@ -74,7 +75,7 @@ export class Thread {
       busy ||= this.show[k] !== want;
     }
     this.width = Math.abs(this.to - this.width) < 0.5 || still ? this.to : ease(this.width, this.to, 15);
-    this.swell = ease(this.swell, this.level, this.level > this.swell ? 24 : 7);
+    this.swell = still ? 0 : ease(this.swell, this.level, this.level > this.swell ? 24 : 7);
     if (this.swell < 0.008) this.swell = 0;
     const goal = this.plan ? this.plan.at - 0.5 : 0;
     this.fill = Math.abs(goal - this.fill) < 0.004 || still ? goal : ease(this.fill, goal, 6);
@@ -168,8 +169,30 @@ export class Thread {
 
   /** One stretch for each stage, lit as far as he has come. */
   drawPlan(ctx, W, along) {
-    const n = this.plan?.steps.length || this.lastCount || 1, gap = 5, on = this.show.plan;
+    const n = this.plan?.steps.length || this.lastCount || 1, on = this.show.plan;
     this.lastCount = n;
+    if (this.work !== 'classic' && this.plan) {
+      // A whole colored segment represents the current step. Do not invent
+      // a percentage. Bound both draw cost and gap size on very long plans.
+      const count = Math.min(n, Math.max(1, Math.floor((W - 24) / 9)));
+      const at = Math.min(count - 1, Math.max(0, Math.floor((this.plan.at - 1) * count / n)));
+      const pitch = Math.max(5, (W - 20) / count), size = pitch - Math.min(5, pitch / 3);
+      for (let i = 0; i < count; i++) {
+        const x = 8 + i * pitch, active = i === at;
+        ctx.fillStyle = i < at ? css(day ? [15, 128, 98] : [91, 220, 174], on)
+          : active ? css(this.tones[0], on) : css(day ? [20, 21, 26] : [255, 255, 255], 0.22 * on);
+        ctx.beginPath();
+        ctx.roundRect(x, HEIGHT - 5, size, 3.5, 1.75);
+        ctx.fill();
+        if (active && this.work === 'pulse' && !calm()) {
+          const p = x + size * (0.5 - 0.5 * Math.cos(this.time * 4));
+          this.bloom(ctx, p, 12, this.tones[0], 0.75 * on, W, HEIGHT - 4);
+          this.bloom(ctx, p, 5, [255, 255, 255], on, W, HEIGHT - 4);
+        }
+      }
+      return;
+    }
+    const gap = Math.max(0, Math.min(5, (W - 23) / (n * 2)));
     const left = 9, size = (W - left - 14 - gap * (n - 1)) / n;
     const lit = along(on, 0.1);
     for (let i = 0; i < n; i++) {

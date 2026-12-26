@@ -3,7 +3,7 @@
 // down, and the few questions that only the user can answer.
 const EventEmitter = require('events');
 const { distil, settle, tidy, lasting } = require('./distil');
-const { explain } = require('./lines');
+const { explain, flat, visible } = require('./lines');
 
 const LONGEST_MS = 20 * 60000; // nobody shows something for longer; they have forgotten about it
 const cut = (s, n) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
@@ -13,6 +13,7 @@ const q = (s, n = 40) => `“${cut(s.replace(/\s+/g, ' ').trim(), n)}”`;
 function seenAs(a) {
   const into = a.field?.name ? ` in ${q(a.field.name, 28)}` : '';
   switch (a.k) {
+    case 'checkpoint': return { kind: 'checkpoint', text: `Check for ${q(a.name, 80)}` };
     case 'screen': return a.shell ? null : { kind: 'screen', text: lasting(a.title) || cut(a.title, 40) };
     case 'click':
       if (a.shell) return null;
@@ -52,7 +53,12 @@ class Teacher extends EventEmitter {
   }
 
   hint(text) {
-    if (this.watching) this.recorder.hint(text);
+    if (!this.watching) return;
+    const found = /^(?:please )?(?:add|set|insert) (?:a )?checkpoint for (.+)$/i.exec(text);
+    if (!found) return this.recorder.hint(text);
+    const name = flat(visible(found[1])).replace(/^["“]|["”]$/g, '').trim();
+    if (!name || name.length > 240 || /[{}]/.test(name)) return 'Use a short label or window title for the checkpoint.';
+    this.recorder.checkpoint(name);
   }
 
   seen() {

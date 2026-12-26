@@ -129,24 +129,118 @@ test('he can be stopped and spoken to while he waits for the PC', async (t) => {
 });
 
 // --- a crash -----------------------------------------------------------------------------------------------
-const power = new EventEmitter();
 /** Bob with the part that keeps the job, on a folder of its own. */
 function home(t, dir, r, more = {}) {
-  const load = Module._load;
+  const load = Module._load, power = new EventEmitter();
   Module._load = function (name, ...rest) {
     return name === 'electron' ? { powerMonitor: power } : load.call(this, name, ...rest);
   };
   const quits = [], blocks = [];
   const part = require('../src/main/parts/long')({ app: { getPath: () => dir }, agent: r.agent, talk: r.talk, longMs: 0.001, onQuit: (fn) => quits.push(fn), electron: { powerSaveBlocker: { start: () => blocks.push('on'), stop: () => blocks.push('off') } }, ...more });
   Module._load = load;
-  return { part, quits, blocks };
+  return { part, quits, blocks, power };
 }
 const folder = (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bob-long-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 40 })); // it may be writing still
   return dir;
 };
-test.after(() => power.removeAllListeners());
+
+test('the pre-action checkpoint survives a crash and a generic resume cannot repeat an uncertain change', async (t) => {
+  let snapshot, release, changes = 0;
+  const dir = folder(t), line = 'postit details that should not be in the pending marker';
+  OPS.set('postit', {
+    parse: (text) => ({ text }), describe: () => '', lasting: () => true,
+    run: async () => {
+      changes++;
+      snapshot = fs.readFileSync(first.part.file, 'utf8');
+      if (changes === 1) await new Promise((r) => (release = r));
+    },
+  });
+  t.after(() => OPS.delete('postit'));
+  const r = bob(t, page('Inbox'), { model: () => `items Row 1 to 5\n${line}\n` });
+  const first = home(t, dir, r);
+  r.agent.send('handle five records');
+  await until(() => release);
+  const job = JSON.parse(snapshot).job;
+  assert.ok(job.ledger.recovery.pending);
+  assert.doesNotMatch(snapshot, /details that should not/);
+  assert.deepEqual(job.made, []);
+  r.agent.halt();
+  release();
+  await r.ended();
+  await first.part.settled();
+  fs.writeFileSync(first.part.file, snapshot);
+
+  const replies = [`${line}\nelse key enter`, 'ask What should I do next?'];
+  const next = bob(t, page('Inbox'), { model: () => replies.shift() });
+  const second = home(t, dir, next);
+  second.part.goOn();
+  await until(() => next.agent.approval);
+  assert.match(next.agent.approval.question, /may have gone through/);
+  assert.deepEqual(next.told, []);
+  next.agent.answer(false);
+  await next.ended();
+  await second.part.settled();
+  assert.ok(JSON.parse(fs.readFileSync(second.part.file, 'utf8')).job.ledger.recovery.pending);
+  assert.equal(next.told.length, 0);
+  assert.ok(second.part.goOn());
+  await until(() => next.agent.approval);
+  next.agent.answer(true);
+  await next.ended();
+  assert.match(next.told.at(-1), /may already have run before the interruption/);
+  assert.equal(changes, 1);
+  assert.deepEqual(next.log, []);
+  assert.equal(next.agent.granted, false);
+  await second.part.settled();
+});
+
+test('an immediate quit cannot be overwritten by an older queued checkpoint', async (t) => {
+  const dir = folder(t);
+  let stage = 'before';
+  const agent = Object.assign(new EventEmitter(), {
+    running: true, ledger: { long: true, turns: 7 }, trail: {}, kept: () => ({ wish: stage, at: Date.now(), ledger: {} }),
+  });
+  const { part, quits } = home(t, dir, { agent, talk: Object.assign(new EventEmitter(), { use() {} }) });
+  agent.emit('turned');
+  await Promise.resolve();
+  stage = 'after';
+  quits.forEach((f) => f());
+  await part.settled();
+  assert.equal(JSON.parse(fs.readFileSync(part.file, 'utf8')).job.wish, 'after');
+});
+
+test('a natural-language final answer closes the saved job too', async (t) => {
+  const dir = folder(t), r = bob(t, page('Notes')), { part } = home(t, dir, r);
+  const { create } = r.agent.socket;
+  r.script.push({ text: 'items One | Two | Three | Four | Five\ntick One | Two | Three | Four | Five\n' });
+  r.agent.socket.create = async (body, how) => !r.requests.length ? create(body, how) :
+    { id: 'plain', usage: {}, output: [{ type: 'message', content: [{ text: 'Five items are here.' }] }] };
+  await r.ask('count these items');
+  await part.settled();
+  assert.equal(r.agent.ended.op, 'done');
+  assert.ok(!part.unfinished() && !fs.existsSync(part.file));
+});
+
+test('narrowing a preview removes the earlier checkpoint and never restores the full request', async (t) => {
+  const dir = folder(t), agent = Object.assign(new EventEmitter(), {
+    running: true, ledger: { long: true, turns: 8 }, trail: {}, kept: () => ({ wish: 'rename every file', at: Date.now() }),
+  });
+  const talk = Object.assign(new EventEmitter(), { use() {} });
+  const { part, quits } = home(t, dir, { agent, talk });
+  agent.emit('turned');
+  await part.settled();
+  assert.ok(fs.existsSync(part.file));
+  agent.trail.noReplay = true;
+  agent.emit('previewNarrowed', {});
+  agent.emit('turned');
+  await part.settled();
+  quits.forEach((quit) => quit());
+  agent.emit('finished');
+  await part.settled();
+  assert.ok(!fs.existsSync(part.file));
+  assert.equal(part.unfinished(), null);
+});
 
 test('a crash in the middle: he says how far it was, a yes goes on, and nothing is done twice', async (t) => {
   let free;
@@ -224,6 +318,7 @@ test('an empty account breaks it off; once there is credit, “go on” does the
   assert.deepEqual(count(ticks, 30), { once: 30, twice: 0, never: [] });
   assert.equal(blocks.at(-1), 'off', 'the PC may sleep again');
   assert.ok(blocks.includes('on'), 'and did not while he worked');
+  await part.settled();
 });
 
 test('a bare “go on” after another job is not about the one that they stopped before it', async (t) => {
@@ -245,6 +340,7 @@ test('a bare “go on” after another job is not about the one that they stoppe
   await r.talk.submit('go on with the unfinished job');
   await until(() => r.told.slice(n).some((m) => /This job broke off/.test(m))); // he may be a step further by the time one looks
   await r.ended();
+  await part.settled();
 });
 
 test('the unfinished job is told of when asked, and forgotten at a word; an old one is not brought up', async (t) => {
@@ -276,6 +372,7 @@ test('no card number or password gets onto the disk with it', async (t) => {
   await r.ask('tick all 9 rows');
   assert.match(text, /card number left out/);
   assert.doesNotMatch(text, /4111 ?1111/); // the time may have a 4111 in it
+  await part.settled();
 });
 
 // --- what is said at the end ----------------------------------------------------------------------------------

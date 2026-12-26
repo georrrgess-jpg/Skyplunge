@@ -204,7 +204,7 @@
     ["summarize this page","agent",""],
     ["read this to me","agent",""],
     ["explain this","agent",""],
-    ["is this email a scam","agent",""],
+    ["is this email a scam","guard",""],
     ["hello","quick",""],
     ["how are you","quick",""],
     ["good job","quick",""],

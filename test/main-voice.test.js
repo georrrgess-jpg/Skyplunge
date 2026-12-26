@@ -45,8 +45,20 @@ let begun;
 const bob = new Promise((resolve) => (begun = resolve));
 module.exports = (api) => begun(api); // main.js calls this as its test script
 
-const load = Module._load;
+// Never read or focus the test runner's real desktop. In particular a game or a
+// full-screen editor on the host must not affect the ordinary voice-mode case.
+const editor = { id: 41, title: 'Sample document', exe: 'notepad', front: true };
+const frame = () => ({ x: 5, y: 5, w: 750, h: 550 });
+const desktop = {
+  foreground: () => editor.id, frontWindow: () => editor, listWindows: () => [editor],
+  titleOf: () => editor.title, exeOfWindow: () => editor.exe, focusWindow: () => true,
+  frame, area: frame, monitorAt: () => ({ x: 0, y: 0, w: 1920, h: 1080 }),
+  cursor: () => ({ x: 0, y: 0 }), windowAt: () => 0, ownWindow: () => false,
+  escapeDown: () => false, anyKeyDown: () => false,
+};
+const load = Module._load, inputModule = require.resolve('../src/main/input');
 Module._load = function (name, ...rest) {
+  if (rest[0]?.filename === inputModule && (name === './win32' || name === './linux')) return desktop;
   return name === 'electron' ? electron : load.call(this, name, ...rest);
 };
 const { setTimeout: lasting } = global, pause = (ms) => new Promise((r) => lasting(r, ms));
@@ -55,6 +67,8 @@ for (const name of ['setInterval', 'setTimeout']) {
   global[name] = (...args) => timer(...args).unref(); // what Bob watches and waits for must not keep the test alive
 }
 const EVENTS = ['uncaughtException', 'unhandledRejection'], heard = () => Object.fromEntries(EVENTS.map((e) => [e, process.listeners(e)])), before = heard();
+// This case exercises voice mode on a PC with audible speakers, independent of the host's volume.
+require('../src/main/uia').Uia.prototype.sound = async () => ({ muted: false, level: 50 });
 require('../src/main/main');
 const after = heard(), own = (event) => after[event].filter((f) => !before[event].includes(f)); // Node's own test runner listens to them as well, from the first test on
 
@@ -94,6 +108,53 @@ test('a page that goes down in the middle of something leaves nothing hanging', 
   bar.sent.length = 0;
   ipc.emit('island:ready', { sender: bar.contents });
   assert.deepEqual(bar.sent.find((m) => m.channel === 'approval')?.data, { id: 7, question: 'Send it?' }, 'he still waits for the answer, so it has to be seen');
+});
+
+test('the keyboard route to a competitive game sends no keys, pictures, Windows speech or live audio', { skip: process.platform !== 'win32' }, async (t) => {
+  const { talk, input, speaker, wake, rest, eyes, setTyping, parts } = await bob;
+  const { raw } = input, bar = pageOf('island'), calls = [], submitted = [];
+  const game = { id: 65, front: true, exe: 'cs2', title: 'Counter-Strike' };
+  const saved = { foreground: raw.foreground, frontWindow: raw.frontWindow, focusWindow: raw.focusWindow, listWindows: raw.listWindows };
+  const submit = talk.submit;
+  let id = game.id;
+  Object.assign(raw, {
+    foreground: () => id,
+    frontWindow: () => id === game.id ? game : { id, front: true, title: 'Bob', exe: 'bob' },
+    listWindows: () => [game],
+    focusWindow: (to, how) => { calls.push(how?.keys); id = to; return true; },
+  });
+  talk.submit = function (...args) {
+    submitted.push(args);
+    return submit.apply(this, args);
+  };
+  t.after(() => {
+    rest();
+    talk.submit = submit;
+    Object.assign(raw, saved);
+  });
+  wake().catch(() => {});
+  assert.ok(parts.sidekick.isGame());
+  assert.ok(eyes.blocked());
+  bar.sent.length = 0;
+  setTyping(true);
+  id = 66; // the keyboard now belongs to Bob
+  assert.ok(speaker.muted());
+  assert.ok(eyes.blocked());
+  const request = { text: 'Weak spot?', direct: 'typed' };
+  ipc.emit('island:submit', { sender: pageOf('capture').contents }, request);
+  assert.equal(submitted.length, 0);
+  ipc.emit('island:submit', { sender: bar.contents }, request);
+  assert.deepEqual(submitted, [['Weak spot?', { direct: 'typed' }]]);
+  assert.equal(id, game.id);
+  assert.ok(calls.length > 0 && calls.every((keys) => keys === false));
+  assert.ok(bar.sent.some((m) => m.channel === 'caption' && /competitive/i.test(m.data.text)));
+  speaker.play({ id: 'live' }, Buffer.alloc(20));
+  speaker.say('An unrelated response.', { as: 'windows' });
+  speaker.useWindows('A late response.');
+  assert.equal(bar.sent.some((m) => m.channel === 'voice' && ['windows', 'audio'].includes(m.data.op)), false);
+  await assert.rejects(eyes.grab(), { code: 'SCREEN_PAUSED' });
+  id = 66;
+  assert.equal(speaker.muted(), false);
 });
 
 test('Bob speaks when a task got him up, and is quiet again as soon as somebody types', async (t) => {

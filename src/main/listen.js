@@ -347,12 +347,19 @@ class Listener extends Transcriber {
   /** In the order in which it was said, whichever way it took. */
   final(text, u) {
     const mine = this.order.find((x) => x.mark === u.mark);
-    if (!mine) return super.final(meant(this.full(text, u), this.spelling), u);
+    if (!mine) return this.deliver(this.full(text, u), u);
     Object.assign(mine, { text: this.full(text, u), turn: u });
     while (this.order[0]?.turn) {
       const next = this.order.shift();
-      super.final(meant(next.text, this.spelling), next.turn);
+      this.deliver(next.text, next.turn);
     }
+  }
+
+  /** Keep the words from both listening paths before spelling, learned names or
+   * corrections. A shortcut may require the complete request in their own words. */
+  deliver(text, turn) {
+    turn.original = text;
+    super.final(meant(text, this.spelling), turn);
   }
 
   // --- when the thrifty way does not work ----------------------------------------------

@@ -205,7 +205,16 @@ function makeSetups(deps) {
   }
 
   // --- cooking ------------------------------------------------------------------------------------
-  function cook() {
+  function cook(meal) {
+    if (Array.isArray(meal?.items) && Array.isArray(meal.steps)) {
+      const ingredients = meal.items.map((i) => i.quantity + ' · ' + i.name);
+      const steps = ['Read labels and check for cross-contact. Wash produce.', ...meal.steps];
+      for (const [key, title, items] of [['cook-items', 'Ingredients', ingredients], ['cook-steps', 'Steps', steps]]) {
+        const name = title + ' · ' + meal.name;
+        open(key, { kind: 'list', title: name, data: { items } }, { title: name, data: { items } });
+      }
+      return 'Ingredients and steps are on the desktop.';
+    }
     deps.note('They want to cook with your help. Once they name a dish, put up `widget list Ingredients`, `widget list Steps` with short steps in order, for the servings they want, and say which step needs a timer; set one when they get there.');
     return 'What are we making, and for how many?';
   }

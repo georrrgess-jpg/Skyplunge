@@ -113,6 +113,7 @@ const TEXT_PATTERN = table({
 });
 const ELEMENT = table({
   3: (e) => (pretend.things.forEach((t) => (t.focused = t === e.t)), 0),
+  4: (e, out) => give(out, e.t.runtime && (pretend.arrays++, [...e.t.runtime])),
   8: (e, _scope, condition, request, out) => (pretend.searches = (pretend.searches || 0) + 1, 0) || give(out, make(ARRAY, { list: pretend.things.filter((t) => !t.mute && inside(t, e.t) && meets(condition, t)), request })),
   10: (e, id, buf) => (buf.fill(0), typeof PROPERTIES[id](e.t) === 'boolean' ? (buf.writeUInt16LE(11, 0), buf.writeInt16LE(PROPERTIES[id](e.t) ? -1 : 0, 8)) : (buf.writeUInt16LE(3, 0), buf.writeInt32LE(PROPERTIES[id](e.t), 8)), 0),
   12: (e, id, buf) => {
@@ -162,7 +163,12 @@ const AUTOMATION = table({
   31: (_u, a, out) => condition(out, { not: a }, [a]),
 });
 
+pretend.arrays = 0;
 const FUNCTIONS = {
+  SafeArrayGetLBound: (_a, _dim, out) => (out[0] = 0, 0),
+  SafeArrayGetUBound: (a, _dim, out) => (out[0] = a.length - 1, 0),
+  SafeArrayGetElement: (a, i, out) => (out[0] = a[i[0]], 0),
+  SafeArrayDestroy: () => (pretend.arrays--, 0),
   CoInitializeEx: () => 0,
   CoCreateInstance: (_a, _b, _c, _d, out) => give(out, make(AUTOMATION)),
   SysFreeString: (s) => void (strings.delete(s) && pretend.strings--),

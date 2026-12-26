@@ -3,6 +3,8 @@
 // and a program in German has a Datei where the model says File. Which of a menu's entries is meant by a name.
 const { pick, plain, tidyName } = require('../outline');
 const { closest } = require('../names');
+const { labelRisk } = require('../risk');
+const { reference, resolve } = require('../relative');
 
 const KEYS = /\s+(?:(?:ctrl|control|strg|alt|shift|umschalt|maj|mayús|win|cmd)\s?\+\s?)+(?:\S+|(?:page|bild|pg) ?\S+)$|\s+f\d{1,2}$/i;
 
@@ -81,7 +83,7 @@ function best(hits, more) {
     if (some.length) hits = some;
     if (hits.length === 1) break;
   }
-  return hits.filter((r, i) => !hits.slice(0, i).some((o) => Math.abs(o.x - r.x) <= Math.max(o.w, r.w) / 2 && Math.abs(o.y - r.y) <= Math.max(o.h, r.h) / 2 && o.off === r.off));
+  return hits.filter((r, i) => !hits.slice(0, i).some((o) => o.layer === r.layer && o.automationId === r.automationId && Math.abs(o.x - r.x) <= Math.max(o.w, r.w) / 2 && Math.abs(o.y - r.y) <= Math.max(o.h, r.h) / 2 && o.off === r.off));
 }
 
 /**
@@ -106,11 +108,19 @@ function match(things, names, { more = false, loose = true } = {}) {
     if (hits.length && new Set(hits.map((t) => t.name)).size === 1) return give(hits.map((t) => t.r), n);
   }
   if (!loose) return null;
-  const able = known.filter((t) => !t.r.off), as = able.map((t) => ({ ...t.r, name: bare(t.r.name), was: t.r })), hit = pick(as, names);
+  const able = known.filter((t) => !t.r.off), as = able.map((t) => ({ ...t.r, name: bare(t.r.name), was: t.r }));
+  for (const wanted of names) {
+    const ref = reference(wanted);
+    if (!ref) continue;
+    const choice = resolve(ref, { items: as, notes: [], headings: [] });
+    if (choice.item) return { item: { ...choice.item.was, mark: choice.mark, by: choice.by?.was, check: choice.check }, wanted, near: choice.near };
+    if (choice.many.length) return choice.many.length > 1 ? { many: choice.many.map((r) => r.was), wanted } : null;
+  }
+  const hit = pick(as, names);
   if (hit) return give((hit.many || [hit.item]).map((r) => r.was), hit.wanted, true);
   for (const n of names) {
     const one = closest(n, able, { nameOf: (t) => bare(t.r.name) });
-    if (one && !one.rival && one.score >= 0.85) return { item: one.item.r, wanted: n, near: true };
+    if (one && !one.rival && one.score >= 0.85 && !labelRisk(bare(one.item.r.name)) && !labelRisk(n)) return { item: one.item.r, wanted: n, near: true };
   }
   return null;
 }

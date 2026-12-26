@@ -279,8 +279,14 @@ class Phrases {
   }
 
   /** Small jobs that make the phrases quick from the first sentence on: a pattern is only built when it is first used, and built for good at the second. */
-  warmUp() {
-    return [...new Set([...this.byWord.values()].flat())].flatMap(({ read }) => [read, () => read().re.test('a') || read().re.test('a')]);
+  warmUp(words = this.byWord.keys(), queued = new Set()) {
+    const jobs = [];
+    for (const word of words) for (const { read } of this.byWord.get(word) || []) {
+      if (queued.has(read)) continue; // a pattern may start with several different words
+      queued.add(read);
+      jobs.push(read, () => read().re.test('a') || read().re.test('a'));
+    }
+    return jobs;
   }
 
   /** @param act (gaps, env) => steps, or null when it means something else after all */

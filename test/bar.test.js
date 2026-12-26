@@ -25,9 +25,9 @@ test('a request becomes a title, an answer or an order does not', async () => {
   ]) assert.equal(titleOf(said), title, said);
 });
 
-test('the end of a job says how long it took and what it cost, and says "done" only when it was', async () => {
+test('the end of a job says how long it took without its cost, and says "done" only when it was', async () => {
   const { endText } = await load('bar.js');
-  assert.equal(endText({ ms: 42300, usd: 0.031, steps: 5, words: 'It is filled in.' }), 'Done in 0:42 · 5 steps · 3¢');
+  assert.equal(endText({ ms: 42300, usd: 0.031, steps: 5, words: 'It is filled in.' }), 'Done in 0:42 · 5 steps');
   assert.equal(endText({ ms: 2000, usd: 0.01, words: 'It is noon.' }), '', 'what takes no time needs no clock');
   assert.equal(endText({ ms: 8000, words: 'Stopped.' }), 'Stopped after 0:08');
   assert.equal(endText({ ms: 65000, words: 'I couldn’t find the file.' }), 'After 1:05');
@@ -44,11 +44,13 @@ test('an answer stands under what was asked, with the time it took', async (t) =
   p.tell('state', { state: 'acting', detail: 'Opening Word' });
   assert.equal(p.words('line'), 'Opening Word');
   p.wait(42000);
-  p.tell('cost', 0.03);
+  assert.equal(p.words('clock'), '0:42');
+  assert.equal(p.byId.price, undefined);
+  assert.equal(p.byId.cost, undefined);
   p.tell('caption', { kind: 'done', text: 'Your worksheet is filled in.' });
   p.tell('state', { state: 'ready', detail: '' });
   assert.equal(p.words('line'), 'Fill in my biology worksheet');
-  assert.equal(p.words('over'), 'Done in 0:42  ·  3¢');
+  assert.equal(p.words('over'), 'Done in 0:42');
   p.wait(9000);
   assert.ok(!p.shown('caption'), 'it goes by itself');
   assert.equal(p.words('line'), 'I’m listening');
@@ -73,9 +75,11 @@ test('while he thinks, the last thing he did stays for a moment, and then it say
   p.wait(2600);
   assert.equal(p.words('line'), 'Working out the next step');
   p.tell('plan', { steps: ['Open it', 'Fill it in', 'Save it'], at: 2 });
-  assert.equal(p.words('line'), 'Fill it in');
-  assert.equal(p.words('over'), '2 of 3  ·  Working out the next step', 'the same with the list open below');
+  assert.equal(p.words('line'), 'Working out the next step');
+  assert.equal(p.words('over'), 'Step 2 of 3', 'the list itself names the current step');
+  assert.equal(p.byId.plan.kids[1].kids[1].textContent, 'Fill it in');
   p.wait(3300);
+  assert.equal(p.words('line'), 'Fill it in');
   assert.match(p.words('over'), /^2 of 3 {2}· {2}Working out/);
 });
 
@@ -206,6 +210,18 @@ test('the shortcut opens the question instead of sending him to rest', () => {
 });
 
 // ------------------------------------------------------------------ text box ---
+test('Up recalls ordinary commands but never brings back form details in the toolbar', async (t) => {
+  const p = await open(t);
+  ready(p);
+  p.keyboard();
+  for (const text of ['Open music', 'Save this in my details', 'Fill out this form', 'My phone is 202-555-0186']) {
+    p.type([...text, 'Enter']);
+  }
+  assert.equal(p.messages.length, 4);
+  p.type(['ArrowUp']);
+  assert.equal(p.text.value, 'Open music');
+});
+
 test('Enter sends, Shift+Enter begins a line, and what is typed in another script is not sent half way', async (t) => {
   const p = await open(t);
   ready(p);
@@ -233,7 +249,110 @@ test('all he can do is one press away', async (t) => {
   assert.ok(p.byId.palette.kids.length > 10);
 });
 
+test('ready shortcuts only open available pages, and never start or submit a job', async (t) => {
+  const p = await open(t);
+  ready(p);
+  assert.ok(!p.shown('all') && !p.shown('launch'));
+  near(p);
+  assert.ok(!p.shown('launch'));
+  p.tell('pages', ['camera', 'review', 'unknown']);
+  assert.ok(p.shown('launch'));
+  assert.deepEqual(p.byId.launch.kids.map((el) => el.dataset.page), ['review', 'camera']);
+  for (const b of p.byId.launch.kids) {
+    p.press(b);
+    assert.deepEqual(p.sent.at(-1), ['island:home', b.dataset.page]);
+  }
+  assert.deepEqual(p.messages, []);
+  p.ask();
+  assert.ok(!p.shown('launch') && !p.shown('all'));
+  assert.deepEqual(p.answers, []);
+});
+
 // ---------------------------------------------------------------------- jobs ---
+test('the queue separates jobs that need a hand, paused work and dependencies from real progress', async (t) => {
+  const { jobsText, jobStatus } = await load('bar.js');
+  const items = [
+    { id: 1, state: 'background', title: 'Paused', detail: 'Calculating' },
+    { id: 2, state: 'waiting', title: 'File notes', detail: 'Waiting for Report', phase: 'blocked' },
+    { id: 3, state: 'background', title: 'Collect offers', detail: 'Paused', phase: 'paused' },
+    { id: 4, state: 'background', title: 'Calendar', detail: 'Waiting for you', phase: 'attention' },
+    { id: 5, state: 'background', title: 'Report', detail: 'Ready to resume', phase: 'resume' },
+    { id: 6, state: 'waiting', title: 'Order' },
+  ];
+  assert.equal(jobsText(items), '1 needs you, 1 ready to resume, 1 under way, 1 paused, 2 waiting');
+  assert.equal(jobStatus({ state: 'failed', detail: 'Waiting for you' }), 'failed');
+  assert.equal(jobStatus({ state: 'background', detail: 'Waiting for you' }), 'background');
+  assert.equal(jobStatus({ state: 'waiting', detail: 'Paused', phase: 'blocked' }), 'blocked');
+  const p = await open(t);
+  ready(p);
+  p.tell('jobs', { items });
+  assert.deepEqual(p.byId.jobList.kids.map((row) => row.kids[2].textContent), ['Needs you', 'Ready to resume', 'Under way', 'Next', 'Waiting', 'Paused']);
+  assert.equal(p.byId.jobList.kids[4].kids[3].textContent, 'Waiting for Report');
+  assert.deepEqual(p.byId.more.kids.slice(0, 3).map((d) => d.hidden), [false, true, true]);
+  assert.ok(p.byId.more.classList.contains('attention'));
+  p.press(p.byId.jobList.kids[0].kids[1]);
+  assert.deepEqual(p.sent.at(-1), ['island:home', 'crew#4']);
+  p.press(p.byId.more);
+  assert.deepEqual(p.sent.at(-1), ['island:home', 'crew'], 'two decisions open the list');
+  p.tell('jobs', { items: items.filter((j) => j.id !== 5) });
+  p.press(p.byId.more);
+  assert.deepEqual(p.sent.at(-1), ['island:home', 'crew#4'], 'one decision opens that job');
+});
+
+test('pinning follows this run across steps, yields to approvals, and clears when work ends', async (t) => {
+  const p = await open(t);
+  ready(p);
+  p.tell('asked', 'Sort my diagrams');
+  p.tell('state', { state: 'acting', detail: 'Opening the folder' });
+  const steps = ['Locate files', 'Sort diagrams'];
+  p.tell('plan', { steps, at: 1 });
+  near(p);
+  p.mouse('follow');
+  near(p, false);
+  p.wait(5000);
+  assert.ok(p.shown('plan') && p.shown('follow'));
+  assert.equal(p.byId.follow['aria-pressed'], 'true');
+  assert.equal(p.byId.plan.kids[0].kids[3].textContent, 'Opening the folder');
+  p.tell('state', { state: 'acting', detail: 'Locating files' });
+  assert.equal(p.byId.plan.kids[0].kids[3].textContent, '', 'a verb change alone is not another action');
+  p.tell('plan', { steps, at: 2 });
+  p.tell('state', { state: 'acting', detail: 'Reading labels' });
+  assert.equal(p.byId.plan.kids[0].kids[3].textContent, '');
+  assert.equal(p.byId.plan.kids[1].kids[3].textContent, 'Reading labels');
+  p.wait(2000); // Make room for the per-step clock as it appears.
+  const heading = p.byId.over.kids[0];
+  p.wait(10000);
+  assert.equal(p.words('clock'), '0:17');
+  assert.equal(p.byId.plan.kids[1].kids[2].textContent, '0:11');
+  assert.equal(p.byId.over.kids[0], heading, 'the clock leaves the rest of the bar alone');
+  p.ask();
+  assert.ok(p.shown('approval') && !p.shown('follow') && !p.shown('plan'));
+  assert.deepEqual(p.answers, []);
+  p.settled();
+  assert.ok(p.shown('plan'));
+  p.tell('plan', null);
+  ready(p);
+  p.wait(400);
+  assert.equal(p.byId.follow['aria-pressed'], 'false');
+  assert.ok(!p.shown('follow') && !p.shown('plan'));
+});
+
+test('a background job can be pinned without a plan and unpinned from the keyboard', async (t) => {
+  const p = await open(t);
+  ready(p);
+  p.tell('jobs', { items: [{ id: 7, title: 'Read papers', state: 'background' }] });
+  near(p);
+  p.mouse('follow');
+  near(p, false);
+  p.wait(4000);
+  assert.ok(p.shown('jobs') && !p.shown('more'));
+  p.byId.follow.focus();
+  p.type(['Enter']);
+  p.wait(400);
+  assert.ok(!p.shown('jobs') && p.shown('more'));
+  assert.deepEqual(p.messages, []);
+});
+
 test('the list of jobs: what goes on first, what each one does under it, and a line that counts', async (t) => {
   const { jobsText } = await load('bar.js');
   const items = [{ id: 5, title: 'Summary', state: 'done' }, { id: 1, title: 'Worksheet', state: 'running' }, { id: 6, title: 'Paper', state: 'failed', detail: 'The shop wants a sign-in' }, { id: 4, title: 'Mail', state: 'waiting' }, { id: 7, title: 'Call', state: 'waiting' }, { id: 2, title: 'Laptops', state: 'background', kind: 'web', detail: 'Reading bestbuy.com, step 4' }];
@@ -247,6 +366,14 @@ test('the list of jobs: what goes on first, what each one does under it, and a l
   assert.deepEqual(rows.map((r) => r.kids[1].textContent), ['Worksheet', 'Laptops', 'Mail', 'Call', 'Paper', 'Summary']);
   assert.deepEqual(rows.map((r) => r.kids[2].textContent.trim()), ['Now', 'Under way', 'Next', 'Later', 'Didn’t work', 'Done']);
   assert.equal(rows[1].kids[3].textContent, 'Reading bestbuy.com, step 4');
+  assert.deepEqual(p.byId.jobTrack.kids.map((el, i) => el.classList.contains(['running', 'background', 'waiting', 'waiting', 'failed', 'done'][i])), [true, true, true, true, true, true]);
+  rows[1].kids[1].focus();
+  p.tell('jobs', { items: items.map((j) => ({ ...j, beat: 45 })) });
+  assert.equal(p.byId.jobList.kids[1], rows[1], 'an update to a timestamp alone leaves the original row in place');
+  p.tell('jobs', { items: items.map((j) => j.id === 2 ? { ...j, detail: 'Comparing' } : j) });
+  assert.equal(document.activeElement, p.byId.jobList.kids[1].kids[1], 'keyboard focus stays on the same job');
+  p.press(document.activeElement);
+  assert.deepEqual(p.sent.at(-1), ['island:home', 'crew#2']);
   p.press(p.byId.watch);
   assert.deepEqual(p.sent.at(-1), ['island:home', 'crew']);
   near(p, false);
@@ -468,7 +595,7 @@ test('it grows by transforms alone, and its corners stay round on the way', asyn
   for (const f of ['island.css', 'answers.css']) for (const [, what] of read(f).matchAll(/transition: ([^;}]*)/g)) assert.doesNotMatch(what, /\b(?:width|height|left|top|margin|padding|all)\b/, `${f}: ${what}`);
 });
 
-test('while he works his tools are in the foot with their names, and the line above keeps what it says', async (t) => {
+test('opening the bar shows the job above its plan and the tools below', async (t) => {
   const p = await open(t);
   ready(p);
   p.tell('asked', 'fill in my biology worksheet');
@@ -477,8 +604,9 @@ test('while he works his tools are in the foot with their names, and the line ab
   p.wait(4000);
   assert.deepEqual([p.words('over'), p.words('line')], ['2 of 2  ·  Clicking question 3', 'Answer questions 1 to 12']);
   near(p);
-  assert.deepEqual([p.words('over'), p.words('line')], ['2 of 2  ·  Clicking question 3', 'Answer questions 1 to 12'], 'coming near only adds: what is being read stays');
-  assert.deepEqual([p.shown('wish'), p.words('wish')], [true, 'Fill in my biology worksheet']);
+  assert.deepEqual([p.words('over'), p.words('line')], ['Step 2 of 2', 'Fill in my biology worksheet']);
+  assert.equal(p.byId.plan.kids[1].kids[1].textContent, 'Answer questions 1 to 12');
+  assert.equal(p.shown('wish'), false, 'the job is already in the header');
   assert.ok(!['home', 'tasks', 'keys', 'mic', 'close'].some((id) => p.shown(id)) && p.shown('stop'));
   assert.deepEqual(p.byId.tools.kids.map((b) => b.textContent), ['Window', 'Tasks', 'Type', 'Mute', 'Rest']);
   assert.ok(p.byId.tools.kids[4].hidden, 'while he works there is Stop');

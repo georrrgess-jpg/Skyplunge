@@ -35,6 +35,21 @@
 :root { --switch-edge: transparent; }
 :root[data-look='light'] { --switch-edge: color-mix(in srgb, var(--bob) 52%, #14100a); }
 :root[data-contrast='high'] { --switch-edge: var(--cream); }
+/* The same short check on the bar, on Start and beside a completed task.
+   The large surfaces animate by transform and opacity only. */
+@keyframes mark-arrives {
+  from { transform: scale(0.68); opacity: 0; }
+  48% { transform: scale(1.14); opacity: 1; }
+  78% { transform: scale(0.97); }
+  to { transform: scale(1); }
+}
+@keyframes draw-check { from { stroke-dashoffset: 20; } to { stroke-dashoffset: 0; } }
+@keyframes check-ripple { from { transform: scale(0.8); opacity: 0.9; } to { transform: scale(1.85); opacity: 0; } }
+@keyframes task-light {
+  from { transform: scaleX(0.05); opacity: 0; }
+  36% { opacity: 1; }
+  to { transform: scaleX(1); opacity: 0; }
+}
 /* The mark under what is chosen, which glides from one to the other; see motion.js */
 .marked { position: relative; }
 .marker { position: absolute; z-index: 0; left: 0; top: 0; border-radius: var(--r-2); background: var(--pick); pointer-events: none; }

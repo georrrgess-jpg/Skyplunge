@@ -45,6 +45,7 @@ async function extract(file, { pause, seen } = {}) {
     }
   }
   if (buf.length) await read(whole ? buf : decode(buf), out, { pause, see: (n) => (seen ? see(out, seen.get(n)) : scans.push(n)) });
+  if (out.privateForm) return { privateForm: true, title: '', passages: [], scans: [] };
   return { title: out.title.slice(0, 200), passages: passages(out.blocks), scans };
 }
 

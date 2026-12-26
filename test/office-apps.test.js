@@ -198,6 +198,8 @@ test('PowerPoint: slides with points, notes and a picture', async (t) => {
 
 test('the path of a file keeps its backslashes, written once or twice', () => {
   const { unescapeText } = require('../src/main/unescape'), at = (app, line) => pack.ops[app].parse(line, unescapeText).args;
+  const draft = at('outlook', 'draft a@b.example | S | Hi\\nattach: C:\\One\\file.pdf\\nattach: "C:/one/FILE.pdf"\\nattach: C:\\Two\\file.pdf');
+  assert.deepEqual(draft.files, ['C:\\One\\file.pdf', 'C:\\Two\\file.pdf']);
   for (const file of ['C:\\Users\\Dana\\new\\table.png', 'C:\\\\Users\\\\Dana\\\\new\\\\table.png']) {
     assert.equal(at('slides', `add: X\\npicture: ${file}\\nnotes: Hi`).file, 'C:\\Users\\Dana\\new\\table.png');
     assert.equal(at('slides', `picture 2 ${file}`).file, 'C:\\Users\\Dana\\new\\table.png');
