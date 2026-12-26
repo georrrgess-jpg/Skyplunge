@@ -6,7 +6,7 @@ module.exports = [
   ['Rechnungen.xlsx - Excel', 'excel', 'show only the ones that are not paid yet', 'excel', /ctrl\+shift\+l/],
   ['Stock.xlsx - Excel', 'excel', 'the price column should show euros with two decimals', 'excel', /ctrl\+shift\+4/],
   ['Offer.docx - Word', 'winword', 'the company is called Berg and Sons now, change it everywhere', 'word', /ctrl\+h/],
-  ['Offer.docx - Word', 'winword', 'put our logo in the top right corner', 'word', /press Pictures/],
+  ['Offer.docx - Word', 'winword', 'put our logo in the top right corner', 'word', /menu Insert > Pictures/],
   ['Quarterly.pptx - PowerPoint', 'powerpnt', 'let the points come in one after another', 'powerpoint', /Animation|animat/i],
   ['Inbox - tom@firm.com - Outlook', 'outlook', 'tell everybody who writes that I am away until Monday', 'outlook', /Automatic Replies/],
   ['Calendar - tom@firm.com - Outlook', 'outlook', 'move the dentist to Friday afternoon', 'outlook', /ctrl\+2/],
