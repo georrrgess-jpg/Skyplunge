@@ -179,8 +179,16 @@ module.exports = async ({ app, socket, agent, talk, wake, input, eyes, settings,
       await photo('unsaved');
       check('a window that asks about unsaved work is said to be still open', /still open/.test(r.said || '') && raw.exists(pad.id), JSON.stringify(r));
       check('and what was typed is not thrown away', fs.readFileSync(notesFile, 'utf8') === '' && raw.exists(pad.id));
+      const things = () => uia.outline(raw.foreground(), { patience: 1500 }).then((l) => (l?.items || []).filter((i) => /save|cancel/i.test(i.name)).map((i) => `${i.name}:${i.type}${i.front ? '!' : ''}@${i.x},${i.y}`).join('; '), String);
+      const before = `${raw.foregroundTitle()}: ${await things()}`, waysBefore = agent.pressed, from = Date.now();
+      let how = '';
+      const { touchdown } = agent;
+      agent.touchdown = function (...a) { how += ` clicked ${a[0]?.x},${a[0]?.y} after ${Date.now() - from} ms;`; return touchdown.apply(this, a); };
       await run("press Don't save\n", 'done ok\n');
-      check('its question can be answered then', await until(() => !raw.exists(pad.id), 2500), agent.lastReport);
+      delete agent.touchdown;
+      const answered = await until(() => !raw.exists(pad.id), 2500);
+      if (!answered) console.log(`note  before: ${before}; ${how || ' no click;'} ${agent.pressed === waysBefore ? 'nothing pressed' : `pressed ${agent.pressed?.way} ${agent.pressed?.hit?.name}`}; now ${raw.foregroundTitle()}: ${await things()}; pointer ${JSON.stringify(raw.cursor())}`);
+      check('its question can be answered then', answered, agent.lastReport);
     }
 
     // --- a browser full of tabs ---

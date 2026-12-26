@@ -19,7 +19,7 @@ const pack = require('../packs/recall');
 
 const OPEN_DAYS = 14; // what was left open longer ago is only told when they ask for it by name
 const OFFER_DAYS = 3;
-const TIMES = { offer: 20e3, look: 20e3, rest: 30 * 60e3, every: 4000, stat: 1500 };
+const TIMES = { meet: 250, offer: 20e3, look: 20e3, rest: 30 * 60e3, every: 4000, stat: 1500 };
 const BROKE = 'Go on with this, which broke off: ';
 
 module.exports = (ctx, more = {}) => {
@@ -38,7 +38,8 @@ module.exports = (ctx, more = {}) => {
     if (isPrivate(w.title) || met.get(w.id)) secret = true;
     if (met.has(w.id)) return;
     met.set(w.id, false);
-    Promise.resolve(uia?.address?.(w.id, input.windowInfo?.(w.id))).then((a) => a?.hidden && (met.set(w.id, true), (secret = true))).catch(() => {});
+    // A page with thousands of things keeps Windows busy for a second with that, and the first step is on its way: that one goes first.
+    new Promise((go) => setTimeout(go, times.meet)).then(() => uia?.address?.(w.id, input.windowInfo?.(w.id))).then((a) => a?.hidden && (met.set(w.id, true), (secret = true))).catch(() => {});
   }
   function note(over = false) {
     const at = undo()?.current?.() || mine;
