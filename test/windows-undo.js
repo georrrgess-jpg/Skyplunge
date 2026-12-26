@@ -63,16 +63,16 @@ module.exports = async ({ app, socket, agent, talk, wake, parts, home, windows, 
     const before = ls();
     let t = Date.now();
     // More than ten changes are shown first, and nothing has happened until they are approved.
-    const asked = until(async () => (await home.ask('review', 'view')).current).then(async () => {
-      const { current } = await home.ask('review', 'view');
-      if (!current) return null;
-      const untouched = ls() === before;
+    const shown = [];
+    const review = setInterval(async () => {
+      const { current } = (await home.ask('review', 'view')) || {};
+      if (!current || shown.some((x) => x.id === current.id)) return;
+      shown.push({ id: current.id, rows: current.items.length, files: ls() });
       await home.ask('review', 'decide', { id: current.id, selected: current.items.map((_, i) => i) });
-      return { rows: current.items.length, untouched };
-    });
+    }, 50);
+    started.push({ kill: () => clearInterval(review) });
     await say('Rename these photos', `disk rename ${dir}\\*.jpg => Beach {nn}`);
-    const shown = await asked;
-    check('twenty names are shown before any of them changes', shown?.rows === 20 && shown.untouched, JSON.stringify(shown));
+    check('twenty names are shown before any of them changes', shown.length === 1 && shown[0].rows === 20 && shown[0].files === before, JSON.stringify(shown).slice(0, 200));
     check('twenty renames in one line', ls().startsWith('Beach 01.jpg, Beach 02.jpg'), `${Date.now() - t} ms`);
     let said = await undo();
     check('...and one undo gives the old names back', ls() === before, said);
@@ -113,6 +113,7 @@ module.exports = async ({ app, socket, agent, talk, wake, parts, home, windows, 
     check('a fact that he has just kept goes at the first word', knew && !parts.memory.memory.items.some((f) => /Omar/.test(f.text)), captions.at(-1));
 
     await say('Zip them', `disk zip ${dir}\\*.jpg => ${at('Photos.zip')}`);
+    check('so are the twenty that go into one zip', shown.length === 2 && !shown[1].files.includes('Photos.zip'), shown.length);
     const opens = spawn('powershell.exe', ['-NoProfile', '-Command', `Add-Type -A System.IO.Compression.FileSystem; [IO.Compression.ZipFile]::OpenRead('${at('Photos.zip')}').Entries.Count`], { windowsHide: true });
     started.push(opens);
     const count = await new Promise((r) => opens.stdout.once('data', (d) => r(String(d).trim())));

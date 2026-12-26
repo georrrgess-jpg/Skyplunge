@@ -14,7 +14,7 @@ function letGo(input, win, back = null) {
 }
 
 const LEFT_MS = 30; // in the very moment in which a window loses the keyboard, Windows cannot say yet who has it now
-const LEFT_AT_MOST_MS = 300; // and on a busy PC it takes longer
+const LEFT_AT_MOST_MS = 1200; // and on a busy PC it takes longer
 /** Calls `gone` when the user has left a window of Bob's for something else. */
 const onLeft = (input, win, gone) => win.on('blur', () => {
   const from = Date.now(), look = () => {

@@ -1,9 +1,9 @@
 // Only checked indices leave the page. Names from files and requests are always plain text.
-export async function mount(el, { call, on, ui }) {
+export async function mount(el, { call, on, ui, back }) {
   const { h, head, button, toast } = ui;
   const panel = h('section', { class: 'review-panel' });
   const waiting = h('span', { role: 'status' });
-  let active, busy = false;
+  let active, beside = false, busy = false;
   const perform = async (action) => {
     if (busy) return;
     busy = true;
@@ -28,13 +28,17 @@ export async function mount(el, { call, on, ui }) {
   function draw({ current, waiting: count, planning }) {
     waiting.textContent = count ? `${count} more waiting` : '';
     if (!current) {
+      const over = active && beside;
       active = null;
+      beside = false;
+      if (over) back?.(); // a job beside them asked, so they go on where they were
       if (planning) return panel.replaceChildren(h('h2', { role: 'status' }, 'Working out the steps…'), button('Cancel', () => perform(() => call('stop'))));
       return panel.replaceChildren(compose);
     }
     if (active === current.id) return;
     const { id, items, kind } = current;
     active = id;
+    beside = !!current.beside;
     const boxes = [], summary = h('strong', { role: 'status' });
     const checked = () => boxes.flatMap((box, i) => box.checked ? [i] : []);
     const decide = (selected) => perform(() => call('decide', { id, selected }));

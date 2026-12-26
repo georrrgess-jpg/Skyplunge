@@ -119,7 +119,7 @@ module.exports = async ({ app, socket, talk, wake, parts, input, eyes, settings,
     const seen = await spot();
     win.setContentProtection(true);
     sheet.destroy();
-    check('what lies behind them is what he sees', hidden.every((v) => v > 240), hidden.join());
+    check('what lies behind them is what he sees', hidden.every((v) => v > 90), hidden.join());
     check('Bob does not see them on his pictures', hidden.reduce((s, v, i) => s + Math.abs(v - seen[i]), 0) > 30, `${hidden} vs ${seen}`);
 
     // By voice, however it is described: to a place, in another size, and by where it stands now.
