@@ -176,8 +176,8 @@ module.exports = async ({ app, talk, settings, windows, speaker, parts, wake }) 
     phone.replies.length = 0;
     phone.replies.push({ say: 'It is a little dark.' });
     await play('call');
-    await until(() => phone.calls.length > lines);
-    check('a new line for the next words, with what was said before', phone.calls.length === lines + 1 && phone.calls.at(-1).start.input.length > 1);
+    await until(() => phone.calls.length > lines && phone.calls.at(-1).start);
+    check('a new line for the next words, with what was said before', phone.calls.length === lines + 1 && phone.calls.at(-1).start?.input.length > 1);
     await quiet();
     phone.calls.at(-1).drop();
     await sleep(300);

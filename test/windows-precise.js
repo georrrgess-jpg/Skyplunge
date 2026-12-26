@@ -175,7 +175,20 @@ module.exports = async ({ app, socket, agent, talk, wake, setTyping, input, eyes
       };
       const go = all.items.find((r) => r.name === 'Continue'), shot = await eyes.grab(), at = (v, from, size, n) => Math.round(((v - from) / size) * n);
       console.log(`INFO  the screen has ${shot.bounds.width}x${shot.bounds.height} pixels, and Continue is at ${go?.x},${go?.y}`);
-      if (go) await comes('a button that moves away as the pointer comes', [`click ${at(go.x, shot.bounds.x, shot.bounds.width, shot.w)} ${at(go.y, shot.bounds.y, shot.bounds.height, shot.h)} Continue`], /continue/);
+      if (go) {
+        // What Windows said of it on the way, in case it goes wrong: a browser may tell of the move too late.
+        const from = Date.now(), told = [], back = ['focused', 'at', 'outline'].map((k) => {
+          const real = uia[k];
+          uia[k] = async (...a) => { const t = Date.now() - from, r = await real.apply(uia, a); told.push(`${t}+${Date.now() - from - t} ${k}: ${k === 'outline' ? `${r?.spots?.length} spots, Continue at ${r?.spots?.find((x) => x.name === 'Continue')?.x}` : r && `${r.type} "${r.name}" ${r.x},${r.y}${r.mine ? ' mine' : ''}${r.guess ? ' guess' : ''}`}`); return r; };
+          return () => (uia[k] = real);
+        });
+        const { touchdown } = agent;
+        agent.touchdown = function (...a) { told.push(`${Date.now() - from} clicked, ${this.pressed?.was?.length ?? 'no'} things known before, title ${this.pressed?.title}`); return touchdown.apply(this, a); };
+        await comes('a button that moves away as the pointer comes', [`click ${at(go.x, shot.bounds.x, shot.bounds.width, shot.w)} ${at(go.y, shot.bounds.y, shot.bounds.height, shot.h)} Continue`], /continue/);
+        delete agent.touchdown;
+        back.forEach((f) => f());
+        for (const l of told) console.log(`note  ${l}`);
+      }
       await comes('the Edit of one order out of eight', ['press Edit in Order 103'], /edit 3 /);
       await comes('an icon by what it shows', ['press gear icon'], /settings/);
       await comes('a button that lies half under a bar', ['press Accept terms'], /accept/);
