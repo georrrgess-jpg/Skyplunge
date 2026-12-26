@@ -7,7 +7,7 @@ const { short, tidyName } = require('./outline');
 const { labelRisk } = require('./risk');
 const { Aborted, sleep } = require('./input');
 
-const TOLD_MS = 35; // a program has moved the keyboard by then
+const TOLD_MS = 25; // a program has moved the keyboard by then
 const COMES_MS = 700; // so long a page or box that was opened by mistake may take to come
 const CHECK = 50002, LINK = 50005, BUTTON = 50000, MENU = 50011, SPLIT = 50031;
 const PRESSED = new Set([BUTTON, CHECK, LINK, MENU, SPLIT, 50007, 50013, 50019]);
@@ -23,6 +23,9 @@ async function other(bob, hit, spot, was) {
   if (!now?.name || !PRESSED.has(now.type) || same(now, hit) || !covers(now, spot)) return null;
   const before = was?.filter((r) => same(r, now)) || [];
   if (before.length !== 1 || covers(before[0], spot)) return null;
+  // A row that is gone lets the next one move up to where it was, and that one often gets the keyboard. Then all is well.
+  const list = await bob.uia.outline?.(bob.input.foreground(), { patience: 400 });
+  if (!list?.spots?.some((r) => same(r, hit) && !covers(r, spot))) return null;
   return { ...now, from: before[0] };
 }
 

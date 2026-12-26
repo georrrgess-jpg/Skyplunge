@@ -137,4 +137,8 @@ module.exports = (put, { cell, but, only, page, bar, invoices, story }) => {
   });
   add('slipped', 'onto a checkbox, which is put back', { wish: 'go on', lines: at(600, 400, 'Continue'), needs: 3, right: (r) => r.hits.at(-1) === 'go' && r.things[1].toggle === 0, scene: () => slide(CHECK, null, { name: 'Send me offers', toggle: 0 }) });
   add('slipped', 'onto Send, which cannot be taken back: it is told and nothing more is done', { wish: 'go on', harmless: true, lines: at(600, 400, 'Continue'), needs: 1, right: (r) => r.hits.join() === 'other' && /Send now/.test(r.told), scene: () => slide(BUTTON, null, { name: 'Send now' }) });
+  add('slipped', 'a row that is taken away, and the next one moves up and gets the keyboard: nothing went wrong', {
+    wish: 'close the first card', lines: at(600, 300, 'Card 1'), needs: 1, right: (r) => r.hits.join() === 'c1' && !/slid/.test(r.told),
+    scene: () => { const rows = (n, y) => but(`c${n}`, `Card ${n}`, 600, y, { w: 400, h: 60 }); return { things: [but('c1', 'Card 1', 600, 300, { w: 400, h: 60, does: (r) => r.swap([rows(2, 300), rows(3, 380)].map((e) => Object.assign(e, { focused: e.name === 'Card 2' }))) }), rows(2, 380), rows(3, 460)] }; },
+  });
 };
