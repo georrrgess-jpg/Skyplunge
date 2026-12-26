@@ -198,7 +198,7 @@ module.exports = (ctx, { check = checkKey } = {}) => {
   // Without the history page there is at least what was asked since he was started.
   const lately = [];
   agent.on('begin', ({ text }) => text && lately.unshift({ text, at: Date.now(), said: '' }) && lately.splice(6));
-  talk.on('caption', (c) => c.kind === 'done' && c.text && lately[0] && !lately[0].said && (lately[0].said = c.text));
+  talk.on('caption', (c) => c.kind === 'done' && c.text && !c.aside && lately[0] && !lately[0].said && (lately[0].said = c.text));
 
   async function jobs(kept) {
     kept ??= await ask('history', 'list');

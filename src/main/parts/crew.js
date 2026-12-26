@@ -273,7 +273,7 @@ module.exports = (ctx) => {
   }
 
   let line = '';
-  talk.on('caption', (c) => jobs.current && c.kind === 'done' && c.text && (line = c.text));
+  talk.on('caption', (c) => jobs.current && c.kind === 'done' && c.text && !c.aside && (line = c.text));
   jobs.whenOver.push((job, state) => {
     const usd = job.spent?.usd ?? 0;
     const said = short(job.line || job.problem || (job.kind === 'hands' || !job.kind ? line : '') || '', 300), web = job.card?.id ? ctx.parts.web.results().find((r) => r.id === job.card.id) : null;

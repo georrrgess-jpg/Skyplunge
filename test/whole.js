@@ -113,6 +113,7 @@ function takers({ talk, agent, skill, board, studio, widgets, music }) {
   tap(jobs, 'aside', 'alongside');
   tap(jobs, 'question', 'alongside');
   tap(jobs, 'status', 'jobs');
+  tap(talk.during, 'ask', 'weighed'); // the small model says what it is
   tap(agent.routines, 'forget', 'jobs');
   tap(agent, 'follow', 'again');
   for (const does of ['close', 'copy', 'save', 'view', 'look', 'lend']) tap(board, does, 'board');

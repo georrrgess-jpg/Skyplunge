@@ -217,7 +217,7 @@ test('a quick question in the middle of a job does not disturb it', async (t) =>
   r.say('After that, look up every train from Lisbon to Porto on Friday morning and note the prices.');
   r.say('How is it going?');
   await until(() => /After that: /.test(r.captions.at(-1)));
-  assert.match(r.captions.at(-1), /After that: look up every train from Lisbon to Porto\.$/, 'read out, so with whole words and no dots');
+  assert.match(r.captions.at(-1), /After that: look up every train from Lisbon to Porto\. Last I was clicking a\.$/, 'read out, so with whole words and no dots');
   await r.idle();
   assert.equal(r.requests.length, 2);
   assert.equal(r.captions.at(-1), 'Finished.');

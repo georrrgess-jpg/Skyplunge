@@ -332,7 +332,7 @@ function wire() {
   talk.on('caption', (c) => {
     send(island, 'caption', c);
     const line = c.voice ?? (['done', 'ask', 'say'].includes(c.kind) ? c.text : '');
-    if (line) aloud(line, { stock: c.stock, kind: c.kind });
+    if (line) aloud(line, { stock: c.stock, more: c.more, kind: c.kind });
     // Whoever talks to him may not be looking. His own voice comes from OpenAI too, so for this it is that of Windows.
     if (c.kind === 'error' && TROUBLE.has(c.code) && speaker.mode() !== 'off' && !talk.live?.line) speaker.say(c.text, { as: 'windows' });
   });
