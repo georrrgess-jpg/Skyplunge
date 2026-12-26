@@ -2,10 +2,11 @@
 // Looking ahead: the model writes a whole known route in one reply. These lines
 // make sure that each part of it only runs on the screen it was meant for.
 
-const { clearTheWay } = require('../way');
+const { clear, lies } = require('../carry');
+const { inView } = require('../whats-there');
 const { again } = require('../again');
 
-const times = { expect: 6000, look: 1500, start: 18000 }; // after `look` he checks whether a box is in the way; `start` is for a program that has just been opened
+const times = { expect: 6000, look: 1500, start: 18000, peek: 500 }; // from `peek` on he looks for a box in the way beside the waiting, after `look` he checks whether a box is in the way; `start` is for a program that has just been opened
 
 const words = (s) => s.split('|').map((n) => n.trim().replace(/^["'“]|["'”]$/g, '')).filter(Boolean).slice(0, 5);
 const quoted = (names) => names.map((n) => `“${n}”`).join(' or ');
@@ -52,8 +53,13 @@ const ops = {
       batch.touched = true;
       batch.settled = false; // the words may be there before the rest of the page is
       const soon = Math.min(times.look, times.expect / 2);
-      if (await agent.awaited(names, signal, { max: soon, fresh: true })) return;
-      await clearTheWay(agent, batch);
+      const peek = Math.min(times.peek, soon / 2);
+      if (await agent.awaited(names, signal, { max: peek, fresh: true })) return;
+      const rest = agent.awaited(names, signal, { max: soon - peek });
+      const box = await Promise.race([rest.then((yes) => !yes), lies(agent).then((there) => (there ? true : rest.then((yes) => !yes)), () => rest.then((yes) => !yes))]);
+      rest.catch(() => {}); // nobody asks it any more once there is a box
+      if (!box) return;
+      await clear(agent, batch);
       // Where nothing at all has moved since the last press, it is done once more another way.
       let left = times.expect - soon;
       for (let i = 0; i < 2 && (await again(agent, batch)); i++, left = Math.max(soon, left - soon)) if (await agent.awaited(names, signal, { max: soon })) return;
@@ -63,7 +69,7 @@ const ops = {
       while (waiting() && Date.now() - starting.at < times.start) if (await agent.awaited(names, signal, { max: 400 })) return;
       if (starting && !waiting() && Date.now() - starting.at >= times.expect && (await agent.awaited(names, signal, { max: times.expect / 2 }))) return;
       const title = agent.input.foregroundTitle().slice(0, 80);
-      throw Object.assign(new Error(`Expected ${quoted(names)}, but it has not come up in ${times.expect / 1000} seconds${title ? `; “${title}” is in front` : ''}. Go on from what the screen shows now.`), { pushedBack: true, missing: true, waited: true });
+      throw Object.assign(new Error(`Expected ${quoted(names)}, but it has not come up in ${times.expect / 1000} seconds${title ? `; “${title}” is in front` : ''}.${await inView(agent)} Go on from what the screen shows now.`), { pushedBack: true, missing: true, waited: true });
     },
   },
   if: conditional(true),

@@ -131,7 +131,7 @@ function machine(r, task, still) {
   const under = (x, y) => spots().find((s) => Math.abs(s.x - x) <= s.w / 2 && Math.abs(s.y - y) <= s.h / 2);
   Object.assign(uia, {
     seen: null,
-    outline: async (hwnd) => (uia.seen && String(uia.seen.hwnd) === String(hwnd) && uia.seen.at > (input.injectedAt || 0) && Date.now() - uia.seen.at < 1000 ? uia.seen : (await sleep(FIND), (uia.seen = new Outline(spots(), { hwnd, box, browser: false })))),
+    outline: async (hwnd) => (uia.seen && String(uia.seen.hwnd) === String(hwnd) && uia.seen.at > (input.injectedAt || 0) && Date.now() - uia.seen.at < 1000 ? uia.seen : (await sleep(FIND), (uia.seen = new Outline([...spots(), ...(d.top && screen().text ? [{ type: 50020, name: screen().text, x: 640, y: 300, w: 400, h: 40, front: 1 }] : [])], { hwnd, box, browser: false })))),
     find: async () => (await sleep(FIND), null),
     sees: async (_w, names) => (await sleep(FIND), names.some((n) => words().toLowerCase().includes(n.toLowerCase()))),
     text: async () => (await sleep(FIND), words()),
@@ -150,7 +150,7 @@ function machine(r, task, still) {
     const hit = under(x, y);
     d.clicks = (d.clicks || 0) + 1;
     if (!hit) return;
-    if (hit.type === EDIT) return void ((d.focus = hit.name), paint([0.2, (hit.y - 14) / SHOT.h, 0.2, 0.04]));
+    if (hit.type === EDIT) return void ((d.focus = hit.name), paint([(hit.x - hit.w / 2) / SHOT.w, (hit.y - hit.h / 2) / SHOT.h, hit.w / SHOT.w, hit.h / SHOT.h]));
     act(hit.name, screen().buttons[hit.name]);
   };
   const enter = () => act('enter', screen().keys?.enter ?? (screen().enter && d.focus ? screen().enter : undefined));
@@ -158,7 +158,8 @@ function machine(r, task, still) {
     if (!text) return;
     if (d.focus) (d.values[d.focus] = (d.all ? '' : d.values[d.focus] || '') + text), (d.all = false);
     else d.marks.push(`typed ${text}`);
-    paint([0.3, 0.4, 0.35, 0.06]);
+    const box = spots().find((x) => x.name === d.focus);
+    paint(box ? [(box.x - box.w / 2) / SHOT.w, (box.y - box.h / 2) / SHOT.h, box.w / SHOT.w, box.h / SHOT.h] : [0.3, 0.4, 0.35, 0.06]);
   };
   input.type = async (s) => {
     await sleep(KEY);
@@ -188,8 +189,9 @@ function machine(r, task, still) {
   agent.openUrl = (u) => reach('url', u);
   agent.browsers.launch = async () => null;
   const programs = () => Object.values(screens).flatMap((s) => (s.app ? [s.app].flat() : []));
-  r.apps.find = (n) => (programs().some((p) => p.toLowerCase() === n.toLowerCase().trim()) ? { name: n } : null);
-  r.apps.list = programs().map((name) => ({ name }));
+  r.apps.list = [...programs(), 'Calculator', 'Paint', 'Notepad', 'Spotify', 'Excel', 'Word', 'Outlook', 'Zoom'].filter((n, i, all) => all.indexOf(n) === i).map((name) => ({ name }));
+  r.apps.find = require(path.join(task.root, 'src/main/apps')).Apps.prototype.find;
+  r.apps.search = require(path.join(task.root, 'src/main/apps')).Apps.prototype.search;
   r.apps.launch = async (a) => (await sleep(60), reach('app', a.name));
   r.files.find = async (n) => (task.files || []).filter((f) => n.toLowerCase().split(/\s+/).every((w) => f.name.toLowerCase().includes(w))).map((f) => ({ file: `/home/me/Documents/${f.name}`, score: 1, time: 1.7e12, to: f.to }));
   r.files.open = async (f) => go((task.files || []).find((x) => f.endsWith(x.name)).to);
@@ -241,6 +243,7 @@ function taken(d, at, line) {
  * call, and how, is a matter of character.
  *   good   all of it, with an `expect` between screens, up to what it has to see first
  *   lazy   one line a call, clicks by position, looks before it says that it is done, writes `wait` after opening something
+ *          when Bob tells it which boxes are still empty, or of a direct way, it goes by that: this much is assumed of a real one
  *   errs   like the good one, but every third call has something wrong in it; the next is right when the answer it got names the right thing
  */
 function model(who, task, d) {
@@ -304,6 +307,10 @@ function model(who, task, d) {
     const line = out.find((l) => !/^expect /.test(l));
     if (!line) return 'look';
     if (opOf(line) === 'open') return `${line}\nwait 3000`;
+    if (/Still empty here/.test(text) && opOf(line) === 'set') {
+      const n = out.findIndex((l) => opOf(l) !== 'set');
+      return out.slice(0, n < 0 ? out.length : opOf(out[n]) === 'press' ? n + 1 : n).join('\n');
+    }
     const s = opOf(line) === 'press' && pictures && spot(argOf(line).split(' | ')[0]);
     return s && turn % 2 ? `click ${s.x + 6} ${s.y - 4} ${s.name}` : line;
   };

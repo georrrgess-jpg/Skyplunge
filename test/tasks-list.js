@@ -104,7 +104,7 @@ const TASKS = [
     screens: { browser: chrome('News'), notepad: app('Untitled - Notepad', 'notepad', { app: 'Notepad', focus: 'Text editor', ms: 400 }) }, way: { browser: ['open Notepad'], notepad: ['type Milk, bread and eggs'] }, goal: (d) => /bread/.test(d.values['Text editor'] || ''), done: 'The note says milk, bread and eggs.',
   },
   {
-    kind: 'documents', name: 'close without losing anything', ask: 'save this and close Word', start: 'word',
+    kind: 'documents', name: 'close without losing anything', ask: 'save this letter and shut the program down after that', start: 'word',
     screens: { word: app('Letter.docx - Word', 'winword', { keys: { 'ctrl+s': does('saved'), 'alt+f4': 'desk' } }), desk }, way: { word: ['key ctrl+s', 'key alt+f4'] }, goal: (d) => d.marks.includes('saved') && d.at === 'desk', done: 'Saved, and Word is closed.',
   },
   // --- sheets ---

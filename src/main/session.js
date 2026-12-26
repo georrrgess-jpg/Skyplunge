@@ -1189,13 +1189,14 @@ class Session extends EventEmitter {
   work(text, { fresh = true, reply = false } = {}) {
     const { agent } = this;
     const taught = this.corrected?.(text);
-    const known = fresh && !reply && (taught ? this.wayFor(text) : agent.routines.ready(text, { place: placeOf(agent.front()), title: this.input.foregroundTitle() }));
+    const { last: before } = this.jobs, last = before?.good && !before.stale && Date.now() - before.at < 30 * 60e3 ? before.text : '';
+    const known = fresh && !reply && (taught ? this.wayFor(text) : agent.routines.ready(text, { place: placeOf(agent.front()), title: this.input.foregroundTitle(), last }));
     // "Click Save" takes no thinking: he presses it by name. If there is no such thing, or two, the model looks.
     const clicks = !known && fresh && !reply && this.uia ? clicksOf(text) : [];
-    this.jobs.begin(text, { known: !!(known || clicks.length), reply });
+    this.jobs.begin(known?.whole || text, { known: !!(known || clicks.length), reply });
     if (known) return agent.follow(known);
     if (clicks.length) return agent.follow({ text, lines: clicks.map((n) => `press ${n}`), done: clicks.length > 1 ? 'All clicked.' : `Clicked ${clicks[0]}.`, how: 'by the names they gave' });
-    const hint = !reply && (this.jobs.pauseNote(text) || agent.routines.hint(text));
+    const hint = !reply && (this.jobs.pauseNote(text) || agent.routines.hint(text, last));
     if (hint) agent.note(hint);
     agent.send(text, { goingOn: reply || this.jobs.carriesOn(text) });
   }
