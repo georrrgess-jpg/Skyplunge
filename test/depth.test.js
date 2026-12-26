@@ -370,3 +370,27 @@ test('seen on the board: levels, the card of a part, taken away, a guess and the
   assert.match(await page.textContent('.said'), /because squeezing a gas/);
   assert.deepEqual(b.errors, []);
 });
+
+test('on a small board with large letters the card of a part leaves the part in sight', { skip: !playwright() && 'no browser here' }, async (t) => {
+  for (const [w, h, text] of [[700, 520, 1.4], [460, 400, 1], [1000, 700, 1.4]]) {
+    const b = await require('./board-rig').open({ w, h, text, calm: true });
+    t.after(() => b.close());
+    b.write('How a heat pump works @machines', PUMP);
+    b.api.act('go', 2);
+    b.api.act('pause');
+    await b.settled();
+    await b.page.waitForTimeout(150);
+    for (const id of await b.page.$$eval('[data-id^="n:"]', (all) => all.map((g) => g.dataset.id))) {
+      await b.page.focus(`[data-id="${id}"]`);
+      await b.page.keyboard.press('Enter');
+      await b.page.waitForTimeout(260);
+      const seen = await b.page.evaluate((id) => {
+        const c = document.getElementById('part').getBoundingClientRect(), g = document.querySelector(`[data-id="${id}"]`).getBoundingClientRect(), s = document.getElementById('board').getBoundingClientRect();
+        const over = Math.max(0, Math.min(c.right, g.right) - Math.max(c.left, g.left)) * Math.max(0, Math.min(c.bottom, g.bottom) - Math.max(c.top, g.top));
+        return { hidden: over / (g.width * g.height), inside: c.bottom <= s.bottom + 1 && c.top >= s.top - 1 };
+      }, id);
+      assert.ok(seen.inside && seen.hidden < 0.6, `${w}x${h} ${text} ${id} ${JSON.stringify(seen)}`);
+      await b.page.keyboard.press('Escape');
+    }
+  }
+});

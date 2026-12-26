@@ -399,7 +399,8 @@ export async function mount(el, { call, on, ui, go, open: first, detail }) {
       if (!el.isConnected && !root.isConnected && !grown) return void end();
       requestAnimationFrame(tick);
       const dt = Math.max(0, Math.min(0.05, (at0 - last) / 1000));
-      if (playing) stage.keepUp(at0 - last);
+      const moves = playing || !time || paint.lives; // whatever stands still is not drawn again
+      if (moves) stage.keepUp(at0 - last);
       last = at0;
       if (glide) {
         const q = Math.min(1, (at0 - glide.start) / 700), e = 1 - (1 - q) ** 3, { x, from, to, id } = glide, n = x.log ? from * (to / from) ** e : from + (to - from) * e;
@@ -411,7 +412,7 @@ export async function mount(el, { call, on, ui, go, open: first, detail }) {
         if (next >= time.span) time.loop ? (next %= time.span) : ((next = time.span), play(false));
         at(next);
       }
-      const drew = stage.frame({ m, v, t, moving: playing || !time || paint.lives }, dt * rate);
+      const drew = stage.frame({ m, v, t, moving: moves }, dt * rate);
       if (drew && at0 - told > 110) {
         told = at0;
         if (playing) plot(false);

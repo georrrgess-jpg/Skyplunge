@@ -170,7 +170,7 @@
 #stage .ask:focus-visible, #stage [data-knob]:focus-visible { outline: 3px solid var(--bob); outline-offset: 5px; border-radius: 12px; }
 
 /* What can be asked about a part */
-#part { position: absolute; z-index: 4; width: max-content; max-width: min(calc(100% - 12px), calc(318px * var(--text))); max-height: calc(100% - 12px); overflow-y: auto; padding: 7px; border-radius: 17px; background: var(--ink-2); box-shadow: var(--lift); animation: part 0.22s var(--glide); }
+#part { position: absolute; z-index: 4; width: max-content; max-width: min(calc(100% - 12px), calc(318px * var(--text))); max-height: min(calc(100% - 12px), max(150px, 70%)); overflow-y: auto; padding: 7px; border-radius: 17px; background: var(--ink-2); box-shadow: var(--lift); animation: part 0.22s var(--glide); }
 #part p { margin: 0; padding: 0 11px 7px; font-size: var(--t-2); line-height: 1.42; color: var(--cream); text-wrap: pretty; }
 #part dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 9px; margin: 0 11px 8px; padding-top: 7px; border-top: 1px solid var(--line-2); font-size: var(--t-1); line-height: 1.4; }
 #part dt { color: var(--dust); }

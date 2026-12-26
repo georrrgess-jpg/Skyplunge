@@ -272,23 +272,40 @@ function askAt(id, name, x, y) {
   part.querySelector('[data-ask="what"]').hidden = !!k.what;
   part.querySelector('[data-ask="without"]').hidden = !k.away;
   part.dataset.name = name;
+  stage.append(part);
   part.hidden = false;
   point(name);
   // Beside it where there is room, so that one still sees what it is about.
   const r = stage.getBoundingClientRect(), g = drawn?.view.items.get(id)?.g.getBoundingClientRect(), w = part.offsetWidth, h = part.offsetHeight, put = (left, top) => ((part.style.left = `${clamp(left, 6, Math.max(6, r.width - w - 6))}px`), (part.style.top = `${clamp(top, 6, Math.max(6, r.height - h - 6))}px`));
   if (g && g.right - r.left + 12 + w < r.width) put(g.right - r.left + 12, g.top - r.top);
   else if (g && g.left - r.left - 12 - w > 0) put(g.left - r.left - 12 - w, g.top - r.top);
-  else put(x - r.left + 10, y - r.top + 10);
+  else if (g) {
+    // No room beside it, on a small board with large letters: above or below, or else under the picture, over the words that were just said.
+    const left = (g.left + g.right) / 2 - r.left - w / 2, hides = (top) => Math.max(0, Math.min(top + h, g.bottom - r.top) - Math.max(top, g.top - r.top)) / (g.height || 1);
+    const [a, b] = [g.bottom - r.top + 8, g.top - r.top - h - 8].map((t) => clamp(t, 6, Math.max(6, r.height - h - 6))), top = hides(b) < hides(a) ? b : a;
+    if (hides(top) < 0.4) put(left, top);
+    else {
+      const o = board.getBoundingClientRect();
+      board.append(part);
+      part.style.left = `${Math.max(6, (o.width - part.offsetWidth) / 2)}px`;
+      part.style.top = `${Math.max(6, Math.min(r.bottom - o.top + 4, o.height - part.offsetHeight - 6))}px`;
+    }
+  } else put(x - r.left + 10, y - r.top + 10);
   drawn?.view.light([id], calm());
 }
 stage.addEventListener('focusin', (e) => e.target.dataset?.id && point(names.get(e.target.dataset.id)));
+const away = (e) => {
+  if (e.key !== 'Escape' || part.hidden) return false;
+  e.stopPropagation();
+  hidePart();
+  part.from?.focus?.();
+  return true;
+};
+part.addEventListener('keydown', away);
 stage.addEventListener('keydown', (e) => {
   const g = e.target.closest?.('[data-id]'), id = g?.dataset.id, it = drawn?.view.items.get(id);
-  if (e.key === 'Escape' && !part.hidden) {
-    e.stopPropagation();
-    hidePart();
-    part.from?.focus?.();
-  } else if (it?.spec.knob) {
+  if (away(e)) return;
+  if (it?.spec.knob) {
     const { knob } = it.spec, by = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, PageUp: 10, PageDown: -10 }[e.key], to = e.key === 'Home' ? knob.min : e.key === 'End' ? knob.max : by ? knob.value + by * knob.step * (e.shiftKey ? 10 : 1) : null;
     if (to === null) return;
     e.preventDefault();
