@@ -57,7 +57,7 @@ module.exports = (ctx) => {
     hush();
     tour = { id: `explain${++count}`, story: new Story(title), i: -1, playing: true, over: false, writing: true, lines: new Map(), values: {}, trail: deeper ? [...deeper.trail, deeper].slice(-TRAIL) : [], wishes: deeper?.next?.wishes || [], level: deeper?.next?.level || '' };
     deeper = null;
-    agent.holo?.close?.(); // it would stand in front of the board
+    if (!ctx.parts?.placing?.both()) agent.holo?.close?.(); // it would stand in front of the board
     board.warm();
   }
 
@@ -322,6 +322,25 @@ module.exports = (ctx) => {
     if (name === 'sheet') return sheet(!!i);
     if (['quiz', 'guide', 'practise'].includes(name)) return void keep(name), true;
     return false;
+  }
+
+  /** The scenes in another order. @param o { from, to: 1 or -1 } | { from, before | after: another one } | { swap: [a, b] }, counted from 1, -1 is the last @returns the scene that was moved, where it is now, or null */
+  function reorder({ from, to, before, after, swap }) {
+    const all = tour?.story.scenes, n = all?.length || 0, at = (k) => (k === -1 ? n : k) - 1, ok = (k) => all[at(k)];
+    if (!all || tour.writing || tour.i < 0 || ![from, before, after, ...(swap || [])].every((k) => k === undefined || ok(k))) return null;
+    const now = all[tour.i], moved = all[at(swap ? swap[0] : from)], list = [...all];
+    if (swap) [list[at(swap[0])], list[at(swap[1])]] = [all[at(swap[1])], moved];
+    else {
+      const next = before !== undefined ? all[at(before)] : after !== undefined ? all[at(after)] : null;
+      if (next === moved) return null;
+      list.splice(at(from), 1);
+      list.splice(next ? list.indexOf(next) + (after !== undefined ? 1 : 0) : to === -1 ? list.length : 0, 0, moved);
+    }
+    all.splice(0, n, ...list);
+    tour.i = all.indexOf(now);
+    if (tour.playing && tour.lines.size > 1) go(tour.i); // the voice has the sentence already that would have come next
+    else draw(), tell();
+    return { title: moved.title, n: all.indexOf(moved) + 1, of: n };
   }
 
   /** On from the last scene, before it is all said: to the end. */
@@ -651,7 +670,7 @@ module.exports = (ctx) => {
 
   const showing = require('../showme/show')(ctx); // the steps that are shown on the screen itself
   const api = {
-    begin, add, finish, act,
+    begin, add, finish, act, reorder,
     writing: () => !!tour?.writing,
     now: () => (tour ? { id: tour.id, title: tour.story.title, i: tour.i, scenes: tour.story.scenes, playing: tour.playing, over: tour.over, text: tour.text, ms: tour.ms, marks: tour.marks } : null),
     /** Something else for the board: the wish as they see it, and what it is about for the one who draws. */

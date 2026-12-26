@@ -67,7 +67,7 @@ export class Seat {
 
   /**
    * What was said to it. @param now where it is  @param wish any of
-   *   place 'top right', 'left', 'center'; by [x, y] steps; k times as large; share of the width of the screen; usual or full size;
+   *   place 'top right', 'left', 'center'; by [x, y] steps, px [x, y] pixels; k times as large; share of the width of the screen; usual or full size;
    *   box { x, y, w, h } to stand in as large as it goes, `hug` to an edge of that; corner { x, y } for its own top left; as something it was before
    */
   tell(now, wish) {
@@ -92,6 +92,7 @@ export class Seat {
       r = this.inside(h === 'left' ? SIDE : h === 'right' ? W - r.w - SIDE : (W - r.w) / 2, v === 'top' ? top : v === 'bottom' ? H - r.h - 14 : top + free * 0.42, r.w, r.h);
     }
     if (wish.by) r = this.inside(r.x + wish.by[0] * W * STEP[0], r.y + wish.by[1] * H * STEP[1], r.w, r.h);
+    if (wish.px) r = this.inside(r.x + wish.px[0], r.y + wish.px[1], r.w, r.h);
     if (wish.corner) r = this.inside(wish.corner.x ?? r.x, wish.corner.y ?? r.y, r.w, r.h);
     return this.take(r);
   }

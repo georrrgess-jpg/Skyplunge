@@ -10,7 +10,7 @@ const over = (d, p) => p.x >= d.bounds.x && p.x < d.bounds.x + d.bounds.width &&
 class Keeper {
   /** @param o { name: that of its page, window(), rect(): the panel in the window's own pixels } */
   constructor({ screen, eyes, settings, send }, { name, window, rect }) {
-    Object.assign(this, { screen, eyes, settings, send, name, window, rect, there: null, last: null, count: 0, waiting: new Map() });
+    Object.assign(this, { screen, eyes, settings, send, name, window, rect, there: null, last: null, past: [], on: null, up: false, count: 0, waiting: new Map() });
     this.where = this.where.bind(this);
     this.box = this.box.bind(this);
   }
@@ -32,11 +32,29 @@ class Keeper {
   }
   /** How it stood there, for the page. */
   seat(kind) {
-    const at = this.kept[kind]?.at;
-    return at && ['w', 'tall', 'aspect', 'x', 'y', 'gx', 'gy'].every((k) => Number.isFinite(at[k])) ? at : null;
+    const at = this.kept[kind]?.at, good = at && ['w', 'tall', 'aspect', 'x', 'y', 'gx', 'gy'].every((k) => Number.isFinite(at[k])) ? at : null;
+    if (!this.up) Object.assign(this, { up: true, last: good, on: null, past: [] });
+    return good;
+  }
+  /** It stands otherwise now, by their hand or by what was said. Where it was before is known, to go back there. */
+  turned(at) {
+    const on = this.display()?.id;
+    if (JSON.stringify(at) === JSON.stringify(this.last) && (!this.on || this.on === on)) return;
+    this.past = [...this.past, { at: this.last, on: this.on || this.gone || on }].slice(-12);
+    Object.assign(this, { last: at, on, gone: null });
+  }
+  /** Where it was before. @returns its box, or null when it has not been moved */
+  back() {
+    const was = this.past.pop(), n = this.past.length;
+    if (!was) return Promise.resolve(null);
+    return this.ask({ as: was.at }, this.displays().find((d) => d.id === was.on)).then((box) => ((this.past.length = Math.min(n, this.past.length)), box)); // or "back" would only go to and fro
+  }
+  /** Before all the other things of his */
+  front() {
+    this.live()?.moveTop?.();
   }
   keep(kind, at) {
-    this.last = at || null;
+    this.turned(at || null);
     if (!kind || !this.settings.set) return;
     const { [kind]: old, ...rest } = this.kept, d = this.display();
     // One on the monitor where he is anyway follows him to the next.
@@ -45,8 +63,7 @@ class Keeper {
   }
   /** It has been put away. */
   leave() {
-    this.there = null;
-    this.last = null;
+    Object.assign(this, { there: null, last: null, on: null, past: [], up: false });
   }
 
   live() {
@@ -60,6 +77,7 @@ class Keeper {
   /** Onto another monitor. */
   go(d) {
     const w = this.live();
+    this.gone = this.on || this.display()?.id;
     this.there = d.id;
     w?.setBounds(d.workArea);
   }
@@ -93,7 +111,7 @@ class Keeper {
     if (d && d.id !== this.display()?.id) this.go(d);
     const w = this.live(), n = ++this.count, { still = false, ...rest } = wish;
     if (!w) return Promise.resolve(null);
-    const a = w.getBounds(), own = (b) => b && { ...b, x: b.x - a.x, y: b.y - a.y }; // the desktop's pixels are not the window's
+    const a = w.getBounds(), own = (b) => ({ x: b.x - a.x, y: b.y - a.y, w: b.width, h: b.height }); // the desktop's pixels are not the window's
     return new Promise((resolve) => {
       const done = () => (clearTimeout(timer), this.waiting.delete(n), resolve(this.box())), timer = setTimeout(done, ANSWER_MS);
       this.waiting.set(n, done);
@@ -101,7 +119,7 @@ class Keeper {
     });
   }
   seated({ n, at }) {
-    this.last = at || null;
+    this.turned(at || null);
     this.waiting.get(n)?.();
   }
 }

@@ -28,6 +28,7 @@ const NUDGE = 4, LEAP = 500; // pixels between two looks at the pointer: less is
 /** A name that Windows accepts for a file. */
 const fileName = (title) => (String(title || '').replace(/[<>:"/\\|?*\x00-\x1f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80).replace(/[. ]+$/, '') || 'Picture from Bob');
 
+const STEPS = { bigger: { size: 1 }, smaller: { size: -1 }, left: { to: { h: 'left' } }, right: { to: { h: 'right' } }, center: { to: { h: 'middle' } } }; // what "a bit more" is more of
 module.exports = (ctx) => {
   const { app, screen, settings, input, agent, talk, clipboard, ClipboardItem, eyes, send } = ctx;
   let win = null, loaded = null; // the window and a promise of its page
@@ -366,17 +367,26 @@ module.exports = (ctx) => {
   function view(how) {
     if (!item) return false;
     tell('canvas:view', { how });
+    if (STEPS[how]) ctx.parts?.placing?.about('board', STEPS[how]);
     return true;
   }
 
-  /** To a place on this monitor or another one. */
-  function to({ v = '', h = '', d = null }) {
-    if (!item) return false;
-    if (d) keeper.go(d);
-    if (v || h) tell('canvas:view', { how: `${v || 'middle'} ${h || 'middle'}` });
-    return true;
-  }
+  /** To a place, in a size or on another monitor, see ../../renderer/seat.js. */
   const seat = async (wish, d) => (item ? keeper.ask(wish, d) : null);
+  /** One part of the picture, by its name, larger and in front; without a name all is as it was. @returns its name, or null when there is none like that */
+  function lift(name, k = 0) {
+    const flat = (s) => String(s).toLowerCase().replace(/^(?:the|a|an) /, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim(), want = flat(name || '');
+    const all = item?.parts || [], hit = want && (all.find((p) => flat(p.name) === want) || (want.length > 2 && all.find((p) => ` ${flat(p.name)} `.includes(` ${want} `) || ` ${want} `.includes(` ${flat(p.name)} `))));
+    if (!item || (want && !hit)) return null;
+    tell('canvas:part', { ids: hit ? hit.ids : [], k });
+    return hit ? hit.name : '';
+  }
+  /** All scenes of it beside each other, or one again. @returns how many there are */
+  function spread(on, i = 0) {
+    const all = on && item?.pages?.({ dark, still: true });
+    tell('canvas:spread', all?.length > 1 ? { i, scenes: all.map(({ svg, title }) => ({ svg, title })) } : null);
+    return all?.length || 0;
+  }
   const { where, box } = keeper;
 
   /** Light or dark paper. Diagrams are drawn again by whoever listens. */
@@ -388,7 +398,7 @@ module.exports = (ctx) => {
   }
 
   const api = {
-    to, where, box, seat, seatNow: () => keeper.last, show, makeRoom, strokes, current, close, copy, save, view, look, png, lend, attention, used,
+    where, box, seat, lift, spread, back: () => keeper.back(), front: () => keeper.front(), show, makeRoom, strokes, current, close, copy, save, view, look, png, lend, attention, used,
     isDark: () => dark,
     accent: () => settings.get('accent'),
     onAction: (fn) => (listeners.add(fn), () => listeners.delete(fn)),

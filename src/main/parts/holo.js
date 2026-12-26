@@ -98,13 +98,7 @@ module.exports = (ctx) => {
     ctx.windows().island?.moveTop?.();
     watch ||= setInterval(track, 50);
   }
-  /** To a place on this monitor or another one. */
-  function to({ v = '', h = '', d = null }) {
-    if (!item) return false;
-    if (d) keeper.go(d);
-    if (v || h) act({ act: 'place', value: `${v || 'middle'} ${h || 'middle'}` });
-    return true;
-  }
+  /** To a place, in a size or on another monitor, see ../../renderer/seat.js. */
   const seat = async (wish, d) => (item ? (used(), keeper.ask(wish, d)) : null);
   const { where, box } = keeper;
   function vanish() {
@@ -208,7 +202,7 @@ module.exports = (ctx) => {
   }
   /** An explanation on the board would stand right behind it, and talk about something else. The shelf keeps it. */
   function makeRoom() {
-    const board = ctx.parts?.canvas, told = agent.explainer?.now?.();
+    const board = ctx.parts?.canvas, told = !ctx.parts?.placing?.both() && agent.explainer?.now?.();
     if (told && board?.current?.()?.id === told.id) board.close(told.id);
   }
 
@@ -330,6 +324,7 @@ module.exports = (ctx) => {
     if (how in state) state[how] = value;
     if (how === 'freeze') state.turn = !value;
     does(how, value);
+    if (how === 'size' || how === 'place') ctx.parts?.placing?.about('holo', how === 'size' ? { k: value } : { to: { h: String(value).replace('center', 'middle') } });
     return '';
   }
 
@@ -481,7 +476,7 @@ module.exports = (ctx) => {
   /** What the model is told when a conversation starts afresh */
   const about = () => (item ? `Floating over the screen, not in the screenshot: your hologram "${item.title}" with ${item.parts.filter((p) => !p.quiet).map((p) => p.name).slice(0, 24).join(', ')}.${picked ? ` They have picked ${picked.name}.` : at() ? ` You are explaining ${at().name} right now.` : ''}` : '');
   agent.lore?.push(({ texts, fresh }) => (item && (fresh || attention().near || /\b(?:hologram|3-?d|model)\b/i.test(texts.join(' '))) ? about() : ''));
-  const api = { to, where, box, seat, front: bring, seatNow: () => keeper.last, show, start, add, finish, writing: () => !!draft, current: () => item, state: () => ({ ...state, picked: (picked || at())?.name || null, touring: !!going }), close, act, tour, save, known, attention, opens, names: Object.keys(MODELS) };
+  const api = { where, box, seat, bring, back: () => keeper.back(), front: () => keeper.front(), show, start, add, finish, writing: () => !!draft, current: () => item, state: () => ({ ...state, picked: (picked || at())?.name || null, touring: !!going }), close, act, tour, save, known, attention, opens, names: Object.keys(MODELS) };
   agent.holo = api;
   return api;
 };
