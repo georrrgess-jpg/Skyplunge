@@ -29,6 +29,8 @@ Windows 10 (build 19041 or later) or Windows 11, 64-bit.
 | Take a whole job back | Say "undo everything you just did" |
 | Stop immediately | Esc twice, the red button, or say "stop" |
 | Change direction | Say the new instruction while he works |
+| Ask something meanwhile | Just ask. He answers and carries on with the job |
+| Go on with an earlier job | "Carry on with the budget from yesterday", "how far did you get with the trip?", "same as last time, but for March" |
 | Take over | Move the mouse or type on the monitor he works on. He waits until you finish |
 | Put him right | "No, the other one". He does it again, and remembers it |
 | Answer a question | Say yes or no, or click |
@@ -183,6 +185,7 @@ Crooked, faint or shadowed pictures are read a second time, and the text keeps t
 
 - **At once, without the model:** the solar system, the inside of the Earth, a volcano, a beating heart, DNA, a cell, a virus, a nerve cell, an eye, a running car engine, a car, a rocket, an airliner, a wind turbine, a battery, a house, a castle, the Great Pyramid, the Eiffel Tower, a black hole, a cube in four dimensions, 36 kinds of atoms and many molecules. "What holograms can you show me?" lists them.
 - **Anything else** ("a hologram of a rubber duck") the model builds, and you watch it come together part by part.
+- **Move and resize it:** "put it on the left", "make it bigger", "back where it was", or by hand.
 - **To have it explained:** "explain how a volcano works in 3D". The model comes up, and Bob goes through it part by part. "Next", "back" and "stop" work while he does.
 - "Save the hologram" puts a picture in Pictures, in the folder Bob.
 
@@ -213,6 +216,10 @@ Bob has a short guide for each of these, and gets it only while you use that pro
 - **Tutorial maker:** "make a tutorial of this", do it once, and say "that's it". Bob makes a page with a picture for every step, or a video that he narrates. You look it over first and can change the words, the order and what is covered. Boxes for passwords are painted over before a picture is saved, and private windows and password managers are not filmed. The page is free; what the voice of a video costs is shown before it is made. Afterwards say "take the last step out", "call it ..." or "make a video of it".
 - **Rewind:** "what was that site I had open yesterday?", "find that article about heat pumps I was reading last week", "when did I last open the budget?" Off until you say "turn on Rewind". He notes the title, the address and the first words of what is in front, never a picture and never what you type, encrypted on your PC and for as long as you choose. Private windows, password managers and banks are left out, and so is any page that your browser's own history doesn't have. "Pause Rewind", "forget the last hour", or wipe it all on its page.
 
+### Discover
+
+"Let me explore the heart", or the page Discover in Bob's window: pictures that you can go into, turn and try. Pull a slider and see what changes, follow a chart as it is drawn, take on a mission, or let Bob guide you. 17 topics are built in, from the heart and a car engine to the seasons and compound interest, and work without the model. For any other topic the model writes one, which costs a few cents; Bob checks that its sums hold before he shows it.
+
 ### Learn and study
 
 - **Cards that come back in time:** "quiz me on my biology notes", "flashcards on the solar system", or paste, drop or import a list, also one from Quizlet. Bob makes the cards, asks them aloud and takes spoken or typed answers. What you missed comes back tomorrow, what you knew comes back later. Cards that are not from your notes are marked as general knowledge.
@@ -240,6 +247,11 @@ Bob has a short guide for each of these, and gets it only while you use that pro
 
 ### Longer jobs
 
+- **Leave him alone with it:** in a job with many pieces he counts what is really done, and works to the end of the list. He waits while the internet is gone or the PC sleeps, and leaves out one that will not work rather than stopping there. At the end he says what is done, what is not and what he could not check.
+- **After a restart** he offers to go on. An unfinished job is kept on this PC and dropped after three days; say "forget the unfinished job" to delete it. Nothing is written down of what you do in a private window.
+- **He keeps to what you asked:** a question or a remark in between does not lead him away. "Hold on a second" makes him wait, "stop" ends it.
+- **Through menus in one go:** File > Export > PDF is one step for him, right-click menus too, and he remembers the way.
+
 - **Undo a whole job:** "undo everything you just did" puts back files, documents, text, tasks and settings, and leaves alone what you have changed since. The page "History and undo" shows what he did, what it cost, and what can't be taken back, such as a sent mail.
 - **Undo several:** "undo the last three things", "undo everything since two o'clock", "what can you undo?"
 - **Delete what he saved:** "delete that", "delete what you just saved", "I didn't want you to save that". It works for facts, setups, corrections, rules, guides, worksheets, cards, reminders and files he has just made. He names what went; files go to the Recycle Bin. If a program still has a file open, he says which one and offers to close it. Something older he asks about first.
@@ -247,6 +259,8 @@ Bob has a short guide for each of these, and gets it only while you use that pro
 - **He learns when you put him right.** Say "no, the other one", tell him what you meant or take the mouse, and he keeps the lesson for the next time you ask. "Next time use the one in the Clients folder" works too. Everything is on the page "What I've learned", where you can change it, add to it or remove it.
 - **He looks over long jobs** before he says they are done: right file, right person, nothing left out. If something is off he mends it first, at most twice. It is a second question to the model, so it costs a little. In Settings you can have it for every job, or not at all.
 - **While you keep working:** "in the background, find me a quiet dishwasher under 600 dollars". Bob looks in a browser of his own, compares, and tells you what he found. He fills in forms too, but the last press, sign-ins and payments are yours.
+
+**Thinking ahead** is a setting under How I work: only when asked, now and then, or often. He may mention that a meeting clashes with another, that a mail speaks of an attachment and has none, or that a download is finished, and offer the next step. He never does it unasked.
 
 He does what takes one or two clicks straight away, and does not keep looking around on easy steps. When a job is done he may offer the next step: say yes, or no and he drops it.
 
@@ -270,6 +284,8 @@ Bob plans before he starts: a short list of stages, which he ticks off. He write
 ![Eight explanations: a heart, a volcano, a black hole, the water cycle, the fall of Rome and more](assets/explanations.jpg)
 
 - **Explanations that move:** "How does a heat pump work?" He draws it scene by scene while he talks and lights up the part he means. Every topic gets a look of its own: parchment for Rome, a blueprint for an engine, a starry sky for black holes, with detailed cutaways and small pictures. Looks inside, worked examples, comparisons, causes, sizes to scale and curves that are really worked out, with a point to pull. Pause him, go back, click a part to ask about it.
+- **Told inside the picture:** names and moving arrows stand at their true places, and where he has no true picture he uses a plain card. There are four levels, from the short answer to the details. Press a part to see what it does, go inside it or take it away, guess before he shows it, and go on tomorrow where you stopped.
+- **Move them, make them bigger:** "put it on the left and make it bigger", "it's covering my document", "swap them", "spread out the steps", or drag a board by its bar or its edges. It stays that way.
 - **More of it, in your words:** "elaborate", "simpler please", "give me an example", "I still don't get it", "what if there was no gas in it?" He knows what he has told you already and goes one level further. "Slower", "what does that word mean" and "show me the last step again" work while he talks. At the end stands what to keep and a question or two, and "quiz me on this", "give me practice on this" and "save this as a study guide" go on from there.
 - **Charts from your own table:** copy a table or open a sheet and say "chart this". He picks the right kind and tells you what stands out. The numbers stay on your PC. They read times, losses in brackets, decimal commas and mixed units.
 - **How one amount became another:** "show how last year's profit became this year's".
@@ -282,7 +298,7 @@ Bob plans before he starts: a short list of stages, which he ticks off. He write
 - **Pictures:** "draw a fox in the snow at sunset", "design a logo for my bakery", "paint my garden as an oil painting", in any of 55 styles. OpenAI's picture model paints them, for about $0.02 each and up to $0.06 in the best quality. Bob asks first when it is over $0.15. Then "make the sky darker", "add a hat", "go back to the first one". A picture that you copied is sent only after you say yes.
 - **Drawn by Bob himself, free:** say "draw a cat for free" or "draw a cat yourself". He also does it when your account has no access to the picture model. In paint, watercolour, ink, pencil, chalk or as a colouring page.
 - **After a picture of yours, free:** copy a picture, drop it on Bob or name the file, and say "draw this", "sketch this in pencil" or "draw beach.jpg from my downloads". He redraws it stroke by stroke on your PC, in paint, watercolour, pencil, colour pencil or ink. Then "more detail", "now in ink", "compare it with the original". "Draw my dog in the style of this painting" uses OpenAI's picture model, and Bob asks before your picture leaves the PC.
-- **Watch him draw:** on your screen, or in Paint with the mouse: "draw a cat in Paint".
+- **Watch him draw:** on your screen, or in Paint with the mouse: "draw a cat in Paint", "copy beach.jpg from my downloads in Paint". He picks brush, size and colour himself, looks at the picture as he goes and mends what is off. That takes two to four minutes, about one with "quickly" and up to eight with "in detail". Take the mouse and he waits; what you have drawn stays.
 - **Marks on your screen:** bubbles, arrows, circles and highlights that point things out and keep off what they point at. "Clear the screen" wipes them.
 
 For everything else, try "find a pancake recipe on YouTube", "what does this error mean?", "show me how to crop this" or "send Dana a screenshot of this". Screenshots go to the clipboard and to Pictures\Bob.
@@ -348,6 +364,13 @@ Working on this with Claude, from several accounts or chats? Read [CLAUDE.md](CL
 | `src/main/undo`, `src/main/teach`, `src/main/wake.js` | Taking a job back, jobs he was shown, "Hey Bob" |
 | `src/main/way.js`, `lessons.js` | Getting past surprises, and what he learned about a program |
 | `src/main/guides.js` | What he knows about each program |
+| `src/main/goal.js`, `src/main/talk/during.js`, `amid.js` | What the job is for, and what a remark in the middle of it means |
+| `src/main/long`, `src/main/parts/long.js` | Long jobs: counting, going on after a restart, and whether what he says is true |
+| `src/main/recall`, `src/main/routes`, `src/main/parts/recall.js` | Earlier jobs: which one is meant, how far it got, the same with other values |
+| `src/main/marksman.js`, `agree.js`, `needless.js`, `slipped.js` | Clicks: the right thing, only when needed, and put right when it moved |
+| `src/main/menus` | Whole ways through menus |
+| `src/main/placing`, `src/main/parts/placing.js` | Moving and resizing what he has put on the screen |
+| `src/main/lab`, `src/main/parts/lab.js`, `src/renderer/lab` | Discover |
 | `src/main/packs`, `src/main/parts` | Abilities that plug in: commands for the model, and parts with a window of their own |
 | `src/main/crew/`, `src/main/parts/crew.js`, `src/renderer/home/crew.js` | Several jobs behind the user's windows, splitting a wish, making room for the user, the Workshop |
 | `src/main/jobs.js`, `routines.js`, `src/main/packs/repeat.js`, `look-ahead.js` | Jobs in line and side by side, routes he remembers, repeating, thinking ahead |
