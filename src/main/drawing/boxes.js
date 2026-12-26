@@ -306,7 +306,10 @@ function parts(scene, lines, headline, problems, { picture, of, stage = false } 
     // The picture knows best where its parts are. A "cell phone" has none of the parts of a cell.
     if (all.filter((p) => placeOf(own, p.label)).length < Math.min(2, all.length)) own = null;
   }
-  sign ||= picFor(about.icon || about.of || '') || picFor(headline.icon) || guessPic(headline.title || of);
+  sign ||= picFor(about.icon || about.of || '') || picFor(headline.icon) || guessPic(headline.title || of) || (stage && guessPic(of || ''));
+  if (sign === 'question' && stage) sign = null;
+  // Nothing true to point at: on a stage its parts are then told one by one, without a large question mark.
+  if (stage && !picture && !own && !sign) return { list: all.map((p) => `${p.label}${p.icon ? ` @${p.icon}` : ''}${p.sub ? `: ${p.sub}` : ''}`) };
   // What the picture has no place for is only named beside it: a wrong place would teach something wrong.
   if (own) for (const p of all) p.spot = placeOf(own, p.label);
   const pic = picture && !about.icon ? picture : null, art = pic ? null : (own && figure(scene, own)) || large(scene, sign), wide = !!art?.wide, box = pic || art;

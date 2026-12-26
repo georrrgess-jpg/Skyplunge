@@ -4,7 +4,29 @@
 const many = (n, fn) => Array.from({ length: n }, (_, i) => fn(i));
 const n = (v) => Number(v.toFixed(1));
 
+/** One cylinder, cut open, with its piston at y. The valve that is open stands lower. */
+const cylinder = (p, y, gas, { left = 0, right = 0, more } = {}) => {
+  p.r(-34, -34, 9, 62, 2, 'iron').r(25, -34, 9, 62, 2, 'iron').q(`M-25 -34H25V${y}H-25Z`, gas);
+  p.r(-34, -44, 68, 11, 3, 'iron').l(`M-13 -48V${-32 + left}M-21 ${-32 + left}H-5`, 'steel', 4).l(`M13 -48V${-32 + right}M5 ${-32 + right}H21`, 'steel', 4);
+  more?.();
+  p.l(`M0 ${y + 10}L11 38`, 'steel', 6).r(-25, y, 50, 15, 3, 'steel').b(0, 38, 9, 'iron').b(11, 38, 4.5, 'amber');
+};
+/** Light as a wave in its colour: the redder, the longer. */
+const light = (colour, long) => (p) => { p.r(-46, -30, 92, 60, 16, '#141a38'); p.l(`M${many(41, (i) => { const x = -40 + i * 2; return `${x} ${n(Math.sin((x / long) * Math.PI * 2) * 15)}`; }).join('L')}`, colour, 6.5); };
+const dab = (colour) => (p) => p.f('M-30 -22C-14 -40 22 -38 32 -18C44 4 30 34 4 34C-24 36 -44 8 -30 -22Z', colour).s('M-22 -18C-10 -30 8 -30 16 -24C2 -24 -12 -16 -20 -4Z', 0.45);
+
 const ART = {
+  strokein: (p) => cylinder(p, 4, '#bfe4fb', { left: 9, more: () => p.l('M-13 -16V-3M-19 -8L-13 -2L-7 -8', 'blue', 4) }),
+  strokesqueeze: (p) => cylinder(p, -16, '#8fb8ee', { more: () => p.l('M-14 26V14M-20 20L-14 13L-8 20', 'blue', 4) }),
+  strokepower: (p) => cylinder(p, -4, '#ffd27a', { more: () => p.f('M0 -31L7 -21L19 -24L12 -14L18 -6H-18L-12 -14L-19 -24L-7 -21Z', 'orange') }),
+  strokeout: (p) => cylinder(p, -8, '#b9bdc9', { right: 9, more: () => p.l('M14 -12V-20', 'iron', 3).b(-6, -17, 5, 'stone').b(-15, -14, 4, 'stone') }),
+  lightred: light('#ff5a5f', 40), lightorange: light('#ff9a45', 35), lightyellow: light('#ffd84f', 31), lightgreen: light('#5fd36c', 27), lightblue: light('#5aa2ff', 21), lightviolet: light('#a97bff', 16),
+  dabred: dab('red'), daborange: dab('orange'), dabyellow: dab('yellow'), dabgreen: dab('green'), dabblue: dab('blue'), dabviolet: dab('violet'), dabpink: dab('pink'), dabwhite: dab('white'), dabblack: dab('ink'), dabbrown: dab('bark'), dabgrey: dab('stone'),
+  tongue: (p) => p.f('M-44 -26C-24 -40 24 -40 44 -26C34 -12 -34 -12 -44 -26Z', '#7a1f33').f('M-24 -22C-26 14 -22 42 0 42S26 14 24 -22C10 -16 -10 -16 -24 -22Z', 'pink').l('M0 -14V22', '#b9406f', 3.4).f('M-46 -28C-30 -44 -10 -42 0 -34C10 -42 30 -44 46 -28C24 -34 -24 -34 -46 -28Z', 'red'),
+  nose: (p) => p.f('M-6 -44C-8 -18 -30 2 -30 20C-30 34 -14 34 -8 30C-2 38 10 38 14 30C24 34 34 28 30 14C24 -2 10 -18 10 -44Z', 'skin').e(-13, 25, 6, 4, '#8d4f35').e(14, 24, 6, 4, '#8d4f35').s('M-2 -38C-4 -18 -16 -2 -18 10C-8 2 0 -14 2 -38Z', 0.35),
+  emptyplate: (p) => p.b(0, 0, 32, 'white', 0.1).o(0, 0, 21, 'steel', 2.4).l('M-44 -28V34M44 -28V34', 'iron', 5).l('M-48 -30V-14M-40 -30V-14', 'iron', 3),
+  brickwall: (p) => { p.r(-44, -34, 88, 70, 3, 'cream'); many(4, (r) => many(r % 2 ? 4 : 3, (i) => { const w = r % 2 && (i === 0 || i === 3) ? 12 : 27, x = r % 2 ? [-43, -29, 0, 29][i] : -43 + i * 29; p.r(x, -33 + r * 17.4, w, 15.4, 2, 'brick'); })); },
+  digits: (p) => [['1', -30, 'blue'], ['2', 0, 'orange'], ['3', 30, 'green']].forEach(([v, x, c]) => p.r(x - 14, -19, 28, 38, 7, c).put({ t: 'text', v, x, y: 8, s: 24, b: 760, a: 'middle', fill: '#ffffff' })),
   rna: (p) => { const y = (x) => 13 * Math.sin(x / 11); many(12, (i) => { const x = -42 + i * 7.6; p.l(`M${n(x)} ${n(y(x))}V${n(y(x) + 19)}`, ['red', 'amber', 'green', 'blue'][(i * 3) % 4], 4.4); }); p.l(`M${many(30, (i) => { const x = -46 + i * 3.17; return `${n(x)} ${n(y(x))}`; }).join('L')}`, 'violet', 8); },
   protein: (p) => { const c = ['teal', 'violet', 'orange', 'pink', 'leaf', 'amber', 'sky']; many(26, (i) => { const a = i * 2.4, r = 7.4 * Math.sqrt(i); p.b(n(Math.cos(a) * r * 1.08), n(Math.sin(a) * r), 9.6, c[(i * 3) % 7]); }); },
   amino: (p) => { const P = [[-40, 12], [-22, -6], [-2, 6], [18, -8], [38, 6]]; p.l(`M${P.map((q) => q.join(' ')).join('L')}`, 'brown', 4); P.forEach(([x, y], i) => p.b(x, y, 11, ['leaf', 'amber', 'violet', 'orange', 'teal'][i])); },
@@ -40,9 +62,12 @@ const ART = {
   galaxy: (p) => { p.r(-46, -46, 92, 92, 20, '#1a1e48'); p.g(0, 0, 1, -22, () => { [0, 180].forEach((a) => p.g(0, 0, 1, a, () => many(22, (i) => { const u = i / 21, q = u * 4.2, r = 6 + u * 34; p.c(n(Math.cos(q) * r), n(Math.sin(q) * r * 0.56), n(5.4 - u * 3.4), ['#ffe9b8', '#ffc9ea', '#c9b3ff', '#9fc3ff'][Math.min(3, Math.floor(u * 4))], 0.9); }))); p.b(0, 0, 9, 'yellow', 0.2); }); [[30, -30], [-32, 28], [-30, -34], [34, 30]].forEach(([x, y]) => p.c(x, y, 1.8, 'white')); },
 };
 const SAYS = {
+  tongue: 'tongue, taste, taste bud, taste buds, tastes, flavour, flavor', nose: 'nose, smell, smells, nostril, nostrils, scent, odour, odor',
+  dabred: 'red', daborange: 'orange', dabyellow: 'yellow', dabgreen: 'green', dabblue: 'blue', dabviolet: 'violet, purple', dabpink: 'pink', dabwhite: 'white', dabblack: 'black', dabbrown: 'brown', dabgrey: 'grey, gray',
+  emptyplate: 'hunger, hungry, famine, starvation, starving, food shortage, no food, fasting, malnutrition', brickwall: 'wall, walls, brick, bricks, brickwork', digits: 'number, digits, digit, sequence number, count, counting, id number', satellite: 'iss, the iss, international space station, hubble telescope',
   rna: 'rna, mrna, messenger rna, messenger, transcript, trna, transfer rna', protein: 'protein, proteins, folded protein, haemoglobin, hemoglobin, collagen', amino: 'amino acid, amino acids, chain of amino acids, peptide, polypeptide', supernova: 'supernova, supernovae, supernova explosion, big bang', knight: 'knight, knights, bring out the knights, develop knights, develop your knights', rook: 'rook, rooks',
   hightide: 'high tide, high water, flood tide, storm surge, sea level rise', lowtide: 'low tide, low water, ebb, ebb tide', sinks: 'cold rock sinks, rock sinks, sinks, sinking, sinks down, sinks back', rises: 'hot rock rises, rock rises, magma rises', hangers: 'hanger, hangers, suspender, suspenders, suspension cable, main cable, main cables', bridgedeck: 'deck, bridge deck, roadway, girder, girders, beam, beams, truss', pier: 'pier, piers, foundation, foundations',
   negative: 'anode, negative electrode, negative terminal', positive: 'cathode, positive electrode, positive terminal', trench: 'trench, ocean trench, deep sea trench, subduction zone', jetnozzle: 'nozzle, jet nozzle, exhaust nozzle', resistor: 'resistor, resistors, resistance', capacitor: 'capacitor, capacitors, capacitance', stoma: 'stoma, stomata, guard cell, guard cells', liver: 'liver', pancreas: 'pancreas', tendon: 'tendon, tendons, ligament, ligaments',
-  brakedisc: 'brake, brakes, brake disc, brake pad, brake pads, braking', arch: 'arch, arches, keystone, vault', fortress: 'bastille, storming of the bastille, fortress, fort, siege', statesman: 'robespierre, robespierre falls, voltaire, george washington, washington, jefferson, benjamin franklin, louis xvi, founding fathers', edges: 'edges, edge detection, outlines', football: 'football field, football pitch, soccer pitch, soccer field, playing field', stopped: 'dead, dies, rejected, veto, vetoed, blocked, refused, denied', pause: 'rest, resting, pause, paused, break', press: 'printing press, gutenberg, movable type', galaxy: 'galaxy, galaxies, milky way, andromeda',
+  brakedisc: 'brake, brakes, brake disc, brake pad, brake pads, braking', arch: 'arch, arches, keystone, vault', fortress: 'bastille, storming of the bastille, fortress, fort, siege', statesman: 'robespierre, robespierre falls, voltaire, george washington, washington, jefferson, benjamin franklin, louis xvi, founding fathers', edges: 'edges, edge detection, outlines', football: 'stadium, football field, football pitch, soccer pitch, soccer field, playing field', stopped: 'dead, dies, rejected, veto, vetoed, blocked, refused, denied', pause: 'rest, resting, pause, paused, break', press: 'printing press, gutenberg, movable type', galaxy: 'galaxy, galaxies, milky way, andromeda',
 };
 module.exports = { ART, SAYS };

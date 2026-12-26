@@ -339,3 +339,32 @@ test('the names over a table are the names of its lines, also where nothing stan
     }
   }
 });
+
+test('a chance word in a label picks no picture, and what has none is marked with its own letter', () => {
+  const pics = require('../src/main/drawing/pics'), of = (title, label, world = 'neutral') => pics.within(title, () => pics.pictureOf(label, null, world));
+  for (const [title, label, world, letter] of [['Sewing', 'Hook catches the loop', 'machines', 'H'], ['Autumn', 'Yellow shows', 'nature', 'Y'], ['Plague', 'The worst is over', 'history', 'W'], ['Zippers', 'Teeth', 'machines', 'T'], ['A trial', 'Part two', 'neutral', 'P'], ['Diving', 'No air', 'neutral', 'A']]) assert.match(of(title, label, world), new RegExp(`^solid\\d:${letter}$`), `${label}: ${of(title, label, world)}`);
+  assert.equal(of('Room plan', 'Back wall'), 'brickwall');
+  assert.equal(of('Medieval towns', 'City wall', 'history'), 'castle');
+  assert.equal(of('Famine', 'Hunger', 'history'), 'emptyplate');
+  assert.deepEqual(['Intake', 'Compression', 'Power', 'Exhaust'].map((l) => of('How a petrol engine works', l, 'machines')), ['strokein', 'strokesqueeze', 'strokepower', 'strokeout']);
+  assert.equal(of('How a rainbow forms', 'Violet'), 'lightviolet');
+  assert.equal(of('Mixing paint', 'Violet'), 'dabviolet');
+  assert.equal(of('Hanging bridges', 'Suspension', 'machines'), 'hangers');
+});
+
+test('a scale runs from the first end to the second, also when its numbers fall, and shows no colour beyond them', () => {
+  const { Story } = require('../src/main/drawing/story'), s = new Story('Rust'), lines = '# spectrum The colours of iron\nGreen -> Red: 560 to 400\nPale: 540\nDark: 420'.split('\n');
+  lines.forEach((l) => s.add(l));
+  const { svg } = s.frame(0, {}), band = /<linearGradient id="[^"]*band"[^]*?<\/linearGradient>/.exec(svg)?.[0] || '';
+  assert.match(band, /#4fae5a[^]*#e5484d/, 'green comes first');
+  assert.doesNotMatch(band, /#7a55e8/, 'there is no violet between green and red');
+});
+
+test('parts of something nobody has drawn are told one by one, and tonnes are no trillions', () => {
+  const { Story } = require('../src/main/drawing/story'), s = new Story('How a stapler works');
+  '# parts Inside\nSpring: pushes the row forward\nAnvil: bends the legs\n# effect Thicker paper\nWeight: 0 to 20 t, 5\nForce: up'.split('\n').forEach((l) => s.add(l));
+  const said = (i) => s.frame(i, {}).svg;
+  assert.match(said(0), /Anvil/);
+  assert.doesNotMatch(s.frame(0, {}).scene.items.map((it) => JSON.stringify(it)).join(), /"pic":"question"/);
+  assert.match(said(1), />20\s*t</);
+});
