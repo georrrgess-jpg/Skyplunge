@@ -241,8 +241,9 @@ test('a bare “go on” after another job is not about the one that they stoppe
   await r.talk.submit('go on');
   await r.ended();
   assert.doesNotMatch(took(), /This job broke off/);
+  const n = r.told.length;
   await r.talk.submit('go on with the unfinished job');
-  await until(() => /This job broke off/.test(took()));
+  await until(() => r.told.slice(n).some((m) => /This job broke off/.test(m))); // he may be a step further by the time one looks
   await r.ended();
 });
 
