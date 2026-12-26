@@ -42,7 +42,7 @@ Who works where right now. A request to others, not a lock. Only seen once it is
 
 | Area (paths) | Branch | What for | Since (UTC) | Until (UTC) |
 | --- | --- | --- | --- | --- |
-| none | | | | |
+| nearly all of `src/main` (agent, session, sense, crew, tasks, talk, art, placing, holo, explain, uia, packs) and their tests | `claude/dazzling-ritchie-sf1bvx` | 4.2: keeps to the task, clicks right, moves explanations and holograms, draws better in Paint. Please leave these files until this line is gone | 2026-12-26 02:15 | 2026-12-26 14:00 |
 
 ## Handoffs
 
