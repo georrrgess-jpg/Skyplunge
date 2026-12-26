@@ -24,6 +24,7 @@
 .terms dt { display: inline-block; margin-right: 6px; font-weight: var(--w-3); color: var(--tint); }
 .terms dt::first-letter { text-transform: uppercase; }
 .terms dd { display: inline; margin: 0; color: var(--dust); }
+.roomy .aside { flex: 1; min-height: 0; overflow-y: auto; }
 .narrow .told { flex-direction: column; gap: 6px; height: auto; }
 .narrow .said { flex: none; height: calc(75px * var(--text)); font-size: calc(17.5px * var(--text)); line-height: calc(25px * var(--text)); }
 .narrow .terms { flex: none; height: calc(37px * var(--text)); padding: 0 0 0 10px; }
@@ -101,7 +102,9 @@
 .chip.deeper svg { opacity: 1; }
 .chip.deeper:hover { background: color-mix(in srgb, var(--bob) 27%, transparent); color: var(--tint); }
 .others { flex-direction: row-reverse; gap: 3px; padding: 0 8px 0 11px; }
-.reel:not(.some) .others { display: none; }
+.reel:not(.some) .chips:not(.tries) .others, .rest .try, .reel.few .chip.try { display: none; }
+.reel.few ~ .rest.tries .try { display: flex; }
+.chips.tries .chip:is(.simpler, .example) { display: none; } /* those are among the levels, and under More */
 .reel.some .chip:is(.simpler, .example, .ask), .rest .deeper { display: none; }
 .reel.few :is(.pace, .deeper svg), .reel.least .deeper { display: none; }
 .reel.few .beads { flex-basis: 32px; min-width: 32px; margin: 0 4px 0 6px; gap: 2px; }
@@ -171,24 +174,30 @@
 .narrow .check { order: -1; }
 .narrow #save, .narrow [data-do='move']:not([hidden]) { display: grid; }
 
+#spread.two { align-content: safe center; }
+#spread.two header { align-self: start; }
 #spread header { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 32px; padding: 0 4px; }
 #spread header p { margin: 0; font-size: var(--t-2); font-weight: var(--w-2); color: var(--dust); }
 #spread header button { min-height: 32px; padding: 0 13px; border-radius: 16px; background: var(--tile); box-shadow: var(--tile-light); font-size: var(--t-2); font-weight: var(--w-2); }
 #spread [aria-pressed='true'] img { box-shadow: 0 0 0 3px var(--bob); }
 .beads .off { opacity: 0.35; }
 .beads { touch-action: none; }
+#stage [data-id]:focus:not(:focus-visible) { outline: none; } /* a click does not need the ring that the Tab key does */
+#talk.soon > * { visibility: hidden; }
 .beads.pulled { cursor: ew-resize; }
 .beads.pulled button { pointer-events: none; }
 #stage .ask:focus-visible, #stage [data-knob]:focus-visible { outline: 3px solid var(--bob); outline-offset: 5px; border-radius: 12px; }
 
 /* What can be asked about a part */
-#part { position: absolute; z-index: 4; width: max-content; max-width: calc(280px * var(--text)); padding: 7px; border-radius: 17px; background: var(--ink-2); box-shadow: var(--lift); animation: part 0.22s var(--glide); }
+#part { position: absolute; z-index: 4; width: max-content; max-width: min(calc(100% - 12px), calc(318px * var(--text))); max-height: calc(100% - 12px); overflow-y: auto; padding: 7px; border-radius: 17px; background: var(--ink-2); box-shadow: var(--lift); animation: part 0.22s var(--glide); }
 #part p { margin: 0; padding: 0 11px 7px; font-size: var(--t-2); line-height: 1.42; color: var(--cream); text-wrap: pretty; }
 #part dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 9px; margin: 0 11px 8px; padding-top: 7px; border-top: 1px solid var(--line-2); font-size: var(--t-1); line-height: 1.4; }
 #part dt { color: var(--dust); }
 #part dd { margin: 0; }
 #part b { display: block; padding: 6px 11px 4px; font-size: var(--t-3); font-weight: var(--w-3); color: var(--cream); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#part button { display: block; width: 100%; height: 34px; padding: 0 11px; border-radius: 11px; text-align: left; font-size: 14px; font-weight: 550; }
+#part .does { display: flex; flex-wrap: wrap; gap: 2px; }
+#part button { flex: 1 1 auto; height: 34px; padding: 0 11px; border-radius: 11px; text-align: left; font-size: 14px; font-weight: 550; white-space: nowrap; }
+#part [data-ask='deeper'] { color: var(--tint); }
 #part button:hover { background: var(--fill-2); }
 @keyframes part { from { opacity: 0; scale: 0.94; } }
 

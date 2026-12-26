@@ -7,7 +7,7 @@ const SIGNS = {
   back: 'M15 6l-6 6 6 6', next: 'M9 6l6 6-6 6', play: 'M8.5 5.8v12.4l10-6.2z', pause: 'M9 6v12M15 6v12', again: 'M5 12a7 7 0 1 0 2.4-5.3M5 4.5v4h4',
   down: 'M7 14.5l5-5 5 5', print: 'M7.5 9V4.500h9V9M7.500 17H5.500A1.500 1.500 0 0 1 4 15.500v-5A1.500 1.500 0 0 1 5.500 9h13a1.500 1.500 0 0 1 1.500 1.500v5a1.500 1.500 0 0 1-1.500 1.500h-2M7.500 14h9v5.500h-9z', check: 'M5.5 12.5l4.3 4.3L18.5 8', close: 'M7 7l10 10M17 7L7 17',
   deeper: 'M12 4.5v13M6.5 12l5.500 5.500 5.500-5.500M6 20.500h12', simpler: 'M5 7.500h14M7.500 12h9M10 16.500h4', example: 'M7 4.500h10v15l-5-3.500-5 3.500z', ask: 'M9.300 9.300a2.800 2.800 0 1 1 4.200 2.500c-.9.6-1.500 1.200-1.500 2.300M12 17.500v.1M12 3.500a8.500 8.500 0 1 0 0 17 8.500 8.500 0 0 0 0-17z',
-  cards: 'M8.500 8h9A1.500 1.500 0 0 1 19 9.500v8a1.500 1.500 0 0 1-1.500 1.500h-9A1.500 1.500 0 0 1 7 17.500v-8A1.500 1.500 0 0 1 8.500 8zM5 15V6.500A1.500 1.500 0 0 1 6.500 5H15', guide: 'M12 7.200C10.200 5.900 7.800 5.400 4.500 5.500v12.200c3.300-.1 5.700.4 7.500 1.700 1.800-1.300 4.200-1.800 7.500-1.700V5.500c-3.300-.1-5.700.4-7.500 1.700zM12 7.200v12.200', practise: 'M15.500 5.500l3 3L9 18l-4 1 1-4zM13 8l3 3',
+  cards: 'M8.500 8h9A1.500 1.500 0 0 1 19 9.500v8a1.500 1.500 0 0 1-1.500 1.500h-9A1.500 1.500 0 0 1 7 17.500v-8A1.500 1.500 0 0 1 8.500 8zM5 15V6.500A1.500 1.500 0 0 1 6.500 5H15', guide: 'M12 7.200C10.200 5.900 7.800 5.400 4.500 5.500v12.200c3.300-.1 5.700.4 7.500 1.700 1.800-1.300 4.200-1.800 7.500-1.700V5.500c-3.300-.1-5.700.4-7.500 1.700zM12 7.200v12.200', hand: 'M4.500 8h6M15.500 8h4M4.500 16h3M12.500 16h7M13 5.800v4.400M10 13.800v4.400', practise: 'M15.500 5.500l3 3L9 18l-4 1 1-4zM13 8l3 3',
 };
 const LEAD = 8; // letters, about half a second: so long an entrance takes
 const NS = 'http://www.w3.org/2000/svg';
@@ -55,7 +55,9 @@ export class Player {
     this.where = button('where', () => this.open(this.chapters), { words: ' ', name: 'down' });
     this.where.setAttribute('aria-haspopup', 'true');
     this.pace = button('pace', () => act('speed'), { words: '1×' });
-    this.chips = make('div', { className: 'chips' }, ...MORE.map(([name, words, k]) => {
+    this.tryIt = button('chip try', () => act('try'), { name: 'hand', words: 'Try it yourself' });
+    this.tryIt.hidden = true;
+    this.chips = make('div', { className: 'chips' }, this.tryIt, ...MORE.map(([name, words, k]) => {
       const b = button(`chip ${name}`, () => this.want(name), { name, words });
       b.title = `${words} (${k})`;
       return b;
@@ -64,7 +66,7 @@ export class Player {
     this.others.setAttribute('aria-haspopup', 'true');
     this.chips.append(this.others);
     this.chapters = make('div', { className: 'sheet chapters rim', hidden: true });
-    this.rest = make('div', { className: 'sheet rest rim', hidden: true }, ...[...MORE, ...REST].map(([name, words]) => button(name, () => this.want(name), { words })), ...LEVELS.map((words, i) => button('level', () => (this.open(null), act('level', i + 1)), { words })));
+    this.rest = make('div', { className: 'sheet rest rim', hidden: true }, button('try', () => (this.open(null), act('try')), { words: 'Try it yourself' }), ...[...MORE, ...REST].map(([name, words]) => button(name, () => this.want(name), { words })), ...LEVELS.map((words, i) => button('level', () => (this.open(null), act('level', i + 1)), { words })));
     this.end = make('div', { className: 'finale', hidden: true });
     this.reel = make('div', { className: 'reel' }, key('back', 'Back', () => act('back')), this.toggle, this.next, this.beads, this.where, this.pace, this.chips);
     root.replaceChildren(this.path, this.told, this.aside, this.end, this.reel, this.chapters, this.rest);
@@ -160,6 +162,10 @@ export class Player {
     this.pace.className = `pace${(s.speed || 1) === 1 ? '' : ' on'}`;
     this.pace.title = 'How fast it is told (+ and -)';
     this.pace.setAttribute('aria-label', `Speed: ${s.speed || 1}. Change it`);
+    this.tryIt.hidden = !s.lab || !!s.end; // the end has one of its own
+    const tries = s.lab && !s.end ? ' tries' : '';
+    this.chips.className = `chips${tries}`;
+    this.rest.className = `sheet rest rim${tries}`;
     this.chips.hidden = this.pace.hidden = s.live === false;
     // The ending, over the place of the words.
     const over = !!s.end;

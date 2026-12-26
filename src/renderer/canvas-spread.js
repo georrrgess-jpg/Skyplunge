@@ -16,6 +16,7 @@ export function openSpread(root, all, { act }) {
   urls.splice(0).forEach((u) => URL.revokeObjectURL(u));
   root.hidden = !all?.scenes?.length;
   root.replaceChildren();
+  root.classList.toggle('two', !!all?.pair);
   if (root.hidden) return;
   const some = all.pair?.map((i) => all.scenes[i]).filter(Boolean) || all.scenes;
   let picks = null; // two of them are being chosen

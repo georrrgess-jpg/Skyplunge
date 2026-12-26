@@ -113,7 +113,6 @@ module.exports = {
   noScreen: /^(?:(?:can|could|would) you (?:please )?|please )?explain(?: to me)? (?:how|why) (?!.*\b(?:i|we|my|our|error|warning|message|file|chart|formula|code|script|function|button|setting|menu|cell|column|page|tab)\b).{3,70}\b(?:works?|happens?|forms?|fly|flies|floats?|moves?|grows?)\b(?: step by step| in detail| simply| please)?[.?!]?$/i,
   section: `# Explaining, animated and spoken
 explain TITLE @WORLD
-| gist All in one sentence, with its because.
 | # Scene title
 | Air @wind -> Coil: heat
 | term coil: a bent pipe that lets heat through
@@ -126,6 +125,7 @@ explain TITLE @WORLD
 | Coil: takes up the heat
 | say ...
 | without Coil: the air keeps its heat
+| gist All in one sentence, with its because.
 | ask What fails first if X? | *the right one | a likely mistake | another | why: the reason
 4 to 8 scenes, one idea each; a part keeps its name. No done after.
 @WORLD, the look: space nature body earth sea history tech machine money food science maths law art sport

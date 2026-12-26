@@ -49,8 +49,18 @@ function follows({ a, b, k }, v, start, min, max) {
   const x = (q) => (q - min) / (max - min), f = (q) => (b === null ? a * q : a * (q < 0.6 ? q / 0.6 : 1) + b * Math.max(0, (q - 0.6) / 0.4)), d = f(x(v)) - f(x(start)), most = Math.max(...[min, max].map((q) => Math.abs(x(q) - x(start))), 0.5);
   return Math.max(-1, Math.min(1, (d / most) * k));
 }
-const WORDS = [[0.55, 'much more'], [0.2, 'more'], [0.03, 'a little more'], [-0.03, 'as at the start'], [-0.2, 'a little less'], [-0.55, 'less'], [-2, 'much less']];
-const wordOf = (d) => WORDS.find(([from]) => d >= from)[1];
+// The word that goes with the thing: a temperature gets hotter, a volume smaller.
+const MEANT = [
+  [/temperature|heat$|warmth/, 'hotter', 'colder'], [/volume|size|area|gap|width|opening|diameter/, 'larger', 'smaller'], [/speed|rate|pace|velocity|tempo/, 'faster', 'slower'],
+  [/weight|mass$/, 'heavier', 'lighter'], [/length|distance|wavelength|range/, 'longer', 'shorter'], [/time|duration|delay|life/, 'longer', 'shorter'], [/brightness|light$/, 'brighter', 'darker'], [/loudness|noise/, 'louder', 'quieter'],
+  [/pressure|prices?$|costs?$|risk|bill|frequency|pitch|level|height|interest|tax|demand|voltage/, 'higher', 'lower'], [/strength|force|current|pull/, 'stronger', 'weaker'],
+];
+/** @param d how far from where it was at first, -1 to 1  @param name of what changes  @returns nothing as long as it is there */
+function wordOf(d, name = '') {
+  if (Math.abs(d) < 0.03) return '';
+  const [, up, down] = MEANT.find(([is]) => is.test(String(name).toLowerCase())) || [0, 'more', 'less'], word = d > 0 ? up : down;
+  return `${Math.abs(d) >= 0.55 ? 'much ' : Math.abs(d) < 0.2 ? 'a little ' : ''}${word}`;
+}
 
 /** What they ask for goes first here. The volume of a gas is no loudness. */
 const pic1 = (o, world, gas) => (o.icon && picFor(o.icon)) || (gas && /^volume$/i.test(o.label) && picFor('bubbles')) || pictureOf(o.label, o.icon, world);
@@ -81,10 +91,10 @@ function effect(scene, lines, { values = {}, still = false } = {}) {
     scene.item(`s:${i}`, { x: x1, y, enter: 'pop' }, [circle(P, 0, P, { fill: field(scene, o.hue), stroke: t.rim(o.hue), sw: 1.6 }), drawPic(scene, pic1(o, t.world, gas), P, 0, P * 1.46, { hue: c }), ...words(made[i], bx, -15, { a: 'start', fill: t.ink })]);
     // From the middle, where it was at first, to the left for less and to the right for more.
     const len = Math.max(on ? 6 : 0, Math.abs(o.d) * mid), sx = o.d < 0 ? mid - len : mid;
-    scene.item(`words:${i}`, { x: x1 + bx, y: y + 17, enter: 'fade' }, [rect(0, -6, bar, 12, 6, { fill: t.mix(t.raised, t.ink, 0.1) }), rect(sx, -6, len, 12, 6, { fill: c }), rect(mid - 1.5, -10, 3, 20, 1.5, { fill: t.ink, o: 0.55 }), path(on ? (o.d > 0 ? `M${bar + 18} 6v-12m-5 5l5 -5l5 5` : `M${bar + 18} -6v12m-5 -5l5 5l5 -5`) : `M${bar + 12} 0h12`, { stroke: t.word(o.hue), sw: 2.4 }), text(wordOf(o.d), bar + 34, 0, 16.4, { a: 'start', b: 640, fill: on ? t.word(o.hue) : t.soft })]);
+    scene.item(`words:${i}`, { x: x1 + bx, y: y + 17, enter: 'fade' }, [rect(0, -6, bar, 12, 6, { fill: t.mix(t.raised, t.ink, 0.1) }), rect(sx, -6, len, 12, 6, { fill: c }), rect(mid - 1.5, -10, 3, 20, 1.5, { fill: t.ink, o: 0.55 }), ...(on ? [path(o.d > 0 ? `M${bar + 18} 6v-12m-5 5l5 -5l5 5` : `M${bar + 18} -6v12m-5 -5l5 5l5 -5`, { stroke: t.word(o.hue), sw: 2.4 }), text(wordOf(o.d, o.label), bar + 34, 0, 16.4, { a: 'start', b: 640, fill: t.word(o.hue) })] : [])]);
   });
   if (foot) {
-    const m = said ? wrap(said.text, { max: R - L - 80, size: 18, weight: 640, lines: 1 }) : null;
+    const m = said ? wrap(said.text.replace(/^\p{Ll}(?=\p{Ll}|\s)/u, (c) => c.toUpperCase()), { max: R - L - 80, size: 18, weight: 640, lines: 1 }) : null;
     const first = from[0], hint = m || wrap(`Something changes ${first.over ? 'above' : 'below'} ${knob.ends ? 'a certain point' : show(first.at)}. Try it.`, { max: R - L - 80, size: 17, weight: 560, lines: 1 });
     scene.item('note:from', { x: L, y: B - foot / 2 }, [rect(0, -foot / 2, R - L, foot, 16, { fill: said ? t.raised : t.mix(t.paper, t.raised, 0.6), stroke: said ? t.rim('gold') : t.line, sw: said ? 1.8 : 1.4 }), circle(32, 0, 7, { fill: said ? t.word('gold') : 'none', stroke: said ? t.word('gold') : t.soft, sw: 2 }), ...words(hint, 56, 0, { a: 'start', fill: said ? t.ink : t.soft })]);
   }

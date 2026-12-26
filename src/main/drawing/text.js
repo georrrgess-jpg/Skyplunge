@@ -88,13 +88,14 @@ function breakWord(word, max, size, weight) {
   return [...out, rest.join('')];
 }
 
+const UNIT = /(?<=\d) (?=°[CF]?|%|(?:[kmc]?m|[km]?g|[kM]?Wh?|kPa|[kMG]B|bar|V)\b)/g; // a number and what it counts stay together
 /**
  * Breaks a text into lines of similar length.
  * @param grow how wide it may become so that a long word stays in one piece
  * @returns { lines, w, h, size, cut } h counts the lines at their full height; cut: not all of it fits
  */
 function wrap(text, { max: usual = 180, grow = usual, size = 15, weight = 600, lines: most = 4, lead = 1.24 } = {}) {
-  const paragraphs = String(text ?? '').split('\n').map((p) => p.trim().replace(/\s+/g, ' ')).filter(Boolean);
+  const paragraphs = String(text ?? '').split('\n').map((p) => p.trim().replace(/\s+/g, ' ').replace(UNIT, '\u00a0')).filter(Boolean);
   const longest = grow > usual ? Math.max(0, ...paragraphs.flatMap((p) => p.split(' ')).map((w) => widthOf(w, size, weight))) : 0;
   const max = longest > usual ? Math.min(grow, Math.ceil(longest)) : usual;
   let lines = [], cut = false;
@@ -126,6 +127,7 @@ function wrap(text, { max: usual = 180, grow = usual, size = 15, weight = 600, l
     lines = lines.slice(0, most);
     lines[most - 1] = ellipsis(`${lines[most - 1]}…`, max, size, weight);
   }
+  lines = lines.map((l) => l.replaceAll('\u00a0', ' '));
   return { lines, size, weight, lead, w: Math.max(0, ...lines.map((l) => widthOf(l, size, weight))), h: lines.length * size * lead };
 }
 

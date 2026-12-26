@@ -273,9 +273,11 @@ function askAt(id, name, x, y) {
   part.dataset.name = name;
   part.hidden = false;
   point(name);
-  const r = stage.getBoundingClientRect();
-  part.style.left = `${clamp(x - r.left + 10, 6, Math.max(6, r.width - part.offsetWidth - 6))}px`;
-  part.style.top = `${clamp(y - r.top + 10, 6, Math.max(6, r.height - part.offsetHeight - 6))}px`;
+  // Beside it where there is room, so that one still sees what it is about.
+  const r = stage.getBoundingClientRect(), g = drawn?.view.items.get(id)?.g.getBoundingClientRect(), w = part.offsetWidth, h = part.offsetHeight, put = (left, top) => ((part.style.left = `${clamp(left, 6, Math.max(6, r.width - w - 6))}px`), (part.style.top = `${clamp(top, 6, Math.max(6, r.height - h - 6))}px`));
+  if (g && g.right - r.left + 12 + w < r.width) put(g.right - r.left + 12, g.top - r.top);
+  else if (g && g.left - r.left - 12 - w > 0) put(g.left - r.left - 12 - w, g.top - r.top);
+  else put(x - r.left + 10, y - r.top + 10);
   drawn?.view.light([id], calm());
 }
 stage.addEventListener('focusin', (e) => e.target.dataset?.id && point(names.get(e.target.dataset.id)));
@@ -330,6 +332,7 @@ bobApi.on('canvas:talk', (s) => {
   if (!s || s.id !== shown?.id) return;
   const was = $('talk').hidden ? 0 : talk, ended = !!player.now?.end;
   $('talk').hidden = false;
+  $('talk').classList.remove('soon');
   player.show(s);
   depth(s);
   if (!s.end) board.classList.remove('worded');
@@ -487,6 +490,7 @@ bobApi.on('canvas:show', async (spec) => {
   if (fresh) $('spread').hidden = true;
   $('talk').hidden = !spec.talks;
   if (!spec.talks) $('levels').hidden = true;
+  if (fresh) $('talk').classList.toggle('soon', !!spec.growing); // its buttons have nothing to do yet
   if (!spec.talks) player.hide(), board.classList.remove('worded');
   board.querySelector('[data-do="move"]').hidden = !spec.scene?.motion?.length || !!spec.scene.loop || !!spec.growing;
   $('actions').replaceChildren(...(spec.actions || []).map((a) => Object.assign(document.createElement('button'), { textContent: a.label })));
