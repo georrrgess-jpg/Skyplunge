@@ -88,7 +88,8 @@ test('with one up, it is told what to do; the less they look at it, the plainer 
   is('take it apart', apart, apart);
   is('cut it open', cut, cut);
   is('put it back together', { act: 'apart', value: 0 }, { act: 'apart', value: 0 });
-  is('make it bigger', { act: 'zoom', value: 1.4 });
+  is('make it bigger', { act: 'size', value: 1.25 }); // the whole hologram, and not only what is in its case
+  is('zoom in', { act: 'zoom', value: 1.4 });
   is('spin faster', { act: 'speed', value: 2 });
   is('make it a blueprint', { act: 'look', value: 'blueprint' });
   is('close it', shut);

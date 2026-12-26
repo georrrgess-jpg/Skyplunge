@@ -4,15 +4,18 @@
 // the model writes the parts, see ../packs/holo.js, and each appears as it is written.
 //
 //   show(model), start(title), add(line), finish(), current(), close(), act({ act, value }), tour()
+//   seat(wish, monitor) moves and sizes it, see ../../renderer/seat.js; box() is where it is on the desktop
 const fs = require('fs');
 const path = require('path');
 const { build, readPart, keyOf } = require('../holo/parse');
 const { known, MODELS } = require('../holo/models');
-const { understand, wantsTold } = require('../holo/phrases');
+const { understand, wantsTold, partOf } = require('../holo/phrases');
 const { fileName } = require('./canvas');
+const { Keeper } = require('../placing/keeper');
 
 const FRESH_MS = 60e3, NEAR_MS = 6 * 60e3; // how long "it" and "take it apart" are about the hologram
 const SHOOT_MS = 20e3, IDLE_MS = 120e3, START_MS = 15e3, LETTER_MS = 62, LATE_MS = 7000, COUGH_MS = 2600;
+const STAYS = new Set(['place', 'size', 'zoom', 'look', 'names', 'speed', 'around', 'view']);
 const LIST = 'the solar system, a volcano, a beating heart, DNA, a cell, a car engine, a rocket, a castle, a black hole, a cube in four dimensions, or any atom and many molecules';
 
 /** Whether there is something inside that a cut would show */
@@ -33,13 +36,12 @@ module.exports = (ctx) => {
   const jobs = new Map();
 
   // ------------------------------------------------------------- the window ---
-  let there = null; // the monitor they have moved it to
-  const area = () => ((there && screen.getAllDisplays().find((d) => d.id === there)) || eyes.current()).workArea;
+  const KIND = 'hologram', keeper = new Keeper(ctx, { name: 'holo', window: () => win, rect: () => rects[0] });
   ctx.reach?.add({ name: 'the hologram', level: 1, win: () => win, shown: () => !!item, away: () => close() });
   function open() {
     clearTimeout(idle);
     if (win && !win.isDestroyed()) return loaded;
-    win = ctx.makeWindow('holo', { ...ctx.FLOATING, ...area(), title: 'Bob hologram' });
+    win = ctx.makeWindow('holo', { ...ctx.FLOATING, ...keeper.area(KIND), title: 'Bob hologram' });
     win.setAlwaysOnTop(true, 'screen-saver', 1);
     win.setContentProtection(true); // Bob must see the screen underneath
     win.setIgnoreMouseEvents(true);
@@ -79,6 +81,7 @@ module.exports = (ctx) => {
   const pass = (through) => win && !win.isDestroyed() && win.setIgnoreMouseEvents(through);
   /** The window covers the screen, but takes the mouse only on the hologram itself, and never from Bob. */
   function track() {
+    if (holding === 'move') return keeper.follow();
     if (!win || win.isDestroyed() || holding) return;
     const p = screen.getCursorScreenPoint(), b = win.getBounds(), x = p.x - b.x, y = p.y - b.y;
     const on = rects.some((r) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) && !(input.gliding || input.bobMovedLast);
@@ -88,7 +91,7 @@ module.exports = (ctx) => {
 
   function appear() {
     if (!win || win.isDestroyed()) return;
-    const a = area(), b = win.getBounds();
+    const a = keeper.area(KIND), b = win.getBounds();
     if (['x', 'y', 'width', 'height'].some((k) => a[k] !== b[k])) win.setBounds(a);
     if (!win.isVisible()) win.showInactive();
     win.setAlwaysOnTop(true, 'screen-saver', 1);
@@ -98,17 +101,14 @@ module.exports = (ctx) => {
   /** To a place on this monitor or another one. */
   function to({ v = '', h = '', d = null }) {
     if (!item) return false;
-    if (d && win && !win.isDestroyed()) (there = d.id), win.setBounds(d.workArea);
+    if (d) keeper.go(d);
     if (v || h) act({ act: 'place', value: `${v || 'middle'} ${h || 'middle'}` });
     return true;
   }
-  function where() {
-    if (!win || win.isDestroyed()) return null;
-    const b = win.getBounds(), r = rects[0], d = screen.getDisplayNearestPoint({ x: b.x + b.width / 2, y: b.y + b.height / 2 });
-    return { x: r ? (r.x + r.w / 2) / b.width : 0.5, y: r ? (r.y + r.h / 2) / b.height : 0.5, on: d?.id };
-  }
+  const seat = async (wish, d) => (item ? (used(), keeper.ask(wish, d)) : null);
+  const { where, box } = keeper;
   function vanish() {
-    there = null;
+    keeper.leave();
     clearInterval(watch);
     watch = null;
     over = holding = false;
@@ -126,7 +126,9 @@ module.exports = (ctx) => {
   listen('rect', (r) => (rects = Array.isArray(r) ? r.slice(0, 60) : []));
   listen('gone', () => item || vanish());
   listen('lost', (why) => fail(!!why?.never));
-  listen('hold', (on) => ((holding = !!on), used(), on || track()));
+  listen('hold', (on) => ((holding = on || false), used(), on || track()));
+  listen('kept', ({ kind, at: how }) => keeper.keep(kind, how));
+  listen('seated', (got) => keeper.seated(got));
   listen('out', () => holding || (over && pass(!(over = false))));
   listen('pick', ({ id }) => (used(), endTour(), (picked = part(id) || null)));
   listen('act', ({ name }) => {
@@ -172,7 +174,7 @@ module.exports = (ctx) => {
   /** Puts all of it on the page. @param how 'show' as something new, 'swap' in place of what stands there, without a new entrance */
   function put(how) {
     onPage = { of: item, parts: item.parts.map((p) => JSON.stringify(p)) };
-    tell(`holo:${how}`, { ...item });
+    tell(`holo:${how}`, { ...item, seat: keeper.seat(KIND), keep: { apart: state.apart, open: state.open } });
   }
   /** Only what is new goes there. */
   function putMore() {
@@ -266,7 +268,9 @@ module.exports = (ctx) => {
     if (!item || item.id !== id || (!again && !item.writing)) return m.problems; // they have closed it already
     if (again) item = { key: ++count };
     Object.assign(item, m, { id, about, tilt: 0.25, open: cut, writing: false, opens: opens({ ...m, open: cut }) });
-    Object.assign(state, { apart: 0, open: cut ? 1 : 0 });
+    // Written once more, it stays as they had it: apart, or cut open.
+    if (!again) Object.assign(state, { apart: 0, open: cut ? 1 : 0 });
+    else if (!item.opens || (state.apart && !item.cut)) state.open = 0;
     picked = null;
     const mine = item;
     open().then(() => {
@@ -310,7 +314,8 @@ module.exports = (ctx) => {
     if (how === 'close') return close(), '';
     if (how === 'tour') return tour() ? '' : null;
     if (how === 'skip') return skip(value);
-    endTour();
+    // To move it, or look at it from closer by, is no reason to stop explaining it.
+    if (!STAYS.has(how)) endTour();
     if (how === 'part') {
       const p = part(id);
       picked = p;
@@ -318,7 +323,7 @@ module.exports = (ctx) => {
       if (!p.note) talk.submit?.(`What is the ${p.name} of ${item.title}?`);
       return p.note ? `${p.name}. ${p.note}.` : '';
     }
-    if (picked) (picked = null), does('pick', null);
+    if (picked && !STAYS.has(how)) (picked = null), does('pick', null);
     if (how === 'open' && !item.opens) return value ? 'There is nothing inside this one. Try taking it apart.' : '';
     if (how === 'open' && value && state.apart) (state.apart = 0), does('apart', 0);
     if (how === 'apart' && value && state.open && !item.cut) (state.open = 0), does('open', 0);
@@ -326,6 +331,18 @@ module.exports = (ctx) => {
     if (how === 'freeze') state.turn = !value;
     does(how, value);
     return '';
+  }
+
+  /** One part out to the front and larger, or all of them back. @returns its name, or null when there is none like that */
+  function bring(name, k = 0) {
+    if (!item) return null;
+    const p = name ? partOf(String(name), item.parts) || part(name) : null;
+    if (name && !p) return null;
+    endTour();
+    picked = p;
+    tell('holo:do', { do: 'front', value: p?.id || null, k });
+    used();
+    return p ? p.name : '';
   }
 
   // ----------------------------------------------------------------- told part by part ---
@@ -464,7 +481,7 @@ module.exports = (ctx) => {
   /** What the model is told when a conversation starts afresh */
   const about = () => (item ? `Floating over the screen, not in the screenshot: your hologram "${item.title}" with ${item.parts.filter((p) => !p.quiet).map((p) => p.name).slice(0, 24).join(', ')}.${picked ? ` They have picked ${picked.name}.` : at() ? ` You are explaining ${at().name} right now.` : ''}` : '');
   agent.lore?.push(({ texts, fresh }) => (item && (fresh || attention().near || /\b(?:hologram|3-?d|model)\b/i.test(texts.join(' '))) ? about() : ''));
-  const api = { to, where, show, start, add, finish, writing: () => !!draft, current: () => item, state: () => ({ ...state, picked: (picked || at())?.name || null, touring: !!going }), close, act, tour, save, known, attention, opens, names: Object.keys(MODELS) };
+  const api = { to, where, box, seat, front: bring, seatNow: () => keeper.last, show, start, add, finish, writing: () => !!draft, current: () => item, state: () => ({ ...state, picked: (picked || at())?.name || null, touring: !!going }), close, act, tour, save, known, attention, opens, names: Object.keys(MODELS) };
   agent.holo = api;
   return api;
 };

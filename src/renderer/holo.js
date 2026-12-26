@@ -5,13 +5,16 @@ import { applyTheme } from './themes.js';
 import { Body } from './holo-body.js';
 import { shared, room, baseLook, beamLook, dots } from './holo-look.js';
 import { passing, share, sideFor, stack } from './holo-signs.js';
+import { Seat, clamp } from './seat.js';
+import { hand } from './hand.js';
 
 const $ = (id) => document.getElementById(id);
 const holo = $('holo'), canvas = $('space'), signs = $('signs'), lines = $('lines'), head = $('head'), tools = $('tools'), dusk = $('dusk');
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), TAU = Math.PI * 2;
+const TAU = Math.PI * 2;
 const LOOKS = ['real', 'light', 'blueprint'];
 
-let model = null, body = null, geo = { x: 0, y: 0, s: 700, w: 1000 }, owned = false, bar = 92;
+let model = null, body = null, geo = { x: 0, y: 0, s: 700, w: 1000 }, bar = 92;
+let front = null, lifted = 0; // the part that was brought forward, and how far it has come
 const want = { apart: 0, cut: 0, zoom: 1, pitch: 0.2, light: 0, plan: 0, speed: 1, turn: true, names: true, frozen: false, look: 'real' };
 const now = { apart: 0, cut: 0, zoom: 1, pitch: 0.2, yaw: 0, light: 0, plan: 0, fit: 1, base: -1, dim: 0 };
 let push = 0, yawTo = null, clock = 0, born = 0, picked = null, held = null, awake = 0, writing = false, sat = 0, easing = false;
@@ -51,17 +54,27 @@ beam.renderOrder = -2;
 base.add(plate, beam, dust);
 scene.add(base);
 
-/** Where it stands on the screen: a square with room for the names at its sides */
-function lay() {
-  const W = innerWidth, H = innerHeight, foot = 62;
-  if (!owned) {
-    const s = Math.round(clamp(Math.min((H - bar - foot) * 0.93, W * 0.52), 300, 900) * clamp(want.zoom, 1, 1.12));
-    geo = { s, x: Math.round((/left/.test(geo.place) ? W * 0.3 : /right/.test(geo.place) ? W * 0.7 : W / 2) - s / 2), y: Math.round(bar + (H - bar - foot - s) * (/top/.test(geo.place) ? 0 : /bottom/.test(geo.place) ? 1 : 0.6)), place: geo.place };
-  }
-  geo.x = clamp(geo.x, -geo.s * 0.3, W - geo.s * 0.7);
-  geo.y = clamp(geo.y, 0, H - geo.s * 0.8);
+// The case that it stands in: the model has a square in its middle, with room for the names at its sides, a title above and the buttons below.
+const WIDE = 1.76, MORE = 108, UP = 50, FOOT = 62;
+const stand = new Seat({
+  space: () => ({ w: innerWidth, h: innerHeight, top: bar }),
+  auto() {
+    const W = innerWidth, H = innerHeight, s = Math.round(clamp(Math.min((H - bar - FOOT) * 0.93, W * 0.52), 300, 900)), w = Math.round(s * WIDE), free = H - bar - FOOT - s;
+    const x = (W - w) / 2, y = bar + free * 0.6 - UP;
+    return stand.inside(x, y, w, s + MORE);
+  },
+  high: (w) => w / WIDE + MORE, wide: (h) => (h - MORE) * WIDE, least: 380,
+});
+/** Where it stands on the screen */
+function lay(r = stand.rect()) {
+  if (bar > 92 && r.y < bar - UP) r = stand.inside(r.x, bar - UP, r.w, r.h); // a question of Bob's hangs there, for a while
+  geo.at = r;
+  const s = Math.round(r.w / WIDE), fine_ = clamp(s / 600, 0.74, 1).toFixed(2);
+  Object.assign(geo, { s, x: Math.round(r.x + (r.w - s) / 2), y: r.y + UP });
+  if (geo.fine !== fine_) (geo.fine = fine_), holo.style.setProperty('--fine', fine_), signOf.forEach((q) => (q.high = 0)); // smaller words in a smaller case
+  holo.classList.toggle('little', r.w < 640);
   // Wider than high, as there is room for wings; x is that of the square in its middle.
-  const { x, y, s } = geo;
+  const { x, y } = geo;
   geo.w = Math.round(Math.min(s * 1.6, innerWidth));
   geo.left = Math.round(x + s / 2 - geo.w / 2);
   camera.aspect = geo.w / s;
@@ -69,13 +82,34 @@ function lay() {
   Object.assign(canvas.style, { left: `${geo.left}px`, top: `${y}px` });
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, fine));
   renderer.setSize(geo.w, s);
-  const top = Math.max(bar - 8, y - 26), foot2 = Math.min(H - 54, y + s - 2), wide = Math.round(Math.max(560, s * 1.76));
-  geo.case = { from: Math.round(x + s / 2 - wide / 2), to: Math.round(x + s / 2 + wide / 2) };
-  Object.assign(dusk.style, { left: `${geo.case.from}px`, top: `${top - 24}px`, width: `${wide}px`, height: `${foot2 + 46 + 14 - top + 24}px` });
-  Object.assign(head.style, { left: `${x}px`, width: `${s}px`, top: `${top}px` });
-  Object.assign(tools.style, { left: `${x + s / 2}px`, top: `${foot2}px` });
+  const top = y - 26;
+  geo.case = { from: r.x, to: r.x + r.w };
+  for (const el of [dusk, $('frame')]) Object.assign(el.style, { left: `${r.x}px`, top: `${r.y}px`, width: `${r.w}px`, height: `${r.h}px` });
+  const beyond = r.w < 640 ? (r.w - s) / 2 - 24 : 0; // a small case is wider than its model, and the title needs that
+  Object.assign(head.style, { left: `${x - beyond}px`, width: `${s + beyond * 2}px`, top: `${top}px` });
+  Object.assign(tools.style, { left: `${x + s / 2}px`, top: `${y + s - 2}px` });
   tell();
 }
+
+// Moved by the top of its case, made larger and smaller by the edges and corners of it.
+const keep = () => bobApi.send('holo:kept', { kind: 'hologram', at: stand.at });
+const grip = hand({
+  panel: $('frame'), heads: [$('grip')], seat: stand, rect: () => geo.at,
+  put: (r) => (stir(), lay(r)), hold: (how) => bobApi.send('holo:hold', how), done: keep,
+});
+bobApi.on('holo:hop', (p) => model && grip.hop(p));
+/** Something was said about its place or size. */
+function settle(wish, still = false) {
+  if (!model) return;
+  stir();
+  stand.tell(geo.at, wish);
+  lay();
+  if (!still) keep();
+}
+bobApi.on('holo:seat', ({ n, wish, still }) => {
+  settle(wish, still);
+  bobApi.send('holo:seated', { n, rect: geo.at, at: stand.at });
+});
 
 /** How far the model goes to each side now, as a part of half the height */
 const reachNow = () => (body ? (body.rest.r + (body.wide.r - body.rest.r) * now.apart) * now.fit * now.zoom : 0.8);
@@ -179,7 +213,7 @@ function letter() {
   for (const [, s] of all) if (s.side && !s.hid) many[s.side < 0 ? 'left' : 'right']++;
   const list = [], taken = [], out = geo.s * clamp(reachNow() * 0.5 + 0.07, 0.4, 0.78);
   for (const [x, s] of all) {
-    const p = seat(x), on = x === picked, off = !shown || !model || !(want.names || on) || (picked && !on && !near) || x.hold.scale.x < 0.9 || (!near && !on && !s.seen);
+    const p = seat(x), on = x === picked, off = !shown || !model || !(want.names || on) || (picked && !on && !near) || (x.late && x.hold.scale.x < 0.9) || (!near && !on && !s.seen);
     s.el.classList.toggle('off', off);
     s.g.classList.toggle('off', off || near);
     s.el.classList.toggle('on', on);
@@ -248,9 +282,33 @@ function letter() {
   }
 }
 
+/** One part comes out to the front, large, and the rest steps back. @param k how much larger, 0 for as much as suits it */
+let out = null; // the part that is out there, also while it goes back
+function bring(x, k = 0) {
+  front = x;
+  if (x) (out = x), (out.by = Number(k) || 0);
+  pick(x);
+  yawTo = null; // it comes round to them by itself
+}
+const mid_ = new T.Vector3(), to_ = new T.Vector3(), here_ = new T.Vector3();
+function carry(soft) {
+  lifted += ((front ? 1 : 0) - lifted) * soft;
+  if (!out) return;
+  if (!front && lifted < 0.01) return out.hold.scale.setScalar(1), (out = null), void (lifted = 0);
+  scene.updateMatrixWorld(true);
+  const x = out, up = x.hold.parent, r = Math.max(0.02, x.box.getSize(to_).length() / 2) * now.fit, by = 1 + (clamp(x.by || 0.52 / r, 1.15, 5) - 1) * lifted;
+  // From where its middle is now to a place between the model and whoever looks at it
+  const at = x.hold.position, middle = body.root.localToWorld(mid_.copy(x.mid).add(x.shift)), goal = to_.copy(camera.position).normalize().multiplyScalar(1.35).sub(middle).multiplyScalar(lifted).add(middle);
+  x.shift.add(body.root.worldToLocal(goal.clone()).sub(body.root.worldToLocal(middle.clone())));
+  const origin = up.localToWorld(here_.copy(at)).sub(middle).multiplyScalar(by); // it grows round its middle
+  at.copy(up.worldToLocal(goal.clone().add(origin)));
+  x.hold.scale.setScalar(by);
+}
+
 /** Turns the light on one part. @param mine whether the user did it */
 function pick(x, mine = false) {
   picked = x;
+  if (front && front !== x) front = null;
   if (mine) bobApi.send('holo:pick', { id: x?.p.id || null });
   stir();
   if (!x || body.orbits || x.p.four) return void (yawTo = null);
@@ -263,7 +321,7 @@ function pick(x, mine = false) {
 const stir = () => ((awake = performance.now()), model && wake());
 let last = 0, asleep = true, looked = 0;
 /** Whether the next picture would be the same as this one: held still, and arrived where it was going. */
-const rests = (t) => want.frozen && !held && !writing && yawTo === null && Math.abs(push) < 0.01 && Math.abs(now.cut - want.cut) < 0.001 && Math.abs((picked ? 1 : 0) - now.dim) < 0.004
+const rests = (t) => want.frozen && !held && !writing && yawTo === null && Math.abs(push) < 0.01 && Math.abs(now.cut - want.cut) < 0.001 && Math.abs((picked ? 1 : 0) - now.dim) < 0.004 && Math.abs((front ? 1 : 0) - lifted) < 0.004
   && ['apart', 'zoom', 'pitch', 'light', 'plan'].every((k) => Math.abs(now[k] - want[k]) < 0.002) && t - awake > 2500 && t - born > 4000;
 function frame(t) {
   if (asleep) return;
@@ -337,6 +395,7 @@ function step(dt, t) {
   camera.up.set(0, 1, 0);
   camera.lookAt(0, -0.03, 0);
   body.face(camera);
+  carry(soft);
   key.position.set(1.9, 3.1, 2.6).applyAxisAngle(new T.Vector3(1, 0, 0), 0);
   if (body.model.sunlight) turner.localToWorld(key.position.set(4.4, 0.25, 0));
   shared.uTime.value = t / 1000;
@@ -379,10 +438,10 @@ function under(e) {
 }
 
 canvas.addEventListener('pointerdown', (e) => {
-  held = { x: e.clientX, y: e.clientY, far: 0, at: e.timeStamp, move: e.button === 2 || e.shiftKey, from: { ...geo } };
+  held = { x: e.clientX, y: e.clientY, far: 0, at: e.timeStamp, move: e.button === 2 || e.shiftKey };
   canvas.setPointerCapture(e.pointerId);
   canvas.classList.add('held');
-  bobApi.send('holo:hold', true);
+  bobApi.send('holo:hold', held.move ? 'move' : true);
   push = 0;
   yawTo = null;
   stir();
@@ -393,10 +452,7 @@ canvas.addEventListener('pointermove', (e) => {
   const dx = e.clientX - held.x, dy = e.clientY - held.y;
   held.far += Math.hypot(dx, dy);
   if (held.move) {
-    owned = true;
-    geo.x += dx;
-    geo.y += dy;
-    lay();
+    lay(stand.take(stand.inside(geo.at.x + dx, geo.at.y + dy, geo.at.w, geo.at.h)));
   } else {
     const k = 3.4 / geo.s;
     now.yaw += dx * k;
@@ -407,7 +463,8 @@ canvas.addEventListener('pointermove', (e) => {
 });
 const drop = (e) => {
   if (!held) return;
-  if (held.far < 5 && e.type === 'pointerup') pick(((x) => (x === picked ? null : x))(under(e)), true);
+  if (held.far < 5 && !held.move && e.type === 'pointerup') pick(((x) => (x === picked ? null : x))(under(e)), true);
+  if (held.move) keep();
   if (e.timeStamp - held.at > 80) push = 0;
   push = clamp(push, -6, 6);
   held = null;
@@ -459,7 +516,9 @@ function act(m) {
     case 'view': want.pitch = { top: 1.45, below: -0.55, side: 0.02, front: 0.12 }[value] ?? (model.tilt ?? 0.2); if (value === 'front') yawTo = Math.round(now.yaw / TAU) * TAU; break;
     case 'names': want.names = !!value; break;
     case 'look': want.look = LOOKS.includes(value) ? value : 'real'; want.light = want.look === 'light' ? 1 : 0; want.plan = want.look === 'blueprint' ? 1 : 0; break;
-    case 'place': owned = false; geo.place = value; lay(); break;
+    case 'place': settle({ place: String(value) }); break;
+    case 'size': settle(value ? { k: Number(value) } : { usual: true }); break;
+    case 'front': bring(value ? body.byId.get(value) || null : null, m.k); break;
     case 'pick': pick(value ? body.byId.get(value) || null : null); break;
     case 'reset': Object.assign(want, { zoom: 1, pitch: model.tilt ?? 0.2, speed: 1, frozen: false }); pick(null); break;
   }
@@ -479,8 +538,10 @@ function show(m) {
   shared.uCutWay.value = m.cut === 'z' ? 1 : 0;
   shared.uCut.value = 0;
   sat = 0;
-  picked = null;
+  picked = front = out = null;
+  lifted = 0;
   easing = false;
+  if (holo.hidden) stand.at = m.seat || null; // where they had put the last one; one that takes the place of another stands where that stood
   lights();
   $('name').textContent = m.title;
   $('about').textContent = m.about || '';
@@ -503,10 +564,13 @@ function swap(m) {
   turner.add(body.root);
   writing = false;
   easing = true;
-  picked = null;
-  want.apart = 0;
-  want.cut = m.open ? 1 : 0;
-  if (m.open) yawTo = now.yaw + ((((-0.62 - now.yaw) % TAU) + TAU * 1.5) % TAU) - Math.PI;
+  picked = front = out = null;
+  lifted = 0;
+  // It is as they had it: as far apart, cut open or not.
+  want.apart = body.canPart ? m.keep?.apart ?? 0 : 0;
+  const was = want.cut;
+  want.cut = m.keep?.open ?? (m.open ? 1 : 0);
+  if (want.cut && !was) yawTo = now.yaw + ((((-0.62 - now.yaw) % TAU) + TAU * 1.5) % TAU) - Math.PI;
   shared.uCutWay.value = m.cut === 'z' ? 1 : 0;
   lights();
   $('name').textContent = m.title;
