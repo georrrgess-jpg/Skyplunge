@@ -173,9 +173,11 @@ export class Stage {
     let place = this.root, cam = this.abs, went = true;
     while (went) {
       went = false;
-      for (const kid of place.kids) {
-        const up = layOf(this.paint, place, this.m), [x, y] = glassOf(this.paint, place, kid.at, this.m), r = (kid.at.lens || 56) * up.k * cam.z, dx = (up.x + up.k * x - cam.x) * cam.z, dy = (up.y + up.k * y - cam.y) * cam.z;
-        if (r > ENTER * least && Math.hypot(dx, dy) < r * 1.25) { place = kid; went = true; break; }
+      let best = 1.9; // a place is wider than its round window
+      const from = place;
+      for (const kid of from.kids) {
+        const up = layOf(this.paint, from, this.m), [x, y] = glassOf(this.paint, from, kid.at, this.m), r = (kid.at.lens || 56) * up.k * cam.z, off = Math.hypot(up.x + up.k * x - cam.x, up.y + up.k * y - cam.y) * cam.z / r;
+        if (r > ENTER * least && off < best) (place = kid), (best = off), (went = true);
       }
     }
     if (place === this.cur) return;
@@ -290,7 +292,7 @@ export class Stage {
       const el = this.labelOf(part), at = this.screen(this.where(part));
       if (at[0] < -10 || at[1] < -10 || at[0] > w + 10 || at[1] > h + 10) return;
       const [lx, ly] = this.screen(part.glass ? [part.glass[0], part.glass[1] + part.lens + 19 / this.cam.z] : part.label || [this.where(part)[0], this.where(part)[1] - 90]);
-      if (el.stale !== text) (el.bw = el.offsetWidth), (el.bh = el.offsetHeight), (el.stale = text);
+      if (el.stale !== text || !el.bw) (el.bw = el.offsetWidth), (el.bh = el.offsetHeight), (el.stale = text);
       const bw = el.bw || 80, bh = el.bh || 26, side = part.glass ? 0 : Math.abs(lx - at[0]) < bw * 0.35 ? 0 : lx > at[0] ? 1 : -1;
       const x0 = side === 0 ? lx - bw / 2 : side > 0 ? lx : lx - bw;
       const ways = [[0, 0], [0, -bh - 5], [0, bh + 5], [side * 26 || 60, 0], [0, -2 * bh - 8], [0, 2 * bh + 8], [side * -40 || -60, 0]];

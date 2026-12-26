@@ -280,7 +280,7 @@ export class Kit {
     }
     g.fillStyle = this.dark ? tone(col, col === this.c.ink ? 0 : 0.32) : tone(col, col === this.c.ink ? 0 : -0.36);
     g.fillText(words, 0, 0);
-    if (this.said && !turn) { const t = g.getTransform(), w0 = g.measureText(words).width, h0 = s * this.size + 5, x0 = t.e / this.dpr - (align === 'center' ? w0 / 2 : align === 'right' ? w0 : 0); this.said.push({ x: x0, y: t.f / this.dpr - h0 / 2, w: w0, h: h0 }); }
+    if (this.said && halo && !turn) { const t = g.getTransform(), w0 = g.measureText(words).width, h0 = s * this.size + 5, x0 = t.e / this.dpr - (align === 'center' ? w0 / 2 : align === 'right' ? w0 : 0); this.said.push({ x: x0, y: t.f / this.dpr - h0 / 2, w: w0, h: h0 }); }
     g.restore();
     return this;
   }
