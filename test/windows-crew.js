@@ -191,6 +191,9 @@ module.exports = async ({ app, socket, agent, talk, wake, parts, input, eyes, se
     const review = setInterval(async () => {
       const { current } = (await home.ask('review', 'view')) || {};
       if (!current || shown) return;
+      // Nobody approves what is not there to be read yet.
+      const rows = await home.window()?.webContents.executeJavaScript("document.querySelectorAll('.review-row').length").catch(() => 0);
+      if (rows !== current.items.length || shown) return;
       shown = { rows: current.items.length, untouched: fs.existsSync(path.join(dir, 'IMG_12.jpg')) };
       await home.ask('review', 'decide', { id: current.id, selected: current.items.map((_, i) => i) });
     }, 50);
