@@ -40,9 +40,12 @@ module.exports = (ctx) => {
     mine = false;
     queue(async () => (await fs.promises.rm(file, { force: true }), forget(file)));
   }
-  const kept = read(file)?.job;
-  if (kept?.wish && Date.now() - kept.at < OLD_MS) waiting = { ...kept, since: kept.at };
-  else if (kept) wipe();
+  function load() {
+    const kept = read(file)?.job;
+    if (kept?.wish && Date.now() - kept.at < OLD_MS) waiting = { ...kept, since: kept.at };
+    else if (kept) wipe();
+  }
+  load();
 
   // --- while he works --------------------------------------------------------------------------------
   const rest = () => {
@@ -123,5 +126,5 @@ module.exports = (ctx) => {
       console.error('The unfinished job:', e.message);
     }
   });
-  return { unfinished: there, drop: () => ((waiting = null), wipe()), goOn, settled: () => line, file };
+  return { load, unfinished: there, drop: () => ((waiting = null), wipe()), goOn, settled: () => line, file };
 };

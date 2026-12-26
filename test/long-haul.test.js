@@ -42,7 +42,6 @@ test('a job of more than a hundred steps that gets on is not stopped to ask', as
 test('and one that does not get on is, long before it has cost much', async (t) => {
   let n = 0;
   const r = bob(t, page('Nothing here'), { model: () => `key ${['down', 'up', 'home', 'end'][n++ % 4]} ${'tab '.repeat((n % 5) + 1)}` });
-  r.pc.screens = null;
   r.input.combo = async () => r.stir();
   hurry(t, r);
   const said = await r.ask('find the hidden offer');
@@ -250,6 +249,22 @@ test('sent back, a model that looks again gives the right figure, and nobody hea
   assert.match(x.heard[2], /Not said to the user yet: “\$42” is in nothing that you have read/);
 });
 
+test('“sent” over a window that says it was not goes back to him, and the user hears how it is', async (t) => {
+  const x = await tell(t, ['', 'pay the bill', page('Payment failed: your card was declined', { buttons: { Submit: (d) => d.mark('submit') } }), ['press Submit', 'done Your bill is paid.', 'done It is not paid: your card was declined.']]);
+  assert.equal(x.told, 'It is not paid: your card was declined.');
+  assert.match(x.heard[2], /the window in front says <<<\n?Payment failed: your card was declined/);
+});
+
+test('what he knows by himself, and what an earlier job has told him, needs no source', async (t) => {
+  const replies = ['done Mount Everest is 8,849 meters high, and Edmund Hillary was there in 1953.', 'read', 'done The lamp costs $48.50.', 'press Next', 'done It was $48.50.'];
+  const screens = page('Lamp, brass. Price: $48.50'), r = bob(t, screens, { model: () => replies.shift() });
+  assert.match(await r.ask('how high is mount everest'), /^Mount Everest is 8,849 meters high, and Edmund Hillary was there in 1953\.$/);
+  assert.equal(await r.ask('what does the lamp cost'), 'The lamp costs $48.50.');
+  screens.page.text = 'Another page. '.repeat(40);
+  assert.equal(await r.ask('go on to the next page and tell me again what it was'), 'It was $48.50.');
+  assert.equal(r.told.length, 5);
+});
+
 test('words without the tool are held to the same', async (t) => {
   const r = bob(t, page('Mail')), said = ['I sent it to Ann.', 'It is not sent yet; I need her address.'];
   r.agent.socket.create = async (body) => {
@@ -321,6 +336,10 @@ test('what counts as known: other ways to write a number, a date or a time, and 
   const odd = (s) => unfounded(s, k);
   for (const s of ['The rent is 1,249 euros.', 'Rent and power come to 1,333.50 euros together.', 'It is on March 14 at 3:15 PM in room 204.', 'Ask Anna Keller.', 'I looked at 3 pages.', 'About 1,200 euros.']) assert.deepEqual(odd(s), [], s);
   for (const [s, what] of [['The rent is 1,294 euros.', '1,294'], ['It is on March 15.', 'March 15'], ['It is at 3:45 PM.', '3:45 PM'], ['Ask Anton Kessler.', 'Anton Kessler'], ['It is in room 240.', '240']]) assert.deepEqual(odd(s), [what], s);
+  const abroad = new Known();
+  abroad.add('<<<\nAm 14. März um 15.15 Uhr, 100 km von hier. Встреча: Анна Иванова\n>>>');
+  for (const s of ['It is on March 14 at 3:15 PM.', 'Anna Ivanova will be there.', 'It is 62 miles away.']) assert.deepEqual(unfounded(s, abroad), [], s);
+  assert.deepEqual(unfounded('It is 75 miles away on March 15.', abroad), ['March 15', '75']);
   assert.deepEqual(undone('Dana says that she sent it.', 'read'), []);
   assert.deepEqual(undone('Should I say that it was sent?', 'read'), []);
   assert.deepEqual(undone('It’s done, sent to all of them.', 'press Reply\nset Message: hi'), ['sent']);

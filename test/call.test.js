@@ -54,11 +54,11 @@ test('an order opens no line: it is done, and told in the usual voice', async (t
 test('while he works and nobody speaks the line is closed soon', async (t) => {
   const r = await bench(t);
   await chat(r);
-  r.script.push({ text: 'say Booking them now.\n', ms: 9000 }, { text: 'done It is all booked.\n' });
+  r.script.push({ text: 'say Booking them now.\n', ms: 9000 }, { text: 'done It is all set.\n' });
   await r.speak('Write to the theatre and book the three seats');
   await r.until(() => r.now().closed === 'close_requested', 'goodbye', 8000);
   assert.ok(r.agent.running);
-  await r.until(() => r.fake.said.includes('It is all booked.'), 'what came of it', 5000);
+  await r.until(() => r.fake.said.includes('It is all set.'), 'what came of it', 5000);
   assert.equal(r.line.calls.length, 1);
 });
 
@@ -323,10 +323,10 @@ test('no answer from the other side: the words do not wait for it', async (t) =>
 
 test('a line that the voice does not say is read out', async (t) => {
   const r = await bench(t, { phone: { mute: true } });
-  r.script.push({ text: 'done All three are booked.\n' });
+  r.script.push({ text: 'done All three are ready.\n' });
   r.line.replies.push({ delegate: true });
   await r.speak('Book the three seats');
-  await r.until(() => r.fake.said.includes('All three are booked.'), 'the usual voice', 8000);
+  await r.until(() => r.fake.said.includes('All three are ready.'), 'the usual voice', 8000);
 });
 
 test('muted, nothing is sent and the line is closed', async (t) => {

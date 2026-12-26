@@ -48,11 +48,11 @@ test('the model is told once, and its own choice of a browser does not count', a
 
 test('a yes to the next step does it, a no is the end of it', async (t) => {
   const b = await ready(t);
-  b.script.push({ text: 'key f5\noffer Add the trip to your calendar\ndone Booked.\n' }, { text: 'key f6\ndone Added.\n' });
+  b.script.push({ text: 'key f5\noffer Add the trip to your calendar\ndone Refreshed.\n' }, { text: 'key f6\ndone Added.\n' });
   b.talk.submit('refresh the panel with the trip in it');
   await sleep(30);
   await b.idle();
-  assert.equal(b.captions.at(-1), 'Booked. Should I add the trip to your calendar?');
+  assert.equal(b.captions.at(-1), 'Refreshed. Should I add the trip to your calendar?');
   b.talk.submit('yes please');
   await sleep(30);
   await b.idle();

@@ -25,11 +25,14 @@ const OPAQUE = /^(?:(?:click|double)\s*$|(?:click|double)\s+[\d ,.]+$|watch\b|sk
 /** [what it is called, how it is claimed, what shows that it was done] */
 const DEEDS = [
   ['sent', claim('sent|e-?mailed|mailed|messaged|texted|replied|forwarded|posted|published|submitted|shared|tweeted|invited'), (did) => PRESSED('send|submit|publish|tweet|ok|yes|confirm|senden|envoyer|enviar|invia').test(did) || answered(did) || /ctrl\+enter|alt\+s\b|^(?:mail|message|calendar)\b.*\b(?:send|reply|forward|add|invite)\b/im.test(did) || (ENTER.test(did) && !/\be-?mail/i.test(did))],
-  ['saved', claim('saved|exported|downloaded'), (did, told) => /ctrl\+(?:shift\+)?s\b|\bf12\b|\b(?:save|export|download|store)|\b(?:docs|sheets|slides)\.(?:new|google)|^(?:disk|file|docs|picture|draw|diagram|screenshot|sheet|note)\b/im.test(did) || /\b(?:saved|downloads?|autosave\w*|google (?:docs|sheets|slides)|has arrived)\b/i.test(told)],
+  ['saved', claim('saved|exported|downloaded'), (did, told) => /ctrl\+(?:shift\+)?s\b|\bf12\b|\b(?:save|export|download|store)|\b(?:docs|sheets|slides)\.(?:new|google)|^(?:disk|file|docs|picture|draw|diagram|screenshot|sheet|note|task|remember|rule|deck|guide|space|setup|learn|teach)\b/im.test(did) || /\b(?:saved|downloads?|autosave\w*|google (?:docs|sheets|slides)|has arrived)\b/i.test(told)],
   ['printed', claim('printed'), (did) => /ctrl\+p\b|\bprint/i.test(did)],
   ['ordered', claim('ordered|bought|purchased|booked|paid|reserved'), (did) => PRESSED('order|buy|book|pay|purchase|reserve|check ?out|confirm|place|submit|continue|complete|finish|ok|yes').test(did) || ENTER.test(did) || /^calendar\b/im.test(did)],
   ['deleted', claim('deleted|erased|uninstalled|unsubscribed'), (did) => /\b(?:delete|del|remove|erase|clear|trash|bin|backspace|uninstall|unsubscribe|cut|empty)\b|ctrl\+x|^disk\b/im.test(did)],
 ];
+// They said yes to it, and then he did something: whatever that button was called.
+const AGREED = { sent: 'send|submit|post|publish|share|reply|forward|invite|e-?mail', saved: 'save|export|download', printed: 'print', ordered: 'order|buy|book|pay|purchase|reserve', deleted: 'delete|remove|erase|clear|uninstall|unsubscribe|empty' };
+const agreed = (name, did) => new RegExp(`^confirm\\b.*\\b(?:${AGREED[name]})\\b.*\\n(?:.*\\n)*?(?:press|click|double|key|type)\\b`, 'im').test(did);
 const sentences = (s) => straight(s).split(/(?<=[.!?;])\s+|\n+|\s+(?:but|though|although)\s+/).filter((x) => x.trim());
 
 /**
@@ -46,11 +49,21 @@ function undone(words, did, told = '') {
     return !!m && !NOT.test(s.slice(0, end)) && !/^\W*(?:nothing|none|no\b|as (?:a )?draft|it as (?:a )?draft|to your drafts|by [A-Z])/.test(s.slice(end)) && !/\b(?:he|she|they|who|which|that)\b.{0,24}$/.test(s.slice(0, m.index + 1));
   };
   return DEEDS.filter(([name, claims, shows]) => {
-    if (shows(did, told)) return false;
+    if (shows(did, told) || agreed(name, did)) return false;
     // A parcel that "has been sent" is news from the page, and so is what somebody else did.
     const news = !did.trim() || /\bhas been|have been\b/.test(words) ? new RegExp(`\\b${name}\\b`, 'i').test(told) : false;
     return !news && own.some((s) => meant(s, claims));
   }).map(([name]) => name);
+}
+
+const FAILS = /\b(?:(?:could ?n[o']t|cannot|can't|unable to|failed to|was(?: not|n't)|has(?: not|n't)|not) (?:be |been |able to )?(?:sen[dt]|deliver(?:ed)?|sav(?:e|ed)|submit(?:ted)?|upload(?:ed)?|process(?:ed)?|complet(?:e|ed)|print(?:ed)?|delet(?:e|ed)|paid|publish(?:ed)?)|(?:sending|delivery|payment|upload|saving|printing|submission|transaction) (?:has )?(?:failed|was declined)|(?:card|payment) (?:was |has been )?declined|undeliverable|(?:required fields?|field is required|please (?:fill in|correct|enter) (?:the|your|a)))\b/i;
+/** Whether they say that something was sent, saved, paid or the like. */
+const claims = (words) => sentences(words).some((s) => DEEDS.some(([, is]) => is.test(s)) && !NOT.test(s));
+/** Something was done, he says, and the window in front says otherwise. @returns that line, or '' */
+function refused(words, front) {
+  if (!claims(words)) return '';
+  const line = straight(front).split('\n').find((l) => l.length < 160 && FAILS.test(l));
+  return line ? line.trim().slice(0, 120) : '';
 }
 
 // --- numbers, dates, names -----------------------------------------------------------------------------
@@ -72,7 +85,11 @@ const EMAIL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g;
 const FILE = /[\p{L}\p{N}_()-]+(?:[ .][\p{L}\p{N}_()-]+)*\.(?:pdf|docx?|xlsx?|pptx?|txt|csv|jpe?g|png|zip|html?|mp[34])\b/giu;
 // He worked it out, rounds it, or counts on the calendar.
 const ROUGH = /\b(?:about|around|roughly|nearly|almost|some|approximately|or so|just (?:over|under)|over|under|more than|less than|up to)\b/i;
-const WORKED = /\b(?:totals?|altogether|in all|sum|adds? up|average|mean|difference|together|combined|cheaper|dearer|more|less|fewer|sav(?:e|es|ing)|each|per|change|left|remaining|remains?|times|twice|half|between|by|works? out|makes?|comes? to|percent of|% of|increase|decrease|up|down|from|instead|plus|minus|vat|tax|tip|discount|than)\b/i;
+const WORKED = /\b(?:totals?|altogether|in all|sum|adds? up|average|mean|difference|together|combined|cheaper|dearer|more|less|fewer|sav(?:e|es|ing)|each|per|change|left|remaining|remains?|times|twice|half|between|by|works? out|makes?|comes? to|percent of|% of|increase|decrease|up|down|from|instead|plus|minus|vat|tax|tip|discount|than|your time|local time)\b/i;
+const UNITS = /\b(?:km|kilomet\w+|miles?|met(?:er|re)s?|feet|foot|ft|inch(?:es)?|cm|kg|kilos?|pounds?|lbs?|ounces?|oz|grams?|lit(?:er|re)s?|gallons?|degrees|celsius|fahrenheit|seconds?|minutes?|mins?|hours?|days?|weeks?|months?|years?|[kmg]b)\b|°/i;
+const RATES = [1.609, 0.3048, 3.2808, 2.54, 2.2046, 28.35, 453.6, 3.785, 60, 3600, 24, 7, 12, 52, 365, 1000, 1024, 100];
+// The same months on a page in another language.
+const ABROAD = ['jan|jän|ene|gen', 'feb|fév|fev', 'mär|mar|maa|mrt', 'apr|avr|abr', 'mai|may|mag|mei', 'jun|juin|giu', 'jul|juil|lug', 'aug|aoû|ago', 'sep|set', 'okt|oct|ott|out', 'nov', 'dez|déc|dic|dec'];
 
 const pairs = (list, re, fn) => [...list.matchAll(re)].map(fn);
 const minutes = (h, m, half) => ((Number(h) % 12) + (/p/i.test(half) ? 12 : 0)) * 60 + Number(m || 0);
@@ -123,7 +140,7 @@ class Known {
   number(n, said) {
     if ([...this.numbers].some((k) => k === n || (Number.isInteger(n) && Math.round(k) === n && k !== Math.trunc(k) && n > 12))) return true;
     if (ROUGH.test(said) && [...this.numbers].some((k) => k && Math.abs(k - n) / k < 0.08)) return true;
-    return WORKED.test(said) && this.workedOut(n);
+    return (WORKED.test(said) && this.workedOut(n)) || (UNITS.test(said) && this.converted(n));
   }
 
   /** A sum, a difference, a product or a share of numbers he read last, or the sum of a column of them. */
@@ -136,13 +153,21 @@ class Known {
     return false;
   }
 
+  /** The same in other units. */
+  converted(n) {
+    const near = (x) => Math.abs(x - n) <= Math.max(0.05, n * 0.015);
+    return this.recent.some((x) => near(x * 1.8 + 32) || near((x - 32) / 1.8) || RATES.some((r) => near(x * r) || near(x / r)));
+  }
+
   time(at) {
+    if (new RegExp(`(?<!\\d)0?${Math.floor(at / 60)}[.hH]${String(at % 60).padStart(2, '0')}(?!\\d)`).test(this.text)) return true;
     return timesIn(this.text).includes(at) || (at % 60 === 0 && new RegExp(`\\b(?:at|from|until|till|by) ${at / 60 > 12 ? at / 60 - 12 : at / 60 || 12}\\b(?!:)`, 'i').test(this.text));
   }
 
   date([month, day]) {
     if (datesIn(this.text).some(([m, d]) => m === month && d === day)) return true;
-    const two = (x) => `0?${x}`;
+    const two = (x) => `0?${x}`, there = `(?:${ABROAD[month - 1]})\\p{L}*\\.?`;
+    if (new RegExp(`(?<!\\d)${two(day)}\\.? (?:de )?${there}|${there} ${two(day)}(?!\\d)|${month}[月월] ?${day}[日일]`, 'iu').test(this.text)) return true;
     return new RegExp(`(?<!\\d)(?:${two(month)}[-/.]${two(day)}|${two(day)}[-/.]${two(month)})(?!\\d)`).test(this.text);
   }
 
@@ -202,8 +227,9 @@ function unfounded(words, known, { now = new Date(), own = true } = {}) {
     const scale = /^\s?(?:k|thousand)\b/i.test(after) ? 1e3 : /^\s?(?:m|million)\b/i.test(after) ? 1e6 : 1;
     if (!all.some((x) => known.number(x, words) || (scale > 1 && [...known.numbers].some((k) => Math.abs(k / (x * scale) - 1) < 0.06)))) out.push(`${/[$£€]\s?$/.test(before) ? before.trim().slice(-1) : ''}${m[0]}${/^\s?(?:%|percent)/.test(after) ? '%' : ''}`);
   }
-  for (const [m] of [...rest.matchAll(NAMES)]) if (!PLACED.test(m) && !m.split(' ').some((w) => known.low.includes(w.toLowerCase().replace(/(?:'s|\.)$/, '')) && w.length > 3) && !known.has(m)) out.push(m);
+  // Names from a page in another script are written another way here.
+  if (!/[\p{Script=Cyrillic}\p{Script=Greek}\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Han}\p{Script=Hiragana}\p{Script=Hangul}\p{Script=Devanagari}\p{Script=Thai}]{2,}/u.test(known.read)) for (const [m] of [...rest.matchAll(NAMES)]) if (!PLACED.test(m) && !m.split(' ').some((w) => known.low.includes(w.toLowerCase().replace(/(?:'s|\.)$/, '')) && w.length > 3) && !known.has(m)) out.push(m);
   return [...new Set(out)].slice(0, 3);
 }
 
-module.exports = { Known, undone, unfounded, sentences, readings, timesIn, datesIn };
+module.exports = { Known, undone, claims, refused, unfounded, sentences, readings, timesIn, datesIn };

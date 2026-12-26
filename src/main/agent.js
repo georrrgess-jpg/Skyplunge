@@ -36,6 +36,7 @@ const arriving = require('./downloads');
 const { Outside, tame, legible } = require('./outside');
 const { Ledger, openOf, wishOf } = require('./long/ledger');
 const { pressing, dear } = require('./long/matters');
+const { claims } = require('./long/truth');
 
 const EDIT = 50004, WINDOW = 50032, PANE = 50033; // what Windows calls a text box, a window and a bare part of one
 const MAX_TURNS = 80;
@@ -500,7 +501,7 @@ class Agent extends EventEmitter {
    */
   freshStart({ goingOn = false, answers = false } = {}) {
     if (!goingOn) this.parked = null;
-    if (!answers && !(goingOn && this.ledger?.tally?.open.length)) this.ledger = new Ledger();
+    if (!answers && !(goingOn && this.ledger?.tally?.open.length)) this.ledger = new Ledger(this.ledger?.known);
     this.resumed = answers;
     if (!answers) {
       this.steps = null; // { list, at } while working through a plan
@@ -1908,15 +1909,15 @@ class Agent extends EventEmitter {
   async vouch(words, batch, signal) {
     const { ledger } = this;
     if (batch.known || !words) return words;
-    let { facts } = ledger.doubt(words), tells = false;
-    if (facts.length) {
-      const text = await check.wordsInFront(this);
+    let { facts } = ledger.doubt(words), tells = false, text = '';
+    if (facts.length || (ledger.lines.length && claims(words))) {
+      text = await check.wordsInFront(this);
       if (signal.aborted) throw new Aborted();
       ledger.known.add(text);
       tells = text.trim().length >= check.FEW && !check.DRAWN.has(appOf(this.front()));
     }
     // What he may have seen in the picture of a program that tells no words cannot be judged from here.
-    const seen = ledger.pictures && !tells, wrong = this.stuck < GIVE_IN && ledger.objection(words, { pictures: ledger.pictures, facts: !seen });
+    const seen = ledger.pictures && !tells, wrong = this.stuck < GIVE_IN && ledger.objection(words, { pictures: ledger.pictures, facts: !seen, front: tame(text) });
     if (wrong) throw Object.assign(new Error(`Not said to the user yet: ${wrong}.`), { pushedBack: true });
     return ledger.honest(words, { facts: !ledger.pictures || (!seen && ledger.known.told > 0) });
   }
