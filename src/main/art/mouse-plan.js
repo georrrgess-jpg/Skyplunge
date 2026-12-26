@@ -16,13 +16,13 @@ const { blur } = require('./surface');
 /** How long he may take, by the word for it. */
 const LADDER = { quick: 60, normal: 180, detailed: 480 };
 /** What the mouse needs, in ms: to lift and set down again, for a move of up to `stride` pixels; for a colour that is new, for one used before; to change the tool or its size; for a click with the bucket. */
-const PACE = { lift: 130, step: 5.4, stride: 14, colour: 1500, again: 700, tool: 450, size: 400, click: 190 };
+const PACE = { lift: 110, step: 4.6, stride: 24, colour: 1900, again: 900, tool: 500, size: 450, click: 200 };
 const SIZES = [1, 2, 3, 5, 8, 12, 20, 30];
 const PEN = 3; // borders are cut in with a brush of about this size
 const MOST = 720000; // pixels to plan on
 const TRAP = 2; // an area runs on so far under those painted after it, so that no paper shows between them
 
-const secondsOf = (s) => (typeof s === 'string' ? LADDER[s] : 0) || clamp(Number(s) || LADDER.normal, 15, 900);
+const secondsOf = (s, least = 15) => (typeof s === 'string' ? LADDER[s] : 0) || clamp(Number(s) || LADDER.normal, least, 900);
 
 /** Where the picture lies in the box, and the size at which it is planned. */
 function frameOf(image, box) {
@@ -41,16 +41,19 @@ class Painter {
     this.sizes = [...new Set((tools.sizes?.length ? tools.sizes : SIZES).map(Number).filter((s) => s >= 1))].sort((a, b) => a - b);
     const brushes = tools.brushes?.length ? tools.brushes : ['brush'];
     this.brush = tools.hard || (brushes.includes('pencil') ? 'pencil' : brushes[0]);
+    this.broad = brushes.find((b) => b !== 'pencil') || this.brush;
     this.pen = this.nearest(PEN);
     // Every other size is another trip to the menu, so a photo gets by with one.
     this.few = [this.pen];
     this.image = image;
   }
+  /** The pencil has a hard edge, but not every Paint has a broad one. */
+  toolFor(size) { return this.brush === 'pencil' && size > 4.5 ? this.broad : this.brush; }
   nearest(real, sizes = this.sizes) { return sizes.reduce((a, b) => (Math.abs(Math.log(b / real)) < Math.abs(Math.log(a / real)) ? b : a)); }
 
   /** Its colours, and the areas of them. */
   look() {
-    const { w, h } = this.frame, t = this.tools, goal = (this.goal = goalOf(this.image, w, h)), flat = (this.flat = isFlat(goal)), swatches = (t.colours || []).map((c) => ({ name: c.name, rgb: c.rgb, space: spaceOf(...c.rgb) }));
+    const { w, h } = this.frame, t = this.tools, goal = (this.goal = goalOf(this.image, w, h)), flat = (this.flat = isFlat(goal)), swatches = (t.colours || []).map((c) => (Array.isArray(c) ? { rgb: c } : c)).map((c) => ({ name: c.name || null, rgb: c.rgb, space: spaceOf(...c.rgb) }));
     if (!t.custom) livelier(goal);
     this.weight = weights(goal);
     const up = this.frame.w / this.image.width; // where it is made larger its borders are broad and soft
@@ -58,12 +61,15 @@ class Painter {
     const set = paletteOf(this.calm, this.weight, 40, { fixed: t.custom ? null : swatches.map((s) => s.space), near: flat ? 0.045 : 0.032 });
     this.ink = set.map((c) => {
       const near = swatches.reduce((a, s) => { const d = Math.hypot(s.space[0] - c[0], s.space[1] - c[1], s.space[2] - c[2]); return !a || d < a.d ? { s, d } : a; }, null);
-      return near && (near.d < 0.02 || !t.custom) ? { rgb: near.s.rgb, swatch: near.s.name } : { rgb: rgbOf(c), swatch: null };
+      return near && (near.d < 0.02 || !t.custom) ? { rgb: near.s.rgb, swatch: near.s.name, there: true } : { rgb: rgbOf(c), swatch: null };
     });
     this.set = this.ink.map((c) => spaceOf(...c.rgb));
     this.paper = [...spaceOf(255, 255, 255)];
     this.labels = labelled(this.calm, this.set, { together: flat ? 3e-4 : 8e-4 });
   }
+
+  /** Whether most of it is bare white paper. */
+  paperish() { let n = 0; for (const c of this.labels) if (this.set[c][0] > 0.97) n++; return n > this.labels.length * 0.5; }
 
   offAt(i, c) {
     const { L, A, B } = this.goal, s = c < 0 ? this.paper : this.set[c];
@@ -93,7 +99,7 @@ class Painter {
   // ------------------------------------------------------------- the areas ---
   areas(budget) {
     const { q } = this.frame, p = this.pace, thin = this.pen * q;
-    const a = new Areas(this.goal, this.weight, this.set, this.labels, { lift: p.lift, px: (p.step / 8) / q, click: p.click, thin });
+    const a = new Areas(this.goal, this.weight, this.set, this.labels, { lift: p.lift, px: (p.step / 9) / q, click: p.click, thin });
     a.simplify(budget, (this.floor = 5e-4));
     this.worth = Math.max(a.key || 0, this.floor);
     a.spare(this.worth, p.colour + p.tool + p.again / 2);
@@ -375,7 +381,7 @@ class Painter {
         if (go) {
           canvas.under(this.back([end, p[0]]), size * q);
           joined = true;
-          for (let k = 0; k < canvas.n && joined; k++) { const i = canvas.hit[k]; joined = canvas.px[i] === batch.c || !!this.map && this.small(this.map.all[this.map.id[i]], batch); }
+          for (let k = 0; k < canvas.n && joined; k++) { const i = canvas.hit[k]; joined = canvas.px[i] === batch.c || !!this.now && this.small(this.now.all[this.now.id[i]], batch); }
           if (joined) canvas.lay(batch.c);
         }
         if (joined) (last.points = last.points.concat(p)), (last.ms = this.time(last.points));
@@ -391,7 +397,7 @@ class Painter {
     const { w, h } = this.frame;
     this.canvas = new Canvas(w, h);
     const batches = this.order(map);
-    this.map = map;
+    this.now = map;
     for (const [turn, b] of batches.entries()) {
       Object.assign(b, { turn, lines: [], clicks: [], open: [] });
       for (const s of b.whole || []) this.cutIn(s, b);
@@ -399,7 +405,7 @@ class Painter {
       this.fillIn(b);
       b.open = b.areas = null;
     }
-    this.map = null;
+    this.now = null;
     this.batches = batches.filter((b) => b.lines.length || b.clicks.length);
     for (const b of this.leftovers(map)) this.batches.push(b);
     return this.steps();
@@ -442,7 +448,7 @@ class Painter {
     let ms = 0, tool = null, size = null, c = null;
     const put = (b, name, lines, z) => {
       if (!lines.length) return;
-      if (c !== b.c) (ms += known.has(b.c) || this.ink[b.c].swatch ? pace.again : pace.colour), known.add((c = b.c));
+      if (c !== b.c) (ms += known.has(b.c) || this.ink[b.c].there ? pace.again : pace.colour), known.add((c = b.c));
       if (tool !== name) (ms += tool ? pace.tool : 0), (tool = name);
       if (z && size !== z) (ms += pace.size), (size = z);
       const { rgb, swatch } = this.ink[b.c];
@@ -451,17 +457,128 @@ class Painter {
     };
     for (const b of this.batches) {
       const sizes = [...new Set(b.lines.map((l) => l.size))].sort((x, y) => (y === size) - (x === size) || y - x);
-      for (const z of sizes) put(b, this.brush, b.lines.filter((l) => l.size === z), z);
+      for (const z of sizes) put(b, this.toolFor(z), b.lines.filter((l) => l.size === z), z);
       put(b, 'fill', b.clicks, null);
-      if (b.late) for (const z of new Set(b.late.lines.map((l) => l.size))) put(b, this.brush, b.late.lines.filter((l) => l.size === z), z);
+      if (b.late) for (const z of new Set(b.late.lines.map((l) => l.size))) put(b, this.toolFor(z), b.late.lines.filter((l) => l.size === z), z);
     }
     return { steps: out, ms: Math.round(ms) };
   }
 
-  expected() {
-    const { w, h } = this.frame, data = new Uint8ClampedArray(w * h * 4);
-    for (let i = 0; i < w * h; i++) { const c = this.canvas.px[i], rgb = c < 0 ? [255, 255, 255] : this.ink[c].rgb; (data[i * 4] = rgb[0]), (data[i * 4 + 1] = rgb[1]), (data[i * 4 + 2] = rgb[2]), (data[i * 4 + 3] = 255); }
-    return { width: w, height: h, data };
+  /** @param box the whole canvas with its white margins, or else only where the picture lies */
+  expected(box) {
+    const { w, h, x, y, q } = this.frame, W = box ? Math.round(box.w * q) : w, H = box ? Math.round(box.h * q) : h, u = box ? Math.round((x - box.x) * q) : 0, v = box ? Math.round((y - box.y) * q) : 0, data = new Uint8ClampedArray(W * H * 4).fill(255);
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+      const c = this.canvas.px[j * w + i], o = ((j + v) * W + i + u) * 4;
+      if (c < 0 || i + u >= W || j + v >= H) continue;
+      const { rgb } = this.ink[c];
+      (data[o] = rgb[0]), (data[o + 1] = rgb[1]), (data[o + 2] = rgb[2]);
+    }
+    return { width: W, height: H, data };
+  }
+
+  // ------------------------------------------------------- outlines and lines ---
+  /** Another colour in his hand. @returns its number */
+  mix(rgb) {
+    this.ink.push({ rgb, swatch: null });
+    return this.set.push(spaceOf(...rgb)) - 1;
+  }
+
+  /** The borders between areas that differ, drawn with a pen in one sure line each: that is what makes a drawing of coloured areas. */
+  outlined({ id, all }) {
+    const { w, h, q } = this.frame, { set, canvas } = this, mark = new Uint8Array(w * h), dark = set.map((c) => c[0] < 0.3);
+    for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+      const i = y * w + x, a = all[id[i]];
+      for (const j of [i + 1, i + w]) {
+        const b = all[id[j]];
+        if (b === a || dark[a.c] || dark[b.c] || a.n < 90 || b.n < 90) continue;
+        if (Math.hypot(set[a.c][0] - set[b.c][0], set[a.c][1] - set[b.c][1], set[a.c][2] - set[b.c][2]) > 0.09) mark[i] = mark[j] = 1;
+      }
+    }
+    const pen = this.nearest(Math.max(2, 2.6 / 1)), c = this.mix([43, 36, 48]), batch = { c, layer: 'line', lines: [], clicks: [] }, d = depths(mark, w, h);
+    for (const l of spines(mark, d, w, h, 9 * q).sort((a, b) => b.pts.length - a.pts.length).slice(0, 220)) this.stroke(simplify(steady(l.pts, false, 4), 0.6, false), pen, c, batch);
+    if (!batch.lines.length) return;
+    this.connect(batch);
+    this.batches.push(batch);
+    canvas.n = 0;
+  }
+
+  /** A drawing in lines alone. */
+  sketch() {
+    const { w, h, q } = this.frame, { replicate } = require('./replicate'), { image } = this, { strokes } = replicate(image, { medium: 'lines', size: 560, detail: clamp(this.seconds / 120, 0.6, 1.6) }), k = w / image.width, limit = this.seconds * 1000;
+    Object.assign(this, { canvas: new Canvas(w, h), ink: [], set: [], paper: [...spaceOf(255, 255, 255)], batches: [] });
+    const c = this.mix([0, 0, 0]), some = [[], []], batch = { c, layer: 'line', lines: [], clicks: [] };
+    let ms = this.pace.again + this.pace.size;
+    for (const s of strokes) if (s.pts.length >= 4) some[+(s.pts.length < 24)].push(s);
+    for (const s of some.flat()) {
+      if (ms > limit * 0.95) break;
+      const l = this.stroke(simplify(steady(s.pts.map((v) => v * k), false), 0.6, false), this.nearest(s.pts.length > 60 ? 3 : 2), c, batch);
+      if (l) ms += l.ms;
+    }
+    this.connect(batch);
+    this.batches.push(batch);
+    return this.steps();
+  }
+
+  // -------------------------------------------------------------- a second look ---
+  /** What is on the canvas now, as numbers of colours; what he has not mixed himself gets a number as well. */
+  take(seen, box) {
+    const { w, h, x, y, q } = this.frame, kx = seen.width / box.w, ky = seen.height / box.h, { px } = (this.canvas = new Canvas(w, h)), own = this.ink.length, known = new Map();
+    this.set.length = own;
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+      const X = clamp(Math.floor((x - box.x + (i + 0.5) / q) * kx), 0, seen.width - 1), Y = clamp(Math.floor((y - box.y + (j + 0.5) / q) * ky), 0, seen.height - 1), o = (Y * seen.width + X) * 4, key = ((seen.data[o] >> 2) << 12) | ((seen.data[o + 1] >> 2) << 6) | (seen.data[o + 2] >> 2);
+      let c = known.get(key);
+      if (c === undefined) {
+        const at = spaceOf(seen.data[o], seen.data[o + 1], seen.data[o + 2]);
+        let best = -1, d = Math.hypot(at[0] - this.paper[0], at[1], at[2]);
+        for (let k = 0; k < this.set.length; k++) { const s = this.set[k], e = Math.hypot(at[0] - s[0], at[1] - s[1], at[2] - s[2]); if (e < d) (d = e), (best = k); }
+        c = d < 0.045 || this.set.length > 3000 ? best : this.set.push(at) - 1;
+        known.set(key, c);
+      }
+      px[j * w + i] = c;
+    }
+  }
+
+  /** Paints what is still wrong, the worst first, as long as there is time. */
+  mend({ id, all }, limit) {
+    const { w, h, q } = this.frame, { canvas, pace } = this, { px } = canvas, want = new Int32Array(w * h).fill(-1), by = new Map();
+    for (let i = 0; i < want.length; i++) { const { c } = all[id[i]]; if (px[i] !== c && this.offAt(i, px[i]) > this.offAt(i, c) + 0.004) want[i] = c; }
+    const p = pieces(want, w, h), some = p.colour.map((c, k) => ({ k, c, n: 0, gain: 0, x0: w, y0: h, x1: 0, y1: 0, edge: 0 }));
+    for (let i = 0; i < want.length; i++) {
+      if (want[i] < 0) continue;
+      const a = some[p.id[i]], x = i % w, y = (i / w) | 0;
+      a.n++;
+      a.gain += this.offAt(i, px[i]) - this.offAt(i, a.c);
+      for (const j of [x ? i - 1 : i, x < w - 1 ? i + 1 : i, y ? i - w : i, y < h - 1 ? i + w : i]) if (p.id[j] !== a.k) a.edge += 0.85;
+      if (x < a.x0) a.x0 = x; if (x > a.x1) a.x1 = x; if (y < a.y0) a.y0 = y; if (y > a.y1) a.y1 = y;
+    }
+    for (const a of some) {
+      if (a.c < 0 || a.n < 9 || (2 * a.n) / a.edge < 1.7) continue; // a hair's breadth beside the line is no fault
+      a.ms = pace.lift * 1.5 + (a.edge * pace.step) / 6 / q;
+      if (a.gain < this.worth * a.ms) continue;
+      const g = by.get(a.c) || by.set(a.c, { c: a.c, own: [], gain: 0, ms: pace.colour }).get(a.c);
+      g.own.push(a);
+      (g.gain += a.gain), (g.ms += a.ms);
+    }
+    let ms = 0;
+    this.batches = [];
+    for (const g of [...by.values()].sort((a, b) => b.gain / b.ms - a.gain / a.ms)) {
+      if (ms + g.ms > limit) {
+        g.own = g.own.sort((a, b) => b.gain / b.ms - a.gain / a.ms).filter((a) => (g.left ??= limit - ms - pace.colour) > a.ms && ((g.left -= a.ms), true));
+        if (!g.own.length) continue;
+        g.ms = pace.colour + g.own.reduce((n, a) => n + a.ms, 0);
+      }
+      const batch = { c: g.c, turn: 0, layer: 'detail', lines: [], clicks: [], open: [] };
+      for (const a of g.own) {
+        const x0 = a.x0 - 2, y0 = a.y0 - 2, W = a.x1 - a.x0 + 5, H = a.y1 - a.y0 + 5, own = new Uint8Array(W * H);
+        for (let y = a.y0; y <= a.y1; y++) for (let x = a.x0; x <= a.x1; x++) if (p.id[y * w + x] === a.k) own[(y - y0) * W + x - x0] = 1;
+        this.cutIn({ a, own, M: own, later: new Uint8Array(W * H), W, H, x0, y0 }, batch);
+      }
+      this.fillIn(batch);
+      if (!batch.lines.length && !batch.clicks.length) continue;
+      this.batches.push(batch);
+      ms += pace.colour + [...batch.lines, ...batch.clicks].reduce((n, l) => n + l.ms, batch.clicks.length ? pace.tool * 2 : 0);
+    }
+    return ms;
   }
 }
 
@@ -536,22 +653,58 @@ function livelier({ L, A, B }) {
   for (let i = 0; i < L.length; i++) (L[i] = clamp(L[i] * 1.02, 0, 1)), (A[i] *= 1.45), (B[i] *= 1.45);
 }
 
+let last = null; // the picture that is being painted, for the second look at it
+
+/**
+ * @param image { width, height, data: RGBA } @param box { x, y, w, h } of the canvas, in pixels of the screen
+ * @param opts { seconds: a number or one of LADDER, tools: { sizes, brushes, fill, custom, colours }, style: 'copy' | 'drawing' | 'line', pace, seed }
+ * @returns { steps: [{ tool, size, rgb, swatch, strokes: [[{ x, y }]], ms: [], layer }], ms, expected: the whole box as it should look, score, frame, colours }
+ */
 function planPicture(image, box, opts = {}) {
-  const p = new Painter(image, box, opts);
-  p.look();
-  const { pace } = p, limit = p.seconds * 1000;
+  const p = new Painter(image, box, opts), limit = p.seconds * 1000, out = (done, of) => {
+    last = { p, box, size: image.data.length };
+    return { ...done, expected: p.expected(box), frame: { x: p.frame.x, y: p.frame.y, w: p.frame.W, h: p.frame.H }, colours: done.steps.reduce((n, s) => n.add(s.rgb.join()), new Set()).size, score: score(of, p.expected()) };
+  };
+  if (p.style === 'line' && !(p.look(), p.flat && p.paperish())) return out(p.sketch(), image);
+  if (!p.goal) p.look();
+  const { pace } = p;
   let budget = Math.max(limit * 0.35, limit - Math.min(p.set.length, 8 + p.seconds / 13) * (pace.colour + pace.tool * 2 + pace.again)), done = null;
   // The guess at how long it takes is put right by what it really came to.
   for (let k = 0, low = 0, high = Infinity; k < 5; k++) {
-    done = p.paint(p.areas(budget));
+    p.map = p.areas(budget);
+    done = p.paint(p.map);
     if (done.ms > limit * 1.02) high = budget;
     else if (done.ms > limit * 0.9 || p.worth <= p.floor || k > 3) break;
     else low = budget;
-    const by = clamp((limit * 0.97) / done.ms, 0.45, 2.5);
-    budget = high < Infinity && low ? (low + high) / 2 : budget * by;
+    budget = high < Infinity && low ? (low + high) / 2 : budget * clamp((limit * 0.97) / done.ms, 0.45, 2.5);
   }
-  const expected = p.expected();
-  return { ...done, expected, frame: { x: p.frame.x, y: p.frame.y, w: p.frame.W, h: p.frame.H }, colours: p.ink, score: score(image, expected) };
+  if (p.style === 'drawing' && p.flat) p.outlined(p.map), (done = p.steps());
+  return out(done, image);
+}
+
+/**
+ * More steps for where the canvas differs most from the picture.
+ * @param seen what is on the whole box now
+ * @returns { steps, ms }, without steps when it is as good as it gets
+ */
+function touchUp(image, seen, box, opts = {}) {
+  let p = last && last.size === image.data.length && ['x', 'y', 'w', 'h'].every((k) => last.box[k] === box[k]) && last.p;
+  if (p && !p.map) return { steps: [], ms: 0 }; // a sketch
+  const limit = secondsOf(opts.seconds ?? 45, 4) * 1000;
+  if (!p) {
+    p = new Painter(image, box, { ...opts, seconds: LADDER.normal });
+    p.look();
+    p.map = p.areas(LADDER.normal * 600);
+  }
+  p.take(seen, box);
+  const used = p.mend(p.map, limit), first = p.batches;
+  // It is as it was planned, and there is time: then to what there was no time for.
+  if (limit - used > 12000 && p.style !== 'drawing') {
+    p.map = p.areas(p.seconds * 600 + limit * 3);
+    p.mend(p.map, limit - used);
+    p.batches = [...first, ...p.batches];
+  }
+  return p.steps();
 }
 
 // --------------------------------------------------------------- how good ---
@@ -573,4 +726,4 @@ function score(image, seen) {
   return Math.round(1000 * (0.55 * Math.max(0, 1 - far / n / 0.16) + 0.45 * like)) / 10;
 }
 
-module.exports = { planPicture, score, Painter, LADDER, PACE };
+module.exports = { planPicture, touchUp, score, Painter, LADDER, PACE };
