@@ -111,12 +111,17 @@ class PaintHand {
           this.input.focusWindow(this.app.id);
           await this.pause(300);
         }
-        if (String(this.input.foreground()) === id) break;
+        // His own dialog may still be there from before. One of theirs, such as "Save as", he waits for.
+        if (this.app.busy && front !== id && (this.input.popupsOver?.(this.app.id) || []).some((h) => String(h) === front)) await this.input.combo(['esc']), await this.pause(200);
+        if (String(this.input.foreground()) === id) {
+          if (this.app.busy) await this.input.combo(['esc']), await this.pause(150); // the newer Paint has its dialogs inside the window
+          break;
+        }
         if (front === id) continue;
       }
       await this.pause(80);
     }
-    this.goOn = false;
+    this.goOn = this.app.busy = false;
     this.away += this.now() - from;
     this.since = this.now();
     this.input.expected = this.input.cursor();

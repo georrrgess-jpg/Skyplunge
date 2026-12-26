@@ -11,10 +11,10 @@ const [BUTTON, EDIT, ITEM, RADIO, SLIDER, WORDS, SPLIT] = [50000, 50004, 50007, 
 class PretendPaint {
   /**
    * @param make 'ribbon' | 'new' @param cuts it loses corners when a line is drawn quickly @param offset lines land so far beside the mouse
-   * @param drops share of the lines that never arrive @param custom false: the dialog for colours does not open
+   * @param drops share of the lines that never arrive @param custom false: the dialog for colours does not open @param inside its dialogs are part of the window
    */
-  constructor({ make = 'ribbon', cuts = false, offset = [0, 0], drops = 0, custom = true, dirty = false, zoom = 100, sheet = { w: 700, h: 420 }, tool = 'brush', named = make === 'new' } = {}) {
-    Object.assign(this, { make, cuts, offset, drops, custom, zoom, tool, named });
+  constructor({ make = 'ribbon', cuts = false, offset = [0, 0], drops = 0, custom = true, dirty = false, zoom = 100, sheet = { w: 700, h: 420 }, tool = 'brush', named = make === 'new', inside = false } = {}) {
+    Object.assign(this, { make, cuts, offset, drops, custom, zoom, tool, named, inside });
     this.at = { x: 0, y: 0 };
     this.sizes = { brush: 5, pencil: 1, eraser: 8 };
     this.rgb = [0, 0, 0];
@@ -66,7 +66,7 @@ class PretendPaint {
   square(i) { return [660 + (i % 10) * STEP, 74 + Math.floor(i / 10) * STEP]; }
 
   over() {
-    const at = (name, type, x, y, w, h, more = {}) => ({ name, type, x, y, w, h, value: '', selected: null, off: false, front: true, ...more });
+    const at = (name, type, x, y, w, h, more = {}) => ({ name, type, x, y, w, h, value: '', selected: null, off: false, front: !this.inside, ...more });
     if (this.list === 'size') return [1, 3, 5, 8].map((n, i) => at(`${n}px`, ITEM, 560, 150 + i * 30, 120, 28));
     if (this.list === 'brushes') return ['Brush', 'Calligraphy brush 1', 'Airbrush'].map((n, i) => at(n, ITEM, 400, 150 + i * 30, 140, 28));
     if (!this.dialog) return [];
@@ -75,7 +75,7 @@ class PretendPaint {
     return [...['Red', 'Green', 'Blue'].map((n, i) => box(n, i)), ...(this.make === 'new' ? [box('Hex', 3)] : ['Hue', 'Sat', 'Lum'].map((n, i) => box(n, i, 520))), at('OK', BUTTON, 600, 460, 80, 26), at('Cancel', BUTTON, 700, 460, 80, 26)];
   }
   outline() { return [...this.tools(), ...this.over()].map((r) => ({ ...r })); }
-  get front() { return this.dialog ? DIALOG : PAINT; }
+  get front() { return this.dialog && !this.inside ? DIALOG : PAINT; }
 
   // --------------------------------------------------------------------- the mouse ---
   hit(list, x, y) { return [...list].reverse().sort((a, b) => a.w * a.h - b.w * b.h).find((r) => Math.abs(r.x - x) <= r.w / 2 && Math.abs(r.y - y) <= r.h / 2); }
@@ -226,7 +226,7 @@ function install(b, paint, { there = true } = {}) {
   input.showForeground = () => {};
   input.area = (id) => ([PAINT, DIALOG].includes(id) ? (paint.shown ? { x: paint.at.x, y: paint.at.y, w: W, h: 760 } : null) : { x: 0, y: 0, w: W, h: 760 });
   input.windowInfo = () => ({ y: 0, scale: 1 });
-  input.popupsOver = () => (paint.list ? [73] : paint.dialog ? [DIALOG] : []);
+  input.popupsOver = () => (paint.list ? [73] : paint.dialog && !paint.inside ? [DIALOG] : []);
   Object.assign(input, { at: { x: 600, y: 700 }, expected: { x: 600, y: 700 }, cursor: () => input.at, noteUser: () => (input.idle = 0) });
   const mouse = (x, y) => (input.at = input.expected = { x, y });
   input.click = async (x, y) => { mouse(x, y); paint.click(x, y); };

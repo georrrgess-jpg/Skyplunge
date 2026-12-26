@@ -111,14 +111,16 @@ const methods = {
         Object.assign(hand, { start: hand.now(), since: hand.now(), window: hand.key(), limit: 6e5 });
         input.expected = input.cursor();
         tell('Getting Paint ready');
-        if (alone && !box && (await app.atFullSize())) paper = (await app.paper()) || paper;
+        if (alone && !box && (await hand.hold(() => app.atFullSize()))) paper = (await app.paper()) || paper;
         const image = await source;
         if (image.refused) return image;
         if (halt.aborted) throw stop();
-        if (alone && !box) paper = await app.spread(image.width / image.height, paper);
+        if (alone && !box) paper = await hand.hold(async () => app.spread(image.width / image.height, (await app.paper()) || paper));
         if (paper.w < 120 || paper.h < 90) throw new Error('that canvas is too small to draw on');
-        const trial = alone ? await app.tryOut(paper) : { ok: true };
+        const trial = alone ? await hand.hold(() => app.tryOut(paper)) : { ok: true };
         if (!trial.ok) throw new Error('the brush leaves nothing on the canvas in Paint');
+        // Somebody took the mouse in the middle of trying the brush: then what is left of that goes first.
+        if (alone && hand.count.pauses && ((await app.paper())?.ink || 0) >= CLEAN) (hand.clean = true), await hand.wipe();
         const fit = this.fitted(image, paper), time = seconds || NORMAL;
         tell('Working out the strokes');
         const { pace, ...tools } = app.tools(), whole = alone && !paper.cut?.length && fit.w === paper.w && fit.h === paper.h;
@@ -139,6 +141,7 @@ const methods = {
       }
     }, { signal, bill, title: c.title }).catch((e) => {
       if (e.refused) return { ok: false, refused: true, text: 'Okay, I won’t.' };
+      if (e.waited) return { ok: false, text: 'You were using the mouse, so I haven’t begun the drawing.', note: 'Not drawn: the mouse was in use for a long time.' };
       return { ok: false, text: `I couldn’t finish that in Paint: ${e.message}.`, note: `Drawing in Paint failed: ${e.message}.` };
     });
   },

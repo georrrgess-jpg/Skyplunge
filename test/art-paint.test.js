@@ -3,6 +3,8 @@
 // and lets go when the user takes the mouse.
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const { bench } = require('./art-bench');
 const { PretendPaint, install, plan } = require('./pretend-paint');
 const { distance } = require('../src/main/art/paint-eye');
@@ -23,9 +25,9 @@ async function ready(t, options = {}, { there = true, ...o } = {}) {
   return b;
 }
 
-for (const make of ['ribbon', 'new']) {
-  test(`${make}: exact colours, a set brush, and a sheet as large as there is room for`, async (t) => {
-    const b = await ready(t, { make });
+for (const [make, inside] of [['ribbon', false], ['new', false], ['new', true]]) {
+  test(`${make}${inside ? ' with its dialogs inside the window' : ''}: exact colours, a set brush, and a sheet as large as there is room for`, async (t) => {
+    const b = await ready(t, { make, inside });
     const r = await b.draw();
     assert.ok(r.ok, r.text || r.note);
     const d = distance(b.paint.picture, scene());
@@ -312,4 +314,36 @@ test('a mixed colour whose place has gone to another one is mixed again', async 
   const { dialogs } = b.paint.seen;
   await app.colour(tint(13));
   assert.equal(b.paint.seen.dialogs, dialogs, 'one that is still there takes a single press');
+});
+
+test('the mouse is taken while he is still getting Paint ready: he waits and begins properly', async (t) => {
+  // In the middle of the dialog for the size of the sheet, and while he tries the brush.
+  for (const when of ['dialog', 'dialog inside', 'trial']) {
+    const b = await ready(t, { inside: when === 'dialog inside' }), take = () => { b.input.at = { x: 900, y: 700 }; b.input.idle = 0; setTimeout(() => (b.input.idle = 1e6), 120); };
+    let taken = 0;
+    const { click } = b.input;
+    b.input.click = async (...a) => { await click(...a); if (when === 'trial' || taken || b.paint.dialog?.kind !== 'colour') return; taken++; take(); };
+    b.paint.after = async (n) => { if (when === 'trial' && n === 1 && !taken++) take(); };
+    const r = await b.draw();
+    assert.ok(r.ok, `${when}: ${r.text}`);
+    assert.equal(taken, 1, when);
+    assert.equal(b.paint.dialog, null, when);
+    assert.ok(distance(b.paint.picture, scene()) < 15, `${when}: ${distance(b.paint.picture, scene()).toFixed(1)}`);
+  }
+});
+
+// The planner has tests of its own; here it is about the two fitting together.
+const planner = process.env.MOUSE_PLAN || path.join(__dirname, '..', 'src', 'main', 'art', 'mouse-plan.js');
+test('hand and planner together: on the sheet is what was planned', { skip: !fs.existsSync(planner) && 'the planner is not here yet' }, async (t) => {
+  const { planPicture, touchUp } = require(planner);
+  for (const make of ['ribbon', 'new']) {
+    const b = await ready(t, { make }), looks = [];
+    let made;
+    b.studio.planner = { plan: async (image, box, o) => (made = planPicture(image, box, o)), touchUp: async (image, seen, box, o) => { const r = touchUp(image, seen, box, o); looks.push(r.steps.length); return r; } };
+    const r = await b.draw({ seconds: 60 });
+    assert.ok(r.ok, r.text);
+    assert.ok(distance(b.paint.picture, made.expected) < 4, `${make}: ${distance(b.paint.picture, made.expected).toFixed(1)} from the plan`);
+    assert.ok(distance(b.paint.picture, scene()) < 8, `${make}: ${distance(b.paint.picture, scene()).toFixed(1)} from the picture`);
+    assert.ok(b.studio.lastPainted.again < 5, `${b.studio.lastPainted.again} drawn twice`);
+  }
 });

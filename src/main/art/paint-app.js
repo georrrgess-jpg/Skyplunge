@@ -19,6 +19,9 @@ const OLD = /^(?:file tab|minimi[sz]e the ribbon|expand the ribbon|customi[sz]e 
 const LIST = { brush: [1, 3, 5, 8], pencil: [1, 2, 3, 4] }; // what the ribbon offers, from the top down, where it does not say so itself
 const SHARE = 25; // a colour may come out so far from what it should be: screens are a shade off
 const FAST = [{ step: 24, wait: 2, down: 10, up: 10, hop: 90 }, { step: 14, wait: 3, down: 24, up: 20, hop: 60 }, { step: 9, wait: 5, down: 45, up: 35, hop: 0 }];
+const isSize = (r) => r.type === SLIDER && /\b(?:size|thickness)\b/i.test(r.name) && !/zoom|opacity/i.test(r.name);
+/** What belongs to a dialog. In the newer Paint it is a part of the window itself, and only its OK gives it away. */
+const isOk = (r) => r.type === BUTTON && /^ok$/i.test(r.name) && !r.off;
 const isPaint = (w) => /^mspaint(?:\.exe)?$/i.test(w?.exe || '') || (/(?:^|[-–—] )Paint$/.test(w?.title || '') && !/paint\.net|3D/i.test(w?.title || ''));
 /** Nothing has been saved or opened in it yet, as far as its title says. */
 const isNew = (w) => /^\*?untitled\b/i.test((w?.title || '').replace(/[\u200e\u200f]/g, ''));
@@ -32,6 +35,7 @@ class PaintApp {
     this.has = {};
     this.sizes = {}; // of each tool, as Paint counts them
     this.tool = '';
+    this.busy = false; // a dialog that he has opened himself is there
     this.rgb = null;
     this.mixed = 0; // colours of his own so far
     this.squares = new Map(); // a colour to where it can be picked
@@ -59,7 +63,7 @@ class PaintApp {
     // Of two of the same name the button is the smaller one, and the one that opens a list comes first.
     const best = (list) => [...list].sort((a, b) => (b.type === SPLIT) - (a.type === SPLIT) || a.w * a.h - b.w * b.h)[0] || null;
     for (const name of ['brush', 'pencil', 'fill', 'first', 'second', 'edit']) this.has[name] = best(called(NAMES[name]));
-    this.has.size = all.filter((r) => r.type === SLIDER && NAMES.size.test(r.name)).at(0) || best(called(NAMES.size));
+    this.has.size = all.find(isSize) || best(called(NAMES.size));
     this.has.zoom = all.find((r) => r.type === SLIDER && /zoom/i.test(r.name)) || null;
     this.version = all.some((r) => OLD.test(r.name)) || (this.has.size && this.has.size.type !== SLIDER) ? 'ribbon' : 'new';
     this.known = all;
@@ -84,6 +88,16 @@ class PaintApp {
       const r = await test();
       if (r || Date.now() > end || this.signal?.aborted) return r || null;
     }
+  }
+
+  /** What there is of a dialog, wherever this Paint has put it. */
+  within(all) {
+    const over = all.filter((r) => r.front);
+    return !this.inFront ? all : over.some(isOk) ? over : all.some(isOk) ? all : [];
+  }
+  /** Until the dialog has closed: a press before that would go nowhere. */
+  gone() {
+    return this.until(async () => this.inFront && !(this.input.popupsOver?.(this.id) || []).length && !(await this.things()).some(isOk), 1200);
   }
 
   get inFront() { return String(this.input.foreground()) === String(this.id); }
@@ -135,20 +149,26 @@ class PaintApp {
    * @param ratio width by height of the picture @returns where it is then
    */
   async spread(ratio, now) {
+    const then = await this.spreading(ratio, now);
+    this.busy = false;
+    return then;
+  }
+  async spreading(ratio, now) {
     const room = this.room(), said = this.dots(await this.things()), margin = 26 * room.scale;
     const s = said && !now.cut.length ? now.w / said.w : 1, k = s > 0.4 && s < 5 ? s : 1;
     const most = { w: room.x + room.w - (this.version === 'ribbon' ? now.x : room.x) - margin * 1.4, h: room.y + room.h - (this.version === 'ribbon' ? now.y : room.y) - margin * 1.4 };
     const w = Math.min(most.w, most.h * ratio, 1500 * k), h = w / ratio, want = { w: Math.floor(w / k), h: Math.floor(h / k) };
     if (want.w < 200 || want.h < 150) return now;
     if (!now.cut.length && Math.abs(now.w - want.w * k) < 6 && Math.abs(now.h - want.h * k) < 6) return (this.scale = k), now;
+    this.busy = true;
     await this.key('ctrl', 'e');
     const box = await this.until(async () => {
-      const all = (await this.things()).filter((r) => r.front || !this.inFront), edit = (re) => all.find((r) => [EDIT, SPINNER].includes(r.type) && re.test(r.name));
-      const wide = edit(/^width\b/i), high = edit(/^height\b/i), ok = all.find((r) => r.type === BUTTON && /^ok$/i.test(r.name));
+      const all = this.within(await this.things()), edit = (re) => all.find((r) => [EDIT, SPINNER].includes(r.type) && re.test(r.name));
+      const wide = edit(/^width\b/i), high = edit(/^height\b/i), ok = all.find(isOk);
       return wide && high && ok && { wide, high, ok, dots: all.find((r) => r.type === RADIO && /^pixels$/i.test(r.name)) };
     }, 1600);
     if (!box) {
-      if (!this.inFront) await this.key('esc');
+      if (!this.inFront || (await this.things()).some(isOk)) await this.key('esc');
       return now;
     }
     if (box.dots && box.dots.selected === false) await this.press(box.dots);
@@ -158,7 +178,7 @@ class PaintApp {
       return now;
     }
     await this.press(box.ok);
-    await this.until(() => this.inFront, 1200);
+    await this.gone();
     await this.pause(220);
     if (this.version === 'new') await this.atFullSize();
     const then = (await this.paper()) || now;
@@ -251,7 +271,7 @@ class PaintApp {
   }
 
   async sliderNow() {
-    const r = (await this.things()).find((x) => x.type === SLIDER && NAMES.size.test(x.name));
+    const r = (await this.things()).find(isSize);
     if (r) this.has.size = r;
     const n = parseFloat(String(r?.value ?? '').replace(',', '.'));
     return Number.isFinite(n) ? n : null;
@@ -354,11 +374,17 @@ class PaintApp {
 
   /** The dialog for a colour of one's own: red, green and blue as numbers. */
   async mix(rgb) {
+    this.busy = true; // stays so when he is interrupted: then the dialog that is still open is his own
+    const did = await this.mixing(rgb);
+    this.busy = false;
+    return did;
+  }
+  async mixing(rgb) {
     await this.press(this.has.edit);
     const [r, g, b] = rgb;
     const box = await this.until(async () => {
-      const all = await this.things(), over = all.filter((t) => t.front || !this.inFront), edits = over.filter((t) => [EDIT, SPINNER].includes(t.type)), named = (re) => edits.find((t) => re.test(t.name));
-      const ok = over.find((t) => t.type === BUTTON && /^ok$/i.test(t.name)), hex = named(/hex/i);
+      const over = this.within(await this.things()), edits = over.filter((t) => [EDIT, SPINNER].includes(t.type)), named = (re) => edits.find((t) => re.test(t.name));
+      const ok = over.find(isOk), hex = named(/hex/i);
       let three = [named(/^red\b/i), named(/^green\b/i), named(/^blue\b/i)];
       // In another language the old dialog has the same six boxes: hue, saturation, brightness on the left, red, green, blue on the right.
       if (!three.every(Boolean) && edits.length === 6) three = [...edits].sort((p, q) => q.x - p.x).slice(0, 3).sort((p, q) => p.y - q.y);
@@ -367,7 +393,7 @@ class PaintApp {
       if (more && !three.some(Boolean)) await this.press(more);
       return null;
     }, 1800);
-    const leave = async () => { if (!this.inFront || (await this.things()).some((t) => t.front)) await this.key('esc'); return false; };
+    const leave = async () => { if (!this.inFront || (await this.things()).some((t) => t.front || isOk(t))) await this.key('esc'); return false; };
     if (!box) return leave();
     let took = false;
     if (box.three) {
@@ -377,8 +403,7 @@ class PaintApp {
     if (!took && box.hex) took = await this.write(box.hex, rgb.map((v) => v.toString(16).padStart(2, '0')).join(''));
     if (!took) return leave();
     await this.press(box.ok);
-    const gone = await this.until(async () => this.inFront && !(this.input.popupsOver?.(this.id) || []).length, 900);
-    return gone ? true : (await this.things()).some((t) => t.front && /^ok$/i.test(t.name)) ? leave() : true;
+    return (await this.gone()) || leave();
   }
 
   /** Paint puts a colour that was mixed next to the others. Where, is seen: then it takes one press the next time. */
