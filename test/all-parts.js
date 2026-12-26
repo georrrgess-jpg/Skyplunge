@@ -159,6 +159,8 @@ async function everyone(t, options) {
     await sleep(20);
   }
 
+  if (options?.real) return { ...b, parts: ctx.parts, post, opened }; // what he does is wanted here, and not only who takes it
+
   // The others that a sentence can go to.
   const tap = (o, method, label, instead) => {
     const was = o[method].bind(o);

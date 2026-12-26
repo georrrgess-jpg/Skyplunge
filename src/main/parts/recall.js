@@ -14,6 +14,7 @@ const { wishes } = require('../asked');
 const { isBrowser } = require('../apps');
 const { isPrivate } = require('../hearing');
 const { pageTitle } = require('../guides');
+const { CARRY_ON } = require('../jobs');
 const pack = require('../packs/recall');
 
 const OPEN_DAYS = 14; // what was left open longer ago is only told when they ask for it by name
@@ -121,7 +122,7 @@ module.exports = (ctx, more = {}) => {
   const settle = (t) => t.count && agent.goal?.raised && wishes(agent.goal.text).forEach((w) => agent.goal.raised.add(w));
 
   async function goOn(t) {
-    if (t.past) return again(t);
+    if (t.past) return again(t); // only the Workshop knows it, and not how it was done
     const checks = await check(t), now = Date.now();
     if (agent.running) return { answer: 'I’m in the middle of something. Say it once more when I’m done.' };
     const gone = tell.files(t).filter((r) => checks.get(r.name)?.there === false);
@@ -245,6 +246,11 @@ module.exports = (ctx, more = {}) => {
       if (sure && flat(text) === sure.text) {
         const t = !running && get(sure.id);
         if (t) return does(() => ((sure = null), goOn(t)), 'certain');
+      }
+      // "Carry on", and nothing else, right after he has been started again: there is no other job that it could be for.
+      if (!running && !practice && CARRY_ON.test(flat(text)) && !talk.jobs.last && !agent.parked && !agent.offered) {
+        const [t] = open(OFFER_DAYS);
+        if (t && !ctx.parts.long?.unfinished?.()) return does(() => goOn(t), 'certain');
       }
       const said = asked(text);
       if (!said || practice) return null;

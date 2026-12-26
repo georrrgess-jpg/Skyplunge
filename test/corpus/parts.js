@@ -268,7 +268,7 @@ exports.SAID = {
   'around|undo': [
     'what have you done today', 'what did you change today',
   ],
-  'question|undo': [
+  'question|undo|recall': [
     '[moved] where did you put the bill',
   ],
   memory: [

@@ -61,7 +61,7 @@ function resultsOf(job) {
   for (const s of job.steps || []) {
     if (s.failed || s.undone) continue;
     if (s.op === 'doc' && s.file) add('file', path.win32.basename(s.file), { file: s.file });
-    else if (s.op === 'made' && s.to) add('file', path.win32.basename(s.to), { file: s.to });
+    else if (['made', 'move', 'copy', 'rename'].includes(s.op) && s.to) add('file', path.win32.basename(s.to), { file: s.to });
     else if (s.op === 'folder' && s.to) add('folder', path.win32.basename(s.to), { file: s.to });
     else if (s.op === 'out' && s.what) add('sent', s.what);
     else if (['office', 'typed', 'acts'].includes(s.op) && s.title && !isPrivate(s.title)) add('window', pageTitle(s.title).replace(/^\*/, ''), { win: true });
@@ -121,7 +121,7 @@ function picture({ jobs = [], past = [], now = null, waiting = [], unfinished = 
   }
   for (const p of past) {
     const twin = out.find((t) => same(t.text, p.ask || '') && Math.abs(t.touched - p.over) < 60e3);
-    if (twin) Object.assign(twin, { past: p.id, said: twin.said || p.line || '' });
+    if (twin) Object.assign(twin, { shop: p.id, said: twin.said || p.line || '' });
     else if (p.ask) out.push(fromPast(p));
   }
   const live = waiting.map((w, i) => ({ id: `live:${i}`, ids: [], text: w.text, title: titleOf(w.title || w.text), words: [], at: w.at || Date.now(), touched: Date.now(), state: w.state, stop: '', parts: [], count: null, results: [], said: '', doing: w.doing || '', by: false, far: null, turns: 9 }));

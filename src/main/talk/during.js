@@ -65,9 +65,9 @@ class During {
     const { agent } = this;
     if (agent.approval || /^\W*(?:hi|hey|hello)\b/i.test(text) && !this.sort(text)?.about) return null; // a greeting has its own answer
     const found = this.sort(text);
-    if (found?.kind === 'status') return { care: 'now', run: async () => ({ answer: this.standing(found.about) }) };
-    // "Nice" in the middle of it wants no "glad you like it"; thanks and a greeting are answered as ever.
-    if (found?.kind === 'nothing' && !/^\W*(?:thanks|thank you|hi|hey|hello)\b/i.test(text)) return { care: 'now', run: async () => this.quiet() };
+    if (found?.kind === 'status') return { care: 'now', run: async () => ({ answer: this.standing(found.about), other: true }) }; // which the job knows without being told
+    // "Nice" in the middle of it wants no "glad you like it"; but thanks are answered as ever.
+    if (found?.kind === 'nothing' && !/^\W*(?:thanks|thank you)\b/i.test(text)) return { care: 'now', run: async () => this.quiet() };
     if (!['pause', 'on', 'faster', 'slower'].includes(found?.kind)) return null;
     if (found.kind === 'on' && !agent.resting) return { care: 'now', run: async () => true }; // he is at it
     return { care: 'now', run: async () => ({ answer: this.pace(found.kind), common: true }) };

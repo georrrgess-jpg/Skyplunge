@@ -564,10 +564,15 @@ class Jobs {
     const low = (s) => lower(aloud(s));
     const and = (a) => (a.length > 1 ? `${a.slice(0, -1).join(', ')} and ${a.at(-1)}` : a[0]);
     this.listed = [...queue, ...asides].map((j) => j.id);
-    const parts = current ? [`I’m still on “${aloud(current.title || 'your last request')}”${detail ? `, ${detail}` : ''}${stage ? `: “${stage}”` : ''}.`] : [];
+    // A plan of two steps is not worth a place on the bar, and yet an answer to those who ask.
+    const plan = !detail && this.agent.steps, step = plan ? plan.before.length + plan.at : 0;
+    const far = plan ? `step ${step} of ${plan.before.length + plan.list.length}` : detail, name = plan ? plan.list[plan.at - 1] : stage;
+    const parts = current ? [`I’m still on “${aloud(current.title || 'your last request')}”${far ? `, ${far}` : ''}${name ? `: “${aloud(name)}”` : ''}.`] : [];
     if (queue.length) parts.push(`${current ? 'After that' : 'Waiting for a quiet moment'}: ${list(queue.slice(0, 3).map((j) => low(j.title)))}.`);
     const under = asides.filter((j) => j.state === 'background'), waits = asides.filter((j) => j.state !== 'background');
-    if (under.length) parts.push(`${current ? 'On the side' : 'I’m on'}: ${and(under.map((j) => low(j.title)))}.`);
+    // One of them is told in one breath with how far it is; of several, first what they are.
+    const single = under.length === 1 && !queue.length && !!current;
+    if (under.length) parts.push(`${current ? 'On the side' : 'I’m on'}: ${and(under.map((j) => low(j.title)))}${single ? `, ${this.standing(under[0])}` : ''}.`);
     if (waits.length) parts.push(`${under.length || current ? 'Waiting' : 'Still waiting'}: ${and(waits.map((j) => `${low(j.title)}${this.why(j)}`))}.`);
     // How far each is, as far as that is known: nobody can say how long the rest will take.
     const groups = new Set(asides.map((j) => j.group).filter(Boolean));
@@ -575,7 +580,7 @@ class Jobs {
       const over = (this.brought || []).filter((j) => j.group === g).length;
       if (over) parts.push(`${over} of ${over + asides.filter((j) => j.group === g).length + queue.filter((j) => j.group === g).length} parts are done already.`);
     }
-    for (const j of under.slice(0, 3)) parts.push(`${under.length + queue.length > 1 || current ? `${capital(aloud(j.title))}: ` : ''}${this.standing(j)}.`);
+    if (!single) for (const j of under.slice(0, 3)) parts.push(`${under.length + queue.length > 1 || current ? `${capital(aloud(j.title))}: ` : ''}${this.standing(j)}.`);
     return parts.join(' ');
   }
 
@@ -1029,4 +1034,4 @@ class Jobs {
   }
 }
 
-module.exports = { Jobs, sort, againWish, ORDER, titleOf };
+module.exports = { Jobs, sort, againWish, ORDER, titleOf, CARRY_ON };

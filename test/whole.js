@@ -29,7 +29,7 @@ const big = { id: 1, bounds: { x: 0, y: 0, width: 1920, height: 1080 }, workArea
 /** @returns the rig with the parts of the task list, `api`, `books`, page(channel, data) as if the panel had sent it, and what was `sent` to the windows */
 async function whole(t, options) {
   const r = rig(t, options);
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bob-tasks-'));
+  const dir = options?.dir || fs.mkdtempSync(path.join(os.tmpdir(), 'bob-tasks-')); // `dir`: the folder of an earlier Bob, who was closed
   const heard = new Map(), sent = [], quit = [], made = [];
   const win = new Proxy({ isDestroyed: () => false, isVisible: () => true, getBounds: () => big.bounds, webContents: { focus() {}, on() {} } }, { get: (o, k) => (k in o ? o[k] : k === 'then' ? undefined : () => {}) });
   const settings = Object.assign(r.agent.settings, { view: () => ({ accent: 'blue' }), set() {} });
