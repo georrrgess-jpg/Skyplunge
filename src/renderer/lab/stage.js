@@ -143,6 +143,8 @@ export class Stage {
     this.inset = { top: 10, right: 8, bottom: 10, left: 8 };
     this.labels = new Map();
     this.times = [];
+    this.gaps = []; // how long from one picture to the next, in ms
+    this.crisp = 1;
     this.hear();
   }
   dress(look) { this.kit.look(look); this.look = look; this.dirty = true; }
@@ -157,7 +159,7 @@ export class Stage {
     return { x: a.x + a.k * (fx + (i.right - i.left) / 2 / z), y: a.y + a.k * (fy + (i.bottom - i.top) / 2 / z), z: z / a.k };
   }
   size() {
-    const r = this.el.getBoundingClientRect(), dpr = Math.min(2, globalThis.devicePixelRatio || 1), was = this.w ? this.cam.z / (this.fit().z * this.lay().k) : 0;
+    const r = this.el.getBoundingClientRect(), dpr = Math.max(0.75, Math.min(2, globalThis.devicePixelRatio || 1) * this.crisp), was = this.w ? this.cam.z / (this.fit().z * this.lay().k) : 0;
     if (!r.width || (r.width === this.w && r.height === this.h && dpr === this.kit.dpr)) return;
     Object.assign(this, { w: r.width, h: r.height });
     this.canvas.width = Math.round(r.width * dpr);
@@ -166,6 +168,15 @@ export class Stage {
     if (!was || Math.abs(was - 1) < 0.02) this.abs = this.fit();
     this.settleIn();
     this.dirty = true;
+  }
+  /** On a slow PC a little less sharp, so that it still moves smoothly. Only down: going to and fro would be seen. */
+  keepUp(ms) {
+    if (!(ms > 0 && ms < 400)) return; // the window was hidden, or this is the first
+    this.gaps.push(ms);
+    if (this.gaps.length < 40) return;
+    const usual = this.gaps.sort((a, b) => a - b)[20];
+    this.gaps = [];
+    if (usual > 34 && this.crisp > 0.5 && this.kit.dpr > 0.75) (this.crisp *= 0.75), this.size();
   }
   /** Whether another place has become the one that one is in. */
   settleIn() {

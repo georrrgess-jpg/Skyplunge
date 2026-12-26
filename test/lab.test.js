@@ -151,11 +151,16 @@ test('what is said in front of a picture moves the right thing', () => {
   for (const s of ['what is the weather', 'what’s the time', 'how do I open my mail', 'who won the game', 'thanks']) assert.equal(question(s, T('ramp')), false, s);
 });
 
-test('a chart reaches as far as its lines, and on the map of ideas nobody stands on anybody', async () => {
+test('a chart reaches as far as its lines, a slow PC keeps up, and on the map of ideas nobody stands on anybody', async () => {
   const { Chart } = await painter('chart.js'), bounds = (y, top) => Chart.prototype.bounds.call({ data: { lines: [{ pts: [[0, 0], [1, top]] }], y } }).y;
   assert.ok(bounds([0, undefined], 500)[1] > 500, 'also when only its lower end is given');
   assert.deepEqual(bounds([40, 100], 90), [40, 100]);
   assert.ok(bounds(null, 5)[1] > 5);
+  const { Stage } = await painter('stage.js'), slow = { gaps: [], crisp: 1, kit: { dpr: 2 }, size() { this.kit.dpr = Math.max(0.75, 2 * this.crisp); } };
+  for (let i = 0; i < 40; i++) Stage.prototype.keepUp.call(slow, 16.7);
+  assert.equal(slow.crisp, 1, 'smooth: it stays as sharp as it is');
+  for (let i = 0; i < 400; i++) Stage.prototype.keepUp.call(slow, 60);
+  assert.ok(slow.kit.dpr >= 0.75 && slow.kit.dpr < 1.2, 'a slow PC gets it a little less sharp, never blurred');
   const { places } = await painter('ideas.js');
   for (const more of [0, 1, 23]) {
     const ids = [...TOPICS.map((t) => t.id), ...Array.from({ length: more }, (_, i) => `made-${i}`)], links = TOPICS.flatMap((t) => (t.near || []).filter(([to]) => ids.includes(to)).map(([to]) => [t.id, to]));
