@@ -45,12 +45,16 @@ const MEANS = {
   science: { mole: '', shell: 'atom', cell: 'battery' }, music: { bolt: '' }, sea: { crane: 'bird', seal: '', shell: '' }, space: { shuttle: 'rocket', belt: 'rock' },
 };
 const ABOUT = [
+  [/\b(?:car|petrol|gas|diesel|combustion|piston|four.stroke) engines?\b|\bengines? (?:works?|runs?)\b|\bfour.stroke\b|\bengine cycle\b/, { intake: 'strokein', suck: 'strokein', compression: 'strokesqueeze', squeeze: 'strokesqueeze', power: 'strokepower', combustion: 'strokepower', bang: 'strokepower', exhaust: 'strokeout', blow: 'strokeout' }],
+  [/\bbridges?\b/, { suspension: 'hangers', cable: 'hangers', hanger: 'hangers', deck: 'bridgedeck', tower: 'pier' }],
+  [/\bplanes?\b|\baircraft\b|\bfl(?:y|ies|ight)\b|\bwings?\b|\bjets?\b/, { nose: 'plane', climb: 'plane' }],
+  [/(?<!traffic )\blights?\b(?! ?bulb)|\brainbows?\b|\bspectrum\b|\bsky\b|\bsunsets?\b|\bwavelengths?\b|\bprisms?\b/, { red: 'lightred', orange: 'lightorange', yellow: 'lightyellow', green: 'lightgreen', blue: 'lightblue', violet: 'lightviolet', purple: 'lightviolet' }],
   [/\block(?:s|pick\w*)?\b|\bkeys? (?:open|turn|work)/, { pin: 'lockpins', bolt: 'deadbolt', latch: 'deadbolt', cylinder: 'lockcore', plug: 'lockcore', core: 'lockcore', barrel: 'lockcore', spring: 'spring', line: '', housing: 'lock' }],
   [/\bmicrowaves?\b/, { wave: 'ovenwaves', microwave: 'ovenwaves', food: 'bowl' }],
   [/\bearthquakes?\b|\bground shakes?\b|\bseism/, { wave: 'shockwaves', slip: 'earthquake', focus: 'shockwaves', plate: 'earthcore' }],
   [/\bhurricanes?\b|\btyphoons?\b|\bcyclones?\b|\btornado/, { eye: 'spiralstorm', wall: 'spiralstorm', band: 'rain' }],
   [/\bsolar\b|\bphotovoltaic/, { panel: 'solarpanel', cell: 'solarpanel', module: 'solarpanel' }],
-  [/\bchess\b|\bcheckmate\b/, { king: 'king_piece', queen: '', bishop: '', castle: 'rook', knight: 'knight', pawn: 'pawn', check: 'king_piece' }],
+  [/\bchess\b|\bcheckmate\b/, { tempo: '', centre: '', center: '', king: 'king_piece', queen: '', bishop: '', castle: 'rook', knight: 'knight', pawn: 'pawn', check: 'king_piece' }],
   [/\bsounds?\b|\bhear(?:s|ing)?\b|\bnoise\b|\bmusic\b|\bspeakers?\b/, { wave: 'soundwave', waves: 'soundwave' }],
   [/\blight\b|\bcolou?rs?\b|\bradio\b|\brainbow/, { wave: 'wave' }],
   [/\bbatter(?:y|ies)\b/, { cell: 'battery', plate: '' }],

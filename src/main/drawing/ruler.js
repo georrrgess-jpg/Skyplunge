@@ -167,11 +167,15 @@ function spectrum(scene, lines) {
   const even = all.some((e) => e.v === null);
   if (even) all = all.map((e, i) => ({ ...e, v: (i + 0.5) / all.length, shown: '' }));
   const lo = even ? 0 : range ? num(range[1]) : Math.min(...all.map((e) => e.v)), hi = even ? 1 : range ? num(range[2]) : Math.max(...all.map((e) => e.v));
-  if (!(hi > lo) || all.some((e) => e.v < lo - 1e-9 || e.v > hi + 1e-9)) return false;
+  // "Red -> Violet: 700 to 400 nm" counts down.
+  if (hi === lo || all.some((e) => e.v < Math.min(lo, hi) - 1e-9 || e.v > Math.max(lo, hi) + 1e-9)) return false;
   const y0 = TOP + high * 0.47, X = (v) => L + 24 + ((v - lo) / (hi - lo)) * (wide - 48), mark = scene.items.length, words2 = `${a.label} ${b.label}`.toLowerCase();
   all.forEach((e) => (e.x = X(e.v)));
-  const colours = /\bacid/.test(words2) ? ['#e5484d', '#f0803c', '#f5c33f', '#6abf55', '#2bb3a3', '#3f86e0', '#7a55e8'] : /\b(?:cold|cool|freez)/.test(words2) ? ['#3f86e0', '#7cc7f2', '#f5c33f', '#f0803c', '#e5484d'] : /\b(?:radio|infrared|gamma|wavelength|violet|red)\b/.test(words2) ? ['#a4333f', '#e5484d', '#f5c33f', '#4fae5a', '#3f86e0', '#7a55e8', '#4a2f8f'] : [t.colour(0), t.mix(t.colour(0), t.colour(1), 0.5), t.colour(1)];
-  const run = scene.gradient('band', /^(?:hot|warm|boil|basic|alkal|gamma)/.test(words2) ? [...colours].reverse() : colours);
+  let colours = /\bacid/.test(words2) ? ['#e5484d', '#f0803c', '#f5c33f', '#6abf55', '#2bb3a3', '#3f86e0', '#7a55e8'] : /\b(?:cold|cool|freez)/.test(words2) ? ['#3f86e0', '#7cc7f2', '#f5c33f', '#f0803c', '#e5484d'] : /\b(?:radio|infrared|gamma|wavelength|violet|red)\b/.test(words2) ? ['#a4333f', '#e5484d', '#f5c33f', '#4fae5a', '#3f86e0', '#7a55e8', '#4a2f8f'] : [t.colour(0), t.mix(t.colour(0), t.colour(1), 0.5), t.colour(1)];
+  // "Green -> Red" begins with green: only what lies between the two is shown.
+  const RAIN = ['red', 'orange', 'yellow', 'green', 'blue', 'violet'], SHADE = ['#e5484d', '#f0803c', '#f5c33f', '#4fae5a', '#3f86e0', '#7a55e8'], tone = (s) => RAIN.indexOf(s.toLowerCase().replace(/^(?:deep|dark|light|pale) | light$/g, '').replace('purple', 'violet')), from = tone(a.label), till = tone(b.label), slice = from >= 0 && till >= 0 && from !== till ? SHADE.slice(Math.min(from, till), Math.max(from, till) + 1) : null;
+  if (slice) colours = from < till ? slice : slice.reverse();
+  const run = scene.gradient('band', !slice && /^(?:hot|warm|boil|basic|alkal|gamma|violet|blue|ultraviolet|purple)/.test(words2) ? [...colours].reverse() : colours);
   scene.item('axis', { enter: 'draw' }, [rect(L - 4, y0 - 13, wide + 8, 26, 13, { fill: run }), rect(L + 6, y0 - 10, wide - 12, 5, 2.5, { fill: '#ffffff', o: 0.28 })]);
   if (!stand(scene, all, y0, { said: (e) => e.shown, band: 13 })) return void scene.items.splice(mark), false;
   const near = (x, w) => all.some((e, i) => [...all].sort((p, q) => p.x - q.x).indexOf(e) % 2 && Math.abs(e.x - x) < w);

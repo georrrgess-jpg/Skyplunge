@@ -106,10 +106,10 @@ function render(head, lines, { dark = false, accent, picture, growing, way, valu
   return { scene: page, svg: toSvg(page), title: h.title, kind, problems, way: drawn.right };
 }
 
-/** A drawing without its title and margins, for a page that has its own. @returns { scene, w, h } */
+/** A drawing without its title and margins, for a page that has its own. @returns { scene, w, h }, or { list } of lines where a list says more */
 function bare(kind, theme, lines, { picture, values, still, of, stage, width, title = '', problems = [] } = {}) {
-  const scene = new Scene(theme), { w, h } = DRAW[kind](scene, lines, { ...header(''), title }, problems, { picture, values, still, of, stage, ...(width && { width }) });
-  return { scene, w, h };
+  const scene = new Scene(theme), made = DRAW[kind](scene, lines, { ...header(''), title }, problems, { picture, values, still, of, stage, ...(width && { width }) });
+  return made.list ? made : { scene, w: made.w, h: made.h };
 }
 
 module.exports = { render, bare };

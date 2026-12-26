@@ -98,9 +98,12 @@ const dress = (scene, all, topic) => {
   all.forEach((e, i) => {
     e.hue = e.color ?? named(e.label) ?? i % 8;
     e.pic = pictureOf(e.label, e.icon, world);
-    // What is said about it, or what it all is about, may show more than a plain solid.
-    if (/^solid/.test(e.pic)) e.pic = (brief(e.sub) && guessPic(e.sub, world)) || (topic && guessPic(topic, world)) || e.pic;
+    // What is said about it may show more than its letter.
+    if (/^solid/.test(e.pic)) e.pic = (brief(e.sub) && guessPic(e.sub, world)) || e.pic;
   });
+  // One of them may stand for what it all is about. The same picture beside two of them would say nothing.
+  const bare = all.filter((e) => /^solid/.test(e.pic)), core = bare.length === 1 && topic && guessPic(topic, world);
+  if (core && !all.some((e) => e.pic === core)) bare[0].pic = core;
 };
 /** The first form, in an order of their own for each explanation, that has room for all the words. */
 const first = (forms, seed, ...args) => {

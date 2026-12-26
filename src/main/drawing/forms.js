@@ -163,7 +163,7 @@ function myth(scene, lines, { of = '', topic = '' } = {}) {
   }
   if (!think || !fact || whys.length > 4) return false;
   const say = (s) => powers(s.replace(/\s*@[a-z][\w-]*/g, '')), a = item(think), b = item(fact), name = nameOf(of) || nameOf(topic), art = name && !FIGURES[name][4] ? figure(scene, name) : null;
-  const pics = [a, b].map((q, i) => pictureOf(q.label, q.icon, t.world)), sign = (i) => (/^solid/.test(pics[i]) ? guessPic(of, t.world) || guessPic(topic, t.world) || 'question' : pics[i]);
+  const pics = [a, b].map((q, i) => pictureOf(q.label, q.icon, t.world)), bare = (p) => /^solid/.test(p), core = pics.find((p) => !bare(p)) || heartOf([of, topic], [], t.world), sign = (i) => (bare(pics[i]) ? core || ['question', 'bulb'][i] : pics[i]); // both speak of the same thing
   const wA = 356, wB = wide - wA - 24, under = whys.length ? 98 : 0, h = Math.min(high - under - (under ? 18 : 0), under ? 290 : 340), y0 = TOP + (high - h - under - (under ? 18 : 0)) / 2;
   for (const size of [22, 19.5, 17.5]) {
     const A = block(say(think), wA - 48, size - 1, { weight: 640, lines: 5 }), F = block(say(fact), wB - 48, size + 2.5, { weight: 720, lines: 5 }), wh = whys.map((s) => block(say(s), (wide - 16 * (whys.length - 1)) / whys.length - 66, 16.4, { lines: 5 }));
@@ -328,7 +328,8 @@ function zoom(scene, lines, { of = '', topic = '' } = {}) {
     scene.item('figure', { x: cx, y: cy, enter: 'pop' }, [...rim, g(large.els, 0, 0, Number(k.toFixed(4))), glass]);
   } else {
     const m = inside.length || 1, ring = m === 1 ? 0 : m < 4 ? Rb * 0.46 : Rb * 0.58, size = m === 1 ? 190 : m < 4 ? 116 : 90;
-    where = inside.map((_, i) => { const a = -Math.PI / 2 + ((i + (m === 2 ? 0.5 : 0)) / m) * Math.PI * 2; return [Math.cos(a) * ring, Math.sin(a) * ring]; });
+    // Two of them stand aslant, so that the line of the lower one passes under the other.
+    where = m === 2 ? [[56, -58], [-56, 56]] : inside.map((_, i) => { const a = -Math.PI / 2 + ((i + (m === 2 ? 0.5 : 0)) / m) * Math.PI * 2; return [Math.cos(a) * ring, Math.sin(a) * ring]; });
     const own = last.fig && !inside.length ? figure(scene, last.fig) : null;
     scene.item('figure', { x: cx, y: cy, enter: 'pop' }, [...rim, ...(inside.length ? [] : [own ? g(own.els, 0, 0, Number(((Rb * 1.84) / Math.hypot(own.w, own.h)).toFixed(4))) : drawPic(scene, last.pic, 0, 0, Rb * 1.3, { hue: c })]), glass]);
     inside.forEach((q, i) => { q.hue = q.color ?? (i + 1) % 8; q.pic = pictureOf(q.label, q.icon, t.world); scene.item(`d:${i}`, { x: cx + where[i][0], y: cy + where[i][1], enter: 'pop' }, [circle(0, 0, size * 0.56, { fill: t.raised, o: 0.7 }), drawPic(scene, q.pic, 0, 0, size, { hue: t.colour(q.hue) })]); });
@@ -357,7 +358,7 @@ function listed(scene, lines, { topic = '' } = {}) {
   if (!all.length) return false;
   const two = all.length > 5, per = two ? Math.ceil(all.length / 2) : all.length, w = two ? (wide - 24) / 2 : wide * 0.86, x0 = two ? L : W / 2 - w / 2, step = Math.min(96, (high + 6) / per), P = Math.min(62, step - 18);
   all.forEach((e, i) => {
-    const pic = pictureOf(e.label, e.icon, t.world), sign = /^solid/.test(pic) ? (e.sub && guessPic(e.sub, t.world)) || guessPic(topic, t.world) || pic : pic, x = x0 + (two && i >= per ? w + 24 : 0), y = TOP + (high - per * step) / 2 + (i % per) * step, max = w - P - 46;
+    const pic = pictureOf(e.label, e.icon, t.world), sign = /^solid/.test(pic) ? (e.sub && guessPic(e.sub, t.world)) || pic : pic, x = x0 + (two && i >= per ? w + 24 : 0), y = TOP + (high - per * step) / 2 + (i % per) * step, max = w - P - 46;
     let title, sub;
     for (const k of [1, 0.88, 0.78]) {
       title = block(e.label, max, 19 * k, { weight: 700, lines: e.sub ? 1 : 2, lead: 1.2 }), sub = e.sub ? block(e.sub, max, 16.4 * Math.max(k, 0.94), { lines: 2 }) : null;

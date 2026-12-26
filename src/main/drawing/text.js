@@ -156,8 +156,8 @@ function readNumber(text) {
   const [, rough, before] = /^([<>≤≥≈~]?)\s*(.*)$/.exec((m[1] + m[3]).trim()), unit = m[6].trim();
   // "5 m" is five metres when it stands apart, "$5m" and "5M" are millions.
   const times = m[5] ? SCALE[m[5].toLowerCase()] : 1;
-  const metres = m[5] === 'm' && !before && /\dm|\d\s+m/.test(text);
-  return { value: (/[-−–]/.test(m[2]) ? -1 : 1) * n * (metres ? 1 : times), rough, before, after: metres ? 'm' : unit, signed: m[2] === '+', scaled: !metres && times > 1, digits: (/\.(\d+)$/.exec(digits) || ['', ''])[1].length };
+  const metres = !before && ((m[5] === 'm' && /\dm|\d\s+m/.test(text)) || (m[5] === 't' && /\d\s+t/.test(text))); // "100 t" on a bridge is a hundred tonnes
+  return { value: (/[-−–]/.test(m[2]) ? -1 : 1) * n * (metres ? 1 : times), rough, before, after: metres ? m[5] : unit, signed: m[2] === '+', scaled: !metres && times > 1, digits: (/\.(\d+)$/.exec(digits) || ['', ''])[1].length };
 }
 
 const trim = (s) => s.replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '');
