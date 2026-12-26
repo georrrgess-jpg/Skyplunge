@@ -71,6 +71,7 @@ module.exports = (ctx) => {
 
   /** There is one place for a question, so it waits until nothing else is asked or done. */
   async function askUser(question, signal) {
+    if (ctx.parts.crew?.asking) return ctx.parts.crew.asking.ask(question, signal);
     for (const end = Date.now() + QUESTION_MS; agent.running || !quiet(); await sleep(200)) if (Date.now() > end || !talk.active || signal?.aborted) return false;
     if (!talk.active) return false;
     agent.halted = false; // an earlier stop is over
@@ -112,6 +113,7 @@ module.exports = (ctx) => {
       } catch (e) {
         if (signal.aborted) throw e;
         if (thrift.concede(e, request, kind)) continue;
+        if (e.code === 'rate') jobs.easeOff();
         if (tries >= WAITS.length || !['network', 'incomplete', 'rate', 'busy'].includes(e.code)) throw e;
         job.detail = e.code === 'network' ? 'Waiting for the internet' : 'OpenAI is busy, trying again';
         jobs.show();

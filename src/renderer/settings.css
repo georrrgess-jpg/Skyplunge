@@ -115,6 +115,8 @@ small.bad { color: var(--coral); }
   #jump { flex-direction: column; margin-top: 12px; }
 }
 
+#settings .card + .card { margin-top: 12px; }
+
 /* Only what was looked for */
 .finding #settings h3 ~ .card { margin-top: 12px; }
 .finding #settings > section:not(:has(.hit)), .finding .miss, .finding #settings h3:not(.key-sheet h3) { display: none !important; }

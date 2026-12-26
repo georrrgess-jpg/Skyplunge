@@ -14,6 +14,7 @@ const DEFAULTS = {
   approval: 'risky', // risky | never | always
   share: true, // with two monitors, they can go on with theirs while he works on the other
   lanes: 4, // how many jobs may go on side by side, see jobs.js
+  forward: 'normal', // how much he thinks ahead aloud: 'quiet', 'normal' or 'eager'; see parts/forward.js
   goOn: true, // when they take the mouse, he finishes the job behind their windows; see parts/crew.js
   check: 'long', // long | always | off: which jobs he has looked over before he calls them done
   learning: true, // what they correct is kept, on this PC, and done right the next time

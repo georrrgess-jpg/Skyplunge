@@ -178,9 +178,10 @@ class During {
     return true;
   }
 
+  /** A job of its own, or several in one breath: the crew finds out what is in it, and what can run beside this one. */
   another(task, text, turn) {
-    const { talk, agent } = this, { jobs } = talk;
-    return jobs.deal({ kind: 'later', text: task }, text, turn).then((fine) => fine || !!agent.send(text, { how: 'maybe' }) || true);
+    const { talk, agent } = this, heard = talk.jobs.hear(task || text, { turn, sure: true });
+    return Promise.resolve(heard).then((fine) => fine || !!agent.send(text, { how: 'maybe' }) || true);
   }
 
   async world(text) {

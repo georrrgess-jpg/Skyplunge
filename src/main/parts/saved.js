@@ -9,7 +9,7 @@ const { toYou } = require('../memory/facts');
 const bin = require('../undo/bin');
 const pack = require('../packs/saved');
 
-const NAMES = { fact: 'what I remembered', setup: 'the setup', routine: 'the routine', rule: 'the rule', spelling: 'the spelling', lesson: 'the correction', playlist: 'the playlist', monitor: 'the monitor’s name', deck: 'the deck', guide: 'the study guide', sheet: 'the worksheet', tutorial: 'the tutorial', task: 'the task', widget: 'the card', job: 'the unfinished job' };
+const NAMES = { offer: 'what I learned about offers', job: 'the unfinished job', fact: 'what I remembered', setup: 'the setup', routine: 'the routine', rule: 'the rule', spelling: 'the spelling', lesson: 'the correction', playlist: 'the playlist', monitor: 'the monitor’s name', deck: 'the deck', guide: 'the study guide', sheet: 'the worksheet', tutorial: 'the tutorial', task: 'the task', widget: 'the card' };
 const SAVES = /\b(?:sav(?:e|ed|ing)|export(?:ed)?|screen ?shots?|download(?:ed)?|(?:made|make|creat(?:e|ed)|wr(?:ite|ote)|new) .{0,40}\b(?:file|document|pdf|folder|note|letter)|write (?:it|that|this) down)\b/i;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const cut = (s, n = 70) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
@@ -51,6 +51,8 @@ module.exports = (ctx) => {
     tutorial: { all: () => [...(parts().tutorials?.store?.items?.values?.() || [])].map((t) => ({ id: t.id, name: t.title, at: t.made })), drop: (id) => parts().tutorials.store.remove(id), back: () => parts().tutorials.store.putBack() },
     // Only one from before he was started: in this session "delete that" is about something else, and "forget the unfinished job" does it.
     job: { all: () => [parts().long?.unfinished?.()].filter((j) => j && !j.here).map((j) => ({ id: j.since, name: j.wish, at: j.since })), drop: () => parts().long.drop() },
+    // Counted by itself and nothing they have asked for, so it is never what "delete that" is about; see parts/forward.js.
+    offer: { all: () => parts().forward?.offers?.list(), drop: (id) => parts().forward.offers.forget(id), theirs: true },
     // These two have good words of their own for "delete it".
     task: { all: () => parts().tasks?.list?.().map((t) => ({ id: t.id, name: t.title, at: t.made })), theirs: true },
     widget: { all: () => parts().widgets?.inside?.store?.items?.map((w) => ({ id: w.id, name: w.title })), theirs: true },

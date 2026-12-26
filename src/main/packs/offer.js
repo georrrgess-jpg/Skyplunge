@@ -1,6 +1,6 @@
 'use strict';
 // The next step, offered once the job is done: "Should I put it in your calendar?" A yes does it.
-// Kept to what helps: never twice running after a no, and nothing after a request of one click.
+// Kept to what helps: nothing that they never want, see ../crew/offers.js, and nothing after a request of one click.
 // The answer is heard in ../session.js.
 const KEEP = 3 * 60e3;
 
@@ -22,8 +22,11 @@ module.exports = {
       },
       describe: () => '',
       run: async (agent, { text }) => {
-        if (agent.by || (agent.declined || 0) >= 2) return; // a task of its own has nobody there to answer
-        agent.offered = { ...asQuestion(text), at: Date.now() };
+        if (agent.by) return; // a task of its own has nobody there to answer
+        const offer = asQuestion(text);
+        if (agent.offers ? !agent.offers.may(offer.question) : (agent.declined || 0) >= 2) return;
+        agent.offers?.made();
+        agent.offered = { ...offer, at: Date.now(), next: true };
       },
     },
   },

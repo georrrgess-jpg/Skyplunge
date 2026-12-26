@@ -4,7 +4,7 @@
 const { ORDER } = require('../jobs');
 
 const HEY = '(?:(?:ok(?:ay)?|hey|and|so|now|alright|bob|please|can you|could you|would you)[, ]+)*';
-const DOING = "(?:work(?:ing)?|writ(?:e|ing)|typ(?:e|ing)|busy|gam(?:e|ing)|play(?:ing)?|stud(?:y|ying)|read(?:ing)?|watch(?:ing)?|cook(?:ing)?|eat(?:ing)?|do(?:ing)? (?:something else|other (?:things|stuff)|my own (?:thing|stuff)|my (?:homework|work|thing))|us(?:e|ing) (?:my|the) (?:computer|pc|mouse))";
+const DOING = "(?:work(?:ing)?|writ(?:e|ing)|typ(?:e|ing)|busy|gam(?:e|ing)|play(?:ing)?|stud(?:y|ying)|read(?:ing)?|watch(?:ing)?|cook(?:ing)?|eat(?:ing)?|do(?:ing)? (?:something else|other (?:things|stuff)|my own (?:thing|stuff)|my (?:homework|work|thing))|us(?:e|ing) (?:my|the) (?:computer|pc|mouse)|in (?:a|my|the) (?:meeting|call|class|lesson|shower|kitchen)|on (?:the phone|a call|a break|my break)|at lunch|away|out|gone|asleep|sleep(?:ing)?|having (?:lunch|dinner|breakfast|a coffee|a break)|driv(?:e|ing))";
 const WHILE = `while i(?:'m| am| keep| carry on| go on)? ?${DOING}(?: [^,]{1,30}?)?`;
 const TOGETHER = '(?:(?:all )?at the same time|(?:all )?at once|in parallel|side by side|simultaneously|together)';
 const BEHIND = 'in the background|behind (?:my|the) (?:windows?|work)|without (?:taking|using|touching|moving) (?:the|my) (?:mouse|screen|keyboard)';
