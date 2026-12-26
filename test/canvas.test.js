@@ -347,6 +347,25 @@ test('from the first moment to the last a picture keeps its place, and no white 
   }
 });
 
+test('put somewhere in some size, the board stays so when the next scene or another board comes', async (t) => {
+  const p = page(t);
+  await import('../src/renderer/canvas.js?seat');
+  const { heard } = p, last = () => JSON.parse(p.rects().at(-1)), pic = (w, h) => heard['canvas:show']({ id: 'a', kind: 'picture', title: 'Cat', waiting: { title: 'x', size: [w, h] }, actions: [] });
+  await pic(1536, 1024);
+  const first = last();
+  heard['canvas:seat']({ n: 1, wish: { k: 0.6, place: 'top left' } });
+  const put = last();
+  assert.ok(put.x < 40 && Math.abs(put.w / first.w - 0.6) < 0.02, JSON.stringify(put));
+  heard['canvas:view']({ how: 'bigger' });
+  assert.ok(Math.abs(last().w / put.w - 1.25) < 0.02 && last().x === put.x, 'larger from the corner that it stands in');
+  const now = last();
+  await pic(1536, 1024);
+  await heard['canvas:show']({ id: 'b', kind: 'picture', title: 'Dog', waiting: { title: 'x', size: [1024, 1536] }, actions: [] });
+  assert.equal(last().x, now.x, 'another shape stands at the same edge');
+  assert.ok(last().w < now.w && last().h > now.h * 0.9);
+  heard['canvas:close']();
+});
+
 test('a long or tall diagram takes the room it needs to be read, a small one leaves room beside it', async () => {
   const { scaleFor } = await import('../src/renderer/canvas-scene.js');
   const laptop = { w: 1280, h: 720, free: 1280, top: 60 }, around = { w: 28, h: 64 }, fit = (w, h, o) => scaleFor({ w, h }, laptop, around, { diagram: true, ...o });

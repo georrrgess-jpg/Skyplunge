@@ -8,11 +8,13 @@
 //   A diagram may bring pages({ dark, still }) => [{ scene, svg, text?, marks?, title? }], what it is made of when it is saved as a page.
 //   current(), close(id?), copy(id?, 'png' | 'svg'), save(id?, 'png' | 'svg' | 'pdf' | 'html'), onAction(fn), view('bigger' | ...)
 //   attention() says whether a bare "it" can only mean the board
+//   box() is where it is on the desktop; seat(wish) moves and sizes it, see ../../renderer/seat.js, and says where it is then
 const fs = require('fs');
 const path = require('path');
 const { boardSkill } = require('../drawing/phrases');
 const { Sketch } = require('../drawing/sketch');
 const { webPage, printPage, face } = require('../drawing/takeaway');
+const { Keeper } = require('../placing/keeper');
 
 const KINDS = new Set(['diagram', 'picture']);
 const PLACES = new Set(['center', 'left', 'right']);
@@ -26,6 +28,7 @@ const NUDGE = 4, LEAP = 500; // pixels between two looks at the pointer: less is
 /** A name that Windows accepts for a file. */
 const fileName = (title) => (String(title || '').replace(/[<>:"/\\|?*\x00-\x1f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80).replace(/[. ]+$/, '') || 'Picture from Bob');
 
+const STEPS = { bigger: { size: 1 }, smaller: { size: -1 }, left: { to: { h: 'left' } }, right: { to: { h: 'right' } }, center: { to: { h: 'middle' } } }; // what "a bit more" is more of
 module.exports = (ctx) => {
   const { app, screen, settings, input, agent, talk, clipboard, ClipboardItem, eyes, send } = ctx;
   let win = null, loaded = null; // the window and a promise of its page
@@ -36,12 +39,12 @@ module.exports = (ctx) => {
   const listeners = new Set(), heardLook = new Set(), heardChange = new Set(), heardValue = new Set(), heardDone = new Set(), jobs = new Map(); // jobs: exports and paintings under way
 
   // ------------------------------------------------------------- the window ---
-  let there = null; // the monitor they have moved it to
-  const area = () => ((there && screen.getAllDisplays().find((d) => d.id === there)) || eyes.current()).workArea;
+  const keeper = new Keeper(ctx, { name: 'canvas', window: () => win, rect: () => rect });
+  const kindOf = (it) => (it?.talks ? 'explanation' : it?.kind || '');
 
   function open() {
     if (win && !win.isDestroyed()) return loaded;
-    win = ctx.makeWindow('canvas', { ...ctx.FLOATING, ...area(), title: 'Bob board' });
+    win = ctx.makeWindow('canvas', { ...ctx.FLOATING, ...keeper.area(kindOf(item)), title: 'Bob board' });
     win.setAlwaysOnTop(true, 'screen-saver', 1);
     win.setContentProtection(true); // Bob must see the screen underneath, not his own drawing
     win.setIgnoreMouseEvents(true);
@@ -72,7 +75,7 @@ module.exports = (ctx) => {
    */
   let bar = null, asking = false;
   function room() {
-    const at = win?.isDestroyed() === false ? win.getBounds() : area(), out = {};
+    const at = win?.isDestroyed() === false ? win.getBounds() : keeper.area(kindOf(item)), out = {};
     const island = ctx.windows().island, tasks = ctx.parts?.tasks?.seen?.();
     if (asking && bar && island?.getBounds) out.top = Math.ceil(island.getBounds().y - at.y + bar.y + bar.height + 14);
     if (!tasks) return out;
@@ -100,6 +103,7 @@ module.exports = (ctx) => {
 
   /** The window covers the whole screen; it takes the mouse only while the user's own pointer is on the panel. */
   function track() {
+    if (holding === 'move') return keeper.follow();
     if (!win || win.isDestroyed() || !rect || holding) return;
     const p = screen.getCursorScreenPoint(), b = win.getBounds();
     const x = p.x - b.x, y = p.y - b.y;
@@ -123,7 +127,7 @@ module.exports = (ctx) => {
 
   function appear() {
     if (!win || win.isDestroyed()) return;
-    const a = area(), b = win.getBounds();
+    const a = keeper.area(kindOf(item)), b = win.getBounds();
     if (!win.isVisible() || !item?.shown) {
       if (['x', 'y', 'width', 'height'].some((k) => a[k] !== b[k])) win.setBounds(a);
       win.showInactive();
@@ -139,7 +143,8 @@ module.exports = (ctx) => {
     watch = null;
     over = holding = false;
     pass(true);
-    rect = rest = there = null;
+    rect = rest = null;
+    keeper.leave();
     pointed = 0;
     win?.hide();
   }
@@ -147,9 +152,11 @@ module.exports = (ctx) => {
   const listen = (name, fn) => ctx.listen(() => win, `canvas:${name}`, fn);
   listen('ready', () => win.ready());
   listen('rect', (r) => (rect = r));
+  listen('kept', ({ kind, at }) => keeper.keep(kind, at));
+  listen('seated', (got) => keeper.seated(got));
   listen('gone', () => item || vanish());
   listen('hold', (on) => {
-    holding = !!on;
+    holding = on || false;
     if (on) return;
     track();
     used();
@@ -241,7 +248,7 @@ module.exports = (ctx) => {
       if (item !== next) return; // something newer took its place
       appear();
       const { kind, title, svg, image, scene, waiting, actions, place, growing, live, parts, talks, cues } = next;
-      tell('canvas:show', { room: room(), id, kind, title: String(title || ''), svg: scene || !svg ? null : portable(svg), hasSvg: !!svg, image, scene, waiting, actions: (actions || []).slice(0, 6), place, growing, live, parts, talks, cues });
+      tell('canvas:show', { seat: keeper.seat(kindOf(next)), room: room(), id, kind, title: String(title || ''), svg: scene || !svg ? null : portable(svg), hasSvg: !!svg, image, scene, waiting, actions: (actions || []).slice(0, 6), place, growing, live, parts, talks, cues });
     });
     return id;
   }
@@ -254,8 +261,8 @@ module.exports = (ctx) => {
 
   function current() {
     if (!item) return null;
-    const { id, kind, title, source, image, svg, at } = item;
-    return { id, kind, title, source, ...(image ? { image } : {}), ...(svg ? { svg } : {}), at };
+    const { id, kind, title, source, image, svg, at, talks, parts } = item;
+    return { id, kind, title, source, ...(image ? { image } : {}), ...(svg ? { svg } : {}), at, ...(talks ? { talks } : {}), ...(parts?.length ? { parts } : {}) };
   }
 
   function close(id) {
@@ -360,22 +367,27 @@ module.exports = (ctx) => {
   function view(how) {
     if (!item) return false;
     tell('canvas:view', { how });
+    if (STEPS[how]) ctx.parts?.placing?.about('board', STEPS[how]);
     return true;
   }
 
-  /** To a place on this monitor or another one. */
-  function to({ v = '', h = '', d = null }) {
-    if (!item) return false;
-    if (d && win && !win.isDestroyed()) (there = d.id), win.setBounds(d.workArea);
-    if (v || h) tell('canvas:view', { how: `${v || 'middle'} ${h || 'middle'}` });
-    return true;
+  /** To a place, in a size or on another monitor, see ../../renderer/seat.js. */
+  const seat = async (wish, d) => (item ? keeper.ask(wish, d) : null);
+  /** One part of the picture, by its name, larger and in front; without a name all is as it was. @returns its name, or null when there is none like that */
+  function lift(name, k = 0) {
+    const flat = (s) => String(s).toLowerCase().replace(/^(?:the|a|an) /, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim(), want = flat(name || '');
+    const all = item?.parts || [], hit = want && (all.find((p) => flat(p.name) === want) || (want.length > 2 && all.find((p) => ` ${flat(p.name)} `.includes(` ${want} `) || ` ${want} `.includes(` ${flat(p.name)} `))));
+    if (!item || (want && !hit)) return null;
+    tell('canvas:part', { ids: hit ? hit.ids : [], k });
+    return hit ? hit.name : '';
   }
-  /** Its middle on the monitor, 0 to 1 each way. */
-  function where() {
-    if (!win || win.isDestroyed()) return null;
-    const b = win.getBounds(), d = screen.getDisplayNearestPoint({ x: b.x + b.width / 2, y: b.y + b.height / 2 });
-    return { x: rect ? (rect.x + rect.w / 2) / b.width : 0.5, y: rect ? (rect.y + rect.h / 2) / b.height : 0.5, on: d?.id };
+  /** All scenes of it beside each other, or one again. @returns how many there are */
+  function spread(on, i = 0) {
+    const all = on && item?.pages?.({ dark, still: true });
+    tell('canvas:spread', all?.length > 1 ? { i, scenes: all.map(({ svg, title }) => ({ svg, title })) } : null);
+    return all?.length || 0;
   }
+  const { where, box } = keeper;
 
   /** Light or dark paper. Diagrams are drawn again by whoever listens. */
   function look(toDark) {
@@ -386,7 +398,7 @@ module.exports = (ctx) => {
   }
 
   const api = {
-    to, where, show, makeRoom, strokes, current, close, copy, save, view, look, png, lend, attention, used,
+    where, box, seat, lift, spread, back: () => keeper.back(), front: () => keeper.front(), show, makeRoom, strokes, current, close, copy, save, view, look, png, lend, attention, used,
     isDark: () => dark,
     accent: () => settings.get('accent'),
     onAction: (fn) => (listeners.add(fn), () => listeners.delete(fn)),

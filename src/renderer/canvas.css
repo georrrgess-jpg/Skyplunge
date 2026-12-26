@@ -70,10 +70,18 @@ html, body { height: 100%; overflow: hidden; background: transparent; }
 #actions button:hover { background: var(--fill-3); }
 #actions button:active { scale: 0.95; }
 
-#corner { position: absolute; right: 0; bottom: 0; width: 24px; height: 24px; cursor: nwse-resize; touch-action: none; }
-#corner::after { content: ''; position: absolute; right: 8px; bottom: 8px; width: 11px; height: 11px; border: solid var(--line-2); border-width: 0 2px 2px 0; border-radius: 0 0 11px 0; opacity: 0; transition: opacity var(--d-quick); }
-#board:hover #corner::after { opacity: 1; }
-#corner:hover::after { border-color: var(--dust); }
+/* What it is made larger and smaller by. The corner that everybody looks for shows itself, the others by their arrow. */
+.edge { position: absolute; z-index: 9; touch-action: none; }
+.edge:is(.n, .s) { left: 18px; right: 18px; height: 7px; cursor: ns-resize; }
+.edge:is(.e, .w) { top: 18px; bottom: 18px; width: 7px; cursor: ew-resize; }
+.edge.n { top: 0; } .edge.s { bottom: 0; } .edge.w { left: 0; } .edge.e { right: 0; }
+.edge:is(.nw, .ne, .sw, .se) { width: 18px; height: 18px; }
+.edge:is(.nw, .se) { cursor: nwse-resize; } .edge:is(.ne, .sw) { cursor: nesw-resize; }
+.edge.nw { left: 0; top: 0; } .edge.ne { right: 0; top: 0; } .edge.sw { left: 0; bottom: 0; } .edge.se { right: 0; bottom: 0; width: 34px; height: 34px; }
+.edge.se::after { content: ''; position: absolute; right: 7px; bottom: 7px; width: 11px; height: 11px; border: solid var(--dust); border-width: 0 2px 2px 0; border-radius: 0 0 11px 0; opacity: 0.35; transition: opacity var(--d-quick); }
+#board:hover .edge.se::after { opacity: 0.8; }
+.edge.se:hover::after { opacity: 1; }
+#board.moving { box-shadow: 0 0 0 1px color-mix(in srgb, var(--bob) 45%, transparent), var(--glass-shadow); }
 
 #tip { position: absolute; z-index: 3; max-width: 260px; padding: 8px 12px; border-radius: var(--r-2); background: linear-gradient(180deg, #23252e, #14151b); color: #fff; font-size: var(--t-2); font-weight: var(--w-2); white-space: pre-line; pointer-events: none; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 1px 2px rgba(0, 0, 0, 0.3), 0 10px 24px -8px rgba(0, 0, 0, 0.5); }
 .dark #tip { background: #fff; color: #241a3d; }

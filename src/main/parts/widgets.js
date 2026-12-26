@@ -559,6 +559,14 @@ module.exports = (ctx) => {
     stand(w, d, { h: 'l', v: 't', x: Math.round(Math.max(4, Math.min(a.width - r.width - 4, r.x + dx * a.width * 0.08))), y: Math.round(Math.max(4, Math.min(a.height - r.height - 4, r.y + dy * a.height * 0.1))) });
   }
 
+  /** With its corner at a place of the desktop */
+  function at(id, { x, y }) {
+    const w = store.get(id), d = w && screen.getDisplayNearestPoint({ x: Math.round(x + 20), y: Math.round(y + 20) });
+    if (!w) return;
+    if (w.folded) store.edit(id, { folded: false });
+    stand(w, d, { h: 'l', v: 't', x: Math.max(4, Math.round(x - d.workArea.x)), y: Math.max(4, Math.round(y - d.workArea.y)) });
+  }
+
   const byKey = (key) => store.items.find((w) => w.key === key) || null;
   return {
     put(kind, data, { key = kind, title = '', look: own } = {}) {
@@ -570,7 +578,7 @@ module.exports = (ctx) => {
     has: (key) => !!byKey(key)?.open,
     get: byKey,
     drop: (key) => byKey(key) && store.remove(byKey(key).id),
-    where, to, nudge, grow: (id, by) => store.grow(id, by),
+    where, to, at, nudge, grow: (id, by) => store.grow(id, by),
     takes, seen: () => [...wins.values()].filter((o) => o.up && !o.win.isDestroyed()).flatMap((o) => o.rects.map((r) => ({ ...r, x: r.x + o.win.getBounds().x, y: r.y + o.win.getBounds().y }))),
     inside: { store, skill, setups, live, wins, draw, fill, day, warm }, // for tests
   };

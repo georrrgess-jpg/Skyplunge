@@ -161,4 +161,4 @@ function understand(raw, { names = [] } = {}) {
   return (out.to || out.size !== null) && out.name.split(' ').length <= 12 ? out : null;
 }
 
-module.exports = { understand, placeIn, thingIn, sizeIn, strong };
+module.exports = { understand, placeIn, thingIn, sizeIn, strong, wish, tidy, IT, NEXT };

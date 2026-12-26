@@ -21,7 +21,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: transparent;
 #lines g.on path { opacity: 1; stroke-width: 1.5; }
 
 :is(#dusk, #tools, #signs button)::after { content: ''; position: absolute; inset: 0; border-radius: inherit; padding: 1px; background: var(--edge); mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); pointer-events: none; }
-#signs button { position: absolute; left: 0; top: 0; max-width: 260px; padding: 7px 13px; border-radius: var(--r-2); background: rgba(20, 21, 28, 0.94); box-shadow: 0 8px 20px -10px rgba(0, 0, 0, 0.8); color: #f6f5f2; font: 600 14.5px/1.3 var(--say); letter-spacing: -0.01em; text-align: left; transition: opacity var(--d-move), background var(--d-quick); cursor: pointer; }
+#signs button { position: absolute; left: 0; top: 0; max-width: 260px; padding: 7px 13px; border-radius: var(--r-2); background: rgba(20, 21, 28, 0.94); box-shadow: 0 8px 20px -10px rgba(0, 0, 0, 0.8); color: #f6f5f2; font: 600 calc(14.5px * var(--fine, 1))/1.3 var(--say); letter-spacing: -0.01em; text-align: left; transition: opacity var(--d-move), background var(--d-quick); cursor: pointer; }
 #signs button.off { opacity: 0; pointer-events: none; }
 #signs button:hover::after { background: linear-gradient(100deg, var(--lamp), color-mix(in srgb, var(--bob) 40%, transparent)); }
 #signs button.on { z-index: 2; padding: 10px 15px 11px; border-radius: var(--r-3); background: linear-gradient(100deg, color-mix(in srgb, var(--bob) 15%, transparent), transparent 70%), #16171e; }
@@ -32,9 +32,26 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: transparent;
 #signs p { margin: 4px 0 0; font-weight: var(--w); font-size: var(--t-2); line-height: 1.45; letter-spacing: 0; color: #c3c6d0; text-wrap: pretty; }
 #signs p:empty { display: none; }
 
+/* The rim of the case takes the hand: its top moves it, its edges and corners make it larger and smaller. */
+#frame { position: absolute; pointer-events: none; }
+#frame.moving { border-radius: 40px; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--bob) 55%, transparent); }
+#grip { position: absolute; left: 0; right: 0; top: 0; height: 46px; pointer-events: auto; cursor: grab; touch-action: none; }
+#grip:active { cursor: grabbing; }
+#grip i { position: absolute; left: 50%; top: 9px; width: 44px; height: 4px; margin-left: -22px; border-radius: 2px; background: #fff; opacity: 0.22; transition: opacity var(--d-quick), width var(--d-quick), margin var(--d-quick); }
+#grip:hover i { width: 60px; margin-left: -30px; opacity: 0.6; }
+.edge { position: absolute; pointer-events: auto; touch-action: none; }
+.edge:is(.n, .s) { left: 40px; right: 40px; height: 7px; cursor: ns-resize; }
+.edge:is(.e, .w) { top: 40px; bottom: 40px; width: 8px; cursor: ew-resize; }
+.edge.n { top: 0; } .edge.s { bottom: 0; } .edge.w { left: 0; } .edge.e { right: 0; }
+.edge:is(.nw, .ne, .sw, .se) { width: 30px; height: 30px; }
+.edge:is(.nw, .se) { cursor: nwse-resize; } .edge:is(.ne, .sw) { cursor: nesw-resize; }
+.edge.nw { left: 0; top: 0; } .edge.ne { right: 0; top: 0; } .edge.sw { left: 0; bottom: 0; } .edge.se { right: 0; bottom: 0; }
+.edge.se::after { content: ''; position: absolute; right: 13px; bottom: 13px; width: 13px; height: 13px; border: solid #fff; border-width: 0 2px 2px 0; border-radius: 0 0 13px 0; opacity: 0.28; transition: opacity var(--d-quick); }
+.edge.se:hover::after { opacity: 0.9; }
+
 #head { position: absolute; text-align: center; pointer-events: none; }
-#head h1 { margin: 0; font: 680 30px/1.15 var(--say); letter-spacing: -0.03em; text-wrap: balance; }
-#head p { max-width: 520px; margin: 7px auto 0; font: 450 14px/1.5 var(--say); color: #c9ccd6; text-wrap: balance; }
+#head h1 { margin: 0; font: 680 calc(30px * var(--fine, 1))/1.15 var(--say); letter-spacing: -0.03em; text-wrap: balance; }
+#head p { max-width: 520px; margin: calc(7px * var(--fine, 1)) auto 0; font: 450 calc(14px * var(--fine, 1))/1.5 var(--say); color: #c9ccd6; text-wrap: balance; }
 
 /* One bar of glass under it. What is on has his light in it. */
 #tools { position: absolute; display: flex; align-items: center; gap: 2px; padding: 5px; border-radius: var(--r-3); background: var(--night); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.5), 0 16px 34px -12px rgba(0, 0, 0, 0.75); transform: translateX(-50%); }
@@ -46,4 +63,8 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: transparent;
 #tools button[aria-pressed='true'] { background: linear-gradient(120deg, color-mix(in srgb, var(--bob) 26%, transparent), color-mix(in srgb, var(--bob-2) 14%, transparent)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bob) 30%, transparent); color: var(--lamp); }
 #tools button[hidden] { display: none; }
 #tools svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-:root[data-motion='less'] :is(#holo, #lines g, #signs button, #tools button) { transition: none; }
+.little #head h1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.little #signs button:not(.on) { padding: 4px 9px; }
+.little #tools button:has(span) { padding: 0 9px; }
+.little #tools span, .little #head p { display: none; }
+:root[data-motion='less'] :is(#holo, #grip i, #lines g, #signs button, #tools button) { transition: none; }

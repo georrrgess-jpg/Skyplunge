@@ -97,7 +97,7 @@ For a recipe: a list Ingredients, a list Steps, and a timer only once they reach
           skill.touch(made.id);
           return void batch.notes.push(`"${made.title}" is on their screen with ${items.length} items.`);
         }
-        if (how === 'move') return void batch.notes.push(placing().tell(title, items));
+        if (how === 'move') return void batch.notes.push(await placing().tell(title, items));
         if (how === 'tick' || how === 'untick' || how === 'drop') {
           const w = must('list'), ids = entries(w);
           how === 'drop' ? store.drop(w.id, ids) : store.tick(w.id, ids, how === 'tick');

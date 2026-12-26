@@ -125,16 +125,16 @@ test('the model can move, size and find them, and open his pages', async (t) => 
 
 test('the explanation, the hologram, the task list and his own window move as well', async (t) => {
   const { b, say } = await desk(t, { two: true }), { ctx } = b, did = [];
-  const stub = (name, what) => Object.assign(b.parts[name] ||= {}, { current: () => ({ kind: 'model', title: 'Heart' }), where: () => ({ x: 0.5, y: 0.5, on: 1 }), to: (to) => did.push([name, to.v, to.h, to.d?.id]), view: (how) => did.push([name, how]), act: (a) => did.push([name, a.act, a.value]), ...what });
+  const stub = (name, what) => Object.assign(b.parts[name] ||= {}, { current: () => ({ kind: 'model', title: 'Heart' }), where: () => ({ x: 0.5, y: 0.5, on: 1 }), box: () => null, seat: async (wish, d) => void did.push([name, wish, ...(d ? [d.id] : [])]), ...what });
   stub('canvas');
   assert.equal((await say('move the explanation to the top left of monitor 2 and make it bigger')).said, 'Moved to the top left of the right monitor and made bigger.');
-  assert.deepEqual(did.splice(0), [['canvas', 'bigger'], ['canvas', 'top', 'left', 2]]);
+  assert.deepEqual(did.splice(0), [['canvas', { k: 1.25, place: 'top left' }, 2]]);
   await say('make the explanation normal size');
-  assert.deepEqual(did.splice(0), [['canvas', 'usual']]);
+  assert.deepEqual(did.splice(0), [['canvas', { usual: true }]]);
   stub('holo');
   await say('move the hologram to monitor 2');
   await say('make the hologram smaller');
-  assert.deepEqual(did.splice(0), [['holo', '', '', 2], ['holo', 'zoom', 0.7]]);
+  assert.deepEqual(did.splice(0), [['holo', {}, 2], ['holo', { k: 0.8 }]], 'the hologram itself, and not only the camera in it');
 
   const { panel } = b.parts.tasks.inside, open = panel.isOpen;
   Object.assign(panel, { isOpen: () => true, at: { x: 1500, y: 20 }, wide: 320, rect: { height: 400 }, keep() {} });

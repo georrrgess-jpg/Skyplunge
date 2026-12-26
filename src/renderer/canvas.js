@@ -5,19 +5,19 @@ import { SceneView, endOf, headOf, paperFor, scaleFor } from './canvas-scene.js'
 import { Motion } from './canvas-motion.js';
 import { Player } from './canvas-player.js';
 import { openShelf } from './canvas-shelf.js';
+import { Seat, clamp } from './seat.js';
+import { hand } from './hand.js';
+import { openSpread } from './canvas-spread.js';
 
 const $ = (id) => document.getElementById(id);
 const board = $('board'), stage = $('stage'), view = $('view'), layers = $('layers'), wait = $('wait');
 const HEAD = 48, EDGE = 8, BAR = 92, FOOT = 46, TALK = 70; // the panel's own parts, and the room for Bob's bar
-const clamp = (v, lo, hi) => Math.max(lo, Math.min(Math.max(lo, hi), v));
+const TITLE = 78, SMALL = 620; // on a board narrower than this the title of a scene stands in the head, where it can be read, and not on the paper
 
 let shown = null; // the latest message
 let geo = null; // { x, y, w, h } of the panel
 let size = { w: 960, h: 600 }; // natural size of what it shows
-let owned = false; // the user has moved or resized the panel
-let grown = 1; // "make it bigger"
 let room = {}; // { top, left, right }: what else is on the screen and must not be covered
-let home = null; // where the user had put the panel, while it makes room for a question
 let floor = { w: 0, h: 0 }; // the largest it has been while this diagram was being drawn
 
 // -------------------------------------------------------------- the panel ---
@@ -34,44 +34,105 @@ function put(next, { still = false } = {}) {
     const at = { transformOrigin: '0 0', transform: `translate(${was.x - geo.x}px, ${was.y - geo.y}px) scale(${was.width / geo.w}, ${was.height / geo.h})` };
     going = board.animate?.([at, { transformOrigin: '0 0', transform: 'none' }], { duration: 220, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
   }
-  board.classList.toggle('narrow', geo.w < 520);
+  if (board.classList.contains('narrow') !== geo.w < 520) board.classList.toggle('narrow'), talkHeight();
+  lay();
   bobApi.send('canvas:rect', geo);
   layers.querySelectorAll('img').forEach(sit);
 }
 
 const headHeight = () => Math.max(HEAD, $('head').offsetHeight || 0); // with larger words it is higher
 let talk = 150; // how high the words and buttons under an explanation are; its ending takes its room from the picture
-const talkHeight = () => ($('talk').hidden ? 0 : player.now?.end ? talk : (talk = $('talk').offsetHeight || talk));
-const footHeight = () => ($('actions').hidden ? 0 : $('actions').offsetHeight || FOOT) + talkHeight();
+/** Measured as it would be by itself: on a high board the words have more room than they need. */
+function talkHeight() {
+  const el = $('talk');
+  if (el.hidden) return 0;
+  if (player.now?.end) return talk;
+  const { height } = el.style, roomy = board.classList.contains('roomy');
+  el.style.height = '';
+  board.classList.remove('roomy');
+  talk = el.offsetHeight || talk;
+  el.style.height = height;
+  board.classList.toggle('roomy', roomy);
+  return talk;
+}
+const footHeight = () => ($('actions').hidden ? 0 : $('actions').offsetHeight || FOOT) + ($('talk').hidden ? 0 : talk);
 const alike = (a, b) => Math.abs((a.w / a.h) / (b.w / b.h) - 1) < 0.02;
+
+/** What is cut off the top of the paper on a small board. */
+const cutAt = (w) => (shown?.talks && drawn && w < SMALL ? TITLE : 0);
+const chrome = () => headHeight() + EDGE + footHeight();
+const seat = new Seat({
+  space: () => ({ w: innerWidth, h: innerHeight, top: Math.max(BAR, room.top || 0) }),
+  auto: byItself,
+  high: (w) => ((w - EDGE * 2) * (size.h - cutAt(w))) / size.w + chrome(),
+  wide(h) {
+    const at = (cut) => ((h - chrome()) * size.w) / (size.h - cut) + EDGE * 2, w = at(0);
+    return cutAt(w) ? Math.min(SMALL - 1, at(TITLE)) : w;
+  },
+  aspect: () => size.w / size.h,
+  free: () => (shown?.talks ? [-90, 260] : null), // the words of an explanation can use more room, a picture alone can not
+  get least() {
+    return shown?.talks ? 380 : 300;
+  },
+});
+
+/** Where it stands and how large it is as long as nobody has said otherwise. */
+function byItself() {
+  const { innerWidth: all, innerHeight: H } = window;
+  // Beside the task list when that leaves enough of the screen.
+  const beside = (room.right || all) - (room.left || 0) >= 560, L = beside ? room.left || 0 : 0, W = (beside ? room.right || all : all) - L;
+  const TOP = Math.max(BAR, room.top || 0);
+  const sides = EDGE * 2, foot = footHeight(), more = clamp(foot - FOOT, 0, TALK), chrome = headHeight() + EDGE + foot - more; // a second row of buttons takes nothing from the picture
+  const k = scaleFor(size, { w: all, h: H, free: W, top: TOP }, { w: sides, h: shown?.talks ? chrome + more : chrome }, { diagram: shown?.kind === 'diagram', stage: !!shown?.talks, most: clamp(W / 1500, 1, 1.7) });
+  let w = Math.max(400, Math.round(size.w * k) + sides), h = Math.max(260, Math.round(size.h * k) + chrome);
+  // While it is being drawn, only ever larger.
+  if (shown?.growing) (floor = { w: Math.max(w, floor.w), h: Math.max(h, floor.h) }), ({ w, h } = floor);
+  if (room.top) h = Math.min(h, H - TOP - more - 14);
+  const at = String(shown?.place || ''); // 'left', 'bottom right'
+  const x = L + (/left/.test(at) ? 28 : /right/.test(at) ? W - w - 28 : (W - w) / 2);
+  const y = clamp(/top/.test(at) ? TOP : /bottom/.test(at) ? H : TOP + (H - TOP - h) * 0.42, TOP, H - h - more - 14);
+  h = Math.min(h + more, H - y - 12); // on a small screen the picture gives way, not the buttons
+  return { x: Math.round(x), y: Math.round(y), w, h };
+}
 
 /** Sizes the panel to what it shows. */
 function fit({ still = false } = {}) {
-  const { innerWidth: all, innerHeight: H } = window;
-  // Beside the task list when that leaves enough of the screen.
-  const beside = !owned && (room.right || all) - (room.left || 0) >= 560, L = beside ? room.left || 0 : 0, W = (beside ? room.right || all : all) - L;
-  const TOP = Math.max(BAR, room.top || 0);
-  const sides = EDGE * 2, foot = footHeight(), more = clamp(foot - FOOT, 0, TALK), chrome = headHeight() + EDGE + foot - more; // a second row of buttons takes nothing from the picture
-  const k = scaleFor(size, { w: all, h: H, free: W, top: TOP }, { w: sides, h: shown?.talks ? chrome + more : chrome }, { diagram: shown?.kind === 'diagram', stage: !!shown?.talks, grown, most: clamp(W / 1500, 1, 1.7) * grown });
-  let w = Math.max(400, Math.round(size.w * k) + sides), h = Math.max(260, Math.round(size.h * k) + chrome);
-  // While it is being drawn, only ever larger.
-  if (shown?.growing && !owned) (floor = { w: Math.max(w, floor.w), h: Math.max(h, floor.h) }), ({ w, h } = floor);
-  if (room.top) h = Math.min(h, H - TOP - more - 14);
-  let x, y;
-  if (owned && geo) {
-    // Where the user put it: keep its middle.
-    x = clamp(geo.x + (geo.w - w) / 2, 10, W - w - 10);
-    y = clamp(geo.y, room.top || 10, H - h - 10);
-  } else {
-    const at = String(shown?.place || ''); // 'left', 'bottom right'
-    x = L + (/left/.test(at) ? 28 : /right/.test(at) ? W - w - 28 : (W - w) / 2);
-    y = clamp(/top/.test(at) ? TOP : /bottom/.test(at) ? H : TOP + (H - TOP - h) * 0.42, TOP, H - h - more - 14);
+  // In another width the words need another height, so it is reckoned once more with that.
+  talkHeight();
+  for (let i = 0; i < 2; i++) {
+    const was = talk, r = seat.rect();
+    if (seat.at && room.top && r.y < room.top) (r.y = room.top), (r.h = Math.min(r.h, Math.max(240, innerHeight - r.y - 14))); // a question of Bob's goes before
+    put(r, { still });
+    if (Math.abs(talkHeight() - was) < 3) break;
+    still = true;
   }
-  h = Math.min(h + more, H - y - 12); // on a small screen the picture gives way, not the buttons
-  put({ x: Math.round(x), y: Math.round(y), w, h }, { still });
 }
 
-// Moving by the head and resizing by the corner.
+/** What the room at hand makes of it: the words get what the picture has no use for, and on a small board the title goes into the head. */
+function lay() {
+  const high = Math.round(((geo.w - EDGE * 2) * (size.h - cutAt(geo.w))) / size.w), over = shown?.talks && !player.now?.end ? geo.h - high - chrome() : 0, roomy = over > 26;
+  board.classList.toggle('roomy', roomy);
+  board.style.setProperty('--words', `${Math.min(1.5, 1 + over / 420).toFixed(3)}`);
+  $('talk').style.height = roomy ? `${Math.round(talk + over)}px` : '';
+  const small = !!cutAt(geo.w) && !player.now?.end;
+  if (board.classList.toggle('small', small) !== !!drawn?.view.cut) drawn?.view.crop(small ? TITLE : 0);
+  entitle();
+}
+function entitle() {
+  const { words, kind } = headOf(shown || {}), s = player.now, own = board.classList.contains('small') && s?.titles?.[s.i];
+  $('name').textContent = own ? `${s.n > 1 ? `${s.i + 1}. ` : ''}${own}` : words;
+  $('name').classList.toggle('kind', kind && !own);
+}
+
+// Moving by the head, resizing by the edges and corners.
+const grip = hand({
+  panel: board, heads: [$('head')], seat, rect: () => geo,
+  put: (r) => put(r, { still: true }), hold: (how) => bobApi.send('canvas:hold', how), done: () => keep(),
+});
+/** Said to the main process, which has it stand there again the next time. */
+const keep = () => bobApi.send('canvas:kept', { kind: shown?.talks ? 'explanation' : shown?.kind, at: seat.at });
+bobApi.on('canvas:hop', (p) => geo && grip.hop(p));
+/** Drags what is on the paper. */
 function drag(el, start, move) {
   el.addEventListener('pointerdown', (e) => {
     if (e.button || e.target.closest('button')) return;
@@ -87,16 +148,6 @@ function drag(el, start, move) {
     el.addEventListener('lostpointercapture', end, { once: true });
   });
 }
-drag($('head'), () => ({ geo: { ...geo } }), (from, dx, dy) => {
-  owned = true;
-  home = null; // it stays where they put it now, also after a question
-  put({ ...geo, x: clamp(from.geo.x + dx, 80 - geo.w, innerWidth - 80), y: clamp(from.geo.y + dy, 0, innerHeight - 44) }, { still: true });
-});
-drag($('corner'), () => ({ geo: { ...geo } }), (from, dx, dy) => {
-  owned = true;
-  home = null; // it stays where they put it now, also after a question
-  put({ ...from.geo, w: clamp(from.geo.w + dx, 400, innerWidth - from.geo.x), h: clamp(from.geo.h + dy, 240, innerHeight - from.geo.y) }, { still: true });
-});
 
 // Tell at once when the pointer leaves, so that a click beside the panel is never lost.
 addEventListener('mousemove', (e) => {
@@ -227,15 +278,17 @@ bobApi.on('canvas:talk', (s) => {
   $('talk').hidden = false;
   player.show(s);
   if (!s.end) board.classList.remove('worded');
-  if (geo && Math.abs(talkHeight() - was) > 3 && !owned) fit();
-  if (geo && !owned && !!s.end !== ended) s.end ? ending() : fit();
+  if (geo) entitle();
+  if (geo && !s.end && Math.abs(talkHeight() - was) > 3) fit();
+  if (geo && !!s.end !== ended) s.end ? ending() : fit();
 });
 function ending() {
+  lay();
   const talkEl = $('talk'), el = talkEl.querySelector('.finale'), top = Math.max(BAR, room.top || 0);
   const words = headHeight() + talkEl.offsetHeight - el.clientHeight + el.firstElementChild.offsetHeight + 40;
   const { h, alone } = endOf({ h: geo.h, lack: el.scrollHeight - el.clientHeight, picture: stage.clientHeight, most: innerHeight - top - 12, words });
   board.classList.toggle('worded', alone);
-  if (Math.abs(h - geo.h) > 4) put({ ...geo, h, y: clamp(geo.y, top, innerHeight - h - 12) });
+  if (Math.abs(h - geo.h) > 4) put({ ...geo, h, y: clamp(seat.at?.v === 'bottom' ? geo.y + geo.h - h : geo.y, seat.at ? Math.min(geo.y, top) : top, innerHeight - h - 12) });
 }
 addEventListener('keydown', (e) => shown && !$('talk').hidden && $('shelf').hidden && player.keys(e) && e.preventDefault());
 /** Lights travel along the lines once the drawing stands there. */
@@ -250,7 +303,7 @@ const DO = { move: () => run(shown?.scene, { again: true }), ways: () => ($('way
 board.addEventListener('click', (e) => {
   const b = e.target.closest('button');
   if (!e.target.closest('#ways, #save')) $('ways').hidden = true;
-  if (!b || b.closest('#shelf, #talk, #part')) return;
+  if (!b || b.closest('#shelf, #talk, #part, #spread')) return;
   if (b.dataset.act && b.closest('#ways')) $('ways').hidden = true;
   if (b.dataset.act === 'shelf' && !$('shelf').hidden) return void ($('shelf').hidden = true);
   if (b.dataset.do) DO[b.dataset.do]();
@@ -356,12 +409,10 @@ bobApi.on('canvas:show', async (spec) => {
   room = spec.room || {};
   if (!spec.live) hidePart(), motion.stop(), (tip.hidden = true);
   $('shelf').hidden = $('ways').hidden = true;
+  if (fresh) $('spread').hidden = true;
   $('talk').hidden = !spec.talks;
   if (!spec.talks) player.hide(), board.classList.remove('worded');
   board.querySelector('[data-do="move"]').hidden = !spec.scene?.motion?.length || !!spec.scene.loop || !!spec.growing;
-  const { words, kind } = headOf(spec);
-  $('name').textContent = words;
-  $('name').classList.toggle('kind', kind);
   $('actions').replaceChildren(...(spec.actions || []).map((a) => Object.assign(document.createElement('button'), { textContent: a.label })));
   [...$('actions').children].forEach((b, i) => (b.dataset.id = spec.actions[i].id));
   $('actions').hidden = !spec.actions?.length && !spec.waiting?.size; // room for the buttons to come, so that nothing moves when they do
@@ -379,7 +430,7 @@ bobApi.on('canvas:show', async (spec) => {
       $('dry').width = $('wet').width = 0;
       wait.querySelector('img')?.remove();
     }
-    if (first) (owned = false), (grown = 1);
+    if (first) seat.at = spec.seat || null; // where they had put the last one of its kind
   }
   // A new picture has its shape from the first moment on.
   const sized = spec.waiting?.size && { w: spec.waiting.size[0], h: spec.waiting.size[1] };
@@ -411,13 +462,7 @@ bobApi.on('canvas:room', (r) => {
   const was = room;
   room = r;
   if (!shown || !geo || (was.top === r.top && was.left === r.left && was.right === r.right)) return;
-  if (!owned) return fit();
-  if (was.top === r.top) return; // where the user has put it, only a question moves it
-  if (r.top) {
-    home ||= geo;
-    put({ ...geo, y: Math.max(home.y, r.top), h: Math.min(home.h, Math.max(240, innerHeight - r.top - 14)) });
-  } else if (home) put(home);
-  if (!r.top) home = null;
+  if (!seat.at || was.top !== r.top) fit(); // where it was put, only a question moves it, and only for as long as that is there
 });
 
 bobApi.on('canvas:close', () => {
@@ -431,7 +476,7 @@ bobApi.on('canvas:close', () => {
     if (shown) return;
     board.hidden = true;
     waitFor(null);
-    $('shelf').hidden = $('ways').hidden = $('talk').hidden = part.hidden = true;
+    $('shelf').hidden = $('ways').hidden = $('talk').hidden = $('spread').hidden = part.hidden = true;
     [...layers.children].forEach(forget);
     drawn = null;
     tip.hidden = true;
@@ -442,15 +487,31 @@ bobApi.on('canvas:close', () => {
 
 bobApi.on('canvas:view', ({ how }) => {
   if (how === 'in' || how === 'out' || how === 'fit') return DO[how]();
-  if (how === 'bigger' || how === 'smaller') {
-    grown = clamp(grown * (how === 'bigger' ? 1.28 : 1 / 1.28), 0.45, 1.7);
-    return fit();
-  }
-  if (how === 'usual') return (grown = 1), fit();
-  owned = false;
-  shown = { ...shown, place: how };
-  fit();
+  settle({ bigger: { k: 1.25 }, smaller: { k: 0.8 }, usual: { usual: true } }[how] || { place: how });
 });
+/** Something was said about its place or size. */
+function settle(wish) {
+  if (!shown || !geo) return;
+  if (player.now?.end) fit({ still: true }); // the ending had more room than it was given
+  seat.tell(geo, wish);
+  fit();
+  if (player.now?.end) ending();
+}
+// { n, wish }, see seat.js. It is answered with where it is now, so that Bob says what is true.
+bobApi.on('canvas:seat', ({ n, wish, still = false }) => {
+  settle(wish);
+  if (!still) keep();
+  bobApi.send('canvas:seated', { n, rect: geo, at: seat.at });
+});
+
+// ------------------------------------------------------- a part of it, and all of it ---
+/** One part of the picture larger and in front, where it stands. */
+bobApi.on('canvas:part', ({ ids, k }) => {
+  if (!drawn || !shown) return;
+  setZoom(1, undefined, true);
+  drawn.view.lift(ids || [], k, calm());
+});
+bobApi.on('canvas:spread', (all) => openSpread($('spread'), all, { act: (name, i) => bobApi.send('canvas:play', { id: shown?.id, name, i }) }));
 
 // --------------------------------------------------------- stroke by stroke ---
 let painting = null, covers = false; // covers: the strokes lie on a base, so nothing shines through them
