@@ -26,7 +26,7 @@ guess What does squeezing do to a cool gas? | *It gets hot | It stays cool
 Evaporator -> Compressor: cool gas
 Compressor -> Radiators: hot gas
 note Compressor: 5 °C goes in, 60 °C comes out
-say The compressor squeezes it, and squeezed gas gets hot.
+say Five degrees warm no room. So the compressor squeezes it, and squeezed gas gets hot.
 # like A bicycle pump
 Compressor = your hand on the pump
 Hot gas = the warm end of it
@@ -262,6 +262,68 @@ test('it goes on tomorrow where they stopped today', async (t) => {
   b.api.act('go', 4);
   b.api.act('next');
   assert.equal(kept.at(-1).i, 0, 'told to its end it begins anew the next time');
+});
+
+test('the shelf keeps the step they stopped at, also when Bob starts anew, and forgets it once they are through', async (t) => {
+  const fs = require('node:fs'), path = require('node:path'), dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'bob-step-')), opened = [], skills = [];
+  t.after(() => fs.rmSync(dir, { recursive: true }));
+  let done;
+  const board = { onDone: (fn) => (done = fn), listen() {}, current: () => null, tell() {}, font: () => '', show() {}, handles: () => [] };
+  const make = () => require('../src/main/parts/shelf')({ app: { getPath: () => dir }, agent: { explainer: { reopen: (source, from) => (opened.push([source, from]), 'x1') } }, talk: { use: (s) => skills.push(s) }, parts: { canvas: board } });
+  const say = async (text) => (await skills.map((s) => s.match(text, {})).find(Boolean)?.run()) ?? null;
+  const shelf = make();
+  shelf.place('e1', { i: 2, n: 5 });
+  done({ id: 'e1', kind: 'diagram', title: 'Heat pumps', source: 'explain Heat pumps\n| # A', svg: '<svg/>' });
+  await shelf.list();
+  skills.length = 0;
+  const later = make();
+  assert.deepEqual((await later.list())[0].step, { i: 2, n: 5 });
+  assert.equal((await say('go on with the explanation about heat pumps')).answer, 'We were at step 3 of 5.');
+  assert.deepEqual(opened.at(-1), ['explain Heat pumps\n| # A', 2]);
+  later.place('x1', { i: 0, n: 5 });
+  await sleep(30);
+  assert.equal((await make().list())[0].step, undefined);
+});
+
+test('saved as a page or for the printer, the new scenes are in it, and their handle still works there', { skip: !playwright() && 'no browser here' }, async (t) => {
+  const { webPage, printPage } = require('../src/main/drawing/takeaway'), s = storyOf([...PUMP.slice(0, -2), '# effect Squeeze it', 'Pressure: 1 to 8 bar, 2', 'Temperature: up a lot', 'above 7: the valve opens', 'say Pull the handle.']);
+  const pages = s.scenes.map((x, i) => ({ ...s.frame(i, {}), text: s.spoken(i), marks: [], title: x.title }));
+  assert.match(printPage({ title: s.title, pages }, ''), /your hand on/);
+  const browser = await playwright().chromium.launch(), page = await browser.newPage({ reducedMotion: 'reduce' }), errors = [];
+  t.after(() => browser.close());
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.setContent(webPage({ title: s.title, talks: true, source: s.source(), pages }, ''));
+  await page.click('.beads button:last-child');
+  const knob = page.locator('[data-knob]').first(), at = await knob.boundingBox(), words = () => page.textContent('#stage');
+  assert.match(await words(), /as at the start/);
+  await page.mouse.move(at.x + 4, at.y + at.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(at.x + at.width + 300, at.y + at.height / 2, { steps: 4 });
+  await page.mouse.up();
+  assert.match(await words(), /much more.*the valve opens/);
+  assert.deepEqual(errors, []);
+});
+
+test('a number and its unit stay on one line', () => {
+  const { wrap } = require('../src/main/drawing/text');
+  for (let max = 70; max < 200; max += 10) for (const l of wrap('5 °C goes in, 60 °C comes out, 12 km on', { max }).lines) assert.doesNotMatch(l, /\d$|^(?:°C|km)/, `${max}: ${l}`);
+});
+
+test('where the same can be tried by hand, they get there and back to the step they left', async (t) => {
+  const opened = [], lab = { find: (w) => (/heat pump/.test(w) ? { id: 'pump', title: 'Heat pump' } : null), open: (o) => opened.push(o), here: () => null };
+  const b = bench(t, { lab });
+  b.play(LAZY, 'Tides');
+  assert.equal(b.last().lab, false);
+  assert.equal(await b.say('let me try it'), null, 'then it is for somebody else');
+  b.play(PUMP);
+  assert.equal(b.last().lab, true);
+  b.api.act('go', 2);
+  assert.equal((await b.say('let me try it')).answer, '');
+  assert.deepEqual([opened[0].id, opened[0].from, b.last().playing], ['pump', { kind: 'explain', scene: 2, title: 'How a heat pump works' }, false]);
+  b.play(LAZY, 'Tides'); // something else has been on the board meanwhile
+  assert.ok(b.api.back(opened[0].from));
+  assert.deepEqual([b.last().title, b.last().i], ['How a heat pump works', 2]);
+  assert.equal(b.api.back({ title: 'Never told' }), false);
 });
 
 test('seen on the board: levels, the card of a part, taken away, a guess and the moments, by mouse and by keyboard', { skip: !playwright() && 'no browser here' }, async (t) => {

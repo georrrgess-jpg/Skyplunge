@@ -45,6 +45,7 @@ module.exports = (ctx) => {
   const more = require('../explain/more')(ctx), { levelAfter } = require('../explain/more');
   let tour = null, count = 0, own = false; // own: the voice was stopped from here
   let speed = 1; // times his usual one
+  let left = null; // the one they went from to try it by hand
   let deeper = null; // the explanation that a deeper one was asked for
   const timers = new Set();
   const later = (fn, ms) => {
@@ -258,7 +259,7 @@ module.exports = (ctx) => {
     if (!tour || tour.i < 0) return;
     const { id, i, story, text, marks, ms, playing, over, writing, trail } = tour, { terms = [] } = story.scenes[i];
     if (tour.playing && tour.started) tour.at = Date.now() - tour.started;
-    board.tell('canvas:talk', { id, title: story.title, i, n: story.scenes.length, titles: story.scenes.map((s) => s.title), text, marks, ms, at: tour.at || 0, playing, hold: playing && !tour.started, over, more: writing, home: trail.at(-1)?.story.title || '', path: trail.map((t) => t.story.title), terms: tour.view === 1 ? [] : terms.slice(0, 4), speed, level: tour.fine && tour.view === 3 ? 4 : tour.view, way: tour.view === 2 ? ideaOf(story) : null, rested: !!tour.rested, aside: tour.aside, guessed: tour.guessed?.i === i ? tour.guessed : null, end: over && tour.check?.sheet ? ending() : null, ...set });
+    board.tell('canvas:talk', { id, title: story.title, i, n: story.scenes.length, titles: story.scenes.map((s) => s.title), text, marks, ms, at: tour.at || 0, playing, hold: playing && !tour.started, over, more: writing, home: trail.at(-1)?.story.title || '', path: trail.map((t) => t.story.title), terms: tour.view === 1 ? [] : terms.slice(0, 4), speed, level: tour.fine && tour.view === 3 ? 4 : tour.view, way: tour.view === 2 ? ideaOf(story) : null, rested: !!tour.rested, aside: tour.aside, guessed: tour.guessed?.i === i ? tour.guessed : null, lab: !!toTry(), end: over && tour.check?.sheet ? ending() : null, ...set });
   }
 
   speaker?.on('audio', ({ id, pcm }) => {
@@ -490,6 +491,7 @@ module.exports = (ctx) => {
     if (name === 'scrub') return scrub(i?.i, i?.k);
     if (name === 'guess') return !!guessed(i);
     if (name === 'whole') return whole();
+    if (name === 'try') return tryIt();
     if (name === 'pair') return pair(i);
     if (name === 'lack') return deepen('', tour.i, { kind: 'whatif', about: `without ${String(i).slice(0, 80)}` }), true;
     if (name === 'home') return home(i);
@@ -597,6 +599,33 @@ module.exports = (ctx) => {
     deeper = Object.assign(tour, { next: { wishes, level, fine } });
     more.send(WANTS[kind](at, about), brief);
   }
+  /** Where the same can be turned and tried by hand, if there is a place for it. Asked once for each explanation. */
+  function toTry() {
+    const { lab } = ctx.parts, { story } = tour;
+    if (!lab?.find) return null;
+    if (tour.tries?.of !== story.title) {
+      let is = null;
+      try { is = lab.find(story.title); } catch (err) { console.error('explain:', err.message); }
+      tour.tries = { of: story.title, is };
+    }
+    return tour.tries.is;
+  }
+  function tryIt() {
+    const it = toTry();
+    if (!it) return false;
+    if (tour.playing) pause();
+    tour.heardAt = Date.now();
+    left = { title: tour.story.title, source: tour.story.source(), scene: tour.i };
+    ctx.parts.lab.open({ id: it.id, part: partOf('') || undefined, from: { kind: 'explain', scene: tour.i, title: tour.story.title } });
+    return true;
+  }
+  /** From there they come back to the scene they left. @param from what was given along */
+  function back(from) {
+    const scene = Number.isInteger(from?.scene) ? from.scene : 0;
+    if (tour && tour.story.title === from?.title && there()) return go(tour.story.scenes[scene] ? scene : 0);
+    if (!left || left.title !== from?.title) return false;
+    return !!api.reopen(left.source, scene);
+  }
   /** They want to ask something of their own: he listens, and there is a place to write it. */
   function invite(name) {
     pause();
@@ -618,7 +647,7 @@ module.exports = (ctx) => {
     return {
       points: pointsOf(story), n: check.list.length, k: check.k, right: check.got.filter((g) => g?.state === 'right').length,
       ask: a ? { q: a.q, options: a.options } : null, got: got && { ...got, right: a.right, answer: a.answer, why: a.why },
-      can: { quiz: canQuiz(), guide: !!ctx.parts['study-guides']?.from, practise: !!ctx.parts.sheets?.ask, print: true },
+      can: { quiz: canQuiz(), guide: !!ctx.parts['study-guides']?.from, practise: !!ctx.parts.sheets?.ask, try: !!toTry(), print: true },
     };
   }
   const canQuiz = () => !!ctx.parts.study?.decks && cardsOf(tour.story).length > 2;
@@ -803,6 +832,7 @@ module.exports = (ctx) => {
     },
   };
   talk.use?.(keeps);
+  const TRY = /^(?:(?:can|could|may) i (?:try|play with|do) (?:it|this|that)(?: (?:myself|out|out myself|for myself))?|(?:let|i want to|i'd like to|i would like to)(?: me)? (?:try|play with) (?:it|this|that)(?: (?:myself|out|out myself|for myself))?|try (?:it|this|that) (?:myself|out)|try it yourself)$/;
   let wondering = false; // whoever is asked whether he knows a sentence asks the explanation as well
   const knownElsewhere = (text) => {
     if (wondering) return true;
@@ -818,6 +848,7 @@ module.exports = (ctx) => {
     match(text, { running } = {}) {
       if (!there()) return null;
       if (about() && !running && itsTurn()) {
+        if (TRY.test(plain(text)) && toTry()) return { care: 'soon', run: async () => (tryIt() ? { answer: '' } : null) };
         const depth = levelIn(text), two = pairIn(text), it = partIn(text), part = it && partOf(it.name);
         if (tour.aside?.kind === 'guess' && optionIn(text, tour.truth.options) >= 0) return says(() => guessed(optionIn(text, tour.truth.options)));
         if (putBack(text) && tour.aside?.kind === 'without') return says(() => (whole(), ''));
@@ -909,6 +940,7 @@ module.exports = (ctx) => {
       finish();
       return tour.id;
     },
+    back,
   };
   return (agent.explainer = Object.assign(showing, api));
 };

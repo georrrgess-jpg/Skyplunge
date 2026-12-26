@@ -28,6 +28,7 @@ export class Finale {
         return make('li', {}, b);
       }));
       this.after.replaceChildren(...[
+        s.can.try && button('step', () => act('try'), { name: 'hand', words: 'Try it yourself' }),
         s.can.quiz && button('step', () => act('quiz'), { name: 'cards', words: 'Quiz me on this' }),
         s.can.guide && button('step', () => act('guide'), { name: 'guide', words: 'Save as study guide' }),
         s.can.practise && button('step', () => act('practise'), { name: 'practise', words: 'Practise' }),

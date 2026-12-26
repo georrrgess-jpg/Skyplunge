@@ -16,8 +16,8 @@ const MORE = 'U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+1E00
 const face = (font) => [].concat(font || []).map((data, i) => `@font-face{font-family:Onest;src:url(data:font/woff2;base64,${data}) format('woff2');font-weight:100 900${i ? `;unicode-range:${MORE}` : ''}}`).join('');
 const hashOf = (s) => `'sha256-${crypto.createHash('sha256').update(s).digest('base64')}'`;
 
-/** The same code that plays it on the board, without its imports. */
-const player = () => ['canvas-scene.js', 'canvas-motion.js', 'canvas-player.js', 'canvas-page.js'].map((f) => {
+/** The same code that plays it on the board, without its imports. What is not talked about needs no player. */
+const player = (talks) => ['canvas-scene.js', 'canvas-motion.js', ...(talks ? ['canvas-player.js'] : []), 'canvas-page.js'].map((f) => {
   const code = read('renderer', f), names = [...code.matchAll(/^export (?:class|function) (\w+)/gm)].map((m) => m[1]);
   return `(() => {\n${code.replace(/^import .*$/gm, '').replace(/^export /gm, '')}\nObject.assign(window, { ${names.join(', ')} });\n})();`;
 }).join('\n');
@@ -25,7 +25,10 @@ const player = () => ['canvas-scene.js', 'canvas-motion.js', 'canvas-player.js',
 /** The code that draws, so that handles can still be pulled in the file. */
 function drawer() {
   const dir = path.join(__dirname), files = fs.readdirSync(dir).filter((f) => f.endsWith('.js') && !/^(?:takeaway|sketch|phrases)\.js$/.test(f));
-  const mods = [...files.map((f) => [`./${f.slice(0, -3)}`, fs.readFileSync(path.join(dir, f), 'utf8')]), ['../ink', read('main', 'ink.js')], ['../voice', 'exports.speakable = (s) => String(s);']];
+  const own = files.map((f) => [`./${f.slice(0, -3)}`, fs.readFileSync(path.join(dir, f), 'utf8')]);
+  // What they take from the folder above comes along by itself: one that is missing would leave the page blank.
+  const above = [...new Set(own.flatMap(([, code]) => [...code.matchAll(/require\('\.\.\/([\w-]+)'\)/g)].map((m) => m[1])))].filter((n) => n !== 'voice');
+  const mods = [...own, ...above.map((n) => [`../${n}`, read('main', `${n}.js`)]), ['../voice', 'exports.speakable = (s) => String(s);']];
   return `window.drawing = (() => { const made = {}, mods = {\n${mods.map(([n, code]) => `${JSON.stringify(n)}: (module, exports, require) => {${code}\n},`).join('\n')}\n};
 const need = (n) => made[n] || (mods[n](made[n] = { exports: {} }, made[n].exports, (x) => need(x).exports), made[n]);
 return { story: need('./story').exports, index: need('./index').exports }; })();`;
@@ -39,7 +42,7 @@ function webPage({ title, talks, pages, source, dark, accent }, font) {
   const live = pages.some((p) => p.scene?.items?.some((it) => it.knob)); // only then is it worth the size
   const data = { talks: !!talks, dark: !!dark, accent, source: live ? source : '', pages: pages.map(({ scene, text, marks, cues, title: t, terms }) => ({ scene, text, marks, cues, title: t, terms })) };
   const alone = (s) => s.replaceAll('Drag a handle, or say a value.', 'Drag a handle.'); // Bob is not there to hear it
-  const code = `${live ? `${alone(drawer())}\n` : ''}${player()}`.replace(/<\/(script)/gi, '<\\/$1').replace(/<!--/g, '<\\!--');
+  const code = `${live ? `${alone(drawer())}\n` : ''}${player(talks)}`.replace(/<\/(script)/gi, '<\\/$1').replace(/<!--/g, '<\\!--');
   const style = `${face(font)}\n${read('renderer', 'canvas-more.css')}\n${read('renderer', 'canvas-page.css')}`;
   return `<!doctype html>
 <html lang="en">
