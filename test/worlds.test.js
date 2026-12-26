@@ -3,7 +3,7 @@
 // labels that find their part, and words that can be read on whatever is behind them.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { worldOf, worldFor, NAMES, LOOK } = require('../src/main/drawing/worlds');
+const { worldOf, worldFor, NAMES } = require('../src/main/drawing/worlds');
 const { makeTheme, contrast } = require('../src/main/drawing/theme');
 const { ICONS } = require('../src/main/drawing/icons');
 const pics = require('../src/main/drawing/pics');
@@ -17,6 +17,7 @@ const told = (title, lines) => {
   lines.trim().split('\n').forEach((l) => s.add(l.trim()));
   return s;
 };
+const { BACK } = require('../src/main/drawing/backdrop');
 const all = (f) => f.scene.items.flatMap(function deep(it) { return (it.els || []).flatMap((e) => [e, ...deep(e)]); });
 
 test('a topic finds its world, and one that is named for it wins', () => {
@@ -42,7 +43,7 @@ test('no two worlds share their paper, and every word can be read in all of them
         assert.ok(contrast('#ffffff', t.deep(i)) >= 4.5, `white on ${i} in ${world}`);
       }
       assert.ok(contrast(t.onSolid, t.solid) >= 4.5);
-      assert.ok(LOOK[world].node && LOOK[world].badge);
+      assert.equal(typeof BACK[world], 'function', `${world} has no place of its own`);
     }
     assert.equal(papers.size, NAMES.length);
   }
@@ -134,7 +135,7 @@ test('words of everyday explanations have a picture that suits them', () => {
   const words = 'Hunger,Anger,Horizon,Earn,Einstein,Habit,Evolution,Colony,Census,Clergy,Compiler,Gradient,Backup,Friction,Resistor,Eclipse,Erosion,Penalty,Sprint,Chord,Theorem,Grammar,Median,Witness,Prison'.split(',');
   assert.deepEqual(words.filter((w) => /^solid/.test(pics.pictureOf(w))), []);
   // "The Bastille falls" is not a falling sales chart.
-  assert.equal(pics.pictureOf('Robespierre falls', null, 'history'), 'ruin');
+  assert.equal(pics.pictureOf('Robespierre falls', null, 'history'), 'statesman');
   const f = told('Colours', '# table Blue or red\n: Blue, Red\nWavelength: short, long\nScattering: strong, weak').frame(0, {});
   assert.ok(!all(f).some((e) => e.t === 'text' && /^:/.test(e.v)), 'the colon of the heading line is not a word');
 });
