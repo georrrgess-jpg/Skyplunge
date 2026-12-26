@@ -9,6 +9,8 @@ export function sim(v) {
   const phase = (t) => w * t * 1e-3, hear = v.where !== 3 && v.level > (v.freq < 200 ? 28 : v.freq > 3500 ? 8 : 6) ? 1 : 0;
   return { at: (t) => ({ v, t, speed, long, amp, phase: phase(t), out: { speed, long: Math.min(long, 99), press: amp * Math.sin(phase(t) - (speed ? (TAU * FAR) / long : 0)), amp, wide, late: speed ? (FAR / speed) * 1000 : 0, hear } }) };
 }
+/** What one hears: the note itself, as loud as a PC may well play it. */
+export const voice = (m) => [[m.v.freq, m.out.hear ? clamp((m.v.level - 10) / 100) ** 1.6 : 0]];
 export const pace = (v) => clamp(262 / v.freq, 0.09, 2.6);
 export const cover = { t: 3, v: { level: 88 }, frame: { x: 800, y: 460, w: 1500 } };
 /** How hard the air is pressed together at x, -1 to 1. */

@@ -71,6 +71,15 @@
 .lab-scale span { padding: 0 5px; border-radius: 5px; width: max-content; background: color-mix(in srgb, var(--ink-2) 74%, transparent); }
 .lab-map { position: absolute; right: 10px; bottom: 54px; width: 148px; height: 84px; border-radius: 10px; box-shadow: 0 0 0 1.5px var(--line-2), var(--lift); pointer-events: none; }
 :is(.lab-scale, .lab-map, .lab-making)[hidden] { display: none; }
+.lab-frame { position: relative; display: flex; flex-direction: column; min-height: 0; }
+.lab-over .lab-frame { flex: 1; }
+/* What he says while he guides: read by everybody, heard by whoever has him awake */
+.lab-says { position: absolute; z-index: 4; left: 50%; bottom: 12px; translate: -50%; display: flex; align-items: center; flex-wrap: wrap; gap: 8px 18px; width: max-content; max-width: min(calc(100% - 24px), 760px); padding: 11px 12px 11px 18px; border-radius: var(--r-3); background: var(--ink-2); box-shadow: 0 0 0 1px var(--line-2), var(--lift); }
+.lab-says[hidden] { display: none; }
+.lab-says p { flex: 1 1 260px; font-size: var(--t-3); line-height: 1.45; text-wrap: pretty; }
+.lab-says .acts { display: flex; align-items: center; gap: 6px; margin: 0; }
+.lab-nth { margin-right: 4px; font-size: var(--t-2); color: var(--dust); font-variant-numeric: tabular-nums; }
+.lab-stage.told :is(.lab-map, .lab-scale, .lab-part-card, .lab-zoom) { display: none; }
 .lab-part-card { position: absolute; z-index: 3; left: 12px; bottom: 12px; width: min(calc(290px * min(var(--text), 1.35)), calc(100% - 24px)); max-height: calc(100% - 66px); overflow: auto; padding: 13px 14px 11px; border-radius: var(--r-3); background: var(--ink-2); box-shadow: 0 0 0 1px var(--line-2), var(--lift); }
 .lab-part-card[hidden] { display: none; }
 .lab-part-card b { font-size: var(--t-3); font-weight: var(--w-2); }

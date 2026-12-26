@@ -125,7 +125,31 @@ export async function mount(el, { call, on, ui, go, open: first, detail }) {
       return b;
     });
     const large = icon('open', 'Larger', () => grow());
-    stage.el.append(h('div', { class: 'lab-top' }, crumbs, h('span', { class: 'grow' }), ...chips), h('div', { class: 'lab-zoom', role: 'group', 'aria-label': 'Closer and further' }, icon('plus', 'Closer', () => stage.zoom(1.6, undefined, true)), icon('minus', 'Further away', () => stage.zoom(1 / 1.6, undefined, true)), icon('back', 'All of it', () => (stage.pick(null), stage.fly(stage.root))), large), card, scale, little);
+    stage.el.append(h('div', { class: 'lab-top' }, crumbs, h('span', { class: 'grow' }), ...chips), h('div', { class: 'lab-zoom', role: 'group', 'aria-label': 'Closer and further' }, icon('plus', 'Closer', () => stage.zoom(1.6, undefined, true)), icon('minus', 'Further away', () => stage.zoom(1 / 1.6, undefined, true)), icon('whole', 'All of it', () => (stage.pick(null), stage.fly(stage.root))), large), card, scale, little);
+
+    // What he says while he guides
+    const words0 = h('p', { role: 'status' }), told0 = h('div', { class: 'lab-says', hidden: true }), nth = h('span', { class: 'lab-nth' });
+    const turnTo = (d) => attempt(() => call('tour', { to: d === null ? null : told0.i + d }));
+    const before0 = icon('back', 'Before', () => turnTo(-1)), next0 = button('Next', () => turnTo(1), 'main');
+    told0.append(words0, h('div', { class: 'acts' }, nth, before0, next0, icon('close', 'Stop guiding', () => turnTo(null))));
+    function says(x) {
+      told0.hidden = !x;
+      stage.el.classList.toggle('told', !!x);
+      if (!x) return room();
+      told0.i = x.i;
+      words0.textContent = x.text;
+      nth.textContent = `${x.i + 1} of ${x.n}`;
+      before0.disabled = !x.i;
+      next0.textContent = x.i + 1 < x.n ? 'Next' : 'Done';
+      room();
+    }
+    /** The picture moves up, so that the words do not lie on it. */
+    function room() {
+      const low = told0.hidden ? 10 : told0.offsetHeight + 18;
+      if (stage.inset.bottom === low) return;
+      stage.inset = { ...stage.inset, bottom: low };
+      stage.fly(stage.cur);
+    }
 
     // Time
     const run = icon('play', 'Play', () => play(!playing), 'lab-play'), pace = button('1×', () => faster(), 'quiet'), when = h('output', { class: 'lab-when' });
@@ -203,11 +227,40 @@ export async function mount(el, { call, on, ui, go, open: first, detail }) {
     const below = h('div', { class: 'lab-below' }, notices.length ? h('section', { class: 'lab-part' }, h('h2', {}, 'What do you notice?'), ...notices.map((x) => x.box)) : null, near && h('section', { class: 'lab-part' }, h('h2', {}, 'How it hangs together'), near), topic.simple ? h('p', { class: 'lab-simple' }, h('b', {}, 'What is simplified here: '), topic.simple) : null);
     const make = async (name) => { if (await attempt(() => call('make', name))) ui.toast(`I’m building a picture for “${name}”. It opens by itself.`); };
 
+    const home0 = button('Back to the explanation', () => attempt(() => call('back')), 'quiet');
+    home0.prepend(sign('back'));
+    home0.hidden = !topic.from;
     const guide = button('Guide me', () => attempt(() => call('guide', { id: topic.id })));
     guide.prepend(sign('speak'));
-    const main = h('div', { class: 'lab-main' }, h('div', { class: 'lab-view' }, stage.el, bar, tries), side);
+    const main = h('div', { class: 'lab-main' }, h('div', { class: 'lab-view' }, h('div', { class: 'lab-frame' }, stage.el, told0), bar, tries), side);
+    const listen = paint.voice && listener(); // a sound one can hear
     const root = h('div', { class: `lab hue-${topic.hue || 'blue'}` }, main, below);
-    el.replaceChildren(ui.head(topic.title, topic.idea, ui.acts({ other: topic.tour?.length ? guide : null })), root);
+    el.replaceChildren(ui.head(topic.title, topic.idea, ui.acts({ other: [home0, listen, topic.tour?.length ? guide : null] })), root);
+
+    // --- what can be heard: pure tones, quiet, as long as the button is down ---
+    let hush = null, tones = null;
+    function listener() {
+      const b = button('Listen', () => (hush ? hush() : sound()), 'quiet');
+      b.prepend(sign('speak'));
+      b.setAttribute('aria-pressed', 'false');
+      function sound() {
+        const ac = new AudioContext(), all = ac.createGain(), voices = [];
+        all.gain.value = 0;
+        all.gain.setTargetAtTime(0.16, ac.currentTime, 0.04);
+        all.connect(ac.destination);
+        tones = () => paint.voice(m).slice(0, 16).forEach(([f, g], i) => {
+          const x = (voices[i] ||= (() => { const o = ac.createOscillator(), e = ac.createGain(); e.gain.value = 0; o.connect(e).connect(all); o.start(); return { o, e }; })());
+          x.o.frequency.setTargetAtTime(Math.max(20, Math.min(16000, f)), ac.currentTime, 0.02);
+          x.e.gain.setTargetAtTime(Math.max(0, Math.min(1, g)), ac.currentTime, 0.03);
+        });
+        tones();
+        b.setAttribute('aria-pressed', 'true');
+        b.lastChild.textContent = 'Stop the sound';
+        const over = setTimeout(() => hush?.(), 20000);
+        hush = () => { clearTimeout(over); hush = tones = null; b.setAttribute('aria-pressed', 'false'); b.lastChild.textContent = 'Listen'; all.gain.setTargetAtTime(0, ac.currentTime, 0.04); setTimeout(() => ac.close(), 260); };
+      }
+      return b;
+    }
 
     // --- what changes it ---
     let still0 = 0, glide = null;
@@ -229,6 +282,7 @@ export async function mount(el, { call, on, ui, go, open: first, detail }) {
       v = { ...v, [x.id]: to };
       rows.get(x.id)(to);
       reckon();
+      tones?.();
       if (time && x.restart && !calm()) at(0), play(true);
       plot(true);
       touch();
@@ -307,11 +361,11 @@ export async function mount(el, { call, on, ui, go, open: first, detail }) {
     let mapped = 0, cornered = '';
     /** Where the buttons and the small map stand no name is written. */
     function corners() {
-      const sig = `${stage.w} ${stage.h} ${little.hidden} ${stage.cur.id} ${stage.look.text}`;
+      const sig = `${stage.w} ${stage.h} ${little.hidden} ${told0.hidden || told0.i} ${stage.cur.id} ${stage.look.text}`;
       if (sig === cornered) return;
       cornered = sig;
       const o = stage.el.getBoundingClientRect();
-      stage.keep = [...stage.el.querySelectorAll('.lab-crumbs, .lab-chip, .lab-zoom, .lab-map:not([hidden]), .lab-scale:not([hidden])')].map((x) => x.getBoundingClientRect()).filter((r) => r.width).map((r) => ({ x: r.x - o.x, y: r.y - o.y, w: r.width, h: r.height }));
+      stage.keep = [...stage.el.querySelectorAll('.lab-crumbs, .lab-chip, .lab-zoom, .lab-map:not([hidden]), .lab-scale:not([hidden])')].map((x) => x.getBoundingClientRect()).concat(told0.hidden ? [] : [told0.getBoundingClientRect()]).filter((r) => r.width).map((r) => ({ x: r.x - o.x, y: r.y - o.y, w: r.width, h: r.height }));
       stage.dirty = true;
     }
     function moved() {
@@ -377,6 +431,7 @@ export async function mount(el, { call, on, ui, go, open: first, detail }) {
       if (!alive) return;
       alive = false;
       if (grown) root.over?.remove();
+      hush?.();
       off();
       looked.disconnect();
       watch.disconnect();
@@ -388,6 +443,8 @@ export async function mount(el, { call, on, ui, go, open: first, detail }) {
     /** What Bob is told to do here. */
     function act(a) {
       if (!a) return;
+      if ('say' in a) says(a.say);
+      if (a.from) home0.hidden = false;
       if (a.reset) reset();
       for (const [id, value] of Object.entries(a.set || {})) set(id, value, { slowly: true });
       for (const [id, yes] of Object.entries(a.show || {})) layer(id, yes);
@@ -422,7 +479,7 @@ export async function mount(el, { call, on, ui, go, open: first, detail }) {
     state = { ...state, ...data };
     if (!now && el.isConnected) (was.making?.name !== state.making?.name || was.made.length !== state.made.length || was.undo !== state.undo) && shelf.again?.();
     if (data.trouble) ui.toast(data.trouble);
-    if (state.show && state.show !== was.show) open(state.show.id, state.show);
+    if (state.show && state.show.n !== was.show?.n) open(state.show.id, state.show);
   });
   if (state.show || first) await open(state.show?.id || first, state.show);
   else shelf();

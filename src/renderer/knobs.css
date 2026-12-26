@@ -4,11 +4,11 @@
 .knob output { font-variant-numeric: tabular-nums; color: var(--cream); }
 .knob .knob-slide { grid-column: 1 / -1; }
 .knob.flat { padding: 6px 0; }
-.knob-slide { width: 100%; max-width: none; height: 24px; margin: 0; background: none; appearance: none; cursor: grab; }
-.knob-slide:active { cursor: grabbing; }
-.knob-slide::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: linear-gradient(90deg, color-mix(in oklab, var(--hue, var(--bob)) 86%, transparent) var(--at, 0%), var(--line-2) var(--at, 0%)); }
-.knob-slide::-webkit-slider-thumb { width: 18px; height: 18px; margin-top: -6px; appearance: none; border-radius: 50%; background: radial-gradient(circle at 36% 28%, #fff, #e9e5de 70%); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.22), 0 2px 5px rgba(0, 0, 0, 0.36); transition: box-shadow 0.15s; }
-.knob-slide:hover::-webkit-slider-thumb { box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.22), 0 0 0 6px color-mix(in srgb, var(--hue, var(--bob)) 26%, transparent), 0 2px 5px rgba(0, 0, 0, 0.36); }
+input[type='range'].knob-slide { width: 100%; max-width: none; height: 24px; margin: 0; background: none; appearance: none; cursor: grab; } /* as strong as it takes against the plain sliders of settings.css */
+input[type='range'].knob-slide:active { cursor: grabbing; }
+input[type='range'].knob-slide::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: linear-gradient(90deg, color-mix(in oklab, var(--hue, var(--bob)) 86%, transparent) var(--at, 0%), var(--line-2) var(--at, 0%)); }
+input[type='range'].knob-slide::-webkit-slider-thumb { width: 18px; height: 18px; margin-top: -6px; appearance: none; border-radius: 50%; background: radial-gradient(circle at 36% 28%, #fff, #e9e5de 70%); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.22), 0 2px 5px rgba(0, 0, 0, 0.36); transition: box-shadow 0.15s; }
+input[type='range'].knob-slide:hover::-webkit-slider-thumb { box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.22), 0 0 0 6px color-mix(in srgb, var(--hue, var(--bob)) 26%, transparent), 0 2px 5px rgba(0, 0, 0, 0.36); }
 .knob-switch { position: relative; width: 42px; height: 24px; border-radius: 12px; background: var(--line-2); box-shadow: inset 0 0 0 1px var(--edge); }
 .knob-switch::after { content: ''; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4); transition: translate 0.18s; }
 .knob-switch[aria-checked='true'] { background: var(--hue, var(--bob)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--hue, var(--bob)) 60%, black); }
@@ -16,5 +16,5 @@
 .knob-choice { display: flex; flex-wrap: wrap; justify-self: end; gap: 2px; padding: 2px; border-radius: 10px; background: color-mix(in srgb, var(--cream) 7%, transparent); }
 .knob-choice button { min-height: 26px; padding: 2px 10px; border-radius: 8px; font-size: var(--t-2); font-weight: var(--w-2); color: var(--dust); }
 .knob-choice [aria-checked='true'] { color: var(--cream); background: var(--ink-2); box-shadow: 0 0 0 1.5px var(--hue, var(--bob)); }
-@media (prefers-reduced-motion: reduce) { .knob-switch::after, .knob-slide::-webkit-slider-thumb { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .knob-switch::after, input[type='range'].knob-slide::-webkit-slider-thumb { transition: none; } }
 @media (forced-colors: active) { .knob-switch, .knob-choice button { border: 1px solid ButtonBorder; } .knob-switch[aria-checked='true'], .knob-choice [aria-checked='true'] { background: Highlight; color: HighlightText; forced-color-adjust: none; } }
