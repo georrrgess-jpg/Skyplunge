@@ -35,7 +35,7 @@ function placeOf(was, displays, room) {
 function makeHome({ ipcMain, makeWindow, send, screen, ROOT, isWin, look = () => 'dark', left = { get: () => null, set() {} } }) {
   const buttons = () => ({ color: '#00000000', symbolColor: look() === 'light' ? '#3a3c43' : '#c9ccd6', height: 44 });
   const pages = new Map();
-  let win = null, first = '', original = null;
+  let win = null, first = '', original = null, ready = false;
   // Compact mode keeps the same renderer. Private page visits, unsaved
   // fields, focus and the in-memory batch stay intact when the frame changes.
   const dock = (prefs) => {
@@ -60,12 +60,15 @@ function makeHome({ ipcMain, makeWindow, send, screen, ROOT, isWin, look = () =>
   const appear = (w) => w && !w.isDestroyed() && !w.isVisible() && !w.isMinimized() && w.show();
   const open = (page = '') => {
     if (win && !win.isDestroyed()) {
-      if (page) send(win, 'home:go', page);
+      // While it still loads, nobody there can go anywhere yet. Then this is the page it begins with.
+      if (page && ready) send(win, 'home:go', page);
+      else if (page) first = page;
       win.show();
       return win.focus();
     }
     const room = screen.getPrimaryDisplay().workAreaSize, was = left.get();
     first = page;
+    ready = false;
     win = makeWindow('home', {
       ...placeOf(was, screen.getAllDisplays?.() || [], room), ...LEAST, title: 'Bob', backgroundColor: PAPER[look()],
       icon: path.join(ROOT, 'assets', 'icon.png'), autoHideMenuBar: true,
@@ -80,8 +83,12 @@ function makeHome({ ipcMain, makeWindow, send, screen, ROOT, isWin, look = () =>
   };
   ipcMain.handle('home:call', async (e, { page, name, data } = {}) => {
     if (!win || win.isDestroyed() || e.sender !== win.webContents) throw new Error('not allowed');
-    if (page === 'home' && name === 'start') return { page: first, pages: [...pages.keys()], ...(pages.has('start') && { now: pages.get('start').now(), state: pages.get('start').state() }) };
-    if (page === 'home' && name === 'there') return void appear(win);
+    if (page === 'home' && name === 'start') return (ready = false), { page: first, pages: [...pages.keys()], ...(pages.has('start') && { now: pages.get('start').now(), state: pages.get('start').state() }) };
+    if (page === 'home' && name === 'there') {
+      ready = true;
+      appear(win);
+      return first; // it may have changed since the start
+    }
     const handlers = pages.get(page);
     if (!handlers || !Object.hasOwn(handlers, name)) throw new Error('not allowed');
     // A failure is told in words; Electron would wrap a thrown one in its own.

@@ -52,7 +52,7 @@ const frame = () => ({ x: 5, y: 5, w: 750, h: 550 });
 const desktop = {
   foreground: () => editor.id, frontWindow: () => editor, listWindows: () => [editor],
   titleOf: () => editor.title, exeOfWindow: () => editor.exe, focusWindow: () => true,
-  frame, area: frame, monitorAt: () => ({ x: 0, y: 0, w: 1920, h: 1080 }),
+  frame, area: frame, windowInfo: () => ({ x: 5, y: 5, width: 750, height: 550, scale: 1 }), monitorAt: () => ({ x: 0, y: 0, w: 1920, h: 1080 }),
   cursor: () => ({ x: 0, y: 0 }), windowAt: () => 0, ownWindow: () => false,
   escapeDown: () => false, anyKeyDown: () => false,
 };
@@ -110,17 +110,29 @@ test('a page that goes down in the middle of something leaves nothing hanging', 
   assert.deepEqual(bar.sent.find((m) => m.channel === 'approval')?.data, { id: 7, question: 'Send it?' }, 'he still waits for the answer, so it has to be seen');
 });
 
+test('a program that is no game gets its keyboard back the sure way', { skip: process.platform !== 'win32' }, async (t) => {
+  const { input } = await bob, { raw } = input, calls = [];
+  const saved = { foreground: raw.foreground, focusWindow: raw.focusWindow };
+  t.after(() => Object.assign(raw, saved));
+  Object.assign(raw, { foreground: () => 66, focusWindow: (to, how) => (calls.push([to, how?.keys]), true) });
+  input.focusWindow(70);
+  assert.deepEqual(calls, [[70, undefined]], 'Windows may turn down a request that comes without a key');
+  assert.equal(input.gentle(70), undefined);
+});
+
 test('the keyboard route to a competitive game sends no keys, pictures, Windows speech or live audio', { skip: process.platform !== 'win32' }, async (t) => {
   const { talk, input, speaker, wake, rest, eyes, setTyping, parts } = await bob;
   const { raw } = input, bar = pageOf('island'), calls = [], submitted = [];
   const game = { id: 65, front: true, exe: 'cs2', title: 'Counter-Strike' };
-  const saved = { foreground: raw.foreground, frontWindow: raw.frontWindow, focusWindow: raw.focusWindow, listWindows: raw.listWindows };
+  const saved = { foreground: raw.foreground, frontWindow: raw.frontWindow, focusWindow: raw.focusWindow, listWindows: raw.listWindows, exeOfWindow: raw.exeOfWindow, titleOf: raw.titleOf };
   const submit = talk.submit;
   let id = game.id;
   Object.assign(raw, {
     foreground: () => id,
     frontWindow: () => id === game.id ? game : { id, front: true, title: 'Bob', exe: 'bob' },
     listWindows: () => [game],
+    exeOfWindow: (of) => of === game.id ? game.exe : 'bob',
+    titleOf: (of) => of === game.id ? game.title : 'Bob',
     focusWindow: (to, how) => { calls.push(how?.keys); id = to; return true; },
   });
   talk.submit = function (...args) {

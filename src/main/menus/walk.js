@@ -7,7 +7,7 @@ const { hitIt, locate, missing, reach, workIn } = require('../aim');
 const { Aborted, sleep } = require('../input');
 const { nearby, short, sameControl } = require('../outline');
 const { placeOf } = require('../routines');
-const { bare, key, match, rank } = require('./names');
+const { bare, key, match, rank, onePlace } = require('./names');
 const { walkWritten } = require('./written');
 
 const FIRST_MS = 700, OPEN_MS = 1100, SLOW_MS = 2500; // for the first level, which is mostly there, for one that was just opened, and for one whose window is there with nothing in it yet
@@ -139,7 +139,7 @@ class Walk {
 
   /** Never follow an entry from a vanished popup to a same-name command under it, even at the same point. */
   current(hit, all) {
-    const matches = (all || []).filter((r) => sameControl(hit, r));
+    const matches = (all || []).filter((r) => sameControl(hit, r)).filter((r, i, list) => !list.slice(0, i).some((o) => onePlace(o, r)));
     const one = matches.length === 1 && matches[0];
     if (!one || one.off || (hit.check && one[hit.check[0]] !== hit.check[1]) || (hit.key && hit.key !== one.key)) {
       throw keep(missing(`"${name(hit)}" ${one?.off ? 'is greyed out' : matches.length > 1 ? 'is in more than one place' : 'changed or disappeared'}. Check the menu again`, { waited: true }));

@@ -4,7 +4,7 @@
 // No model is asked for any of it.
 const fs = require('fs');
 const path = require('path');
-const { nativeImage, screen, clipboard } = require('electron');
+const { BrowserWindow, nativeImage, screen, clipboard } = require('electron');
 const backend = require('../src/main/input/win32');
 
 const OUT = path.join(__dirname, '..', 'test-output');
@@ -108,11 +108,18 @@ module.exports = async ({ app, socket, talk, wake, parts, input, eyes, settings,
       const i = (Math.round((at.y + card[1] - b.y) * scale) * width + Math.round((at.x + card[0] - b.x) * scale)) * 4;
       return [d[i + 2], d[i + 1], d[i]];
     };
+    // On white, as a dark card in front of a dark window looks the same whether he sees it or not.
+    const sheet = new BrowserWindow({ ...b, frame: false, focusable: false, show: false, backgroundColor: '#ffffff' });
+    await sheet.loadURL('data:text/html,<body style="background:white">');
+    sheet.showInactive();
+    await sleep(700);
     const hidden = await spot();
     win.setContentProtection(false);
     await sleep(700);
     const seen = await spot();
     win.setContentProtection(true);
+    sheet.destroy();
+    check('what lies behind them is what he sees', hidden.every((v) => v > 240), hidden.join());
     check('Bob does not see them on his pictures', hidden.reduce((s, v, i) => s + Math.abs(v - seen[i]), 0) > 30, `${hidden} vs ${seen}`);
 
     // By voice, however it is described: to a place, in another size, and by where it stands now.

@@ -548,7 +548,9 @@ mood(mind);
 if (pages.includes('news')) ask('news', 'view').then(versions, () => {});
 addEventListener('mousemove', (e) => bob.lookAt((e.clientX - 50) / 380, (e.clientY - 76) / 300));
 await go(...(page || (pages.includes('start') ? 'start' : pages.find((n) => PAGES.some((p) => p.name === n)))).split('#'));
-api.invoke('home:call', { page: 'home', name: 'there' }); // now there is something to see
+// Now there is something to see. If another page was asked for in the meantime, it is the one they want.
+const wanted = await api.invoke('home:call', { page: 'home', name: 'there' });
+if (typeof wanted === 'string' && wanted && wanted !== page) await go(...wanted.split('#'));
 // The other pages are fetched while nobody waits, so that the first visit is as quick as the next.
 requestIdleCallback(async () => {
   for (const p of there) if (!p.panel && p.name !== 'settings') await import(`./home/${p.name}.js`).catch(() => {});

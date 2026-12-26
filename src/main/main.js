@@ -404,7 +404,7 @@ function wire() {
   onIsland('keys', () => setTyping(!typing));
   onIsland('submit', (text) => {
     // Give the keyboard back to the user's app before Bob starts using it.
-    if (previousFocus) input.focusWindow(previousFocus, { keys: false });
+    if (previousFocus) input.focusWindow(previousFocus);
     setTyping(false);
     // Action chips, the palette and previous answers have no authority to take
     // a game picture or bring Bob onto the desktop. Only the composer sets this.
@@ -699,5 +699,11 @@ app.whenReady().then(async () => {
   }, 20e3);
   calm.unref?.();
   if (!settings.key() || !settings.get('onboarded')) openSettings();
+  if (process.env.BOB_TEST && !app.isPackaged) {
+    // The welcome comes up by itself. On a slow PC that is after a script has begun, and it would lie on top of what the script works in.
+    const from = Date.now();
+    while (home.window() && !home.window().isVisible() && Date.now() - from < 15000) await new Promise((r) => setTimeout(r, 25));
+    console.log(`note  the welcome took ${Date.now() - from} ms`);
+  }
   if (process.env.BOB_TEST && !app.isPackaged) require(path.resolve(process.env.BOB_TEST))({ parts, home, clip, files, app, settings, input, eyes, apps, uia, socket, agent, talk, speaker, weather, chat, browsers, wake, rest, setTyping, openSettings, windows: () => ({ island, overlay, capture, settingsWindow: home.window(), home: home.window() }) });
 });

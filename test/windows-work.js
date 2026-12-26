@@ -168,7 +168,11 @@ module.exports = async ({ app, clip, socket, agent, talk, wake, input, eyes, set
       powershell(UPDATER(at('landed.txt')));
       const pad = await notepad('Tide.txt'), box = await until(() => find(/^Update available$/), 25000);
       if (!check('the updater is there', box)) return;
+      // It calls itself to the front once it is shown, which may be after it was found.
+      await until(() => same(input.foreground(), box.id), 3000);
       await toFront(pad);
+      await sleep(300);
+      if (!check('Notepad is in front when he begins', same(input.foreground(), pad.id), input.foregroundTitle())) return;
       const r = await run(async () => (note(`the updater came to the front: ${!!(await toFront(box))}`), 'type the tide comes in at six\ndone It is written.'));
       check('nothing is typed into a window that came up while he was thinking', read(at('landed.txt')) === '', read(at('landed.txt')) || brief(r));
       check('it is waved off with “Later”', await until(() => !find(/^Update available$/), 1500), brief(r));

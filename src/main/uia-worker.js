@@ -523,7 +523,7 @@ function upTo(el, target, use, level) {
 
 /** Runs `use` on the element in these windows that `target` tells of, or returns null. */
 function seek(hwnds, target, use) {
-  const scope = target.layer || target.origin;
+  const scope = target.tree || target.layer || target.origin;
   if (scope) hwnds = hwnds.filter((h) => Number(h) === scope);
   if (!hwnds.length) return null;
   // It is where it was, more often than not. Then nobody has to go through a page with thousands of things.

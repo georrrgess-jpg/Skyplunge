@@ -32,3 +32,17 @@ test('only Bob’s own window reaches the pages, and a failure comes back in wor
   await assert.rejects(handler({ sender: {} }, { page: 'memory', name: 'list' }), /not allowed/);
   await assert.rejects(handler({ sender: wc }, { page: 'memory', name: 'constructor' }), /not allowed/);
 });
+
+test('a page that is asked for while his window still loads is the one that comes up', async () => {
+  let handler;
+  const sent = [], wc = {}, win = { isDestroyed: () => false, isVisible: () => true, isMinimized: () => false, webContents: wc, once() {}, show() {}, focus() {} };
+  const home = makeHome({ ipcMain: { handle: (_c, fn) => (handler = fn) }, makeWindow: () => win, send: (_w, ...what) => sent.push(what), screen: { getPrimaryDisplay: () => ({ workAreaSize: { width: 1920, height: 1080 } }) }, ROOT: '/', isWin: true });
+  const says = (name) => handler({ sender: wc }, { page: 'home', name });
+  home.open('welcome');
+  assert.equal((await says('start')).page, 'welcome');
+  home.open('study');
+  assert.deepEqual(sent, [], 'nobody listens yet');
+  assert.equal(await says('there'), 'study');
+  home.open('tasks');
+  assert.deepEqual(sent, [['home:go', 'tasks']], 'from then on it goes there at once');
+});

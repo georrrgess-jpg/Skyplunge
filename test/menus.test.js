@@ -384,3 +384,11 @@ test('a single shifted document word or a newly ambiguous OCR label cannot stand
     assert.deepStrictEqual(pressed, [[40, 20]]);
   }
 });
+
+test('two windows that tell of the same entry in the same place offer one thing to press', () => {
+  const entry = (more) => ({ name: 'Properties', type: 50011, x: 200, y: 100, w: 160, h: 24, front: true, ...more });
+  const outer = entry({ layer: 1, automationId: 'a' }), inner = entry({ layer: 2, automationId: 'b' });
+  assert.strictEqual(match([outer, inner], ['Properties']).item, outer);
+  assert.strictEqual(match([outer, { ...inner, y: 160 }], ['Properties']).many.length, 2, 'elsewhere it is another one');
+  assert.strictEqual(match([{ ...inner, front: false }, outer], ['Properties']).item, outer, 'what lies on top comes before what is behind the menu');
+});

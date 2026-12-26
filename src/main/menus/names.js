@@ -83,7 +83,12 @@ function best(hits, more) {
     if (some.length) hits = some;
     if (hits.length === 1) break;
   }
-  return hits.filter((r, i) => !hits.slice(0, i).some((o) => o.layer === r.layer && o.automationId === r.automationId && Math.abs(o.x - r.x) <= Math.max(o.w, r.w) / 2 && Math.abs(o.y - r.y) <= Math.max(o.h, r.h) / 2 && o.off === r.off));
+  return hits.filter((r, i) => !hits.slice(0, i).some((o) => onePlace(o, r) && o.off === r.off));
+}
+
+/** A menu can be several windows, one in the other, that each tell of the same entry. In one place on top there is only one to press. */
+function onePlace(o, r) {
+  return ((o.layer === r.layer && o.automationId === r.automationId) || (o.front && r.front)) && Math.abs(o.x - r.x) <= Math.max(o.w, r.w) / 2 && Math.abs(o.y - r.y) <= Math.max(o.h, r.h) / 2;
 }
 
 /**
@@ -125,4 +130,4 @@ function match(things, names, { more = false, loose = true } = {}) {
   return null;
 }
 
-module.exports = { bare, key, others, common, match, rank };
+module.exports = { bare, key, others, common, match, rank, onePlace };

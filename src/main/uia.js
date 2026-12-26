@@ -19,9 +19,9 @@ const TRUTH_MS = 40; // a browser that was asked what lies at a point has gone a
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // Keep the identity Windows supplied through the last point check and the direct action. Never send a field's value.
-function bare({ name, own, type, x, y, w, h, origin, layer, automationId, url, help, check }) {
+function bare({ name, own, type, x, y, w, h, origin, layer, tree, automationId, url, help, check }) {
   const target = { name: own ?? name, type, x, y, w, h };
-  return Object.assign(target, layer && { layer }, origin && { origin }, automationId && { automationId }, url && { url }, help && { help }, check && { check });
+  return Object.assign(target, layer && { layer }, tree && { tree }, origin && { origin }, automationId && { automationId }, url && { url }, help && { help }, check && { check });
 }
 
 // What is pressed from the inside. Lists, trees and boxes for text stay with the mouse, as programs do more there than they tell.
@@ -344,6 +344,7 @@ class Uia {
       const on = r.type === MENU && r.away && boxes.find((p) => (r.front ? p.h === r.layer : came.has(p.h) && !full.has(p.h)) && within(r, p.box));
       if (on) {
         const { away: _, ...seen } = r;
+        if (!r.front) seen.tree = Number(hwnd); // it lies in the menu, but only the window under it can find it again
         r = { ...seen, front: true, layer: on.h };
       }
       const { toggle: _, selected: __, value: ___, open, ...rest } = r;

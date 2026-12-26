@@ -92,7 +92,7 @@ class Desk {
       if (!Number(now) || same(now, front) || chosen || !mine(now)) return;
       // They have clicked on it: then it is theirs.
       if (Date.now() - press.at < 700 && this.pointedAt(now, press)) return void (chosen = true);
-      win.focusWindow(front, { keys: false });
+      win.focusWindow(front, this.input.gentle?.(front));
       win.lower(now);
       this.guards++;
     };
@@ -181,7 +181,7 @@ class Desk {
   bring(id) {
     if (this.preview && !this.preview.target(id)) return;
     this.unfolded.delete(id);
-    this.input.focusWindow(id, { keys: false });
+    this.input.focusWindow(id);
   }
 
   /** A picture of the window as a data address, whatever lies over it; '' when it has none. @param width at most */

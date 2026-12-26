@@ -547,15 +547,19 @@ class Input extends EventEmitter {
       }, ms).unref?.();
     }
   }
+  /**
+   * Windows often refuses a plain request for the front, and gives in after a tap of a harmless key. That key must not reach a
+   * game or a private page: there he asks without it, and takes a no. Anywhere else the user's program has to get its keyboard back.
+   */
+  gentle(id) {
+    return privateView.active() || this.protectedGame?.(backend.foreground()) || this.protectedGame?.(id) ? { keys: false } : undefined;
+  }
   focusWindow(id, options) {
     if (options?.keys === false) return backend.focusWindow(id, { keys: false });
     if (this.share?.quietly(id)) return true;
     this.mark();
     this.share?.goes(id);
-    if (privateView.active() || this.protectedGame?.(backend.foreground()) || this.protectedGame?.(id)) {
-      return backend.focusWindow(id, { keys: false });
-    }
-    return backend.focusWindow(id);
+    return backend.focusWindow(id, this.gentle(id));
   }
   /**
    * Lets a window that never takes the keyboard feel the mouse all the same. On Windows, Chromium throws away
@@ -593,7 +597,7 @@ class Input extends EventEmitter {
     win.focus();
     if (process.platform === 'win32' && win.getNativeWindowHandle) {
       const id = Number(win.getNativeWindowHandle().readBigUInt64LE());
-      if (Number(backend.foreground()) !== id) backend.focusWindow(id, { keys: false });
+      if (Number(backend.foreground()) !== id) backend.focusWindow(id, this.gentle(id));
     }
     win.webContents?.focus?.();
   }

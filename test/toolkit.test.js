@@ -162,6 +162,21 @@ test('a PDF table CSV checklist keeps source page numbers when only one is check
   assert.match(b.read('Downloads/Items tables page 8.csv'), /No. 8/);
 });
 
+test('two copies stay two files when their numbers on the disk are too long to tell apart, and two names of one file are one', async (t) => {
+  const { stat } = fs.promises, numbers = { 'a.txt': 2n ** 60n + 1n, 'b.txt': 2n ** 60n + 2n, 'c.txt': 2n ** 60n + 2n };
+  const dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'bob-numbers-'));
+  t.after(() => ((fs.promises.stat = stat), fs.rmSync(dir, { recursive: true, force: true })));
+  for (const n of Object.keys(numbers)) fs.writeFileSync(path.join(dir, n), 'x'.repeat(4000));
+  let links = 1;
+  fs.promises.stat = async (file, how) => {
+    const s = await stat(file, how), ino = numbers[path.basename(file)];
+    return Object.assign(s, how?.bigint ? { ino } : { ino: Number(ino), nlink: links });
+  };
+  assert.equal((await twins([dir])).groups[0].more.length, 2);
+  links = 2; // b and c are now one file with two names
+  assert.equal((await twins([dir])).groups[0].more.length, 1);
+});
+
 test('archives get one checklist before extraction and unchecked directories never appear', async (t) => {
   const names = Array.from({ length: 11 }, (_, i) => `nested/${i}.txt`);
   const b = await tools(t, Object.fromEntries(names.map((f) => ['Documents/' + f, f])));
