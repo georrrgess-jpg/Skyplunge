@@ -310,6 +310,31 @@ function popupsOver(id) {
   return out;
 }
 
+/**
+ * All windows of the same program that can be seen, but for whole ones with a frame of their own. Not each program gives
+ * its menus the marks of a menu: one that was not there before something was opened is what has opened.
+ */
+function siblings(id) {
+  const pid = pidOf(id), out = [], whole = 0xc40000;
+  for (let h = GetTopWindow(0), i = 0; h && Number(h) && i < 1000 && out.length < 40; h = GetWindow(h, 2), i++) {
+    if (Number(h) === Number(id) || !IsWindowVisible(h) || pidOf(h) !== pid || GetWindowLongW(h, -20) & 0x20 || (GetWindowLongW(h, -16) & whole) === whole || isCloaked(h)) continue;
+    const { width, height } = windowInfo(h);
+    if (width >= 24 && height >= 16 && !NO_POPUP.test(classOf(h))) out.push(h);
+  }
+  return out;
+}
+
+/** What Windows holds each window of a program for, seen or not, topmost first. Used by the tests on real Windows. */
+function tellWindows(id) {
+  const pid = pidOf(id), out = [], over = popupsOver(id).map(Number), hex = (n) => (n >>> 0).toString(16);
+  for (let h = GetTopWindow(0), i = 0; h && Number(h) && i < 2000; h = GetWindow(h, 2), i++) {
+    if (pidOf(h) !== pid) continue;
+    const seen = !!IsWindowVisible(h);
+    out.push({ id: Number(h), class: classOf(h), title: titleOf(h), style: hex(GetWindowLongW(h, -16)), more: hex(GetWindowLongW(h, -20)), owner: Number(GetWindow(h, 4)), seen, cloaked: seen && isCloaked(h), counts: over.includes(Number(h)), front: Number(h) === Number(GetForegroundWindow()), frame: seen ? frame(h) : null });
+  }
+  return out;
+}
+
 function focusWindow(id) {
   if (IsIconic(id)) ShowWindow(id, 9);
   if (Number(GetForegroundWindow()) === Number(id)) return true;
@@ -463,4 +488,4 @@ const ownWindow = (id) => pidOf(id) === GetCurrentProcessId();
 /** What Windows holds two windows for, in its own flags: 8 is on top, 20 lets the mouse through, 80000 is layered. */
 const styles = (...ids) => ids.map((id) => (GetWindowLongW(id, -20) >>> 0).toString(16)).join(' over ');
 
-module.exports = { escape, titleOf: (id) => titleOf(id), ownWindow, styles, windowAt, partAt, closerAt, closeSpot, exists, menuOpen, buttonDown, holding, letClick, placement, monitorAt, setState, raise, lower, pidOf, programOf, frame, workArea, unfold, sizable, setFrame, frontWindow, popupsOver, exeOfWindow, outOfReach, fineTimers, closeWindow, windowInfo, area, showForeground, moveTo, button, wheel, keyEvent, typeChunk, cursor, escapeDown, anyKeyDown, foreground, foregroundTitle, listWindows, focusWindow, vkFor };
+module.exports = { escape, titleOf: (id) => titleOf(id), ownWindow, styles, windowAt, partAt, closerAt, closeSpot, exists, menuOpen, buttonDown, holding, letClick, placement, monitorAt, setState, raise, lower, pidOf, programOf, frame, workArea, unfold, sizable, setFrame, frontWindow, popupsOver, siblings, tellWindows, exeOfWindow, outOfReach, fineTimers, closeWindow, windowInfo, area, showForeground, moveTo, button, wheel, keyEvent, typeChunk, cursor, escapeDown, anyKeyDown, foreground, foregroundTitle, listWindows, focusWindow, vkFor };

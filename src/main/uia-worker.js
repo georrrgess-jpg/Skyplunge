@@ -71,6 +71,7 @@ const CACHED = { ControlType: 53, Name: 55, HasFocus: 58, IsEnabled: 60, IsPassw
 const RECT = 30001, TYPE = 30003, NAME = 30005, FOCUS = 30008, ENABLED = 30010, PASSWORD = 30019, OFFSCREEN = 30022, FRAMEWORK = 30024;
 const INVOKES = 30031, HAS_TEXT = 30040, VALUE = 30045, RANGE = 30047, OPEN = 30070, MODAL = 30077, SELECTED = 30079, TOGGLE = 30086, HEADING = 30173, DIALOG = 30174;
 const ACCELERATOR = 30006, ACCESS = 30007, OWN_ID = 30011, HELP = 30013, HOLDS_MORE = 30108;
+const HAS_STATE = 30090, STATE = 30096, TICKED = 0x10; // how older programs say what something is like, the menus of Windows itself among them
 const BASICS = [TYPE, NAME, RECT, FOCUS, ENABLED, PASSWORD, OFFSCREEN];
 const DESCENDANTS = 4;
 
@@ -253,22 +254,40 @@ function nameless() {
  * What lies on top comes first and is marked as in front; the window itself is left out when `over` and something is on top.
  */
 function level(hwnd, popups, { over = false, far = false, most = 900 }) {
-  const wanted = request('level', [...DETAILS, ACCELERATOR, ACCESS], false), kinds = () => either([...PRESSED, ROW].map(isType));
+  const wanted = request('level', [...DETAILS, ACCELERATOR, ACCESS, HAS_STATE, STATE], false), kinds = () => either([...PRESSED, ROW].map(isType));
+  const drawn = () => either([kinds(), both(either(LOOSE.map(isType)), where(INVOKES, truth(true)))]); // a menu may be made of anything that can be pressed
   const gather = (h, condition, front) => {
     const out = [];
     using(window(h), (root) => each(root, condition, wanted, most, (el) => {
       const r = detail(el);
       if (!r || r.password) return;
       if (readInt(el, CACHED.IsOffscreen)) r.away = true;
+      // The menus of Windows have their ticks only here. Read as "not on", a setting would be turned round.
+      if (r.type === 50011 && property(el, HAS_STATE)) r.toggle = property(el, STATE) & TICKED ? 1 : r.toggle === 1 ? 1 : 0;
       const [key, keys] = [ACCESS, ACCELERATOR].map((id) => String(property(el, id) || '').slice(0, 30));
       out.push({ ...r, ...(key ? { key } : {}), ...(keys ? { keys } : {}), ...(front ? { front, layer: Number(h) } : {}) });
     }));
     return out;
   };
-  const above = popups.flatMap((h) => gather(h, once('level above', kinds), true));
+  const above = popups.flatMap((h) => gather(h, once('level on top', drawn), true));
   if (over && above.length) return above;
   // Of a page only what is in view; a menu or a tree may well go on further down.
   return [...above, ...gather(hwnd, far ? once('level above', kinds) : once('level', () => both(kinds(), either([inView(), isType(50011), isType(50024)]))), false)];
+}
+
+const TOLD = { class: 30012, id: OWN_ID, key: ACCESS, keys: ACCELERATOR, framework: FRAMEWORK, role: 30095, state: STATE, does: 30100, toggle: TOGGLE, open: OPEN, selected: SELECTED, window: 30020 };
+const CAN = { invoke: INVOKES, expand: 30028, toggle: 30041, select: 30036, scroll: 30035, legacy: HAS_STATE };
+/** Everything there is in these windows just as Windows tells it, for finding out why something was not understood. Used by the tests on real Windows. */
+function raw(hwnds, most = 160) {
+  const wanted = request('raw', [...new Set([...BASICS, ...Object.values(TOLD), ...Object.values(CAN)])], false);
+  return hwnds.map((hwnd) => {
+    const all = [];
+    using(window(hwnd), (root) => each(root, once('any of it', () => not(where(TYPE, number(0)))), wanted, most, (el) => {
+      const r = basic(el), more = Object.fromEntries(Object.entries(TOLD).map(([k, id]) => [k, property(el, id)]).filter(([, v]) => v !== null && v !== ''));
+      all.push({ ...r, off: !readInt(el, CACHED.IsEnabled), away: !!readInt(el, CACHED.IsOffscreen), ...more, can: Object.keys(CAN).filter((k) => property(el, CAN[k])).join() });
+    }));
+    return { hwnd: Number(hwnd), all };
+  });
 }
 
 /** The one of this exact name in a list that only makes what is in view: it is made, and brought into view. */
@@ -934,6 +953,7 @@ const JOBS = {
   outline: (m) => outline(m.hwnd, m.popups, m),
   level: (m) => level(m.hwnd, m.popups, m),
   realise: (m) => realise(m.hwnds, m.name),
+  raw: (m) => raw(m.hwnds, m.most),
   act: (m) => act(m.hwnds, m.target, m.how),
   press: (m) => press(m.hwnds, m.target),
   put: (m) => put(m.hwnds, m.target, m.text, m.add),

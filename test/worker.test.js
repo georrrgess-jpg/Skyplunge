@@ -32,6 +32,15 @@ test('a search by name tells the state of things as an outline does', () => {
   assert.deepEqual(found.slice(4).map((r) => r.away), [true], 'what is off is left out');
 });
 
+test('the tick of a menu entry is read from what older programs say, and all of it can be told raw', () => {
+  const entry = (name, y, more) => el(50011, name, 200, y, { front: true, ...more });
+  pretend.things = [entry('Wrap', 100, { state: 0x100010 }), entry('Bar', 130, { state: 0x100000 }), entry('Both', 160, { state: 0x10, toggle: 0 }), entry('Newer', 190, { toggle: 1 }), entry('Silent', 220)];
+  const got = pretend.ask({ kind: 'level', hwnd: 1, popups: [MENU], over: true });
+  assert.deepEqual(got.map((r) => r.toggle), [1, 0, 1, 1, 2]);
+  const [{ hwnd, all }] = pretend.ask({ kind: 'raw', hwnds: [MENU] });
+  assert.deepEqual([hwnd, all.length, all[0].name, all[0].state, all[0].away], [MENU, 5, 'Wrap', 0x100010, false]);
+});
+
 test('something is found again although its name was tidied and its edge cut off', () => {
   const link = el(BUTTON, '\u200eMore  \ue712 options ', 960, 300, { w: 200 }); // sticks out of the window by 60
   pretend.things = [el(BUTTON, 'More options', 300, 300), link];
@@ -85,7 +94,7 @@ function desktop(windows) {
 
 test('menus, lists and dialogs of a window lie on top of it; a floating video and other windows do not', () => {
   const POPUP = 0x80000000, FRAME = 0xcf0000;
-  const { popupsOver } = desktop([
+  const { popupsOver, siblings } = desktop([
     { id: 10, pid: 7, style: FRAME, cls: 'Chrome_WidgetWin_1' }, // picture-in-picture
     { id: 11, pid: 7, style: POPUP | 0x40000, cls: 'Chrome_WidgetWin_1' }, // the same without a title bar
     { id: 12, pid: 7, style: POPUP, cls: 'Chrome_WidgetWin_2' }, // a drop-down list
@@ -98,6 +107,7 @@ test('menus, lists and dialogs of a window lie on top of it; a floating video an
     { id: 21, pid: 7, style: POPUP, cls: 'Below' },
   ]);
   assert.deepEqual(popupsOver(20), [12, 15, 16]);
+  assert.deepEqual(siblings(20), [11, 12, 15, 16, 21], 'all but whole windows, tool tips and those of others');
 });
 
 test('what is selected is told, from the box with the keyboard or the page around it, and never of a password', () => {

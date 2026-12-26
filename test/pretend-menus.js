@@ -4,10 +4,14 @@
 //   { name, sub, key, keys, off, on, away, type }
 // `how` is what the program can do: 'inside' opens by UI Automation, 'mouse' only by a click, 'liar' says that it
 // opened and does not. `lag` is how long a menu takes to come.
+// What was seen on real Windows: `ticks` is 'state' where a tick only shows in what older programs say of themselves, and 'none'
+// where it does not show at all; `hides` for how many ms an entry says that it is out of view, Infinity for ever; `toggles` when the key
+// of an open menu closes it; `stays` when it stays open after a choice; `mute` when nothing can be read in a menu; `strange` when its window does not look like that of a menu.
 const MENU = 50011, TAB = 50019, TREE = 50024, BUTTON = 50000, ITEM = 50007;
+const { MENU: MENU_WINDOW } = require('./pretend-uia');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-function program(r, { bar = [], tabs = [], tree = [], items = [], buttons = [], how = 'inside', lag = 0 }) {
+function program(r, { bar = [], tabs = [], tree = [], items = [], buttons = [], how = 'inside', lag = 0, ticks = 'toggle', hides = 0, toggles = false, stays = false, mute = false, strange = false }) {
   const p = { chosen: [], opened: 0, levels: [] }, { input } = r;
   const show = () => (r.things = [...p.fixed, ...p.levels.flatMap((l) => l.things)]);
   const shut = (depth) => {
@@ -17,9 +21,10 @@ function program(r, { bar = [], tabs = [], tree = [], items = [], buttons = [], 
   /** An entry of a menu, and what happens when it is opened or chosen. */
   function entry(e, way, depth, at, type = MENU) {
     const t = { type: e.type || type, name: e.name, w: 160, h: 22, ...at, off: e.off, away: e.away, key: e.key, keys: e.keys, help: e.help, own: e.own, front: depth > 0, invokes: how !== 'mouse' && !e.sub };
-    if (e.on !== undefined) t.toggle = e.on ? 1 : 0;
+    if (ticks === 'state') t.state = e.on ? 0x100010 : 0x100000;
+    else if (e.on !== undefined && ticks === 'toggle') t.toggle = e.on ? 1 : 0;
     if (e.off) return t;
-    if (!e.sub) return Object.assign(t, { onClick: () => (p.chosen.push([...way, e.name].join(' > ')), e.on !== undefined && (e.on = !e.on), shut(0)) });
+    if (!e.sub) return Object.assign(t, { onClick: () => (p.chosen.push([...way, e.name].join(' > ')), e.on !== undefined && (e.on = !e.on), stays || shut(0)) });
     const come = () => {
       if (p.levels[depth]?.owner === t) return;
       const put = () => {
@@ -27,6 +32,8 @@ function program(r, { bar = [], tabs = [], tree = [], items = [], buttons = [], 
         p.opened++;
         if (t.open !== undefined) t.open = 1;
         p.levels[depth] = { owner: t, things: e.sub.map((s, i) => entry(s, [...way, e.name], depth + 1, { x: 100 + 170 * (depth + 1), y: 60 + i * 24 })) };
+        if (mute) p.levels[depth].things = [];
+        if (hides) for (const k of p.levels[depth].things) (k.lies = true), hides < Infinity && setTimeout(() => (k.lies = false), hides);
         show();
       };
       lag ? setTimeout(put, lag) : put();
@@ -71,7 +78,11 @@ function program(r, { bar = [], tabs = [], tree = [], items = [], buttons = [], 
   // Things with a right-click menu.
   items.forEach((e, i) => p.fixed.push({ type: ITEM, name: e.name, x: 500, y: 200 + i * 30, w: 200, h: 24, selected: false, menu: e.menu, onClick: () => {} }));
   show();
-  const { click, combo } = input;
+  const { click, combo } = input, { popupsOver } = r.uia.desk;
+  p.shut = shut;
+  r.uia.desk.popupsOver = () => (strange ? [] : mute ? p.levels.map(() => MENU_WINDOW).slice(0, 1) : popupsOver());
+  r.uia.desk.siblings = () => (p.levels.length ? [MENU_WINDOW] : []);
+  input.scroll = async () => void r.log.push('wheel');
   input.click = async (x, y, o = {}) => {
     const at = r.things.findLast((t) => Math.abs(t.x - x) <= t.w / 2 && Math.abs(t.y - y) <= t.h / 2 && t.menu);
     if (o.button !== 'right' || !at) return click(x, y, o);
@@ -87,7 +98,8 @@ function program(r, { bar = [], tabs = [], tree = [], items = [], buttons = [], 
     await combo(k, signal);
     if (/^esc/.test(k.join('+')) && p.levels.length) shut(p.levels.length - 1);
     const by = k[0] === 'alt' && k.length === 2 && p.fixed.find((t) => t.key?.toLowerCase() === `alt+${k[1]}`);
-    if (by) by.onClick();
+    if (by && toggles && p.levels[0]?.owner === by) shut(0);
+    else if (by) by.onClick();
   };
   return p;
 }

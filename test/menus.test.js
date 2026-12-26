@@ -76,6 +76,80 @@ test('a tick is only touched when it is not as it should be', async (t) => {
   assert.deepStrictEqual(p.chosen, ['F&ormat > Word Wrap']);
 });
 
+test('a tick that only shows the old way, as in the menus of Windows, is not turned round', async (t) => {
+  const { r, p } = await open(t, { bar: EDITOR }, { ticks: 'state' });
+  await r.run('menu Format > Word wrap = on');
+  assert.deepStrictEqual(p.chosen, ['F&ormat > Word Wrap']);
+  assert.match(await r.run('menu Format > Word wrap = on'), /\\"Word Wrap\\" was on already/);
+  assert.match(await r.run('menu View > Status bar = on'), /\\"Status Bar\\" was on already/);
+  assert.deepStrictEqual([p.chosen.length, p.levels.length], [1, 0]);
+  await r.run('menu View > Status bar = off');
+  assert.deepStrictEqual(p.chosen.slice(1), ['&View > Status Bar']);
+});
+
+test('where a program does not say whether a tick is there, nothing is pressed', async (t) => {
+  const { r, p } = await open(t, { bar: EDITOR }, { ticks: 'none' });
+  assert.match(await r.run('menu View > Status bar = on'), /does not tell whether \\"Status Bar\\" is on/);
+  assert.deepStrictEqual([p.chosen, p.levels.length], [[], 0]);
+  await r.run('menu View > Status bar');
+  assert.strictEqual(p.chosen.length, 1, 'without that it is pressed as any other');
+});
+
+test('an entry that says that it is out of view while the menu is being drawn, or always, is pressed and never scrolled to', async (t) => {
+  for (const hides of [200, Infinity]) for (const how of ['mouse', 'inside']) {
+    const { r, p } = await open(t, { bar: EDITOR }, { hides, how, toggles: true });
+    const sent = await r.run('menu File > Export > Web page > One file');
+    assert.deepStrictEqual(p.chosen, ['&File > Export > Web page > One file'], `${hides} ${how}: ${sent}`);
+    assert.match(await r.run('menu File > Export > Spreadsheet'), /Image, PDF document, Web page/);
+    assert.deepStrictEqual([p.levels.length, r.log.includes('wheel')], [0, false]);
+  }
+});
+
+test('an entry that is really out of view in a long menu is gone to with the arrow keys', async (t) => {
+  const { r, p } = await open(t, { bar: [{ name: 'Fonts', sub: [{ name: 'Arial' }, { name: 'Verdana', away: true }] }] }, { how: 'mouse' }), { combo } = r.input;
+  let downs = 0;
+  r.input.combo = async (k, signal) => {
+    await combo(k, signal);
+    if (k[0] === 'down' && ++downs === 3) Object.assign(r.things.find((e) => e.name === 'Verdana'), { away: false });
+  };
+  Object.assign(r.agent.uia, { act: async () => '' });
+  const sent = await r.run('menu Fonts > Verdana');
+  assert.deepStrictEqual([p.chosen, r.log.includes('wheel')], [['Fonts > Verdana'], false], sent);
+});
+
+test('a menu that was left open, and that its key closes, is opened again', async (t) => {
+  const { r, p } = await open(t, { bar: EDITOR }, { how: 'mouse', toggles: true });
+  r.things.find((e) => e.name === '&File').onClick();
+  const sent = await r.run('menu File > Export > PDF');
+  assert.deepStrictEqual(p.chosen, ['&File > Export > PDF document'], sent);
+});
+
+test('a menu that stays open after something in it was chosen is closed', async (t) => {
+  const { r, p } = await open(t, { bar: EDITOR }, { stays: true });
+  await r.run('menu File > Export > PDF');
+  assert.deepStrictEqual([p.chosen, p.levels.length], [['&File > Export > PDF document'], 0]);
+});
+
+test('a menu in a window that does not look like one is found, and closed again', async (t) => {
+  for (const how of ['mouse', 'inside']) {
+    const { r, p } = await open(t, { bar: EDITOR }, { strange: true, how, toggles: true });
+    assert.match(await r.run('menu File > Export > Spreadsheet'), /Image, PDF document, Web page/);
+    assert.strictEqual(p.levels.length, 0, how);
+    await r.run('menu File > Export > PDF');
+    assert.deepStrictEqual(p.chosen, ['&File > Export > PDF document']);
+  }
+});
+
+test('a File button that says that it opened and did not is clicked, and an empty list is never told as a menu', async (t) => {
+  const buttons = [{ name: 'File tab', sub: [{ name: 'New' }, { name: 'Save as' }] }];
+  const one = await open(t, { buttons }, { how: 'liar', lag: 300 });
+  assert.match(await one.r.run('menu File'), /File tab is open, with: New, Save as/);
+  const two = await open(t, { buttons }, { mute: true }), sent = await two.r.run('menu File');
+  assert.match(sent, /File tab opened, but this program does not tell what is in it/);
+  assert.doesNotMatch(sent, /is open, with/);
+  assert.strictEqual(two.p.levels.length, 0, 'and it is closed again');
+});
+
 test('the pages of a ribbon and what drops down from it', async (t) => {
   const { r, p } = await open(t, { tabs: RIBBON });
   await r.run('menu Layout > Orientation > Landscape', 'menu Home > Paste');
