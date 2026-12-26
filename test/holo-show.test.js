@@ -188,6 +188,33 @@ test('a cough in the middle is not the end of it, a new request is; next and bac
   assert.equal(b.speaker.said.length, n + 1);
 });
 
+test('moved or made larger while it is explained, he goes on explaining, and the part stays lit', async (t) => {
+  const b = bench(t);
+  await b.write('Rubber duck');
+  b.api.tour();
+  await until(() => b.picks().length, 'the first part');
+  for (const step of [{ act: 'size', value: 1.25 }, { act: 'place', value: 'left' }, { act: 'zoom', value: 1.4 }, { act: 'names', value: false }]) {
+    b.api.act(step);
+    assert.equal(b.api.state().touring, true, step.act);
+  }
+  assert.equal(b.of('do').filter((d) => d.do === 'pick' && !d.value).length, 0);
+  b.api.act({ act: 'apart', value: 1 });
+  assert.equal(b.api.state().touring, false, 'taken apart it is another thing to look at');
+});
+
+test('written once more it stays apart as they had it, and a part of it can come to the front', async (t) => {
+  const b = bench(t);
+  await b.write('Rubber duck');
+  b.api.act({ act: 'apart', value: 1 });
+  await b.write('Rubber duck', [...LINES, 'Tail: cone 0.2 0.3 at 0 0.2 -1 yellow - Up']);
+  assert.equal(b.of('swap').at(-1).keep.apart, 1);
+  assert.equal(b.api.state().apart, 1);
+  assert.equal(b.api.bring('the tail'), 'Tail');
+  assert.equal(b.of('do').at(-1).do, 'front');
+  assert.equal(b.api.bring('wheel'), null);
+  assert.equal(b.api.bring(''), '');
+});
+
 test('it does not stand in front of an explanation on the board', async (t) => {
   const closed = [], b = bench(t, { board: { current: () => ({ id: 'explain1' }), close: (id) => closed.push(id), attention: () => ({}) } });
   b.agent.explainer = { now: () => ({ id: 'explain1' }) };

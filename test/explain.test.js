@@ -145,6 +145,23 @@ test('pause, back, a step by its number and once more, clicked or said', async (
   assert.ok(!b.api.now().playing);
 });
 
+test('its steps can be put in another order, and it stays at the one that is on', async (t) => {
+  const b = bench(t);
+  b.api.begin('How it heats');
+  LINES.forEach((l) => b.api.add(l));
+  assert.equal(b.api.reorder({ from: 3, to: 1 }), null, 'not while it is being written');
+  b.api.finish();
+  const titles = () => b.api.now().scenes.map((s) => s.title), was = titles(), on = was[b.api.now().i];
+  assert.deepEqual(b.api.reorder({ from: 3, to: 1 }), { title: was[2], n: 1, of: was.length });
+  assert.deepEqual(titles().slice(0, 3), [was[2], was[0], was[1]]);
+  assert.equal(titles()[b.api.now().i], on);
+  b.api.reorder({ from: 1, after: 3 });
+  assert.deepEqual(titles(), was);
+  b.api.reorder({ swap: [1, -1] });
+  assert.deepEqual([titles()[0], titles().at(-1)], [was.at(-1), was[0]]);
+  assert.equal(b.api.reorder({ from: 9, to: 1 }), null);
+});
+
 test('only whole sentences steer it', () => {
   for (const no of ['go to the next meeting in my calendar', 'play some music', 'open the next tab', 'wait for the download', 'go back to the report', 'repeat the last email']) assert.equal(tourPhrase(no, { steps: 5 }), null, no);
   assert.deepEqual(tourPhrase('go deeper on step 3', { steps: 5 }), { act: 'deeper', i: 2 });

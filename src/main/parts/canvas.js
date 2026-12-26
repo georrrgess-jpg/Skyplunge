@@ -261,8 +261,8 @@ module.exports = (ctx) => {
 
   function current() {
     if (!item) return null;
-    const { id, kind, title, source, image, svg, at } = item;
-    return { id, kind, title, source, ...(image ? { image } : {}), ...(svg ? { svg } : {}), at };
+    const { id, kind, title, source, image, svg, at, talks, parts } = item;
+    return { id, kind, title, source, ...(image ? { image } : {}), ...(svg ? { svg } : {}), at, ...(talks ? { talks } : {}), ...(parts?.length ? { parts } : {}) };
   }
 
   function close(id) {

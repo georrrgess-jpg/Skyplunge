@@ -40,7 +40,7 @@
 .dark .plate { fill: var(--paper, #14151e); }
 
 /* All scenes at once */
-#spread { position: absolute; inset: 48px 0 0; z-index: 8; display: grid; align-content: start; gap: 14px; padding: 10px 14px 16px; overflow-y: auto; background: var(--ink-2); border-radius: 0 0 25px 25px; animation: part 0.2s; }
+#spread { position: absolute; inset: 48px 0 0; z-index: 8; display: grid; align-content: start; justify-content: center; gap: 14px; padding: 10px 14px 16px; overflow-y: auto; background: var(--ink-2); border-radius: 0 0 25px 25px; animation: part 0.2s; }
 #spread button { position: relative; display: block; min-width: 0; padding: 0; text-align: left; border-radius: var(--r-2); }
 #spread img { display: block; width: 100%; aspect-ratio: 16 / 9; border-radius: var(--r-2); background: var(--tile); box-shadow: inset 0 0 0 1px var(--line-2); transition: box-shadow var(--d-quick); }
 #spread button:hover img, #spread [aria-current] img { box-shadow: 0 0 0 2px var(--bob); }

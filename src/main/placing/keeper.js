@@ -2,7 +2,7 @@
 // What the board and the hologram have in common as windows: each covers a whole monitor and lets the mouse through beside
 // its panel, so "moving it" is up to its page (../../renderer/seat.js), and only another monitor moves the window itself.
 // Remembers where they have put each kind of thing, and has the next one stand there again.
-const ANSWER_MS = 900;
+const ANSWER_MS = 1600;
 
 const spot = (d) => ({ id: d.id, bounds: d.bounds });
 const over = (d, p) => p.x >= d.bounds.x && p.x < d.bounds.x + d.bounds.width && p.y >= d.bounds.y && p.y < d.bounds.y + d.bounds.height;
@@ -106,14 +106,14 @@ class Keeper {
     return { x: b.x + r.x, y: b.y + r.y, width: r.w, height: r.h };
   }
 
-  /** Moves or sizes it as ../../renderer/seat.js understands it, on monitor d. @returns its box once it is there */
+  /** Moves or sizes it as ../../renderer/seat.js understands it, on monitor d. With `still` it is for now only, and the next one stands where they usually have it. @returns its box once it is there, null when the page does not say */
   ask(wish, d = null) {
     if (d && d.id !== this.display()?.id) this.go(d);
     const w = this.live(), n = ++this.count, { still = false, ...rest } = wish;
     if (!w) return Promise.resolve(null);
     const a = w.getBounds(), own = (b) => ({ x: b.x - a.x, y: b.y - a.y, w: b.width, h: b.height }); // the desktop's pixels are not the window's
     return new Promise((resolve) => {
-      const done = () => (clearTimeout(timer), this.waiting.delete(n), resolve(this.box())), timer = setTimeout(done, ANSWER_MS);
+      const done = (late) => (clearTimeout(timer), this.waiting.delete(n), resolve(late === true ? null : this.box())), timer = setTimeout(done, ANSWER_MS, true);
       this.waiting.set(n, done);
       this.send(w, `${this.name}:seat`, { n, still, wish: { ...rest, ...(rest.box ? { box: own(rest.box) } : {}), ...(rest.corner ? { corner: { ...(rest.corner.x !== undefined ? { x: rest.corner.x - a.x } : {}), ...(rest.corner.y !== undefined ? { y: rest.corner.y - a.y } : {}) } } : {}) } });
     });

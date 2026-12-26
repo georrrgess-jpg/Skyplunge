@@ -35,13 +35,24 @@ module.exports = (ctx) => {
   const { talk, screen, home, eyes, agent } = ctx;
   const parts = () => ctx.parts, displays = () => screen.getAllDisplays(), wid = () => parts().widgets?.inside;
   const monitors = () => parts().desk?.monitors, names = () => (displays().length > 1 ? monitors()?.list().map((m) => m.name).filter(Boolean) || [] : []);
-  let last = null, asked = null; // { key, at } what was moved or opened last; what he asked about: { all, wish, at }
+  let last = null, asked = null, paused = null; // { key, at } what was moved or opened last; what he asked about: { all, wish, at }
 
   const about = (key, step) => (last = { key, at: Date.now(), step: step || (last?.key === key ? last.step : null), turn: talk.request || 0 });
   const { cards, board, holo, tasks, own, all: everything } = require('../placing/things')(ctx);
   const byKey = (key) => everything().find((x) => x.key === key) || null;
-  /** They want the explanation and the model at once, and not one in the place of the other. */
-  const both = () => /\b(?:next to|beside|side by side|alongside|both|together with|as well as)\b/i.test(agent.wish || agent.request || '') && BIG.test(agent.wish || agent.request || '');
+  const wantsBoth = () => /\b(?:next to|beside|side by side|alongside|both|together with|as well as)\b/i.test(agent.wish || agent.request || '') && BIG.test(agent.wish || agent.request || '');
+
+  /** One of them is about to come up while the other is there. Are both wanted, and not one in the place of the other? Then they stand side by side. */
+  function both() {
+    if (!wantsBoth()) return false;
+    const from = Date.now(), look = () => {
+      const two = [board(), holo()];
+      if (two.every((x) => x?.box())) return void tidy(two).catch(() => {});
+      if (Date.now() - from < 8000) setTimeout(look, 150).unref?.();
+    };
+    setTimeout(look, 150).unref?.();
+    return true;
+  }
 
   // --- which of them is meant ----------------------------------------------------------------------
   /** @returns { one }, { many } to ask about, or null when it may be something that is not his */
@@ -167,14 +178,15 @@ module.exports = (ctx) => {
     const from = half ? { box: lay.part(half, area), name: what } : other && other.key !== x.key ? { box: other.box?.(), name: other.name } : theirs(what);
     if (!box) return x.seat({ place: 'bottom right' }).then(() => okay('Moved out of the way.'));
     if (!from?.box) return problem('I can’t tell what it covers.');
-    const free = lay.clear(box, [from.box], area, { least: x.fixed || x.kind ? box.width : x.least });
+    const least = x.fixed || x.kind ? box.width : x.least, rest = everything().filter((o) => o.key !== x.key && o.key !== 'home' && o.where?.()?.on === x.where()?.on).map((o) => o.box?.()).filter(Boolean);
+    const free = lay.clear(box, [from.box, ...rest], area, { least }) || lay.clear(box, [from.box], area, { least }); // where it covers none of his other things either, if there is such a place
     about(x.key, null);
     if (free?.box === box) return { answer: `It does not cover ${from.name}.` };
-    if (free) return await x.seat({ box: free.box }), okay(free.k < 0.98 ? 'Out of the way, and a little smaller so that it fits beside it.' : 'Out of the way.');
+    if (free) return await x.seat({ box: free.box, still: true }), okay(free.k < 0.98 ? 'Out of the way, and a little smaller so that it fits beside it.' : 'Out of the way.');
     // What they work in fills the screen: another one, or as little of this one as can be.
     const d = displays().find((o) => o.id !== x.where()?.on);
-    if (d) return await x.seat({ place: 'middle middle' }, d), okay(`There is no room beside it, so I put it on ${monitors()?.list().length ? monitors().call(monitors().list().find((m) => m.id === String(d.id))) : 'the other monitor'}.`, { voice: undefined });
-    await x.seat({ share: Math.max(0.2, (x.least || 0) / area.width), place: 'bottom right' });
+    if (d) return await x.seat({ still: true, place: 'middle middle' }, d), okay(`There is no room beside it, so I put it on ${monitors()?.list().length ? monitors().call(monitors().list().find((m) => m.id === String(d.id))) : 'the other monitor'}.`, { voice: undefined });
+    await x.seat({ still: true, share: Math.max(0.2, (x.least || 0) / area.width), place: 'bottom right' });
     return okay('There is no free room beside it, so I made it small, in the corner.', { voice: undefined });
   }
   async function beside(x, step) {
@@ -185,16 +197,16 @@ module.exports = (ctx) => {
     about(x.key, null);
     const where = { left: `to the left of ${other?.name || 'it'}`, right: `to the right of ${other?.name || 'it'}`, above: `above ${other?.name || 'it'}`, below: `below ${other?.name || 'it'}` }[side] || `next to ${other?.name || 'it'}`;
     const fits = lay.beside(box, from.box, side, from.area);
-    if (fits) return await x.seat({ corner: { x: fits.x, y: fits.y } }, displayFor(fits)), okay(`${cap(x.name)} is ${where} now.`);
+    if (fits) return await x.seat({ still: true, corner: { x: fits.x, y: fits.y } }, displayFor(fits)), okay(`${cap(x.name)} is ${where} now.`);
     // Both have to give way for that.
     if (other && other.big && x.big && !/above|below/.test(side)) {
       const first = side === 'left' || (!side && lay.middle(box).x < lay.middle(from.box).x), two = first ? [x, other] : [other, x], boxes = lay.row(two.map((t) => t.box()), from.area), d = displayFor(from.area);
-      for (const [i, t] of two.entries()) await t.seat({ box: boxes[i], hug: '' }, d);
+      for (const [i, t] of two.entries()) await t.seat({ box: boxes[i], still: true }, d);
       return okay(`${cap(x.name)} is ${where} now. I made ${boxes.length > 1 ? 'both' : 'it'} a little smaller, so that they fit.`, { voice: undefined });
     }
     const free = lay.clear(box, [from.box], from.area, { least: x.fixed || x.kind ? box.width : x.least });
     if (!free) return problem(`There is no room for it ${where}.`);
-    await x.seat({ box: free.box }, displayFor(from.area));
+    await x.seat({ box: free.box, still: true }, displayFor(from.area));
     return okay(`${cap(x.name)} is beside ${other?.name || 'it'} now, where there was room.`, { voice: undefined });
   }
   const displayFor = (b) => screen.getDisplayNearestPoint({ x: Math.round(b.x + (b.width || 0) / 2), y: Math.round(b.y + (b.height || 0) / 2) });
@@ -202,11 +214,11 @@ module.exports = (ctx) => {
   async function swap(a, b) {
     const A = a.box?.(), B = b.box?.();
     if (!A || !B) return problem('I can’t see where they are.');
-    const mid = (r, m) => ({ corner: { x: Math.round(m.x - r.width / 2), y: Math.round(m.y - r.height / 2) } }), da = displayFor(A), db = displayFor(B);
+    const mid = (r, m) => ({ still: true, corner: { x: Math.round(m.x - r.width / 2), y: Math.round(m.y - r.height / 2) } }), da = displayFor(A), db = displayFor(B);
     let now = [await a.seat(mid(A, lay.middle(B)), db), await b.seat(mid(B, lay.middle(A)), da)];
     if (now[0] && now[1] && lay.overlap(...now) > 0 && a.big && b.big && da.id === db.id) {
       const two = A.x < B.x ? [b, a] : [a, b], boxes = lay.row(two.map((t) => t.box()), da.workArea);
-      for (const [i, t] of two.entries()) await t.seat({ box: boxes[i] }, da);
+      for (const [i, t] of two.entries()) await t.seat({ box: boxes[i], still: true }, da);
     }
     about(a.key, null);
     return okay('They have changed places.');
@@ -223,7 +235,7 @@ module.exports = (ctx) => {
     for (const [on, some] of by) {
       const d = displays().find((o) => o.id === on) || eyes.current(), sorted = [...some].sort((a, b) => a.box().x - b.box().x);
       const boxes = lay.tidy(sorted.map((x) => ({ box: x.box(), big: !!x.big })), d.workArea);
-      for (const [i, x] of sorted.entries()) await x.seat(x.big ? { box: boxes[i] } : { corner: { x: boxes[i].x, y: boxes[i].y } });
+      for (const [i, x] of sorted.entries()) await x.seat(x.big ? { box: boxes[i], still: true } : { corner: { x: boxes[i].x, y: boxes[i].y } });
     }
     last = null;
     return okay(all.length === 1 ? 'There is only one thing of mine here. It stands where you can see all of it.' : 'Side by side now, and nothing covers anything.');
@@ -233,8 +245,18 @@ module.exports = (ctx) => {
   function scenes(what) {
     const b = parts().canvas, now = agent.explainer?.now?.();
     if (!b?.current?.()?.talks || !now) return problem('There is no explanation on the screen.');
-    if (what === 'spread') return b.spread(true, now.i) > 1 ? okay('Here are all the steps. Click one to go there.') : problem('It has only one step.');
-    if (what === 'stack') return b.spread(false), okay('Back to one step at a time.');
+    if (what === 'spread') {
+      if (b.spread(true, now.i) < 2) return problem('It has only one step.');
+      paused = now.playing && !now.over ? now.id : null;
+      if (paused) agent.explainer.act('pause'); // going on to the next step would take them away again
+      return okay('Here are all the steps. Click one to go there.');
+    }
+    if (what === 'stack') {
+      b.spread(false);
+      if (paused === now.id) agent.explainer.act('play');
+      paused = null;
+      return okay('Back to one step at a time.');
+    }
     const got = agent.explainer.reorder?.(what);
     return got ? okay(what.swap ? 'I have swapped them.' : `“${got.title}” is step ${got.n} of ${got.of} now.`) : problem(agent.explainer.writing?.() ? 'It is still being written. Ask me again in a moment.' : `It has ${now.scenes.length} steps.`);
   }
@@ -371,6 +393,14 @@ module.exports = (ctx) => {
       }
       if (s.by && !which({ name: s.by, from: null, made: true })?.one && !WORK.test(s.by)) return null;
       if ((s.more && !last?.step) || (s.now && got.kind)) return null; // his cards have an "undo that" of their own
+      const before = out.at(-1), plain = (q) => !q.to?.by && ['by', 'clear', 'swap', 'back', 'more', 'front', 'px'].every((k) => q[k] === undefined);
+      // "Make it smaller and put it on the left" is one thing to do, and one to take back.
+      if (before?.[0]?.key === got.key && plain(before[1]) && plain(s)) {
+        const { to, size, ...more } = s;
+        Object.assign(before[1], Object.fromEntries(Object.entries(more).filter(([k]) => ['k', 'share', 'full'].includes(k))), ...(to ? [{ to: { ...before[1].to, ...to } }] : []), ...(size !== null ? [{ size }] : []));
+        it = got;
+        continue;
+      }
       out.push([(it = got), s]);
     }
     return out;
