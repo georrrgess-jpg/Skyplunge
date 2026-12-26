@@ -255,3 +255,15 @@ test('said as people say it: a tiny bit, shrink that down, both at once, no go b
   assert.ok(more.steps('nudge that a tiny bit to the right'));
   assert.equal(more.steps('can I see the match tonight'), null);
 });
+
+test('a complaint is a wish, unless what to do about it follows; apostrophes may be missing', () => {
+  const { steps } = require('../src/main/placing/more');
+  const one = (s) => { const got = steps(s); return got && got.map((x) => [x.name, x.size ?? (x.clear !== undefined ? `clear ${x.clear}` : x.to?.v || x.to?.by?.join())].join(':')).join(' '); };
+  assert.equal(one('its way too small I cant read it'), ':1');
+  assert.equal(one('that’s way too big, make it smaller'), ':-1', 'said once, done once');
+  assert.equal(one('the hologram is huge, shrink it'), 'the hologram:-1');
+  assert.equal(one('put it up top'), ':top');
+  assert.equal(one('can you get this out of the middle'), ':clear the middle');
+  assert.equal(one('bring the heart closer to the left edge'), 'the heart:-1,0');
+  for (const s of ['its too late to call', 'the soup is too hot', 'it is too far to walk', 'get me out of the city', 'bring me closer to God']) assert.equal(one(s), null, s);
+});

@@ -359,6 +359,6 @@ test('what is wrapped around it does not hide what it is', () => {
   const kind = (s) => amid(s, { job, spoken: true })?.kind || null;
   for (const s of ['oh yeah and add a little table at the end', 'one more thing, I want at least 16 gigs of ram', 'when you’re done save it to my desktop', 'last thing, make sure they are in stock']) assert.equal(kind(s), 'add', s);
   assert.equal(kind('are you still working on that laptop thing'), 'status');
-  for (const s of ['thanks buddy you’re doing great', 'yeah', 'nice, you’re the best']) assert.equal(kind(s), 'nothing', s);
+  for (const s of ['thanks buddy you’re doing great', 'yeah', 'nice, you’re the best', 'no worries take your time', 'sweet']) assert.equal(kind(s), 'nothing', s);
   assert.notEqual(kind('when you’re done email Sam the summary'), 'add');
 });

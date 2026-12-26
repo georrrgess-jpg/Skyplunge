@@ -8,7 +8,9 @@ const POLITE = /^(?:(?:hey|hi|ok|okay|so|um+|uh+|and|now|then|actually|no|wait|b
 // What people say in between and at the end: "make it, like, half the screen", "move it dude", "you know"
 const FILLER = /[\s,]+(?:um+|uh+|er+|erm|like|you know|i mean|kind of|sort of|kinda|sorta)[\s,]+(?=(?:half|a|an|to|the|on|in|over|way|much|really|bigger|smaller|full|twice|double)\b)/gi;
 const CLOSE = /(?:[\s,]+(?:please|bob|thanks|thank you|for me|now|instead|dude|man|bro|buddy|mate|pal|real quick|quickly|if you can|if possible|will you|would you|can you|ok|okay))+$/i;
-const tidy = (s) => String(s || '').replace(/[‘’]/g, "'").replace(/[“”"]/g, '').replace(/[.!?\s]+$/, '').replace(/\s+/g, ' ').trim().replace(FILLER, ' ').replace(POLITE, '').replace(CLOSE, '').replace(/[\s,]+(?:so (?:that )?(?:i|we) can .{2,40}|so (?:that )?it(?:'s| is) .{2,40}|because i .{2,40})$/i, '');
+// Speech and quick typing leave the apostrophe out: "its too big, i cant read it"
+const MARKS = [[/\bits(?= (?:way|too|so|still|covering|blocking|hiding|overlapping|on top|in (?:the|my) way|huge|tiny|really)\b)/gi, "it's"], [/\bthats\b/gi, "that's"], [/\b(can|don|won|isn|doesn)t\b/gi, "$1't"], [/\btheyre\b/gi, "they're"]];
+const tidy = (s) => MARKS.reduce((t, [re, to]) => t.replace(re, to), String(s || '')).replace(/[‘’]/g, "'").replace(/[“”"]/g, '').replace(/[.!?\s]+$/, '').replace(/\s+/g, ' ').trim().replace(FILLER, ' ').replace(POLITE, '').replace(CLOSE, '').replace(/[\s,]+(?:so (?:that )?(?:i|we) can .{2,40}|so (?:that )?it(?:'s| is) .{2,40}|because i .{2,40})$/i, '');
 
 const V = '(top|upper|bottom|lower|middle|cent(?:er|re))', H = '(left|right|middle|cent(?:er|re))(?:[- ]hand)?';
 const END = '(?: side| corner| edge| part| area| half| portion| section)?', FAR = '(?:(?:very|far|exact|dead|absolute|true|whole) )?';
@@ -133,6 +135,8 @@ function wish(clause, names) {
     else if (/ (?:to|into|on ?to|towards?) $/i.test(c[0]) && thingIn(said, names).from) return cut;
   }
   if (first) return first;
+  const high = /^(.+?) (?:(?:way )?up (?:top|high)|(?:way )?down (?:low|below))$/i.exec(m[1]);
+  if (high) return { said: high[1], to: { v: / up /i.test(m[1].slice(high[1].length)) ? 'top' : 'bottom', h: '', on: null } };
   const over = /^(.+?) (?:over |all the way |further )?(?:to the )?(left|right|up|down)(?: a (?:bit|little))?$/i.exec(m[1]);
   return over && /^(?:it|them|that|this|the|my|your)\b/i.test(over[1]) ? { said: over[1], to: { v: { up: 'top', down: 'bottom' }[over[2].toLowerCase()] || '', h: /left|right/i.test(over[2]) ? over[2].toLowerCase() : '', on: null } } : null;
 }
@@ -140,6 +144,7 @@ function wish(clause, names) {
 const IT = /^(?:it|them|that|this|those|these|(?:that|this|the) (?:one|thing)|the same|'em)$/i;
 const NEXT = /(?:,? (?:and(?: then| also)?|then|also|but)|[,.?!;]) (?=(?:(?:and|then|please|also|just|(?:can|could|would|will) you(?: please)?) )*(?:make|move|put|bring|send|drag|place|shift|slide|scoo?ch|scoot|shove|nudge|stick|get|set|center|centre|enlarge|grow|shrink|blow|scale|(?:a (?:bit|little|lot) |much |even )?(?:bigger|larger|smaller))\b)/i;
 
+const HOW_IT_IS = /^((?:the|my|that|your|this) .+?)(?: is|'s) (?:(?:way|much|far|really|so|very|a (?:bit|little)) )*(?:too )?(?:huge|big|large|enormous|small|tiny|little|wide|far (?:left|right|up|down))$/i;
 /**
  * @param names those that they gave their monitors
  * @returns { name: 'the flashcards' or '' for "it", from: where it stands or null, made: "that you made", to: { v, h, on } or null, size: 1, -1, 2, 'l' ... or null } or null
@@ -150,7 +155,9 @@ function understand(raw, { names = [] } = {}) {
   const clauses = text.split(NEXT).map(tidy);
   // "Grab the timer and move it", "see the cards in the top right? Move them", "the cards on the left, make them bigger"
   const named = clauses.length > 1 && /^(?:(?:take|grab|get|pick(?: up)?|find|(?:do )?(?:you )?see|look at) )?((?:the|my|that|those|these|your|this) .+)$/i.exec(clauses[0]);
-  const wishes = clauses.map((c, i) => wish(c, names) || (!i && named ? { said: named[1] } : null));
+  // "The hologram is huge, shrink it"
+  const found = clauses.length > 1 && !named && HOW_IT_IS.exec(clauses[0]);
+  const wishes = clauses.map((c, i) => wish(c, names) || (!i && found ? { said: found[1] } : null) || (!i && named ? { said: named[1] } : null));
   if (!wishes.length || wishes.length > 3 || wishes.some((w) => !w)) return null;
   const out = { name: '', from: null, made: false, to: null, size: null };
   for (const [i, w] of wishes.entries()) {
@@ -165,4 +172,4 @@ function understand(raw, { names = [] } = {}) {
   return (out.to || out.size !== null) && out.name.split(' ').length <= 12 ? out : null;
 }
 
-module.exports = { understand, placeIn, thingIn, sizeIn, strong, wish, tidy, IT, NEXT };
+module.exports = { understand, placeIn, thingIn, sizeIn, strong, wish, tidy, IT, NEXT, HOW_IT_IS };

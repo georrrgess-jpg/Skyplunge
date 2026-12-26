@@ -2,7 +2,7 @@
 // What is said about the place and size of Bob's things beyond "move it to the left": next to another thing, out of the way
 // of one, in percent, a bit more, back again, all of them, a part of one, and several of these in one sentence.
 // Only reads the words, as ./phrases.js does: what does not fit from end to end is null and goes to others.
-const { wish, tidy, thingIn, placeIn, IT, NEXT } = require('./phrases');
+const { wish, tidy, thingIn, placeIn, IT, NEXT, HOW_IT_IS } = require('./phrases');
 const { monitorIn } = require('../desk/places');
 
 const PUT = '(?:move|put|place|bring|set|stick|get|shift|slide|drag|show|have|keep|pin|scoo?ch|scoot|shove|pop|park)';
@@ -53,6 +53,10 @@ const RULES = [
   ['fill the (?:whole |entire )?screen with (.+)', (m) => ({ said: m[1], full: true })],
   ['(?:move|shift|nudge|scoot|shove|slide|push|drag|put) (.+?) (?:over )?(?:by )?(\\d{1,4}) ?(?:px|pixels?) (?:to(?:wards?)? the )?(left|right|up|down)', (m) => ({ said: m[1], px: { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] }[m[3]].map((n) => n * Number(m[2])) })],
   ['(?:make|get|shrink|scale) (.+?) (?:down )?(?:as (?:small|little|tiny) as (?:possible|you can|it (?:gets|goes)|it can (?:be|get|go))|the smallest(?: size)?(?: possible| it can be)?)', (m) => ({ said: m[1], k: 0.05 })],
+  // "It's way too small, I can't read it": by itself that is a wish; with "make it bigger" after it, only the reason.
+  ["(it|that|this|(?:the|my|your|that|this) .{2,40}?)(?:'s| is) (?:(?:way|much|far|a (?:bit|little)|still|just) )*too (small|tiny|little|big|large|huge)(?:[, ]+(?:i can'?t|i cannot|to) (?:read|see)(?: (?:it|this|that|anything|a thing|the (?:text|words|writing)))?(?: .{0,20})?)?", (m) => ({ said: m[1], size: /small|tiny|little/i.test(m[2]) ? 1 : -1, seen: true, reason: true })],
+  [`${PUT} (.+?) (?:(?:a (?:bit|little)|much|slightly) )?(?:closer|nearer) to (?:the )?(left|right|top|bottom)(?: edge| side| corner| border)?(?: of (?:the|my) screen)?`, (m) => ({ said: m[1], to: { v: '', h: '', on: null, by: { left: [-1, 0], right: [1, 0], top: [0, -1], bottom: [0, 1] }[m[2].toLowerCase()] } })],
+  [`${PUT} (.+?) (?:out of|away from) (the (?:middle|cent(?:er|re)))(?: of (?:the|my) screen)?`, (m) => ({ said: m[1], clear: m[2] })],
   // by another thing
   [`${PUT} (.+?) (?:right |just |directly |over )?(?:(next to|beside|besides|alongside)|(?:to |on )?(?:the )?(left|right)(?: side)? of|(above|over(?! (?:to|there|here|by)\\b))|(below|under|underneath|beneath)) (.+)`, (m, _t, names) => (SCREEN.test(m[6]) || monitorIn(m[6], names) || /^(?:screen|monitor|display|desktop) \w+$/.test(m[6]) ? null : { said: m[1], by: m[6], side: m[2] ? '' : m[3] || (m[4] ? 'above' : 'below') })],
   [`(?:move|get|put|push|take|keep|bring|pull) (.+?) (?:(?:further |far |well )?away (?:from)|off(?: of)?|clear of|out of the way of) (.+)`, (m) => (/^(?:it|that|this|them) (?!(?:big |3-?d )?(?:hologram|model|explanation|diagram|drawing|picture|board|widget|card|timer|thing)$)/i.test(m[1]) ? null : { said: m[1], clear: m[2] })],
@@ -116,9 +120,13 @@ function steps(raw, { names = [], just = false } = {}) {
   if (next) return [finish(next, names)];
   const clauses = text.split(NEXT).map(tidy), whole = clauses.length === 1 && special(text, names); // "put the model and the explanation side by side" is one
   if (whole) return [finish(whole, names)].filter((s) => !s.now || just);
+  // "The hologram is huge, shrink it"
+  const found = clauses.length > 1 && HOW_IT_IS.exec(clauses[0]);
+  if (found) clauses.splice(0, 2, clauses[1].replace(/\b(?:it|that|this|them)\b/i, found[1]));
   const out = [];
   for (const clause of clauses) {
     const own = special(clause, names), one = own || wish(clause, names);
+    if (own?.reason && clauses.length > 1) continue;
     if (!own && one && !one.said && !out.length) return null; // "bigger" alone may be about anything
     // "Put the model on the left and the explanation on the right": the verb is said once.
     const two = clause.split(AND), verb = VERB.exec(clause)?.[0], both = two.length > 1 && verb && two.map((c, i) => wish(i ? `${verb} ${c}` : c, names) || special(i ? `${verb} ${c}` : c, names));

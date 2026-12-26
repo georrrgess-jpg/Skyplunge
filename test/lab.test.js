@@ -421,3 +421,9 @@ test('wishes to try something out, as people say them', () => {
   assert.notEqual(sense('I wanna mess with an electric circuit')?.thing, 'interval');
   assert.equal(sense('start a circuit training timer')?.thing, 'interval');
 });
+
+test('“the circuit thing in Discover” is the picture, and no round of exercises', async (t) => {
+  const b = await everyone(t);
+  for (const [said, who] of [['show me the circuit thing in Discover', 'lab'], ['open the circuit one in Discover', 'lab'], ['start a circuit timer', 'sense']]) assert.equal((await b.route(said)).who, who, said);
+  assert.notEqual((await b.route('what is wrong with my circuit')).who, 'sense');
+});

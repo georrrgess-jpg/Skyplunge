@@ -21,7 +21,8 @@ WHENS['last week'] = ['Last week', (d) => { const monday = (k) => at(new Date(d.
 const WHEN = `(?: so far)?(?: on| last)? (${Object.keys(WHENS).join('|')})(?: so far)?`;
 const ASKED = [
   `(?:(?:show|tell) me |remind me )?what (?:all )?(?:did you|have you|you(?:'ve)?)(?: all)? (?:do|did|done|get done|finish|finished|change|changed|work on|worked on)(?: for me)?${WHEN}`,
-  `(?:(?:show|tell) me )?what (?:were you|have you been|did you)(?: all)?(?: (?:doing|working on|up to|busy with|do|work on))?(?: for me)?${WHEN}`,
+  `what (?:else |all )?did we (?:do|get done|work on|finish)(?: together)?${WHEN}`,
+  `(?:(?:show|tell) me )?what (?:else )?(?:were you|have you been|did you)(?: all)?(?: (?:doing|working on|up to|busy with|do|work on))?(?: for me)?${WHEN}`,
   `(?:(?:show|tell) me )?what (?:all )?(?:have you|did you|you(?:'ve)?) (?:got|gotten|get|managed to get|been able to get) (?:done|finished)(?: for me)?${WHEN}`,
   `(?:tell me )?what (?:did i|have i|i)(?: all)? (?:ask|asked|tell|told|have|had|get|got) you(?: (?:to )?(?:do|for))?(?: for me)?${WHEN}`,
   `(?:did you|have you) (?:do|done|get|gotten|finish|finished) (?:any ?thing|something|much|a lot)(?: done)?(?: for me)?${WHEN}`,
