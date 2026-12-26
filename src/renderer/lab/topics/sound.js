@@ -59,7 +59,7 @@ function room(k, m, s) {
   k.disc(1352, 454, 12, 8).fill('#ffffff').disc(1347, 454, 6, 7).fill('#3a2a26').way([[1334, 428], [1354, 420], [1378, 428]]).line(k.dark ? '#3a2a2e' : '#5a4038', 6); k.way([[1330, 612], [1352, 614], [1366, 606]]).line(tone(c.flesh, -0.25), 4);
   k.soft([[1462, 432], [1500, 402], [1548, 420], [1556, 480], [1524, 528], [1496, 564], [1470, 546], [1474, 500]]).solid(tone(skin, 0.05), [1462, 402, 94, 162], { up: 0.24, down: 0.24, edge: 0.7 });
   k.soft([[1484, 446], [1512, 430], [1532, 452], [1526, 492], [1502, 522], [1492, 500], [1506, 472], [1492, 462]]).fill(tone(skin, -0.42));
-  k.text(empty ? 'Nothing to carry the push' : `${m.speed.toFixed(0)} metres a second`, 800, 60, { s: 15, w: 700, col: empty ? '#ffffff' : c.ink });
+  k.text(empty ? 'Nothing to carry the push' : `${m.speed.toFixed(0)} metres a second`, 235, 748, { s: 15, w: 700, col: empty ? '#ffffff' : c.ink });
 }
 
 function air(k, m, s) {

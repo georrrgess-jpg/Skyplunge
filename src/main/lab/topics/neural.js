@@ -19,7 +19,7 @@ module.exports = {
     { id: 'net', name: 'The network', frame: [800, 450, 1600, 900], parts: [
       { id: 'field', name: 'What it believes', at: [1300, 380], label: [1300, 60], r: 200, out: 'new', what: 'Each spot is coloured by what the network would say there.', does: 'At first the colours lie anywhere. Watch how they find the shapes.' },
       { id: 'in', name: 'What goes in', at: [150, 450], label: [170, 130], r: 80, what: 'Two numbers for each example: how far to the right it lies, and how far up.', does: 'With a photo it would be millions of numbers, one for every dot.' },
-      { id: 'mid', name: 'Neurons', at: [520, 300], label: [640, 90], r: 50, lens: 100, glass: [850, 730], inside: 'cell', what: 'Each has learnt to look for something else. The small picture shows what.', does: '' },
+      { id: 'mid', name: 'Neurons', at: [520, 300], label: [640, 90], r: 50, lens: 100, glass: [760, 740], inside: 'cell', what: 'Each has learnt to look for something else. The small picture shows what.', does: '' },
       { id: 'lines', name: 'Dials', at: [330, 380], label: [260, 780], r: 60, out: 'dials', what: 'A line for each. The thicker, the more it counts. Whole lines are for, dashed ones against.', does: 'All that a network knows is in these numbers. Large ones have hundreds of billions.' },
     ] },
     { id: 'cell', name: 'One neuron', parts: [
