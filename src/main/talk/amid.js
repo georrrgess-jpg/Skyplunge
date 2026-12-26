@@ -1,7 +1,7 @@
 'use strict';
 // What somebody says while Bob is at work, sorted by the words alone: a question that is answered beside the job, more of
 // the same job, a correction, another job, a break, or nothing for him. Only what is plain is decided here. For the rest
-// during.js asks the small model, which costs a fraction of tearing the running step apart.
+// during.js puts one small request, which costs a fraction of tearing the running step apart.
 const { ORDER } = require('../jobs');
 const { chatter } = require('../chatter');
 const { plan, isUnfinished } = require('../local');

@@ -333,7 +333,7 @@ test('an interrupted read leaves nothing selected', async (t) => {
   const r = rig(t);
   await r.talk.start();
   r.input.windows = [chrome(1, 'Letter - Google Docs', true)];
-  r.input.onKey = (k) => k === 'ctrl+a' && r.talk.submit('and add a line about costs');
+  r.input.onKey = (k) => k === 'ctrl+a' && r.talk.submit('no, the other letter');
   r.script.push({ text: 'read\n', ms: 60 });
   await go(r, 'read this letter');
   await until(() => r.log.length >= 3);

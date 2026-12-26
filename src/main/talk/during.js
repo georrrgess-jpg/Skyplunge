@@ -1,7 +1,7 @@
 'use strict';
 // While Bob works they go on talking. A question is answered beside the job, which never notices; more of the job and
 // corrections go into its goal and reach it at the next safe point; another job waits its turn or runs alongside. What
-// the words alone do not settle (amid.js) is asked of the small model, in one short request that knows how the job
+// the words alone do not settle (amid.js) is asked of the model, in one small request that knows how the job
 // stands and gives the answer in the same breath. Whatever goes wrong here, the job itself hears of it, as nothing that
 // they say may be lost.
 const { amid, straight } = require('./amid');
@@ -212,7 +212,7 @@ class During {
     setTimeout(say, this.times.once).unref?.();
   }
 
-  /** What the small model gets to see of the job. */
+  /** What that request gets to see of the job. */
   state(text) {
     const { agent, talk } = this, { steps } = agent, list = (a) => a.filter(Boolean).join('; ');
     const done = steps ? [...steps.before, ...steps.list.slice(0, steps.at - 1)] : [];
