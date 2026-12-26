@@ -81,6 +81,18 @@ class Paint {
     this.els = mine;
     return this.put({ t: 'g', x: f(x), y: f(y), k: Number(k.toFixed(3)), els, ...(turn ? { turn } : {}), ...(move ? { move } : {}), ...(o === undefined ? {} : { o }) });
   }
+  /** What fn paints, seen only inside an outline. */
+  clip(d, fn) {
+    this.g(0, 0, 1, 0, fn);
+    this.els.at(-1).clip = d;
+    return this;
+  }
+  /** A soft shadow on the ground, and light that spills over something: both without an edge. */
+  under(x, y, rx, ry = rx * 0.16, o = 0.3) { return this.put({ t: 'path', d: oval(x, y, rx, ry), fill: this.scene.light(`u${Math.round(o * 100)}`, [['#150b30', o], ['#150b30', o * 0.45], ['#150b30', 0]], { cx: 0.5, cy: 0.5, r: 0.5 }) }); }
+  /** What runs along a way, drop by drop. @param gap a part of 72 */
+  stream(d, c, sw = 5, { gap = 18, ms = 2600, o } = {}) {
+    return this.g(0, 0, 1, 0, () => this.l(d, c, sw, o, `0.1 ${gap - 0.1}`), { how: 'flow', ms });
+  }
   /** Another of the small pictures. */
   use(name, x, y, k = 1, turn = 0, move) {
     return this.g(x, y, k, turn, () => require('./pics').paintPic(this, name), move);

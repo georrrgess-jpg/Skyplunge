@@ -21,7 +21,9 @@ export class Motion {
    * @param view the SceneView  @param moves [{ on, d, from, to, at }], those with the same `at` go together
    * @param loop all of them at once, again and again  @param after milliseconds before it begins
    */
-  async play(view, moves, { loop = false, after = 0, rounds = 2, done } = {}) {
+  async play(view, all, { loop = false, after = 0, rounds = 2, done } = {}) {
+    const moves = all.filter((m) => !m.quiet); // where drops run in the line itself
+    if (!moves.length) return void this.stop();
     this.stop();
     const mine = this.turn, on = () => mine === this.turn && view.svg.isConnected;
     await wait(after);

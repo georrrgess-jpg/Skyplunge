@@ -23,6 +23,7 @@ const { face, measure, connector, numeral, well, at: moved, pictureOf } = requir
 const { drawPic, guessPic, heartOf, hash } = require('./pics');
 const { worldOf, worldFor, scenery } = require('./worlds');
 const { figure, nameOf } = require('./figures');
+const { situated } = require('./situ');
 const { SCENES, plain: side } = require('./scenes');
 const { FORMS, listed, talking } = require('./forms');
 const { RULERS } = require('./ruler');
@@ -216,6 +217,8 @@ class Story {
       n.hue = n.color ?? k % 8;
       n.pic = pictureOf(n.label, n.icon, t.world);
     });
+    // Where all this is known as one picture, it is told there.
+    if (situated(scene, { titles: [this.title, ...plain.map(({ s }) => s.title)], all, upto, lit, fresh, sub: new Map(upto.nodes.map((n) => [n.id, n.sub])) })) return;
     // Where a scene has callouts, paper is kept free for them in all that share the picture.
     const low = plain.some(({ s }) => s.notes?.length) ? 62 : 0, at = arrange(t, all.nodes, all.edges, seed, low), P = (id) => at.nodes.get(id), of = new Map(all.nodes.map((n) => [n.id, n]));
     for (const e of all.edges) {
@@ -261,10 +264,10 @@ class Story {
       const l = at.edges.get(e.id);
       if (!drawn.has(e.id) || !l || !(inside(P(e.a).x, P(e.a).y) && inside(P(e.b).x, P(e.b).y))) continue; // a line to something out of sight is only a stump
       const on = fresh.has(e.id) || !lit.size, tone = toneOf(e.label), hue = tone.hue || of.get(e.a).hue;
-      put(`e:${e.id}`, 0, 0, { enter: 'draw' }, connector(scene, l.points, hue, { on, dash: e.dash, from: e.both, wide: tone.k }));
+      put(`e:${e.id}`, 0, 0, { enter: 'draw' }, connector(scene, l.points, hue, { on, dash: e.dash, from: e.both, wide: tone.k, gap: l.label ? { x: l.label.x - e.block.w / 2 - 8, y: l.label.y - e.block.h / 2 - 5, w: e.block.w + 16, h: e.block.h + 10 } : null }));
       if (on && !e.plain) scene.moves(`e:${e.id}`, route(l.points, 16), { from: `n:${e.a}`, to: `n:${e.b}`, at: depth.get(e.a) });
-      // It lies on its line, so it is paler rather than half clear.
-      if (l.label) put(`l:${e.id}`, l.label.x, l.label.y, {}, [rect(-e.block.w / 2 - 9, -e.block.h / 2 - 4, e.block.w + 18, e.block.h + 8, 12, { fill: t.paper }), ...words(e.block, 0, 0, { fill: on ? t.word(hue) : t.soft })]);
+      // Its line leaves room for it, so nothing has to lie between the two.
+      if (l.label) put(`l:${e.id}`, l.label.x, l.label.y, {}, [...words(e.block, 0, 0, { fill: on ? t.word(hue) : t.soft })]);
     }
     // What the scene is about has light behind it, once there are other things to tell it from.
     const some = lit.size && lit.size < known.size;
@@ -327,8 +330,8 @@ const again = (t, n) => {
 
 /** Light behind a thing. */
 function light(scene, { m, hue }) {
-  const t = scene.theme, c = t.colour(hue), [o, r] = t.dark ? [0.5, 1.5] : [0.42, 1.46];
-  if (m.disc) return [circle(m.lying ? -m.w / 2 + m.r : 0, m.lying ? 0 : -m.h / 2 + m.r, m.r * r, { fill: scene.light(`lit${c.slice(1)}`, [[c, o], [c, o], [c, 0]], { cx: 0.5, cy: 0.5, r: 0.5 }) })];
+  const t = scene.theme, c = t.mix(t.colour(hue), '#ffffff', t.dark ? 0.1 : 0.4), [o, r] = t.dark ? [0.42, 1.6] : [0.5, 1.6];
+  if (m.disc) return [circle(m.lying ? -m.w / 2 + m.r : 0, m.lying ? 0 : -m.up, m.r * r, { fill: scene.light(`lit${c.slice(1)}`, [[c, o], [c, o * 0.8], [c, o * 0.32], [c, 0]], { cx: 0.5, cy: 0.5, r: 0.5 }) })];
   return [14, 9, 4].map((by, i) => rect(-m.w / 2 - by, -m.h / 2 - by, m.w + by * 2, m.h + by * 2, 16 + by, { fill: c, o: [0.1, 0.14, 0.3][i] }));
 }
 

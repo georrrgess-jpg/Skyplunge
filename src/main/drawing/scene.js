@@ -6,6 +6,7 @@
 //   els:  { t: 'rect', x, y, w, h, r } | { t: 'path', d } | { t: 'circle', x, y, r } | { t: 'text', x, y, s, v }
 //         each with fill, stroke, sw, dash, o; text also with b (weight), a (start, middle, end), mono (letters of one width)
 //         { t: 'g', x, y, k, turn, els, o, move } is a picture of its own inside an item. move: { how, ms, by, at, wait }
+//         clip: an outline outside of which nothing of it is seen. move
 //         says how it moves by itself on the board: 'spin', 'sway', 'beat', 'rise', 'flow', 'glow', 'bob' or 'push'
 //   k (size, 1), dim (how clear, 1) and knob ({ name, ... }, a handle that can be dragged) belong to an item as a whole
 //   enter: how it appears: 'pop', 'fade', 'draw', 'up' or 'right' (grows from its base)
@@ -92,8 +93,11 @@ const group = (els, { x = 0, y = 0, k = 1, ...set } = {}) => ({ t: 'g', x: f(x),
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]/g, '');
 
+/** The same outline has the same name, wherever it stands on a page. */
+const clipId = (d) => `cut${[...d].reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) >>> 0, 7).toString(36)}`;
+
 function shape(e) {
-  if (e.t === 'g') return `<g transform="translate(${e.x} ${e.y})${e.turn ? ` rotate(${e.turn})` : ''}${e.k !== 1 ? ` scale(${e.k})` : ''}"${e.o !== undefined ? ` opacity="${e.o}"` : ''}>${e.els.map(shape).join('')}</g>`;
+  if (e.t === 'g') return `<g transform="translate(${e.x} ${e.y})${e.turn ? ` rotate(${e.turn})` : ''}${e.k !== 1 ? ` scale(${e.k})` : ''}"${e.o !== undefined ? ` opacity="${e.o}"` : ''}>${e.clip ? `<clipPath id="${clipId(e.clip)}"><path d="${e.clip}"/></clipPath><g clip-path="url(#${clipId(e.clip)})">${e.els.map(shape).join('')}</g>` : e.els.map(shape).join('')}</g>`;
   const paint = `${e.fill !== undefined ? ` fill="${e.fill}"` : ''}${e.stroke ? ` stroke="${e.stroke}" stroke-width="${e.sw || 1.5}"` : ''}${e.dash ? ` stroke-dasharray="${e.dash}"` : ''}${e.o !== undefined ? ` opacity="${e.o}"` : ''}`;
   if (e.t === 'rect') return `<rect x="${e.x}" y="${e.y}" width="${e.w}" height="${e.h}" rx="${e.r || 0}"${paint}/>`;
   if (e.t === 'circle') return `<circle cx="${e.x}" cy="${e.y}" r="${e.r}"${paint}/>`;

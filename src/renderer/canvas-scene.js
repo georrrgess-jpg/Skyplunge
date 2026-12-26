@@ -288,7 +288,13 @@ export class SceneView {
       let to = g;
       g.setAttribute('transform', `translate(${Number(e.x) || 0} ${Number(e.y) || 0}) rotate(${Number(e.turn) || 0}) scale(${Number(e.k) || 1})`);
       if (e.o !== undefined) g.style.opacity = e.o;
-      if (e.move) (to = g.appendChild(el('g'))), (to.move = e.move), (to.dataset.move = '');
+      if (e.clip) {
+        const cut = g.appendChild(el('clipPath')), id = `${this.id}cut${(this.cuts = (this.cuts || 0) + 1)}`;
+        cut.id = id;
+        cut.appendChild(el('path')).setAttribute('d', String(e.clip).replace(/[^\w\s.,+-]/g, ''));
+        (to = g.appendChild(el('g'))).setAttribute('clip-path', `url(#${id})`);
+      }
+      if (e.move) (to = to.appendChild(el('g'))), (to.move = e.move), (to.dataset.move = '');
       to.append(...e.els.map((q) => this.shape(q)));
       return g;
     }

@@ -60,6 +60,7 @@ function nearest(colour) {
 function makeTheme({ dark = false, accent = '#FFB020', lead = null, world = 'neutral', quiet = '' } = {}) {
   if (quiet) return among(colours({ dark, accent, world: 'neutral', set: dark ? DARK : LIGHT, paper: dark ? '#17181f' : '#ffffff', ink: dark ? '#f4f3f8' : '#231a3b', order: QUIET[quiet] || ORDERS[quiet] || ORDERS.gold }));
   const own = require('./worlds').LOOK[world], [tone, share] = own?.tone || ['#000000', 0], plain = !own?.tone;
+  if (own?.night) dark = true;
   if (!plain) return dress({ dark, lead, world, own, tone, share });
   return colours({ dark, accent, lead, world: 'neutral', set: dark ? DARK : LIGHT, paper: dark ? '#14151e' : '#ffffff', ink: dark ? '#f4f3f8' : '#231a3b' });
 }
