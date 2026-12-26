@@ -151,3 +151,78 @@ test('a brush that leaves nothing on the sheet: the old way has its turn', async
   assert.ok((await b.draw()).ok);
   assert.equal(old.length, 1);
 });
+
+test('a list that stays open swallows no line, no key and no time, and the sheet keeps its size', async (t) => {
+  for (const make of [{ real: true }, { real: false }]) {
+    const b = await ready(t, { sticks: true, ...make }), said = [], from = Date.now();
+    b.studio.patience.say = (text) => said.push(text);
+    b.studio.planner.plan = async (...a) => { const p = plan(...a); return { ...p, steps: p.steps.map((s, i) => ({ ...s, size: i ? 20 : 6 })) }; };
+    const sizes = [];
+    b.paint.after = async () => sizes.push(b.paint.sizes.brush);
+    const r = await b.draw({ seconds: 20 });
+    assert.ok(r.ok && !/unfinished|cut short/.test(r.note), r.text || r.note);
+    assert.equal(b.paint.list, '', 'nothing is open in the end');
+    assert.equal(b.paint.seen.closed || 0, 0, 'no line went into closing a list');
+    assert.ok(sizes.includes(20) && sizes.includes(6), [...new Set(sizes)].join());
+    assert.ok(Math.abs(b.paint.sheet.w / b.paint.sheet.h - 1.5) < 0.03 && b.paint.sheet.w > 700, `${b.paint.sheet.w} x ${b.paint.sheet.h}`);
+    assert.equal(b.studio.lastPainted.pauses, 0);
+    assert.deepEqual(said, []);
+    assert.ok(Date.now() - from < 15000);
+  }
+});
+
+test('a list that comes up again in the middle is closed, and he draws on', async (t) => {
+  const b = await ready(t, { sticks: true });
+  let n = 0;
+  b.paint.after = async (k) => { if (k === 30 && !n++) b.paint.list = 'size'; };
+  const r = await b.draw();
+  assert.ok(r.ok && !/unfinished/.test(r.note), r.text || r.note);
+  assert.ok(n && b.paint.list === '');
+  assert.ok(distance(b.paint.picture, scene()) < 16);
+});
+
+test('something that stays in front of Paint though nobody touches anything: he tries, and then says so', async (t) => {
+  const b = await ready(t), { foreground } = b.input;
+  b.studio.patience.patienceMs = 2000;
+  let stuck = false;
+  b.input.foreground = () => (stuck ? 999 : foreground());
+  b.input.popupsOver = () => [];
+  b.paint.after = async (n) => { if (n === 30) stuck = true; };
+  const r = await b.draw();
+  assert.equal(r.ok, false);
+  assert.match(r.text, /in front of Paint/);
+});
+
+test('once they have let go of the mouse he says that he is drawing again', async (t) => {
+  const b = await ready(t), said = [];
+  b.studio.patience.say = (text) => said.push(text);
+  b.paint.after = async (n) => { if (n !== 30) return; b.input.at = { x: 900, y: 30 }; b.input.idle = 0; setTimeout(() => (b.input.idle = 1e6), 150); };
+  assert.ok((await b.draw()).ok);
+  assert.equal(said.length, 2, said.join(' / '));
+  assert.match(said[1], /drawing again/);
+});
+
+test('one line that is a dot beside its place is no other colour: nothing is mixed twice', async (t) => {
+  const b = await ready(t, { offset: [1, 1] });
+  b.studio.planner.plan = async (image, box, o) => { const p = plan(image, box, o); return { ...p, steps: p.steps.map((s) => ({ ...s, size: 3, tool: 'pencil' })) }; };
+  assert.ok((await b.draw()).ok);
+  assert.ok(b.paint.seen.dialogs <= 4, `${b.paint.seen.dialogs}`);
+});
+
+test('they take another tool while they have the mouse: he takes up his own again before the next line', async (t) => {
+  for (const how of ['between two lines', 'in the middle of one']) {
+    const b = await ready(t), after = [];
+    let n = 0;
+    b.paint.after = async (k) => {
+      if (n) after.push(b.paint.tool);
+      if (k !== 10 || n++) return;
+      const taken = () => { b.input.at = { x: 900, y: 30 }; b.input.idle = 0; b.paint.tool = 'eraser'; setTimeout(() => (b.input.idle = 1e6), 150); };
+      if (how === 'between two lines') return taken();
+      const { stroke } = b.input;
+      b.input.stroke = async (...a) => { b.input.stroke = stroke; taken(); throw Object.assign(new Error('user'), { name: 'Aborted' }); };
+    };
+    assert.ok((await b.draw()).ok, how);
+    assert.ok(n && !after.includes('eraser'), how);
+    assert.ok(distance(b.paint.picture, scene()) < 16, how);
+  }
+});

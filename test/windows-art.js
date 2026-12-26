@@ -128,9 +128,21 @@ module.exports = async ({ app, settings, input, eyes, uia, socket, agent, talk, 
       [agent, 'open', undefined, (what) => what], [agent, 'bring', undefined, String], [input, 'focusWindow', undefined, String], [input, 'showForeground', undefined, (...a) => a.join(' ')],
       [proto, 'recognise', undefined, String], [proto, 'paper', function (r) { return `${sheetOf(r)} in ${JSON.stringify(this.known ? this.room() : null)}, says ${JSON.stringify(this.dots(this.known || []))} at ${this.percent(this.known || [])} %`; }],
       [proto, 'enlarge', function (r) { return `${r} ${JSON.stringify(this.input.area(this.id))}`; }], [proto, 'atFullSize'], [proto, 'fromAfar', sheetOf], [proto, 'spread', function (r) { return `${sheetOf(r)}, scale ${this.scale}`; }, (ratio) => ratio.toFixed(2)],
-      [proto, 'tryOut', function (r) { return `${JSON.stringify(r)}, pace ${this.pace}, grows ${this.grows}, ${JSON.stringify([this.scale, this.sizes, this.cost])}`; }], [proto, 'take', undefined, String], [proto, 'plainBrush'], [proto, 'openSizes', (r) => JSON.stringify(r?.map((s) => [s.name, s.size, s.x, s.y]))],
+      [proto, 'tryOut', function (r) { return `${JSON.stringify(r)}, pace ${this.pace}, grows ${this.grows}, ${JSON.stringify([this.scale, this.sizes, this.cost])}, lines ${JSON.stringify(this.tried)}`; }], [proto, 'take', undefined, String], [proto, 'plainBrush'], [proto, 'openSizes', (r) => JSON.stringify(r?.map((s) => [s.name, s.size, s.x, s.y, s.selected]))], [proto, 'choose', undefined, (r) => r.name], [proto, 'shut', undefined, String], [proto, 'grow', undefined, String],
       [proto, 'size', undefined, String], [proto, 'write', undefined, (f, v) => `${f?.name} ${v}`], [proto, 'mix', undefined, String], [proto, 'remember', undefined, String], [proto, 'gone'], [proto, 'shows'], [proto, 'key', undefined, (...k) => k.join('+')],
     ]);
+    // Each pause and why, whatever he waits for, and how many lines he gets done.
+    const since = () => ((Date.now() - t) / 1000).toFixed(1), hears = agent.emit, paces = [];
+    let hand = null, drawnThen = 0;
+    studio.noted = (text) => trace.lines.push(`${since()} s * ${text}`);
+    agent.emit = function (kind, ...a) { if (kind === 'caption' || kind === 'state') trace.lines.push(`${since()} s > ${kind} ${a.map((x) => x?.text ?? x).join(' ')}`.slice(0, 200)); return hears.apply(this, [kind, ...a]); };
+    const clock = setInterval(() => {
+      hand = studio.brush || hand;
+      const n = hand?.count.lines || 0;
+      paces.push(`${since()}:${n}`);
+      if (hand && n === drawnThen && studio.brush) trace.lines.push(`${since()} s * no line for 5 s: ${JSON.stringify({ count: hand.count, waits: hand.waits, front: String(input.foreground()), open: hand.app.open(), window: hand.window, key: hand.key(), idle: input.userIdleFor(), busy: hand.app.busy, left: Math.round(hand.left), limit: hand.limit, away: hand.away })}`);
+      drawnThen = n;
+    }, 5000);
     talk.submit('copy the photo harbour view.jpg from my downloads in Paint quickly');
     // In the middle of it the mouse goes elsewhere, as if somebody had taken it.
     let taken = 0;
@@ -141,11 +153,17 @@ module.exports = async ({ app, settings, input, eyes, uia, socket, agent, talk, 
       const { brush } = studio;
       check('waits while the user has the mouse', brush && brush.count.pauses > 0 && brush.count.lines <= taken + 2, `${taken} lines, then ${brush?.count.lines}, ${brush?.count.pauses} pauses`);
     } else check('begins to draw with its own tools', false, captions.at(-1) || '');
-    await settled();
+    const ended = await settled();
+    clearInterval(clock);
+    agent.emit = hears;
+    studio.noted = null;
     trace.stop();
+    console.log(`NOTE  his hand: ${ended ? 'came to an end' : 'STILL AT IT'}, ${JSON.stringify(hand && { ...hand.count, away: hand.away, limit: hand.limit, slow: hand.slow, map: hand.map })}; lines by the second ${paces.join(' ')}`);
+    if (!ended) studio.job?.stop.abort();
+    check('is done in the time that “quickly” gives him', ended && Date.now() - t < 130000, `${since()} s`);
     const { lastPainted: done } = studio;
     await photo('art-paint-tools');
-    for (const line of trace.lines.filter((l, i, a) => a.length < 160 || !/ (?:size|take|key|write|shows|gone) /.test(l)).slice(0, 160)) console.log(`note  ${line}`);
+    for (const line of trace.lines.filter((l, i, a) => a.length < 200 || !/ (?:write|shows|gone|key|remember|state) /.test(l)).slice(0, 260)) console.log(`note  ${line}`);
     for (const w of input.listWindows().filter(isPaint)) console.log(`NOTE  a Paint at the end: ${JSON.stringify([String(w.id), w.title, w.front, input.placement(w.id)?.state, input.area(w.id)])}`);
     if (his && String(his.id) !== String(paint)) await all(his, 'his own Paint');
     console.log(`NOTE  Paint with its own tools: ${JSON.stringify(done && { ...done, wish: undefined })}, ${((Date.now() - t) / 1000).toFixed(1)} s in all; ${captions.at(-1) || ''}`);

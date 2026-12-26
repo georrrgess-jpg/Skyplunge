@@ -15,10 +15,11 @@ class PretendPaint {
   /**
    * @param make 'ribbon' | 'new' @param cuts it loses corners when a line is drawn quickly @param offset lines land so far beside the mouse
    * @param real a window of its true size on a small screen, with scrollbars @param status false: the bar below does not say how large the sheet is @param fixed it can't be maximised
+   * @param sticks its lists stay open after a press on what is in them, and have the keyboard: the next press anywhere only closes them
    * @param drops share of the lines that never arrive @param custom false: the dialog for colours does not open @param inside its dialogs are part of the window
    */
-  constructor({ make = 'ribbon', cuts = false, offset = [0, 0], drops = 0, custom = true, dirty = false, zoom = 100, sheet = { w: 700, h: 420 }, tool = 'brush', named = make === 'new', inside = false, real = false, status = true, fixed = false, area = null, scale = 1 } = {}) {
-    Object.assign(this, { make, cuts, offset, drops, custom, zoom, tool, named, inside, status, fixed, scale });
+  constructor({ make = 'ribbon', cuts = false, offset = [0, 0], drops = 0, custom = true, dirty = false, zoom = 100, sheet = { w: 700, h: 420 }, tool = 'brush', named = make === 'new', inside = false, real = false, status = true, fixed = false, area = null, scale = 1, sticks = false } = {}) {
+    Object.assign(this, { make, cuts, offset, drops, custom, zoom, tool, named, inside, status, fixed, scale, sticks });
     const larger = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeof v === 'object' ? larger(v) : Math.round(v * scale)]));
     this.real = real && larger(REAL);
     this.screen = this.real ? this.real.screen : { w: W, h: H };
@@ -67,7 +68,7 @@ class PretendPaint {
       const { scale: s } = this, right = this.at.w / s, foot = this.at.h / s - 12, seen = this.view, v = { ...seen, w: seen.w / s, h: seen.h / s };
       return [
         at('File tab', BUTTON, 28, 12, 56, 24), at('Minimize the Ribbon', BUTTON, right - 40, 12, 24, 22), at('Help', BUTTON, right - 14, 12, 22, 22), at('Paste', SPLIT, 26, 92, 42, 66),
-        at('Pencil', BUTTON, 176, 78, 23, 22), at('Fill with color', BUTTON, 199, 78, 24, 22), at('Eraser', BUTTON, 176, 107, 23, 22), at('Brushes', SPLIT, 267, 78, 46, 38), at('Brushes', BUTTON, 267, 70, 46, 22),
+        at('Pencil', BUTTON, 176, 78, 23, 22), at('Fill with color', BUTTON, 199, 78, 24, 22), at('Eraser', BUTTON, 176, 107, 23, 22), at('Brushes', SPLIT, 267, 78, 46, 38), at('Brushes', BUTTON, 267, 110, 46, 26),
         at('Size', SPLIT, 405, 92, 42, 66), at('Color 1', BUTTON, 458, 92, 42, 66), at('Color 2', BUTTON, 500, 92, 42, 66), at('Edit colors', BUTTON, 762, 92, 42, 66),
         ...(v.down ? [at('Line up', BUTTON, right - 9, REAL.top + 9, 17, 17), at('Page down', BUTTON, right - 9, REAL.top + v.h - 60, 17, 80), at('Line down', BUTTON, right - 9, REAL.top + v.h - 9, 17, 17)] : []),
         ...(v.across ? [at('Column left', BUTTON, 9, REAL.top + v.h + 9, 17, 17), at('Column right', BUTTON, v.w - 9, REAL.top + v.h + 9, 17, 17)] : []),
@@ -105,7 +106,7 @@ class PretendPaint {
     return [...['Red', 'Green', 'Blue'].map((n, i) => box(n, i)), ...(this.make === 'new' ? [box('Hex', 3)] : ['Hue', 'Sat', 'Lum'].map((n, i) => box(n, i, 520))), at('OK', BUTTON, 600, 460, 80, 26), at('Cancel', BUTTON, 700, 460, 80, 26)];
   }
   outline() { return [...this.tools(), ...this.over()].map((r) => ({ ...r })); }
-  get front() { return this.dialog && !this.inside ? DIALOG : PAINT; }
+  get front() { return this.dialog && !this.inside ? DIALOG : this.list && this.sticks ? 73 : PAINT; }
 
   // --------------------------------------------------------------------- the mouse ---
   hit(list, x, y) { return [...list].reverse().sort((a, b) => a.w * a.h - b.w * b.h).find((r) => Math.abs(r.x - x) <= r.w / 2 && Math.abs(r.y - y) <= r.h / 2); }
@@ -120,7 +121,7 @@ class PretendPaint {
     }
     if (this.list) {
       const { list } = this;
-      this.list = '';
+      if (!top || !this.sticks) this.list = '';
       if (top && list === 'size') this.sizes[this.tool] = parseInt(top.name, 10);
       if (top && list === 'brushes') this.tool = top.name === 'Brush' ? 'brush' : 'airbrush';
       return;
@@ -133,7 +134,7 @@ class PretendPaint {
       if (this.on(x, y)) this.touch((x - s.x) / this.k, (y - s.y) / this.k);
       return;
     }
-    if (r.name === 'Brushes') { if (r.type === SPLIT && lower) this.list = 'brushes'; else this.tool = this.other || 'brush'; }
+    if (r.name === 'Brushes') { if (this.real ? r.type === BUTTON : r.type === SPLIT && lower) this.list = 'brushes'; else this.tool = this.other || 'brush'; }
     if (/^(pencil|eraser)$/i.test(r.name)) this.tool = r.name.toLowerCase();
     if (/^fill/i.test(r.name)) this.tool = 'fill';
     if (r.name === 'Size' && r.type === SPLIT) this.list = 'size';
@@ -172,7 +173,8 @@ class PretendPaint {
   }
   /** A line as the mouse draws it. */
   stroke(points, pace = {}) {
-    if (this.dialog || this.list) return;
+    if (this.dialog) return;
+    if (this.list) return void ((this.list = ''), (this.seen.closed = (this.seen.closed || 0) + 1)); // that press has only closed the list
     const s = this.place;
     this.seen.lines++;
     if (this.drops && this.seen.lines % Math.round(1 / this.drops) === 0) return;
@@ -202,7 +204,7 @@ class PretendPaint {
     this.seen.keys.push(keys);
     const d = this.dialog;
     if (keys === 'esc') return void ((this.dialog = null), (this.list = ''));
-    if (d) return;
+    if (d || this.list) return;
     if (keys === 'ctrl+z' && this.undo.length) (this.sheet = this.undo.pop()), this.seen.undone++;
     if (keys === 'ctrl+e') this.dialog = { kind: 'size', fields: { Width: this.sheet.w, Height: this.sheet.h } };
     if (keys === 'ctrl+pageup') this.zoom = [25, 50, 100, 200, 400].find((z) => z > this.zoom) || this.zoom;
@@ -258,7 +260,7 @@ function install(b, paint, { there = true } = {}) {
   input.foreground = () => (paint.shown && !paint.behind ? paint.front : 1);
   input.focusWindow = (id) => void (paint.behind = id !== PAINT);
   input.showForeground = (how) => { if (how === 'maximize') paint.maximise(); };
-  input.area = (id) => ([PAINT, DIALOG].includes(id) ? (paint.shown ? { x: paint.at.x, y: paint.at.y, w: paint.at.w || W, h: paint.at.h || 760 } : null) : { x: 0, y: 0, w: W, h: 760 });
+  input.area = (id) => (id === 73 ? { x: 560, y: 136, w: 120, h: 120 } : [PAINT, DIALOG].includes(id) ? (paint.shown ? { x: paint.at.x, y: paint.at.y, w: paint.at.w || W, h: paint.at.h || 760 } : null) : { x: 0, y: 0, w: W, h: 760 });
   input.windowInfo = () => ({ y: 0, scale: paint.scale || 1 });
   input.popupsOver = () => (paint.list ? [73] : paint.dialog && !paint.inside ? [DIALOG] : []);
   Object.assign(input, { at: { x: 600, y: 700 }, expected: { x: 600, y: 700 }, cursor: () => input.at, noteUser: () => (input.idle = 0) });
