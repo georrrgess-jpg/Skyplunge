@@ -4,7 +4,7 @@
 const { paint } = require('./scene');
 const { compose } = require('./compose');
 const { commission, FORMATS } = require('./direct');
-const { PaintApp, isPaint, isNew } = require('./paint-app');
+const { PaintApp, LEAST, isPaint, isNew } = require('./paint-app');
 const { PaintHand, about } = require('./paint-hand');
 
 const NORMAL = 180, OPENS_MS = 15000, TOOLS_MS = 7000, CLEAN = 0.0006;
@@ -50,17 +50,22 @@ const methods = {
       if (!app) return null;
       // Its true edges, when it is that empty sheet; else just what was pointed out, whatever lies around it.
       const both = paper ? Math.max(0, Math.min(box.x + box.w, paper.x + paper.w) - Math.max(box.x, paper.x)) * Math.max(0, Math.min(box.y + box.h, paper.y + paper.h) - Math.max(box.y, paper.y)) : 0;
-      return paper && paper.ink < BARE && both > paper.w * paper.h * 0.7 ? { app, paper } : { app, paper: box, over: true };
+      return paper && !paper.doubt && paper.ink < BARE && both > paper.w * paper.h * 0.7 ? { app, paper } : { app, paper: box, over: true };
     }
+    const empty = (p) => !!p && !p.doubt && p.ink < BARE;
     for (const w of there.filter((x) => here || isNew(x)).slice(0, here ? 1 : 3)) {
       if (!w.front) await agent.bring?.(w.id).catch?.(() => {}), await sleep(200);
       if (halt.aborted) throw stop();
       const app = await tools(w.id, 0);
       if (!app) continue;
       let paper = await app.paper();
-      // What is out of view may have something on it.
-      if (paper && !here && paper.ink < BARE && paper.cut?.length) await app.atFullSize(), (paper = await app.paper());
-      if (paper && paper.ink < BARE && (here || !paper.cut?.length)) return { app, paper, ...(paper.cut?.length ? { over: true } : {}) };
+      // What is out of view may have something on it. A window with a drawing in it stays as it is.
+      if (empty(paper) && app.cramped(paper)) {
+        if (await app.enlarge()) paper = await app.paper();
+        if (!here && empty(paper) && paper.cut.length) await app.atFullSize(), (paper = await app.fromAfar(await app.paper()));
+        if (halt.aborted) throw stop();
+      }
+      if (empty(paper) && (here || !paper.cut?.length)) return { app, paper, ...(paper.cut?.length ? { over: true } : {}) };
       if (here && paper) return (await this.ask('There’s already something on that canvas. Shall I draw over it?')) ? { app, paper, over: true } : { refused: true };
     }
     const before = new Set(there.map((w) => String(w.id)));
@@ -77,9 +82,8 @@ const methods = {
       else fresh = w || null;
     }
     if (!fresh) return null;
-    input.showForeground?.('maximize', fresh.id);
-    await sleep(350);
     const app = await tools(fresh.id, TOOLS_MS);
+    if (app) await app.enlarge();
     for (let i = 0; app && i < 12; i++, await sleep(200)) {
       const paper = await app.paper();
       if (paper && paper.ink < CLEAN) return { app, paper, own: true };
@@ -111,6 +115,8 @@ const methods = {
       const found = await this.paintWith(halt, { here, box });
       if (!found) return this.noPaint(c, ref);
       if (found.refused) return { ok: false, refused: true, text: 'Okay, I won’t.' };
+      // Where his own brushes don't come to anything he draws as in any other program with a canvas, with what is in Paint's hand.
+      const older = (p, why) => (!halt.aborted && p?.w >= 120 && p.h >= 90 ? { older: { x: p.x, y: p.y, w: p.w, h: p.h }, why } : { ...this.noPaint(c, ref), why });
       const { app } = found;
       let { paper } = found, alone = !found.over;
       input.hurry?.(true);
@@ -131,10 +137,17 @@ const methods = {
         const image = await source;
         if (image.refused) return image;
         if (halt.aborted) throw stop();
-        if (alone && !box) paper = await hand.hold(async () => app.spread(image.width / image.height, (await app.paper()) || paper));
-        if (paper.w < 120 || paper.h < 90) throw new Error('that canvas is too small to draw on');
+        // Making the picture took a while, and to change the size of a sheet cuts off what is on it.
+        const now = alone && !box ? await app.paper() : null;
+        if (now && !now.doubt && now.ink >= (found.own ? CLEAN : BARE)) return { ok: false, text: 'There’s something on that canvas by now, so I haven’t drawn on it.', note: 'Not drawn: somebody had drawn on the sheet in Paint in the meantime.' };
+        const large = () => hand.hold(async () => app.spread(image.width / image.height, (await app.paper()) || paper));
+        if (alone && !box) {
+          paper = await large();
+          if ((paper.w < LEAST.w || paper.h < LEAST.h) && (await app.enlarge())) (hand.window = hand.key()), (paper = await large());
+        }
+        if (alone ? paper.w < LEAST.w || paper.h < LEAST.h : paper.w < 120 || paper.h < 90) return older(paper, `the sheet is only ${paper.w} by ${paper.h}`);
         const trial = alone ? await hand.hold(() => app.tryOut(paper)) : { ok: true };
-        if (!trial.ok) throw new Error('the brush leaves nothing on the canvas in Paint');
+        if (!trial.ok) return older(paper, 'the brush leaves nothing on the canvas');
         // Somebody took the mouse in the middle of trying the brush: then what is left of that goes first.
         if (alone && hand.count.pauses) {
           if (await this.theirs(paper)) alone = false; // they have drawn something themselves meanwhile
@@ -158,7 +171,7 @@ const methods = {
         input.hurry?.(false);
         if (this.brush === hand) this.brush = null;
       }
-    }, { signal, bill, title: c.title }).catch((e) => {
+    }, { signal, bill, title: c.title }).then((r) => (r?.older ? this.inside(c, r.older, { ref, signal, bill, onBegin }) : r)).catch((e) => {
       if (e.refused) return { ok: false, refused: true, text: 'Okay, I won’t.' };
       if (e.waited) return { ok: false, text: 'You were using the mouse, so I haven’t begun the drawing.', note: 'Not drawn: the mouse was in use for a long time.' };
       return { ok: false, text: `I couldn’t finish that in Paint: ${e.message}.`, note: `Drawing in Paint failed: ${e.message}.` };

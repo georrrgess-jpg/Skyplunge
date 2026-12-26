@@ -4,7 +4,7 @@
 // through UI Automation first, then by eye, and what was set is read back. It never closes, saves or clears anything.
 const { SWATCHES } = require('./hand');
 const { palette } = require('./palette');
-const { sheet, apart, breadth, colourAt } = require('./paint-eye');
+const { sheet, alone, framed, apart, breadth, colourAt } = require('./paint-eye');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const BUTTON = 50000, EDIT = 50004, ITEM = 50007, MENU = 50011, RADIO = 50013, SLIDER = 50015, SPINNER = 50016, WORDS = 50020, SPLIT = 50031;
@@ -19,6 +19,10 @@ const OLD = /^(?:file tab|minimi[sz]e the ribbon|expand the ribbon|customi[sz]e 
 const LIST = { brush: [1, 3, 5, 8], pencil: [1, 2, 3, 4] }; // what the ribbon offers, from the top down, where it does not say so itself
 const SHARE = 25; // a colour may come out so far from what it should be: screens are a shade off
 const FAST = [{ step: 24, wait: 2, down: 10, up: 10, hop: 90 }, { step: 14, wait: 3, down: 24, up: 20, hop: 60 }, { step: 9, wait: 5, down: 45, up: 35, hop: 0 }];
+// The arrows of a scrollbar lie right under the ribbon and beside the sheet, and are buttons as well.
+const SCROLLS = /^(?:(?:line|page|column) (?:up|down|left|right)|(?:vertical|horizontal) (?:small|large) (?:increase|decrease))$/i;
+const PERCENT = /^\d+(?:[.,]\d+)?\s?%$/;
+const LEAST = { w: 200, h: 150 }; // smaller than that there is no room to try out a brush, let alone for a picture
 const isSize = (r) => r.type === SLIDER && /\b(?:size|thickness)\b/i.test(r.name) && !/zoom|opacity/i.test(r.name);
 /** What belongs to a dialog. In the newer Paint it is a part of the window itself, and only its OK gives it away. */
 const isOk = (r) => r.type === BUTTON && /^ok$/i.test(r.name) && !r.off;
@@ -58,8 +62,12 @@ class PaintApp {
   /** @returns whether this window is a Paint with tools that he can find */
   async recognise(id) {
     this.id = id;
-    const all = await this.things(), called = (re, types = PRESSED) => all.filter((r) => re.test(r.name) && types.has(r.type) && !r.off);
-    if (!all.length) return false;
+    return this.know(await this.things());
+  }
+  /** Keeps where everything is. Of a moment in which nothing can be told he takes no notice. */
+  know(all) {
+    const called = (re, types = PRESSED) => all.filter((r) => re.test(r.name) && types.has(r.type) && !r.off);
+    if (!called(NAMES.brush).length && !called(NAMES.pencil).length) return false;
     // Of two of the same name the button is the smaller one, and the one that opens a list comes first.
     const best = (list) => [...list].sort((a, b) => (b.type === SPLIT) - (a.type === SPLIT) || a.w * a.h - b.w * b.h)[0] || null;
     for (const name of ['brush', 'pencil', 'fill', 'first', 'second', 'edit']) this.has[name] = best(called(NAMES[name]));
@@ -107,23 +115,98 @@ class PaintApp {
   room() {
     const a = this.input.area(this.id), { has } = this, info = this.input.windowInfo(this.id) || {}, s = info.scale || 1;
     const above = this.known.filter((r) => !r.front && ![WORDS].includes(r.type) && PRESSED.has(r.type) && r.y < a.y + a.h * 0.4 && r.h < 160 * s && Object.values(has).some((b) => b && b !== has.zoom && b !== has.size && Math.abs(b.y - r.y) < 90 * s));
-    const top = Math.max(a.y, ...above.map((r) => r.y + r.h / 2)) + 2;
-    const low = Math.min(a.y + a.h, has.zoom ? has.zoom.y - has.zoom.h / 2 - 4 : a.y + a.h - 26 * s);
+    const bars = this.scrollbars(a, s), top = Math.max(a.y, ...above.filter((r) => !bars.all.includes(r)).map((r) => r.y + r.h / 2)) + 2;
+    const low = Math.min(bars.low, a.y + a.h, has.zoom ? has.zoom.y - has.zoom.h / 2 - 8 * s : a.y + a.h - 26 * s);
     const side = has.size?.type === SLIDER && has.size.h > has.size.w * 2 && has.size.x < a.x + a.w / 3 ? has.size.x + has.size.w / 2 + 8 * s : a.x;
-    return { x: Math.round(side), y: Math.round(top), w: Math.round(a.x + a.w - side), h: Math.round(low - top), scale: s };
+    return { x: Math.round(side), y: Math.round(top), w: Math.round(Math.min(bars.right, a.x + a.w) - side), h: Math.round(low - top), scale: s };
   }
 
-  /** The white sheet as it lies there now, on the screen, or null. */
+  /** The scrollbars of a sheet that is larger than the window: what belongs to them, and where the view ends because of them, a few dots before that. */
+  scrollbars(a, s) {
+    const all = this.known.filter((r) => r.type === BUTTON && !r.front && SCROLLS.test(r.name)), edge = 26 * s;
+    const down = all.filter((r) => r.x > a.x + a.w - edge && r.w <= edge), across = all.filter((r) => r.y > a.y + a.h - 3 * edge && r.h <= edge && !down.includes(r));
+    return { all, right: Math.min(Infinity, ...down.map((r) => r.x - r.w / 2 - 3)), low: Math.min(Infinity, ...across.map((r) => r.y - r.h / 2 - 3)) };
+  }
+
+  /**
+   * The sheet as it lies there now, on the screen, or null. The window may have changed its size and the scrollbars may
+   * have come or gone since he last looked, so he looks at all of it again.
+   * @returns { x, y, w, h, ink, cut, doubt } `doubt`: it may as well be a white spot in a drawing
+   */
   async paper() {
-    const room = this.room();
-    if (room.w < 100 || room.h < 80) return null;
-    const px = await this.look(room), found = sheet(px, undefined, { small: 90 });
-    return found && { x: room.x + found.x, y: room.y + found.y, w: found.w, h: found.h, ink: found.ink, cut: found.cut };
+    const place = () => JSON.stringify(this.input.area(this.id));
+    for (let i = 0; ; i++) {
+      const was = place(), all = await this.things();
+      this.know(all);
+      if (!this.input.area(this.id)) return null;
+      const room = this.room();
+      if (room.w < 100 || room.h < 80) return null;
+      const px = await this.look(room);
+      if (was !== place() && i < 3) { await this.pause(150); continue; } // it is still growing
+      const found = this.whole(px, sheet(px, undefined, { small: 90 }), this.dots(all), this.percent(all), room.scale);
+      return found && { ...found, x: room.x + found.x, y: room.y + found.y };
+    }
+  }
+
+  /**
+   * Holds the white area that he sees against what Paint itself says of its sheet. A drawing may have a white spot with
+   * straight edges, and to take that for an empty sheet would be to draw all over somebody's picture.
+   * @param said { w, h } the dots of the picture, or null @param percent how large it is shown, or null
+   */
+  whole(px, found, said, percent, scale) {
+    if (!said) return found && { ...found, ...(alone(px, found) ? {} : { doubt: true }) };
+    const zooms = percent ? [...new Set([1, scale, 1 / scale])].map((k) => (k * percent) / 100) : null;
+    if (found) {
+      const side = found.cut.some((c) => /left|right/.test(c)), end = found.cut.some((c) => /top|bottom/.test(c)), kw = found.w / said.w, kh = found.h / said.h;
+      const like = (k) => !zooms || zooms.some((z) => Math.abs(z / k - 1) < 0.03 || Math.abs(z - k) * Math.max(said.w, said.h) < 4), reaches = (k) => said.w * k >= found.w - 4 && said.h * k >= found.h - 4;
+      const fits = !side && !end ? Math.abs(found.w - said.w * kh) < 5 + found.w * 0.01 || Math.abs(found.h - said.h * kw) < 5 + found.h * 0.01
+        : side && end ? !zooms || zooms.some(reaches) : like(side ? kh : kw) && reaches(side ? kh : kw);
+      if (fits) return zooms || alone(px, found) ? found : { ...found, doubt: true };
+    }
+    // Something is drawn over its edges: they are where a sheet of that size has them.
+    for (const k of zooms || [1]) {
+      const there = framed(px, { w: Math.round(said.w * k), h: Math.round(said.h * k) });
+      if (there) return there;
+    }
+    return found && { ...found, doubt: true };
+  }
+
+  /** Is there too little room on the sheet, or in the window, for a picture? */
+  cramped(paper) {
+    const room = this.room(), s = room.scale;
+    return !paper || !!paper.cut.length || room.w < 420 * s || room.h < 300 * s;
+  }
+
+  /** As large as the screen allows. @returns whether that has changed anything */
+  async enlarge() {
+    const { input, id } = this, size = () => { const a = input.area(id); return a ? a.w * a.h : 0; }, was = size();
+    if (input.placement?.(id)?.state === 'max') return false;
+    input.showForeground?.('maximize', id);
+    let last = was;
+    for (let i = 0; i < 12; i++) {
+      await this.pause(120);
+      const now = size();
+      if (now !== was && now === last) break;
+      last = now;
+    }
+    return size() !== was;
+  }
+
+  /** Steps back until all of the sheet is in view: whatever is drawn on it far down is somebody's, too. */
+  async fromAfar(paper) {
+    for (let i = 0; i < 5 && paper?.cut.length; i++) {
+      await this.key('ctrl', 'pagedown');
+      await this.pause(180);
+      const next = await this.paper();
+      if (!next || (next.w === paper.w && next.h === paper.h && next.cut.length === paper.cut.length && i)) return next || paper;
+      paper = next;
+    }
+    return paper;
   }
 
   /** 100 percent, so that a dot of the picture is a dot. */
   async atFullSize() {
-    const read = async () => { const all = await this.things(), t = all.find((r) => /^\d+(?:[.,]\d+)?\s?%$/.test(r.name) && r.type !== ITEM) || all.find((r) => /^\d+(?:[.,]\d+)?\s?%$/.test(r.value || '')); return t ? parseFloat((/%$/.test(t.name) ? t.name : t.value).replace(',', '.')) : null; };
+    const read = async () => this.percent(await this.things());
     let now = await read();
     for (let i = 0; now && Math.abs(now - 100) > 0.5 && i < 9; i++) {
       await this.key('ctrl', now < 100 ? 'pageup' : 'pagedown');
@@ -135,13 +218,20 @@ class PaintApp {
     return now;
   }
 
-  /** How many dots the picture has, as the bar below says: "1152 × 648px". */
+  /** How large it is shown, as the bar below says: 100, or null. */
+  percent(all) {
+    const t = all.find((r) => PERCENT.test(r.name) && r.type !== ITEM) || all.find((r) => PERCENT.test(r.value || ''));
+    return t ? parseFloat((PERCENT.test(t.name) ? t.name : t.value).replace(',', '.')) : null;
+  }
+
+  /** How many dots the picture has, as the bar below says: "1152 × 648px". What is selected is told there in the same way, and is smaller. */
   dots(all) {
+    let most = null;
     for (const r of all) {
-      const m = /^(\d{2,5})\s*[x×]\s*(\d{2,5})\s*(?:px|pixels?)?$/i.exec(r.name);
-      if (m) return { w: Number(m[1]), h: Number(m[2]) };
+      const m = /^(\d{2,5})\s*[x×]\s*(\d{2,5})\s*(?:px|pixels?)?$/i.exec(r.name), one = m && { w: Number(m[1]), h: Number(m[2]) };
+      if (one && (!most || one.w * one.h > most.w * most.h)) most = one;
     }
-    return null;
+    return most;
   }
 
   /**
@@ -490,4 +580,4 @@ class PaintApp {
   }
 }
 
-module.exports = { PaintApp, isPaint, isNew, FAST, SHARE };
+module.exports = { PaintApp, LEAST, isPaint, isNew, FAST, SHARE };

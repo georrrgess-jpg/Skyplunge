@@ -32,7 +32,7 @@ function sheet({ width, height, data }, part = { x: 0, y: 0, w: width, h: height
   }
   const best = [...often.values()].sort((a, b) => b.n * (b.r - b.l) - a.n * (a.r - a.l))[0];
   if (!best || best.n < small * 0.6) return null;
-  const same = (y) => { const r = rows[y - y0]; return r && Math.abs(r[0] - best.l) <= 1 && Math.abs(r[1] - best.r) <= 1; };
+  const same = (y) => { const r = rows[y - y0]; return r && Math.abs(r[0] - best.l) <= 1 && r[1] - best.r >= -1 && r[1] - best.r <= 12; }; // the little squares by which a sheet is pulled larger are white, too
   // From the middle of the longest stretch outwards, as another white area may have the same edges further down.
   let top = best.top, low = best.low, run = 0, most = 0;
   for (let y = best.top, at = y; y <= best.low + 1; y++) {
@@ -47,6 +47,48 @@ function sheet({ width, height, data }, part = { x: 0, y: 0, w: width, h: height
   const cut = [best.l <= x0 && 'left', best.r >= x1 && 'right', top <= y0 && 'top', low >= y1 - 1 && 'bottom'].filter(Boolean);
   return { x: best.l, y: top, w, h, ink: ink / all, cut };
 }
+/**
+ * Is there the same ground on every side of a white area? Around a sheet there is; a white spot in a drawing has the drawing around it.
+ * @param s from sheet() above, in a picture that shows what lies around it as well
+ */
+function alone({ width, height, data }, s) {
+  // Fourteen dots away, past the shadow of the sheet, or nearer where the picture ends before that.
+  const l = Math.max(0, s.x - 14), r = Math.min(width - 1, s.x + s.w + 13), t = Math.max(0, s.y - 14), b = Math.min(height - 1, s.y + s.h + 13), at = (x, y) => (y * width + x) * 4, sides = [];
+  const row = (y) => { const list = []; for (let x = s.x; x < s.x + s.w; x += 3) list.push(at(x, y)); sides.push(list); }, column = (x) => { const list = []; for (let y = s.y; y < s.y + s.h; y += 3) list.push(at(x, y)); sides.push(list); };
+  if (l < s.x) column(l);
+  if (r >= s.x + s.w) column(r);
+  if (b >= s.y + s.h) row(b);
+  if (!sides.length) return false; // white as far as can be seen
+  // What is above is only looked at when there is nothing else to go by: right over the sheet may be the ribbon.
+  if (sides.length === 1 && t < s.y) row(t);
+  const ground = [0, 1, 2].map((c) => sides.flat().map((i) => data[i + c]).sort((p, q) => p - q)[sides.flat().length >> 1]);
+  if (Math.min(...ground) >= PAPER) return false;
+  return sides.every((list) => list.filter((i) => off(data, i, ground) < 60).length > list.length * 0.94);
+}
+
+/**
+ * Where a sheet of a known size lies, whatever is drawn on it: it begins where the ground to the left of it and above it ends.
+ * @param size { w, h } on the screen @returns as sheet(), or null when no ground can be seen beside it
+ */
+function framed({ width, height, data }, { w, h }) {
+  const at = (x, y) => (y * width + x) * 4, rgb = (i) => [data[i], data[i + 1], data[i + 2]], often = new Map(), x0 = Math.min(2, width - 1);
+  for (let y = 0; y < height; y++) { const key = rgb(at(x0, y)).map((v) => v >> 4).join(); often.set(key, (often.get(key) || []).concat(y)); }
+  const rows = [...often.values()].sort((a, b) => b.length - a.length)[0], ground = rgb(at(x0, rows[rows.length >> 1]));
+  const bare = (x, y) => off(data, at(x, y), ground) < 40;
+  let first = 0;
+  while (first < height && !bare(x0, first)) first++; // the last of the ribbon
+  const share = (list, test) => list.filter(test).length / (list.length || 1);
+  const down = Array.from({ length: Math.ceil((height - first) / 3) }, (_, i) => first + i * 3), across = Array.from({ length: Math.ceil(width / 3) }, (_, i) => i * 3);
+  let x = 0, y = first;
+  while (x < width && share(down, (v) => !bare(x, v)) < Math.min(0.5, (h / (height - first)) * 0.6)) x++;
+  while (y < height && share(across, (u) => !bare(u, y)) < Math.min(0.5, (w / width) * 0.6)) y++;
+  if (x === 0 || x >= width - 60 || y >= height - 40) return null;
+  const box = { x, y, w: Math.min(w, width - x), h: Math.min(h, height - y) };
+  let ink = 0, all = 0;
+  for (let v = y; v < y + box.h; v += 2) for (let u = x; u < x + box.w; u += 2) { all++; if (!blank(data, at(u, v))) ink++; }
+  return { ...box, ink: ink / all, cut: [w > box.w && 'right', h > box.h && 'bottom'].filter(Boolean) };
+}
+
 /** A row with a drawing on it still begins and ends with the edge of the sheet. */
 function edged(data, width, y, { l, r }) {
   const at = (x) => blank(data, (y * width + x) * 4);
@@ -244,4 +286,4 @@ function distance(a, b) {
   return sum / n;
 }
 
-module.exports = { sheet, flood, colourAt, apart, breadth, Paper, distance };
+module.exports = { sheet, alone, framed, flood, colourAt, apart, breadth, Paper, distance };

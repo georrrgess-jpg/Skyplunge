@@ -6,16 +6,24 @@ const { SWATCHES } = require('../src/main/art/hand');
 
 const W = 1280, H = 800, PAINT = 71, DIALOG = 72;
 const SQUARE = 18, STEP = 22;
+// A ribbon Paint as it came up on a real Windows of 1024 by 768, not maximised: every number is from that machine. Its
+// sheet is higher than the window, so there is a scrollbar, and the arrow of that lies right under the ribbon.
+const REAL = { screen: { w: 1024, h: 768 }, small: { x: 110, y: 76, w: 803, h: 606 }, large: { x: 0, y: 23, w: 1024, h: 705 }, sheet: { w: 614, h: 460 }, top: 148, foot: 24, bar: 17 };
 const [BUTTON, EDIT, ITEM, RADIO, SLIDER, WORDS, SPLIT] = [50000, 50004, 50007, 50013, 50015, 50020, 50031];
 
 class PretendPaint {
   /**
    * @param make 'ribbon' | 'new' @param cuts it loses corners when a line is drawn quickly @param offset lines land so far beside the mouse
+   * @param real a window of its true size on a small screen, with scrollbars @param status false: the bar below does not say how large the sheet is @param fixed it can't be maximised
    * @param drops share of the lines that never arrive @param custom false: the dialog for colours does not open @param inside its dialogs are part of the window
    */
-  constructor({ make = 'ribbon', cuts = false, offset = [0, 0], drops = 0, custom = true, dirty = false, zoom = 100, sheet = { w: 700, h: 420 }, tool = 'brush', named = make === 'new', inside = false } = {}) {
-    Object.assign(this, { make, cuts, offset, drops, custom, zoom, tool, named, inside });
-    this.at = { x: 0, y: 0 };
+  constructor({ make = 'ribbon', cuts = false, offset = [0, 0], drops = 0, custom = true, dirty = false, zoom = 100, sheet = { w: 700, h: 420 }, tool = 'brush', named = make === 'new', inside = false, real = false, status = true, fixed = false, area = null, scale = 1 } = {}) {
+    Object.assign(this, { make, cuts, offset, drops, custom, zoom, tool, named, inside, status, fixed, scale });
+    const larger = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeof v === 'object' ? larger(v) : Math.round(v * scale)]));
+    this.real = real && larger(REAL);
+    this.screen = this.real ? this.real.screen : { w: W, h: H };
+    if (this.real) sheet = arguments[0].sheet || this.real.sheet;
+    this.at = this.real ? { ...(area || this.real.small) } : { x: 0, y: 0 };
     this.sizes = { brush: 5, pencil: 1, eraser: 8 };
     this.rgb = [0, 0, 0];
     this.slots = [];
@@ -38,13 +46,35 @@ class PretendPaint {
   /** Where the sheet lies on the screen. */
   get place() {
     const w = Math.round(this.sheet.w * this.k), h = Math.round(this.sheet.h * this.k);
+    if (this.real) return { x: this.at.x + 6, y: this.at.y + this.real.top + 5, w, h };
     if (this.make === 'ribbon') return { x: this.at.x + 5, y: this.at.y + 146, w, h };
     return { x: this.at.x + 60 + Math.max(0, Math.round((W - 60 - w) / 2)), y: this.at.y + 134 + Math.max(0, Math.round((620 - h) / 2)), w, h };
   }
 
+  /** What of the inside of the window the sheet can be seen in, without the scrollbars that a larger one brings. */
+  get view() {
+    if (!this.real) return { x: this.at.x, y: this.at.y, w: W, h: 760 };
+    const { x, y } = this.at, k = this.k, wide = this.sheet.w * k + 14, high = this.sheet.h * k + 14, { top, foot, bar } = this.real, all = { w: this.at.w, h: this.at.h - top - foot };
+    const down = high > all.h, across = wide > all.w - (down ? bar : 0);
+    return { x, y: y + top, w: all.w - (down ? bar : 0), h: all.h - (across ? bar : 0), down, across };
+  }
+  maximise() { if (this.real && !this.fixed) this.at = { ...this.real.large }; }
+
   // ------------------------------------------------------------------ what is there ---
   tools() {
     const { x, y } = this.at, at = (name, type, u, v, w, h, more = {}) => ({ name, type, x: x + u, y: y + v, w, h, value: '', selected: null, off: false, front: false, ...more });
+    if (this.real) {
+      const { scale: s } = this, right = this.at.w / s, foot = this.at.h / s - 12, seen = this.view, v = { ...seen, w: seen.w / s, h: seen.h / s };
+      return [
+        at('File tab', BUTTON, 28, 12, 56, 24), at('Minimize the Ribbon', BUTTON, right - 40, 12, 24, 22), at('Help', BUTTON, right - 14, 12, 22, 22), at('Paste', SPLIT, 26, 92, 42, 66),
+        at('Pencil', BUTTON, 176, 78, 23, 22), at('Fill with color', BUTTON, 199, 78, 24, 22), at('Eraser', BUTTON, 176, 107, 23, 22), at('Brushes', SPLIT, 267, 78, 46, 38), at('Brushes', BUTTON, 267, 70, 46, 22),
+        at('Size', SPLIT, 405, 92, 42, 66), at('Color 1', BUTTON, 458, 92, 42, 66), at('Color 2', BUTTON, 500, 92, 42, 66), at('Edit colors', BUTTON, 762, 92, 42, 66),
+        ...(v.down ? [at('Line up', BUTTON, right - 9, REAL.top + 9, 17, 17), at('Page down', BUTTON, right - 9, REAL.top + v.h - 60, 17, 80), at('Line down', BUTTON, right - 9, REAL.top + v.h - 9, 17, 17)] : []),
+        ...(v.across ? [at('Column left', BUTTON, 9, REAL.top + v.h + 9, 17, 17), at('Column right', BUTTON, v.w - 9, REAL.top + v.h + 9, 17, 17)] : []),
+        at('Zoom out', BUTTON, right - 150, foot, 16, 16), at('Zoom slider', SLIDER, right - 92, foot, 100, 22), at('Zoom in', BUTTON, right - 32, foot, 16, 16),
+        ...(this.status ? [at(`${this.zoom}%`, WORDS, right - 180, foot, 36, 16), at(`${this.sheet.w} × ${this.sheet.h}px`, WORDS, 340, foot, 110, 16)] : []),
+      ].map((r) => ({ ...r, x: this.at.x + (r.x - this.at.x) * s, y: this.at.y + (r.y - this.at.y) * s, w: r.w * s, h: r.h * s }));
+    }
     if (this.make === 'ribbon') {
       return [
         at('File tab', BUTTON, 28, 42, 56, 24), at('Home', 50019, 86, 42, 56, 24), at('Minimize the Ribbon', BUTTON, 1230, 42, 24, 22), at('Paste', SPLIT, 26, 96, 44, 66), at('Select', SPLIT, 100, 96, 50, 66),
@@ -63,7 +93,7 @@ class PretendPaint {
     ];
   }
   /** Middle of a colour square, from the corner of the window. */
-  square(i) { return [660 + (i % 10) * STEP, 74 + Math.floor(i / 10) * STEP]; }
+  square(i) { return this.real ? [532 + (i % 10) * STEP, 70 + Math.floor(i / 10) * STEP].map((v) => Math.round(v * this.scale)) : [660 + (i % 10) * STEP, 74 + Math.floor(i / 10) * STEP]; }
 
   over() {
     const at = (name, type, x, y, w, h, more = {}) => ({ name, type, x, y, w, h, value: '', selected: null, off: false, front: !this.inside, ...more });
@@ -100,7 +130,7 @@ class PretendPaint {
     for (const [i, rgb] of this.slots.entries()) { const [u, v] = this.square(20 + i); if (Math.abs(u + this.at.x - x) <= SQUARE / 2 && Math.abs(v + this.at.y - y) <= SQUARE / 2) return void (this.rgb = rgb); }
     if (!r) {
       const s = this.place;
-      if (x >= s.x && y >= s.y && x < s.x + s.w && y < s.y + s.h) this.touch((x - s.x) / this.k, (y - s.y) / this.k);
+      if (this.on(x, y)) this.touch((x - s.x) / this.k, (y - s.y) / this.k);
       return;
     }
     if (r.name === 'Brushes') { if (r.type === SPLIT && lower) this.list = 'brushes'; else this.tool = this.other || 'brush'; }
@@ -110,6 +140,8 @@ class PretendPaint {
     if (r.name === 'Size' && r.type === SLIDER) (this.held = 'size'), (this.sizes[this.tool] = Math.max(1, Math.min(100, Math.round(1 + ((r.y + r.h / 2 - 10 - y) / (r.h - 20)) * 99))));
     if (r.name === 'Edit colors' && this.custom) (this.seen.dialogs++), (this.dialog = { kind: 'colour', fields: { Red: 0, Green: 0, Blue: 0, Hex: '000000', Hue: 0, Sat: 0, Lum: 0 } });
   }
+  /** Is this on the sheet, where it can be seen? */
+  on(x, y) { const s = this.place, v = this.view; return x >= s.x && y >= s.y && x < Math.min(s.x + s.w, v.x + v.w) && y < Math.min(s.y + s.h, v.y + v.h); }
   agree() {
     const { kind, fields: f } = this.dialog;
     this.dialog = null;
@@ -145,7 +177,7 @@ class PretendPaint {
     this.seen.lines++;
     if (this.drops && this.seen.lines % Math.round(1 / this.drops) === 0) return;
     if (this.stop?.(this.seen.lines)) return;
-    if (points[0].x < s.x || points[0].y < s.y || points[0].x >= s.x + s.w || points[0].y >= s.y + s.h) return void (this.seen.beside = (this.seen.beside || 0) + 1);
+    if (!this.on(points[0].x, points[0].y)) return void (this.seen.beside = (this.seen.beside || 0) + 1);
     let p = points.map((q) => ({ x: (q.x - s.x + this.offset[0]) / this.k, y: (q.y - s.y + this.offset[1]) / this.k }));
     if (this.cuts && (pace.step ?? 14) > 20 && p.length > 3) p = p.filter((_, i) => i < 2 || i === p.length - 1 || i % 3 === 0);
     if (this.tool === 'fill') return this.touch(p[0].x, p[0].y);
@@ -190,13 +222,15 @@ class PretendPaint {
   // ----------------------------------------------------------------- what is seen ---
   /** @param part { x, y, w, h } of the screen @returns { width, height, data } */
   look({ x: x0, y: y0, w, h }) {
-    const data = new Uint8Array(w * h * 4), s = this.place, back = this.make === 'ribbon' ? [200, 209, 225] : [243, 243, 243];
+    const data = new Uint8Array(w * h * 4), s = this.place, seen = this.view, back = this.make === 'ribbon' ? [200, 209, 225] : [243, 243, 243];
     const put = (x, y, rgb) => { x -= x0; y -= y0; if (x >= 0 && y >= 0 && x < w && y < h) data.set(rgb, (y * w + x) * 4); };
     const box = (cx, cy, bw, bh, rgb) => { for (let v = Math.round(cy - bh / 2); v < cy + bh / 2; v++) for (let u = Math.round(cx - bw / 2); u < cx + bw / 2; u++) put(u, v, rgb); };
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
       const u = x + x0 - s.x, v = y + y0 - s.y, i = (y * w + x) * 4;
-      let c = y + y0 < this.at.y + 134 ? [245, 246, 247] : back;
-      if (u >= 0 && v >= 0 && u < s.w && v < s.h) { const j = (Math.min(this.sheet.h - 1, Math.floor(v / this.k)) * this.sheet.w + Math.min(this.sheet.w - 1, Math.floor(u / this.k))) * 3; c = [this.sheet.data[j], this.sheet.data[j + 1], this.sheet.data[j + 2]]; }
+      const under = x + x0 < seen.x + seen.w && y + y0 < seen.y + seen.h;
+      let c = y + y0 < this.at.y + (this.real ? this.real.top : 134) || (this.real && y + y0 >= this.at.y + this.at.h - this.real.foot) ? [245, 246, 247] : under ? back : [240, 240, 240];
+      if (this.real && (x + x0 < this.at.x || x + x0 >= this.at.x + this.at.w || y + y0 < this.at.y || y + y0 >= this.at.y + this.at.h)) c = [60, 90, 140];
+      if (u >= 0 && v >= 0 && u < s.w && v < s.h && under) { const j = (Math.min(this.sheet.h - 1, Math.floor(v / this.k)) * this.sheet.w + Math.min(this.sheet.w - 1, Math.floor(u / this.k))) * 3; c = [this.sheet.data[j], this.sheet.data[j + 1], this.sheet.data[j + 2]]; }
       data[i] = c[0]; data[i + 1] = c[1]; data[i + 2] = c[2]; data[i + 3] = 255;
     }
     for (let i = 0; i < 20; i++) { const [u, v] = this.square(i); box(this.at.x + u, this.at.y + v, SQUARE, SQUARE, SWATCHES[i].rgb); }
@@ -223,9 +257,9 @@ function install(b, paint, { there = true } = {}) {
   input.front = () => input.listWindows().find((w) => w.front);
   input.foreground = () => (paint.shown && !paint.behind ? paint.front : 1);
   input.focusWindow = (id) => void (paint.behind = id !== PAINT);
-  input.showForeground = () => {};
-  input.area = (id) => ([PAINT, DIALOG].includes(id) ? (paint.shown ? { x: paint.at.x, y: paint.at.y, w: W, h: 760 } : null) : { x: 0, y: 0, w: W, h: 760 });
-  input.windowInfo = () => ({ y: 0, scale: 1 });
+  input.showForeground = (how) => { if (how === 'maximize') paint.maximise(); };
+  input.area = (id) => ([PAINT, DIALOG].includes(id) ? (paint.shown ? { x: paint.at.x, y: paint.at.y, w: paint.at.w || W, h: paint.at.h || 760 } : null) : { x: 0, y: 0, w: W, h: 760 });
+  input.windowInfo = () => ({ y: 0, scale: paint.scale || 1 });
   input.popupsOver = () => (paint.list ? [73] : paint.dialog && !paint.inside ? [DIALOG] : []);
   Object.assign(input, { at: { x: 600, y: 700 }, expected: { x: 600, y: 700 }, cursor: () => input.at, noteUser: () => (input.idle = 0) });
   const mouse = (x, y) => (input.at = input.expected = { x, y });
@@ -246,8 +280,8 @@ function install(b, paint, { there = true } = {}) {
   apps.find = (name) => (/paint/i.test(name) ? { name: 'Paint' } : null);
   apps.launch = async () => { paint.opened = (paint.opened || 0) + 1; if (paint.shown && paint.renew) paint.renew(); paint.shown = true; paint.behind = false; };
   const read = studio.easel.read;
-  studio.easel.read = async (o) => (o.part ? paint.look(o.part) : o.src === 'data:screen' ? paint.look({ x: 0, y: 0, w: W, h: H }) : read(o));
-  studio.wide = async () => ({ src: 'data:screen', bounds: { x: 0, y: 0, width: W, height: H } });
+  studio.easel.read = async (o) => (o.part ? paint.look(o.part) : o.src === 'data:screen' ? paint.look({ x: 0, y: 0, ...paint.screen }) : read(o));
+  studio.wide = async () => ({ src: 'data:screen', bounds: { x: 0, y: 0, width: paint.screen.w, height: paint.screen.h } });
   studio.patience = { pause: (ms) => new Promise((r) => setTimeout(r, Math.min(3, ms / 40))), restMs: 60, patienceMs: 4000, ...studio.patience };
   agent.emit ||= () => {};
   return paint;
