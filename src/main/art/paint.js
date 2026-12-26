@@ -8,6 +8,8 @@ const { PaintApp, isPaint, isNew } = require('./paint-app');
 const { PaintHand, about } = require('./paint-hand');
 
 const NORMAL = 180, OPENS_MS = 15000, TOOLS_MS = 7000, CLEAN = 0.0006;
+const BARE = 0.00002; // a sheet that was there before him is only empty when there is nothing on it at all: a small drawing is one, too
+const CORNER = { x: 16, y: 26, w: 230, h: 190 }; // where he tries out the brush, see tryOut in paint-app.js
 const SAID = { wait: 'Okay, I’ll wait. Say “go on” when I can carry on.', on: 'Okay, on it.', faster: 'Okay, a bit faster.', slower: 'Okay, more slowly.', enough: 'Okay, I’ll leave it at that.', detail: 'Okay, I’ll put more into it.' };
 const stop = () => Object.assign(new Error('stopped'), { code: 'stopped' });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -48,15 +50,17 @@ const methods = {
       if (!app) return null;
       // Its true edges, when it is that empty sheet; else just what was pointed out, whatever lies around it.
       const both = paper ? Math.max(0, Math.min(box.x + box.w, paper.x + paper.w) - Math.max(box.x, paper.x)) * Math.max(0, Math.min(box.y + box.h, paper.y + paper.h) - Math.max(box.y, paper.y)) : 0;
-      return paper && paper.ink < CLEAN && both > paper.w * paper.h * 0.7 ? { app, paper } : { app, paper: box, over: true };
+      return paper && paper.ink < BARE && both > paper.w * paper.h * 0.7 ? { app, paper } : { app, paper: box, over: true };
     }
     for (const w of there.filter((x) => here || isNew(x)).slice(0, here ? 1 : 3)) {
       if (!w.front) await agent.bring?.(w.id).catch?.(() => {}), await sleep(200);
       if (halt.aborted) throw stop();
       const app = await tools(w.id, 0);
       if (!app) continue;
-      const paper = await app.paper();
-      if (paper && paper.ink < CLEAN) return { app, paper };
+      let paper = await app.paper();
+      // What is out of view may have something on it.
+      if (paper && !here && paper.ink < BARE && paper.cut?.length) await app.atFullSize(), (paper = await app.paper());
+      if (paper && paper.ink < BARE && (here || !paper.cut?.length)) return { app, paper, ...(paper.cut?.length ? { over: true } : {}) };
       if (here && paper) return (await this.ask('There’s already something on that canvas. Shall I draw over it?')) ? { app, paper, over: true } : { refused: true };
     }
     const before = new Set(there.map((w) => String(w.id)));
@@ -83,6 +87,18 @@ const methods = {
     return null;
   },
 
+  /** Whether there is anything on a sheet besides what he may have left where he tried out the brush. */
+  async theirs(paper) {
+    const { width, height, data } = await this.dots(paper), k = width / paper.w;
+    let n = 0;
+    for (let y = 2; y < height - 2; y++) for (let x = 2; x < width - 2; x++) {
+      if (x / k > CORNER.x && x / k < CORNER.x + CORNER.w && y / k > CORNER.y && y / k < CORNER.y + CORNER.h) continue;
+      const i = (y * width + x) * 4;
+      if (data[i] < 240 || data[i + 1] < 240 || data[i + 2] < 240) n++;
+    }
+    return n > 6;
+  },
+
   /**
    * Draws in Paint. @param c the commission @param o ref: a picture of theirs to draw after, box: the canvas as the model has pointed it out,
    *   here, best, seconds, vet: they have not been asked yet whether he may take the mouse
@@ -95,8 +111,8 @@ const methods = {
       const found = await this.paintWith(halt, { here, box });
       if (!found) return this.noPaint(c, ref);
       if (found.refused) return { ok: false, refused: true, text: 'Okay, I won’t.' };
-      const { app } = found, alone = !found.over;
-      let { paper } = found;
+      const { app } = found;
+      let { paper } = found, alone = !found.over;
       input.hurry?.(true);
       let hand = null;
       const tell = (text) => { if (agent.running) agent.emit('state', 'acting', text); else this.talk.setState?.('drawing', text); };
@@ -120,12 +136,15 @@ const methods = {
         const trial = alone ? await hand.hold(() => app.tryOut(paper)) : { ok: true };
         if (!trial.ok) throw new Error('the brush leaves nothing on the canvas in Paint');
         // Somebody took the mouse in the middle of trying the brush: then what is left of that goes first.
-        if (alone && hand.count.pauses && ((await app.paper())?.ink || 0) >= CLEAN) (hand.clean = true), await hand.wipe();
+        if (alone && hand.count.pauses) {
+          if (await this.theirs(paper)) alone = false; // they have drawn something themselves meanwhile
+          else if (((await app.paper())?.ink || 0) >= CLEAN) (hand.clean = true), await hand.wipe();
+        }
         const fit = this.fitted(image, paper), time = seconds || NORMAL;
         tell('Working out the strokes');
         const { pace, ...tools } = app.tools(), whole = alone && !paper.cut?.length && fit.w === paper.w && fit.h === paper.h;
         if (!whole) tools.fill = false; // round about it lies something that a fill would run into
-        const over = found.over ? await this.dots(fit) : null;
+        const over = alone ? null : await this.dots(fit);
         const plan = await planner.plan(image, fit, { seconds: time, tools, pace, style: LINES.has(style || c.style) ? 'line' : ref ? 'copy' : 'drawing' });
         if (halt.aborted) throw stop();
         if (!plan?.steps?.length) throw new Error('there was nothing to draw in that picture');

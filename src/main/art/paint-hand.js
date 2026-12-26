@@ -3,6 +3,7 @@
 // each one. What did not land is drawn again, what lies a little off is put right, a fill that ran out is taken back.
 // When the user takes the mouse he waits, and goes on with the very line where he stopped.
 const { Aborted } = require('../input');
+const { uncover } = require('../aim');
 const { SWATCHES } = require('./hand');
 const { Paper, flood, distance, apart, colourAt } = require('./paint-eye');
 
@@ -12,6 +13,7 @@ const PATIENCE_MS = 12 * 60e3; // after that nobody is coming back
 const TWICE_MS = 520, NEAR = 5; // two presses so close in time and place are one double click for a program
 const ROUNDS = 2;
 const LOOK_MS = 6000;
+const LID_MS = 7000; // so long he waits for a message that lies over the sheet to go away again
 const WAITING = { user: 'Paused. I’ll go on when you let go of the mouse', window: 'Paused while you’re in another window. Say “go on” to carry on', wait: 'Paused. Say “go on” to carry on' };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -35,6 +37,8 @@ class PaintHand {
     this.map = { kx: 1, ky: 1, dx: 0, dy: 0 }; // what he aims beside a place so that the line lands on it
     this.moved = { x: 0, y: 0 }; // how far the window has been moved since
     this.waits = this.goOn = this.enough = this.more = false;
+    this.under = []; // lines that another window lay over
+    this.stays = ''; // such a window that did not go away
     this.told = this.away = 0;
     this.left = 0;
     this.slow = 1;
@@ -98,6 +102,7 @@ class PaintHand {
   async yields(why) {
     const from = this.now();
     this.goOn = false;
+    this.clean = false; // what they may have drawn meanwhile is theirs
     this.count.pauses++;
     this.tell(WAITING[why]);
     if (!this.said && why !== 'wait') (this.said = true), this.say(why === 'user' ? 'The mouse is yours. I’ll go on drawing when you let go of it.' : 'I’ve paused the drawing. Come back to Paint, or say “go on”.');
@@ -205,10 +210,33 @@ class PaintHand {
     }
   }
 
+  /** The window of another program that would get the mouse there instead of Paint: a message in the corner, a small player on top of all. 0 when there is none */
+  lid({ x, y }) {
+    const { input, app } = this, at = input.windowAt?.(x, y), pid = (id) => input.programOf?.(id)?.pid;
+    return !at || String(at) === String(app.id) || (pid(at) && pid(at) === pid(app.id)) ? 0 : at;
+  }
+
+  /** Waits until nothing lies there any more. Once the button is down Paint has the mouse, so only the first dot counts. @returns whether that is so */
+  async bare(p) {
+    if (!this.lid(p)) return true;
+    await uncover(this, p); // it may be one of his own
+    const from = this.now();
+    for (let id; (id = this.lid(p)); await this.pause(150)) {
+      if (this.signal?.aborted) throw new Aborted();
+      if (String(id) === this.stays || this.now() - from > LID_MS) return (this.stays = String(id)), (this.away += this.now() - from), false; // it is not waited for twice
+      this.mine();
+    }
+    this.away += this.now() - from;
+    return true;
+  }
+
+  /** @returns false when something lies over its place, so that it was not drawn */
   async line(points) {
     let p = points.map((q) => this.put(q)), { last } = this;
+    if (this.lid(p[0]) && !this.lid(p.at(-1))) p.reverse();
+    if (!(await this.bare(p[0]))) return false;
     if (last && this.now() - last.at < TWICE_MS && Math.hypot(p[0].x - last.x, p[0].y - last.y) < NEAR) {
-      if (Math.hypot(p.at(-1).x - last.x, p.at(-1).y - last.y) >= NEAR) p = [...p].reverse();
+      if (Math.hypot(p.at(-1).x - last.x, p.at(-1).y - last.y) >= NEAR && !this.lid(p.at(-1))) p = [...p].reverse();
       else await this.pause(TWICE_MS - (this.now() - last.at));
     }
     this.last = { x: p[0].x, y: p[0].y, at: this.now() };
@@ -216,6 +244,7 @@ class PaintHand {
     await this.input.stroke(p, this.signal, this.app.speed);
     this.paper.stroke(points.map((q) => this.here(q)), this.size, this.rgb);
     this.count.lines++;
+    return true;
   }
 
   /**
@@ -256,6 +285,7 @@ class PaintHand {
   async fill(step) {
     let seen = await this.see(), mended = false;
     const kx = seen.width / this.sheet.w, ky = seen.height / this.sheet.h, all = seen.width * seen.height, meant = this.meant.get(step) || [];
+    const { pauses } = this.count, alone = () => this.count.pauses === pauses; // the last thing on the sheet is his own only while nobody else had the mouse
     let mask = new Uint8Array(all), done = 0;
     for (const [n, [point]] of step.strokes.entries()) {
       if (this.enough) break;
@@ -273,7 +303,8 @@ class PaintHand {
       }
       if (!own.n || apart(colourAt(seen, x, y), this.rgb) < 6) continue; // there already
       if (runs()) { this.count.skipped++; continue; }
-      await this.hold(async () => { this.mine(); const q = this.put(point); await this.input.click(q.x, q.y, { signal: this.signal }); });
+      const clicked = await this.hold(async () => { this.mine(); const q = this.put(point); return (await this.bare(q)) && (await this.input.click(q.x, q.y, { signal: this.signal }), true); });
+      if (!clicked) { this.count.skipped++; continue; }
       mask = own.mask;
       done++;
       this.show();
@@ -285,8 +316,11 @@ class PaintHand {
       if (mask[i]) planned++;
       else if (apart([after.data[j], after.data[j + 1], after.data[j + 2]], this.rgb) < 20 && apart([seen.data[j], seen.data[j + 1], seen.data[j + 2]], this.rgb) > 40) out++;
     }
-    if (out > Math.max(300, planned * 0.3)) {
-      for (let i = 0; i < done; i++) await this.hold(() => this.app.key('ctrl', 'z')), await this.pause(60);
+    if (alone() && out > Math.max(300, planned * 0.3)) {
+      for (let i = 0; i < done; i++) {
+        await this.hold(async () => alone() && this.app.key('ctrl', 'z'));
+        await this.pause(60);
+      }
       this.count.undone += done;
       this.paper.take(await this.see());
       return;
@@ -371,19 +405,34 @@ class PaintHand {
       let drawn = 0;
       for (const [n, raw] of step.strokes.entries()) {
         if (this.enough || spent() > this.limit) { this.count.skipped += step.strokes.length - n; break; }
-        await this.hold(() => this.line(raw));
-        this.fresh.push({ points: raw.map((q) => this.here(q)), raw, size: this.size, rgb: this.rgb, step });
+        const landed = await this.hold(() => this.line(raw));
+        if (landed) this.fresh.push({ points: raw.map((q) => this.here(q)), raw, size: this.size, rgb: this.rgb, step });
+        else this.under.push({ raw, step });
         drawn += costs(step, n);
         this.left -= costs(step, n) * this.each;
         this.show();
-        if (n === 0 && long) await this.sees(step, raw);
+        if (n === 0 && long && landed) await this.sees(step, raw);
       }
       this.done += drawn;
       this.real += this.now() - began - (this.away - away);
       if (this.done > 1500) this.slow = Math.max(0.4, Math.min(5, this.real / this.done));
     }
+    await this.late();
     if (this.fresh.length) seen = await this.check(first);
     return seen;
+  }
+
+  /** What had to be left out because another window lay there, once that has gone. */
+  async late() {
+    this.stays = '';
+    let held = null, shut = false;
+    for (const { raw, step } of this.under.splice(0)) {
+      if (shut || this.enough || this.now() - this.start - this.away > this.limit) { this.count.skipped++; continue; }
+      if (held !== step && !(await this.hold(() => this.takes((this.step = step), this.uses)))) continue;
+      held = step;
+      if (await this.hold(() => this.line(raw))) this.fresh.push({ points: raw.map((q) => this.here(q)), raw, size: this.size, rgb: this.rgb, step });
+      else (shut = true), this.count.skipped++;
+    }
   }
 
   /** The first line of a long step: is it the colour that he thinks he holds? */
@@ -409,7 +458,7 @@ class PaintHand {
     this.frame = this.input.placement?.(this.app.id) || this.input.frame?.(this.app.id);
     this.limit = Math.max(20, seconds * 1.35) * 1000;
     this.expected = plan.expected;
-    [this.done, this.real, this.fresh] = [0, 0, []];
+    [this.done, this.real, this.fresh, this.under, this.stays] = [0, 0, [], [], ''];
     this.paper = new Paper(this.sheet, over);
     this.clean = !over; // only then may he begin again on an empty sheet: what somebody else has drawn is never cleared
     const uses = (this.uses = new Map());
@@ -421,7 +470,7 @@ class PaintHand {
         if (seen !== 'again') break;
         // It is a new sheet with nothing on it but his own lines: off with them, and once more in the right place.
         await this.wipe();
-        Object.assign(this, { fresh: [], paper: new Paper(this.sheet) });
+        Object.assign(this, { fresh: [], under: [], paper: new Paper(this.sheet) });
         this.count.lines = 0;
       }
       const goal = plan.expected?.data ? plan.expected : image;
