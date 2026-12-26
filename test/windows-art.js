@@ -42,12 +42,46 @@ function holes(lines, px, near = 3, most = 6) {
   return out;
 }
 
+/** A part of the screen in letters, since a log shows no pictures: "." white, "-" light, "=" grey, "~" bluish as around a sheet, "#" dark, else the first letter of its colour. */
+function letters(px, cols = 110) {
+  const rows = Math.max(1, Math.round((cols * px.height) / px.width / 2)), out = [];
+  for (let v = 0; v < rows; v++) {
+    let line = '';
+    for (let u = 0; u < cols; u++) {
+      const i = (Math.floor(((v + 0.5) * px.height) / rows) * px.width + Math.floor(((u + 0.5) * px.width) / cols)) * 4, [r, g, b] = [px.data[i], px.data[i + 1], px.data[i + 2]], most = Math.max(r, g, b), least = Math.min(r, g, b);
+      line += least >= 251 ? '.' : least > 232 ? '-' : most < 60 ? '#' : most - least < 14 ? '=' : least > 180 && b === most ? '~' : r === most ? (g > 150 ? 'y' : g > 90 ? 'o' : 'r') : g === most ? 'g' : 'b';
+    }
+    out.push(line);
+  }
+  return out;
+}
+
+/** Notes every step on the way: when it began, how long it took and what came of it. @returns { lines, stop() } */
+function watched(list) {
+  const lines = [], t = Date.now(), back = [], short = (v) => { try { return (JSON.stringify(v, (k, x) => (typeof x === 'number' ? Math.round(x * 1e5) / 1e5 : ['data', 'image', 'strokes', 'points', 'expected', 'agent', 'input', 'uia', 'known', 'signal'].includes(k) ? undefined : x)) || String(v)).slice(0, 420); } catch { return typeof v; } };
+  let deep = 0;
+  for (const [of, name, tell = short, given = () => ''] of list) {
+    const was = of[name], own = Object.hasOwn(of, name);
+    if (typeof was !== 'function') continue;
+    of[name] = function (...a) {
+      const from = Date.now(), at = '  '.repeat(deep), end = (r, bad) => lines.push(`${((from - t) / 1000).toFixed(1)} s ${at}${name} ${given.call(this, ...a)}: ${bad ? `FAILED ${bad.message}` : tell.call(this, r)} (${Date.now() - from} ms)`);
+      let r;
+      try { r = was.apply(this, a); } catch (e) { end(null, e); throw e; }
+      if (typeof r?.then !== 'function') return end(r), r;
+      deep++;
+      return r.then((v) => (deep--, end(v), v), (e) => { deep--; end(null, e); throw e; });
+    };
+    back.push(() => (own ? (of[name] = was) : delete of[name]));
+  }
+  return { lines, stop: () => back.forEach((f) => f()) };
+}
+
 module.exports = async ({ app, settings, input, eyes, uia, socket, agent, talk, wake, setTyping, windows, parts }) => {
   fs.mkdirSync(OUT, { recursive: true });
   const watchdog = setTimeout(() => {
     console.log('FAIL  timed out');
     app.exit(1);
-  }, 520000);
+  }, 600000);
   const fake = await require('./fake-images').start({ delay: 150 });
   process.env.BOB_API_BASE = fake.base;
   const script = [], captions = [];
@@ -76,15 +110,31 @@ module.exports = async ({ app, settings, input, eyes, uia, socket, agent, talk, 
     console.log(`NOTE  Paint is recognised: ${known}, ${app1.version}; ${JSON.stringify(Object.fromEntries(Object.entries(app1.has).map(([k, r]) => [k, r && [r.name, r.type, r.x, r.y, r.w, r.h]])))}`);
     check('knows the tools of this Paint', known && app1.has.brush && app1.has.first, app1.version);
     if (!known) return;
-    const old = await app1.paper(), was = old && (await look(old));
-    console.log(`NOTE  its sheet: ${JSON.stringify(old)}, room for it: ${JSON.stringify(app1.room())}, ${JSON.stringify(app1.dots(await app1.things()))}`);
-    const asked = calls.length, t = Date.now(), marks = [], { mix, size } = PaintApp.prototype;
-    PaintApp.prototype.mix = async function (rgb) { const from = Date.now(), ok = await mix.call(this, rgb); marks.push(`mix ${rgb} ${ok ? '' : 'FAILED '}${Date.now() - from} ms`); return ok; };
-    PaintApp.prototype.size = async function (n) { const from = Date.now(), had = this.sizes[this.tool], got = await size.call(this, n); if (had !== got) marks.push(`${this.tool} size ${n}: ${got} ${Date.now() - from} ms`); return got; };
+    /** Everything about one Paint that he goes by, in numbers and in letters. */
+    const all = async (a, name) => {
+      const area = input.area(a.id), info = input.windowInfo(a.id) || {}, list = await a.things().catch(() => []);
+      console.log(`NOTE  ${name}: window ${JSON.stringify([info.x, info.y, info.width, info.height])} at ${info.scale}, ${input.placement(a.id)?.state}, inside ${JSON.stringify(area)}, room ${JSON.stringify(a.room())}, says ${JSON.stringify(a.dots(list))} at ${a.percent(list)} %, sheet ${JSON.stringify(await a.paper().catch((e) => e.message))}`);
+      console.log(`NOTE  ${name} has: ${list.map((r) => `${r.name}:${r.type}${r.front ? '!' : ''}@${[r.x, r.y, r.w, r.h].map(Math.round)}${r.value ? `=${r.value}` : ''}`).join('; ').slice(0, 5000)}`);
+      if (area) for (const line of letters(await look(area))) console.log(`note  ${line}`);
+    };
+    const old = await app1.paper(), was = old && (await look(old)), said = app1.dots(app1.known);
+    await all(app1, 'the open Paint');
+    check('sees that something is drawn on that sheet, and where its edges are', old && old.ink > 0.05 && (!said || old.w > said.w * 0.9), JSON.stringify([old, said]));
+    const asked = calls.length, t = Date.now();
+    let his = null; // the Paint that he takes for the picture
+    const proto = PaintApp.prototype, sheetOf = (r) => JSON.stringify(r && { x: r.x, y: r.y, w: r.w, h: r.h, ink: Number(r.ink?.toFixed(5)), cut: r.cut, doubt: r.doubt }), trace = watched([
+      [studio, 'inPaint'], [studio, 'inside', undefined, (_c, box) => JSON.stringify(box)], [studio, 'paintWith', (r) => { his = r?.app || his; return JSON.stringify(r && { window: String(r.app?.id), ...r, app: undefined }); }],
+      [studio, 'toDraw', (r) => `${r?.width} x ${r?.height}`], [studio.planner, 'plan', (r) => `${r?.steps?.length} steps, ${r?.steps?.reduce((n, s) => n + s.strokes.length, 0)} strokes, ${Math.round((r?.ms || 0) / 1000)} s`, (_i, box, o) => JSON.stringify([box, o.seconds, o.pace, o.tools?.sizes, o.tools?.fill, o.tools?.custom])],
+      [agent, 'open', undefined, (what) => what], [agent, 'bring', undefined, String], [input, 'focusWindow', undefined, String], [input, 'showForeground', undefined, (...a) => a.join(' ')],
+      [proto, 'recognise', undefined, String], [proto, 'paper', function (r) { return `${sheetOf(r)} in ${JSON.stringify(this.known ? this.room() : null)}, says ${JSON.stringify(this.dots(this.known || []))} at ${this.percent(this.known || [])} %`; }],
+      [proto, 'enlarge', function (r) { return `${r} ${JSON.stringify(this.input.area(this.id))}`; }], [proto, 'atFullSize'], [proto, 'fromAfar', sheetOf], [proto, 'spread', function (r) { return `${sheetOf(r)}, scale ${this.scale}`; }, (ratio) => ratio.toFixed(2)],
+      [proto, 'tryOut', function (r) { return `${JSON.stringify(r)}, pace ${this.pace}, grows ${this.grows}, ${JSON.stringify([this.scale, this.sizes, this.cost])}`; }], [proto, 'take', undefined, String], [proto, 'plainBrush'], [proto, 'openSizes', (r) => JSON.stringify(r?.map((s) => [s.name, s.size, s.x, s.y]))],
+      [proto, 'size', undefined, String], [proto, 'write', undefined, (f, v) => `${f?.name} ${v}`], [proto, 'mix', undefined, String], [proto, 'remember', undefined, String], [proto, 'gone'], [proto, 'shows'], [proto, 'key', undefined, (...k) => k.join('+')],
+    ]);
     talk.submit('copy the photo harbour view.jpg from my downloads in Paint quickly');
     // In the middle of it the mouse goes elsewhere, as if somebody had taken it.
     let taken = 0;
-    if (await until(() => studio.brush?.count.lines > 25, 60000)) {
+    if (await until(() => studio.brush?.count.lines > 25 || (!studio.job && Date.now() - t > 5000), 100000) && studio.brush) {
       taken = studio.brush.count.lines;
       input.raw.moveTo(300, 20);
       await sleep(1500);
@@ -92,10 +142,12 @@ module.exports = async ({ app, settings, input, eyes, uia, socket, agent, talk, 
       check('waits while the user has the mouse', brush && brush.count.pauses > 0 && brush.count.lines <= taken + 2, `${taken} lines, then ${brush?.count.lines}, ${brush?.count.pauses} pauses`);
     } else check('begins to draw with its own tools', false, captions.at(-1) || '');
     await settled();
-    Object.assign(PaintApp.prototype, { mix, size });
+    trace.stop();
     const { lastPainted: done } = studio;
     await photo('art-paint-tools');
-    for (const line of marks.slice(0, 60)) console.log(`note  ${line}`);
+    for (const line of trace.lines.filter((l, i, a) => a.length < 160 || !/ (?:size|take|key|write|shows|gone) /.test(l)).slice(0, 160)) console.log(`note  ${line}`);
+    for (const w of input.listWindows().filter(isPaint)) console.log(`NOTE  a Paint at the end: ${JSON.stringify([String(w.id), w.title, w.front, input.placement(w.id)?.state, input.area(w.id)])}`);
+    if (his && String(his.id) !== String(paint)) await all(his, 'his own Paint');
     console.log(`NOTE  Paint with its own tools: ${JSON.stringify(done && { ...done, wish: undefined })}, ${((Date.now() - t) / 1000).toFixed(1)} s in all; ${captions.at(-1) || ''}`);
     check('copies a photo with exact colours, for nothing', done && calls.length === asked && done.lines > taken, `${done?.lines} lines in ${Math.round((done?.ms || 0) / 1000)} s`);
     if (!done) return;
@@ -103,7 +155,8 @@ module.exports = async ({ app, settings, input, eyes, uia, socket, agent, talk, 
     check('and it looks like the photo', off < 40, `${off.toFixed(1)} of 255 away from it`);
     // The first Paint, behind the new one, still has what was on it.
     const others = input.listWindows().filter(isPaint);
-    if (others.length > 1 && was) {
+    check('took a Paint of his own for it, as large as the screen', his && String(his.id) !== String(paint) && others.length > 1 && (input.placement(his.id)?.state ?? 'max') === 'max', `${others.length} windows`);
+    if (was) {
       input.focusWindow(paint);
       await sleep(700);
       check('leaves the drawing that was open alone', distance(await look(old), was) < 2, `${others.length} windows`);
@@ -283,4 +336,4 @@ module.exports = async ({ app, settings, input, eyes, uia, socket, agent, talk, 
   if (process.platform === 'win32') try { execFileSync('taskkill', ['/F', '/IM', 'mspaint.exe'], { stdio: 'ignore' }); } catch {}
   app.exit(results.every(Boolean) && results.length ? 0 : 1);
 };
-module.exports.holes = holes;
+Object.assign(module.exports, { holes, letters, watched });
