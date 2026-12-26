@@ -83,6 +83,11 @@ class Walk {
     return r.type !== LINK && (rank(r) <= 3 || !BROWSER.test(this.input.foregroundExe?.() || ''));
   }
 
+  /** Whether more of the program may be behind it. In a page a button "More" may do anything, so there it has to say that it opens. */
+  keeps(r) {
+    return r.type !== LINK && (r.type === MENU || r.open !== undefined || (rank(r) <= 3 && !BROWSER.test(this.input.foregroundExe?.() || '')));
+  }
+
   /** Under an open branch of a tree the next one of that name is meant. */
   pickOne(hit) {
     const from = this.from;
@@ -145,7 +150,7 @@ class Walk {
     const list = done.length ? things : things.filter((r) => rank(r) <= 2 && !r.away);
     const close = nearby(things.map((r, i) => ({ ...r, id: i + 1, name: bare(r.name) })), names).slice(0, 3).map(name);
     if (!things.length) return missing(dumb && !done.length ? 'this program does not tell what is in its menus; go by the picture, or use its shortcuts' : `nothing came up behind ${where}`, { waited: true });
-    return missing(`there is no "${names[0]}" in ${where}${close.length ? `; closest: ${close.join(', ')}` : ''}. In it: ${contents(list.length ? list : things)}${this.opened.length ? '. It is closed again' : ''}`, { waited: true });
+    return missing(`there is no "${names[0]}" in ${where}${close.length ? `; closest: ${close.join(', ')}` : ''}. In it: ${contents(list.length ? list : things)}${this.opened.some((o) => ![TAB, TREE].includes(o.hit.type) && o.how !== 'open') ? '. It is closed again' : ''}`, { waited: true });
   }
 }
 
@@ -222,7 +227,7 @@ async function once(bob, { on = null, path, turn }, batch) {
       if (hit?.many) throw keep(missing(`${hit.many.length} things there are called "${name(hit.many[0])}"; \`list\` and press the right one by its number`, { waited: true }));
       if (!hit && (await w.uia.realise?.(w.hwnd, names[0]))) ({ hit } = await w.level(names, { more, patience: 400 }));
       if (!hit && !looked) {
-        const lid = match(things.filter((r) => !r.off && rank(r) <= 3 && r.type !== LINK), BEHIND, { more: true, loose: false }), one = lid?.item || lid?.many?.[0];
+        const lid = match(things.filter((r) => !r.off && w.keeps(r)), BEHIND, { more: true, loose: false }), one = lid?.item || lid?.many?.[0];
         if (one && !path.some((p) => p.some((n) => key(n) === key(one.name)))) {
           looked = true; // once: what is not there either is not here at all
           before = w.all;
