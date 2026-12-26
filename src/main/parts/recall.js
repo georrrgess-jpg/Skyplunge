@@ -72,11 +72,7 @@ module.exports = (ctx, more = {}) => {
     journal.load();
     const { jobs } = talk, now = agent.running ? undo().current() : null;
     const waiting = live ? [...(jobs?.queue || []).map((j) => ({ text: j.text, title: j.title, state: 'waiting' })), ...(jobs?.asides || []).filter((j) => !j.own).map((j) => ({ text: j.text, title: j.title, state: 'beside', at: j.at, doing: jobs.standing?.(j) || '' }))] : [];
-    const all = picture({ jobs: journal.jobs, past: ctx.parts.crew?.past || [], now, waiting, unfinished: ctx.parts.long?.unfinished?.() || null });
-    // What runs has more to tell than what was written down of it.
-    const here = all.find((t) => t.state === 'running');
-    if (here) Object.assign(here, picture({ jobs: [{ ...now, far: farOf(agent) }], now }).at(0) && (({ parts, count, listed }) => ({ parts, count, listed }))(picture({ jobs: [{ ...now, id: 'now', far: farOf(agent) }], now: null }).at(0) || here));
-    return all;
+    return picture({ jobs: journal.jobs, past: ctx.parts.crew?.past || [], now, waiting, unfinished: ctx.parts.long?.unfinished?.() || null });
   }
   const open = (days = OPEN_DAYS) => tasks({ live: false }).filter((t) => worth(t) && !t.far?.no && Date.now() - t.touched < days * 864e5);
   const get = (id) => tasks().find((t) => t.ids.includes(id) || t.id === id) || null;
@@ -115,7 +111,8 @@ module.exports = (ctx, more = {}) => {
   /** Where the agent is put: at the first open part, with what he knew then. parts/long.js does the same with `from`. */
   function takeUp(t) {
     const { plan, facts = [], made = [], deeds = [] } = t.far || {};
-    Object.assign(agent, { request: '', facts: [...facts], made: [...made], deeds: [...deeds] });
+    // What was asked then holds what is done already; where he has a goal, `settle` sees to that.
+    Object.assign(agent, { ...(agent.goal ? {} : { request: '' }), facts: [...facts], made: [...made], deeds: [...deeds] });
     if (plan?.list?.length) Object.assign(agent, { steps: { list: plan.list, proof: plan.proof || plan.list.map(() => []), before: plan.before || [], at: plan.at, shown: false }, planned: plan.list.length + (plan.before || []).length > 2 });
   }
   /** What was done the other day is in no line of today, and must not be asked for again before he may say "done". */
@@ -132,13 +129,12 @@ module.exports = (ctx, more = {}) => {
     const it = { ...t, far }, first = far?.plan?.list?.[far.plan.at - 1] || tell.open(t) && t.parts.find((p) => p.state === 'open')?.what || '';
     const line = afresh ? `You begin your job “${cut(t.text, 300)}” once more: ${gone.map((r) => `“${r.name}”`).join(' and ')}, which held what was done of it ${tell.day(t.touched, now)}, is gone` : tell.line(t, 'on', { now, checks });
     shown = { task: t, at: request() };
-    talk.wrong?.reset?.();
     from = t.id;
     talk.jobs.begin(t.text);
     const text = BROKE + t.text, ledger = far?.ledger, resumes = typeof agent.takeUp === 'function';
     if (!resumes) agent.once('begin', () => takeUp(it));
     agent.note(line);
-    agent.send(text, resumes ? { from: { wish: t.text, said: (far?.words || []).map((w) => ({ text: w, how: 'add' })), at: t.touched, facts: far?.facts || [], made: far?.made || [], deeds: far?.deeds || [], plan: far?.plan ? { proof: far.plan.list.map(() => []), before: [], ...far.plan } : null, ledger: ledger || {} } } : {});
+    agent.send(text, resumes ? { from: { wish: t.text, said: (far?.words || []).map((w) => ({ text: w, how: 'add' })), at: t.touched, facts: far?.facts || [], made: far?.made || [], deeds: far?.deeds || [], plan: far?.plan ? { ...far.plan, proof: far.plan.proof || far.plan.list.map(() => []), before: far.plan.before || [] } : null, ledger: ledger || {} } } : {});
     settle(t);
     if (ctx.parts.long?.unfinished?.() && t.kept) ctx.parts.long.drop();
     const far1 = tell.sum(t), said = afresh ? `The file from ${tell.day(t.touched, now).replace(/^on /, '')} is gone, so I begin again.` : `Going on with ${tell.quoted(t)}${far1 ? `: ${far1.toLowerCase()}` : ''}${first && !t.listed ? `. Next: ${first.replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase()).replace(/[.\s]+$/, '')}` : ''}.`;
@@ -364,7 +360,7 @@ module.exports = (ctx, more = {}) => {
   };
   const page = {
     /** What stands at the top of the history: tasks with something open. */
-    left: () => open().slice(0, 12).map((t) => ({ id: t.id, title: t.title, at: t.touched, done: t.count?.done ?? null, of: t.count?.of ?? null, far: tell.sum(t), open: tell.open(t), stop: tell.stop(t) })),
+    left: () => open().slice(0, 6).map((t) => ({ id: t.id, title: t.title, at: t.touched, done: t.count?.done ?? null, of: t.count?.of ?? null, far: tell.sum(t), open: tell.open(t), stop: tell.stop(t) })),
     async goOn(id) {
       const t = open().find((x) => x.id === String(id));
       if (!t) throw new Error('That is no longer open.');

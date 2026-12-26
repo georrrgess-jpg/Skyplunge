@@ -148,6 +148,17 @@ test('stopped halfway yesterday, Bob started again: “carry on with …” does
   assert.equal(b.recall.open().length, 0);
 });
 
+test('where the agent can take up a job itself, it gets all that it kept', async (t) => {
+  const b = await again(t, await yesterday(t)), sent = [];
+  Object.assign(b.agent, { takeUp() {}, send: (text, how) => sent.push([text, how]) });
+  await b.talk.submit('carry on with the laptop comparison');
+  const [[text, { from }]] = sent;
+  assert.match(text, /^Go on with this, which broke off: compare three laptops/);
+  assert.deepEqual([from.wish, from.plan.at, from.plan.list.length, from.plan.proof.length, from.plan.before], [WISH, 3, 4, 4, []]);
+  assert.match(from.facts.join(), /cheapest is the Nova/);
+  assert.ok(from.at < Date.now() - DAY / 2 && from.ledger);
+});
+
 test('what was done is gone: he says so and begins again', async (t) => {
   const b = await again(t, await yesterday(t));
   fs.rmSync(b.at('Documents/Laptops.txt'));

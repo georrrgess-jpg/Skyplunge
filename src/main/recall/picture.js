@@ -77,7 +77,7 @@ function resultsOf(job) {
 
 /** One job of the history as a task. */
 function fromJob(job, running = false) {
-  const ended = !job.cut && (job.outcome === 'done' || !job.outcome), { parts, count, listed } = partsOf(job.far, ended);
+  const ended = !running && !job.cut && (job.outcome === 'done' || !job.outcome), { parts, count, listed } = partsOf(job.far, ended);
   const open = parts.some((p) => p.state === 'open');
   const state = running ? 'running' : job.undone ? 'back' : ended && !(open && listed) ? 'done' : 'open';
   return {
