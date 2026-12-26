@@ -37,10 +37,16 @@ const own = new Set(['bar', 'line', 'area', 'stacked', 'pie', 'donut', 'scatter'
 
 /** "bar What it costs" is a chart, "Parts of the engine" is a title. */
 function heading(s) {
-  const flow = /^flow\s+(\p{Lu}.*)$/u.exec(s); // what stands for no kind of its own is no part of a title either
+  const flow = /^(?:flow|chain)\s+(\p{Lu}.*)$/u.exec(s); // what stands for no kind of its own is no part of a title either
   if (flow) return { kind: null, title: flow[1] };
   const m = /^([a-z]+)\s+(\S.*)$/.exec(s), kind = m && KIND.get(m[1]);
   return kind && own.has(kind) && !/^(?:of|for|in|by|and|to|the|a|an|is|are)\b/.test(m[2]) ? { kind, title: m[2] } : { kind: null, title: s };
+}
+
+/** "Tea or coffee" with "Tea: ..." and "Coffee: ..." below it: each has what is its own, there is no table of both. */
+function faced(s) {
+  const names = s.lines.map((l) => /^\s*([^:|]{2,30}):\s*\S/.exec(l)?.[1].trim().toLowerCase());
+  return names.length > 1 && names.length < 5 && names.every((n) => n && ` ${s.title.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ')} `.includes(` ${n} `));
 }
 
 class Story {
@@ -156,7 +162,7 @@ class Story {
     const mark = scene.items.length;
     let done = false;
     try {
-      done = (['cycle', 'steps', 'layers'].includes(s.kind) && told(scene, s, [options.topic, s.title])) || SCENES[s.kind]?.(scene, s.lines, options);
+      done = (['cycle', 'steps', 'layers'].includes(s.kind) && told(scene, s, [options.topic, s.title])) || (s.kind === 'table' && faced(s) ? SCENES.cards : SCENES[s.kind])?.(scene, s.lines, options);
     } catch (e) {
       if (!NEW.has(s.kind)) throw e;
       options.problems?.push(e.message);
@@ -169,7 +175,7 @@ class Story {
       if (s.lines.length) return;
       throw new Error('');
     }
-    const made = bare(s.kind, scene.theme, s.lines, { ...options, stage: true }), sheeted = scene.theme.world !== 'neutral' && s.kind !== 'parts', pad = sheeted ? 20 : 0, room = { w: W - EDGE * 2 - pad * 2, h: H - TOP - LOW + 8 - pad * 2 }, k = Math.min(1.9, room.w / made.w, room.h / made.h);
+    const made = bare(s.kind, scene.theme, s.lines, { ...options, stage: true, ...(/^(?:tree|mind)$/.test(s.kind) && { title: s.title || this.title }) }), sheeted = scene.theme.world !== 'neutral' && s.kind !== 'parts', pad = sheeted ? 20 : 0, room = { w: W - EDGE * 2 - pad * 2, h: H - TOP - LOW + 8 - pad * 2 }, k = Math.min(1.9, room.w / made.w, room.h / made.h);
     const dx = (W - made.w * k) / 2, dy = TOP + pad + (room.h - made.h * k) / 2;
     if (sheeted) {
       const t = scene.theme, w = Math.max(W - EDGE * 2, made.w * k + pad * 2 + 16), h = made.h * k + pad * 2;

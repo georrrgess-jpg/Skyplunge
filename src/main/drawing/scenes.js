@@ -151,15 +151,15 @@ function cycle(scene, lines, { seed, topic = '', of = '' }) {
   return true;
 }
 
-/** One or two figures that everything turns on, as large as they deserve, with what they are about. */
+/** One to four figures that everything turns on, as large as they deserve, with what they are about. */
 function kpi(scene, lines, { of = '' }) {
   const all = body(lines).rows.map((r) => readFigure(r.text)), t = scene.theme, n = all.length;
-  if (!n || n > 2 || all.some((f) => !f?.value || f.trend.length > 1)) return false;
+  if (!n || n > 4 || all.some((f) => !f?.value || f.trend.length > 1)) return false;
   dress(scene, all, of);
   const w = (wide - 30 * (n - 1)) / n, h = Math.min(high, n > 1 ? 360 : 330), y = TOP + (high - h) / 2;
   all.forEach((f, i) => {
     const across = n > 1 ? 0 : 330, split = n > 1 ? 150 : 0, left = across ? across + 40 : w / 2, a = across ? 'start' : 'middle', max = w - across - (across ? 80 : 50), size = Math.min(across ? 112 : 78, (max / widthOf(f.value, 100, 720)) * 100);
-    const label = wrap(f.label, { max, size: across ? 25 : 21, weight: 680, lines: 2 }), sub = [f.delta, f.sub].filter(Boolean).join(', '), more = sub ? wrap(sub, { max, size: 16.5, weight: 520, lines: 2 }) : null, tall = size + label.h + (more ? more.h + 6 : 0), top = split + (h - split - tall) / 2;
+    const label = wrap(f.label, { max, size: across ? 25 : n > 2 ? 18.5 : 21, weight: 680, lines: 3 }), sub = [f.delta, f.sub].filter(Boolean).join(', '), more = sub ? wrap(sub, { max, size: 16.5, weight: 520, lines: 2 }) : null, tall = size + label.h + (more ? more.h + 6 : 0), top = split + (h - split - tall) / 2;
     scene.item(`k:${f.label}`, { x: L + i * (w + 30), y, enter: 'pop' }, [...plate(scene, 0, 0, w, h, f.hue, { across, split }), drawPic(scene, f.pic, across ? across / 2 : w / 2, across ? h / 2 : split / 2, across ? 240 : 128, { hue: t.colour(f.hue) }), text(f.value, left, top + size * 0.46, size, { a, b: 720, fill: t.mix(t.word(f.hue), t.ink, 0.2) }), ...words(label, left, top + size + label.h / 2, { a, fill: t.ink }), ...(more ? words(more, left, top + size + label.h + 6 + more.h / 2, { a, fill: t.soft }) : [])]);
   });
   return true;
