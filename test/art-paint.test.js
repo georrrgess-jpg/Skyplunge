@@ -239,3 +239,62 @@ test('typing in his bar does not leave him waiting: he takes Paint to the front 
   assert.ok(r.ok && !/unfinished/.test(r.note), r.note);
   assert.ok(distance(b.paint.picture, scene()) < 15);
 });
+
+test('on somebody’s own drawing he never clears the sheet, not even when his lines land beside their place', async (t) => {
+  const b = await ready(t, { dirty: true, offset: [9, 6] });
+  b.agent.askApproval = async () => ({ yes: true });
+  const r = await b.draw({ here: true });
+  assert.ok(r.ok, r.text);
+  assert.ok(b.paint.seen.lines > 20);
+  assert.ok(!b.paint.seen.keys.some((k) => /^(?:delete|ctrl\+a|ctrl\+e|ctrl\+n)$/.test(k)), b.paint.seen.keys.join(' '));
+  assert.equal(b.paint.sheet.w, 700, 'nor is it made larger or smaller');
+  assert.equal(b.paint.seen.fills, 0);
+});
+
+test('stop means stop', async (t) => {
+  const b = await ready(t, {});
+  b.paint.after = async (n) => { if (n === 30) b.studio.job.stop.abort(); };
+  const r = await b.draw();
+  assert.equal(r.ok, false);
+  assert.ok(b.paint.seen.lines <= 31, `${b.paint.seen.lines}`);
+  assert.equal(b.studio.brush, null);
+});
+
+test('closed in the middle of it: he says so and does not go on elsewhere', async (t) => {
+  const b = await ready(t, {});
+  b.paint.after = async (n) => { if (n === 30) b.paint.shown = false; };
+  const r = await b.draw();
+  assert.match(r.text, /closed/);
+  assert.ok(b.paint.seen.lines <= 31);
+});
+
+test('the picture on the left is looked for on the left, and never in a private window', async () => {
+  const { Sources } = require('../src/main/art/sources');
+  const make = (beside) => { const s = new Sources({ copied: async () => null, front: () => ({ id: 9, title: 'Untitled - Paint', exe: 'mspaint' }), chosen: async () => [], files: { find: async () => [] }, look: async (w) => ({ src: 'x', area: { x: 0, y: 0, w: 1, h: 1 }, pointer: { x: 0, y: 0 }, id: w.id }), region: async (shot) => ((s.cut = shot), 'picture'), beside: async (side) => ((s.side = side), beside) }); return s; };
+  const wide = make({ id: 3, title: 'Shop', exe: 'chrome', half: 'left' });
+  assert.equal((await wide.find({ kind: 'front', side: 'left', clear: true, paint: true })).image, 'picture');
+  assert.equal(wide.side, 'left');
+  assert.deepEqual([wide.cut.id, wide.cut.area.w, wide.cut.pointer], [3, 0.5, null]);
+  const under = make({ id: 4, title: 'Beach', exe: 'chrome' });
+  await under.find({ kind: 'front', paint: true });
+  assert.equal(under.cut.id, 4, 'Paint in front is not the picture');
+  assert.match((await make({ id: 5, title: 'New tab - InPrivate', exe: 'msedge' }).find({ kind: 'front', side: 'left' })).text, /private/);
+  assert.equal((await make(null).find({ kind: 'front', paint: true })).none, true);
+});
+
+test('what is said to his hand gets there, whether he was asked directly or draws as part of a task', async (t) => {
+  for (const [by, words] of [['himself', 'copy this photo in Paint'], ['a task', 'please do that cat thing now in the painting program for my nephew']]) {
+    const b = await ready(t, {});
+    if (by === 'a task') b.script.push({ text: 'canvas a cat, keep it free\ndone Drawn.\n' });
+    b.paint.after = async (n) => {
+      if (n === 25) b.talk.submit('how long will it take?');
+      if (n === 45) b.talk.submit('that’s enough');
+      if (n >= 25) await new Promise((r) => setTimeout(r, 6));
+    };
+    const before = b.requests.length;
+    await b.ask(words);
+    assert.ok([...b.captions, ...b.spoken].some((x) => /^About .* left\.$/.test(x)), `${by}: ${b.captions.join(' | ')}`);
+    assert.ok(b.paint.seen.lines < 80, `${by}: he left it at that after ${b.paint.seen.lines}`);
+    assert.ok(b.requests.length - before <= 2, `${by}: not a matter for the model`);
+  }
+});
