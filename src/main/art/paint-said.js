@@ -1,0 +1,70 @@
+'use strict';
+// Which sentences are for the hand in Paint: "draw a cat in Paint", "open Paint and copy this photo", "draw a boat with
+// my mouse", and while Paint is in front also a plain "draw a cat". And what is said to him while he draws there.
+const { core, newPicture } = require('./wish');
+const { fromReference } = require('./reference');
+const { steering } = require('../pen/steer');
+
+const PAINT = '(?:the )?(?:ms |microsoft )?paint(?: (?:app|program))?';
+const FIRST = [
+  new RegExp(`^(?:open|start|launch|go (?:to|into)|bring up|use)(?: up)? ${PAINT}(?:,? and(?: then)?|,? then|,? to|,)\\s+(?=\\w)`, 'i'),
+  new RegExp(`^(?:in|with|using|on) ${PAINT},?\\s+(?=\\w)`, 'i'),
+];
+const WITHIN = new RegExp(`^((?:can you |please )?(?:draw|sketch|paint|doodle|copy|replicate|recreate|redraw|trace)(?: me)?) (?:in|into|on|with|using) ${PAINT},? (.+)$`, 'i');
+const LAST = new RegExp(`,? (?:in|into|on|onto|with|using|inside) ${PAINT}$`, 'i');
+const MOUSE = /,? (?:with|using|by) (?:my|the|your) (?:own )?mouse$/i;
+const HERE = /,? (?:on|onto|in|into) (?:this|the open|the current|my current|the same) (?:canvas|picture|drawing|paint(?: window)?)$/i;
+const FAST = /,? (?:quickly|real(?:ly)? quick(?:ly)?|(?:as )?fast(?: as you can)?|in a (?:few seconds|minute|hurry)|simply|roughly)$/i;
+const BEST = /,? (?:(?:and )?take your time|as (?:well|good|detailed|realistic(?:ally)?|closely|exactly|accurately|precisely|faithfully) as (?:you can|possible)|(?:in|with) (?:(?:great|full|high|fine|extreme|a lot of|lots of|as much) )?details?(?: as (?:you can|possible))?|in high quality|(?:very |really )?(?:detailed|realistic(?:ally)?|properly|carefully|accurately|precisely))$/i;
+const ELSEWHERE = /\b(?:board|whiteboard|screen|desktop|image model|open ?ai|widget|for free by)\b/i;
+const LONG = 420, SHORT = 60;
+
+/**
+ * @param front Paint is in front @param given they have given him a picture a moment ago
+ * @returns null, or { wish } or { ref: from reference.js }, each with { seconds?, here?, best? }
+ */
+function forPaint(text, { front = false, given = false } = {}) {
+  let t = core(text), named = false, m;
+  if (!t || t.length > 400 || /\?$/.test(String(text).trim()) && !/\b(?:can|could|would|will) you\b/i.test(text)) return null;
+  const how = {};
+  for (const re of FIRST) if (re.test(t)) (t = t.replace(re, '')), (named = true);
+  if ((m = WITHIN.exec(t))) (t = `${m[1]} ${m[2]}`), (named = true);
+  for (let was = ''; was !== t; ) {
+    was = t;
+    if (LAST.test(t)) (t = t.replace(LAST, '')), (named = true);
+    if (MOUSE.test(t)) (t = t.replace(MOUSE, '')), (named = true);
+    if (HERE.test(t) && (front || /paint|canvas/i.test(HERE.exec(t)[0]))) (t = t.replace(HERE, '')), (how.here = named = true);
+    if (FAST.test(t)) (t = t.replace(FAST, '')), (how.seconds = SHORT);
+    if (BEST.test(t)) (t = t.replace(BEST, '')), Object.assign(how, { seconds: LONG, best: true });
+  }
+  if (!named && (!front || ELSEWHERE.test(t))) return null;
+  t = t.replace(/^and (?:then )?/i, '').trim();
+  // "Copy this" by itself is the clipboard's, unless it can only be a picture that he holds, or Paint was named.
+  if (/^(?:copy|draw|redraw|sketch|paint|replicate|recreate|reproduce|trace) (?:this|that|it|this one)$/i.test(t)) {
+    if (!named && !(given || !/^copy/i.test(t))) return null;
+    return { ref: { way: 'hand', source: { kind: 'pointed' }, medium: 'paint', paint: true, clear: true }, ...how };
+  }
+  const ref = fromReference(named ? `${t} in paint` : t);
+  if (ref?.way === 'hand') return { ref: { ...ref, paint: true }, ...how };
+  if (ref) return null;
+  const wish = newPicture(t);
+  return wish && !wish.screen ? { wish: wish.wish, ...how } : null;
+}
+
+const WAYS = [
+  ['enough', /^(?:(?:that(?:'s| is)|it(?:'s| is)) (?:enough|good enough|fine(?: (?:like that|as it is))?|good like that)|good enough|enough|leave it (?:at that|like that|there)|finish (?:it )?(?:up )?(?:now|there)|you can stop (?:there|drawing))$/],
+  ['detail', /^(?:(?:a (?:bit|lot|little) )?(?:more|finer) details?|(?:put|add|draw)(?: in)? (?:a (?:bit|lot|little) )?more details?|(?:make it |a (?:bit|lot) )?more (?:detailed|accurate|precise))$/],
+  ['left', /^(?:how (?:long|much longer)(?: (?:is|will|does|do)(?: (?:it|this|you))?(?: still)?(?: (?:take|need|be))?| (?:left|to go))?|are you (?:nearly|almost) (?:done|finished|there)|how far are you|when (?:will|are) you (?:be )?(?:done|finished|ready))$/],
+  ['wait', /^(?:(?:wait|stop|pause|hold on)(?: drawing| the drawing| with the (?:mouse|drawing))?(?: for)? a (?:second|sec|moment|minute|bit)|pause (?:the )?drawing|(?:give|let) me (?:have )?(?:the|my) mouse(?: (?:back|for a (?:second|moment|minute)))?|i need (?:the|my) mouse(?: (?:back|for a (?:second|moment|minute)))?)$/],
+  ['on', /^(?:(?:go on|carry on|continue|keep on|resume)(?: with)?(?: the)? drawing|(?:you can )?(?:have|take) (?:the|my) mouse(?: (?:again|back))?|i'm done(?: with (?:the|my) mouse)?|draw on)$/],
+  ['faster', /^(?:draw )?(?:a (?:bit|lot|little) )?(?:faster|quicker)$/], ['slower', /^(?:draw )?(?:a (?:bit|lot|little) )?(?:slower|more (?:slowly|carefully))$/],
+];
+/** @returns 'wait', 'on', 'faster', 'slower', 'enough', 'detail', 'left', or '' */
+function whileDrawing(text) {
+  const t = core(text).toLowerCase().replace(/[’‘]/g, "'").replace(/[,.!?]+/g, '').replace(/^(?:(?:hey|ok|okay|bob|please|now|and) )+/, '').trim(), own = WAYS.find(([, re]) => re.test(t))?.[0];
+  if (own) return own;
+  const how = steering(text);
+  return how === 'rest' ? '' : how;
+}
+
+module.exports = { forPaint, whileDrawing, LONG, SHORT };

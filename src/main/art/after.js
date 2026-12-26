@@ -34,7 +34,7 @@ function svgOf({ width, height, paper, strokes }, most = FINISHED) {
 const methods = {
   /** @param a from reference.js */
   async after(a, { signal, bill, onBegin = () => {} } = {}) {
-    const source = a.source && (await this.sources.find(a.source));
+    const source = a.source && (await this.sources.find(a.paint ? { ...a.source, paint: true } : a.source));
     const style = a.style && (a.style === a.source ? source : await this.sources.find(a.style));
     const missing = [source, style].find((r) => r?.none);
     if (missing) return this.without(a, missing);
@@ -42,7 +42,7 @@ const methods = {
       this.sources.keep(source);
       return { ok: true, text: `Got it: ${source.name}. What shall I draw from it?`, note: `They gave you a reference picture (${source.name}). "picture WISH +copied" works from it.` };
     }
-    if (a.paint) return this.forPaint(source, a);
+    if (a.paint) return this.forPaint(source, a, { signal, bill, onBegin });
     if (a.way === 'hand') return this.byStrokes(source, { medium: a.medium, detail: a.detail || 1, bold: 1, colour: a.colour !== false }, { signal, bill, onBegin });
     return this.fromPictures(a, { source, style }, { signal, bill, onBegin });
   },
@@ -136,8 +136,14 @@ const methods = {
     return null;
   },
 
-  /** With their mouse: where the canvas is, the model has to find out. The picture itself stays here. */
-  forPaint(ref, how = {}) {
+  /** With their mouse in Paint. The picture itself stays here. */
+  forPaint(ref, how = {}, o = {}) {
+    if (!this.planner) return this.handOver(ref, how);
+    return this.inPaint(this.sheet(ref.name, how.medium || 'paint', { width: 4, height: 3 }), { ref: { ...ref, how }, style: NAMES[how.medium] ? how.medium : null, seconds: how.seconds || (how.detail > 1.3 ? 420 : how.detail < 0.8 ? 70 : 0), here: how.here, best: how.best, vet: !o.signal, ...o });
+  },
+
+  /** Where he can't work Paint by himself, the model has to find out where the canvas is. */
+  handOver(ref, how = ref.how || {}) {
     this.handed = { ...ref, how, at: Date.now() };
     return { ok: false, ask: true, text: '', note: `They want ${ref.name} drawn in Paint. You hold that picture ready and need not see it. Bring Paint to the front with an empty canvas (open it if needed), choose a brush of about 5 px, then: canvas X1 Y1 X2 Y2 ${plain(ref.name)} +copied` };
   },
@@ -157,7 +163,7 @@ const methods = {
   /** @param a from aboutReplica() */
   redo(a, { signal, bill, onBegin = () => {} } = {}) {
     const { ref, how } = this.version, limit = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
-    if (a.kind === 'paint') return Promise.resolve(this.forPaint(ref, how));
+    if (a.kind === 'paint') return Promise.resolve(this.forPaint(ref, how, { signal, bill, onBegin }));
     if (a.kind === 'original') return this.beside(ref.image, 'The original');
     if (a.kind === 'compare') return this.beside(null, 'Side by side');
     const next = { ...how, ...(a.medium ? { medium: a.medium, bold: 1 } : {}), ...(a.more ? { detail: limit(how.detail * a.more, 0.3, 2.5) } : {}), ...(a.broad ? { bold: limit(how.bold * a.broad, 0.5, 3) } : {}), ...('colour' in a ? { colour: a.colour } : {}), ...(a.seed ? { seed: a.seed } : {}) };

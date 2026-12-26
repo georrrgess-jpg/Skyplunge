@@ -234,19 +234,30 @@ class Input extends EventEmitter {
     }
   }
 
-  /** Draws one line through all the points with the button held, for paint programs and signatures. */
-  async stroke(points, signal) {
-    return this.share ? this.share.during(() => this.strokeNow(points, signal), signal) : this.strokeNow(points, signal);
+  /**
+   * Draws one line through all the points with the button held, for paint programs and signatures.
+   * @param pace how it is done where hundreds of lines follow each other: { step dots at a time, wait ms after each, down and up ms at the ends, hop: so near the next one begins without a glide }
+   */
+  async stroke(points, signal, pace) {
+    return this.share ? this.share.during(() => this.strokeNow(points, signal, pace), signal) : this.strokeNow(points, signal, pace);
   }
-  async strokeNow(points, signal) {
-    await this.glide(points[0].x, points[0].y, signal);
+  async strokeNow(points, signal, { step = 14, wait = 3, down = 40, up = 30, hop = 0 } = {}) {
+    const from = backend.cursor(), first = points[0];
+    if (hop && this.expected && Math.hypot(from.x - this.expected.x, from.y - this.expected.y) <= TAKEOVER_PX && Math.hypot(from.x - first.x, from.y - first.y) <= hop) {
+      if (signal?.aborted) throw new Aborted();
+      this.bobMovedLast = true;
+      backend.moveTo(first.x, first.y);
+      this.expected = { x: first.x, y: first.y };
+      this.mark();
+      await sleep(4);
+    } else await this.glide(first.x, first.y, signal);
     backend.button('left', true);
     try {
-      await sleep(40);
+      await sleep(down);
       this.gliding = true; // this loop watches for the user itself
       for (let i = 1; i < points.length; i++) {
         const a = points[i - 1], b = points[i];
-        const steps = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 14));
+        const steps = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / step));
         for (let k = 1; k <= steps; k++) {
           if (signal?.aborted) throw new Aborted();
           const at = backend.cursor();
@@ -258,10 +269,10 @@ class Input extends EventEmitter {
           backend.moveTo(p.x, p.y);
           this.expected = p;
           this.mark();
-          await sleep(3);
+          await sleep(wait);
         }
       }
-      await sleep(30);
+      await sleep(up);
     } finally {
       this.gliding = false;
       backend.button('left', false);

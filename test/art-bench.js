@@ -43,6 +43,7 @@ async function bench(t, { key = true, budget = 1, delay = 15, approval = 'risky'
   const studio = new Studio({ board, maker, easel, trace: async (i, o) => (b.traced = o, o?.after ? replicate(i, { ...o, size: 80 }) : trace(i, o)), agent: r.agent, talk: r.talk, screenSize: () => [1920, 1080], grab: async () => ({ w: 1000, h: 500, bounds: { x: 0, y: 0, width: 1000, height: 500 }, dataUrl: 'data:', look: new Uint8Array(384 * 216) }), wide: async () => ({ src: 'data:', bounds: { x: 0, y: 0, width: 1000, height: 500 } }), desktop: wall, copied: async () => b.clipboard || null, sources, budget: () => budget });
   r.agent.studio = studio;
   r.talk.use(studio.skill());
+  r.talk.use(studio.whileDrawing());
   const settled = async () => { for (let i = 0; i < 600 && (studio.job || r.agent.running); i++) await sleep(5); await sleep(10); };
   const asked = async (n) => { for (let i = 0; i < 300 && r.questions.length < n; i++) await sleep(5); assert.equal(r.questions.length, n, 'questions asked'); };
   const ask = async (text) => { await r.talk.submit(text); await settled(); };

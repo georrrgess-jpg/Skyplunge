@@ -21,6 +21,11 @@ const NOTE = "(?: (?:in front(?: of me)?|here|there|under (?:my|the) (?:mouse|cu
 function sourceOf(said) {
   const raw = said.trim().replace(/^["“]|["”]$/g, ''), t = raw.toLowerCase();
   let m;
+  // "The picture on the left": of what lies side by side on the screen.
+  if ((m = /^(.+?) (?:(?:that(?:'s| is) )?(?:on|to|at) )(?:the |my )?(left|right)(?:[- ]hand)?(?: side| half)?(?: of (?:my |the |this )?(?:screen|page|window|monitor))?$/.exec(t))) {
+    const what = /^(?:the|this|that) (?:one|thing)$/.test(m[1]) ? { kind: 'pointed' } : sourceOf(m[1]);
+    return what && ['pointed', 'front'].includes(what.kind) ? { kind: 'front', side: m[2], clear: true } : null;
+  }
   if (/^(?:this|this one)$/.test(t)) return { kind: 'pointed', bare: true };
   if ((m = new RegExp(`^(?:the |my |this )?(?:${KIND} |file )?(?:called |named )?["“']?([^"”'/\\\\]{1,80}\\.(?:png|jpe?g|gif|webp|bmp|heic|avif|svg))["”']?${IN}$`).exec(t))) return { kind: 'file', name: raw.slice(t.indexOf(m[1]), t.indexOf(m[1]) + m[1].length), folder: m[2] || '', clear: true };
   if ((m = new RegExp(`^(?:the |my )?(?:very )?(?:last|latest|newest|most recent) (${KIND}|download)(?: i (?:took|made|saved|downloaded))?${IN}$`).exec(t))) return { kind: 'latest', name: /screen/.test(m[1]) ? 'screenshot' : '', folder: m[2] || (m[1] === 'download' || /downloaded/.test(t) ? 'downloads' : ''), clear: true };

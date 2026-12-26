@@ -37,7 +37,7 @@ module.exports = {
   when: /\b(?:draw|paint|sketch|doodle|illustrat\w*|pictures?|images?|photos?|drawings?|paintings?|logos?|posters?|icons?|stickers?|wallpapers?|artwork|art|cartoons?|comics?|colou?ring|visuals?|visuali[sz]\w*|portraits?|scenes?|patterns?|cards?|banners?|cover|repaint)\b/i,
   brief: `
 picture WISH           any picture (drawing, photo, logo, poster) on the board, from all they said: picture a fox in the snow, watercolour. +screen lays it on their screen, +copied starts from the one they copied (+free: by hand)
-canvas X1 Y1 X2 Y2 WISH  draws it by mouse on the empty canvas there, as in Paint
+canvas WISH  draws it by mouse in Paint; elsewhere canvas X1 Y1 X2 Y2 WISH
 repaint CHANGE         changes the last picture: repaint make the sky darker`,
   ops: {
     picture: {
@@ -63,13 +63,22 @@ repaint CHANGE         changes the last picture: repaint make the sky darker`,
     canvas: {
       hands: true,
       parse: (rest) => {
+        if (!/^-?[\d.]+[ ,]+-?[\d.]+[ ,]/.test(rest.trim())) return wish(rest);
         const [, x, y, x2, y2, what] = /^(-?[\d.]+)[ ,]+(-?[\d.]+)[ ,]+(-?[\d.]+)[ ,]+(-?[\d.]+)\s+(.+)$/s.exec(rest.trim()) || [], n = [x, y, x2, y2].map(Number);
         if (!what || n.some((v) => !Number.isFinite(v)) || n[2] <= n[0] || n[3] <= n[1]) throw new Error('canvas needs the corners of the canvas and a wish: canvas X1 Y1 X2 Y2 a cat');
         return { ...wish(what), points: [{ x: n[0], y: n[1] }, { x: n[2], y: n[3] }] };
       },
       describe: (cmd) => `Drawing ${short(cmd.wish)} with your mouse`,
       run: async (agent, cmd, { batch, signal, at }) => {
-        const s = studio(agent), [a, b] = cmd.points.map((p) => at(p.x, p.y)), ref = cmd.copied ? await s.held() : null;
+        const s = studio(agent);
+        if (!cmd.points) {
+          const ref = cmd.copied ? await s.held() : null;
+          if (cmd.copied && !ref) throw new Error('there is no picture on the clipboard');
+          if (!s.planner) throw new Error('canvas needs the corners of the canvas as well: canvas X1 Y1 X2 Y2 a cat');
+          s.asked = cmd.wish;
+          return report(await s.create(`${cmd.wish}${cmd.free ? ', keep it free' : ''}`, { signal, ref, paint: true }), batch);
+        }
+        const [a, b] = cmd.points.map((p) => at(p.x, p.y)), ref = cmd.copied ? await s.held() : null;
         if (cmd.copied && !ref) throw new Error('there is no picture on the clipboard');
         s.asked = cmd.wish;
         // A canvas pointed out wrongly: say where the window is, in the numbers of the screenshot that the model knows.
