@@ -466,6 +466,8 @@ module.exports = (ctx) => {
         care: ['close', 'tour', 'skip'].includes(found.act) ? 'soon' : 'now',
         run: async () => {
           if (found.act === 'save') return { answer: await save().then(() => 'Saved to your pictures.', () => 'I could not save it.') };
+          const placing = ctx.parts?.placing;
+          if (found.act === 'size' && found.value && placing?.grow) return { answer: await placing.grow('holo', found.value) };
           const answer = act(found);
           return answer === null ? null : { answer };
         },

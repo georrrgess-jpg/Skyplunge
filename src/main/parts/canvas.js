@@ -363,9 +363,10 @@ module.exports = (ctx) => {
     }
   }
 
-  /** @param how 'bigger', 'smaller', 'fit', 'in', 'out', 'left', 'right', 'center' */
+  /** @param how 'bigger', 'smaller', 'fit', 'in', 'out', 'left', 'right', 'center'  @returns whether it is there, or what stood in the way of a size, later */
   function view(how) {
     if (!item) return false;
+    if (STEPS[how]?.size && ctx.parts?.placing?.grow) return ctx.parts.placing.grow('board', STEPS[how].size > 0 ? 1.25 : 0.8);
     tell('canvas:view', { how });
     if (STEPS[how]) ctx.parts?.placing?.about('board', STEPS[how]);
     return true;

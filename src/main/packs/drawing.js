@@ -136,7 +136,10 @@ parts: | Stem: 50%, 70%, drinks
         else if (/^save/.test(cmd.act)) batch.notes.push(`Saved to ${await board.save(null, cmd.act.slice(4) || 'png')}.`);
         else if (cmd.act === 'close') board.close();
         else if (cmd.act === 'dark' || cmd.act === 'light') board.look(cmd.act === 'dark');
-        else board.view(cmd.act);
+        else {
+          const said = await board.view(cmd.act);
+          if (typeof said === 'string' && said) batch.notes.push(said); // it was as large or as small as it goes
+        }
       },
     },
   },

@@ -186,3 +186,12 @@ test('the size that the page has answered is the one that counts, not the one fr
   k.seated({ n: sent[0][1].n, from: 1000, rect: { x: 10, y: 20, w: 300, h: 200 }, at: { w: 0.2 } });
   assert.deepEqual(await later, { x: 10, y: 20, width: 300, height: 200, from: 1000 });
 });
+
+test('"smaller" is silent as long as it does something, and he says so when it does not any more', async (t) => {
+  const { b, box } = await desk(t, { up: ['holo'] }), smaller = () => b.parts.placing.grow('holo', 0.8), was = box('holo').width;
+  assert.equal(await smaller(), '');
+  assert.ok(Math.abs(box('holo').width / was - 0.8) < 0.02);
+  for (let i = 0; i < 9; i++) await smaller();
+  assert.equal(await smaller(), 'It can’t get any smaller.');
+  assert.equal(box('holo').width, 380);
+});
