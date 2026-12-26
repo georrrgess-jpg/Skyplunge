@@ -68,7 +68,15 @@ test('a flat picture keeps its very colours', () => {
   const r = plan(badge()), seen = painted(r.steps), used = new Set(r.steps.map((s) => s.rgb.join()));
   assert.ok(used.size <= 4, [...used].join(' | '));
   for (const c of FLAT.slice(0, 2)) assert.ok(r.steps.some((s) => s.rgb.every((v, i) => Math.abs(v - c[i]) <= 3)), `${c} in ${[...used].join(' | ')}`);
-  assert.ok(score(badge(), cut(seen, r.frame)) > 92);
+  // Every dot has the colour that the picture has there or one dot of the screen beside it.
+  const image = badge(), out = cut(seen, r.frame), k = image.width / out.width;
+  let wrong = 0;
+  for (let y = 2; y < out.height - 2; y++) for (let x = 2; x < out.width - 2; x++) {
+    const v = out.data[(y * out.width + x) * 4], like = (u, w) => Math.abs(image.data[(Math.floor((y + w + 0.5) * k) * image.width + Math.floor((x + u + 0.5) * k)) * 4] - v) <= 3;
+    if (!like(0, 0) && ![-1, 0, 1].some((u) => [-1, 0, 1].some((w) => like(u, w)))) wrong++;
+  }
+  assert.ok(wrong < 40, `${wrong} of ${out.width * out.height}`);
+  assert.ok(r.steps.flatMap((s) => s.strokes).length < 12, 'a few sure lines, no dabbing');
 });
 
 test('it keeps to the time it is given, and more time makes a better picture', () => {

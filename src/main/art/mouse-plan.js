@@ -290,7 +290,7 @@ class Painter {
     s.deep = deep;
     if (deep >= in_ + 0.1) {
       for (const l of loops(d, W, H, in_)) {
-        const p = this.global(s, ring(l, 0.6));
+        const p = this.global(s, ring(l, this.flat ? 0.3 : 0.6));
         if (l.length < 40) { // a small thing on its own has to be worth it like any other
           const points = this.real(p);
           this.canvas.under(this.back(points), r * 2);
@@ -305,7 +305,7 @@ class Painter {
     n = 0;
     for (let i = 0; i < rest.length; i++) if (s.own[i] && px[at(i)] !== a.c && d[i] <= in_) (rest[i] = 1), n++;
     // The steps of a slanting border are left as they are: dabbing at single dots is no painting.
-    if (this.flat && n > 5) for (const l of parts(rest, W)) if (l.length < 40 * q && l.filter((i) => [i - 1, i + 1, i - W, i + W].some((j) => s.own[j] && !rest[j])).length > l.length * 0.5) for (const i of l) (rest[i] = 0), n--;
+    if (this.flat && n > 5) for (const l of parts(rest, W)) if (l.length < 40 * q && l.filter((i) => [i - 1, i + 1, i - W, i + W].some((j) => s.own[j] && !rest[j])).length > l.length * 0.8) for (const i of l) (rest[i] = 0), n--;
     if (n > 5) this.along(s, rest, depths(rest, W, H), batch, this.flat ? this.sizes : this.few, 2);
   }
   /** What of an area has no paint yet, of its own mask. */
@@ -417,19 +417,19 @@ class Painter {
 
   /** What no broad brush got to: tips, corners, the gaps between. Only where it can be seen. */
   leftovers({ id, all }, worth = this.worth) {
-    const { w, h, q } = this.frame, { canvas, pace } = this, { px } = canvas, want = new Int32Array(w * h).fill(-1), found = new Map();
+    const { w, h, q } = this.frame, { canvas, pace } = this, { px } = canvas, want = new Int32Array(w * h).fill(-1), found = new Map(), is = (i, c) => px[i] === c || (px[i] < 0 && this.set[c][0] > 0.985); // bare paper is white too
     for (let i = 0; i < want.length; i++) { const c = all[id[i]].c; if (px[i] !== c && this.offAt(i, px[i]) > this.offAt(i, c) + 0.002) want[i] = c; }
     const p = pieces(want, w, h), box = p.colour.map((c) => ({ c, n: 0, gain: 0, x0: w, y0: h, x1: 0, y1: 0, by: 0 }));
     for (let i = 0; i < want.length; i++) if (want[i] >= 0) {
       const b = box[p.id[i]], x = i % w, y = (i / w) | 0;
       b.n++;
       b.gain += this.offAt(i, px[i]) - this.offAt(i, want[i]);
-      if ((x && px[i - 1] === b.c) || (x < w - 1 && px[i + 1] === b.c) || (y && px[i - w] === b.c) || (y < h - 1 && px[i + w] === b.c)) b.by++;
+      if ((x && is(i - 1, b.c)) || (x < w - 1 && is(i + 1, b.c)) || (y && is(i - w, b.c)) || (y < h - 1 && is(i + w, b.c))) b.by++;
       if (x < b.x0) b.x0 = x; if (x > b.x1) b.x1 = x; if (y < b.y0) b.y0 = y; if (y > b.y1) b.y1 = y;
     }
     box.forEach((b, k) => {
       if (b.c < 0 || b.gain < worth * pace.lift) return;
-      if (this.flat && b.by > b.n * 0.5 && b.n < 40 * q) return; // the steps of a slanting border, not a thing of its own
+      if (this.flat && b.by > b.n * 0.8 && b.n < 40 * q) return; // the steps of a slanting border, not a thing of its own
       const x0 = b.x0 - 2, y0 = b.y0 - 2, W = b.x1 - b.x0 + 5, H = b.y1 - b.y0 + 5, mask = new Uint8Array(W * H);
       for (let y = b.y0; y <= b.y1; y++) for (let x = b.x0; x <= b.x1; x++) if (p.id[y * w + x] === k) mask[(y - y0) * W + x - x0] = 1;
       for (const l of spines(mask, depths(mask, W, H), W, H, 2)) {
