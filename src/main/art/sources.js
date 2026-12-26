@@ -46,7 +46,7 @@ function titled({ title = '', exe = '' }) {
 class Sources {
   /**
    * @param deps copied(), files (Files), front() { id, title, exe }, look() { src, bounds, area, pointer } the screen as it is, region(args) cuts a picture out of it,
-   *   chosen(id) what is selected in that window of File Explorer
+   *   chosen(id) what is selected in that window of File Explorer, beside(side) the window next to or under Paint in which a picture may be, and brings it into view
    */
   constructor(deps) {
     Object.assign(this, { chosen: selected }, deps);
@@ -69,7 +69,10 @@ class Sources {
     if (want.kind === 'mine') return last(await this.mine(want.name));
     if (want.kind === 'copied') return last(await this.clip());
     if (want.kind === 'kept') return last(this.given || (await this.clip()));
-    const window = this.front() || {}, given = () => this.given, picked = () => this.picked(window), clip = () => this.clip(), looks = [() => this.shown(window), () => this.seen(window)];
+    let window = this.front() || {};
+    // With an empty Paint in front, or on one side of the screen: then it is in another window.
+    if (want.side || (want.paint && /^mspaint(?:\.exe)?$/i.test(window.exe || ''))) window = (await this.beside?.(want.side || '')) || (want.side ? window : {});
+    const given = () => this.given, picked = () => this.picked(window), clip = () => this.clip(), looks = [() => this.shown(window), () => this.seen(window)];
     // What is in a private window stays there. What they have copied out of it themselves is theirs to give.
     if (isPrivate(window.title) || SECRETS.test(`${window.exe} ${window.title}`)) {
       if (want.kind === 'front') return { none: true, sure: true, text: 'That window is private, so I don’t look into it. Copy the picture and ask me again.' };
@@ -105,7 +108,13 @@ class Sources {
   }
 
   async seen(window) {
+    if (!window.id && this.beside) return null;
     const shot = await this.look(window);
+    if (shot && window.half) {
+      const { area: a } = shot;
+      shot.area = { ...a, x: a.x + (window.half === 'right' ? a.w / 2 : 0), w: a.w / 2 };
+      shot.pointer = null;
+    }
     const image = shot && (await this.region(shot).catch(() => null));
     return image ? { image, name: 'the picture on your screen', from: 'screen' } : null;
   }

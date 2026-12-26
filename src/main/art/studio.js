@@ -20,6 +20,8 @@ const { fromReference, aboutReplica } = require('./reference');
 const { Sources } = require('./sources');
 const { methods, buttons, NEAREST } = require('./after');
 const hand = require('./hand');
+const inPaint = require('./paint');
+const { forPaint, whileDrawing } = require('./paint-said');
 
 const FRESH_MS = 12 * 60e3; // so long "make it darker" is about the picture
 const CLEAR = 0.06; // how hard the edges of an unfinished picture must be to draw from it
@@ -46,6 +48,7 @@ function doing(c) {
 class Studio {
   /**
    * @param deps board, maker (images.js), easel { read, picture, crop, grid, effect }, trace(image, options), agent, talk,
+   *   planner { plan(image, box, options), touchUp(image, seen, box, options) } strokes for the mouse in Paint, or null,
    *   screenSize() [w, h] of the user's display, grab() the live screen for finding a calm place, desktop { get, set }, copied() the copied picture or null, sources where else a picture of theirs may be
    */
   constructor(deps) {
@@ -194,10 +197,11 @@ class Studio {
    *   place: the part of the screen they named, signal, onBegin(text) as soon as it is under way
    * @returns { ok, text for the user, note for the model, ask: true when the model has to write the scene }
    */
-  create(wish, { hand: watching = false, screen = false, place = null, box = null, ref = null, signal, bill, onBegin = () => {} } = {}) {
+  create(wish, { hand: watching = false, screen = false, place = null, box = null, ref = null, paint: mouse = false, signal, bill, onBegin = () => {} } = {}) {
     const c = commission(wish, { screen: this.screenSize() });
+    if (mouse) return this.inPaint(c, { ref, seconds: ref?.how?.seconds, best: ref?.how?.best, signal, bill, onBegin });
     if (screen) Object.assign(c, { background: 'transparent', loose: true, format: 'square', size: FORMATS.square, place });
-    if (box) return this.inside(c, box, { ref, signal, bill, onBegin });
+    if (box) return this.planner && this.paintInFront ? this.inBox(c, box, { ref, signal, bill, onBegin }) : this.inside(c, box, { ref, signal, bill, onBegin });
     return this.work(async (stop, job) => {
       const own = c.free || !this.maker.model;
       if (own) return this.byHand(c, { stop, job, watching, onBegin, why: c.free ? '' : WHY[this.maker.key ? 'noaccess' : 'nokey'] });
@@ -385,6 +389,12 @@ class Studio {
     const x = Math.max(box.x, a.x), y = Math.max(box.y, a.y), x2 = Math.min(box.x + box.w, a.x + a.w), y2 = Math.min(box.y + box.h, a.y + a.h);
     if (Math.max(x - box.x, y - box.y, box.x + box.w - x2, box.y + box.h - y2) > SLIP) throw no('that canvas reaches past the window in front, so not a line was drawn. Look again and give the corners of the empty canvas inside that window');
     return { x, y, w: x2 - x, h: y2 - y };
+  }
+
+  /** The same canvas with Paint's own tools, where he can find them; else with what is in its hand. */
+  async inBox(c, box, o) {
+    const where = this.front(), r = await this.inPaint(c, { ...o, box: this.within(box, where) });
+    return r.ask ? this.inside(c, box, o) : r;
   }
 
   /** Draws with the user's own mouse on a canvas that the model has pointed out. */
@@ -652,6 +662,8 @@ class Studio {
     return {
       match: (text, { running, wasAsked, practice } = {}) => {
         if (running || (wasAsked && !this.version?.picks)) return null;
+        const there = this.planner && !practice && forPaint(text, { front: this.paintInFront, given: !!this.sources.given });
+        if (there) return { care: 'certain', run: () => this.told(text, (o) => this.saidPaint(there, o), there.ref ? 'Looking for the picture…' : '') };
         const after = fromReference(text), draw = after && { care: 'certain', run: () => this.told(text, (o) => this.after(after, o), after.way === 'keep' ? '' : 'Looking for the picture…') };
         if (after?.clear) return draw; // it cannot mean the picture on the board
         const a = this.about(text);
@@ -664,6 +676,11 @@ class Studio {
         return n ? { care: 'certain', run: () => this.told(text, (o) => this.create(n.wish, { ...o, hand: n.hand, screen: n.screen, place: n.place })) } : null;
       },
     };
+  }
+
+  /** While he draws in Paint, "wait", "go on" and "faster" are for his hand, before anything else that they could mean. */
+  whileDrawing() {
+    return { order: 12.5, match: (text) => { const how = this.brush && whileDrawing(text); return how ? { care: 'now', run: async () => this.steerPaint(how) } : null; } };
   }
 
   about(text) {
@@ -737,6 +754,6 @@ class Studio {
   }
 }
 
-Object.assign(Studio.prototype, methods);
+Object.defineProperties(Studio.prototype, { ...Object.getOwnPropertyDescriptors(methods), ...Object.getOwnPropertyDescriptors(inPaint.methods) });
 
 module.exports = { Studio };

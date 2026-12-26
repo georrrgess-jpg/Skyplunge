@@ -1,6 +1,7 @@
 'use strict';
 // Bob's studio in the app: gives the studio its easel (a hidden page that turns
 // drawings into pixels), its helpers and the key, and lets it hear plain wishes.
+const fs = require('fs');
 const path = require('path');
 const { ImageMaker } = require('../art/images');
 const { Studio } = require('../art/studio');
@@ -123,9 +124,26 @@ module.exports = (ctx) => {
       return { src: `data:image/png;base64,${(await eyes.full()).toString('base64')}`, area: { x, y, w: Math.min(1, (a.x + a.w - b.x) / b.width) - x, h: Math.min(1, (a.y + a.h - b.y) / b.height) - y }, pointer: p ? { x: (p.x - b.x) / b.width, y: (p.y - b.y) / b.height } : null };
     },
     region: easel.region,
+    beside: async (side) => {
+      const b = eyes.physicalBounds(eyes.current()), half = b.x + b.width / 2;
+      const all = input.listWindows().filter((w) => !/^mspaint(?:\.exe)?$/i.test(w.exe || '') && !w.min && input.placement(w.id)?.state !== 'min').map((w) => ({ ...w, area: input.area(w.id) })).filter((w) => w.area && w.area.w > 160 && w.area.h > 120 && w.area.x < b.x + b.width && w.area.x + w.area.w > b.x);
+      const wide = (w) => w.area.w > b.width * 0.62, there = (w) => (w.area.x + w.area.w / 2 < half) === (side === 'left');
+      const hit = side ? all.find((w) => !wide(w) && there(w)) || all.find(wide) : all[0];
+      if (!hit) return null;
+      if (!hit.front) {
+        await agent.bring?.(hit.id).catch?.(() => {}); // or a picture of the screen would show what lies over it
+        await new Promise((r) => setTimeout(r, 350));
+      }
+      return { id: hit.id, title: hit.title, exe: hit.exe, ...(side && wide(hit) ? { half: side } : {}) };
+    },
   });
+  // What turns a picture into strokes for the mouse. It thinks for a while, so it does that on the side.
+  const planner = fs.existsSync(path.join(__dirname, '..', 'art', 'mouse-plan.js')) ? {
+    plan: (image, box, options) => trace(image, { mouse: { ...options, box } }),
+    touchUp: (image, seen, box, options) => trace(image, { mouse: { ...options, box, seen } }),
+  } : null;
   const studio = new Studio({
-    board: new Proxy(board, { get: (_, k) => (k === 'onAction' ? later.onAction : board[k]) }), maker, easel, trace, agent, talk, desktop, copied, sources,
+    board: new Proxy(board, { get: (_, k) => (k === 'onAction' ? later.onAction : board[k]) }), maker, easel, trace, planner, agent, talk, desktop, copied, sources,
     screenSize: () => { const { bounds, scaleFactor } = eyes.current(); return [bounds.width * scaleFactor, bounds.height * scaleFactor]; },
     grab: () => eyes.grab(),
     wide: async () => ({ src: `data:image/png;base64,${(await eyes.full()).toString('base64')}`, bounds: eyes.physicalBounds(eyes.current()) }), // every dot of the screen
@@ -150,6 +168,7 @@ module.exports = (ctx) => {
   });
   agent.studio = studio;
   talk.use?.(studio.skill());
+  talk.use?.(studio.whileDrawing());
   ctx.onQuit?.(() => {
     clearTimeout(idle);
     studio.job?.stop.abort();

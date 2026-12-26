@@ -113,9 +113,15 @@ const FILTER = {
 const TINT = { warmer: 'rgb(255, 150, 60)', cooler: 'rgb(70, 140, 255)' };
 
 const DO = {
-  /** The pixels, at most `most` on the longer side. */
-  async read({ src, most = 1200 }) {
-    const img = await open(src), k = Math.min(1, most / Math.max(img.naturalWidth, img.naturalHeight));
+  /** The pixels, at most `most` on the longer side. @param part { x, y, w, h } of the picture, in its own dots: only that, dot for dot */
+  async read({ src, most = 1200, part = null }) {
+    const img = await open(src);
+    if (part) {
+      const [c, x] = sheet(part.w, part.h);
+      x.drawImage(img, -Math.round(part.x), -Math.round(part.y));
+      return { width: c.width, height: c.height, data: new Uint8Array(x.getImageData(0, 0, c.width, c.height).data.buffer) };
+    }
+    const k = Math.min(1, most / Math.max(img.naturalWidth, img.naturalHeight));
     const [c, x] = drawn(img, img.naturalWidth * k, img.naturalHeight * k);
     return { width: c.width, height: c.height, data: new Uint8Array(x.getImageData(0, 0, c.width, c.height).data.buffer) };
   },

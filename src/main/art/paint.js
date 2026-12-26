@@ -1,0 +1,193 @@
+'use strict';
+// The studio's way into Paint: finds or opens it, never on top of a drawing that is there, makes the sheet ready, has
+// the picture planned as strokes and drawn with the user's mouse. These are methods of Studio.
+const { paint } = require('./scene');
+const { compose } = require('./compose');
+const { commission, FORMATS } = require('./direct');
+const { PaintApp, isPaint, isNew } = require('./paint-app');
+const { PaintHand, about } = require('./paint-hand');
+
+const NORMAL = 165, OPENS_MS = 15000, TOOLS_MS = 7000, CLEAN = 0.0006;
+const SAID = { wait: 'Okay, I’ll wait. Say “go on” when I can carry on.', on: 'Okay, on it.', faster: 'Okay, a bit faster.', slower: 'Okay, more slowly.', enough: 'Okay, I’ll leave it at that.', detail: 'Okay, I’ll put more into it.' };
+const stop = () => Object.assign(new Error('stopped'), { code: 'stopped' });
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const HOW = 'Bring an empty canvas to the front and give its corners as well: canvas X1 Y1 X2 Y2 WISH';
+
+/** Two drawings of the same thing in one: the colours of the first with the lines of the second. */
+function lined(colours, lines) {
+  const data = Uint8ClampedArray.from(colours.data);
+  if (lines.width === colours.width && lines.height === colours.height) for (let i = 0; i < data.length; i += 4) for (let c = 0; c < 3; c++) data[i + c] = (data[i + c] * lines.data[i + c]) / 255;
+  return { width: colours.width, height: colours.height, data };
+}
+
+const methods = {
+  /** The dots of a part of the screen, one for each. */
+  async dots(area) {
+    const { src, bounds: b } = await this.wide();
+    return this.easel.read({ src, most: 8192, part: { x: area.x - b.x, y: area.y - b.y, w: Math.round(area.w), h: Math.round(area.h) } });
+  },
+
+  /** Is Paint in front, so that "draw a cat" is meant for it? */
+  get paintInFront() {
+    const { input } = this.agent;
+    return isPaint(input.listWindows?.().find((w) => w.front) || {});
+  },
+
+  /**
+   * A Paint with an empty sheet. One that has a drawing on it is left alone, and a new one is opened next to it.
+   * @param here they want it on what is open, whatever is there @param box the canvas in the window in front, already pointed out
+   * @returns { app, paper } or null when there is no Paint that he can work
+   */
+  async paintWith(halt, { here = false, box = null } = {}) {
+    const { agent } = this, { input } = agent, make = () => new PaintApp({ agent, look: (a) => this.dots(a), signal: halt, ...(this.patience?.pause && { pause: this.patience.pause }) });
+    const tools = async (id, ms) => { for (const app = make(), end = Date.now() + ms; ; await sleep(200)) { if (await app.recognise(id)) return app; if (Date.now() > end || halt.aborted) return null; } };
+    const there = input.listWindows().filter(isPaint).sort((a, b) => !!b.front - !!a.front);
+    if (box) {
+      const app = there[0]?.front && (await tools(there[0].id, 0)), paper = app && (await app.paper());
+      if (!app) return null;
+      // Its true edges, when it is that empty sheet; else just what was pointed out, whatever lies around it.
+      const both = paper ? Math.max(0, Math.min(box.x + box.w, paper.x + paper.w) - Math.max(box.x, paper.x)) * Math.max(0, Math.min(box.y + box.h, paper.y + paper.h) - Math.max(box.y, paper.y)) : 0;
+      return paper && paper.ink < CLEAN && both > paper.w * paper.h * 0.7 ? { app, paper } : { app, paper: box, over: true };
+    }
+    for (const w of there.filter((x) => here || isNew(x)).slice(0, here ? 1 : 3)) {
+      if (!w.front) await agent.bring?.(w.id).catch?.(() => {}), await sleep(200);
+      if (halt.aborted) throw stop();
+      const app = await tools(w.id, 0);
+      if (!app) continue;
+      const paper = await app.paper();
+      if (paper && paper.ink < CLEAN) return { app, paper };
+      if (here && paper && (await this.ask('There’s already something on that canvas. Shall I draw over it?'))) return { app, paper, over: true };
+    }
+    const before = new Set(there.map((w) => String(w.id)));
+    try {
+      await agent.open('Paint', null, halt);
+    } catch {
+      return null;
+    }
+    let fresh = null;
+    for (const end = Date.now() + OPENS_MS; !fresh && Date.now() < end; await sleep(120)) {
+      if (halt.aborted) throw stop();
+      const w = input.listWindows().find((x) => isPaint(x) && !before.has(String(x.id)));
+      if (w && !w.front) input.focusWindow(w.id);
+      else fresh = w || null;
+    }
+    if (!fresh) return null;
+    input.showForeground?.('maximize', fresh.id);
+    await sleep(350);
+    const app = await tools(fresh.id, TOOLS_MS);
+    for (let i = 0; app && i < 12; i++, await sleep(200)) {
+      const paper = await app.paper();
+      if (paper && paper.ink < CLEAN) return { app, paper, own: true };
+    }
+    return null;
+  },
+
+  /**
+   * Draws in Paint. @param c the commission @param o ref: a picture of theirs to draw after, box: the canvas as the model has pointed it out,
+   *   here, best, seconds, vet: they have not been asked yet whether he may take the mouse
+   */
+  inPaint(c, { ref = null, box = null, here = false, best = false, seconds = 0, style = null, vet = false, signal, bill, onBegin = () => {} } = {}) {
+    return this.work(async (halt, job) => {
+      const { agent, planner } = this, { input } = agent;
+      if (vet) await agent.vet(`Draw ${ref ? 'it' : c.title || 'it'} in Paint with your mouse`);
+      onBegin({ ...c, doing: ref ? 'Drawing it in Paint' : c.doing });
+      const found = await this.paintWith(halt, { here, box });
+      if (!found) return this.noPaint(c, ref);
+      const { app } = found, alone = !found.over;
+      let { paper } = found;
+      input.hurry?.(!agent.running);
+      let hand = null;
+      const tell = (text) => { if (agent.running) agent.emit('state', 'acting', text); else this.talk.setState?.('drawing', text); };
+      try {
+        const room = app.room(), source = this.toDraw(c, { ref, best, job, halt, ratio: Math.max(0.6, Math.min(1.7, room.w / room.h)) });
+        source.catch(() => {}); // told below
+        hand = this.brush = new PaintHand({
+          app, input, box: paper, look: (a) => this.dots(a), signal: halt, tell, touchUp: planner.touchUp,
+          say: (text) => agent.emit('caption', { kind: 'say', text, voice: '' }), ...this.patience,
+        });
+        app.mine = () => hand.mine();
+        Object.assign(hand, { start: hand.now(), since: hand.now(), window: hand.key(), limit: 6e5 });
+        input.expected = input.cursor();
+        tell('Getting Paint ready');
+        if (alone && !box) await app.atFullSize();
+        const image = await source;
+        if (image.refused) return image;
+        if (halt.aborted) throw stop();
+        if (alone && !box) paper = await app.spread(image.width / image.height, paper);
+        if (paper.w < 120 || paper.h < 90) throw new Error('that canvas is too small to draw on');
+        const trial = alone ? await app.tryOut(paper) : { ok: true };
+        if (!trial.ok) throw new Error('the brush leaves nothing on the canvas in Paint');
+        const fit = this.fitted(image, paper), time = seconds || NORMAL;
+        tell('Working out the strokes');
+        const plan = await planner.plan(image, fit, { seconds: time, tools: app.tools(), style: style || c.style || null, seed: c.wish });
+        if (halt.aborted) throw stop();
+        if (!plan?.steps?.length) throw new Error('there was nothing to draw in that picture');
+        Object.assign(hand, { box: fit, sheet: { ...fit } });
+        const done = await hand.draw(plan, image, { seconds: time });
+        return this.drawn(c, ref, app, done);
+      } catch (e) {
+        if (!e.closed && !e.dead) throw e;
+        return { ok: false, text: `I stopped: ${e.message}.`, note: `The drawing in Paint is unfinished: ${e.message}.` };
+      } finally {
+        input.hurry?.(false);
+        if (this.brush === hand) this.brush = null;
+      }
+    }, { signal, bill, title: c.title }).catch((e) => {
+      if (e.refused) return { ok: false, refused: true, text: 'Okay, I won’t.' };
+      return { ok: false, text: `I couldn’t finish that in Paint: ${e.message}.`, note: `Drawing in Paint failed: ${e.message}.` };
+    });
+  },
+
+  /** Where on the sheet the picture goes: whole, in its own shape, in the middle. */
+  fitted(image, paper) {
+    const r = image.width / image.height, k = Math.min(paper.w / r, paper.h), w = Math.round(k * r), h = Math.round(k);
+    // A sheet that has the shape of the picture is filled to its edges.
+    if (paper.w - w < paper.w * 0.03 && paper.h - h < paper.h * 0.03) return { x: paper.x, y: paper.y, w: paper.w, h: paper.h };
+    return { x: Math.round(paper.x + (paper.w - w) / 2), y: Math.round(paper.y + (paper.h - h) / 2), w, h };
+  },
+
+  /** What he draws after, as dots: their picture, his own drawing of what he knows, or one that the image model makes. */
+  async toDraw(c, { ref, best, job, halt, ratio }) {
+    if (ref) return this.easel.read({ src: ref.image, most: 1100 });
+    const own = c.free || !this.maker.model, known = compose(c.use === 'card' ? c.wish : c.subject || c.wish, { ratio, say: c.say, seed: c.wish }), h = 760, size = { w: Math.round(h * ratio), h };
+    if (known?.sure && (own || !best)) {
+      const [colours, lines] = await Promise.all(['flat', 'colouring'].map((medium) => this.easel.read({ src: paint(known.script, { ...size, medium, seed: c.wish }).svg, most: 1100 })));
+      return lined(colours, lines);
+    }
+    if (own) throw Object.assign(new Error('I have no picture to draw from'), { closed: true });
+    const wide = { ...c, quality: best ? 'medium' : 'low', background: 'opaque', n: 1, size: ratio > 1.2 ? FORMATS.landscape : ratio < 0.8 ? FORMATS.portrait : FORMATS.square, prompt: `${c.subject}.\nAn illustration that will be copied by hand with a round brush: a clear main subject that fills the picture, strong simple composition, clean edges, distinct areas of flat colour with two or three steps of light and shade each, a simple background. No fine texture, no grain, no text.` };
+    if (!(await this.afford(this.maker.price(wide), 'A picture to draw from'))) return { refused: true, ok: false, text: 'Okay, I won’t.' };
+    const { image } = await this.order(job, wide, { signal: halt, agree: this.again(wide) });
+    return this.easel.read({ src: image, most: 1100 });
+  },
+
+  drawn(c, ref, app, { lines, ms, cut, again, rounds, error, pauses }) {
+    const some = cut === 'waited' ? ' It is unfinished, as the mouse was in use for a long time.' : cut === 'time' ? ' It was cut short, so the finest parts are missing; offer to add more detail.' : '';
+    const text = cut === 'waited' ? 'I’ve left the drawing unfinished, since you were using the mouse.' : cut === 'time' ? 'There it is, though I ran out of time for the finest details.' : 'There it is, drawn in Paint.';
+    this.lastPainted = { at: Date.now(), ref, wish: c.wish };
+    return { ok: true, text, note: `Drew ${ref ? ref.name : c.title} in Paint with ${lines} strokes in ${Math.round(ms / 1000)} s${rounds ? `, and looked at it ${rounds + 1} times to mend it` : ''}.${some} It is not saved.${again > 20 ? ' Many strokes had to be drawn twice.' : ''}${pauses ? ' They used the mouse in between.' : ''}${error > 45 ? ' It has not come out close to the picture: say so.' : ''}` };
+  },
+
+  /** No Paint, or one whose tools he cannot find: the longer way, with the model's help. */
+  noPaint(c, ref) {
+    if (ref) return this.handOver(ref);
+    return { ok: false, ask: true, text: '', note: `Paint could not be worked by itself. ${HOW}` };
+  },
+
+  /** @param p from paint-said.js */
+  async saidPaint(p, o) {
+    const { seconds, here, best } = p;
+    if (p.ref) return this.after({ ...p.ref, seconds, here, best }, o);
+    return this.inPaint(commission(p.wish, { screen: this.screenSize() }), { ...o, seconds, here, best, vet: true });
+  },
+
+  /** Something said while he draws in Paint. @returns what he says to it, or null */
+  steerPaint(how) {
+    const { brush } = this;
+    if (!brush) return null;
+    if (how === 'left') return { answer: brush.waits ? 'I’m waiting for you. Say “go on” and I’ll carry on.' : `${about(brush.rest)[0].toUpperCase()}${about(brush.rest).slice(1)} left.` };
+    return brush.steer(how) ? { answer: SAID[how] } : null;
+  },
+};
+
+module.exports = { methods, lined };
