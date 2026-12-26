@@ -43,7 +43,7 @@ Who works where right now. A request to others, not a lock. Only seen once it is
 
 | Area (paths) | Branch | What for | Since (UTC) | Until (UTC) |
 | --- | --- | --- | --- | --- |
-| `src/main/openai.js`, `src/main/listen.js`, `src/main/talk/troubles.js`, `src/main/trouble.js`, `src/main/parts/trouble.js`, `fail()` in `src/main/session.js`, the version | `claude/dazzling-ritchie-sf1bvx` | 4.2.1: says and logs why OpenAI refuses, and goes on listening where it can | 2026-12-26 23:45 | 2026-12-27 12:00 |
+| Joining 4.8.0 and the 4.2.1 repair (the version, the news list, every clash) | `claude/dazzling-ritchie-sf1bvx` | The owner decided on 2026-12-26: 4.2.1 is not published by itself, the repair goes into 4.8.0. `claude/release-4.8.0-3e27` is being merged into the shared branch here. Please do not publish 4.8.0 from a commit without the repair (`test/refused.test.js` is there when it is in) | 2026-12-26 23:40 | 2026-12-27 12:00 |
 | Publishing 4.8.0 and the version; most of `src` has changed there | `claude/release-4.8.0-3e27` | 4.3 to 4.8 in one release, approved by the user before the 4.2.1 claim. Please do not publish 4.2.1 on top of it: merge that branch first, or ask the user which goes first | 2026-12-26 23:35 | 2026-12-27 12:00 |
 
 ## Handoffs
@@ -72,7 +72,7 @@ The newest first. Keep about ten; older ones are in the Git history. Copy this:
 - Tested: `test/refused.test.js` and the whole logic suite here. For the Windows run see the Actions page for the last commit without `[skip ci]`.
 - Not checked: what the real OpenAI answers. The cause of the trouble that was reported is not known yet; this version is made to show it.
 - Watch out for: `claude/release-4.8.0-3e27` was built on 4.2.0 and does not have this. Merge the shared branch into it before 4.8.0 is published, or the repair is lost again. Both touch `openai.js`, `listen.js`, `session.js` and `main.js`, in different places. A trial merge with `59c77ff` clashed only in the version (`package.json`, `package-lock.json`, `test/whole.js`), `news-list.js` and this file, not in the program.
-- Next step: the owner decides which goes first, 4.2.1 by itself or 4.8.0 with this merged into it. 4.2.1 is not published without that. Then look at the reason that Bob shows.
+- Next step: the owner decided that this goes into 4.8.0 and is not published by itself. Once 4.8.0 is out, look at the reason that Bob shows.
 
 ### 2026-12-26, 4.2: keeps to the task, clicks right, moves his things, draws in Paint
 
