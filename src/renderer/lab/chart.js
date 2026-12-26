@@ -94,7 +94,7 @@ export class Chart {
       const col = hues[l.hue] || hues.blue;
       if (l.fill && l.pts.length) { trace(l.pts); g.lineTo(X(l.pts.at(-1)[0]), Y(Math.max(0, b.y[0]))); g.lineTo(X(l.pts[0][0]), Y(Math.max(0, b.y[0]))); g.fillStyle = alpha(col, 0.14); g.fill(); }
       trace(l.pts);
-      g.strokeStyle = col; g.lineWidth = 2; g.setLineDash(l.closed ? [] : DASH[(l.dash ?? i) % 4]); g.stroke();
+      g.strokeStyle = col; g.lineWidth = 2; g.setLineDash(l.closed ? [] : Array.isArray(l.dash) ? l.dash : DASH[(l.dash || i) % 4]); g.stroke();
     });
     g.setLineDash([]);
     g.restore();

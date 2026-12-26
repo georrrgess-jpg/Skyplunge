@@ -112,7 +112,6 @@ function chloro(k, m, s) {
   const X = 1060, Y = 480, R = 104, turn = s.calm ? 0 : s.clock * m.live * 1.1;
   k.arc(X, Y, R, 0, TAU).line(alpha(c.gold, 0.4), 22);
   for (let i = 0; i < 5; i++) { const a = turn + (i / 5) * TAU, q = [a, a + 0.8]; k.arc(X, Y, R, q[0], q[1]).line(c.gold, 13); k.at(X + Math.cos(q[1]) * R, Y + Math.sin(q[1]) * R, q[1] + Math.PI / 2, () => k.way([[-4, -17], [22, 0], [-4, 17]], true).fill(c.gold)); }
-  k.text('sugar ring', X, Y, { s: 13.5, w: 700 });
   if (s.show.flow && m.live > 0.02) {
     const p1 = through([[700, 470], [830, 430], [970, 440]], false, 8), p2 = through([[1000, 580], [860, 560], [690, 520]], false, 8);
     k.run(p1, 5, s.clock * 0.25, (x, y) => { k.glow(x, y, 26, c.coral, 0.7); k.ball(x, y, 11, c.coral); }); k.run(p2, 5, s.clock * 0.25, (x, y) => k.ball(x, y, 9, tone(c.dust, 0.1)));

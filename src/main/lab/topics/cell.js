@@ -17,7 +17,7 @@ module.exports = {
     { id: 'cell', name: 'A cell', size: 1.6e-5, frame: [800, 450, 1600, 900], parts: [
       { id: 'nucleus', name: 'Nucleus', at: [610, 470], label: [380, 200], r: 180, lens: 110, inside: 'copy', out: 'copied', what: 'Here lies the DNA: two metres of thread, wound up in a ball a hundredth of a millimetre wide.', does: 'It never leaves this room. Only copies do.' },
       { id: 'ribo', name: 'Ribosomes', at: [1010, 520], label: [1010, 790], r: 60, lens: 118, glass: [1360, 610], inside: 'ribo', out: 'joined', what: 'Millions of tiny machines, two of a kind each.', does: 'They read the copy and build the protein.' },
-      { id: 'mito', name: 'Mitochondria', at: [1080, 250], label: [1250, 130], r: 70, what: 'The power stations of the cell.', does: 'They burn sugar with oxygen. They too were once free bacteria.' },
+      { id: 'mito', name: 'Mitochondria', at: [1080, 250], label: [900, 60], r: 70, what: 'The power stations of the cell.', does: 'They burn sugar with oxygen. They too were once free bacteria.' },
       { id: 'skin', name: 'Cell membrane', at: [360, 690], label: [200, 830], r: 60, what: 'A film of fat, two molecules thick.', does: 'It decides what comes in and what goes out.' },
       { id: 'red', name: 'What comes of it', at: [1370, 210], label: [1420, 60], r: 100, what: 'A red blood cell, full of the finished protein.', does: 'With one wrong block the protein clumps, and the cell bends like a sickle.' },
     ] },
