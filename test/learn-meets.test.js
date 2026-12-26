@@ -36,10 +36,11 @@ const TOLD = [{ role: 'user', text: 'why is the sky blue' }, { role: 'bob', text
 
 /** Bob with everything. @param reply (material, ask, o) => what the model says to one question; without it none may be asked */
 async function bob(t, reply = null, { key = true, ...options } = {}) {
-  const pages = new Map(), b = await everyone(t, { pages, ...options }), { parts, ctx } = b, calls = [], win = { isVisible: () => true, isMinimized: () => false, isFocused: () => true, isDestroyed: () => false, destroy() {}, focus() {} };
+  const pages = new Map(), b = await everyone(t, { pages, ...options }), { parts, ctx } = b, calls = [], fills = [], win = { isVisible: () => true, isMinimized: () => false, isFocused: () => true, isDestroyed: () => false, destroy() {}, focus() {} };
   let shown = false;
   ctx.home.window = () => (shown ? win : null);
   parts.learn.once.data = async (brief, material, ask, o = {}) => {
+    if (material.explanation) return fills.push(ask), {}; // what the explanation itself lacks, see depth.test.js
     calls.push({ brief, material, ask });
     if (!reply) throw new Error('No connection to OpenAI.');
     return reply(material, ask, o);
@@ -47,7 +48,7 @@ async function bob(t, reply = null, { key = true, ...options } = {}) {
   if (!key) ctx.settings.key = () => '';
   const e = b.agent.explainer;
   return Object.assign(b, {
-    calls, page: (n) => pages.get(n), said: () => b.captions.join('\n'),
+    calls, fills, page: (n) => pages.get(n), said: () => b.captions.join('\n'),
     seen: (on) => (shown = on),
     explain(over = true) { e.begin('How a heat pump works @house'); PUMP.forEach((l) => e.add(l)); e.finish(); if (over) e.act('go', 2), e.act('next'); },
     quiz(way = 'type') { const d = parts.study.decks.add({ name: 'Biology', cards: CARDS }); parts.study.quiz.start([d], { all: true, way }); return d; },
@@ -86,12 +87,13 @@ test('an explanation becomes cards, a worksheet and a guide: said at once, with 
   go();
   await b.until(() => /worksheet is ready/.test(b.said()));
   assert.equal(b.calls.length, 1, 'asked for once');
+  assert.equal(b.fills.length, 1, 'and so is what the explanation lacked');
 });
 test('without a key or a network the hand over says why, and nothing half made stays behind', async (t) => {
   const none = await bob(t, null, { key: false });
   none.explain();
   for (const s of ['make me a worksheet on that', 'save it as a study guide']) assert.match((await none.route(s)).said, /OpenAI key/, s);
-  assert.equal(none.calls.length, 0);
+  assert.equal(none.calls.length + none.fills.length, 0);
   const b = await bob(t), had = b.parts['study-guides'].guides.all.length;
   b.explain();
   assert.equal((await b.route('make a study guide out of this')).who, 'explain');

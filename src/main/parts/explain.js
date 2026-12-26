@@ -101,7 +101,7 @@ module.exports = (ctx) => {
   /** What a good explanation has and this one lacks is asked for once, while it is being told. */
   function complete() {
     const mine = tour, { story } = tour, missing = missingOf(story), once = ctx.parts?.learn?.once;
-    if (!once || tour.old || tour.level === 'beginner' || tour.trail.length || !worth(missing)) return;
+    if (!once || (ctx.settings?.key && !ctx.settings.key()) || tour.old || tour.level === 'beginner' || tour.trail.length || !worth(missing)) return;
     const stop = (mine.stop = new AbortController());
     once.data(BRIEF(missing), { explanation: story.source() }, `Write the missing pieces: ${missing.join(', ')}.`, { signal: stop.signal, read: (t) => dataIn(t) || {} }).then((data) => {
       if (stop.signal.aborted || mine.over || !setIn(story, data, Math.max(mine.i, mine.asked ?? 0))) return;
