@@ -185,3 +185,21 @@ test('a picture copied in Paint by hand, with questions in the middle: it is fin
   assert.ok(d < 14, `it looks like the picture: ${d.toFixed(1)}`);
   assert.equal(b.requests.length, 0, 'and it cost no request');
 });
+
+test('from an explanation over to the picture one can try things in, and back to the very step', { timeout: 60000 }, async (t) => {
+  const pages = new Map(), b = await bob(t, form(), { pages });
+  b.script.push({ text: `${PUMP.replace('How a heat pump works', 'How the heart works')}done Here is how it works.\n`, ms: 5 });
+  await b.talk.submit('explain how the heart works, with a picture');
+  await until(() => b.board.current()?.talks && !b.agent.running, 'the explanation is there');
+  await b.talk.submit('next step');
+  const at = b.parts.explain.now().i;
+  assert.equal(at, 1);
+  await b.talk.submit('let me try it myself');
+  assert.equal(b.opened.at(-1), 'lab');
+  const lab = pages.get('lab');
+  assert.equal(lab.view().show?.id, 'heart');
+  assert.equal(lab.topic('heart').from, 'How the heart works');
+  assert.ok(lab.back());
+  await until(() => b.board.current()?.title === 'How the heart works');
+  assert.equal(b.parts.explain.now().i, at, 'where they left it');
+});
