@@ -9,7 +9,7 @@
 // planPicture(image, box, opts) returns { steps, ms, expected, score, ... }, touchUp(...) further steps.
 // A step is one tool, one size and one colour. A step of the bucket has strokes of one point: a click each.
 // Areas are cut in by lines that are closed; a brush with a hard edge (`tools.hard`) leaves no fringe beside the filling.
-const { goalOf, calmed, crisp, weights, paletteOf, labelled, pieces, Areas, rounded, rgbOf, spaceOf, clamp } = require('./mouse-map');
+const { goalOf, calmed, crisp, weights, paletteOf, labelled, pieces, Areas, rounded, rgbOf, spaceOf, clamp, HUE } = require('./mouse-map');
 const { depths, loops, ring, steady, spines, sweeps, Canvas, simplify } = require('./mouse-path');
 const { blur } = require('./surface');
 
@@ -55,7 +55,7 @@ class Painter {
     this.weight = weights(goal);
     const up = this.frame.w / this.image.width; // where it is made larger its borders are broad and soft
     this.calm = crisp(flat ? goal : calmed(goal, 4, 0.045), flat ? Math.round(clamp(up * 1.5, 1, 4)) : Math.round(clamp(up, 1, 3)));
-    const most = Math.round(clamp(10 + this.seconds / 13, 12, 40)), set = paletteOf(this.calm, this.weight, most, { fixed: t.custom ? null : swatches.map((s) => s.space), near: flat ? 0.045 : 0.032 });
+    const set = paletteOf(this.calm, this.weight, 40, { fixed: t.custom ? null : swatches.map((s) => s.space), near: flat ? 0.045 : 0.032 });
     this.ink = set.map((c) => {
       const near = swatches.reduce((a, s) => { const d = Math.hypot(s.space[0] - c[0], s.space[1] - c[1], s.space[2] - c[2]); return !a || d < a.d ? { s, d } : a; }, null);
       return near && (near.d < 0.02 || !t.custom) ? { rgb: near.s.rgb, swatch: near.s.name } : { rgb: rgbOf(c), swatch: null };
@@ -99,9 +99,13 @@ class Painter {
     a.spare(this.worth, p.colour + p.tool + p.again / 2);
     const r = a.result();
     rounded(r, this.calm, this.set, this.flat ? 1 : 2);
+    const mass = this.flat ? null : a.masses(r.own, 2500 + this.seconds * 45), group = mass && new Map(mass.map((g, k) => [k, g]));
     const map = this.sorted(pieces(r.id, this.frame.w, this.frame.h), (k) => r.colour[k]);
+    for (const x of map.all) x.mass = group?.get(x.from);
     this.trim(map);
-    return this.sorted(pieces(map.id, this.frame.w, this.frame.h), (k) => map.all[k].c);
+    const out = this.sorted(pieces(map.id, this.frame.w, this.frame.h), (k) => map.all[k].c);
+    for (const x of out.all) x.mass = map.all[x.from].mass;
+    return out;
   }
 
   /** Splinters go to their neighbours, and every area learns where it is. */
@@ -109,7 +113,7 @@ class Painter {
     const { w, h } = this.frame, n = colour.length, size = new Int32Array(n);
     for (let i = 0; i < id.length; i++) size[id[i]]++;
     for (let i = 0; i < id.length; i++) if (size[id[i]] < 7) { const o = i % w ? id[i - 1] : i >= w ? id[i - w] : id[i + 1]; id[i] = o; }
-    const all = Array.from({ length: n }, (_, k) => ({ k, rim: false, under: [], c: colourOf(colour[k]), n: 0, x0: w, y0: h, x1: -1, y1: -1, edge: 0, near: new Set(), done: false, turn: Infinity }));
+    const all = Array.from({ length: n }, (_, k) => ({ k, from: colour[k], rim: false, under: [], c: colourOf(colour[k]), n: 0, x0: w, y0: h, x1: -1, y1: -1, edge: 0, near: new Set(), done: false, turn: Infinity }));
     for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i++) {
       const a = all[id[i]];
       a.n++;
@@ -151,12 +155,12 @@ class Painter {
   }
 
   /** Which area when: what lies round another one before it, large before small, and as few changes of colour as can be. */
-  order({ all }) {
+  order({ id, all }) {
     const { w, h } = this.frame, some = all.filter((a) => a.n), white = this.set.map((c) => Math.hypot(c[0] - this.paper[0], c[1], c[2]) < 0.012), batches = [];
     for (const r of some) if (r.near.size > 1 || !r.rim) within(r);
     // A drawing on white paper has its ground already.
     if (some.reduce((n, a) => n + (white[a.c] ? a.n : 0), 0) > w * h * 0.25) { for (const a of some) if (white[a.c] && !a.under.length) (a.done = true), (a.turn = -1); }
-    else this.ground({ all }, batches);
+    else this.ground({ id, all }, batches);
     let left = some.filter((a) => !a.done);
     while (left.length) {
       const open = new Set(left), sum = new Map();
@@ -175,16 +179,29 @@ class Painter {
     return batches;
   }
 
-  /** The first colour goes over everything: whatever is left open later shows it, and not white paper. */
+  /**
+   * The first colour goes over everything, and the other large masses follow: whatever is left open later shows
+   * what lies round it, and not white paper. In a drawing without soft tones the first is enough.
+   */
   ground(map, batches) {
-    const { w, h } = this.frame, some = map.all.filter((a) => a.n), by = new Map();
-    for (const a of some) by.set(a.c, (by.get(a.c) || 0) + a.n);
-    const [c] = [...by].reduce((p, q) => (q[1] > p[1] ? q : p));
-    const all = { a: { n: w * h, c, edge: 0, turn: 0 }, W: w + 2, H: h + 2, x0: -1, y0: -1, M: new Uint8Array((w + 2) * (h + 2)), later: new Uint8Array((w + 2) * (h + 2)) };
-    for (let y = 1; y <= h; y++) all.M.fill(1, y * all.W + 1, y * all.W + 1 + w);
-    all.own = all.M;
-    batches.unshift({ c, areas: [], whole: all, layer: 'ground' });
-    for (const a of some) if (a.c === c && !a.under.length) (a.done = true), (a.turn = 0);
+    const { w, h } = this.frame, groups = new Map();
+    for (const a of map.all) {
+      if (!a.n) continue;
+      const g = groups.get(a.mass) || groups.set(a.mass, { n: 0, by: new Map(), own: [] }).get(a.mass);
+      g.n += a.n;
+      g.own.push(a);
+      g.by.set(a.c, (g.by.get(a.c) || 0) + a.n);
+    }
+    const some = [...groups.values()].sort((p, q) => q.n - p.n).filter((g, i) => !i || g.n > w * h * 0.012), W = w + 2, H = h + 2, rank = new Map(map.all.map((a) => [a.k, 0]));
+    some.forEach((g, i) => { g.c = [...g.by].reduce((p, q) => (q[1] > p[1] ? q : p))[0]; for (const a of g.own) rank.set(a.k, i); });
+    for (const [i, g] of some.entries()) {
+      const own = new Uint8Array(W * H), later = new Uint8Array(W * H);
+      for (let y = 0, j = 0; y < h; y++) for (let x = 0; x < w; x++, j++) { const k = rank.get(map.id[j]); if (k === i || !i) own[(y + 1) * W + x + 1] = 1; else if (k > i) later[(y + 1) * W + x + 1] = 1; }
+      const whole = { a: { n: g.n, c: g.c, edge: 0 }, own, later, M: under(own, later, W, H), W, H, x0: -1, y0: -1 }, last = batches.at(-1);
+      if (last?.c === g.c) last.whole.push(whole);
+      else batches.push({ c: g.c, areas: [], whole: [whole], layer: 'ground' });
+      for (const a of g.own) if (a.c === g.c) (a.done = true), (a.turn = batches.length - 1);
+    }
   }
 
   /** The area as it is painted: a little under those that come later, and right through those that lie within it. */
@@ -197,28 +214,7 @@ class Painter {
       if (b === a) own[y * W + x] = 1;
       else if (b.turn > a.turn) later[y * W + x] = 1;
     }
-    const M = Uint8Array.from(own);
-    for (let t = 1; t <= TRAP; t++) {
-      const add = [];
-      for (let i = W; i < M.length - W; i++) if (!M[i] && later[i] && (M[i - 1] || M[i + 1] || M[i - W] || M[i + W])) add.push(i);
-      for (const i of add) M[i] = 1;
-    }
-    // Holes that are painted later need no border now.
-    const seen = Uint8Array.from(M), stack = [];
-    for (let s = 0; s < M.length; s++) {
-      if (seen[s]) continue;
-      const hole = [s];
-      let free = true;
-      seen[s] = 1;
-      stack.push(s);
-      while (stack.length) {
-        const i = stack.pop(), x = i % W, y = (i / W) | 0;
-        if (!later[i] || !x || !y || x === W - 1 || y === H - 1) free = false; // or it goes on outside
-        for (const j of [x ? i - 1 : -1, x < W - 1 ? i + 1 : -1, y ? i - W : -1, y < H - 1 ? i + W : -1]) if (j >= 0 && !seen[j]) (seen[j] = 1), stack.push(j), hole.push(j);
-      }
-      if (free) for (const i of hole) M[i] = 1;
-    }
-    return { a, own, later, M, W, H, x0, y0 };
+    return { a, own, later, M: under(own, later, W, H), W, H, x0, y0 };
   }
   global(s, p) { const q = new Array(p.length); for (let i = 0; i < p.length; i += 2) (q[i] = p[i] + s.x0), (q[i + 1] = p[i + 1] + s.y0); return q; }
 
@@ -280,7 +276,7 @@ class Painter {
     let n = 0, there = 0;
     for (let i = 0; i < M.length; i++) if (s.own[i]) n++, (there += px[at(i)] === a.c);
     if (there > n * 0.98) return;
-    const line = this.asLine(s, batch), d = (s.d = depths(M, W, H)), r = (this.pen * q) / 2, in_ = line ? Infinity : r + 0.5;
+    const line = this.asLine(s, batch), d = (s.d = depths(M, W, H)), r = (this.pen * q) / 2, in_ = line ? Infinity : r + 0.2;
     let deep = 0;
     for (let i = 0; i < d.length; i++) if (d[i] > deep) deep = d[i];
     s.deep = deep;
@@ -310,48 +306,48 @@ class Painter {
     return { mask: out, n };
   }
 
-  /** Fills what has been cut in: with the bucket where that is quicker, or else to and fro. */
+  /** Fills what has been cut in, every bit of it for itself: with the bucket where that is quicker, or else to and fro. */
   fillIn(batch) {
-    const { q, w } = this.frame, { pace, canvas } = this, bucket = [], r = (this.pen * q) / 2;
+    const { q, w } = this.frame, { pace, canvas } = this, r = (this.pen * q) / 2, bits = [];
     let saved = 0;
-    for (const s of batch.open) {
-      s.left = this.open(s, r + 0.5);
-      if (s.left.n < 4) continue;
-      const wide = this.pen, by = pace.lift + (s.left.n / (wide * wide * q * q * 0.86)) * pace.step * Math.max(1, (wide / pace.stride) * 1.2) + (s.left.n ** 0.5 / (wide * q)) * pace.step * 2;
-      s.gain = by - pace.click;
-      if (this.tools.fill && s.gain > 0) (saved += s.gain), bucket.push(s);
+    for (const s of batch.open) for (const list of parts(this.open(s, r - 0.2).mask, s.W)) {
+      const lines = list.length / (this.pen * q * 0.86) + 1, by = (lines / q / pace.stride + Math.sqrt(list.length) / (this.pen * q)) * pace.step;
+      let deep = 0, at = -1;
+      for (const i of list) if (s.d[i] > deep) (deep = s.d[i]), (at = i);
+      const bit = { s, list, at, gain: this.tools.fill && deep > r + 1.5 ? by - pace.click : 0 };
+      saved += Math.max(0, bit.gain);
+      bits.push(bit);
     }
-    const use = saved > 2 * pace.tool;
-    for (const s of batch.open) if (s.left.n >= 4 && !(use && bucket.includes(s))) this.toAndFro(s, batch);
+    const bucket = saved > 2 * pace.tool ? bits.filter((b) => b.gain > 0) : [], by = new Map();
+    for (const b of bits) if (!bucket.includes(b)) by.has(b.s) ? by.get(b.s).push(b.list) : by.set(b.s, [b.list]);
+    for (const [s, lists] of by) this.toAndFro(s, lists.flat(), batch);
     this.connect(batch); // before the bucket comes: a line over an open area would divide it
-    if (!use) return;
-    for (const s of bucket) {
-      for (let k = 0; k < 5; k++) {
-        const o = this.open(s, r + 0.5);
-        let best = -1, deep = 1.2;
-        for (let i = 0; i < o.mask.length; i++) if (o.mask[i] && s.d[i] > deep && !s.no?.has(i)) (deep = s.d[i]), (best = i);
-        if (best < 0 || o.n < 12) break;
-        const x = (best % s.W) + s.x0, y = ((best / s.W) | 0) + s.y0, [at] = this.real([x, y]), [X, Y] = this.back([at]).map(Math.round);
-        let over = 0;
-        canvas.flood(X, Y);
-        for (let j = 0; j < canvas.n; j++) { const i = canvas.hit[j], u = (i % w) - s.x0, v = ((i / w) | 0) - s.y0; if (u < 0 || v < 0 || u >= s.W || v >= s.H || !s.M[v * s.W + u]) over++; }
-        if (over > 2) { // the border is not closed there
-          this.toAndFro(s, batch, true);
-          break;
-        }
-        canvas.lay(s.a.c);
-        batch.clicks.push({ points: [at], ms: pace.click, p: [X, Y] });
+    for (const { s, list, at } of bucket) {
+      const [to] = this.real([(at % s.W) + s.x0, ((at / s.W) | 0) + s.y0]), [X, Y] = this.back([to]).map(Math.round);
+      let over = 0;
+      if (canvas.px[Y * w + X] === s.a.c) continue;
+      canvas.flood(X, Y);
+      for (let j = 0; j < canvas.n; j++) { const i = canvas.hit[j], u = (i % w) - s.x0, v = ((i / w) | 0) - s.y0; if (u < 0 || v < 0 || u >= s.W || v >= s.H || !s.M[v * s.W + u]) over++; }
+      if (over > 2) { // the border is not closed there
+        this.toAndFro(s, list, (batch.late ||= { lines: [] }));
+        continue;
       }
+      canvas.lay(s.a.c);
+      batch.clicks.push({ points: [to], ms: pace.click, p: [X, Y] });
+      // An older colour may run through it: what that left open is filled on its own.
+      const rest = parts(this.open(s, r + 1.5).mask, s.W).filter((l) => l.length > 30);
+      for (const l of rest) if (l.length < list.length && l.every((i) => s.own[i]) && !bucket.some((o) => o.s === s && o.list !== list && l.includes(o.at))) bucket.push({ s, list: l, at: l.reduce((p, i) => (s.d[i] > s.d[p] ? i : p), l[0]) });
     }
   }
   /** Changing the size pays only where there is a lot to cover. */
-  widest(s) { if (s.left.n < 260 * this.pen * this.pen * this.frame.q ** 2) return this.pen; return this.sizes.reduce((best, z) => (z * this.frame.q <= Math.min(s.deep * 1.5, 60) ? z : best), this.pen); }
-  toAndFro(s, batch, late = false) {
-    const { q } = this.frame, big = this.widest(s);
-    for (const z of [...new Set([big, this.pen])]) {
-      const o = this.open(s, (this.pen * q) / 2 - 0.4);
-      if (o.n < 6) return;
-      for (const p of sweeps(s.d, o.mask, s.W, s.H, z * q)) this.stroke(this.global(s, p), z, s.a.c, late ? (batch.late ||= { lines: [] }) : batch);
+  widest(s, n) { return n < 260 * (this.pen * this.frame.q) ** 2 ? this.pen : this.sizes.reduce((best, z) => (z * this.frame.q <= Math.min(s.deep * 1.5, 60) ? z : best), this.pen); }
+  toAndFro(s, list, batch) {
+    const { q, w } = this.frame, { px } = this.canvas, mask = new Uint8Array(s.M.length);
+    for (const z of [...new Set([this.widest(s, list.length), this.pen])]) {
+      let n = 0;
+      mask.fill(0);
+      for (const i of list) if (px[((i / s.W | 0) + s.y0) * w + (i % s.W) + s.x0] !== s.a.c) (mask[i] = 1), n++;
+      if (n) for (const p of sweeps(s.d, mask, s.W, s.H, z * q)) this.stroke(this.global(s, p), z, s.a.c, batch);
     }
   }
 
@@ -398,7 +394,7 @@ class Painter {
     this.map = map;
     for (const [turn, b] of batches.entries()) {
       Object.assign(b, { turn, lines: [], clicks: [], open: [] });
-      if (b.whole) this.cutIn(b.whole, b);
+      for (const s of b.whole || []) this.cutIn(s, b);
       for (const a of b.areas) this.cutIn(this.shape(a, map), b);
       this.fillIn(b);
       b.open = b.areas = null;
@@ -469,6 +465,45 @@ class Painter {
   }
 }
 
+/** The pieces of a mask, each as a list of its places. */
+function parts(mask, W) {
+  const left = Uint8Array.from(mask), out = [];
+  for (let s = 0; s < left.length; s++) {
+    if (!left[s]) continue;
+    const list = [s];
+    left[s] = 0;
+    for (let k = 0; k < list.length; k++) for (const o of [1, -1, W, -W]) if (left[list[k] + o]) (left[list[k] + o] = 0), list.push(list[k] + o);
+    out.push(list);
+  }
+  return out;
+}
+
+/** A mask that runs on a little under what comes later, and right through what lies within it and comes later. */
+function under(own, later, W, H) {
+  const M = Uint8Array.from(own);
+  for (let t = 1; t <= TRAP; t++) {
+    const add = [];
+    for (let i = W; i < M.length - W; i++) if (!M[i] && later[i] && (M[i - 1] || M[i + 1] || M[i - W] || M[i + W] || (t === 1 && (M[i - W - 1] || M[i - W + 1] || M[i + W - 1] || M[i + W + 1])))) add.push(i);
+    for (const i of add) M[i] = 1;
+  }
+  // Holes that are painted later need no border now.
+  const seen = Uint8Array.from(M), stack = [];
+  for (let s = 0; s < M.length; s++) {
+    if (seen[s]) continue;
+    const hole = [s];
+    let free = true;
+    seen[s] = 1;
+    stack.push(s);
+    while (stack.length) {
+      const i = stack.pop(), x = i % W, y = (i / W) | 0;
+      if (!later[i] || !x || !y || x === W - 1 || y === H - 1) free = false; // or it goes on outside
+      for (const j of [x ? i - 1 : -1, x < W - 1 ? i + 1 : -1, y ? i - W : -1, y < H - 1 ? i + W : -1]) if (j >= 0 && !seen[j]) (seen[j] = 1), stack.push(j), hole.push(j);
+    }
+    if (free) for (const i of hole) M[i] = 1;
+  }
+  return M;
+}
+
 /** Notes in every area that lies wholly within this one that it comes later. */
 function within(r) {
   const seen = new Set([r]);
@@ -505,7 +540,7 @@ function planPicture(image, box, opts = {}) {
   const p = new Painter(image, box, opts);
   p.look();
   const { pace } = p, limit = p.seconds * 1000;
-  let budget = Math.max(limit * 0.35, limit - p.set.length * (pace.colour + pace.tool * 2 + pace.again)), done = null;
+  let budget = Math.max(limit * 0.35, limit - Math.min(p.set.length, 8 + p.seconds / 13) * (pace.colour + pace.tool * 2 + pace.again)), done = null;
   // The guess at how long it takes is put right by what it really came to.
   for (let k = 0, low = 0, high = Infinity; k < 5; k++) {
     done = p.paint(p.areas(budget));
@@ -527,8 +562,8 @@ function planPicture(image, box, opts = {}) {
 function score(image, seen) {
   const k = Math.min(1, 420 / Math.max(image.width, image.height)), w = Math.max(8, Math.round(image.width * k)), h = Math.max(8, Math.round(image.height * k)), a = goalOf(image, w, h), b = goalOf(seen, w, h), n = w * h;
   let far = 0, like = 0;
-  const soft = [a, b].map((g) => [g.L, g.A, g.B].map((v) => blur(v, w, h, 1, 2)));
-  for (let i = 0; i < n; i++) far += Math.min(0.35, Math.hypot(soft[0][0][i] - soft[1][0][i], soft[0][1][i] - soft[1][1][i], soft[0][2][i] - soft[1][2][i]));
+  const soft = [a, b].map((g) => [g.L, g.A, g.B].map((v) => blur(v, w, h, 1, 2))), t = 1.5 / HUE;
+  for (let i = 0; i < n; i++) far += Math.min(0.35, Math.hypot(soft[0][0][i] - soft[1][0][i], t * (soft[0][1][i] - soft[1][1][i]), t * (soft[0][2][i] - soft[1][2][i])));
   for (const r of [1, 3]) {
     const m = [a, b].map((g) => blur(g.L, w, h, r, 2)), own = [a, b].map((g, j) => blur(g.L.map((v, i) => (v - m[j][i]) ** 2), w, h, r, 2)), both = blur(a.L.map((v, i) => (v - m[0][i]) * (b.L[i] - m[1][i])), w, h, r, 2);
     let sum = 0, all = 0;

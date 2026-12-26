@@ -6,7 +6,7 @@
 const { lab, unlab } = require('./colour');
 const { blur } = require('./surface');
 
-const HUE = 2.1; // differences of hue count more than differences of light
+const HUE = 2.6; // differences of hue count more than differences of light
 // Next to white paper no eye tells one near-black from another, though the numbers of that space do: its dark end is pressed together.
 const K1 = 0.206, K2 = 0.03, K3 = (1 + K1) / (1 + K2);
 const toe = (l) => { const t = K3 * l - K1; return 0.5 * (t + Math.sqrt(t * t + 4 * K2 * K3 * l)); }, untoe = (l) => (l * (l + K1)) / (K3 * (l + K2));
@@ -115,9 +115,9 @@ function paletteOf({ L, A, B }, weight, most, { fixed = null, near = 0.03 } = {}
     const f = weight[i];
     (b[0] += L[i] * f), (b[1] += A[i] * f), (b[2] += B[i] * f), (b[3] += f);
   }
-  const all = [...bins.values()].map(([l, a, b, n]) => [l / n, a / n, b / n, n]).sort((p, q) => q[3] - p[3]).slice(0, 4000);
+  const all = [...bins.values()].map(([l, a, b, n]) => [l / n, a / n, b / n, n]).sort((p, q) => q[3] - p[3]).slice(0, 2500);
   const total = all.reduce((n, b) => n + b[3], 0), apart = (p, q) => (p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2 + (p[2] - q[2]) ** 2;
-  for (const b of all) b[4] = (b[3] / total) ** 0.75; // or a sky would take them all
+  for (const b of all) b[4] = (b[3] / total) ** 0.6; // or a sky would take them all
   const mass = all.reduce((n, b) => n + b[4], 0), set = [], from = fixed?.map((c) => [...c]);
   const now = all.map(() => 1);
   while (set.length < most) {
@@ -350,7 +350,13 @@ class Areas {
     return own.size;
   }
 
-  /** @returns { id, areas: [{ id, colour, area }] } with the areas numbered anew, the largest first */
+  /** The few large masses that those areas make up. Afterwards nothing smaller is left here. @returns for each of `own` the number of its mass */
+  masses(own, ms) {
+    this.simplify(ms, 0);
+    return own.map((k) => this.root(k));
+  }
+
+  /** @returns { id, colour, own } with the areas numbered anew, the largest first; `own` is each one's number here */
   result() {
     const { w, h } = this, order = [];
     for (let k = 0; k < this.n; k++) if (this.up[k] === k && this.area[k]) order.push(k);
@@ -359,7 +365,7 @@ class Areas {
     order.forEach((k, i) => (to[k] = i));
     const id = new Int32Array(w * h);
     for (let i = 0; i < w * h; i++) id[i] = to[this.root(this.id[i])];
-    return { id, colour: order.map((k) => this.colour[k]) };
+    return { id, own: order, colour: order.map((k) => this.colour[k]) };
   }
 }
 
@@ -404,4 +410,4 @@ function rounded({ id, colour }, { L, A, B, w, h }, set, rounds) {
   return id;
 }
 
-module.exports = { goalOf, calmed, crisp, weights, paletteOf, labelled, pieces, Areas, rounded, rgbOf, spaceOf, clamp };
+module.exports = { goalOf, calmed, crisp, weights, paletteOf, labelled, pieces, Areas, rounded, rgbOf, spaceOf, clamp, HUE };
