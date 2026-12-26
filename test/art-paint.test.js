@@ -320,6 +320,8 @@ test('the mouse is taken while he is still getting Paint ready: he waits and beg
   // In the middle of the dialog for the size of the sheet, and while he tries the brush.
   for (const when of ['dialog', 'dialog inside', 'trial']) {
     const b = await ready(t, { inside: when === 'dialog inside' }), take = () => { b.input.at = { x: 900, y: 700 }; b.input.idle = 0; setTimeout(() => (b.input.idle = 1e6), 120); };
+    // On a slow PC he may notice it only after they have let go again; since then time goes by for that as well.
+    b.input.noteUser = () => { b.input.idle = 0; setTimeout(() => (b.input.idle = 1e6), 120); };
     let taken = 0;
     const { click } = b.input;
     b.input.click = async (...a) => { await click(...a); if (when === 'trial' || taken || b.paint.dialog?.kind !== 'colour') return; taken++; take(); };
