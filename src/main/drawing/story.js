@@ -22,8 +22,8 @@ const { arrange, meet, W, H, TOP, EDGE, LOW } = require('./stage');
 const { face, measure, connector, numeral, well, at: moved, pictureOf } = require('./plates');
 const { drawPic, guessPic, heartOf, hash } = require('./pics');
 const { worldOf, worldFor, scenery } = require('./worlds');
-const { figure, nameOf } = require('./figures');
-const { situated } = require('./situ');
+const { figure, candidates } = require('./figures');
+const { situated, told } = require('./situ');
 const { SCENES, plain: side } = require('./scenes');
 const { FORMS, listed, talking } = require('./forms');
 const { RULERS } = require('./ruler');
@@ -152,7 +152,7 @@ class Story {
     const mark = scene.items.length;
     let done = false;
     try {
-      done = SCENES[s.kind]?.(scene, s.lines, options);
+      done = ((s.kind === 'cycle' || s.kind === 'steps') && told(scene, s, [options.topic, s.title])) || SCENES[s.kind]?.(scene, s.lines, options);
     } catch (e) {
       if (!NEW.has(s.kind)) throw e;
       options.problems?.push(e.message);
@@ -281,7 +281,7 @@ class Story {
 
   /** Nothing to draw: the thing itself, large, beside its title. */
   words(scene, i, seed) {
-    const t = scene.theme, s = this.scenes[i], big = nameOf(s.title) || nameOf(this.title), sign = guessPic(s.title, t.world) || guessPic(this.title, t.world), side = seed % 2 ? 1 : -1, some = big || sign;
+    const t = scene.theme, s = this.scenes[i], big = candidates(s.title)[0] || candidates(this.title)[0], sign = guessPic(s.title, t.world) || guessPic(this.title, t.world), side = seed % 2 ? 1 : -1, some = big || sign;
     const m = wrap(s.title || this.title, { max: some ? 440 : 760, size: 46, weight: 720, lines: 4, lead: 1.18 }), x = some ? W / 2 - side * 225 : W / 2, y = TOP + (H - TOP - LOW) / 2;
     const art = big && figure(scene, big);
     if (art) scene.item('sign', { x: W / 2 + side * 215, y, enter: 'pop' }, [{ t: 'g', x: 0, y: 0, k: Math.min(1.7, 420 / art.w, 392 / art.h), els: art.els }]);

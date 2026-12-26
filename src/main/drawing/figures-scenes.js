@@ -3,30 +3,7 @@
 // its birth to its end. They fill the stage, so that everything an explanation tells about
 // them can happen in them. As in figures-nature.js, then the ways through them, and `true`.
 const { oval } = require('./paint');
-const n = (v) => Number(v.toFixed(1));
-const many = (count, fn) => Array.from({ length: count }, (_, i) => fn(i, count));
-const one = (p) => Object.assign(p, { oneway: true });
-const W = 900, H = 430, L = -W / 2, T = -H / 2, R = W / 2, B = H / 2;
-const all = `M${L} ${T}H${R}V${B}H${L}Z`;
-/** A line of points as a soft curve through all of them. */
-const soft = (P) => P.slice(1).reduce((d, q, i) => { const a = P[i - 1] || P[i], b = P[i], e = P[i + 2] || q; return `${d}C${n(b[0] + (q[0] - a[0]) / 6)} ${n(b[1] + (q[1] - a[1]) / 6)} ${n(q[0] - (e[0] - b[0]) / 6)} ${n(q[1] - (e[1] - b[1]) / 6)} ${q[0]} ${q[1]}`; }, `M${P[0].join(' ')}`);
-/** A round pipe or vessel: shade below, colour, light above. */
-const tube = (p, d, c, w) => p.l(d, 'ink', w + 3, 0.16).l(d, c, w).l(d, '#ffffff', w * 0.3, 0.3);
-const other = (name) => ({ ...require('./figures-body'), ...require('./figures-nature') })[name][2];
-/** A person, six and a half heads tall, feet at 0 0. */
-function person(p, x, y, k, { skin = 'skin', hair = '#4a3428', top = 'blue', legs = 'navy', dress = false, back = false } = {}) {
-  p.under(x, y, 30 * k, 6 * k, 0.32).g(x, y, k, 0, () => {
-    p.f('M-13 -62L-11 -3H-1L1 -52L3 -3H13L14 -62Z', legs).q('M-13 -4H0V1H-15C-16 -2 -15 -4 -13 -4ZM2 -4H14C16 -4 17 -2 16 1H2Z', 'ink');
-    if (dress) p.f('M-13 -100C-16 -76 -22 -50 -24 -36H24C22 -50 16 -76 13 -100Z', top);
-    p.f('M-19 -100C-25 -92 -27 -72 -27 -56C-27 -52 -21 -52 -20 -56L-15 -84ZM19 -100C25 -92 27 -72 27 -56C27 -52 21 -52 20 -56L15 -84Z', top).c(-24, -52, 4.4, skin).c(24, -52, 4.4, skin);
-    p.f('M-19 -101C-14 -106 14 -106 19 -101C18 -84 16 -74 16 -58H-16C-16 -74 -18 -84 -19 -101Z', top).q('M-6 -110H6V-101C3 -98 -3 -98 -6 -101Z', skin).d('M-6 -106C-3 -101 3 -101 6 -106V-102C3 -99 -3 -99 -6 -102Z', 0.16);
-    p.e(0, -120, 11.5, 14, skin).q('M-12.5 -118C-15 -138 -4 -139 0 -138C8 -139 15 -134 12.5 -118C11 -126 6 -129 0 -129C-6 -129 -11 -126 -12.5 -118Z', hair);
-    if (back) p.e(0, -122, 12.5, 14, hair);
-  });
-}
-const tree = (p, x, y, k, c = 'moss') => p.under(x, y, 26 * k, 6 * k, 0.25).g(x, y, k, 0, () => p.f('M-4 0L-2 -40H3L5 0Z', 'bark').b(-12, -44, 18, c, 0.3).b(13, -46, 17, c, 0.3).b(0, -64, 22, c, 0.36));
-const cloud = (p, x, y, k, o = 0.95) => p.g(x, y, k, 0, () => p.n('M-46 16A20 20 0 0 1 -38 -20A28 28 0 0 1 14 -32A24 24 0 0 1 48 -4A14 14 0 0 1 44 16Z', [['#ffffff', o], ['#dfe9f5', o]]));
-const water = (p, y, deep, stops = ['#5cbcec', '#1f6fb5']) => p.n(`M${L} ${y}H${R}V${deep}H${L}Z`, stops);
+const { tree, cloud, water, tube, soft, many, one, other, n, W, H, L, T, R, B, all } = require('./figures-kit');
 
 module.exports = {
   circulation: [W, H, (p) => {
@@ -41,9 +18,9 @@ module.exports = {
       p.l('M-3 -56V34L-16 124M-3 -48C-20 -50 -34 -40 -44 -4M-3 -56C-4 -80 -4 -100 -5 -118M-3 -10C-12 -6 -18 4 -20 14', 'red', 3.6).l('M4 -56V34L17 124M4 -48C20 -50 34 -40 45 -4M4 -56C4 -80 5 -100 5 -118M4 -10C12 -6 18 4 20 14', 'blue', 3.6);
       p.e(3, -46, 9, 11, 'blood');
     });
-  }, { 'lung|air sac|alveol': [-296, 6], 'right (?:heart|half|side|ventric|atri)|vena': [-40, 60], 'left (?:heart|half|side|ventric|atri)': [46, 60], 'heart|pump': [2, 40], 'aorta': [170, -181], 'arter(?:y|ies)': [230, -170], 'vein': [180, 164], 'capillar|organ|muscle|tissue|body|cells?|legs?': [318, 30], 'brain|head': [316, -152] },
+  }, { 'lung|air sac|alveol': [-296, 6], 'right atri|vena': [-65, -13], 'right (?:heart|half|side|ventric)': [-62, 56], 'left atri': [69, -12], 'left (?:heart|half|side|ventric)': [63, 50], 'heart|pump': [2, 40], 'aorta': [170, -181], 'arter(?:y|ies)': [230, -170], 'vein': [180, 164], 'capillar|organ|muscle|tissue|body|cells?|legs?': [318, 30], 'brain|head': [316, -152] },
   [one([[2, 40], [-4, -70], [-14, -130], [-70, -170], [-150, -174], [-236, -120], [-296, 6]]), one([[-296, 6], [-236, 88], [-160, 134], [-70, 116], [2, 40]]), one([[2, 40], [34, -60], [56, -140], [120, -174], [200, -176], [290, -128], [318, 30]]), one([[318, 30], [296, 120], [210, 164], [90, 164], [-20, 116], [2, 40]]),
-    one([[-40, 60], [-4, -70], [-14, -130], [-70, -170], [-150, -174], [-236, -120], [-296, 6]]), one([[-296, 6], [-236, 88], [-160, 134], [-40, 120], [46, 60]]), one([[46, 60], [34, -60], [56, -140], [120, -174], [200, -176], [290, -128], [318, 30]]), one([[318, 30], [296, 120], [210, 164], [90, 164], [-20, 126], [-40, 60]])], true],
+    one([[-62, 56], [-4, -70], [-14, -130], [-70, -170], [-150, -174], [-236, -120], [-296, 6]]), one([[-296, 6], [-236, 88], [-160, 134], [-20, 110], [63, 50]]), one([[63, 50], [34, -60], [56, -140], [120, -174], [200, -176], [290, -128], [318, 30]]), one([[318, 30], [296, 120], [210, 164], [90, 164], [-34, 126], [-34, 40], [-65, -13]]), one([[318, 30], [296, 120], [210, 164], [90, 164], [-20, 126], [-62, 56]]), one([[-65, -13], [-72, 20], [-62, 56]]), one([[69, -12], [74, 20], [63, 50]])], true],
 
   protein: [W, H, (p) => {
     p.n(all, ['#e4f1fb', '#b9d6ee']).glow(180, -160, 420, '#ffffff', 0.75);

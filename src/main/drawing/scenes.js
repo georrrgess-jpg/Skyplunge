@@ -7,7 +7,7 @@ const { events } = require('./flows');
 const { readFigure } = require('./charts');
 const { chance } = require('./worlds');
 const { drawPic, guessPic, heartOf } = require('./pics');
-const { face, plate, well, numeral, connector, pictureOf, look } = require('./plates');
+const { face, plate, well, numeral, connector, stream, pictureOf, look } = require('./plates');
 const { arrange, W, H, TOP, EDGE, LOW } = require('./stage');
 const { route, sheen, rect, path, circle, text, words, wrap, widthOf } = require('./page');
 const { FORMS } = require('./forms');
@@ -63,7 +63,7 @@ function road(scene, all, { label } = {}) {
   // Odd ones stand high and speak upwards, even ones low and speak downwards.
   const free = high - (wave * 2 + (r + 10 + over) * 2 + tall(0) + tall(1)), mid = TOP + free / 2 + tall(1) + over + 10 + r + wave, P = all.map((e, i) => [L + 20 + step * (i + 0.5), mid + (i % 2 ? -wave : wave)]);
   const way = P.slice(1).reduce((d, [x, y], i) => `${d}C${n1(P[i][0] + step / 2)} ${n1(P[i][1])} ${n1(x - step / 2)} ${n1(y)} ${n1(x)} ${n1(y)}`, `M${n1(-20)} ${n1(mid)}C${n1(L)} ${n1(mid)} ${n1(P[0][0] - step / 2)} ${n1(P[0][1])} ${n1(P[0][0])} ${n1(P[0][1])}`), last = P.at(-1), whole = `${way}C${n1(last[0] + step / 2)} ${n1(last[1])} ${n1(W - 30)} ${n1(mid)} ${W + 20} ${n1(mid)}`;
-  scene.item('axis', { enter: 'draw' }, [path(whole, { stroke: t.mix(t.paper, t.ink, t.dark ? 0.2 : 0.16), sw: 34 }), path(whole, { stroke: t.mix(t.paper, t.ink, t.dark ? 0.32 : 0.28), sw: 28 }), path(whole, { stroke: t.mix(t.paper, t.colour('gold'), 0.75), sw: 2.6, dash: '12 12' })]);
+  scene.item('axis', { enter: 'draw' }, [path(whole, { stroke: t.mix(t.paper, t.colour(0), t.dark ? 0.2 : 0.22), sw: 16 }), path(whole, { stroke: t.mix(t.paper, t.colour(0), t.dark ? 0.1 : 0.06), sw: 9 }), ...stream(whole, t.colour(0), 5)]);
   all.forEach((e, i) => {
     const [x, y] = P[i], above = i % 2 === 1, tx = Math.max(L - 14 + m[i].w / 2, Math.min(R + 14 - m[i].w / 2, x)) - x, top = above ? -r - 10 - m[i].h - over : r + 10;
     scene.item(`d:${i}`, { x, y, enter: 'pop' }, [circle(0, 0, r + 5, { fill: t.paper }), ...well(scene, e.hue, r), drawPic(scene, e.pic, 0, 0, r * 1.5, { hue: t.colour(e.hue) }), ...(label ? [] : [small(scene, i + 1, e.hue, -r * 0.8, above ? r * 0.78 : -r * 0.78, 0.66)])]);

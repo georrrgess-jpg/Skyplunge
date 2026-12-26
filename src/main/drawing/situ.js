@@ -4,10 +4,11 @@
 // inside that picture instead of between signs of the parts. The model writes the same lines
 // as ever. Names, words on the ways and what is not in the picture find their own free place.
 const { figure, placeOf, candidates, routesOf, groundOf, softOf, FIGURES } = require('./figures');
-const { path, rect, circle, words, wrap, lift, route, arrow } = require('./page');
+const { path, rect, circle, text, words, wrap, lift, route, arrow } = require('./page');
 const { drawPic, pictureOf } = require('./pics');
 const { stream, halo } = require('./plates');
 const { stateOf, gauge, drawGauge, toneOf } = require('./states');
+const { item } = require('./parse');
 const { W, H, TOP, EDGE, LOW } = require('./stage');
 
 const n1 = (v) => Number(v.toFixed(1)), B = H - LOW, AREA = { x0: 16, y0: TOP - 14, x1: W - 16, y1: H - 12 };
@@ -130,8 +131,8 @@ function situated(scene, { titles, all, upto, lit, fresh, sub }) {
     const seat = seats.sort((a, b) => price(a) - price(b))[0];
     insets.push({ id: n.id, p: seat, r }), spots.set(n.id, seat);
   }
-  const reachOf = (id) => insets.find((q) => q.id === id)?.r || SPOT;
-  for (const [id, p] of spots) if (known.some((n) => n.id === id)) still.boxes.push({ ...box(...p, reachOf(id) * 2 + 6, reachOf(id) * 2 + 6), of: id, k: 1.4 }, ...(reachOf(id) === SPOT ? [{ ...box(...p, 62, 54), k: 0.02 }] : []));
+  const reachOf = (id) => insets.find((q) => q.id === id)?.r || (all.nodes[0].nr ? 12 : SPOT);
+  for (const [id, p] of spots) if (known.some((n) => n.id === id)) still.boxes.push({ ...box(...p, reachOf(id) * 2 + 6, reachOf(id) * 2 + 6), of: id, k: 1.4 }, ...(reachOf(id) < 20 ? [{ ...box(...p, 62, 54), k: 0.02 }] : []));
 
   const ways = [];
   for (const e of upto.edges) {
@@ -171,11 +172,20 @@ function situated(scene, { titles, all, upto, lit, fresh, sub }) {
     const rel = ([u, v]) => `${n1(u - x)} ${n1(v - y)}`;
     if (on && lit.size && !inset) scene.item(`decor:lit:${l.id}`, { x: p[0], y: p[1] }, [halo(scene, 0, 0, 40, t.mix(c, '#ffffff', 0.55), 0.85)]);
     if (inset) els.push(circle(p[0] - x, p[1] - y + 3, inset.r + 2, { fill: t.shade, o: 0.12 }), circle(p[0] - x, p[1] - y, inset.r, { fill: t.raised, stroke: t.mix(t.paper, c, 0.6), sw: 2 }), drawPic(scene, l.n.pic, p[0] - x, p[1] - y, inset.r * 1.5, { hue: c }));
-    else { const [a, b] = lead(l, l.at); els.push(path(`M${rel(a)}L${rel(b)}`, { stroke: t.paper, sw: 5 }), path(`M${rel(a)}L${rel(b)}`, { stroke: t.ink, sw: 1.7 }), circle(p[0] - x, p[1] - y, SPOT, { fill: t.paper }), circle(p[0] - x, p[1] - y, SPOT - 2.6, { fill: t.chip(hue) })); }
+    else { const [a, b] = lead(l, l.at); els.push(path(`M${rel(a)}L${rel(b)}`, { stroke: t.paper, sw: 5 }), path(`M${rel(a)}L${rel(b)}`, { stroke: t.ink, sw: 1.7 }), circle(p[0] - x, p[1] - y, SPOT, { fill: t.paper }), ...(l.n.nr ? [circle(p[0] - x, p[1] - y, 12, { fill: t.chip(hue), stroke: t.paper, sw: 2 }), text(String(l.n.nr), p[0] - x, p[1] - y + 5.2, 15, { b: 750, fill: '#ffffff' })] : [circle(p[0] - x, p[1] - y, SPOT - 2.6, { fill: t.chip(hue) })])); }
     els.push(...lift(t, -l.w / 2, -l.h / 2, l.w, l.h, 11), rect(-l.w / 2, -l.h / 2, l.w, l.h, 11, { fill: t.raised }), ...words(l.m, 0, top + l.m.h / 2, { fill: t.ink }), ...(l.state ? drawGauge(t, l.state, hue, 0, top + l.m.h + 3 + l.s.h / 2) : l.s ? words(l.s, 0, top + l.m.h + 3 + l.s.h / 2, { fill: t.soft }) : []));
     Object.assign(scene.item(`n:${l.id}`, { x, y, enter: 'pop' }, els), on ? {} : { dim: 0.84 });
   }
   return true;
 }
 
-module.exports = { situated, settingFor };
+/** Steps and rounds whose every station has its place in one picture go through that picture. */
+function told(scene, s, titles) {
+  const nodes = s.lines.filter((l) => l.trim()).map((l) => ({ ...item(l) })).filter((q) => q.label).map((q, i) => ({ ...q, id: `${i}`, nr: s.kind === 'steps' ? i + 1 : 0 }));
+  const set = settingFor(titles, nodes);
+  if (!set || set.at.size < nodes.length || nodes.length < 3) return false;
+  const edges = nodes.map((n, i) => ({ id: `${i}`, a: n.id, b: nodes[(i + 1) % nodes.length].id })).slice(0, s.kind === 'cycle' ? nodes.length : -1), all = { nodes, edges };
+  return situated(scene, { titles, all, upto: all, lit: new Set(), fresh: new Set(), sub: new Map(nodes.map((n) => [n.id, n.sub])) });
+}
+
+module.exports = { situated, told, settingFor };

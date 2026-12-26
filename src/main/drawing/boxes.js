@@ -6,7 +6,7 @@ const { labelSpots } = require('./spots');
 const { readDate, spanOf, dateTicks, short, yearOn } = require('./dates');
 const { picFor, guessPic, guessPic: guessIcon } = require('./pics');
 const { badge, small } = require('./plates');
-const { figure, large, nameOf, isPlan, placeOf } = require('./figures');
+const { figure, large, bestOf, isPlan, placeOf } = require('./figures');
 const { ramp, lift, icon, rect, path, circle, text, words, wrap, widthOf, better } = require('./page');
 
 const white = '#ffffff';
@@ -302,7 +302,7 @@ function parts(scene, lines, headline, problems, { picture, of, stage = false } 
   const what = about.of || headline.title || of || '';
   if (!picture && !sign && !about.icon && !headline.icon) {
     if (isPlan(what, all.filter((p) => p.spot))) return room(scene, all, { ...about, title: headline.title });
-    own = nameOf(what);
+    own = bestOf(what, all.map((p) => p.label));
     // The picture knows best where its parts are. A "cell phone" has none of the parts of a cell.
     if (all.filter((p) => placeOf(own, p.label)).length < Math.min(2, all.length)) own = null;
   }

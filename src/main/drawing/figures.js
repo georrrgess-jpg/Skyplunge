@@ -5,7 +5,9 @@
 const { Paint } = require('./paint');
 const { drawPic } = require('./pics');
 const { later } = require('../later');
-const FIGURES = { ...require('./figures-nature'), ...require('./figures-things'), ...require('./figures-body'), ...require('./figures-world'), ...require('./figures-scenes'), ...require('./figures-places') };
+/** The places that fill a stage, with their ways after the mark of a broad one. */
+const wide = (all) => Object.fromEntries(Object.entries(all).map(([name, [w, h, draw, spots, ways]]) => [name, [w, h, draw, spots, 'wide', ways, true]]));
+const FIGURES = { ...require('./figures-nature'), ...require('./figures-things'), ...require('./figures-body'), ...require('./figures-world'), ...wide(require('./figures-scenes')), ...wide(require('./figures-places')) };
 
 // What a title may call them. The first that fits.
 const called = later(() => [
@@ -24,7 +26,12 @@ const called = later(() => [
 ].map(([name, re]) => [name, new RegExp(`(?<![\\p{L}\\p{N}])(?:${re})(?![\\p{L}\\p{N}])`, 'iu')]));
 const PLAN = /\b(?:floor ?plan|layout|room|office|kitchen|bedroom|bathroom|living room|garden|apartment|flat|garage|stage|classroom|studio|workshop|seating|desk setup)\b/i;
 
-const nameOf = (title) => called().find(([, re]) => re.test(title || ''))?.[0] || null;
+/** The one that has the most of these parts, first among what the title says and then among its kin. */
+function bestOf(title, labels) {
+  const all = candidates(title), own = nameOf(title), score = (n) => new Set(labels.map((l) => placeOf(n, l)?.join()).filter(Boolean)).size - (n === own ? 0 : 0.5) - (groundOf(n) === 'scene' ? 0.6 : 0);
+  return all.length ? all.map((n) => [n, score(n)]).sort((a, b) => b[1] - a[1])[0][0] : null;
+}
+const nameOf = (title) => called().find(([name, re]) => !FIGURES[name][6] && re.test(title || ''))?.[0] || null;
 /** All that a title may mean, and what is told in the same breath. */
 const KIN = { heart: ['circulation'], lungs: ['circulation'], plates: ['earth'], earth: ['plates'], leaf: ['photosynthesis', 'leafsection'], photosynthesis: ['leaf', 'leafsection'], dna: ['protein'], blackhole: ['starlife'], sun: ['starlife'], battery: ['circuit'], virus: ['immune'], bulb: ['circuit'], computer: ['internet'] };
 const candidates = (title) => { const own = called().filter(([, re]) => re.test(title || '')).map(([name]) => name); return [...new Set([...own, ...own.flatMap((n) => KIN[n] || [])])].filter((n) => FIGURES[n]); };
@@ -67,4 +74,4 @@ function placeOf(name, label, story = false) {
 /** Living things have no corners in their ways. */
 const softOf = (name) => !/^(?:heatpump|coffeemachine|battery|circuit|fridge|nuclear)$/.test(name);
 
-module.exports = { softOf, figure, large, nameOf, candidates, routesOf, groundOf, isPlan, placeOf, FIGURES };
+module.exports = { softOf, figure, large, nameOf, bestOf, candidates, routesOf, groundOf, isPlan, placeOf, FIGURES };

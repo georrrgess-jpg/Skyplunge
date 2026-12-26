@@ -119,7 +119,7 @@ function scenery(scene, { w, h, seed = 1, i = 0, over = [] }) {
   const t = scene.theme, draw = require('./backdrop').BACK[t.world];
   if (!draw) return;
   const p = new Paint(scene), r = chance(seed), [x, y, z] = t.order.map((c) => t.colour(c));
-  const tone = LOOK[t.world].tone[0];
+  const tone = LOOK[t.world]?.tone?.[0] ?? t.order[0];
   draw(p, { W: w, H: h, a: hush(t, tone), b: hush(t, x, 0.75), c: hush(t, i % 2 ? y : z, 0.6), r, t, i });
   // What would lie behind words steps back, so that they stand on calm paper.
   const said = scene.items.concat(over).flatMap((it) => (it.turn ? [] : it.els.filter((e) => e && e.t === 'text').map((e) => { const long = widthOf(e.v, e.s, e.b), x0 = (it.x || 0) + e.x - (e.a === 'middle' ? long / 2 : e.a === 'end' ? long : 0), y0 = (it.y || 0) + e.y; return [x0 - 8, y0 - e.s * 0.8, x0 + long + 8, y0 + e.s * 0.8]; })));
