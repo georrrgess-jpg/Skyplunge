@@ -4,6 +4,7 @@
 // Every round is checked, and the first surprise stops it for the model to see.
 const { labelRisk } = require('../risk');
 const { pageTitle } = require('../guides');
+const { Tally } = require('../long/tally');
 
 const MOST = 100; // rounds in one go
 const MOST_LINES = 25;
@@ -14,6 +15,7 @@ const REST_MS = 700; // the longest that a round waits for the screen to come to
 const LATE_MS = 1000; // a program that is busy may take as long to show what a press did
 const HANDS_MS = 1500; // reaching for the Stop button is not doing something else
 // These end a job or start something else, so they close a repetition whose "end" was forgotten.
+const COUNTED = 5; // from so many things on they are kept on a list, see ../long/tally.js
 const CLOSES = /^(?:done|ask|ignore|plan|step|resume)\b/i;
 
 // Interrupted, these have not begun yet; anything else may be half done.
@@ -115,6 +117,8 @@ class Rounds {
     if (!this.lines.length) return batch.halt('There was nothing between the first line of the repetition and its end.');
     if (batch.outcome) return;
     if (batch.stopped || batch.signal.aborted) return this.stand(batch, 1, this.did);
+    batch.agent.ledger.recipe = this.lines.map((l) => l.trim()).join(' → ');
+    this.tallyUp(batch.agent);
     const surprise = await this.check(batch);
     if (surprise) return this.park(batch, 2, { why: surprise });
     await this.go(batch, 2);
@@ -150,6 +154,7 @@ class Rounds {
           this.line += others.length;
           if (this.skipping) break;
         }
+        this.tallyUp(agent);
         const surprise = await this.check(batch);
         if (surprise) return this.park(batch, this.at + 1, { why: surprise });
         if (Date.now() - start > LONGEST_MS && this.at < this.count) return this.park(batch, this.at + 1, { why: 'This has been going on for five minutes.' });
@@ -162,6 +167,15 @@ class Rounds {
       batch.rounds = null;
       agent.emit('rounds', null);
     }
+  }
+
+  /** This round is over: its thing is ticked off, or left out with the reason. */
+  tallyUp(agent) {
+    const { tally } = agent.ledger, item = tally && this.items && tally.find(this.items[this.at - 1][0]);
+    if (!item) return;
+    if (this.skipping) tally.set(item, 'left', this.why || '');
+    else tally.set(item, 'done');
+    this.why = '';
   }
 
   tookOther() {
@@ -348,7 +362,7 @@ function each(rest) {
     if (files || (apart.length > 2 && !/,\s+[A-Z]{2}\b/.test(head))) items = apart; // "Boston, MA" is one place
   }
   if (!items.length) throw new Error('each needs items separated by |');
-  if (items.length > MOST) throw new Error(`at most ${MOST} items at once`);
+  if (items.length > MOST) throw new Error(`at most ${MOST} items at once; put all of them on a list with \`items\`, then \`each rest\` does the next ${MOST}`);
   return { items, count: items.length, command };
 }
 
@@ -365,7 +379,29 @@ function repeat(rest) {
 const WORDS = ['', '', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
 const counts = (question, n) => new RegExp(`\\b(?:${n}${WORDS[n] ? `|${WORDS[n]}` : ''}${n === 2 ? '|both' : ''})\\b`, 'i').test(question || '');
 
+/** Why a line did not work, for people: '"press Export" failed: there is no Export here.' to 'there is no Export here' */
+const whyNot = (note = '') => (/ failed: (.{4,90}?)[.;:]?(?:\s|$)*$/s.exec(note.split('\n')[0]) || [])[1] || '';
+
+/** `each rest` is what is still open on the list. And of a list that was begun before, what is done is not done again. */
+function itemsLeft(agent, cmd, batch) {
+  const { ledger } = agent, { tally } = ledger, open = tally?.open || [];
+  if (/^(?:the )?(?:rest|others)$/i.test(cmd.items[0][0]) && cmd.items.length === 1 && !tally?.find(cmd.items[0][0])) {
+    if (!open.length) throw new Error(tally ? 'nothing on the list is open any more' : 'there is no list; name the things: each A | B | C');
+    return open.slice(0, MOST).map((i) => i.parts || [i.name]);
+  }
+  const over = open.length && (!tally.own || tally.carried) ? cmd.items.filter(([name]) => tally.find(name)?.state === 'done') : [];
+  if (over.length && over.length < cmd.items.length) {
+    batch.notes.push(`Not done again: ${clip(over.map(([n]) => n).join(', '), 160)}.`);
+    return cmd.items.filter((i) => !over.includes(i));
+  }
+  // Another pass over the same things is a list of its own.
+  if (cmd.items.length >= COUNTED && (!tally || !open.length || (tally.own && !cmd.items.some(([n]) => tally.find(n))))) ledger.tally = new Tally(cmd.items.map(([n]) => n), { own: true });
+  for (const parts of cmd.items) if (parts.length > 1) Object.assign(ledger.tally?.find(parts[0]) || {}, { parts });
+  return cmd.items;
+}
+
 const begin = async (agent, cmd, { batch }) => {
+  if (cmd.items) cmd.items = itemsLeft(agent, cmd, batch), (cmd.count = cmd.items.length);
   const rounds = Object.assign(new Rounds(cmd), { heard: agent.heard });
   if (agent.granted && counts(agent.grantedFor, cmd.count)) rounds.blessed = agent.grantedFor;
   if (cmd.count > 1) agent.granted = false; // from here on it is the repetition that knows what was allowed
@@ -396,6 +432,7 @@ repeat N               the lines up to "end", N times`,
         const rounds = batch.going;
         if (!rounds) throw new Error('skip is for the lines between each and end');
         rounds.skipping = true;
+        rounds.why = whyNot(agent.ledger.missing);
         rounds.left.push(rounds.at);
       },
     },

@@ -7,6 +7,7 @@ const { leftOut, unsaid } = require('./asked');
 const EVERY = 10; // turns without a word of it, and he is told again
 const MOST = 8; // things said on the way that are kept word for word
 const SHORT = 240, SAID = 160;
+const KEPT = 60; // so many lines of a job that broke off are kept, see long/ledger.js; with more of them the first are gone
 
 const short = (s, n) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
 const quoted = (s, n = SAID) => `“${short(s.trim().replace(/\s+/g, ' '), n)}”`;
@@ -23,6 +24,14 @@ class Goal {
     this.raised = new Set(); // what he has been reminded of already
     this.given = 0; // the turn in which the model last heard it
     this.due = false; // something came in between since then
+    this.before = ''; // what was done for it before it broke off, or null when that is not known in full
+  }
+
+  /** A job that broke off and goes on now. @param lines the commands that worked then, as the ledger has kept them */
+  static again(text, said = [], lines = []) {
+    const goal = Object.assign(new Goal(text), { before: lines.length < KEPT ? lines.join('\n') : null, due: true });
+    goal.said = said.map(({ text: t, how }) => ({ text: String(t), how, at: -1 })); // how much was done by then counts from another beginning
+    return goal;
   }
 
   /** @param at how many things had been done by then */
@@ -65,14 +74,16 @@ class Goal {
 
   /**
    * What of it is plainly open, although he wants to call it done. Each thing is brought up once.
-   * @param trail what was done  @param words with which he wants to finish  @param at how many things are done by now
+   * @param now the trail: what was done  @param words with which he wants to finish  @param at how many things are done by now
    * @returns { parts, values }
    */
-  open(trail, words, at) {
+  open(now, words, at) {
+    let trail = now;
+    if (this.before) trail = { text: () => `${this.before}\n${now.text()}` };
     const once = (list) => list.filter((x) => !this.raised.has(x) && this.raised.add(x)), fixes = this.said.filter((s) => s.how === 'fix').map((s) => s.text);
     const off = fixes.some((f) => OFF.test(f.replace(/’/g, "'")));
     // What they have changed may have replaced what the first words ask for.
-    const parts = off ? [] : leftOut(this.text, trail, words), values = fixes.length || parts.length ? [] : unsaid(this.text, trail, words);
+    const known = this.before !== null, parts = off || !known ? [] : leftOut(this.text, trail, words), values = fixes.length || parts.length || !known ? [] : unsaid(this.text, trail, words);
     if (fixes.length) parts.splice(0, parts.length, ...parts.map((p) => `${p}”, with the change “${short(fixes.at(-1), 80)}`));
     const said = new Set(telling(words));
     for (const s of this.said) {

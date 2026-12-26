@@ -189,13 +189,13 @@ test('switched off, nothing is kept, sent or told', async (t) => {
 test('the model keeps what they say in passing, and they are told with a way to undo it', async (t) => {
   const b = await bob(t), shown = [];
   b.talk.on('caption', (c) => shown.push(c));
-  b.script.push({ text: 'remember I always fly aisle\ndone Booked 14C.\n' });
+  b.script.push({ text: 'remember I always fly aisle\ndone Seat 14C is picked.\n' });
   b.talk.submit('Pick the seat in this row, I always fly aisle');
   await sleep(20);
   await b.idle();
   assert.deepEqual(b.memory.items.map((f) => [f.text, f.by]), [['I always fly aisle', 'bob']]);
-  assert.equal(b.captions.at(-1), 'Booked 14C. I’ll remember that you always fly aisle. Say “forget that” if I shouldn’t.');
-  assert.equal(shown.findLast((c) => c.kind === 'done').voice, 'Booked 14C.'); // that much is read aloud
+  assert.equal(b.captions.at(-1), 'Seat 14C is picked. I’ll remember that you always fly aisle. Say “forget that” if I shouldn’t.');
+  assert.equal(shown.findLast((c) => c.kind === 'done').voice, 'Seat 14C is picked.'); // that much is read aloud
   assert.equal(await b.hear('Forget that'), 'Forgotten.');
   assert.deepEqual(b.texts(), []);
 });

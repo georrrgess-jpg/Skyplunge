@@ -160,4 +160,4 @@ async function put(agent, content, signal, shot = null) {
   return wordOf(agent.socket, body, { signal, charge: (r) => thrift.charge(model, r, tier), settled: (all) => /^\W*(?:OK|LOOK)\b/.test(all) });
 }
 
-module.exports = { LOOKS, DRAWN, worth, worthBefore, proven, told, gist, verdict, question, look, MOST, BRIEF };
+module.exports = { LOOKS, DRAWN, worth, worthBefore, proven, told, gist, verdict, question, look, wordsInFront, MOST, FEW, BRIEF };
