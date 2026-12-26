@@ -21,13 +21,13 @@ const KINDS = {
   bar: 'bars chart graph column columns hbar horizontal barchart histogram ranking', stacked: 'stack stackedbar stacked-bar', line: 'lines linechart trend', area: '', pie: 'share', donut: 'doughnut ring', scatter: 'points xy bubble', progress: 'meter goals bullet', kpi: 'kpis metrics numbers tiles stats figures scorecard dashboard',
   sankey: 'alluvial moneyflow', heat: 'heatmap heat-map calendar', sparks: 'spark sparkline sparklines sparktable', decide: 'decision-tree decisiontree outcomes', layers: 'layer layered onion',
   waterfall: '', before: 'beforeafter before-after', calc: 'calculator whatif what-if simulator', formula: 'equation', code: 'snippet', shot: 'screenshot',
-  zoom: 'closeup inside', worked: 'solution solve', plot: 'function curve', cause: 'causes why', scale: 'ruler magnitude', spectrum: 'continuum', myth: 'misconception mistake', recap: 'summary takeaways',
+  zoom: 'closeup inside', worked: 'solution solve', plot: 'function curve', cause: 'causes why', scale: 'ruler magnitude', spectrum: 'continuum', myth: 'misconception mistake', like: '', effect: '', recap: 'summary takeaways',
   info: 'infographic poster facts page onepager one-pager', parts: 'label labels labelled labeled callout callouts anatomy annotate annotated',
 };
 const KIND = new Map(Object.entries(KINDS).flatMap(([k, also]) => [k, ...also.split(' ').filter(Boolean)].map((w) => [w, k])));
 
 // Words that also begin a plain title, "Scale of the problem": these name a kind only as they are written there, small.
-const QUIET = new Set(['zoom', 'worked', 'plot', 'cause', 'scale', 'spectrum', 'myth', 'recap']);
+const QUIET = new Set(['zoom', 'worked', 'plot', 'cause', 'scale', 'spectrum', 'myth', 'like', 'effect', 'recap']);
 
 const strip = (s) => s.trim().replace(/^["“'](.*)["”']$/, '$1').trim();
 const RAISED = { 0: '⁰', 1: '¹', 2: '²', 3: '³', 4: '⁴', 5: '⁵', 6: '⁶', 7: '⁷', 8: '⁸', 9: '⁹', n: 'ⁿ' };

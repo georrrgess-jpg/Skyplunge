@@ -14,6 +14,8 @@ const { FORMS } = require('./forms');
 const { RULERS } = require('./ruler');
 const { plot } = require('./plot');
 const { versus, named } = require('./versus');
+const { like } = require('./like');
+const { effect } = require('./effect');
 
 const L = EDGE, R = W - EDGE, wide = R - L, B = H - LOW, high = B - TOP, n1 = (v) => Number(v.toFixed(1));
 const small = (scene, i, hue, x, y, k = 0.72) => ({ t: 'g', x: n1(x), y: n1(y), k, els: numeral(scene, i, hue) });
@@ -189,4 +191,4 @@ function cards(scene, lines) {
   return true;
 }
 
-module.exports = { SCENES: { steps, timeline, cycle, kpi, cards, table: versus, ...FORMS, ...RULERS, plot }, plain };
+module.exports = { SCENES: { steps, timeline, cycle, kpi, cards, table: versus, ...FORMS, ...RULERS, plot, like, effect }, plain };

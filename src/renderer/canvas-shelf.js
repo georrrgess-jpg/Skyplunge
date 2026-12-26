@@ -38,7 +38,7 @@ export function openShelf(root, { list, font }, act) {
     img.src = url;
     img.alt = '';
     img.draggable = false;
-    const open = make('button', { type: 'button', className: 'old', title: b.title }, img, make('span', { textContent: b.title }), make('small', { textContent: when(b.at) }));
+    const open = make('button', { type: 'button', className: 'old', title: b.title }, img, make('span', { textContent: b.title }), make('small', { textContent: `${when(b.at)}${b.step ? `. Go on at step ${b.step.i + 1} of ${b.step.n}` : ''}` }));
     const drop = make('button', { type: 'button', className: 'drop', title: 'Forget this one' }, cross());
     drop.setAttribute('aria-label', `Forget ${b.title}`);
     open.addEventListener('click', () => act('open', b.id));

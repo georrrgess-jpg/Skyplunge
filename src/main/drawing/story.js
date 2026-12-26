@@ -26,13 +26,13 @@ const { figure, nameOf } = require('./figures');
 const { SCENES, plain: side } = require('./scenes');
 const { FORMS, listed, talking } = require('./forms');
 const { RULERS } = require('./ruler');
-const NEW = new Set([...Object.keys(FORMS), ...Object.keys(RULERS), 'plot']); // those without a plain diagram behind them
+const NEW = new Set([...Object.keys(FORMS), ...Object.keys(RULERS), 'plot', 'like', 'effect']); // those without a plain diagram behind them
 NEW.delete('sequence');
 const { callouts } = require('./notes');
 const { toneOf, stateOf } = require('./states');
 
 const MOST = 12, SAY = 420;
-const own = new Set(['bar', 'line', 'area', 'stacked', 'pie', 'donut', 'scatter', 'table', 'timeline', 'steps', 'cycle', 'pyramid', 'funnel', 'waterfall', 'venn', 'matrix', 'swot', 'progress', 'kpi', 'sankey', 'heat', 'sparks', 'cards', 'decide', 'layers', 'before', 'calc', 'formula', 'code', 'shot', 'parts', 'tree', 'mind', 'sequence', 'gantt', 'info', 'zoom', 'worked', 'plot', 'cause', 'scale', 'spectrum', 'myth', 'recap']);
+const own = new Set(['bar', 'line', 'area', 'stacked', 'pie', 'donut', 'scatter', 'table', 'timeline', 'steps', 'cycle', 'pyramid', 'funnel', 'waterfall', 'venn', 'matrix', 'swot', 'progress', 'kpi', 'sankey', 'heat', 'sparks', 'cards', 'decide', 'layers', 'before', 'calc', 'formula', 'code', 'shot', 'parts', 'tree', 'mind', 'sequence', 'gantt', 'info', 'zoom', 'worked', 'plot', 'cause', 'scale', 'spectrum', 'myth', 'like', 'effect', 'recap']);
 
 /** "bar What it costs" is a chart, "Parts of the engine" is a title. */
 function heading(s) {
@@ -47,6 +47,8 @@ class Story {
     this.world = named ? worldFor(named[1]) : null;
     this.title = powers(strip(named ? title.slice(0, named.index) : title));
     this.scenes = [];
+    this.gist = '';
+    this.without = []; // [{ of, text }]
     this.problems = [];
   }
 
@@ -68,6 +70,10 @@ class Story {
       this.scenes.push({ ...h, title: item(h.title).label, lines: [], say: '' });
       return;
     }
+    // About all of it, wherever it stands: the whole in one sentence, and what becomes of it when a part is missing.
+    const inCode = last?.kind === 'code' && !last.say, gist = !inCode && /^gist\b:?\s+(\S.*)$/i.exec(t), without = !inCode && /^without\s+(?:the\s+)?([^:>|]{2,60}?)\s*:\s*(\S.*)$/i.exec(t);
+    if (gist) return void (this.gist = powers(strip(gist[1])).slice(0, 220));
+    if (without) return void this.without.push({ of: item(without[1]).label, text: powers(strip(without[2])).slice(0, 200) });
     if (this.full) return;
     const said = /^say\b:?\s*(\S.*)$/i.exec(t);
     if (!last) {
@@ -76,6 +82,9 @@ class Story {
     }
     const s = this.scenes.at(-1);
     // A callout at a part of the picture, and a word that is new: beside the picture, never a thing in it.
+    // What they may guess before this scene shows it.
+    const guess = s.kind !== 'code' && /^guess\b:?\s+(\S.*\?.*\|.*)$/i.exec(t);
+    if (guess) return void (s.guess = guess[1].slice(0, 300));
     const extra = /^(note|term)\s+([^:>]{1,60}?)\s*:\s*(\S.*)$/.exec(t);
     if (extra && s.kind !== 'code') return void (s[`${extra[1]}s`] ||= []).push({ of: item(extra[2]).label, text: powers(strip(extra[3])).slice(0, 160) });
     // A question to them, asked when all is told; what stands in it is read in ../explain/ask.js.
@@ -101,7 +110,7 @@ class Story {
 
   /** All the lines, as the model wrote them. */
   source() {
-    return [`explain ${this.title}${this.world && this.world !== 'neutral' ? ` @${this.world}` : ''}`, ...this.scenes.flatMap((s) => [`| # ${s.kind ? `${s.kind} ` : ''}${s.title}`, ...s.lines.map((l) => `| ${l}`), ...(s.notes || []).map((n) => `| note ${n.of}: ${n.text}`), ...(s.terms || []).map((n) => `| term ${n.of}: ${n.text}`), ...(s.asks || []).flatMap((a) => `ask ${a}`.split('\n').map((l) => `| ${l}`)), ...(s.say ? [`| say ${s.say}`] : [])])].join('\n');
+    return [`explain ${this.title}${this.world && this.world !== 'neutral' ? ` @${this.world}` : ''}`, ...(this.gist ? [`| gist ${this.gist}`] : []), ...this.scenes.flatMap((s) => [`| # ${s.kind ? `${s.kind} ` : ''}${s.title}`, ...s.lines.map((l) => `| ${l}`), ...(s.guess ? [`| guess ${s.guess}`] : []), ...(s.notes || []).map((n) => `| note ${n.of}: ${n.text}`), ...(s.terms || []).map((n) => `| term ${n.of}: ${n.text}`), ...(s.asks || []).flatMap((a) => `ask ${a}`.split('\n').map((l) => `| ${l}`)), ...(s.say ? [`| say ${s.say}`] : [])]), ...this.without.map((w) => `| without ${w.of}: ${w.text}`)].join('\n');
   }
 
   /** A scene of nothing but equations is set as mathematics, under the last lines of the scenes before it. */
@@ -144,6 +153,19 @@ class Story {
     scene.items.push(...body);
     const page = { w: W, h: H, paper: t.paper, title: s.title || this.title, items: scene.items, fills: scene.fills, ...(scene.motion.length ? { motion: scene.motion, loop: true } : {}) };
     return { scene: page, svg: toSvg(page), problems, parts: this.parts(page, { ...s, kind }), notes: noted, pace: scene.pace || null };
+  }
+
+  /** The first picture, as soon as there is a title: what it is about, large. Nothing for a title that no picture is known for. */
+  cover(o) {
+    if (this.scenes.length || !(nameOf(this.title) || guessPic(this.title, this.setting()))) return null;
+    this.scenes.push({ kind: null, title: '', lines: [], say: '' });
+    const { world } = this;
+    try {
+      return this.frame(0, o);
+    } finally {
+      this.scenes.pop();
+      this.world = world;
+    }
   }
 
   /** A scene that is a diagram of another kind: set for the stage where there is a way to, else as large as fits, on a sheet. */

@@ -113,29 +113,32 @@ module.exports = {
   noScreen: /^(?:(?:can|could|would) you (?:please )?|please )?explain(?: to me)? (?:how|why) (?!.*\b(?:i|we|my|our|error|warning|message|file|chart|formula|code|script|function|button|setting|menu|cell|column|page|tab)\b).{3,70}\b(?:works?|happens?|forms?|fly|flies|floats?|moves?|grows?)\b(?: step by step| in detail| simply| please)?[.?!]?$/i,
   section: `# Explaining, animated and spoken
 explain TITLE @WORLD
+| gist All in one sentence, with its because.
 | # Scene title
 | Air @wind -> Coil: heat
 | term coil: a bent pipe that lets heat through
 | say Two or three sentences, naming the parts.
-| # parts What is inside
-| Aorta: the main pipe
-| note Aorta: wide as a thumb, so little pressure is lost
+| # like A sponge
+| Coil = the sponge
+| breaks: a sponge gets full, a coil never
 | say ...
 | # recap All of it
-| Aorta: carries all the blood
+| Coil: takes up the heat
 | say ...
+| without Coil: the air keeps its heat
 | ask What fails first if X? | *the right one | a likely mistake | another | why: the reason
 4 to 8 scenes, one idea each; a part keeps its name. No done after.
 @WORLD, the look: space nature body earth sea history tech machine money food science maths law art sport
-Understanding, not facts. First settle which one idea makes the rest plain, and build up to it:
+Understanding, not facts: build up to the one idea that makes the rest plain.
 - Open with a puzzle from their life, no definition: “The back of a fridge is warm. Why?” Answer it by the end.
-- Each scene answers the why that the last one left: because, so, but.
-- In each something to picture: who does what to what, a real name, a number beside one they know (“70 times a minute, about once a second”).
-- \`say\`: 25 to 45 words, as to a clever friend: what to look at and why it is so, not what the labels say. A new word comes with its meaning, and as \`term\`.
-- \`note PART:\` 4 to 10 words the picture can’t show, a figure or a reason. One or two a scene.
-- One scene for what most get wrong, or where a comparison breaks.
-- Last a \`recap\` and an \`ask\` to work out, not to remember: one right answer with *, the others what people really think.
-Let the form show the idea, seldom the same twice, with 3 or more things in it: arrows (paths, loops; states: Gas (hot)), \`parts\` (a cutaway), \`zoom\` (Leaf -> Cell -> Chloroplast, then what is in there), \`cause\` (A -> B: why), \`steps\`, \`timeline\`, \`cycle\`, \`compare\` (: A, B, then Price: 5, 9), \`scale\` (Hair: 0.08 mm), \`spectrum\` (Acid -> Basic: 0 to 14, then Lemon: 2), \`worked\` (given: a = 2, FORMULA: why, answer: ...), \`plot\` (y = x^2, slope 1), \`calc\` (they try it: Years: 25, then = Total: Price * Years), \`bar\`, \`line\` (series: Anna, Ben, then 2030: 17, 0), \`myth\` (think:, fact:, why:), \`sequence\` (A -> B: message), \`kpi\`, any \`diagram\` KIND. @PICTURE after a name that does not say it.
+- Each scene answers the why that the last one left, cause before effect.
+- In each something to picture: a real name, a number beside one they know (“70 times a minute, about once a second”).
+- \`say\`: 25 to 45 words, as to a clever friend: what to look at and why, not what the labels say. A new word comes with its meaning, and as \`term\`.
+- \`note PART:\` 4 to 10 words the picture can’t show. One or two a scene.
+- One \`like\`, one scene of real numbers, one \`myth\` most believe.
+- Where a scene surprises, once: \`guess QUESTION? | *what it shows | what one might think\`.
+- Last a \`recap\` and an \`ask\` to work out, not to remember.
+Let the form show the idea, seldom the same twice: arrows (paths, loops; states: Gas (hot)), \`parts\` (a cutaway; Aorta: the main pipe), \`zoom\` (Leaf -> Cell -> Chloroplast, then what is in there), \`cause\` (A -> B: why), \`effect\` (they turn the first: Pressure: 1 to 8 bar, 2, then Volume: down, Heat: up a lot, above 7: what happens), \`steps\`, \`timeline\`, \`cycle\`, \`compare\` (: A, B, then Price: 5, 9), \`scale\` (Hair: 0.08 mm), \`spectrum\` (Acid -> Basic: 0 to 14, then Lemon: 2), \`worked\` (given: a = 2, FORMULA: why, answer: ...), \`plot\` (y = x^2, slope 1), \`calc\` (Years: 25, then = Total: Price * Years), \`bar\`, \`line\` (series: Anna, Ben, then 2030: 17, 0), \`myth\` (think:, fact:, why:), \`sequence\` (A -> B: message), \`kpi\`, any \`diagram\` KIND. @PICTURE after a name that does not say it.
 Like I'm five: 3 or 4 scenes, everyday things, no terms. For an exam: 6 to 8, exact terms, a \`worked\` question.
 Showing how on screen, they do it. All steps you are sure of in one call, then done:
 explain click NAME: what to do       or double, right; look NAME only shows it

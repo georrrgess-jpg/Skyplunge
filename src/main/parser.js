@@ -412,7 +412,7 @@ class LineStream {
 
   /** The lines under a diagram are its content, whatever they look like; the end of it is said aloud. */
   give(line) {
-    if (this.drawing && (ofDiagram(line) || (this.drawing === 'explain' && /^(?:say\b|(?:term|note)\s[^:]+:|ask\b.*\?\s*\|)/i.test(line)))) {
+    if (this.drawing && (ofDiagram(line) || (this.drawing === 'explain' && /^(?:say\b|(?:term|note)\s[^:]+:|without\s[^:]+:|gist\s|(?:ask|guess)\b.*\?\s*\|)/i.test(line)))) {
       if (line.trim() && !/^\s*```/.test(line)) this.onLine(`| ${line.replace(/^\s*\|[ \t]?/, '').replace(/\r$/, '')}`);
       return;
     }

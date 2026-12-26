@@ -15,6 +15,14 @@ function shelfPhrase(text) {
   return title && !/^(?:white|black|bulletin|message|notice|dash|key|clip|jira|trello|kanban|bob'?s?|score|leader|current|job)$/.test(title) ? { title } : null;
 }
 
+/** "Go on with the explanation from yesterday", "continue the one about tides" @returns { title, day: it was yesterday } or null */
+function resumePhrase(text) {
+  const t = plain(text).replace(/ (?:please|now)$/, '');
+  const m = /^(?:(?:let's |can we |could we )?(?:go on|continue|carry on|pick up|resume|finish)(?: with)?) (?:the |my |our |that )?(?:(last|yesterday's|unfinished|old) )?explanation(?: (?:about|on|of) (.{2,60}?))?( from yesterday| we (?:had|did) yesterday)?(?: (?:where (?:i|we) (?:stopped|were|left off)|again))?$/.exec(t);
+  if (m) return { title: (m[2] || '').replace(/\b(?:the|a|an|how|why)\b/g, ' ').replace(/\s+/g, ' ').trim(), day: !!m[3] || m[1] === "yesterday's" };
+  return /^(?:where (?:were|did) we (?:stop |leave off )?(?:in|with) the explanation)$/.test(t) ? { title: '', day: false } : null;
+}
+
 const KINDS = '(bar|line|pie|donut|area|column|scatter|waterfall)';
 /** "Make a chart of what I copied" @returns { kind, sure } or null; the sheet in front is the model's to copy */
 function chartPhrase(text) {
@@ -40,4 +48,4 @@ function valuePhrase(text, handles) {
   return fits ? { name: h.name, value: n.value } : null; // beyond the ends the model has to draw it anew
 }
 
-module.exports = { shelfPhrase, chartPhrase, valuePhrase };
+module.exports = { shelfPhrase, resumePhrase, chartPhrase, valuePhrase };
