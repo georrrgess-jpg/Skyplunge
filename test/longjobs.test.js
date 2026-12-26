@@ -99,7 +99,7 @@ test('a fault at OpenAI in the middle of a job passes without the user noticing'
     if (r.requests.length === 1 && !faults++) throw Object.assign(new Error('The server had an error'), { code: 'server_error' });
     return create(...a);
   };
-  await r.do('write the report and save it', 'key ctrl+a', 'done It is saved.');
+  await r.do('write the report and save it', 'key ctrl+a', 'key ctrl+s\ndone It is saved.');
   assert.equal(faults, 2);
   assert.deepEqual(r.errors, []);
   assert.equal(r.captions.at(-1), 'It is saved.');

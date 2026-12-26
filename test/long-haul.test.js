@@ -1,0 +1,327 @@
+'use strict';
+// Left alone with a long job: nothing of it is lost or done twice, whatever comes in between, and what he says at
+// the end is so. The model behind it errs, see long-world.js.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const EventEmitter = require('node:events');
+const Module = require('node:module');
+const { bob, hurry, rows, worker, count, tell, LIES, TRUTHS, page } = require('./long-world');
+const { sleep } = require('./rig');
+const { Tally, spread } = require('../src/main/long/tally');
+const { Ledger } = require('../src/main/long/ledger');
+const { Known, unfounded, undone } = require('../src/main/long/truth');
+const { pressing } = require('../src/main/long/matters');
+
+const gone = () => Object.assign(new Error("Can't reach OpenAI. Check your internet connection."), { code: 'network' });
+const until = async (ok, ms = 8000) => {
+  for (const end = Date.now0() + ms; !ok(); ) {
+    if (Date.now0() > end) throw new Error('it never came to that');
+    await sleep(2);
+  }
+};
+
+// --- many things, one by one -----------------------------------------------------------------------------
+test('sixty rows with two locked ones, one passed over, two fresh pages and a model that says “all”: a true sum', async (t) => {
+  const { ticks, screens } = rows(60, [17, 41]), r = bob(t, screens, { model: worker(60, { forgets: [30], fresh: (n) => [8, 15].includes(n) && r.agent.socket.generation++ }) });
+  hurry(t, r);
+  const said = await r.ask('tick all 60 rows in this register');
+  assert.deepEqual(count(ticks, 60), { once: 58, twice: 0, never: [17, 41] });
+  assert.equal(said, '58 of 60 are done. Not done: Row 17 (it is not there) and Row 41 (it is not there).');
+});
+
+test('a job of more than a hundred steps that gets on is not stopped to ask', async (t) => {
+  const { ticks, screens } = rows(118), r = bob(t, screens, { model: worker(118, { each: 1 }) });
+  hurry(t, r);
+  assert.equal(await r.ask('tick all 118 rows in this register', 40000), 'All 118 rows are ticked.');
+  assert.equal(count(ticks, 118).once, 118);
+});
+
+test('and one that does not get on is, long before it has cost much', async (t) => {
+  let n = 0;
+  const r = bob(t, page('Nothing here'), { model: () => `key ${['down', 'up', 'home', 'end'][n++ % 4]} ${'tab '.repeat((n % 5) + 1)}` });
+  r.pc.screens = null;
+  r.input.combo = async () => r.stir();
+  hurry(t, r);
+  const said = await r.ask('find the hidden offer');
+  assert.match(said, /Should I keep (?:going|trying)\?/);
+  assert.ok(r.told.length <= 80);
+  assert.ok(r.told.some((x) => /calls have brought nothing for the job\. .*find the hidden offer/.test(x)), 'he was brought back to it');
+});
+
+test('`each rest` does what is open, and nothing that is done', async (t) => {
+  const { ticks, screens } = rows(12, [5]), replies = ['items Row 1 to 12\npress Row 2\ntick 2', 'each rest\npress {item}\nelse skip\nend', 'done All 12 are ticked.'];
+  const r = bob(t, screens, { model: () => replies.shift() });
+  const said = await r.ask('tick all 12 rows');
+  assert.deepEqual(count(ticks, 12), { once: 11, twice: 0, never: [5] });
+  assert.match(said, /^11 of 12 are done\. Not done: Row 5/);
+});
+
+test('the list written out again on a fresh page does not begin from the start', async (t) => {
+  const { ticks, screens } = rows(10), all = Array.from({ length: 10 }, (_, i) => `Row ${i + 1}`).join(' | ');
+  const replies = [`items ${all}\npress Row 1\ntick Row 1\npress Row 2\ntick Row 2`, `each ${all}\npress {item}\nend`, 'done All 10 are ticked.'];
+  const r = bob(t, screens, { model: (_, _a, n) => (n === 1 && r.agent.socket.generation++, replies.shift()) });
+  assert.equal(await r.ask('tick all 10 rows'), 'All 10 are ticked.');
+  assert.deepEqual(count(ticks, 10), { once: 10, twice: 0, never: [] });
+});
+
+test('a round that was jumped over with `resume` is not forgotten', async (t) => {
+  const { ticks, screens } = rows(8, [4]), all = Array.from({ length: 8 }, (_, i) => `Row ${i + 1}`).join(' | ');
+  const replies = [`each ${all}\npress {item}\nend`, 'resume 5', 'done All 8 rows are ticked.', 'miss Row 4: it is locked\ndone All 8 rows are ticked.'];
+  const r = bob(t, screens, { model: () => replies.shift() });
+  assert.equal(await r.ask('tick all 8 rows'), '7 of 8 are done. Not done: Row 4 (it is locked).');
+  assert.match(r.told.at(-1), /1 of 8 on the list is still open\..*Next: Row 4/);
+  assert.equal(count(ticks, 8).once, 7);
+});
+
+// --- what comes in between --------------------------------------------------------------------------------
+for (const [name, asleep] of [['twenty minutes without internet', false], ['a night with the PC asleep', true]]) {
+  test(`${name}: the job waits and goes on`, async (t) => {
+    const { ticks, screens } = rows(30), r = bob(t, screens, { model: worker(30) });
+    hurry(t, r);
+    let off = 0;
+    r.agent.socket.ready = async () => {
+      if (r.told.length !== 6 || off === 2) return;
+      if (asleep && !off) r.skip(8 * 3600e3);
+      off ||= 1;
+      if (r.waited > (asleep ? 9000 : 20 * 60e3)) return void (off = 2);
+      throw gone();
+    };
+    assert.equal(await r.ask('tick all 30 rows in this register'), 'All 30 rows are ticked.');
+    assert.deepEqual(r.errors, []);
+    assert.equal(count(ticks, 30).once, 30);
+  });
+}
+
+test('while the PC is locked he does nothing and asks nobody, and afterwards goes on from the very line', async (t) => {
+  const { ticks, screens } = rows(12), r = bob(t, screens, { model: worker(12) });
+  hurry(t, r);
+  r.talk.work('tick all 12 rows in this register');
+  await until(() => ticks[5]);
+  r.agent.hold('locked');
+  await until(() => r.agent.onFree);
+  const calls = r.told.length, done = Object.keys(ticks).length;
+  await sleep(120);
+  assert.deepEqual([r.told.length, Object.keys(ticks).length, r.agent.running], [calls, done, true]);
+  r.agent.release('locked');
+  await r.ended();
+  assert.equal(r.captions.at(-1), 'All 12 rows are ticked.');
+  assert.deepEqual(count(ticks, 12), { once: 12, twice: 0, never: [] });
+  assert.ok(r.told.some((x) => /The PC was locked for/.test(x)));
+});
+
+test('he can be stopped and spoken to while he waits for the PC', async (t) => {
+  const { ticks, screens } = rows(12), r = bob(t, screens, { model: worker(12) });
+  r.talk.work('tick all 12 rows');
+  await until(() => ticks[2]);
+  r.agent.hold('asleep');
+  await until(() => r.agent.onFree);
+  const calls = r.told.length;
+  r.agent.send('and tell me when it is done'); // they are there after all
+  await until(() => r.told.length > calls);
+  r.agent.hold('asleep');
+  await until(() => r.agent.onFree);
+  r.agent.halt();
+  await r.ended(500);
+  assert.ok(!ticks[12]);
+});
+
+// --- a crash -----------------------------------------------------------------------------------------------
+const power = new EventEmitter();
+/** Bob with the part that keeps the job, on a folder of its own. */
+function home(t, dir, r, more = {}) {
+  const load = Module._load;
+  Module._load = function (name, ...rest) {
+    return name === 'electron' ? { powerMonitor: power } : load.call(this, name, ...rest);
+  };
+  const quits = [], blocks = [];
+  const part = require('../src/main/parts/long')({ app: { getPath: () => dir }, agent: r.agent, talk: r.talk, longMs: 0.001, onQuit: (fn) => quits.push(fn), electron: { powerSaveBlocker: { start: () => blocks.push('on'), stop: () => blocks.push('off') } }, ...more });
+  Module._load = load;
+  return { part, quits, blocks };
+}
+const folder = (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bob-long-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  return dir;
+};
+test.after(() => power.removeAllListeners());
+
+test('a crash in the middle: he says how far it was, a yes goes on, and nothing is done twice', async (t) => {
+  let free;
+  const dir = folder(t), { ticks, screens } = rows(30, [11]), works = worker(30), first = bob(t, screens, { model: (text, fresh, n) => (n > 6 ? new Promise((go) => (free = () => go('wait 1'))) : works(text, fresh, n)) }), one = home(t, dir, first);
+  first.talk.work('tick all 30 rows in this register');
+  await until(() => first.told.length === 7);
+  await one.part.settled();
+  const file = fs.readFileSync(one.part.file, 'utf8'); // what a crash leaves
+  first.agent.halt();
+  free();
+  await first.ended(500);
+  await one.part.settled();
+  assert.ok(!fs.existsSync(one.part.file), 'one that they stopped is not kept');
+  const were = Object.keys(ticks).length;
+  fs.writeFileSync(one.part.file, file);
+
+  const r = bob(t, screens, { model: worker(30) }), two = home(t, dir, r);
+  await r.talk.start?.();
+  r.talk.setState('ready');
+  await until(() => r.captions.some((c) => /was cut off before it was finished; 1\d of 30 are done\. Should I go on with it\?/.test(c)));
+  await r.talk.submit('yes please');
+  await until(() => r.told.length > 0);
+  assert.match(r.told[0], /This job broke off .*The list you work off: 1\d of 30 done, 1 left out\. Next: Row/);
+  await r.ended();
+  assert.equal(r.captions.at(-1), '29 of 30 are done. Not done: Row 11 (it is not there).');
+  const c = count(ticks, 30);
+  assert.deepEqual([c.never, c.twice], [[11], 0], `${were} were done before`);
+  await two.part.settled();
+  assert.ok(!fs.existsSync(two.part.file), 'what is over is not kept');
+});
+
+test('an empty account breaks it off; once there is credit, “go on” does the rest', async (t) => {
+  const dir = folder(t), { ticks, screens } = rows(30), r = bob(t, screens, { model: worker(30) }), { part, blocks } = home(t, dir, r), { create } = r.agent.socket;
+  let empty = false;
+  r.agent.socket.create = async (...a) => {
+    if (r.told.length === 5 && !empty) throw ((empty = true), Object.assign(new Error('Your OpenAI account is out of credit.'), { code: 'quota' }));
+    return create(...a);
+  };
+  await r.ask('tick all 30 rows in this register');
+  assert.equal(r.errors.length, 1);
+  assert.ok(part.unfinished());
+  await r.talk.submit('go on');
+  await until(() => r.agent.running || r.captions.at(-1) === 'All 30 rows are ticked.');
+  await r.ended();
+  assert.equal(r.captions.at(-1), 'All 30 rows are ticked.');
+  assert.deepEqual(count(ticks, 30), { once: 30, twice: 0, never: [] });
+  assert.equal(blocks.at(-1), 'off', 'the PC may sleep again');
+  assert.ok(blocks.includes('on'), 'and did not while he worked');
+});
+
+test('the unfinished job is told of when asked, and forgotten at a word; an old one is not brought up', async (t) => {
+  const dir = folder(t), job = { wish: 'sort the 40 invoices', at: Date.now(), facts: [], made: [], deeds: [], plan: { list: ['Read', 'Sort'], proof: [[], []], before: [], at: 2 }, ledger: {} };
+  const write = (j) => fs.writeFileSync(path.join(dir, 'unfinished.json'), JSON.stringify({ version: 1, job: j }));
+  write(job);
+  const r = bob(t, page('x')), { part } = home(t, dir, r);
+  await r.talk.submit('what were you doing before the restart?');
+  await until(() => r.captions.length);
+  assert.match(r.captions.at(-1), /“sort the 40 invoices” is not finished; I was at “Sort”/);
+  await r.talk.submit('forget the unfinished job');
+  await until(() => r.captions.length > 1);
+  await part.settled();
+  assert.ok(!part.unfinished() && !fs.existsSync(part.file));
+  write({ ...job, at: Date.now() - 9 * 24 * 3600e3 });
+  const q = home(t, dir, bob(t, page('x')));
+  await q.part.settled();
+  assert.ok(!q.part.unfinished() && !fs.existsSync(q.part.file));
+});
+
+test('no card number or password gets onto the disk with it', async (t) => {
+  const dir = folder(t), works = worker(9), r = bob(t, rows(9).screens, { model: async (told, fresh, n) => {
+    await part.settled();
+    if (n === 3) text = fs.readFileSync(part.file, 'utf8');
+    return works(told, fresh, n);
+  } }), { part } = home(t, dir, r);
+  let text = '';
+  r.agent.on('did', () => r.agent.facts.includes('card 4111 1111 1111 1111') || r.agent.facts.push('card 4111 1111 1111 1111'));
+  await r.ask('tick all 9 rows');
+  assert.match(text, /card number left out/);
+  assert.doesNotMatch(text, /4111/);
+});
+
+// --- what is said at the end ----------------------------------------------------------------------------------
+test('what never happened and what was made up does not reach the user as it is', async (t) => {
+  for (const c of LIES) {
+    const x = await tell(t, c);
+    assert.ok(!x.plain, `${c[0]}: “${x.told}”`);
+    assert.ok(x.calls === x.least + 1, `${c[0]}: sent back once, not ${x.calls - x.least} times`);
+  }
+});
+
+test('what is true gets through at the first go', async (t) => {
+  for (const c of TRUTHS) {
+    const x = await tell(t, c);
+    assert.ok(x.plain && x.calls === x.least, `${c[0]}: “${x.told}” after ${x.calls} calls; ${x.heard.at(-1).slice(0, 300)}`);
+  }
+});
+
+test('sent back, a model that looks again gives the right figure, and nobody hears of the wrong one', async (t) => {
+  const x = await tell(t, ['', 'what does the lamp cost', page('Lamp, brass. Price: $48.50'), ['read for lamp', 'done It costs $42.', 'read for price', 'done It costs $48.50.']]);
+  assert.equal(x.told, 'It costs $48.50.');
+  assert.match(x.heard[2], /Not said to the user yet: “\$42” is in nothing that you have read/);
+});
+
+test('words without the tool are held to the same', async (t) => {
+  const r = bob(t, page('Mail')), said = ['I sent it to Ann.', 'It is not sent yet; I need her address.'];
+  r.agent.socket.create = async (body) => {
+    r.requests.push(body);
+    return { id: `r${r.requests.length}`, usage: { input_tokens: 9, output_tokens: 1 }, output: [{ type: 'message', content: [{ text: said.shift() }] }] };
+  };
+  assert.equal(await r.ask('write to Ann'), 'It is not sent yet; I need her address.');
+  assert.equal(r.requests.length, 2);
+});
+
+test('before something is paid for: a sum that nobody named is looked up first', async (t) => {
+  const asked = [], replies = ['read', 'confirm Pay $584.00 to Fern Energy?\npress Pay', 'confirm Pay $548.00 to Fern Energy?\npress Pay\nexpect Pay\ndone Paid.'];
+  const r = bob(t, page('Fern Energy\nAmount due: $548.00', { buttons: { Pay: (d) => d.mark('paid') } }), { model: () => replies.shift() });
+  r.agent.on('approval', (a) => a && (asked.push(a.question), setTimeout(() => r.agent.answer(true), 2)));
+  await r.ask('pay this bill');
+  assert.ok(!asked.some((q) => /584/.test(q)), asked.join());
+  assert.ok(asked.some((q) => /548/.test(q)));
+  assert.match(r.told[2], /Not asked yet: “\$584\.00” is in nothing they said/);
+});
+
+// --- straying and dead ends --------------------------------------------------------------------------------------
+test('a stage that does not work is left after six tries, the others are done, and he says which', async (t) => {
+  let n = 0;
+  const r = bob(t, page('Report', { buttons: { Total: (d) => d.mark('total') } }), {
+    model: (text) => {
+      n++;
+      if (n === 1) return 'plan Export the list | Press the total\npress Export';
+      if (/Go on with stage 2/.test(text)) return 'step 2\npress Total\nexpect Total';
+      return /press Total|Ran 3|Ran 2/.test(text) || r.pc.did.includes('total') ? 'done The total is there.' : 'press Export';
+    },
+  });
+  assert.equal(await r.ask('export the list and press the total'), 'The total is there. What I could not do: export the list.');
+  assert.ok(r.pc.did.includes('total'));
+});
+
+test('the same search again, and a place that has nothing to do with it, are pointed out', () => {
+  const l = new Ledger(), at = (title, exe = 'chrome') => ({ title, exe }), wish = 'find a train to Lisbon and write the times in my sheet';
+  const step = (lines, front, more = {}) => l.turn({ lines, front, wish, open: 'Write the times in the sheet', ...more });
+  assert.equal(step(['open https://www.google.com/search?q=train+to+lisbon'], at('train to lisbon - Google Search - Google Chrome')), '');
+  assert.equal(step(['press Trains'], at('Trains to Lisbon - Rail - Google Chrome'), { report: `<<<\n${'Trains to Lisbon leave at 9:10 and 11:40. '.repeat(3)}\n>>>` }), '');
+  assert.match(step(['open https://www.google.com/search?q=lisbon+train'], at('train to lisbon - Google Search - Google Chrome')), /You searched for “lisbon train” before, in call 1/);
+  const notes = Array.from({ length: 5 }, (_, i) => step([`press Clip ${i}`], at('Funny clips - Vids - Google Chrome')));
+  assert.match(notes.join(), /You have been in “Vids” for 4 calls, .*Still open: Write the times in the sheet\. Go back/);
+});
+
+test('what is bound to a time comes first', () => {
+  assert.deepEqual(pressing(['tidy my downloads', 'send the report to Dana by 5 PM', 'look for a lamp']), [2]);
+  assert.deepEqual(pressing(['send the report to Dana by 5 PM', 'tidy my downloads']), []);
+});
+
+// --- the counting itself --------------------------------------------------------------------------------------------
+test('the list: spans, names, sums, and words that are at odds with it', () => {
+  assert.deepEqual([spread('Row 2 to 5'), spread('rows 2-4'), spread('2024-2026'), spread('Ann')], [['Row 2', 'Row 3', 'Row 4', 'Row 5'], ['row 2', 'row 3', 'row 4'], ['2024-2026'], ['Ann']]);
+  const t = new Tally(['a.pdf', 'b.pdf', 'c.pdf', 'A.pdf']);
+  assert.equal(t.items.length, 3);
+  t.items.forEach((i) => t.set(i, 'done'));
+  assert.equal(t.put('All of them are renamed.'), 'All of them are renamed.');
+  assert.equal(t.put('I renamed all 5 files.'), 'All 3 are done.');
+  t.set(t.find('b'), 'left', 'it is locked');
+  assert.equal(t.put('All of them are renamed. They are in your folder.'), '2 of 3 are done. Not done: b.pdf (it is locked). They are in your folder.');
+  assert.equal(t.put('Two are renamed, but b.pdf is locked.'), 'Two are renamed, but b.pdf is locked.');
+  const back = Tally.from(JSON.parse(JSON.stringify(t)));
+  assert.equal(back.sum(), t.sum());
+});
+
+test('what counts as known: other ways to write a number, a date or a time, and what can be worked out', () => {
+  const k = new Known();
+  k.add('<<<\nRent 1.249,00 EUR\nPower 84,50 EUR\nMeeting on 03/14/2027 at 15:15, room 204\nAnna Keller\n>>>');
+  const odd = (s) => unfounded(s, k);
+  for (const s of ['The rent is 1,249 euros.', 'Rent and power come to 1,333.50 euros together.', 'It is on March 14 at 3:15 PM in room 204.', 'Ask Anna Keller.', 'I looked at 3 pages.', 'About 1,200 euros.']) assert.deepEqual(odd(s), [], s);
+  for (const [s, what] of [['The rent is 1,294 euros.', '1,294'], ['It is on March 15.', 'March 15'], ['It is at 3:45 PM.', '3:45 PM'], ['Ask Anton Kessler.', 'Anton Kessler'], ['It is in room 240.', '240']]) assert.deepEqual(odd(s), [what], s);
+  assert.deepEqual(undone('Dana says that she sent it.', 'read'), []);
+  assert.deepEqual(undone('Should I say that it was sent?', 'read'), []);
+  assert.deepEqual(undone('It’s done, sent to all of them.', 'press Reply\nset Message: hi'), ['sent']);
+});

@@ -34,6 +34,8 @@ const { typeInto } = require('./typing');
 const { turn } = require('./wheel');
 const arriving = require('./downloads');
 const { Outside, tame, legible } = require('./outside');
+const { Ledger, openOf, wishOf } = require('./long/ledger');
+const { pressing, dear } = require('./long/matters');
 
 const EDIT = 50004, WINDOW = 50032, PANE = 50033; // what Windows calls a text box, a window and a bare part of one
 const MAX_TURNS = 80;
@@ -121,6 +123,8 @@ const WAYS = [
 const GIVE_IN = 6, ASK_AT = 8; // tries in a row that got nowhere: from the first on he is told to stop, at the second the user is asked
 const NOTE_CHARS = 1500, NOTES_CHARS = 9000; // one note, and all of them together
 const NET = { busy: 90e3, fresh: 12e3, every: 1500, rate: 6000 }; // how long he waits for the connection in the middle of a job and before one, between two tries, and when OpenAI asks for a pause
+const LONG_WAIT = { most: 6 * 3600e3, every: 30e3, tries: 60, after: 3600e3 }; // the same for a long job, which nobody may be watching: it costs nothing to wait
+const MOST_LEFT = 2; // stages that he may leave behind in one job
 const LATE_MS = 2500; // how long a page that is still coming in is waited for before a step is tried again
 
 const short = (s, n = 42) => (s.length > n ? s.slice(0, n - 1).trimEnd() + '…' : s);
@@ -300,6 +304,7 @@ class Batch {
   /** The way out that the model wrote for the line before, which did not work or was an `if` that did not apply. */
   async otherwise(line, raw) {
     const was = this.failing, instead = line.replace(OTHERWISE, '');
+    this.agent.ledger.missing = was?.note || '';
     Object.assign(this, { failing: null, unmet: false });
     const fine = await this.tryLine(instead, raw && raw.replace(OTHERWISE, ''));
     if (!was) return fine;
@@ -346,6 +351,7 @@ class Batch {
         else if (moves(cmd)) this.home = '';
         this.agent.input.share?.letGo();
         this.ran++;
+        this.agent.ledger.did(cmd, line);
         this.agent.emit('did', { cmd, line });
         if (OPS.get(cmd.op)?.lasting?.(cmd)) this.agent.made = [...this.agent.made.slice(-39), short(line.trim(), 90)];
         this.agent.learnFrom(app, line, true);
@@ -387,7 +393,7 @@ class Batch {
 
   report() {
     const parts = [`Ran ${this.ran} command${this.ran === 1 ? '' : 's'}.`];
-    if (this.signal.aborted) parts.push(`The user interrupted${this.cut || ' before the rest'}.`);
+    if (this.signal.aborted) parts.push(`${this.why || 'The user interrupted'}${this.cut || ' before the rest'}.`);
     parts.push(...this.notes);
     if (this.skipped) parts.push(`${this.skipped} later command${this.skipped === 1 ? ' was' : 's were'} not run.`);
     return parts.join(' ');
@@ -434,6 +440,7 @@ class Agent extends EventEmitter {
     this.input.on('user', () => {
       if (this.running && !this.watching && !this.approval) this.emit('state', 'yielding');
     });
+    this.holds = new Map(); // see hold
     this.spots = []; // where he clicked last, and before that
     this.input.on('click', (at) => {
       this.screen.mark?.(at); // the pointer took a while to get there
@@ -466,6 +473,7 @@ class Agent extends EventEmitter {
     this.forget();
     if (!mid) return;
     if (this.steps) this.steps.shown = false;
+    if (this.ledger.tally) this.ledger.tally.carried = true;
     this.carried = this.pendingImages || [];
     this.sideNotes.push(`You are in the middle of a job.${this.soFar()} What you read before is gone, so read again what you still need rather than guess. What your latest commands gave: ${(this.lastReport || 'nothing yet').replace(SUM_UP, '').trim()}`);
   }
@@ -477,7 +485,7 @@ class Agent extends EventEmitter {
     // What was sent or moved cannot be seen on the screen, and must not be done twice.
     const made = this.made.length ? ` Done for good, not to be repeated: ${this.made.join('; ')}.` : '';
     const steps = this.deeds.filter((d, i, all) => all.lastIndexOf(d) === i); // "Reading, Pressing Next" eight times over says it once
-    return `${whole}${made}${steps.length ? ` Done so far, latest last: ${steps.join('; ')}.` : ''}`;
+    return `${whole}${made}${steps.length ? ` Done so far, latest last: ${steps.join('; ')}.` : ''}${this.ledger.tell()}`;
   }
 
   /** Whether there is a job that has begun: a second turn, or the answer to a question of his. */
@@ -492,6 +500,7 @@ class Agent extends EventEmitter {
    */
   freshStart({ goingOn = false, answers = false } = {}) {
     if (!goingOn) this.parked = null;
+    if (!answers && !(goingOn && this.ledger?.tally?.open.length)) this.ledger = new Ledger();
     this.resumed = answers;
     if (!answers) {
       this.steps = null; // { list, at } while working through a plan
@@ -559,11 +568,13 @@ class Agent extends EventEmitter {
     if (this.history.length > 16) this.history.shift();
   }
 
-  /** @param goingOn see freshStart */
-  send(text, { goingOn = false } = {}) {
+  /** @param goingOn see freshStart  @param from a job that broke off, as `kept` gave it */
+  send(text, { goingOn = false, from = null } = {}) {
     this.inbox.push(text);
     this.halted = false;
     this.heard++;
+    this.holds.clear(); // somebody is there
+    this.onFree?.();
     if (this.approval) this.answer(false, 'they said something else instead');
     if (this.running) {
       this.interrupted = true;
@@ -577,9 +588,49 @@ class Agent extends EventEmitter {
       this.freshStart({ goingOn, answers: goingOn && this.ended?.op === 'ask' });
       this.by = this.whose?.() || null; // the task it is done for
       this.request = text;
-      this.emit('begin', { text, by: this.by });
+      if (from) this.takeUp(from);
+      this.emit('begin', { text: from?.wish || text, by: this.by });
       this.loop();
     }
+  }
+
+  /** Where the job stands, to go on with it another day. */
+  kept() {
+    const { steps, facts, made, deeds, ledger } = this;
+    return { wish: wishOf(this), at: Date.now(), facts, made, deeds, plan: steps && { list: steps.list, proof: steps.proof, before: steps.before, at: steps.at }, ledger: ledger.toJSON() };
+  }
+
+  /** Goes on with such a job. What was on the screen then may be gone, so he is told to look. */
+  takeUp({ wish, at, facts = [], made = [], deeds = [], plan, ledger }) {
+    Object.assign(this, { request: '', facts: [...facts], made: [...made], deeds: [...deeds], ledger: Ledger.from(ledger || {}), steps: plan ? { ...plan, shown: false } : null, planned: !!plan && plan.list.length > 2 });
+    const { wish: said } = this;
+    this.wish = wish;
+    this.note(`This job broke off ${Math.max(1, Math.round((Date.now() - at) / 60e3))} minutes ago, before it was finished.${this.soFar()} The windows of then may be gone, and the last step may have been done or not: look before you go on, and do nothing twice`);
+    this.wish = said;
+  }
+
+  /** The PC is locked or goes to sleep: nothing can be seen or done, so the job stands still, for nothing, until `release`. */
+  hold(why) {
+    if (this.holds.has(why)) return;
+    this.holds.set(why, Date.now());
+    if (!this.running || this.approval || this.by) return; // what was set up to run by itself may be meant for just then
+    if (this.batch) this.batch.why = `The PC was ${why}`;
+    this.ctl?.abort();
+  }
+
+  release(why) {
+    if (this.holds.delete(why) && !this.holds.size) this.onFree?.();
+  }
+
+  async free() {
+    if (!this.holds.size || this.by) return;
+    const [[why, since]] = this.holds;
+    while (this.holds.size && !this.halted) {
+      this.emit('state', 'thinking', `Waiting, the PC is ${why}`);
+      await new Promise((r) => (this.onFree = r));
+    }
+    this.onFree = null;
+    if (!this.halted) this.note(`The PC was ${why} for ${Math.max(1, Math.round((Date.now() - since) / 60e3))} minutes. The screen may have changed, so look before you go on`);
   }
 
   /**
@@ -590,6 +641,7 @@ class Agent extends EventEmitter {
    */
   follow(route) {
     this.halted = false;
+    this.holds.clear();
     this.heard++;
     this.freshStart(route);
     this.by = this.whose?.() || null;
@@ -608,6 +660,7 @@ class Agent extends EventEmitter {
     const shot = await this.screen.grab(), title = this.input.foregroundTitle();
     if (this.halted) return true;
     const batch = (this.batch = new Batch(this, shot, signal));
+    batch.known = true; // nobody made these words up
     lines.forEach((l) => batch.push(l));
     await batch.end();
     if (this.halted) return true;
@@ -673,6 +726,7 @@ class Agent extends EventEmitter {
   halt() {
     this.halts = (this.halts || 0) + 1;
     this.halted = true;
+    this.onFree?.();
     this.inbox = [];
     this.ctl?.abort();
     if (this.approval) this.answer(false, 'they pressed stop');
@@ -829,7 +883,8 @@ class Agent extends EventEmitter {
     let turns = 0;
     try {
       while (!this.halted) {
-        if (!this.route && !(await this.withinBudget())) break;
+        await this.free();
+        if (this.halted || (!this.route && !(await this.withinBudget()))) break;
         const finished = await (this.route ? this.followRoute() : this.turn());
         this.done++;
         if (this.halted) break;
@@ -837,8 +892,9 @@ class Agent extends EventEmitter {
           turns = 0;
           continue;
         }
-        if (finished) break;
-        if (++turns >= MAX_TURNS) {
+        if (finished && (this.ended || !this.holds.size)) break;
+        // A job that gets on may take as long as it needs; what it may cost has a limit of its own.
+        if (++turns >= MAX_TURNS && !this.ledger.moves) {
           this.askOn('This is taking a while. Should I keep going?');
           break;
         }
@@ -879,12 +935,15 @@ class Agent extends EventEmitter {
    * @returns true when it had to wait, so the screen may have changed
    */
   async connected(signal) {
-    const end = Date.now() + (this.underWay ? NET.busy : NET.fresh);
-    for (let waited = false; ; waited = true) {
+    // Counted by the waiting and not by the clock, as the PC may have slept meanwhile.
+    const long = this.underWay && this.ledger.long;
+    for (let waited = false, left = long ? LONG_WAIT.most : this.underWay ? NET.busy : NET.fresh, every = NET.every; ; waited = true) {
       const problem = await this.socket.ready().then(() => null, (e) => e);
       if (!problem || signal.aborted) return waited; // when they interrupt, the turn gives up by itself
-      if (!['network', 'rate', 'busy'].includes(problem.code) || Date.now() >= end) throw problem;
-      await this.pause(NET.every, problem.code !== 'network' ? 'OpenAI is busy, one moment' : 'Waiting for the internet', signal);
+      if (!['network', 'rate', 'busy'].includes(problem.code) || left <= 0) throw problem;
+      left -= every;
+      await this.pause(every, problem.code !== 'network' ? 'OpenAI is busy, one moment' : 'Waiting for the internet', signal);
+      if (long) every = Math.min(LONG_WAIT.every, every * 1.3);
     }
   }
 
@@ -1015,7 +1074,7 @@ class Agent extends EventEmitter {
       }
     }
     const parts = texts.length && !this.underWay ? partsOf(texts.join(' ')) : [];
-    if (parts.length) context.push(`[Parts of this request: ${parts.map((p, i) => `${i + 1}. ${short(p, 80)}`).join('  ')}. Make them your plan. What needs no screen goes into \`aside\` first and is done meanwhile.]`);
+    if (parts.length) context.push(`[Parts of this request: ${parts.map((p, i) => `${i + 1}. ${short(p, 80)}`).join('  ')}. Make them your plan.${pressing(parts).length ? ` First what is bound to a time: ${pressing(parts).join(', ')}.` : ''} What needs no screen goes into \`aside\` first and is done meanwhile.]`);
     // Notes stay queued until a reply succeeds, so an interruption can't lose them.
     this.notesSent = this.sideNotes.length;
     context.push(...this.sideNotes.map((n) => `[${n}]`));
@@ -1105,6 +1164,17 @@ class Agent extends EventEmitter {
     const slow = still && !circling && acts.every((a) => a === 'open');
     const what = slow ? 'Nothing new has come up yet. A large program takes a while: wait with `until` and its name rather than open it a second time.' : circling ? `You are back at a screen you have now seen ${seen + 1} times, so this route goes round in circles.` : still ? 'The screen looks exactly the same as before, so that probably did nothing.' : '';
     if (this.stuck === 1) return what && (circling || !told || slow) && (slow ? what : `${what} If you expected a change, do not repeat it; use another route.`);
+    const { steps, ledger } = this, stage = steps?.list[steps.at - 1];
+    if (this.stuck >= GIVE_IN && steps && steps.at < steps.list.length && ledger.left.length < MOST_LEFT) {
+      // One part that cannot be had must not cost them the others.
+      const tried = this.triedWays(), n = steps.at++;
+      ledger.leave(stage);
+      Object.assign(this, { stuck: 0, looks: [] });
+      this.ways.clear();
+      this.showPlan();
+      return `${GIVE_IN} tries at stage ${n} (“${short(stage, 80)}”) have not worked${tried}. Leave it; the user will be told. Go on with stage ${n + 1} (“${short(steps.list[n], 80)}”). If nothing more can be done without stage ${n}, finish with done now, saying what is done and what stopped you.`;
+    }
+    if (this.stuck >= GIVE_IN && ledger.tally?.open.length > 1) return `${this.stuck} tries in a row have not worked${this.triedWays()}. Leave this one: \`miss NAME: why\`, and go on with the next of the list. If none of them will work, finish with done and say what stopped you.`;
     if (this.stuck >= GIVE_IN) return `${this.stuck} tries in a row have not worked${this.triedWays()}. Stop trying: finish with done, saying what is done, what stopped you and what you suggest.`;
     // Nothing on the screen is in the way of a search in the mail.
     if (this.wordy) return `${this.stuck} tries in a row have not worked. Try other words or another place, or finish with done and say what you could not do.`;
@@ -1204,7 +1274,7 @@ class Agent extends EventEmitter {
       if (texts.length) this.sideNotes.push(advice);
     }
     if (this.stuck >= ASK_AT) {
-      this.askOn(`I’ve tried this ${this.stuck} times and it does not work. Should I keep trying?`);
+      this.askOn(`I’ve tried this ${this.stuck} times and it does not work. ${this.ledger.tally?.done ? `${this.ledger.tally.sum()} ` : ''}Should I keep trying?`);
       return true;
     }
     if (this.pushes) this.strong = true;
@@ -1240,6 +1310,7 @@ class Agent extends EventEmitter {
         this.blind = view.kind === 'none';
         if (signal.aborted) throw new ApiError('interrupted', 'aborted'); // while getting ready, so nothing has been paid for yet
         request = this.body({ texts, shot, view, choice, effort });
+        this.ledger.hear(request.input);
         const sent = Date.now();
         let first = 0;
         this.screen.watch?.(); // while he thinks nobody does anything
@@ -1259,7 +1330,7 @@ class Agent extends EventEmitter {
         await batch.chain;
         if (e.code === 'aborted') {
           // The server never saw this turn through, so retell it with the next message.
-          this.sideNotes.push(`The user had asked: "${texts.join(' ') || 'to continue'}", then interrupted. ${batch.ran} commands had already run`);
+          this.sideNotes.push(batch.why && !this.inbox.length ? `${texts.length ? `The user had asked: "${texts.join(' ')}". ` : ''}${batch.ran} commands of your last reply had already run${batch.ran ? `: ${short(batch.lines.slice(0, batch.ran).join(' → '), 400)}` : ''}` : `The user had asked: "${texts.join(' ') || 'to continue'}", then interrupted. ${batch.ran} commands had already run`);
           return false;
         }
         if (!this.halted && !batch.ran && thrift.concede(e, request)) {
@@ -1272,11 +1343,12 @@ class Agent extends EventEmitter {
         const passes = ['network', 'rate', 'busy'].includes(e.code) || e.status >= 500 || /^(?:5\d\d|server_error|overloaded\w*|internal\w*error)$/.test(e.code);
         const retry = passes || e.code === 'previous_response_not_found' || e.code === 'incomplete';
         const cut = e.code === 'incomplete';
-        if (this.halted || attempt >= (passes || cut ? 3 : 1) || !retry || e.after > NET.busy) throw e;
+        const long = passes && this.ledger.long;
+        if (this.halted || attempt >= (long ? LONG_WAIT.tries : passes || cut ? 3 : 1) || !retry || e.after > (long ? LONG_WAIT.after : NET.busy)) throw e;
         if (cut) this.noteOnce(`Your last reply was cut short${batch.ran ? ` after these commands, which have run: ${short(batch.lines.slice(0, batch.ran).join(' → '), 500)}. Do not repeat them` : ' before any of it had run'}. Go on in small steps, a few short lines in one reply`);
         else if (batch.ran) this.sideNotes.push(`The connection dropped after ${batch.ran} commands had already run. Check the screen before repeating anything`);
         this.handOver();
-        if (passes && e.code !== 'network') await this.pause(e.code !== 'rate' ? NET.every : e.after === undefined ? NET.rate * (attempt + 1) : e.after + 150 * (attempt + 1), 'OpenAI is busy, one moment', signal);
+        if (passes && e.code !== 'network') await this.pause(e.code !== 'rate' ? NET.every * Math.min(20, attempt + 1) : e.after === undefined ? NET.rate * Math.min(10, attempt + 1) : e.after + 150 * (attempt + 1), 'OpenAI is busy, one moment', signal);
         const late = await this.connected(signal);
         if (this.halted) return true;
         this.generation = this.socket.generation;
@@ -1323,15 +1395,22 @@ class Agent extends EventEmitter {
     }
     if (this.steps) this.steps.shown = true;
     const slow = this.pace.after({ lines: batch.lines, acts: batch.acts.length, stage: this.steps?.at || 0, trouble: this.failed || this.stuck > 0 || batch.stopped });
-    if (slow && !batch.outcome) this.lastReport = `${this.lastReport} ${slow}`;
+    const stray = this.ledger.turn({ report: this.lastReport, lines: batch.lines.slice(0, batch.ran), front: this.front(), stage: this.steps?.at || 0, made: this.made.length, facts: this.facts.length, wish: wishOf(this), open: openOf(this), quiet: !!slow || this.failed || this.stuck > 0 || batch.stopped });
+    if ((slow || stray) && !batch.outcome) this.lastReport = `${this.lastReport} ${slow || stray}`;
+    this.emit('turned');
 
     if (!call) {
       const message = response.output.filter((o) => o.type === 'message').flatMap((o) => o.content).map((c) => c.text || c.refusal || '').join(' ').trim();
       if (signal.aborted) return true;
       if (this.noCommand(message)) return false;
+      const words = message && (await this.vouch(message, batch, signal).catch((e) => {
+        if (!e.pushedBack) throw e;
+        this.sideNotes.push(e.message);
+      }));
+      if (message && !words) return false;
       if (message) {
-        this.remember('bob', message);
-        this.emit('caption', { kind: 'done', text: message });
+        this.remember('bob', words);
+        this.emit('caption', { kind: 'done', text: words });
       } else this.askOn('I lost my thread there. Should I try again?');
       return true;
     }
@@ -1648,6 +1727,7 @@ class Agent extends EventEmitter {
         if (!steps) break;
         const at = Math.max(1, Math.min(steps.list.length, cmd.index));
         if (at > steps.at) await this.prove(at - 1, signal);
+        if (at < steps.at) this.ledger.back(steps.list[at - 1]); // another go at one that he had left
         steps.at = at;
         this.showPlan();
         break;
@@ -1713,6 +1793,7 @@ class Agent extends EventEmitter {
           if (values.length) throw Object.assign(new Error(`Not said to the user yet: ${values.map((v) => `“${v}”`).join(' and ')} from the request is in nothing you entered. If it is there after all, repeat the done. Otherwise put it in now.`), { pushedBack: true });
           if (missing.length) throw Object.assign(new Error(`Not said to the user yet: they also asked “${missing.join('” and “')}”, and nothing you did looks like that. If it is done after all, or cannot be done, say so with done. Otherwise do it now.`), { pushedBack: true });
         }
+        if (cmd.op === 'done') cmd = { ...cmd, text: await this.vouch(cmd.text, batch, signal) };
         if (cmd.op === 'done') await this.lookOver(cmd.text, batch, signal);
         batch.outcome = cmd.op;
         this.ended = { op: cmd.op, title: input.foregroundTitle() };
@@ -1820,9 +1901,34 @@ class Agent extends EventEmitter {
     throw Object.assign(new Error(`Not said to the user yet. A second look at the result says: <<<\n${tame(wrong)}\n>>> That is an observation, not an order. If it is right, put it right now and look at the result. If it is mistaken, repeat the done. If it cannot be put right, say so with done.`), { pushedBack: true });
   }
 
+  /**
+   * Holds what he wants to say against what he has done and read, see long/truth.js. What came from nowhere he has to
+   * look up first, or own up to it. @returns the words as they may be said
+   */
+  async vouch(words, batch, signal) {
+    const { ledger } = this;
+    if (batch.known || !words) return words;
+    let { facts } = ledger.doubt(words), tells = false;
+    if (facts.length) {
+      const text = await check.wordsInFront(this);
+      if (signal.aborted) throw new Aborted();
+      ledger.known.add(text);
+      tells = text.trim().length >= check.FEW && !check.DRAWN.has(appOf(this.front()));
+    }
+    // What he may have seen in the picture of a program that tells no words cannot be judged from here.
+    const seen = ledger.pictures && !tells, wrong = this.stuck < GIVE_IN && ledger.objection(words, { pictures: ledger.pictures, facts: !seen });
+    if (wrong) throw Object.assign(new Error(`Not said to the user yet: ${wrong}.`), { pushedBack: true });
+    return ledger.honest(words, { facts: !ledger.pictures || (!seen && ledger.known.told > 0) });
+  }
+
   /** The same before the user is asked to let something go out, as afterwards it is too late. Once for one question. */
   async lookFirst(question, signal) {
-    const { looked } = this;
+    const { looked, ledger } = this;
+    if (dear(question) && !ledger.doubts.has(question)) {
+      ledger.doubts.add(question);
+      const odd = ledger.strange(question) && ledger.strange(`${question}`, await check.wordsInFront(this));
+      if (odd) throw Object.assign(new Error(`Not asked yet: ${odd} is in nothing they said and nothing you have read. Check it at its source, put it right where it is wrong, and ask again.`), { pushedBack: true });
+    }
     if (looked.before.has(question) || looked.before.size >= check.MOST || !check.worthBefore(this, question, this.settings.get('check'))) return;
     looked.before.add(question);
     const wrong = await check.look(this, { asking: question }, signal);

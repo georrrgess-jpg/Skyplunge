@@ -86,6 +86,7 @@ async function everyone(t, options) {
   add('library');
   add('live', { fetch: options?.fetch });
   add('live-typing');
+  add('long');
   add('memory');
   add('numbers');
   add('names');
