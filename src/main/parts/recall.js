@@ -279,6 +279,8 @@ module.exports = (ctx, more = {}) => {
       if (t.state === 'running' || (['waiting', 'beside'].includes(t.state) && got.how !== 'about')) return null;
       if (running && got.how === 'on') return does(async () => (talk.jobs.enqueue(text, { said: true }), { answer: `After this I go on with ${tell.quoted(t)}.` }), 'certain');
       if (running && got.how !== 'about') return null;
+      // Where something was moved to is told by the history itself, see undo.js.
+      if (got.ask === 'where' && !t.results.length) return null;
       return does(() => act(got, t, text), got.how === 'about' ? 'soon' : 'certain');
     },
   };
