@@ -25,19 +25,32 @@ export function ideas({ h, topic, cards, open, cover }) {
   return box;
 }
 
-/** Where each stands on the map: pushed apart, drawn together by what they have to do with each other. Always the same. */
-export function places(ids, links, w = 1000, h = 620) {
-  const at = ids.map((_, i) => { const a = i * 2.39996, r = 40 + 62 * Math.sqrt(i); return [w / 2 + Math.cos(a) * r * 1.5, h / 2 + Math.sin(a) * r]; }), of = new Map(ids.map((id, i) => [id, i]));
-  for (let k = 0; k < 420; k++) {
-    const heat = 14 * (1 - k / 420), push = at.map(() => [0, 0]);
-    for (let i = 0; i < at.length; i++) for (let j = i + 1; j < at.length; j++) {
-      const dx = (at[i][0] - at[j][0]) / 1.35, dy = at[i][1] - at[j][1], d = Math.max(8, Math.hypot(dx, dy)), f = 21000 / d ** 2;
-      push[i][0] += (dx / d) * f; push[i][1] += (dy / d) * f; push[j][0] -= (dx / d) * f; push[j][1] -= (dy / d) * f;
+/** Where each stands on the map: rows that are set off like honeycomb, so that no name ever lies on another, however many there are.
+ *  Who belongs together is exchanged until the ways between them are short and lead past the others. Always the same.
+ *  @returns { at: Map of id -> [x, y], h: how high the map is when it is 1000 wide } */
+export function places(ids, links, w = 1000, row = 158) {
+  const n = ids.length, cols = Math.max(2, Math.min(6, Math.ceil(Math.sqrt(n * 1.7)))), cell = w / (cols + 0.5), of = new Map(ids.map((id, i) => [id, i]));
+  const spots = Array.from({ length: n }, (_, i) => { const r = Math.floor(i / cols), c = i % cols; return [cell * (c + (r % 2 ? 1 : 0.5)), row * r + 62]; });
+  const ways = links.map(([a, b]) => [of.get(a), of.get(b)]).filter(([a, b]) => a !== undefined && b !== undefined), seat = ids.map((_, i) => i);
+  const cost = () => {
+    let sum = 0;
+    for (const [a, b] of ways) {
+      const p = spots[seat[a]], q = spots[seat[b]], dx = q[0] - p[0], dy = q[1] - p[1], d = Math.hypot(dx, dy);
+      sum += (d / cell) ** 2;
+      if (d > cell * 1.2) for (let i = 0; i < n; i++) if (i !== a && i !== b) { const s = spots[seat[i]], u = ((s[0] - p[0]) * dx + (s[1] - p[1]) * dy) / (d * d); if (u > 0.1 && u < 0.9 && Math.hypot(p[0] + u * dx - s[0], p[1] + u * dy - s[1]) < 48) sum += 3; }
     }
-    for (const [a, b] of links) { const i = of.get(a), j = of.get(b), dx = at[j][0] - at[i][0], dy = at[j][1] - at[i][1], d = Math.hypot(dx, dy) || 1, f = (d - 170) * 0.05; push[i][0] += (dx / d) * f; push[i][1] += (dy / d) * f; push[j][0] -= (dx / d) * f; push[j][1] -= (dy / d) * f; }
-    at.forEach((p, i) => { const f = push[i], m = Math.hypot(...f) || 1, s = Math.min(heat, m); p[0] = Math.max(75, Math.min(w - 75, p[0] + (f[0] / m) * s)); p[1] = Math.max(50, Math.min(h - 75, p[1] + (f[1] / m) * s)); });
+    return sum;
+  };
+  let best = cost(), turn = 7;
+  const swap = (i, j) => { const x = seat[i]; seat[i] = seat[j]; seat[j] = x; }, dice = () => (turn = (turn * 16807) % 2147483647) / 2147483647, most = Math.min(3000, n * n * 9);
+  for (let k = 0; k < most && n > 2; k++) {
+    const i = Math.floor(dice() * n), j = Math.floor(dice() * n), heat = 2.5 * (1 - k / most) ** 2;
+    if (i === j) continue;
+    swap(i, j);
+    const now = cost();
+    if (now < best || dice() < Math.exp((best - now) / (heat + 1e-6))) best = now; else swap(i, j);
   }
-  return new Map(ids.map((id, i) => [id, at[i]]));
+  return { at: new Map(ids.map((id, i) => [id, spots[seat[i]]])), h: row * Math.ceil(n / cols) };
 }
 
 /** All of them as one map. What one stands on lights up with what it leads to. */
@@ -48,7 +61,8 @@ export function whole({ h, topics, open, cover }) {
     how.set(`${c.id} ${to}`, words);
     if (!links.some(([a, b]) => (a === to && b === c.id) || (a === c.id && b === to))) links.push([c.id, to]);
   }
-  const at = places(ids, links), svg = sheet(1000, 620), told = h('p', { class: 'lab-told', role: 'status' }, 'Point at one to see what it leads to.'), box = h('div', { class: 'lab-whole' }, svg);
+  const { at, h: tall } = places(ids, links), svg = sheet(1000, tall), told = h('p', { class: 'lab-told', role: 'status' }, 'Point at one to see what it leads to.'), box = h('div', { class: 'lab-whole' }, svg);
+  box.style.aspectRatio = `1000 / ${tall}`;
   const paths = links.map(([a, b]) => ({ a, b, el: line(svg, at.get(a), at.get(b)) })), nodes = new Map();
   const light = (id) => {
     const mates = new Set([id]);
@@ -60,7 +74,7 @@ export function whole({ h, topics, open, cover }) {
   for (const c of topics) {
     const pic = h('canvas', { 'aria-hidden': 'true' }), b = h('button', { class: `lab-node${c.seen ? ' seen' : ''}`, onclick: () => open(c.id), onpointerenter: () => light(c.id), onfocus: () => light(c.id), onpointerleave: () => light(''), onblur: () => light('') }, pic, h('span', {}, c.title));
     b.style.left = `${at.get(c.id)[0] / 10}%`;
-    b.style.top = `${(at.get(c.id)[1] / 620) * 100}%`;
+    b.style.top = `${(at.get(c.id)[1] / tall) * 100}%`;
     nodes.set(c.id, b);
     box.append(b);
     cover(c, pic, 120, 120);

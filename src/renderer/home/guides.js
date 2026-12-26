@@ -342,7 +342,7 @@ export async function mount(el, { call, on, ui, go, open: first, detail }) {
   function reader() {
     const dots = icon('more', 'More about this guide', () => more(guide, dots));
     top = h('header', { class: 'sg-top' }, cover(guide.look, 'large'), h('h1', { tabindex: '-1' }, ...say(guide.title)), guide.idea && h('p', { class: 'sg-idea' }, ...say(guide.idea)),
-      h('div', { class: 'sg-meta' }, h('span', { class: 'grow' }, [ORIGIN[guide.kind](), count(guide.count, 'part'), guide.minutes && `${guide.minutes} min`].filter(Boolean).join(' · ')), button('Cheat sheet', () => enter({ id: guide.id, sheet: true })), dots));
+      h('div', { class: 'sg-meta' }, h('span', { class: 'grow' }, [ORIGIN[guide.kind](), count(guide.count, 'part'), guide.minutes && `${guide.minutes} min`].filter(Boolean).join(' · ')), guide.play && button('Try it in Discover', () => attempt(() => call('play', guide.id))), button('Cheat sheet', () => enter({ id: guide.id, sheet: true })), dots));
     toc = contents();
     parts.clear();
     const column = h('div', { class: 'sg-column' });

@@ -82,7 +82,7 @@ export async function mount(el, { call, on, ui, go, open: first, detail }) {
       if (map) (box.replaceChildren(whole({ h, topics: cards(), open, cover: drawCover, look: looks() }))), (note.hidden = true);
       else sift();
     }
-    el.replaceChildren(ui.head('Discover', 'Pictures you can go into. Move something, and see what follows.'), h('div', { class: 'lab-ask' }, sign('search'), want, does), note, h('div', { class: 'lab-how' }, views), box);
+    el.replaceChildren(ui.head('Discover', 'Pictures you can go into. Move something, and see what follows.'), h('form', { class: 'lab-ask', onsubmit: (e) => e.preventDefault() }, sign('search'), want, does), note, h('div', { class: 'lab-how' }, views), box);
     show();
     shelf.again = () => (map ? null : sift());
   }
@@ -398,7 +398,7 @@ export async function mount(el, { call, on, ui, go, open: first, detail }) {
       if (!alive) return;
       if (!el.isConnected && !root.isConnected && !grown) return void end();
       requestAnimationFrame(tick);
-      const dt = Math.min(0.05, (at0 - last) / 1000);
+      const dt = Math.max(0, Math.min(0.05, (at0 - last) / 1000));
       last = at0;
       if (glide) {
         const q = Math.min(1, (at0 - glide.start) / 700), e = 1 - (1 - q) ** 3, { x, from, to, id } = glide, n = x.log ? from * (to / from) ** e : from + (to - from) * e;

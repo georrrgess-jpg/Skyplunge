@@ -151,6 +151,21 @@ test('what is said in front of a picture moves the right thing', () => {
   for (const s of ['what is the weather', 'what’s the time', 'how do I open my mail', 'who won the game', 'thanks']) assert.equal(question(s, T('ramp')), false, s);
 });
 
+test('a chart reaches as far as its lines, and on the map of ideas nobody stands on anybody', async () => {
+  const { Chart } = await painter('chart.js'), bounds = (y, top) => Chart.prototype.bounds.call({ data: { lines: [{ pts: [[0, 0], [1, top]] }], y } }).y;
+  assert.ok(bounds([0, undefined], 500)[1] > 500, 'also when only its lower end is given');
+  assert.deepEqual(bounds([40, 100], 90), [40, 100]);
+  assert.ok(bounds(null, 5)[1] > 5);
+  const { places } = await painter('ideas.js');
+  for (const more of [0, 1, 23]) {
+    const ids = [...TOPICS.map((t) => t.id), ...Array.from({ length: more }, (_, i) => `made-${i}`)], links = TOPICS.flatMap((t) => (t.near || []).filter(([to]) => ids.includes(to)).map(([to]) => [t.id, to]));
+    assert.ok(links.length >= TOPICS.length, 'they lead to one another');
+    const { at, h } = places(ids, links), all = [...at.values()];
+    assert.equal(at.size, ids.length);
+    for (const [i, p] of all.entries()) { assert.ok(p[0] > 60 && p[0] < 940 && p[1] > 40 && p[1] < h - 60); for (const q of all.slice(i + 1)) assert.ok(Math.abs(p[0] - q[0]) > 120 || Math.abs(p[1] - q[1]) > 120); }
+  }
+});
+
 // --- a picture that the model writes ------------------------------------------------------------------------
 const GOOD = {
   title: 'Bicycle gears', subject: 'Machines', hue: 'gold', idea: 'A gear trades strength for way.',
@@ -211,7 +226,7 @@ async function bob(t) {
   const say = () => open && page.here({ ...open, t: 0, out: sim ? sim(open.v).at(0).out : {}, playing: true });
   Object.assign(b.ctx.home, { window: () => ({ isVisible: () => true, isFocused: () => true }), open: (n) => opened.push(n), tell: (n, d) => { if (n === 'lab' && d.act) { did.push(d.act); if (open?.id === d.act.id) { Object.assign(open.v, d.act.set); if (d.act.in) open.place = d.act.in; if (d.act.part !== undefined) open.part = d.act.part || ''; setTimeout(say, 20); } } } });
   b.ctx.parts.learn.once.data = async (brief, material, ask) => { asked.push({ brief, material, ask }); return replies.shift() ?? null; };
-  return { ...b, page, did, opened, replies, asked, show, api: b.ctx.parts.lab };
+  return { ...b, guides: pages.get('guides'), page, did, opened, replies, asked, show, api: b.ctx.parts.lab };
 }
 
 test('Bob opens a picture, moves what is said, says what followed, and answers about it', async (t) => {
@@ -276,6 +291,14 @@ test('from an explanation and back, a tour that can be stopped, and what was fou
   assert.deepEqual(new Kept(api.kept.file).of('engine').tries, [1], 'it is there again next time');
 });
 
+test('it starts before the part that does the learning, as it does on a PC, and a study guide leads to it', async (t) => {
+  const late = { ...(await everyone(t)).ctx, parts: {}, home: { page() {}, tell() {}, open() {}, window: () => null }, talk: { use() {}, on() {}, emit() {} }, onQuit() {} };
+  const api = require('../src/main/parts/lab')(late);
+  assert.equal(api.find('orbits').id, 'orbits');
+  const b = await bob(t), pages = b.guides, g = b.ctx.parts['study-guides'];
+  assert.ok(g && pages.play);
+});
+
 test('a picture is made for any other topic, kept, deleted by a word and brought back; without a key he says so', async (t) => {
   const b = await bob(t), { page, api } = b;
   b.replies.push(GOOD);
@@ -295,4 +318,80 @@ test('a picture is made for any other topic, kept, deleted by a word and brought
   // Twice nothing useful: he says so, and what he can do instead
   await assert.rejects(async () => { b.ctx.settings.key = () => ''; await page.make('tides'); }, /OpenAI key/);
   assert.equal(page.ask('the heart').id, 'heart', 'what is there needs no key');
+});
+
+// --- the page ------------------------------------------------------------------------------------------------------
+test('the page: names, sizes, contrast and keys, dark and light, and nothing cut off at 200 percent', { skip: playwright() ? false : 'Playwright is not installed: npm install -g playwright', timeout: 300000 }, async (t) => {
+  const pages = new Map(), b = await everyone(t, { pages }), place = await serve(), browser = await playwright().chromium.launch();
+  t.after(() => (browser.close(), place.close()));
+  const { EASE, easeOf } = require('../src/main/ease'), reader = await browser.newPage();
+  b.ctx.parts.lab.kept.add({ id: 'made-1', name: 'Bicycle gears', at: 1, script: GOOD });
+  const open = async (how, id, { w = 1120, h = 800, ease = {} } = {}) => {
+    const p = await browser.newPage({ viewport: { width: w, height: h } }), errors = [], set = { ...EASE, ...require('../src/main/settings').DEFAULTS, ...(how === 'high' && { contrast: 'high' }), ...ease, look: how === 'light' ? 'light' : 'dark', accent: '#FFB020', hasKey: true, onboarded: true, keyHint: '1', version: '4.2.0', browsers: [], shortcut: 'Control+Shift+Space' };
+    p.on('pageerror', (e) => errors.push(e.message));
+    p.on('console', (m) => m.type() === 'error' && !/Failed to load resource/.test(m.text()) && errors.push(m.text()));
+    await p.exposeFunction('__ask', async (channel, d) => {
+      if (channel === 'settings:get') return set;
+      if (channel !== 'home:call') return channel === 'settings:set' ? {} : null;
+      if (d.page === 'home') return d.name === 'start' ? { page: 'lab', pages: [...pages.keys()].filter((n) => !['wake', 'easier'].includes(n)), now: null, state: { state: 'off', detail: '' } } : {};
+      try { return { ok: true, value: JSON.parse(JSON.stringify((await pages.get(d.page)?.[d.name]?.(d.data)) ?? null)) }; } catch (e) { return { ok: false, message: e.message }; }
+    });
+    const e = easeOf(set, {}, { zoomed: true });
+    await p.addInitScript((x) => { const heard = {}; window.tell = (c, d) => (heard[c] || []).forEach((fn) => fn(d)); window.bobApi = { ease: x, on: (c, fn) => (heard[c] ||= []).push(fn), send() {}, invoke: (c, d) => window.__ask(c, d ?? null) }; }, e);
+    await p.goto(`${place.base}/home.html`);
+    await p.evaluate(() => document.fonts.ready.then(() => 0));
+    await p.evaluate((x) => window.tell('ease', x), e);
+    await p.waitForSelector('.lab-card');
+    if (id) { await p.evaluate((x) => window.tell('home:event', { page: 'lab', data: { act: { id: x, play: false } } }), id); await p.waitForSelector('.lab-stage canvas'); }
+    await p.waitForTimeout(700);
+    await settle(p);
+    return Object.assign(p, { errors });
+  };
+  const seenOn = () => {
+    const main = document.querySelector('.lab, .lab-all') || document.querySelector('#view'), cut = [], small = [];
+    for (const x of main.querySelectorAll('button, input, a')) { const r = x.getBoundingClientRect(); if (r.width && (r.width < 23.5 || r.height < 23.5)) small.push(`${x.className || x.tagName} ${Math.round(r.width)}x${Math.round(r.height)}`); }
+    for (const x of main.querySelectorAll('p, b, h2, button, output, small')) if (x.offsetParent && !x.closest('.lab-labels') && x.scrollWidth > x.clientWidth + 2 && getComputedStyle(x).overflow === 'hidden') cut.push(x.textContent.slice(0, 40));
+    return { small, cut, wide: document.documentElement.scrollWidth - innerWidth };
+  };
+  for (const [how, id] of [['dark', ''], ['light', ''], ['dark', 'ramp'], ['light', 'ramp'], ['high', 'engine'], ['light', 'made-1']]) {
+    const p = await open(how, id), { small, wide } = await p.evaluate(seenOn), at = `${how} ${id || 'all'}`;
+    assert.deepEqual((await nameless(p)).bad, [], at);
+    assert.deepEqual(small, [], at);
+    const low = await faint(p, reader, (await p.evaluate(look)).words, how === 'high' ? 7 : 4.5);
+    assert.deepEqual(low, [], at);
+    assert.ok(wide <= 1, at);
+    const own = new Set(await p.evaluate(() => [...document.querySelectorAll('#view :is(button, input), .lab-canvas')].map((e) => (e.getAttribute('aria-label') || e.textContent.trim()).slice(0, 50))));
+    const { lost: all, blind } = await walk(p, 260, { arrows: Boolean(id) }), lost = all.filter((x) => own.has(x)); // the rail beside it is walked through in access.test.js
+    assert.deepEqual([lost, blind, p.errors], [[], [], []], at);
+    await p.close();
+  }
+  for (const id of ['', 'ramp', 'neural']) {
+    const p = await open('dark', id, { w: 560, h: 700, ease: { textSize: 200 } }), { wide, cut } = await p.evaluate(seenOn);
+    assert.ok(wide <= 1, `${id || 'all'} is ${wide} wider than the window`);
+    assert.deepEqual([cut, p.errors], [[], []], id);
+    await p.close();
+  }
+  // With the keyboard alone: into a part and out again, and a handle that moves the numbers
+  const p = await open('dark', 'engine');
+  await p.focus('.lab-canvas');
+  const at = () => p.evaluate(() => document.querySelector('.lab-crumbs [aria-current]').textContent);
+  assert.equal(await at(), 'The engine');
+  await p.evaluate(() => [...document.querySelectorAll('.lab-labels button')].find((x) => /Cylinder/.test(x.textContent)).focus());
+  await p.keyboard.press('Enter');
+  await p.click('.lab-part-card .btn.main');
+  await p.waitForFunction(() => document.querySelector('.lab-crumbs [aria-current]').textContent !== 'The engine', null, { timeout: 12000 });
+  await p.focus('.lab-canvas');
+  await p.keyboard.press('Backspace');
+  await p.waitForFunction(() => document.querySelector('.lab-crumbs [aria-current]').textContent === 'The engine', null, { timeout: 12000 });
+  const was = await p.textContent('.lab-handles output');
+  await p.focus('.lab-handles input[type=range]');
+  for (let i = 0; i < 5; i++) await p.keyboard.press('ArrowRight');
+  assert.notEqual(await p.textContent('.lab-handles output'), was);
+  // Every topic opens and draws all of its places without an error
+  for (const topic of TOPICS) {
+    await p.evaluate((x) => window.tell('home:event', { page: 'lab', data: { act: { id: x } } }), topic.id);
+    await p.waitForFunction((x) => document.querySelector('h1')?.textContent === x, topic.title, { timeout: 15000 });
+    for (const x of topic.places.slice(1)) { await p.evaluate(({ id, x: to }) => window.tell('home:event', { page: 'lab', data: { act: { id, in: to } } }), { id: topic.id, x: x.id }); await p.waitForTimeout(150); }
+  }
+  assert.deepEqual(p.errors, []);
 });

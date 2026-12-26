@@ -34,6 +34,7 @@ export const mix = (a, b, t) => kept(`${a}${b}${(t = Math.round(t * 100) / 100)}
 /** Lighter towards warm light, darker towards a cool shade. @param t -1 to 1 */
 export const tone = (c, t) => (t >= 0 ? mix(c, '#fff6e6', t) : mix(c, '#0d0a26', -t));
 export const alpha = (c, a) => kept(`${c}/${(a = Math.round(Math.max(0, Math.min(1, a)) * 200) / 200)}`, () => { const [r, g, b] = rgb(c); return `rgba(${r},${g},${b},${a})`; });
+const light = (c) => /^#[\da-f]{6}$/i.test(c) && [1, 3, 5].reduce((n, i) => n + parseInt(c.slice(i, i + 2), 16), 0) > 600;
 export const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 export const lerp = (a, b, t) => a + (b - a) * t;
 export const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
@@ -263,7 +264,7 @@ export class Kit {
   /** Words in the picture itself. @param o { s: size in pixels, col, align, w: weight, halo } */
   text(words, x, y, { s = 13, col = this.c.ink, align = 'center', w = 550, halo = true, turn = 0, base = 'middle' } = {}) {
     if (this.mute) return this;
-    const { g } = this, size = (s * this.size) / this.px;
+    const { g } = this, size = (s * this.size) / this.px, pale = !this.dark && halo && light(col); // light words, as in space, stand on dark
     g.save();
     g.translate(x, y);
     if (turn) g.rotate(turn);
@@ -273,12 +274,12 @@ export class Kit {
     g.textAlign = align;
     g.textBaseline = base;
     if (halo) {
-      g.strokeStyle = alpha(this.c.paper, 0.82);
+      g.strokeStyle = pale ? 'rgba(10,12,24,0.82)' : alpha(this.c.paper, 0.82);
       g.lineWidth = 3.4;
       g.lineJoin = 'round';
       g.strokeText(words, 0, 0);
     }
-    g.fillStyle = !halo ? col : this.dark ? tone(col, col === this.c.ink ? 0 : 0.32) : tone(col, col === this.c.ink ? 0 : -0.36);
+    g.fillStyle = !halo || pale ? col : this.dark ? tone(col, col === this.c.ink ? 0 : 0.32) : tone(col, col === this.c.ink ? 0 : -0.36);
     g.fillText(words, 0, 0);
     if (this.said && halo && !turn) { const t = g.getTransform(), w0 = g.measureText(words).width, h0 = s * this.size + 5, x0 = t.e / this.dpr - (align === 'center' ? w0 / 2 : align === 'right' ? w0 : 0); this.said.push({ x: x0, y: t.f / this.dpr - h0 / 2, w: w0, h: h0 }); }
     g.restore();

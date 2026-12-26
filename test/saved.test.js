@@ -51,6 +51,15 @@ test('setups, spellings, monitor names, rules and decks too', async (t) => {
     assert.equal((await b.say(way)).who, 'saved', `${text}: ${way}`);
     assert.ok(!there(), `${text}: ${way}`);
   }
+  // Built for them in Discover
+  const { kept } = p.lab, made = () => kept.made.some((x) => x.name === 'Tides');
+  await b.say('tell me a joke');
+  kept.add({ id: 'made-9', name: 'Tides', at: Date.now(), script: { vars: [{ name: 'Moon', min: 1, max: 9 }], out: [{ name: 'Water', is: 'moon * 2' }] } });
+  assert.ok(made());
+  await b.say('delete that');
+  assert.ok(!made());
+  await b.say('bring it back');
+  assert.ok(made());
   // Kept by the model or by a button, while nothing was said.
   for (const [make, there] of [
     [() => p.rules.store.add({ name: 'Invoices' }), () => p.rules.store.rules.some((r) => r.name === 'Invoices')],

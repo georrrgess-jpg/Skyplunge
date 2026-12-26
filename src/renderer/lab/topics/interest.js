@@ -55,7 +55,7 @@ function years(k, m, s) {
 }
 function coins(k, x, y, n, col, seed, wide = 330) { // a heap of coins in piles
   const per = 9, piles = Math.ceil(n / per);
-  for (let p = 0; p < piles; p++) { const row = Math.floor(p / 6), X = x + ((p % 6) - 2.5) * (wide / 6) + (row % 2) * 16, Y = y + row * 30; k.shadow(X, Y + 8, 34, 9, 0.3); for (let i = 0; i < Math.min(per, n - p * per); i++) { const dx = (dice(seed + p * 11 + i) - 0.5) * 6, yy = Y - i * 13; k.disc(X + dx, yy + 9, 27, 11).fill(tone(col, -0.4)); k.disc(X + dx, yy, 27, 11).solid(col, [X - 27, yy - 11, 54, 22], { up: 0.4, down: 0.12, edge: 0.6 }); k.disc(X + dx, yy, 19, 7).line(alpha(tone(col, -0.5), 0.5), 1.6); } }
+  for (let p = 0; p < piles; p++) { const row = Math.floor(p / 6), X = x + ((p % 6) - (Math.min(piles, 6) - 1) / 2) * (wide / 6) + (row % 2) * 16, Y = y + row * 30; k.shadow(X, Y + 8, 34, 9, 0.3); for (let i = 0; i < Math.min(per, n - p * per); i++) { const dx = (dice(seed + p * 11 + i) - 0.5) * 6, yy = Y - i * 13; k.disc(X + dx, yy + 9, 27, 11).fill(tone(col, -0.4)); k.disc(X + dx, yy, 27, 11).solid(col, [X - 27, yy - 11, 54, 22], { up: 0.4, down: 0.12, edge: 0.6 }); k.disc(X + dx, yy, 19, 7).line(alpha(tone(col, -0.5), 0.5), 1.6); } }
 }
 function year(k, m) {
   const { c } = k, a = m.g.list[Math.max(1, m.i)], one = Math.max(1, a.before / 72);
