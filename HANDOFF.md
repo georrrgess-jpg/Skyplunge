@@ -71,8 +71,8 @@ The newest first. Keep about ten; older ones are in the Git history. Copy this:
   - The look at the key also tries whether he may listen with it, and works for the saved key ("Check key").
 - Tested: `test/refused.test.js` and the whole logic suite here. For the Windows run see the Actions page for the last commit without `[skip ci]`.
 - Not checked: what the real OpenAI answers. The cause of the trouble that was reported is not known yet; this version is made to show it.
-- Watch out for: `claude/release-4.8.0-3e27` was built on 4.2.0 and does not have this. Merge the shared branch into it before 4.8.0 is published, or the repair is lost again. Both touch `openai.js`, `listen.js`, `session.js` and `main.js`, in different places. Its Windows run 52022113489 failed in several jobs.
-- Next step: publish 4.2.1 after the owner's yes, then look at the reason that Bob shows.
+- Watch out for: `claude/release-4.8.0-3e27` was built on 4.2.0 and does not have this. Merge the shared branch into it before 4.8.0 is published, or the repair is lost again. Both touch `openai.js`, `listen.js`, `session.js` and `main.js`, in different places. A trial merge with `59c77ff` clashed only in the version (`package.json`, `package-lock.json`, `test/whole.js`), `news-list.js` and this file, not in the program.
+- Next step: the owner decides which goes first, 4.2.1 by itself or 4.8.0 with this merged into it. 4.2.1 is not published without that. Then look at the reason that Bob shows.
 
 ### 2026-12-26, 4.2: keeps to the task, clicks right, moves his things, draws in Paint
 
