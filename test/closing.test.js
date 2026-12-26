@@ -173,7 +173,7 @@ test('names that mean the same, and those that do not', () => {
   for (const n of ['Close', '×', '✕', 'X', 'Close dialog', 'Dismiss', 'Close (Esc)', 'Close this window']) assert.ok(isCloser(n), n);
   for (const n of ['Close tab', 'Close all', 'Closed captions', 'Exit', 'Cancel', 'Disclose']) assert.ok(!isCloser(n), n);
   assert.ok(wantsOut('the X of the dialog') && wantsOut('Close Notepad') && !wantsOut('close tab') && !wantsOut('Closed captions'));
-  assert.deepEqual([named('Save button', 'Save'), named('Save', 'Save as'), named('Save', "Guardar"), named('X', 'Close')], [2, 1, 0, 2]);
+  assert.deepEqual([named('Save button', 'Save'), named('Save', 'Save as'), named('Save', "Guardar"), named('Save', 'Ayuda'), named('X', 'Close')], [2, 1, 2, 0, 2]);
 });
 
 test('a window that has only just opened is waited for, and the one that lies there counts, not the one with the keyboard', async (t) => {

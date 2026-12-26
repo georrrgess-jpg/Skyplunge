@@ -17,7 +17,9 @@ const { isPlace, openPlace } = require('./places');
 const { toRich, toCells } = require('./markup');
 const { keyFor } = require('./browsers');
 const { OPS, PACKS } = require('./ops');
-const { press, locate, isNumber, noted, stillThere, bring } = require('./aim');
+const { press, locate, isNumber, noted, stillThere, bring, uncover } = require('./aim');
+const { needless } = require('./needless');
+const { watch } = require('./slipped');
 const { aim, hold } = require('./marksman');
 const { dismiss, isCloser, shutWindow } = require('./closing');
 const { toEditor } = require('./office/editor');
@@ -1306,6 +1308,7 @@ class Agent extends EventEmitter {
 
     lines.end();
     await batch.end();
+    if (!signal.aborted) await this.slip?.settled(batch).catch(() => null);
 
     const call = response.output.find((o) => o.type === 'custom_tool_call');
     this.pendingCall = call?.call_id || null;
@@ -1414,6 +1417,7 @@ class Agent extends EventEmitter {
     };
 
     const extra = OPS.get(cmd.op);
+    if (!['click', 'press'].includes(cmd.op)) await this.slip?.settled(batch); // those two see to it themselves, while the pointer is on its way
     if (['open', 'browse', 'aside'].includes(cmd.op) || (['type', 'set', 'paste', 'write'].includes(cmd.op) && /^\s*\S+\s*$/.test(cmd.text || ''))) await this.carries(cmd, signal);
     if (INPUT_OPS.has(cmd.op) || extra?.hands) {
       if ((await this.yieldToUser(signal)) && batch.ran) throw new Aborted('user');
@@ -1471,11 +1475,20 @@ class Agent extends EventEmitter {
             batch.notes.push((await shutWindow(this, window, signal)).note);
             break;
           }
-          const { hit } = to;
+          const { hit } = to, spare = cmd.op === 'click' && !cmd.mods?.length ? await needless(this, hit || (await thing), cmd.label, batch) : '';
+          if (spare) {
+            batch.notes.push(spare);
+            batch.unseen = true;
+            this.granted = false;
+            this.touchdown(to, thing);
+            break;
+          }
+          if (await this.slip?.settled(batch)) continue; // the click before this one went elsewhere, and that has been put right
           this.pressed = null;
           if (hit && !cmd.mods?.length) noted(this, hit, 'mouse', { spot: to, how: cmd.op, asked });
           try {
             await input.click(to.x, to.y, { ...button, sure: hit && !again ? () => stillThere(this, hit, to) : undefined });
+            if (hit && cmd.op === 'click' && !cmd.mods?.length) watch(this, hit, to, asked);
           } catch (e) {
             if (!e.moved) throw e;
             this.uia.seen = null; // it went elsewhere while the pointer was on its way
@@ -1526,6 +1539,7 @@ class Agent extends EventEmitter {
         }
         // Without a place it is the middle of the window in front.
         const w = cmd.x === null && input.area?.(input.foreground()), p = w ? { x: w.x + w.w / 2, y: w.y + w.h / 2 } : at(cmd.x ?? shot.w / 2, cmd.y ?? shot.h / 2);
+        batch.slid = true; // no position in the picture holds any longer, see marksman.js
         await turn(this, p, cmd, { signal, notes: batch.notes, shot });
         break;
       }
@@ -1858,6 +1872,7 @@ class Agent extends EventEmitter {
    * @param again the same click once more, as the thing has moved: what was agreed to still holds
    */
   async approach(cmd, p, signal, again = false) {
+    await uncover(this, p);
     const thing = this.uia.at?.(p.x, p.y), first = { ...cmd };
     const [to, asked] = await Promise.all([aim(this, cmd, p), this.risk(first, () => p).catch((e) => e), this.input.glide(p.x, p.y, signal)]);
     const window = to.window && this.input.listWindows().find((w) => String(w.id) === String(to.window));

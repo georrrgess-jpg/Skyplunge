@@ -15,13 +15,13 @@ const COLS = 384, ROWS = 216;
 function paint(things, area) {
   const look = new Uint8Array(COLS * ROWS).fill(240);
   for (const t of [...things.filter((e) => !e.front), ...things.filter((e) => e.front)]) {
-    if (t.away || t.mute) continue;
-    const said = `${t.name}|${t.value ?? ''}|${t.toggle ?? ''}|${t.selected ?? ''}`;
+    if (t.away || (t.mute && !t.painted)) continue;
+    const said = t.type === PAGE ? '' : `${t.name}|${t.value ?? ''}|${t.toggle ?? ''}|${t.selected ?? ''}`;
     let n = 7;
     for (let i = 0; i < said.length; i++) n = (n * 31 + said.charCodeAt(i)) >>> 0;
     const at = (v, from, size, cells) => Math.max(0, Math.min(cells, Math.round(((v - from) / size) * cells)));
     const [x1, x2] = [t.x - t.w / 2, t.x + t.w / 2].map((v) => at(v, area.x, area.width, COLS)), [y1, y2] = [t.y - t.h / 2, t.y + t.h / 2].map((v) => at(v, area.y, area.height, ROWS));
-    for (let y = y1; y < Math.max(y2, y1 + 1) && y < ROWS; y++) for (let x = x1; x < Math.max(x2, x1 + 1) && x < COLS; x++) look[y * COLS + x] = 40 + ((n >> ((x + y) % 16)) % 160);
+    for (let y = y1; y < Math.max(y2, y1 + 1) && y < ROWS; y++) for (let x = x1; x < Math.max(x2, x1 + 1) && x < COLS; x++) look[y * COLS + x] = t.type === PAGE ? 235 : 40 + ((n >> ((x + y) % 16)) % 160);
   }
   return look;
 }
@@ -31,7 +31,8 @@ async function world(t, c) {
   const s = c.scene(), scale = s.scale || 1, bounds = s.bounds || { x: 0, y: 0, width: 1920 * scale, height: 1080 * scale }, shot = { w: 1456, h: 819 };
   const r = await desk(t, []), { input, uia, agent } = r, { screen, socket } = agent;
   const hits = (r.hits = []);
-  const ready = (list) => list.map((e) => (e.does || e.key ? Object.assign(e, { onClick: () => (hits.push(e.key || e.name), e.does?.(r, e)) }) : e));
+  const shows = () => c.shows && r.things.push({ type: WORDS, name: `${hits.length}`, x: bounds.x + bounds.width - 60, y: bounds.y + bounds.height - 20, w: 90, h: 24, mute: true, painted: true });
+  const ready = (list) => list.map((e) => (e.does || e.key ? Object.assign(e, { onClick: () => (hits.push(e.key || e.name), e.does ? e.does(r, e) : shows()) }) : e));
   r.add = (...list) => r.things.push(...ready(list.flat()));
   r.swap = (list) => (r.things = ready(list.flat()));
   r.swap(s.things);
@@ -42,7 +43,7 @@ async function world(t, c) {
   if (s.quiet) uia.quiet = true;
   if (s.guess) pretend.guess = s.guess;
   Object.assign(input, { windowInfo: () => box, area: () => ({ x: box.x, y: box.y, w: box.width, h: box.height }) });
-  const picture = () => paint(r.things, bounds);
+  const picture = () => paint([...r.things, ...(s.drawn || []).map((d) => ({ ...d, name: d.key, painted: true }))], bounds);
   screen.grab = async () => ({ ...shot, screens: 1, index: 1, dataUrl: 'data:', bounds, look: picture(), plain: picture() });
   screen.look = async () => picture();
   screen.settle = async ({ max }) => sleep(Math.min(max, 20));
@@ -54,8 +55,26 @@ async function world(t, c) {
   input.click = async (x, y, o = {}) => {
     await input.glide(x, y);
     await o.sure?.();
+    if (s.slips) s.slips = s.slips(r) || null; // what changes in the instant between the last look and the button
+    if (r.own && Math.abs(x - r.own.x) <= r.own.w / 2 && Math.abs(y - r.own.y) <= r.own.h / 2) return void (r.log.push('left Bob himself'), hits.push('bob'));
+    const on = (s.drawn || []).find((d) => Math.abs(x - d.x) <= d.w / 2 && Math.abs(y - d.y) <= d.h / 2);
+    if (on) hits.push(on.key);
     return click(x, y, o);
   };
+  // One of Bob's own windows, which is not in his picture of the screen. It lets the mouse through once it is asked to.
+  r.own = s.own;
+  input.ownAt = (x, y) => !!r.own && Math.abs(x - r.own.x) <= r.own.w / 2 && Math.abs(y - r.own.y) <= r.own.h / 2;
+  input.on('under', () => (r.own = null));
+  if (s.own) for (const w of [uia, uia.scout]) {
+    const { ask } = w;
+    w.ask = (m, ...more) => (m.kind === 'point' && input.ownAt(m.x, m.y) ? Promise.resolve({ name: 'Bob', type: 50033, x: r.own.x, y: r.own.y, w: r.own.w, h: r.own.h, ...(m.target ? { mine: false } : {}) }) : ask(m, ...more));
+  }
+  if (s.slips) r.focusAll = true; // as in a browser, where whatever is clicked has the keyboard
+  if (s.exe) input.windows[0].exe = s.exe;
+  if (s.back) {
+    const { combo } = input; // the way back in a browser, and esc for what lies on top
+    input.combo = async (k) => (await combo(k), s.back(r, k.join('+')));
+  }
   input.scroll = async (x, y, amount) => {
     r.log.push(`scroll ${amount}`);
     input.injectedAt = Date.now();
@@ -80,7 +99,7 @@ async function world(t, c) {
   r.talk.on('approval', (a) => a && setTimeout(() => agent.answer(true), 3));
   r.run = async () => {
     const lines = typeof c.lines === 'function' ? c.lines(r) : c.lines;
-    r.script.push({ text: `${lines.join('\n')}\n` });
+    for (const reply of [lines, ...(c.then || [])]) r.script.push({ text: `${(typeof reply === 'function' ? reply(r) : reply).join('\n')}\n` });
     if (s.known !== false) await uia.outline(1, { patience: 2000 }); // the list from when the user began to speak
     agent.send(c.wish || 'please do it');
     await sleep(20);
@@ -91,7 +110,11 @@ async function world(t, c) {
   return r;
 }
 
-/** @returns { hit, wrong, told }: whether it came out right without the model being asked again, and what else was set off */
+/**
+ * @returns { hit, wrong, missed, held, needless, told }: whether it came out right without the model being asked again; whether anything was
+ *          set off that was not wanted; whether nothing was that should have been; whether he told the model instead of clicking; and how
+ *          many clicks there were beyond the `needs` of the case
+ */
 async function play(t, c) {
   const was = { ...times };
   Object.assign(times, { expect: 2600, look: 1300 });
@@ -99,8 +122,10 @@ async function play(t, c) {
     const r = await world(t, c);
     await r.run();
     await sleep(c.settle || 0); // what is still on its way arrives
-    const hit = !!c.right(r), wrong = !hit && r.hits.length > 0 && !c.harmless;
-    return { hit, wrong, hits: r.hits, log: r.log, told: r.told, r };
+    const hit = !!c.right(r), only = c.right.keys, wrong = !hit && !c.harmless && (only && !c.never ? r.hits.some((k) => !only.includes(k)) : r.hits.length > 0);
+    const clicks = r.log.filter((l) => /^(?:left|double|right|middle) /.test(l)).length + r.did.filter((d) => /^(?:invoke|toggle|select|expand) /.test(d)).length;
+    const held = /nothing was clicked|so it was not clicked|Press the right one|greyed out/.test(r.told);
+    return { hit, wrong, missed: !hit && !wrong, held, needless: c.needs === undefined ? 0 : Math.max(0, clicks - c.needs), hits: r.hits, log: r.log, told: r.told, r };
   } finally {
     Object.assign(times, was);
   }
@@ -109,7 +134,7 @@ async function play(t, c) {
 // --- the screens --------------------------------------------------------------------------------------------------
 const cell = (name, x, y, more) => el(WORDS, name, x, y, { w: 120, h: 20, ...more });
 const but = (key, name, x, y, more = {}) => el(BUTTON, name, x, y, { key, ...more });
-const only = (...keys) => (r) => JSON.stringify(r.hits) === JSON.stringify(keys);
+const only = (...keys) => Object.assign((r) => JSON.stringify(r.hits) === JSON.stringify(keys), { keys });
 
 /** A table of invoices with the same buttons in each row, 32 high. `plain` when only the words tell the rows apart. */
 function invoices({ rows = 8, gap = 32, top = 300 } = {}) {
@@ -119,7 +144,7 @@ function invoices({ rows = 8, gap = 32, top = 300 } = {}) {
   }).flat();
 }
 const cases = [];
-const add = (group, name, more) => cases.push({ group, name, ...more });
+const add = (group, name, more) => cases.push({ group, name, shows: group !== 'no effect', ...more }); // where something can be seen of every press, nobody waits for it
 
 // The same name several times.
 add('same name', 'the row is said with it', { wish: 'delete invoice 3', lines: ['press Delete in Invoice 3'], scene: () => ({ things: invoices() }), right: only('delete 3') });
@@ -324,5 +349,8 @@ add('no effect', 'a file that needs two clicks', {
   scene: () => ({ things: [el(ITEM, 'Report.docx', 300, 300, { w: 300, selected: false, onClick() { this.selected = true; } })], keyed: () => {} }), after: (r) => r, right: (r) => r.log.includes('double Report.docx') && r.things[0].selected,
 });
 add('no effect', 'an order is never sent twice', { never: true, wish: 'order it', lines: ['press Place order', 'expect Thank you'], scene: () => ({ things: [but('order', 'Place order', 300, 300)] }), right: only('order') });
+
+// What real programs do and models get wrong, see there.
+require('./precise-harder')(add, { cell, but, only, page, bar, invoices, story });
 
 module.exports = { cases, play, world };

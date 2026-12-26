@@ -15,7 +15,9 @@ for (const group of [...new Set(cases.map((c) => c.group))]) {
   test(`right the first time: ${group}`, async (t) => {
     for (const c of cases.filter((k) => k.group === group)) {
       const r = await play(t, c);
-      assert.ok(r.hit, `${c.name}: set off [${r.hits.join(', ')}], sent [${r.log.join(', ')}], told ${r.told}`);
+      const what = `${c.name}: set off [${r.hits.join(', ')}], sent [${r.log.join(', ')}], told ${r.told}`;
+      assert.ok(r.hit, what);
+      assert.equal(r.needless, 0, `needless, ${what}`);
     }
   });
 }

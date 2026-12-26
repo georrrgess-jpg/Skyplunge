@@ -415,6 +415,15 @@ class Input extends EventEmitter {
   closeWindow(id) { this.mark(); return backend.closeWindow(id); }
   /** The window that a click at this point would go to, or 0. */
   windowAt(x, y) { try { return backend.windowAt?.(x, y) || 0; } catch { return 0; } }
+  /** The same when it is one of Bob's own, and he is not at work in it; else 0. */
+  ownAt(x, y) {
+    try {
+      const id = backend.windowAt?.(x, y);
+      return id && backend.ownWindow?.(id) && String(id) !== String(this.foreground()) ? id : 0;
+    } catch {
+      return 0;
+    }
+  }
   /** The window whose own X is at this point, or 0. */
   closerAt(x, y) { try { return backend.closerAt?.(x, y) || 0; } catch { return 0; } }
   /** Where the X of a window is, or null. */
