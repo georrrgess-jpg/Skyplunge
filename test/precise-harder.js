@@ -141,4 +141,14 @@ module.exports = (put, { cell, but, only, page, bar, invoices, story }) => {
     wish: 'close the first card', lines: at(600, 300, 'Card 1'), needs: 1, right: (r) => r.hits.join() === 'c1' && !/slid/.test(r.told),
     scene: () => { const rows = (n, y) => but(`c${n}`, `Card ${n}`, 600, y, { w: 400, h: 60 }); return { things: [but('c1', 'Card 1', 600, 300, { w: 400, h: 60, does: (r) => r.swap([rows(2, 300), rows(3, 380)].map((e) => Object.assign(e, { focused: e.name === 'Card 2' }))) }), rows(2, 380), rows(3, 460)] }; },
   });
+  // Text and buttons above and below it stay as they are when something is put in between.
+  const around = (y) => [but('a', 'Home', 100, 60), but('b', 'Prices', 220, 60), but('c', 'Help', 340, 60), but('d', 'Basket', 460, 60), but('go', 'Continue', 600, y, { w: 160, h: 40 })];
+  add('slipped', 'onto an offer that was not there a moment ago', {
+    wish: 'go on', lines: at(600, 400, 'Continue'), needs: 2, right: only('other', 'go'),
+    scene: () => ({ things: around(400), slips: (r) => void r.swap([...around(520), but('other', 'Special offer', 600, 400, { w: 400, h: 60 })]) }),
+  });
+  add('slipped', 'the next page has the cursor on a button at that very place: nothing went wrong', {
+    wish: 'go on', lines: at(600, 400, 'Continue'), needs: 1, right: (r) => r.hits.join() === 'next' && !/slid/.test(r.told),
+    scene: () => ({ things: [...around(0).slice(0, 2), but('q', 'Your name', 600, 200), but('q2', 'Your street', 600, 260), but('next', 'Continue', 600, 400, { does: (r) => r.swap([...around(520).slice(0, 2), but('p', 'Pay by card', 600, 400, { focused: true }), but('go', 'Continue', 600, 520)]) })] }),
+  });
 };

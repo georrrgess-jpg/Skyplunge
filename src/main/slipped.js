@@ -16,16 +16,26 @@ const BROWSERS = /^(?:chrome|msedge|firefox|brave|opera|vivaldi|arc)$/;
 const covers = (r, p) => Math.abs(p.x - r.x) <= r.w / 2 + 1 && Math.abs(p.y - r.y) <= r.h / 2 + 1;
 const same = (a, b) => a.type === b.type && tidyName(a.name) === tidyName(b.name);
 
-/** What got the click instead of `hit`, or null. It has to have been elsewhere before: a new page may well put the cursor at that very place. */
+/** Is this still the page from before, with something put in, and not the next one? */
+function samePage(was, spots) {
+  const names = new Set(spots.map((r) => `${r.type} ${tidyName(r.name)}`));
+  return was.length >= 4 && was.filter((r) => names.has(`${r.type} ${tidyName(r.name)}`)).length >= was.length * 0.8;
+}
+
+/**
+ * What got the click instead of `hit`, or null. It has to have been elsewhere before, or to have come into a page that is
+ * otherwise the same, as an advert does: a new page may well put the cursor at that very place.
+ */
 async function other(bob, hit, spot, was) {
   await sleep(TOLD_MS);
   const now = await bob.uia.focused?.();
   if (!now?.name || !PRESSED.has(now.type) || same(now, hit) || !covers(now, spot)) return null;
   const before = was?.filter((r) => same(r, now)) || [];
-  if (before.length !== 1 || covers(before[0], spot)) return null;
+  if (before.length > 1 || (before[0] && covers(before[0], spot))) return null;
   // A row that is gone lets the next one move up to where it was, and that one often gets the keyboard. Then all is well.
   const list = await bob.uia.outline?.(bob.input.foreground(), { patience: 400 });
   if (!list?.spots?.some((r) => same(r, hit) && !covers(r, spot))) return null;
+  if (!before.length && !samePage(was || [], list.spots)) return null;
   return { ...now, from: before[0] };
 }
 

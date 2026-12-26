@@ -20,7 +20,8 @@ const range = (n) => Array.from({ length: n }, (_, i) => i + 1);
 function form({ slides = 0 } = {}) {
   const ticks = {}, press = (n) => (d) => ((ticks[n] = (ticks[n] || 0) + 1), d.mark(`box ${n}`));
   const buttons = Object.fromEntries([...range(12), 'hotel'].map((n) => [`Box ${n}`, press(n)]));
-  return { ticks, slides, screens: { form: { title: 'Trip - Forms', exe: 'forms', text: 'Twelve boxes to tick', buttons } } };
+  const offer = { box: true, text: 'Half price until Sunday', buttons: { 'Take the offer': (d) => d.mark('bought') }, keys: { esc: (d) => (d.did.push('closed the offer'), d.close()) } };
+  return { ticks, slides, screens: { form: { title: 'Trip - Forms', exe: 'forms', text: 'Twelve boxes to tick', buttons }, offer } };
 }
 
 /** A model that ticks two at a time, knows only what it is told, and hears of the hotel when they say so. */
@@ -46,6 +47,19 @@ async function bob(t, page, options = {}) {
   const b = await everyone(t, { real: true, bare: true, ...options });
   b.pc = desktop(b, page.screens, { start: 'form', ms: 1 });
   b.captions.length = 0;
+  if (page.slides) {
+    // In the instant before the button goes down something is put in above that box, and what is clicked has the keyboard.
+    const { form } = page.screens, { click } = b.input, name = `Box ${page.slides}`;
+    b.input.click = async (x, y, ...more) => {
+      const list = (await b.uia.outline(1)).items, meant = list.find((i) => Math.abs(i.x - x) < i.w / 2 && Math.abs(i.y - y) < i.h / 2);
+      if (meant?.name === name && !form.buttons['Special offer']) {
+        form.buttons = Object.fromEntries(Object.entries(form.buttons).flatMap((e) => (e[0] === name ? [['Special offer', (d) => void setTimeout(() => d.put('offer'), 60)], e] : [e])));
+        b.pc.focus = { ...meant, name: 'Special offer' };
+        b.pc.did.push('slid');
+      }
+      return click(x, y, ...more);
+    };
+  }
   // Those behind his windows and the quick answers: by what is asked, as several ask at once.
   const answers = [], { create } = b.agent.socket;
   b.agent.socket.create = (body, how) => {
@@ -58,8 +72,8 @@ async function bob(t, page, options = {}) {
   return { ...b, answers };
 }
 
-test('twelve steps in front, two jobs behind, three questions, a wish that comes later: all of it is done, and once', { timeout: 60000 }, async (t) => {
-  const page = form(), b = await bob(t, page), n = () => Object.keys(page.ticks).length;
+test('twelve steps in front, two jobs behind, three questions, a click that slips, a wish that comes later: all of it is done, and once', { timeout: 60000 }, async (t) => {
+  const page = form({ slides: 5 }), b = await bob(t, page), n = () => Object.keys(page.ticks).length;
   b.answers.push({ re: /thank you note/i, reply: 'The note is ready.\n\nThank you, Sam.' }, { re: /packing list/i, reply: 'The list is ready.\n\nSocks, shirts.' },
     { re: /capital of Portugal/, reply: 'Lisbon.' }, { re: /which one/i, reply: 'ANSWER The first one, as it was free.' });
   worker(b, 12);
@@ -78,6 +92,7 @@ test('twelve steps in front, two jobs behind, three questions, a wish that comes
   await until(() => !b.agent.running && !b.talk.jobs.asides.length && !b.talk.jobs.queue.length, 'all of it is over');
   await sleep(60);
   assert.deepEqual(page.ticks, Object.fromEntries([...range(12), 'hotel'].map((x) => [x, 1])), 'each once, the late one too');
+  assert.deepEqual(b.pc.did.filter((x) => !/^box/.test(x)), ['slid', 'closed the offer'], 'what got the click by mistake is closed again, and nothing in it pressed');
   const said = b.captions.join('\n');
   for (const re of [/Lisbon\./, /1 of 2|first|Boxes 1 to 6|Boxes 7 to 12/, /The first one, as it was free/, /All the boxes are ticked/, /note is ready/i, /list is ready/i]) assert.match(said, re);
   assert.ok(!b.requests.some((q) => /in the background|just begun/.test(heard(q))), 'the job in front hears no more of the others than what came of them');
