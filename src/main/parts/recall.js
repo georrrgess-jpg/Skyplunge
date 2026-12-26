@@ -379,5 +379,5 @@ module.exports = (ctx, more = {}) => {
   };
   /** For ../parts/saved.js: what is told of earlier jobs and can be deleted one by one. */
   const kept = () => tasks({ live: false }).filter((t) => t.state !== 'running' && !t.past).map((t) => ({ id: t.id, name: t.title, at: t.touched }));
-  return { tasks, open, kept, get, check, goOn, about, drop, offer, welcome, look, page, inside: { skill, note } };
+  return { secret: () => (meet(), secret), tasks, open, kept, get, check, goOn, about, drop, offer, welcome, look, page, inside: { skill, note } };
 };

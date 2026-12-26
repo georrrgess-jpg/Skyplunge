@@ -10,6 +10,7 @@ const EventEmitter = require('node:events');
 const Module = require('node:module');
 const { bob, hurry, rows, worker, count, tell, LIES, TRUTHS, page } = require('./long-world');
 const { sleep } = require('./rig');
+const { OPS } = require('../src/main/ops');
 const { Tally, spread } = require('../src/main/long/tally');
 const { Ledger } = require('../src/main/long/ledger');
 const { Known, unfounded, undone } = require('../src/main/long/truth');
@@ -175,6 +176,35 @@ test('a crash in the middle: he says how far it was, a yes goes on, and nothing 
   assert.deepEqual([c.never, c.twice], [[11], 0], `${were} were done before`);
   await two.part.settled();
   assert.ok(!fs.existsSync(two.part.file), 'what is over is not kept');
+});
+
+test('what is done in a private window is not written down, nor kept from before it was one', async (t) => {
+  const dir = folder(t), { screens } = rows(30), works = worker(30);
+  let secret = false, before = false, after = null;
+  const r = bob(t, screens, { model: async (text, fresh, n) => {
+    if (n === 5) {
+      await part.settled();
+      before = fs.existsSync(part.file);
+      secret = true;
+    }
+    if (n === 9) await part.settled(), (after = fs.existsSync(part.file));
+    return works(text, fresh, n);
+  } }), { part, quits } = home(t, dir, r, { parts: { recall: { secret: () => secret } } });
+  await r.ask('tick all 30 rows in this register');
+  assert.deepEqual([before, after], [true, false]);
+  Object.defineProperty(r.agent, 'running', { value: true, configurable: true });
+  quits.forEach((f) => f());
+  delete r.agent.running;
+  assert.ok(!fs.existsSync(part.file), 'nor when he is closed');
+});
+
+test('a thing that is done for good is known as such by the time the job is written down', async (t) => {
+  OPS.set('postit', { parse: () => ({}), describe: () => '', lasting: () => true, run: async () => {} });
+  t.after(() => OPS.delete('postit'));
+  const r = bob(t, page('A letter'), { model: (text, fresh, n) => (n === 1 ? 'postit\nwait 1' : 'done Okay.') }), made = [];
+  r.agent.on('did', ({ line }) => made.push([line, r.agent.made.length]));
+  await r.ask('send the letter');
+  assert.deepEqual(made.find(([l]) => /postit/.test(l)), ['postit', 1]);
 });
 
 test('an empty account breaks it off; once there is credit, “go on” does the rest', async (t) => {

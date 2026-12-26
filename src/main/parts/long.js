@@ -30,8 +30,11 @@ module.exports = (ctx) => {
   // --- on the disk --------------------------------------------------------------------------------
   const clean = (job) => JSON.parse(JSON.stringify(job, (k, v) => (typeof v === 'string' ? blot(v) : v)));
   const queue = (fn) => (line = line.then(fn).catch((e) => console.error('The unfinished job:', e.message)));
+  /** What is done in a private window leaves no trace here either, see parts/recall.js. */
+  const secret = () => !!ctx.parts?.recall?.secret?.();
   function save() {
     if (!agent.running || agent.halted || agent.by || !agent.ledger.long) return;
+    if (secret()) return void (mine && wipe());
     mine = true;
     const text = JSON.stringify({ version: 1, job: clean(agent.kept()) });
     queue(() => write(file, text));
@@ -121,6 +124,7 @@ module.exports = (ctx) => {
     rest();
     if (!agent.running || !agent.ledger.long || agent.by || agent.halted) return;
     try {
+      if (secret()) return void fs.rmSync(file, { force: true });
       writeSync(file, JSON.stringify({ version: 1, job: clean(agent.kept()) }));
     } catch (e) {
       console.error('The unfinished job:', e.message);

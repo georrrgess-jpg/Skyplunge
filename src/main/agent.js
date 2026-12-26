@@ -371,8 +371,8 @@ class Batch {
         this.agent.input.share?.letGo();
         this.ran++;
         this.agent.ledger.did(cmd, line);
+        if (OPS.get(cmd.op)?.lasting?.(cmd)) this.agent.made = [...this.agent.made.slice(-39), short(line.trim(), 90)]; // before it is told, as it is written down then
         this.agent.emit('did', { cmd, line });
-        if (OPS.get(cmd.op)?.lasting?.(cmd)) this.agent.made = [...this.agent.made.slice(-39), short(line.trim(), 90)];
         this.agent.learnFrom(app, line, true);
         if (raw !== undefined) this.agent.trail.add(cmd, raw); // the later rounds of a repetition go without saying
         return true;

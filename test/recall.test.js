@@ -196,6 +196,7 @@ test('nothing is written down in a private window, or when no history is wanted'
   b.script.push({ text: 'plan Open the clinic | Find a time | Book it\nnote room 4\n' }, { text: 'step 2\nwait 1\n' }, { text: 'done ok\n' });
   await b.tell('book a visit for me here');
   assert.equal(b.undo.journal.jobs[0].far, undefined);
+  assert.ok(b.recall.secret(), 'parts/long.js asks for it');
   for (const n of fs.readdirSync(path.join(b.own, 'undo')).filter((x) => x.endsWith('.jsonl'))) assert.doesNotMatch(fs.readFileSync(path.join(b.own, 'undo', n), 'utf8'), /Find a time|room 4/);
   const c = await again(t, null, { settings: { keepUndo: 0 } });
   c.script.push({ text: 'plan One thing | Two thing | Three thing\n' }, { text: 'done ok\n' });
