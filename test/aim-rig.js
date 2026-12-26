@@ -48,7 +48,7 @@ async function desk(t, things, options) {
     r.log.push(`${o.count === 2 ? 'double' : o.button || 'left'} ${e?.name}`);
     let into = e;
     while (into?.in && !into.onClick && ![BUTTON, CHECK, LIST, EDIT].includes(into.type)) into = into.in;
-    r.things.forEach((k) => (k.focused = k === into && [EDIT, LIST].includes(k.type)));
+    r.things.forEach((k) => (k.focused = k === into && (r.focusAll || [EDIT, LIST].includes(k.type))));
     if (into?.type === CHECK && !into.stubborn) into.toggle = into.toggle ? 0 : 1;
     into?.onClick?.();
   });

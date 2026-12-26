@@ -4,6 +4,8 @@
 const { pick, plain, nearby, beside, follow, tidyName, short, FIELDS } = require('./outline');
 const { Aborted, sleep } = require('./input');
 const { split, choose, called, inARow, mark, texted, saying } = require('./which');
+const { needless } = require('./needless');
+const { watch } = require('./slipped');
 
 const FRESH_MS = 1200; // a list older than this may no longer be true
 const PATIENCE_MS = 1300; // a page may still be drawing the button
@@ -246,6 +248,15 @@ function isNumber(bob, { id, bare }) {
   return true;
 }
 
+const CLEARS_MS = 30;
+/** One of Bob's own windows may lie there, which he does not see in his picture. It lets the mouse through for a moment, see parts/under.js. */
+async function uncover({ input }, p) {
+  for (let i = 0; i < 4 && input.ownAt?.(p.x, p.y); i++) {
+    input.emit('under', { x: p.x, y: p.y });
+    await sleep(CLEARS_MS);
+  }
+}
+
 /** Clicks what goes by a name or a number: `press Save`, `press #14`, `double #3`. */
 async function press(bob, cmd, batch) {
   const byId = isNumber(bob, cmd);
@@ -265,7 +276,7 @@ function noted(bob, hit, way, { hwnd = workIn(bob), spot = hit, how = 'click', a
   const look = bob.screen?.look && bob.batch ? dated(bob.screen.look()) : null;
   bob.pressed = {
     at: Date.now(), hwnd, hit, way, how, spot, asked, was, tries: 0, opens: hit.type === MENU && how === 'click', moves: bob.batch?.moves, title: input.foregroundTitle?.(),
-    windows: input.listWindows().length, look,
+    windows: input.listWindows().length, look, tried: bob.tried,
   };
 }
 
@@ -311,6 +322,16 @@ async function hitIt(bob, find, how, { signal, notes = [] }) {
     let hit, spot, question, over, quiet;
     for (let i = 0; i < 2; i++) {
       hit = await find(turn + i > 0);
+      if (!i && !turn && how === 'click') {
+        const spare = await needless(bob, hit, hit.name || hit.wanted || '', bob.batch, { named: true });
+        if (spare) {
+          notes.push(spare);
+          bob.granted = false;
+          bob.touchdown?.(hit, hit);
+          return { ...hit, on: true }; // it is as it should be
+        }
+      }
+      await uncover(bob, hit);
       const target = { op: how === 'double' ? 'double' : 'click', mods: [], label: hit.name || hit.wanted || '' };
       quiet = how === 'click' && !!uia.canPress?.(hit);
       // The pointer is on its way while the checks are made, so they cost no time.
@@ -335,11 +356,13 @@ async function hitIt(bob, find, how, { signal, notes = [] }) {
       if (hit.why) notes.push(`${hit.why}.`);
       return hit;
     };
+    if (await bob.slip?.settled(bob.batch)) continue; // the click before this one went elsewhere, and that has been put right
     if (quiet && !over && (await fromInside(bob, workIn(bob), hit, name, { signal, notes, once: !!question }))) return told();
     if (spot) {
       noted(bob, hit, 'mouse', { spot, how, asked: !!question });
       try {
         await input.click(spot.x, spot.y, { ...(how === 'double' ? { count: 2 } : { button: how === 'click' ? 'left' : how }), signal, sure: () => stillThere(bob, hit, spot, last && last.x === hit.x && last.y === hit.y ? null : hit.by) });
+        if (how === 'click' && !question) watch(bob, hit, spot, false);
       } catch (e) {
         if (!e.moved) throw e;
         bob.pressed = null;
@@ -433,4 +456,4 @@ async function barePart(bob, hit) {
   return best?.p || null;
 }
 
-module.exports = { dated, missing, barePart, noted, stillThere, reach, bring, press, hitIt, fromInside, workIn, locate, byNumber, isNumber, onTop, fresh, tellApart };
+module.exports = { uncover, dated, missing, barePart, noted, stillThere, reach, bring, press, hitIt, fromInside, workIn, locate, byNumber, isNumber, onTop, fresh, tellApart };
