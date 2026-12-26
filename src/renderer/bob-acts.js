@@ -198,7 +198,7 @@ export const ACTS = {
     gaze: (t) => ({ x: 0.3 + 0.25 * Math.sin(t * 1.6), y: -0.12 }), still: 0,
   },
   listen: {
-    face: { ew: 0.122, eh: 0.25, ey: -0.05, gap: 0.172, lid: 0, slant: 0, raise: 0.1, mw: 0.12, mc: 0.035, my: 0.175, lean: 0.15, lit: 0.85 },
+    face: { ew: 0.122, eh: 0.25, ey: -0.05, gap: 0.172, lid: 0, slant: 0, raise: 0.1, mw: 0.12, mc: 0.035, my: 0.16, lean: 0.15, lit: 0.85, rest: 0.82 },
     gaze: () => ({ x: 0.42, y: -0.05 }), front: T.hark, still: 0.3,
   },
 };
@@ -212,7 +212,14 @@ export const WHIMS = [
   { name: 'round', time: 2.2, look: [{ x: -0.75, y: -0.1 }, { x: 0.8, y: 0.05 }, null] },
   { name: 'wink', wink: true, time: 0.4, when: 'awake' },
   { name: 'hop', hop: 2.6, time: 0.5, when: 'awake' },
-  { name: 'glow', turn: true, time: 1.6 },
+  { name: 'glow', turn: true, time: 1.85, face: { mw: 0.093, mo: 0.039, mc: 0.022, lean: 0.055, lit: 0.74 } },
+  {
+    name: 'breathe', time: 2.4, face: { arc: -1, eh: 0.05, ew: 0.186, ey: -0.021, mw: 0.166, mc: 0.055, lean: -0.045, lit: 0.52 },
+    beat: (t) => {
+      const inhale = hump(t / 2.4) ** 2;
+      return { up: 0.046 * inhale, squash: -0.036 * inhale, tilt: -0.064 * inhale };
+    },
+  },
   { name: 'tilt', time: 1.8, face: { lean: 0.2, raise: 0.3 }, look: [{ x: 0.35, y: -0.2 }], when: 'awake' },
   { name: 'up', time: 1.7, face: { mw: 0.1, mc: 0.01, smirk: 0.012 }, look: [{ x: 0.1, y: -0.8 }, { x: -0.3, y: -0.8 }, null] },
   { name: 'smile', time: 1.8, face: { ew: 0.165, eh: 0.12, arc: 1, mw: 0.26, mc: 0.095, lit: 0.8 }, when: 'awake' },

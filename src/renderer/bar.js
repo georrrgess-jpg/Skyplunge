@@ -1,6 +1,14 @@
 // What the bar decides without touching the page: how wide it is, which words
 // and suggestions it shows. Kept apart so that it can be tested.
 
+// Both composers keep a short Up-arrow history. Be broader than the form
+// router here because a draft can be replaced before it reaches main.
+export function canRecall(text) {
+  const words = String(text).normalize('NFKC').replace(/\p{Cf}/gu, '').replace(/[^a-zA-Z0-9@]+/g, ' ');
+  return !/\b(?:details|paper ?work|(?:web)?forms?|application|autofill|auto fill|pass(?:word|code)s?|(?:id|card|account|routing) numbers?|social security)\b|@|\d(?: *\d){7}/i.test(words) &&
+    !(/\b(?:pdfs?|scans?)\b/i.test(words) && /\b(?:fill|filling|populate|populating|complete|completing|pre ?fill(?:ing)?)\b/i.test(words));
+}
+
 /**
  * The nearest width whose two edges both land on whole pixels at 100, 125, 150 and 175 percent,
  * as a bar with half a pixel at each end looks soft.
@@ -45,15 +53,7 @@ export function money(usd) {
   return usd < 1 ? `${Math.round(usd * 100)}¢` : `$${usd.toFixed(2)}`;
 }
 
-const count = (n) => (n > 0 ? Math.floor(n) : 0);
-
-/** Adds what the agent reports after each request: { saved: { pictures, parts } }, steps without a new picture of the screen, and with only a part of one. */
-export const addSpent = (sum, { saved } = {}) => ({ pictures: (sum?.pictures || 0) + count(saved?.pictures), parts: (sum?.parts || 0) + count(saved?.parts) });
-
-/**
- * The cost line under the bar.
- * @param sum from addSpent, if anything was reported
- */
+/** Session totals shown in Bob’s own window. */
 export function costLine(usd, sum) {
   const cost = money(usd), { pictures = 0, parts = 0 } = sum || {};
   const shots = (n) => `${n} screenshot${n === 1 ? '' : 's'}`;
@@ -62,11 +62,11 @@ export function costLine(usd, sum) {
 }
 
 const FEW = 5; // minutes
-/** The line that is open for talking as if on the phone: what it has cost today, or how little is left of it. */
-export function callText({ usd = 0, left = Infinity } = {}) {
-  const few = left <= FEW, spent = priceText(usd) || '< 1¢';
-  const time = `about ${left === 1 ? 'a minute' : `${left} minutes`} left`;
-  return { text: few ? `${left} min left` : spent, few, title: `We’re talking live. ${spent === '< 1¢' ? 'Less than a cent' : spent} today, ${time}.` };
+/** Show the remaining minutes during a live call. Spending stays in Home. */
+export function callText({ left } = {}) {
+  const few = Number.isFinite(left) && left <= FEW;
+  const time = Number.isFinite(left) ? ` About ${left === 1 ? 'a minute' : `${left} minutes`} left.` : '';
+  return { text: few ? `${left} min left` : 'Live', few, title: `We’re talking live.${time}` };
 }
 
 /** "0:42", "1:02:03" */
@@ -125,6 +125,13 @@ export function suggest(typed, { recent = [], fitting = [], ideas = [], max = 4 
   return out;
 }
 
+/** Only the scheduler can request a decision. A job's progress text may
+ * contain arbitrary labels from the document or window being read. */
+export function jobStatus({ state, phase }) {
+  if (state !== 'background' && state !== 'waiting') return state;
+  return phase || state;
+}
+
 /** Jobs that wait behind the one he is doing. */
 export const behind = (jobs) => jobs.filter((j) => j.state === 'waiting' || j.state === 'background').length;
 
@@ -143,11 +150,11 @@ export function titleOf(asked = '') {
   return words[0].toUpperCase() + words.slice(1);
 }
 
-/** Over the title of an answer: "Done in 0:42 · 3¢" for work, nothing for what took no time, and no "done" for what was not. */
-export function endText({ ms = 0, usd = 0, steps = 0, words = '' } = {}) {
+/** Over the title of an answer: "Done in 0:42 · 5 steps" for work, nothing for what took no time, and no "done" for what was not. */
+export function endText({ ms = 0, steps = 0, words = '' } = {}) {
   if (ms < 5000) return '';
   const how = /^(?:Stopped|Okay, (?:stopping|I won’t))/.test(words) ? 'Stopped after' : /^(?:Sorry|I (?:couldn’t|can’t|could not|cannot|didn’t))\b/.test(words) ? 'After' : 'Done in';
-  return [`${how} ${clockText(ms)}`, steps > 2 && `${steps} steps`, priceText(usd)].filter(Boolean).join(' · ');
+  return [`${how} ${clockText(ms)}`, steps > 2 && `${steps} steps`].filter(Boolean).join(' · ');
 }
 
 const LONG_QUOTE = 56;
@@ -176,9 +183,15 @@ export const factsOf = (about) => about.split('\n').filter(Boolean).reduce((all,
 
 /** The line over his list of jobs: "4 under way, 1 done" */
 export function jobsText(jobs) {
-  const n = (...states) => jobs.filter((j) => states.includes(j.state)).length;
-  const on = n('running', 'background'), next = jobs.filter((j) => !['running', 'background', 'done', 'failed'].includes(j.state)).length, done = n('done'), bad = n('failed');
-  return [on && `${on} under way`, next && `${next} waiting`, done && `${done} done`, bad && `${bad} didn’t work`].filter(Boolean).join(', ');
+  const count = Object.create(null);
+  for (const j of jobs) {
+    const status = jobStatus(j);
+    count[status] = (count[status] || 0) + 1;
+  }
+  const { running = 0, background = 0, attention, resume, paused, done = 0, failed = 0 } = count;
+  const on = running + background, next = jobs.length - on - done - failed - (attention || 0) - (resume || 0) - (paused || 0);
+  return [attention && `${attention} ${attention === 1 ? 'needs' : 'need'} you`, resume && `${resume} ready to resume`,
+    on && `${on} under way`, paused && `${paused} paused`, next && `${next} waiting`, done && `${done} done`, failed && `${failed} didn’t work`].filter(Boolean).join(', ');
 }
 
 /** An answer as plain words with what its card says, for a copy or a card of its own. */

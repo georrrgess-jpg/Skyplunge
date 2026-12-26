@@ -1,0 +1,52 @@
+'use strict';
+// The guide can point and explain. A step only identifies a visible section.
+// Reading a story or a dish uses that private page's own reviewed record.
+module.exports = {
+  quick: {
+    launch:['Open a tool','Pick a shortcut or say “pull up the newspaper”.'],
+    setup:['Make it yours','Choose the side, panel size and text. You can turn spoken steps off.'],
+    pin:['Keep shortcuts nearby','Choose which shortcuts to show, then add the widget to your desktop.'],
+  },
+  paper:{
+    feeds:['Choose your sources','Paste one public RSS or Atom feed address per line. Leave out private links.'],
+    topics:['Your interests','Enter topics and teams. Choose how long you want to read.'],
+    timing:['Delivery','Choose on demand, first start, or a time. Each edition can make one paid writing request. Save your preferences when ready.'],
+    build:['Your first edition','Choose Make paper to check your feeds and prepare the front page.'],
+    front:['Front page','Select a headline to jump to it. Say “read the headlines” for a quick summary of the page.'],
+    story:['Read a story','Say “next story” or “read this story”. Open a source to check the report.'],
+    feedback:['Shape the next edition','Choose More like this or Less of that on a story. Your choice affects future editions.'],
+    export:['Listen or save','Read the edition aloud or save a PDF. Your day appears in the PDF too.'],
+  },
+  dinner:{
+    servings:['Who’s eating?','Enter the household and the number of servings.'],
+    allergies:['Foods to avoid','List allergies separately from dislikes. Always read product labels and check for cross-contact.'],
+    time:['Time and budget','Choose a weekday time limit and an estimated grocery budget for the selected days.'],
+    gear:['Choose your equipment','Select the equipment you have. A bowl is included.'],
+    days:['Pick your nights','Select each day you want to cook.'],
+    fridge:['Use what you have','List stocked ingredients with commas. Choose Plan dinners when you’re ready.'],
+    review:['Review replacements','Check every proposed plate and its ingredients before choosing Use these plates.'],
+    plates:['Choose a plate','Pick a day or say “show Wednesday’s dinner”. You can swap just one plate.'],
+    ingredients:['Check ingredients','Review quantities, wash produce and check every label for allergens and cross-contact.'],
+    cooking:['Cook with Bob','Say “start cooking” to follow the recipe one step at a time. Start the timer when the step calls for it.'],
+    shopping:['Shopping list','Tick items by aisle or say “check off” followed by an ingredient. You can copy the remaining list or review an email.'],
+  },
+  finish:{
+    paste:['Show me the work','Paste rows without headers and choose Use these rows. Or choose Try an example to practice.'],
+    file:['Work in another app','For a CSV, text list or folder, select it here before editing it in your app. Keep this page open.'],
+    target:['Choose the result','Select the column to change, or keep the new column for a separate result.'],
+    examples:['Give two examples','Fill in two results. In a linked file, save your edits. In a folder, move two files to existing subfolders.'],
+    preview:['Check the rule','Say “preview the changes”. If two rules fit, choose the result you expect.'],
+    compare:['Check the preview','Compare each original with its proposed result. A mismatch stops the batch before that row.'],
+    choose:['Decide what fits','Choose the correct result, or edit the examples. Bob won’t run a batch without your review.'],
+    apply:['Run when ready','Use the button to apply the reviewed changes. A file move also asks for confirmation.'],
+    done:['Keep or undo','Review the results. Copy or save a table before leaving. Undo reverses Bob’s batch.'],
+  },
+  camera:{ open:['Choose one picture','Choose a camera and take one photo, or import a picture.'],review:['Review it first','Check the picture and your question before you press Send.'] },
+  paperwork:{ open:['Start with your details','Use only details you want saved on this computer. Choose a form when ready.'],review:['Check the fields','Check marked guesses carefully. Sign, confirm declarations and submit the form yourself.'] },
+  translation:{ open:['Choose a window','Pick a window and a target language. Leave out private windows.'],review:['Control translation','Start with one translation. Keep going updates changed text. Stop when you’re done.'] },
+  guard:{ open:['Check an address','Paste an address for a local check or turn on Scam guard for supported pages.'],review:['Check what leaves your PC','Review the information before any closer look. No warning does not guarantee a site is genuine.'] },
+  evidence:{ open:['Choose documents','Choose the documents and the columns you want to compare.'],review:['Verify the source','Review the source for each value before exporting the table.'] },
+  review:{ open:['Describe the job','Enter what you want to change and ask for a preview.'],review:['Review every change','Uncheck anything you don’t want before allowing the job.'] },
+  sidekick:{ open:['Choose solo play','Use a borderless single-player game. Bob stays quiet during competitive matches.'],review:['Ask for one hint','Say “I’m stuck” for a nudge. Ask for a stronger hint when you want one.'] },
+  play:{ open:['Invite Bob out','Say “come out and play” when you want Bob on the desktop.'],review:['Send Bob home','Say “go home” to return Bob to the bar.'] },
+};

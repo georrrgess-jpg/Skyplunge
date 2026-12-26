@@ -52,6 +52,9 @@ function fetched(wish, did) {
  */
 function undone(words, did, told = '', wish = '') {
   if (OPAQUE.test(did)) return [];
+  // "plan Save | Print" and "note press Send later" are intentions. Even successful
+  // lookups and checks can mention these verbs without ever performing the action.
+  const actions = did.split('\n').filter((l) => !/^(?:plan|step|note|say|ask|done|items|tick|miss|each|repeat|skip|confirm|expect|until|read|list|if|unless|look|zoom|(?:mail|calendar|disk) (?:list|read|thread|search|free|check))\b/i.test(l)).join('\n');
   const own = sentences(words).filter((s) => !/\?\s*$/.test(s));
   // Only what stands before the verb, and right after it, can turn it round: "I sent her word that you will not come".
   const meant = (s, claims) => {
@@ -59,7 +62,7 @@ function undone(words, did, told = '', wish = '') {
     return !!m && !NOT.test(s.slice(0, end)) && !/^\W*(?:nothing|none|no\b|as (?:a )?draft|it as (?:a )?draft|to your drafts|by [A-Z])/.test(s.slice(end)) && !/\b(?:he|she|they|who|which|that)\b.{0,24}$/.test(s.slice(0, m.index + 1));
   };
   return DEEDS.filter(([name, claims, shows]) => {
-    if (shows(did, told) || agreed(name, did) || appeared(claims, did) || (name === 'saved' && fetched(wish, did))) return false;
+    if (shows(actions, told) || agreed(name, did) || appeared(claims, did) || (name === 'saved' && fetched(wish, did))) return false;
     // A parcel that "has been sent" is news from the page, and so is what somebody else did.
     const news = !did.trim() || /\bhas been|have been\b/.test(words) ? own.some((s) => new RegExp(`\\b${(claims.exec(s)?.[0].match(/[\w-]+$/) || [name])[0]}\\b`, 'i').test(told)) : false;
     return !news && own.some((s) => meant(s, claims));

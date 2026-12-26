@@ -16,6 +16,10 @@ test('which sentences ask for it, and which are about something else', () => {
   for (const t of WAYS) assert.ok(understand(t), t);
   for (const [t, how] of [['delete that', 'bare'], ['delete everything you just saved', 'last'], ['Bob, you accidentally saved that. Delete it', 'last'], ['delete the file you just made', 'kind'], ['delete the setup you just saved', 'kind'], ['delete the file you saved to my desktop', 'kind'], ['delete the save', 'last'], ['forget what you saved about my manager', 'about'], ['remove my manager from your memory', 'about']]) assert.equal(understand(t)?.how, how, t);
   assert.equal(understand('delete the file you just saved').sure, true);
+  assert.deepEqual(understand('delete the dinner planner you just saved').kinds, ['dinner']);
+  assert.deepEqual(understand('delete the morning paper you just saved').kinds, ['paper']);
+  assert.deepEqual(understand('delete the evidence table you just saved').kinds, ['evidence']);
+  assert.deepEqual(understand('delete the game notes you just saved').kinds, ['game']);
   assert.deepEqual([understand('delete what you just wrote').kept, understand('delete what you saved').kept], [false, true]);
   for (const t of ['delete the last paragraph', 'delete this sentence and write a better one', 'save that', 'save it as a pdf', 'remove the background from this picture', 'delete my browsing history', 'delete all my files', 'did you save that?', 'what did you just save?', 'delete the email from Dana', 'remove the second row', 'delete everything', 'delete everything you know about me', 'you should save that', 'why is it still raining', 'you didn’t delete the row', 'you saved that', 'you saved it', 'undo everything you just did', 'undo what you did', 'don’t save the document when you close it', 'how do I delete a file I just saved?']) assert.equal(understand(t), null, t);
 });
@@ -73,6 +77,29 @@ test('setups, spellings, monitor names, rules and decks too', async (t) => {
     await b.say('delete that');
     assert.ok(!there(), String(make));
   }
+});
+
+test('delete the evidence table just made without touching any of its sources', async (t) => {
+  const b = await set(t);
+  let tables = [];
+  b.parts.evidence = { list: () => tables, drop: (id) => { tables = tables.filter((t) => t.id !== id); } };
+  await b.say('tell me a joke');
+  tables.push({ name: 'Quotes', id: 'sample', at: Date.now() });
+  assert.equal((await b.say('delete the evidence table you just saved')).who, 'saved');
+  assert.deepEqual(tables, []);
+});
+
+test('deleting the latest game notes keeps the other game and never accesses My details', async (t) => {
+  const b = await set(t);
+  let notes = [{ name: 'First game', id: 'older', at: Date.now() - 10000 }];
+  b.parts.sidekick = { list: () => notes, drop: (id) => { notes = notes.filter((n) => n.id !== id); } };
+  let privateCalls = 0;
+  b.parts.paperwork = { list: () => { privateCalls++; return []; }, drop: () => privateCalls++ };
+  await b.say('tell me a joke');
+  notes.push({ name: 'Second game', id: 'newer', at: Date.now() });
+  assert.equal((await b.say('delete the game notes you just saved')).who, 'saved');
+  assert.deepEqual(notes.map((n) => n.id), ['older']);
+  assert.equal(privateCalls, 0);
 });
 
 test('“bring it back” and a second “delete it”', async (t) => {

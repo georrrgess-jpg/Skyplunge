@@ -16,6 +16,13 @@ const PAPER = { dark: '#101114', light: '#f3f2ef' }; // as --ink in theme.css, s
 
 const LEAST = { minWidth: 460, minHeight: 360 };
 
+function panelBounds(area, prefs) {
+  const gap = Math.min(14, Math.max(0, (area.width - LEAST.minWidth) / 2)) | 0;
+  const width = Math.min(area.width - gap*2, prefs.width === 'wide' ? 800 : prefs.width === 'slim' ? 490 : 614);
+  const height = Math.min(area.height - gap*2, 940);
+  return { width, height, x:area.x + (prefs.side === 'left' ? gap : area.width - width - gap), y:area.y + Math.floor((area.height-height)/2) };
+}
+
 /** Where the window opens: as it was left, as long as that is on a screen that is there. @param was { x, y, width, height } */
 function placeOf(was, displays, room) {
   const usual = { width: Math.min(1160, room.width), height: Math.min(824, room.height) };
@@ -28,16 +35,40 @@ function placeOf(was, displays, room) {
 function makeHome({ ipcMain, makeWindow, send, screen, ROOT, isWin, look = () => 'dark', left = { get: () => null, set() {} } }) {
   const buttons = () => ({ color: '#00000000', symbolColor: look() === 'light' ? '#3a3c43' : '#c9ccd6', height: 44 });
   const pages = new Map();
-  let win = null, first = '';
+  let win = null, first = '', original = null, ready = false;
+  // Compact mode keeps the same renderer. Private page visits, unsaved
+  // fields, focus and the in-memory batch stay intact when the frame changes.
+  const dock = (prefs) => {
+    if (!win || win.isDestroyed()) return false;
+    if (prefs) {
+      if (!original) original = { ...win.getNormalBounds(), max:win.isMaximized() };
+      if (win.isMinimized()) win.restore();
+      if (win.isMaximized()) win.unmaximize();
+      const display = screen.getDisplayMatching?.(win.getBounds()) || screen.getPrimaryDisplay();
+      if (display.workArea) win.setBounds(panelBounds(display.workArea,prefs));
+      win.setAlwaysOnTop(!!prefs.top);
+    } else if (original) {
+      const was = original;
+      original = null;
+      win.setAlwaysOnTop(false);
+      if (win.isMaximized()) win.unmaximize();
+      win.setBounds(placeOf(was,screen.getAllDisplays?.() || [],screen.getPrimaryDisplay().workAreaSize));
+      if (was.max) win.maximize();
+    }
+    return !!original;
+  };
   const appear = (w) => w && !w.isDestroyed() && !w.isVisible() && !w.isMinimized() && w.show();
   const open = (page = '') => {
     if (win && !win.isDestroyed()) {
-      if (page) send(win, 'home:go', page);
+      // While it still loads, nobody there can go anywhere yet. Then this is the page it begins with.
+      if (page && ready) send(win, 'home:go', page);
+      else if (page) first = page;
       win.show();
       return win.focus();
     }
     const room = screen.getPrimaryDisplay().workAreaSize, was = left.get();
     first = page;
+    ready = false;
     win = makeWindow('home', {
       ...placeOf(was, screen.getAllDisplays?.() || [], room), ...LEAST, title: 'Bob', backgroundColor: PAPER[look()],
       icon: path.join(ROOT, 'assets', 'icon.png'), autoHideMenuBar: true,
@@ -46,13 +77,18 @@ function makeHome({ ipcMain, makeWindow, send, screen, ROOT, isWin, look = () =>
     // It is shown with its page in it, not as an empty frame that fills up; but nobody waits longer than this for it.
     const mine = win;
     if (was?.max) win.maximize?.();
-    win.on?.('close', () => mine.getNormalBounds && left.set({ ...mine.getNormalBounds(), max: mine.isMaximized() }));
+    original = null;
+    win.on?.('close', () => mine.getNormalBounds && left.set(original || { ...mine.getNormalBounds(), max: mine.isMaximized() }));
     win.once('ready-to-show', () => setTimeout(() => appear(mine), 400));
   };
   ipcMain.handle('home:call', async (e, { page, name, data } = {}) => {
     if (!win || win.isDestroyed() || e.sender !== win.webContents) throw new Error('not allowed');
-    if (page === 'home' && name === 'start') return { page: first, pages: [...pages.keys()], ...(pages.has('start') && { now: pages.get('start').now(), state: pages.get('start').state() }) };
-    if (page === 'home' && name === 'there') return void appear(win);
+    if (page === 'home' && name === 'start') return (ready = false), { page: first, pages: [...pages.keys()], ...(pages.has('start') && { now: pages.get('start').now(), state: pages.get('start').state() }) };
+    if (page === 'home' && name === 'there') {
+      ready = true;
+      appear(win);
+      return first; // it may have changed since the start
+    }
     const handlers = pages.get(page);
     if (!handlers || !Object.hasOwn(handlers, name)) throw new Error('not allowed');
     // A failure is told in words; Electron would wrap a thrown one in its own.
@@ -63,6 +99,7 @@ function makeHome({ ipcMain, makeWindow, send, screen, ROOT, isWin, look = () =>
     }
   });
   return {
+    dock, docked: () => !!original && !!win && !win.isDestroyed(),
     page: (name, handlers) => void pages.set(name, handlers),
     tell: (page, data) => send(win, 'home:event', { page, data }),
     open,
@@ -78,4 +115,4 @@ function makeHome({ ipcMain, makeWindow, send, screen, ROOT, isWin, look = () =>
   };
 }
 
-module.exports = { makeHome, placeOf };
+module.exports = { makeHome, placeOf, panelBounds };

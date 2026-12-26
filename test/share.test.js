@@ -66,6 +66,18 @@ test('what they do on the other monitor does not stop him', async (t) => {
   assert.deepEqual(b.input.listWindows().filter((w) => w.front).map((w) => w.id), [1]);
 });
 
+test('the physical input notice carries only the actual window handle, before sharing filters the key', (t) => {
+  const b = two(t), observed = [];
+  b.input.on('physical', (...args) => observed.push(args));
+  pc.front = 2;
+  pc.key = true;
+  b.input.poll();
+  assert.deepEqual(observed, [[2]]);
+  assert.equal(b.input.foreground(), 1);
+  assert.equal(b.users.length, 0);
+  assert.ok(b.input.userIdleFor() > 1e6);
+});
+
 test('on his monitor it is theirs at once', async (t) => {
   const b = two(t);
   pc.at = { x: 600, y: 300 };

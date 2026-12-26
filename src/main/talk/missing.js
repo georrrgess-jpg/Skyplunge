@@ -2,8 +2,10 @@
 // "Take a note." "Search." "Write an email.": a wish with nothing in it. A look at the screen cannot tell what is
 // missing, and a guess has to be taken back, so he asks the one question at once, and what they say then is put
 // where it belongs. Reminders, alarms and timers ask by themselves.
-const { straight } = require('../language');
+const { straight, tidy } = require('../language');
 const { flat } = require('./around');
+const { place, OWN, somewhere } = require('../phrases');
+const { stillThere } = require('./search');
 
 const REPLY_MS = 60e3, TALKING_MS = 45e3;
 const plain = (t) => t.replace(/^(?:(?:it(?:'s| is)|for|that|about|called|say(?:ing)?|just|maybe|the one)\s+)+(?=\S)/i, '');
@@ -27,6 +29,20 @@ class Missing {
     this.open = null; // { whole, asked, at }
   }
 
+  /** The page moved or went away. Keep just the query while they name a site. */
+  where(text, query) {
+    const { talk } = this;
+    talk.last = null;
+    this.open = {
+      asked: text, at: Date.now(),
+      whole: (answer) => {
+        const site = place(tidy(answer).replace(/^(?:on|in|using) /i, ''));
+        return site ? `search ${site} for ${query}` : `search for ${query} in ${answer}`;
+      },
+    };
+    return talk.wrong.say(text, 'Which site should I search? Say its name, or say “cancel”.', 'ask');
+  }
+
   /** @returns null when it has nothing to do with this, { text } to go on with that, or { over: true } when he has asked or answered */
   hear(text, { spoken = false } = {}) {
     const { talk, open } = this, now = Date.now(), t = straight(text).replace(/[.!?…\s]+$/, '').trim();
@@ -38,6 +54,9 @@ class Missing {
       return !t || t.length > 300 || (NEW.test(t) && talk.knows(t)) ? null : { text: open.whole(t, open.asked) };
     }
     if (talk.asked || talk.jobs.paused || (spoken && now - (talk.lastTalk || 0) > TALKING_MS)) return null;
+    const query = talk.last?.page && /^search (?:there |in there |on there )?for (.{1,100}?)(?: (?:there|in there|on there))?$/i.exec(tidy(text))?.[1];
+    if (query && !OWN.test(query) && !/\b(?:and|then|when|if|instead|not)\b/i.test(query) && !somewhere(query, talk.env) &&
+        (!talk.env.last() || !stillThere(talk.last, talk.env.front())) && !talk.knows(text)) return this.where(text, query);
     const bare = BARE.find(({ re }) => re.test(flat(text)));
     if (!bare || talk.knows(text)) return null; // "make a checklist" gets an empty one on the screen
     this.open = { whole: bare.whole, asked: text, at: now };

@@ -5,9 +5,9 @@
 // what is there instead, and what he had opened is closed again.
 const { hitIt, locate, missing, reach, workIn } = require('../aim');
 const { Aborted, sleep } = require('../input');
-const { nearby, short } = require('../outline');
+const { nearby, short, sameControl } = require('../outline');
 const { placeOf } = require('../routines');
-const { bare, key, match, rank } = require('./names');
+const { bare, key, match, rank, onePlace } = require('./names');
 const { walkWritten } = require('./written');
 
 const FIRST_MS = 700, OPEN_MS = 1100, SLOW_MS = 2500; // for the first level, which is mostly there, for one that was just opened, and for one whose window is there with nothing in it yet
@@ -94,7 +94,8 @@ class Walk {
       const late = Date.now() - start, over = !!before && late < 300, all = await this.uia.level?.(this.hwnd, { over });
       this.halt();
       if (!this.uia.level || (!all && late >= patience)) return { things, dumb: true };
-      if (all) this.take(all, over);
+      if (!all) continue; // an unanswered read isn't a fresh view of the last level
+      this.take(all, over);
       things = added(before, this.all).filter((r) => key(r.name) && !this.opened.some((o) => o.hit.type === r.type && o.hit.name === r.name && o.hit.x === r.x && o.hit.y === r.y));
       const fits = more && !before ? things.filter((r) => this.opens(r)) : things;
       let hit = this.pickOne(match(fits, names, { more, loose: false }));
@@ -125,12 +126,25 @@ class Walk {
     return r.type !== LINK && (r.type === MENU || r.open !== undefined || (rank(r) <= 3 && !BROWSER.test(this.input.foregroundExe?.() || '')));
   }
 
-  /** Under an open branch of a tree the next one of that name is meant. */
+  /** Only indented descendants up to the next sibling belong to the open branch. */
   pickOne(hit) {
     const from = this.from;
     if (!hit?.many) return hit;
-    const under = from?.type === TREE ? hit.many.filter((r) => r.type === TREE && r.y > from.y).sort((a, b) => a.y - b.y)[0] : null;
-    return under ? { ...hit, many: undefined, item: under } : hit;
+    if (from?.type !== TREE) return hit;
+    const indent = (r) => r.x - r.w / 2, lower = this.all.filter((r) => r.type === TREE && r.y > from.y && r.layer === from.layer);
+    const next = Math.min(Infinity, ...lower.filter((r) => indent(r) <= indent(from) + 2).map((r) => r.y));
+    const under = hit.many.filter((r) => lower.includes(r) && r.y < next);
+    return under.length === 1 ? { ...hit, many: undefined, item: under[0] } : hit;
+  }
+
+  /** Never follow an entry from a vanished popup to a same-name command under it, even at the same point. */
+  current(hit, all) {
+    const matches = (all || []).filter((r) => sameControl(hit, r)).filter((r, i, list) => !list.slice(0, i).some((o) => onePlace(o, r)));
+    const one = matches.length === 1 && matches[0];
+    if (!one || one.off || (hit.check && one[hit.check[0]] !== hit.check[1]) || (hit.key && hit.key !== one.key)) {
+      throw keep(missing(`"${name(hit)}" ${one?.off ? 'is greyed out' : matches.length > 1 ? 'is in more than one place' : 'changed or disappeared'}. Check the menu again`, { waited: true }));
+    }
+    return { ...one, wanted: hit.wanted, near: hit.near, mark: hit.mark, by: hit.by, byMouse: hit.byMouse, check: hit.check };
   }
 
   /**
@@ -146,6 +160,8 @@ class Walk {
     this.take((await this.uia.level(this.hwnd)) || []);
     this.halt();
     before = this.all;
+    lastly.hit = this.current(lastly.hit, this.all);
+    if (lastly.hit.open || (lastly.hit.type === TAB && lastly.hit.on)) return got;
     lastly.how = await this.open(lastly.hit, { mouse: true });
     const again = await this.level(names, { before, more });
     this.note('clicked', { behind: lastly.hit.name, things: again.things.length, came: this.came() });
@@ -154,7 +170,7 @@ class Walk {
 
   /** Opens what is behind something. @returns how, 'open' when it was open already */
   async open(hit, { mouse = false } = {}) {
-    const { uia, input, bob } = this;
+    const { uia, input } = this;
     if (!mouse) {
       if (hit.open || (hit.type === TAB && hit.on)) return 'open';
       const how = await uia.act(this.hwnd, hit, 'open');
@@ -166,6 +182,10 @@ class Walk {
       }
       const [, letter] = /^alt\s*[+,]\s*([a-z])$/i.exec(hit.key || '') || [];
       if (letter && !/s/i.test(letter) && [MENU, TAB].includes(hit.type) && String(input.foreground()) === String(this.hwnd)) {
+        const now = this.current(hit, await uia.level(this.hwnd));
+        this.halt();
+        if (now.open || (now.type === TAB && now.on)) return 'open';
+        if (String(input.foreground()) !== String(this.hwnd)) throw keep(missing('the window changed before the menu key', { waited: true }));
         await input.combo(['alt', letter.toLowerCase()], this.signal);
         return 'key';
       }
@@ -181,10 +201,10 @@ class Walk {
     try {
       return await this.hit(hit);
     } catch (e) {
-      if (!e.missing) throw e;
+      if (!e.missing || e.keep) throw e;
       const now = await this.stepTo(hit);
       if (!now) throw missing(`"${name(hit)}" is in this menu but out of view, and could not be reached there; use its shortcut, or go by the picture`, { waited: true });
-      return this.hit({ ...now, wanted: hit.wanted, mark: hit.mark });
+      return this.hit(now);
     }
   }
 
@@ -192,11 +212,11 @@ class Walk {
   async stepTo(hit) {
     if (!hit.front || !this.up()) return null;
     for (let i = 0; i < STEPS && this.mayType(); i++) {
+      if (hit.layer && !this.above().includes(String(hit.layer))) return null;
       await this.input.combo(['down'], this.signal);
       await sleep(STEP_MS);
-      const now = ((await this.uia.level(this.hwnd, { over: true })) || []).find((r) => r.front && r.type === hit.type && r.name === hit.name);
+      const now = this.current(hit, await this.uia.level(this.hwnd, { over: true }));
       this.halt();
-      if (!now) return null;
       if (!now.away) return now;
     }
     return null;
@@ -210,12 +230,12 @@ class Walk {
   /** With all the checks of a click. */
   async hit(hit) {
     if (this.agreed) this.bob.granted = true;
-    let first = true;
     const find = async (again) => {
-      if (!again && first) return (first = false), hit;
-      const now = (await this.uia.level(this.hwnd)) || [], same = now.filter((r) => r.type === hit.type && r.name === hit.name), at = same.find((r) => r.x === hit.x && r.y === hit.y) || (same.length === 1 && same[0]);
-      if (!at) throw missing(`"${name(hit)}" has gone again`, { waited: true });
-      return { ...at, wanted: hit.wanted, mark: hit.mark, byMouse: hit.byMouse };
+      if (!this.mayType()) throw keep(missing('the window changed while using the menu. Look again', { waited: true }));
+      if (!again) return hit;
+      const now = this.current(hit, await this.uia.level(this.hwnd));
+      if (now.away && !hit.away && !(await this.uia.lookAt?.(now.x, now.y, now))?.mine) throw missing(`"${name(hit)}" moved out of view`, { waited: true });
+      return now;
     };
     return hitIt(this.bob, find, 'click', { signal: this.signal, notes: this.batch.notes });
   }
@@ -325,10 +345,10 @@ async function once(bob, { on = null, path, turn }, batch) {
     for (let i = 0, looked = false; i < path.length; i++) {
       const names = path[i], last = i === path.length - 1, more = !last;
       let { hit, things, dumb } = await w.inside(names, { before, more, patience: i || on ? OPEN_MS : FIRST_MS });
+      if (!hit && (await w.uia.realise?.(w.hwnd, names[0]))) ({ hit, things } = await w.level(names, { before, more, patience: 400 }));
       if (hit?.many) throw keep(missing(`${hit.many.length} things there are called "${name(hit.many[0])}"; \`list\` and press the right one by its number`, { waited: true }));
-      if (!hit && (await w.uia.realise?.(w.hwnd, names[0]))) ({ hit } = await w.level(names, { more, patience: 400 }));
       if (!hit && !looked) {
-        const lid = match(things.filter((r) => !r.off && w.keeps(r)), BEHIND, { more: true, loose: false }), one = lid?.item || lid?.many?.[0];
+        const lid = match(things.filter((r) => !r.off && w.keeps(r)), BEHIND, { more: true, loose: false }), one = lid?.item;
         if (one && !path.some((p) => p.some((n) => key(n) === key(one.name)))) {
           looked = true; // once: what is not there either is not here at all
           before = w.all;
@@ -350,12 +370,13 @@ async function once(bob, { on = null, path, turn }, batch) {
       done.push(name(item));
       trace.push(name(item));
       if (last && !(item.open !== undefined && turn === undefined)) {
-        if (turn !== undefined && !!item.on === turn) {
+        if (turn !== undefined && item.on === turn) {
           await w.close();
           return { names: done, trace, was: turn };
         }
         // Pressed all the same it may be the wrong way round, and that would turn off what they wanted on.
         if (turn !== undefined && item.type === MENU && item.on === undefined) throw missing(`this program does not tell whether "${name(item)}" is on, so it was not pressed; look at the picture, and press it only if it is not as it should be`, { waited: true, grey: true });
+        if (turn !== undefined && item.on !== undefined) item.check = ['on', item.on];
         await w.choose(item);
         return { keys: item.keys && short(item.keys, 24), names: done, trace };
       }

@@ -148,7 +148,7 @@ const place = ({ input }, { x, y, w, h }) => ({ x, y, w, h, hwnd: input.foregrou
  * Types into what has the cursor, and sees to it that it is there.
  * @param text may end in a line break, for Enter
  */
-async function typeInto(bob, text, { signal, notes = [], shot }) {
+async function typeInto(bob, text, { signal, notes = [], shot, once = false }) {
   const { input } = bob, enter = /\n$/.test(text), line = enter ? text.slice(0, -1) : text;
   if (line) await takenIn(bob, signal);
   const box = line && line.length <= LONG && !/[\n\t]/.test(line) ? await now(bob, signal) : null;
@@ -157,7 +157,7 @@ async function typeInto(bob, text, { signal, notes = [], shot }) {
   const searches = SEARCHES.test(box.name || ''), clicked = bob.clicked && Date.now() - bob.clicked.at < 5000 && covers(box, bob.clicked);
   const untouched = !bob.typed || bob.typed === bob.clicked?.typed; // what he typed before that click went into another box
   let before = box.value;
-  const empty = searches && enter && bob.screen?.look && shot?.bounds ? Promise.resolve(bob.screen.look()).catch(() => null) : null;
+  const empty = searches && enter && !once && bob.screen?.look && shot?.bounds ? Promise.resolve(bob.screen.look()).catch(() => null) : null;
   if (before.trim() && searches && clicked && untouched && !GOES_ON.test(bob.wish || '') && !line.startsWith(' ')) {
     await input.combo(['ctrl', 'a'], signal);
     notes.push(`“${short(before, 40)}” was still in the search box and has been replaced.`);

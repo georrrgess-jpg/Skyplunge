@@ -3,6 +3,7 @@
 // about them, the sign on the screen and the page in Bob's window together.
 // The pieces are in ../teach.
 const fs = require('fs');
+const { saveNew } = require('../save-once');
 const path = require('path');
 const { Watch } = require('../input/watch');
 const { Recorder } = require('../teach/recorder');
@@ -11,6 +12,7 @@ const { SkillTalk } = require('../teach/talk');
 const { WatchPanel } = require('../teach/panel');
 const { Skills, pack, unpack } = require('../teach/store');
 const { linesOf, ready } = require('../teach/run');
+const { prepare, rehearse } = require('../teach/rehearse');
 const { explain, valueOf } = require('../teach/lines');
 const { STEPS, reworded, moved, added } = require('../teach/edit');
 const { MONTH_FIRST } = require('../tasks/skill');
@@ -80,7 +82,7 @@ module.exports = (ctx) => {
     lines(skill, values) {
       const got = ready(skill, given(skill, values), about());
       if (got.missing) throw new Error(`the skill needs “${got.missing.label}”${got.wrong ? `, and "${got.wrong}" is none` : ''}: skill ${skill.name} | ${skill.params.map((p) => p.label).join(' | ')}. If you don't know it, ask`);
-      return linesOf(skill, got.values, { from: skill.from });
+      return linesOf(skill, got.values);
     },
     ran: (skill) => store.ran(skill.id),
   };
@@ -125,6 +127,8 @@ module.exports = (ctx) => {
     if (changes.length > 40) changes.shift();
   }
   const window = () => home?.window?.() || undefined;
+  const answers = (skill, values) => Object.fromEntries(skill.params.map((p) => [p.key, words(values?.[p.key]).trim()]).filter(([, v]) => v));
+  let starting = false;
   home?.page('skills', {
     list: view,
     async teach(name) {
@@ -144,15 +148,36 @@ module.exports = (ctx) => {
       skillTalk.pending = null;
       return skill.name;
     },
-    async run({ id, values = {} } = {}) {
+    create({ name, kind, text } = {}) {
+      const first = added({ lines: [], params: [] }, words(kind, 12), words(text, 2000));
+      return store.add({ name: words(name, 60), ...first }).id;
+    },
+    rehearse({ id, values } = {}) {
       const skill = one(id);
-      if (agent.running || teacher.watching) throw new Error('Bob is busy. Try again when he is done.');
-      const said = Object.fromEntries(skill.params.map((p) => [p.key, words(values[p.key]).trim()]).filter(([, v]) => v));
-      const got = ready(skill, said, about());
-      if (got.missing) throw new Error(got.wrong ? `“${got.wrong}” is not a date Bob knows. Try “today” or “March 3”.` : `Fill in “${got.missing.label}” first.`);
-      if (!talk.active) await ctx.wake?.({ quiet: true });
-      if (!talk.active) throw new Error('Bob is not awake yet.');
-      skillTalk.go(skill, said, `do my ${skill.name}`);
+      return rehearse(prepare(skill, answers(skill, values), about()));
+    },
+    async run({ id, values, version } = {}) {
+      const busy = () => agent.running || teacher.watching;
+      if (starting || busy()) throw new Error('Bob is busy. Try again when he is done.');
+      const skill = one(id), said = answers(skill, values), prepared = prepare(skill, said, about());
+      const stale = () => new Error('The steps or values changed. Rehearse again to see what will run.');
+      if (version !== undefined && version !== prepared.version) throw stale();
+      starting = true;
+      try {
+        if (!talk.active) {
+          await ctx.wake?.({ quiet: true });
+          if (!talk.active) throw new Error('Bob is not awake yet.');
+          if (busy()) throw new Error('Bob is busy. Try again when he is done.');
+          if (one(id) !== skill || prepare(skill, said, about()).version !== prepared.version) throw stale();
+        }
+        // The builder itself contains labels such as “Save”, “Delete” and the
+        // text of every checkpoint. Move it aside only for an actual run.
+        const page = window();
+        if (page?.isFocused?.()) page.minimize?.();
+        skillTalk.go(skill, said, `do my ${skill.name}`, prepared);
+      } finally {
+        starting = false;
+      }
     },
     update({ id, name, wordings } = {}) {
       const s = one(id);
@@ -167,10 +192,10 @@ module.exports = (ctx) => {
       store.update(s.id, { params: s.params.map((x) => (x === p ? next : x)) });
     },
     /** One step: another text in it, one place up or down, or gone. */
-    step({ id, at, value, remove, by } = {}) {
+    step({ id, at, value, remove, by, single } = {}) {
       const s = one(id);
       if (!Number.isInteger(at) || !s.lines[at]) throw new Error('That step is no longer there.');
-      const next = remove ? { lines: s.lines.filter((_, i) => i !== at) } : by ? moved(s, at, Number(by)) : reworded(s, at, words(value, 2000));
+      const next = remove ? { lines: s.lines.filter((_, i) => i !== at) } : by ? moved(s, at, Number(by), single === true) : reworded(s, at, words(value, 2000));
       if (next) change(s, next);
     },
     add_step({ id, kind, text, after } = {}) {
@@ -202,7 +227,8 @@ module.exports = (ctx) => {
       const s = one(id), { dialog } = require('electron');
       const { canceled, filePath } = await dialog.showSaveDialog(window(), { title: 'Save this skill as a file', defaultPath: path.join(app.getPath('documents'), `${s.name.replace(/[\\/:*?"<>|]+/g, ' ').trim()}.bobskill`), filters: [{ name: 'Bob skill', extensions: ['bobskill'] }] });
       if (canceled || !filePath) return false;
-      await fs.promises.writeFile(filePath, pack(s));
+      const { file } = await saveNew(filePath, pack(s));
+      if (file !== filePath) talk.emit('caption', { kind: 'done', text: `Saved as ${path.basename(file)}.` });
       return true;
     },
     /** Only shows what is in it. Nothing is kept before approve(). */

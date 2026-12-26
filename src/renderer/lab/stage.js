@@ -160,7 +160,7 @@ export class Stage {
   }
   size() {
     const r = this.el.getBoundingClientRect(), dpr = Math.max(0.75, Math.min(2, globalThis.devicePixelRatio || 1) * this.crisp), was = this.w ? this.cam.z / (this.fit().z * this.lay().k) : 0;
-    if (!r.width || (r.width === this.w && r.height === this.h && dpr === this.kit.dpr)) return;
+    if (!r.width || !r.height || (r.width === this.w && r.height === this.h && dpr === this.kit.dpr)) return;
     Object.assign(this, { w: r.width, h: r.height });
     this.canvas.width = Math.round(r.width * dpr);
     this.canvas.height = Math.round(r.height * dpr);
@@ -200,6 +200,12 @@ export class Stage {
   }
   /** Flies there. @param to a place, or a function that gives { x, y, z } */
   fly(to, { quick = false } = {}) {
+    // A spoken navigation request can arrive before the first layout. Computing the
+    // scale then would leave a NaN in the animation even after the canvas becomes visible.
+    if (!this.w || !this.h) {
+      this.pendingView = () => this.fly(to, { quick });
+      return;
+    }
     const goal = typeof to === 'function' ? to : () => this.fit(to), from = this.abs, end = goal(), far = Math.abs(Math.log(end.z / from.z)), off = Math.hypot(end.x - from.x, end.y - from.y) * Math.min(end.z, from.z);
     if (far < 0.004 && off < 1) return;
     this.flight = this.calm() || quick ? null : { from, goal, start: performance.now(), ms: Math.min(3200, 420 + far * 380 + Math.min(500, off * 0.5)) };
@@ -207,7 +213,12 @@ export class Stage {
     this.dirty = true;
   }
   /** @param by how many times closer  @param at { x, y } in pixels that stays where it is */
-  zoom(by, at = { x: this.w / 2, y: this.h / 2 }, smoothly = false) {
+  zoom(by, at, smoothly = false) {
+    if (!this.w || !this.h) {
+      this.pendingView = () => this.zoom(by, at, smoothly);
+      return;
+    }
+    at ??= { x: this.w / 2, y: this.h / 2 };
     const c = this.abs, z = clamp(c.z * by, this.fit(this.root).z * 0.7, this.deepest() * 5), dx = at.x - this.w / 2, dy = at.y - this.h / 2;
     const to = { x: c.x + dx / c.z - dx / z, y: c.y + dy / c.z - dy / z, z };
     if (smoothly) return this.fly(() => to);
@@ -250,6 +261,11 @@ export class Stage {
     if (now.m !== this.m) (this.m = now.m), (this.dirty = true);
     if (!this.w) this.size();
     if (!this.w) return false;
+    if (this.pendingView) {
+      const change = this.pendingView;
+      this.pendingView = null;
+      change();
+    }
     if (now.moving && !this.calm()) (this.clock += dt), (this.dirty = true);
     if (this.flight) {
       const f = this.flight, q = clamp((performance.now() - f.start) / f.ms), e = q < 0.5 ? 4 * q ** 3 : 1 - (-2 * q + 2) ** 3 / 2, to = f.goal(), a = f.from, z = a.z * (to.z / a.z) ** e;

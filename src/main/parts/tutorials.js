@@ -2,6 +2,7 @@
 // "Make a tutorial of this": the user does something once, and Bob makes a page with pictures or a narrated video of it.
 // The pieces are in ../tutorial; the sign on the screen and the watching are those of ../teach.
 const fs = require('fs');
+const { saveNew } = require('../save-once');
 const path = require('path');
 const { Watch } = require('../input/watch');
 const { WatchPanel } = require('../teach/panel');
@@ -337,13 +338,9 @@ module.exports = (ctx) => {
   async function savePage(t, file) {
     const pictures = [];
     for (const s of t.steps) pictures.push(address(await pictureOf(t, s)));
-    // Written beside it first, so that an old page is not lost when the disk is full.
-    const half = `${file}.part`;
     try {
-      await fs.promises.writeFile(half, page(t, pictures));
-      await fs.promises.rename(half, file);
+      file = (await saveNew(file, page(t, pictures))).file;
     } catch (e) {
-      await fs.promises.rm(half, { force: true }).catch(() => {});
       throw e.code === 'ENOSPC' ? new Error('Your disk is full, so the page could not be saved.') : ['EBUSY', 'EPERM', 'EACCES'].includes(e.code) ? new Error('I can’t write there. If the page is open somewhere, close it, or choose another folder.') : e;
     }
     Object.assign(t, { page: file, pageAt: Date.now() });

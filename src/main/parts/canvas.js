@@ -10,6 +10,7 @@
 //   attention() says whether a bare "it" can only mean the board
 //   box() is where it is on the desktop; seat(wish) moves and sizes it, see ../../renderer/seat.js, and says where it is then
 const fs = require('fs');
+const { saveNew, shareExports } = require('../save-once');
 const path = require('path');
 const { boardSkill } = require('../drawing/phrases');
 const { Sketch } = require('../drawing/sketch');
@@ -326,16 +327,21 @@ module.exports = (ctx) => {
     return it.pages?.(look) || [{ scene: it.scene, svg: it.svg }];
   }
 
-  /** Printed by a window of its own in which no script can run. */
-  async function pdf(it) {
-    const { BrowserWindow } = require('electron');
+  const rendering = shareExports();
+  function pdf(it) {
     const pages = leaves(it, { dark: false, still: true }), [, w, h] = /viewBox="0 0 ([\d.]+) ([\d.]+)"/.exec(pages[0].svg) || [0, 960, 540];
+    const page = printPage({ title: it.title, pages }, fonts(`${it.title} ${it.source}`));
+    return rendering(page, () => printPdf(page, Number(h) > Number(w) * 1.05));
+  }
+
+  /** Printed by a window of its own in which no script can run. */
+  async function printPdf(source, tall) {
+    const { BrowserWindow } = require('electron');
     const file = path.join(app.getPath('temp'), `bob-board-${process.pid}-${++count}.html`);
-    await fs.promises.writeFile(file, printPage({ title: it.title, pages }, fonts(`${it.title} ${it.source}`)), { mode: 0o600 });
+    await fs.promises.writeFile(file, source, { mode: 0o600, flag: 'wx' });
     const page = new BrowserWindow({ show: false, webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, javascript: false } });
     try {
       await page.loadFile(file);
-      const tall = Number(h) > Number(w) * 1.05;
       return await page.webContents.printToPDF({ printBackground: true, preferCSSPageSize: false, landscape: !tall, pageSize: 'A4', margins: { top: 0, bottom: 0, left: 0, right: 0 } });
     } finally {
       page.destroy();
@@ -351,16 +357,7 @@ module.exports = (ctx) => {
     const make = { svg: () => svg && portable(svg), pdf: () => pdf(it), html: () => html(it) }[as];
     const own = make && (await make()), data = own || (await png(id));
     const dir = path.join(app.getPath('pictures'), 'Bob'), ext = own ? as : 'png';
-    await fs.promises.mkdir(dir, { recursive: true });
-    for (let n = 1; ; n++) {
-      const file = path.join(dir, `${fileName(title)}${n > 1 ? ` (${n})` : ''}.${ext}`);
-      try {
-        await fs.promises.writeFile(file, data, { flag: 'wx' }); // never over an older one
-        return file;
-      } catch (e) {
-        if (e.code !== 'EEXIST' || n > 500) throw e;
-      }
-    }
+    return (await saveNew(path.join(dir, `${fileName(title)}.${ext}`), data)).file;
   }
 
   /** @param how 'bigger', 'smaller', 'fit', 'in', 'out', 'left', 'right', 'center'  @returns whether it is there, or what stood in the way of a size, later */

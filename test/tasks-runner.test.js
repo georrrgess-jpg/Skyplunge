@@ -43,11 +43,18 @@ test('a job is announced, and then done like any request', async (t) => {
   await b.talk.start();
   const task = b.job();
   b.script.push({ text: 'done Two new messages.\n' });
-  b.runner.due(task, Date.now());
+  let now = Date.now();
+  b.runner.now = () => now;
+  b.runner.due(task, now);
   assert.match(b.said[0], /^Time to check your email\. I’ll begin in/);
-  assert.equal(b.runner.live.get(task.id).state, 'soon');
-  await sleep(60);
-  assert.equal(b.requests.length, 0, 'there is a moment to say no');
+  try {
+    now += b.runner.ANNOUNCE_MS - 1;
+    await sleep(2 * b.runner.LOOK_MS);
+    assert.equal(b.runner.live.get(task.id).state, 'soon');
+    assert.equal(b.requests.length, 0, 'there is a moment to say no');
+  } finally {
+    now++;
+  }
   await b.over();
   assert.equal(b.requests.length, 1);
   assert.match(b.lastText(), /Check my email/);
@@ -369,14 +376,35 @@ test('a “yes” to Bob’s question reaches him, although a reminder of this m
   await b.talk.start();
   const task = b.list.add({ title: 'Call mom', when: { type: 'at', at: Date.now() + 1000 } });
   b.runner.ring(task);
-  b.script.push({ text: 'ask Shall I save it as a PDF?\n' }, { text: 'done Saved as PDF.\n' }, { text: 'done Printed.\n' });
+  // Simulate the save too. An answer alone no longer proves that the file was saved.
+  b.script.push({ text: 'ask Shall I save it as a PDF?\n' }, { text: 'key ctrl+s\ndone Saved as PDF.\n' });
   await b.talk.submit('export this report');
   await b.idle();
+  assert.equal(b.talk.asked, true);
+  assert.deepEqual(b.log, []);
   await b.talk.submit('yes');
   await b.idle();
   assert.equal(b.requests.length, 2);
+  assert.deepEqual(b.log, ['key ctrl+s']);
   assert.equal(task.done, 0);
   assert.deepEqual(b.runner.ringing(), [task.id], 'it still waits for its own answer');
+});
+
+test('a yes is permission, never evidence that a save or print actually happened', async (t) => {
+  const b = set(t);
+  await b.talk.start();
+  b.script.push({ text: 'ask Shall I save it as a PDF?\n' }, { text: 'done Saved as PDF.\n' },
+    { text: 'done Printed.\n' }, { text: 'done I could not save this document.\n' });
+  for (const text of ['export this report', 'yes']) {
+    await b.talk.submit(text);
+    await b.idle();
+  }
+  assert.deepEqual(b.log, []);
+  assert.equal(b.requests.length, 4);
+  assert.match(JSON.stringify(b.requests[2].input), /nothing that you did.*saved/);
+  assert.match(JSON.stringify(b.requests[3].input), /nothing that you did.*printed/);
+  assert.doesNotMatch(b.captions.join(' '), /Saved as PDF|Printed\./i);
+  assert.match(b.captions.at(-1), /could not save/);
 });
 
 test('an “okay” straight after the bell is for the reminder', async (t) => {
@@ -813,17 +841,23 @@ function chair(t) {
 
 test('“when I’m back” rings once they have been away, not before', async (t) => {
   const b = chair(t);
+  let now = Date.now();
+  b.runner.now = () => now;
   await b.talk.start();
   await b.talk.submit("remind me when I'm back to call Sam");
-  await sleep(90);
+  now += b.runner.BACK_MS;
+  await sleep(2 * b.runner.WATCH_MS);
   assert.deepEqual(b.said, [], 'they have not even left');
   b.presence = 'away';
-  await sleep(20);
+  await b.until(() => b.runner.gone);
+  now += b.runner.BACK_MS - 1;
   b.presence = 'here';
-  await sleep(40);
+  await b.until(() => !b.runner.gone);
   assert.deepEqual(b.said, [], 'a short look away is not leaving');
   b.presence = 'away';
-  await sleep(110);
+  await b.until(() => b.runner.gone);
+  now += b.runner.BACK_MS;
+  b.runner.glance();
   assert.deepEqual(b.said, [], 'nobody is there to hear it');
   b.presence = 'here';
   await b.until(() => b.said.length);

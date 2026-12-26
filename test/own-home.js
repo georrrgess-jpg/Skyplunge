@@ -43,6 +43,9 @@ childProcess.execFile = Object.defineProperties(quiet, Object.getOwnPropertyDesc
 // Each drive has its own bin, wherever the home folder is. A test that needs one puts a pretend one here.
 require('../src/main/undo/bin').places = async () => [];
 
+// Simulate teaching and tutorial events explicitly. A temporary home cannot isolate real Windows input.
+require('../src/main/input/watch').Watch.prototype.start = function () { this.stop(); };
+
 /** The surroundings as they were, only for finding a tool that is installed for all of the PC. */
 const outside = () => {
   const all = { ...env };

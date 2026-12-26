@@ -2,7 +2,41 @@
 //   { icon: from icons.js, title, text: a sentence or two, page: the page it lives on | say: what he does when it is tried, does: the word on the button }
 // `small` ones stand below them, to be read only. What needs a page that is not there is left out.
 export const NEWS = [
+  { icon: 'quick', page: 'quick', title: 'Your tools on the desktop', text: 'Choose a few shortcuts and pin them as a desktop widget. Try “Pull up the newspaper” or ask Bob to guide you through a recipe.', does: 'Choose shortcuts' },
+  { icon: 'finish', page: 'finish', title: 'You start, Bob finishes', text: 'Show two edits in a table, a list or a folder. Check the next five results before Bob finishes the batch.', does: 'Try Finish it' },
+  { icon: 'dinner', page: 'dinner', title: 'Dinner for the week', text: 'Choose your evenings and what’s in the fridge. Swap a plate, tick off groceries and start cooking.', does: 'Plan dinners' },
+  { icon: 'paper', page: 'paper', title: 'A front page of your own', text: 'Choose feeds, interests and a reading time. Read your edition, listen or save a PDF.', does: 'Choose feeds' },
+  { icon: 'brush', page: 'settings', title: 'Make Bob your own', text: 'Choose Personalize at the top of the window. Preview a look, arrange your favorite tools and pick how to follow the pointer and each step.', does: 'Open Settings' },
+  { icon: 'paperwork', page: 'paperwork', title: 'Fill in a form', text: 'Keep your details in an encrypted card on this PC. Review each proposed entry beside the original before saving a copy or filling a web page.', does: 'Open Paperwork' },
+  { icon: 'guard', page: 'guard', title: 'A second look at a request', text: 'Turn on Scam guard for local checks on sites and mail. See the address and the reason behind a warning.', does: 'See the checks' },
+  { icon: 'translation', page: 'translation', title: 'Read a window in your language', text: 'Choose a language and say “translate this window”. Point at a translation for the original. Say “keep going” to follow changes.', does: 'Choose a language' },
+  { icon: 'sidekick', page: 'sidekick', title: 'A nudge before a spoiler', text: 'Ask for help in a supported game. I start with a small clue and keep the next hint until you ask.', does: 'Set up Game sidekick' },
+  { icon: 'desktopPlay', page: 'play', title: 'Invite Bob onto your desktop', text: 'Say “come out and play” when you want company. Say “go home” to put me back in the bar.', does: 'How it works' },
   { icon: 'key', title: 'I say what is wrong with OpenAI', text: 'When OpenAI refuses something, I tell you the reason and what helps. If only one way of listening is refused, I use the other one and go on.', page: 'settings', does: 'Check my key' },
+  { icon: 'flow', small: true, title: 'Carry a search forward', text: 'Try “open YouTube”, then “search for NFL highlights”. I can use the site you just opened.' },
+  { icon: 'tasks', small: true, title: 'See when a task finishes', text: 'Follow completed steps on the toolbar, with a quieter finish when you prefer reduced motion.' },
+];
+
+export const LAST = [
+  { icon: 'evidence', page: 'evidence', title: 'Compare documents', text: 'Choose columns such as due date and total. I’ll find matches on this PC. Select a value to see the words I used.', does: 'Open Evidence tables' },
+  { icon: 'skill', page: 'skills', title: 'Rehearse a skill', text: 'Build steps by hand or show me once. Add a checkpoint for a label that must be visible, then walk through every step before I act.' },
+  { icon: 'flow', page: 'crew', title: 'Keep work in view', text: 'Pin the bar to follow my current step and see which other jobs are working, waiting or need a decision.' },
+  { icon: 'shield', title: 'Safer restarts', text: 'If a job stops during a change, I can flag the uncertainty and guard against repeating an action I already took.' },
+  { icon: 'eye', small: true, title: 'Which button?', text: 'Try “click the Save button next to Cancel”. I can use nearby controls, their positions and their state to tell similar buttons apart.' },
+  { icon: 'spark', small: true, title: 'Quieter at rest', text: 'New expressions show when I’m listening or settling down. My animation can stop completely when I’m asleep.' },
+];
+
+export const PREVIOUS = [
+  { icon: 'camera', page: 'camera', title: 'Ask about a photo', text: 'Take one still or import a photo from your phone. Check it before you send it. I can point out details right on the picture.' },
+  { icon: 'review', page: 'review', title: 'Show me first', text: 'Choose the parts of a request to run. When a file job involves more than ten items, I’ll bring up the list myself.' },
+  { icon: 'flow', page: 'crew', title: 'More work side by side', text: 'Independent jobs can move ahead while another waits for you. Open the Workshop from the bar to see what each one is doing.' },
+  { icon: 'window', title: 'Clean up after yourself', text: 'Ask me to close the tabs and windows I opened. I leave things alone if I can’t verify them or they may have changed.' },
+  { icon: 'folder', small: true, title: 'Fewer duplicate files', text: 'I check for matching copies before saving a download from my browser or making another export. Different versions keep their own names.' },
+  { icon: 'brush', small: true, title: 'A steadier hand in Paint', text: 'I check that Paint is responding as I draw. If it stalls, I pause instead of replaying the layer.' },
+  { icon: 'layout', small: true, title: 'A clearer workspace', text: 'Search my tools on Start, check your session spending there and follow your tasks in the bar. Try “make this window 20 percent smaller”.' },
+];
+
+export const EARLIER = [
   { icon: 'flow', title: 'I stay with the job', text: 'Ask me something in the middle of a task: I answer and carry on where I was. Add something, change something, or give me another job for later.' },
   { icon: 'clock', title: 'Leave long jobs to me', text: 'I count what is done, wait while the internet is gone or the PC sleeps, and offer to go on after a restart. At the end I say what I could not do.' },
   { icon: 'check', title: 'Fewer wrong clicks', text: 'I look at what is under the pointer before I click, leave out clicks that change nothing, and put it right when a button slips away.' },

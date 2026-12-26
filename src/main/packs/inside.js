@@ -3,6 +3,7 @@
 // the user goes on with the mouse and the keyboard where they are. What needs the real mouse is said to need it.
 const { short, FIELDS } = require('../outline');
 const { fromInside } = require('../aim');
+const replay = require('../replay');
 const { inWindow, saying } = require('../which');
 const { offLimits } = require('../text/selected');
 const { isBrowser } = require('../apps');
@@ -38,9 +39,16 @@ async function thing(bob, w, name, signal) {
 const DO = {
   async press(bob, w, { name }, { signal, notes }) {
     const hit = await thing(bob, w, name, signal), called = short(hit.name || name, 60);
+    const record = replay.button(bob, { op: 'click', label: name }, hit, w);
     const question = await bob.risk({ op: 'click', mods: [], label: hit.name || name }, () => hit, hit.name || name);
     await bob.permit(saying(question, hit.mark), signal);
-    if (!(await fromInside(bob, w.id, hit, called, { signal, notes, once: true }))) throw missing(`"${called}" needs the real mouse; bring the window up with focus and press it there`);
+    try {
+      if (!(await fromInside(bob, w.id, hit, called, { signal, notes, once: true }))) throw missing(`"${called}" needs the real mouse; bring the window up with focus and press it there`);
+      record?.();
+    } catch (e) {
+      if (e.landed) record?.();
+      throw e;
+    }
     const now = await bob.uia.find(w.id, [name], { exact: true });
     notes.push(`Pressed "${called}"${hit.mark ? ` ${hit.mark}` : ''}${now?.on === undefined ? '' : `, which is ${now.on ? 'on' : 'off'} now`}.`);
   },
@@ -52,6 +60,7 @@ const DO = {
     if (signal.aborted) throw new Aborted();
     if (r.password) throw new Error('that is a password field; ask the user to type it themselves');
     if (!r.quiet) throw missing(`"${called}" needs real typing; bring the window up with focus and use set`);
+    replay.entered(bob, text, hit.name || name, w);
     bob.emit('filled', { win: String(w.id), exe: w.exe || '', title: w.title, target: { name: hit.name, type: hit.type }, before: r.was, after: text });
     notes.push(`"${called}" is filled in.`);
   },

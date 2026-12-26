@@ -25,6 +25,7 @@ function farOf(agent, { over = false } = {}) {
   const kept = agent.kept?.() || { facts, made, deeds, plan: steps && { list: steps.list, proof: steps.proof, before: steps.before, at: steps.at }, ledger: ledger?.toJSON?.() };
   const books = kept.ledger || {}, said = (goal?.said || []).map((s) => s.text).filter(Boolean);
   const far = {
+    ...(agent.trail?.noReplay ? { noReplay: true } : {}),
     ...(said.length ? { words: said.slice(-8).map((s) => cut(s, 200)) } : {}),
     ...(kept.plan ? { plan: over ? { list: kept.plan.list, before: kept.plan.before, at: kept.plan.at } : kept.plan } : {}),
     ...(books.tally || books.left?.length || books.saved?.length || books.turns ? { ledger: over ? { tally: books.tally, left: books.left, saved: books.saved } : { ...books, lines: books.lines?.slice(-12), read: books.read?.slice(-6) } } : {}),
@@ -103,10 +104,12 @@ function picture({ jobs = [], past = [], now = null, waiting = [], unfinished = 
     if (j.how !== 'job' || !j.text || j.outcome === 'ignore') continue;
     const mine = unfinished && !now && j.outcome !== 'done' && same(j.text, unfinished.wish || '') && !out.some((t) => t.kept) ? { ...j, far: { ...j.far, ...blotted({ plan: unfinished.plan || undefined, ledger: unfinished.ledger, facts: unfinished.facts, made: unfinished.made, deeds: unfinished.deeds }) } } : j;
     const t = fromJob(mine, j === now);
+    if (j.far?.noReplay) t.noReplay = true;
     if (mine !== j) t.kept = true;
     // Taken up again since: the later one knows how it stands, and this was only its beginning.
     const later = byId.get(j.id) || (t.state === 'open' && out.find((o) => same(o.text, t.text) && o.touched >= t.touched));
     if (later) {
+      if (t.noReplay) later.noReplay = true;
       later.ids.push(j.id);
       if (!same(later.text, t.text)) later.words.unshift(later.text);
       Object.assign(later, { text: t.text, title: t.title, at: t.at });
@@ -121,8 +124,8 @@ function picture({ jobs = [], past = [], now = null, waiting = [], unfinished = 
   }
   for (const p of past) {
     const twin = out.find((t) => same(t.text, p.ask || '') && Math.abs(t.touched - p.over) < 60e3);
-    if (twin) Object.assign(twin, { shop: p.id, said: twin.said || p.line || '' });
-    else if (p.ask) out.push(fromPast(p));
+    if (twin) Object.assign(twin, { shop: p.id, said: twin.said || p.line || '', ...(p.noReplay ? { noReplay: true } : {}) });
+    else if (p.ask) out.push({ ...fromPast(p), ...(p.noReplay ? { noReplay: true } : {}) });
   }
   const live = waiting.map((w, i) => ({ id: `live:${i}`, ids: [], text: w.text, title: titleOf(w.title || w.text), words: [], at: w.at || Date.now(), touched: Date.now(), state: w.state, stop: '', parts: [], count: null, results: [], said: '', doing: w.doing || '', by: false, far: null, turns: 9 }));
   return [...live, ...out.sort((a, b) => b.touched - a.touched)];

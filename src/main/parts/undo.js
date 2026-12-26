@@ -508,6 +508,7 @@ module.exports = (ctx) => {
   // --- for the model ---------------------------------------------------------------------------------------------
   Object.assign(require('../packs/disk'), { disk: {
     plan: (cmd) => disk.plan(cmd, () => watch.folderAhead() || Promise.resolve(null)),
+    review: (plan, signal) => ctx.parts.review?.disk(plan, signal),
     ask: async (question, rounds) => {
       asking = true;
       try {

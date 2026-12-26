@@ -1,0 +1,46 @@
+/* A narrow desktop panel keeps the week within reach without shrinking the text. */
+.dinner-page .daily-head { gap:12px; }
+.dinner-page .daily-note:not([hidden]) { top:max(4px,var(--tools-clearance,0px) - 14px); }
+.dinner-page .daily-grid input { scroll-margin-block:2.5rem 1rem; }
+.dinner-page .dinner-shopping input { scroll-margin-block:4rem 1rem; }
+@media (max-height:580px) {
+  .dinner-page .daily-note:not([hidden]) { top:4px; }
+}
+.dinner-page .dish { min-width:0; line-height:1.35; }
+.dinner-page .dish span { font-variant-numeric:tabular-nums; }
+.dinner-page :is(.dinner-shopping,.dinner-ingredients,.dinner-recipe,.dinner-walk,.dinner-track,summary,h2) { scroll-margin-block:3.5rem 1rem; }
+.dinner-page :is(.dinner-recipe,.dinner-ingredients,h2,h3):focus-visible { outline:2px solid var(--area); outline-offset:4px; border-radius:8px; }
+.dinner-page .dinner-recipe:focus-visible { border-radius:19px; outline-offset:-2px; }
+.dinner-page .dinner-ingredients { display:grid; gap:10px; }
+.dinner-page .dinner-items { list-style:none; padding:0; }
+.dinner-page .dinner-items li { display:flex; align-items:baseline; justify-content:space-between; gap:8px; margin:0; padding:7px 0; font-size:var(--t-2); }
+.dinner-items li+li { border-top:1px solid var(--line); }
+.dinner-items b { text-align:right; color:var(--cream); font-variant-numeric:tabular-nums; font-weight:550; }
+.dinner-items em { display:inline-block; margin-inline-start:8px; color:var(--area); font-size:var(--t-1); font-style:normal; }
+.dinner-page .dinner-shopping .daily-tick { margin:-7px 0; min-height:max(38px,var(--hit)); border-radius:9px; padding:6px 8px; }
+.dinner-shopping .daily-tick:is(:focus-within,:hover) { background:var(--fill-2); }
+.dinner-shopping h3 { padding-top:12px; border-top:1px solid var(--line-2); scroll-margin-top:3.5rem; }
+.dinner-page .dinner-track { display:flex; align-items:center; flex-wrap:wrap; gap:12px; }
+.dinner-track progress { appearance:none; min-width:80px; flex:1; height:8px; border-radius:12px; accent-color:var(--area); border:1px solid var(--line-2); }
+.dinner-track progress::-webkit-progress-bar { border-radius:12px; background:var(--fill-2); }
+.dinner-track progress::-webkit-progress-value { border-radius:12px; background:var(--area); }
+.dinner-page .dinner-walk { border-color:color-mix(in srgb,var(--area) 44%,transparent); background:radial-gradient(ellipse 80% 65% at 0 0,color-mix(in srgb,var(--area) 12%,transparent),transparent),var(--tile); }
+.dinner-intro { display:flex; align-items:center; gap:18px; }
+.dinner-intro canvas { width:clamp(72px,19cqi,124px); height:auto; filter:drop-shadow(0 5px 8px #0002); }
+.dinner-page .dinner-intro h1 { margin:4px 0; font-size:var(--t-5); }
+.dinner-page .dinner-walk h2 { font-size:var(--t-5); font-weight:550; line-height:1.42; letter-spacing:-.012em; }
+.dinner-walk .daily-actions .btn { min-height:42px; font-size:var(--t-3); }
+.dinner-walk details { padding:10px 0; border-block:1px solid var(--line-2); }
+.dinner-walk summary { cursor:pointer; padding:5px 0; font-weight:600; }
+.dinner-walk details .btn { margin-top:8px; }
+@container (max-width:690px) {
+  .dinner-page .daily-pair { grid-template-columns:minmax(0,1fr); }
+  .dinner-page .plates { display:flex; gap:9px; overflow:auto; scroll-snap-type:x proximity; scroll-padding-inline:5px; padding:5px 5px 10px; }
+  .dinner-page .dish { flex:0 0 clamp(122px,32cqi,175px); scroll-snap-align:start; }
+  .dinner-page .dish canvas { width:min(90%,105px); }
+  .dinner-page .dinner-shopping .daily-tick { font-size:var(--t-3); }
+}
+@container (max-width:400px) {
+  .dinner-intro { gap:10px; }
+  .dinner-page .dinner-walk h2 { font-size:calc(var(--t-4) * 1.1); }
+}

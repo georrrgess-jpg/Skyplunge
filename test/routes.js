@@ -54,6 +54,9 @@ async function ask(t, line, { wait = 5 } = {}) {
   for (let m; (m = /^\[([^\]]+)\] /.exec(text)); text = text.slice(m[0].length)) states.push(m[1]);
   const { fetch } = service({ 'basketball/nba/scoreboard': games() });
   const b = await everyone(t, { fetch, ...Object.fromEntries(OPTIONS.map((o) => [o, states.includes(o)])) });
+  // The speaker is still using the PC. A queued “while I work” step belongs to its
+  // own turn, even when the pretend desktop can complete it in a few milliseconds.
+  b.input.idle = 0;
   const apps = Object.assign(new Apps(), { list: INSTALLED.map((name) => ({ name, cmd: ['x'] })) });
   Object.assign(b.apps, { list: apps.list, find: (n, least) => apps.find(n, least) });
   b.talk.setMaxListeners(0);

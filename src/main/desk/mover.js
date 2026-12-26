@@ -123,7 +123,7 @@ class Mover {
   }
 
   /** Makes a window larger or smaller, or changes its state. */
-  async size(id, way, name) {
+  async size(id, way, name, factor) {
     this.begin([id]);
     const now = this.where(id);
     if (!now) throw told(`${cap(name)} is not there any more.`);
@@ -134,9 +134,9 @@ class Mover {
     const grow = /bigger|wider|taller/.test(way), { work } = now.monitor;
     if (now.state === 'max' && grow) return { full: true };
     const from = now.state === 'max' ? { x: work.x, y: work.y, w: work.w, h: work.h } : now;
-    const want = layout.sized(from, work, way);
+    const want = layout.sized(from, work, way, factor ? (grow ? factor : 1 / factor) : undefined);
     if (grow && near(want, from)) return { full: true };
-    if (way === 'bigger' && want.w > work.w * 0.95 && want.h > work.h * 0.95) return this.set(id, { ...now, state: 'max' }, name);
+    if (!factor && way === 'bigger' && want.w > work.w * 0.95 && want.h > work.h * 0.95) return this.set(id, { ...now, state: 'max' }, name);
     const r = await this.set(id, { state: 'normal', ...want }, name);
     await this.front(id);
     return r;

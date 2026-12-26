@@ -20,6 +20,7 @@ const { moneySkill } = require('../widgets/money');
 const { monitorIn } = require('../desk/places');
 const { letGo, onLeft } = require('../input/own');
 const { CLOCK24, MONTH_FIRST } = require('../tasks/skill');
+const { tools, available } = require('../daily/desktop');
 
 /** Whether a week begins with Monday here. */
 const MONDAY = () => {
@@ -98,11 +99,17 @@ module.exports = (ctx) => {
   /** What a page needs to draw them. */
   function view(w) {
     const { id, kind, title, look, folded, key, fit } = w, place = placeOf(w);
+    if (kind === 'quick') {
+      // Only local names and voice examples go to the surface. Keep the dock side clear on first placement.
+      const startCorner = ctx.parts.quick?.options().side === 'left' ? 'top right' : 'top left';
+      const shortcuts = w.data.pins.map((tool) => [tool, ...tools[tool]]);
+      return { id, kind, title, look, folded, key, fit, place, startCorner, data: { shortcuts } };
+    }
     return { id, kind, title, look, folded, key, fit, place: Number.isFinite(place?.x) || place?.corner ? place : null, data: kind === 'timer' ? timerData(w) : kind === 'habits' ? { ...w.data, rows: w.data.rows.map((r) => ({ ...r, streak: streak(r.days), best: longest(r.days), days: r.days.slice(-14) })) } : live.data[kind] ? live.data[kind](w.data) : w.data };
   }
   const env = () => ({ h12, themes: { colours: COLOURS, fonts: FONTS, windows: WINDOWS, sizes: SIZES, papers: PAPERS } });
 
-  let soon = null, last = '';
+  let soon = null, last = '', pinned = false;
   function draw() {
     soon = null;
     const shown = store.shown().filter((w) => w.kind !== 'timer' || timerData(w));
@@ -135,8 +142,11 @@ module.exports = (ctx) => {
       }
     });
     if (shown.length && !watch) look();
-    const now = JSON.stringify(store.items.map((w) => [w.id, w.title, w.open]));
+    const now = JSON.stringify(store.items.map((w) => [w.id, w.title, w.open, w.kind === 'quick' && w.data.pins.length]));
     if (now !== last) (last = now), home.tell('widgets', {});
+    const quickShown = shown.some((w) => w.kind === 'quick');
+    if (pinned && !quickShown) home.tell('quick', { update: true });
+    pinned = quickShown;
   }
   const changed = () => (soon ||= setImmediate(draw)); // several changes at once are one
   store.on('change', changed);
@@ -416,7 +426,16 @@ module.exports = (ctx) => {
     gallery: () => home.open('widgets'),
     connect: () => home.open('connections'),
   };
-  on('act', known((w, d) => {
+  const quickActions = new Set(['close', 'remove', 'fold', 'title', 'look', 'fit', 'gallery']);
+  on('act', known((w, d, o) => {
+    if (w.kind === 'quick' && d.act === 'launch') {
+      if (!w.open || w.folded || homeOf(w)?.id !== o.id || !available(d.tool)) return;
+      if (d.tool !== 'quick' && !w.data.pins.includes(d.tool)) return;
+      type(o, false, { back: false });
+      ctx.parts.quick?.show(d.tool);
+      return;
+    }
+    if (w.kind === 'quick' && !quickActions.has(d.act)) return;
     if (Object.hasOwn(ACTS, d.act)) ACTS[d.act](w, d);
     if (store.get(w.id)) skill.touch(w.id); // the card that asked how long has made way for the timer
   }));
@@ -433,6 +452,10 @@ module.exports = (ctx) => {
   home.page('widgets', {
     list: () => ({ hidden: store.hidden, base: store.base, h12, env: env().themes, items: store.items.filter((w) => !passing(w)).sort((a, b) => b.used - a.used).map((w) => ({ id: w.id, kind: w.kind, title: w.title, open: w.open, look: w.look, sub: about(w) })) }),
     add({ what, minutes } = {}) {
+      if (what === 'quick') {
+        ctx.parts.quick.pin(true);
+        return store.of('quick')[0].id;
+      }
       if (what === 'timer') {
         const ms = Math.max(1, Math.min(1440, Number(minutes) || 5)) * 60e3;
         return void tasks()?.list.add({ title: 'Timer', when: { type: 'timer', ms, ends: Date.now() + ms, left: null } });
@@ -464,6 +487,7 @@ module.exports = (ctx) => {
   });
   function about(w) {
     const d = w.data;
+    if (w.kind === 'quick') return d.pins.length === 1 ? '1 shortcut' : d.pins.length + ' shortcuts';
     if (w.kind === 'list') return d.items.length ? `${d.items.filter((i) => i.done).length} of ${d.items.length} done${d.daily ? ', new every day' : ''}` : 'Empty';
     if (w.kind === 'note') return d.text.split('\n')[0].slice(0, 80) || 'Empty';
     if (w.kind === 'counter') return d.rows.map((r) => `${r.name ? `${r.name} ` : ''}${r.n}`).join(', ') + (d.goal ? ` of ${d.goal}` : '');
@@ -570,7 +594,7 @@ module.exports = (ctx) => {
   const byKey = (key) => store.items.find((w) => w.key === key) || null;
   return {
     put(kind, data, { key = kind, title = '', look: own } = {}) {
-      if (!KINDS.includes(kind)) return '';
+      if (!KINDS.includes(kind) || kind === 'quick' || key === 'desktop-tools') return '';
       const w = byKey(key);
       if (w) return Object.assign(w, { data: { ...w.data, ...data }, ...(title ? { title } : {}), open: true }), changed(), w.id;
       return store.add({ kind, title, key, data, look: own })?.id || '';

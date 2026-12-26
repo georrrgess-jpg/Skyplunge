@@ -27,6 +27,13 @@ FILES: Downloads\\*.pdf | a.png, \`here\\*\` in front, +older:30d, +bigger:100mb
         if (!disk) throw new Error('that is not possible here');
         const plan = await disk.plan(cmd);
         if (cmd.check || !plan.count) return void batch.notes.push(plan.say);
+        try {
+          await disk.review?.(plan, signal);
+        } catch (e) {
+          if (e.cancelled) return batch.deny('making these file changes');
+          throw e;
+        }
+        if (signal.aborted) return;
         const mode = agent.settings.get('approval');
         const question = mode === 'never' ? '' : plan.question || (mode === 'always' ? plan.short : '');
         if (question) {

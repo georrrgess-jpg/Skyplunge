@@ -108,37 +108,59 @@ function writeSync(file, text) {
 
 /** Two at once for the same file would write into each other: the second waits, and of several that wait only the last counts. */
 const lines = new Map(); // file -> { going, next }
-function write(file, text) {
+function write(file, text, options) {
   const line = lines.get(file);
   if (!line) {
     const mine = {};
     lines.set(file, mine);
-    return (mine.going = writeNow(file, text).finally(() => mine.next || lines.delete(file)));
+    return (mine.going = writeNow(file, text, options).finally(() => mine.next || lines.delete(file)));
   }
   if (line.next) {
     line.next.text = text;
+    line.next.options = options;
     return line.next.done;
   }
-  const next = (line.next = { text });
+  const next = (line.next = { text, options });
   next.done = line.going.catch(() => {}).then(() => {
     lines.delete(file);
-    return write(file, next.text);
+    return write(file, next.text, next.options);
   });
   return next.done;
 }
 
-async function writeNow(file, text) {
+async function writeNow(file, text, options) {
+  options?.signal?.throwIfAborted();
   await fs.promises.mkdir(path.dirname(file), { recursive: true });
   const tmp = `${file}.new`, f = await fs.promises.open(tmp, 'w', OWN).catch((e) => { throw unsaved(file, e); });
   try {
-    await f.writeFile(text);
-    await f.sync();
-  } catch (e) {
-    throw unsaved(file, e);
-  } finally {
-    await f.close();
+    try {
+      await f.writeFile(text);
+      await f.sync();
+    } catch (e) {
+      throw unsaved(file, e);
+    } finally {
+      await f.close();
+    }
+    if (options?.signal) {
+      // An opt-in answer can be cancelled while its bytes are being staged.
+      // The final consent check and atomic publication must share one turn.
+      options.signal.throwIfAborted();
+      await options.validate?.();
+      options.signal.throwIfAborted();
+      fs.renameSync(tmp, file);
+      return;
+    }
+    try {
+      await fs.promises.rename(tmp, file);
+    } catch {
+      await fs.promises.writeFile(file, text, { mode: OWN });
+      await fs.promises.unlink(tmp).catch(() => {});
+    }
+  } catch (error) {
+    // A failed sync can still leave a complete unapproved result in the staging file.
+    await fs.promises.unlink(tmp).catch(() => {});
+    throw error;
   }
-  await fs.promises.rename(tmp, file).catch(() => fs.promises.writeFile(file, text, { mode: OWN }));
 }
 
 module.exports = { read, write, writeSync, forget, hurt, news };

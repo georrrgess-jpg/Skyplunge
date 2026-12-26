@@ -1,9 +1,10 @@
 'use strict';
 // Finds things on the screen by name or number and gets the mouse onto them,
 // with the same checks as any other click.
-const { pick, plain, nearby, beside, follow, tidyName, short, FIELDS } = require('./outline');
+const { pick, plain, nearby, beside, follow, sameControl, tidyName, short, kindOf, FIELDS } = require('./outline');
 const { Aborted, sleep } = require('./input');
-const { split, choose, called, inARow, mark, texted, saying } = require('./which');
+const { split, choose, called, inARow, mark, anchor, texted, saying } = require('./which');
+const { reference, resolve, position } = require('./relative');
 const { needless } = require('./needless');
 const { watch } = require('./slipped');
 
@@ -26,22 +27,32 @@ const workIn = (bob) => (bob.workWindow ? bob.workWindow() : bob.input.foregroun
 function fresh(bob) {
   const { uia, input } = bob;
   const { seen } = uia;
-  return seen && String(seen.hwnd) === String(workIn(bob)) && seen.at > (input.injectedAt || 0) && Date.now() - seen.at < FRESH_MS ? seen : null;
+  return seen && String(seen.hwnd) === String(workIn(bob)) && seen.at > Math.max(input.injectedAt || 0, input.lastUserAt || 0) && Date.now() - seen.at < FRESH_MS ? seen : null;
 }
 
 /** "#4 Edit (beside Anna), #9 Edit (beside Tom)" */
 function tellApart(bob, list, many) {
   bob.uia.numbered = list; // these numbers now count
-  const texts = list.wide && texted(list);
+  const texts = list.wide && texted(list).filter((r) => !r.password);
   return many.slice(0, 8).map((r) => {
-    const [mate] = texts ? [] : beside(list.items, r), by = texts ? mark(r, many, texts).replace(/[“”]/g, '"') : mate ? `beside "${short(mate, 30)}"` : '';
-    return `#${r.id} ${short(r.name, 40)}${by ? ` (${by})` : ''}`;
+    const [mate] = texts ? [] : beside(list.items, r), by = texts ? mark(r, many, texts.filter((t) => !!t.front === !!r.front && t.layer === r.layer)).replace(/[“”]/g, '"') : mate ? `beside "${short(mate, 30)}"` : '';
+    const where = by || (many.length > 1 ? position(r, many) : '');
+    const state = r.on === undefined ? '' : r.on ? 'on' : 'off';
+    const details = [many.some((it) => it.type !== r.type) && kindOf(r.type), state, r.open === undefined ? '' : r.open ? 'expanded' : 'collapsed'].filter(Boolean);
+    return `#${r.id} ${short(r.name, 40)}${where ? ` (${where})` : ''}${details.length ? ` [${details.join(' ')}]` : ''}`;
   }).join(', ') + (many.length > 8 ? ` and ${many.length - 8} more` : '');
 }
 
 /** Several things have the name. The one that is meant by what is around them, or an error that tells them apart. */
 async function oneOf(bob, hwnd, hit, list, options) {
   const all = await bob.uia.surroundings?.(hwnd), some = all && called(all, hit.wanted, options);
+  // A short "press Edit" may leave the direction in the user's request. It takes precedence over a newly appeared button.
+  const wish = reference((bob.wish || '').replace(/^(?:please )?(?:click|press|tap|hit|choose|select) (?:on )?/i, '').replace(/ please[.!?]?$/i, ''));
+  if (some && wish && pick(some.many, [wish.what])) {
+    const chosen = resolve(wish, all, { only: some.many });
+    if (chosen.item) return { ...chosen, wanted: hit.wanted, why: `Chose the one ${chosen.mark}, going by the request` };
+    throw missing(`I can't tell which "${hit.wanted}" you meant. ${tellApart(bob, all, some.many)}. Press the right one by its number`, { waited: true });
+  }
   if (some?.many.length === 1) return { ...hit, many: undefined, item: some.many[0] };
   const one = some && choose(bob, hwnd, some.many, all);
   if (one) return { ...hit, many: undefined, item: one.item, mark: one.mark, by: one.by, why: `${some.many.length} things are called "${short(one.item.name, 40)}"; this was ${one.why}` };
@@ -55,6 +66,20 @@ async function placed(bob, hwnd, names, { types, signal }) {
   const { uia } = bob;
   let all = null, tied = null;
   for (const name of names) {
+    const ref = reference(name);
+    if (ref) {
+      all ||= await uia.surroundings?.(hwnd);
+      if (signal?.aborted) throw new Aborted();
+      if (!all) continue;
+      const choice = resolve(ref, all, { types });
+      if (choice.item) return { ...choice, wanted: name };
+      if (ref.where) {
+        const row = await uia.find(hwnd, [ref.where], { exact: true });
+        if (row?.away) return { row };
+      }
+      if (choice.many.length) return { tied: `I can't match "${short(name, 70)}" with certainty. ${tellApart(bob, all, choice.many)}. Check the list before pressing anything` };
+      continue; // don't let the generic row matcher discard an explicit direction or state
+    }
     for (const way of split(name)) {
       all ||= await uia.surroundings?.(hwnd);
       const some = all && called(all, way.what, { types });
@@ -79,11 +104,12 @@ async function atRest(bob, hwnd, hit, types, signal, most = 1000) {
     await sleep(40);
     if (signal?.aborted) throw new Aborted();
     const now = await bob.uia.find(hwnd, [hit.name], { exact: true, types });
-    const still = now && !now.many;
+    const still = now && !now.many && now.type === hit.type && hit.layer === now.layer &&
+      (!hit.url || hit.url === now.url) && (!hit.automationId || hit.automationId === now.automationId);
     if (still && last && !near(now)) return now;
     last = still ? now : null;
   }
-  return last;
+  return null; // the last sample alone cannot establish that a scrolling control has stopped
 }
 
 /**
@@ -148,12 +174,19 @@ async function bring(bob, names, signal) {
  * @param fits a test for where it has to be; then only what is in the list counts
  */
 async function locate(bob, names, signal, { exact = false, types = null, patience = PATIENCE_MS, again = false, fits = null } = {}) {
-  const { uia, input } = bob;
+  const { uia } = bob;
   let list = null, tied = '', moved = false;
   for (let i = 0, end = Date.now() + patience; ; i++) {
+    if (signal?.aborted) throw new Aborted();
     const hwnd = workIn(bob);
     list = (!i && !again && fresh(bob)) || (await uia.outline?.(hwnd, { patience: i ? 700 : 300 })) || null;
     let hit = list && pick(fits ? list.items.filter(fits) : list.items, names, { exact, types });
+    const disabled = list?.grey?.length && pick(fits ? list.grey.filter(fits) : list.grey, names, { exact: true, types });
+    if (disabled && (!hit || hit.near || (!hit.item?.front && (disabled.item || disabled.many[0]).front))) {
+      if (Date.now() >= end) break;
+      await sleep(90);
+      continue;
+    }
     // The list has only the likeliest things in view. The real thing may be further down, or plain text.
     if ((!hit || hit.near) && !fits) {
       const other = await uia.find(hwnd, names, { exact: exact || !!hit, types });
@@ -186,7 +219,7 @@ async function locate(bob, names, signal, { exact = false, types = null, patienc
     }
     if (hit?.many && fits) throw missing(`${hit.many.length} things fit "${hit.wanted}": ${tellApart(bob, list, hit.many)}. Press the right one by its number`, { waited: true });
     if (hit?.many) hit = await oneOf(bob, hwnd, hit, list, { exact, types });
-    if (hit) return { ...hit.item, wanted: hit.wanted, near: hit.near, ...(hit.mark ? { mark: hit.mark } : {}), ...(hit.by ? { by: hit.by } : {}), ...(hit.why ? { why: hit.why } : {}) };
+    if (hit) return { ...hit.item, wanted: hit.wanted, near: hit.near, ...(hit.mark ? { mark: hit.mark } : {}), ...(hit.by ? { by: hit.by } : {}), ...(hit.check ? { check: hit.check } : {}), ...(hit.why ? { why: hit.why } : {}) };
     if (Date.now() >= end) break;
     await sleep(90);
   }
@@ -208,23 +241,32 @@ const numberIn = (list, id) => (list.byId ? list.byId(id) : list.items[id - 1]);
 
 /** The thing that has this number in the last list, once it is certain that it is still the same thing. */
 async function byNumber(bob, id, signal, { again = false } = {}) {
-  const { uia, input } = bob, old = uia.numbered, was = old && numberIn(old, id);
+  const { uia } = bob, old = uia.numbered, was = old && numberIn(old, id);
+  if (!was && old?.retired?.has(Number(id))) throw missing(`#${id} has gone or moved. Read the current list before pressing it`, { waited: true });
   if (!was) throw new Error(old ? `the last list has no #${id}` : 'nothing on the screen has a number yet; use list first, or press it by name');
   const gone = (why) => missing(`#${id}${was.name ? ` (${short(was.name, 40)})` : ''} ${why}`, { waited: true });
   const hwnd = workIn(bob);
   if (String(hwnd) !== String(old.hwnd)) throw gone('is in a window that is no longer in front; look again');
-  const alike = was.name ? old.items.filter((r) => r.name === was.name) : [], by = alike.length > 1 ? (old.wide ? mark(was, alike, texted(old)) : beside(old.items, was).slice(0, 1).map((n) => `beside “${short(n, 30)}”`)[0]) : '';
-  const told = (r) => (by ? { ...r, mark: by } : r); // for the question, if there is one
-  if (!again && fresh(bob) === old) return told(was);
+  const alike = old.items.filter((r) => r.name === was.name);
+  const told = (r, list) => {
+    if (alike.length < 2) return r;
+    const texts = [...(list.notes || []), ...(list.headings || []), ...list.items].filter((t) => !t.password && t.name && !!t.front === !!r.front && t.layer === r.layer);
+    const many = list.items.filter((t) => t.name === r.name);
+    const label = beside(list.items, r)[0];
+    const by = list.wide ? anchor(r, many, texts) : texts.find((t) => t.name === label);
+    const clue = list.wide ? mark(r, many, texts) : label && `beside “${short(label, 30)}”`;
+    return { ...r, mark: clue || (many.length > 1 ? position(r, many) : ''), ...(by ? { by } : {}) };
+  };
+  if (!again && fresh(bob) === old) return told(was, old);
   // Something has happened since. When there was only one of that name, a look at its place is enough, though it may be on or off by now.
-  if (!again && was.name && old.items.filter((r) => r.name === was.name).length === 1 && (await uia.at?.(was.x, was.y, was))?.mine) return { ...was, on: undefined };
+  if (!again && was.name && !was.url && !was.front && old.items.filter((r) => r.name === was.name).length === 1 && (await uia.at?.(was.x, was.y, was))?.mine) return { ...was, on: undefined };
   const now = old.wide ? await uia.surroundings(hwnd, { patience: 2600 }) : await uia.outline(hwnd, { patience: 2600 });
   if (signal?.aborted) throw new Aborted();
   if (!now) throw gone('could not be checked again; press it by name or click it by its position');
   const all = (list) => (list.wide ? [...list.items, ...texted(list).filter((r) => !r.id)] : list.items);
   const hit = follow(was, all(old), all(now));
   if (!hit) throw gone('has gone or moved; look again before pressing it');
-  return told(hit);
+  return told(hit, now);
 }
 
 /**
@@ -236,7 +278,7 @@ async function onTop(bob, hit, { x, y } = hit, told = null) {
   const under = (await bob.uia.lookAt?.(x, y, hit)) || told; // a busy browser may not answer twice: what it said the first time then stands
   if (!under || under.mine) return ''; // nobody knows, or it is itself
   const name = tidyName(under.name), button = tidyName(under.button);
-  if (hit.name && [name, button].includes(tidyName(hit.name))) return '';
+  if (under.mine === undefined && hit.name && [name, button].includes(tidyName(hit.name))) return '';
   if (await bob.uia.around?.(x, y, hit)) return '';
   return button || (under.type !== PAGE && name) || 'something else';
 }
@@ -289,14 +331,23 @@ const SLIPS_MS = 80;
 const SLOW_MS = 700; // together with SURE_MS as long as a page that is still loading is worth
 const BROWSERS = /^(?:chrome|msedge|firefox|brave|opera|vivaldi|arc)$/;
 const SURE_MS = 400; // a browser on a busy PC takes its time to say that something has just moved
+const moved = () => Object.assign(new Error('the control moved before it could be pressed'), { moved: true });
+
+/** The button can look unchanged when a sort has replaced the record beside it. */
+async function checkLabel(uia, by) {
+  if (!by || !uia.lookAt) return;
+  const row = await uia.lookAt(by.x, by.y, by);
+  if (row?.mine || (row?.mine === undefined && row && tidyName(row.name) === by.name)) return;
+  if (!(await uia.around?.(by.x, by.y, by))) throw moved();
+}
+
 /**
  * Asked when the pointer is there and the button about to go down: whether the thing still is. Pages move while they load.
  * @param by what tells it from others of that name, such as the label of its row: the next row may have moved up
  */
 async function stillThere(bob, hit, spot, by = null) {
-  const { uia } = bob, moved = () => Object.assign(new Error('moved'), { moved: true });
-  const row = by && (await uia.lookAt?.(by.x, by.y, by));
-  if (row && !row.mine && tidyName(row.name) !== by.name && !(await uia.around?.(by.x, by.y, by))) throw moved();
+  const { uia } = bob;
+  await checkLabel(uia, by);
   // A browser says at first what was there a moment ago, so only its second answer counts. A program that hangs is not waited for.
   // A page that is still loading gets longer: better late than beside it. All looks together share that time.
   const from = Date.now(), late = Symbol('late'), told = Promise.resolve(uia.lookAt ? uia.lookAt(spot.x, spot.y, hit) : uia.at?.(spot.x, spot.y, hit));
@@ -304,6 +355,7 @@ async function stillThere(bob, hit, spot, by = null) {
   let now = await within(told, SURE_MS);
   if (now === late && BROWSERS.test(bob.input.foregroundExe?.() || '')) now = await within(told, SURE_MS + SLOW_MS);
   if (now === late) now = null;
+  if (!now && (hit.layer || hit.check || hit.automationId || hit.url || hit.help || by || bob.pressed?.asked)) throw moved();
   // Some buttons slip away as the pointer comes, and on a busy PC the browser tells of that a little later still.
   if (now?.mine && now.guess) {
     await sleep(SLIPS_MS);
@@ -311,6 +363,9 @@ async function stillThere(bob, hit, spot, by = null) {
     if (again && again !== late) now = again;
   }
   if (now && !now.mine && (await onTop(bob, hit, spot, now))) throw moved();
+  // The foreground can stay put while a separate popup arrives over it. Older apps may give no handle at a point.
+  const top = hit.origin && bob.input.windowAt?.(spot.x, spot.y);
+  if (top && Number(top) !== hit.origin) throw moved();
   if (bob.pressed) bob.pressed.at = Date.now();
 }
 
@@ -320,13 +375,28 @@ async function stillThere(bob, hit, spot, by = null) {
  * @param how 'click', 'double', 'right' or 'middle'
  */
 async function hitIt(bob, find, how, { signal, notes = [] }) {
-  const { uia, input } = bob;
+  const { uia, input } = bob, hwnd = workIn(bob);
   let agreed = ''; // the question that has been answered with yes
-  let last = null; // where it was when it moved away
+  let original;
+  const sameWindow = () => {
+    if (signal?.aborted) throw new Aborted();
+    if (String(workIn(bob)) !== String(hwnd)) throw missing('the window changed before the press. Look again', { waited: true, keep: true });
+  };
   for (let turn = 0; ; turn++) {
     let hit, spot, question, over, quiet;
     for (let i = 0; i < 2; i++) {
+      sameWindow();
       hit = await find(turn + i > 0);
+      sameWindow();
+      // A popup may replace the original window under the mouse. Check both directions, even if the text is identical.
+      if (hwnd && !hit.layer) hit = { ...hit, origin: Number(hwnd) };
+      if (!hit.check && hit.type === 50002 && hit.on !== undefined) hit = { ...hit, check: ['on', hit.on] };
+      // Re-run the reference, but never substitute a different link, row or action for the one already checked.
+      if (original && (!sameControl(original, hit) || (original.by && (!hit.by || !sameControl(original.by, hit.by))) ||
+          (original.rowLabel && hit.rowLabel !== original.rowLabel) || (original.check && hit[original.check[0]] !== original.check[1]))) {
+        throw missing(`"${short(original.name, 60)}" changed before the press. Look again`, { waited: true, keep: true });
+      }
+      original ||= hit;
       if (!i && !turn && how === 'click') {
         const spare = await needless(bob, hit, hit.name || hit.wanted || '', bob.batch, { named: true });
         if (spare) {
@@ -362,21 +432,27 @@ async function hitIt(bob, find, how, { signal, notes = [] }) {
       return hit;
     };
     if (await bob.slip?.settled(bob.batch)) continue; // the click before this one went elsewhere, and that has been put right
-    if (quiet && !over && (await fromInside(bob, workIn(bob), hit, name, { signal, notes, once: !!question }))) return told();
-    if (spot) {
-      noted(bob, hit, 'mouse', { spot, how, asked: !!question });
-      try {
-        await input.click(spot.x, spot.y, { ...(how === 'double' ? { count: 2 } : { button: how === 'click' ? 'left' : how }), signal, sure: () => stillThere(bob, hit, spot, last && last.x === hit.x && last.y === hit.y ? null : hit.by) });
+    try {
+      if (quiet || !spot) await checkLabel(uia, hit.by);
+      sameWindow();
+      if (quiet && !over && (await fromInside(bob, hwnd, hit, name, { signal, notes, once: !!question }))) return told();
+      if (spot) {
+        noted(bob, hit, 'mouse', { spot, how, asked: !!question });
+        const sure = async () => {
+          await stillThere(bob, hit, spot, hit.by);
+          sameWindow();
+        };
+        await input.click(spot.x, spot.y, { ...(how === 'double' ? { count: 2 } : { button: how === 'click' ? 'left' : how }), signal, sure });
         if (how === 'click' && !question) watch(bob, hit, spot, false);
-      } catch (e) {
-        if (!e.moved) throw e;
-        bob.pressed = null;
-        uia.seen = null;
-        last = hit;
-        if (turn < 2) continue;
-        throw missing(`"${name}" keeps moving, so it was not clicked; wait until the page has loaded`);
       }
-    } else {
+    } catch (e) {
+      if (!e.moved) throw e;
+      bob.pressed = null;
+      uia.seen = null;
+      if (turn < 2) continue;
+      throw missing(`"${name}" keeps moving, so it was not clicked; wait until the page has loaded`, { waited: true, keep: true });
+    }
+    if (!spot) {
       const done = how === 'click' ? await uia.act(workIn(bob), hit, FIELDS.has(hit.type) && hit.type !== DROPDOWN ? 'focus' : 'press') : '';
       input.mark?.();
       if (done === '') {
@@ -399,7 +475,7 @@ async function hitIt(bob, find, how, { signal, notes = [] }) {
 }
 
 const LINK = 50005, TAB = 50019;
-const HARMLESS = new Set([LINK, TAB, MENU]); // going to the same place twice does no harm; a button pressed twice may
+const HARMLESS = new Set([LINK, TAB]); // menu commands and buttons may have an effect that isn't visible
 const LOADS = /\b(?:down ?loads?|export|install(?:er)?|file|attachment|invoice|receipt|pdf|csv|zip|herunterladen|télécharger|descargar|scarica|downloaden|baixar)\b|\.[a-z]\w{1,4}$/i; // this would be fetched twice, and a download shows nothing until the server answers
 
 /**
@@ -416,8 +492,9 @@ async function fromInside(bob, hwnd, hit, name, { signal, notes, once }) {
   // Stopped in this very moment: it has been pressed, and "carry on" must not press it once more.
   const stopped = () => Object.assign(new Aborted(), { landed: r.quiet });
   if (signal?.aborted) throw stopped();
+  if (r.moved) throw moved();
   if (!r.quiet) return false;
-  if (r.sure === false && was?.[1]) {
+  if (r.way && r.sure === false && was?.[1]) {
     // The program says that it did it. Where nothing at all moves after that, it only said so.
     let same = true;
     // A page that is slow to answer has not moved yet either, and would be asked for twice.

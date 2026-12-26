@@ -41,7 +41,7 @@ function docx(buf, out) {
     else if (name === 'w:lastRenderedPageBreak') turn();
     else if (name === 'w:tbl') depth += closing ? -1 : 1;
     else if (name === 'w:tc' && closing) row.push(text.trim()), (text = '');
-    else if (name === 'w:tr' && closing) out.para(row.filter(Boolean).join(' | ')), (row = []);
+    else if (name === 'w:tr' && closing) out.para(out.rowText ? out.rowText(row) : row.filter(Boolean).join(' | ')), (row = []);
     else if (name === 'w:p' && closing) {
       if (depth) text += ' ';
       else {
@@ -67,13 +67,17 @@ function pptx(buf, out) {
     out.where(`slide ${i + 1}`);
     const shapes = (path, notes) => {
       const lines = [];
-      let text = '', open = false, title = false, skip = false;
+      let text = '', open = false, title = false, skip = false, row;
       walk(doc.text(path), (name, a, closing, words, empty) => {
         if (words) return void (open && (text += plain(words)));
         if (name === 'a:t') open = !closing && !empty;
         else if (name === 'p:sp' && !closing) title = skip = false;
         else if (name === 'p:ph') (title = /^(?:title|ctrTitle)$/.test(attr(a, 'type'))), (skip = /^(?:sldNum|dt|ftr|sldImg|hdr)$/.test(attr(a, 'type')));
         else if (name === 'a:br') text += ' ';
+        else if (out.rowText && name === 'a:tr' && !closing) row = [];
+        else if (row && name === 'a:p' && closing) text += ' ';
+        else if (row && name === 'a:tc' && closing) row.push(text), (text = '');
+        else if (row && name === 'a:tr' && closing) lines.push(out.rowText(row)), (row = null);
         else if (name === 'a:tc' && closing) text += ' | ';
         else if ((name === 'a:p' && closing && !/\| $/.test(text)) || (name === 'a:tr' && closing)) {
           if (text.trim() && !skip) title && !notes ? out.head(text) : lines.push(text.replace(/(?: \| )+$/, ''));
@@ -109,6 +113,8 @@ function dated(n, from1904) {
 
 /** Rows as "Item: Rent | Amount: 1200", so that each stands by itself. */
 function table(rows, out) {
+  // Evidence needs the original cell positions, including empty fields.
+  if (out.table) return out.table(rows);
   let head = null;
   for (const row of rows) {
     if (out.full) return;
@@ -140,6 +146,8 @@ function xlsx(buf, out) {
       const row = [];
       for (const [, c, body = ''] of inner.matchAll(/<c\s([^>]*?)(?:\/>|>([^]*?)<\/c>)/g)) {
         const kind = attr(c, 't'), raw = plain(/<v[^>]*>([^<]*)</.exec(body)?.[1] ?? '');
+        // A styled but empty cell is not shared string zero or boolean false.
+        if (out.table && !raw.trim() && (kind === 's' || kind === 'b')) continue;
         let value = kind === 's' ? strings[Number(raw)] ?? '' : kind === 'inlineStr' ? [...body.matchAll(/<t(?:\s[^>]*)?>([^<]*)</g)].map((t) => plain(t[1])).join('') : kind === 'b' ? (raw === '1' ? 'yes' : 'no') : raw;
         if (!kind || kind === 'n') {
           const how = styles[Number(attr(c, 's'))], n = Number(raw);

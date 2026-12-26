@@ -44,7 +44,7 @@ function tidy(all) {
     const at = lastDone(), before = out[at], key = combo(act);
     if (UNDO.test(key)) { // and what it took back
       const i = out.findLastIndex((a) => ['text', 'paste', 'key', 'click'].includes(a.k) && !(a.k === 'click' && NAMED_BOX.has(a.type)));
-      if (i >= 0 && !out.slice(i + 1).some((a) => a.k === 'screen')) out.splice(i, 1);
+      if (i >= 0 && !out.slice(i + 1).some((a) => a.k === 'screen' || a.k === 'checkpoint')) out.splice(i, 1);
       continue;
     }
     // A menu that was opened and left again.
@@ -61,7 +61,7 @@ function tidy(all) {
     // Typed once more in the same box after a click on it.
     if (act.k === 'text' && act.whole && act.field?.name && before?.k === 'click' && before.name === act.field.name) {
       const i = out.findLastIndex((a) => a.k === 'text');
-      if (i >= 0 && !out[i].secret && sameBox(out[i].field, act.field) && !out.slice(i).some((a) => a.k === 'screen')) act.hints = [...(out.splice(i, 1)[0].hints || []), ...(act.hints || [])];
+      if (i >= 0 && !out[i].secret && sameBox(out[i].field, act.field) && !out.slice(i).some((a) => a.k === 'screen' || a.k === 'checkpoint')) act.hints = [...(out.splice(i, 1)[0].hints || []), ...(act.hints || [])];
     }
     out.push(act);
     // Went somewhere, did nothing there, and came back.
@@ -71,7 +71,7 @@ function tidy(all) {
       const there = out.findLastIndex((a, i) => i < j && a.k === 'screen');
       const went = out.findLastIndex((a, i) => i < there && a.k !== 'screen');
       const from = out.findLastIndex((a, i) => i < there && a.k === 'screen');
-      if (there > 0 && from >= 0 && out[from].title === act.title && !out.slice(there + 1, j).some((a) => ['text', 'paste', 'copy'].includes(a.k))) {
+      if (there > 0 && from >= 0 && out[from].title === act.title && !out.slice(from + 1, j).some((a) => a.k === 'checkpoint') && !out.slice(there + 1, j).some((a) => ['text', 'paste', 'copy'].includes(a.k))) {
         out[from].url ||= act.url;
         out.splice(went > from ? went : there);
       }
@@ -160,6 +160,7 @@ class Distiller {
   /** Waits for the screen, by its title or by what is used there next. */
   arrive(s, i) {
     const then = this.acts.slice(i).find((a) => a.k !== 'screen' && !(a.k === 'click' && EMPTY.has(a.type)));
+    if (then?.k === 'checkpoint') return; // the explicit check replaces the inferred wait
     const used = !then ? '' : then.k === 'click' && !LISTED.has(then.type) && !then.shell && !fleeting(then.name) ? nameFor(then.name) : ['text', 'paste'].includes(then.k) && !isAddress(then.field) && then.field?.type !== T.doc ? nameFor(then.field?.name || '') : '';
     const names = [...new Set([lasting(s.title), used].filter((n) => n && n.length > 2))];
     if (!names.length || this.steps.at(-1)?.line.startsWith('expect ')) return;
@@ -176,6 +177,10 @@ class Distiller {
   /** Handles act i. @returns the number of the next one */
   one(i) {
     const a = this.acts[i], went = this.leadsTo(i);
+    if (a.k === 'checkpoint') {
+      this.put(`checkpoint ${a.name}`);
+      return i + 1;
+    }
     if (a.k === 'screen') { // came by itself, or by something outside of any window
       const { screen, at } = this.leadsTo(i - 1);
       if (screen && screen.exe !== this.screen?.exe) this.enter(screen, at + 1);

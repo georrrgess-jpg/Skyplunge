@@ -9,6 +9,12 @@ export const THEMES = [
   { name: 'Lagoon', a: '#5FD9A0', b: '#17C9B8', c: '#2F8BFF' },
   { name: 'Sky', a: '#62BDFF', b: '#3D7BFF', c: '#8B4DFF' },
   { name: 'Aurora', a: '#B79CFF', b: '#7A5CFF', c: '#19D3DA' },
+  { name: 'Glacier', a: '#77E1F3', b: '#458FE9', c: '#4764DC' },
+  { name: 'Orchid', a: '#D6A6FF', b: '#A555F1', c: '#F168AF' },
+  { name: 'Citrus', a: '#D6E76B', b: '#60C890', c: '#139C9A' },
+  { name: 'Coral', a: '#FF978C', b: '#FF687A', c: '#EF935A' },
+  { name: 'Pearl', a: '#CED9EA', b: '#849AC4', c: '#7273AF' },
+  { name: 'Honey', a: '#FFCE69', b: '#F0993A', c: '#E46743' },
 ];
 
 export const themeFor = (accent = '') => THEMES.find((t) => t.a.toLowerCase() === accent.toLowerCase()) || { name: 'Own', a: accent || THEMES[0].a, b: accent || THEMES[0].b, c: accent || THEMES[0].c };

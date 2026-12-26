@@ -1,0 +1,13 @@
+html, body { background: transparent; margin: 0; overflow: hidden; pointer-events: none; user-select: none; forced-color-adjust: none; }
+#seat, #shadow, #bob { position: absolute; }
+#seat { top: 0; left: 0; }
+#bob { left: -50px; top: -80px; transform-origin: 50% 80%; }
+#shadow {
+  width: 74px;
+  height: 12px;
+  top: -6px;
+  left: -37px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse closest-side, #09071261 0%, #0606142e 56%, transparent 100%);
+}
+@media (forced-colors: active) { #shadow { display: none; } }

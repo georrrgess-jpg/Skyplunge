@@ -5,7 +5,12 @@
 const OPEN = 'hey|hay|hei|hi|high|hello|hallo|hullo|okay|ok|o\\.k\\.|yo|(?:hey )?wake up|wake';
 const HEY = `${OPEN}|he|eh|ey|ay|a|oh|um|uh|you|your|yeah|you're`; // “hey” as it may be written down
 const BOB = '(?:hey|hay|he)?b(?:o|a|u)[bp]';
-const FIRST = new RegExp(`^\\W*(?:(?:\\S+\\s+)?(?:${OPEN})\\W+|(?:(?:${HEY})\\W+)*)${BOB}(?![\\p{L}\\p{N}'’])([\\s,.!?…:;–—-]*)`, 'iu');
+const FIRST = new RegExp(`^[\\s,.!?…:;–—-]*(?:(?:${HEY})[\\s,.!?…:;–—-]+)*${BOB}(?![\\p{L}\\p{N}'’])([\\s,.!?…:;–—-]*)`, 'iu');
+// Close sounds are fine when deciding whether to listen. They cannot authorize
+// a direct action, and neither can a name quoted in a longer sentence.
+const DIRECT_NAME = /^(?:(?:hey|hi|hello|ok(?:ay)?|yo|(?:hey[\s,]+)?wake up)[\s,.!?…:;–—-]+)?bob[\s,.!?…:;–—-]+/i;
+const directAfterName = (text) => DIRECT_NAME.test(text) ? text.replace(DIRECT_NAME, '') : null;
+const REQUEST = /^(?:come out and play|weak spot|is this .{1,48} better|keep going|(?:a )?(?:nudge|hint|answer)|fill (?:out )?this form|my details)[.!?]*$/i;
 
 const PRONOUN = '(?:it|there|this|that|these|those|he|she|they|we|i|you|anything|anyone)', SUBJECT = `(?:${PRONOUN}|the|my|our|your|a|an|any|all)`;
 // “Bob is late”, “Bob and Ana”, “Bob, my brother”: about him, not to him.
@@ -24,7 +29,7 @@ function afterName(text, { bare = false, final = true } = {}) {
   const m = FIRST.exec(text);
   if (!m) return null;
   const rest = text.slice(m[0].length), breath = /[,.!?…:;–—-]/.test(m[1]);
-  if (bare && !new RegExp(`(?:${OPEN})\\W+${BOB}\\W*$`, 'iu').test(m[0])) return ASKS_IT.test(rest) || (breath && ASKS_IT_AFTER_A_BREATH.test(rest)) ? rest : null;
+  if (bare && !new RegExp(`(?:${OPEN})\\W+${BOB}\\W*$`, 'iu').test(m[0])) return ASKS_IT.test(rest) || REQUEST.test(rest) || (breath && ASKS_IT_AFTER_A_BREATH.test(rest)) ? rest : null;
   // “Hey Bob is what they called him.”
   if (final && !breath && ABOUT_HIM.test(rest) && !/\?\W*$/.test(rest)) return null;
   return rest;
@@ -63,4 +68,4 @@ function listening(text) {
   return LISTEN.test(t) ? true : DONT.test(t) ? false : null;
 }
 
-module.exports = { afterName, toRest, listening };
+module.exports = { afterName, directAfterName, toRest, listening };

@@ -1,7 +1,7 @@
 'use strict';
 // Changing a skill by hand, on its page: a step is added, moved or reworded, and "[Customer]" in a step stands
 // for something that is different each time. Each function gives { lines, params } and touches nothing.
-const { opOf, flat, escape, withValue, explain, MOST } = require('./lines');
+const { opOf, flat, escape, labels, withValue, explain, MOST } = require('./lines');
 
 const GAPS = /\[([\p{L}][\p{L}\p{N} '’&/-]{0,38})\]/gu;
 const KEYS = { control: 'ctrl', strg: 'ctrl', windows: 'win', return: 'enter', escape: 'esc', del: 'delete', 'page down': 'pagedown', 'page up': 'pageup' };
@@ -9,11 +9,14 @@ const KEYS = { control: 'ctrl', strg: 'ctrl', windows: 'win', return: 'enter', e
 /** What can be added, with the words for the page. */
 const STEPS = [
   { id: 'open', name: 'Open', hint: 'A program or an address' },
-  { id: 'press', name: 'Press', hint: 'The words on the button or link' },
+  { id: 'focus', name: 'Go to a window', hint: 'The name in the title bar' },
+  { id: 'file', name: 'Open a file', hint: 'The full file name' },
+  { id: 'press', name: 'Press', hint: 'Button or link, e.g. Save | Save now' },
   { id: 'set', name: 'Fill in', hint: 'Box: what goes in it' },
   { id: 'type', name: 'Type', hint: 'What to type where the cursor is' },
   { id: 'key', name: 'Press a key', hint: 'For example: Ctrl+S' },
   { id: 'until', name: 'Wait until it shows', hint: 'Words that show when it is ready' },
+  { id: 'checkpoint', name: 'Check before continuing', hint: 'Exact label or window title, e.g. Order saved' },
   { id: 'confirm', name: 'Ask me first', hint: 'What you want to be asked' },
   { id: 'yours', name: 'Leave it to me', hint: 'What you do yourself' },
 ];
@@ -62,9 +65,9 @@ function reworded(skill, i, value) {
 }
 
 /** A step goes up or down. The waiting that belongs to it, which is not shown, goes with it. */
-function moved(skill, i, by) {
+function moved(skill, i, by, single = false) {
   at(skill, i);
-  const quiet = (l) => ['expect', 'until', 'wait'].includes(opOf(l)), groups = [];
+  const quiet = (l) => !single && ['expect', 'until', 'wait'].includes(opOf(l)), groups = [];
   for (const [n, l] of skill.lines.entries()) quiet(l) && groups.length && n !== i ? groups.at(-1).push(n) : groups.push([n]);
   const g = groups.findIndex((x) => x.includes(i)), to = g + Math.sign(by);
   if (!groups[to]) return null; // it is the first or the last already
@@ -79,6 +82,7 @@ function added(skill, kind, said, after = skill.lines.length - 1) {
   if (!text) throw new Error('Say what the step is to do.');
   if (skill.lines.length >= MOST.lines) throw new Error(`A skill can have ${MOST.lines} steps at most.`);
   let line = `${kind} ${flat(text)}`;
+  if (['press', 'until', 'checkpoint'].includes(kind)) line = `${kind} ${labels(text, kind)}`;
   if (kind === 'type') line = `type ${escape(text)}`;
   if (kind === 'key') line = `key ${text.toLowerCase().split(/\s*\+\s*/).map((k) => KEYS[k.trim()] || k.trim()).join('+')}`;
   if (kind === 'set') {
@@ -86,8 +90,8 @@ function added(skill, kind, said, after = skill.lines.length - 1) {
     if (!m) throw new Error('Write the name of the box, a colon, and what goes in it. For example: “Customer: Miller”.');
     line = `set ${flat(m[1])}: ${escape(m[2])}`;
   }
-  const n = Math.max(-1, Math.min(skill.lines.length - 1, Number.isInteger(after) ? after : skill.lines.length - 1));
-  return { lines: [...skill.lines.slice(0, n + 1), line, ...skill.lines.slice(n + 1)], params };
+  if (after !== -1) at(skill, after);
+  return { lines: [...skill.lines.slice(0, after + 1), line, ...skill.lines.slice(after + 1)], params };
 }
 
 module.exports = { STEPS, named, reworded, moved, added };

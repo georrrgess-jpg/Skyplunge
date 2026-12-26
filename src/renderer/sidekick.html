@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'">
+  <title>Game sidekick</title>
+  <link rel="stylesheet" href="sidekick.css">
+</head>
+<body>
+  <section hidden id="clue" role="status">
+    <header>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3v18 M5 4c5-4 9 4 15 0v10c-6 4-10-4-15 0"/></svg>
+      <strong id="game"></strong>
+      <span id="level"></span>
+    </header>
+    <p id="words"></p>
+    <footer id="next"></footer>
+  </section>
+  <script src="sidekick.js"></script>
+</body>
+</html>

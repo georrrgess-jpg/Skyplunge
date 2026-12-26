@@ -35,6 +35,8 @@ li.screen { font-weight: var(--w-2); }
 li.said { color: var(--dust); }
 li.said span:last-child { -webkit-line-clamp: 4; }
 li.yours .mark { color: var(--mint); }
+li.checkpoint { color: var(--mint); font-weight: var(--w-2); }
+li.checkpoint .mark { color: currentColor; }
 li.eye-less .mark { color: var(--dust); }
 li.fresh { animation: come var(--d-move) var(--out); }
 @keyframes come { from { opacity: 0; transform: translateY(8px); } }

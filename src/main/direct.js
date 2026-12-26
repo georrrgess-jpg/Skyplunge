@@ -31,4 +31,21 @@ function tip({ acts, exe, title, wish, told }) {
   return '';
 }
 
-module.exports = { straight, pageFor, tip };
+// A model sometimes opens a console to carry out an ordinary Windows task. Leave the
+// existing approval checks in place for actual shell work and for a terminal already open.
+const SHELL = /^(?:(?:windows|microsoft) )?(?:powershell(?: ise| \d+(?:\.\d+)*)?|pwsh|cmd|wt|command prompt|command line|terminal(?: preview)?|git bash|bash|wsl)(?:\.exe)?(?:\s*(?:\((?:admin|administrator|x86|x64)\)|[-/].*))?$/i;
+const WANTED = /\b(?:terminal|power\s?shell|pwsh|cmd|command (?:line|prompt)|console|git bash|bash|wsl|shell|run (?:this|the|a) (?:script|command)|run (?:npm|pnpm|npx|git|python|pip|node|cargo)\b)/i;
+const AVOID = /\b(?:without|avoid|don't|don’t|do not|never|no)\b[^.?!]{0,36}\b(?:terminals?|power\s?shell|pwsh|cmd|command (?:line|prompt)|console|bash|shell)\b/i;
+function preferApp(cmd, wish = '', front = null) {
+  let name;
+  if (cmd.op === 'open') name = cmd.target;
+  else if (['press', 'click', 'double'].includes(cmd.op)) name = cmd.label || cmd.names?.[0];
+  else if (['type', 'paste', 'set'].includes(cmd.op) && (/^(?:run|search|start|windows search)$/i.test(front?.title) || /^(?:startmenuexperiencehost|searchhost|searchapp|explorer)$/i.test(front?.exe))) name = cmd.text;
+  if (!name || !SHELL.test(name.trim().replace(/^"(.*)"$/, '$1').replace(/^([a-z]:|%\w+%)\\[^\n]*\\/i, ''))) return;
+  if (WANTED.test(wish) && !AVOID.test(wish)) return;
+  const page = pageFor(wish);
+  const how = page ? 'open ms-settings directly with ' + page : FILES.test(wish) ? 'use disk commands on the files directly' : 'use a built-in command or the app’s own menus';
+  throw new Error('No terminal was requested. Do not launch a shell for this job. Please ' + how);
+}
+
+module.exports = { straight, pageFor, tip, preferApp };

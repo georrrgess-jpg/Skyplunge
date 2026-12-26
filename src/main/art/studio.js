@@ -21,6 +21,7 @@ const { Sources } = require('./sources');
 const { methods, buttons, NEAREST } = require('./after');
 const hand = require('./hand');
 const inPaint = require('./paint');
+const { waitForCanvas } = require('./paint-app');
 const { forPaint, whileDrawing } = require('./paint-said');
 
 const FRESH_MS = 12 * 60e3; // so long "make it darker" is about the picture
@@ -439,7 +440,12 @@ class Studio {
       const deps = {
         ...(ref ? { seconds: 100 } : {}),
         signal: stop, mine, front: () => this.front().key,
-        stroke: (points) => input.stroke(points, stop),
+        stroke: async (points) => {
+          await waitForCanvas(input, where.id, stop);
+          mine();
+          if (this.front().key !== where.key) throw new Error('the drawing window moved while I waited');
+          return input.stroke(points, stop);
+        },
         seen: async (points) => {
           await new Promise((r) => setTimeout(r, 120)); // until it is on the screen
           // Every dot of the screen: in a smaller picture a thin line has no colour of its own.

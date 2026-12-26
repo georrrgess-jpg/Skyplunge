@@ -2,6 +2,7 @@
 // Human-feeling mouse and keyboard on top of the raw platform backend, plus
 // the watcher that notices when the real user takes over.
 const EventEmitter = require('events');
+const privateView = require('../private-view');
 
 const backend = process.platform === 'win32' ? require('./win32') : require('./linux');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -91,6 +92,14 @@ class Input extends EventEmitter {
   /** @param pressed a key or a button of the mouse is down */
   noteUser(p, pressed = false) {
     this.expected = p;
+    // A window the user takes over is no longer safe for automatic cleanup.
+    // Share can hide that activity and virtualize foreground() for Bob. Tell
+    // the workspace only the real window handle, never the key or location.
+    if (this.listenerCount('physical')) {
+      let id;
+      try { id = this.raw.foreground(); } catch { /* no reliable target */ }
+      this.emit('physical', id || 0);
+    }
     if (this.share?.beside(p, pressed)) return void (this.bobMovedLast = false); // in their own window on another monitor
     this.lastUserAt = Date.now();
     this.bobMovedLast = false;
@@ -114,8 +123,26 @@ class Input extends EventEmitter {
     }
   }
   reach(id) {
+    this.permit(id);
     const title = this.blocked(id);
     if (title) throw new OutOfReach(title);
+  }
+
+  // Check the physical destination at dispatch. A queued job can lose focus
+  // to a private page long after planning has finished. Key-up and button-up
+  // must still be delivered if focus changes with a modifier held.
+  permit(id) {
+    if (!this.protectedGame && !privateView.active()) return;
+    const target = id ?? backend.foreground();
+    if (privateView.isProtected(target) || (!target && privateView.active()) || this.protectedGame?.(target)) {
+      throw new Aborted('This window is reserved for you. Switch to a different window to continue.');
+    }
+  }
+
+  permitPoint(x, y) {
+    if (!this.protectedGame && !privateView.active()) return;
+    if (x == null) ({ x, y } = backend.cursor());
+    this.permit(this.windowAt(x, y));
   }
 
   // --- actions ------------------------------------------------------------
@@ -123,6 +150,7 @@ class Input extends EventEmitter {
     return this.share ? this.share.during(() => this.glideNow(x, y, signal), signal, { stay: true }) : this.glideNow(x, y, signal);
   }
   async glideNow(x, y, signal) {
+    this.permitPoint(x, y);
     const from = backend.cursor();
     const dist = Math.hypot(x - from.x, y - from.y);
     const base = GLIDE_MS[this.speed] ?? 110;
@@ -157,15 +185,20 @@ class Input extends EventEmitter {
   }
 
   async withMods(mods, fn) {
-    for (const m of mods) this.press(m, true);
+    const down = [];
     try {
+      for (const m of mods) {
+        this.press(m, true);
+        down.push(m);
+      }
       return await fn();
     } finally {
-      for (const m of [...mods].reverse()) this.press(m, false);
+      for (const m of down.reverse()) this.press(m, false);
     }
   }
 
   press(name, down) {
+    if (down) this.permit();
     if (/^esc(ape)?$/.test(name)) this.ownEscAt = Date.now();
     backend.keyEvent(name, down);
     if (down) this.held.add(name);
@@ -186,6 +219,7 @@ class Input extends EventEmitter {
     this.emit('click', { x, y, button, count });
     await this.withMods(mods, async () => {
       for (let i = 0; i < count; i++) {
+        this.permitPoint();
         this.mark(); // the look before the press may have taken a while, and his own button is not the user's
         backend.button(button, true);
         await sleep(12);
@@ -216,7 +250,9 @@ class Input extends EventEmitter {
     return this.share ? this.share.during(() => this.dragNow(x, y, x2, y2, signal), signal) : this.dragNow(x, y, x2, y2, signal);
   }
   async dragNow(x, y, x2, y2, signal) {
+    this.permitPoint(x2, y2);
     await this.glide(x, y, signal);
+    this.permitPoint();
     backend.button('left', true);
     try {
       await sleep(60);
@@ -251,6 +287,7 @@ class Input extends EventEmitter {
       this.mark();
       await sleep(4);
     } else await this.glide(first.x, first.y, signal);
+    this.permitPoint();
     backend.button('left', true);
     try {
       await sleep(down);
@@ -266,6 +303,7 @@ class Input extends EventEmitter {
             throw new Aborted('user');
           }
           const p = { x: Math.round(a.x + ((b.x - a.x) * k) / steps), y: Math.round(a.y + ((b.y - a.y) * k) / steps) };
+          if (privateView.active()) this.permitPoint(p.x, p.y);
           backend.moveTo(p.x, p.y);
           this.expected = p;
           this.mark();
@@ -288,6 +326,7 @@ class Input extends EventEmitter {
     const step = Math.sign(amount) * Math.max(1, Math.round(Math.abs(amount) / 8));
     for (let left = Math.abs(amount); left > 0; left -= Math.abs(step)) {
       if (signal?.aborted) throw new Aborted();
+      this.permitPoint();
       backend.wheel(Math.sign(amount) * Math.min(left, Math.abs(step)), horizontal);
       await sleep(12);
     }
@@ -299,6 +338,7 @@ class Input extends EventEmitter {
   }
   async comboNow(keys, signal) {
     if (signal?.aborted) throw new Aborted();
+    this.permit();
     keys.forEach((k) => backend.vkFor(k)); // reject unknown keys before pressing anything
     if (await this.desk?.(keys)) return; // a window to another monitor, see parts/desk.js
     if (keys.length === 2 && keys[0] === 'win' && (await this.place(keys[1]))) return;
@@ -373,6 +413,7 @@ class Input extends EventEmitter {
     for (let i = 0; i < chars.length; i += 12) {
       if (signal?.aborted) throw new Aborted();
       if (this.share) await this.share.sure(signal);
+      this.permit();
       backend.typeChunk(chars.slice(i, i + 12).join(''));
       this.mark();
       await sleep(8);
@@ -381,6 +422,7 @@ class Input extends EventEmitter {
 
   /** The left button goes down and stays down until it is let go: "press and hold". */
   button(down) {
+    if (down) this.permitPoint();
     backend.button('left', down);
     this.pressing = down;
     this.mark();
@@ -505,11 +547,19 @@ class Input extends EventEmitter {
       }, ms).unref?.();
     }
   }
-  focusWindow(id) {
+  /**
+   * Windows often refuses a plain request for the front, and gives in after a tap of a harmless key. That key must not reach a
+   * game or a private page: there he asks without it, and takes a no. Anywhere else the user's program has to get its keyboard back.
+   */
+  gentle(id) {
+    return privateView.active() || this.protectedGame?.(backend.foreground()) || this.protectedGame?.(id) ? { keys: false } : undefined;
+  }
+  focusWindow(id, options) {
+    if (options?.keys === false) return backend.focusWindow(id, { keys: false });
     if (this.share?.quietly(id)) return true;
     this.mark();
     this.share?.goes(id);
-    return backend.focusWindow(id);
+    return backend.focusWindow(id, this.gentle(id));
   }
   /**
    * Lets a window that never takes the keyboard feel the mouse all the same. On Windows, Chromium throws away
@@ -547,7 +597,7 @@ class Input extends EventEmitter {
     win.focus();
     if (process.platform === 'win32' && win.getNativeWindowHandle) {
       const id = Number(win.getNativeWindowHandle().readBigUInt64LE());
-      if (Number(backend.foreground()) !== id) backend.focusWindow(id);
+      if (Number(backend.foreground()) !== id) backend.focusWindow(id, this.gentle(id));
     }
     win.webContents?.focus?.();
   }

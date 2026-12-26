@@ -85,7 +85,9 @@ const WIDE = 595.28; // points, as wide as a sheet of A4
  * @param paper 'a4' | 'letter' puts pictures on such a sheet with a margin; without it the page is as the picture is
  */
 async function merge(list, { paper = '', report = () => {} } = {}) {
-  const { PDFDocument } = pdfLib(), out = await PDFDocument.create();
+  // As in pick(), identical pages should not produce a different file solely
+  // because the export ran a second later.
+  const { PDFDocument } = pdfLib(), out = await PDFDocument.create({ updateMetadata: false });
   let pages = 0;
   for (const [i, f] of list.entries()) {
     report(i, list.length);

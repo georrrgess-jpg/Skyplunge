@@ -832,21 +832,30 @@ test('"how much did that cost?" is answered during a job too, and the job goes o
 test('a question about cost that only the model can place always comes with the figures', async (t) => {
   const figures = /what Bob himself cost: I’m not done with this one yet\. The one before: that took one step and cost about 2 cents/;
   // In the first reply, which still comes in after the question, and in a later one.
-  for (const [wish, q, wait] of [['find the cheapest flights to Paris', 'How much did that cost?', 20], ['book a table for two and tell me', 'How much was that?', 20], ['book a table for two and tell me', 'How much was that?', 100]]) {
+  for (const [wish, q, during] of [['find the cheapest flights to Paris', 'How much did that cost?', 1], ['book a table for two and tell me', 'How much was that?', 1], ['book a table for two and tell me', 'How much was that?', 2]]) {
     const r = desk(t, { usage: () => ({ input_tokens: 10000, output_tokens: 0 }) });
     spending({ talk: r.talk, agent: r.agent });
     await r.talk.start();
     r.agent.send('write a letter to the council');
     await r.idle();
     r.agent.forget();
-    r.script.push({ text: 'click 5 5 | A\n', ms: 60 }, { text: 'click 5 6 | B\n', ms: 60 }, { text: 'done ok\n' });
+    r.script.push({ text: 'click 5 5 | A\n' }, { text: 'click 5 6 | B\n' }, { text: 'done ok\n' });
+    // Ask while the chosen reply is in flight, regardless of how busy the machine is.
+    const { create } = r.agent.socket;
+    let from, step = 0;
+    r.agent.socket.create = async (body, how) => {
+      const reply = await create(body, how);
+      if (!how.aside && ++step === during) {
+        from = r.requests.length;
+        r.say(q);
+      }
+      return reply;
+    };
     r.agent.send(wish);
-    await sleep(wait);
-    const from = r.requests.length;
-    r.say(q);
     await r.idle();
+    assert.equal(from, 1 + during, 'the prior job and the expected step reached the model');
     const asked = r.requests.slice(from).map((x) => JSON.stringify(x.input)).find((x) => x.includes(q));
-    assert.match(asked, figures, `${wish} / ${q} / ${wait}`);
+    assert.match(asked, figures, `${wish} / ${q} / step ${during}`);
   }
   // After a question of his own, which only the model can go on with.
   for (const q of ['How much have I spent so far?', 'How much did that cost?']) {

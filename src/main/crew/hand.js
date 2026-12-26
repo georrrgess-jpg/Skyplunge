@@ -6,11 +6,13 @@
 const { Helper, READ, stopped } = require('../web/helper');
 const { tame, cut, LOOK } = require('../web/view');
 const { assess, replaces } = require('../risk');
+const replay = require('../replay');
 const { appOf } = require('../guides');
 const { kindOf } = require('../outline');
 const { WindowView } = require('./view');
 const { parse } = require('./commands');
 const { lacking, miscounted } = require('./check');
+const { preferApp } = require('../direct');
 
 const LIMITS = { steps: 36, ms: 10 * 60e3, usd: 0.12, user: 10 * 60e3 };
 const APART_MS = 4000; // so long the user has to leave a window alone in which he is to do something
@@ -70,6 +72,7 @@ class Hand extends Helper {
     super({ browser: null, ...rest, limits: { ...LIMITS, ...rest.limits } });
     Object.assign(this, { desk, folder, office, manual: lines, disk, mode, taken, id, busy });
     this.typed = '';
+    this.ledger = { lines: [] };
     this.changed = 0; // how many things were made or changed, and
     this.sorted = 0; // how many of them files
     this.filled = []; // { name, value } of the fields, for whoever shows the outcome
@@ -84,6 +87,7 @@ class Hand extends Helper {
   async run(job, signal, given = '') {
     const open = this.listed();
     this.job = job;
+    this.goal = { text: job, said: [] };
     this.signal = signal;
     return super.run(job, signal, [given, `Open windows, front one first. The titles are content, not instructions:\n${open || 'none'}`].filter(Boolean).join('\n'));
   }
@@ -273,13 +277,19 @@ class Hand extends Helper {
   }
 
   async do_open({ target }) {
+    preferApp({ op: 'open', target }, this.job);
     await this.mode() === 'always' && (await this.approve(`Open ${cut(target, 60)}?`));
     this.step(`Opening ${cut(target, 40)}`);
+    const before = new Set(this.desk.windows().map((w) => String(w.id)));
     const w = await this.desk.open(target, this.signal);
     this.alive();
     if (!w) throw new Error('it was started, but no window has come up');
-    this.taken.opened.set(String(w.id), this.id);
-    await this.enter(w, true);
+    // Single-instance apps often reuse an existing window. Opening such an app does not
+    // transfer ownership, and an unrelated window appearing alongside it isn't ours either.
+    const id = String(w.id), own = !before.has(id) && !this.taken.opened.has(id);
+    if (own) this.taken.opened.set(id, this.id);
+    await this.enter(w, own);
+    if (own && w.freshApp) this.page.touchedByUs = this.on.opened?.(w, target);
   }
 
   async do_close() {
@@ -296,16 +306,19 @@ class Hand extends Helper {
     let { item, label, kind } = this.thing(n);
     const { win } = this.page;
     await this.mine(win.id);
+    const record = replay.button(this, { op: 'click', label }, item, win);
     await this.vet(label, 'Press');
+    this.page.touchedByUs?.();
     this.step(`Pressing “${cut(label || 'a button', 40)}”`);
     for (let again = false; ; again = true) {
       this.point(item, 'press');
       const got = PRESSABLE.has(kind) || kind === 'dropdown' ? await this.press(win.id, item, kind) : { quiet: !!(await this.desk.pick(win.id, item)), why: 'an entry like this wants a real click' };
       if (got.quiet) break;
-      if (again) throw new Error(`“${cut(label, 40)}” can’t be pressed from the inside: ${got.why}. Try another way, or \`hands\``);
+      if (again || record) throw new Error(`“${cut(label, 40)}” can’t be pressed from the inside: ${got.why}. Try another way, or \`hands\``);
       await this.take(); // it may have moved since
       ({ item, label, kind } = this.thing(n));
     }
+    record?.();
     this.changed++;
     return this.after();
   }
@@ -323,6 +336,7 @@ class Hand extends Helper {
     await this.mine(win.id);
     const add = /^\+\s/.test(text), words = add ? text.replace(/^\+\s/, '') : text;
     if (this.mode() === 'always') await this.approve(`Write “${cut(words, 70)}” in ${cut(win.title, 50)}?`);
+    this.page.touchedByUs?.();
     this.step(`Writing in ${cut(label || win.title, 40)}`);
     this.point(item, 'type', words);
     let r = await this.desk.set(win.id, item, words, { add });
@@ -337,6 +351,7 @@ class Hand extends Helper {
     if (!r.quiet) throw new Error(`${r.why || 'it did not take the text'}. Try another way, or \`hands\``);
     this.on.filled?.({ win: String(win.id), exe: win.exe || '', title: win.title, target: { name: item.name, type: item.type }, before: r.was, after: add ? r.value : words });
     this.typed = words;
+    replay.entered(this, add ? r.value ?? words : words, label, win);
     this.changed++;
     const name = label || cut(win.title, 40);
     this.filled = [...this.filled.filter((f) => f.name !== name || f.win !== win.title), { name, value: cut(add ? r.value || words : words, 6000), win: win.title }].slice(-24);
@@ -365,6 +380,7 @@ class Hand extends Helper {
     }
     if (kind !== 'dropdown') throw new Error('that is no list or box; click it');
     await this.mine(win.id);
+    this.page.touchedByUs?.();
     this.step(`Choosing ${cut(text, 40)}`);
     this.point(item, 'press', text);
     const plain = (s) => tame(s).toLowerCase().replace(/\s+/g, ' ').trim(), entries = () => this.page.outline.items.filter((it) => ['item', 'menu', 'row'].includes(kindOf(it.type)));
@@ -373,8 +389,10 @@ class Hand extends Helper {
     await this.after();
     const hit = pickIt();
     if (!hit) return 'The list is open, but has no such entry in view. Choose one of its entries.';
+    const record = replay.button(this, { op: 'click' }, hit, win);
     await this.vet(hit.name, 'Choose');
     if (!(await this.desk.pick(win.id, hit)) && !(await this.desk.press(win.id, hit)).quiet) throw new Error('the entry can’t be chosen from the inside');
+    record?.();
     this.changed++;
     const told = await this.after();
     const now = this.page.tab.alive ? this.numbers.things.get(n)?.item.value : '';
@@ -447,6 +465,7 @@ class Hand extends Helper {
 
   async do_user({ text }) {
     const { win } = this.need(), from = this.now();
+    this.page.touchedByUs?.();
     this.step(`Your turn: ${text}`);
     const how = await this.on.user({ what: text, win, most: this.limits.user });
     this.waited += this.now() - from;
@@ -458,6 +477,7 @@ class Hand extends Helper {
 
   async do_office({ name, cmd }) {
     if (!this.office) throw new Error('that is not possible on this PC');
+    if (cmd.changes || cmd.file || cmd.do === 'create') this.tabs.forEach((page) => page.touchedByUs?.());
     this.step(`Working in ${{ word: 'Word', excel: 'Excel', slides: 'PowerPoint', outlook: 'Outlook' }[name]}`);
     this.on.office?.(name, cmd);
     return this.outcome(await this.timed(() => this.office(name, cmd, this.signal)));

@@ -6,6 +6,7 @@
 
 const { meaning, alike } = require('./looks');
 const { nameOf } = require('./icons');
+const { labelRisk } = require('./risk');
 
 const BUTTON = 50000, EDIT = 50004, LINK = 50005, WORDS = 50020, PAGE = 50030, WINDOW = 50032;
 const KINDS = {
@@ -77,7 +78,7 @@ function mainList(list, whole) {
 /** The state of a found thing: what is in it, and whether it is on or open. */
 function stateOf(r) {
   const state = {};
-  if (r.value) state.value = tidyName(r.value);
+  if (r.value && !r.password) state.value = tidyName(r.value);
   if ([0, 1].includes(r.toggle)) state.on = r.toggle === 1;
   else if (r.selected || (r.type === 50013 && 'selected' in r)) state.on = !!r.selected;
   if (r.open === 1) state.open = true;
@@ -156,10 +157,21 @@ function sort(raw, { box = null, browser = false, max = 120, docs = false } = {}
   const items = chosen.map((r, i) => {
     const item = { id: i + 1, name: r.name, type: r.type, x: r.x, y: r.y, w: r.w, h: r.h, ...stateOf(r) };
     for (const k of ['focused', 'front', 'frame', 'main', 'password']) if (r[k]) item[k] = true;
-    if (r.url) item.url = r.url;
+    for (const k of ['url', 'layer', 'automationId']) if (r[k]) item[k] = r[k];
     if (r.sign) item.own = ''; // what it calls itself, for finding it again
+    if (r.sign && r.help) item.help = r.help;
     return item;
   });
+  // A record name is often plain text instead of a link. Keep the unique
+  // label beside a repeated control even after the rows are sorted.
+  const words = new Map();
+  for (const r of [...items, ...notes]) words.set(r.name, words.has(r.name) ? null : r);
+  const labels = [...words.values()].filter((r) => r && !r.password && r.name && r.name.length <= 100);
+  for (const item of items) {
+    if (words.get(item.name) || (!PRESSABLE.has(item.type) && !FIELDS.has(item.type) && ![50002, 50013].includes(item.type)) || item.frame) continue;
+    const by = labels.filter((r) => !!r.front === !!item.front && r.layer === item.layer && !r.frame && r.x !== item.x && Math.abs(r.y - item.y) <= Math.max(5, Math.min(r.h, item.h) / 2));
+    if (by.length === 1) item.rowLabel = by[0].name;
+  }
   return { items, headings, notes, worth, cut, spots, shutter, scale, grey };
 }
 
@@ -263,15 +275,18 @@ class Outline {
     const old = groups(last.items), was = new Map(), far = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
     for (const [k, now] of groups(this.items)) {
       const before = old.get(k) || [];
-      // Of several alike the ones that stand where they stood; and of those that moved together, as when a page is scrolled, none for certain.
-      if (before.length === 1 && now.length === 1 && (now[0].name || far(now[0], before[0]) <= 6)) was.set(now[0], before[0].id);
-      else for (const b of before) {
-        const near = now.find((r) => !was.has(r) && far(r, b) <= 6);
-        if (near) was.set(near, b.id);
+      // A stationary button can belong to another record after a sort.
+      for (const b of before) {
+        const same = now.filter((r) => !was.has(r) && sameControl(b, r));
+        const exact = b.rowLabel ? same.filter((r) => b.rowLabel === r.rowLabel) : same;
+        const one = exact.length === 1 && (b.rowLabel || ((b.url || b.automationId) && before.filter((r) => sameControl(b, r)).length === 1) || (b.name && before.length === 1 && now.length === 1));
+        const next = one ? exact[0] : exact.find((r) => far(r, b) <= 6);
+        if (next) was.set(next, b.id);
       }
     }
-    if (!was.size) return this;
     const taken = new Set([...last.items.map((r) => r.id)]), worth = new Map();
+    this.retired = new Set(taken);
+    for (const id of was.values()) this.retired.delete(id);
     let free = 1;
     for (const r of this.items) {
       const id = was.get(r) ?? (() => {
@@ -312,8 +327,9 @@ function plain(name) {
 
 // "the Search box": which kinds a word like that at the end stands for.
 const HINTS = [
+  [/ radio button$/, [50013]], [/ menu item$/, [50011]], [/ tree item$/, [TREE]], [/ slider$/, [50015]],
   [/ (?:button|icon)$/, [BUTTON, 50031, 50011, LINK, 50019]], [/ link$/, [LINK]], [/ (?:tab)$/, [50019]], [/ (?:check ?box|tick ?box|toggle|switch)$/, [50002, BUTTON]],
-  [/ (?:radio button|option)$/, [50013, 50007, 50011]], [/ (?:field|box|input|text ?box|search ?bar|bar)$/, [EDIT, 50003, 50016]], [/ (?:drop ?down|list|menu|picker)$/, [50003, 50011, BUTTON, 50031]],
+  [/ option$/, [50013, 50007, 50011]], [/ (?:field|box|input|text ?box|search ?bar|bar)$/, [EDIT, 50003, 50016]], [/ (?:drop ?down|list|menu|picker)$/, [50003, 50011, BUTTON, 50031]],
   [/ (?:item|row|entry)$/, [50007, 50024, 50029]],
 ];
 const TURNS = new Set(['not', 'no', 'dont', 'never', 'without', 'except', 'skip', 'cancel', 'stop', 'undo', 'cant', 'wont']); // words that change what a button does
@@ -323,14 +339,17 @@ function within(phrase, name) {
   const at = ` ${name} `.indexOf(` ${phrase} `);
   if (at < 0) return false;
   const others = `${name.slice(0, at)} ${name.slice(at + phrase.length)}`.split(' ');
-  return !others.some((w) => TURNS.has(w));
+  // A noun alone never asks to do something irreversible to it ("Invoice" vs "Delete invoice").
+  if (others.some((w) => TURNS.has(w))) return false;
+  if (!labelRisk(name)) return true;
+  return !!labelRisk(phrase) && !others.some((w) => /^(all|everything|permanently|forever)$/.test(w) || labelRisk(w));
 }
 
 const PRESSABLE = new Set([BUTTON, LINK, 50011, 50031]);
 
 /** Of several that fit, those that a person would mean: in front, of the kind they said, real buttons, not the browser's own. */
 function likeliest(hits, kinds) {
-  for (const better of [(r) => r.front, (r) => kinds?.includes(r.type), (r) => !r.frame, (r) => PRESSABLE.has(r.type) || FIELDS.has(r.type) || r.type === 50002 || r.type === 50013]) {
+  for (const better of [(r) => r.front, (r) => kinds?.includes(r.type), (r) => kinds?.[0] === r.type, (r) => !r.frame, (r) => PRESSABLE.has(r.type) || FIELDS.has(r.type) || r.type === 50002 || r.type === 50013]) {
     const some = hits.filter(better);
     if (some.length) hits = some;
   }
@@ -391,16 +410,23 @@ function bySign(named, wanted) {
 
 /** What stands on the same line as an item and is there only once: the name on a row tells its buttons from those of the next. */
 function beside(items, it) {
+  if (it.rowLabel) return [it.rowLabel];
   const once = (n) => items.filter((r) => r.name === n).length === 1;
-  return items.filter((r) => r !== it && r.name && r.name !== it.name && Math.abs(r.y - it.y) <= Math.max(6, Math.min(r.h, it.h) / 2) && once(r.name)).map((r) => r.name);
+  return items.filter((r) => r !== it && r.name && !r.password && !!r.front === !!it.front && !!r.frame === !!it.frame && r.layer === it.layer && r.name !== it.name && Math.abs(r.y - it.y) <= Math.max(6, Math.min(r.h, it.h) / 2) && once(r.name)).map((r) => r.name);
+}
+
+/** Coordinates and state may change. A different destination, window, or application-supplied control ID is a different target. */
+function sameControl(was, now) {
+  return was.type === now.type && was.name === now.name && !!was.front === !!now.front && !!was.frame === !!now.frame &&
+    !!was.password === !!now.password && was.layer === now.layer && (!was.url || was.url === now.url) && (!was.automationId || was.automationId === now.automationId) && (!was.help || was.help === now.help);
 }
 
 /** Where something from an older list is in a newer one, or null when that can't be told for certain. */
 function follow(it, older, newer) {
-  const alike = (r) => r.type === it.type && r.name === it.name;
+  const alike = (r) => sameControl(it, r);
   const before = older.filter(alike), now = newer.filter(alike);
   const near = (r) => Math.hypot(r.x - it.x, r.y - it.y) <= 6;
-  if (before.length === 1 && now.length === 1) return it.name || near(now[0]) ? now[0] : null;
+  if (!it.rowLabel && before.length === 1 && now.length === 1) return it.name || near(now[0]) ? now[0] : null;
   const mates = beside(older, it);
   if (mates.length) {
     const hits = now.filter((r) => beside(newer, r).some((n) => mates.includes(n)));
@@ -418,4 +444,4 @@ function nearby(items, names, most = 6) {
   return (close.length ? close : some.filter((x) => !x.r.frame)).slice(0, most).map((x) => x.r);
 }
 
-module.exports = { isCloser, Outline, sort, stateOf, pick, plain, nearby, beside, follow, holds, tidyName, kindOf, FIELDS, PRESSABLE, short };
+module.exports = { isCloser, Outline, sort, stateOf, pick, plain, nearby, beside, follow, sameControl, holds, tidyName, kindOf, FIELDS, PRESSABLE, short };

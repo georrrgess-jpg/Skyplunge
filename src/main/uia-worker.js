@@ -8,7 +8,8 @@
 const { parentPort, workerData } = require('worker_threads');
 const koffi = require('koffi');
 const { left } = require('./leave');
-const { holds, tidyName } = require('./outline');
+const { blockedAt } = require('./private-view');
+const { holds, tidyName, stateOf } = require('./outline');
 const { getVolume } = require('./system');
 
 const ole32 = koffi.load('ole32.dll');
@@ -25,6 +26,10 @@ koffi.struct('UIA_POINT', { x: 'int32', y: 'int32' });
 const user32 = koffi.load('user32.dll');
 const WindowFromPoint = user32.func('intptr __stdcall WindowFromPoint(UIA_POINT at)');
 const GetAncestor = user32.func('intptr __stdcall GetAncestor(intptr hwnd, uint32 which)');
+const desk = {
+  foreground: user32.func('intptr __stdcall GetForegroundWindow()'),
+  windowAt: (x, y) => GetAncestor(WindowFromPoint({ x, y }), 2),
+};
 const FromHandle = koffi.proto('int32 __stdcall UiaFromHandle(void *self, intptr hwnd, _Out_ void **el)');
 const PropertyIs = koffi.proto('int32 __stdcall UiaPropertyIs(void *self, int32 id, UIA_VARIANT value, _Out_ void **condition)');
 const NameIs = koffi.proto('int32 __stdcall UiaNameIs(void *self, int32 id, UIA_VARIANT value, int32 flags, _Out_ void **condition)');
@@ -180,8 +185,11 @@ function request(key, properties, live = true, raw = false) {
 }
 const basics = () => request('basics', BASICS);
 const framed = () => request('framework', [...BASICS, FRAMEWORK]);
-const DETAILS = [...BASICS, VALUE, RANGE, OPEN, MODAL, SELECTED, TOGGLE, HEADING, DIALOG, INVOKES]; // all that `detail` reads
+const DETAILS = [...BASICS, OWN_ID, VALUE, RANGE, OPEN, MODAL, SELECTED, TOGGLE, HEADING, DIALOG, INVOKES]; // all that `detail` reads
 const details = () => request('outline', DETAILS, false);
+// Ask for extra properties in the same trip, only when we have something to compare them to.
+const checking = (target, point = false) => target?.automationId || target?.url || target?.help || target?.check
+  ? request('check target', [...DETAILS, FRAMEWORK, HELP, HAS_STATE, STATE]) : point ? framed() : basics();
 const inView = () => where(OFFSCREEN, truth(false));
 const isDialog = () => either([where(DIALOG, truth(true)), where(MODAL, truth(true))]);
 
@@ -202,6 +210,28 @@ function each(root, condition, wanted, most, fn) {
   });
 }
 
+// A short list cannot prove a field unique or tell us where to mask every
+// password. Keep the exact live objects through the comparison and action.
+function complete(root, condition, wanted, most, use) {
+  if (!condition || !wanted) return null;
+  return using(get(root, ELEMENT.FindAllBuildCache, FindCached, DESCENDANTS, condition, wanted), (found) => {
+    if (!read(found, ARRAY.Length)) return null;
+    const n = answer.readInt32LE(0);
+    if (n < 0 || n > most) return null;
+    const all = [];
+    try {
+      for (let i = 0; i < n; i++) {
+        const el = get(found, ARRAY.GetElement, GetElement, i);
+        if (!el) return null;
+        all.push(el);
+      }
+      return use(all);
+    } finally {
+      all.forEach(release);
+    }
+  });
+}
+
 const window = (hwnd) => get(uia, AUTOMATION.ElementFromHandle, FromHandle, hwnd);
 const basic = (el) => ({ name: readString(el, CACHED.Name), type: readInt(el, CACHED.ControlType), ...readRect(el, CACHED.BoundingRectangle) });
 /** Whether an element is the one that an outline or a search told of. There, names are tidied and places may be cut off at the window's edge. */
@@ -210,14 +240,16 @@ const isIt = (r, wanted, slack = 4) => r.type === wanted.type && tidyName(r.name
 const TOGGLES = new Set([50000, 50002, 50011, 50031]), OPENS = new Set([50000, 50003, 50011, 50024, 50031]), CHOSEN = new Set([50007, 50013, 50019, 50024, ROW]), VALUED = new Set([50003, EDIT, 50016]);
 
 /** Everything about one found element that an outline can use. It has to come with `details`. */
-function detail(el, urls = false) {
+function detail(el, urls = true) {
   const r = basic(el), { type } = r;
   if (r.w < 1 || r.h < 1) return null;
   if (readInt(el, CACHED.HasFocus)) r.focused = true;
   if (readInt(el, CACHED.IsPassword)) r.password = true;
   if (!readInt(el, CACHED.IsEnabled)) r.off = true;
   if ((VALUED.has(type) || type === DOCUMENT) && !r.password) r.value = String(property(el, VALUE) ?? '').slice(0, 300);
-  if (urls && type === LINK) r.url = String(property(el, VALUE) ?? '').slice(0, 600);
+  const id = !r.password && property(el, OWN_ID);
+  if (id) r.automationId = String(id).slice(0, 160);
+  if (urls && type === LINK && !r.password) r.url = String(property(el, VALUE) ?? '').slice(0, 600);
   if (type === 50015) r.value = String(Math.round((property(el, RANGE) ?? 0) * 100) / 100);
   if (TOGGLES.has(type)) r.toggle = property(el, TOGGLE) ?? 2;
   if (OPENS.has(type)) r.open = property(el, OPEN) ?? 3;
@@ -228,6 +260,23 @@ function detail(el, urls = false) {
   }
   if (type === WINDOW || LOOSE.includes(type)) r.dialog = property(el, DIALOG) === 1 || property(el, MODAL) === 1;
   return r;
+}
+
+/** A recycled rectangle with the same text must not inherit a click or approval. */
+function verified(el, target) {
+  if (!readInt(el, CACHED.IsEnabled)) return false;
+  if (target.automationId && String(property(el, OWN_ID) || '').slice(0, 160) !== target.automationId) return false;
+  if (target.help && String(property(el, HELP) || '').slice(0, 120) !== target.help) return false;
+  if (target.url && (readInt(el, CACHED.IsPassword) || String(property(el, VALUE) || '').slice(0, 600) !== target.url)) return false;
+  if (target.check) {
+    const r = detail(el);
+    if (!r) return false;
+    if (r.type === 50011 && property(el, HAS_STATE)) r.toggle = property(el, STATE) & TICKED || r.toggle === 1 ? 1 : 0;
+    const [key, value] = target.check;
+    const state = key === 'focused' ? r.focused : key === 'open' && [0, 1, 2].includes(r.open) ? r.open > 0 : stateOf(r)[key];
+    if (state !== value) return false;
+  }
+  return true;
 }
 
 const ICONS = [50000, 50031, 50011, 50019, 50007];
@@ -324,20 +373,77 @@ function realise(hwnds, name) {
 
 const place = (r) => `${r.type} ${r.name} ${r.x} ${r.y} ${r.w} ${r.h}`;
 
+/** Large windows usually omit plain text. Capture row labels at numbering time, before rows can move. */
+function rowLabels(root, list) {
+  const seen = new Map(), repeated = new Set();
+  for (const r of list) {
+    if (r.off || !r.name || ![50000, 50002, 50003, EDIT, LINK, 50013, 50031].includes(r.type)) continue;
+    const key = `${r.type} ${r.name}`;
+    if (seen.has(key)) repeated.add(seen.get(key)).add(r);
+    else seen.set(key, r);
+  }
+  if (!repeated.size) return;
+  const rows = [...repeated], known = new Set(list.map(place));
+  each(root, once('row labels', () => both(isType(WORDS), inView())), request('labels', BASICS, false), 1200, (el) => {
+    if (readInt(el, CACHED.IsPassword)) return;
+    const r = basic(el);
+    if (!r.name || r.name.length > 100 || r.w < 1 || r.h < 1 || known.has(place(r))) return;
+    if (rows.some((it) => Math.abs(it.y - r.y) <= Math.max(5, Math.min(it.h, r.h) / 2))) list.push(r);
+  });
+}
+
+// Translation needs the rectangles even of unnamed or custom password boxes.
+// Keep values and URLs out of the cache request itself. Don't guess a mask
+// when the provider cannot supply a password flag or its position.
+function privacyOutline(hwnd, popups, most, pageOnly) {
+  const out = [], condition = once('privacy outline', () => {
+    const hidden = where(PASSWORD, truth(true));
+    return hidden && either([hidden, both(either([...PRESSED, DOCUMENT, ROW, WORDS].map(isType)), inView())]);
+  });
+  const gather = (root) => complete(root, condition, basics(), most - out.length, (all) => all.every((el) => {
+    const password = property(el, PASSWORD), type = property(el, TYPE), box = readRect(el, CACHED.BoundingRectangle);
+    if (password === null || !type) return false;
+    if (box.w < 1 || box.h < 1) return !password && type !== EDIT;
+    const item = { ...box, type, name: password ? '' : readString(el, CACHED.Name) };
+    if (password) item.password = true;
+    if (property(el, FOCUS)) item.focused = true;
+    if (property(el, ENABLED) !== 1) item.off = true;
+    out.push(item);
+    return true;
+  }));
+  if (pageOnly) {
+    // The largest visible document also contains its child frames.
+    const size = (el) => { const r = readRect(el, CACHED.BoundingRectangle); return r.w * r.h; };
+    const ok = using(window(hwnd), (root) => complete(root, visiblePages(), basics(), 60, (all) => {
+      const page = all.sort((a, b) => size(b) - size(a))[0];
+      return page && size(page) > 0 && property(page, PASSWORD) === 0 && gather(page);
+    }));
+    if (!ok) return null;
+    // Some providers repeat a typed answer as a text child of an edit.
+    // Do not mistake those words for the page's request.
+    const edits = out.filter((r) => r.type === EDIT || r.password);
+    return out.filter((r) => r.type !== WORDS || r.password || !edits.some((box) => holds(box, r)));
+  }
+  for (const h of [...popups, hwnd]) if (!using(window(h), gather)) return null;
+  return out;
+}
+
 /** Everything in view that can be pressed or typed in. What is in a dialog or menu on top is marked as in front. */
-function outline(hwnd, popups, { words, rows, most = 700, urls = false }) {
-  const gather = (root, options, front) => {
+function outline(hwnd, popups, { words, rows, most = 700, urls = true, privacy = false, pageOnly = false }) {
+  if (privacy) return privacyOutline(hwnd, popups, most, pageOnly);
+  const gather = (root, options, front, layer) => {
     const out = [];
     each(root, outlined(options), details(), most, (el) => {
       const r = detail(el, urls);
-      if (r) out.push(front ? { ...r, front } : r);
+      if (r) out.push(front ? { ...r, front, ...(layer ? { layer: Number(layer) } : {}) } : r);
     });
     if (out.some(isIcon)) signs(root, out);
     return out;
   };
-  const above = popups.flatMap((h) => using(window(h), (root) => gather(root, { words: true, rows: true }, true), []));
+  const above = popups.flatMap((h) => using(window(h), (root) => gather(root, { words: true, rows: true }, true, h), []));
   return using(window(hwnd), (root) => {
     const rest = gather(root, { words, rows });
+    if (!words) rowLabels(root, rest);
     let inside = [];
     if (rest.some((r) => r.dialog)) {
       using(get(root, ELEMENT.FindAllBuildCache, FindCached, DESCENDANTS, once('dialogs', () => both(isDialog(), inView())), basics()), (found) => {
@@ -369,6 +475,7 @@ function named(hwnds, names, partly) {
           const r = detail(el);
           if (!r || r.w < 4 || r.h < 4 || r.off) return;
           if (readInt(el, CACHED.IsOffscreen)) r.away = true;
+          if (hwnd !== hwnds.at(-1)) Object.assign(r, { front: true, layer: Number(hwnd) });
           out.push(r);
         }),
       );
@@ -408,18 +515,21 @@ const pattern = (el, id) => get(el, ELEMENT.CurrentPattern, GetPattern, id);
 /** Runs `use` on this element or the one around it that `target` tells of. @returns { value }, or null when it is none of them */
 function upTo(el, target, use, level) {
   const r = basic(el);
-  if (isIt(r, target, 12)) return readInt(el, CACHED.IsEnabled) ? { value: use(el) } : null;
+  if (isIt(r, target, 12)) return verified(el, target) ? { value: use(el) } : null;
   if (level >= LEVELS || r.type === DOCUMENT || r.type === WINDOW) return null;
   const walker = once('walker', () => get(uia, AUTOMATION.ControlViewWalker, GetObject));
-  return using(get(walker, WALKER.ParentBuildCache, Related, el, basics()), (up) => upTo(up, target, use, level + 1));
+  return using(get(walker, WALKER.ParentBuildCache, Related, el, checking(target)), (up) => upTo(up, target, use, level + 1));
 }
 
 /** Runs `use` on the element in these windows that `target` tells of, or returns null. */
 function seek(hwnds, target, use) {
+  const scope = target.tree || target.layer || target.origin;
+  if (scope) hwnds = hwnds.filter((h) => Number(h) === scope);
+  if (!hwnds.length) return null;
   // It is where it was, more often than not. Then nobody has to go through a page with thousands of things.
   const top = GetAncestor(WindowFromPoint({ x: target.x, y: target.y }), 2);
   if (hwnds.some((h) => Number(h) === Number(top))) {
-    const there = using(get(uia, AUTOMATION.ElementFromPointBuildCache, FromPoint, { x: target.x, y: target.y }, basics()), (el) => upTo(el, target, use, 0));
+    const there = using(get(uia, AUTOMATION.ElementFromPointBuildCache, FromPoint, { x: target.x, y: target.y }, checking(target)), (el) => upTo(el, target, use, 0));
     if (there) return there.value;
   }
   const same = isType(target.type);
@@ -427,13 +537,13 @@ function seek(hwnds, target, use) {
   try {
     for (const hwnd of hwnds) {
       using(window(hwnd), (root) =>
-        using(get(root, ELEMENT.FindAllBuildCache, FindCached, DESCENDANTS, same, basics()), (found) => {
+        using(get(root, ELEMENT.FindAllBuildCache, FindCached, DESCENDANTS, same, checking(target)), (found) => {
           for (let i = 0, n = readInt(found, ARRAY.Length); i < n; i++) {
             const el = get(found, ARRAY.GetElement, GetElement, i);
             if (!el) continue;
             const r = basic(el);
             // Further off than a few dots it has moved, so it may be another one by now.
-            const far = isIt(r, target, 12) && readInt(el, CACHED.IsEnabled) ? Math.hypot(r.x - target.x, r.y - target.y) : Infinity;
+            const far = isIt(r, target, 12) && verified(el, target) ? Math.hypot(r.x - target.x, r.y - target.y) : Infinity;
             if (far < (best ? best.far : Infinity)) {
               if (best) release(best.el);
               best = { el, far };
@@ -496,7 +606,7 @@ const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 
 
 /**
  * Presses something without mouse or focus and looks whether it took.
- * @returns { way, took }: `took` is null when it does not show, as with a plain button. Null when it isn't there
+ * @returns { way, took }: `took` is null when it does not show, as with a plain button. A miss is distinct from a timeout.
  */
 function press(hwnds, target) {
   return seek(hwnds, target, (el) => {
@@ -509,7 +619,7 @@ function press(hwnds, target) {
       pause(25);
     }
     return { way, took: false };
-  });
+  }) || { moved: true };
 }
 
 /** Puts a text into a box without the keyboard. @returns { was, value, took }, or { password } or { readonly } */
@@ -562,17 +672,62 @@ function scroll(hwnd, x, y, by) {
   });
 }
 
+// IUIAutomationElement::GetRuntimeId (slot 4) hands back a SAFEARRAY of signed
+// integers. It lives only as long as the element does. Never keep IDs on disk.
+function runtimeOf(el) {
+  const array = once('runtime id', () => ({
+    lower: oleaut32.func('int32 __stdcall SafeArrayGetLBound(void *a, uint32 dim, int32 *value)'),
+    upper: oleaut32.func('int32 __stdcall SafeArrayGetUBound(void *a, uint32 dim, int32 *value)'),
+    read: oleaut32.func('int32 __stdcall SafeArrayGetElement(void *a, int32 *index, int32 *value)'),
+    free: oleaut32.func('int32 __stdcall SafeArrayDestroy(void *a)'),
+  }));
+  const a = get(el, 4, GetObject);
+  if (!a) return '';
+  try {
+    const at = new Int32Array(1), end = new Int32Array(1), value = new Int32Array(1), ids = [];
+    if (array.lower(a, 1, at) || array.upper(a, 1, end) || end[0] - at[0] > 64) return '';
+    for (let i = at[0]; i <= end[0]; i++) {
+      at[0] = i;
+      if (array.read(a, at, value)) return '';
+      ids.push(value[0]);
+    }
+    return ids.join('.');
+  } finally {
+    array.free(a);
+  }
+}
+
 /** Tabs in the strip at the top of a window: [{ name, x, y }] at their centres. */
-function tabs(hwnd, bottom) {
+function tabs(hwnd, bottom, identity = false, close = null) {
   const out = [];
-  using(window(hwnd), (root) =>
-    each(root, once('tabs', () => isType(50019)), basics(), 200, (el) => {
-      const r = basic(el);
-      // Web pages have "tabs" too; only the strip above the page counts.
-      if (r.w > 12 && r.y + r.h / 2 <= bottom) out.push({ name: r.name, x: r.x, y: r.y });
-    }),
-  );
-  return out;
+  let action = null, matches = 0;
+  try {
+    using(window(hwnd), (root) =>
+      each(root, once('tabs', () => isType(50019)), identity ? request('tab ids', [...BASICS, SELECTED]) : basics(), 200, (el) => {
+        const r = basic(el);
+        // Web pages have "tabs" too; only the strip above the page counts.
+        if (!(r.w > 12 && r.y + r.h / 2 <= bottom)) return;
+        const tab = { name: r.name, x: r.x, y: r.y };
+        if (identity) Object.assign(tab, { runtime: runtimeOf(el), selected: property(el, SELECTED) === 1 });
+        out.push(tab);
+        if (!close || !tab.selected || !tab.runtime || tab.runtime !== close.runtime || tab.name !== close.name) return;
+        if (!readInt(el, CACHED.IsEnabled) || readInt(el, CACHED.IsOffscreen)) return;
+        each(el, once('tab buttons', () => isType(50000)), basics(), 12, (button) => {
+          const b = basic(button);
+          if (!/^close(?: tab)?$/i.test(b.name) || !holds(r, b) || !readInt(button, CACHED.IsEnabled) || readInt(button, CACHED.IsOffscreen)) return;
+          if (++matches === 1) action = pattern(button, PATTERNS.invoke);
+        });
+      }),
+    );
+    if (!close) return out;
+    // Wait for the entire strip. An ambiguous selection or reused ID might
+    // only come to light after the apparent match, and a press can cancel it.
+    if (!action || matches !== 1 || out.filter((t) => t.selected).length !== 1) return false;
+    if (out.some((t) => !t.runtime) || new Set(out.map((t) => t.runtime)).size !== out.length) return false;
+    return !Atomics.load(close.stop, 0) && method(action, 3, Do)(action) === 0;
+  } finally {
+    if (action) release(action);
+  }
 }
 
 /**
@@ -607,6 +762,264 @@ function address(hwnd, bottom) {
   });
 }
 
+// --- Paperwork -------------------------------------------------------------------------
+// Never use outline(), address() or seek() here. Their broader searches can
+// fetch editable values or relocate a control by name and position.
+const corner = ({ x, y, w, h }) => ({ x: x - Math.ceil(w / 2), y: y - Math.ceil(h / 2), w, h });
+const available = (el) => property(el, ENABLED) === 1 && property(el, PASSWORD) === 0 && property(el, OFFSCREEN) === 0;
+
+// A web page can draw a tab or a fake address bar. Both must be in the
+// browser's own strip, outside any document, before the bar can be read.
+function chromePart(el, depth = 0) {
+  if (depth > 20) return false;
+  const walker = once('walker', () => get(uia, AUTOMATION.ControlViewWalker, GetObject));
+  return walker && using(get(walker, WALKER.ParentBuildCache, Related, el, basics()), (up) => {
+    const t = property(up, TYPE);
+    return t === WINDOW || (t && t !== DOCUMENT && chromePart(up, depth + 1));
+  }, false);
+}
+
+const BAR = /^(?:address(?: and search)? bar|search or enter (?:web )?address|search with .{1,40} or enter address|location bar)$/i;
+const PRIVATE = /\b(?:incognito|inprivate|private (?:browsing|window|tab)|guest mode)\b/i;
+function containing(names, id = NAME) {
+  return either(names.map((name) => {
+    const word = SysAllocString(name);
+    try { return get(uia, AUTOMATION.CreatePropertyConditionEx, NameIs, id, variant(8, word), 3); }
+    finally { SysFreeString(word); }
+  }));
+}
+
+// Guard and Translation need only the address and private-window marker.
+// Paperwork additionally pins the selected tab and the address control.
+function browserBar(root, top, bottom, identity = false) {
+  const hidden = { hidden: true, address: '' };
+  if (PRIVATE.test(readString(root, ELEMENT.CurrentName, 2000))) return hidden;
+  if (!Number.isFinite(top) || !Number.isFinite(bottom) || bottom <= top) return null;
+  const strip = once('form strip', () => {
+    const address = either([containing(['address', 'location bar']), containing(['omnibox', 'urlbar-input', 'addressEditBox'], OWN_ID)]);
+    const marker = containing(['incognito', 'inprivate', 'private brows', 'private window', 'private tab', 'guest mode']);
+    return both(either([isType(50019), both(isType(EDIT), address), isDialog(), marker]), inView());
+  });
+  return complete(root, strip, request('form strip', [...BASICS, OWN_ID, SELECTED, DIALOG, MODAL]), 500, (all) => {
+    const ids = new Set();
+    let bar, tab;
+    for (const el of all) {
+      if (property(el, DIALOG) || property(el, MODAL)) return null;
+      const r = corner(readRect(el, CACHED.BoundingRectangle));
+      if (r.y >= bottom || r.y < top || r.w < 1 || r.h < 1) continue;
+      const type = property(el, TYPE), name = property(el, NAME) || '';
+      if (PRIVATE.test(name)) return hidden;
+      if (r.y + r.h > bottom) continue;
+      if (identity && type === 50019) {
+        const runtime = runtimeOf(el), selected = property(el, SELECTED);
+        if (!runtime || ids.has(runtime) || selected === null) return null;
+        ids.add(runtime);
+        if (!selected) continue;
+        if (tab || !name || !available(el) || !chromePart(el)) return null;
+        tab = { runtime, name };
+      } else if (type === EDIT && r.w >= 80 && (BAR.test(name) || /^(?:omnibox|urlbar-input|addressEditBox)$/i.test(property(el, OWN_ID)))) {
+        if (bar || !available(el) || property(el, FOCUS) !== 0 || !chromePart(el)) return null;
+        bar = el;
+      }
+    }
+    if (!bar || (identity && !tab)) return null;
+    const address = using(pattern(bar, PATTERNS.value), (p) => {
+      const s = get(p, 4, GetObject);
+      if (!s) return null;
+      if (SysStringLen(s) <= 2000) return takeString(s);
+      SysFreeString(s);
+      return null;
+    });
+    return address ? { hidden: false, address, ...(identity && { addressId: runtimeOf(bar), tab }) } : null;
+  });
+}
+
+const visiblePages = () => once('form pages', () => {
+  const doc = isType(DOCUMENT);
+  return doc && both(doc, inView()); // never broaden a document-only URL query
+});
+function privateAddress(hwnd, top) {
+  return using(window(hwnd), (root) => complete(root, visiblePages(), basics(), 60, (pages) => {
+    const bottom = Math.min(...pages.map((page) => corner(readRect(page, CACHED.BoundingRectangle)).y));
+    return browserBar(root, top, bottom);
+  }));
+}
+
+function browserFrame(root, box, use) {
+  const checks = require('./paperwork/web-checks');
+  // Only documents may have their URL cached. Ambiguous documents (including
+  // embedded frames) cannot establish which site would receive the answers.
+  return complete(root, visiblePages(), request('form page', [...BASICS, VALUE, FRAMEWORK]), 1, ([page]) => {
+    if (!page) return 'loading';
+    if (property(page, TYPE) !== DOCUMENT || !available(page) || !/^(?:Chrome|Gecko)$/.test(property(page, FRAMEWORK))) return null;
+    const area = corner(readRect(page, CACHED.BoundingRectangle)), document = runtimeOf(page);
+    if (!document || area.w < 80 || area.h < 24 || area.x < box.x - 1 || area.y < box.y + 30 * box.scale ||
+        area.x + area.w > box.x + box.width + 1 || area.y + area.h > box.y + box.height + 1) return null;
+    const bar = browserBar(root, box.y, area.y, true);
+    if (!bar?.addressId || bar.hidden) return null;
+    const url = property(page, VALUE), site = checks.website(url, bar.address);
+    if (!site) return null;
+    return use(page, { site, area, document, token: checks.stamp(document, bar.tab, bar.addressId, url, bar.address, area) });
+  });
+}
+
+// ValuePattern provides no IsEmpty. Inspect only the native BSTR length,
+// never convert an existing answer to JS text. A failed read is not empty.
+function blank(p) {
+  if (!read(p, 5) || answer.readInt32LE(0) !== 0) return false;
+  const s = get(p, 4, GetObject);
+  if (!s) return false;
+  try { return SysStringLen(s) === 0; } finally { SysFreeString(s); }
+}
+
+// A group labelled "Signature" or an intervening document changes what a
+// plain "Name" box means. Walk only the parents of the candidate, never focus it.
+function inForm(el, document, depth = 0) {
+  if (depth > 20) return false;
+  const walker = once('walker', () => get(uia, AUTOMATION.ControlViewWalker, GetObject));
+  const wanted = request('form parents', [...BASICS, OWN_ID, HELP]);
+  return walker && using(get(walker, WALKER.ParentBuildCache, Related, el, wanted), (up) => {
+    const type = property(up, TYPE);
+    if (!type || !available(up)) return false;
+    if (type === DOCUMENT) return runtimeOf(up) === document;
+    if (type === WINDOW || PRESSED.includes(type)) return false;
+    const { blockedReason } = require('./paperwork/web-checks');
+    if ([NAME, OWN_ID, HELP].some((id) => blockedReason(property(up, id) || ''))) return false;
+    return inForm(up, document, depth + 1);
+  }, false);
+}
+
+function formFields(page, { area, document }, discovery, stopped, use) {
+  const checks = require('./paperwork/web-checks');
+  const controls = once('form controls', () => both(either([isType(EDIT), isType(50002)]), inView()));
+  const position = (el) => {
+    const r = corner(readRect(el, CACHED.BoundingRectangle));
+    return { ...r, x: r.x - area.x, y: r.y - area.y };
+  };
+  return complete(page, controls, request('form controls', [...BASICS, OWN_ID, HELP, INVOKES]), 200, (all) => {
+    const fields = [];
+    for (const el of all) {
+      if (stopped()) return null;
+      const r = position(el);
+      if (r.w < 4 || r.h < 4 || r.x < 0 || r.y < 0 || r.x + r.w > area.w || r.y + r.h > area.h) continue;
+      const type = property(el, TYPE), kind = type === 50002 ? 'checkbox' : 'text';
+      const runtime = runtimeOf(el), password = property(el, PASSWORD) !== 0;
+      const name = !password && property(el, NAME), own = !password && property(el, OWN_ID) || '', help = !password && property(el, HELP) || '';
+      const field = { el, ...r, kind, runtime, ...checks.caption(name, own, help) };
+      if (password) Object.assign(field, { label: 'Password', blocked: 'Enter passwords yourself.' });
+      else if (kind === 'checkbox') field.blocked ||= 'Check this box yourself.';
+      else if (type !== EDIT || !runtime || !available(el) || property(el, INVOKES) !== 0) field.blocked ||= 'Complete this box yourself.';
+      if (!field.blocked) field.key = checks.stamp(runtime, type, name, own, help, r);
+      fields.push(field);
+    }
+    checks.disambiguate(fields);
+    // Only inspect the names of captions near controls. Never request values,
+    // text ranges, or a hand-picked subset of the shared declaration rules.
+    const captions = once('form captions', () => both(either([WORDS, 50025, 50026].map(isType)), inView()));
+    const ok = complete(page, captions, request('form captions', [NAME, RECT, PASSWORD], false), 1200, (all) => {
+      for (const el of all) {
+        if (stopped()) return false;
+        const r = position(el);
+        if (r.w > 0 && r.h > 0 && property(el, PASSWORD) === 0) checks.notice(fields, r, () => property(el, NAME));
+      }
+      return true;
+    });
+    if (!ok) return null;
+    if (discovery) for (const f of fields) {
+      if (stopped()) return null;
+      if (!f.blocked && !inForm(f.el, document)) f.blocked = 'Complete this box yourself.';
+      if (!f.blocked && (!stillEditable(f) || !using(pattern(f.el, PATTERNS.value), blank))) f.blocked = 'Already filled or unavailable.';
+    }
+    return use(fields);
+  });
+}
+
+// The cached element could have been disabled, hidden, or changed to a
+// password after the search. Use fresh properties on the same live object.
+function stillEditable({ el, label, runtime }) {
+  const current = (id) => {
+    answer.fill(0);
+    if (method(el, ELEMENT.CurrentPropertyValue, PropertyInto)(el, id, answer) !== 0) return null;
+    const kind = answer.readUInt16LE(0);
+    if (kind === 3) return answer.readInt32LE(8);
+    if (kind === 11) return answer.readInt16LE(8) !== 0;
+    return null;
+  };
+  if (current(TYPE) !== EDIT || current(ENABLED) !== true || current(OFFSCREEN) !== false ||
+      current(INVOKES) !== false || current(PASSWORD) !== false || runtimeOf(el) !== runtime) return false;
+  const name = readString(el, ELEMENT.CurrentName, 101);
+  return name.length <= 100 && name.trim().replace(/ +/g, ' ') === label;
+}
+
+function fillBlank(field, text, { ready, confirm, samePage, stop }) {
+  const { el } = field;
+  if (!stillEditable(field) || !ready()) return null;
+  // Compare BSTRs in Windows. Even if the page replaced our answer before
+  // returning, the replacement must never be copied into JavaScript.
+  const compare = once('form comparison', () => koffi.load('kernel32.dll').func(
+    'int __stdcall CompareStringOrdinal(void *first, int firstLength, void *second, int secondLength, int ignoreCase)'));
+  return using(pattern(el, PATTERNS.value), (p) => {
+    const s = SysAllocString(text);
+    if (!s) return null;
+    try {
+      if (!ready()) return null;
+      if (!blank(p)) return 'skip';
+      // Getting the pattern and asking it for emptiness both cross a process
+      // boundary. The page may have changed the meaning of this very edit.
+      if (!ready() || !confirm() || !stillEditable(field) || !ready()) return null;
+      // The user could also have filled it while its surrounding labels were
+      // being checked. The last address and live-state checks follow this read.
+      if (!blank(p)) return 'skip';
+      if (!ready() || samePage() !== true || !read(p, 5) || answer.readInt32LE(0) !== 0 || !stillEditable(field) || !ready()) return null;
+      // Race Stop atomically. Once Windows has the call, a missing or
+      // different answer means "check the page", never "nothing happened".
+      if (Atomics.compareExchange(stop, 0, 0, 2) !== 0 || method(p, 3, Hand)(p, s) !== 0) return null;
+      // Verify only this write, without returning either version of the text.
+      const after = get(p, 4, GetObject);
+      if (!after) return null;
+      try {
+        if (SysStringLen(after) !== text.length) return null;
+        return compare(after, text.length, s, text.length, 0) === 2 ? 'filled' : null; // CSTR_EQUAL
+      } finally { SysFreeString(after); }
+    } finally { SysFreeString(s); }
+  });
+}
+
+function webForm(m) {
+  try {
+    if (!noAutoFocus) return null;
+    const win = require('./input/win32'), checks = require('./paperwork/web-checks');
+    const stopped = () => !m.stop || Atomics.load(m.stop, 0) || (workerData?.stop && Atomics.load(workerData.stop, 0)) || !(Date.now() < m.until);
+    const valid = () => !stopped() && checks.sameBrowser(m, checks.browser(win)) && !stopped();
+    if (!valid()) return null;
+    const box = win.windowInfo(m.hwnd), change = m.change;
+    const ready = () => win.pidOf(m.hwnd) === m.pid && !stopped();
+    return using(window(m.hwnd), (root) => browserFrame(root, box, (page, frame) => {
+      const { token, site, area, document } = frame;
+      if (stopped() || (change && change.token !== token)) return null;
+      return formFields(page, frame, !change, stopped, (fields) => {
+        if (stopped()) return null;
+        if (!change) return browserFrame(root, box, (_, now) => now.token === token && valid() ? {
+          token, site, width: area.w, height: area.h,
+          fields: fields.map(({ el, runtime, key, ...f }) => f.blocked ? f : { ...f, key }),
+        } : null);
+        const approved = (list) => {
+          const matches = list.filter((f) => f.key === change.key);
+          if (matches.length !== 1 || matches[0].blocked || !checks.allowed(matches[0].label, change.text)) return null;
+          return inForm(matches[0].el, document) ? matches[0] : null;
+        };
+        const field = approved(fields);
+        if (!field) return null;
+        const confirm = () => formFields(page, frame, false, stopped, (list) => !!approved(list));
+        const samePage = () => browserFrame(root, box, (_, now) => now.token === token && valid());
+        return samePage() === true ? fillBlank(field, change.text, { ready, confirm, samePage, stop: m.stop }) : null;
+      });
+    }));
+  } catch {
+    return null; // never forward exception text from a provider
+  }
+}
+
 const BUTTONS = new Set([50000, 50011, 50031]), INSIDES = new Set([50006, WORDS, 50025, 50026]);
 const BUTTON_LEVELS = 3, LEVELS = 14; // how far up the button around a text, and the thing asked about, are looked for
 
@@ -617,17 +1030,19 @@ const BUTTON_LEVELS = 3, LEVELS = 14; // how far up the button around a text, an
  * @param target something expected there; `mine` then says whether what is there is that or a part of it
  */
 function at(x, y, target) {
-  return using(get(uia, AUTOMATION.ElementFromPointBuildCache, FromPoint, { x, y }, framed()), (el) => {
+  const wanted = checking(target, true);
+  return using(get(uia, AUTOMATION.ElementFromPointBuildCache, FromPoint, { x, y }, wanted), (el) => {
     const r = { ...basic(el), password: readInt(el, CACHED.IsPassword) !== 0 };
     if (property(el, FRAMEWORK) === 'Chrome') r.guess = true;
     const inside = INSIDES.has(r.type);
     if (inside) r.button = '';
-    if (target) r.mine = isIt(r, target);
-    climb(el, 1, (up, level) => {
+    const mine = (part, item) => isIt(item, target) && verified(part, target) && (!target.layer || Number(GetAncestor(WindowFromPoint({ x, y }), 2)) === target.layer);
+    if (target) r.mine = mine(el, r);
+    climb(el, 1, (up, level, part) => {
       if (inside && !r.button && level <= BUTTON_LEVELS && BUTTONS.has(up.type)) r.button = up.name;
-      if (target && !r.mine) r.mine = isIt(up, target);
+      if (target && !r.mine) r.mine = mine(part, up);
       return (inside && !r.button && level < BUTTON_LEVELS) || (target && !r.mine && level < LEVELS && up.type !== DOCUMENT && up.type !== WINDOW);
-    }, inside || (target && !r.mine));
+    }, inside || (target && !r.mine), wanted);
     return r;
   });
 }
@@ -644,9 +1059,9 @@ function bare(target, points) {
 }
 
 /** Shows `look` what an element is in, one level after the other, for as long as it returns true. */
-function climb(el, level, look, more = true) {
+function climb(el, level, look, more, wanted) {
   const walker = more && once('walker', () => get(uia, AUTOMATION.ControlViewWalker, GetObject));
-  if (walker) using(get(walker, WALKER.ParentBuildCache, Related, el, basics()), (up) => climb(up, level + 1, look, look(basic(up), level)));
+  if (walker) using(get(walker, WALKER.ParentBuildCache, Related, el, wanted), (up) => climb(up, level + 1, look, look(basic(up), level, up), wanted));
 }
 
 /**
@@ -654,10 +1069,11 @@ function climb(el, level, look, more = true) {
  * don't look any closer. Browsers do, so there something else lies on top.
  */
 function around(x, y, target) {
+  if (target.layer && Number(GetAncestor(WindowFromPoint({ x, y }), 2)) !== target.layer) return false;
   return using(get(uia, AUTOMATION.ElementFromPointBuildCache, FromPoint, { x, y }, framed()), (el) => {
     if (/^(?:Chrome|Gecko)$/.test(property(el, FRAMEWORK) || '')) return false;
     let found = false;
-    using(isType(target.type), (same) => each(el, same, basics(), 5000, (part) => (found ||= isIt(basic(part), target))));
+    using(isType(target.type), (same) => each(el, same, checking(target), 5000, (part) => (found ||= isIt(basic(part), target) && verified(part, target))));
     return found;
   }, false);
 }
@@ -877,7 +1293,14 @@ const paint = () => once('paint', () => {
  * @param hwnds the window, and what belongs on top of it  @param area the part of the screen that is wanted, { x, y, w, h }
  * @param width of the picture; it is never made larger  @returns { w, h, bits } with four bytes for each point, blue first
  */
-function picture(hwnds, area, width) {
+function picture(hwnds, area, width, single = false, expected) {
+  const win = expected && require('./input/win32');
+  // A requested game hint permits just one attempt, on the game still in front.
+  const changed = () => (expected && (hwnds.length !== 1 || !hwnds[0] || !expected.pid || !expected.title ||
+    win.pidOf(hwnds[0]) !== expected.pid || win.titleOf(hwnds[0]) !== expected.title)) ||
+    (single && (hwnds.length !== 1 || !hwnds[0] || String(desk.foreground()) !== String(hwnds[0]) ||
+      (workerData?.stop && Atomics.load(workerData.stop, 0))));
+  if (changed()) return null;
   const p = paint(), scale = Math.min(1, width / area.w), w = Math.max(1, Math.round(area.w * scale)), h = Math.max(1, Math.round(area.h * scale));
   const screen = p.GetDC(0), small = p.CreateCompatibleDC(screen), sheet = p.CreateCompatibleBitmap(screen, w, h), old = p.SelectObject(small, sheet);
   let any = false;
@@ -889,7 +1312,7 @@ function picture(hwnds, area, width) {
       const ww = r[2] - r[0], wh = r[3] - r[1], full = p.CreateCompatibleDC(screen), bitmap = p.CreateCompatibleBitmap(screen, ww, wh), before = p.SelectObject(full, bitmap);
       try {
         // 2: also what is drawn by the graphics card, as browsers and most newer programs do.
-        if (!p.PrintWindow(hwnd, full, 2) && !p.PrintWindow(hwnd, full, 0)) continue;
+        if (changed() || (!p.PrintWindow(hwnd, full, 2) && (single || changed() || !p.PrintWindow(hwnd, full, 0)))) continue;
         const left = Math.max(r[0], area.x), top = Math.max(r[1], area.y), right = Math.min(r[2], area.x + area.w), bottom = Math.min(r[3], area.y + area.h);
         if (right <= left || bottom <= top) continue;
         const to = (v, from) => Math.round((v - from) * scale);
@@ -901,7 +1324,7 @@ function picture(hwnds, area, width) {
         p.DeleteDC(full);
       }
     }
-    if (!any) return null;
+    if (!any || changed()) return null;
     const info = Buffer.alloc(64), bits = new Uint8Array(w * h * 4);
     info.writeUInt32LE(40, 0);
     info.writeInt32LE(w, 4);
@@ -932,7 +1355,8 @@ const slot = [null];
 // By itself it gives the keyboard to whatever is pressed or read, which brings that window to the front. The second
 // version, which every Windows since 8 has, can be told not to: then the user stays in the window where they are.
 let hr = CoCreateInstance(guid('e22ad333-b25f-460c-83d0-0581107395c9'), null, 1, guid('34723aff-0c9d-49d0-9896-7ab52df8cd8a'), slot);
-if (hr === 0) method(slot[0], AUTOMATION.AutoSetFocus, Switch)(slot[0], 0);
+let noAutoFocus = false;
+if (hr === 0) noAutoFocus = method(slot[0], AUTOMATION.AutoSetFocus, Switch)(slot[0], 0) === 0;
 else hr = CoCreateInstance(guid('ff48dba4-60ef-4201-aa87-54103eef594e'), null, 1, guid('30cbe57d-d9d0-452a-ab13-7ac5ac4825ee'), slot);
 const uia = hr === 0 ? slot[0] : null;
 
@@ -946,8 +1370,10 @@ const JOBS = {
   before: (m) => before(m.text, m.letters, m.select),
   again: (m) => again(m.text, m.letters),
   behind: (m) => behind(m.letters),
-  tabs: (m) => tabs(m.hwnd, m.bottom),
-  address: (m) => address(m.hwnd, m.bottom),
+  tabs: (m) => tabs(m.hwnd, m.bottom, m.identity),
+  closeTab: (m) => tabs(m.hwnd, m.bottom, true, m),
+  address: (m) => m.privacy ? privateAddress(m.hwnd, m.top) : address(m.hwnd, m.bottom),
+  webForm,
   text: (m) => textOf(m.hwnd, m.tail, m.page),
   named: (m) => named(m.hwnds, m.names, m.partly),
   links: (m) => links(m.hwnd, m.words),
@@ -959,7 +1385,7 @@ const JOBS = {
   press: (m) => press(m.hwnds, m.target),
   put: (m) => put(m.hwnds, m.target, m.text, m.add),
   scroll: (m) => scroll(m.hwnd, m.x, m.y, m.by),
-  picture: (m) => picture(m.hwnds, m.area, m.width),
+  picture: (m) => picture(m.hwnds, m.area, m.width, m.single, m.expected),
   launch: (m) => launch(m.file, m.args),
 };
 
@@ -967,9 +1393,12 @@ parentPort.on('message', (m) => {
   if (left(workerData)) return;
   let result = null;
   try {
-    if (uia || m.kind === 'picture' || m.kind === 'launch') result = JOBS[m.kind](m);
+    // The pointer or keyboard may have changed windows in the queue.
+    const blocked = () => m.excluded && blockedAt(m, desk, (h) => m.excluded.includes(String(h)));
+    if (!blocked() && (uia || m.kind === 'picture' || m.kind === 'launch')) result = JOBS[m.kind](m);
+    if (result && blocked()) result = null;
   } catch (e) {
-    result = { error: e.message };
+    result = m.privacy || m.single || m.expected || m.kind === 'webForm' ? null : { error: e.message };
   }
   parentPort.postMessage({ id: m.id, result });
 });

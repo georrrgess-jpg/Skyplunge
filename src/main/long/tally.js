@@ -7,6 +7,8 @@ const MOST = 1000, SHOWN = 6;
 const short = (s, n = 40) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
 const plain = (s) => String(s).toLowerCase().replace(/[‘’“”"']/g, '').replace(/\s+/g, ' ').trim();
 const list = (a) => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a.at(-1)}`);
+const admits = (s) => /\b(?:not|except|but|apart from|other than|without|\w+n't|failed|missing|skipped|left out|could not|locked|unable)\b/i.test(s.replace(/’/g, "'"));
+const complete = (s) => /^(?:(?:it(?:'s| is)|the (?:job|task|list|work) is|i(?:'ve| have)) )?(?:all )?(?:done|finished|complete[d]?|success(?:ful)?|all set)[.! ]*$/i.test(s.trim().replace(/’/g, "'"));
 
 /** "Row 2 to 61" and "rows 2-61" to their sixty names; anything else is a name itself. */
 function spread(text) {
@@ -84,14 +86,17 @@ class Tally {
     const { done, items: { length: n } } = this, missing = n - done;
     const right = new Set([done, n, missing, this.open.length, this.of('left').length]);
     const wrong = (s) => {
-      const all = /\b(?:all|every(?:one|thing)?|each|both|the whole)\b/i.test(s) && !/\b(?:not|except|but|apart from|other than|without|n't)\b/i.test(s.replace(/’/g, "'"));
+      const all = /\b(?:all|every(?:one|thing)?|each|both|the whole)\b/i.test(s) && !admits(s);
+      const fraction = /\b(\d+)\s*(?:of|\/)\s*(\d+)\b/i.exec(s);
+      if (fraction && Number(fraction[2]) === n && Number(fraction[1]) !== done && !admits(s)) return true;
+      if (missing && !admits(s) && (complete(s) || new RegExp(`\\b${n} (?:are|were|done|completed|finished|processed|(?:items?|files?|rows?|e-?mails?|entries|records)\\b)`, 'i').test(s))) return true;
       const counts = [...s.matchAll(/(?<![\d$£€.,:])(\d{1,4})(?= (?:of|are|were|items?|files?|rows?|mails?|e-?mails?|things?|done|ones?|left|more|orders?|entries|records|have|has)\b)/gi)].map((m) => Number(m[1]));
       return (missing > 0 && all) || counts.some((c) => c > 1 && !right.has(c));
     };
     const parts = words.split(/(?<=[.!?])\s+/), kept = parts.filter((s) => !wrong(s)), text = kept.join(' ');
     const names = [...this.of('left'), ...this.open];
     // He may have said it himself, in his own words.
-    const said = !missing || (kept.length && names.length <= 4 && names.every((i) => plain(text).includes(plain(i.name)))) || (kept.length && names.length > 4 && [missing, done].some((c) => new RegExp(`\\b${c}\\b`).test(text)));
+    const said = !missing || (admits(text) && (names.length <= 4 ? names.every((i) => plain(text).includes(plain(i.name))) : [missing, done].some((c) => new RegExp(`\\b${c}\\b`).test(text))));
     return kept.length === parts.length && said ? words : `${this.sum()}${text ? ` ${text}` : ''}`;
   }
 
@@ -107,4 +112,4 @@ class Tally {
   }
 }
 
-module.exports = { Tally, spread, MOST };
+module.exports = { Tally, spread, MOST, complete };

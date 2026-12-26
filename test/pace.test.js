@@ -89,6 +89,30 @@ test('a plain click needs no thinking', () => {
   for (const t of ['click it', 'click the blue button', 'click the second link', 'press enter', 'press F5', 'click there', 'click on my name', 'click the button in the top right', 'click save and close the window', 'press play', 'click', 'click through the slides', 'click File then tell me what is in it']) assert.deepEqual(clicksOf(t), [], t);
 });
 
+test('a named control can have a direction or state, without widening the shortcut to keys or vague clicks', () => {
+  const names = ['the Edit button to the right of Search', 'the bottom left Open button', 'unchecked News checkbox', 'second Download from the right', 'Save under Billing address'];
+  for (const name of names) assert.deepEqual(clicksOf(`please click ${name}`), [name]);
+  for (const phrase of ['the button in the top right', 'the second link', 'the leftmost blue button', 'the rightmost Enter key',
+    'the top right icon', 'F5 next to Search', 'the last tab', 'it below Save', 'Edit above Search and send it', 'Save on the right then click Open',
+    'Edit to the right of Search twice', 'the leftmost Save|Discard', 'the rightmost Save\npress Delete', 'Save above Search if ready']) {
+    assert.deepEqual(clicksOf(`click ${phrase}`), [], phrase);
+  }
+});
+
+test('a spoken direction takes the local press route and a tied column is never guessed', async (t) => {
+  const { desk, el, KINDS: { BUTTON, EDIT } } = require('./aim-rig');
+  const hits = [], edit = (x, y) => el(BUTTON, 'Edit', x, y, { onClick: () => hits.push([x, y]) });
+  const r = await desk(t, [edit(120, 150), el(EDIT, 'Search', 350, 150), edit(600, 150)]);
+  await r.talk.submit('click the Edit button to the right of Search');
+  await r.idle();
+  assert.deepEqual(hits, [[600, 150]]);
+  assert.equal(r.requests.length, 0);
+  r.things.push(edit(600, 260));
+  await r.talk.submit('click the rightmost Edit button');
+  await r.idle();
+  assert.deepEqual(hits, [[600, 150]]);
+});
+
 test('without a word, the browser that is open counts more than what Windows says', () => {
   const b = having('edge', 'chrome');
   b.running = () => ['winword', 'chrome'];

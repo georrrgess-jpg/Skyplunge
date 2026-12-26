@@ -36,8 +36,8 @@ class PasswordMail {
     return this.imap.list(q, count);
   }
 
-  read(ref) {
-    return this.imap.read(ref);
+  read(ref, inspectHtml) {
+    return this.imap.read(ref, inspectHtml);
   }
 
   archive(refs) {
@@ -117,13 +117,23 @@ class Mail {
     const got = await Promise.allSettled(all.map((a) => this.with(a, (box) => box.list(q, count)).then((list) => list.map((m) => this.number(a, m)))));
     const failed = got.map((r, i) => r.status === 'rejected' && `${all[i].address}: ${r.reason.message}`).filter(Boolean);
     if (failed.length === all.length) throw got[0].reason;
-    return { mails: got.flatMap((r) => r.value || []).sort((a, b) => b.date - a.date).slice(0, count), failed };
+    const mails = got.flatMap((r) => r.value || []).sort((a, b) => b.date - a.date).slice(0, count);
+    if (q.folder !== 'sent') this.guard?.headers(mails);
+    return { mails, failed };
   }
 
-  async read(n) {
-    const m = this.get(n);
-    if (!m.body) m.body = await this.with(m.account, (box) => box.read(m.ref));
-    return { ...m, ...m.body, ...mime.withoutQuotes(m.body.text), whole: m.body.text };
+  async read(n, { replying = false } = {}) {
+    const m = this.get(n), guard = this.guard;
+    // The plain body cache deliberately has no hidden link destinations. If
+    // this message predates opt-in or its check expired, get the original on
+    // this read. Never start an inbox scan or keep the HTML alongside m.body.
+    const cached = m.body && guard?.cached(n), scan = !cached && guard?.begin();
+    if (!m.body || scan) m.body = await this.with(m.account, (box) => box.read(m.ref, scan?.html));
+    const item = { ...m, ...m.body, ...mime.withoutQuotes(m.body.text), whole: m.body.text };
+    const warning = cached || scan?.opened(item);
+    if (replying && this.guard && !warning) throw new Trouble('Scam guard could not finish checking the message. Open it again before replying.');
+    if (replying && warning?.level === 2) throw new Trouble('Scam guard stopped this reply. Open Scam guard to check the address.');
+    return item;
   }
 
   async archive(ns) {
@@ -170,7 +180,7 @@ class Mail {
     let account, answers = null;
     const lists = { to: [], cc: [], bcc: [] };
     if (reply) {
-      const m = await this.read(reply);
+      const m = await this.read(reply, { replying: true });
       account = m.account;
       answers = { id: m.id, references: m.references, ref: m.ref };
       subject = mime.re(m.subject);

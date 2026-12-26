@@ -24,7 +24,11 @@ async function walk(roots, each, { stopped = () => false, report = () => {}, all
     }
     for (let i = 0; i < files.length; i += 64) await Promise.all(files.slice(i, i + 64).map(async (file) => {
       const s = await fs.promises.stat(file).catch(() => null);
-      if (s) (n++, each(file, s, root));
+      if (!s) return;
+      // The number of a file on NTFS is often too long for a plain number, and neighbours would then seem to be one file.
+      if (s.nlink > 1 && !Number.isSafeInteger(s.ino)) s.ino = await fs.promises.stat(file, { bigint: true }).then((b) => b.ino, () => 0);
+      n++;
+      each(file, s, root);
     }));
   };
   while (next.length && n < MOST && Date.now() < end && !stopped()) {
@@ -67,7 +71,7 @@ async function twins(roots, { stopped = () => false, report = () => {}, least = 
     files++;
     if (s.size < least) return;
     if (away(s)) return void unread++;
-    const id = s.ino ? `${s.dev}:${s.ino}` : file;
+    const id = s.nlink > 1 && s.ino ? `${s.dev}:${s.ino}` : file;
     if (same.has(id)) return; // two names of one file take the room once
     same.add(id);
     if (!sizes.has(s.size)) sizes.set(s.size, []);

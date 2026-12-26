@@ -1,0 +1,29 @@
+/* One unmirrored photo. The marks float over its actual edges, including on a tall phone photo. */
+[data-page='camera'], [data-area='camera'] { --area: #86dace; --s1: #8ce7bf; --s2: #25abcd; --s3: #5264e3; }
+:root[data-look='light'] :is([data-page='camera'], [data-area='camera']) { --area: #07695d; }
+.card.camera-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; padding: clamp(12px, 2vw, 20px); margin-bottom: var(--gap-6); }
+.camera-source { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.camera-source label { font-weight: var(--w-2); }
+.camera-source select.input { flex: 1 1 190px; min-width: 0; max-width: 100%; }
+.camera-source .note { flex-basis: 100%; margin: 0; }
+.camera-stage { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; border-radius: var(--r-2); background: var(--well); }
+.camera-start { display: grid; justify-items: center; gap: 10px; max-width: 46ch; padding: clamp(22px, 6vh, 64px) 16px; line-height: var(--lh); text-align: center; text-wrap: balance; }
+.camera-start svg { color: var(--area); width: 52px; height: 52px; fill: none; stroke: currentColor; stroke-width: 1.2; stroke-linejoin: round; }
+.camera-start b { font-size: var(--t-4); }
+.camera-start p, .camera-start small { color: var(--dust); }
+.camera-status:empty { display: none; }
+.camera-picture { position: relative; max-width: 100%; overflow: hidden; scroll-margin-top: 12px; }
+.camera-picture img { display: block; max-width: 100%; max-height: max(270px, 47vh); }
+.camera-marks { position: absolute; inset: 0; pointer-events: none; }
+.camera-marks i { position: absolute; height: 3px; margin-top: -1.5px; background: #ffdd68; box-shadow: 0 0 0 1px #17151d; transform-origin: left center; }
+.camera-marks i::before { content: ''; position: absolute; width: 12px; height: 12px; left: 0; top: 50%; translate: -50% -50%; border-radius: 50%; background: #ffdd68; box-shadow: 0 0 0 2px #17151d; }
+.camera-marks b { position: absolute; width: max-content; max-width: min(48%, 20ch); padding: 4px 8px; border-radius: 6px; background: #17151d; color: #ffea9f; box-shadow: inset 0 0 0 1px #ffdd68; font-size: var(--t-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.camera-question, .camera-answer { display: grid; gap: 10px; padding-top: 14px; border-top: 1px solid var(--line); }
+.camera-question label { font-weight: var(--w-2); }
+.camera-answer { line-height: var(--lh); user-select: text; overflow-wrap: anywhere; }
+.camera-answer .h2 { margin-bottom: 0; }
+.camera-answer p { white-space: pre-wrap; }
+.camera-answer ol { padding-left: 24px; }
+.camera-answer ol:empty { display: none; }
+.camera-answer li + li { margin-top: 6px; }
+.camera-answer li::marker { color: var(--area); font-weight: var(--w-2); }

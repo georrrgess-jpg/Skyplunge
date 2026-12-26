@@ -5,6 +5,7 @@
 const path = require('path');
 const { findWindow, isBrowser, toUrl } = require('../apps');
 const { offLimits } = require('../text/selected');
+const { same: sameTarget } = require('./preview');
 
 const OPEN_MS = 20000; // a big program takes this long to show a window
 const GUARD_MS = 2500; // after its window is there, it may still try to come to the front
@@ -18,8 +19,8 @@ class Desk {
    * @param uia one of its own, so that nobody waits behind anybody
    * @param deps { input, apps, files, win: ../input/win32.js, nativeImage }
    */
-  constructor({ uia, input, apps, files, win = null, nativeImage = null }) {
-    Object.assign(this, { uia, input, apps, files, win, nativeImage });
+  constructor({ uia, input, apps, files, win = null, nativeImage = null, preview = null }) {
+    Object.assign(this, { uia, input, apps, files, win, nativeImage, preview });
     this.unfolded = new Set(); // windows that were minimised before he needed them
     this.guards = 0;
   }
@@ -30,7 +31,7 @@ class Desk {
 
   /** What may be used: { id, title, exe, front, minimized }, the front one first. */
   windows() {
-    return this.input.listWindows().filter((w) => !offLimits(w));
+    return this.input.listWindows().filter((w) => this.preview ? this.preview.allowed(w) : !offLimits(w));
   }
 
   find(title) {
@@ -57,6 +58,7 @@ class Desk {
 
   /** A private window of a browser may not say so in its title. */
   async hidden(w) {
+    if (this.preview && !this.preview.allowed(w)) return true;
     if (!isBrowser(w)) return false;
     return !!(await this.uia.address(w.id, this.win.windowInfo(w.id)))?.hidden;
   }
@@ -90,7 +92,7 @@ class Desk {
       if (!Number(now) || same(now, front) || chosen || !mine(now)) return;
       // They have clicked on it: then it is theirs.
       if (Date.now() - press.at < 700 && this.pointedAt(now, press)) return void (chosen = true);
-      win.focusWindow(front);
+      win.focusWindow(front, this.input.gentle?.(front));
       win.lower(now);
       this.guards++;
     };
@@ -137,13 +139,13 @@ class Desk {
       }
       for (const end = Date.now() + OPEN_MS; Date.now() < end && !signal?.aborted; await sleep(60)) {
         const now = this.windows(), fresh = now.filter((x) => !before.has(String(x.id)));
-        const hit = file ? now.find((x) => x.title.toLowerCase().includes(words)) : findWindow(fresh, target) || (Date.now() > end - OPEN_MS + 4000 && fresh[0]);
+        const hit = file ? now.find((x) => x.title.toLowerCase().includes(words)) : findWindow(fresh, target, true) || findWindow(fresh, app.name, true);
         if (hit) return hit;
       }
-      return app ? findWindow(this.windows(), target) : null;
+      return app ? findWindow(this.windows(), target, true) : null;
     });
     if (w && !before.has(String(w.id)) && !this.isFront(w.id)) this.win.lower(w.id);
-    return w || null;
+    return w ? { ...w, freshApp: !!app && !before.has(String(w.id)) } : null;
   }
 
   outline(id) {
@@ -177,13 +179,19 @@ class Desk {
   }
   /** Brings it up for the user, who has asked for it or has to do something there. */
   bring(id) {
+    if (this.preview && !this.preview.target(id)) return;
     this.unfolded.delete(id);
     this.input.focusWindow(id);
   }
 
   /** A picture of the window as a data address, whatever lies over it; '' when it has none. @param width at most */
   async picture(id, width = 640, quality = 62) {
-    const r = await this.uia.picture(id, width);
+    // This also applies to a background hand requesting a picture for its
+    // next step. A game or a replacement window never becomes that picture.
+    const target = this.preview?.target(id);
+    if (this.preview && !target) return '';
+    const r = await this.uia.picture(id, width, undefined, target && { pid: target.pid, title: target.title });
+    if (target && !sameTarget(target, this.preview.target(id))) return '';
     if (!r || !this.nativeImage) return '';
     const image = this.nativeImage.createFromBitmap(Buffer.from(r.bits), { width: r.w, height: r.h });
     return `data:image/jpeg;base64,${image.toJPEG(quality).toString('base64')}`;

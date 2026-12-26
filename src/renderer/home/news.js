@@ -1,6 +1,6 @@
 // What is new in this version, each with a way to try it, and whether there is a newer Bob.
 import { ICONS } from '../icons.js';
-import { NEWS } from './news-list.js';
+import { NEWS, LAST, PREVIOUS, EARLIER } from './news-list.js';
 
 export async function mount(el, { call, on, ui, go }) {
   const { h, icon, row, button, group, toast, toggle, ago } = ui, sign = (name) => icon(...ICONS[name]);
@@ -50,7 +50,10 @@ export async function mount(el, { call, on, ui, go }) {
     ui.head('What’s new', `What came with Bob ${v.version.replace(/\.0$/, '')}, and whether there is a newer version.`),
     group('', state, row({ mark: sign('calendar'), title: 'Check for updates once a day', sub: 'I ask GitHub which version is the newest, and send nothing about you.', acts: [daily] })),
     h('section', { class: 'group' }, h('h2', {}, 'New in this version'), h('div', { class: 'tiles news' }, ...shown.filter((x) => !x.small).map(card))),
-    ui.notes('Also better', shown.filter((x) => x.small).map((x) => [sign(x.icon), x.title, x.text])));
+    ui.notes('Also better', shown.filter((x) => x.small).map((x) => [sign(x.icon), x.title, x.text])),
+    h('details', { class: 'group' }, h('summary', {}, 'Previously in Bob 4.4'), ui.notes('Bob 4.4', LAST.map((x) => [sign(x.icon), x.title, x.text]))),
+    h('details', { class: 'group' }, h('summary', {}, 'Previously in Bob 4.3'), ui.notes('Bob 4.3', PREVIOUS.map((x) => [sign(x.icon), x.title, x.text]))),
+    h('details', { class: 'group' }, h('summary', {}, 'Previously in Bob 4.2'), ui.notes('Bob 4.2', EARLIER.map((x) => [sign(x.icon), x.title, x.text]))));
   draw();
   on((next) => next?.version && ((v = next), draw()));
   if (v.fresh) call('away'); // it has been read now

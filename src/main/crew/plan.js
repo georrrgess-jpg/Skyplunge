@@ -39,9 +39,10 @@ function parse(reply) {
     out.push({ n: Number(m[1]), kind, title: m[4], text: (opening ? opening[1] : m[5]).trim().slice(0, 2000), ...(opening && kind === 'web' ? { opening: opening[2].slice(0, 400) } : {}), after: [...new Set((m[3]?.match(/\d+/g) || []).map(Number))] });
   }
   const known = new Set(), sorted = [];
-  let left = out.slice(0, MOST);
+  if (out.length > MOST) return []; // no truncated job or missing prerequisite
+  let left = out;
   const all = new Set(left.map((j) => j.n));
-  for (const j of left) j.after = j.after.filter((n) => all.has(n) && n !== j.n);
+  if (left.some((j) => j.after.some((n) => !all.has(n) || n === j.n))) return [];
   while (left.length) {
     const next = left.filter((j) => j.after.every((n) => known.has(n)));
     if (!next.length) return []; // they wait for each other

@@ -14,6 +14,57 @@ Windows 10 (build 19041 or later) or Windows 11, 64-bit.
 
 ## Use
 
+In Bob’s window, **Start** has a searchable directory under **What I can do**. Try “resize”, “camera” or “workshop”. The floating bar shows the current step, other jobs and anything that needs your attention. The session cost is in Start and **Settings → Pace and cost**.
+
+### Desktop tools
+
+In **4.8**, wake Bob and say **“Pull up the newspaper”**. The latest edition opens on your desktop. The first time, choose public feeds, save your preferences and select **Make paper**. Opening the page by itself won’t order a new edition. Try **“Guide me”** to see where to start.
+
+| Say this | Then try |
+| --- | --- |
+| “Open desktop tools” | “Pin my desktop tools” to add the movable shortcut widget. “Unpin my desktop tools” hides it. |
+| “Read me the newspaper” | “Read the headlines”, “next story”, “read this story” or “back to the front page”. |
+| “Show my dinner plan” | “What’s for dinner tonight?” or “Cook Wednesday’s dinner”. Then use “next step”, “previous step” or “read the ingredients”. |
+| “Show my grocery list” | “Go to the produce aisle”, “check off carrots” or “untick carrots”. Use the item name on the list. |
+| “Guide me through Finish it” | Enter two examples and say “preview the changes”. Review and apply them yourself. |
+| “Open the camera page” | “Guide me” highlights controls. Taking or sending a picture stays up to you. |
+
+Keep Bob’s window in front for follow-ups. **Guide me** highlights one section at a time. Say **“next step”**, **“repeat this step”**, **“take me there”** or **“stop the guide”**. With the guide open, **Alt+Down / Up** moves between steps, **Alt+R** reads a step, **Alt+J** focuses the highlighted control and **Alt+G** ends the guide. You can follow the written instructions with speech off. Bob uses the Windows voice for these readings.
+
+In **Everyday → Desktop tools**, choose up to eight shortcuts in the order you want. Change the screen edge, panel width, text size, always-on-top behavior, voice tips and automatic or spoken guidance. Try **“full window”** and **“side panel”** to switch views without reloading your work. **“Hide the panel”** minimizes the window. The optional widget keeps shortcut names on the desktop. Private records stay inside the corresponding tool.
+
+### Everyday
+
+Find **Everyday** in Bob’s window or search for a page by name. You can also pin each page in Personalize.
+
+**Dinner planner** keeps a home card, likes and grocery ticks encrypted on this PC. Enter the number of servings, foods to avoid, equipment, time and budget. Choose your evenings and list what’s on hand, separated by commas. Try “What are we eating this week? I have spinach, tomatoes and rice.” The planner shares ingredients across meals and gives more perishable foods priority. It assumes you have enough of each food you list. Prices are approximate US ingredient costs, before taxes and package rounding.
+
+Select a plate for ingredients and steps. Try “Something faster on Wednesday” or pick a replacement yourself. Review allergy substitutions before accepting. Bob checks a limited English list of common names and aliases locally. **Always read the product label and check cross-contact.** Bob cannot verify a brand, your specific allergies or food freshness. “Let’s cook” puts the selected ingredients and steps into desktop widgets. Start a suggested timer when you reach that step. Copy the unticked groceries or review the recipient and list before emailing your first connected address.
+
+**Morning paper** takes up to eight public HTTPS RSS or Atom feeds. Use feeds that allow automated reading and summarization. Add interests, up to three teams and a 3, 5 or 10 minute reading target. The target includes following source links. Choose manual, first startup of the day or a local time. Scheduled collection needs Bob running. A missed time can be caught up later that day. There is at most one automatic attempt per day.
+
+Bob checks site rules, reads recent feed entries and groups related titles locally. A single paid model request per edition uses titles, excerpts and ranking signals. Your calendar, tasks, weather and scores come separately from existing services. The encrypted edition includes links to compare reports. With too little material you’ll get a shorter edition. Where writing is unavailable, you’ll see source headlines. Choose black and white for a plain print, or save a PDF in color. A PDF includes the day shown on the page. Focus a story and say “more like this” or “less of that” to influence future editions. “Read it to me” uses the Windows voice.
+
+**Finish it** learns from a selection you provide. Paste spreadsheet cells or a list without headers, select the result column and enter two examples. Or choose a local UTF-8 CSV, TSV or text list first, edit the selected column in your application and save. Use one record per line. In a folder, create destination subfolders first, choose the parent in Bob, then move two files in Explorer. Leave the page open. Choose Refresh if your program replaces files when saving.
+
+Say “finish it” or “see what I’m doing?” Bob looks for a local rule, asks where rules disagree and previews the next five rows. With Thinking ahead enabled, three matching edits can prompt one offer. If no local table rule fits, review exactly which examples you want to send before the optional one-call model suggestion. Only a supported data rule that reproduces the examples can run. Examples are held in memory. Leaving the page discards the working table. Copy results or save a separate TSV first. Text that could act like a spreadsheet formula is escaped on export.
+
+Folder batches move actual files on a local volume with hard-link support. They stop on a mismatch, changed file or occupied destination. Undo from Finish it restores just Bob’s last folder batch until the next folder batch or Bob exits. Table undo covers Bob’s changes to the working copy. It cannot recall exported files or clipboard contents.
+
+### Make Bob your own
+
+Click **Personalize** at the top of the window or open **Settings → Look → Personalize**. Try your choices in the preview. **Apply** saves them on this PC. **Cancel** or Escape discards the preview. **Reset** previews the original layout and colors until you apply them.
+
+- **Look** offers Everyday, Focus and Studio as starting points. Mix any of the 12 color palettes with a light, dark or Windows appearance and a backdrop.
+- **Start** lets you arrange up to 12 shortcuts as cards, rows or a compact list. Move Today above the tools, hide suggestions or the weekly summary, or use a narrow sidebar. Browse all still has every available tool. The layout button beside **What I can do** goes straight to these choices.
+- **Working** lets you pick a pointer, size, glow, click marker and screen edge lighting. These apply only to Bob. Choose Pulse, Steady or Classic for the activity indicator. Turn on **Keep the plan open** to follow each new job. Use the pin to override it for a single run. Windows reduced motion takes priority.
+
+Start shows the current action and the surrounding steps when a plan is available. A colored segment marks the current step, regardless of how long it will take.
+
+**4.5** adds five tools to Start and a short completion animation on the bar. Try saying **“Open YouTube”** and then **“Search for NFL highlights”**. Bob can carry the site into your next request. Naming a different site changes the destination. He also listens for signs that you’re addressing a different assistant or dictating text.
+
+In **4.4**, hover over the bar while Bob is awake for shortcuts to Evidence tables, Show me first, Camera and Workshop. Pin the bar beside **Stop** during a job to keep the current step and other work in view. The amber jobs indicator opens a pending decision or takes you to Workshop when several need attention. Bob’s face follows your pointer, listens and settles into sleep. Reduced motion keeps the expressions and lets the animation stop.
+
 | To | Do this |
 | --- | --- |
 | Wake Bob | Ctrl+Shift+Space, click him, or say "Hey Bob", "Okay Bob", "Hi Bob" or "Wake up, Bob" once you have switched that on. "Hey Bob, what time is it?" works in one breath |
@@ -67,6 +118,61 @@ If the Wi-Fi drops or the PC has slept, what you just said is kept in memory for
 
 General questions ("why is the sky blue?") skip the screenshot, and he starts speaking after the first sentence. When the answer may have changed he looks at Wikipedia or the BBC's headlines first, which is free, and searches the web when they don't have it. Ask the same thing again within a while and the answer comes from memory. Of a long answer he reads the first sentences and shows the rest: say "go on" and he reads on, or switch on "Read long answers to the end" in Settings.
 
+### Paperwork
+
+Say **“Fill this form”** or open **Paperwork**. Add your contact details in **My details**. Bob encrypts saved entries with your Windows account. Enter them directly on the card since ordinary voice requests go through speech recognition. Keep passwords, ID numbers, card details and bank account numbers out. Bob refuses those fields and checks the values you enter.
+
+1. Choose **PDF or scan** for a PDF, PNG, JPEG or WebP image. For a website, open the form in a regular browser window on an HTTPS page and choose it in Paperwork.
+2. Compare the original and draft. Bob matches fields locally and highlights guesses in yellow. You can change a match, leave a box empty or type a one-time answer. If you want help with unclear labels, review the eligible labels first. Only the approved labels go to OpenAI. Your answers and card stay out of that request.
+3. Save a **new PDF copy** or fill the reviewed blank text boxes on the page. Check the result. You handle signatures, declarations and submission. A website can read a field as soon as it changes, even before you submit. A PDF copy contains readable answers, so store it somewhere private.
+
+Straight, clear scans work best. A browser preview reconstructs the visible labels and boxes. Unreadable fields, custom controls and unsupported layouts may need manual entry.
+
+### Scam guard
+
+Switch it on in **Scam guard**. While Bob is awake he can check the active browser, pages and downloads he handles, and messages he reads through connected mail. The automatic checks run on your PC. They look at the address, brand, requests for passwords, payment or remote access, and differences between a sender, reply address and links.
+
+**Have a second look** is a quiet warning. **Stop** interrupts affected work in Bob and shows the reason and actual destination. You still control clicks in other browsers. **Nothing found** means the checks found no warning signs. Scams can get through. See [how the guard performed on archived pages](test/guard-benchmark.md).
+
+Ask **“Is this real?”** to review what a closer look would send to OpenAI. **Check domain age** separately shows the registry and domain before a lookup. Each needs your approval. Without a previous lookup the age is unknown, and the age of a domain may differ from the age of a page.
+
+### Translate window
+
+Bring a window forward and say **“Translate this window into Spanish”**, or choose a window and a language in **Translate window**. Windows reads the text locally. Bob groups nearby lines and sends the words to OpenAI in one batch. Point at a translated line for the original. Clicks pass through to the app.
+
+Say **“Keep going”** to follow changes. The overlay shows the cost over the last minute. Bob reuses translations in memory and sends only new lines for the chosen language. Say **“Pause translation”** or **“Stop translating”**. Switching windows can interrupt translation. Start again on the intended window. Bob skips private windows and excludes recognized input fields. Avoid windows with sensitive text elsewhere on the page.
+
+### Game sidekick
+
+In a supported borderless single-player game, say **“I’m stuck”**, **“Weak spot?”** or **“Is this sword better?”**. A visual question sends one picture of the game window to OpenAI. Bob can look up the quest and gives a nudge first. Ask for a **“Hint”** and then the **“Answer”** to reveal more from that same question. **“Remind me what I was doing”** uses your notes. With Memory on you can save progress and your build per game, and clear them in **Game sidekick**.
+
+For games with several modes, choose the window and confirm solo play for this launch. Bob uses a separate topmost window and sends no game inputs. He stays quiet when he detects a competitive match. If the game hides its mode, say **“Pause game sidekick”** before going online.
+
+### Desktop play
+
+Say or type **“Come out and play”** directly to Bob. He can perch on windows and the taskbar, follow the pointer and move toward his work. The desktop stays clickable. He hides when he detects a game, full-screen window, call or screen sharing. Reduced motion keeps him still. Say **“Go home”** to return him to his bar. Each visit needs a new invitation.
+
+### Evidence tables
+
+Say **“compare my invoices”** or choose **Evidence tables** on Start. **Explore an example** lets you try a comparison without picking any files.
+
+1. Choose **New table**, start with a template or name your own columns, and select up to 60 local documents. Uncheck any you want to leave out. Names like “Due date”, “Total” and “Notice period” work best when a similar label appears in the document.
+2. **Build table** reads selectable text locally. Bob looks for labelled values and shows gaps, conflicting matches and files he couldn’t read. Select a cell to see the source quote, move with the arrow keys, then choose **Mark checked** when you have verified it. **Needs attention** filters the rows.
+3. For a gap, **Review excerpts for gaps** prepares a preview on this PC. **Send excerpts** sends the displayed columns and excerpts for that one document to OpenAI using your key. This optional step costs API credit. Bob accepts only values he can locate inside a quote. Check that each quote answers the right question.
+4. **Export CSV** saves the whole table, optionally with quotes, locations and review marks. The export preserves existing files. **Remove** clears the saved comparison and keeps your documents and exported copies.
+
+Local reading supports PDF, Word, Excel, PowerPoint, Markdown, RTF, CSV, TSV and plain text files. Text inside images is skipped. Use a plain local copy for a linked, cloud-only or network file. A table can have up to eight columns. Bob saves up to ten tables in your local profile, including the paths, short quotes and progress.
+
+You can leave the page during a local read. Try **“How far along is my evidence table?”**, **“Pause my evidence table”** or **“Resume my evidence table”**. After a pause or a restart, **Resume** reads unfinished rows. **Refresh changed** rechecks changed or failed documents and keeps the other results. A saved quote is a snapshot of the file at the last read.
+
+### Show me first
+
+Say **“Show me first, open Chrome and open Spotify”** or type a request on the **Show me first** page. Leave just the actions you want checked, then continue. You can also say “show me first” on its own to preview your next request. Start with those words when speaking, since Bob can start a shortcut before you finish a sentence.
+
+Independent requests have separate checkboxes. Steps that depend on each other stay together. A long, unfamiliar request may use a text-only model call to outline your own words. The first checklist describes the work you asked for. Bob can’t know every effect inside another app ahead of time.
+
+When Bob knows the exact files, windows or named repetitions, he can show a second checklist. Supported batches of more than ten changes get a checklist automatically, including file renames, splitting a PDF into pages and extracting an archive. A folder includes its contents. Cancel or close the review window to stop. Your usual permissions still apply.
+
 ### Talk like on the phone
 
 Say "switch to natural conversation", or choose it under Voice in Settings. Then you can cut in, think out loud and change your mind halfway ("write to Tom, no wait, to Anna"), and he goes on through a cough or an "uh-huh". What you ask for is still done from your own words, and his questions before risky steps are answered by you alone.
@@ -75,9 +181,11 @@ It costs 5¢ a minute while the line is open, pauses included, on top of the res
 
 ### Several jobs while you keep working
 
+Independent jobs can use a free place while another waits for you to sign in or answer. Jobs that need the same window or change the same files take turns. Bob can share an identical pending request and skip a repeated screenshot. Use the Workshop to pause a job, put one first or open its result.
+
 You need only one monitor for this. Bob splits a wish into jobs and does up to four of them side by side (you can set one to six), and the mouse and keyboard stay with you.
 
-- **One sentence, several jobs:** "while I work, find three hotels in Rome, put them in a sheet and tidy my downloads". What needs the result of another job waits for it and is given it.
+- **One sentence, several jobs.** Try “While I work, find three hotels in Rome, put them in a sheet and tidy my downloads.” Bob can start the search and folder work independently. The sheet waits for the search results. If a step needs your mouse, Bob waits for four seconds of inactivity or for you to say “You can have the mouse now.”
 - **Behind your windows:** he fills in fields, presses buttons and picks from lists in other programs from the inside, without bringing them to the front. Files, folders and Office documents he does without any window, and websites in a browser of his own. If a program pushes a window to the front, he puts it behind yours again.
 - **Take your mouse whenever you like.** If he has it for a job and you go on using it, he finishes that job behind your windows. "Let me use my computer" does it at once. You can switch this off with "Make room for you" in Settings.
 - **The Workshop** in Bob's window shows every job as it goes on: a live picture of the window he is in, with Bob at the place where he presses and types, the letter as he writes it, and which job waits for which. There you can pause, stop, reorder, answer a question, or tell a job something: "only four stars, please".
@@ -89,6 +197,8 @@ You need only one monitor for this. Bob splits a wish into jobs and does up to f
 Some things can't be done from the inside: drawing, dragging, games, and programs that show nothing of themselves to Windows. These jobs wait until you take a break, or until you press "Do it now". Sending, buying and deleting are asked about as always, and he never types passwords.
 
 ### Monitors, windows and tabs
+
+Try “make this window 20 percent bigger”, “minimize this window” or “close this menu”. For cleanup, add **“when you’re done, clean up after yourself”** to a job or say **“clear your workspace”** afterwards. Bob checks the tabs and windows he opened and can put windows he moved back in place. He skips anything he can’t identify, anything you have taken over, and windows that may have unsaved work. Tracking stays in memory for the session and cleanup only considers the last hour. Use **History and undo** for file changes.
 
 None of this needs the model or drags anything with the mouse.
 
@@ -163,6 +273,8 @@ He never reads selected passwords or private windows.
 
 ### Your files and your PC
 
+For supported saves, copies and downloads, Bob checks existing names and numbered versions. Matching content can reuse the earlier file without another undo entry. Different content gets its own name. A repeat check also guards against accidental second submissions during a job. External sites and apps can still make changes Bob can’t verify.
+
 None of this needs the model, and it happens on your PC. The original stays, or undo brings it back, and a card shows what came of it. You can also drop files on Bob's bar.
 
 - **PDFs:** "merge these PDFs", "split this into 3", "turn the pages".
@@ -172,6 +284,10 @@ None of this needs the model, and it happens on your PC. The original stays, or 
 - **Windows:** "put all my windows in a grid", "show only Word", "keep this on top".
 
 ### Scans and photos
+
+Say **“Open Camera”** or choose **Camera** on Start. **Find cameras** lets you choose a webcam or a phone that Windows recognizes as a camera. Hold something up and choose **Take photo**. Bob captures one still and releases the camera. You can also import a picture from your phone or PC. Review the picture, retake it or cancel, then enter a question and choose **Send**. Bob shows his answer with labels and pointers where he can identify details. You can hide the labels or have him read the answer aloud.
+
+The preview stays on your PC until you send it. Send shares the displayed JPEG and your question with OpenAI using your key. Bob keeps the picture in memory on this page. Leaving the page clears it. Check for private information before sending.
 
 "Copy the text from this window", "what does this letter say?", "summarise this scan". Windows reads the text on your PC. While you are away, Bob also reads the scans and photos among your documents, so "what does my lease say about pets?" finds the answer on a photographed page.
 
@@ -246,6 +362,10 @@ Bob has a short guide for each of these, and gets it only while you use that pro
 - A task with work in it that the model wants to save always needs your yes.
 
 ### Longer jobs
+
+- **Rehearse before running.** In **Skills**, choose **Build a skill** or open a recorded one. Add a checkpoint using an exact control label or window title. During a demonstration you can also say “add a checkpoint for Save”. Choose **Rehearse** to inspect the steps and substituted inputs without acting. A skill with checkpoints stops on a failed step. Check what is on screen before trying it again.
+- **Describe which control.** Try “click the Save button next to Cancel” or “click the second Edit button from the top”. Bob can use position, role and state when the app exposes them through Windows accessibility.
+- **Recover carefully.** Bob tracks progress through long jobs and remembers recent actions that could have lasting effects. If a change was interrupted, check its actual result before continuing. Some apps cannot confirm whether a button press took effect.
 
 - **Leave him alone with it:** in a job with many pieces he counts what is really done, and works to the end of the list. He waits while the internet is gone or the PC sleeps, and leaves out one that will not work rather than stopping there. At the end he says what is done, what is not and what he could not check.
 - **After a restart** he offers to go on. An unfinished job is kept on this PC and dropped after three days; say "forget the unfinished job" to delete it. Nothing is written down of what you do in a private window.
@@ -351,6 +471,18 @@ If OpenAI turns down one of its two ways of writing down speech, or a setting th
 npm install
 npm start
 npm test         # logic
+node --test test/daily.test.js test/daily-ui.js  # everyday logic, offline Home and PDF
+node test/finish-jobs.js  # two examples and held-out rows in 60 hand-authored tasks
+node test/camera-electron.js  # synthetic still and permission checks
+node --test test/evidence*.test.js  # local reader, privacy, recovery, export and UI
+node test/evidence-electron.js  # isolated Electron comparison, add --packaged after building
+node test/assistants-electron.js  # five new pages and encrypted card, add --packaged after building
+node test/paperwork-doc-canvas.test.js --ocr  # synthetic scan with Windows OCR
+node test/play-electron.js  # idle CPU sample with a simulated desktop
+node test/guard-benchmark.js  # offline archive required, see test/guard-benchmark.md
+node test/guard-benchmark.js --reserve
+node --test test/menu-ui.js test/sidekick-ui.js test/crew-preview-ui.js
+node --test test/ui-smoke.js  # headless layout checks with Playwright and Chromium
 npm run smoke    # drives a real Windows desktop, no key needed
 npm run dist     # builds the installer, on Windows
 ```
@@ -360,6 +492,18 @@ Working on this with Claude, from several accounts or chats? Read [CLAUDE.md](CL
 | File | What it does |
 | --- | --- |
 | `src/main/agent.js` | Runs the model's commands as they stream in |
+| `src/main/paperwork`, `parts/paperwork.js`, `src/renderer/home/paperwork.js` | Encrypted card, form reading, local matches, label review and filling |
+| `src/main/guard`, `parts/guard.js` | Local site and mail checks, reviewed registry and model lookups |
+| `src/main/translation`, `parts/translation.js` | Window checks, OCR, changes, translation cache and overlay |
+| `src/main/sidekick`, `parts/sidekick.js` | Game recognition, capture rules, clues and per-game notes |
+| `src/main/play`, `parts/play.js` | Invitation, desktop visibility, movement and reduced motion |
+| `src/main/evidence`, `parts/evidence.js`, `src/renderer/home/evidence.js` | Local comparison, quoted results, single-use excerpt preview and CSV export |
+| `src/main/relative.js`, `src/main/aim.js`, `src/main/menus` | Target identification and menu traversal |
+| `src/main/long/recovery.js`, `src/main/parts/long.js` | Checkpoint validation and interrupted actions |
+| `src/main/review.js`, `review-plan.js`, `parts/review.js`, `undo/plan-files.js` | Request and file previews, selection and revalidation |
+| `src/main/camera`, `parts/camera.js`, `src/renderer/home/camera.js` | Still capture, local preview, permission checks and annotated answers |
+| `src/main/workspace`, `parts/workspace.js` | Track Bob’s launches and restore windows he moved |
+| `src/main/save-once.js`, `web/download.js`, `replay.js` | Reuse identical files and guard against repeated actions |
 | `src/main/session.js` | Listening, instant commands, stop and approvals |
 | `src/main/local.js`, `language.js`, `phrases.js`, `names.js` | What people say, and which of it runs instantly |
 | `src/main/facts.js`, `hearing.js`, `system.js` | Units, dates and percentages; names to listen for; volume and brightness |

@@ -266,7 +266,7 @@ test('stopping ends it, closes its pages and brings nothing', async (t) => {
   assert.equal(r.handlers.state().live.length, 0);
 });
 
-test('from the page: copy, save under a new name each time, open only what the result holds, clear', async (t) => {
+test('from the page: copy, save once, preserve edits, open only what the result holds, clear', async (t) => {
   const r = await bob(t);
   r.chats.push('go shop.com', 'done Here.\nSee the page.');
   await r.handlers.start('find a lamp');
@@ -274,9 +274,14 @@ test('from the page: copy, save under a new name each time, open only what the r
   const [one] = r.web.results();
   await r.handlers.copy(one.id);
   assert.match(r.copied[0], /See the page/);
-  const files = [await r.handlers.save(one.id), await r.handlers.save(one.id)];
-  assert.notEqual(files[0], files[1]);
+  const files = await Promise.all([r.handlers.save(one.id), r.handlers.save(one.id)]);
+  assert.equal(files[0], files[1]);
   assert.match(fs.readFileSync(files[0], 'utf8'), /See the page/);
+  fs.writeFileSync(files[0], 'edited');
+  const next = await r.handlers.save(one.id);
+  assert.notEqual(files[0], next);
+  assert.equal(fs.readFileSync(files[0], 'utf8'), 'edited');
+  assert.equal(await r.handlers.save(one.id), next);
   await r.handlers.open({ id: one.id, url: one.sources[0].url });
   assert.deepEqual(r.opened, ['https://shop.com']);
   await assert.rejects(r.handlers.open({ id: one.id, url: 'https://evil.com' }), /not in the result/);

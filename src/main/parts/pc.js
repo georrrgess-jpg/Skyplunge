@@ -2,7 +2,7 @@
 // The PC and his own voice at a word: shut down, restart, sleep, dark mode, "mute yourself". What ends their
 // work on the PC is always asked first, also when they have told him not to ask, and a stop still counts after a yes.
 // Everything else about the PC, such as the volume of one program or the sound output, is in ../pc.
-const fs = require('fs');
+const { saveNew } = require('../save-once');
 const path = require('path');
 const { unwrapped } = require('../plainer');
 const { straight } = require('../language');
@@ -74,9 +74,8 @@ module.exports = (ctx) => {
       const half = { x: on('right') ? Math.floor(w / 2) : 0, y: on('bottom') ? Math.floor(h / 2) : 0, width: on('left') || on('right') ? Math.floor(w / 2) : w, height: on('top') || on('bottom') ? Math.floor(h / 2) : h };
       const png = image.crop(half).toPNG(), file = path.join(ctx.app.getPath('pictures'), 'Bob', `Screenshot ${new Date().toLocaleString('sv').replace(/[: ]/g, '-')}.png`);
       await ctx.clipboard.write([new ctx.ClipboardItem({ 'image/png': new Blob([png], { type: 'image/png' }) })]);
-      await fs.promises.mkdir(path.dirname(file), { recursive: true });
-      await fs.promises.writeFile(file, png);
-      talk.emit('made', { file });
+      const saved = await saveNew(file, png);
+      if (!saved.reused) talk.emit('made', { file: saved.file });
       return true;
     },
   };

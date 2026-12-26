@@ -5,7 +5,7 @@
 //
 //   show(model), start(title), add(line), finish(), current(), close(), act({ act, value }), tour()
 //   seat(wish, monitor) moves and sizes it, see ../../renderer/seat.js; box() is where it is on the desktop
-const fs = require('fs');
+const { saveNew } = require('../save-once');
 const path = require('path');
 const { build, readPart, keyOf } = require('../holo/parse');
 const { known, MODELS } = require('../holo/models');
@@ -432,16 +432,7 @@ module.exports = (ctx) => {
       tell('holo:shoot', { job });
     });
     const dir = path.join(app.getPath('pictures'), 'Bob');
-    await fs.promises.mkdir(dir, { recursive: true });
-    for (let n = 1; ; n++) {
-      const file = path.join(dir, `${fileName(`Hologram ${title}`)}${n > 1 ? ` (${n})` : ''}.png`);
-      try {
-        await fs.promises.writeFile(file, data, { flag: 'wx' });
-        return file;
-      } catch (e) {
-        if (e.code !== 'EEXIST' || n > 500) throw e;
-      }
-    }
+    return (await saveNew(path.join(dir, `${fileName(`Hologram ${title}`)}.png`), data)).file;
   }
 
   // ------------------------------------------------------------------- what they say ---

@@ -1,29 +1,43 @@
 import { svg } from './icons.js';
 import { palette } from './palette.js';
-import { clockText, priceText, riskOf, titleOf, endText, splitQuestion, jobsText, wordsOf, lingerFor } from './bar.js';
+import { clockText, riskOf, titleOf, endText, splitQuestion, jobStatus, jobsText, wordsOf, lingerFor, canRecall } from './bar.js';
 import { Bob } from './bob.js';
 import { Thread } from './thread.js';
 import { applyTheme } from './themes.js';
-import { callText, snapWidth, barRect, barWidth, barHeight, factsOf, costLine, addSpent, faceLabel, canHear, typedAnswer, suggest, behind, isDrawing } from './bar.js';
+import { callText, snapWidth, barRect, barWidth, barHeight, factsOf, faceLabel, canHear, typedAnswer, suggest, behind, isDrawing } from './bar.js';
 import { drawLive } from './live-cards.js';
 import { ears, showEars, restLine } from './wake-bar.js';
 import { startTips, setTip } from './tooltips.js';
 import { seen, grow as growGlass } from './grow.js';
 import { sign } from './signs.js';
-import { ease, onEase, lasts } from './ease.js';
+import { calm, ease, onEase, lasts } from './ease.js';
 import { say } from './live.js';
 import './reach.js';
 import { VoiceGuard, standsStill } from './voice-guard.js';
+import { styleOf } from './appearance.js';
 
 const $ = (id) => document.getElementById(id);
 const island = $('island'), line = $('line'), caption = $('caption'), text = $('text');
+const successMark = $('success');
 const bob = new Bob($('bob'), { size: 84, body: 0.69, above: 1.22 });
 const thread = new Thread($('thread'));
+let appearance = styleOf(), wasWatchable = false;
+island.dataset.work = appearance.work;
+// Keep the bar's controls and hit area in place while the face is on the desktop.
+bobApi.on('play:away', (away) => {
+  const outside = away === true;
+  if (outside === island.classList.contains('playing-away')) return;
+  island.classList.toggle('playing-away', outside);
+  if (outside) bob.stop();
+  else bob.start();
+});
 
 let state = 'off', detail = '', hearing = false, muted = false, typing = false, voice = true, hovering = false;
 let transcript = '', approval = null, plan = null, planUntil = 0, jobs = [], jobsUntil = 0, sky = null, fresh = false;
+let following = false; // keep this run's progress visible when the pointer leaves
 let shown = false, captionTimer; // is there an answer to read?
-let mood = 'done', happyUntil = 0, tasks = 0, spentUsd = 0, spent = null;
+let mood = 'done', happyUntil = 0, tasks = 0;
+let completed = false; // A confirmed action, distinct from a reply, greeting or stop.
 let fitting = [], recent = [], back = 0, begun = 0; // when the words in the text box were begun
 let guide = null; // while he waits for a step to be done that he shows on the screen: { back }, whether there is one before it
 let acts = []; // what can be done with the answer: [{ label, send, data, said }]
@@ -32,9 +46,9 @@ let combo = ''; // the keys that wake him
 let call = null; // the open line: { usd, left }
 let deaf = ''; // why he hears nothing, if he does not, see main/parts/trouble.js
 let wrong = ''; // what kind of trouble there was, see session.js
-let since = 0, paid = 0, stepAt = 0, took = []; // when this job began, what the session had cost by then, when this stage began, and how long the others took
+let since = 0, stepAt = 0, took = []; // when this job began, when this stage began, and how long the others took
 let asked = '', task = '', act = ''; // what was asked last, what this job is about, and the last thing he did for it
-let ended = null; // the job that has just come to its end: { ms, usd, steps, at }
+let ended = null; // the job that has just come to its end: { ms, steps, at }
 let reply = null; // the one that is shown: { kind, words, title, over, card, acts }
 let past = [], page = -1, held = 0; // the answers of this session, the one of them that is looked at, and until when it is to stay
 let asks = 0; // how many things were asked since this job began
@@ -69,7 +83,7 @@ let least = 0, wide = ''; // the least width while he works, and which of the tw
 
 /** As wide as its words need, in steps. While he works it only grows, or it would never sit still. Open, it keeps the width it was opened with. */
 function width(open, tools) {
-  if (state === 'off') return near() ? LENS + measure(REST.off()) + (combo ? measure(combo, 1, 450) + 26 : 0) + 24 : 76;
+  if (state === 'off') return near() ? LENS + Math.max(measure(REST.off()), measure($('over').textContent, 1)) + (combo ? measure(combo, 1, 450) + 26 : 0) + 24 : 76;
   if (open) {
     wide ||= approval || BUSY.has(state) || jobs.length || (shown && (reply?.card || acts.length > 2 || caption.textContent.length > 160)) ? 'wide' : 'near';
     return barWidth(0, wide, large());
@@ -97,14 +111,30 @@ function setLine(words, { quiet = false, live = false } = {}) {
   }
 }
 
-let laid = ''; // the plan as it stands in the list
+let laid = '', drawnPlan, drawnStep, drawnTimes; // the plan as it stands in the list
+// “Checking the shapes” adds nothing below “Check the shapes”. Only fold the
+// leading verb, keeping any change to the object, path or step number visible.
+const actionKey = (words) => String(words || '').trim().toLowerCase().replace(/^([a-z]{3,})(?:ing|e)\b/, '$1');
+const addsDetail = (words, step) => words && actionKey(words) !== actionKey(step);
 function renderPlan() {
   if (!plan) return;
   const box = $('plan');
+  // The elapsed clock, microphone and hover all refresh the same header.
+  // Reuse its rows until a real step transition or a replacement plan.
+  if (drawnPlan === plan && drawnStep === plan.at && drawnTimes === took && box.children.length === plan.steps.length) {
+    const li = box.children[plan.at - 1];
+    if (!li) return;
+    const words = detail !== line.textContent && addsDetail(detail, li.children[1].textContent) ? detail : '';
+    if (li.children[3].textContent !== words) li.children[3].textContent = words;
+    return;
+  }
+  drawnPlan = plan;
+  drawnStep = plan.at;
+  drawnTimes = took;
   if (laid !== (laid = JSON.stringify(plan.steps)) || box.children.length !== plan.steps.length) {
     box.replaceChildren(...plan.steps.map((s) => {
       const li = document.createElement('li');
-      li.append(sign('next'), Object.assign(document.createElement('span'), { textContent: s }), document.createElement('time'));
+      li.append(sign('next'), Object.assign(document.createElement('span'), { textContent: s }), document.createElement('time'), document.createElement('small'));
       return li;
     }));
   }
@@ -113,10 +143,19 @@ function renderPlan() {
     if (li.how !== how) {
       li.replaceChildren(sign(li.how = how, { done: 'Done', now: 'Now', next: 'To come' }[how]), ...[...li.children].slice(1));
       li.className = how;
+      li.children[2].textContent = '';
     }
     if (i + 1 === plan.at) li.setAttribute('aria-current', 'step');
     else li.removeAttribute('aria-current');
-    li.children[2].textContent = i + 1 < plan.at && took[i] ? clockText(took[i]) : '';
+    const [, label, time, action] = li.children;
+    if (how !== 'now') {
+      const elapsed = how === 'done' && took[i] >= 1000 ? clockText(took[i]) : '';
+      if (time.textContent !== elapsed) time.textContent = elapsed;
+    }
+    // The compact header gives way to the task title on hover. Keep the
+    // actual action with the current step so opening the plan loses nothing.
+    const words = how === 'now' && detail !== line.textContent && addsDetail(detail, label.textContent) ? detail : '';
+    if (action.textContent !== words) action.textContent = words;
   });
 }
 /** A plan that is longer than its room shows the step he is at: when it opens, when he goes on, and when the room becomes another. */
@@ -127,27 +166,37 @@ function showStep(open) {
   box.scrollTop = Math.max(0, on.offsetTop - box.clientHeight / 3);
 }
 
-/** How long and how much, told once a second and only while he works. */
+/** Elapsed time, told once a second and only while he works. */
 let ticking = null;
-function renderMeta() {
-  const now = performance.now(), on = !!since && ['thinking', 'acting', 'drawing', 'yielding', 'watching'].includes(state) && (now - since > 3500 || !!plan);
+function renderMeta(clockOnly = false) {
+  const now = performance.now(), on = !!since && ['thinking', 'acting', 'drawing', 'yielding', 'watching'].includes(state) && now - since >= (plan ? 1000 : 3500);
   $('meta').hidden = !on;
   if (on) {
     $('clock').textContent = clockText(now - since);
-    $('price').textContent = priceText(spentUsd - paid);
     const at = plan && $('plan').children[plan.at - 1]?.children[2];
-    if (at) at.textContent = clockText(now - stepAt);
+    if (at && now - stepAt >= 1000 && (plan.at > 1 || stepAt - since >= 1000)) at.textContent = clockText(now - stepAt);
   }
-  return on ? 14 + 10 + Math.max(measure($('clock').textContent, 2), measure($('price').textContent, 1, 450)) + 2 : 0;
+  return on && !clockOnly ? 26 + 20 * Math.min(1.5, large()) + measure($('clock').textContent, 2) : 0;
 }
 function tick() {
   clearTimeout(ticking);
-  ticking = since ? setTimeout(() => (render(), tick()), 1000) : null;
+  if (!since) return;
+  ticking = setTimeout(() => {
+    // Tabular digits keep their width. Avoid rebuilding and measuring the
+    // whole drawer for each second of an otherwise unchanged long job.
+    const stage = plan && $('plan').children[plan.at - 1]?.children[2];
+    const width = () => ($('meta').hidden ? 0 : $('clock').textContent.length) + (stage?.textContent.length || 0);
+    const before = width();
+    renderMeta(true);
+    if (approval || width() !== before) render();
+    tick();
+  }, 1000);
 }
 
-const SAYS = { running: 'Now', waiting: 'Next', background: 'Under way', done: 'Done', failed: 'Didn’t work' };
+const SAYS = { running: 'Now', waiting: 'Next', background: 'Under way', done: 'Done', failed: 'Didn’t work',
+  paused: 'Paused', attention: 'Needs you', resume: 'Ready to resume', blocked: 'Waiting' };
 const KIND = { web: 'globe', think: 'page', hands: 'hand' }; // anything else goes on in windows behind the others
-const RANK = { running: 0, background: 1, waiting: 2, failed: 3, done: 4 };
+const RANK = { attention: -4, resume: -3, running: 0, background: 1, waiting: 2, failed: 3, paused: 4, blocked: 4, done: 5 };
 const dropped = new Map(); // taken off by hand, until it is no longer told of
 const ends = { ids: new Set(), last: null }; // the jobs that have ended, and the one of them that did so last
 function noteEnds() {
@@ -158,38 +207,64 @@ function noteEnds() {
   if (!now.has(ends.last)) ends.last = null; // it was tried again, or is gone from the list
 }
 // A row that is redrawn between press and release loses the click, and a job under way is told of again and again. So the list waits for the release.
-let pressed = false, owed = false;
+let pressed = false, owed = false, jobKey = '';
 addEventListener('pointerdown', (e) => (pressed = !!e.target?.closest?.('#jobList')));
 for (const e of ['pointerup', 'pointercancel', 'blur']) addEventListener(e, () => pressed && setTimeout(() => {
   pressed = false;
   if (owed) renderJobs(), render();
 }));
-function renderJobs() {
+function renderJobs(previous) {
   if (pressed) return void (owed = true);
   owed = false;
   // The one he is doing is the plan above, if there is one. What is over stands below what goes on.
-  // Under a plan there is room for two or three, so the one that ended last comes first, and then what did not work.
-  const rank = (j) => (!plan ? RANK[j.state] ?? 2 : j.id === ends.last ? -2 : j.state === 'failed' ? -1 : RANK[j.state] ?? 2);
+  // Decisions come first. Under a plan there is room for two or three,
+  // so the most recent result and any failures follow immediately.
+  const rank = (j) => plan && j.id === ends.last ? -2 : plan && j.state === 'failed' ? -1 : RANK[jobStatus(j)] ?? 2;
   const list = jobs.filter((j) => !(plan && j.state === 'running')).sort((a, b) => rank(a) - rank(b));
-  const next = list.find((j) => j.state === 'waiting');
+  // A step can send several updates with only a new timestamp. Preserve the
+  // keyboard and scroll position when nothing on the displayed list changed.
+  const key = JSON.stringify(list.map((j) => [j.id, j.title, j.state, j.phase, j.kind, j.detail]));
+  if (jobKey === key) return;
+  jobKey = key;
+  renderMore();
+  const before = document.activeElement;
+  const track = $('jobTrack');
+  track.hidden = list.length < 2;
+  track.replaceChildren(...list.slice(0, 20).map((j) => Object.assign(document.createElement('i'), { className: jobStatus(j) })));
+  const next = list.find((j) => jobStatus(j) === 'waiting');
   $('jobsSum').textContent = jobsText(list);
+  $('watch').setAttribute('aria-label', list.length > 6 ? `See all ${list.length} jobs in Workshop` : 'Open Workshop');
+  $('jobs').classList.toggle('attention', list.some((j) => ['attention', 'resume'].includes(jobStatus(j))));
   $('jobList').replaceChildren(...list.slice(0, 6).map((j) => {
     const li = document.createElement('li');
-    const known = j.state in SAYS ? j.state : 'waiting';
+    const status = jobStatus(j);
+    const known = Object.hasOwn(SAYS, status) ? status : 'waiting';
     li.className = known;
     const kind = Object.assign(document.createElement('i'), { innerHTML: svg(KIND[j.kind || 'hands'] || 'window') });
     kind.className = 'kind';
-    const title = Object.assign(document.createElement('button'), { type: 'button', textContent: j.title, title: 'Watch this job' });
+    const title = Object.assign(document.createElement('button'), { type: 'button', textContent: j.title, title: `Open “${j.title}” in Workshop` });
     title.className = 'title';
+    title.dataset.job = String(j.id);
     const doing = Object.assign(document.createElement('small'), { textContent: j.detail || '', className: known === 'failed' ? 'bad' : '' });
     const when = document.createElement('em');
-    if (known !== 'waiting') when.append(sign({ running: 'now', background: 'now' }[known] || known));
+    if (known === 'done' && ['running', 'background'].includes(previous?.get(j.id)) && !$('jobs').hidden && !calm()) {
+      li.classList.add('just-done');
+      when.onanimationend = when.onanimationcancel = (e) => {
+        if (e.target === when) li.classList.remove('just-done');
+      };
+    }
+    if (known === 'paused') when.innerHTML = svg('pause');
+    else if (known === 'resume') when.innerHTML = svg('play');
+    else if (known !== 'waiting') when.append(sign({ running: 'now', background: 'now', attention: 'failed' }[known] || known));
     when.append(known === 'waiting' && next && j !== next ? 'Later' : SAYS[known]);
-    title.onclick = () => bobApi.send('island:home', 'crew');
+    title.setAttribute('aria-label', `${j.title}, ${when.textContent}. Open in Workshop`);
+    title.onclick = () => bobApi.send('island:home', `crew#${j.id}`);
+    li.dataset.kind = j.kind || 'hands';
     li.append(kind, title, when);
-    if (j.detail && known !== 'done') li.append(doing);
+    if (j.detail && !['done', 'paused', 'resume', 'attention'].includes(known)) li.append(doing);
     const over = known === 'done' || known === 'failed', x = Object.assign(document.createElement('button'), { type: 'button', className: 'icon-btn', innerHTML: svg('close'), title: over ? 'Take it off the list' : 'Drop this job' });
     x.setAttribute('aria-label', `${over ? 'Remove' : 'Drop'} “${j.title}”`);
+    x.dataset.job = String(j.id);
     x.onclick = () => {
       // It is gone at once, whatever becomes of it elsewhere.
       pressed = false;
@@ -203,15 +278,26 @@ function renderJobs() {
     li.about = `the job “${j.title}”, ${SAYS[known].toLowerCase()}`;
     return li;
   }));
+  if (before?.dataset?.job) {
+    const row = [...$('jobList').children].find((li) => li.children[1].dataset.job === before.dataset.job);
+    if (row) (before.classList.contains('title') ? row.children[1] : row.lastElementChild)?.focus({ preventScroll: true });
+  }
 }
 /** What goes on beside this one: a light for each that is under way, in the colour of its kind, and how many there are. */
 function renderMore() {
-  const beside = jobs.filter((j) => j.state === 'background'), n = behind(jobs);
+  const beside = jobs.filter((j) => jobStatus(j) === 'background'), n = behind(jobs);
+  const attention = jobs.filter((j) => ['attention', 'resume'].includes(jobStatus(j)));
+  $('more').classList.toggle('attention', attention.length > 0);
   $('moreSum').textContent = `+${n}`;
-  [...$('more').children].slice(0, 3).forEach((dot, i) => (dot.hidden = !beside[i]));
-  const words = `${n} more job${n === 1 ? '' : 's'}. Click to watch`;
+  [...$('more').children].slice(0, 3).forEach((dot, i) => {
+    dot.hidden = !beside[i];
+    dot.dataset.kind = beside[i]?.kind || 'hands';
+  });
+  const one = attention.length === 1 ? attention[0] : null;
+  const words = `${jobsText(jobs.filter((j) => ['waiting', 'background'].includes(j.state)))}. ${one ? `Open “${one.title}” in Workshop` : 'Open Workshop'}`;
   setTip($('more'), words);
   $('more').setAttribute('aria-label', words);
+  $('more').onclick = () => bobApi.send('island:home', one ? `crew#${one.id}` : 'crew');
 }
 
 const RAIN = [18, 34, 50, 64];
@@ -256,6 +342,23 @@ function renderChips() {
     b.textContent = words;
     b.onclick = () => submit(words);
     return b;
+  }));
+}
+
+// These only open a page. The user still chooses what to run or share there.
+const SHORTCUTS = [
+  ['evidence', 'evidence', 'Evidence tables', 'Compare sources side by side'],
+  ['review', 'review', 'Show me first', 'Preview changes before a job'],
+  ['camera', 'camera', 'Camera', 'Ask about a photo'],
+  ['crew', 'flow', 'Workshop', 'Follow and manage jobs'],
+];
+function renderShortcuts() {
+  $('launch').replaceChildren(...SHORTCUTS.filter(([page]) => pages.includes(page)).map(([page, icon, label, hint]) => {
+    const button = Object.assign(document.createElement('button'), { type: 'button', innerHTML: svg(icon), title: hint });
+    button.append(Object.assign(document.createElement('span'), { textContent: label }));
+    button.dataset.page = page;
+    button.onclick = () => bobApi.send('island:home', page);
+    return button;
   }));
 }
 
@@ -310,7 +413,6 @@ const RISK = { lost: 'bin', money: 'money', out: 'send', plain: 'shield' };
 /** What the keys do right now, most useful first. */
 function renderTips() {
   const rest = !typing && !BUSY.has(state);
-  $('all').hidden = !rest;
   $('tips').hidden = rest;
   if (rest) return;
   const now = BUSY.has(state) && !typing ? []
@@ -333,12 +435,15 @@ function renderTools(on) {
   if (!on) return;
   if (!box.children.length) box.append(...FOOT.map(([id, words]) => {
     const b = Object.assign(document.createElement('button'), { type: 'button', innerHTML: svg({ home: 'window', close: 'moon' }[id] || id) });
+    b.dataset.tool = id;
     b.append(Object.assign(document.createElement('span'), { textContent: words }));
     b.onclick = () => bobApi.send(`island:${id === 'close' ? 'end' : id}`);
     return b;
   }));
-  const silent = muted || !voice, mic = box.children[3].children, words = silent ? 'Unmute' : 'Mute';
+  const silent = muted || !voice, mic = box.children[3].children, words = silent ? 'Unmute' : dozing() ? 'Listen' : 'Mute';
   if (mic[mic.length - 1].textContent !== words) mic[mic.length - 1].textContent = words;
+  box.children[1].dataset.count = $('count').textContent;
+  box.children[1].setAttribute('aria-label', tasks ? `Tasks, ${tasks} switched on` : 'Tasks');
   box.children[2].setAttribute('aria-pressed', String(typing));
   box.children[4].hidden = BUSY.has(state); // while he works there is Stop
 }
@@ -444,11 +549,17 @@ const HOLD_MS = 2400; // so long the last thing he did stays in the line while h
 let thinkAt = 0;
 const bold = (words, className = '') => Object.assign(document.createElement('b'), { textContent: words, className });
 /** The small line over the large one: what it is all about, while the large one says what goes on right now. */
-function overLine({ step, read, live, now }) {
+function overLine({ step, listed, read, live, now }) {
   if (live) return [];
+  if (near()) return [bold(ears.state === 'on' ? 'Hands-free' : 'At rest')];
+  if (state === 'ready' && hovering && !typing && !shown) return [bold('Bob')];
   if (step) {
+    if (listed) {
+      const n = jobs.filter((j) => jobStatus(j) === 'background').length;
+      return [bold(`Step ${plan.at} of ${plan.steps.length}`), n ? `  ·  ${n} in the background` : ''];
+    }
     const doing = state !== 'thinking' ? detail : detail || (act && now - thinkAt < HOLD_MS ? act : 'Working out the next step');
-    return [bold(`${plan.at} of ${plan.steps.length}`), doing ? `  ·  ${doing}` : ''];
+    return [bold(`${plan.at} of ${plan.steps.length}`), addsDetail(doing, line.textContent) ? `  ·  ${doing}` : ''];
   }
   if (approval) {
     const waits = now - approval.at > 20000 ? `Waiting for you, ${clockText(now - approval.at)}` : task ? 'Needs your answer' : '';
@@ -464,7 +575,21 @@ function overLine({ step, read, live, now }) {
   }
   return BUSY.has(state) && task && task !== line.textContent ? [task] : [];
 }
-const moreWidth = () => 26 + measure($('moreSum').textContent, 1) + 11 * Math.min(3, jobs.filter((j) => j.state === 'background').length);
+// Measure only visible controls. In particular, live dictation can update
+// many times a second without a call, another job or a Stop button.
+function controlsWidth(tools) {
+  const hit = ease().roomy ? 44 : 32;
+  let total = tools.stop ? 50 + measure('Stop', 2) : 0;
+  if (tools.mic) total += hit;
+  if (tools.follow) total += hit;
+  if (tools.tasks) total += hit + 6;
+  if (tools.call) total += 41 + measure($('callSum').textContent, 1);
+  if (tools.more) {
+    total += 26 + measure($('moreSum').textContent, 1) + 11 * Math.min(3, jobs.filter((j) => jobStatus(j) === 'background').length);
+    if ($('more').classList.contains('attention')) total += 4 + 16 * Math.min(1.5, large());
+  }
+  return total;
+}
 
 /** A list that goes on below fades out there, so that a line cut in half does not look like a mistake. */
 const fade = (box) => box.classList.toggle('more-below', box.scrollHeight - box.scrollTop - box.clientHeight > 6);
@@ -478,6 +603,7 @@ function render() {
   $('mic').setAttribute('aria-label', muted || !voice ? 'Unmute microphone' : dozing() ? 'Listen to everything again' : 'Mute microphone');
   island.dataset.state = state;
   showEars($('slab'), state === 'off' && !hovering);
+  $('slab').classList.toggle('listening', ears.state === 'on');
   island.classList.toggle('near', near());
   island.classList.toggle('hearing', hearing);
   island.classList.toggle('muted', quiet && !busy);
@@ -485,28 +611,33 @@ function render() {
   island.classList.toggle('lit', hearing || busy || now < happyUntil);
 
   const live = !!transcript && (hearing || state === 'ready');
-  const listed = !!plan && !approval && (hovering || now < planUntil); // the plan lies open below
+  const watchable = !!plan || jobs.some((j) => !['done', 'failed'].includes(j.state));
+  const available = watchable && state !== 'off';
+  if (!available) following = false;
+  else if (!wasWatchable) following = appearance.follow;
+  wasWatchable = available;
+  const working = !approval && !live && ['acting', 'thinking', 'drawing'].includes(state);
+  island.classList.toggle('at-work', working);
+  island.classList.toggle('in-plan', working && !!plan);
+  const tracking = following && !approval;
+  const listed = !!plan && !approval && (hovering || tracking || now < planUntil); // the plan lies open below
   const step = plan && ['acting', 'thinking', 'drawing'].includes(state), read = !live && shown && ['ready', 'asking', 'error'].includes(state);
-  if (live) setLine(transcript, { live: true });
-  else if (step) setLine(plan.steps[plan.at - 1]); // the same with the plan open below: what is being read stays where it is
-  else if (approval) setLine(task || REST.asking());
-  else if (['acting', 'watching', 'drawing', 'soon'].includes(state)) setLine(detail || 'Working');
-  else if (state === 'thinking') setLine(!detail && act && now - thinkAt < HOLD_MS ? act : REST.thinking());
-  else if (read && caption.classList.contains('error')) setLine(REST.error());
-  else if (read && reply?.kind !== 'ask' && (reply?.title || reply?.over)) setLine(reply.title || reply.over);
-  else setLine((REST[state] || REST.ready)(), { quiet: state === 'ready' });
-
-  const over = overLine({ step, read, live, now });
-  $('over').hidden = !over.length;
-  $('over').replaceChildren(...over);
-  $('combo').hidden = state !== 'off' || !combo;
-  $('face').setAttribute('aria-label', faceLabel(state));
-
+  // Use the existing expression clock. Resizing, reading an old answer or
+  // moving the pointer over the bar must not start another celebration.
+  const won = completed && now < happyUntil && read && state === 'ready' && !hearing && !approval && reply?.kind === 'done';
+  if (successMark.hidden === won) {
+    if (!won) completed = false;
+    successMark.hidden = !won;
+  }
   // Only what matters now is on the bar itself; coming near brings out the rest.
   const all = state !== 'off' && (hovering || typing), foot = all && !approval; // with it open the tools are in the foot, see renderTools
-  const tools = { call: !!call && state !== 'off', more: !all && behind(jobs) > 0, home: false, tasks: tasks > 0 && !foot, keys: false, mic: quiet && !foot && state !== 'off', close: false, stop: busy };
+  const tight = busy && innerWidth < 430 * large() && (call || behind(jobs));
+  const tools = { call: !!call && state !== 'off', more: !all && !tracking && behind(jobs) > 0, home: false, tasks: tasks > 0 && !foot && !tight, keys: false, mic: quiet && !foot && state !== 'off', close: false,
+    follow: !approval && watchable && (all || tracking), stop: busy };
+  $('follow').setAttribute('aria-pressed', String(following));
+  setTip($('follow'), following ? 'Unpin progress' : 'Keep progress open while Bob works');
   for (const [id, on] of Object.entries(tools)) $(id).classList.toggle('gone', !on);
-  renderMore();
+  $('all').hidden = !foot || busy || shown || typing || live || hearing;
   if (call) {
     const { text: sum, few, title } = callText(call);
     $('callSum').textContent = sum;
@@ -515,11 +646,31 @@ function render() {
     $('call').classList.toggle('few', few);
   }
 
+  const buttons = renderMeta() + controlsWidth(tools);
+  const room = snapWidth(barWidth(0, wide || 'wide', large()), innerWidth) - LENS - buttons - 12;
+  if (live) setLine(transcript, { live: true });
+  else if (step && listed) {
+    // A long task gets the full width above the plan. Use the available
+    // space in the header for the action instead of repeating a cut title.
+    const short = state === 'thinking' ? 'Thinking' : drawing ? 'Drawing' : 'Working';
+    if (task && measure(task) > room) setLine(addsDetail(detail, plan.steps[plan.at - 1]) && measure(detail) <= room ? detail : short);
+    else setLine(task || detail || (state === 'thinking' ? 'Working out the next step' : 'Working through the plan'));
+  } else if (step) setLine(plan.steps[plan.at - 1]);
+  else if (approval) setLine(task || REST.asking());
+  else if (['acting', 'watching', 'drawing', 'soon'].includes(state)) setLine(detail || 'Working');
+  else if (state === 'thinking') setLine(!detail && act && now - thinkAt < HOLD_MS ? act : REST.thinking());
+  else if (read && caption.classList.contains('error')) setLine(REST.error());
+  else if (read && reply?.kind !== 'ask' && (reply?.title || reply?.over)) setLine(reply.title || reply.over);
+  else setLine((REST[state] || REST.ready)(), { quiet: state === 'ready' });
+
+  const over = overLine({ step, listed, read, live, now });
+  $('over').hidden = !over.length;
+  $('over').replaceChildren(...over);
+  $('combo').hidden = state !== 'off' || !combo;
+  $('face').setAttribute('aria-label', faceLabel(state));
   if (plan) renderPlan();
-  const hit = ease().roomy ? 44 : 32;
   const free = !approval, idle = state === 'ready' && !shown && !transcript;
-  const buttons = renderMeta() + Object.entries(tools).reduce((sum, [id, on]) => sum + (on ? { call: 41 + measure($('callSum').textContent, 1), more: moreWidth(), tasks: tasks ? hit + 6 : hit, stop: 50 + measure('Stop', 2) }[id] || hit : 0), 0);
-  const cut = busy && !approval && all && measure(line.textContent) > snapWidth(560 * large(), innerWidth) - LENS - buttons - 12;
+  const cut = busy && !approval && all && measure(line.textContent) > room;
   if (cut) $('whole').textContent = line.textContent;
   const before = past.at(-1);
   if (before) $('lastWords').textContent = before.words.split('\n')[0];
@@ -529,8 +680,8 @@ function render() {
     wish: listed && !!task && task !== line.textContent,
     guide: !!guide && free,
     plan: listed,
-    whole: cut && !listed,
-    jobs: $('jobList').children.length > 0 && free && (hovering || now < jobsUntil),
+    whole: cut && (!listed || line.textContent === task),
+    jobs: $('jobList').children.length > 0 && free && (hovering || tracking || now < jobsUntil),
     sky: !!sky && free,
     fresh: fresh && free,
     caption: shown && free,
@@ -540,6 +691,7 @@ function render() {
     composer: typing,
     palette: typing && free && $('palette').children.length > 0,
     last: all && !typing && free && idle && !!before && Date.now() - before.at < 45 * 60e3,
+    launch: all && !typing && free && idle && !watchable && $('launch').children.length > 0,
     chips: all && !typing && free && idle && $('chips').children.length > 0,
   };
   const open = state !== 'off' && (all || Object.values(blocks).some(Boolean));
@@ -561,7 +713,6 @@ function render() {
     $('byKeys').replaceChildren(Object.assign(document.createElement('kbd'), { textContent: combo }), ' to type it');
   }
   renderTips();
-  $('all').hidden = busy || shown || typing;
   renderTools(blocks.foot);
   $('hint').textContent = typing ? 'or type yes or no, then Enter' : 'or say yes or no';
   $('hint').hidden = !canHear({ voice, muted }) && !typing;
@@ -589,7 +740,7 @@ function render() {
   showStep(open);
   if (open) for (const id of ['caption', 'palette', 'about', 'jobList', 'plan']) if (!$(id).hidden) fade($(id));
 
-  bob.setState(now < happyUntil && state === 'ready' ? mood : hearing ? 'hearing' : drawing ? 'drawing' : state === 'ready' && quiet && !typing ? 'muted' : near() ? 'muted' : state === 'soon' ? 'ready' : state);
+  bob.setState(now < happyUntil && state === 'ready' ? mood : hearing ? 'hearing' : drawing ? 'drawing' : state === 'ready' && quiet && !typing ? 'muted' : near() ? 'muted' : state, jobs.some((j) => jobStatus(j) === 'background'));
   thread.set(state === 'off' || (quiet && state === 'ready' && !hearing) ? 'none' : hearing ? 'hearing' : drawing ? 'drawing' : ['watching', 'yielding', 'soon'].includes(state) ? 'ready' : state, { width: w - 58, plan: step ? plan : null });
   report();
   tellOwn();
@@ -630,6 +781,7 @@ function leave(ms) {
 
 /** Puts an answer that is complete into the bar. */
 function lay(a) {
+  completed = false;
   reply = a;
   acts = a.acts;
   renderSky(a.card);
@@ -644,7 +796,7 @@ function lay(a) {
 /** Is an answer up that they may still be reading? */
 const reading = () => shown && ['done', 'ask'].includes(reply?.kind) && !BUSY.has(state) && (hovering || performance.now() < reply.until);
 
-function showCaption({ kind, text: words, card, mood: feeling, acts: can, code, title = '', by = null }) {
+function showCaption({ kind, text: words, card, mood: feeling, acts: can, code, title = '', by = null, success }) {
   if (kind === 'acts') {
     // Something to do with the answer that was known only a moment later, such as taking it back
     if (!shown || !can?.length) return;
@@ -683,13 +835,15 @@ function showCaption({ kind, text: words, card, mood: feeling, acts: can, code, 
         void caption.offsetWidth;
       }
     }
-    const top = caption.scrollTop, work = since ? { ms: now - since, usd: spentUsd - paid, steps: plan?.steps.length } : ended && now - ended.at < 1500 ? ended : {};
+    const top = caption.scrollTop, work = since ? { ms: now - since, steps: plan?.steps.length } : ended && now - ended.at < 1500 ? ended : {};
     const own = kind !== 'say' && kind !== 'error';
     page = -1;
     lay({ kind, words, card, acts: Array.isArray(can) ? can.slice(0, 4) : [], title: title || (own && !by && asks < 2 ? titleOf(asked) : ''), over: own && !by && !title ? endText({ ...work, words }) : '', at: Date.now(), until: 0 });
     if (streamed) caption.scrollTop = top;
     if (own && past.at(-1)?.words !== words) past = [...past, reply].slice(-12);
     if (kind === 'done') {
+      completed = success === true;
+      if (completed && !successMark.hidden) successMark.getAnimations({ subtree: true }).forEach((a) => (a.currentTime = 0));
       mood = feeling === 'wave' ? 'wave' : 'done';
       happyUntil = now + 1900;
       setTimeout(render, 1950);
@@ -845,9 +999,8 @@ bobApi.on('state', (s) => {
   if (BUSY.has(s.state) !== BUSY.has(state)) least = 0;
   if (works !== !!since) {
     const now = performance.now();
-    if (since) ended = { ms: now - since, usd: spentUsd - paid, steps: plan?.steps.length, at: now };
+    if (since) ended = { ms: now - since, steps: plan?.steps.length, at: now };
     since = stepAt = works ? now : 0;
-    paid = spentUsd;
     took = [];
     act = '';
     task = works ? titleOf(asked) : '';
@@ -863,7 +1016,7 @@ bobApi.on('state', (s) => {
   if (state === 'off') {
     typing = hearing = false;
     transcript = '';
-    approval = plan = spent = null;
+    approval = plan = null;
     jobs = [];
     renderJobs();
     notes = [];
@@ -946,13 +1099,13 @@ bobApi.on('plan', (p) => {
   render();
 });
 bobApi.on('jobs', ({ items = [] } = {}) => {
-  const was = jobs.map((j) => j.id);
+  const was = new Map(jobs.map((j) => [j.id, j.state]));
   jobs = items.filter((j) => !dropped.has(j.id));
   for (const [id, at] of dropped) if (performance.now() - at > 15e3 && !items.some((j) => j.id === id)) dropped.delete(id); // one that is being stopped may be told of once more
   noteEnds();
-  renderJobs(); // also when there is none left, or the last one would stay on the bar for good
+  renderJobs(was); // also when there is none left, or the last one would stay on the bar for good
   // A job that joins the queue is shown for a moment, so that you know he heard you.
-  if (jobs.length > 1 && jobs.some((j) => !was.includes(j.id))) {
+  if (jobs.length > 1 && jobs.some((j) => !was.has(j.id))) {
     jobsUntil = performance.now() + 2800;
     setTimeout(render, 2850);
   }
@@ -984,7 +1137,11 @@ bobApi.on('guide', (g) => {
   guide = g || null;
   render();
 });
-bobApi.on('pages', (names) => (pages = names || []));
+bobApi.on('pages', (names) => {
+  pages = names || [];
+  renderShortcuts();
+  render();
+});
 let asksAgain; // the bar never takes the keyboard, so for some the words are the only sign that he waits: they come once more
 bobApi.on('approval', (a) => {
   approval = a && { ...a, at: performance.now() };
@@ -1008,19 +1165,6 @@ bobApi.on('tasks:count', (n) => {
   $('count').textContent = tasks ? (tasks > 99 ? '99+' : tasks) : '';
   $('tasks').setAttribute('aria-label', tasks ? `Your tasks, ${tasks} switched on` : 'Your tasks');
   render();
-});
-function renderCost() {
-  const { cost, saved } = costLine(spentUsd, spent);
-  $('cost').textContent = cost;
-  setTip($('cost'), saved ? `To save money: ${saved}` : '');
-}
-bobApi.on('cost', (usd) => {
-  spentUsd = usd;
-  renderCost();
-});
-bobApi.on('spent', (s) => {
-  spent = addSpent(spent, s);
-  renderCost();
 });
 
 // Brushing past the bar on the way to something else should not open it, nor a slip off its edge close it.
@@ -1066,6 +1210,10 @@ bobApi.on('mode', (m) => {
 });
 bobApi.on('settings', (s) => {
   applyTheme(s.accent, s.look);
+  const next = styleOf(s.styleKit);
+  if (next.follow !== appearance.follow && wasWatchable) following = next.follow;
+  appearance = next;
+  island.dataset.work = thread.work = next.work;
   bob.accent = thread.accent = s.accent;
   $('combo').textContent = combo = (s.shortcut || '').replace('Control', 'Ctrl').split('+').join(' ');
   render();
@@ -1139,12 +1287,15 @@ function grow() {
   text.style.height = `${Math.max(48, Math.min(144 * large(), text.scrollHeight))}px`;
 }
 
-function submit(words) {
-  recent = [words, ...recent.filter((r) => r !== words)].slice(0, 20);
+let ownDraft = '';
+function submit(words, direct = false) {
+  const remember = canRecall(words);
+  if (remember) recent = [words, ...recent.filter((r) => r !== words)].slice(0, 20);
   text.value = '';
   begun = 0;
-  sentBy = words;
-  bobApi.send('island:submit', words);
+  sentBy = remember ? words : '';
+  bobApi.send('island:submit', direct && words === ownDraft ? { text: words, direct: 'typed' } : words);
+  ownDraft = '';
   grow();
   renderPalette();
   render();
@@ -1154,9 +1305,10 @@ $('composer').onsubmit = (e) => {
   if (approval) answerTyped();
   else if (pick >= 0) choose(list[pick]);
   else if (text.value.trim().startsWith('/')) return; // a name that is not in the list
-  else if (text.value.trim()) submit(text.value.trim());
+  else if (text.value.trim()) submit(text.value.trim(), e.isTrusted);
 };
-text.oninput = () => {
+text.oninput = (event) => {
+  ownDraft = event?.isTrusted ? text.value.trim() : '';
   back = 0;
   if (!begun || text.value.length < 2) begun = text.value ? performance.now() : 0;
   grow();
@@ -1197,6 +1349,7 @@ addEventListener('keydown', (e) => {
     e.preventDefault();
     back = Math.max(0, Math.min(recent.length, back + (e.key === 'ArrowUp' ? 1 : -1)));
     text.value = back ? recent[back - 1] : '';
+    ownDraft = '';
     begun = 0;
     grow();
     renderPalette();
@@ -1210,7 +1363,13 @@ addEventListener('resize', () => {
   render();
 });
 
-$('more').onclick = $('watch').onclick = () => bobApi.send('island:home', 'crew');
+$('watch').onclick = () => bobApi.send('island:home', 'crew');
+$('follow').onclick = () => {
+  if (approval || state === 'off') return;
+  following = !following;
+  if (!following) planUntil = jobsUntil = 0;
+  render();
+};
 let listAll = false; // the list of all he can do was asked for, and it comes up with the text box
 $('all').onclick = () => {
   listAll = true;

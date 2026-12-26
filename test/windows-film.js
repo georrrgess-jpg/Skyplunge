@@ -143,6 +143,7 @@ module.exports = async ({ app, settings, input, eyes, uia, socket, agent, talk, 
     check('a link to a slow page is waited for while the wheel in the tab turns', calls.length === 2 && calls[1].page === 50 && calls[1].at - calls[0].at < 3500, calls.map((c) => `${c.page} after ${c.at - calls[0].at}`).join());
     await run(`open http://127.0.0.1:${server.address().port}/late\n`);
     check('a page that is still empty is not shown to the model', calls.length === 2 && late > 0 && calls[1].at > late && calls[1].at - late < 1500, `asked ${calls[1]?.at - late} ms after the words were sent`);
+    console.log(`INFO  ${seen.join(' | ')}`);
     await run('press Details\nexpect Paid in full\ndone It is paid.\n');
     check('a link to a page that takes 2.3 s is pressed once and no more', asked === 1 && calls.length === 1 && number() === 80, `asked for ${asked} times, ${calls.length} calls, page ${number()}`);
     await run(`key ctrl+l\ntype http://127.0.0.1:${server.address().port}/slow\\n\n`);

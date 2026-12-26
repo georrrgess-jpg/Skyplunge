@@ -809,15 +809,20 @@ export function tears(K, eyes) {
 /** The sound comes to him from one side. */
 export function hark(K) {
   const loud = clamp(K.value.loud || 0, 0, 1);
+  if (loud < 0.03) return;
   for (let i = 0; i < 3; i++) {
     const near = round(K.t, 1.5, i * 0.5), size = 0.46 - near * 0.24;
-    K.fade(hump(near) * (0.45 + loud), () => K.line((p) => p.arc(0.84, -0.12, size, -0.85, 0.85), 0.085, i % 2 ? K.a : K.c));
+    K.fade(hump(near) * Math.sqrt(loud) * 1.45, () => K.line((p) => p.arc(0.84, -0.12, size, -0.85, 0.85), 0.085, i % 2 ? K.a : K.c));
   }
 }
 const NIGHT = [84, 86, 176];
 export function nightcap(K) {
   K.at(-0.02, -0.68, -0.06, 1, () => {
     const star = css([255, 214, 110]);
+    const silk = K.ctx.createLinearGradient(-0.36, -0.54, 0.33, 0.22);
+    silk.addColorStop(0, css(mix(NIGHT, WHITE, 0.27)));
+    silk.addColorStop(0.48, css(NIGHT));
+    silk.addColorStop(1, css(mix(NIGHT, K.rgb.c, 0.28)));
     K.piece((p) => {
       p.moveTo(-0.7, 0.08);
       p.bezierCurveTo(-0.6, -0.42, -0.06, -0.62, 0.34, -0.52);
@@ -825,7 +830,7 @@ export function nightcap(K) {
       p.quadraticCurveTo(0.96, 0.02, 0.7, 0.08);
       p.quadraticCurveTo(0, -0.22, -0.7, 0.08);
       p.closePath();
-    }, css(NIGHT));
+    }, silk);
     K.line((p) => (p.moveTo(-0.62, -0.02), p.quadraticCurveTo(0, -0.31, 0.64, -0.03)), 0.075, css(mix(NIGHT, WHITE, 0.42)));
     K.twinkle(-0.16, -0.36, 0.11, star, 0);
     K.twinkle(0.3, -0.32, 0.13, star, 0);

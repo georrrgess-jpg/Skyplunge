@@ -44,8 +44,8 @@ const kind = (w) => (w ? `${w.exe}|${pageTitle(w.title).split(/\s[-–—|·]\s/
 const page = (w) => w.title.replace(/\d+/g, '#');
 
 class Rounds {
-  constructor({ items = null, count, words = null }) {
-    Object.assign(this, { items, count, words });
+  constructor({ items = null, count, words = null, numbers }) {
+    Object.assign(this, { items, count, words, numbers });
     this.lines = [];
     this.at = 1;
     this.line = 0;
@@ -76,7 +76,7 @@ class Rounds {
         if (part === undefined) throw new Error(`item ${n} (${clip(parts[0])}) has no part ${k}`);
         return part;
       }
-      return String(n * Number(times || 1) + (sign ? Number(`${sign}${more}`) : 0));
+      return String((this.numbers?.[n - 1] ?? n) * Number(times || 1) + (sign ? Number(`${sign}${more}`) : 0));
     });
   }
 
@@ -113,7 +113,7 @@ class Rounds {
   /** The block is complete and its first round has run. Does the others. */
   async close(batch) {
     batch.block = null;
-    if (!this.only) batch.agent.trail.close({ forked: this.lines.some((l) => OTHERWISE.test(l)) });
+    if (!this.only && !batch.agent.trail.noReplay) batch.agent.trail.close({ forked: this.lines.some((l) => OTHERWISE.test(l)) });
     if (!this.lines.length) return batch.halt('There was nothing between the first line of the repetition and its end.');
     if (batch.outcome) return;
     if (batch.stopped || batch.signal.aborted) return this.stand(batch, 1, this.did);
@@ -402,6 +402,7 @@ function itemsLeft(agent, cmd, batch) {
 
 const begin = async (agent, cmd, { batch }) => {
   if (cmd.items) cmd.items = itemsLeft(agent, cmd, batch), (cmd.count = cmd.items.length);
+  if (agent.reviewRounds && (await agent.reviewRounds(cmd, batch)) === false) return batch.deny('the repeated steps');
   const rounds = Object.assign(new Rounds(cmd), { heard: agent.heard });
   if (agent.granted && counts(agent.grantedFor, cmd.count)) rounds.blessed = agent.grantedFor;
   if (cmd.count > 1) agent.granted = false; // from here on it is the repetition that knows what was allowed

@@ -9,6 +9,11 @@ const EAR = {
   off: ['Off, I’m resting', 'It comes on when you wake me.'],
 };
 const HERE = [
+  ['paperwork', 'My details', 'I encrypt the entries you save with your Windows account. You can review, remove or clear them in Paperwork. On a web form the site can see values as soon as they are filled in.'],
+  ['guard', 'Scam guard', 'Off until you turn it on. Automatic checks run on this PC. Missing a warning does not rule out a scam.'],
+  ['sidekick', 'Game notes', 'Your progress, build and earlier clues stay together by game on this PC. You can clear notes in Game sidekick.'],
+  ['desktopPlay', 'Desktop play', 'Only on request. I use the positions of windows and your pointer to find a place to sit. Say “go home” to stop.'],
+  ['evidence', 'Evidence tables', 'I keep file paths, chosen columns, results, short quotes and your review marks in your local profile. Remove a table to clear its saved data. Originals and exported copies stay put.'],
   ['key', 'Your OpenAI key', 'Encrypted with your Windows account. Not even this window gets to see it.'],
   ['memory', 'What I know about you', 'Memory, what I learned from your corrections, and your skills.'],
   ['folder', 'Your documents', 'I keep a list of the words in them on this PC. Searching it sends nothing.'],
@@ -18,6 +23,13 @@ const HERE = [
   ['lock', 'Passwords and sign-ins', 'Encrypted with your Windows account. Those of my own browser stay apart from yours.'],
 ];
 const OUT = [
+  ['paperwork', 'Unclear form labels', 'Only when you ask for help matching them. Paperwork sends eligible labels alone. It leaves your answers and your details card on this PC.'],
+  ['guard', 'A closer look at a warning', 'Review what would go to OpenAI before you send it. This step is optional.'],
+  ['translation', 'Window translation', 'I send the words to translate. Pictures stay here. Keep going follows changes in one window and reuses cached translations.'],
+  ['sidekick', 'Game clues', 'When you ask for visual help I can send one picture of your game and relevant notes to OpenAI, and search for guidance on the web.'],
+  ['evidence', 'Help with missing values', 'Only if you choose Send excerpts. I send the displayed columns and text to OpenAI for one document at a time.'],
+  ['camera', 'One camera photo', 'Only when you press Send. I share the still photo you reviewed and your question. Leaving Camera clears my local preview.'],
+  ['review', 'A request you want to preview', 'For a complex plan I may send the words of the request to OpenAI. I keep the checklist on this PC.'],
   ['eye', 'Pictures of your screen', 'While I work on something you asked for. Never while I rest.'],
   ['page', 'Text I read for you', 'The page, mail, document or sheet a request is about, and the names of your open windows and tabs.'],
   ['mic', 'Your voice', 'While I’m awake, not muted and not dozing, also what others say nearby. In a natural conversation, what is said goes there as you speak.'],
@@ -26,6 +38,7 @@ const OUT = [
   ['sound', 'What I say aloud', 'Only with my natural voice. The Windows voice works on this PC.'],
 ];
 const OTHERS = [
+  ['guard', 'Domain registration', 'To look up a registration date I show you the domain and the registry that would receive it. I wait for your permission.'],
   ['sun', 'Open-Meteo', 'The name of a town, for the weather.'],
   ['chart', 'ESPN and the BBC', 'Which team or league, or which kind of headlines.'],
   ['page', 'Wikipedia', 'The main words of a question an encyclopedia can answer, never one about you.'],

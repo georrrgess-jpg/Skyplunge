@@ -63,6 +63,14 @@ const DESK = {
   'the guide': { file: 'overlay', w: 1100, h: 700, tells: [STEP], still: true, css: '.guide, .guide * { pointer-events: auto !important } #veil, #spot { display: none }' },
 };
 const as = (how, l) => ({ ...how, look: l, tells: how.tells.map(([c, d]) => (/settings$/.test(c) ? [c, { ...d, look: l === 'light' ? 'light' : 'dark' }] : [c, d])) });
+test('opening tasks by keyboard with reduced motion puts typing straight in the add field', { skip: WITHOUT }, async () => {
+  const tasks = DESK['the tasks'];
+  const tells = tasks.tells.map(([c, d]) => [c, c === 'tasks:show' ? { ...d, keyboard: true } : d]);
+  const p = await open({ ...tasks, tells, ease: { motion: 'less' } });
+  assert.strictEqual(await p.evaluate(() => document.activeElement.id), 'text');
+  await p.close();
+});
+
 for (const [name, how] of Object.entries(DESK)) {
   test(`${name}: names, reach, focus and contrast`, { skip: WITHOUT }, async () => {
     const p = await open(how);

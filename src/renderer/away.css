@@ -1,0 +1,14 @@
+/* The little landing light marks Bob's place without a second animated face. */
+#island.playing-away .face canvas { visibility: hidden; }
+#island.playing-away .face::after {
+  content: '';
+  position: absolute;
+  inset: 50% auto auto 50%;
+  width: 11px;
+  height: 11px;
+  transform: translate(-50%, -50%);
+  background: var(--accent, currentColor);
+  border-radius: 50%;
+  outline: 1px solid color-mix(in srgb, currentColor 45%, transparent);
+  outline-offset: 5px;
+}

@@ -234,19 +234,6 @@ test('the part of the window that takes the mouse never lets go of a pointer tha
   assert.ok(!inside(barRect({ state: 'ready', hovering: false, w: 200, h: 0, room }), 310, 2), 'awake, the tabs above him can still be clicked');
 });
 
-test('what was saved is added up over the session, in words that say what it was', async () => {
-  const { costLine, addSpent } = await load('bar.js');
-  // What the agent reports after each request: steps that needed no new picture, and steps where a part of it did.
-  let sum = addSpent(null, { turns: 4, usd: 0.02, saved: { pictures: 3, parts: 1 } });
-  sum = addSpent(sum, { turns: 6, usd: 0.03, saved: { pictures: 4, parts: 0 } });
-  assert.deepStrictEqual(costLine(0.05, sum), { cost: '5¢ this session', saved: '7 screenshots skipped, 1 trimmed' });
-  assert.strictEqual(costLine(0.05, addSpent(null, { turns: 1, usd: 0.01, saved: { pictures: 1, parts: 0 } })).saved, '1 screenshot skipped');
-  assert.strictEqual(costLine(0.05, addSpent(null, { turns: 1, usd: 0.01, saved: { pictures: 0, parts: 2 } })).saved, '2 screenshots trimmed');
-  assert.strictEqual(costLine(0.05, addSpent(null, { turns: 1, usd: 0.01, saved: { pictures: 0, parts: 0 } })).saved, '');
-  for (const odd of [undefined, {}, { saved: null }, { saved: { pictures: 'x', parts: -1 } }]) assert.strictEqual(costLine(0.05, addSpent(null, odd)).saved, '');
-  assert.match(fs.readFileSync(path.join(__dirname, '../src/main/main.js'), 'utf8'), /agent\.on\('spent', \(\w+\) => send\(island, 'spent'/);
-});
-
 test('the cost is said quietly, and never more exactly than anyone needs', async () => {
   const { costLine } = await load('bar.js');
   assert.deepStrictEqual(costLine(0, null), { cost: '', saved: '' });

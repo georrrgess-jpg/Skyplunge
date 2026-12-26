@@ -3,10 +3,10 @@
 // which pages can do nothing but be pages. They get no permissions, no way to
 // this PC or the home network, and no downloads without a yes. A window is only
 // shown when the user has to do something in it.
-const path = require('path');
 const { BrowserWindow, Menu, session: sessions } = require('electron');
 const { call } = require('./in-page');
 const { Gate } = require('./address');
+const { Downloads } = require('./download');
 
 const PARTITION = 'persist:web';
 const WORLD = 1021; // where Bob's own script lives, away from the page's
@@ -35,13 +35,13 @@ class Browser {
    * @param downloads () => the folder for them
    * @param allow hosts with port that may be private; only for tests
    */
-  constructor({ ask, downloads, allow = [], workArea, icon, onSaved = () => {} }) {
-    Object.assign(this, { ask, downloads, workArea, icon, onSaved });
+  constructor({ ask, downloads, allow = [], workArea, icon, onSaved = () => {}, inspect }) {
+    Object.assign(this, { ask, downloads, workArea, icon, onSaved, inspect });
     this.tabs = new Set();
     this.session = sessions.fromPartition(PARTITION);
     this.gate = new Gate({ allow, resolve: async (host) => (await this.session.resolveHost(host)).endpoints.map((e) => e.address) });
     this.busy = new Map(); // webContents id -> requests under way, with when they began
-    this.agreed = new Set(); // addresses of downloads that the user said yes to
+    this.transfers = new Downloads(this);
     this.guard();
   }
 
@@ -61,17 +61,7 @@ class Browser {
     const over = (d) => this.busy.get(d.webContentsId)?.delete(d.id);
     session.webRequest.onCompleted(over);
     session.webRequest.onErrorOccurred(over);
-    session.on('will-download', (e, item, wc) => {
-      const url = item.getURL();
-      if (!this.agreed.delete(url)) {
-        e.preventDefault(); // nothing is written before the yes
-        this.offer(url, item.getFilename(), item.getTotalBytes(), wc);
-        return;
-      }
-      const file = this.fresh(item.getFilename());
-      item.setSavePath(file);
-      item.once('done', (_e, how) => this.onSaved({ file, ok: how === 'completed' }));
-    });
+    session.on('will-download', (e, item, wc) => this.transfers.receive(e, item, wc));
   }
 
   under(id) {
@@ -81,31 +71,6 @@ class Browser {
 
   of(id) {
     return [...this.tabs].find((t) => t.id === id);
-  }
-
-  async offer(url, name, bytes, wc) {
-    const tab = wc && this.of(wc.id);
-    const size = bytes > 0 ? `, ${bytes < 1e6 ? `${Math.max(1, Math.round(bytes / 1000))} KB` : `${(bytes / 1e6).toFixed(1)} MB`}` : '';
-    const host = URL.canParse(url) ? new URL(url).host || 'the page' : 'the page';
-    const said = `Save “${name.slice(0, 80)}”${size}, from ${host}, to your Downloads?`;
-    const pending = this.ask(said).then((yes) => {
-      if (yes && tab?.alive) {
-        this.agreed.add(url);
-        tab.wc.downloadURL(url);
-      }
-      return yes;
-    }, () => false);
-    tab?.offered({ name, answer: pending });
-  }
-
-  /** A name in Downloads that is not taken. */
-  fresh(name) {
-    const fs = require('fs'), dir = this.downloads();
-    const safe = path.basename(name).replace(/[<>:"/\\|?*\x00-\x1f]+/g, ' ').trim().slice(-120) || 'download', ext = path.extname(safe), stem = safe.slice(0, safe.length - ext.length);
-    for (let n = 1; ; n++) {
-      const file = path.join(dir, n > 1 ? `${stem} (${n})${ext}` : safe);
-      if (!fs.existsSync(file)) return file;
-    }
   }
 
   open() {
@@ -238,6 +203,7 @@ class Tab {
       try {
         await this.settle(signal);
       } catch (e) {
+        if (e.cancelled) throw e;
         failed = e;
       }
       if (tries || signal?.aborted || !(failed ? this.broke : BUSY.has(this.status))) {
@@ -283,6 +249,7 @@ class Tab {
     this.problem = '';
     if (download) {
       this.download = null;
+      if (download.stopped) throw Object.assign(new Error('Scam guard stopped this download.'), { cancelled: true });
       const yes = await download.answer;
       throw new Error(yes ? `“${download.name}” is being saved to Downloads; the page is still the one before` : `that is a file, “${download.name}”, and the user did not want it saved`);
     }
@@ -320,6 +287,14 @@ class Tab {
   async look() {
     const page = { frame: null, ...(await this.run('look')) };
     const others = await Promise.all(this.frames().map(async (frame) => ({ frame, ...(await this.run('look', [], frame).catch(() => ({ lines: [] }))) })));
+    // Trust Chromium for the origin, not the words on the page. No model sees a stopped page.
+    for (const item of [page, ...others]) {
+      if (item.frame?.detached) continue;
+      const url = item.frame ? item.frame.url : this.url;
+      if (this.browser.inspect?.({ page: item, url })?.level === 2) {
+        throw Object.assign(new Error('Scam guard stopped work on this page.'), { cancelled: true });
+      }
+    }
     return [page, ...others.filter((o) => o.lines.length)];
   }
 

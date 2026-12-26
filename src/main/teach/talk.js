@@ -6,6 +6,7 @@ const { classifyAnswer } = require('../risk');
 const { isQuestion } = require('../quick');
 const { wanted, ready, ask, linesOf, repaired, fitting, straight } = require('./run');
 const { valueOf } = require('./lines');
+const { guarded, stop } = require('./checkpoint');
 
 // "Then do my weekly invoice", said while he is at something else.
 const THEN = /^(?:(?:ok(?:ay)?|so|and)[, ]+)*(?:then|after (?:that|this)|afterwards?|next(?=,)|when you(?:['’]re| are) (?:done|finished))[, ]+(?=\w)/i;
@@ -25,6 +26,8 @@ const SHOW = /^(?:(?:please )?(?:show|open|list)(?: me)? (?:my|your|the|all(?: m
 const LAST = /^(?:the )?(?:same(?: (?:one|as (?:last time|before|always)))?|(?:like |as )?last time|(?:again )?the last one|as before|yes|yeah|yep|that(?: one)?)$/i;
 const SAME = /\b(?:same|always|never|stays?|fixed|doesn'?t|does not|don'?t|no|nope|not)\b/i, OTHER = /\b(?:chang\w*|differ\w*|varies|vary|ask(?: me)?|yes|yeah|yep|each time|every time|another|new one|depends)\b/i;
 const QUIET_MS = 300, PATIENCE_MS = 9000;
+// The user may edit or remove a skill while Bob waits for an answer, or while it runs.
+const contents = (s) => s && JSON.stringify([s.name, s.lines, s.params]);
 
 const tidyName = (s) => (s || '').replace(/^(?:called|named|it(?:'s)?|call it|name it|the name is|let'?s call it|how about|maybe|as)\s+/i, '').replace(/^(?:the|my|our|a|an)\s+/i, '').replace(/\s+(?:please|now|bob)$/i, '').replace(/["“”.!?]+/g, '').trim();
 /** "The weekly invoice for Miller": the name ends where the example begins, and the example is one. */
@@ -97,7 +100,8 @@ class SkillTalk extends EventEmitter {
 
   async during(s) {
     if (!OVER.test(s)) {
-      this.teacher.hint(s);
+      const problem = this.teacher.hint(s);
+      if (problem) this.say(problem);
       return true;
     }
     await this.finish();
@@ -168,6 +172,10 @@ class SkillTalk extends EventEmitter {
     if (s.length > 300 || wanted(s, this.store.items, this.about())) return null;
     // "What is 5 plus 5" and "open Spotify" are requests of their own, and not to be typed into something.
     if (s.includes(' ') && ((isQuestion(s) && !/^how to /i.test(s)) || this.talk.understand?.(s).complete)) return null;
+    if (p.contents !== contents(this.store.get(p.skill.id))) return () => {
+      this.pending = null;
+      return { answer: 'That skill changed while I was waiting. Check it in Skills before asking me to run it again.' };
+    };
     let v = LAST.test(s) && missing.value ? missing.value : s.replace(/^(?:it(?:'s| is)|for|to|that(?:'s| is| would be)|make it|use|take|with)\s+/i, '');
     if (valueOf(missing, v, this.about()) === null) {
       if (p.again) return null;
@@ -181,25 +189,38 @@ class SkillTalk extends EventEmitter {
 
   // --- doing one ----------------------------------------------------------------------------
   /** Asks for what is missing, then does it without the model. */
-  go(skill, given, text) {
-    const got = ready(skill, given, this.about());
+  go(skill, given, text, prepared) {
+    const got = prepared || ready(skill, given, this.about());
     if (got.missing) {
       if (got.wrong !== undefined) given = Object.fromEntries(Object.entries(given).filter(([k]) => k !== got.missing.key));
-      this.ask(ask(got.missing), { kind: 'value', skill, values: given, missing: got.missing, text });
+      this.ask(ask(got.missing), { kind: 'value', skill, contents: contents(skill), values: given, missing: got.missing, text });
       return true;
     }
     this.pending = null;
     const { talk, agent } = this, { values } = got;
+    let lines;
+    try {
+      lines = prepared?.lines || linesOf(skill, values);
+    } catch (e) {
+      return { answer: e.message }; // decline before waking the desktop or starting a job
+    }
+    const strict = guarded(lines);
     const about = skill.params.filter((p) => p.ask).map((p) => values[p.key]).join(', ');
     talk.emit('caption', { kind: 'clear' });
     agent.screen?.followCursor?.();
     talk.jobs.begin(text, { known: true });
-    this.going = { id: skill.id, values, by: talk.by || null, failed: false };
+    this.going = { id: skill.id, values, by: talk.by || null, failed: false, strict, contents: contents(skill) };
     agent.follow({
       text: `${text}${about && !Object.values(given).every((v) => text.includes(v)) ? ` (${about})` : ''}`,
-      lines: linesOf(skill, values), done: `${skill.name.charAt(0).toUpperCase()}${skill.name.slice(1)}${about ? ` for ${about}` : ''}: done.`.slice(0, 160),
+      lines, done: `${skill.name.charAt(0).toUpperCase()}${skill.name.slice(1)}${about ? ` for ${about}` : ''}: done.`.slice(0, 160),
       how: `by the skill “${skill.name}”, which the user taught him`,
-      failed: () => this.going && (this.going.failed = true),
+      failed: (batch) => {
+        if (this.going) this.going.failed = true;
+        if (strict) {
+          const at = batch.ran < lines.length ? batch.ran : null;
+          stop(agent, batch, at, agent.refused ? 'You declined this step.' : at === null ? 'I couldn’t verify the final screen.' : 'I couldn’t finish this step safely.');
+        }
+      },
       worked: () => this.store.ran(skill.id),
     });
     this.emit('ran', skill);
@@ -212,7 +233,7 @@ class SkillTalk extends EventEmitter {
     if (!going || (agent.inbox.length && !agent.halted)) return;
     this.going = null;
     const skill = this.store.get(going.id);
-    if (!skill || !going.failed || agent.halted || agent.refused || agent.ended?.op !== 'done') return;
+    if (!skill || !going.failed || going.strict || agent.halted || agent.refused || agent.ended?.op !== 'done' || going.contents !== contents(skill)) return;
     this.store.ran(skill.id);
     const lines = repaired(skill, going.values, agent.trail.entries);
     if (!lines) return;

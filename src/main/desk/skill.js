@@ -31,6 +31,7 @@ class DeskSkill {
     // Right after a setup has been opened, "close everything else" means all that is not of it.
     if (r?.act === 'closerest' && r.keep.length && r.keep.every((k) => k.here) && this.setup?.()) return null;
     if (!r || (running && !LOOKS.has(r.act))) return null; // with a job going on it is a word to that
+    if (r.act === 'dismissmenu') r.window = this.desk.input.foreground();
     return { care: r.act === 'tabs' || /^close/.test(r.act) ? 'certain' : 'soon', run: () => ((this.heard = text), this.run(r)) };
   }
 
@@ -51,7 +52,7 @@ class DeskSkill {
       if (!LOOKS.has(r.act)) talk.setState?.('acting', doing);
       const told = await desk.run(r, signal);
       if (epoch !== talk.epoch) return true;
-      if (!LOOKS.has(r.act) && r.act !== 'undo') this.at = talk.request || 0;
+      if (!LOOKS.has(r.act) && r.act !== 'undo' && r.act !== 'dismissmenu') this.at = talk.request || 0;
       // A sign-in or welcome screen may be in the way of the page, as with any other that is opened.
       const page = r.things?.length === 1 && r.things[0].open, target = page && (page.orOpen || page.target);
       if (/^https?:/.test(target || '')) talk.clearTheWay?.({ target, browser: page.browser }, page.title || target)?.catch(() => {});
@@ -69,6 +70,7 @@ class DeskSkill {
   }
 
   doing(r) {
+    if (r.act === 'dismissmenu') return 'Closing the open menu';
     const opens = (r.things || []).filter((t) => t.open);
     if (opens.length) return `Opening ${opens.map((t) => t.name).join(' and ')}`;
     if (r.act === 'put') return `Moving ${r.things.map((t) => t.name || 'the window').join(' and ')}`;

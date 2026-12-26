@@ -6,12 +6,12 @@ const { isBrowser } = require('../apps');
 const { pageTitle } = require('../guides');
 const { locate } = require('../aim');
 const { told, sleep } = require('./mover');
+const { LIMIT } = require('../review');
 
 const MENU_ITEM = new Set([50011]);
 const ITEMS = {
   out: ['Move tab to new window', 'Move to new window'],
   away: ['Move tab to another window', 'Move tab to'],
-  others: ['Close other tabs', 'Close Other Tabs'],
   pin: ['Pin', 'Pin tab', 'Pin Tab'], unpin: ['Unpin', 'Unpin tab', 'Unpin Tab'],
   mute: ['Mute site', 'Mute tab', 'Mute Tab'], unmute: ['Unmute site', 'Unmute tab', 'Unmute Tab'],
 };
@@ -26,6 +26,130 @@ function likeness(name, said) {
   if (!wanted.length) return 0;
   const hits = wanted.filter((w) => has.some((h) => h === w || (w.length > 4 && h.startsWith(w)) || (h.length > 4 && w.startsWith(h))));
   return hits.length / wanted.length;
+}
+
+const protectedTab = (t) => !!t.pinned || t.closable === false || /[*●•]|\b(?:pinned|unsaved|modified|draft|changes? pending|saving|discard|confirm)\b/i.test(t.name);
+const active = (tabs) => tabs.find((t) => t.selected);
+const sameStrip = (a, b) => a.length === b.length && a.every((t, i) =>
+  t.runtime === b[i].runtime && t.name === b[i].name && protectedTab(t) === protectedTab(b[i]));
+
+// A tab may move while a checklist is open. Positions are only for selecting
+// an identified tab. Only the Close button inside that exact tab may close it.
+class TabBatch {
+  constructor({ input, uia }, w, signal) {
+    Object.assign(this, { input, uia, w, signal });
+    this.pid = input.programOf?.(w.id)?.pid;
+    this.closed = 0;
+  }
+
+  guard() {
+    const { input, w, signal } = this;
+    if (signal?.aborted) throw Object.assign(new Error('Stopped'), { refused: true });
+    const now = input.listWindows().find((v) => v.id === w.id);
+    if (!now?.front || now.minimized || now.exe !== w.exe || input.popupsOver?.(w.id)?.length ||
+        (input.programOf && (!this.pid || input.programOf(w.id)?.pid !== this.pid)) ||
+        (input.foreground && String(input.foreground()) !== String(w.id))) throw told('The browser changed or has a question open. I stopped there.');
+  }
+
+  async read() {
+    this.guard();
+    const { input, uia, w } = this;
+    const tabs = await uia.tabs(w.id, input.windowInfo(w.id), { identity: true });
+    this.guard();
+    if (!tabs?.length || !tabs.every((t) => t.runtime && t.name) || new Set(tabs.map((t) => t.runtime)).size !== tabs.length ||
+        tabs.filter((t) => t.selected).length !== 1) throw told('I can’t identify each tab reliably in this browser.');
+    return tabs.map((t) => ({ ...t }));
+  }
+
+  async verify() {
+    const now = await this.read();
+    if (!sameStrip(this.tabs, now) || active(this.tabs).runtime !== active(now).runtime) throw told('The tabs changed. I stopped before closing any more.');
+    return now;
+  }
+
+  // Only poll the result. Never retry the click or close when the browser is slow.
+  async expect(next, selected) {
+    for (let i = 0; i < 15; i++) {
+      const now = await this.read();
+      if (sameStrip(next, now) && (!selected || active(now).runtime === selected)) {
+        this.tabs = now;
+        return;
+      }
+      if (!sameStrip(this.tabs, now) || active(this.tabs).runtime !== active(now).runtime) break;
+      await sleep(40);
+    }
+    throw told('I couldn’t verify that tab change. I stopped there.');
+  }
+
+  async select(tab) {
+    const now = await this.verify(), hit = now.find((t) => t.runtime === tab.runtime);
+    if (!hit || !Number.isFinite(hit.x) || !Number.isFinite(hit.y)) throw told('I can’t locate that tab anymore.');
+    if (hit.selected) return;
+    await this.input.click(hit.x, hit.y, { signal: this.signal });
+    await this.expect(now, hit.runtime);
+  }
+
+  async address(tab) {
+    await this.select(tab);
+    const bar = () => this.uia.address(this.w.id, this.input.windowInfo(this.w.id));
+    const a = await bar();
+    await sleep(65);
+    const b = await bar();
+    await this.verify();
+    return !a?.hidden && !b?.hidden && a?.address && a.address.length < 2000 && a.address === b?.address ? a.address : '';
+  }
+
+  async duplicates(original) {
+    const names = original.map((t) => cut(t.name)), twice = new Set(names.filter((n, i) => names.indexOf(n) !== i));
+    const seen = new Map(), rows = [];
+    // Prefer the active tab and pinned tabs as the copies to keep.
+    const rank = (t) => t.selected ? 0 : protectedTab(t) ? 1 : 2;
+    for (const tab of [...original].sort((a, b) => rank(a) - rank(b))) {
+      const name = cut(tab.name);
+      if (!twice.has(name)) continue;
+      const address = await this.address(tab);
+      if (!address) continue;
+      const key = JSON.stringify([name, address]), keep = seen.get(key);
+      if (!keep) seen.set(key, tab);
+      else if (!tab.selected && !protectedTab(tab)) rows.push({ tab, address, keep });
+    }
+    await this.select(active(original));
+    return rows;
+  }
+
+  async run(duplicates, review) {
+    const original = this.tabs = await this.read();
+    if (original.length === 1) return 0;
+    if (!this.uia.closeTab) throw told('This browser doesn’t let me close individual tabs safely.');
+    const rows = duplicates ? await this.duplicates(original)
+      : original.filter((tab) => !tab.selected && !protectedTab(tab)).map((tab) => ({ tab }));
+    if (!rows.length) {
+      if (!duplicates) throw told('I left the other tabs open because they look pinned or may have unsaved changes.');
+      return 0;
+    }
+    let selected;
+    if (rows.length > LIMIT || review?.current?.()?.review) {
+      const items = rows.map(({ tab, keep }) => ({
+        title: cut(tab.name),
+        detail: `Close tab ${original.indexOf(tab) + 1}` + (keep ? ` · Same page as tab ${original.indexOf(keep) + 1}` : ''),
+      }));
+      selected = await review?.files?.(items, this.signal, 'tabs');
+      if (!(selected instanceof Set) || !selected.size || [...selected].some((i) => !Number.isInteger(i) || !rows[i])) throw told('I couldn’t confirm which tabs to close. I left them open.');
+    }
+    for (const [i, { tab, address, keep }] of rows.entries()) {
+      if (selected && !selected.has(i)) continue;
+      if (keep) {
+        if (await this.address(keep) !== address || await this.address(tab) !== address) throw told('A page changed. I stopped checking duplicates.');
+      } else await this.select(tab);
+      const target = active(await this.verify());
+      if (target.runtime !== tab.runtime || protectedTab(target) ||
+          !(await this.uia.closeTab(this.w.id, this.input.windowInfo(this.w.id), target, this.signal))) throw told('I couldn’t safely close that tab. I stopped there.');
+      await this.expect(this.tabs.filter((t) => t.runtime !== tab.runtime));
+      this.closed++;
+    }
+    await this.select(active(original));
+    return this.closed;
+  }
 }
 
 class Tabs {
@@ -139,43 +263,28 @@ class Tabs {
     return { id: other.id, name: cut(hit.tab.name) };
   }
 
-  async others(signal) {
-    const hit = await this.find(''), n = hit.strip.length - 1;
-    if (!n) return 0;
-    let left = n;
-    await this.menu(hit, [ITEMS.others], signal, async () => (left = (await this.strip(hit.w)).length - 1) < n); // pinned ones stay
-    return n - left;
+  others(signal) {
+    return this.tidy(false, signal);
   }
 
-  /** Closes tabs that show the same page as another one of their window. The same name is not enough, so each is looked at. */
-  async duplicates(signal) {
-    const w = this.here(), first = await this.find(''), seen = new Map();
-    let closed = 0;
-    const names = first.strip.map((t) => cut(t.name)), twice = [...new Set(names.filter((n, i) => names.indexOf(n) !== i))];
-    if (!twice.length) return 0;
-    await this.agent.bring(w.id);
-    for (const name of twice.slice(0, 12)) {
-      for (let k = 0, i = 0; i < 20; i++) {
-        const strip = await this.strip(w), same = strip.filter((t) => cut(t.name) === name);
-        if (k >= same.length) break;
-        await this.input.click(same[k].x, same[k].y, { signal });
-        await sleep(120);
-        const { address } = (await this.uia.address(w.id, this.input.windowInfo(w.id)).catch(() => null)) || {};
-        const id = `${name}|${address}`;
-        if (!address || !seen.has(id)) {
-          seen.set(id, true);
-          k++;
-          continue;
-        }
-        if (cut(pageTitle(this.input.foregroundTitle())) !== name) break; // something else came up
-        await this.input.combo(['ctrl', 'w'], signal);
-        for (const end = Date.now() + 700; Date.now() < end && (await this.strip(w)).length >= strip.length; ) await sleep(40);
-        closed++;
-      }
+  duplicates(signal) {
+    return this.tidy(true, signal);
+  }
+
+  async tidy(duplicates, signal) {
+    let batch;
+    try {
+      const w = this.here();
+      batch = new TabBatch(this, w, signal);
+      if (!w.front && !signal?.aborted) await this.agent.bring(w.id);
+      return await batch.run(duplicates, this.review?.());
+    } catch (e) {
+      // A silent fallback could close the rest, including unchecked tabs.
+      if (e.refused || e.name === 'Aborted') throw e;
+      if (e.cancelled || signal?.aborted) throw Object.assign(e, { refused: true });
+      const reason = e.told ? e.message : 'I couldn’t verify the browser tabs. I stopped there.';
+      throw told(batch?.closed ? `Closed ${batch.closed} so far. ${reason}` : reason);
     }
-    const back = (await this.strip(w)).find((t) => cut(t.name) === cut(first.tab.name));
-    if (back) await this.input.click(back.x, back.y, { signal });
-    return closed;
   }
 
   async mark(how, name, signal) {

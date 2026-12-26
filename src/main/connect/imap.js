@@ -231,7 +231,7 @@ class Imap {
   }
 
   /** @returns { text, files, references, id } */
-  read(ref) {
+  read(ref, inspectHtml) {
     return this.use(async () => {
       await this.go(ref);
       const [m] = await this.fetch([ref.uid], 'UID BODYSTRUCTURE BODY.PEEK[HEADER.FIELDS (REFERENCES)]');
@@ -239,12 +239,15 @@ class Imap {
       const all = parts(m.BODYSTRUCTURE), words = all.filter((p) => p.type === 'text' && !p.attached);
       // The plain version if there is one, or else the one with looks. A mail can have several pieces of either.
       const plain = words.filter((p) => p.sub === 'plain'), chosen = (plain.length ? plain : words.filter((p) => p.sub === 'html')).slice(0, 6);
-      const got = chosen.length ? (await this.fetch([ref.uid], `UID ${chosen.map((p) => `BODY.PEEK[${p.at}]<0.${TEXT_BYTES}>`).join(' ')}`))[0] || {} : {};
-      const body = chosen.map((p) => {
+      const inspect = inspectHtml && plain.length ? words.filter((p) => p.sub === 'html').slice(0, 2) : [];
+      const requested = chosen.concat(inspect);
+      const got = requested.length ? (await this.fetch([ref.uid], `UID ${requested.map((p) => `BODY.PEEK[${p.at}]<0.${TEXT_BYTES}>`).join(' ')}`))[0] || {} : {};
+      const body = requested.map((p) => {
         const raw = got[`BODY[${p.at}]`];
         const s = raw ? mime.decode(mime.unpack(Buffer.isBuffer(raw) ? raw : Buffer.from(raw, 'latin1'), p.encoding), p.charset || 'utf-8') : '';
+        if (p.sub === 'html') inspectHtml?.(s);
         return p.sub === 'html' ? mime.fromHtml(s) : s;
-      }).join('\n');
+      }).slice(0, chosen.length).join('\n');
       const head = Object.entries(m).find(([k]) => k.startsWith('BODY[HEADER'))?.[1];
       return { text: mime.tidy(body), files: all.filter((p) => p.attached && p.name).map((p) => p.name), references: text(head).replace(/^references:/i, '').replace(/\s+/g, ' ').trim() };
     });

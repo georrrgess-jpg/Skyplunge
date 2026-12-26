@@ -392,8 +392,10 @@ test('printed and saved: the answers only when asked for, and never over a file 
   assert.ok(!/Answer key/.test(p.printed[0].html));
   await p.say('print it with the answers');
   assert.match(p.printed[1].html, /Answer key/);
-  const one = await p.call('saveAs', { id: open.id, as: 'pdf' }), two = await p.call('saveAs', { id: open.id, as: 'pdf' }), word = await p.call('saveAs', { id: open.id, as: 'docx', key: true });
+  const one = await p.call('saveAs', { id: open.id, as: 'pdf' }), two = await p.call('saveAs', { id: open.id, as: 'pdf', key: true }), word = await p.call('saveAs', { id: open.id, as: 'docx', key: true });
   assert.notEqual(one, two);
+  assert.equal(await p.call('saveAs', { id: open.id, as: 'pdf' }), one);
+  assert.equal(await p.call('saveAs', { id: open.id, as: 'pdf', key: true }), two);
   assert.ok([one, two, word].every((f) => fs.existsSync(f)) && word.endsWith('.docx'));
   p.quit();
 });

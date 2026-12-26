@@ -82,6 +82,16 @@ class Recorder extends EventEmitter {
     this.queue(() => this.add({ k: 'hint', text }));
   }
 
+  /** A spoken checkpoint belongs here, even if the last thing typed is still buffered. */
+  checkpoint(name) {
+    this.typing = false;
+    clearTimeout(this.valueTimer);
+    this.queue(async () => {
+      await this.endRun();
+      this.add({ k: 'checkpoint', name });
+    });
+  }
+
   // --- which window is in front --------------------------------------------------
   look() {
     if (this.paused()) return;

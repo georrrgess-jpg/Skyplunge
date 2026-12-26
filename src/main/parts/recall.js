@@ -14,7 +14,7 @@ const { wishes } = require('../asked');
 const { isBrowser } = require('../apps');
 const { isPrivate } = require('../hearing');
 const { pageTitle } = require('../guides');
-const { CARRY_ON } = require('../jobs');
+const { CARRY_ON, REVIEW_AGAIN } = require('../jobs');
 const pack = require('../packs/recall');
 
 const OPEN_DAYS = 14; // what was left open longer ago is only told when they ask for it by name
@@ -56,11 +56,16 @@ module.exports = (ctx, more = {}) => {
     [mine, last, wrote, secret] = [null, '', 0, false];
     met.clear();
     meet();
+    if (agent.trail?.noReplay) note();
   });
   agent.on('plan', (p) => p && agent.running && note());
   const often = () => agent.running && Date.now() - wrote > times.every && note();
   agent.on('did', () => (meet(), agent.steps || agent.ledger?.tally ? often() : null));
   agent.on('turned', often);
+  agent.on('previewNarrowed', (job) => {
+    if (job?.book) books()?.far(job.book, { ...job.book.far, noReplay: true });
+    if (agent.trail?.noReplay && agent.running) note();
+  });
   agent.on('finished', () => {
     note(agent.ended?.op === 'done' && !agent.halted);
     from = null;
@@ -120,6 +125,7 @@ module.exports = (ctx, more = {}) => {
   const settle = (t) => t.count && agent.goal?.raised && wishes(agent.goal.text).forEach((w) => agent.goal.raised.add(w));
 
   async function goOn(t) {
+    if (t.noReplay) return { answer: REVIEW_AGAIN };
     if (t.past) return again(t); // only the Workshop knows it, and not how it was done
     const checks = await check(t), now = Date.now();
     if (agent.running) return { answer: 'I’m in the middle of something. Say it once more when I’m done.' };
@@ -145,6 +151,7 @@ module.exports = (ctx, more = {}) => {
 
   /** The same once more, with a change or more of it: the model does that, and gets what there was. */
   async function again(t, change = '', how = 'again', words = '') {
+    if (t.noReplay) return { answer: REVIEW_AGAIN };
     if (agent.running) return { answer: 'I’m in the middle of something. Say it once more when I’m done.' };
     shown = { task: t, at: request() };
     const plain = how === 'again' && !change;
@@ -173,7 +180,7 @@ module.exports = (ctx, more = {}) => {
     const did = ask === 'changed' && job ? gist(t.ids.flatMap((id) => books().get(id)?.steps || []), undo().where.name.bind(undo().where)).slice(0, 4) : [];
     const { answer, offer } = tell.answer(t, ask, { checks, did, unnamed });
     shown = { task: t, at: request() };
-    const goes = offer && !agent.running && !t.far?.no;
+    const goes = offer && !agent.running && !t.far?.no && !t.noReplay;
     if (goes) agent.offered = offerOf(t);
     return { answer: goes ? `${answer} ${agent.offered.question}` : answer, acts: actsOf(t, checks), voice: goes ? `${answer} ${agent.offered.question}` : answer };
   }
@@ -271,14 +278,15 @@ module.exports = (ctx, more = {}) => {
       if (got.how === 'unfinished') return does(async () => {
         const [one] = got.tasks;
         if (got.tasks.length > 1) home?.open('history');
-        else if (one && !running) agent.offered = offerOf(one);
+        else if (one && !running && !one.noReplay) agent.offered = offerOf(one);
         if (one) shown = { task: one, at: request() };
-        return { answer: `${tell.unfinished(got.tasks)}${got.tasks.length === 1 && !running ? ` ${agent.offered.question}` : ''}` };
+        return { answer: `${tell.unfinished(got.tasks)}${got.tasks.length === 1 && !running && !one.noReplay ? ` ${agent.offered.question}` : ''}` };
       });
       // What has just been stopped is known better by those who hold it, see ../jobs.js.
       if (said.how === 'left off' && (running || agent.parked || talk.jobs.last)) return null;
       if (got.how === 'which') return running ? null : does(async () => askWhich(got));
       const t = got.task;
+      if (t.noReplay && ['again', 'on'].includes(got.how)) return does(async () => ({ answer: REVIEW_AGAIN }), 'certain');
       // What runs is told by those who know it best, and what waits for its turn needs no push.
       if (t.state === 'running' || (['waiting', 'beside'].includes(t.state) && got.how !== 'about')) return null;
       if (running && got.how === 'on') return does(async () => (talk.jobs.enqueue(text, { said: true }), { answer: `After this I go on with ${tell.quoted(t)}.` }), 'certain');
@@ -296,7 +304,7 @@ module.exports = (ctx, more = {}) => {
     const text = texts.join(' ');
     if (!text || !books()?.loaded || text.startsWith(BROKE) || from || agent.by) return '';
     const all = tasks({ live: false }).filter((t) => t.state !== 'running'), got = asked(text) ? null : recognise(text, all, {});
-    if (got?.how !== 'like') return '';
+    if (got?.how !== 'like' || got.task.noReplay) return '';
     const t = got.task, often = all.filter((x) => recognise(text, [x], {})?.how === 'like').length;
     // What they have done every day wants no remark, nor does what has left nothing behind.
     if (often > 2 || (t.state === 'open' ? !worth(t) || t.far?.no : !tell.files(t).length && !t.results.some((r) => r.kind === 'sent'))) return '';
@@ -314,7 +322,7 @@ module.exports = (ctx, more = {}) => {
   let offers = 0;
   /** Once for each task, whatever they say to it. */
   function offer(t, words) {
-    if (!quiet() || offers >= 2) return false;
+    if (t.noReplay || !quiet() || offers >= 2) return false;
     const job = jobOf(t);
     if (!job || job.far?.offered) return false;
     offers++;
@@ -354,7 +362,7 @@ module.exports = (ctx, more = {}) => {
   pack.recall = {
     any: () => books()?.jobs.some((j) => j.how === 'job') === true,
     find(words) {
-      const all = tasks({ live: false }).filter((t) => t.state !== 'running'), hits = words ? rank(words, all).filter((x) => x.fit >= 0.45).map((x) => x.task) : all;
+      const all = tasks({ live: false }).filter((t) => t.state !== 'running' && !t.noReplay), hits = words ? rank(words, all).filter((x) => x.fit >= 0.45).map((x) => x.task) : all;
       return hits.slice(0, 4).map((t) => `${tell.line(t, 'on').replace(/^You go on with your job /, '').replace(/(?:Begin with “.*” and do nothing of the rest again|Look how far it is, and do nothing twice)$/, t.state === 'done' ? 'Finished.' : t.state === 'back' ? 'Taken back.' : 'Not finished.')}${t.said ? ` You said: “${cut(t.said, 160)}”.` : ''}`);
     },
   };

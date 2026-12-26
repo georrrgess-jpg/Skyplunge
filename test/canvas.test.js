@@ -108,9 +108,14 @@ test('copies and saves, with the typeface inside an SVG and never over an older 
   assert.match(b.last('canvas:export').svg, /@font-face/);
   await b.board.copy(null, 'svg');
   assert.match(await b.ctx.copied['text/plain'].text(), /^<svg [^>]*><style>@font-face/);
-  const one = await b.board.save(), two = await b.board.save();
+  const [one, again] = await Promise.all([b.board.save(), b.board.save()]);
   assert.equal(path.basename(one), 'Plan A B.png');
+  assert.equal(one, again);
+  fs.writeFileSync(one, 'edited');
+  const two = await b.board.save();
   assert.equal(path.basename(two), 'Plan A B (2).png');
+  assert.equal(fs.readFileSync(one, 'utf8'), 'edited');
+  assert.equal(await b.board.save(), two);
   assert.equal(path.dirname(one), path.join(b.dir, 'Bob'));
 });
 

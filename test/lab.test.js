@@ -151,6 +151,24 @@ test('what is said in front of a picture moves the right thing', () => {
   for (const s of ['what is the weather', 'what’s the time', 'how do I open my mail', 'who won the game', 'thanks']) assert.equal(question(s, T('ramp')), false, s);
 });
 
+test('entering an engine part or zooming before the first layout waits for a finite scale', async () => {
+  const { Stage, treeOf } = await painter('stage.js');
+  for (const how of ['enter', 'zoom']) {
+    const tree = treeOf(TOPICS.find((topic) => topic.id === 'engine')), stage = Object.assign(Object.create(Stage.prototype), tree, {
+      paint: {}, cur: tree.root, picked: null, cam: { x: 800, y: 450, z: 0.5 }, calm: () => false,
+      inset: { top: 10, right: 8, bottom: 10, left: 8 },
+    });
+    if (how === 'enter') assert.ok(stage.enter(tree.root.kids[0].id));
+    else stage.zoom(1.6, undefined, true);
+    assert.ok(!stage.flight);
+    assert.equal(typeof stage.pendingView, 'function');
+    Object.assign(stage, { w: 900, h: 520 });
+    stage.pendingView();
+    assert.ok(Number.isFinite(stage.flight.ms));
+    assert.ok(Object.values(stage.flight.goal()).every(Number.isFinite));
+  }
+});
+
 test('a chart reaches as far as its lines, a slow PC keeps up, and on the map of ideas nobody stands on anybody', async () => {
   const { Chart } = await painter('chart.js'), bounds = (y, top) => Chart.prototype.bounds.call({ data: { lines: [{ pts: [[0, 0], [1, top]] }], y } }).y;
   assert.ok(bounds([0, undefined], 500)[1] > 500, 'also when only its lower end is given');

@@ -28,6 +28,34 @@ test('a slash lists everything that is there, under headings; a few letters narr
   assert.deepStrictEqual(palette('open my mail', { recent: ['open my mail'] }), [], 'what is there already need not be offered');
 });
 
+test('the menu opens available tools and drafts requests for review without submitting them', async () => {
+  const { capabilities } = await load('home/capabilities.js');
+  const h = (tag, props, ...children) => ({
+    tag, ...props, children, value: '', append(...kids) { this.children.push(...kids); },
+    replaceChildren(...kids) { this.children = kids; }, setAttribute(k, v) { this[k] = v; },
+    addEventListener(k, fn) { this[k] = fn; }, focus() { this.focused = true; },
+    querySelector(tag) { return this.children.find((c) => c.tag === tag); },
+  });
+  const drafts = [], pages = [], ui = { h, icon: () => h('svg', {}) };
+  const shelf = capabilities({ pages: ['review', 'crew'], ui, go: (name) => pages.push(name), draft: (words) => drafts.push(words) });
+  const [header, filters, status, grid] = shelf.children, [, search, toggle] = header.children;
+  assert.equal(grid.children.length, 2, 'no camera feature when the page did not load');
+  grid.children[0].onclick();
+  assert.deepStrictEqual(pages, ['review']);
+  toggle.onclick();
+  assert.ok(search.focused && !filters.hidden);
+  search.value = 'graph';
+  search.input();
+  assert.equal(status.textContent, '1 choice');
+  let prevented = false;
+  search.keydown({ key: 'Enter', preventDefault: () => (prevented = true) });
+  assert.ok(prevented && grid.children[0].focused && !drafts.length);
+  grid.children[0].onclick();
+  assert.deepStrictEqual(drafts, ['Make a chart of ']);
+  filters.children.find((el) => el.children[0] === 'Ask').onclick();
+  assert.equal(status.textContent, '0 choices');
+});
+
 test('every line of the list does something, and has a sign', async () => {
   const { COMMANDS } = await load('palette.js'), { ICONS } = await load('icons.js');
   for (const c of COMMANDS) {
@@ -53,10 +81,10 @@ test('a question shows what it risks, and its yes says what will happen', async 
   assert.strictEqual(of('Shall I go on?', 'money')[0], 'money', 'whoever asks may know better');
 });
 
-test('the open line says what it has cost today, and then how little is left', async () => {
+test('the open line shows time left without a price', async () => {
   const { callText } = await load('bar.js');
-  assert.deepStrictEqual(callText({ usd: 0.12, left: 18 }), { text: '12¢', few: false, title: 'We’re talking live. 12¢ today, about 18 minutes left.' });
-  assert.strictEqual(callText({ usd: 0, left: 20 }).text, '< 1¢');
+  assert.deepStrictEqual(callText({ usd: 0.12, left: 18 }), { text: 'Live', few: false, title: 'We’re talking live. About 18 minutes left.' });
+  assert.strictEqual(callText({ usd: 0, left: 20 }).text, 'Live');
   assert.deepStrictEqual([callText({ usd: 0.95, left: 1 }).text, callText({ usd: 0.95, left: 1 }).few], ['1 min left', true]);
 });
 
@@ -99,6 +127,28 @@ test('what is clicked on the start page is done as if it had been said, with the
   const bare = part(t, { key: '' });
   await bare.page('start', 'run', 'Hello');
   assert.deepStrictEqual([bare.log, bare.talk.said], [[['open', 'welcome']], []], 'without a key he explains himself first');
+});
+
+test('Home keeps session cost and screenshot savings even if it was closed, and resets with a new session', async (t) => {
+  const { costLine } = await load('bar.js'), p = part(t);
+  const report = async () => {
+    const { spent } = await p.page('start', 'view');
+    return costLine(spent.session, spent);
+  };
+  p.talk.emit('cost', 0.05);
+  p.agent.emit('spent', { saved: { pictures: 3, parts: 1 } });
+  p.agent.emit('spent', { saved: { pictures: 4, parts: 0 } });
+  assert.deepStrictEqual(await report(), { cost: '5¢ this session', saved: '7 screenshots skipped, 1 trimmed' });
+  p.talk.emit('cost', 0);
+  for (const odd of [undefined, {}, { saved: null }, { saved: { pictures: 'x', parts: -1 } }]) p.agent.emit('spent', odd);
+  assert.deepStrictEqual(await report(), { cost: '', saved: '' });
+  p.agent.emit('spent', { saved: { pictures: 1, parts: 0 } });
+  assert.strictEqual((await report()).saved, '1 screenshot skipped');
+  p.talk.emit('cost', 0);
+  p.agent.emit('spent', { saved: { pictures: 0, parts: 2 } });
+  assert.strictEqual((await report()).saved, '2 screenshots trimmed');
+  assert.doesNotMatch(read('island.js'), /\bon\('(cost|spent)'/);
+  assert.match(read('home\/start.js'), /costLine\(v\.spent\.session/);
 });
 
 test('what was spent is kept by day, over sessions, and written down', async (t) => {

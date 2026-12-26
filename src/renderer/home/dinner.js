@@ -1,0 +1,286 @@
+// Each plate is drawn from its ingredients, with a stable arrangement for each dish.
+import { panel } from './daily.js';
+const dollars = (n) => '$' + n.toFixed(2);
+const greens = ['spinach','basil','broccoli','avocado','cucumber','lime','peas','zucchini'];
+const labelReminder = 'Read the label on every product. Check ingredients and cross-contact before cooking.';
+const singular = (s) => s.toLowerCase().trim().replace(/oes$/,'o').replace(/s$/,'');
+function plate(recipe) {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 260;
+  canvas.setAttribute('aria-hidden','true');
+  const ctx = canvas.getContext('2d');
+  let seed = 31 + recipe.id;
+  const rand = () => ((seed = seed * 16807 % 2147483647) / 2147483647);
+  function dot(x,y,r,h,color) {
+    ctx.fillStyle = color;
+    ctx.beginPath(); ctx.ellipse(x,y,r,h,0,0,Math.PI*2); ctx.fill();
+  }
+  ctx.translate(130,130);
+  dot(0,0,125,125,'#cdc9bc');
+  dot(0,-4,124,124,'#fffbee');
+  dot(0,-4,104,104,'#dedacf');
+  dot(0,0,101,101,'#f5eddb');
+  const food = recipe.foods.filter((k) => !['olive oil','cumin'].includes(k));
+  const colors = { tomato:'#f05234', 'crushed tomatoes':'#df4528', carrot:'#f89726', pepper:'#f03722', 'black beans':'#693948', lentils:'#ac733a', corn:'#fec63c', feta:'#fffcf4', mozzarella:'#fdf4df', mushrooms:'#b38463', tuna:'#d78576', bread:'#bb692f', lemon:'#ffd02e', chickpeas:'#dfa852' };
+  for (let i=0; i<105; i++) {
+    const k = food[i % food.length], a = (i % food.length + rand() * 1.4) * Math.PI*2 / food.length, r = Math.sqrt(rand()) * 76;
+    ctx.save(); ctx.translate(r*Math.cos(a),r*Math.sin(a)); ctx.rotate(rand()*6);
+    const leaf = greens.includes(k);
+    const w = k === 'peas' || k === 'rice' ? 7 : leaf ? 23 : k === 'pasta' ? 20 : 9+rand()*8;
+    const height = k === 'rice' ? 3 : k === 'peas' ? 7 : leaf ? 12 : w * .72;
+    dot(1,3,w+1,height+1,'#67402646');
+    const color = leaf ? (rand()>.5 ? '#43874b' : '#7bb548') : colors[k] || ({tofu:'#ffefc6','sweet potato':'#fd8e32',onion:'#f5d1e6',rice:'#fff9e4'})[k] || '#f1c471';
+    if (['tofu','potato','sweet potato','feta'].includes(k)) {
+      ctx.fillStyle = color;
+      ctx.fillRect(-w*.77,-height*.77,w*1.54,height*1.54);
+    } else dot(0,0,w,height,color);
+    dot(-3,-3,w*.55,leaf ? 1.3 : 3,'#fff6bc66');
+    if (k === 'tomato' || k === 'cucumber') dot(0,0,w*.65,height*.72,'#fff0a55c');
+    ctx.restore();
+  }
+  return canvas;
+}
+export async function mount(el, opts) {
+  const { ask,h,main,action,row,say,field,input,select,tick,confirm,leave,on,run } = await panel(el,opts,'dinner');
+  let state, chosen, editing = false, step = -1;
+  const selected = () => state.plates.find((p) => p.day === chosen);
+  const guided = (key,node) => { node.dataset.guide = key; return node; };
+  function focus(node,block='nearest') {
+    if (!node) return;
+    if (!node.hasAttribute('tabindex') && !node.matches('button, input')) node.tabIndex = -1;
+    node.focus({preventScroll:true});
+    node.scrollIntoView({block,inline:'nearest'});
+  }
+  function items(p) {
+    return h('ul',{class:'dinner-items'},p.items.map((i) => h('li',{},
+      h('span',{},i.name, i.have && h('em',{},'On hand')),h('b',{},i.quantity))));
+  }
+  function read(p,index,automatic = false) {
+    return ask('read',{day:p.day,id:p.id,step:index,automatic});
+  }
+  function timer(p) {
+    return !!p.timer && action('Start '+p.timer+' min timer',async () => say(await ask('timer',p.day)));
+  }
+  async function leaveCooking() {
+    await ask('stop');
+    show(state);
+    focus(main.querySelector('.dinner-recipe'),'start');
+  }
+  async function cooking(p,index) {
+    if (state.pending) return say('Review and accept the proposed plates first.');
+    if (index < 0 || index >= p.steps.length) return say(index < 0 ? 'You’re at the first step.' : 'That’s the last step. Choose Done when you’re finished.');
+    step = index;
+    el.dataset.cooking = 'true';
+    const last = step === p.steps.length-1;
+    const position = 'Step '+(step+1)+' of '+p.steps.length;
+    const heading = h('h2',{tabindex:-1},p.steps[step]);
+    const previous = action('Previous',() => cooking(p,step-1));
+    previous.disabled = step === 0;
+    const current = h('section',{class:'daily-box dinner-walk','aria-label':p.name},
+      h('div',{class:'dinner-intro'},plate(p),h('div',{},h('small',{},p.day+' · '+p.minutes+' min'),h('h1',{},p.name),
+        h('p',{},state.card.servings+' servings · '+p.gear))),
+      h('p',{class:'read-label'},labelReminder),
+      h('div',{class:'dinner-track'},h('small',{},position),h('progress',{value:step+1,max:p.steps.length,'aria-label':'Recipe progress'})),
+      heading,
+      row(previous,action('Repeat step',() => read(p,step)),action(last ? 'Done' : 'Next step',() => last ? leaveCooking() : cooking(p,step+1),'flow')),
+      row(timer(p),action('Stop reading',() => ask('stop'),'quiet'),action('Exit recipe',leaveCooking,'quiet')),
+      h('details',{},h('summary',{},'Ingredients · '+p.items.length),items(p),action('Read ingredients',() => read(p,'ingredients'))),
+      h('p',{class:'dinner-hint voice-tip'},'Say “next step”, “previous step” or “repeat this step”.'));
+    main.replaceChildren(current);
+    focus(heading,'center');
+    await read(p,step,true);
+  }
+  const shoppingItems = new Map();
+  function focusAisle(aisle) {
+    const heading = main.querySelector('.dinner-shopping h2');
+    if (!aisle) return focus(heading,'start');
+    const key = (s) => s.toLowerCase().replace('&','and');
+    const target = [...main.querySelectorAll('.dinner-shopping h3')].find((el) => key(el.textContent) === key(aisle));
+    if (!target) say('There are no items in that aisle this week.');
+    focus(target || heading,'start');
+  }
+  function countItems() {
+    const done = state.list.filter((x) => x.done).length, count = state.list.length;
+    const meter = main.querySelector('.dinner-shopping progress');
+    if (!meter) return;
+    meter.value = done;
+    meter.previousElementSibling.textContent = done === count ? 'List complete' : (count-done)+' of '+count+' left';
+    for (const item of state.list) {
+      const control = shoppingItems.get(item.name);
+      if (control) control.checked = item.done;
+    }
+  }
+  async function checkItem(name,done,spoken=false) {
+    const matches = state.list.filter((x) => singular(x.name) === singular(name));
+    if (matches.length !== 1) return say('Name one item exactly as it appears in your shopping list.');
+    const [item] = matches;
+    if (item.done !== done) state = await ask('check',{name:item.name,amount:item.amount,done});
+    countItems();
+    say((done ? 'Checked off ' : 'Unchecked ')+item.name+'.');
+    focus(shoppingItems.get(item.name),spoken ? 'center' : 'nearest');
+  }
+  function show(s, message) {
+    state = s;
+    delete el.dataset.cooking;
+    step = -1;
+    shoppingItems.clear();
+    const { card: c, plates, list, total, pending, alerts, excluded } = s;
+    const selected = plates.find((p) => p.day === chosen) || plates[0];
+    chosen = selected?.day;
+    const header = h('header', { class:'daily-head' }, h('div',{},h('small',{},'AT HOME'),h('h1',{},'Dinner planner'),
+      h('p',{}, plates.length ? plates.length + (plates.length === 1 ? ' dinner · ' : ' dinners · ') + c.servings + ' servings each · ' + dollars(total) + ' estimated' : 'Start with what you have. Pick the nights you want to cook.')),
+      plates.length && (!pending || editing) ? row(!editing && action('Shopping list',() => focusAisle()),
+        action(editing ? 'Close card' : 'Edit home card', () => { editing = !editing; show(state); focus(main.querySelector('h2')); })) : null);
+    main.replaceChildren(header);
+    if (message) say(message);
+    if (editing || !plates.length) {
+      const who = input(c.who,{placeholder:'Two adults, one child',maxlength:100}), servings = input(c.servings,{type:'number',min:1,max:16}),
+        dislikes = input(c.dislikes,{placeholder:'Mushrooms, tuna'}), allergies = input(c.allergies,{placeholder:'Milk, sesame, peanuts',maxlength:450}),
+        fridge = input(c.fridge,{placeholder:'Spinach, avocado, tomatoes',maxlength:600}), minutes = input(c.minutes,{type:'number',min:5,max:120}),
+        budget = input(c.budget,{type:'number',min:1,max:2000});
+      const days = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
+      const gear = ['pan','microwave','oven'];
+      const checks = (names, selected, title) => h('div',{role:'group','aria-label':title,class:'daily-actions'},names.map((n) => tick(n,selected.includes(n))));
+      const daysBox = checks(days,c.days,'Dinner days'), kitchen = checks(gear,c.gear,'Kitchen gear');
+      const values = (box,names) => names.filter((n,i) => box.children[i].querySelector('input').checked);
+      main.append(h('section',{class:'daily-box'},h('h2',{},'Home card'),h('div',{class:'daily-grid'},
+        guided('servings',field('Who eats',who)),field('Total servings',servings),field('Dislikes',dislikes),guided('allergies',field('Allergies · comma-separated names',allergies)),
+        guided('time',field('Weeknight minutes',minutes)),field('Budget for these days · USD',budget)),
+        h('h3',{},'Kitchen gear · a bowl is assumed'), guided('gear',kitchen),h('h3',{},'Dinner days'),guided('days',daysBox),
+        guided('fridge',field('What’s on hand? Use commas. Listed foods count as fully stocked.',fridge)),
+        h('p',{},'Saved encrypted on this PC. The local checker knows common English ingredient names and some aliases. Always read product labels and check for cross-contact.'),
+        action('Plan dinners',async () => {
+          for (const n of [servings,minutes,budget]) if (!n.value || !n.reportValidity()) return say('Check the serving, time and budget fields.');
+          const next = await ask('plan',{who:who.value,servings:+servings.value,dislikes:dislikes.value,allergies:allergies.value,
+            minutes:+minutes.value,budget:+budget.value,fridge:fridge.value,days:values(daysBox,days),gear:values(kitchen,gear)});
+          editing = false;
+          show(next);
+          focus(main.querySelector('.daily-alert h2, .dish[aria-pressed=true]'));
+        },'flow')));
+    }
+    if (editing) return;
+    if (pending) main.append(h('section',{class:'daily-box daily-alert','data-guide':'review'}, h('h2',{},'Use these replacements?'),
+      h('p',{},'I excluded dishes with ' + [...new Set([...alerts,...excluded])].join(', ') + '. Review the proposed plates and their ingredients.'),
+      row(action('Use these plates',async () => show(await ask('accept')),'flow'),action('Change the card',() => { editing = true; show(state); }),
+        action('Discard',async () => { editing = false; show(await ask('discard')); }))));
+    if (plates.length) {
+      const moveDay = (e) => {
+        if (e.altKey || e.metaKey || e.ctrlKey || e.shiftKey) return;
+        const days = [...e.currentTarget.children], i = days.indexOf(e.target);
+        const index = {ArrowLeft:i-1,ArrowRight:i+1,Home:0,End:days.length-1}[e.key];
+        if (i !== -1 && days[index]) { e.preventDefault(); focus(days[index]); }
+      };
+      main.append(h('div',{class:'plates','data-guide':'plates',role:'group','aria-label':'Dinner days',onkeydown:moveDay},plates.map((p) => h('button',{class:'dish','aria-pressed':String(chosen === p.day), onclick:() => {
+        chosen = p.day; show(state); focus(main.querySelector('.dish[aria-pressed=true]'));
+      }},h('small',{},p.day), plate(p),h('b',{},p.name),h('span',{},p.minutes+' min · ~'+dollars(p.cost))))));
+      const p = selected;
+      const controls = row(action('Swap',async () => show(await ask('swap',{day:p.day}))),
+        action('Faster',async () => show(await ask('swap',{day:p.day,fast:true}))),
+        action(p.liked ? '♥ Liked' : '♡ Like',async () => show(await ask('like',p.day))));
+      const alternatives = select([['','Choose a replacement…'],...p.choices.map((x) => [x.id,x.name+' · '+x.minutes+' min · ~'+dollars(x.cost)])],'');
+      alternatives.onchange = () => {
+        if (alternatives.value !== '') run(async () => show(await ask('replace',{day:p.day,pick:+alternatives.value})));
+      };
+      const ingredients = h('div',{class:'dinner-ingredients','data-guide':'ingredients'},h('h3',{},'Ingredients'),items(p),
+        h('p',{class:'read-label'},labelReminder));
+      const recipe = h('section',{class:'daily-box dinner-recipe','aria-label':p.name},h('small',{},p.day + ' · ' + p.gear),h('h2',{},p.name),
+        !pending && row(action('Start cooking',() => cooking(p,0),'flow'),action('Read ingredients',() => read(p,'ingredients'),'quiet')),
+        !pending && controls, !!p.choices.length && field('Replace '+p.day,alternatives),ingredients,
+        h('ol',{'data-guide':pending ? null : 'cooking'},p.steps.map((line) => h('li',{},line))),
+        !pending && row(action('Let’s cook',async () => say(await ask('cook',p.day))),timer(p)),
+        !pending && h('p',{},'“Let’s cook” opens the ingredients and steps as desktop checklists.'));
+      const shopping = h('section',{class:'daily-box dinner-shopping','data-guide':'shopping'},h('h2',{},'Shopping list'),h('p',{},dollars(total)+' estimated · '+dollars(c.budget)+' budget' + (total > c.budget ? ' · Over budget' : '')));
+      if (!list.length) shopping.append(h('p',{},'You have everything listed.'));
+      else shopping.append(h('div',{class:'dinner-track'},h('small',{}),h('progress',{max:list.length,'aria-label':'Shopping list progress'})));
+      if (!pending && list.length) shopping.append(h('p',{class:'dinner-hint voice-tip'},'Try “check off '+list[0].name+'” or “untick '+list[0].name+'”.'));
+      const aisles = [...new Set(list.map((i) => i.aisle))];
+      if (aisles.length > 1) {
+        const jump = select([['','Jump to an aisle…'],...aisles.map((a) => [a,a])],'');
+        jump.setAttribute('aria-label','Jump to an aisle');
+        jump.onchange = () => { if (jump.value) { focusAisle(jump.value); jump.value = ''; } };
+        shopping.append(jump);
+      }
+      for (const aisle of aisles) {
+        shopping.append(h('h3',{},aisle));
+        for (const item of list.filter((i) => i.aisle === aisle)) {
+          const line = tick(item.name + ' · ' + item.quantity,item.done);
+          const input = line.querySelector('input');
+          shoppingItems.set(item.name,input);
+          input.disabled = pending;
+          input.onchange = () => {
+            const wanted = input.checked;
+            input.checked = state.list.find((x) => x.name === item.name)?.done;
+            run(() => checkItem(item.name,wanted));
+          };
+          shopping.append(line);
+        }
+      }
+      if (!pending && list.length) shopping.append(row(action('Copy unchecked',async () => { await ask('copy'); say('Copied the remaining items.'); }),
+        action('Email me',async () => {
+          const d = await ask('prepare');
+          confirm('Send to '+d.address+'?', 'Only the remaining items will be sent.', h('pre',{},d.text),'Send email',async () => {
+            await ask('send',d.token); say('Shopping list sent.');
+          });
+        })));
+      main.append(h('div',{class:'daily-pair'},recipe,shopping));
+      countItems();
+    }
+    if (plates.length) main.append(action('Forget my planner',() => confirm('Forget the planner?', 'Remove your home card, likes and list from this PC.',[],'Forget',async () => show(await ask('clear'))),'quiet'));
+  }
+  async function navigate({act,day,delta,name,done,aisle,read:aloud}) {
+    if (document.querySelector('dialog[open]')) return;
+    if (act === 'card') {
+      if (step >= 0) await ask('stop');
+      if (!editing && state.plates.length) { editing = true; show(state); }
+      return focus(main.querySelector('.daily-grid input'));
+    }
+    if (editing || !state.plates.length) {
+      say(editing ? 'Finish editing your home card first.' : 'Choose your dinner days and plan your first week.');
+      return focus(main.querySelector('.daily-grid input'));
+    }
+    const plates = state.plates;
+    const p = day ? plates.find((p) => p.day === day) :
+      delta ? plates[plates.findIndex((p) => p.day === chosen)+delta] : selected();
+    if (!p) return say(day ? day+' isn’t planned. Select it in your home card.' : 'That’s the end of the plan.');
+    if (state.pending && (act === 'cook' || act === 'grocery' || aloud)) {
+      say('Review and accept your plates first.');
+      return focus(main.querySelector('.daily-alert h2'));
+    }
+    if (step >= 0) {
+      if (act === 'end') return leaveCooking();
+      if (act === 'repeat') {
+        focus(main.querySelector('.dinner-walk h2'),'center');
+        return read(p,step);
+      }
+      if (act === 'next' || act === 'previous') return cooking(p,step+(act === 'next' ? 1 : -1));
+      if (act === 'ingredients') {
+        const box = main.querySelector('details');
+        box.open = true;
+        focus(box.querySelector('summary'),'start');
+        if (aloud) await read(p,'ingredients');
+        return;
+      }
+    }
+    if (!['show','plate','shopping','grocery','ingredients','cook'].includes(act)) return;
+    if (step >= 0) await ask('stop');
+    if (step >= 0 || chosen !== p.day) { chosen = p.day; show(state); }
+    if (act === 'cook') return cooking(p,0);
+    if (act === 'shopping') return focusAisle(aisle);
+    if (act === 'grocery') return checkItem(name,done,true);
+    if (act === 'ingredients') {
+      focus(main.querySelector('.dinner-ingredients'),'start');
+      if (aloud) await read(p,'ingredients');
+      return;
+    }
+    focus(main.querySelector(act === 'plate' ? '.dinner-recipe' : '.dish[aria-pressed=true]'),'start');
+  }
+  on((data) => run(async () => {
+    if (data?.quick) return navigate(data.quick);
+    if (step >= 0) await ask('stop');
+    if (data?.day) chosen = data.day;
+    editing = false;
+    show(await ask('view'));
+  }));
+  await run(async () => show(await ask('view')));
+  return leave;
+}

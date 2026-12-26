@@ -62,6 +62,25 @@ function library(t, { roots, dir = folder(t), ...rest }) {
   return { l, spawned, update, settled, dir };
 }
 
+test('Paperwork copies never become search passages, name hits or OCR requests', async (t) => {
+  const dir = folder(t), index = new Index(':memory:');
+  t.after(() => index.close());
+  const ordinary = pdf(['Rainberry Workshop', 'Contact information hidden in a private copy.']);
+  const spot = ordinary.lastIndexOf('\nstartxref') + 1;
+  assert.ok(spot > 0);
+  const marked = Buffer.concat([ordinary.subarray(0, spot), Buffer.from('%BobPrivateForm\n'), ordinary.subarray(spot)]);
+  const roots = put(dir, { 'Documents/Rainberry.pdf': ordinary });
+  const [entry] = (await scan(roots)).files;
+  index.put(entry, await extract(entry.file));
+  assert.ok(index.known().has(entry.file));
+  fs.writeFileSync(entry.file, marked);
+  const doc = await extract(entry.file, { seen: new Map([[1, [{ text: 'private' }]]]) });
+  assert.deepEqual(doc, { privateForm: true, title: '', passages: [], scans: [] });
+  index.put(entry, doc);
+  assert.equal(index.known().size, 0);
+  assert.equal(index.numbers().letters, 0);
+});
+
 test('every kind of document is read, with the page, sheet or slide', async (t) => {
   const at = async (name) => said(await read(t, name));
   const lease = await at('Documents/Flat/Elm Street 14.pdf');

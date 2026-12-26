@@ -4,12 +4,13 @@
 // the model remembers. It goes along when the conversation begins on a fresh page, is saved while a long job runs
 // (parts/long.js), and what he says at the end is held against it. Here he also notices that he has strayed.
 const { Known, undone, refused, unfounded, sentences } = require('./truth');
-const { Tally } = require('./tally');
+const { Tally, complete } = require('./tally');
 const { pageTitle, appOf } = require('../guides');
 const { isBrowser } = require('../apps');
 
 const LINES = 400, READ = 12;
 const DRY = 8; // calls in a row that gave nothing for what is open, and he is brought back
+const STALLED = 3 * DRY; // two reminders have not helped. Wait for the user instead of running up the bill.
 const AWAY = 4; // calls in a row in a place that has nothing to do with it
 const PUSHES = 2; // times that words are sent back to him for what is not true in them
 
@@ -62,6 +63,7 @@ class Ledger {
     this.tally = null;
     this.counted = '';
     this.gain = 0; // the turn in which something came of it last
+    this.best = [];
     this.seen = new Set();
     this.pushed = 0;
     this.doubts = new Set();
@@ -73,13 +75,13 @@ class Ledger {
 
   // --- what happens ---------------------------------------------------------------------------------
   /** A command that worked. */
-  did(cmd, line) {
+  did(cmd, line, inRound = false) {
     const l = line.trim();
     this.lines = [...this.lines.slice(1 - LINES), l.slice(0, 300)];
     if (WRITES.test(l) && !this.seen.has(l)) this.seen.add(l), (this.fresh = true);
     if (/^(?:write|fill|paste|set|type|live|mail|calendar|note)\b/i.test(l)) this.known.enter(l);
     // What was left open by an `each` and is then done by hand counts as well.
-    if (this.tally?.own && !LOOKS.test(l)) for (const i of this.tally.open) if (i.name.length > 2 && names(l, i.name)) this.tally.set(i, 'done');
+    if (!inRound && this.tally?.own && !LOOKS.test(l)) for (const i of this.tally.open) if (i.name.length > 2 && names(l, i.name)) this.tally.set(i, 'done');
   }
 
   /** All that the model is told with a request, in words. */
@@ -106,9 +108,12 @@ class Ledger {
     const news = content.length > 60 && !this.seen.has(content) && shares(wanted, telling(content));
     if (content) this.seen.add(content);
     if (news && title && !this.read.includes(title)) this.read = [...this.read.slice(1 - READ), title];
-    const state = `${stage}|${made}|${facts}|${this.tally?.over || 0}|${this.saved.length}|${this.left.length}`;
-    if (state !== this.state || news || this.fresh) this.gain = this.turns;
-    this.state = state;
+    // Flipping between stages, replacing the list and writing another note about being stuck
+    // are not progress. Only count new ground, including work on a screen that hardly changes.
+    const worked = lines.some((l) => !/^(?:plan|step|say|note|look|wait|zoom|clear|items|tick|miss)\b/i.test(l.trim()));
+    const state = [stage, made, worked ? facts : 0, this.tally?.over || 0, this.saved.length, this.left.length];
+    if (!this.best.length || state.some((n, i) => n > this.best[i]) || news || this.fresh) this.gain = this.turns;
+    this.best = state.map((n, i) => Math.max(n, this.best[i] || 0));
     this.fresh = false;
 
     const again = lines.map((l) => searchIn(l.trim())).filter(Boolean).map((s) => {
@@ -142,6 +147,10 @@ class Ledger {
   /** Whether the job still moves. */
   get moves() {
     return this.turns - this.gain < 2 * DRY;
+  }
+
+  get stalled() {
+    return this.turns - this.gain >= STALLED;
   }
 
   /** Whether it is worth keeping when he is interrupted. */
@@ -206,14 +215,16 @@ class Ledger {
   }
 
   /** The words as they may be said: with the true sum, what was left, and an honest word where something could not be checked. */
-  honest(words, { facts: judge = true } = {}) {
-    let text = this.tally && this.tally.items.length > 1 ? this.tally.put(words) : words;
+  honest(words, { facts: judge = true, front = '' } = {}) {
+    let text = this.tally?.items.length ? this.tally.put(words) : words;
+    // A second assertion does not overrule a failure that is still on the screen.
+    if (refused(words, front)) return 'The window still shows an error. I can’t confirm that this went through. Please check before trying again.';
     const { deeds, facts } = this.doubt(words), low = telling(text);
     if (deeds.length) text = `${sentences(text).filter((s) => !undone(s, this.lines.join('\n'), '', this.wish).length).join(' ')} I can’t confirm that it was ${deeds.join(' or ')}, so please check.`.trim();
     const odd = judge ? facts : [];
     if (odd.length) text = `${text.replace(/\s+$/, '')} I couldn’t find ${odd.join(' or ')} in what I read, so please check that.`;
     const left = this.left.filter((l) => ![...telling(l.what)].some((w) => low.has(w)) || !/\b(?:not|n't|couldn|except|without|left|missing|failed|but)/i.test(text.replace(/’/g, "'")));
-    if (left.length) text = `${text.replace(/\s+$/, '')} What I could not do: ${left.map((l) => l.what.replace(/^./, (c) => c.toLowerCase())).join('; ')}.`;
+    if (left.length) text = `${complete(text) ? '' : text.trimEnd() + ' '}What I could not do: ${left.map((l) => l.what.replace(/^./, (c) => c.toLowerCase())).join('; ')}.`;
     return text;
   }
 

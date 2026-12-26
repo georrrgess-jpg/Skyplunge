@@ -140,11 +140,14 @@ const DO = {
   },
   async pdfopen({ key, bytes }) {
     const { getDocument, VerbosityLevel } = await pdf();
+    let task;
     try {
-      const doc = await getDocument({ data: bytes, verbosity: VerbosityLevel.ERRORS, wasmUrl: '/pdfjs/wasm/', standardFontDataUrl: '/pdfjs/standard_fonts/', cMapUrl: '/pdfjs/cmaps/', cMapPacked: true, isEvalSupported: false, stopAtErrors: false }).promise;
+      task = getDocument({ data: bytes, verbosity: VerbosityLevel.ERRORS, wasmUrl: '/pdfjs/wasm/', standardFontDataUrl: '/pdfjs/standard_fonts/', cMapUrl: '/pdfjs/cmaps/', cMapPacked: true, isEvalSupported: false, stopAtErrors: false });
+      const doc = await task.promise;
       open.set(key, doc);
       return { pages: doc.numPages };
     } catch (e) {
+      await task?.destroy().catch(() => {});
       throw new Error(e?.name === 'PasswordException' ? 'locked' : 'unreadable');
     }
   },
@@ -176,7 +179,7 @@ const DO = {
   async pdfclose({ key }) {
     const doc = open.get(key);
     open.delete(key);
-    await doc?.destroy();
+    await doc?.loadingTask.destroy();
   },
 };
 

@@ -156,7 +156,8 @@ test('never a word into a password box or into nothing: they wait until a place 
   assert.equal(b.doc.text, '');
   b.uia.editable = true;
   b.doc.click();
-  await sleep(200);
+  // Catch-up and the final punctuation run on separate timers after the click.
+  for (let i = 0; i < 120 && !b.doc.text.endsWith('box.'); i++) await sleep(10);
   assert.equal(b.doc.text, 'Hello there. This is for the comment box.', 'nothing was lost');
   b.uia.editable = false;
   b.uia.behind = async () => ({ text: '', readonly: true });
@@ -164,7 +165,7 @@ test('never a word into a password box or into nothing: they wait until a place 
   assert.ok(!/itself/.test(b.doc.text));
   b.uia.behind = async () => ({ text: 'ox.', readonly: false }); // a box that does not say it is one
   b.doc.click();
-  await sleep(200);
+  for (let i = 0; i < 120 && !b.doc.text.includes('itself'); i++) await sleep(10);
   assert.match(b.doc.text, /comment box\. Not on the page itself/);
 });
 

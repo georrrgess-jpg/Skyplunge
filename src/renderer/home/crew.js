@@ -22,7 +22,7 @@ const FRESH_MS = 1600; // so long a press still shows
 const CLOSER = 1.35; // how much nearer the small views are than the whole window
 const isPicture = (src) => typeof src === 'string' && /^data:image\/(?:jpeg|png);base64,/.test(src);
 
-export async function mount(el, { call, on, ui, go: leadTo }) {
+export async function mount(el, { call, on, ui, go: leadTo, open }) {
   const { h, icon, head, button, toast, empty, calm } = ui;
   const tried = (fn) => async (...a) => {
     try {
@@ -35,7 +35,7 @@ export async function mount(el, { call, on, ui, go: leadTo }) {
   const small = (sign, title, onclick, kind = '') => h('button', { class: `icon-btn ${kind}`.trim(), title, 'aria-label': title, onclick }, icon(...sign));
   const PAUSE = ['M9 6.5v11', 'M15 6.5v11'], PLAY = ['M8.500 6l9 6-9 6z'];
 
-  let now = null, chosen = '', followed = ''; // the job on the stage: picked by hand, or else the liveliest
+  let now = null, chosen = open || '', followed = ''; // the job on the stage: picked by hand, or else the liveliest
   const shots = new Map(), minis = new Map(); // pictures, and the small Bobs on the cards
 
   // --- telling him ---------------------------------------------------------------------
@@ -142,6 +142,7 @@ export async function mount(el, { call, on, ui, go: leadTo }) {
   function scenery(job) {
     const src = shots.get(job.id), pictured = isPicture(src) && !['files'].includes(job.program);
     picture.hidden = !pictured;
+    if (!pictured) picture.removeAttribute('src');
     if (pictured && picture.src !== src) picture.src = src;
     const text = !pictured && job.written;
     paper.hidden = !text;
@@ -223,6 +224,7 @@ export async function mount(el, { call, on, ui, go: leadTo }) {
     m.img.hidden = !seen;
     m.scene.hidden = seen;
     if (!seen) {
+      m.img.removeAttribute('src');
       const text = (job.written || '').replace(/[*_`#]+/g, '').split('\n').filter((l) => l.trim()).slice(-4), of = text.join('|') || shapeOf(job);
       m.scene.className = `cw-scene ${text.length ? 'cw-paper' : 'cw-sheet'}`;
       if (m.scene.dataset.of !== of) m.scene.replaceChildren(...(text.length ? text.map((l) => h('p', {}, l.slice(-120))) : shape(of, 4)));
@@ -336,6 +338,7 @@ export async function mount(el, { call, on, ui, go: leadTo }) {
     if (!state) return;
     if (state.shot) {
       if (isPicture(state.shot.src)) shots.set(state.shot.id, state.shot.src);
+      else if (state.shot.src === '') shots.delete(state.shot.id);
       const job = onStage();
       if (job?.id === state.shot.id) scenery(job), at(job);
       look(state.shot.id);
@@ -376,11 +379,20 @@ export async function mount(el, { call, on, ui, go: leadTo }) {
   const resize = new ResizeObserver(() => now && (drawStage(), (wires.dataset.of = ''), drawBoard()));
   resize.observe(board);
   resize.observe(glass);
-  const beat = setInterval(() => call('look', onStage()?.id || '').catch(() => {}), 2500); // as long as somebody looks, there are pictures
+  // Stop requesting pictures when the Workshop is minimized or there is nothing to watch.
+  const watch = () => {
+    const job = onStage();
+    if (!document.hidden && job) call('look', job.id).catch(() => {});
+    else if (document.hidden || shots.size) call('look', null).catch(() => {});
+  };
   draw(await call('state'));
-  call('look', onStage()?.id || '').catch(() => {});
+  watch();
+  document.addEventListener('visibilitychange', watch);
+  const beat = setInterval(watch, 2500);
   return () => {
     clearInterval(beat);
+    call('look', null).catch(() => {});
+    document.removeEventListener('visibilitychange', watch);
     clearTimeout(resting);
     resize.disconnect();
     bob.stop();

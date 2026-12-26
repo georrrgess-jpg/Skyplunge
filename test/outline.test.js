@@ -52,7 +52,8 @@ test('the text of an outline is short, in screenshot pixels, and says the state 
 });
 
 test('a password is never in an outline', () => {
-  const o = new Outline([el(EDIT, 'Password', 100, 100, 200, 30, { password: true })], { box });
+  const o = new Outline([el(EDIT, 'Password', 100, 100, 200, 30, { password: true, value: 'should disappear' })], { box });
+  assert.doesNotMatch(o.text(shot), /should disappear/);
   assert.strictEqual(o.items[0].value, undefined);
   assert.strictEqual(o.items[0].password, true);
 });
@@ -273,6 +274,28 @@ test('what stays on the screen keeps its number, and a free one is not given awa
   // Another window counts from one.
   const other = new Outline([el(BUTTON, 'Help', 100, 200), el(BUTTON, 'Save', 100, 100)], { hwnd: 6, box }).adopt(first);
   assert.deepStrictEqual(other.items.map((i) => i.id), [1, 2]);
+});
+
+test('plain text distinguishes same-name buttons when rows swap, even with identical coordinates', () => {
+  const { follow } = require('../src/main/outline');
+  const rows = (...names) => new Outline(names.flatMap((name, i) => [el(WORDS, name, 80, 100 + i * 40), el(BUTTON, 'Edit', 300, 100 + i * 40)]), { hwnd: 4, box });
+  const before = rows('Draft', 'Notes'), now = rows('Notes', 'Draft').adopt(before);
+  assert.match(before.text(shot), /Edit \(beside "Draft"\)/);
+  assert.deepEqual(now.items.map((r) => r.id), [2, 1]);
+  assert.equal(follow(before.byId(1), before.items, now.items).y, 140);
+  const replaced = rows('Invoices', 'Files').adopt(before);
+  assert.equal(replaced.byId(1), undefined);
+  assert.equal(follow(before.byId(1), before.items, replaced.items), null);
+});
+
+test('an identical label cannot carry a number to a newly opened dialog or a changed link', () => {
+  const { follow } = require('../src/main/outline');
+  const before = new Outline([el(BUTTON, 'Continue', 300, 80), el(LINK, 'See more', 500, 100, 80, 24, { url: 'https://example.com/one' })], { hwnd: 6, box });
+  const now = new Outline([el(BUTTON, 'Continue', 300, 80, 80, 24, { front: true }), el(LINK, 'See more', 500, 100, 80, 24, { url: 'https://example.com/two' })], { hwnd: 6, box }).adopt(before);
+  for (const item of before.items) {
+    assert.equal(follow(item, before.items, now.items), null);
+    assert.equal(now.byId(item.id), undefined);
+  }
 });
 
 test('a button that is on every row is told with its row, and a branch with whether it is open', () => {

@@ -213,7 +213,7 @@ test('"save that as a Word document" is about the result that was just told, and
   assert.match((await does('save that as a PDF', (r.ctx.print = async () => Buffer.from('%PDF'))).run()).answer, /“Heat pumps\.pdf” is in Documents, in the folder Bob, but no program here opened it/);
   r.agent.history.push({ role: 'user', text: 'what time is it' }, { role: 'bob', text: 'Ten past four.' });
   assert.equal(does('save that as a Word document'), null, 'something else was talked about since');
-  assert.deepEqual(opened, ['Heat pumps.docx', 'Heat pumps (2).docx']);
+  assert.deepEqual(opened, ['Heat pumps.docx', 'Heat pumps.docx']);
   assert.deepEqual(r.talk.jobs.cardOf([{ id: 'x' }]).acts.map((a) => a.label), ['Open in Word', 'See it all']);
   Object.assign(r.crew.past[0].show, { type: 'table', table: { head: ['A', 'B'], rows: [{ cells: ['x', '1'], href: '' }, { cells: ['y', '2'], href: '' }] } });
   assert.deepEqual(r.talk.jobs.cardOf([{ id: 'x' }]).acts.map((a) => a.label), ['Open in Excel', 'See it all']);
@@ -292,7 +292,11 @@ test('from a result only what it holds can be opened, and it can be saved', asyn
   assert.deepEqual(opened, ['https://nova.example', `in ${file}`]);
   const [a, b] = [await r.page.save('x'), await r.page.save('x')];
   assert.match(a, /Hotels Rome\.csv$/);
-  assert.match(b, /Hotels Rome \(2\)\.csv$/);
+  assert.equal(a, b);
+  r.crew.past.find((job) => job.id === 'x').show.table.rows[0].cells[0] = 'Changed';
+  const [different, simultaneous] = await Promise.all([r.page.save('x'), r.page.save('x')]);
+  assert.match(different, /Hotels Rome \(2\)\.csv$/);
+  assert.equal(simultaneous, different);
   r.crew.past.push({ id: 'y', title: 'Order', kind: 'pc', state: 'done', line: 'Kept.', steps: [], show: { type: 'form', files: [], documents: [], sources: [], text: '', table: null, fields: [{ name: 'Name', value: 'Ada' }, { name: 'Town', value: 'London' }] } });
   await r.page.copy('y');
   assert.equal(await r.board.readText(), 'Name: Ada\nTown: London');

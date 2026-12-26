@@ -93,7 +93,10 @@ const strong = (s) => (/\b(?:much|a lot|lot|way|twice|double)\b/i.test(s) ? 2 : 
 
 /** One wish of the sentence. @returns { said: the words for the thing, to } | { said, size } | null */
 function wish(clause, names) {
-  const s = clause.trim();
+  const s = clause.trim()
+    .replace(/^(?:resize|re-size|scale|size) (.+?) (?:to (?:be )?)?((?:just |a |little |bit |slightly |much )*(?:larger|bigger|smaller|tinier|narrower|wider|taller|shorter|small|large|normal size|full screen))$/i, 'make $1 $2')
+    .replace(/^(?:make|resize|scale) (.+?) (?:take up|use|occupy) (more|less) (?:screen )?(?:space|room)$/i, (_, name, how) => 'make ' + name + (/more/i.test(how) ? ' bigger' : ' smaller'))
+    .replace(/^((?:make|resize) .+?) (?:just )?(?:a (?:notch|hair|smidge|shade)|slightly|somewhat) (bigger|larger|smaller|taller|shorter|narrower|wider)$/i, '$1 a little $2');
   let m = /^(?:can|could) ((?:the|my|your|that|this|those) .+?) (?:be|get) (.+)$/i.exec(s);
   if (m && sizeIn(m[2]) !== undefined) return wish(`make ${m[1]} ${m[2]}`, names);
   m = /^(increase|decrease|reduce|double) (?:the size of (.+)|(.+?)(?:'s)? size)$/i.exec(s);

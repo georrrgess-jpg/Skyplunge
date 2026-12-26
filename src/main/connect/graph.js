@@ -32,9 +32,10 @@ class Outlook {
     })).filter((m) => !search || ((!q.unread || m.unread) && (!q.since || m.date >= q.since) && (!q.before || m.date < q.before))).sort((a, b) => b.date - a.date).slice(0, count);
   }
 
-  async read({ id }) {
+  async read({ id }, inspectHtml) {
     const m = await call(this.pass, `${ME}/messages/${id}?$select=body,hasAttachments,internetMessageHeaders`);
     const files = m.hasAttachments ? (await call(this.pass, `${ME}/messages/${id}/attachments?$select=name,isInline`)).value || [] : [];
+    if (m.body?.contentType === 'html') inspectHtml?.(m.body.content || '');
     const text = m.body?.contentType === 'html' ? mime.fromHtml(m.body.content || '') : m.body?.content || '';
     return { text: mime.tidy(text), files: files.filter((f) => !f.isInline).map((f) => f.name), references: (m.internetMessageHeaders || []).find((h) => /^references$/i.test(h.name))?.value || '' };
   }

@@ -14,12 +14,16 @@ const video = document.getElementById('video');
 
 // ------------------------------------------------------------------ eyes ---
 let stream = null;
+let generation = 0;
 const work = new OffscreenCanvas(1280, 720);
 const wctx = work.getContext('2d', { alpha: false });
 const tiny = new OffscreenCanvas(COLS, ROWS);
 const tctx = tiny.getContext('2d', { willReadFrequently: true, alpha: false });
 
 function closeScreen() {
+  generation++;
+  early = given = null;
+  frames++;
   stream?.getTracks().forEach((t) => t.stop());
   stream = null;
   video.srcObject = null;
@@ -28,10 +32,15 @@ function closeScreen() {
 
 async function openScreen({ sourceId, width, height }) {
   closeScreen();
+  const opening = generation;
   const s = await navigator.mediaDevices.getUserMedia({
     audio: false,
     video: { mandatory: { chromeMediaSource: 'desktop', chromeMediaSourceId: sourceId, maxWidth: Math.round(width), maxHeight: Math.round(height), maxFrameRate: 30 } },
   });
+  if (generation !== opening) {
+    s.getTracks().forEach((track) => track.stop());
+    throw new Error('screen stream was closed while opening');
+  }
   stream = s;
   s.getVideoTracks()[0].onended = () => {
     if (stream === s) closeScreen();

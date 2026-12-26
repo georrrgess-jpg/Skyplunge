@@ -286,6 +286,24 @@ test('it shows over neither a question nor somebody who speaks, and not for ever
   assert.equal(b.act, '', 'with nothing going on it ends by itself');
 });
 
+test('patient, about to start, and several jobs at once have different expressions without hiding an approval', async (t) => {
+  const s = stage();
+  t.after(s.done);
+  const { Bob } = await load('bob.js');
+  const b = new Bob(s.canvas(), { size: 84 });
+  const faces = new Set();
+  for (const [state, mood] of [['yielding', 'patient'], ['soon', 'poised'], ['acting', 'busy'], ['asking', 'asking'], ['off', 'asleep']]) {
+    b.setState(state, true);
+    s.run(1);
+    assert.equal(b.mood, mood);
+    faces.add(JSON.stringify(b.target()));
+  }
+  assert.equal(faces.size, 5);
+  b.setState('acting', false);
+  assert.equal(b.mood, 'acting');
+  b.stop();
+});
+
 test('with reduced motion he holds the thing still', async (t) => {
   const s = stage({ calm: true });
   t.after(s.done);
@@ -331,4 +349,94 @@ test('his small habits never come twice in a row', async () => {
     assert.ok(seen.size >= 6, `${mood}: ${[...seen]}`);
   }
   assert.ok(WHIMS.length > 10);
+});
+
+test('a held smile can sleep between pictures, then releases on time even if the pointer intervenes', async (t) => {
+  const s = stage();
+  t.after(s.done);
+  const [{ Bob }, { WHIMS }] = await Promise.all([load('bob.js'), load('bob-acts.js')]);
+  const b = new Bob(s.canvas(), { size: 84 });
+  const smile = WHIMS.find((w) => w.name === 'smile');
+  b.fancy = { ...smile, left: smile.time };
+  b.nextBlink = 8;
+  s.run(0.85);
+  assert.ok(b.now.arc > 0.99);
+  assert.equal(s.run(0.6), 0);
+  b.lookAt(0.8, -0.5);
+  s.run(0.55);
+  assert.equal(b.fancy, null);
+  s.run(0.7);
+  assert.ok(Math.abs(b.now.arc) < 0.01);
+  b.stop();
+});
+
+test('the wandering light keeps an idle pace and gives the pointer his attention immediately', async (t) => {
+  const s = stage();
+  t.after(s.done);
+  const [{ Bob }, { WHIMS }] = await Promise.all([load('bob.js'), load('bob-acts.js')]);
+  const b = new Bob(s.canvas(), { size: 84 });
+  const glow = WHIMS.find((w) => w.name === 'glow');
+  b.fancy = { ...glow, left: glow.time };
+  b.nextBlink = 8;
+  const callbacks = s.run(1);
+  assert.ok(callbacks > 20 && callbacks < 36, `${callbacks} animation requests in a second`);
+  assert.ok(b.turn > 0.9 && b.eye.x < -0.3);
+  b.lookAt(0.85, -0.1);
+  assert.equal(b.fancy, null);
+  s.run(0.65);
+  assert.ok(b.eye.x > 0.8);
+  assert.equal(s.run(0.5), 0);
+  b.stop();
+});
+
+test('a steady level settles, and sleep drops stale sound until he wakes', async (t) => {
+  const s = stage();
+  t.after(s.done);
+  const { Bob } = await load('bob.js');
+  const b = new Bob(s.canvas(), { size: 84 });
+  b.nextBlink = 8;
+  b.level = 0.22;
+  s.run(0.5);
+  assert.ok(b.smoothLevel > 0.2);
+  for (let i = 0; i < 60; i++) {
+    b.level = 0.22;
+    assert.equal(s.run(1 / 60), 0);
+  }
+  b.setState('off');
+  s.run(2);
+  assert.ok(b.now.moon > 0.99);
+  b.level = 0.9;
+  b.speaking = true;
+  assert.equal(s.run(60), 0);
+  assert.equal(b.level, 0);
+  b.setState('muted');
+  s.run(0.08);
+  assert.ok(b.now.moon > 0 && b.now.moon < 1, 'the moon fades as he opens his eyes');
+  s.run(1);
+  assert.ok(Math.abs(b.now.moon) < 0.01 && b.now.rest > 0.8);
+  b.stop();
+});
+
+test('reducing motion mid-celebration cancels the movement, even with voice and pointer events', async (t) => {
+  const s = stage();
+  t.after(s.done);
+  const { Bob } = await load('bob.js');
+  const b = new Bob(s.canvas(), { size: 84 });
+  b.setState('acting');
+  b.setDoing({ name: 'cheer' });
+  assert.ok(s.run(0.15) <= 10, 'the burst did not start another animation loop');
+  assert.ok(b.sparks.length);
+  b.calm = { matches: true };
+  s.run(0.1);
+  assert.equal(b.sparks.length, 0);
+  assert.equal(b.things.get('cheer').v, 0);
+  assert.equal(b.bounce, 0);
+  b.setState('hearing');
+  b.speaking = true;
+  s.run(0.1);
+  b.level = 0.8;
+  b.lookAt(-0.9, 0.8);
+  assert.equal(s.run(60), 0);
+  assert.equal(b.smoothLevel, 0);
+  b.stop();
 });

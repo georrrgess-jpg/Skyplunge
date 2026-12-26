@@ -28,6 +28,12 @@ export function keyList({ wake = '', pages = [] } = {}) {
       { keys: ['Ctrl+,'], text: 'Open the settings' },
       { keys: ['Ctrl+/'], text: 'Show these keys' },
     ]],
+    ['While a step guide is open', [
+      { keys:['Alt+↓','Alt+↑'], text:'Next or previous step' },
+      { keys:['Alt+J'], text:'Jump to the highlighted control' },
+      { keys:['Alt+R'], text:'Read this step aloud' },
+      { keys:['Alt+G'], text:'End the guide' },
+    ]],
     ['Pages', pages.map((text, i) => ({ keys: [`Ctrl+${i + 1}`], text }))],
   ].filter(([, list]) => list.length);
 }

@@ -186,6 +186,15 @@ module.exports = async ({ app, socket, agent, talk, wake, parts, input, eyes, se
     calls = 0;
     talk.submit('While I work, fill in the first order for Ada Lovelace in London, fill in the second order for Alan Turing in Wilmslow, rename the photos and write the shopping list into Notepad');
     await until(() => parts.crew.view().jobs.length === 4, 8000);
+    // Twelve photos are more than he changes without showing them first.
+    let shown = null;
+    const review = setInterval(async () => {
+      const { current } = (await home.ask('review', 'view')) || {};
+      if (!current || shown) return;
+      shown = { rows: current.items.length, untouched: fs.existsSync(path.join(dir, 'IMG_12.jpg')) };
+      await home.ask('review', 'decide', { id: current.id, selected: current.items.map((_, i) => i) });
+      home.open('crew'); // back to the page that is looked at below
+    }, 50);
     let most = 0;
     const count = setInterval(() => (most = Math.max(most, parts.crew.view().jobs.filter((j) => j.state === 'working').length)), 30);
     await sleep(1300);
@@ -195,6 +204,8 @@ module.exports = async ({ app, socket, agent, talk, wake, parts, input, eyes, se
     await photo('live');
     const all = await until(() => parts.crew.past.length >= 4 && !parts.crew.view().jobs.length, 60000), took = Date.now() - began;
     clearInterval(count);
+    clearInterval(review);
+    check('the photos are shown before they are renamed', shown?.rows === 12 && shown.untouched, JSON.stringify(shown));
     await sleep(2800); // whatever still wants to come to the front
     writing = false;
     await Promise.all([write, guard]);

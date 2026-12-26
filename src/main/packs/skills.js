@@ -3,6 +3,7 @@
 // Its lines run like any others, with the same checks. Also the two steps that
 // only a skill has: what the user does himself, and what has to be looked for.
 const { sleep, Aborted } = require('../input');
+const { checkpoint, guarded, stop } = require('../teach/checkpoint');
 
 const YOURS_MS = 180000; // so long he waits for the user's part
 const LOOK_MS = 350, REST_MS = 1600;
@@ -13,6 +14,7 @@ const pack = (module.exports = {
   when: /\b(?:skills?|taught|teach|the usual|(?:i|we) (?:have |once )?(?:showed|shown|taught))\b/i,
   section: `Skills the user taught you: \`skill NAME | value | value\` does one from start to end by itself, with values in the order given or as Label: value. Where the screen differs it stops and tells what is left. Skills are only made by the user: they say "watch this" and show you.`,
   ops: {
+    checkpoint,
     skill: {
       hands: true,
       parse(rest) {
@@ -25,15 +27,26 @@ const pack = (module.exports = {
         const { skills } = pack;
         const skill = skills?.find(cmd.name);
         if (!skill) throw new Error(`there is no skill called "${cmd.name}". There are: ${skills?.names() || 'none'}`);
-        const lines = skills.lines(skill, cmd.values);
-        for (const [i, line] of lines.entries()) {
-          if (await batch.attempt(line)) continue;
-          const left = lines.slice(i).join(' → ');
-          if (agent.refused) return; // after a no there is no other way
-          if (!batch.signal.aborted) batch.notes.push(`That was step ${i + 1} of ${lines.length} of the skill. Do it another way, then the rest: ${left.length > 700 ? `${left.slice(0, 699)}…` : left}`);
-          return;
+        const lines = skills.lines(skill, cmd.values), strict = guarded(lines);
+        try {
+          for (const [i, line] of lines.entries()) {
+            if (batch.signal.aborted || agent.halted) throw new Aborted();
+            batch.skillStep = i;
+            if (await batch.attempt(line)) continue;
+            if (batch.signal.aborted || agent.halted) throw new Aborted();
+            if (strict) {
+              stop(agent, batch, i, agent.refused ? 'You declined this step.' : 'I couldn’t finish this step safely.');
+              throw new Aborted();
+            }
+            const left = lines.slice(i).join(' → ');
+            if (agent.refused) return; // after a no there is no other way
+            batch.notes.push(`That was step ${i + 1} of ${lines.length} of the skill. Do it another way, then the rest: ${left.length > 700 ? `${left.slice(0, 699)}…` : left}`);
+            return;
+          }
+          if (!batch.signal.aborted && !batch.stopped && !agent.halted) skills.ran(skill);
+        } finally {
+          delete batch.skillStep;
         }
-        skills.ran(skill);
       },
     },
     yours: {

@@ -13,7 +13,8 @@ const HI = '(?:(?:ok(?:ay)?|hey|oh|so|and|now|alright|all right|great|cool|bob|p
 const POLITE = /^(?:(?:please|can you|could you|would you|will you|go ahead and|just|also|then|and|maybe|i(?:'d| would) like you to|i (?:want|need) you to|you can|quickly|you should)[, ]+)+/i;
 const DOING = "(?:(?:do(?:ing)?|work(?:ing)?|at|on|busy|finish(?:ing)?|wait(?:ing)?)(?: (?:with|on|for))?(?: (?:that|this|it|the (?:rest|other|first)(?: one)?))?)";
 const WHILE = `(?:while|as) (?:you(?:'re| are)? ${DOING}|(?:that|this|it)(?:'s| is)? (?:run(?:s|ning)|go(?:es|ing)(?: on)?|load(?:s|ing)|happen(?:s|ing)))`;
-const APART = `(?:${WHILE}|meanwhile|in the meantime|in the meanwhile|on the side|in the background|separately|at the same time|on another note|(?:one more|another|a different|a separate) (?:thing|job|task)|something else)`;
+const PARALLEL = `(?:${WHILE}|meanwhile|in the meantime|in the meanwhile|at the same time|in parallel|simultaneously|separately)`;
+const APART = `(?:${PARALLEL}|on the side|in the background|on another note|(?:one more|another|a different|a separate) (?:thing|job|task)|something else)`;
 const STRONG = [new RegExp(`^${HI}(?:also[, ]+)?${APART}[,:]? +${HI}(?:also[, ]+)?(.+)$`, 'i'), new RegExp(`^${HI}(.+?),? (?:in the background|in the meantime|meanwhile|on the side|separately|while you(?:'re| are)? (?:work(?:ing)?|busy|do(?:ing)? (?:that|this|it)))(?: please)?$`, 'i')];
 const WEAK = [/^(?:(?:ok(?:ay)?|oh|so|bob|please)[, ]+)*(?:(?:and|oh and|can you|could you)[, ]+)*(?:also|plus|by the way|btw|additionally|besides that)[, ]+(.+)$/i, /^(?:(?:ok(?:ay)?|oh|so|bob)[, ]+)*(.+?),? (?:too|as well|also|while you(?:'re| are) at it)$/i, /^(?:(?:can|could|would) you |please )also (.+)$/i, /^(?:oh |ok(?:ay)? |bob[, ]+)*and[, ]+(.+)$/i];
 
@@ -35,13 +36,18 @@ const COUNTED = /^(?:(?:and|then)[, ]+)?(?:(?:first|second|third|fourth|fifth|la
 const JOINT = /(\s*[;\n]\s*|(?<!\b(?:a\.?m|p\.?m|st|dr|mr|mrs|ms|no|vs|etc)|\b\p{Lu})[.!?]\s+(?=\p{Lu})|\s*,\s*(?:(?:and|also|then|plus|as well as)\s+)*|\s+(?:and|plus)\s+(?:(?:also|then)\s+)*|\s+then\s+(?:also\s+)?)/iu;
 const MAKES = /^(?:make|create|prepare|put together|give me|build|plan)(?: me)? (?:an?|the) (?:\w+ )?(?:plan|itinerary|summary|comparison|overview|table|list|recommendation|budget)\b/i;
 const begins = (p) => ORDER.test(p) || MAKES.test(p) || /^(?:tell|show|let) (?:me|\p{Lu})/iu.test(p) || /^(?:plan|suggest|recommend|collect|gather|investigate|figure out|summari[sz]e|proofread|rename|zip|tidy|sort)\b/i.test(p);
+const TOGETHER = new RegExp(`^(?:and )?${PARALLEL}(?:[, ]+|$)`, 'i');
 
 /** The things to do, each with whether it was said to come after the one before. "Milk, bread and pears" stay together. */
 function cut(text) {
   const out = [], pieces = straight(text).replace(LEAD, '').split(JOINT);
   for (let i = 0; i < pieces.length; i += 2) {
-    const joint = pieces[i - 1] || '', lead = /^(?:\s*while (?:you(?:'re| are)? at it|you(?:'re| are)? doing (?:that|this|it)))[, ]+/i;
-    let p = pieces[i].trim().replace(lead, '').replace(POLITE, '');
+    const joint = pieces[i - 1] || '';
+    let p = pieces[i].trim().replace(POLITE, '');
+    const rest = p.replace(TOGETHER, '').replace(POLITE, '');
+    // Only consume "meanwhile" or "while that loads" between actual requests, never
+    // as part of the title of a document or text that belongs in a draft.
+    if (rest !== p && begins(rest || pieces[i + 2]?.trim() || '')) p = rest;
     const next = /\bthen\b/i.test(joint) || /^(?:after that|next|then|finally)\b/i.test(p);
     p = p.replace(COUNTED, '').replace(POLITE, '').trim();
     if (!p || /^while you(?:'re| are) at it$/i.test(p)) continue;
@@ -106,6 +112,7 @@ function wishes(text, { known = () => false } = {}) {
     if (name && /^remind me\b/i.test(p)) p = p.replace(/\b(?:it|them|that one|those)\b(?=(?: (?:at|on|by|tomorrow|today|tonight|before|in)\b.*)?$)/i, name);
     const now = known(p);
     if (now) {
+      if (next && before) sure = false; // an immediate action can't be done ahead of its prerequisite
       parts.push({ n: parts.length + 1, kind: 'now', text: capital(p), after: [] });
       continue;
     }
@@ -121,7 +128,7 @@ function wishes(text, { known = () => false } = {}) {
       before.text += ` and ${p}`;
       continue;
     }
-    const after = again && !many ? [again] : (leans || MAKES.test(p)) && looked.length ? (many ? looked.map((x) => x.n) : [before.n]) : next && before && (kind === 'pc' || before.kind === 'pc') ? [before.n] : [];
+    const after = again && !many ? [again] : (leans || MAKES.test(p)) && looked.length ? (many ? looked.map((x) => x.n) : [before.n]) : next && before ? [before.n] : [];
     if (after.length && (!kind || kind === 'front')) kind = PAPER.test(p) ? 'pc' : SENDS.test(p) || /\bcalendar\b/i.test(p) ? 'hands' : MAKES.test(p) || /^compare|^summari|^tell|^write/i.test(p) ? 'think' : '';
     if (after.length && kind === 'pc' && /\b(?:calendar|inbox)\b/i.test(p)) kind = 'hands';
     if (!kind || kind === 'front' || (leans && !after.length) || (['web', 'think'].includes(kind) && BARE.test(p) && !after.length)) sure = false;

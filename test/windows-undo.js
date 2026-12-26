@@ -62,7 +62,17 @@ module.exports = async ({ app, socket, agent, talk, wake, parts, home, windows, 
     for (let i = 1; i <= 20; i++) fs.writeFileSync(at(`IMG_${i}.jpg`), `${i}`);
     const before = ls();
     let t = Date.now();
+    // More than ten changes are shown first, and nothing has happened until they are approved.
+    const asked = until(async () => (await home.ask('review', 'view')).current).then(async () => {
+      const { current } = await home.ask('review', 'view');
+      if (!current) return null;
+      const untouched = ls() === before;
+      await home.ask('review', 'decide', { id: current.id, selected: current.items.map((_, i) => i) });
+      return { rows: current.items.length, untouched };
+    });
     await say('Rename these photos', `disk rename ${dir}\\*.jpg => Beach {nn}`);
+    const shown = await asked;
+    check('twenty names are shown before any of them changes', shown?.rows === 20 && shown.untouched, JSON.stringify(shown));
     check('twenty renames in one line', ls().startsWith('Beach 01.jpg, Beach 02.jpg'), `${Date.now() - t} ms`);
     let said = await undo();
     check('...and one undo gives the old names back', ls() === before, said);
