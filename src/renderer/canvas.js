@@ -1,7 +1,8 @@
 import { calm } from './ease.js';
 import { applyTheme } from './themes.js';
 import { paintStrokes } from './canvas-strokes.js';
-import { SceneView, endOf, headOf, paperFor, scaleFor } from './canvas-scene.js';
+import { endOf, headOf, paperFor, scaleFor } from './canvas-scene.js';
+import { BoardView } from './canvas-lift.js';
 import { Motion } from './canvas-motion.js';
 import { Player } from './canvas-player.js';
 import { openShelf } from './canvas-shelf.js';
@@ -442,7 +443,7 @@ async function draw(spec) {
     size = paperFor(spec.scene, spec.growing, drawn?.id === spec.id ? size : null);
     paperOf(spec.scene.paper);
     if (drawn?.id !== spec.id || !drawn.view.svg.isConnected) {
-      drawn = { id: spec.id, view: new SceneView() };
+      drawn = { id: spec.id, view: new BoardView() };
       if (layers.children.length) cross(drawn.view.svg);
       else layers.append(drawn.view.svg);
     }

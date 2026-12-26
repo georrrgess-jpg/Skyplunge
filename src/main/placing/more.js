@@ -32,7 +32,10 @@ const RULES = [
   ['(?:make|get|scale|resize|enlarge|shrink|reduce|increase|decrease|set|turn) (.+?) (?:(up|down) )?(?:(to|by|at) )?(\\d{1,3}) ?(?:%|percent|per cent)(?: (bigger|larger|smaller|of (?:the |my )?(?:screen|monitor|display)(?:\'s width)?|of (?:its|the) (?:usual |normal |current )?(?:size|original)|(?:the )?size))?', (m, t) => {
     const p = Number(m[4]) / 100;
     if (!p || p > 4) return null;
+    // "Set my essay progress to 60 percent", "increase the volume by 10 percent": a number of something, and not how large it is.
+    if (!m[5] && (/^(?:set|turn|increase|decrease|reduce) /.test(t) ? !/\b(?:size|explanation|hologram|model|diagram|picture|drawing)\b/i.test(m[1]) : /\b(?:progress|volume|brightness|opacity|goal|bar)$/.test(m[1].toLowerCase()))) return null;
     if (/screen|monitor|display/.test(m[5] || '')) return { said: m[1], share: p };
+    m[1] = m[1].replace(/^(?:the )?size of /i, '');
     if (/smaller/.test(m[5] || '') || (m[3] === 'by' && (SMALLER.test(t) || m[2] === 'down'))) return p < 1 ? { said: m[1], k: 1 - p } : null;
     return { said: m[1], k: /bigger|larger/.test(m[5] || '') || m[3] === 'by' ? 1 + p : p };
   }],
