@@ -61,7 +61,7 @@ module.exports = (ctx) => {
   function which({ name, from, made }, { model = false } = {}) {
     // "All my widgets", "both timers", "the cards": more than one, which the cards' own words are for.
     if (/\b(?:all|both|every|each)\b/i.test(name) || (!from && /^(?:widgets|cards|things)$/i.test(bareName(name)))) return null;
-    const said = bareName(name), all = everything();
+    const plain = bareName(name), said = /3-?d thing$/.test(plain) ? plain : plain.replace(/(?<=\S) (?:thingy?|one)$/, ''), all = everything(); // "the weather thing"
     const nearest = (some) => {
       const spots = some.map((x) => ({ x, at: x.where?.() })), on = from.on && displayOf(from.on);
       const here = spots.filter((s) => s.at && (!on?.d || s.at.on === on.d.id)), rest = here.length ? here : spots.filter((s) => s.at);
@@ -97,6 +97,10 @@ module.exports = (ctx) => {
     const b = board(), g = holo(), t = tasks();
     if (g && (/\b(?:hologram|3-?d (?:model|thing|picture))$/.test(said) || /^model$/.test(said) || ((made || from) && /\bmodel$/.test(said)))) return { one: g };
     if (b && (/\b(?:explanation|explainer|walk-?through|lesson|diagram|drawing|board|sketch|illustration|infographic|mind ?map|flow ?chart)$/.test(said) || ((made || from || model || (/^(?:chart|graph|picture|image|timeline)$/.test(said) && parts().canvas.attention?.().fresh)) && /\b(?:chart|graph|picture|image|timeline|table)$/.test(said)))) return { one: b };
+    // "The heart", "the 3D heart", "the explanation about rain": by what it is of, while they are at it.
+    const about = said.replace(/\b(?:3-?d|hologram|model|explanation|explainer|diagram|picture|drawing|of|about|on|the|an?|how|why)\b/g, ' ').split(/\s+/).filter(Boolean);
+    const of = about.length ? [['holo', g], ['canvas', b]].filter(([n, x]) => x && (made || model || parts()[n].attention?.().near) && about.every((w) => x.title.toLowerCase().split(/[^\p{L}\p{N}]+/u).includes(w))).map(([, x]) => x) : [];
+    if (of.length) return { one: of[0] };
     if (t && /^(?:tasks?|to-?dos?|to-?do list|tasks? (?:list|panel|window)|reminders?|timers?)$/.test(said)) return { one: t };
     const feature = called(said.replace(/ (?:page|window|feature|tool|section|screen|panel)$/, ''), /\byour\b/i.test(name));
     if (feature?.page && own_ && (feature.sure || /\byour\b/i.test(name))) return { one: own_ };
@@ -186,7 +190,11 @@ module.exports = (ctx) => {
     const area = areaOf(x), box = x.box?.(), half = what && placeIn(what.replace(/^(?:the |my )/i, ''), names()), other = what && !half && which({ name: what, from: null, made: true }, { model: true })?.one;
     const from = half ? { box: lay.part(half, area), name: what } : other && other.key !== x.key ? { box: other.box?.(), name: other.name } : theirs(what);
     if (!box) return x.seat({ place: 'bottom right' }).then(() => okay('Moved out of the way.'));
-    if (!from?.box) return problem('I can’t tell what it covers.');
+    // Nothing is known to lie behind it: to the side, no wider than a third, is out of the way of most things.
+    if (!from?.box) {
+      about(x.key, null);
+      return await x.seat({ still: true, ...(x.fixed || x.kind ? {} : { share: Math.max(1 / 3, (x.least || 0) / area.width) }), place: 'bottom right' }), okay('Moved to the corner, out of the way.');
+    }
     const least = x.fixed || x.kind ? box.width : x.least, rest = everything().filter((o) => o.key !== x.key && o.key !== 'home' && o.where?.()?.on === x.where()?.on).map((o) => o.box?.()).filter(Boolean);
     const free = lay.clear(box, [from.box, ...rest], area, { least }) || lay.clear(box, [from.box], area, { least }); // where it covers none of his other things either, if there is such a place
     about(x.key, null);
@@ -387,6 +395,12 @@ module.exports = (ctx) => {
         const some = several(s.tidy);
         if (some.length < 2) return null;
         out.push([null, { ...s, all: some }]);
+        continue;
+      }
+      if (s.clear === '' && /^(?:everything|them|them all|both(?: of them)?|all of (?:them|it)|it all|your (?:stuff|things))$/i.test(s.name)) {
+        const some = several('').filter((x) => x.big);
+        if (!some.length) return null;
+        out.push(...some.map((x) => [x, { ...s, name: '' }]));
         continue;
       }
       if (s.swap === '') {

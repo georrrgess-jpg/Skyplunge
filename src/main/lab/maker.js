@@ -22,7 +22,7 @@ An item: {"id":"wheel","name":"Rear wheel","pic":"wheel" or "shape":"...","x":70
 Shapes: ball, box, bar and liquid (filled up to level), pipe (from here "to" another id, with things running through at speed), arrow (dx, dy in percent), gas (count dots that move at speed), wave (level is its height, count how many), spring.
 Colours for shapes: ${[...HUES].join(', ')}.
 Formulas know + - * / ^, comparisons, min max abs sqrt exp ln log sin cos tan round if(test, yes, no), pi, t for the time, the handles and the results before them. Sine and cosine take radians.
-Pictures: ${[...PICS].join(' ')}.
+Pictures: ${[...PICS].filter((n) => !/^(?:dab|light|stroke)/.test(n)).join(' ')}.
 Write in the language of the topic as it is given, in short plain sentences for a curious beginner. No dashes between clauses.`;
 
 /** @returns a script that ./check.js can use, or null when nothing came of it */

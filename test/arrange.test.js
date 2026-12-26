@@ -244,3 +244,26 @@ test('“move it” is about his things only while they are looking at one', asy
   assert.match((await say('I can’t see behind this thing, move it')).said, /Out of the way/);
   for (const s of ['get it', 'move the file to the desktop', 'move on', 'can you move the meeting to three']) assert.notEqual((await say(s)).who, 'placing', s);
 });
+
+test('said as people say it: a tiny bit, shrink that down, both at once, no go back', () => {
+  const { understand } = require('../src/main/placing/phrases'), more = require('../src/main/placing/more');
+  assert.equal(understand('shrink that down')?.size, -1);
+  assert.equal(understand('shrink that down')?.name, '');
+  assert.equal(understand('shrink the sidebar down')?.name, 'the sidebar');
+  assert.ok(more.steps('no go back to how it was before', { just: true })?.[0].back);
+  assert.equal(more.steps('can I see both of them at the same time')?.[0].tidy, 'them');
+  assert.ok(more.steps('nudge that a tiny bit to the right'));
+  assert.equal(more.steps('can I see the match tonight'), null);
+});
+
+test('a complaint is a wish, unless what to do about it follows; apostrophes may be missing', () => {
+  const { steps } = require('../src/main/placing/more');
+  const one = (s) => { const got = steps(s); return got && got.map((x) => [x.name, x.size ?? (x.clear !== undefined ? `clear ${x.clear}` : x.to?.v || x.to?.by?.join())].join(':')).join(' '); };
+  assert.equal(one('its way too small I cant read it'), ':1');
+  assert.equal(one('that’s way too big, make it smaller'), ':-1', 'said once, done once');
+  assert.equal(one('the hologram is huge, shrink it'), 'the hologram:-1');
+  assert.equal(one('put it up top'), ':top');
+  assert.equal(one('can you get this out of the middle'), ':clear the middle');
+  assert.equal(one('bring the heart closer to the left edge'), 'the heart:-1,0');
+  for (const s of ['its too late to call', 'the soup is too hot', 'it is too far to walk', 'get me out of the city', 'bring me closer to God']) assert.equal(one(s), null, s);
+});

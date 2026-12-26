@@ -111,6 +111,7 @@ const CHANGE = /(?:,| )\s*(?:but|only|except|just)(?: (?:this time|now|please|do
 const FORGET = re("(?:forget|drop|delete|remove|clear|take) (?:about )?(?:the |that |your )?(?:unfinished |earlier |old |half finished )?(?:job|task|work|thing) (?:about |with |for |on |of |called )?(.+?)(?: (?:from|off|out of) (?:your |the )?(?:history|list|memory))?");
 
 const ON_NEVER = re(`(?:so )?(?:you|we)(?: still)? (?:never|didn't|did not|haven't|have not)(?: actually| ever| even)? (?:finish(?:ed)?|complete[d]?|done?|do|get to|got to|get around to|got around to|sent|send|made|make) ${REF}`);
+const HAVE = re(`(?:but |so )?(?:you|we)(?:'ve| have)? (?:already )?(?:did|done|finished|made|wrote|written|sent|completed) ${REF}(?: already| before)?`);
 // "Forget about the flights, I don't need them any more": it stays in the history, and is not brought up again.
 const DROP = [
   re(`(?:just )?(?:forget|never ?mind|drop|skip|leave|cancel|scrap|stop)(?: about| with)? ${REF}[,.;]? (?:(?:because|cause|cuz|since|as) )?(?:i|we) (?:don't|do not|won't|no longer) (?:need|want)(?: (?:it|that|them|'?em|those|this))?(?: (?:anymore|any more|now|any longer))*`),
@@ -159,7 +160,8 @@ function asked(text, now = Date.now()) {
     if (/^(?:this|these|here)\b/i.test(rest)) return null; // that is in front of them
     return { how, ref: rest, when, last, ...more };
   };
-  if (never) return give('about', never[1], { ask: 'done' });
+  const had = tag && HAVE.exec(t.slice(0, tag.index));
+  if (never || had) return give('about', (never || had)[1], { ask: 'done' });
   for (const [ask, one, loose] of ABOUT) {
     const m = one.exec(t);
     if (!m) continue;
