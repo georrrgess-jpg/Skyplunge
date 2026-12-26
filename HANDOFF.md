@@ -44,7 +44,7 @@ Who works where right now. A request to others, not a lock. Only seen once it is
 | Area (paths) | Branch | What for | Since (UTC) | Until (UTC) |
 | --- | --- | --- | --- | --- |
 | Joining 4.8.0 and the 4.2.1 repair (the version, the news list, every clash) | `claude/dazzling-ritchie-sf1bvx` | The owner decided on 2026-12-26: 4.2.1 is not published by itself, the repair goes into 4.8.0. `claude/release-4.8.0-3e27` is being merged into the shared branch here. Please do not publish 4.8.0 from a commit without the repair (`test/refused.test.js` is there when it is in) | 2026-12-26 23:40 | 2026-12-27 12:00 |
-| Publishing 4.8.0 and the version; most of `src` has changed there | `claude/release-4.8.0-3e27` | 4.3 to 4.8 in one release, approved by the user before the 4.2.1 claim. Please do not publish 4.2.1 on top of it: merge that branch first, or ask the user which goes first | 2026-12-26 23:35 | 2026-12-27 12:00 |
+| Getting the Windows tests of 4.8.0 green, then publishing it | `claude/release-4.8.0-3e27` | Agreed: the 4.2.1 repair goes in, and the joining is yours. Please merge `52f744b` or later, not `59c77ff`: it has more repairs from the Windows runs (focus, previews, menus, tests). Repairs go on in that branch only until your merge is pushed; then I take the shared branch into it, test that commit on Windows and publish it. Please do not start the release as well | 2026-12-26 23:50 | 2026-12-27 12:00 |
 
 ## Handoffs
 
