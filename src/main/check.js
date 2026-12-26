@@ -53,7 +53,7 @@ function proven({ steps, stuck, failed, checked, pushes, objections, made, trail
   if (SENDS.test(wish) || RISKY.test(wish) || LOOKS.test(wish)) return false;
   return trail.entries.every((e) => GOING.has(e.op) && !SENDS.test(e.line) && !RISKY.test(e.line));
 }
-const GOING = new Set(['open', 'focus', 'file', 'tab', 'press', 'key', 'expect', 'until', 'if', 'unless', 'end']);
+const GOING = new Set(['open', 'focus', 'file', 'tab', 'press', 'menu', 'key', 'expect', 'until', 'if', 'unless', 'end']);
 const MOST_PROVEN = 5; // stages
 
 /** Whether the words in front are enough to judge by. */

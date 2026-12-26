@@ -193,6 +193,8 @@ async function locate(bob, names, signal, { exact = false, types = null, patienc
   const grey = list?.grey?.length && pick(list.grey, names, { exact: true, types });
   if (grey) throw missing(`"${short((grey.item || grey.many[0]).name, 60)}" is there but greyed out, so a click does nothing: something has to be filled in, ticked or chosen first, or it is still busy`, { waited: true });
   if (tied) throw missing(tied, { waited: true });
+  const way = types ? null : bob.knownWay?.(names);
+  if (way) throw missing(`nothing called ${quoted(names)} is in view, but it was in a menu here before: \`menu ${way.join(' > ')}\``, { waited: true });
   const close = list ? nearby(types ? list.items.filter((r) => types.has(r.type)) : list.items, names) : [];
   if (close.length) uia.numbered = list;
   throw missing(`nothing called ${quoted(names)} was found by name${close.length ? `; there is ${numbered(close)}. Press one of those by its number, or click it by its position instead` : '; click it by its position instead'}`);
@@ -201,9 +203,12 @@ async function locate(bob, names, signal, { exact = false, types = null, patienc
 /** Whether a menu that he pressed a moment ago is still to come, and all of these were there before it. */
 const comingUp = ({ pressed }, some) => !!pressed?.opens && Date.now() - pressed.at < OPENS_MS && some.every((it) => !it.front && pressed.was?.some((r) => r.name === it.name && r.type === it.type && Math.hypot(r.x - it.x, r.y - it.y) <= 8));
 
+/** A list that was cut from a larger one, or one made by hand, has its numbers in order. */
+const numberIn = (list, id) => (list.byId ? list.byId(id) : list.items[id - 1]);
+
 /** The thing that has this number in the last list, once it is certain that it is still the same thing. */
 async function byNumber(bob, id, signal, { again = false } = {}) {
-  const { uia, input } = bob, old = uia.numbered, was = old?.items[id - 1];
+  const { uia, input } = bob, old = uia.numbered, was = old && numberIn(old, id);
   if (!was) throw new Error(old ? `the last list has no #${id}` : 'nothing on the screen has a number yet; use list first, or press it by name');
   const gone = (why) => missing(`#${id}${was.name ? ` (${short(was.name, 40)})` : ''} ${why}`, { waited: true });
   const hwnd = workIn(bob);
@@ -243,7 +248,7 @@ function isNumber(bob, { id, bare }) {
   if (!list || String(list.hwnd) !== String(workIn(bob))) return false;
   const said = list.items.filter((r) => plain(r.name).split(' ').includes(String(id)));
   if (said.some((r) => plain(r.name) === String(id))) return false;
-  const other = said.find((r) => r.id !== id), own = list.items[id - 1];
+  const other = said.find((r) => r.id !== id), own = numberIn(list, id);
   if (other) throw new Error(`"${id}" may be ${numbered(own ? [own, other] : [other])}; press the right one with # in front of its number`);
   return true;
 }

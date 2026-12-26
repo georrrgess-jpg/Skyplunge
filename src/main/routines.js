@@ -33,7 +33,7 @@ const OBJECTS = /^(?:no|nope|nah|wrong|not (?:that|this|the)|(?:that|this|it)(?:
 
 const SILENT = new Set(['say', 'note', 'plan', 'step', 'look', 'style', 'clear', 'confirm', 'done', 'ask', 'ignore', 'wait', 'later', 'aside']);
 // Commands that mean the same tomorrow, wherever things are on the screen then.
-const LASTING = new Set(['open', 'tab', 'focus', 'key', 'press', 'type', 'expect', 'until', 'if', 'unless', 'each', 'repeat', 'end', 'file', 'cell']);
+const LASTING = new Set(['open', 'tab', 'focus', 'key', 'press', 'menu', 'type', 'expect', 'until', 'if', 'unless', 'each', 'repeat', 'end', 'file', 'cell']);
 const CHECKS = new Set(['expect', 'until', 'if', 'unless', 'end']);
 const CHECK = /^(?:expect|until|if|unless)\b/;
 const GOES = /^(?:open|file|focus)\s/; // begins by going somewhere, so it does not matter where one is
@@ -251,6 +251,8 @@ function keepable({ op, line, sure }, said, asked) {
       return SPELLED.test(rest) ? without : { line, sure };
     case 'press':
       return as(fine(rest));
+    case 'menu':
+      return as(rest.replace(/^on\s+/i, '').replace(/\s*[=:]\s*(?:on|off)$/i, '').split(/\s*>\s*/).every((n) => fine(n)));
     case 'tab':
     case 'focus':
       return as(fine(rest.replace(/^close\s+/i, ''), [PROGRAMS]));
@@ -340,7 +342,7 @@ class Routines {
     if (trail.mixed || trail.acts < (going ? 1 : 2) || trail.entries.length > LONGEST || text.length > 240) return null;
     if (gist(key).size < 2 || SECRET.test(whole) || TOKEN.test(whole) || pointsBack(text)) return null;
     // The way into something is never kept: the request itself may hold the password, however it was typed.
-    if (WAY_IN.test(whole) || trail.entries.some((e) => e.op === 'press' && WAY_IN.test(e.line))) return null;
+    if (WAY_IN.test(whole) || trail.entries.some((e) => ['press', 'menu'].includes(e.op) && WAY_IN.test(e.line))) return null;
     if (trail.entries.some((e) => TYPING.has(e.op) && isCode(e.line, whole))) return null;
     const kept = unspell(trail.entries).map((e) => keepable(e, said, trail.asked));
     if (kept.includes(null)) return null;
@@ -348,7 +350,7 @@ class Routines {
     if (lines.filter((l) => !/…$/.test(l)).length < (going ? 1 : 2)) return null; // nothing left that would help
     // It has to show whether it worked: by a title that comes up, or by ending on a button that had to be there.
     const end = endWords(title, { from, said });
-    const shows = !!end || deedsDone.at(-1).op === 'press';
+    const shows = !!end || ['press', 'menu'].includes(deedsDone.at(-1).op);
     // Where nothing of the request comes up on the way, it may have been about something said before, in whatever language.
     const met = wordsOf([...lines.map((l) => l.replace(/^\S+/, '')), end, place].join(' '));
     const itself = saysWhat(text) && [...gist(key)].some((w) => !POINTING.has(w) && met.includes(w));

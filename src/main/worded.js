@@ -13,8 +13,8 @@ const NAMES = 7, LETTERS = 160; // with fewer things to press or words to read, 
 const MOST_NAMES = 260, MOST_LETTERS = 900; // tokens and letters
 
 /** Commands that need no eyes. One that points, draws or looks shows that he goes by the picture. */
-const BY_NAME = /^\s*(?:open|press(?! #)|focus|tab|key|type|set|expect|until|if|unless|else|say|step|plan|note|wait|file|end)\b/i;
-const byName = (lines) => lines.length > 0 && lines.every((l) => !l.trim() || BY_NAME.test(l)) && lines.some((l) => /\bpress|\bset\b|\bexpect|\buntil/i.test(l));
+const BY_NAME = /^\s*(?:open|menu|press(?! #)|focus|tab|key|type|set|expect|until|if|unless|else|say|step|plan|note|wait|file|end)\b/i;
+const byName = (lines) => lines.length > 0 && lines.every((l) => !l.trim() || BY_NAME.test(l)) && lines.some((l) => /\bpress|\bmenu|\bset\b|\bexpect|\buntil/i.test(l));
 
 const soon = (promise) => {
   let timer;

@@ -95,7 +95,7 @@ const leavesNoTrace = (cmd) => ['type', 'read', 'cell'].includes(cmd.op) || (cmd
 // What a click or a key does that nobody could miss. Copying, sounds and the like may leave the screen as it is.
 const SILENT = /\b(?:copy|copied|mute|unmute|volume|refresh|reload|sync|play|pause|next|previous|skip|like|download|empty|blank|background|outside|canvas|desktop)\b/i;
 const SHOWS = /^(?:enter|space|delete|backspace|(?:ctrl\+)(?:enter|v|n|p|t|w|z|y)|f2)$/;
-const shows = (cmd) => (cmd.op === 'key' ? cmd.combos.every((c) => SHOWS.test(c.join('+'))) : ['click', 'double', 'press'].includes(cmd.op) && !SILENT.test(cmd.label || cmd.names?.join(' ') || ''));
+const shows = (cmd) => (cmd.op === 'key' ? cmd.combos.every((c) => SHOWS.test(c.join('+'))) : ['click', 'double', 'press', 'menu'].includes(cmd.op) && !SILENT.test(cmd.label || cmd.names?.join(' ') || ''));
 // The same for a page that is on its way: there "Next" is no song.
 const brings = (cmd) => shows(cmd) || (['click', 'double', 'press'].includes(cmd.op) && /^(?:next|previous|refresh|reload)\b/i.test(cmd.label || cmd.names?.[0] || ''));
 const WRITING = new Set(['word', 'excel', 'powerpoint', 'lowriter', 'localc', 'gdocs', 'gsheets', 'gslides', 'notepad', 'vscode', 'visualstudio', 'jetbrains', 'notion']); // here saving and a new line show next to nothing
@@ -662,9 +662,14 @@ class Agent extends EventEmitter {
     return this.screen.look ? this.screen.look(how) : (await this.screen.grab()).look;
   }
 
+  /** The way through the menus of the program in front to something of this name, if it went well before. */
+  knownWay(names) {
+    return this.lessons.wayTo(placeOf(this.front?.()), names);
+  }
+
   /** Keeps in mind what did not work in a program, and what did after that. See lessons.js. */
   learnFrom(app, line, worked) {
-    if (!app || !/^\s*(?:press|key)\s/i.test(line)) return;
+    if (!app || !/^\s*(?:press|key|menu)\s/i.test(line)) return;
     const same = (l) => l.trim().toLowerCase() === line.trim().toLowerCase();
     if (!worked) return void this.trips.push({ app, not: line, but: '' });
     this.lessons.works(app, line);
@@ -920,7 +925,7 @@ class Agent extends EventEmitter {
     const items = seen && String(seen.hwnd) === String(front?.id) ? seen.items : [];
     const lines = [
       ...advice({ front: here, texts: asked || wish, wish, trouble, items, has: this.guided }),
-      ...(here ? this.lessons.about(placeOf(front)).filter((l) => !this.guided.has(l.key)) : []),
+      ...(here ? this.lessons.about(placeOf(front), wish).filter((l) => !this.guided.has(l.key)) : []),
       ...notesFor({ text: asked || wish, app: appOf(here), title: front ? pageTitle(front.title) : '', stuck: this.stuck >= 2 && !this.wordy, interrupted: this.interrupted }, this.guided).map((n) => ({ key: n.key, text: `[${n.text}]` })),
     ];
     // What is written in their name should sound like them.
@@ -1456,7 +1461,7 @@ class Agent extends EventEmitter {
         this.tried++;
       }
     }
-    if (['press', 'set'].includes(cmd.op) && isNumber(this, cmd)) cmd.label = this.uia.numbered?.items[cmd.id - 1]?.name;
+    if (['press', 'set'].includes(cmd.op) && isNumber(this, cmd)) cmd.label = this.uia.numbered?.items.find((r) => r.id === cmd.id)?.name;
     const label = describe(cmd);
     this.emit('op', cmd);
     if (label) this.emit('state', cmd.op === 'watch' ? 'watching' : 'acting', batch.going ? `${label} (${batch.going.progress()})` : label);

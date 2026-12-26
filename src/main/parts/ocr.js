@@ -14,6 +14,7 @@ module.exports = (ctx) => {
   const { app, talk, agent, input, uia, files, clipboard, eyes, screen, onQuit } = ctx, { powerMonitor } = require('electron');
   const reader = ctx.ocr?.reader || new Recogniser();
   const { library } = ctx.parts.library || {};
+  agent.reader = reader; // for programs that don't say what is in them, see menus/written.js
 
   const background = library && new Background({
     library, reader, ...ctx.ocr?.background,
