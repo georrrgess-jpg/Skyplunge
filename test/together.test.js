@@ -84,7 +84,7 @@ const TABLE = [
   ['How much have I spent today?', 'books', 'books'], ['How much are you costing me?', 'books', 'books'],
   // What can be done here. While a job has the mouse, only what needs none of it.
   ['Pause the music.', 'here', 'here'], ['Mute the sound.', 'here', 'here'], ['Turn the volume up.', 'here', 'here'], ['What time is it?', 'here', 'here'], ['What day is it?', 'here', 'here'],
-  ['Scroll down.', 'here', 'agent'], ['Open Spotify.', 'here', 'in line'], ['Switch to Word.', 'here', 'agent'], ['Undo that.', 'here', 'agent'], ['Take a screenshot.', 'here', 'weighed'], ['Go back.', 'here', 'agent'],
+  ['Scroll down.', 'here', 'agent'], ['Open Spotify.', 'here', 'between'], ['Switch to Word.', 'here', 'agent'], ['Undo that.', 'here', 'agent'], ['Take a screenshot.', 'here', 'weighed'], ['Go back.', 'here', 'agent'],
   // Pictures of things he draws himself; diagrams and what is on their screen are for the model.
   ['Draw a fox in the snow.', 'art', 'weighed'], ['Paint a sunset over the sea.', 'art', 'weighed'], ['Draw a flowchart of making tea.', 'agent', 'weighed'], ['Draw a circle around the save button.', 'agent', 'weighed'],
   ['Make a chart of these sales.', 'agent', 'agent'], ['Remind me to draw a fox.', 'tasks', 'tasks'], ['After that, draw a fox in the snow.', 'art', 'in line'],

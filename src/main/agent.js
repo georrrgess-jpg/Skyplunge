@@ -661,12 +661,13 @@ class Agent extends EventEmitter {
     return this.trail.entries.length + this.made.length;
   }
 
-  /** They have him wait before the next step, or go on. */
+  /** They have him wait before the next step, or go on. `quiet`: only for a moment, after which all is as it was. */
   holdStill(on, quiet = false) {
+    if (on && !quiet && this.resting?.brief) this.resting.brief = false, this.emit('state', 'yielding', 'Paused'); // they mean it
     if (!on === !this.resting || (on && !this.running)) return;
     const { resting } = this;
-    this.resting = on ? { at: Date.now() } : null;
-    if (on) this.emit('state', 'yielding', 'Paused');
+    this.resting = on ? { at: Date.now(), brief: quiet } : null;
+    if (on) quiet || this.emit('state', 'yielding', 'Paused');
     else {
       resting.goOn?.();
       if (!quiet) this.emit('state', 'thinking');
@@ -1640,10 +1641,12 @@ class Agent extends EventEmitter {
 
     const extra = OPS.get(cmd.op);
     if (this.resting) {
-      const paused = await this.rests(signal);
+      const { brief } = this.resting, front = String(this.input.foreground() || ''), paused = await this.rests(signal);
       if (signal.aborted) throw new Aborted();
-      batch.wantsAll = true;
-      throw Object.assign(new Error(`they had you wait for ${Math.max(1, Math.round(paused / 1000))} s, and the screen may have changed. Not run yet; go on from what you see now`), { pushedBack: true });
+      if (!brief || String(this.input.foreground() || '') !== front) {
+        batch.wantsAll = true;
+        throw Object.assign(new Error(`they had you wait for ${Math.max(1, Math.round(paused / 1000))} s, and the screen may have changed. Not run yet; go on from what you see now`), { pushedBack: true });
+      }
     }
     if (!['click', 'press'].includes(cmd.op)) await this.slip?.settled(batch); // those two see to it themselves, while the pointer is on its way
     if (['open', 'browse', 'aside'].includes(cmd.op) || (['type', 'set', 'paste', 'write'].includes(cmd.op) && /^\s*\S+\s*$/.test(cmd.text || ''))) await this.carries(cmd, signal);

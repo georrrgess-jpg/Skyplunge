@@ -62,13 +62,15 @@ async function one([text, want, reply], t) {
     const was = talk.jobs[way].bind(talk.jobs);
     talk.jobs[way] = (...a) => (other++, was(...a));
   }
+  const opens = talk.during?.opens?.bind(talk.during);
+  if (opens) talk.during.opens = (...a) => (other++, opens(...a)); // a program, between two steps
   if (reply) b.chats.push(reply);
   b.say(text);
   await sleep(150);
   const heard = () => want !== 'beside' || b.captions.length > before; // an answer may take its time on a PC that is busy
   for (let i = 0; i < 400 && (talk.busy > 0 || talk.during?.going.size || !heard()); i++) await sleep(5);
   const kept = String(agent.goal ? agent.goal.text : agent.request).startsWith('Write a letter'), lines = b.captions.slice(before);
-  const got = agent.halted ? 'stop' : agent.resting ? 'pause' : sent.length ? (kept ? 'job' : 'new') : other ? 'other' : lines.length ? 'beside' : 'nothing';
+  const got = agent.halted ? 'stop' : agent.resting && !agent.resting.brief ? 'pause' : sent.length ? (kept ? 'job' : 'new') : other ? 'other' : lines.length ? 'beside' : 'nothing';
   const did = { text, want, got, kept, whole: !ctl.signal.aborted, asked: b.asides.length - asides, lines };
   talk.stopEverything();
   return did;

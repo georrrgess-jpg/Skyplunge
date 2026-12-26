@@ -300,10 +300,32 @@ test('another job waits its turn, and is done after this one', async (t) => {
   r.script.push({ text: 'click 1 1 a\n' }, { text: 'click 2 2 b\n', ms: 120 }, { text: 'done The form is filled in.\n' });
   r.talk.submit('fill in the boxes');
   await until(() => r.log.includes('click 1'));
-  r.say('Can you also open Spotify?');
+  r.say('After that, open Spotify.');
   await until(() => r.log.includes('launch spotify') || r.log.includes('launch Spotify'));
   assert.ok(r.captions.includes('The form is filled in.'));
   assert.ok(r.log.indexOf('click 2') < r.log.findIndex((l) => /^launch/.test(l)));
+});
+
+test('a program is opened at once, between two steps, and nothing of the job goes into its window', async (t) => {
+  const r = rig(t), { input } = r, gets = [];
+  let front = 7;
+  input.foreground = () => front;
+  input.focusWindow = (id) => ((front = Number(id)), true);
+  const { click } = input, { launch } = r.agent.apps;
+  input.click = (...a) => (gets.push(front), click.apply(input, a));
+  r.agent.apps.launch = async (a) => (await launch(a), setTimeout(() => (front = 9), 40));
+  await r.talk.start();
+  r.script.push({ text: 'click 1 1 a\n' }, { text: 'click 2 2 b\nclick 3 3 c\nclick 4 4 d\n', ms: 60 }, { text: 'done The form is filled in.\n' });
+  r.talk.submit('fill in the boxes');
+  await until(() => r.log.includes('click 1'));
+  r.say('Can you also open Spotify?');
+  await r.idle();
+  await until(() => r.captions.some((c) => /^spotify is open/i.test(c)));
+  assert.equal(r.log.filter((l) => /^launch/.test(l)).length, 1);
+  assert.deepEqual(gets, [7, 7, 7, 7], 'the form was in front for each click');
+  assert.ok(r.log.findIndex((l) => /^launch/.test(l)) < r.log.indexOf('click 4'), 'it did not wait for the end');
+  assert.equal(r.requests.length, 3, 'and the job was not asked again for it');
+  assert.ok(!r.requests.some((q) => /Spotify/i.test(words(q))));
 });
 
 test('in a live conversation the voice leaves alone what is about the job, and keeps the rest', async (t) => {

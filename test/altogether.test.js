@@ -218,3 +218,25 @@ test('from an explanation over to the picture one can try things in, and back to
   await until(() => b.board.current()?.title === 'How the heart works');
   assert.equal(b.parts.explain.now().i, at, 'where they left it');
 });
+
+test('“the same for May” after March: gone once, the known way, without the model, and nobody else takes it up as well', { timeout: 60000 }, async (t) => {
+  const months = Object.fromEntries(['March', 'April', 'May'].map((m) => [m, `file${m}`])), exe = 'accounts';
+  const files = Object.fromEntries(Object.keys(months).map((m) => [`file${m}`, { title: `${m} statement`, exe, buttons: { Back: 'form' } }]));
+  const b = await bob(t, { screens: { form: { title: 'Accounts', exe, buttons: { Statements: 'list' } }, list: { title: 'Statements', exe, buttons: months }, ...files } });
+  const went = () => b.pc.went.filter((x) => /^file/.test(x));
+  for (let i = 0; i < 2; i++) {
+    b.pc.put('form');
+    b.script.push({ text: 'focus Accounts\npress Statements\nexpect Statements\npress March\nexpect March statement\ndone It is open.\n', ms: 5 });
+    await b.talk.submit('open the March statement of my account');
+    await until(() => !b.agent.running && went().length === i + 1, 'March is there');
+    await sleep(50);
+  }
+  b.pc.put('form');
+  const asked = b.requests.length;
+  await b.talk.submit('the same for May');
+  await until(() => !b.agent.running && went().length === 3, 'May is there');
+  await sleep(400);
+  assert.deepEqual(went(), ['fileMarch', 'fileMarch', 'fileMay'], 'once');
+  assert.equal(b.requests.length, asked);
+  assert.equal(b.captions.length, 3, b.captions.join(' | '));
+});

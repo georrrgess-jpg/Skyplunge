@@ -112,6 +112,7 @@ function takers({ talk, agent, skill, board, studio, widgets, music }) {
   const { jobs } = talk;
   tap(jobs, 'enqueue', 'in line');
   tap(jobs, 'aside', 'alongside');
+  tap(talk.during, 'opens', 'between'); // a program, between two steps of the job
   tap(jobs, 'question', 'alongside');
   tap(jobs, 'status', 'jobs');
   tap(talk.during, 'ask', 'weighed'); // a small request finds out what it is

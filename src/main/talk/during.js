@@ -5,6 +5,9 @@
 // stands and gives the answer in the same breath. Whatever goes wrong here, the job itself hears of it, as nothing that
 // they say may be lost.
 const { amid, straight } = require('./amid');
+const { plan } = require('../local');
+const { keyFor } = require('../browsers');
+const { sleep } = require('../input');
 const { sort } = require('../jobs');
 const { wordOf } = require('../openai');
 const { tame } = require('../outside');
@@ -14,6 +17,8 @@ const { short, lower, aloud } = require('../tasks/words');
 const PATIENCE_MS = 6000; // for an answer; the job goes on meanwhile
 const HOLD_MS = 1800; // and so long nothing final is done, as they may just have changed their mind
 const REMIND_MS = 90e3; // a break that they have forgotten
+const GAP_MS = 4000; // so long he looks for a moment between two steps
+const COMES_MS = 8000; // and so long a program may take to come up
 const ONCE_MS = 700; // so long after an answer he comes back to his own question
 
 const BRIEF = `You are Bob, an assistant who is in the middle of a job on the user's PC. While you worked, they said something. You get how the job stands and what they said. Say what it is with one of these words first:
@@ -35,7 +40,7 @@ const ago = (ms) => (ms < 50e3 ? `${Math.max(5, Math.round(ms / 5000) * 5)} seco
 class During {
   constructor(talk) {
     Object.assign(this, { talk, agent: talk.agent });
-    this.times = { patience: PATIENCE_MS, hold: HOLD_MS, remind: REMIND_MS, once: ONCE_MS };
+    this.times = { patience: PATIENCE_MS, hold: HOLD_MS, remind: REMIND_MS, once: ONCE_MS, gap: GAP_MS, comes: COMES_MS };
     this.going = new Set(); // questions that are being answered
     talk.use({ order: 19.5, match: (text, { running, practice } = {}) => (running && !practice ? this.here(text) : null) });
     this.agent.on('finished', () => this.over());
@@ -180,6 +185,42 @@ class During {
 
   /** A job of its own, or several in one breath: the crew finds out what is in it, and what can run beside this one. */
   another(task, text, turn) {
+    const { env } = this.talk, { steps = [], complete } = env ? plan(task || text, env) : {}, app = complete && steps.length === 1 && steps[0].kind === 'open' && steps[0].app;
+    if (!app || keyFor(app.name) || this.agent.approval || this.agent.resting || this.agent.settings.get('approval') === 'always') return this.line(task, text, turn);
+    return this.opens(app, text).then((fine) => fine || this.line(task, text, turn));
+  }
+
+  /**
+   * "Open Spotify" costs the job nothing but a moment between two of its steps. The new program comes to the front, and
+   * would get what is typed for the job, so he holds still until his own window is in front again.
+   * @returns whether it was done; if not, it waits in line
+   */
+  async opens(app, text) {
+    const { talk, agent } = this, { input } = agent;
+    agent.holdStill(true, true);
+    const { resting } = agent;
+    const until = async (is, ms) => { for (const end = Date.now() + ms; Date.now() < end; await sleep(15)) if (is()) return true; return is(); };
+    let done = false, came = false;
+    try {
+      if (!(await until(() => agent.resting !== resting || !agent.running || resting.goOn || !agent.busyWith(), this.times.gap)) || agent.resting !== resting || !agent.running) return false;
+      const front = String(input.foreground() || '');
+      await agent.apps.launch(app);
+      done = true;
+      came = await until(() => String(input.foreground() || '') !== front, this.times.comes);
+      if (came) {
+        for (let i = 0; i < 20 && String(input.foreground() || '') !== front; i++) input.focusWindow?.(front), await sleep(60);
+      }
+    } catch (e) {
+      console.error('Not beside the job:', e.message);
+      return done;
+    } finally {
+      if (agent.resting === resting && resting.brief) agent.holdStill(false, true);
+    }
+    talk.say(text, { answer: came ? `${app.name} is open.` : `I’ve started ${app.name}. It is still coming up.`, other: true }, { aside: true });
+    return true;
+  }
+
+  line(task, text, turn) {
     const { talk, agent } = this, heard = talk.jobs.hear(task || text, { turn, sure: true });
     return Promise.resolve(heard).then((fine) => fine || !!agent.send(text, { how: 'maybe' }) || true);
   }

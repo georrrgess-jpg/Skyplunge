@@ -92,6 +92,21 @@ test('the melody: a voice that sinks, one that is held, and next to nothing', as
   assert.equal(sung(() => 150, 0.1), null);
 });
 
+/** Tenths of a second count in what follows. On a PC so busy that the clock itself came late it is run again; when the clock was right, a failure is one. */
+async function punctual(run) {
+  for (let i = 1; ; i++) {
+    let late = 0, from = Date.now();
+    const tick = setInterval(() => ((late = Math.max(late, Date.now() - from - 10)), (from = Date.now())), 10);
+    try {
+      return await run();
+    } catch (e) {
+      if (i > 5 || Math.max(late, Date.now() - from - 10) < 40) throw e;
+    } finally {
+      clearInterval(tick);
+    }
+  }
+}
+
 /** One that hears how it sounded, as from the capture page. */
 async function room(t) {
   const b = rig(t);
@@ -108,7 +123,7 @@ async function room(t) {
   return { ...b, say, hears };
 }
 
-test('a stop in the middle of a wish: one request, and the bar goes on listening', async (t) => {
+test('a stop in the middle of a wish: one request, and the bar goes on listening', (t) => punctual(async () => {
   const b = await room(t);
   b.say('Make the first column.');
   await sleep(300);
@@ -119,7 +134,7 @@ test('a stop in the middle of a wish: one request, and the bar goes on listening
   assert.equal(b.requests.length, 1);
   assert.match(b.lastText(), /Make the first column a bit wider/i);
   assert.equal(b.hears.at(-1), false);
-});
+}));
 
 test('a harmless command does not wait, and what follows goes on from it without doing it twice', async (t) => {
   const b = await room(t);
@@ -213,7 +228,7 @@ test('what somebody else says does not get into a whole request that is waiting'
   assert.ok(!/angry/.test(b.lastText()));
 });
 
-test('the moment somebody begins again, he does not begin', async (t) => {
+test('the moment somebody begins again, he does not begin', (t) => punctual(async () => {
   const b = await room(t);
   b.say('Find three hotels in Lisbon.', { quiet: 350 });
   assert.ok(b.talk.held);
@@ -223,4 +238,4 @@ test('the moment somebody begins again, he does not begin', async (t) => {
   b.talk.speechStart();
   await sleep(200);
   assert.equal(b.requests.length, 0);
-});
+}));

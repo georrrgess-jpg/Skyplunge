@@ -111,8 +111,8 @@ module.exports = (ctx, more = {}) => {
   /** Where the agent is put: at the first open part, with what he knew then. parts/long.js does the same with `from`. */
   function takeUp(t) {
     const { plan, facts = [], made = [], deeds = [] } = t.far || {};
-    // What was asked then holds what is done already; where he has a goal, `settle` sees to that.
-    Object.assign(agent, { ...(agent.goal ? {} : { request: '' }), facts: [...facts], made: [...made], deeds: [...deeds] });
+    // What was asked then holds what is done already: `settle` sees to that. The wish itself belongs to goal.js alone.
+    Object.assign(agent, { facts: [...facts], made: [...made], deeds: [...deeds] });
     if (plan?.list?.length) Object.assign(agent, { steps: { list: plan.list, proof: plan.proof || plan.list.map(() => []), before: plan.before || [], at: plan.at, shown: false }, planned: plan.list.length + (plan.before || []).length > 2 });
   }
   /** What was done the other day is in no line of today, and must not be asked for again before he may say "done". */
