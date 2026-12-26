@@ -129,6 +129,25 @@ test('what fails twice is said to have failed, and nothing is tried again after 
   assert.ok(!other.retried);
 });
 
+test('what they agreed to may have happened, so a job with a yes in it is not run a second time by itself', async (t) => {
+  const b = await bob(t), { jobs } = b.talk, { asking } = b.crew;
+  jobs.times.anew = 10;
+  asking.times.look = 5;
+  let sent = 0;
+  const job = jobs.aside('Send the order to the shop', { title: 'Order', work: async (j) => {
+    if (await asking.ask('Press “Send order”?', null, j)) sent++;
+    throw new Error('the page did not answer, a timeout');
+  } });
+  for (let i = 0; i < 2; i++) {
+    await until(() => b.agent.approval || !jobs.asides.includes(job));
+    if (b.agent.approval) b.agent.answer(true);
+    await sleep(50);
+  }
+  await job.over;
+  assert.equal(sent, 1);
+  assert.ok(!job.retried);
+});
+
 test('results wait while they speak or type, and in a call they are only shown', async (t) => {
   const b = await bob(t), { jobs } = b.talk, voices = [];
   b.talk.on('caption', (c) => voices.push(c));

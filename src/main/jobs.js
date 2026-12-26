@@ -704,10 +704,13 @@ class Jobs {
     if (!job.awaited) this.report(job, inner && !!job.result);
   }
 
-  /** What did not work out is tried once more, by another way, before they hear of it. @returns whether it is in line again */
+  /**
+   * What did not work out is tried once more, by another way, before they hear of it. Not when something in it needed a yes:
+   * it may have been sent or paid all the same. @returns whether it is in line again
+   */
   anew(job, text) {
     const line = text.trim(), why = job.problem || (COULD_NOT.test(line) && line.length < 400 ? line : '');
-    if ((line && !COULD_NOT.test(line)) || (line && line.length >= 400) || job.retried || job.own || job.partial || job.unanswered || FINAL_WORD.test(why) || this.agent.spent >= this.agent.limit) return false;
+    if ((line && !COULD_NOT.test(line)) || (line && line.length >= 400) || job.retried || job.own || job.partial || job.unanswered || job.agreed || FINAL_WORD.test(why) || this.agent.spent >= this.agent.limit) return false;
     const steps = (job.steps || []).slice(-6).map((s) => s.text).join('; ');
     Object.assign(job, {
       retried: true, state: 'waiting', problem: '', written: '', sources: null, detail: 'Trying another way', needs: '',

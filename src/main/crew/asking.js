@@ -54,8 +54,13 @@ class Asking {
     return true;
   }
 
-  /** @returns whether they said yes. `job.unanswered` says that nobody was there to ask */
+  /** @returns whether they said yes. `job.unanswered` says that nobody was there to ask, `job.agreed` that something was agreed to, which may have happened by now */
   async ask(question, signal, job = null) {
+    const yes = await this.put(question, signal, job);
+    if (yes && job) job.agreed = true;
+    return yes;
+  }
+  async put(question, signal, job) {
     const { agent, talk, times } = this, q = { id: this.next++, job, question, at: Date.now(), told: 0, after: 0 };
     if (job) job.asks = question;
     this.open.push(q);

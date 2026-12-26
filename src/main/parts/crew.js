@@ -121,6 +121,7 @@ module.exports = (ctx) => {
           changed();
           return yes;
         },
+        grave: () => (job.agreed = true), // pressed without a question, as they want it, and still not to be done twice
         filled: (what) => agent.emit('filled', what),
         user: (what) => handOver(run, what, signal),
       },

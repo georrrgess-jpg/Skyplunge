@@ -239,11 +239,11 @@ class Hand extends Helper {
   /** The same check as before a click with the mouse, for a thing that is pressed from the inside. */
   async vet(label, act) {
     const mode = this.mode(), { win, outline } = this.page;
-    if (mode === 'never') return;
     if (mode === 'always') return this.approve(`${act} “${cut(label, 60)}” in ${cut(win.title, 50)}?`);
     const notes = (outline?.notes || []), top = notes.filter((n) => n.front);
     const words = replaces(label) ? (top.length ? top : notes.length <= 12 ? notes : []).map((n) => n.name).join('\n') : '';
     const question = assess({ op: 'click', label }, { windowTitle: win.title, elementName: label, typed: this.typed, wish: this.job, app: appOf(win), over: this.desk.boxes(win.id), words });
+    if (question && mode === 'never') return void this.on.grave?.();
     if (question) await this.approve(`${question.replace(/\?$/, '')} in ${cut(win.title, 50)}?`);
   }
 
