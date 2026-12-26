@@ -114,7 +114,7 @@ const beside = (pts, w, h) => [0.5, 0.42, 0.58, 0.34, 0.66, 0.26, 0.74].flatMap(
 function panel(scene, name) {
   const t = scene.theme, whole = !!groundOf(name), [fw, fh] = FIGURES[name], room = whole ? { w: W - 2 * EDGE + 34, h: B - TOP + 12 } : { w: W - 2 * EDGE - 150, h: B - TOP - 26 }, k = Math.min(1.9, room.w / fw, room.h / fh), cx = W / 2, cy = TOP + (B - TOP) / 2 + (whole ? 3 : 0), art = figure(scene, name);
   if (!whole) scene.item('decor:air', { x: cx, y: cy }, [halo(scene, 0, 0, Math.max(fw, fh) * k * 0.62, '#ffffff', t.dark ? 0.1 : 0.6)]);
-  scene.item('figure', { x: cx, y: cy, enter: 'fade' }, [...(whole ? lift(t, (-fw * k) / 2, (-fh * k) / 2, fw * k, fh * k, 22, 0.8) : []), { t: 'g', x: 0, y: 0, k: Number(k.toFixed(4)), els: whole && t.dark && !NIGHT.has(name) ? [rect(-fw / 2, -fh / 2, fw, fh, 0, { fill: '#d6e6f0' }), ...art.els, rect(-fw / 2, -fh / 2, fw, fh, 0, { fill: '#0b0e2c', o: 0.27 })] : art.els, ...(whole ? { clip: rounded(fw, fh, 22 / k) } : {}) }]);
+  scene.item('figure', { x: cx, y: cy, enter: 'fade' }, [...(whole ? lift(t, (-fw * k) / 2, (-fh * k) / 2, fw * k, fh * k, 22, 0.8) : []), { t: 'g', x: 0, y: 0, k: Number(k.toFixed(4)), els: whole && t.dark && !NIGHT.has(name) ? [...art.els, rect(-fw / 2, -fh / 2, fw, fh, 0, { fill: '#0b0e2c', o: 0.27 })] : art.els, ...(whole ? { clip: rounded(fw, fh, 22 / k) } : {}) }]);
   return { k, cx, cy, at: ([x, y]) => [cx + x * k, cy + y * k] };
 }
 
