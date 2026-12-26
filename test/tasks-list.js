@@ -61,10 +61,10 @@ const TASKS = [
   },
   // --- mail ---
   {
-    kind: 'mail', name: 'draft an email', ask: 'draft an email to ana@lopez.org in Gmail that says the report is ready',
+    kind: 'mail', name: 'draft an email', ask: 'draft an email to ana@example.org in Gmail that says the report is ready',
     screens: { desk, gmail: chrome('Inbox (3) - Gmail', { url: ['mail.google.com/mail/u', 'gmail.com'], sign: 'Compose', buttons: { Compose: 'form' } }), form: chrome('New Message - Gmail', { fields: ['To', 'Subject', 'Message'] }), draft: chrome('Compose Mail - Gmail', { url: 'view=cm' }) },
-    way: { desk: ['open https://mail.google.com/mail/?view=cm&fs=1&to=ana@lopez.org&su=The%20report&body=The%20report%20is%20ready.'], form: ['set To: ana@lopez.org', 'set Subject: The report', 'set Message: The report is ready.'] },
-    lazy: { desk: ['open gmail.com'], gmail: ['press Compose'], form: ['set To: ana@lopez.org', 'set Subject: The report', 'set Message: The report is ready.'] },
+    way: { desk: ['open https://mail.google.com/mail/?view=cm&fs=1&to=ana@example.org&su=The%20report&body=The%20report%20is%20ready.'], form: ['set To: ana@example.org', 'set Subject: The report', 'set Message: The report is ready.'] },
+    lazy: { desk: ['open gmail.com'], gmail: ['press Compose'], form: ['set To: ana@example.org', 'set Subject: The report', 'set Message: The report is ready.'] },
     goal: (d) => at('draft')(d) || (d.at === 'form' && /ready/.test(d.values.Message || '')), done: 'The draft for Ana is ready for you to send.',
   },
   {
