@@ -81,8 +81,8 @@ test('what they turn moves all that hangs on it, and only the directions that we
   assert.deepEqual([e.knob.min, e.knob.max, e.knob.value, e.out.length, e.from[0].at], [1, 8, 2, 2, 7]);
   assert.ok(follows(e.out[0].way, 8, 2, 1, 8) > 0.9 && follows(e.out[1].way, 8, 2, 1, 8) < -0.5 && follows(e.out[0].way, 2, 2, 1, 8) === 0);
   const s = storyOf(['# effect Squeeze it', ...lines, 'say Pull it.']), said = (v) => JSON.stringify(s.frame(0, { values: { Pressure: v } }).scene.items);
-  assert.match(said(7.5), /much more.*the valve opens/);
-  assert.doesNotMatch(said(2), /much more|the valve opens/);
+  assert.match(said(7.5), /much hotter.*smaller.*the valve opens/);
+  assert.doesNotMatch(said(2), /hotter|smaller|more|less|the valve opens/, 'before it is moved there is only the line');
   // "Up, then down": there is a best place in between.
   const w = readEffect(['Water: dry to flooded', 'Growth: up, then down']).out[0].way;
   assert.ok(follows(w, 60, 35, 0, 100) > 0 && follows(w, 100, 60, 0, 100) < 0);
@@ -295,12 +295,12 @@ test('saved as a page or for the printer, the new scenes are in it, and their ha
   await page.setContent(webPage({ title: s.title, talks: true, source: s.source(), pages }, ''));
   await page.click('.beads button:last-child');
   const knob = page.locator('[data-knob]').first(), at = await knob.boundingBox(), words = () => page.textContent('#stage');
-  assert.match(await words(), /as at the start/);
+  assert.doesNotMatch(await words(), /hotter/);
   await page.mouse.move(at.x + 4, at.y + at.height / 2);
   await page.mouse.down();
   await page.mouse.move(at.x + at.width + 300, at.y + at.height / 2, { steps: 4 });
   await page.mouse.up();
-  assert.match(await words(), /much more.*the valve opens/);
+  assert.match(await words(), /much hotter.*the valve opens/);
   assert.deepEqual(errors, []);
 });
 
