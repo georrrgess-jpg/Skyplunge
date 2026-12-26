@@ -44,9 +44,10 @@ const RULES = [
   }],
   ['fill the (?:whole |entire )?screen with (.+)', (m) => ({ said: m[1], full: true })],
   ['(?:move|shift|nudge|slide|push|drag|put) (.+?) (?:over )?(?:by )?(\\d{1,4}) ?(?:px|pixels?) (?:to(?:wards?)? the )?(left|right|up|down)', (m) => ({ said: m[1], px: { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] }[m[3]].map((n) => n * Number(m[2])) })],
+  ['(?:make|get|shrink|scale) (.+?) (?:down )?(?:as (?:small|little|tiny) as (?:possible|you can|it (?:gets|goes)|it can (?:be|get|go))|the smallest(?: size)?(?: possible| it can be)?)', (m) => ({ said: m[1], k: 0.05 })],
   // by another thing
   [`${PUT} (.+?) (?:right |just |directly |over )?(?:(next to|beside|besides|alongside)|(?:to |on )?(?:the )?(left|right)(?: side)? of|(above|over)|(below|under|underneath|beneath)) (.+)`, (m, _t, names) => (SCREEN.test(m[6]) || monitorIn(m[6], names) || /^(?:screen|monitor|display|desktop) \w+$/.test(m[6]) ? null : { said: m[1], by: m[6], side: m[2] ? '' : m[3] || (m[4] ? 'above' : 'below') })],
-  [`(?:move|get|put|push|take|keep|bring|pull) (.+?) (?:(?:further |far |well )?away (?:from)|off(?: of)?|clear of|out of the way of) (.+)`, (m) => ({ said: m[1], clear: m[2] })],
+  [`(?:move|get|put|push|take|keep|bring|pull) (.+?) (?:(?:further |far |well )?away (?:from)|off(?: of)?|clear of|out of the way of) (.+)`, (m) => (/^(?:it|that|this|them) /i.test(m[1]) ? null : { said: m[1], clear: m[2] })],
   ['(?:move|get|put|push|take|keep|bring) (.+?) (?:out of (?:the|my) way|to the side(?: a bit)?|aside)', (m) => ({ said: m[1], clear: '' })],
   ["(.+?)(?: is| are|'s|'re) (?:still |now |always )?(?:covering|blocking|hiding|obscuring|overlapping|in front of|on top of|in the way of)(?: up)? (.+?)(?: now| again)?", (m) => ({ said: m[1], clear: m[2] })],
   ["(.+?)(?: is| are|'s|'re) (?:still |now |always )?in (?:the|my) way(?: again)?", (m) => ({ said: m[1], clear: '' })],

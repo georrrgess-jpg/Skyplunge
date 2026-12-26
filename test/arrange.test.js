@@ -164,3 +164,34 @@ test('asked whether he can, he says yes, and how', async (t) => {
   const { say } = await desk(t, { up: [] });
   for (const s of ['can you move your explanations?', 'Can you resize or move 3D models?', 'are you able to rearrange your holograms and explanations?']) assert.match((await say(s)).said, /^Yes\. Say where/, s);
 });
+
+test('as large and as small as it goes, and he says what became of it', () => {
+  const { steps } = require('../src/main/placing/more');
+  for (const [say, name] of [['make it as small as possible', ''], ['make the hologram as small as it can be', 'the hologram'], ['make the explanation the smallest', 'the explanation']]) {
+    const [s] = steps(say, { just: true });
+    assert.equal(s.name, name, say);
+    assert.ok(s.k < 0.2, say);
+  }
+  assert.equal(steps('make it full screen', { just: true })[0].size, 'xl');
+  assert.equal(steps('put it on the left off the logo', { just: true }), null, '"of" that was misheard');
+  assert.equal(steps('get the model off my document')[0].clear, 'my document');
+});
+
+test('the size that the page has answered is the one that counts, not the one from before', async () => {
+  const { Keeper } = require('../src/main/placing/keeper');
+  const d = { id: 1, bounds: { x: 0, y: 0, width: 1920, height: 1080 }, workArea: { x: 0, y: 0, width: 1920, height: 1040 } }, sent = [];
+  const win = { isDestroyed: () => false, getBounds: () => d.workArea }, k = new Keeper({ screen: { getAllDisplays: () => [d], getDisplayNearestPoint: () => d }, eyes: { current: () => d }, settings: {}, send: (w, c, x) => sent.push([c, x]) }, { name: 'holo', window: () => win, rect: () => ({ x: 0, y: 0, w: 1450, h: 932 }) });
+  const later = k.ask({ box: { x: 10, y: 20, width: 300, height: 200 } });
+  assert.deepEqual(sent[0][1].wish.box, { x: 10, y: 20, w: 300, h: 200 });
+  k.seated({ n: sent[0][1].n, from: 1000, rect: { x: 10, y: 20, w: 300, h: 200 }, at: { w: 0.2 } });
+  assert.deepEqual(await later, { x: 10, y: 20, width: 300, height: 200, from: 1000 });
+});
+
+test('"smaller" is silent as long as it does something, and he says so when it does not any more', async (t) => {
+  const { b, box } = await desk(t, { up: ['holo'] }), smaller = () => b.parts.placing.grow('holo', 0.8), was = box('holo').width;
+  assert.equal(await smaller(), '');
+  assert.ok(Math.abs(box('holo').width / was - 0.8) < 0.02);
+  for (let i = 0; i < 9; i++) await smaller();
+  assert.equal(await smaller(), 'It can’t get any smaller.');
+  assert.equal(box('holo').width, 380);
+});

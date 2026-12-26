@@ -499,9 +499,10 @@ function settle(wish) {
 }
 // { n, wish }, see seat.js. It is answered with where it is now, so that Bob says what is true.
 bobApi.on('canvas:seat', ({ n, wish, still = false }) => {
+  const from = geo?.w;
   settle(wish);
   if (!still) keep();
-  bobApi.send('canvas:seated', { n, rect: geo, at: seat.at });
+  bobApi.send('canvas:seated', { n, from, rect: geo, at: seat.at });
 });
 
 // ------------------------------------------------------- a part of it, and all of it ---

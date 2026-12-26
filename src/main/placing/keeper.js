@@ -99,28 +99,28 @@ class Keeper {
     return { x: r ? (r.x + r.w / 2) / b.width : 0.5, y: r ? (r.y + r.h / 2) / b.height : 0.5, on: this.display()?.id };
   }
   /** The panel itself on the whole desktop. */
-  box() {
-    const w = this.live(), r = this.rect();
+  box(r = this.rect()) {
+    const w = this.live();
     if (!w || !r) return null;
     const b = w.getBounds();
     return { x: b.x + r.x, y: b.y + r.y, width: r.w, height: r.h };
   }
 
-  /** Moves or sizes it as ../../renderer/seat.js understands it, on monitor d. With `still` it is for now only, and the next one stands where they usually have it. @returns its box once it is there, null when the page does not say */
+  /** Moves or sizes it as ../../renderer/seat.js understands it, on monitor d. With `still` it is for now only, and the next one stands where they usually have it. @returns its box once it is there, with how wide it was before that in `from`, null when the page does not say */
   ask(wish, d = null) {
     if (d && d.id !== this.display()?.id) this.go(d);
     const w = this.live(), n = ++this.count, { still = false, ...rest } = wish;
     if (!w) return Promise.resolve(null);
     const a = w.getBounds(), own = (b) => ({ x: b.x - a.x, y: b.y - a.y, w: b.width, h: b.height }); // the desktop's pixels are not the window's
     return new Promise((resolve) => {
-      const done = (late) => (clearTimeout(timer), this.waiting.delete(n), resolve(late === true ? null : this.box())), timer = setTimeout(done, ANSWER_MS, true);
+      const done = (late) => (clearTimeout(timer), this.waiting.delete(n), resolve(late === true ? null : this.box() && { ...this.box(late?.rect), from: late?.from || null })), timer = setTimeout(done, ANSWER_MS, true);
       this.waiting.set(n, done);
       this.send(w, `${this.name}:seat`, { n, still, wish: { ...rest, ...(rest.box ? { box: own(rest.box) } : {}), ...(rest.corner ? { corner: { ...(rest.corner.x !== undefined ? { x: rest.corner.x - a.x } : {}), ...(rest.corner.y !== undefined ? { y: rest.corner.y - a.y } : {}) } } : {}) } });
     });
   }
-  seated({ n, at }) {
+  seated({ n, at, rect, from }) {
     this.turned(at || null);
-    this.waiting.get(n)?.();
+    this.waiting.get(n)?.({ rect: rect || undefined, from });
   }
 }
 

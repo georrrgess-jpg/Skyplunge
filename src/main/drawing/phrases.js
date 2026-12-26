@@ -110,7 +110,7 @@ function boardSkill({ board, sketch, talk, agent, input }) {
     savepdf: async () => (await board.save(null, 'pdf'), 'Saved as a PDF in your Pictures, in the Bob folder.'),
     savehtml: async () => (await board.save(null, 'html'), 'Saved as a page in your Pictures, in the Bob folder. It plays in any browser.'),
     close: async () => (board.close(), 'Put away.'),
-    view: async (how) => (board.view(how), ''),
+    view: async (how) => { const said = await board.view(how); return typeof said === 'string' ? said : ''; },
     look: async (dark) => (board.look(dark), ''),
     // Null passes the wish on to the model, for whom it may still make sense.
     kind: async (kind) => {

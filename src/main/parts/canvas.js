@@ -30,7 +30,7 @@ const fileName = (title) => (String(title || '').replace(/[<>:"/\\|?*\x00-\x1f]+
 
 const STEPS = { bigger: { size: 1 }, smaller: { size: -1 }, left: { to: { h: 'left' } }, right: { to: { h: 'right' } }, center: { to: { h: 'middle' } } }; // what "a bit more" is more of
 module.exports = (ctx) => {
-  const { app, screen, settings, input, agent, talk, clipboard, ClipboardItem, eyes, send } = ctx;
+  const { app, screen, settings, input, agent, talk, clipboard, ClipboardItem, send } = ctx;
   let win = null, loaded = null; // the window and a promise of its page
   let item = null, count = 0; // what is on the board
   let rect = null, over = false, holding = false, watch = null;
@@ -153,7 +153,7 @@ module.exports = (ctx) => {
   listen('ready', () => win.ready());
   listen('rect', (r) => (rect = r));
   listen('kept', ({ kind, at }) => keeper.keep(kind, at));
-  listen('seated', (got) => keeper.seated(got));
+  listen('seated', (got) => (got.rect && (rect = got.rect), keeper.seated(got)));
   listen('gone', () => item || vanish());
   listen('hold', (on) => {
     holding = on || false;
@@ -363,9 +363,10 @@ module.exports = (ctx) => {
     }
   }
 
-  /** @param how 'bigger', 'smaller', 'fit', 'in', 'out', 'left', 'right', 'center' */
+  /** @param how 'bigger', 'smaller', 'fit', 'in', 'out', 'left', 'right', 'center'  @returns whether it is there, or what stood in the way of a size, later */
   function view(how) {
     if (!item) return false;
+    if (STEPS[how]?.size && ctx.parts?.placing?.grow) return ctx.parts.placing.grow('board', STEPS[how].size > 0 ? 1.25 : 0.8);
     tell('canvas:view', { how });
     if (STEPS[how]) ctx.parts?.placing?.about('board', STEPS[how]);
     return true;

@@ -107,8 +107,9 @@ function settle(wish, still = false) {
   if (!still) keep();
 }
 bobApi.on('holo:seat', ({ n, wish, still }) => {
+  const from = geo.at?.w;
   settle(wish, still);
-  bobApi.send('holo:seated', { n, rect: geo.at, at: stand.at });
+  bobApi.send('holo:seated', { n, from, rect: geo.at, at: stand.at });
 });
 
 /** How far the model goes to each side now, as a part of half the height */
@@ -119,7 +120,7 @@ let told = '';
 function tell() {
   if (!model) return;
   // All of the case, as nobody expects to click through something that looks solid.
-  const rects = [dusk, tools].map((el) => el.getBoundingClientRect()).map((b) => ({ x: b.x, y: b.y, w: b.width, h: b.height }));
+  const rects = [geo.at || dusk.getBoundingClientRect(), tools.getBoundingClientRect()].map((b) => ({ x: b.x, y: b.y, w: b.width ?? b.w, h: b.height ?? b.h }));
   for (const el of signs.children) if (!el.classList.contains('off')) { const r = el.getBoundingClientRect(); r.width && rects.push({ x: r.x, y: r.y, w: r.width, h: r.height }); }
   const text = JSON.stringify(rects.map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, Math.round(v)]))));
   if (text !== told) bobApi.send('holo:rect', JSON.parse((told = text)));
