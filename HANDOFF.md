@@ -24,8 +24,8 @@ If "backups stay local" and "push so that others can see it" pull in different d
 
 | | |
 | --- | --- |
-| Published version | 4.1.2, from commit `988e2bd` (Windows run 51875634532, 44 of 44 green) |
-| Version in the code | 4.2.0, not published: it needs the owner's yes |
+| Published version | 4.2.0, from commit `ea99424` (Windows run 51909349403, 44 of 44 green) |
+| Version in the code | 4.2.0 |
 | Shared branch | `claude/dazzling-ritchie-sf1bvx` (also the default branch) |
 | Download | <https://github.com/georrrgess-jpg/skyplunge/releases/latest/download/Bob-Setup.exe> |
 
@@ -71,10 +71,10 @@ The newest first. Keep about ten; older ones are in the Git history. Copy this:
   - Discover, the page for visual learners (`lab/`), and new art and levels for explanations.
   - A crash that was there before: a thread within a call to Windows was ended from outside. See `leave.js`.
 - Not done: Paint follow-ups such as "now give it a hat" were not tried after a real drawing.
-- Tested: the logic suite, `test/precise-bench.js` (215 of 215) and the whole Windows run on GitHub. The numbers of the last run stand in the commit that raised or confirmed this line.
+- Tested: the logic suite, `test/precise-bench.js` (215 of 215) and the whole Windows run on GitHub. All 3517 local tests passed, and 44 of 44 Windows jobs at `ea99424` (run 51909349403).
 - Not checked: what the real model answers, real speech, the Paint of Windows 11 (GitHub's machines have the older one with a ribbon), more than one real monitor.
 - Watch out for: never `terminate()` a thread that calls Windows through koffi; use `leave.js`.
-- Next step: publish 4.2.0 once the owner says yes, from a run that is green on that very commit.
+- Next step: none open. 4.2.0 was published on 2026-12-26 after the owner's yes.
 
 ### 2026-12-26, tests keep away from real user files
 
