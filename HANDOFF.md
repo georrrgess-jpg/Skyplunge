@@ -25,14 +25,15 @@ If "backups stay local" and "push so that others can see it" pull in different d
 | | |
 | --- | --- |
 | Published version | 4.1.2, from commit `988e2bd` (Windows run 51875634532, 44 of 44 green) |
-| Version in the code | 4.1.2 |
+| Version in the code | 4.2.0, not published: it needs the owner's yes |
 | Shared branch | `claude/dazzling-ritchie-sf1bvx` (also the default branch) |
 | Download | <https://github.com/georrrgess-jpg/skyplunge/releases/latest/download/Bob-Setup.exe> |
 
 Known weak spots, open to anyone:
 
 - What the real model answers is untested; every test has scripted replies.
-- `windows-precise` ("a button that moves away as the pointer comes") and a few other Windows scripts sometimes fail by chance on GitHub's machines.
+- A few Windows scripts sometimes fail by chance on GitHub's machines. `windows-share` ("without losing a letter") prints since 4.2 where a letter went wrong: look at that before calling it chance.
+- Arranging Bob's things in unusual words often still goes to the model. Of 40 sentences that nobody had tuned for, 31 were understood at once.
 - `main.js` has no catch around the whole start.
 - The spare copy of the key is only written at the second start.
 
@@ -42,7 +43,7 @@ Who works where right now. A request to others, not a lock. Only seen once it is
 
 | Area (paths) | Branch | What for | Since (UTC) | Until (UTC) |
 | --- | --- | --- | --- | --- |
-| nearly all of `src/main` (agent, session, sense, crew, tasks, talk, art, placing, holo, explain, uia, packs) and their tests | `claude/dazzling-ritchie-sf1bvx` | 4.2: keeps to the task, clicks right, moves explanations and holograms, draws better in Paint. Please leave these files until this line is gone | 2026-12-26 02:15 | 2026-12-26 14:00 |
+| (none) | | | | |
 
 ## Handoffs
 
@@ -58,6 +59,22 @@ The newest first. Keep about ten; older ones are in the Git history. Copy this:
 - Watch out for:
 - Next step:
 ```
+
+### 2026-12-26, 4.2: keeps to the task, clicks right, moves his things, draws in Paint
+
+- Branch and last commit: `claude/dazzling-ritchie-sf1bvx`, see `git log`; the parts were joined in `8eca767`, the version was raised in `96cfd0d`.
+- Done:
+  - Explanations and holograms can be moved, resized and arranged by hand and by voice, and the model is told what of his is on the screen (`src/main/placing`, `parts/placing.js`).
+  - The job stays the job while questions are answered in between (`during`, `long/`): a ledger of what is done, checks of claims against what was seen, waiting through lost internet, sleep and a locked PC, going on after a crash (`parts/long.js`), and knowing earlier tasks and how far they got (`recall/`, `parts/recall.js`).
+  - Clicks: `agree.js`, `needless.js`, `slipped.js`, `which.js` and `marksman.js`; menus: `menus/`.
+  - Paint: `art/paint*.js` with Paint's own tools, exact colours, copying a reference and checking the sheet by eye.
+  - Discover, the page for visual learners (`lab/`), and new art and levels for explanations.
+  - A crash that was there before: a thread within a call to Windows was ended from outside. See `leave.js`.
+- Not done: Paint follow-ups such as "now give it a hat" were not tried after a real drawing.
+- Tested: the logic suite, `test/precise-bench.js` (215 of 215) and the whole Windows run on GitHub. The numbers of the last run stand in the commit that raised or confirmed this line.
+- Not checked: what the real model answers, real speech, the Paint of Windows 11 (GitHub's machines have the older one with a ribbon), more than one real monitor.
+- Watch out for: never `terminate()` a thread that calls Windows through koffi; use `leave.js`.
+- Next step: publish 4.2.0 once the owner says yes, from a run that is green on that very commit.
 
 ### 2026-12-26, tests keep away from real user files
 

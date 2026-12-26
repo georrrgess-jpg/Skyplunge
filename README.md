@@ -367,6 +367,7 @@ Working on this with Claude, from several accounts or chats? Read [CLAUDE.md](CL
 | `src/main/goal.js`, `src/main/talk/during.js`, `amid.js` | What the job is for, and what a remark in the middle of it means |
 | `src/main/long`, `src/main/parts/long.js` | Long jobs: counting, going on after a restart, and whether what he says is true |
 | `src/main/recall`, `src/main/routes`, `src/main/parts/recall.js` | Earlier jobs: which one is meant, how far it got, the same with other values |
+| `src/main/leave.js` | How a thread that talks to Windows is let go without taking Bob down with it |
 | `src/main/marksman.js`, `agree.js`, `needless.js`, `slipped.js` | Clicks: the right thing, only when needed, and put right when it moved |
 | `src/main/menus` | Whole ways through menus |
 | `src/main/placing`, `src/main/parts/placing.js` | Moving and resizing what he has put on the screen |
