@@ -22,7 +22,7 @@ module.exports = {
     ] },
     { id: 'deal', name: 'One purchase', parts: [
       { id: 'buyer', name: 'What the buyer gains', at: [330, 420], label: [150, 200], r: 90, what: 'The apples are worth more to her than she pays.', does: 'The difference is hers.' },
-      { id: 'grower', name: 'What the grower gains', at: [1260, 600], label: [1440, 330], r: 90, what: 'He gets more than the apples have cost him.', does: 'Both are better off, or they would not trade.' },
+      { id: 'grower', name: 'What the grower gains', at: [1285, 565], label: [1440, 330], r: 90, what: 'He gets more than the apples have cost him.', does: 'Both are better off, or they would not trade.' },
     ] },
   ],
   charts: [{ name: 'How the price finds its place', of: 'time', lines: [['price', 'coral']], y: { digits: 2, from: 0, to: 7 }, n: 60 }, { name: 'Buyers and growers at each price', of: 'own', id: 'cross', x: { name: 'Price', digits: 1 }, y: { digits: 0 } }],

@@ -79,7 +79,7 @@ function bench(k, m, s) {
   candle(k, cx, AX, TALL, s);
   const tall = Math.min(420, TALL * m.out.size);
   if (Math.abs(X) < 1700 && X > -200) candle(k, X, AX, tall, s, { ghost: m.real ? (m.sharp > 0.55 ? 0 : 0.9) : 0.42, down: m.real === 1 });
-  k.text(!m.real && m.v.power > 0 && m.v.n > 1.02 ? 'The picture is only seen through the lens' : m.v.power < 0 ? 'The rays spread: the picture looks smaller' : m.sharp > 0.98 ? 'Sharp' : '', m.sharp > 0.98 && m.real ? sx + 14 : 430, m.sharp > 0.98 && m.real ? AX - 262 : 60, { s: 15, w: 700, col: m.sharp > 0.98 ? c.green : c.gold });
+  k.text(!m.real && m.v.power > 0 && m.v.n > 1.02 ? 'The picture is only seen through the lens' : m.v.power < 0 ? 'The rays spread: the picture looks smaller' : m.sharp > 0.98 ? 'Sharp' : '', m.sharp > 0.98 && m.real ? sx + 74 : 430, m.sharp > 0.98 && m.real ? AX + 205 : 60, { s: 15, w: 700, col: m.sharp > 0.98 ? c.green : c.gold });
 }
 
 /** Wave crests come down on the glass aslant. */

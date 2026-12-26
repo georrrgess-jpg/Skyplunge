@@ -67,6 +67,6 @@ function year(k, m) {
   k.arrow(760, 560, 120, 0, c.dust, { w: 6 });
   heap(990, Math.max(a.first > 0 ? 1 : 0, n1), c.green, 40, 260, 1.9); heap(1330, Math.max(a.second > one * 0.02 ? 1 : 0, n2), c.gold, 90, 260, 1.9);
   k.text(`Year ${Math.max(1, m.i)}`, 800, 90, { s: 22, w: 700 });
-  k.text(`there were ${money(a.before)}`, 400, 260, { s: 15, w: 650 }).text(`your money earned ${money(a.first)}`, 990, 390, { s: 15, w: 650, col: c.green }).text(`earlier interest earned ${money(a.second)}`, 1330, 340, { s: 15, w: 650, col: c.gold });
+  k.text(`there were ${money(a.before)}`, 400, 430, { s: 15, w: 650 }).text(`your money earned ${money(a.first)}`, 985, 760, { s: 15, w: 650, col: c.green }).text(`earlier interest earned ${money(a.second)}`, 1330, 500, { s: 15, w: 650, col: c.gold });
 }
 export const places = { years, year };

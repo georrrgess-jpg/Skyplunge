@@ -392,13 +392,14 @@ export async function mount(el, { call, on, ui, go, open: first, detail }) {
     }
 
     // --- the clockwork ---
-    let last = performance.now(), slow = 0;
+    let last = performance.now(), sent = 0;
     const pace0 = (time?.rate || 1);
     function tick(at0) {
       if (!alive) return;
       if (!el.isConnected && !root.isConnected && !grown) return void end();
       requestAnimationFrame(tick);
       const dt = Math.max(0, Math.min(0.05, (at0 - last) / 1000));
+      if (playing) stage.keepUp(at0 - last);
       last = at0;
       if (glide) {
         const q = Math.min(1, (at0 - glide.start) / 700), e = 1 - (1 - q) ** 3, { x, from, to, id } = glide, n = x.log ? from * (to / from) ** e : from + (to - from) * e;
@@ -419,7 +420,7 @@ export async function mount(el, { call, on, ui, go, open: first, detail }) {
         if (card.value) card.value.textContent = said(m.out[card.out], topic.out[card.out]);
         judge();
       }
-      if (playing && at0 - slow > 2500) (slow = at0), report();
+      if (playing && at0 - sent > 2500) (sent = at0), report();
     }
     const watch = new ResizeObserver(() => { stage.size(); charts.forEach((c) => c.c.draw()); });
     watch.observe(stage.el);
