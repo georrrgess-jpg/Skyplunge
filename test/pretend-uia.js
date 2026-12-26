@@ -4,7 +4,8 @@
 // that must be let go of, and elements that come from a plain list:
 //
 //   { type, name, x, y, w, h, value, toggle, open, selected, password, off, away, fixed, focused, heading, invokes, dialog, in, front,
-//     key, keys, help, own }   the key it goes by, its shortcut, its help text and the id that its author gave it
+//     key, keys, help, own, state, lies }   the key it goes by, its shortcut, its help text and the id that its author gave it; `state` is what an
+//     older program says of it in numbers, 0x10 for a tick, and with `lies` it says that it is out of view though it is not
 //
 // `onExpand` and `onCollapse` are for what opens and closes without being pressed, `holds` (name) => a thing for a list that makes only what is in view.
 // x and y are the middle; `in` is the element it is a part of. Later ones lie on
@@ -35,7 +36,7 @@ const give = (out, o) => (o ? ((out[0] = o), 0) : E_FAIL);
 const int = (n) => (_o, buf) => (buf.writeInt32LE(n(_o), 0), 0);
 
 const PROPERTIES = {
-  30001: () => null, 30003: (t) => t.type, 30005: (t) => t.name || '', 30008: (t) => !!t.focused, 30010: (t) => !t.off, 30019: (t) => !!t.password, 30022: (t) => !!t.away, 30024: () => pretend.framework, 30006: (t) => t.keys || '', 30007: (t) => t.key || '', 30011: (t) => t.own || '', 30013: (t) => t.help || '', 30108: (t) => !!t.holds, 30034: (t) => t.scrolls !== undefined,
+  30001: () => null, 30003: (t) => t.type, 30005: (t) => t.name || '', 30008: (t) => !!t.focused, 30010: (t) => !t.off, 30019: (t) => !!t.password, 30022: (t) => !!(t.away || t.lies), 30090: (t) => t.state !== undefined, 30096: (t) => t.state ?? 0, 30012: (t) => t.cls || '', 30020: (t) => t.hwnd || 0, 30095: () => 0, 30100: () => '', 30028: (t) => t.open !== undefined, 30035: (t) => !t.fixed, 30036: (t) => t.selected !== undefined, 30041: (t) => t.toggle !== undefined, 30024: () => pretend.framework, 30006: (t) => t.keys || '', 30007: (t) => t.key || '', 30011: (t) => t.own || '', 30013: (t) => t.help || '', 30108: (t) => !!t.holds, 30034: (t) => t.scrolls !== undefined,
   30031: (t) => !!t.invokes, 30040: () => false, 30045: (t) => t.value ?? '', 30047: (t) => Number(t.value) || 0, 30070: (t) => t.open ?? 3, 30077: () => false, 30079: (t) => !!t.selected, 30086: (t) => t.toggle ?? 2, 30173: (t) => 80050 + (t.heading || 0), 30174: (t) => !!t.dialog,
 };
 const root = (hwnd) => ({ type: 50032, name: 'App', x: 500, y: 500, w: 1000, h: 1000, hwnd });

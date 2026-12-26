@@ -383,8 +383,9 @@ $bar = New-Object Windows.Forms.MainMenu
 $bar.MenuItems.AddRange([Windows.Forms.MenuItem[]]@((Item '&File' @((Item '&New'), $grey, (Item '&Export' @((Item '&Image...'), (Item '&PDF document'), (Item '&Web page' @((Item '&One file'), (Item '&With pictures'))))))), (Item '&View' @($wrap))))
 $f.Menu = $bar` : `
 function Item($t, $kids) { $m = New-Object Windows.Forms.ToolStripMenuItem $t; if ($kids) { $m.DropDownItems.AddRange([Windows.Forms.ToolStripItem[]]$kids) } else { $m.add_Click({ $f.Text = '${title} ' + $this.Text.Replace('&', '') }) }; $m }
+$wrap = Item '&Word Wrap'; $wrap.add_Click({ $this.Checked = -not $this.Checked; $f.Text = '${title} wrap=' + $this.Checked })
 $bar = New-Object Windows.Forms.MenuStrip
-$bar.Items.AddRange([Windows.Forms.ToolStripItem[]]@((Item '&File' @((Item '&New'), (Item '&Export' @((Item '&Image...'), (Item '&PDF document'), (Item '&Web page' @((Item '&One file'), (Item '&With pictures')))))))))
+$bar.Items.AddRange([Windows.Forms.ToolStripItem[]]@((Item '&File' @((Item '&New'), (Item '&Export' @((Item '&Image...'), (Item '&PDF document'), (Item '&Web page' @((Item '&One file'), (Item '&With pictures'))))))), (Item '&View' @($wrap))))
 $f.MainMenuStrip = $bar; $f.Controls.Add($bar)`}
 [Windows.Forms.Application]::Run($f)`;
 
@@ -409,8 +410,66 @@ async function menus({ input, uia, agent }) {
     await input.focusWindow(w.id);
     await until(() => String(input.foreground()) === String(w.id), `${w.title} in front`, 5000);
   };
+  // What is there, just as Windows tells it, is only printed when a check fails: a run takes ten minutes, and this has to be enough to understand it.
+  let seen = [];
+  const box = (r) => (r ? `${Math.round(r.x)},${Math.round(r.y)} ${r.w}x${r.h}` : '-');
+  const tell = async (w, when) => {
+    const wins = desk.tellWindows(w.id), out = [`-- ${when}; in front ${input.foreground()}, menuOpen ${desk.menuOpen(w.id)}, popupsOver ${desk.popupsOver(w.id).map(Number)}, siblings ${desk.siblings(w.id).map(Number)}`];
+    for (const v of wins.filter((v) => v.seen || v.counts)) out.push(`   window ${v.id} ${v.class} “${v.title}” style ${v.style} ex ${v.more} owner ${v.owner}${v.cloaked ? ' cloaked' : ''}${v.counts ? ' counts as popup' : ''}${v.front ? ' in front' : ''} frame ${box(v.frame)}`);
+    out.push(`   and ${wins.filter((v) => !v.seen).length} unseen: ${wins.filter((v) => !v.seen).map((v) => v.class).slice(0, 12).join(', ')}`);
+    const at = Date.now(), all = await uia.scout.ask({ kind: 'raw', hwnds: [...wins.filter((v) => v.seen && v.id !== Number(w.id)).map((v) => v.id).slice(0, 6), w.id] }, 5000);
+    if (!Array.isArray(all)) out.push(`   raw: ${JSON.stringify(all)} after ${Date.now() - at} ms`);
+    else for (const { hwnd, all: things } of all) {
+      out.push(`   in ${hwnd}: ${things.length} things`);
+      for (const r of things) out.push(`     ${r.type} “${r.name}” ${box(r)}${r.away ? ' OFFSCREEN' : ''}${r.off ? ' off' : ''} state ${(r.state ?? 0).toString(16)} role ${r.role} toggle ${r.toggle} open ${r.open} can ${r.can}${r.key ? ` key ${r.key}` : ''}${r.keys ? ` keys ${r.keys}` : ''}${r.does ? ` does ${r.does}` : ''} ${r.framework || ''} ${r.class || ''}${r.window ? ` window ${r.window}` : ''}`);
+    }
+    return out.join('\n');
+  };
+  const shut = async (w) => {
+    for (let i = 0; i < 4 && (i < 2 || desk.menuOpen(w.id)) && String(input.foreground()) === String(w.id); i++) await input.combo(['esc']), await sleep(150);
+  };
+  /** A check that prints what there was when it fails, and closes what it left open, so that the next one stands for itself. @param w the window */
+  const look = (name, w, fn, after = null) => check(name, async () => {
+    seen = [];
+    try {
+      return await fn();
+    } catch (e) {
+      console.log(`---- what there was: ${name}`);
+      console.log([...seen, await tell(w, 'after it failed').catch((x) => x.stack)].join('\n'));
+      await shut(w);
+      if (after) await after().catch((x) => console.log(x.stack));
+      console.log('----');
+      throw e;
+    }
+  });
+  let explored = 0;
+  /** Opens a menu in each way there is, and prints what comes of it and when. Twice in a run at most: the two programs differ. */
+  const explore = (w, names) => async () => {
+    if (explored++ > 1) return;
+    const ways = {
+      'from inside': async (hit) => JSON.stringify(await uia.act(w.id, hit, 'open')), 'pressed from inside': async (hit) => JSON.stringify(await uia.pressIn(w.id, hit)),
+      'alt and f': async () => input.combo(['alt', 'f']), 'with the mouse': async (hit) => input.click(hit.x, hit.y, { button: 'left' }),
+    };
+    for (const [how, way] of Object.entries(ways)) {
+      await front(w).catch(() => {});
+      const hit = ((await uia.level(w.id)) || []).find((r) => names.includes(r.name.replace(/&/g, '')));
+      if (!hit) return console.log(`none of ${names} is there`);
+      console.log(`== ${how}: ${JSON.stringify(hit)}`);
+      const at = Date.now();
+      console.log(`   gave ${await way(hit)} after ${Date.now() - at} ms`);
+      for (const ms of [50, 300, 1300]) {
+        await sleep(Math.max(0, ms - (Date.now() - at)));
+        console.log(await tell(w, `${how}, ${Date.now() - at} ms`));
+      }
+      await shut(w);
+      console.log(`   after esc: menuOpen ${desk.menuOpen(w.id)}, siblings ${desk.siblings(w.id).map(Number)}`);
+    }
+  };
   const go = async (line) => {
-    const batch = { signal: new AbortController().signal, notes: [] }, from = Date.now();
+    const steps = [], from = Date.now(), w = { id: input.foreground() };
+    const failed = async (e) => seen.push(`${line}: ${e.message}`, await tell(w, 'before it was closed').catch((x) => x.stack));
+    const batch = { signal: new AbortController().signal, notes: [], steps, failed };
+    seen.push({ toString: () => `${line}\n${steps.map((s) => `   ${s.at - from} ms ${JSON.stringify({ ...s, at: undefined })}`).join('\n')}` });
     const got = await walk(agent, parseLine(line), batch);
     return { ...got, notes: batch.notes.join(' '), ms: Date.now() - from };
   };
@@ -431,32 +490,40 @@ async function menus({ input, uia, agent }) {
       const w = await until(() => titled(title), `the window with ${kind}`, 20000);
       await front(w);
       const reads = (part) => until(() => titled(title)?.title.includes(part), `${part} in ${titled(title)?.title}`, 3000);
-      await check(`${kind}: three levels in one go`, async () => {
+      await look(`${kind}: three levels in one go`, w, async () => {
         const got = await go('menu File > Export > Web page > One file');
         await reads('One file');
+        await closed(w);
         return `${got.ms} ms walked`;
-      });
-      await check(`${kind}: the closest name counts`, async () => {
+      }, explore(w, ['File']));
+      await look(`${kind}: the closest name counts`, w, async () => {
         await go('menu File > Export > PDF');
         await reads('PDF document');
       });
-      await check(`${kind}: a miss says what there is and closes them`, async () => {
+      await look(`${kind}: a miss says what there is and closes them`, w, async () => {
         await assert.rejects(go('menu File > Export > Spreadsheet'), /PDF document/);
         await closed(w);
       });
       if (old) {
-        await check(`${kind}: what is greyed out is told`, async () => {
+        await look(`${kind}: what is greyed out is told`, w, async () => {
           await assert.rejects(go('menu File > Save'), /greyed out/);
           await closed(w);
         });
-        await check(`${kind}: a tick is set once`, async () => {
-          await go('menu View > Word wrap = on');
-          await reads('wrap=True');
-          const again = await go('menu View > Word wrap = on');
-          await sleep(300);
-          assert.match(titled(title).title, /wrap=True/, JSON.stringify(again));
-        });
       }
+      await look(`${kind}: a tick is set once`, w, async () => {
+        await go('menu View > Word wrap = on');
+        await reads('wrap=True');
+        const again = await go('menu View > Word wrap = on');
+        await sleep(300);
+        assert.match(titled(title).title, /wrap=True/, JSON.stringify(again));
+        assert.equal(again.was, true, 'and it was told that it is on already');
+        await go('menu View > Word wrap = off');
+        await reads('wrap=False');
+      }, async () => {
+        await go('menu View').catch((e) => console.log(e.message));
+        console.log(await tell(w, 'the View menu, open'));
+        await shut(w);
+      });
       input.closeWindow(w.id);
     }
 
@@ -464,7 +531,7 @@ async function menus({ input, uia, agent }) {
     fs.writeFileSync(note, 'Some words to look at.');
     run('notepad.exe', [note]);
     await real('Notepad', () => input.listWindows().find((w) => /^\*?bob menu note/i.test(w.title) && /notepad/i.test(w.exe)), async (w) => {
-      await check('Notepad: what is in its File menu', async () => {
+      await look('Notepad: what is in its File menu', w, async () => {
         const got = await go('menu File'), names = got.things.map((r) => r.name).join(', ');
         assert.match(names, /save/i);
         await input.combo(['esc']);
@@ -472,13 +539,13 @@ async function menus({ input, uia, agent }) {
         await input.combo(['esc']);
         return names.replace(/\s+/g, ' ').slice(0, 200);
       });
-      await check('Notepad: zooming in, two levels down', async () => {
+      await look('Notepad: zooming in, two levels down', w, async () => {
         await front(w);
         const got = await go('menu View > Zoom > Zoom in');
         await closed(w);
         return `${got.names.join(' > ')}, ${got.ms} ms`;
       });
-      await check('Notepad: a way that is not there leaves no menu open', async () => {
+      await look('Notepad: a way that is not there leaves no menu open', w, async () => {
         await assert.rejects(go('menu View > Zoom > Sideways'), /no "Sideways"/);
         await closed(w);
       });
@@ -487,12 +554,12 @@ async function menus({ input, uia, agent }) {
 
     run('mspaint.exe', []);
     await real('Paint', () => input.listWindows().find((w) => /mspaint/i.test(w.exe)), async (w) => {
-      await check('Paint: its File menu', async () => {
+      await look('Paint: its File menu', w, async () => {
         const got = await go('menu File'), names = got.things.map((r) => r.name).join(', ');
         assert.match(names, /save|new|open/i);
-        await input.combo(['esc']);
+        await shut(w);
         return names.replace(/\s+/g, ' ').slice(0, 200);
-      });
+      }, explore(w, ['File tab', 'File']));
       input.closeWindow(w.id);
     });
 

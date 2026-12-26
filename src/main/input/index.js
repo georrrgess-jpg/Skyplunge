@@ -441,6 +441,8 @@ class Input extends EventEmitter {
   closeSpot(id) { try { return backend.closeSpot?.(id) || null; } catch { return null; } }
   /** Boxes, menus and the like that lie on top of a window, topmost first. */
   popupsOver(id) { try { return backend.popupsOver?.(id) || []; } catch { return []; } }
+  /** Whether a menu of this window is open, or has the keyboard with nothing dropped down. */
+  menuOpen(id) { try { return !!backend.menuOpen?.(id); } catch { return false; } }
   titleOf(id) { try { return (id && backend.titleOf?.(id)) || ''; } catch { return ''; } }
   /** Whether a window is a box of a fixed size, as dialogs are. */
   isBox(id) { try { return backend.sizable ? !backend.sizable(id) : false; } catch { return false; } }

@@ -92,7 +92,7 @@ async function atRest(bob, hwnd, hit, types, signal, most = 1000) {
  */
 async function roll(bob, hwnd, hit, types, signal, { most = 10 } = {}) {
   const { uia, input } = bob, a = input.area?.(hwnd);
-  if (!a || !input.scroll) return null;
+  if (!a || !input.scroll || hit.type === MENU) return null; // the wheel turns what lies under a menu, or closes it
   const x = Math.round(Math.max(a.x + a.w * 0.1, Math.min(a.x + a.w * 0.9, hit.x))), y = Math.round(a.y + a.h / 2), room = a.h * 0.3;
   let now = hit, notch = 100 * (input.windowInfo?.(hwnd)?.scale || 1), last = null;
   for (let i = 0; i < most; i++) {
@@ -338,7 +338,7 @@ async function hitIt(bob, find, how, { signal, notes = [] }) {
       }
       await uncover(bob, hit);
       const target = { op: how === 'double' ? 'double' : 'click', mods: [], label: hit.name || hit.wanted || '' };
-      quiet = how === 'click' && !!uia.canPress?.(hit);
+      quiet = how === 'click' && !hit.byMouse && !!uia.canPress?.(hit);
       // The pointer is on its way while the checks are made, so they cost no time.
       [over, question] = await Promise.all([onTop(bob, hit), bob.risk(target, () => hit), quiet ? null : input.glide(hit.x, hit.y, signal)]);
       spot = hit;

@@ -18,7 +18,7 @@ const bare = ({ name, own, type, x, y, w, h }) => ({ name: own ?? name, type, x,
 
 // What is pressed from the inside. Lists, trees and boxes for text stay with the mouse, as programs do more there than they tell.
 const QUIET = new Set([50000, 50002, 50005, 50011, 50013, 50019, 50031]);
-const WINDOW = 50032; // the kind of a whole window
+const WINDOW = 50032, MENU = 50011; // the kind of a whole window, and of an entry of a menu
 
 class Uia {
   /**
@@ -227,11 +227,22 @@ class Uia {
    * @returns the things as they were found, in no order, or null when the program does not say
    */
   async level(hwnd, { over = false, far = false, patience = 1500 } = {}) {
-    const all = await this.lister.ask({ kind: 'level', hwnd, popups: this.desk.popupsOver(hwnd), over, far }, patience);
-    return Array.isArray(all) ? all.map((r) => {
+    const popups = this.layers(hwnd).slice(0, -1), all = await this.lister.ask({ kind: 'level', hwnd, popups, over, far }, patience);
+    if (!Array.isArray(all)) return null;
+    const came = new Set(this.arrived(hwnd).map(Number)), full = new Set(all.map((r) => r.layer));
+    const boxes = all.some((r) => r.away && r.type === MENU) ? popups.map((h) => ({ h: Number(h), box: this.desk.frame?.(h) })).filter((p) => p.box) : [];
+    const within = (r, { x, y, w, h }) => r.x > x && r.x < x + w && r.y > y && r.y < y + h;
+    return all.map((r) => {
+      // Some programs tell of the entries of an open menu under the menu bar, or say that they are out of view while they
+      // are in plain sight. Where the menu lies is not a matter of what they say.
+      const on = r.type === MENU && r.away && boxes.find((p) => (r.front ? p.h === r.layer : came.has(p.h) && !full.has(p.h)) && within(r, p.box));
+      if (on) {
+        const { away: _, ...seen } = r;
+        r = { ...seen, front: true, layer: on.h };
+      }
       const { toggle: _, selected: __, value: ___, open, ...rest } = r;
       return { ...rest, ...stateOf(r), open: [0, 1, 2].includes(open) ? open > 0 : undefined }; // undefined: nothing opens behind it
-    }) : null;
+    });
   }
 
   /** Makes the one of this name in a long list that has only made what is in view. @returns whether it is there now */
@@ -241,7 +252,22 @@ class Uia {
 
   /** The windows to search: menus and lists that lie on top first. */
   layers(hwnd) {
-    return [...(this.desk?.popupsOver(hwnd) || []), hwnd];
+    const over = this.desk?.popupsOver(hwnd) || [], known = new Set(over.map(Number));
+    return [...over, ...this.arrived(hwnd).filter((h) => !known.has(Number(h))), hwnd];
+  }
+
+  /** From here on each window of this program that comes up belongs on top of this one, whatever kind it is. @param hwnd null to stop that */
+  watchFor(hwnd) {
+    this.watch = hwnd ? { hwnd, stood: new Set((this.desk?.siblings?.(hwnd) || []).map(Number)) } : null;
+  }
+
+  /** The windows that have come up since `watchFor`. */
+  arrived(hwnd) {
+    const { watch } = this;
+    if (!watch || String(watch.hwnd) !== String(hwnd)) return [];
+    const now = this.desk?.siblings?.(hwnd) || [], here = new Set(now.map(Number));
+    for (const h of watch.stood) if (!here.has(h)) watch.stood.delete(h); // a menu that comes back may well be the same window
+    return now.filter((h) => !watch.stood.has(Number(h)));
   }
 
   /**
