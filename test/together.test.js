@@ -83,22 +83,22 @@ const TABLE = [
   ['How much have I spent today?', 'books', 'books'], ['How much are you costing me?', 'books', 'books'],
   // What can be done here. While a job has the mouse, only what needs none of it.
   ['Pause the music.', 'here', 'here'], ['Mute the sound.', 'here', 'here'], ['Turn the volume up.', 'here', 'here'], ['What time is it?', 'here', 'here'], ['What day is it?', 'here', 'here'],
-  ['Scroll down.', 'here', 'agent'], ['Open Spotify.', 'here', 'agent'], ['Switch to Word.', 'here', 'agent'], ['Undo that.', 'here', 'agent'], ['Take a screenshot.', 'here', 'agent'], ['Go back.', 'here', 'agent'],
+  ['Scroll down.', 'here', 'agent'], ['Open Spotify.', 'here', 'in line'], ['Switch to Word.', 'here', 'agent'], ['Undo that.', 'here', 'agent'], ['Take a screenshot.', 'here', 'weighed'], ['Go back.', 'here', 'agent'],
   // Pictures of things he draws himself; diagrams and what is on their screen are for the model.
-  ['Draw a fox in the snow.', 'art', 'agent'], ['Paint a sunset over the sea.', 'art', 'agent'], ['Draw a flowchart of making tea.', 'agent', 'agent'], ['Draw a circle around the save button.', 'agent', 'agent'],
+  ['Draw a fox in the snow.', 'art', 'weighed'], ['Paint a sunset over the sea.', 'art', 'weighed'], ['Draw a flowchart of making tea.', 'agent', 'weighed'], ['Draw a circle around the save button.', 'agent', 'weighed'],
   ['Make a chart of these sales.', 'agent', 'agent'], ['Remind me to draw a fox.', 'tasks', 'tasks'], ['After that, draw a fox in the snow.', 'art', 'in line'],
   // Music: the player's buttons are instant commands, what is on needs no hands, and what only sounds like music goes on.
   ['Turn shuffle on.', 'here', 'here'], ['Repeat this song.', 'here', 'here'], ['Skip two songs.', 'here', 'here'], ['Shuffle this.', 'agent', 'agent'], ['What’s playing?', 'music', 'music'], ['Who sings this?', 'music', 'music'],
-  ['Shuffle my gym playlist.', 'music', 'agent'], ['Play my chill playlist on Spotify.', 'music', 'agent'], ['Play Yellow by Coldplay.', 'music', 'agent'], ['This is my gym playlist.', 'music', 'music'],
+  ['Shuffle my gym playlist.', 'music', 'weighed'], ['Play my chill playlist on Spotify.', 'music', 'weighed'], ['Play Yellow by Coldplay.', 'music', 'weighed'], ['This is my gym playlist.', 'music', 'music'],
   ['Remind me to shuffle my playlist.', 'tasks', 'tasks'], ['After that, shuffle my gym playlist.', 'music', 'in line'],
-  ['Shuffle the slides.', 'agent', 'agent'], ['Play the video in this folder.', 'agent', 'agent'], ['Skip the meeting.', 'agent', 'agent'], ['Repeat the last paragraph.', 'agent', 'agent'], ['Save this as my gym plan.', 'agent', 'agent'],
+  ['Shuffle the slides.', 'agent', 'weighed'], ['Play the video in this folder.', 'agent', 'agent'], ['Skip the meeting.', 'agent', 'agent'], ['Repeat the last paragraph.', 'agent', 'weighed'], ['Save this as my gym plan.', 'agent', 'agent'],
   // The quick lane.
   ['Hello Bob.', 'quick', 'quick'], ['Thanks.', 'quick', 'quick'], ['What is 12 times 9?', 'quick', 'quick'], ['What’s the weather?', 'quick', 'quick'],
   ['What is the capital of Portugal?', 'question', 'alongside'], ['Who wrote Hamlet?', 'question', 'alongside'],
   // All else takes the agent, also what only looks like something for the list, the line or the books.
-  ['Summarize this page.', 'agent', 'agent'], ['Make it shorter.', 'agent', 'agent'], ['No, the blue one.', 'agent', 'agent'], ['Also mention the price.', 'agent', 'agent'], ['What does this error mean?', 'agent', 'agent'],
-  ['Add another row.', 'agent', 'agent'], ['Add a row to my table.', 'agent', 'agent'], ['Schedule a meeting with Ana at 3.', 'agent', 'agent'], ['How much does it cost to fly to Rome?', 'agent', 'agent'],
-  ['Again.', 'agent', 'agent'], ['Keep going.', 'agent', 'agent'], ['Yes.', 'agent', 'agent'], ['Okay.', 'agent', 'agent'], ['Later.', 'agent', 'agent'], ['Snooze.', 'agent', 'agent'], ['How much did that cost?', 'agent', 'books'],
+  ['Summarize this page.', 'agent', 'agent'], ['Make it shorter.', 'agent', 'agent'], ['No, the blue one.', 'agent', 'agent'], ['Also mention the price.', 'agent', 'agent'], ['What does this error mean?', 'agent', 'weighed'],
+  ['Add another row.', 'agent', 'agent'], ['Add a row to my table.', 'agent', 'agent'], ['Schedule a meeting with Ana at 3.', 'agent', 'weighed'], ['How much does it cost to fly to Rome?', 'agent', 'weighed'],
+  ['Again.', 'agent', 'weighed'], ['Keep going.', 'agent', 'nobody'], ['Yes.', 'agent', 'nobody'], ['Okay.', 'agent', 'nobody'], ['Later.', 'agent', 'weighed'], ['Snooze.', 'agent', 'weighed'], ['How much did that cost?', 'agent', 'books'],
 ];
 
 // Where it matters what came just before.
@@ -114,7 +114,7 @@ const MOMENTS = [
   ['board, busy', 'Close the diagram.', 'board'], ['board, busy', 'Make it shorter.', 'agent'], ['board, busy', 'How far are you?', 'jobs'],
   ['list', 'Tick off milk.', 'widgets'], ['list', 'Make it blue.', 'widgets'], ['list', 'Add butter to the shopping list.', 'widgets'], ['list', 'What’s left on the shopping list?', 'widgets'], ['list', 'Hide my widgets.', 'widgets'],
   ['list', 'Make it bold.', 'here'], ['list', 'Scroll down.', 'here'], ['list', 'Close this window.', 'here'], ['list', 'Undo that.', 'widgets'], ['list', 'Add buy milk to my tasks.', 'tasks'], ['list', 'Stop.', 'stop'], ['list', 'Set a timer for ten minutes.', 'tasks'],
-  ['approval', 'Yes.', 'approval'], ['approval', 'No.', 'approval'], ['approval', 'Stop.', 'approval'], ['approval', 'Okay.', 'approval'], ['approval', 'Remind me to call Sam at 3.', 'agent'], ['approval', 'Make it shorter.', 'agent'], ['approval', 'What about Paris?', 'agent'],
+  ['approval', 'Yes.', 'approval'], ['approval', 'No.', 'approval'], ['approval', 'Stop.', 'approval'], ['approval', 'Okay.', 'approval'], ['approval', 'Remind me to call Sam at 3.', 'weighed'], ['approval', 'Make it shorter.', 'agent'], ['approval', 'What about Paris?', 'weighed'],
 ];
 
 test('one sentence, one taker: who gets what with nothing going on, during a job, and just after something', async (t) => {
@@ -151,7 +151,9 @@ test('of all the commands he does on the spot, none is taken by the list, the jo
   const here = said.filter(([, want]) => want !== 'model' && !want.startsWith('='));
   assert.ok(here.length > 800, `${here.length} commands`);
   for (const running of [false, true]) {
-    const taken = here.filter(([text]) => b.talk.skills.some((s) => s.match(text, { running, wasAsked: false, spoken: true })));
+    // While a job runs, "pause", "wait" and "keep going" are about that job.
+    const his = (text) => running && ['pause', 'on'].includes(b.talk.during.sort(text)?.kind);
+    const taken = here.filter(([text]) => !his(text) && b.talk.skills.some((s) => s.match(text, { running, wasAsked: false, spoken: true })));
     assert.deepEqual(taken.map(([text]) => text), []);
   }
 });

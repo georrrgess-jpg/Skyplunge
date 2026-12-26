@@ -20,6 +20,7 @@ const { chatter } = require('./chatter');
 const { labelOf, SITES } = require('./phrases');
 const { VERBS } = require('./asked');
 const { beside } = require('./talk/beside');
+const { During } = require('./talk/during');
 const { begun: rightAtTheStart, noNoise } = require('./language');
 const system = require('./system');
 const { later } = require('./later');
@@ -59,6 +60,7 @@ const INKED_MS = 90e3, UNDRAW = /^(?:(?:please|no|ok(?:ay)?|bob)[\s,]+)*(?:undo|
 const ONWARD_MS = 90000; // for this long "and tomorrow?" goes on from the last answer
 const UNHEARD_MS = 700; // a voice for that long, and no words: he says so
 const AGAIN_MS = 60e3; // what is said twice within that was meant for him after all
+const BESIDE_MS = 15e3; // so long after an answer beside a job the next line waits until it is spoken
 const TALKING_MS = 45000; // for this long after a word with Bob, a bare "hello" is meant for him
 // Titles of pages that stand between you and the page you asked for.
 const IN_THE_WAY = /^(?:sign in|log ?in|choose an account|who[’']s using|before you continue|consent|verify)/i;
@@ -129,6 +131,9 @@ class Session extends EventEmitter {
     // at all that comes while a question is open: whoever asks says nothing more until it is answered.
     this.on('caption', (c) => {
       if (!('by' in c)) c.by = (c.spent ? c.spent.by : this.relays ? agent.by : this.by) || null;
+      // An answer beside the job and what the job itself says do not cut each other off.
+      if (c.text && (c.aside || Date.now() < this.besideTill) && this.voice?.talking?.()) c.more = true;
+      if (c.aside) this.besideTill = Date.now() + BESIDE_MS;
       if (c.text && /^(?:done|say|ask)$/.test(c.kind)) [this.lastLine, this.lastVoice] = [c.text, c.voice || undefined];
       if (c.text && c.kind !== 'ask' && (agent.approval || (agent.running && !this.relays))) this.cameUp();
     });
@@ -157,6 +162,7 @@ class Session extends EventEmitter {
     this.jobs = new Jobs(this);
     this.wrong = new Wrong(this);
     this.missing = new Missing(this);
+    this.during = new During(this);
     this.phrase = phrase;
     this.opener = new Opener();
     input.on('panic', () => this.stopEverything());
@@ -451,8 +457,9 @@ class Session extends EventEmitter {
    * A yes may be for what came up just before the question, or in the middle of it. Then it takes a second one.
    * @returns true when this one does not count
    */
-  doubt(text) {
-    const { up = 0, doubted = 0 } = this, now = Date.now();
+  doubt(text, began = 0) {
+    const { up = 0, doubted = 0, reminded = 0 } = this, now = Date.now();
+    if (up <= reminded && (began || now) > reminded) return false; // he has just put the question to them again
     if (up <= doubted || (up < this.agent.approval.at && now - up > OFFHAND_MS)) return false;
     // Without a "yes" or "okay" of Bob's own, which would drown out theirs.
     const line = this.meant?.(text) ? 'That was for the reminder. And my question?' : 'Just to be sure: was that for my question?';
@@ -806,7 +813,7 @@ class Session extends EventEmitter {
         return this.waitForMore({ ...what, must: says.must }, Math.max(left, 15));
       }
       if (says.must) return this.noMore({ ...what, must: true });
-    } else if (!this.agent.approval && !this.agent.running && !this.early.length && isUnfinished(text)) {
+    } else if (!this.agent.approval && !this.early.length && isUnfinished(text)) {
       // "Open the..." and a breath: wait for the rest instead of guessing.
       turn.outcome = 'held';
       return this.waitForMore({ text, said, ask: read.ask, during: heard.approval, turn });
@@ -872,7 +879,7 @@ class Session extends EventEmitter {
     };
     if (agent.running) {
       agent.note(`They had not finished speaking when you began. In full they said: “${whole}”. What is done of it already stays done; do nothing twice`);
-      agent.send(whole);
+      agent.send(whole, { how: 'swap' });
       return again();
     }
     if (this.answering) {
@@ -1004,7 +1011,7 @@ class Session extends EventEmitter {
     this.last = null;
     this.agent.browsers?.heard?.(text);
     this.agent.note('The previous request was misheard. What follows is what they really said; undo anything that no longer fits');
-    this.agent.running ? this.agent.send(text) : this.work(text, { fresh: false });
+    this.agent.running ? this.agent.send(text, { how: turn.taken ? 'fix' : 'swap', strong: true }) : this.work(text, { fresh: false });
   }
 
   // --- requests -----------------------------------------------------------
@@ -1027,10 +1034,11 @@ class Session extends EventEmitter {
       // A "yeah" that began before the question appeared was meant for something else, spoken or typed.
       // What is typed as an answer comes with the number of its question instead (island:answer).
       if (a === 'yes' && during !== this.agent.approval) return;
-      if ((a === 'yes' || THANKS.test(text.trim())) && this.doubt(text)) return;
+      if ((a === 'yes' || THANKS.test(text.trim())) && this.doubt(text, spoken && this.heard?.began)) return;
       if (a === 'yes') return this.agent.answer(true);
-      if (a === 'no') return this.agent.answer(false);
-      return (await this.meanwhile(text, { spoken, turn })) || this.agent.send(text);
+      // "No, to Anna" is more than a no.
+      if (a === 'no') return /^\W*(?:no+|nope|nah|wait|not|don['’]?t)\b\W+(?:\S+\s+)*\S/i.test(text) && ['fix', 'add', 'swap'].includes(this.during.sort(text).kind) && this.agent.running ? void this.agent.send(text, { how: 'fix', strong: true }) : this.agent.answer(false);
+      return (await this.meanwhile(text, { spoken, turn })) || (this.agent.running ? this.during.hear(text, { spoken, turn }) : this.agent.send(text));
     }
     const gone = isStop(text) && this.letGo?.(text); // it was only about the timer they have just set
     if (gone) return this.say(text, gone);
@@ -1113,7 +1121,8 @@ class Session extends EventEmitter {
       if (handled && (await handled)) return;
       const heard = this.jobs.hear(text, { turn });
       if (heard && (await heard)) return;
-      this.agent.running ? this.agent.send(text) : this.work(text); // it may have ended meanwhile
+      if (!this.agent.running) return void this.work(text); // it has ended meanwhile
+      await this.during.hear(text, { turn, spoken });
       return;
     }
     const unanswered = this.answering && !this.answering.began ? this.answering.question : '';
@@ -1258,7 +1267,7 @@ class Session extends EventEmitter {
     this.lastTalk = Date.now();
     if (!(stock || common)) [answer, voice] = this.opener.next(answer, voice);
     this.told(question, known || answer); // `known`: what the model is told instead of words that came from outside, such as a mail
-    if (answer) this.emit('caption', { kind: 'done', text: answer, card, mood, stock: stock || common, voice, ...(acts ? { acts } : {}), ...(spent ? { spent } : {}), ...(by === undefined ? {} : { by }) });
+    if (answer) this.emit('caption', { kind: 'done', text: answer, card, mood, stock: stock || common, voice, ...(acts ? { acts } : {}), ...(spent ? { spent } : {}), ...(by === undefined ? {} : { by }), ...(aside ? { aside: true } : {}) });
     if (!aside && !this.agent.running) this.setState('ready');
   }
 
@@ -1268,6 +1277,7 @@ class Session extends EventEmitter {
     this.jobs.talked();
     this.agent.remember('user', question);
     this.agent.remember('bob', answer);
+    if (this.agent.running) return this.agent.toldBeside(question, answer);
     if (this.agent.previousId) this.agent.note(`Meanwhile the user asked “${question}” and Bob answered “${answer}”`);
   }
 

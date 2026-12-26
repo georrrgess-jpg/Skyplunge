@@ -24,10 +24,11 @@ const { toEditor } = require('./office/editor');
 const { Trail, Routines, placeOf } = require('./routines');
 const { Lessons } = require('./lessons');
 const { clearTheWay } = require('./way');
-const { leftOut, startsElsewhere, unsaid } = require('./asked');
+const { startsElsewhere } = require('./asked');
 const check = require('./check');
 const worded = require('./worded');
 const aftermath = require('./aftermath');
+const { Goal } = require('./goal');
 const { again } = require('./again');
 const { saying } = require('./which');
 const { typeInto } = require('./typing');
@@ -119,6 +120,7 @@ const WAYS = [
   { way: 'by menu', ops: ['menu'], how: 'the menu or search box of the program' },
 ];
 const GIVE_IN = 6, ASK_AT = 8; // tries in a row that got nowhere: from the first on he is told to stop, at the second the user is asked
+const HEED_MS = 1800; // so long nothing final is done while it is being found out what they have just said
 const NOTE_CHARS = 1500, NOTES_CHARS = 9000; // one note, and all of them together
 const NET = { busy: 90e3, fresh: 12e3, every: 1500, rate: 6000 }; // how long he waits for the connection in the middle of a job and before one, between two tries, and when OpenAI asks for a pause
 const LATE_MS = 2500; // how long a page that is still coming in is waited for before a step is tried again
@@ -211,6 +213,7 @@ class Batch {
     this.failing = null; // a line that did not work, until the next one shows whether there is an `else`: { line, note, app }
     this.unmet = false; // the last line was an `if` that did not apply
     this.last = ''; // the command that ran last
+    this.now = ''; // the one that is running
     this.denied = false; // the user said no to the line that is running
   }
 
@@ -338,7 +341,8 @@ class Batch {
     const app = placeOf(this.agent.front?.());
     for (let again = false; ; again = true) {
       try {
-        await this.agent.execute(cmd, this);
+        this.now = cmd.op;
+        await this.agent.execute(cmd, this).finally(() => (this.now = ''));
         if (this.denied) return (this.denied = false);
         if (cmd.op === 'expect' || cmd.op === 'until') this.proof = true;
         else if (INPUT_OPS.has(cmd.op)) this.proof = false;
@@ -520,7 +524,10 @@ class Agent extends EventEmitter {
     this.empty = 0; // replies without a command, see noCommand
     this.wordy = false; // what did not work last had nothing to do with the screen
     this.trail = new Trail(); // what worked, in order
-    this.request = ''; // what the user asked for, as long as it is one thing
+    if (!answers) this.goal = new Goal(); // what the user asked for, and what they said to it on the way
+    this.between = ''; // what they said in between that may have been only a question
+    this.resting = null; // they have him wait, see rest()
+    this.cutInto = false; // something new was said in the middle of it, and the model is yet to hear it
     this.ended = null; // how the job came to its end
     this.cleared = 0; // boxes that he waved off by himself, see way.js
     this.trips = []; // see learnFrom
@@ -545,6 +552,12 @@ class Agent extends EventEmitter {
     this.sideNotes.push(text);
   }
 
+  /** A question was answered beside the job. It hears so in a line, so that it neither answers again nor takes it for a task. */
+  toldBeside(question, answer) {
+    this.note(`In between they asked “${short(question, 160)}” and were told “${short(answer, 240)}”. That is settled; carry on with the job`);
+    this.goal.due = true;
+  }
+
   /** Which program is in front, as a key of guides.js. */
   appInFront() {
     return appOf(this.front());
@@ -560,26 +573,102 @@ class Agent extends EventEmitter {
   }
 
   /** @param goingOn see freshStart */
-  send(text, { goingOn = false } = {}) {
+  /**
+   * @param how what it is to a job that runs, see talk/during.js: 'add' | 'fix' | 'swap' (another job in its place) |
+   *            'signal' (they have done what he waited for) | 'maybe' (nobody could tell). Without it, it is a correction
+   * @param strong it speaks against what he is doing right now
+   * @returns true when the running step goes on, so that nothing shows yet that he has heard it
+   */
+  send(text, { goingOn = false, how = '', strong = !how } = {}) {
+    const now = this.busyWith(), going = this.running && !this.approval;
     this.inbox.push(text);
     this.halted = false;
     this.heard++;
     if (this.approval) this.answer(false, 'they said something else instead');
-    if (this.running) {
-      this.interrupted = true;
-      this.checked = true; // they may have changed their mind about the plan
-      this.replanned = true;
-      this.trail.mixed = true;
-      Object.assign(this, { stuck: 0, pushes: 0, refused: false, request: '' });
+    if (this.running) return this.takeIn(text, { how: how || 'fix', strong, now }) && going;
+    const answers = goingOn && this.ended?.op === 'ask';
+    this.freshStart({ goingOn, answers });
+    this.by = this.whose?.() || null; // the task it is done for
+    if (answers && this.goal.text) this.goal.hear(text, 'answer');
+    else this.goal = new Goal(text);
+    this.emit('begin', { text, by: this.by });
+    this.loop();
+    return false;
+  }
+
+  /** Something for the job that runs. Its goal stays, and the step is only torn apart when it goes against what they want. */
+  takeIn(text, { how, strong, now }) {
+    const swap = how === 'swap', { batch } = this;
+    this.cutInto = true;
+    this.trail.mixed = true;
+    this.rest(false, true);
+    Object.assign(this, { stuck: 0, pushes: 0, refused: false });
+    if (swap) {
+      if (this.steps) this.emit('plan', null);
+      Object.assign(this, { goal: new Goal(text), steps: null, planned: false, checked: false });
+      this.replaced = true;
+    } else this.goal.hear(text, how, this.doneSoFar);
+    // Nothing has been done yet, or he only waits for them: the sooner he hears it the better.
+    const idle = !this.trail.acts && !this.batch?.acts.length && !now, waits = now === 'watch' || (['wait', 'until', 'gather'].includes(now) && !['add', 'maybe'].includes(how));
+    if (swap || strong || idle || waits || (how === 'fix' && !now)) {
       this.ctl?.abort();
       this.emit('state', 'thinking');
-    } else {
-      this.freshStart({ goingOn, answers: goingOn && this.ended?.op === 'ask' });
-      this.by = this.whose?.() || null; // the task it is done for
-      this.request = text;
-      this.emit('begin', { text, by: this.by });
-      this.loop();
+      return false;
     }
+    if (how === 'fix' && batch && !batch.stopped) batch.halt('What came after that was not run, as they have changed something: see what they say.');
+    return true;
+  }
+
+  /** What they asked for: the words themselves, with what was added on the way. */
+  get request() {
+    return this.goal?.request() || '';
+  }
+
+  /** The command that is running right now, or ''. */
+  busyWith() {
+    return (this.running && !this.batch?.over && this.batch?.now) || '';
+  }
+
+  /** How many things have been done. */
+  get doneSoFar() {
+    return this.trail.entries.length + this.made.length;
+  }
+
+  /** They have him wait before the next step, or go on. */
+  rest(on, quiet = false) {
+    if (!on === !this.resting || (on && !this.running)) return;
+    const { resting } = this;
+    this.resting = on ? { at: Date.now() } : null;
+    if (on) this.emit('state', 'yielding', 'Paused');
+    else {
+      resting.goOn?.();
+      if (!quiet) this.emit('state', 'thinking');
+    }
+  }
+
+  /** Holds still for as long as they want him to. @returns for how long that was, in ms */
+  async rests(signal) {
+    const from = Date.now();
+    while (this.resting && !signal?.aborted && !this.halted) {
+      const { resting } = this;
+      let stop;
+      await new Promise((r) => {
+        resting.goOn = stop = r;
+        signal?.addEventListener('abort', r, { once: true });
+      });
+      signal?.removeEventListener('abort', stop);
+    }
+    return Date.now() - from;
+  }
+
+  /**
+   * Before anything that cannot be taken back, and before he says that he is done: have they just said something that
+   * he has not taken in yet? What it is may still be found out, which takes a moment.
+   */
+  async heed(signal) {
+    for (const end = Date.now() + (this.heedMs ?? HEED_MS); this.weighing && Date.now() < end; ) await Promise.race([this.weighing, sleep(end - Date.now())]);
+    if (signal?.aborted) throw new Aborted();
+    if (this.inbox.length) throw Object.assign(new Error('Not done yet: they have just said something more, which you hear now. Take it in first'), { pushedBack: true });
   }
 
   /**
@@ -592,6 +681,7 @@ class Agent extends EventEmitter {
     this.halted = false;
     this.heard++;
     this.freshStart(route);
+    this.goal = new Goal(route.text);
     this.by = this.whose?.() || null;
     this.route = route;
     this.emit('begin', { text: route.text, by: this.by });
@@ -611,7 +701,7 @@ class Agent extends EventEmitter {
     lines.forEach((l) => batch.push(l));
     await batch.end();
     if (this.halted) return true;
-    const smooth = !batch.stopped && !signal.aborted;
+    const smooth = !batch.stopped && !signal.aborted && !this.inbox.length;
     // It all went through, but did it do anything? Words that it waited for may have been there all along,
     // so either another page is in front now, or the picture has to be another one.
     if (smooth && batch.acts.length && shot.look && this.input.foregroundTitle() === title) {
@@ -628,7 +718,7 @@ class Agent extends EventEmitter {
       return true;
     }
     this.trail.mixed = true;
-    if (!signal.aborted) failed?.();
+    if (!signal.aborted && !this.inbox.length) failed?.();
     this.note(`Bob began on “${short(text, 120)}” by himself, ${how}: ${short(lines.join(' → '), 600)}. ${batch.report()} Carry on from there; do not repeat what is done`);
     if (!this.inbox.length) this.inbox.push(text);
     this.failed = batch.failed || false;
@@ -673,6 +763,7 @@ class Agent extends EventEmitter {
   halt() {
     this.halts = (this.halts || 0) + 1;
     this.halted = true;
+    this.rest(false, true);
     this.inbox = [];
     this.ctl?.abort();
     if (this.approval) this.answer(false, 'they pressed stop');
@@ -819,6 +910,7 @@ class Agent extends EventEmitter {
     this.input.hurry?.(true);
     this.interrupted = false;
     this.done = 0; // turns of this job so far
+    this.batch = null;
     if (!this.resumed) this.began = Date.now();
     this.wish = [this.resumed && this.wish, ...this.inbox].filter(Boolean).join(' ');
     if (this.steps && this.planned) this.showPlan();
@@ -853,6 +945,7 @@ class Agent extends EventEmitter {
       }
     } finally {
       this.running = this.resumed = false;
+      this.resting = null;
       this.granted = false;
       if (this.steps) this.emit('plan', null);
       if (this.ended?.op === 'done' && !this.refused) this.trips.forEach((x) => x.but && this.lessons.saw(x));
@@ -1016,6 +1109,11 @@ class Agent extends EventEmitter {
     }
     const parts = texts.length && !this.underWay ? partsOf(texts.join(' ')) : [];
     if (parts.length) context.push(`[Parts of this request: ${parts.map((p, i) => `${i + 1}. ${short(p, 80)}`).join('  ')}. Make them your plan. What needs no screen goes into \`aside\` first and is done meanwhile.]`);
+    // The goal once more after every interruption, on a fresh page and now and then, so that he does not lose sight of it.
+    const cutInto = texts.length > 0 && this.interrupted;
+    this.goalSent = this.goal.wanted({ turn: this.done, fresh: !this.previousId }) || cutInto;
+    if (this.goalSent) context.push(`[${this.goal.line({ left: this.stagesLeft(), now: texts })}]`);
+    if (cutInto) context.push(`[${this.saidAmid(texts)}]`);
     // Notes stay queued until a reply succeeds, so an interruption can't lose them.
     this.notesSent = this.sideNotes.length;
     context.push(...this.sideNotes.map((n) => `[${n}]`));
@@ -1036,6 +1134,15 @@ class Agent extends EventEmitter {
       input.push({ role: 'user', content: [{ type: 'input_text', text: [...context, ...(texts.length ? texts : ['Continue.'])].join('\n') }, ...(this.carried || []), ...view.items] });
     }
     return input;
+  }
+
+  /** What the words that follow are to the job. */
+  saidAmid(texts) {
+    const hows = new Set(this.goal.said.filter((s) => texts.includes(s.text)).map((s) => s.how));
+    if (!hows.size) return 'They want this instead of the job before. Leave that as it is';
+    if (hows.has('maybe')) return 'They say this while you work. A question: answer it in a few words with `say`, then go on in the same call. A wish: it goes into this job. Nothing of the job is off';
+    if (hows.has('fix')) return 'They correct this job while you work. Put right what no longer fits, and keep the rest';
+    return hows.has('signal') ? 'They say this while you wait. Look whether it is so, and go on' : 'They add this to the job while you work. The rest of it stays';
   }
 
   /**
@@ -1173,10 +1280,18 @@ class Agent extends EventEmitter {
   }
 
   async turn() {
+    if (this.resting) await this.rests();
+    if (this.halted) return true;
     const texts = this.inbox.splice(0), asked = texts.join(' ');
     texts.forEach((t) => this.remember('user', t));
     if (texts.length) this.granted = false; // a new instruction voids an earlier yes
-    if (texts.length && this.done) this.wish = `${this.wish} ${asked}`; // it goes on with this as well
+    if (texts.length && this.done) this.wish = this.replaced ? asked : `${this.wish} ${asked}`; // it goes on with this as well
+    this.replaced = false;
+    if (texts.length && this.cutInto) {
+      this.interrupted = true;
+      this.cutInto = false;
+      this.between = this.goal.said.some((s) => s.how === 'maybe' && texts.includes(s.text)) ? asked : '';
+    }
     const { thrift } = this, idle = Date.now() - this.repliedAt;
     const worn = this.previousId && thrift.worn({ tokens: this.contextTokens, idle, asked, busy: this.underWay, passed: this.chain?.passed });
     // "Clicking Next order" does not tell which orders are done, so he writes that down before the page is turned.
@@ -1286,6 +1401,7 @@ class Agent extends EventEmitter {
     }
     clearTimeout(grace);
     this.sideNotes.splice(0, this.notesSent);
+    if (this.goalSent) this.goal.told(this.done);
     this.carried = null;
     this.guidesSent.forEach((k) => this.guided.add(k));
     this.noteShown(view, shot);
@@ -1338,11 +1454,14 @@ class Agent extends EventEmitter {
     if (signal.aborted) return false;
     if (batch.outcome === 'ignore' && this.interrupted) {
       this.interrupted = false;
+      this.goal.takeBack(texts);
+      this.wish = this.goal.words() || this.wish;
       this.lastReport = 'Right, that was not meant for you. Carry on with the task it cut into. If you were waiting for a confirm, ask it again.';
       return false;
     }
     if (batch.outcome && !batch.stopped) return true;
     this.interrupted = false;
+    if (batch.acts.length) this.between = '';
     if (batch.touched && !batch.settled) {
       const { calming } = batch;
       const early = calming?.moves === batch.moves;
@@ -1414,6 +1533,12 @@ class Agent extends EventEmitter {
     };
 
     const extra = OPS.get(cmd.op);
+    if (this.resting) {
+      const paused = await this.rests(signal);
+      if (signal.aborted) throw new Aborted();
+      batch.wantsAll = true;
+      throw Object.assign(new Error(`they had you wait for ${Math.max(1, Math.round(paused / 1000))} s, and the screen may have changed. Not run yet; go on from what you see now`), { pushedBack: true });
+    }
     if (['open', 'browse', 'aside'].includes(cmd.op) || (['type', 'set', 'paste', 'write'].includes(cmd.op) && /^\s*\S+\s*$/.test(cmd.text || ''))) await this.carries(cmd, signal);
     if (INPUT_OPS.has(cmd.op) || extra?.hands) {
       if ((await this.yieldToUser(signal)) && batch.ran) throw new Aborted('user');
@@ -1678,6 +1803,7 @@ class Agent extends EventEmitter {
         batch.wantsAll = true;
         break;
       case 'confirm': {
+        await this.heed(signal);
         await this.lookFirst(cmd.text || '', signal);
         const { yes, why } = this.settings.get('approval') === 'never' ? { yes: true } : await this.consent(cmd.text || 'Go ahead?', batch.going);
         if (signal.aborted) throw new Aborted();
@@ -1690,6 +1816,8 @@ class Agent extends EventEmitter {
       case 'done':
       case 'ask':
       case 'ignore':
+        await this.heed(signal);
+        if (cmd.op === 'done') this.answeredOnly(cmd, batch);
         // Giving up is only allowed once other routes have been tried too.
         if (cmd.op !== 'ignore' && this.tried && !this.refused && this.stuck < GIVE_IN && !(cmd.op === 'ask' && /\?\s*$/.test(cmd.text)) && this.pushes < 2 && GIVING_UP.test(cmd.text.replace(/’/g, "'")) && !NEEDS_USER.test(cmd.text)) {
           this.pushes++;
@@ -1708,12 +1836,12 @@ class Agent extends EventEmitter {
           await this.prove(this.steps.list.length, signal);
         }
         if (cmd.op === 'done' && !this.refused && this.request && this.tried) {
-          const missing = leftOut(this.request, this.trail, cmd.text), values = missing.length ? [] : unsaid(this.request, this.trail, cmd.text);
-          this.request = ''; // said once
+          const { parts: missing, values } = this.goal.open(this.trail, cmd.text, this.doneSoFar);
           if (values.length) throw Object.assign(new Error(`Not said to the user yet: ${values.map((v) => `“${v}”`).join(' and ')} from the request is in nothing you entered. If it is there after all, repeat the done. Otherwise put it in now.`), { pushedBack: true });
           if (missing.length) throw Object.assign(new Error(`Not said to the user yet: they also asked “${missing.join('” and “')}”, and nothing you did looks like that. If it is done after all, or cannot be done, say so with done. Otherwise do it now.`), { pushedBack: true });
         }
         if (cmd.op === 'done') await this.lookOver(cmd.text, batch, signal);
+        await this.heed(signal); // the checks take a while
         batch.outcome = cmd.op;
         this.ended = { op: cmd.op, title: input.foregroundTitle() };
         if (cmd.op === 'ignore') this.emit('caption', { kind: 'clear' }), this.emit('ignored');
@@ -1731,6 +1859,24 @@ class Agent extends EventEmitter {
         if (['disk', 'mail', 'calendar', 'tool', 'browse'].includes(cmd.op)) this.granted = false; // the yes was for this, not for a button after it
         if (signal.aborted && extra?.hands) throw new Aborted();
     }
+  }
+
+  /**
+   * They had asked something in between, and he answers it with `done` as if that were the end of the job. It is said,
+   * and the job goes on.
+   */
+  answeredOnly(cmd, batch) {
+    const { between } = this;
+    this.between = '';
+    if (!between || batch.acts.length || this.refused || !cmd.text || !this.goal.text) return;
+    this.remember('bob', cmd.text);
+    this.emit('caption', { kind: 'say', text: cmd.text });
+    throw Object.assign(new Error(`That has been said to them as the answer to “${short(between, 80)}”. ${this.goal.line({ left: this.stagesLeft() })} If the job itself is finished too, say so with done. Otherwise carry on with it now.`), { pushedBack: true });
+  }
+
+  /** What the plan still has, without the stage that he is at. */
+  stagesLeft() {
+    return this.steps ? this.steps.list.slice(this.steps.at) : [];
   }
 
   // --- plans ----------------------------------------------------------------
@@ -1970,6 +2116,7 @@ class Agent extends EventEmitter {
   }
 
   async permit(question, signal, rounds = this.batch?.going) {
+    if (question) await this.heed(signal); // "and Dana in copy" comes before "Send"
     if (!question || this.granted) return;
     const { yes, why } = await this.consent(question, rounds);
     if (signal.aborted) throw new Aborted();

@@ -814,7 +814,7 @@ class Jobs {
     this.show();
     this.side();
     if (reply.outcome === 'answered') talk.say(text, { answer: reply.text, by: job.by }, { aside: agent.running });
-    else if (reply.outcome === 'screen') agent.running ? agent.send(text) : talk.work(text);
+    else if (reply.outcome === 'screen') agent.running || agent.approval ? talk.during.ask(text, { look: true }) : talk.work(text);
   }
 
   // --- again ---------------------------------------------------------------------------------

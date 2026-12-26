@@ -141,7 +141,7 @@ class Call extends EventEmitter {
   worth(text, whole = true) {
     const { talk, agent } = this;
     if (agent.approval || talk.asked || openOffer(agent) || listens(text) || ordering(text) || this.instant(text, whole)) return false;
-    if (agent.running && CHANGES.test(straight(text))) return false;
+    if (agent.running && (CHANGES.test(straight(text)) || talk.during?.minds(text))) return false;
     return !(this.last && !this.last.answered && Date.now() - this.last.at < CORRECT_MS && CORRECTS.test(straight(text)));
   }
 
@@ -429,7 +429,7 @@ class Call extends EventEmitter {
     if (this.over && !this.over.cut && !idle) this.cut();
     if (agent.approval || talk.asked || openOffer(agent)) return false;
     if (!idle && this.instant(text)) return false;
-    if (agent.running && !idle && (CHANGES.test(straight(text)) || ordering(text))) return false;
+    if (agent.running && !idle && (CHANGES.test(straight(text)) || ordering(text) || talk.during?.minds(text))) return false;
     return this.holds(text, { during, turn, idle });
   }
 
