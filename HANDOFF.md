@@ -43,7 +43,7 @@ Who works where right now. A request to others, not a lock. Only seen once it is
 
 | Area (paths) | Branch | What for | Since (UTC) | Until (UTC) |
 | --- | --- | --- | --- | --- |
-| (none) | | | | |
+| `src/main/openai.js`, `src/main/listen.js`, `src/main/talk/troubles.js`, `src/main/trouble.js`, `src/main/parts/trouble.js`, `fail()` in `src/main/session.js`, the version | `claude/dazzling-ritchie-sf1bvx` | 4.2.1: says and logs why OpenAI refuses, and goes on listening where it can | 2026-12-26 23:45 | 2026-12-27 12:00 |
 
 ## Handoffs
 
