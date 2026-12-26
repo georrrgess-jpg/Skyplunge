@@ -429,6 +429,14 @@ test('the Workshop shows one job once, several on the board, and says a step a s
   assert.ok(words(two).includes('2 jobs'));
 });
 
+test('the question of a helper is answered where it stands, and who waits for a free place says so', async (t) => {
+  const got = [], p = await open(t, 'crew', { state: { ...CREW, jobs: [WORK('a', { state: 'asking', question: 7, step: 'Send the request?' }), WORK('b', { state: 'waiting', kind: 'web', step: '' })], going: 1 }, reply: (d) => (got.push(d), { ...CREW, jobs: [WORK('a')] }) });
+  assert.match(p.words(), /Send the request\?/);
+  assert.match(p.words(), /Waits for a free place/);
+  await p.button('Yes').click();
+  assert.deepEqual(got, [{ id: 7, yes: true }]);
+});
+
 test('a small result with nothing beside it takes the whole row', async (t) => {
   const p = await open(t, 'crew', { state: { ...CREW, past: [BROUGHT(1, 'words'), BROUGHT(2, 'letter'), BROUGHT(3, 'words'), BROUGHT(4, 'words'), BROUGHT(5, 'words')] } });
   const cards = p.el.all().filter((e) => /^rs-card /.test(e.className));

@@ -167,7 +167,7 @@ export async function mount(el, { call, on, ui, go: leadTo }) {
     bob.setDoing(BUSY.has(job.state) ? doing(job) : null);
     about.replaceChildren(h('p', {}, h('i', { class: `lamp ${LAMP[job.state] || 'hollow'}` }), SAYS[job.state]), h('h2', {}, job.title));
     // The step he is at closes the list of those before it, and is said nowhere else.
-    const steps = (job.step && job.steps.at(-1) !== job.step ? [...job.steps, job.step] : job.steps).slice(-6), of = `${job.id}|${job.state}|${steps.join('|')}`;
+    const steps = (job.step && !job.question && job.steps.at(-1) !== job.step ? [...job.steps, job.step] : job.steps).slice(-6), of = `${job.id}|${job.state}|${steps.join('|')}`;
     if (timeline.dataset.of !== of) {
       const further = timeline.dataset.of?.startsWith(`${job.id}|`) && timeline.lastElementChild?.textContent !== steps.at(-1);
       timeline.dataset.of = of;
@@ -175,9 +175,10 @@ export async function mount(el, { call, on, ui, go: leadTo }) {
       if (further) ui.arrive(timeline.lastElementChild, { y: 6 });
     }
     tell.hidden = !job.can.tell;
-    const { ask: q } = now;
+    // What the usual place is taken for goes first; else the one that this helper has asked in between.
+    const { ask: up } = now, q = up || (job.question ? { id: job.question, question: job.step } : null), to = up ? 'answer' : 'reply';
     question.hidden = !q;
-    if (q) question.replaceChildren(h('b', {}, q.question), ui.acts({ other: button('No', tried(() => call('answer', { id: q.id, yes: false }))), main: button('Yes', tried(() => call('answer', { id: q.id, yes: true })), 'main') }));
+    if (q) question.replaceChildren(h('b', {}, q.question), ui.acts({ other: button('No', tried(() => call(to, { id: q.id, yes: false }))), main: button('Yes', tried(() => call(to, { id: q.id, yes: true })), 'main') }));
     if (keys.dataset.of !== JSON.stringify([job.id, job.can, job.state])) {
       keys.dataset.of = JSON.stringify([job.id, job.can, job.state]);
       keys.replaceChildren(...acts(job, true));
@@ -196,6 +197,7 @@ export async function mount(el, { call, on, ui, go: leadTo }) {
   /** What it waits for, by name: in a narrow window there are no lines to follow. */
   function waits(job) {
     const first = job.state === 'after' && now.jobs.find((j) => job.after.includes(j.id));
+    if (job.state === 'waiting' && job.kind !== 'hands') return 'Waits for a free place';
     return first ? `Waits for “${first.title}”` : SAYS[job.state];
   }
 

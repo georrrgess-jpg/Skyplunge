@@ -159,3 +159,16 @@ test('the model can see and delete what he keeps, only when they asked', async (
   assert.ok(pack.when.test('delete that thing'));
   assert.ok(!pack.when.test('open Word'));
 });
+
+test('what he learned about his offers can be forgotten, and is never what “delete that” means', async (t) => {
+  const b = await set(t), { memory } = b.parts.memory, { offers } = b.parts.forward;
+  await b.say('remember that my dentist is Omar Reyes');
+  offers.heard({ question: 'Should I save it as an Excel sheet?' }, 'no');
+  await b.say('delete that');
+  assert.ok(!memory.items.some((f) => /Omar Reyes/.test(f.text)));
+  assert.equal(offers.list().length, 1);
+  assert.equal((await b.say('forget what you learned about my offers')).who, 'forward');
+  assert.equal(offers.list().length, 0);
+  await b.say('stop suggesting things');
+  await b.say('be more proactive');
+});

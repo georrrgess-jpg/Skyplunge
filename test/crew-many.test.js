@@ -305,3 +305,18 @@ test('a download that outlives the job is followed, and the next step is offered
   await until(() => b.captions.some((c) => /“driver\.exe” is ready\. Should I go on with the install\?/.test(c)));
   assert.match(b.agent.offered.request, /^Install “driver\.exe”/);
 });
+
+test('what was cut off when he was closed is offered once, and a yes begins it again', async (t) => {
+  const b = await bob(t);
+  b.crew.past.push({ id: 'cut-a1-5', title: 'Name ideas', ask: 'Think of a name', kind: 'think', state: 'failed', line: 'I was closed.', result: '', over: Date.now(), steps: [], after: [] });
+  whole(b);
+  b.ctx.parts.forward.leftOver();
+  await until(() => b.captions.some((c) => /“Name ideas” was not finished\. Should I go on with it\?/.test(c)));
+  b.answers.push({ re: /Think of a name/, replies: ['It could be Ada.'] });
+  b.talk.submit('yes');
+  await until(() => b.captions.some((c) => /It could be Ada/.test(c)));
+  const n = b.captions.length;
+  b.ctx.parts.forward.leftOver();
+  await sleep(50);
+  assert.equal(b.captions.length, n, 'only once');
+});
