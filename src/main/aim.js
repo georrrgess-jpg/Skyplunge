@@ -281,7 +281,7 @@ function noted(bob, hit, way, { hwnd = workIn(bob), spot = hit, how = 'click', a
   const look = bob.screen?.look && bob.batch ? dated(bob.screen.look()) : null;
   bob.pressed = {
     at: Date.now(), hwnd, hit, way, how, spot, asked, was, tries: 0, opens: hit.type === MENU && how === 'click', moves: bob.batch?.moves, title: input.foregroundTitle?.(),
-    windows: input.listWindows().length, look, tried: bob.tried,
+    windows: input.listWindows().length, boxes: (input.popupsOver?.(hwnd) || []).length, look, tried: bob.tried,
   };
 }
 

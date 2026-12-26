@@ -57,7 +57,11 @@ async function takeBack(bob, it, was, signal) {
       for (const till = Date.now() + 3000; Date.now() < till && input.foregroundTitle() !== was.title; ) await sleep(60);
       return input.foregroundTitle() === was.title ? 'went back' : '';
     }
-    if (boxes() > was.boxes || (await front(bob))) {
+    const top = await front(bob), more = top.filter((r) => !was.front.has(`${r.type} ${tidyName(r.name)}`));
+    // In a box that was open before, esc would close that one, with all that they have filled in.
+    if (was.front.size && boxes() <= was.boxes) {
+      if (more.length > 1) return '';
+    } else if (boxes() > was.boxes || top.length) {
       await input.combo(['esc'], signal);
       await sleep(80);
       return 'closed what it opened';
@@ -65,13 +69,13 @@ async function takeBack(bob, it, was, signal) {
   }
   return it.type === LINK && web ? '' : 'nothing';
 }
-const front = async (bob) => !!(await bob.uia.outline?.(bob.input.foreground(), { patience: 400 }))?.items.some((r) => r.front);
+const front = async (bob) => ((await bob.uia.outline?.(bob.input.foreground(), { patience: 400 }))?.items || []).filter((r) => r.front);
 
 /** Keeps an eye on a click that has just been made. `bob.slip.settled(batch)` tells later how it went. */
 function watch(bob, hit, spot, asked) {
   const { input, uia } = bob, p = bob.pressed;
   if (!uia.focused || !hit?.name || !p?.was) return;
-  const was = { hwnd: p.hwnd, title: p.title, windows: p.windows, boxes: 0 };
+  const was = { hwnd: p.hwnd, title: p.title, windows: p.windows, boxes: p.boxes || 0, front: new Set(p.was.filter((r) => r.front).map((r) => `${r.type} ${tidyName(r.name)}`)) };
   const answer = other(bob, hit, spot, p.was).catch(() => null), tried = bob.tried;
   const slip = (bob.slip = {
     async settled(batch) {
