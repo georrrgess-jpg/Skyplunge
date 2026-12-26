@@ -285,7 +285,7 @@ export class Stage {
   /** The names: as many as there is room for, the first ones first, and none over another. */
   name(g) {
     const parts = this.cur.parts || [], text = this.look.text || 1, { w, h, kit } = this, near = this.fit().z * this.lay().k, zoom = this.cam.z / near;
-    const round = parts.filter((p) => p.glass).map((p) => { const [x, y] = this.screen(p.glass), r = p.lens * this.cam.z; return { x: x - r, y: y - r, w: 2 * r, h: 2 * r }; }), taken = [...(this.keep || []), ...round, ...kit.said], most = Math.max(3, Math.floor((w * h) / (17000 * text * text))), dim = this.flight ? 0.25 : 1;
+    const round = parts.filter((p) => p.glass).map((p) => { const [x, y] = this.screen(p.glass), r = p.lens * this.cam.z; return { x: x - r, y: y - r, w: 2 * r, h: 2 * r - 30 * text }; }), taken = [...(this.keep || []), ...round, ...kit.said], most = Math.max(3, Math.floor((w * h) / (17000 * text * text))), dim = this.flight ? 0.25 : 1;
     const shown = new Set(), lines = [];
     parts.forEach((part) => {
       if (shown.size >= most || (part.near && zoom < part.near) || (part.show && !this.show[part.show])) return;

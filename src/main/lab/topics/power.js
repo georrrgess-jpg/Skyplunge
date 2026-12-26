@@ -11,7 +11,7 @@ module.exports = {
   ],
   out: {
     freq: { name: 'Swings in a second', short: 'Swings', unit: 'Hz', digits: 2 }, end: { name: 'Swings in the end', unit: 'Hz', digits: 2 }, turns: { name: 'Turns in a minute', unit: 'rpm', digits: 0 }, made: { name: 'Made by the station', unit: 'MW', digits: 0 },
-    lost: { name: 'Lost in the line', unit: 'MW', digits: 1 }, share: { name: 'Share that is lost', short: 'Lost on the way', unit: '%', digits: 1 }, amp: { name: 'Current in the line', unit: 'A', digits: 0 }, coal: { name: 'Coal burnt in an hour', unit: 't', digits: 0 }, heat: { name: 'Heat to the air', unit: 'MW', digits: 0 }, dark: { name: 'Lights out', digits: 0 },
+    lost: { name: 'Lost in the line', unit: 'MW', digits: 1 }, share: { name: 'Share that is lost', short: 'Lost on the way', unit: '%', digits: 1 }, amp: { name: 'Current in the line', unit: 'A', digits: 0 }, coal: { name: 'Coal burnt in an hour', unit: 't/h', digits: 0 }, heat: { name: 'Heat to the air', unit: 'MW', digits: 0 }, dark: { name: 'Lights out', digits: 0 },
   },
   time: { span: 30, unit: 's', name: 'Time after the change', rate: 1.6, digits: 1 },
   layers: [{ id: 'flow', name: 'Where the energy goes', on: true, words: 'energy flow, flow, energy' }],
