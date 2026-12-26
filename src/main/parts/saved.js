@@ -86,7 +86,7 @@ module.exports = (ctx) => {
   // --- files ----------------------------------------------------------------------------------------------
   const folder = (name) => { try { return app.getPath(name); } catch { return null; } };
   /** Files that came up during the request before this one, and what Bob noted down that he made. */
-  async function filesOf(from, to = Date.now()) {
+  async function filesOf(from) {
     const { journal, settled } = parts().undo?.inside || {}, out = new Map();
     await settled?.();
     const at = (file) => fs.promises.lstat(file).catch(() => null);
@@ -94,7 +94,7 @@ module.exports = (ctx) => {
     for (const dir of ['documents', 'desktop', 'downloads', 'pictures'].map(folder).filter(Boolean).flatMap((d) => [d, path.join(d, 'Bob')])) {
       for (const e of (await fs.promises.readdir(dir, { withFileTypes: true }).catch(() => [])).filter((x) => x.isFile() && !/^(?:[.~]|desktop\.ini$)|\.(?:tmp|crdownload|part|lnk)$/i.test(x.name)).slice(0, 4000)) {
         const file = path.join(dir, e.name), s = out.has(file) ? null : await at(file), born = s && (s.birthtimeMs || s.mtimeMs);
-        if (born >= from - 1000 && born <= to) out.set(file, { file, sure: path.basename(dir) === 'Bob', at: born });
+        if (born >= from - 1000) out.set(file, { file, sure: path.basename(dir) === 'Bob', at: born });
       }
     }
     return [...out.values()].sort((a, b) => b.sure - a.sure || b.at - a.at); // his own first
