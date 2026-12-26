@@ -196,13 +196,13 @@ test('"also …" during a job goes on beside it, and the job in front hears noth
 
 test('the entrance for the others: hear(text, { sure }) takes a wish that is known to be one', async (t) => {
   const b = await bob(t), { jobs } = b.talk;
-  b.script.push({ text: 'click 5 5 A\n', ms: 400 }, { text: 'done Formatted.\n' }, { text: 'drag 5 5 60 60\ndone Moved.\n' });
+  b.script.push({ text: 'click 5 5 A\n', ms: 400 }, { text: 'done Formatted.\n' }, { text: 'done It is over there now.\n' });
   b.talk.submit('format the letter nicely');
   await until(() => b.agent.running);
   assert.equal(jobs.hear('make the heading bigger'), false);
   assert.equal(await jobs.hear('move the blue window over there', { sure: true }), true);
   assert.equal(jobs.queue.length, 1, 'whatever cannot be placed waits for its turn and is not lost');
-  await until(() => b.captions.includes('Moved.'));
+  await until(() => b.captions.includes('It is over there now.'));
 });
 
 test('offers are learned: what is refused is left out, what is taken stays, and it can be forgotten', async (t) => {

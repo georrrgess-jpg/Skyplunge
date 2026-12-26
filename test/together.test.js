@@ -7,6 +7,7 @@ const { whole, takers, sleep } = require('./whole');
 const { everyone } = require('./all-parts');
 const { event, scoreboard, service } = require('./live/board');
 const { INSTRUCTIONS } = require('../src/main/prompt');
+const { forPaint } = require('../src/main/art/paint-said');
 
 const WORD = { id: 2, title: 'Letter - Word', exe: 'winword', front: true };
 const CHROME = { id: 3, title: 'Inbox - Google Chrome', exe: 'chrome', front: false };
@@ -153,7 +154,9 @@ test('of all the commands he does on the spot, none is taken by the list, the jo
   for (const running of [false, true]) {
     // While a job runs, "pause", "wait" and "keep going" are about that job.
     const his = (text) => running && ['pause', 'on'].includes(b.talk.during.sort(text)?.kind);
-    const taken = here.filter(([text]) => !his(text) && b.talk.skills.some((s) => s.match(text, { running, wasAsked: false, spoken: true })));
+    // In Paint he draws by hand now: that is one wish, and no longer “open Paint” and the rest for the model.
+    const drawn = (text) => /\bpaint\b.*\bdraw\b/i.test(text) && !!forPaint(text, {});
+    const taken = here.filter(([text]) => !his(text) && !drawn(text) && b.talk.skills.some((s) => s.match(text, { running, wasAsked: false, spoken: true })));
     assert.deepEqual(taken.map(([text]) => text), []);
   }
 });
