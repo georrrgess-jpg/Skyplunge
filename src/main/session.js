@@ -1264,21 +1264,21 @@ class Session extends EventEmitter {
   }
 
   /** Shows and speaks an answer that is already complete. `common`: what is spoken says nothing about anyone, and will be said again. */
-  say(question, { answer, card, acts, mood, voice, spent, by, known, common = false }, { stock = false, aside = false } = {}) {
+  say(question, { answer, card, acts, mood, voice, spent, by, known, common = false, other = false }, { stock = false, aside = false } = {}) {
     this.lastTalk = Date.now();
     if (!(stock || common)) [answer, voice] = this.opener.next(answer, voice);
-    this.told(question, known || answer); // `known`: what the model is told instead of words that came from outside, such as a mail
+    this.told(question, known || answer, { other }); // `other`: it was about another job, which the one in front need not hear of; `known`: what the model is told instead of words that came from outside, such as a mail
     if (answer) this.emit('caption', { kind: 'done', text: answer, card, mood, stock: stock || common, voice, ...(acts ? { acts } : {}), ...(spent ? { spent } : {}), ...(by === undefined ? {} : { by }), ...(aside ? { aside: true } : {}) });
     if (!aside && !this.agent.running) this.setState('ready');
   }
 
   /** Lets the model know later what was said without it. */
-  told(question, answer) {
+  told(question, answer, { other = false } = {}) {
     this.unread = null;
     this.jobs.talked();
     this.agent.remember('user', question);
     this.agent.remember('bob', answer);
-    if (this.agent.running) return this.agent.toldBeside(question, answer);
+    if (this.agent.running) return other || this.agent.toldBeside(question, answer);
     if (this.agent.previousId) this.agent.note(`Meanwhile the user asked “${question}” and Bob answered “${answer}”`);
   }
 

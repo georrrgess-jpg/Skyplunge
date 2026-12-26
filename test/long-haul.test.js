@@ -142,7 +142,7 @@ function home(t, dir, r, more = {}) {
 }
 const folder = (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bob-long-'));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 40 })); // it may be writing still
   return dir;
 };
 test.after(() => power.removeAllListeners());

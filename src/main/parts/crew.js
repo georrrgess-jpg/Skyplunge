@@ -611,7 +611,7 @@ let within = false; // a part of a wish is being looked at, which is no wish of 
 
   // --- by voice --------------------------------------------------------------------------------------------
   const mine = () => [...jobs.asides, ...jobs.queue];
-  const done = (answer) => ({ answer, voice: answer });
+  const done = (answer) => ({ answer, voice: answer, other: true });
   /** What is said about the jobs beside the one in front, see crew/about.js. */
   function control(text) {
     const here = about(text, { sides: [...jobs.queue, ...jobs.asides.filter((j) => j.kind)], listed: jobs.listed, past, running: agent.running });
