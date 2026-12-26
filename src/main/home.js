@@ -5,6 +5,7 @@
 // In the main process:   ctx.home.page('memory', { list: () => [...], remove: (id) => ... })
 //                        ctx.home.tell('memory', data)      something changed, if the page is there to see it
 //                        ctx.home.open('memory')            opens the window on that page
+//                        ctx.home.open('review', { quiet: true })  the same, but whoever is typing elsewhere keeps the keyboard
 // In the window:         renderer/home/memory.js exports { mount(el, { call, on, ui }) }; see renderer/home.js
 //
 //                        ctx.home.ask('memory', 'list')     asks a page's handler from here; undefined when there is no such page
@@ -35,7 +36,7 @@ function placeOf(was, displays, room) {
 function makeHome({ ipcMain, makeWindow, send, screen, ROOT, isWin, look = () => 'dark', left = { get: () => null, set() {} } }) {
   const buttons = () => ({ color: '#00000000', symbolColor: look() === 'light' ? '#3a3c43' : '#c9ccd6', height: 44 });
   const pages = new Map();
-  let win = null, first = '', original = null, ready = false;
+  let win = null, first = '', original = null, ready = false, calm = false;
   // Compact mode keeps the same renderer. Private page visits, unsaved
   // fields, focus and the in-memory batch stay intact when the frame changes.
   const dock = (prefs) => {
@@ -57,18 +58,25 @@ function makeHome({ ipcMain, makeWindow, send, screen, ROOT, isWin, look = () =>
     }
     return !!original;
   };
-  const appear = (w) => w && !w.isDestroyed() && !w.isVisible() && !w.isMinimized() && w.show();
-  const open = (page = '') => {
+  const appear = (w) => w && !w.isDestroyed() && !w.isVisible() && !w.isMinimized() && (calm && w.showInactive ? w.showInactive() : w.show());
+  const open = (page = '', { quiet = false } = {}) => {
     if (win && !win.isDestroyed()) {
       // While it still loads, nobody there can go anywhere yet. Then this is the page it begins with.
       if (page && ready) send(win, 'home:go', page);
       else if (page) first = page;
+      if (quiet && win.showInactive) {
+        // Out of the taskbar it would take the keyboard along.
+        if (!win.isMinimized() && !win.isVisible()) win.showInactive();
+        return void (win.isFocused?.() || win.flashFrame?.(true)); // it may be minimized, or lie behind what they work in
+      }
+      calm = false;
       win.show();
       return win.focus();
     }
     const room = screen.getPrimaryDisplay().workAreaSize, was = left.get();
     first = page;
     ready = false;
+    calm = quiet;
     win = makeWindow('home', {
       ...placeOf(was, screen.getAllDisplays?.() || [], room), ...LEAST, title: 'Bob', backgroundColor: PAPER[look()],
       icon: path.join(ROOT, 'assets', 'icon.png'), autoHideMenuBar: true,

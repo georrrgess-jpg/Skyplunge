@@ -179,7 +179,7 @@ async function go(name, part, { to = null } = {}) {
     else {
       el.dataset.area = name;
       const { mount } = await import(`./home/${name}.js`);
-      left = await mount(el, { call: (what, data) => ask(name, what, data), on: (fn) => ears.push(fn), ui: { ...ui, head: headOf(page) }, go, ask, state,
+      left = await mount(el, { call: (what, data) => ask(name, what, data), on: (fn) => ears.push(fn), ui: { ...ui, head: headOf(page) }, go, ask, state, back: () => mine === asked && step(-1),
         appearance: () => firstLook.then(() => currentLook),
         open: part?.open ?? trail.all[to]?.key ?? null, detail: (d) => mine === asked && (placed ? detail(name, d) : (early = d)) });
     }

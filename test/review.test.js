@@ -255,3 +255,27 @@ test('retrying an identical copy or text save leaves no extra artifact or undo s
   await h.run('text Desktop\\note.txt: different');
   assert.equal(h.read('Desktop/note (2).txt'), 'different');
 });
+
+test('a job beside the user shows its changes without the keyboard, and leaves their view of him alone', async (t) => {
+  const b = await setup(t), opened = [], hidden = [], win = Object.assign(new EventEmitter(), { hide: () => hidden.push(1), isVisible: () => visible });
+  let visible = true;
+  b.ctx.home.window = () => win;
+  b.ctx.home.open = (page, how) => opened.push([page, how?.quiet]);
+  const plan = () => ({ count: 12, items: Array.from({ length: 12 }, (_, i) => ({ title: `Photo ${i}` })), run: async () => '' });
+  const ask = async (more) => {
+    const done = b.talk.review.disk(plan(), undefined, more);
+    await new Promise((resolve) => setImmediate(resolve));
+    const { beside } = b.card();
+    b.decide(b.card().items.map((_, i) => i));
+    await done;
+    return !!beside;
+  };
+  assert.equal(await ask({ beside: true }), true);
+  assert.deepEqual([opened, hidden.length], [[['review', true]], 0], 'they had his window open, and it stays');
+  visible = false;
+  await ask({ beside: true });
+  assert.equal(hidden.length, 1, 'it came up only for this');
+  visible = true;
+  assert.equal(await ask({}), false);
+  assert.deepEqual([opened.at(-1)[1], hidden.length], [false, 2], 'what they asked for in front of them works in their windows');
+});

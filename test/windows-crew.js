@@ -193,7 +193,6 @@ module.exports = async ({ app, socket, agent, talk, wake, parts, input, eyes, se
       if (!current || shown) return;
       shown = { rows: current.items.length, untouched: fs.existsSync(path.join(dir, 'IMG_12.jpg')) };
       await home.ask('review', 'decide', { id: current.id, selected: current.items.map((_, i) => i) });
-      home.open('crew'); // back to the page that is looked at below
     }, 50);
     let most = 0;
     const count = setInterval(() => (most = Math.max(most, parts.crew.view().jobs.filter((j) => j.state === 'working').length)), 30);

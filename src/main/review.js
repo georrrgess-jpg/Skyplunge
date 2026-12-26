@@ -63,10 +63,11 @@ class Reviews {
     this.home.tell('review', this.view());
   }
 
-  ask(kind, items, signal, validate = (ids) => ids) {
+  /** @param quiet it is for a job beside the user, who may be typing: the card must not take the keyboard, nor their window away afterwards */
+  ask(kind, items, signal, validate = (ids) => ids, { quiet = false } = {}) {
     if (signal?.aborted || !items.length) return Promise.resolve(null);
     return new Promise((resolve) => {
-      const entry = { card: { id: ++this.next, kind, items }, validate };
+      const entry = { card: { id: ++this.next, kind, items, ...(quiet && { beside: true }) }, validate, quiet };
       const cancel = () => entry.done(null);
       const timer = setTimeout(cancel, 10 * 60e3);
       timer.unref?.();
@@ -86,7 +87,9 @@ class Reviews {
           this.held.add(entry);
         } else entry.release(null);
         if (!this.queue.length && this.held.size) {
-          this.home.window?.()?.hide?.();
+          // Only what works in the user's own windows needs Bob's out of the way.
+          if (![...this.held].every((e) => e.quiet) || this.brought) this.home.window?.()?.hide?.();
+          this.brought = false;
           for (const approved of this.held) approved.release(approved.answer);
         }
         this.show();
@@ -94,7 +97,11 @@ class Reviews {
       this.queue.push(entry);
       signal?.addEventListener('abort', cancel, { once: true });
       try {
-        if (this.queue.length === 1) this.home.open('review');
+        if (this.queue.length === 1) {
+          const win = this.home.window?.();
+          if (quiet) this.brought = !win?.isVisible?.(); // it came up only for this
+          this.home.open('review', { quiet });
+        }
         this.show();
       } catch {
         cancel();

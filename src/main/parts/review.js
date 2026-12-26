@@ -109,10 +109,11 @@ module.exports = (ctx) => {
     return Object.assign(new Error('Cancelled in the preview. Leave those changes alone.'), { cancelled: true, refused: true, said: true, pushedBack: true });
   }
 
-  async function disk(plan, signal, { force = false, job } = {}) {
+  async function disk(plan, signal, { force = false, beside = false, job } = {}) {
     if (!plan.count || (!force && !current()?.review && plan.count <= LIMIT)) return;
     const items = plan.items?.length ? plan.items : [{ title: plan.say }];
-    const chosen = await reviews.ask('files', items, signal, (ids) => plan.choose ? plan.choose(ids) : plan);
+    if (beside) talk.emit('caption', { kind: 'say', text: `Before I change ${items.length === 1 ? 'that' : `these ${items.length} things`}, have a look at them in my window.` });
+    const chosen = await reviews.ask('files', items, signal, (ids) => plan.choose ? plan.choose(ids) : plan, { quiet: beside });
     if (!chosen || signal?.aborted) {
       talk.jobs.declinedPreview?.(job);
       throw stopped();
