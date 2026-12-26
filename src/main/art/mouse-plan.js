@@ -21,6 +21,7 @@ const SIZES = [1, 2, 3, 5, 8, 12, 20, 30];
 const PEN = 3; // borders are cut in with a brush of about this size
 const MOST = 720000; // pixels to plan on
 const INK = [43, 36, 48];
+const PATIENCE = 2500;
 const TRAP = 2; // an area runs on so far under those painted after it, so that no paper shows between them
 
 const secondsOf = (s, least = 15) => (typeof s === 'string' ? LADDER[s] : 0) || clamp(Number(s) || LADDER.normal, least, 900);
@@ -694,7 +695,8 @@ function planPicture(image, box, opts = {}) {
   const { pace } = p;
   let budget = (p.flat ? 1 : 0.78) * Math.max(limit * 0.35, limit - Math.min(p.set.length, 8 + p.seconds / 13) * (pace.colour + pace.tool * 2 + pace.again)), best = null;
   // The guess at how long it takes is put right by what it really came to. Kept is the fullest that is still in time.
-  for (let k = 0, low = 0, high = Infinity, was = 0; k < 4; k++) {
+  for (let k = 0, low = 0, high = Infinity, was = 0, begun = Date.now(); k < 4; k++) {
+    if (best && !best.late && Date.now() - begun > PATIENCE) break; // on a slow PC a good plan now is better than a fuller one later
     const map = p.areas(budget), done = p.paint(map), late = done.ms > limit * 1.03;
     if (!best || (late ? best.late && done.ms < best.done.ms : best.late || done.ms > best.done.ms)) best = { done, late, map, canvas: p.canvas, batches: p.batches, worth: p.worth };
     if (!late && (done.ms > limit * 0.88 || p.worth <= p.floor || done.ms === was)) break;
