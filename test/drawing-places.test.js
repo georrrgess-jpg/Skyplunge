@@ -94,6 +94,31 @@ test('things that are easily mixed up have pictures of their own', () => {
   for (const n of Object.keys(ART)) { assert.ok(NAMES.includes ? NAMES.includes(n) : NAMES.has(n), n); assert.doesNotMatch(JSON.stringify(drawPic(new Scene(makeTheme({})), n, 0, 0, 80)), /NaN/, n); }
 });
 
+test('a word with two meanings has the picture of its topic, or the plain card where there is no true one', () => {
+  const pic = (title, label) => { const f = told(title, `# One\n${label} -> Zzyzx\nZzyzx -> Qqrrt`).frame(0, {}), it = f.scene.items.find((q) => /^n:/.test(q.id) && JSON.stringify(q.els).includes(`"${label.split(' ')[0]}`)), found = JSON.stringify(it.els).match(/"pic":"([^"]+)"/); return found ? found[1] : 'plain'; };
+  const LOCK = 'Pins and springs in locks', BODY = 'The human body and its organs', SEA = 'An earthquake under the land';
+  for (const [title, label, want] of [
+    [LOCK, 'Pins', 'lockpins'], [LOCK, 'Bolt', 'deadbolt'], [LOCK, 'Cylinder', 'lockcore'], [LOCK, 'Spring', 'spring'], ['How thunder and lightning form', 'Bolt', 'bolt'], ['How a car engine runs', 'Bolt', 'machinebolt'], ['How a car engine runs', 'Cylinder', 'piston'],
+    [BODY, 'Small intestine', 'bowel'], [BODY, 'Large intestine', 'colon'], [BODY, 'Stomach', 'stomach'], [BODY, 'Mouth', 'mouth'], ['How a river ends', 'Mouth', 'river'], [BODY, 'Vein', 'vein'], [BODY, 'Artery', 'artery'], [BODY, 'Hammer', 'ossicles'], [BODY, 'Temple', 'plain'], [BODY, 'Bladder', 'plain'], [BODY, 'Vesicle', 'vesicle'],
+    ['How a microwave heats food', 'Magnetron', 'magnetron'], ['How a microwave heats food', 'Water molecules', 'h2o'], ['How a microwave heats food', 'Waves', 'ovenwaves'], [SEA, 'Waves', 'shockwaves'], ['How sound travels', 'Waves', 'soundwave'], ['How a computer works', 'Cookie', 'plain'], ['How a computer works', 'Mouse', 'plain'],
+    ['How a card payment works', 'Bank of the shop', 'bank'],
+  ]) { const got = pic(title, label); assert.ok(want === 'plain' ? /^(?:plain|solid)/.test(got) : got === want, `${label} in "${title}": ${got}, not ${want}`); }
+});
+
+test('words on a way that is too short to leave room for them have paper of their own below them', () => {
+  let short = 0;
+  for (const [title, text] of [['Meals', '# One\nMouth -> Stomach: chewed\nStomach -> Small intestine: acid\nSmall intestine -> Blood: sugar and fat\nSmall intestine -> Large intestine: the rest'], ['Talks', '# One\nVesicle -> Neurotransmitter: opens\nNeurotransmitter -> Receptor: docks']]) {
+    const f = told(title, text).frame(0, {});
+    for (const l of f.scene.items.filter((it) => /^l:/.test(it.id))) {
+      const way = f.scene.items.find((it) => it.id === `e:${l.id.slice(2)}`), ground = l.els[0].t === 'rect', k = l.k || 1, word = l.els.find((e) => e.t === 'text'), half = widthOf(word.v, word.s, word.b) / 2;
+      const under = way.els.filter((e) => e.t === 'path' && e.stroke && !e.fill).some((e) => { const P = [...e.d.matchAll(/(-?[\d.]+)[ ,](-?[\d.]+)/g)].map((m) => [way.x + m[1] * k, way.y + m[2] * k]); return P.some(([x, y]) => Math.abs(x - l.x) < (half - 6) * k && Math.abs(y - l.y) < 5 * k); });
+      if (under) assert.ok(ground, `${l.id}: "${word.v}" is struck out`);
+      if (ground) short++;
+    }
+  }
+  assert.ok(short > 0, 'one of them is that short');
+});
+
 test('the forms take what is written the way it is meant', () => {
   const words = (f) => flat(f.scene.items.flatMap((it) => it.els), 0, 0, 1).filter((e) => e.t === 'text').map((e) => String(e.v));
   const big = (f, v) => Math.max(0, ...flat(f.scene.items.flatMap((it) => it.els), 0, 0, 1).filter((e) => e.t === 'text' && e.v === v).map((e) => e.s));

@@ -19,8 +19,8 @@ const { sums, sheet } = require('./sums');
 const { speakable } = require('../voice');
 const { route, rect, path, circle, words, wrap, lift } = require('./page');
 const { arrange, meet, W, H, TOP, EDGE, LOW } = require('./stage');
-const { face, measure, connector, numeral, well, at: moved, pictureOf } = require('./plates');
-const { drawPic, guessPic, heartOf, hash } = require('./pics');
+const { face, measure, connector, lies, numeral, well, at: moved, pictureOf } = require('./plates');
+const { within, drawPic, guessPic, heartOf, hash } = require('./pics');
 const { worldOf, worldFor, scenery } = require('./worlds');
 const { figure, candidates, groundOf } = require('./figures');
 const { situated, told, panel } = require('./situ');
@@ -125,7 +125,11 @@ class Story {
   }
 
   /** @returns { scene, svg, problems, parts: [{ name, ids }] } what is on the board during scene i */
-  frame(i, { dark = false, accent, picture, values, still = false } = {}) {
+  frame(i, options) {
+    return within(`${this.title} ${this.scenes[i]?.title || ''}`, () => this.framed(i, options));
+  }
+
+  framed(i, { dark = false, accent, picture, values, still = false } = {}) {
     const s = this.scenes[i], theme = makeTheme({ dark, accent, world: this.setting() }), scene = new Scene(theme), problems = [], t = theme, seed = hash(this.title);
     let drawn = false;
     const maths = this.sums(i);
@@ -272,13 +276,13 @@ class Story {
       if (own) put('decor:middle', 0, 0, { enter: 'pop' }, [...well(scene, all.nodes.length % 8, r * 0.66), drawPic(scene, own, 0, 0, r)]);
     }
     for (const e of all.edges) {
-      const l = at.edges.get(e.id);
+      const l = at.edges.get(e.id), gap = l?.label ? { x: l.label.x - e.block.w / 2 - 8, y: l.label.y - e.block.h / 2 - 5, w: e.block.w + 16, h: e.block.h + 10 } : null;
       if (!drawn.has(e.id) || !l || !(inside(P(e.a).x, P(e.a).y) && inside(P(e.b).x, P(e.b).y))) continue; // a line to something out of sight is only a stump
       const on = fresh.has(e.id) || !lit.size, tone = toneOf(e.label), hue = tone.hue || of.get(e.a).hue;
-      put(`e:${e.id}`, 0, 0, { enter: 'draw' }, connector(scene, l.points, hue, { on, dash: e.dash, from: e.both, wide: tone.k, gap: l.label ? { x: l.label.x - e.block.w / 2 - 8, y: l.label.y - e.block.h / 2 - 5, w: e.block.w + 16, h: e.block.h + 10 } : null }));
+      put(`e:${e.id}`, 0, 0, { enter: 'draw' }, connector(scene, l.points, hue, { on, dash: e.dash, from: e.both, wide: tone.k, gap }));
       if (on && !e.plain) scene.moves(`e:${e.id}`, route(l.points, 16), { from: `n:${e.a}`, to: `n:${e.b}`, at: depth.get(e.a) });
-      // Its line leaves room for it, so nothing has to lie between the two.
-      if (l.label) put(`l:${e.id}`, l.label.x, l.label.y, {}, [...words(e.block, 0, 0, { fill: on ? t.word(hue) : t.soft })]);
+      // Its line leaves room for it, so nothing has to lie between the two. Only a line too short for that goes on below a piece of paper.
+      if (l.label) put(`l:${e.id}`, l.label.x, l.label.y, {}, [...(lies(l.points, gap) ? [rect(-e.block.w / 2 - 5, -e.block.h / 2 - 2, e.block.w + 10, e.block.h + 4, 7, { fill: t.paper, o: 0.92 })] : []), ...words(e.block, 0, 0, { fill: on ? t.word(hue) : t.soft })]);
     }
     // What the scene is about has light behind it, once there are other things to tell it from.
     const some = lit.size && lit.size < known.size;

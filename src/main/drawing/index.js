@@ -18,7 +18,7 @@ const { calc } = require('./calc');
 const { formula, code, shot } = require('./closeup');
 const { finish } = require('./page');
 const { worldOf, scenery } = require('./worlds');
-const { hash } = require('./pics');
+const { hash, within } = require('./pics');
 
 const CHARTS = new Set(['bar', 'stacked', 'line', 'area', 'pie', 'donut', 'scatter', 'progress', 'kpi', 'heat', 'sparks', 'calc', 'table', 'code', 'shot', 'gantt', 'before', 'waterfall', 'plot', 'worked']);
 
@@ -95,7 +95,7 @@ function render(head, lines, { dark = false, accent, picture, growing, way, valu
   const world = h.color || still || CHARTS.has(kind) ? 'neutral' : worldOf(h.title);
   const theme = makeTheme({ dark, accent, world, lead: h.color && makeTheme({}).colour(h.color) });
   const scene = new Scene(theme);
-  const drawn = DRAW[kind](scene, lines, h, problems, { picture, growing, way, values, still });
+  const drawn = within(h.title, () => DRAW[kind](scene, lines, h, problems, { picture, growing, way, values, still }));
   const page = finish(scene, { ...drawn, sub: drawn.sub || drawn.subtitle });
   if (world !== 'neutral') {
     const count = scene.items.length;

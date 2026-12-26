@@ -5,7 +5,8 @@ const { Paint } = require('./paint');
 const { group } = require('./scene');
 const { iconFor } = require('./icons');
 const TRUE = require('./pics-true');
-const ART = { ...require('./pics-life'), ...require('./pics-things'), ...require('./pics-ideas'), ...require('./pics-more'), ...TRUE.ART };
+const PARTS = require('./pics-parts');
+const ART = { ...require('./pics-life'), ...require('./pics-things'), ...require('./pics-ideas'), ...require('./pics-more'), ...TRUE.ART, ...PARTS.ART };
 const SOLIDS = 8;
 
 // Whole words or phrases, commas between them. The first picture that claims a phrase keeps it.
@@ -105,7 +106,7 @@ const claim = (words, name) => {
   if (!PHRASES.has(words)) PHRASES.set(words, name);
   longest = Math.max(longest, words.split(' ').length);
 };
-for (const [name, list] of Object.entries(TRUE.SAYS)) for (const w of list.split(',')) claim(w.trim(), name);
+for (const [name, list] of [...Object.entries(TRUE.SAYS), ...Object.entries(PARTS.SAYS)]) for (const w of list.split(',')) claim(w.trim(), name);
 for (const name of Object.keys(ART)) if (!/^solid\d/.test(name)) claim(name.replace('_', ' '), name);
 for (const [name, list] of Object.entries(SAID)) for (const w of list.split(',')) claim(w.trim(), name);
 for (const [name, list] of Object.entries(MORE_SAID)) for (const w of list.split(',')) claim(w.trim(), name);
@@ -146,6 +147,17 @@ const HERE = {
   science: { compound: 'atom', solution: 'flask', bond: 'atom', base: 'flask', culture: 'bacteria', pump: 'pump', power: 'plug', hour: 'clock', gas: 'gas' },
   sea: { bed: 'waves', current: 'waves', school: 'fish', pull: 'magnet', bulge: 'water', tide: 'hightide', trench: 'trench' },
 };
+for (const [world, words] of Object.entries(PARTS.MEANS)) HERE[world] = { ...HERE[world], ...words };
+/** What the drawing that is being made is about. It says which of its meanings a word has: a pin of a lock, a pin on a map. */
+let topic = '', senses = [];
+function within(title, make) {
+  const before = [topic, senses];
+  topic = plain(title);
+  senses = PARTS.ABOUT.filter(([re]) => re.test(topic)).map(([, words]) => words);
+  try { return make(); } finally { [topic, senses] = before; }
+}
+/** The meaning a word has in this place, '' where it has no true picture, undefined where nothing is known of it. */
+const meant = (word, world) => { for (const set of [...senses, HERE[world] || {}]) for (const w of [word, single(word)]) if (Object.hasOwn(set, w)) return set[w]; return undefined; };
 // Verbs that share their letters with a thing: nobody presses a newspaper.
 const DOING = [
   [/\b(?:press(?:es|ed|ing)?|hit) (?:the )?(?:enter|return|space|start|ok|send|play|stop|esc\w*|ctrl|alt|shift|a |any |button|key|\w+ (?:key|button))/i, 'thumb'],
@@ -155,15 +167,16 @@ const DOING = [
 const seen = new Map();
 /** The picture that suits a label, or null: the longest phrase it holds, and of equals the last, "customer database". */
 function guessPic(label, world = 'neutral') {
-  const id = `${world}|${label}`;
+  const id = `${senses.length ? topic : ''}|${world}|${label}`;
   if (seen.has(id)) return seen.get(id);
-  const all = plain(label).split(' ').filter(Boolean), here = HERE[world], doing = DOING.find(([re]) => re.test(label));
+  const all = plain(label).split(' ').filter(Boolean), doing = DOING.find(([re]) => re.test(label));
   let best = doing ? doing[1] : null;
   const strong = all.filter((w) => !SMALL.has(w)).length;
   for (let n = Math.min(longest, all.length); n >= 1 && !best; n--) {
     if (n === 1 && strong > 5) break; // one word of a whole sentence proves little
     for (let i = all.length - n; i >= 0; i--) {
-      const part = all.slice(i, i + n), word = part[0], own = n === 1 && here && (here[word] || here[single(word)]);
+      const part = all.slice(i, i + n), word = part[0], own = n === 1 ? meant(word, world) : undefined;
+      if (own === '') return seen.set(id, null), null;
       if (n === 1 && !own && (SMALL.has(word) || (strong > 1 && WEAK.has(word)))) continue;
       const hit = own || known(part.join(' '));
       if (hit) {
@@ -173,6 +186,8 @@ function guessPic(label, world = 'neutral') {
     }
   }
   // "Frost in Brazil" is about frost.
+  const head = /^((?:the |a |your |my )?(?:bank|map|king|queen|book|house|school|city)) of /i.exec(label);
+  if (head) best = guessPic(head[1], world) || best;
   const place = best === 'flag' && /^(.{3,}?) (?:in|from|of|over|across) /i.exec(label);
   if (place) best = guessPic(place[1], world) || best;
   if (seen.size > 2000) seen.clear();
@@ -188,7 +203,7 @@ const hash = (s) => [...String(s)].reduce((h, c) => (Math.imul(h, 31) + c.codePo
  * @returns the name of a picture; always one
  */
 function pictureOf(label, asked, world = 'neutral') {
-  const words = plain(label), own = HERE[world]?.[words] || known(words), hint = asked ? picFor(asked) : null;
+  const words = plain(label), here = meant(words, world), own = here ?? known(words), hint = asked && !(here === '' && words.includes(plain(asked))) ? picFor(asked) : null;
   return own || hint || guessPic(label, world) || `solid${hash(words) % SOLIDS}`;
 }
 
@@ -237,4 +252,4 @@ const renamed = (els, prefix) => els.map((e) => {
 });
 
 const NAMES = Object.keys(ART).filter((n) => !/^solid\d/.test(n));
-module.exports = { heartOf, picFor, guessPic, pictureOf, paintPic, drawPic, hash, NAMES, SOLIDS };
+module.exports = { within, heartOf, picFor, guessPic, pictureOf, paintPic, drawPic, hash, NAMES, SOLIDS };
