@@ -75,11 +75,13 @@ const SKIP = [[/^(?:(?:go )?(?:on )?to the )?next(?: (?:one|part))?$|^skip(?: (?
 const compile = (rules, title) => rules.map(([p, act, value, sure]) => [new RegExp(`^(?:${p.replace(/@title/g, title)})$`), act, value, sure]);
 let made = { title: null, rules: [] };
 const rulesFor = (title) => {
-  const safe = keyOf(title || '').replace(/^(?:an?|the|human|inside the) /, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&') || 'hologram';
+  const name = keyOf(title || '').replace(/^(?:(?:an?|the|human|inside the) )+/, ''), last = name.split(' ').at(-1); // "the engine" is the four-cylinder one
+  const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), safe = !name ? 'hologram' : last !== name && last.length > 2 ? `(?:${esc(name)}|${esc(last)})` : esc(name);
   if (made.title !== safe) made = { title: safe, rules: compile([...SURE, ...RULES, CLOSE], safe) };
   return made.rules;
 };
 
+const NAMED = /\bthe (?:hologram|3-?d model)\b/;
 const words = (text) => loose(tidy(String(text))).toLowerCase().replace(/[’`]/g, "'").replace(/[.!?,]+$/, '').replace(/\bthree[- ]d\b/g, '3d').replace(/,? (?:please|for me|now|right now|bob)$/, '').replace(/\s+/g, ' ').trim();
 
 /** The same thing in other words: "crankshafts" and "crank shaft" */
@@ -112,9 +114,9 @@ function understand(text, on = null) {
   }
   if (!on) return null;
   if (on.touring) for (const [re, value] of SKIP) if (re.test(t)) return { act: 'skip', value };
-  const least = on.fresh ? 0 : on.near ? 1 : 2;
-  for (const [re, act, value, sure] of rulesFor(on.title)) {
-    const m = sure >= least && re.exec(t);
+  const least = on.fresh ? 0 : on.near ? 1 : 2, rules = rulesFor(on.title), named = NAMED.test(t) || new RegExp(`\\bthe ${made.title}$|\\bthe ${made.title} (?!in|on|of|from|for)`).test(t); // called by its name it can be nothing else
+  for (const [re, act, value, sure] of rules) {
+    const m = sure >= (named && on.near ? 0 : least) && re.exec(t);
     if (!m) continue;
     const got = m.slice(1).find(Boolean);
     if (act === 'look') return { act, value: LOOKS[got] };

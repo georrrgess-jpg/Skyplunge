@@ -4,8 +4,11 @@
 // knows what is there. Nothing in here is a guess: what does not fit from end to end is null and goes to others.
 const { monitorIn } = require('../desk/places');
 
-const POLITE = /^(?:(?:hey|hi|ok|okay|so|um+|uh+|and|now|then|actually|no|wait|bob|please|just|(?:can|could|would|will) you(?: please)?|i want you to|i'd like you to|i need you to|go ahead and)\b[\s,]*)+/i;
-const tidy = (s) => String(s || '').replace(/[‘’]/g, "'").replace(/[“”"]/g, '').replace(/[.!?\s]+$/, '').replace(/\s+/g, ' ').trim().replace(POLITE, '').replace(/[\s,]+(?:please|bob|thanks|thank you|for me|now|instead)$/i, '').replace(/[\s,]+(?:so (?:that )?(?:i|we) can .{2,40}|so (?:that )?it(?:'s| is) .{2,40}|because i .{2,40})$/i, '');
+const POLITE = /^(?:(?:hey|hi|ok|okay|so|um+|uh+|and|now|then|actually|no|wait|bob|please|just|(?:can|could|would|will) you(?: please)?|i want you to|i'd like you to|i need you to|go ahead and|sorry|oh|hmm+|er+|yeah|yes|well|alright|right|maybe|you can|you should)\b[\s,]*)+/i;
+// What people say in between and at the end: "make it, like, half the screen", "move it dude", "you know"
+const FILLER = /[\s,]+(?:um+|uh+|er+|erm|like|you know|i mean|kind of|sort of|kinda|sorta)[\s,]+(?=(?:half|a|an|to|the|on|in|over|way|much|really|bigger|smaller|full|twice|double)\b)/gi;
+const CLOSE = /(?:[\s,]+(?:please|bob|thanks|thank you|for me|now|instead|dude|man|bro|buddy|mate|pal|real quick|quickly|if you can|if possible|will you|would you|can you|ok|okay))+$/i;
+const tidy = (s) => String(s || '').replace(/[‘’]/g, "'").replace(/[“”"]/g, '').replace(/[.!?\s]+$/, '').replace(/\s+/g, ' ').trim().replace(FILLER, ' ').replace(POLITE, '').replace(CLOSE, '').replace(/[\s,]+(?:so (?:that )?(?:i|we) can .{2,40}|so (?:that )?it(?:'s| is) .{2,40}|because i .{2,40})$/i, '');
 
 const V = '(top|upper|bottom|lower|middle|cent(?:er|re))', H = '(left|right|middle|cent(?:er|re))(?:[- ]hand)?';
 const END = '(?: side| corner| edge| part| area| half| portion| section)?', FAR = '(?:(?:very|far|exact|dead|absolute|true|whole) )?';
@@ -17,6 +20,7 @@ const SPOTS = [
   [new RegExp(`^${FAR}(?:middle|cent(?:er|re)|front and cent(?:er|re))$`, 'i'), () => ({ v: 'middle', h: 'middle' })],
   [new RegExp(`^${FAR}(left|right)(?:[- ]hand)?${END}$`, 'i'), (m) => ({ v: '', h: across(m[1]) })],
   [new RegExp(`^${FAR}(top|bottom)${END}$`, 'i'), (m) => ({ v: up(m[1]), h: '' })],
+  [/^(?:far )?corner$/i, () => ({ v: 'bottom', h: 'right' })], // which one is not said: the one where the least of a window is
 ];
 const SAME = /^(?:(?:the|my|this|that|its|same) )*(?:screen|monitor|display|desktop)$/i;
 
@@ -74,7 +78,7 @@ function thingIn(said, names = []) {
   return from ? { name: front.at(-1), from, made } : { name: s, from: null, made };
 }
 
-const MOVE = /^(?:move|put|drag|place|bring|send|shift|slide|stick|pin|take|get|relocate|reposition|push|pull|throw|have|set|i want|i need|i'd like) (.+)$/i;
+const MOVE = /^(?:move|put|drag|place|bring|send|shift|slide|stick|pin|take|get|relocate|reposition|push|pull|throw|have|set|scoo?ch|scoot|shove|nudge|bump|chuck|pop|park|toss|shuffle|i want|i need|i'd like) (.+)$/i;
 const MUCH = '(?:(?:a )?(?:little|bit|lot|tad|touch|little bit|tiny bit)|much|even|way|somewhat|slightly|twice as|double)';
 const MORE = `(?:${MUCH} )*`;
 const SIZES = [
@@ -93,7 +97,7 @@ function wish(clause, names) {
   m = /^(increase|decrease|reduce|double) (?:the size of (.+)|(.+?)(?:'s)? size)$/i.exec(s);
   if (m) return { said: m[2] || m[3], size: { increase: 1, double: 2 }[m[1].toLowerCase()] || -1 };
   // "Down a little", "a bit to the left": from where it is, and not to the edge.
-  m = /^(?:move|nudge|shift|slide|push|drag|scoot|bring|put) (.+?) (?:(?:just )?(?:slightly|(?:a |just a )?(?:little|bit|tad|touch|smidge)(?: bit)?(?: (?:more|further))?) (?:to(?:wards?)? the |over to the )?(left|right|up|down|higher|lower|upwards?|downwards?)|(?:over |further )?(?:to(?:wards?)? the )?(left|right|up|down|higher|lower)(?: just)? (?:slightly|(?:a )?(?:little|bit|tad|touch|smidge)(?: bit)?(?: more)?))$/i.exec(s);
+  m = /^(?:move|nudge|shift|slide|push|drag|scoot|scoo?ch|shove|bump|shuffle|pull|bring|put) (.+?) (?:over )?(?:(?:just )?(?:slightly|(?:a |just a )?(?:little|bit|tad|touch|smidge)(?: bit)?(?: (?:more|further))?) (?:to(?:wards?)? the |over to the )?(left|right|up|down|higher|lower|upwards?|downwards?)|(?:over |further )?(?:to(?:wards?)? the )?(left|right|up|down|higher|lower)(?: just)? (?:slightly|(?:a )?(?:little|bit|tad|touch|smidge)(?: bit)?(?: more)?))$/i.exec(s);
   if (m) {
     const way = (m[2] || m[3]).toLowerCase(), by = { left: [-1, 0], right: [1, 0], up: [0, -1], higher: [0, -1], down: [0, 1], lower: [0, 1] }[way.replace(/wards?$/, '')];
     return { said: m[1], to: { v: '', h: '', on: null, by } };
@@ -133,8 +137,8 @@ function wish(clause, names) {
   return over && /^(?:it|them|that|this|the|my|your)\b/i.test(over[1]) ? { said: over[1], to: { v: { up: 'top', down: 'bottom' }[over[2].toLowerCase()] || '', h: /left|right/i.test(over[2]) ? over[2].toLowerCase() : '', on: null } } : null;
 }
 
-const IT = /^(?:it|them|that|this|those|these|that one|this one|the same|'em)$/i;
-const NEXT = /(?:,? (?:and(?: then| also)?|then|also|but)|[,.?!;]) (?=(?:(?:and|then|please|also|just|(?:can|could|would|will) you(?: please)?) )*(?:make|move|put|bring|send|drag|place|shift|slide|get|set|center|centre|enlarge|grow|shrink|blow|scale|(?:a (?:bit|little|lot) |much |even )?(?:bigger|larger|smaller))\b)/i;
+const IT = /^(?:it|them|that|this|those|these|(?:that|this|the) (?:one|thing)|the same|'em)$/i;
+const NEXT = /(?:,? (?:and(?: then| also)?|then|also|but)|[,.?!;]) (?=(?:(?:and|then|please|also|just|(?:can|could|would|will) you(?: please)?) )*(?:make|move|put|bring|send|drag|place|shift|slide|scoo?ch|scoot|shove|nudge|stick|get|set|center|centre|enlarge|grow|shrink|blow|scale|(?:a (?:bit|little|lot) |much |even )?(?:bigger|larger|smaller))\b)/i;
 
 /**
  * @param names those that they gave their monitors

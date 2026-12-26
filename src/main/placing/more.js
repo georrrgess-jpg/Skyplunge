@@ -5,7 +5,7 @@
 const { wish, tidy, thingIn, placeIn, IT, NEXT } = require('./phrases');
 const { monitorIn } = require('../desk/places');
 
-const PUT = '(?:move|put|place|bring|set|stick|get|shift|slide|drag|show|have|keep|pin)';
+const PUT = '(?:move|put|place|bring|set|stick|get|shift|slide|drag|show|have|keep|pin|scoo?ch|scoot|shove|pop|park)';
 const NTH = { first: 1, one: 1, second: 2, two: 2, third: 3, three: 3, fourth: 4, four: 4, fifth: 5, five: 5, sixth: 6, six: 6, seventh: 7, seven: 7, eighth: 8, eight: 8, last: -1 };
 const nth = (s) => NTH[s] || Number(s) || 0;
 const N = `(\\d{1,2}|${Object.keys(NTH).join('|')})`, SCENE = '(?:scenes?|steps?|slides?|pages?)';
@@ -45,19 +45,27 @@ const RULES = [
     const hit = SHARE.find(([re]) => re.test(`${m[2]} `.trim() || 'whole'));
     return /^(?:the|my)$/.test(m[2]) || (hit && !hit[1]) ? { said: m[1], full: true } : hit ? { said: m[1], share: hit[1] } : null;
   }],
+  // "Make it half the screen", "make it half of my screen wide"
+  ['(?:make|get|have|size) (.+?) (?:about |around |roughly )?((?:a |one )?(?:half|third|quarter)|two thirds|three quarters|most|the (?:whole|entire|full)|all) (?:of )?(?:the |my )?(?:screen|monitor|display)(?: wide)?', (m) => {
+    const hit = SHARE.find(([re]) => re.test(m[2]));
+    return hit?.[1] ? { said: m[1], share: hit[1] } : { said: m[1], full: true };
+  }],
   ['fill the (?:whole |entire )?screen with (.+)', (m) => ({ said: m[1], full: true })],
-  ['(?:move|shift|nudge|slide|push|drag|put) (.+?) (?:over )?(?:by )?(\\d{1,4}) ?(?:px|pixels?) (?:to(?:wards?)? the )?(left|right|up|down)', (m) => ({ said: m[1], px: { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] }[m[3]].map((n) => n * Number(m[2])) })],
+  ['(?:move|shift|nudge|scoot|shove|slide|push|drag|put) (.+?) (?:over )?(?:by )?(\\d{1,4}) ?(?:px|pixels?) (?:to(?:wards?)? the )?(left|right|up|down)', (m) => ({ said: m[1], px: { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] }[m[3]].map((n) => n * Number(m[2])) })],
   ['(?:make|get|shrink|scale) (.+?) (?:down )?(?:as (?:small|little|tiny) as (?:possible|you can|it (?:gets|goes)|it can (?:be|get|go))|the smallest(?: size)?(?: possible| it can be)?)', (m) => ({ said: m[1], k: 0.05 })],
   // by another thing
-  [`${PUT} (.+?) (?:right |just |directly |over )?(?:(next to|beside|besides|alongside)|(?:to |on )?(?:the )?(left|right)(?: side)? of|(above|over)|(below|under|underneath|beneath)) (.+)`, (m, _t, names) => (SCREEN.test(m[6]) || monitorIn(m[6], names) || /^(?:screen|monitor|display|desktop) \w+$/.test(m[6]) ? null : { said: m[1], by: m[6], side: m[2] ? '' : m[3] || (m[4] ? 'above' : 'below') })],
+  [`${PUT} (.+?) (?:right |just |directly |over )?(?:(next to|beside|besides|alongside)|(?:to |on )?(?:the )?(left|right)(?: side)? of|(above|over(?! (?:to|there|here|by)\\b))|(below|under|underneath|beneath)) (.+)`, (m, _t, names) => (SCREEN.test(m[6]) || monitorIn(m[6], names) || /^(?:screen|monitor|display|desktop) \w+$/.test(m[6]) ? null : { said: m[1], by: m[6], side: m[2] ? '' : m[3] || (m[4] ? 'above' : 'below') })],
   [`(?:move|get|put|push|take|keep|bring|pull) (.+?) (?:(?:further |far |well )?away (?:from)|off(?: of)?|clear of|out of the way of) (.+)`, (m) => (/^(?:it|that|this|them) /i.test(m[1]) ? null : { said: m[1], clear: m[2] })],
   ['(?:move|get|put|push|take|keep|bring) (.+?) (?:out of (?:the|my) way|to the side(?: a bit)?|aside)', (m) => ({ said: m[1], clear: '' })],
-  ["(.+?)(?: is| are|'s|'re) (?:still |now |always )?(?:covering|blocking|hiding|obscuring|overlapping|in front of|on top of|in the way of)(?: up)? (.+?)(?: now| again)?", (m) => ({ said: m[1], clear: m[2] })],
+  ["(.+?)(?: is| are|'s|'re) (?:still |now |always )?(?:covering|blocking|hiding|obscuring|overlapping|in front of|on top of|in the way of)(?: up)? (?!each other)(.+?)(?: now| again)?", (m) => ({ said: m[1], clear: m[2] })],
   ["(.+?)(?: is| are|'s|'re) (?:still |now |always )?in (?:the|my) way(?: again)?", (m) => ({ said: m[1], clear: '' })],
   ["i (?:can'?t|cannot|can not) (?:see|read) (.+?) (?:because of|behind|under|underneath|through) (.+)", (m) => ({ said: m[2], clear: m[1] })],
   ["(?:don'?t|do not|stop) (?:cover|covering|block|blocking|hide|hiding)(?: up)? (.+?) with (.+)", (m) => ({ said: m[2], clear: m[1] })],
   ["(?:(?:please )?don'?t|do not|stop) (?:cover|covering|block|blocking)(?: up)? (.+)", (m) => ({ said: '', clear: m[1] })],
+  ["i (?:can'?t|cannot|can not) see (?:anything |a thing |what'?s |what is )?(?:behind|past|around|under|underneath|through|over|because of) (.+?)", (m) => ({ said: m[1], clear: '' })],
+  ['(?:just )?move (?:it|this|that|this thing|that thing)(?: (?:away|out of here|somewhere else|elsewhere|over))?|(?:get|take) (?:it|this|that|this thing|that thing) (?:away|out of here|somewhere else)', () => ({ said: '', clear: '', seen: true })], // `seen`: only what they have just been looking at
   // several
+  ["(?:they|these|those|the two|both)(?: of them)?(?:'re| are)? (?:still |now |all )*(?:on top of each other|on each other|over each other|overlapping(?: each other)?|covering each other|in each other'?s way|overlap)(?:(?:,| and)? (?:can you )?(?:please )?(?:fix|sort|change) (?:that|it|this))?", () => ({ said: '', tidy: 'them' })],
   ['(?:swap|switch|exchange|trade)(?: (?:them|these|those|both|the two|those two|these two))?(?: (?:places|positions|sides|around))?(?: around)?|have them (?:swap|switch|trade) (?:places|sides)', (m, t) => (/^(?:swap|switch|exchange|trade)$/.test(t) ? null : { said: '', swap: '' })],
   ['(?:swap|switch|exchange) (.+?) (?:and|with|for) (.+?)(?: around| over)?', (m) => ({ said: m[1], swap: m[2] })],
   [`(?:tidy|arrange|organi[sz]e|line|lay|rearrange|straighten|space|spread|clean|sort) (?:(?:up|out) )?(everything|it all|them(?: all)?|all of (?:them|it|that)|(?:all )?your (?:things|stuff)|(?:the|your|my) .+? and (?:the |your |my )?.+?)(?: (?:up|out|neatly|nicely|properly|${EACH}|on (?:the|my) screen|so (?:that )?i can see (?:them|it|everything|both)(?: all)?))*`, (m) => ({ said: '', tidy: m[1] })],

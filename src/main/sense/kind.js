@@ -207,7 +207,7 @@ function pomodoro(t) {
   return out;
 }
 
-const INTERVAL = /\b(?:intervals?(?: timer| training)?|tabata|hiit|circuit(?: training)?(?: timer)?|(?:workout|work ?-?out|exercise|training|boxing|gym|plank) (?:timer|intervals?|rounds?))\b/i;
+const INTERVAL = /\b(?:intervals?(?: timer| training)?|tabata|hiit|(?<!\b(?:electric(?:al)?|short|integrated|parallel|series|simple|closed|open|breaker) )circuit(?! ?(?:board|breaker|diagram|with|works?))(?: training)?(?: timer)?|(?:workout|work ?-?out|exercise|training|boxing|gym|plank) (?:timer|intervals?|rounds?))\b/i;
 function interval(t) {
   const s = halves(t).replace(/\bseconds?\b/gi, 'seconds');
   const near = (word) => {
