@@ -199,3 +199,10 @@ test('a length of time with a capital letter does not hold him up for ever', () 
   }
   delete globalThis.senseOf;
 });
+
+test('a countdown to a feast works on the feast itself too: it is to the next one', () => {
+  const title = (say, now) => { const s = sense(say, { now }); return s?.at && [s.title, new Date(s.at).toDateString()].join(' '); };
+  for (const [hour, day] of [[0, 25], [23, 25], [9, 26]]) assert.equal(title('make a countdown to Christmas', new Date(2026, 11, day, hour, 20).getTime()), 'Christmas Sat Dec 25 2027');
+  assert.equal(title('make a countdown to Christmas', new Date(2026, 11, 24, 23, 20).getTime()), 'Christmas Fri Dec 25 2026');
+  assert.equal(title('how many days until Christmas on my screen', new Date(2026, 11, 25, 12).getTime()), 'Christmas Sat Dec 25 2027');
+});

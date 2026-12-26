@@ -238,7 +238,8 @@ function countdownTo(said, c) {
     const d = new Date(now);
     return { at: new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime(), whole: false, title };
   }
-  const feast = dayOf(s.replace(/^(?:the|my) /i, ''), new Date(now));
+  // On Christmas Day itself a countdown to Christmas is to the next one.
+  const feasts = [new Date(now), new Date(now + 864e5)].map((d) => dayOf(s.replace(/^(?:the|my) /i, ''), d)), feast = feasts[0]?.date && feasts[0].date.getTime() <= now && feasts[0].name && !feasts[0].plain && !/^(?:today|yesterday|the day before)/i.test(s) ? feasts[1] : feasts[0];
   if (feast?.date && feast.date.getTime() > now) return { at: feast.date.getTime(), whole: true, title: feast.name && !feast.plain ? feast.name : title };
   const cut = /^(.+?),? (?:which is |that is |that's )?(?:on|at|in) (.+)$/i.exec(s);
   for (const [name, when] of [...(cut ? [[cut[1], cut[2]], [cut[1], `at ${cut[2]}`]] : []), ['', s], ['', `at ${s}`]]) {
