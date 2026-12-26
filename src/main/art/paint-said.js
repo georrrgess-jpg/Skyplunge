@@ -17,7 +17,7 @@ const HERE = /,? (?:on|onto|in|into) (?:this|the open|the current|my current|the
 const FAST = /,? (?:quickly|real(?:ly)? quick(?:ly)?|(?:as )?fast(?: as you can)?|in a (?:few seconds|minute|hurry)|simply|roughly)$/i;
 const BEST = /,? (?:(?:and )?take your time|as (?:well|good|detailed|realistic(?:ally)?|closely|exactly|accurately|precisely|faithfully) as (?:you can|possible)|(?:in|with) (?:(?:great|full|high|fine|extreme|a lot of|lots of|as much) )?details?(?: as (?:you can|possible))?|in high quality|(?:very |really )?(?:detailed|realistic(?:ally)?|properly|carefully|accurately|precisely))$/i;
 const ELSEWHERE = /\b(?:board|whiteboard|screen|desktop|image model|open ?ai|widget|for free by)\b/i;
-const LONG = 330, SHORT = 45;
+const LONG = 420, SHORT = 60;
 
 /**
  * @param front Paint is in front @param given they have given him a picture a moment ago

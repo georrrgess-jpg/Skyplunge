@@ -16,7 +16,7 @@ const NAMES = {
 };
 const PLAIN_BRUSH = /^(?:brush|round brush|standard brush)$/i;
 const OLD = /^(?:file tab|minimi[sz]e the ribbon|expand the ribbon|customi[sz]e quick access(?: toolbar)?)$/i;
-const LIST = [1, 3, 5, 8]; // what the ribbon offers for a brush, from the top down, where it does not say so itself
+const LIST = { brush: [1, 3, 5, 8], pencil: [1, 2, 3, 4] }; // what the ribbon offers, from the top down, where it does not say so itself
 const SHARE = 25; // a colour may come out so far from what it should be: screens are a shade off
 const FAST = [{ step: 24, wait: 2, down: 10, up: 10, hop: 90 }, { step: 14, wait: 3, down: 24, up: 20, hop: 60 }, { step: 9, wait: 5, down: 45, up: 35, hop: 0 }];
 const isPaint = (w) => /^mspaint(?:\.exe)?$/i.test(w?.exe || '') || (/(?:^|[-–—] )Paint$/.test(w?.title || '') && !/paint\.net|3D/i.test(w?.title || ''));
@@ -36,6 +36,7 @@ class PaintApp {
     this.squares = new Map(); // a colour to where it can be picked
     this.scale = 1; // dots of the screen for one of Paint's
     this.pace = 0;
+    this.cost = {}; // what a move, a new colour and another size have really taken, in ms
     this.grows = false; // whether ctrl and + on the number pad makes a line broader
   }
 
@@ -215,7 +216,7 @@ class PaintApp {
       const told = all.map((r) => ({ ...r, size: Number(/\b(\d+)\s?(?:px|pixels?)\b/i.exec(r.name)?.[1]) })).filter((r) => r.size);
       if (told.length) return told;
       const near = all.filter((r) => r.y > this.has.size.y && Math.abs(r.x - this.has.size.x) < 260).sort((a, b) => a.y - b.y);
-      return near.length === 4 ? near.map((r, i) => ({ ...r, size: LIST[i] })) : null;
+      return near.length === 4 ? near.map((r, i) => ({ ...r, size: (LIST[this.tool] || LIST.brush)[i] })) : null;
     }, 700)) || [];
   }
 
@@ -301,7 +302,9 @@ class PaintApp {
       return (this.rgb = basic ? basic.rgb : rgb);
     }
     if (this.has.edit && this.exact !== false) {
+      const began = Date.now();
       if (await this.mix(rgb)) {
+        this.cost.colour = Math.max(400, Date.now() - began + (often ? 250 : 0));
         [this.exact, this.failed] = [true, 0];
         if (often) await this.remember(rgb);
         return (this.rgb = rgb);
@@ -385,7 +388,9 @@ class PaintApp {
     const s = this.scale, ox = paper.x + 40, oy = paper.y + 50, draws = async (size) => {
       const long = Math.min(150, paper.w * 0.35), points = [{ x: ox, y: oy }, { x: ox + long, y: oy }];
       for (let i = 1; i <= 6; i++) points.push({ x: Math.round(ox + long - (i % 2) * 34), y: oy + 8 + i * 9 + Math.round(size * s) });
+      const began = Date.now(), { step } = this.speed, moves = points.slice(1).reduce((n, p, i) => n + Math.max(1, Math.ceil(Math.hypot(p.x - points[i].x, p.y - points[i].y) / step)), 0);
       await this.input.stroke(points, this.signal, this.speed);
+      this.cost.step = Math.max(1.2, Math.min(24, (Date.now() - began - this.speed.down - this.speed.up - 60) / moves));
       await this.pause(130);
       const px = await this.look(paper), at = (p) => ({ x: ((p.x - paper.x) * px.width) / paper.w, y: ((p.y - paper.y) * px.height) / paper.h });
       const bent = points.slice(2, -1).filter((p) => { const q = at(p), c = colourAt(px, q.x, q.y); return !c || c[0] + c[1] + c[2] > 420; }).length;
@@ -421,6 +426,7 @@ class PaintApp {
       if (more.broad > got.broad + 3) this.sizes[this.tool] = size + 6;
       else (this.grows = false), (this.sizes[this.tool] = size);
     }
+    if (this.has.edit) await this.colour([96, 104, 116]); // does the dialog work, and how long does it take?
     return { ok: true, sizes: this.offers() };
   }
 
@@ -428,13 +434,14 @@ class PaintApp {
   offers() {
     if (!this.has.size) return [Math.max(1, Math.round(this.fixed || 5))];
     const most = this.has.size.type === SLIDER ? this.range?.[1] || 50 : this.grows ? 50 : 8;
-    const all = this.has.size.type === SLIDER || this.grows ? [1, 2, 3, 4, 5, 6, 8, 10, 13, 16, 20, 25, 32, 40, 50] : this.listed || LIST;
+    const all = this.has.size.type === SLIDER || this.grows ? [1, 2, 3, 4, 5, 6, 8, 10, 13, 16, 20, 25, 32, 40, 50] : this.listed || LIST.brush;
     return all.filter((n) => n <= most).map((n) => Math.round(n * this.scale * 10) / 10);
   }
 
   /** What the planner is told about this Paint. */
   tools() {
-    return { sizes: this.offers(), brushes: ['brush', ...(this.has.pencil ? ['pencil'] : [])], fill: !!this.has.fill, custom: !!this.has.edit && this.exact !== false, colours: SWATCHES.map((s) => s.rgb) };
+    const { step, down, up } = this.speed, { cost } = this;
+    return { pace: { stride: step, lift: down + up + 60, ...(cost.step ? { step: cost.step } : {}), ...(cost.colour ? { colour: cost.colour } : {}) }, sizes: this.offers(), brushes: ['brush', ...(this.has.pencil ? ['pencil'] : [])], fill: !!this.has.fill, custom: !!this.has.edit && this.exact !== false, colours: SWATCHES.map((s) => ({ name: s.name, rgb: s.rgb })) };
   }
 }
 

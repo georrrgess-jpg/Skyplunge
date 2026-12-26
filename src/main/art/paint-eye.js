@@ -89,6 +89,14 @@ function colourAt({ width, height, data }, x, y) {
 }
 const apart = (a, b) => (a && b ? Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) : Infinity);
 
+/** Is this colour there, or right beside it? A thin line may lie a dot further than it was meant to. */
+function near({ width, height, data }, { x, y }, rgb) {
+  for (let v = Math.round(y) - 1; v <= Math.round(y) + 1; v++) for (let u = Math.round(x) - 1; u <= Math.round(x) + 1; u++) {
+    if (u >= 0 && v >= 0 && u < width && v < height && off(data, (v * width + u) * 4, rgb) < 90) return true;
+  }
+  return false;
+}
+
 /** How broad a straight line on white paper is, across its middle. @returns dots, to a tenth, or 0 when there is none */
 function breadth(px, a, b) {
   const { width: w, height: h, data } = px, len = Math.hypot(b.x - a.x, b.y - a.y) || 1, nx = -(b.y - a.y) / len, ny = (b.x - a.x) / len, found = [];
@@ -129,6 +137,24 @@ class Paper {
     }
   }
 
+  /** Keeps in mind which stroke or fill each dot is from: `by` is the number of what is being drawn. */
+  owned() {
+    this.owner = new Int32Array(this.width * this.height);
+    this.by = 0;
+    return this;
+  }
+
+  /** Fills from a place. @returns { n, open } as a share of the sheet */
+  fill({ x, y }, rgb) {
+    const { width: w, height: h } = this, { n, open, mask } = flood(this, Math.max(0, Math.min(w - 1, x * this.k)), Math.max(0, Math.min(h - 1, y * this.k)));
+    for (let i = 0; i < mask.length; i++) {
+      if (!mask[i]) continue;
+      this.data.set(rgb, i * 4);
+      if (this.owner) this.owner[i] = this.by;
+    }
+    return { n: n / (w * h), open };
+  }
+
   /** @param points from the corner of the sheet, in dots of the screen */
   stroke(points, size, [r, g, b]) {
     const { width: w, height: h, data, k } = this, R = Math.max(0.6, (size * k) / 2);
@@ -141,6 +167,7 @@ class Paper {
           if (u * u + v * v > R * R) continue;
           const i = (y * w + x) * 4;
           (data[i] = r), (data[i + 1] = g), (data[i + 2] = b);
+          if (this.owner) this.owner[y * w + x] = this.by;
         }
       }
     }
@@ -198,7 +225,7 @@ class Paper {
         const f = (k + 0.5) / n * (points.length - 1), a = points[Math.floor(f)], b = points[Math.min(points.length - 1, Math.floor(f) + 1)], t = f - Math.floor(f), p = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
         if (apart(this.at(p), rgb) > 2) continue;
         told++;
-        if (apart(colourAt(px, p.x, p.y), rgb) < 48) right++;
+        if (near(px, p, rgb)) right++;
       }
       return told >= 2 && right < told * 0.4;
     });

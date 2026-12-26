@@ -11,11 +11,17 @@ const REST_MS = 2200; // so long the mouse has to lie still before he takes it a
 const PATIENCE_MS = 12 * 60e3; // after that nobody is coming back
 const TWICE_MS = 520, NEAR = 5; // two presses so close in time and place are one double click for a program
 const ROUNDS = 2;
+const LOOK_MS = 6000;
 const WAITING = { user: 'Paused. I’ll go on when you let go of the mouse', window: 'Paused while you’re in another window. Say “go on” to carry on', wait: 'Paused. Say “go on” to carry on' };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+const costs = (step, n) => (Array.isArray(step.ms) ? step.ms[n] || 0 : (step.ms || 0) / (step.strokes.length || 1));
+const cost = (step) => step.strokes.reduce((sum, _, n) => sum + costs(step, n), 0);
+
 /** "about 2 minutes", "about 40 seconds" */
 const about = (ms) => (ms > 100e3 ? `about ${Math.round(ms / 60e3)} minutes` : ms > 52e3 ? 'about a minute' : `about ${Math.max(5, Math.round(ms / 10e3) * 10)} seconds`);
+
+const rename = ({ n, open }) => ({ share: n, open });
 
 class PaintHand {
   /**
@@ -208,50 +214,79 @@ class PaintHand {
   }
 
   /**
-   * Fills, but only what is closed. How far each would run is worked out beforehand from what is there, and a look
-   * afterwards shows whether it did.
+   * Goes through the whole plan on a sheet in his mind: how far each fill is meant to run, and whether what is left of
+   * it in the end is as it should be. A fill that would spoil the picture is left out from the start.
+   */
+  async rehearse(steps, start = null) {
+    const paper = new Paper(this.sheet, start).owned(), { expected } = this, fills = [];
+    for (const [i, step] of steps.entries()) {
+      if (i % 12 === 11) await new Promise((r) => setImmediate(r));
+      const rgb = step.rgb || [0, 0, 0];
+      for (const [n, points] of step.strokes.entries()) {
+        if (step.tool === 'fill') (paper.by = fills.length + 1), fills.push({ step, n, rgb, ...rename(paper.fill(this.here(points[0]), rgb)), shows: 0, wrong: 0 });
+        else (paper.by = 0), paper.stroke(points.map((q) => this.here(q)), step.size || 1, rgb);
+      }
+    }
+    const { width: w, height: h, owner } = paper;
+    if (expected?.data) {
+      for (let i = 0; i < owner.length; i += 3) {
+        const f = owner[i] && fills[owner[i] - 1];
+        if (!f) continue;
+        const x = Math.floor((((i % w) + 0.5) * expected.width) / w), y = Math.floor(((Math.floor(i / w) + 0.5) * expected.height) / h), j = (y * expected.width + x) * 4;
+        f.shows++;
+        if (apart([expected.data[j], expected.data[j + 1], expected.data[j + 2]], f.rgb) > 90) f.wrong++;
+      }
+    }
+    this.meant = new Map();
+    for (const f of fills) {
+      if (!this.meant.has(f.step)) this.meant.set(f.step, []);
+      this.meant.get(f.step)[f.n] = { share: f.share, ok: expected?.data ? f.wrong <= f.shows * 0.5 : !(f.open && f.share > 0.2) };
+    }
+  }
+
+  /**
+   * Fills, but only what is closed. How far each would run is worked out from what is there now and held against what
+   * was meant, and a look afterwards shows whether it did.
    */
   async fill(step) {
-    let seen = await this.see();
-    const kx = seen.width / this.sheet.w, ky = seen.height / this.sheet.h, all = seen.width * seen.height, mask = new Uint8Array(all), done = [];
-    for (const [point] of step.strokes) {
-      const at = this.here(point), x = Math.round(at.x * kx), y = Math.round(at.y * ky), own = flood(seen, x, y, { mask: Uint8Array.from(mask) });
-      if (!own.n || apart(colourAt(seen, x, y), this.rgb) < 6 || !this.fits(own, mask, seen, step)) { this.count.skipped++; continue; }
+    let seen = await this.see(), mended = false;
+    const kx = seen.width / this.sheet.w, ky = seen.height / this.sheet.h, all = seen.width * seen.height, meant = this.meant.get(step) || [];
+    let mask = new Uint8Array(all), done = 0;
+    for (const [n, [point]] of step.strokes.entries()) {
+      if (this.enough) break;
+      this.left -= costs(step, n) * this.each;
+      const at = this.here(point), x = Math.round(at.x * kx), y = Math.round(at.y * ky), plan = meant[n], reach = () => flood(seen, x, y, { mask: Uint8Array.from(mask) });
+      if (!plan?.ok) { this.count.skipped++; continue; }
+      let own = reach();
+      const runs = () => own.n > plan.share * all * 1.3 + all * 0.002;
+      if (runs() && !mended && this.fresh.length) {
+        // A line of its edge is missing, perhaps: that is put right first.
+        mended = true;
+        const now = await this.check(false);
+        await this.hold(() => this.takes(step, this.uses));
+        if (now?.data) (seen = now), (own = reach());
+      }
+      if (!own.n || apart(colourAt(seen, x, y), this.rgb) < 6) continue; // there already
+      if (runs()) { this.count.skipped++; continue; }
       await this.hold(async () => { this.mine(); const q = this.put(point); await this.input.click(q.x, q.y, { signal: this.signal }); });
-      for (let i = 0; i < all; i++) if (own.mask[i]) mask[i] = 1;
-      done.push({ at, own });
-      this.left -= step.ms / step.strokes.length;
+      mask = own.mask;
+      done++;
+      this.show();
     }
-    if (!done.length) return;
+    if (!done) return;
     const after = await this.see();
     let out = 0, planned = 0;
-    for (let i = 0; i < all; i++) {
-      planned += mask[i];
-      if (!mask[i] && apart([after.data[i * 4], after.data[i * 4 + 1], after.data[i * 4 + 2]], this.rgb) < 20 && apart([seen.data[i * 4], seen.data[i * 4 + 1], seen.data[i * 4 + 2]], this.rgb) > 40) out++;
+    for (let i = 0, j = 0; i < all; i++, j += 4) {
+      if (mask[i]) planned++;
+      else if (apart([after.data[j], after.data[j + 1], after.data[j + 2]], this.rgb) < 20 && apart([seen.data[j], seen.data[j + 1], seen.data[j + 2]], this.rgb) > 40) out++;
     }
     if (out > Math.max(300, planned * 0.3)) {
-      for (let i = 0; i < done.length; i++) await this.hold(() => this.app.key('ctrl', 'z')), await this.pause(60);
-      this.count.undone += done.length;
-      seen = await this.see();
-      this.paper.take(seen);
+      for (let i = 0; i < done; i++) await this.hold(() => this.app.key('ctrl', 'z')), await this.pause(60);
+      this.count.undone += done;
+      this.paper.take(await this.see());
       return;
     }
     this.paper.take(after);
-  }
-
-  /** Would this fill colour what the picture has in this colour, or half of the rest as well? */
-  fits({ n, open, mask }, before, seen, step) {
-    const { expected } = this, all = seen.width * seen.height;
-    if (step.ground) return true; // the whole paper is meant
-    if (!expected?.data) return !(open && n > all * 0.2);
-    let wrong = 0, told = 0;
-    for (let i = 0; i < all; i += 7) {
-      if (!mask[i] || before[i]) continue;
-      const x = Math.floor((((i % seen.width) + 0.5) * expected.width) / seen.width), y = Math.floor(((Math.floor(i / seen.width) + 0.5) * expected.height) / seen.height), j = (y * expected.width + x) * 4;
-      told++;
-      if (apart([expected.data[j], expected.data[j + 1], expected.data[j + 2]], this.rgb) > 90) wrong++;
-    }
-    return !told || wrong < told * (step.layer ? 0.45 : 0.6);
   }
 
   /** After a layer: is all of it there, and where it should be? */
@@ -264,12 +299,12 @@ class PaintHand {
       this.count.moved = [whole.dx, whole.dy];
       this.map.dx += -whole.dx;
       this.map.dy += -whole.dy;
-      return first ? 'again' : seen;
+      return first && this.clean ? 'again' : seen;
     }
     // Pulled apart rather than moved: one side fits here, the other there.
     const sides = [{ w: 0.4 }, { x: 0.6, w: 0.4 }, { h: 0.4 }, { y: 0.6, h: 0.4 }].map((p) => this.paper.shift(seen, p));
     const wide = sides[1].dx - sides[0].dx, high = sides[3].dy - sides[2].dy;
-    if (first && sides.filter((s) => s.sure).length >= 2 && Math.max(Math.abs(wide), Math.abs(high)) >= 4) {
+    if (first && this.clean && sides.filter((s) => s.sure).length >= 2 && Math.max(Math.abs(wide), Math.abs(high)) >= 4) {
       const kx = 1 + wide / (this.sheet.w * 0.6), ky = 1 + high / (this.sheet.h * 0.6);
       this.map.dx -= sides[0].dx - (kx - 1) * this.sheet.w * 0.2;
       this.map.dy -= sides[2].dy - (ky - 1) * this.sheet.h * 0.2;
@@ -279,7 +314,9 @@ class PaintHand {
     }
     const gone = this.paper.missing(seen, lines);
     if (!gone.length) return seen;
-    if (gone.length > lines.length * 0.5 && lines.length > 5) {
+    const none = !this.landed && gone.length > lines.length * 0.5 && lines.length > 5;
+    this.landed ||= gone.length < lines.length * 0.3;
+    if (none) {
       // Not a line lost here and there: he has another tool in his hand.
       if (this.retook) throw Object.assign(new Error('nothing that I draw shows up on the sheet'), { dead: true });
       this.retook = true;
@@ -294,44 +331,53 @@ class PaintHand {
       held = key;
       await this.hold(() => this.line(l.raw));
       this.count.again++;
-      if (l === gone[2] && gone.length > lines.length * 0.5) { const now = await this.see(); if (this.paper.missing(now, gone.slice(0, 3)).length === 3) throw Object.assign(new Error('nothing that I draw shows up on the sheet'), { dead: true }); }
+      if (l === gone[2] && none) { const now = await this.see(); if (this.paper.missing(now, gone.slice(0, 3)).length === 3) throw Object.assign(new Error('nothing that I draw shows up on the sheet'), { dead: true }); }
     }
     return gone.length ? this.see() : seen;
   }
 
   /** Draws these steps. @returns what the sheet looks like then, or 'again' when all of it lay beside its place */
-  async steps(steps, { check = true } = {}) {
-    let seen = null, layer = steps[0]?.layer, first = !this.count.lines;
-    for (const [i, step] of steps.entries()) {
-      if (step.layer !== layer && check) {
+  async steps(steps, { ms = 0, start = null } = {}) {
+    const strokes = steps.reduce((n, s) => n + cost(s), 0) || 1;
+    let seen = null, layer = steps[0]?.layer, first = !this.count.lines, looked = this.now();
+    this.each = (ms || strokes) / strokes; // changing colours and tools takes its share
+    this.left = strokes * this.each;
+    this.tell('Working out the strokes');
+    await this.rehearse(steps, start);
+    this.show(true);
+    for (const step of steps) {
+      // Not after every handful of lines: a look takes as long as three of them.
+      if (step.layer !== layer && (first ? this.fresh.length > 7 : this.now() - looked > LOOK_MS)) {
         seen = await this.check(first);
         if (seen === 'again') return seen;
         first = false;
-        layer = step.layer;
+        looked = this.now();
       }
+      layer = step.layer;
+      const spent = () => this.now() - this.start - this.away;
       if (this.enough) break;
+      if (spent() > this.limit) { this.count.skipped += step.strokes.length; this.left -= cost(step) * this.each; continue; }
       this.step = step;
       const took = await this.hold(() => this.takes(step, this.uses));
       this.show();
-      if (!took) { this.left -= step.ms; this.count.skipped += step.strokes.length; continue; }
+      if (!took) { this.left -= cost(step) * this.each; this.count.skipped += step.strokes.length; continue; }
       if (step.tool === 'fill') { await this.fill(step); continue; }
-      const began = this.now(), each = step.ms / step.strokes.length, away = this.away;
+      const began = this.now(), { away } = this, long = cost(step) > 1200;
+      let drawn = 0;
       for (const [n, raw] of step.strokes.entries()) {
-        const spent = this.now() - this.start - this.away;
-        if (this.enough || (spent > this.limit && n)) { this.count.skipped += step.strokes.length - n; this.left -= each * (step.strokes.length - n); break; }
-        // Slower here than planned: the smallest of a step go first, and nothing of what comes last is lost for it.
-        if (n > 2 && i && this.left * this.slow > (this.limit - spent) * 1.15 && n > step.strokes.length * Math.max(0.35, (this.limit - spent) / (this.left * this.slow))) { this.count.skipped += step.strokes.length - n; this.left -= each * (step.strokes.length - n); break; }
+        if (this.enough || spent() > this.limit) { this.count.skipped += step.strokes.length - n; break; }
         await this.hold(() => this.line(raw));
         this.fresh.push({ points: raw.map((q) => this.here(q)), raw, size: this.size, rgb: this.rgb, step });
-        this.left -= each;
+        drawn += costs(step, n);
+        this.left -= costs(step, n) * this.each;
         this.show();
-        if (n === 0 && step.ms > 1200) await this.sees(step, raw);
+        if (n === 0 && long) await this.sees(step, raw);
       }
-      this.done += step.ms;
+      this.done += drawn;
       this.real += this.now() - began - (this.away - away);
       if (this.done > 1500) this.slow = Math.max(0.4, Math.min(5, this.real / this.done));
     }
-    if (check && this.fresh.length) seen = await this.check(first);
+    if (this.fresh.length) seen = await this.check(first);
     return seen;
   }
 
@@ -349,29 +395,28 @@ class PaintHand {
 
   /**
    * @param plan { steps, ms, expected } from mouse-plan.js @param image what it is drawn after
+   * @param over what is on the sheet already, when it is not empty
    * @returns { ok, lines, ms, cut: '' | 'waited' | 'enough' | 'time', error: how far from what was planned }
    */
-  async draw(plan, image, { seconds = 170 } = {}) {
+  async draw(plan, image, { seconds = 180, over = null } = {}) {
     this.start = this.since = this.now();
     this.window = this.key();
     this.frame = this.input.placement?.(this.app.id) || this.input.frame?.(this.app.id);
     this.limit = Math.max(20, seconds * 1.35) * 1000;
     this.expected = plan.expected;
-    this.left = plan.ms || plan.steps.reduce((n, s) => n + s.ms, 0);
     [this.done, this.real, this.fresh] = [0, 0, []];
-    this.paper = new Paper(this.sheet);
+    this.paper = new Paper(this.sheet, over);
+    this.clean = !over; // only then may he begin again on an empty sheet: what somebody else has drawn is never cleared
     const uses = (this.uses = new Map());
     for (const s of plan.steps) if (s.rgb) uses.set(s.rgb.join(), (uses.get(s.rgb.join()) || 0) + 1);
     let cut = '', error = null, seen = null;
     try {
-      this.show(true);
-      const total = this.left;
       for (let i = 0; i < 3; i++) {
-        seen = await this.steps(plan.steps);
+        seen = await this.steps(plan.steps, { ms: plan.ms, start: over });
         if (seen !== 'again') break;
         // It is a new sheet with nothing on it but his own lines: off with them, and once more in the right place.
         await this.wipe();
-        Object.assign(this, { left: total, fresh: [], paper: new Paper(this.sheet) });
+        Object.assign(this, { fresh: [], paper: new Paper(this.sheet) });
         this.count.lines = 0;
       }
       const goal = plan.expected?.data ? plan.expected : image;
@@ -384,10 +429,10 @@ class PaintHand {
         const more = await this.touchUp(image, seen, this.sheet, { seconds: Math.min(room, seconds * (this.more ? 0.5 : 0.25)) });
         const steps = Array.isArray(more) ? more : more?.steps;
         if (!steps?.length) break;
-        this.left = steps.reduce((n, s) => n + s.ms, 0);
         this.paper.take(seen);
+        this.expected = image; // from here on the picture itself is what counts
         this.count.rounds++;
-        const now = await this.steps(steps);
+        const now = await this.steps(steps, { ms: more.ms, start: seen });
         if (!now || now === 'again') break;
         seen = now;
         const then = goal ? distance(seen, goal) : 0, better = error === null || then < error * 0.97;
@@ -404,6 +449,7 @@ class PaintHand {
 
   /** Takes his own lines off a sheet that was empty when he began. */
   async wipe() {
+    if (!this.clean) return;
     await this.hold(async () => {
       await this.app.key('ctrl', 'a');
       await this.pause(120);

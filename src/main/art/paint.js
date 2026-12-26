@@ -7,10 +7,11 @@ const { commission, FORMATS } = require('./direct');
 const { PaintApp, isPaint, isNew } = require('./paint-app');
 const { PaintHand, about } = require('./paint-hand');
 
-const NORMAL = 165, OPENS_MS = 15000, TOOLS_MS = 7000, CLEAN = 0.0006;
+const NORMAL = 180, OPENS_MS = 15000, TOOLS_MS = 7000, CLEAN = 0.0006;
 const SAID = { wait: 'Okay, I’ll wait. Say “go on” when I can carry on.', on: 'Okay, on it.', faster: 'Okay, a bit faster.', slower: 'Okay, more slowly.', enough: 'Okay, I’ll leave it at that.', detail: 'Okay, I’ll put more into it.' };
 const stop = () => Object.assign(new Error('stopped'), { code: 'stopped' });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const LINES = new Set(['lines', 'pencil', 'ink', 'lineart', 'coloring', 'sketch', 'charcoal']); // drawn as lines, not as areas
 const HOW = 'Bring an empty canvas to the front and give its corners as well: canvas X1 Y1 X2 Y2 WISH';
 
 /** Two drawings of the same thing in one: the colours of the first with the lines of the second. */
@@ -120,11 +121,14 @@ const methods = {
         if (!trial.ok) throw new Error('the brush leaves nothing on the canvas in Paint');
         const fit = this.fitted(image, paper), time = seconds || NORMAL;
         tell('Working out the strokes');
-        const plan = await planner.plan(image, fit, { seconds: time, tools: app.tools(), style: style || c.style || null, seed: c.wish });
+        const { pace, ...tools } = app.tools(), whole = alone && fit.w === paper.w && fit.h === paper.h;
+        if (!whole) tools.fill = false; // round about it lies something that a fill would run into
+        const over = whole ? null : await this.dots(fit);
+        const plan = await planner.plan(image, fit, { seconds: time, tools, pace, style: LINES.has(style || c.style) ? 'line' : ref ? 'copy' : 'drawing' });
         if (halt.aborted) throw stop();
         if (!plan?.steps?.length) throw new Error('there was nothing to draw in that picture');
         Object.assign(hand, { box: fit, sheet: { ...fit } });
-        const done = await hand.draw(plan, image, { seconds: time });
+        const done = await hand.draw(plan, image, { seconds: time, over });
         return this.drawn(c, ref, app, done);
       } catch (e) {
         if (!e.closed && !e.dead) throw e;

@@ -139,7 +139,7 @@ const methods = {
   /** With their mouse in Paint. The picture itself stays here. */
   forPaint(ref, how = {}, o = {}) {
     if (!this.planner) return this.handOver(ref, how);
-    return this.inPaint(this.sheet(ref.name, how.medium || 'paint', { width: 4, height: 3 }), { ref: { ...ref, how }, style: NAMES[how.medium] ? how.medium : null, seconds: how.seconds || (how.detail > 1.3 ? 330 : how.detail < 0.8 ? 70 : 0), here: how.here, best: how.best, vet: !o.signal, ...o });
+    return this.inPaint(this.sheet(ref.name, how.medium || 'paint', { width: 4, height: 3 }), { ref: { ...ref, how }, style: NAMES[how.medium] ? how.medium : null, seconds: how.seconds || (how.detail > 1.3 ? 420 : how.detail < 0.8 ? 70 : 0), here: how.here, best: how.best, vet: !o.signal, ...o });
   },
 
   /** Where he can't work Paint by himself, the model has to find out where the canvas is. */
