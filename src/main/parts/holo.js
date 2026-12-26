@@ -28,7 +28,7 @@ function opens(m) {
 }
 
 module.exports = (ctx) => {
-  const { app, screen, settings, input, agent, talk, speaker, eyes, send } = ctx;
+  const { app, screen, settings, input, agent, talk, speaker, send } = ctx;
   let win = null, loaded = null, quitting = false, count = 0;
   let item = null, draft = null; // what is up, and what the model is just writing
   let state = {}; // { apart, open, turn, names, look }
@@ -122,7 +122,7 @@ module.exports = (ctx) => {
   listen('lost', (why) => fail(!!why?.never));
   listen('hold', (on) => ((holding = on || false), used(), on || track()));
   listen('kept', ({ kind, at: how }) => keeper.keep(kind, how));
-  listen('seated', (got) => keeper.seated(got));
+  listen('seated', (got) => (got.rect && (rects = [got.rect, ...rects.slice(1)]), keeper.seated(got))); // where it is now, before the slower "rect" says so
   listen('out', () => holding || (over && pass(!(over = false))));
   listen('pick', ({ id }) => (used(), endTour(), (picked = part(id) || null)));
   listen('act', ({ name }) => {
@@ -331,7 +331,7 @@ module.exports = (ctx) => {
   /** One part out to the front and larger, or all of them back. @returns its name, or null when there is none like that */
   function bring(name, k = 0) {
     if (!item) return null;
-    const p = name ? partOf(String(name), item.parts) || part(name) : null;
+    const p = name ? partOf(String(name).trim().replace(/^(?:the|its|your|my) /i, ''), item.parts) || part(name) : null;
     if (name && !p) return null;
     endTour();
     picked = p;
