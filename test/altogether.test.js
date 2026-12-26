@@ -116,3 +116,72 @@ test('he is stopped and closed; the next day “carry on” is enough, and no bo
   assert.match(b.captions.join('\n'), /Going on with/);
   assert.equal(b.captions.at(-1), 'All the boxes are ticked.');
 });
+
+// --- his own things on the screen --------------------------------------------------------------------------------
+const PUMP = `explain How a heat pump works
+| # Outside: cold air still holds heat
+| Outside air -> Evaporator: heat
+| say Even cold air holds some heat, and the evaporator soaks it up.
+| # Squeezing makes it hot
+| Evaporator -> Compressor: cool gas
+| Compressor -> Radiators: hot gas
+| say The compressor squeezes it, and squeezed gas gets hot.
+`;
+
+test('an explanation beside a job: larger, to the left, a step back, a question about it, and the job goes on to its end', { timeout: 60000 }, async (t) => {
+  const { Seat } = await import(`data:text/javascript,${encodeURIComponent(fs.readFileSync(path.join(__dirname, '../src/renderer/seat.js'), 'utf8'))}`);
+  const high = (w) => ((w - 16) * 9) / 16 + 200;
+  const seat = new Seat({ space: () => ({ w: 1920, h: 1040, top: 92 }), auto: () => ({ x: 338, y: 100, w: 1245, h: high(1245) }), high, wide: (h) => ((h - 200) * 16) / 9 + 16, least: 380 });
+  const answers = { 'canvas:seat': ({ n, wish }, page) => { const from = seat.rect(); seat.tell(from, wish); page('canvas:seated', { n, at: seat.at, rect: seat.rect(), from: { width: from.w, height: from.h } }); } };
+  const page = form(), b = await bob(t, page, { answers }), { board } = b;
+  b.script.push({ text: `${PUMP}done Here is how it works.\n`, ms: 5 });
+  await b.talk.submit('explain how a heat pump works, with a picture');
+  await until(() => board.current()?.talks && !b.agent.running, 'the explanation is there');
+  b.page('canvas:rect', seat.rect());
+  delete b.script.shift;
+  worker(b, 12, { plan: false, ms: 40 });
+  b.talk.submit('tick the twelve boxes of this form');
+  await until(() => Object.keys(page.ticks).length >= 2);
+  const wide = () => Math.round(seat.rect().w), was = wide();
+  await b.talk.submit('make the explanation bigger');
+  assert.ok(wide() > was, `${was} wide, then ${wide()}`);
+  await b.talk.submit('put the explanation on the left');
+  assert.ok(seat.rect().x < 60, `at ${seat.rect().x}`);
+  const large = wide();
+  await b.talk.submit('a bit smaller');
+  assert.ok(wide() < large, `${large}, then ${wide()}`);
+  await until(() => !b.agent.running);
+  assert.deepEqual(page.ticks, Object.fromEntries(range(12).map((x) => [x, 1])), 'and the boxes are all ticked');
+  assert.ok(board.current(), 'the explanation stays where it is');
+  assert.ok(!b.requests.slice(1).some((q) => /bigger|on the left|bit smaller/.test(heard(q))), 'none of it went to the job or to the model');
+});
+
+test('a picture copied in Paint by hand, with questions in the middle: it is finished, and looks like it', { timeout: 120000 }, async (t) => {
+  const { PretendPaint, install } = require('./pretend-paint'), { distance } = require('../src/main/art/paint-eye');
+  const w = 240, h = 160, picture = { width: w, height: h, data: new Uint8Array(w * h * 4).fill(255) };
+  // A shaded sky, a sun with a glow, hills with waves: more than a few fills can do.
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const sun = Math.hypot(x - 170, y - 45), hill = 104 + 14 * Math.sin(x / 23), k = y / h;
+    picture.data.set(sun < 24 ? [240, 176, 48] : y > hill ? [60 + 40 * Math.sin(x / 9) ** 2, 140 - 50 * (y - hill) / 60, 64] : [120 + 100 * k + 60 * Math.max(0, 1 - sun / 60), 170 + 50 * k, 232 - 30 * k], (y * w + x) * 4);
+  }
+  const b = await bob(t, form()), { studio } = b;
+  Object.assign(studio.sources, { held: null, find: async () => ({ image: 'data:x', name: 'the photo you copied', whose: 'theirs' }) });
+  Object.assign(studio.easel, { read: async () => picture, warm() {}, crop: async (o) => o.src, compare: async () => 'data:x' });
+  const paint = install(b, new PretendPaint({ make: 'new' }), { there: true });
+  b.answers.push({ re: /capital of Portugal/, reply: 'Lisbon.' });
+  let asked = 0;
+  paint.after = async (n) => {
+    if (n === 12) (asked++, b.talk.submit('What is the capital of Portugal?'));
+    if (n === 20) (asked++, b.talk.submit('how much longer?'));
+    if (n === 28) b.talk.submit('a bit faster');
+  };
+  await b.talk.submit('copy this picture in Paint');
+  await until(() => !studio.job && !b.agent.running && paint.seen.lines > 0, 'he is through', 90000);
+  await sleep(100);
+  assert.equal(asked, 2);
+  const said = b.captions.join('\n'), d = distance(paint.picture, picture);
+  assert.match(said, /Lisbon\./);
+  assert.ok(!/timer/i.test(said) && b.captions.length >= 5, `he tells how long the drawing takes: ${said}`);
+  assert.ok(d < 14, `it looks like the picture: ${d.toFixed(1)}`);
+  assert.equal(b.requests.length, 0, 'and it cost no request');
+});

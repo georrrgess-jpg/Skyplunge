@@ -247,11 +247,11 @@ class Session extends EventEmitter {
     this.jobs.drop(id);
   }
 
-  /** Those that understand it, one after the other: the next is only asked when the one before passes it on. */
+  /** Those that understand it, one after the other: the next is only asked when the one before passes it on. `own`: it is about his own things on the screen, and nothing to a job in hand. */
   *skillsFor(text, about = {}) {
     for (const s of this.skills) {
       const found = (!about.brief || s.brief) && s.match(text, { running: this.agent.running, wasAsked: this.asked, ...about });
-      if (found) yield found;
+      if (found) yield s.own ? { ...found, own: true } : found;
     }
   }
 
@@ -1114,7 +1114,7 @@ class Session extends EventEmitter {
         if (epoch !== this.epoch || request !== this.request || !this.active) return;
         if (told?.given) return this.answer(text, told);
         if (told !== null && told !== undefined && !skill.weak && !this.agent.running) this.wrong.after({ how: 'said', text, spoken });
-        if (told) return told === true ? undefined : this.say(text, told, { aside: this.agent.running }); // true: it has said what there was to say
+        if (told) return told === true ? undefined : this.say(text, skill.own ? { ...told, other: true } : told, { aside: this.agent.running }); // true: it has said what there was to say
       }
     }
     if (this.agent.running) {

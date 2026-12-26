@@ -50,6 +50,7 @@ async function whole(t, options) {
       sent.push({ to: w === 'island' ? 'island' : 'panel', channel, data: structuredClone(data) });
       // The pages answer at once: the board with a picture, the easel that it cannot paint here.
       if (channel === 'canvas:export') setImmediate(() => page('canvas:made', { job: data.job, data: new Uint8Array([1]) }));
+      if (options?.answers?.[channel]) setImmediate(() => options.answers[channel](data, page));
       if (channel === 'canvas:easel') setImmediate(() => page('canvas:easeldone', { job: data.job, error: 'only pretending' }));
     },
     listen: (_, channel, fn) => heard.set(channel, fn),

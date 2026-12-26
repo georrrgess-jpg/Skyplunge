@@ -678,9 +678,9 @@ class Studio {
     };
   }
 
-  /** While he draws in Paint, "wait", "go on" and "faster" are for his hand, before anything else that they could mean. */
+  /** While he draws in Paint, "wait", "go on", "how much longer" and "faster" are for his hand, before the timers and all else that they could mean. */
   whileDrawing() {
-    return { order: 12.5, match: (text) => { const how = this.brush && whileDrawing(text); return how ? { care: 'now', run: async () => this.steerPaint(how) } : null; } };
+    return { order: 7.5, match: (text) => { const how = this.brush && whileDrawing(text); return how ? { care: 'now', run: async () => this.steerPaint(how) } : null; } };
   }
 
   about(text) {

@@ -305,7 +305,7 @@ module.exports = (ctx) => {
   };
 
   talk.use({
-    order: 8, brief: true, // before the cards' own words, which know neither "in the top right" nor two wishes in one
+    order: 8, brief: true, own: true, // before the cards' own words, which know neither "in the top right" nor two wishes in one
     match(text, { wasAsked = false, running = false } = {}) {
       const run = (fn, all) => ({ care: 'soon', all, run: async () => fn() }); // all: both wishes of the sentence are in it
       if (asked && Date.now() - asked.at < ASK_MS) {
@@ -334,7 +334,7 @@ module.exports = (ctx) => {
     },
   });
   talk.use({
-    order: 6.9, brief: true, // before the windows, which "swap them" and "put it back" are about as long as nothing of his was just handled
+    order: 6.9, brief: true, own: true, // before the windows, which "swap them" and "put it back" are about as long as nothing of his was just handled
     match(text, { wasAsked = false } = {}) {
       const lately = last && Date.now() - last.at < FRESH_MS && (talk.request || 0) - last.turn <= 2;
       if (wasAsked || (!lately && !parts().canvas?.attention?.().fresh && !parts().holo?.attention?.().fresh)) return null;
