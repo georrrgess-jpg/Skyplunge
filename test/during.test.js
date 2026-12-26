@@ -269,3 +269,65 @@ test('the goal comes back now and then on a long stretch, and at once on a fresh
   assert.ok(!g.wanted({ turn: 12, fresh: false }));
   assert.ok(g.line().length < 200);
 });
+
+test('an addition while he types does not cut the typing off; a “no” does', async (t) => {
+  for (const [said, whole] of [['And also mention the hotel.', true], ['No, in French.', false]]) {
+    const r = rig(t);
+    await r.talk.start();
+    let cut = false, begun = false;
+    r.input.type = async (s) => {
+      begun = true;
+      const { signal } = r.agent.ctl;
+      await sleep(120);
+      cut ||= signal.aborted;
+      r.log.push(`type ${s}`);
+    };
+    r.script.push({ text: 'click 1 1 a\n' }, { text: 'type Dear Ana, we leave in March.\n' }, { text: 'click 3 3 c\ndone It has the hotel, and is in French.\n' });
+    r.talk.submit('write the letter');
+    await until(() => begun);
+    assert.equal(r.agent.busyWith(), 'type');
+    r.say(said);
+    await r.idle();
+    await sleep(130);
+    assert.equal(!cut, whole, said);
+    assert.ok(r.log.includes('click 3'));
+  }
+});
+
+test('another job waits its turn, and is done after this one', async (t) => {
+  const r = rig(t);
+  await r.talk.start();
+  r.script.push({ text: 'click 1 1 a\n' }, { text: 'click 2 2 b\n', ms: 120 }, { text: 'done The form is filled in.\n' });
+  r.talk.submit('fill in the boxes');
+  await until(() => r.log.includes('click 1'));
+  r.say('Can you also open Spotify?');
+  await until(() => r.log.includes('launch spotify') || r.log.includes('launch Spotify'));
+  assert.ok(r.captions.includes('The form is filled in.'));
+  assert.ok(r.log.indexOf('click 2') < r.log.findIndex((l) => /^launch/.test(l)));
+});
+
+test('in a live conversation the voice leaves alone what is about the job, and keeps the rest', async (t) => {
+  const r = rig(t);
+  await r.talk.start();
+  const { during } = r.talk;
+  assert.ok(!during.minds('What are you doing?'), 'without a job there is nothing to know');
+  r.script.push({ text: 'click 1 1 a\n', ms: 3000 });
+  r.talk.submit('fill in the boxes');
+  await until(() => r.agent.running);
+  for (const text of ['How far are you?', 'Did you save it?', 'What does this error mean?', 'Make it shorter.', 'Pause.']) assert.ok(during.minds(text), text);
+  for (const text of ['Who wrote Hamlet?', 'Mm-hm.']) assert.ok(!during.minds(text), text);
+});
+
+test('what he says about how far he is, is so', async (t) => {
+  const r = rig(t);
+  await r.talk.start();
+  r.script.push({ text: 'plan Find the file | Fix the dates | Save it\nclick 1 1 a\n' }, { text: 'step 2\nclick 2 2 b\n', ms: 3000 });
+  r.talk.submit('fix the dates in the plan and save it');
+  await until(() => r.log.includes('click 2'));
+  const { during } = r.talk;
+  assert.match(during.standing('left'), /^I’m on “Fix the dates”\. After that: save it\.$/);
+  assert.match(during.standing('sofar'), /^Done so far: find the file\. Now I’m on “Fix the dates”\.$/);
+  assert.match(during.standing('ended'), /^Not yet\. .*one step left\.$/);
+  assert.match(during.standing('aim'), /“fix the dates in the plan and save it”.*step 2 of 3/);
+  assert.match(during.standing('long'), /^I can’t say yet\. I’m 5 seconds in, at step 2 of 3\.$/);
+});
