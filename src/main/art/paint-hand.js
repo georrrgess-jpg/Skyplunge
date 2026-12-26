@@ -13,6 +13,7 @@ const PATIENCE_MS = 12 * 60e3; // after that nobody is coming back
 const TWICE_MS = 520, NEAR = 5; // two presses so close in time and place are one double click for a program
 const ROUNDS = 2;
 const LOOK_MS = 6000;
+const OWN_MS = 4000; // so long something else may lie in front when nobody has touched anything
 const LID_MS = 7000; // so long he waits for a message that lies over the sheet to go away again
 const WAITING = { user: 'Paused. I’ll go on when you let go of the mouse', window: 'Paused while you’re in another window. Say “go on” to carry on', wait: 'Paused. Say “go on” to carry on' };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -32,13 +33,14 @@ class PaintHand {
    * @param box { x, y, w, h } the sheet on the screen
    */
   constructor(deps) {
-    Object.assign(this, { now: Date.now, tell() {}, say() {}, touchUp: null, pause: sleep, restMs: REST_MS, patienceMs: PATIENCE_MS }, deps);
+    Object.assign(this, { now: Date.now, tell() {}, say() {}, note() {}, touchUp: null, pause: sleep, restMs: REST_MS, patienceMs: PATIENCE_MS }, deps);
     this.sheet = { ...this.box }; // where it was when the plan was made
     this.map = { kx: 1, ky: 1, dx: 0, dy: 0 }; // what he aims beside a place so that the line lands on it
     this.moved = { x: 0, y: 0 }; // how far the window has been moved since
     this.waits = this.goOn = this.enough = this.more = false;
     this.under = []; // lines that another window lay over
     this.stays = ''; // such a window that did not go away
+    this.lids = 0; // so long he has waited for such windows
     this.told = this.away = 0;
     this.left = 0;
     this.slow = 1;
@@ -95,7 +97,20 @@ class PaintHand {
       if (e.message !== 'user') throw e;
       await this.yields('user');
     }
+    // Nobody has touched anything: what is open in Paint now has been left there by himself.
+    await this.tidy();
     if (this.key() !== this.window) await this.yields('window');
+  }
+
+  /** Closes what he has left open in Paint himself. @param waits whether he waits for the mouse when somebody takes it meanwhile */
+  async tidy(waits = true) {
+    if (!this.app.open?.().length) return;
+    try {
+      await this.app.shut(0);
+    } catch (e) {
+      if (e.message !== 'user') throw e;
+      if (waits) await this.yields('user');
+    }
   }
 
   /** Waits until the mouse is free and Paint is in front again, or they say so. */
@@ -104,13 +119,26 @@ class PaintHand {
     this.goOn = false;
     this.clean = false; // what they may have drawn meanwhile is theirs
     this.count.pauses++;
+    this.note(`pause ${this.count.pauses}: ${why}, after ${this.count.lines} lines, in front is ${this.input.foreground()}, Paint is ${this.window}`);
     this.tell(WAITING[why]);
-    if (!this.said && why !== 'wait') (this.said = true), this.say(why === 'user' ? 'The mouse is yours. I’ll go on drawing when you let go of it.' : 'I’ve paused the drawing. Come back to Paint, or say “go on”.');
+    let tries = 0, spoke = false;
+    if (!this.said && why === 'user') (this.said = spoke = true), this.say('The mouse is yours. I’ll go on drawing when you let go of it.');
     for (;;) {
       if (this.signal?.aborted) throw new Aborted();
       if (this.now() - from > this.patienceMs) throw Object.assign(new Error('waited'), { waited: true });
       const [id] = this.window.split(','), at = this.input.foreground(), front = String(at), still = this.input.userIdleFor() > (this.goOn ? 350 : this.restMs);
       if (!this.input.area(this.app.id)) throw Object.assign(new Error('Paint was closed before the drawing was finished'), { closed: true });
+      // Something has come to the front by itself. When nobody touches anything for a while it is not theirs to put away.
+      const theirs = why !== 'window' || this.input.userIdleFor() < this.now() - from;
+      if (!theirs && !this.waits && front !== id) {
+        if (this.app.open?.().length) await this.tidy(false);
+        else if (this.now() - from > Math.min(OWN_MS, this.patienceMs / 5) * (tries + 1)) {
+          if (++tries > 3) throw Object.assign(new Error('something else stays in front of Paint, and I can’t get past it'), { closed: true });
+          this.note(`brings Paint to the front, ${tries}`);
+          this.input.focusWindow(this.app.id);
+          await this.pause(300);
+        }
+      } else if (theirs && !this.said && why === 'window') (this.said = spoke = true), this.say('I’ve paused the drawing. Come back to Paint, or say “go on”.');
       if (!this.waits && still) {
         if (front !== id && (this.goOn || this.asides(at))) {
           this.input.focusWindow(this.app.id);
@@ -127,7 +155,10 @@ class PaintHand {
       await this.pause(80);
     }
     this.goOn = this.app.busy = false;
-    this.away += this.now() - from;
+    // Only what they took counts for nothing: what he waited for of himself is his own time.
+    if (why !== 'window' || this.input.userIdleFor() < this.now() - from) this.away += this.now() - from;
+    this.note(`goes on after ${this.now() - from} ms`);
+    if (spoke) this.say('Thanks, I’m drawing again.');
     this.since = this.now();
     this.input.expected = this.input.cursor();
     await this.follow();
@@ -197,15 +228,17 @@ class PaintHand {
 
   /** Does something with the mouse, again from the start when they have taken it in the middle. */
   async hold(fn) {
-    for (;;) {
+    for (let had = this.count.pauses; ;) {
       await this.ready();
       try {
+        // After each pause, however it came about, there may be another tool in Paint's hand.
+        if (this.count.pauses !== had && this.step) await this.takes(this.step, this.uses);
+        had = this.count.pauses;
         return await fn();
       } catch (e) {
         if (!(e instanceof Aborted) && e.name !== 'Aborted') throw e;
         if (e.message !== 'user' || this.signal?.aborted) throw e;
         await this.yields('user');
-        if (this.step) await this.takes(this.step, this.uses);
       }
     }
   }
@@ -220,13 +253,14 @@ class PaintHand {
   async bare(p) {
     if (!this.lid(p)) return true;
     await uncover(this, p); // it may be one of his own
-    const from = this.now();
+    const from = this.now(), over = () => (this.lids += this.now() - from, this.away += this.now() - from);
+    this.note(`something lies over ${p.x},${p.y}: ${this.lid(p)}`);
     for (let id; (id = this.lid(p)); await this.pause(150)) {
       if (this.signal?.aborted) throw new Aborted();
-      if (String(id) === this.stays || this.now() - from > LID_MS) return (this.stays = String(id)), (this.away += this.now() - from), false; // it is not waited for twice
+      if (String(id) === this.stays || this.now() - from + this.lids > LID_MS * 2 || this.now() - from > LID_MS) return (this.stays = String(id)), over(), false; // it is not waited for twice
       this.mine();
     }
-    this.away += this.now() - from;
+    over();
     return true;
   }
 
@@ -288,7 +322,7 @@ class PaintHand {
     const { pauses } = this.count, alone = () => this.count.pauses === pauses; // the last thing on the sheet is his own only while nobody else had the mouse
     let mask = new Uint8Array(all), done = 0;
     for (const [n, [point]] of step.strokes.entries()) {
-      if (this.enough) break;
+      if (this.enough || this.spent) break;
       this.left -= costs(step, n) * this.each;
       const at = this.here(point), x = Math.round(at.x * kx), y = Math.round(at.y * ky), plan = meant[n], reach = () => flood(seen, x, y, { mask: Uint8Array.from(mask) });
       if (!plan?.ok) { this.count.skipped++; continue; }
@@ -364,7 +398,7 @@ class PaintHand {
     if (gone.length > 3 && this.app.pace < 2) this.app.pace++;
     let held = '';
     for (const l of gone) {
-      if (this.enough) break;
+      if (this.enough || this.spent) break;
       const key = [l.step.tool, l.step.size, l.rgb].join();
       if (key !== held && !(await this.hold(() => this.takes((this.step = l.step), this.uses)))) continue;
       held = key;
@@ -374,6 +408,9 @@ class PaintHand {
     }
     return gone.length ? this.see() : seen;
   }
+
+  /** All of the time he was given is over, whatever took it. */
+  get spent() { return this.now() - this.start - this.away > this.limit; }
 
   /** Draws these steps. @returns what the sheet looks like then, or 'again' when all of it lay beside its place */
   async steps(steps, { ms = 0, start = null } = {}) {
@@ -437,14 +474,26 @@ class PaintHand {
 
   /** The first line of a long step: is it the colour that he thinks he holds? */
   async sees(step, raw) {
-    const seen = await this.see(), p = this.here(raw[Math.floor(raw.length / 2)]), kx = seen.width / this.sheet.w;
-    if (apart(colourAt(seen, p.x * kx, p.y * kx), this.rgb) < 48) return;
+    // A thin line may lie a dot or two beside its place, and that is not another colour.
+    const there = async () => {
+      const seen = await this.see(), k = seen.width / this.sheet.w, near = [];
+      for (const f of [0.2, 0.5, 0.8]) {
+        const i = (raw.length - 1) * f, a = raw[Math.floor(i)], b = raw[Math.ceil(i)], p = this.here({ x: a.x + (b.x - a.x) * (i % 1), y: a.y + (b.y - a.y) * (i % 1) });
+        for (let v = -2; v <= 2; v++) for (let u = -2; u <= 2; u++) near.push(apart(colourAt(seen, p.x * k + u, p.y * k + v), this.rgb));
+      }
+      return Math.min(...near) < 48;
+    };
+    if (await there()) return;
+    // Perhaps that press has only closed something: the same line again, before he takes everything anew.
+    this.note(`the first line of a step is not there: ${step.tool} ${step.size} ${this.rgb}`);
+    this.count.again++;
+    await this.hold(() => this.line(raw));
+    if (await there()) return;
     this.app.rgb = null;
     this.app.squares.delete(this.rgb.join());
     this.app.tool = '';
     await this.hold(() => this.takes(step, this.uses));
     await this.hold(() => this.line(raw));
-    this.count.again++;
   }
 
   /**

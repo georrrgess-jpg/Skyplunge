@@ -127,9 +127,10 @@ const methods = {
         source.catch(() => {}); // told below
         hand = this.brush = new PaintHand({
           app, input, box: paper, look: (a) => this.dots(a), signal: halt, tell, touchUp: planner.touchUp,
-          say: (text) => agent.emit('caption', { kind: 'say', text, voice: '' }), ...this.patience,
+          say: (text) => agent.emit('caption', { kind: 'say', text, voice: '' }), note: (text) => this.noted?.(text), ...this.patience,
         });
         app.mine = () => hand.mine();
+        app.note = hand.note;
         Object.assign(hand, { start: hand.now(), since: hand.now(), window: hand.key(), limit: 6e5 });
         input.expected = input.cursor();
         tell('Getting Paint ready');
@@ -148,6 +149,11 @@ const methods = {
         if (alone ? paper.w < LEAST.w || paper.h < LEAST.h : paper.w < 120 || paper.h < 90) return older(paper, `the sheet is only ${paper.w} by ${paper.h}`);
         const trial = alone ? await hand.hold(() => app.tryOut(paper)) : { ok: true };
         if (!trial.ok) return older(paper, 'the brush leaves nothing on the canvas');
+        // What he has taken back may have been the size of the sheet.
+        if (alone && !box) {
+          const after = await app.paper();
+          if (after && !after.doubt && (Math.abs(after.w - paper.w) > 4 || Math.abs(after.h - paper.h) > 4)) hand.note(`the sheet is ${after.w} x ${after.h}, not ${paper.w} x ${paper.h}`), (paper = await large());
+        }
         // Somebody took the mouse in the middle of trying the brush: then what is left of that goes first.
         if (alone && hand.count.pauses) {
           if (await this.theirs(paper)) alone = false; // they have drawn something themselves meanwhile

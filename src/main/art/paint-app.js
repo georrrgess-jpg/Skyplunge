@@ -46,6 +46,8 @@ class PaintApp {
     this.scale = 1; // dots of the screen for one of Paint's
     this.pace = 0;
     this.cost = {}; // what a move, a new colour and another size have really taken, in ms
+    this.lasting = new Set(); // what lies over Paint and does not go away for the escape key: no list
+    this.tried = []; // how broad lines came out, for whoever looks into it
     this.grows = false; // whether ctrl and + on the number pad makes a line broader
   }
 
@@ -71,6 +73,8 @@ class PaintApp {
     // Of two of the same name the button is the smaller one, and the one that opens a list comes first.
     const best = (list) => [...list].sort((a, b) => (b.type === SPLIT) - (a.type === SPLIT) || a.w * a.h - b.w * b.h)[0] || null;
     for (const name of ['brush', 'pencil', 'fill', 'first', 'second', 'edit']) this.has[name] = best(called(NAMES[name]));
+    // On a narrow ribbon the half that opens the list is a button of its own, right under the other.
+    this.has.brushes = this.has.brush && all.find((r) => r !== this.has.brush && r.type === BUTTON && NAMES.brush.test(r.name) && !r.off && Math.abs(r.x - this.has.brush.x) < 12 && r.y > this.has.brush.y + 8) || null;
     this.has.size = all.find(isSize) || best(called(NAMES.size));
     this.has.zoom = all.find((r) => r.type === SLIDER && /zoom/i.test(r.name)) || null;
     this.version = all.some((r) => OLD.test(r.name)) || (this.has.size && this.has.size.type !== SLIDER) ? 'ribbon' : 'new';
@@ -98,6 +102,44 @@ class PaintApp {
     }
   }
 
+  /** What of Paint's own lies over its window now: a list that has dropped down, a menu, a box. */
+  open() {
+    const { input, id } = this, all = (input.popupsOver?.(id) || []).map(String), front = input.foreground(), pid = (h) => input.programOf?.(h)?.pid;
+    // A list may have the keyboard and not be counted among them.
+    if (front && String(front) !== String(id) && !all.includes(String(front)) && pid(front) && pid(front) === pid(id) && !input.listWindows().some((w) => String(w.id) === String(front))) all.push(String(front));
+    return all.filter((h) => !this.lasting.has(h));
+  }
+
+  /**
+   * Sees to it that nothing of Paint's own is open any more: he waits a moment, presses escape, and looks again.
+   * Only for what he has opened himself, or while nobody else has touched anything. @returns whether it is so
+   */
+  async shut(ms = 350) {
+    for (let i = 0; ; i++) {
+      if (await this.until(() => !this.open().length, i ? 250 : ms)) return (this.busy = false), true;
+      if (i > 2 || this.signal?.aborted) break;
+      this.note?.(`closes what is still open in Paint: ${this.open().join()}`);
+      await this.key('esc');
+    }
+    if (this.inFront) for (const h of this.open()) this.lasting.add(h);
+    this.busy = false;
+    return this.inFront;
+  }
+
+  /** Takes something from a list that has dropped down, and does not go on before that list has gone. */
+  async choose(r) {
+    await this.press(r);
+    // A press on a list that was still dropping down goes nowhere.
+    if (!(await this.until(() => !this.open().length, 350))) {
+      this.note?.(`the list is still open after a press on ${r.name}`);
+      this.mine();
+      // Has it gone while the pointer was on its way, that press would go to the sheet.
+      const late = new Error('gone');
+      await this.input.click(r.x, r.y, { signal: this.signal, sure: () => { if (!this.open().length) throw late; } }).catch((e) => { if (e !== late) throw e; });
+    }
+    return this.shut();
+  }
+
   /** What there is of a dialog, wherever this Paint has put it. */
   within(all) {
     const over = all.filter((r) => r.front);
@@ -105,7 +147,7 @@ class PaintApp {
   }
   /** Until the dialog has closed: a press before that would go nowhere. */
   gone() {
-    return this.until(async () => this.inFront && !(this.input.popupsOver?.(this.id) || []).length && !(await this.things()).some(isOk), 1200);
+    return this.until(async () => this.inFront && !(this.input.popupsOver?.(this.id) || []).length && (this.version === 'ribbon' || !(await this.things()).some(isOk)), 1200);
   }
 
   get inFront() { return String(this.input.foreground()) === String(this.id); }
@@ -299,10 +341,12 @@ class PaintApp {
     if (!hit) return false;
     await this.press(hit);
     await this.pause(90);
-    const list = (this.input.popupsOver?.(this.id) || []).length ? (await this.things()).filter((r) => r.front) : [];
-    const plain = name === 'brush' && list.find((r) => PLAIN_BRUSH.test(r.name) && [ITEM, MENU, BUTTON, RADIO].includes(r.type));
-    if (plain) await this.press(plain);
-    else if (list.length) await this.key('esc'); // its list has opened, and what he wants is in his hand already
+    if (this.open().length) {
+      this.busy = true;
+      const plain = name === 'brush' && (await this.things()).find((r) => r.front && PLAIN_BRUSH.test(r.name) && [ITEM, MENU, BUTTON, RADIO].includes(r.type));
+      if (plain) await this.choose(plain);
+      else await this.shut(0); // its list has opened, and what he wants is in his hand already
+    }
     this.tool = name;
     return true;
   }
@@ -311,16 +355,19 @@ class PaintApp {
   async plainBrush() {
     const { brush } = this.has;
     if (!brush) return false;
-    await this.press(brush, { list: true });
+    this.busy = true;
+    await this.press(this.has.brushes || brush, { list: true });
     const hit = await this.until(async () => (await this.things()).find((r) => r.front && PLAIN_BRUSH.test(r.name) && [ITEM, MENU, BUTTON, RADIO].includes(r.type)), 700);
-    if (hit) await this.press(hit);
+    if (hit) await this.choose(hit);
     else await this.key('esc');
+    await this.shut(0);
     this.tool = 'brush';
     return !!hit;
   }
 
   /** What the list of sizes offers: [{ size, x, y }]. It stays open. */
   async openSizes() {
+    this.busy = true;
     await this.press(this.has.size, { list: true });
     return (await this.until(async () => {
       const all = (await this.things()).filter((r) => r.front && [ITEM, MENU, BUTTON, RADIO].includes(r.type));
@@ -340,10 +387,15 @@ class PaintApp {
     if (now === want || !this.has.size) return now ?? want;
     if (this.has.size.type === SLIDER) return (this.sizes[this.tool] = await this.slide(want));
     let at = now;
-    if (at === undefined || !this.grows || Math.abs(at - want) > 14) {
+    if (this.grows && at === undefined) {
+      // Down to the least there is and up from there: quicker than the list, and nothing drops down that could stay open.
+      await this.grow(-60);
+      at = 1;
+    } else if (!this.grows) {
       const list = await this.openSizes(), hit = [...list].sort((a, b) => Math.abs(a.size - want) - Math.abs(b.size - want))[0];
-      if (hit) await this.press(hit), (at = hit.size), (this.listed = list.map((l) => l.size));
+      if (hit) await this.choose(hit), (at = hit.size), (this.listed = list.map((l) => l.size));
       else await this.key('esc');
+      await this.shut(0);
     }
     if (at !== undefined && this.grows && at !== want) {
       await this.grow(want - at);
@@ -404,6 +456,9 @@ class PaintApp {
    */
   async colour(rgb, { often = false } = {}) {
     if (this.rgb && apart(this.rgb, rgb) < 2) return this.rgb;
+    // One that nobody can tell from this has been mixed already.
+    const like = [...this.squares].find(([k, p]) => p.mixed !== undefined && apart(k.split(',').map(Number), rgb) < 3);
+    if (like) rgb = like[0].split(',').map(Number);
     const key = rgb.join(), basic = SWATCHES.find((s) => apart(s.rgb, rgb) < 5);
     let hit = this.squares.get(key);
     if (!hit && basic && !this.squares.looked) await this.findSquares();
@@ -471,6 +526,8 @@ class PaintApp {
   }
   async mixing(rgb) {
     await this.press(this.has.edit);
+    // Whether a box has come up is told sooner than what is in it.
+    if (this.version === 'ribbon') for (let i = 0; i < 25 && this.inFront; i++) await this.pause(20);
     const [r, g, b] = rgb;
     const box = await this.until(async () => {
       const over = this.within(await this.things()), edits = over.filter((t) => [EDIT, SPINNER].includes(t.type)), named = (re) => edits.find((t) => re.test(t.name));
@@ -528,12 +585,20 @@ class PaintApp {
       this.cost.step = Math.max(1.2, Math.min(24, (Date.now() - began - this.speed.down - this.speed.up - 60) / moves));
       await this.pause(130);
       const px = await this.look(paper), at = (p) => ({ x: ((p.x - paper.x) * px.width) / paper.w, y: ((p.y - paper.y) * px.height) / paper.h });
+      // Taken back only when there is something: else that would take back what was before it, such as the size of the sheet.
+      let ink = 0;
+      for (let v = Math.max(0, Math.floor(at({ x: 0, y: oy - 20 }).y)), end = Math.min(px.height - 2, at({ x: 0, y: oy + 110 }).y); v < end; v++) for (let u = Math.max(2, Math.floor(at({ x: ox - 20, y: 0 }).x)), far = Math.min(px.width - 2, at({ x: ox + long + 20, y: 0 }).x); u < far; u++) { const i = (v * px.width + u) * 4; if (px.data[i] + px.data[i + 1] + px.data[i + 2] < 720) ink++; }
       const bent = points.slice(2, -1).filter((p) => { const q = at(p), c = colourAt(px, q.x, q.y); return !c || c[0] + c[1] + c[2] > 420; }).length;
-      await this.key('ctrl', 'z');
+      if (ink > 3) await this.key('ctrl', 'z');
       await this.pause(60);
-      return { broad: breadth(px, at(points[0]), at(points[1])), bent };
+      const broad = breadth(px, at(points[0]), at(points[1]));
+      this.tried.push({ size, broad, bent, ink });
+      return { broad, bent };
     };
-    let size = await this.size(8), got = await draws(size);
+    let size = await this.size(8);
+    await this.shut();
+    let got = await draws(size);
+    if (!got.broad) got = await draws(size); // the first press may only have closed something
     if (!got.broad) {
       // Another tool was in its hand, or a brush that only breathes on the paper.
       await this.take('brush', { sure: true });
