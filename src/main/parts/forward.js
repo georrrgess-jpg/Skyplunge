@@ -7,6 +7,7 @@ const path = require('path');
 const { Offers } = require('../crew/offers');
 const { hourOf, taken, dueSoon, unattached, cheaper } = require('../crew/notices');
 const { nextAfter } = require('../tasks/when');
+const { legible } = require('../outside');
 
 const COMING = /\.(?:crdownload|part|partial|opdownload|download)$/i;
 const TIMES = { look: 3000, most: 45 * 60e3, after: 2500, start: 20000 };
@@ -121,8 +122,8 @@ module.exports = (ctx, more = {}) => {
       const all = await Promise.all(names.filter((n) => !COMING.test(n) && !before.has(n) && !/^(?:[.~]|desktop\.ini$)/i.test(n)).map(async (n) => ({ n, s: await fs.promises.stat(path.join(dir, n)).catch(() => null) })));
       const [got] = all.filter(({ s }) => s?.isFile() && s.size && Math.max(s.mtimeMs, s.birthtimeMs) >= from).sort((a, b) => b.s.mtimeMs - a.s.mtimeMs);
       if (!got) return; // it was cancelled
-      const setup = /\.(?:exe|msi|msix|appx)$/i.test(got.n), name = short(got.n);
-      const offer = setup ? { question: 'Should I go on with the install?', request: `Install “${got.n}” from my Downloads folder` } : { question: 'Should I open it?', request: `Open “${got.n}” from my Downloads folder` };
+      const setup = /\.(?:exe|msi|msix|appx)$/i.test(got.n), file = legible(got.n).replace(/[“”"]/g, ''), name = short(file); // a name with quotes in it could end the quote below and go on as the user's words
+      const offer = setup ? { question: 'Should I go on with the install?', request: `Install “${file}” from my Downloads folder` } : { question: 'Should I open it?', request: `Open “${file}” from my Downloads folder` };
       mention(`The download “${name}” is ready.`, { wait: 10 * 60e3, offer: offers.may(offer.question, { own: !setup && !/\bopen\b/i.test(wish) }) ? offer : null });
     };
     following = setTimeout(round, times.look);
