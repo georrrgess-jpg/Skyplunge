@@ -396,8 +396,12 @@ exports.SAID = {
     'um while I work find me a hotel in Vienna',
   ],
   'crew|agent': [
-    'while I work, find three hotels in Rome, put them in a sheet and tidy my downloads', 'write a report on whales', 'look into electric cars and write me a report',
+    'write a report on whales', 'look into electric cars and write me a report',
     'show me what you\'re doing',
+  ],
+  // Taken apart on this PC, so that the search begins at once and not after a request for the plan.
+  'crew|web': [
+    'while I work, find three hotels in Rome, put them in a sheet and tidy my downloads',
   ],
   'alongside|crew': [
     'research heat pumps against gas and write a report',

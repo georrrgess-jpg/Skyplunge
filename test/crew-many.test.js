@@ -28,6 +28,9 @@ test('several wishes in one breath are taken apart without the model, with what 
   assert.match(r.parts[2].text, /hotel in Rome/i, 'the reminder says what it is about');
   r = at('sort my downloads, find a cheap flight to Oslo and write a letter to the landlord');
   assert.deepEqual([r.sure, r.parts.map((p) => p.kind), r.parts.every((p) => !p.after.length)], [true, ['pc', 'web', 'think'], true]);
+  r = at('find a hotel in Rome and a flight to Rome and write a poem about it');
+  assert.deepEqual(r.parts.slice(0, 2).map((p) => p.text), ['Find a hotel in Rome', 'Find a flight to Rome']);
+  assert.equal(at('find a table with a lamp and a chair').parts.length, 1);
   assert.equal(at('open the budget sheet, add a row for rent and save it').sure, false, 'one thing in three steps');
 });
 

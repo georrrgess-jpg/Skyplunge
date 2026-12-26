@@ -46,7 +46,12 @@ function cut(text) {
     p = p.replace(COUNTED, '').replace(POLITE, '').trim();
     if (!p || /^while you(?:'re| are) at it$/i.test(p)) continue;
     if (begins(p)) out.push({ text: p, next });
-    else if (out.length) out.at(-1).text += joint + pieces[i].trim();
+    else if (out.length) {
+      // "find a hotel in Rome and a flight to Rome": two searches with one word for both.
+      const verb = /^(?:find|look up|search for)(?: me| us)?(?= (?:an?|some) .*\b(?:in|to|for|from|near|under) \S)/i.exec(out.at(-1).text);
+      if (verb && /^(?:an?|some) (?:[\w-]+ ){1,3}(?:in|to|for|from|near|under) \S/i.test(p)) out.push({ text: `${verb[0]} ${p}`, next });
+      else out.at(-1).text += joint + pieces[i].trim();
+    }
     else return [];
   }
   return out;
