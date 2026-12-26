@@ -122,6 +122,22 @@ test('a wait after something that has come up is short, one for something on its
   assert.match(Object.values(quick.d.values).join(), /Planned/);
 });
 
+test('a wait for something that was begun before is as long as it was', async () => {
+  const waits = async (text) => {
+    const b = rig({ after() {} }), all = [], { settle } = b.screen;
+    b.screen.settle = (how) => (all.push(how), settle(how));
+    b.input.windows = [{ id: 1, title: 'Export', exe: 'studio', front: true }];
+    b.openUrl = b.agent.openUrl = async () => (b.input.windows[0].title = 'News - Google Chrome', b.input.windows[0].exe = 'chrome');
+    b.script.push({ text }, { text: 'done Fine.\n' });
+    b.agent.send('see whether the export is through');
+    await b.idle();
+    return all.find((how) => how.max === 700);
+  };
+  assert.equal((await waits('wait 700\n')).expectChange, true);
+  assert.equal((await waits('open news.com\nkey f5\nwait 700\n')).expectChange, true, 'something was done since');
+  assert.equal((await waits('open news.com\nwait 700\n')).expectChange, undefined);
+});
+
 test('the boxes of a form that are still empty are named, once and without their values', async () => {
   const run = await doing('register for a fair', 'lazy'), told = said(run).match(/Still empty here[^\n]*/g);
   assert.equal(told.length, 1);

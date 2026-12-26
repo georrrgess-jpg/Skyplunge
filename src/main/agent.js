@@ -207,6 +207,7 @@ class Batch {
     this.proof = false; // it has seen words that it waited for
     this.committed = false; // the last thing it did may have been turned down, see aftermath.js
     this.home = shot.front || ''; // the window that the keys are meant for, as long as nothing was done that may bring up another
+    this.came = null; // how many things had been done when what was opened had come up
     this.starting = null; // the title in front before a program was opened, until its window is there
     this.at = -1; // the line that is running
     this.block = null; // a repetition whose lines are still coming in
@@ -1641,7 +1642,7 @@ class Agent extends EventEmitter {
       case 'wait':
         // A wait really means "until it has loaded", so end as soon as the picture settles.
         // What was opened just before has come up already, and that was waited for.
-        await this.settle({ quiet: 220, max: cmd.ms, ...(batch.came === batch.moves ? { idle: Math.min(400, cmd.ms) } : { expectChange: true }) }, signal);
+        await this.settle({ quiet: 220, max: cmd.ms, ...(batch.came === (batch.moves || 0) ? { idle: Math.min(400, cmd.ms) } : { expectChange: true }) }, signal);
         if (signal.aborted) throw new Aborted();
         break;
       case 'zoom':
@@ -2058,7 +2059,7 @@ class Agent extends EventEmitter {
     await Promise.race([this.settle({ quiet: 160, max, expectChange: true, ready: true }, signal).then(() => this.arrives(batch)), batch.nextWaits()]);
     const now = this.input.foregroundTitle();
     if (late.test(batch.upcoming() || '') || now === (batch.starting?.title ?? title) || UNTITLED.test(pageTitle(now))) return;
-    batch.came = batch.moves;
+    batch.came = batch.moves || 0;
     await carry.opened(this, batch);
   }
 
