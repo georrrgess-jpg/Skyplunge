@@ -75,9 +75,12 @@ test('something that goes round is shown going round, and nothing covers anythin
   const s = story('Heart', '# All', 'Body -> Right atrium: used blood', 'Right atrium -> Right ventricle', 'Right ventricle -> Lungs: to get oxygen', 'Lungs -> Left atrium: fresh blood', 'Left atrium -> Left ventricle', 'Left ventricle -> Body: high pressure', 'say Round it goes.');
   const f = s.frame(0, {}), n = f.scene.items.filter((i) => i.id.startsWith('n:'));
   assert.equal(n.length, 6);
-  const rows = new Set(n.map((i) => Math.round(i.y / 20)));
-  assert.equal(rows.size, 2, 'there and back, not one long line');
-  for (const a of n) for (const b of n) if (a !== b) assert.ok(Math.abs(a.x - b.x) > 60 || Math.abs(a.y - b.y) > 60);
+  assert.ok(f.scene.items.some((i) => i.id === 'figure'), 'it goes round in the heart itself');
+  // Of money there is no such picture: there and back, not one long line.
+  const m = story('Where a wage goes', '# All', 'Wages -> Shop: pay', 'Shop -> Factory', 'Factory -> Bank', 'Bank -> Builder', 'Builder -> Owner', 'Owner -> Wages: rent').frame(0, {}).scene.items.filter((i) => i.id.startsWith('n:'));
+  assert.equal(m.length, 6);
+  assert.equal(new Set(m.map((i) => Math.round(i.y / 20))).size, 2);
+  for (const all of [n, m]) for (const a of all) for (const b of all) if (a !== b) assert.ok(Math.abs(a.x - b.x) > 60 || Math.abs(a.y - b.y) > 60);
 });
 
 test('labels point at the real part of a picture that Bob draws, whatever place was guessed', () => {
@@ -138,10 +141,16 @@ test('words on a line are not struck out by it when something else is spoken of'
   const fake = (spec) => ({ spec, els: spec.els.map(() => ({ style: {} })), inner: { style: {}, getBBox: () => ({ x: 0, y: 0, width: 9, height: 9 }) } });
   Object.assign(view, { lit: [], items: new Map(f.items.map((i) => [i.id, fake(i)])) });
   view.light(['n:cup']);
+  assert.equal(view.items.get('n:water').inner.style.opacity, 0.74);
+  const label = [...view.items].find(([id]) => id.startsWith('l:'))[1];
+  assert.deepEqual(label.spec.els.map((e) => e.t), ['text'], 'here the line itself makes room for them');
+  // In a picture of the thing they stand on paper of their own.
+  const heart = story('Heart', '# All', 'Body -> Right atrium: used blood', 'Right atrium -> Right ventricle', 'say The right ventricle.').frame(0, {}).scene;
+  Object.assign(view, { lit: [], items: new Map(heart.items.map((i) => [i.id, fake(i)])) });
+  view.light(['n:right ventricle']);
   const words = [...view.items].find(([id]) => id.startsWith('l:'))[1];
   assert.equal(words.inner.style.opacity, 1, 'the paper behind them stays');
   assert.equal(words.els.at(-1).style.opacity, 0.74);
-  assert.equal(view.items.get('n:water').inner.style.opacity, 0.74);
   // What a callout says is never dimmed.
   const noted = story('Tea', '# Boil', 'Water -> Kettle: heat', 'Kettle -> Cup', 'note Kettle: It clicks', 'say The cup.').frame(0, {}).scene;
   Object.assign(view, { lit: [], items: new Map(noted.items.map((i) => [i.id, fake(i)])) });
