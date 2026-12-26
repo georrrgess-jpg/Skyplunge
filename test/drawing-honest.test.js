@@ -112,12 +112,12 @@ test('only a process has a beginning and an end that stand out, not a thing with
 });
 
 test('the scenery of a topic steps back behind the lines of the drawing', () => {
-  const { contrast } = require('../src/main/drawing/theme');
+  const { contrast, makeTheme } = require('../src/main/drawing/theme');
   for (const dark of [false, true]) {
     const made = draw('flow @tech How a website loads', 'Browser -> Server: asks\nServer -> Database', { dark });
-    const back = item(made, 'back'), strokes = (els) => els.flatMap((e) => (e.t === 'g' ? strokes(e.els) : [e.stroke, e.fill].filter((c) => /^#/.test(c || ''))));
+    const back = item(made, 'back'), seen = (els, o = 1) => els.flatMap((e) => (e.t === 'g' ? seen(e.els, o * (e.o ?? 1)) : [e.stroke, e.fill].filter((c) => /^#/.test(c || '')).map((c) => makeTheme({}).mix(made.scene.paper, c, o * (e.o ?? 1)))));
     assert.ok(back.els.length > 2);
-    for (const c of strokes(back.els)) assert.ok(contrast(c, made.scene.paper) < 1.16, `${c} on ${made.scene.paper}`);
+    for (const c of seen(back.els)) assert.ok(contrast(c, made.scene.paper) < 1.16, `${c} on ${made.scene.paper}`);
   }
 });
 
