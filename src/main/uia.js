@@ -14,7 +14,7 @@ const REST_MS = 8000; // how long such a program is left alone, and twice that w
 const TRUTH_MS = 40; // a browser that was asked what lies at a point has gone and looked by then
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-const bare = ({ name, type, x, y, w, h }) => ({ name, type, x, y, w, h });
+const bare = ({ name, own, type, x, y, w, h }) => ({ name: own ?? name, type, x, y, w, h }); // `own` is what it calls itself, where it goes by its help text here
 
 // What is pressed from the inside. Lists, trees and boxes for text stay with the mouse, as programs do more there than they tell.
 const QUIET = new Set([50000, 50002, 50005, 50011, 50013, 50019, 50031]);
@@ -220,6 +220,25 @@ class Uia {
     return Object.assign(new Outline(raw, { hwnd, at, box: desk.windowInfo(hwnd), browser: BROWSER.test(exe), max: most }), { wide: true });
   }
 
+  /**
+   * What there is to choose from in the menus, ribbons, lists and trees of a window right now, see menus/walk.js: with what
+   * is greyed out (`off`), what is further down (`away`), and the keys it goes by.
+   * @param over only what lies on top, if anything does
+   * @returns the things as they were found, in no order, or null when the program does not say
+   */
+  async level(hwnd, { over = false, patience = 1500 } = {}) {
+    const all = await this.lister.ask({ kind: 'level', hwnd, popups: this.desk.popupsOver(hwnd), over }, patience);
+    return Array.isArray(all) ? all.map((r) => {
+      const { toggle: _, selected: __, value: ___, open, ...rest } = r;
+      return { ...rest, ...stateOf(r), open: [0, 1, 2].includes(open) ? open > 0 : undefined }; // undefined: nothing opens behind it
+    }) : null;
+  }
+
+  /** Makes the one of this name in a long list that has only made what is in view. @returns whether it is there now */
+  async realise(hwnd, name) {
+    return (await this.scout.ask({ kind: 'realise', hwnds: this.layers(hwnd), name }, 1500)) === true;
+  }
+
   /** The windows to search: menus and lists that lie on top first. */
   layers(hwnd) {
     return [...(this.desk?.popupsOver(hwnd) || []), hwnd];
@@ -258,7 +277,8 @@ class Uia {
 
   /**
    * Does something to one thing without the mouse.
-   * @param how 'scroll' to bring it into view, 'focus' to put the cursor in it, 'press' when the mouse can't get at it
+   * @param how 'scroll' to bring it into view, 'focus' to put the cursor in it, 'press' when the mouse can't get at it, 'open' and 'close' for
+   *   what is behind a menu, a drop-down, a branch of a tree or a page of a ribbon
    * @returns how it was done, '' when it can't, null when the program does not answer, as it may have opened a dialog
    */
   act(hwnd, target, how) {

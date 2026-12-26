@@ -234,9 +234,9 @@ async function tick(bob, box, cmd, name, batch, hit) {
 
 module.exports = {
   order: 20,
-  brief: `press #14              the item with that number in the latest list. Also: double #14, right #14
+  brief: `press #14              that item of the latest list. Also: double #14, right #14
 set NAME: TEXT         fills in the box, drop-down or checkbox (on or off) with that name, replacing what is there, and checks it. Best for forms. End with \\n for Enter. Also: set #5: TEXT
-list                   numbers and names all that can be pressed here, for small icons or when clicks miss. At the end of a call it takes the place of the picture. "list WORD" for only those with that word`,
+list                   numbers all that can be pressed, for small icons or when clicks miss. Last in a call: in place of the picture. "list WORD": those with it`,
   ops: {
     set: {
       hands: true,

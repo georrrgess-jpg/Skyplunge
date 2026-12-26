@@ -46,6 +46,7 @@ const Shift = koffi.proto('int32 __stdcall UiaShift(void *self, int32 end, int32
 const Seek = koffi.proto('int32 __stdcall UiaSeek(void *self, void *words, int32 backward, int32 ignoreCase, _Out_ void **found)');
 const Against = koffi.proto('int32 __stdcall UiaAgainst(void *self, int32 end, void *range, int32 itsEnd, _Out_ int32 *off)');
 const Switch = koffi.proto('int32 __stdcall UiaSwitch(void *self, int32 on)');
+const FindItem = koffi.proto('int32 __stdcall UiaFindItem(void *self, void *after, int32 id, UIA_VARIANT value, _Out_ void **found)');
 const Release = koffi.proto('uint32 __stdcall UiaRelease(void *self)');
 
 function guid(s) {
@@ -69,6 +70,7 @@ const CACHED = { ControlType: 53, Name: 55, HasFocus: 58, IsEnabled: 60, IsPassw
 
 const RECT = 30001, TYPE = 30003, NAME = 30005, FOCUS = 30008, ENABLED = 30010, PASSWORD = 30019, OFFSCREEN = 30022, FRAMEWORK = 30024;
 const INVOKES = 30031, HAS_TEXT = 30040, VALUE = 30045, RANGE = 30047, OPEN = 30070, MODAL = 30077, SELECTED = 30079, TOGGLE = 30086, HEADING = 30173, DIALOG = 30174;
+const ACCELERATOR = 30006, ACCESS = 30007, OWN_ID = 30011, HELP = 30013, HOLDS_MORE = 30108;
 const BASICS = [TYPE, NAME, RECT, FOCUS, ENABLED, PASSWORD, OFFSCREEN];
 const DESCENDANTS = 4;
 
@@ -176,7 +178,8 @@ function request(key, properties, live = true, raw = false) {
 }
 const basics = () => request('basics', BASICS);
 const framed = () => request('framework', [...BASICS, FRAMEWORK]);
-const details = () => request('outline', [...BASICS, VALUE, RANGE, OPEN, MODAL, SELECTED, TOGGLE, HEADING, DIALOG, INVOKES], false); // all that `detail` reads
+const DETAILS = [...BASICS, VALUE, RANGE, OPEN, MODAL, SELECTED, TOGGLE, HEADING, DIALOG, INVOKES]; // all that `detail` reads
+const details = () => request('outline', DETAILS, false);
 const inView = () => where(OFFSCREEN, truth(false));
 const isDialog = () => either([where(DIALOG, truth(true)), where(MODAL, truth(true))]);
 
@@ -225,6 +228,80 @@ function detail(el, urls = false) {
   return r;
 }
 
+const ICONS = [50000, 50031, 50011, 50019, 50007];
+const isIcon = (r) => !r.name.trim() && !r.off && ICONS.includes(r.type);
+/** Buttons that show only a picture have no name, but many say in their help text what they are for, or are called so by their author. */
+function signs(root, list) {
+  const found = new Map();
+  each(root, once('icons', () => both(both(either(ICONS.map(isType)), nameless()), inView())), request('icons', [...BASICS, HELP, OWN_ID], false), 150, (el) => {
+    const r = basic(el), help = String(property(el, HELP) || '').slice(0, 120), own = String(property(el, OWN_ID) || '').slice(0, 80);
+    if (help || own) found.set(place(r), { help, own });
+  });
+  for (const r of list) if (isIcon(r)) Object.assign(r, found.get(place(r)));
+}
+function nameless() {
+  const none = SysAllocString('');
+  try {
+    return where(NAME, variant(8, none));
+  } finally {
+    SysFreeString(none);
+  }
+}
+
+/**
+ * What a menu, a ribbon or a tree has to choose from: also what is greyed out or further down, with the keys that it goes by.
+ * What lies on top comes first and is marked as in front; the window itself is left out when `over` and something is on top.
+ */
+function level(hwnd, popups, { over = false, most = 900 }) {
+  const wanted = request('level', [...DETAILS, ACCELERATOR, ACCESS], false), kinds = () => either([...PRESSED, ROW].map(isType));
+  const gather = (h, condition, front) => {
+    const out = [];
+    using(window(h), (root) => each(root, condition, wanted, most, (el) => {
+      const r = detail(el);
+      if (!r || r.password) return;
+      if (readInt(el, CACHED.IsOffscreen)) r.away = true;
+      const [key, keys] = [ACCESS, ACCELERATOR].map((id) => String(property(el, id) || '').slice(0, 30));
+      out.push({ ...r, ...(key ? { key } : {}), ...(keys ? { keys } : {}), ...(front ? { front, layer: Number(h) } : {}) });
+    }));
+    return out;
+  };
+  const above = popups.flatMap((h) => gather(h, once('level above', kinds), true));
+  if (over && above.length) return above;
+  // Of a page only what is in view; a menu or a tree may well go on further down.
+  return [...above, ...gather(hwnd, once('level', () => both(kinds(), either([inView(), isType(50011), isType(50024)]))), false)];
+}
+
+/** The one of this exact name in a list that only makes what is in view: it is made, and brought into view. */
+function realise(hwnds, name) {
+  for (const hwnd of hwnds) {
+    const lists = [];
+    try {
+      using(window(hwnd), (root) => using(get(root, ELEMENT.FindAllBuildCache, FindCached, DESCENDANTS, once('holds more', () => both(where(HOLDS_MORE, truth(true)), inView())), basics()), (found) => {
+        for (let i = 0, n = Math.min(readInt(found, ARRAY.Length), 12); i < n; i++) lists.push(get(found, ARRAY.GetElement, GetElement, i));
+      }));
+      for (const list of lists) {
+        const done = list && using(pattern(list, PATTERNS.holds), (p) => {
+          const text = SysAllocString(name);
+          let item;
+          try {
+            item = get(p, 3, FindItem, null, NAME, variant(8, text)); // IUIAutomationItemContainerPattern::FindItemByProperty
+          } finally {
+            SysFreeString(text);
+          }
+          return using(item, (el) => {
+            using(pattern(el, PATTERNS.virtual), (v) => method(v, 3, Do)(v)); // Realize
+            return using(pattern(el, PATTERNS.scroll), (s) => method(s, 3, Do)(s) === 0, true);
+          });
+        });
+        if (done) return true;
+      }
+    } finally {
+      lists.forEach((l) => l && release(l));
+    }
+  }
+  return false;
+}
+
 const place = (r) => `${r.type} ${r.name} ${r.x} ${r.y} ${r.w} ${r.h}`;
 
 /** Everything in view that can be pressed or typed in. What is in a dialog or menu on top is marked as in front. */
@@ -235,6 +312,7 @@ function outline(hwnd, popups, { words, rows, most = 700, urls = false }) {
       const r = detail(el, urls);
       if (r) out.push(front ? { ...r, front } : r);
     });
+    if (out.some(isIcon)) signs(root, out);
     return out;
   };
   const above = popups.flatMap((h) => using(window(h), (root) => gather(root, { words: true, rows: true }, true), []));
@@ -279,7 +357,6 @@ function named(hwnds, names, partly) {
   return out;
 }
 
-const OWN_ID = 30011; // for a web page, the id that its author gave it
 /** What leads somewhere: everything whose address, or whose id on the page, has one of these words in it. */
 function links(hwnd, words, most = 400) {
   const IGNORE_CASE = 1, SUBSTRING = 2, out = [];
@@ -305,7 +382,7 @@ function links(hwnd, words, most = 400) {
   return out;
 }
 
-const PATTERNS = { invoke: 10000, value: 10002, expand: 10005, select: 10010, text: 10014, toggle: 10015, scrolls: 10004, scroll: 10017, legacy: 10018 };
+const PATTERNS = { invoke: 10000, value: 10002, expand: 10005, select: 10010, text: 10014, toggle: 10015, scrolls: 10004, scroll: 10017, legacy: 10018, holds: 10019, virtual: 10020 };
 const pattern = (el, id) => get(el, ELEMENT.CurrentPattern, GetPattern, id);
 
 /** Runs `use` on this element or the one around it that `target` tells of. @returns { value }, or null when it is none of them */
@@ -365,9 +442,21 @@ function pressed(el) {
   return '';
 }
 
-/** Does something to one element without the mouse: 'scroll' to it, 'focus' it or 'press' it. Returns how, or ''. */
+/** Shows what is behind an element, a menu, a list or a page of a ribbon, and never sets off a command, such as that of a split button. Returns how, or ''. */
+function opened(el, type) {
+  const by = using(pattern(el, PATTERNS.expand), (p) => {
+    const now = readInt(p, 5);
+    return now === 1 ? 'open' : now === 3 ? '' : method(p, 3, Do)(p) === 0 ? 'expand' : '';
+  });
+  if (by) return by;
+  return CHOSEN.has(type) && using(pattern(el, PATTERNS.select), (p) => method(p, 3, Do)(p) === 0) ? 'select' : '';
+}
+
+/** Does something to one element without the mouse: 'scroll' to it, 'focus' it, 'press' it, or 'open' and 'close' what is behind it. Returns how, or ''. */
 function act(hwnds, target, how) {
   return seek(hwnds, target, (el) => {
+    if (how === 'open') return opened(el, target.type);
+    if (how === 'close') return using(pattern(el, PATTERNS.expand), (p) => (readInt(p, 5) === 1 && method(p, 4, Do)(p) === 0 ? 'close' : ''));
     if (how === 'focus') return method(el, ELEMENT.SetFocus, Do)(el) === 0 ? 'focus' : '';
     if (how === 'press') return pressed(el);
     return using(pattern(el, PATTERNS.scroll), (p) => method(p, 3, Do)(p) === 0) ? 'scroll' : '';
@@ -843,6 +932,8 @@ const JOBS = {
   named: (m) => named(m.hwnds, m.names, m.partly),
   links: (m) => links(m.hwnd, m.words),
   outline: (m) => outline(m.hwnd, m.popups, m),
+  level: (m) => level(m.hwnd, m.popups, m),
+  realise: (m) => realise(m.hwnds, m.name),
   act: (m) => act(m.hwnds, m.target, m.how),
   press: (m) => press(m.hwnds, m.target),
   put: (m) => put(m.hwnds, m.target, m.text, m.add),

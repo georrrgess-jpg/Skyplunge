@@ -44,7 +44,7 @@ move X Y               hover
 drag X1 Y1 X2 Y2
 scroll X Y N           N notches down, "h" sideways. Or scroll to WORDS
 type TEXT              into the focused field. \\n for a new line or Enter
-key ctrl+s             several in a row: key tab tab enter. Close a tab: key ctrl+w
+key ctrl+s             several in a row: key tab tab enter
 press NAME | NAME      the button or link with these words, anywhere in the front window; other wordings after a |, best first. Of several: press Delete in Invoice 3
 open NAME              an app or a web address. "in chrome" picks the browser
 focus TITLE            bring an open window to the front
@@ -62,7 +62,7 @@ wait MS                only while a page is visibly still loading
 zoom X Y W H           a sharp close-up, when text is too small to read
 look                   the full screenshot, when you were given only parts or none
 screen N               switch to another monitor
-screenshot             copies a picture of the screen for key ctrl+v, and saves it to Pictures
+screenshot             copies the screen for key ctrl+v, and saves it to Pictures
 say TEXT               say something while you keep working
 plan A | B | C         the stages of a longer job
 step N                 you are now on stage N

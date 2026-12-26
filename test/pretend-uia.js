@@ -3,8 +3,10 @@
 // system: objects with numbered functions in the order of UIAutomationClient.h,
 // that must be let go of, and elements that come from a plain list:
 //
-//   { type, name, x, y, w, h, value, toggle, open, selected, password, off, away, fixed, focused, heading, invokes, dialog, in, front }
+//   { type, name, x, y, w, h, value, toggle, open, selected, password, off, away, fixed, focused, heading, invokes, dialog, in, front,
+//     key, keys, help, own }   the key it goes by, its shortcut, its help text and the id that its author gave it
 //
+// `onExpand` and `onCollapse` are for what opens and closes without being pressed, `holds` (name) => a thing for a list that makes only what is in view.
 // x and y are the middle; `in` is the element it is a part of. Later ones lie on
 // top of earlier ones. Those with `front` are in a menu window of their own,
 // those with `away` out of view, and with `fixed` they can't be scrolled to.
@@ -33,7 +35,7 @@ const give = (out, o) => (o ? ((out[0] = o), 0) : E_FAIL);
 const int = (n) => (_o, buf) => (buf.writeInt32LE(n(_o), 0), 0);
 
 const PROPERTIES = {
-  30001: () => null, 30003: (t) => t.type, 30005: (t) => t.name || '', 30008: (t) => !!t.focused, 30010: (t) => !t.off, 30019: (t) => !!t.password, 30022: (t) => !!t.away, 30024: () => pretend.framework, 30034: (t) => t.scrolls !== undefined,
+  30001: () => null, 30003: (t) => t.type, 30005: (t) => t.name || '', 30008: (t) => !!t.focused, 30010: (t) => !t.off, 30019: (t) => !!t.password, 30022: (t) => !!t.away, 30024: () => pretend.framework, 30006: (t) => t.keys || '', 30007: (t) => t.key || '', 30011: (t) => t.own || '', 30013: (t) => t.help || '', 30108: (t) => !!t.holds, 30034: (t) => t.scrolls !== undefined,
   30031: (t) => !!t.invokes, 30040: () => false, 30045: (t) => t.value ?? '', 30047: (t) => Number(t.value) || 0, 30070: (t) => t.open ?? 3, 30077: () => false, 30079: (t) => !!t.selected, 30086: (t) => t.toggle ?? 2, 30173: (t) => 80050 + (t.heading || 0), 30174: (t) => !!t.dialog,
 };
 const root = (hwnd) => ({ type: 50032, name: 'App', x: 500, y: 500, w: 1000, h: 1000, hwnd });
@@ -58,16 +60,18 @@ const cached = (e, id) => {
 };
 const flag = (id) => int((e) => (cached(e, id) ? 1 : 0));
 const PATTERNS = {
-  10000: (t) => t.invokes ?? [50000, 50005].includes(t.type), 10002: (t) => t.value !== undefined, 10005: (t) => t.open !== undefined, 10004: (t) => t.scrolls !== undefined, 10010: (t) => t.selected !== undefined, 10015: (t) => t.toggle !== undefined, 10017: (t) => !t.fixed,
+  10000: (t) => t.invokes ?? [50000, 50005].includes(t.type), 10002: (t) => t.value !== undefined, 10005: (t) => t.open !== undefined, 10004: (t) => t.scrolls !== undefined, 10010: (t) => t.selected !== undefined, 10015: (t) => t.toggle !== undefined, 10017: (t) => !t.fixed, 10019: (t) => !!t.holds, 10020: (t) => !!t.virtual,
 };
 function work(p) {
   const { id, t } = p;
-  pretend.did.push(`${{ 10000: 'invoke', 10005: 'expand', 10010: 'select', 10015: 'toggle', 10017: 'scroll' }[id]} ${t.name}`);
+  pretend.did.push(`${{ 10000: 'invoke', 10005: 'expand', 10010: 'select', 10015: 'toggle', 10017: 'scroll', 10020: 'realise' }[id]} ${t.name}`);
   if (t.deaf) return 0; // it says that it did it
   if (t.refuses) return E_FAIL;
   if (id === 10015) t.toggle = t.toggle ? 0 : 1;
   if (id === 10010) t.selected = true;
+  if (id === 10020) return 0;
   if (id === 10017) Object.assign(t, { away: false, y: 300 });
+  else if (id === 10005 && t.onExpand) t.onExpand();
   else t.onClick?.();
   return 0;
 }
@@ -77,12 +81,17 @@ const SCROLLING = table({
   4: (p, _across, down) => (pretend.did.push(`scroll to ${Math.round(down)}`), (p.t.scrolls = down), 0),
   6: percent((p) => p.t.scrolls), 8: percent(() => 25), 10: int(() => 1),
 });
-const PATTERN = table({ 3: (p, text) => {
+const PATTERN = table({ 3: (p, text, id, value, out) => {
+  // A list that only makes what is in view finds one of the others by its name.
+  if (p.id === 10019) {
+    const made = id === 30005 && p.t.holds(strings.get(value.value));
+    return give(out, made && (pretend.things.includes(made) || pretend.things.push(made), element(made)));
+  }
   if (p.id !== 10002) return work(p);
   pretend.did.push(`put ${p.t.name}`);
   if (!p.t.deaf) p.t.value = p.t.mangle ? p.t.mangle(strings.get(text)) : strings.get(text);
   return 0;
-}, 4: (p, out) => (p.id === 10002 ? give(out, bstr(p.t.value)) : work(p)), 5: int((p) => (p.id === 10002 ? (p.t.fixedText ? 1 : 0) : p.t.open ?? 3)) });
+}, 4: (p, out) => (p.id === 10002 ? give(out, bstr(p.t.value)) : p.id === 10005 && p.t.onCollapse ? (pretend.did.push(`collapse ${p.t.name}`), p.t.onCollapse(), 0) : work(p)), 5: int((p) => (p.id === 10002 ? (p.t.fixedText ? 1 : 0) : p.t.open ?? 3)) });
 // A text with something selected in it: `words`, from letter `from` to letter `to`, and `fixedText` when it can only be read.
 const RANGE = table({
   3: (r, out) => give(out, make(RANGE, { t: r.t, from: r.from, to: r.to })),
@@ -145,7 +154,7 @@ const AUTOMATION = table({
   12: (_u, request, out) => give(out, element(pretend.things.find((t) => t.focused) || root(WINDOW), request)),
   14: (_u, out) => give(out, make(WALKER)),
   20: (_u, out) => give(out, make(REQUEST, { ids: new Set(), live: true })),
-  23: (_u, id, v, out) => condition(out, { id, value: v.value }),
+  23: (_u, id, v, out) => condition(out, { id, value: v.vt === 8 ? strings.get(v.value) : v.value }),
   24: (_u, id, v, flags, out) => condition(out, { id, value: strings.get(v.value), flags }),
   25: (_u, a, b, out) => condition(out, { all: [a, b] }, [a, b]),
   28: (_u, a, b, out) => condition(out, { any: [a, b] }, [a, b]),
