@@ -167,7 +167,7 @@ test('out of bounds: programs, Windows, hidden folders, other people, other comp
 
 test('other drives are the user’s own, but not what Windows keeps on them', () => {
   const where = new Where({ home: path.resolve('/home/dana'), cloud: [], drives: true });
-  where.system = 'C:\\';
+  where.system = path.resolve('/') === 'C:\\' ? 'D:\\' : 'C:\\'; // whichever drive the tests run from, theirs is the other one
   assert.equal(where.against(path.resolve('/Photos/a.jpg')), '');
   for (const p of ['/Windows/x', '/Program Files/x', '/$Recycle.Bin/x', '/Users/Eve/x', '/System Volume Information/x']) assert.notEqual(where.against(path.resolve(p)), '', p);
   where.drives = false;

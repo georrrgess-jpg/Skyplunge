@@ -1,5 +1,6 @@
 'use strict';
 // For the tests of undo: a home folder of its own with a pretend Recycle Bin, and Bob in it.
+require('./own-home');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');

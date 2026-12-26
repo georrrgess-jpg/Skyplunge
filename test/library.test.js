@@ -125,7 +125,7 @@ test('what stands around the best passage goes along, and the same paper twice d
 test('only documents of people are looked at: no hidden, made or secret ones', async (t) => {
   const dir = folder(t);
   const roots = put(dir, { 'Documents/a.txt': 'x', 'Documents/node_modules/b.md': 'x', 'Documents/.git/c.txt': 'x', 'Documents/deep/er/d.txt': 'x', 'Documents/~$a.docx': 'x', 'Documents/My passwords.txt': 'x', 'Documents/recovery codes.pdf': 'x', 'Documents/run.exe': 'x', 'Documents/out/e.txt': 'x', 'Documents/leave/f.txt': 'x' });
-  fs.symlinkSync(path.join(dir, 'Documents'), path.join(dir, 'Documents', 'round'));
+  fs.symlinkSync(path.join(dir, 'Documents'), path.join(dir, 'Documents', 'round'), 'junction'); // on Windows any other link takes special rights
   const { files } = await scan([...roots, path.join(dir, 'Documents', 'deep')], { skip: [path.join(dir, 'Documents', 'leave')] });
   assert.deepEqual(files.map((f) => path.basename(f.file)).sort(), ['a.txt', 'd.txt']);
 });
