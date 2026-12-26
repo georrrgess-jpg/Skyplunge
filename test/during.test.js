@@ -1,0 +1,271 @@
+'use strict';
+// They go on talking while he works: questions are answered beside the job, wishes go into it, and all of it is done in the end.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { rig, sleep } = require('./rig');
+const { bench, QUIET } = require('./during-bench');
+const { Goal } = require('../src/main/goal');
+const { amid } = require('../src/main/talk/amid');
+
+const until = async (is, what = 'it should have come to this') => {
+  for (let i = 0; i < 600 && !is(); i++) await sleep(5);
+  assert.ok(is(), what);
+};
+const words = (body) => JSON.stringify(body.input.filter((i) => i.role !== 'developer'));
+
+/**
+ * A model that works through its steps and only knows what it is told: it goes by what has been clicked, takes up what
+ * is said about `more`, and, as the real one did, ends with an answer when a question is all that it hears.
+ */
+function worker(r, count, { more = {}, ms = 30 } = {}) {
+  const todo = Array.from({ length: count }, (_, i) => i + 1);
+  r.script.shift = () => {
+    const said = words(r.requests.at(-1)), did = new Set(r.log.filter((l) => l.startsWith('click ')).map((l) => +l.slice(6)));
+    for (const [word, step] of Object.entries(more)) if (said.includes(word) && !todo.includes(step)) todo.push(step);
+    const left = todo.filter((n) => !did.has(n));
+    const plan = r.requests.length === 1 ? 'plan First half | Second half\n' : '';
+    return left.length ? { text: `${plan}${left.slice(0, 2).map((n) => `click ${n} ${n} s${n}`).join('\n')}\n`, ms }   : { text: 'step 2\ndone All of it is ready.\n', ms };
+  };
+  return { clicks: () => r.log.filter((l) => l.startsWith('click ')).map((l) => +l.slice(6)) };
+}
+const range = (n) => Array.from({ length: n }, (_, i) => i + 1);
+
+test('a hundred things that are said during a job end up where they belong', { timeout: 60000 }, async () => {
+  const all = await bench();
+  assert.ok(all.length >= 80);
+  assert.deepEqual(all.filter((d) => d.got !== d.want).map((d) => `“${d.text}” ${d.got}, not ${d.want}`), []);
+  assert.deepEqual(all.filter((d) => QUIET.has(d.want) && !d.whole).map((d) => d.text), [], 'none of these cuts the step off');
+  assert.deepEqual(all.filter((d) => !['new', 'stop'].includes(d.want) && !d.kept).map((d) => d.text), [], 'and he still knows what he was asked for');
+  assert.ok(all.filter((d) => !d.asked).length >= 65, 'most of them cost nothing');
+});
+
+test('a job of twelve steps, interrupted six times: all done, nothing twice, every question answered', async (t) => {
+  const r = rig(t);
+  await r.talk.start();
+  const job = worker(r, 12, { more: { hotel: 50 } });
+  r.talk.submit('fill in the twelve boxes of this form');
+  const at = (n) => until(() => job.clicks().length >= n, `step ${n}`);
+  await at(1);
+  r.chats.push('Lisbon.');
+  r.say('What is the capital of Portugal?');
+  await until(() => r.captions.includes('Lisbon.'));
+  await at(3);
+  r.say('How far are you?');
+  await until(() => r.captions.some((c) => /still on/.test(c)));
+  await at(4);
+  r.chats.push('ANSWER That is the date field.');
+  r.say('Wait, what’s that?');
+  await until(() => r.captions.includes('That is the date field.'));
+  await at(6);
+  r.say('And also tick the hotel box.');
+  await at(7);
+  r.say('Looks good.');
+  r.chats.push('ANSWER The first one, as it was the only free one.');
+  r.say('Which one did you pick and why?');
+  await until(() => r.captions.includes('The first one, as it was the only free one.'));
+  await r.idle();
+  assert.deepEqual([...job.clicks()].sort((a, b) => a - b), [...range(12), 50]);
+  assert.equal(r.captions.at(-1), 'All of it is ready.');
+  assert.ok(r.requests.length <= 9, `${r.requests.length} requests`); // six pairs, the box, the end
+  assert.ok(r.requests.some((q) => /That is settled; carry on/.test(words(q))));
+  assert.ok(r.requests.some((q) => /They add this to the job while you work/.test(words(q))));
+});
+
+test('three questions in a row, typed as well as spoken, are each answered', async (t) => {
+  const r = rig(t);
+  await r.talk.start();
+  const job = worker(r, 10);
+  r.talk.submit('fill in the ten boxes of this form');
+  await until(() => job.clicks().length >= 2);
+  r.chats.push('Lisbon.', 'In 1989.', 'ANSWER Yes, that one is free.');
+  r.say('What is the capital of Portugal?');
+  await until(() => r.captions.includes('Lisbon.'));
+  await r.talk.submit('when did the Berlin Wall fall?');
+  await until(() => r.captions.includes('In 1989.'));
+  r.say('Is that one free?');
+  await until(() => r.captions.includes('Yes, that one is free.'));
+  await r.idle();
+  assert.deepEqual(job.clicks(), range(10));
+});
+
+test('what is added in the last second is still done', async (t) => {
+  const r = rig(t);
+  await r.talk.start();
+  r.script.push({ text: 'click 1 1 a\n' }, { text: 'done The letter is ready.\n', ms: 40 }, { text: 'click 2 2 b\ndone With the hotel too.\n' });
+  // It falls into the time in which `done` is being checked.
+  const { open } = r.agent.goal, { Goal: G } = require('../src/main/goal');
+  assert.equal(typeof open, 'function');
+  let once = true;
+  t.mock.method(G.prototype, 'open', () => {
+    if (once) (once = false), r.agent.send('and mention the hotel', { how: 'add' });
+    return { parts: [], values: [] };
+  });
+  r.talk.submit('write the letter');
+  await r.idle();
+  assert.ok(!once);
+  assert.ok(r.log.includes('click 2'));
+  assert.ok(!r.captions.includes('The letter is ready.'));
+});
+
+test('while it is being found out what they said, nothing is called done', async (t) => {
+  const r = rig(t);
+  await r.talk.start();
+  r.script.push({ text: 'click 1 1 a\n' }, { text: 'done The letter is ready.\n', ms: 60 }, { text: 'click 2 2 b\ndone With the March dates.\n' });
+  r.talk.submit('write the letter');
+  await until(() => r.log.includes('click 1'));
+  let tell;
+  const { request } = r.talk.during;
+  r.talk.during.request = () => new Promise((f) => (tell = f));
+  r.say('What about the March dates?');
+  await sleep(200);
+  assert.ok(!r.captions.includes('The letter is ready.'), 'he waits to hear what it was');
+  tell({ word: 'CHANGE', rest: '' });
+  r.talk.during.request = request;
+  await r.idle();
+  assert.ok(r.log.includes('click 2'));
+  assert.equal(r.captions.at(-1), 'With the March dates.');
+});
+
+test('an answer that comes too late holds nothing up for long', async (t) => {
+  const r = rig(t);
+  await r.talk.start();
+  r.agent.heedMs = 80;
+  r.script.push({ text: 'click 1 1 a\n' }, { text: 'done The letter is ready.\n', ms: 40 });
+  r.talk.submit('write the letter');
+  await until(() => r.log.includes('click 1'));
+  r.talk.during.request = () => new Promise(() => {});
+  r.say('What about the March dates?');
+  await r.idle();
+  assert.equal(r.captions.at(-1), 'The letter is ready.');
+});
+
+test('a question while he waits for their yes: answered, and the question stays open', async (t) => {
+  const r = rig(t);
+  await r.talk.start();
+  r.talk.during.times.once = 10;
+  r.script.push({ text: 'confirm Send it to Ana?\nclick 5 5 Send\ndone Sent.\n' });
+  r.talk.submit('send the letter to Ana');
+  await until(() => r.agent.approval);
+  r.chats.push('ANSWER It has two paragraphs.');
+  r.say('How long is it, the letter?');
+  await until(() => r.captions.includes('It has two paragraphs.'));
+  assert.ok(r.agent.approval, 'still open');
+  assert.ok(!r.log.includes('click 5'));
+  await until(() => r.captions.some((c) => /^And my question: Send it to Ana\?/.test(c)));
+  await sleep(300);
+  assert.equal(r.captions.filter((c) => /^And my question/.test(c)).length, 1, 'once');
+  r.agent.answer(true);
+  await r.idle();
+  assert.ok(r.log.includes('click 5'));
+});
+
+test('“no, to Anna” is a no, and says what to do instead', async (t) => {
+  const r = rig(t);
+  await r.talk.start();
+  r.script.push({ text: 'confirm Send it to Ana?\nclick 5 5 Send\ndone Sent.\n' }, { text: 'click 6 6 Anna\nclick 5 5 Send\ndone It is addressed to Anna now.\n' });
+  r.talk.submit('send the letter to Ana');
+  await until(() => r.agent.approval);
+  r.say('No, to Anna.');
+  await until(() => r.log.includes('click 6') && r.agent.approval, 'sending it is asked about again');
+  r.agent.answer(true);
+  await r.idle();
+  assert.ok(r.log.indexOf('click 6') < r.log.indexOf('click 5'), 'nothing was sent to Ana');
+  assert.match(words(r.requests[1]), /No, to Anna/);
+  assert.match(words(r.requests[1]), /They correct this job/);
+  assert.ok(r.log.includes('click 6'));
+});
+
+test('a break: the next step waits for “go on”, and is looked at afresh', async (t) => {
+  const r = rig(t);
+  await r.talk.start();
+  const job = worker(r, 8, { ms: 60 });
+  r.talk.submit('fill in the eight boxes of this form');
+  await until(() => job.clicks().length >= 2);
+  r.say('Wait a second.');
+  await until(() => r.agent.resting);
+  await sleep(150);
+  const { length } = job.clicks();
+  await sleep(200);
+  assert.equal(job.clicks().length, length, 'nothing moves');
+  assert.ok(r.agent.running);
+  r.say('Okay, go on.');
+  await r.idle();
+  assert.deepEqual(job.clicks(), range(8));
+});
+
+test('“stop” ends a job that is having a break', async (t) => {
+  const r = rig(t);
+  await r.talk.start();
+  worker(r, 8);
+  r.talk.submit('fill in the eight boxes of this form');
+  await until(() => r.log.includes('click 1'));
+  r.say('Pause.');
+  await until(() => r.agent.resting);
+  r.say('Stop.');
+  await r.idle();
+  assert.equal(r.agent.resting, null);
+});
+
+test('when nobody can tell what it was, the job hears it; an answer from there does not end the job', async (t) => {
+  const r = rig(t);
+  await r.talk.start();
+  r.chats.push(new Error('no network'));
+  r.script.push({ text: 'click 1 1 a\n' }, { text: 'click 2 2 b\n', ms: 80 }, { text: 'done It’s the blue one.\n' }, { text: 'click 3 3 c\ndone All three are filled in.\n' });
+  r.talk.submit('fill in the three boxes');
+  await until(() => r.log.includes('click 2'));
+  r.say('What about the blue one?');
+  await r.idle();
+  assert.ok(r.captions.includes('It’s the blue one.'));
+  assert.ok(r.log.includes('click 3'));
+  assert.equal(r.captions.at(-1), 'All three are filled in.');
+  assert.match(r.lastText(), /Your job, in their words: “fill in the three boxes”/);
+});
+
+test('“forget that and …” is another job, and the old one is not finished on the side', async (t) => {
+  const r = rig(t);
+  await r.talk.start();
+  r.script.push({ text: 'click 1 1 a\n' }, { text: 'click 2 2 b\n', ms: 5000 }, { text: 'click 7 7 d\ndone Written to Sam.\n' });
+  r.talk.submit('fill in the boxes');
+  await until(() => r.log.includes('click 2'));
+  r.say('Forget that and write to Sam.');
+  await r.idle();
+  assert.equal(r.agent.goal.text, 'Write to Sam');
+  assert.equal(r.captions.at(-1), 'Written to Sam.');
+  assert.doesNotMatch(r.agent.wish, /boxes/);
+});
+
+test('half a sentence during a job is asked about, not acted on', async (t) => {
+  const r = rig(t);
+  await r.talk.start();
+  const job = worker(r, 6);
+  r.talk.submit('fill in the six boxes of this form');
+  await until(() => job.clicks().length >= 1);
+  assert.equal(amid('Can you also').kind, 'half');
+  r.talk.during.half('Can you also');
+  assert.match(r.captions.at(-1), /I only caught “Can you also”/);
+  await r.idle();
+  assert.deepEqual(job.clicks(), range(6));
+});
+
+test('the goal: what was added is held against “done”, once', () => {
+  const g = new Goal('write a letter to Ana');
+  g.hear('and mention the hotel', 'add', 4);
+  assert.match(g.line({ left: ['Save it'] }), /“write a letter to Ana”.* They added: “and mention the hotel”\. Still to come: Save it\./);
+  const trail = { short: () => '', text: () => 'type Dear Ana', entries: [{ op: 'type', line: 'type Dear Ana' }], acts: 1 };
+  assert.deepEqual(g.open(trail, 'The letter is written.', 4).parts, ['and mention the hotel']);
+  assert.deepEqual(g.open(trail, 'The letter is written.', 4).parts, [], 'he has been told');
+  const h = new Goal('write a letter to Ana');
+  h.hear('and mention the hotel', 'add', 4);
+  assert.deepEqual(h.open(trail, 'The letter is written and has the hotel in it.', 4).parts, []);
+});
+
+test('the goal comes back now and then on a long stretch, and at once on a fresh page', () => {
+  const g = new Goal('sort the photos');
+  assert.ok(!g.wanted({ turn: 0, fresh: true }), 'the request itself is there');
+  assert.ok(!g.wanted({ turn: 3, fresh: false }));
+  assert.ok(g.wanted({ turn: 3, fresh: true }));
+  assert.ok(g.wanted({ turn: 10, fresh: false }));
+  g.told(10);
+  assert.ok(!g.wanted({ turn: 12, fresh: false }));
+  assert.ok(g.line().length < 200);
+});

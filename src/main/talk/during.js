@@ -5,6 +5,7 @@
 // stands and gives the answer in the same breath. Whatever goes wrong here, the job itself hears of it, as nothing that
 // they say may be lost.
 const { amid, straight } = require('./amid');
+const { sort } = require('../jobs');
 const { wordOf } = require('../openai');
 const { tame } = require('../outside');
 const { blot } = require('../memory/secrets');
@@ -52,6 +53,12 @@ class During {
     return !!found && !['world', 'nothing', 'half'].includes(found.kind);
   }
 
+  /** What sounds like a question about the world, and may as well be about the job: "what about the March dates?" */
+  unsure(text) {
+    const { jobs, env } = this.talk;
+    return sort(text, { job: jobs.current?.text, env })?.kind === 'question' && this.sort(text)?.kind !== 'world';
+  }
+
   // --- what is known here ----------------------------------------------------------------------------
   /** Questions about how far he is, and a break: at once, for nothing. */
   here(text) {
@@ -59,6 +66,8 @@ class During {
     if (agent.approval) return null;
     const found = this.sort(text);
     if (found?.kind === 'status') return { care: 'now', run: async () => ({ answer: this.standing(found.about) }) };
+    // "Nice" in the middle of it wants no "glad you like it".
+    if (found?.kind === 'nothing' && !/^\W*(?:thanks|thank you)\b/i.test(text)) return { care: 'now', run: async () => this.quiet() };
     if (!['pause', 'on', 'faster', 'slower'].includes(found?.kind)) return null;
     if (found.kind === 'on' && !agent.resting) return { care: 'now', run: async () => true }; // he is at it
     return { care: 'now', run: async () => ({ answer: this.pace(found.kind), common: true }) };
@@ -67,13 +76,13 @@ class During {
   pace(kind) {
     const { agent, talk } = this;
     if (kind === 'pause') {
-      agent.rest(true);
+      agent.holdStill(true);
       clearTimeout(this.reminder);
       this.reminder = setTimeout(() => agent.resting && talk.emit('caption', { kind: 'say', text: 'I’m still waiting. Say “go on” when you’re ready.', stock: true }), this.times.remind);
       this.reminder.unref?.();
       return 'I’ll wait. Say “go on” when you’re ready.';
     }
-    if (kind === 'on') return agent.rest(false), 'Going on.';
+    if (kind === 'on') return agent.holdStill(false), 'Going on.';
     agent.input.speed = kind === 'faster' ? 'instant' : 'balanced';
     this.paced = true;
     agent.note(kind === 'faster' ? 'They are in a hurry: the shortest way to the result, and nothing they did not ask for' : 'They want you to take your time: check each step before the next');
@@ -155,7 +164,7 @@ class During {
   object(text) {
     const { talk, agent } = this;
     if (agent.approval) return agent.answer(false), true;
-    agent.rest(true);
+    agent.holdStill(true);
     talk.told(text, 'I’ve stopped there. What should be different?');
     talk.emit('caption', { kind: 'say', text: 'I’ve stopped there. What should be different?', stock: true, aside: true });
     return true;

@@ -73,6 +73,7 @@ class Goal {
     const off = fixes.some((f) => OFF.test(f.replace(/’/g, "'")));
     // What they have changed may have replaced what the first words ask for.
     const parts = off ? [] : leftOut(this.text, trail, words), values = fixes.length || parts.length ? [] : unsaid(this.text, trail, words);
+    if (fixes.length) parts.splice(0, parts.length, ...parts.map((p) => `${p}”, with the change “${short(fixes.at(-1), 80)}`));
     const said = new Set(telling(words));
     for (const s of this.said) {
       if (s.how !== 'add' && s.how !== 'fix') continue;

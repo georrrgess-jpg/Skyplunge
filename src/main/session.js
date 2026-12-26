@@ -1119,7 +1119,7 @@ class Session extends EventEmitter {
     if (this.agent.running) {
       const handled = !early.length && this.quick(text, { spoken, aside: true });
       if (handled && (await handled)) return;
-      const heard = this.jobs.hear(text, { turn });
+      const heard = !this.during.unsure(text) && this.jobs.hear(text, { turn });
       if (heard && (await heard)) return;
       if (!this.agent.running) return void this.work(text); // it has ended meanwhile
       await this.during.hear(text, { turn, spoken });

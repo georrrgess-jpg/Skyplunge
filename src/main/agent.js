@@ -526,7 +526,7 @@ class Agent extends EventEmitter {
     this.trail = new Trail(); // what worked, in order
     if (!answers) this.goal = new Goal(); // what the user asked for, and what they said to it on the way
     this.between = ''; // what they said in between that may have been only a question
-    this.resting = null; // they have him wait, see rest()
+    this.resting = null; // they have him wait, see holdStill()
     this.cutInto = false; // something new was said in the middle of it, and the model is yet to hear it
     this.ended = null; // how the job came to its end
     this.cleared = 0; // boxes that he waved off by himself, see way.js
@@ -601,7 +601,7 @@ class Agent extends EventEmitter {
     const swap = how === 'swap', { batch } = this;
     this.cutInto = true;
     this.trail.mixed = true;
-    this.rest(false, true);
+    this.holdStill(false, true);
     Object.assign(this, { stuck: 0, pushes: 0, refused: false });
     if (swap) {
       if (this.steps) this.emit('plan', null);
@@ -635,7 +635,7 @@ class Agent extends EventEmitter {
   }
 
   /** They have him wait before the next step, or go on. */
-  rest(on, quiet = false) {
+  holdStill(on, quiet = false) {
     if (!on === !this.resting || (on && !this.running)) return;
     const { resting } = this;
     this.resting = on ? { at: Date.now() } : null;
@@ -763,7 +763,7 @@ class Agent extends EventEmitter {
   halt() {
     this.halts = (this.halts || 0) + 1;
     this.halted = true;
-    this.rest(false, true);
+    this.holdStill(false, true);
     this.inbox = [];
     this.ctl?.abort();
     if (this.approval) this.answer(false, 'they pressed stop');
