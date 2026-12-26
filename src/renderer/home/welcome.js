@@ -36,8 +36,8 @@ export async function mount(el, { call, on, ui }) {
       if (r.ok || r.saved) box.value = '';
       box.placeholder = s.hasKey ? `Saved, ending ${s.keyHint}` : 'sk-…';
       save.textContent = label();
-      note.className = `note ${r.ok ? 'good' : 'bad'}`;
-      note.textContent = r.ok ? 'That works. I can think now.' : r.message;
+      note.className = `note ${r.ok && !r.but ? 'good' : 'bad'}`;
+      note.textContent = !r.ok ? r.message : r.but ? `The key is right. ${r.but}` : 'That works. I can think now.';
       onward();
       if (!r.ok) return bob.setState('error');
       cheer();

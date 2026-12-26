@@ -8,8 +8,8 @@
 //   - if they go on talking, the next piece follows, and the pieces are joined. No sound is sent twice,
 //   - what is quiet between and after the pieces is not sent at all.
 // Is the thrifty way refused, slow, or does it leave a piece unanswered, the other one takes over what is
-// not written down yet. Whoever listens to a Listener cannot tell which of the two it was.
-const { Transcriber, friendly, LISTEN_PER_MINUTE, LATE_MS } = require('./openai');
+// not written down yet. And is it the other one that is refused, the thrifty way does everything. Whoever listens to a Listener cannot tell which of the two it was.
+const { Transcriber, friendly, reasonOf, LISTEN_PER_MINUTE, LATE_MS } = require('./openai');
 const { Ear } = require('./ear');
 const { isUnfinished } = require('./local');
 const { VERBS } = require('./asked');
@@ -172,6 +172,7 @@ class Pieces extends Transcriber {
   }
 
   onEvent(e) {
+    if (/^(?:transcription_)?session\.updated$/.test(e.type)) return void (this.unsure = false);
     const what = /^conversation\.item\.input_audio_transcription\.(delta|completed|failed)$/.exec(e.type)?.[1];
     if (e.type === 'input_audio_buffer.committed') return void this.piece(e.item_id);
     if (what === 'failed') return void this.emit('trouble', friendly(0, e.error?.code, e.error?.message));
@@ -192,6 +193,7 @@ class Pieces extends Transcriber {
       return;
     }
     const error = friendly(0, e.error?.code, e.error?.message, e.error?.param);
+    if (this.cure(e, error)) return;
     this.emit(['auth', 'quota'].includes(error.code) ? 'error' : 'trouble', error);
   }
 
@@ -245,6 +247,8 @@ class Listener extends Transcriber {
     this.thrifty = () => false; // is that what they want?
     this.lively = () => false; // are the words needed while they are spoken, right now?
     this.refused = false;
+    this.only = false; // the live words are refused, so the thrifty way is the only one
+    this.onlySince = 0;
     this.restUntil = 0;
     this.now = null; // what is being said: { mark, thrifty }
     this.order = []; // turns that are over: { mark, text, turn }, as both ways may be at work at once
@@ -258,6 +262,7 @@ class Listener extends Transcriber {
     pieces.on('error', (e) => this.emit('error', e));
     pieces.on('back', () => this.emit('back'));
     pieces.on('trouble', (e) => this.takeOver(e));
+    pieces.on('noted', (line) => this.emit('noted', line));
     this.on('lost', () => (this.order = []));
   }
 
@@ -283,6 +288,7 @@ class Listener extends Transcriber {
 
   /** May the thrifty way be used at the moment? */
   may() {
+    if (this.only) return true;
     if (!this.thrifty() || this.refused || Date.now() < this.restUntil) return false;
     if (!(this.pieces.usual > SLOW_MS)) return true;
     this.pieces.times = [];
@@ -297,19 +303,19 @@ class Listener extends Transcriber {
       if (['network', 'auth', 'quota'].includes(e.code) || !this.wanted) throw e;
       return this.takeOver(e);
     }));
-    if (!may || this.lively() || this.takes.length) lines.push(super.start());
+    if (!this.only && (!may || this.lively() || this.takes.length)) lines.push(super.start());
     await Promise.all(lines);
   }
 
   /** The words may be needed at once in a moment, so the line for that had better be there. */
   expect() {
-    if (this.wanted && this.may()) super.start().catch(() => {}); // it says so once it matters
+    if (this.wanted && !this.only && this.may()) super.start().catch(() => {}); // it says so once it matters
   }
 
   audio(pcm, voice) {
     if (!this.now) {
       this.mark = this.pieces.mark = {};
-      this.now = { mark: this.mark, thrifty: this.may() && !this.lively() };
+      this.now = { mark: this.mark, thrifty: this.may() && (this.only || !this.lively()) };
     }
     if (this.now.thrifty) return this.pieces.audio(pcm, voice);
     super.audio(pcm);
@@ -358,14 +364,47 @@ class Listener extends Transcriber {
   // --- when the thrifty way does not work ----------------------------------------------
   takeOver(why) {
     const { pieces, now } = this;
+    if (this.only && !['model_not_found', 'permission'].includes(why.code)) {
+      if (why.code === 'slow') return; // there is no other way, so it may take its time
+      this.emit('noted', `A piece of speech was not written down: ${reasonOf(why)}`);
+      pieces.release(); // half a sentence may mean the opposite, so it is asked for once more
+      this.forget();
+      return void this.emit('error', Object.assign(new Error('I didn’t catch that. Please say it again.'), { code: 'late' }));
+    }
+    this.only = false;
     if (!pieces.worked && why.code !== 'slow') this.refused = true; // this account can't have it
     this.restUntil = Date.now() + REST_MS;
-    console.error('Thrifty listening:', why.message);
+    this.emit('noted', `Thrifty listening does not work: ${why.code === 'slow' ? why.message : reasonOf(why)}`);
     this.later.push(...pieces.release());
     if (now?.thrifty) now.thrifty = false;
     this.catchUp(true);
     if (this.refused) pieces.stop();
     return super.start().catch((e) => this.emit('error', e));
+  }
+
+  /**
+   * The live words are refused, for good and not by chance. What was being said goes the thrifty way, and all that
+   * follows: a "stop" then counts at the next short pause and not in the middle of a word, but it counts.
+   */
+  refusal(error) {
+    const { pieces, now } = this, bounced = Date.now() - this.onlySince < REST_MS;
+    if (this.refused || bounced || !(this.unsure || ['model_not_found', 'permission'].includes(error.code))) return super.refusal(error);
+    this.only = true;
+    this.onlySince = Date.now();
+    this.emit('noted', `Live listening does not work, so the thrifty way does it all: ${reasonOf(error)}`);
+    const { takes, ws } = this;
+    this.takes = [];
+    this.ws = null;
+    this.reset();
+    ws?.close();
+    for (const t of takes) {
+      clearTimeout(t.timer);
+      pieces.mark = t.mark;
+      t.sound.forEach((audio) => pieces.audio(Buffer.from(audio, 'base64')));
+      if (t.ended) pieces.commit(t.voiced);
+    }
+    if (now) (now.thrifty = true), (pieces.mark = now.mark);
+    pieces.start().catch((e) => this.emit('error', e));
   }
 
   /** @param all when nothing has been said the live way that this could get into */

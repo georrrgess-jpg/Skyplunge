@@ -96,6 +96,7 @@ test('a key is only good when something can be paid with it', async (t) => {
   await new Promise((r) => server.once('listening', r));
   server.on('connection', (ws, req) => ws.on('message', (d) => {
     const m = JSON.parse(d), who = req.headers.authorization, say = (e) => ws.send(JSON.stringify({ stream_id: m.stream_id, ...e }));
+    if (m.type === 'session.update') return say({ type: 'session.updated' }); // whether he may listen with it, see refused.test.js
     asked.push(m);
     if (/empty/.test(who)) say({ type: 'error', status: 429, error: { code: 'insufficient_quota', message: 'x' } });
     else if (/odd/.test(who)) say({ type: 'error', status: 400, error: { code: 'model_not_found', message: 'x' } });

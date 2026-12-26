@@ -316,7 +316,7 @@ function toOverlay(p) {
   return { x: d.x - b.x, y: d.y - b.y };
 }
 
-const TROUBLE = new Set(['network', 'auth', 'quota', 'rate', 'busy', 'model_not_found']);
+const TROUBLE = new Set(['network', 'auth', 'quota', 'rate', 'busy', 'model_not_found', 'permission', 'region']);
 
 function wire() {
   const aloud = (text, how) => talk.live?.says(text, how) || speaker.say(text, how); // see parts/talk.js

@@ -15,6 +15,7 @@ async function start({ onResponse } = {}) {
     said: [], stallAfter: Infinity, cancelled: [], sessions: [], problems: [],
     voiceDelay: 60, voiceBroken: false, transcriptOf: (t) => t,
     phone: { replies: [], heard: [], calls: [] }, // the live voice, see fake-phone.js
+    ears: null, // (transcription) => the error with which OpenAI turns these settings down, or null
     heard: [], // what the next spoken turns will be transcribed as
     pieces: { delay: 300, refuse: false, hears: null, sound: [], committed: 0 }, // the thrifty way of that, see listen.js: hears(seconds) gives the words of a piece
     close: () => new Promise((r) => {
@@ -69,15 +70,19 @@ async function start({ onResponse } = {}) {
   }
 
   function listen(ws, send) {
-    let turns = 0, bytes = 0, turn = null, thrifty = false;
+    let turns = 0, bytes = 0, turn = null, thrifty = false, deaf = false;
     const delta = (id, text) => send({ type: 'conversation.item.input_audio_transcription.delta', item_id: id, delta: text });
     ws.on('message', async (d) => {
       const m = JSON.parse(d);
       if (m.type === 'session.update') {
-        thrifty = m.session.audio.input.transcription.model === 'gpt-transcribe';
+        const { transcription } = m.session.audio.input, no = fake.ears?.(transcription);
+        thrifty = transcription.model === 'gpt-transcribe';
+        if (no) return void ((deaf = true), send({ type: 'error', error: { type: 'invalid_request_error', ...no } }));
         if (thrifty && fake.pieces.refuse) send({ type: 'error', error: { code: 'model_not_found', message: 'No such model for you.' } });
+        else send({ type: 'session.updated', session: m.session });
         return;
       }
+      if (deaf) return; // without settings nothing is written down
       if (thrifty) return piece(m);
       if (m.type === 'input_audio_buffer.append') {
         if (!bytes) turn = begin();

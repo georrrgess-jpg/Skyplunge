@@ -8,7 +8,7 @@ const { asked, causes, fine, list } = require('../trouble');
 const { around } = require('../talk/around');
 const { news } = require('../safe-file');
 const windowsSound = require('../system');
-const { CREDIT } = require('../openai');
+const { CREDIT, reasonOf } = require('../openai');
 
 const AGAIN_MS = 10 * 60e3; // the same trouble is told again after that, if it had gone meanwhile
 const SETTLE_MS = 1500; // after he wakes, until he looks whether all is well
@@ -22,12 +22,13 @@ const LATER = ['silent', 'stalled', 'dead']; // found out after it was open
 const ONCE = new Set(['none', 'lame']); // whoever has no microphone knows it, and a part that did not start stays away until the next start
 const PARTS = { tasks: 'my reminders and tasks', connections: 'your mail and calendar', memory: 'my memory', wake: '“Hey Bob”', undo: 'undoing', widgets: 'my widgets', skills: 'your skills', library: 'my file search', web: 'my own browser', crew: 'jobs side by side', canvas: 'my board', music: 'music', rules: 'your automatic rules', study: 'the study coach', tutorials: 'tutorials', rewind: 'Rewind' };
 const PAGES = { settings: 'settings', voice: 'settings', keys: 'settings' };
-const WINDOWS = { micprivacy: 'ms-settings:privacy-microphone', sound: 'ms-settings:sound', network: 'ms-settings:network-status', storage: 'ms-settings:storagesense', credit: CREDIT };
+const WINDOWS = { micprivacy: 'ms-settings:privacy-microphone', sound: 'ms-settings:sound', network: 'ms-settings:network-status', storage: 'ms-settings:storagesense', credit: CREDIT, openaikeys: 'https://platform.openai.com/api-keys' };
+const KNOWN = new Set(['auth', 'quota', 'network', 'rate', 'busy', 'model_not_found', 'permission', 'region']); // these have words of their own in ../trouble.js
 
 module.exports = (ctx) => {
   const { app, agent, talk, settings, speaker, uia, input, home, shell, windows, send, listen, isWin } = ctx;
   const pc = ctx.pc || windowsSound, online = ctx.online || (() => net?.isOnline?.() ?? true), ms = ctx.troubleMs ?? 1;
-  const state = { mic: '', name: '', chosen: true, error: '', wordless: false, disk: 0 }; // what the pages and lines have told
+  const state = { mic: '', name: '', chosen: true, error: '', refusal: '', unheard: '', wordless: false, disk: 0 }; // what the pages and lines have told
   const waiting = []; // to be told once he is up and nothing else goes on: { id, text, act }
   const told = new Map(); // id -> when
   const open = new Set(), mended = new Set(); // of those that he has told of: what is still so, and what was over since
@@ -43,7 +44,7 @@ module.exports = (ctx) => {
   function known() {
     const key = settings.key?.() ?? 'k', { lanes = {} } = agent.habits || {}, words = [...(lanes.talk?.standard || []), ...(lanes.job?.standard || [])].slice(-6).sort((a, b) => a - b);
     return {
-      key: !!key, keyLost: !key && !!settings.lost, error: state.error, online: online(),
+      key: !!key, keyLost: !key && !!settings.lost, error: state.error, refusal: state.refusal, unheard: state.unheard, online: online(),
       active: talk.active, muted: !!talk.muted, dozing: !!talk.dozing, voice: !talk.active || spoken() || !!talk.muted,
       mic: state.mic, micName: state.name, micOther: !state.chosen,
       voiceMode: settings.get('voice') || 'natural', voiceBroken: state.wordless,
@@ -139,10 +140,26 @@ module.exports = (ctx) => {
     const [what] = causes('sound', { ...known(), sound: null }).filter((c) => c.id === 'novoice');
     if (what) soon({ ...what, act: what.act });
   });
-  talk.on('caption', (c) => c.kind === 'error' && c.code && (state.error = c.code));
-  talk.on('paid', ({ kind }) => ['think', 'speak'].includes(kind) && (state.error = '')); // it has answered
+  // Whatever they are told, bob.log gets the true reason. The same one over and over is one line.
+  let logged = { line: '', at: 0 };
+  const log = (line) => {
+    if (line === logged.line && Date.now() - logged.at < 60e3) return;
+    logged = { line, at: Date.now() };
+    ctx.note?.(line);
+  };
+  talk.on('failed', ({ error: e, where }) => {
+    log(`${where === 'listening' ? 'Listening' : 'A request'} broke off. ${reasonOf(e)}`);
+    const code = String(e?.code || ''), said = !KNOWN.has(code) && e?.said ? e.said : '';
+    if (where !== 'listening') return void Object.assign(state, { error: KNOWN.has(code) ? code : '', refusal: said });
+    if (said || ['permission', 'model_not_found'].includes(code)) state.unheard = code === 'permission' ? code : said || e.said || code;
+    else if (KNOWN.has(code)) state.error = code;
+  });
+  talk.stt?.on?.('noted', log);
+  talk.stt?.on?.('heard', () => (state.unheard = ''));
+  talk.on('caption', (c) => c.kind === 'error' && KNOWN.has(c.code) && !state.unheard && (state.error = c.code));
+  talk.on('paid', ({ kind }) => ['think', 'speak'].includes(kind) && (state.error = state.refusal = '')); // it has answered
   talk.stt?.on?.('back', () => state.error === 'network' && (state.error = ''));
-  ctx.onSettings(() => (state.error = ''));
+  ctx.onSettings(() => (state.error = state.refusal = state.unheard = ''));
 
   const own = app.getPath('userData');
   const broken = ({ file, from }) => {
@@ -239,9 +256,9 @@ module.exports = (ctx) => {
   async function report() {
     const one = async (about, ids) => causes(about, await facts(about)).find((c) => ids.includes(c.id)) || null;
     return {
-      hear: await one('hear', ['blocked', 'none', 'held', 'stalled', 'dead', 'micmuted', 'silent', 'low', 'other']),
+      hear: await one('hear', ['unheard', 'blocked', 'none', 'held', 'stalled', 'dead', 'micmuted', 'silent', 'low', 'other']),
       sound: await one('sound', ['nospeaker', 'pcmuted', 'pcquiet', 'novoice']),
-      key: await one('work', ['key', 'auth', 'quota', 'network', 'model_not_found']),
+      key: await one('work', ['key', 'auth', 'quota', 'network', 'model_not_found', 'permission', 'region', 'refused']),
       keys: await one('work', ['keys']),
     };
   }

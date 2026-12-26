@@ -18,6 +18,7 @@ const PRICES = {
   'gpt-6.1-terra': { in: 1, cached: 0.05, write: 1.25, keep: 2.5, out: 5 },
   'gpt-6-luna': { in: 0.1, cached: 0.01, write: 0.125, keep: 0.25, out: 0.5 },
 };
+const EARS_URL = 'wss://api.openai.com/v1/realtime?intent=transcription';
 const FAST = 2; // times the standard price
 const SEARCH_USD = 0.01; // for each web search
 const LISTEN_PER_MINUTE = 0.017; // with words that come while they speak; see listen.js for the other way
@@ -26,6 +27,7 @@ const SETTLE_MS = 110;
 const TAIL_MS = 200, TAIL_SILENT_MS = 300; // words trail the voice, so a pause only means something this long after it ended (the second when none have trailed in)
 const QUIET_MS = 30e3, PROD_MS = 5000; // a reply that stops for so long is given up, and the line is asked meanwhile
 const LATE_MS = 8000; // speech older than this must not turn into a surprise command
+const OTHERWISE = new Set(['auth', 'quota', 'rate', 'busy', 'network', 'permission', 'region', 'model_not_found']); // refused for a reason that no setting changes
 const GIVE_UP_MS = 10e3; // words that take longer than this to be written down don't come any more
 const TAIL_KNOWN_MS = 30; // the same when the words fill the time they talked, see ear.js
 
@@ -56,12 +58,33 @@ function restFor(message) {
   return m && (m[1] || m[2]) ? Math.ceil(Number(m[1] || 0) * 60e3 + Number(m[2] || 0) * (m[3] === 'ms' ? 1 : 1000)) : undefined;
 }
 
+/** What OpenAI wrote, fit for the log and the screen: no key, no account numbers, and nothing long that was sent to it. */
+const plainly = (s) => String(s || '')
+  .replace(/\bsk[-_][\w*.…-]*[\w*]/gi, '…')
+  .replace(/\b(?:org|proj|user|sess|req)[-_](?=\w*\d)\w+/gi, '…') // a number of theirs, and not a word such as user-provided
+  .replace(/(?<!\w)(['"`“])[^'"`“”]{40,}(['"`”])/g, '$1…$2')
+  .replace(/\s+/g, ' ').trim().slice(0, 300);
+
+/** For bob.log: what it was, in one line, with what OpenAI itself said about it. */
+function reasonOf(e) {
+  if (e?.name !== 'ApiError') return String(e?.stack || e);
+  return `${[e.was || e.code, e.status, e.param].filter(Boolean).join(', ')}: ${e.said || e.message}`;
+}
+
+/** An error of theirs as one of his. `said` is what OpenAI wrote and `was` its own name for it, for when his words do not tell enough. */
 function friendly(status, code, message, param) {
+  return Object.assign(sorted(status, code, message, param), { said: plainly(message), was: code || '' });
+}
+
+function sorted(status, code, message, param) {
+  // A key with limited permissions is turned away like a wrong one, so what it lacks counts first.
+  if (/^(?:missing_scopes?|insufficient_permissions?|permission_denied)$/.test(code) || /missing scopes?\b|insufficient permissions/i.test(message)) return new ApiError('Your OpenAI key is not allowed to do that. Give it “All” permissions, or make a new key that has them.', 'permission', { status, param });
+  if (/^unsupported_country/.test(code)) return new ApiError('OpenAI does not answer from the country that you seem to be in. A VPN can be the reason.', 'region', { status, param });
   if (status === 401 || code === 'invalid_api_key') return new ApiError('OpenAI rejected the API key. Check it in Settings.', 'auth');
   if (code === 'insufficient_quota' || code === 'billing_hard_limit_reached') return new ApiError('Your OpenAI account is out of credit.', 'quota');
   if (status === 429 || code === 'rate_limit_exceeded') return new ApiError('OpenAI is rate limiting this key. Try again in a moment.', 'rate', { after: restFor(message) });
   if (status >= 500 || /^(?:server_error|overloaded\w*|internal\w*error)$/.test(code)) return new ApiError('OpenAI has trouble of its own right now. Try again in a minute.', 'busy', { status: status || 500 });
-  if (code === 'model_not_found') return new ApiError('Your OpenAI account can’t use a model that I need. It may need some credit first, at platform.openai.com.', code, { status, param });
+  if (code === 'model_not_found' || /does not have access to (?:the )?model\b/i.test(message)) return new ApiError('Your OpenAI account can’t use a model that I need. It may need some credit first, at platform.openai.com.', 'model_not_found', { status, param });
   return new ApiError(message || 'OpenAI returned an error.', code || String(status || 'error'), { status, param });
 }
 
@@ -133,10 +156,36 @@ function connect(url, key) {
     });
     const onError = (e) => {
       const status = Number(/Unexpected server response: (\d+)/.exec(e.message)?.[1]);
-      reject(status ? friendly(status, '', `OpenAI refused the connection (${status}).`) : new ApiError("Can't reach OpenAI. Check your internet connection.", 'network'));
+      reject(status ? shut(status) : new ApiError("Can't reach OpenAI. Check your internet connection.", 'network'));
     };
     ws.once('error', onError);
+    // Why he is not let in stands in the answer, which is only there for those who read it.
+    ws.once('unexpected-response', (req, res) => {
+      let all = '', over = false;
+      const done = () => {
+        if (over) return;
+        over = true;
+        clearTimeout(timer);
+        reject(shut(res.statusCode, all));
+        ws.off('error', onError);
+        ws.on('error', () => {});
+        req.destroy();
+      };
+      const timer = setTimeout(done, 2000);
+      res.on('data', (d) => (all += d).length > 20e3 && done());
+      for (const e of ['end', 'error', 'close']) res.on(e, done);
+    });
   });
+}
+
+/** He was not let in. @param body what came with it: OpenAI's reason, or a page of something in between that is not OpenAI */
+function shut(status, body = '') {
+  let e = null;
+  try {
+    e = JSON.parse(body).error;
+  } catch {}
+  if (e?.message) return friendly(status, e.code, e.message, e.param);
+  return Object.assign(friendly(status, '', `OpenAI refused the connection (${status}).`), { said: '' });
 }
 
 class ResponsesSocket {
@@ -300,6 +349,8 @@ class Transcriber extends EventEmitter {
     this.wanted = false;
     this.context = '';
     this.keywords = [];
+    this.without = new Set(); // settings that OpenAI does not take, see cure()
+    this.unsure = false; // the settings were sent, and nobody has said yet that they are fine
     this.patience = null; // (text) => ms without new words before acting on it, or null to wait for the official version
     this.whole = null; // (text, voiced) => whether that is all that was said, as far as the voice can tell
   }
@@ -332,6 +383,9 @@ class Transcriber extends EventEmitter {
     const transcription = this.model();
     if (this.context) transcription.prompt = this.context;
     if (this.keywords.length) transcription.keywords = this.keywords;
+    for (const name of this.without) delete transcription[name];
+    this.extras = Object.keys(transcription).filter((name) => name !== 'model');
+    this.unsure = true;
     this.ws.send(JSON.stringify({ type: 'session.update', session: { type: 'transcription', audio: { input: { format: { type: 'audio/pcm', rate: 24000 }, transcription, turn_detection: null } } } }));
   }
 
@@ -340,7 +394,7 @@ class Transcriber extends EventEmitter {
     if (this.ws?.readyState === WebSocket.OPEN) return void this.ws.prod?.(3000);
     if (this.opening) return this.opening;
     clearTimeout(this.retry);
-    this.opening = connect('wss://api.openai.com/v1/realtime?intent=transcription', this.getKey())
+    this.opening = connect(EARS_URL, this.getKey())
       .then((ws) => {
         if (!this.wanted) return ws.close();
         this.ws = ws;
@@ -410,8 +464,32 @@ class Transcriber extends EventEmitter {
     }, delay);
   }
 
+  /**
+   * Bob can hear without the names, the hint and the pace that he sends along. Where OpenAI turns one of them down, he
+   * goes on without it instead of not hearing at all. What was being said is told again over the new line.
+   * @returns whether that is taken care of, so that nobody needs to know
+   */
+  cure(e, error) {
+    if (!this.ws) return false;
+    if (e.error?.code === 'session_expired') return this.ws.terminate(), true; // every line has an end, and the next one is there at once
+    if (OTHERWISE.has(error.code) || !(this.unsure || /^session\b/.test(e.error?.param || ''))) return false;
+    const about = `${e.error?.param || ''} ${e.error?.message || ''}`, named = this.extras.filter((name) => new RegExp(`\\b${name}\\b`).test(about));
+    const drop = named.length ? named : this.extras;
+    if (!drop.length) return false;
+    drop.forEach((name) => this.without.add(name));
+    this.emit('noted', `Listening goes on without ${drop.join(', ')}: ${reasonOf(error)}`);
+    this.ws.terminate();
+    return true;
+  }
+
+  /** OpenAI does not write it down, and there is nothing to leave out. */
+  refusal(error) {
+    this.emit('error', error);
+  }
+
   onEvent(e) {
-    if (e.type === 'conversation.item.input_audio_transcription.delta') {
+    if (/^(?:transcription_)?session\.updated$/.test(e.type)) this.unsure = false;
+    else if (e.type === 'conversation.item.input_audio_transcription.delta') {
       const u = this.turn(e.item_id);
       u.text += e.delta;
       if (u.ended) u.trailed = true;
@@ -429,7 +507,8 @@ class Transcriber extends EventEmitter {
       this.drop(u);
       if (!u.settled) this.final('', u);
     } else if (e.type === 'error' && e.error?.code !== 'input_audio_buffer_commit_empty') {
-      this.emit('error', friendly(0, e.error?.code, e.error?.message));
+      const error = friendly(0, e.error?.code, e.error?.message, e.error?.param);
+      if (!this.cure(e, error)) this.refusal(error);
     }
   }
 
@@ -535,6 +614,7 @@ class Transcriber extends EventEmitter {
     for (const x of this.takes) clearTimeout(x.timer);
     this.takes = [];
     this.down = null;
+    this.without.clear(); // the next names may be fine
     this.reset();
     this.ws?.close();
     this.ws = null;
@@ -550,21 +630,58 @@ const KEY_TROUBLE = {
   auth: 'OpenAI does not know this key. Copy it again from start to end, or make a new one.',
   quota: 'The key is right, but the OpenAI account has no credit. Add some, then check again.',
   network: 'I can’t reach OpenAI. Check your internet connection, then try again.',
+  permission: 'This key is not allowed to do what I need. Make a new one with “All” permissions.',
 };
+const EARS_MS = 3000; // for the look at whether he may listen with it
+
+/** Would OpenAI write down what is said, with this key? One way of listening is enough, see listen.js. @returns why not, or null, also when it does not say */
+async function deafWith(key, patience) {
+  let ws, timer;
+  const late = new Promise((resolve) => (timer = setTimeout(resolve, patience, null)));
+  const may = (model) => new Promise((resolve) => {
+    ws.removeAllListeners('message');
+    ws.on('close', () => resolve(null));
+    ws.on('message', (d) => {
+      const e = JSON.parse(d);
+      if (e.type === 'error') resolve(friendly(0, e.error?.code, e.error?.message, e.error?.param));
+      else if (/session\.updated$/.test(e.type)) resolve(null);
+    });
+    ws.send(JSON.stringify({ type: 'session.update', session: { type: 'transcription', audio: { input: { format: { type: 'audio/pcm', rate: 24000 }, transcription: { model }, turn_detection: null } } } }));
+  });
+  const look = (async () => {
+    try {
+      ws = await connect(EARS_URL, key);
+      return (await may('gpt-transcribe')) && (await may('gpt-live-transcribe'));
+    } catch (e) {
+      return e.code === 'network' ? null : e;
+    }
+  })();
+  try {
+    return await Promise.race([look, late]);
+  } finally {
+    clearTimeout(timer);
+    look.finally(() => ws?.close());
+  }
+}
 /**
  * Is it a key one can work with? The line opens for an account without credit too, and only a request shows it,
- * so one of a few words is made with the small model, for less than a hundredth of a cent.
+ * so one of a few words is made with the small model, for less than a hundredth of a cent. Whether he may listen
+ * with it is looked at as well, without any sound, which costs nothing.
+ * @returns { ok, code, message }, and when the key is fine but something else is not, `but` says what
  */
 async function checkKey(key, { patience = 8000 } = {}) {
-  const line = new ResponsesSocket(() => key);
-  let timer;
+  const line = new ResponsesSocket(() => key), deaf = deafWith(key, Math.min(patience, EARS_MS));
+  let timer, odd = null;
   try {
     await line.ready();
     const late = new Promise((resolve) => (timer = setTimeout(resolve, patience)));
     const ask = line.create({ model: 'gpt-6-luna', store: false, max_output_tokens: 16, input: [{ role: 'user', content: 'Say ok.' }] });
-    // Any other trouble with this little request says nothing about the key.
-    await Promise.race([late, ask.catch((e) => { if (['auth', 'quota'].includes(e.code)) throw e; })]);
-    return { ok: true };
+    // Any other trouble with this little request says nothing about the key. He tells of it, as it may stop him later.
+    await Promise.race([late, ask.catch((e) => { if (['auth', 'quota', 'permission', 'region'].includes(e.code)) throw e; odd = e; })]);
+    const why = await deaf, quote = (e) => (e.said ? ` It says: “${e.said}”` : '');
+    const but = why ? `OpenAI does not let me listen with it, so you can only type to me.${why.code === 'permission' ? ' Make a new key with “All” permissions.' : quote(why)}`
+      : odd && !['network', 'rate', 'busy', 'model_not_found', 'incomplete'].includes(odd.code) && odd.said ? `OpenAI refused a small question.${quote(odd)}` : '';
+    return { ok: true, ...(but && { but }) };
   } catch (e) {
     return { ok: false, code: e.code, message: KEY_TROUBLE[e.code] || e.message };
   } finally {
@@ -573,4 +690,4 @@ async function checkKey(key, { patience = 8000 } = {}) {
   }
 }
 
-module.exports = { connect, friendly, wordOf, ResponsesSocket, Transcriber, ApiError, responseCost, checkKey, GIVE_UP_MS, LATE_MS, CREDIT, PRICES, FAST, SEARCH_USD, LISTEN_PER_MINUTE };
+module.exports = { connect, friendly, reasonOf, wordOf, ResponsesSocket, Transcriber, ApiError, responseCost, checkKey, GIVE_UP_MS, LATE_MS, CREDIT, PRICES, FAST, SEARCH_USD, LISTEN_PER_MINUTE };

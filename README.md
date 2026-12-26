@@ -322,6 +322,12 @@ The start page shows what the week's money went on: thinking, hearing you, talki
 
 Once a day has cost $5 he goes easy: until midnight he works at the Saver pace, listens the thrifty way and opens no natural conversation. He says so once, and one press gives you full strength for that day. The sum is under Settings, Pace and cost; 0 switches it off. Bob pauses and asks when a session reaches your limit ($1 by default).
 
+### When OpenAI refuses
+
+Bob tells you what is wrong and what helps: the key, its permissions, credit, the connection, or OpenAI itself. A reason that he doesn't know he quotes. Ask “why can't you hear me?” or “what's wrong with you?” to hear it again. **Settings → OpenAI key → Check key** looks whether the saved key works, also for listening. The full reason stands in `bob.log`, in Bob's folder under `%APPDATA%`; keys and account numbers are left out of it.
+
+If OpenAI turns down one of its two ways of writing down speech, or a setting that only makes it better, Bob goes on without it.
+
 ## Privacy and safety
 
 - Screenshots go to OpenAI while Bob works on a request, along with the text of a page, document or sheet when he reads it, and the names of your open windows and browser tabs. Speech goes to OpenAI while he is awake, unmuted and not dozing, including nearby conversation. When somebody speaks, up to 80 names of programs, open windows and tabs go along, so that he hears them right. InPrivate and Private Browsing windows are left out, but Chrome doesn't mark its incognito windows, so Bob can't tell those apart. Mute or rest him when that matters.

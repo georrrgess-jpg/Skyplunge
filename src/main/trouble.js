@@ -45,8 +45,12 @@ const CORE = [
   ['network', (f) => f.error === 'network' && ['I can’t reach OpenAI, although this PC seems to be online. A VPN, a firewall or a sign-in page of the Wi-Fi may be in the way.', act('Open network settings', 'network')]],
   ['busy', (f) => ['rate', 'busy'].includes(f.error) && [f.error === 'rate' ? 'OpenAI is limiting how much your key may ask per minute. It passes by itself in a moment.' : 'OpenAI has trouble of its own right now. It mostly passes within minutes.', null]],
   ['model_not_found', (f) => f.error === 'model_not_found' && ['Your OpenAI account can’t use a model that I need. Some credit on it usually opens the way.', act('Add credit', 'credit')]],
+  ['permission', (f) => f.error === 'permission' && ['Your OpenAI key is not allowed to do what I need. Make a new one there with “All” permissions, then enter it in Settings.', act('Open my OpenAI keys', 'openaikeys')]],
+  ['region', (f) => f.error === 'region' && ['OpenAI does not answer from the country that you seem to be in. If a VPN is on, switch it off.', null]],
+  ['refused', (f) => f.refusal && [`OpenAI refused my last request. It says: “${f.refusal}”`, act('Check the key', 'settings')]],
 ];
 const EARS = [
+  ['unheard', (f) => f.unheard && [`OpenAI does not write down what you say, so I can’t hear you. Until then, type to me.${f.unheard === 'permission' ? ' Your key is not allowed to do that: make a new one with “All” permissions.' : ` It says: “${f.unheard}”`}`, f.unheard === 'permission' ? act('Open my OpenAI keys', 'openaikeys') : act('Check the key', 'settings')]],
   ['blocked', (f) => f.mic === 'blocked' && ['Windows is blocking the microphone. Switch on “Let desktop apps access your microphone”.', act('Open that setting', 'micprivacy')]],
   ['none', (f) => f.mic === 'none' && ['I find no microphone on this PC. Plug one in and I hear you at once. Until then, type to me.', SOUND]],
   ['held', (f) => f.mic === 'held' && ['The microphone doesn’t start. Another program may be holding it, such as a call. I keep trying.', SOUND]],

@@ -91,7 +91,7 @@ function usual() {
 
 /** After credit was added the saved key is looked at once more, with nothing to type. */
 function keyLabel() {
-  $('saveKey').textContent = !current.hasKey ? 'Save key' : $('addCredit').hidden || $('key').value ? 'Replace key' : 'Check again';
+  $('saveKey').textContent = !current.hasKey ? 'Save key' : $('key').value ? 'Replace key' : $('addCredit').hidden ? 'Check key' : 'Check again';
 }
 $('key').oninput = keyLabel;
 const pretty = (s = '') => s.replace('Control', 'Ctrl').split('+').join(' + ');
@@ -162,20 +162,20 @@ $('micId').onchange = (e) => save({ micId: e.target.value });
 $('keyForm').onsubmit = async (e) => {
   e.preventDefault();
   const note = $('keyNote');
-  const again = !$('addCredit').hidden && current.hasKey; // they have been away to add credit
-  if (!$('key').value.trim() && !again) return $('key').focus();
+  if (!$('key').value.trim() && !current.hasKey) return $('key').focus();
   $('saveKey').disabled = true;
   $('saveKey').textContent = 'Checking…';
   bob.setState('thinking');
   const r = await call('key', $('key').value);
   $('addCredit').hidden = r.code !== 'quota';
   $('saveKey').disabled = false;
-  note.className = `note ${r.ok ? 'good' : 'bad'}`;
-  $('keySaid').textContent = r.ok ? 'Key works and is saved.' : r.message;
+  note.className = `note ${r.ok && !r.but ? 'good' : 'bad'}`;
+  $('keySaid').textContent = !r.ok ? r.message : r.but ? `The key is right and saved. ${r.but}` : 'Key works and is saved.';
   if (r.ok) {
     $('key').value = '';
     show(await call('get'));
-    cheer();
+    if (!r.but) cheer();
+    else bob.setState('ready');
   } else {
     if (r.saved) $('key').value = '';
     show(await call('get'));

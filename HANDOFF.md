@@ -25,7 +25,7 @@ If "backups stay local" and "push so that others can see it" pull in different d
 | | |
 | --- | --- |
 | Published version | 4.2.0, from commit `ea99424` (Windows run 51909349403, 44 of 44 green) |
-| Version in the code | 4.2.0 |
+| Version in the code | 4.2.1, not published: that needs the owner's yes |
 | Shared branch | `claude/dazzling-ritchie-sf1bvx` (also the default branch) |
 | Download | <https://github.com/georrrgess-jpg/skyplunge/releases/latest/download/Bob-Setup.exe> |
 
@@ -59,6 +59,19 @@ The newest first. Keep about ten; older ones are in the Git history. Copy this:
 - Watch out for:
 - Next step:
 ```
+
+### 2026-12-26, 4.2.1: why OpenAI refuses
+
+- Branch and last commit: `claude/dazzling-ritchie-sf1bvx`, see `git log`; built on the published 4.2.0.
+- Why: errors that Bob did not know were shown as "Something went wrong between me and OpenAI" and written nowhere, so nobody could find out the cause.
+- Done:
+  - Every error now goes to `bob.log` with OpenAI's own reason (`reasonOf` in `openai.js`), without keys and account numbers. On the screen a reason that he does not know is quoted; permissions of the key and an unsupported country have words of their own; his own faults are no longer put on OpenAI.
+  - Listening: a setting that OpenAI turns down is left out (`cure`), an expired line is opened again in silence, and where only the live words are refused the thrifty way does everything (`refusal` in `listen.js`).
+  - The look at the key also tries whether he may listen with it, and works for the saved key ("Check key").
+- Tested: `test/refused.test.js` and the whole logic suite here. For the Windows run see the Actions page for the last commit without `[skip ci]`.
+- Not checked: what the real OpenAI answers. The cause of the trouble that was reported is not known yet; this version is made to show it.
+- Watch out for: `claude/release-4.8.0-3e27` was built on 4.2.0 and does not have this. Merge the shared branch into it before 4.8.0 is published, or the repair is lost again. Both touch `openai.js`, `listen.js`, `session.js` and `main.js`, in different places. Its Windows run 52022113489 failed in several jobs.
+- Next step: publish 4.2.1 after the owner's yes, then look at the reason that Bob shows.
 
 ### 2026-12-26, 4.2: keeps to the task, clicks right, moves his things, draws in Paint
 

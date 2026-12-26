@@ -106,7 +106,7 @@ class Session extends EventEmitter {
       this.resetSpeech();
       this.emit('transcript', { text: '', final: true });
     });
-    this.stt.on('error', (e) => this.fail(e, null));
+    this.stt.on('error', (e) => this.fail(e, null, null, 'listening'));
     this.stt.on('back', () => {
       if (!this.active || this.state !== 'error' || this.agent.running) return;
       this.emit('caption', { kind: 'clear' }); // it is no longer true
@@ -1649,8 +1649,9 @@ class Session extends EventEmitter {
     else if (step.kind === 'date') step.note = step.answer = `It’s ${new Date().toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })}.`;
   }
 
-  /** @param by the task that it happened to, if any */
-  fail(e, by = this.by, asked = null) {
+  /** @param by the task that it happened to, if any  @param where 'listening' when it was his ears */
+  fail(e, by = this.by, asked = null, where = '') {
+    if (!e?.spoken) this.emit('failed', { error: e, where }); // the true reason goes to the log, see parts/trouble.js
     if (!this.active) return;
     // Several things of theirs may be under way, so he says which one it was.
     const { current } = this.jobs, job = e.spoken || by ? null : this.agent.running && current ? { title: current.title, begun: !!this.agent.underWay } : asked;
