@@ -11,6 +11,7 @@ const path = require('path');
 const { clean } = require('./local');
 const { pageTitle, appOf } = require('./guides');
 const { read, write } = require('./safe-file');
+const { vary } = require('./routes/vary');
 
 const MOST = 40;
 const LONGEST = 14; // lines
@@ -184,7 +185,8 @@ function likeness(a, b) {
 /** The words of the request, and neighbours in one, as "best buy" is bestbuy.com. */
 function saidIn(text) {
   const all = wordsOf(text);
-  return new Set(all.flatMap((w, i) => [w, all.slice(i, i + 2).join(''), all.slice(i, i + 3).join('')]));
+  // "The March statement" is under "Statements".
+  return new Set(all.flatMap((w, i) => [w, ...(w.length > 3 && /\p{L}$/u.test(w) ? [w.endsWith('s') ? w.slice(0, -1) : `${w}s`] : []), all.slice(i, i + 2).join(''), all.slice(i, i + 3).join('')]));
 }
 
 const LITTLE = new Set([...FILLER, 'your', 'our']);
@@ -370,16 +372,29 @@ class Routines {
 
   /**
    * A route that can be gone without the model: the same request, proven, with nothing risky in it.
-   * @param place where one is now, see placeOf  @param title of the window in front
+   * @param place where one is now, see placeOf  @param title of the window in front  @param last the request before this one, if it went well
    */
-  ready(text, { place = '', title = '' } = {}) {
+  ready(text, { place = '', title = '', last = '' } = {}) {
     const r = this.list.find((x) => x.key === keyOf(text));
+    if (!r) return this.other(text, { place, title, last });
     if (!r?.sure || r.wins < (r.going ? 1 : PROOFS) || pointsBack(text) || !saysWhat(text)) return null; // two requests can share a key and still not say the same
     if (!GOES.test(r.lines[0]) && (!r.place || r.place !== place)) return null; // it began somewhere else, or nobody knows where
     if (r.end && title.toLowerCase().includes(r.end.toLowerCase())) return null; // it looks done already, so its end would prove nothing
     r.at = Date.now(); // used, so it stays among those kept
     this.recent = { key: r.key, at: r.at };
     return { text, lines: [...r.lines, ...(r.end ? [`expect ${r.end}`] : [])], done: 'All done, same as last time.', how: 'the way that worked before', failed: () => this.doubt(r.key), worked: () => this.save() };
+  }
+
+  /** A proven route for something else of the same kind: another month, name or file. See routes/vary.js. */
+  other(text, { place, title, last }) {
+    const v = vary(this.list, text, last), r = v?.route;
+    if (!v || v.proofs < PROOFS || pointsBack(v.text) || !saysWhat(v.text) || SECRET.test(v.text) || CHANGING.test(clean(v.text).replace(OWN_IT, '')) || QUESTION.test(clean(v.text))) return null;
+    if (!GOES.test(v.lines[0]) && (!r.place || r.place !== place)) return null;
+    if (v.end && title.toLowerCase().includes(v.end.toLowerCase())) return null;
+    r.at = Date.now();
+    this.recent = { key: r.key, at: r.at };
+    // It worked for the others, so only this is taken back: going it for something else without the model.
+    return { text, whole: v.text, lines: [...v.lines, ...(v.end ? [`expect ${v.end}`] : [])], done: 'Done, the same way as last time.', how: `the way that worked for “${r.ask}”`, failed: () => ((r.alone = true), this.save()), worked: () => this.save() };
   }
 
   /** It did not work this time, so it has to prove itself again. */
@@ -400,7 +415,9 @@ class Routines {
   }
 
   /** The nearest known route, as a line for the model, or ''. */
-  hint(text) {
+  hint(text, last = '') {
+    const v = !this.list.some((r) => r.key === keyOf(withoutMessage(text))) && vary(this.list, text, last);
+    if (v) return `This route worked before for “${v.route.ask}”. ${v.text === text ? 'For this it is' : `They mean “${v.text}” now, for which it is`}: ${v.lines.join(' → ')}. If it fits, write it in one call with expect where the screen changes`;
     const key = keyOf(withoutMessage(text));
     let best = null, score = 0.6;
     for (const r of this.list) {

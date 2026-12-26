@@ -25,7 +25,10 @@ const { dismiss, isCloser, shutWindow } = require('./closing');
 const { toEditor } = require('./office/editor');
 const { Trail, Routines, placeOf } = require('./routines');
 const { Lessons } = require('./lessons');
-const { clearTheWay } = require('./way');
+const carry = require('./carry');
+const direct = require('./direct');
+const { readAhead } = require('./read-ahead');
+const { openWindows, tabsThere, nearApps, stillEmpty } = require('./whats-there');
 const { startsElsewhere } = require('./asked');
 const check = require('./check');
 const worded = require('./worded');
@@ -213,6 +216,7 @@ class Batch {
     this.proof = false; // it has seen words that it waited for
     this.committed = false; // the last thing it did may have been turned down, see aftermath.js
     this.home = shot.front || ''; // the window that the keys are meant for, as long as nothing was done that may bring up another
+    this.came = null; // how many things had been done when what was opened had come up
     this.starting = null; // the title in front before a program was opened, until its window is there
     this.at = -1; // the line that is running
     this.block = null; // a repetition whose lines are still coming in
@@ -228,6 +232,7 @@ class Batch {
     this.queued = (this.queued || 0) + 1;
     this.lines.push(line);
     this.arrived?.();
+    this.told?.();
     this.chain = this.chain.then(() => this.run(line)).then(() => --this.queued || this.agent.calm(this));
   }
 
@@ -249,6 +254,8 @@ class Batch {
 
   /** No more lines are coming. A repetition that was left open counts as closed. */
   async end() {
+    this.whole = true;
+    this.told?.();
     await this.chain;
     this.giveUp();
     await this.block?.close(this);
@@ -265,6 +272,11 @@ class Batch {
   /** The line that comes after the running one, once it is there. */
   upcoming() {
     return this.rounds ? this.rounds.next : this.lines.slice(this.at + 1).find((l) => l.trim());
+  }
+
+  /** Resolves once there is another line, or the reply is over. */
+  following() {
+    return this.upcoming() || this.whole ? Promise.resolve() : new Promise((resolve) => (this.told = resolve));
   }
 
   /** Resolves when the next line turns out to wait for the screen itself, so that waiting here would only cost time. */
@@ -785,7 +797,7 @@ class Agent extends EventEmitter {
   /** Before a step that found nothing is given up: something may be in the way, or still be on its way. @returns true when it is worth another try */
   async secondChance(batch, e, cmd) {
     const { signal } = batch;
-    if (await clearTheWay(this, batch)) return true;
+    if (await carry.clear(this, batch)) return true;
     if (await this.coming(batch)) {
       await this.settle({ quiet: 110, max: 1100 }, signal);
       return !signal.aborted;
@@ -979,7 +991,7 @@ class Agent extends EventEmitter {
     if (this.steps && this.planned) this.showPlan();
     this.thrift.begin();
     this.pace.begin();
-    this.offered = null;
+    this.offered = this.tips = null;
     this.input.startWatching();
     let turns = 0;
     try {
@@ -1438,15 +1450,17 @@ class Agent extends EventEmitter {
         const sent = Date.now();
         let first = 0;
         this.screen.watch?.(); // while he thinks nobody does anything
+        const enough = readAhead(this, signal);
         response = await this.socket.create(request, {
           onDelta: (kind, delta) => {
+            if (!first) enough();
             first ||= Date.now();
             if (kind === 'tool') lines.push(delta);
             else if (kind === 'written') lines.end(); // the last line seldom ends in a new line, and the books are closed only a while later
           },
           signal: cutoff.signal,
           onLate: (r) => thrift.charge(request.model, r, choice.tier),
-        });
+        }).finally(enough);
         if (first && effort === 'none') thrift.heard({ asked, tier: choice.tier, ms: first - sent, lane: 'job' });
         break;
       } catch (e) {
@@ -1504,6 +1518,7 @@ class Agent extends EventEmitter {
     lines.end();
     await batch.end();
     if (!signal.aborted) await this.slip?.settled(batch).catch(() => null);
+    await carry.onward(this, batch);
 
     const call = response.output.find((o) => o.type === 'custom_tool_call');
     this.pendingCall = call?.call_id || null;
@@ -1521,8 +1536,10 @@ class Agent extends EventEmitter {
     }
     if (this.steps) this.steps.shown = true;
     const slow = this.pace.after({ lines: batch.lines, acts: batch.acts.length, stage: this.steps?.at || 0, trouble: this.failed || this.stuck > 0 || batch.stopped });
-    const stray = this.ledger.turn({ report: this.lastReport, lines: batch.lines.slice(0, batch.ran), front: this.front(), stage: this.steps?.at || 0, made: this.made.length, facts: this.facts.length, wish: wishOf(this), open: openOf(this), quiet: !!slow || this.failed || this.stuck > 0 || batch.stopped });
-    if ((slow || stray) && !batch.outcome) this.lastReport = `${this.lastReport} ${slow || stray}`;
+    const tip = !batch.outcome && direct.tip({ acts: batch.acts, exe: this.front()?.exe, title: this.input.foregroundTitle(), wish: this.wish, told: (this.tips ||= new Set()) });
+    const stray = this.ledger.turn({ report: this.lastReport, lines: batch.lines.slice(0, batch.ran), front: this.front(), stage: this.steps?.at || 0, made: this.made.length, facts: this.facts.length, wish: wishOf(this), open: openOf(this), quiet: !!slow || !!tip || this.failed || this.stuck > 0 || batch.stopped });
+    if ((slow || tip || stray) && !batch.outcome) this.lastReport = `${this.lastReport} ${tip || slow || stray}`; // one piece of advice at a time
+    if (!batch.stopped && !batch.outcome && !signal.aborted) this.lastReport += await stillEmpty(this, batch.lines, (this.tips ||= new Set()));
     this.emit('turned');
 
     if (!call) {
@@ -1781,18 +1798,20 @@ class Agent extends EventEmitter {
         }
         this.granted = false;
         break;
-      case 'open':
-        if (!toUrl(cmd.target.split(/\s/)[0]) && !isPlace(cmd.target)) batch.starting = { title: input.foregroundTitle(), at: Date.now() };
-        await this.openedAnew(cmd.target, () => this.open(cmd.target, null, signal));
-        batch.opened = true;
-        batch.settled = true; // the wait below is enough
+      case 'open': {
+        const page = /settings/i.test(cmd.target) && (await Promise.race([batch.following(), sleep(150)]), direct.straight(cmd.target, this.wish, batch.upcoming()));
+        if (page) batch.notes.push(`Went straight to \`open ${page}\`, the page for this.`);
+        const target = page || cmd.target;
+        if (!toUrl(target.split(/\s/)[0]) && !isPlace(target)) batch.starting = { title: input.foregroundTitle(), at: Date.now() };
+        await this.openedAnew(target, () => this.open(target, null, signal));
         // Anything after this in the same reply needs the new window, unless it waits for that itself.
-        await Promise.race([this.settle({ quiet: 160, max: 3500, expectChange: true, ready: true }, signal).then(() => this.arrives(batch)), batch.nextWaits()]);
+        await this.comesUp(batch, 3500);
         break;
+      }
       case 'focus': {
         const q = cmd.target.toLowerCase(), list = input.listWindows();
         const w = list.find((x) => x.title.toLowerCase().includes(q)) || findWindow(list, cmd.target);
-        if (!w) throw new Error('no open window has that title');
+        if (!w) throw new Error(`no open window has that title${openWindows(this, list, cmd.target)}`);
         await this.bring(w.id);
         break;
       }
@@ -1841,13 +1860,13 @@ class Agent extends EventEmitter {
       case 'file': {
         const note = await this.openFile(cmd.name);
         batch.notes.push(note);
-        batch.opened = batch.settled = true;
-        await this.settle({ quiet: 160, max: 5000, expectChange: true }, signal);
+        await this.comesUp(batch, 5000);
         break;
       }
       case 'wait':
         // A wait really means "until it has loaded", so end as soon as the picture settles.
-        await this.settle({ quiet: 220, max: cmd.ms, expectChange: true }, signal);
+        // What was opened just before has come up already, and that was waited for.
+        await this.settle({ quiet: 220, max: cmd.ms, ...(batch.came === (batch.moves || 0) ? { idle: Math.min(400, cmd.ms) } : { expectChange: true }) }, signal);
         if (signal.aborted) throw new Aborted();
         break;
       case 'zoom':
@@ -2300,11 +2319,22 @@ class Agent extends EventEmitter {
       return this.openUrl(url);
     }
     app = app || this.apps.find(target);
-    if (!app) throw new Error(`no installed app is called "${target}"; try its website, or the Start menu (key win, then type its name)`);
+    if (!app) throw new Error(`no installed app is called "${target}"${nearApps(this.apps, target)}; try its website, or the Start menu (key win, then type its name)`);
     // Browsers start straight on a page instead of "Who's using Chrome?".
     const by = keyFor(app.name) && (await this.browsers?.launch(this.browsers.meant?.(app.name) ?? app.name).catch(() => null));
     if (by) return this.raise(by, signal);
     await this.apps.launch(app);
+  }
+
+  /** Waits until what was just opened is there, and clears what lies on top of it. */
+  async comesUp(batch, max) {
+    const { signal } = batch, title = batch.title, late = /^\s*(?:expect|until)\s/i;
+    batch.opened = batch.settled = true; // this is enough of a wait
+    await Promise.race([this.settle({ quiet: 160, max, expectChange: true, ready: true }, signal).then(() => this.arrives(batch)), batch.nextWaits()]);
+    const now = this.input.foregroundTitle();
+    if (late.test(batch.upcoming() || '') || now === (batch.starting?.title ?? title) || UNTITLED.test(pageTitle(now))) return;
+    batch.came = batch.moves || 0;
+    await carry.opened(this, batch);
   }
 
   /** A browser that has come to the front still shows the page from before for a moment, and that is not the one to wait for. */
@@ -2365,6 +2395,7 @@ class Agent extends EventEmitter {
     const windows = !exe ? all : site ? all.filter((w) => w.exe === exe) : [...all.filter((w) => w.exe === exe), ...all.filter((w) => w.exe !== exe)];
     if (!windows.length) throw new Error(all.length ? 'it is not open in their browser' : 'no browser is open');
     let problem = null;
+    const seen = [];
     for (const w of windows.slice(0, 5)) {
       if (w.minimized) {
         const title = pageTitle(w.title);
@@ -2374,6 +2405,7 @@ class Agent extends EventEmitter {
       let tab, strip;
       try {
         strip = (await uia.tabs(w.id, input.windowInfo(w.id))) || [];
+        seen.push(...strip.map((t) => t.name));
         tab = pickTab(strip, name, whole, site);
       } catch (e) {
         if (!problem || e.many) problem = e;
@@ -2403,7 +2435,7 @@ class Agent extends EventEmitter {
       }
       throw new Error(`clicked the tab “${short(tab.name)}”, but the window now shows “${short(pageTitle(input.foregroundTitle()))}”; check before typing`);
     }
-    throw problem || new Error(`no tab matches “${name}”`);
+    throw !problem || !problem.many ? Object.assign(problem || new Error(), { message: `${problem?.message || `no tab matches “${name}”`}${tabsThere(seen)}` }) : problem;
   }
 
   /** A check to run before each key of a longer routine: throws once the user has taken over or stopped it. */
