@@ -19,12 +19,16 @@
 //   windows { was, after }              windows that were moved: [{ id, exe, name, state, x, y, w, h }]
 //   own     { what: 'setup' | 'routine', name, gone }       something of the user's that Bob keeps and that was deleted
 //   acts    { title }   page { name }   out { what }            these cannot be taken back
+// Beside its steps a job has `far`: its plan and lists with what is done and open, so that it can be gone on with.
 // `failed` it did not happen after all, `undone` it has been taken back.
 const fs = require('fs');
 const path = require('path');
+const { blot } = require('../memory/secrets');
 
 const MOST = 200; // jobs
 const DAY = 86400e3;
+const SAID = ['text', 'said']; // of a password in a wish only the wish is kept
+const safe = (about) => Object.fromEntries(Object.entries(about).map(([k, v]) => [k, SAID.includes(k) && typeof v === 'string' ? blot(v) : v]));
 const OWN = 0o600;
 
 class Journal {
@@ -64,6 +68,7 @@ class Journal {
         else if (!job) return null;
         else if (e.step) job.steps.push(e.step);
         else if (e.mark && job.steps[e.n]) Object.assign(job.steps[e.n], e.mark);
+        else if (e.far) job.far = e.far;
         else if (e.patch) Object.assign(job, { cut: false }, e.patch);
       }
     } catch (e) {
@@ -99,7 +104,7 @@ class Journal {
   /** @param about { text, by, how: 'job' | 'instant' } */
   begin(about) {
     const at = this.now();
-    const job = { id: `${at.toString(36)}-${Math.random().toString(36).slice(2, 7)}`, at, ...about, steps: [] };
+    const job = { id: `${at.toString(36)}-${Math.random().toString(36).slice(2, 7)}`, at, ...safe(about), steps: [] };
     this.jobs.unshift(job);
     for (const old of this.jobs.slice(MOST)) this.drop(old);
     return job;
@@ -112,13 +117,33 @@ class Journal {
     return step;
   }
 
+  /**
+   * How far it has got, see ../recall/picture.js. Only the last one counts, and it says nothing about whether the job is over.
+   * With null it is taken off the disk as well.
+   */
+  far(job, far) {
+    if (!far) {
+      const had = job.far;
+      delete job.far;
+      if (!had || !this.dir) return;
+      this.close(job);
+      fs.rmSync(this.fileOf(job), { force: true });
+      return void job.steps.slice(-1).forEach((step) => this.write(job, { step }));
+    }
+    job.far = far;
+    const open = this.files.has(job);
+    this.write(job, { far });
+    if (!open && job.end) this.close(job); // it was over before
+  }
+
   /** What came of it. */
   mark(job, step, mark) {
     Object.assign(step, mark);
     this.write(job, { n: job.steps.indexOf(step), mark });
   }
 
-  patch(job, patch) {
+  patch(job, what) {
+    const patch = safe(what);
     Object.assign(job, patch);
     this.write(job, { patch });
   }

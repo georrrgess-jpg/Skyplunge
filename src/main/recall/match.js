@@ -128,7 +128,8 @@ function recognise(text, tasks, { now = Date.now(), last = null, open = tasks.fi
   // A question. Without a word that fits, or with one that does not, it is about something else.
   if (!words.length) return null;
   const hit = found.length && found[0].fit >= (said.loose ? 0.82 : ENOUGH) ? best(found, { prefer: ['what', 'changed', 'where', 'when'].includes(ask) ? (t) => t.state === 'done' : (t) => goes(t) || isOpen(t) }) : [];
-  return one('about', hit, { ask });
+  // A printer that stopped is no job of his that did.
+  return one('about', ask === 'why' && said.loose ? hit.filter(isOpen) : hit, { ask });
 }
 
 /** What they ask for as if for the first time, but he has done or begun that very thing before. Nothing that tells the two apart may differ. */

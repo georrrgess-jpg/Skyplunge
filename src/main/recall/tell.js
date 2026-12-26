@@ -1,7 +1,7 @@
 'use strict';
 // How an earlier task stands, in a sentence or two that are true: with its parts and numbers, where the result is and
 // what stopped it. And the one line that the model gets when he goes on with it.
-const { cut } = require('./picture');
+const { cut, brief } = require('./picture');
 
 const NUMBERS = 'none one two three four five six seven eight nine ten eleven twelve'.split(' ');
 const DAYS = 'Sunday Monday Tuesday Wednesday Thursday Friday Saturday'.split(' ');
@@ -39,7 +39,7 @@ function where(t, checks = new Map()) {
   if (here.length) out.push(`${here.length > 3 ? `${here.length} files, the last one` : 'It’s in'} ${and(here.slice(-(here.length > 3 ? 1 : 3)).map((r) => `“${r.name}”${r.folder ? ` in ${r.folder}` : ''}`))}${here.some((r) => checks.get(r.name)?.changed) ? ', which has been changed since' : ''}`);
   if (gone.length) out.push(`${and(gone.slice(0, 2).map((r) => `“${r.name}”`))} ${gone.length === 1 ? 'is' : 'are'} no longer where I put ${gone.length === 1 ? 'it' : 'them'}`);
   const sent = t.results.filter((r) => r.kind === 'sent');
-  if (!all.length && sent.length) out.push(`With your okay I did this: ${low(sent.at(-1).name)}`);
+  if (!all.length && sent.length && (!t.said || t.state === 'open')) out.push(`With your okay I did this: ${low(sent.at(-1).name)}`);
   if (!all.length && !sent.length) {
     const w = t.results.find((r) => r.kind === 'window');
     if (w) out.push(`I worked on it in “${w.name}”`);
@@ -68,7 +68,7 @@ function answer(t, ask, { now = Date.now(), checks, did = [], unnamed = false } 
     if (ask === 'when') return { answer: it(`I began ${name || 'it'} ${day(t.at, now)} and did not finish`, [far, open(t)]), offer: true };
     if (ask === 'why') return { answer: it(stop(t, now), [t.stop === 'failed' || !far ? said : '', far, open(t)]), offer: true };
     if (ask === 'changed' && did.length) return { answer: it(did.join('. '), [`It isn’t finished${far ? `: ${far.toLowerCase()}` : ''}`, open(t)]), offer: true };
-    return { answer: it(`${name ? `${name}: ` : ask === 'done' ? 'Not all of it. ' : ''}${far || `${name ? 'it' : 'It'} isn’t finished`}`, [...told, !far && t.stop === 'failed' ? said : '']), offer: true };
+    return { answer: it(`${name ? `${name}: ` : ask === 'done' && far ? 'Not all of it. ' : ''}${(name ? far.toLowerCase() : far) || `${name ? 'it' : 'It'} isn’t finished`}`, [...told, !far && t.stop === 'failed' ? said : '']), offer: true };
   }
   const left = leftOf(t), rest = left.length ? `Left out: ${and(left.slice(0, 3).map((p) => `${low(p.what)}${p.why ? ` (${p.why})` : ''}`))}` : '';
   if (ask === 'where') return { answer: place.length ? it(place[0], [...place.slice(1)]) : it(`${name || 'That'} left no file behind that I know of`, [said]) };
@@ -90,7 +90,7 @@ function unfinished(all, now = Date.now()) {
 
 /** "Which one: A, or B?" Told apart by their day when they are called the same. */
 function which(all, now = Date.now()) {
-  const names = all.map((t) => `“${cut(t.title, 45)}”`), one = names.map((n, i) => (names.indexOf(n) !== names.lastIndexOf(n) ? `the one from ${day(all[i].touched, now).replace(/^on /, '')}` : n));
+  const names = all.map((t) => `“${brief(t.title, 52)}”`), one = names.map((n, i) => (names.indexOf(n) !== names.lastIndexOf(n) ? `the one from ${day(all[i].touched, now).replace(/^on /, '')}` : n));
   return `Which one: ${one.length === 2 ? one.join(' or ') : `${one.slice(0, -1).join(', ')} or ${one.at(-1)}`}?`;
 }
 

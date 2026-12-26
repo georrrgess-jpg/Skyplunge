@@ -8,8 +8,8 @@ const { clues } = require('../library/clues');
 const LEAD = /^(?:(?:hey|hi|ok(?:ay)?|alright|right|so|and|well|now|oh|please|bob|actually|hmm+|then|just|also|good morning|morning|can you|could you|would you|will you|can we|could we|let'?s|let us|i want you to|i need you to|i'd like you to|go ahead and|quickly|tell me|remind me(?= (?:what|where|how|when|why|whether|if)\b))[,.! ]+)+/i;
 const TAIL = /(?:[, ]+(?:please|bob|for me|thanks|thank you|now|right now|then|will you|would you|can you|do that now))+$/i;
 const YOU = "(?:you|we)(?:'ve| have| had)?(?: just| already)?";
-const MADE = '(?:made|make|wrote|write|written|did|done|do|saved?|created?|put together|drew|drawn|prepared|built|set up|started|began|were (?:making|writing|doing|working on))';
-const SINCE = `(?:,? (?:(?:from )?where (?:you|we) (?:left off|were|stopped|had stopped|got to)|from there|that ${YOU} (?:started|began|left (?:open|unfinished|off))|(?:some|a bit|a little) (?:more|further)|further|again|now))*`;
+const MADE = '(?:made|make|filled (?:in|out)|wrote|write|written|did|done|do|saved?|created?|put together|drew|drawn|prepared|built|set up|started|began|were (?:making|writing|doing|working on))';
+const SINCE = `(?:,? (?:(?:from )?where (?:you|we) (?:left off|were|stopped|had stopped|got to)|from there|that ${YOU} (?:started|began|left (?:open|unfinished|off))|(?:some|a bit|a little) (?:more|further)|further|again|now|(?:at|from) (?:page|step|part|row|line|chapter|number) \\w+))*`;
 const REF = '(.+?)';
 
 const flat = (text) => String(text).replace(/[‘’]/g, "'").replace(/[“”"]/g, '').replace(/\s+/g, ' ').trim().replace(/[.!?…\s]+$/, '');
@@ -30,6 +30,9 @@ const ON = [
   [re(`(?:(?:get|go|come|going) )?back to (?:work on |working on )?${REF}${SINCE}`), true],
   [re(`(?:you|we)(?: still)? (?:never|didn't|did not|haven't|have not) (?:finish(?:ed)?|complete[d]?|done?|get to the end of) ${REF}(?:,? (?:so )?(?:please )?(?:do|finish|complete) (?:that|it))?`), true],
   [re(`(?:you|we) (?:still )?(?:have|need|had|wanted) to finish ${REF}`), true],
+  [re(`get (?:going|on|moving|back) (?:with|on|to|at) ${REF}${SINCE}`), true],
+  [re(`(?:do|finish|complete) the (?:last|missing|open|remaining|other) (?:\\w+ )?(?:parts?|steps?|bits?|things?|ones?) (?:of|in|on|for|with|from) ${REF}`), true],
+  [re(`get ${REF} (?:finished|done|completed|over with)`), false],
   [re(`work (?:on )?${REF} (?:some more|a bit more|more|further|again)`), true],
   [re(`(?:do|finish|complete) (?:the )?(?:rest|remainder|remaining part|open parts?|missing parts?) (?:of|in|on|for|with) ${REF}`), true],
   [re(`(?:finish|complete|finish off|finish up|wrap up|get done with) ${REF}${SINCE}`), false],
@@ -44,6 +47,7 @@ const AGAIN = [
   re(`(?:do|make|write|run|create|prepare|set up|draw|build|get)(?: me)? (?:another|one more|a new|a second|a|an) ${REF} (?:just |exactly )?(?:like|as) (?:(?:the|that) (?:one|last one|other one)|what|the)(?: (?:${YOU} (?:made|did|wrote|had))?(?: ?(?:for|about|on|with|of|from))?)? ?(.*)`),
   re(`(${'.+?'}),? (?:in )?the same way (?:as|like)(?: (?:with|for|the one for|you did(?: (?:with|for))?))? ${REF}`),
   re(`(?:do |make |write |run )?(?:the )?same ([\\w-]+(?: [\\w-]+)?) (?:as|like)(?: (?:for|with|the one for))? ${REF}`),
+  re(`(?:do|make|write|run|create|prepare|set up|draw|build|get)(?: me)? the same ${REF}(?: again)?`),
   re(`(?:repeat|redo|re-do|re-run|rerun) ${REF}(?: again)?`),
   re(`(?:do|run|make|write) (?:that|this|the) (?:thing|job|task|one) (?:with|for|on|about) ${REF}(?: again| once more)`),
   re(`${REF} (?:again|once more|one more time)(?:,? (?:just )?(?:like|as|the way) (?:${YOU} did )?(?:${LAST_TIME}|the last time))?`),
@@ -57,11 +61,16 @@ const ABOUT = [
   ['left', re(`(?:how much|how many(?: \\S+)?|what) (?:is|are|do ${YOU}|do you|have you)(?: still)? (?:left|open|missing|have left|to do) (?:for|on|with|of|in) ${REF}`)],
   ['left', re(`what(?: do| does)?(?: you| we)? still (?:has|have|need)(?:s)? to (?:do|be done) (?:for|on|with|about) ${REF}`)],
   ['left', re(`how much (?:of ${REF}) (?:is|are|have you|did you) (?:still )?(?:\\w+ )?(?:left|open|missing|done|finished|\\w+ed)`)],
-  ['far', re(`how far (?:did (?:you|we) (?:get|come)|have (?:you|we) (?:got|gotten|come)|are (?:you|we)|along (?:are (?:you|we)|is)|were you|is|has)(?: along)?(?: (?:with|on|in|into|through))? ${REF}(?: (?:coming )?along| got)?`)],
+  ['left', re(`how many ${REF} (?:are|is) (?:still )?(?:left|open|missing|to go)(?: to do)?`)],
+  ['far', re(`how far (?:did (?:you|we) (?:get|come)|have (?:you|we) (?:got|gotten|come)|are (?:you|we)|along (?:are (?:you|we)|is)|were you|has)(?: along)?(?: (?:with|on|in|into|through))? ${REF}(?: (?:coming )?along| got| come)?`)],
+  ['far', re(`how far is ${REF} (?:(?:coming )?along|done|finished|by now)`)], // and never how far away it is
   ['far', re(`(?:what(?:'s| is)|give me|tell me) the (?:status|state|progress|latest)(?: (?:of|on|with|for))? ${REF}`)],
   ['far', re(`how(?:'s| is| are|'re) ${REF} (?:going|coming(?: along| on)?|getting on|progressing|looking)(?: so far)?`)],
   ['far', re(`(?:where (?:were|are) (?:we|you)|where did (?:we|you) (?:stop|leave off|get to)) (?:with|on|in|at) ${REF}`)],
   ['why', re(`why (?:did you|have you|didn't you|did you not|haven't you|couldn't you|was|wasn't|is|isn't)(?: \\w+ing)? ?(?:stop(?:ped)?|not )?(?:finish(?:ed)?|stop(?:ped)?|give up|abort(?:ed)?|break off|fail(?:ed)?|complete[d]?)? ?(?:with|on|at)? ?${REF}(?: (?:not )?(?:finished|done|unfinished|cut off))?`)],
+  ['why', re(`why did ${REF} (?:fail|stop|not work(?: out)?|break off|go wrong)`), true],
+  ['what', re('(?:which|what) (.+?) did you (?:say|recommend|find|pick|choose|suggest|end up with)(?: (.+))?'), true],
+  ['what', re(`what did ${REF} (?:say|show|find|conclude|come to|turn up)`)],
   ['what', re(`what (?:was|were|is|are) the (?:results?|outcome|answer|finding|findings|upshot) (?:of|from|for) ${REF}`)],
   ['what', re('(?:which|what|who|how (?:much|many|long)) (.+?) (?:when|that) you (.+)'), true],
   ['what', re(`what (?:happened (?:to|with)|became of|came of|came out of|did you (?:find out|find|come up with|learn) (?:about|on|for|in)) ${REF}`)],

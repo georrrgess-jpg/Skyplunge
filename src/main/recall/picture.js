@@ -20,16 +20,16 @@ const blotted = (x) => JSON.parse(JSON.stringify(x, (k, v) => (typeof v === 'str
  * it: the plan, the books of a long job (`agent.kept`, `agent.ledger`) and the goal with what was said since (`agent.goal`).
  * @param over whether it is finished, so that nothing is needed any more to go on with it
  */
-function farOf(agent, { over = false, secret = false } = {}) {
+function farOf(agent, { over = false } = {}) {
   const { steps, facts = [], made = [], deeds = [], goal, ledger } = agent;
   const kept = agent.kept?.() || { facts, made, deeds, plan: steps && { list: steps.list, proof: steps.proof, before: steps.before, at: steps.at }, ledger: ledger?.toJSON?.() };
   const books = kept.ledger || {}, said = (goal?.said || []).map((s) => s.text).filter(Boolean);
   const far = {
     ...(said.length ? { words: said.slice(-8).map((s) => cut(s, 200)) } : {}),
     ...(kept.plan ? { plan: over ? { list: kept.plan.list, before: kept.plan.before, at: kept.plan.at } : kept.plan } : {}),
-    ...(books.tally || books.left?.length || books.saved?.length || books.turns ? { ledger: over || secret ? { tally: books.tally, left: books.left, saved: secret ? [] : books.saved } : { ...books, lines: books.lines?.slice(-12), read: books.read?.slice(-6) } } : {}),
-    // What he read is only of use as long as something is open, and in a private window it is nobody's business.
-    ...(over || secret ? {} : { facts: kept.facts?.slice(-6).map((f) => (typeof f === 'string' ? cut(f, 500) : f)), made: kept.made?.slice(-20), deeds: kept.deeds?.slice(-6) }),
+    ...(books.tally || books.left?.length || books.saved?.length || books.turns ? { ledger: over ? { tally: books.tally, left: books.left, saved: books.saved } : { ...books, lines: books.lines?.slice(-12), read: books.read?.slice(-6) } } : {}),
+    // What he read is only of use as long as something is open.
+    ...(over ? {} : { facts: kept.facts?.slice(-6).map((f) => (typeof f === 'string' ? cut(f, 500) : f)), made: kept.made?.slice(-20), deeds: kept.deeds?.slice(-6) }),
   };
   const small = blotted(far);
   for (const drop of [(f) => delete f.deeds, (f) => f.ledger && (delete f.ledger.lines, delete f.ledger.searched, delete f.ledger.read), (f) => delete f.facts, (f) => (f.made = f.made?.slice(-8)), (f) => f.ledger?.tally?.items?.length > 200 && delete f.ledger.tally]) {
@@ -39,8 +39,12 @@ function farOf(agent, { over = false, secret = false } = {}) {
   return Object.keys(small).length ? small : null;
 }
 
-const titleOf = (text) => cut((clean(String(text)) || String(text)).replace(/\s+/g, ' ').replace(/[.!?\s]+$/, '').trim(), 70);
-const same = (a, b) => a.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim() === b.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+/** The wish itself, without the words with which he took it up again. */
+const bare = (text) => String(text || '').replace(/^(?:Go on with this, which broke off: )+/, '');
+/** Up to a whole word, and without the list after a colon when it is long. */
+const brief = (s, n = 70) => (s.length > n - 10 && /^(.{12,60}?)[:;] /.exec(s)?.[1]) || (s.length > n ? `${s.slice(0, n - 2).replace(/[\s,]+\S*$/, '')}…` : s);
+const titleOf = (text) => brief((clean(bare(text)) || bare(text)).replace(/\s+/g, ' ').replace(/[.!?\s]+$/, '').trim());
+const same = (a, b) => bare(a).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim() === bare(b).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
 /** The parts of a job: from its plan, or else from the list that was worked off. */
 function partsOf(far, ended) {
@@ -77,7 +81,7 @@ function fromJob(job, running = false) {
   const open = parts.some((p) => p.state === 'open');
   const state = running ? 'running' : job.undone ? 'back' : ended && !(open && listed) ? 'done' : 'open';
   return {
-    id: job.id, ids: [job.id], text: job.text, title: titleOf(job.text), words: [...(job.far?.words || [])], at: job.at, touched: job.end || job.at, state, listed,
+    id: job.id, ids: [job.id], text: bare(job.text), title: titleOf(job.text), words: [...(job.far?.words || [])], at: job.at, touched: job.end || job.at, state, listed,
     stop: state === 'open' ? (job.cut ? 'cut' : job.outcome) : '', parts, count, results: resultsOf(job), said: job.said || '', by: !!job.by, far: job.far || null, turns: job.turns || 0,
   };
 }
@@ -127,4 +131,4 @@ function picture({ jobs = [], past = [], now = null, waiting = [], unfinished = 
 /** Whether something of it is open that is worth coming back to: a "stop" after two seconds of scrolling is no unfinished task. */
 const worth = (t) => t.state === 'open' && !t.by && (!!t.count || t.results.length > 0 || t.turns >= 4) && !(t.count && t.count.done === 0 && t.turns < 4 && t.stop === 'stopped');
 
-module.exports = { farOf, picture, partsOf, resultsOf, titleOf, worth, cut, PAPER };
+module.exports = { farOf, picture, partsOf, resultsOf, titleOf, worth, cut, brief, PAPER };

@@ -118,5 +118,24 @@ const LATER_NOT = [
   'send the poster to Anna', 'add a row for insurance to the budget', 'read me the lease', 'delete the timetable', 'put the solar slides on the big screen', 'did you hear about the printer recall', 'what’s missing in this picture', 'is Lisbon worth a trip', 'did I send the minutes',
 ];
 
+// A third lot, after that. The first time 23 of the 34 were understood, one was taken for the wrong thing, and none of the 26 for something earlier.
+const LAST = [
+  ['get going on the budget again', 'on', 'budget'], ['pick up the timetable where you stopped', 'on', 'timetable'], ['let’s get the Lisbon trip finished', 'on', 'lisbon'], ['can you go back to the invoices', 'on', 'invoices'],
+  ['continue the translation at page 7', 'on', 'contract'], ['carry on unsubscribing from newsletters', 'on', 'newsletters'], ['finish the solar energy deck please', 'on', 'solar'], ['resume the statement downloads', 'on', 'statements'],
+  ['I’d like you to finish the household budget now', 'on', 'budget'], ['try the marathon registration again', 'on', 'marathon'], ['do the last two parts of the Lisbon plan', 'on', 'lisbon'],
+  ['make the same quiz but about the Roman Empire', 'again', 'quiz'], ['same as the sales chart but for the south', 'again', 'sales'], ['redo the lease summary but shorter', 'again', 'lease'], ['order the ink again', 'again', 'ink'],
+  ['write another cover letter like the Nordlicht one, but for Seaborg', 'again', 'cover'], ['repeat the photo backup', 'again', 'backup'], ['do the expense report for March again', 'again', 'march'],
+  ['did the trip planning get done', 'about', 'lisbon'], ['how many invoices are left', 'about', 'invoices'], ['have you finished with the newsletters', 'about', 'newsletters'], ['what’s the state of the household budget', 'about', 'budget'],
+  ['did you find a gift for Anna', 'about', 'present'], ['where’s the poster for the summer party that you made', 'about', 'poster'], ['which phone plan did you say was cheapest', 'about', 'phone'], ['did you tidy up my desktop', 'about', 'desktop'],
+  ['why did the marathon registration fail', 'about', 'marathon'], ['what’s missing for Lisbon', 'about', 'lisbon'], ['have you put the dentist in the calendar', 'about', 'dentist'], ['what did the dishwasher comparison say', 'about', 'dishwashers'],
+  ['show me the quiz you made', 'open', 'quiz'], ['open that budget you were working on', 'open', 'budget'], ['bring up the April expense report you filled in', 'open', 'april'], ['find the letter you wrote to the landlord', 'open', 'heating'],
+];
+const LAST_NOT = [
+  'make a poster for the school play', 'summarize this article', 'order a pizza', 'compare the two open tabs', 'did you see the sales numbers', 'have you heard from Omar', 'what did Omar write', 'how many invoices came in today', 'where is the dentist', 'is the heating on',
+  'finish my sentence', 'continue reading', 'go back to the budget tab', 'play the podcast again', 'say that again but slower', 'open the calendar', 'show me photos of Lisbon', 'write a letter to Omar', 'when does the marathon start', 'what is a phone plan',
+  'did Dana finish the minutes', 'move the poster to the left', 'close the budget', 'how far is the airport from the hotel in Lisbon', 'rename the poster to final', 'are we still going to Lisbon',
+];
+
 module.exports = {
+  LAST, LAST_NOT,
   LATER, LATER_NOT, NOW, JOBS, MEANT, NOT, job, at };
