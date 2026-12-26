@@ -40,7 +40,8 @@ function find(name, more = []) {
   const want = bare(name);
   if (!want) return null;
   const names = (x) => [x.title, x.id, ...String(x.words || '').split(',')].map(bare).filter(Boolean), list = [...more, ...topics()];
-  return list.find((x) => names(x).includes(want)) || list.find((x) => x.own && names(x).some((n) => n.includes(' ') && ` ${want} `.includes(` ${n} `))) || null;
+  return list.find((x) => names(x).includes(want)) || list.find((x) => x.own && names(x).some((n) => n.includes(' ') && ` ${want} `.includes(` ${n} `)))
+    || list.find((x) => x.own && names(x).filter((n) => ` ${want} `.includes(` ${n} `)).length > 1) || null; // "friction on a slope" has two of its names
 }
 
 module.exports = { topics, ready, find, core, plain, bare, ORDER };

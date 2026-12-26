@@ -38,7 +38,7 @@ function harp(k, m, s) {
   for (const x of [X0, X1]) k.box(x - 10, 140, 20, 320, 5, x === X0 ? c.bone : tone(c.wood, -0.4));
   [0, 1, 2].forEach((i) => {
     const L = len(m, i), y = Y[i], ph = (s.calm ? 0.25 : s.clock * 7 * (m.f[i] / 220)), sw = Math.sin(ph) * 15;
-    if (s.show.names && i) PURE.forEach(([a, b]) => { const x = X0 + ((X1 - X0) * b) / a, on = Math.abs(x - X0 - L) < 5; k.way([[x, y + 17], [x, y + 30]]).line(on ? c.gold : alpha('#f7ead8', 0.75), -1.6); if (b !== 15 && b !== 8 && !(a === 8)) k.text(`${a}:${b}`, x + (b === 5 ? 15 : b === 4 ? -13 : 0), y + 45, { s: 11.5, w: on ? 700 : 550, col: on ? c.gold : c.ink }); });
+    if (s.show.names && i) PURE.forEach(([a, b]) => { const x = X0 + ((X1 - X0) * b) / a, on = Math.abs(x - X0 - L) < 5; k.way([[x, y + 17], [x, y + 30]]).line(on ? c.gold : alpha('#f7ead8', 0.75), -1.6); if (b !== 15 && b !== 8 && !(a === 8)) k.text(`${a}:${b}`, x, y + (a === 6 && b === 5 ? 64 : 45), { s: 11.5, w: on ? 700 : 550, col: on ? c.gold : c.ink }); });
     k.way([[X0 + L, y], [X1, y]]).line(alpha('#efe6d6', 0.35), 3);
     const pts = (sign) => Array.from({ length: 41 }, (_, q) => [X0 + (L * q) / 40, y + sign * sw * Math.sin((Math.PI * q) / 40) + sign * Math.sin(ph * 2) * 4 * Math.sin((TAU * q) / 40)]);
     k.way([...pts(1), ...pts(-1).reverse()], true).fill(alpha(H[i], 0.24));

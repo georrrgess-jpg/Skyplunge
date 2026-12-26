@@ -2,7 +2,7 @@
 import { TAU, alpha, clamp, dice, lerp, mix, through, tone } from '../paint.js';
 
 const FAR = 3, X0 = 250, X1 = 1290; // the way from cone to ear, in metres and in the picture
-const IN = [(T) => [331.3 * Math.sqrt(1 + T / 273.15), 1.2], (T) => [972 * Math.sqrt(1 + T / 273.15), 0.17], (T) => [1449 + 4.6 * T - 0.055 * T * T, 1000], () => [0, 0]];
+const IN = [(T) => [331.3 * Math.sqrt(1 + T / 273.15), 1.2], (T) => [972 * Math.sqrt(1 + T / 273.15), 0.17], (T) => [1402.4 + 5.01 * T - 0.055 * T * T + 0.00022 * T ** 3, 1000], () => [0, 0]];
 export function sim(v) {
   const [speed, dense] = IN[v.where](Math.max(v.where === 2 ? 0 : -40, v.temp)), rms = 20e-6 * 10 ** (v.level / 20), amp = v.where === 3 ? 0 : rms * Math.SQRT2, long = speed / v.freq, w = TAU * v.freq, wide = amp ? (amp / (dense * speed * w)) * 1e6 : 0;
   // The picture runs slower for high notes, so that one still sees the wave go.
