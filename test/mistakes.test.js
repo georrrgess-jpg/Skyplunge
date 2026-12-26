@@ -68,6 +68,18 @@ test('a wrong file is right the next time, without the model', async (t) => {
   assert.match(b.captions.at(-1), /the way you wanted it/);
 });
 
+test('a number or a day put right is a slip of that one time and no lesson for the next', async (t) => {
+  const b = await bob(t);
+  for (const [first, then] of [['What is 45 times 12', 'I meant 900.'], ['Set the volume to 30', 'no, forty'], ['Remind me to call Sam on Monday at 3', 'No, I mean Tuesday.'], ['Put the meeting with Dana at noon', 'no, half past two']]) {
+    b.script.push({ text: 'done Okay.\n' }, { text: 'done Okay.\n' });
+    await b.ask(first);
+    await b.ask(then);
+    b.script.length = 0;
+    assert.deepEqual(b.book.list, [], then);
+    assert.doesNotMatch(b.captions.join(' '), /remember that for next time/);
+  }
+});
+
 test('a request much like it hears of the correction, once', async (t) => {
   const b = await bob(t);
   b.book.add({ ask: 'write the weekly report for Dana', said: 'no, keep it to one page' });

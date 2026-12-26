@@ -1,6 +1,7 @@
 'use strict';
 const path = require('path');
 const { Worker } = require('worker_threads');
+const { sign, leave } = require('./leave');
 const { Outline, PRESSABLE, pick, stateOf } = require('./outline');
 
 // Also worth clicking when they carry the name asked for: check box, combo box, edit box,
@@ -40,16 +41,21 @@ class Uia {
     if (process.platform === 'win32') this.spawn();
   }
 
+  make(stop) {
+    return new Worker(path.join(__dirname, 'uia-worker.js'), { workerData: { stop } });
+  }
+
   spawn() {
     this.ready = false;
-    const worker = new Worker(path.join(__dirname, 'uia-worker.js'));
+    const stop = sign(), worker = this.make(stop);
     this.worker = worker;
+    worker.stop = stop;
     worker.on('message', (m) => {
       if (m.id === undefined) {
         if (this.worker === worker) this.ready = m.ready;
         return;
       }
-      this.pending.get(m.id)?.(m.result);
+      this.pending.get(m.id)?.answer(m.result);
     });
     worker.on('error', (e) => console.error('UI Automation is unavailable:', e.message));
     worker.on('exit', () => this.worker === worker && this.fell(worker));
@@ -59,29 +65,40 @@ class Uia {
   /** Without it he would not know a button by its name until the next start. */
   fell(worker) {
     this.ready = false;
-    for (const answer of [...this.pending.values()]) answer(null);
+    this.unanswered(worker);
     this.falls = [...(this.falls || []).filter((at) => Date.now() - at < 60e3), Date.now()];
     setTimeout(() => this.worker === worker && this.spawn(), this.falls.length > 3 ? 30e3 : 100).unref();
+  }
+
+  unanswered(worker) {
+    for (const p of [...this.pending.values()]) if (p.worker === worker) p.answer(null);
+  }
+
+  /** Lets go of a worker and of all that it was asked. */
+  leave(worker) {
+    if (!worker) return;
+    leave(worker, worker.stop);
+    this.unanswered(worker);
   }
 
   ask(msg, timeout = 180) {
     if (!this.ready) return Promise.resolve(null);
     return new Promise((resolve) => {
-      const id = this.next++;
-      const timer = setTimeout(() => {
-        this.pending.delete(id);
-        resolve(null);
-        // A hung app is blocking the worker. Start a new one; the old one ends once it gets free.
-        const stuck = this.worker;
-        stuck.once('message', () => stuck.terminate());
-        this.spawn();
-      }, timeout);
-      this.pending.set(id, (r) => {
+      const id = this.next++, { worker } = this;
+      const answer = (r) => {
         clearTimeout(timer);
         this.pending.delete(id);
         resolve(r);
-      });
-      this.worker.postMessage({ id, ...msg });
+      };
+      const timer = setTimeout(() => {
+        answer(null);
+        if (this.worker !== worker) return; // there is a fresh one already
+        // A hung app is blocking the worker. Start a new one; the old one ends once it gets free.
+        this.spawn();
+        this.leave(worker);
+      }, timeout);
+      this.pending.set(id, { worker, answer });
+      worker.postMessage({ id, ...msg });
     });
   }
 
@@ -393,8 +410,9 @@ class Uia {
   /** Lets go of the worker. What is asked after that gets no answer. */
   close() {
     this.ready = false;
-    this.worker?.terminate();
+    const { worker } = this;
     this.worker = null;
+    this.leave(worker);
   }
 
   /** How loud the PC is: { level, muted }, or false when it can't be said. @param mic the same of the microphone */

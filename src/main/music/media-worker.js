@@ -1,6 +1,7 @@
 'use strict';
 // A thread of its own for the media controls of Windows, as a program that hangs can make them hang too.
-const { parentPort } = require('worker_threads');
+const { parentPort, workerData } = require('worker_threads');
+const { left } = require('../leave');
 
 let media = null, why = '';
 try {
@@ -12,6 +13,7 @@ try {
 
 const JOBS = { sessions: () => media.sessions(), act: (m) => media.act(m.app, m.deed, m.value) };
 parentPort.on('message', (m) => {
+  if (left(workerData)) return;
   let result = null, error;
   try {
     if (media) result = JOBS[m.kind](m);

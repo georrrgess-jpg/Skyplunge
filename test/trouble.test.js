@@ -311,7 +311,7 @@ test('a worker that dies is started again, and nobody waits for its answer', asy
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const u = Object.create(Uia.prototype), worker = {};
   let started = 0, answer = 1;
-  Object.assign(u, { worker, ready: true, pending: new Map([[1, (r) => (answer = r)]]), spawn: () => started++ });
+  Object.assign(u, { worker, ready: true, pending: new Map([[1, { worker, answer: (r) => (answer = r) }]]), spawn: () => started++ });
   u.fell(worker);
   assert.equal(answer, null);
   t.mock.timers.tick(100);

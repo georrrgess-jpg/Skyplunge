@@ -14,6 +14,13 @@ const RULE_MS = 15 * 60e3; // and "next time, ..." for this long
 const NAMES = { gdocs: 'Google Docs', gsheets: 'Google Sheets', gslides: 'Google Slides', vscode: 'VS Code', visualstudio: 'Visual Studio', excelweb: 'Excel on the web', outlookweb: 'Outlook on the web', winword: 'Word', powerpnt: 'PowerPoint', youtube: 'YouTube', powerpoint: 'PowerPoint' };
 const nameOf = (key) => NAMES[key] || key.charAt(0).toUpperCase() + key.slice(1);
 const LEANS = /\b(?:it|that|this|these|those|them|one|ones|other|same|instead|there)\b/i; // means nothing by itself
+// "I meant 900" or "no, Tuesday" mends a slip of this one time and says nothing about the next.
+const COUNTS = /^(?:[$€£]?\d[\d.,:]*(?:st|nd|rd|th|am|pm)?[%€]?|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|(?:thir|four|fif|six|seven|eigh|nine)teen|(?:twen|thir|for|fif|six|seven|eigh|nine)ty|hundred|thousand|million|noon|midnight|today|tomorrow|tonight|(?:mon|tues|wednes|thurs|fri|satur|sun)day|january|february|march|april|may|june|july|august|september|october|november|december)$/i;
+const BESIDE = /^(?:at|on|for|to|in|by|about|a|an|the|half|quarter|past|of|and|next|this|am|pm|o['’]clock|percent|(?:minute|hour|second|day|week|month|year|dollar|euro|pound|cent)s?)$/i;
+function slip(to) {
+  const words = String(to || '').split(/[\s-]+/).map((w) => w.replace(/[.,!?]+$/, '')).filter(Boolean);
+  return words.some((w) => COUNTS.test(w)) && words.every((w) => COUNTS.test(w) || BESIDE.test(w));
+}
 const ALL = /^(?:(?:hey |ok |okay )?bob[, ]+)?what (?:have|did|do) you (?:learn(?:ed|t)?|know from me)(?: so far| from me| from (?:my|your) (?:mistakes|corrections))?$/i;
 const SHOW = /^(?:show|open|let me see|bring up)(?: me)? (?:what you(?:'ve| have)? learn(?:ed|t)|(?:your|the) (?:lessons|corrections|mistakes))(?: page)?$/i;
 const FORGET_ALL = /^(?:please )?(?:forget|clear|delete|erase|wipe) (?:everything|all(?: the things)?|what)(?: that)? you(?:'ve| have)? learn(?:ed|t)(?: so far| from (?:me|my corrections|your mistakes))?$/i;
@@ -76,7 +83,7 @@ module.exports = (ctx) => {
   function settled({ entries = [], notes = [], title = '', chat = false }) {
     const f = fix;
     fix = null;
-    if (!f || f.undo) return null;
+    if (!f || f.undo || (f.said.length === 1 && slip(f.to))) return null;
     const said = f.said.map(tidy).join('; '), words = `${f.ask} ${said}`, did = steps(f.was, said);
     const right = entries.length ? stepsOf(entries, words) : [];
     if (!said && !right.length && !did.length) return null;

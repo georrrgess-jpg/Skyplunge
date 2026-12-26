@@ -5,8 +5,9 @@
 //
 // Asking an app for one property is a round trip to that app. A "cache request"
 // brings the properties of everything found along in a single trip.
-const { parentPort } = require('worker_threads');
+const { parentPort, workerData } = require('worker_threads');
 const koffi = require('koffi');
+const { left } = require('./leave');
 const { holds, tidyName } = require('./outline');
 const { getVolume } = require('./system');
 
@@ -963,6 +964,7 @@ const JOBS = {
 };
 
 parentPort.on('message', (m) => {
+  if (left(workerData)) return;
   let result = null;
   try {
     if (uia || m.kind === 'picture' || m.kind === 'launch') result = JOBS[m.kind](m);
