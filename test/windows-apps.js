@@ -1,5 +1,5 @@
 'use strict';
-// On a real Windows PC: work inside programs without mouse, keyboard or focus.
+// On a real Windows PC: work inside programs without mouse, keyboard or focus, and whole ways through real menus.
 // Runs in Bob, as the others do; `node test/windows-apps.js` does only the part about Office.
 // Office is not on the test PC, so ./office-server.js stands in for it: a process of its own that answers through COM,
 // registered for this user only and taken away again afterwards. A PC that has Office is left alone.
@@ -370,10 +370,153 @@ async function windows({ input, uia, agent, browsers }) {
   }
 }
 
+// --- whole ways through menus -----------------------------------------------------------------------------------------
+// The menus of Windows itself, three deep, and those that .NET draws. The title tells what was chosen.
+const MENUS = (title, old) => `
+Add-Type -AssemblyName System.Windows.Forms
+$f = New-Object Windows.Forms.Form; $f.Text = '${title} none'; $f.Width = 520; $f.Height = 320; $f.StartPosition = 'Manual'; $f.Left = 60; $f.Top = 60
+${old ? `
+function Item($t, $kids) { $m = New-Object Windows.Forms.MenuItem $t; if ($kids) { $m.MenuItems.AddRange([Windows.Forms.MenuItem[]]$kids) } else { $m.add_Click({ $f.Text = '${title} ' + $this.Text.Replace('&', '') }) }; $m }
+$grey = Item '&Save'; $grey.Enabled = $false
+$wrap = Item '&Word Wrap'; $wrap.add_Click({ $this.Checked = -not $this.Checked; $f.Text = '${title} wrap=' + $this.Checked })
+$bar = New-Object Windows.Forms.MainMenu
+$bar.MenuItems.AddRange([Windows.Forms.MenuItem[]]@((Item '&File' @((Item '&New'), $grey, (Item '&Export' @((Item '&Image...'), (Item '&PDF document'), (Item '&Web page' @((Item '&One file'), (Item '&With pictures'))))))), (Item '&View' @($wrap))))
+$f.Menu = $bar` : `
+function Item($t, $kids) { $m = New-Object Windows.Forms.ToolStripMenuItem $t; if ($kids) { $m.DropDownItems.AddRange([Windows.Forms.ToolStripItem[]]$kids) } else { $m.add_Click({ $f.Text = '${title} ' + $this.Text.Replace('&', '') }) }; $m }
+$bar = New-Object Windows.Forms.MenuStrip
+$bar.Items.AddRange([Windows.Forms.ToolStripItem[]]@((Item '&File' @((Item '&New'), (Item '&Export' @((Item '&Image...'), (Item '&PDF document'), (Item '&Web page' @((Item '&One file'), (Item '&With pictures')))))))))
+$f.MainMenuStrip = $bar; $f.Controls.Add($bar)`}
+[Windows.Forms.Application]::Run($f)`;
+
+/** Walks real menus: two made for this, then those of Notepad, Paint and File Explorer, each only where it is there. */
+async function menus({ input, uia, agent }) {
+  const { walk } = require('../src/main/menus/walk'), { parseLine } = require('../src/main/parser'), desk = require('../src/main/input/win32');
+  const fs = require('node:fs'), os = require('node:os'), started = [];
+  const until = async (ok, what, ms = 15000) => {
+    for (const end = Date.now() + ms; Date.now() < end; await sleep(80)) {
+      const got = await ok();
+      if (got) return got;
+    }
+    throw new Error(`waited in vain: ${what}; open are ${input.listWindows().map((w) => `${w.exe} “${w.title}”`).join(', ')}`);
+  };
+  const run = (file, args) => {
+    const p = spawn(file, args, { stdio: 'ignore', windowsHide: false });
+    p.on('error', () => {}); // it is not on this PC, and the window never comes
+    started.push(p);
+  };
+  const powershell = (code) => run('powershell.exe', ['-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', Buffer.from(code, 'utf16le').toString('base64')]);
+  const front = async (w) => {
+    await input.focusWindow(w.id);
+    await until(() => String(input.foreground()) === String(w.id), `${w.title} in front`, 5000);
+  };
+  const go = async (line) => {
+    const batch = { signal: new AbortController().signal, notes: [] }, from = Date.now();
+    const got = await walk(agent, parseLine(line), batch);
+    return { ...got, notes: batch.notes.join(' '), ms: Date.now() - from };
+  };
+  const closed = (w) => until(() => !desk.popupsOver(w.id).length, 'the menu to be closed', 3000);
+  const titled = (start) => input.listWindows().find((w) => w.title.startsWith(start));
+  /** A program that may be missing here, or look different: then the check is left out, and it says so. */
+  const real = async (name, find, fn) => {
+    const w = await until(find, `${name} to open`, 12000).catch(() => null);
+    if (!w) return console.log(`skip the menus of ${name}: it did not open here`);
+    await front(w).catch(() => {});
+    await sleep(500);
+    await fn(w);
+  };
+  try {
+    for (const [title, old] of [['BobMenuA', true], ['BobMenuB', false]]) {
+      const kind = old ? 'menus of Windows' : 'menus of .NET';
+      powershell(MENUS(title, old));
+      const w = await until(() => titled(title), `the window with ${kind}`, 20000);
+      await front(w);
+      const reads = (part) => until(() => titled(title)?.title.includes(part), `${part} in ${titled(title)?.title}`, 3000);
+      await check(`${kind}: three levels in one go`, async () => {
+        const got = await go('menu File > Export > Web page > One file');
+        await reads('One file');
+        return `${got.ms} ms walked`;
+      });
+      await check(`${kind}: the closest name counts`, async () => {
+        await go('menu File > Export > PDF');
+        await reads('PDF document');
+      });
+      await check(`${kind}: a miss says what there is and closes them`, async () => {
+        await assert.rejects(go('menu File > Export > Spreadsheet'), /PDF document/);
+        await closed(w);
+      });
+      if (old) {
+        await check(`${kind}: what is greyed out is told`, async () => {
+          await assert.rejects(go('menu File > Save'), /greyed out/);
+          await closed(w);
+        });
+        await check(`${kind}: a tick is set once`, async () => {
+          await go('menu View > Word wrap = on');
+          await reads('wrap=True');
+          const again = await go('menu View > Word wrap = on');
+          await sleep(300);
+          assert.match(titled(title).title, /wrap=True/, JSON.stringify(again));
+        });
+      }
+      input.closeWindow(w.id);
+    }
+
+    const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'bob-menus-')), note = path.join(folder, 'bob menu note.txt');
+    fs.writeFileSync(note, 'Some words to look at.');
+    run('notepad.exe', [note]);
+    await real('Notepad', () => input.listWindows().find((w) => /^\*?bob menu note/i.test(w.title) && /notepad/i.test(w.exe)), async (w) => {
+      await check('Notepad: what is in its File menu', async () => {
+        const got = await go('menu File'), names = got.things.map((r) => r.name).join(', ');
+        assert.match(names, /save/i);
+        await input.combo(['esc']);
+        await sleep(200);
+        await input.combo(['esc']);
+        return names.replace(/\s+/g, ' ').slice(0, 200);
+      });
+      await check('Notepad: zooming in, two levels down', async () => {
+        await front(w);
+        const got = await go('menu View > Zoom > Zoom in');
+        await closed(w);
+        return `${got.names.join(' > ')}, ${got.ms} ms`;
+      });
+      await check('Notepad: a way that is not there leaves no menu open', async () => {
+        await assert.rejects(go('menu View > Zoom > Sideways'), /no "Sideways"/);
+        await closed(w);
+      });
+      input.closeWindow(w.id);
+    });
+
+    run('mspaint.exe', []);
+    await real('Paint', () => input.listWindows().find((w) => /mspaint/i.test(w.exe)), async (w) => {
+      await check('Paint: its File menu', async () => {
+        const got = await go('menu File'), names = got.things.map((r) => r.name).join(', ');
+        assert.match(names, /save|new|open/i);
+        await input.combo(['esc']);
+        return names.replace(/\s+/g, ' ').slice(0, 200);
+      });
+      input.closeWindow(w.id);
+    });
+
+    run('explorer.exe', [folder]);
+    await real('File Explorer', () => input.listWindows().find((w) => /explorer/i.test(w.exe) && w.title.includes(path.basename(folder))), async (w) => {
+      await check('File Explorer: the properties of a file by its right-click menu', async () => {
+        await until(async () => (await uia.find(w.id, ['bob menu note']))?.name, 'the file in the folder', 8000);
+        const got = await go('menu on bob menu note > Properties');
+        const box = await until(() => input.listWindows().find((x) => /^bob menu note.* Properties$/i.test(x.title)), 'its properties', 8000);
+        input.closeWindow(box.id);
+        return `${got.names.join(' > ')}, ${got.ms} ms`;
+      });
+      input.closeWindow(w.id);
+    });
+  } finally {
+    started.forEach((p) => p.kill());
+  }
+}
+
 async function all(about) {
   try {
     await office();
     if (about) await windows(about);
+    if (about) await menus(about);
   } catch (e) {
     failed.push('the rest');
     console.log(`FAIL the rest: ${e.stack}`);
@@ -384,7 +527,7 @@ async function all(about) {
 
 if (require.main === module) all().then((code) => process.exit(code));
 else module.exports = async ({ app, ...about }) => {
-  setTimeout(() => (console.log('FAIL timed out'), app.exit(1)), 280000);
+  setTimeout(() => (console.log('FAIL timed out'), app.exit(1)), 420000);
   for (let i = 0; i < 100 && !about.uia.ready; i++) await sleep(100);
   app.exit(await all(about));
 };

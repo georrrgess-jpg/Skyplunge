@@ -660,6 +660,11 @@ class Agent extends EventEmitter {
     return this.screen.look ? this.screen.look(how) : (await this.screen.grab()).look;
   }
 
+  /** The way through the menus of the program in front to something of this name, if it went well before. */
+  knownWay(names) {
+    return this.lessons.wayTo(placeOf(this.front?.()), names);
+  }
+
   /** Keeps in mind what did not work in a program, and what did after that. See lessons.js. */
   learnFrom(app, line, worked) {
     if (!app || !/^\s*(?:press|key|menu)\s/i.test(line)) return;
@@ -1452,7 +1457,7 @@ class Agent extends EventEmitter {
         this.tried++;
       }
     }
-    if (['press', 'set'].includes(cmd.op) && isNumber(this, cmd)) cmd.label = this.uia.numbered?.items[cmd.id - 1]?.name;
+    if (['press', 'set'].includes(cmd.op) && isNumber(this, cmd)) cmd.label = this.uia.numbered?.items.find((r) => r.id === cmd.id)?.name;
     const label = describe(cmd);
     this.emit('op', cmd);
     if (label) this.emit('state', cmd.op === 'watch' ? 'watching' : 'acting', batch.going ? `${label} (${batch.going.progress()})` : label);

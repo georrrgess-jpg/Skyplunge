@@ -252,7 +252,7 @@ function nameless() {
  * What a menu, a ribbon or a tree has to choose from: also what is greyed out or further down, with the keys that it goes by.
  * What lies on top comes first and is marked as in front; the window itself is left out when `over` and something is on top.
  */
-function level(hwnd, popups, { over = false, most = 900 }) {
+function level(hwnd, popups, { over = false, far = false, most = 900 }) {
   const wanted = request('level', [...DETAILS, ACCELERATOR, ACCESS], false), kinds = () => either([...PRESSED, ROW].map(isType));
   const gather = (h, condition, front) => {
     const out = [];
@@ -268,7 +268,7 @@ function level(hwnd, popups, { over = false, most = 900 }) {
   const above = popups.flatMap((h) => gather(h, once('level above', kinds), true));
   if (over && above.length) return above;
   // Of a page only what is in view; a menu or a tree may well go on further down.
-  return [...above, ...gather(hwnd, once('level', () => both(kinds(), either([inView(), isType(50011), isType(50024)]))), false)];
+  return [...above, ...gather(hwnd, far ? once('level above', kinds) : once('level', () => both(kinds(), either([inView(), isType(50011), isType(50024)]))), false)];
 }
 
 /** The one of this exact name in a list that only makes what is in view: it is made, and brought into view. */

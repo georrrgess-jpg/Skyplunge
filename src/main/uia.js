@@ -205,7 +205,7 @@ class Uia {
     const rest = Date.now() - at < 800 ? 0 : this.heavy?.hwnd === hwnd ? Math.min(60000, this.heavy.rest * 2) : REST_MS;
     this.heavy = rest ? { hwnd, rest, until: Date.now() + rest } : null;
     if (!Array.isArray(raw)) return null;
-    const outline = new Outline(raw, { hwnd, at, box, browser, max, docs: all, onShown: (o) => (this.numbered = o) });
+    const outline = new Outline(raw, { hwnd, at, box, browser, max, docs: all, onShown: (o) => (this.numbered = o) }).adopt(this.numbered);
     // A browser gets its pages ready for this only once it is asked. Until then there are just its own buttons.
     if (browser && !outline.items.some((r) => !r.frame)) return null;
     if (!(this.seen?.at > at)) this.seen = outline;
@@ -223,11 +223,11 @@ class Uia {
   /**
    * What there is to choose from in the menus, ribbons, lists and trees of a window right now, see menus/walk.js: with what
    * is greyed out (`off`), what is further down (`away`), and the keys it goes by.
-   * @param over only what lies on top, if anything does
+   * @param over only what lies on top, if anything does  @param far also what is out of view in a page or a list
    * @returns the things as they were found, in no order, or null when the program does not say
    */
-  async level(hwnd, { over = false, patience = 1500 } = {}) {
-    const all = await this.lister.ask({ kind: 'level', hwnd, popups: this.desk.popupsOver(hwnd), over }, patience);
+  async level(hwnd, { over = false, far = false, patience = 1500 } = {}) {
+    const all = await this.lister.ask({ kind: 'level', hwnd, popups: this.desk.popupsOver(hwnd), over, far }, patience);
     return Array.isArray(all) ? all.map((r) => {
       const { toggle: _, selected: __, value: ___, open, ...rest } = r;
       return { ...rest, ...stateOf(r), open: [0, 1, 2].includes(open) ? open > 0 : undefined }; // undefined: nothing opens behind it

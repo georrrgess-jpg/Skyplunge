@@ -131,6 +131,7 @@ test('a way that worked is known the next time, also from its last name alone, a
   const { lessons } = r.agent;
   assert.deepStrictEqual(lessons.list.map((l) => [l.not, l.but]), [['press Zoom In', 'menu View > Zoom > Zoom In']]);
   await r.run('menu Zoom in');
+  assert.match(await r.run('press Zoom in'), /it was in a menu here before: `menu View > Zoom > Zoom In`/);
   const sent = await r.run('menu Tools > Zoom in');
   assert.strictEqual(p.chosen.length, 3, sent);
   assert.match(sent, /\\"Zoom In\\" is under View > Zoom here/);
@@ -147,4 +148,52 @@ test('names of files and people on the way are not kept', async (t) => {
   await r.run('menu File > Open recent > plan.md', 'menu on plan.xlsx > Rename');
   assert.strictEqual(p.chosen.length, 2);
   assert.deepStrictEqual(r.agent.lessons.list, []);
+  // Neither from a file that somebody has changed.
+  const { Lessons } = require('../src/main/lessons'), file = require('node:path').join(require('node:fs').mkdtempSync(require('node:path').join(require('node:os').tmpdir(), 'bob-ways-')), 'lessons.json');
+  const way = (not, but) => ({ app: 'paint', not, but, n: 1, at: Date.now(), way: true });
+  require('node:fs').writeFileSync(file, JSON.stringify({ version: 1, list: [way('press Zoom In', 'menu View > Zoom In'), way('press Transfer 500', 'menu View > Transfer 500')] }));
+  const loaded = new Lessons(file);
+  assert.deepStrictEqual(loaded.list.map((l) => l.but), ['menu View > Zoom In']);
+  assert.deepStrictEqual(loaded.wayTo('paint', ['zoom in']), ['View', 'Zoom In']);
+  assert.strictEqual(loaded.forget(), 1);
+});
+
+// --- what is on the screen ---------------------------------------------------------------------------------------------
+const { page } = require('./pretend-scan');
+const { el, KINDS } = require('./aim-rig');
+
+test('an icon without a name is listed by its help text, and pressed by it', async (t) => {
+  const r = await desk(t, []);
+  let undone = 0;
+  r.things = [el(KINDS.BUTTON, '', 100, 40, { help: 'Undo (Ctrl+Z)', onClick: () => undone++ }), el(KINDS.BUTTON, '', 200, 40, { own: 'btnToggleSidebar' }), el(KINDS.BUTTON, 'Save', 300, 40)];
+  const sent = await r.run('list');
+  assert.match(sent, /1 Undo 100,40/);
+  assert.match(sent, /2 Toggle sidebar 200,40/);
+  await r.run('press Undo');
+  assert.strictEqual(undone, 1);
+});
+
+test('what is out of view is told, and a long list makes the one that is asked for', async (t) => {
+  const r = await desk(t, []), chosen = [];
+  r.things = [el(KINDS.BUTTON, 'Save', 300, 40), el(KINDS.BUTTON, 'Back', 400, 40), el(KINDS.BUTTON, 'Next', 500, 40), el(KINDS.ITEM, 'Zanzibar time', 100, 2000, { away: true, selected: false })];
+  assert.match(await r.run('list zanzibar'), /Out of view, and `press` scrolls there: Zanzibar time/);
+  const far = el(KINDS.ITEM, 'Tahiti', 100, 1800, { away: true, selected: false, virtual: true, onClick: () => chosen.push('Tahiti') });
+  r.things = [el(50008, 'Zones', 100, 300, { h: 400, holds: (n) => (n === 'Tahiti' ? far : null) }), el(KINDS.ITEM, 'Berlin', 100, 200, { selected: false }), el(KINDS.ITEM, 'Cairo', 100, 230, { selected: false }), el(KINDS.ITEM, 'Delhi', 100, 260, { selected: false })];
+  await r.run('menu Tahiti');
+  assert.ok(r.did.includes('realise Tahiti'), r.did.join());
+  assert.deepStrictEqual(chosen, ['Tahiti']);
+});
+
+test('a program that draws itself is read from the picture, and its menus are gone through by what is written', async (t) => {
+  const r = await desk(t, []), clicked = [];
+  let shows = 'bar';
+  const pages = { bar: [['File', 20, 10], ['Edit', 90, 10], ['Score', 160, 10]], file: [['File', 20, 10], ['Edit', 90, 10], ['Score', 160, 10], ['Open score...', 20, 50], ['Export', 20, 80]] };
+  Object.assign(r.agent, { reader: { read: async () => page(pages[shows], { joined: true, w: 1000, h: 500 }) } });
+  r.agent.screen.full = async () => Buffer.from('png');
+  r.input.click = async (x, y) => (clicked.push([x, y]), (shows = shows === 'bar' ? 'file' : 'bar'));
+  assert.match(await r.run('list'), /read from the picture.*File 40,\\d+\\\\nEdit 1\\d\\d,|File \d+,\d+\\nEdit \d+,\d+\\nScore \d+,\d+/);
+  const sent = await r.run('menu File > Open score');
+  assert.strictEqual(clicked.length, 2, sent);
+  assert.ok(Math.abs(clicked[1][1] - 60) < 12, String(clicked));
+  assert.match(sent, /Went by what is written there: File > Open score/);
 });

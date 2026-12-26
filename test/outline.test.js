@@ -45,7 +45,8 @@ test('the text of an outline is short, in screenshot pixels, and says the state 
   assert.match(text, /^9 Buy now 100,200$/m);
   assert.match(text, /^# Your basket\n3 Blue mug/m);
   assert.match(text, /shop\.example\.com/);
-  assert.doesNotMatch(text, /Back|Minimize|Out of stock|Help/);
+  assert.doesNotMatch(text, /Back|Minimize|\d Out of stock|Help/);
+  assert.match(text, /^Greyed out: Out of stock\.$/m, 'without a number: pressing it would do nothing');
   // Another way to turn screen pixels into the picture's.
   assert.match(o.text(shot, (x, y) => ({ x: x / 4, y: y / 4 })), /^9 Buy now 50,100$/m);
 });
@@ -244,4 +245,45 @@ test('a window that has only just come up is asked again whether its box is for 
   assert.deepEqual(await asks({ type: 50032 }, null, { type: 50004, password: true }), [true, 3]);
   assert.deepEqual(await asks({ type: 50004, password: false }), [false, 1], 'an answer about a box counts at once');
   assert.deepEqual(await asks({ type: 50032 }), [false, 4], 'some windows have nothing else to tell');
+});
+
+test('an icon without a name is called by its help text, the words in it, or what its author calls it', () => {
+  const o = new Outline([
+    el(BUTTON, '', 20, 20, 30, 30, { help: 'Undo (Ctrl+Z)\nTakes back the last change' }), el(BUTTON, '', 60, 20, 30, 30, { own: 'btnToggleSidebar' }),
+    el(BUTTON, '', 200, 20, 120, 30), el(WORDS, 'Get started', 200, 20, 80, 16, { heading: 0 }), el(BUTTON, '', 300, 20, 30, 30, { own: 'button12' }), el(BUTTON, '', 340, 20, 30, 30),
+  ], { box });
+  assert.deepStrictEqual(names(o), ['Undo', 'Toggle sidebar', 'Get started']);
+  assert.strictEqual(o.items[0].own, '', 'Windows knows it without a name');
+  const { byAuthor } = require('../src/main/icons');
+  assert.deepStrictEqual(['PART_CloseButton', 'btnSaveAll', 'settings-button', 'x17a', 'Button', 'ctl00', 'PDFExport', 'qzx'].map(byAuthor), ['Close', 'Save all', 'Settings', '', '', '', 'PDF export', '']);
+});
+
+test('what stays on the screen keeps its number, and a free one is not given away at once', () => {
+  const list = (...some) => new Outline(some.map(([type, name, x, y, more]) => el(type, name, x, y, 80, 24, more)), { hwnd: 5, box });
+  const first = list([BUTTON, 'Save', 100, 100], [BUTTON, 'Cancel', 200, 100], [LINK, 'Help', 100, 200]);
+  // A row is new above them, Cancel has gone, and Save has moved.
+  const next = list([BUTTON, 'Undo', 100, 60], [BUTTON, 'Save', 100, 140], [LINK, 'Help', 100, 240]).adopt(first);
+  assert.deepStrictEqual(next.items.map((i) => [i.id, i.name]), [[4, 'Undo'], [1, 'Save'], [3, 'Help']]);
+  assert.strictEqual(next.byId(4).name, 'Undo');
+  assert.strictEqual(next.byId(2), undefined);
+  assert.match(next.text(shot), /^4 Undo 50,30\n1 Save 50,70$/m);
+  // Of several alike only those that stand where they stood.
+  const rows = (dy) => list([BUTTON, 'Edit', 300, 100 + dy], [BUTTON, 'Edit', 300, 130 + dy], [LINK, 'Home', 40, 40]);
+  assert.deepStrictEqual(rows(30).adopt(rows(0)).items.map((i) => i.id), [1, 3, 4]);
+  // Another window counts from one.
+  const other = new Outline([el(BUTTON, 'Help', 100, 200), el(BUTTON, 'Save', 100, 100)], { hwnd: 6, box }).adopt(first);
+  assert.deepStrictEqual(other.items.map((i) => i.id), [1, 2]);
+});
+
+test('a button that is on every row is told with its row, and a branch with whether it is open', () => {
+  const text = new Outline([
+    el(LINK, 'Invoice 3', 100, 100), el(BUTTON, 'Delete', 300, 100), el(LINK, 'Invoice 4', 100, 140), el(BUTTON, 'Delete', 300, 140), el(BUTTON, 'New', 500, 40),
+    el(50024, 'Drafts', 100, 300, 80, 24, { open: 0 }), el(50024, 'Sent', 100, 330, 80, 24, { open: 1 }), el(BUTTON, 'More', 600, 40, 80, 24, { open: 0 }),
+  ], { box }).text(shot);
+  assert.match(text, /Delete \(beside "Invoice 3"\) 150,50/);
+  assert.match(text, /Delete \(beside "Invoice 4"\)/);
+  assert.match(text, /^\d New 250,20$/m);
+  assert.match(text, /Drafts \[tree item closed\]/);
+  assert.match(text, /Sent \[tree item open\]/);
+  assert.match(text, /More \[closed\]/);
 });

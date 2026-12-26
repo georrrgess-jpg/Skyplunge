@@ -8,6 +8,7 @@ const { Aborted, sleep } = require('../input');
 const { nearby, short } = require('../outline');
 const { placeOf } = require('../routines');
 const { bare, key, match, rank } = require('./names');
+const { walkWritten } = require('./written');
 
 const FIRST_MS = 700, OPEN_MS = 1100; // for the first level, which is mostly there, and for one that was just opened
 const SETTLED_MS = 110; // a level that has not changed for so long is all there
@@ -230,6 +231,10 @@ async function once(bob, { on = null, path, turn }, batch) {
           i--;
           continue;
         }
+      }
+      if (!hit && !i && !on && turn === undefined && things.length < 3) {
+        const read = await walkWritten(bob, path, batch); // it draws its menus by itself
+        if (read) return read;
       }
       if (!hit) throw w.miss(names, things, done, dumb);
       let { item } = hit;

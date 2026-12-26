@@ -5,6 +5,7 @@
 // of them someone means by a name.
 
 const { meaning, alike } = require('./looks');
+const { nameOf } = require('./icons');
 
 const BUTTON = 50000, EDIT = 50004, LINK = 50005, WORDS = 50020, PAGE = 50030, WINDOW = 50032;
 const KINDS = {
@@ -15,6 +16,7 @@ const kindOf = (type) => KINDS[type] || 'button';
 const FIELDS = new Set([EDIT, 50003, 50016, PAGE]);
 const PLAIN = new Set([50006, WORDS, 50025, 50026, 50033]); // pictures, text and unnamed kinds: the least telling
 const LISTED = new Set([50007, 50024, 50029, 50035]);
+const TREE = 50024, ICONS = new Set([BUTTON, 50031, 50011, 50019, 50007]);
 
 // Chrome and Office put invisible marks and icon letters into names.
 const tidyName = (s) => (s || '').replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff\ufffc\ue000-\uf8ff\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim();
@@ -79,6 +81,7 @@ function stateOf(r) {
   if ([0, 1].includes(r.toggle)) state.on = r.toggle === 1;
   else if (r.selected || (r.type === 50013 && 'selected' in r)) state.on = !!r.selected;
   if (r.open === 1) state.open = true;
+  else if (r.open === 0 && (r.type === TREE || r.type === BUTTON)) state.open = false; // more comes out of it; of a drop-down or a menu that goes without saying
   return state;
 }
 
@@ -96,7 +99,9 @@ function sort(raw, { box = null, browser = false, max = 120, docs = false } = {}
   const strip = browser ? all.filter((r) => r.type === 50019 && !r.front && r.y < top) : [];
   const headings = [], notes = [], spots = [];
   let list = [], shutter = null, grey = []; // what is there but greyed out
+  const written = all.filter((r) => r.type === WORDS);
   for (const r of all) {
+    if (!r.name && ICONS.has(r.type) && !r.dialog && (r.name = tidyName(nameOf(r, written)))) r.sign = true;
     if (r.type === WORDS && !r.presses) {
       if (r.name) (r.heading ? headings : notes).push(r);
       continue;
@@ -152,6 +157,7 @@ function sort(raw, { box = null, browser = false, max = 120, docs = false } = {}
     const item = { id: i + 1, name: r.name, type: r.type, x: r.x, y: r.y, w: r.w, h: r.h, ...stateOf(r) };
     for (const k of ['focused', 'front', 'frame', 'main', 'password']) if (r[k]) item[k] = true;
     if (r.url) item.url = r.url;
+    if (r.sign) item.own = ''; // what it calls itself, for finding it again
     return item;
   });
   return { items, headings, notes, worth, cut, spots, shutter, scale, grey };
@@ -161,6 +167,7 @@ const WEIGHTS = { [BUTTON]: 40, 50031: 40, 50002: 42, 50003: 45, [EDIT]: 60, [LI
 /** How likely it is to be needed. */
 const weight = (r) => (WEIGHTS[r.type] ?? 15) + (r.front ? 60 : 0) + (r.focused ? 60 : 0) + (r.frame ? (r.type === EDIT ? -20 : -45) : 0) - (r.name.length > 60 ? 6 : 0);
 
+const ROWS_TOLD = 12; // of things that are on every row, how many are told with their row
 const MAIN_SHARE = 0.5; // of the room, for the entries of the main list
 
 const short = (s, n) => (s.length > n ? s.slice(0, n - 1).trimEnd() + '…' : s);
@@ -180,7 +187,9 @@ class Outline {
    * @param most tokens for the items, roughly  @param only which items to tell about
    */
   text(shot, toShot = (x, y) => ({ x: ((x - shot.bounds.x) / shot.bounds.width) * shot.w, y: ((y - shot.bounds.y) / shot.bounds.height) * shot.h }), { most = 400, only = null } = {}) {
-    const lines = [];
+    const lines = [], twice = new Map();
+    let told = 0;
+    for (const it of this.items) if (it.name && !it.frame) twice.set(it.name, (twice.get(it.name) || 0) + 1);
     for (const it of this.items) {
       if (only && !only(it)) continue;
       const p = toShot(it.x, it.y);
@@ -190,10 +199,13 @@ class Outline {
         it.password ? 'password field' : kind === 'button' ? '' : kind,
         it.value ? `"${short(it.value, 40)}"` : '',
         it.on === undefined ? '' : it.type === 50019 || LISTED.has(it.type) ? 'selected' : it.on ? 'on' : 'off',
-        it.open ? 'open' : '',
+        it.open ? 'open' : it.open === false ? 'closed' : '',
         it.focused ? 'has cursor' : '',
       ].filter(Boolean).join(' ');
-      const line = `${it.id} ${short(it.name, 50) || '(no name)'}${state ? ` [${state}]` : ''} ${Math.round(p.x)},${Math.round(p.y)}`;
+      // "Delete" on every row: the row is told as well.
+      const [mate] = twice.get(it.name) > 1 && told < ROWS_TOLD && !LISTED.has(it.type) ? beside(this.items, it) : [];
+      if (mate) told++;
+      const line = `${it.id} ${short(it.name, 50) || '(no name)'}${mate ? ` (beside "${short(mate, 24)}")` : ''}${state ? ` [${state}]` : ''} ${Math.round(p.x)},${Math.round(p.y)}`;
       lines.push({ it, kind, line, worth: this.worth.get(it.id) });
     }
     if (!lines.length) return '';
@@ -235,7 +247,47 @@ class Outline {
     if (Object.keys(kinds).length) {
       out.push(`Not listed: ${Object.entries(kinds).sort((a, b) => b[1] - a[1]).map(([k, n]) => plural(n, k)).join(', ')}.`);
     }
+    const grey = [...new Set(this.grey.filter((r) => !r.frame && r.type !== WORDS && (!only || only(r)) && (!front || r.front)).map((r) => short(r.name, 30)))];
+    if (grey.length) out.push(`Greyed out: ${grey.slice(0, 6).join(', ')}${grey.length > 6 ? ` and ${grey.length - 6} more` : ''}.`);
     return out.join('\n');
+  }
+
+  /**
+   * What was in the list before keeps its number, as long as it is there: "#14" means the same thing for the whole job.
+   * A number that has become free is not given to something else at once.
+   * @param last the list that the model has been given
+   */
+  adopt(last) {
+    if (!last || last.wide || this.wide || String(last.hwnd) !== String(this.hwnd)) return this;
+    const groups = (items) => items.reduce((m, r) => m.set(`${r.type}|${r.front ? 1 : 0}|${r.name}`, [...(m.get(`${r.type}|${r.front ? 1 : 0}|${r.name}`) || []), r]), new Map());
+    const old = groups(last.items), was = new Map(), far = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+    for (const [k, now] of groups(this.items)) {
+      const before = old.get(k) || [];
+      // Of several alike the ones that stand where they stood; and of those that moved together, as when a page is scrolled, none for certain.
+      if (before.length === 1 && now.length === 1 && (now[0].name || far(now[0], before[0]) <= 6)) was.set(now[0], before[0].id);
+      else for (const b of before) {
+        const near = now.find((r) => !was.has(r) && far(r, b) <= 6);
+        if (near) was.set(near, b.id);
+      }
+    }
+    if (!was.size) return this;
+    const taken = new Set([...last.items.map((r) => r.id)]), worth = new Map();
+    let free = 1;
+    for (const r of this.items) {
+      const id = was.get(r) ?? (() => {
+        while (taken.has(free)) free++;
+        return free++;
+      })();
+      worth.set(id, this.worth.get(r.id));
+      r.id = id;
+    }
+    this.worth = worth;
+    return this;
+  }
+
+  /** The thing with this number. */
+  byId(id) {
+    return this.items.find((r) => r.id === Number(id));
   }
 }
 
