@@ -9,7 +9,7 @@ const MONO = "'Cascadia Mono', Consolas, 'DejaVu Sans Mono', monospace";
 const PLAIN = /^(?:none|#[0-9a-f]{3,8}|url\(#[\w-]+\))$/i;
 let count = 0;
 
-const MOVERS = 14, LASTS = 24000; // so many at once, for so long: more would keep the processor busy
+const MOVERS = 20, LASTS = 24000; // so many at once, for so long: more would keep the processor busy
 const turn = (d) => `rotate(${d}deg)`, down = (y) => `translateY(${y}px)`;
 const MOVES = {
   spin: () => [{ transform: turn(0) }, { transform: turn(360) }],
@@ -271,7 +271,9 @@ export class SceneView {
     this.going.forEach((a) => a.cancel());
     this.going = [];
     if (calm) return;
-    const all = [...this.items.values()].filter((it) => (it.spec.dim ?? 1) === 1).flatMap((it) => [...it.inner.querySelectorAll('[data-move]')]);
+    // What the scene tells goes first; what only lives in the background has the rest.
+    const lead = (it) => (/^e:/.test(it.spec.id) ? 0 : 1);
+    const all = [...this.items.values()].filter((it) => (it.spec.dim ?? 1) === 1).sort((a, b) => lead(a) - lead(b)).flatMap((it) => [...it.inner.querySelectorAll('[data-move]')]);
     for (const node of all.slice(0, MOVERS)) {
       const m = node.move, frames = MOVES[m.how]?.(Number(m.by) || 0);
       if (!frames) continue;

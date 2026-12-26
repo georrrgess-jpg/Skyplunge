@@ -114,7 +114,7 @@ const beside = (pts, w, h) => [0.5, 0.42, 0.58, 0.34, 0.66, 0.26, 0.74].flatMap(
 function panel(scene, name) {
   const t = scene.theme, whole = !!groundOf(name), [fw, fh] = FIGURES[name], room = whole ? { w: W - 2 * EDGE + 34, h: B - TOP + 12 } : { w: W - 2 * EDGE - 150, h: B - TOP - 26 }, k = Math.min(1.9, room.w / fw, room.h / fh), cx = W / 2, cy = TOP + (B - TOP) / 2 + (whole ? 3 : 0), art = figure(scene, name);
   if (!whole) scene.item('decor:air', { x: cx, y: cy }, [halo(scene, 0, 0, Math.max(fw, fh) * k * 0.62, '#ffffff', t.dark ? 0.1 : 0.6)]);
-  scene.item('figure', { x: cx, y: cy, enter: 'fade' }, [...(whole ? lift(t, (-fw * k) / 2, (-fh * k) / 2, fw * k, fh * k, 22, 0.8) : []), { t: 'g', x: 0, y: 0, k: Number(k.toFixed(4)), els: whole && t.dark && !NIGHT.has(name) ? [...art.els, rect(-fw / 2, -fh / 2, fw, fh, 0, { fill: '#0b0e2c', o: 0.27 })] : art.els, ...(whole ? { clip: rounded(fw, fh, 22 / k) } : {}) }]);
+  scene.item('figure', { x: cx, y: cy, enter: 'fade' }, [...(whole ? lift(t, (-fw * k) / 2, (-fh * k) / 2, fw * k, fh * k, 22, 0.8) : []), { t: 'g', x: 0, y: 0, k: Number(k.toFixed(4)), els: whole && t.dark && !NIGHT.has(name) ? [rect(-fw / 2, -fh / 2, fw, fh, 0, { fill: '#d6e6f0' }), ...art.els, rect(-fw / 2, -fh / 2, fw, fh, 0, { fill: '#0b0e2c', o: 0.27 })] : art.els, ...(whole ? { clip: rounded(fw, fh, 22 / k) } : {}) }]);
   return { k, cx, cy, at: ([x, y]) => [cx + x * k, cy + y * k] };
 }
 
@@ -150,13 +150,13 @@ function situated(scene, { titles, all, upto, lit, fresh, sub }) {
   }
   const pads = { w: 26, h: 14 };
   for (const n of known) {
-    const p = spots.get(n.id), m = wrap(n.label, { max: 150, grow: 190, size: 17, weight: 700, lines: 2 }), state = stateOf(n.sub), s = state ? gauge(state) : n.sub ? wrap(n.sub, { max: 170, size: 16.4, weight: 520, lines: 2 }) : null, w = Math.max(m.w, s?.w || 0) + pads.w, h = m.h + (s ? s.h + 3 : 0) + pads.h, inset = insets.find((q) => q.id === n.id);
+    const p = spots.get(n.id), m = wrap(n.label, { max: 156, grow: 200, size: 18, weight: 700, lines: 2 }), state = stateOf(n.sub), s = state ? gauge(state) : n.sub ? wrap(n.sub, { max: 178, size: 17.4, weight: 520, lines: 2 }) : null, w = Math.max(m.w, s?.w || 0) + pads.w, h = m.h + (s ? s.h + 3 : 0) + pads.h, inset = insets.find((q) => q.id === n.id);
     const places = inset ? [1, -1].map((d) => ({ x: p[0], y: p[1] + d * (inset.r + h / 2 + 4), cost: d > 0 ? 0 : 20 })).map((c) => ({ ...c, x: Math.max(AREA.x0 + w / 2, Math.min(AREA.x1 - w / 2, c.x)) })) : rings(p, w, h, [cx, cy]);
     labels.push({ id: n.id, n, m, s, state, w, h, spot: inset ? null : p, places });
   }
   for (const w of ways) {
     if (!w.e.label) continue;
-    const m = wrap(w.e.label, { max: 130, grow: 160, size: 16.4, weight: 640, lines: 2 });
+    const m = wrap(w.e.label, { max: 138, grow: 168, size: 17.4, weight: 640, lines: 2 });
     labels.push({ id: `l:${w.e.id}`, way: w.e.id, m, w: m.w + 16, h: m.h + 6, places: beside(w.pts, m.w + 16, m.h + 6), on: w.on, hue: w.hue });
   }
   settle(labels, still);
@@ -186,12 +186,12 @@ function situated(scene, { titles, all, upto, lit, fresh, sub }) {
   return true;
 }
 
-/** Steps and rounds whose every station has its place in one picture go through that picture. */
+/** Steps, rounds and layers whose every station has its place in one picture go through that picture. */
 function told(scene, s, titles) {
   const nodes = body(s.lines).rows.map(({ text: l }) => { const [a, b] = pair(l.replace(/^\(?\d{1,2}[.)]\s+/, '')); return { ...item(a), ...(b ? { sub: item(b).label } : {}) }; }).filter((q) => q.label).map((q, i) => ({ ...q, id: `${i}`, nr: s.kind === 'steps' ? i + 1 : 0 }));
   const set = settingFor(titles, nodes);
   if (!set || set.at.size < nodes.length || nodes.length < 3 || nodes.length > 6) return false;
-  const edges = nodes.map((n, i) => ({ id: `${i}`, a: n.id, b: nodes[(i + 1) % nodes.length].id })).slice(0, s.kind === 'cycle' ? nodes.length : -1), all = { nodes, edges };
+  const edges = nodes.map((n, i) => ({ id: `${i}`, a: n.id, b: nodes[(i + 1) % nodes.length].id })).slice(0, s.kind === 'cycle' ? nodes.length : s.kind === 'steps' ? -1 : 0), all = { nodes, edges };
   return situated(scene, { titles, all, upto: all, lit: new Set(), fresh: new Set(), sub: new Map(nodes.map((n) => [n.id, n.sub])) });
 }
 

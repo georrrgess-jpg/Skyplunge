@@ -156,7 +156,7 @@ class Story {
     const mark = scene.items.length;
     let done = false;
     try {
-      done = ((s.kind === 'cycle' || s.kind === 'steps') && told(scene, s, [options.topic, s.title])) || SCENES[s.kind]?.(scene, s.lines, options);
+      done = (['cycle', 'steps', 'layers'].includes(s.kind) && told(scene, s, [options.topic, s.title])) || SCENES[s.kind]?.(scene, s.lines, options);
     } catch (e) {
       if (!NEW.has(s.kind)) throw e;
       options.problems?.push(e.message);
@@ -213,8 +213,6 @@ class Story {
     const all = readGraph(plain.flatMap(({ s }) => s.lines)), upto = readGraph(plain.filter(({ k }) => k <= i).flatMap(({ s }) => s.lines)), now = readGraph(this.scenes[i].kind ? [] : this.scenes[i].lines);
     const known = new Set(upto.nodes.map((n) => n.id)), lit = new Set(now.nodes.map((n) => n.id)), fresh = new Set(now.edges.map((e) => e.id)), drawn = new Set(upto.edges.map((e) => e.id));
     if (!known.size) return this.words(scene, i, seed);
-    // Things that nothing joins, here or in another scene, stand side by side.
-    if (!all.edges.length && plain.length === 1 && side(scene, this.scenes[i].lines)) return;
     all.nodes.forEach((n, k) => {
       delete n.group;
       n.shape = /\?$/.test(n.label) ? 'choice' : 'box';
@@ -224,6 +222,8 @@ class Story {
     // Where all this is known as one picture, it is told there.
     const set = { lit, fresh, sub: new Map(upto.nodes.map((n) => [n.id, n.sub])) };
     if (situated(scene, { ...set, titles: [this.title, ...plain.map(({ s }) => s.title)], all, upto }) || (now.edges.length && plain.length > 1 && situated(scene, { ...set, titles: [this.title, this.scenes[i].title], all: now, upto: now }))) return;
+    // Things that nothing joins, here or in another scene, stand side by side.
+    if (!all.edges.length && plain.length === 1 && side(scene, this.scenes[i].lines)) return;
     // Where a scene has callouts, paper is kept free for them in all that share the picture.
     const low = plain.some(({ s }) => s.notes?.length) ? 62 : 0, at = arrange(t, all.nodes, all.edges, seed, low), P = (id) => at.nodes.get(id), of = new Map(all.nodes.map((n) => [n.id, n]));
     for (const e of all.edges) {
