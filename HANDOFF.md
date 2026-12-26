@@ -24,8 +24,8 @@ If "backups stay local" and "push so that others can see it" pull in different d
 
 | | |
 | --- | --- |
-| Published version | 4.1.1 |
-| Version in the code | 4.1.2, not published: needs the owner's yes. Green Windows run of the app as it is: 51867825285; publish from a green run of the commit that is released |
+| Published version | 4.1.2, from commit `988e2bd` (Windows run 51875634532, 44 of 44 green) |
+| Version in the code | 4.1.2 |
 | Shared branch | `claude/dazzling-ritchie-sf1bvx` (also the default branch) |
 | Download | <https://github.com/georrrgess-jpg/skyplunge/releases/latest/download/Bob-Setup.exe> |
 
@@ -74,8 +74,8 @@ The newest first. Keep about ten; older ones are in the Git history. Copy this:
 
 - Branch and last commit: `claude/dazzling-ritchie-sf1bvx`, see `git log -1 -- src/main/parts/saved.js`
 - Done: Bob deletes whatever he has just saved, in any everyday wording (`src/main/saved.js`, `src/main/parts/saved.js`, `src/main/packs/saved.js`). These two project files.
-- Not done: 4.1.2 is not published.
+- Not done: nothing. 4.1.2 was published on 2026-12-26.
 - Tested: `test/saved.test.js` and new checks in `test/windows-undo.js`. The result of the full Windows run is on GitHub under Actions.
 - Not checked: the wordings that only the real model understands.
 - Watch out for: a new kind of thing that Bob keeps needs an entry in `KEPT` in `src/main/parts/saved.js`.
-- Next step: ask the owner whether to publish 4.1.2.
+- Next step: none.
