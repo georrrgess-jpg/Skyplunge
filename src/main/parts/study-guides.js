@@ -62,7 +62,7 @@ module.exports = (ctx) => {
     id: g.id, title: g.title, idea: g.idea, kind: g.kind, source: g.source, left: g.left, made: g.made, at: g.at, here: g.here, todo: g.todo !== null && making?.guide !== g.id,
     count: g.parts.length, seen: g.parts.filter((p) => p.seen).length, known: g.parts.filter((p) => p.know === 'yes' || level(p) >= 0.8).length, grasp: grasp(g), minutes: minutes(g), rev: revs.get(g.id) || 0,
   });
-  const whole = (g, look = subject(g.title, g.idea)) => ({ ...card(g), look, noted: NOTED.has(g.kind), parts: g.parts.map((p) => shownPart(p, look.hue)) });
+  const whole = (g, look = subject(g.title, g.idea)) => ({ ...card(g), look, noted: NOTED.has(g.kind), play: !!ctx.parts?.lab?.find(g.title), parts: g.parts.map((p) => shownPart(p, look.hue)) });
   const teachView = () => teach && {
     guide: teach.guide?.id || '', part: teach.part?.id || '', name: teach.name, stage: teach.stage, told: teach.told.join(' '), ask: teach.before?.ask || '', result: teach.result, was: teach.was,
     history: teach.part ? teach.part.taught.map((t) => t.score) : [],
@@ -510,6 +510,7 @@ module.exports = (ctx) => {
       if (fresh?.id === id) fresh = null;
       return whole(one(id));
     },
+    play: (id) => { const found = ctx.parts.lab?.find(one(id).title); return found ? ctx.parts.lab.open({ id: found.id }) : false; }, // the picture to try it with
     shown: () => void (fresh = null),
     /** Where they are reading, so that "read this" means that part, and the guide opens there again. */
     here({ guide, part } = {}) {

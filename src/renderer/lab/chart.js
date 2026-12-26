@@ -34,12 +34,12 @@ export class Chart {
   bounds() {
     if (this.reach) return this.reach;
     const { lines, x, y, bars = [] } = this.data, all = [...lines, ...(this.was || [])].flatMap((l) => l.pts), ys = all.map((p) => p[1]).concat(bars.map((b) => b[1])).filter(Number.isFinite), xs = all.map((p) => p[0]).concat(bars.map((b) => b[0]));
-    let [lo, hi] = y || [Math.min(0, ...ys), Math.max(...ys)];
+    let lo = y?.[0] ?? Math.min(0, ...ys), hi = y?.[1] ?? Math.max(...ys);
     if (!(hi > lo)) hi = lo + 1;
-    if (!y) hi += (hi - lo) * 0.08, lo < 0 && (lo -= (hi - lo) * 0.05);
+    if (y?.[1] === undefined) hi += (hi - lo) * 0.08, lo < 0 && !y && (lo -= (hi - lo) * 0.05);
     // A little change of a handle does not shake the axis: it only grows, or shrinks when there is much too much of it.
     const old = this.axis;
-    if (!y && old && old[0] === lo && hi <= old[1] && hi > old[1] * 0.45) hi = old[1];
+    if (y?.[1] === undefined && old && old[0] === lo && hi <= old[1] && hi > old[1] * 0.45) hi = old[1];
     this.axis = [lo, hi];
     return (this.reach = { x: x || [Math.min(...xs), Math.max(...xs)], y: [lo, hi] });
   }

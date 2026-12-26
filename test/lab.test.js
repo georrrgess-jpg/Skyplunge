@@ -151,6 +151,21 @@ test('what is said in front of a picture moves the right thing', () => {
   for (const s of ['what is the weather', 'what’s the time', 'how do I open my mail', 'who won the game', 'thanks']) assert.equal(question(s, T('ramp')), false, s);
 });
 
+test('a chart reaches as far as its lines, and on the map of ideas nobody stands on anybody', async () => {
+  const { Chart } = await painter('chart.js'), bounds = (y, top) => Chart.prototype.bounds.call({ data: { lines: [{ pts: [[0, 0], [1, top]] }], y } }).y;
+  assert.ok(bounds([0, undefined], 500)[1] > 500, 'also when only its lower end is given');
+  assert.deepEqual(bounds([40, 100], 90), [40, 100]);
+  assert.ok(bounds(null, 5)[1] > 5);
+  const { places } = await painter('ideas.js');
+  for (const more of [0, 1, 23]) {
+    const ids = [...TOPICS.map((t) => t.id), ...Array.from({ length: more }, (_, i) => `made-${i}`)], links = TOPICS.flatMap((t) => (t.near || []).filter(([to]) => ids.includes(to)).map(([to]) => [t.id, to]));
+    assert.ok(links.length >= TOPICS.length, 'they lead to one another');
+    const { at, h } = places(ids, links), all = [...at.values()];
+    assert.equal(at.size, ids.length);
+    for (const [i, p] of all.entries()) { assert.ok(p[0] > 60 && p[0] < 940 && p[1] > 40 && p[1] < h - 60); for (const q of all.slice(i + 1)) assert.ok(Math.abs(p[0] - q[0]) > 120 || Math.abs(p[1] - q[1]) > 120); }
+  }
+});
+
 // --- a picture that the model writes ------------------------------------------------------------------------
 const GOOD = {
   title: 'Bicycle gears', subject: 'Machines', hue: 'gold', idea: 'A gear trades strength for way.',
@@ -211,7 +226,7 @@ async function bob(t) {
   const say = () => open && page.here({ ...open, t: 0, out: sim ? sim(open.v).at(0).out : {}, playing: true });
   Object.assign(b.ctx.home, { window: () => ({ isVisible: () => true, isFocused: () => true }), open: (n) => opened.push(n), tell: (n, d) => { if (n === 'lab' && d.act) { did.push(d.act); if (open?.id === d.act.id) { Object.assign(open.v, d.act.set); if (d.act.in) open.place = d.act.in; if (d.act.part !== undefined) open.part = d.act.part || ''; setTimeout(say, 20); } } } });
   b.ctx.parts.learn.once.data = async (brief, material, ask) => { asked.push({ brief, material, ask }); return replies.shift() ?? null; };
-  return { ...b, page, did, opened, replies, asked, show, api: b.ctx.parts.lab };
+  return { ...b, guides: pages.get('guides'), page, did, opened, replies, asked, show, api: b.ctx.parts.lab };
 }
 
 test('Bob opens a picture, moves what is said, says what followed, and answers about it', async (t) => {
@@ -276,6 +291,14 @@ test('from an explanation and back, a tour that can be stopped, and what was fou
   assert.deepEqual(new Kept(api.kept.file).of('engine').tries, [1], 'it is there again next time');
 });
 
+test('it starts before the part that does the learning, as it does on a PC, and a study guide leads to it', async (t) => {
+  const late = { ...(await everyone(t)).ctx, parts: {}, home: { page() {}, tell() {}, open() {}, window: () => null }, talk: { use() {}, on() {}, emit() {} }, onQuit() {} };
+  const api = require('../src/main/parts/lab')(late);
+  assert.equal(api.find('orbits').id, 'orbits');
+  const b = await bob(t), pages = b.guides, g = b.ctx.parts['study-guides'];
+  assert.ok(g && pages.play);
+});
+
 test('a picture is made for any other topic, kept, deleted by a word and brought back; without a key he says so', async (t) => {
   const b = await bob(t), { page, api } = b;
   b.replies.push(GOOD);
@@ -299,7 +322,7 @@ test('a picture is made for any other topic, kept, deleted by a word and brought
 
 // --- the page ------------------------------------------------------------------------------------------------------
 test('the page: names, sizes, contrast and keys, dark and light, and nothing cut off at 200 percent', { skip: playwright() ? false : 'Playwright is not installed: npm install -g playwright', timeout: 300000 }, async (t) => {
-  const pages = new Map(), b = await everyone(t, { pages }), P = pages.get('lab'), place = await serve(), browser = await playwright().chromium.launch();
+  const pages = new Map(), b = await everyone(t, { pages }), place = await serve(), browser = await playwright().chromium.launch();
   t.after(() => (browser.close(), place.close()));
   const { EASE, easeOf } = require('../src/main/ease'), reader = await browser.newPage();
   b.ctx.parts.lab.kept.add({ id: 'made-1', name: 'Bicycle gears', at: 1, script: GOOD });
@@ -334,6 +357,8 @@ test('the page: names, sizes, contrast and keys, dark and light, and nothing cut
     const p = await open(how, id), { small, wide } = await p.evaluate(seenOn), at = `${how} ${id || 'all'}`;
     assert.deepEqual((await nameless(p)).bad, [], at);
     assert.deepEqual(small, [], at);
+    const low = await faint(p, reader, (await p.evaluate(look)).words, how === 'high' ? 7 : 4.5);
+    assert.deepEqual(low, [], at);
     assert.ok(wide <= 1, at);
     const own = new Set(await p.evaluate(() => [...document.querySelectorAll('#view :is(button, input), .lab-canvas')].map((e) => (e.getAttribute('aria-label') || e.textContent.trim()).slice(0, 50))));
     const { lost: all, blind } = await walk(p, 260, { arrows: Boolean(id) }), lost = all.filter((x) => own.has(x)); // the rail beside it is walked through in access.test.js
@@ -369,5 +394,4 @@ test('the page: names, sizes, contrast and keys, dark and light, and nothing cut
     for (const x of topic.places.slice(1)) { await p.evaluate(({ id, x: to }) => window.tell('home:event', { page: 'lab', data: { act: { id, in: to } } }), { id: topic.id, x: x.id }); await p.waitForTimeout(150); }
   }
   assert.deepEqual(p.errors, []);
-  void look; void faint; void reader; void P;
 });

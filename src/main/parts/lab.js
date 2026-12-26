@@ -16,7 +16,8 @@ const AFTER_MS = 1300; // so long he waits to see what a handle has done
 const NEAR_BY = new Set(['out', 'home', 'zoom', 'large', 'time', 'reset', 'what', 'more', 'task', 'answer', 'near', 'tour', 'stop']); // these could mean anything else as well
 
 module.exports = (ctx) => {
-  const { app, agent, talk, home, settings, onQuit, parts = {} } = ctx, { once } = parts.learn || {};
+  const { app, agent, talk, home, settings, onQuit, parts = {} } = ctx;
+  const once = () => { const found = parts.learn?.once; if (!found) throw new Error('Learning did not start, so I can’t build pictures now.'); return found; }; // asked for when it is used: it starts after this part
   const kept = new Kept(path.join(app.getPath('userData'), 'discover.json'), ctx.lab);
   const built = new Map(); // topics out of what was written, by id
   const madeOf = (x) => { if (!built.has(x.id)) { let t = null; try { t = build(x.script, x.name); } catch (e) { console.error('Discover:', e.message); } built.set(x.id, t && { ...t, id: x.id, own: false, rev: x.at }); } return built.get(x.id); };
@@ -31,7 +32,7 @@ module.exports = (ctx) => {
   const needKey = () => { if (!settings.key()) throw new Error('For that I need your OpenAI key. You can add it in Settings.'); };
 
   // --- the page ----------------------------------------------------------------------------------------
-  const card = (x) => { const s = kept.of(x.id); return { id: x.id, own: !!x.own, title: x.title, subject: x.subject, hue: x.hue, idea: x.idea, words: x.words || '', vars: x.vars, layers: x.layers, time: x.time, places: x.places, made: x.made, rev: x.rev, tries: (x.tries || []).length, seen: s?.at || 0, done: s?.tries.length || 0 }; };
+  const card = (x) => { const s = kept.of(x.id); return { id: x.id, own: !!x.own, title: x.title, subject: x.subject, hue: x.hue, idea: x.idea, words: x.words || '', near: x.near, vars: x.vars, layers: x.layers, time: x.time, places: x.places, made: x.made, rev: x.rev, tries: (x.tries || []).length, seen: s?.at || 0, done: s?.tries.length || 0 }; };
   const view = () => ({ topics: lab.topics().map(card), made: made().map(card), making: making && { name: making.name }, hasKey: !!settings.key(), undo: !!kept.bin, show, trouble: kept.trouble && `I can’t save what you find out: ${kept.trouble}` });
   const changed = () => home.tell('lab', view());
   const visible = () => { try { const w = home.window?.(); return !!w && w.isVisible?.() !== false; } catch { return false; } };
@@ -55,7 +56,7 @@ module.exports = (ctx) => {
     const stop = new AbortController(), mine = (making = { name: cap(topic), stop });
     changed();
     try {
-      const script = await write(once, topic, { signal: stop.signal });
+      const script = await write(once(), topic, { signal: stop.signal });
       if (stop.signal.aborted) return null;
       if (!script) throw new Error(`I couldn’t build a picture for “${topic}” that holds together. Say “explain ${topic}”, and I’ll show it on the board.`);
       const id = `made-${kept.now().toString(36)}`;
@@ -135,7 +136,7 @@ module.exports = (ctx) => {
   }
   async function reply(t, text) {
     needKey();
-    const got = await answer(once, text, about(t));
+    const got = await answer(once(), text, about(t));
     if (!got) throw new Error('I couldn’t find a good answer to that. Try asking it in another way.');
     const set = {}, layers = {};
     for (const [k, x] of Object.entries(got.set && typeof got.set === 'object' ? got.set : {})) { const q = t.vars.find((y) => y.id === k), num = Number(x); if (q && Number.isFinite(num)) set[k] = 'min' in q ? Math.max(q.min, Math.min(q.max, num)) : num; }
