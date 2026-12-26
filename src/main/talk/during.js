@@ -63,7 +63,7 @@ class During {
   /** Questions about how far he is, and a break: at once, for nothing. */
   here(text) {
     const { agent } = this;
-    if (agent.approval) return null;
+    if (agent.approval || /^\W*(?:hi|hey|hello)\b/i.test(text) && !this.sort(text)?.about) return null; // a greeting has its own answer
     const found = this.sort(text);
     if (found?.kind === 'status') return { care: 'now', run: async () => ({ answer: this.standing(found.about) }) };
     // "Nice" in the middle of it wants no "glad you like it"; thanks and a greeting are answered as ever.

@@ -361,7 +361,7 @@ exports.SAID = {
     'why did that not work', 'um why did you stop', 'why didn\'t you do it', 'why did it fail',
   ],
   around: [
-    '[busy] why are you so slow', 'what can you do',
+    '[busy] why are you so slow', 'what can you do', '[busy] whats taking so long',
   ],
   text: [
     '[selected] make this friendlier', '[selected] shorten it', '[selected] fix the grammar', '[selected] turn this into bullet points', '[selected] translate this to Spanish',
@@ -461,8 +461,8 @@ exports.SAID = {
     'why do computers get slow', 'why do people forget things',
     'what countries are in G7', 'how do you row a boat', 'what is the total population of France',
   ],
-  during: [ // about the job in front, and answered beside it
-    '[busy] whats taking so long', '[busy] what are you doing', '[busy] how far are you?', '[busy] what\'s next', '[busy] how much longer', '[busy] are you done yet', '[busy] are you still there',
+  jobs: [
+    '[busy] what are you doing', '[busy] how far are you?', '[busy] what\'s next', '[busy] how much longer', '[busy] are you done yet', '[busy] are you still there',
   ],
   stop: [
     'stop', 'never mind', '[busy] stop', '[busy] cancel that', '[busy] never mind, stop', '[quiz] never mind', 'forget it',
