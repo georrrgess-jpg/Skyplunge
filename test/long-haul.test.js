@@ -226,6 +226,26 @@ test('an empty account breaks it off; once there is credit, “go on” does the
   assert.ok(blocks.includes('on'), 'and did not while he worked');
 });
 
+test('a bare “go on” after another job is not about the one that they stopped before it', async (t) => {
+  const dir = folder(t), { screens } = rows(30), works = worker(30);
+  let other = false;
+  const r = bob(t, screens, { model: (text, fresh, n) => (other ? 'done Okay.' : works(text, fresh, n)) }), { part } = home(t, dir, r);
+  r.talk.work('tick all 30 rows in this register');
+  await until(() => r.told.length === 5);
+  r.agent.halt();
+  await r.ended(500);
+  assert.ok(part.unfinished());
+  const took = () => r.told.slice(-1)[0];
+  other = true;
+  await r.ask('open the calendar');
+  await r.talk.submit('go on');
+  await r.ended();
+  assert.doesNotMatch(took(), /This job broke off/);
+  await r.talk.submit('go on with the unfinished job');
+  await until(() => /This job broke off/.test(took()));
+  await r.ended();
+});
+
 test('the unfinished job is told of when asked, and forgotten at a word; an old one is not brought up', async (t) => {
   const dir = folder(t), job = { wish: 'sort the 40 invoices', at: Date.now(), facts: [], made: [], deeds: [], plan: { list: ['Read', 'Sort'], proof: [[], []], before: [], at: 2 }, ledger: {} };
   const write = (j) => fs.writeFileSync(path.join(dir, 'unfinished.json'), JSON.stringify({ version: 1, job: j }));

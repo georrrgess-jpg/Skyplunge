@@ -64,7 +64,10 @@ module.exports = (ctx) => {
   agent.on('rounds', (r) => r && save());
   agent.on('approval', rest); // until they are back the PC may sleep
   agent.on('state', (s, detail) => /^Waiting(?: for the internet|, )/.test(detail || '') && rest());
-  agent.on('begin', () => (mine = false));
+  agent.on('begin', () => {
+    mine = false;
+    if (waiting) waiting.past = true; // from now on "go on" by itself may be about the newer one
+  });
   agent.on('finished', () => {
     rest();
     const op = agent.ended?.op, long = agent.ledger.long && !agent.by;
@@ -115,7 +118,7 @@ module.exports = (ctx) => {
       if (!job || running || t.length > 90) return null;
       if (DROP.test(t)) return { care: 'soon', run: async () => ((waiting = null), wipe(), { answer: 'Okay, that one is forgotten.' }) };
       if (WHAT.test(t)) return { care: 'soon', run: async () => ({ answer: `“${cut(job.wish)}” is not finished${far(job) ? `; ${far(job)}` : ''}. Say “go on with the unfinished job” and I do the rest.` }) };
-      const just = !wasAsked && !agent.parked && Date.now() - job.since < JUST_MS && GO_ON.test(t);
+      const just = !wasAsked && !agent.parked && !job.past && Date.now() - job.since < JUST_MS && GO_ON.test(t);
       return just || GO_ON_IT.test(t) ? { care: 'certain', run: async () => goOn() } : null;
     },
   });
