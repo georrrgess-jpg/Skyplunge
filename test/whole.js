@@ -76,6 +76,7 @@ async function whole(t, options) {
     r.input.windowInfo = () => ({ x: 0, y: 0, width: 1600, height: 1040, scale: 1 });
   }
   const off = () => quit.splice(0).forEach((fn) => fn());
+  const lastToClose = require('./own-home').shareProfile(dir);
   t.after(async () => {
     api.close();
     board.close();
@@ -83,6 +84,9 @@ async function whole(t, options) {
     off();
     await api.inside.list.writing;
     await ctx.parts.crew?.saving?.(); // a queued job may still be flushing the Workshop history
+    await ctx.parts.web?.saving?.();
+    await ctx.parts.long?.settled?.();
+    if (!lastToClose()) return;
     try {
       fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }); // the list may just be saving
     } catch {} // Windows sweeps its folder for temporary files itself

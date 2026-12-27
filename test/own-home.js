@@ -53,4 +53,17 @@ const outside = () => {
   return Object.assign(all, JSON.parse(env.BOB_TEST_REAL || '{}'));
 };
 
-module.exports = { home: env.BOB_TEST_HOME, outside };
+// A restart test attaches two fixtures to the same profile. Only the last
+// fixture to finish flushing its writers can remove their shared directory.
+const profiles = new Map();
+function shareProfile(dir) {
+  profiles.set(dir, (profiles.get(dir) || 0) + 1);
+  return function lastToClose() {
+    const left = profiles.get(dir) - 1;
+    if (!left) return profiles.delete(dir);
+    profiles.set(dir, left);
+    return false;
+  };
+}
+
+module.exports = { home: env.BOB_TEST_HOME, outside, shareProfile };

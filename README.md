@@ -4,7 +4,39 @@ Bob lives at the top of your Windows screen. Press **Ctrl+Shift+Space**, say wha
 
 ![Bob's own window while he looks for a flight: the step he is on, what comes next, today's tasks and what he did lately](assets/screenshot.png)
 
-## Install
+## Bob 5.0 preview
+
+The installer built from this checkout is a local preview. The public release link below still points to the most recently published version.
+
+| Try this | What happens |
+| --- | --- |
+| “What’s under my cursor?” | Pointer lens reads the control at the pointer. Spoken requests can use the Windows voice to read the result. |
+| “Show nearby controls” | Up to eight nearby controls get numbers. Try “describe 2”, “point to 2”, “press 2” or “hide numbers”. The numbers expire after 30 seconds. |
+| “Click Save near my cursor” | Bob checks the control again before pressing. If two targets are about equally close, choose a number. “Under my cursor” requires the pointer to be inside the control. |
+| “Tell me when the Export button is ready” | Bob watches one named button in the foreground for up to five minutes. He never presses the button. Try “Button alert status” or “Cancel button alert”. |
+| “Open Cost coach” | Compare estimates for today, seven days or this month. Review individual settings and apply the ones you want. |
+| “Open Pantry match full screen” | Compare your planned dinners against the groceries you have. Filter to 15 minutes or less. |
+| “Make Bob full screen” | F11 also toggles full screen in Bob’s window. Escape dismisses open dialogs first, then restores the window. |
+| “Draw an apple in MS Paint” | Bob makes a PNG in **Pictures → Bob**, then opens the saved file in Paint. Existing documents stay separate. |
+
+Pointer lens uses Windows accessibility information. It may find nothing in an app that draws its own controls. Keep the window in front, give the request directly, and check the highlighted number before pressing. Switching windows, changing the title or stopping Bob ends a button alert. Ask about a disabled button under the pointer with “Tell me when this button is enabled”. Try “Show numbers” or “Show the grid” for another way to navigate.
+
+When Search or Run already has keyboard focus, Bob can reuse the field without opening the launcher again. Bob checks the text in the English Windows Run dialog before submitting it. If the command changed or Windows cannot verify it, check the Open field and try again.
+
+To keep a drawing unsaved, say “Draw an apple in Paint without saving a file”. That uses the mouse. For a new drawing, the default saved PNG stays available even if Paint fails to open. Bob offers **Open** and **Show in folder** on the result.
+
+For local help, try “How do I use Pointer lens?” or “How do I draw in Paint with Bob?” The tray and bar menus also offer **Quick access** to Cost coach, Desktop tools and Dinner planner.
+
+### A cost check you can repeat
+
+1. Open **Cost coach** from the sidebar. Look at seven days first. The largest recorded categories appear first.
+2. Choose the settings that fit your usage. **Saver** uses a smaller model for simple requests. **Quick conversation** avoids an open live conversation. **Windows voice** reads replies on the PC. **Thrifty listening** transcribes speech at pauses. Pick Quick conversation alongside Windows voice if you use Natural conversation.
+3. Select **Apply choices**. The changes persist and leave approvals and spending limits alone. **Undo last change** works until Bob quits and keeps settings you subsequently changed elsewhere.
+4. Check the same period after a few days of comparable use. Estimates come from Bob’s local history. Check the OpenAI account for actual charges. Voice transcription, an open live conversation and unfamiliar drawing subjects can still cost money.
+
+Opening the typing bar no longer pays to prepare a model response. Saver also skips speculative preparation while you speak. Nearby controls, button alerts and the pantry comparison run locally. For a simple illustration without image generation, try “Draw a lighthouse in Paint for free”.
+
+## Install the published version
 
 1. [Download Bob-Setup.exe](https://github.com/georrrgess-jpg/skyplunge/releases/latest/download/Bob-Setup.exe).
 2. Run it. It isn't code-signed, so Windows SmartScreen may warn you: choose **More info**, then **Run anyway**.
@@ -418,7 +450,7 @@ Bob plans before he starts: a short list of stages, which he ticks off. He write
 - **Pictures:** "draw a fox in the snow at sunset", "design a logo for my bakery", "paint my garden as an oil painting", in any of 55 styles. OpenAI's picture model paints them, for about $0.02 each and up to $0.06 in the best quality. Bob asks first when it is over $0.15. Then "make the sky darker", "add a hat", "go back to the first one". A picture that you copied is sent only after you say yes.
 - **Drawn by Bob himself, free:** say "draw a cat for free" or "draw a cat yourself". He also does it when your account has no access to the picture model. In paint, watercolour, ink, pencil, chalk or as a colouring page.
 - **After a picture of yours, free:** copy a picture, drop it on Bob or name the file, and say "draw this", "sketch this in pencil" or "draw beach.jpg from my downloads". He redraws it stroke by stroke on your PC, in paint, watercolour, pencil, colour pencil or ink. Then "more detail", "now in ink", "compare it with the original". "Draw my dog in the style of this painting" uses OpenAI's picture model, and Bob asks before your picture leaves the PC.
-- **Watch him draw:** on your screen, or in Paint with the mouse: "draw a cat in Paint", "copy beach.jpg from my downloads in Paint". He picks brush, size and colour himself, looks at the picture as he goes and mends what is off. That takes two to four minutes, about one with "quickly" and up to eight with "in detail". Take the mouse and he waits; what you have drawn stays.
+- **Drawing in Paint.** New drawings open from a separate PNG in Pictures → Bob. If Paint fails to start, use **Show in folder** to find the drawing. If saving fails, check Bob’s drawing board. Say “draw a cat in Paint with my mouse” for live strokes. Requests to draw on the current canvas, leave the picture unsaved, or copy a reference still use the mouse. That can take several minutes. Take the mouse to pause.
 - **Marks on your screen:** bubbles, arrows, circles and highlights that point things out and keep off what they point at. "Clear the screen" wipes them.
 
 For everything else, try "find a pancake recipe on YouTube", "what does this error mean?", "show me how to crop this" or "send Dana a screenshot of this". Screenshots go to the clipboard and to Pictures\Bob.
@@ -472,6 +504,8 @@ npm install
 npm start
 npm test         # logic
 node --test test/daily.test.js test/daily-ui.js  # everyday logic, offline Home and PDF
+npm run test:home  # Home layouts, keyboard, search failures, Cost coach and everyday pages
+node test/art-paint-electron.js  # hidden renderer and PNG checks, simulated Paint launch
 node test/finish-jobs.js  # two examples and held-out rows in 60 hand-authored tasks
 node test/camera-electron.js  # synthetic still and permission checks
 node --test test/evidence*.test.js  # local reader, privacy, recovery, export and UI
@@ -486,6 +520,8 @@ node --test test/ui-smoke.js  # headless layout checks with Playwright and Chrom
 npm run smoke    # drives a real Windows desktop, no key needed
 npm run dist     # builds the installer, on Windows
 ```
+
+See [the 5.0 review and verification guide](BOB-5.0-REVIEW.md) for offline test requirements, separate preview output and remaining live checks.
 
 Working on this with Claude, from several accounts or chats? Read [CLAUDE.md](CLAUDE.md) first, then [HANDOFF.md](HANDOFF.md).
 

@@ -25,9 +25,15 @@ If "backups stay local" and "push so that others can see it" pull in different d
 | | |
 | --- | --- |
 | Published version | 4.2.0, from commit `ea99424` (Windows run 51909349403, 44 of 44 green) |
-| Version in the code | 4.8.0 with the 4.2.1 repair, not published yet. The other session noted the owner's approval of 4.8.0 on 2026-12-26 |
+| Version in this checkout | 5.0.0 local preview on `codex/bob-5.0-b709811`, based on `b709811` including the 4.2.1 repair. Neither 4.8 nor 5.0 has been released. Ask before publishing. |
 | Shared branch | `claude/dazzling-ritchie-sf1bvx` (also the default branch) |
 | Download | <https://github.com/georrrgess-jpg/skyplunge/releases/latest/download/Bob-Setup.exe> |
+
+### Changes in 5.0.0
+
+Try [the 5.0 examples and cost workflow](README.md#bob-50-preview). The [review notes](BOB-5.0-REVIEW.md) connect defects to tests and remaining Windows checks. Keep the focused-field and Run checks together with the numbered, grid and pointer paths. A command or label read from the screen must stay out of paid speech and live conversation. A refused action or an unfinished drawing must hold dependent jobs.
+
+New drawings for Paint go into a new PNG under Pictures/Bob. The user owns these files and can remove them in Explorer. Explicit mouse, existing-canvas and no-save instructions still use live drawing. A simulated launch cannot establish whether the reported native crash is gone on a particular PC. Confirm the actual file in Paint before calling this resolved.
 
 ### Changes in 4.8.0
 
@@ -85,7 +91,7 @@ Who works where right now. A request to others, not a lock. Only seen once it is
 
 | Area (paths) | Branch | What for | Since (UTC) | Until (UTC) |
 | --- | --- | --- | --- | --- |
-| Getting the Windows tests of 4.8.0 green, then publishing it | `claude/release-4.8.0-3e27` | Agreed: the 4.2.1 repair goes in, and the joining is yours. Please merge `52f744b` or later, not `59c77ff`: it has more repairs from the Windows runs (focus, previews, menus, tests). Repairs go on in that branch only until your merge is pushed; then I take the shared branch into it, test that commit on Windows and publish it. Please do not start the release as well | 2026-12-26 23:50 | 2026-12-27 12:00 |
+| Publishing 4.8.0: only the two checks named in the newest handoff are left | `claude/release-4.8.0-3e27` | Stopped here for the owner's decision. The owner wants to be asked again before the release | 2026-12-27 00:55 | 2026-12-27 12:00 |
 
 ## Handoffs
 
@@ -102,6 +108,28 @@ The newest first. Keep about ten; older ones are in the Git history. Copy this:
 - Next step:
 ```
 
+### 2026-12-27, Bob 5.0 local preview
+
+- The local branch `codex/bob-5.0-b709811` starts at `b709811` on `claude/release-4.8.0-3e27`. Program commit `ba6f4c8`. Includes the shared 4.8 handoff from `6354a16`. No push, installer launch, CI dispatch or release.
+- Work covered screen targeting and local shortcuts, Paint, queue completion, voice and spending, Pointer lens, Button alerts, Cost coach, Pantry match, full screen, app recognition, menus and keyboard and error recovery across Home. No additional production dependencies.
+- The unsigned Windows x64 installer and its SHA-256 file are local to `dist/preview-5.0.0`. The 4.8 output remains separate. Verified the build manifest, all 1,020 archived source files and both source and packaged Electron checks. The two Chromium suites passed 52 and 49 cases. See the review for commands and caveats.
+- `npm test` on the program commit passed 4,164, with zero failures and two tutorial video checks skipped for missing FFmpeg and ffprobe. After a test-only change to keep a shared temporary profile until its last writer closes, 39 restart, Workshop and queue cases passed without the teardown warnings.
+- Before any distribution, check the current shared branch and outstanding claims, test live Windows behavior, and get approval for a release. The 4.8 Windows web and hologram results below remain relevant until a new run verifies them.
+
+### 2026-12-27, 4.8.0: ready but for two checks
+
+- Branch and last commit: `claude/release-4.8.0-3e27`. The program is `643264c`; `cb6f3c6` and `b709811` on top change only what `test/windows-holo.js` prints. Not published.
+- Done since the first Windows run (15 of 44 red): the keyboard goes back to the user's program, a page asked for while the window loads comes up, menus of .NET and File Explorer, duplicates with long file numbers, previews of background jobs leave the keyboard alone, a page that opens while something is finished shows all of it. The 4.2.1 repair is in.
+- Tested: `npm test` on Windows, 3961 passed, 0 failed, 78 skipped. Windows run 52030436457 on `643264c`: 42 of 44 green, also after two reruns of the red jobs.
+- The two that are red:
+  - `windows-web`, "pressing by name does not wait": not new. 4.2.0 fails it too on an EPYC 7763 (2450 and 2624 ms; 4.8.0 there 2345 to 2741 ms) and passes on the faster machines, as 4.8.0 does. The right button is pressed each time.
+  - `windows-holo`: a longer wait is **not** the answer, and no check was changed. Six runs of this script alone on `b709811` (52033892299, 52033898339, 52033904084, 52033909896, 52033915560, 52033921385) wrote down what the page did: 4 passed, 2 failed. In the steps that were measured (cut open, a part tells) the page was visible all the time and went on drawing, a picture about every 0.5 to 1.5 s, all by software (SwiftShader, no graphics card). What came late was the answer to the test's own question to the page: one took 14.4 s in the run that failed at "a part tells", one 15 s in a run that passed. So these two checks measure how long a question takes and not when the name is there; the page's own clock would tell.
+  - The other failure (52033915560) is a new one and **not explained**: "one written slowly is built as well" was not done after 20 s, and that check asks the page nothing. By the times of the pictures, that stretch took 64 s instead of 10 to 16. A possible cause is that this request looks at the screen first, which may be slow while the hologram draws by software; not proven. Whether Bob himself is held up then, and so a PC without a graphics card too, is open.
+  - Of 17 runs of `windows-holo` on 4.8.0 so far 6 failed; 4.2.0 passed 3 of 3, which is too few to say that 4.2.0 is better. `src/renderer/holo.js` is the same in both. Next: the same stopwatch, with one for the main process, on 4.2.0 and 4.8.0 side by side.
+- Known and not mended: `windows-share`, "without losing a letter", failed 1 of 6 full runs. It was on the list of weak spots before 4.8.
+- Not checked: a real microphone, real answers of the model, several monitors, a real camera. The installer is not signed.
+- Next step: the owner decides about the two checks. Then one whole Windows run, the owner's yes, the Release workflow with that run, size and SHA-256 of the download, and the shared branch up to the published commit. New work starts from that commit.
+
 ### 2026-12-26, 4.8.0 joined with the repair for when OpenAI refuses (planned as 4.2.1)
 
 - Branch and last commit: `claude/dazzling-ritchie-sf1bvx`, see `git log`; `claude/release-4.8.0-3e27` is in up to `f0c11a0`.
@@ -110,10 +138,13 @@ The newest first. Keep about ten; older ones are in the Git history. Copy this:
   - Every error now goes to `bob.log` with OpenAI's own reason (`reasonOf` in `openai.js`), without keys and account numbers. On the screen a reason that he does not know is quoted; permissions of the key and an unsupported country have words of their own; his own faults are no longer put on OpenAI.
   - Listening: a setting that OpenAI turns down is left out (`cure`), an expired line is opened again in silence, and where only the live words are refused the thrifty way does everything (`refusal` in `listen.js`).
   - The look at the key also tries whether he may listen with it, and works for the saved key ("Check key").
-- Tested: the whole logic suite here on the joined state, 4034 passed and none failed (`access` by itself, as it takes two and a half minutes). The push of the joined state starts a Windows run on it; use that one for the release if it is green.
+- Tested: the whole logic suite here on the joined state, 4034 passed and none failed (`access` by itself, as it takes two and a half minutes). On Windows the joined state (`d58fc2f`, run 52029152842) had 43 of 44 green; `windows-study-guides` found a real fault, mended in `643264c` on the release branch. That commit had 42 of 44 (run 52030436457): `windows-web` and `windows-holo` failed twice.
 - Not checked: what the real OpenAI answers. The cause of the trouble that was reported is not known yet; this version is made to show it.
 - Watch out for: publish only a commit that has `test/refused.test.js`. Only the version, the news list, `test/whole.js` and this file clashed; no program file did.
-- Next step: take the shared branch into `claude/release-4.8.0-3e27`, a whole green Windows run on that commit, publish it. Then look at the reason that Bob shows the owner.
+- For the release session, from the logs of those runs:
+  - `windows-web`, "pressing by name does not wait": 2345 and 2702 ms on an EPYC 7763, 1427 and 1654 ms (green) on an EPYC 9V45. The right button was pressed each time, so the machine is the likely cause; the comparison with 4.2.0 has to show it. Please do not just raise the limit.
+  - `windows-holo`: see the entry of the release branch above for what is known and what is not.
+- Next step: `claude/release-4.8.0-3e27` is finished and published by its own session, from a run with all 44 green on that very commit. This session changes no program file and starts no Windows run until then. The commit with this text changes only this file and need not be in the release. New features wait for the version after 4.8.0 and start from its published commit. After the release: bring the shared branch up to it, and look at the reason that Bob shows the owner if OpenAI refuses again.
 
 ### 2026-12-26, 4.2: keeps to the task, clicks right, moves his things, draws in Paint
 

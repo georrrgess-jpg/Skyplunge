@@ -22,10 +22,12 @@ async function bob(t, { desk = new Desk(), dir = fs.mkdtempSync(path.join(os.tmp
   };
   ctx.parts.crew = crew(ctx);
   ctx.parts.web = web(ctx);
+  const lastToClose = require('./own-home').shareProfile(dir);
   t.after(async () => {
     quit.forEach((f) => f());
     await ctx.parts.crew.saving();
     await ctx.parts.web.saving();
+    if (!lastToClose()) return;
     fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
   });
   await r.talk.start();
