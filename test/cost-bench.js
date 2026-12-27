@@ -6,6 +6,7 @@
 //
 //   node test/cost-bench.js            the tables
 //   node test/cost-bench.js --jobs     only the jobs of everyday life, against version 2.0.0
+//   node test/cost-bench.js --paces    Smart and Saver on this version, offline and without Git history
 //   node test/cost-bench.js --turns    and every request of the jobs
 //   node test/cost-bench.js --pages    what a long job costs, by when it goes on with a fresh page
 //
@@ -375,7 +376,47 @@ async function everyday(last, now) {
   return rows;
 }
 
+/** Each job starts on its own desktop after one click and a 12-minute break.
+ * The first request can warm a different model at each pace. Include that
+ * request in the pair total so its cost cannot disappear from the comparison. */
+async function comparePaces() {
+  const version = load(ROOT, 'current');
+  const { PACES } = require('../src/main/settings');
+  const { jobs } = require('./everyday');
+  const modes = [PACES.smart, PACES.saver];
+  const costs = [0, 0], pairs = [0, 0], turns = [0, 0], rows = [];
+  for (const [name, job] of Object.entries(jobs)) {
+    const row = [name];
+    for (const [i, pace] of modes.entries()) {
+      const b = await bob(version, { pace });
+      try {
+        await b.ask(JOBS.click);
+        await b.pause(12);
+        const result = await b.work(job, job.now);
+        const pair = b.server.bills.reduce((sum, bill) => sum + bill.usd, 0);
+        if (result.left || !result.turns || !Number.isFinite(pair) || !(pair > result.usd && result.usd > 0)) {
+          throw new Error(`Incomplete simulation for ${name} at ${i ? 'Saver' : 'Smart'}`);
+        }
+        turns[i] += result.turns;
+        costs[i] += result.usd;
+        pairs[i] += pair;
+        row.push(result.turns, cents(result.usd), cents(pair));
+      } finally {
+        b.end();
+      }
+    }
+    rows.push(row);
+  }
+  rows.push(['Total', turns[0], cents(costs[0]), cents(pairs[0]), turns[1], cents(costs[1]), cents(pairs[1])]);
+  table('Estimated costs with identical scripted replies', ['Job', 'Turns', 'Smart job', 'Smart pair', 'Turns', 'Saver job', 'Saver pair'], rows);
+  console.log('\nA pair includes a setup click, a 12-minute break and the job. Turns count only the job.');
+  console.log('The first click can warm a different model. Compare pair totals to include that cost.');
+  console.log('Offline estimate using the rates in this script. Speech and retries outside the script are excluded.');
+  console.log('A live model may choose different actions or need more turns. Check actual charges with your provider.');
+}
+
 async function main() {
+  if (process.argv.includes('--paces')) return comparePaces();
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bob-before-'));
   try {
     const now = load(ROOT, 'now');
