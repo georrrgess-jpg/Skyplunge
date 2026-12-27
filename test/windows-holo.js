@@ -86,7 +86,8 @@ module.exports = async ({ app, settings, socket, talk, wake, parts, input, windo
     check('cut open, the layers have their names', await until(async () => (await signs()).length >= 3, 15000), (await signs()).join(', '));
     await look('holo-2-open');
     await say("What's the mantle?");
-    check('a part tells what it is', holo.state().picked === 'Mantle' && (await until(async () => /creeps/.test(await page(`document.querySelector('#signs button.on')?.textContent || ''`)), 12000)));
+    const { picked } = holo.state(), since = Date.now(), sign = () => page(`document.querySelector('#signs button.on')?.textContent || ''`);
+    check('a part tells what it is', picked === 'Mantle' && (await until(async () => /creeps/.test(await sign()), 12000)), `${picked}, “${await sign()}” after ${Date.now() - since} ms, on ${require('os').cpus()[0].model}`);
     await look('holo-3-part');
     await say('Take it apart');
     check('taking it apart closes the cut', holo.state().apart === 1 && holo.state().open === 0);
