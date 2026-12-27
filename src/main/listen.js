@@ -160,7 +160,16 @@ class Pieces extends Transcriber {
   discard() {
     const t = this.takes.at(-1);
     this.send({ type: 'input_audio_buffer.clear' });
-    if (t && !t.ended) this.takes.pop();
+    if (t && !t.ended) {
+      this.takes.pop();
+      // A pause may already have committed part of this recording. Keep
+      // its place for late replies, but release the audio and never let a
+      // cancelled turn's timeout switch the next one to live transcription.
+      for (const p of t.pieces) {
+        clearTimeout(p.timer);
+        Object.assign(p, { discarded: true, sound: [], text: '' });
+      }
+    }
     this.emit('partial', '');
   }
 
@@ -175,10 +184,14 @@ class Pieces extends Transcriber {
     if (/^(?:transcription_)?session\.updated$/.test(e.type)) return void (this.unsure = false);
     const what = /^conversation\.item\.input_audio_transcription\.(delta|completed|failed)$/.exec(e.type)?.[1];
     if (e.type === 'input_audio_buffer.committed') return void this.piece(e.item_id);
-    if (what === 'failed') return void this.emit('trouble', friendly(0, e.error?.code, e.error?.message));
     if (what) {
       const p = this.piece(e.item_id);
       if (!p) return;
+      if (p.discarded) {
+        if (what !== 'delta') this.done(p, '');
+        return;
+      }
+      if (what === 'failed') return void this.emit('trouble', friendly(0, e.error?.code, e.error?.message));
       if (what === 'delta') p.text += e.delta;
       else this.done(p, e.transcript || '');
       const t = this.takes.find((x) => x.pieces.includes(p)); // or it was taken back
@@ -200,6 +213,7 @@ class Pieces extends Transcriber {
   done(p, text) {
     clearTimeout(p.timer);
     this.waiting = this.waiting.filter((x) => x !== p);
+    if (p.discarded) return;
     Object.assign(p, { done: true, text, sound: [] });
     this.worked = true;
     if (p.again) return;

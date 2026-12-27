@@ -7,7 +7,8 @@ module.exports = (ctx) => {
   let current = '', owner, pending, speaking = false;
   const prefs = () => preferences(settings.get('desktopTools'));
   const active = () => owner && owner === home.window() && !owner.isDestroyed?.() ? current : '';
-  const foreground = () => active() && owner.isVisible() && owner.isFocused() && !owner.isMinimized?.();
+  const inFront = (win) => !!win && !win.isDestroyed?.() && win.isVisible?.() && win.isFocused?.() && !win.isMinimized?.();
+  const foreground = () => active() && inFront(owner);
   const store = () => ctx.parts.widgets?.inside?.store;
   const widget = () => store()?.items.find((w) => w.kind === 'quick' && w.key === 'desktop-tools');
   function pin(on,options=prefs()) {
@@ -31,7 +32,10 @@ module.exports = (ctx) => {
     release();
     if (speaker?.byWindows !== false) speaker?.stop?.();
   }
-  function launchFrame() {
+  function launchFrame({frame}={}) {
+    if (frame === 'screen') return home.fullScreen(true);
+    if (frame === 'side' || frame === 'full') return home.dock?.(frame === 'side' ? prefs() : null);
+    if (home.isFullScreen?.()) return;
     const options = prefs();
     if (options.compact !== !!home.docked?.()) home.dock?.(options.compact ? options : null);
   }
@@ -40,7 +44,7 @@ module.exports = (ctx) => {
     const name = target(page), request = page === 'shopping' ? {act:'shopping'} : action;
     if (!pending && active() === name) {
       home.open();
-      if (request.act === 'show') launchFrame();
+      if (request.act === 'show' || request.frame) launchFrame(request);
       home.tell('quick-control',{page:name,request,status:status()});
     } else if (active()) {
       // Let the current page protect unsaved fields and any open review.
@@ -61,15 +65,17 @@ module.exports = (ctx) => {
         owner?.once?.('closed',stop);
       }
       current = available(page) ? page : '';
-      const visit = pending;
-      pending = null;
-      const request = visit && visit.win === owner && visit.name === current && visit.until > Date.now() ? visit.request : null;
+      const visit = pending?.win === owner && pending?.until > Date.now() ? pending : null;
+      // A different first page may finish mounting before Home hands over
+      // the queued destination. Preserve only that window's pending request.
+      pending = visit && visit.name !== current && home.starting?.(visit.name) ? visit : null;
+      const request = visit?.name === current ? visit.request : null;
       if (!current) {
         if (home.docked?.()) home.dock(null);
         return null;
       }
       if (request) {
-        launchFrame();
+        launchFrame(request);
         home.open();
       }
       return {...status(),guide:guides[current],request};
@@ -87,10 +93,11 @@ module.exports = (ctx) => {
     save(data) {
       requireFocus();
       if (current !== 'quick') throw Error('Open Desktop tools to change these settings.');
-      const options = preferences(data);
-      settings.set({desktopTools:options});
+      const options = preferences(data), old = prefs();
+      settings.set({desktopTools:options}, { strict:true });
       if (!options.voice) stop();
-      if (home.docked?.()) home.dock(options.compact ? options : null);
+      if (home.docked?.() && ['compact','side','width','top'].some((key) => old[key] !== options[key]))
+        home.dock(options.compact ? options : null);
       if (widget()) store().edit(widget().id,{data:{pins:options.pins}});
       return status();
     },
@@ -110,12 +117,23 @@ module.exports = (ctx) => {
   talk.daily ||= {};
   talk.desktopCommand = (text,source) => {
     if (talk.asked || talk.agent?.approval) return;
-    const here = foreground() ? current : '';
+    const win = home.window();
+    const here = inFront(win) ? active() || 'home' : '';
     const intent = command(text,here);
     if (!intent) return;
     return {care:'soon',run:() => {
       if (source !== 'typed' && source !== 'spoken') return {answer:'Ask me directly or choose Desktop tools in Bob’s window.',voice:''};
       const {act,page} = intent;
+      if (act === 'openScreen') {
+        home.open();
+        return {answer:home.fullScreen(true) ? 'Full screen' : 'I couldn’t change the window size.',voice:''};
+      }
+      if (['screen','restore','toggleScreen'].includes(act)) {
+        if (home.window() !== win || !inFront(win)) return {answer:'Bring Bob’s window to the front first.',voice:''};
+        const on = act === 'toggleScreen' ? !home.isFullScreen() : act === 'screen';
+        const changed = home.fullScreen(on);
+        return {answer:changed !== on ? 'I couldn’t change the window size.' : on ? 'Full screen' : 'Window restored',voice:''};
+      }
       if (act === 'pin' || act === 'unpin') {
         pin(act === 'pin');
         if (active() === 'quick') home.tell('quick',{update:true});

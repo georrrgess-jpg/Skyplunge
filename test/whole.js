@@ -34,7 +34,7 @@ async function whole(t, options) {
   const win = new Proxy({ isDestroyed: () => false, isVisible: () => true, getBounds: () => big.bounds, webContents: { focus() {}, on() {} } }, { get: (o, k) => (k in o ? o[k] : k === 'then' ? undefined : () => {}) });
   const settings = Object.assign(r.agent.settings, { view: () => ({ accent: 'blue' }), set() {} });
   const ctx = {
-    app: { getPath: () => dir, getVersion: () => '4.8.0', isPackaged: false }, ROOT: dir, FLOATING: {},
+    app: { getPath: () => dir, getVersion: () => require('../package.json').version, isPackaged: false }, ROOT: dir, FLOATING: {},
     screen: Object.assign(new EventEmitter(), { getAllDisplays: () => [big], getDisplayNearestPoint: () => big, getCursorScreenPoint: () => ({ x: 5, y: 900 }) }),
     eyes: { current: () => big, displays: () => [big], physicalBounds: (d) => d.bounds, turnTo: () => false, ensure: async () => {}, full: async () => Buffer.alloc(0) }, input: r.input, agent: r.agent, talk: r.talk, settings, speaker: { rest() {} },
     windows: () => ({ island: 'island' }),
@@ -82,6 +82,7 @@ async function whole(t, options) {
     page('canvas:gone'); // its clock stops
     off();
     await api.inside.list.writing;
+    await ctx.parts.crew?.saving?.(); // a queued job may still be flushing the Workshop history
     try {
       fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }); // the list may just be saving
     } catch {} // Windows sweeps its folder for temporary files itself

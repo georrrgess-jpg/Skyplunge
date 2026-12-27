@@ -6,6 +6,9 @@ const { compose } = require('./compose');
 const { commission, FORMATS } = require('./direct');
 const { PaintApp, LEAST, isPaint, isNew } = require('./paint-app');
 const { PaintHand, about } = require('./paint-hand');
+const { saveDrawing, openDrawing } = require('./paint-file');
+const { look } = require('./check');
+const path = require('node:path');
 
 const NORMAL = 180, OPENS_MS = 15000, TOOLS_MS = 7000, CLEAN = 0.0006;
 const BARE = 0.00002; // a sheet that was there before him is only empty when there is nothing on it at all: a small drawing is one, too
@@ -33,7 +36,7 @@ const methods = {
   /** Is Paint in front, so that "draw a cat" is meant for it? */
   get paintInFront() {
     const { input } = this.agent;
-    return isPaint(input.listWindows?.().find((w) => w.front) || {});
+    return isPaint(typeof input.front === 'function' ? input.front() : input.listWindows?.().find((w) => w.front));
   },
 
   /**
@@ -226,7 +229,64 @@ const methods = {
   async saidPaint(p, o) {
     const { seconds, here, best } = p;
     if (p.ref) return this.after({ ...p.ref, seconds, here, best }, o);
-    return this.inPaint(commission(p.wish, { screen: this.screenSize() }), { ...o, seconds, here, best, vet: true });
+    const c = commission(p.wish, { screen: this.screenSize() });
+    if (p.free) c.free = true;
+    if (this.pictures && !here && !p.mouse) return this.paintFile(c, { ...o, best });
+    return this.inPaint(c, { ...o, seconds, here, best, vet: true });
+  },
+
+  /** A new picture belongs in a new document, even if Paint has an untitled drawing open. */
+  paintFile(c, { signal, bill, onBegin = () => {}, best = false, direct } = {}) {
+    return this.work(async (halt, job) => {
+      const action = `Save ${c.title || 'a drawing'} in Pictures/Bob and open it in Paint`;
+      if (direct === 'spoken' || direct === 'typed') await this.agent.vet(action);
+      else if (!(await this.ask(`${action}?`))) return { ok: false, refused: true, text: 'Okay, I won’t.' };
+      halt.throwIfAborted();
+      onBegin({ doing: 'Making a new drawing for Paint' });
+      const [w, h] = c.size, known = compose(c.use === 'card' ? c.wish : c.subject || c.wish, {
+        ratio: w / h, say: c.say, seed: c.wish, alone: c.background === 'transparent',
+      });
+      let src, script;
+      if (known?.sure && (!best || c.free || !this.maker.model)) {
+        script = known.script;
+        src = paint(script, { w, h, seed: c.wish, medium: this.medium(c), clear: c.background === 'transparent', sticker: c.style === 'sticker' }).svg;
+      } else {
+        if (c.free || !this.maker.model) return { ok: false, text: 'I can’t draw that subject offline yet. Try a simpler picture, like an apple or a lighthouse.' };
+        // No preview images: only the finished image goes to Paint.
+        const order = { ...c, n: 1, quality: best ? 'medium' : 'low', glances: 0 };
+        if (!(await this.afford(this.maker.price(order), 'A drawing for Paint'))) return { ok: false, refused: true, text: 'Okay, I won’t.' };
+        halt.throwIfAborted();
+        ({ image: src } = await this.order(job, order, { signal: halt, agree: this.again(order) }));
+      }
+      halt.throwIfAborted();
+      const image = await this.easel.picture({ src, type: 'image/png' });
+      halt.throwIfAborted();
+      if (look(await this.easel.read({ src: image, most: 256 })).faults.includes('blank')) {
+        return { ok: false, text: 'The drawing came out blank. I left Paint alone.' };
+      }
+      halt.throwIfAborted();
+      let file;
+      try {
+        file = await saveDrawing(this.pictures(), c.title, image, halt);
+      } catch (e) {
+        halt.throwIfAborted();
+        const id = this.board.show({ kind: 'picture', title: c.title, image, actions: [] });
+        this.keep({ c, image, script }, { fresh: true, id });
+        return { ok: false, text: `${e.code === 'ENOSPC' ? 'Your disk is full.' : 'I couldn’t save the PNG in Pictures/Bob.'} The picture is on my board. You can copy it into Paint.` };
+      }
+      halt.throwIfAborted();
+      const opened = await openDrawing(this.agent, file, halt).catch(() => false);
+      halt.throwIfAborted();
+      const leaf = path.basename(file);
+      // Keep the actions with this message, including when it appears as a
+      // side note. A failed launch does not undo a successful save.
+      const acts = [{ label: 'Open', send: 'island:open', data: file }, { label: 'Show in folder', send: 'island:show', data: file }];
+      const text = opened ? `It’s open in Paint. I saved “${leaf}” in Pictures/Bob.`
+        : `I saved “${leaf}” in Pictures/Bob. I couldn’t confirm it opened in Paint. Use File › Open in Paint to pick it up there.`;
+      return { ok: opened, file, acts, text };
+    }, { signal, bill, title: c.title }).catch((e) => e.refused
+      ? { ok: false, refused: true, text: 'Okay, I won’t.' }
+      : { ok: false, text: `I couldn’t make the drawing for Paint. ${e.message}` });
   },
 
   /** Something said while he draws in Paint. @returns what he says to it, or null */

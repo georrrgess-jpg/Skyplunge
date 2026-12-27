@@ -248,7 +248,8 @@ class During {
     const say = () => {
       if (agent.approval !== approval || !talk.active) return;
       if (talk.speaking || talk.spoken.length || this.going.size) return void setTimeout(say, 200).unref?.();
-      talk.emit('caption', { kind: 'say', text: `And my question: ${approval.question}`, aside: true });
+      if (approval.local) talk.emit('local-caption', { kind: 'say', text: approval.question });
+      else talk.emit('caption', { kind: 'say', text: `And my question: ${approval.question}`, aside: true });
       talk.reminded = Date.now();
     };
     setTimeout(say, this.times.once).unref?.();
@@ -273,7 +274,7 @@ class During {
 <<<
 ${blot(tame(own))}
 >>>
-${past ? `Said lately:\n<<<\n${tame(past)}\n>>>\n` : ''}${agent.approval ? `You are waiting for their yes or no to: “${tame(agent.approval.question)}”\n` : ''}They say now: “${text.slice(0, 700)}”`;
+${past ? `Said lately:\n<<<\n${tame(past)}\n>>>\n` : ''}${agent.approval ? `You are waiting for their yes or no to: “${agent.approval.local ? 'a private confirmation' : tame(agent.approval.question)}”\n` : ''}They say now: “${text.slice(0, 700)}”`;
   }
 
   /** One small request. While it is on its way nothing final happens in the job, see heed() in agent.js. */

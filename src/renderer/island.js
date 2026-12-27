@@ -56,7 +56,7 @@ let notes = [], noteIds = 0; // news that came while an answer was being read
 
 const REST = {
   off: restLine,
-  ready: () => (typing ? (canHear({ voice, muted }) && !deaf && !dozing() ? 'Type or talk' : 'Type to me') : muted ? 'Mic off' : deaf && voice ? deaf : detail && voice ? detail : dozing() ? 'Dozing. Say “Hey Bob”' : voice ? 'I’m listening' : 'Ready when you are'),
+  ready: () => (typing ? (canHearNow() ? 'Type or talk' : 'Type to me') : muted ? 'Mic off' : deaf && voice ? deaf : detail && voice ? detail : dozing() ? 'Dozing. Say “Hey Bob”' : voice ? 'I’m listening' : 'Ready when you are'),
   thinking: () => detail || (act ? 'Working out the next step' : 'On it'),
   yielding: () => 'Go ahead, I’ll wait',
   asking: () => (approval ? 'Is this okay?' : 'Over to you'),
@@ -96,6 +96,7 @@ function width(open, tools) {
 }
 
 const dozing = () => state !== 'off' && ears.state === 'doze'; // awake, but he hears only his name
+const canHearNow = () => canHear({ voice, muted }) && !deaf && !dozing();
 const near = () => state === 'off' && hovering;
 
 // ----------------------------------------------------------------- words ---
@@ -365,8 +366,11 @@ function renderShortcuts() {
 // --------------------------------------------------------------- palette ---
 /** What one can ask, under the text box. The keyboard stays in the box; the arrows only move the mark. */
 function renderPalette() {
-  list = typing ? palette(text.value, { pages, fitting, recent }) : [];
-  const all = text.value.trimStart().startsWith('/');
+  // A pending decision owns Enter. In a multiline draft, the arrows move
+  // the caret. Neither case should leave an invisible option selected.
+  const offer = typing && !approval && !text.value.includes('\n');
+  list = offer ? palette(text.value, { pages, fitting, recent }) : [];
+  const all = offer && text.value.trimStart().startsWith('/');
   pick = all && text.value.trim().length > 1 && list.length ? 0 : -1;
   $('palette').replaceChildren(...list.map((c, i) => {
     const li = document.createElement('li');
@@ -378,12 +382,20 @@ function renderPalette() {
     li.onmousedown = (e) => e.preventDefault(); // the keyboard stays where it is
     li.onclick = () => choose(c);
     return li;
-  }), ...(all && !list.length ? [Object.assign(document.createElement('li'), { className: 'none', textContent: 'Nothing by that name. Leave out the / and just say it.' })] : []));
+  }));
+  if (all && !list.length) {
+    const none = Object.assign(document.createElement('li'), { className: 'none', textContent: 'No matching command. Remove the / to send your own words.' });
+    none.setAttribute('role', 'option');
+    none.setAttribute('aria-disabled', 'true');
+    $('palette').append(none);
+  }
   $('palette').scrollTop = 0;
   mark();
 }
 function mark() {
   [...$('palette').children].forEach((li, i) => li.setAttribute('aria-selected', String(i === pick)));
+  $('go').disabled = !approval && pick < 0 && text.value.trimStart().startsWith('/');
+  $('go').setAttribute('aria-label', approval ? 'Send answer' : pick >= 0 ? 'Use selected suggestion' : 'Send');
   if (pick < 0) text.removeAttribute('aria-activedescendant');
   else {
     text.setAttribute('aria-activedescendant', `line${pick}`);
@@ -416,8 +428,8 @@ function renderTips() {
   $('tips').hidden = rest;
   if (rest) return;
   const now = BUSY.has(state) && !typing ? []
-    : approval ? [['Enter', 'answer'], ['Tab', 'to the buttons'], ['Esc', 'close']]
     : pick >= 0 ? [['↑ ↓', 'choose'], ['Enter', 'pick'], ['Esc', 'clear']]
+    : text.value.trimStart().startsWith('/') ? [...(list.length ? [['↓', 'choose']] : []), ['Esc', 'clear']]
     : text.value ? [['Enter', 'send'], ['Shift Enter', 'new line'], ['Esc', 'clear']]
     : [['/', 'all I can do'], ['↑', 'your last words'], ...(beyond ? [['F6', beyond]] : []), ['Esc', 'close']];
   $('tips').replaceChildren(...now.map(([key, words]) => {
@@ -593,7 +605,7 @@ function controlsWidth(tools) {
 
 /** A list that goes on below fades out there, so that a line cut in half does not look like a mistake. */
 const fade = (box) => box.classList.toggle('more-below', box.scrollHeight - box.scrollTop - box.clientHeight > 6);
-for (const box of [caption, $('palette'), $('about'), $('plan')]) box.onscroll = () => fade(box);
+for (const box of [caption, $('palette'), $('approvalText'), $('plan')]) box.onscroll = () => fade(box);
 
 let shutTimer, stood = '';
 function render() {
@@ -695,6 +707,8 @@ function render() {
     chips: all && !typing && free && idle && $('chips').children.length > 0,
   };
   const open = state !== 'off' && (all || Object.values(blocks).some(Boolean));
+  text.setAttribute('aria-expanded', String(open && blocks.palette));
+  if (!open || !blocks.palette) text.removeAttribute('aria-activedescendant');
   blocks.foot = open && foot;
   if (approval) {
     const { kind, text: words, yes } = riskOf(approval.question, approval.risk), { ask, about } = splitQuestion(approval.question);
@@ -714,9 +728,10 @@ function render() {
   }
   renderTips();
   renderTools(blocks.foot);
-  $('hint').textContent = typing ? 'or type yes or no, then Enter' : 'or say yes or no';
-  $('hint').hidden = !canHear({ voice, muted }) && !typing;
-  text.placeholder = approval ? 'Yes or no?' : 'Ask me, or tell me what to do';
+  $('hint').textContent = typing ? approval?.hint || 'or type yes or no, then Enter' : 'or say yes or no';
+  $('hint').hidden = !canHearNow() && !typing;
+  $('hint').classList.toggle('needed', !!approval?.hint);
+  text.placeholder = approval ? 'Yes or no?' : innerWidth < 360 * large() ? 'Ask me' : 'Ask me, or tell me what to do';
 
   clearTimeout(shutTimer);
   const apply = () => Object.entries(blocks).forEach(([id, on]) => ($(id).hidden = !on));
@@ -738,7 +753,12 @@ function render() {
   if (open) island.style.setProperty('--dh', `${size.h}px`);
   if (stood !== (stood = `${w} ${bar} ${size.h}`)) growGlass(was, PARTS, { time: open && !opened ? 300 : !open && opened ? 180 : 220, leaves: opened && !open });
   showStep(open);
-  if (open) for (const id of ['caption', 'palette', 'about', 'jobList', 'plan']) if (!$(id).hidden) fade($(id));
+  if (open) for (const id of ['caption', 'palette', 'jobList', 'plan']) if (!$(id).hidden) fade($(id));
+  if (open && approval) {
+    const copy = $('approvalText');
+    copy.tabIndex = copy.scrollHeight > copy.clientHeight ? 0 : -1;
+    fade(copy);
+  }
 
   bob.setState(now < happyUntil && state === 'ready' ? mood : hearing ? 'hearing' : drawing ? 'drawing' : state === 'ready' && quiet && !typing ? 'muted' : near() ? 'muted' : state, jobs.some((j) => jobStatus(j) === 'background'));
   thread.set(state === 'off' || (quiet && state === 'ready' && !hearing) ? 'none' : hearing ? 'hearing' : drawing ? 'drawing' : ['watching', 'yielding', 'soon'].includes(state) ? 'ready' : state, { width: w - 58, plan: step ? plan : null });
@@ -796,7 +816,7 @@ function lay(a) {
 /** Is an answer up that they may still be reading? */
 const reading = () => shown && ['done', 'ask'].includes(reply?.kind) && !BUSY.has(state) && (hovering || performance.now() < reply.until);
 
-function showCaption({ kind, text: words, card, mood: feeling, acts: can, code, title = '', by = null, success }) {
+function showCaption({ kind, text: words, card, mood: feeling, acts: can, code, title = '', by = null, success, local = false }) {
   if (kind === 'acts') {
     // Something to do with the answer that was known only a moment later, such as taking it back
     if (!shown || !can?.length) return;
@@ -808,7 +828,7 @@ function showCaption({ kind, text: words, card, mood: feeling, acts: can, code, 
     if (!shown || !past.includes(reply)) turnTo(past.length - 1);
     return void (shown && keep());
   }
-  if (words && !card && reading() && (kind === 'say' || (kind === 'done' && (by || title)))) return addNote({ text: words, acts: can });
+  if (!local && words && !card && reading() && (kind === 'say' || (kind === 'done' && (by || title)))) return addNote({ text: words, acts: can });
   clearTimeout(captionTimer);
   held = 0;
   wrong = kind === 'error' ? code : '';
@@ -836,9 +856,9 @@ function showCaption({ kind, text: words, card, mood: feeling, acts: can, code, 
       }
     }
     const top = caption.scrollTop, work = since ? { ms: now - since, steps: plan?.steps.length } : ended && now - ended.at < 1500 ? ended : {};
-    const own = kind !== 'say' && kind !== 'error';
+    const own = !local && kind !== 'say' && kind !== 'error';
     page = -1;
-    lay({ kind, words, card, acts: Array.isArray(can) ? can.slice(0, 4) : [], title: title || (own && !by && asks < 2 ? titleOf(asked) : ''), over: own && !by && !title ? endText({ ...work, words }) : '', at: Date.now(), until: 0 });
+    lay({ kind, words, card, local, acts: Array.isArray(can) ? can.slice(0, 4) : [], title: title || (own && !by && asks < 2 ? titleOf(asked) : ''), over: own && !by && !title ? endText({ ...work, words }) : '', at: Date.now(), until: 0 });
     if (streamed) caption.scrollTop = top;
     if (own && past.at(-1)?.words !== words) past = [...past, reply].slice(-12);
     if (kind === 'done') {
@@ -1017,6 +1037,7 @@ bobApi.on('state', (s) => {
     typing = hearing = false;
     transcript = '';
     approval = plan = null;
+    text.removeAttribute('aria-describedby');
     jobs = [];
     renderJobs();
     notes = [];
@@ -1116,8 +1137,8 @@ let toldOf = '', under = '';
 function tellOwn() {
   const cut = (s, n = 160) => String(s || '').replace(/\s+/g, ' ').trim().slice(0, n), says = (id) => (!$(id).hidden && $(id).textContent) || '';
   const now = {
-    line: cut(line.textContent), jobs: jobs.slice(0, 8).map((j) => ({ id: j.id, title: cut(j.title, 80), state: j.state })), answer: shown ? cut(caption.textContent, 300) : '',
-    plan: plan ? plan.steps.slice(0, 12).map((s) => cut(s, 80)) : [], at: plan?.at || 0, question: approval ? cut(says('question'), 200) : '', notes: notes.map((n) => cut(n.words)), under: hovering ? under : '',
+    line: cut(line.textContent), jobs: jobs.slice(0, 8).map((j) => ({ id: j.id, title: cut(j.title, 80), state: j.state })), answer: shown && !reply?.local ? cut(caption.textContent, 300) : '',
+    plan: plan ? plan.steps.slice(0, 12).map((s) => cut(s, 80)) : [], at: plan?.at || 0, question: approval && !approval.local ? cut(says('question'), 200) : '', notes: notes.map((n) => cut(n.words)), under: hovering ? under : '',
   }, all = JSON.stringify(now);
   if (all !== toldOf) bobApi.send('island:shows', ((toldOf = all), now));
 }
@@ -1148,7 +1169,12 @@ bobApi.on('approval', (a) => {
   clearTimeout(asksAgain);
   if (a) asksAgain = setTimeout(() => approval?.id === a.id && say(`Still waiting for your answer. ${a.question}`, true), 20000);
   if (a) hideCaption();
-  if (a) say(`Is this okay? ${a.question}${typing ? ' Type yes or no, then press Enter.' : canHear({ voice, muted }) ? ' Say yes or no.' : ''}`, true); // the bar never takes the focus by itself
+  if (a) say(`Is this okay? ${a.question}${typing ? ' Type yes or no, then press Enter.' : canHearNow() ? ' Say yes or no.' : ''}`, true); // the bar never takes the focus by itself
+  if (a) {
+    $('approvalText').scrollTop = 0;
+    text.setAttribute('aria-describedby', 'hint');
+  } else text.removeAttribute('aria-describedby');
+  if (typing) renderPalette();
   render();
   // Who was typing types on, before and after it. The keys never land on an answer by themselves: the next space would press it.
   if (typing && !document.activeElement.offsetParent) text.focus();
@@ -1268,7 +1294,12 @@ function answerTyped() {
   const said = typedAnswer(text.value);
   if (!said) {
     // Nothing is lost: it stays in the box, to be sent once the question is out of the way.
-    if (text.value.trim()) $('hint').textContent = 'First answer yes or no, then send this';
+    if (text.value.trim()) {
+      approval.hint = 'First answer yes or no';
+      say(approval.hint, true);
+      render();
+      text.scrollIntoView?.({ block: 'nearest' });
+    }
     return;
   }
   if (begun < approval.at) {
@@ -1309,6 +1340,7 @@ $('composer').onsubmit = (e) => {
 };
 text.oninput = (event) => {
   ownDraft = event?.isTrusted ? text.value.trim() : '';
+  if (approval) approval.hint = '';
   back = 0;
   if (!begun || text.value.length < 2) begun = text.value ? performance.now() : 0;
   grow();
@@ -1323,7 +1355,8 @@ addEventListener('keydown', (e) => {
   if ([' ', 'Enter'].includes(e.key) && document.activeElement !== text && performance.now() - openedAt < 400) return e.preventDefault();
   // Words always go into the box: Enter after a typed yes must not press “Don’t”.
   if (approval && typing && e.key.length === 1 && e.key !== ' ' && !e.ctrlKey && !e.altKey && !e.metaKey) text.focus();
-  const inBox = document.activeElement === text, down = e.key === 'ArrowDown', many = text.value.includes('\n');
+  const inBox = document.activeElement === text, down = e.key === 'ArrowDown';
+  const arrow = inBox && (down || e.key === 'ArrowUp') && !e.isComposing && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey;
   if (inBox && e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
     e.preventDefault(); // Shift+Enter begins a new line
     $('composer').onsubmit(e);
@@ -1340,11 +1373,13 @@ addEventListener('keydown', (e) => {
     if (!text.value) return bobApi.send('island:keys');
     text.value = '';
     text.oninput();
-  } else if (inBox && !approval && !back && list.length && (down || (e.key === 'ArrowUp' && pick >= 0))) {
+  } else if (arrow && !approval && !back && list.length && (down || pick >= 0)) {
     e.preventDefault();
+    const hadPick = pick >= 0;
     pick = down ? Math.min(list.length - 1, pick + 1) : pick - 1;
+    if (hadPick !== (pick >= 0)) render();
     mark();
-  } else if (inBox && !many && ['ArrowUp', 'ArrowDown'].includes(e.key) && (back || !text.value)) {
+  } else if (arrow && !text.value.includes('\n') && (back || !text.value)) {
     // Up brings back what you wrote before.
     e.preventDefault();
     back = Math.max(0, Math.min(recent.length, back + (e.key === 'ArrowUp' ? 1 : -1)));

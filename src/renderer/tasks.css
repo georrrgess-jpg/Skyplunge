@@ -272,18 +272,19 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round
 /* ----------------------------------------------------------------- editing --- */
 .card.editing, .near .card.editing:hover { background: none; box-shadow: none; }
 [data-group='now'] .card.editing { background: var(--tile); box-shadow: var(--tile-light); }
-.card.editing > :not(.edit) { display: none; }
-.edit { padding: 9px; display: grid; gap: 11px; animation: fade 0.16s; }
-.edit label { display: grid; gap: 5px; font-size: var(--t-1); font-weight: var(--w-2); color: var(--dust); }
+/* A saved schedule can still ring or start while a draft waits for correction. */
+.card.editing:not(.hero, .waiting, .locked) > :not(.edit) { display: none; }
+.edit { padding: 9px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 11px; animation: fade 0.16s; }
+.edit label { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; font-size: var(--t-1); font-weight: var(--w-2); color: var(--dust); }
 .edit :is(input, textarea) { width: 100%; padding: 9px 12px; border: 0; border-radius: var(--r-2); background: var(--well); box-shadow: inset 0 0 0 1px var(--edge); font-size: var(--t-3); font-weight: var(--w); color: var(--cream); user-select: text; cursor: text; resize: none; transition: box-shadow var(--d-quick); }
 .edit > input { font-size: var(--t-3); font-weight: var(--w-2); letter-spacing: -0.01em; }
 .edit textarea { min-height: 60px; max-height: 130px; line-height: 1.41; field-sizing: content; }
 .edit :is(input, textarea)::placeholder { color: var(--dust); }
 .edit :is(input, textarea):focus { outline: none; box-shadow: inset 0 0 0 2px var(--tint); }
 .edit label > span { display: flex; gap: 8px; }
-.edit .means { flex: 1; min-width: 0; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: var(--w-2); color: var(--mint); }
+.edit .means { flex: 1; min-width: 0; text-align: right; overflow-wrap: anywhere; font-weight: var(--w-2); color: var(--mint); }
 .edit .means.bad { color: var(--amber); }
-.edit .foot { display: flex; align-items: center; gap: 4px; }
+.edit .foot { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 4px; }
 .edit .foot .link { min-height: var(--hit); }
 .edit .foot .gap + .link { color: var(--dust); }
 .save { min-height: var(--hit); margin-left: 4px; padding: 0 16px; border-radius: var(--r-3); background: var(--key-face); box-shadow: var(--key-light); color: var(--on-key); font-size: var(--t-2); font-weight: var(--w-2); transition: filter var(--d-quick), scale var(--d-press); }

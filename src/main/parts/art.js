@@ -17,23 +17,31 @@ module.exports = (ctx) => {
   // --------------------------------------------------------------- the easel ---
   let win = null, loaded = null, count = 0, idle = null;
   const jobs = new Map();
-  const failAll = (why) => {
-    for (const j of jobs.values()) j.reject(new Error(why));
-    jobs.clear();
-  };
+  // Failure before 'ready' used to leave a drawing waiting forever. Retire
+  // this window and its pending calls together. A later drawing gets a new one.
   function open() {
     if (win && !win.isDestroyed()) return loaded;
     win = ctx.makeWindow('art-easel', { width: 200, height: 200, skipTaskbar: true, focusable: false });
     const mine = win;
-    mine.webContents.on('render-process-gone', () => {
-      if (win !== mine) return;
-      win = null;
-      failAll('the easel fell over');
-      mine.destroy();
+    loaded = new Promise((resolve, reject) => {
+      const timer = setTimeout(() => mine.lost('The drawing window didn’t start in time.'), SLOW_MS);
+      mine.ready = () => { clearTimeout(timer); resolve(mine); };
+      mine.lost = (why) => {
+        clearTimeout(timer);
+        if (win !== mine) return;
+        win = loaded = null;
+        const error = new Error(why);
+        reject(error);
+        for (const j of jobs.values()) j.reject(error);
+        jobs.clear();
+        if (!mine.isDestroyed()) mine.destroy();
+      };
     });
-    return (loaded = new Promise((r) => (win.ready = r)));
+    mine.webContents.on('render-process-gone', () => mine.lost('The drawing window stopped responding. Try again.'));
+    mine.once('closed', () => mine.lost('The drawing window closed.'));
+    return loaded;
   }
-  ctx.listen(() => win, 'canvas:easelready', () => win.ready());
+  ctx.listen(() => win, 'canvas:easelready', () => win?.ready());
   ctx.listen(() => win, 'canvas:easeldone', ({ job, value, error }) => {
     const j = jobs.get(job);
     jobs.delete(job);
@@ -43,7 +51,7 @@ module.exports = (ctx) => {
   const rest = () => {
     clearTimeout(idle);
     idle = setTimeout(() => {
-      if (jobs.size || studio.job) return rest();
+      if (jobs.size || traces.size || studio.job) return rest();
       win?.destroy();
       win = null;
       worker?.terminate();
@@ -52,18 +60,25 @@ module.exports = (ctx) => {
     idle.unref?.();
   };
   const call = (name) => async (args) => {
-    await open();
+    const mine = await open();
+    if (win !== mine || mine.isDestroyed()) throw new Error('The drawing window closed.');
     rest();
     return new Promise((resolve, reject) => {
-      const job = ++count, timer = setTimeout(() => jobs.delete(job) && reject(new Error('the easel did not answer')), SLOW_MS);
+      const job = ++count, timer = setTimeout(() => mine.lost('The drawing window didn’t answer. Try again.'), SLOW_MS);
       jobs.set(job, { resolve: (v) => (clearTimeout(timer), resolve(v)), reject: (e) => (clearTimeout(timer), reject(e)) });
-      send(win, 'canvas:easel', { job, name, args });
+      try {
+        send(mine, 'canvas:easel', { job, name, args });
+      } catch (e) {
+        clearTimeout(timer);
+        jobs.delete(job);
+        reject(e);
+      }
     });
   };
   const easel = Object.fromEntries(['read', 'mark', 'picture', 'crop', 'grid', 'effect', 'compare', 'region'].map((n) => [n, call(n)]));
 
   /** Both are there by the time that the picture is composed. */
-  easel.warm = () => (open(), tracer(), rest());
+  easel.warm = () => (open().catch(() => {}), tracer(), rest());
 
   // -------------------------------------------------------------- the tracer ---
   let worker = null;
@@ -79,7 +94,10 @@ module.exports = (ctx) => {
         else t?.resolve(value);
       });
       const lost = (e) => {
-        if (worker === mine) worker = null;
+        // A retired worker can emit both error and exit, even after a new
+        // worker has begun planning the next drawing.
+        if (worker !== mine) return;
+        worker = null;
         for (const t of traces.values()) t.reject(e instanceof Error ? e : new Error('tracing stopped'));
         traces.clear();
       };
@@ -90,12 +108,24 @@ module.exports = (ctx) => {
     return worker;
   }
   function trace(image, options) {
-    tracer();
+    const mine = tracer();
     rest();
     return new Promise((resolve, reject) => {
-      const job = ++count;
-      traces.set(job, { resolve, reject });
-      worker.postMessage({ job, image, options });
+      const job = ++count, timer = setTimeout(() => {
+        if (worker !== mine || !traces.has(job)) return;
+        worker = null;
+        for (const t of traces.values()) t.reject(new Error('Planning the strokes took too long. I stopped drawing.'));
+        traces.clear();
+        mine.terminate();
+      }, 2 * SLOW_MS);
+      traces.set(job, { resolve: (v) => (clearTimeout(timer), resolve(v)), reject: (e) => (clearTimeout(timer), reject(e)) });
+      try {
+        mine.postMessage({ job, image, options });
+      } catch (e) {
+        clearTimeout(timer);
+        traces.delete(job);
+        reject(e);
+      }
     });
   }
 
@@ -144,6 +174,7 @@ module.exports = (ctx) => {
   } : null;
   const studio = new Studio({
     board: new Proxy(board, { get: (_, k) => (k === 'onAction' ? later.onAction : board[k]) }), maker, easel, trace, planner, agent, talk, desktop, copied, sources,
+    pictures: process.platform === 'win32' ? () => ctx.app.getPath('pictures') : null,
     screenSize: () => { const { bounds, scaleFactor } = eyes.current(); return [bounds.width * scaleFactor, bounds.height * scaleFactor]; },
     grab: () => eyes.grab(),
     wide: async () => ({ src: `data:image/png;base64,${(await eyes.full()).toString('base64')}`, bounds: eyes.physicalBounds(eyes.current()) }), // every dot of the screen
@@ -172,6 +203,7 @@ module.exports = (ctx) => {
   ctx.onQuit?.(() => {
     clearTimeout(idle);
     studio.job?.stop.abort();
+    win?.lost('Bob is closing.');
     worker?.terminate();
   });
   return { studio, maker, easel, trace, sources };

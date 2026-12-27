@@ -87,15 +87,21 @@
 
 /* ----------------------------------------------------------- the question --- */
 /* What could go wrong stands above it, the facts below, and the two answers together at the right: the harmless one first. */
-.approval { --stake: var(--dust); padding: 16px; }
+/* Read a long question and its details in one scroll area. Leave both
+   answers and the text field in place while reading. */
+.drawer-in:has(> .approval:not([hidden])) { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(4em, 1fr) auto auto; }
+.approval { --stake: var(--dust); padding: 16px; display: grid; grid-row: span 2; grid-template-rows: subgrid; gap: 16px; }
+#approvalText { overflow-y: auto; overscroll-behavior: contain; }
+#approvalText.more-below { mask: linear-gradient(#000 calc(100% - 18px), transparent); }
+#approvalText:focus-visible { mask: none; outline: 2px solid var(--tint); outline-offset: 3px; }
 .approval[data-risk='lost'] { --stake: var(--coral); }
 .approval:is([data-risk='out'], [data-risk='money']) { --stake: var(--amber); }
 .risk { display: flex; align-items: center; gap: 7px; margin: 0 0 6px; font-size: var(--t-2); font-weight: var(--w-2); line-height: var(--lh-1); color: var(--stake); }
 .risk svg { width: calc(17px * var(--sign)); height: calc(17px * var(--sign)); fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.approval p { font-size: var(--t-4); font-weight: var(--w-2); letter-spacing: -0.01em; line-height: 1.33; margin: 0 0 16px; text-wrap: pretty; overflow-wrap: anywhere; max-height: min(calc(225px * var(--text)), calc(100vh - 256px)); overflow-y: auto; }
+.approval p { font-size: var(--t-4); font-weight: var(--w-2); letter-spacing: -0.01em; line-height: 1.33; margin: 0; text-wrap: pretty; overflow-wrap: anywhere; }
 .approval p:has(+ .about:not([hidden])) { margin-bottom: 10px; }
 /* What the question is about, in full: a path, an address, or the words that go out */
-.about { display: grid; gap: 6px; margin: 0 0 16px; font-size: var(--t-2); line-height: 1.45; max-height: calc(112px * var(--text)); overflow-y: auto; user-select: text; }
+.about { display: grid; gap: 6px; font-size: var(--t-2); line-height: 1.45; user-select: text; }
 .fact { display: grid; grid-template-columns: calc(58px * var(--text)) minmax(0, 1fr); gap: 12px; }
 .fact small { font-size: inherit; color: var(--dust); }
 .fact span { white-space: pre-line; overflow-wrap: anywhere; }
@@ -118,31 +124,45 @@
 :root[data-roomy] .row { gap: 12px; }
 :root[data-text='large'] .fact { grid-template-columns: 1fr; gap: 0; }
 .approval:not([hidden]) ~ .composer { margin: 12px 0 0; }
-.approval:has(~ .composer:not([hidden])) p { max-height: min(calc(225px * var(--text)), calc(100vh - 310px)); }
+.approval:not([hidden]) ~ .composer textarea { max-height: min(20vh, 2lh + 26px); }
+@container (width < 18em) {
+  .drawer-in > .approval { padding: 10px; gap: 8px; }
+  .approval p { font-size: var(--t-3); }
+  /* The answer field already prompts for yes or no. Keep any correction. */
+  .approval:has(~ .composer:not([hidden])) .mid:not(:has(.needed)) { display: none; }
+  :root[data-roomy] .row { gap: 8px; }
+  .row button { padding-inline: 8px; gap: 4px; }
+  .row span { overflow-wrap: anywhere; }
+}
 
 /* ----------------------------------------------------------- the text box --- */
 .composer { position: relative; }
-.composer textarea { display: block; width: 100%; min-height: 48px; padding: 13px 54px 13px 16px; border: 0; border-radius: var(--r-2); resize: none; background: var(--well); box-shadow: inset 0 0 0 1px var(--edge); font-size: var(--t-3); line-height: 1.47; font-weight: var(--w); user-select: text; overflow-y: auto; transition: box-shadow var(--d-quick); }
+.composer textarea { display: block; width: 100%; min-height: max(48px, 1lh + 26px); padding: 13px 54px 13px 16px; border: 0; border-radius: var(--r-2); resize: none; background: var(--well); box-shadow: inset 0 0 0 1px var(--edge); font-size: var(--t-3); line-height: 1.47; font-weight: var(--w); user-select: text; overflow-y: auto; transition: box-shadow var(--d-quick); }
 .composer textarea:focus { outline: none; box-shadow: inset 0 0 0 2px var(--tint); }
 .composer textarea::placeholder { color: var(--dust); }
 #go { position: absolute; right: 7px; bottom: 7px; width: max(34px, var(--hit)); height: max(34px, var(--hit)); padding: 0; border-radius: var(--r-1); background: var(--flow); color: var(--on-bob); display: grid; place-items: center; transition: scale var(--d-press), background var(--d-quick), color var(--d-quick); }
 #go svg { width: calc(18px * var(--sign)); height: calc(18px * var(--sign)); fill: none; stroke: currentColor; stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round; }
 #go:active { scale: 0.92; }
-.composer:has(textarea:placeholder-shown) #go { background: var(--fill-2); color: var(--dust); }
+.composer:has(textarea:placeholder-shown) #go, #go:disabled { background: var(--fill-2); color: var(--dust); }
 
 /* What one can ask, to pick with the arrow keys */
 .palette { list-style: none; margin: 8px -4px 0; padding: 0; max-height: min(calc(296px * var(--text)), calc(100vh - 210px)); overflow-y: auto; overscroll-behavior: contain; scroll-padding: 28px 0 4px; }
-.palette li { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; align-items: center; column-gap: 12px; min-height: 36px; padding: 4px 12px; border-radius: var(--r-1); font-size: var(--t-3); line-height: 1.35; cursor: pointer; }
+.palette li { display: grid; grid-template-columns: calc(18px * var(--sign)) minmax(0, 1fr) auto; align-items: center; column-gap: 12px; min-height: 36px; padding: 4px 12px; border-radius: var(--r-1); font-size: var(--t-3); line-height: 1.35; cursor: pointer; }
 .palette li:hover { background: var(--fill); }
 .palette li[aria-selected='true'] { background: var(--pick); }
 .palette li[data-group] { position: relative; margin-top: calc(12px + 16px * var(--text)); }
 .palette li[data-group]::before { content: attr(data-group); position: absolute; left: 12px; bottom: calc(100% + 4px); font-size: var(--t-1); font-weight: var(--w-2); line-height: 1.35; color: var(--dust); }
 .palette svg { width: calc(18px * var(--sign)); height: calc(18px * var(--sign)); fill: none; stroke: var(--dust); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .palette [aria-selected='true'] svg { stroke: var(--tint); }
-.palette span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.palette span { min-width: 0; overflow-wrap: anywhere; }
 .palette small { font-size: var(--t-1); color: var(--dust); opacity: 0; }
 .palette li:is(:hover, [aria-selected='true']) small { opacity: 1; }
 .palette .none { display: block; color: var(--dust); cursor: default; background: none; }
+@container (width < 25em) {
+  .drawer-in > .palette { flex: none; max-height: min(40vh, 9em); }
+  .palette li { grid-template-columns: calc(18px * var(--sign)) minmax(0, 1fr); }
+  .palette small { grid-column: 2; opacity: 1; }
+}
 
 @media (forced-colors: active) {
   .lane svg { stroke: currentColor !important; }

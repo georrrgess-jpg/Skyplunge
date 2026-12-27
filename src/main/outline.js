@@ -45,8 +45,14 @@ function clip(r, box) {
 
 /** Two entries for one thing: which of them to drop, or null when they are different things. `inner` lies within `outer`. */
 function twin(outer, inner) {
+  // A search flyout can put an identically named field directly over its opener.
+  // Neither is a child of the other, even when their rectangles coincide.
+  if (!!outer.front !== !!inner.front || outer.layer !== inner.layer) return null;
   const a = outer.name.toLowerCase(), b = inner.name.toLowerCase();
   if (a === b) {
+    // Editable combo boxes (including Run's Open box) also expose a nested edit.
+    // Only that child is taking the keys. Pressing the parent toggles the list.
+    if (outer.type === 50003 && inner.type === EDIT && inner.focused) return outer;
     if (PLAIN.has(outer.type) !== PLAIN.has(inner.type)) return PLAIN.has(outer.type) ? outer : inner;
     if (LISTED.has(outer.type) !== LISTED.has(inner.type)) return LISTED.has(outer.type) ? outer : inner;
     return area(inner) * 2 > area(outer) ? outer : inner;
@@ -229,6 +235,8 @@ class Outline {
         if (!kept.has(l) && left - c >= floor) kept.add(l) && (left -= c);
       }
     };
+    // The control taking the keys in a search flyout must survive a long list behind it.
+    keep(lines.filter((l) => l.it.focused && (!l.it.frame || l.it.type === EDIT)));
     // What a window is there for, its emails or files, gets its share before the menus around it, from the top down.
     keep(lines.filter((l) => l.it.main), most * (1 - MAIN_SHARE));
     // Back, Reload and the like have their own keys.
@@ -353,7 +361,7 @@ function likeliest(hits, kinds) {
     const some = hits.filter(better);
     if (some.length) hits = some;
   }
-  return hits.filter((r, i) => !hits.slice(0, i).some((o) => holds(o, r) || holds(r, o)));
+  return hits.filter((r, i) => !hits.slice(0, i).some((o) => o.layer === r.layer && (holds(o, r) || holds(r, o))));
 }
 
 /**

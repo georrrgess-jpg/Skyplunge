@@ -6,6 +6,7 @@ const { Aborted, sleep } = require('./input');
 const { split, choose, called, inARow, mark, anchor, texted, saying } = require('./which');
 const { reference, resolve, position } = require('./relative');
 const { needless } = require('./needless');
+const { runOK } = require('./active-field');
 const { watch } = require('./slipped');
 
 const FRESH_MS = 1200; // a list older than this may no longer be true
@@ -259,7 +260,7 @@ async function byNumber(bob, id, signal, { again = false } = {}) {
   };
   if (!again && fresh(bob) === old) return told(was, old);
   // Something has happened since. When there was only one of that name, a look at its place is enough, though it may be on or off by now.
-  if (!again && was.name && !was.url && !was.front && old.items.filter((r) => r.name === was.name).length === 1 && (await uia.at?.(was.x, was.y, was))?.mine) return { ...was, on: undefined };
+  if (!again && was.name && !was.url && !was.front && was.open === undefined && !was.focused && old.items.filter((r) => r.name === was.name).length === 1 && (await uia.at?.(was.x, was.y, was))?.mine) return { ...was, on: undefined };
   const now = old.wide ? await uia.surroundings(hwnd, { patience: 2600 }) : await uia.outline(hwnd, { patience: 2600 });
   if (signal?.aborted) throw new Aborted();
   if (!now) throw gone('could not be checked again; press it by name or click it by its position');
@@ -422,8 +423,10 @@ async function hitIt(bob, find, how, { signal, notes = [] }) {
     }
     // Of several with that name the user is told which one it is.
     if (!bob.batch?.going) question = saying(question, hit.mark);
-    const asks = question && question !== agreed && !bob.granted;
-    if (question !== agreed) await bob.permit(question, signal);
+    const submit = how !== 'right' && runOK(input, name);
+    const asks = submit || (question && question !== agreed && !bob.granted);
+    if (submit) await bob.guardRunSubmit(signal);
+    else if (question !== agreed) await bob.permit(question, signal);
     if (asks && spot && (await onTop(bob, hit, spot))) throw new Error('the screen changed while the user was asked; look again');
     agreed = question;
     const told = () => {
@@ -435,7 +438,7 @@ async function hitIt(bob, find, how, { signal, notes = [] }) {
     try {
       if (quiet || !spot) await checkLabel(uia, hit.by);
       sameWindow();
-      if (quiet && !over && (await fromInside(bob, hwnd, hit, name, { signal, notes, once: !!question }))) return told();
+      if (quiet && !over && (await fromInside(bob, hwnd, hit, name, { signal, notes, once: submit || !!question }))) return told();
       if (spot) {
         noted(bob, hit, 'mouse', { spot, how, asked: !!question });
         const sure = async () => {
@@ -443,7 +446,7 @@ async function hitIt(bob, find, how, { signal, notes = [] }) {
           sameWindow();
         };
         await input.click(spot.x, spot.y, { ...(how === 'double' ? { count: 2 } : { button: how === 'click' ? 'left' : how }), signal, sure });
-        if (how === 'click' && !question) watch(bob, hit, spot, false);
+        if (how === 'click' && !question && !submit) watch(bob, hit, spot, false);
       }
     } catch (e) {
       if (!e.moved) throw e;

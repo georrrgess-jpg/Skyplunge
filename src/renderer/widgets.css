@@ -88,7 +88,7 @@
 .w-tools { display: flex; flex: none; margin: -2px 0 -2px auto; padding: 2px; border-radius: var(--r-2); background: var(--tile); box-shadow: var(--tile-light); }
 .w-tools .icon-btn { width: 26px; height: 26px; border-radius: var(--r-1); }
 .w-tools .icon-btn svg { width: 15px; height: 15px; stroke-width: 1.9; }
-.w-tools .icon-btn[aria-pressed='true'] { background: color-mix(in srgb, var(--lit) 20%, transparent); color: var(--tint); }
+.w-tools .icon-btn[aria-expanded='true'] { background: color-mix(in srgb, var(--lit) 20%, transparent); color: var(--tint); }
 .w:not(.near) .w-tools { display: none; }
 .w.near .w-badge { display: none; }
 .w-body { padding: 0 16px; }
@@ -558,7 +558,7 @@
 
 /* ------------------------------------------------------------- choosing the look --- */
 .w-look { padding: 0 16px 14px; margin-bottom: 10px; border-bottom: 1px solid var(--line); font: var(--w) 13px/1.3 var(--own); }
-.w-look { max-height: 56vh; overflow: hidden auto; }
+.w-look { max-height: calc(56vh / var(--text)); overflow: hidden auto; scroll-padding-block: 6px; }
 .w-look ~ .w-body .w-items { max-height: 24vh; }
 .w-look h3 { margin: 14px 0 8px; font-size: 12px; font-weight: var(--w-2); color: var(--dust); }
 .w-look h3:first-child { margin-top: 2px; }
@@ -574,7 +574,7 @@
 .w-look .w-font[aria-checked='true'] { background: color-mix(in srgb, var(--lit) 16%, transparent); box-shadow: inset 0 0 0 1.5px var(--lit); }
 .w-more { max-height: 120px; overflow: hidden auto; margin-top: 6px; }
 /* One sunken strip, the chosen part of it raised */
-.w-choices { display: flex; gap: 2px; padding: 3px; border-radius: var(--r-2); background: var(--fill-2); }
+.w-choices { display: flex; flex-wrap: wrap; gap: 2px; padding: 3px; border-radius: var(--r-2); background: var(--fill-2); }
 .w-choice { flex: 1; height: 28px; padding: 0 4px; border-radius: var(--r-2); font-size: 12.5px; color: var(--dust); transition: color var(--d-quick); }
 .w-choice:hover { color: var(--cream); }
 .w-look .w-choice[aria-checked='true'] { background: var(--fill-3); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 1px 3px rgba(0, 0, 0, 0.18); color: var(--cream); font-weight: var(--w-2); }

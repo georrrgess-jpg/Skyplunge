@@ -27,7 +27,7 @@ const LEAST = { w: 200, h: 150 }; // smaller than that there is no room to try o
 const isSize = (r) => r.type === SLIDER && /\b(?:size|thickness)\b/i.test(r.name) && !/zoom|opacity/i.test(r.name);
 /** What belongs to a dialog. In the newer Paint it is a part of the window itself, and only its OK gives it away. */
 const isOk = (r) => r.type === BUTTON && /^ok$/i.test(r.name) && !r.off;
-const isPaint = (w) => /^mspaint(?:\.exe)?$/i.test(w?.exe || '') || (/(?:^|[-–—] )Paint$/.test(w?.title || '') && !/paint\.net|3D/i.test(w?.title || ''));
+const isPaint = (w) => w?.exe ? /^mspaint(?:\.exe)?$/i.test(w.exe) : /(?:^|[-–—] )Paint$/.test(w?.title || '') && !/paint\.net|3D/i.test(w?.title || '');
 /** Nothing has been saved or opened in it yet, as far as its title says. */
 const isNew = (w) => /^\*?untitled\b/i.test((w?.title || '').replace(/[\u200e\u200f]/g, ''));
 
@@ -71,18 +71,29 @@ class PaintApp {
 
   get speed() { return FAST[this.pace]; }
 
+  // A switch during a colour or size dialog used to put an unrelated window
+  // in the list of candidates and could send Ctrl+A and numbers to that app.
+  checkWindow() {
+    if (!this.input.area(this.id)) throw Object.assign(new Error('Paint was closed before the drawing was finished'), { closed: true });
+    const front = this.input.foreground();
+    if (String(front) !== String(this.id) && !this.open().includes(String(front))) {
+      throw Object.assign(new Error('another window came in front of Paint'), { closed: true });
+    }
+    return front;
+  }
+
   async ready() {
     if (await waitForCanvas(this.input, this.id, this.signal, this.pause, this.onWait)) {
       this.pace = Math.min(FAST.length - 1, this.pace + 1);
       this.note?.('Paint was slow to answer. Slowing the brush down.');
     }
     this.mine();
+    this.checkWindow();
   }
 
   /** All that Windows knows of this window and of what lies on top of it, with places. */
   async things() {
-    const { input, id } = this, front = input.foreground(), above = input.popupsOver?.(id) || [];
-    const popups = [...new Set([...(front && String(front) !== String(id) && !above.some((h) => String(h) === String(front)) ? [front] : []), ...above])];
+    const { id } = this, popups = this.open().map(Number);
     const raw = await this.uia.scout?.ask?.({ kind: 'outline', hwnd: id, popups, words: true, rows: true }, 1800).catch(() => null);
     return Array.isArray(raw) ? raw.filter((r) => r.w > 0 && r.h > 0).map((r) => ({ ...r, name: String(r.name || '').replace(/[&\u200b-\u200f\u202a-\u202e\ue000-\uf8ff]/g, '').trim() })) : [];
   }
@@ -111,7 +122,7 @@ class PaintApp {
   async press(r, { list = false } = {}) {
     await this.ready();
     const tall = r.type === SPLIT && r.h > 40; // the lower half of a split button opens its list
-    await this.input.click(r.x, Math.round(r.y + (tall ? (list ? r.h / 4 : -r.h / 4) : 0)), { signal: this.signal });
+    await this.input.click(r.x, Math.round(r.y + (tall ? (list ? r.h / 4 : -r.h / 4) : 0)), { signal: this.signal, sure: () => this.checkWindow() });
     await this.pause(70);
   }
 
@@ -347,12 +358,19 @@ class PaintApp {
 
   /** Puts a number into a box of a dialog and reads it back. */
   async write(field, value) {
-    this.mine();
+    await this.ready();
+    const target = this.checkWindow();
+    const sameDialog = () => {
+      if (String(target) !== String(this.checkWindow())) throw Object.assign(new Error('the Paint dialog changed'), { closed: true });
+    };
     const same = (v) => String(v ?? '').replace(/^#/, '').toLowerCase() === String(value).toLowerCase();
-    const r = this.types ? null : await this.uia.setIn?.(this.input.foreground() || this.id, field, String(value)).catch?.(() => null);
+    const r = this.types ? null : await this.uia.setIn?.(target, field, String(value)).catch?.(() => null);
+    sameDialog();
     if (r?.quiet) return true;
-    await this.input.click(field.x, field.y, { signal: this.signal, count: 2 });
+    await this.input.click(field.x, field.y, { signal: this.signal, count: 2, sure: sameDialog });
+    sameDialog();
     await this.key('ctrl', 'a');
+    sameDialog();
     await this.input.type(String(value), this.signal);
     await this.pause(40);
     const now = (await this.things()).find((f) => f.type === field.type && f.name === field.name && Math.abs(f.y - field.y) < 12);

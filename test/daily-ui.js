@@ -79,6 +79,18 @@ for (const [width,look] of [[1130,'dark'],[625,'light']]) test('Everyday · navi
   await p.keyboard.press('Enter');
   await p.waitFor(() => document.querySelectorAll('.dish')[2].getAttribute('aria-pressed')==='true');
   await check(p,'dinner-'+look);
+  await click('What can I cook?');
+  await p.waitFor(()=>document.querySelectorAll('.pantry-match').length === 5);
+  await check(p,'pantry-'+look);
+  assert.ok(await p.evaluate(()=>document.querySelector('.pantry-match').innerText.includes('Still on the list')));
+  await p.evaluate(()=>document.querySelector('.dinner-pantry input').click());
+  assert.ok(await p.evaluate(()=>[...document.querySelectorAll('.pantry-match small')].every((h)=>parseInt(h.textContent.split(' · ')[1])<=15)));
+  await p.evaluate(()=>document.querySelector('.dinner-pantry input').click());
+  const recipe = await p.evaluate(()=>document.querySelector('.pantry-match h3').textContent);
+  await click('View recipe');
+  await p.waitFor(()=>!document.querySelector('.dinner-pantry'));
+  assert.equal(await p.evaluate(()=>document.querySelector('.dinner-recipe h2').textContent),recipe);
+  assert.ok(await p.evaluate(()=>document.activeElement.classList.contains('dinner-recipe')));
   await p.evaluate(() => tell('home:go','paper'));
   await p.waitFor(() => document.querySelectorAll('.folio article').length===6);
   await check(p,'paper-'+look);

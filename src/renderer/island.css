@@ -170,6 +170,9 @@ kbd { font: inherit; }
 /* ----------------------------------------------------------------- drawer --- */
 .drawer { position: absolute; left: 0; top: var(--bar); width: var(--dw, var(--w)); height: var(--dh, var(--h)); overflow: hidden; opacity: 0; visibility: hidden; }
 .open .drawer { opacity: 1; visibility: visible; }
+/* A duration on an otherwise unstyled transition animates "all", including
+   the drawer's visibility. Its text field must take focus as soon as it opens. */
+:root[data-motion='less'] #island, :root[data-motion='less'] #island * { transition: none !important; }
 .drawer-in { display: flex; flex-direction: column; max-height: calc(100vh - var(--bar) - 52px); padding: 12px; overflow-y: auto; overscroll-behavior: contain; container-type: inline-size; font-size: var(--t-3); }
 .drawer-in > * { flex: none; }
 .drawer-in > :not([hidden]) { animation: rise var(--d-move) 40ms var(--out) backwards; }

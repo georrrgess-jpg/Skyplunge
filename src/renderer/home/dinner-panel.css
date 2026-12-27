@@ -8,6 +8,16 @@
 }
 .dinner-page .dish { min-width:0; line-height:1.35; }
 .dinner-page .dish span { font-variant-numeric:tabular-nums; }
+.dinner-pantry { gap:10px; border-color:color-mix(in srgb,var(--area) 45%,var(--line)); background:linear-gradient(135deg,color-mix(in srgb,var(--area) 9%,transparent),transparent 62%),var(--tile); }
+.dinner-pantry .daily-head { padding:0; }
+.pantry-match { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:12px; padding:14px 0; border-top:1px solid var(--line-2); }
+.pantry-match:last-child { padding-bottom:0; }
+.pantry-match h3 { margin:4px 0; }
+.pantry-match b { color:var(--cream); }
+.pantry-match strong { color:var(--area); font-size:var(--t-2); }
+@container (max-width:480px) {
+  .pantry-match { grid-template-columns:minmax(0,1fr); gap:8px; }
+}
 .dinner-page :is(.dinner-shopping,.dinner-ingredients,.dinner-recipe,.dinner-walk,.dinner-track,summary,h2) { scroll-margin-block:3.5rem 1rem; }
 .dinner-page :is(.dinner-recipe,.dinner-ingredients,h2,h3):focus-visible { outline:2px solid var(--area); outline-offset:4px; border-radius:8px; }
 .dinner-page .dinner-recipe:focus-visible { border-radius:19px; outline-offset:-2px; }

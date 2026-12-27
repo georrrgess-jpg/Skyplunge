@@ -183,12 +183,14 @@ class PaintHand {
     const now = this.key();
     if (now === this.window) return;
     const [, x, y, w, h] = this.window.split(',').map(Number), a = this.input.area(this.app.id);
+    if (!a) throw stalled('Paint closed while I was waiting');
     if (Math.abs(a.w - w) > 2 || Math.abs(a.h - h) > 2) {
       // Of another size it lays its sheet elsewhere, perhaps partly out of view. He puts it back as it was.
       await this.input.putWindow?.(this.app.id, this.frame);
       await this.pause(350);
     }
     const b = this.input.area(this.app.id);
+    if (!b) throw stalled('Paint closed while I was waiting');
     if (Math.abs(b.w - w) > 2 || Math.abs(b.h - h) > 2) throw Object.assign(new Error('the Paint window has another size now, so I can’t find my place in it again'), { closed: true });
     this.moved.x += b.x - x;
     this.moved.y += b.y - y;
@@ -203,8 +205,9 @@ class PaintHand {
 
   // ---------------------------------------------------------------- the sheet ---
   /** From the plan to the screen, and never off the sheet. */
-  put({ x, y }) {
-    const { sheet: s, map: m, moved: o } = this, a = this.app.input.area(this.app.id), left = s.x + o.x, top = s.y + o.y;
+  put({ x, y }, a = this.app.input.area(this.app.id)) {
+    const { sheet: s, map: m, moved: o } = this, left = s.x + o.x, top = s.y + o.y;
+    if (!a) throw stalled('Paint closed before the stroke');
     return {
       x: Math.round(Math.max(left + 1, Math.min(left + s.w - 2, a.x + a.w - 2, left + m.dx + (x - s.x) * m.kx))),
       y: Math.round(Math.max(top + 1, Math.min(top + s.h - 2, a.y + a.h - 2, top + m.dy + (y - s.y) * m.ky))),
@@ -270,7 +273,10 @@ class PaintHand {
 
   /** @returns false when something lies over its place, so that it was not drawn */
   async line(points) {
-    let p = points.map((q) => this.put(q)), { last } = this;
+    // One native window measurement for the whole path. The window key
+    // below is checked again immediately before the button goes down.
+    const area = this.app.input.area(this.app.id);
+    let p = points.map((q) => this.put(q, area)), { last } = this;
     if (this.lid(p[0]) && !this.lid(p.at(-1))) p.reverse();
     if (!(await this.bare(p[0]))) return false;
     if (last && this.now() - last.at < TWICE_MS && Math.hypot(p[0].x - last.x, p[0].y - last.y) < NEAR) {

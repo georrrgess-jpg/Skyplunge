@@ -13,7 +13,13 @@ const ROOT = path.join(__dirname, '..'), TYPES = { '.js': 'text/javascript', '.h
 /** Playwright is not among what Bob is made of. It is taken from this folder or from what is installed for all of the PC. */
 function playwright() {
   for (const from of ['playwright', () => path.join(execSync('npm root -g', { env: outside(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(), 'playwright')]) {
-    try { return require(typeof from === 'string' ? from : from()); } catch {}
+    try {
+      const tool = require(typeof from === 'string' ? from : from());
+      // Like ui-browser.js, support an existing Chromium on offline test hosts.
+      const executablePath = process.env.BOB_TEST_CHROME;
+      if (!executablePath) return tool;
+      return { ...tool, chromium: { launch: (options) => tool.chromium.launch({ executablePath, ...options }) } };
+    } catch {}
   }
   return null;
 }

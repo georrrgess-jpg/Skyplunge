@@ -41,7 +41,8 @@ if (!process.versions.electron) {
 
 async function check(mode) {
   const { app, BrowserWindow, ipcMain, net, protocol, safeStorage, session } = require('electron');
-  const ROOT = path.join(__dirname, '..', mode === 'packaged' ? 'dist/win-unpacked/resources/app.asar' : '.');
+  const ROOT = mode === 'packaged' ? path.resolve(__dirname, '..', process.env.BOB_TEST_DIST || 'dist', 'win-unpacked/resources/app.asar') : path.join(__dirname, '..');
+  if (mode === 'packaged') assert.equal(require(path.join(ROOT, 'package.json')).version, require('../package.json').version, 'Build this version before testing the package.');
   const load = (name) => require(path.join(ROOT, 'src/main', name + '.js'));
   const privacy = load('private-view'), errors = [], protection = [], quit = [];
   session.defaultSession.webRequest.onBeforeRequest({ urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*'] }, (_, done) => {
@@ -112,6 +113,19 @@ async function check(mode) {
   for (const part of ['guard', 'paperwork', 'play', 'sidekick', 'translation', 'dinner', 'finish']) ctx.parts[part] = load('parts/' + part)(ctx);
   ctx.parts.paper = load('parts/paper')(ctx,{fetchFeed:async () => [{title:'Fixture news',summary:'Example',date:0,source:'news.example.org',link:'https://news.example.org/story'}]});
   ctx.parts.quick = load('parts/quick')(ctx);
+  // Test the real spending view, including IPC and settings updates, with
+  // synthetic charges and no connection to the user's settings or account.
+  const changes = [];
+  ctx.onSettings = (f) => changes.push(f);
+  ctx.broadcast = () => changes.forEach((f) => f());
+  Object.assign(prefs, { pace: 'smart', budget: 3, voice: 'windows', listening: 'thrifty', conversation: 'quick' });
+  const { Purse } = load('parts/start');
+  const purse = new Purse(path.join(profile, 'spent.json'));
+  purse.count(0.35);
+  purse.note('think', 0.35);
+  ctx.onQuit(() => clearTimeout(purse.timer));
+  ctx.parts.start = { purse };
+  ctx.parts.coach = load('parts/coach')(ctx);
   const say = (text) => ctx.talk.desktopCommand(text,'spoken').run();
   home.open('paperwork');
   const win = home.window(), wc = win.webContents;
@@ -173,6 +187,17 @@ async function check(mode) {
     if (isWin) assert.equal(win.isContentProtected(), name !== 'play', name);
   }
   assert.deepEqual(protection, [true, false]);
+  home.open('coach');
+  await wait('document.querySelector(".coach-amount")?.textContent === "$0.35"');
+  await run('document.querySelector("input[data-cost=pace]").click()');
+  await click('Apply choices');
+  await wait('document.querySelector(".coach-message")?.textContent.includes("applied")');
+  assert.equal(prefs.pace, 'saver');
+  assert.equal(prefs.budget, 3);
+  await click('Undo last change');
+  await wait('document.querySelector(".coach-message")?.textContent.includes("restored")');
+  assert.equal(prefs.pace, 'smart');
+  console.log('Cost coach read local estimates, applied Saver and restored Smart through the sandbox.');
   const everyday = async (id) => {
     home.open(id);
     await wait('!!document.querySelector("#view .'+id+'-page h1")');
@@ -209,6 +234,16 @@ async function check(mode) {
     assert.ok(!fs.readFileSync(path.join(profile,'dinner-private.json'),'utf8').includes('A household'));
     await click('♡ Like');
     await wait('document.querySelector("#view").innerText.includes("♥ Liked")');
+    await say('What can I cook with what I have?');
+    await wait('document.querySelectorAll(".pantry-match").length === 5');
+    assert.ok(privacy.active());
+    const ingredients = await run('document.querySelectorAll(".dinner-shopping input").length');
+    assert.ok(ingredients > 0);
+    await run('document.querySelector(".dinner-shopping input").click()');
+    await wait('document.querySelector(".pantry-results").innerText.includes("1 checked off")');
+    await click('View recipe');
+    await wait('!document.querySelector(".dinner-pantry") && document.activeElement.classList.contains("dinner-recipe")');
+    assert.equal(await run('document.querySelectorAll(".dinner-shopping input:checked").length'),1);
     await say('Cook Wednesday’s dinner');
     await wait('!!document.querySelector(".dinner-walk")');
     await say('Next step');

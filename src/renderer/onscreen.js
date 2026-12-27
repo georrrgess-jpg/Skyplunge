@@ -10,9 +10,13 @@ let last = null, going = null, wordGoes = 0;
 
 bobApi.on('signs:look', (s) => applyTheme(s.accent, s.look));
 
-bobApi.on('signs:numbers', ({ labels: list, size }) => {
+bobApi.on('signs:numbers', ({ labels: list, size, outlines = [] }) => {
   labels.style.setProperty('--size', `${size}px`);
-  labels.replaceChildren(...list.map(({ n, x, y, w, h }) => {
+  labels.replaceChildren(...outlines.map(({ x, y, w, h }) => {
+    const ring = document.createElement('i');
+    Object.assign(ring.style, { left: (x - w / 2) + 'px', top: (y - h / 2) + 'px', width: w + 'px', height: h + 'px' });
+    return ring;
+  }), ...list.map(({ n, x, y, w, h }) => {
     const b = document.createElement('b');
     b.textContent = n;
     b.dataset.n = n;

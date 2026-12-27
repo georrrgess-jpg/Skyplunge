@@ -98,9 +98,11 @@
         <div class="acts" id="acts" role="group" aria-label="What you can do with this" hidden></div>
         <ul class="notes" id="notes" aria-label="News" hidden></ul>
         <div class="approval" id="approval" role="alertdialog" aria-labelledby="question" aria-describedby="risk about" hidden>
-          <span class="risk" id="risk"></span>
-          <p id="question"></p>
-          <div class="about" id="about" tabindex="-1" hidden></div>
+          <div id="approvalText" role="region" aria-label="Question and details">
+            <span class="risk" id="risk"></span>
+            <p id="question"></p>
+            <div class="about" id="about" hidden></div>
+          </div>
           <div class="row">
             <span class="mid"><span class="hint" id="hint">or say yes or no</span><span class="hint" id="byKeys" hidden></span></span>
             <button class="no" id="no"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg>Don’t</button>

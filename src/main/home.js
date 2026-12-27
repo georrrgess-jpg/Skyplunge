@@ -37,10 +37,26 @@ function makeHome({ ipcMain, makeWindow, send, screen, ROOT, isWin, look = () =>
   const buttons = () => ({ color: '#00000000', symbolColor: look() === 'light' ? '#3a3c43' : '#c9ccd6', height: 44 });
   const pages = new Map();
   let win = null, first = '', original = null, ready = false, calm = false;
+  // Full screen sits over either layout. Leave the renderer, display and
+  // normal bounds in place so Windows can restore even a hand-resized panel.
+  let beforeScreen = null, resumeTop = false;
+  const isFullScreen = () => !!win && !win.isDestroyed() && !!win.isFullScreen?.();
+  const fullScreen = (on) => {
+    if (!win || win.isDestroyed() || !win.setFullScreen) return false;
+    if (on === isFullScreen()) return on;
+    if (on) {
+      beforeScreen = { ...win.getNormalBounds(), max: win.isMaximized() };
+      resumeTop = !!win.isAlwaysOnTop?.();
+      if (resumeTop) win.setAlwaysOnTop(false);
+    }
+    win.setFullScreen(on);
+    return isFullScreen();
+  };
   // Compact mode keeps the same renderer. Private page visits, unsaved
   // fields, focus and the in-memory batch stay intact when the frame changes.
   const dock = (prefs) => {
     if (!win || win.isDestroyed()) return false;
+    if (isFullScreen()) fullScreen(false);
     if (prefs) {
       if (!original) original = { ...win.getNormalBounds(), max:win.isMaximized() };
       if (win.isMinimized()) win.restore();
@@ -85,13 +101,30 @@ function makeHome({ ipcMain, makeWindow, send, screen, ROOT, isWin, look = () =>
     // It is shown with its page in it, not as an empty frame that fills up; but nobody waits longer than this for it.
     const mine = win;
     if (was?.max) win.maximize?.();
-    original = null;
-    win.on?.('close', () => mine.getNormalBounds && left.set(original || { ...mine.getNormalBounds(), max: mine.isMaximized() }));
+    original = beforeScreen = null;
+    resumeTop = false;
+    // Also follow native changes, including the Windows menu's accelerator.
+    const changed = (on) => {
+      if (mine !== win || mine.isDestroyed()) return;
+      if (!on) {
+        if (resumeTop) mine.setAlwaysOnTop(true);
+        beforeScreen = null;
+        resumeTop = false;
+      }
+      send(mine, 'home:event', { page: 'home', data: { fullScreen: on } });
+    };
+    win.on?.('enter-full-screen', () => changed(true));
+    win.on?.('leave-full-screen', () => changed(false));
+    win.on?.('close', () => mine.getNormalBounds && left.set(original || beforeScreen || { ...mine.getNormalBounds(), max: mine.isMaximized() }));
     win.once('ready-to-show', () => setTimeout(() => appear(mine), 400));
   };
   ipcMain.handle('home:call', async (e, { page, name, data } = {}) => {
     if (!win || win.isDestroyed() || e.sender !== win.webContents) throw new Error('not allowed');
-    if (page === 'home' && name === 'start') return (ready = false), { page: first, pages: [...pages.keys()], ...(pages.has('start') && { now: pages.get('start').now(), state: pages.get('start').state() }) };
+    if (page === 'home' && name === 'start') return (ready = false), { page: first, pages: [...pages.keys()], ...(isFullScreen() && { fullScreen: true }), ...(pages.has('start') && { now: pages.get('start').now(), state: pages.get('start').state() }) };
+    if (page === 'home' && name === 'fullScreen') {
+      if (typeof data !== 'boolean' || !win.isVisible() || !win.isFocused()) throw new Error('not allowed');
+      return { ok: true, value: fullScreen(data) };
+    }
     if (page === 'home' && name === 'there') {
       ready = true;
       appear(win);
@@ -107,7 +140,8 @@ function makeHome({ ipcMain, makeWindow, send, screen, ROOT, isWin, look = () =>
     }
   });
   return {
-    dock, docked: () => !!original && !!win && !win.isDestroyed(),
+    dock, docked: () => !!original && !!win && !win.isDestroyed(), fullScreen, isFullScreen,
+    starting: (name) => !ready && first === name,
     page: (name, handlers) => void pages.set(name, handlers),
     tell: (page, data) => send(win, 'home:event', { page, data }),
     open,

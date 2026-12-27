@@ -281,7 +281,8 @@ module.exports = (ctx, { check = checkKey } = {}) => {
     const words = String(text || '').trim().slice(0, 4000);
     if (!words) return { taken: false };
     telling = null;
-    const paper = talk.paperwork?.match(words) || (talk.daily && require('../daily/common').direct(talk,words,direct ? 'typed' : null));
+    const paper = talk.paperwork?.match(words) || (talk.daily && require('../daily/common').direct(talk,words,direct ? 'typed' : null))
+      || ctx.parts.coach?.command?.(words, { wasAsked: talk.asked });
     if (paper) {
       // A detail entered here must not become a draft, the last question
       // or an onboarding example. Only the private page accepts answers.
@@ -368,11 +369,11 @@ module.exports = (ctx, { check = checkKey } = {}) => {
     canWake: () => !!ctx.parts.wake,
     /** The introduction is over. */
     done() {
-      settings.set({ onboarded: true });
+      settings.set({ onboarded: true }, { strict: true });
       home.open('start');
     },
     async run(text) {
-      settings.set({ onboarded: true });
+      settings.set({ onboarded: true }, { strict: true });
       trying = String(text || '');
       const got = await run(text);
       if (!got.taken) trying = '';
@@ -383,33 +384,53 @@ module.exports = (ctx, { check = checkKey } = {}) => {
   // --- the buttons under his answers ----------------------------------------------------------
   const offered = new Set(); // only what an answer has offered can be opened from there
   const offer = (acts) => {
-    acts.forEach((a) => offered.add(a.data));
+    acts.forEach(rememberAction);
     toBar('caption', { kind: 'acts', acts });
+  };
+  // A file offered for showing is not permission to run it. A retry
+  // containing a path or link is not permission to open it either.
+  const absolute = (file) => typeof file === 'string' && !file.includes('\0') && path.isAbsolute(file);
+  const MAX_ACTIONS = 64; // twelve answers × four buttons, plus current notices and retries
+  const rememberAction = ({ send, data }) => {
+    if (typeof data !== 'string' || !['island:open', 'island:show', 'island:again'].includes(send)) return;
+    const key = `${send}|${data}`;
+    offered.delete(key); // only offering this exact button again refreshes it
+    offered.add(key);
+    if (offered.size > MAX_ACTIONS) offered.delete(offered.values().next().value);
+  };
+  const allowed = (name, data) => typeof data === 'string' && offered.has(`island:${name}|${data}`);
+  // An action appended on the next tick belongs only to the answer it
+  // came with. Historical buttons that were actually shown still work.
+  let made = null, revision = 0;
+  const later = (acts) => {
+    const at = revision;
+    setImmediate(() => at === revision && offer(acts));
   };
   // Something went wrong: what helps stands right under it, instead of only being told. A task of its own tries again by itself.
   let last = '';
-  talk.on('asked', (text) => (last = text));
+  talk.on('asked', (text) => { last = text; made = null; revision++; });
   const helps = ({ code, by }) => {
     if (code === 'auth') return [{ label: 'Open Settings', send: 'island:settings' }];
     if (code === 'quota') return [{ label: 'Add credit', send: 'island:open', data: CREDIT }];
     return !by && last && (['network', 'rate', 'busy', 'timeout', 'incomplete'].includes(code) || /^(?:5\d\d|server_error)$/.test(code)) ? [{ label: 'Try again', send: 'island:again', data: last }] : [];
   };
-  let made = null;
   const aboutFile = (file) => [{ label: 'Open', send: 'island:open', data: file }, { label: 'Show in folder', send: 'island:show', data: file }];
-  talk.on('made', ({ file }) => (made = { file, at: Date.now() }));
+  talk.on('made', ({ file, inline, stopped, ok } = {}) => {
+    revision++;
+    made = !inline && !stopped && ok !== false && absolute(file) ? { file, at: Date.now() } : null;
+  });
   talk.on('caption', (c) => {
-    c.acts?.forEach((a) => offered.add(a.data));
+    c.acts?.forEach(rememberAction);
+    if (c.kind === 'acts' || c.kind === 'keep') return;
+    revision++;
+    const saved = made;
+    made = null;
     if (c.kind === 'error') {
       if (['quota', 'auth'].includes(c.code)) held(c.code);
       const acts = helps(c);
-      if (acts.length) setImmediate(() => offer(acts));
+      if (acts.length) later(acts);
     }
-    if (c.kind !== 'done' || !made) return;
-    if (Date.now() - made.at < FRESH_MS) {
-      const { file } = made;
-      setImmediate(() => offer(aboutFile(file))); // after the answer itself
-    }
-    made = null;
+    if (c.kind === 'done' && saved && Date.now() - saved.at < FRESH_MS) later(aboutFile(saved.file));
   });
   // A job that can be taken back says so on the spot. The history needs a moment to look at what has changed.
   agent.on('finished', () => setTimeout(async () => {
@@ -421,13 +442,20 @@ module.exports = (ctx, { check = checkKey } = {}) => {
   const bar = (name, fn) => listen(() => windows().island, `island:${name}`, fn);
   bar('ready', () => toBar('pages', home.pages()));
   bar('copy', (text) => void clipboard.writeText(String(text ?? '').slice(0, 1e5)));
-  bar('open', (what) => {
-    if (!offered.has(what)) return;
+  const missing = () => toBar('caption', { kind: 'error', text: 'That file could not be opened. It may have been moved.' });
+  bar('open', async (what) => {
+    if (!allowed('open', what)) return;
     if (/^https:\/\//i.test(what)) return void shell.openExternal(what);
-    if (path.isAbsolute(String(what))) shell.openPath(what).then((problem) => problem && toBar('caption', { kind: 'error', text: 'That file could not be opened. It may have been moved.' }));
+    if (!absolute(what)) return;
+    try {
+      if (await shell.openPath(what)) missing();
+    } catch { missing(); }
   });
-  bar('again', (text) => text && text === last && offered.has(text) && talk.submit(text));
-  bar('show', (file) => offered.has(file) && shell.showItemInFolder(file));
+  bar('again', (text) => text && text === last && allowed('again', text) && talk.submit(text));
+  bar('show', (file) => {
+    if (!allowed('show', file) || !absolute(file)) return;
+    try { shell.showItemInFolder(file); } catch { missing(); }
+  });
   bar('undo', async (id) => {
     const text = await home.ask('history', 'turn', { id }).catch((e) => e.message);
     if (text) talk.emit('caption', { kind: 'done', text: String(text) });

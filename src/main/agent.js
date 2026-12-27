@@ -20,6 +20,7 @@ const { OPS, PACKS } = require('./ops');
 const { locate, isNumber, noted, stillThere, bring, uncover } = require('./aim');
 const replay = require('./replay');
 const { needless } = require('./needless');
+const { activeField, verify: verifyField, confirmRun, obstruction, isRun, runField, runOK } = require('./active-field');
 const { watch } = require('./slipped');
 const { aim, hold } = require('./marksman');
 const { dismiss, isCloser, shutWindow } = require('./closing');
@@ -403,7 +404,7 @@ class Batch {
         if (cmd.op === 'expect' || cmd.op === 'until') this.proof = true;
         else if (INPUT_OPS.has(cmd.op)) this.proof = false;
         if (LOOKS.has(cmd.op)) this.home = this.agent.inFrontNow();
-        else if (moves(cmd)) this.home = '';
+        else if (moves(cmd)) this.home = this.activeField?.front || '';
         this.agent.input.share?.letGo();
         this.ran++;
         this.completed.push(line);
@@ -921,14 +922,14 @@ class Agent extends EventEmitter {
     a.resolve({ yes, why });
   }
 
-  askApproval(question) {
+  askApproval(question, { local = false } = {}) {
     question = [legible(question), this.beforeAsking?.(question)].filter(Boolean).join(' '); // names of files and mails are in it, which must not make it read as something else
     if (this.halted) return Promise.resolve({ yes: false, why: 'they pressed stop' });
     if (this.running && !this.by && this.holds.size) return Promise.resolve({ yes: false, why: 'the PC is locked or asleep' });
     return new Promise((resolve) => {
-      this.approval = { id: ++this.asked, resolve, question, at: Date.now() };
+      this.approval = { id: ++this.asked, resolve, question, at: Date.now(), ...(local && { local }) };
       this.emit('state', 'asking');
-      this.emit('approval', { id: this.approval.id, question });
+      this.emit('approval', { id: this.approval.id, question, ...(local && { local }) });
     });
   }
 
@@ -1017,14 +1018,18 @@ class Agent extends EventEmitter {
   }
 
   /** Called when the user starts to speak: looks up what will be needed by the time they finish. */
-  prepare() {
-    this.thrift.prewarm(this.socket, { instructions: INSTRUCTIONS, tools: [TOOL] });
-    this.lookAtTabs();
-    // Browsers and others get ready to tell what is in them only once they are asked.
+  prepare({ speculate = true } = {}) {
+    if (speculate && !this.approval && !(this.spent >= this.limit)) {
+      this.thrift.prewarm(this.socket, { instructions: INSTRUCTIONS, tools: [TOOL] });
+    }
+    // Start the local outline first. The optional tab list can share that
+    // answer and leave the other UI worker available for a named press.
     const w = this.front();
-    if (!w || (this.warmed?.id === w.id && Date.now() - this.warmed.at < 20000)) return;
-    this.warmed = { id: w.id, at: Date.now() };
-    Promise.resolve(this.uia.outline?.(w.id)).catch(() => {});
+    if (w && !(this.warmed?.id === w.id && Date.now() - this.warmed.at < 20000)) {
+      this.warmed = { id: w.id, at: Date.now() };
+      Promise.resolve(this.uia.outline?.(w.id)).catch(() => {});
+    }
+    this.lookAtTabs(w);
   }
 
   /** Their words are over and will be there in a moment: the picture and the tabs that go with them, in case the model is asked. */
@@ -1033,20 +1038,26 @@ class Agent extends EventEmitter {
     this.lookAtTabs();
   }
 
-  lookAtTabs() {
-    const w = this.front();
-    if (!w || !isBrowser(w)) return void (this.strip = null);
-    if (this.strip?.title === w.title && Date.now() - this.strip.at < 4000) return;
-    const strip = (this.strip = { id: w.id, title: w.title, at: Date.now(), names: null });
-    strip.ready = Promise.resolve(this.uia.tabs?.(w.id, this.input.windowInfo(w.id)))
-      .then((tabs) => (strip.names = (tabs || []).map((t) => t.name)))
+  lookAtTabs(w = this.front()) {
+    if (!w?.id || !isBrowser(w) || privateView.isProtected(w.id)) return void (this.strip = null);
+    const at = Date.now();
+    if (this.strip?.id === w.id && this.strip.title === w.title && at - this.strip.at < 4000 && !privateView.isProtected(w.id, this.strip.since)) return;
+    const strip = (this.strip = { id: w.id, title: w.title, at, until: at + 120, since: privateView.version(), names: null });
+    strip.ready = Promise.resolve(this.uia.tabs?.(w.id, this.input.windowInfo(w.id), { contextUntil: strip.until }))
+      .then((tabs) => {
+        if (this.strip !== strip) return;
+        const now = this.front();
+        if (now?.id !== strip.id || now.title !== strip.title || privateView.isProtected(strip.id, strip.since)) return void (this.strip = null);
+        strip.names = (tabs || []).map((t) => t.name);
+      })
       .catch(() => {});
   }
 
   /** The names of the open tabs, if they can be had without holding anything up. */
   async knowTabs() {
     this.lookAtTabs();
-    if (this.strip) await Promise.race([this.strip.ready, sleep(120)]);
+    const left = this.strip?.until - Date.now();
+    if (left > 0) await Promise.race([this.strip.ready, sleep(left)]);
   }
 
   async loop() {
@@ -1402,6 +1413,10 @@ class Agent extends EventEmitter {
     if (still || circling) this.trail.takeBack(); // what got nowhere is no part of the route
     const slow = still && !circling && acts.every((a) => a === 'open');
     const what = slow ? 'Nothing new has come up yet. A large program takes a while: wait with `until` and its name rather than open it a second time.' : circling ? `You are back at a screen you have now seen ${seen + 1} times, so this route goes round in circles.` : still ? 'The screen looks exactly the same as before, so that probably did nothing.' : '';
+    if (this.stuck === 1 && !slow && acts.some((a) => ['key', 'click', 'press', 'set'].includes(a))) {
+      const hint = obstruction(this.input);
+      if (hint) return hint;
+    }
     if (this.stuck === 1) return what && (circling || !told || slow) && (slow ? what : `${what} If you expected a change, do not repeat it; use another route.`);
     const { steps, ledger } = this, stage = steps?.list[steps.at - 1];
     if (this.stuck >= GIVE_IN && steps && steps.at < steps.list.length && ledger.left.length < MOST_LEFT) {
@@ -1808,8 +1823,24 @@ class Agent extends EventEmitter {
         await this.sameWindow(batch);
         await this.landed();
       }
+      if (['press', 'click', 'key', 'set'].includes(cmd.op)) {
+        const field = await activeField(this, cmd, batch, cmd.op === 'click' ? at(cmd.x, cmd.y) : null);
+        if (field) {
+          batch.activeField = field;
+          if (field.run && cmd.op === 'set') field.expected = cmd.text;
+          if (cmd.op !== 'set') {
+            // No click went out. Do not count an unchanged picture as a failed
+            // click, retry an earlier press or treat it as permission to type.
+            this.pressed = this.landing = null;
+            this.granted = false;
+            this.clicked = { at: Date.now(), x: field.box.x, y: field.box.y, typed: this.typed };
+            batch.notes.push(field.run ? 'Run is open. The Open field has the keyboard. Use set Open to replace an earlier command.' : 'The search field already has the keyboard. Type the query directly or use set Search to replace it.');
+            return;
+          }
+        } else if (cmd.op !== 'key') batch.activeField = null;
+      } else if (moves(cmd) && cmd.op !== 'type') batch.activeField = null;
       const later = ['click', 'double', 'press', 'set'].includes(cmd.op) || (cmd.op === 'type' && cmd.text.includes('\n')) || (cmd.op === 'key' && this.settings.get('approval') !== 'always'); // these check at the last moment
-      if (!later) await this.guard(cmd, at, signal);
+      if (!later && !(cmd.op === 'key' && cmd.combos.length === 1 && this.runEnter(cmd.combos[0]))) await this.guard(cmd, at, signal);
       this.before = input.foregroundTitle(); // to tell the next screen from this one
       this.actedAt = Date.now();
       if (cmd.op !== 'move') this.screen.mark?.();
@@ -1842,7 +1873,7 @@ class Agent extends EventEmitter {
       case 'middle': {
         const p = at(cmd.x, cmd.y), button = { button: BUTTON[cmd.op], count: cmd.op === 'double' ? 2 : 1, mods: cmd.mods, signal };
         for (let again = false; ; again = true) {
-          const { thing, to = p, window, asked, record } = cmd.op !== 'middle' ? await this.approach(cmd, p, signal, again) : {};
+          const { thing, to = p, window, asked, record, submit } = cmd.op !== 'middle' ? await this.approach(cmd, p, signal, again) : {};
           if (window) {
             this.granted = false;
             batch.notes.push((await shutWindow(this, window, signal)).note);
@@ -1862,7 +1893,7 @@ class Agent extends EventEmitter {
           try {
             await input.click(to.x, to.y, { ...button, sure: hit && !again ? () => stillThere(this, hit, to) : undefined });
             record?.();
-            if (hit && cmd.op === 'click' && !cmd.mods?.length) watch(this, hit, to, asked);
+            if (hit && !submit && cmd.op === 'click' && !cmd.mods?.length) watch(this, hit, to, asked);
           } catch (e) {
             if (!e.moved) throw e;
             this.uia.seen = null; // it went elsewhere while the pointer was on its way
@@ -1927,7 +1958,8 @@ class Agent extends EventEmitter {
           const activates = /^(enter|return|space)$/.test(combo.at(-1));
           if (activates) key.name = await this.uia.focusedName();
           const record = activates || combo.join('+') === 'alt+s' ? replay.keyboard(this, key, key.name, WRITING.has(appOf(this.front()))) : null;
-          if (this.settings.get('approval') === 'risky') await this.guard(key, at, signal);
+          const submit = this.runEnter(combo) || (combo.at(-1) === 'space' && runOK(input, key.name));
+          if (!submit && this.settings.get('approval') === 'risky') await this.guard(key, at, signal);
           if (combo.join('+') === 'alt+f4') {
             const w = this.front();
             if (w) {
@@ -1937,6 +1969,14 @@ class Agent extends EventEmitter {
           }
           const pasting = ['ctrl+v', 'ctrl+shift+v', 'shift+insert'].includes(combo.join('+'));
           if (pasting) await this.clip?.giveBack(); // they mean what the user copied
+          if (submit) {
+            await this.guardRunSubmit(signal, { field: batch.activeField, combo });
+            batch.activeField = null;
+          } else if (batch.activeField) {
+            await verifyField(this, batch.activeField, signal);
+            if (combo.join('+') === 'ctrl+a') batch.activeField.selected = true;
+            else batch.activeField = null;
+          }
           await input.combo(combo, signal);
           record?.();
           if (pasting) this.clip?.pasted();
@@ -1979,6 +2019,7 @@ class Agent extends EventEmitter {
       case 'write':
       case 'paste': {
         const data = cmd.op === 'write' ? toRich(cmd.text) : { text: cmd.text };
+        if (batch.activeField) await verifyField(this, batch.activeField, signal);
         await this.insert(data, signal);
         replay.entered(this, data.text);
         break;
@@ -2321,25 +2362,31 @@ class Agent extends EventEmitter {
     const thing = this.uia.at?.(p.x, p.y), first = { ...cmd };
     const [to, asked] = await Promise.all([aim(this, cmd, p), this.risk(first, () => p).catch((e) => e), this.input.glide(p.x, p.y, signal)]);
     const window = to.window && this.input.listWindows().find((w) => String(w.id) === String(to.window));
+    let submit = false;
     const permit = async (question) => {
       const record = !window && replay.button(this, cmd, to);
       const known = again && question === this.agreed;
       this.agreed = question;
-      if (!known) await this.permit(question, signal);
+      if (!window && ['click', 'double'].includes(cmd.op) && isRun(this.input)) {
+        const name = to.hit?.name || cmd.name || await this.uia.nameAt(to.x, to.y);
+        submit = runOK(this.input, name || cmd.label);
+      }
+      if (submit) await this.guardRunSubmit(signal);
+      else if (!known) await this.permit(question, signal);
       return record;
     };
     if (!window && !to.moved) {
       if (asked instanceof Error) throw asked;
       cmd.name = first.name;
       const record = await permit(asked);
-      return { thing, to, asked: !!asked, record };
+      return { thing, to, asked: submit || !!asked, record, submit };
     }
     // It is about another thing after all, so that is the one to ask about.
     let question = await this.risk(cmd, () => to, window ? 'Close' : null);
     if (!this.batch?.going) question = saying(question, to.mark);
     const record = await permit(question);
     if (window) cmd.name = ''; // "press Close" would not be the same thing another time
-    return { thing: this.uia.at?.(to.x, to.y), to, window, asked: !!question, record };
+    return { thing: this.uia.at?.(to.x, to.y), to, window, asked: submit || !!question, record, submit };
   }
 
   /** Closes a window and sees to it that it is gone. @returns { gone, name, asks, note } */
@@ -2362,6 +2409,44 @@ class Agent extends EventEmitter {
     await this.permit(await this.risk(cmd, at), signal);
   }
 
+  runEnter(combo) {
+    return /^(enter|return)$/.test(combo.at(-1)) && isRun(this.input);
+  }
+
+  /** A local shortcut, OK and a typed newline all execute the live Open value.
+   * A previous "yes" for another action never covers an unknown history entry.
+   * For a typed line, obtain consent before writing, then check what Run took. */
+  async guardRunSubmit(signal = new AbortController().signal, { field, combo = [], local = true, write, expected = field?.expected } = {}) {
+    if (signal.aborted) throw new Aborted();
+    if (!field) field = await runField(this, signal);
+    if (!field.run || !isRun(this.input)) throw Object.assign(new Error('The active window changed before Run could be checked.'), { pushedBack: true });
+    const before = await confirmRun(this, field, signal, write ? field.expected : expected);
+    const command = write ? expected : before;
+    if (!command?.trim() || command.length > 300 || /[\r\n\0]/.test(command)) {
+      throw Object.assign(new Error('Check the Open field in Run. I need one complete command before submitting it.'), { pushedBack: true });
+    }
+    const mode = this.settings.get('approval'), elevated = combo.includes('ctrl') && combo.includes('shift');
+    const risky = assess({ op: 'key', combos: [['enter']] }, { app: 'terminal', typed: command });
+    if (mode !== 'never' && (mode === 'always' || expected === undefined || risky || combo.length > 1)) {
+      if (this.running) {
+        await this.heed(signal);
+        this.trail.asked = true;
+      } else this.halted = false;
+      const { yes, why } = await this.askApproval('Run “' + command + '”' + (elevated ? ' as administrator?' : '?'), { local });
+      if (signal.aborted) throw new Aborted();
+      if (!yes) {
+        if (this.running) this.refused = true;
+        throw Object.assign(new Error('the user did not approve it; do not retry'), { refused: true, why });
+      }
+      await this.yieldToUser(signal);
+      await confirmRun(this, field, signal, before);
+    }
+    if (write) {
+      await write();
+      await confirmRun(this, field, signal, command);
+    }
+  }
+
   /** A typed newline is a real Enter. A previous Enter or Tab may have moved focus. */
   async typeText(text, batch, at) {
     const { signal, notes, shot } = batch;
@@ -2381,9 +2466,34 @@ class Agent extends EventEmitter {
       if (i && enter) name = await this.uia.focusedName();
       const cmd = { op: 'type', text: part, name: enter ? name : '' };
       const record = enter && replay.keyboard(this, cmd, name, writing);
-      if (multiline) await this.guard(cmd, at, signal);
+      if (!batch.activeField && isRun(this.input)) batch.activeField = await runField(this, signal);
+      const field = batch.activeField;
+      if (multiline && !(enter && field?.run)) await this.guard(cmd, at, signal);
       if (multiline) checkWindow();
-      await typeInto(this, part, { signal, notes, shot, once: !!record });
+      if (field) {
+        const now = await verifyField(this, field, signal, field.run);
+        // A Run history entry may not be selected. Appending to it could
+        // execute a different command. Use set or select the old text first.
+        if (field.run && part !== '\n' && !field.entered && !field.selected && (now.long || now.value !== '')) {
+          throw Object.assign(new Error('Run may still contain the previous command. Nothing was typed. Use set Open to replace it, then check the text before Enter.'), { pushedBack: true });
+        }
+        field.entered = true;
+        if (enter || part.endsWith('\t')) batch.activeField = null;
+      }
+      if (field?.run && enter) {
+        const line = part.slice(0, -1);
+        await this.guardRunSubmit(signal, {
+          field, expected: line ? (field.selected ? '' : field.expected || '') + line : field.expected,
+          write: line ? () => typeInto(this, line, { signal, notes, shot, once: true }) : null,
+        });
+        await this.input.combo(['enter'], signal);
+      } else {
+        await typeInto(this, part, { signal, notes, shot, once: !!record || field?.shell });
+        if (field?.run) {
+          field.expected = (field.selected ? '' : field.expected || '') + part;
+          field.selected = false;
+        }
+      }
       if (record) record();
       else if (!enter && part !== '\t') replay.entered(this, part);
       if (part.includes('\n')) this.granted = false;
@@ -2423,7 +2533,14 @@ class Agent extends EventEmitter {
         elementName = cmd.name ?? await uia.focusedName();
       }
       const box = await this.boxes(cmd, elementName, ['click', 'double'].includes(cmd.op) ? at(cmd.x, cmd.y) : null);
-      question = assess(cmd, { windowTitle: input.foregroundTitle(), elementName, typed: this.typed, unseen: cmd.op === 'type' && !(this.typed + cmd.text).trim(), wish: this.wish || this.request, app: appOf(this.front()), ...box });
+      const windowTitle = input.foregroundTitle(), run = /^run$/i.test(windowTitle) && isRun(input);
+      question = assess(cmd, { windowTitle, elementName, typed: this.typed, unseen: cmd.op === 'type' && !(this.typed + cmd.text).trim(), wish: this.wish || this.request, app: run ? 'terminal' : appOf(this.front()), ...box });
+      // Run's OK button executes the same command as Enter.
+      if (!question && run && ['click', 'double'].includes(cmd.op) && /^&?ok$/i.test(elementName || cmd.label)) {
+        const field = await uia.focused?.({ value: true, most: 300 });
+        const typed = field?.type === EDIT && !field.password && typeof field.value === 'string' ? field.value : this.typed;
+        question = assess({ op: 'key', combos: [['enter']] }, { app: 'terminal', typed });
+      }
       if (!question && mode === 'always') question = `${describe(cmd)}?`;
     }
     return question;
@@ -2493,7 +2610,13 @@ class Agent extends EventEmitter {
    * The same checks for a shortcut that runs without the model.
    * @param action a parsed key command, or a description of anything else
    */
-  async vet(action) {
+  async vet(action, signal) {
+    if (typeof action !== 'string') {
+      const combo = action.combos[0];
+      if (this.runEnter(combo) || (combo.at(-1) === 'space' && isRun(this.input) && runOK(this.input, await this.uia.focusedName()))) {
+        return this.guardRunSubmit(signal, { combo });
+      }
+    }
     const mode = this.settings.get('approval');
     if (mode === 'never') return;
     let question = null;

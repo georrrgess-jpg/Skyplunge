@@ -158,12 +158,13 @@ class Uia {
   }
 
   /** The same for whoever relies on it: where the first answer is only a guess, the one to a second question counts. */
-  async lookAt(x, y, target = null) {
+  async lookAt(x, y, target = null, { strict = false } = {}) {
     const asked = Date.now(), first = await this.at(x, y, target);
     if (!first?.guess) return first;
     const remaining = TRUTH_MS - (Date.now() - asked);
     if (remaining > 0) await sleep(remaining); // a zero-delay timer still costs a scheduling tick on Windows
-    return (await this.at(x, y, target)) || first;
+    const confirmed = await this.at(x, y, target);
+    return confirmed || (strict ? null : first);
   }
 
   /** Whether what `at` told of is only what `target` is in, as this program doesn't look any closer. */
@@ -190,20 +191,34 @@ class Uia {
   }
 
   /** Browser tabs, or [] when they can't be read in time. */
-  async tabs(hwnd, info, { identity = false } = {}) {
+  async tabs(hwnd, info, { identity = false, contextUntil = 0 } = {}) {
     if (isProtected(hwnd)) return [];
-    const ask = (ms) => this.scout.ask({ kind: 'tabs', hwnd, bottom: info.y + 64 * info.scale, identity }, ms);
+    const bottom = info.y + 64 * info.scale;
+    // Chrome tells more than the title there.
+    const clean = (tabs) => tabs.map((t) => ({ ...t, name: t.name.replace(/ - (?:High memory usage|Memory usage|Inactive tab|Audio playing|Audio muted|Part of (?:unnamed )?group)\b.*$/i, '') }));
+    // A timed-out request still occupies the scout. For optional context only,
+    // share the lister's work so a named press can go straight to the scout.
+    const taking = this.taking?.hwnd === hwnd ? this.taking : this.running;
+    if (contextUntil && !identity && taking?.hwnd === hwnd && taking.answer && taking.at > this.changed()) {
+      const since = version(), outline = await taking.answer;
+      if (isProtected(hwnd, since) || taking.at <= this.changed()) return [];
+      if (outline?.hwnd === hwnd && outline.at > this.changed()) {
+        const strip = outline.spots.filter((r) => r.type === 50019 && !r.front && r.name && r.w > 12 && r.y + r.h / 2 <= bottom);
+        if (strip.length) return clean(strip.map(({ name, x, y }) => ({ name, x, y })));
+      }
+      if (Date.now() >= contextUntil) return [];
+    }
+    const ask = (ms) => this.scout.ask({ kind: 'tabs', hwnd, bottom, identity }, ms);
     let r = await ask(this.running?.hwnd === hwnd ? 2500 : 900); // as in find()
     // A browser begins to tell what is in it only once it is asked, and the first time that takes a while.
     // Until then it may well answer at once that there are none, so it is asked for a little while.
-    for (const end = Date.now() + 1500; !r?.length && !this.toldTabs.has(hwnd); await new Promise((go) => setTimeout(go, 60))) {
+    for (const end = Date.now() + 1500; !contextUntil && !r?.length && !this.toldTabs.has(hwnd); await new Promise((go) => setTimeout(go, 60))) {
       r = await ask(2500);
       if (r?.length || Date.now() > end) break;
     }
     if (r?.length) this.toldTabs.add(hwnd);
     if (identity) return Array.isArray(r) ? r : [];
-    // Chrome tells more than the title there.
-    return Array.isArray(r) ? r.map((t) => ({ ...t, name: t.name.replace(/ - (?:High memory usage|Memory usage|Inactive tab|Audio playing|Audio muted|Part of (?:unnamed )?group)\b.*$/i, '') })) : [];
+    return Array.isArray(r) ? clean(r) : [];
   }
 
   /** Only the Close button inside this exact tab. Never send keys to whichever tab has focus. */
@@ -520,8 +535,8 @@ class Uia {
    * What has the keyboard, as { name, type, x, y, w, h, password }, or null when Windows can't say.
    * @param value also what is written in it  @param most but not when that is more than so many letters; then { long }
    */
-  focused({ value = false, most = 0 } = {}) {
-    return this.ask({ kind: 'focus', value, ...(most ? { most } : {}) });
+  focused({ value = false, most = 0, identity = false } = {}) {
+    return this.ask({ kind: 'focus', value, ...(most ? { most } : {}), ...(identity ? { identity } : {}) });
   }
 
   /** The words that are selected where the keyboard is, as { text, readonly, known, password, name, type, window }, or null; see the worker. */

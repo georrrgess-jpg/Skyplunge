@@ -1,4 +1,4 @@
-// All the keys there are, in one place: the sheet that "?" opens and the table in the settings are drawn from this list.
+// The sheet that Ctrl+/ opens and the table in Settings are drawn from this list.
 // What is said here is checked against what the windows listen to in test/shell.test.js.
 
 /** @param wake the keys that call him, as they are saved  @param pages the names of the first nine pages
@@ -18,6 +18,7 @@ export function keyList({ wake = '', pages = [] } = {}) {
     ['Around the desktop', [
       { keys: ['F6', 'Shift+F6'], text: 'Go to my next card or widget, or back' },
       { keys: ['Alt+Arrows'], text: 'Move a card' },
+      { keys: ['F2'], text: 'Rename a widget from its title' },
       { keys: ['Esc'], text: 'Close it, or go back to your program' },
     ]],
     ['In this window', [
@@ -25,6 +26,7 @@ export function keyList({ wake = '', pages = [] } = {}) {
       { keys: ['Ctrl+F'], text: 'Search on this page' },
       { keys: ['Alt+←', 'Alt+→'], text: 'Go back and forward' },
       { keys: ['F6'], text: 'Move between the list and the page' },
+      { keys: ['F11'], text: 'Enter or exit full screen' },
       { keys: ['Ctrl+,'], text: 'Open the settings' },
       { keys: ['Ctrl+/'], text: 'Show these keys' },
     ]],
@@ -41,14 +43,20 @@ export function keyList({ wake = '', pages = [] } = {}) {
 /** One row for each key. @param last (row) => what stands behind it, if anything */
 export const keyRows = ({ h, keys }, list, last = () => null) => list.map((x) => h('div', { class: 'key-row' }, h('span', {}, x.text), h('span', { class: 'ways' }, ...x.keys.flatMap((k, i) => [i > 0 && h('small', {}, 'or'), keys(k)])), last(x)));
 
+/** Settings has its own editable wake shortcut. Both tables use the full navigation order, including folded groups. */
+export function keyTable(ui, { wake, pages }) {
+  const { h } = ui;
+  return h('div', { class: 'key-sheet' }, ...keyList({ wake, pages }).map(([name, list]) =>
+    h('section', {}, h('h3', {}, name), ...keyRows(ui, list.filter((x) => wake || x.id !== 'shortcut')))));
+}
+
 /** The sheet over the window. @param change () => goes to where they can be changed */
 export function keySheet(ui, { wake, pages, change }) {
-  const { h, button, acts, dialog } = ui;
-  if (document.querySelector('.key-sheet')) return;
-  const groups = keyList({ wake, pages }).map(([name, list]) => h('section', {}, h('h3', {}, name), ...keyRows(ui, list)));
-  const shut = button('Close', () => close(), 'main');
-  const close = dialog({
-    title: 'Keyboard shortcuts', wide: true, text: 'Hold Ctrl for a moment to see the numbers beside the pages.', body: h('div', { class: 'key-sheet' }, ...groups),
-    acts: (end) => acts({ quiet: button('Change a shortcut', () => (end(), change()), 'quiet'), main: shut }), first: shut,
+  const { button, acts, dialog } = ui;
+  if (document.querySelector('dialog[open]')) return;
+  dialog({
+    title: 'Keyboard shortcuts', wide: true, text: 'Hold Ctrl for a moment to see the numbers beside the pages.', body: keyTable(ui, { wake, pages }),
+    acts: (end) => acts({ quiet: button('Change a shortcut', () => end(true), 'quiet'), main: button('Close', () => end(), 'main') }),
+    first: 'heading', onclose: (edit) => { if (edit) change(); },
   });
 }

@@ -104,22 +104,29 @@ class Voice extends EventEmitter {
     if (!line || mode === 'off') return;
     const bare = shown.replace(/’/g, "'");
     stock = stock || EVERYDAY.test(bare) || NUMBERS.test(bare);
+    // Local approval questions use Windows even during natural speech. Stop
+    // its stream and queued lines before either voice asks the question.
+    if (urgent && !more && (this.current || this.queue.length || this.playedBy > Date.now() || this.talking())) this.stop();
     if (mode === 'windows' || Date.now() < this.offUntil) return this.useWindows(line, more, { tempo, shown });
     if (more) {
       this.queue.push({ id: this.next++, text: line, stock: stock && tempo === 1, more, tempo, shown });
       return this.pump();
     }
     const behind = this.playedBy - Date.now();
-    if (behind > BEHIND_MS || (urgent && (behind > 0 || this.current))) this.stop();
+    if (behind > BEHIND_MS) this.stop();
     // Never fall behind: a newer line replaces any that haven't begun.
+    // While the connection opens the first line is still waiting, too.
+    const pending = this.current;
+    if (pending && !pending.sent && !pending.more && !pending.urgent && !pending.text.endsWith('?')) this.cancel();
     // A question stays in one piece: whether he has asked it must be clear from its first word.
     const parts = line.length > PIECE && !urgent && !/\?$/.test(line) && !this.recall(line) ? pieces(line) : [line];
-    this.queue = parts.map((text, i) => ({ id: this.next++, text, stock: stock && tempo === 1, more: i > 0, tempo, shown }));
+    this.queue = parts.map((text, i) => ({ id: this.next++, text, stock: stock && tempo === 1, more: i > 0, urgent, tempo, shown }));
     this.pump();
   }
 
   /** Cuts Bob off, mid-word if need be. */
   stop() {
+    clearTimeout(this.waiting);
     this.queue = [];
     if (this.current) this.cancel();
     this.emit('silence');
@@ -132,7 +139,6 @@ class Voice extends EventEmitter {
     this.life++;
     this.opening = null;
     this.stop();
-    clearTimeout(this.waiting);
     this.ws?.close();
     this.ws = null;
   }
@@ -252,6 +258,7 @@ class Voice extends EventEmitter {
   pump() {
     clearTimeout(this.waiting);
     if (this.current || !this.queue.length) return;
+    if (this.muted?.()) return this.stop();
     const early = this.queue[0].more ? this.playedBy - Date.now() - AHEAD_MS : 0;
     if (early > 0) {
       this.waiting = setTimeout(() => this.pump(), early);
@@ -277,7 +284,9 @@ class Voice extends EventEmitter {
     this.ready()
       .then((ws) => {
         if (this.current !== line) return;
+        if (this.muted?.()) return this.stop();
         this.repace(line.tempo, ws);
+        line.sent = true;
         ws.send(
           JSON.stringify({
             type: 'response.create',
@@ -323,7 +332,12 @@ class Voice extends EventEmitter {
     this.current = null;
     clearTimeout(line.timer);
     line.cancelled = true;
-    if (line.response) this.sendCancel(line.response);
+    if (line.response) {
+      // Release the PCM immediately even if the server never acknowledges.
+      // response.done still records actual usage independently of the line.
+      this.replies.delete(line.response);
+      this.sendCancel(line.response);
+    }
   }
 
   sendCancel(id) {

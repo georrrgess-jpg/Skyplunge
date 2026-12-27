@@ -17,6 +17,16 @@ const WANTS_GONE = /\b(?:clos|dismiss|hid|get rid|remov|clear|away|wegg?|cookie|
 
 const same = (a, b) => a.type === b.type && a.name === b.name && Math.abs(a.x - b.x) <= 6 && Math.abs(a.y - b.y) <= 6;
 
+// A popup can replace its launcher at the very same coordinates. A point
+// alone has no layer information, so only use identities Windows supplied.
+function changedTarget(bob, p, hit) {
+  const hwnd = bob.workWindow?.() || bob.input.foreground?.();
+  if (p.hwnd && hwnd && String(p.hwnd) !== String(hwnd)) return true;
+  const a = p.hit;
+  if (a.origin && hit.layer || a.layer && hit.origin) return true;
+  return ['layer', 'automationId', 'url', 'rowLabel'].some((key) => a[key] && hit[key] && a[key] !== hit[key]);
+}
+
 /** The words of a click that is only to bring a window to the front, which the keyboard does not need when it is there. */
 const BARE = new Set([50030, 50032, 50033, 50037]); // the page, the window itself, a bare part of it and its title
 const FOCUS = /\b(?:to focus|focus (?:it|on|the)|to activate|activate|bring (?:it )?to (?:the )?front)\b/i;
@@ -28,8 +38,9 @@ const upcoming = (batch) => (batch?.upcoming?.() || '').trim();
 /** What the latest list says about a thing, as the point it is at does not tell its state. */
 function stateOf({ uia, input }, hit) {
   const list = uia.seen;
-  if (!list || list.at <= Math.max(input.injectedAt || 0, input.lastUserAt || 0)) return hit;
-  const r = list.spots?.find((s) => s.type === hit.type && s.name === hit.name && holds(s, hit) && holds(hit, s));
+  if (!list || String(list.hwnd) !== String(input.foreground?.()) || list.at <= Math.max(input.injectedAt || 0, input.lastUserAt || 0)) return hit;
+  const r = list.spots?.find((s) => s.type === hit.type && s.name === hit.name && (!hit.layer || s.layer === hit.layer) &&
+    (!hit.origin || !s.layer) && (!hit.automationId || hit.automationId === s.automationId) && holds(s, hit) && holds(hit, s));
   return r ? { ...hit, open: r.open === 1, on: [0, 1].includes(r.toggle) ? r.toggle === 1 : r.type === TAB || r.type === RADIO ? !!r.selected : hit.on, front: r.front } : hit;
 }
 
@@ -51,7 +62,7 @@ async function needless(bob, hit, label, batch, { named: byName = false } = {}) 
   if (!batch || batch.going || !hit?.type) return '';
   if (focuses(bob, label, hit)) return 'That window is in front already and takes the keyboard, so it was not clicked.';
   const it = stateOf(bob, hit), name = short(hit.name || label || '', 40), wish = bob.wish || '', say = plain(label || '');
-  const key = `${hit.type} ${hit.name} ${Math.round(hit.x)} ${Math.round(hit.y)}`;
+  const key = JSON.stringify([bob.input.foreground?.()?.toString(), hit.layer, hit.automationId, hit.rowLabel, hit.type, hit.name, Math.round(hit.x), Math.round(hit.y)]);
   const leave = (why) => {
     if (bob.spared?.key === key && bob.spared.batch !== batch && Date.now() - bob.spared.at < 30e3) return (bob.spared = null), '';
     bob.spared = { key, batch, at: Date.now() };
@@ -74,7 +85,7 @@ async function needless(bob, hit, label, batch, { named: byName = false } = {}) 
   const p = bob.pressed;
   if (p?.tried !== undefined && p.tried === bob.tried - 1 && p.how === 'click' && Date.now() - p.at < AGAIN_MS && same(p.hit, hit) && !REPEAT.test(wish)) {
     const text = plain(hit.name || ''), goes = GOES_OUT.test(text);
-    if ((goes || (SHOWS.test(text) && [BUTTON, MENU, SPLIT].includes(hit.type) && !/\bmore\b/.test(text))) && (await cameOf(bob, p))) return leave(`“${name}” was pressed a moment ago and something came of it, so it was not pressed again. Look at what is there now.`);
+    if ((goes || (SHOWS.test(text) && [BUTTON, MENU, SPLIT].includes(hit.type) && !/\bmore\b/.test(text) && !changedTarget(bob, p, hit))) && (await cameOf(bob, p))) return leave(`“${name}” was pressed a moment ago and something came of it, so it was not pressed again. Look at what is there now.`);
   }
 
   // Something is waved off that is not in the way of the next step.

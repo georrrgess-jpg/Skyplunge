@@ -33,8 +33,10 @@ const BrowserWindow = new Proxy(function () {}, {
   },
 });
 const pageOf = (name) => pages.find((p) => p.url === `bob://app/${name}.html`);
+const handled = new Map(), registered = new Set();
 const electron = nothing({
-  BrowserWindow, ipcMain: nothing({ on: (...a) => ipc.on(...a), handle() {} }),
+  BrowserWindow, ipcMain: nothing({ on: (...a) => ipc.on(...a), handle: (channel, fn) => handled.set(channel, fn) }),
+  globalShortcut: nothing({ register: (key) => !!registered.add(key), unregister: (key) => registered.delete(key) }),
   app: nothing({ isPackaged: false, getPath: () => dir, requestSingleInstanceLock: () => true, whenReady: async () => {}, getLocaleCountryCode: () => 'CA', getPreferredSystemLanguages: () => ['en-CA'] }),
   screen: nothing({ getAllDisplays: () => [display], getPrimaryDisplay: () => display, getDisplayNearestPoint: () => display, getCursorScreenPoint: () => ({ x: 5, y: 900 }) }),
   Notification: nothing({ isSupported: () => false }),
@@ -167,6 +169,20 @@ test('the keyboard route to a competitive game sends no keys, pictures, Windows 
   await assert.rejects(eyes.grab(), { code: 'SCREEN_PAUSED' });
   id = 66;
   assert.equal(speaker.muted(), false);
+});
+
+test('a failed Settings write leaves the original shortcut registered and does not change the live budget', async (t) => {
+  const { home, settings, agent } = await bob;
+  const change = handled.get('settings:set'), prior = settings.get('shortcut'), limit = agent.limit;
+  const next = 'Control+Shift+9';
+  assert.ok(registered.has(prior));
+  t.mock.method(settings, 'save', () => { throw Error('disk full'); });
+  const result = change({ sender: home.window().webContents }, { shortcut: next, budget: 123 });
+  assert.match(result.error, /save/);
+  assert.ok(registered.has(prior));
+  assert.ok(!registered.has(next));
+  assert.equal(settings.get('shortcut'), prior);
+  assert.equal(agent.limit, limit);
 });
 
 test('Bob speaks when a task got him up, and is quiet again as soon as somebody types', async (t) => {

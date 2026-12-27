@@ -9,7 +9,7 @@ body { display: grid; grid-template: 44px minmax(0, 1fr) / 248px minmax(0, 1fr);
 .drag { grid-area: 1 / 1 / 2 / -1; -webkit-app-region: drag; }
 /* For whoever comes with the keyboard: past the list at once. It can be seen only while it has the focus. */
 .skip { position: fixed; z-index: 12; left: 12px; top: 8px; min-height: 36px; padding: 0 16px; border-radius: var(--r-2); background: var(--key-face); box-shadow: var(--key-light), var(--lift); color: var(--on-key); font-size: var(--t-2); font-weight: var(--w-2); -webkit-app-region: no-drag; }
-.skip:not(:focus) { opacity: 0; pointer-events: none; translate: 0 -60px; }
+.skip:not(:focus) { opacity: 0; pointer-events: none; clip-path: inset(50%); }
 #page h1 { outline: none !important; } /* it takes the keyboard when a page opens, but there is nothing to press */
 
 /* ---------------------------------------------------- the strip over the sheet --- */
@@ -22,8 +22,15 @@ body { display: grid; grid-template: 44px minmax(0, 1fr) / 248px minmax(0, 1fr);
 .shortcuts { display: flex; align-items: center; gap: 7px; margin-left: auto; min-height: 32px; flex: none; padding: 0 10px; border-radius: var(--r-1); font-size: var(--t-1); color: var(--dust); -webkit-app-region: no-drag; }
 .shortcuts svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .shortcuts:hover { background: var(--fill-2); color: var(--cream); }
-@media (max-width: 690px) { .shortcuts span { display: none; } }
-@media (max-width: 440px) { .shortcuts { display: none; } }
+.shortcuts + .shortcuts { margin-left: 0; }
+.full-screen #strip { padding-right: 12px; }
+.full-screen .screen-mode { color: var(--cream); background: var(--fill); }
+@media (max-width: 1060px) { .shortcuts span { display: none; } }
+@media (max-width: 540px) { .shortcuts { padding-inline: 6px; } }
+@media (max-width: 440px) {
+  .shortcuts:not(.screen-mode) { display: none; }
+  .shortcuts.screen-mode { margin-left: auto; }
+}
 .where b { font-weight: var(--w-2); color: var(--cream); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .where button { min-height: 28px; padding: 0 8px; border-radius: var(--r-1); font-weight: var(--w-2); white-space: nowrap; -webkit-app-region: no-drag; }
 .where button:hover { background: var(--fill-2); color: var(--cream); }
@@ -92,7 +99,8 @@ body { display: grid; grid-template: 44px minmax(0, 1fr) / 248px minmax(0, 1fr);
 #pins { display: flex; flex-wrap: wrap; gap: 0 4px; flex: none; margin: 0 0 8px; padding-top: 8px; border-top: 1px solid var(--line); }
 #pins > button:first-of-type { flex: 1; }
 #pins > .more { display: none; position: relative; align-items: center; border-radius: var(--r-2); transition: background var(--d-quick); }
-#pins > .more:is(:hover, [aria-expanded='true']) { background: var(--fill); }
+#pins > .more:is(:hover, [aria-expanded='true'], .selected) { background: var(--fill); }
+#pins > .more.selected svg { color: var(--tint); }
 #pins .more svg { stroke-width: 2.6; }
 #pins > [data-page='news'] { width: 36px; justify-content: center; padding: 0; }
 #pins > [data-page='news'] span { display: none; }

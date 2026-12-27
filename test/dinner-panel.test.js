@@ -8,6 +8,27 @@ const os = require('node:os');
 const path = require('node:path');
 const dinner = require('../src/main/parts/dinner');
 
+test('Pantry match uses only the reviewed plan and the household’s checks, then breaks ties by prep time',async () => {
+  const {pantryMatches} = await import('../src/renderer/home/dinner.js');
+  const {plan,view} = require('../src/main/daily/dinner');
+  const s = plan({},{fridge:'spinach, lemon, olive oil'});
+  const first = view(s);
+  assert.deepEqual(pantryMatches({...first,pending:true}),[]);
+  assert.ok(pantryMatches(first).some((r)=>r.fridge.length));
+  assert.ok(pantryMatches(first).every((r)=>r.missing.length && !r.checked.length));
+  s.checked = first.plates[3].items.filter((i)=>!i.have).map((i)=>i.name);
+  const next = view(s), before = structuredClone(next);
+  const matches = pantryMatches(next);
+  assert.equal(matches[0].missing.length,0);
+  assert.ok(matches.every((r)=>r.checked.every((i)=>s.checked.includes(i.name))));
+  assert.ok(matches.every((r,i)=>!i || r.missing.length >= matches[i-1].missing.length));
+  assert.deepEqual(next,before);
+  s.checked = first.list.map((i)=>i.name);
+  const all = pantryMatches(view(s));
+  assert.ok(all.every((r)=>!r.missing.length));
+  assert.deepEqual(all.map((r)=>r.meal.minutes),first.plates.map((p)=>p.minutes).sort((a,b)=>a-b));
+});
+
 async function kitchen(t) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(),'dinner-panel-'));
   const win = Object.assign(new EventEmitter(),{isVisible:() => true,isFocused:() => true});

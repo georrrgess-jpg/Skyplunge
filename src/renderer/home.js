@@ -18,7 +18,7 @@ import { ICONS } from './icons.js';
 import { bob } from './home/him.js';
 import { finder } from './home/find.js';
 import { Trail, spotIn, spotOf, strip } from './home/trail.js';
-import { keySheet } from './home/keys.js';
+import { keySheet, keyTable } from './home/keys.js';
 import { startTips } from './tooltips.js';
 import { calm } from './ease.js';
 import { TIME, play } from './motion.js';
@@ -32,13 +32,14 @@ const PAGES = [
   { name: 'tasks', title: 'Tasks', icon: 'tasks', panel: true, words: 'list todo reminders timers due today open my tasks' },
   { name: 'crew', title: 'Workshop', icon: 'flow', leaf: 'Jobs', words: 'jobs tasks multitask background at once side by side workshop watch working' },
   { name: 'history', title: 'History', icon: 'history', words: 'undo lately jobs take back did revert' },
+  { name: 'coach', title: 'Cost coach', icon: 'money', words: 'spending money price API budget saver cheaper cost savings' },
   { name: 'review', title: 'Show me first', icon: 'review', part: 'Automate', words: 'review preview plan changes approve check before' },
   { name: 'rules', title: 'When this, do that', icon: 'bolt', part: 'Automate', words: 'rules automation automatic trigger whenever if then invoice sort' },
   { name: 'skills', title: 'Skills', icon: 'skill', part: 'Automate', words: 'teach learn record routine' },
   { name: 'spaces', title: 'Setups', icon: 'layout', part: 'Automate', words: 'windows workspace layout programs' },
   { name: 'tutorials', title: 'Tutorials', icon: 'clapper', part: 'Automate', words: 'tutorial record video guide how to steps screenshots' },
   { name: 'quick', title: 'Desktop tools', icon: 'quick', part: 'Everyday', words: 'shortcuts favorites pin widgets side panel guide voice help quick access' },
-  { name: 'dinner', title: 'Dinner planner', icon: 'dinner', part: 'Everyday', words: 'meals plates fridge shopping list cooking menu groceries' },
+  { name: 'dinner', title: 'Dinner planner', icon: 'dinner', part: 'Everyday', words: 'meals weekly planning supper tonight recipes plates fridge shopping list cooking menu groceries grocery checklist' },
   { name: 'paper', title: 'Morning paper', icon: 'paper', part: 'Everyday', words: 'newspaper news rss atom feeds sports daily briefing' },
   { name: 'finish', title: 'Finish it', icon: 'finish', part: 'Everyday', words: 'you start he finishes learn examples table list folder spreadsheet patterns' },
   { name: 'paperwork', title: 'Paperwork', icon: 'paperwork', part: 'Tools', words: 'my details fill forms autofill pdf scanned scan web fields answers' },
@@ -92,9 +93,14 @@ const ask = async (page, name, data) => {
 let settings = null;
 const openSettings = () => (settings ||= (async () => {
   const doc = new DOMParser().parseFromString(await (await fetch('settings.html')).text(), 'text/html');
-  $('settings').append(...[...doc.querySelector('main').children].map((el) => document.importNode(el, true)));
+  $('settings').replaceChildren(...[...doc.querySelector('main').children].map((el) => document.importNode(el, true)));
+  $('allKeys').append(keyTable(ui, { pages: shortcutPages }));
   return import('./settings.js');
-})());
+})().catch((error) => {
+  // An idle prefetch can fail too. Share an in-flight request, never a rejection.
+  settings = null;
+  throw error;
+}));
 
 /** The leaves of a page that has two, below its name. */
 function leaves(name) {
@@ -164,11 +170,13 @@ async function go(name, part, { to = null } = {}) {
     }
   }
   let early = null, placed = false; // what a page has open at once, until the page itself has its place on the way
-  const mine = ++asked, ears = [], own = name === 'settings', el = ui.h('div', {});
+  const mine = ++asked, ears = [], el = ui.h('div', {});
   missed.wait(name);
   mark(name);
-  let left = null, boned = 0;
-  const bones = !own && page.icon && current && setTimeout(() => {
+  // Settings has its own persistent container. Use the regular view for its
+  // loading and recovery UI until the settings controls are actually ready.
+  let left = null, boned = 0, own = false;
+  const bones = page.icon && current && setTimeout(() => {
     if (mine !== asked) return;
     boned = performance.now();
     const wait = ui.h('div', {}, headOf(page)(page.title), ui.group('', ui.bones(4)));
@@ -178,8 +186,10 @@ async function go(name, part, { to = null } = {}) {
   }, 120);
   const keep = to === null ? null : trail.all[to]?.keep, state = trail.all[to]?.state || {};
   try {
-    if (own) await openSettings();
-    else {
+    if (name === 'settings') {
+      await openSettings();
+      own = true;
+    } else {
       el.dataset.area = name;
       const { mount } = await import(`./home/${name}.js`);
       left = await mount(el, { call: (what, data) => ask(name, what, data), on: (fn) => ears.push(fn), ui: { ...ui, head: headOf(page) }, go, ask, state, back: () => mine === asked && step(-1),
@@ -188,6 +198,7 @@ async function go(name, part, { to = null } = {}) {
     }
   } catch (e) {
     console.error(e);
+    if (mine !== asked) return; // do not announce an error for a page already left
     el.replaceChildren(headOf(page)(page.title), ui.group('', ui.trouble({ what: `I couldn’t open ${page.title}`, means: 'Nothing is lost. Something I needed for it was busy or could not be read. If it stays like this, close me and start me again.', again: () => go(name, part, { to }), details: e?.message })));
   }
   clearTimeout(bones);
@@ -300,7 +311,13 @@ const links = () => [...nav.querySelectorAll('button'), ...pins.querySelectorAll
 const inSight = () => links().filter((b) => b.checkVisibility({ visibilityProperty: true }));
 /** The list is one stop for Tab: the page that is open, or else the first. */
 function stops() {
-  const all = inSight(), on = all.find((b) => b.getAttribute('aria-current')) || all[0];
+  const all = inSight(), here = all.find((b) => b.hasAttribute('aria-current'));
+  const extra = all.find((b) => b.classList.contains('more')), tucked = !here && pins.querySelector('[aria-current]');
+  if (extra) {
+    extra.classList.toggle('selected', !!tucked);
+    extra.setAttribute('aria-label', tucked ? `More pages, ${tucked.getAttribute('aria-label')} open` : 'More pages');
+  }
+  const on = here || (tucked && extra) || all[0];
   for (const b of links()) b.tabIndex = b === on ? 0 : -1;
 }
 function mark(name) {
@@ -342,7 +359,9 @@ function foot() {
   lastPath = key;
 }
 
+let inScreen, resize;
 api.on('home:event', ({ page, data }) => {
+  if (page === 'home' && 'fullScreen' in data) return screenState(data.fullScreen);
   if (page === 'quick-control') return companion.command(data);
   if (page === 'home' && 'doing' in data) {
     bob.setDoing(data.doing);
@@ -387,7 +406,7 @@ const wear = (s) => {
 api.on('settings', (s) => (wear(s), document.dispatchEvent(new CustomEvent('settings', { detail: s }))));
 const firstLook = api.invoke('settings:get').then((s) => { if (!currentLook) wear(s); }, () => {});
 
-const { page, pages, now: job, state: mind } = await api.invoke('home:call', { page: 'home', name: 'start' });
+const { page, pages, now: job, state: mind, fullScreen: expanded } = await api.invoke('home:call', { page: 'home', name: 'start' });
 const companion = desktopPanel({ enabled:pages.includes('quick'), room, ask, ui, go });
 const there = PAGES.filter((p) => pages.includes(p.panel ? 'start' : p.name) && !p.alone);
 const entry = (p) => {
@@ -397,6 +416,7 @@ const entry = (p) => {
   return b;
 };
 const listed = there.filter((p) => !p.foot && !p.of), entries = new Map(listed.map((p) => [p.name, entry(p)]));
+const shortcutPages = listed.slice(0, 9).map((p) => p.title);
 listed.slice(0, 9).forEach((p, i) => {
   entries.get(p.name).setAttribute('aria-keyshortcuts', `Control+${i + 1}`);
   entries.get(p.name).append(ui.h('kbd', { class: 'nth', 'aria-hidden': 'true' }, String(i + 1)));
@@ -439,7 +459,19 @@ function list(selected = current) {
 const glideTo = []; // the marks of what is chosen
 list();
 const low = there.filter((p) => p.foot);
-const more = ui.h('button', { class: 'more', title: 'More', 'aria-label': 'More pages', 'aria-haspopup': 'menu', 'aria-expanded': 'false', onclick: () => ui.menu(more, low.map((p) => ({ icon: ui.icon(...ICONS[p.icon]), text: p.title, run: () => go(p.name) }))) }, ui.icon(...ICONS.more), ui.h('span', {}, 'More'));
+// The rail shows the page names here. At the smallest widths the title bar
+// also runs out of space, so its missing actions move into the same menu.
+function morePages() {
+  const pages = low.map((p) => ({ icon: ui.icon(...ICONS[p.icon]), text: p.title, run: () => go(p.name), current: current === p.name }));
+  const hidden = [...$('strip').querySelectorAll('.shortcuts')].filter((b) => !b.checkVisibility());
+  if (hidden.length) pages.push(null, ...hidden.map((b) => ({
+    icon: b.querySelector('svg').cloneNode(true), text: b.textContent.trim(), key: b.getAttribute('aria-keyshortcuts')?.replace('Control', 'Ctrl'), run: () => b.click(),
+  })));
+  ui.menu(more, pages);
+}
+const more = ui.h('button', { class: 'more', title: 'More', 'aria-label': 'More pages', 'aria-haspopup': 'menu', 'aria-expanded': 'false',
+  onclick: morePages },
+  ui.icon(...ICONS.more), ui.h('span', {}, 'More'));
 pins.append(...low.map(entry), more);
 glideTo.push(ui.marker(nav, () => nav.querySelector('[aria-current]')), ui.marker(pins, () => pins.querySelector('[aria-current]')));
 stops();
@@ -508,10 +540,12 @@ $('skip').onclick = () => {
 };
 
 const nth = (p) => (listed.indexOf(p) >= 0 && listed.indexOf(p) < 9 ? `Ctrl+${listed.indexOf(p) + 1}` : p.name === 'settings' ? 'Ctrl+,' : '');
-const seek = finder({ pages: there.map((p) => ({ ...p, key: nth(p) })), openSettings, go, ask, state: () => how.state, run: (words) => ask('start', 'run', words).catch((e) => ui.toast(e.message)), showKeys: () => showKeys(), landed });
+const seek = finder({ pages: there.map((p) => ({ ...p, key: nth(p) })), openSettings, go, ask, state: () => how.state,
+  run: (text, direct) => ask('start', 'run', direct ? { text, direct: 'typed' } : text).catch((e) => ui.toast(e.message)),
+  showKeys: () => showKeys(), fullScreen: () => inScreen, toggleScreen: () => changeScreen(), landed });
 $('seek').append(ui.icon(...ICONS.search), ui.h('span', {}, 'Find anything'), ui.h('kbd', {}, 'Ctrl K'));
 $('seek').onclick = () => seek();
-const showKeys = () => keySheet(ui, { wake: shortcut.replaceAll(' ', '+'), pages: listed.slice(0, 9).map((p) => p.title), change: () => go('settings', 's-keys') });
+const showKeys = () => keySheet(ui, { wake: shortcut.replaceAll(' ', '+'), pages: shortcutPages, change: () => go('settings', 'shortcut') });
 const editStyle = (tab) => personalize({ ui, api, pages, tab });
 document.addEventListener('personalize', (e) => editStyle(e.detail));
 document.addEventListener('click', (e) => { if (e.target.closest('#styleEditor')) editStyle(); });
@@ -519,19 +553,51 @@ $('strip').append(ui.h('button', { class: 'shortcuts customize', title: 'Persona
   ui.icon(...ICONS.brush), ui.h('span', {}, 'Personalize')));
 $('strip').append(ui.h('button', { class: 'shortcuts', title: 'Keyboard shortcuts (Ctrl+/)', 'aria-label': 'Keyboard shortcuts', 'aria-keyshortcuts': 'Control+/', onclick: showKeys },
   ui.icon(...ICONS.keys), ui.h('span', {}, 'Shortcuts')));
+// Resize the existing native window. A private visit, selection and any
+// unfinished input must survive the transition in both directions.
+resize = ui.h('button', { class: 'shortcuts screen-mode', type: 'button', 'aria-keyshortcuts': 'F11',
+  onmousedown: (e) => e.preventDefault(), onclick: () => changeScreen() });
+$('strip').append(resize);
+function screenState(on) {
+  inScreen = !!on;
+  if (!resize) return;
+  document.body.classList.toggle('full-screen', inScreen);
+  const label = inScreen ? 'Exit full screen' : 'Full screen';
+  resize.setAttribute('aria-label', label);
+  if (resize.dataset.tip !== undefined) resize.dataset.tip = label + ' (F11)';
+  else resize.title = label + ' (F11)';
+  resize.replaceChildren(inScreen ? ui.icon('M4 9h5V4M20 9h-5V4M4 15h5v5M20 15h-5v5') : ui.icon(...ICONS.whole), ui.h('span', {}, label));
+}
+screenState(inScreen ?? expanded);
+async function changeScreen() {
+  const on = !inScreen;
+  try {
+    const next = await ask('home', 'fullScreen', on);
+    if (next !== on) return ui.toast('I couldn’t change the window size.');
+    screenState(next);
+  } catch { ui.toast('Bring Bob’s window to the front and try again.'); }
+}
 /** From the list to the page and back, with one key. */
 const around = () => (room.contains(document.activeElement) ? (links().find((b) => b.tabIndex === 0) || $('seek')).focus() : $('skip').onclick());
 const writing = () => /^(?:INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName) && !/^(?:checkbox|range|radio)$/.test(document.activeElement.type);
 /** Keys for the whole window. home/keys.js tells them to the user. */
 addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && document.body.dataset.list === 'open') return names(false), $('names').focus();
-  if (current === 'welcome' || document.querySelector('.personalize[open]') || document.querySelector('dialog[open]') && e.key.toLowerCase() !== 'k') return;
+  if (document.querySelector('dialog[open]:not(#finder)') || $('finder')?.open && e.key.toLowerCase() !== 'k') return;
+  if (!e.defaultPrevented && !e.altKey && !e.metaKey && !e.ctrlKey && !e.shiftKey &&
+      (e.key === 'F11' && (current !== 'welcome' || inScreen) || e.key === 'Escape' && inScreen && !document.querySelector('[role="menu"]'))) {
+    e.preventDefault();
+    if (!e.repeat) changeScreen();
+    return;
+  }
+  if (current === 'welcome') return;
   const ctrl = (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey, key = e.key.toLowerCase();
   const what = ctrl && key === 'k' ? seek
     : ctrl && e.key === ',' ? () => go('settings')
     : ctrl && /^[1-9]$/.test(e.key) && listed[e.key - 1] ? () => go(listed[e.key - 1].name)
     : e.ctrlKey && !e.altKey && (key === '/' || e.key === '?') ? showKeys
-    : ctrl && key === 'f' && (current === 'settings' || document.querySelector('#view input[type=search]:not([hidden])')) ? () => (current === 'settings' ? $('find') : document.querySelector('#view input[type=search]')).focus()
+    : ctrl && key === 'f' && !$('settings').hidden ? () => $('find')?.focus()
+    : ctrl && key === 'f' && document.querySelector('#view input[type=search]:not([hidden])') ? () => document.querySelector('#view input[type=search]').focus()
     : e.key === 'F6' ? around
     : e.altKey && ['ArrowLeft', 'ArrowRight'].includes(e.key) && !writing() ? () => step(e.key === 'ArrowLeft' ? -1 : 1)
     : null;

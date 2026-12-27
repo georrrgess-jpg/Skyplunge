@@ -43,7 +43,16 @@ export function desktopPanel({ enabled,room,ask,ui,go }) {
   function size() {
     room.style.setProperty('--tools-clearance',rail.hidden ? '0px' : rail.offsetHeight+20+'px');
   }
-  new ResizeObserver(size).observe(rail);
+  // The guide wraps differently on a side panel, in full screen and when the
+  // fonts arrive. Keep its title from covering the focused step after reflow.
+  // As soon as the keyboard moves into the page, leave scrolling to the user.
+  const reflow = new ResizeObserver(() => {
+    size();
+    if (!marked?.isConnected || !rail.contains(document.activeElement)) return;
+    const box = marked.getBoundingClientRect(), edge = rail.getBoundingClientRect().bottom;
+    if (box.top < edge && box.bottom > edge) room.scrollTop += box.top - edge - 14;
+  });
+  reflow.observe(rail);
   function narrate(key) {
     call('narrate',key).catch((e) => { if (key) toast(e.message); });
   }
@@ -131,6 +140,9 @@ export function desktopPanel({ enabled,room,ask,ui,go }) {
   // Track the edited control itself, never a copy of its value.
   const edited = new WeakSet();
   room.addEventListener('input',(event) => {
+    // Groceries are saved on each check. The pantry comparison filter is
+    // local to this visit. Neither one represents unfinished form input.
+    if (event.target.closest('.dinner-shopping,.dinner-pantry')) return;
     if (event.target.matches('.daily-field :is(input,select,textarea),.daily-tick input')) edited.add(event.target);
   });
   function navigate(name) {
@@ -158,6 +170,7 @@ export function desktopPanel({ enabled,room,ask,ui,go }) {
   }
   function visit(name,el,ears) {
     observed?.disconnect();
+    if (current?.el) reflow.unobserve(current.el);
     clearTimeout(timer);
     unmark();
     open = false;
@@ -174,6 +187,7 @@ export function desktopPanel({ enabled,room,ask,ui,go }) {
       if (!data?.guide) {document.body.classList.remove('toolbox'); return;}
       Object.assign(current,data);
       paint();
+      reflow.observe(el);
       observed = new MutationObserver(() => {
         clearTimeout(timer);
         timer = setTimeout(() => {

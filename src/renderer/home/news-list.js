@@ -2,6 +2,17 @@
 //   { icon: from icons.js, title, text: a sentence or two, page: the page it lives on | say: what he does when it is tried, does: the word on the button }
 // `small` ones stand below them, to be read only. What needs a page that is not there is left out.
 export const NEWS = [
+  { icon: 'eye', title: 'Pointer lens', text: 'Ask “What’s under my cursor?” or “Show nearby controls”. Say “describe 2” or “press 2” while the numbers are visible.' },
+  { icon: 'clock', title: 'Button alerts', text: 'Try “Tell me when the Export button is ready”. Bob checks for up to five minutes while you keep that window in front. You decide when to press it.' },
+  { icon: 'chart', page: 'coach', title: 'Cost coach', text: 'See what used your API credit. Review lower-cost settings for speech, listening and simple tasks. Undo your last change if you prefer.', does: 'Review costs' },
+  { icon: 'dinner', page: 'dinner', title: 'Pantry match', text: 'Ask “What can I cook with what I have?” to compare planned dinners, see what’s missing and find a meal in 15 minutes or less.', does: 'Open Dinner planner' },
+  { icon: 'brush', title: 'A new way to draw in Paint', text: 'Try “Draw an apple in Paint”. Bob saves a new PNG under Pictures › Bob and opens that file. Ask to draw “with my mouse” for a live drawing instead.' },
+  { icon: 'layout', page: 'quick', title: 'Room to work', text: 'Press F11 in Bob’s window, or say “Open my dinner plan full screen”. Press Escape to return to your previous layout.', does: 'Open Desktop tools' },
+  { icon: 'check', small: true, title: 'Already in the right box', text: 'Bob checks which field has the keyboard before reopening Search or Run, and checks the command in Run before submitting it.' },
+  { icon: 'spark', small: true, title: 'Fewer interruptions', text: 'Ask to switch to the tab on the left, zoom in on this page or lower your laptop volume. Bob understands more of these requests on this PC.' },
+];
+
+export const FOUR_EIGHT = [
   { icon: 'quick', page: 'quick', title: 'Your tools on the desktop', text: 'Choose a few shortcuts and pin them as a desktop widget. Try “Pull up the newspaper” or ask Bob to guide you through a recipe.', does: 'Choose shortcuts' },
   { icon: 'finish', page: 'finish', title: 'You start, Bob finishes', text: 'Show two edits in a table, a list or a folder. Check the next five results before Bob finishes the batch.', does: 'Try Finish it' },
   { icon: 'dinner', page: 'dinner', title: 'Dinner for the week', text: 'Choose your evenings and what’s in the fridge. Swap a plate, tick off groceries and start cooking.', does: 'Plan dinners' },

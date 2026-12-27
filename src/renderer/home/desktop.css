@@ -82,7 +82,12 @@
 .deck-earlier[aria-disabled=true] { opacity:.4; cursor:default; }
 .deck-earlier[aria-disabled=false]:hover { background:var(--fill-2); color:var(--area); }
 .deck-pin { overflow-wrap:anywhere; }
-.deck-note { color:var(--area); font-size:var(--t-2); }
+.deck-note { color:var(--area); font-size:var(--t-2); line-height:1.45; overflow-wrap:anywhere; }
+.deck-content[aria-busy=true] + .deck-note {
+  position:sticky; bottom:0; width:fit-content; max-width:100%; margin-inline-start:auto;
+  padding:6px 12px; border:1px solid var(--line-2); border-radius:10px; background:var(--ink-2); pointer-events:none;
+}
+.quick-page .btn { white-space:normal; }
 @container (max-width:550px) {
   .deck-grid { grid-template-columns:minmax(0,1fr); gap:8px; }
   .deck-tool { min-height:66px; padding:11px 13px; }

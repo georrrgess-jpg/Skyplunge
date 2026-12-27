@@ -183,7 +183,7 @@ class Jobs {
   }
 
   get busy() {
-    return this.queue.length > 0 || this.asides.length > 0;
+    return this.queue.length > 0 || this.asides.length > 0 || !!this.rendering;
   }
 
   get lanes() {
@@ -307,13 +307,13 @@ class Jobs {
   }
 
   find(id) {
-    return [...this.asides, ...this.queue, ...(this.current ? [this.current] : [])].find((j) => j.id === id) || null;
+    return [...this.asides, ...this.queue, this.current, this.rendering].find((j) => j && j.id === id) || null;
   }
 
   /** Holds a job back, or lets it go on. One that is under way stops before its next step. */
   pause(id, on = true) {
     const job = this.find(id);
-    if (!job || job === this.current) return false;
+    if (!job || job === this.current || job === this.rendering) return false;
     job.paused = on;
     if (!on) job.goOn?.();
     this.show();
@@ -386,7 +386,7 @@ class Jobs {
   }
 
   others() {
-    return [...this.queue, ...this.asides, ...this.recent];
+    return [...this.queue, ...this.asides, ...(this.rendering ? [this.rendering] : []), ...this.recent];
   }
 
   /** The bar already says what a job on its own is doing, so there is only a list when there is more than one thing. */
@@ -535,7 +535,7 @@ class Jobs {
   /** Whether the agent, and everything else with a claim on the mouse, is done. */
   free() {
     const { talk, agent } = this;
-    if (agent.running || agent.approval || talk.busy > 0 || talk.speaking || talk.held || talk.spoken.length || this.starting || agent.studio?.job) return false; // a second picture would cut the first one off
+    if (agent.running || agent.approval || talk.busy > 0 || talk.speaking || talk.held || talk.spoken.length || this.starting || this.rendering || agent.studio?.job) return false; // a second picture would cut the first one off
     if (Date.now() < (this.notBefore || 0)) return false;
     const since = Date.now() - this.freeAt;
     return since > (talk.asked ? this.times.answer : this.times.pause);
@@ -558,13 +558,30 @@ class Jobs {
     if (job.note) this.agent.note(job.note);
     if (job.after?.length) this.agent.note(this.givenTo(job));
     try {
-      await this.talk.submit(job.text);
-      if (this.starting === job) this.retire(job, 'done'), this.settled(job, 'done'); // it needed no agent
+      // "Drawing…" is spoken before the file exists. Capture the promise
+      // on this submission, even if filler words or corrections change its text.
+      let drawing;
+      let result = await this.talk.submit(job.text, { onDrawing: (done) => { drawing = done; } });
+      if (this.starting !== job) return; // an agent took over, or Stop cleared the queue
+      if (drawing) {
+        this.starting = null;
+        this.rendering = job;
+        job.state = 'running';
+        this.show();
+        result = await drawing;
+        if (this.rendering !== job) return;
+        this.rendering = null;
+      }
+      const state = result?.ok === false || result?.stopped || result?.refused ? 'failed' : 'done';
+      if (state === 'failed') job.problem = result.reason || result.text || 'The request could not be completed.';
+      this.retire(job, state, job.problem);
+      this.settled(job, state);
     } catch (e) {
       console.error('A waiting job did not start:', e.message);
       this.retire(job, 'failed', e.message);
       this.settled(job, 'failed');
     } finally {
+      if (this.rendering === job) this.rendering = null;
       if (this.starting === job) this.starting = null;
       this.side();
       this.pump();
@@ -574,6 +591,10 @@ class Jobs {
   /** Takes a job out, whatever it is doing. The others stay. */
   drop(id) {
     const gone = this.find(id), left = gone && gone !== this.current ? this.waitingFor(gone) : [];
+    if (this.rendering?.id === id) {
+      this.rendering = null;
+      this.agent.studio?.job?.stop.abort();
+    }
     this.queue = this.queue.filter((j) => j.id !== id);
     const aside = this.asides.find((j) => j.id === id);
     if (aside) {
@@ -621,6 +642,7 @@ class Jobs {
     this.asides = [];
     this.recent = [];
     this.starting = null;
+    this.rendering = null;
     if (had) this.show();
     return had;
   }

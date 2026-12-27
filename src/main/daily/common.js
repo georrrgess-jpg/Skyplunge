@@ -29,7 +29,9 @@ function page(ctx, name, actions, dispose = () => {}) {
     const prev = visit;
     visit = null;
     prev.win.removeListener?.('closed', prev.close);
-    prev.win.webContents?.removeListener?.('render-process-gone', prev.close);
+    // Electron's BrowserWindow.webContents getter throws after "closed".
+    // Keep the emitter from entry so closing still revokes the private visit.
+    prev.contents?.removeListener?.('render-process-gone', prev.close);
     prev.release();
     dispose();
   };
@@ -39,9 +41,10 @@ function page(ctx, name, actions, dispose = () => {}) {
     enter() {
       close();
       const id = randomUUID(), win = ctx.home.window();
-      visit = { id, win, release: protect(win), close: () => leave(id) };
+      if (!win || win.isDestroyed?.()) throw Error('Open this page again.');
+      visit = { id, win, contents: win.webContents, release: protect(win), close: () => leave(id) };
       win.once?.('closed', visit.close);
-      win.webContents?.once?.('render-process-gone', visit.close);
+      visit.contents?.once?.('render-process-gone', visit.close);
       return id;
     },
     leave,

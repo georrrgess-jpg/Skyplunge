@@ -28,43 +28,78 @@ function preferences(raw={}) {
 const target = (page) => page === 'shopping' ? 'dinner' : page;
 const available = (page) => typeof page === 'string' && (page === 'quick' || Object.hasOwn(tools,page));
 const names = {
-  quick:/^(?:(?:bob's? |my )?desktop (?:tools|shortcuts|panel)|quick access|everyday tools)$/,
-  dinner:/^(?:dinner plan(?:ner)?|meal plan(?:ner)?|weekly dinners|dinners for the week)$/,
-  paper:/^(?:(?:morning|daily) )?(?:news ?paper|paper|news briefing|news digest)$/,
-  finish:/^(?:finish it|pattern helper)$/,
-  shopping:/^(?:dinner )?(?:shopping list|grocery list|groceries)$/,
+  quick:/^(?:desktop (?:tools|shortcuts|panel|launcher)|quick access|everyday (?:tools|shortcuts))$/,
+  dinner:/^(?:(?:(?:weekly|this week's|family) )?(?:dinner|meal|supper|food|menu) (?:plans?|planning|planner|schedule|calendar)|(?:dinner|meal) menu|weekly (?:dinners|meals|menu)|(?:dinners|meals|menu) (?:for the week|this week))$/,
+  paper:/^(?:(?:morning|daily) )?(?:news ?paper|paper|news briefing|news digest|news roundup|news reader)$/,
+  finish:/^(?:finish it|pattern helper|pattern (?:finder|completion)|finish by example)$/,
+  shopping:/^(?:(?:dinner|meal|weekly) )?(?:shopping list|grocery list|grocery checklist|groceries|list of groceries)$/,
   camera:/^camera (?:page|tool|helper)$/,
-  paperwork:/^paperwork(?: helper| page)?$/,
-  translation:/^(?:screen translation|translation (?:page|settings|tool))$/,
-  guard:/^scam guard(?: page| settings)?$/,
-  sidekick:/^game sidekick(?: page| settings)?$/,
-  evidence:/^evidence tables?$/,
-  review:/^review page$/,
+  paperwork:/^(?:paperwork(?: helper| page)?|form (?:helper|filler))$/,
+  translation:/^(?:screen (?:translation|translator)|translate window|window translation|translation (?:page|settings|tool))$/,
+  guard:/^scam (?:guard|checker)(?: page| settings)?$/,
+  sidekick:/^(?:game|gaming) sidekick(?: page| settings)?$/,
+  evidence:/^(?:evidence tables?|document comparison)$/,
+  review:/^(?:review page|show me first)$/,
   play:/^desktop play (?:settings|page)$/,
 };
+const aliases = Object.entries(names);
 const days = DAYS.join('|').toLowerCase();
-const dayCommand = new RegExp("^(?:(?:show me |show |what's |what is |open |read |cook |let's cook |start cooking |walk me through )?(?:the |my )?("+days+")(?:'s)? (?:meal|plate|recipe|dinner)|(?:show me |show |open |read |cook |what's for |start cooking |walk me through )(?:the )?(?:dinner|recipe|meal|plate) (?:on |for )?("+days+"))$");
+const when = days+'|tonight|today|tomorrow';
+const dinnerDay = new RegExp("^(?:(?:show me |tell me )?(?:what's|what is) (?:planned )?for (?:dinner|supper)|what (?:are we|am i) (?:having|eating|making|cooking)(?: for (?:dinner|supper))?|(?:show me|show|open|read|cook|start cooking|walk me through) (?:my |the |our )?(?:dinner|supper|recipe|meal))(?: (?:for |on )?("+when+"))?$");
+const onDay = new RegExp("^(?:(?:show me|show|open|read|cook|start cooking|walk me through|what's|what is) )?(?:the |my |our )?("+when+")(?:'s)? (?:meal|plate|recipe|dinner|supper)$");
+const namedTool = /^(open(?: up)?|pull (?:me )?up|bring (?:me )?up|show me|show|launch|display|go to|switch to|see|let me see|take me (?:back )?to|get me|give me|put|read me|read|guide me through|walk me through|help me with|how do i use|where(?:'s| is)|where can i find) (.+)$/;
+const toolName = (words) => {
+  const name = words.replace(/^(?:my |the |that |this |today's |our )?((?:your |bob'?s )(?:own |built[- ]in )?)?/,'')
+    .replace(/(?: today| for today| to me| in bob| of yours| (?:that )?you (?:have|made|built))$/,'');
+  const short = name.replace(/ (?:feature|function|thing|tool|helper|app|software|page|panel|section|screen)$/,'');
+  // “Open camera” belongs to Windows. The words “your camera” are explicit.
+  if (/^(?:your |bob'?s )/.test(words) && /^(?:camera|webcam)$/.test(short)) return 'camera';
+  if (short !== name && /^(?:meal|dinner|supper)$/.test(short)) return 'dinner';
+  for (const [key,re] of aliases) if (re.test(name) || short !== name && re.test(short)) return key;
+};
 function command(text,here='',today=new Date()) {
   if (typeof text !== 'string' || !text || text.length > 180) return;
-  const s = tidy(text).toLowerCase().replace(/[?!.]+$/,'').replace(/\s+on (?:my |the )?(?:desktop|home screen|screen)$/,'');
+  const s = tidy(text).toLowerCase().replace(/[?!.]+$/,'').replace(/\s+on (?:my |the )?(?:desktop|home screen|screen)$/,'')
+    .replace(/^whats /,"what's ").replace(/\bfull[- ]?screen(?: mode)?$/,'full screen');
+  // "Make this full screen" is local only while Bob has the keyboard. A
+  // named tool can also be opened in a particular layout from another app.
+  if (/^(?:open|make|put|show) (?:bob|bob's window|your window) (?:in )?full screen$/.test(s)) return {act:'openScreen'};
+  if (here) {
+    if (/^(?:(?:go|enter|use|switch to|go to|turn on|make (?:it|this|this window|the window|bob|your window)(?: go)?|put (?:it|this|bob) in) )?full screen$/.test(s)) return {act:'screen'};
+    if (/^(?:(?:exit|leave|close|turn off|get out of|come out of) full screen|(?:go |switch )?back to (?:the )?(?:normal|previous) (?:size|view|window))$/.test(s)) return {act:'restore'};
+    if (s === 'toggle full screen') return {act:'toggleScreen'};
+  }
+  const layout = / (?:in |as |to |into |on )?(?:a |the )?(full screen|full window|side panel|compact view)$/.exec(s);
+  if (layout) {
+    const page = interpret(s.slice(0,layout.index).replace(/^make /,'open '),here,today);
+    if (page?.page) return {...page,frame:layout[1] === 'full screen' ? 'screen' : layout[1] === 'full window' ? 'full' : 'side'};
+  }
+  return interpret(s,here,today);
+}
+function interpret(s,here,today) {
+  if (/^(?:(?:open|show|show me|go to) (?:the |my )?)?pantry match$/.test(s) ||
+      /^what (?:can|could) (?:we|i) (?:cook|make)(?: for dinner)? (?:with what (?:we|i) have(?: on hand)?|with (?:my |our )?(?:groceries|ingredients)|from (?:my |our |the )?(?:dinner|meal) plan)$/.test(s) ||
+      here === 'dinner' && /^what can (?:we|i) (?:cook|make)(?: tonight| now)?$/.test(s)) return {page:'dinner',act:'pantry'};
   if (/^(?:pin|add|put|keep) (?:my |the |bob's )?(?:desktop tools|desktop shortcuts|everyday tools|quick access)(?: widget)?$/.test(s)) return {act:'pin'};
   if (/^(?:hide|unpin|remove) (?:my |the |bob's )?(?:desktop tools|desktop shortcuts|everyday tools|quick access)(?: widget)?$/.test(s)) return {act:'unpin'};
   if (/^(?:open |show |pull up |show me )?(?:the |my )?(?:desktop tools|quick access) widget$/.test(s)) return {act:'pin'};
-  const named = /^(open|pull up|bring up|show me|show|let me see|take me to|give me|put|read me|read|guide me through|walk me through|help me with|how do i use) (?:my |the |today's |our )?(.+?)(?: today| for today| to me)?$/.exec(s);
-  if (named) for (const [key,re] of Object.entries(names)) {
-    if (!re.test(named[2])) continue;
-    const read = named[1].startsWith('read');
+  const named = namedTool.exec(s);
+  const key = toolName(named ? named[2] : s);
+  if (key && (named || ['dinner','shopping','paper','quick'].includes(key) && s !== 'paper')) {
+    const verb = named?.[1] || '';
+    const read = verb.startsWith('read');
     if (read && key !== 'paper') return;
-    return {page:target(key),act:key === 'shopping' ? 'shopping' : read ? 'readPaper' : /through|help|how do/.test(named[1]) ? 'guide' : 'show'};
+    return {page:target(key),act:key === 'shopping' ? 'shopping' : read ? 'readPaper' : /through|help|how do/.test(verb) ? 'guide' : 'show'};
   }
-  if (/^(?:my |the |today's )?(?:newspaper|morning paper|morning newspaper|daily paper)$/.test(s)) return {page:'paper',act:'show'};
+  if (/^(?:what(?:'s| is) on (?:my |the |our )?(?:grocery|shopping) list|what (?:do (?:we|i) (?:still )?need (?:to buy )?for (?:dinner|the week)|groceries (?:do we|do i) need))$/.test(s)) return {page:'dinner',act:'shopping'};
+  if (/^(?:what (?:are we|am i) (?:eating|having|cooking)(?: for dinner)? this week|what(?:'s| is) (?:on (?:the |our )?menu|for dinner) this week)$/.test(s)) return {page:'dinner',act:'show'};
   if (/^read (?:me )?(?:the |today's )?news(?: to me)?$/.test(s)) return {page:'paper',act:'readPaper'};
-  if (/^(?:(?:tell|show) me )?(?:what's|what is) for dinner(?: tonight| today)?$/.test(s) ||
-      /^(?:show|cook|walk me through|read) (?:me )?(?:tonight's dinner|dinner tonight)$/.test(s)) {
-    return {page:'dinner',act:/cook|walk|read/.test(s) ? 'cook' : 'plate',day:DAYS[(today.getDay()+6)%7]};
+  const dish = s.replace(/^read me /,'read ').replace(/\bplate\b/,'meal');
+  const day = dinnerDay.exec(dish) || onDay.exec(dish);
+  if (day && (day[1] || /(?:dinner|supper)$/.test(s))) {
+    const weekday = DAYS.find((d) => d.toLowerCase() === day[1]) || DAYS[(today.getDay()+(day[1] === 'tomorrow' ? 7 : 6))%7];
+    return {page:'dinner',act:/^(?:cook|walk|read|start cooking)/.test(s) ? 'cook' : 'plate',day:weekday};
   }
-  const day = dayCommand.exec(s.replace(/^show me what's for /,"what's for "));
-  if (day) return {page:'dinner',act:/cook|walk|read/.test(s) ? 'cook' : 'plate', day:DAYS.find((d) => d.toLowerCase() === (day[1] || day[2]))};
   if (!available(here)) return;
   if (/^(?:take me there|focus (?:the |this )?(?:step|field|control)|jump to (?:this |the )?step)$/.test(s)) return {act:'focus'};
   if (/^(?:guide me|guide me through this|walk me through (?:this|it)|show me how|help me with this|show the steps|start the guide)$/.test(s)) return {act:'guide'};
@@ -79,6 +114,7 @@ function command(text,here='',today=new Date()) {
     if (/^(?:back to|show) (?:the )?front page$/.test(s)) return {act:'front'};
   }
   if (here === 'dinner') {
+    if (/^(?:back to (?:my |the )?(?:week|plan|dinners)|(?:stop|exit|leave|close) (?:the )?(?:recipe|cooking mode))$/.test(s)) return {act:'plan'};
     const aisle = /^(?:show|open|go to|jump to) (?:me )?(?:the )?([a-z &]{2,36}) aisle$/.exec(s);
     if (aisle) return {act:'shopping',aisle:aisle[1]};
     if (/^(?:cook this|start cooking|let's cook this|walk me through (?:the |this )?recipe|show (?:the |me the )?cooking steps)$/.test(s)) return {act:'cook'};

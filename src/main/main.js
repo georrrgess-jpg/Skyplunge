@@ -239,7 +239,7 @@ function setTyping(on, { refocus = true } = {}) {
     previousFocus = input.raw?.foreground?.() || input.foreground();
     typingInGame = !!parts.sidekick?.isGame();
     typingInMatch = typingInGame && parts.sidekick.competitive();
-    talk.comes();
+    talk.comes({ typing: true });
     offerIdeas();
     parts.translation?.composer?.(true, island);
     island.setFocusable(true);
@@ -345,7 +345,17 @@ function wire() {
     settings.set(patch);
     broadcastSettings();
   });
-  talk.on('approval', (a) => a && speaker.say(a.question, { urgent: true }));
+  // Screen labels are transient. Keep them out of conversation history,
+  // the "repeat" command, and the paid speech and live conversation paths.
+  talk.on('local-caption', ({ kind, text, read }) => {
+    send(island, 'caption', { kind, text, voice: '', local: true });
+    if (read && speaker.mode() !== 'off' && !talk.live?.line) speaker.say(text, { as: 'windows' });
+  });
+  talk.on('approval', (a) => {
+    if (!a) return;
+    if (!a.local) speaker.say(a.question, { urgent: true });
+    else if (speaker.mode() !== 'off' && !talk.live?.line) speaker.say(a.question, { urgent: true, as: 'windows' });
+  });
   speaker.on('audio', ({ id, pcm }) => send(island, 'voice', { op: 'audio', id, pcm }));
   speaker.on('end', (id) => send(island, 'voice', { op: 'end', id }));
   speaker.on('silence', () => send(island, 'voice', { op: 'silence' }));
@@ -381,7 +391,7 @@ function wire() {
     send(island, 'settings', settings.view());
     send(island, 'state', { state: talk.state && talk.active ? talk.state : 'off', detail: '' });
     sendMode();
-    if (agent.approval) send(island, 'approval', { id: agent.approval.id, question: agent.approval.question }); // he still waits for the answer
+    if (agent.approval) send(island, 'approval', { id: agent.approval.id, question: agent.approval.question, ...(agent.approval.local && { local: true }) });
     island.showInactive();
   });
   onIsland('rect', (r) => (islandRect = r));
@@ -404,13 +414,14 @@ function wire() {
   onIsland('keys', () => setTyping(!typing));
   onIsland('submit', (text) => {
     // Give the keyboard back to the user's app before Bob starts using it.
-    if (previousFocus) input.focusWindow(previousFocus);
+    const anchor = previousFocus;
+    if (anchor) input.focusWindow(anchor);
     setTyping(false);
     // Action chips, the palette and previous answers have no authority to take
     // a game picture or bring Bob onto the desktop. Only the composer sets this.
     const typed = text?.direct === 'typed' && typeof text.text === 'string';
     const words = typed ? text.text : typeof text === 'string' ? text : '';
-    if (words.trim()) talk.submit(words.slice(0, 4000), typed ? { direct: 'typed' } : {});
+    if (words.trim()) talk.submit(words.slice(0, 4000), typed ? { direct: 'typed', ...(anchor && parts.lens?.recognizes(words) && { anchor }) } : {});
   });
 
   ipcMain.on('capture:ready', from(() => capture, () => talk.active && updateMic())); // it was wanted before the page was there, or the page is there again
@@ -460,11 +471,18 @@ function wireSettings() {
     });
   handle('get', () => ({ ...settings.view(), usual: DEFAULTS, version: app.getVersion(), guessedTown: townFromZone().town, browsers: agent.browsers.installed() }));
   handle('set', (patch) => {
-    if (patch.shortcut && patch.shortcut !== settings.get('shortcut') && !registerShortcut(patch.shortcut)) {
-      registerShortcut(settings.get('shortcut'));
+    const previous = settings.get('shortcut');
+    const changingShortcut = patch.shortcut && patch.shortcut !== previous;
+    if (changingShortcut && !registerShortcut(patch.shortcut)) {
+      registerShortcut(previous);
       return { error: 'Another app already uses that shortcut.' };
     }
-    settings.set(patch);
+    try {
+      settings.set(patch, { strict: true });
+    } catch {
+      if (changingShortcut) registerShortcut(previous);
+      return { error: 'I couldn’t save that change. Check the available disk space and try again.' };
+    }
     input.speed = settings.get('mouse');
     if ('budget' in patch) agent.limit = Math.max(agent.spent, settings.get('budget'));
     if ('launchAtLogin' in patch && app.isPackaged) app.setLoginItemSettings({ openAtLogin: settings.get('launchAtLogin') });
@@ -499,7 +517,7 @@ function wireSettings() {
     broadcastSettings();
   });
   handle('wake', () => {
-    settings.set({ onboarded: true });
+    settings.set({ onboarded: true }, { strict: true });
     home.window()?.close();
     return wake();
   });
@@ -675,17 +693,30 @@ app.whenReady().then(async () => {
   const does = {
     toggle, settings: openSettings, mic: () => switchMic(), stop: () => talk.stopEverything(), quit: () => app.quit(),
     type: () => (talk.active ? setTyping(true) : wake({ keyboard: true })),
-    tasks: () => parts.tasks?.toggle?.(),
+    tasks: parts.tasks?.toggle && (() => parts.tasks.toggle()),
     home: () => (settings.key() ? home.open('start') : openSettings()),
+    pages: () => settings.get('onboarded') && settings.key() ? home.pages() : [],
+    openPage: (page) => {
+      if (parts.quick?.show && (page === 'quick' || page === 'dinner')) return parts.quick.show(page);
+      home.open(page);
+    },
   };
-  const menu = () => Menu.buildFromTemplate(trayMenu(trayNow(), does));
+  const menuNow = () => {
+    const { keys, refused } = parts.easier?.view?.() || {};
+    const bound = (name) => keys?.[name] && !refused?.[name] && globalShortcut.isRegistered(keys[name]) ? keys[name] : '';
+    const now = trayNow();
+    // Once the answer box is open, the wake shortcut ends the session.
+    if ((now.question && typing) || (isWin && wakes !== now.shortcut)) now.shortcut = '';
+    return { ...now, tasksOpen: parts.tasks?.isOpen?.(), stopKey: bound('stop'), muteKey: bound('mute') };
+  };
+  const menu = () => Menu.buildFromTemplate(trayMenu(menuNow(), does));
   if (isWin) tray.on('right-click', () => tray.popUpContextMenu(menu())); // made when it is opened, so it is never behind
   else tray.setContextMenu(menu());
   tray.on('click', toggle);
   ipcMain.on('island:menu', (e, { writing, x, y } = {}) => {
     if (e.sender !== island.webContents) return;
     const at = Number.isFinite(x) && Number.isFinite(y) ? { x: Math.round(x), y: Math.round(y) } : {};
-    Menu.buildFromTemplate(barMenu(trayNow(), { ...does, place: parts.bar.put }, { at: settings.get('barAt'), writing: !!writing })).popup({ window: island, ...at });
+    Menu.buildFromTemplate(barMenu(menuNow(), { ...does, place: parts.bar?.put }, { at: settings.get('barAt'), writing: !!writing })).popup({ window: island, ...at });
   });
 
   registerShortcut(settings.get('shortcut'));

@@ -61,7 +61,12 @@ export function easier(section, { get, set, ask, keysAt = null }) {
     let control = null;
     if (r.as === 'switch') control = el('input', { type: 'checkbox', className: 'switch', onchange: () => set({ [r.k]: control.checked }) });
     if (r.as === 'range') {
-      control = el('input', { type: 'range', min: r.min, max: r.max, step: r.step, oninput: () => said(Number(control.value)), onchange: () => set({ [r.k]: Number(control.value) }) });
+      control = el('input', { type: 'range', min: r.min, max: r.max, step: r.step, oninput: () => said(Number(control.value)), onchange: async () => {
+        const value = Number(control.value);
+        if (await set({ [r.k]: value }) || Number(control.value) !== value) return;
+        const saved = get()[r.k];
+        control.value = r.of ? r.of(saved, about) : saved;
+      } });
       control.setAttribute('aria-describedby', help.id);
     }
     if (r.as === 'one') {

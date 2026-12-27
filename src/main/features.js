@@ -35,7 +35,46 @@ const OPEN = "(?:open(?: up)?|show(?: me)?|bring(?: me)?(?: up)?|pull(?: me)?(?:
 const TAIL = "(?: (?:up|again|for me|please|now|real quick|on (?:my|the) screen|(?:that|which) (?:you|i|we)(?:'ve| have)? .{2,30}|you(?:'ve)? (?:have|got|made|built)|(?:here|there)))*";
 const ASK = new RegExp(`^(?:${OPEN} )?((?:up |the |my |that |this |a |an |some |all |of |in )*)((?:your|bob's|bobs|its|you're|you are) (?:own |built[- ]in )?)?(.+?)$`, 'i');
 const POLITE = /^(?:(?:hey|hi|ok|okay|so|um+|uh+|and|now|then|bob|please|just|(?:can|could|would|will) you(?: please)?|i(?:'d like| want| need) you to|go ahead and)\b[\s,]*)+/i;
-const tidy = (s) => String(s || '').replace(/[‘’]/g, "'").replace(/[“”"]/g, '').replace(/[.!?\s]+$/, '').replace(/\s+/g, ' ').trim().replace(POLITE, '').replace(/[\s,]+(?:please|bob|thanks|thank you|for me)$/i, '');
+const phrase = (s) => String(s || '').replace(/[‘’]/g, "'").replace(/[“”"]/g, '').replace(/[.!?\s]+$/, '').replace(/\s+/g, ' ').trim().replace(POLITE, '');
+const tidy = (s) => phrase(s).replace(/[\s,]+(?:please|bob|thanks|thank you|for me)$/i, '');
+
+// Static examples only. FEATURES also supplies the list of pages the model can open.
+const HELP = {
+  lens: 'Move your pointer and say “Show nearby controls”. I’ll number up to eight for 30 seconds. Check the numbers, then say “Describe 1”, “Press 1” or “Hide numbers”.',
+  alert: 'Say “Tell me when the Export button is ready”. Keep that window in front. I’ll watch for up to five minutes without pressing it. Say “Cancel button alert” to stop.',
+  cost: 'Say “Open Cost coach” to see estimated API spending on this PC. Select the settings you want to change, then choose “Apply choices”.',
+  pantry: 'In Dinner planner, check off groceries you have. Say “Open Pantry match” to see your planned meals with the fewest missing items first.',
+  screen: 'Say “Make Bob full screen” or press F11 in my window. Press F11 again to exit.',
+  paint: 'Say “Draw an apple in Paint”. I’ll save a new PNG in Pictures/Bob and open it in Paint. Add “with my mouse” for a stroke-by-stroke drawing instead.',
+};
+
+/** Only a question or a request for instructions. “Show nearby controls” and “Can you draw in Paint?” are commands. */
+function helpFor(raw) {
+  if (typeof raw !== 'string' || raw.length > 180) return null;
+  // Keep “Bob” at the end of “in Bob” and “with Bob”.
+  const text = phrase(raw).toLowerCase().replace(/[\s,]+(?:please|thanks|thank you)$/, '').replace(/\bfull[- ]?screen\b/g, 'full screen');
+  const how = /^(?:how (?:do i|can i|to)|(?:show|tell|teach) me how to) (.+)$/.exec(text)?.[1];
+  if (how) {
+    if (/^(?:make|get|put|open) (?:bob|bob's window|your window) (?:go |in |into |to go )?full screen(?: mode)?$/.test(how)) return HELP.screen;
+    if (/^(?:go|enter|exit|leave|toggle|use|turn on|turn off) full screen(?: mode)? in (?:bob|bob's window|your window)$/.test(how)) return HELP.screen;
+    if (/^(?:(?:get|ask) (?:bob|you) to draw in (?:ms |microsoft )?paint|(?:draw in|use) (?:ms |microsoft )?paint with (?:bob|you))$/.test(how)) return HELP.paint;
+    if (/^(?:set(?: up)?|start|cancel|stop) (?:a |the |my )?button alerts?$/.test(how)) return HELP.alert;
+    if (/^(?:see|show|find|number|highlight) (?:the )?nearby (?:controls|buttons|links)$/.test(how)) return HELP.lens;
+  }
+  if (/^how (?:does bob|do you) draw in (?:ms |microsoft )?paint$/.test(text)) return HELP.paint;
+  const topic = (how && /^(?:use|open|find|access) (.+)$/.exec(how)?.[1])
+    || /^(?:what(?:'?s| is| are)|where(?:'?s| is| are| can i find)|what can i do with|do you have|explain|tell me about|help (?:me )?with) (.+)$/.exec(text)?.[1]
+    || /^how (?:does|do) (.+) work$/.exec(text)?.[1]
+    || /^what (?:does|do) (.+) do$/.exec(text)?.[1];
+  if (!topic) return null;
+  if (/^(?:(?:your|bob's) full screen(?: mode| button)?|(?:the )?full screen(?: mode| button)? in bob)$/.test(topic)) return HELP.screen;
+  const name = topic.replace(/^(?:the |a |your |bob's )/, '').replace(/ in bob$/, '').replace(/ (?:feature|tool)$/, '');
+  if (/^(?:pointer lens|nearby controls)$/.test(name)) return HELP.lens;
+  if (/^button alerts?$/.test(name)) return HELP.alert;
+  if (name === 'cost coach') return HELP.cost;
+  if (name === 'pantry match') return HELP.pantry;
+  return null;
+}
 
 /** The feature that goes by these words. @param own "your" or "feature" was said with it */
 const called = (name, own = false) => FEATURES.find((f) => f.sure?.test(name)) || (own && FEATURES.find((f) => f.may?.test(name))) || null;
@@ -77,4 +116,4 @@ function understand(raw) {
   return null;
 }
 
-module.exports = { FEATURES, understand, called, tidy };
+module.exports = { FEATURES, understand, called, tidy, helpFor };

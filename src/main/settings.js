@@ -97,20 +97,25 @@ class Settings {
     return this.values[k];
   }
 
-  set(patch) {
+  // User-facing saves must succeed before new values become visible. Routine
+  // updates (window positions, habits, etc.) may live in memory until a retry.
+  set(patch, { strict = false } = {}) {
+    const values = strict ? { ...this.values } : this.values;
     for (const [k, v] of Object.entries(patch)) {
-      if (fits(k, v)) this.values[k] = v;
+      if (fits(k, v)) values[k] = v;
     }
     try {
-      this.save();
+      this.save(values);
+      this.values = values;
     } catch (e) {
+      if (strict) throw e;
       console.error('Could not save the settings:', e.message); // a full disk. They count until he is closed
     }
   }
 
   /** Written only when there is something new in it: it goes all the way to the disk. */
-  save() {
-    const text = JSON.stringify({ ...this.values, secret: this.secret }, null, 2);
+  save(values = this.values, secret = this.secret) {
+    const text = JSON.stringify({ ...values, secret }, null, 2);
     if (text === this.written) return;
     writeSync(this.file, text);
     this.written = text;
@@ -124,8 +129,9 @@ class Settings {
   // The key is encrypted by Windows for this user account and never leaves the main process.
   setKey(key) {
     if (!safeStorage.isEncryptionAvailable()) throw new Error('This computer cannot encrypt the key, so it was not saved.');
-    this.secret = safeStorage.encryptString(key.trim()).toString('base64');
-    this.save();
+    const secret = safeStorage.encryptString(key.trim()).toString('base64');
+    this.save(this.values, secret);
+    this.secret = secret;
   }
 
   key() {
@@ -141,8 +147,8 @@ class Settings {
   }
 
   clearKey() {
+    this.save(this.values, '');
     this.secret = '';
-    this.save();
     forget(this.file); // the key is in there as well
   }
 

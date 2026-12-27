@@ -32,12 +32,13 @@ document.addEventListener('focusout', () => setTimeout(() => {
 
 // ------------------------------------------------------------------------ a card ---
 function make(w) {
-  const title = h('span', { class: 'w-title', title: 'Double-click to rename' }), badge = h('span', { class: 'w-badge' }), mark = h('span', { class: 'w-mark' }, icon(SIGN[w.kind]));
+  const title = h('span', { class: 'w-title', title: 'Double-click or press F2 to rename' }), badge = h('span', { class: 'w-badge' }), mark = h('span', { class: 'w-mark' }, icon(SIGN[w.kind]));
   const tool = (name, label, fn, cls = '') => h('button', { class: `icon-btn ${cls}`.trim(), type: 'button', title: label, 'aria-label': label, onclick: fn }, icon(name));
   const act = (name, data) => send('act', { id: w.id, act: name, ...data });
   const fold = tool('fold', 'Fold it up', () => act('fold', { on: !card.w.folded }), 'w-fold');
   const paint = tool('palette', 'Colour and font', () => sheet(), 'w-paint');
-  const head = h('header', { class: 'w-head' }, mark, title, badge, h('span', { class: 'w-tools' }, paint, fold, tool('close', 'Close', close)));
+  paint.setAttribute('aria-expanded', 'false');
+  const head = h('header', { class: 'w-head', 'aria-keyshortcuts': 'F2' }, mark, title, badge, h('span', { class: 'w-tools' }, paint, fold, tool('close', 'Close', close)));
   const ctx = {
     act, h12: () => env.h12, type: typeInto, badge: (text) => badge.textContent !== text && (badge.textContent = text),
     cheer: () => chime('all', 0.5),
@@ -56,32 +57,50 @@ function make(w) {
     if (!['score', 'music', 'timer', 'weather'].includes(what) && (what !== 'pick' || card.w.data.stay)) offer(`${card.w.title} is put away`, card.w.id);
   }
   function sheet() {
-    if (card.open) return card.open.remove(), (card.open = null), paint.setAttribute('aria-pressed', 'false'), report();
-    card.open = lookSheet(card.w, env, act);
-    head.after(card.open);
-    paint.setAttribute('aria-pressed', 'true');
+    if (card.open) {
+      card.open.remove();
+      card.open = null;
+    } else {
+      card.open = lookSheet(card.w, env, act);
+      head.after(card.open);
+    }
+    paint.setAttribute('aria-expanded', String(!!card.open));
     report();
   }
-  title.addEventListener('dblclick', () => {
+  el.addEventListener('keydown', (e) => {
+    if (!card.open || e.key !== 'Escape' || e.isComposing || !(card.open.contains(e.target) || e.target === paint)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    sheet();
+    paint.focus();
+  });
+  function rename() {
     const box = h('input', { class: 'w-field w-title', type: 'text', maxlength: '80', 'aria-label': 'Name' });
     box.value = card.w.title;
     title.replaceWith(box);
     typeInto(box);
     box.select();
     box.addEventListener('keydown', (e) => {
+      if (e.isComposing) return;
       if (e.key === 'Escape') box.value = card.w.title;
-      if (e.key === 'Enter' || e.key === 'Escape') box.blur();
+      if (e.key === 'Enter' || e.key === 'Escape') {
+        e.preventDefault();
+        box.blur();
+        if (byKeys) head.focus();
+      }
     });
     box.addEventListener('blur', () => {
       box.replaceWith(title);
       if (box.value.trim() && box.value !== card.w.title) act('title', { title: box.value });
     }, { once: true });
-  });
+  }
+  title.addEventListener('dblclick', rename);
   head.addEventListener('pointerdown', (e) => e.button === 0 && !e.target.closest('button, input') && grab(card, e));
   // With the keyboard (F6 comes here, see main/reach.js): arrows on its head move it, Escape gives the keyboard back.
   head.tabIndex = 0;
   head.setAttribute('role', 'group');
   head.addEventListener('keydown', (e) => {
+    if (e.target === head && e.key === 'F2' && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) return e.preventDefault(), rename();
     const [x, y] = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key] || [];
     if (x === undefined || e.target !== head) return;
     e.preventDefault();
@@ -100,10 +119,12 @@ function make(w) {
     card.w = next;
     if (title.textContent !== next.title) title.textContent = next.title;
     el.setAttribute('aria-label', next.title);
-    head.setAttribute('aria-label', `${next.title}. The arrow keys move it.`);
+    head.setAttribute('aria-label', `${next.title}. The arrow keys move it. F2 renames it.`);
     dress(el, next.look, !isLight());
     if (pulling !== card) fit(card, next.fit);
     el.classList.toggle('folded', next.folded);
+    if (next.folded && card.open) sheet();
+    paint.hidden = !!next.folded;
     fold.title = next.folded ? 'Unfold it' : 'Fold it up';
     fold.setAttribute('aria-label', fold.title);
     if (next.data.ringing && !el.classList.contains('ringing')) say(`${next.title} is ringing`, true, 'answer');
@@ -405,11 +426,16 @@ document.addEventListener('pointermove', (e) => near(over && e.target.closest?.(
 let offering = 0;
 function offer(text, id) {
   back.firstElementChild.textContent = text;
+  back.inert = false;
   back.classList.add('up');
   say(`${text}. Undo is at the bottom right.`);
-  back.lastElementChild.onclick = () => (send('undo', { id }), back.classList.remove('up'), report());
+  const hide = () => { back.inert = true; back.classList.remove('up'); report(); };
+  back.lastElementChild.onclick = () => { clearTimeout(offering); send('undo', { id }); hide(); };
   clearTimeout(offering);
-  if (lasts(6000) < Infinity) offering = setTimeout(() => (back.classList.remove('up'), report()), lasts(6000));
+  if (lasts(6000) < Infinity) offering = setTimeout(function expire() {
+    if (back.matches(':focus-within, :hover')) offering = setTimeout(expire, 1500);
+    else hide();
+  }, lasts(6000));
   setTimeout(report, 300);
 }
 
@@ -450,7 +476,7 @@ function write(id) {
 on('write', ({ id }) => write(id));
 on('hover', (now) => {
   over = now;
-  if (!now) cards.forEach((c) => c.el.classList.toggle('near', !!c.open));
+  if (!now) near(null);
 });
 on('arrange', ({ side } = {}) => arrange(side));
 on('typed', () => ((byKeys = false), document.activeElement?.blur(), near(null)));

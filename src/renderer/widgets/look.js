@@ -29,7 +29,14 @@ export function lookSheet(w, { themes }, act) {
     [...box.children].forEach((b) => b.setAttribute('role', 'radio'));
     return box;
   };
-  const mark = (box, value) => [...box.children].forEach((b) => (b.setAttribute('aria-checked', String(b.value === value)), (b.tabIndex = b.value === value ? 0 : -1)));
+  // Custom colours and fonts can leave a group without a selection. It still needs a Tab stop.
+  function mark(box, value) {
+    const selected = [...box.children].find((b) => b.value === value);
+    for (const b of box.children) {
+      b.setAttribute('aria-checked', String(b === selected));
+      b.tabIndex = b === (selected || box.firstElementChild) ? 0 : -1;
+    }
+  }
 
   const colours = options('Colour', 'w-swatches', ['', ...SWATCHES.map((n) => themes.colours[n])], (c) => {
     const b = h('button', { class: 'w-swatch', type: 'button', title: c ? SWATCHES.find((n) => themes.colours[n] === c) : 'Bob’s own', 'aria-label': c ? SWATCHES.find((n) => themes.colours[n] === c) : 'Bob’s own', onclick: () => change({ colour: c }) });
@@ -52,10 +59,16 @@ export function lookSheet(w, { themes }, act) {
   const papers = options('Background', 'w-choices', Object.keys(PAPER), (p) => h('button', { class: 'w-choice', type: 'button', onclick: () => change({ paper: p }) }, PAPER[p]));
   const pill = (text, onclick) => h('button', { class: 'w-pill', type: 'button', onclick }, text);
   const daily = w.kind === 'list' && pill('New every day', () => act('daily', { on: daily.getAttribute('aria-pressed') !== 'true' }));
+  const expand = pill('More fonts', () => {
+    more.hidden = !more.hidden;
+    expand.setAttribute('aria-expanded', String(!more.hidden));
+  });
+  expand.setAttribute('aria-expanded', String(!more.hidden));
+  expand.hidden = !more.childElementCount;
 
   let now = w;
   const el = h('div', { class: 'w-look' },
-    h('h3', {}, 'Colour'), colours, hue, h('h3', {}, 'Font'), fonts, more, h('div', { class: 'w-foot' }, pill('More fonts', () => (more.hidden = !more.hidden))),
+    h('h3', {}, 'Colour'), colours, hue, h('h3', {}, 'Font'), fonts, h('div', { class: 'w-foot', hidden: expand.hidden }, expand), more,
     h('h3', {}, 'Size'), sizes, h('h3', {}, 'Background'), papers,
     h('div', { class: 'w-foot' }, daily, w.kind === 'list' && pill('Untick all', () => act('afresh')), w.kind === 'list' && pill('Clear ticked', () => act('sweep')), pill('Use for all widgets', () => act('look', { look: {}, all: true }))));
   el.set = (next) => {

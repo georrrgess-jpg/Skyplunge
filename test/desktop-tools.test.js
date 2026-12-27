@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const {EventEmitter} = require('node:events');
 const {command,preferences,tools,target} = require('../src/main/daily/desktop');
 const guides = require('../src/main/daily/guide');
-const {panelBounds} = require('../src/main/home');
+const {panelBounds,makeHome} = require('../src/main/home');
 
 test('Every displayed voice tip goes to the corresponding guided page',() => {
   for (const [id,[,example]] of Object.entries(tools)) {
@@ -34,6 +34,71 @@ test('Only a matching active page gets follow-ups and there is no voice approval
     for (const id of Object.keys(tools)) assert.equal(command(text,id),undefined,text);
   }
 });
+test('Everyday names, natural meal questions and layout requests stay local without swallowing compound tasks',() => {
+  const sunday = new Date(2026,11,27);
+  for (const name of ['Bob, could you pull up that dinner plan thing you have?', 'Where is your meal planning app?',
+    'Can I see our weekly meal plan?', 'Open the supper planner', 'What are we eating this week?']) {
+    assert.deepEqual(command(name),{page:'dinner',act:'show'},name);
+  }
+  assert.deepEqual(command('Open your dinner plan thing full screen'),{page:'dinner',act:'show',frame:'screen'});
+  assert.deepEqual(command('What are we eating tomorrow?','',sunday),{page:'dinner',act:'plate',day:'Monday'});
+  assert.deepEqual(command('Walk me through tomorrow’s recipe in full-screen mode','',sunday),{page:'dinner',act:'cook',day:'Monday',frame:'screen'});
+  assert.deepEqual(command('Show my grocery list in a side panel'),{page:'dinner',act:'shopping',frame:'side'});
+  assert.deepEqual(command('What groceries do we need?'),{page:'dinner',act:'shopping'});
+  assert.deepEqual(command('What can I cook with what I have?'),{page:'dinner',act:'pantry'});
+  assert.deepEqual(command('What can I cook?','dinner'),{page:'dinner',act:'pantry'});
+  assert.deepEqual(command('Open pantry match fullscreen'),{page:'dinner',act:'pantry',frame:'screen'});
+  assert.deepEqual(command('Go to your news digest'),{page:'paper',act:'show'});
+  assert.deepEqual(command('Open your camera'),{page:'camera',act:'show'});
+  assert.deepEqual(command('Take me to the screen translator'),{page:'translation',act:'show'});
+  assert.deepEqual(command('Open the form helper'),{page:'paperwork',act:'show'});
+  assert.deepEqual(command('Go full screen','home'),{act:'screen'});
+  assert.deepEqual(command('Exit fullscreen mode','home'),{act:'restore'});
+  for (const text of ['Go full screen','Make this full screen','What can I cook?', 'open the camera', 'open my dinner plan in Word',
+    'order my groceries', 'send my shopping list', 'turn on my webcam', 'read the newspaper and send it to me',
+    'open a meal plan from the web','what can I cook with mustard?', 'check off the peas full screen']) {
+    assert.equal(command(text),undefined,text);
+  }
+});
+test('Only a focused Home can resize itself. Full screen retains the underlying panel and saves the original window on close',async () => {
+  let callback, saved, full=false, top=false;
+  const events = [], calls = [], start = {x:300,y:92,width:995,height:749}, area = {x:0,y:0,width:1440,height:900};
+  let bounds = {...start};
+  const win = Object.assign(new EventEmitter(),{
+    webContents:{}, isDestroyed:()=>false,isVisible:()=>true,isFocused:()=>true,isMinimized:()=>false,isMaximized:()=>false,
+    getNormalBounds:()=>full ? area : bounds,getBounds:()=>bounds,setBounds:(b)=>{bounds=b;},
+    isAlwaysOnTop:()=>top,setAlwaysOnTop:(on)=>{top=on;},
+    isFullScreen:()=>full,setFullScreen:(on)=>{calls.push(on); full=on; win.emit(on ? 'enter-full-screen' : 'leave-full-screen');}
+  });
+  const home = makeHome({ipcMain:{handle:(_,fn)=>{callback=fn;}},makeWindow:()=>win,send:(_,channel,event)=>events.push([channel,event]),
+    ROOT:'/',isWin:true,left:{get:()=>null,set:(p)=>{saved=p;}},
+    screen:{getAllDisplays:()=>[{workArea:area}],getPrimaryDisplay:()=>({workArea:area,workAreaSize:area})}});
+  home.open('dinner');
+  home.dock({side:'left',width:'slim',top:true});
+  const move = (data,sender=win.webContents)=>callback({sender},{page:'home',name:'fullScreen',data});
+  await assert.rejects(move(true,{}),/not allowed/);
+  await assert.rejects(move('true'),/not allowed/);
+  win.isFocused=()=>false;
+  await assert.rejects(move(true),/not allowed/);
+  win.isFocused=()=>true;
+  assert.equal(top,true);
+  assert.deepEqual(await move(true),{ok:true,value:true});
+  assert.equal(top,false);
+  assert.equal(home.fullScreen(true),true);
+  assert.equal(home.docked(),true);
+  assert.deepEqual(calls,[true]);
+  assert.equal(events.at(-1)[1].data.fullScreen,true);
+  assert.deepEqual(await move(false),{ok:true,value:false});
+  assert.equal(top,true);
+  assert.equal(bounds.width,490);
+  home.fullScreen(true);
+  win.emit('close');
+  assert.deepEqual(saved,{...start,max:false});
+  home.dock(null);
+  assert.equal(home.isFullScreen(),false);
+  assert.deepEqual(bounds,start);
+  assert.equal(top,false);
+});
 test('Preferences keep ordered public tool IDs only and fit the chosen display',() => {
   assert.deepEqual(preferences({pins:['__proto__','finish','finish',{},'dinner','secret'],side:'bottom',size:'large',top:'yes',voice:false}),
     {...preferences(null),pins:['finish','dinner'],size:'large',voice:false});
@@ -48,12 +113,24 @@ function setup() {
   const spoken = [], opened = [], events = [];
   const win = Object.assign(new EventEmitter(),{focused:true,isVisible:()=>true,isFocused:()=>win.focused});
   const home = {page:(name,handlers) => {page=handlers;},window:()=>win,open:(name)=>opened.push(name),
+    fullScreen:(on)=>win.full=on,isFullScreen:()=>!!win.full,
     dock:(value)=>{docked=!!value;},docked:()=>docked,tell:(name,data)=>events.push([name,data])};
   const speaker = Object.assign(new EventEmitter(),{mode:()=>'windows',say:(s,options)=>spoken.push([s,options]),stop:()=>stops++});
   const talk = {};
   const part = require('../src/main/parts/quick')({talk,speaker,home,settings:{get:()=>options,set:(data)=>{options=data.desktopTools;}},parts:{}});
-  return {part,page,win,opened,spoken,speaker,stops:()=>stops,talk,events,voice:(s)=>talk.desktopCommand(s,'spoken')?.run()};
+  return {part,page,win,home,opened,spoken,speaker,stops:()=>stops,talk,events,voice:(s)=>talk.desktopCommand(s,'spoken')?.run()};
 }
+test('A request during initial loading retains its page action through the earlier Welcome visit exactly once',()=>{
+  const {home,win,page,voice} = setup();
+  home.starting = (name) => name === 'dinner';
+  voice('Open Pantry match full screen');
+  assert.equal(page.arrive('welcome'),null);
+  assert.ok(!win.full);
+  home.starting = () => false;
+  assert.equal(page.arrive('dinner').request.act,'pantry');
+  assert.equal(win.full,true);
+  assert.equal(page.arrive('dinner').request,null);
+});
 test('Cold navigation delivers exactly one action, respects full-window choice and never repeats a stale request',() => {
   const {part,page,opened,events,voice} = setup();
   voice('Read me the newspaper');
@@ -77,6 +154,27 @@ test('Cold navigation delivers exactly one action, respects full-window choice a
   voice('Read the newspaper');
   page.arrive('settings');
   assert.equal(page.arrive('paper').request,null);
+});
+test('A voice layout belongs to its destination and is discarded on cancellation or focus loss',() => {
+  const {page,win,voice,talk} = setup();
+  page.arrive('finish');
+  voice('Open my meal plan full screen');
+  assert.ok(!win.full);
+  page.cancel('dinner');
+  assert.equal(page.arrive('dinner').request,null);
+  assert.ok(!win.full);
+  voice('Open my meal plan full screen');
+  assert.equal(win.full,true);
+  const exit = talk.desktopCommand('Leave full screen','spoken');
+  win.focused=false;
+  exit.run();
+  assert.equal(win.full,true);
+  assert.equal(voice('go full screen'),undefined);
+  win.focused=true;
+  talk.desktopCommand('exit full screen',null).run();
+  assert.equal(win.full,true);
+  voice('Exit full screen');
+  assert.equal(win.full,false);
 });
 test('Guides read only fixed copy, release speech ownership and require the visible Home window',() => {
   const {talk,page,win,voice,opened,spoken,stops,speaker} = setup();
@@ -114,6 +212,10 @@ test('Real Session routes final speech and typed Home input locally, preserving 
   await talk.onFinal('Open my grocery list',{original:'What should I do?'});
   await talk.submit('Open game sidekick',{by:'script',direct:'typed'});
   assert.deepEqual(opened,['paper','finish','quick']);
+  await talk.onFinal('Could you open your dinner plan thing full screen?');
+  await pages.get('start').run({direct:'typed',text:'What can I cook with what I have?'});
+  await talk.submit('Go to your news digest',{direct:'typed'});
+  assert.deepEqual(opened.slice(3),['dinner','dinner','paper']);
   assert.equal(requests.length,count);
   assert.equal(ctx.parts.play.view().active,false);
 });

@@ -2,6 +2,7 @@
 // Working with what a window says is in it: things by number, and filling in forms by the names of their boxes.
 const { byNumber, hitIt, locate, workIn } = require('../aim');
 const replay = require('../replay');
+const { verify: verifyField } = require('../active-field');
 const { FIELDS, plain, short } = require('../outline');
 const { labelOf } = require('../which');
 const { tame } = require('../outside');
@@ -126,7 +127,8 @@ async function setBox(bob, cmd, batch, at) {
   const { uia, input } = bob, { signal } = batch, { text } = cmd;
   const clicked = bob.landing;
   await bob.landed();
-  let box = await field(bob, cmd, signal, false);
+  const active = batch.activeField;
+  let box = active?.box || await field(bob, cmd, signal, false);
   const name = short(box.name || cmd.names[0], 50);
   if (box.password) throw new Error('that is a password field; ask the user to type it themselves');
   if (box.type === SLIDER) throw new Error(`"${name}" is a slider; click it and use the arrow keys`);
@@ -136,7 +138,7 @@ async function setBox(bob, cmd, batch, at) {
   if (always && !bob.granted) {
     await bob.permit(question(box, name, text), signal);
     // They may have changed something themselves meanwhile. Where text goes, a look at the box's place shows that.
-    box = await field(bob, cmd, signal, !cmd.id || box.type === CHECK || box.type === RADIO);
+    if (!active) box = await field(bob, cmd, signal, !cmd.id || box.type === CHECK || box.type === RADIO);
   }
   const agreed = () => always && (bob.granted = true);
   const hit = (find) => (agreed(), hitIt(bob, find, 'click', batch));
@@ -166,15 +168,15 @@ async function setBox(bob, cmd, batch, at) {
 
   async function fill() {
     const took = (now) => now.value == null || reads(now.value, text);
-    if (await quietly()) return;
+    if (!active && await quietly()) return;
     // Choosing once more what is chosen already would take it away in some programs.
     if (text && box.type === LIST && reads(box.value, text) && reads((await field(bob, cmd, signal, true)).value, text)) return void batch.notes.push(`"${name}" was "${short(text, 60)}" already.`);
     const doubt = () => void batch.notes.push(`"${name}" may not have taken "${short(text, 60)}". Check it.`);
-    let now = await uia.focused({ value: true });
+    let now = active ? await verifyField(bob, active, signal, true) : await uia.focused({ value: true });
     // A click or key sent a moment ago may still be on its way to the program, and would take the cursor elsewhere.
     // What is typed after a click on the box itself can't be overtaken by that.
     const calm = clicked ? covers(box, clicked) : Date.now() - (input.injectedAt || 0) > CALM_MS;
-    if (!calm || !within(now, box) || box.type === LIST) {
+    if (!active && (!calm || !within(now, box) || box.type === LIST)) {
       box = { ...(await hit((again) => (again ? field(bob, cmd, signal, true) : box))), idle: now };
       if (box.type === LIST && (await choose(bob, box, text, batch, hit, 250)) && (await turnedOut(bob, cmd, signal, took))) return;
       now = await cursorIn(bob, box, signal);
@@ -182,13 +184,15 @@ async function setBox(bob, cmd, batch, at) {
       if (!now) throw new Error(`the cursor did not go into "${name}"; click it by its position and use type`);
     }
     bob.landing = null; // the cursor has been seen there
-    if ((now.value || '').length > LONG) throw new Error(`"${name}" already holds a long text; use write to add to it`);
+    if (now.long || (now.value || '').length > LONG) throw new Error(`"${name}" already holds a long text; use write to add to it`);
     agreed();
     await bob.guard({ op: 'type', text }, at, signal); // this also stops at password boxes
 
     // Nothing is pressed or typed unless the cursor is there at that very moment.
     const still = async () => {
-      if (!(now = await cursorIn(bob, box, signal, 120))) throw new Error(`the cursor left "${name}" before the text was in; look before going on`);
+      now = active ? await verifyField(bob, active, signal, true) : await cursorIn(bob, box, signal, 120);
+      if (!now) throw new Error(`the cursor left "${name}" before the text was in; look before going on`);
+      if (now.long || (now.value || '').length > LONG) throw new Error(`"${name}" already holds a long text; use write to add to it`);
     };
     for (let i = 0; i < 2; i++) {
       await still();

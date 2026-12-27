@@ -4,6 +4,10 @@ html, body { height: 100%; overflow: hidden; background: transparent; }
 :root { --label: #ffdf3d; --label-ink: #0b0b0b; }
 
 #labels { position: fixed; inset: 0; font-size: var(--size, 14px); }
+#labels i {
+  position: absolute; border-radius: 5px; outline: 2px solid var(--label);
+  box-shadow: inset 0 0 0 1px #14151b, 0 0 0 3px #14151b;
+}
 #labels b {
   position: absolute; left: 0; top: 0; display: grid; place-items: center; border-radius: 0.36em; background: var(--label); color: var(--label-ink);
   box-shadow: inset 0 0 0 1px #fff, 0 0 0 1px rgba(0, 0, 0, 0.82), 0 2px 5px rgba(0, 0, 0, 0.35); font-weight: var(--w-3); line-height: 1; font-variant-numeric: tabular-nums;

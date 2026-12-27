@@ -4,6 +4,20 @@ const dollars = (n) => '$' + n.toFixed(2);
 const greens = ['spinach','basil','broccoli','avocado','cucumber','lime','peas','zucchini'];
 const labelReminder = 'Read the label on every product. Check ingredients and cross-contact before cooking.';
 const singular = (s) => s.toLowerCase().trim().replace(/oes$/,'o').replace(/s$/,'');
+// A checked shopping entry covers the whole plan. A fridge entry is the
+// household's own estimate. Neither is a live measurement of what's left.
+export function pantryMatches({plates,list,pending}) {
+  if (pending) return [];
+  const bought = new Set(list.filter((item) => item.done).map((item) => item.name));
+  return plates.map((meal) => {
+    const fridge = [], checked = [], missing = [];
+    for (const item of meal.items) {
+      const where = item.have ? fridge : bought.has(item.name) ? checked : missing;
+      where.push(item);
+    }
+    return {meal,fridge,checked,missing};
+  }).sort((a,b) => a.missing.length-b.missing.length || a.meal.minutes-b.meal.minutes);
+}
 function plate(recipe) {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 260;
@@ -43,6 +57,7 @@ function plate(recipe) {
 export async function mount(el, opts) {
   const { ask,h,main,action,row,say,field,input,select,tick,confirm,leave,on,run } = await panel(el,opts,'dinner');
   let state, chosen, editing = false, step = -1;
+  let comparing = false, quickOnly = false;
   const selected = () => state.plates.find((p) => p.day === chosen);
   const guided = (key,node) => { node.dataset.guide = key; return node; };
   function focus(node,block='nearest') {
@@ -91,6 +106,34 @@ export async function mount(el, opts) {
     await read(p,step,true);
   }
   const shoppingItems = new Map();
+  function pantry() {
+    const section = main.querySelector('.dinner-pantry');
+    if (!section || !comparing || state.pending) return;
+    const matches = pantryMatches(state).filter(({meal}) => !quickOnly || meal.minutes <= 15);
+    const rows = matches.map(({meal,fridge,checked,missing}) => {
+      const counts = [fridge.length+' on hand',checked.length+' checked off'].join(' · ');
+      const see = action('View recipe',() => {
+        chosen = meal.day;
+        comparing = false;
+        show(state);
+        focus(main.querySelector('.dinner-recipe'),'start');
+      });
+      see.setAttribute('aria-label','View recipe for '+meal.name+' on '+meal.day);
+      return h('div',{class:'pantry-match'},
+        h('div',{},h('small',{},meal.day+' · '+meal.minutes+' min'),h('h3',{},meal.name),
+          h('p',{},counts),missing.length ? h('p',{},h('b',{},'Still on the list · '),missing.map((i) => i.quantity+' '+i.name).join(', ')) :
+            h('strong',{},'All ingredients marked')),
+        see);
+    });
+    section.querySelector('.pantry-results').replaceChildren(...(rows.length ? rows : [
+      h('p',{},'No planned meals take 15 minutes or less. Clear the time filter to see the full week.')]));
+  }
+  function compare() {
+    if (state.pending) return say('Review your proposed dinners first.');
+    comparing = true;
+    show(state);
+    focus(main.querySelector('.dinner-pantry h2'),'start');
+  }
   function focusAisle(aisle) {
     const heading = main.querySelector('.dinner-shopping h2');
     if (!aisle) return focus(heading,'start');
@@ -116,6 +159,7 @@ export async function mount(el, opts) {
     const [item] = matches;
     if (item.done !== done) state = await ask('check',{name:item.name,amount:item.amount,done});
     countItems();
+    pantry();
     say((done ? 'Checked off ' : 'Unchecked ')+item.name+'.');
     focus(shoppingItems.get(item.name),spoken ? 'center' : 'nearest');
   }
@@ -125,11 +169,13 @@ export async function mount(el, opts) {
     step = -1;
     shoppingItems.clear();
     const { card: c, plates, list, total, pending, alerts, excluded } = s;
+    if (!plates.length || pending) comparing = quickOnly = false;
     const selected = plates.find((p) => p.day === chosen) || plates[0];
     chosen = selected?.day;
     const header = h('header', { class:'daily-head' }, h('div',{},h('small',{},'AT HOME'),h('h1',{},'Dinner planner'),
       h('p',{}, plates.length ? plates.length + (plates.length === 1 ? ' dinner · ' : ' dinners · ') + c.servings + ' servings each · ' + dollars(total) + ' estimated' : 'Start with what you have. Pick the nights you want to cook.')),
-      plates.length && (!pending || editing) ? row(!editing && action('Shopping list',() => focusAisle()),
+      plates.length && (!pending || editing) ? row(!editing && !comparing && action('What can I cook?',compare,'flow'),
+        !editing && action('Shopping list',() => focusAisle()),
         action(editing ? 'Close card' : 'Edit home card', () => { editing = !editing; show(state); focus(main.querySelector('h2')); })) : null);
     main.replaceChildren(header);
     if (message) say(message);
@@ -164,6 +210,19 @@ export async function mount(el, opts) {
       row(action('Use these plates',async () => show(await ask('accept')),'flow'),action('Change the card',() => { editing = true; show(state); }),
         action('Discard',async () => { editing = false; show(await ask('discard')); }))));
     if (plates.length) {
+      if (comparing && !pending) {
+        const done = action('Back to week',() => {
+          comparing = false;
+          show(state);
+          focus(main.querySelector('.dish[aria-pressed=true]'));
+        });
+        main.append(h('section',{class:'daily-box dinner-pantry','aria-label':'Pantry match'},
+          h('div',{class:'daily-head'},h('h2',{},'Pantry match'),done),
+          h('p',{},'Your planned dinners, sorted by fewest unchecked items and then by cooking time. I count foods you marked on hand or checked off. Check your actual supply and product labels.'),
+          tick('15 minutes or less',quickOnly,(e) => { quickOnly = e.target.checked; pantry(); }),
+          h('div',{class:'pantry-results','aria-live':'polite'})));
+        pantry();
+      }
       const moveDay = (e) => {
         if (e.altKey || e.metaKey || e.ctrlKey || e.shiftKey) return;
         const days = [...e.currentTarget.children], i = days.indexOf(e.target);
@@ -261,8 +320,14 @@ export async function mount(el, opts) {
         return;
       }
     }
-    if (!['show','plate','shopping','grocery','ingredients','cook'].includes(act)) return;
+    if (!['show','plate','shopping','grocery','ingredients','cook','pantry','plan'].includes(act)) return;
     if (step >= 0) await ask('stop');
+    if (act === 'pantry') return compare();
+    if (act === 'plan') {
+      comparing = false;
+      show(state);
+      return focus(main.querySelector('.dish[aria-pressed=true]'),'start');
+    }
     if (step >= 0 || chosen !== p.day) { chosen = p.day; show(state); }
     if (act === 'cook') return cooking(p,0);
     if (act === 'shopping') return focusAisle(aisle);

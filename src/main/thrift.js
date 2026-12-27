@@ -138,6 +138,9 @@ class Thrift {
 
   /** Puts the instructions in the cache while the user is still speaking: at the lower price, and the reply starts sooner. */
   prewarm(socket, { instructions, tools }) {
+    // Saver also applies during the daily slowdown. A local command should
+    // not pay to cache instructions for a model it might never use.
+    if (this.settings.pace().model === LUNA) return null;
     const choice = this.pick({ asked: 'go', stuck: 0 }), { model, effort } = choice;
     const tier = this.steady ? choice.tier : 'default';
     if (!socket.prewarm || this.warming || this.idleWarmth || this.warm(model) || this.refused.has('prewarm') || this.refused.has('marks')) return null;

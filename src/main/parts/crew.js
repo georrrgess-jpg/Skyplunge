@@ -400,6 +400,8 @@ module.exports = (ctx) => {
   talk.on('caption', (c) => jobs.current && c.kind === 'done' && c.text && !c.aside && (line = c.text));
   jobs.whenOver.push((job, state) => {
     forgetFrame(job.id);
+    // A rejected drawing can settle before Jobs releases its rendering slot.
+    if (job === jobs.rendering) under = under.filter((entry) => entry.id !== job.id);
     const usd = job.spent?.usd ?? 0;
     const said = short(job.line || job.problem || (job.kind === 'hands' || !job.kind ? line : '') || '', 300), web = job.card?.id ? ctx.parts.web.results().find((r) => r.id === job.card.id) : null;
     const { shot, can, spot, written, carry, ...face } = card(job), wish = wishes.get(job.group);
@@ -425,9 +427,12 @@ module.exports = (ctx) => {
   const save = () => (writing = writing.then(() => write(file, JSON.stringify({ past: past.filter(recent), under }))).catch((e) => console.error('Workshop:', e.message)));
   // What is under way is noted too, so that nothing is lost without a word when Bob is closed or the PC goes off.
   let under = [], closing = false;
+  // A queued drawing leaves the queue before the file is ready. It never
+  // becomes the foreground agent or one of the background workers.
+  const pending = () => [...(jobs.rendering && !jobs.rendering.ended ? [jobs.rendering] : []), ...jobs.asides, ...jobs.queue];
   agent.on('jobs', () => {
     if (closing) return;
-    const now = [...jobs.asides, ...jobs.queue].filter((j) => j.kind && !j.ended && !j.noReplay).map((j) => ({ id: j.id, title: j.title, ask: j.text, kind: j.kind, at: j.at || Date.now() }));
+    const now = pending().filter((j) => j.kind && !j.ended && !j.noReplay).map((j) => ({ id: j.id, title: j.title, ask: j.text, kind: j.kind, at: j.at || Date.now() }));
     if (now.map((j) => j.id).join() !== under.map((j) => j.id).join()) (under = now), save();
   });
   ctx.onQuit?.(() => (closing = true));
@@ -455,23 +460,24 @@ module.exports = (ctx) => {
 
   function card(j) {
     const run = live.get(j.id), web = ctx.parts.web?.live?.get(j.id), now = j === jobs.current;
+    const drawing = j === jobs.rendering && !j.ended, editable = !now && !drawing;
     const waiting = run?.waiting?.what || web?.waiting?.what || '';
     const before = j.state === 'waiting' ? jobs.blockedBy(j) : null, question = asking.open.find((q) => q.job === j && !q.answered && q.told);
     const state = j.paused ? 'paused' : waiting ? 'yours' : j.asks ? 'asking' : now ? 'working' : j.state === 'background' ? 'working' : (j.after || []).some((x) => !x.ended) || before ? 'after' : j.polite ? 'polite' : 'waiting';
     const recent = now ? mood : '';
     return {
-      id: j.id, title: j.title, ask: j.text, kind: now ? 'hands' : j.kind || 'hands', state: now && agent.approval ? 'asking' : recent === 'yielding' ? 'polite' : state,
-      step: waiting || j.asks || (before && `Waits for “${short(before.title, 40)}”, which is at the same place`) || (now ? jobs.detail || j.steps?.at(-1)?.text : j.detail) || '', steps: (j.steps || []).slice(-12).map((s) => s.text), after: [...(j.after || []), ...(before ? [before] : [])].map((x) => x.id), again: !!j.retried, question: question?.id || 0, group: j.group || 0,
+      id: j.id, title: j.title, ask: j.text, kind: now ? 'hands' : j.kind || 'hands', state: drawing ? 'working' : now && agent.approval ? 'asking' : recent === 'yielding' ? 'polite' : state,
+      step: drawing ? 'Drawing' : waiting || j.asks || (before && `Waits for “${short(before.title, 40)}”, which is at the same place`) || (now ? jobs.detail || j.steps?.at(-1)?.text : j.detail) || '', steps: (j.steps || []).slice(-12).map((s) => s.text), after: [...(j.after || []), ...(before ? [before] : [])].map((x) => x.id), again: !!j.retried, question: question?.id || 0, group: j.group || 0,
       usd: j.spent?.usd || 0, at: j.at || 0, spot: j.spot || null, place: run?.win?.title || (web?.helper?.page && 'My own browser') || '', program: run?.program || '',
       written: j.written ? j.written.slice(-900) : '', needs: j.needs || '',
-      can: { pause: !now, tell: !now, first: !now && j.state === 'waiting', now: !now && !!j.polite, move: now && canMove(), on: !!waiting, show: !!(run?.win || web) },
+      can: { pause: editable, tell: editable, first: editable && j.state === 'waiting', now: editable && !!j.polite, move: now && canMove(), on: !!waiting, show: !!(run?.win || web) },
     };
   }
 
   function view() {
     // Only one question can be up; it may be about any of them.
     const ask = agent.approval ? { id: agent.approval.id, question: agent.approval.question } : null;
-    const all = [...(jobs.current && !jobs.current.moved ? [jobs.current] : []), ...jobs.asides, ...jobs.queue];
+    const all = [...(jobs.current && !jobs.current.moved ? [jobs.current] : []), ...pending()];
     return { jobs: all.map(card), past: past.map((p) => ({ ...p, undo: undoable(p) })), ask, lanes: jobs.lanes, going: jobs.going, able: able(), goOn: settings.get('goOn') !== false, active: !!talk.active, saved: past.reduce((n, p) => n + (p.kind === 'hands' ? 0 : p.ms), 0) };
   }
 
@@ -553,6 +559,7 @@ module.exports = (ctx) => {
   const known = (id) => {
     const job = jobs.find(String(id));
     if (!job) throw new Error('That job is over by now.');
+    if (job === jobs.rendering) throw new Error('I’m already drawing. You can stop the drawing and ask for a change.');
     return job;
   };
   async function awake() {

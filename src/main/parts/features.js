@@ -1,11 +1,27 @@
 'use strict';
 // Opens what Bob has under whatever name they give it, see ../features.js, and lets the model do so as well.
-const { FEATURES, understand } = require('../features');
+const { FEATURES, understand, helpFor } = require('../features');
+const { voice } = require('../daily/common');
 const pack = require('../packs/features');
 
 module.exports = (ctx) => {
   const { talk, home, agent } = ctx;
   const heard = new Set(); // against going round in circles
+
+  // The private route runs before general questions and keeps the exchange
+  // out of model history. Home also calls run() directly, ignoring its return.
+  voice(talk, 'featureHelp', {
+    order: 7.2, brief: true, own: true,
+    match(text, { wasAsked, practice } = {}) {
+      if (wasAsked || practice) return null;
+      const answer = helpFor(text);
+      if (!answer) return null;
+      return { care: 'soon', run: () => {
+        talk.emit('caption', { kind: 'done', text: answer, voice: '' });
+        return true;
+      } };
+    },
+  });
 
   function open(f) {
     if (!f.page) return { answer: f.says };

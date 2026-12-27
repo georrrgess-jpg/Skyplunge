@@ -229,34 +229,61 @@ export function undone(row, text, back, { ms = 8000 } = {}) {
   return line;
 }
 
-/** A list of things to do, at the button that opens it. @param items [{ text, icon, key, run, danger, off } or null for a line] */
+/** A list of things to do, at the button that opens it. @param items [{ text, icon, key, run, danger, off, current } or null for a line] */
 export function menu(at, items) {
-  const box = h('div', { class: 'menu', role: 'menu', popover: 'auto' }, ...items.map((x) => (x ? h('button', { role: 'menuitem', class: x.danger ? 'danger' : '', disabled: !!x.off, onclick: () => (away(), x.run()) }, x.icon || h('span', {}), h('span', {}, x.text), x.key && keys(x.key)) : h('hr', {}))));
-  const all = () => [...box.querySelectorAll('button:not(:disabled)')], away = () => (box.hidePopover?.(), box.remove(), at.setAttribute('aria-expanded', 'false'), at.focus());
+  const label = at.getAttribute('aria-label') || at.textContent.trim() || at.title;
+  const box = h('div', { class: 'menu', role: 'menu', 'aria-label': label, popover: 'auto' }, ...items.map((x) => (x ? h('button', {
+    role: 'menuitem', class: x.danger ? 'danger' : '', disabled: !!x.off, 'aria-current': x.current && 'page',
+    onclick: () => (away(), x.run()),
+  }, x.icon || h('span', {}), h('span', {}, x.text), x.key && keys(x.key)) : h('hr', {}))));
+  const list = [...box.querySelectorAll('button:not(:disabled)')];
+  function away() {
+    box.hidePopover?.();
+    box.remove();
+    at.setAttribute('aria-expanded', 'false');
+    at.focus({ preventScroll: true });
+  }
   document.body.append(box);
   box.showPopover?.();
-  const r = at.getBoundingClientRect(), s = box.getBoundingClientRect(), below = r.bottom + 6 + s.height < innerHeight - 8;
-  Object.assign(box.style, { left: `${Math.max(8, Math.min(innerWidth - s.width - 8, r.right - s.width))}px`, top: `${below ? r.bottom + 6 : Math.max(8, r.top - s.height - 6)}px`, transformOrigin: below ? '100% 0' : '100% 100%' });
+  // Long deck names and large text can take more room than either side of the button.
+  const r = at.getBoundingClientRect(), above = r.top - 14, under = innerHeight - r.bottom - 14;
+  const below = box.offsetHeight <= under || under >= above;
+  box.style.maxHeight = `${Math.min(innerHeight - 16, Math.max(80, below ? under : above))}px`;
+  const s = box.getBoundingClientRect();
+  const x = Math.max(8, Math.min(innerWidth - s.width - 8, r.right - s.width));
+  const y = Math.max(8, Math.min(innerHeight - s.height - 8, below ? r.bottom + 6 : r.top - s.height - 6));
+  Object.assign(box.style, { left: `${x}px`, top: `${y}px`, transformOrigin: below ? '100% 0' : '100% 100%' });
   arrive(box, { y: below ? -4 : 4, scale: 0.98, time: 140 });
   at.setAttribute('aria-haspopup', 'menu');
   at.setAttribute('aria-expanded', 'true');
-  box.addEventListener('toggle', (e) => e.newState === 'closed' && box.isConnected && away());
+  // Native light dismissal should leave focus on the newly clicked control.
+  box.addEventListener('beforetoggle', (e) => {
+    if (e.newState === 'closed') at.setAttribute('aria-expanded', 'false');
+  });
+  box.addEventListener('toggle', (e) => { if (e.newState === 'closed') box.remove(); });
   box.addEventListener('keydown', (e) => {
-    const list = all(), i = list.indexOf(document.activeElement), to = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: -1 }[e.key];
-    if (e.key === 'Tab') return e.preventDefault(), away();
-    if (to === undefined) return;
+    const i = list.indexOf(document.activeElement), to = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: -1 }[e.key];
+    if (e.key === 'Escape') return e.preventDefault(), e.stopPropagation(), away();
+    if (e.key === 'Tab') return away(); // continue from the opener in the usual tab order
+    if (to === undefined || !list.length) return;
     e.preventDefault();
     list.at(to % list.length).focus();
   });
-  all()[0]?.focus();
+  list[0]?.focus();
   return away;
 }
 
 /** Something over all else, with a question or more to see. Escape and a click beside it close it, and the keyboard goes back.
- *  @param body elements  @param acts (close) => acts({ … })  @param first the element that has the keyboard; the harmless one */
+ *  @param body elements  @param acts (close) => acts({ … })  @param first the safe initial control or 'heading' for long reading material */
 export function dialog({ title, text, body = [], acts: foot, first, wide = false, immediate = false, onclose }) {
   const back = document.activeElement, id = `d${Math.random().toString(36).slice(2, 8)}`;
-  const box = h('dialog', { class: `dialog${wide ? ' wide' : ''}`, 'aria-labelledby': id }, h('h2', { id }, title), text && h('p', {}, text), ...[body].flat());
+  const heading = h('h2', { id }, title);
+  if (first === 'heading') {
+    heading.tabIndex = -1;
+    heading.autofocus = true;
+    first = heading;
+  }
+  const box = h('dialog', { class: `dialog${wide ? ' wide' : ''}`, 'aria-labelledby': id }, heading, text && h('p', {}, text), ...[body].flat());
   let going = false;
   const close = (value) => {
     if (going) return;
@@ -268,7 +295,14 @@ export function dialog({ title, text, body = [], acts: foot, first, wide = false
   const row = foot?.(close);
   if (row) box.append(row);
   box.addEventListener('cancel', (e) => (e.preventDefault(), close()));
-  box.addEventListener('click', (e) => e.target === box && close()); // the ground beside it belongs to the dialog
+  // Padding, scrollbars and the backdrop all report the dialog as their target.
+  const outside = (e) => {
+    const r = box.getBoundingClientRect();
+    return e.target === box && (e.clientX < r.left || e.clientX >= r.right || e.clientY < r.top || e.clientY >= r.bottom);
+  };
+  let backdrop = false;
+  box.addEventListener('pointerdown', (e) => { backdrop = outside(e); });
+  box.addEventListener('click', (e) => { if (backdrop && outside(e)) close(); });
   document.body.append(box);
   box.showModal();
   arrive(box, { y: 10, scale: 0.98, time: 220 });

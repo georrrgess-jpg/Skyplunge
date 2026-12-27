@@ -138,9 +138,10 @@ module.exports = (ctx) => {
   agent.on('filled', (step) => journal.step(current(), { op: 'field', ...step }));
   let asking = false; // about files, which can be taken back
   const askApproval = agent.askApproval.bind(agent);
-  agent.askApproval = async (question) => {
+  agent.askApproval = async (question, options) => {
     const files = asking || /^(?:explorer|pcmanfm)$/.test(watch.front()?.exe || '') || /^(?:save|change|delete|switch (?:on|off)|tick off|only remind you of) (?:the |your |a )?task\b/i.test(question);
-    const answer = await askApproval(question);
+    // Keep private confirmations (including Run's Open field) off live speech.
+    const answer = await askApproval(question, options);
     if (answer.yes && job && !files && labelRisk(question)) watch.out(short(question.replace(/\?$/, ''), 90));
     return answer;
   };

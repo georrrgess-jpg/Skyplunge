@@ -234,7 +234,8 @@ const P = new Phrases({
   put: '(snap|dock|put|move|push|shove|throw|stick|send|place|slide|drag|shift|pop|chuck|stuff|bring|get|have)',
   side: '[(over|back)] [(to|on|onto|at|against|in|into)] [the] {side} [(half|side|hand side|edge)] [of [(the|my)] (screen|display|monitor)]',
   screen: '[(over|across)] (to|on|onto|over to) [(the|my)] (other|second|next|external|2nd) (screen|monitor|display)',
-  vol: '[(the|my)] [(system|computer|speaker|pc|sound|music)] (volume|sound|audio|sound level|volume level)',
+  vol: '[(the|my)] [(system|computer|laptop|speaker|pc|sound|music)] (volume|sound|audio|sound level|volume level)',
+  webpage: '(the|this) (page|website|site|web page|webpage)',
   bright: '[(the|my)] [(screen|display|monitor)] brightness',
   text: '(this|that|it|the text|the selection|the selected text|this text|that text|the highlighted text|selected text|these|the title i selected)',
   browser: '(browser|chrome|google chrome|edge|microsoft edge|firefox|brave|opera|vivaldi)',
@@ -260,8 +261,8 @@ P.add([
   '(reopen|restore|recover|bring back|get back|open|undo closing|open again) [(the|that|my)] [(last|previous|most recent)] [(closed|last closed|recently closed|just closed|previous|last)] tab [(that|which)] [i [just] closed] [by (accident|mistake)] [again]',
   '(bring|get|open) (the|that|my) [last] [closed] tab (back|again) [up]', 'undo (close|closing) [(the|that|this)] tab', 'i [(just|accidentally|didn\'t mean to)] (closed|close) (that|the|a|this|my) [wrong] tab [by (accident|mistake)] [and] [please] [can you] (bring|get|open|reopen|restore|undo) (it|that) [(back|again)]',
 ], (_, c, t) => (/^open (?:the |that |my )?(?:last |previous )?tab$/i.test(t) ? null : key('ctrl+shift+t', 'Reopened the tab', { tab: true })));
-P.add(['[<goto>] [the] next tab [over]', '[(go|move|jump|switch|skip)] [(one|a|1)] tab [over] [to the] right', '[go to] the tab on the right'], () => key('ctrl+tab', 'Next tab', { tab: true, files: true }));
-P.add(['[<goto>] [the] (previous|last|prior) tab', '[(go|move|jump|switch|skip)] [(one|a|1)] tab [over] [to the] left', '[(go|move|jump)] back (one|a) tab', '[go to] the tab on the left'], () => key('ctrl+shift+tab', 'Previous tab', { tab: true, files: true }));
+P.add(['[<goto>] [the] next tab [over]', '[(go|move|jump|switch|skip)] [(one|a|1)] tab [over] [to the] right', '[(go|switch|jump) to] the tab (on|to) (the|my) right'], () => key('ctrl+tab', 'Next tab', { tab: true, files: true }));
+P.add(['[<goto>] [the] (previous|last|prior) tab', '[(go|move|jump|switch|skip)] [(one|a|1)] tab [over] [to the] left', '[(go|move|jump)] back (one|a) tab', '[(go|switch|jump) to] the tab (on|to) (the|my) left'], () => key('ctrl+shift+tab', 'Previous tab', { tab: true, files: true }));
 P.add(['<goto> [the] {ord} tab [from the left]', '(show me|open|bring up) the {ord} tab', '[<goto>] tab [number] {n}', '{ord} tab'], ({ ord, n }) => {
   const at = ord ? ORDINALS.indexOf(ord.toLowerCase()) + 1 || parseInt(ord, 10) : number(n);
   return at >= 1 && at <= 8 ? key(`ctrl+${at}`, `Went to tab ${at}`, { tab: true }) : null;
@@ -294,14 +295,14 @@ P.add(['[go] back {times}', '[go] back {n} (pages|steps|times)'], ({ times, n })
   return k && k < 10 ? key('alt+left', `Went back ${k} pages`, { ...BACK, repeat: k }) : null;
 });
 P.add('[(go|take me|head|navigate|jump)] forward [(a|one)] [(page|step)]', () => key('alt+right', 'Went forward', BACK));
-P.add(['zoom in [{small}]', 'make (this|the|everything on this|everything on the) (page|website|site|web page) [{small}] (bigger|larger)'], ({ small }) => key('ctrl+=', 'Zoomed in', { page: true, solo: true, ...(size(small) === 'large' && { repeat: 3 }) }));
-P.add(['zoom out [{small}]', 'make (this|the|everything on this|everything on the) (page|website|site|web page) [{small}] smaller'], ({ small }) => key('ctrl+-', 'Zoomed out', { page: true, solo: true, ...(size(small) === 'large' && { repeat: 3 }) }));
+P.add(['zoom in [on <webpage>] [{small}]', 'zoom in {small} on <webpage>', 'zoom <webpage> in [{small}]', 'make (this|the|everything on this|everything on the) (page|website|site|web page) [{small}] (bigger|larger)'], ({ small }) => key('ctrl+=', 'Zoomed in', { page: true, solo: true, ...(size(small) === 'large' && { repeat: 3 }) }));
+P.add(['zoom out [on <webpage>] [{small}]', 'zoom out {small} on <webpage>', 'zoom <webpage> out [{small}]', 'make (this|the|everything on this|everything on the) (page|website|site|web page) [{small}] smaller'], ({ small }) => key('ctrl+-', 'Zoomed out', { page: true, solo: true, ...(size(small) === 'large' && { repeat: 3 }) }));
 P.add(['zoom in {times}', 'zoom out {times}'], ({ times }, c, t) => (count(times) ? key(/^zoom in/i.test(t) ? 'ctrl+=' : 'ctrl+-', /^zoom in/i.test(t) ? 'Zoomed in' : 'Zoomed out', { page: true, repeat: count(times) }) : null));
 P.add(['zoom [(it|the page|this page)] [(in|out)] to {n}', '(set|change|put|make) [the] [(page|browser)] zoom [level] [(to|at)] {n}', 'zoom [(level|at)] {n}'], ({ n }, c) => {
   const to = number(n);
   return to >= 25 && to <= 500 && (!c.front || /^(?:web|g\w+|excelweb|outlookweb|notion)$/.test(program(c))) ? { kind: 'zoom', level: to, page: true, note: `Zoomed to ${to}%` } : null;
 });
-P.add(['(reset|undo) the zoom', 'reset zoom', 'zoom [back] to (normal|default|actual size)', '(normal|default) zoom', '(set|put) the zoom [back] to (normal|default)'], () => key('ctrl+0', 'Back to the normal size', { page: true }));
+P.add(['(reset|undo) the zoom', 'reset zoom', 'reset [the] (page|browser) zoom [level]', 'zoom [back] to (normal|default|actual size)', '(normal|default) zoom', '(set|put) the zoom [back] to (normal|default)'], () => key('ctrl+0', 'Back to the normal size', { page: true }));
 P.add(['find (on|in) [(this|the)] page', '(open|show|bring up) [the] find (box|bar)', 'search (on|in) (this|the) page'], () => key('ctrl+f', 'Opened the search box'));
 P.add(['(open|show) [me] [the] (developer|dev) (tools|console)', '(developer|dev) tools'], () => key('f12', 'Opened the developer tools', { tab: true }));
 P.add('(go to|click [(on|in)]|focus [on]|select|jump to) the (address|url|search and address) bar', () => key('ctrl+l', 'Went to the address bar', { tab: true, solo: true }));
@@ -451,8 +452,8 @@ const at = (fn) => ({ level: said }, c, t) => {
 P.add([`${SET} <vol> [(up|down|back|back up|back down)] [(to|at|on)] {level}`, '<vol> [(up|down)] [(to|at|on)] {level}', `${SET} (it|that|the music) (up|down) to {level}`, 'make it {level} volume', '{level} volume', `${SET} [(up|down)] <vol> to {level}`, '(can|could|may) i (have|get) <vol> [(up|down)] (to|at) {level}'], at(sound));
 P.add([`${SET} <bright> [(up|down|back)] [(to|at|on)] {level}`, '<bright> [(up|down)] [(to|at)] {level}', '{level} brightness', `${SET} (up|down) <bright> to {level}`], at(glow));
 P.add(['(turn|put|crank|bring) (<vol>|the music|the speakers|it|that) (up|down) [{small}]', '(turn|crank|bring) (up|down) (<vol>|the music|the speakers) [{small}]', '<vol> (up|down) [{small}]', '(turn|crank) (up|down) the (volume|sound|music) {small}'], ({ small }, c, t) => turn(/\bup\b/i.test(t), small));
-P.add(['(raise|increase|boost|up) <vol> [{small}]', '[make it] [{small}] louder [{small}]', "(it's|its|it is|that's) (too|so|very) (quiet|low)"], ({ small }) => turn(true, small));
-P.add(['(lower|reduce|decrease) <vol> [{small}]', '[make it] [{small}] (quieter|softer) [{small}]', "[(it's|its|it is|that's)] (too|so|way too) loud"], ({ small }) => turn(false, small));
+P.add(['(raise|increase|boost|up) <vol> [{small}]', '[make (it|<vol>)] [{small}] louder [{small}]', "(it's|its|it is|that's) (too|so|very) (quiet|low)"], ({ small }) => turn(true, small));
+P.add(['(lower|reduce|decrease) <vol> [{small}]', '[make (it|<vol>)] [{small}] (quieter|softer) [{small}]', "[(it's|its|it is|that's)] (too|so|way too) loud"], ({ small }) => turn(false, small));
 P.add(['mute [(everything|<vol>|[(the|my|this)] (computer|pc|laptop|speakers|system|music))]', 'turn [(the|my)] (sound|volume|audio) off', 'turn off [(the|my)] (sound|volume|audio)', '(have|get) the (sound|audio) off', '(can|could) (i|we) (have|get) the (sound|audio) off', '(sound|audio) off', 'silence [(the|my|this)] (computer|pc|laptop)'], (_, c) => (inCall(c) ? null : key('volumemute', 'Muted', { mute: true })));
 P.add(['unmute [(<it>|everything|<vol>|[(the|my|this)] (computer|pc|laptop|speakers|system|music))]', 'turn [(the|my)] (sound|volume|audio) back on', 'turn [(the|my)] (sound|audio) on', 'turn [back] on [(the|my)] (sound|audio)', '(sound|audio) [back] on'], (_, c) => (inCall(c) ? null : key('volumemute', 'Turned the sound back on', { mute: false })));
 P.add(['turn <bright> (up|down) [{small}]', 'turn (up|down) <bright> [{small}]', '<bright> (up|down) [{small}]'], ({ small }, c, t) => shine(/\bup\b/i.test(t), small));

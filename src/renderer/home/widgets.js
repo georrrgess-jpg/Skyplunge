@@ -107,7 +107,7 @@ export async function mount(el, { call, on, ui }) {
   const sheet = lookSheet({ kind: '', look: v.base, data: {} }, { themes: v.env }, change);
   const looks = h('section', { class: 'group' }, h('h2', {}, 'How new ones look'), h('div', { class: 'card dress' }, h('div', { class: 'likeness' }, sample.card), h('div', { class: 'w sheet' }, sheet)));
 
-  el.append(head('Widgets', 'Keep shortcuts, lists and clocks on your screen. Drag a title to move it, or focus the title and use the arrow keys.'),
+  el.append(head('Widgets', 'Keep shortcuts, lists and clocks on your screen. Drag a title or use the arrow keys to move it. Press F2 on a title to rename it.'),
     group('Five to start with', five), group('All kinds', gallery), kept, looks);
   el.querySelectorAll('.group > .card:has(> .five, > .gallery)').forEach((c) => c.replaceWith(...c.children)); // these are cards themselves
   keep();

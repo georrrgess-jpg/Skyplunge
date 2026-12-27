@@ -24,11 +24,12 @@ const isPicture = (src) => typeof src === 'string' && /^data:image\/(?:jpeg|png)
 
 export async function mount(el, { call, on, ui, go: leadTo, open }) {
   const { h, icon, head, button, toast, empty, calm } = ui;
+  let gone = false;
   const tried = (fn) => async (...a) => {
     try {
       return await fn(...a);
     } catch (e) {
-      toast(e.message);
+      if (!gone) toast(e.message);
     }
   };
   const ask = (name, data) => tried(async () => draw(await call(name, data)))();
@@ -39,17 +40,35 @@ export async function mount(el, { call, on, ui, go: leadTo, open }) {
   const shots = new Map(), minis = new Map(); // pictures, and the small Bobs on the cards
 
   // --- telling him ---------------------------------------------------------------------
-  const wish = h('textarea', { class: 'input', rows: '2', maxlength: '4000', 'aria-label': 'What should I get done?', placeholder: FIRST });
-  const begin = tried(async () => {
-    const text = wish.value.trim();
-    if (!text) return wish.focus();
-    if (go.getAttribute('aria-busy')) return;
-    const state = await ui.busy(go, () => call('start', { text }));
-    wish.value = '';
-    draw(state);
-  });
-  const go = button('Get it done', begin, 'flow');
-  wish.addEventListener('keydown', (e) => e.key === 'Enter' && !e.shiftKey && (e.preventDefault(), begin()));
+  const wish = h('textarea', { class: 'input', rows: '2', maxlength: '4000', autocomplete: 'off', 'aria-label': 'What should I get done?', placeholder: FIRST });
+  // Keep the field editable while sending. Even retyping the same words counts as a new draft.
+  function sendButton(input, id) {
+    const start = input === wish;
+    let edits = 0;
+    input.addEventListener('input', () => edits++);
+    const submit = tried(async () => {
+      if (gone || !input.isConnected || send.getAttribute('aria-busy')) return;
+      if (!start) {
+        const job = onStage();
+        if (!job?.can.tell || job.id !== id) return;
+      }
+      const text = input.value, sent = edits, before = now;
+      if (!text.trim()) return input.focus();
+      const state = await ui.busy(send, () => start ? call('start', { text: text.trim() }) : call('tell', { id, text }));
+      if (gone) return;
+      if (sent === edits && input.value === text) input.value = '';
+      if (now === before) draw(state); // a live update may have retired this job or changed the question
+      if (!start && input.isConnected) toast('Passed on. It hears of it before its next step.');
+    });
+    const send = start ? button('Get it done', submit, 'flow') : button('Tell it', submit);
+    input.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' || e.defaultPrevented || e.isComposing || e.keyCode === 229 || (start && e.shiftKey)) return;
+      e.preventDefault();
+      if (!e.repeat) submit();
+    });
+    return send;
+  }
+  const go = sendButton(wish);
   const desk = h('div', { class: 'cw-ask' }, wish, h('div', { class: 'cw-ask-foot' }, h('span', {}, icon(...ICONS.flow), 'Ask for several things in one go. I do them side by side.'), go));
 
   // --- the stage ---------------------------------------------------------------------------
@@ -116,18 +135,40 @@ export async function mount(el, { call, on, ui, go: leadTo, open }) {
     return out;
   }
 
-  const told = h('input', { class: 'input', maxlength: '1000', placeholder: 'Change something about it', 'aria-label': 'Change something about this job' });
-  const pass = tried(async () => {
-    const job = onStage();
-    if (!job || !told.value.trim()) return told.focus();
-    draw(await call('tell', { id: job.id, text: told.value }));
-    told.value = '';
-    toast('Passed on. It hears of it before its next step.');
-  });
-  told.addEventListener('keydown', (e) => e.key === 'Enter' && pass());
-  const tell = h('div', { class: 'cw-tell' }, told, button('Tell it', pass));
-  const timeline = h('ol', { class: 'cw-steps', 'aria-label': 'Steps so far' }), about = h('div', { class: 'cw-about' }), keys = h('div', { class: 'cw-keys' }), question = h('div', { class: 'cw-question', hidden: true });
+  const tell = h('div', { class: 'cw-tell' }), drafts = new Map();
+  const timeline = h('ol', { class: 'cw-steps', 'aria-label': 'Steps so far' }), about = h('div', { class: 'cw-about' }), keys = h('div', { class: 'cw-keys' });
+  const question = h('div', { class: 'cw-question', hidden: true, role: 'group', 'aria-labelledby': 'cw-prompt' });
   side.append(about, question, timeline, tell, keys);
+
+  // Each editable job owns its input, undo history and pending send. Switching jobs detaches it.
+  function drawTell(job) {
+    tell.hidden = !job?.can.tell;
+    if (tell.hidden) return tell.replaceChildren();
+    let draft = drafts.get(job.id);
+    if (!draft) {
+      const input = h('input', { class: 'input', maxlength: '1000', autocomplete: 'off', placeholder: 'Change something about it', 'aria-label': 'Change something about this job', 'aria-describedby': 'cw-job' });
+      draft = { input, send: sendButton(input, job.id) };
+      drafts.set(job.id, draft);
+    }
+    if (tell.firstElementChild !== draft.input) tell.replaceChildren(draft.input, draft.send);
+  }
+
+  // The usual question takes precedence. Its id and a helper's id can be the same.
+  let promptKey = null;
+  function drawQuestion(job) {
+    const up = job && now.ask, q = up || (job?.question ? { id: job.question, question: job.step } : null);
+    const to = up ? 'answer' : 'reply', key = q && JSON.stringify([to, up ? null : job.id, q.id, q.question]);
+    if (key === promptKey) return;
+    promptKey = key;
+    question.hidden = !q;
+    if (!q) return question.replaceChildren();
+    const respond = (yes) => tried(() => {
+      if (gone || !question.contains(choices) || choices.getAttribute('aria-busy')) return;
+      return ui.busy(choices, () => call(to, { id: q.id, yes }));
+    });
+    const choices = ui.acts({ other: button('No', respond(false)), main: button('Yes', respond(true), 'main') });
+    question.replaceChildren(h('b', { id: 'cw-prompt' }, q.question), choices);
+  }
 
   const onStage = () => now?.jobs.find((j) => j.id === chosen) || now?.jobs.find((j) => j.id === followed) || null;
   /** Of those that work, the one that has just done something; but it does not jump about. */
@@ -160,13 +201,15 @@ export async function mount(el, { call, on, ui, go: leadTo, open }) {
   function drawStage() {
     const job = onStage();
     stage.hidden = !job;
+    drawTell(job);
+    drawQuestion(job);
     if (!job) return;
     const kind = KIND[job.kind];
     plate.replaceChildren(icon(...ICONS[kind.icon]), h('span', { class: job.kind === 'web' ? 'cw-address' : '' }, job.place || kind.name));
     scenery(job);
     bob.setState(moodOf(job.state));
     bob.setDoing(BUSY.has(job.state) ? doing(job) : null);
-    about.replaceChildren(h('p', {}, h('i', { class: `lamp ${LAMP[job.state] || 'hollow'}` }), SAYS[job.state]), h('h2', {}, job.title));
+    about.replaceChildren(h('p', {}, h('i', { class: `lamp ${LAMP[job.state] || 'hollow'}` }), SAYS[job.state]), h('h2', { id: 'cw-job' }, job.title));
     // The step he is at closes the list of those before it, and is said nowhere else.
     const steps = (job.step && !job.question && job.steps.at(-1) !== job.step ? [...job.steps, job.step] : job.steps).slice(-6), of = `${job.id}|${job.state}|${steps.join('|')}`;
     if (timeline.dataset.of !== of) {
@@ -175,11 +218,6 @@ export async function mount(el, { call, on, ui, go: leadTo, open }) {
       timeline.replaceChildren(...steps.map((s, i) => h('li', { class: i === steps.length - 1 && BUSY.has(job.state) ? 'now' : '' }, s)));
       if (further) ui.arrive(timeline.lastElementChild, { y: 6 });
     }
-    tell.hidden = !job.can.tell;
-    // What the usual place is taken for goes first; else the one that this helper has asked in between.
-    const { ask: up } = now, q = up || (job.question ? { id: job.question, question: job.step } : null), to = up ? 'answer' : 'reply';
-    question.hidden = !q;
-    if (q) question.replaceChildren(h('b', {}, q.question), ui.acts({ other: button('No', tried(() => call(to, { id: q.id, yes: false }))), main: button('Yes', tried(() => call(to, { id: q.id, yes: true })), 'main') }));
     if (keys.dataset.of !== JSON.stringify([job.id, job.can, job.state])) {
       keys.dataset.of = JSON.stringify([job.id, job.can, job.state]);
       keys.replaceChildren(...acts(job, true));
@@ -335,7 +373,7 @@ export async function mount(el, { call, on, ui, go: leadTo, open }) {
   }
 
   function draw(state) {
-    if (!state) return;
+    if (gone || !state) return;
     if (state.shot) {
       if (isPicture(state.shot.src)) shots.set(state.shot.id, state.shot.src);
       else if (state.shot.src === '') shots.delete(state.shot.id);
@@ -346,6 +384,11 @@ export async function mount(el, { call, on, ui, go: leadTo, open }) {
     }
     for (const [id, src] of Object.entries(state.shots || {})) shots.set(id, src);
     now = state;
+    const editable = new Set(state.jobs.filter((j) => j.can.tell).map((j) => j.id));
+    for (const [id, draft] of drafts) if (!editable.has(id)) {
+      draft.input.value = '';
+      drafts.delete(id);
+    }
     if (chosen && !state.jobs.some((j) => j.id === chosen)) chosen = '';
     follow();
     const ids = new Set([...state.jobs, ...state.past].map((j) => j.id));
@@ -390,6 +433,10 @@ export async function mount(el, { call, on, ui, go: leadTo, open }) {
   document.addEventListener('visibilitychange', watch);
   const beat = setInterval(watch, 2500);
   return () => {
+    gone = true;
+    wish.value = '';
+    for (const draft of drafts.values()) draft.input.value = '';
+    drafts.clear();
     clearInterval(beat);
     call('look', null).catch(() => {});
     document.removeEventListener('visibilitychange', watch);

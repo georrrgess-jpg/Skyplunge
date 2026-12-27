@@ -75,6 +75,7 @@ async function everyone(t, options) {
   add('browsers');
   add('camera');
   add('captions');
+  add('coach');
   add('connections');
   add('crew');
   add('desk');
@@ -94,6 +95,7 @@ async function everyone(t, options) {
   add('lab');
   add('learn');
   add('learned');
+  add('lens');
   add('library');
   add('live-typing');
   add('live', { fetch: options?.fetch });

@@ -100,11 +100,11 @@
 .cw-words { min-width: 0; }
 .cw-words b { display: block; font-size: var(--t-3); font-weight: var(--w-2); line-height: var(--lh); overflow-wrap: anywhere; }
 .cw-words small { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; color: var(--dust); font-size: var(--t-2); line-height: var(--lh); overflow-wrap: anywhere; }
-.cw-foot { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 8px 4px 16px; color: var(--dust); font-size: var(--t-1); font-variant-numeric: tabular-nums; }
+.cw-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: 44px; padding: 0 8px 4px 16px; color: var(--dust); font-size: var(--t-1); font-variant-numeric: tabular-nums; }
 .cw-foot .lamp { width: 8px; height: 8px; }
 .cw-lane { display: flex; flex: none; align-items: center; gap: 6px; white-space: nowrap; }
 .cw-lane svg { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
-.cw-acts { display: flex; flex: none; gap: 2px; margin-left: auto; }
+.cw-acts { display: flex; flex: none; flex-wrap: wrap; justify-content: flex-end; max-width: 100%; gap: 2px; margin-left: auto; }
 .cw-none { display: grid; gap: 8px; margin-bottom: 30px; }
 
 /* ----------------------------------------------------- what it brought --- */

@@ -3,7 +3,6 @@ import { Bob } from './bob.js';
 import { THEMES, applyTheme } from './themes.js';
 import { bob } from './home/him.js';
 import { ago, arrows, button, empty, h, icon, keys, marker, say, scene, toast } from './home/kit.js';
-import { keyList, keyRows } from './home/keys.js';
 import { calm, lasts, onEase } from './ease.js';
 import { ICONS } from './icons.js';
 import { tryIt } from './wake-try.js';
@@ -28,6 +27,7 @@ const HELP = {
 };
 const BROWSERS = { chrome: 'Google Chrome', edge: 'Microsoft Edge', firefox: 'Firefox', brave: 'Brave', vivaldi: 'Vivaldi' };
 let current = {}, ez = null, newest = null; // what is known about newer versions, see main/parts/updates.js
+const drafts = new Set(); // a settings broadcast must not overwrite a pending or failed text edit
 
 function show(s) {
   current = { ...current, ...s };
@@ -37,13 +37,16 @@ function show(s) {
   $('shortcut').setAttribute('aria-label', `Change the shortcut, now ${pretty(current.shortcut)}`);
   $('s-key').classList.toggle('ok', !!current.hasKey);
   $('s-wake').hidden = !current.hasKey; // nothing to offer before he can do anything
-  $('key').placeholder = current.hasKey ? `Saved, ending ${current.keyHint}` : 'sk-…';
+  $('key').placeholder = !current.hasKey ? 'sk-…' : current.keyHint ? `Saved, ending ${current.keyHint}` : 'Saved';
   keyLabel();
   $('dropKey').hidden = !current.hasKey;
   if (current.version && !newest) $('versionSaid').textContent = `You have Bob ${current.version}`;
   for (const id of SWITCHES) $(id).checked = current[id];
   $('doze').value = String(current.doze);
-  for (const id of ['budget', 'easyAfter', 'talkLimit', 'instructions', 'ownWords', 'town', 'inkSize']) if (document.activeElement !== $(id)) $(id).value = current[id];
+  $('micId').value = current.micId || '';
+  for (const id of ['budget', 'easyAfter', 'talkLimit', 'instructions', 'ownWords', 'town', 'inkSize']) {
+    if (!drafts.has(id) && document.activeElement !== $(id)) $(id).value = current[id];
+  }
   if (current.guessedTown) $('town').placeholder = `${current.guessedTown} (a guess)`;
   const there = [...new Set([...(current.browsers || []), current.browser].filter((k) => BROWSERS[k]))];
   $('browser').replaceChildren(new Option('The one Windows uses', ''), ...there.map((k) => new Option(BROWSERS[k], k)));
@@ -69,6 +72,11 @@ function show(s) {
   $('sample').style.setProperty('--on', red * 0.299 + green * 0.587 + blue * 0.114 > 128 ? '#241138' : '#fff');
   $('sample').style.fontSize = `${current.inkSize}px`;
   ez?.show();
+  // One Tab stop per choice. Arrow keys already move and select within the group.
+  for (const group of $('settings').querySelectorAll('[role=radiogroup]')) {
+    const chosen = group.querySelector('[aria-checked=true]') || group.firstElementChild;
+    for (const b of group.children) b.tabIndex = b === chosen ? 0 : -1;
+  }
   usual();
 }
 
@@ -91,9 +99,14 @@ function usual() {
 
 /** After credit was added the saved key is looked at once more, with nothing to type. */
 function keyLabel() {
+  if ($('saveKey').disabled) return;
   $('saveKey').textContent = !current.hasKey ? 'Save key' : $('key').value ? 'Replace key' : $('addCredit').hidden ? 'Check key' : 'Check again';
 }
-$('key').oninput = keyLabel;
+const keyHelp = $('keySaid').textContent;
+$('key').oninput = () => {
+  keyLabel();
+  if ($('keyNote').classList.contains('good')) keyNote(keyHelp);
+};
 const pretty = (s = '') => s.replace('Control', 'Ctrl').split('+').join(' + ');
 const cheer = () => {
   bob.setState('done');
@@ -101,7 +114,9 @@ const cheer = () => {
 };
 
 async function set(patch) {
-  const r = await call('set', patch);
+  const failed = 'I couldn’t save that change. Please try again.';
+  const r = await call('set', patch).catch(() => ({ error: failed }));
+  if (!r || (r.ok === false && !r.error)) return show({}), failed;
   if (r.error) return show({}), r.error; // as it still is
   show(patch);
   return null;
@@ -111,6 +126,11 @@ async function set(patch) {
 async function save(patch, said) {
   const error = await set(patch);
   if (error || said) toast(error || said);
+  // A focused spinner or slider normally keeps its value across broadcasts.
+  // A failed write must restore even the control still holding focus.
+  const active = document.activeElement;
+  if (error && active.matches('input[type=number], #inkSize') && Number(active.value) === patch[active.id]) active.value = current[active.id];
+  return !error;
 }
 const cash = (n) => `$${Number.isInteger(n) ? n : n.toFixed(2)}`;
 /** A sum within its limits. What lies outside is brought back in, and that is said. */
@@ -129,7 +149,7 @@ for (const { name, a, b, c } of THEMES) {
   him.draw(0);
   el.append(small, name);
   el.setAttribute('role', 'radio');
-  el.onclick = () => (save({ accent: a }), cheer());
+  el.onclick = async () => { if (await save({ accent: a })) cheer(); };
   $('accent').append(el);
 }
 for (const [name, v] of Object.entries(INKS)) {
@@ -148,63 +168,132 @@ for (const id of SWITCHES) $(id).onchange = (e) => save({ [id]: e.target.checked
 sum('budget', 0.1, 100, 1);
 sum('easyAfter', 0, 50, 0);
 sum('talkLimit', 0.25, 50, 1);
-$('inkSize').oninput = (e) => show({ inkSize: Number(e.target.value) });
+$('inkSize').oninput = (e) => { $('sample').style.fontSize = `${e.target.value}px`; };
 $('inkSize').onchange = (e) => save({ inkSize: Number(e.target.value) });
 onEase(() => current.usual && show({}));
-$('town').onchange = (e) => save({ town: e.target.value.trim() }, 'Saved.');
+// A text field fires change on blur. Keep its draft through that blur, with a
+// retry next to the field until the same edit is acknowledged.
+function keepText(id, said) {
+  const field = $(id);
+  let request = 0, retry, pending;
+  async function write() {
+    if (pending === field.value) return; // pressing Retry may also have blurred the field
+    const mine = ++request, value = field.value;
+    pending = value;
+    drafts.add(id);
+    const error = await set({ [id]: id === 'town' ? value.trim() : value });
+    if (mine !== request) return;
+    pending = undefined;
+    if (value !== field.value) return;
+    if (!error) {
+      drafts.delete(id);
+      retry?.remove();
+      field.removeAttribute('aria-describedby');
+      if (document.activeElement !== field) field.value = current[id];
+      return toast(said);
+    }
+    retry ||= h('div', { class: 'save-retry' }, h('span', { id: id + '-error', role: 'status' }),
+      button('Try again', () => { field.focus(); write(); }));
+    field.closest('label').after(retry);
+    field.setAttribute('aria-describedby', id + '-error');
+    retry.firstChild.textContent = error + ' Your edit is still here.';
+  }
+  field.onchange = write;
+}
+keepText('town', 'Saved.');
 $('openMeteo').onclick = (e) => (e.preventDefault(), call('weatherPage'));
-$('instructions').onchange = (e) => save({ instructions: e.target.value }, 'Saved. I keep to it from now on.');
-$('ownWords').onchange = (e) => save({ ownWords: e.target.value }, 'Saved. What I write for you takes after it.');
+keepText('instructions', 'Saved. I keep to it from now on.');
+keepText('ownWords', 'Saved. What I write for you takes after it.');
 $('browser').onchange = (e) => save({ browser: e.target.value });
 $('doze').onchange = (e) => save({ doze: Number(e.target.value) });
 $('micId').onchange = (e) => save({ micId: e.target.value });
 
-$('keyForm').onsubmit = async (e) => {
-  e.preventDefault();
-  const note = $('keyNote');
-  if (!$('key').value.trim() && !current.hasKey) return $('key').focus();
-  $('saveKey').disabled = true;
-  $('saveKey').textContent = 'Checking…';
+function keyNote(text, kind = '') {
+  $('keyNote').className = `note ${kind}`.trim();
+  $('keySaid').textContent = text;
+}
+
+// Service diagnostics and local write failures can include a key or a full
+// file path. Keep the helpful account errors, never echo those details.
+const keyMessage = (text) => /\bsk-[\w-]{6,}|[a-z]:\\|\\\\[^\\]+\\/i.test(text) ? 'There was a problem with your key. Please try again.' : text;
+
+// Checking and removing are mutually exclusive. An IPC failure may contain
+// private data, so only display a message meant for this form.
+async function changeKey(action) {
+  const field = $('key'), save = $('saveKey'), drop = $('dropKey'), removing = action === 'clearKey';
+  if (save.disabled) return;
+  const submitted = field.value;
+  if (document.activeElement === save || document.activeElement === drop) field.focus({ preventScroll: true });
+  cancelRemoval();
+  save.disabled = drop.disabled = true;
+  if (removing) drop.textContent = 'Removing…';
+  else save.textContent = 'Checking…';
+  keyNote(removing ? 'Removing the saved key…' : 'Checking with OpenAI…');
   bob.setState('thinking');
-  const r = await call('key', $('key').value);
-  $('addCredit').hidden = r.code !== 'quota';
-  $('saveKey').disabled = false;
-  note.className = `note ${r.ok && !r.but ? 'good' : 'bad'}`;
-  $('keySaid').textContent = !r.ok ? r.message : r.but ? `The key is right and saved. ${r.but}` : 'Key works and is saved.';
-  if (r.ok) {
-    $('key').value = '';
-    show(await call('get'));
-    if (!r.but) cheer();
-    else bob.setState('ready');
-  } else {
-    if (r.saved) $('key').value = '';
-    show(await call('get'));
+  try {
+    const result = await call(action, removing ? undefined : submitted);
+    if (removing) {
+      if (result?.error || result?.ok === false) throw Error();
+      show(await call('get').catch(() => ({ hasKey: false, keyHint: '' })));
+      $('addCredit').hidden = true;
+      keyNote(current.hasKey ? 'Your saved key was removed. Another key is still available.' : 'Your key is gone from this PC.');
+      bob.setState('ready');
+      return;
+    }
+    const { ok, saved, code, message, but } = result;
+    $('addCredit').hidden = code !== 'quota';
+    if (ok || saved) {
+      if (field.value === submitted) field.value = '';
+      // Main broadcasts the change as well. A failed refresh must not turn
+      // an acknowledged save into an invitation to submit the same key again.
+      show(await call('get').catch(() => ({ hasKey: true, keyHint: '' })));
+    }
+    if (!ok) {
+      keyNote(keyMessage(message) || 'I couldn’t check your key. Please try again.', 'bad');
+      bob.setState('error');
+    } else if (but) {
+      keyNote(`The key is right and saved. ${keyMessage(but)}`, 'bad');
+      bob.setState('ready');
+    } else {
+      keyNote(field.value ? 'The submitted key is saved. Your new edit hasn’t been checked.' : 'Key works and is saved.', 'good');
+      cheer();
+    }
+  } catch {
+    keyNote(removing ? 'I couldn’t confirm the key was removed. Please try again.' : 'I couldn’t check your key. Please try again.', 'bad');
     bob.setState('error');
+  } finally {
+    save.disabled = drop.disabled = false;
+    drop.textContent = 'Remove my key';
+    keyLabel();
   }
+}
+$('keyForm').onsubmit = (e) => {
+  e.preventDefault();
+  if ($('saveKey').disabled) return;
+  if (!$('key').value.trim() && !current.hasKey) {
+    keyNote('Enter an OpenAI key first.', 'bad');
+    return $('key').focus();
+  }
+  changeKey('key');
 };
 $('getKey').onclick = () => call('keysPage');
 $('addCredit').onclick = () => call('creditPage');
 // Without a key he can do nothing, so it takes a second press.
-$('dropKey').onclick = async (e) => {
+$('dropKey').onclick = (e) => {
   const b = e.currentTarget;
-  if (b.dataset.sure) {
-    await call('clearKey');
-    $('keyNote').className = 'note';
-    $('keySaid').textContent = 'Your key is gone from this PC.';
-    $('addCredit').hidden = true;
-    show(await call('get'));
-    return $('key').focus();
-  }
+  if (b.dataset.sure) return changeKey('clearKey');
   b.dataset.sure = '1';
   b.textContent = 'Remove it? I can’t work without one';
-  // The question stays until it is answered, left or taken back with Escape, for whoever reads or presses slowly.
-  const back = () => {
-    delete b.dataset.sure;
-    b.textContent = 'Remove my key';
-    b.removeEventListener('blur', back);
-  };
-  b.addEventListener('blur', back);
-  b.onkeydown = (x) => { if (x.key === 'Escape') x.stopPropagation(), back(); };
+};
+// The question stays until it is answered, left or taken back with Escape.
+function cancelRemoval() {
+  delete $('dropKey').dataset.sure;
+  $('dropKey').textContent = 'Remove my key';
+}
+$('dropKey').onblur = cancelRemoval;
+$('dropKey').onkeydown = (e) => {
+  if (e.repeat && (e.key === 'Enter' || e.key === ' ')) e.preventDefault();
+  if (e.key === 'Escape' && e.currentTarget.dataset.sure) e.stopPropagation(), cancelRemoval();
 };
 
 // The new keys are pressed on the button itself. Escape, or going elsewhere, leaves things as they were.
@@ -234,7 +323,6 @@ $('shortcut').onclick = () => {
   btn.addEventListener('blur', left);
   addEventListener('keydown', takes, true);
 };
-$('allKeys').append(h('div', { class: 'key-sheet' }, ...keyList({ pages: [...document.querySelectorAll('#nav button[data-page] > span')].slice(0, 9).map((x) => x.textContent) }).map(([name, list]) => h('section', {}, h('h3', {}, name), ...keyRows({ h, keys }, list.filter((x) => x.id !== 'shortcut'))))));
 
 // --------------------------------------------------------------- the version ---
 const page = (name, data) => bobApi.invoke('home:call', { page: 'news', name, data }).then((r) => { if (!r?.ok) throw new Error(r?.message || 'I couldn’t look just now.'); return r.value; });
@@ -305,9 +393,9 @@ main.addEventListener('scroll', mark, { passive: true });
 const pairsOf = (text) => new Set([...text.toLowerCase().matchAll(/(?=(\p{L}{2}))/gu)].map((m) => m[1]));
 /** The three settings that come nearest to words no setting has, or else those most people look for. */
 function nearest(words) {
-  const want = pairsOf(words), rows = [...$('settings').querySelectorAll('section:not([hidden]) .line > span:first-child')].filter((x) => x.getClientRects().length || document.body.classList.contains('finding'));
+  const want = pairsOf(words), rows = [...$('settings').querySelectorAll('section:not([hidden]) .line:not([hidden]) > span:first-child')];
   const likely = rows.map((x) => {
-    const name = [...x.childNodes].filter((n) => n.nodeType === 3 || n.nodeName === 'B').map((n) => n.textContent).join('').trim(), has = pairsOf(name);
+    const name = [...x.childNodes].filter((n) => n.nodeType === 3 || n.nodeName === 'B' || n.nodeName === 'SPAN').map((n) => n.textContent).join('').trim(), has = pairsOf(name);
     return { name, at: x.closest('.line'), fits: has.size ? [...want].filter((p) => has.has(p)).length / Math.max(want.size, 1) : 0 };
   }).filter((x) => x.name && x.fits >= 0.4).sort((a, b) => b.fits - a.fits);
   const picked = [...new Map(likely.map((x) => [x.name, x])).values()].slice(0, 3);
@@ -317,8 +405,12 @@ const nothing = (words) => empty(`No setting for “${words.slice(0, 40)}”`, '
   mark: icon(...ICONS.search),
   act: h('span', { class: 'near' }, ...nearest(words).map((x) => button(x.name, () => {
     search('');
-    x.at.scrollIntoView({ block: x.at.matches('section') ? 'start' : 'center' });
-    if (x.at.matches('section')) return;
+    const section = x.at.matches('section');
+    const target = section ? x.at.querySelector('h2') : x.at.querySelector('[role=radio][aria-checked=true], input, select, textarea') || x.at.querySelector('button:not(.usual)');
+    if (target && section) target.tabIndex = -1;
+    target?.focus({ preventScroll: true });
+    x.at.scrollIntoView({ block: section ? 'start' : 'center' });
+    if (section) return;
     x.at.classList.add('found');
     setTimeout(() => x.at.classList.remove('found'), 1800);
   }))),
@@ -334,7 +426,7 @@ function search(words) {
     const title = `${s.querySelector('h2').textContent} ${s.dataset.find || ''}`, before = hits;
     for (const row of s.querySelectorAll('.line, .stack, #keyForm, .themes, .stage')) {
       const said = `${title} ${row.textContent} ${row.dataset.find || ''} ${row.getAttribute('aria-label') || ''}`.toLowerCase();
-      const hit = !row.matches('.stage') && want.every((w) => said.includes(w));
+      const hit = !row.matches('.stage, [hidden]') && want.every((w) => said.includes(w));
       row.classList.toggle('hit', hit && want.length > 0);
       row.classList.toggle('miss', !hit && want.length > 0);
       hits += hit && !s.hidden;
@@ -350,7 +442,7 @@ function search(words) {
 }
 $('find').oninput = (e) => search(e.target.value);
 $('find').onkeydown = (e) => { // without a value: false would swallow every letter
-  if (e.key === 'Escape') search('');
+  if (e.key === 'Escape' && e.target.value) e.preventDefault(), search('');
 };
 new ResizeObserver(() => mark()).observe($('jump')); // it is there, or as wide as it is now
 

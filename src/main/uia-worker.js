@@ -1033,13 +1033,20 @@ function at(x, y, target) {
   const wanted = checking(target, true);
   return using(get(uia, AUTOMATION.ElementFromPointBuildCache, FromPoint, { x, y }, wanted), (el) => {
     const r = { ...basic(el), password: readInt(el, CACHED.IsPassword) !== 0 };
+    if (!readInt(el, CACHED.IsEnabled)) r.off = true;
+    if (readInt(el, CACHED.HasFocus)) r.focused = true;
     if (property(el, FRAMEWORK) === 'Chrome') r.guess = true;
     const inside = INSIDES.has(r.type);
     if (inside) r.button = '';
     const mine = (part, item) => isIt(item, target) && verified(part, target) && (!target.layer || Number(GetAncestor(WindowFromPoint({ x, y }), 2)) === target.layer);
     if (target) r.mine = mine(el, r);
     climb(el, 1, (up, level, part) => {
-      if (inside && !r.button && level <= BUTTON_LEVELS && BUTTONS.has(up.type)) r.button = up.name;
+      if (inside && !r.button && level <= BUTTON_LEVELS && BUTTONS.has(up.type)) {
+        r.button = up.name;
+        r.buttonType = up.type;
+        if (!readInt(part, CACHED.IsEnabled)) r.off = true;
+        if (readInt(part, CACHED.IsPassword)) r.password = true;
+      }
       if (target && !r.mine) r.mine = mine(part, up);
       return (inside && !r.button && level < BUTTON_LEVELS) || (target && !r.mine && level < LEVELS && up.type !== DOCUMENT && up.type !== WINDOW);
     }, inside || (target && !r.mine), wanted);
@@ -1079,9 +1086,13 @@ function around(x, y, target) {
 }
 
 /** What has the keyboard. @param value also what is written in it, unless it is a password */
-function focus(value, most) {
+function focus(value, most, identity) {
   return using(get(uia, AUTOMATION.GetFocusedElementBuildCache, FromOne, basics()), (el) => {
     const r = { ...basic(el), password: readInt(el, CACHED.IsPassword) !== 0 };
+    if (identity) {
+      if (!readInt(el, CACHED.IsEnabled) || readInt(el, CACHED.IsOffscreen)) return null;
+      if (!r.password && r.type === EDIT) r.runtime = runtimeOf(el);
+    }
     // A whole book is not fetched only to see that it is one.
     if (value && most && r.type === EDIT && !r.password && patternText(el, most + 1).length > most) r.long = true;
     else if (value && !r.password) r.value = valueOf(el);
@@ -1365,7 +1376,7 @@ const JOBS = {
   point: (m) => at(m.x, m.y, m.target),
   around: (m) => around(m.x, m.y, m.target),
   bare: (m) => bare(m.target, m.points),
-  focus: (m) => focus(m.value, m.most),
+  focus: (m) => focus(m.value, m.most, m.identity),
   selection: (m) => selection(m.hwnd, m.max),
   before: (m) => before(m.text, m.letters, m.select),
   again: (m) => again(m.text, m.letters),

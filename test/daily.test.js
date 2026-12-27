@@ -14,6 +14,27 @@ const { transfer, moves, folder, delta, readRows } = require('../src/main/daily/
 const { runPattern } = require('../src/main/routines');
 const { direct } = require('../src/main/daily/common');
 const { score } = require('./finish-jobs');
+test('Closing a protected window never asks Electron for its destroyed webContents, and always ends its visit',() => {
+  let dead = false, handlers, disposed = 0;
+  const contents = new EventEmitter(), win = new EventEmitter();
+  win.isDestroyed = () => dead;
+  Object.defineProperty(win,'webContents',{get() {
+    if (dead) throw Error('Object has been destroyed');
+    return contents;
+  }});
+  const {page} = require('../src/main/daily/common');
+  const edge = page({home:{window:()=>win,page:(_,actions)=>{handlers=actions;}}},'dinner',{view:()=>1},()=>disposed++);
+  const id = handlers.enter();
+  assert.equal(edge.active(),true);
+  assert.equal(contents.listenerCount('render-process-gone'),1);
+  dead = true;
+  win.emit('closed');
+  edge.close();
+  assert.equal(disposed,1);
+  assert.equal(contents.listenerCount('render-process-gone'),0);
+  assert.throws(()=>handlers.view({id}),/Return/);
+  assert.throws(()=>handlers.enter(),/Open/);
+});
 
 async function setup(t,id,opts) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(),'everyday-'));

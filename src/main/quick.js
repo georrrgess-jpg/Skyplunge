@@ -89,14 +89,32 @@ function calculate(s) {
 
 function sums(text) {
   if (/(?:third|quarter)s? of/i.test(text) && !/of (?:£|\$|€)?(?:\d|[a-z -]*(?:ty|teen|ten|dred|sand|one|two|three|four|five|six|seven|eight|nine|twelve|eleven)\b)[^a-z]*[a-z -]*$/i.test(text)) return null;
-  text = text.trim().replace(/^(?:can you )?(?:divide|split) (?:[£$€])?(\S.*?)(?: (?:pounds|dollars|euros|quid|bucks))? (?:by|between|among) ([\w -]+?)(?: (?:people|persons|friends|of us|ways|kids|children))?[?.!\s]*$/i, (all, a, b) => (/^(?:(?:£|\$|€)?\d[\d,.]*|[a-z -]+)$/i.test(a) ? `what is ${a} divided by ${b}` : all)).replace(/^multiply (.+) by (.+)$/i, 'what is $1 times $2').replace(/^add (\d[\d.,]*) (?:and|to) (\d[\d.,]*)$/i, 'what is $1 plus $2');
-  const m = /^(?:what(?:'s| is| are)|how much is|calculate|work out|compute)?\s*(.+)$/i.exec(text.trim().replace(/[‘’]/g, "'").replace(/[?.!=\s]+$/, ''));
-  if (!m || !/\d|\b(?:one|two|three|four|five|six|seven|eight|nine|ten|\w+teen|\w+ty|half|hundred)\b/i.test(m[1])) return null;
+  text = text.trim().replace(/^(?:can you )?(?:divide|split) (?:[£$€])?(\S.*?)(?: (?:pounds|dollars|euros|quid|bucks))? (?:by|between|among) ([\w -]+?)(?: (?:people|persons|friends|of us|ways|kids|children))?[?.!\s]*$/i, (all, a, b) => (/^(?:(?:£|\$|€)?\d[\d,.]*|[a-z -]+)$/i.test(a) ? `what is ${a} divided by ${b}` : all)).replace(/^multiply (.+) by (.+)$/i, 'what is $1 times $2');
+  const question = text.replace(/[‘’]/g, "'").replace(/[?.!=\s]+$/, '')
+    .replace(/^what does (.+) equal$/i, 'what is $1')
+    .replace(/^(what(?:'s| is)|how much is) (.+) equal to$/i, '$1 $2');
+  const m = /^(?:what(?:'s| is| are)|how much is|calculate|work out|compute)?\s*(.+)$/i.exec(question);
+  if (!m) return null;
+  let expression = m[1];
+  // Read number words together first. The "and" in "one hundred and five" belongs to one number.
+  if (/^(?:add|subtract|(?:the )?sum of) /i.test(expression)) {
+    const pair = /^(add|subtract|(?:the )?sum of) (\d+(?:\.\d+)?) (and|to|from) (\d+(?:\.\d+)?)$/.exec(digits(expression));
+    if (!pair) return null;
+    const [, op, a, link, b] = pair;
+    if (op === 'subtract') {
+      if (link !== 'from') return null;
+      expression = `${b} minus ${a}`;
+    } else {
+      if (link !== 'and' && !(op === 'add' && link === 'to')) return null;
+      expression = `${a} plus ${b}`;
+    }
+  }
+  if (!/\d|\b(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\w+teen|\w+ty|half|hundred)\b/i.test(expression)) return null;
   // "555-1234", "9/11" and "one and two" are not sums. It takes a word, a sign that means nothing else, or spaces.
   const asks = /^(?:what|how|calc|work|comp)/i.test(text.trim());
   const clear = /\d ?[+*×÷^] ?\d|√|\d ?%|\b(?:plus|minus|less|times|multiplied by|divided by|over|percent|per cent|square root|squared|cubed|to the power of|half of|(?:a|one|two|three|1|2|3) (?:thirds?|quarters?) of)\b/i;
-  if (!clear.test(m[1]) && !(asks && /\d [-/x] \d/.test(m[1]))) return null;
-  const s = digits(m[1])
+  if (!clear.test(expression) && !(asks && /\d [-/x] \d/.test(expression))) return null;
+  const s = digits(expression)
     .replace(/(\d+(?:\.\d+)?) ?(?:%|percent|per cent) of/g, '($1/100) *')
     .replace(/\b(?:the )?square root of\b/g, '√')
     .replace(/\bplus\b/g, '+') // an "and" that is left over could mean anything

@@ -59,7 +59,7 @@ async function open({ page = '', file = 'home', tells = [], look: how = 'dark', 
   await p.waitForTimeout(file === 'home' ? 700 : 500);
   await settle(p);
   // A page that failed to mount can still have named, reachable navigation and a retry button.
-  const content = { start: '.capabilities', camera: '.camera-stage', review: '.review-panel', evidence: '.evidence-home' }[page];
+  const content = { start: '.capabilities', coach: '.coach-amount', camera: '.camera-stage', review: '.review-panel', evidence: '.evidence-home' }[page];
   if (content) {
     await p.locator(content).waitFor({ state: 'attached', timeout: 4000 });
   }
@@ -67,7 +67,7 @@ async function open({ page = '', file = 'home', tells = [], look: how = 'dark', 
 }
 const none = (list, what) => assert.deepStrictEqual([...new Set(list)], [], what);
 
-const HOME = ['start', 'camera', 'review', 'evidence', 'crew', 'widgets', 'rules', 'study', 'sheets', 'guides', 'tutorials', 'spaces', 'web', 'history', 'rewind', 'memory', 'learned', 'files', 'connections', 'skills', 'news', 'privacy', 'settings', 'welcome'];
+const HOME = ['start', 'coach', 'camera', 'review', 'evidence', 'crew', 'widgets', 'rules', 'study', 'sheets', 'guides', 'tutorials', 'spaces', 'web', 'history', 'rewind', 'memory', 'learned', 'files', 'connections', 'skills', 'news', 'privacy', 'settings', 'welcome'];
 for (const page of HOME) {
   test(`the window, ${page}: names, reach, focus, size and contrast`, { skip: WITHOUT }, async () => {
     const p = await open({ page, h: page === 'settings' ? 1600 : 820 });

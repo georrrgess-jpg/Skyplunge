@@ -535,21 +535,24 @@ function lift(e, el, grip) {
 }
 
 // ----------------------------------------------------------------- editing ---
-let asks = 0; // the last question to the main process about what a text means
-const meaning = new Map(); // its number -> who wants to know
+// Add and Edit can both have a preview in flight. Each listens only for its own latest answer.
+let asks = 0, adding = 0;
 
 function edit(id) {
   if (editing?.id === id) return;
-  editing?.close(true);
   const t = items.find((x) => x.id === id);
-  if (!t || t.live) return;
+  if (!t || t.live || t.done) return;
+  if (editing) return editing.close(true, { next: id });
   const c = cards.get(id);
+  let pending = 0, requested = null, ok = true;
   const title = make('input', { value: t.title, maxLength: 140, spellcheck: false, aria: { label: 'Title' } });
-  const when = make('input', { value: t.when, placeholder: 'No time. Try “tomorrow at 3”', spellcheck: false });
+  const timer = t.kind === 'timer', label = timer ? 'How long' : 'When';
+  const when = make('input', { value: t.when, maxLength: 200, placeholder: timer ? 'Try “10 minutes”' : 'No time. Try “tomorrow at 3”', spellcheck: false, aria: { label, describedby: 'time-preview' } });
   const does = make('textarea', { value: t.prompt, rows: 2, maxLength: 2000, spellcheck: false, placeholder: 'Empty: I only remind you' });
-  const means = make('b', { className: 'means', aria: { live: 'polite' } });
+  const means = make('b', { id: 'time-preview', className: 'means', aria: { live: 'polite' } });
   const doesBox = make('label', { hidden: !t.prompt }, 'What Bob does', does);
   const let_ = make('button', { type: 'button', className: 'link', textContent: 'Let Bob do it', hidden: !!t.prompt || t.kind === 'timer', onclick: () => {
+    requested = null;
     doesBox.hidden = false;
     let_.hidden = true;
     does.value ||= title.value;
@@ -560,30 +563,56 @@ function edit(id) {
     close(true);
   } },
     title,
-    make('label', {}, make('span', {}, t.kind === 'timer' ? 'How long' : 'When', means), when),
+    make('label', {}, make('span', {}, label, means), when),
     doesBox,
     make('div', { className: 'foot' }, let_, make('span', { className: 'gap' }), make('button', { type: 'button', className: 'link', textContent: 'Cancel', onclick: () => close(false) }), make('button', { className: 'save', textContent: 'Save' })));
   form.onkeydown = (e) => {
     if (e.key === 'Escape') {
       e.stopPropagation();
       close(false);
-    } else if (e.key === 'Enter' && e.target === does && !e.shiftKey) {
+    } else if (e.key === 'Enter' && e.target === does && !e.shiftKey && !e.isComposing) {
       e.preventDefault();
       close(true);
     }
   };
-  let ok = true;
+  // A keystroke after Save cancels that request. Never commit a different draft.
+  form.addEventListener('input', () => { requested = null; }, true);
+  function explain(valid, text) {
+    ok = valid;
+    means.textContent = text;
+    means.classList.toggle('bad', !ok);
+    when.setAttribute('aria-invalid', String(!ok));
+  }
   when.oninput = () => {
-    meaning.set(++asks, (p) => {
-      ok = p.ok;
-      means.textContent = when.value.trim() === t.when ? '' : p.text;
-      means.classList.toggle('bad', !p.ok);
-    });
-    send('preview', { n: asks, text: when.value, field: t.kind === 'timer' ? 'span' : 'when' });
+    pending = 0;
+    explain(true, '');
+    if (when.value.trim() === t.when) return;
+    pending = ++asks;
+    send('preview', { n: pending, text: when.value, field: timer ? 'span' : 'when' });
   };
-  function close(keep) {
+  function preview(p) {
+    if (!pending || p.n !== pending) return;
+    pending = 0;
+    explain(p.ok, p.text);
+    if (requested) close(true, requested);
+  }
+  function close(keep, { next, away } = {}) {
     if (editing?.form !== form) return;
-    if (keep && !ok) return void typeInto(when);
+    if (keep && pending) {
+      requested = { next, away };
+      means.textContent = 'Checking…';
+      if (next) when.focus(); // Escape can still cancel while the other card waits.
+      return;
+    }
+    requested = null;
+    if (keep && !ok) {
+      // Keep the draft through a blur or hide, without taking the keyboard back.
+      if (!away) {
+        typeInto(when);
+        when.closest('label').scrollIntoView({ block: 'nearest' });
+      }
+      return;
+    }
     editing = null;
     const inside = form.contains(document.activeElement);
     glide(() => {
@@ -591,11 +620,14 @@ function edit(id) {
       c.el.classList.remove('editing');
     });
     if (keep) send('edit', { id, title: title.value, when: when.value, prompt: doesBox.hidden ? '' : does.value });
-    if (inside && byKeys) c.words.focus();
-    else if (inside) send('type', { on: false });
+    if (inside && !next && !away) {
+      if (byKeys) c.words.focus();
+      else send('type', { on: false });
+    }
     render();
+    if (next) edit(next);
   }
-  editing = { id, form, close: (keep) => close(keep && ok) };
+  editing = { id, form, close, preview };
   glide(() => {
     c.el.append(form);
     c.el.classList.add('editing');
@@ -618,21 +650,17 @@ function tell(text, className = '', bold = '') {
 $('text').oninput = () => {
   const text = $('text').value;
   $('add').classList.toggle('typed', !!text.trim());
+  adding = 0;
   if (!text.trim()) return tell('');
-  meaning.set(++asks, (p) => {
-    if (!$('text').value.trim()) return;
-    if (!p.kind) return tell('');
-    if (p.kind === 'other') return tell(p.text);
-    tell(p.text ? `  ${p.text}` : '', p.kind, p.count > 1 ? `${p.count} things` : KIND[p.kind]);
-  });
-  send('preview', { n: asks, text });
+  adding = ++asks;
+  send('preview', { n: adding, text });
 };
 $('add').onsubmit = (e) => {
   e.preventDefault();
   const text = $('text').value.trim();
   if (!text) return;
   send('add', { text });
-  asks++;
+  adding = 0;
   $('text').value = '';
   $('add').classList.remove('typed');
   tell('');
@@ -776,6 +804,7 @@ on('list', (l) => {
   }
 });
 let beat, coming = 0; // the timer of the panel's way in
+const resume = () => (editing?.form.querySelector('[aria-invalid="true"]') || $('text')).focus();
 on('show', ({ ids, pinned: yes, keyboard }) => {
   const opening = !shown;
   shown = true;
@@ -801,12 +830,12 @@ on('show', ({ ids, pinned: yes, keyboard }) => {
       const until = performance.now() + 300;
       function focusTask() {
         if (!shown || !byKeys || document.activeElement !== document.body) return;
-        $('text').focus();
+        resume();
         if (document.activeElement === document.body && performance.now() < until) requestAnimationFrame(focusTask);
       }
       focusTask();
     }));
-  } else if (keyboard) $('text').focus();
+  } else if (keyboard) resume();
   if (keyboard) byKeys = true;
   point();
 });
@@ -816,22 +845,26 @@ on('hide', () => {
   clearTimeout(coming);
   coming = 0;
   root.classList.remove('shown', 'near');
-  editing?.close(true);
+  editing?.close(true, { away: true });
   document.activeElement?.blur();
   sent = '';
 });
 on('hover', (yes) => root.classList.toggle('near', yes));
 on('typed', () => {
   // The keyboard has gone elsewhere; what was being edited is kept.
-  editing?.close(true);
+  editing?.close(true, { away: true });
   byKeys = false;
   if (isField(document.activeElement)) document.activeElement.blur();
 });
 on('place', ({ max }) => root.style.setProperty('--max', `${max}px`));
 on('pinned', pinned);
 on('preview', (p) => {
-  if (p.n === asks) meaning.get(p.n)?.(p);
-  meaning.delete(p.n);
+  if (p.n !== adding) return editing?.preview(p);
+  adding = 0;
+  if (!$('text').value.trim()) return;
+  if (!p.kind) return tell('');
+  if (p.kind === 'other') return tell(p.text);
+  tell(p.text ? `  ${p.text}` : '', p.kind, p.count > 1 ? `${p.count} things` : KIND[p.kind]);
 });
 on('told', ({ text, ids = [], bad }) => {
   ids.forEach((id) => fresh.add(id));

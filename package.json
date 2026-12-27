@@ -1,7 +1,7 @@
 {
   "name": "bob",
   "productName": "Bob",
-  "version": "4.8.0",
+  "version": "5.0.0",
   "description": "Bob: a fast, friendly voice assistant that sees your screen and works your computer.",
   "main": "src/main/main.js",
   "author": "Skyplunge",
@@ -10,6 +10,7 @@
   "scripts": {
     "start": "electron .",
     "test": "node --require ./test/own-home.js --test test/*.test.js",
+    "test:home": "node --test --test-concurrency=1 test/coach-ui.js test/daily-ui.js test/desktop-ui.js test/home-reliability-ui.js test/home-menu-help-ui.js test/island-access-ui.js test/quick-preferences-ui.js test/settings-recovery-ui.js test/task-editing-ui.js test/welcome-recovery-ui.js test/widget-controls-ui.js test/workshop-interaction-ui.js",
     "smoke": "node -e \"process.env.BOB_TEST='test/windows-smoke.js';process.env.BOB_OPENAI_KEY='not-a-real-key';require('child_process').spawnSync(require('electron'),['.'],{stdio:'inherit'})\"",
     "icons": "electron scripts/make-icon.js",
     "dist": "electron-builder --win --publish never"

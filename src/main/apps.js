@@ -12,7 +12,9 @@ const ALIASES = {
   explorer: 'file explorer', 'windows explorer': 'file explorer', files: 'file explorer', 'my files': 'file explorer', cmd: 'command prompt', 'command line': 'command prompt', 'task manager': 'task manager',
   settings: 'settings', 'windows settings': 'settings', calc: 'calculator', store: 'microsoft store', 'app store': 'microsoft store', obs: 'obs studio', photoshop: 'adobe photoshop', premiere: 'adobe premiere pro',
   'windows terminal': 'terminal', 'notepad plus plus': 'notepad++', 'voice recorder': 'sound recorder', 'virtual keyboard': 'on screen keyboard', 'powershell': 'windows powershell',
+  'ms paint': 'paint', 'microsoft paint': 'paint', mspaint: 'paint', taskmgr: 'task manager', 'windows calculator': 'calculator',
 };
+const canonical = (q) => Object.hasOwn(ALIASES, q) ? ALIASES[q] : q;
 
 // Always present on Windows even when the Start menu names them differently.
 const BUILTIN = [
@@ -93,13 +95,15 @@ class Apps {
     }
   }
 
-  loadWindows() {
+  loadWindows(run = execFile) {
     return new Promise((resolve, reject) => {
       const script = '[Console]::OutputEncoding=[Text.Encoding]::UTF8; Get-StartApps | Select-Object Name,AppID | ConvertTo-Json -Compress';
-      execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { windowsHide: true, timeout: 30000, maxBuffer: 8 << 20 }, (err, out) => {
+      run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { windowsHide: true, timeout: 30000, maxBuffer: 8 << 20 }, (err, out) => {
         if (err) return reject(err);
         try {
-          const rows = [].concat(JSON.parse(out));
+          // A broken shortcut must neither hide other apps nor shadow a usable built-in.
+          const rows = [].concat(JSON.parse(out)).filter((r) => typeof r?.Name === 'string' && r.Name.trim() && typeof r.AppID === 'string' && r.AppID.trim());
+          if (!rows.length) throw new Error('no usable Start menu entries');
           resolve(rows.map((r) => ({ name: r.Name, cmd: ['explorer.exe', `shell:AppsFolder\\${r.AppID}`] })));
         } catch (e) {
           reject(e);
@@ -130,8 +134,19 @@ class Apps {
   /** @param min 60 takes the best there is; from 80 on it must be the only one it could be */
   find(name, min = 60) {
     // Asked many times over while somebody speaks, so the answers are kept until the list changes.
-    if (this.known?.list !== this.list || this.known.size !== this.list.length) this.known = { list: this.list, size: this.list.length, found: new Map() };
-    const { found } = this.known, id = `${min} ${name}`;
+    if (this.known?.list !== this.list || this.known.size !== this.list.length) {
+      const exact = new Map();
+      this.list.forEach((app, i) => {
+        const key = norm(app.name);
+        if (key && !exact.has(key)) exact.set(key, i);
+      });
+      this.known = { list: this.list, size: this.list.length, found: new Map(), exact };
+    }
+    // A full name scores 100. Preserve the first match when the name and its alias both exist.
+    const { found, exact } = this.known, q = norm(name);
+    const index = Math.min(exact.get(q) ?? Infinity, exact.get(canonical(q)) ?? Infinity);
+    if (min <= 100 && index !== Infinity) return this.list[index];
+    const id = `${min} ${q}`;
     if (found.size > 2000) found.clear();
     if (!found.has(id)) found.set(id, this.search(name, min));
     return found.get(id);
@@ -139,7 +154,9 @@ class Apps {
 
   search(name, min) {
     const q = norm(name);
-    const wanted = Object.hasOwn(ALIASES, q) ? ALIASES[q] : q;
+    const wanted = canonical(q);
+    // Paint.NET and Paint 3D are different programs with different commands.
+    if (wanted === 'paint') return (min <= 100 && this.list.find((a) => canonical(norm(a.name)) === wanted)) || null;
     let best = null, bestScore = 0, second = 0;
     for (const app of this.list) {
       const s = Math.max(score(wanted, app.name), wanted === q ? 0 : score(q, app.name));
@@ -174,7 +191,13 @@ function toUrl(target) {
   return /^https?:/i.test(target) ? target : `https://${target}`;
 }
 
-const EXES = { 'microsoft word': 'winword', word: 'winword', 'microsoft excel': 'excel', 'microsoft powerpoint': 'powerpnt', powerpoint: 'powerpnt', 'visual studio code': 'code', 'google chrome': 'chrome', 'microsoft edge': 'msedge', edge: 'msedge', 'file explorer': 'explorer', 'microsoft teams': 'ms-teams' };
+// Process names from listWindows, including apps whose titles are translated or are just a document name.
+const EXES = {
+  'microsoft word': ['winword'], 'microsoft excel': ['excel'], 'microsoft powerpoint': ['powerpnt'], 'microsoft outlook': ['outlook', 'olk'],
+  'microsoft teams': ['ms-teams', 'teams'], 'visual studio code': ['code'], 'google chrome': ['chrome'], 'microsoft edge': ['msedge'],
+  'file explorer': ['explorer'], 'task manager': ['taskmgr'], settings: ['systemsettings'], paint: ['mspaint'], calculator: ['calculatorapp', 'calculator', 'calc'],
+  'snipping tool': ['snippingtool'], notepad: ['notepad'], terminal: ['windowsterminal', 'terminal'], 'command prompt': ['cmd'], 'windows powershell': ['powershell'],
+};
 
 /**
  * The open window a person means by "Discord" or "the invoice".
@@ -183,19 +206,22 @@ const EXES = { 'microsoft word': 'winword', word: 'winword', 'microsoft excel': 
 function findWindow(list, name, exact = false) {
   const q = norm(name);
   if (!q) return null;
-  const full = Object.hasOwn(ALIASES, q) ? ALIASES[q] : q;
-  const exe = EXES[full] || full.replace(/ /g, '');
-  let best = null, bestScore = 0;
+  const full = canonical(q);
+  const known = Object.hasOwn(EXES, full), exes = known ? EXES[full] : [full.replace(/ /g, '')];
+  let byTitle = null, near = null;
   for (const w of list) {
-    const parts = w.title.split(/\s[-–—|]\s/).map(norm);
-    const tail = parts.at(-1) || '';
-    let s = 0;
-    if (w.exe && w.exe === exe) s = 4;
-    else if (tail === full || tail === q || norm(w.title) === q) s = 3;
-    else if (!exact && ` ${norm(w.title)} `.includes(` ${q} `)) s = 1;
-    if (s > bestScore) [best, bestScore] = [w, s]; // the list runs front to back, so ties go to the nearest
+    // Front to back. The first matching process beats every title, even a closer one.
+    const exe = (w.exe || '').toLowerCase().replace(/\.exe$/, '');
+    if (exe && exes.includes(exe)) return w;
+    if (byTitle) continue;
+    // Shared hosts need a matching title too. An unrelated process cannot confirm an app launch.
+    if (exact && known && exe && exe !== 'applicationframehost' &&
+        !(['command prompt', 'windows powershell'].includes(full) && ['windowsterminal', 'conhost'].includes(exe))) continue;
+    const title = w.title || '', tail = norm(title.split(/\s[-–—|]\s/).at(-1));
+    if (tail === full || tail === q || norm(title) === q) byTitle = w;
+    else if (!exact && !near && ` ${norm(title)} `.includes(` ${q} `)) near = w;
   }
-  return best;
+  return byTitle || near;
 }
 
 const BROWSERS = /(?:Google Chrome|Chromium|Google Chrome for Testing|Microsoft\W*Edge|Mozilla Firefox|Brave|Opera|Vivaldi|Arc)$/i;

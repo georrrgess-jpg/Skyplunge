@@ -322,6 +322,7 @@ class Call extends EventEmitter {
   /** What is going on, for a line that opens in the middle of it. */
   situation() {
     const { agent } = this;
+    if (agent.approval?.local) return 'The app is waiting for a private confirmation. It hears the answer itself.';
     if (agent.approval) return `The app has asked them for permission: “${agent.approval.question}”. It hears the answer itself.`;
     return agent.running ? `The app is working on this for them: “${agent.wish || agent.request || 'their last request'}”.` : '';
   }
@@ -699,6 +700,7 @@ class Call extends EventEmitter {
   /** A question about permission is read out word for word by the app, in the same voice, and the answer goes to the app. */
   question(a) {
     if (!this.line && !this.ringing) return;
+    if (a?.local) return this.tell('instructions', 'The app is asking for a private confirmation. Remain silent. Only the user can answer it.');
     if (a) this.tell('instructions', `The app is asking them in your voice right now: “${a.question.slice(0, 500)}” Say nothing until they have answered. Their answer goes to the app. You cannot answer it, and must not say that it was allowed.`);
     else this.tell('instructions', 'That question is settled. The app reports what comes of it.');
   }

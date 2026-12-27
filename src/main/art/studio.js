@@ -666,20 +666,23 @@ class Studio {
   /** For session.use: takes plain wishes at once, without asking the model. */
   skill() {
     return {
-      match: (text, { running, wasAsked, practice } = {}) => {
+      match: (text, { running, wasAsked, practice, direct, onDrawing } = {}) => {
         if (running || (wasAsked && !this.version?.picks)) return null;
-        const there = this.planner && !practice && forPaint(text, { front: this.paintInFront, given: !!this.sources.given });
-        if (there) return { care: 'certain', run: () => this.told(text, (o) => this.saidPaint(there, o), there.ref ? 'Looking for the picture…' : '') };
-        const after = fromReference(text), draw = after && { care: 'certain', run: () => this.told(text, (o) => this.after(after, o), after.way === 'keep' ? '' : 'Looking for the picture…') };
+        const drawWith = (start, words) => ({ care: 'certain', run: () => this.told(text, start, words, undefined, onDrawing) });
+        // Ordinary commands should never have to enumerate the desktop just to rule Paint out.
+        const there = this.planner && !practice && /\b(?:draw\w*|sketch\w*|paint\w*|mspaint|copy|replicate|recreate|redraw|trace|doodle|picture|image|illustrat\w*|logo|poster)\b/i.test(text)
+          && forPaint(text, { front: this.paintInFront, given: !!this.sources.given });
+        if (there) return drawWith((o) => this.saidPaint(there, { ...o, direct }), there.ref ? 'Looking for the picture…' : '');
+        const after = fromReference(text), draw = after && drawWith((o) => this.after(after, o), after.way === 'keep' ? '' : 'Looking for the picture…');
         if (after?.clear) return draw; // it cannot mean the picture on the board
         const a = this.about(text);
-        if (a) return { care: 'certain', run: () => this.told(text, (o) => this.follow(a, o), 'Changing it…') };
+        if (a) return drawWith((o) => this.follow(a, o), 'Changing it…');
         if (draw) return draw;
         const mine = wishes.fromCopied(text);
-        if (mine) return { care: 'certain', run: () => this.told(text, (o) => this.fromCopied(mine, o), 'Sending your copied picture to OpenAI…') };
+        if (mine) return drawWith((o) => this.fromCopied(mine, o), 'Sending your copied picture to OpenAI…');
         const n = wishes.newPicture(text);
         if (n && !practice) this.easel.warm?.();
-        return n ? { care: 'certain', run: () => this.told(text, (o) => this.create(n.wish, { ...o, hand: n.hand, screen: n.screen, place: n.place })) } : null;
+        return n ? drawWith((o) => this.create(n.wish, { ...o, hand: n.hand, screen: n.screen, place: n.place })) : null;
       },
     };
   }
@@ -700,13 +703,14 @@ class Studio {
   }
 
   /** Answers as soon as the work has begun; the rest goes on while they talk or work on. */
-  async told(text, start, words = '', by = this.talk.by || null) {
+  async told(text, start, words = '', by = this.talk.by || null, onDrawing) {
     this.asked = text;
     const bill = { usd: 0, picture: true, going: true, by }; // goes with what he says about it, so that he knows what it cost
-    const made = (r) => this.talk.emit?.('made', { by, ok: !!r.ok, stopped: !!(r.stopped || r.refused), text: r.text || '' });
+    const made = (r) => this.talk.emit?.('made', { by, ok: !!r.ok, stopped: !!(r.stopped || r.refused), text: r.text || '', ...(r.file && { file: r.file, inline: !!r.acts }) });
     let begun, over = false;
     const began = new Promise((r) => (begun = r));
     const all = start({ onBegin: begun, bill }).catch((e) => ({ ok: false, text: e.message })).then((r) => ((over = true), (bill.going = false), r));
+    onDrawing?.(all);
     let first = await Promise.race([began, all]);
     // What takes no longer than a glance needs no announcement.
     if (words && !over) first = (await Promise.race([all, new Promise((r) => setTimeout(r, 450, first))]));
@@ -720,7 +724,12 @@ class Studio {
       const said = this.reply(r);
       if (said === null) return this.pass(text);
       made(r);
-      if (said.answer) this.talk.cameUp?.(), this.agent.emit('caption', { kind: r.ok ? 'done' : 'say', text: said.answer, stock: r.ok, spent: bill });
+      if (said.answer) {
+        this.talk.cameUp?.();
+        // A saved file is the final answer even if its app failed to open.
+        // Keep its name out of the reusable, on-disk voice cache.
+        this.agent.emit('caption', { kind: r.ok || r.file ? 'done' : 'say', text: said.answer, stock: r.ok && !r.file, spent: bill, ...(said.acts && { acts: said.acts }) });
+      }
       if (r.note) this.agent.remember?.('bob', r.ok ? r.note : said.answer);
     });
     return { answer: words || `${doing(first)}…`, voice: '', spent: bill };
@@ -734,7 +743,7 @@ class Studio {
       this.agent.note(r.note);
       return null;
     }
-    return { answer: r.text ?? '' };
+    return { answer: r.text ?? '', ...(r.acts && { acts: r.acts }) };
   }
 
   /** A button under the picture: the same as saying it. */
