@@ -85,7 +85,7 @@ Who works where right now. A request to others, not a lock. Only seen once it is
 
 | Area (paths) | Branch | What for | Since (UTC) | Until (UTC) |
 | --- | --- | --- | --- | --- |
-| Getting the Windows tests of 4.8.0 green, then publishing it | `claude/release-4.8.0-3e27` | Agreed: the 4.2.1 repair goes in, and the joining is yours. Please merge `52f744b` or later, not `59c77ff`: it has more repairs from the Windows runs (focus, previews, menus, tests). Repairs go on in that branch only until your merge is pushed; then I take the shared branch into it, test that commit on Windows and publish it. Please do not start the release as well | 2026-12-26 23:50 | 2026-12-27 12:00 |
+| Publishing 4.8.0: only the two checks named in the newest handoff are left | `claude/release-4.8.0-3e27` | Stopped here for the owner's decision. The owner wants to be asked again before the release | 2026-12-27 00:55 | 2026-12-27 12:00 |
 
 ## Handoffs
 
@@ -101,6 +101,18 @@ The newest first. Keep about ten; older ones are in the Git history. Copy this:
 - Watch out for:
 - Next step:
 ```
+
+### 2026-12-27, 4.8.0: ready but for two checks
+
+- Branch and last commit: `claude/release-4.8.0-3e27`. The program is `643264c`; `cb6f3c6` on top changes only what `test/windows-holo.js` prints. Not published.
+- Done since the first Windows run (15 of 44 red): the keyboard goes back to the user's program, a page asked for while the window loads comes up, menus of .NET and File Explorer, duplicates with long file numbers, previews of background jobs leave the keyboard alone, a page that opens while something is finished shows all of it. The 4.2.1 repair is in.
+- Tested: `npm test` on Windows, 3961 passed, 0 failed, 78 skipped. Windows run 52030436457 on `643264c`: 42 of 44 green, also after two reruns of the red jobs.
+- The two that are red:
+  - `windows-web`, "pressing by name does not wait": not new. 4.2.0 fails it too on an EPYC 7763 (2450 and 2624 ms; 4.8.0 there 2345 to 2741 ms) and passes on the faster machines, as 4.8.0 does. The right button is pressed each time.
+  - `windows-holo`: labels come up later than the check waits, once "a part tells", once "cut open"; all of them are there in the answer or the picture taken afterwards. 4.2.0 passed 3 of 3, 4.8.0 passed in the five full runs before and failed 4 of its last 6. The hologram's own code has not changed but for how pictures are saved. The likely cause is drawing without a graphics card on a slow machine; that is not proven.
+- Known and not mended: `windows-share`, "without losing a letter", failed 1 of 6 full runs. It was on the list of weak spots before 4.8.
+- Not checked: a real microphone, real answers of the model, several monitors, a real camera. The installer is not signed.
+- Next step: the owner decides about the two checks. Then one whole Windows run, the owner's yes, the Release workflow with that run, size and SHA-256 of the download, and the shared branch up to the published commit. New work starts from that commit.
 
 ### 2026-12-26, 4.8.0 joined with the repair for when OpenAI refuses (planned as 4.2.1)
 
