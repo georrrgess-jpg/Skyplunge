@@ -111,7 +111,9 @@ module.exports = async ({ app, socket, talk, wake, parts, input, eyes, settings,
     // On white, as a dark card in front of a dark window looks the same whether he sees it or not.
     const sheet = new BrowserWindow({ ...b, frame: false, focusable: false, show: false, backgroundColor: '#ffffff' });
     await sheet.loadURL('data:text/html,<body style="background:white">');
+    sheet.setAlwaysOnTop(true); // a console of the machine lies there as well
     sheet.showInactive();
+    win.moveTop();
     await sleep(700);
     const hidden = await spot();
     win.setContentProtection(false);
