@@ -70,6 +70,42 @@ module.exports = async ({ app, settings, socket, talk, wake, parts, input, windo
     return Math.round(performance.now() - from);
   };
   const signs = () => page(`[...document.querySelectorAll('#signs button:not(.off) span')].map((e) => e.textContent)`);
+  // What the page did meanwhile, for when a name comes too late: whether its pictures came late, took long, or stopped. It only
+  // listens in on the pictures that the page asks for itself, since one of ours would keep it awake.
+  const listen = () => page(`(() => {
+    const w = (window.watched = { asked: 0, drawn: 0, wait: 0, took: 0, from: performance.now(), last: 0, seen: [document.visibilityState], late: [] }), next = window.requestAnimationFrame.bind(window);
+    document.addEventListener('visibilitychange', () => w.seen.push(document.visibilityState + '@' + Math.round(performance.now() - w.from)));
+    window.requestAnimationFrame = (f) => {
+      const at = performance.now();
+      w.asked++;
+      return next((t) => {
+        const begun = performance.now();
+        f(t);
+        const end = performance.now(), wait = Math.round(begun - at), took = Math.round(end - begun);
+        w.drawn++, (w.last = end), (w.wait = Math.max(w.wait, wait)), (w.took = Math.max(w.took, took));
+        if ((wait > 1000 || took > 1000) && w.late.length < 20) w.late.push({ at: Math.round(begun - w.from), wait, took });
+      });
+    };
+    const gl = document.createElement('canvas').getContext('webgl'), d = gl?.getExtension('WEBGL_debug_renderer_info');
+    return d ? gl.getParameter(d.UNMASKED_RENDERER_WEBGL) : 'no name';
+  })()`);
+  const heard = async (step, polls) => console.log(`      ${step}: ${JSON.stringify(polls)} ${await page(`(() => {
+    const w = window.watched, now = performance.now(), told = JSON.stringify({ ...w, from: undefined, last: Math.round(now - w.last), over: Math.round(now - w.from) });
+    Object.assign(w, { asked: 0, drawn: 0, wait: 0, took: 0, from: now, seen: [document.visibilityState], late: [] });
+    return told;
+  })()`)}`);
+  /** `until`, and how often it could look and how long the longest look took. */
+  const timed = async (what, ms) => {
+    const polls = { looks: 0, longest: 0, ms: Date.now() };
+    const ok = await until(async () => {
+      const at = Date.now(), is = await what();
+      polls.looks++;
+      polls.longest = Math.max(polls.longest, Date.now() - at);
+      return is;
+    }, ms);
+    polls.ms = Date.now() - polls.ms;
+    return { ok, polls };
+  };
   try {
     wins().home?.minimize();
     await wake();
@@ -82,12 +118,17 @@ module.exports = async ({ app, settings, socket, talk, wake, parts, input, windo
     await until(async () => (await signs()).length > 0, 12000);
     check('it takes the keyboard from nobody', input.foreground() === before);
     await look('holo-1-earth');
+    console.log(`      drawn by ${await listen()} on ${require('os').cpus()[0].model.trim()}`);
     await say('Cut it open');
-    check('cut open, the layers have their names', await until(async () => (await signs()).length >= 3, 15000), (await signs()).join(', '));
+    const cut = await timed(async () => (await signs()).length >= 3, 15000);
+    check('cut open, the layers have their names', cut.ok, (await signs()).join(', '));
+    await heard('cut open', cut.polls);
     await look('holo-2-open');
     await say("What's the mantle?");
-    const { picked } = holo.state(), since = Date.now(), sign = () => page(`document.querySelector('#signs button.on')?.textContent || ''`);
-    check('a part tells what it is', picked === 'Mantle' && (await until(async () => /creeps/.test(await sign()), 12000)), `${picked}, “${await sign()}” after ${Date.now() - since} ms, on ${require('os').cpus()[0].model}`);
+    const { picked } = holo.state(), sign = () => page(`document.querySelector('#signs button.on')?.textContent || ''`);
+    const told = await timed(async () => /creeps/.test(await sign()), 12000);
+    check('a part tells what it is', picked === 'Mantle' && told.ok, `${picked}, “${await sign()}”`);
+    await heard('a part', told.polls);
     await look('holo-3-part');
     await say('Take it apart');
     check('taking it apart closes the cut', holo.state().apart === 1 && holo.state().open === 0);
