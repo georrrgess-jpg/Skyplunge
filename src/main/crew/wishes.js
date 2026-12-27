@@ -4,6 +4,7 @@
 // is a search, a letter that waits for it, and a reminder of "the hotel in Rome". Nothing is guessed: where the words leave
 // a doubt, `sure` is false, and whoever asked takes a closer look.
 const { ORDER } = require('../jobs');
+const { clauses, unquoted } = require('./clauses');
 const { kindOf, HERE, ONLINE, KNOWN } = require('./plan');
 
 const straight = (t) => String(t).trim().replace(/[‘’]/g, "'").replace(/[ \t]+/g, ' ').replace(/[.!?\s]+$/, '');
@@ -40,7 +41,7 @@ const TOGETHER = new RegExp(`^(?:and )?${PARALLEL}(?:[, ]+|$)`, 'i');
 
 /** The things to do, each with whether it was said to come after the one before. "Milk, bread and pears" stay together. */
 function cut(text) {
-  const out = [], pieces = straight(text).replace(LEAD, '').split(JOINT);
+  const out = [], pieces = clauses(straight(text).replace(LEAD, ''), JOINT);
   for (let i = 0; i < pieces.length; i += 2) {
     const joint = pieces[i - 1] || '';
     let p = pieces[i].trim().replace(POLITE, '');
@@ -77,6 +78,7 @@ const OF_THEIRS = /\b(?:summary of|summari[sz]e|translate|proofread|review|rewri
 
 /** @returns 'web' | 'think' | 'pc' | 'hands', 'front' for what only the one at the screen can mean, or '' when the words do not say */
 function place(p) {
+  p = unquoted(p);
   if (HANDS.test(p)) return 'hands';
   if (FRONT.test(p)) return 'front';
   if (OF_THEIRS.test(p)) return ''; // written about something that he would have to read first
@@ -92,24 +94,32 @@ function thing(p) {
   return what && what.split(' ').length <= 6 && !LEANS.test(what) ? `the ${what}` : '';
 }
 const placeIn = (p) => /\b(?:in|to|at|near|around|from) (\p{Lu}[\p{L}'-]+(?: \p{Lu}[\p{L}'-]+)*)/u.exec(p)?.[1] || '';
+// Resolve “there” and “it” only in the instruction. The draft itself must keep the user's words.
+function resolveReference(text, pattern, replacement) {
+  const match = pattern.exec(unquoted(text));
+  return match ? text.slice(0, match.index) + replacement + text.slice(match.index + match[0].length) : text;
+}
 
 /**
  * @param known whether one of these is done on this PC at once, by its words: a reminder, a timer, the weather
+ * @param several when trying to split an ordinary request, a single clause already rules that out
  * @returns { parts: [{ n, kind: 'now' | 'web' | 'think' | 'pc' | 'hands' | 'front' | '', text, after: [n] }], sure }
  */
-function wishes(text, { known = () => false } = {}) {
-  const parts = [];
+function wishes(text, { known = () => false, several = false } = {}) {
+  const requests = cut(text), parts = [];
+  // Asking whether a clause is local can walk every skill again. No classification can turn one clause into two.
+  if (several && requests.length < 2) return { parts, sure: false };
   let sure = true;
-  for (const { text: said, next } of cut(text)) {
+  for (const { text: said, next } of requests) {
     let p = said;
     const looked = parts.filter((x) => ['web', 'think', 'pc'].includes(x.kind)), before = looked.at(-1);
     // "Also find a hotel there": where the one before was about.
     const where = before && /\b(?:over )?there\b/i.test(p) && placeIn(before.text);
-    if (where) p = p.replace(/\b(?:over )?there\b/i, `in ${where}`);
+    if (where) p = resolveReference(p, /\b(?:over )?there\b/i, `in ${where}`);
     const sought = looked.filter((x) => LOOKUP.test(x.text)).at(-1) || before; // "book it" is about what was looked for, not about the letter after that
     // A reminder is told as it stands, so it has to say what "it" is.
     const name = before && /\b(?:it|them|that one|those)\b/i.test(p) ? thing(sought.text) : '';
-    if (name && /^remind me\b/i.test(p)) p = p.replace(/\b(?:it|them|that one|those)\b(?=(?: (?:at|on|by|tomorrow|today|tonight|before|in)\b.*)?$)/i, name);
+    if (name && /^remind me\b/i.test(p)) p = resolveReference(p, /\b(?:it|them|that one|those)\b(?=(?: (?:at|on|by|tomorrow|today|tonight|before|in)\b.*)?$)/i, name);
     const now = known(p);
     if (now) {
       if (next && before) sure = false; // an immediate action can't be done ahead of its prerequisite
@@ -119,9 +129,10 @@ function wishes(text, { known = () => false } = {}) {
     // "The hotel" of a later part is the one of an earlier part.
     const nouns = (s) => (s.toLowerCase().match(/\p{L}{4,}/gu) || []).map((w) => w.replace(/s$/, ''));
     const known1 = new Map(looked.flatMap((x) => nouns(x.text).map((w) => [w, x.n])));
-    const again = [...p.toLowerCase().matchAll(/\bthe ((?:\p{L}+ ?){1,3})/gu)].flatMap((m) => m[1].trim().split(' ')).map((w) => known1.get(w.replace(/s$/, ''))).find(Boolean);
-    const leans = LEANS.test(p) || !!again, many = /\b(?:them|both|all|those|these|each|everything|results|which)\b/i.test(p) || MAKES.test(p) || /^compare them/i.test(p);
-    let kind = place(p);
+    const instruction = unquoted(p);
+    const again = [...instruction.toLowerCase().matchAll(/\bthe ((?:\p{L}+ ?){1,3})/gu)].flatMap((m) => m[1].trim().split(' ')).map((w) => known1.get(w.replace(/s$/, ''))).find(Boolean);
+    const leans = LEANS.test(instruction) || !!again, many = /\b(?:them|both|all|those|these|each|everything|results|which)\b/i.test(instruction) || MAKES.test(instruction) || /^compare them/i.test(instruction);
+    let kind = place(instruction);
     if (kind === 'front' && before && !/\b(?:this|here)\b/i.test(p) && again) kind = place(p.replace(FRONT, '')) || 'pc';
     // What only refines the search before it is the same job.
     if (before && before === parts.at(-1) && ['web', 'think'].includes(before.kind) && LOOKUP.test(before.text) && !PAPER.test(p) && looked.length === 1 && (/^(?:compare|summari[sz]e|list|rank)\b/i.test(p) || (leans && !again && /^(?:give me|tell me|show me|pick|choose)\b/i.test(p)))) {
@@ -132,6 +143,8 @@ function wishes(text, { known = () => false } = {}) {
     if (after.length && (!kind || kind === 'front')) kind = PAPER.test(p) ? 'pc' : SENDS.test(p) || /\bcalendar\b/i.test(p) ? 'hands' : MAKES.test(p) || /^compare|^summari|^tell|^write/i.test(p) ? 'think' : '';
     if (after.length && kind === 'pc' && /\b(?:calendar|inbox)\b/i.test(p)) kind = 'hands';
     if (!kind || kind === 'front' || (leans && !after.length) || (['web', 'think'].includes(kind) && BARE.test(p) && !after.length)) sure = false;
+    // A timer or another local step is absent from looked, but “then” still requires it to succeed.
+    if (next && parts.at(-1)?.kind === 'now') after.push(parts.at(-1).n);
     parts.push({ n: parts.length + 1, kind, text: capital(p), after });
   }
   if (parts.length > 8) sure = false;
@@ -146,16 +159,26 @@ function akin(a, b) {
   return [...words(b)].some((w) => one.has(w));
 }
 
+// Waiting for a local shortcut says nothing about whether this job can use a background worker.
+const needsWork = (p, parts) => p.after.some((n) => parts[n - 1].kind !== 'now');
+
 /**
  * Whether something said during a job is a thing of its own, or several, that need not disturb it.
  * @param job what the running job is about
+ * @param sure the caller already knows this is an independent request
  * @returns as wishes(), or null when it may be about the job: that is for whoever does it
  */
-function apart(text, { job = '', known } = {}) {
+function apart(text, { job = '', known, room = true, sure = false } = {}) {
   const { how, text: rest } = marked(text), found = wishes(rest, { known });
-  if (!found.sure || !found.parts.some((p) => p.kind !== 'now')) return null;
+  if (!found.parts.length) return null;
+  // Reuse the reading for the local and explicit cases as well. A quick local answer needs no worker.
+  const local = found.parts.every((p) => p.kind === 'now');
+  if (local && found.sure && how && rest !== text) return found;
+  if (!room) return null;
+  if (sure && (found.sure || found.parts.length > 1)) return found;
+  if (!found.sure || local) return null;
   for (const p of found.parts) {
-    if (p.kind === 'now' || p.after.length) continue;
+    if (p.kind === 'now' || needsWork(p, found.parts)) continue;
     if (p.kind === 'hands') return null; // "after that" has been heard before; now is the turn of the other
     if (how === 'strong') {
       if (p.kind === 'pc' && !/\b(?:my|the|in|all) (?:\w+ )?(?:downloads|desktop|documents|pictures|photos|screenshots|videos|music|invoices|receipts)\b|\bnew \w+|\.\w{2,4}\b/i.test(p.text)) return null;
@@ -169,4 +192,4 @@ function apart(text, { job = '', known } = {}) {
   return { ...found, how };
 }
 
-module.exports = { marked, cut, wishes, apart, akin, thing, place, LEANS, FRONT };
+module.exports = { marked, cut, wishes, apart, akin, thing, place, needsWork, LEANS, FRONT };

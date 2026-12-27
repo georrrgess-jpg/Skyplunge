@@ -8,7 +8,8 @@ const namesOf = (part) => part.split('|').map((n) => n.trim().replace(quotes, '$
 
 /** "File > Save as|Export", "on report.pdf > Rename", "View > Status bar = off" */
 function parse(rest) {
-  let text = rest.trim().replace(/^(?:path|open)\s+(?=.*>)/i, '');
+  const explicit = /^path\s+/i.test(rest.trim());
+  let text = rest.trim().replace(explicit ? /^path\s+/i : /^open\s+(?=.*(?:>|→|»|›))/i, '');
   const [, before, state] = /^(.*\S)\s*(?:=|:)\s*(on|off)$/i.exec(text) || [];
   if (before) text = before;
   const [, on] = /^(on)\s+/i.exec(text) || [];
@@ -16,7 +17,8 @@ function parse(rest) {
   const parts = text.split(/\s*(?:->|→|»|›|>)\s*/).map(namesOf).filter((n) => n.length);
   if (!parts.length) throw new Error('menu needs the way, such as `menu File > Save as` or `menu on NAME > Rename`');
   if (parts.length > 7) throw new Error('that way is too long');
-  return { op: 'menu', on: on ? parts[0] : null, path: on ? parts.slice(1) : parts, names: parts.at(-1), ...(state ? { turn: /on/i.test(state) } : {}) };
+  return { op: 'menu', on: on ? parts[0] : null, path: on ? parts.slice(1) : parts, names: parts.at(-1),
+    ...(explicit && !on ? { explicit: true } : {}), ...(state ? { turn: /on/i.test(state) } : {}) };
 }
 
 /** The way in short. Its end is never left out: that is what somebody says yes to. */

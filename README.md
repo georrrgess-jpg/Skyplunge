@@ -4,6 +4,19 @@ Bob lives at the top of your Windows screen. Press **Ctrl+Shift+Space**, say wha
 
 ![Bob's own window while he looks for a flight: the step he is on, what comes next, today's tasks and what he did lately](assets/screenshot.png)
 
+## Bob 6.4 preview
+
+This local Windows preview focuses on drawing in Paint, recognizing menus and carrying out spoken instructions in order.
+
+| Try this | What happens |
+| --- | --- |
+| **“Draw an apple in Paint.”** | Bob saves a new PNG in **Pictures › Bob**, asks Windows to edit that file in Paint and checks the window. If Paint is busy, the saved picture stays available. |
+| **“Choose Save As from the File menu.”** | With the intended Windows app in front, Bob checks the menu labels on this PC. An uncertain match or a window change stops the action. You still choose the destination in the dialog. |
+| **“Click View, then Zoom, then Zoom In.”** | Bob follows the menu in order. Windows access keys, trailing dots and displayed shortcuts can be part of a label. |
+| **“Copy that table to Excel. All twelve pages.”** | With Browser link set up, Bob understands a pause before the page count. You still control site access, page changes and saving the file. |
+
+For a draft, put literal commands inside quotation marks. In a request such as **“Set a timer for five minutes then research old bridges”**, the research waits for the timer. See the [6.4 verification notes](BOB-6.4-REVIEW.md) for the live Paint checks, routing measurements and limits.
+
 ## Bob 6.3 preview
 
 Open **What’s new** to try the new tools. The Bob installer is a local Windows preview. The [browser extension source](https://github.com/georrrgess-jpg/Skyplunge/tree/bob-browser-source) is published separately.

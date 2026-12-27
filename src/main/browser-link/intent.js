@@ -1,7 +1,21 @@
 'use strict';
 const choices = { chrome: 'Chrome', edge: 'Edge', firefox: 'Firefox' };
 const which = (exe) => ({ chrome: 'chrome', msedge: 'edge', firefox: 'firefox' })[String(exe || '').toLowerCase().replace(/\.exe$/, '')];
-const number = (n) => n === 'twelve' ? 12 : Number(n);
+// A pause before "all twelve pages" often comes back from speech as
+// a sentence break. Only accept a complete count clause, never another job.
+// Keep the same ceiling as jobs-tables.collect, including spoken numbers.
+const counts = 'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty'.split(' ');
+function pageCount(words) {
+  if (!words) return 12;
+  const name = words.toLowerCase().replace(/-/g, ' ');
+  if (/^\d{1,2}$/.test(name)) return Number(name);
+  if (name === 'thirty') return 30;
+  if (name.startsWith('twenty ')) {
+    const ones = counts.indexOf(name.slice(7));
+    return ones > 0 && ones < 10 ? 20 + ones : 0;
+  }
+  return counts.indexOf(name);
+}
 function intent(words) {
   const s = words.trim().replace(/^(?:(?:hey )?bob[,! ]+)?(?:(?:can|could|would) you )?(?:please )?/i, '').replace(/(?:,? please)?[.?!]*$/i, '');
   let m;
@@ -12,7 +26,12 @@ function intent(words) {
   }
   if (/^(?:sum up|summari[sz]e|give me a summary of) (?:(?:all|of|my|the|these|open|browser) )*tabs(?: i have open)?$/i.test(s)) return { op: 'summary' };
   if ((m = /^(?:find|locate|show me) (?:the |my |an? )?(?:open )?tab (?:with|containing|about|that has) (?:the |my |an? )?(.{1,120})$/i.exec(s))) return { op: 'find', query: m[1] };
-  if ((m = /^(?:copy|export|put|save) (?:this|that|the) (?:web )?table (?:to|in|into) (?:an? )?(?:excel(?: (?:file|workbook|sheet))?|spreadsheet)(?:,?\s+(?:all )?(?:(\d{1,2}|twelve) )?pages)?$/i.exec(s))) return { op: 'table', limit: m[1] ? number(m[1].toLowerCase()) : 12 };
+  if ((m = /^(?:copy|export|put|save) (?:this|that|the) (?:web )?table (?:to|in|into) (?:an? )?(?:excel(?: (?:file|workbook|sheet))?|spreadsheet)(?:[,.]?\s+(?:(all|the first|first) )?(?:(\d{1,2}|[a-z]+(?:[ -][a-z]+)?) )?(pages?))?$/i.exec(s))) {
+    const limit = pageCount(m[2]);
+    if (limit < 1 || limit > 30 || (!m[2] && m[1] && !/^all$/i.test(m[1])) ||
+        (m[3] && /^page$/i.test(m[3]) !== (limit === 1))) return;
+    return { op: 'table', limit };
+  }
   if (/^fill (?:this|that|the)(?: (?:form|field|page))? (?:in )?(?:like|as|the same as) (?:i did |you did )?last time$/i.test(s)) return { op: 'reuse' };
   if (/^(?:do|repeat|apply) (?:this|that|it) (?:for|to|on) (?:every|each) row$/i.test(s)) return { op: 'rows' };
   if (/^(?:work (?:in|on)|use|read) (?:an? |my |the |this )?background tab(?: while i use another(?: one| tab)?)?$/i.test(s)) return { op: 'tabs' };

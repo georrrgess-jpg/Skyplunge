@@ -116,7 +116,21 @@ function replaceEnd(before, after, match) {
   if (/^actually$/i.test(cue) && /\b(?:19|20)\d{2}$/.test(before) && /^(?:19|20)\d{2}(?:[.!?]|$)/.test(after))
     return before.slice(0,-4) + after;
   if (weak && !breath && !sorry && !/^no$/i.test(cue)) return null;
-  if (weak && left.includes('.') && !pause) return null;
+  if (/^actually$/i.test(cue) && left.includes('.') && number.end.test(before)) {
+    // "Meet at seven. Actually, eight." is a replacement. Preserve the
+    // first fact if the second number belongs to another unit or sentence
+    // ("Actually, eight people are coming"). A clock time can gain am/pm.
+    const old = number.end.exec(before), next = number.start.exec(after);
+    const clock = (unit) => /^ (?:[ap]\.?m\.?|o[’']clock)$/i.test(unit || '');
+    const time = clock(old[1]) || /\b(?:at|by|until|from|around|before|after) $/i.test(before.slice(0, old.index));
+    if (!next) return null;
+    // A final "p.m." can supply the sentence stop itself.
+    const tail = after.slice(next[0].length);
+    const ended = clock(next[1]) && next[1].endsWith('.') && /^ \p{Lu}/u.test(tail);
+    if (!ended && !/^(?:[.!?](?:\s|$)|$)/.test(tail)) return null;
+    if (next[1] && next[1].toLowerCase() !== old[1]?.toLowerCase() && !(time && clock(next[1]))) return null;
+    if (!pause && !time) return null;
+  } else if (weak && left.includes('.') && !pause) return null;
   if (/^no$/i.test(cue) && /^one\b/i.test(after) && !pause) return null;
   if (/^i mean$/i.test(cue) && /^(?:it|what|that|every|something|no)\b/i.test(after)) return null;
   if (/^i mean$/i.test(cue) && /^to /i.test(after) && !/\bto /i.test(before)) return null;
@@ -220,7 +234,9 @@ function speech(raw, field) {
   // Never clean a quoted word, address or literal code as a hesitation.
   const text = input.split(/("[^"\n]*"|“[^”\n]*”|`[^`\n]*`|(?:https?:\/\/|www\.)\S+|(?<![\w.+-])[\w.+-]+@[\w.-]+)/giu).map((piece, i) => {
     if (i % 2) return piece;
-    const result = corrections(starts(pauses(abandoned(piece))));
+    // Dropping a hesitation can leave two spaces between the sentence
+    // stop and the correction cue. Keep that punctuation visible to CUE.
+    const result = corrections(starts(pauses(abandoned(piece)).replace(/ +/g, ' ')));
     correction ||= result.correction;
     if (field === 'search' || field === 'comment') return result.text;
     return result.text.replace(BREAK, (_, unit) => unit.toLowerCase() === 'line' ? '\n' : '\n\n');

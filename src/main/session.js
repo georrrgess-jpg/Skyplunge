@@ -9,6 +9,7 @@ const { findWindow, isBrowser, pickTab, shortNames } = require('./apps');
 const { classifyAnswer } = require('./risk');
 const { activeLauncher, launcherInFront, editorField } = require('./active-field');
 const { clicksOf } = require('./pace');
+const { menuRoute } = require('./menus/spoken');
 const { open: openOffer } = require('./packs/offer');
 const { Listener, LISTEN_PER_MINUTE, join, meant, GOES_ON } = require('./listen');
 const { aloud } = require('./spoken');
@@ -1122,7 +1123,7 @@ class Session extends EventEmitter {
         return this.waitForMore({ ...what, must: says.must }, Math.max(left, 15));
       }
       if (says.must) return this.noMore({ ...what, must: true });
-    } else if (!this.agent.approval && !this.early.length && isUnfinished(text)) {
+    } else if (!this.agent.approval && !this.early.length && isUnfinished(text) && !(what.direct && menuRoute(text))) {
       // "Open the..." and a breath: wait for the rest instead of guessing.
       turn.outcome = 'held';
       return this.waitForMore(what);
@@ -1157,6 +1158,7 @@ class Session extends EventEmitter {
   }
 
   careOf(text) {
+    if (!this.agent.running && !this.asked && menuRoute(text)) return 'certain';
     const one = (t) => {
       const skill = this.skillFor(t);
       if (skill) return skill.weak ? null : skill.care || 'soon';
@@ -1558,8 +1560,12 @@ class Session extends EventEmitter {
     const missing = !guarded && !by && !wrong && !this.early.length && this.missing.hear(text, { spoken });
     if (missing?.over) return;
     if (missing) text = missing.text;
+    // Keep the levels of an explicit menu path together. A previous job,
+    // correction, suggestion or queued instruction cannot name a live menu.
+    const menu = this.uia && !this.early.length && !this.agent.running && !this.asked && text === original &&
+      (source === 'typed' || source === 'spoken') && menuRoute(text, this.input);
     let deep = false; // it takes the model, whatever a part of it sounds like
-    if (!whole && !this.early.length) {
+    if (!menu && !whole && !this.early.length) {
       const read = this.reading(text);
       deep = !!read.deep;
       if (read.parts) return this.together(read.parts, { spoken, during, turn, by, onDrawing });
@@ -1647,14 +1653,14 @@ class Session extends EventEmitter {
     if (again && (await again)) return;
     if (lost() || !this.active) return interrupted();
 
-    return this.shortcuts(text, { early, spoken, wasAsked, unanswered, taught, guarded, submission, lost });
+    return this.shortcuts(text, { early, spoken, wasAsked, unanswered, taught, guarded, submission, lost, menu: !taught && text === original && menu });
   }
 
-  async shortcuts(text, { early, spoken, wasAsked, unanswered, taught, guarded, submission, lost, localPlan }) {
+  async shortcuts(text, { early, spoken, wasAsked, unanswered, taught, guarded, submission, lost, localPlan, menu }) {
     if (unanswered) this.agent.note(`Just before this they asked “${unanswered}” and have not had an answer. Answer it as well, even if what follows was not meant for you, unless it replaces the question`);
     this.screen.followCursor();
     if (!early.length) this.emit('caption', { kind: 'clear' });
-    const { steps, complete, hint } = localPlan || this.understand(text), previous = localPlan ? null : this.last;
+    const { steps, complete, hint } = localPlan || (menu ? { steps: [] } : this.understand(text)), previous = localPlan ? null : this.last;
     this.last = null;
     // Leave out what was already started mid-sentence.
     const begun = [...early];
@@ -1730,7 +1736,7 @@ class Session extends EventEmitter {
     if (done.length) this.agent.note(`Bob has already done the first part of this request: ${done.map((s) => s.note).join('; ')}. Do not repeat it, carry on from there; a new window may still be loading${done.some((s) => s.kind === 'screenshot') ? '. The screenshot is on the clipboard, ready to paste with ctrl+v' : ''}`);
     else if (hint) this.agent.note(`Bob’s own first guess, which may be wrong: ${hint}`);
     if (ran.error) this.agent.note(`A shortcut for the next part did not work: ${ran.error}. Do it the normal way`);
-    this.work(text, { fresh: !done.length && !ran.error, reply: wasAsked });
+    this.work(text, { fresh: !done.length && !ran.error, reply: wasAsked, menu });
   }
 
   /**
@@ -1738,11 +1744,11 @@ class Session extends EventEmitter {
    * @param fresh false when part of it is done already
    * @param reply true when it answers a question of Bob's, so that it means nothing by itself
    */
-  work(text, { fresh = true, reply = false } = {}) {
+  work(text, { fresh = true, reply = false, menu = null } = {}) {
     const { agent } = this;
     const taught = this.corrected?.(text);
     const { last: before } = this.jobs, last = before?.good && !before.stale && Date.now() - before.at < 30 * 60e3 ? before.text : '';
-    const known = fresh && !reply && (taught ? this.wayFor(text) : agent.routines.ready(text, { place: placeOf(agent.front()), title: this.input.foregroundTitle(), last }));
+    const known = fresh && !reply && (taught ? this.wayFor(text) : menu || agent.routines.ready(text, { place: placeOf(agent.front()), title: this.input.foregroundTitle(), last }));
     // "Click Save" takes no thinking: he presses it by name. If there is no such thing, or two, the model looks.
     const clicks = !known && fresh && !reply && this.uia ? clicksOf(text) : [];
     this.jobs.begin(known?.whole || text, { known: !!(known || clicks.length), reply });

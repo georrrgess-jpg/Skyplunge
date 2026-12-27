@@ -76,6 +76,19 @@ function fixture(t, tabs = [tab()]) {
   return Object.assign(f, { ctx, host, ledger, ui, agent, run, view: ui.view });
 }
 
+test('spoken page counts survive a pause and never absorb another command', () => {
+  for (const [tail, limit] of [
+    ['. All twelve pages.', 12], [', the first three pages', 3], [' first twenty-one pages', 21],
+    [' twenty nine pages', 29], [', one page', 1], [', 1 page', 1], [', all thirty pages', 30],
+  ]) {
+    assert.deepEqual(intent('Copy that table to Excel' + tail), { op: 'table', limit }, tail);
+  }
+  for (const tail of ['. Three pages and send it.', ', 31 pages', ', twenty-ten pages', ', the first pages',
+    ', zero pages', ', 0 pages', ', two page', '. Skip ten pages.', '. All twelve pages. Then delete this.']) {
+    assert.equal(intent('Copy that table to Excel' + tail), undefined, tail);
+  }
+});
+
 test('direct voice requests distinguish Browser link work from ordinary browsing', () => {
   for (const [words, expected] of [
     ['copy this table to Excel, all twelve pages', { op: 'table', limit: 12 }],

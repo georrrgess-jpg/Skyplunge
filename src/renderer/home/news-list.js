@@ -2,6 +2,14 @@
 //   { icon: from icons.js, title, text: a sentence or two, page: the page it lives on | say: what he does when it is tried, does: the word on the button }
 // `small` ones stand below them, to be read only. What needs a page that is not there is left out.
 export const NEWS = [
+  { icon: 'brush', title: 'Keep the drawing', text: 'Try “Draw an apple in Paint”. Bob saves a new PNG in Pictures › Bob and checks that Paint can open it. If Paint stalls, you still have the picture.' },
+  { icon: 'flow', title: 'Say the menu path', text: 'Try “Choose Save As from the File menu” in the window you’re using. Bob checks the menu at each step and stops if the choice is unclear.' },
+  { icon: 'mic', title: 'Give instructions in order', text: 'Use “then” for steps that belong together. Bob keeps quoted text together, even when what you’re writing contains another command.' },
+  { icon: 'lock', small: true, title: 'Keep control', text: 'If you change windows during a direct menu request, Bob stops before another click. He checks the action even when the menu shows a keyboard shortcut.' },
+  { icon: 'check', small: true, title: 'Less waiting', text: 'Bob checks fewer possible command combinations when you ask for one thing. Recognized menu paths run on this PC.' },
+];
+
+export const SIX_THREE = [
   { icon: 'changes', page: 'changes', title: 'What did they change?', text: 'Compare two files, review key changes side by side and save a marked copy. Try “Accept all but the third” or “Write to them about it”.', does: 'Compare files' },
   { icon: 'manuscript', page: 'manuscript', title: 'Work across chapters', text: 'Map a Word document or text file on this PC. Check contradictions, review the estimate and choose which edits go into a new Word copy.', does: 'Open a manuscript' },
   { icon: 'programs', page: 'programs', title: 'Teach Bob a program', text: 'Say “Learn this program” with the window in front. Review its controls, record three jobs and export a guide without your personal notes.', does: 'See program guides' },

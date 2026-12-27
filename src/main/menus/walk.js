@@ -8,6 +8,7 @@ const { Aborted, sleep } = require('../input');
 const { nearby, short, sameControl } = require('../outline');
 const { placeOf } = require('../routines');
 const { bare, key, match, rank, onePlace } = require('./names');
+const { chord, label } = require('./labels');
 const { walkWritten } = require('./written');
 
 const FIRST_MS = 700, OPEN_MS = 1100, SLOW_MS = 2500; // for the first level, which is mostly there, for one that was just opened, and for one whose window is there with nothing in it yet
@@ -22,14 +23,18 @@ const BROWSER = /^(?:chrome|msedge|firefox|brave|opera|vivaldi|arc)$/i;
 // Where a program keeps what is not in view. "Show more options" is in the right-click menu of Windows 11.
 const BEHIND = ['Show more options', 'Application menu', 'App menu', 'Main menu', 'Settings and more', 'Customize and control Google Chrome', 'Customise and control Google Chrome', 'See more', 'More options', 'More commands', 'Menu', 'More'];
 
-const sig = (r) => `${r.type}|${key(r.name)}|${r.layer || ''}`, spot = (r) => `${sig(r)}|${r.x}|${r.y}`;
+const sig = (r) => JSON.stringify([r.type, key(r.name), r.layer, r.automationId]), spot = (r) => `${sig(r)}|${r.x}|${r.y}`;
 
 /** What was not there before. A tree that opens pushes the rest down, so a place alone says nothing. */
 function added(before, now) {
   if (!before) return now;
   const count = (list) => list.reduce((m, r) => m.set(sig(r), (m.get(sig(r)) || 0) + 1), new Map());
   const had = count(before), has = count(now), at = new Set(before.map(spot));
-  const more = now.filter((r) => has.get(sig(r)) > (had.get(sig(r)) || 0) && !(had.has(sig(r)) && at.has(spot(r))));
+  // Some providers expose all submenu entries from the start and only
+  // change their visibility when the parent expands.
+  const hidden = new Set(before.filter((r) => r.type === MENU && r.away).map(spot));
+  const more = now.filter((r) => (!r.away && hidden.has(spot(r))) ||
+    (has.get(sig(r)) > (had.get(sig(r)) || 0) && !(had.has(sig(r)) && at.has(spot(r)))));
   return more.some((r) => r.front) ? more.filter((r) => r.front) : more;
 }
 
@@ -70,6 +75,7 @@ class Walk {
   async enter(hit) {
     const over = this.above(), how = await this.open(hit);
     this.opened.push({ hit, how, over });
+    this.from = hit;
     this.note('opened', { name: hit.name, type: hit.type, open: hit.open, away: hit.away, key: hit.key, how });
     return how;
   }
@@ -81,6 +87,7 @@ class Walk {
 
   halt() {
     if (this.signal?.aborted) throw new Aborted();
+    if (this.batch.menuWindow && !this.batch.menuWindow()) throw keep(missing('the active window changed during the menu request', { waited: true }));
   }
 
   /**
@@ -96,15 +103,15 @@ class Walk {
       if (!this.uia.level || (!all && late >= patience)) return { things, dumb: true };
       if (!all) continue; // an unanswered read isn't a fresh view of the last level
       this.take(all, over);
-      things = added(before, this.all).filter((r) => key(r.name) && !this.opened.some((o) => o.hit.type === r.type && o.hit.name === r.name && o.hit.x === r.x && o.hit.y === r.y));
-      const fits = more && !before ? things.filter((r) => this.opens(r)) : things;
+      things = this.entries(before).filter((r) => key(r.name) && !this.opened.some((o) => sameControl(o.hit, r) && o.hit.x === r.x && o.hit.y === r.y));
+      const fits = this.explicit ? things.filter((r) => this.onPath(r, more)) : more && !before ? things.filter((r) => this.opens(r)) : things;
       let hit = this.pickOne(match(fits, names, { more, loose: false }));
       const drawing = (h) => !!h?.item?.away && h.item.type === MENU && late < AWAY_MS;
       if (hit?.item && !hit.item.off && !drawing(hit)) return { hit, things };
       const now = things.map(spot).join('\n');
       if (now !== was) (was = now), (since = Date.now());
       if (things.length && Date.now() - since >= SETTLED_MS) {
-        hit ||= this.pickOne(match(fits, names, { more }));
+        if (!this.explicit) hit ||= this.pickOne(match(fits, names, { more }));
         if (!drawing(hit) && (hit || before || late >= patience)) return hit ? { hit, things } : { things };
       }
       if (late >= patience) return { hit, things };
@@ -116,9 +123,37 @@ class Walk {
     this.all = over && all.some((r) => r.front) ? [...all, ...this.all.filter((r) => !r.front)] : all;
   }
 
+  /** A parent that was already open has no before/after difference.
+   * Never fill in a missing entry with an unrelated control behind it. */
+  entries(before) {
+    const { from, all } = this;
+    if (before || !from || from.type === TAB) return added(before, all);
+    if (from.type === TREE) return this.branch(all);
+    const front = all.filter((r) => r.front);
+    if (front.length) {
+      if (!from.front) return front;
+      const top = this.above()[0];
+      if (top && top !== String(from.layer)) return front.filter((r) => String(r.layer) === top);
+      // Same popup window, a second column to either side of its parent.
+      return front.filter((r) => Math.abs(r.x - from.x) >= (r.w + from.w) / 2 - 4);
+    }
+    if (from.type !== MENU && !this.explicit) return all;
+    return all.filter((r) => r.type === MENU && !from.front && r.y > from.y + from.h / 2);
+  }
+
   /** At the start of a way only that counts which something may open behind: a page is full of links. */
   opens(r) {
     return r.type !== LINK && (rank(r) <= 3 || !BROWSER.test(this.input.foregroundExe?.() || ''));
+  }
+
+  /** A spoken path starts in the menu bar or ribbon. An intermediate
+   * command must actually expand, even if its name looks right. */
+  onPath(r, more) {
+    if (r.away || r.password) return false;
+    if (!this.from) return !r.front && ((r.type === MENU && /^alt\s*[+,]\s*[a-z]$/i.test(r.key || '')) ||
+      (r.type === TAB && more) || ([MENU, 50000, 50031].includes(r.type) && r.open !== undefined));
+    if (more) return r.open !== undefined && [MENU, 50000, 50031, 50003].includes(r.type);
+    return [MENU, 50000, 50002, 50031].includes(r.type);
   }
 
   /** Whether more of the program may be behind it. In a page a button "More" may do anything, so there it has to say that it opens. */
@@ -127,13 +162,16 @@ class Walk {
   }
 
   /** Only indented descendants up to the next sibling belong to the open branch. */
-  pickOne(hit) {
+  branch(items) {
     const from = this.from;
-    if (!hit?.many) return hit;
-    if (from?.type !== TREE) return hit;
     const indent = (r) => r.x - r.w / 2, lower = this.all.filter((r) => r.type === TREE && r.y > from.y && r.layer === from.layer);
     const next = Math.min(Infinity, ...lower.filter((r) => indent(r) <= indent(from) + 2).map((r) => r.y));
-    const under = hit.many.filter((r) => lower.includes(r) && r.y < next);
+    return items.filter((r) => lower.includes(r) && r.y < next);
+  }
+
+  pickOne(hit) {
+    if (!hit?.many || this.from?.type !== TREE) return hit;
+    const under = this.branch(hit.many);
     return under.length === 1 ? { ...hit, many: undefined, item: under[0] } : hit;
   }
 
@@ -141,7 +179,7 @@ class Walk {
   current(hit, all) {
     const matches = (all || []).filter((r) => sameControl(hit, r)).filter((r, i, list) => !list.slice(0, i).some((o) => onePlace(o, r)));
     const one = matches.length === 1 && matches[0];
-    if (!one || one.off || (hit.check && one[hit.check[0]] !== hit.check[1]) || (hit.key && hit.key !== one.key)) {
+    if (!one || one.off || (hit.check && one[hit.check[0]] !== hit.check[1]) || hit.own !== one.own || hit.key !== one.key || hit.keys !== one.keys) {
       throw keep(missing(`"${name(hit)}" ${one?.off ? 'is greyed out' : matches.length > 1 ? 'is in more than one place' : 'changed or disappeared'}. Check the menu again`, { waited: true }));
     }
     return { ...one, wanted: hit.wanted, near: hit.near, mark: hit.mark, by: hit.by, byMouse: hit.byMouse, check: hit.check };
@@ -171,10 +209,13 @@ class Walk {
   /** Opens what is behind something. @returns how, 'open' when it was open already */
   async open(hit, { mouse = false } = {}) {
     const { uia, input } = this;
+    this.halt();
+    if (!this.mayType()) throw keep(missing('the window changed before opening the menu', { waited: true }));
     if (!mouse) {
       if (hit.open || (hit.type === TAB && hit.on)) return 'open';
       const how = await uia.act(this.hwnd, hit, 'open');
       this.halt();
+      if (this.explicit && how == null) throw keep(missing('the program did not confirm opening the menu', { waited: true }));
       if (how !== '') {
         input.mark?.();
         uia.seen = null;
@@ -231,6 +272,7 @@ class Walk {
   async hit(hit) {
     if (this.agreed) this.bob.granted = true;
     const find = async (again) => {
+      this.halt();
       if (!this.mayType()) throw keep(missing('the window changed while using the menu. Look again', { waited: true }));
       if (!again) return hit;
       const now = this.current(hit, await this.uia.level(this.hwnd));
@@ -300,7 +342,7 @@ async function context(w, on) {
  */
 async function walk(bob, cmd, batch) {
   const { lessons } = bob, app = placeOf(bob.front?.()), { path } = cmd, plainly = cmd.on || !path.length || path.length > 6;
-  const known = plainly ? null : lessons?.wayTo(app, path.at(-1)), other = known && known.map(key).join('>') !== path.map((n) => key(n[0])).join('>');
+  const known = plainly || cmd.explicit ? null : lessons?.wayTo(app, path.at(-1)), other = known && known.map(key).join('>') !== path.map((n) => key(n[0])).join('>');
   const gone = (e) => e.missing && !e.grey;
   let went = null, first = null;
   if (other && path.length === 1) went = await old().catch(remember);
@@ -332,8 +374,9 @@ async function walk(bob, cmd, batch) {
  * @param way { on: names of the thing to right-click, path: [names of each level], turn: true or false for what has a tick }
  * @returns { keys: its shortcut, things: what is in it when it is only opened, names: as they are called here, trace: all that was opened and pressed }
  */
-async function once(bob, { on = null, path, turn }, batch) {
+async function once(bob, { on = null, path, turn, explicit = false }, batch) {
   const w = new Walk(bob, batch), done = on ? [on[0]] : [], trace = [];
+  w.explicit = explicit;
   w.agreed = bob.settings.get('approval') === 'always'; // then the whole way was agreed to before it began, see agent.guard
   try {
     let before = on ? await context(w, on) : null;
@@ -345,9 +388,10 @@ async function once(bob, { on = null, path, turn }, batch) {
     for (let i = 0, looked = false; i < path.length; i++) {
       const names = path[i], last = i === path.length - 1, more = !last;
       let { hit, things, dumb } = await w.inside(names, { before, more, patience: i || on ? OPEN_MS : FIRST_MS });
-      if (!hit && (await w.uia.realise?.(w.hwnd, names[0]))) ({ hit, things } = await w.level(names, { before, more, patience: 400 }));
+      if (!explicit && !hit && (await w.uia.realise?.(w.hwnd, names[0]))) ({ hit, things } = await w.level(names, { before, more, patience: 400 }));
+      if (hit?.many && new Set(hit.many.map(name)).size > 1) throw keep(missing('Several commands fit that name. Check the menu and choose one of ' + contents(hit.many), { waited: true }));
       if (hit?.many) throw keep(missing(`${hit.many.length} things there are called "${name(hit.many[0])}"; \`list\` and press the right one by its number`, { waited: true }));
-      if (!hit && !looked) {
+      if (!explicit && !hit && !looked) {
         const lid = match(things.filter((r) => !r.off && w.keeps(r)), BEHIND, { more: true, loose: false }), one = lid?.item;
         if (one && !path.some((p) => p.some((n) => key(n) === key(one.name)))) {
           looked = true; // once: what is not there either is not here at all
@@ -358,7 +402,7 @@ async function once(bob, { on = null, path, turn }, batch) {
           continue;
         }
       }
-      if (!hit && !i && !on && turn === undefined && things.length < 3) {
+      if (!explicit && !hit && !i && !on && turn === undefined && things.length < 3) {
         const read = await walkWritten(bob, path, batch); // it draws its menus by itself
         if (read) return read;
       }
@@ -369,7 +413,7 @@ async function once(bob, { on = null, path, turn }, batch) {
       item = { ...item, wanted: hit.wanted, near: hit.near, ...(on ? { mark: `on “${short(on[0], 40)}”` } : {}) };
       done.push(name(item));
       trace.push(name(item));
-      if (last && !(item.open !== undefined && turn === undefined)) {
+      if (last && !(item.open !== undefined && turn === undefined) && !(explicit && !i)) {
         if (turn !== undefined && item.on === turn) {
           await w.close();
           return { names: done, trace, was: turn };
@@ -378,12 +422,12 @@ async function once(bob, { on = null, path, turn }, batch) {
         if (turn !== undefined && item.type === MENU && item.on === undefined) throw missing(`this program does not tell whether "${name(item)}" is on, so it was not pressed; look at the picture, and press it only if it is not as it should be`, { waited: true, grey: true });
         if (turn !== undefined && item.on !== undefined) item.check = ['on', item.on];
         await w.choose(item);
-        return { keys: item.keys && short(item.keys, 24), names: done, trace };
+        const keys = item.keys || label(item.name).keys;
+        return { keys: chord(keys) ? short(keys, 24) : undefined, names: done, trace };
       }
       if (more && item.near) batch.notes.push(`Took "${name(item)}" for "${hit.wanted}".`);
       before = item.open || (item.type === TAB && item.on) ? null : w.all;
       const how = await w.enter(item);
-      w.from = item;
       if (how === 'open') before = null;
       if (last) {
         const { things: inside, dumb: mute } = await w.inside(['\u0000'], { before });

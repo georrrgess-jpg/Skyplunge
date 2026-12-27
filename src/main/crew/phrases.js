@@ -2,6 +2,7 @@
 // What people say about several things at once, as far as the words alone make it plain: that a wish is made of several,
 // that something should go on behind their own work, and what should become of one of the jobs.
 const { ORDER } = require('../jobs');
+const { unquoted } = require('./clauses');
 
 const HEY = '(?:(?:ok(?:ay)?|hey|and|so|now|alright|bob|please|can you|could you|would you)[, ]+)*';
 const DOING = "(?:work(?:ing)?|writ(?:e|ing)|typ(?:e|ing)|busy|gam(?:e|ing)|play(?:ing)?|stud(?:y|ying)|read(?:ing)?|watch(?:ing)?|cook(?:ing)?|eat(?:ing)?|do(?:ing)? (?:something else|other (?:things|stuff)|my own (?:thing|stuff)|my (?:homework|work|thing))|us(?:e|ing) (?:my|the) (?:computer|pc|mouse)|in (?:a|my|the) (?:meeting|call|class|lesson|shower|kitchen)|on (?:the phone|a call|a break|my break)|at lunch|away|out|gone|asleep|sleep(?:ing)?|having (?:lunch|dinner|breakfast|a coffee|a break)|driv(?:e|ing))";
@@ -54,7 +55,7 @@ const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** How many things to do are in these words: "sort my downloads, find a hotel and write a letter" has three. */
 function orders(text) {
-  const parts = text.split(/\s*[;\n]\s*|\s*,\s*(?:(?:and|then|also)\s+)*|\s+and (?:then |also )?|\s+then\s+/i).map((p) => p.replace(/^\s*(?:\d+[.)]|[-*•])\s*/, '').trim()).filter(Boolean);
+  const parts = unquoted(text).split(/\s*[;\n]\s*|\s*,\s*(?:(?:and|then|also)\s+)*|\s+and (?:then |also )?|\s+then\s+/i).map((p) => p.replace(/^\s*(?:\d+[.)]|[-*•])\s*/, '').trim()).filter(Boolean);
   return parts.filter((p) => ORDER.test(p)).length;
 }
 

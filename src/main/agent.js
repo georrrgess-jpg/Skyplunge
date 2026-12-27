@@ -431,7 +431,7 @@ class Batch {
           recovery.after(false);
         }
         // A box that came up, or a page that was still on its way: worth another try before the model is asked.
-        if (!again && !this.signal.aborted && e.missing && (await this.agent.secondChance(this, e, cmd))) continue;
+        if (!this.menuWindow && !again && !this.signal.aborted && e.missing && (await this.agent.secondChance(this, e, cmd))) continue;
         this.fail(e, cmd, line, app);
         return false;
       }
@@ -874,7 +874,7 @@ class Agent extends EventEmitter {
   /** @returns true when it got to the end, false when the model has to go on from here */
   async followRoute() {
     if (this.assistPrivate?.()) return this.assistLocal();
-    const { text, lines, done, how, failed, worked } = this.route;
+    const { text, lines, done, how, failed, worked, menuWindow } = this.route;
     this.route = null;
     this.ctl = new AbortController();
     const { signal } = this.ctl;
@@ -883,6 +883,10 @@ class Agent extends EventEmitter {
     if (this.halted) return true;
     const batch = (this.batch = new Batch(this, shot, signal));
     batch.known = true; // nobody made these words up
+    if (menuWindow) {
+      batch.menuWindow = menuWindow;
+      if (!menuWindow()) batch.halt();
+    }
     lines.forEach((l) => batch.push(l));
     await batch.end();
     if (this.halted) return true;
@@ -904,6 +908,15 @@ class Agent extends EventEmitter {
       return true;
     }
     this.trail.mixed = true;
+    // This path was for one live menu. A refusal or an unverified press
+    // cannot turn into another attempt by the model or a replay.
+    if (menuWindow) {
+      this.failed = this.trail.noReplay = true;
+      if (this.jobs?.current) this.jobs.current.noReplay = true;
+      if (!signal.aborted && !this.inbox.length) this.emit('caption', { kind: 'error', text: this.refused ?
+        'Cancelled.' : 'I couldn’t verify that menu choice. Check the open window and try the exact menu names.' });
+      return true;
+    }
     if (!signal.aborted && !this.inbox.length) failed?.(batch);
     if (this.halted) return true;
     this.note(`Bob began on “${short(text, 120)}” by himself, ${how}: ${short(lines.join(' → '), 600)}. ${batch.report()} Carry on from there; do not repeat what is done`);

@@ -31,7 +31,7 @@ test('signs are written, words that sound like signs stay words', () => {
 });
 
 /** A document with a cursor, and Bob with nothing but the part for this. */
-function desk(t, { app = { exe: 'winword', title: 'Letter - Word' } } = {}) {
+function desk(t, { pause = sleep, app = { exe: 'winword', title: 'Letter - Word' } } = {}) {
   const b = rig(t), doc = { text: '', from: 0, to: 0, keys: [], bold: [] };
   b.input.windows = [{ id: 2, front: true, ...app }];
   const put = (s) => ((doc.text = doc.text.slice(0, doc.from) + s + doc.text.slice(doc.to)), (doc.from = doc.to = doc.from + s.length));
@@ -60,20 +60,25 @@ function desk(t, { app = { exe: 'winword', title: 'Letter - Word' } } = {}) {
     for (const s of list) {
       b.say(s);
       await part.scribe.busy;
-      await sleep(5);
+      await pause(5);
     }
   };
   return { ...b, doc, said, part, buttons };
 }
 
 test('takes dictation until told to stop: sentences run on, and what is wrong is taken back by voice', async (t) => {
-  const b = desk(t);
+  // Keep the 5 ms between phrases separate from the 60 ms of deliberate
+  // silence, even when a loaded test runner wakes two timers together.
+  let pause = sleep;
+  const b = desk(t, { pause: (ms) => pause(ms) });
   await b.talk.start();
   const bar = [];
   b.talk.on('state', (s) => s.state === 'ready' && bar.push(s.detail));
   await b.said('Take dictation.');
   assert.match(b.captions.at(-1), /stop dictation/);
   assert.equal(bar.at(-1), 'Writing down what you say');
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  pause = (ms) => t.mock.timers.tick(ms);
   await b.said('Dear Anna, comma, new line.', 'Thank you for the flowers.', 'And for the cake.');
   assert.equal(b.doc.text, 'Dear Anna,\nThank you for the flowers and for the cake', 'a pause in a sentence does not end it');
   await b.said('We loved both of them.');
@@ -90,8 +95,14 @@ test('takes dictation until told to stop: sentences run on, and what is wrong is
   await b.said('Open Chrome and turn it up.');
   assert.match(b.doc.text, /See you soon! Open Chrome and turn it up$/, 'orders are words like any other');
   assert.ok(!b.log.some((l) => /launch|browser|volume/.test(l)), 'and nothing was done about them');
-  await sleep(110);
+  t.mock.timers.tick(54); // 5 ms from said() plus 54 ms
+  await b.part.scribe.busy;
+  assert.match(b.doc.text, /turn it up$/, 'still waiting one millisecond before the deadline');
+  t.mock.timers.tick(1);
+  await b.part.scribe.busy;
   assert.match(b.doc.text, /turn it up\.$/, 'the full stop comes once they have been quiet for a while');
+  t.mock.timers.reset();
+  pause = sleep;
   await b.said('Stop dictation.');
   await sleep(10);
   assert.match(b.captions.at(-1), /Dictation is off\. \d+ words written/);

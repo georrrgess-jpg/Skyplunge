@@ -111,6 +111,9 @@ class PaintApp {
 
   /** All that Windows knows of this window and of what lies on top of it, with places. */
   async things() {
+    // Inspecting controls can itself block inside a slow app. Check before
+    // asking UI Automation, including the very first look after startup.
+    await waitForCanvas(this.input, this.id, this.signal, this.pause, this.onWait);
     const { id } = this, popups = this.open().map(Number);
     const raw = await untilStopped(this.signal, () => this.uia.scout?.ask?.({ kind: 'outline', hwnd: id, popups, words: true, rows: true }, 1800).catch(() => null));
     return Array.isArray(raw) ? raw.filter((r) => r.w > 0 && r.h > 0).map((r) => ({ ...r, name: String(r.name || '').replace(/[&\u200b-\u200f\u202a-\u202e\ue000-\uf8ff]/g, '').trim() })) : [];

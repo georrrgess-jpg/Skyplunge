@@ -1,6 +1,7 @@
 'use strict';
 // Local safety net. The model is told to `confirm` before risky steps; this
 // checks its commands independently, so a forgotten confirm still stops here.
+const { mnemonic } = require('./menus/labels');
 
 const RISKY_LABEL =
   /\b(send|post|publish|tweet|share now|reply|forward|delete|remove|erase|discard|empty (the )?(trash|recycle bin)|move to (the )?(trash|recycle bin|bin)|clear (all )?(browsing |site )?(data|history)|buy|purchase|pay|place (your |my |an? )?(order|bid)|(complete|confirm|finish) (the |your |my )?(order|purchase|payment|booking|reservation)|bid now|order now|check ?out|book now|reserve|subscribe|unsubscribe|donate|transfer|withdraw|deposit|uninstall|format|factory reset|reset (this )?pc|sign (the )?(document|contract)|deactivate|close account|cancel (the |your |my |this )?(subscription|order|booking|membership)|submit)\b/i;
@@ -42,12 +43,18 @@ const GOES_AHEAD = /^&?(?:yes|ok|replace|overwrite|ja|oui|sí|sì|sim|ersetzen|r
 const LOSES = /^&?(?:don['’]?t save|do not save|discard(?: (?:all )?(?:changes|draft|edits))?|(?:close|exit|quit|leave|continue) without saving|nicht speichern|änderungen verwerfen|verwerfen|ne pas enregistrer|no guardar|non salvare|niet opslaan|não (?:salvar|guardar)|nie zapisuj|не сохранять)(?!\p{L})/iu;
 // "Close Word without saving" has said so already. "Don't save it on the desktop" has not.
 const GIVES_UP = /\bwithout (?:saving|keeping)\b|\b(?:discard|throw away|throw out|get rid of|lose) (?:\w+ ){0,3}(?:changes?|edits?|draft|work|document|file|it|them|that|everything)\b|\b(?:don['’]?t|do not|no need to|never) (?:bother )?(?:to )?(?:sav(?:e|ing)|keep)(?: (?:it|them|that|anything|(?:the|my|any) (?:changes?|edits?|document|file|draft)))?(?=\s*(?:$|[,.;!?]|and\b|or\b|then\b|when\b|just\b))/i;
-const replaces = (name) => GOES_AHEAD.test((name || '').trim());
+const replaces = (name) => GOES_AHEAD.test(mnemonic(name || '').trim());
 
 const THROWS = 'Go on without saving? The changes would be lost.';
 
 function labelRisk(label) {
   if (!label) return null;
+  // Native menus can report D&elete, S&end or &Löschen. Keep the raw
+  // check too in case the ampersand is literal text in a web control.
+  return riskIn(label) || (label.includes('&') ? riskIn(mnemonic(label)) : null);
+}
+
+function riskIn(label) {
   const abroad = RISKY_ABROAD.exec(label.trim()) || (label.length < 16 && RISKY_FAR.exec(label));
   if (abroad && !HARMLESS_ABROAD.test(label)) return abroad[0];
   const m = RISKY_LABEL.exec(label);
@@ -67,13 +74,13 @@ function labelRisk(label) {
 function assess(cmd, ctx = {}) {
   const title = ctx.windowTitle || '', overwrites = [title, ...(ctx.over || [])].some((t) => OVERWRITES.test(t)) || REPLACES.test(ctx.words || '');
 
-  const loses = (name) => LOSES.test((name || '').trim()) && !GIVES_UP.test(ctx.wish || '');
+  const loses = (name) => LOSES.test(mnemonic(name || '').trim()) && !GIVES_UP.test(ctx.wish || '');
 
   if (cmd.op === 'click' || cmd.op === 'double') {
     const hit = labelRisk(ctx.elementName) || labelRisk(cmd.label);
     if (overwrites && replaces(ctx.elementName || cmd.label)) return 'Replace the file that is already there?';
     if (loses(ctx.elementName || cmd.label)) return THROWS;
-    if (hit) return `Click “${(ctx.elementName || cmd.label).slice(0, 60)}”?`;
+    if (hit) return `Click “${mnemonic(ctx.elementName || cmd.label).slice(0, 60)}”?`;
     return null;
   }
 

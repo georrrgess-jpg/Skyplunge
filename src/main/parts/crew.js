@@ -10,7 +10,7 @@ const fs = require('fs');
 const path = require('path');
 const { read, meant } = require('../crew/phrases');
 const planner = require('../crew/plan');
-const { wishes: apartIn, apart, marked } = require('../crew/wishes');
+const { wishes: apartIn, apart, needsWork } = require('../crew/wishes');
 const { about } = require('../crew/about');
 const { Asking } = require('../crew/asking');
 const { Preview } = require('../crew/preview');
@@ -18,7 +18,7 @@ const { outcome, gist } = require('../crew/outcome');
 const { Uia } = require('../uia');
 const { read: load, write } = require('../safe-file');
 const { appOf } = require('../guides');
-const { REVIEW_AGAIN } = require('../jobs');
+const { REVIEW_AGAIN, unsuccessful } = require('../jobs');
 const packs = { office: require('../packs/office'), disk: require('../packs/disk'), crew: require('../packs/crew') };
 
 const KEPT = 24; // cards of jobs that are over
@@ -212,13 +212,13 @@ module.exports = (ctx) => {
   }
 
   let groups = Date.now(); // none of an earlier day is the same
-  function dispatch(list, text, now) {
+  function dispatch(list, text, now, local = new Map()) {
     const made = new Map(), group = list.length > 1 ? ++groups : 0;
     const kinds = list.map((p) => ['front', ''].includes(p.kind) || (p.kind === 'pc' && !able()) ? 'hands' : p.kind);
     return jobs.bundle(kinds, () => {
-      if (group) wishes.set(group, { text: short(text, 200), at: Date.now() });
+      if (group) wishes.set(group, { text: short(local.size ? list.map((p) => p.text).join(', ') : text, 200), at: Date.now() });
       for (const [i, p] of list.entries()) {
-        const after = [...new Set(p.after.map((n) => made.get(n)).filter(Boolean))];
+        const after = [...new Set(p.after.map((n) => made.get(n) || local.get(n)).filter(Boolean))];
         made.set(p.n, start({ ...p, kind: kinds[i] }, { after, group, now }));
       }
       return [...new Set(made.values())];
@@ -261,30 +261,34 @@ module.exports = (ctx) => {
     if (within) return false;
     within = true;
     try {
-      return agent.running ? talk.knows(p, true) : !!talk.skillFor(p, { brief: true }) || (!/^(?:look (?:up|for)|search|find|google|check)\b/i.test(p) && talk.knows(p, true)); // a search on the screen helps nobody who wants several things
+      if (agent.running) return talk.knows(p, true);
+      // The same brief skills are consulted by knows(). Share their result only for this decision.
+      return talk.weigh(() => !!talk.skillFor(p, { brief: true }) || (!/^(?:look (?:up|for)|search|find|google|check)\b/i.test(p) && talk.knows(p, true)));
     } finally {
       within = false;
     }
   }
-  /** @returns what he says to it; '' when that has been said or shown already */
+  /** Keep a failed shortcut distinct from one that was successful and has already spoken. */
   async function instantly(text) {
     const { epoch } = talk;
     for (const skill of talk.skillsFor(text, { spoken: true })) {
       const told = await skill.run();
-      if (epoch !== talk.epoch || !talk.active) return '';
-      if (told && !told.given) return told === true ? '' : told.answer || '';
+      if (epoch !== talk.epoch || !talk.active) return { failed: true };
+      if (unsuccessful(told)) return { failed: true, line: told.answer };
+      if (told && !told.given) return { line: told.answer };
     }
     const { steps, complete } = agent.running ? {} : talk.understand(text);
     if (complete && steps.length) {
       const ran = await talk.run(steps);
-      if (epoch !== talk.epoch || !talk.active) return '';
-      if (ran.refused || ran.pushedBack || ran.changed || ran.error) return 'I couldn’t finish that step. I left it there.';
-      return ran.done.at(-1)?.answer || talk.phrase(ran.done.map((s) => s.note));
+      if (epoch !== talk.epoch || !talk.active) return { failed: true };
+      if (ran.refused || ran.pushedBack || ran.changed || ran.error) return { failed: true, line: 'I couldn’t finish that step. I left it there.' };
+      const last = ran.done.at(-1);
+      return { failed: last?.leftOpen || last?.kind === 'nothing', line: last?.answer || talk.phrase(ran.done.map((s) => s.note)) };
     }
-    if (await talk.quick(text, { spoken: true, aside: true })) return '';
-    if (epoch !== talk.epoch || !talk.active) return '';
+    if (await talk.quick(text, { spoken: true, aside: true })) return {};
+    if (epoch !== talk.epoch || !talk.active) return { failed: true };
     jobs.lineUp(text); // nobody here can after all
-    return '';
+    return {};
   }
 
   /**
@@ -293,16 +297,41 @@ module.exports = (ctx) => {
    */
   async function carryOut(parts, { text = '', background = false } = {}) {
     const { epoch } = talk;
+    const local = parts.filter((p) => p.kind === 'now'), gates = new Map();
+    // A local prerequisite holds only its followers. Its text and result need no saved job or model context.
+    for (const p of local) if (parts.some((x) => x.after.includes(p.n))) {
+      gates.set(p.n, { id: `local-${jobs.next++}`, title: 'An earlier shortcut', delegated: true });
+    }
     // A local split must keep “while I work” even when a step falls back to the mouse.
-    const list = dispatch(parts.filter((p) => p.kind !== 'now'), text, !background);
+    const list = dispatch(parts.filter((p) => p.kind !== 'now'), text, !background, gates);
     list.said = [];
-    for (const p of parts.filter((x) => x.kind === 'now')) {
+    for (const p of local) {
       if (epoch !== talk.epoch || !talk.active) break;
-      const line = await instantly(p.text).catch((e) => (console.error('In between:', e.message), `“${short(p.text, 60)}” did not work.`));
+      const gate = gates.get(p.n);
+      const run = () => instantly(p.text).catch((e) => (console.error('In between:', e.message), { failed: true, line: 'I couldn’t finish that step.' }));
+      const { result: { line, failed }, helpers } = gate ? await jobs.duringPart(run) : { result: await run() };
+      if (epoch !== talk.epoch || !talk.active) break;
+      if (gate) {
+        const held = failed || talk.asked || agent.approval;
+        if (held) list.blocked = true;
+        if (!held && helpers.length) jobs.redirect(gate, ...helpers);
+        jobs.settled(gate, held ? 'failed' : 'done');
+        jobs.side();
+        jobs.pump();
+        jobs.show();
+      }
       if (line) list.said.push(/[.!?…]$/.test(line) ? line : `${line}.`);
     }
+    // Dropping one running shortcut can interrupt this loop without clearing the entire queue.
+    for (const gate of gates.values()) if (!gate.ended) jobs.settled(gate, 'failed');
     changed();
     return list;
+  }
+
+  function reportStart(list, describe) {
+    if (!list.blocked) return done(describe(list));
+    const reason = 'I couldn’t confirm a step. I stopped the work that depended on it.';
+    return { ...done(reason), ok: false, reason, retryBlocked: true };
   }
 
   /** While a job is in front: what goes on beside it now, what waits, and for what. */
@@ -321,11 +350,8 @@ module.exports = (ctx) => {
   /** What is in something said during a job, when it is plainly none of that job's business. */
   function besideIt(text, sure = false) {
     if (!agent.running) return null;
-    const job = [agent.wish, jobs.current?.text].filter(Boolean).join(' '), found = apart(text, { job, known: atOnce });
-    if (found && jobs.room) return found;
-    const { how, text: rest } = marked(text), all = apartIn(rest, { known: atOnce });
-    if (all.parts.length && all.sure && how && all.parts.every((p) => p.kind === 'now') && rest !== text) return all;
-    return sure && jobs.room && all.parts.length && (all.sure || all.parts.length > 1) ? all : null;
+    const job = [agent.wish, jobs.current?.text].filter(Boolean).join(' ');
+    return apart(text, { job, known: atOnce, room: jobs.room, sure });
   }
   /**
    * The entrance for what somebody else has found to be a job of its own, see jobs.hear().
@@ -335,8 +361,9 @@ module.exports = (ctx) => {
     const said = control(text), found = !said && besideIt(text, sure);
     if (!said && !found) return false;
     return (async () => {
-      const told = said ? await said.run() : done(toldBeside(await carryOut(found.parts, { text, background: read(text)?.background })));
-      talk.say(text, told, { aside: agent.running });
+      const { epoch } = talk;
+      const told = said ? await said.run() : reportStart(await carryOut(found.parts, { text, background: read(text)?.background }), toldBeside);
+      if (epoch === talk.epoch && talk.active) talk.say(text, told, { aside: agent.running });
       return true;
     })();
   }
@@ -845,11 +872,11 @@ module.exports = (ctx) => {
   /** Several things in one breath with nothing going on, of which at least two can go on side by side. What means the screen in front stays one request. */
   function severalIn(text, said) {
     if (agent.running || (said && !['split', 'study'].includes(said.act))) return null;
-    const { parts, sure } = apartIn(said?.text || text, { known: atOnce }), side = parts.filter((p) => ['web', 'think', 'pc'].includes(p.kind));
+    const { parts, sure } = apartIn(said?.text || text, { known: atOnce, several: true }), side = parts.filter((p) => ['web', 'think', 'pc'].includes(p.kind));
     if (!sure || parts.length < 2 || (!able() && side.some((p) => p.kind === 'pc'))) return null;
     if (said?.act === 'split') return { parts };
-    const free = side.filter((p) => !p.after.length), now = parts.filter((p) => p.kind === 'now');
-    if (now.some((p) => !talk.skillFor(p.text, { brief: true })) || parts.some((p) => p.kind === 'hands' && !p.after.length)) return null;
+    const free = side.filter((p) => !needsWork(p, parts)), now = parts.filter((p) => p.kind === 'now');
+    if (now.some((p) => !talk.skillFor(p.text, { brief: true })) || parts.some((p) => p.kind === 'hands' && !needsWork(p, parts))) return null;
     if (side.some((p) => /^(?:write|draft|compose)\b/i.test(p.text)) && PAPERS.has(appOf(agent.front()))) return null;
     return free.length > 1 || (free.length && now.length) ? { parts } : null;
   }
@@ -874,12 +901,12 @@ module.exports = (ctx) => {
       const extra = !within && (besideIt(text) || severalIn(text, said));
       if (extra && jobs.room) return { care: 'certain', run: async () => {
         const report = agent.running ? toldBeside : told;
-        return done(report(await carryOut(extra.parts, { text, background: said?.background })));
+        return reportStart(await carryOut(extra.parts, { text, background: said?.background }), report);
       } };
       if (!said) return null;
       if (said.act === 'split') return jobs.room ? { care: 'certain', run: async () => {
         const list = await split(said.text, { background: said.background });
-        return done(list.length ? told(list) : 'I could not begin that.');
+        return list.length ? reportStart(list, told) : done('I could not begin that.');
       } } : null;
       if (said.act === 'show') return mine().length || jobs.current ? { care: 'soon', run: async () => (openPage(), done('Here you go.')) } : null;
       if (said.act === 'move') return canMove() ? { care: 'soon', run: async () => done(moveBehind() ? 'Sure, it’s yours. I’ll finish that behind your windows.' : 'That one needs the mouse.') } : null;

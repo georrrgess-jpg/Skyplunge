@@ -25,9 +25,15 @@ If "backups stay local" and "push so that others can see it" pull in different d
 | | |
 | --- | --- |
 | Published version | 4.2.0, from commit `ea99424` (Windows run 51909349403, 44 of 44 green) |
-| Version in this checkout | 6.3.0 local preview on `codex/bob-workspace-7321b80`, based on the 6.2 handoff `7321b80`. Ask before publishing Bob. |
+| Version in this checkout | 6.4.0 local preview on `codex/bob-workspace-7321b80`, based on the 6.3 handoff `e87bcbc`. Ask before publishing Bob. |
 | Shared branch | `claude/dazzling-ritchie-sf1bvx` (also the default branch) |
 | Download | <https://github.com/georrrgess-jpg/skyplunge/releases/latest/download/Bob-Setup.exe> |
+
+### Changes in 6.4.0
+
+Use the [quick tour](README.md#bob-64-preview) and [verification notes](BOB-6.4-REVIEW.md). The unsigned desktop build is local to `dist/preview-6.4.0`. The published extension is unchanged at 6.3. Production Windows PNG launches now use a separate utility process and a monitored Paint handoff. The optional live test opens actual Paint windows, so run it on an idle test desktop with the owner's permission. It stays out of default tests.
+
+The other changes cover direct menu paths, approval and replay protection, quoted commands, ordered research, spoken page counts and corrected times in clean dictation. The local illustrated film and editable project are separate deliverables in `out/Bob-Film`. Keep them out of the installer. No release, installation or push was requested.
 
 ### Changes in 6.3.0
 

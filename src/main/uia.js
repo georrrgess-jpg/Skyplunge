@@ -3,6 +3,7 @@ const path = require('path');
 const { Worker } = require('worker_threads');
 const { sign, leave } = require('./leave');
 const { Outline, PRESSABLE, pick, stateOf } = require('./outline');
+const { nameOf } = require('./icons');
 const privateView = require('./private-view');
 const { isProtected, version } = privateView;
 const visible = (ids) => privateView.active() ? ids.filter((id) => !isProtected(id)) : ids;
@@ -19,8 +20,10 @@ const TRUTH_MS = 40; // a browser that was asked what lies at a point has gone a
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // Keep the identity Windows supplied through the last point check and the direct action. Never send a field's value.
-function bare({ name, own, type, x, y, w, h, origin, layer, tree, automationId, url, help, check, direct }) {
+function bare({ name, own, type, x, y, w, h, origin, layer, tree, automationId, url, help, check, direct, key, keys }) {
   const target = { name: own ?? name, type, x, y, w, h };
+  if (!direct && key) target.key = key;
+  if (!direct && keys) target.keys = keys;
   return Object.assign(target, layer && { layer }, tree && { tree }, origin && { origin }, automationId && { automationId }, url && { url }, help && { help }, check && { check }, direct && { direct: true });
 }
 
@@ -381,6 +384,12 @@ class Uia {
     const boxes = all.some((r) => r.away && r.type === MENU) ? popups.map((h) => ({ h: Number(h), box: this.desk.frame?.(h) })).filter((p) => p.box) : [];
     const within = (r, { x, y, w, h }) => r.x > x && r.x < x + w && r.y > y && r.y < y + h;
     return all.map((r) => {
+      // A ribbon or overflow button can expose only its tooltip or ID.
+      // Keep its actual UIA name for the point and invocation checks.
+      if (!r.name.trim() && [MENU, 50000, 50031, 50019].includes(r.type)) {
+        const name = nameOf({ help: r.help, own: r.automationId });
+        if (name) r = { ...r, own: r.name, name };
+      }
       // Some programs tell of the entries of an open menu under the menu bar, or say that they are out of view while they
       // are in plain sight. Where the menu lies is not a matter of what they say.
       const on = r.type === MENU && r.away && boxes.find((p) => (r.front ? p.h === r.layer : came.has(p.h) && !full.has(p.h)) && within(r, p.box));

@@ -53,22 +53,31 @@ function showsFile(w, file) {
   return [base, name].some((part) => title === part || (title.startsWith(part) && /^ [-–—] /.test(title.slice(part.length))));
 }
 
-async function openDrawing(agent, file, signal, { wait = pause, attempts = 50, timeout = 10000 } = {}) {
-  // Include the launch itself in the wait. A late launch is never retried.
-  const until = AbortSignal.any([signal, AbortSignal.timeout(timeout)]);
-  await untilStopped(until, () => agent.open('Paint', { name: 'Paint', cmd: ['mspaint.exe', file] }, until));
-  // A process starting is not evidence the drawing opened. Check for a
-  // stable, responsive window. Never force focus if the user has moved on.
-  let last = null;
+// A splash can show the file name and answer once before Paint hangs. Check
+// the same document in the same process several times before releasing a job
+// that depends on it. Once found, the Windows helper can check just that HWND.
+async function confirmDrawing(input, file, signal, { wait = pause, attempts = 50, interval = 160 } = {}) {
+  let last = null, replies = 0;
   for (let i = 0; i < attempts; i++) {
-    until.throwIfAborted();
-    const front = agent.input.front?.();
-    const found = front && showsFile(front, file) ? front : agent.input.listWindows().find((w) => showsFile(w, file));
-    if (found?.id && last === String(found.id) && (agent.input.raw?.responsive?.(found.id) ?? true)) return true;
-    last = found?.id ? String(found.id) : null;
-    if (i + 1 < attempts) await untilStopped(until, () => wait(160, undefined, { signal: until }));
+    signal.throwIfAborted();
+    const front = last && input.lookup ? input.lookup(last.id) : input.front?.();
+    const found = front && showsFile(front, file) ? front : input.listWindows().find((w) => showsFile(w, file));
+    if (!found?.id || String(last?.id) !== String(found.id) || last?.pid !== found.pid) replies = 0;
+    if (found?.id && (input.raw?.responsive?.(found.id) ?? true)) {
+      if (++replies === 3) return found;
+    } else replies = 0;
+    last = found;
+    if (i + 1 < attempts) await untilStopped(signal, () => wait(interval, undefined, { signal }));
   }
-  return false;
+  return null;
 }
 
-module.exports = { saveDrawing, openDrawing, showsFile, pngBytes };
+async function openDrawing(agent, file, signal, { timeout = 10000, ...options } = {}) {
+  // For adapters without the Windows shell helper. Include the launch itself
+  // in the wait. A late launch is never retried.
+  const until = AbortSignal.any([signal, AbortSignal.timeout(timeout)]);
+  await untilStopped(until, () => agent.open('Paint', { name: 'Paint', cmd: ['mspaint.exe', file] }, until));
+  return !!(await confirmDrawing(agent.input, file, until, options));
+}
+
+module.exports = { saveDrawing, openDrawing, confirmDrawing, showsFile, pngBytes };

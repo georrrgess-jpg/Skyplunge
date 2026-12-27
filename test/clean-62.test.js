@@ -6,6 +6,30 @@ const assert = require('node:assert/strict');
 const { prepare, validate, modelPrompt, rewrite } = require('../src/main/writing/clean');
 const samples = require('./corpus/clean-62');
 
+test('a pause before a corrected time keeps the final time, adjacent facts and exact original', () => {
+  for (const raw of ['Be there at seven. Um, actually, eight. Bring a blanket.',
+    'Be there at seven. Uh, actually eight. Bring a blanket.',
+    'Be there at seven, um, actually eight. Bring a blanket.']) {
+    const p = prepare(raw, { field: 'mail' });
+    assert.equal(p.raw, raw);
+    assert.equal(p.plain, 'Be there at eight. Bring a blanket.');
+    assert.equal(p.correction, true);
+    assert.equal(p.needsModel, true);
+    assert.equal(validate(p, 'Be there at seven. Bring a blanket.'), false);
+  }
+  const dated = prepare('Do not call Jo at seven. Um, actually, eight p.m. Bring a coat.', { field: 'mail' });
+  assert.equal(dated.plain, 'Do not call Jo at eight p.m. Bring a coat.');
+  assert.equal(validate(dated, 'Call Jo at eight p.m. Bring a coat.'), false);
+  for (const raw of ['Be there at seven. Actually, eight people are coming.',
+    'We need 6 chairs at 7. Actually, 8 people.',
+    'Do not call at seven. Actually, eight is even worse.',
+    'She said “Be there at seven. Um, actually, eight.”']) {
+    const p = prepare(raw, { field: 'mail' });
+    assert.equal(p.correction, false, raw);
+    assert.equal(p.plain, raw);
+  }
+});
+
 test('150 distinct stumble transcripts compared literally with the intended field text', (t) => {
   assert.equal(samples.length, 150);
   assert.equal(new Set(samples.map(({ raw }) => raw)).size, samples.length);

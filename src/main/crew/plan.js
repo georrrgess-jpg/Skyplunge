@@ -2,6 +2,7 @@
 // Splits a wish with several things in it into jobs that can go on side by side, and says which has to wait for which.
 // One short request to the model; when it fails or makes no sense, the wish stays one job.
 const { ORDER } = require('../jobs');
+const { clauses, unquoted } = require('./clauses');
 
 const KINDS = new Set(['web', 'pc', 'think', 'hands']);
 const MOST = 8;
@@ -62,7 +63,7 @@ const GOES_ON = /^(?:please )?(?:add|save|put|send|print|close|type|insert|attac
  */
 function simple(text) {
   const parts = [];
-  const pieces = String(text).trim().replace(/[.!\s]+$/, '').split(APART);
+  const pieces = clauses(String(text).trim().replace(/[.!\s]+$/, ''), APART);
   for (let i = 0; i < pieces.length; i += 2) {
     const p = pieces[i], part = p.replace(/^\s*(?:\d+[.)]|[-*•])\s*/, '').trim();
     if (!part) continue;
@@ -85,6 +86,7 @@ const evident = (p) => HERE.test(p) || ONLINE.test(p) || KNOWN.test(p);
 
 /** What one single wish takes, by its words alone. */
 function kindOf(text) {
+  text = unquoted(text);
   if (/\b(?:draw|paint|sketch|play (?:a |the )?(?:game|level)|drag)\b/i.test(text)) return 'hands';
   const here = HERE.test(text);
   if (here) return 'pc';

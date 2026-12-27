@@ -6,6 +6,7 @@ const path = require('path');
 const { ImageMaker } = require('../art/images');
 const { Studio } = require('../art/studio');
 const { Sources, kindOf, privateWindow } = require('../art/sources');
+const { paintLauncher } = require('../art/paint-launch');
 const desktop = require('../art/desktop');
 
 const IDLE_MS = 90e3; // the easel and the tracer go away when nobody draws
@@ -203,6 +204,7 @@ module.exports = (ctx) => {
   const studio = new Studio({
     board: new Proxy(board, { get: (_, k) => (k === 'onAction' ? later.onAction : board[k]) }), maker, easel, trace, planner, agent, talk, desktop, copied, sources,
     pictures: process.platform === 'win32' ? () => ctx.app.getPath('pictures') : null,
+    launchPaint: ctx.isWin ? paintLauncher(ctx) : null,
     screenSize: () => { const { bounds, scaleFactor } = eyes.current(); return [bounds.width * scaleFactor, bounds.height * scaleFactor]; },
     grab: () => eyes.grab(),
     wide: async () => ({ src: `data:image/png;base64,${(await eyes.full()).toString('base64')}`, bounds: eyes.physicalBounds(eyes.current()) }), // every dot of the screen

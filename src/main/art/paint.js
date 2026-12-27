@@ -4,7 +4,7 @@
 const { paint } = require('./scene');
 const { paintIdea, simpleSubject } = require('./paint-subject');
 const { commission, FORMATS, titleOf } = require('./direct');
-const { PaintApp, LEAST, isPaint, isNew } = require('./paint-app');
+const { PaintApp, LEAST, isPaint, isNew, waitForCanvas } = require('./paint-app');
 const { PaintHand, about } = require('./paint-hand');
 const { saveDrawing, openDrawing, pngBytes } = require('./paint-file');
 const { untilStopped } = require('./pending');
@@ -63,6 +63,11 @@ const methods = {
       }
     };
     const there = input.listWindows().filter(isPaint).sort((a, b) => !!b.front - !!a.front);
+    // Even an explicit mouse request must not restore a stuck window or
+    // launch another Paint over it. Wait before the first attempt to focus.
+    for (const w of (here || box ? there.slice(0, 1) : there)) {
+      await waitForCanvas(input, w.id, halt, this.patience?.pause);
+    }
     if (here || box) {
       // Never substitute another sheet for "this canvas". Keep even an
       // apparently blank one at its current size and skip all test strokes.
@@ -350,15 +355,28 @@ const methods = {
         return { ok: false, text: `${e.code === 'ENOSPC' ? 'Your disk is full.' : 'I couldn’t save the PNG in Pictures/Bob.'} The picture is on my board. You can copy it into Paint.` };
       }
       halt.throwIfAborted();
-      const opened = await openDrawing(this.agent, file, halt).catch(() => false);
-      halt.throwIfAborted();
       const leaf = path.basename(file);
       // Keep the actions with this message, including when it appears as a
       // side note. A failed launch does not undo a successful save.
       const acts = [{ label: 'Open', send: 'island:open', data: file }, { label: 'Show in folder', send: 'island:show', data: file }];
-      const text = opened ? `It’s open in Paint. I saved “${leaf}” in Pictures/Bob.`
-        : `I saved “${leaf}” in Pictures/Bob. I couldn’t confirm it opened in Paint. Use File › Open in Paint to pick it up there.`;
-      return { ok: opened, file, acts, text };
+      const { epoch, request } = this.talk;
+      const stalled = () => {
+        if (halt.aborted || !this.talk.active || this.talk.epoch !== epoch || this.talk.request !== request ||
+            this.job || this.agent.running || this.agent.approval) return;
+        this.talk.emit('caption', { kind: 'done', voice: '', stock: false, text: 'Paint stopped responding. Your saved PNG is in Pictures/Bob.', acts });
+      };
+      let status;
+      try {
+        status = this.launchPaint ? await this.launchPaint(file, halt, stalled)
+          : (await openDrawing(this.agent, file, halt)) ? 'opened' : 'unconfirmed';
+      } catch { status = 'failed'; }
+      halt.throwIfAborted();
+      const saved = `I saved “${leaf}” in Pictures/Bob.`;
+      const text = status === 'opened' ? `It’s open in Paint. ${saved}`
+        : status === 'busy' ? `Paint isn’t responding, so I left it alone. ${saved}`
+        : status === 'pending' ? `I’m still waiting for Paint, so I didn’t open another window. ${saved}`
+        : `${saved} I couldn’t confirm it opened in Paint. Use File › Open in Paint to pick it up there.`;
+      return { ok: status === 'opened', file, acts, text };
     }, { signal, bill, title: c.title }).catch((e) => e.refused
       ? { ok: false, refused: true, text: 'Okay, I won’t.' }
       : { ok: false, text: `I couldn’t make the drawing for Paint. ${e.message}` });

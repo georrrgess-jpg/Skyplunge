@@ -223,6 +223,7 @@ function reconcileToggle(r, state) {
 // Ask for extra properties in the same trip, only when we have something to compare them to.
 function checking(target, point = false) {
   if (target?.direct) return target.type === LINK ? request('link point', [...LABELS, FRAMEWORK, VALUE]) : request('control point', [...LABELS, FRAMEWORK]);
+  if (target?.key || target?.keys) return request('menu point', [...DETAILS, FRAMEWORK, HELP, ACCESS, ACCELERATOR, ...GUARDS]);
   return target?.automationId || target?.url || target?.help || target?.check
     ? request('check target', [...DETAILS, FRAMEWORK, HELP, ...GUARDS]) : point ? framed() : guarded();
 }
@@ -311,6 +312,9 @@ function detail(el, urls = true, labelsOnly = false) {
 /** A recycled rectangle with the same text must not inherit a click or approval. */
 function verified(el, target) {
   if (!readInt(el, CACHED.IsEnabled)) return false;
+  if (target.type === 50011 && (readInt(el, CACHED.IsPassword) || (legacyState(el) & (PROTECTED | UNAVAILABLE)))) return false;
+  if (target.key && String(property(el, ACCESS) || '').slice(0, 30) !== target.key) return false;
+  if (target.keys && String(property(el, ACCELERATOR) || '').slice(0, 30) !== target.keys) return false;
   if (target.automationId && String(property(el, OWN_ID) || '').slice(0, 160) !== target.automationId) return false;
   if (target.help && String(property(el, HELP) || '').slice(0, 120) !== target.help) return false;
   if (target.url && (readInt(el, CACHED.IsPassword) || String(property(el, VALUE) || '').slice(0, 600) !== target.url)) return false;
@@ -350,16 +354,23 @@ function nameless() {
  * What lies on top comes first and is marked as in front; the window itself is left out when `over` and something is on top.
  */
 function level(hwnd, popups, { over = false, far = false, most = 900 }) {
-  const wanted = request('level', [...DETAILS, ACCELERATOR, ACCESS, HAS_STATE, STATE], false), kinds = () => either([...PRESSED, ROW].map(isType));
+  const wanted = request('level', [...DETAILS, ACCELERATOR, ACCESS, HELP, HAS_STATE, STATE], false), kinds = () => either([...PRESSED, ROW].map(isType));
   const drawn = () => either([kinds(), both(either(LOOSE.map(isType)), where(INVOKES, truth(true)))]); // a menu may be made of anything that can be pressed
   const gather = (h, condition, front) => {
     const out = [];
     using(window(h), (root) => each(root, condition, wanted, most, (el) => {
+      const state = legacyState(el);
+      if (state & PROTECTED) return;
       const r = detail(el);
       if (!r || r.password) return;
+      if (state & UNAVAILABLE) r.off = true;
       if (readInt(el, CACHED.IsOffscreen)) r.away = true;
+      if (!r.name.trim() && ICONS.includes(r.type)) {
+        const help = String(property(el, HELP) || '').slice(0, 120);
+        if (help) r.help = help;
+      }
       // The menus of Windows have their ticks only here. Read as "not on", a setting would be turned round.
-      if (r.type === 50011) reconcileToggle(r, legacyState(el));
+      if (r.type === 50011) reconcileToggle(r, state);
       const [key, keys] = [ACCESS, ACCELERATOR].map((id) => String(property(el, id) || '').slice(0, 30));
       out.push({ ...r, ...(key ? { key } : {}), ...(keys ? { keys } : {}), ...(front ? { front, layer: Number(h) } : {}) });
     }));
