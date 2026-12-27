@@ -19,6 +19,7 @@ const deny = (message) => { throw Object.assign(new Error(message), { lens: true
 
 module.exports = (ctx, { now = Date.now, later = setTimeout } = {}) => {
   const { input, talk, uia, agent, settings } = ctx;
+  const light = require('../easier/reading').reading(ctx, { now, later });
   const numbers = () => ctx.parts.numbers;
   const subset = () => numbers()?.up?.lens && numbers().up;
   const hide = () => { if (subset()) numbers().hide(); };
@@ -140,6 +141,7 @@ module.exports = (ctx, { now = Date.now, later = setTimeout } = {}) => {
       await input.glide(item.x, item.y, signal);
       if (t.lookup && !await recheck(t, item, signal)) return reply(MOVED);
       guard();
+      await light.point(item.x, item.y);
       return reply('Pointed to “' + limited(item.name) + '”.');
     }
     if (item.type === 50004 && item.focused) {
@@ -248,6 +250,13 @@ module.exports = (ctx, { now = Date.now, later = setTimeout } = {}) => {
   }
 
   async function run(ask, signal) {
+    if (ask.act === 'reading') {
+      if (ask.mode !== 'off' && busy()) return reply('Finish the open request before highlighting text.');
+      hide();
+      const answer = await light.run(ask, signal);
+      return answer ? reply(answer) : true;
+    }
+    light.hide();
     if (ask.act === 'cancel') { cancel(); return reply('Button alert is off.'); }
     if (ask.act === 'status') return reply(watch ? 'Watching for “' + limited(watch.label) + '”.' : 'No button alert is running.');
     if (ask.act === 'hide') { hide(); return reply('Highlights hidden.'); }
@@ -290,8 +299,12 @@ module.exports = (ctx, { now = Date.now, later = setTimeout } = {}) => {
     return act(t, items[0], ask.act, signal);
   }
 
-  function stop() { operation?.abort(); cancel(); hide(); }
-  const command = (text) => request(text, subset()?.list.length);
+  function stop() { operation?.abort(); cancel(); hide(); light.hide(); }
+  const command = (text) => {
+    const words = light.match(text);
+    if (words && /["“]|\b(?:words?|phrase|term|text(?! (?:box|field|entry)))\b/i.test(text)) return words;
+    return request(text, subset()?.list.length) || words;
+  };
   function targeted(text) {
     const ask = command(text);
     return !!ask && !['help', 'hide', 'cancel', 'status', 'clarify'].includes(ask.act);
@@ -321,11 +334,14 @@ module.exports = (ctx, { now = Date.now, later = setTimeout } = {}) => {
   talk.use(skill);
   talk.on('stopped', stop);
   talk.on('state', ({ state }) => { if (state === 'off') stop(); });
-  talk.on('asked', () => { operation?.abort(); hide(); });
+  talk.on('asked', () => { operation?.abort(); hide(); light.hide(); });
+  talk.on('account-changed', stop);
+  talk.on('clear', light.hide);
+  input.on?.('user', (e) => { if (e?.wheel || e?.scroll) light.hide(); });
   for (const event of ['lock-screen', 'suspend']) power?.on?.(event, stop);
   ctx.onQuit(() => {
     stop();
     for (const event of ['lock-screen', 'suspend']) power?.removeListener?.(event, stop);
   });
-  return { stop, watching: () => !!watch, recognizes: (text) => !!command(text), targeted };
+  return { stop, composer: light.composer, point: light.point, watching: () => !!watch, recognizes: (text) => !!command(text), targeted };
 };

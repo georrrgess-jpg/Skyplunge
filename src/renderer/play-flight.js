@@ -3,6 +3,34 @@
 const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
 export const seated = ({ x, y }) => ({ x, y, tilt: 0, squash: 0, shadow: 1 });
 
+// Use distinct ballistic arcs between landings, with a brief squash on contact.
+export function performancePath(from, to, trick) {
+  const { name, left, right, bottom } = trick;
+  if (name === 'bounce') {
+    const mid = (left + right) / 2, far = from.x > mid ? left : right;
+    const stops = [from, { x: mid, y: bottom }, { x: far, y: bottom }, to];
+    const paths = stops.slice(1).map((p, i) => flight(stops[i], p, 'hop'));
+    return { duration: 1830, at(ms) {
+      if (ms >= 1830) return seated(to);
+      const i = clamp(Math.floor(ms / 610), 0, 2);
+      return paths[i].at(paths[i].duration * (ms - i * 610) / 610);
+    } };
+  }
+  const dance = name === 'dance', duration = dance ? 1680 : 1080;
+  return { duration, at(ms) {
+    if (ms <= 0 || ms >= duration) return seated(to);
+    const t = ms / duration, beat = t * (dance ? 4 : 1);
+    const part = beat % 1, air = clamp((part - .11) / .78, 0, 1);
+    const lift = 4 * air * (1 - air), direction = to.x > (left + right) / 2 ? 1 : -1;
+    const height = Math.min(dance ? 42 : 168, Math.max(0, to.y - 88));
+    return { x: clamp(to.x + (dance ? Math.sin(t * Math.PI * 4) * 43 : 0), left, right),
+      y: to.y - lift * height,
+      tilt: dance ? Math.sin(t * Math.PI * 8) * .22 : 2 * Math.PI * direction * air * air * (3 - 2 * air),
+      squash: .14 * Math.sin(Math.PI * clamp((.11 - Math.min(part, 1 - part)) / .11, 0, 1)) - .08 * lift,
+      shadow: 1 - lift * .92 };
+  } };
+}
+
 export function flight(from, to, how) {
   const dx = to.x - from.x, dy = to.y - from.y, distance = Math.hypot(dx, dy);
   const fall = how === 'fall' && dy > 0;

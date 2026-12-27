@@ -38,6 +38,10 @@ export async function mount(el, { call, on, ui }) {
         hint,
         h('p', {}, 'Say ', h('b', {}, '“Go home”'), ' to end the visit.'), back),
       preview),
+    notes('Try these while I’m out', [
+      [icon(...ICONS.window), '“Sit on the taskbar”', 'I’ll stay there between tasks. Say “Roam around” to let me explore again.'],
+      [icon(...ICONS.ease), '“Do a backflip”', 'Try “Jump around the screen” or “Do a little dance”. Each move ends on its own.'],
+    ]),
     notes('While I’m out', [
       [icon(...ICONS.window), 'Keep working', 'Click right through me. When you give me a task, I’ll go where I’m working.'],
       [icon(...ICONS.ease), 'Less motion', 'If you turn off animations in Windows or choose less motion in Bob, I stay still.'],

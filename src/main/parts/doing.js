@@ -12,7 +12,9 @@ module.exports = ({ agent, talk, input, home, windows, send, onQuit }) => {
   };
   const doing = new Doing({ front, stuck: () => agent.stuck || 0 });
   doing.on('show', (what) => {
-    send(windows().island, 'doing', what);
+    const { island, overlay } = windows();
+    send(island, 'doing', what);
+    if (overlay) send(overlay, 'doing', what && { name: what.name, at: what.at, of: what.of });
     home?.tell('home', { doing: what });
   });
   talk.on('asked', (text) => doing.asked(text));

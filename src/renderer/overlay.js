@@ -1,3 +1,4 @@
+import { workFrame } from './work-frame.js';
 import { calm, onEase } from './ease.js';
 import { styleOf } from './appearance.js';
 import { drawPointer } from './pointer.js';
@@ -13,6 +14,7 @@ const NS = 'http://www.w3.org/2000/svg';
 let pos = { x: innerWidth / 2, y: innerHeight / 2 };
 let anim = null, release, ring, style = styleOf(), destination;
 const marker = $('touchpoint');
+const frame = workFrame($('glow'));
 drawPointer(cursor, style);
 const place = () => (cursor.style.transform = `translate(${pos.x}px, ${pos.y}px)`);
 place();
@@ -37,6 +39,7 @@ onEase(() => {
 
 // Same easing as the real pointer, so the two move as one.
 bobApi.on('glide', ({ x, y, ms }) => {
+  frame.aim(x, y);
   cancelAnimationFrame(anim);
   cursor.classList.add('on');
   if (calm() || !ms || (pos.x === x && pos.y === y)) return land({ x, y });
@@ -74,6 +77,7 @@ bobApi.on('click', ({ x, y }) => {
 
 bobApi.on('working', (on) => {
   $('glow').classList.toggle('on', on);
+  frame.show(on);
   if (!on) {
     cursor.classList.remove('on');
     cancelAnimationFrame(anim);
@@ -407,6 +411,7 @@ bobApi.on('settings', (s) => {
   style = styleOf(s.styleKit);
   drawPointer(cursor, style);
   $('glow').hidden = !style.edges;
+  frame.settings(style);
   if (!style.rings) stopClick();
   Object.assign(look, { accent: s.accent, size: s.inkSize, colour: s.inkColour });
   document.body.classList.toggle('still', !!s.visible); // an overlay that the camera can see must hold still

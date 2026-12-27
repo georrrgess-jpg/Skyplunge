@@ -26,6 +26,7 @@ export function keyList({ wake = '', pages = [] } = {}) {
       { keys: ['Ctrl+F'], text: 'Search on this page' },
       { keys: ['Alt+←', 'Alt+→'], text: 'Go back and forward' },
       { keys: ['F6'], text: 'Move between the list and the page' },
+      { keys: ['F1'], text: 'Show me around this page' },
       { keys: ['F11'], text: 'Enter or exit full screen' },
       { keys: ['Ctrl+,'], text: 'Open the settings' },
       { keys: ['Ctrl+/'], text: 'Show these keys' },

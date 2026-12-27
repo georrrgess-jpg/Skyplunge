@@ -49,6 +49,7 @@ export const COMMANDS = [
   { group: 'Ask', icon: 'spark', text: 'What’s the score?', say: 'What’s the score?', words: 'game team sports win nba nfl nhl' },
   { group: 'Learn', icon: 'compass', text: 'Discover', send: 'island:home', data: 'lab', words: 'interactive experiments visual learn explore', page: 'lab' },
   { group: 'Learn', icon: 'quiz', text: 'Study cards', send: 'island:home', data: 'study', words: 'quiz review flashcards', page: 'study' },
+  { group: 'Learn', icon: 'cards', text: 'Visual lessons', send: 'island:home', data: 'lessons', words: 'diagrams examples step by step practice', page: 'lessons' },
   { group: 'Learn', icon: 'book', text: 'Study guides', send: 'island:home', data: 'guides', words: 'reading exam school', page: 'guides' },
   { group: 'Learn', icon: 'text', text: 'Worksheets', send: 'island:home', data: 'sheets', words: 'practice test homework', page: 'sheets' },
   { group: 'Learn', icon: 'clapper', text: 'Tutorials', send: 'island:home', data: 'tutorials', words: 'record instructions', page: 'tutorials' },

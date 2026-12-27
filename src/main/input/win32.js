@@ -10,6 +10,13 @@ const dwmapi = koffi.load('dwmapi.dll');
 const POINT = koffi.struct('BOB_POINT', { x: 'int32', y: 'int32' });
 const SendInput = user32.func('uint32 __stdcall SendInput(uint32 count, void *inputs, int size)');
 const GetCursorPos = user32.func('bool __stdcall GetCursorPos(_Out_ BOB_POINT *p)');
+// Timestamp only. A wheel turn counts as input even with a stationary pointer.
+const GetLastInputInfo = user32.func('bool __stdcall GetLastInputInfo(void *info)');
+function inputStamp() {
+  const info = Buffer.alloc(8);
+  info.writeUInt32LE(8);
+  return GetLastInputInfo(info) ? info.readUInt32LE(4) : null;
+}
 const GetSystemMetrics = user32.func('int __stdcall GetSystemMetrics(int i)');
 const GetAsyncKeyState = user32.func('int16 __stdcall GetAsyncKeyState(int vk)');
 const MapVirtualKeyW = user32.func('uint32 __stdcall MapVirtualKeyW(uint32 code, uint32 type)');
@@ -496,5 +503,5 @@ const ownWindow = (id) => pidOf(id) === GetCurrentProcessId();
 /** What Windows holds two windows for, in its own flags: 8 is on top, 20 lets the mouse through, 80000 is layered. */
 const styles = (...ids) => ids.map((id) => (GetWindowLongW(id, -20) >>> 0).toString(16)).join(' over ');
 
-module.exports = { escape, titleOf: (id) => titleOf(id), ownWindow, styles, windowAt, partAt, closerAt, closeSpot, exists, responsive, menuOpen, buttonDown, holding, letClick, placement, monitorAt, setState, raise, lower, pidOf, programOf, frame, workArea, unfold, sizable, setFrame, frontWindow, popupsOver, siblings, tellWindows, exeOfWindow, outOfReach, fineTimers, closeWindow, windowInfo, area, showForeground, moveTo, button, wheel, keyEvent, typeChunk, cursor, escapeDown, anyKeyDown, foreground, foregroundTitle, listWindows, focusWindow, vkFor };
+module.exports = { inputStamp, escape, titleOf: (id) => titleOf(id), ownWindow, styles, windowAt, partAt, closerAt, closeSpot, exists, responsive, menuOpen, buttonDown, holding, letClick, placement, monitorAt, setState, raise, lower, pidOf, programOf, frame, workArea, unfold, sizable, setFrame, frontWindow, popupsOver, siblings, tellWindows, exeOfWindow, outOfReach, fineTimers, closeWindow, windowInfo, area, showForeground, moveTo, button, wheel, keyEvent, typeChunk, cursor, escapeDown, anyKeyDown, foreground, foregroundTitle, listWindows, focusWindow, vkFor };
 module.exports.offscreen = (id) => !!IsIconic(id) || isCloaked(id);

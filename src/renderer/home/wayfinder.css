@@ -1,0 +1,15 @@
+.way-ring,.way-card { position:fixed; z-index:101; border-radius:16px; -webkit-app-region:no-drag; }
+.way-ring { pointer-events:none; border:2px solid var(--bob); box-shadow:0 0 0 5px color-mix(in srgb,var(--bob) 17%,transparent),0 0 21px color-mix(in srgb,var(--bob) 14%,transparent); }
+.way-ring.way-focus { box-shadow:0 0 0 5px color-mix(in srgb,var(--bob) 23%,transparent),0 0 0 150vmax #05081996; }
+.way-card { z-index:102; width:min(320px,calc(100vw - 20px)); max-height:calc(100vh - 20px); overflow:auto; padding:13px 17px 16px; background:var(--ink-2); color:var(--cream); border:1px solid color-mix(in srgb,var(--bob) 32%,var(--line-2)); box-shadow:0 16px 46px -11px #07092855,0 2px 10px #0709281a; }
+.way-top,.way-actions { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+.way-top { color:var(--bob); font-size:var(--t-2); justify-content:space-between; margin-bottom:6px; }
+.way-top button { color:var(--cream); width:30px; height:30px; border-radius:50%; font:20px/1 system-ui; }
+.way-top button:hover { background:var(--fill-2); }
+.way-actions { margin-top:14px; justify-content:flex-end; }
+.way-actions .btn { padding-inline:11px; }
+.way-actions .btn:last-child { background:var(--bob); color:var(--ink); }
+.way-card strong { font-size:var(--t-4); letter-spacing:-.015em; }
+.way-card p { margin:5px 0 0; font-size:var(--t-3); line-height:1.45; }
+@media (forced-colors:active) { .way-ring,.way-card { border:3px solid Highlight; } }
+@media print { .way-card,.way-ring { display:none; } }

@@ -1,5 +1,21 @@
 /* Start. Keep the clock, balances and drafts on the page where they can be
    reached without opening a menu. Their layout follows the space beside Bob. */
+.horizon-art { display: none; }
+@media (forced-colors: none) {
+  [data-scene='horizon']:not([data-contrast='high']) .horizon-art {
+    display: block; position: absolute; right: 0; bottom: 0; width: min(66%, 600px); height: 100%;
+    pointer-events: none; mask: linear-gradient(90deg, transparent, #0004 36%, black 77%);
+    fill: color-mix(in srgb, var(--bob-2) 60%, var(--ink)); fill-opacity: .48;
+    stroke: color-mix(in srgb, var(--bob) 52%, transparent); stroke-width: 1;
+  }
+  .horizon-art path:nth-child(2) { fill: color-mix(in srgb, var(--bob-3) 42%, var(--ink)); fill-opacity: .62; }
+  .horizon-art path:nth-child(3) { fill: color-mix(in srgb, var(--bob-3) 24%, var(--ink)); fill-opacity: .8; }
+  .horizon-art path:last-child { fill: color-mix(in srgb, var(--bob-3) 9%, var(--ink)); fill-opacity: .95; }
+  [data-look='light'] .horizon-art { opacity: .55; }
+  @media (max-width: 700px) { .horizon-art { opacity: .25; } }
+}
+[data-scene='horizon'] .hero .orbit { display: none; }
+.hero .greeting :is(h1, time, .lead-in) { overflow-wrap: anywhere; }
 .start-today { display: flex; align-items: center; flex-wrap: wrap; column-gap: 12px; margin-bottom: 4px; }
 .hero .start-today time { margin-bottom: 0; }
 .start-today .brief { margin: 0 -6px 0 auto; gap: 2px; }
@@ -90,11 +106,11 @@
 /* Preserve the chosen layout. A card keeps its caption, even on two rows,
    while the compact layout and wide rows use their normal treatment. */
 :root[data-tiles='cards'] .cap-results[data-layout='featured'] .cap-choice {
-  grid-template-columns: auto minmax(0, 1fr); gap: 7px 9px; align-content: center; padding: 13px;
+  grid-template-columns: auto minmax(0, 1fr); gap: 8px 9px; align-content: start; padding: 14px;
 }
 :root[data-tiles='cards'] [data-layout='featured'] .cap-choice > svg { display: none; }
 :root[data-tiles='cards'] [data-layout='featured'] .cap-label { display: contents; }
-:root[data-tiles='cards'] [data-layout='featured'] .cap-label small { grid-column: 1 / -1; margin: 0; }
+:root[data-tiles='cards'] [data-layout='featured'] .cap-label small { grid-column: 1 / -1; margin: 0; font-size: var(--t-2); }
 :root[data-tiles='cards'] [data-layout='featured'] .cap-sign { width: 32px; height: 32px; }
 :root[data-tiles='cards'] [data-layout='featured'] .cap-sign svg { width: 21px; height: 21px; }
 @container catalogue (min-width: 660px) and (max-width: 760px) {

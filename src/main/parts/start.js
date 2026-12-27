@@ -392,7 +392,12 @@ module.exports = (ctx, { check = checkKey } = {}) => {
     const game = direct && ctx.parts.sidekick && require('../sidekick/phrases').parse(words);
     const question = game && !['open', 'pause', 'resume'].includes(game.kind);
     const personal = talk.personal?.(words) || ctx.parts.guard?.asks?.(words);
-    const lens = direct && ctx.parts.lens?.targeted?.(words);
+    const inBob = direct && ctx.parts.lessons?.skill?.match(words, { direct: 'typed', wasAsked: talk.asked, running: agent.running });
+    if (inBob && !settings.key()) {
+      await inBob.run();
+      return { taken: true, stays: false };
+    }
+    const lens = direct && !inBob && ctx.parts.lens?.targeted?.(words);
     if (!settings.key()) {
       if (!personal && !question && !lens && !talk.asked && !agent.approval) {
         const local = sums(words) || facts(words);
@@ -422,7 +427,7 @@ module.exports = (ctx, { check = checkKey } = {}) => {
     }
     const gameBehind = question && target && ctx.parts.sidekick.isGame(target);
     const scoped = gameBehind || lens;
-    const stays = !personal && !scoped && !ctx.parts.lens?.recognizes?.(words) && (plainly(words) || !!sums(words));
+    const stays = !!inBob || (!personal && !scoped && !ctx.parts.lens?.recognizes?.(words) && (plainly(words) || !!sums(words)));
     if (stays || welcome) pending = { id, win, welcome, words, stays };
     if (!stays && !panelAction(words, home.window?.())) aside();
     const restored = () => {

@@ -2,13 +2,26 @@
 // "Elaborate", "simpler", "give me an example": sends such a wish off with a brief of what they have been told and what is
 // to come of it, see plans.js. The brief goes with that one request and is not seen in the bar. It works for what is on the
 // board (parts/explain.js asks for it) and for an answer he only spoke.
-const { moreOf, telling } = require('./wishes');
+const { moreOf, telling, plain } = require('./wishes');
 const { spokenBrief, meantOf } = require('./plans');
 const pack = require('../packs/explain');
 
 const FRESH_MS = 12 * 60e3; // so long "I don't get it" is about what he said last
 const EXPLAINED = /^\(Explained “/;
 const NOT_ONES = /^(?:Done|Okay|OK|Opened|Stopped|Sorry|I (?:couldn|can)['’]t)\b/;
+
+// Preserve the ordinary model route and its limits. Supply the board
+// vocabulary only for a self-contained topic, never for an app operation.
+function visualTopic(text) {
+  if (typeof text !== 'string' || text.length > 160) return false;
+  const s = plain(text);
+  const topic = /^(?:explain|teach me|show me|walk me through) (.+?) (?:visually|with (?:pictures|visuals|a diagram|animation)|as a visual lesson)$/.exec(s)
+    || /^(?:(?:give|show|start|open)(?: me)? (?:a |the )?)?visual lesson (?:on|about|for) (.+)$/.exec(s)
+    || /^visually (?:explain|teach me) (.+)$/.exec(s);
+  return !!topic && !/\b(?:it|here|that|this|these|those|my|our|me|selected|highlighted|above|screen|page|file|window|current|document|click|open|save|send|delete|type|press|then|instead|how (?:do|can|should) i)\b/i.test(topic[1]);
+}
+
+const VISUAL = 'Use the explain board for this visual lesson. Introduce one change per scene. Use an everyday worked example with actual values or labels, show a common mistake and why it fails, then finish with a prediction question and an explanation for each choice. Keep labels and spoken names consistent. Do not switch apps.';
 
 module.exports = ({ agent, talk }) => {
   let going = null; // { text, brief, sent }: the request that a brief belongs to
@@ -21,6 +34,9 @@ module.exports = ({ agent, talk }) => {
     meant = null;
   });
   agent.lore?.push(({ texts }) => {
+    if (!going && texts.length === 1 && visualTopic(texts[0])) {
+      return agent.guided?.has('explain.js') || pack.when.test(texts[0]) ? VISUAL : VISUAL + ']\n[' + pack.section;
+    }
     if (!going || !texts.some((t) => t.trim() === going.text)) return '';
     // "Elaborate" says nothing of explaining, so what he knows about that comes along.
     going.teaches ??= !agent.guided?.has('explain.js') && !pack.when.test(texts.join(' '));
@@ -30,7 +46,7 @@ module.exports = ({ agent, talk }) => {
   const board = agent.onBoard;
   if (board) agent.onBoard = () => (going ? '' : board()); // the brief tells it better
   /** What is on his screen has nothing to do with it. */
-  agent.unseen = (texts) => !!going && texts.length === 1 && texts[0].trim() === going.text;
+  agent.unseen = (texts) => texts.length === 1 && (going ? texts[0].trim() === going.text : visualTopic(texts[0]));
 
   function work(text, brief) {
     going = { text: text.trim(), brief, waits: false };
@@ -89,3 +105,4 @@ module.exports = ({ agent, talk }) => {
 
 const levelAfter = (level, kind) => (kind === 'exam' ? 'exam' : ['simpler', 'lost', 'analogy'].includes(kind) ? 'beginner' : kind === 'deeper' && level === 'beginner' ? '' : level);
 module.exports.levelAfter = levelAfter;
+module.exports.visualTopic = visualTopic;

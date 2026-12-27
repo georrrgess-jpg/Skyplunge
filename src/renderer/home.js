@@ -23,6 +23,7 @@ import { startTips } from './tooltips.js';
 import { clearAnnouncements } from './live.js';
 import { calm } from './ease.js';
 import { TIME, play } from './motion.js';
+import { wayfinder } from './home/wayfinder.js';
 import { desktopPanel } from './home/companion.js';
 import { Missed } from './home/missed.js';
 
@@ -54,6 +55,7 @@ const PAGES = [
   { name: 'rewind', title: 'Rewind', icon: 'rewind', part: 'Know', words: 'history yesterday seen site page open before find again timeline' },
   { name: 'connections', title: 'Connections', icon: 'plug', part: 'Know', words: 'mail calendar apps gmail outlook notion' },
   { name: 'study', title: 'Study', icon: 'quiz', part: 'Learn', leaf: 'Cards', words: 'quiz learn flashcards exam revise notes test memorize study coach' },
+  { name: 'lessons', title: 'Visual lessons', icon: 'cards', of: 'study', leaf: 'Visual lessons', words: 'visual lessons diagrams pictures step by step explain teach quiz practice study science maths' },
   { name: 'sheets', title: 'Worksheets', icon: 'text', of: 'study', leaf: 'Worksheets', words: 'worksheet practice assignment homework exercises problems problem set test paper print' },
   { name: 'guides', title: 'Study guides', icon: 'book', of: 'study', leaf: 'Study guides', words: 'study guide summary cheat sheet key terms glossary outline revise overview' },
   { name: 'lab', title: 'Discover', icon: 'compass', part: 'Learn', words: 'explore look inside try simulation simulate play with interactive model experiment visual how it works lab topic map of ideas' },
@@ -80,7 +82,7 @@ let how = {}, now = null, shortcut = ''; // his state, the job he is on, and the
 const pageOf = (name) => PAGES.find((p) => p.name === name), root = (name) => pageOf(name)?.of || name;
 // A focused button can contain a form value, an address or recognized text.
 // Even an in-memory Back entry must not keep a copy of those words.
-const PRIVATE = new Set(['dinner', 'paper', 'finish', 'paperwork', 'camera', 'evidence', 'translation', 'guard', 'sidekick']);
+const PRIVATE = new Set(['dinner', 'paper', 'finish', 'paperwork', 'camera', 'evidence', 'translation', 'guard', 'sidekick', 'lessons']);
 // Keep a reference to each edited control, never its private contents. A saved
 // form is redrawn, so its old controls no longer count. Grocery checkmarks are
 // saved as they change. Pantry filters and replacement previews are temporary.
@@ -300,7 +302,9 @@ async function loadPage(page, part, to) {
     if (to !== null) trail.at = to;
     else if (name !== 'welcome') trail.add({ name, key: part?.open, ...(name === 'start' && { state }) });
     placed = true;
+    tour.close();
     companion.visit(name,el,ears);
+    if (name === 'start' && typeof part === 'string' && /^personalize-(Look|Start|Working)$/.test(part)) editStyle(part.slice(12));
     missed.hand(name, ears);
     if (early) detail(name, early);
     where();
@@ -441,6 +445,11 @@ function foot() {
 let inScreen, resize;
 api.on('home:event', ({ page, data }) => {
   if (page === 'home' && 'fullScreen' in data) return screenState(data.fullScreen);
+  if (page === 'home' && data.orient) {
+    if (data.here && data.here !== current || document.querySelector('dialog[open]')) return;
+    if (!data.orient.tip && data.orient.style) return editStyle(data.orient.style);
+    return tour.show(data.orient);
+  }
   if (page === 'quick-control') return companion.command(data);
   if (page === 'home' && 'doing' in data) {
     bob.setDoing(data.doing);
@@ -666,6 +675,8 @@ $('seek').append(ui.icon(...ICONS.search), ui.h('span', {}, 'Find anything'), ui
 $('seek').onclick = () => seek();
 const showKeys = () => keySheet(ui, { wake: shortcut.replaceAll(' ', '+'), pages: shortcutPages, change: () => go('settings', 'shortcut') });
 const editStyle = (tab) => personalize({ ui, api, pages, tab });
+const tour = wayfinder({ ui, pageOf, root, go, editStyle, current: () => current,
+  announce: (on) => pages.includes('quick') && ask('quick', 'guiding', on).catch(() => {}) });
 document.addEventListener('personalize', (e) => editStyle(e.detail));
 document.addEventListener('click', (e) => { if (e.target.closest('#styleEditor')) editStyle(); });
 $('strip').append(ui.h('button', { class: 'shortcuts customize', title: 'Personalize Bob', 'aria-label': 'Personalize Bob', onclick: () => editStyle() },
@@ -724,6 +735,7 @@ addEventListener('keydown', (e) => {
     : e.ctrlKey && !e.altKey && (key === '/' || e.key === '?') ? showKeys
     : ctrl && key === 'f' && !$('settings').hidden ? () => $('find')?.focus()
     : ctrl && key === 'f' && document.querySelector('#view input[type=search]:not([hidden])') ? () => document.querySelector('#view input[type=search]').focus()
+    : e.key === 'F1' && current !== 'welcome' ? () => tour.show({ tip: 'tour' })
     : e.key === 'F6' ? around
     : e.altKey && ['ArrowLeft', 'ArrowRight'].includes(e.key) && !writing() ? () => step(e.key === 'ArrowLeft' ? -1 : 1)
     : null;

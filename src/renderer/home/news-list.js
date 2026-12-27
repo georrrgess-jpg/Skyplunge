@@ -2,6 +2,15 @@
 //   { icon: from icons.js, title, text: a sentence or two, page: the page it lives on | say: what he does when it is tried, does: the word on the button }
 // `small` ones stand below them, to be read only. What needs a page that is not there is left out.
 export const NEWS = [
+  { icon: 'eye', title: 'Find words on the screen', text: 'On a Windows page, say “Highlight the word orbit”. Follow with “Help more”, “Next match” or “Highlight the whole line”. Say “Clear spotlight” to finish.' },
+  { icon: 'bulb', page: 'lessons', title: 'Learn with a picture', text: 'Try “Teach me photosynthesis visually”. Follow the diagram one step at a time, ask for an example, then say “Quiz me”. You can also practice your own study cards.', does: 'Choose a lesson' },
+  { icon: 'desktopPlay', page: 'play', title: 'Bring Bob onto your desktop', text: 'Say “Jump out of your bar”, “Do a backflip” or “Sit on the taskbar”. Say “Go home” to finish the visit.', does: 'See the moves' },
+  { icon: 'compass', page: 'start', title: 'Get your bearings', text: 'Press F1 or ask “What can I say here?” in my window. Try “Where are visual lessons?” and say “Help more” to bring the control into focus.', does: 'Go to Start' },
+  { icon: 'brush', small: true, title: 'Choose a window style', text: 'Open Personalize to preview a new look. Under Working you can choose the monitor edge, step label and highlight color.' },
+  { icon: 'flow', small: true, title: 'See what I’m doing', text: 'The light along your monitor changes as I read, write and wait for you. A small label follows progress through a plan.' },
+];
+
+export const SIX = [
   { icon: 'search', page: 'start', title: 'Find a tool or get an answer', text: 'Press Ctrl+K. Choose Files to look for a document or Calculate to try “= 15% of 80”. Open Tools to prepare a command you can edit.', does: 'Go to Start' },
   { icon: 'eye', title: 'Pick the right row', text: 'If several rows have an Edit button, ask “Show buttons in the row for Invoice 104”. Check the numbers, then say “Press 1”.' },
   { icon: 'money', page: 'coach', title: 'Session Saver', text: 'Try lower-cost settings until Bob rests. Ask “What’s my session budget?” to see the estimate on this PC. API charges can still apply.', does: 'Review Session Saver' },

@@ -135,6 +135,18 @@ if (!process.versions.electron) {
       await landed(860);
       assert.ok(b.receive('play:scene').some((s) => s?.move === 'fall'));
       assert.match((await stats()).x, /860px/);
+      // The seated point stays still while the face flips about its own
+      // center. Observe the finite landing effect without sampling one frame.
+      await read(`window.rays = 0; window.landing = new MutationObserver((rows) => {
+        for (const row of rows) for (const node of row.addedNodes)
+          if (node.classList?.contains('play-ray')) window.rays++;
+      }); window.landing.observe(document.querySelector('#seat'), { childList: true });`);
+      b.request('do a backflip','spoken');
+      for (let n = 0; n < 45 && !await read('window.rays === 6 && !document.querySelector(".play-ray")'); n++) await sleep(75);
+      assert.equal(await read('window.rays'), 6);
+      assert.equal(await read('document.querySelectorAll(".play-ray").length'), 0);
+      await read('window.landing.disconnect()');
+      await landed(860);
       b.input.emit('glide', { x: 195, y: 450 });
       await sleep(130);
       wc.send('ease', { motion: 'less' });

@@ -1,6 +1,6 @@
 'use strict';
 const { inspect } = require('./context');
-const { Playground, stage, same, gaze } = require('./stage');
+const { Playground, stage, same, gaze, floor } = require('./stage');
 
 // Watch just the pointer and the windows he is sitting on and working in at
 // this rate. A change of foreground or a lost platform wakes the full check.
@@ -57,6 +57,12 @@ class Visit {
       this.hide('display');
       this.schedule(200);
     });
+    this.watch(talk, 'stopped', () => {
+      if (!this.trick) return;
+      this.trick = null;
+      this.last = null;
+      this.schedule(0);
+    });
     for (const name of ['lock-screen', 'suspend']) this.watch(electron?.powerMonitor, name, () => this.end());
     this.watch(input, 'glide', (p) => this.target(p));
     this.watch(input, 'click', (p) => this.target(p));
@@ -97,6 +103,24 @@ class Visit {
     this.accent = s.accent || this.accent;
     if (s.motion) this.reduced = s.motion === 'less';
     this.schedule(0);
+  }
+
+  perform(action) {
+    if (!this.visible || this.reason || this.closed) return 'I’ll wait until the desktop is clear.';
+    if (this.less || this.reduced || this.rendererReduced) return 'Less motion is on, so I’ll stay still.';
+    if (this.working || this.approval || works(this.state)) return 'I’ll finish helping you first.';
+    if (action === 'park' || action === 'roam') {
+      this.parked = action === 'park';
+      this.ground.next = 0;
+      this.trick = null;
+      this.tick(true);
+      if (!this.visible) return 'I’ll wait until the desktop is clear.';
+      return this.parked ? 'I’ll stay on the taskbar.' : 'I’ll hop around when there’s room.';
+    }
+    this.trick = { name: action, id: (this.serial = (this.serial || 0) + 1), until: this.now() + 2200 };
+    this.ground.next = this.trick.until;
+    this.tick(true);
+    return this.visible && this.trick ? 'Here goes!' : 'I’ll wait until the desktop is clear.';
   }
 
   target(p) {
@@ -192,7 +216,12 @@ class Visit {
     this.room = room;
     const on = this.ground.seat?.id, windows = survey.frames;
     const closed = on != null && !windows.some((w) => same(w.id, on)) && this.raw.exists?.(on) === false;
-    const seat = this.ground.place({ room, windows, working: this.working, focus: this.focus, closed, less: reduced, now });
+    if (reduced || this.working || this.approval || moved || this.trick?.until <= now) this.trick = null;
+    let seat = this.ground.place({ room, windows, working: this.working, focus: this.focus, closed, less: reduced, now });
+    if (!reduced && this.parked && !this.working) {
+      seat = { ...floor(room), move: this.last ? 'hop' : 'place' };
+      this.ground.seat = seat;
+    }
     const state = this.approval ? 'asking' : this.hearing ? 'hearing' :
       this.state === 'ready' && this.feeling?.until > now ? this.feeling.state : this.state;
     const pointer = reduced ? null : this.focus || this.raw.cursor();
@@ -202,13 +231,17 @@ class Visit {
     }
     const scene = {
       x: seat.x, y: seat.y, room: room.id, floating: seat.kind === 'work', less: reduced, accent: this.accent,
+      ...(this.trick && { trick: { name: this.trick.name, id: this.trick.id, left: room.left + 42, right: room.right - 42, bottom: room.bottom } }),
       look: reduced ? null : gaze(room, seat, pointer),
       state, doing: this.doing, parallel: !!this.parallel, speaking: !!ctx.speaker?.talking?.(),
     };
     const key = JSON.stringify(scene);
     const changedScene = this.last !== key;
     if (changedScene) {
-      ctx.send(win, 'play:scene', { ...scene, move: this.last ? seat.move : 'place' });
+      const bar = !this.shown && !reduced && ctx.windows().island?.getBounds?.();
+      const launch = bar && { x: bar.x + bar.width / 2 - room.bounds.x, y: bar.y - room.bounds.y + 64 };
+      const inside = launch && launch.x >= room.left && launch.x <= room.right && launch.y > 0 && launch.y < room.bottom;
+      ctx.send(win, 'play:scene', { ...scene, move: this.last ? seat.move : 'place', ...(inside && { launch }) });
       this.last = key;
     }
     if (!this.visible) {
@@ -221,7 +254,7 @@ class Visit {
 
   hide(reason) {
     this.reason = reason;
-    this.last = this.focus = null;
+    this.last = this.focus = this.trick = null;
     if (this.visible) {
       this.visible = false;
       this.win.hide();
@@ -232,6 +265,7 @@ class Visit {
 
   dispose() {
     this.closed = true;
+    this.visible = false;
     this.cancel(this.timer);
     for (const off of this.cleanups) off();
     if (this.win && !this.win.isDestroyed()) this.win.destroy();

@@ -1,0 +1,22 @@
+/* A marker over the line, with a second level of contrast on request. */
+.reading-light { position: fixed; inset: 0; pointer-events: none; overflow: hidden; --mark: #ffcf45; }
+.reading-light[data-ink=mint] { --mark: #4debc4; }
+.reading-light[data-ink=sky] { --mark: #6bcfff; }
+.reading-light[data-ink=rose] { --mark: #ffa1be; }
+.reading-light > div { position: absolute; }
+.light-mark { background: color-mix(in srgb, var(--mark) 38%, transparent); border-radius: 3px; box-shadow: 0 2px 0 var(--mark), 0 3px 1px #15111a99; transform-origin: left; }
+[data-mode=underline] .light-mark { background: transparent; }
+[data-mode=line] .light-mark { background: color-mix(in srgb, var(--mark) 23%, transparent); }
+.light-cut { border-radius: 9px; box-shadow: 0 0 0 2px var(--mark), 0 0 0 4px #14132966, 0 0 0 150vmax #0b12299e; }
+.light-key { max-width: calc(100% - 12px); display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 9px 13px; background: #191929; color: #f5f7fe; font-size: calc(13px * var(--text, 1)); font-weight: 500; border-radius: 11px; box-shadow: 0 4px 14px #09061936, inset 0 0 0 1px #ffffff2b; }
+.light-key b { color: var(--mark); font-weight: 720; }
+.light-key::before { content: ''; position: absolute; left: var(--tip); top: 0; width: 10px; height: 10px; transform: translate(-50%,-48%) rotate(45deg); background: #191929; }
+.light-key.above::before { top: 100%; }
+.arrive-light .light-mark { animation: trace-reading .38s var(--glide) var(--delay) backwards; }
+.arrive-light .light-key, .arrive-light .light-cut { animation: reveal-reading .3s var(--glide) backwards; }
+@keyframes trace-reading { from { transform: scaleX(.01); } }
+@keyframes reveal-reading { from { opacity: 0; transform: translateY(4px); } }
+@media (forced-colors: active) {
+  .light-mark, .light-cut { forced-color-adjust: none; background: transparent; outline: 3px solid Highlight; box-shadow: 0 0 0 4px Canvas; }
+  .light-key { border: 2px solid CanvasText; }
+}

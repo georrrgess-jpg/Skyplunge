@@ -245,11 +245,13 @@ function setTyping(on, { refocus = true } = {}) {
     talk.comes({ typing: true });
     offerIdeas();
     parts.translation?.composer?.(true, island);
+    parts.lens?.composer?.(true, island);
     island.setFocusable(true);
     input.focusOwn(island);
   } else {
     letGo(input, island, refocus ? previousFocus : null);
     parts.translation?.composer?.(false, island);
+    parts.lens?.composer?.(false, island);
     previousFocus = null;
     typingInGame = typingInMatch = false;
   }
@@ -337,7 +339,8 @@ function wire() {
   };
   talk.on('state', (s) => {
     send(island, 'state', s);
-    send(overlay, 'working', ['acting', 'thinking', 'yielding'].includes(s.state));
+    send(overlay, 'state', { state: s.state });
+    send(overlay, 'working', ['acting', 'thinking', 'yielding', 'looking', 'drawing'].includes(s.state));
     Object.assign(doing, { state: s.state, detail: s.detail }, s.state === 'off' && { plan: null });
     tellTray();
   });
@@ -381,6 +384,13 @@ function wire() {
     // A bubble and an arrow stop at the edge of the words that they are about.
     const on = op === 'bubble' ? wordsAt(d.shot.look, d.x / d.shot.w, d.y / d.shot.h) : op === 'arrow' ? wordsAt(d.shot.look, d.x2 / d.shot.w, d.y2 / d.shot.h) : null;
     const words = on && { x: on.x * display.bounds.width, y: on.y * display.bounds.height, w: on.w * display.bounds.width, h: on.h * display.bounds.height };
+    if (op === 'arrow' && isWin && screen.dipToScreenPoint) {
+      const x = d.x2 * kx, y = d.y2 * ky;
+      if ([x, y].every(Number.isFinite)) {
+        const tip = screen.dipToScreenPoint({ x: display.bounds.x + Math.round(x), y: display.bounds.y + Math.round(y) });
+        parts.lens?.point?.(tip.x, tip.y, words?.w, words?.h);
+      }
+    }
     send(overlay, 'draw', { op, label, color, size, fill, thick, image, svg, strokes, words, x: d.x * kx, y: d.y * ky, x2: d.x2 * kx, y2: d.y2 * ky, w: d.w * kx, h: d.h * ky, r: d.r * kx, points: d.points?.map((p) => ({ x: p.x * kx, y: p.y * ky })), busy: label ? busyMap(d.shot.look) : null });
   });
   input.on('glide', (g) => {

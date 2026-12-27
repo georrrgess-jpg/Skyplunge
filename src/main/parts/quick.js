@@ -1,10 +1,12 @@
 'use strict';
 const { preferences, tools, available, command, target, shoppingTitle } = require('../daily/desktop');
 const guides = require('../daily/guide');
+const { wayfinding, pages } = require('../daily/wayfinder');
 
 module.exports = (ctx) => {
   const {home,settings,talk,speaker} = ctx;
   let current = '', owner, pending, speaking = false;
+  let pageName = '', guiding = false;
   const prefs = () => preferences(settings.get('desktopTools'));
   const active = () => owner && owner === home.window() && !owner.isDestroyed?.() ? current : '';
   const inFront = (win) => !!win && !win.isDestroyed?.() && win.isVisible?.() && win.isFocused?.() && !win.isMinimized?.();
@@ -67,6 +69,8 @@ module.exports = (ctx) => {
         owner = home.window();
         owner?.once?.('closed',stop);
       }
+      pageName = typeof page === 'string' && page !== 'welcome' ? page : '';
+      guiding = false;
       current = available(page) ? page : '';
       const visit = pending?.win === owner && pending?.until > Date.now() ? pending : null;
       // A different first page may finish mounting before Home hands over
@@ -83,6 +87,7 @@ module.exports = (ctx) => {
       }
       return {...status(),guide:guides[current],request};
     },
+    guiding(value) { guiding = value === true && owner === home.window() && !!pageName; },
     view:status,
     cancel(name) {
       if (pending?.win === owner && pending?.name === name) pending = null;
@@ -118,12 +123,35 @@ module.exports = (ctx) => {
   // Scoped commands never click a button or consent on the user's behalf.
   // Suggestions, scripts and held/rephrased requests have no direct source.
   talk.daily ||= {};
+  function navigate(text, source) {
+    const win = home.window(), here = owner === win && inFront(win) && pageName;
+    const action = wayfinding(text, here, guiding);
+    if (!here && action && require('../features').helpFor(text)) return;
+    if (!action || (action.page && home.pages && !home.pages().includes(action.page) && action.page !== 'tasks')) return;
+    return { care: 'soon', run() {
+      if (!['typed','spoken'].includes(source)) return { answer: 'Ask me directly to navigate my window.', voice: '' };
+      if (action.tip) {
+        if (!here || win !== home.window() || !inFront(win) || here !== pageName) return { answer: 'Bring my window back to the front first.', voice: '' };
+        home.tell('home', { orient: action, here });
+        return true;
+      }
+      if (action.style) {
+        if (win && owner === win && pageName) {
+          home.open();
+          home.tell('home', { orient: action });
+        } else home.open('start#personalize-' + action.style);
+        return { answer: 'Personalize Bob · ' + action.style, voice: '' };
+      }
+      home.open(action.page);
+      return { answer: pages[action.page][0], voice: '' };
+    } };
+  }
   talk.desktopCommand = (text,source) => {
     if (talk.asked || talk.agent?.approval) return;
     const win = home.window();
     const here = inFront(win) ? active() || 'home' : '';
     const intent = command(text,here);
-    if (!intent) return;
+    if (!intent) return navigate(text, source);
     return {care:'soon',run:() => {
       if (source !== 'typed' && source !== 'spoken') return {answer:'Ask me directly or choose Desktop tools in Bob’s window.',voice:''};
       const {act,page} = intent;

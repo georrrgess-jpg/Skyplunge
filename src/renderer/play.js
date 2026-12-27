@@ -1,11 +1,11 @@
 import { Bob } from './bob.js';
 import { calm, onEase } from './ease.js';
-import { flight, seated } from './play-flight.js';
+import { flight, seated, performancePath } from './play-flight.js';
 
 const api = window.bobApi, seat = document.getElementById('seat');
 const canvas = document.getElementById('bob'), shadow = document.getElementById('shadow');
 // Exactly the face, glass, expressions and tools in the bar. Only its position
-// and contact shadow are animated by this page.
+// and short, self-clearing landing effects are animated by this page.
 const bob = new Bob(canvas, { size: 100, body: 0.6 });
 bob.stop();
 
@@ -15,12 +15,29 @@ function rest() {
   if (bob.moving() || bob.lively()) nap = setTimeout(rest, 180);
   else bob.stop();
 }
+// Three pairs of short, tapered rays at the contact point, only after a
+// deliberate trick or launch. No frame loop remains after the landing.
+function landing() {
+  if (still || calm() || !scene || scene.floating) return;
+  for (const side of [-1, 1]) for (let i = 0; i < 3; i++) {
+    const ray = document.createElement('i');
+    ray.className = 'play-ray';
+    ray.style.background = i === 1 ? '#fff' : scene.accent;
+    const transform = (k) => 'translate(' + (side * (24 + (18 + i * 8) * k)) + 'px,' +
+      (-3 - (31 - i * 13) * k) + 'px) rotate(' + (side * (32 + i * 21)) + 'deg) scaleY(' + (1 - .75 * k) + ')';
+    seat.append(ray);
+    const spark = ray.animate([{ transform:transform(0), opacity:0 },{ opacity:1, offset:.16 },{ transform:transform(1), opacity:0 }],
+      { duration:370 + i * 35, easing:'cubic-bezier(.18,.6,.35,1)' });
+    spark.onfinish = spark.oncancel = () => ray.remove();
+  }
+}
 function paint(p) {
   pose = p;
   seat.style.transform = 'translate3d(' + p.x + 'px,' + p.y + 'px,0)';
   canvas.style.transform = 'rotate(' + p.tilt + 'rad) scale(' + (1 + p.squash * 0.66) + ',' + (1 - p.squash) + ')';
   shadow.style.opacity = p.shadow;
-  shadow.style.transform = 'scaleX(' + (0.65 + p.shadow * 0.35) + ')';
+  const ground = scene?.trick && scene.trick.name !== 'bounce' ? scene.y - p.y : 0;
+  shadow.style.transform = 'translateY(' + ground + 'px) scaleX(' + (0.65 + p.shadow * 0.35) + ')';
 }
 
 function face() {
@@ -38,6 +55,7 @@ function face() {
   }
 }
 function cancel() {
+  for (const ray of seat.querySelectorAll('.play-ray')) ray.remove();
   cancelAnimationFrame(frame);
   clearTimeout(finish);
   clearTimeout(nap);
@@ -46,8 +64,12 @@ function cancel() {
 }
 function go(to) {
   cancel();
-  if (!pose || to.move === 'place') return paint(seated(to));
-  const path = flight(pose, to, to.move), start = performance.now();
+  canvas.style.transformOrigin = to.trick?.name === 'flip' ? '50% 50%' : '';
+  if (to.launch) paint(seated(to.launch));
+  if (!pose || (to.move === 'place' && !to.launch && !to.trick)) return paint(seated(to));
+  const path = to.trick ? performancePath(pose, to, to.trick) : flight(pose, to, to.launch ? 'hop' : to.move);
+  const start = performance.now();
+  if (to.trick) feeling = 'laugh';
   if (path.fall) feeling = 'surprise';
   function step(now) {
     if (still || !scene || calm()) return;
@@ -59,6 +81,8 @@ function go(to) {
       finish = setTimeout(() => { feeling = ''; face(); }, 1450);
     }
     frame = elapsed < path.duration ? requestAnimationFrame(step) : 0;
+    if (!frame && (to.trick || to.launch)) landing();
+    if (!frame && to.trick) { feeling = ''; face(); }
   }
   frame = requestAnimationFrame(step);
 }
@@ -95,7 +119,7 @@ function show(next) {
     delete document.documentElement.dataset.motion;
     if (!was || was.accent !== next.accent || still) bob.accent = next.accent;
     if (!was || was.room !== next.room || next.move === 'place') pose = null;
-    if (was?.x !== next.x || was?.y !== next.y || !pose || still) go(next);
+    if (was?.x !== next.x || was?.y !== next.y || was?.trick?.id !== next.trick?.id || !pose || still) go(next);
     shadow.hidden = next.floating;
     still = false;
     face();

@@ -10,4 +10,5 @@ html, body { background: transparent; margin: 0; overflow: hidden; pointer-event
   border-radius: 50%;
   background: radial-gradient(ellipse closest-side, #09071261 0%, #0606142e 56%, transparent 100%);
 }
-@media (forced-colors: active) { #shadow { display: none; } }
+.play-ray { position:absolute; left:-1.5px; top:-8px; width:3px; height:12px; border-radius:60%; pointer-events:none; opacity:0; }
+@media (forced-colors: active) { #shadow,.play-ray { display: none; } }

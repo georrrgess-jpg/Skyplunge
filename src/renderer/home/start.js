@@ -52,7 +52,17 @@ export async function mount(el, { call, on, ui, go: navigate, ask, appearance, s
   const shortcuts = h('div', { class: 'start-shortcuts ideas', role: 'group', 'aria-label': 'Quick drafts and tools' });
   const portrait = h('button', { class: 'portrait', 'aria-label': 'Play with Bob', onclick: () => bob.poke() },
     h('i', { class: 'orbit', 'aria-hidden': 'true' }), h('i', { class: 'stars', 'aria-hidden': 'true' }, mark('spark'), mark('spark'), mark('spark')), canvas);
-  const hero = h('section', { class: 'hero sky-line rim' },
+  // A static landscape behind the portrait. Only the hills stretch with the
+  // window, so Bob keeps his proportions even at the smallest window size.
+  const horizon = icon(
+    'M0 196Q58 126 122 154T244 138T337 108T426 82T520 54V260H0Z',
+    'M0 183Q66 160 126 186T256 168T376 150T520 100V260H0Z',
+    'M0 218C113 158 178 229 247 202S326 167 379 176S468 147 520 141V260H0Z',
+    'M0 241C74 208 157 241 221 230S315 196 391 204S474 187 520 180V260H0Z');
+  horizon.setAttribute('class', 'horizon-art');
+  horizon.setAttribute('viewBox', '0 0 518 258');
+  horizon.setAttribute('preserveAspectRatio', 'none');
+  const hero = h('section', { class: 'hero sky-line rim' }, horizon,
     h('div', { class: 'greeting' },
       h('div', { class: 'start-today' }, date,
         h('div', { class: 'brief' }, h('button', { onclick: () => act('tasks') }, mark('tasks'), tasks), cost)),

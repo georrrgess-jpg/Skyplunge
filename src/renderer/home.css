@@ -4,8 +4,37 @@
    What pages are made of is in home/kit.css; the start page and the introduction, where Bob stands in his light, are below. */
 html, body { height: 100%; overflow: hidden; }
 [hidden] { display: none !important; }
-:root { --sheet: #15161c; --sheet-face: linear-gradient(180deg, #1b1c24, #15161c 200px, #111217); --ground-light: radial-gradient(420px 300px at 40px 0, color-mix(in srgb, var(--bob-2) 13%, transparent), transparent); --sheet-light: inset 0 0 0 1px var(--line), inset 0 1px 0 var(--line-2), 0 24px 60px -30px rgba(0, 0, 0, 0.5); }
-:root[data-look='light'] { --sheet: #faf9f7; --sheet-face: linear-gradient(180deg, #ffffff, #faf9f7 200px); --ground-light: radial-gradient(420px 300px at 40px 0, color-mix(in srgb, var(--bob) 16%, transparent), transparent); --sheet-light: 0 0 0 1px rgba(20, 21, 26, 0.07), 0 1px 3px rgba(30, 32, 44, 0.07), 0 12px 32px -20px rgba(30, 32, 44, 0.25); }
+:root:not([data-contrast='high']) {
+  --sheet: #15161c;
+  --sheet-face: linear-gradient(180deg, #1b1c24, #15161c 200px, #111217);
+  --sheet-light: inset 0 0 0 1px var(--line), inset 0 1px 0 var(--line-2), 0 24px 60px -30px #0008;
+  --ground-light:
+    radial-gradient(ellipse 38% 43% at 0 0, color-mix(in srgb, var(--bob) 12%, transparent), transparent),
+    radial-gradient(ellipse 35% 58% at 0 109%, color-mix(in srgb, var(--bob-3) 8%, transparent), transparent),
+    linear-gradient(115deg, var(--ink-2), var(--ink) 57%);
+}
+:root[data-look='light']:not([data-contrast='high']) {
+  --sheet: #faf9f7;
+  --sheet-face: linear-gradient(180deg, #ffffff, #faf9f7 200px);
+  --sheet-light: 0 0 0 1px #14151a12, 0 1px 3px #1e202c12, 0 12px 32px -20px #1e202c40;
+}
+/* Keep the frame and preview on the same palette. Popups and menus keep
+   their opaque backgrounds even when the user chooses a tinted window. */
+:root[data-window='tinted']:not([data-contrast='high']) {
+  --ground-light: linear-gradient(155deg,
+    color-mix(in srgb, var(--bob) 19%, var(--ink)),
+    color-mix(in srgb, var(--bob-2) 15%, var(--ink)) 38%,
+    color-mix(in srgb, var(--bob-3) 22%, var(--ink)));
+  --window-face: linear-gradient(150deg, color-mix(in srgb, var(--bob) 5%, var(--sheet)), var(--sheet) 56%, color-mix(in srgb, var(--bob-3) 4%, var(--sheet)));
+}
+:root[data-window='solid']:not([data-contrast='high']) {
+  --ground-light: none;
+  --window-face: var(--sheet);
+  --window-light: inset 0 0 0 1px var(--line-2);
+  --window-radius: var(--r-2);
+}
+[data-window='solid'] #page > .wash { display: none; }
+:root.single-color :is(#nav button[data-page], #pins button[data-page], .cap-choice, .start-result, .sample-home i[data-area]) { --area: var(--tint); }
 /* Its columns never glide: with less movement they would otherwise come a picture later than the signs in them. */
 body { display: grid; grid-template: 44px minmax(0, 1fr) / 248px minmax(0, 1fr); transition-property: none; font-size: var(--t-3); background: var(--ground-light), var(--ink); }
 .drag { grid-area: 1 / 1 / 2 / -1; -webkit-app-region: drag; }
@@ -129,8 +158,11 @@ body { display: grid; grid-template: 44px minmax(0, 1fr) / 248px minmax(0, 1fr);
 :is(#nav, #pins) button[aria-current] { color: var(--cream); font-weight: var(--w-2); }
 #nav button[data-page] > svg { color: color-mix(in srgb, var(--area) 75%, var(--dust)); }
 #nav button[aria-current] > svg, #pins button[aria-current] svg { color: var(--area); }
-#nav button[aria-current] { background: linear-gradient(105deg, color-mix(in srgb, var(--area) 13%, transparent), transparent); }
-#nav button[aria-current]::before { content: ''; position: absolute; left: 0; top: 25%; height: 50%; border-radius: 4px; width: 3px; background: var(--area); }
+#nav button[aria-current] { background: linear-gradient(105deg, color-mix(in srgb, var(--area) 14%, transparent), transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--area) 17%, transparent); }
+#nav button[aria-current]::before { content: ''; position: absolute; left: 0; top: 22%; height: 56%; border-radius: 4px; width: 3px; background: var(--area); }
+body:not(.rail) #nav .fold, .rail[data-list='open'] #nav .fold { font-size: var(--t-1); letter-spacing: .055em; text-transform: uppercase; }
+#nav .fold small { font-weight: var(--w-2); letter-spacing: 0; }
+#nav .fold[aria-expanded='true'] { color: color-mix(in srgb, var(--cream) 40%, var(--dust)); }
 .due { min-width: 21px; padding-inline: 5px; border-radius: var(--r-1); font-size: var(--t-1); line-height: 19px; font-weight: var(--w-2); text-align: center; color: var(--cream); background: var(--fill-2); font-variant-numeric: tabular-nums; }
 .due:empty { display: none; }
 /* Held Ctrl shows which number leads where. */
@@ -164,7 +196,7 @@ body { display: grid; grid-template: 44px minmax(0, 1fr) / 248px minmax(0, 1fr);
 #live .path i { height: 3px; }
 
 /* ------------------------------------------------------------- the sheet --- */
-#page { grid-area: 2 / 2; position: relative; isolation: isolate; overflow: hidden auto; margin: 0 8px 8px 0; padding: 32px 36px 28px; border-radius: var(--r-4); background: var(--sheet-face); box-shadow: var(--sheet-light); outline: none; }
+#page { grid-area: 2 / 2; position: relative; isolation: isolate; overflow: hidden auto; margin: 0 8px 8px 0; padding: 32px 36px 28px; border-radius: var(--window-radius, var(--r-4)); background: var(--window-face, var(--sheet-face)); box-shadow: var(--window-light, var(--sheet-light)); outline: none; }
 body[data-page='start'] #page { padding: clamp(14px, 2.15vw, 28px); scroll-padding-block: 12px; }
 /* Keep the contrast outline outside the scrolling text, including at the
    last partially visible line of a page. */
@@ -173,7 +205,12 @@ body[data-page='start'] #page { padding: clamp(14px, 2.15vw, 28px); scroll-paddi
 [data-page='start'] #page > div { max-width: 960px; }
 #page::-webkit-scrollbar-track { margin-block: 16px; }
 /* The second leaf of a page stands beside the first, below the name of both. */
-.leaves { grid-column: 1 / -1; justify-self: start; margin: 14px 0 0; }
+.leaves { grid-column: 1 / -1; justify-self: start; margin: 14px 0 0; min-width: 0; max-width: 100%; flex-wrap: wrap; }
+.seg.leaves button { white-space: normal; overflow-wrap: anywhere; flex: 1 0 auto; max-width: 100%; }
+@container (max-width: 405px) {
+  .seg.leaves:has(button:nth-of-type(4)) { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); width: 100%; }
+  .seg.leaves button { padding-inline: 5px; }
+}
 .toast { position: fixed; left: calc(50% + 120px); bottom: 28px; translate: -50% 0; z-index: 9; max-width: min(520px, calc(100vw - 48px)); padding: 12px 20px; border-radius: var(--r-3); background: var(--key-face); color: var(--on-key); box-shadow: var(--key-light), var(--lift); font-size: var(--t-3); font-weight: var(--w-2); line-height: 20px; }
 .toast:has(button) { display: flex; align-items: center; gap: 16px; padding-right: 10px; }
 .toast button { flex: none; height: 30px; padding: 0 12px; border-radius: var(--r-2); background: color-mix(in srgb, currentColor 14%, transparent); font-weight: var(--w-2); }
@@ -243,7 +280,7 @@ body[data-page='start'] #page { padding: clamp(14px, 2.15vw, 28px); scroll-paddi
 :root[data-look='light'] .rays { background: repeating-linear-gradient(110deg, rgba(255, 255, 255, 0.6) 0 1px, transparent 1px 9px, rgba(255, 255, 255, 0.35) 9px 11px, transparent 11px 26px); }
 
 /* ------------------------------------------------------------ Bob's place --- */
-.hero { display: grid; grid-template-columns: minmax(0, 1fr) 200px; align-items: center; gap: 28px; border-radius: var(--r-4); padding: 16px 36px 12px 30px; margin-bottom: 24px; }
+.hero { display: grid; grid-template-columns: minmax(0, 1fr) 200px; align-items: center; gap: 28px; border-radius: var(--window-radius, var(--r-4)); padding: 16px 36px 20px 26px; margin-bottom: 24px; }
 /* The light behind Bob is static. Only the orbit responds to a visit. */
 .hero.sky-line::before { inset: 0; width: 100%; height: 100%; transform: none; filter: none; opacity: 1; background-blend-mode: normal;
   background:
@@ -525,7 +562,7 @@ body.rail[data-page='welcome'] { grid-template-columns: 0 minmax(0, 1fr); }
   body { grid-template-columns: 72px minmax(0, 1fr); }
   [data-page='welcome'] { grid-template-columns: 0 minmax(0, 1fr); }
   .toast { left: calc(50% + 34px); }
-  #page { padding: 22px 22px 20px; border-radius: var(--r-3); }
+  #page { padding: 22px 22px 20px; border-radius: var(--window-radius, var(--r-3)); }
   .hero { padding: 20px 24px 12px; }
 }
 /* A 460 px window can have just 230 CSS pixels at 200% zoom. Keep its

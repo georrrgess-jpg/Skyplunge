@@ -339,8 +339,11 @@ exports.SAID = {
     '[explained] slower', '[explained] what does that word mean', '[explained] what is an evaporator', '[explained] show me the last step again', '[explained] go back',
     '[over] B', '[over] the second one', '[over] being squeezed',
   ],
+  lessons: [
+    'show me how photosynthesis works step by step', 'teach me fractions visually', 'give me a visual lesson on the water cycle',
+  ],
   'explain|question|agent': [
-    'explain how a heat pump works with drawings', 'show me how photosynthesis works step by step', 'explain it to me like I\'m five, how does wifi work',
+    'explain how a heat pump works with drawings', 'explain it to me like I\'m five, how does wifi work',
   ],
   'explain|question': [
     'explain photosynthesis', 'why do cats purr', 'what is the difference between weather and climate',

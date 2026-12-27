@@ -26,15 +26,19 @@ export const TOOLS = {
   rewind: ['Rewind', 'Find something you saw'],
   guides: ['Study guides', 'Review key concepts'],
   sheets: ['Worksheets', 'Practice what you learned'],
+  lessons: ['Visual lessons', 'Explore a topic step by step'],
 };
 export const choices = {
+  window: ['glow', 'solid', 'tinted'],
   scene: ['horizon', 'orbit', 'plain'],
   layout: ['cards', 'rows', 'compact'],
   work: ['pulse', 'steady', 'classic'],
+  frame: ['aurora', 'quiet', 'classic'],
+  marker: ['gold', 'sky', 'mint', 'rose'],
   pointer: ['prism', 'scope', 'classic'],
   scale: ['normal', 'small', 'large'],
 };
-const switches = { iconsOnly: false, todayFirst: false, recap: true, ideas: true, week: true, halo: true, rings: true, edges: true, follow: false };
+const switches = { singleColor: false, iconsOnly: false, todayFirst: false, recap: true, ideas: true, week: true, halo: true, rings: true, edges: true, activity: true, follow: false };
 export function styleOf(raw) {
   const style = {};
   for (const [key, values] of Object.entries(choices)) style[key] = values.includes(raw?.[key]) ? raw[key] : values[0];
@@ -46,6 +50,8 @@ export function styleOf(raw) {
 
 export function dressHome(style) {
   const root = document.documentElement;
+  root.dataset.window = style.window;
+  root.classList.toggle('single-color', style.singleColor);
   root.dataset.scene = style.scene;
   root.dataset.tiles = style.layout;
   root.dataset.work = style.work;

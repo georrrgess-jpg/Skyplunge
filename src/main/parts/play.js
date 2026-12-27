@@ -4,7 +4,7 @@ const { Visit } = require('../play/visit');
 
 // One complete invitation. A mention, quote, song title, scheduled job or
 // continuation of a longer command is never permission to open the window.
-const WISH = /^(?:(?:(?:hey|hi|ok|okay) )?bob[,.!]? )?(?:(?:can|could|would|will) you )?(?:please,? )?(come out and play|go home)(?:,? (?:please|bob))?[.!?]*$/i;
+const WISH = /^(?:(?:(?:hey|hi|ok|okay) )?bob[,.!]? )?(?:(?:can|could|would|will) you )?(?:please,? )?(come out and play|jump out of (?:your|the) (?:bar|task ?bar)|(?:come out and )?sit on (?:the |my )?task ?bar|go home|go back (?:to|in) (?:your|the) bar|jump around(?: the screen)?|(?:do (?:a |another )?)?(?:back ?flip|(?:little )?dance)|bounce(?: across the screen)?|roam around|hop (?:to|onto) (?:the |my )?(?:window|title bar))(?:,? (?:please|bob))?[.!?]*$/i;
 const WHY = {
   game: 'a game is open', full: 'a window is in full screen', call: 'a call or meeting app is open',
   sharing: 'the screen may be shared or recorded', capture: 'another app may be using the camera or microphone',
@@ -42,13 +42,14 @@ module.exports = (ctx, { system = windows, clock } = {}) => {
       }
     }
   }
-  function invite() {
+  function invite(park) {
     if (quitting) return;
     if (visit) return caption(visit.reason ? 'I’m hidden while ' + WHY[visit.reason] + '.' : 'I’m already out. Say “go home” to send me back.');
     if (!ctx.isWin) return caption('Desktop play needs Windows.');
     notice = '';
     try {
       visit = new Visit(ctx, system(), clock, tell, end);
+      visit.parked = park;
       const reason = visit.open();
       if (reason) return end(reason);
       tell();
@@ -65,7 +66,8 @@ module.exports = (ctx, { system = windows, clock } = {}) => {
     if (typeof text !== 'string' || text.length > 120) return null;
     const hit = WISH.exec(text.trim().replace(/\s+/g, ' '));
     if (!hit) return null;
-    const out = hit[1].toLowerCase() === 'come out and play';
+    const say = hit[1].toLowerCase();
+    const park = /sit on/.test(say), out = park || /^(?:come out|jump out)/.test(say);
     if (!out && !visit) return null; // leave ordinary navigation alone
     return { care: 'certain', run(source) {
       if (source !== 'spoken' && source !== 'typed') {
@@ -73,8 +75,13 @@ module.exports = (ctx, { system = windows, clock } = {}) => {
         return true;
       }
       if (talk.signed && !ctx.agent.running && !ctx.agent.approval) talk.setState('ready');
-      if (out) invite();
-      else { end(); caption('Back in my bar.'); }
+      if (out && !visit) invite(park);
+      else if (say.startsWith('go ')) { end(); caption('Back in my bar.'); }
+      else if (park || !out) {
+        const action = park ? 'park' : /flip/.test(say) ? 'flip' : /dance/.test(say) ? 'dance' :
+          /jump|bounce/.test(say) ? 'bounce' : 'roam';
+        caption(visit.perform(action));
+      } else invite(false);
       return true;
     } };
   }
