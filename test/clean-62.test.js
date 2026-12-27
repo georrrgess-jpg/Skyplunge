@@ -65,6 +65,10 @@ test('unpunctuated corrections need matching slots and cannot consume an ordinar
     'Please tell Sam I am sorry about the tickets.', 'We should never go without water.',
   ]) assert.equal(prepare(s).plain,s);
   for (const [raw,expected] of [
+    ['The meeting with Ada is on the 8th, I mean the 18th.', 'The meeting with Ada is on the 18th.'],
+    ['The trip to Rome is Friday the fifth, I mean the sixth.', 'The trip to Rome is Friday the sixth.'],
+    ['Convert 14 yards sorry 14 feet to meters.', 'Convert 14 feet to meters.'],
+    ['Use the report for 2025 actually 2024.', 'Use the report for 2024.'],
     ['The first train leaves on June 5 sorry June 8 at noon', 'The first train leaves on June 8 at noon.'],
     ['Do not wait 40 minutes sorry 15 minutes for me', 'Do not wait 15 minutes for me.'],
     ['Use the left door sorry the right door at 7', 'Use the right door at 7.'],

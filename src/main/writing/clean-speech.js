@@ -30,6 +30,7 @@ function pauses(text) {
 // been handled. A complete sentence or a name must never disappear here.
 function abandoned(text) {
   return text
+    .replace(/(?<![\p{L}\p{N}_])(out of|list of|before|after|without|instead of|because of),? (?:um+|uh+|erm+),? \1\b/giu, '$1')
     .replace(/(^|[.!?] )((?:i|we|they|you|he|she)) (?:looked at|thought about|talked about|went to|started to|planned to|wanted to|tried to|were going to|was going to),? (?:um+|uh+|erm+),? (?=\2 \p{L})/giu, '$1')
     .replace(/(^|[.!?] )(?:i|we) (?:was|were) (?:going to|gonna|about to) ask (?:if|whether) (?:you|we|i) (?:can|could|would|should),? (?:actually |wait )?(never mind|forget it) (?=i |we |it |that |they )/gim, '$1$2, ');
 }
@@ -59,7 +60,7 @@ const DAY = '(?:mon|tues|wednes|thurs|fri|satur|sun)day';
 const DAYS = '(?:(?:this|next|last) )?(?:' + DAY + '(?: the ' + DATE + ')?|today|tonight|tomorrow|yesterday|weekend|week|month|year|' + MONTH + ' ' + DATE + ')(?: (?:morning|afternoon|evening|night))?';
 const DIGIT = '(?:zero|one|two|three|four|five|six|seven|eight|nine)';
 const AMOUNT = '(?:[+−-]?[$€£]?\\d+(?:[.,:]\\d+)*(?:%|st|nd|rd|th)?|' + DIGIT + '(?: ' + DIGIT + '){0,14}|ten|eleven|twelve|thirteen|fifteen|eighteen|(?:four|six|seven|nine)teen|(?:twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)(?:[ -]' + DIGIT + ')?|noon|midnight|(?:half past|quarter (?:past|to)) \\w+)';
-const UNIT = '(?: (?:a\\.?m\\.?|p\\.?m\\.?|o[’\']clock|percent|cents?|dollars?|euros?|pounds?|seconds?|minutes?|hours?|days?|weeks?|months?|years?|people|guests?|copies|pages?|miles?|kg|mg|g|mm|cm|km|ml|grams?|lit(?:re|er)s?|cups?))';
+const UNIT = '(?: (?:a\\.?m\\.?|p\\.?m\\.?|o[’\']clock|percent|cents?|dollars?|euros?|pounds?|seconds?|minutes?|hours?|days?|weeks?|months?|years?|people|guests?|copies|pages?|miles?|inch(?:es)?|feet|foot|yards?|ounces?|kg|mg|g|mm|cm|km|ml|grams?|lit(?:re|er)s?|cups?))';
 const NAME = '(?!(?:I|We|The|He|She|They|You|It|Please|Do|Don|No|Not|But|And|Can|Could|Will|Would)\\b)\\p{Lu}[\\p{L}\\p{M}\'’\\-]*';
 function pair(kind, pattern, flags = 'iu') {
   return { kind, end: new RegExp('(?:^|(?<= ))' + pattern + '$', flags), start: new RegExp('^' + pattern + '(?=$|[ ,.!?;])', flags) };
@@ -110,12 +111,22 @@ function replaceEnd(before, after, match) {
     if (repeat && to && before.slice(0,to.index).toLowerCase().split(' ').includes(first(repeat[1])))
       return before.slice(0,to.index) + ' to ' + after.slice(repeat[0].length);
   }
+  // Without punctuation, "actually" also starts normal sentences. Only
+  // treat adjacent full years as a correction, never a standalone date.
+  if (/^actually$/i.test(cue) && /\b(?:19|20)\d{2}$/.test(before) && /^(?:19|20)\d{2}(?:[.!?]|$)/.test(after))
+    return before.slice(0,-4) + after;
   if (weak && !breath && !sorry && !/^no$/i.test(cue)) return null;
   if (weak && left.includes('.') && !pause) return null;
   if (/^no$/i.test(cue) && /^one\b/i.test(after) && !pause) return null;
   if (/^i mean$/i.test(cue) && /^(?:it|what|that|every|something|no)\b/i.test(after)) return null;
   if (/^i mean$/i.test(cue) && /^to /i.test(after) && !/\bto /i.test(before)) return null;
-  if ((breath || !weak) && same && /^[^ ]+ /.test(after)) {
+  // Two fragments beginning with "the" need not be whole sentences.
+  // Resolve a repeated article/preposition against the last matching slot
+  // first. Otherwise "The visit ... the 4th, I mean the 5th" loses the visit.
+  const repeated = /^(to|in|on|at|for|from|with|by|the|my|our|your|a|an) /i.exec(after);
+  const slot = repeated ? before.toLowerCase().lastIndexOf(' ' + repeated[0].toLowerCase()) : -1;
+  if ((breath || !weak) && same && slot < 0 && /^[^ ]+ /.test(after)) {
+    if (repeated && !/^([a-z]+) \S+(?: (?:one|ones))?$/i.test(before)) return null;
     // Two clauses that happen to start with "I" don't make an apology a correction.
     if (/^sorry$/i.test(cue) && /^(?:i|we|he|she|they)\b/i.test(before) && first(before.split(' ')[1] || '') !== first(after.split(' ')[1] || '')) return null;
     return after;
@@ -124,12 +135,7 @@ function replaceEnd(before, after, match) {
   if (/^(?:no,? wait|correction|no,? i mean)$/i.test(cue) && /^(?:don['’]t|do not|let['’]s|please|i|we)\b/i.test(after)) return after;
 
   // "to Ray, no, to Kay", "the south gate, I mean the north gate".
-  const repeated = /^(to|in|on|at|for|from|with|by|the|my|our|your|a|an) /i.exec(after);
-  let restart = -1;
-  if (repeated && (breath || !weak)) {
-    const at = before.toLowerCase().lastIndexOf(' ' + repeated[0].toLowerCase());
-    if (at >= 0 && /^[^,.!?]{1,40}$/.test(before.slice(at))) restart = at + 1;
-  }
+  const restart = slot >= 0 && (breath || !weak) && /^[^,.!?]{1,40}$/.test(before.slice(slot)) ? slot + 1 : -1;
   const replacement = restart === -1 ? after : after.slice(repeated[0].length);
   // Unknown units and count nouns need no dictionary when spoken twice.
   const noun = / (\p{L}+)$/u.exec(before);
