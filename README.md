@@ -4,9 +4,24 @@ Bob lives at the top of your Windows screen. Press **Ctrl+Shift+Space**, say wha
 
 ![Bob's own window while he looks for a flight: the step he is on, what comes next, today's tasks and what he did lately](assets/screenshot.png)
 
-## Bob 6.0 preview
+## Bob 6.1 preview
 
-The installer built from this checkout is a local preview. The public release link below still points to the most recently published version.
+This Windows build is a local preview. The public download link still points to the published version.
+
+| Try this | What happens |
+| --- | --- |
+| On a visible article, say **“Highlight the words solar wind on this page.”** | Bob checks the foreground window and marks visible matches. Say **“Help more”** for a spotlight, **“Next match”** to move, **“Highlight the whole line”** for context or **“Clear spotlight”** to finish. |
+| Ask **“Teach me photosynthesis visually.”** | Follow the arrows, say **“Next step”**, **“Give me an example”**, **“Quiz me”**, **“Hint”** or **“Option B”**. Open **Study → Visual lessons** for the water cycle, fractions, slope and states of matter. |
+| In **Visual lessons**, say **“Practice deck one.”** | Review your first available deck with a word-length cue, then say **“Reveal”** and **“Next card”**. Review dates stay the same. To hear a personal card, ask **“Read this aloud.”** |
+| In Bob’s window, press **F1** or ask **“What can I say here?”** | Try **“Next tip”**, **“Where are visual lessons?”** or **“Where is Quiz me?”**. Follow with **“Help more”** or **“End tour”**. Bob outlines the control without activating it. |
+| Say **“Jump out of your bar.”** | Try **“Do a backflip”**, **“Dance”**, **“Bounce across the screen”**, **“Sit on the taskbar”** or **“Roam around”**. Say **“Go home”** to end the visit. |
+| Open **Personalize → Look** or say **“Open your working ring settings.”** | Preview window styles, try one icon color or pin Visual lessons. Under **Working**, choose Aurora, Quiet or Classic, show or hide the action label and pick a highlight color. |
+
+Reading light uses Windows text recognition on the verified foreground window. It works with visible, legible words and leaves the document unchanged. Its follow-up window lasts 30 seconds. If content scrolls or changes, ask again. For a specific control, name its role, for example **“Point to the Save button in this window.”**
+
+Built-in visual lessons and review activities run locally. Speech recognition and explanations of other topics can use your configured services and incur charges. See the [6.1 verification notes](BOB-6.1-REVIEW.md) for the test scope and remaining live checks.
+
+## Bob 6.0 preview
 
 | Try this | What Bob does |
 | --- | --- |

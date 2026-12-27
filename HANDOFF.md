@@ -25,9 +25,15 @@ If "backups stay local" and "push so that others can see it" pull in different d
 | | |
 | --- | --- |
 | Published version | 4.2.0, from commit `ea99424` (Windows run 51909349403, 44 of 44 green) |
-| Version in this checkout | 6.0.0 local preview on `codex/bob-6.0-4955c34`, based on `4955c34` including 5.0 and the earlier 4.2.1 repair. Versions 4.8, 5.0 and 6.0 remain unpublished. Ask before publishing. |
+| Version in this checkout | 6.1.0 local preview on `codex/bob-visuals-c2c4fe9`, based on the 6.0 handoff `c2c4fe9`. Ask before publishing. |
 | Shared branch | `claude/dazzling-ritchie-sf1bvx` (also the default branch) |
 | Download | <https://github.com/georrrgess-jpg/skyplunge/releases/latest/download/Bob-Setup.exe> |
+
+### Changes in 6.1.0
+
+The code and tests are in `261cf7c`. Start with the [6.1 examples](README.md#bob-61-preview) and [verification notes](BOB-6.1-REVIEW.md). The local unsigned installer and checksum are in `dist/preview-6.1.0`. No installation, push, CI dispatch or publication.
+
+Reading light uses the foreground window guards and the trusted typing handoff from Translation. Keep the control and text routes distinct. Home guides resolve known labels in the renderer. Visual lessons are a Study tab, with direct voice commands and private, unscheduled deck review. The Aurora frame receives only activity names and step numbers. Desktop tricks use the existing visit checks. The new appearance choices live under Personalize.
 
 ### Changes in 6.0.0
 
