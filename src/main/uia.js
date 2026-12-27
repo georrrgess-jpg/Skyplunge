@@ -574,6 +574,50 @@ class Uia {
     return r && !r.error ? { ...r, text: r.text.replace(/\ufffc/g, '').replace(/\r\n?/g, '\n') } : null;
   }
 
+  /** One live field and its paragraph up to the caret. Only a local edit
+   * comparison needs the following 32 characters and paragraph offset. */
+  writing(hwnd, { letters = 2000, suggest = false, position = false } = {}) {
+    return this.writingRequest(hwnd, letters, suggest, null, position === true);
+  }
+
+  /** Exact, field-bound checks for revising a recent dictation. The older
+   * before() intentionally tolerates spaces and cannot authorize a rewrite. */
+  async writingMatch(target, text, { select = false, selected = false } = {}) {
+    if (!target?.id || !target.pid || isProtected(target.hwnd, target.since) ||
+        typeof text !== 'string' || !text || text.length > 8000 ||
+        (select && selected) || (select && !this.quiet)) return false;
+    const { id, pid, exe, type, name, window, caret } = target;
+    const match = { id, pid, exe, type, name, window, caret, text: text.replace(/\r\n?/g, '\n'), select, selected };
+    return (await this.writingRequest(target.hwnd, 0, false, match)) === true;
+  }
+
+  async writingRequest(hwnd, letters, suggest, match, position = false) {
+    try {
+      const { MAX, verified, paragraph } = require('./writing/context');
+      const { desk } = this, since = version();
+      hwnd = Number(hwnd);
+      if (!Number.isSafeInteger(hwnd) || hwnd <= 0 || !Number.isSafeInteger(letters) || letters < 0 ||
+          isProtected(hwnd) || Number(desk.foreground()) !== hwnd || desk.ownWindow?.(hwnd)) return null;
+      const pid = desk.pidOf(hwnd), exe = desk.exeOfWindow(hwnd), browser = BROWSER.test(exe);
+      if (!pid || !exe || (match && (match.pid !== pid || match.exe !== exe))) return null;
+      letters = Math.min(letters, MAX);
+      const timeout = browser ? 1600 : 900;
+      const r = await this.scout.ask({ kind: 'writing', hwnd, pid, exe, letters, suggest, until: Date.now() + timeout,
+        ...(position && { position: true }), ...(match && { match }), ...(browser && { box: desk.windowInfo(hwnd) }) }, timeout);
+      if (!r || r.error || isProtected(hwnd, since) || Number(desk.foreground()) !== hwnd ||
+          desk.pidOf(hwnd) !== pid || desk.exeOfWindow(hwnd) !== exe) return null;
+      if (match) return r === true;
+      if (!verified(exe, r, suggest)) return null;
+      const { after, line, ...field } = r;
+      return { ...field, text: paragraph(r.text, letters), ...(position && {
+        after: typeof after === 'string' && after.length <= 32 && !/[\r\n\v\f\x85\u2028\u2029\ufffc]/.test(after) ? after : null,
+        line: Number.isSafeInteger(line) && line >= 0 ? line : null,
+      }) };
+    } catch {
+      return null;
+    }
+  }
+
   /** Whether the words right before the cursor are these, or null when the program does not say. @param select also selects them */
   async before(text, { select = false } = {}) {
     const letters = [...new Intl.Segmenter().segment(text.replace(/\r\n?/g, '\n'))].length;

@@ -58,7 +58,7 @@ async function everyone(t, options) {
   Object.assign(ctx, {
     speaker: { on() {}, off() {}, rest() {}, say() {}, stop() {}, cut() {}, left: () => 0, talking: () => false, playing: () => false, mode: () => 'off' }, apps: b.agent.apps, uia: b.uia, files: { ...b.files, roots: () => [] }, isWin: false, wake: async () => {}, rest() {}, toDip: (p) => p,
     shell: { trashItem: async () => {}, showItemInFolder() {}, openExternal: async () => {} },
-    home: { page: (n, handlers) => options?.pages?.set(n, handlers), pages: () => [...(options?.pages?.keys() || [])], tell() {}, open: (n) => opened.push(n), ask: async (p, n, d) => options?.pages?.get(p)?.[n]?.(d), window: () => null },
+    home: { page: (n, handlers) => options?.pages?.set(n, handlers), pages: () => [...(options?.pages?.keys() || [])], tell() {}, open: (n) => opened.push(n), ask: async (p, n, d) => options?.pages?.get(p)?.[n]?.(d), window: () => options?.homeWindow?.() || null },
   });
   if (options?.pages) Object.assign(ctx.app, { getVersion: () => '3.8.0', getLocale: () => 'en-US', getLoginItemSettings: () => ({}), on() {} });
   ctx.pc = { power: async () => true, setDark: async () => true, ...options?.pc }; // never this very PC
@@ -72,9 +72,11 @@ async function everyone(t, options) {
   add('around');
   add('bar');
   add('browsers');
+  add('calendar');
   add('camera');
   add('captions');
   add('coach');
+  add('compose');
   add('connections');
   add('crew');
   add('desk');
@@ -101,6 +103,7 @@ async function everyone(t, options) {
   add('live', { fetch: options?.fetch });
   add('long');
   add('memory');
+  add('movies');
   add('names');
   add('numbers');
   add('ocr');
@@ -137,6 +140,7 @@ async function everyone(t, options) {
   add('wake');
   add('web');
   add('workspace');
+  add('writing');
   // A request containing a personal answer now has its own route before
   // ordinary conversation, separate from the registered skill.
   if (talk.paperwork) name('paperwork', talk.paperwork);

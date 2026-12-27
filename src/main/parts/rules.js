@@ -92,7 +92,7 @@ module.exports = (ctx) => {
       if (!Notification?.isSupported?.()) return;
       const note = new Notification({ title: r.name, body: n > 1 ? `${n} times done. It is all on the page “When this, do that”.` : `${u.shown.name}${u.shown.to && u.shown.to !== u.shown.name ? ` is now ${u.shown.to}` : ' is done'}${u.shown.folder ? `, in ${u.shown.folder}` : ''}`, icon: path.join(ctx.ROOT || '', 'assets', 'icon.png'), silent: true });
       note.on('click', page);
-      note.show();
+      if (!ctx.parts?.movies?.hold?.(() => note.show())) note.show();
     }, NOTICE_MS);
   });
 

@@ -108,7 +108,8 @@ function makeWindow(page, options) {
 function lost(win) {
   if (win === capture) {
     eyes.lost();
-    if (talk?.speaking) talk.speechEnd(false);
+    if (talk?.compose?.on) talk.discardTurn();
+    else if (talk?.speaking) talk.speechEnd(false);
   } else if (win === island) {
     speaker?.heardPlaying(false);
     send(capture, 'duck', '');
@@ -217,8 +218,9 @@ function tellTray() {
   if (!tray || words === told) return;
   tray.setToolTip((told = words));
 }
+let writingMic, drainingSpeech = false;
 const updateMic = () => send(capture, 'mic', {
-  on: talk.active && voice && !talk.muted && !talk.dozing,
+  on: talk.active && voice && !talk.muted && !talk.dozing && !drainingSpeech,
   deviceId: settings.get('micId'), generation: talk.micGeneration,
 });
 
@@ -452,11 +454,38 @@ function wire() {
   onCapture('how', (how) => talk.sounded(how));
   onCapture('stirs', () => talk.stirs());
   onCapture('end', (valid) => talk.speechEnd(valid));
+  onCapture('flushed', (id) => talk.emit('compose-flushed', id));
+  talk.on('compose-start', ({ mic }) => {
+    if (!mic) return;
+    writingMic = { voice, muted: talk.muted };
+    if (!voice || talk.muted) {
+      voice = true;
+      talk.muted = false;
+      talk.setVoice(true);
+      updateMic();
+      sendMode();
+    }
+  });
+  talk.on('compose-end', () => {
+    if (!writingMic) return;
+    const before = writingMic;
+    writingMic = null;
+    drainingSpeech = false;
+    voice = before.voice;
+    // A mute pressed by the user during dictation always wins.
+    if (before.muted) talk.muted = true;
+    if (!voice && talk.active) talk.setVoice(false);
+    updateMic();
+    sendMode();
+  });
   onCapture('level', (l) => {
     send(island, 'level', l);
     send(home?.window(), 'level', l);
   });
-  onCapture('error', (message) => talk.active && !parts.trouble && send(island, 'caption', { kind: 'error', text: message })); // see parts/trouble.js
+  onCapture('error', (message) => {
+    if (talk.compose?.on) talk.discardTurn();
+    if (talk.active && !parts.trouble) send(island, 'caption', { kind: 'error', text: message });
+  }); // see parts/trouble.js
   ipcMain.on('overlay:ready', () => {
     send(overlay, 'settings', { ...settings.view(), visible: !isWin });
     overlay.showInactive();
@@ -698,7 +727,20 @@ app.whenReady().then(async () => {
     keys: (again) => globalShortcut.isRegistered(settings.get('shortcut')) || (again && registerShortcut(settings.get('shortcut'))),
     type: () => talk.active && setTyping(true), // the bar, to write in it
     windows: () => ({ island, overlay, capture, settingsWindow: home.window(), home: home.window() }),
-    listen: (win, channel, fn) => ipcMain.on(channel, (e, data) => win() && !win().isDestroyed() && e.sender === win().webContents && fn(data)),
+    listen: (win, channel, fn) => {
+      const handler = (e, data) => {
+        const target = win();
+        if (target && !target.isDestroyed() && e.sender === target.webContents) fn(data);
+      };
+      ipcMain.on(channel, handler);
+      return () => ipcMain.removeListener(channel, handler);
+    },
+    finishSpeech: (id) => {
+      if (!capture || capture.isDestroyed() || !capture.webContents || capture.webContents.isDestroyed()) return false;
+      drainingSpeech = true;
+      send(capture, 'mic', { finish: id, on: false, generation: talk.micGeneration, deviceId: settings.get('micId') });
+      return true;
+    },
     onSettings: (fn) => settingsHeard.push(fn),
     onQuit: (fn) => quitHeard.push(fn),
   });

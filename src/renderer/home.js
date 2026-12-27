@@ -41,6 +41,9 @@ const PAGES = [
   { name: 'spaces', title: 'Setups', icon: 'layout', part: 'Automate', words: 'windows workspace layout programs' },
   { name: 'tutorials', title: 'Tutorials', icon: 'clapper', part: 'Automate', words: 'tutorial record video guide how to steps screenshots' },
   { name: 'quick', title: 'Desktop tools', icon: 'quick', part: 'Everyday', words: 'shortcuts favorites pin widgets side panel guide voice help quick access' },
+  { name: 'calendar', title: 'Calendar', icon: 'calendar', part: 'Everyday', words: 'appointments agenda schedule date events month week planner' },
+  { name: 'movies', title: 'Movie night', icon: 'movies', part: 'Everyday', words: 'film pick watch series family cinema streaming television tv tonight' },
+  { name: 'writing', title: 'Writing', icon: 'writing', part: 'Everyday', words: 'help me while I write suggestions clean dictation write this style snippets keyboard Word Gmail Notepad' },
   { name: 'dinner', title: 'Dinner planner', icon: 'dinner', part: 'Everyday', words: 'meals weekly planning supper tonight recipes plates fridge shopping list cooking menu groceries grocery checklist' },
   { name: 'paper', title: 'Morning paper', icon: 'paper', part: 'Everyday', words: 'newspaper news rss atom feeds sports daily briefing' },
   { name: 'finish', title: 'Finish it', icon: 'finish', part: 'Everyday', words: 'you start he finishes learn examples table list folder spreadsheet patterns' },
@@ -82,7 +85,7 @@ let how = {}, now = null, shortcut = ''; // his state, the job he is on, and the
 const pageOf = (name) => PAGES.find((p) => p.name === name), root = (name) => pageOf(name)?.of || name;
 // A focused button can contain a form value, an address or recognized text.
 // Even an in-memory Back entry must not keep a copy of those words.
-const PRIVATE = new Set(['dinner', 'paper', 'finish', 'paperwork', 'camera', 'evidence', 'translation', 'guard', 'sidekick', 'lessons']);
+const PRIVATE = new Set(['calendar', 'writing', 'movies', 'dinner', 'paper', 'finish', 'paperwork', 'camera', 'evidence', 'translation', 'guard', 'sidekick', 'lessons']);
 // Keep a reference to each edited control, never its private contents. A saved
 // form is redrawn, so its old controls no longer count. Grocery checkmarks are
 // saved as they change. Pantry filters and replacement previews are temporary.
@@ -95,6 +98,7 @@ function trackEdit({ target }) {
 room.addEventListener('input', trackEdit);
 room.addEventListener('change', trackEdit);
 function leaveWarning(view, destination) {
+  if (view.dataset.writingDirty === 'true') return `Opening ${destination} will discard your unsaved writing settings.`;
   if (view.dataset.working === 'true') return `Opening ${destination} clears this working table and its examples. Copy or save your results first.`;
   if ([...view.querySelectorAll('input, select, textarea')].some((field) => edited.has(field))) {
     return `Opening ${destination} will discard your unsaved changes.`;
@@ -201,7 +205,7 @@ async function go(name, part, { to = null } = {}) {
   }
   // Even mounting a second copy of a daily page invalidates the first visit.
   // Decide *before* starting imports, marking the sidebar or moving history.
-  const daily = $('view').querySelector(':scope > .daily-page');
+  const daily = $('view').querySelector(':scope > :is(.daily-page, .writing-page)');
   if (daily) {
     if (daily.inert) return false;
     if (current === name && to === null) {

@@ -376,6 +376,8 @@ async function startMic() {
   // queued behind the detector, or inside an outstanding score().
   const flush = () => {
     revision++;
+    mike.finishing = null;
+    mike.failed = false;
     if (!turns.on) detector.reset();
     if (node.port.postMessage) {
       waiting = revision;
@@ -388,17 +390,20 @@ async function startMic() {
       if (data === waiting) waiting = 0;
       return;
     }
-    if (waiting) return;
+    if (waiting || mike.finishing) return;
     pulse.beat(data);
     const at = revision, current = () => mine === gen && at === revision;
     return chain = chain.then(() => {
       if (!current()) return;
       if (mode === 'talk') return onBlock(data, detector, current);
       if (mode === 'name' && listener) return onResting(data, current);
-    }).catch((err) => console.error(err));
+    }).catch((err) => {
+      if (current()) mike.failed = true;
+      console.error(err);
+    });
   };
+  const mike = (mic = { stream: s, ctx, deviceId, other, flush, pending: () => chain, name: s.getAudioTracks()[0].label });
   ctx.createMediaStreamSource(s).connect(node);
-  const mike = (mic = { stream: s, ctx, deviceId, other, flush, name: s.getAudioTracks()[0].label });
   pulse.start();
   usual().then((name) => (mike.usual = name));
   s.getAudioTracks()[0].onended = () => mic?.stream === s && restart();
@@ -468,7 +473,7 @@ async function serve(patch) {
   navigator.mediaDevices.ondevicechange ||= devices;
   if (!mic || mic.deviceId !== want.deviceId) return restart();
   const sameMode = was === mode && (mode !== 'name' || testing === want.trying);
-  if (sameMode && previous === want.generation) return;
+  if (sameMode && previous === want.generation && !mic.finishing) return;
   mic.flush();
   // Keep detecting the end of cancelled speech without treating its tail
   // as a new request. An idle detector must forget its pre-roll immediately.
@@ -483,7 +488,21 @@ async function serve(patch) {
   }
 }
 
-bobApi.on('mic', ({ on, deviceId, generation = want.generation }) => serve({ talk: on, deviceId, generation }));
+bobApi.on('mic', async ({ on, deviceId, generation = want.generation, finish }) => {
+  if (finish === undefined) return serve({ talk: on, deviceId, generation });
+  const source = mic;
+  if (!source || mode !== 'talk' || generation !== want.generation || source.finishing) {
+    return bobApi.send('mic:flushed', { id: finish, failed: true });
+  }
+  // The detector may still be scoring the last syllable at key-up. Stop
+  // accepting blocks now, then send the entire queue before the final end.
+  source.finishing = finish;
+  await source.pending();
+  if (source !== mic || generation !== want.generation || source.finishing !== finish || mode !== 'talk') return;
+  turns.end();
+  bobApi.send('mic:flushed', source.failed ? { id: finish, failed: true } : finish);
+  return serve({ talk: false, deviceId, generation });
+});
 bobApi.on('wake', ({ on, deviceId, trying = false, ...how }) => {
   hearing = how;
   serve({ name: on || trying, trying, deviceId });

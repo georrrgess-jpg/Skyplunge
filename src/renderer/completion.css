@@ -1,0 +1,11 @@
+html, body { margin: 0; background: transparent; overflow: hidden; user-select: none; pointer-events: none; }
+body { display: flex; height: 100vh; align-items: center; padding-inline: 1px; font-family: "Segoe UI", sans-serif; }
+#line:not([hidden]) { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 2px 5px 3px 4px; color: #596374; background: #f7f9fcf5; border: 1px solid #53668435; border-radius: 6px; }
+#words { min-width: 0; white-space: pre; overflow: hidden; text-overflow: ellipsis; line-height: 1.2; }
+kbd { padding: 1px 5px 2px; font: 600 11px "Segoe UI", sans-serif; background: #e5e9f1; color: #535d71; border-radius: 4px; }
+@media (prefers-color-scheme: dark) {
+  #line { color: #bac1cd; background: #20242cf7; border-color: #b9c4da40; }
+  kbd { background: #384252; color: #ecf0f8; }
+}
+@media (prefers-reduced-motion: no-preference) { #line:not([hidden]) { animation: appear 90ms ease-out; } }
+@keyframes appear { from { opacity: .45; } }

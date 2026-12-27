@@ -12,6 +12,9 @@ const SendInput = user32.func('uint32 __stdcall SendInput(uint32 count, void *in
 const GetCursorPos = user32.func('bool __stdcall GetCursorPos(_Out_ BOB_POINT *p)');
 // Timestamp only. A wheel turn counts as input even with a stationary pointer.
 const GetLastInputInfo = user32.func('bool __stdcall GetLastInputInfo(void *info)');
+const GetTickCount = kernel32.func('uint32 __stdcall GetTickCount()');
+// Both timestamps wrap at 2^32 ms. Record only elapsed time, never a key.
+const inputAge = (stamp) => (GetTickCount() - stamp) >>> 0;
 function inputStamp() {
   const info = Buffer.alloc(8);
   info.writeUInt32LE(8);
@@ -503,5 +506,5 @@ const ownWindow = (id) => pidOf(id) === GetCurrentProcessId();
 /** What Windows holds two windows for, in its own flags: 8 is on top, 20 lets the mouse through, 80000 is layered. */
 const styles = (...ids) => ids.map((id) => (GetWindowLongW(id, -20) >>> 0).toString(16)).join(' over ');
 
-module.exports = { inputStamp, escape, titleOf: (id) => titleOf(id), ownWindow, styles, windowAt, partAt, closerAt, closeSpot, exists, responsive, menuOpen, buttonDown, holding, letClick, placement, monitorAt, setState, raise, lower, pidOf, programOf, frame, workArea, unfold, sizable, setFrame, frontWindow, popupsOver, siblings, tellWindows, exeOfWindow, outOfReach, fineTimers, closeWindow, windowInfo, area, showForeground, moveTo, button, wheel, keyEvent, typeChunk, cursor, escapeDown, anyKeyDown, foreground, foregroundTitle, listWindows, focusWindow, vkFor };
+module.exports = { inputAge, inputStamp, escape, titleOf: (id) => titleOf(id), ownWindow, styles, windowAt, partAt, closerAt, closeSpot, exists, responsive, menuOpen, buttonDown, holding, letClick, placement, monitorAt, setState, raise, lower, pidOf, programOf, frame, workArea, unfold, sizable, setFrame, frontWindow, popupsOver, siblings, tellWindows, exeOfWindow, outOfReach, fineTimers, closeWindow, windowInfo, area, showForeground, moveTo, button, wheel, keyEvent, typeChunk, cursor, escapeDown, anyKeyDown, foreground, foregroundTitle, listWindows, focusWindow, vkFor };
 module.exports.offscreen = (id) => !!IsIconic(id) || isCloaked(id);

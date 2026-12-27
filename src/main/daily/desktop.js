@@ -4,6 +4,9 @@ const { dinnerCommand, shoppingName, listQuestion } = require('./dinner-commands
 
 // Also the allowlist used by the desktop widget. A pin can only navigate.
 const tools = {
+  calendar:['Calendar','Bring up the calendar'],
+  writing:['Writing','Open writing settings'],
+  movies:['Movie night','Open movie night'],
   paper:['Morning paper','Pull up the newspaper'],
   dinner:['Dinner planner','Show my dinner plan'],
   finish:['Finish it','Open Finish it'],
@@ -28,6 +31,9 @@ function preferences(raw={}) {
 const target = (page) => page === 'shopping' ? 'dinner' : page;
 const available = (page) => typeof page === 'string' && (page === 'quick' || Object.hasOwn(tools,page));
 const names = {
+  calendar:/^(?:calendar|local calendar)$/,
+  writing:/^(?:writing (?:settings|preferences|style)|dictation settings)$/,
+  movies:/^movie night(?: picker)?$/,
   quick:/^(?:desktop (?:tools|shortcuts|panel|launcher)|quick access|everyday (?:tools|shortcuts))$/,
   dinner:/^(?:(?:(?:weekly|this week's|family) )?(?:dinner|meal|supper|food|menu) (?:plans?|planning|planner|schedule|calendar)(?: (?:for )?(?:this|the) week)?|meal prep|(?:dinner|meal) menu|weekly (?:dinners|meals|menu)|(?:dinners|meals|menu) (?:for the week|this week))$/,
   paper:/^(?:(?:morning|daily) )?(?:news ?paper|paper|news briefing|news digest|news roundup|news reader)$/,

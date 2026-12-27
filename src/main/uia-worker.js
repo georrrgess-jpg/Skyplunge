@@ -29,6 +29,7 @@ koffi.struct('UIA_VARIANT', { vt: 'uint16', r1: 'uint16', r2: 'uint16', r3: 'uin
 koffi.struct('UIA_POINT', { x: 'int32', y: 'int32' });
 const user32 = koffi.load('user32.dll');
 const IsWindowVisible = user32.func('int32 __stdcall IsWindowVisible(intptr hwnd)');
+const ownerOf = user32.func('uint32 __stdcall GetWindowThreadProcessId(intptr hwnd, _Out_ uint32 *pid)');
 const WindowFromPoint = user32.func('intptr __stdcall WindowFromPoint(UIA_POINT at)');
 const GetAncestor = user32.func('intptr __stdcall GetAncestor(intptr hwnd, uint32 which)');
 const desk = {
@@ -56,6 +57,7 @@ const Percent = koffi.proto('int32 __stdcall UiaPercent(void *self, double acros
 const Shift = koffi.proto('int32 __stdcall UiaShift(void *self, int32 end, int32 unit, int32 by, _Out_ int32 *moved)');
 const Seek = koffi.proto('int32 __stdcall UiaSeek(void *self, void *words, int32 backward, int32 ignoreCase, _Out_ void **found)');
 const Against = koffi.proto('int32 __stdcall UiaAgainst(void *self, int32 end, void *range, int32 itsEnd, _Out_ int32 *off)');
+const MatchEnd = koffi.proto('int32 __stdcall UiaMatchEnd(void *self, int32 end, void *range, int32 itsEnd)');
 const Switch = koffi.proto('int32 __stdcall UiaSwitch(void *self, int32 on)');
 const FindItem = koffi.proto('int32 __stdcall UiaFindItem(void *self, void *after, int32 id, UIA_VARIANT value, _Out_ void **found)');
 const Release = koffi.proto('uint32 __stdcall UiaRelease(void *self)');
@@ -75,7 +77,7 @@ const AUTOMATION = { ElementFromHandle: 6, ElementFromPointBuildCache: 11, GetFo
 const REQUEST = { AddProperty: 3, PutTreeFilter: 9, PutMode: 11 };
 const ARRAY = { Length: 3, GetElement: 4 };
 const WALKER = { ParentBuildCache: 9 };
-const TEXT = { Selection: 5, DocumentRange: 7 }, RANGE_OF = { Clone: 3, CompareEnds: 5, FindText: 8, Attribute: 9, GetText: 12, MoveEnd: 14, Select: 16 }; // IUIAutomationTextPattern, IUIAutomationTextRange
+const TEXT = { Selection: 5, DocumentRange: 7 }, RANGE_OF = { Clone: 3, CompareEnds: 5, Expand: 6, FindText: 8, Attribute: 9, Rectangles: 10, GetText: 12, MoveEnd: 14, MatchEnd: 15, Select: 16 }; // IUIAutomationTextPattern, IUIAutomationTextRange
 const ELEMENT = { SetFocus: 3, FindAllBuildCache: 8, BuildUpdatedCache: 9, CurrentPropertyValue: 10, CachedPropertyValue: 12, CurrentPattern: 16, CurrentName: 23 };
 const CACHED = { ControlType: 53, Name: 55, HasFocus: 58, IsEnabled: 60, IsPassword: 67, IsOffscreen: 70, BoundingRectangle: 75 };
 
@@ -785,15 +787,19 @@ function scroll(hwnd, x, y, by) {
   });
 }
 
+const arrays = () => once('arrays', () => ({
+  lower: oleaut32.func('int32 __stdcall SafeArrayGetLBound(void *a, uint32 dim, int32 *value)'),
+  upper: oleaut32.func('int32 __stdcall SafeArrayGetUBound(void *a, uint32 dim, int32 *value)'),
+  read: oleaut32.func('int32 __stdcall SafeArrayGetElement(void *a, int32 *index, void *value)'),
+  dimensions: oleaut32.func('uint32 __stdcall SafeArrayGetDim(void *a)'),
+  size: oleaut32.func('uint32 __stdcall SafeArrayGetElemsize(void *a)'),
+  free: oleaut32.func('int32 __stdcall SafeArrayDestroy(void *a)'),
+}));
+
 // IUIAutomationElement::GetRuntimeId (slot 4) hands back a SAFEARRAY of signed
 // integers. It lives only as long as the element does. Never keep IDs on disk.
 function runtimeOf(el) {
-  const array = once('runtime id', () => ({
-    lower: oleaut32.func('int32 __stdcall SafeArrayGetLBound(void *a, uint32 dim, int32 *value)'),
-    upper: oleaut32.func('int32 __stdcall SafeArrayGetUBound(void *a, uint32 dim, int32 *value)'),
-    read: oleaut32.func('int32 __stdcall SafeArrayGetElement(void *a, int32 *index, int32 *value)'),
-    free: oleaut32.func('int32 __stdcall SafeArrayDestroy(void *a)'),
-  }));
+  const array = arrays();
   const a = get(el, 4, GetObject);
   if (!a) return '';
   try {
@@ -904,7 +910,7 @@ function containing(names, id = NAME) {
 
 // Guard and Translation need only the address and private-window marker.
 // Paperwork additionally pins the selected tab and the address control.
-function browserBar(root, top, bottom, identity = false) {
+function browserBar(root, top, bottom, identity = false, dialog) {
   const hidden = { hidden: true, address: '' };
   if (PRIVATE.test(readString(root, ELEMENT.CurrentName, 2000))) return hidden;
   if (!Number.isFinite(top) || !Number.isFinite(bottom) || bottom <= top) return null;
@@ -917,7 +923,10 @@ function browserBar(root, top, bottom, identity = false) {
     const ids = new Set();
     let bar, tab;
     for (const el of all) {
-      if (property(el, DIALOG) || property(el, MODAL)) return null;
+      if (property(el, DIALOG) || property(el, MODAL)) {
+        if (!dialog?.(el)) return null;
+        continue;
+      }
       const r = corner(readRect(el, CACHED.BoundingRectangle));
       if (r.y >= bottom || r.y < top || r.w < 1 || r.h < 1) continue;
       const type = property(el, TYPE), name = property(el, NAME) || '';
@@ -958,7 +967,7 @@ function privateAddress(hwnd, top) {
   }));
 }
 
-function browserFrame(root, box, use) {
+function browserFrame(root, box, use, dialog) {
   const checks = require('./paperwork/web-checks');
   // Only documents may have their URL cached. Ambiguous documents (including
   // embedded frames) cannot establish which site would receive the answers.
@@ -968,7 +977,7 @@ function browserFrame(root, box, use) {
     const area = corner(readRect(page, CACHED.BoundingRectangle)), document = runtimeOf(page);
     if (!document || area.w < 80 || area.h < 24 || area.x < box.x - 1 || area.y < box.y + 30 * box.scale ||
         area.x + area.w > box.x + box.width + 1 || area.y + area.h > box.y + box.height + 1) return null;
-    const bar = browserBar(root, box.y, area.y, true);
+    const bar = browserBar(root, box.y, area.y, true, dialog);
     if (!bar?.addressId || bar.hidden) return null;
     const url = property(page, VALUE), site = checks.website(url, bar.address);
     if (!site) return null;
@@ -1258,7 +1267,7 @@ function focus(value, most, identity) {
     const r = keyboardTarget(el);
     if (identity) {
       if (!readInt(el, CACHED.IsEnabled) || readInt(el, CACHED.IsOffscreen) || hiddenNative(el) || (legacyState(el) & (HIDDEN | UNAVAILABLE))) return null;
-      if (!r.password && r.type === EDIT) r.runtime = runtimeOf(el);
+      if (!r.password && (r.type === EDIT || r.type === DOCUMENT)) r.runtime = runtimeOf(el);
     }
     // A whole book is not fetched only to see that it is one.
     if (value && most && r.type === EDIT && !r.password && patternText(el, most + 1).length > most) r.long = true;
@@ -1457,6 +1466,249 @@ function behind(letters) {
   return at?.found || null;
 }
 
+// --- Writing ----------------------------------------------------------------------------
+// Keep every range on the focused editor. A parent document may contain
+// unrelated text, including the rest of a web page or a password field.
+const END = 1, PARAGRAPH = 4, LEGACY_READONLY = 0x40;
+function compare(a, end, b, other) {
+  const off = [0];
+  return method(a, RANGE_OF.CompareEnds, Against)(a, end, b, other, off) === 0 ? off[0] : null;
+}
+
+// GetBoundingRectangles supplies physical left, top, width, height in a
+// SAFEARRAY of doubles. Several rectangles cannot locate a single caret.
+function oneRect(range) {
+  const array = arrays(), a = get(range, RANGE_OF.Rectangles, GetObject);
+  if (!a) return null;
+  try {
+    const at = new Int32Array(1), end = new Int32Array(1), value = new Float64Array(1), rect = [];
+    if (array.dimensions(a) !== 1 || array.size(a) !== 8 || array.lower(a, 1, at) || array.upper(a, 1, end) ||
+        end[0] - at[0] !== 3) return null;
+    for (let i = 0; i < 4; i++, at[0]++) {
+      if (array.read(a, at, value) || !Number.isFinite(value[0])) return null;
+      rect.push(value[0]);
+    }
+    return rect;
+  } finally {
+    array.free(a);
+  }
+}
+
+function caretOf(range, box, text) {
+  let rect = oneRect(range);
+  // Some providers give an empty array for a collapsed selection. Take
+  // the trailing edge of exactly one preceding, left-to-right character.
+  if (!rect && text && !/[\u0590-\u08ff\u200e-\u200f\u202a-\u202e\u2066-\u2069\ufb1d-\ufeff]/u.test(text)) {
+    rect = using(get(range, RANGE_OF.Clone, GetObject), (last) => {
+      const moved = [0];
+      if (method(last, RANGE_OF.MoveEnd, Shift)(last, START, ONE_LETTER, -1, moved) || moved[0] !== -1) return null;
+      const r = oneRect(last);
+      return r && r[2] > 0 ? [r[0] + r[2], r[1], 1, r[3]] : null;
+    });
+  }
+  if (!rect) return null;
+  const [x, y, w, h] = rect.map(Math.round);
+  if (w < 0 || w > 8 || h < 1 || x < box.x - 1 || y < box.y - 1 ||
+      x > box.x + box.w + 1 || y + h > box.y + box.h + 1) return null;
+  return { x, y, w: Math.max(1, w), h };
+}
+
+// A broken provider may ignore maxLength or return only the first part of
+// a range. Neither is a reliable suffix at the caret.
+function limitedText(range, max) {
+  const s = get(range, RANGE_OF.GetText, GetText, max + 1);
+  if (!s) return null;
+  if (SysStringLen(s) <= max) return takeString(s);
+  SysFreeString(s);
+  return null;
+}
+
+const paragraphBreak = /[\r\n\v\f\x85\u2028\u2029\ufffc]/;
+function prefix(range, letters, evidence) {
+  if (!letters) return '';
+  return using(get(range, RANGE_OF.Clone, GetObject), (part) => using(get(range, RANGE_OF.Clone, GetObject), (line) => {
+    // Clamp to both the requested suffix and the enclosing paragraph before
+    // asking for text. Providers with coarser units also need the JS split.
+    const moved = [0];
+    if (method(part, RANGE_OF.MoveEnd, Shift)(part, START, ONE_LETTER, -letters, moved)) return null;
+    if (!moved[0]) return compare(part, START, range, START) === 0 ? '' : null;
+    if (method(line, RANGE_OF.Expand, Give)(line, PARAGRAPH)) return null;
+    const offset = compare(part, START, line, START);
+    if (offset == null || (offset < 0 && method(part, RANGE_OF.MatchEnd, MatchEnd)(part, START, line, START)) ||
+        compare(part, END, range, START) !== 0) return null;
+    const text = limitedText(part, letters * 2 + 8);
+    if (evidence && text != null) evidence.coarse = paragraphBreak.test(text);
+    return text == null ? null : require('./writing/context').paragraph(text, letters);
+  }));
+}
+
+// Optional local edit evidence. CompareEndpoints promises an ordering, not
+// a distance. Count actual character moves to the start of this editor, never
+// requesting the text between there and this paragraph. Bound provider work.
+function paragraphOffset(paragraph, pattern) {
+  const limit = 65536, moved = [0];
+  return using(get(pattern, TEXT.DocumentRange, GetObject), (doc) =>
+    using(get(paragraph, RANGE_OF.Clone, GetObject), (part) => {
+      if (method(part, RANGE_OF.MoveEnd, Shift)(part, START, ONE_LETTER, -limit, moved) ||
+          moved[0] > 0 || moved[0] < -limit || compare(part, START, doc, START) !== 0) return null;
+      const offset = Math.abs(moved[0]);
+      if (offset && (method(part, RANGE_OF.MoveEnd, Shift)(part, START, ONE_LETTER, offset, moved) || moved[0] !== offset)) return null;
+      return compare(part, START, paragraph, START) === 0 ? offset : null;
+    }));
+}
+function positionOf(range, pattern, coarse) {
+  return using(get(range, RANGE_OF.Clone, GetObject), (paragraph) => {
+    if (method(paragraph, RANGE_OF.Expand, Give)(paragraph, PARAGRAPH)) return null;
+    const start = compare(paragraph, START, range, START), end = compare(paragraph, END, range, START);
+    if (start == null || start > 0 || end == null || end < 0) return null;
+    const line = coarse ? null : paragraphOffset(paragraph, pattern);
+    const after = !end ? '' : using(get(range, RANGE_OF.Clone, GetObject), (part) => {
+      const moved = [0], limit = 32;
+      if (method(part, RANGE_OF.MoveEnd, Shift)(part, END, ONE_LETTER, limit, moved) || moved[0] <= 0 || moved[0] > limit) return null;
+      const beyond = compare(part, END, paragraph, END);
+      if (beyond == null || (beyond > 0 && method(part, RANGE_OF.MatchEnd, MatchEnd)(part, END, paragraph, END)) ||
+          compare(part, START, range, START) !== 0) return null;
+      const s = get(part, RANGE_OF.GetText, GetText, limit);
+      if (!s) return null;
+      if (SysStringLen(s) > limit) { SysFreeString(s); return null; }
+      return takeString(s).split(paragraphBreak, 1)[0].replace(/[\uD800-\uDBFF]$/, '');
+    });
+    return { line, after };
+  });
+}
+
+// The same words can occur twice in a field. Keep the previous end of the
+// insertion pinned through selection when Windows supplies a rectangle.
+function sameInsertion(match, range, box) {
+  if (!match.caret) return true;
+  return using(get(range, RANGE_OF.Clone, GetObject), (end) => {
+    if (match.selected && method(end, RANGE_OF.MatchEnd, MatchEnd)(end, START, range, END)) return false;
+    const now = caretOf(end, box, match.text);
+    return now && ['x', 'y', 'w', 'h'].every((k) => now[k] === match.caret[k]);
+  });
+}
+
+// Match every character including spaces. Character units vary for CRLF
+// and emoji. A second length is useful only if it also passes exact equality.
+function literal(range, match, confirm) {
+  const { text, select, selected } = match;
+  const equal = (r) => limitedText(r, text.length * 2)?.replace(/\r\n?/g, '\n') === text;
+  if (selected) return !select && equal(range) && confirm();
+  const units = [...new Intl.Segmenter().segment(text)].length;
+  for (const count of new Set([units, text.length, text.length + (text.match(/\n/g) || []).length])) {
+    const found = using(get(range, RANGE_OF.Clone, GetObject), (part) => {
+      if (method(part, RANGE_OF.MoveEnd, Shift)(part, START, ONE_LETTER, -count, [0]) ||
+          compare(part, END, range, START) !== 0 || !equal(part)) return null;
+      if (readOnly(part) !== false || !equal(part) || !confirm()) return false;
+      return !select || method(part, RANGE_OF.Select, Do)(part) === 0;
+    });
+    if (found !== null) return found;
+  }
+  return false;
+}
+
+const writingLabels = () => request('writing', [...BASICS, ...GUARDS, OWN_ID, HELP, DIALOG, MODAL]);
+// Gmail uses an in-document dialog for a new draft. Its name alone never
+// authorizes a read. The focused editor must be inside this exact dialog
+// before the verified document is reached, with no other visible dialogs.
+function composeDialog(el) {
+  return [50025, 50026, 50033, WINDOW].includes(property(el, TYPE)) &&
+    property(el, DIALOG) === 1 && property(el, MODAL) === 0 && available(el) &&
+    /^(?:new (?:message|email)|compose(?: (?:new )?(?:message|email|mail))?|reply(?: (?:to )?all)?|forward)$/i.test(property(el, NAME)?.trim()) &&
+    runtimeOf(el);
+}
+function writingOwner(el, hwnd, page, depth = 0, compose = page?.compose) {
+  if (depth > 32) return null;
+  const walker = once('walker', () => get(uia, AUTOMATION.ControlViewWalker, GetObject));
+  return walker && using(get(walker, WALKER.ParentBuildCache, Related, el, writingLabels()), (up) => {
+    const type = property(up, TYPE);
+    if (!type || type === EDIT || !available(up) || protectedField(up) || hiddenNative(up) ||
+        (legacyState(up) & (HIDDEN | UNAVAILABLE)) || [NAME, OWN_ID, HELP].some((id) => require('./writing/context').unsafe(property(up, id)))) return null;
+    if (property(up, DIALOG) || property(up, MODAL)) {
+      if (!page?.gmail || !compose || property(up, NATIVE) !== 0 || composeDialog(up) !== compose) return null;
+      compose = null;
+    }
+    if (type === WINDOW && property(up, NATIVE) === hwnd) return page ? null : property(up, NAME);
+    if (type === DOCUMENT && page) {
+      if (compose || runtimeOf(up) !== page.document) return null;
+      page = null;
+    }
+    return writingOwner(up, hwnd, page, depth + 1, compose);
+  });
+}
+
+function writingField(m, page, use) {
+  const checks = require('./writing/context');
+  return using(get(uia, AUTOMATION.GetFocusedElementBuildCache, FromOne, writingLabels()), (el) => {
+    const type = property(el, TYPE), box = corner(readRect(el, CACHED.BoundingRectangle)), state = legacyState(el);
+    if (![EDIT, DOCUMENT].includes(type) || property(el, FOCUS) !== 1 || !available(el) || hiddenNative(el) ||
+        (property(el, HAS_STATE) && state == null) || (state & (HIDDEN | PROTECTED | UNAVAILABLE | LEGACY_READONLY)) ||
+        box.w < 1 || box.h < 1) return null;
+    const id = runtimeOf(el), name = property(el, NAME), automationId = property(el, OWN_ID);
+    if (!id || (m.match && id !== m.match.id) || property(el, DIALOG) || property(el, MODAL) ||
+        checks.unsafe(property(el, HELP)) || checks.unsafe(automationId)) return null;
+    const window = writingOwner(el, m.hwnd, page);
+    const field = { id, name, automationId, type, window, ...(page && { gmail: page.gmail, hidden: false }) };
+    if (!checks.accepts(m.exe, field, m.suggest || !!page?.compose) ||
+        (m.match && (name !== m.match.name || type !== m.match.type || window !== m.match.window))) return null;
+    // A ValuePattern can veto the read, but its Value is never requested.
+    if (using(pattern(el, PATTERNS.value), (p) => !read(p, 5) || answer.readInt32LE(0) !== 0, false)) return null;
+    return using(pattern(el, PATTERNS.text), (p) => using(get(p, TEXT.Selection, GetObject), (list) => {
+      if (readInt(list, ARRAY.Length) !== 1) return null;
+      return using(get(list, ARRAY.GetElement, GetElement, 0), (range) => {
+        const span = compare(range, START, range, END);
+        if (span == null || (m.match?.selected ? span >= 0 : span !== 0) || readOnly(range) !== false) return null;
+        if (m.match && !sameInsertion(m.match, range, box)) return null;
+        return use(field, range, box, p);
+      });
+    }));
+  });
+}
+
+function writing(m) {
+  const { hwnd, pid, letters, match } = m, checks = require('./writing/context');
+  const web = require('./know/where').BROWSER.test(m.exe);
+  const current = () => {
+    const owner = [0];
+    return IsWindowVisible(hwnd) && Number(desk.foreground()) === hwnd && ownerOf(hwnd, owner) && owner[0] === pid &&
+      Date.now() < m.until && !(workerData?.stop && Atomics.load(workerData.stop, 0));
+  };
+  if (!Number.isSafeInteger(letters) || letters < 0 || letters > checks.MAX || !current()) return null;
+  // Selected tab, real address bar, HTTPS document and field ancestry must
+  // agree. Keep the address and tab identity entirely inside the worker.
+  const inspect = () => {
+    let compose = null;
+    return using(window(hwnd), (root) => browserFrame(root, m.box, (page, frame) => {
+      const gmail = frame.site === 'mail.google.com' && /^\/mail(?:\/|$)/.test(new URL(property(page, VALUE)).pathname);
+      return (m.suggest || compose) && !gmail ? null : { gmail, compose, token: frame.token, document: frame.document };
+    }, (el) => !compose && (compose = composeDialog(el))));
+  };
+  const page = web ? inspect() : null;
+  if (web && !page?.token) return null;
+  return writingField(m, page, (field, range, box, pattern) => {
+    const samePage = () => {
+      const now = inspect();
+      return now?.token === page.token && now.compose === page.compose;
+    };
+    const confirm = () => current() && (!web || samePage()) &&
+      writingField(m, page, (now, live) => now.id === field.id && now.name === field.name && now.type === field.type && now.automationId === field.automationId &&
+        now.window === field.window && compare(range, START, live, START) === 0 && compare(range, END, live, END) === 0) && current();
+    if (!current()) return null;
+    if (match) return literal(range, match, confirm);
+    const evidence = m.position === true ? {} : null;
+    const text = prefix(range, letters, evidence);
+    if (text == null || (m.suggest && checks.sensitive(text))) return null;
+    const caret = caretOf(range, box, text);
+    let position;
+    if (evidence) {
+      if (!confirm()) return null;
+      position = positionOf(range, pattern, evidence.coarse) || { line: null, after: null };
+      if (checks.sensitive(text + (position.after || ''))) return null;
+    }
+    return confirm() ? { ...field, text, ...position, caret, readonly: false, password: false } : null;
+  });
+}
+
 // --- what a window looks like, also when others lie over it -------------------------------
 /** Loaded with the first picture; most workers never take one. */
 const paint = () => once('paint', () => {
@@ -1550,6 +1802,7 @@ const JOBS = {
   bare: (m) => bare(m.target, m.points),
   focus: (m) => focus(m.value, m.most, m.identity),
   selection: (m) => selection(m.hwnd, m.max),
+  writing,
   before: (m) => before(m.text, m.letters, m.select),
   again: (m) => again(m.text, m.letters),
   behind: (m) => behind(m.letters),
@@ -1582,7 +1835,7 @@ parentPort.on('message', (m) => {
     if (!blocked() && (uia || m.kind === 'picture' || m.kind === 'launch')) result = JOBS[m.kind](m);
     if (result && blocked()) result = null;
   } catch (e) {
-    result = m.privacy || m.single || m.expected || m.kind === 'webForm' || m.kind === 'controls' ? null : { error: e.message };
+    result = m.privacy || m.single || m.expected || m.kind === 'webForm' || m.kind === 'controls' || m.kind === 'writing' ? null : { error: e.message };
   }
   parentPort.postMessage({ id: m.id, result });
 });

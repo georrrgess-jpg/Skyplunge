@@ -37,7 +37,7 @@ const int = (n) => (_o, buf) => (buf.writeInt32LE(n(_o), 0), 0);
 
 const PROPERTIES = {
   30001: () => null, 30003: (t) => t.type, 30005: (t) => t.name || '', 30008: (t) => !!t.focused, 30010: (t) => !t.off, 30019: (t) => !!t.password, 30022: (t) => !!(t.away || t.lies), 30090: (t) => t.state !== undefined, 30096: (t) => t.state ?? 0, 30012: (t) => t.cls || '', 30020: (t) => t.hwnd || 0, 30095: () => 0, 30100: () => '', 30028: (t) => t.open !== undefined, 30035: (t) => !t.fixed, 30036: (t) => t.selected !== undefined, 30041: (t) => t.toggle !== undefined, 30024: () => pretend.framework, 30006: (t) => t.keys || '', 30007: (t) => t.key || '', 30011: (t) => t.own || '', 30013: (t) => t.help || '', 30108: (t) => !!t.holds, 30034: (t) => t.scrolls !== undefined,
-  30031: (t) => !!t.invokes, 30040: () => false, 30045: (t) => t.value ?? '', 30047: (t) => Number(t.value) || 0, 30070: (t) => t.open ?? 3, 30077: () => false, 30079: (t) => !!t.selected, 30086: (t) => t.toggle ?? 2, 30173: (t) => 80050 + (t.heading || 0), 30174: (t) => !!t.dialog,
+  30031: (t) => !!t.invokes, 30040: () => false, 30045: (t) => t.value ?? '', 30047: (t) => Number(t.value) || 0, 30070: (t) => t.open ?? 3, 30077: (t) => !!t.modal, 30079: (t) => !!t.selected, 30086: (t) => t.toggle ?? 2, 30173: (t) => 80050 + (t.heading || 0), 30174: (t) => !!t.dialog,
 };
 const root = (hwnd) => ({ type: 50032, name: 'App', x: 500, y: 500, w: 1000, h: 1000, hwnd });
 const windowOf = (t) => t.hwnd || (t.front ? MENU : WINDOW);
@@ -93,23 +93,41 @@ const PATTERN = table({ 3: (p, text, id, value, out) => {
   if (!p.t.deaf) p.t.value = p.t.mangle ? p.t.mangle(strings.get(text)) : strings.get(text);
   return 0;
 }, 4: (p, out) => (p.id === 10002 ? give(out, bstr(p.t.value)) : p.id === 10005 && p.t.onCollapse ? (pretend.did.push(`collapse ${p.t.name}`), p.t.onCollapse(), 0) : work(p)), 5: int((p) => (p.id === 10002 ? (p.t.fixedText ? 1 : 0) : p.t.open ?? 3)) });
-// A text with something selected in it: `words`, from letter `from` to letter `to`, and `fixedText` when it can only be read.
+// Selection and range methods never move the actual caret until Select (16).
 const RANGE = table({
   3: (r, out) => give(out, make(RANGE, { t: r.t, from: r.from, to: r.to })),
+  5: (a, i, b, j, off) => {
+    const delta = (i ? a.to : a.from) - (j ? b.to : b.from);
+    off[0] = a.t.orderOnly ? Math.sign(delta) : delta;
+    return a.t === b.t ? 0 : E_FAIL;
+  },
+  6: (r, unit) => {
+    if (unit !== 4) return E_FAIL;
+    const { words, coarse } = r.t;
+    const next = words.indexOf('\n', r.from);
+    r.from = coarse ? 0 : words.slice(0, r.from).lastIndexOf('\n') + 1;
+    r.to = coarse || next < 0 ? words.length : next + 1;
+    return 0;
+  },
   9: (r, id, buf) => (buf.fill(0), id === 40015 && r.t.fixedText !== undefined && (buf.writeUInt16LE(11, 0), buf.writeInt16LE(r.t.fixedText ? -1 : 0, 8)), 0),
-  12: (r, max, out) => give(out, bstr(r.t.words.slice(r.from, r.to).slice(0, max < 0 ? undefined : max))),
+  10: (r, out) => (pretend.arrays++, give(out, new Float64Array((r.from === r.to ? r.t.caret : r.t.lastRect) || []))),
+  12: (r, max, out) => {
+    r.t.onRead?.(r.from, r.to, max);
+    return give(out, bstr(r.t.words.slice(r.from, r.to).slice(0, max < 0 ? undefined : max)));
+  },
   14: (r, end, _unit, by, moved) => {
     const was = end ? r.to : r.from, now = Math.max(0, Math.min(r.t.words.length, was + by));
     r[end ? 'to' : 'from'] = now;
     moved[0] = now - was;
     return 0;
   },
+  15: (a, i, b, j) => (a[i ? 'to' : 'from'] = j ? b.to : b.from, a.t === b.t ? 0 : E_FAIL),
   16: (r) => (Object.assign(r.t, { from: r.from, to: r.to }), 0),
 });
-const RANGES = table({ 3: int(() => 1), 4: (a, _i, out) => RANGE[3](a, out) });
+const RANGES = table({ 3: int((a) => a.t.ranges ?? 1), 4: (a, _i, out) => RANGE[3](a, out) });
 const TEXT_PATTERN = table({
   5: (p, out) => give(out, make(RANGES, { t: p.t, from: p.t.from, to: p.t.to })),
-  7: (p, out) => give(out, make(RANGE, { t: p.t, from: 0, to: p.t.words.length })),
+  7: (p, out) => p.t.noDocument ? E_FAIL : give(out, make(RANGE, { t: p.t, from: 0, to: p.t.words.length })),
 });
 const ELEMENT = table({
   3: (e) => (pretend.things.forEach((t) => (t.focused = t === e.t)), 0),
@@ -166,6 +184,10 @@ const AUTOMATION = table({
 pretend.arrays = 0;
 const FUNCTIONS = {
   IsWindowVisible: (hwnd) => Number(hwnd) !== pretend.hiddenWindow,
+  GetForegroundWindow: () => pretend.foreground ?? WINDOW,
+  GetWindowThreadProcessId: (_hwnd, pid) => (pid[0] = pretend.pid ?? 50, 1),
+  SafeArrayGetDim: () => 1,
+  SafeArrayGetElemsize: (a) => a.BYTES_PER_ELEMENT || 4,
   SafeArrayGetLBound: (_a, _dim, out) => (out[0] = 0, 0),
   SafeArrayGetUBound: (a, _dim, out) => (out[0] = a.length - 1, 0),
   SafeArrayGetElement: (a, i, out) => (out[0] = a[i[0]], 0),

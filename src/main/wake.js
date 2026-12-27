@@ -230,7 +230,7 @@ class Wake {
   /** Is he awake with nothing going on? @param midSentence even if somebody is speaking */
   free(midSentence = false) {
     const { talk, agent } = this;
-    return talk.active && talk.state === 'ready' && !(agent.running || agent.approval || talk.busy > 0 || (talk.speaking && !midSentence) || talk.voice?.talking() || this.typing());
+    return talk.active && !talk.compose?.on && talk.state === 'ready' && !(agent.running || agent.approval || talk.busy > 0 || (talk.speaking && !midSentence) || talk.voice?.talking() || this.typing());
   }
 
   /** Goes to rest unless he is in the middle of something. */

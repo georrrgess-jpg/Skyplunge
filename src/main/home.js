@@ -86,6 +86,7 @@ function makeHome({ ipcMain, makeWindow, send, screen, ROOT, isWin, look = () =>
         return void (win.isFocused?.() || win.flashFrame?.(true)); // it may be minimized, or lie behind what they work in
       }
       calm = false;
+      if (win.isMinimized?.()) win.restore();
       win.show();
       return win.focus();
     }

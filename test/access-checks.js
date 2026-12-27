@@ -113,11 +113,11 @@ const settle = (page) => page.evaluate(async () => {
 });
 
 /** A list is one stop for Tab: from there the down arrow has to lead to every row, and Tab on to what the row holds. */
-async function lists(page) {
+async function lists(page, separate) {
   for (let i = 0; i < 12; i++) {
-    const there = await page.evaluate(() => {
+    const there = await page.evaluate((separate) => {
       const shown = (e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && !e.closest('[inert]') && !e.disabled;
-      const lost = [...document.querySelectorAll('button, a[href], input, select, textarea')].find((e) => e.tabIndex < 0 && shown(e) && !window.__seen.has(e) && !(window.__tried ||= new Set()).has(e));
+      const lost = [...document.querySelectorAll('button, a[href], input, select, textarea')].find((e) => e.tabIndex < 0 && shown(e) && !(separate && e.closest(separate)) && !window.__seen.has(e) && !(window.__tried ||= new Set()).has(e));
       if (!lost) return false;
       window.__tried.add(lost);
       for (let box = lost.parentElement; box && box !== document.body; box = box.parentElement) {
@@ -125,7 +125,7 @@ async function lists(page) {
         if (from) return from.focus(), true;
       }
       return true;
-    });
+    }, separate);
     if (!there) return;
     for (let n = 0, last = ''; n < 60 && last !== 'stays'; n++) {
       await page.keyboard.press('ArrowDown');
@@ -143,7 +143,7 @@ async function lists(page) {
 }
 
 /** Tab from the beginning to the end: what is never reached, and where one can't see that one is there. */
-async function walk(page, most = 260, { arrows = true } = {}) {
+async function walk(page, most = 260, { arrows = true, separate = '' } = {}) {
   await page.evaluate(() => {
     document.activeElement?.blur();
     window.__seen = new Map();
@@ -152,7 +152,13 @@ async function walk(page, most = 260, { arrows = true } = {}) {
     window.__step = () => {
       const e = document.activeElement;
       if (!e || e === document.body) return 'out';
-      if (window.__seen.has(e)) return 'again';
+      if (window.__seen.has(e)) {
+        // Chromium tabs through month, day and year within one native control.
+        if (e === window.__previous && e.matches('input[type=date],input[type=time],input[type=datetime-local]') && window.__internal++ < 5) return '';
+        return 'again';
+      }
+      window.__previous = e;
+      window.__internal = 0;
       const c = getComputedStyle(e), ring = c.outlineStyle !== 'none' && parseFloat(c.outlineWidth) >= 1.5, near = ['label, .line, .row, form, .field', '.field', '.card'].map((s) => e.closest(s)).filter((x) => x && x !== e);
       const b = e.getBoundingClientRect();
       window.__seen.set(e, { ok: ring || look(e) !== window.__plain.get(e) || near.some((x) => getComputedStyle(x).outlineStyle !== 'none'), off: b.bottom < 0 || b.top > innerHeight });
@@ -163,7 +169,7 @@ async function walk(page, most = 260, { arrows = true } = {}) {
     await page.keyboard.press('Tab');
     if (await page.evaluate(() => window.__step())) over++;
   }
-  if (arrows) await lists(page); // not where they change what stands on the page
+  if (arrows) await lists(page, separate); // not where they change what stands on the page
   return page.evaluate(() => {
     const called = (e) => (e.getAttribute('aria-label') || e.textContent.trim() || e.title || e.id || e.outerHTML).slice(0, 50);
     const shown = (e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && !e.closest('[inert]') && !e.disabled;

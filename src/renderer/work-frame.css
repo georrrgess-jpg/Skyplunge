@@ -1,21 +1,52 @@
-/* A narrow perimeter. Only the small light moves, once per change of activity. */
-#glow { --tone: var(--bob); pointer-events: none; overflow: hidden; }
-#glow[data-phase=read] { --tone: #64e2ff; }
-#glow[data-phase=make] { --tone: #cda9ff; }
-#glow[data-phase=waiting] { --tone: #ffd675; }
+/* The real edge and its miniature share one palette and one progress track.
+   Only the short light and the two narrow track fills ever move. */
+:is(#glow, .sample-frame) { --tone: var(--bob); pointer-events: none; overflow: hidden; }
+:is(#glow, .sample-frame)[data-phase=read] { --tone: #64e2ff; }
+:is(#glow, .sample-frame)[data-phase=make] { --tone: #cda9ff; }
+:is(#glow, .sample-frame)[data-phase=waiting] { --tone: #ffd675; }
 #glow:not([data-frame=classic]) .edge { display: none; }
 .frame-line { position: absolute; inset: 0; border-radius: 10px; border: 1.5px solid var(--tone); }
 [data-frame=classic] .frame-line { display: none; }
-[data-frame=aurora] .frame-line { border: 2.5px solid transparent; background: linear-gradient(118deg, var(--tone), var(--bob) 26%, var(--bob-3) 52%, var(--tone) 78%, var(--bob)) border-box;
-  mask: linear-gradient(white 0 0) padding-box, linear-gradient(white 0 0); mask-composite: exclude; }
-#glow[data-frame=aurora]::after { content: ''; position: absolute; inset: 0; border-radius: 10px; box-shadow: inset 0 0 15px -4px color-mix(in srgb, var(--tone) 72%, transparent); }
-.frame-comet { position: absolute; left: 0; top: 0; width: 150px; height: 5px; opacity: 0; background: radial-gradient(ellipse, white, var(--tone) 38%, transparent 72%); }
-.frame-action { position: absolute; left: 15px; top: 10px; display: flex; align-items: center; gap: 8px; overflow: hidden; background: #151621f5; color: white;
-  padding: 7px 11px; border: 1px solid #ffffff30; box-shadow: 0 3px 12px #0c102533; border-radius: 10px; font-size: calc(12px * var(--text, 1)); font-weight: 640; }
-.frame-action[hidden], .frame-action b:empty { display: none; }
+[data-frame=aurora] .frame-line {
+  border: 2.5px solid transparent;
+  background: linear-gradient(118deg, var(--tone), var(--bob) 26%, var(--bob-3) 52%, var(--tone) 78%, var(--bob)) border-box;
+  mask: linear-gradient(white 0 0) padding-box, linear-gradient(white 0 0); mask-composite: exclude;
+}
+:is(#glow, .sample-frame)[data-frame=aurora]::after { content: ''; position: absolute; inset: 0; border-radius: 10px; box-shadow: inset 0 0 15px -4px color-mix(in srgb, var(--tone) 72%, transparent); }
+[data-frame=progress] .frame-line { border: 1px solid color-mix(in srgb, var(--tone) 70%, transparent); }
+.frame-comet {
+  position: absolute; left: 0; top: 0; width: min(26%, 156px); height: 5px; opacity: 0;
+  background: radial-gradient(ellipse, white 5%, var(--tone) 38%, transparent 72%);
+}
+.frame-action {
+  position: absolute; left: 15px; top: 10px; display: flex; align-items: center; gap: 8px; max-width: calc(100% - 30px);
+  overflow: hidden; background: #151621fa; color: white; padding: 8px 11px; border: 1px solid #ffffff30;
+  box-shadow: 0 3px 12px #0c102533; border-radius: 11px; font-size: calc(12px * var(--text, 1)); font-weight: 640;
+}
+.frame-action[hidden], .frame-action b:empty, .frame-action i[hidden], .frame-rail[hidden] { display: none; }
 .frame-action.far { left: auto; right: 15px; }
-.frame-action::before { content: ''; width: 7px; height: 7px; background: var(--tone); border-radius: 50%; box-shadow: 0 0 8px var(--tone); }
-.frame-action b { color: #c5cadc; font-variant-numeric: tabular-nums; font-weight: 540; border-left: 1px solid #ffffff38; padding-left: 8px; }
-.frame-action i { position: absolute; left: 0; bottom: 0; height: 2px; width: 100%; background: var(--tone); transform: scaleX(var(--completed)); transform-origin: left; transition: transform .35s var(--glide); }
-.still .frame-action i { transition: none; }
-@media (forced-colors: active) { #glow .frame-line { background: none; mask: none; border: 2px solid Highlight; } }
+.frame-action::before { content: ''; width: 7px; height: 7px; flex: none; background: var(--tone); border-radius: 50%; box-shadow: 0 0 8px var(--tone); }
+[data-phase=waiting] .frame-action::before { background: none; height: 10px; border: solid var(--tone); border-width: 0 2px; border-radius: 0; box-shadow: none; }
+.frame-action span, .frame-action b { overflow-wrap: anywhere; }
+.frame-action b { color: #d6daea; font-variant-numeric: tabular-nums; font-weight: 540; border-left: 1px solid #ffffff38; padding-left: 8px; }
+.frame-action i, .frame-rail {
+  position: absolute; inset: auto 8px 2px; height: 3px; background: #ffffff30; border-radius: 4px; overflow: hidden;
+  mask: linear-gradient(90deg, black calc(100% - 2px), transparent 0) left / calc(100% / var(--steps)) 100%;
+}
+.frame-rail { inset: auto 6px 1px; height: 5px; background: #1c1e30cc; }
+.many-steps :is(.frame-action i, .frame-rail) { mask: none; }
+:is(.frame-action i, .frame-rail)::before, :is(.frame-action i, .frame-rail)::after {
+  content: ''; position: absolute; inset: 0; transform-origin: left; transition: transform .3s var(--glide);
+  background: var(--tone); transform: scaleX(var(--current));
+}
+:is(.frame-action i, .frame-rail)::after { background: color-mix(in srgb, var(--tone) 40%, #1c2635); transform: scaleX(var(--done)); }
+:is(.still #glow, .frame-static, [data-motion=less] #glow, [data-motion=less] .sample-frame) {
+  &, &::before, &::after, & *, & *::before, & *::after { transition: none !important; }
+}
+:root[data-contrast=high] .frame-action { background: var(--ink); border-color: var(--cream); color: var(--cream); }
+:root[data-contrast=high] .frame-action b { color: inherit; border-color: currentColor; }
+@media (forced-colors: active) {
+  :is(#glow, .sample-frame) .frame-line { background: none; mask: none; border: 2px solid Highlight; }
+  .frame-action { border-color: CanvasText; }
+  .frame-action i, .frame-rail { forced-color-adjust: none; --tone: Highlight; background: Canvas; }
+}

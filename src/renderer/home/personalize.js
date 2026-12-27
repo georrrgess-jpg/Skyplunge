@@ -4,6 +4,7 @@ import { TOOLS, choices, styleOf, dressHome } from '../appearance.js';
 import { THEMES, applyTheme } from '../themes.js';
 import { COMMANDS } from '../palette.js';
 import { drawPointer } from '../pointer.js';
+import { frameView } from '../work-frame.js';
 import { Bob } from '../bob.js';
 import { ICONS } from '../icons.js';
 
@@ -13,6 +14,10 @@ const presets = {
   Studio: { window: 'tinted', singleColor: false, frame: 'aurora', marker: 'mint', activity: true, accent: '#D6A6FF', scene: 'orbit', layout: 'rows', work: 'pulse', pointer: 'classic', halo: true, edges: true, rings: true, scale: 'large' },
 };
 const tabs = ['Look', 'Start', 'Working'];
+const sample = [
+  ['search', 'Find the ', 'notes'], ['read', 'Read the ', 'notes'],
+  ['write', 'Write a ', 'draft'], ['look', 'Check the ', 'draft'],
+];
 let opened = false;
 export async function personalize({ ui, api, pages, tab }) {
   if (opened || document.querySelector('dialog[open]')) return;
@@ -34,9 +39,34 @@ export async function personalize({ ui, api, pages, tab }) {
   const pointer = h('div', { id: 'pointer-demo' });
   const canvas = h('canvas', {});
   const bob = new Bob(canvas, { size: 74, body: 0.72, still: true });
-  const mini = h('div', { class: 'sample-bar' }, canvas, h('div', {}, h('small', {}, 'Step 2 of 4'), h('b', {}, 'Checking the details')),
-    h('div', { class: 'sample-steps' }, ...Array.from({ length: 4 }, () => h('i'))));
-  const scene = h('div', { class: 'sample-sky', 'aria-hidden': 'true' }, h('span', {}, 'Preview'), mini, pointer);
+  let step = 1;
+  const number = h('small'), task = h('b');
+  const steps = h('div', { class: 'sample-steps' }, sample.map(() => h('i')));
+  const mini = h('div', { class: 'sample-bar' }, canvas, h('div', {}, number, task), steps, pointer);
+  const edge = h('div', { class: 'sample-frame' }, h('div', { class: 'frame-line' }), h('div', { class: 'frame-comet' }),
+    h('div', { class: 'frame-action' }, h('span'), h('b'), h('i')));
+  const frame = frameView(edge);
+  frame.visibility(source);
+  const updateVisibility = (event) => frame.visibility(event.detail);
+  document.addEventListener('settings', updateVisibility);
+  const scene = h('div', { class: 'sample-sky', 'aria-hidden': 'true' }, edge, mini);
+  const summary = h('span', { class: 'only-read', role: 'status' });
+  const next = btn('Next preview step', () => {
+    step = (step + 1) % sample.length;
+    showStep();
+  }, 'btn quiet');
+  next.append(sign('next'));
+  const demo = h('div', { class: 'sample-demo' }, 'Sample job', summary, next);
+  function showStep() {
+    const [name, verb, word] = sample[step];
+    if (task.textContent !== verb + word) {
+      number.textContent = 'Step ' + (step + 1) + ' of ' + sample.length;
+      task.replaceChildren(verb, h('mark', {}, word));
+      summary.textContent = number.textContent + '. ' + verb + word;
+      [...steps.children].forEach((part, i) => { part.className = i === step ? 'at' : i < step ? 'done' : ''; });
+    }
+    frame.update(draft, 'acting', { name, at: step + 1, of: sample.length });
+  }
   // Use real tool icons in the preview without copying anything from the open page.
   const signs = new Map(COMMANDS.filter((c) => c.send === 'island:home').map((c) => [c.data, c.icon]));
   const sampleTool = (id) => h('i', { 'data-area': id }, icon(...(ICONS[signs.get(id) || id] || ICONS.spark)));
@@ -46,7 +76,7 @@ export async function personalize({ ui, api, pages, tab }) {
     h('div', { class: 'sample-side' }, ...['start', 'tasks', 'history', 'settings'].map(sampleTool)),
     h('div', { class: 'sample-page' }, sampleHero, samplePins));
   const caption = h('p', { class: 'sample-caption' });
-  const preview = h('div', { class: 'style-preview' }, sampleHome, scene, caption);
+  const preview = h('div', { class: 'style-preview' }, sampleHome, scene, demo, caption);
   const status = h('span', { role: 'status', class: 'style-status' });
   const fields = h('div', { class: 'custom-fields' });
   const changes = [];
@@ -57,14 +87,18 @@ export async function personalize({ ui, api, pages, tab }) {
     bob.accent = draft.accent;
     bob.draw(0);
     samplePins.replaceChildren(...draft.pins.filter((id) => tools.includes(id)).map(sampleTool));
-    caption.textContent = tab === 'Working' ? 'Working preview' : 'Start preview · ' + theme.name;
+    const palette = THEMES.find((t) => t.a === draft.windowColor) || theme;
+    const total = samplePins.childElementCount;
+    const windowName = draft.window === 'solid' ? 'Solid window' + (draft.singleColor ? ' · ' + palette.name + ' icons' : '') :
+      palette.name + (draft.singleColor ? ' window and icons' : ' window');
+    caption.textContent = tab === 'Start' ? 'Start preview · ' + total + (total === 1 ? ' shortcut' : ' shortcuts') :
+      document.documentElement.dataset.contrast === 'high' ? 'High contrast' : theme.name + ' Bob · ' + windowName;
     drawPointer(pointer, draft);
     scene.dataset.work = draft.work;
-    scene.dataset.frame = draft.frame;
     scene.dataset.marker = draft.marker;
-    scene.classList.toggle('show-activity', draft.activity && draft.edges);
-    scene.classList.toggle('show-edges', draft.edges);
     scene.classList.toggle('show-ring', draft.rings);
+    if (tab === 'Working') showStep();
+    else frame.clear();
     changes.forEach((fn) => fn());
   };
   const set = (patch) => {
@@ -86,8 +120,8 @@ export async function personalize({ ui, api, pages, tab }) {
   };
   function look() {
     const presetsRow = Object.entries(presets).map(([name, patch]) => {
-      const b = btn(name, () => set(patch));
-      changes.push(() => b.setAttribute('aria-pressed', String(Object.entries(patch).every(([k, v]) => v === draft[k]))));
+      const b = btn(name, () => set({ ...patch, windowColor: 'match' }));
+      changes.push(() => b.setAttribute('aria-pressed', String(draft.windowColor === 'match' && Object.entries(patch).every(([k, v]) => v === draft[k]))));
       return b;
     });
     const colors = THEMES.map(({ name, a, b, c }) => {
@@ -95,14 +129,18 @@ export async function personalize({ ui, api, pages, tab }) {
       el.prepend(h('i', { style: 'background: linear-gradient(125deg,' + [a, b, c].join(',') + ')' }));
       return el;
     });
+    const palette = h('select', { onchange: () => set({ windowColor: palette.value }) },
+      new Option('Match Bob', 'match'), ...THEMES.map((t) => new Option(t.name, t.a)));
+    changes.push(() => { palette.value = draft.windowColor; });
     return [
       box('Quick styles', group('Quick styles', presetsRow), h('p', {}, 'Change the window, layout and working style. Your pinned tools stay in place.')),
       picker('look', 'Appearance', ['Use Windows', 'Light', 'Dark'], ['auto', 'light', 'dark']),
       box('Color', group('Color', colors, 'custom-colors')),
-      box('Window style', group('Window style', choices.window.map((value, i) => option('window', value, ['Glow', 'Solid', 'Tinted'][i]))),
+      box('Window style', group('Window style', choices.window.map((value, i) => option('window', value, ['Glow', 'Solid', 'Tinted', 'Split'][i]))),
         h('p', {}, document.documentElement.dataset.contrast === 'high'
           ? 'High contrast keeps the window solid. Your choice takes effect when high contrast is off.'
-          : 'Choose a soft glow, a neutral background or a wash of your color across the sidebar and title bar.'),
+          : 'Split colors the sidebar and keeps the page neutral. Solid turns off the window tint.'),
+        h('label', { class: 'style-switch window-palette' }, 'Window color', h('i'), palette),
         toggle('singleColor', 'Use one color for sidebar and shortcut icons')),
       picker('scene', 'Start backdrop', ['Horizon', 'Orbit', 'Minimal']),
     ];
@@ -158,24 +196,49 @@ export async function personalize({ ui, api, pages, tab }) {
         toggle('ideas', 'Suggestions and setup tips'), toggle('week', 'Weekly summary'))];
   }
   function working() {
+    const help = h('p');
+    changes.push(() => {
+      help.textContent = !draft.edges ? 'Turn on the screen edges to see this style.' : {
+        aurora: 'A light follows the edge when Bob changes steps or moves his pointer.',
+        progress: 'The bottom edge lights up one step at a time, even with the action label off.',
+        quiet: 'A thin, steady line changes color with the activity.',
+        classic: 'Bob’s colors glow along the top and fade down the sides.',
+      }[draft.frame];
+    });
+    const pointers = choices.pointer.map((value, i) => {
+      const b = option('pointer', value, ['Prism', 'Target', 'Arrow', 'Pen'][i]);
+      const tip = h('i', { id: 'tip-' + value });
+      drawPointer(tip, { pointer: value, scale: 'normal', halo: false });
+      b.prepend(h('span', {}, tip));
+      return b;
+    });
+    const inks = choices.marker.map((value, i) => {
+      const b = option('marker', value, ['Gold', 'Sky', 'Mint', 'Rose'][i]);
+      b.prepend(h('i', { 'data-marker': value }));
+      return b;
+    });
     return [
+      box('Screen frame', group('Screen frame', choices.frame.map((value, i) => option('frame', value, ['Aurora', 'Progress', 'Quiet', 'Classic'][i]))),
+        help, toggle('edges', 'Light the screen edges while working'), toggle('activity', 'Show the current action and step at the edge')),
+      box('Reading light', group('Reading light', inks, 'custom-inks'),
+        h('p', {}, 'Try “Highlight the word gravity on this page”, then “Help more” or “Next match”.')),
+      box('Bob’s pointer', group('Bob’s pointer', pointers, 'custom-pointers')),
+      picker('scale', 'Pointer size', ['Regular', 'Small', 'Large']),
+      box('On the desktop', toggle('halo', 'Glow around the pointer'), toggle('rings', 'Mark each click')),
       picker('work', 'Activity on the toolbar', ['Pulse', 'Steady', 'Classic']),
       toggle('follow', 'Keep the plan open while Bob works'),
-      picker('frame', 'Screen frame', ['Aurora', 'Quiet', 'Classic']),
-      toggle('activity', 'Show the current action and step at the edge'),
-      picker('marker', 'Reading light', ['Gold', 'Sky', 'Mint', 'Rose']),
-      h('p', {}, 'Try “Highlight the word gravity on this page”, then “Help more” or “Next match”.'),
-      picker('pointer', 'Bob’s pointer', ['Prism', 'Target', 'Arrow']),
-      picker('scale', 'Pointer size', ['Regular', 'Small', 'Large']),
-      box('On the desktop', toggle('halo', 'Glow around the pointer'), toggle('rings', 'Mark each click'), toggle('edges', 'Light the screen edges while working')),
       h('p', {}, 'These settings only affect Bob. Reduced motion in Windows or Accessibility takes priority.'),
     ];
   }
-  const nav = group('Personalize', tabs.map((name) => btn(name, () => show(name))), 'style-nav');
+  const nav = group('Personalize', tabs.map((name) => btn(name, (event) => {
+    show(name);
+    event.currentTarget.focus({ preventScroll: true });
+  })), 'style-nav');
   const show = (name) => {
     tab = tabs.includes(name) ? name : 'Look';
     sampleHome.hidden = tab === 'Working';
-    scene.hidden = !sampleHome.hidden;
+    demo.hidden = scene.hidden = !sampleHome.hidden;
+    caption.hidden = sampleHome.hidden;
     if (sampleHome.hidden) mini.prepend(canvas);
     else sampleHero.append(canvas);
     changes.length = 0;
@@ -200,10 +263,10 @@ export async function personalize({ ui, api, pages, tab }) {
     if (JSON.stringify(style) !== JSON.stringify(styleOf(saved))) patch.styleKit = style;
     if (!Object.keys(patch).length) return dialog.close();
     saving = true;
-    save.disabled = fields.inert = nav.inert = reset.disabled = true;
+    next.disabled = save.disabled = fields.inert = nav.inert = reset.disabled = true;
     const r = await api.invoke('settings:set', patch).catch(() => null);
     saving = false;
-    save.disabled = fields.inert = nav.inert = reset.disabled = false;
+    next.disabled = save.disabled = fields.inert = nav.inert = reset.disabled = false;
     if (!r?.ok) {
       status.textContent = 'Couldn’t save. Try again.';
       return;
@@ -212,19 +275,21 @@ export async function personalize({ ui, api, pages, tab }) {
     dialog.close();
     ui.toast('Personalization applied.');
   }, 'btn flow');
-  dialog.append(h('header', {}, sign('brush'), h('h2', { id: 'custom-title' }, 'Personalize Bob')), preview, nav, fields,
+  dialog.append(h('header', {}, sign('brush'), h('h2', { id: 'custom-title' }, 'Personalize Bob')), nav, preview, fields,
     h('footer', {}, reset, status, btn('Cancel', cancel, 'btn quiet'), save));
   dialog.addEventListener('cancel', (e) => { if (saving) e.preventDefault(); });
   dialog.addEventListener('close', () => {
     // Leave the window exactly as it was on Escape or Cancel.
     applyTheme(saved.accent, saved.look);
     dressHome(saved);
+    document.removeEventListener('settings', updateVisibility);
+    frame.dispose();
     bob.stop();
     dialog.remove();
     opened = false;
   }, { once: true });
   document.body.append(dialog);
-  show(tab);
   dialog.showModal();
+  show(tab);
   nav.querySelector('[aria-pressed=true]').focus();
 }

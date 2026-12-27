@@ -61,6 +61,9 @@ for (const [width, height, look] of [[368, 560, 'dark'], [720, 760, 'light']]) {
     await p.evaluate(() => document.getElementById('approvalText').focus());
     await p.keyboard.press('ArrowDown');
     await p.waitFor(() => document.getElementById('approvalText').scrollTop > 0);
+    await p.keyboard.press('ArrowUp');
+    await p.waitFor(() => document.getElementById('approvalText').scrollTop === 0);
+    assert.equal(await p.evaluate(() => document.activeElement.id), 'approvalText');
     await p.keyboard.press('Tab');
     assert.equal(await p.evaluate(() => document.activeElement.id), 'no');
     await p.evaluate(() => { tell('approval', null); tell('state', { state: 'ready' }); });

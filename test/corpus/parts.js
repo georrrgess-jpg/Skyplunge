@@ -72,13 +72,16 @@ exports.SAID = {
     'so what does my day look like', 'do I have time for lunch at 1', '[busy] what\'s on today', '[quiz] any new mail', '[selected] what\'s on today', 'show me my unread emails',
     'what did Dana want', 'how many meetings do I have today', 'is there anything on my calendar tonight',
     'am I free tomorrow at 3', 'do I have time for a walk',
-    'show me my calendar for tomorrow', 'show me my calendar', '[after: what\'s on my calendar today] and tomorrow',
+    'show me my calendar for tomorrow', '[after: what\'s on my calendar today] and tomorrow',
     'find the email from Dana about the budget',
     'okay so what\'s on my calendar tomorrow',
   ],
+  calendar: [
+    'put lunch with Dana on my calendar for Friday at 12', 'add a dentist appointment on Tuesday at 10', 'schedule a call with Sam on Monday at 3',
+  ],
   'connections|agent': [
-    'move the dentist to Friday', 'put lunch with Dana on my calendar for Friday at 12', 'cancel my standup', 'add a dentist appointment on Tuesday at 10',
-    'email Dana that I\'m running late', 'reply to Dana that it looks good', 'schedule a call with Sam on Monday at 3', 'push my standup back half an hour',
+    'move the dentist to Friday', 'cancel my standup',
+    'email Dana that I\'m running late', 'reply to Dana that it looks good', 'push my standup back half an hour',
   ],
   music: [
     'this is my gym playlist', 'shuffle my gym playlist', 'Stop the music in half an hour', 'play my chill playlist on Spotify', 'what song is this', 'um who sings this',
@@ -198,7 +201,7 @@ exports.SAID = {
     'find me a pdf of the great Gatsby',
   ],
   review: ['Rename these 20 files', 'show me first, open Paint', 'show me first', 'close 15 tabs'],
-  'desktop tools': ['open evidence tables', 'pull up the newspaper', 'show my dinner plan', 'show my grocery list', 'open the camera page', 'open scam guard', 'guide me through finish it'],
+  'desktop tools': ['show me my calendar', 'open evidence tables', 'pull up the newspaper', 'show my dinner plan', 'show my grocery list', 'open the camera page', 'open scam guard', 'guide me through finish it'],
   evidence: ['make an evidence table', 'compare my invoices', 'compare these documents side by side', 'compare my contracts in a table', 'how far along is my evidence table', 'resume my evidence table'],
   agent: [
     // More of an explanation, or of what he has only said: with a plan, which deeper.test.js looks at.

@@ -77,7 +77,7 @@ async function check(mode) {
   const area = {x:0,y:0,width:1200,height:880};
   const screen = { getPrimaryDisplay: () => ({workAreaSize:area, workArea:area}),getAllDisplays:() => [{workArea:area}] };
   function makeWindow(name, options) {
-    assert.ok(['home', 'darkroom', 'translation', 'translation-bar'].includes(name));
+    assert.ok(['home', 'darkroom', 'translation', 'translation-bar', 'completion'].includes(name));
     const win = new BrowserWindow({ ...options, show: false, webPreferences: {
       preload: path.join(ROOT, 'src/preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false,
       additionalArguments: ['--bob-ease=' + JSON.stringify(load('ease').easeOf(prefs, {}, { zoomed: true }))],
@@ -99,7 +99,9 @@ async function check(mode) {
     return win;
   }
   function listen(get, channel, fn) {
-    ipcMain.on(channel, (event, value) => { if (get()?.webContents === event.sender) fn(value); });
+    const handler = (event, value) => { if (get()?.webContents === event.sender) fn(value); };
+    ipcMain.on(channel, handler);
+    return () => ipcMain.removeListener(channel, handler);
   }
   const home = load('home').makeHome({ ipcMain, makeWindow, send, screen, ROOT, isWin });
   const spoken = [];
@@ -119,6 +121,7 @@ async function check(mode) {
   const changes = [];
   ctx.onSettings = (f) => changes.push(f);
   ctx.broadcast = () => changes.forEach((f) => f());
+  for (const name of ['calendar', 'writing', 'movies']) ctx.parts[name] = load('parts/' + name)(ctx);
   Object.assign(prefs, { pace: 'smart', budget: 3, voice: 'windows', listening: 'thrifty', conversation: 'quick' });
   const { Purse } = load('parts/start');
   const purse = new Purse(path.join(profile, 'spent.json'));
@@ -344,6 +347,47 @@ async function check(mode) {
       console.log('Verified PDF preview and reviewed copy. Signature blank and original unchanged.');
     } finally { darkroom.end(); }
   }
+  // Open each new private tool from spoken text in the sandboxed Home.
+  const request = (text) => load('daily/common').direct(ctx.talk,text,'spoken').run();
+  await request('Bob, pick a movie.');
+  await wait('!!document.querySelector(".mn-opening .mn-west") && !!document.querySelector(".mn-group")');
+  assert.ok(privacy.active());
+  await request('Bring up the calendar.');
+  await wait('!!document.querySelector(".cal-grid")');
+  if (encrypted) {
+    await request("Add my doctor's appointment for Tuesday at 3 p.m.");
+    await wait('document.querySelector(".calendar-page")?.innerText.toLowerCase().includes("doctor")');
+    assert.equal(ctx.parts.calendar.list().length,1);
+    assert.doesNotMatch(fs.readFileSync(path.join(profile,'calendar-private.json'),'utf8'),/doctor/i);
+  }
+  await request('Open writing settings.');
+  await wait('!!document.querySelector(".wr-hero")');
+  assert.equal(BrowserWindow.getAllWindows().length,1);
+  // Real completion surface with synthetic coordinates, no OS shortcut
+  // registrations, no focus changes, and no access to a user's editor.
+  const keys = new Set();
+  const shortcut = { register(key) { keys.add(key); return true; }, unregister(key) { keys.delete(key); } };
+  let strip, drawn = 0;
+  const preview = load('writing/overlay').overlay({
+    ...ctx, listen, makeWindow:(...args) => strip = makeWindow(...args), FLOATING:{focusable:false,skipTaskbar:true,frame:false},
+    electron:{globalShortcut:shortcut}, toDip:(p) => p, screen:{getDisplayNearestPoint:() => ({workArea:area})},
+  }, { painted:() => drawn++, refused:() => errors.push('unexpected refusal') });
+  try {
+    preview.show({caret:{x:300,y:200,h:19}},' a bright afternoon',() => true);
+    await waitForStrip();
+    assert.equal(await strip.webContents.executeJavaScript('document.querySelector("#words").textContent'),' a bright afternoon');
+    assert.equal(strip.isFocusable(),false);
+    assert.deepEqual([...keys],['Tab','Control+Right','Escape']);
+  } finally { preview.close(); }
+  assert.equal(keys.size,0);
+  assert.equal(ipcMain.listenerCount('signs:painted'),0);
+  assert.equal(ipcMain.listenerCount('signs:prepared'),0);
+  async function waitForStrip() {
+    for (let i=0; i<160 && !drawn && !errors.length; i++) await delay(25);
+    assert.deepEqual(errors,[]);
+    assert.equal(drawn,1,'The sandbox must acknowledge the offer through the preload.');
+  }
+  console.log('Verified Movie Night, Calendar, Writing and a completion through the real preload with synthetic input.');
   // Use real main handlers and the isolated renderer. Only speech I/O is stubbed.
   const lesson = (text) => ctx.parts.lessons.skill.match(text, { direct:'spoken' }).run();
   lesson('Teach me photosynthesis visually');

@@ -2,6 +2,15 @@
 //   { icon: from icons.js, title, text: a sentence or two, page: the page it lives on | say: what he does when it is tried, does: the word on the button }
 // `small` ones stand below them, to be read only. What needs a page that is not there is left out.
 export const NEWS = [
+  { icon: 'calendar', page: 'calendar', title: 'A calendar you can talk to', text: 'Say “Bring up the calendar” or “Add my doctor’s appointment for Tuesday at 3 p.m.”. Drag events to move them and color your week.', does: 'See calendar' },
+  { icon: 'writing', page: 'writing', title: 'Write it once', text: 'Hold Ctrl + Shift + F8 or say “Write this”. Follow with “Make that a list”, “More friendly” or “No, word for word”.', does: 'Set your style' },
+  { icon: 'movies', page: 'movies', title: 'Make it a movie night', text: 'Say “Bob, pick a movie” to open Movie Night on your desktop. Flip three cards, see who each one suits and open a confirmed match on your service.', does: 'Meet the group' },
+  { icon: 'text', page: 'writing', title: 'A few words ahead', text: 'Allow Word, Gmail or Notepad, then say “Help me while I write”. Local phrases come first. OpenAI suggestions are optional.', does: 'Choose apps' },
+  { icon: 'flow', small: true, title: 'Follow the work', text: 'Watch completed steps settle along the edge of your screen. Try Progress or Aurora in Personalize.' },
+  { icon: 'brush', small: true, title: 'Try a different look', text: 'Preview the Split window, independent window colors, a Pen pointer and a highlighted word before choosing.' },
+];
+
+export const SIX_ONE = [
   { icon: 'eye', title: 'Find words on the screen', text: 'On a Windows page, say “Highlight the word orbit”. Follow with “Help more”, “Next match” or “Highlight the whole line”. Say “Clear spotlight” to finish.' },
   { icon: 'bulb', page: 'lessons', title: 'Learn with a picture', text: 'Try “Teach me photosynthesis visually”. Follow the diagram one step at a time, ask for an example, then say “Quiz me”. You can also practice your own study cards.', does: 'Choose a lesson' },
   { icon: 'desktopPlay', page: 'play', title: 'Bring Bob onto your desktop', text: 'Say “Jump out of your bar”, “Do a backflip” or “Sit on the taskbar”. Say “Go home” to finish the visit.', does: 'See the moves' },

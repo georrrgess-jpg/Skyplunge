@@ -18,7 +18,7 @@ function isProtected(hwnd, since = change) {
 
 // These requests follow the keyboard or pointer, even when a caller supplies
 // a window for its title. Check again inside the worker after any queueing.
-const focus = new Set(['focus', 'selection', 'before', 'again', 'behind']);
+const focus = new Set(['focus', 'selection', 'before', 'again', 'behind', 'writing']);
 function follows(kind) {
   return focus.has(kind) || kind === 'point' || kind === 'around' || kind === 'bare';
 }

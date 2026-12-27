@@ -87,6 +87,7 @@ class Settings {
     this.file = path.join(app.getPath('userData'), 'settings.json');
     // A disk that fails must not cost them their key. The copy is from the last start that went well.
     const plain = (v) => !!v && typeof v === 'object' && !Array.isArray(v), saved = read(this.file, { copy: (v) => v.onboarded, fits: plain }) || {};
+    this.keyGeneration = 0;
     this.secret = typeof saved.secret === 'string' ? saved.secret : '';
     for (const k of Object.keys(saved)) if (!fits(k, saved[k])) delete saved[k];
     if (saved.pace === 'fast' && !(saved.format >= 2)) saved.pace = 'smart'; // just once: whoever picks "fast" from now on keeps it
@@ -132,6 +133,7 @@ class Settings {
     const secret = safeStorage.encryptString(key.trim()).toString('base64');
     this.save(this.values, secret);
     this.secret = secret;
+    this.keyGeneration++;
   }
 
   key() {
@@ -149,6 +151,7 @@ class Settings {
   clearKey() {
     this.save(this.values, '');
     this.secret = '';
+    this.keyGeneration++;
     forget(this.file); // the key is in there as well
   }
 

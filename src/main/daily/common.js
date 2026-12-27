@@ -82,7 +82,7 @@ function direct(talk,text,source=null) {
   const quick = talk.desktopCommand?.(text,source);
   if (quick) return quick;
   for (const skill of Object.values(talk.daily || {})) {
-    const match = skill.match(text,{wasAsked:talk.asked});
+    const match = skill.match(text,{wasAsked:talk.asked,direct:source});
     if (match) return match;
   }
 }

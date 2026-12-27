@@ -616,7 +616,10 @@ class Runner extends EventEmitter {
     this.list.mark(job.id, patch);
     const seen = how === 'done' && this.news?.keep(t, { text, pages: job.pages, found: job.found });
     if (seen) this.list.mark(job.id, { seen });
-    if (this.presence() !== 'here' && ['done', 'failed', 'asked', 'unanswered'].includes(how)) this.notify(how === 'done' ? t.title : `${t.title}: ${how === 'asked' ? 'Bob has a question' : 'not finished'}`, text || 'Done.', job.id);
+    if (this.presence() !== 'here' && ['done', 'failed', 'asked', 'unanswered'].includes(how)) {
+      const show = () => this.notify(how === 'done' ? t.title : `${t.title}: ${how === 'asked' ? 'Bob has a question' : 'not finished'}`, text || 'Done.', job.id);
+      if (how !== 'done' || !this.holdNotice?.(show)) show();
+    }
   }
 
   /** Back to sleep, if Bob only got up for this and nobody has started talking to him. */

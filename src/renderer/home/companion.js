@@ -3,6 +3,9 @@
 import { ICONS } from '../icons.js';
 
 const targets = {
+  calendar:['.cal-head','.cal-toolbar, .cal-tools'],
+  writing:['.wr-hero','.wr-keys'],
+  movies:['.mn-screen','.mn-group, .mn-bottom, .mn-seats'],
   camera:['.camera-source','.camera-picture, .camera-start'],
   guard:['.sg-state, .sg-line','.sg-model, .sg-packet, .sg-line input'],
   paperwork:['.pw-options, .pw-line','.pw-pair, .pw-sheet, .pw-foot, .pw-stack'],

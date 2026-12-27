@@ -20,7 +20,10 @@ test.before(async () => {
   pages = new Map();
   const { everyone } = require('./all-parts');
   const ends = [];
-  bench = { ends, all: await everyone({ after: (fn) => ends.push(fn) }, { pages, moved: true }) };
+  // Private visits need a stable, synthetic Home window with focus. Keep the
+  // same IPC and visit checks the native Home window goes through.
+  const mock = Object.assign(new (require('node:events').EventEmitter)(), { isVisible: () => true, isFocused: () => true, isDestroyed: () => false });
+  bench = { ends, all: await everyone({ after: (fn) => ends.push(fn) }, { pages, moved: true, homeWindow: () => mock }) };
   Object.assign(DEFAULTS, require('../src/main/settings').DEFAULTS);
 });
 test.after(async () => {
@@ -59,7 +62,7 @@ async function open({ page = '', file = 'home', tells = [], look: how = 'dark', 
   await p.waitForTimeout(file === 'home' ? 700 : 500);
   await settle(p);
   // A page that failed to mount can still have named, reachable navigation and a retry button.
-  const content = { start: '.capabilities', coach: '.coach-amount', camera: '.camera-stage', review: '.review-panel', evidence: '.evidence-home' }[page];
+  const content = { calendar: '.cal-head', writing: '.wr-hero', movies: '.mn-screen', start: '.capabilities', coach: '.coach-amount', camera: '.camera-stage', review: '.review-panel', evidence: '.evidence-home' }[page];
   if (content) {
     await p.locator(content).waitFor({ state: 'attached', timeout: 4000 });
   }
@@ -67,7 +70,7 @@ async function open({ page = '', file = 'home', tells = [], look: how = 'dark', 
 }
 const none = (list, what) => assert.deepStrictEqual([...new Set(list)], [], what);
 
-const HOME = ['start', 'coach', 'camera', 'review', 'evidence', 'crew', 'widgets', 'rules', 'study', 'sheets', 'guides', 'tutorials', 'spaces', 'web', 'history', 'rewind', 'memory', 'learned', 'files', 'connections', 'skills', 'news', 'privacy', 'settings', 'welcome'];
+const HOME = ['start', 'calendar', 'movies', 'writing', 'coach', 'camera', 'review', 'evidence', 'crew', 'widgets', 'rules', 'study', 'sheets', 'guides', 'tutorials', 'spaces', 'web', 'history', 'rewind', 'memory', 'learned', 'files', 'connections', 'skills', 'news', 'privacy', 'settings', 'welcome'];
 for (const page of HOME) {
   test(`the window, ${page}: names, reach, focus, size and contrast`, { skip: WITHOUT }, async () => {
     const p = await open({ page, h: page === 'settings' ? 1600 : 820 });
@@ -77,9 +80,23 @@ for (const page of HOME) {
     const seen = await p.evaluate(look);
     none(seen.small, 'smaller than 24 by 24');
     none(await faint(p, reader, seen.words), 'too faint in dark');
-    const { lost, blind } = await walk(p);
+    // Calendar navigation replaces the grid, so exercise its real roving focus separately.
+    const { lost, blind } = await walk(p, 260, { separate: page === 'calendar' ? '.cal-grid' : '' });
     none(lost, 'not to be reached with Tab');
     none(blind, 'the focus is not to be seen');
+    if (page === 'calendar') {
+      const date = p.locator('.cal-number[tabindex="0"]');
+      const start = await date.getAttribute('data-date');
+      await date.focus();
+      for (const [key, delta] of [['ArrowRight', 1], ['ArrowDown', 8], ['ArrowLeft', 7], ['ArrowUp', 0]]) {
+        const day = new Date(start + 'T00:00:00Z');
+        day.setUTCDate(day.getUTCDate() + delta);
+        await p.keyboard.press(key);
+        const next = p.locator('.cal-number[data-date="' + day.toISOString().slice(0, 10) + '"]:focus');
+        await next.waitFor({ state: 'attached', timeout: 3000 });
+        assert.equal(await next.getAttribute('tabindex'), '0');
+      }
+    }
     assert.deepStrictEqual(p.errors, []);
     await p.close();
     for (const [how, least] of [['light', 4.5], ['high', 7]]) {

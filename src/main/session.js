@@ -114,6 +114,9 @@ class Session extends EventEmitter {
     });
     this.stt.on('revised', (t, turn) => this.onRevised(t, turn));
     this.stt.on('lost', () => {
+      // Losing the queue also loses the label that made its words private.
+      // Retire that capture before any late transcript can become a command.
+      if (this.compose?.on || this.spoken.some((u) => u.compose)) return this.discardTurn();
       if (this.signed) this.setState('ready');
       this.resetSpeech();
       this.emit('transcript', { text: '', final: true });
@@ -128,7 +131,7 @@ class Session extends EventEmitter {
 
     this.ahead = new Ahead(this);
     this.stt.patience = (t) => {
-      if (this.agent.approval) return null; // a yes must be the whole answer
+      if (this.compose?.on || this.agent.approval) return null; // a yes must be the whole answer
       if (this.gate) t = directAfterName(t) || t;
       if (!this.scribe?.on && (this.otherVoice(t) || this.personal(t))) return null;
       if (this.held) return this.patienceFor(t);
@@ -215,6 +218,12 @@ class Session extends EventEmitter {
   }
 
   discardTurn({ notifyMic = true } = {}) {
+    if (this.compose?.on) {
+      const before = this.micGeneration;
+      this.compose.cancel();
+      // Restoring a temporary microphone can synchronously mute it again.
+      if (this.micGeneration !== before) return;
+    }
     const hearing = this.speaking || this.listening || this.spoken.length || this.held;
     // The recognizer may have already posted a result. Clearing spoken
     // must not make that result look like a new, unrelated request.
@@ -778,7 +787,7 @@ class Session extends EventEmitter {
     // that turn (including the tail after Stop) must not open a new recording.
     if (!this.active || !this.speaking || this.muted || this.dozing) return;
     this.stt.audio(pcm, this.hearsVoice);
-    this.live?.hears(pcm);
+    if (!this.heard?.compose) this.live?.hears(pcm);
     this.ahead.sound(pcm);
   }
 
@@ -807,13 +816,13 @@ class Session extends EventEmitter {
     this.hearsVoice = undefined;
     this.how = null;
     this.ahead.start();
-    this.heard = { approval: this.agent.approval, overBob: !!this.voice?.talking(), began: Date.now() - LAG_MS, epoch: this.epoch };
+    this.heard = { compose: !!this.compose?.on, approval: this.agent.approval, overBob: !!this.voice?.talking(), began: Date.now() - LAG_MS, epoch: this.epoch };
     // "Open the…" and a stop says nothing: he waits for the rest of that anyway. What sounded whole does.
     if (this.held?.ended && !this.held.must) this.stops.stopped(this.heard.began - this.held.ended);
     this.halfStopped = false;
     clearTimeout(this.holdTimer);
     // Never talk over the user. In a live conversation it takes more than a cough, see talk/call.js.
-    if (!this.live?.begins()) {
+    if (this.heard.compose || !this.live?.begins()) {
       this.voice?.stop();
       if (this.answering) this.answering.hushed = true;
     }
@@ -839,7 +848,7 @@ class Session extends EventEmitter {
   }
 
   speculative() {
-    return !this.settings.sessionSaver && !this.settings.sparing && !this.scribe?.on && !this.agent.approval && !this.live?.line;
+    return !this.settings.sessionSaver && !this.settings.sparing && !this.scribe?.on && !this.compose?.on && !this.agent.approval && !this.live?.line;
   }
 
   /** They have begun to speak or to type, so a request comes in a moment: what it needs is got ready meanwhile. */
@@ -880,7 +889,7 @@ class Session extends EventEmitter {
       if (this.answering) this.answering.hushed = false; // only a cough
       if (this.held) this.waitForMore(this.held);
     }
-    this.live?.ends();
+    if (!this.heard?.compose) this.live?.ends();
   }
 
   /** A firm address to another program takes priority even in the middle of a conversation.
@@ -894,12 +903,13 @@ class Session extends EventEmitter {
 
   /** These requests have their own handlers. Neither a guess nor a live voice may act on them. */
   personal(text) {
-    return this.paperwork?.match(text) || (this.daily && require('./daily/common').direct(this,text)) || this.lens?.match(text) || this.play?.match(text) || this.sidekick?.match(text, { direct: null }) ||
+    return this.compose?.match(text, { direct: null }) || this.paperwork?.match(text) || (this.daily && require('./daily/common').direct(this,text)) || this.lens?.match(text) || this.play?.match(text) || this.sidekick?.match(text, { direct: null }) ||
       this.translation?.match(text, { running: this.agent.running, wasAsked: this.asked, direct: null });
   }
 
   /** @param all whether that is everything they have said so far, for certain */
   onPartial(text, all = false) {
+    if (this.compose?.on || (this.spoken[0] || this.heard)?.compose) return this.ahead.over();
     if (!this.active || this.muted || this.waitForSpeech) return;
     if (text && !this.scribe?.on && madeUp(text, { languages: this.languages?.() || [], hint: this.hint, known: () => true }) && !this.tongues.has(script(text))) return;
     if (this.gate && !(text = this.gate(text, false))) return; // called by his name: is it really there? See wake.js
@@ -957,6 +967,24 @@ class Session extends EventEmitter {
       this.emit('transcript', { text: '', final: true });
       return;
     }
+    // A final can arrive after the key was released or capture cancelled.
+    // Never let it become an instruction, a live-chat message or a correction.
+    if (heard.compose || this.compose?.on) {
+      turn.compose = true;
+      turn.outcome = 'dropped';
+      this.early = [];
+      this.live?.passOver?.();
+      this.emit('transcript', { text: '', final: true });
+      if (this.compose?.on) {
+        // A valid utterance can finish with no words on either STT path.
+        // An earlier fragment might mean the opposite without that ending.
+        if (!raw?.trim()) {
+          this.discardTurn();
+          this.emit('local-caption', { kind: 'error', text: 'I missed part of that dictation. Please say it again.' });
+        } else this.compose.takes(raw);
+      }
+      return;
+    }
     const nobody = text && !this.scribe?.on && this.madeUp(text, turn.voiced); // before his name is looked for: what is made up is no call either
     if (nobody) {
       console.error('Nobody said that:', nobody);
@@ -1001,14 +1029,16 @@ class Session extends EventEmitter {
     }
     // An answer dictated along with a request for a form must never become
     // a transcript, part of a held sentence, or the next conversation topic.
-    const form = text && (this.paperwork?.match(text) || (raw !== text && this.paperwork?.match(raw)));
-    const daily = text && this.daily && (require('./daily/common').direct(this,text,direct ? 'spoken' : null) || (raw !== text && require('./daily/common').direct(this,raw)));
-    if (form || daily) {
+    const compose = text && (this.compose?.match(text, { direct: direct ? 'spoken' : null }) ||
+      (raw !== text && this.compose?.match(raw, { direct: null })));
+    const form = text && !compose && (this.paperwork?.match(text) || (raw !== text && this.paperwork?.match(raw)));
+    const daily = text && !compose && this.daily && (require('./daily/common').direct(this,text,direct ? 'spoken' : null) || (raw !== text && require('./daily/common').direct(this,raw)));
+    if (compose || form || daily) {
       this.held = this.sent = null;
       this.live?.passOver?.();
       this.listens(false);
       this.emit('transcript', { text: '', final: true });
-      return this.privateRequest(form || daily, form ? 'paperwork' : 'daily', turn);
+      return this.privateRequest(compose || form || daily, compose ? 'compose' : form ? 'paperwork' : 'daily', turn);
     }
     // "Um, let me think" is for nobody. What they had begun waits, and he says nothing.
     if (text && !this.agent.approval && !this.live?.line && hums(text, this.agent.running)) {
@@ -1254,6 +1284,7 @@ class Session extends EventEmitter {
 
   /** The sentence is over, and nothing is done about it yet: they see that he has heard it. It decides nothing. */
   onCaught(text) {
+    if (this.compose?.on || (this.spoken[0] || this.heard)?.compose) return;
     if (this.muted || this.waitForSpeech) return;
     if (!this.active || this.state !== 'ready' || this.agent.running || this.agent.approval || this.held || this.spoken[0]?.overBob || this.live?.line) return;
     if ((this.gate && !(text = this.gate(text, false))) || isStop(text) || isUnfinished(text) || !clean(text)) return;
@@ -1264,6 +1295,7 @@ class Session extends EventEmitter {
 
   /** The finished transcript differs from what Bob already acted on. Rare. */
   onRevised(text, turn = {}) {
+    if (turn.compose || this.compose?.on) return;
     if (!this.active || this.muted || this.waitForSpeech || !text || this.madeUp(text, turn.voiced)) return;
     if (turn.overheard || turn.sidekick || turn.play || turn.translation || turn.paperwork || turn.daily || turn.lens || this.otherVoice(text) || this.personal(text)) return;
     const said = text, read = this.heardAs(text);
@@ -1371,6 +1403,8 @@ class Session extends EventEmitter {
     if (guarded && this.agent.approval) return interrupted('Answer the open question before continuing.');
     if (spoken && !turn && !by && !whole && this.otherVoice(text, null)) return this.passOver();
     const original = text, source = !by && !guarded && !reviewed ? direct : null;
+    const compose = this.compose?.match(text, { direct: source });
+    if (compose) return this.privateRequest(compose, 'compose', turn);
     const form = this.paperwork?.match(text);
     if (form) return this.privateRequest(form, 'paperwork', turn);
     const daily = this.daily && require('./daily/common').direct(this,text,source);

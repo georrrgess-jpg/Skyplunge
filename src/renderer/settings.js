@@ -339,6 +339,7 @@ function versions(v) {
 }
 $('versionAct').onclick = () => page(newest?.newer ? 'install' : 'check').then(versions).catch((e) => toast(e.message));
 $('whatsNew').onclick = () => visit('news');
+$('openWriting').onclick = () => visit('writing');
 $('whatGoes').onclick = () => visit('privacy');
 document.addEventListener('versions', (e) => versions(e.detail));
 page('view').then(versions, () => {});

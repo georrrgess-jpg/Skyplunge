@@ -1454,7 +1454,16 @@ addEventListener('keydown', (e) => {
   // Words always go into the box: Enter after a typed yes must not press “Don’t”.
   if (approval && typing && e.key.length === 1 && e.key !== ' ' && !e.ctrlKey && !e.altKey && !e.metaKey) text.focus();
   const inBox = document.activeElement === text, down = e.key === 'ArrowDown';
-  const arrow = inBox && (down || e.key === 'ArrowUp') && !e.isComposing && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey;
+  const vertical = (down || e.key === 'ArrowUp') && !e.isComposing && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey;
+  // The drawer and the long approval both scroll at high magnification.
+  // Keep the arrow with the focused question, including while the drawer resizes.
+  if (vertical && approval && e.target === $('approvalText') && e.target.scrollHeight > e.target.clientHeight) {
+    e.preventDefault();
+    const step = parseFloat(getComputedStyle(e.target).lineHeight) || 32;
+    e.target.scrollTop += down ? step : -step;
+    return;
+  }
+  const arrow = inBox && vertical;
   if (inBox && e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
     e.preventDefault(); // Shift+Enter begins a new line
     $('composer').onsubmit(e);

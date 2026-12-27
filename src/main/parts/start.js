@@ -376,7 +376,7 @@ module.exports = (ctx, { check = checkKey } = {}) => {
     const cancelled = { taken: false };
     pending = null;
     clearDraft();
-    const paper = talk.paperwork?.match(words) || (talk.daily && require('../daily/common').direct(talk,words,direct ? 'typed' : null))
+    const paper = talk.compose?.match(words, { direct: direct ? 'typed' : null }) || talk.paperwork?.match(words) || (talk.daily && require('../daily/common').direct(talk,words,direct ? 'typed' : null))
       || ctx.parts.coach?.command?.(words, { wasAsked: talk.asked });
     if (paper) {
       // A detail entered here must not become a draft, the last question

@@ -431,6 +431,17 @@ class Input extends EventEmitter {
     return true;
   }
 
+  // A completion uses one contiguous Unicode SendInput batch. No clipboard,
+  // Enter, Tab, or asynchronous gap after the writer's last field check.
+  complete(hwnd, words) {
+    if (!words || words.length > 600 || /[\p{Cc}\p{Cf}\p{Cs}\u2028\u2029]/u.test(words) ||
+        this.share?.work?.() || this.raw.anyKeyDown() || String(this.raw.foreground()) !== String(hwnd)) return false;
+    this.reach(hwnd);
+    this.raw.typeChunk(words);
+    this.mark();
+    return true;
+  }
+
   async type(text, signal) {
     return this.share ? this.share.during(() => this.typeNow(text, signal), signal) : this.typeNow(text, signal);
   }

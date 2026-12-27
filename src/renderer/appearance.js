@@ -1,5 +1,7 @@
 // One set of choices for the preview, Start, the bar and the click-through overlay.
 // Save only known page identifiers, never drafts, document names or live activity.
+import { THEMES } from './themes.js';
+
 export const TOOLS = {
   paperwork: ['Paperwork', 'Fill forms with my details'],
   translation: ['Translate window', 'Read text on your screen'],
@@ -27,15 +29,19 @@ export const TOOLS = {
   guides: ['Study guides', 'Review key concepts'],
   sheets: ['Worksheets', 'Practice what you learned'],
   lessons: ['Visual lessons', 'Explore a topic step by step'],
+  calendar: ['Calendar', 'Check your schedule and add events'],
+  writing: ['Writing', 'Set up dictation and suggestions'],
+  movies: ['Movie night', 'Find a film or series together'],
 };
 export const choices = {
-  window: ['glow', 'solid', 'tinted'],
+  window: ['glow', 'solid', 'tinted', 'split'],
+  windowColor: ['match', ...THEMES.map((t) => t.a)],
   scene: ['horizon', 'orbit', 'plain'],
   layout: ['cards', 'rows', 'compact'],
   work: ['pulse', 'steady', 'classic'],
-  frame: ['aurora', 'quiet', 'classic'],
+  frame: ['aurora', 'progress', 'quiet', 'classic'],
   marker: ['gold', 'sky', 'mint', 'rose'],
-  pointer: ['prism', 'scope', 'classic'],
+  pointer: ['prism', 'scope', 'classic', 'pen'],
   scale: ['normal', 'small', 'large'],
 };
 const switches = { singleColor: false, iconsOnly: false, todayFirst: false, recap: true, ideas: true, week: true, halo: true, rings: true, edges: true, activity: true, follow: false };
@@ -51,6 +57,11 @@ export function styleOf(raw) {
 export function dressHome(style) {
   const root = document.documentElement;
   root.dataset.window = style.window;
+  const palette = THEMES.find((t) => t.a === style.windowColor);
+  // Keep Bob and the desktop tools in his own colors when only Home changes.
+  root.style.setProperty('--window-a', palette?.a || 'var(--bob)');
+  root.style.setProperty('--window-b', palette?.b || 'var(--bob-2)');
+  root.style.setProperty('--window-c', palette?.c || 'var(--bob-3)');
   root.classList.toggle('single-color', style.singleColor);
   root.dataset.scene = style.scene;
   root.dataset.tiles = style.layout;
