@@ -4,7 +4,7 @@
 const { mended } = require('../mended');
 
 const PAUSE = /(^|[,;:…—]? |[,;:…—])(u+h+|u+m+|e+rm*|h+m+|uhm+)([,.;:!?…—]*)(?=\s|$)/gimu;
-const REPEAT = /(?<![\p{L}\p{N}_'’-])((?:i|i['’](?:m|ll|ve|d)|we|we['’](?:re|ll|ve|d)|you|he|she|it|they|there|the|an?|this|these|those|my|your|our|their|to|for|from|with|in|on|at|by|of|if|as|so|and|but|or|can|could|would|should|will|do|did|please|let['’]s|what|when|where|why|how)(?: \p{L}+(?:['’]\p{L}+)?){0,5})(?:,? | ?[—–…-] ?|\.{3} )\1(?![\p{L}\p{N}_'’-])/giu;
+const REPEAT = /(?<![\p{L}\p{N}_'’-])((?:i|i['’](?:m|ll|ve|d)|we|we['’](?:re|ll|ve|d)|you|he|she|it|they|there|the|an?|this|these|those|my|your|our|their|to|for|from|with|without|in|on|at|by|of|if|as|so|and|but|or|can|could|would|should|will|do|did|please|let['’]s|what|when|where|why|how)(?: \p{L}+(?:['’]\p{L}+)?){0,5})(?:,? | ?[—–…-] ?|\.{3} )\1(?![\p{L}\p{N}_'’-])/giu;
 
 function pauses(text) {
   return text.replace(PAUSE, (all, gap, word, end, i) => {
@@ -24,6 +24,14 @@ function pauses(text) {
     return '';
   }).replace(/(^ *|[.!?] )(?:(?:you know|like|i mean), +){1,4}/gim, '$1')
     .replace(/, (?:like|you know), /gi, ' ');
+}
+
+// Preserve hesitation cues until these narrowly delimited false starts have
+// been handled. A complete sentence or a name must never disappear here.
+function abandoned(text) {
+  return text
+    .replace(/(^|[.!?] )((?:i|we|they|you|he|she)) (?:looked at|thought about|talked about|went to|started to|planned to|wanted to|tried to|were going to|was going to),? (?:um+|uh+|erm+),? (?=\2 \p{L})/giu, '$1')
+    .replace(/(^|[.!?] )(?:i|we) (?:was|were) (?:going to|gonna|about to) ask (?:if|whether) (?:you|we|i) (?:can|could|would|should),? (?:actually |wait )?(never mind|forget it) (?=i |we |it |that |they )/gim, '$1$2, ');
 }
 
 function starts(text) {
@@ -81,9 +89,29 @@ function replaceEnd(before, after, match) {
     if (/\b(?:not|never|don['’]t|to|can|will|please|should|would|could)$/i.test(before) && !breath) return null;
     return breath || pause || same ? after : null;
   }
-  if (weak && !breath && !/^no$/i.test(cue)) return null;
+  // Some recognizers omit every comma. A lone "sorry" is usually an
+  // apology. Only treat it as an edit with evidence on both sides.
+  const sorry = /^sorry$/i.test(cue);
+  if (sorry && !pause) {
+    const place = /(?:^| )(\p{Lu}[\p{L}’'-]+) \p{Lu}[\p{L}’'-]+$/u.exec(before);
+    if (place && after.startsWith(place[1] + ' ') && /^\p{Lu}[\p{L}’'-]+ \p{Lu}[\p{L}’'-]+/u.test(after))
+      return before.slice(0, before.lastIndexOf(place[1] + ' ')) + after;
+    const direction = /\b(?:north|south|east|west|left|right) (\p{L}+)$/iu.exec(before);
+    const change = /^(?:the )?((?:north|south|east|west|left|right) (\p{L}+)\b)/iu.exec(after);
+    if (direction && change && first(direction[1]) === first(change[2]))
+      return before.slice(0, direction.index) + after.slice(change[0].length - change[1].length);
+    if (![date, trend, number].some((slot) => slot.end.test(before) && slot.start.test(after))) return null;
+  }
+  // "Send the notes to Sam, no sorry, send them to Lee" changes only the
+  // recipient. Keep the object, any negation and any later instructions.
+  if (/^(?:no,? sorry|no,? i mean|correction|i mean)$/i.test(cue)) {
+    const repeat = /^(send|email|forward|give|deliver|mail) (?:it|them|that) to (?=\p{L})/iu.exec(after);
+    const to = / to \p{Lu}[\p{L}'’-]*(?: \p{Lu}[\p{L}'’-]*){0,2}$/u.exec(before);
+    if (repeat && to && before.slice(0,to.index).toLowerCase().split(' ').includes(first(repeat[1])))
+      return before.slice(0,to.index) + ' to ' + after.slice(repeat[0].length);
+  }
+  if (weak && !breath && !sorry && !/^no$/i.test(cue)) return null;
   if (weak && left.includes('.') && !pause) return null;
-  if (/^sorry$/i.test(cue) && !pause && !number.start.test(after) && !date.start.test(after) && !trend.start.test(after)) return null;
   if (/^no$/i.test(cue) && /^one\b/i.test(after) && !pause) return null;
   if (/^i mean$/i.test(cue) && /^(?:it|what|that|every|something|no)\b/i.test(after)) return null;
   if (/^i mean$/i.test(cue) && /^to /i.test(after) && !/\bto /i.test(before)) return null;
@@ -186,7 +214,7 @@ function speech(raw, field) {
   // Never clean a quoted word, address or literal code as a hesitation.
   const text = input.split(/("[^"\n]*"|“[^”\n]*”|`[^`\n]*`|(?:https?:\/\/|www\.)\S+|(?<![\w.+-])[\w.+-]+@[\w.-]+)/giu).map((piece, i) => {
     if (i % 2) return piece;
-    const result = corrections(starts(pauses(piece)));
+    const result = corrections(starts(pauses(abandoned(piece))));
     correction ||= result.correction;
     if (field === 'search' || field === 'comment') return result.text;
     return result.text.replace(BREAK, (_, unit) => unit.toLowerCase() === 'line' ? '\n' : '\n\n');

@@ -91,28 +91,64 @@ function asList(text) {
   return (head ? upper(head[1]) + ':\n' : '') + lines.join('\n');
 }
 
+// Recognizers can omit punctuation through a whole turn. Prefer a missed
+// break over splitting a name, an address, a quote or an unfinished clause.
+function boundaries(text, field) {
+  if (!['mail','chat','document'].includes(field) || /["“”\x60@]|https?:|www\.|[.!?](?:\s|$)/i.test(text)) return text;
+  let s = text.replace(/^(on average|in general|for example|as a result|in particular|in other words) (?=\p{L})/iu, '$1, ');
+  if (field !== 'document') {
+    s = s.replace(/^((?:[Hh]i|[Hh]ello|[Hh]ey|[Dd]ear) (?:[Tt]eam|[Ff]olks|[Ee]veryone|\p{Lu}[\p{L}’'-]+)) (?=I\b|[Ww]e\b|[Jj]ust |[Tt]hank|[Pp]lease |[Cc]an |[Ww]ould |[Dd]id |[Cc]ould |[Aa]re |[Dd]o )/u, '$1, ');
+    s = s.replace(/^(yeah|oh wow|oh yes|okay|ok) (?=[A-Za-z])/i, '$1, ');
+  }
+  if (field === 'mail') {
+    s = s.replace(/^(if you have (?:any )?(?:questions|concerns|feedback|comments)) please /i, '$1, please ')
+      .replace(/ ([Bb]est wishes|[Kk]ind regards|[Bb]est regards|[Ww]arm regards) (\p{Lu}[\p{L}'’-]*)$/u,
+        (_, closing, name) => '. ' + upper(closing) + ', ' + name)
+      .replace(/^(thank(?:s| you) for .{2,100}) (unfortunately|however|regrettably) (?=\w)/i, '$1. $2, ');
+  }
+  // Add a break only after an identifiable lead-in. An embedded request
+  // such as "I wonder if you could" must stay inside its original sentence.
+  const follow = / (?=(?:(?:could|would|can|will) you |(?:does|did|will) (?:it|that|this) ))/i.exec(s);
+  if (follow) {
+    const lead = s.slice(0, follow.index);
+    const thanks = /^(?:(?:hi|hey|dear|hello) [^ ]+, )?(?:thanks|thank you) for .+/i;
+    const agreement = /\b(?:works?|worked|ready|fine|great)(?: for (?:me|us|you))?$/i;
+    if ((thanks.test(lead) || agreement.test(lead)) && !NEGATIVE.test(lead) &&
+        !/\b(?:if|and|or|but|why|how|when|where|what|please|then|think|ask|wonder|say|said|that|only)$/i.test(lead))
+      s = lead + '.' + s.slice(follow.index);
+  }
+  if (QUESTION.test(s))
+    s = s.replace(/\b(today|tomorrow|tonight|morning|afternoon|evening|week|weekend) (?=I['’](?:m|ll|ve|d) )/i, '$1? ');
+  if (field === 'mail')
+    s = s.replace(/\b(today|tomorrow|tonight|(?:mon|tues|wednes|thurs|fri|satur|sun)day) (?=please \p{L})/iu, '$1. ');
+  return s.replace(/\b(now|today|tonight|tomorrow) (?=I['’]ll )/i, '$1. ')
+    .replace(/(\d) (?=that includes? )/i, '$1. ');
+}
+
 function format(text, { field, style }) {
   if (!text) return '';
   if (field === 'search' || field === 'comment') return text.replace(/\s*\n\s*/g, ' ');
   if (HEAD.test(text) || BULLET.test(text)) return asList(text);
+  text = boundaries(text, field);
   const lowercase = /\b(?:all )?lower[ -]?case\b/i.test(style);
   const noStop = /\b(?:no|without|skip|omit|avoid) (?:the |a )?(?:final |trailing )?(?:periods?|full stops?|punctuation)\b/i.test(style);
   const full = /\b(?:formal|professional|full sentences?|complete sentences?|full punctuation)\b/i.test(style);
   const stop = !noStop && (full || field !== 'chat' && !/\b(?:casual|texting)\b/i.test(style));
   if (field === 'mail') {
     text = text.replace(/^((?:(?:hi|hello|hey|dear)(?: [\p{L}’'-]+){0,3}|good (?:morning|afternoon|evening)))[,.] +/iu, '$1,\n\n')
-      .replace(/([.!?]) +((?:[Kk]ind |[Bb]est )?[Rr]egards|[Bb]est|[Tt]hanks|[Tt]hank you|[Ss]incerely), +(\p{Lu}[\p{L}'’-]*(?: \p{Lu}[\p{L}'’-]*){0,2})\.?$/u, '$1\n\n$2,\n$3');
+      .replace(/([.!?]) +((?:[Kk]ind |[Bb]est )?[Rr]egards|[Bb]est wishes|[Ww]arm regards|[Bb]est|[Tt]hanks|[Tt]hank you|[Ss]incerely), +(\p{Lu}[\p{L}'’-]*(?: \p{Lu}[\p{L}'’-]*){0,2})\.?$/u, '$1\n\n$2,\n$3');
   }
   const lines = text.split('\n');
   return lines.map((line, n) => {
     const parts = sentencesOf(line.trim());
     if (!parts.length) return '';
-    if (field === 'mail' && n && /^(?:(?:kind |best )?regards|best|thanks|thank you|sincerely),$/i.test(lines[n - 1])) return line;
+    if (field === 'mail' && n && /^(?:(?:kind |best |warm )?regards|best wishes|best|thanks|thank you|sincerely),$/i.test(lines[n - 1])) return line;
     return parts.map((s, i) => {
       if (!lowercase) s = upper(s).replace(/\bi\b(?= |['’](?:m|ve|ll|d)\b|$)/g, 'I');
       if (noStop && i === parts.length - 1 && !/(?:\b[a-z]\.|\.\.)$/i.test(s)) s = s.replace(/\.$/, '');
       if (!/[.!?,:;…)"”\]\p{Extended_Pictographic}]$/u.test(s)) {
-        if (QUESTION.test(s)) s += '?';
+        const body = field === 'chat' ? s.replace(/^(?:hey|hi|hello|dear) [^ ]+, /i, '') : s;
+        if (QUESTION.test(body)) s += '?';
         else if (stop) s += '.';
       }
       return s;

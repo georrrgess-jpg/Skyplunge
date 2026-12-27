@@ -29,14 +29,59 @@ test('150 distinct stumble transcripts compared literally with the intended fiel
   // No model is called or simulated for the score. These are development
   // examples, not recordings from a user or a separate held-out evaluation.
   t.diagnostic('PC output needs an edit in ' + misses.length + '/' + samples.length +
-    ' (' + (100 * misses.length / samples.length).toFixed(1) + '%). Cases ' + misses.join(', '));
+    ' (' + (100 * misses.length / samples.length).toFixed(1) + '%).' + (misses.length ? ' Cases ' + misses.join(', ') : ''));
   t.diagnostic('Local-only and model-eligible inputs ' + JSON.stringify(counts));
-  assert.ok(misses.length <= 15, 'More than one sample in ten missed its target');
+  assert.deepEqual(misses, [], 'A previously matched transcript needs another edit');
+});
+
+// Written independently before running the cleaner, then used for follow-up
+// fixes. Keep the target text unchanged. The first score is recorded in the
+// review notes. Both suites are regression data now.
+test('50 fresh transcripts across all five field types track exact edits and wording separately', (t) => {
+  const extra = require('./corpus/clean-62-holdout');
+  assert.equal(extra.length,50);
+  assert.equal(new Set([...samples,...extra].map((x) => x.raw)).size,200);
+  const tokens = (s) => s.toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu);
+  const misses = [], groups = {}, wrong = [];
+  for (const [i, s] of extra.entries()) {
+    const p = prepare(s.raw, s);
+    assert.ok(validate(p,p.plain));
+    const counts = groups[s.field] ||= {total:0, exact:0};
+    counts.total++;
+    if (p.plain === s.target) counts.exact++;
+    else misses.push(i+1);
+    if (JSON.stringify(tokens(p.plain)) !== JSON.stringify(tokens(s.target))) wrong.push(i+1);
+  }
+  for (const field of ['chat','mail','document','comment','search']) assert.equal(groups[field].total,10);
+  t.diagnostic('Additional transcripts need ' + misses.length + '/50 edits, including ' + wrong.length + ' with word differences. ' + JSON.stringify(groups));
+  assert.deepEqual(wrong,[]);
+  assert.ok(misses.length <= 12);
+});
+
+test('unpunctuated corrections need matching slots and cannot consume an ordinary apology or a denial', () => {
+  for (const s of [
+    'I am sorry I forgot your coat.', 'I am sorry March 8 is too late.', 'We are sorry to hear about that.',
+    'No, never send that.', 'We did not plan to call Jo.', 'They were sorry about the delay.',
+    'Please tell Sam I am sorry about the tickets.', 'We should never go without water.',
+  ]) assert.equal(prepare(s).plain,s);
+  for (const [raw,expected] of [
+    ['The first train leaves on June 5 sorry June 8 at noon', 'The first train leaves on June 8 at noon.'],
+    ['Do not wait 40 minutes sorry 15 minutes for me', 'Do not wait 15 minutes for me.'],
+    ['Use the left door sorry the right door at 7', 'Use the right door at 7.'],
+    ['Do not send the letter to Sam no sorry send it to Jo', 'Do not send the letter to Jo.'],
+  ]) {
+    const p = prepare(raw);
+    assert.equal(p.plain,expected);
+    assert.equal(p.needsModel,true);
+    assert.equal(validate(p,raw),false);
+  }
+  assert.equal(prepare('I wonder if you could answer that', {field:'mail'}).plain,'I wonder if you could answer that.');
+  assert.equal(prepare('hi there could you help', {field:'search'}).plain,'hi there could you help');
 });
 
 test('no changed word or number in the corpus survives the local check', (t) => {
   let rejected = 0;
-  for (const s of samples) {
+  for (const s of [...samples,...require('./corpus/clean-62-holdout')]) {
     const p = prepare(s.raw, s);
     for (const m of p.plain.matchAll(/[\p{L}\p{N}]+/gu)) {
       const changed = p.plain.slice(0, m.index) + 'Q42' + p.plain.slice(m.index + m[0].length);
