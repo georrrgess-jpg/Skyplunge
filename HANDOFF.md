@@ -25,9 +25,17 @@ If "backups stay local" and "push so that others can see it" pull in different d
 | | |
 | --- | --- |
 | Published version | 4.2.0, from commit `ea99424` (Windows run 51909349403, 44 of 44 green) |
-| Version in this checkout | 6.1.0 local preview on `codex/bob-visuals-c2c4fe9`, based on the 6.0 handoff `c2c4fe9`. Ask before publishing. |
+| Version in this checkout | 6.2.0 local preview on `codex/bob-writing-33ab67f`, based on the 6.1 handoff `33ab67f`. Ask before publishing. |
 | Shared branch | `claude/dazzling-ritchie-sf1bvx` (also the default branch) |
 | Download | <https://github.com/georrrgess-jpg/skyplunge/releases/latest/download/Bob-Setup.exe> |
+
+### Changes in 6.2.0
+
+The Windows preview corresponds to `ea9c7d4`. Use the [quick tour](README.md#bob-62-preview) and [verification notes](BOB-6.2-REVIEW.md). The current local unsigned installer and SHA-256 are in `dist/preview-6.2.0`. The sibling folders with commit suffixes hold earlier test builds. Nothing installed, pushed, dispatched to CI or published.
+
+Calendar writes local encrypted entries. Connected calendar events and scheduled tasks are optional read-only overlays. “Pick a movie” restores Home and opens the animated picker. Keep the provider and child checks at both discovery and opening. Only routine Bob completion notices are deferred. Household memory needs an explicit yes.
+
+The ordinary scribe still owns word-for-word dictation. Clean dictation and its exact range checks live under `src/main/writing`. Suggestion sessions begin only after a direct “Help me while I write” request. Do not turn a saved app list into automatic startup. The editor context, keyboard hooks, privacy checks and late-response checks must move together. The review explains the speech evaluation limits and the live checks still needed.
 
 ### Changes in 6.1.0
 

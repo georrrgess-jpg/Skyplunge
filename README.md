@@ -4,6 +4,28 @@ Bob lives at the top of your Windows screen. Press **Ctrl+Shift+Space**, say wha
 
 ![Bob's own window while he looks for a flight: the step he is on, what comes next, today's tasks and what he did lately](assets/screenshot.png)
 
+## Bob 6.2 preview
+
+The Windows preview adds a local calendar, two writing tools and Movie Night. The public download still points to the published version.
+
+| Try this | What happens |
+| --- | --- |
+| **“Bob, pick a movie.”** | Movie Night comes forward on the desktop. Name the viewers, give each child an age limit and choose a country and streaming services. Answer three questions per viewer by voice or tap. |
+| **“Flip the second card.”** | See why it suits each viewer. Try **“Seen it”**, **“Too long”** or **“Something older”** to replace that card from the checked picks. Choose a saved setup and open a verified title. Say **“End film mode”** to resume routine notices early. |
+| **“Bring up the calendar full screen.”** | Switch between month, week and agenda. Find an event, change its color, drag a one-time event to another date or use the editor. Press the arrow keys to move between days. |
+| **“Add my doctor’s appointment for Tuesday at 3 p.m.”** | Bob saves it on this PC and shows that day. Use the editor for repeats, reminders or an all-day event. Connected calendars and tasks can appear alongside your own entries. |
+| **“Write this.”** | Speak your next thought in an editable field. For longer dictation, hold **Ctrl+Shift+F8** while speaking and release to insert. Within 90 seconds, keep the cursor there and say **“No, word for word”**, **“Make that a list”** or **“More friendly”**. |
+| **“Help me while I write.”** | Choose Word, Gmail compose or Notepad and save. Gray text appears by the cursor. **Tab** accepts it, **Ctrl+Right** takes one word and **Esc** dismisses it. Say **“Stop writing suggestions”** to end the session. |
+| **Personalize → Working** | Preview the Progress frame with changing task steps. Try Split, an independent window color, a Pen pointer and a different highlight before applying them. |
+
+**Writing and privacy.** Open **Settings → Writing settings** to set your style, saved phrases and allowed programs. Suggestions start only on a direct request. Local matches come first. If you turn on OpenAI suggestions, the current paragraph and your style go to OpenAI after four words and 400 ms of quiet. Matching library passages require a separate choice. Check **Writing → Activity** for acceptances, pause time and estimated costs. Blocked programs, private windows, password and payment fields, and unverified targets are skipped.
+
+Clean dictation uses local rules first. A correction, a list or more than two sentences can trigger one formatting call. Bob checks the answer locally and falls back to the local draft if words change. Speech recognition still uses your listening settings. Ordinary word-for-word dictation is unchanged.
+
+**Movie Night.** Say **“What should we watch tonight?”** for the same picker. Bob asks before remembering the household. Recommendations use one OpenAI request and public catalog searches. Availability depends on the country and service. A verified title opens through Windows and you start playback. Film mode defers routine Bob notices while timers, approvals and important alerts continue.
+
+See the [6.2 verification notes](BOB-6.2-REVIEW.md) for test results and remaining live checks.
+
 ## Bob 6.1 preview
 
 This Windows build is a local preview. The public download link still points to the published version.
