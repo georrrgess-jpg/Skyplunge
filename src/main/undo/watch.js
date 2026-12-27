@@ -61,13 +61,14 @@ class Watch {
   begin(job, windows = null) {
     this.job = job;
     this.reset();
+    if (job.assistAccess || this.agent.assistPrivate?.()) return;
     this.windows = windows || this.ids();
     this.ahead();
   }
 
   /** Looks at what is in front while there is time for it, so that no key has to wait for that later. */
   ahead(w = this.front()) {
-    if (!w || isBrowser(w)) return;
+    if (!w || this.job?.assistAccess || this.agent.assistPrivate?.(w.id) || isBrowser(w)) return;
     if (isFolder(w)) return void this.folderAhead(w);
     const id = String(w.id);
     if (SENDS.has(appOf(w)) || this.typed.has(id)) return;
@@ -88,7 +89,7 @@ class Watch {
   // --- before a command ----------------------------------------------------------------
   /** Waits only where it has to: the state from before is gone once the command has run. */
   async before(cmd) {
-    if (!this.job) return;
+    if (!this.job || this.job.assistAccess || this.agent.assistPrivate?.()) return;
     const keys = combos(cmd), w = this.front();
     if (cmd.op === 'task') this.list = this.tasks?.()?.items.map((t) => structuredClone(t));
     if (!w) return;
@@ -114,12 +115,14 @@ class Watch {
   }
 
   async textOf(w) {
+    if (this.job?.assistAccess || this.agent.assistPrivate?.(w.id)) return '';
     const text = await Promise.resolve(this.uia.text?.(w.id)).catch(() => '');
     return text && text.length < WHOLE ? digest(text) : '';
   }
 
   /** Keeps a copy of the document in this window, as it is on the disk now. */
   guardDocument(w) {
+    if (this.job?.assistAccess || this.agent.assistPrivate?.(w.id)) return;
     const id = String(w.id);
     if (this.docs.has(id)) return this.docs.get(id);
     const { job } = this;
@@ -136,6 +139,7 @@ class Watch {
 
   /** "*Budget.xlsx - Excel" to the files of that name. More than one may have it, so all of them are kept until it shows which one changed. */
   async documentsOf(w) {
+    if (this.job?.assistAccess || this.agent.assistPrivate?.(w.id)) return [];
     const title = pageTitle(w.title).replace(/^[*●•]\s*/, '');
     const name = title.split(/\s+[-–—]\s+(?=[^-–—]*$)/)[0].replace(/\s*(?:\[[^\]]*\]|\((?:read-only|protected view|[^)]*mode)\)|[-–—]\s*(?:saved|protected view|read-only|compatibility mode|autorecovered).*)$/gi, '').trim();
     if (!name || name === title || /^(?:untitled|document\d*|book\d*|presentation\d*|new tab)$/i.test(name)) return [];
@@ -205,7 +209,7 @@ class Watch {
   // --- after a command ------------------------------------------------------------------------
   did(cmd) {
     const { job } = this;
-    if (!job) return;
+    if (!job || job.assistAccess || this.agent.assistPrivate?.()) return;
     if (cmd.then) return void this.did(cmd.then); // "if Accept: press Accept"
     if (OPENS.has(cmd.op)) this.opened = true;
     if (cmd.op === 'open') this.page(cmd.target);
@@ -265,6 +269,7 @@ class Watch {
     const { job, docs, typed, opened, windows, listings } = this;
     if (!job) return;
     this.job = null;
+    if (job.assistAccess) return;
     await Promise.all(docs.values());
     for (const [id, t] of typed) {
       const w = t.step && this.input.listWindows().find((x) => String(x.id) === id);

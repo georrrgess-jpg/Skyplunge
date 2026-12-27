@@ -64,7 +64,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - run: npm ci --no-audit --no-fund
-      - run: npx electron-builder --win --publish never
+      - run: npm run dist
       - name: Install it and check that it starts
         shell: pwsh
         run: |

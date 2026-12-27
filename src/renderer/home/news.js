@@ -1,6 +1,6 @@
 // What is new in this version, each with a way to try it, and whether there is a newer Bob.
 import { ICONS } from '../icons.js';
-import { NEWS, SIX_ONE, SIX, FIVE, FOUR_EIGHT, LAST, PREVIOUS, EARLIER } from './news-list.js';
+import { NEWS, SIX_TWO, SIX_ONE, SIX, FIVE, FOUR_EIGHT, LAST, PREVIOUS, EARLIER } from './news-list.js';
 
 export async function mount(el, { call, on, ui, go }) {
   const { h, icon, row, button, group, toast, toggle, ago } = ui, sign = (name) => icon(...ICONS[name]);
@@ -51,6 +51,7 @@ export async function mount(el, { call, on, ui, go }) {
     group('', state, row({ mark: sign('calendar'), title: 'Check for updates once a day', sub: 'I ask GitHub which version is the newest, and send nothing about you.', acts: [daily] })),
     h('section', { class: 'group' }, h('h2', {}, 'New in this version'), h('div', { class: 'tiles news' }, ...shown.filter((x) => !x.small).map(card))),
     ui.notes('Also better', shown.filter((x) => x.small).map((x) => [sign(x.icon), x.title, x.text])),
+    h('details', { class: 'group' }, h('summary', {}, 'From the Bob 6.2 preview'), ui.notes('Bob 6.2', SIX_TWO.map((x) => [sign(x.icon), x.title, x.text]))),
     h('details', { class: 'group' }, h('summary', {}, 'From the Bob 6.1 preview'), ui.notes('Bob 6.1', SIX_ONE.map((x) => [sign(x.icon), x.title, x.text]))),
     h('details', { class: 'group' }, h('summary', {}, 'From the Bob 6.0 preview'), ui.notes('Bob 6.0', SIX.map((x) => [sign(x.icon), x.title, x.text]))),
     h('details', { class: 'group' }, h('summary', {}, 'From the Bob 5.0 preview'), ui.notes('Bob 5.0', FIVE.map((x) => [sign(x.icon), x.title, x.text]))),

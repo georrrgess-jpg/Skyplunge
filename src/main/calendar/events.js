@@ -6,6 +6,16 @@ const { nextAfter, dayKey, MINUTE } = require('../tasks/when');
 const colors = ['blue', 'teal', 'green', 'gold', 'orange', 'rose', 'purple'];
 const repeats = ['once', 'daily', 'weekdays', 'weekly', 'monthly', 'yearly'];
 const alerts = [null, 0, 5, 10, 15, 30, 60, 1440];
+const modes = ['month', 'week', 'day', 'agenda'];
+const defaults = Object.freeze({ mode: 'month', first: -1, clock: 'auto', density: 'roomy', start: 9, end: 17, minutes: 60 });
+function preferences({ mode, first, clock, density, start, end, minutes } = defaults) {
+  if (!modes.includes(mode) || ![-1, 0, 1].includes(first) || !['auto', '12', '24'].includes(clock) ||
+      !['roomy', 'compact'].includes(density) || ![15, 30, 45, 60, 90, 120].includes(minutes))
+    throw Error('Check your display and event preferences.');
+  if (![start, end].every(Number.isInteger) || start < 0 || end > 24 || start >= end)
+    throw Error('Choose an end time later than the start.');
+  return { mode, first, clock, density, start, end, minutes };
+}
 const date = (day) => new Date(day + 'T00:00:00');
 const validDay = (day) => typeof day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(day) &&
   day >= '1001-01-01' && day <= '9998-12-31' && dayKey(date(day)) === day;
@@ -43,14 +53,15 @@ function schedule(item) {
   }
 }
 
-function range(day, mode, first) {
+function range(day, mode = 'month', first = 0) {
   if (!validDay(day)) throw Error('Choose a valid date.');
+  if (!modes.includes(mode) || ![0, 1].includes(first)) throw Error('Choose a calendar view.');
   const start = date(day);
   if (mode === 'month') start.setDate(1);
-  if (mode !== 'agenda') start.setDate(start.getDate() - (start.getDay() + 7 - first) % 7);
+  if (mode === 'month' || mode === 'week') start.setDate(start.getDate() - (start.getDay() + 7 - first) % 7);
   const month = date(day), last = new Date(month.getFullYear(), month.getMonth() + 1, 0);
   const weeks = Math.ceil((Math.round((last - start) / 86400e3) + 1) / 7);
-  const count = mode === 'week' ? 7 : mode === 'agenda' ? 30 : weeks * 7;
+  const count = mode === 'day' ? 1 : mode === 'week' ? 7 : mode === 'agenda' ? 30 : weeks * 7;
   const end = new Date(start);
   end.setDate(end.getDate() + count);
   return { from: +start, to: +end, count };
@@ -79,4 +90,4 @@ function reminder(item, from) {
   return start === null ? null : start - offset;
 }
 
-module.exports = { event, colors, repeats, alerts, range, occurrences, reminder, validDay, date, at };
+module.exports = { event, colors, repeats, alerts, range, occurrences, reminder, validDay, date, at, modes, preferences, defaults, schedule };

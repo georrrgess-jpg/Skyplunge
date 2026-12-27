@@ -46,11 +46,20 @@ module.exports = (ctx) => {
   const wishes = new Map(); // group -> { text, at }
   const taken = new Map(); // window -> job
   const preview = new Preview(ctx, forgetFrame);
+  if (agent.assistPrivate) {
+    const allowed = preview.allowed.bind(preview);
+    preview.allowed = (w) => !agent.assistPrivate(w?.id) && allowed(w);
+  }
+  const guarded = (job) => !!job?.assistAccess || !!agent.assistPrivate?.(job && preview.targets.get(job)?.id);
   // Only the job that handed over the mouse inherits these receipts.
   agent.on('begin', () => {
     const effects = jobs.current?.source?.effects;
     if (effects) agent.ledger.effects = effects;
-    if (jobs.current) preview.bind(jobs.current, agent.front());
+    if (guarded(jobs.current)) {
+      if (jobs.current) temporary.add(jobs.current);
+      if (jobs.current?.source) temporary.add(jobs.current.source);
+      endLook();
+    } else if (jobs.current) preview.bind(jobs.current, agent.front());
   });
   const asking = new Asking({ agent, talk, quiet: () => jobs.quiet(), changed: () => changed() }); // questions of the helpers
   let desk = null, eyes = null, watched = '', filming = null, mood = '';
@@ -134,7 +143,7 @@ module.exports = (ctx) => {
         step: (text) => step(job, text),
         turn: async () => ({ waited: await jobs.hold(job, signal), said: jobs.heard(job) }),
         spot: (spot) => ((job.spot = { ...spot, at: Date.now() }), changed()),
-        window: (win) => ((run.win = win), preview.bind(job, win), changed()),
+        window: (win) => ((run.win = win), preview.bind(job, agent.assistPrivate?.(win?.id) ? null : win), changed()),
         opened: (win, target) => talk.workspace?.remember(win, { target, job }),
         office: (name) => ((run.program = name), changed()),
         disk: () => ((run.program = 'files'), changed()),
@@ -398,7 +407,7 @@ module.exports = (ctx) => {
   }
   agent.on('did', ({ cmd } = {}) => {
     const { current } = jobs;
-    if (!current || !cmd) return;
+    if (!current || !cmd || guarded(current)) return;
     // Only Bob's own navigation can change the window a job watches.
     if (cmd.op === 'open' || cmd.op === 'focus' || cmd.op === 'tab') preview.bind(current, agent.front());
     const say = jobs.stage || agent.describing || '';
@@ -412,6 +421,7 @@ module.exports = (ctx) => {
   input.on?.('click', (c) => hands('press', c));
   input.on?.('glide', (c) => hands('', c));
   function hands(act, p) {
+    if (guarded(jobs.current)) return;
     const f = jobs.current && theEyes()?.frame?.(input.foreground());
     if (f?.w > 1) (jobs.current.spot = { x: (p.x - f.x) / f.w, y: (p.y - f.y) / f.h, act, text: '', at: Date.now() }), changed();
   }
@@ -571,10 +581,10 @@ module.exports = (ctx) => {
     (job === jobs.current || (jobs.asides.includes(job) && job.state === 'background'));
 
   function currentFrames() {
-    const blocked = ctx.eyes?.blocked?.();
+    const blocked = ctx.eyes?.blocked?.() || agent.assistPrivate?.();
     for (const id of frames.keys()) {
       const job = jobs.current?.id === id ? jobs.current : jobs.asides.find((j) => j.id === id);
-      if (blocked || !job || !onScreen(job) || (!ctx.parts.web?.live?.has(id) && !preview.valid(job))) forgetFrame(id);
+      if (blocked || !job || guarded(job) || !onScreen(job) || (!ctx.parts.web?.live?.has(id) && !preview.valid(job))) forgetFrame(id);
     }
     return !blocked;
   }
@@ -596,7 +606,7 @@ module.exports = (ctx) => {
         for (const j of [near, others[looked++ % Math.max(1, others.length)]].filter(Boolean)) {
           last.set(j.id, Date.now());
           const current = () => visit === filming && !closing && visible(win) && home.window()?.webContents === win.webContents &&
-            onScreen(j) && !ctx.eyes?.blocked?.();
+            onScreen(j) && !guarded(j) && !ctx.eyes?.blocked?.();
           const src = await shot(j, j === near ? 900 : 420, current).catch(() => '');
           if (visit !== filming) return;
           if (!src || !current()) forgetFrame(j.id);

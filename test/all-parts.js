@@ -104,6 +104,10 @@ async function everyone(t, options) {
   add('long');
   add('memory');
   add('movies');
+  add('browserlink');
+  add('changes');
+  add('manuscript');
+  add('programs');
   add('names');
   add('numbers');
   add('ocr');

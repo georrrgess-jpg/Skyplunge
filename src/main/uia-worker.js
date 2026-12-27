@@ -1795,7 +1795,115 @@ if (hr === 0) noAutoFocus = method(slot[0], AUTOMATION.AutoSetFocus, Switch)(slo
 else hr = CoCreateInstance(guid('ff48dba4-60ef-4201-aa87-54103eef594e'), null, 1, guid('30cbe57d-d9d0-452a-ab13-7ac5ac4825ee'), slot);
 const uia = hr === 0 ? slot[0] : null;
 
+// Dedicated, value-free discovery. Bind the allowable action to a unique,
+// fresh, live UIA object in this foreground window. No fallback to a mouse,
+// keyboard shortcut, invoke-on-failure or "best match" search.
+function programMap(m) {
+  const { programAction, programDialog } = require('./risk');
+  const raw = require('./input/win32');
+  const { hwnd, pid, parent, popups, step } = m;
+  const current = () => !(workerData?.stop && Atomics.load(workerData.stop,0)) && Date.now() < m.until && Number(desk.foreground()) === hwnd &&
+    raw.pidOf(hwnd) === pid && IsWindowVisible(hwnd) && !raw.ownWindow(hwnd) && !raw.outOfReach(hwnd) &&
+    raw.popupsOver(hwnd).map(Number).join() === popups.join() &&
+    (!step || (m.cancelled && !Atomics.load(m.cancelled,0) && step.stamp != null &&
+      raw.inputStamp() === step.stamp && !raw.anyKeyDown() && raw.titleOf(hwnd) === step.title));
+  if (!current() || popups.length > 1 || popups.some((h) => raw.pidOf(h) !== pid)) return null;
+  const owner = once('program owner', () => user32.func('intptr __stdcall GetWindow(intptr h, uint32 command)'));
+  if (parent) {
+    if (step || popups.length || Number(owner(hwnd,4)) !== parent || raw.pidOf(parent) !== pid) return null;
+  } else {
+    const classOf = once('program class', () => user32.func('int __stdcall GetClassNameW(intptr h, _Out_ uint16 *s, int size)'));
+    const buf = new Uint16Array(160), n = classOf(hwnd,buf,buf.length);
+    if (!n || Number(owner(hwnd,4)) || /^#327(?:68|70)$/.test(String.fromCharCode(...buf.subarray(0,n)))) return null;
+  }
+  const types = [50000,50002,50003,EDIT,LINK,50009,50010,50011,50013,50015,50016,50019,50021,50031];
+  const wanted = request('program controls',[...new Set([...LABELS,ACCELERATOR,ACCESS,CAN.toggle,CAN.expand,CAN.select,30002])]);
+  const condition = once('program ' + !!parent, () => either([where(PASSWORD,truth(true)),
+    both(inView(),either([...types,...(parent ? [WORDS] : [])].map(isType).concat([isDialog(),isType(WINDOW)])))]));
+  const walker = once('walker', () => get(uia,AUTOMATION.ControlViewWalker,GetObject));
+  const items = [], labels = [], live = [], layers = [hwnd,...popups];
+  const result = () => {
+    if (!current() || (parent && !programDialog(raw.titleOf(hwnd),labels))) return null;
+    for (const r of items) if (items.some((q) => q !== r && q.type === r.type && q.name === r.name && r.parent === q.parent)) r.ambiguous = true;
+    if (!step) {
+      const menu = raw.menuOpen(hwnd) || items.some((r) => r.parent === 50010 && r.open === 1);
+      if (m.manual && !menu && !parent && !popups.length) {
+        const program = raw.programOf(hwnd);
+        if (program.pid !== pid) return null;
+        const keys = require('./programs/manual').reference(program.path,items);
+        for (const binding of keys) {
+          const hit = items.find((r) => r.name === binding.name);
+          if (hit && !hit.keys) Object.assign(hit,{ keys:binding.keys,fromHelp:true });
+        }
+      }
+      return current() ? { items,menu } : null;
+    }
+    const { target:t, surface, how } = step;
+    if (surface === 'main' && (popups.length || raw.menuOpen(hwnd))) return null;
+    if (surface === 'help' && !items.some((x) => x.type === 50011 && x.parent === 50010 && /^Help$/i.test(x.name) && !x.ambiguous && x.open === 1)) return null;
+    const hits = items.filter((r) => r.type === t.type && r.name === t.name && r.parent === t.parent && r.layer === t.layer &&
+      r.x === t.x && r.y === t.y && r.w === t.w && r.h === t.h && r.automationId === t.automationId);
+    const item = hits[0];
+    if (hits.length !== 1 || !how || !t.runtime || t.runtime !== item.runtime || t.group !== item.group ||
+        programAction(item,surface) !== how) return null;
+    const from = live[items.indexOf(item)];
+    return using(pattern(from,PATTERNS[how === 'info' ? 'invoke' : how]), (p) => {
+      if (how === 'expand' && (!read(p,5) || answer.readInt32LE() !== 0)) return null;
+      if (!chromePart(from) || runtimeOf(from) !== item.runtime ||
+          !current() || Number(desk.windowAt(item.x,item.y)) !== item.layer) return null;
+      return method(p,3,Do)(p) === 0 ? { acted:how } : null;
+    });
+  };
+  const gather = (index) => using(window(layers[index]), (root) => {
+    const valid = using(get(root,ELEMENT.BuildUpdatedCache,FromOne,wanted), (top) =>
+      !protectedField(top) && (index ? property(top,TYPE) === 50009 :
+        (parent || (property(top,MODAL) !== 1 && property(top,DIALOG) !== 1))));
+    if (!valid) return null;
+    return complete(root,condition,wanted,480-items.length,(all) => {
+      for (const el of all) {
+        const type = property(el,TYPE);
+        if (!type || type === WINDOW || protectedField(el) || property(el,MODAL) === 1 || property(el,DIALOG) === 1) return null;
+        if (property(el,OFFSCREEN) !== 0 || hiddenNative(el) || legacyState(el) & HIDDEN) continue;
+        const name = readString(el,CACHED.Name,200);
+        if ([EDIT,50003].includes(type) && /\b(?:password|verification code|credit card|card number|billing|security code|cvv|passcode|bank account|sign[ -]?in|log[ -]?in)\b/i.test(name)) return null;
+        if (parent) labels.push(name);
+        if (type === WORDS) {
+          // A help sheet sometimes exposes key bindings as individual lines.
+          // No free text, document ranges or page content leaves the worker.
+          const line = /^([a-z][a-z -]{1,38})\s*[:\t–-]\s*((?:(?:ctrl|shift|alt)\+){1,3}[a-z0-9]|F\d{1,2})$/i.exec(name);
+          if (line) {
+            items.push({ type:50000, name:line[1], keys:line[2], enabled:true, visible:true, password:false });
+            live.push(null);
+          }
+          continue;
+        }
+        if (!name || property(el,30002) !== pid) continue;
+        const box = readRect(el,CACHED.BoundingRectangle);
+        if (box.w < 1 || box.h < 1) continue;
+        const up = [50011,50019,50000,50031,LINK].includes(type) && walker ?
+          using(get(walker,WALKER.ParentBuildCache,Related,el,basics()),(p) =>
+            ({ type:property(p,TYPE),group:type === 50019 ? runtimeOf(p) : '' })) : null;
+        const r = { name,type,...box, parent:up?.type || 0, group:up?.group || '', layer:layers[index], password:false, visible:true,
+          enabled:property(el,ENABLED) === 1 && !(legacyState(el) & UNAVAILABLE),
+          keys:property(el,ACCELERATOR), key:property(el,ACCESS), help:property(el,HELP), automationId:property(el,OWN_ID),
+          invoke:property(el,INVOKES) === 1, toggleable:property(el,CAN.toggle) !== 0,
+          expandable:property(el,CAN.expand) === 1, selectable:property(el,CAN.select) === 1,
+          open:property(el,OPEN), selected:property(el,SELECTED) === 1 };
+        if (programAction({ ...r,selected:false },'main') || programAction(r,'help')) {
+          r.runtime = runtimeOf(el);
+          if (!r.runtime || (type === 50019 && !r.group)) r.ambiguous = true;
+        }
+        items.push(r);
+        live.push(el);
+      }
+      return index + 1 < layers.length ? gather(index+1) : result();
+    });
+  });
+  return gather(0);
+}
+
 const JOBS = {
+  programMap,
   sound: (m) => getVolume(m.mic ? 1 : 0), // here, as it can take Windows long, and a stalled main process misses keys of the user
   point: (m) => at(m.x, m.y, m.target),
   around: (m) => around(m.x, m.y, m.target),

@@ -111,6 +111,27 @@ function dated(n, from1904) {
   return `${MONTHS[at.getUTCMonth()]} ${at.getUTCDate()}, ${at.getUTCFullYear()}`;
 }
 
+// Search rounds for readability. A comparison must distinguish even the
+// last stored digit, including times on the same day and fractional rates.
+function exactCell(raw, how, from1904) {
+  if (how === 'date') {
+    const n = Number(raw), date = dated(n, from1904);
+    if (/^\d+$/.test(raw) && n >= 1) return date;
+    const ms = Math.round((n - Math.floor(n)) * 86400e3);
+    const clock = new Date(ms).toISOString().slice(11, 23).replace(/\.000$/, '');
+    return (n >= 1 ? date + ' ' : '') + clock + ' (' + raw + ')';
+  }
+  if (how !== 'percent') return raw;
+  // Shift the decimal point without passing the stored digits through Number.
+  const match = /^([+-]?)(\d*)(?:\.(\d*))?(?:[Ee]([+-]?\d+))?$/.exec(raw);
+  if (!match || Math.abs(Number(match[4] || 0)) > 320) return raw + ' × 100%';
+  const [, sign, whole, fraction = '', power = 0] = match;
+  const digits = whole + fraction, at = whole.length + Number(power) + 2;
+  const left = at <= 0 ? '0' : digits.slice(0, at).padEnd(at, '0').replace(/^0+(?=\d)/, '');
+  const right = ('0'.repeat(Math.max(0, -at)) + digits.slice(Math.max(0, at))).replace(/0+$/, '');
+  return sign + left + (right ? '.' + right : '') + '%';
+}
+
 /** Rows as "Item: Rent | Amount: 1200", so that each stands by itself. */
 function table(rows, out) {
   // Evidence needs the original cell positions, including empty fields.
@@ -140,9 +161,13 @@ function xlsx(buf, out) {
     if (attr(a, 'state').includes('idden')) continue;
     const sheet = doc.text(to[attr(a, 'r:id')]?.path || '');
     out.where(`sheet ${attr(a, 'name')}`);
-    const rows = [];
-    for (const [, inner] of sheet.matchAll(/<row(?:\s[^>]*)?>([^]*?)<\/row>/g)) {
+    const rows = [], rowNumbers = [];
+    for (const [, rowAttrs, inner] of sheet.matchAll(/<row(\s[^>]*)?>([^]*?)<\/row>/g)) {
       if (rows.length > ROWS) break;
+      if (out.exactValues) {
+        const line = Number(attr(rowAttrs || '', 'r') || /<c\s[^>]*?\br="[A-Z]+(\d+)"/.exec(inner)?.[1]);
+        rowNumbers.push(Number.isInteger(line) && line > 0 && line <= 1048576 ? line : (rowNumbers.at(-1) || 0) + 1);
+      }
       const row = [];
       for (const [, c, body = ''] of inner.matchAll(/<c\s([^>]*?)(?:\/>|>([^]*?)<\/c>)/g)) {
         const kind = attr(c, 't'), raw = plain(/<v[^>]*>([^<]*)</.exec(body)?.[1] ?? '');
@@ -151,13 +176,15 @@ function xlsx(buf, out) {
         let value = kind === 's' ? strings[Number(raw)] ?? '' : kind === 'inlineStr' ? [...body.matchAll(/<t(?:\s[^>]*)?>([^<]*)</g)].map((t) => plain(t[1])).join('') : kind === 'b' ? (raw === '1' ? 'yes' : 'no') : raw;
         if (!kind || kind === 'n') {
           const how = styles[Number(attr(c, 's'))], n = Number(raw);
-          if (raw && Number.isFinite(n)) value = how === 'date' ? dated(n, from1904) : how === 'percent' ? `${Number((n * 100).toPrecision(6))}%` : String(Number(n.toPrecision(12)));
+          if (raw && Number.isFinite(n)) value = out.exactValues ? exactCell(raw, how, from1904) :
+            how === 'date' ? dated(n, from1904) : how === 'percent' ? `${Number((n * 100).toPrecision(6))}%` : String(Number(n.toPrecision(12)));
         }
         row[column(attr(c, 'r'))] = value.replace(/\s+/g, ' ').trim();
       }
       rows.push(Array.from(row, (v) => v || ''));
     }
-    table(rows, out);
+    if (out.exactValues && out.table) out.table(rows, rowNumbers);
+    else table(rows, out);
   }
 }
 

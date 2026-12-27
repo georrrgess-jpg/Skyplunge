@@ -1,0 +1,43 @@
+/* The same local page fits in the browser toolbar and a separate approval tab. */
+:root {
+  color-scheme: light dark;
+  font: 15px/1.5 system-ui, sans-serif;
+  color: #14273c;
+  background: #f3f6fb;
+  --card: white;
+  --line: #c8d5e6;
+  --accent: #135dc3;
+}
+* { box-sizing: border-box; }
+body { min-width: 350px; margin: 0; }
+main { width: min(100%, 520px); background: var(--card); margin: 0 auto; padding: 22px; }
+header { color: var(--accent); font-size: .92rem; font-weight: 650; }
+h1 { font-size: 1.55rem; margin: .35em 0 .7em; }
+h2 { font-size: 1rem; margin: 1.3em 0 .5em; }
+p { margin: .85em 0; }
+#site { font-size: 1.15rem; font-weight: 650; }
+#site, .row span { overflow-wrap: anywhere; }
+#choices, .row { display: flex; gap: 8px; align-items: center; }
+#choices { flex-wrap: wrap; margin-top: 1.5em; }
+.row { justify-content: space-between; padding: .7em 0; border-top: 1px solid var(--line); }
+.row span { min-width: 0; }
+.row small { display: block; }
+#result:empty { display: none; }
+button {
+  font: 600 .93rem system-ui, sans-serif;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  cursor: pointer;
+  color: inherit;
+  background: var(--card);
+}
+button:hover, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+button.primary { color: white; background: #145dca; border-color: #145dca; }
+button:disabled { opacity: .65; cursor: wait; }
+@media (min-width: 560px) {
+  main { margin-top: 12vh; border-radius: 18px; padding: 32px; border: 1px solid var(--line); }
+}
+@media (prefers-color-scheme: dark) {
+  :root { color: #edf3fa; background: #111923; --card: #182534; --line: #465b72; --accent: #96c6ff; }
+}

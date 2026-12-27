@@ -2,6 +2,15 @@
 //   { icon: from icons.js, title, text: a sentence or two, page: the page it lives on | say: what he does when it is tried, does: the word on the button }
 // `small` ones stand below them, to be read only. What needs a page that is not there is left out.
 export const NEWS = [
+  { icon: 'changes', page: 'changes', title: 'What did they change?', text: 'Compare two files, review key changes side by side and save a marked copy. Try “Accept all but the third” or “Write to them about it”.', does: 'Compare files' },
+  { icon: 'manuscript', page: 'manuscript', title: 'Work across chapters', text: 'Map a Word document or text file on this PC. Check contradictions, review the estimate and choose which edits go into a new Word copy.', does: 'Open a manuscript' },
+  { icon: 'programs', page: 'programs', title: 'Teach Bob a program', text: 'Say “Learn this program” with the window in front. Review its controls, record three jobs and export a guide without your personal notes.', does: 'See program guides' },
+  { icon: 'browserlink', page: 'browserlink', title: 'Use your own tabs', text: 'Link Chrome, Edge or Firefox and choose sites. Try “Find the tab with the invoice” or collect a table in a new Excel workbook.', does: 'Connect a browser' },
+  { icon: 'calendar', page: 'calendar', title: 'Find time in your day', text: 'Use Day view to see gaps and overlapping events. Set work hours and ask “Am I free tomorrow at 10:15 AM?”.', does: 'View calendar' },
+  { icon: 'lock', small: true, title: 'Check site activity', text: 'Open Settings and choose View activity to see which sites Bob read today and how much text, how many controls and how many tables he saw.' },
+];
+
+export const SIX_TWO = [
   { icon: 'calendar', page: 'calendar', title: 'A calendar you can talk to', text: 'Say “Bring up the calendar” or “Add my doctor’s appointment for Tuesday at 3 p.m.”. Drag events to move them and color your week.', does: 'See calendar' },
   { icon: 'writing', page: 'writing', title: 'Write it once', text: 'Hold Ctrl + Shift + F8 or say “Write this”. Follow with “Make that a list”, “More friendly” or “No, word for word”.', does: 'Set your style' },
   { icon: 'movies', page: 'movies', title: 'Make it a movie night', text: 'Say “Bob, pick a movie” to open Movie Night on your desktop. Flip three cards, see who each one suits and open a confirmed match on your service.', does: 'Meet the group' },

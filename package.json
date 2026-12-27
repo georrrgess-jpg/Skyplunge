@@ -1,7 +1,7 @@
 {
   "name": "bob",
   "productName": "Bob",
-  "version": "6.2.0",
+  "version": "6.3.0",
   "description": "Bob: a fast, friendly voice assistant that sees your screen and works your computer.",
   "main": "src/main/main.js",
   "author": "Skyplunge",
@@ -10,9 +10,10 @@
   "scripts": {
     "start": "electron .",
     "test": "node --require ./test/own-home.js --test test/*.test.js",
-    "test:home": "node --require ./test/own-home.js --test --test-concurrency=1 test/account-boundary-60-ui.js test/bar-60-ui.js test/capture-60-ui.js test/coach-ui.js test/compact-editors-60-ui.js test/crew-60-ui.js test/daily-ui.js test/desktop-ui.js test/dinner-planner-ui.js test/find-60-ui.js test/home-menu-help-ui.js test/home-navigation-60-ui.js test/home-reliability-ui.js test/island-access-ui.js test/library-60-ui.js test/quick-preferences-ui.js test/session-saver-ui.js test/settings-recovery-ui.js test/start-hub-ui.js test/task-editing-ui.js test/text-lines-ui.js test/welcome-recovery-ui.js test/widget-controls-ui.js test/workshop-interaction-ui.js test/visuals-61-ui.js test/calendar-62-ui.js test/movie-night-62-ui.js test/frame-62-ui.js test/writing-62-ui.js",
+    "test:home": "node --require ./test/own-home.js --test --test-concurrency=1 test/account-boundary-60-ui.js test/bar-60-ui.js test/capture-60-ui.js test/coach-ui.js test/compact-editors-60-ui.js test/crew-60-ui.js test/daily-ui.js test/desktop-ui.js test/dinner-planner-ui.js test/find-60-ui.js test/home-menu-help-ui.js test/home-navigation-60-ui.js test/home-reliability-ui.js test/island-access-ui.js test/library-60-ui.js test/quick-preferences-ui.js test/session-saver-ui.js test/settings-recovery-ui.js test/start-hub-ui.js test/task-editing-ui.js test/text-lines-ui.js test/welcome-recovery-ui.js test/widget-controls-ui.js test/workshop-interaction-ui.js test/visuals-61-ui.js test/calendar-62-ui.js test/movie-night-62-ui.js test/frame-62-ui.js test/writing-62-ui.js test/calendar-63-ui.js test/changes-63-ui.js test/manuscript-63-ui.js test/programs-63-ui.js test/browser-link-63-ui.js test/extension-63-ui.js",
     "smoke": "node -e \"process.env.BOB_TEST='test/windows-smoke.js';process.env.BOB_OPENAI_KEY='not-a-real-key';require('child_process').spawnSync(require('electron'),['.'],{stdio:'inherit'})\"",
     "icons": "electron scripts/make-icon.js",
+    "predist": "node browser-extension/build.js && node browser-host/build.js",
     "dist": "electron-builder --win --publish never"
   },
   "dependencies": {
@@ -33,6 +34,10 @@
     "appId": "com.skyplunge.bob",
     "productName": "Bob",
     "asar": true,
+    "extraResources": [
+      { "from": "dist/browser-host-63", "to": "browser-host-63" },
+      { "from": "dist/browser-63", "to": "browser-63" }
+    ],
     "asarUnpack": ["node_modules/koffi/**", "node_modules/@koromix/**"],
     "files": [
       "src/**",

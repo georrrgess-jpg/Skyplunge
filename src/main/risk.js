@@ -127,4 +127,30 @@ function classifyAnswer(text) {
   return (YES.test(t) && YES_WORDS.test(t)) || YES_PLAINLY.test(t) ? 'yes' : 'other';
 }
 
-module.exports = { assess, replaces, classifyAnswer, labelRisk };
+// Discovery can only reveal structure. An ordinary "no risk found" is not
+// permission. Require an exact label, its real UIA parent and the right
+// pattern, both when planning and on the live object in the worker.
+const BAR_MENU = /^(?:File|Edit|View|Insert|Tools|Window|Help|Layout|Display|Panels|Navigation|Project|Data|Analysis|Objects|Layers|Image|Selection|Filters|Graph|Plot|Table|Report|Statistics|Drawing|Measure|Design|Model|Simulation|Geometry|Audio|Track|Effects|Transport|Playback|Bookmarks|Workspace)$/i;
+const SAFE_PAGE = /^(?:Home|View|Insert|Layout|Display|Tools|Help|Data|Analysis|Design|Drawing|Model|Properties|Details|General|Overview|Summary|Charts|Reports|Layers|Statistics|Navigation|Review|Window|Format|History|Preview)$/i;
+const INFO_BOX = /^(?:Keyboard Shortcuts|Keyboard Reference|Shortcut Keys|About)$/i;
+function programAction(r, surface) {
+  if (!r || r.enabled !== true || r.visible !== true || r.password !== false || r.toggleable !== false ||
+      typeof r.name !== 'string' || !r.name || labelRisk(r.name) || r.dialog || r.ambiguous || r.obscured ||
+      (r.help && (typeof r.help !== 'string' || labelRisk(r.help) || /\b(?:save|close|install|log[ -]?in|sign[ -]?in|payment|discard|overwrite|launch)\b/i.test(r.help)))) return '';
+  if (surface === 'main' && r.type === 50011 && r.parent === 50010 && r.expandable === true &&
+      r.open === 0 && BAR_MENU.test(r.name)) return 'expand';
+  if (surface === 'main' && r.type === 50019 && r.parent === 50018 && r.selectable === true &&
+      r.selected === false && SAFE_PAGE.test(r.name)) return 'select';
+  if (surface === 'help' && r.type === 50011 && r.parent === 50009 && r.invoke === true &&
+      r.expandable === false && INFO_BOX.test(r.name)) return 'info';
+  return '';
+}
+
+// These vetoes apply even in a help window. Unknown dialogs are left alone.
+function programDialog(name, labels) {
+  return typeof name === 'string' && INFO_BOX.test(name) && Array.isArray(labels) && labels.length > 0 &&
+    !labels.some((s) => typeof s !== 'string' || labelRisk(s) || LOSES.test(s) || REPLACES.test(s) ||
+      /\b(?:save|apply|sign[ -]?in|log[ -]?in|password|permission|approve|confirm|allow|yes|no|install|update|subscribe|upgrade|register|admin(?:istrator)?|changes?|overwrite|payment|credit card|billing)\b/i.test(s));
+}
+
+module.exports = { assess, replaces, classifyAnswer, labelRisk, programAction, programDialog };

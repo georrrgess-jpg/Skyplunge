@@ -25,9 +25,17 @@ If "backups stay local" and "push so that others can see it" pull in different d
 | | |
 | --- | --- |
 | Published version | 4.2.0, from commit `ea99424` (Windows run 51909349403, 44 of 44 green) |
-| Version in this checkout | 6.2.0 local preview on `codex/bob-writing-33ab67f`, based on the 6.1 handoff `33ab67f`. Ask before publishing. |
+| Version in this checkout | 6.3.0 local preview on `codex/bob-workspace-7321b80`, based on the 6.2 handoff `7321b80`. Ask before publishing Bob. |
 | Shared branch | `claude/dazzling-ritchie-sf1bvx` (also the default branch) |
 | Download | <https://github.com/georrrgess-jpg/skyplunge/releases/latest/download/Bob-Setup.exe> |
+
+### Changes in 6.3.0
+
+Read the [quick tour](README.md#bob-63-preview) and [verification notes](BOB-6.3-REVIEW.md). Keep the application branch local. The authorized publication was limited to the nine files of [Bob for Browser](https://github.com/georrrgess-jpg/Skyplunge/tree/bob-browser-source), an independent history starting at `896a102`. Keep future updates to that branch free of app history, generated binaries and credentials.
+
+The two document tools use a shared copy-only Word revision writer. Comparison reads selected files, optional matching library candidates or a chosen mail conversation. Long documents uses local maps and separate paid chapter work with checkpoints. Program guides can read unfamiliar controls during a direct job. Only a deliberate tour can explore. Keep local calendar availability distinct from connected calendar queries.
+
+Build with `npm run dist` to include the two browser bundles and Windows native messaging relay. Setup stays opt-in per browser. Keep the publisher in `src/main/assist-access/publisher.js` empty. The separate [accessibility helper](accessibility/README.md) needs authorized signing, a further release review and isolated Windows testing. Never include its check builds in the desktop installer.
 
 ### Changes in 6.2.0
 

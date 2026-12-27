@@ -6,8 +6,10 @@ const { createHash, randomUUID } = require('node:crypto');
 const { record, page, voice } = require('../daily/common');
 const { forget } = require('../safe-file');
 const { dayKey, MINUTE } = require('../tasks/when');
-const { event, range, occurrences, reminder, colors, at } = require('../calendar/events');
-const { command, entry } = require('../calendar/voice');
+const { event, range, reminder, colors, at, modes, preferences, defaults } = require('../calendar/events');
+const { intervals, conflicts, openings } = require('../calendar/planner');
+const { command } = require('../calendar/voice');
+const { respond } = require('../calendar/requests');
 
 module.exports = (ctx) => {
   const { talk, parts, home, settings } = ctx;
@@ -17,19 +19,22 @@ module.exports = (ctx) => {
   // This lookup key lives only inside the Windows-encrypted record. Do not
   // keep the API key, give it to the renderer, or make it part of a filename.
   const account = () => createHash('sha256').update(settings.key?.() || '').digest('hex');
-  let owner = account(), generation = 0, revision = 0, book, pending, timer, stopped = false;
+  let owner = account(), generation = 0, revision = 0, visit = 0, book, pending, timer, stopped = false, recent;
+  const locale = new Intl.Locale(Intl.DateTimeFormat().resolvedOptions().locale);
+  const weekStart = (locale.getWeekInfo?.() || locale.weekInfo)?.firstDay === 1 ? 1 : 0;
   const notices = new Set();
   function read() {
     if (!book) {
       const saved = db.read()[owner];
-      book = saved ? { color: saved.color, items: saved.items.map((x) => ({ ...event(x), id: x.id, at: x.at, rang: x.rang || 0 })) } :
-        { color: 'blue', items: [] };
+      book = saved ? { color: saved.color, prefs: preferences(saved.prefs),
+        items: saved.items.map((x) => ({ ...event(x), id: x.id, at: x.at, rang: x.rang || 0 })) } :
+        { color: 'blue', items: [], prefs: defaults };
     }
     return book;
   }
   function write(value, removing = false) {
     const books = db.read();
-    if (value.items.length || value.color !== 'blue') books[owner] = value;
+    if (value.items.length || value.color !== 'blue' || Object.keys(defaults).some((k) => value.prefs[k] !== defaults[k])) books[owner] = value;
     else delete books[owner];
     if (Object.keys(books).length) db.put(books);
     else db.list().forEach(({ id }) => db.drop(id));
@@ -38,6 +43,8 @@ module.exports = (ctx) => {
   }
   function change(value, removing = false) {
     write(value, removing);
+    recent = null;
+    pending = null;
     revision++;
     arm();
   }
@@ -45,12 +52,12 @@ module.exports = (ctx) => {
     const current = read(), item = event(data);
     const was = current.items.find((x) => x.id === data.id);
     if (data.id && !was) throw Error('This event changed. Open it again.');
-    if (byVoice && current.items.some((x) => x.day === item.day && x.time === item.time &&
+    if (byVoice && current.items.some((x) => x !== was && x.day === item.day && x.time === item.time &&
       x.title.toLowerCase() === item.title.toLowerCase() && x.repeat === item.repeat)) return false;
     const saved = { ...item, id: was?.id || randomUUID(), at: Date.now(), rang: was?.rang || 0 };
     if (was && (was.day !== item.day || was.time !== item.time || was.alert !== item.alert)) saved.rang = 0;
     change({ ...current, items: [...current.items.filter((x) => x !== was), saved] });
-    return true;
+    return saved;
   }
   function drop(id) {
     const current = read(), items = current.items.filter((x) => x.id !== id);
@@ -114,11 +121,19 @@ module.exports = (ctx) => {
     const request = pending && pending.expires > Date.now() ? pending : null;
     pending = null;
     const current = read(), day = request?.day || options.day || dayKey(new Date());
-    const mode = request?.mode || (['month', 'week', 'agenda'].includes(options.mode) ? options.mode : 'month');
-    const period = range(day, mode, options.first === 1 ? 1 : 0);
+    if (!request && recent?.rows.length && !recent.rows.some((row) => dayKey(new Date(row.start)) === day)) recent = null;
+    const mode = request?.mode || (modes.includes(options.mode) ? options.mode : current.prefs.mode);
+    const first = current.prefs.first < 0 ? options.first === 1 ? 1 : 0 : current.prefs.first;
+    const period = range(day, mode, first);
+    const dates = intervals(current.items, period);
+    for (const row of conflicts(dates)) row.conflict = true;
     return {
-      day, mode, revision, color: current.color, ...period,
-      items: current.items.map(({ rang, at, ...item }) => item), dates: occurrences(current.items, period),
+      day, mode, revision, color: current.color, prefs: current.prefs, first, ...period,
+      items: current.items.map(({ rang, at, ...item }) => item), dates,
+      plan: openings(dates, day, current.prefs, Date.now()),
+      ...(request?.focusId && { focusId: request.focusId }),
+      ...(request?.editId && { editId: request.editId }),
+      ...(request?.cancelId && { cancelId: request.cancelId }),
       tasks: !!parts.tasks?.list, linked: !!parts.connections?.has?.('calendar'),
       ...(request?.draft !== undefined && { draft: request.draft }),
     };
@@ -140,7 +155,8 @@ module.exports = (ctx) => {
       if (remote !== parts.connections?.calendars || ids !== identities()) throw Error('Recheck your connected calendars.');
       for (const item of data.events) {
         if (!Number.isFinite(item.start) || item.start >= to || item.end <= from) continue;
-        result.push({ source: 'Connected', title: String(item.title || 'Busy').slice(0, 180), start: Math.max(from, item.start),
+        result.push({ source: 'Connected', title: String(item.title || 'Busy').slice(0, 180), start: item.start,
+          end: Number.isFinite(item.end) ? item.end : item.start + MINUTE,
           time: item.allDay ? '' : at(new Date(item.start)), color: 'rose' });
       }
       return { dates: result, partial: !!data.failed?.length || Number.isFinite(data.old) };
@@ -155,34 +171,51 @@ module.exports = (ctx) => {
       if (!colors.includes(color)) throw Error('Choose a calendar color.');
       change({ ...read(), color });
     },
-    clear({ revision }) { check(revision); change({ color: 'blue', items: [] }, true); },
-  });
+    preferences({ revision, prefs }) { check(revision); change({ ...read(), prefs: preferences(prefs) }); },
+    clear({ revision }) { check(revision); change({ color: 'blue', items: [], prefs: defaults }, true); },
+  }, () => { visit++; recent = null; });
+
+  async function cancel(item, when) {
+    const seen = generation, before = revision, opened = visit, expires = Date.now() + 90000;
+    if (!ctx.agent?.askApproval) {
+      open({ day: item.day, mode: 'day', cancelId: item.id });
+      return { answer: 'Confirm the deletion in Calendar. Nothing has been deleted yet.' };
+    }
+    const reply = await ctx.agent.askApproval('Delete the local calendar event for ' + when + ' and its reminder?', { local: true });
+    if (!reply?.yes) return { answer: 'I kept the event.' };
+    if (seen !== generation || before !== revision || opened !== visit || Date.now() >= expires ||
+        stopped || owner !== account() || !edge.active() ||
+        !ctx.home.window()?.isVisible() || !ctx.home.window()?.isFocused())
+      return { answer: 'The calendar or window changed. Nothing was deleted.' };
+    try { drop(item.id); }
+    catch { return { answer: 'I couldn’t delete that event on this PC.' }; }
+    open({ day: item.day, mode: 'day' });
+    return { answer: 'Deleted the local calendar event and its reminder.' };
+  }
 
   voice(talk, 'calendar', { order: 7.11, match(text, info = {}) {
     if (info.practice) return;
-    const request = command(text), seen = generation;
+    const connected = !!parts.connections?.has?.('calendar');
+    const context = recent && recent.expires > Date.now() && edge.active() && home.window()?.isFocused() ? recent : null;
+    const request = command(text, { connected, recent: !!context }), seen = generation, before = revision;
     if (!request) return;
     return { care: 'soon', run() {
-      if (!['typed', 'spoken'].includes(info.direct) || seen !== generation || info.wasAsked || ctx.agent?.approval ||
+      if (!['typed', 'spoken'].includes(info.direct) || seen !== generation || stopped || owner !== account() || info.wasAsked || ctx.agent?.approval ||
           talk.jobs?.starting || talk.jobs?.submitting?.()) return { answer: 'Ask me directly to use Calendar.', voice: '' };
-      if (!Object.hasOwn(request, 'words')) { open(request); return { answer: 'Here’s your calendar.' }; }
-      let item;
-      try { item = entry(request.words, Date.now(), read().color); } catch {}
-      if (!item) {
-        open({ draft: request.words.slice(0, 180) });
-        return { answer: 'Check the event and date in Calendar. Nothing was saved.' };
-      }
-      let added;
-      try { added = save(item, true); }
-      catch { return { answer: 'I couldn’t save that event on this PC.' }; }
-      open({ day: item.day });
-      return { answer: added ? 'Added to your calendar on this PC.' : 'That event is already on your local calendar.' };
+      if (before !== revision || connected !== !!parts.connections?.has?.('calendar') ||
+          context && (recent !== context || context.expires <= Date.now() || !edge.active() || !home.window()?.isFocused()))
+        return { answer: 'Your calendar changed. Ask me again.' };
+      try {
+        const current = read(), first = current.prefs.first < 0 ? weekStart : current.prefs.first;
+        return respond(request, { current, first, recent: context, now: Date.now(), open, save, cancel,
+          remember(value) { recent = value && { ...value, expires: Date.now() + 90000 }; } });
+      } catch { return { answer: 'I couldn’t confirm that calendar request on this PC.' }; }
     } };
   } });
   function reset() {
     generation++;
     revision++;
-    pending = book = null;
+    pending = book = recent = null;
     clearTimeout(timer);
     for (const notice of notices) notice.close?.();
     notices.clear();

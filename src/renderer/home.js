@@ -47,6 +47,9 @@ const PAGES = [
   { name: 'dinner', title: 'Dinner planner', icon: 'dinner', part: 'Everyday', words: 'meals weekly planning supper tonight recipes plates fridge shopping list cooking menu groceries grocery checklist' },
   { name: 'paper', title: 'Morning paper', icon: 'paper', part: 'Everyday', words: 'newspaper news rss atom feeds sports daily briefing' },
   { name: 'finish', title: 'Finish it', icon: 'finish', part: 'Everyday', words: 'you start he finishes learn examples table list folder spreadsheet patterns' },
+  { name: 'changes', title: 'Compare files', icon: 'changes', part: 'Tools', words: 'what did they change differences compare versions changes Word PDF sheets Excel revisions' },
+  { name: 'manuscript', title: 'Long documents', icon: 'manuscript', part: 'Tools', words: 'manuscript chapters revise proofread consistency outline rewrite tracked changes' },
+  { name: 'browserlink', title: 'Browser link', icon: 'browserlink', part: 'Tools', words: 'extensions Chrome Edge Firefox native messaging signed in tabs table Excel sites permissions activity' },
   { name: 'paperwork', title: 'Paperwork', icon: 'paperwork', part: 'Tools', words: 'my details fill forms autofill pdf scanned scan web fields answers' },
   { name: 'translation', title: 'Translate window', icon: 'translation', part: 'Tools', words: 'translation language this screen text overlay original keep going' },
   { name: 'guard', title: 'Scam guard', icon: 'guard', part: 'Tools', words: 'scams phishing is this real fraud suspicious links email website address check protection' },
@@ -54,6 +57,7 @@ const PAGES = [
   { name: 'evidence', title: 'Evidence tables', icon: 'evidence', part: 'Tools', words: 'compare documents side by side invoices receipts contracts quotes fees csv source columns' },
   { name: 'widgets', title: 'Widgets', icon: 'widgets', part: 'Tools', words: 'timer checklist note clock focus stopwatch' },
   { name: 'memory', title: 'Memory', icon: 'memory', part: 'Know', leaf: 'About you', words: 'remember about you facts forget playlists' },
+  { name: 'programs', title: 'Program guides', icon: 'programs', part: 'Know', words: 'learn this program applications apps teach software menus shortcuts show me how jobs' },
   { name: 'files', title: 'Your files', icon: 'folder', part: 'Know', words: 'documents folders search pdf' },
   { name: 'rewind', title: 'Rewind', icon: 'rewind', part: 'Know', words: 'history yesterday seen site page open before find again timeline' },
   { name: 'connections', title: 'Connections', icon: 'plug', part: 'Know', words: 'mail calendar apps gmail outlook notion' },
@@ -85,7 +89,7 @@ let how = {}, now = null, shortcut = ''; // his state, the job he is on, and the
 const pageOf = (name) => PAGES.find((p) => p.name === name), root = (name) => pageOf(name)?.of || name;
 // A focused button can contain a form value, an address or recognized text.
 // Even an in-memory Back entry must not keep a copy of those words.
-const PRIVATE = new Set(['calendar', 'writing', 'movies', 'dinner', 'paper', 'finish', 'paperwork', 'camera', 'evidence', 'translation', 'guard', 'sidekick', 'lessons']);
+const PRIVATE = new Set(['changes', 'manuscript', 'programs', 'browserlink', 'calendar', 'writing', 'movies', 'dinner', 'paper', 'finish', 'paperwork', 'camera', 'evidence', 'translation', 'guard', 'sidekick', 'lessons']);
 // Keep a reference to each edited control, never its private contents. A saved
 // form is redrawn, so its old controls no longer count. Grocery checkmarks are
 // saved as they change. Pantry filters and replacement previews are temporary.

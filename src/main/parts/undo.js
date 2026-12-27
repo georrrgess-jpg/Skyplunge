@@ -51,6 +51,12 @@ module.exports = (ctx) => {
   let settling = Promise.resolve(); // the last look at what a job has changed
   let busy = false; // something is being taken back
   const changed = () => home?.tell('history', {});
+  // Keep every access receipt visible, including in long, mixed jobs. The
+  // normal six-group summary still applies to the ordinary work.
+  const summary = (entry) => [
+    ...entry.steps.filter((s) => s.assistAccess).map((s) => s.what),
+    ...gist(entry.steps.filter((s) => !s.assistAccess), where.name.bind(where)).slice(0, 6),
+  ];
 
   // --- noting down -------------------------------------------------------------------------
   /** Words that arrive while a job is finishing go on without a new beginning. */
@@ -59,7 +65,8 @@ module.exports = (ctx) => {
     if (own) return own;
     if (!job) {
       const last = journal.jobs.find((j) => !j.beside);
-      job = last && Date.now() - (last.end || 0) < 5000 ? last : journal.begin({ text: agent.wish || 'Something you asked for', how: 'job' });
+      job = agent.assistPrivate?.() ? journal.begin({ text: 'Administrator window access', how: 'job', assistAccess: true }) :
+        last && Date.now() - (last.end || 0) < 5000 ? last : journal.begin({ text: agent.wish || 'Something you asked for', how: 'job' });
       watch.begin(job, windowsBefore());
     }
     return job;
@@ -110,11 +117,13 @@ module.exports = (ctx) => {
   const sortWindows = () => opening && watch.newWindows(opening.done, opening.ids);
 
   agent.on('begin', ({ text, by }) => {
-    if (!early) sortWindows();
+    const guarded = agent.assistPrivate?.();
+    if (!early && !guarded) sortWindows();
     const last = journal.jobs.find((j) => !j.beside);
     // The answer to a question of Bob's goes on with the same job.
     const goesOn = talk.jobs?.current?.reply && last?.outcome === 'ask' && Date.now() - last.end < REPLY_MS;
-    job = goesOn ? last : journal.begin({ text: String(text).slice(0, 300), how: 'job', ...(by ? { by: true } : {}) });
+    job = guarded ? journal.begin({ text: 'Administrator window access', how: 'job', assistAccess: true }) :
+      goesOn ? last : journal.begin({ text: String(text).slice(0, 300), how: 'job', ...(by ? { by: true } : {}) });
     where.last = null;
     changes(job);
     watch.begin(job, windowsBefore());
@@ -122,7 +131,7 @@ module.exports = (ctx) => {
   // Before a command, as afterwards it is too late to see how things were.
   const execute = agent.execute.bind(agent);
   agent.execute = async (cmd, batch) => {
-    if (agent.running && !alongside.getStore()) {
+    if (agent.running && !alongside.getStore() && !agent.assistPrivate?.()) {
       current();
       await watch.before(cmd).catch((e) => console.error('Undo:', e.message));
     }
@@ -139,14 +148,14 @@ module.exports = (ctx) => {
   let asking = false; // about files, which can be taken back
   const askApproval = agent.askApproval.bind(agent);
   agent.askApproval = async (question, options) => {
-    const files = asking || /^(?:explorer|pcmanfm)$/.test(watch.front()?.exe || '') || /^(?:save|change|delete|switch (?:on|off)|tick off|only remind you of) (?:the |your |a )?task\b/i.test(question);
+    const files = agent.assistPrivate?.() || asking || /^(?:explorer|pcmanfm)$/.test(watch.front()?.exe || '') || /^(?:save|change|delete|switch (?:on|off)|tick off|only remind you of) (?:the |your |a )?task\b/i.test(question);
     // Keep private confirmations (including Run's Open field) off live speech.
     const answer = await askApproval(question, options);
     if (answer.yes && job && !files && labelRisk(question)) watch.out(short(question.replace(/\?$/, ''), 90));
     return answer;
   };
   agent.on('caption', (c) => {
-    if (job && ['done', 'ask'].includes(c.kind) && c.text) job.said = short(c.text, 200);
+    if (job && !job.assistAccess && ['done', 'ask'].includes(c.kind) && c.text) job.said = short(c.text, 200);
   });
   agent.on('error', () => job && (job.problem = true));
   agent.on('spent', (s) => job && Object.assign(job, { usd: (job.usd || 0) + (s.usd || 0), turns: (job.turns || 0) + (s.turns || 0) }));
@@ -154,7 +163,10 @@ module.exports = (ctx) => {
     if (!job) return;
     const over = job, { said, usd, turns, problem } = over;
     job = null;
-    journal.patch(over, { end: Date.now(), said, usd, turns, outcome: agent.halted ? 'stopped' : problem ? 'failed' : agent.ended?.op || 'done' });
+    // Local administrator requests emit no normal error or completion
+    // caption. Only a confirmed result can count as completed.
+    const failed = problem || (over.assistAccess && (agent.refused || agent.ended?.op !== 'done'));
+    journal.patch(over, { end: Date.now(), said, usd, turns, outcome: agent.halted ? 'stopped' : failed ? 'failed' : agent.ended?.op || 'done' });
     settle(over);
   });
 
@@ -558,13 +570,13 @@ module.exports = (ctx) => {
         const days = settings.get('keepUndo');
         return { days, jobs: days === 0 ? [] : journal.jobs.filter(real).map((j, i) => ({
           at: j.at, text: j.text, running: j === job, outcome: j.cut ? 'cut' : j.outcome || '',
-          ...(i < 5 ? { id: j.id, said: j.said || '', did: gist(j.steps, where.name.bind(where)).slice(0, 6), undo: some(j) } : {}),
+          ...(i < 5 ? { id: j.id, said: j.said || '', did: summary(j), undo: some(j) } : {}),
         })) };
       }
       return {
         days: settings.get('keepUndo'), bytes: journal.size(), left: ctx.parts.recall?.page?.left() || [], // see recall.js, as are the next two
         jobs: journal.jobs.filter(real).map((j) => ({
-          id: j.id, at: j.at, text: j.text, scheduled: !!j.by, instant: j.how === 'instant', running: j === job, said: j.said || '', did: gist(j.steps, where.name.bind(where)).slice(0, 6),
+          id: j.id, at: j.at, text: j.text, scheduled: !!j.by, instant: j.how === 'instant', running: j === job, said: j.said || '', did: summary(j),
           cost: j.usd > 0 ? money(j.usd) : j.how === 'instant' || !j.turns ? 'free' : '', outcome: j.cut ? 'cut' : j.outcome || '', undone: j.undone || 0, undo: some(j), whole: whole(j), redo: !!j.undone && some(j, true),
         })),
       };

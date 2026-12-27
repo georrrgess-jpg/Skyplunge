@@ -340,6 +340,13 @@ function versions(v) {
 $('versionAct').onclick = () => page(newest?.newer ? 'install' : 'check').then(versions).catch((e) => toast(e.message));
 $('whatsNew').onclick = () => visit('news');
 $('openWriting').onclick = () => visit('writing');
+$('openBrowserLink').onclick = () => visit('browserlink');
+$('browserReads').onclick = async () => {
+  try {
+    const result = await bobApi.invoke('home:call', { page: 'siteactivity', name: 'show' });
+    if (!result?.ok) visit('browserlink');
+  } catch { visit('browserlink'); }
+};
 $('whatGoes').onclick = () => visit('privacy');
 document.addEventListener('versions', (e) => versions(e.detail));
 page('view').then(versions, () => {});

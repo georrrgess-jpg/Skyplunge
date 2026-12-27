@@ -116,7 +116,7 @@ class Session extends EventEmitter {
     this.stt.on('lost', () => {
       // Losing the queue also loses the label that made its words private.
       // Retire that capture before any late transcript can become a command.
-      if (this.compose?.on || this.spoken.some((u) => u.compose)) return this.discardTurn();
+      if (this.compose?.on || this.spoken.some((u) => u.compose || u.assistRoute)) return this.discardTurn();
       if (this.signed) this.setState('ready');
       this.resetSpeech();
       this.emit('transcript', { text: '', final: true });
@@ -131,7 +131,7 @@ class Session extends EventEmitter {
 
     this.ahead = new Ahead(this);
     this.stt.patience = (t) => {
-      if (this.compose?.on || this.agent.approval) return null; // a yes must be the whole answer
+      if (this.compose?.on || this.agent.approval || this.protectedSpeech()) return null; // a yes must be the whole answer
       if (this.gate) t = directAfterName(t) || t;
       if (!this.scribe?.on && (this.otherVoice(t) || this.personal(t))) return null;
       if (this.held) return this.patienceFor(t);
@@ -646,6 +646,7 @@ class Session extends EventEmitter {
    * may put in their mouth.
    */
   hintNow({ start = false } = {}) {
+    if (this.agent.assistPrivate?.()) return { context: ABOUT, keywords: [], asked: '' };
     const { strip } = this.agent, asked = !start && !this.agent.approval && (this.asked || this.agent.offered?.among) && this.lastLine ? this.lastLine.replace(/\s+/g, ' ').slice(0, 160) : '';
     const tongues = [...new Set((this.languages?.() || []).map((l) => l.split('-')[0].toLowerCase()))].slice(0, 3);
     const speak = tongues.some((l) => l !== 'en') ? ` They speak ${tongues.map((l) => languages().of(l)).join(' or ')}, and names may be in another language.` : '';
@@ -817,12 +818,13 @@ class Session extends EventEmitter {
     this.how = null;
     this.ahead.start();
     this.heard = { compose: !!this.compose?.on, approval: this.agent.approval, overBob: !!this.voice?.talking(), began: Date.now() - LAG_MS, epoch: this.epoch };
+    if (this.agent.assistRoute) this.heard.assistRoute = this.agent.assistRoute();
     // "Open the…" and a stop says nothing: he waits for the rest of that anyway. What sounded whole does.
     if (this.held?.ended && !this.held.must) this.stops.stopped(this.heard.began - this.held.ended);
     this.halfStopped = false;
     clearTimeout(this.holdTimer);
     // Never talk over the user. In a live conversation it takes more than a cough, see talk/call.js.
-    if (this.heard.compose || !this.live?.begins()) {
+    if (this.heard.compose || this.heard.assistRoute || !this.live?.begins()) {
       this.voice?.stop();
       if (this.answering) this.answering.hushed = true;
     }
@@ -838,6 +840,10 @@ class Session extends EventEmitter {
 
   /** A game may have come to the front since the last request, even while the stream was starting. */
   holdScreen() {
+    if (this.agent.assistPrivate?.()) {
+      this.screen.release();
+      return true;
+    }
     if (!this.sidekick?.holdScreen?.()) return false;
     const { screen } = this;
     if (screen.opening) screen.opening.promise.then(() => {
@@ -889,7 +895,16 @@ class Session extends EventEmitter {
       if (this.answering) this.answering.hushed = false; // only a cough
       if (this.held) this.waitForMore(this.held);
     }
-    if (!this.heard?.compose) this.live?.ends();
+    if (!this.heard?.compose && !this.heard?.assistRoute) this.live?.ends();
+  }
+
+  // A protected utterance stays local even after a focus change. In
+  // particular, partial transcripts must never start shortcuts or chat.
+  protectedSpeech(heard = this.spoken[0] || this.heard) {
+    if (!this.agent.assistRoute) return null;
+    const route = heard?.assistRoute || this.agent.assistRoute();
+    if (route && heard) heard.assistRoute = route;
+    return route;
   }
 
   /** A firm address to another program takes priority even in the middle of a conversation.
@@ -915,6 +930,11 @@ class Session extends EventEmitter {
     if (this.gate && !(text = this.gate(text, false))) return; // called by his name: is it really there? See wake.js
     const heard = this.spoken[0] || this.heard;
     if (heard?.epoch !== undefined && heard.epoch !== this.epoch) return;
+    if (this.protectedSpeech(heard)) {
+      this.ahead.over();
+      if (text && isStop(text)) this.stopEverything();
+      return;
+    }
     if (!this.scribe?.on && (this.otherVoice(text, heard) || this.personal(text))) return this.ahead.over();
     this.emit('transcript', { text: this.held ? `${this.held.text} ${text}` : text, final: false });
     if (heard?.overBob && this.voice?.isEcho(text)) return;
@@ -1010,6 +1030,19 @@ class Session extends EventEmitter {
       if (!nobody && !this.held && turn.voiced > UNHEARD_MS && Date.now() - this.lastTalk < TALKING_MS && !this.live?.line && !this.agent.running && !this.scribe?.on && !heard.overBob) {
         this.emit('caption', { kind: 'ask', text: 'I heard you, but could not make out the words. Say it once more, a little closer to the microphone, or type it.', voice: 'I heard you, but not the words. Once more, please.' });
       }
+    }
+    const route = this.protectedSpeech(heard);
+    if (route) {
+      this.held = this.sent = null;
+      clearTimeout(this.holdTimer);
+      this.live?.passOver?.();
+      this.listens(false);
+      this.emit('transcript', { text: '', final: true });
+      turn.assistAccess = true;
+      // Leave the literal out of ordinary submit wrappers, including the
+      // option to collect several spoken requests into one.
+      if (text && !stopped) return this.dispatch(text, { spoken: true, turn }, route);
+      return;
     }
     // Checked before joining it to an unfinished sentence: "Send it to the... never mind."
     if (text && isStop(text) && !this.agent.approval) {
@@ -1285,6 +1318,7 @@ class Session extends EventEmitter {
   /** The sentence is over, and nothing is done about it yet: they see that he has heard it. It decides nothing. */
   onCaught(text) {
     if (this.compose?.on || (this.spoken[0] || this.heard)?.compose) return;
+    if (this.protectedSpeech()) return;
     if (this.muted || this.waitForSpeech) return;
     if (!this.active || this.state !== 'ready' || this.agent.running || this.agent.approval || this.held || this.spoken[0]?.overBob || this.live?.line) return;
     if ((this.gate && !(text = this.gate(text, false))) || isStop(text) || isUnfinished(text) || !clean(text)) return;
@@ -1296,6 +1330,11 @@ class Session extends EventEmitter {
   /** The finished transcript differs from what Bob already acted on. Rare. */
   onRevised(text, turn = {}) {
     if (turn.compose || this.compose?.on) return;
+    if (turn.assistAccess) {
+      if (turn.assistJob && turn.assistJob === this.jobs.current?.id && this.agent.running) this.agent.halt();
+      return;
+    }
+    if (this.agent.assistPrivate?.()) return;
     if (!this.active || this.muted || this.waitForSpeech || !text || this.madeUp(text, turn.voiced)) return;
     if (turn.overheard || turn.sidekick || turn.play || turn.translation || turn.paperwork || turn.daily || turn.lens || this.otherVoice(text) || this.personal(text)) return;
     const said = text, read = this.heardAs(text);
@@ -1363,7 +1402,11 @@ class Session extends EventEmitter {
    *                                          6. the agent, with what was done of it already
    * test/together.test.js has a table of sentences and who gets them.
    */
-  async submit(text, options = {}) {
+  submit(text, options = {}) {
+    return this.dispatch(text, options, this.agent.assistRoute?.());
+  }
+
+  async dispatch(text, options, route) {
     if (this.fromPreviousAccount()) return interrupted();
     if (this.agent.retiring) {
       const epoch = this.epoch;
@@ -1371,16 +1414,37 @@ class Session extends EventEmitter {
       if (epoch !== this.epoch) return interrupted();
     }
     const localOnly = !!(options.localOnly || options.by?.localOnly || this.localTask());
-    return this.requests.run({ account: this.account, localOnly }, () => this.accept(text, options));
+    return this.requests.run({ account: this.account, localOnly }, () => this.accept(text, options, route));
   }
 
-  async accept(text, { spoken = false, during = null, turn = null, by = null, whole = false, reviewed = false, direct = null, anchor = null, onDrawing, localOnly = false } = {}) {
+  async accept(text, { spoken = false, during = null, turn = null, by = null, whole = false, reviewed = false, direct = null, anchor = null, onDrawing, localOnly = false } = {}, route) {
     const submission = this.jobs.submitting(), guarded = !!submission || whole;
     const accepted = this.epoch;
     const lost = () => accepted !== this.epoch || this.fromPreviousAccount() || (submission && this.jobs.starting !== submission);
     if (lost()) return interrupted();
     if (!this.active) await this.start({ voice: false });
     if (lost() || !this.active) return interrupted();
+    // This boundary precedes even local skills, scheduled shortcuts, quick
+    // chat, routine matching and the ordinary 'asked' subscribers.
+    route ||= this.agent.assistRoute?.();
+    if (route) {
+      if (guarded || reviewed || by || localOnly || this.localTask()) return interrupted('Administrator access needs a fresh request.');
+      if (isStop(text)) return this.stopEverything();
+      if (this.agent.running || this.agent.approval) {
+        this.agent.halt();
+        return interrupted();
+      }
+      this.ahead.over();
+      this.answering?.abort();
+      this.clearing?.abort();
+      this.early = [];
+      this.asked = this.chatted = false;
+      this.last = this.by = null;
+      this.request = (this.request || 0) + 1;
+      route(text);
+      if (turn) Object.assign(turn, { assistAccess: true, assistJob: this.jobs.current?.id });
+      return;
+    }
     // A scheduled shortcut may have skipped cost consent precisely because
     // the whole plan was local. Re-plan against today's desktop, then use
     // only the ordinary vetted shortcut executor. No chat, macro or fallback.
@@ -1991,12 +2055,17 @@ class Session extends EventEmitter {
 
   async perform(step) {
     const { input } = this;
+    const checkAccess = () => {
+      if (this.agent.assistPrivate?.()) throw Object.assign(new Error('Administrator access stopped. Check the window.'), { pushedBack: true });
+    };
+    checkAccess();
     this.review?.checkTarget?.();
     this.seen = null;
     // A stop counts from here on, whatever this is waiting for.
     const { epoch, stopped: { signal } } = this;
     const still = () => {
       if (epoch !== this.epoch) throw new Error('stopped');
+      checkAccess();
     };
     const press = async (combo, times = 1) => {
       const keys = combo.split('+');

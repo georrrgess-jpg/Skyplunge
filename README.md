@@ -4,6 +4,22 @@ Bob lives at the top of your Windows screen. Press **Ctrl+Shift+Space**, say wha
 
 ![Bob's own window while he looks for a flight: the step he is on, what comes next, today's tasks and what he did lately](assets/screenshot.png)
 
+## Bob 6.3 preview
+
+Open **What’s new** to try the new tools. The Bob installer is a local Windows preview. The [browser extension source](https://github.com/georrrgess-jpg/Skyplunge/tree/bob-browser-source) is published separately.
+
+| Try this | What happens |
+| --- | --- |
+| **“What did they change?”** | Pick the newer file. Choose the older one or ask **“Find the earlier version in my folders.”** Scroll both versions together, jump to important changes and check uncertain scans. Say **“Accept all but the third”** to prepare a new marked Word copy or **“Write to them about it”** for a draft you can review. |
+| **“Open long documents.”** | Choose a Word or text file to map it on this PC. Try **“Check this document for contradictions”** or **“Where do we say something else about this?”** Select a paragraph for context. Inspect the time and cost estimate before starting online editing. Pause, resume and review changes by kind. |
+| **“Learn this program.”** | With a Windows app in front, build a local guide. Open **Program guides** to edit names, review a shareable version, turn automatic reading off or teach up to three jobs. Use a test account or blank file before an interactive tour. |
+| **“Connect the browser extension for Chrome.”** | Bob prepares the Windows link after you approve setup. Finish loading the extension in your browser. Choose a site, read a tab and try **“Find the tab with the invoice”** or **“Copy this table to Excel, all twelve pages.”** Click the blue frame to stop. |
+| **“Open my calendar for January 7, 2027.”** | See that day’s events and gaps. Set preferred hours, week start, event length and colors. Ask **“Find me an hour tomorrow.”** The local planner checks Bob’s events. Review any connected calendars separately before booking. |
+
+Use [Browser link setup](browser-host/README.md) for Chrome, Edge and temporary Firefox loading. Review a site carefully before granting access. Tab search and summaries only include sites set to **Always here**. In **Settings**, choose **View activity** for today’s reads.
+
+The separate Windows administrator companion is disabled and excluded from the preview. See the [6.3 verification notes](BOB-6.3-REVIEW.md) for supported formats, test results and limitations.
+
 ## Bob 6.2 preview
 
 The Windows preview adds a local calendar, two writing tools and Movie Night. The public download still points to the published version.

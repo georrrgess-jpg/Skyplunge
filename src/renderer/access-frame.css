@@ -1,0 +1,4 @@
+html,body { margin:0; width:100%; height:100%; box-sizing:border-box; background:transparent; overflow:hidden; pointer-events:none }
+body { border:3px solid #ffb94c; box-shadow:inset 0 0 0 1px #3c2204,inset 0 0 12px #ffb94c60; text-align:center; border-radius:7px }
+span { display:inline-block; background:#ffb94c; color:#281807; border-radius:0 0 8px 8px; font:700 11px/18px 'Segoe UI',sans-serif; padding:0 9px 1px }
+@media(forced-colors:active) { body { border:4px solid Highlight } span { color:HighlightText; background:Highlight } }

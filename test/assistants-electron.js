@@ -58,6 +58,31 @@ async function check(mode) {
     return net.fetch(pathToFileURL(path.join(base, pathname)).href);
   });
 
+  // Run the actual workers from the selected tree. A successful page mount
+  // alone cannot tell us if an archive can load the worker and PDF modules.
+  {
+    const signal = new AbortController().signal;
+    const docs = load('manuscript/documents'), reader = load('changes/read');
+    const revisions = load('library/revisions'), { book, make } = load('rules/pages');
+    const before = 'We may pay $750 by June 2, 2027.', after = 'We must pay $825 by June 8, 2027.';
+    const earlier = path.join(profile, 'before.pdf'), newer = path.join(profile, 'after.docx');
+    const tracked = path.join(profile, 'checked.docx');
+    fs.writeFileSync(earlier, require('./pretend-docs').pdf([before]));
+    const original = make(load('library/revision-package').fromText(Buffer.from(after)));
+    fs.writeFileSync(newer, original);
+    const parse = async (file) => reader.read(await reader.local(file, signal), { signal });
+    const result = await reader.run({ before: await parse(earlier), after: await parse(newer) }, signal);
+    assert.deepEqual(result.changes.map((r) => r.kind), ['meaning','money','date']);
+    const source = await docs.open(newer, signal);
+    assert.equal(source.map.ps[0].text, after);
+    const report = await revisions.write(newer, tracked, [
+      { id:'p1', text:before, kind:'amount', reason:'Restore the earlier offer.' },
+    ], { signal, sourceHash:source.hash });
+    assert.ok(report.verified && report.tracked === 1);
+    assert.match(book(fs.readFileSync(tracked)).get('word/document.xml').toString(), /<w:ins\b/);
+    assert.deepEqual(fs.readFileSync(newer), original);
+    console.log('Verified the PDF and Word comparison, map worker and tracked Word copy.');
+  }
   const isWin = process.platform === 'win32', prefs = { look: 'dark', accent: '#FFB020', motion: 'less', hasKey: false };
   ipcMain.handle('settings:get', () => prefs);
   const { Settings } = load('settings');
@@ -109,8 +134,9 @@ async function check(mode) {
     speaker: Object.assign(new EventEmitter(),{mode:() => 'windows',say:(text) => spoken.push(text),stop(){}}),
     app, home, ROOT, isWin, screen, send, electron: { safeStorage }, parts: {},
     settings: { key: () => '', get: (key) => prefs[key], set:(change) => Object.assign(prefs,change) },
-    talk: Object.assign(new EventEmitter(), { use() {}, active: false }),
-    input: { listWindows: () => [] }, agent: {}, windows: () => ({}), listen() {}, onQuit: (f) => quit.push(f),
+    // Each mounted part subscribes once. Use the same limit as main.js.
+    talk: Object.assign(new EventEmitter().setMaxListeners(40), { use() {}, active: false }),
+    input: { listWindows: () => [] }, agent: new EventEmitter().setMaxListeners(40), windows: () => ({}), listen() {}, onQuit: (f) => quit.push(f),
   };
   for (const part of ['guard', 'paperwork', 'play', 'sidekick', 'translation', 'dinner', 'finish']) ctx.parts[part] = load('parts/' + part)(ctx);
   ctx.parts.paper = load('parts/paper')(ctx,{fetchFeed:async () => [{title:'Fixture news',summary:'Example',date:0,source:'news.example.org',link:'https://news.example.org/story'}]});
@@ -121,7 +147,7 @@ async function check(mode) {
   const changes = [];
   ctx.onSettings = (f) => changes.push(f);
   ctx.broadcast = () => changes.forEach((f) => f());
-  for (const name of ['calendar', 'writing', 'movies']) ctx.parts[name] = load('parts/' + name)(ctx);
+  for (const name of ['calendar', 'writing', 'movies', 'browserlink', 'changes', 'programs', 'manuscript']) ctx.parts[name] = load('parts/' + name)(ctx);
   Object.assign(prefs, { pace: 'smart', budget: 3, voice: 'windows', listening: 'thrifty', conversation: 'quick' });
   const { Purse } = load('parts/start');
   const purse = new Purse(path.join(profile, 'spent.json'));
@@ -360,6 +386,12 @@ async function check(mode) {
     assert.equal(ctx.parts.calendar.list().length,1);
     assert.doesNotMatch(fs.readFileSync(path.join(profile,'calendar-private.json'),'utf8'),/doctor/i);
   }
+  for (const [words,page] of [['What did they change?', 'changes'], ['Open long documents', 'manuscript'],
+    ['Open program guides', 'programs'], ['Open browser link', 'browserlink']]) {
+    await request(words);
+    await everyday(page);
+  }
+  console.log('Verified voice routing and protected views for comparison, long documents, program guides and browser link.');
   await request('Open writing settings.');
   await wait('!!document.querySelector(".wr-hero")');
   assert.equal(BrowserWindow.getAllWindows().length,1);

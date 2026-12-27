@@ -451,6 +451,7 @@ class Batch {
     const note = e.pushedBack ? e.message : `"${short(line.trim(), 80)}" failed: ${e.message}.`;
     // A no from the user is never got around, and neither is a password box.
     if ((e.missing || (HARMLESS.has(cmd.op) && !e.pushedBack)) && !this.agent.refused && !/password/.test(e.message)) {
+      if (e.missing) this.agent.emit('program-miss', { cmd });
       this.agent.learnFrom(app, line, false);
       this.failing = { line, what, note, app, odd: !e.pushedBack };
       return;
@@ -700,6 +701,12 @@ class Agent extends EventEmitter {
    * @returns true when the running step goes on, so that nothing shows yet that he has heard it
    */
   send(text, { goingOn = false, from = null, how = '', strong = !how } = {}) {
+    // A correction invalidates a protected job. Never add it to the goal
+    // or leave it in the inbox for a fresh, unprotected loop after abort.
+    if (this.running && this.assistPrivate?.()) {
+      this.halt();
+      return false;
+    }
     const now = this.busyWith(), going = this.running && !this.approval;
     this.inbox.push(text);
     this.halted = false;
@@ -866,6 +873,7 @@ class Agent extends EventEmitter {
 
   /** @returns true when it got to the end, false when the model has to go on from here */
   async followRoute() {
+    if (this.assistPrivate?.()) return this.assistLocal();
     const { text, lines, done, how, failed, worked } = this.route;
     this.route = null;
     this.ctl = new AbortController();
@@ -883,6 +891,7 @@ class Agent extends EventEmitter {
     // so either another page is in front now, or the picture has to be another one.
     if (smooth && batch.acts.length && shot.look && this.input.foregroundTitle() === title) {
       await this.settle({ quiet: 110, max: 1100 }, signal);
+      if (this.assistPrivate?.()) return true;
       const now = await this.screen.grab();
       if (difference(shot.look, now.look) < SAME) batch.halt('But the screen looks just as it did before, so perhaps nothing happened.');
     }
@@ -925,6 +934,7 @@ class Agent extends EventEmitter {
 
   /** The small grey copy of the screen as it is now, if there is one. */
   async glimpse(how) {
+    if (this.assistPrivate?.()) return null;
     return this.screen.look ? this.screen.look(how) : (await this.screen.grab()).look;
   }
 
@@ -976,6 +986,7 @@ class Agent extends EventEmitter {
 
   /** Waits for the picture to stop changing, or for the user to interrupt. */
   async settle(options, signal) {
+    if (this.assistPrivate?.()) return;
     let onAbort;
     await Promise.race([
       this.screen.settle(options),
@@ -1060,6 +1071,7 @@ class Agent extends EventEmitter {
 
   /** Called when the user starts to speak: looks up what will be needed by the time they finish. */
   prepare({ speculate = true, signal, eligible, onLate } = {}) {
+    if (this.assistPrivate?.()) return;
     if (speculate) {
       const { halts } = this;
       const allowed = () => this.halts === halts && !this.running && !this.approval && !(this.spent >= this.limit) && (!eligible || eligible());
@@ -1077,6 +1089,7 @@ class Agent extends EventEmitter {
 
   /** Their words are over and will be there in a moment: the picture and the tabs that go with them, in case the model is asked. */
   nearly() {
+    if (this.assistPrivate?.()) return;
     this.screen.prepare?.();
     this.lookAtTabs();
   }
@@ -1121,6 +1134,12 @@ class Agent extends EventEmitter {
       while (!this.halted) {
         await this.free();
         if (this.halted) break;
+        // A protected job stays local throughout, including before the first
+        // approval and after the window or a grant disappears.
+        if (this.assistPrivate?.()) {
+          await this.assistLocal();
+          break;
+        }
         if (this.recovery.pending) {
           this.trail.mixed = true;
           this.parked = null;
@@ -1261,6 +1280,7 @@ class Agent extends EventEmitter {
     const items = seen && String(seen.hwnd) === String(front?.id) ? seen.items : [];
     const lines = [
       ...advice({ front: here, texts: asked || wish, wish, trouble, items, has: this.guided }),
+      ...(here ? this.programGuide?.(here, wish, this.guided, !!trouble) || [] : []),
       ...(here ? this.lessons.about(placeOf(front), wish).filter((l) => !this.guided.has(l.key)) : []),
       ...notesFor({ text: asked || wish, app: appOf(here), title: front ? pageTitle(front.title) : '', stuck: this.stuck >= 2 && !this.wordy, interrupted: this.interrupted }, this.guided).map((n) => ({ key: n.key, text: `[${n.text}]` })),
     ];
@@ -1525,9 +1545,11 @@ class Agent extends EventEmitter {
 
   /** Keep the original object with its exact frame, including after a reconnect. */
   async modelShot(signal) {
+    if (this.assistPrivate?.()) throw new Error('Administrator windows cannot be captured.');
     const front = this.inFrontNow();
     try {
       const shot = await this.screen.grab({ defer: true, signal });
+      if (this.assistPrivate?.()) throw new Error('Administrator windows cannot be captured.');
       shot.front = front;
       return shot;
     } catch (e) {
@@ -1571,6 +1593,7 @@ class Agent extends EventEmitter {
   }
 
   async turn() {
+    if (this.assistPrivate?.()) return this.assistLocal();
     if (this.resting) await this.rests();
     if (this.halted) return true;
     if (!this.by && this.holds.size) return false;
@@ -1656,6 +1679,7 @@ class Agent extends EventEmitter {
         // turn. It never grants permission to send a waiting image. A socket
         // may reconnect between composing the request and writing its bytes.
         const beforeSend = () => {
+          if (this.assistPrivate?.()) throw new Error('Administrator windows cannot be captured.');
           if (signal.aborted || this.halted || (!this.by && this.holds.size)) throw new ApiError('interrupted', 'aborted');
           this.checkBudget();
           if (this.screen.checkShot) {
@@ -1888,6 +1912,7 @@ class Agent extends EventEmitter {
   }
 
   async execute(cmd, batch) {
+    if (this.assistAccess && await this.assistAccess(cmd, batch)) return;
     const { signal, shot } = batch;
     const { input, screen } = this;
     direct.preferApp(cmd, this.request || this.wish, ['type', 'paste', 'set'].includes(cmd.op) ? this.front() : null);
@@ -1905,6 +1930,7 @@ class Agent extends EventEmitter {
         throw Object.assign(new Error(`they had you wait for ${Math.max(1, Math.round(paused / 1000))} s, and the screen may have changed. Not run yet; go on from what you see now`), { pushedBack: true });
       }
     }
+    if (cmd.op === 'list' && this.browserStep && await this.browserStep(cmd, batch)) return;
     if (!['click', 'press'].includes(cmd.op)) await this.slip?.settled(batch); // those two see to it themselves, while the pointer is on its way
     // The model can send a query and Enter as a single line. Give the
     // query the ordinary typing checks, then verify its edit and actual
@@ -1935,6 +1961,7 @@ class Agent extends EventEmitter {
         await this.sameWindow(batch);
         await this.landed();
       }
+      if (this.browserStep && await this.browserStep(cmd, batch)) return;
       const textInput = ['type', 'paste', 'write'].includes(cmd.op);
       if (batch.opening && (textInput || ['set', 'press', 'click'].includes(cmd.op))) await fields.receiveLauncher(this, batch);
       else if (moves(cmd) && cmd.op !== 'key') batch.opening = null;

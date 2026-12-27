@@ -19,6 +19,8 @@ const KINDS = [
   ['spelling', '(?:spellings?|names?)'], ['lesson', '(?:corrections?|lessons?)'], ['playlist', '(?:play ?lists?)'],
   ['guide', '(?:(?:study )?guides?)'], ['sheet', '(?:work ?sheets?|(?:practice )?(?:tests?|quiz(?:zes)?))'], ['tutorial', '(?:tutorials?|step[- ]by[- ]steps?)'],
   ['calendar', '(?:calendar (?:events?|entries|entry)|appointments?)'], ['movies', 'movie night (?:preferences|profile|settings)'],
+  ['browserlink', 'browser (?:form values?|items?|activity)'], ['manuscript', '(?:long document|manuscript) jobs?'],
+  ['programs', 'program guides?'],
   ['writing', 'writing (?:preferences|profile|settings)'],
   ['dinner', '(?:dinner plans?|dinner planners?)'], ['paper', '(?:morning papers?|morning editions?)'],
   ['evidence', '(?:evidence tables?|document comparisons?)'],

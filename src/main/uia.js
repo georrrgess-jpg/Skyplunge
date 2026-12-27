@@ -505,6 +505,24 @@ class Uia {
     return r && !r.error ? { quiet: true, ...r } : { needsMouse: true, x, y, why: 'it can’t be scrolled from the inside' };
   }
 
+  // A discovery read deliberately bypasses the general outline and all its
+  // caches. The worker never asks for document text, URLs or field values.
+  async programMap({ hwnd, pid }, { parent = 0, step, cancelled, manual = false } = {}) {
+    const { desk } = this, since = version();
+    const valid = () => hwnd > 0 && pid > 0 && !isProtected(hwnd,since) && !isProtected(parent,since) &&
+      Number(desk.foreground()) === hwnd && desk.pidOf(hwnd) === pid && !desk.ownWindow(hwnd) && !desk.outOfReach(hwnd);
+    if (!valid() || (step && (!this.quiet || !cancelled))) return null;
+    const popups = desk.popupsOver(hwnd).map(Number);
+    if (popups.length > 1 || popups.some((x) => isProtected(x))) return null;
+    const timeout = 2200;
+    const result = await this.lister.ask({ kind:'programMap', hwnd, pid, parent, popups, step, cancelled,
+      manual:manual === true && !step && !parent && !popups.length, until:Date.now() + timeout - 150 }, timeout);
+    // An information dialog may now own the foreground. The caller must
+    // establish its ownership independently before doing anything else.
+    if (!result || result.error || (step?.how !== 'info' && !valid())) return null;
+    return result;
+  }
+
   /** Everything in a window with exactly one of these names, in view or not, with its state. */
   async called(hwnd, names) {
     const all = await this.scout.ask({ kind: 'named', hwnds: [hwnd], names, partly: false }, 1500);

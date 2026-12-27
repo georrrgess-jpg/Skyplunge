@@ -427,7 +427,9 @@ function wire() {
     home.open(typeof page === 'string' ? page : '');
   });
   onIsland('dropjob', (id) => talk.dropJob?.(id));
-  onIsland('answer', ({ id, yes }) => agent.answer(yes === true, '', Number(id)));
+  onIsland('answer', ({ id, yes }) => {
+    if (!parts.accessibility?.answer?.(Number(id), yes === true)) agent.answer(yes === true, '', Number(id));
+  });
   onIsland('speaking', (kind) => {
     speaker.heardPlaying(!!kind);
     send(capture, 'duck', kind);
