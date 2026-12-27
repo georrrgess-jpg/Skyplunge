@@ -8,8 +8,12 @@ const { Offers } = require('../crew/offers');
 const { hourOf, taken, dueSoon, unattached, cheaper } = require('../crew/notices');
 const { nextAfter } = require('../tasks/when');
 const { legible } = require('../outside');
+const { recentFiles, originalName, STEP } = require('../downloads');
 
 const COMING = /\.(?:crdownload|part|partial|opdownload|download)$/i;
+const DOWNLOAD = /\b(?:download(?:ed|ing)?|install(?:er|ing)?|export(?:ing|ed)?|fetch|save (?:as|a copy)|herunterladen|télécharger|descargar|scarica|downloaden|baixar)\b/i;
+const GET_FILE = /\b(?:get|grab|pull|save|retrieve)\b.{0,100}(?:\b(?:attachments?|files?|drivers?|installers?|images?|photos?|pictures?|pdfs?|documents?|reports?|statements?|receipts?|invoices?|bills?|archives?|videos?|copies|downloads)\b|\.[a-z\d]{2,8}\b)/i;
+const forDownload = (text) => DOWNLOAD.test(text) || GET_FILE.test(text);
 const TIMES = { look: 3000, most: 45 * 60e3, after: 2500, start: 20000 };
 const short = (s, n = 60) => (String(s).length > n ? `${String(s).slice(0, n - 1).trim()}…` : String(s));
 
@@ -40,7 +44,7 @@ module.exports = (ctx, more = {}) => {
   }
 
   // --- while he is at it ----------------------------------------------------------------------------------------
-  let written = '', attached = false, begun = 0, coming = new Set();
+  let written = '', attached = false, begun = 0, download;
   const told = new Set(); // no remark twice a day
   const once = (line) => !!line && !told.has(line) && !!told.add(line);
   const downloads = () => {
@@ -50,13 +54,14 @@ module.exports = (ctx, more = {}) => {
       return '';
     }
   };
-  const inFolder = async () => (await fs.promises.readdir(downloads()).catch(() => [])).filter((n) => COMING.test(n));
+  const watching = () => talk.active && how() !== 'quiet';
 
   agent.on('begin', ({ text = '', by } = {}) => {
     written = '';
     attached = false;
     begun = Date.now();
-    inFolder().then((all) => (coming = new Set(all)));
+    if (download) download.until = begun; // the previous job's delayed check may still be pending
+    download = { likely: forDownload(text), until: Infinity };
     if (by || how() === 'quiet') return;
     look(text).catch((e) => console.error('Thinking along:', e.message));
   });
@@ -74,6 +79,9 @@ module.exports = (ctx, more = {}) => {
     mention(line, { still });
   }
   agent.on('did', ({ cmd = {}, line = '' }) => {
+    if (download && !download.likely && /^(?:click|double|press|menu|choose|until|open|download)$/.test(cmd.op)) {
+      download.likely = forDownload(line) || forDownload(cmd.name || cmd.label || cmd.op);
+    }
     if (/^(?:type|write|paste|fill|office|mail|insert)$/.test(cmd.op) || cmd.text) written = `${written}\n${cmd.text || line}`.slice(-6000);
     if (/\battach:|\b(?:attach|insert) (?:file|a file)|[a-z]:\\[^"|]+\.\w{2,5}/i.test(line)) attached = true;
   });
@@ -101,38 +109,53 @@ module.exports = (ctx, more = {}) => {
   };
 
   // --- what was left open -------------------------------------------------------------------------------------------
-  let following = null;
   agent.on('finished', () => {
-    if (following || how() === 'quiet' || !begun || !downloads()) return;
-    const wish = agent.wish || '', from = begun;
+    const wish = agent.wish || '', from = begun, job = download;
+    if (!job || !watching() || !(job.likely || forDownload(wish))) return;
+    const dir = downloads();
+    if (!dir) return;
     setTimeout(async () => {
-      const mine = (await inFolder()).filter((n) => !coming.has(n));
-      if (mine.length && !following) follow(wish, from);
+      if (!watching()) return;
+      const names = await fs.promises.readdir(dir).catch(() => []);
+      // Older downloads may still be growing. Only follow files created during this job.
+      const partial = await recentFiles(dir, from, (n) => COMING.test(n), names);
+      const mine = new Set(partial.filter((f) => f.created >= from - STEP && f.created < job.until).map((f) => f.name));
+      if (mine.size) await follow(wish, from, dir, mine, names);
     }, times.after).unref?.();
   });
   /** A download that he has set going outlives the job. */
-  function follow(wish, from) {
-    const end = Date.now() + times.most, before = new Set();
-    const dir = downloads();
+  async function follow(wish, from, dir, mine, initial) {
+    const end = Date.now() + times.most;
+    const expected = new Set([...mine].map((n) => n.replace(COMING, '')).filter((n) => /\.[a-z\d]{1,8}$/i.test(n)).map(originalName));
+    const before = expected.size ? null : new Set(initial);
+    // A browser can reserve an empty final file before writing it. An unchanged
+    // previous copy, by contrast, is no evidence that the new download finished.
+    const candidate = (n) => !COMING.test(n) && !/^(?:[.~]|desktop\.ini$)|\.tmp$/i.test(n) && (before ? !before.has(n) : expected.has(originalName(n)));
+    const existing = before ? [] : await recentFiles(dir, from, candidate, initial);
+    const reserved = new Map(existing.map((f) => [f.name, f]));
     const round = async () => {
-      following = null;
-      if (Date.now() > end || !talk.active) return;
-      const names = await fs.promises.readdir(dir).catch(() => []), still = names.some((n) => COMING.test(n) && !coming.has(n));
-      if (still) return void (following = setTimeout(round, times.look)).unref?.();
-      const all = await Promise.all(names.filter((n) => !COMING.test(n) && !before.has(n) && !/^(?:[.~]|desktop\.ini$)/i.test(n)).map(async (n) => ({ n, s: await fs.promises.stat(path.join(dir, n)).catch(() => null) })));
-      const [got] = all.filter(({ s }) => s?.isFile() && s.size && Math.max(s.mtimeMs, s.birthtimeMs) >= from).sort((a, b) => b.s.mtimeMs - a.s.mtimeMs);
+      if (Date.now() > end || !watching()) return;
+      const names = await fs.promises.readdir(dir).catch(() => []);
+      if (names.some((n) => mine.has(n) || (before && COMING.test(n) && !before.has(n)))) return void setTimeout(round, times.look).unref?.();
+      // "Plan.pdf.crdownload" identifies its own file. For "Unconfirmed 12" only a new name is evidence.
+      const all = await recentFiles(dir, from, candidate, names);
+      const changed = all.filter((f) => {
+        const was = reserved.get(f.name);
+        return f.size && (!was || was.size !== f.size || was.time !== f.time);
+      });
+      if (!expected.size && changed.length !== 1) return; // no safe way to choose
+      const [got] = changed.sort((a, b) => b.mtime - a.mtime);
       if (!got) return; // it was cancelled
-      const setup = /\.(?:exe|msi|msix|appx)$/i.test(got.n), file = legible(got.n).replace(/[“”"]/g, ''), name = short(file); // a name with quotes in it could end the quote below and go on as the user's words
+      const setup = /\.(?:exe|msi|msix|appx)$/i.test(got.name), file = legible(got.name).replace(/[“”"]/g, ''), name = short(file); // a name with quotes in it could end the quote below and go on as the user's words
       const offer = setup ? { question: 'Should I go on with the install?', request: `Install “${file}” from my Downloads folder` } : { question: 'Should I open it?', request: `Open “${file}” from my Downloads folder` };
-      mention(`The download “${name}” is ready.`, { wait: 10 * 60e3, offer: offers.may(offer.question, { own: !setup && !/\bopen\b/i.test(wish) }) ? offer : null });
+      mention(`The download “${name}” is ready.`, { still: watching, wait: 10 * 60e3, offer: offers.may(offer.question, { own: !setup && !/\bopen\b/i.test(wish) }) ? offer : null });
     };
-    following = setTimeout(round, times.look);
-    following.unref?.();
+    setTimeout(round, times.look).unref?.();
   }
   /** Jobs that were cut off when he was closed: once, when they are back. */
   let asked = false;
   const leftOver = () => {
-    const cut = (ctx.parts.crew?.past || []).filter((p) => String(p.id).startsWith('cut-') && Date.now() - p.over < 2 * 86400e3);
+    const cut = (ctx.parts.crew?.past || []).filter((p) => !p.noReplay && !p.retryBlocked && String(p.id).startsWith('cut-') && Date.now() - p.over < 2 * 86400e3);
     if (asked || !cut.length || how() === 'quiet') return;
     asked = true;
     const [p] = cut;

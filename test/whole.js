@@ -44,7 +44,7 @@ async function whole(t, options) {
       if (name === 'art-easel') setImmediate(() => page('canvas:easelready'));
       return win;
     },
-    parts: {}, ClipboardItem: class {}, clipboard: { read: async () => [], write: async () => {}, writeText: async () => {} },
+    parts: {}, ClipboardItem: class {}, clipboard: { read: async () => [], readText: async () => '', write: async () => {}, writeText: async () => {} },
     clip: { isSecret: async () => false, keep() {}, leave: async () => {}, pasted() {}, lend: async () => {}, giveBack: async () => {} },
     send: (w, channel, data) => {
       sent.push({ to: w === 'island' ? 'island' : 'panel', channel, data: structuredClone(data) });
@@ -83,6 +83,7 @@ async function whole(t, options) {
     page('canvas:gone'); // its clock stops
     off();
     await api.inside.list.writing;
+    await ctx.parts.skills?.store?.writing;
     await ctx.parts.crew?.saving?.(); // a queued job may still be flushing the Workshop history
     await ctx.parts.web?.saving?.();
     await ctx.parts.long?.settled?.();

@@ -11,7 +11,7 @@ const numbers = require('../src/main/parts/numbers');
 function rig(t, run = true) {
   const state = { hwnd: 11, over: 11, pid: 42, title: run ? 'Run' : 'First tab', approved: true, mode: 'risky' };
   const button = { x: 450, y: 450, w: 90, h: 30, type: 50000, name: run ? 'OK' : 'Send', automationId: 'first' };
-  const edit = { x: 450, y: 520, w: 250, h: 30, type: 50004, name: 'Open:', value: 'calc', runtime: 'field', focused: true };
+  const edit = { x: 450, y: 520, w: 250, h: 30, type: 50004, name: 'Open:', value: 'calc', runtime: 'field', focused: true, password: false };
   const talk = Object.assign(new EventEmitter(), { active: true, epoch: 1, use: (s) => { talk.skill = s; } });
   const done = [], asked = [], display = { bounds: { x: 0, y: 0, width: 900, height: 900 } };
   const input = {
@@ -30,6 +30,7 @@ function rig(t, run = true) {
     outline: async () => new Outline([{ ...button }, { ...edit }]), focused: async () => state.focus || { ...edit },
     lookAt: async (x, y, target) => {
       const hit = y === 520 ? edit : button;
+      if (hit === button) state.checkingButton?.();
       return { ...hit, mine: !target || (hit.type === target.type && hit.name === target.name && (!target.automationId || target.automationId === hit.automationId)) };
     },
   };
@@ -65,6 +66,17 @@ test('numbers, grid and pointer all approve the live Run command once, including
     assert.deepEqual(a.asked, ['Run “calc”?'], action);
     assert.deepEqual(a.done, [['click', 450, 450]], action);
   }
+});
+
+test('an edit during the last button lookup invalidates even an approved Run command', async (t) => {
+  const a = rig(t);
+  await a.say('show numbers');
+  a.state.approving = () => { a.state.checkingButton = () => { a.edit.value = 'something else'; }; };
+  const message = await a.say('press 1');
+  assert.deepEqual(a.asked, ['Run “calc”?']);
+  assert.equal(a.edit.value, 'something else');
+  assert.deepEqual(a.done, []);
+  assert.match(message, /changed|could not be verified/);
 });
 
 test('no stale Run click after a denial, value change, new target, window, tab, stop or covering layer', async (t) => {

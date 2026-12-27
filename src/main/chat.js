@@ -1,9 +1,25 @@
 'use strict';
 // The quick lane: questions that need knowledge, not hands. No screenshot and
 // a short brief, and the first sentence is spoken while the rest is written.
-const { SEARCH_USD, wordOf } = require('./openai');
+const { ApiError, SEARCH_USD, wordOf } = require('./openai');
 const { Thrift, leans } = require('./thrift');
 const { textTokens } = require('./sight');
+const { setTimeout: pause } = require('node:timers/promises');
+
+// A provider that rejects the cap must not silently turn Saver into
+// unlimited web research. A plain answer or a free source can still work.
+function checkSearchLimit(settings, unlimited) {
+  if (unlimited && (settings.sessionSaver || settings.sparing || settings.get('pace') === 'saver')) {
+    throw Object.assign(new Error('I couldn’t limit web searches on this connection. Saver kept web search off.'), { code: 'search_limit' });
+  }
+}
+
+// Re-evaluate after a slow handshake and on a reconnect. A new preference
+// can narrow a pending search, but must never broaden what was requested.
+function capSearch(body, settings, thrift, limits) {
+  checkSearchLimit(settings, !body.max_tool_calls);
+  if (body.max_tool_calls) body.max_tool_calls = Math.min(body.max_tool_calls, thrift.searchLimit(limits));
+}
 
 const BRIEF = `You are Bob, a quick, warm and professional assistant living at the top of the user's screen. Your answer is read aloud, so talk naturally and clearly.
 - Answer at once in 1 to 3 short sentences, the answer itself first. Go longer only if they ask for a story, a list or detail.
@@ -60,6 +76,12 @@ class Chat {
   constructor({ socket, settings, history, place, thrift = new Thrift(settings), sources = null, now = Date.now }) {
     Object.assign(this, { socket, settings, history, place, thrift, sources, now });
     this.kept = new Map(); // answers: what was asked -> { text, until }
+    this.resetAccount();
+  }
+
+  resetAccount() {
+    this.owner = this.socket?.accountSignal;
+    this.kept.clear();
     this.unlimited = false; // the server does not know the limit for searches
     this.search = true;
     this.last = null; // what the latest answer cost: { usd, searches, at }
@@ -70,13 +92,19 @@ class Chat {
    * @param given passages from the user's documents to answer from
    * onSentence(text, first) fires for each finished sentence; onText(all so far) for the screen.
    */
-  async ask(text, { signal, onSentence, onText, onCost, given = '' } = {}) {
-    this.last = { usd: 0, searches: 0, at: Date.now() };
+  async ask(text, { signal, onSentence, onText, onCost, given = '', authorize, beforeSend } = {}) {
+    // The whole question, including local sources, backoff and retries,
+    // belongs to one account. A reconnect on the same key is still fine.
+    if (this.owner !== this.socket?.accountSignal) this.resetAccount();
+    if (this.owner) signal = signal ? AbortSignal.any([signal, this.owner]) : this.owner;
+    signal?.throwIfAborted?.();
+    const receipt = this.last = { usd: 0, searches: 0, at: Date.now() };
     if (DOUBTS.test(text)) this.kept.clear();
     const key = !given && this.keyOf(text), old = key && this.kept.get(key);
     if (old && old.until > this.now()) return this.again(old.text, { onSentence, onText });
-    const answer = await this.find(text, { signal, onSentence, onText, onCost, given });
-    if (key && answer.outcome === 'answered') {
+    const answer = await this.find(text, { signal, onSentence, onText, onCost, given, receipt, authorize, beforeSend });
+    signal?.throwIfAborted?.();
+    if (key && answer.outcome === 'answered' && !answer.degraded) {
       this.kept.delete(key);
       this.kept.set(key, { text: answer.text, until: this.now() + (QUICK.test(text) ? KEEP.quick : ABOUT_NOW.test(text) || answer.looked ? KEEP.now : KEEP.always) });
       if (this.kept.size > MOST_KEPT) this.kept.delete(this.kept.keys().next().value);
@@ -100,9 +128,9 @@ class Chat {
   }
 
   /** The cheapest way that has the answer: what the model knows, then free sources, then a search. */
-  async find(text, { signal, onSentence, onText, onCost, given }) {
+  async find(text, about) {
+    const { signal, given } = about;
     const search = !this.search || given ? 'off' : ABOUT_NOW.test(text) && !VAGUE.test(text) ? 'offered' : 'on request';
-    const about = { signal, onSentence, onText, onCost, given };
     if (search !== 'offered') {
       const answer = await this.sure(text, { ...about, search });
       if (answer.outcome !== 'search') return answer;
@@ -114,7 +142,7 @@ class Chat {
       if (answer.outcome === 'answered' || answer.outcome === 'ignore') return { ...answer, looked: true };
     }
     const answer = await this.sure(text, { ...about, search: 'offered' });
-    return answer.outcome === 'search' ? this.sure(text, { ...about, search: 'off' }) : { ...answer, looked: true };
+    return answer.outcome === 'search' ? this.sure(text, { ...about, search: 'off' }) : answer.degraded ? answer : { ...answer, looked: true };
   }
 
   /**
@@ -125,17 +153,36 @@ class Chat {
   async sure(text, { search: wanted, ...about }) {
     let search = wanted, minded = false, guessed = false;
     for (let tries = 0; ; tries++) {
+      about.signal?.throwIfAborted?.();
+      if (search === 'offered') checkSearchLimit(this.settings, this.unlimited);
+      if (about.authorize && !(await about.authorize())) throw new ApiError('The spending limit prevented an answer.', 'budget', { declined: true });
+      about.signal?.throwIfAborted?.();
       try {
         const answer = await this.once(text, { ...about, search });
         if (minded) this.search = false;
         this.thrift.proven('question');
-        return answer;
+        // A plain fallback during an outage is useful right now, but not a
+        // verified answer to a later question about today's news or prices.
+        return wanted === 'offered' && search === 'off' ? { ...answer, degraded: true } : answer;
       } catch (e) {
-        if (!about.signal?.aborted && !e.spoken && !this.unlimited && e.body?.max_tool_calls && /max_tool_calls/.test(`${e.param} ${e.message}`)) {
+        if (about.signal?.aborted || e.spoken || ['auth', 'quota', 'network', 'permission', 'region', 'aborted', 'budget', 'search_limit'].includes(e.code)) {
+          this.thrift.recant('question');
+          throw e;
+        }
+        // An ordinary question never needs the screen because a server is
+        // busy. Allow one short retry, honouring the provider's backoff.
+        if (['rate', 'busy', 'timeout', 'incomplete'].includes(e.code) || e.status >= 500) {
+          this.thrift.recant('question');
+          if (tries || e.after > 1500 || e.code === 'timeout') throw e;
+          await pause(Math.max(220, e.after || 0), undefined, { signal: about.signal });
+          if (search === 'offered') search = 'off';
+          continue;
+        }
+        if (!this.unlimited && e.body?.max_tool_calls && /max_tool_calls/.test(`${e.param} ${e.message}`)) {
           this.unlimited = true;
           continue;
         }
-        const over = about.signal?.aborted || e.spoken || tries >= 4 || ['auth', 'quota', 'network'].includes(e.code);
+        const over = tries >= 4;
         if (!over && search === 'offered' && !guessed) {
           search = 'off';
           minded = /invalid|unsupported|tool|not_found|400/.test(`${e.code} ${e.message}`);
@@ -152,7 +199,7 @@ class Chat {
     }
   }
 
-  async once(text, { signal, onSentence, onText, onCost, search = 'off', given = '', found = '' }) {
+  async once(text, { signal, onSentence, onText, onCost, search = 'off', given = '', found = '', receipt = this.last, beforeSend }) {
     let all = '', told = 0, decided = false;
     const flush = (end) => {
       const clean = speakableText(all);
@@ -185,7 +232,7 @@ class Chat {
     const charge = (r) => {
       const searches = (r.output || []).filter((o) => o.type === 'web_search_call').length;
       const usd = this.thrift.cost(model, r, tier) + SEARCH_USD * searches;
-      if (this.last) Object.assign(this.last, { usd: this.last.usd + usd, searches: this.last.searches + searches });
+      if (receipt) Object.assign(receipt, { usd: receipt.usd + usd, searches: receipt.searches + searches });
       onCost?.(usd - SEARCH_USD * searches, 'think');
       if (searches) onCost?.(SEARCH_USD * searches, 'search');
     };
@@ -199,7 +246,7 @@ class Chat {
       store: false,
       instructions,
       ...(long ? { prompt_cache_options: { mode: 'explicit' } } : {}),
-      ...(search === 'offered' && !this.unlimited ? { max_tool_calls: SEARCHES[this.settings.get('pace')] || SEARCHES.other } : {}),
+      ...(search === 'offered' && !this.unlimited ? { max_tool_calls: this.thrift.searchLimit(SEARCHES) } : {}),
       ...(search === 'offered' ? { tools: [{ type: 'web_search', search_context_size: 'low', user_location: { type: 'approximate', ...this.place() } }] } : {}),
       reasoning: { effort },
       service_tier: tier,
@@ -210,8 +257,13 @@ class Chat {
     try {
       all = await wordOf(this.socket, body, {
         signal, charge,
+        beforeSend: () => {
+          beforeSend?.();
+          if (search === 'offered') capSearch(body, this.settings, this.thrift, SEARCHES);
+        },
         settled: (said) => CODE.test(said),
         onText: (said) => {
+          if (signal?.aborted) return;
           first ||= Date.now();
           all = said;
           if (!CODE.test(said)) flush(false);
@@ -220,13 +272,15 @@ class Chat {
     } catch (e) {
       throw Object.assign(e, { spoken: told > 0, body });
     }
+    signal?.throwIfAborted?.();
     if (first && effort === 'none' && search !== 'offered') this.thrift.heard({ asked: text, tier, ms: first - sent });
     const word = CODE.exec(all)?.[1];
     if (word && !decided) return { outcome: word.toLowerCase(), text: '' };
     flush(true);
     const answer = speakableText(all).replace(/\s+/g, ' ').trim();
-    return { outcome: answer ? 'answered' : 'screen', text: answer };
+    if (!answer) throw Object.assign(new Error('The answer was empty.'), { code: 'incomplete' });
+    return { outcome: 'answered', text: answer };
   }
 }
 
-module.exports = { Chat, speakableText, SENTENCE, ABOUT_NOW, followsUp };
+module.exports = { Chat, speakableText, SENTENCE, ABOUT_NOW, followsUp, checkSearchLimit, capSearch };

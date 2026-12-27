@@ -40,6 +40,7 @@
 .jobs header { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 4px; min-height: 30px; padding: 0 2px 0 10px; font-size: var(--t-1); line-height: 1.35; color: color-mix(in srgb, var(--dust) 72%, var(--cream)); font-variant-numeric: tabular-nums; }
 .jobs.attention header { color: var(--amber); font-weight: var(--w-2); }
 #watch { display: inline-flex; gap: 3px; align-items: center; flex: none; }
+#jobsBrief { display: none; }
 #jobTrack { display: flex; flex: none; gap: 4px; margin: 2px 8px 8px; }
 #jobTrack i { height: 3px; flex: 1; background: var(--fill-3); border-radius: 2px; }
 #jobTrack .running { background: var(--bob); }
@@ -81,36 +82,68 @@
 :root[data-roomy] .jobs li { padding-block: 0; }
 :root[data-roomy] .jobs small { padding-bottom: 8px; }
 :root[data-roomy] :is(.jobs .title, .jobs header .link) { min-height: var(--hit); }
-:root[data-roomy] #go { width: 44px; height: 44px; right: 2px; bottom: 2px; }
+:root[data-roomy] #go { width: 44px; height: 44px; right: 5px; bottom: max(2px, calc(.735 * var(--t-3) - 9px)); }
 :root[data-roomy] .composer textarea { padding-right: 60px; }
 :root[data-roomy] .palette li { min-height: var(--hit); }
+
+/* Keep a real, scrollable row below a long summary. A wide status such
+   as “Ready to resume” must not take the job name or its close button away. */
+@container (width < 30em) {
+  #jobsSum { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+  #jobsBrief { display: block; }
+  .jobs header { flex-wrap: wrap; line-height: var(--lh-1); }
+  .jobs header .link { padding-inline: 4px; }
+  .drawer-in > .jobs, .drawer-in > .jobs:has(li:only-child), .drawer-in > .jobs:has(~ .caption:not([hidden])) { flex: none; min-height: 0; }
+  .jobs ul { max-height: min(12em, 48vh); }
+  /* An arriving answer and the tools can otherwise squeeze both scroll
+     areas flat. Keep the first job and the answer available together. */
+  .jobs:has(~ .caption:not([hidden])) ul { max-height: min(5em, 32vh); mask: none; }
+  .drawer-in > .caption { flex: none; max-height: min(9em, 40vh); }
+  .jobs li { grid-template-columns: minmax(0, 1fr) var(--hit); gap: 4px; padding: 6px; }
+  .jobs .kind { display: none; }
+  .jobs .title { white-space: normal; overflow-wrap: anywhere; }
+  .jobs em { grid-area: 2 / 1 / 3 / -1; justify-self: start; max-width: 100%; white-space: normal; line-height: var(--lh-1); }
+  .jobs small { grid-column: 1 / -1; }
+  #jobList .icon-btn { grid-area: 1 / 2; margin: 0; align-self: start; }
+  #jobList li { padding-block: 6px; }
+  #jobList li + li { border-top: 1px solid var(--line); }
+}
+@container (width < 10em) {
+  .jobs header { padding-inline: 2px; }
+  #watch svg { display: none; }
+}
 
 /* ----------------------------------------------------------- the question --- */
 /* What could go wrong stands above it, the facts below, and the two answers together at the right: the harmless one first. */
 /* Read a long question and its details in one scroll area. Leave both
    answers and the text field in place while reading. */
-.drawer-in:has(> .approval:not([hidden])) { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(4em, 1fr) auto auto; }
+.drawer-in:has(> .approval:not([hidden])) { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(3em, 1fr) auto auto; }
 .approval { --stake: var(--dust); padding: 16px; display: grid; grid-row: span 2; grid-template-rows: subgrid; gap: 16px; }
-#approvalText { overflow-y: auto; overscroll-behavior: contain; }
-#approvalText.more-below { mask: linear-gradient(#000 calc(100% - 18px), transparent); }
+#approvalText { overflow-y: auto; overscroll-behavior: contain; user-select: text; overflow-wrap: anywhere; }
+/* Never fade an amount, a filename or the end of the question. */
+#approvalText.more-below { mask: none; }
+#approvalText::-webkit-scrollbar-thumb { border-width: 3px; background-color: var(--dust); }
+#approvalText[tabindex="0"] + .row { border-top: 1px solid var(--line-2); padding-top: 6px; }
 #approvalText:focus-visible { mask: none; outline: 2px solid var(--tint); outline-offset: 3px; }
 .approval[data-risk='lost'] { --stake: var(--coral); }
 .approval:is([data-risk='out'], [data-risk='money']) { --stake: var(--amber); }
 .risk { display: flex; align-items: center; gap: 7px; margin: 0 0 6px; font-size: var(--t-2); font-weight: var(--w-2); line-height: var(--lh-1); color: var(--stake); }
-.risk svg { width: calc(17px * var(--sign)); height: calc(17px * var(--sign)); fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.risk svg { flex: none; width: calc(17px * var(--sign)); height: calc(17px * var(--sign)); fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .approval p { font-size: var(--t-4); font-weight: var(--w-2); letter-spacing: -0.01em; line-height: 1.33; margin: 0; text-wrap: pretty; overflow-wrap: anywhere; }
 .approval p:has(+ .about:not([hidden])) { margin-bottom: 10px; }
 /* What the question is about, in full: a path, an address, or the words that go out */
-.about { display: grid; gap: 6px; font-size: var(--t-2); line-height: 1.45; user-select: text; }
+.about { display: grid; gap: 6px; padding: 8px 10px; border-radius: var(--r-1); background: var(--well); box-shadow: inset 0 0 0 1px var(--line-2); font-size: var(--t-2); line-height: 1.45; user-select: text; }
 .fact { display: grid; grid-template-columns: calc(58px * var(--text)) minmax(0, 1fr); gap: 12px; }
 .fact small { font-size: inherit; color: var(--dust); }
-.fact span { white-space: pre-line; overflow-wrap: anywhere; }
+.fact span { white-space: pre-wrap; overflow-wrap: anywhere; }
 /* Side by side while there is room; else each on a line of its own, in the order the keys take: how to say it, no, yes */
 .row { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 12px 8px; }
 .row button { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: max(40px, var(--hit)); max-width: 100%; padding: 6px 16px 6px 12px; border-radius: var(--r-2); font-weight: var(--w-2); font-size: var(--t-3); line-height: var(--lh-1); transition: background var(--d-quick), box-shadow var(--d-quick), scale var(--d-press); }
 .row svg { flex: none; width: calc(18px * var(--sign)); height: calc(18px * var(--sign)); fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .row button:active { scale: 0.97; }
 .row button:focus-visible { outline: 2px solid var(--tint); outline-offset: 2px; }
+#yesIcon { display: flex; }
+#yesWord { overflow-wrap: anywhere; }
 .yes { background: var(--key-face); color: var(--on-key); box-shadow: var(--key-light); }
 .yes:hover { filter: brightness(0.93); }
 .approval[data-risk='lost'] .yes { background: linear-gradient(180deg, #cf2f45, #b9273c); color: #fff; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2); }
@@ -118,6 +151,9 @@
 .no:hover { background: var(--fill-3); }
 .mid { flex: 1 1 auto; display: grid; gap: 3px; min-width: 0; }
 .hint { font-size: var(--t-1); line-height: 1.4; color: var(--dust); }
+#hint::first-letter { text-transform: uppercase; }
+.hint.needed { font-weight: var(--w-2); color: var(--amber); }
+#byKeys i { display: none; }
 /* With large words, how to say it stands above the two, and they share a line as long as there is room */
 :root[data-text='large'] .mid { flex-basis: 100%; }
 :root[data-text='large'] .row button { flex: 1 1 auto; }
@@ -126,13 +162,30 @@
 .approval:not([hidden]) ~ .composer { margin: 12px 0 0; }
 .approval:not([hidden]) ~ .composer textarea { max-height: min(20vh, 2lh + 26px); }
 @container (width < 18em) {
-  .drawer-in > .approval { padding: 10px; gap: 8px; }
+  .drawer-in > .approval { padding: 10px; gap: 6px; }
   .approval p { font-size: var(--t-3); }
   /* The answer field already prompts for yes or no. Keep any correction. */
   .approval:has(~ .composer:not([hidden])) .mid:not(:has(.needed)) { display: none; }
-  :root[data-roomy] .row { gap: 8px; }
-  .row button { padding-inline: 8px; gap: 4px; }
+  .approval .row { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px; align-items: stretch; }
+  .row button { min-width: 0; padding: 4px 8px; }
+  .row svg, #yesIcon { display: none; }
   .row span { overflow-wrap: anywhere; }
+  .mid { grid-column: 1 / -1; gap: 0; }
+  .hint { line-height: var(--lh-1); }
+  #byKeys span { display: none; }
+  #byKeys { display: flex; gap: 6px; align-items: center; }
+  #byKeys i { display: flex; flex: none; }
+  #byKeys svg { display: block; width: 1em; height: 1em; stroke-width: 1.8; }
+  #byKeys kbd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+  .approval:not([hidden]) ~ .composer { margin-top: 8px; }
+}
+@media (max-height: 540px) {
+  :root[data-text='large'] .drawer-in:has(> .approval:not([hidden])) { padding: 8px; grid-template-rows: minmax(2.7em, 1fr) auto auto; }
+  :root[data-text='large'] .drawer-in > .approval { gap: 4px; padding: 8px; }
+  :root[data-text='large'] .approval .row { gap: 6px; }
+  :root[data-text='large'] .row button { line-height: 1.2; padding-block: 3px; }
+  :root[data-text='large'] .approval:not([hidden]) ~ .composer textarea { min-height: max(48px, 1lh + 12px); max-height: calc(1lh + 12px); padding-block: 6px; }
+  :root[data-text='large'] .approval:not([hidden]) ~ .composer #go { bottom: max(2px, calc(.735 * var(--t-3) - 16px)); }
 }
 
 /* ----------------------------------------------------------- the text box --- */
@@ -142,8 +195,9 @@
 .composer textarea::placeholder { color: var(--dust); }
 #go { position: absolute; right: 7px; bottom: 7px; width: max(34px, var(--hit)); height: max(34px, var(--hit)); padding: 0; border-radius: var(--r-1); background: var(--flow); color: var(--on-bob); display: grid; place-items: center; transition: scale var(--d-press), background var(--d-quick), color var(--d-quick); }
 #go svg { width: calc(18px * var(--sign)); height: calc(18px * var(--sign)); fill: none; stroke: currentColor; stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round; }
+#go:not([data-action='draft']) .draft, #go:not([data-action='page']) .page, #go:is([data-action='draft'], [data-action='page']) .send { display: none; }
 #go:active { scale: 0.92; }
-.composer:has(textarea:placeholder-shown) #go, #go:disabled { background: var(--fill-2); color: var(--dust); }
+.composer:has(textarea:placeholder-shown:not([aria-activedescendant])) #go, #go:disabled { background: var(--fill-2); color: var(--dust); }
 
 /* What one can ask, to pick with the arrow keys */
 .palette { list-style: none; margin: 8px -4px 0; padding: 0; max-height: min(calc(296px * var(--text)), calc(100vh - 210px)); overflow-y: auto; overscroll-behavior: contain; scroll-padding: 28px 0 4px; }
@@ -155,13 +209,13 @@
 .palette svg { width: calc(18px * var(--sign)); height: calc(18px * var(--sign)); fill: none; stroke: var(--dust); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .palette [aria-selected='true'] svg { stroke: var(--tint); }
 .palette span { min-width: 0; overflow-wrap: anywhere; }
-.palette small { font-size: var(--t-1); color: var(--dust); opacity: 0; }
-.palette li:is(:hover, [aria-selected='true']) small { opacity: 1; }
+.palette small { font-size: var(--t-1); color: var(--dust); }
+.palette li:is(:hover, [aria-selected='true']) small { color: var(--cream); }
 .palette .none { display: block; color: var(--dust); cursor: default; background: none; }
 @container (width < 25em) {
   .drawer-in > .palette { flex: none; max-height: min(40vh, 9em); }
   .palette li { grid-template-columns: calc(18px * var(--sign)) minmax(0, 1fr); }
-  .palette small { grid-column: 2; opacity: 1; }
+  .palette small { grid-column: 2; }
 }
 
 @media (forced-colors: active) {

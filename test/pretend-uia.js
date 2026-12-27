@@ -165,6 +165,7 @@ const AUTOMATION = table({
 
 pretend.arrays = 0;
 const FUNCTIONS = {
+  IsWindowVisible: (hwnd) => Number(hwnd) !== pretend.hiddenWindow,
   SafeArrayGetLBound: (_a, _dim, out) => (out[0] = 0, 0),
   SafeArrayGetUBound: (a, _dim, out) => (out[0] = a.length - 1, 0),
   SafeArrayGetElement: (a, i, out) => (out[0] = a[i[0]], 0),

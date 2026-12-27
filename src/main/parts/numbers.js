@@ -148,7 +148,7 @@ module.exports = (ctx) => {
     const old = task.panel.list, now = await take(task.panel.where);
     check(task);
     const hit = follow(t, old, now.list);
-    if (!hit || !sameId(t.owner, hit.owner) || hit.off || hit.on !== t.on || hit.open !== t.open || hit.rowLabel !== t.rowLabel) return null;
+    if (!hit || !sameId(t.owner, hit.owner) || hit.off || hit.on !== t.on || hit.open !== t.open || hit.rowLabel !== t.rowLabel || hit.rowKey !== t.rowKey) return null;
     return hit;
   }
 
@@ -193,12 +193,13 @@ module.exports = (ctx) => {
     }
     await input.click(x, y, { button, count, signal, sure: async () => {
       stable();
-      if (submit) await agent.guardRunSubmit(signal, { local: true });
+      const verifyRun = submit && await agent.guardRunSubmit(signal, { local: true });
       if (JSON.stringify(hit) !== JSON.stringify(await read())) deny();
-      if (target?.rowLabel) {
+      if (target?.rowLabel || target?.rowKey) {
         const now = await still(target, task);
         if (!now || now.x !== x || now.y !== y) deny();
       }
+      if (verifyRun) await verifyRun();
       stable();
     } });
     return hit.name;

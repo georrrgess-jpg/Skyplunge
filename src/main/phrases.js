@@ -115,8 +115,9 @@ const titled = (name) => SPELLED[name] || (/\./.test(name) ? name : name.replace
 const openStep = (name, extra) => ({ kind: 'open', doing: `Opening ${name}`, note: `Opened ${name}`, ...extra });
 const searchStep = (q, where = 'google', about = {}) => ({ kind: 'open', target: SEARCHES[where] + encodeURIComponent(q), solo: true, query: q, where, doing: `Searching ${where === 'google' ? '' : `${where} `}for ${quote(q)}`, note: `Searched ${where === 'google' ? '' : `${where} `}for “${quote(q)}”`, ...about });
 
-// "Switch to dark mode" is about the app itself.
-const INSIDE = /\b(?:mode|theme|view|language|account|profile|layer|sheet|page|slide|landscape|portrait|one|settings|home|messages|search|files|photos|calendar|mail|english|french|spanish|german)\b/i;
+// "Switch to dark mode" is about the app itself. If the explicit tab
+// rules decline e.g. "the ninth tab", don't guess a title from it later.
+const INSIDE = /\b(?:mode|theme|view|language|account|profile|layer|sheet|page|tabs?|slide|landscape|portrait|one|settings|home|messages|search|files|photos|calendar|mail|english|french|spanish|german)\b/i;
 const NOT_A_NAME = /\b(and|then|in|on|with|to|new|file|link|first|second|next|this|that|it|when|if|after|at|until|about|for|of|from)\b/i;
 const GENERIC = /^(?:link|file|files|task|tasks|phone|media|player|video|image|picture|photo|document|email|mail|message|page|folder|game|app|web|control|center|panel|tool|tools|editor|viewer|recorder|voice|sound|remote|connection|desktop|quick|support|help|home|search|security|update|user|cloud|one|project|report|list|item|result|article|post|chat|call|meeting|invite|attachment|download|menu|start|sheet|slide|presentation|notes?|new|first|last|next|signals|cursors|times?|words|cells?|team|box|door|window|budget|invoice|letter|drawer|bank|bottle|book|story|store ?front|disk|system|information|event|map|character|keyboard|intel|graphics)$/i;
 const BROWSER = '(?:the |my )?(?:google |microsoft |mozilla )?(?:chrome|edge|brave|vivaldi|firefox)(?: browser)?';
@@ -241,6 +242,8 @@ const P = new Phrases({
   browser: '(browser|chrome|google chrome|edge|microsoft edge|firefox|brave|opera|vivaldi)',
   doc: '(page|web page|webpage|site|website|document|doc|pdf|sheet|spreadsheet|file|article|email|text)',
   picture: '(pictures|images|photos|pics)',
+  address: "[(the|my)] [(browser|browser's)] (address|url|search and address) bar",
+  lineEnd: 'to [the] (start|beginning|end) of [(the|this|my)] [current] line',
 });
 
 Object.assign(GAPS, {
@@ -248,31 +251,64 @@ Object.assign(GAPS, {
   browser: '(?:browser|google chrome|chrome|microsoft edge|edge|firefox|brave|opera|vivaldi)',
   place: `(?:${Object.keys(SEARCHES).sort((a, b) => b.length - a.length).join('|').replace(/ /g, ' ?')})`,
   folder: FOLDER.replace('(', '(?:'),
+  // Navigation takes a small whole number. A level such as "4 percent" is
+  // valid for the volume, but must never become a tab number or a key count.
+  hops: '(?:[1-9]|one|two|three|four|five|six|seven|eight|nine)',
+  tabOrder: `(?:${ORDINALS.slice(0, 8).join('|')}|1st|2nd|3rd|[4-8]th)`,
   page: `(?:${[...PAGES.keys()].sort((a, b) => b.length - a.length).join('|')})`,
 });
 const size = (s = '') => (/little|bit|tad|touch|smidge|notch|hair|slight|fraction/i.test(s) && !/good bit/i.test(s) ? 'small' : /lot|loads|way|much|bunch|good bit/i.test(s) ? 'large' : 'normal');
 const place = (s) => Object.keys(SEARCHES).find((k) => k.replace(/ /g, '') === s.toLowerCase().replace(/ /g, ''));
 
-// Tabs.
+// Tabs. For relative positions the window matters. A tab in an editor,
+// for example, is not a reason to bring a background browser to the front.
+const onWeb = (c) => !c.front || isBrowser(front(c) || {});
 const newTab = ({ browser } = {}) => key('ctrl+t', 'New tab', { tab: true, solo: true, files: true, ...(browser && { browser: browser.toLowerCase() }) });
-P.add(['[(make|open|give|get|create|start|add|have|i need|i want|pop)] [up] [me] [(a|another|one)] (new|fresh|blank|empty|another|extra) [{browser}] tab [in [(the|my)] {browser}]', '(open|make|give|get|create|add) [up] [me] (a|another|one more) tab', 'another tab'], newTab);
+P.add(['[(make|open|give|get|create|start|add|have|i need|i want|pop)] [up] [me] [(a|another|one|one more)] (new|fresh|blank|empty|another|extra) [{browser}] tab [in [(the|my)] {browser}]', '(open|make|give|get|create|add) [up] [me] (a|another|one more) tab', 'another tab'], newTab);
 P.add('<close> [(the|this|that|my|a)] [(current|open|active)] [{browser}] tab [(in|on|from) [(the|my)] {browser}] [[that] (i am|i\'m|we are|we\'re) (on|in|at)]', ({ browser = '' }) => key('ctrl+w', 'Closed the tab', { tab: true, files: true, closes: true, browser: browser.toLowerCase() }));
 P.add([
   '(reopen|restore|recover|bring back|get back|open|undo closing|open again) [(the|that|my)] [(last|previous|most recent)] [(closed|last closed|recently closed|just closed|previous|last)] tab [(that|which)] [i [just] closed] [by (accident|mistake)] [again]',
   '(bring|get|open) (the|that|my) [last] [closed] tab (back|again) [up]', 'undo (close|closing) [(the|that|this)] tab', 'i [(just|accidentally|didn\'t mean to)] (closed|close) (that|the|a|this|my) [wrong] tab [by (accident|mistake)] [and] [please] [can you] (bring|get|open|reopen|restore|undo) (it|that) [(back|again)]',
 ], (_, c, t) => (/^open (?:the |that |my )?(?:last |previous )?tab$/i.test(t) ? null : key('ctrl+shift+t', 'Reopened the tab', { tab: true })));
+P.add([
+  '(reopen|restore|recover|bring back|get back|open) (the|that|my) [last] [browser] tab [(that|which)] i [just] [accidentally] closed [by (accident|mistake)]',
+  '(bring|get) (the|that|my) [browser] tab [that] i [just] [accidentally] closed back [up]',
+  '(reopen|restore|recover|bring back|undo closing) [(the|that|my)] [(last|most recent|previous)] [(closed|recently closed)] browser tab',
+], (_, c) => onWeb(c) ? key('ctrl+shift+t', 'Reopened the tab', { tab: true, solo: true }) : null);
 P.add(['[<goto>] [the] next tab [over]', '[(go|move|jump|switch|skip)] [(one|a|1)] tab [over] [to the] right', '[(go|switch|jump) to] the tab (on|to) (the|my) right'], () => key('ctrl+tab', 'Next tab', { tab: true, files: true }));
 P.add(['[<goto>] [the] (previous|last|prior) tab', '[(go|move|jump|switch|skip)] [(one|a|1)] tab [over] [to the] left', '[(go|move|jump)] back (one|a) tab', '[(go|switch|jump) to] the tab (on|to) (the|my) left'], () => key('ctrl+shift+tab', 'Previous tab', { tab: true, files: true }));
-P.add(['<goto> [the] {ord} tab [from the left]', '(show me|open|bring up) the {ord} tab', '[<goto>] tab [number] {n}', '{ord} tab'], ({ ord, n }) => {
+P.add([
+  '[<goto>] [the] (next|previous|prior) browser tab',
+  '(go|jump|switch|take me) (forward|forwards|back|backwards) (one|a|1) [browser] tab',
+  '(<goto>|show me) the [browser] tab [(just|immediately|directly)] (to|on) (the|my) {side}',
+  '(go|jump|switch|skip|take me) {n:hops} [browser] tabs [over] [to (the|my)] {side}',
+], ({ n }, c, t) => {
+  if (!onWeb(c)) return null;
+  const left = /\b(?:previous|prior|backwards|left)\b|back (?:one|a|1) /i.test(t), repeat = n ? number(n) : 1;
+  const note = repeat > 1 ? `Went ${repeat} tabs to the ${left ? 'left' : 'right'}` : left ? 'Previous tab' : 'Next tab';
+  return key(left ? 'ctrl+shift+tab' : 'ctrl+tab', note, { tab: true, solo: true, ...(repeat > 1 && { repeat }) });
+});
+// Ctrl+9 means the far end of the strip regardless of its length. The
+// unqualified "last tab" above still means the previous one.
+P.add([
+  '[(<goto>|show me)] [the] (leftmost|rightmost|left-most|right-most|far left|far right) [browser] tab',
+  '[(<goto>|show me)] [the] [browser] tab ((on|at|to) (the|my) far|all the way (on|to) the) {side}',
+], (_, c, t) => {
+  if (!onWeb(c)) return null;
+  const left = /left/i.test(t);
+  return key(left ? 'ctrl+1' : 'ctrl+9', left ? 'Went to the leftmost tab' : 'Went to the rightmost tab', { tab: true, solo: true });
+});
+P.add(['<goto> [(the|my)] {ord:tabOrder} [browser] tab [from the left]', '(show me|open|bring up) the {ord:tabOrder} [browser] tab', '[(<goto>|show me|bring up)] [browser] tab [number] {n:hops}', '{ord:tabOrder} tab'], ({ ord, n }) => {
   const at = ord ? ORDINALS.indexOf(ord.toLowerCase()) + 1 || parseInt(ord, 10) : number(n);
-  return at >= 1 && at <= 8 ? key(`ctrl+${at}`, `Went to tab ${at}`, { tab: true }) : null;
+  return at >= 1 && at <= 8 ? key(`ctrl+${at}`, `Went to tab ${at}`, { tab: true, solo: true }) : null;
 });
 P.add(['(duplicate|clone) [(this|the|that)] [current] tab', '(make|open|create) a (copy|duplicate) of (this|the|that) tab', 'open this (page|tab|site) [again] in (another|a new|a second) tab'], () => keys(['alt+d', 'alt+enter'], 'Duplicated the tab', { tab: true }));
 P.add('(move|shift|push) [(this|the)] tab [one] [(over|along)] [to the] {side}', ({ side }) => key(/left/i.test(side) ? 'ctrl+shift+pageup' : 'ctrl+shift+pagedown', `Moved the tab ${side.toLowerCase()}`, { tab: true }));
 // "close all tabs" or "the extra tab" need eyes, so the model takes those.
-const VAGUE_TAB = /\b(all|other|others|every|both|these|those|right|left|extra|duplicate|next|previous|current|tabs?|new|old|first|last|second|third|fourth|fifth|wrong|only|but)\b|,|^(?:the|a|this|that|my|one)$/i;
+const VAGUE_TAB = /\b(?:all|others?|every|both|these|those|extra|duplicate|current|tabs?|new|old|wrong|only|but|except|unsaved|(?:un)?pinned|(?:un)?muted|(?:in)?active|closed|blank|empty|if|when|unless|before|after|and|then|or|not|don't)\b|,|^(?:the|a|this|that|my)$/i;
+const TAB_POSITION = /\b(?:(?:right|left)(?:-?most)?|next|previous|prior|first|last|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|\w+teenth|\w+tieth|\d+(?:st|nd|rd|th))\b/i;
 P.add(['(close|shut) [(the|my|that)] {name} tab', '(<goto>|open|show me|find|bring up|pull up) [(the|my|that)] {name} tab'], ({ name }, c, t) => {
-  if (VAGUE_TAB.test(name) || name.length > 40) return null;
+  if (name.length > 40 || VAGUE_TAB.test(name) || TAB_POSITION.test(name) || number(name.replace(/ browser$/i, '')) !== null) return null;
   const close = /^(?:close|shut)/i.test(t), called = tabNamed(name.toLowerCase(), c);
   return { kind: 'tab', act: close ? 'close' : 'switch', name: called, late: close, closes: close, doing: `${close ? 'Closing' : 'Going to'} the ${name} tab`, note: `${close ? 'Closed' : 'Went to'} the ${name} tab` };
 });
@@ -287,14 +323,31 @@ P.add('<show> [(my|the)] [(browser|browsing|web|chrome|edge|firefox|internet|sea
 P.add(['<show> [(my|the)] (browser|chrome|edge|firefox) downloads', '<show> [(my|the)] downloads (page|list)'], () => key('ctrl+j', 'Opened the downloads page', { tab: true }));
 P.add(['(do|give it|give me|try) a (hard|full|force|forced) (refresh|reload)', '(hard|force) (refresh|reload) [(this|the)] [page]'], () => key('ctrl+shift+r', 'Reloaded it fresh', { page: true }));
 P.add(['(refresh|reload) [(the|this|that|my)] [(page|tab|site|website|web page|webpage|browser|screen)]', '(refresh|reload) (this|it|that)'], () => key('f5', 'Refreshed', { page: true }));
+P.add([
+  "(refresh|reload) [(the|my|this)] (current|active) [browser] (page|webpage|web page|tab|site|website)",
+  "(refresh|reload) the (page|tab|site|website) [that] (i'm|i am|we're|we are) [currently] on",
+  '(refresh|reload) [(this|the)] [current] (page|tab|website|site) (without [using]|ignoring|bypassing) [the] cache',
+], (_, c, t) => {
+  if (!onWeb(c)) return null;
+  return /cache$/i.test(t) ? key('ctrl+shift+r', 'Reloaded it fresh', { page: true, solo: true }) : key('f5', 'Refreshed', { page: true, solo: true });
+});
 const BACK = { page: true, solo: true };
 const steps = (n = '1', times) => count(times || n);
 P.add(['[(go|take me|head|navigate|jump)] back [(a|one)] [(page|step)]', '[(go|take me|head)] [back] to the (previous|last) page', 'previous page', '[go] back [(on|in|to)] [the] browser'], () => key('alt+left', 'Went back', BACK));
-P.add(['[go] back {times}', '[go] back {n} (pages|steps|times)'], ({ times, n }) => {
+P.add(['[go] back {times}', '[go] back {n:hops} (pages|steps|times)'], ({ times, n }) => {
   const k = steps(n, times);
   return k && k < 10 ? key('alt+left', `Went back ${k} pages`, { ...BACK, repeat: k }) : null;
 });
 P.add('[(go|take me|head|navigate|jump)] forward [(a|one)] [(page|step)]', () => key('alt+right', 'Went forward', BACK));
+P.add([
+  '(go|navigate|jump|head|take me) (back|forward|forwards) {times}',
+  '(go|navigate|jump|head|take me) (back|forward|forwards) {n:hops} pages',
+  '(go|take me|bring me) back to the (page|site|website) [that] (i was|we were) just on',
+], ({ n, times }, c, t) => {
+  const k = steps(n, times), back = /\bback\b/i.test(t);
+  if (!onWeb(c) || !k || k > 9) return null;
+  return key(back ? 'alt+left' : 'alt+right', `Went ${back ? 'back' : 'forward'}${k > 1 ? ` ${k} pages` : ''}`, { ...BACK, ...(k > 1 && { repeat: k }) });
+});
 P.add(['zoom in [on <webpage>] [{small}]', 'zoom in {small} on <webpage>', 'zoom <webpage> in [{small}]', 'make (this|the|everything on this|everything on the) (page|website|site|web page) [{small}] (bigger|larger)'], ({ small }) => key('ctrl+=', 'Zoomed in', { page: true, solo: true, ...(size(small) === 'large' && { repeat: 3 }) }));
 P.add(['zoom out [on <webpage>] [{small}]', 'zoom out {small} on <webpage>', 'zoom <webpage> out [{small}]', 'make (this|the|everything on this|everything on the) (page|website|site|web page) [{small}] smaller'], ({ small }) => key('ctrl+-', 'Zoomed out', { page: true, solo: true, ...(size(small) === 'large' && { repeat: 3 }) }));
 P.add(['zoom in {times}', 'zoom out {times}'], ({ times }, c, t) => (count(times) ? key(/^zoom in/i.test(t) ? 'ctrl+=' : 'ctrl+-', /^zoom in/i.test(t) ? 'Zoomed in' : 'Zoomed out', { page: true, repeat: count(times) }) : null));
@@ -306,12 +359,29 @@ P.add(['(reset|undo) the zoom', 'reset zoom', 'reset [the] (page|browser) zoom [
 P.add(['find (on|in) [(this|the)] page', '(open|show|bring up) [the] find (box|bar)', 'search (on|in) (this|the) page'], () => key('ctrl+f', 'Opened the search box'));
 P.add(['(open|show) [me] [the] (developer|dev) (tools|console)', '(developer|dev) tools'], () => key('f12', 'Opened the developer tools', { tab: true }));
 P.add('(go to|click [(on|in)]|focus [on]|select|jump to) the (address|url|search and address) bar', () => key('ctrl+l', 'Went to the address bar', { tab: true, solo: true }));
+P.add([
+  '(<goto>|select|highlight) <address>',
+  '(put|place|move) [(the|my)] cursor (in|into|to) <address>',
+  '(select|highlight) [the] (url|web address|address|text) in <address>',
+], (_, c) => onWeb(c) ? key('ctrl+l', 'Went to the address bar', { tab: true, solo: true }) : null);
 P.add(['[(go|enter|exit|leave|toggle)] full screen [mode]', 'make (it|this|this window|the window) [go] full screen', '(go|switch) [to] full screen'], (_, c, t) => key('f11', /exit|leave/i.test(t) ? 'Left full screen' : /^make/i.test(t) ? 'Made it full screen' : 'Switched full screen'));
 
 // Moving about.
 const AMOUNT = { small: 3, normal: 8, large: 20 };
 const scroll = (up, how) => ({ kind: 'scroll', amount: (up ? -1 : 1) * AMOUNT[size(how)], note: `Scrolled ${up ? 'up' : 'down'}` });
 const top = () => key('ctrl+home', 'Went to the top'), bottom = () => key('ctrl+end', 'Went to the bottom');
+// A page at a time is a keyboard action. In a text box Page Down would
+// move the caret instead, so let the normal focused-control check run.
+const PAGE_SCROLL = { page: true, unfield: true, solo: true };
+P.add([
+  'scroll (up|down) [by] (a|one|1) page', 'scroll (a|one|1) page (up|down)',
+  'scroll (up|down) [by] {n:hops} pages', 'scroll {n:hops} pages (up|down)',
+], ({ n }, c, t) => {
+  if (!onWeb(c)) return null;
+  const dir = /\bup\b/i.test(t) ? 'up' : 'down', repeat = steps(n);
+  return key(`page${dir}`, `Scrolled ${dir} ${repeat} ${repeat === 1 ? 'page' : 'pages'}`, { ...PAGE_SCROLL, ...(repeat > 1 && { repeat }) });
+});
+P.add('(scroll|go|jump|skip|back) [back] to (top|bottom) [of [(this|the)] (page|webpage|web page|site)]', (_, c, t) => onWeb(c) ? { ...(/top/i.test(t) ? top() : bottom()), ...PAGE_SCROLL } : null);
 P.add('[keep] (scroll|scrolling) [back] (up|down) all the way', (_, c, t) => (/\bup\b/i.test(t) ? top() : bottom()));
 P.add('(scroll|go) all the way [back] (up|down)', (_, c, t) => (/\bup\b/i.test(t) ? top() : bottom()));
 P.add(['[keep] (scroll|scrolling|scroll further|scroll back) (up|down) [{small}] [(the|this|on this|on the)] [page]', 'go (up|down) {small}', '(go|move) (up|down) (the|this) page', 'scroll {small} (up|down)', 'scroll [(the|this) page] (up|down) [{small}]'], ({ small }, c, t) => scroll(/\bup\b/i.test(t) && !/\bdown\b/i.test(t), small));
@@ -332,6 +402,22 @@ P.add(['redo [(that|it|this)] {times}', 'redo [the] last {n} [(things|changes|ed
 P.add(['select (all|everything|the lot|it all) [(here|on this page|in here|in this document)]', '(highlight|select) (all [of] (this|it|the text)|everything|the whole (document|page|thing|text)|all the text)'], () => key('ctrl+a', 'Selected all'));
 P.add(['copy (everything|all of (it|this|that)|it all|the whole (thing|page|text|document)|all the text)'], () => [key('ctrl+a', 'Selected all'), key('ctrl+c', 'Copied')]);
 P.add('copy [(<it>|the selection|the selected text|what i selected|what\'s selected|the highlighted text|what i highlighted|this text|that text)]', () => key('ctrl+c', 'Copied'));
+P.add([
+  "copy (what i [just] (selected|highlighted)|what i've [just] (selected|highlighted)|what's [currently] (selected|highlighted)|what is [currently] (selected|highlighted)) [to [(the|my)] clipboard]",
+  'copy [the] (selection|selected text|highlighted text) to [(the|my)] clipboard',
+], (_, c) => onWeb(c) || HANDS[program(c)]?.line ? key('ctrl+c', 'Copied', { solo: true }) : null);
+// "Here" must already be an edit in a known document. In a terminal,
+// pasting several lines could run them. Never infer a destination.
+P.add([
+  "paste (what's|what is) (on|in) (my|the) clipboard [right] here",
+  'paste (my|the) clipboard contents [right] here',
+  'paste the contents of (my|the) clipboard [right] here',
+], (_, c) => {
+  const w = front(c);
+  if (!w?.id || !w.title || !w.exe || !/^(?:notepad|word|gdocs)$/.test(program(c))) return null;
+  return { kind: 'paste', note: 'Pasted it', doing: 'Pasting it', needsField: true, solo: true,
+    editorId: w.id, editorTitle: w.title, editorExe: w.exe };
+});
 P.add('cut [(<it>|the selection|the selected text|this text|that text)]', () => key('ctrl+x', 'Cut'));
 P.add('(save|hit save on) [(<it>|my work|my changes|the changes|the lot|[(the|this|my)] (document|doc|file|spreadsheet|sheet|workbook|presentation))]', () => key('ctrl+s', 'Saved'));
 P.add(['paste [(this|that|it)] [in] [here] (without [the] (formatting|format|styles)|as plain text|as text only|unformatted)', 'paste plain text'], () => key('ctrl+shift+v', 'Pasted as plain text', { late: true }));
@@ -361,7 +447,28 @@ P.add('justify <text>', (_, c) => by(c, 'justify', 'Justified it', { late: true 
 P.add(['comment out (this|that|the) [(line|lines|code|block)]', 'comment (this|that|the) [(line|lines|code)] out', '(comment|uncomment) (this|that|the) (line|lines|code)'], (_, c) => by(c, 'comment', 'Commented it out', { late: true }));
 P.add(['[(open|show|do a|bring up)] find and replace'], (_, c) => by(c, 'replace', 'Opened find and replace', { field: undefined }));
 P.add('[(open|make|create|start|give me)] [(a|another)] (new|blank) [(word|excel)] (document|doc|workbook|spreadsheet|note|file)', (_, c, t) => (/document|doc$/i.test(t) === (program(c) === 'word') || program(c) === 'notepad' || (/workbook|spreadsheet/i.test(t) && program(c) === 'excel') ? by(c, 'fresh', 'Started a new one', { field: undefined, solo: true }) : null));
-P.add('(go|jump|move) to the (start|beginning|end) of (the|this) line', (_, c, t) => (HANDS[program(c)]?.line ? key(/end of/i.test(t) ? 'end' : 'home', `Went to the ${/end of/i.test(t) ? 'end' : 'start'} of the line`, { field: true }) : null));
+P.add([
+  '(go|jump|move) <lineEnd>', '(move|put|place) [(the|my)] cursor <lineEnd>',
+  '(select|highlight) [from here] <lineEnd>',
+], (_, c, t) => {
+  if (!HANDS[program(c)]?.line) return null;
+  const select = /^(?:select|highlight)/i.test(t), end = /\bend of\b/i.test(t);
+  return key(`${select ? 'shift+' : ''}${end ? 'end' : 'home'}`, `${select ? 'Selected' : 'Went'} to the ${end ? 'end' : 'start'} of the line`, { field: true, solo: true });
+});
+P.add([
+  '(select|highlight) the (previous|next) word',
+  '(move|jump) [(the|my)] cursor (one|a|1) word [to the] {side}',
+  '(move|jump) [(the|my)] cursor (back|forward) (one|a|1) word',
+], (_, c, t) => {
+  if (!HANDS[program(c)]?.word) return null;
+  const select = /^(?:select|highlight)/i.test(t), left = /\b(previous|back|left)\b/i.test(t);
+  return key(`ctrl+${select ? 'shift+' : ''}${left ? 'left' : 'right'}`, `${select ? 'Selected' : 'Moved to'} the ${left ? 'previous' : 'next'} word`, { field: true, solo: true });
+});
+
+// Only the local clock. A named place, day or appointment belongs to facts
+// or the user's calendar.
+P.add(["(what's|what is|tell me|give me|show me) [the] (current|local) time", 'do you know what time it is', 'what time is it (currently|at the moment)'], () => ({ kind: 'time', solo: true }));
+P.add(['(what|which) date is it [today]', 'do you know (the date|what day it is|what date it is)', "(what's|what is|tell me) the current date"], () => ({ kind: 'date', solo: true }));
 
 // Keys by name.
 const SPOKEN_KEYS = {
@@ -488,6 +595,11 @@ P.add('<show> [(my|the)] notifications', () => key(ELEVEN ? 'win+n' : 'win+a', '
 P.add(['<show> [(my|the)] clipboard [history]'], () => key('win+v', 'Opened the clipboard history'));
 P.add('<show> [(the|an)] emoji (picker|panel|keyboard|menu)', () => key('win+.', 'Opened the emoji panel', { solo: true }));
 P.add('(open|show|bring up) [me] [the] start menu', () => key('win', 'Opened the Start menu', { solo: true }));
+// Only open the launcher. Session checks whether its field already has focus.
+P.add(['(open|bring up) [windows] run', '(open|show|bring up) [me] [the] [windows] run (dialog|dialog box|menu|box|window)'],
+  () => key('win+r', 'Opened Run', { launcher: 'run', solo: true }));
+P.add(['(open|show|bring up) [me] [the] windows search [(box|bar|window)]', 'search windows'],
+  () => key('win+s', 'Opened Windows Search', { launcher: 'search', solo: true }));
 P.add('(open|show|bring up) [me] [the] (quick settings|action center|action centre)', () => key('win+a', 'Opened quick settings', { solo: true }));
 P.add(['(take|grab|do) [me] a (partial|cropped) screenshot', '(screenshot|snip|capture) (part|a part|a bit|an area|a section) of (the|my) screen'], () => key('win+shift+s', 'Drag over the part you want', { late: true }));
 const fold = (name) => ({ kind: 'folder', name, doing: `Opening your ${name}`, note: `Opened your ${name}` });

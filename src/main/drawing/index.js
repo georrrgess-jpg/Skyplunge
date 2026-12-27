@@ -3,24 +3,12 @@
 const { header, guessKind } = require('./parse');
 const { makeTheme } = require('./theme');
 const { Scene, toSvg } = require('./scene');
-const { readGraph } = require('./read-graph');
-const { graph } = require('./graph');
-const { tree, mind } = require('./trees');
-const flows = require('./flows');
-const boxes = require('./boxes');
-const charts = require('./charts');
-const { info } = require('./info');
-const { sankey } = require('./rivers');
-const { waterfall } = require('./waterfall');
-const { heat, sparks } = require('./cells');
-const { cards, decide, layers, before } = require('./cards');
-const { calc } = require('./calc');
-const { formula, code, shot } = require('./closeup');
 const { finish } = require('./page');
 const { worldOf, scenery } = require('./worlds');
-const { hash, within } = require('./pics');
 
-const CHARTS = new Set(['bar', 'stacked', 'line', 'area', 'pie', 'donut', 'scatter', 'progress', 'kpi', 'heat', 'sparks', 'calc', 'table', 'code', 'shot', 'gantt', 'before', 'waterfall', 'plot', 'worked', 'effect']);
+// These draw only explicit icons. A chart of numbers needs no picture dictionary.
+const NUMBERS = new Set(['bar', 'stacked', 'line', 'area', 'pie', 'donut', 'scatter', 'progress', 'kpi', 'waterfall']);
+const CHARTS = new Set([...NUMBERS, 'heat', 'sparks', 'calc', 'table', 'code', 'shot', 'gantt', 'before', 'plot', 'worked', 'effect']);
 
 /** The forms made for the stage of an explanation, cut out of it to stand alone. Lines that such a form can not read become a list. */
 const staged = (kind) => (scene, lines, head, problems, o) => {
@@ -35,46 +23,35 @@ const staged = (kind) => (scene, lines, head, problems, o) => {
 };
 const LIKE = { zoom: 'Leaf -> Leaf cell -> Chloroplast', worked: '3x = 15: take 5 away on both sides', plot: 'y = x^2', cause: 'Frost -> Less coffee: the beans freeze', scale: 'Virus: 100 nm', spectrum: 'Acid -> Basic: 0 to 14', myth: 'think: The Sun is yellow', like: 'Compressor = your hand on a bicycle pump', effect: 'Pressure: 1 to 8 bar, 2', recap: 'Leaf: turns light into sugar' };
 
+// A first chart needn't load graph layout, illustrations or the other kinds of page.
+// Keep all module paths and the allowed names here, independent of the input.
+const family = (load, ...names) => Object.fromEntries(names.map((name) => [name, (...args) => load()[name](...args)]));
+function links(scene, lines, head, problems, o) {
+  const { readGraph } = require('./read-graph');
+  const { graph } = require('./graph');
+  return graph(scene, { ...head, ...readGraph(lines, { net: o.net }, problems) }, o);
+}
+
 const DRAW = {
-  tree,
-  mind,
-  steps: flows.steps,
-  cycle: flows.cycle,
-  timeline: flows.timeline,
-  pyramid: flows.pyramid,
-  funnel: flows.funnel,
-  sequence: flows.sequence,
-  venn: boxes.venn,
-  matrix: boxes.matrix,
-  swot: boxes.swot,
-  table: boxes.table,
-  parts: boxes.parts,
-  gantt: boxes.gantt,
-  bar: charts.bars,
-  stacked: (scene, lines, h, p, o) => charts.bars(scene, lines, h, p, { ...o, stacked: true }),
-  line: charts.line,
-  area: (scene, lines, h, p, o) => charts.line(scene, lines, h, p, { ...o, area: true }),
-  pie: (scene, lines, h, p, o) => charts.pie(scene, lines, h, p, { ...o, donut: false }),
-  donut: charts.pie,
-  scatter: charts.scatter,
-  progress: charts.progress,
-  kpi: charts.kpi,
-  info,
-  sankey,
-  waterfall,
-  heat,
-  sparks,
-  cards,
-  decide,
-  layers,
-  before,
-  calc,
-  formula,
-  code,
-  shot,
-  flow: (scene, lines, head, problems, o) => graph(scene, { ...head, ...readGraph(lines, {}, problems) }, o),
+  ...family(() => require('./trees'), 'tree', 'mind'),
+  ...family(() => require('./flows'), 'steps', 'cycle', 'timeline', 'pyramid', 'funnel', 'sequence'),
+  ...family(() => require('./boxes'), 'venn', 'matrix', 'swot', 'table', 'parts', 'gantt'),
+  ...family(() => require('./charts'), 'line', 'scatter', 'progress', 'kpi'),
+  bar: (...args) => require('./charts').bars(...args),
+  stacked: (scene, lines, h, p, o) => require('./charts').bars(scene, lines, h, p, { ...o, stacked: true }),
+  area: (scene, lines, h, p, o) => require('./charts').line(scene, lines, h, p, { ...o, area: true }),
+  pie: (scene, lines, h, p, o) => require('./charts').pie(scene, lines, h, p, { ...o, donut: false }),
+  donut: (...args) => require('./charts').pie(...args),
+  ...family(() => require('./info'), 'info'),
+  ...family(() => require('./rivers'), 'sankey'),
+  ...family(() => require('./waterfall'), 'waterfall'),
+  ...family(() => require('./cells'), 'heat', 'sparks'),
+  ...family(() => require('./cards'), 'cards', 'decide', 'layers', 'before'),
+  ...family(() => require('./calc'), 'calc'),
+  ...family(() => require('./closeup'), 'formula', 'code', 'shot'),
+  flow: links,
+  net: (scene, lines, head, problems, o) => links(scene, lines, head, problems, { ...o, net: true }),
   ...Object.fromEntries(Object.keys(LIKE).map((kind) => [kind, staged(kind)])),
-  net: (scene, lines, head, problems, o) => graph(scene, { ...head, ...readGraph(lines, { net: true }, problems) }, { ...o, net: true }),
 };
 
 /**
@@ -95,9 +72,11 @@ function render(head, lines, { dark = false, accent, picture, growing, way, valu
   const world = h.color || still || CHARTS.has(kind) ? 'neutral' : worldOf(h.title);
   const theme = makeTheme({ dark, accent, world, lead: h.color && makeTheme({}).colour(h.color) });
   const scene = new Scene(theme);
-  const drawn = within(h.title, () => DRAW[kind](scene, lines, h, problems, { picture, growing, way, values, still }));
+  const draw = () => DRAW[kind](scene, lines, h, problems, { picture, growing, way, values, still });
+  const drawn = NUMBERS.has(kind) ? draw() : require('./pics').within(h.title, draw);
   const page = finish(scene, { ...drawn, sub: drawn.sub || drawn.subtitle });
   if (world !== 'neutral') {
+    const { hash } = require('./pics');
     const count = scene.items.length;
     page.h += 34; // the ground that it stands on
     scenery(scene, { w: page.w, h: page.h, seed: hash(h.title), i: 0, over: page.items });

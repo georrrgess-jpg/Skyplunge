@@ -404,7 +404,7 @@ test('a numbered text box is filled in right after the yes, without a whole new 
 });
 
 test('a second look into a browser counts the time the first one took', async () => {
-  const uia = new Uia(), began = [];
+  const uia = new Uia({ native: false }), began = [];
   uia.at = async () => (began.push(Date.now()), await sleep(200), { name: 'Save', type: BUTTON, guess: true });
   await uia.lookAt(5, 5);
   assert.equal(began.length, 2);

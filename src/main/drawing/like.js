@@ -7,12 +7,6 @@
 //   | Hot gas = the warm end of the pump
 //   | breaks: a pump lets the air out, here the same gas goes round
 const { body, item, powers } = require('./parse');
-const { drawPic, pictureOf } = require('./pics');
-const { field } = require('./plates');
-const { W, H, TOP, EDGE, LOW } = require('./stage');
-const { lift, rect, path, circle, text, words, wrap } = require('./page');
-
-const L = EDGE, R = W - EDGE, wide = R - L, B = H - LOW + 10, high = B - TOP;
 const BREAKS = /^(?:breaks?(?: down)?|but|limits?|stops|where it (?:breaks|stops|ends)|not like)\s*:\s*(\S.*)$/i;
 
 /** @returns { rows: [[this, that]], breaks } what the lines say, for the picture and for whoever asks */
@@ -30,6 +24,12 @@ function readLike(lines) {
 function like(scene, lines) {
   const t = scene.theme, { rows, breaks } = readLike(lines), n = rows.length;
   if (!n || (n < 2 && !breaks)) return false;
+  // Looking up a comparison only needs readLike, without building a stage.
+  const { drawPic, pictureOf } = require('./pics');
+  const { field } = require('./plates');
+  const { W, H, TOP, EDGE, LOW } = require('./stage');
+  const { lift, rect, path, circle, text, words, wrap } = require('./page');
+  const L = EDGE, wide = W - 2 * EDGE, B = H - LOW + 10;
   const foot = breaks ? 78 : 0, top = TOP + 34, room = B - top - (foot ? foot + 16 : 0), step = Math.min(112, room / n), h = step - 12, mid = W / 2, gap = 92, w = (wide - gap) / 2, P = Math.min(40, h / 2 - 6);
   const made = [21, 19, 17].map((size) => rows.map((r) => r.map((q) => ({ ...q, m: wrap([q.label, q.sub && `(${q.sub})`].filter(Boolean).join(' '), { max: w - P * 2 - 56, size, weight: 680, lines: 2, lead: 1.22 }) }))));
   const fits = made.find((all) => all.flat().every((q) => !/…$/.test(q.m.lines.at(-1)) && q.m.h < h - 8)), end = breaks ? wrap(breaks, { max: wide - 250, size: 18, weight: 600, lines: 2, lead: 1.26 }) : null;

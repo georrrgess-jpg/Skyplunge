@@ -19,12 +19,15 @@ const { mended } = require('./mended');
 const THRIFTY_PER_MINUTE = 0.0045;
 const BLOCK_MS = 32; // of sound, as capture.js sends it
 const RING = 8; // blocks kept while nobody speaks, ~260 ms: the soft beginning of the next word is in there
+const BATCH = 8; // the thrifty model only starts at commit. Upload along the way in ~12 KB batches.
 const ENOUGH = 10; // blocks with a voice, ~320 ms, for a piece of its own. A shorter bit is hard to make out by itself
-const VALID = 2; // blocks after the first three, see turns.js: fewer were a cough, and that is never sent off
+const VALID = 2; // after the initial three, we can send early. Shorter follow-ups wait for Turns to validate them.
 const TRAILS = 8; // blocks for which the speech detector may still hear a voice that has ended
 const PIECE_MS = 2500; // a piece that takes longer than this goes the other way
 const SLOW_MS = 600, SAMPLES = 4; // when half of the pieces take longer than this, the dear way is worth it
 const REST_MS = 10 * 60e3; // until the thrifty way is tried again
+const TEMPORARY = new Set(['network', 'rate', 'busy', 'slow']);
+const ACCOUNT = new Set(['auth', 'quota', 'region']); // the same key cannot solve these on another model
 const BREATH_MS = 380; // a shorter pause is none between two sentences
 
 // The words that go on with a sentence. A piece of its own gets a capital letter and a full stop that nobody meant.
@@ -44,9 +47,48 @@ function join(a, b, gap = 0) {
   if (GOES_ON.test(b)) return `${/,$/.test(bare) ? bare : open} ${small(b)}`;
   if (/^\p{Ll}/u.test(b) || isUnfinished(a.replace(/[.…]+$/, ''))) return `${open} ${b}`;
   if (gap >= BREATH_MS) return `${bare.replace(/,$/, '')}. ${b}`;
-  return ASKS.test(b) ? `${open}, ${small(b)}` : `${open} ${b}`;
+  return ASKS.test(b) || /^no[.!?…]*$/i.test(b) ? `${open}, ${small(b)}` : `${open} ${b}`;
 }
 const joined = (pieces) => pieces.reduce((text, p) => join(text, p.text.trim(), p.gap), '');
+
+/** A reply can arrive for the middle of a sentence before either end.
+ * Replay contiguous gaps separately so we never pay again for known words,
+ * and never lose a "not" between two gaps. The shared record holds no PCM. */
+function unfinished(t) {
+  clearTimeout(t.timer);
+  const parts = [], missing = [];
+  let run;
+  function gap(at) {
+    if (run) return run;
+    const part = { text: '', gap: at };
+    parts.push(part);
+    missing.push((run = { part, sound: [] }));
+    return run;
+  }
+  for (const p of t.pieces) {
+    if (p.done) {
+      parts.push({ text: p.text, gap: p.gap });
+      run = null;
+    } else {
+      const { sound } = gap(p.gap);
+      sound.push(...p.sound);
+      if (p.pending.length) sound.push(Buffer.concat(p.pending).toString('base64'));
+    }
+  }
+  if (!t.ended) {
+    const { sound } = gap(t.gap * BLOCK_MS);
+    if (t.ring.length) sound.push(Buffer.concat(t.ring).toString('base64'));
+  }
+  const { ended, voiced, mark } = t;
+  const failed = t.pieces.some((p) => p.empty);
+  if (!missing.length || (failed && ended)) return [{ ended, voiced, mark, sound: [], text: failed ? '' : joined(parts) }];
+  const group = { parts, mark, voiced, ended, left: missing.length, failed };
+  return missing.map(({ part, sound }, i) => ({
+    sound,
+    ended: ended || (i < missing.length - 1 ? Date.now() : undefined), voiced,
+    mark: parts.length > 1 ? { group, part } : mark,
+  }));
+}
 
 /**
  * The thrifty way. A take is what is said in one turn: { pieces, open, ring, mark, ended, voiced }, and a
@@ -78,7 +120,7 @@ class Pieces extends Transcriber {
       delete p.id;
       p.text = '';
       p.sound.forEach((audio) => this.append(audio));
-      if (p.sent) this.off(p, true);
+      if (p.sent) this.off(p, p.at !== undefined);
     }
   }
 
@@ -90,39 +132,51 @@ class Pieces extends Transcriber {
   audio(pcm, voice) {
     let t = this.takes.at(-1);
     if (!t || t.ended) {
-      this.takes.push((t = { pieces: [], open: null, ring: [], mark: this.mark, heard: 0, run: 0, loud: 0, gap: 0, told: false }));
+      this.takes.push((t = { pieces: [], open: null, ring: [], mark: this.mark, heard: 0, loud: 0, gap: 0, told: false }));
       this.ear.start();
     }
     this.ear.hear(pcm);
     const loud = this.ear.quietFor === 0;
     t.told ||= voice !== undefined;
     if (voice) t.heard++;
-    t.run = voice ? t.run + 1 : 0;
     t.loud = loud ? t.loud + 1 : 0;
     if (!t.open) {
       t.gap++;
       t.ring.push(pcm);
       if (t.ring.length > RING) t.ring.shift();
-      // A door is loud as well, but not for long. What has gone by until he is sure is still in the ring.
-      if (voice === undefined ? loud : t.run > 1 || t.loud > 3) this.begin(t);
+      // One hit can be the only part of "no" after the pre-roll. Keep it
+      // locally even when it is too soon to send it.
+      if (voice === undefined ? loud : voice || t.loud > 3) this.begin(t);
       return;
     }
     const p = t.open;
-    this.put(p, pcm);
-    if (loud || voice) p.voiced++;
     p.still = voice ? 0 : p.still + 1;
+    // A short word may be followed by seconds of quiet in dictation. Keep
+    // its ending and a rolling lead-in for the next word, not the entire gap.
+    if (p.still > 4 && this.ear.quietFor > 4) {
+      t.ring.push(pcm);
+      if (t.ring.length > RING) t.ring.shift();
+      return;
+    }
+    if (t.ring.length) p.pending.push(...t.ring.splice(0));
+    p.pending.push(pcm);
+    if (loud || voice) p.voiced++;
+    // Capture can supply a whole pre-roll before it flags speech. Buffer
+    // this locally so that a rejected click never needs an upload or clear.
+    if (p.pending.length >= BATCH && (t.heard >= VALID || (!t.told && p.pending.length >= 2 * BATCH))) this.flush(p);
     if (voice || !this.ear.paused || p.voiced < ENOUGH || (t.told && t.heard < VALID)) return;
     if (this.ear.quietFor <= TRAILS || p.still >= 4) this.cut(t); // they may also just have become very soft
   }
 
   begin(t) {
-    const p = (t.open = { sound: [], seconds: 0, text: '', voiced: 0, still: 0, gap: t.gap * BLOCK_MS });
+    const p = (t.open = { sound: [], pending: t.ring.splice(0), seconds: 0, text: '', voiced: 0, still: 0, gap: t.gap * BLOCK_MS });
     t.pieces.push(p);
-    t.ring.splice(0).forEach((pcm) => this.put(p, pcm));
   }
 
-  put(p, pcm) {
-    const audio = Buffer.from(pcm).toString('base64');
+  flush(p) {
+    if (!p.pending.length) return;
+    const pcm = Buffer.concat(p.pending), audio = pcm.toString('base64');
+    p.pending = [];
     p.sound.push(audio);
     p.seconds += pcm.byteLength / 48000;
     this.append(audio);
@@ -131,15 +185,16 @@ class Pieces extends Transcriber {
   /** This much is said. */
   cut(t) {
     const p = t.open;
-    Object.assign(t, { open: null, gap: this.ear.quietFor, run: 0, loud: 0 });
-    p.sent = Date.now();
-    if (this.ws) this.off(p);
+    this.flush(p);
+    Object.assign(t, { open: null, gap: this.ear.quietFor, loud: 0 });
+    p.sent = true;
+    this.off(p);
   }
 
   off(p, again = false) {
+    if (!this.send({ type: 'input_audio_buffer.commit' })) return;
     Object.assign(p, { at: Date.now(), again });
     this.waiting.push(p);
-    this.send({ type: 'input_audio_buffer.commit' });
     this.emit('seconds', p.seconds, THRIFTY_PER_MINUTE); // what is taken back before that is not written down, and not paid
     p.timer = setTimeout(() => this.emit('trouble', Object.assign(new Error('it takes too long'), { code: 'slow' })), PIECE_MS);
     p.timer.unref?.();
@@ -159,22 +214,32 @@ class Pieces extends Transcriber {
 
   discard() {
     const t = this.takes.at(-1);
-    this.send({ type: 'input_audio_buffer.clear' });
     if (t && !t.ended) {
+      if (t.open?.sound.length) this.send({ type: 'input_audio_buffer.clear' });
       this.takes.pop();
-      // A pause may already have committed part of this recording. Keep
-      // its place for late replies, but release the audio and never let a
-      // cancelled turn's timeout switch the next one to live transcription.
-      for (const p of t.pieces) {
-        clearTimeout(p.timer);
-        Object.assign(p, { discarded: true, sound: [], text: '' });
-      }
+      this.abandon(t);
     }
     this.emit('partial', '');
   }
 
+  clearEnded() {
+    for (const t of this.takes) if (t.ended) this.abandon(t);
+    super.clearEnded();
+  }
+
+  /** A pause may already have committed part of this recording. Keep an
+   * unacknowledged piece's place for late replies, but no audio or timer. */
+  abandon(t) {
+    for (const p of t.pieces) {
+      clearTimeout(p.timer);
+      Object.assign(p, { discarded: true, sound: [], pending: [], text: '' });
+      if (p.id && !p.done) this.done(p, '');
+    }
+  }
+
   /** Which piece an answer is for. They are told apart by a number that they get in the order in which they were sent. */
   piece(id) {
+    if (!id || this.retired.has(id)) return;
     const p = this.waiting.find((x) => x.id === id) || this.waiting.find((x) => !x.id);
     if (p) p.id = id;
     return p;
@@ -183,7 +248,11 @@ class Pieces extends Transcriber {
   onEvent(e) {
     if (/^(?:transcription_)?session\.updated$/.test(e.type)) return void (this.unsure = false);
     const what = /^conversation\.item\.input_audio_transcription\.(delta|completed|failed)$/.exec(e.type)?.[1];
-    if (e.type === 'input_audio_buffer.committed') return void this.piece(e.item_id);
+    if (e.type === 'input_audio_buffer.committed') {
+      const p = this.piece(e.item_id);
+      if (p?.discarded) this.done(p, '');
+      return;
+    }
     if (what) {
       const p = this.piece(e.item_id);
       if (!p) return;
@@ -191,30 +260,47 @@ class Pieces extends Transcriber {
         if (what !== 'delta') this.done(p, '');
         return;
       }
-      if (what === 'failed') return void this.emit('trouble', friendly(0, e.error?.code, e.error?.message));
+      if (what === 'failed') return this.refusal(friendly(0, e.error?.code, e.error?.message));
       if (what === 'delta') p.text += e.delta;
       else this.done(p, e.transcript || '');
       const t = this.takes.find((x) => x.pieces.includes(p)); // or it was taken back
       if (!t) return;
-      if (!t.ended || !t.pieces.every((x) => x.done)) this.emit('partial', joined(t.pieces), !t.open && t.pieces.every((x) => x.done));
+      if (t.pieces.some((x) => x.empty)) return this.check();
+      // A later piece may finish first. Do not show or act on "send it"
+      // while the piece that could say "do not" is still missing.
+      const missing = t.pieces.findIndex((x) => !x.done);
+      if (missing < 0) {
+        if (!t.ended) this.emit('partial', joined(t.pieces), !t.open);
+      } else if (t.pieces.indexOf(p) <= missing) this.emit('partial', joined(t.pieces.slice(0, missing + 1)), false);
       return this.check();
     }
     if (e.type !== 'error') return;
     if (e.error?.code === 'input_audio_buffer_commit_empty') {
       const p = this.waiting.find((x) => !x.id);
-      if (p) this.done(p, ''), this.check();
+      if (p) {
+        p.empty = true;
+        this.done(p, '');
+        this.check();
+      }
       return;
     }
     const error = friendly(0, e.error?.code, e.error?.message, e.error?.param);
     if (this.cure(e, error)) return;
-    this.emit(['auth', 'quota'].includes(error.code) ? 'error' : 'trouble', error);
+    this.refusal(error);
+  }
+
+  refusal(error) {
+    if (!ACCOUNT.has(error.code)) return void this.emit('trouble', error);
+    super.refusal(error);
   }
 
   done(p, text) {
     clearTimeout(p.timer);
+    this.retire(p.id);
     this.waiting = this.waiting.filter((x) => x !== p);
     if (p.discarded) return;
-    Object.assign(p, { done: true, text, sound: [] });
+    Object.assign(p, { done: true, text, sound: [], empty: !text.trim() });
+    if (p.empty) return;
     this.worked = true;
     if (p.again) return;
     this.times.push(Date.now() - p.at);
@@ -231,7 +317,7 @@ class Pieces extends Transcriber {
     for (let t; (t = this.takes[0])?.ended && t.pieces.every((p) => p.done); ) {
       this.takes.shift();
       clearTimeout(t.timer);
-      const text = joined(t.pieces);
+      const text = t.pieces.some((p) => p.empty) ? '' : joined(t.pieces);
       if (text) this.emit('heard', text, t.voiced);
       this.emit('final', text, { text, ended: t.ended, voiced: t.voiced, mark: t.mark });
     }
@@ -243,12 +329,7 @@ class Pieces extends Transcriber {
     this.takes = [];
     this.reset();
     this.send({ type: 'input_audio_buffer.clear' });
-    return left.map((t) => {
-      clearTimeout(t.timer);
-      const n = t.pieces.findIndex((p) => !p.done), known = n < 0 ? t.pieces : t.pieces.slice(0, n), rest = n < 0 ? [] : t.pieces.slice(n);
-      const sound = [...rest.flatMap((p) => p.sound), ...t.ring.map((pcm) => Buffer.from(pcm).toString('base64'))];
-      return { sound, seconds: sound.reduce((s, audio) => s + Buffer.byteLength(audio, 'base64') / 48000, 0), ended: t.ended, voiced: t.voiced, mark: t.mark, before: { text: joined(known), gap: rest[0]?.gap ?? t.gap * BLOCK_MS } };
-    });
+    return left.flatMap(unfinished);
   }
 }
 
@@ -277,7 +358,12 @@ class Listener extends Transcriber {
     pieces.on('back', () => this.emit('back'));
     pieces.on('trouble', (e) => this.takeOver(e));
     pieces.on('noted', (line) => this.emit('noted', line));
-    this.on('lost', () => (this.order = []));
+    this.on('lost', () => {
+      this.clearEnded();
+      pieces.clearEnded();
+      this.order = [];
+      this.later = [];
+    });
   }
 
   // The names to listen for are set from outside, and are for both.
@@ -297,7 +383,7 @@ class Listener extends Transcriber {
 
   /** Is something still being written down? */
   get writing() {
-    return this.turns.length > 0 || this.pieces.takes.length > 0;
+    return !!(this.turns.length || this.takes.length || this.pieces.takes.length || this.later.length);
   }
 
   /** May the thrifty way be used at the moment? */
@@ -314,7 +400,7 @@ class Listener extends Transcriber {
     this.wanted = true;
     const may = this.may(), lines = [];
     if (may) lines.push(this.pieces.start().catch((e) => {
-      if (['network', 'auth', 'quota'].includes(e.code) || !this.wanted) throw e;
+      if (e.code === 'network' || ACCOUNT.has(e.code) || !this.wanted) throw e;
       return this.takeOver(e);
     }));
     if (!this.only && (!may || this.lively() || this.takes.length)) lines.push(super.start());
@@ -337,9 +423,10 @@ class Listener extends Transcriber {
 
   commit(voiced) {
     const { now } = this;
+    if (!now) return;
     this.now = null;
-    if (now) this.order.push({ mark: now.mark });
-    now?.thrifty ? this.pieces.commit(voiced) : super.commit(voiced);
+    this.order.push({ mark: now.mark });
+    now.thrifty ? this.pieces.commit(voiced) : super.commit(voiced);
     this.catchUp();
   }
 
@@ -350,25 +437,34 @@ class Listener extends Transcriber {
     this.catchUp();
   }
 
-  // --- the live words, where others have been written down before them ---------------
-  full(text, u) {
-    const { before } = u?.mark || (u && !u.ended && this.now?.mark) || {};
-    return before ? join(before.text, text, before.gap) : text;
+  // A fragment of a recovered sentence must never trigger early action
+  // or be treated as a standalone answer. Wait for all official versions.
+  watch(u) {
+    if (!u.mark?.group) super.watch(u);
   }
 
   partial(text, u) {
-    super.partial(this.full(text, u), u);
+    if (!u?.mark?.group) super.partial(text, u);
   }
 
   revised(text, u) {
-    super.revised(meant(this.full(text, u), this.spelling), u);
+    super.revised(meant(text, this.spelling), u);
   }
 
   /** In the order in which it was said, whichever way it took. */
   final(text, u) {
+    const { group, part } = u.mark || {};
+    if (group) {
+      part.text = text;
+      if (!text) group.failed = true;
+      group.voiced ??= u.voiced;
+      if (--group.left) return;
+      text = group.failed ? '' : joined(group.parts);
+      u = { text, mark: group.mark, voiced: group.voiced, ended: group.ended || u.ended };
+    }
     const mine = this.order.find((x) => x.mark === u.mark);
-    if (!mine) return this.deliver(this.full(text, u), u);
-    Object.assign(mine, { text: this.full(text, u), turn: u });
+    if (!mine) return this.deliver(text, u);
+    Object.assign(mine, { text, turn: u });
     while (this.order[0]?.turn) {
       const next = this.order.shift();
       this.deliver(next.text, next.turn);
@@ -393,13 +489,14 @@ class Listener extends Transcriber {
       return void this.emit('error', Object.assign(new Error('I didn’t catch that. Please say it again.'), { code: 'late' }));
     }
     this.only = false;
-    if (!pieces.worked && why.code !== 'slow') this.refused = true; // this account can't have it
+    if (!pieces.worked && !TEMPORARY.has(why.code)) this.refused = true; // this account can't have it
     this.restUntil = Date.now() + REST_MS;
+    pieces.times = [];
     this.emit('noted', `Thrifty listening does not work: ${why.code === 'slow' ? why.message : reasonOf(why)}`);
     this.later.push(...pieces.release());
     if (now?.thrifty) now.thrifty = false;
     this.catchUp(true);
-    if (this.refused) pieces.stop();
+    pieces.disconnect(); // late failures on that socket cannot trigger another takeover
     return super.start().catch((e) => this.emit('error', e));
   }
 
@@ -409,6 +506,7 @@ class Listener extends Transcriber {
    */
   refusal(error) {
     const { pieces, now } = this, bounced = Date.now() - this.onlySince < REST_MS;
+    if (ACCOUNT.has(error.code) || TEMPORARY.has(error.code)) return super.refusal(error);
     if (this.refused || bounced || !(this.unsure || ['model_not_found', 'permission'].includes(error.code))) return super.refusal(error);
     this.only = true;
     this.onlySince = Date.now();
@@ -432,11 +530,17 @@ class Listener extends Transcriber {
   catchUp(all = false) {
     if (this.now && !all) return;
     if (this.takes.at(-1) && !this.takes.at(-1).ended) return;
+    let late = false;
     for (const t of this.later.splice(0)) {
-      t.mark.before = t.before;
-      if (t.sound.length || !t.ended) this.adopt(t);
-      else this.final('', { text: '', mark: t.mark, voiced: t.voiced, ended: t.ended });
+      // Waiting for the live line to finish another sentence can outlast
+      // the replay window. Settle only the old turn, keeping the new one.
+      if (t.ended && Date.now() - t.ended > LATE_MS) {
+        late = true;
+        this.final('', { text: '', mark: t.mark, voiced: t.voiced, ended: t.ended });
+      } else if (t.sound.length || !t.ended) this.adopt(t);
+      else this.final(t.text, { text: t.text, mark: t.mark, voiced: t.voiced, ended: t.ended });
     }
+    if (late) this.emit('error', Object.assign(new Error('I didn’t catch that. Please say it again.'), { code: 'late' }));
   }
 
   forget() {
@@ -444,10 +548,17 @@ class Listener extends Transcriber {
     this.emit('lost');
   }
 
+  cancel(options) {
+    super.cancel(options);
+    this.pieces.cancel(options);
+    Object.assign(this, { now: null, order: [], later: [] });
+  }
+
   stop() {
     super.stop();
     this.pieces.stop();
-    Object.assign(this, { now: null, order: [], later: [] });
+    Object.assign(this, { now: null, order: [], later: [], only: false, onlySince: 0, refused: false, restUntil: 0 });
+    Object.assign(this.pieces, { worked: false, times: [] });
   }
 
   renew() {

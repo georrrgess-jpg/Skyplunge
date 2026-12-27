@@ -11,13 +11,14 @@ import { startTips, setTip } from './tooltips.js';
 import { seen, grow as growGlass } from './grow.js';
 import { sign } from './signs.js';
 import { calm, ease, onEase, lasts } from './ease.js';
-import { say } from './live.js';
+import { say, clearAnnouncements } from './live.js';
 import './reach.js';
 import { VoiceGuard, standsStill } from './voice-guard.js';
 import { styleOf } from './appearance.js';
 
 const $ = (id) => document.getElementById(id);
-const island = $('island'), line = $('line'), caption = $('caption'), text = $('text');
+const island = $('island'), line = $('line'), caption = $('caption');
+let text = $('text');
 const successMark = $('success');
 const bob = new Bob($('bob'), { size: 84, body: 0.69, above: 1.22 });
 const thread = new Thread($('thread'));
@@ -43,6 +44,7 @@ let guide = null; // while he waits for a step to be done that he shows on the s
 let acts = []; // what can be done with the answer: [{ label, send, data, said }]
 let list = [], pick = -1, pages = []; // the lines of the palette, the one that is chosen, and the parts of Bob's window
 let combo = ''; // the keys that wake him
+let sessionSaver = false, hadKey;
 let call = null; // the open line: { usd, left }
 let deaf = ''; // why he hears nothing, if he does not, see main/parts/trouble.js
 let wrong = ''; // what kind of trouble there was, see session.js
@@ -53,10 +55,16 @@ let reply = null; // the one that is shown: { kind, words, title, over, card, ac
 let past = [], page = -1, held = 0; // the answers of this session, the one of them that is looked at, and until when it is to stay
 let asks = 0; // how many things were asked since this job began
 let notes = [], noteIds = 0; // news that came while an answer was being read
+// A queued click or speech callback can outlive the account that created it.
+let account = 0;
+function forAccount(fn) {
+  const owner = account;
+  return (...args) => { if (owner === account) return fn(...args); };
+}
 
 const REST = {
   off: restLine,
-  ready: () => (typing ? (canHearNow() ? 'Type or talk' : 'Type to me') : muted ? 'Mic off' : deaf && voice ? deaf : detail && voice ? detail : dozing() ? 'Dozing. Say “Hey Bob”' : voice ? 'I’m listening' : 'Ready when you are'),
+  ready: () => (typing ? (canHearNow() ? 'Type or talk' : 'Type to me') : muted || !voice ? 'Mic off' : deaf || detail || (dozing() ? 'Dozing. Say “Hey Bob”' : 'I’m listening')),
   thinking: () => detail || (act ? 'Working out the next step' : 'On it'),
   yielding: () => 'Go ahead, I’ll wait',
   asking: () => (approval ? 'Is this okay?' : 'Over to you'),
@@ -83,13 +91,14 @@ let least = 0, wide = ''; // the least width while he works, and which of the tw
 
 /** As wide as its words need, in steps. While he works it only grows, or it would never sit still. Open, it keeps the width it was opened with. */
 function width(open, tools) {
-  if (state === 'off') return near() ? LENS + Math.max(measure(REST.off()), measure($('over').textContent, 1)) + (combo ? measure(combo, 1, 450) + 26 : 0) + 24 : 76;
+  if (state === 'off') return near() ? LENS + Math.max(measure(REST.off()), measure($('over').textContent, 1)) + tools + 24 : 76;
   if (open) {
     wide ||= approval || BUSY.has(state) || jobs.length || (shown && (reply?.card || acts.length > 2 || caption.textContent.length > 160)) ? 'wide' : 'near';
     return barWidth(0, wide, large());
   }
   wide = '';
-  const words = Math.max(measure(line.textContent), $('over').hidden ? 0 : measure($('over').textContent, 1, 500));
+  const label = measure(line.textContent) + (island.classList.contains('stopped') ? 18 * large() : 0);
+  const words = Math.max(label, $('over').hidden ? 0 : measure($('over').textContent, 1, 500));
   const want = barWidth(Math.max(BUSY.has(state) ? 172 : 0, LENS + words + tools + 20), '', large());
   least = BUSY.has(state) || transcript ? Math.max(least, want) : 0;
   return Math.max(want, least);
@@ -169,7 +178,7 @@ function showStep(open) {
 
 /** Elapsed time, told once a second and only while he works. */
 let ticking = null;
-function renderMeta(clockOnly = false) {
+function renderMeta() {
   const now = performance.now(), on = !!since && ['thinking', 'acting', 'drawing', 'yielding', 'watching'].includes(state) && now - since >= (plan ? 1000 : 3500);
   $('meta').hidden = !on;
   if (on) {
@@ -177,7 +186,6 @@ function renderMeta(clockOnly = false) {
     const at = plan && $('plan').children[plan.at - 1]?.children[2];
     if (at && now - stepAt >= 1000 && (plan.at > 1 || stepAt - since >= 1000)) at.textContent = clockText(now - stepAt);
   }
-  return on && !clockOnly ? 26 + 20 * Math.min(1.5, large()) + measure($('clock').textContent, 2) : 0;
 }
 function tick() {
   clearTimeout(ticking);
@@ -188,7 +196,7 @@ function tick() {
     const stage = plan && $('plan').children[plan.at - 1]?.children[2];
     const width = () => ($('meta').hidden ? 0 : $('clock').textContent.length) + (stage?.textContent.length || 0);
     const before = width();
-    renderMeta(true);
+    renderMeta();
     if (approval || width() !== before) render();
     tick();
   }, 1000);
@@ -234,6 +242,7 @@ function renderJobs(previous) {
   track.replaceChildren(...list.slice(0, 20).map((j) => Object.assign(document.createElement('i'), { className: jobStatus(j) })));
   const next = list.find((j) => jobStatus(j) === 'waiting');
   $('jobsSum').textContent = jobsText(list);
+  $('jobsBrief').textContent = `${list.length} job${list.length === 1 ? '' : 's'}`;
   $('watch').setAttribute('aria-label', list.length > 6 ? `See all ${list.length} jobs in Workshop` : 'Open Workshop');
   $('jobs').classList.toggle('attention', list.some((j) => ['attention', 'resume'].includes(jobStatus(j))));
   $('jobList').replaceChildren(...list.slice(0, 6).map((j) => {
@@ -259,14 +268,14 @@ function renderJobs(previous) {
     else if (known !== 'waiting') when.append(sign({ running: 'now', background: 'now', attention: 'failed' }[known] || known));
     when.append(known === 'waiting' && next && j !== next ? 'Later' : SAYS[known]);
     title.setAttribute('aria-label', `${j.title}, ${when.textContent}. Open in Workshop`);
-    title.onclick = () => bobApi.send('island:home', `crew#${j.id}`);
+    title.onclick = forAccount(() => bobApi.send('island:home', `crew#${j.id}`));
     li.dataset.kind = j.kind || 'hands';
     li.append(kind, title, when);
     if (j.detail && !['done', 'paused', 'resume', 'attention'].includes(known)) li.append(doing);
     const over = known === 'done' || known === 'failed', x = Object.assign(document.createElement('button'), { type: 'button', className: 'icon-btn', innerHTML: svg('close'), title: over ? 'Take it off the list' : 'Drop this job' });
     x.setAttribute('aria-label', `${over ? 'Remove' : 'Drop'} “${j.title}”`);
     x.dataset.job = String(j.id);
-    x.onclick = () => {
+    x.onclick = forAccount(() => {
       // It is gone at once, whatever becomes of it elsewhere.
       pressed = false;
       dropped.set(j.id, performance.now());
@@ -274,7 +283,7 @@ function renderJobs(previous) {
       bobApi.send('island:dropjob', j.id);
       renderJobs();
       render();
-    };
+    });
     li.append(x);
     li.about = `the job “${j.title}”, ${SAYS[known].toLowerCase()}`;
     return li;
@@ -298,7 +307,7 @@ function renderMore() {
   const words = `${jobsText(jobs.filter((j) => ['waiting', 'background'].includes(j.state)))}. ${one ? `Open “${one.title}” in Workshop` : 'Open Workshop'}`;
   setTip($('more'), words);
   $('more').setAttribute('aria-label', words);
-  $('more').onclick = () => bobApi.send('island:home', one ? `crew#${one.id}` : 'crew');
+  $('more').onclick = forAccount(() => bobApi.send('island:home', one ? `crew#${one.id}` : 'crew'));
 }
 
 const RAIN = [18, 34, 50, 64];
@@ -341,7 +350,7 @@ function renderChips() {
     const b = document.createElement('button');
     b.type = 'button';
     b.textContent = words;
-    b.onclick = () => submit(words);
+    b.onclick = forAccount(() => submit(words));
     return b;
   }));
 }
@@ -364,12 +373,15 @@ function renderShortcuts() {
 }
 
 // --------------------------------------------------------------- palette ---
+const choiceLabel = (c) => c.review ? 'Review draft' : c.fill ? 'Add your words' : c.send ? 'Open page' : 'Run now';
 /** What one can ask, under the text box. The keyboard stays in the box; the arrows only move the mark. */
 function renderPalette() {
   // A pending decision owns Enter. In a multiline draft, the arrows move
   // the caret. Neither case should leave an invisible option selected.
   const offer = typing && !approval && !text.value.includes('\n');
   list = offer ? palette(text.value, { pages, fitting, recent }) : [];
+  // An app-specific suggestion may already be one of the default choices.
+  if (offer && !text.value && fitting.length) list = list.filter((c, i) => !c.say || list.findIndex((a) => a.say === c.say && a.review === c.review) === i);
   const all = offer && text.value.trimStart().startsWith('/');
   pick = all && text.value.trim().length > 1 && list.length ? 0 : -1;
   $('palette').replaceChildren(...list.map((c, i) => {
@@ -377,10 +389,10 @@ function renderPalette() {
     li.id = `line${i}`;
     if (c.first) li.dataset.group = c.group;
     li.innerHTML = svg(c.icon);
-    li.append(Object.assign(document.createElement('span'), { textContent: c.text }), Object.assign(document.createElement('small'), { textContent: c.fill ? 'add your words' : c.send ? 'opens a page' : 'starts at once' }));
+    li.append(Object.assign(document.createElement('span'), { textContent: c.text }), Object.assign(document.createElement('small'), { textContent: choiceLabel(c) }));
     li.setAttribute('role', 'option');
     li.onmousedown = (e) => e.preventDefault(); // the keyboard stays where it is
-    li.onclick = () => choose(c);
+    li.onclick = forAccount(() => choose(c));
     return li;
   }));
   if (all && !list.length) {
@@ -395,7 +407,11 @@ function renderPalette() {
 function mark() {
   [...$('palette').children].forEach((li, i) => li.setAttribute('aria-selected', String(i === pick)));
   $('go').disabled = !approval && pick < 0 && text.value.trimStart().startsWith('/');
-  $('go').setAttribute('aria-label', approval ? 'Send answer' : pick >= 0 ? 'Use selected suggestion' : 'Send');
+  const choice = !approval && list[pick];
+  const action = approval ? 'Send answer' : choice ? choiceLabel(choice) : 'Send';
+  $('go').dataset.action = choice?.review || choice?.fill ? 'draft' : choice?.send ? 'page' : 'send';
+  $('go').setAttribute('aria-label', action);
+  setTip($('go'), action);
   if (pick < 0) text.removeAttribute('aria-activedescendant');
   else {
     text.setAttribute('aria-activedescendant', `line${pick}`);
@@ -403,13 +419,13 @@ function mark() {
   }
 }
 function choose(c) {
-  if (c.say) return submit(c.say);
+  if (c.say && !c.review) return submit(c.say);
   if (c.send) {
     text.value = '';
     bobApi.send('island:keys');
     return bobApi.send(c.send, c.data);
   }
-  text.value = c.fill;
+  text.value = c.fill || c.say;
   text.focus();
   text.oninput();
 }
@@ -428,7 +444,7 @@ function renderTips() {
   $('tips').hidden = rest;
   if (rest) return;
   const now = BUSY.has(state) && !typing ? []
-    : pick >= 0 ? [['↑ ↓', 'choose'], ['Enter', 'pick'], ['Esc', 'clear']]
+    : pick >= 0 ? [['↑ ↓', 'choose'], ['Enter', choiceLabel(list[pick]).toLowerCase()], ['Esc', 'clear']]
     : text.value.trimStart().startsWith('/') ? [...(list.length ? [['↓', 'choose']] : []), ['Esc', 'clear']]
     : text.value ? [['Enter', 'send'], ['Shift Enter', 'new line'], ['Esc', 'clear']]
     : [['/', 'all I can do'], ['↑', 'your last words'], ...(beyond ? [['F6', beyond]] : []), ['Esc', 'close']];
@@ -477,7 +493,7 @@ function renderActs(all) {
     signs.append(...tools.map((x) => {
       const b = Object.assign(document.createElement('button'), { type: 'button', className: 'icon-btn', innerHTML: svg(x.icon), title: x.label });
       b.setAttribute('aria-label', x.label);
-      b.onclick = () => {
+      b.onclick = forAccount(() => {
         x.run();
         if (!x.said) return;
         b.innerHTML = svg('check');
@@ -485,17 +501,17 @@ function renderActs(all) {
         setTip(b, x.said);
         say(x.said);
         setTimeout(() => ((b.innerHTML = svg(x.icon)), b.classList.remove('said'), setTip(b, x.label)), 1400);
-      };
+      });
       return b;
     }));
     $('acts').replaceChildren(...acts.map((a, i) => {
       const b = Object.assign(document.createElement('button'), { type: 'button', textContent: a.label, className: i ? '' : 'main' });
-      b.onclick = () => {
+      b.onclick = forAccount(() => {
         bobApi.send(a.send, a.data);
         if (a.said) return void ((b.textContent = a.said), setTimeout(() => (b.textContent = a.label), 1400));
         hideCaption();
         render();
-      };
+      });
       return b;
     }), ...(tools.length ? [signs] : []));
   }
@@ -524,21 +540,29 @@ const NOTES = 3;
 /** Something comes up while an answer is being read: it takes a line below it and never its place. */
 function addNote({ text: words, acts: can }) {
   const n = { id: ++noteIds, words, act: can?.[0] || null };
+  if (notes.length === NOTES) clearTimeout(notes[0].timer);
   notes = [...notes, n].slice(-NOTES);
   const go = () => {
-    if (hovering || within($('notes'))) return void setTimeout(go, 1500);
+    if (!notes.includes(n)) return;
+    if (hovering || within($('notes'))) return void (n.timer = setTimeout(go, 1500));
     dropNote(n.id);
   };
   const ms = lasts(lingerFor(words, { more: true }));
-  if (ms < Infinity) setTimeout(go, ms);
+  if (ms < Infinity) n.timer = setTimeout(go, ms);
   say(words);
   renderNotes();
   render();
 }
 function dropNote(id) {
+  clearTimeout(notes.find((n) => n.id === id)?.timer);
   notes = notes.filter((n) => n.id !== id);
   renderNotes();
   render();
+}
+function clearNotes() {
+  for (const n of notes) clearTimeout(n.timer);
+  notes = [];
+  renderNotes();
 }
 function renderNotes() {
   $('notes').replaceChildren(...notes.map((n) => {
@@ -547,7 +571,7 @@ function renderNotes() {
     li.append(Object.assign(document.createElement('span'), { textContent: n.words }));
     if (n.act) {
       const b = Object.assign(document.createElement('button'), { type: 'button', className: 'link', textContent: n.act.label });
-      b.onclick = () => (bobApi.send(n.act.send, n.act.data), dropNote(n.id));
+      b.onclick = forAccount(() => (bobApi.send(n.act.send, n.act.data), dropNote(n.id)));
       li.append(b);
     }
     x.setAttribute('aria-label', 'Close this');
@@ -561,22 +585,35 @@ const HOLD_MS = 2400; // so long the last thing he did stays in the line while h
 let thinkAt = 0;
 const bold = (words, className = '') => Object.assign(document.createElement('b'), { textContent: words, className });
 /** The small line over the large one: what it is all about, while the large one says what goes on right now. */
-function overLine({ step, listed, read, live, now }) {
-  if (live) return [];
-  if (near()) return [bold(ears.state === 'on' ? 'Hands-free' : 'At rest')];
+function overLine({ step, listed, read, live, now, room, wait }) {
+  if (near()) {
+    const rest = ears.state === 'on' ? 'Hands-free' : 'At rest';
+    if (!sessionSaver) return [bold(rest)];
+    const saver = measure('Saver on next wake', 1) <= room ? 'Saver on next wake' : 'Saver on wake';
+    return measure(rest + ' · ' + saver, 1) <= room ? [bold(rest), '  ·  ', bold(saver, 'ok')] : [bold(saver, 'ok')];
+  }
+  if (approval) {
+    const at = plan ? `Step ${plan.at} of ${plan.steps.length}` : '';
+    if (!wait) return [bold(now - approval.at > 20000 ? clockText(now - approval.at) : 'Approval')];
+    return [bold(wait), at && measure(wait + ' · ' + at, 1) <= room ? '  ·  ' + at : ''];
+  }
+  if (live) return [bold(hearing ? 'Listening' : 'You said')];
+  if (read && reply?.stopped) return reply.title ? [reply.title] : [];
+  if (state === 'ready' && !read) {
+    const mic = typing && !canHearNow() ? (muted || !voice ? 'Mic off' : deaf || 'Dozing') : '';
+    if (mic) return [bold(mic), ...(sessionSaver && measure(mic + ' · Session Saver', 1) <= room ? ['  ·  ', bold('Session Saver', 'ok')] : [])];
+    if (sessionSaver) return [bold('Session Saver', 'ok')];
+  }
   if (state === 'ready' && hovering && !typing && !shown) return [bold('Bob')];
   if (step) {
     if (listed) {
       const n = jobs.filter((j) => jobStatus(j) === 'background').length;
-      return [bold(`Step ${plan.at} of ${plan.steps.length}`), n ? `  ·  ${n} in the background` : ''];
+      const at = `Step ${plan.at} of ${plan.steps.length}`;
+      const other = n ? `  ·  ${n} in the background` : '';
+      return [bold(measure(at, 1) <= room ? at : `${plan.at} of ${plan.steps.length}`), other && measure(at + other, 1) <= room ? other : ''];
     }
     const doing = state !== 'thinking' ? detail : detail || (act && now - thinkAt < HOLD_MS ? act : 'Working out the next step');
     return [bold(`${plan.at} of ${plan.steps.length}`), addsDetail(doing, line.textContent) ? `  ·  ${doing}` : ''];
-  }
-  if (approval) {
-    const waits = now - approval.at > 20000 ? `Waiting for you, ${clockText(now - approval.at)}` : task ? 'Needs your answer' : '';
-    const at = plan ? `Step ${plan.at} of ${plan.steps.length}` : '';
-    return waits || at ? [waits ? bold(waits) : '', waits && at ? '  ·  ' : '', at] : [];
   }
   if (read) {
     if (caption.classList.contains('error')) return [];
@@ -585,22 +622,27 @@ function overLine({ step, listed, read, live, now }) {
     const [how, ...rest] = reply.over.split(' · '), done = how.startsWith('Done');
     return [bold(how, done ? 'ok' : ''), rest.length ? `  ·  ${rest.join('  ·  ')}` : ''];
   }
-  return BUSY.has(state) && task && task !== line.textContent ? [task] : [];
+  if (BUSY.has(state) && task && task !== line.textContent) return [task];
+  if (state === 'thinking') return [bold('Thinking')];
+  if (state === 'yielding') return [bold('Paused')];
+  return [];
 }
-// Measure only visible controls. In particular, live dictation can update
-// many times a second without a call, another job or a Stop button.
-function controlsWidth(tools) {
-  const hit = ease().roomy ? 44 : 32;
-  let total = tools.stop ? 50 + measure('Stop', 2) : 0;
-  if (tools.mic) total += hit;
-  if (tools.follow) total += hit;
-  if (tools.tasks) total += hit + 6;
-  if (tools.call) total += 41 + measure($('callSum').textContent, 1);
-  if (tools.more) {
-    total += 26 + measure($('moreSum').textContent, 1) + 11 * Math.min(3, jobs.filter((j) => jobStatus(j) === 'background').length);
-    if ($('more').classList.contains('attention')) total += 4 + 16 * Math.min(1.5, large());
-  }
-  return total;
+
+// Reserve Stop and a readable status first. Measure the real controls,
+// including larger keys and high-contrast borders. Only a crowded bar needs
+// another row. The same buttons stay in the same tab order across resizes.
+function fitHeader({ all, busy, stop }) {
+  const limit = state === 'off' ? innerWidth - 16 : snapWidth(barWidth(0, wide || (all && !busy ? 'near' : 'wide'), large()), innerWidth);
+  const fixed = stop ? ($('stop').clientWidth || 0) + 12 : 0; // gap and forced-colour borders
+  // Measure against the new window even when the old row was wrapped.
+  island.style.setProperty('--limit', limit + 'px');
+  const extras = $('extras').scrollWidth || 0;
+  const free = limit - LENS - fixed - 16;
+  const needed = near() ? Math.max(measure(REST.off()), sessionSaver ? measure('Saver on next wake', 1) : 0)
+    : busy || shown ? measure('Working') : measure(typing ? 'Type or talk' : 'I’m listening');
+  const wrap = extras > 0 && free - extras < needed;
+  island.classList.toggle('wrap-tools', wrap);
+  return { wrap, limit, buttons: fixed + (wrap ? 0 : extras), room: free - (wrap ? 0 : extras) };
 }
 
 /** A list that goes on below fades out there, so that a line cut in half does not look like a mistake. */
@@ -610,19 +652,20 @@ for (const box of [caption, $('palette'), $('approvalText'), $('plan')]) box.ons
 let shutTimer, stood = '';
 function render() {
   const now = performance.now(), was = seen($('glass')), opened = island.classList.contains('open');
-  const drawing = isDrawing(state, detail), busy = BUSY.has(state), quiet = !canHear({ voice, muted }) || dozing();
+  const drawing = isDrawing(state, detail), busy = BUSY.has(state) || !!approval, quiet = !canHear({ voice, muted }) || dozing();
+  const listening = hearing && canHearNow() && state !== 'off';
   setTip($('mic'), muted || !voice ? 'Unmute' : dozing() ? 'Listen again' : 'Mute');
   $('mic').setAttribute('aria-label', muted || !voice ? 'Unmute microphone' : dozing() ? 'Listen to everything again' : 'Mute microphone');
   island.dataset.state = state;
   showEars($('slab'), state === 'off' && !hovering);
   $('slab').classList.toggle('listening', ears.state === 'on');
   island.classList.toggle('near', near());
-  island.classList.toggle('hearing', hearing);
+  island.classList.toggle('hearing', listening);
   island.classList.toggle('muted', quiet && !busy);
   island.classList.toggle('deaf', quiet);
-  island.classList.toggle('lit', hearing || busy || now < happyUntil);
+  island.classList.toggle('lit', listening || busy || now < happyUntil);
 
-  const live = !!transcript && (hearing || state === 'ready');
+  const live = !!transcript && (listening || (state === 'ready' && canHearNow()));
   const watchable = !!plan || jobs.some((j) => !['done', 'failed'].includes(j.state));
   const available = watchable && state !== 'off';
   if (!available) following = false;
@@ -633,7 +676,9 @@ function render() {
   island.classList.toggle('in-plan', working && !!plan);
   const tracking = following && !approval;
   const listed = !!plan && !approval && (hovering || tracking || now < planUntil); // the plan lies open below
-  const step = plan && ['acting', 'thinking', 'drawing'].includes(state), read = !live && shown && ['ready', 'asking', 'error'].includes(state);
+  const step = !approval && plan && ['acting', 'thinking', 'drawing'].includes(state), read = !live && shown && ['ready', 'asking', 'error'].includes(state);
+  const stopped = read && reply?.stopped;
+  island.classList.toggle('stopped', !!stopped);
   // Use the existing expression clock. Resizing, reading an old answer or
   // moving the pointer over the bar must not start another celebration.
   const won = completed && now < happyUntil && read && state === 'ready' && !hearing && !approval && reply?.kind === 'done';
@@ -643,13 +688,18 @@ function render() {
   }
   // Only what matters now is on the bar itself; coming near brings out the rest.
   const all = state !== 'off' && (hovering || typing), foot = all && !approval; // with it open the tools are in the foot, see renderTools
-  const tight = busy && innerWidth < 430 * large() && (call || behind(jobs));
-  const tools = { call: !!call && state !== 'off', more: !all && !tracking && behind(jobs) > 0, home: false, tasks: tasks > 0 && !foot && !tight, keys: false, mic: quiet && !foot && state !== 'off', close: false,
+  const tight = busy && innerWidth < 430 * large() && (approval || call || behind(jobs));
+  const tools = { call: !!call && state !== 'off', more: state !== 'off' && !all && !tracking && behind(jobs) > 0, home: false, tasks: tasks > 0 && state !== 'off' && !foot && !tight, keys: false, mic: quiet && !foot && state !== 'off', close: false,
     follow: !approval && watchable && (all || tracking), stop: busy };
   $('follow').setAttribute('aria-pressed', String(following));
   setTip($('follow'), following ? 'Unpin progress' : 'Keep progress open while Bob works');
   for (const [id, on] of Object.entries(tools)) $(id).classList.toggle('gone', !on);
   $('all').hidden = !foot || busy || shown || typing || live || hearing;
+  const toolsLabel = text.value ? 'Resume draft' : 'All I can do';
+  if ($('all').textContent !== toolsLabel) $('all').replaceChildren($('all').firstChild, toolsLabel);
+  $('costCoach').hidden = !foot || state !== 'ready' || shown || live || hearing || watchable || !pages.includes('coach') || (typing && innerWidth < 260 * large());
+  if (!$('costCoach').hidden) $('costLabel').textContent = innerWidth < 290 * large() ? 'Costs' : 'Cost coach';
+  $('combo').hidden = !near() || !combo;
   if (call) {
     const { text: sum, few, title } = callText(call);
     $('callSum').textContent = sum;
@@ -658,9 +708,15 @@ function render() {
     $('call').classList.toggle('few', few);
   }
 
-  const buttons = renderMeta() + controlsWidth(tools);
-  const room = snapWidth(barWidth(0, wide || 'wide', large()), innerWidth) - LENS - buttons - 12;
+  renderMeta();
+  const { buttons, room, wrap, limit } = fitHeader({ all, busy, stop: tools.stop });
+  const age = approval ? now - approval.at : 0;
+  const waiting = age > 20000 ? 'Waiting for you, ' + clockText(age) : 'Needs your answer';
+  const wait = approval && measure(waiting, 1) <= room ? waiting : '';
   if (live) setLine(transcript, { live: true });
+  else if (approval) setLine(wait ? task || REST.asking() : 'Waiting');
+  else if (stopped) setLine(reply.over && measure(reply.over) + 24 * large() < room ? reply.over : 'Stopped');
+  else if (listening && state === 'ready') setLine('Listening…');
   else if (step && listed) {
     // A long task gets the full width above the plan. Use the available
     // space in the header for the action instead of repeating a cut title.
@@ -668,17 +724,16 @@ function render() {
     if (task && measure(task) > room) setLine(addsDetail(detail, plan.steps[plan.at - 1]) && measure(detail) <= room ? detail : short);
     else setLine(task || detail || (state === 'thinking' ? 'Working out the next step' : 'Working through the plan'));
   } else if (step) setLine(plan.steps[plan.at - 1]);
-  else if (approval) setLine(task || REST.asking());
   else if (['acting', 'watching', 'drawing', 'soon'].includes(state)) setLine(detail || 'Working');
   else if (state === 'thinking') setLine(!detail && act && now - thinkAt < HOLD_MS ? act : REST.thinking());
   else if (read && caption.classList.contains('error')) setLine(REST.error());
+  else if (read && reply?.kind === 'ask') setLine(canHearNow() ? 'Your turn' : 'Type a reply');
   else if (read && reply?.kind !== 'ask' && (reply?.title || reply?.over)) setLine(reply.title || reply.over);
   else setLine((REST[state] || REST.ready)(), { quiet: state === 'ready' });
 
-  const over = overLine({ step, listed, read, live, now });
+  const over = overLine({ step, listed, read, live, now, room, wait });
   $('over').hidden = !over.length;
   $('over').replaceChildren(...over);
-  $('combo').hidden = state !== 'off' || !combo;
   $('face').setAttribute('aria-label', faceLabel(state));
   if (plan) renderPlan();
   const free = !approval, idle = state === 'ready' && !shown && !transcript;
@@ -696,7 +751,7 @@ function render() {
     jobs: $('jobList').children.length > 0 && free && (hovering || tracking || now < jobsUntil),
     sky: !!sky && free,
     fresh: fresh && free,
-    caption: shown && free,
+    caption: shown && free && !(stopped && !all && !acts.length && !reply.card && reply.words === 'Stopped.'),
     acts: renderActs(all) && shown && free,
     notes: notes.length > 0 && free,
     approval: !!approval,
@@ -704,7 +759,7 @@ function render() {
     palette: typing && free && $('palette').children.length > 0,
     last: all && !typing && free && idle && !!before && Date.now() - before.at < 45 * 60e3,
     launch: all && !typing && free && idle && !watchable && $('launch').children.length > 0,
-    chips: all && !typing && free && idle && $('chips').children.length > 0,
+    chips: all && !typing && !text.value && free && idle && $('chips').children.length > 0,
   };
   const open = state !== 'off' && (all || Object.values(blocks).some(Boolean));
   text.setAttribute('aria-expanded', String(open && blocks.palette));
@@ -716,21 +771,31 @@ function render() {
     $('about').hidden = !about;
     if ($('about').told !== about) $('about').replaceChildren(...factsOf(($('about').told = about)).map(({ name, text: fact }) => {
       const row = Object.assign(document.createElement('div'), { className: 'fact' });
-      row.append(Object.assign(document.createElement('small'), { textContent: name }), Object.assign(document.createElement('span'), { textContent: name === 'Text' ? fact : fact.replace(/[\\/]/g, '$&\u200b') })); // a path breaks after a slash, not in the middle of a name
+      // CSS wraps long paths. Copying a path or URL must preserve every character.
+      row.append(Object.assign(document.createElement('small'), { textContent: name }), Object.assign(document.createElement('span'), { textContent: fact }));
       return row;
     }));
-    $('yesWord').textContent = yes;
-    $('approval').dataset.risk = kind;
-    $('risk').innerHTML = svg(RISK[kind]);
-    $('risk').append(words);
+    if ($('yesWord').textContent !== yes) $('yesWord').textContent = yes;
+    if ($('approval').dataset.risk !== kind || $('risk').textContent !== words) {
+      $('approval').dataset.risk = kind;
+      $('risk').innerHTML = svg(kind === 'lost' ? 'warn' : RISK[kind]);
+      $('risk').append(words);
+      $('yesIcon').innerHTML = svg(kind === 'lost' || kind === 'out' ? RISK[kind] : 'check');
+    }
     $('byKeys').hidden = typing || !combo;
-    $('byKeys').replaceChildren(Object.assign(document.createElement('kbd'), { textContent: combo }), ' to type it');
+    if ($('byKeys').combo !== combo) {
+      $('byKeys').combo = combo;
+      const icon = Object.assign(document.createElement('i'), { innerHTML: svg('keys'), role: 'img', ariaLabel: 'Type an answer' });
+      $('byKeys').replaceChildren(icon, Object.assign(document.createElement('kbd'), { textContent: combo }), Object.assign(document.createElement('span'), { textContent: ' to type it' }));
+    }
   }
   renderTips();
   renderTools(blocks.foot);
   $('hint').textContent = typing ? approval?.hint || 'or type yes or no, then Enter' : 'or say yes or no';
   $('hint').hidden = !canHearNow() && !typing;
-  $('hint').classList.toggle('needed', !!approval?.hint);
+  $('hint').classList.toggle('needed', typing && !!approval?.hint);
+  if (typing && approval?.hint) text.setAttribute('aria-invalid', 'true');
+  else text.removeAttribute('aria-invalid');
   text.placeholder = approval ? 'Yes or no?' : innerWidth < 360 * large() ? 'Ask me' : 'Ask me, or tell me what to do';
 
   clearTimeout(shutTimer);
@@ -738,17 +803,24 @@ function render() {
   if (open) apply();
   else shutTimer = setTimeout(apply, 260); // the words go once the glass has closed over them
 
-  const w = snapWidth(width(open, buttons), innerWidth), bar = state === 'off' && !near() ? 20 : barHeight(large());
+  const natural = width(open, buttons);
+  const w = snapWidth(wrap ? limit : natural, innerWidth), head = state === 'off' && !near() ? 20 : barHeight(large());
   line.classList.toggle('cut', live && measure(transcript) > w - LENS - buttons - 10);
   island.classList.toggle('open', open);
   island.style.setProperty('--w', `${w}px`);
+  island.style.setProperty('--head', `${head}px`);
+  const bar = head + (wrap ? $('extras').offsetHeight + 8 : 0);
   island.style.setProperty('--bar', `${bar}px`);
+  // On short displays let decisions use some of the shadow margin, while
+  // keeping the entire hit rectangle (including its 6px edge) on screen.
+  const margin = approval && innerHeight < 285 * large() ? 24 : 52;
+  island.style.setProperty('--margin', `${margin}px`);
   // Measure at the final width so that text does not rewrap while it opens.
   if (open) {
     island.style.setProperty('--dw', `${w}px`);
     $('drawerIn').style.width = `${w}px`;
   }
-  size = { w, bar, h: open ? Math.min($('drawerIn').offsetHeight, innerHeight - bar - 52) : 0 };
+  size = { w, bar, h: open ? Math.max(0, Math.min($('drawerIn').offsetHeight, innerHeight - bar - margin)) : 0 };
   island.style.setProperty('--h', `${size.h}px`);
   if (open) island.style.setProperty('--dh', `${size.h}px`);
   if (stood !== (stood = `${w} ${bar} ${size.h}`)) growGlass(was, PARTS, { time: open && !opened ? 300 : !open && opened ? 180 : 220, leaves: opened && !open });
@@ -757,18 +829,21 @@ function render() {
   if (open && approval) {
     const copy = $('approvalText');
     copy.tabIndex = copy.scrollHeight > copy.clientHeight ? 0 : -1;
+    copy.setAttribute('aria-label', copy.tabIndex === 0 ? 'Question and details. Scroll to read more.' : 'Question and details');
     fade(copy);
   }
 
-  bob.setState(now < happyUntil && state === 'ready' ? mood : hearing ? 'hearing' : drawing ? 'drawing' : state === 'ready' && quiet && !typing ? 'muted' : near() ? 'muted' : state, jobs.some((j) => jobStatus(j) === 'background'));
-  thread.set(state === 'off' || (quiet && state === 'ready' && !hearing) ? 'none' : hearing ? 'hearing' : drawing ? 'drawing' : ['watching', 'yielding', 'soon'].includes(state) ? 'ready' : state, { width: w - 58, plan: step ? plan : null });
+  const face = listening ? 'hearing' : approval || (read && reply?.kind === 'ask') ? 'asking' : stopped ? 'yielding'
+    : now < happyUntil && state === 'ready' ? mood : drawing ? 'drawing' : near() || (state === 'ready' && !canHearNow() && !typing) ? 'muted' : state;
+  bob.setState(face, jobs.some((j) => jobStatus(j) === 'background'));
+  thread.set(state === 'off' || (!canHearNow() && state === 'ready') ? 'none' : listening ? 'hearing' : drawing ? 'drawing' : ['watching', 'yielding', 'soon'].includes(state) ? 'ready' : state, { width: w - 58, plan: step ? plan : null });
   report();
   tellOwn();
 }
 
 // The window is bigger than the bar; tell the main process which part is real.
 let size = { w: 76, bar: 20, h: 0 }, told = '';
-const PARTS = { glass: $('glass'), left: [$('face'), $('status'), $('lane')], right: [$('meta'), $('controls')], drawer: $('drawer'), inner: $('drawerIn') };
+const PARTS = { glass: $('glass'), left: [$('face'), $('status'), $('lane')], right: [$('extras'), $('stop')], drawer: $('drawer'), inner: $('drawerIn') };
 function report() {
   const rect = barRect({ state, hovering, ...size, bar: Math.max(48, size.bar), room: innerWidth });
   if (told === (told = JSON.stringify(rect))) return;
@@ -858,10 +933,15 @@ function showCaption({ kind, text: words, card, mood: feeling, acts: can, code, 
     const top = caption.scrollTop, work = since ? { ms: now - since, steps: plan?.steps.length } : ended && now - ended.at < 1500 ? ended : {};
     const own = !local && kind !== 'say' && kind !== 'error';
     page = -1;
-    lay({ kind, words, card, local, acts: Array.isArray(can) ? can.slice(0, 4) : [], title: title || (own && !by && asks < 2 ? titleOf(asked) : ''), over: own && !by && !title ? endText({ ...work, words }) : '', at: Date.now(), until: 0 });
+    // Stop arrives as a normal completed caption. It must cancel any
+    // earlier celebration and never look like the requested action ran.
+    const stopped = kind === 'done' && !local && /^(?:Stopped[.!]?|Okay, (?:stopping|I won’t)[.!]?)$/i.test(words.trim());
+    if (stopped) transcript = '';
+    lay({ kind, words, card, local, stopped, acts: Array.isArray(can) ? can.slice(0, 4) : [], title: title || (own && !by && asks < 2 ? titleOf(asked) : ''), over: own && !by && !title ? endText({ ...work, words: stopped ? 'Stopped.' : words }) : '', at: Date.now(), until: 0 });
     if (streamed) caption.scrollTop = top;
     if (own && past.at(-1)?.words !== words) past = [...past, reply].slice(-12);
-    if (kind === 'done') {
+    happyUntil = 0;
+    if (kind === 'done' && !stopped && !local) {
       completed = success === true;
       if (completed && !successMark.hidden) successMark.getAnimations({ subtree: true }).forEach((a) => (a.currentTime = 0));
       mood = feeling === 'wave' ? 'wave' : 'done';
@@ -971,7 +1051,7 @@ function playBuffer(buffer) {
     sources.delete(source);
     silent = false;
     // A short gap between two pieces is not the end.
-    setTimeout(() => !sources.size && talking === 'soft' && setTalking(''), 160 + 1000 * (sound.outputLatency || 0));
+    setTimeout(forAccount(() => !sources.size && talking === 'soft' && setTalking('')), 160 + 1000 * (sound.outputLatency || 0));
   };
 }
 
@@ -998,14 +1078,18 @@ function speakWindows(words, more = false, rate = windowsRate) {
   u.voice = voices.find((v) => /natural|online/i.test(v.name)) || voices[0] || null;
   u.rate = 1.12 * rate;
   u.volume = Math.min(1, louder);
-  u.onstart = () => (setTalking('hard'), guard.begun());
-  u.onend = () => !speechSynthesis.pending && setTalking('');
-  u.onerror = (e) => (guard.failed(e.error), !speechSynthesis.pending && setTalking(''));
+  u.onstart = forAccount(() => (setTalking('hard'), guard.begun()));
+  u.onend = forAccount(() => !speechSynthesis.pending && setTalking(''));
+  u.onerror = forAccount((e) => (guard.failed(e.error), !speechSynthesis.pending && setTalking('')));
   guard.begins(words, more);
   speechSynthesis.speak(u);
 }
 
-bobApi.on('deaf', (why) => ((deaf = why), render()));
+bobApi.on('deaf', (why) => {
+  deaf = why;
+  if (deaf) transcript = '';
+  render();
+});
 bobApi.on('voice', (v) => {
   if (v.op === 'audio') play(v.pcm);
   else if (v.op === 'silence') hush();
@@ -1037,10 +1121,11 @@ bobApi.on('state', (s) => {
     typing = hearing = false;
     transcript = '';
     approval = plan = null;
+    text.setAttribute('aria-label', 'Message Bob');
     text.removeAttribute('aria-describedby');
     jobs = [];
     renderJobs();
-    notes = [];
+    clearNotes();
     asked = '';
     hideCaption();
     hush();
@@ -1091,7 +1176,8 @@ bobApi.on('soften', (on) => {
   loudness();
 });
 bobApi.on('transcript', (t) => {
-  transcript = t.text;
+  // A late partial result must not reappear the next time the mic is enabled.
+  transcript = canHearNow() && state !== 'off' ? t.text : '';
   render();
 });
 bobApi.on('caption', showCaption);
@@ -1170,7 +1256,9 @@ bobApi.on('approval', (a) => {
   if (a) asksAgain = setTimeout(() => approval?.id === a.id && say(`Still waiting for your answer. ${a.question}`, true), 20000);
   if (a) hideCaption();
   if (a) say(`Is this okay? ${a.question}${typing ? ' Type yes or no, then press Enter.' : canHearNow() ? ' Say yes or no.' : ''}`, true); // the bar never takes the focus by itself
+  text.setAttribute('aria-label', a ? 'Answer yes or no' : 'Message Bob');
   if (a) {
+    $('drawerIn').scrollTop = 0;
     $('approvalText').scrollTop = 0;
     text.setAttribute('aria-describedby', 'hint');
   } else text.removeAttribute('aria-describedby');
@@ -1213,29 +1301,36 @@ bobApi.on('mode', (m) => {
   const opened = m.typing && !typing;
   if (opened && !text.value && approval) onNo = ['lost', 'money'].includes(riskOf(approval.question, approval.risk).kind);
   ({ typing, voice, muted } = m);
+  if (!canHearNow()) transcript = '';
   beyond = m.next || '';
   $('keys').setAttribute('aria-pressed', typing);
   if (opened) {
     back = 0;
-    if (listAll) text.value = '/';
+    if (listAll && !text.value && !approval) text.value = '/';
     listAll = false;
     grow();
   }
   renderChips();
-  renderPalette();
+  if (opened || !typing) renderPalette();
   render();
   if (typing) {
     // Opened for a question about something that is lost or paid, the keyboard starts on the harmless answer. Words still go into the box.
     const start = onNo && approval ? $('no') : text;
     onNo = false;
     if (opened) openedAt = performance.now();
-    start.focus();
+    if (opened || !document.activeElement.offsetParent) start.focus();
     if (opened && m.next && !approval) say(`F6 goes on to ${m.next}`);
-    setTimeout(() => (document.activeElement === document.body || !within($('approval'))) && start.focus(), 60);
+    if (opened) setTimeout(forAccount(() => typing && document.activeElement === document.body && start.focus()), 60);
   } else document.activeElement.blur(); // or the next key would press the button that was used last
 });
 bobApi.on('settings', (s) => {
   applyTheme(s.accent, s.look);
+  sessionSaver = !!s.sessionSaver;
+  if (hadKey === false && s.hasKey && !canRecall(text.value)) {
+    text.value = '';
+    text.oninput();
+  }
+  if (typeof s.hasKey === 'boolean') hadKey = s.hasKey;
   const next = styleOf(s.styleKit);
   if (next.follow !== appearance.follow && wasWatchable) following = next.follow;
   appearance = next;
@@ -1295,7 +1390,7 @@ function answerTyped() {
   if (!said) {
     // Nothing is lost: it stays in the box, to be sent once the question is out of the way.
     if (text.value.trim()) {
-      approval.hint = 'First answer yes or no';
+      approval.hint = innerWidth < 200 * large() ? 'Yes or no first' : 'First answer yes or no';
       say(approval.hint, true);
       render();
       text.scrollIntoView?.({ block: 'nearest' });
@@ -1306,6 +1401,9 @@ function answerTyped() {
     // Begun before the question came up, so it was meant for something else. Typed again, it counts.
     begun = 0;
     text.select();
+    approval.hint = 'Retype yes or no';
+    say(approval.hint, true);
+    render();
   } else if (answer(said === 'yes', { keys: true })) {
     text.value = '';
     begun = 0;
@@ -1378,6 +1476,7 @@ addEventListener('keydown', (e) => {
     const hadPick = pick >= 0;
     pick = down ? Math.min(list.length - 1, pick + 1) : pick - 1;
     if (hadPick !== (pick >= 0)) render();
+    else renderTips();
     mark();
   } else if (arrow && !text.value.includes('\n') && (back || !text.value)) {
     // Up brings back what you wrote before.
@@ -1399,6 +1498,7 @@ addEventListener('resize', () => {
 });
 
 $('watch').onclick = () => bobApi.send('island:home', 'crew');
+$('costCoach').onclick = () => bobApi.send('island:home', 'coach');
 $('follow').onclick = () => {
   if (approval || state === 'off') return;
   following = !following;
@@ -1407,11 +1507,73 @@ $('follow').onclick = () => {
 };
 let listAll = false; // the list of all he can do was asked for, and it comes up with the text box
 $('all').onclick = () => {
-  listAll = true;
+  // A tucked-away request still belongs to its author. Even if typing
+  // resumes before the mode change arrives, never replace their text.
+  listAll = !text.value;
   bobApi.send('island:keys');
 };
 $('last').onclick = () => turnTo(past.length - 1);
-startTips();
+const clearTips = startTips();
+
+// Sleep keeps a draft. Replacing or clearing an account is a different
+// boundary: even hidden answer cards, approval text and recall must go.
+bobApi.on('account-changed', () => {
+  account++;
+  for (const timer of [captionTimer, asksAgain, stepLater, ticking, softened, shutTimer]) clearTimeout(timer);
+  clearNotes();
+  clearAnnouncements();
+  clearTips?.();
+  hush();
+  hideCaption();
+  state = state === 'off' ? 'off' : 'ready';
+  transcript = detail = task = act = asked = sentBy = wrong = beyond = '';
+  approval = guide = call = plan = ended = null;
+  hearing = softer = following = wasWatchable = completed = onNo = listAll = false;
+  held = begun = back = asks = since = stepAt = stepSaid = thinkAt = happyUntil = planUntil = jobsUntil = least = 0;
+  past = [];
+  recent = [];
+  fitting = [];
+  jobs = [];
+  took = [];
+  dropped.clear();
+  ends.ids.clear();
+  ends.last = null;
+  pressed = owed = false;
+  drawnPlan = drawnTimes = drawnStep = null;
+  toldOf = under = laid = laidActs = planAt = jobKey = wide = '';
+  bob.setDoing(null);
+  bob.level = 0;
+  thread.hear(0);
+
+  text.value = ownDraft = '';
+  // Assigning '' to an already empty textarea leaves Chromium's Undo
+  // stack intact. Retire the editing host even for an empty draft.
+  if (text.isConnected) {
+    const next = text.cloneNode(false);
+    next.oninput = text.oninput;
+    text.oninput = null;
+    text.replaceWith(next);
+    text = next;
+  }
+  text.setAttribute('aria-label', 'Message Bob');
+  text.removeAttribute('aria-describedby');
+  $('about').told = '';
+  delete $('approval').dataset.risk;
+  $('drawerIn').scrollTop = 0;
+  for (const id of ['caption', 'acts', 'question', 'about', 'wish', 'whole', 'plan', 'lastWords', 'tips',
+    'risk', 'yesIcon', 'yesWord', 'chips', 'fresh', 'temp', 'place', 'facts', 'callSum']) $(id).replaceChildren();
+  for (const id of ['caption', 'acts', 'approval', 'notes', 'jobs', 'last', 'plan', 'sky', 'fresh', 'guide']) $(id).hidden = true;
+  setTip($('call'), '');
+  $('call').removeAttribute('aria-label');
+  renderJobs();
+  shuffleIdeas();
+  renderChips();
+  grow();
+  renderPalette();
+  render();
+  if (typing && !document.activeElement.offsetParent) text.focus();
+});
+
 ears.changed = render;
 shuffleIdeas();
 renderChips();

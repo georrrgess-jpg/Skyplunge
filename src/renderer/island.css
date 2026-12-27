@@ -52,7 +52,7 @@ body:has([data-state='off']) { cursor: pointer; }
 #island[data-state='off']:not(.near) .glass { box-shadow: 0 2px 3px #07071030, 0 7px 18px -6px #0707108c; }
 #island[data-state='off']:not(.near) .glass::after { background: linear-gradient(0deg, color-mix(in srgb, var(--bob) 52%, transparent), transparent 76%), var(--rim); }
 #island[data-state='off'] .face canvas { scale: 0.25; opacity: 0; }
-#island[data-state='off'] :is(.status, .controls, .combo) { opacity: 0; visibility: hidden; }
+#island[data-state='off'] :is(.status, .combo) { opacity: 0; visibility: hidden; }
 .lids { position: absolute; top: 0; left: 50%; width: 76px; height: 20px; margin-left: -38px; fill: none; stroke-linecap: round; opacity: 0; transition: opacity var(--d-quick); }
 .lids .eyes, .lids .smile { stroke: color-mix(in srgb, var(--tint) 55%, var(--cream)); stroke-width: 1.9; }
 .lids .smile { stroke-width: 1.45; }
@@ -73,7 +73,7 @@ body:has([data-state='off']) { cursor: pointer; }
 #island[data-state='off']:not(.near) .neck { scale: 1 1; }
 
 /* -------------------------------------------------------------------- bar --- */
-.bar { position: relative; height: var(--bar); display: flex; align-items: center; padding-right: 8px; }
+.bar { position: relative; height: var(--head, var(--bar)); display: flex; align-items: center; padding-right: 8px; }
 .face { position: relative; width: 56px; height: 48px; flex: none; margin-right: 8px; border-radius: 50%; }
 .face canvas { position: absolute; left: -18px; top: -18px; transition: scale var(--d-scene) var(--spring), opacity var(--d-quick); }
 /* This sits in the space beside Bob. It never changes the bar's size,
@@ -102,6 +102,8 @@ body:has([data-state='off']) { cursor: pointer; }
 .over b { font-weight: var(--w-2); font-variant-numeric: tabular-nums; color: var(--tint); }
 .over b.ok { color: var(--mint); }
 .line { display: block; font-size: var(--t-3); font-weight: var(--w-2); letter-spacing: -0.01em; line-height: 1.33; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stopped .line { color: var(--cream); }
+.stopped .line::before { content: ''; display: inline-block; width: .62em; height: .62em; margin-right: .45em; vertical-align: .04em; border-radius: 2px; background: var(--coral); }
 .line.dim { color: var(--dust); }
 /* While you talk the newest words stay in view and the oldest fade away. */
 .line.cut { display: flex; justify-content: flex-end; mask: linear-gradient(90deg, transparent, #000 44px); }
@@ -123,10 +125,16 @@ kbd { font: inherit; }
 .combo, .tips kbd, .hint kbd { display: inline-block; border-radius: 6px; background: var(--fill-2); box-shadow: inset 0 0 0 1px var(--line-2); font-size: var(--t-1); font-weight: var(--w); line-height: 1.35; color: var(--cream); }
 .combo { flex: 0 1 auto; margin-right: 6px; padding: 4px 8px; color: var(--cream); box-shadow: inset 0 0 0 1px var(--line-2), inset 0 -3px var(--line); white-space: nowrap; transition: opacity var(--d-quick); }
 
-.controls { display: flex; align-items: center; flex: none; }
-.controls > * { transition: background var(--d-quick), color var(--d-quick), scale var(--d-press); }
-.controls > .gone { display: none; }
-.controls > :not(.gone) { animation: come var(--d-quick) ease-out; }
+#controls, .controls { display: flex; align-items: center; flex: none; }
+.controls > *, .stop { flex: none; transition: background var(--d-quick), color var(--d-quick), scale var(--d-press); }
+#controls .gone { display: none; }
+.controls > :not(.gone), .stop:not(.gone) { animation: come var(--d-quick) ease-out; }
+/* Stop stays in the upper right even if the call, clock and jobs grow.
+   The secondary row contributes to the actual window hit area in island.js. */
+.wrap-tools .controls { position: absolute; top: 100%; right: 12px; width: max-content; max-width: calc(var(--limit) - 24px); flex-wrap: wrap; row-gap: 4px; justify-content: flex-end; }
+.wrap-tools .combo { max-width: calc(100% - 6px); white-space: normal; overflow-wrap: anywhere; }
+#costCoach { display: inline-flex; align-items: center; gap: 4px; min-height: var(--hit); color: var(--cream); margin-left: 4px; }
+#costCoach svg { width: calc(15px * var(--sign)); height: calc(15px * var(--sign)); stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; fill: none; }
 @keyframes come { from { opacity: 0; } }
 .controls .icon-btn { border-radius: 50%; }
 #follow { color: var(--cream); }
@@ -150,7 +158,7 @@ kbd { font: inherit; }
 .call b { margin-left: 7px; font-size: var(--t-1); font-weight: var(--w); color: var(--dust); font-variant-numeric: tabular-nums; }
 .call.few b { font-weight: var(--w-2); color: var(--amber); }
 /* The others, while the bar is small: a light for each that is under way */
-.more { display: flex; align-items: center; justify-content: center; gap: 4px; min-height: 28px; margin-left: 6px; padding: 0 10px; border-radius: 99px; background: var(--fill-2); font-variant-numeric: tabular-nums; }
+.more { display: flex; align-items: center; justify-content: center; gap: 4px; min-width: var(--hit); min-height: var(--hit); margin-left: 6px; padding: 0 10px; border-radius: 99px; background: var(--fill-2); font-variant-numeric: tabular-nums; }
 .more:hover { background: var(--fill-3); }
 [data-kind='web'] { --lane: var(--c-web); }
 [data-kind='think'] { --lane: var(--c-think); }
@@ -168,12 +176,12 @@ kbd { font: inherit; }
 .stop:active { scale: 0.97; }
 
 /* ----------------------------------------------------------------- drawer --- */
-.drawer { position: absolute; left: 0; top: var(--bar); width: var(--dw, var(--w)); height: var(--dh, var(--h)); overflow: hidden; opacity: 0; visibility: hidden; }
+.drawer { position: absolute; left: 0; top: var(--bar); width: var(--dw, var(--w)); height: var(--dh, var(--h)); border-radius: 0 0 var(--r-4) var(--r-4); overflow: hidden; opacity: 0; visibility: hidden; }
 .open .drawer { opacity: 1; visibility: visible; }
 /* A duration on an otherwise unstyled transition animates "all", including
    the drawer's visibility. Its text field must take focus as soon as it opens. */
 :root[data-motion='less'] #island, :root[data-motion='less'] #island * { transition: none !important; }
-.drawer-in { display: flex; flex-direction: column; max-height: calc(100vh - var(--bar) - 52px); padding: 12px; overflow-y: auto; overscroll-behavior: contain; container-type: inline-size; font-size: var(--t-3); }
+.drawer-in { display: flex; flex-direction: column; max-height: calc(100vh - var(--bar) - var(--margin, 52px)); padding: 12px; overflow-y: auto; overscroll-behavior: contain; container-type: inline-size; font-size: var(--t-3); }
 .drawer-in > * { flex: none; }
 .drawer-in > :not([hidden]) { animation: rise var(--d-move) 40ms var(--out) backwards; }
 /* What he has to say or show lies on the glass as a tile of its own. */
@@ -236,6 +244,7 @@ kbd { font: inherit; }
 .drawer-in > :is(.caption, .palette) { flex: 0 1 auto; min-height: 0; }
 .drawer-in > .jobs:has(~ .caption:not([hidden])) { flex: 0 2 auto; min-height: 50px; }
 .more-below { mask: linear-gradient(#000 calc(100% - 34px), transparent); }
+.more-below:focus-within, .palette:has([aria-selected='true']) { mask: none; }
 /* What went wrong: a sign and plain words */
 .caption.error { position: relative; padding: 2px 6px 2px 38px; line-height: 1.5; }
 .caption.error::before { content: '!'; position: absolute; left: 6px; top: 3px; width: calc(20px * var(--sign)); height: calc(20px * var(--sign)); border-radius: 50%; background: var(--coral); color: var(--ink-2); font-size: var(--t-2); font-weight: var(--w-3); line-height: calc(20px * var(--sign)); text-align: center; }
@@ -294,9 +303,17 @@ kbd { font: inherit; }
   .meta { padding-inline: 4px; }
   #island:not(.open) .meta { display: none; }
   .stop { padding-inline: 8px; gap: 2px; }
+  :root[data-text='large'] .stop svg { display: none; }
+  :root[data-text='large'] :is(#all, #costCoach) { padding-inline: 6px; }
+  :root[data-text='large'] :is(#all, #costCoach) svg { display: none; }
+  .controls .more { padding-inline: 6px; }
+  .controls:has(.call:not(.gone)) :is(.call, .more) i { display: none; }
+  .controls .call b { margin-left: 0; }
+  .controls:has(.call:not(.gone), .more:not(.gone)) .meta { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
 }
 @media (forced-colors: active) {
-  #all, .launch button, .tools button { border: 1px solid ButtonBorder; }
+  #all, #costCoach, .launch button, .tools button { border: 1px solid ButtonBorder; }
+  .stopped .line::before { background: CanvasText; }
   .lids :is(.glint, .moon) { fill: CanvasText; }
 }
 

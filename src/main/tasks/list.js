@@ -3,11 +3,13 @@
 //
 // A task: { id, title, prompt, when, on, done, from, rang, last, made }
 //   prompt  what Bob should do; '' for a plain to-do or a reminder
+//   localOnly true when saved as a free shortcut, even if the app later disappears
 //   when    a rule from ./when, or null
 //   on      whether its rule counts; `done` is the moment it was finished, or 0
 //   from    everything up to this moment has been dealt with, so nothing runs twice
 //   rang    when a reminder went off that nobody has answered yet, or 0
 //   skip    until this moment something that repeats stays quiet, for "not today", or 0
+//   pauses  optional future [start, end] skips, so "not tomorrow" leaves today alone
 //   again   one extra moment, for "remind me again in 10 minutes", or 0
 //   foreign true when its words are not the user's own: Bob wrote them down, maybe from a page
 //   seen    for one that waits for something, what the last look found: { url, print, at } or { mails, at }, see ./news
@@ -16,7 +18,8 @@ const EventEmitter = require('events');
 const fs = require('fs');
 const path = require('path');
 const { hurt } = require('../safe-file');
-const { valid, nextAfter, repeats, isOver, whenText, dayKey } = require('./when');
+const { valid, nextAfter, repeats, isOver, sameSchedule, dayKey } = require('./when');
+const { isAlarm } = require('./words');
 
 const MOST = 300;
 const KEEP_DONE_MS = 30 * 86400e3; // finished ones clear themselves away after a month
@@ -26,6 +29,30 @@ const moment = (n) => (Number.isFinite(n) && n > 0 ? n : 0);
 
 /** 'timer' | 'reminder' | 'job' | 'todo' */
 const kindOf = (t) => (t.when?.type === 'timer' ? 'timer' : t.prompt ? 'job' : t.when ? 'reminder' : 'todo');
+
+// A skipped day may have ended while Bob was closed. Keep the exception
+// until the clock has accounted for that day, including on the first look.
+function exception(t, from) {
+  const skip = moment(t.skip) > from ? t.skip : 0;
+  const ranges = Array.isArray(t.pauses) ? t.pauses.filter((r) => Array.isArray(r) && moment(r[0]) && moment(r[1]) > Math.max(from, skip) && r[0] <= r[1]) : [];
+  const pauses = [];
+  for (const [start, end] of ranges.sort((a, b) => a[0] - b[0])) {
+    const last = pauses.at(-1);
+    if (last && start <= last[1] + 1) last[1] = Math.max(last[1], end);
+    else pauses.push([start, end]);
+  }
+  return { ...(skip ? { skip } : {}), ...(pauses.length ? { pauses } : {}) };
+}
+
+/** The clock and calendar must agree, including when the skip begins tomorrow. */
+function scheduled(t, after) {
+  let at = nextAfter(t.when, Math.max(after, t.skip || 0));
+  for (const [start, end] of t.pauses || []) {
+    if (at === null || at < start) break;
+    if (at <= end) at = nextAfter(t.when, end);
+  }
+  return at;
+}
 
 const isPrint = (s) => typeof s === 'string' && /^[0-9a-f]{24}$/.test(s);
 const looked = (s) => {
@@ -42,14 +69,16 @@ function sound(t, now) {
   return {
     id: /^t[a-z0-9]{4,24}$/.test(t.id) ? t.id : `t${now.toString(36)}${Math.random().toString(36).slice(2, 7)}`,
     title,
+    ...(isAlarm(t) ? { alarm: true } : {}),
     prompt: String(t.prompt ?? '').trim().slice(0, 2000),
+    ...(t.localOnly === true && t.prompt ? { localOnly: true } : {}),
     when,
     on: t.on !== false,
     done: moment(t.done),
     from: moment(t.from) || now,
     rang: moment(t.rang),
     again: moment(t.again),
-    ...(moment(t.skip) > now ? { skip: moment(t.skip) } : {}),
+    ...exception(t, moment(t.from) || now),
     last: t.last && HOWS.includes(t.last.how) ? { at: moment(t.last.at) || now, how: t.last.how, text: line(t.last.text, 400), usd: Math.max(0, Number(t.last.usd) || 0) } : null,
     fails: Math.max(0, Math.min(99, Number(t.fails) || 0)),
     made: moment(t.made) || now,
@@ -60,9 +89,9 @@ function sound(t, now) {
 
 /** Events: change() */
 class TaskList extends EventEmitter {
-  constructor(file, { now = Date.now } = {}) {
+  constructor(file, { now = Date.now, costs = () => true } = {}) {
     super();
-    Object.assign(this, { file, now });
+    Object.assign(this, { file, now, costs });
     this.items = [];
     this.spent = { day: '', usd: 0 }; // what ran by itself has cost today
     this.panel = {}; // where the panel was left: { display, x, y, pinned }
@@ -198,29 +227,38 @@ class TaskList extends EventEmitter {
     return this.items.filter((t) => t.on && !t.done).length;
   }
 
-  /** The next moment of a task, or null. */
-  next(t) {
+  /** The next moment of a task, optionally after a calendar boundary, or null. */
+  next(t, after = t.from) {
     if (!t.on || t.done) return null;
-    const at = nextAfter(t.when, Math.max(t.from, t.skip || 0));
-    return t.again && (at === null || t.again < at) ? t.again : at;
+    const since = Math.max(t.from, after);
+    const at = scheduled(t, since);
+    return t.again > since && (at === null || t.again < at) ? t.again : at;
   }
 
   /** An open task that is the same as this one. Two timers may well be alike. */
-  twin({ title, when = null }) {
-    const now = this.now(), same = whenText(when, { now });
-    return when?.type === 'timer' ? null : this.items.find((x) => !x.done && x.title.toLowerCase() === title.toLowerCase() && whenText(x.when, { now }) === same) || null;
+  twin({ title, prompt = '', when = null, alarm = false }) {
+    if (when?.type === 'timer') return null;
+    const now = this.now(), name = line(title, 140).toLowerCase(), work = String(prompt ?? '').trim().slice(0, 2000);
+    const wake = isAlarm({ title: name, prompt: work, alarm });
+    return this.items.find((x) => !x.done && x.title.toLowerCase() === name && x.prompt === work && isAlarm(x) === wake && sameSchedule(x.when, when, now)) || null;
   }
 
   // --- changing -----------------------------------------------------------
+  /** Only changing what the task does can lift the restriction it was saved with. */
+  keepLocal(t) {
+    if (t.prompt && !t.localOnly && !this.costs(t.prompt)) t.localOnly = true;
+  }
+
   /** @returns the new task, or the one that was already there */
-  add({ title, prompt = '', when = null, on = true, foreign = false }) {
+  add({ title, prompt = '', when = null, on = true, foreign = false, alarm = false }) {
     const now = this.now();
-    if (this.items.length >= MOST) throw new Error(`the list is full (${MOST} tasks)`);
-    const t = sound({ title, prompt, when, on, foreign, from: now, made: now }, now);
+    const t = sound({ title, prompt, when, on, foreign, alarm, from: now, made: now }, now);
     if (!t) throw new Error('a task needs a title');
     if (when && !t.when) throw new Error('that time makes no sense');
     const twin = this.twin(t);
     if (twin) return twin;
+    if (this.items.length >= MOST) throw new Error(`the list is full (${MOST} tasks)`);
+    this.keepLocal(t);
     this.items.unshift(t);
     this.changed();
     return t;
@@ -228,17 +266,26 @@ class TaskList extends EventEmitter {
 
   edit(id, patch) {
     const t = this.get(id);
-    if (!t) return null;
+    if (!t || ('when' in patch && !valid(patch.when))) return null;
     const now = this.now();
     if ('title' in patch) {
       t.title = line(patch.title, 140) || t.title; // what Bob does stays as it is; only the card gets another name
       delete t.foreign;
     }
-    if ('prompt' in patch) (t.prompt = String(patch.prompt).trim().slice(0, 2000)), delete t.seen;
+    if ('prompt' in patch) {
+      const prompt = String(patch.prompt).trim().slice(0, 2000);
+      if (prompt !== t.prompt) delete t.localOnly;
+      t.prompt = prompt;
+      delete t.seen;
+    }
+    if ('prompt' in patch || 'when' in patch) this.keepLocal(t);
     if ('when' in patch) {
-      if (!valid(patch.when)) return null;
       delete t.skip;
-      Object.assign(t, { when: patch.when, from: now, on: true, done: 0, rang: 0, again: 0, fails: 0, last: t.last?.how === 'missed' ? null : t.last });
+      delete t.pauses;
+      // Changing the time of a disabled action is not permission to run it.
+      let when = patch.when;
+      if (!t.on && when?.type === 'timer' && when.ends) when = { ...when, ends: null, left: Math.max(1000, when.ends - now) };
+      Object.assign(t, { when, from: now, done: 0, rang: 0, again: 0, fails: 0, last: t.last?.how === 'missed' ? null : t.last });
     }
     this.changed();
     return t;
@@ -250,6 +297,7 @@ class TaskList extends EventEmitter {
     if (!t) return null;
     const was = { ...t };
     delete t.skip; // it is put back while it still counts
+    delete t.pauses;
     Object.assign(t, sound({ ...was, ...patch }, this.now()), { id });
     this.changed();
     return t;
@@ -259,6 +307,9 @@ class TaskList extends EventEmitter {
     const t = this.get(id);
     if (!t) return null;
     const now = this.now();
+    // "Turn on all my alarms" must not undo exceptions on ones already on.
+    if (on && t.on && !t.done && this.next(t, now) !== null) return t;
+    if (on) this.keepLocal(t);
     if (t.when?.type === 'timer') {
       // Off is a pause: it goes on from where it stood.
       if (!on && t.when.ends) t.when = { ...t.when, ends: null, left: Math.max(1000, t.when.ends - now) };
@@ -274,6 +325,7 @@ class TaskList extends EventEmitter {
       t.when = nextAfter(today, now) ? today : { ...today, day: dayKey(new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1)) };
     }
     delete t.skip;
+    delete t.pauses;
     Object.assign(t, { on: !!on, from: now, rang: 0, again: 0, fails: 0, done: on ? 0 : t.done });
     this.changed();
     return t;
@@ -326,9 +378,18 @@ class TaskList extends EventEmitter {
 
   /** Puts tasks back to how they were, in all that the user decides. */
   restore(copies) {
-    for (const { id, title, prompt, when, on, done } of copies) {
+    const now = this.now();
+    for (const copy of copies) {
+      const { id, title, prompt, when, on, done, rang, again, foreign } = copy;
       const t = this.get(id);
-      if (t) Object.assign(t, { title, prompt, when, on, done, from: this.now(), rang: 0, again: 0 });
+      if (!t) continue;
+      delete t.skip;
+      delete t.pauses;
+      if (foreign) t.foreign = true;
+      else delete t.foreign;
+      if (copy.localOnly) t.localOnly = true;
+      else delete t.localOnly;
+      Object.assign(t, { title, prompt, when, on, done, from: now, rang: rang || 0, again: again > now ? again : 0, ...exception(copy, now) });
     }
     this.changed();
   }
@@ -355,4 +416,4 @@ class TaskList extends EventEmitter {
   }
 }
 
-module.exports = { TaskList, kindOf };
+module.exports = { TaskList, kindOf, scheduled };

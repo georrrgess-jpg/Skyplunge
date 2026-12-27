@@ -5,6 +5,7 @@ const EventEmitter = require('events');
 const { kindOf } = require('./list');
 const { repeats, isOver, nextAfter, clockText, list: listed, MINUTE } = require('./when');
 const { toUrl } = require('../apps');
+const { unsuccessful } = require('../jobs');
 const { timeFor, yours, lower, isAlarm, isVerb, short, aloud, money } = require('./words');
 
 const ANNOUNCE_MS = 10000; // to say "not now"
@@ -29,7 +30,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
  *   presence()      'here' | 'away' | 'locked'
  *   wake()          gets Bob up without a microphone; resolves to false when he can't
  *   rest()          sends him back to sleep
- *   tell(text)      shows and speaks a line, also while he rests
+ *   tell(text, voice, localOnly) shows and speaks a line, also while he rests
  *   notify(title, body, id)   a Windows notification
  *   chime(kind)     'reminder' | 'timer' | 'job'
  *   costs(prompt)   whether doing this takes the model
@@ -113,10 +114,10 @@ class Runner extends EventEmitter {
    * @param still whether it is worth saying by then
    * @returns true when it was said at once, else a promise of whether it was said at all
    */
-  say(line, voice, still = () => true) {
+  say(line, voice, still = () => true, localOnly = false) {
     const tell = () => {
       this.talk.cameUp?.();
-      this.tell(line, voice);
+      this.tell(line, voice, localOnly);
     };
     this.talk.cameUp?.(); // its card and its sound are there at once
     if (!this.agent.approval) return tell(), true;
@@ -149,7 +150,7 @@ class Runner extends EventEmitter {
   // --- when they are back ---------------------------------------------------------
   /** "Remind me when I'm back": the ones that wait for somebody to sit down. */
   forBack() {
-    return this.list.items.filter((t) => t.on && !t.done && !t.rang && t.when?.type === 'back');
+    return this.list.items.filter((t) => t.on && !t.done && !t.rang && !t.again && t.when?.type === 'back');
   }
 
   /**
@@ -218,14 +219,19 @@ class Runner extends EventEmitter {
   /** @param when a rule for one more time */
   snooze(id, when) {
     const t = this.list.get(id);
-    this.set(id, null);
-    if (!t) return;
+    if (!t?.on || t.done || !when || repeats(when)) return false;
+    const now = this.now(), at = nextAfter(when, now);
+    // Leave the bell alone until a real new time is known. A timer needs an
+    // absolute deadline even when the answer was "until half past seven".
+    const back = when.type === 'back' && !repeats(t.when) && t.when?.type !== 'timer';
+    if (!back && !Number.isFinite(at)) return false;
     if (t.when?.type === 'timer') {
-      const ms = when.at - this.now();
-      this.list.edit(id, { when: { type: 'timer', ms, ends: when.at, left: null } });
-    } else if (repeats(t.when) || t.when?.type === 'back') {
-      this.list.mark(id, { rang: 0, again: nextAfter(when, this.now()) || 0, from: this.now() });
+      this.list.edit(id, { when: { type: 'timer', ms: at - now, ends: at, left: null } });
+    } else if (!back && (repeats(t.when) || t.when?.type === 'back')) {
+      this.list.mark(id, { rang: 0, again: at, from: now });
     } else this.list.edit(id, { when });
+    this.set(id, null);
+    return true;
   }
 
   /** It was ticked off, switched off or deleted while something was going on with it. */
@@ -271,7 +277,8 @@ class Runner extends EventEmitter {
     const t = this.list.get(id);
     if (!t?.prompt || this.current?.id === id || this.queue.some((q) => q.id === id)) return;
     if (t.last?.how === 'missed') this.list.mark(id, { last: null });
-    this.queue[asked ? 'unshift' : 'push']({ id, asked, at });
+    // Editing a waiting task must not spend this occurrence on a new action.
+    this.queue[asked ? 'unshift' : 'push']({ id, asked, at, prompt: t.prompt });
     if (this.current) this.set(id, { state: 'waiting', text: 'Waits for the one before it' });
     this.pump();
   }
@@ -299,10 +306,11 @@ class Runner extends EventEmitter {
 
   async pump() {
     if (this.current || !this.queue.length) return;
-    const job = (this.current = this.queue.shift());
+    const { prompt, ...job } = this.queue.shift();
+    this.current = job;
     const { epoch } = this.talk;
     try {
-      await this.work(job);
+      await this.work(job, prompt);
     } catch (e) {
       console.error('A task went wrong:', e);
       this.finish(job, { how: 'failed', text: e.message });
@@ -340,35 +348,44 @@ class Runner extends EventEmitter {
     return !this.calledOff(job);
   }
 
-  async work(job) {
+  async work(job, prompt) {
     const { talk, list } = this;
     const t = list.get(job.id);
-    if (!t) return;
+    const current = () => t && t.prompt === prompt && list.get(job.id) === t && (job.asked || (t.on && !t.done));
+    if (!current()) return;
+    // Keep the same decision through the countdown, waiting and submission.
+    // Losing a window or an app in the meantime cannot authorize a paid retry.
+    job.localOnly = t.localOnly || !this.costs(prompt);
+    if (job.localOnly && !t.localOnly) list.mark(t.id, { localOnly: true }); // older saved shortcuts
     if (!job.asked && this.presence() === 'locked') {
       this.set(job.id, { state: 'locked', text: 'Waits until you unlock the PC' });
       const since = this.now();
       const go = await this.until(job, () => this.presence() !== 'locked' || this.now() - since > LOCKED_MS);
       if (!go) return this.dropped(job);
+      if (!current()) return;
       if (this.now() - since > LOCKED_MS) return void this.missed([{ task: t, at: job.at }]);
     }
     // Nothing has changed since the last look, so nobody is told and nothing is paid.
-    const { same, found } = !job.asked && this.news?.waits(t) && this.costs(t.prompt) ? await this.news.before(t) : {};
+    const { same, found } = !job.asked && !job.localOnly && this.news?.waits(t) ? await this.news.before(t) : {};
     if (this.calledOff(job)) return this.dropped(job);
+    if (!current()) return;
     if (same) return void list.mark(job.id, { fails: 0, last: { ...t.last, at: this.now(), usd: 0 } });
     job.found = found;
-    if (!job.asked && this.spentUp(t)) return this.tooMuch(job, t);
+    if (!job.asked && this.spentUp(job)) return this.tooMuch(job, t);
     if (!job.asked && this.questioned()) {
       this.set(job.id, { state: 'waiting', text: 'Waits for your answer' });
       if (!(await this.until(job, () => !this.questioned()))) return this.dropped(job);
     }
     let known = job.asked; // whether the user has heard that it is about to begin
     while (this.busy() || !known) {
+      if (!current()) return;
       const { epoch } = talk;
       const busy = this.busy();
       if (!known) this.announce(job, t, busy);
       else this.set(job.id, { state: 'waiting', text: 'Waits until Bob is free', until: 0 });
       let go = true;
-      const line = busy && (await this.inLine(job, t));
+      // The general queue replays plain text. Wait here so a local task keeps its restriction.
+      const line = busy && !job.localOnly && (await this.inLine(job, t));
       if (line?.run) return this.finish(job, await line.run.over());
       if (line) {
         // It has left the line without its turn: the user took it out, or stopped everything. After a stop Bob needs a moment to let go.
@@ -392,6 +409,7 @@ class Runner extends EventEmitter {
       if ((await this.wake()) === false || !talk.active) return this.finish(job, { how: 'failed', text: 'I need your OpenAI key first. You can add it in Settings.' });
       this.woke = true;
     }
+    if (this.calledOff(job) || !current()) return;
     this.finish(job, await this.perform(job, t));
   }
 
@@ -403,8 +421,8 @@ class Runner extends EventEmitter {
     // Something for every five minutes would talk all day. After the first time its card says enough.
     if (t.last && t.when?.type === 'every' && t.when.ms < OFTEN_MS) return;
     this.chime('job');
-    if (busy) this.say(`${line} I’ll do it when I’m finished here.`, undefined, () => this.live.get(job.id)?.state === 'waiting');
-    else this.tell(`${line} I’ll begin in ${seconds} seconds.`, `${line} I’ll begin in a moment.`);
+    if (busy) this.say(`${line} I’ll do it when I’m finished here.`, undefined, () => this.live.get(job.id)?.state === 'waiting', job.localOnly);
+    else this.tell(`${line} I’ll begin in ${seconds} seconds.`, `${line} I’ll begin in a moment.`, job.localOnly);
     if (this.presence() !== 'here') this.notify(t.title, busy ? 'Bob does it when he has finished something else.' : `Bob starts in ${seconds} seconds.`, job.id);
   }
 
@@ -414,13 +432,17 @@ class Runner extends EventEmitter {
     return this.settings.get('budget') - this.list.spentToday();
   }
 
-  spentUp(t) {
-    return this.list.spentToday() > 0 && this.left() < LEAST_USD && this.costs(t.prompt);
+  spentUp(job) {
+    return !job.localOnly && this.list.spentToday() > 0 && this.left() < LEAST_USD;
+  }
+
+  limitText() {
+    return `Today’s limit of ${money(this.settings.get('budget'))} for tasks is used up`;
   }
 
   tooMuch(job, t) {
     const day = new Date(this.now()).toDateString();
-    const text = `Today’s limit of ${money(this.settings.get('budget'))} for tasks is used up`;
+    const text = this.limitText();
     if (this.toldDay !== day) {
       this.say(`${text}, so I’ll leave “${aloud(t.title, 40)}” for now. You can still start it yourself.`);
       if (this.presence() !== 'here') this.notify(t.title, `${text}. You can still start it yourself.`, job.id);
@@ -473,14 +495,17 @@ class Runner extends EventEmitter {
     const did = ({ cmd }) => agent.by === job && cmd?.op === 'open' && /^https:\/\//i.test(toUrl(cmd.target.split(/\s/)[0]) || '') && pages.push(toUrl(cmd.target.split(/\s/)[0]));
     // Its own pictures and research are part of it. The user may ask for something meanwhile, which is not.
     const own = new Set();
+    // A question typed during a shortcut can change talk.by before the
+    // shortcut reports its result. Its request context follows it throughout.
+    const belongs = (by) => job.localOnly && talk.localTask ? talk.localTask() : by === job;
     let usd = 0;
     let picture = null, lost = null; // what belongs to it and came to nothing
     const away = this.presence() !== 'here';
-    let unanswered = '', timer = null;
+    let unanswered = null, timer = null;
     const on = {
       spent: (s) => s.by === job && (usd += s.usd),
       caption: ({ kind, text, by }) => {
-        if (by !== job) return;
+        if (!belongs(by)) return;
         if (['done', 'ask', 'error'].includes(kind) && text) Object.assign(seen, { how: { done: 'done', ask: 'asked', error: 'failed' }[kind], text });
       },
       made: ({ by, ok, stopped, text }) => {
@@ -494,13 +519,14 @@ class Runner extends EventEmitter {
       state: ({ state, detail }) => ['acting', 'thinking', 'watching', 'yielding', 'drawing'].includes(state) && this.live.get(job.id)?.state === 'running' && this.set(job.id, { text: state === 'yielding' ? 'Waits while you use the mouse' : detail || this.live.get(job.id).text }),
       plan: (p) => this.set(job.id, p ? { at: p.at, of: p.steps.length, text: p.steps[p.at - 1] } : { at: 0, of: 0 }),
       approval: (a) => {
+        if (job.localOnly && a && (a.budget || !belongs(talk.by))) return;
         clearTimeout(timer);
         if (!a) return void (this.live.get(job.id)?.state === 'asking' && this.set(job.id, { state: 'running', text: '' }));
         if (unanswered) return void setImmediate(() => agent.answer(false, '', a.id)); // nobody is there, so asking again every ten minutes is no use
         this.set(job.id, { state: 'asking', text: a.question });
         if (this.presence() !== 'here') this.notify('Bob needs your OK', a.question, job.id);
         timer = setTimeout(() => {
-          unanswered = a.question;
+          unanswered = a;
           agent.answer(false, 'nobody was there to answer; stop here and say what is left to do', a.id);
         }, this.ANSWER_MS);
       },
@@ -509,22 +535,29 @@ class Runner extends EventEmitter {
     for (const [name, fn] of Object.entries(on)) talk.on(name, fn);
     agent.on?.('did', did);
     const { epoch } = talk, spent = agent.spent, limit = agent.limit;
-    // One run may never cost more than the user's limit, whatever they allowed earlier, and all of a day's together neither.
-    agent.limit = Math.min(limit, spent + (job.asked ? settings.get('budget') : Math.max(LEAST_USD, this.left())));
+    // Session restricts local tasks to the shortcut executor. Changing the
+    // shared limit or leaving a note would affect unrelated requests meanwhile.
+    const allowance = job.localOnly ? 0 : job.asked ? settings.get('budget') : Math.max(0, this.left());
     const note = `This is the task “${t.title}” from the user's list${job.asked ? '' : ', started by the clock'}.${away ? ' They may be away, so settle small things yourself' : ''}`;
-    agent.note?.(note);
+    if (!job.localOnly) {
+      agent.limit = Math.min(limit, spent + allowance);
+      agent.note?.(note);
+    }
     const end = () => {
       clearTimeout(timer);
       for (const [name, fn] of Object.entries(on)) talk.off(name, fn);
       agent.off?.('did', did);
-      if (agent.sideNotes) agent.sideNotes = agent.sideNotes.filter((n) => n !== note); // it was done without the model
-      if (agent.limit < limit) agent.limit = limit;
+      if (!job.localOnly) {
+        if (agent.sideNotes) agent.sideNotes = agent.sideNotes.filter((n) => n !== note); // it was done without the model
+        if (agent.limit < limit) agent.limit = limit;
+      }
       if (talk.by === job) talk.by = null;
     };
-    const over = async () => {
+    const over = async (result) => {
       // Out of the line Bob says when a job is over. Should he forget to, ten quiet seconds are enough.
       const calmFor = () => (line && !line.over && talk.epoch === epoch ? 10000 / this.LOOK_MS : 3);
-      for (let calm = 0, since = 0; calm < calmFor(); ) {
+      // A local submit already awaited the last step, including any approval.
+      for (let calm = 0, since = 0; !job.localOnly && calm < calmFor(); ) {
         await sleep(this.LOOK_MS);
         if (!this.beside(job) || agent.running) since = 0;
         else if (Date.now() - (since ||= Date.now()) > ASIDE_MOST) break;
@@ -535,8 +568,13 @@ class Runner extends EventEmitter {
       if (over.length) lost = { how: 'failed', text: `There was not enough left of the limit for “${over[0].title}”.` };
       over.forEach((x) => talk.dropJob?.(x.id));
       end();
-      if (unanswered) return { how: 'unanswered', text: `Stopped before “${short(unanswered.replace(/\?$/, ''), 90)}”, because nobody answered.`, usd };
+      // A charge can arrive just before the next request. Running out of
+      // today's money must not switch a repeating task off after three days.
+      if (unanswered?.budget && !job.asked && !job.localOnly && usd >= allowance) return { how: 'limit', text: `${this.limitText()}.`, usd };
+      if (unanswered) return { how: 'unanswered', text: `Stopped before “${short(unanswered.question.replace(/\?$/, ''), 90)}”, because nobody answered.`, usd };
       if (talk.epoch !== epoch) return { how: 'stopped', text: 'You stopped it.', usd };
+      // A guarded submission can stop without emitting an error caption.
+      if (unsuccessful(result)) return { how: 'failed', text: result.reason || result.text || 'I couldn’t finish the task.', usd };
       return { ...seen, ...picture, ...lost, usd };
     };
     return { over, end };
@@ -547,10 +585,9 @@ class Runner extends EventEmitter {
     const run = this.watch(job, t);
     try {
       this.submitting = true;
-      const sent = this.talk.submit(t.prompt, { by: job });
+      const sent = this.talk.submit(t.prompt, { by: job, localOnly: job.localOnly });
       this.submitting = false;
-      await sent;
-      return await run.over();
+      return await run.over(await sent);
     } finally {
       this.submitting = false;
       run.end();

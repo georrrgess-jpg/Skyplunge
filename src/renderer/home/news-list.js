@@ -2,6 +2,20 @@
 //   { icon: from icons.js, title, text: a sentence or two, page: the page it lives on | say: what he does when it is tried, does: the word on the button }
 // `small` ones stand below them, to be read only. What needs a page that is not there is left out.
 export const NEWS = [
+  { icon: 'search', page: 'start', title: 'Find a tool or get an answer', text: 'Press Ctrl+K. Choose Files to look for a document or Calculate to try “= 15% of 80”. Open Tools to prepare a command you can edit.', does: 'Go to Start' },
+  { icon: 'eye', title: 'Pick the right row', text: 'If several rows have an Edit button, ask “Show buttons in the row for Invoice 104”. Check the numbers, then say “Press 1”.' },
+  { icon: 'money', page: 'coach', title: 'Session Saver', text: 'Try lower-cost settings until Bob rests. Ask “What’s my session budget?” to see the estimate on this PC. API charges can still apply.', does: 'Review Session Saver' },
+  { icon: 'text', title: 'Clean up a list', text: 'Highlight text and ask “Remove duplicate lines from the selection”. Check the preview before copying. You can also ask for a word count.' },
+  { icon: 'dinner', page: 'dinner', title: 'Swap one dinner', text: 'Choose Faster or Swap on a planned dinner. Compare ingredients, time and shopping changes before replacing that meal.', does: 'Open Dinner planner' },
+  { icon: 'flow', page: 'crew', title: 'Follow the work', text: 'See what is running, waiting or needs your answer. If a step may already have changed something, Bob stops to avoid repeating it.', does: 'Open Workshop' },
+  { icon: 'check', small: true, title: 'Keep Search and Run open', text: 'Bob checks where the keyboard is before using an open launcher. If the target is unclear, he stops before typing.' },
+  { icon: 'folder', small: true, title: 'Find the right copy', text: 'File results include the folder alongside a matching sheet or slide, so you can tell copies apart.' },
+  { icon: 'brush', small: true, title: 'Draw in Paint', text: 'Try “Draw an apple in Paint”. The usual path opens a new PNG. Stop also cancels a drawing while Bob is preparing it.' },
+  { icon: 'clock', small: true, title: 'Adjust a reminder', text: 'Try “Remind me to water the plants at 9 tonight”. Open Tasks to check the time, change the schedule or turn the reminder off.' },
+  { icon: 'keyboard', small: true, title: 'Keep your place', text: 'Resume a draft from the bar and use the keyboard to move through your tools. Press F11 in Bob’s window for full screen.' },
+];
+
+export const FIVE = [
   { icon: 'eye', title: 'Pointer lens', text: 'Ask “What’s under my cursor?” or “Show nearby controls”. Say “describe 2” or “press 2” while the numbers are visible.' },
   { icon: 'clock', title: 'Button alerts', text: 'Try “Tell me when the Export button is ready”. Bob checks for up to five minutes while you keep that window in front. You decide when to press it.' },
   { icon: 'chart', page: 'coach', title: 'Cost coach', text: 'See what used your API credit. Review lower-cost settings for speech, listening and simple tasks. Undo your last change if you prefer.', does: 'Review costs' },

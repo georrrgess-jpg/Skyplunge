@@ -230,7 +230,7 @@ test('inside uses the target window, includes its recipient and shares receipts 
 });
 
 test('the background hand cannot repeat a purchase or pass it to the mouse for another try', async (t) => {
-  const { bob, until } = require('./crew-rig');
+  const { bob } = require('./crew-rig');
   const { Desk } = require('./pretend-windows');
   const desk = new Desk([{ title: 'Orders', items: [{ type: 50000, name: 'Buy' }] }]);
   const r = await bob(t, { desk });
@@ -241,13 +241,19 @@ test('the background hand cannot repeat a purchase or pass it to the mouse for a
   desk.onPress = () => { desk.of(1).notes = ['Checking']; };
   r.answers.push({ re: /desk hand/, replies: ['click 1', 'click 1', 'hands Check the order.'] });
   r.script.push({ text: 'key enter\n' }, { text: 'done Checked.\n' });
-  r.crew.start({ kind: 'pc', text: 'Check the item in Orders' });
-  await until(() => r.requests.length >= 2, 8000);
+  const worker = r.crew.start({ kind: 'pc', text: 'Check the item in Orders' });
+  await worker.over;
   await r.idle();
   assert.deepEqual(desk.log, ['press 1 Buy']);
   assert.deepEqual(r.log, []);
   assert.match(JSON.stringify(r.asides), /duplicate purchase/);
-  assert.match(JSON.stringify(r.requests), /duplicate purchase/);
+  // No further foreground turn is allowed after the purchase, even to
+  // verify it. In particular, the scripted Enter above must remain unused.
+  assert.equal(r.requests.length, 0);
+  const entry = r.crew.past.find((job) => job.id === worker.id);
+  assert.equal(entry.state, 'failed');
+  assert.equal(entry.retryBlocked, true);
+  assert.match(entry.line, /already|partial|check|made changes|changed|may have/i);
 });
 
 test('a refusal leaves no record of a click and does not let an else through', async (t) => {

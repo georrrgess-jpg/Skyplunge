@@ -3,8 +3,10 @@
 // priority: whatever a strange PDF does, Bob's bar goes on moving. It is told what
 // to do by ./library.js and never asks for anything itself.
 const os = require('os');
+const fs = require('fs');
 const { Index } = require('./index');
 const { scan, news } = require('./scan');
+const { under, present } = require('./scope');
 const { extract, PICTURE } = require('./extract');
 
 const port = process.parentPort || require('worker_threads').parentPort;
@@ -38,12 +40,12 @@ async function update({ roots, skip = [], avoid = [], pictures = false }) {
   worked = Date.now();
   at = { ...at, state: 'looking', done: 0, total: 0 };
   tell(true);
-  const { files, reached, cloud, more } = await scan(roots, { pause: rest, skip, pictures });
+  const { files, reached, cloud, more } = await scan(roots, { pause: rest, skip, pictures, cancelled: () => stop });
   if (stop) return;
   const known = index.known(), there = new Set(files.map((f) => f.file));
   // What is on a drive that is not plugged in is not gone. What is in a folder that they took out is.
-  const under = (file, dirs) => dirs.some((d) => file.startsWith(d.endsWith('/') || d.endsWith('\\') ? d : d + require('path').sep));
-  const gone = [...known.keys()].filter((f) => !there.has(f) && (under(f, reached) || !under(f, roots) || under(f, skip)));
+  const within = (file, dirs) => dirs.some((dir) => under(file, dir));
+  const gone = [...known.keys()].filter((f) => !there.has(f) && (within(f, reached) || !within(f, roots) || within(f, skip)));
   for (let i = 0; i < gone.length && !stop; i += 50) index.remove(gone.slice(i, i + 50)), await rest();
   const todo = news(files, known);
   at = { ...at, state: 'reading', done: 0, total: todo.length, cloud, more };
@@ -76,22 +78,26 @@ async function update({ roots, skip = [], avoid = [], pictures = false }) {
       break;
     }
   }
-  say({ event: 'at', file: null });
 }
 
 const stateOf = (file, doc) => (doc.large ? 'large' : doc.passages.length ? 'ok' : !PICTURE.test(file) ? 'empty' : doc.scans.length ? 'wait' : 'blank');
 
 async function keepUp(wish) {
-  if (going) return void (again = wish);
+  if (going) {
+    again = wish;
+    if (wish.changed) stop = true; // a folder may no longer be allowed
+    return;
+  }
   stop = false;
   const mine = (going = update(wish).catch((e) => say({ event: 'trouble', message: e.message })));
   await mine;
   going = null;
-  at = { ...at, state: 'idle', done: 0, total: 0, at: Date.now() };
-  if (index) tell(true);
+  say({ event: 'at', file: null });
   const next = again;
   again = null;
-  if (next) keepUp(next);
+  if (next) return void keepUp(next);
+  at = { ...at, state: 'idle', done: 0, total: 0, at: Date.now() };
+  if (index && !stop) tell(true);
 }
 
 const DO = {
@@ -99,20 +105,34 @@ const DO = {
     index = new Index(file);
     return index.numbers();
   },
-  update: (wish) => void keepUp(wish),
+  update: (wish) => {
+    ease = wish.by;
+    void keepUp(wish);
+  },
   ease: ({ by }) => void (ease = by),
-  search: ({ question, options }) => index.search(question, options),
+  search: async ({ question, options }) => {
+    const found = index.search(question, options);
+    if (!options?.quoting) return found;
+    // An unplugged drive stays searchable locally. Before sharing a quotation,
+    // however, check that its document is still here.
+    // Several passages often come from the same file. Check that file once.
+    const unique = new Map(found.map((p) => [p.id, p]));
+    await Promise.all([...unique.values()].map(async (p) => {
+      if (!(await present(p.path, p.mtime)) || index?.path(p.id) !== p.path) unique.delete(p.id);
+    }));
+    return found.filter((p) => unique.has(p.id));
+  },
   /** The next one for the reader of pictures. */
   waiting: ({ without }) => index.waiting(without),
   /** What it has found there: [[page, [{ text, head }]]]. Where the document has changed since, it has been read again already, and comes again. */
   seen: async ({ file, mtime, size, pages }) => {
-    const known = index.known().get(file);
+    const known = index.entry(file);
     if (!known || known.mtime !== mtime || known.size !== size) return false;
-    const { mtimeMs, size: now } = await require('fs').promises.stat(file).catch(() => ({}));
+    const { mtimeMs, size: now } = await fs.promises.stat(file).catch(() => ({}));
     if (now !== size || Math.abs(mtimeMs - mtime) > 1) return false;
     const doc = await extract(file, { pause: rest, seen: new Map(pages) }).catch(() => ({ passages: [], scans: [] }));
-    if (!index) return false;
-    index.put({ file, mtime, size, root: index.rootOf(file) }, { ...doc, state: stateOf(file, doc) });
+    if (stop || index?.entry(file)?.id !== known.id) return false;
+    index.put({ file, mtime, size, root: known.root }, { ...doc, state: stateOf(file, doc) });
     tell(true);
     return true;
   },
@@ -121,7 +141,10 @@ const DO = {
     const doc = await extract(file);
     return { scans: doc.scans, large: !!doc.large, passages: doc.passages };
   },
-  path: ({ id }) => index.path(id),
+  path: async ({ fileId, mtime }) => {
+    const file = index.path(fileId);
+    return (await present(file, mtime)) && index?.path(fileId) === file ? file : null;
+  },
   status: () => ({ ...at, ...index.numbers() }),
   /** Waits for what is being read right now, so that nothing writes afterwards. */
   drop: async () => {
@@ -134,10 +157,10 @@ const DO = {
 };
 
 port.on('message', async (e) => {
-  const { id, act, ...wish } = e.data || e;
+  const { requestId, act, wish } = e.data || e;
   try {
-    say({ id, value: await DO[act](wish) });
+    say({ requestId, value: await DO[act](wish) });
   } catch (err) {
-    say({ id, error: err.message });
+    say({ requestId, error: err.message });
   }
 });

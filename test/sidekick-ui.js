@@ -47,7 +47,7 @@ function preload({ settings, ease, limits }) {
   };
   window.clickByText = (s) => [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === s && b.checkVisibility()).click();
   window.select = (n, choice) => {
-    const el = document.querySelectorAll('dialog select')[n];
+    const el = document.querySelectorAll('dialog[open] select')[n];
     el.value = choice;
     el.dispatchEvent(new Event('change'));
   };
@@ -75,33 +75,33 @@ for (const [theme, width] of [['dark', 1100], ['light', 470]]) {
     assert.deepEqual(await p.evaluate(() => window.calls), ['enter']);
     await inspect(p);
     await click('Choose game');
-    await p.waitFor(() => document.querySelector('dialog select') !== null);
+    await p.waitFor(() => document.querySelector('dialog[open] select') !== null);
     assert.equal(await p.evaluate(() => {
       window.select(0, 'ranked');
-      const mode = document.querySelectorAll('dialog select')[1];
+      const mode = document.querySelectorAll('dialog[open] select')[1];
       return mode.value === 'competitive' && mode.disabled;
     }), true);
     assert.equal(await p.evaluate(() => {
       window.select(0, 'trail');
       window.select(1, 'solo');
-      const title = document.querySelector('dialog input.input');
+      const title = document.querySelector('dialog[open] input.input');
       title.value = 'The Long Trail';
       title.dispatchEvent(new Event('input'));
-      return document.querySelector('dialog .main').disabled;
+      return document.querySelector('dialog[open] .main').disabled;
     }), true);
     await inspect(p);
-    await p.evaluate(() => document.querySelector('dialog [type=checkbox]').click());
+    await p.evaluate(() => document.querySelector('dialog[open] [type=checkbox]').click());
     await click('Save game');
     await p.waitFor(() => !!document.querySelector('.sidekick-home .row'));
     await inspect(p);
     await click('Notes');
     await p.evaluate(() => {
-      const [build, progress] = document.querySelectorAll('dialog textarea');
+      const [build, progress] = document.querySelectorAll('dialog[open] textarea');
       build.value = 'A frost archer';
       progress.value = 'Enter the cavern';
-      document.querySelector('dialog summary').click();
+      document.querySelector('dialog[open] summary').click();
     });
-    await p.waitFor(() => document.querySelector('dialog details').open && document.querySelector('.sk-tips p').checkVisibility({ contentVisibilityAuto: true }));
+    await p.waitFor(() => document.querySelector('dialog[open] details').open && document.querySelector('.sk-tips p').checkVisibility({ contentVisibilityAuto: true }));
     assert.equal(await p.evaluate(() => document.querySelector('.sk-tips p').textContent), 'Look at the carving.');
     await inspect(p);
     await click('Save notes');

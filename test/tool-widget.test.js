@@ -45,7 +45,7 @@ test('the gallery and voice command share a widget and only its visible pins can
   } finally {
     Module._load = load;
   }
-  const pages = new Map(), { ctx, widgets, last } = await require('./whole').whole(t, { pages });
+  const pages = new Map(), { ctx, widgets, last, quit } = await require('./whole').whole(t, { pages });
   const { store, wins, draw } = widgets.inside;
   ctx.parts.quick = require('../src/main/parts/quick')(ctx);
   const shown = [];
@@ -79,6 +79,10 @@ test('the gallery and voice command share a widget and only its visible pins can
   assert.deepEqual(updates.at(-1), { update: true });
   launch('paper');
   assert.deepEqual(shown, ['paper', 'dinner', 'quick']);
+  assert.equal(ipcMain.listenerCount('widgets:act'), 1);
+  quit();
+  assert.equal(ipcMain.listenerCount('widgets:act'), 0);
+  assert.equal(launch('paper'), false, 'an old renderer cannot issue commands after shutdown');
 });
 
 const browserTool = playwright();

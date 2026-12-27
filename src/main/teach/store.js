@@ -1,8 +1,6 @@
 'use strict';
 // The skills Bob was taught, in a file of the user's own on this PC. Whatever
 // comes in, taught, typed or from a file, goes through the same checks.
-const fs = require('fs');
-const path = require('path');
 const EventEmitter = require('events');
 const crypto = require('crypto');
 const { read, write, writeSync } = require('../safe-file');
@@ -65,16 +63,34 @@ class Skills extends EventEmitter {
 
   changed() {
     clearTimeout(this.timer);
-    this.timer = setTimeout(() => ((this.timer = null), write(this.file, this.text()).catch((e) => console.error('The skills could not be saved:', e.message))), 150);
+    this.timer = setTimeout(() => {
+      this.timer = null;
+      // All staged and queued revisions share a shutdown signal. Only the
+      // last writer may report that everything has reached disk.
+      const { signal } = this.pending ||= new AbortController();
+      const saving = write(this.file, this.text(), { signal }).then(() => {
+        if (this.writing === saving) this.pending = null;
+      }, (error) => {
+        if (!signal.aborted) console.error('The skills could not be saved:', error.message);
+      });
+      this.writing = saving;
+    }, 150);
     this.emit('changed');
   }
 
   close() {
-    if (!this.timer) return;
+    if (!this.timer && !this.pending) return;
     clearTimeout(this.timer);
     this.timer = null;
-    fs.mkdirSync(path.dirname(this.file), { recursive: true });
-    writeSync(this.file, this.text());
+    // A previous save may still be syncing its .new file. Prevent that
+    // revision from overwriting the final snapshot after close returns.
+    this.pending?.abort();
+    this.pending = null;
+    try {
+      writeSync(this.file, this.text());
+    } catch (error) {
+      console.error('The skills could not be saved:', error.message);
+    }
   }
 
   get(id) {

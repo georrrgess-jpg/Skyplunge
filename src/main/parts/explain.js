@@ -5,7 +5,6 @@
 // the model is long done with it, and stopping, going back or on costs nothing.
 // What they want to know beyond it goes out with a brief of what they have seen, see
 // explain/more.js. At the end it says what to keep, and asks them something.
-const { Story, mentions, cues } = require('../drawing/story');
 const { tourPhrase } = require('../drawing/tour');
 const { moreOf, supposed, plain } = require('../explain/wishes');
 const { briefOf, besideOf } = require('../explain/plans');
@@ -14,11 +13,12 @@ const { readAsk, optionIn, markOpen, LETTERS } = require('../explain/ask');
 const { LEVELS, ideaOf, wholeOf, levelIn, pairIn, partIn, putBack } = require('../explain/levels');
 const { net, about: knows, without, gistOf, near } = require('../explain/knows');
 const { missingOf, worth, setIn, BRIEF } = require('../explain/whole');
-const { taken } = require('../drawing/missing');
 const { makeTheme } = require('../drawing/theme');
 const { dataIn } = require('../text/once');
 const { isQuestion } = require('../quick');
 const turnOf = require('../learn/turn');
+// The player listens from startup. Only an actual tour needs the stage and its illustrations.
+const stage = require('../later').later(() => require('../drawing/story'));
 
 const BYTES_PER_MS = 48;
 const LETTER_MS = 58, SHORTEST = 2600; // for reading what is not spoken
@@ -62,6 +62,7 @@ module.exports = (ctx) => {
 
   // -------------------------------------------------------- what the model writes ---
   function begin(title) {
+    const { Story } = stage();
     quietDown();
     hush();
     tour = { id: `explain${++count}`, story: new Story(title), i: -1, playing: true, over: false, writing: true, lines: new Map(), values: {}, trail: deeper ? [...deeper.trail, deeper].slice(-TRAIL) : [], wishes: deeper?.next?.wishes || [], level: deeper?.next?.level || '', fine: !!deeper?.next?.fine, view: 3 };
@@ -154,8 +155,10 @@ module.exports = (ctx) => {
   }
 
   function draw({ live = false } = {}) {
+    const { mentions, cues } = stage();
     const { story, i, id } = tour;
-    const o = { dark: board.isDark(), accent: board.accent() }, f0 = story.frame(i, { ...o, values: tour.values, picture: tour.picture }), f = tour.gone ? taken(f0, makeTheme({ ...o, world: story.setting() }), tour.gone) : f0;
+    const o = { dark: board.isDark(), accent: board.accent() }, f0 = story.frame(i, { ...o, values: tour.values, picture: tour.picture });
+    const f = tour.gone ? require('../drawing/missing').taken(f0, makeTheme({ ...o, world: story.setting() }), tour.gone) : f0;
     if (!live) f.parts = f.parts.map((p) => ({ ...p, ...told(p.name) }));
     tour.marks = mentions(tour.text, f.parts);
     tour.seen = f;
@@ -175,6 +178,7 @@ module.exports = (ctx) => {
 
   /** All of it, for a file. */
   function pages(look) {
+    const { mentions, cues } = stage();
     const { story, values } = tour;
     return story.scenes.map((s, i) => {
       const f = story.frame(i, { accent: board.accent(), values, picture: tour.picture, ...look });
@@ -406,7 +410,7 @@ module.exports = (ctx) => {
     quietDown();
     if (i !== tour.i || tour.over || tour.gone || tour.aside || tour.view !== 3) (tour.view = 3), (tour.playing = false), enter(i);
     Object.assign(tour, { at: Math.max(0, Math.min(1, k)) * tour.ms, scrubbed: true, pausedAt: Date.now() });
-    tell({ scrub: cues(tour.text, tour.seen, tour.marks) || {} });
+    tell({ scrub: stage().cues(tour.text, tour.seen, tour.marks) || {} });
     return true;
   }
 

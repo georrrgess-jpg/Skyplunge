@@ -6,6 +6,7 @@ const { Aborted } = require('../input');
 const { uncover } = require('../aim');
 const { SWATCHES } = require('./hand');
 const { Paper, flood, distance, apart, colourAt } = require('./paint-eye');
+const { untilStopped } = require('./pending');
 
 const NUDGE = 24; // dots: further than a mouse moves when the table is bumped
 const REST_MS = 2200; // so long the mouse has to lie still before he takes it again
@@ -27,6 +28,16 @@ const cost = (step) => step.strokes.reduce((sum, _, n) => sum + costs(step, n), 
 const about = (ms) => (ms > 100e3 ? `about ${Math.round(ms / 60e3)} minutes` : ms > 52e3 ? 'about a minute' : `about ${Math.max(5, Math.round(ms / 10e3) * 10)} seconds`);
 
 const rename = ({ n, open }) => ({ share: n, open });
+
+// A successful input call doesn't mean Paint applied it. A single dropped
+// stroke can be the entire drawing, too short to trigger batch repair.
+function changed(seen, before) {
+  if (!seen?.data || (before && (before.width !== seen.width || before.height !== seen.height))) return false;
+  for (let i = 0; i < seen.data.length; i++) {
+    if (i % 4 !== 3 && Math.abs(seen.data[i] - (before?.data[i] ?? 255)) > 8) return true;
+  }
+  return false;
+}
 
 class PaintHand {
   /**
@@ -148,9 +159,11 @@ class PaintHand {
           await this.pause(300);
         }
         // His own dialog may still be there from before. One of theirs, such as "Save as", he waits for.
-        if (this.app.busy && front !== id && (this.input.popupsOver?.(this.app.id) || []).some((h) => String(h) === front)) await this.input.combo(['esc']), await this.pause(200);
+        this.signal?.throwIfAborted();
+        if (this.app.busy && front !== id && String(this.input.foreground()) === front && (this.input.popupsOver?.(this.app.id) || []).some((h) => String(h) === front)) await this.input.combo(['esc'], this.signal), await this.pause(200);
         if (String(this.input.foreground()) === id) {
-          if (this.app.busy) await this.input.combo(['esc']), await this.pause(150); // the newer Paint has its dialogs inside the window
+          this.app.checkWindow?.();
+          if (this.app.busy) await this.input.combo(['esc'], this.signal), await this.pause(150); // the newer Paint has its dialogs inside the window
           break;
         }
         if (front === id) continue;
@@ -216,8 +229,13 @@ class PaintHand {
   here(p) { return { x: p.x - this.sheet.x, y: p.y - this.sheet.y }; }
   async see() {
     await this.pause(130); // until the last line is on the screen
+    this.signal?.throwIfAborted();
+    if (this.key() !== this.window) await this.ready();
+    this.app.checkWindow?.();
     const { sheet: s, moved: o } = this;
-    return this.look({ x: s.x + o.x, y: s.y + o.y, w: s.w, h: s.h });
+    const seen = await this.look({ x: s.x + o.x, y: s.y + o.y, w: s.w, h: s.h });
+    this.app.checkWindow?.();
+    return seen;
   }
 
   // ------------------------------------------------------------------ drawing ---
@@ -252,8 +270,8 @@ class PaintHand {
 
   /** The window of another program that would get the mouse there instead of Paint: a message in the corner, a small player on top of all. 0 when there is none */
   lid({ x, y }) {
-    const { input, app } = this, at = input.windowAt?.(x, y), pid = (id) => input.programOf?.(id)?.pid;
-    return !at || String(at) === String(app.id) || (pid(at) && pid(at) === pid(app.id)) ? 0 : at;
+    const { input, app } = this, at = input.windowAt?.(x, y);
+    return !at || String(at) === String(app.id) ? 0 : at;
   }
 
   /** Waits until nothing lies there any more. Once the button is down Paint has the mouse, so only the first dot counts. @returns whether that is so */
@@ -287,7 +305,12 @@ class PaintHand {
     if (this.key() !== this.window) throw stalled('the Paint window changed before a stroke');
     this.last = { x: p[0].x, y: p[0].y, at: this.now() };
     if (p.length === 1) p.push({ x: p[0].x + 1, y: p[0].y });
-    await this.input.stroke(p, this.signal, this.app.speed);
+    const sure = () => {
+      this.signal?.throwIfAborted();
+      if (this.key() !== this.window || this.lid(p[0])) throw stalled('the Paint window changed before a stroke');
+      this.app.checkPoint?.(p[0].x, p[0].y, true);
+    };
+    await this.input.stroke(p, this.signal, { ...this.app.speed, sure });
     this.paper.stroke(points.map((q) => this.here(q)), this.size, this.rgb);
     this.count.lines++;
     return true;
@@ -304,6 +327,10 @@ class PaintHand {
       if (this.signal?.aborted) throw new Aborted();
       const rgb = step.rgb || [0, 0, 0];
       for (const [n, points] of step.strokes.entries()) {
+        if (n % 128 === 127) {
+          await new Promise((resolve) => setImmediate(resolve));
+          this.signal?.throwIfAborted();
+        }
         if (step.tool === 'fill') (paper.by = fills.length + 1), fills.push({ step, n, rgb, ...rename(paper.fill(this.here(points[0]), rgb)), shows: 0, wrong: 0 });
         else (paper.by = 0), paper.stroke(points.map((q) => this.here(q)), step.size || 1, rgb);
       }
@@ -350,7 +377,18 @@ class PaintHand {
       }
       if (!own.n || apart(colourAt(seen, x, y), this.rgb) < 6) continue; // there already
       if (runs()) { this.count.skipped++; continue; }
-      const clicked = await this.hold(async () => { await this.app.ready(); const q = this.put(point); return (await this.bare(q)) && (await this.input.click(q.x, q.y, { signal: this.signal }), true); });
+      const clicked = await this.hold(async () => {
+        await this.app.ready();
+        const q = this.put(point);
+        if (!(await this.bare(q))) return false;
+        const sure = () => {
+          if (this.key() !== this.window) throw stalled('the Paint window changed before a fill');
+          this.app.checkPoint(q.x, q.y, true);
+        };
+        sure();
+        await this.input.click(q.x, q.y, { signal: this.signal, sure });
+        return true;
+      });
       if (!clicked) { this.count.skipped++; continue; }
       mask = own.mask;
       done++;
@@ -459,6 +497,7 @@ class PaintHand {
       layer = step.layer;
       const spent = () => this.now() - this.start - this.away;
       if (this.enough) break;
+      if (!this.clean && step.tool === 'fill') { this.count.skipped += step.strokes.length; continue; }
       if (spent() > this.limit) { this.count.skipped += step.strokes.length; this.left -= cost(step) * this.each; continue; }
       this.step = step;
       const took = await this.hold(() => this.takes(step, this.uses));
@@ -577,7 +616,7 @@ class PaintHand {
         const room = (this.limit - (this.now() - this.start - this.away)) / 1000;
         if (room < 6) break;
         this.tell('Looking at it closely');
-        const more = await this.touchUp(image, seen, this.sheet, { seconds: Math.min(room, seconds * (this.more ? 0.5 : 0.25)) });
+        const more = await untilStopped(this.signal, () => this.touchUp(image, seen, this.sheet, { seconds: Math.min(room, seconds * (this.more ? 0.5 : 0.25)) }, this.signal));
         const steps = Array.isArray(more) ? more : more?.steps;
         if (!steps?.length) break;
         this.paper.take(seen);
@@ -590,12 +629,18 @@ class PaintHand {
         error = goal ? then : null;
         if (!better && !this.more) break;
       }
+      this.app.checkWindow?.();
+      if (!this.enough && !changed(seen, over)) {
+        await this.pause(240);
+        this.app.checkWindow?.();
+        if (!changed(await this.see(), over)) throw stalled('no new strokes are showing up on the Paint canvas');
+      }
       cut = this.enough ? 'enough' : this.count.skipped > this.count.lines * 0.25 ? 'time' : '';
     } catch (e) {
       if (!e.waited) throw e;
       cut = 'waited';
     }
-    return { ok: true, ...this.count, ms: this.now() - this.start - this.away, cut, error };
+    return { ok: cut !== 'waited', ...this.count, ms: this.now() - this.start - this.away, cut, error };
   }
 
   /** Takes his own lines off a sheet that was empty when he began. */

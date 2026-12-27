@@ -107,9 +107,18 @@ export class Turns {
     if (on !== this.hinted) this.out.hint?.((this.hinted = on));
   }
 
+  /** A different mic or mode cannot continue the previous turn. */
+  reset() {
+    this.end();
+    this.since = Infinity;
+  }
+
   end() {
     this.hint(false);
-    if (!this.on) return;
+    if (!this.on) {
+      if (this.pre.length) this.fresh(); // interrupted before the third hit
+      return;
+    }
     this.on = false;
     const valid = this.voiced >= (this.least || MIN_BLOCKS), quiet = Math.round(this.quiet * BLOCK_S * 1000);
     this.since = valid ? 0 : Infinity;

@@ -1,36 +1,55 @@
 'use strict';
 // The live view of the desktop. A hidden window keeps a continuous capture
 // stream open, so "take a screenshot" just means "copy the newest frame".
-const { screen, desktopCapturer, ipcMain } = require('electron');
+const { screen, desktopCapturer, ipcMain, powerMonitor } = require('electron');
 const { pictureSize, RULER } = require('./sight');
 
 const REST_MS = 30e3; // nobody has looked for so long, and the live picture is closed: it costs work for as long as it is open
+const paused = () => Object.assign(new Error('Desktop capture paused. Bring the window you want me to see to the front.'), { code: 'SCREEN_PAUSED' });
+const dataUrl = (bytes) => {
+  if (!bytes?.byteLength) throw new Error('empty screen image');
+  const buffer = ArrayBuffer.isView(bytes) ? Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength) : Buffer.from(bytes);
+  return `data:image/jpeg;base64,${buffer.toString('base64')}`;
+};
 
 class Screen {
   constructor() {
     this.pending = new Map();
+    this.shots = new WeakMap();
     this.generation = 0;
+    this.stream = 0;
+    this.model = null;
     this.next = 1;
     this.chosen = null;
     ipcMain.on('capture:reply', (e, { id, ok, value }) => {
       if (e.sender !== this.window?.webContents) return;
       const p = this.pending.get(id);
       if (!p) return;
-      this.pending.delete(id);
-      clearTimeout(p.timer);
       ok ? p.resolve(value) : p.reject(new Error(value));
     });
+    // Even a brief lock invalidates an outstanding image, including after unlock.
+    for (const [stop, start, flag] of [['lock-screen', 'unlock-screen', 'locked'], ['suspend', 'resume', 'asleep']]) {
+      powerMonitor?.on?.(stop, () => { this[flag] = true; void this.release(); });
+      powerMonitor?.on?.(start, () => { this[flag] = false; });
+    }
   }
 
   /** The page that sees went down. It is on its way back, and nobody has to wait for an answer from the old one. */
   lost() {
     this.generation++;
-    this.live = null;
-    for (const p of this.pending.values()) clearTimeout(p.timer), p.reject(new Error('the live picture is gone for a moment'));
+    this.shots = new WeakMap();
+    this.model = null;
+    clearTimeout(this.tired);
+    this.opening = this.live = null;
+    for (const p of this.pending.values()) p.reject(paused());
     this.pending.clear();
   }
 
   attach(window) {
+    if (this.window && this.window !== window) {
+      this.lost();
+      if (!this.window.isDestroyed?.()) this.window.webContents.send('capture:call', { id: 0, method: 'close', args: {} });
+    }
     this.window = window;
   }
 
@@ -38,34 +57,47 @@ class Screen {
   // A game gaining focus must also retire a previously warmed stream. Mark
   // in-flight replies stale even if focus has returned by the time they arrive.
   restricted(display, fresh = false) {
-    if (this.blocked?.()) return true;
+    if (this.locked || this.asleep || this.blocked?.()) return true;
     if (!this.covered) return false;
     if (display === null) return this.covered(null, fresh);
     const id = this.opening?.id ?? this.live;
-    const target = display || (id == null ? this.current() : this.displays().find((d) => d.id === id));
+    const target = display || (id == null ? this.current() : screen.getAllDisplays().find((d) => d.id === id));
     return !target || this.covered(this.physicalBounds(target), fresh);
   }
 
   check(generation = this.generation, display, fresh) {
     if (generation === this.generation && !this.restricted(display, fresh)) return;
-    if (generation === this.generation && (this.live != null || this.opening)) void this.release();
-    throw Object.assign(new Error('Desktop capture paused. Bring the window you want me to see to the front.'), { code: 'SCREEN_PAUSED' });
+    if (generation === this.generation) {
+      if (this.live != null || this.opening) void this.release();
+      else if (this.model) this.lost(); // a thumbnail can still be waiting for its first use
+    }
+    throw paused();
   }
 
-  async call(method, args = {}, timeout = 6000) {
-    const generation = this.generation;
-    if (method !== 'close') this.check(generation);
-    const value = await new Promise((resolve, reject) => {
-      const id = this.next++;
-      const timer = setTimeout(() => {
-        this.pending.delete(id);
-        reject(new Error(`screen ${method} timed out`));
-      }, timeout);
-      this.pending.set(id, { resolve, reject, timer });
-      this.window.webContents.send('capture:call', { id, method, args });
-    });
-    if (method !== 'close') this.check(generation, undefined, ['frame', 'png', 'part', 'crop'].includes(method));
-    return value;
+  async call(method, args = {}, timeout = 6000, signal) {
+    const generation = this.generation, stream = this.stream;
+    const pixels = ['frame', 'jpeg', 'png', 'part', 'crop'].includes(method);
+    signal?.throwIfAborted();
+    if (method !== 'close') this.check(generation, undefined, pixels);
+    const id = this.next++;
+    let timer, abort;
+    try {
+      return await new Promise((resolve, reject) => {
+        timer = setTimeout(() => reject(new Error(`screen ${method} timed out`)), timeout);
+        this.pending.set(id, { resolve, reject });
+        if (signal) signal.addEventListener('abort', (abort = () => reject(signal.reason)), { once: true });
+        this.window.webContents.send('capture:call', { id, method, args });
+      });
+    } finally {
+      clearTimeout(timer);
+      this.pending.delete(id);
+      signal?.removeEventListener('abort', abort);
+      if (method !== 'close') {
+        this.check(generation, undefined, pixels);
+        if (stream !== this.stream) throw paused();
+      }
+      signal?.throwIfAborted();
+    }
   }
 
   displays() {
@@ -92,14 +124,24 @@ class Screen {
   }
 
   current() {
-    const all = this.displays();
-    return all.find((d) => d.id === this.chosen) || screen.getPrimaryDisplay();
+    // Looking up one id needs no numbering, sorting or native monitor names.
+    return (this.chosen != null && screen.getAllDisplays().find((d) => d.id === this.chosen)) || screen.getPrimaryDisplay();
   }
 
   physicalBounds(display) {
     if (process.platform === 'win32') return screen.dipToScreenRect(null, display.bounds);
     const { x, y, width, height } = display.bounds, s = display.scaleFactor;
     return { x: x * s, y: y * s, width: width * s, height: height * s };
+  }
+
+  // Some platforms omit display ids. Never take the picture of a display
+  // positively identified as another one if the requested source went away.
+  sourceFor(sources, display) {
+    const exact = sources.find((s) => String(s.display_id) === String(display.id));
+    if (exact) return exact;
+    const fallback = sources[this.displays().findIndex((d) => d.id === display.id)];
+    if (fallback?.display_id) throw paused();
+    return fallback;
   }
 
   /** Closed when there is nothing to see it for. Whoever begins to speak has it open again before they are done. */
@@ -114,15 +156,18 @@ class Screen {
     this.tire();
     if (this.live === display.id) return;
     if (this.opening?.id === display.id) return this.opening.promise;
-    const generation = this.generation;
+    const generation = this.generation, stream = ++this.stream;
+    this.live = null;
     const promise = (async () => {
       const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 0, height: 0 } });
       this.check(generation, display, true);
-      const source = sources.find((s) => s.display_id === String(display.id)) || sources[Math.max(0, this.displays().findIndex((d) => d.id === display.id))] || sources[0];
+      if (stream !== this.stream) throw paused();
+      const source = this.sourceFor(sources, display);
       if (!source) throw new Error('no screen to capture');
       const p = this.physicalBounds(display);
       await this.call('open', { sourceId: source.id, width: p.width, height: p.height });
       this.check(generation);
+      if (stream !== this.stream) throw paused();
       this.live = display.id;
     })();
     this.opening = { id: display.id, promise };
@@ -134,10 +179,7 @@ class Screen {
   }
 
   async release() {
-    this.generation++;
-    clearTimeout(this.tired);
-    this.live = null;
-    this.opening = null;
+    this.lost();
     if (this.window && !this.window.isDestroyed()) await this.call('close').catch(() => {});
   }
 
@@ -146,31 +188,89 @@ class Screen {
     return { ...pictureSize(p.width, p.height), bounds: p };
   }
 
-  async grab() {
+  /** Ordinary callers get a JPEG as always. The agent first compares the two grey copies. */
+  async grab({ defer = false, signal } = {}) {
+    signal?.throwIfAborted();
     const generation = this.generation;
     const display = this.current();
     const { w, h, bounds } = this.target(display);
     const all = this.displays();
-    const base = { w, h, bounds, displayId: display.id, index: all.findIndex((d) => d.id === display.id) + 1, screens: all.length };
+    const shot = { w, h, bounds, displayId: display.id, index: all.findIndex((d) => d.id === display.id) + 1, screens: all.length };
+    const source = { generation, defer, sender: this.window?.webContents, displayId: display.id };
+    if (defer) {
+      // Bound native-image storage even if a caller keeps older shot metadata.
+      if (this.model) this.model.still = null;
+      this.model = source;
+    }
     try {
       await this.ensure(display);
       this.check(generation);
-      const { bytes, look, plain, frame, ready } = await this.call('frame', { w, h });
-      return { ...base, look, plain, frame, ready, dataUrl: `data:image/jpeg;base64,${Buffer.from(bytes).toString('base64')}` };
+      if (this.live !== display.id || this.current().id !== display.id || (defer && source !== this.model)) throw paused();
+      source.stream = this.stream;
+      const { bytes, look, plain, frame, ready } = await this.call('frame', { w, h, defer }, 6000, signal);
+      if (defer && !bytes && !(Number.isSafeInteger(frame) && frame > 0)) throw new Error('missing screen frame');
+      if (!defer || bytes) shot.dataUrl = dataUrl(bytes);
+      source.frame = frame;
+      Object.assign(shot, { look, plain, frame, ready });
     } catch (e) {
+      signal?.throwIfAborted();
       this.check(generation);
-      if (e.code === 'SCREEN_PAUSED') throw e;
+      if (e.code === 'SCREEN_PAUSED' || this.current().id !== display.id || (defer && source !== this.model) ||
+          (source.stream && (source.stream !== this.stream || this.live !== display.id))) throw paused();
       console.error('Live capture failed, using a still:', e.message);
       this.live = null;
       const image = await this.still(display, w, h);
-      return { ...base, dataUrl: `data:image/jpeg;base64,${image.toJPEG(82).toString('base64')}` };
+      signal?.throwIfAborted();
+      source.stream = null;
+      if (defer) source.still = image;
+      else shot.dataUrl = dataUrl(image.toJPEG(82));
+    }
+    this.shots.set(shot, source);
+    this.checkShot(shot);
+    return shot;
+  }
+
+  // Renderer frame numbers can start over on a reload. They are meaningful only
+  // for the very shot, stream, display and capture page that supplied them.
+  checkShot(shot, fresh = false) {
+    const source = this.shots.get(shot);
+    const display = this.current();
+    this.check(source?.generation, display, fresh);
+    if (!source || this.window?.isDestroyed?.() || source.sender !== this.window?.webContents ||
+        source.displayId !== shot.displayId || source.displayId !== display.id ||
+        (source.stream && (source.stream !== this.stream || this.live !== source.displayId))) throw paused();
+    if (source.frame !== shot.frame || (source.defer && source !== this.model)) throw new Error('that frame is gone');
+    return source;
+  }
+
+  /** Encode only the original frame. Never repair a missing frame with a different screenshot. */
+  async image(shot, signal) {
+    signal?.throwIfAborted();
+    const source = this.checkShot(shot, !!shot.dataUrl || !shot.frame);
+    if (shot.dataUrl) return shot.dataUrl;
+    if (source.still) {
+      shot.dataUrl = dataUrl(source.still.toJPEG(82));
+      source.still = null;
+      return shot.dataUrl;
+    }
+    try {
+      const bytes = await (source.encoding ||= this.call('jpeg', { frame: source.frame }, 6000, signal));
+      signal?.throwIfAborted();
+      this.checkShot(shot);
+      return (shot.dataUrl ||= dataUrl(bytes));
+    } finally {
+      source.encoding = null;
     }
   }
 
   /** Only the small grey copy, to see whether anything changed. It goes with the `plain` of a grab(): its `look` is made in two steps and is never quite the same. Undefined when there is no live view. */
   async look({ calm = false } = {}) {
-    await this.ensure().catch(() => {});
-    return this.call('look', { calm }).catch(() => undefined);
+    try {
+      await this.ensure();
+      return await this.call('look', { calm });
+    } catch {
+      return undefined;
+    }
   }
 
   async still(display = this.current(), w, h) {
@@ -179,7 +279,7 @@ class Screen {
     const p = this.physicalBounds(display);
     const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: w || p.width, height: h || p.height } });
     this.check(generation, null, true);
-    const source = sources.find((s) => s.display_id === String(display.id)) || sources[0];
+    const source = this.sourceFor(sources, display);
     if (!source || source.thumbnail.isEmpty()) throw new Error('I get no picture of your screen right now. It may be locked, or another account is in front. Try again in a moment.');
     return source.thumbnail;
   }
@@ -200,13 +300,16 @@ class Screen {
 
   async crop(shot, { x, y, w, h }) {
     const bytes = await this.call('crop', { x: x / shot.w, y: y / shot.h, w: w / shot.w, h: h / shot.h });
-    return `data:image/jpeg;base64,${Buffer.from(bytes).toString('base64')}`;
+    return dataUrl(bytes);
   }
 
   /** A part of the picture that `shot` is, cut from the very same frame. */
-  async part(shot, { x, y, w, h }) {
-    const bytes = await this.call('part', { frame: shot.frame, x, y, w, h, ...RULER }, 1500);
-    return `data:image/jpeg;base64,${Buffer.from(bytes).toString('base64')}`;
+  async part(shot, { x, y, w, h }, signal) {
+    const { frame } = this.checkShot(shot);
+    const bytes = await this.call('part', { frame, x, y, w, h, ...RULER }, 1500, signal);
+    signal?.throwIfAborted();
+    this.checkShot(shot);
+    return dataUrl(bytes);
   }
 
   /** For what nobody waits for an answer to. */
@@ -226,7 +329,7 @@ class Screen {
     this.tell('watch');
   }
 
-  /** A picture is wanted in a moment. If the screen still looks the same by then, it is there at once. */
+  /** A grey sample now may save another wait for the screen to settle. */
   prepare() {
     const { w, h } = this.target(this.current());
     this.tell('ready', { w, h });

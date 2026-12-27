@@ -70,7 +70,8 @@ function short(s, n = 60) {
   const cut = s.slice(0, n - 1), at = /\s/.test(s[n - 1]) ? n - 1 : cut.search(/\s\S*$/);
   return `${cut.slice(0, at > n / 2 ? at : n - 1).replace(/[\s,;:–-]+$/, '')}…`;
 }
-const isAlarm = (t) => /^(?:alarm|wake up)$/i.test(t.title);
+// Older saved alarms only had the default title. New alarms can have a label.
+const isAlarm = (t) => !t.prompt && t.when?.type !== 'timer' && (t.alarm === true || /^(?:alarm|wake up)$/i.test(t.title));
 
 // "The car needs gas", "it's Anna's birthday": a whole sentence, and not the name of a thing.
 const CLAUSE = /^(?:(?:[Ii]t|[Hh]e|[Ss]he|[Tt]here|[Tt]hat|[Tt]he\b.{1,40}?|[Mm]y\b.{1,40}?|[Oo]ur\b.{1,40}?|[Ww]e|[Tt]hey|I|[A-Z]\w+)(?:['’](?:s|re|m|ve|ll)|\s+(?:is|are|was|will|has|have|needs?|must|should|starts?|ends?|expires?|closes?|opens?|leaves?|arrives?|comes?|goes|runs? out)))\b(?! (?:birthday|party|appointment)\b)/;

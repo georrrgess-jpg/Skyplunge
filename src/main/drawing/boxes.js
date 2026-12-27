@@ -6,7 +6,6 @@ const { labelSpots } = require('./spots');
 const { readDate, spanOf, dateTicks, short, yearOn } = require('./dates');
 const { picFor, guessPic, guessPic: guessIcon } = require('./pics');
 const { badge, small } = require('./plates');
-const { figure, large, bestOf, isPlan, placeOf } = require('./figures');
 const { ramp, lift, icon, rect, path, circle, text, words, wrap, widthOf, better } = require('./page');
 
 const white = '#ffffff';
@@ -279,6 +278,7 @@ const PLACE = { top: [50, 12], bottom: [50, 88], left: [12, 50], right: [88, 50]
 
 /** A figure in the middle and the names of its parts to both sides. @param picture { href, w, h } what is on the board */
 function parts(scene, lines, headline, problems, { picture, of, stage = false } = {}) {
+  const { figure, large, bestOf, isPlan, placeOf } = require('./figures');
   const t = scene.theme, { about, rows } = body(lines, { meta: ['icon', 'picture', 'of'] });
   let sign = null, own = null;
   const all = [];

@@ -88,10 +88,12 @@ export function results(ui, { call, draw: redraw, tried }) {
   }
 
   // --- a card -----------------------------------------------------------------------------
+  const fields = (p) => [p.id, p.state, p.undone, p.undo, p.line, p.title, p.noReplay, p.retryBlocked, p.ready, p.partial, p.web];
   function card(p) {
-    const face = JSON.stringify([p.state, p.undone, p.undo, p.line, p.title]), old = made.get(p.id);
+    const face = JSON.stringify(fields(p)), old = made.get(p.id);
     if (old?.dataset.face === face) return old;
     const [sign, tag] = KINDS[p.kind] || KINDS.pc, failed = p.state !== 'done', { show } = p;
+    const status = failed ? 'Couldn’t finish' : p.ready ? 'Needs you' : p.partial ? 'Partial result' : '';
     const wide = show && (['table', 'letter', 'report'].includes(show.type) || (show.text || '').length > 500);
     const rich = ['report', 'letter'].includes(show?.type), kept = !failed && (show?.table || show?.text) ? keep(ui, { table: show.table, report: rich }, (as, open) => call('save', { id: p.id, as, show: open })) : null;
     const quiet = [
@@ -102,25 +104,26 @@ export function results(ui, { call, draw: redraw, tried }) {
         toast(state.past.find((x) => x.id === p.id)?.undone || 'Taken back.');
         redraw(state);
       }), 'quiet'),
-    ].filter(Boolean), other = [kept?.open, p.ready && button('View', tried(() => call('show', p.id))), failed && button('Try again', tried(async () => redraw(await call('again', p.id))))].filter(Boolean);
+    ].filter(Boolean), other = [kept?.open, p.ready && button('View', tried(() => call('show', p.web || p.id))), failed && !p.noReplay && !p.retryBlocked && button('Try again', tried(async () => redraw(await call('again', p.id))))].filter(Boolean);
     const c = h('article', { class: `rs-card ${show?.type || 'words'}${failed ? ' failed' : ''}${wide ? ' wide' : ''}${p.undone ? ' undone' : ''}` },
-      h('header', {}, h('span', { class: 'rs-sign' }, icon(...ICONS[failed ? 'warn' : SIGN[show?.type] || sign])), h('div', {}, h('h3', {}, p.title), h('p', {}, `${show?.type === 'report' ? 'Research' : tag}  ·  ${time(p.ms)}${p.usd ? `  ·  ${cents(p.usd)}` : ''}`)), small('close', `Remove ${p.title}`, tried(async () => redraw(await call('remove', p.id))))),
-      p.line && h('p', { class: 'rs-line' }, failed ? /work out|couldn’t|could not/i.test(p.line) ? p.line : `That didn’t work. ${p.line}` : p.line),
+      h('header', {}, h('span', { class: 'rs-sign' }, icon(...ICONS[failed ? 'warn' : SIGN[show?.type] || sign])), h('div', {}, h('h3', {}, p.title), h('p', {}, [status, show?.type === 'report' ? 'Research' : tag, time(p.ms), p.usd && cents(p.usd)].filter(Boolean).join('  ·  '))), small('close', `Remove ${p.title}`, tried(async () => redraw(await call('remove', p.id))))),
+      p.line && h('p', { class: 'rs-line' }, failed && !p.noReplay && !p.retryBlocked && !/work out|couldn’t|could not/i.test(p.line) ? `That didn’t work. ${p.line}` : p.line),
       p.undone && h('p', { class: 'rs-undone' }, icon(...ICONS.undo), p.undone),
       ...body(p),
       quiet.length + other.length > 0 && ui.acts({ quiet, other }), kept?.kinds);
     c.dataset.face = face;
     c.dataset.id = p.id;
+    c.dataset.status = status || 'Ready';
     made.set(p.id, c);
     return c;
   }
 
   /** What one wish came to: how many jobs, how long they took together, and how long one after the other. */
   function wishOf(list) {
-    const [p] = list, done = list.filter((x) => x.state === 'done').length, took = Math.max(...list.map((x) => x.over)) - (p.wishAt || Math.min(...list.map((x) => x.over - x.ms))), sum = list.reduce((n, x) => n + x.ms, 0), usd = list.reduce((n, x) => n + x.usd, 0);
+    const [p] = list, done = list.filter((x) => x.state === 'done' && !x.ready && !x.partial).length, took = Math.max(...list.map((x) => x.over)) - (p.wishAt || Math.min(...list.map((x) => x.over - x.ms))), sum = list.reduce((n, x) => n + x.ms, 0), usd = list.reduce((n, x) => n + (x.usd || 0), 0);
     const stat = (big, words_) => h('span', { class: 'rs-stat' }, h('strong', {}, big), words_);
     return h('header', { class: `rs-wish${done === list.length ? ' all' : ''}` },
-      h('span', { class: 'rs-seal' }, icon(...ICONS.check)),
+      h('span', { class: 'rs-seal' }, icon(...ICONS[done === list.length ? 'check' : 'warn'])),
       h('div', {}, h('h2', {}, done === list.length ? (list.length === 2 ? 'Both done' : `All ${list.length} done`) : `${done} of ${list.length} done`), h('p', {}, `“${p.wish}”`)),
       h('div', { class: 'rs-stats' }, stat(time(took), sum > took * 1.25 ? `instead of ${time(sum)} one by one` : 'in all'), usd > 0 && stat(cents(usd), 'spent')));
   }
@@ -128,13 +131,13 @@ export function results(ui, { call, draw: redraw, tried }) {
   /** A fresh result comes in from below, one after the other, and is said aloud where a screen reader listens. */
   function come(c, i) {
     ui.arrive(c, { y: 14, delay: i * 40 });
-    if (!i) ui.tell(`Ready: ${c.querySelector('h3').textContent}`);
+    if (!i) ui.tell(`${c.dataset.status}. ${c.querySelector('h3').textContent}`);
   }
 
   /** @param past the latest first  @param busy groups of which something still goes on: those are told when all is done */
   function draw(past, busy = new Set()) {
     last = past;
-    const list = past.filter((p) => !busy.has(p.group)), face = JSON.stringify(list.map((p) => [p.id, p.state, p.undone, p.undo]));
+    const list = past.filter((p) => !busy.has(p.group)), face = JSON.stringify(list.map(fields));
     if (laid === face) return;
     laid = face;
     const old = new Set(made.keys()), groups = [];

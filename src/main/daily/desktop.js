@@ -1,13 +1,13 @@
 'use strict';
 const { tidy } = require('../language');
-const { DAYS } = require('./dinner');
+const { dinnerCommand, shoppingName, listQuestion } = require('./dinner-commands');
 
 // Also the allowlist used by the desktop widget. A pin can only navigate.
 const tools = {
   paper:['Morning paper','Pull up the newspaper'],
   dinner:['Dinner planner','Show my dinner plan'],
   finish:['Finish it','Open Finish it'],
-  shopping:['Groceries','Show my grocery list'],
+  shopping:['Groceries','Show my dinner shopping list'],
   camera:['Camera','Open the camera page'],
   paperwork:['Paperwork','Open the paperwork helper'],
   translation:['Translation','Open screen translation'],
@@ -29,10 +29,10 @@ const target = (page) => page === 'shopping' ? 'dinner' : page;
 const available = (page) => typeof page === 'string' && (page === 'quick' || Object.hasOwn(tools,page));
 const names = {
   quick:/^(?:desktop (?:tools|shortcuts|panel|launcher)|quick access|everyday (?:tools|shortcuts))$/,
-  dinner:/^(?:(?:(?:weekly|this week's|family) )?(?:dinner|meal|supper|food|menu) (?:plans?|planning|planner|schedule|calendar)|(?:dinner|meal) menu|weekly (?:dinners|meals|menu)|(?:dinners|meals|menu) (?:for the week|this week))$/,
+  dinner:/^(?:(?:(?:weekly|this week's|family) )?(?:dinner|meal|supper|food|menu) (?:plans?|planning|planner|schedule|calendar)(?: (?:for )?(?:this|the) week)?|meal prep|(?:dinner|meal) menu|weekly (?:dinners|meals|menu)|(?:dinners|meals|menu) (?:for the week|this week))$/,
   paper:/^(?:(?:morning|daily) )?(?:news ?paper|paper|news briefing|news digest|news roundup|news reader)$/,
   finish:/^(?:finish it|pattern helper|pattern (?:finder|completion)|finish by example)$/,
-  shopping:/^(?:(?:dinner|meal|weekly) )?(?:shopping list|grocery list|grocery checklist|groceries|list of groceries)$/,
+  shopping:shoppingName,
   camera:/^camera (?:page|tool|helper)$/,
   paperwork:/^(?:paperwork(?: helper| page)?|form (?:helper|filler))$/,
   translation:/^(?:screen (?:translation|translator)|translate window|window translation|translation (?:page|settings|tool))$/,
@@ -43,11 +43,15 @@ const names = {
   play:/^desktop play (?:settings|page)$/,
 };
 const aliases = Object.entries(names);
-const days = DAYS.join('|').toLowerCase();
-const when = days+'|tonight|today|tomorrow';
-const dinnerDay = new RegExp("^(?:(?:show me |tell me )?(?:what's|what is) (?:planned )?for (?:dinner|supper)|what (?:are we|am i) (?:having|eating|making|cooking)(?: for (?:dinner|supper))?|(?:show me|show|open|read|cook|start cooking|walk me through) (?:my |the |our )?(?:dinner|supper|recipe|meal))(?: (?:for |on )?("+when+"))?$");
-const onDay = new RegExp("^(?:(?:show me|show|open|read|cook|start cooking|walk me through|what's|what is) )?(?:the |my |our )?("+when+")(?:'s)? (?:meal|plate|recipe|dinner|supper)$");
 const namedTool = /^(open(?: up)?|pull (?:me )?up|bring (?:me )?up|show me|show|launch|display|go to|switch to|see|let me see|take me (?:back )?to|get me|give me|put|read me|read|guide me through|walk me through|help me with|how do i use|where(?:'s| is)|where can i find) (.+)$/;
+// Only an unqualified list name can stand for a saved desktop checklist.
+// A meal, a planner, a requested layout or a tool name belongs to Dinner.
+function shoppingTitle(text) {
+  const s = tidy(text).toLowerCase().replace(/ on (?:my |the )?(?:desktop|home screen|screen)$/,'');
+  const words = listQuestion.exec(s)?.[2] || namedTool.exec(s)?.[2] || s;
+  const title = words.replace(/^(?:my|our|the|that|this) /,'');
+  if (names.shopping.test(title) && !/\b(?:dinners?|meals?)\b/.test(title)) return title;
+}
 const toolName = (words) => {
   const name = words.replace(/^(?:my |the |that |this |today's |our )?((?:your |bob'?s )(?:own |built[- ]in )?)?/,'')
     .replace(/(?: today| for today| to me| in bob| of yours| (?:that )?you (?:have|made|built))$/,'');
@@ -77,9 +81,6 @@ function command(text,here='',today=new Date()) {
   return interpret(s,here,today);
 }
 function interpret(s,here,today) {
-  if (/^(?:(?:open|show|show me|go to) (?:the |my )?)?pantry match$/.test(s) ||
-      /^what (?:can|could) (?:we|i) (?:cook|make)(?: for dinner)? (?:with what (?:we|i) have(?: on hand)?|with (?:my |our )?(?:groceries|ingredients)|from (?:my |our |the )?(?:dinner|meal) plan)$/.test(s) ||
-      here === 'dinner' && /^what can (?:we|i) (?:cook|make)(?: tonight| now)?$/.test(s)) return {page:'dinner',act:'pantry'};
   if (/^(?:pin|add|put|keep) (?:my |the |bob's )?(?:desktop tools|desktop shortcuts|everyday tools|quick access)(?: widget)?$/.test(s)) return {act:'pin'};
   if (/^(?:hide|unpin|remove) (?:my |the |bob's )?(?:desktop tools|desktop shortcuts|everyday tools|quick access)(?: widget)?$/.test(s)) return {act:'unpin'};
   if (/^(?:open |show |pull up |show me )?(?:the |my )?(?:desktop tools|quick access) widget$/.test(s)) return {act:'pin'};
@@ -91,15 +92,9 @@ function interpret(s,here,today) {
     if (read && key !== 'paper') return;
     return {page:target(key),act:key === 'shopping' ? 'shopping' : read ? 'readPaper' : /through|help|how do/.test(verb) ? 'guide' : 'show'};
   }
-  if (/^(?:what(?:'s| is) on (?:my |the |our )?(?:grocery|shopping) list|what (?:do (?:we|i) (?:still )?need (?:to buy )?for (?:dinner|the week)|groceries (?:do we|do i) need))$/.test(s)) return {page:'dinner',act:'shopping'};
-  if (/^(?:what (?:are we|am i) (?:eating|having|cooking)(?: for dinner)? this week|what(?:'s| is) (?:on (?:the |our )?menu|for dinner) this week)$/.test(s)) return {page:'dinner',act:'show'};
   if (/^read (?:me )?(?:the |today's )?news(?: to me)?$/.test(s)) return {page:'paper',act:'readPaper'};
-  const dish = s.replace(/^read me /,'read ').replace(/\bplate\b/,'meal');
-  const day = dinnerDay.exec(dish) || onDay.exec(dish);
-  if (day && (day[1] || /(?:dinner|supper)$/.test(s))) {
-    const weekday = DAYS.find((d) => d.toLowerCase() === day[1]) || DAYS[(today.getDay()+(day[1] === 'tomorrow' ? 7 : 6))%7];
-    return {page:'dinner',act:/^(?:cook|walk|read|start cooking)/.test(s) ? 'cook' : 'plate',day:weekday};
-  }
+  const dinner = dinnerCommand(s,here === 'dinner',today);
+  if (dinner) return dinner;
   if (!available(here)) return;
   if (/^(?:take me there|focus (?:the |this )?(?:step|field|control)|jump to (?:this |the )?step)$/.test(s)) return {act:'focus'};
   if (/^(?:guide me|guide me through this|walk me through (?:this|it)|show me how|help me with this|show the steps|start the guide)$/.test(s)) return {act:'guide'};
@@ -113,17 +108,6 @@ function interpret(s,here,today) {
     if (/^(?:show|read)(?: me)? (?:the )?headlines$/.test(s)) return {act:'headlines',read:s.startsWith('read')};
     if (/^(?:back to|show) (?:the )?front page$/.test(s)) return {act:'front'};
   }
-  if (here === 'dinner') {
-    if (/^(?:back to (?:my |the )?(?:week|plan|dinners)|(?:stop|exit|leave|close) (?:the )?(?:recipe|cooking mode))$/.test(s)) return {act:'plan'};
-    const aisle = /^(?:show|open|go to|jump to) (?:me )?(?:the )?([a-z &]{2,36}) aisle$/.exec(s);
-    if (aisle) return {act:'shopping',aisle:aisle[1]};
-    if (/^(?:cook this|start cooking|let's cook this|walk me through (?:the |this )?recipe|show (?:the |me the )?cooking steps)$/.test(s)) return {act:'cook'};
-    if (/^(?:show|read)(?: me)? (?:the )?ingredients$/.test(s)) return {act:'ingredients',read:s.startsWith('read')};
-    if (/^(?:next|previous) (?:dish|plate|day|dinner)$/.test(s)) return {act:'plate',delta:s.startsWith('next') ? 1 : -1};
-    if (/^(?:show (?:me )?|edit )?(?:my |the )?home card$/.test(s)) return {act:'card'};
-    const check = /^(check off|tick off|uncheck|untick) (?:the )?([a-z ]{2,40}?)(?: on (?:my |the )?(?:shopping|grocery) list)?$/.exec(s);
-    if (check) return {act:'grocery',name:check[2],done:!check[1].startsWith('un')};
-  }
   if (here === 'finish' && /^(?:preview (?:the |my )?(?:rule|changes|next five|results)|show (?:me )?the next five)$/.test(s)) return {act:'inspect'};
 }
-module.exports = { preferences, tools, target, available, command };
+module.exports = { preferences, tools, target, available, command, shoppingTitle };

@@ -20,7 +20,8 @@ const { OPS, PACKS } = require('./ops');
 const { locate, isNumber, noted, stillThere, bring, uncover } = require('./aim');
 const replay = require('./replay');
 const { needless } = require('./needless');
-const { activeField, verify: verifyField, confirmRun, obstruction, isRun, runField, runOK } = require('./active-field');
+const fields = require('./active-field');
+const { activeField, verify: verifyField, confirmRun, obstruction, isRun, runField, runOK } = fields;
 const { watch } = require('./slipped');
 const { aim, hold } = require('./marksman');
 const { dismiss, isCloser, shutWindow } = require('./closing');
@@ -518,6 +519,10 @@ class Agent extends EventEmitter {
   /** Drops server-side context. `history` still carries the gist forward. */
   forget() {
     this.previousId = null;
+    // A new context gets recent conversation from history below. Only
+    // continuations need the intervening replies in a separate message.
+    this.intervening = [];
+    this.answersSent = null;
     this.pendingCall = null;
     this.contextTokens = 0;
     this.generation = this.socket.generation;
@@ -615,6 +620,7 @@ class Agent extends EventEmitter {
   }
 
   resetSession() {
+    this.thrift?.newSession?.();
     this.freshStart();
     this.outside = new Outside();
     this.forget();
@@ -625,10 +631,45 @@ class Agent extends EventEmitter {
     this.limit = this.settings.get('budget');
   }
 
+  /** An interrupted turn still has its own ledger until it settles. Keep it
+   * separate from a new request while retiring all conversational context. */
+  clearAccount() {
+    const clear = () => {
+      this.forget();
+      this.history = [];
+      this.facts = [];
+      this.sideNotes = [];
+      this.outside = new Outside();
+      this.pendingImages = [];
+      this.carried = null;
+      this.lastReport = this.typed = this.lastTyped = '';
+    };
+    clear();
+    const finish = () => {
+      clear();
+      this.ledger = null;
+      this.freshStart();
+      this.wish = '';
+      this.retiring = null;
+    };
+    if (!this.running) finish();
+    else this.retiring ||= new Promise((resolve) => this.once('finished', () => { finish(); resolve(); }));
+  }
+
   /** Something Bob did on its own that the model should know about next time. */
   note(text) {
     this.outside.hear(text);
     this.sideNotes.push(text);
+  }
+
+  /** Local replies between two model turns. Keep task notes, approvals
+   * and interruption recovery separate so no conversation limit drops them. */
+  completedAnswer(question, answer) {
+    if (!question || !answer) return;
+    const line = `Meanwhile the user asked “${short(question, 160)}” and Bob answered “${short(answer, 240)}”`;
+    this.outside.hear(line);
+    this.intervening.push({ line });
+    if (this.intervening.length > 5) this.intervening.shift();
   }
 
   /** A question was answered beside the job. It hears so in a line, so that it neither answers again nor takes it for a task. */
@@ -922,14 +963,14 @@ class Agent extends EventEmitter {
     a.resolve({ yes, why });
   }
 
-  askApproval(question, { local = false } = {}) {
+  askApproval(question, { local = false, budget = false } = {}) {
     question = [legible(question), this.beforeAsking?.(question)].filter(Boolean).join(' '); // names of files and mails are in it, which must not make it read as something else
     if (this.halted) return Promise.resolve({ yes: false, why: 'they pressed stop' });
     if (this.running && !this.by && this.holds.size) return Promise.resolve({ yes: false, why: 'the PC is locked or asleep' });
     return new Promise((resolve) => {
-      this.approval = { id: ++this.asked, resolve, question, at: Date.now(), ...(local && { local }) };
+      this.approval = { id: ++this.asked, resolve, question, at: Date.now(), ...(local && { local }), ...(budget && { budget }) };
       this.emit('state', 'asking');
-      this.emit('approval', { id: this.approval.id, question, ...(local && { local }) });
+      this.emit('approval', { id: this.approval.id, question, ...(local && { local }), ...(budget && { budget }) });
     });
   }
 
@@ -1018,9 +1059,11 @@ class Agent extends EventEmitter {
   }
 
   /** Called when the user starts to speak: looks up what will be needed by the time they finish. */
-  prepare({ speculate = true } = {}) {
-    if (speculate && !this.approval && !(this.spent >= this.limit)) {
-      this.thrift.prewarm(this.socket, { instructions: INSTRUCTIONS, tools: [TOOL] });
+  prepare({ speculate = true, signal, eligible, onLate } = {}) {
+    if (speculate) {
+      const { halts } = this;
+      const allowed = () => this.halts === halts && !this.running && !this.approval && !(this.spent >= this.limit) && (!eligible || eligible());
+      this.thrift.prewarm(this.socket, { instructions: INSTRUCTIONS, tools: [TOOL], signal, eligible: allowed, onLate });
     }
     // Start the local outline first. The optional tab list can share that
     // answer and leave the other UI worker available for a named press.
@@ -1191,9 +1234,14 @@ class Agent extends EventEmitter {
     });
   }
 
+  checkBudget() {
+    if (this.spent >= this.limit) throw new ApiError('I stopped at your session spending limit.', 'budget');
+  }
+
   async withinBudget() {
     if (this.spent < this.limit) return true;
-    const { yes, why } = await this.askApproval(`You’ve used $${this.spent.toFixed(2)} this session. Keep going?`);
+    if (this.approval) return false; // never replace an unrelated permission prompt
+    const { yes, why } = await this.askApproval(`You’ve used $${this.spent.toFixed(2)} this session. Keep going?`, { budget: true });
     if (yes) this.limit = this.spent + this.settings.get('budget');
     else if (!why) {
       this.inbox = []; // otherwise the same request would bring the question straight back
@@ -1229,21 +1277,39 @@ class Agent extends EventEmitter {
    * Decides how much of the screen the model gets to see this time. A list of the
    * controls (uia.outline) never stands in for it: it costs as much as the part that
    * changed, and leaves out what a page says, such as "Date is invalid".
-   * @returns { kind: 'full' | 'same' | 'part', items: what to send, parts }
+   * @returns { kind: 'full' | 'same' | 'part' | 'none', items: what to send, parts }
    */
-  async view(shot) {
-    const full = { kind: 'full', items: [picture(shot.dataUrl)] };
+  async view(shot, allowWords = false) {
+    const signal = this.ctl?.signal;
+    signal?.throwIfAborted();
+    this.screen.checkShot?.(shot);
+    const byWords = () => ({ kind: 'none', items: [{ type: 'input_text', text: '[No picture this time, as you went by the words. Press by name, or `look` first.]' }] });
+    const full = async () => {
+      if (allowWords && imageTokens(shot.w, shot.h) >= SMALL_VIEW) {
+        if (this.byWords) return byWords();
+        const words = this.shown && this.named && this.worded < worded.IN_A_ROW ? await worded.inWords(this, shot) : '';
+        if (words) return { kind: 'none', words: true, items: [{ type: 'input_text', text: words }] };
+      }
+      signal?.throwIfAborted();
+      const url = this.screen.image ? await this.screen.image(shot, signal) : shot.dataUrl;
+      if (!url) throw new Error('I could not get that screen picture.');
+      return { kind: 'full', items: [picture(url)] };
+    };
     const { shown } = this;
-    if (!this.previousId || !shown || !shot.look || shown.displayId !== shot.displayId || shown.w !== shot.w) return full;
+    if (!this.previousId || !shown || !shot.look || shown.displayId !== shot.displayId || shown.w !== shot.w || (shown.h != null && shown.h !== shot.h)) return full();
     if (difference(shown.look, shot.look) * shot.look.length <= 2 && !(this.wantsAll && this.partly)) {
       return { kind: 'same', parts: this.parts, items: [{ type: 'input_text', text: '[The screen is exactly as in the last screenshot.]' }] };
     }
     const changed = this.screen.part && changes(shown.look, shot.look);
-    if (!changed?.length) return full;
+    if (!changed?.length) return full();
     const { parts, tokens } = cuts(changed, shot);
-    if (!enough({ full: imageTokens(shot.w, shot.h), part: tokens, eyes: this.wantsAll || this.stuck > 0, since: this.partly })) return full;
-    const urls = await Promise.all(parts.map((p) => this.screen.part(shot, p))).catch(() => null); // the frame may be gone
-    if (!urls) return full;
+    if (!enough({ full: imageTokens(shot.w, shot.h), part: tokens, eyes: this.wantsAll || this.stuck > 0, since: this.partly })) return full();
+    if (allowWords && this.byWords && tokens >= SMALL_VIEW) return byWords();
+    const urls = await Promise.all(parts.map((p) => this.screen.part(shot, p, signal))).catch((e) => {
+      if (signal?.aborted || e.code === 'SCREEN_PAUSED' || e.name === 'AbortError') throw e;
+      return null;
+    });
+    if (!urls?.every(Boolean)) return full(); // the same frame, even if the ruler or a crop failed
     // Said in words as well as by the ruler, so that nobody counts from the corner of the part.
     const places = parts.map((p, i) => `${parts.length > 1 ? `Part ${i + 1}` : 'It'} shows x ${p.x} to ${p.x + p.w}, y ${p.y} to ${p.y + p.h}`).join('. ');
     const text = `[Only what changed; the rest of the ${shot.w}x${shot.h} screenshot is as before. ${places}. Give positions in the full screenshot, as on the rulers.]`;
@@ -1259,14 +1325,7 @@ class Agent extends EventEmitter {
     if (texts.length && !this.underWay && !wants && (this.unseen?.(texts) || startsElsewhere(texts.join(' '), { front: this.input.foregroundTitle(), known: (n) => !!siteFor(n) || !!this.apps?.find?.(n), byWords: (t) => PACKS.some((p) => p.noScreen?.test(t) && p.when.test(t)) }))) {
       return { kind: 'none', items: [{ type: 'input_text', text: '[No screenshot, as this seems to start somewhere else. If you need the screen, `look`.]' }] };
     }
-    const view = await this.view(shot);
-    const costs = view.kind === 'full' ? imageTokens(shot.w, shot.h) : view.tokens || 0;
-    if (wants || texts.length || !this.previousId || costs < SMALL_VIEW) return view;
-    if (!this.byWords) {
-      const words = view.kind === 'full' && this.shown && this.named && this.worded < worded.IN_A_ROW ? await worded.inWords(this, shot) : '';
-      return words ? { kind: 'none', words: true, items: [{ type: 'input_text', text: words }] } : view;
-    }
-    return { kind: 'none', items: [{ type: 'input_text', text: '[No picture this time, as you went by the words. Press by name, or `look` first.]' }] };
+    return this.view(shot, !wants && !texts.length && !!this.previousId);
   }
 
   /** Stops a click that was aimed with a part's own pixels, going by what the names of things there say. */
@@ -1319,6 +1378,8 @@ class Agent extends EventEmitter {
     // Notes stay queued until a reply succeeds, so an interruption can't lose them.
     this.notesSent = this.sideNotes.length;
     context.push(...this.sideNotes.map((n) => `[${n}]`));
+    this.answersSent = this.previousId ? this.intervening.slice() : [];
+    context.push(...this.answersSent.map((n) => `[${n.line}]`));
 
     if (this.pendingCall) {
       const output = [{ type: 'input_text', text: [report || 'OK.', ...(texts.length ? [] : context)].join('\n') }];
@@ -1462,14 +1523,27 @@ class Agent extends EventEmitter {
     return this.steps?.at > 1 ? `Stages 1 to ${this.steps.at - 1} of your plan are done, so write a new plan for the rest only, starting from this screen.` : 'Write a new plan.';
   }
 
-  /** The next picture. One that was got ready while the screen came to rest is good for as long as nothing moves. */
+  /** Keep the original object with its exact frame, including after a reconnect. */
+  async modelShot(signal) {
+    const front = this.inFrontNow();
+    try {
+      const shot = await this.screen.grab({ defer: true, signal });
+      shot.front = front;
+      return shot;
+    } catch (e) {
+      if (signal.aborted) return null;
+      throw e;
+    }
+  }
+
+  /** A matching sample from while the screen came to rest saves another wait. */
   async still(signal) {
     const { rested } = this;
     this.rested = false;
-    const shot = await this.screen.grab();
-    if (!rested || shot.ready || signal.aborted) return shot;
+    const shot = await this.modelShot(signal);
+    if (!rested || signal.aborted || shot.ready) return shot;
     await this.settle({ quiet: 60, max: 1100, idle: 35 }, signal);
-    return signal.aborted ? shot : this.screen.grab();
+    return signal.aborted ? shot : this.modelShot(signal);
   }
 
   /** The window in front, never one of Bob's own; '' when there is none. */
@@ -1526,11 +1600,14 @@ class Agent extends EventEmitter {
 
     const went = this.goAlong();
     const allowance = {};
-    const [shot, waited] = await Promise.all([this.still(signal), this.connected(signal, allowance), texts.length && this.knowTabs()]);
+    let [shot, waited] = await Promise.all([this.still(signal), this.connected(signal, allowance), texts.length && this.knowTabs()]);
     if (this.halted) return true;
+    if (!signal.aborted && (waited || shot.front !== this.inFrontNow())) shot = await this.modelShot(signal);
+    if (!shot) {
+      this.sideNotes.push(`The user had asked "${texts.join(' ') || 'to continue'}". The turn stopped before the screenshot was ready. No commands had run.`);
+      return false;
+    }
     if (went) this.lastReport = `${this.lastReport || ''} You now see monitor ${shot.index}, where “${short(this.input.foregroundTitle(), 60)}” is.`.trim();
-    if (waited) Object.assign(shot, await this.screen.grab());
-    shot.front = this.inFrontNow();
     if (this.generation !== this.socket.generation) this.handOver(); // the socket was just reopened
     const advice = await this.takeStock(shot);
     if (advice) {
@@ -1548,8 +1625,8 @@ class Agent extends EventEmitter {
     // One step that has nothing to do with what came before, and needs the whole picture anyway, is cheapest on a page of its own.
     let seen = null;
     if (this.previousId && !this.underWay && !leans(asked) && thrift.passing(asked, choice.tier)) {
-      seen = await this.sees(shot, texts);
-      if (seen.kind === 'full') this.handOver();
+      seen = await this.sees(shot, texts).catch((e) => { if (!signal.aborted) throw e; });
+      if (seen?.kind === 'full') this.handOver();
     }
     const usual = choice.effort;
     // Quick by default; when the quick way fails, it is worth thinking first.
@@ -1565,6 +1642,9 @@ class Agent extends EventEmitter {
 
     let response, batch, lines, view, request, partial = false;
     for (let attempt = 0; ; attempt++) {
+      // An incomplete reply, a prewarm or a concurrent task may have used
+      // the remaining allowance since the turn began.
+      if (!signal.aborted && !this.halted && this.spent >= this.limit && !(await this.withinBudget())) return true;
       batch = this.batch = new Batch(this, shot, signal);
       lines = new LineStream((l) => batch.push(l), (op) => !signal.aborted && this.emit('state', 'acting', op === 'fill' ? 'Preparing the cells' : 'Writing'));
       try {
@@ -1572,14 +1652,27 @@ class Agent extends EventEmitter {
         seen = null;
         batch.parts = view.parts;
         this.blind = view.kind === 'none';
-        if (signal.aborted) throw new ApiError('interrupted', 'aborted'); // while getting ready, so nothing has been paid for yet
+        // The grace period below is for collecting usage on an already-sent
+        // turn. It never grants permission to send a waiting image. A socket
+        // may reconnect between composing the request and writing its bytes.
+        const beforeSend = () => {
+          if (signal.aborted || this.halted || (!this.by && this.holds.size)) throw new ApiError('interrupted', 'aborted');
+          this.checkBudget();
+          if (this.screen.checkShot) {
+            this.screen.checkShot(shot, true);
+            if (!this.blind && shot.front !== this.inFrontNow()) throw new Error('The window in front changed while I was looking. Please try again.');
+          }
+        };
+        beforeSend();
         request = this.body({ texts, shot, view, choice, effort });
         this.ledger.hear(request.input);
         const sent = Date.now();
         let first = 0;
         this.screen.watch?.(); // while he thinks nobody does anything
         const enough = readAhead(this, signal);
+        const session = thrift.session, { model, service_tier: tier } = request;
         response = await this.socket.create(request, {
+          beforeSend,
           onDelta: (kind, delta) => {
             if (!first) enough();
             first ||= Date.now();
@@ -1587,7 +1680,10 @@ class Agent extends EventEmitter {
             else if (kind === 'written') lines.end(); // the last line seldom ends in a new line, and the books are closed only a while later
           },
           signal: cutoff.signal,
-          onLate: (r) => thrift.charge(request.model, r, choice.tier),
+          onLate: (r) => {
+            if (session === thrift.session) thrift.charge(model, r, tier);
+            else this.emit('late-paid', { usd: thrift.cost(model, r, tier), kind: 'think' });
+          },
         }).finally(enough);
         if (first && effort === 'none') thrift.heard({ asked, tier: choice.tier, ms: first - sent, lane: 'job' });
         break;
@@ -1639,12 +1735,16 @@ class Agent extends EventEmitter {
         const late = await this.connected(signal, allowance);
         if (this.halted || signal.aborted) return false;
         this.generation = this.socket.generation;
-        if (batch.ran || late || passes) Object.assign(shot, await this.screen.grab());
-        shot.front = this.inFrontNow();
+        if (batch.ran || late || passes) {
+          shot = await this.modelShot(signal);
+          if (!shot) return false;
+        }
       }
     }
     clearTimeout(grace);
     this.sideNotes.splice(0, this.notesSent);
+    if (this.answersSent?.length) this.intervening = this.intervening.filter((x) => !this.answersSent.includes(x));
+    this.answersSent = null;
     if (this.goalSent) this.goal.told(this.done);
     this.carried = null;
     this.guidesSent.forEach((k) => this.guided.add(k));
@@ -1767,7 +1867,7 @@ class Agent extends EventEmitter {
     if (view.kind === 'part') saved.parts++;
     this.parts = view.parts;
     if (view.kind !== 'same') this.partly = view.kind === 'part' ? this.partly + 1 : 0;
-    this.shown = shot.look ? { look: shot.look, w: shot.w, displayId: shot.displayId } : null;
+    this.shown = shot.look ? { look: shot.look, w: shot.w, h: shot.h, displayId: shot.displayId } : null;
   }
 
   /** Waits while the user is busy with the mouse or keyboard. Returns true if they were. */
@@ -1806,6 +1906,18 @@ class Agent extends EventEmitter {
       }
     }
     if (!['click', 'press'].includes(cmd.op)) await this.slip?.settled(batch); // those two see to it themselves, while the pointer is on its way
+    // The model can send a query and Enter as a single line. Give the
+    // query the ordinary typing checks, then verify its edit and actual
+    // contents again through the same Enter path as a separate key.
+    if (cmd.op === 'type' && cmd.text.includes('\n') &&
+        (batch.activeField?.shell || batch.opening?.which === 'search' || fields.textLauncher(input) === 'search')) {
+      if (!/^[^\n\t]*\n$/.test(cmd.text)) throw Object.assign(new Error('Enter one Windows Search query at a time and check the result before continuing.'), { pushedBack: true });
+      if (cmd.text.length > 1) {
+        if (!batch.activeField && !batch.opening) batch.activeField = await fields.modelLauncher(this, 'search', signal);
+        await this.execute({ op: 'type', text: cmd.text.slice(0, -1) }, batch);
+      }
+      cmd = { op: 'key', combos: [['enter']] };
+    }
     if (['open', 'browse', 'aside'].includes(cmd.op) || (['type', 'set', 'paste', 'write'].includes(cmd.op) && /^\s*\S+\s*$/.test(cmd.text || ''))) await this.carries(cmd, signal);
     if (INPUT_OPS.has(cmd.op) || extra?.hands) {
       if ((await this.yieldToUser(signal)) && batch.ran) throw new Aborted('user');
@@ -1823,24 +1935,26 @@ class Agent extends EventEmitter {
         await this.sameWindow(batch);
         await this.landed();
       }
+      const textInput = ['type', 'paste', 'write'].includes(cmd.op);
+      if (batch.opening && (textInput || ['set', 'press', 'click'].includes(cmd.op))) await fields.receiveLauncher(this, batch);
+      else if (moves(cmd) && cmd.op !== 'key') batch.opening = null;
       if (['press', 'click', 'key', 'set'].includes(cmd.op)) {
         const field = await activeField(this, cmd, batch, cmd.op === 'click' ? at(cmd.x, cmd.y) : null);
         if (field) {
-          batch.activeField = field;
-          if (field.run && cmd.op === 'set') field.expected = cmd.text;
-          if (cmd.op !== 'set') {
-            // No click went out. Do not count an unchanged picture as a failed
-            // click, retry an earlier press or treat it as permission to type.
-            this.pressed = this.landing = null;
-            this.granted = false;
-            this.clicked = { at: Date.now(), x: field.box.x, y: field.box.y, typed: this.typed };
-            batch.notes.push(field.run ? 'Run is open. The Open field has the keyboard. Use set Open to replace an earlier command.' : 'The search field already has the keyboard. Type the query directly or use set Search to replace it.');
-            return;
-          }
+          fields.reuseField(this, batch, field, cmd);
+          if (cmd.op !== 'set') return;
         } else if (cmd.op !== 'key') batch.activeField = null;
       } else if (moves(cmd) && cmd.op !== 'type') batch.activeField = null;
+      if (textInput || cmd.op === 'key') await fields.prepareInput(this, batch, cmd);
       const later = ['click', 'double', 'press', 'set'].includes(cmd.op) || (cmd.op === 'type' && cmd.text.includes('\n')) || (cmd.op === 'key' && this.settings.get('approval') !== 'always'); // these check at the last moment
-      if (!later && !(cmd.op === 'key' && cmd.combos.length === 1 && this.runEnter(cmd.combos[0]))) await this.guard(cmd, at, signal);
+      if (!later) {
+        const submitting = cmd.op === 'key' && cmd.combos.some(fields.enterKey);
+        const search = submitting && fields.searchWindow(input, batch.activeField);
+        const launcherEnter = submitting && cmd.combos.length === 1 && (search || this.runEnter(cmd.combos[0]));
+        if (!launcherEnter) await this.guard(cmd, at, signal);
+        if (textInput && !batch.activeField && fields.textLauncher(input)) throw Object.assign(new Error('A launcher took focus before typing. Nothing was entered.'), { pushedBack: true });
+        if (submitting) fields.searchWindow(input, batch.activeField, search);
+      }
       this.before = input.foregroundTitle(); // to tell the next screen from this one
       this.actedAt = Date.now();
       if (cmd.op !== 'move') this.screen.mark?.();
@@ -1873,7 +1987,7 @@ class Agent extends EventEmitter {
       case 'middle': {
         const p = at(cmd.x, cmd.y), button = { button: BUTTON[cmd.op], count: cmd.op === 'double' ? 2 : 1, mods: cmd.mods, signal };
         for (let again = false; ; again = true) {
-          const { thing, to = p, window, asked, record, submit } = cmd.op !== 'middle' ? await this.approach(cmd, p, signal, again) : {};
+          const { thing, to = p, window, asked, record, submit, verifyRun } = cmd.op !== 'middle' ? await this.approach(cmd, p, signal, again) : {};
           if (window) {
             this.granted = false;
             batch.notes.push((await shutWindow(this, window, signal)).note);
@@ -1891,11 +2005,19 @@ class Agent extends EventEmitter {
           this.pressed = null;
           if (hit && !cmd.mods?.length) noted(this, hit, 'mouse', { spot: to, how: cmd.op, asked });
           try {
-            await input.click(to.x, to.y, { ...button, sure: hit && !again ? () => stillThere(this, hit, to) : undefined });
+            const sure = verifyRun ? async () => {
+              if (hit) await stillThere(this, hit, to);
+              const here = await this.uia.lookAt?.(to.x, to.y, hit, { strict: true });
+              if (!here || (hit && !here.mine) || !runOK(input, here.button || here.name)) {
+                throw Object.assign(new Error('I could no longer verify the OK button in Run.'), { pushedBack: true });
+              }
+              await verifyRun();
+            } : hit && !again ? () => stillThere(this, hit, to) : undefined;
+            await input.click(to.x, to.y, { ...button, sure });
             record?.();
             if (hit && !submit && cmd.op === 'click' && !cmd.mods?.length) watch(this, hit, to, asked);
           } catch (e) {
-            if (!e.moved) throw e;
+            if (!e.moved || submit) throw e;
             this.uia.seen = null; // it went elsewhere while the pointer was on its way
             continue;
           }
@@ -1954,8 +2076,10 @@ class Agent extends EventEmitter {
       case 'key':
         for (const combo of cmd.combos) {
           // Checked one at a time: "tab enter" may move onto a Send button first.
+          if (batch.opening) await fields.receiveLauncher(this, batch);
           const key = { op: 'key', combos: [combo] };
-          const activates = /^(enter|return|space)$/.test(combo.at(-1));
+          const enter = fields.enterKey(combo), search = enter && fields.searchWindow(input, batch.activeField);
+          const activates = enter || combo.at(-1) === 'space';
           if (activates) key.name = await this.uia.focusedName();
           const record = activates || combo.join('+') === 'alt+s' ? replay.keyboard(this, key, key.name, WRITING.has(appOf(this.front()))) : null;
           const submit = this.runEnter(combo) || (combo.at(-1) === 'space' && runOK(input, key.name));
@@ -1967,21 +2091,45 @@ class Agent extends EventEmitter {
               continue;
             }
           }
-          const pasting = ['ctrl+v', 'ctrl+shift+v', 'shift+insert'].includes(combo.join('+'));
-          if (pasting) await this.clip?.giveBack(); // they mean what the user copied
-          if (submit) {
-            await this.guardRunSubmit(signal, { field: batch.activeField, combo });
+          const pasting = fields.pasteKey(combo);
+          const field = batch.activeField;
+          if (pasting) {
+            if (this.settings.get('approval') === 'risky' && (field?.run || field?.shell)) {
+              await this.permit('Paste the clipboard into ' + (field.run ? 'Run?' : 'Windows Search?'), signal);
+            }
+            await this.clip?.giveBack(); // they mean what the user copied
+            if (!field && fields.textLauncher(input)) throw Object.assign(new Error('A launcher took focus before pasting. Nothing was pasted.'), { pushedBack: true });
+            if (field?.run || field?.shell) field.needEmpty = !field.selected && !field.entered;
+          }
+          if (enter) fields.searchWindow(input, field, search);
+          if (submit || this.runEnter(combo)) {
+            await this.guardRunSubmit(signal, { field, combo });
             batch.activeField = null;
-          } else if (batch.activeField) {
-            await verifyField(this, batch.activeField, signal);
-            if (combo.join('+') === 'ctrl+a') batch.activeField.selected = true;
+          } else if (search) {
+            await fields.confirmSearch(this, field, signal, combo, key.name);
+            batch.activeField = null;
+          } else if (field) {
+            await verifyField(this, field, signal);
+            if (combo.join('+') === 'ctrl+a') field.selected = true;
+            else if (pasting && (field.run || field.shell)) Object.assign(field, { selected: false, entered: false, expected: undefined });
             else batch.activeField = null;
+          }
+          // Consent and every preceding chord can change the foreground.
+          // Never send the toggle after a failed or stale launcher check.
+          const opening = fields.launcherKey(this, batch, cmd, combo);
+          if (opening) {
+            if (fields.launcherInFront(input, opening)) {
+              fields.reuseField(this, batch, await fields.modelLauncher(this, opening, signal));
+              continue;
+            }
+            this.granted = false;
+            batch.opening = { which: opening, previous: String(input.foreground() || ''), until: Date.now() + 400 };
           }
           await input.combo(combo, signal);
           record?.();
           if (pasting) this.clip?.pasted();
           if (/^(?:ctrl|cmd)\+(?:shift\+)?[cx]$/.test(combo.join('+'))) this.clip?.keep(); // copied on purpose
-          if (/^(enter|return)$/.test(combo[combo.length - 1])) this.typed = '';
+          if (enter) this.typed = '';
           else if (pasting) this.typed += '(what was pasted)';
         }
         this.granted = false;
@@ -2362,7 +2510,7 @@ class Agent extends EventEmitter {
     const thing = this.uia.at?.(p.x, p.y), first = { ...cmd };
     const [to, asked] = await Promise.all([aim(this, cmd, p), this.risk(first, () => p).catch((e) => e), this.input.glide(p.x, p.y, signal)]);
     const window = to.window && this.input.listWindows().find((w) => String(w.id) === String(to.window));
-    let submit = false;
+    let submit = false, verifyRun;
     const permit = async (question) => {
       const record = !window && replay.button(this, cmd, to);
       const known = again && question === this.agreed;
@@ -2371,7 +2519,10 @@ class Agent extends EventEmitter {
         const name = to.hit?.name || cmd.name || await this.uia.nameAt(to.x, to.y);
         submit = runOK(this.input, name || cmd.label);
       }
-      if (submit) await this.guardRunSubmit(signal);
+      if (submit) {
+        if (cmd.op === 'double' || cmd.mods?.length) throw Object.assign(new Error('Use a single click on OK in Run.'), { pushedBack: true });
+        verifyRun = await this.guardRunSubmit(signal);
+      }
       else if (!known) await this.permit(question, signal);
       return record;
     };
@@ -2379,14 +2530,14 @@ class Agent extends EventEmitter {
       if (asked instanceof Error) throw asked;
       cmd.name = first.name;
       const record = await permit(asked);
-      return { thing, to, asked: submit || !!asked, record, submit };
+      return { thing, to, asked: submit || !!asked, record, submit, verifyRun };
     }
     // It is about another thing after all, so that is the one to ask about.
     let question = await this.risk(cmd, () => to, window ? 'Close' : null);
     if (!this.batch?.going) question = saying(question, to.mark);
     const record = await permit(question);
     if (window) cmd.name = ''; // "press Close" would not be the same thing another time
-    return { thing: this.uia.at?.(to.x, to.y), to, window, asked: submit || !!question, record, submit };
+    return { thing: this.uia.at?.(to.x, to.y), to, window, asked: submit || !!question, record, submit, verifyRun };
   }
 
   /** Closes a window and sees to it that it is gone. @returns { gone, name, asks, note } */
@@ -2445,6 +2596,9 @@ class Agent extends EventEmitter {
       await write();
       await confirmRun(this, field, signal, command);
     }
+    // Pointer routes still have to walk the UI tree after consent. Check
+    // the exact text once more when the pointer is ready to press.
+    return async () => { await confirmRun(this, field, signal, command); };
   }
 
   /** A typed newline is a real Enter. A previous Enter or Tab may have moved focus. */
@@ -2694,14 +2848,16 @@ class Agent extends EventEmitter {
   }
 
   /** Brings a window to the front and makes sure it got there, so keys can't land elsewhere. */
-  async bring(id) {
+  async bring(id, signal) {
     const { input } = this;
     const there = () => String(input.foreground()) === String(id);
     if (there()) return;
     for (let attempt = 0; attempt < 2; attempt++) {
+      signal?.throwIfAborted?.();
       input.focusWindow(id);
       for (const end = Date.now() + 300; Date.now() < end; ) {
         await sleep(8);
+        signal?.throwIfAborted?.();
         if (!there()) continue;
         const box = input.windowInfo(id);
         // Let something in it take the cursor: anything but the bare window will do.
@@ -2959,11 +3115,11 @@ class Agent extends EventEmitter {
     let was = '', now = '', file = '', next = 0;
     const also = load && (async (yes) => {
       // The bubble shows the name of a file from the start, or still has it from the last time.
-      if (yes) return !(await load.coming()) && (waited() > 1500 || !!(await load.arrived()));
       if (Date.now() < next) return false;
-      file = await load.arrived();
+      const { arrived, coming } = await load.check();
+      file = arrived;
       next = Date.now() + 400;
-      return !!file;
+      return !!file || (yes && !coming && waited() > 1500);
     });
     const count = async () => [await this.counting(), await load?.coming()].filter(Boolean).join(' / ');
     if (await this.awaited(names, signal, { max: UNTIL_MS - COUNT_MS, also })) return file;
@@ -3011,12 +3167,12 @@ class Agent extends EventEmitter {
     let looking = null, looked = false, seen = false, next = 0, gap = 0; // close looks at first, as most screens come quickly
     for (const end = Date.now() + max; ; await sleep(25)) {
       if (signal.aborted) throw new Aborted();
-      if (seen || titled()) return true;
+      if (seen || (!also && titled())) return true;
       const late = Date.now() >= end;
       if (late && looked && (!looking || Date.now() >= end + 1000)) return false;
       if ((!late || !looked) && !looking && Date.now() >= next) { // however short the time, there is one look
         looked = true;
-        looking = within()
+        looking = (also && titled() ? Promise.resolve(true) : within())
           .then((yes) => (also ? also(yes) : yes))
           .then((yes) => (seen = yes), () => {})
           .then(() => ((looking = null), (next = Date.now() + Math.min(90, (gap += 20)))));

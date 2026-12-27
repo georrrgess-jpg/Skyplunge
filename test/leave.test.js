@@ -9,7 +9,7 @@ const { sign, leave } = require('../src/main/leave');
 
 /** A Uia with threads that answer only when told to. */
 function slow() {
-  const u = new Uia({ slow: true }), made = [];
+  const u = new Uia({ slow: true, native: false }), made = [];
   u.make = () => {
     const heard = {}, w = { asked: [], ended: 0, on: (e, f) => (heard[e] = f), once: (e, f) => (heard[`once ${e}`] = f), unref() {}, terminate() { w.ended++; }, postMessage: (m) => w.asked.push(m) };
     w.says = (m) => { heard.message(m); heard['once message']?.(m); };
@@ -38,6 +38,31 @@ test('several questions that come too late cost one thread, and the fresh one is
   u.close();
   assert.equal(Atomics.load(made[1].stop, 0), 1);
   assert.equal(await u.ask({ kind: 'tabs' }, 50), null);
+});
+
+test('closing UI Automation retires all three workers, including during startup', async () => {
+  const main = slow(), reader = slow(), outline = slow();
+  Object.assign(main.u, { scout: reader.u, lister: outline.u });
+  const all = [main, reader, outline];
+  const waits = all.map(({ u }) => u.ask({ kind: 'tabs' }, 500));
+  main.u.close();
+  main.u.close();
+  assert.deepEqual(await Promise.all(waits), [null, null, null]);
+  for (const { u, made } of all) {
+    assert.equal(u.worker, null);
+    assert.equal(made[0].ended, 0);
+    assert.equal(Atomics.load(made[0].stop, 0), 1);
+    assert.equal(u.pending.size, 0);
+  }
+  // An already retired worker exits before loading any Windows libraries.
+  const stop = sign();
+  Atomics.store(stop, 0, 1);
+  const w = new Worker(require.resolve('../src/main/uia-worker'), { workerData: { stop } });
+  const seen = [];
+  w.on('message', (m) => seen.push(m));
+  const [code] = await require('node:events').once(w, 'exit');
+  assert.equal(code, 0);
+  assert.deepEqual(seen, []);
 });
 
 test('a real thread finishes what it is in, does nothing of what is in line, and ends by itself', async () => {

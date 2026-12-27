@@ -14,6 +14,7 @@ const MOST_LETTERS = 250e6; // of all documents together
 const LOOK_AT = 300; // passages that are weighed for one question, and for each telling word in it
 const EACH = 100;
 const KIN = 0.72; // what another word for the same thing is worth
+const nameWords = (name) => name.replace(/\.\w+$/, '').replace(/[_.-]+/g, ' ').replace(/(\p{Ll})(\p{Lu})/gu, '$1 $2');
 
 // What people say around a question, and what no document would hold.
 const TALK = new Set('document file paper note doc pdf folder find look search show tell name thing please say said write wrote written mention mentioned accord accordingly according state stated contain regard regarding concern concerning supposed exactly anything something ever again actually still'.split(' ').map(stem));
@@ -47,8 +48,14 @@ class Index {
     this.file = file;
     try {
       this.open();
-    } catch {
-      this.drop(); // damaged; it can always be made again
+    } catch (e) {
+      // A busy volume or a temporary permissions error is no reason to erase a
+      // healthy index. Rebuild only for a version change, SQLITE_CORRUPT or NOTADB.
+      if (e.code !== 'LIBRARY_VERSION' && ![11, 26].includes(e.errcode & 255)) {
+        try { this.close(); } catch {}
+        throw e;
+      }
+      this.drop();
       this.open();
     }
   }
@@ -61,9 +68,11 @@ class Index {
     const db = (this.db = new DatabaseSync(this.file));
     db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA cache_size = -16000; PRAGMA temp_store = MEMORY');
     const { user_version: has } = db.prepare('PRAGMA user_version').get();
-    if (has && has !== VERSION) throw new Error('made by another version');
+    if (has && has !== VERSION) throw Object.assign(new Error('made by another version'), { code: 'LIBRARY_VERSION' });
     db.exec(`
       CREATE TABLE IF NOT EXISTS files (id INTEGER PRIMARY KEY, path TEXT UNIQUE, root TEXT, name TEXT, title TEXT, mtime REAL, size INTEGER, letters INTEGER, state TEXT, last INTEGER, scans TEXT NOT NULL DEFAULT '');
+      CREATE INDEX IF NOT EXISTS files_by_name ON files(name COLLATE NOCASE);
+      CREATE INDEX IF NOT EXISTS files_by_time ON files(mtime DESC);
       CREATE VIRTUAL TABLE IF NOT EXISTS passages USING fts5 (title, folder, head, body, place UNINDEXED, file UNINDEXED, tokenize = 'porter unicode61 remove_diacritics 2');
       CREATE VIRTUAL TABLE IF NOT EXISTS vocab USING fts5vocab (passages, row);
       PRAGMA user_version = ${VERSION}`);
@@ -71,6 +80,11 @@ class Index {
       put: db.prepare('INSERT INTO files (id, path, root, name, title, mtime, size, letters, state, last, scans) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'),
       add: db.prepare('INSERT INTO passages (rowid, title, folder, head, body, place, file) VALUES (?, ?, ?, ?, ?, ?, ?)'),
       by: db.prepare('SELECT * FROM files WHERE path = ?'),
+      path: db.prepare('SELECT path FROM files WHERE id = ?'),
+      first: db.prepare('SELECT rowid AS n, head, body AS text, place FROM passages WHERE rowid = ?'),
+      named: db.prepare(`SELECT p.rowid AS n, p.head, p.body, p.place, p.folder, f.id, f.path, f.name, f.title, f.mtime, f.state
+        FROM files f JOIN passages p ON p.rowid = f.id WHERE f.name LIKE ? ESCAPE '!'
+        ORDER BY f.name = ? COLLATE NOCASE DESC, f.mtime DESC LIMIT ?`),
       wipe: db.prepare('DELETE FROM passages WHERE rowid BETWEEN ? AND ?'),
       gone: db.prepare('DELETE FROM files WHERE id = ?'),
       count: db.prepare('SELECT count(*) AS n FROM (SELECT 1 FROM passages WHERE passages MATCH ? LIMIT 20000)'),
@@ -114,7 +128,7 @@ class Index {
     if (privateForm) return this.remove([file]);
     const { sql } = this, name = path.basename(file);
     const folder = path.relative(path.dirname(root), path.dirname(file)).split(path.sep).join(' ');
-    const said = `${name.replace(/\.\w+$/, '').replace(/[_.-]+/g, ' ').replace(/(\p{Ll})(\p{Lu})/gu, '$1 $2')} ${title && !name.includes(title) ? title : ''}`.trim();
+    const said = `${nameWords(name)} ${title && !name.includes(title) ? title : ''}`.trim();
     this.db.exec('BEGIN');
     try {
       this.take(file);
@@ -139,8 +153,13 @@ class Index {
 
   remove(files) {
     this.db.exec('BEGIN');
-    files.forEach((f) => this.take(f));
-    this.db.exec('COMMIT');
+    try {
+      files.forEach((f) => this.take(f));
+      this.db.exec('COMMIT');
+    } catch (e) {
+      this.db.exec('ROLLBACK');
+      throw e;
+    }
   }
 
   numbers() {
@@ -162,8 +181,12 @@ class Index {
   /** Words of the index that could be meant by one that is not in it: heard wrong, or typed wrong. */
   nearly(word) {
     if (word.length < 5) return [];
-    const start = word.slice(0, 1), s = stem(word);
-    return this.sql.near.all(start, `${start}\u{10ffff}`).map((r) => r.term).filter((t) => t.length > 3 && !/\d/.test(t) && (close(t, word) || (s.length > 4 && close(t, s)))).slice(0, 5);
+    const start = word.slice(0, 1), s = stem(word), matches = [];
+    for (const { term } of this.sql.near.iterate(start, `${start}\u{10ffff}`)) {
+      if (term.length > 3 && !/\d/.test(term) && (close(term, word) || (s.length > 4 && close(term, s)))) matches.push(term);
+      if (matches.length >= 5) break;
+    }
+    return matches;
   }
 
   /** The question as groups of words, each with what it is worth: the rarer, the more. */
@@ -179,9 +202,9 @@ class Index {
       seen.add(s);
       const open = typing && word === all.at(-1) && word.length > 1;
       let match = [quote(word) + (open ? '*' : ''), ...formsOf(s).filter((w) => w !== word).map(quote)].join(' OR '), n = this.sql.count.get(match).n, has = [s], sure = 1;
-      if (!n && word.length > 4) {
+      if (!open && !n && word.length > 4) {
         n = this.sql.count.get(`${quote(word)}*`).n; // "Kündigung" in "Kündigungsfrist"
-        if (n) match += '*';
+        if (n) match = `${quote(word)}*`;
       }
       if (!n) {
         const near = this.nearly(word);
@@ -217,26 +240,39 @@ class Index {
    *          of the question that the passage has words for; `hits` are the stems that did it
    */
   search(question, { most = 5, each = 3, typing = false, itself = false, now = Date.now() } = {}) {
+    // Full-text search splits names on punctuation and capital letters. A typed filename
+    // can be more specific than those words ("TravelBudget2026.xlsx", for example).
+    const literal = typing ? question.trim().replace(/^["“](.*)["”]$/, '$1') : '';
+    const named = literal.length >= 2 ? this.sql.named.all(literal.replace(/[!_%]/g, '!$&') + '%', literal, most) : [];
+    const prefix = literal.toLowerCase();
+    const exact = named.filter((r) => r.name.toLowerCase() === prefix);
+    const byName = (list) => list.map(({ body, state, folder, ...r }, i) => ({ ...r, text: body, score: 1 - i / 100, covers: 1, hits: [], ...(state === 'cloud' ? { away: true } : {}) }));
+    if (exact.length) return byName(exact);
     const about = clues(question, now);
-    let groups = this.groups(about.text, { typing });
-    if (!groups.length) groups = this.groups(question, { typing }); // "the presentation": perhaps one speaks of it
+    const terms = this.groups(about.text, { typing });
+    const groups = terms.length ? terms : this.groups(question, { typing }); // "the presentation": perhaps one speaks of it
+    const matched = groups.some((g) => g.n || g.kin.size);
     // "What I worked on yesterday", "the PDF from last week": nothing to look for but the time and the kind.
-    if (!groups.some((g) => g.n || g.kin.size) || !this.groups(about.text, { typing }).length) {
-      const list = about.when || about.kind || about.order ? this.recent({ ...about, most }) : [];
+    if (!matched || !terms.length) {
+      if (named.length) return byName(named);
+      // An absent filename must not quietly turn into all PDFs or all text files.
+      const generic = !typing || terms.every((g) => TALK.has(stem(g.word)));
+      const list = generic && (about.when || about.kind || about.order) ? this.recent({ ...about, most }) : [];
       if (list.length) return list;
     }
-    if (!groups.length) return [];
+    if (!matched) return [];
     const match = groups.flatMap((g) => [g.match, ...[...g.kin.values()].map((k) => k.match)]).join(' OR ');
     const wants = WANTS.filter(([asks]) => asks.test(question)).map(([, has]) => has);
     const worth = groups.reduce((n, g) => n + g.worth, 0), year = now - 365 * 86400e3;
     const names = new Set((about.when?.names || []).map(stem));
     // A rare word would drown among passages that are full of the common ones, so each is looked for by itself as well.
     const rows = new Map(this.sql.find.all(match, LOOK_AT).map((r) => [r.n, r]));
+    for (const r of named) rows.set(r.n, r);
     if (groups.length > 1) for (const g of groups.filter((g) => g.n).sort((a, b) => b.worth - a.worth).slice(0, 5)) for (const r of this.sql.find.all(g.match, EACH)) rows.set(r.n, r);
     const found = [...rows.values()].map((r) => {
-      const body = split(r.body).map(stem), folder = new Set(split(r.folder).map(stem)), titled = new Set(split(`${r.name.replace(/\.\w+$/, '').replace(/[_.-]+/g, ' ')} ${r.title}`).map(stem)), top = new Set([...split(r.head).map(stem), ...titled]);
+      const words = split(r.body), body = words.map(stem), folder = new Set(split(r.folder).map(stem)), titled = new Set(split(`${nameWords(r.name)} ${r.title}`).map(stem)), top = new Set([...split(r.head).map(stem), ...titled]);
       const dated = about.when && (names.size && [...names].some((w) => titled.has(w)) ? 1 : near(r.mtime, about.when));
-      const words = split(r.body), hits = new Set();
+      const hits = new Set();
       let score = 0, covers = 0;
       const places = [];
       for (const g of groups) {
@@ -256,6 +292,10 @@ class Index {
         if (at >= 0) places.push(at);
       }
       covers /= worth;
+      if (prefix && r.name.toLowerCase().startsWith(prefix)) {
+        score += worth * 2;
+        covers = Math.max(covers, 0.85);
+      }
       // Words that stand together belong together.
       const span = places.length > 1 ? Math.max(...places) - Math.min(...places) : 0;
       if (places.length > 1) score *= 1 + 0.25 * Math.max(0, 1 - span / 40);
@@ -275,7 +315,7 @@ class Index {
     for (const r of found) {
       if (out.length >= most || r.score < found[0].score * (typing ? 0.12 : 0.2)) break;
       const n = per.get(r.path) || 0, same = r.text.slice(0, 300);
-      if (n >= each || (same && texts.has(same))) continue; // "Lease (1).pdf" is the same paper
+      if (n >= each || (!typing && same && texts.has(same))) continue; // copies are distinct choices, but quoted only once
       per.set(r.path, n + 1);
       texts.add(same);
       out.push(r);
@@ -298,8 +338,18 @@ class Index {
 
   /** The documents of a time or a kind, the newest first. */
   recent({ kind = null, when = null, order = '', downloads = false, most = 5 }) {
-    const rows = this.all(`SELECT f.id, f.path, f.name, f.title, f.mtime, p.head, p.body AS text, p.place, p.rowid AS n FROM files f JOIN passages p ON p.rowid = f.id WHERE f.state NOT IN ('wait', 'blank') ${when ? 'AND f.mtime >= ? AND f.mtime < ?' : ''} ORDER BY f.mtime ${order === 'old' ? 'ASC' : 'DESC'} LIMIT 400`, ...(when ? [when.from, when.to] : []));
-    return rows.filter((r) => (!kind || kind.is.test(r.name)) && (!downloads || /[\\/]downloads[\\/]/i.test(r.path))).slice(0, most).map((r, i) => ({ ...r, score: 1 - i / 100, covers: 1, hits: [], listed: true }));
+    // Walk metadata in date order and read passages only for the requested files.
+    // Applying a fixed limit first made a less common file type disappear.
+    const dated = when ? 'AND mtime >= ? AND mtime < ?' : '';
+    const query = this.db.prepare(`SELECT id, path, name, title, mtime, state FROM files WHERE state NOT IN ('wait', 'blank') ${dated} ORDER BY mtime ${order === 'old' ? 'ASC' : 'DESC'}`);
+    const out = [];
+    for (const { state, ...r } of query.iterate(...(when ? [when.from, when.to] : []))) {
+      if (out.length >= most) break;
+      if ((kind && !kind.is.test(r.name)) || (downloads && !/[\\/]downloads[\\/]/i.test(r.path))) continue;
+      const first = this.sql.first.get(r.id);
+      if (first) out.push({ ...r, ...first, score: 1 - out.length / 100, covers: 1, hits: [], listed: true, ...(state === 'cloud' ? { away: true } : {}) });
+    }
+    return out;
   }
 
   /** The right document is found more easily than the right place in it, so what stands around the best passage goes along while there is room. */
@@ -314,12 +364,12 @@ class Index {
     return [...good, ...more, ...out.filter((r) => !good.includes(r))].slice(0, most).sort((a, b) => b.score - a.score);
   }
 
-  rootOf(file) {
-    return this.sql.by.get(file)?.root;
+  entry(file) {
+    return this.sql.by.get(file);
   }
 
   path(id) {
-    return this.db.prepare('SELECT path FROM files WHERE id = ?').get(id)?.path || null;
+    return this.sql.path.get(id)?.path || null;
   }
 }
 

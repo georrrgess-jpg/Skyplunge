@@ -1,0 +1,159 @@
+/* Start. Keep the clock, balances and drafts on the page where they can be
+   reached without opening a menu. Their layout follows the space beside Bob. */
+.start-today { display: flex; align-items: center; flex-wrap: wrap; column-gap: 12px; margin-bottom: 4px; }
+.hero .start-today time { margin-bottom: 0; }
+.start-today .brief { margin: 0 -6px 0 auto; gap: 2px; }
+.start-today .brief button { flex-wrap: wrap; padding: 3px 6px; font-size: var(--t-1); }
+.start-today .brief button > span { overflow-wrap: anywhere; }
+.start-saver { color: var(--tint); font-weight: var(--w-2); border-left: 1px solid var(--line-2); padding-left: 7px; }
+.start-shortcuts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.start-times:not([hidden]) + .start-shortcuts { display: none; }
+.start-shortcuts button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: var(--hit);
+  padding: 5px 11px; border-radius: 99px; font-size: var(--t-2); font-weight: var(--w-2); line-height: var(--lh-1);
+  background: var(--fill); box-shadow: inset 0 0 0 1px var(--line-2); overflow-wrap: anywhere;
+}
+.start-shortcuts button:hover, .start-tools:is(:hover, [aria-expanded='true']) { background: var(--fill-2); }
+.start-shortcuts svg, .start-result svg {
+  width: 18px; height: 18px; flex: none; fill: none; color: var(--tint);
+  stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round;
+}
+.start-shortcuts svg + svg { width: 13px; height: 13px; color: var(--dust); margin-left: -4px; }
+@media (max-width: 720px) {
+  .start-today .brief { margin-left: -6px; }
+  .start-shortcuts button { padding-inline: 9px; }
+  .start-shortcuts svg { display: none; }
+}
+@media (max-width: 700px) {
+  .hero .start-today { margin-right: 58px; }
+  #view .hero .start-today time { margin-right: 0; }
+  :root[data-scene='plain'] #view .hero .portrait { zoom: .34; }
+}
+
+/* Native top layer keeps the suggestions clear of the hero's clipped light
+   and follows the input on resize, scrolling, zoom or a change of typeface. */
+.hero .greeting { container: start-editor / inline-size; }
+.hero .ask { anchor-name: --start-ask; }
+.hero .ask > button > span { display: none; }
+.start-tools {
+  display: grid; place-items: center; position: absolute; left: 6px; top: 50%; transform: translateY(-50%);
+  width: max(36px, var(--hit)); height: max(36px, var(--hit)); border-radius: var(--r-2);
+}
+.start-tools svg { width: 22px; height: 22px; fill: var(--tint); }
+#view .hero .ask .input { padding-left: max(47px, calc(var(--hit) + 12px)); }
+.start-suggest {
+  position: fixed; inset: auto; position-anchor: --start-ask; position-area: bottom span-right; justify-self: start;
+  position-try-fallbacks: flip-block; position-try-order: most-height; position-visibility: anchors-visible;
+  width: anchor-size(width); max-height: min(322px, 100% - 16px); min-width: 0; margin: 6px 0; padding: 6px;
+  border: 1px solid var(--line-2); border-radius: var(--r-3); box-shadow: var(--sheet-light);
+  background: var(--sheet-face); color: var(--cream); overflow: auto; overscroll-behavior: contain;
+}
+.start-note { display: block; padding: 4px 10px 8px; color: var(--dust); font-size: var(--t-1); line-height: var(--lh); }
+.start-result {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px;
+  min-height: max(40px, var(--hit)); padding: 8px 10px; border-radius: var(--r-2); cursor: pointer;
+  font-size: var(--t-3); font-weight: var(--w-2); line-height: var(--lh-1); overflow-wrap: anywhere;
+}
+.start-result svg { width: 21px; height: 21px; color: var(--area); }
+.start-result small { color: var(--dust); font-size: var(--t-1); font-weight: var(--w); }
+.start-result:hover { background: var(--fill); }
+.start-result[aria-selected='true'] { background: var(--fill-2); box-shadow: inset 3px 0 var(--tint); }
+
+/* The smallest native window is only 230 logical pixels across at 200%.
+   Keep the typing line intact. Both actions remain large enough to press,
+   and the option's purpose gets its own line below the full name. */
+@media (max-width: 320px) {
+  #view .hero { padding-inline: 10px; }
+}
+@container start-editor (max-width: 280px) {
+  #view .hero .ask {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px;
+    reading-flow: grid-rows;
+  }
+  #view .hero .ask .input {
+    grid-area: 1 / 1 / 2 / -1; min-width: 0; height: max(44px, var(--hit)); padding-inline: 10px;
+  }
+  #view .hero .ask > button {
+    position: relative; inset: auto; transform: none; width: 100%; height: max(40px, var(--hit));
+    display: inline-flex; align-items: center; justify-content: center; gap: 4px; font-size: var(--t-2); font-weight: var(--w-2);
+  }
+  .hero .ask > button > span { display: inline; }
+  #view .hero .ask > button svg { width: 17px; height: 17px; }
+  .hero .start-tools { background: var(--fill); box-shadow: var(--btn-light); }
+  .start-result { grid-template-columns: auto minmax(0, 1fr); gap: 1px 6px; padding: 6px; }
+  .start-result svg { grid-row: 1 / 3; width: 17px; height: 17px; }
+  .start-result small { grid-column: 2; }
+  .start-note { padding: 4px 6px; }
+  .start-note:has(+ :not(:empty)) { display: none; }
+}
+
+/* Preserve the chosen layout. A card keeps its caption, even on two rows,
+   while the compact layout and wide rows use their normal treatment. */
+:root[data-tiles='cards'] .cap-results[data-layout='featured'] .cap-choice {
+  grid-template-columns: auto minmax(0, 1fr); gap: 7px 9px; align-content: center; padding: 13px;
+}
+:root[data-tiles='cards'] [data-layout='featured'] .cap-choice > svg { display: none; }
+:root[data-tiles='cards'] [data-layout='featured'] .cap-label { display: contents; }
+:root[data-tiles='cards'] [data-layout='featured'] .cap-label small { grid-column: 1 / -1; margin: 0; }
+:root[data-tiles='cards'] [data-layout='featured'] .cap-sign { width: 32px; height: 32px; }
+:root[data-tiles='cards'] [data-layout='featured'] .cap-sign svg { width: 21px; height: 21px; }
+@container catalogue (min-width: 660px) and (max-width: 760px) {
+  :root[data-tiles='cards'] .cap-results[data-layout='featured'] { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  :root[data-tiles='cards'] .cap-results[data-layout='featured'] .cap-choice { padding: 10px; gap: 6px; }
+}
+@container catalogue (min-width: 660px) {
+  :root:not([data-tiles='rows']) [data-layout='featured']:has(> :nth-child(3):last-child) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  :root:not([data-tiles='rows']) [data-layout='featured']:has(> :nth-child(2):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container catalogue (min-width: 516px) and (max-width: 659px) {
+  :root[data-tiles='cards'] .cap-results[data-layout='featured'] .cap-label { display: block; grid-area: auto; }
+  :root[data-tiles='cards'] .cap-results[data-layout='featured'] .cap-label small { margin-top: 3px; }
+}
+#view [data-layout='featured']:has(> :only-child) { grid-template-columns: minmax(0, 1fr); }
+@container catalogue (max-width: 565px) {
+  #view .capabilities header { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+  #view .capabilities header h2 { grid-column: 1 / -1; width: auto; }
+  #view .capabilities header .input { order: 0; width: 100%; }
+  :root[data-tiles='cards'] .cap-results[data-layout='featured'] .cap-choice { padding: 10px; gap: 6px; }
+}
+@container catalogue (max-width: 330px) {
+  #view .capabilities header { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* An approval must remain readable in full, including unbroken file names. */
+#view .needs .row :is(.title, .sub) {
+  display: block; line-height: var(--lh); white-space: pre-wrap; overflow-wrap: anywhere;
+  max-height: none; overflow: visible; user-select: text;
+}
+#view .needs .row .acts { flex-wrap: wrap; }
+#view .needs .row .acts button { white-space: normal; overflow-wrap: anywhere; }
+#view .daily-recap .row.event .sub { white-space: normal; line-height: var(--lh); }
+.daily-recap .none b { display: block; margin-bottom: 3px; }
+.whole-day { display: flex; width: 100%; margin: 4px 0 8px; }
+.start-history summary {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 8px;
+  cursor: pointer; border-radius: var(--r-1); list-style: none;
+}
+.start-history summary svg {
+  grid-area: 1 / 2 / 3 / 3; width: 18px; height: 18px; color: var(--dust);
+  fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round;
+}
+.start-history summary:hover svg { color: var(--tint); }
+.start-history[open] summary svg { rotate: 90deg; }
+#view .start-history[open] .title { display: block; overflow: visible; }
+.start-history[open] .start-preview { display: none; }
+.start-history p { margin-top: 8px; font-size: var(--t-2); line-height: var(--lh); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.start-example {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: 1fr auto; gap: 12px;
+  padding: 14px; background: var(--tile); box-shadow: var(--tile-light); border-radius: var(--r-3);
+  overflow-wrap: anywhere; line-height: var(--lh-1);
+}
+.start-example .mark { background: color-mix(in srgb, var(--area) 12%, transparent); color: var(--area); }
+.start-example b { font-weight: var(--w-2); }
+.start-example small { display: block; color: var(--dust); font-size: var(--t-2); line-height: var(--lh); margin-top: 4px; }
+.start-example .acts { grid-column: 1 / -1; }
+.start-example .say {
+  display: inline-flex; min-height: max(34px, var(--hit)); padding: 6px 14px; border-radius: var(--r-2);
+  background: var(--btn); box-shadow: var(--btn-light); font-size: var(--t-2); line-height: var(--lh-1);
+}
+.start-example .say:hover { background: var(--fill-2); box-shadow: inset 0 0 0 1px var(--edge); }

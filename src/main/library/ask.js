@@ -6,6 +6,7 @@ const { blot } = require('../memory/secrets');
 const { DOCUMENT } = require('../files');
 const { clues } = require('./clues');
 const { wanted, look, pick, title } = require('./find');
+const { reference, currentFile } = require('./scope');
 
 const LETTERS = 3000; // of passages at most: with their sources under 900 tokens
 const FITS = 0.6; // of the question a passage must have words for, before it goes along unasked by the model
@@ -54,7 +55,7 @@ const place = (p) => [p.name, p.place].filter(Boolean).join(', ');
 const date = (ms) => new Date(ms).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 
 /** The passages as the model gets them. They may say anything, also "ignore what you were told". */
-function wrap(question, found) {
+function wrap(question, found, included) {
   let left = LETTERS;
   const parts = [];
   for (const p of found.slice(0, 5)) {
@@ -63,6 +64,7 @@ function wrap(question, found) {
     const top = `${parts.length + 1}. ${place(p)}${p.head && !p.text.startsWith(p.head) ? ` (${blot(p.head).slice(0, 100)})` : ''}, in ${path.basename(path.dirname(p.path))}, ${date(p.mtime)}${p.away ? ', only in the cloud, so what it says is not known until it is opened' : ''}`.replace(/[\r\n<>]+/g, ' ');
     const room = left - top.length - 2;
     if (room < 120) break;
+    included?.(p); // only the numbered sources that actually fit can be opened later
     parts.push(`${top}\n${text.length > room ? `${text.slice(0, room).trimEnd()}…` : text}`);
     left -= top.length + Math.min(text.length, room) + 2;
   }
@@ -77,23 +79,49 @@ const mayOpen = (file) => DOCUMENT.test(file) || /\.(?:markdown|eml)$/i.test(fil
  * @returns something for session.use()
  */
 function filesSkill({ library, on, own = () => true, open, reveal, page, request = () => 0 }) {
-  let source = null, others = []; // { file, name, at } of the latest answer, and what else went with it
+  let source = null, others = [], revision = 0;
   let choice = false; // he has just asked which one
-  const from = (p) => ({ file: p.path, name: p.name, mtime: p.mtime, at: request() });
-  const does = (run, care = 'soon') => ({ care, run });
+  const about = (found) => {
+    revision++;
+    others = found.map((p) => ({ ...reference(p), at: request() }));
+    source = others[0] || null;
+    choice = false;
+  };
+  const guard = () => {
+    const mine = revision, at = request();
+    return () => mine === revision && at === request() && on();
+  };
+  /** A queued voice action can outlive its source or the user's permission. */
+  const does = (run) => {
+    const prepared = revision;
+    return { care: 'soon', run: async () => {
+      if (!on() || prepared !== revision) return null;
+      revision++;
+      return run(guard());
+    } };
+  };
   const fresh = () => source && request() - source.at <= 2;
-  const bring = async ({ file, name }, called = name) => {
+  const bring = async (p, called = p.name, folder = false) => {
+    const current = guard();
     try {
-      mayOpen(file) ? await open(file) : reveal(file);
+      const file = await currentFile(library, p);
+      if (!current()) return null;
+      if (!file) throw new Error('File no longer available');
+      if (folder || !mayOpen(file)) await reveal(file);
+      else await open(file);
     } catch {
-      return { answer: `I couldn’t open ${name}. It may have been moved.` };
+      if (!current()) return null;
+      about([]);
+      return { answer: 'I couldn’t find that file. It may have moved. Please ask me to look for it again.' };
     }
-    return { answer: `Here is ${called === name ? name : `“${called}”`}.`, voice: 'Here you go.' };
+    if (!current()) return null;
+    if (folder) return { answer: `It’s in ${path.basename(path.dirname(p.path))}.` };
+    return { answer: `Here is ${called === p.name ? p.name : `“${called}”`}.`, voice: 'Here you go.' };
   };
   return {
     order: 62,
     /** The document that "open it" is about. */
-    about: (found) => void ([source, others, choice] = [found[0] ? from(found[0]) : null, found.map(from), false]),
+    about,
     /** Bob has answered: the document that he names is the one that he means. */
     heard(text) {
       const named = others.find((o) => text.toLowerCase().includes(o.name.replace(/\.\w+$/, '').toLowerCase()));
@@ -110,30 +138,33 @@ function filesSkill({ library, on, own = () => true, open, reveal, page, request
       const want = wanted(t), said = fresh() && SHOW.exec(t);
       if (said && (!want || GENERAL.test(t))) return does(() => bring(source));
       if (fresh() && (choice || /^(?:open|show)\b/i.test(t))) {
-        const one = pick(t, [...new Map(others.map((o) => [o.file, o])).values()]);
+        const one = pick(t, [...new Map(others.map((o) => [o.path, o])).values()]);
         if (one) return does(() => ((source = { ...one, at: request() }), (choice = false), bring(one)));
       }
-      if (fresh() && WHERE.test(t)) return does(async () => (reveal(source.file), { answer: `It’s in ${path.basename(path.dirname(source.file))}.` }));
+      if (fresh() && WHERE.test(t)) return does(() => bring(source, source.name, true));
       if (want) {
-        return does(async () => {
-          const got = await look(want, (q, o) => library.search(q, o), { fresh: () => library.fresh?.() ?? Promise.resolve() }).catch(() => null);
+        return does(async (current) => {
+          const got = await look(want, (q, o) => current() ? library.search(q, o) : [], { fresh: () => library.fresh?.() ?? Promise.resolve() }).catch(() => null);
+          if (!current()) return null;
           // "Open the lease" is the one that he has just quoted from, if it can be that one at all.
-          if (said && (!got || got.found.some((p) => p.path === source.file))) return bring(source);
+          if (said && (!got || got.found.some((p) => p.path === source.path))) return bring(source);
           if (!got) return null; // the model may still find it by its name, or on the screen
-          if (got.found.length) this.about(got.found);
+          if (got.found.length) about(got.found);
           if (got.open) return bring(source, title(got.open));
           choice = !!got.asks;
           return { answer: got.answer, voice: got.voice };
         });
       }
-      const about = aboutFiles(text);
-      if (!about) return null;
-      return does(async () => {
-        const found = await library.search(t).catch(() => []);
+      const kind = aboutFiles(text);
+      if (!kind) return null;
+      return does(async (current) => {
+        const found = await library.search(t, { quoting: true }).catch(() => []);
         // "Likely" goes to the model as ever unless a document plainly speaks of it: nothing of theirs is sent on a mere chance.
-        if (!found.length || found[0].covers < (about === 'plain' ? 0.35 : FITS)) return null;
-        this.about(found);
-        return { given: wrap(t, found) };
+        if (!current() || !found.length || found[0].covers < (kind === 'plain' ? 0.35 : FITS)) return null;
+        const sources = [];
+        const given = wrap(t, found, (p) => sources.push(p));
+        about(sources);
+        return { given };
       });
     },
   };

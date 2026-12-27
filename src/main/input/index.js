@@ -150,12 +150,16 @@ class Input extends EventEmitter {
     return this.share ? this.share.during(() => this.glideNow(x, y, signal), signal, { stay: true }) : this.glideNow(x, y, signal);
   }
   async glideNow(x, y, signal) {
+    if (signal?.aborted) throw new Aborted();
     this.permitPoint(x, y);
     const from = backend.cursor();
     const dist = Math.hypot(x - from.x, y - from.y);
     const base = GLIDE_MS[this.speed] ?? 110;
     // Between monitors there may be no screen under a straight path, so jump.
-    const ms = dist < 4 || !this.sameScreen(from, { x, y }) ? 0 : base * Math.min(1.4, 0.55 + dist / 1400);
+    // Nearby controls should take a fraction of a cross-window move.
+    // Preserve Slow for people who follow the pointer as Bob works.
+    const nearby = this.speed === 'fast' ? dist / 220 : this.speed === 'balanced' ? dist / 180 : 1.4;
+    const ms = dist < 4 || !this.sameScreen(from, { x, y }) ? 0 : base * Math.min(nearby, 1.4, 0.55 + dist / 1400);
     this.emit('glide', { x, y, ms });
     this.gliding = this.bobMovedLast = true; // from the first moment, or his bar would take the click on what lies beneath it
     try {
@@ -175,7 +179,8 @@ class Input extends EventEmitter {
         if (t >= 1) break;
         await sleep(7);
       }
-      backend.moveTo(Math.round(x), Math.round(y));
+      if (signal?.aborted) throw new Aborted();
+      if (!ms) backend.moveTo(Math.round(x), Math.round(y));
       this.expected = { x: Math.round(x), y: Math.round(y) };
       this.bobMovedLast = true;
       this.mark();
@@ -212,13 +217,20 @@ class Input extends EventEmitter {
   }
   async clickNow(x, y, { button = 'left', count = 1, mods = [], signal, sure } = {}) {
     await this.glide(x, y, signal);
+    if (signal?.aborted) throw new Aborted();
     await sure?.();
+    if (signal?.aborted) throw new Aborted();
     await this.onSpot(x, y);
     if (signal?.aborted) throw new Aborted();
     this.reach(this.windowAt(x, y));
     this.emit('click', { x, y, button, count });
     await this.withMods(mods, async () => {
       for (let i = 0; i < count; i++) {
+        if (signal?.aborted) throw new Aborted();
+        if (i) {
+          const p = backend.cursor();
+          if (Math.hypot(p.x - Math.round(x), p.y - Math.round(y)) > 1) throw new Aborted('user');
+        }
         this.permitPoint();
         this.mark(); // the look before the press may have taken a while, and his own button is not the user's
         backend.button(button, true);
@@ -243,6 +255,8 @@ class Input extends EventEmitter {
       backend.moveTo(want.x, want.y);
       await sleep(4);
     }
+    const p = backend.cursor();
+    if (Math.hypot(p.x - want.x, p.y - want.y) > 1) throw new Aborted('The pointer could not reach that control.');
   }
 
   async drag(x, y, x2, y2, signal) {
@@ -252,6 +266,9 @@ class Input extends EventEmitter {
   async dragNow(x, y, x2, y2, signal) {
     this.permitPoint(x2, y2);
     await this.glide(x, y, signal);
+    if (signal?.aborted) throw new Aborted();
+    await this.onSpot(x, y);
+    if (signal?.aborted) throw new Aborted();
     this.permitPoint();
     backend.button('left', true);
     try {
@@ -277,16 +294,24 @@ class Input extends EventEmitter {
   async stroke(points, signal, pace) {
     return this.share ? this.share.during(() => this.strokeNow(points, signal, pace), signal) : this.strokeNow(points, signal, pace);
   }
-  async strokeNow(points, signal, { step = 14, wait = 3, down = 40, up = 30, hop = 0 } = {}) {
+  async strokeNow(points, signal, { step = 14, wait = 3, down = 40, up = 30, hop = 0, sure } = {}) {
     const from = backend.cursor(), first = points[0];
     if (hop && this.expected && Math.hypot(from.x - this.expected.x, from.y - this.expected.y) <= TAKEOVER_PX && Math.hypot(from.x - first.x, from.y - first.y) <= hop) {
       if (signal?.aborted) throw new Aborted();
+      this.permitPoint(first.x, first.y);
       this.bobMovedLast = true;
       backend.moveTo(first.x, first.y);
       this.expected = { x: first.x, y: first.y };
       this.mark();
       await sleep(4);
     } else await this.glide(first.x, first.y, signal);
+    if (signal?.aborted) throw new Aborted();
+    await this.onSpot(first.x, first.y);
+    // The canvas or its window may have moved during the approach.
+    // The last target check and the press are synchronous.
+    if (signal?.aborted) throw new Aborted();
+    sure?.();
+    if (signal?.aborted) throw new Aborted();
     this.permitPoint();
     backend.button('left', true);
     try {
@@ -303,7 +328,7 @@ class Input extends EventEmitter {
             throw new Aborted('user');
           }
           const p = { x: Math.round(a.x + ((b.x - a.x) * k) / steps), y: Math.round(a.y + ((b.y - a.y) * k) / steps) };
-          if (privateView.active()) this.permitPoint(p.x, p.y);
+          this.permitPoint(p.x, p.y);
           backend.moveTo(p.x, p.y);
           this.expected = p;
           this.mark();
@@ -343,6 +368,7 @@ class Input extends EventEmitter {
     if (await this.desk?.(keys)) return; // a window to another monitor, see parts/desk.js
     if (keys.length === 2 && keys[0] === 'win' && (await this.place(keys[1]))) return;
     if (this.share) await this.share.sure(signal);
+    if (signal?.aborted) throw new Aborted();
     this.reach();
     const mods = keys.slice(0, -1);
     const main = keys[keys.length - 1];
@@ -362,6 +388,7 @@ class Input extends EventEmitter {
     for (let i = 0; i < times; i++) {
       if (signal?.aborted) throw new Aborted();
       if (this.share && i % 12 === 0) await this.share.sure(signal);
+      if (signal?.aborted) throw new Aborted();
       this.press(key, true);
       this.press(key, false);
       if (i % 4 === 3) await sleep(6);

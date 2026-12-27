@@ -13,111 +13,303 @@ export function whereabouts(dir, name = '') {
 }
 
 export async function mount(el, { call, on, ui }) {
-  const { h, row, button, icon, keyed } = ui;
-  let state = await call('view'), asked = 0, timer = null;
+  const { h, row, button, icon, keyed, group } = ui;
+  if (!document.querySelector('link[href="home/files.css"]')) document.head.append(h('link', { rel: 'stylesheet', href: 'home/files.css' }));
+  let { query, ...state } = await call('view'), left = false;
   const sign = (name) => icon(...ICONS[name]);
   const attempt = async (fn) => {
     try {
       return (await fn()) ?? true;
     } catch (e) {
-      ui.toast(e.message);
+      if (!left) ui.toast(e.message);
       return false;
     }
   };
 
-  // --- searching ---
-  const search = h('input', { class: 'input', type: 'search', maxlength: '300', placeholder: 'Search in everything you have written or saved', 'aria-label': 'Search your files', oninput: () => soon(), onkeydown: (e) => (e.key === 'Enter' ? look() : e.key === 'ArrowDown' && found.isConnected && (e.preventDefault(), found.querySelector('.row')?.focus())) });
-  const found = h('div', { class: 'card' }), results = h('div', {}), progress = h('div', {}), controls = h('div', {});
-  const soon = () => (clearTimeout(timer), (timer = setTimeout(look, 140)));
+  // Discard the old selection on the keystroke, before the next request is due.
+  const search = h('input', {
+    class: 'input', type: 'search', maxlength: '300', placeholder: 'File name or words inside a file',
+    'aria-label': 'Search your files', 'aria-controls': 'file-results', autocomplete: 'off', spellcheck: 'false',
+    oninput: (e) => change(e.isComposing), oncompositionend: () => change(), onkeydown: fromSearch,
+  });
+  const results = h('div', { id: 'file-results' }), working = new Set();
+  let timer, bones, version = 0, pending = false, repeat = false, choose = false, composing = false, matches, count;
+  const ready = () => !left && state.on && !search.disabled && !composing && search.value.trim().length >= 2;
+
+  function discard() {
+    version++;
+    clearTimeout(timer);
+    clearTimeout(bones);
+    pending = repeat = choose = false;
+    matches = count = null;
+    results.removeAttribute('aria-busy');
+    results.replaceChildren();
+  }
+
+  function change(typing = false) {
+    discard();
+    composing = typing;
+    if (!state.on) search.value = ''; // Home may have restored a search from its history.
+    if (ready()) timer = setTimeout(look, 95);
+  }
+
+  // The same words can have new answers once a check of the folders has finished.
+  function refreshMatches() {
+    if (!ready()) return;
+    if (pending) return void (repeat = true);
+    clearTimeout(timer);
+    timer = setTimeout(look, 95);
+  }
+
+  function fromSearch(e) {
+    if (e.isComposing || e.altKey || e.ctrlKey || e.metaKey) return;
+    if (e.key === 'Escape' && search.value) {
+      e.preventDefault();
+      search.value = '';
+      discard();
+    }
+    if (!ready() || !['Enter', 'ArrowDown'].includes(e.key)) return;
+    e.preventDefault();
+    if (e.repeat) return;
+    if (matches?.firstElementChild) return matches.firstElementChild.focus();
+    choose = true;
+    if (!pending) look();
+  }
+
+  results.addEventListener('keydown', (e) => {
+    const line = e.target.closest('.row');
+    if (!line || e.altKey || e.isComposing) return;
+    if (e.key === 'Escape' || (e.key === 'ArrowUp' && line === matches?.firstElementChild)) {
+      e.preventDefault();
+      e.stopPropagation();
+      search.focus();
+    } else if (e.key === 'Enter' && (e.repeat || e.ctrlKey || e.metaKey)) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!e.repeat) line.querySelector('[aria-keyshortcuts="Control+Enter"]')?.click();
+    }
+  }, true);
 
   async function look() {
     clearTimeout(timer);
-    const text = search.value.trim(), mine = ++asked;
-    if (text.length < 2 || !state.on) return void results.replaceChildren();
-    const bones = setTimeout(() => mine === asked && !found.isConnected && results.replaceChildren(ui.group('', ui.bones(3))), 200); // only where it takes a while
+    if (!ready() || pending) return;
+    const text = search.value.trim(), mine = ++version;
+    pending = true;
+    results.setAttribute('aria-busy', 'true');
+    bones = setTimeout(() => {
+      if (mine === version && !matches) results.replaceChildren(group('', ui.bones(3)));
+    }, 200);
     let hits, wrong;
     try {
       hits = await call('search', text);
     } catch (e) {
       wrong = e.message;
     }
+    if (mine !== version) return;
     clearTimeout(bones);
-    if (mine !== asked) return; // they have typed on
-    if (!Array.isArray(hits)) return results.replaceChildren(ui.trouble({ what: 'I couldn’t search just now', means: 'Your files are untouched.', again: look, details: wrong }));
-    if (!hits.length) return ui.tell('Nothing found'), results.replaceChildren(ui.group('', ui.empty('Nothing like that', state.status.state === 'idle' ? 'Try another word, or add the folder it is in below.' : 'I’m still reading, so it may turn up in a moment.', { mark: sign('search') })));
-    if (!found.isConnected) results.replaceChildren(h('section', { class: 'group' }, h('h2', {}, 'Best matches'), found));
-    found.replaceChildren(...hits.map(hit));
-    ui.rows(found);
-    ui.tell(many(hits.length, 'match', 'matches'));
+    results.removeAttribute('aria-busy');
+    pending = false;
+    if (!ready() || text !== search.value.trim()) return;
+    if (repeat) {
+      repeat = false;
+      return look();
+    }
+    const focus = choose && document.activeElement === search;
+    choose = false;
+    if (!Array.isArray(hits) || !hits.length) {
+      if (results.contains(document.activeElement)) search.focus();
+      matches = null;
+      if (!Array.isArray(hits)) return results.replaceChildren(ui.trouble({
+        what: 'I couldn’t search just now', means: 'Your files are untouched. Try the same search again.',
+        again: () => { search.focus(); return look(); }, details: wrong,
+      }));
+      const checking = state.status.state !== 'idle';
+      ui.tell(checking ? 'No matches yet. Still checking your folders.' : 'No files found.');
+      return results.replaceChildren(group('', ui.empty(checking ? 'No matches yet' : 'No files found',
+        checking ? 'I’ll update these results when I finish checking your folders.' : 'Try another word, check for new files or add the folder below.',
+        { mark: sign('search'), act: !checking && button('Add a folder', addFolder) })));
+    }
+
+    // Two passages from one paper belong to one keyboard stop and one pair of actions.
+    const files = new Map();
+    for (const hit of hits) {
+      if (!files.has(hit.id)) files.set(hit.id, { ...hit, extra: [] });
+      else files.get(hit.id).extra.push(hit);
+    }
+    if (!matches) {
+      matches = h('div', { class: 'card', id: 'file-matches', 'aria-label': 'Matching files' });
+      count = h('h2', {});
+      const hint = (key, what) => h('span', {}, h('kbd', {}, key), ' ', what);
+      const help = h('p', { class: 'note' }, hint('↑ ↓', 'Choose'), hint('Enter', 'Open'), hint('Ctrl + Enter', 'Show in folder'));
+      results.replaceChildren(h('section', { class: 'group' }, h('div', { class: 'file-heading' }, count, help), matches));
+    }
+    const label = many(files.size, 'matching file');
+    count.textContent = label;
+    const active = document.activeElement.closest('#file-matches .row');
+    if (active && !files.has(Number(active.dataset.file))) search.focus();
+    ui.list(matches, [...files.values()], (p) => p.id, hit);
+    ui.tell(label);
+    if (focus) matches.firstElementChild?.focus();
   }
 
-  const hit = (p) => row({
-    mark: ui.kind(p.name, icon(drawing(p.name))),
-    title: p.name,
-    sub: [
-      h('div', {}, [p.place, `in ${p.folder}`, day(p.mtime)].filter(Boolean).join(' · ')),
-      h('div', {}, ...p.parts.map((x) => (x.hit ? h('mark', {}, x.text) : x.text))),
-    ],
-    acts: [button('Show in folder', () => attempt(() => call('reveal', p.id)), 'quiet'), keyed('Enter', button('Open', () => attempt(() => call('open', p.id))))],
+  const passage = (p) => h('div', { class: 'file-snippet' }, ...p.parts.map((x) => x.hit ? h('mark', {}, x.text) : x.text));
+  function filename(name) {
+    const text = search.value.trim().replace(/^["“](.*)["”]$/, '$1');
+    const at = name.toLowerCase().indexOf(text.toLowerCase());
+    if (!text || at < 0) return name;
+    return [name.slice(0, at), h('mark', {}, name.slice(at, at + text.length)), name.slice(at + text.length)];
+  }
+  function hit(p) {
+    const act = async (b, name) => {
+      if (!ready() || !b.isConnected || working.has(p.id)) return;
+      working.add(p.id);
+      try {
+        await ui.busy(b, () => call(name, p.id));
+      } catch (e) {
+        if (!left && b.isConnected) ui.toast(e.message, ['Check for new files', refresh]);
+      } finally {
+        working.delete(p.id);
+      }
+    };
+    const reveal = keyed('Control+Enter', button('Show in folder', () => act(reveal, 'reveal'), 'quiet'));
+    const open = keyed('Enter', button('Open', () => act(open, 'open')));
+    const where = [p.place, p.folder, day(p.mtime)].filter(Boolean).join(' · ');
+    const line = row({
+      mark: ui.kind(p.name, icon(drawing(p.name))), title: filename(p.name),
+      sub: [h('div', { class: 'file-where' }, where), passage(p), ...p.extra.map((other) =>
+        h('details', {}, h('summary', {}, other.place && other.place !== p.place ? `Also on ${other.place}` : 'Another match in this file'), passage(other)))],
+      acts: [reveal, open],
+    });
+    line.dataset.file = p.id;
+    line.setAttribute('aria-label', `${p.name}, ${where}`);
+    for (const b of [reveal, open]) b.setAttribute('aria-label', `${b.textContent}: ${p.name}, ${p.folder}`);
+    return line;
+  }
+
+  // Keep the controls in place while the counts change, including a pending confirmation.
+  const check = button('Check for new files', refresh);
+  async function refresh() {
+    if (left || check.hasAttribute('aria-busy')) return;
+    const ok = await ui.busy(check, () => attempt(() => call(state.on ? 'refresh' : 'clear')));
+    if (ok && !left && state.status.state === 'idle') refreshMatches();
+  }
+
+  const speed = button('Go faster', async () => {
+    if (speed.hasAttribute('aria-busy')) return;
+    if (await ui.busy(speed, () => attempt(() => call('hurry'))) && !left) ui.toast('For a minute, I’ll read as fast as I can.');
   });
-
-  // --- what is read ---
-  function drawProgress() {
-    const { state: doing, done, total } = state.status;
-    const going = state.on && (doing === 'looking' || (doing === 'reading' && total > 0));
-    progress.replaceChildren(...(going ? [ui.group('', row({
-      title: doing === 'looking' ? 'Checking for new documents' : `Reading ${done.toLocaleString()} of ${many(total, 'document')}`,
-      mark: sign('page'), sub: 'It happens quietly in the background. What has been read can be found already.',
-      acts: doing === 'reading' && total - done > 50 ? [button('Go faster', () => attempt(() => call('hurry')).then(() => ui.toast('For a minute, I read as fast as I can.')))] : [],
-    }))] : []));
-  }
-
-  function drawControls() {
-    const { status: s, folders } = state;
-    // "Three have no text in them": each part names a number and what is the matter.
-    const n = (count, one, more) => count > 0 && `${count.toLocaleString()} ${count === 1 ? one : more}`;
-    const scans = state.reader && s.scans > 0, left = [!state.reader && n(s.unread, 'is a scan, which Windows cannot read without a language with text recognition', 'are scans, which Windows cannot read without a language with text recognition'), n(s.empty, 'has no text in it', 'have no text in them'), n(s.locked, 'needs a password', 'need a password'), n(s.cloud, 'is only in the cloud', 'are only in the cloud'), n(s.failed, 'is too large or damaged', 'are too large or damaged'), n(s.more, 'older one did not fit', 'older ones did not fit')].filter(Boolean);
-    controls.replaceChildren(
-      ui.group('Where I look',
-        ...folders.map((f) => row({
-          title: f.name, sub: [f.on && state.on ? many(f.count, 'document') : '', whereabouts(f.dir, f.name)].filter(Boolean).join(' · '),
-          acts: [f.own && button('Remove', () => attempt(() => call('drop', f.dir)), 'quiet'), ui.toggle(f.on, `Look in ${f.name}`, (next) => call('include', { dir: f.dir, on: next }))].filter(Boolean),
-        })),
-        row({ title: 'Another folder', sub: 'With everything in it.', acts: [button('Add a folder', () => attempt(() => call('add')))] }),
-      ),
-      ui.group('Options',
-        row({ mark: sign('search'), title: 'Search in my files', sub: state.on ? `Ask me things like “What does my lease say about pets?” ${s.files ? `I have read ${many(s.files, 'document')} so far.` : 'I haven’t read any yet.'}` : 'Switched off. I read none of your documents, and what I had read is wiped.', acts: [ui.toggle(state.on, 'Search in my files', (next) => call('switch', next))] }),
-        scans && state.on ? row({ mark: sign('eye'), title: `${many(s.scans, 'scan or picture', 'scans and pictures')} still to read`, sub: 'I do that on this PC, without the internet, while you are away from it and it is plugged in.' }) : null,
-        left.length && state.on ? row({ mark: sign('eye'), title: 'What I couldn’t read', sub: `${left.join(', ')}.` }) : null,
-        state.on ? row({ mark: sign('page'), title: 'Start over', sub: 'If something is missing or out of date.', acts: [ui.sure('Read everything again', 'I forget what I have read and start again, which takes a while. Your documents are not touched.', 'Start over', () => attempt(() => call('rebuild')), { kind: '', no: 'Leave it' })] }) : null),
-      ui.notes('Good to know', [
-        [sign('lock'), 'Where it is kept', 'In a file on this PC, for your Windows account. Searching here sends nothing. When you ask me a question about your documents, up to five short passages that fit it go to OpenAI with your question. The documents themselves stay here.'],
-        [sign('page'), 'What I can read', `Word, PDF, Excel, PowerPoint, text, notes, saved web pages and saved mails${state.reader ? ', and the text in scans and pictures' : ''}. Files that seem to hold passwords are left out.`],
-      ]),
-    );
-  }
-
+  const progressTitle = h('span', {}), meter = ui.meter('Documents read');
+  const progress = group('', row({ mark: sign('page'), title: progressTitle, sub: [h('span', {}, 'You can already search the files I’ve read.'), meter], acts: [speed] }));
+  const issue = h('div', { class: 'file-issue' });
+  const folders = h('div', {}), folderRows = new Map();
+  const addFolder = () => attempt(() => call('add'));
+  const add = button('Add a folder', addFolder);
+  const toggle = ui.toggle(state.on, 'Search in my files', async (next) => {
+    if (!next) {
+      search.value = '';
+      search.disabled = true;
+      discard();
+    }
+    try {
+      await call('switch', next);
+    } catch (e) {
+      search.disabled = !state.on;
+      throw e;
+    }
+  });
+  const summary = h('span', {}), scanTitle = h('span', {}), unreadText = h('span', {});
+  const scans = row({ mark: sign('eye'), title: scanTitle, sub: 'I do that on this PC, without the internet, while you are away from it and it is plugged in.' });
+  const unread = row({ mark: sign('eye'), title: 'What I couldn’t read', sub: unreadText });
+  const rebuild = row({
+    mark: sign('page'), title: 'Start over', sub: 'If checking for new files didn’t help, rebuild the list from scratch.',
+    acts: [ui.sure('Read everything again', 'I forget what I have read and start again, which takes a while. Your documents are not touched.', 'Start over',
+      () => { discard(); return attempt(() => call('rebuild')); }, { kind: '', no: 'Leave it' })],
+  });
+  const options = group('Options', row({ mark: sign('search'), title: 'Search in my files', sub: summary, acts: [toggle] }), scans, unread, rebuild);
+  const notes = ui.notes('Good to know', [
+    [sign('lock'), 'Where it is kept', 'Your search index stays on this PC under your account. Searching here sends nothing. When you ask Bob a question about your documents, up to five short matching passages go to OpenAI with your question.'],
+    [sign('page'), 'What I can read', `Word, PDF, Excel, PowerPoint, text, notes, saved web pages and saved emails${state.reader ? ', plus text in scans and pictures' : ''}. Files that appear to hold passwords are skipped.`],
+    [sign('search'), 'Ask about a document', 'You can ask me “What does my lease say about pets?” or “Open the latest spreadsheet.”'],
+  ]);
+  let layout = '', problem = '';
   function draw() {
-    search.disabled = !state.on;
-    if (!state.on) (search.value = ''), results.replaceChildren();
-    drawProgress();
-    drawControls();
+    const { on: enabled, status: s } = state;
+    const reading = enabled && s.state === 'reading' && s.total > 0;
+    search.disabled = !enabled;
+    search.placeholder = enabled ? 'File name or words inside a file' : 'Turn on file search below';
+    check.hidden = !enabled;
+    check.disabled = enabled && s.state !== 'idle';
+    toggle.setAttribute('aria-checked', String(enabled));
+    progress.hidden = !reading && (!enabled || s.state !== 'looking');
+    progressTitle.textContent = reading ? `Reading ${s.done.toLocaleString()} of ${many(s.total, 'document')}` : 'Checking for new files';
+    speed.hidden = !reading || s.total - s.done <= 50;
+    meter.hidden = !reading;
+    if (reading) meter.set(s.done / s.total);
+    if (problem !== (s.issue || '')) {
+      problem = s.issue || '';
+      issue.replaceChildren(...(problem ? [ui.notice({ what: enabled ? 'File search needs attention' : 'Search is off', means: problem, acts: [button('Try again', refresh)] })] : []));
+    }
+
+    const shape = enabled + JSON.stringify(state.folders.map((f) => [f.dir, f.own, f.name]));
+    if (shape !== layout) {
+      layout = shape;
+      const was = folders.contains(document.activeElement);
+      folderRows.clear();
+      for (const f of state.folders) {
+        const info = h('span', {});
+        const pick = ui.toggle(f.on, `Look in ${f.name}`, (next) => call('include', { dir: f.dir, on: next }));
+        const remove = f.own && button('Remove', () => attempt(() => call('drop', f.dir)), 'quiet');
+        folderRows.set(f.dir, { info, pick, el: row({ title: f.name, sub: info, acts: [remove, pick].filter(Boolean) }) });
+      }
+      folders.replaceChildren(group(enabled ? 'Where I look' : 'Folders for next time', ...[...folderRows.values()].map((f) => f.el),
+        row({ title: 'Another folder', sub: 'Includes its subfolders.', acts: [add] })));
+      if (was) add.focus({ preventScroll: true });
+    }
+    for (const f of state.folders) {
+      const { info, pick } = folderRows.get(f.dir);
+      pick.setAttribute('aria-checked', String(f.on));
+      info.textContent = [f.on && enabled ? many(f.count, 'document') : '', whereabouts(f.dir, f.name)].filter(Boolean).join(' · ');
+    }
+    summary.textContent = enabled ? (s.files ? `${many(s.files, 'document')} read so far. Switch off to clear the saved index.` : 'I haven’t read any documents yet.') : 'Switched off. Turn this on to search documents in your selected folders.';
+    scans.hidden = !enabled || !state.reader || !s.scans;
+    if (!scans.hidden) scanTitle.textContent = `${many(s.scans, 'scan or picture', 'scans and pictures')} still to read`;
+    const n = (count, one, more) => count > 0 && `${count.toLocaleString()} ${count === 1 ? one : more}`;
+    const skipped = [!state.reader && n(s.unread, 'scan needs text recognition', 'scans need text recognition'), n(s.empty, 'has no text', 'have no text'), n(s.locked, 'needs a password', 'need a password'), n(s.cloud, 'is only in the cloud', 'are only in the cloud'), n(s.failed, 'is too large or damaged', 'are too large or damaged'), n(s.more, 'older file did not fit', 'older files did not fit')].filter(Boolean);
+    unread.hidden = !enabled || !skipped.length;
+    unreadText.textContent = skipped.join(', ');
+    rebuild.hidden = !enabled;
   }
 
-  el.replaceChildren(ui.head('Your files', 'Search in all your documents at once, by what is in them.'), h('div', { class: 'bar' }, search), progress, results, controls);
-  const ask = (text) => ((search.value = text), look());
-  let drawn = '';
-  on((next) => {
-    if (next.query) return ask(next.query);
+  el.replaceChildren(ui.head('Your files', 'Search by file name or content. This search stays on your PC.', check),
+    h('div', { class: 'bar' }, search), issue, progress, results, options, folders, notes);
+  const scope = () => JSON.stringify(state.folders.map((f) => [f.dir, f.on]));
+  const ask = (text) => {
+    if (!state.on) return;
+    discard();
+    composing = false;
+    search.value = text;
+    look();
+  };
+  on(({ query: words, ...next }) => {
+    if (left) return;
+    const before = scope(), previous = state.status, wasOn = state.on;
     state = { ...state, ...next };
-    drawProgress();
-    // While he reads there is news twice a second; the rest is only drawn again when it says something else.
-    const now = JSON.stringify([state.on, state.folders, state.status.state, state.status.files >> 5, Math.ceil((state.status.scans || 0) / 8), state.reader]);
-    if (now === drawn) return;
-    drawn = now;
+    const changed = before !== scope();
+    if (changed || !state.on) discard();
+    if (!state.on) search.value = '';
     draw();
+    if (words && state.on) return ask(words);
+    const finished = state.status.state === 'idle' && (previous.state !== 'idle' || previous.files !== state.status.files || previous.scans !== state.status.scans);
+    if (changed || finished) refreshMatches();
+    if (!wasOn && state.on && document.activeElement === toggle) search.focus();
   });
   draw();
-  if (state.query) ask(state.query);
-  else search.focus();
+  if (query) ask(query);
+  // Home creates a page off-screen and attaches it after mount returns.
+  requestAnimationFrame(() => {
+    if (!left && el.isConnected && !document.querySelector('dialog[open]') && (document.activeElement === document.body || document.activeElement === el.querySelector('h1'))) {
+      (state.on ? search : toggle).focus({ preventScroll: true });
+    }
+  });
+  return () => { left = true; discard(); };
 }

@@ -29,7 +29,8 @@ if (!process.versions.electron) {
     app.disableHardwareAcceleration();
     setTimeout(() => { console.error('The document comparison timed out.'); app.exit(1); }, 45000);
     app.whenReady().then(async () => {
-      const root = path.join(__dirname, '..', mode === 'packaged' ? 'dist/win-unpacked/resources/app.asar' : '.');
+      const root = mode === 'packaged' ? path.resolve(__dirname, '..', process.env.BOB_TEST_DIST || 'dist', 'win-unpacked/resources/app.asar') : path.join(__dirname, '..');
+      if (mode === 'packaged') assert.equal(require(path.join(root, 'package.json')).version, require('../package.json').version, 'Build this version before testing the package.');
       const install = require(path.join(root, 'src/main/parts/evidence.js'));
       const docs = {
         'Quote.pdf': pdf(['Vendor: Paper Mill', 'Total: $42.00']),

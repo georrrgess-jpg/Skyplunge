@@ -15,15 +15,14 @@ const video = document.getElementById('video');
 // ------------------------------------------------------------------ eyes ---
 let stream = null;
 let generation = 0;
-const work = new OffscreenCanvas(1280, 720);
-const wctx = work.getContext('2d', { alpha: false });
+const work = new OffscreenCanvas(1, 1); // scratch space for a zoom or a saved PNG
 const tiny = new OffscreenCanvas(COLS, ROWS);
 const tctx = tiny.getContext('2d', { willReadFrequently: true, alpha: false });
 
 function closeScreen() {
   generation++;
-  early = given = null;
-  frames++;
+  early = given = wanted = held = model = null;
+  work.width = work.height = 1;
   stream?.getTracks().forEach((t) => t.stop());
   stream = null;
   video.srcObject = null;
@@ -48,20 +47,28 @@ async function openScreen({ sourceId, width, height }) {
   video.srcObject = s;
   await video.play();
   for (let i = 0; i < 100 && !video.videoWidth; i++) await new Promise((r) => setTimeout(r, 20));
+  if (generation !== opening) throw new Error('screen stream was closed while opening');
   if (!video.videoWidth) throw new Error('no picture from the screen');
 }
 
 function need() {
-  if (!stream || !video.videoWidth) throw new Error('screen stream is closed');
+  if (!stream || !video.videoWidth || !video.videoHeight || video.readyState < 2) throw new Error('screen stream is closed');
 }
 
-async function encode(sx, sy, sw, sh, w, h, type = 'image/jpeg', quality = 0.82) {
+function draw(canvas, sx, sy, sw, sh, w, h) {
   need();
-  work.width = w;
-  work.height = h;
-  wctx.imageSmoothingQuality = 'high';
-  wctx.drawImage(video, sx, sy, sw, sh, 0, 0, w, h);
-  return new Uint8Array(await (await work.convertToBlob({ type, quality })).arrayBuffer());
+  canvas.width = w; // reset the pixels before reuse, even when the size is unchanged
+  if (canvas.height !== h) canvas.height = h;
+  const ctx = canvas.getContext('2d', { alpha: false });
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(video, sx, sy, sw, sh, 0, 0, w, h);
+}
+
+async function encode(canvas, type = 'image/jpeg', quality = 0.82) {
+  const before = generation;
+  const bytes = new Uint8Array(await (await canvas.convertToBlob({ type, quality })).arrayBuffer());
+  if (before !== generation) throw new Error('screen stream was closed while encoding');
+  return bytes;
 }
 
 const still = new Still({
@@ -74,7 +81,7 @@ const still = new Still({
 // A small grey copy of each picture sent to the model, to tell whether anything changed since.
 const grey = new OffscreenCanvas(384, 216);
 const gctx = grey.getContext('2d', { willReadFrequently: true, alpha: false });
-function look(source = work) {
+function look(source) {
   gctx.drawImage(source, 0, 0, 384, 216);
   const d = gctx.getImageData(0, 0, 384, 216).data;
   const out = new Uint8Array(384 * 216);
@@ -82,15 +89,14 @@ function look(source = work) {
   return out;
 }
 
-// The last frame that was looked at, so that parts cut from it belong to what was compared.
-const held = new OffscreenCanvas(1280, 720);
-const hctx = held.getContext('2d', { alpha: false });
-let frames = 0;
-function hold(w, h) {
-  held.width = w;
-  held.height = h;
-  hctx.drawImage(work, 0, 0);
-  return ++frames;
+// One frame for the model and one for ordinary grabs. A close-up, a saved picture
+// or a second caller must never change what a later JPEG or part will show.
+let frames = 0, held = null, model = null;
+function retained(frame) {
+  need();
+  if (model && model.frame === frame) return model.canvas;
+  if (held && held.frame === frame) return held.canvas;
+  throw new Error('that frame is gone');
 }
 
 /**
@@ -98,12 +104,12 @@ function hold(w, h) {
  * left are positions in the full screenshot, so a place in it is read off, not worked out.
  */
 async function part({ frame, x, y, w, h, left, top }) {
-  if (frame !== frames) throw new Error('that frame is gone');
+  const source = retained(frame);
   const out = new OffscreenCanvas(w + left, h + top);
   const c = out.getContext('2d', { alpha: false });
   c.fillStyle = '#101418';
   c.fillRect(0, 0, out.width, out.height);
-  c.drawImage(held, x, y, w, h, left, top, w, h);
+  c.drawImage(source, x, y, w, h, left, top, w, h);
   c.fillStyle = '#ffffff';
   c.font = '600 12px "Segoe UI", system-ui, sans-serif';
   c.textBaseline = 'middle';
@@ -119,18 +125,14 @@ async function part({ frame, x, y, w, h, left, top }) {
     c.fillRect(left - 4, at, 4, 1);
     if (at > top + 5 && at < out.height - 6) c.fillText(v, left - 6, at);
   }
-  return new Uint8Array(await (await out.convertToBlob({ type: 'image/jpeg', quality: 0.86 })).arrayBuffer());
+  return encode(out, 'image/jpeg', 0.86);
 }
 
-// The picture for the next step, made while the screen comes to rest instead of after it. It only counts when the
-// screen still looks the same by the time it is asked for, apart from what always moves.
-let wanted = null, early = null, given = null; // the size last asked for; { look, drawn, w, h, frame, plain }; the grey copy of the last picture that went out
+// A grey sample taken while the screen settles can save another wait. Always
+// draw the actual shot anew, even if the two samples look just alike.
+let wanted = null, early = null, given = null;
 function getReady() {
-  const { w, h } = wanted;
-  const drawn = encode(0, 0, video.videoWidth, video.videoHeight, w, h);
-  drawn.catch(() => {});
-  const seen = look(), frame = hold(w, h);
-  early = { at: performance.now(), look: seen, drawn, w, h, frame, plain: look(video) }; // a copy made straight from the stream comes out a little different, so it is compared with its like
+  early = { ...wanted, at: performance.now(), plain: look(video) };
 }
 
 const READY_MS = 60; // about what a picture takes
@@ -138,8 +140,13 @@ const FRESH_MS = 1500; // after that a digit may have changed that is too small 
 /** @param ready whether a picture is wanted next; the rest is in still.js */
 async function settle({ ready = false, ...how }) {
   need();
+  const before = generation;
   early = null;
-  return still.settle({ ...how, soon: ready ? (left) => (left < 0 ? (early = null) : !early && wanted && left <= READY_MS && getReady()) : null });
+  return still.settle({ ...how, soon: ready ? (left) => {
+    if (before !== generation) return;
+    if (left < 0) early = null;
+    else if (!early && wanted && left <= READY_MS) getReady();
+  } : null });
 }
 
 const CLOSE_UP = 960 * 640; // the most pixels in a close-up, some 700 tokens
@@ -147,31 +154,47 @@ const CLOSE_UP = 960 * 640; // the most pixels in a close-up, some 700 tokens
 const calls = {
   open: openScreen,
   close: closeScreen,
-  frame: async ({ w, h }) => {
+  frame: async ({ w, h, defer = false }) => {
     need();
     wanted = { w, h };
     const was = early;
     early = null;
-    if (was && was.w === w && was.h === h && was.frame === frames && performance.now() - was.at < FRESH_MS && still.alike(was.plain, look(video), 384)) return (given = was.plain), { bytes: await was.drawn, look: was.look, frame: was.frame, plain: was.plain, ready: true };
-    const drawn = encode(0, 0, video.videoWidth, video.videoHeight, w, h);
-    const seen = look(), frame = hold(w, h), plain = look(video); // before the canvas is reused
+    const canvas = (defer ? model : held)?.canvas || new OffscreenCanvas(w, h);
+    const frame = ++frames;
+    // Invalidate the previous id before reusing its canvas, even if drawing fails.
+    if (defer) model = null;
+    else held = null;
+    draw(canvas, 0, 0, video.videoWidth, video.videoHeight, w, h);
+    const seen = look(canvas), plain = look(video);
+    const reply = { look: seen, frame, plain };
+    if (was && was.w === w && was.h === h && performance.now() - was.at < FRESH_MS && still.alike(was.plain, plain, 384)) reply.ready = true;
     given = plain;
-    return { bytes: await drawn, look: seen, frame, plain };
+    if (defer) model = { frame, canvas };
+    else {
+      held = { frame, canvas };
+      reply.bytes = await encode(canvas);
+    }
+    return reply;
   },
+  jpeg: ({ frame }) => encode(retained(frame)),
   part,
   // @param calm for whoever wants to know whether anything but a film has changed since the last picture
   look: async ({ calm }) => {
     need();
     return calm ? still.calmed(look(video), given, 384) : look(video);
   },
-  png: () => encode(0, 0, video.videoWidth, video.videoHeight, video.videoWidth, video.videoHeight, 'image/png'),
+  png: () => {
+    draw(work, 0, 0, video.videoWidth, video.videoHeight, video.videoWidth, video.videoHeight);
+    return encode(work, 'image/png');
+  },
   crop: ({ x, y, w, h }) => {
     need();
     const W = video.videoWidth, H = video.videoHeight;
     const sx = Math.max(0, x * W), sy = Math.max(0, y * H);
     const sw = Math.min(W - sx, Math.max(40, w * W)), sh = Math.min(H - sy, Math.max(40, h * H));
     const k = Math.min(3, Math.max(Math.sqrt(CLOSE_UP / (sw * sh)), 0.5));
-    return encode(sx, sy, sw, sh, Math.round(sw * k), Math.round(sh * k), 'image/jpeg', 0.9);
+    draw(work, sx, sy, sw, sh, Math.round(sw * k), Math.round(sh * k));
+    return encode(work, 'image/jpeg', 0.9);
   },
   settle,
   // They are done talking, so he is about to look.
@@ -214,13 +237,14 @@ class SpeechDetector {
   }
 
   async score(block24k) {
-    this.input.copyWithin(0, 512);
+    const { input } = this;
+    input.copyWithin(0, 512);
     for (let i = 0; i < 512; i++) {
       const p = i * 1.5, j = p | 0, f = p - j;
-      this.input[64 + i] = block24k[j] * (1 - f) + block24k[Math.min(767, j + 1)] * f;
+      input[64 + i] = block24k[j] * (1 - f) + block24k[Math.min(767, j + 1)] * f;
     }
-    const out = await this.session.run({ input: new ort.Tensor('float32', this.input.slice(), [1, 576]), state: this.state, sr: this.sr });
-    this.state = out.stateN;
+    const out = await this.session.run({ input: new ort.Tensor('float32', input.slice(), [1, 576]), state: this.state, sr: this.sr });
+    if (this.input === input) this.state = out.stateN; // no reset while scoring
     return out.output.data[0];
   }
 }
@@ -231,22 +255,29 @@ function toPcm(block) {
   return new Uint8Array(out.buffer);
 }
 
-let voice; // whether the detector hears one, told when it changes. Of what came before the turn nobody knows
+let voice, turnGeneration; // whether the detector hears a voice is unknown for the pre-roll
 const melody = new Melody();
 const turns = new Turns({
-  start: () => ((voice = undefined), melody.fresh(), bobApi.send('mic:start')),
+  start: () => {
+    voice = undefined;
+    melody.fresh();
+    turnGeneration = want.generation;
+    bobApi.send('mic:start', turnGeneration);
+  },
   audio: (block, now) => {
+    if (turnGeneration !== want.generation) return;
     melody.hear(block);
     if (now !== undefined && now !== voice) bobApi.send('mic:voice', (voice = now));
     bobApi.send('mic:audio', toPcm(block));
   },
   end: (valid, quiet) => {
+    if (turnGeneration !== want.generation) return;
     if (valid) bobApi.send('mic:how', { quiet, ...melody.end() }); // a few numbers, for main/over.js
     bobApi.send('mic:end', valid);
   },
   stirs: () => bobApi.send('mic:stirs'),
-  firm: () => bobApi.send('mic:firm'),
-  pause: (ms) => bobApi.send('mic:pause', ms),
+  firm: () => turnGeneration === want.generation && bobApi.send('mic:firm'),
+  pause: (ms) => (!ms || turnGeneration === want.generation) && bobApi.send('mic:pause', ms),
   hint: (on) => bobApi.send('mic:hint', on),
 });
 bobApi.on('ease', (e) => turns.wait(e?.pause)); // how long they want him to wait for them
@@ -254,10 +285,11 @@ turns.wait(bobApi.ease?.pause);
 
 /** He rests, and only his name wakes him. What came with it is the beginning of the first request. */
 let listener = null, talkedAt = 0;
-async function onResting(block) {
+async function onResting(block, current) {
   if (bobTalking) talkedAt = performance.now();
   if (performance.now() - talkedAt < 400) return listener.reset(); // that is himself, or the last of it in the room
   const call = await listener.hear(block);
+  if (!current()) return;
   if (want.trying) return tried(block, call);
   if (!call || mode !== 'name') return;
   mode = 'talk';
@@ -280,11 +312,12 @@ function loudness(block) {
 
 let levelTick = 0;
 const nearer = new Level(); // for whoever speaks softly
-async function onBlock(block, detector) {
+async function onBlock(block, detector, current) {
   const level = loudness(block);
   if (++levelTick % 2 === 0) bobApi.send('mic:level', bobTalking && !turns.on ? 0 : level);
   if (bobTalking === 'hard') return turns.end(); // the Windows voice would be heard as speech
-  turns.hear(block, await detector.score(bobTalking ? block : nearer.hear(block)), !!bobTalking); // not what is left of his own voice
+  const score = await detector.score(bobTalking ? block : nearer.hear(block));
+  if (current()) turns.hear(block, score, !!bobTalking); // not what is left of his own voice
 }
 
 /** Is there a microphone, and does any sound come from it? The main process hears of every change. */
@@ -292,7 +325,8 @@ const pulse = new Pulse({ tell: (state) => bobApi.send('mic:health', { state, na
 
 function stopMic() {
   pulse.stop();
-  turns.end();
+  turns.reset();
+  listener?.reset();
   mic?.stream.getTracks().forEach((t) => t.stop());
   mic?.ctx.close();
   mic = null;
@@ -300,7 +334,7 @@ function stopMic() {
 }
 
 // Two may want the microphone: Bob while he is awake, and his name while he rests.
-const want = { talk: false, name: false, trying: false, deviceId: '' };
+const want = { talk: false, name: false, trying: false, deviceId: '', generation: 0 };
 let hearing = {}; // how easily he wakes, see NameListener.set
 let following = false; // “Bob, …” too?
 let gen = 0, mode = '', spotter = null; // mode: '' | 'talk' | 'name'
@@ -337,11 +371,34 @@ async function startMic() {
   nearer.reset();
   listener?.reset();
   const node = new AudioWorkletNode(ctx, 'mic', { numberOfOutputs: 0, channelCount: 1, channelCountMode: 'explicit' });
-  let chain = Promise.resolve();
-  const next = (block) => (mode === 'talk' ? onBlock(block, detector) : mode === 'name' && listener && onResting(block));
-  node.port.onmessage = (e) => (pulse.beat(e.data), chain = chain.then(() => mine === gen && next(e.data)).catch((err) => console.error(err)));
+  let chain = Promise.resolve(), revision = 0, waiting = 0;
+  // A mode change can keep the same track. Drop blocks still on the port,
+  // queued behind the detector, or inside an outstanding score().
+  const flush = () => {
+    revision++;
+    if (!turns.on) detector.reset();
+    if (node.port.postMessage) {
+      waiting = revision;
+      node.port.postMessage(waiting);
+    }
+  };
+  node.port.onmessage = ({ data }) => {
+    if (mine !== gen) return;
+    if (typeof data === 'number') {
+      if (data === waiting) waiting = 0;
+      return;
+    }
+    if (waiting) return;
+    pulse.beat(data);
+    const at = revision, current = () => mine === gen && at === revision;
+    return chain = chain.then(() => {
+      if (!current()) return;
+      if (mode === 'talk') return onBlock(data, detector, current);
+      if (mode === 'name' && listener) return onResting(data, current);
+    }).catch((err) => console.error(err));
+  };
   ctx.createMediaStreamSource(s).connect(node);
-  const mike = (mic = { stream: s, ctx, deviceId, other, name: s.getAudioTracks()[0].label });
+  const mike = (mic = { stream: s, ctx, deviceId, other, flush, name: s.getAudioTracks()[0].label });
   pulse.start();
   usual().then((name) => (mike.usual = name));
   s.getAudioTracks()[0].onended = () => mic?.stream === s && restart();
@@ -400,8 +457,8 @@ async function devices() {
 
 /** The microphone goes on, stays on for the other of the two, or goes off for good. */
 async function serve(patch) {
+  const was = mode, previous = want.generation, testing = want.trying;
   Object.assign(want, patch);
-  const was = mode;
   mode = want.talk ? 'talk' : want.name ? 'name' : '';
   if (!mode) {
     gen++;
@@ -410,18 +467,23 @@ async function serve(patch) {
   // Plugged in after all. Listening for that keeps a process of Chromium's going, so not before the microphone is wanted.
   navigator.mediaDevices.ondevicechange ||= devices;
   if (!mic || mic.deviceId !== want.deviceId) return restart();
-  if (was === mode) return;
-  turns.end();
+  const sameMode = was === mode && (mode !== 'name' || testing === want.trying);
+  if (sameMode && previous === want.generation) return;
+  mic.flush();
+  // Keep detecting the end of cancelled speech without treating its tail
+  // as a new request. An idle detector must forget its pre-roll immediately.
+  if (sameMode && turns.on) return;
+  turns.reset();
+  listener?.reset();
   bobApi.send('mic:level', 0);
   try {
     if (mode === 'name') await loadSpotter(await vad);
-    listener?.reset();
   } catch (e) {
     micError(e);
   }
 }
 
-bobApi.on('mic', ({ on, deviceId }) => serve({ talk: on, deviceId }));
+bobApi.on('mic', ({ on, deviceId, generation = want.generation }) => serve({ talk: on, deviceId, generation }));
 bobApi.on('wake', ({ on, deviceId, trying = false, ...how }) => {
   hearing = how;
   serve({ name: on || trying, trying, deviceId });

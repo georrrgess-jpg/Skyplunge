@@ -3,7 +3,8 @@
 // again and again, because a sleeping PC stops every timer and people set their
 // clocks. Each moment counts once: it is ticked off before anything is started.
 const EventEmitter = require('events');
-const { nextAfter, dayKey } = require('./when');
+const { dayKey } = require('./when');
+const { scheduled } = require('./list');
 
 const LOOK_MS = 20000; // how long a wake from sleep may go unnoticed
 const LATE_MS = 90000; // later than this and the PC was off or asleep
@@ -62,10 +63,10 @@ class Clock extends EventEmitter {
         this.list.mark(t.id, { from: now, ...(begun ? { when: { ...t.when, anchor: dayKey(new Date(now)) } } : {}) });
       }
       // Nobody misses one of many: "every 20 minutes" simply goes on.
-      const since = Math.min(now, Math.max(t.skip || 0, t.when?.type === 'every' ? Math.max(t.from, now - LATE_MS) : t.from)); // "not today" is not missed either
+      const since = Math.min(now, t.when?.type === 'every' ? Math.max(t.from, now - LATE_MS) : t.from);
       let at = null;
       // Only the latest of a pile counts.
-      for (let next = nextAfter(t.when, since); next !== null && next <= now; next = nextAfter(t.when, next)) at = next;
+      for (let next = scheduled(t, since); next !== null && next <= now; next = scheduled(t, next)) at = next;
       if (t.again && t.again <= now) at = Math.max(at, t.again);
       if (at === null) continue;
       (now - at <= LATE_MS ? due : missed).push([t, at]);

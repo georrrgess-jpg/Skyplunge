@@ -4,7 +4,7 @@ const { contextBridge, ipcRenderer, webUtils } = require('electron');
 const RECEIVE = new Set([
   'state', 'doing', 'pages', 'hearing', 'transcript', 'caption', 'approval', 'level', 'look', 'hover', 'mode', 'settings',
   'glide', 'click', 'working', 'draw', 'style', 'clear', 'plan', 'jobs', 'asked', 'ideas', 'call', 'capture:call', 'mic', 'duck', 'soften', 'voice',
-  'home:event', 'home:go',
+  'home:event', 'home:go', 'account-changed',
   'wake', 'ears', 'deaf', 'ease', 'guide',
 ]);
 const PANEL = /^(?:(tasks|canvas|teach|widgets|holo|text|desk):[a-z]+|play:(?:scene|away))$/;

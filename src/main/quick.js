@@ -3,6 +3,7 @@
 // test for which other questions can skip the screen.
 
 const { figures } = require('./language');
+const { timeMaths } = require('./time-maths');
 const { confides, reacts, waits, orders, ANYBODY, WONDER, HOLDS_ON } = require('./sense/talk');
 const { sense } = require('./sense/kind');
 
@@ -49,9 +50,15 @@ function digits(text) {
 }
 
 /** Works out + - * / ^ ( ) without ever running text as code. */
-function calculate(s) {
+function calculate(s, { safe = false } = {}) {
   const tokens = s.match(/\d+(?:\.\d+)?|\.\d+|[-+*/^()√]/g) || [];
   if (tokens.join('') !== s.replace(/\s+/g, '')) return null;
+  // A later reciprocal can turn an invalid intermediate into a finite
+  // answer. For instance, 1 / (1 / 0) must not be reported as zero.
+  const checked = (v) => {
+    if (!Number.isFinite(v) || (safe && Math.abs(v) > Number.MAX_SAFE_INTEGER)) throw 0;
+    return v;
+  };
   let i = 0;
   const atom = () => {
     const t = tokens[i++];
@@ -61,22 +68,22 @@ function calculate(s) {
       return v;
     }
     if (t === '-') return -power();
-    if (t === '√') return Math.sqrt(atom());
+    if (t === '√') return checked(Math.sqrt(atom()));
     if (t === undefined || !/\d/.test(t)) throw 0;
-    return Number(t);
+    return checked(Number(t));
   };
   const power = () => {
     const a = atom();
-    return tokens[i] === '^' ? (i++, a ** power()) : a;
+    return tokens[i] === '^' ? (i++, checked(a ** power())) : a;
   };
   const product = () => {
     let a = power();
-    while (tokens[i] === '*' || tokens[i] === '/') a = tokens[i++] === '*' ? a * power() : a / power();
+    while (tokens[i] === '*' || tokens[i] === '/') a = checked(tokens[i++] === '*' ? a * power() : a / power());
     return a;
   };
   const sum = () => {
     let a = product();
-    while (tokens[i] === '+' || tokens[i] === '-') a = tokens[i++] === '+' ? a + product() : a - product();
+    while (tokens[i] === '+' || tokens[i] === '-') a = checked(tokens[i++] === '+' ? a + product() : a - product());
     return a;
   };
   try {
@@ -87,48 +94,93 @@ function calculate(s) {
   }
 }
 
+function result(v) {
+  if (!Number.isFinite(v)) return null;
+  const n = Number(v.toPrecision(10));
+  return { answer: `${n.toLocaleString('en-US', { maximumFractionDigits: Math.abs(n) < 1 ? 6 : 3 })}.`, mood: 'happy' };
+}
+
+// Sharing a bill can leave a cent or two. Offer shares that add up to the
+// original amount instead of rounding everyone's share the same way.
+function splitAmount(t) {
+  const m = /^(?:split (.+?)|(.+?) split) (?:(?:into )?(\d+) (?:equal )?(?:ways|parts)|(?:by|between|among) (\d+)(?: (?:people|persons|friends|of us|ways|kids|children))?)$/.exec(t);
+  if (!m) return null;
+  const n = Number(m[3] || m[4]);
+  const amount = /^([£$€] ?)?(\d+(?:\.\d+)?)(?: (pounds?|dollars?|euros?|quid|bucks?))?$/.exec(m[1] || m[2]);
+  if (!amount || !Number.isSafeInteger(n) || n < 1) return null;
+  const [, sign, total, name] = amount;
+  if (!sign && !name) return result(Number(total) / n);
+  const [whole, fraction = ''] = total.split('.');
+  if ((sign && name) || fraction.length > 2) return null;
+  const cents = Number(whole) * 100 + Number(fraction.padEnd(2, '0'));
+  if (!Number.isSafeInteger(cents)) return null;
+  const extra = cents % n, each = Math.floor(cents / n);
+  if (!extra) return result(each / 100);
+  const currency = sign?.trim() || (/^(?:pound|quid)/.test(name) ? '£' : /^euro/.test(name) ? '€' : '$');
+  const shares = (count, value) => `${count} share${count === 1 ? '' : 's'} of ${currency}${(value / 100).toFixed(2)}`;
+  return { answer: `${shares(n - extra, each)} and ${shares(extra, each + 1)}.`, mood: 'happy' };
+}
+
+// Read number words together first. The "and" in "one hundred and five"
+// belongs to one number. Only an explicit list accepts more than two values.
+function wordSum(expression) {
+  const t = digits(expression).replace(/\bminus (?=\d)/g, '-');
+  if (/\bsplit\b/.test(t)) return splitAmount(t);
+  const pair = /^(add|subtract|take|(?:the )?(?:sum of|product of|difference between)) (-?\d+(?:\.\d+)?) (and|to|from|away from) (-?\d+(?:\.\d+)?)$/.exec(t);
+  if (pair) {
+    const [, op, first, link, last] = pair, a = Number(first), b = Number(last);
+    if (op === 'subtract') return link === 'from' ? result(b - a) : null;
+    if (op === 'take') return link === 'away from' ? result(b - a) : null;
+    if (link !== 'and' && !(op === 'add' && link === 'to')) return null;
+    return result(/product/.test(op) ? a * b : /difference/.test(op) ? Math.abs(a - b) : a + b);
+  }
+  const single = /^(double|twice|triple|halve) (-?\d+(?:\.\d+)?)$/.exec(t);
+  if (single) return result(Number(single[2]) * ({ double: 2, twice: 2, triple: 3, halve: 0.5 })[single[1]]);
+  const list = /^(add up|(?:the )?(?:average(?: of)?|mean of|total of|sum of)) (.+)$/.exec(t);
+  if (list) {
+    const parts = list[2].replace(/,? and (?=[^,]+$)/, ', ').split(/, */);
+    if (parts.length < 2 || parts.length > 20 || !parts.every((s) => /^-?\d+(?:\.\d+)?$/.test(s))) return null;
+    const total = parts.reduce((v, s) => v + Number(s), 0);
+    return result(/average|mean/.test(list[1]) ? total / parts.length : total);
+  }
+  return null;
+}
+
 function sums(text) {
+  // Keep a leading minus sign. The general command cleaner also treats it
+  // as punctuation, which changes the answer to "please, -5 plus two".
+  text = text.trim().replace(/[‘’]/g, "'").replace(/[?.!=\s]+$/, '')
+    .replace(/^(?:(?:hey|hi|ok|okay)[ ,]+)?bob[ ,.!]+/i, '')
+    .replace(/^(?:please[ ,]+)?(?:(?:can|could|would|will) you (?:please )?)?(?:tell me )?/i, '')
+    .replace(/(?:[ ,]+(?:for me|please|thanks|bob))+$/i, '');
+  const time = timeMaths(text);
+  if (time) return { answer: `${time}.`, mood: 'happy' };
   if (/(?:third|quarter)s? of/i.test(text) && !/of (?:£|\$|€)?(?:\d|[a-z -]*(?:ty|teen|ten|dred|sand|one|two|three|four|five|six|seven|eight|nine|twelve|eleven)\b)[^a-z]*[a-z -]*$/i.test(text)) return null;
-  text = text.trim().replace(/^(?:can you )?(?:divide|split) (?:[£$€])?(\S.*?)(?: (?:pounds|dollars|euros|quid|bucks))? (?:by|between|among) ([\w -]+?)(?: (?:people|persons|friends|of us|ways|kids|children))?[?.!\s]*$/i, (all, a, b) => (/^(?:(?:£|\$|€)?\d[\d,.]*|[a-z -]+)$/i.test(a) ? `what is ${a} divided by ${b}` : all)).replace(/^multiply (.+) by (.+)$/i, 'what is $1 times $2');
-  const question = text.replace(/[‘’]/g, "'").replace(/[?.!=\s]+$/, '')
+  text = text.trim().replace(/^divide (?:[£$€])?(\S.*?)(?: (?:pounds|dollars|euros|quid|bucks))? (?:by|between|among) ([\w -]+?)(?: (?:people|persons|friends|of us|ways|kids|children))?$/i, (all, a, b) => (/^(?:\d[\d,.]*|[a-z -]+)$/i.test(a) ? `what is ${a} divided by ${b}` : all)).replace(/^multiply (.+) by (.+)$/i, 'what is $1 times $2');
+  const question = text
     .replace(/^what does (.+) equal$/i, 'what is $1')
     .replace(/^(what(?:'s| is)|how much is) (.+) equal to$/i, '$1 $2');
   const m = /^(?:what(?:'s| is| are)|how much is|calculate|work out|compute)?\s*(.+)$/i.exec(question);
   if (!m) return null;
-  let expression = m[1];
-  // Read number words together first. The "and" in "one hundred and five" belongs to one number.
-  if (/^(?:add|subtract|(?:the )?sum of) /i.test(expression)) {
-    const pair = /^(add|subtract|(?:the )?sum of) (\d+(?:\.\d+)?) (and|to|from) (\d+(?:\.\d+)?)$/.exec(digits(expression));
-    if (!pair) return null;
-    const [, op, a, link, b] = pair;
-    if (op === 'subtract') {
-      if (link !== 'from') return null;
-      expression = `${b} minus ${a}`;
-    } else {
-      if (link !== 'and' && !(op === 'add' && link === 'to')) return null;
-      expression = `${a} plus ${b}`;
-    }
-  }
+  const expression = m[1];
+  if (/^(?:add|subtract|take|twice|double|triple|halve|(?:the )?(?:sum of|product of|difference between|mean of|average|total of)) |\bsplit\b/i.test(expression)) return wordSum(expression);
   if (!/\d|\b(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\w+teen|\w+ty|half|hundred)\b/i.test(expression)) return null;
   // "555-1234", "9/11" and "one and two" are not sums. It takes a word, a sign that means nothing else, or spaces.
   const asks = /^(?:what|how|calc|work|comp)/i.test(text.trim());
-  const clear = /\d ?[+*×÷^] ?\d|√|\d ?%|\b(?:plus|minus|less|times|multiplied by|divided by|over|percent|per cent|square root|squared|cubed|to the power of|half of|(?:a|one|two|three|1|2|3) (?:thirds?|quarters?) of)\b/i;
+  const clear = /\d ?[+*×÷^] ?\d|√|\d ?%|\b(?:plus|minus|less|take away|times|multiplied by|divided by|over|percent|per cent|square root|squared|cubed|to the power of|half of|(?:a|one|two|three|1|2|3) (?:thirds?|quarters?) of)\b/i;
   if (!clear.test(expression) && !(asks && /\d [-/x] \d/.test(expression))) return null;
   const s = digits(expression)
     .replace(/(\d+(?:\.\d+)?) ?(?:%|percent|per cent) of/g, '($1/100) *')
     .replace(/\b(?:the )?square root of\b/g, '√')
     .replace(/\bplus\b/g, '+') // an "and" that is left over could mean anything
-    .replace(/\bminus\b|\bless\b/g, '-')
+    .replace(/\b(?:minus|less|take away)\b/g, '-')
     .replace(/\b(?:times|multiplied by)\b|[×x](?= ?\d)/g, '*')
     .replace(/\b(?:divided by|over)\b|÷/g, '/')
     .replace(/\bsquared\b/g, '^2')
     .replace(/\bcubed\b/g, '^3')
     .replace(/\bto the power of\b/g, '^');
   if (!/[-+*/^√]/.test(s) || /^\s*-?\s*[\d.]+\s*$/.test(s)) return null;
-  const v = calculate(s);
-  if (v === null) return null;
-  const n = Number(v.toPrecision(10));
-  return { answer: `${n.toLocaleString('en-US', { maximumFractionDigits: Math.abs(n) < 1 ? 6 : 3 })}.`, mood: 'happy' };
+  return result(calculate(s));
 }
 
 // --- weather -------------------------------------------------------------------

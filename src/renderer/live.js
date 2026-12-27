@@ -6,7 +6,7 @@ import { ease } from './ease.js';
 
 const RANK = { questions: ['question'], answers: ['question', 'answer'], all: null };
 const GAP_MS = 500; // between two of them, or the reader leaves out the first
-let calmly = null, urgently = null, home = null, last = '';
+let calmly = null, urgently = null, home = null, last = '', forget;
 const region = (role, live) => {
   const el = document.createElement('div');
   el.className = 'only-read';
@@ -25,6 +25,18 @@ function next(r) {
   }, 60);
 }
 
+/** Remove both visible and queued speech when an account leaves this window. */
+export function clearAnnouncements() {
+  clearTimeout(forget);
+  last = '';
+  for (const r of [calmly, urgently]) if (r) {
+    clearTimeout(r.timer);
+    r.timer = 0;
+    r.waits.length = 0;
+    r.el.textContent = '';
+  }
+}
+
 /** @param urgent for questions and what went wrong  @param kind 'question' | 'answer' | 'news', for what they chose to hear */
 export function say(text, urgent = false, kind = urgent ? 'question' : 'news') {
   const words = String(text ?? '').trim(), wanted = RANK[ease().readerSays];
@@ -37,6 +49,7 @@ export function say(text, urgent = false, kind = urgent ? 'question' : 'news') {
   if (kind === 'news') r.waits = r.waits.filter((x) => x.kind !== 'news');
   r.waits.push({ words, kind });
   next(r);
-  setTimeout(() => last === words && (last = ''), 4000);
+  clearTimeout(forget);
+  forget = setTimeout(() => (last = ''), 4000);
   return true;
 }

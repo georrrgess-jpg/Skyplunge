@@ -1,3 +1,5 @@
+@import './home/start.css';
+@import './home/find.css';
 /* The frame of Bob's own window: the ground with the list of pages on it, and the page as a sheet of glass of its own.
    What pages are made of is in home/kit.css; the start page and the introduction, where Bob stands in his light, are below. */
 html, body { height: 100%; overflow: hidden; }
@@ -26,17 +28,63 @@ body { display: grid; grid-template: 44px minmax(0, 1fr) / 248px minmax(0, 1fr);
 .full-screen #strip { padding-right: 12px; }
 .full-screen .screen-mode { color: var(--cream); background: var(--fill); }
 @media (max-width: 1060px) { .shortcuts span { display: none; } }
-@media (max-width: 540px) { .shortcuts { padding-inline: 6px; } }
-@media (max-width: 440px) {
-  .shortcuts:not(.screen-mode) { display: none; }
-  .shortcuts.screen-mode { margin-left: auto; }
-}
+@media (max-width: 600px) { .shortcuts { padding-inline: 6px; } }
 .where b { font-weight: var(--w-2); color: var(--cream); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* This is a label. The selected control is already outlined in the sidebar. */
+:root[data-contrast='high'] #strip .where b[aria-current] { box-shadow: none !important; }
 .where button { min-height: 28px; padding: 0 8px; border-radius: var(--r-1); font-weight: var(--w-2); white-space: nowrap; -webkit-app-region: no-drag; }
 .where button:hover { background: var(--fill-2); color: var(--cream); }
-.deep .where { pointer-events: auto; }
+.deep .where { pointer-events: auto; container: breadcrumb / inline-size; flex: 1; }
 .where svg { flex: none; width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.where button svg, .deep .where::before { display: none; }
+/* Prioritize the current title over a row of cut-off ancestor names. The up
+   button keeps the full parent name for keyboards, screen readers and tips. */
+@container breadcrumb (max-width: 390px) {
+  .where button:not(:last-of-type), .where button:not(:last-of-type) + svg { display: none; }
+  .where b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; overflow-wrap: anywhere; line-height: 1.2; }
+}
+@container breadcrumb (max-width: 270px) {
+  .where > svg, .where button span { display: none; }
+  .where button:last-of-type { display: grid; place-items: center; flex: none; width: 30px; height: 30px; padding: 0; background: var(--fill); }
+  .where button svg { display: block; width: 16px; height: 16px; }
+}
 [data-page='welcome'] #strip { display: none; }
+
+/* At narrow sizes Windows still needs its caption buttons. Give the page name
+   the rest of the title bar and keep the controls in one row just below it.
+   The desktop side panel has no sidebar or More menu to fall back on. */
+@media (max-width: 550px) {
+  body:not([data-page='welcome']) { grid-template-rows: calc(48px + max(32px, var(--hit))) minmax(0, 1fr); }
+  body #strip {
+    display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto auto auto;
+    grid-template-rows: 44px auto; gap: 0 4px; padding: 0 8px 4px 0;
+  }
+  #strip .where { grid-area: 1 / 1 / 2 / -1; margin: 0 calc(min(152px, 34vw) - 8px) 0 6px; font-size: var(--t-3); }
+  #strip .where::before { display: none; }
+  .full-screen #strip .where { margin-right: 0; }
+  #strip .icon-btn { height: max(32px, var(--hit)); }
+  #strip .customize { grid-column: 4; }
+  #strip .shortcuts {
+    justify-content: center; margin: 0;
+    min-width: max(32px, var(--hit)); min-height: max(32px, var(--hit));
+  }
+}
+@media (min-width: 452px) and (max-width: 550px) {
+  #strip .shortcuts:not(.customize) span { display: inline; }
+}
+@media (min-width: 524px) and (max-width: 550px) {
+  #strip .customize span { display: inline; }
+}
+@media (max-width: 620px) {
+  #strip:not(.deep) .where b { white-space: normal; line-height: 1.22; overflow-wrap: anywhere; }
+}
+:root[data-contrast='high'] .dialog:has(> #leave-warning) { outline: 2px solid var(--cream); }
+@media (max-width: 390px), (max-height: 360px) {
+  .dialog:has(> #leave-warning) { width: min(440px, calc(100vw - 16px)); padding: 12px; }
+  #leave-warning { font-size: var(--t-2); line-height: 1.34; }
+  #leave-warning + .acts { gap: 8px; margin-top: 12px; }
+  #leave-warning + .acts button { padding-inline: 7px; flex: 1; }
+}
 
 /* ------------------------------------------------------ the list of pages --- */
 #side { grid-area: 1 / 1 / 3; z-index: 5; display: flex; flex-direction: column; min-height: 0; padding: 9px 12px 12px; }
@@ -479,6 +527,19 @@ body.rail[data-page='welcome'] { grid-template-columns: 0 minmax(0, 1fr); }
   .toast { left: calc(50% + 34px); }
   #page { padding: 22px 22px 20px; border-radius: var(--r-3); }
   .hero { padding: 20px 24px 12px; }
+}
+/* A 460 px window can have just 230 CSS pixels at 200% zoom. Keep its
+   navigation available as a drawer without narrowing the page further. */
+@media (max-width: 390px) {
+  body:not([data-page='welcome']) { grid-template-columns: 0 minmax(0, 1fr); }
+  .rail:not([data-list='open']) #side { position: fixed; inset: 0 auto auto 0; width: 56px; padding: 5px 6px; }
+  .rail:not([data-list='open']) #side > :not(#names) { display: none; }
+  .rail[data-list='open'] #side { width: min(264px, 100%); }
+  body #strip { padding-left: 8px; gap: 0 2px; }
+  body:not(.toolbox) #strip .where { margin-left: 48px; font-size: var(--t-2); }
+  body #strip :is(.icon-btn, .shortcuts) { min-width: 0; width: min(16vw, 44px); }
+  .rail #page { margin-left: 6px; }
+  .rail .toast { left: 50%; }
 }
 @media (min-width: 701px) and (max-width: 1080px) {
   .hero { grid-template-columns: minmax(0, 1fr) 148px; }

@@ -11,6 +11,7 @@ const { request, choices, same, safe, describe } = require('../easier/lens');
 const MOVED = 'The window or control changed. Point to it and ask again.';
 const PRIVATE = 'Choose an ordinary app window. I leave games, private windows and password managers alone.';
 const NONE = 'I couldn’t identify that control. Move closer or say “Show numbers”.';
+const INCOMPLETE = 'I couldn’t read all the controls in front. Try pointing to one and asking “What’s under my cursor?”';
 const reply = (answer) => ({ answer, voice: '' });
 const sameId = (a, b) => !!a && String(a) === String(b);
 const limited = (name) => name.slice(0, 48);
@@ -33,16 +34,20 @@ module.exports = (ctx, { now = Date.now, later = setTimeout } = {}) => {
     if (!id || !pid || !exe || !sameId(id, input.foreground()) || raw.ownWindow?.(id) ||
       isProtected(id) || offLimits({ title, exe }) || /^(?:consent|logonui|credentialui(?:broker)?|lockapp)$/i.test(exe) ||
       ctx.parts.sidekick?.isGame?.({ id, title, exe })) deny(PRIVATE);
-    return { id, pid, title, since: version() };
+    return { id, pid, title, exe, since: version() };
   }
 
   function check(t, signal) {
     signal?.throwIfAborted();
-    if (talk.active === false || isProtected(t.id, t.since) || !sameId(t.id, raw.foreground()) ||
+    if (talk.active === false || isProtected(t.id, t.since) || raw.ownWindow?.(t.id) || raw.exeOfWindow(t.id) !== t.exe || !sameId(t.id, raw.foreground()) ||
       !sameId(t.id, input.foreground()) || raw.pidOf(t.id) !== t.pid || input.titleOf(t.id) !== t.title ||
       input.protectedGame?.(t.id)) deny(MOVED);
   }
-  const top = (t, r) => sameId(input.windowAt(r.x, r.y), r.layer || t.id);
+  function top(t, r) {
+    const id = r.layer || t.id;
+    return !isProtected(id, t.since) && !raw.ownWindow?.(id) && sameId(input.windowAt(r.x, r.y), id) &&
+      (!r.beside || sameId(input.windowAt(r.beside.x, r.beside.y), id));
+  }
   async function read(t, signal, patience = 1150) {
     check(t, signal);
     const o = await uia.outline(t.id, { max: 300, patience });
@@ -52,10 +57,40 @@ module.exports = (ctx, { now = Date.now, later = setTimeout } = {}) => {
   }
   async function verified(t, r, signal) {
     check(t, signal);
-    if (!top(t, r)) return false;
-    const hit = await uia.lookAt(r.x, r.y, r, { strict: true });
+    if (!top(t, r)) return null;
+    if (r.beside) {
+      // A web popover can obscure the row within the very same HWND.
+      // Verify its caption as well as the button before dispatching input.
+      const by = r.beside;
+      const label = await uia.lookAt(by.x, by.y, { ...by, direct: true }, { strict: true });
+      check(t, signal);
+      if (!label?.mine || label.off || label.away || label.password || (r.rowRuntime && label.runtime !== r.rowRuntime) || !top(t, r)) return null;
+    }
+    const hit = await uia.lookAt(r.x, r.y, { ...r, direct: true }, { strict: true });
     check(t, signal);
-    return !!hit?.mine && !hit.password && top(t, r);
+    if (!hit?.mine || hit.password || hit.off || hit.away || !top(t, r) || (r.runtime && r.runtime !== hit.runtime)) return null;
+    const layers = t.lookup && (raw.popupsOver?.(t.id) || input.popupsOver?.(t.id));
+    return !layers || sameId(layers[0] || t.id, r.layer || t.id) ? hit : null;
+  }
+  async function scoped(t, signal) {
+    check(t, signal);
+    const found = await uia.controls(t.id, t.lookup);
+    check(t, signal);
+    if (found?.items?.some((r) => !safe(r) || !top(t, r))) deny(MOVED);
+    return found;
+  }
+  async function recheck(t, item, signal) {
+    if (t.lookup) {
+      const found = await scoped(t, signal);
+      if (!found?.items || found.total !== t.total || found.enabled !== t.enabled) return null;
+      const matches = found.items.filter((r) => !r.off && same(item, r) &&
+        item.rowRuntime === r.rowRuntime && item.runtime === r.runtime && item.own === r.own &&
+        (item.type !== 50004 || !!r.focused === !!item.focused));
+      return matches.length === 1 ? matches[0] : null;
+    }
+    const o = await read(t, signal);
+    const matches = o && choices(o, {}).filter((r) => !r.off && same(item, r));
+    return matches?.length === 1 ? matches[0] : null;
   }
   async function inspect(t, p, signal) {
     // The common case takes one point query, even on a page with hundreds of buttons.
@@ -64,7 +99,7 @@ module.exports = (ctx, { now = Date.now, later = setTimeout } = {}) => {
     if (popup && !input.popupsOver?.(t.id)?.some((hwnd) => sameId(hwnd, id))) return reply(MOVED);
     const hit = await uia.lookAt(p.x, p.y, null, { strict: true });
     check(t, signal);
-    if (!sameId(id, input.windowAt(p.x, p.y)) || !hit || hit.password) return reply(NONE);
+    if (!sameId(id, input.windowAt(p.x, p.y)) || !hit || hit.password || hit.away) return reply(NONE);
     const r = hit.button ? { ...hit, name: hit.button, type: hit.buttonType || 50000 } : hit;
     if (!popup && safe(r)) return reply('The pointer is on ' + describe(r) + '.');
     const o = await read(t, signal);
@@ -77,31 +112,48 @@ module.exports = (ctx, { now = Date.now, later = setTimeout } = {}) => {
     if (!list.length) return reply(items.length ? 'That control is disabled.' : NONE);
     if (!ctx.parts.signals || !numbers()?.subset) return reply('The number overlay is unavailable. Try restarting Bob.');
     numbers().subset({ ...t, until: now() + 30000 }, list);
-    return reply(list.slice(0, 3).map((r, i) => (i + 1) + ' · ' + limited(r.name)).join('   ') +
+    const prefix = t.suggested && t.total === 1 ? 'I found a similar label. ' :
+      t.enabled > list.length ? 'Showing the first ' + list.length + ' of ' + t.enabled + '. ' :
+      t.lookup && t.enabled < t.total ? 'Only enabled controls are numbered. ' : '';
+    return reply(prefix + list.slice(0, 3).map((r, i) => (i + 1) + ' · ' + limited(r.name)).join('   ') +
       (list.length > 3 ? '   +' + (list.length - 3) : '') + '. Say “press 1” or “hide numbers”.');
   }
 
   async function act(t, item, action, signal) {
-    if (item.off) return reply('That control is disabled.');
     if (action === 'what') return reply(describe(item) + '.');
-    if (!['press', 'point', 'focus'].includes(action)) return reply('Use “press”, “point to” or “describe” with a highlighted number.');
+    if (item.off) return reply('That control is disabled.');
+    if (!['press', 'point', 'focus', 'set'].includes(action)) return reply('Use “press”, “point to” or “describe” with a highlighted number.');
     if (action === 'focus' && item.type !== 50004) return reply('Choose a text field to focus.');
     const guard = () => { check(t, signal); if (busy() || !top(t, item)) deny(MOVED); };
     guard();
+    // A numbered follow-up still means "turn on", never "toggle".
+    const set = t.lookup?.act === 'set' && ['set', 'press'].includes(action);
+    const desired = set && t.lookup.scope.checked, state = desired ? 'on' : 'off';
+    if (set && item.on == null) return reply('I can’t tell whether that control is on. I left it alone.');
+    if (set && item.on === desired) {
+      if (!await verified(t, { ...item, check: ['on', desired] }, signal)) return reply(MOVED);
+      return reply('“' + limited(item.name) + '” is already ' + state + '.');
+    }
     if (action === 'point') {
       if (!await verified(t, item, signal)) return reply(MOVED);
       guard();
       await input.glide(item.x, item.y, signal);
+      if (t.lookup && !await recheck(t, item, signal)) return reply(MOVED);
+      guard();
       return reply('Pointed to “' + limited(item.name) + '”.');
     }
     if (item.type === 50004 && item.focused) {
       const focused = await uia.focused({ identity: true });
       guard();
-      if (!focused || focused.password || focused.type !== item.type || tidyName(focused.name) !== tidyName(item.own ?? item.name) ||
+      if (!focused || focused.password || (item.runtime && focused.runtime !== item.runtime) ||
+          focused.type !== item.type || tidyName(focused.name) !== tidyName(item.own ?? item.name) ||
           !holds(item, focused, 4) || !holds(focused, item, 4) || !await verified(t, { ...item, check: ['focused', true] }, signal)) return reply(MOVED);
       guard();
       return reply('That field already has the keyboard. You can type now.');
     }
+    const link = t.lookup && item.type === 50005;
+    const originalLink = link && await verified(t, item, signal);
+    if (link && !originalLink?.destination) return reply(originalLink ? 'I couldn’t verify where that link goes. I left it alone.' : MOVED);
     const cmd = { op: 'click', label: item.name, x: item.x, y: item.y, mods: [] };
     const submit = runOK(input, item.name);
     const question = submit ? '' : await agent.risk(cmd, () => item, item.name);
@@ -110,30 +162,39 @@ module.exports = (ctx, { now = Date.now, later = setTimeout } = {}) => {
       (settings.get('approval') === 'always' || /\b(?:sign in|log in|allow|authorize|confirm|run|yes|ok|accept|install)\b/i.test(item.name) ? 'Press “' + limited(item.name) + '”?' : '');
     if (ask && !submit) {
       agent.halted = false;
-      if (!(await agent.askApproval(ask, { local: true })).yes) return reply('Cancelled.');
+      const context = t.lookup?.scope.row ? 'In the row for “' + limited(item.rowLabel) + '” — ' : '';
+      if (!(await agent.askApproval(context + ask, { local: true })).yes) return reply('Cancelled.');
       guard();
-      const o = await read(t, signal);
-      if (!o || choices(o, {}).filter((r) => !r.off && same(item, r)).length !== 1) return reply(MOVED);
+      if (!await recheck(t, item, signal)) return reply(MOVED);
     }
     guard();
     const target = item.on != null ? { ...item, check: ['on', item.on] } :
       item.open != null ? { ...item, check: ['open', item.open] } : item;
     await input.click(item.x, item.y, { signal, sure: async () => {
       guard();
+      let verifyRun;
       if (submit) {
         agent.halted = false;
-        await agent.guardRunSubmit(signal, { local: true });
+        verifyRun = await agent.guardRunSubmit(signal, { local: true });
         guard();
       } else if (runOK(input, item.name)) deny(MOVED);
       // A point lookup can't identify the row of a repeated action, e.g.
       // "Edit" in a table which re-sorted while the pointer was moving.
-      if (submit || item.rowLabel || (item.open != null && item.on != null)) {
-        const o = await read(t, signal);
-        if (!o || choices(o, {}).filter((r) => !r.off && same(item, r)).length !== 1) deny(MOVED);
-      }
-      if (!await verified(t, target, signal)) deny(MOVED);
+      if ((t.lookup || submit || item.rowLabel || item.rowKey || (item.open != null && item.on != null)) && !await recheck(t, item, signal)) deny(MOVED);
+      const hit = await verified(t, target, signal);
+      if (!hit || (link && hit.destination !== originalLink.destination)) deny(MOVED);
+      // The UIA reads above can take time after approval. A different
+      // command must not inherit that approval at mouse-down.
+      if (verifyRun) await verifyRun();
       guard();
     } });
+    if (set) {
+      // A provider may lag or the row may disappear. Never toggle again
+      // just because the new state could not be confirmed.
+      const changed = await recheck(t, { ...item, on: desired }, signal).catch(() => null);
+      signal.throwIfAborted();
+      return reply(changed ? '“' + limited(item.name) + '” is ' + state + '.' : 'I pressed it once. I couldn’t confirm the new state.');
+    }
     return reply('Pressed “' + limited(item.name) + '”.');
   }
 
@@ -190,21 +251,32 @@ module.exports = (ctx, { now = Date.now, later = setTimeout } = {}) => {
     if (ask.act === 'cancel') { cancel(); return reply('Button alert is off.'); }
     if (ask.act === 'status') return reply(watch ? 'Watching for “' + limited(watch.label) + '”.' : 'No button alert is running.');
     if (ask.act === 'hide') { hide(); return reply('Highlights hidden.'); }
+    if (ask.act === 'clarify') { hide(); return reply('Name one control and one row, such as “Click Edit beside Invoice 104”.'); }
     if (busy()) return reply('Finish the open request first, then ask again.');
     if (ask.pick) {
       const up = subset(), item = up?.list[ask.n - 1];
       if (!item || now() >= up.lens.until) return reply('Choose a highlighted number or ask me to show nearby controls again.');
-      if (ask.act === 'what') return reply(describe(item) + '.');
-      hide();
-      const o = await read(up.lens, signal);
-      const matches = o && choices(o, {}).filter((r) => !r.off && same(item, r));
-      if (matches?.length !== 1) return reply(MOVED);
-      return act(up.lens, matches[0], ask.act, signal);
+      if (ask.act === 'what' && !up.lens.lookup) return reply(describe(item) + '.');
+      if (ask.act !== 'what') hide();
+      const match = await recheck(up.lens, item, signal);
+      if (!match) { hide(); return reply(MOVED); }
+      return act(up.lens, match, ask.act, signal);
     }
     const t = current(), p = input.cursor();
     if (ask.anchor && !sameId(t.id, ask.anchor)) return reply(MOVED);
     if (ask.act === 'inspect') return inspect(t, p, signal);
     if (ask.act !== 'watch') numbers()?.hide();
+    if (ask.scope) {
+      const { act: action, label, role, scope } = ask;
+      t.lookup = { act: action, label, role, scope };
+      const found = await scoped(t, signal);
+      if (!found?.items?.length) return reply(found?.problem || INCOMPLETE);
+      t.total = found.total;
+      t.enabled = found.enabled;
+      t.suggested = found.suggested;
+      if (action === 'show' || found.total !== 1 || found.suggested) return show(t, found.items);
+      return act(t, found.items[0], action, signal);
+    }
     const o = await read(t, signal);
     if (!o) return reply(NONE);
     if (ask.act === 'watch') return start(t, ask, o, p, signal);
@@ -219,10 +291,15 @@ module.exports = (ctx, { now = Date.now, later = setTimeout } = {}) => {
   }
 
   function stop() { operation?.abort(); cancel(); hide(); }
+  const command = (text) => request(text, subset()?.list.length);
+  function targeted(text) {
+    const ask = command(text);
+    return !!ask && !['help', 'hide', 'cancel', 'status', 'clarify'].includes(ask.act);
+  }
   const skill = {
     order: 6.7, own: true, brief: true,
     match(text, { direct, practice, anchor } = {}) {
-      const ask = request(text, subset()?.list.length);
+      const ask = command(text);
       if (!ask || (ask.act === 'inspect' && ctx.parts.own?.pointed?.())) return null;
       ask.read = direct === 'spoken';
       ask.anchor = anchor;
@@ -250,5 +327,5 @@ module.exports = (ctx, { now = Date.now, later = setTimeout } = {}) => {
     stop();
     for (const event of ['lock-screen', 'suspend']) power?.removeListener?.(event, stop);
   });
-  return { stop, watching: () => !!watch, recognizes: (text) => !!request(text, subset()?.list.length) };
+  return { stop, watching: () => !!watch, recognizes: (text) => !!command(text), targeted };
 };

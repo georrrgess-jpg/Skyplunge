@@ -1,11 +1,7 @@
 'use strict';
 // How a subject looks on the pages for learning: its colour and a picture for its cover, and drawings to stand among the words.
 // The same pictures and diagrams as on the board, so that a deck, a worksheet and an explanation of one topic look alike.
-const { bare } = require('../drawing');
 const { makeTheme } = require('../drawing/theme');
-const { Scene, toSvg } = require('../drawing/scene');
-const { guessPic, drawPic } = require('../drawing/pics');
-const { worldOf } = require('../drawing/worlds');
 const { KIND } = require('../drawing/parse');
 
 // The hue of a world on Bob's own pages, by name in renderer/home/learn.css, and the picture when the name of the topic has none.
@@ -31,6 +27,9 @@ const apart = (svg) => {
 function subject(name, more = '') {
   const key = `${name}|${String(more).slice(0, 200)}`;
   if (kept.has(key)) return kept.get(key);
+  const { Scene, toSvg } = require('../drawing/scene');
+  const { guessPic, drawPic } = require('../drawing/pics');
+  const { worldOf } = require('../drawing/worlds');
   const world = worldOf(name, more, 1), tongue = LANGUAGE.test(name), pic = guessPic(name, world) || (tongue ? 'chat' : SIGN[world]);
   const art = {};
   for (const look of ['light', 'dark']) {
@@ -60,6 +59,8 @@ function figure({ kind, title = '', lines, hue = 'amber' } = {}) {
   const k = KIND.get(String(kind || '').trim().toLowerCase());
   const own = (Array.isArray(lines) ? lines : String(lines || '').split('\n')).slice(0, 40).map((l) => String(l).replace(/^\s*\|\s?/, '').slice(0, 300)).filter((l) => l.trim());
   if (!FIGURES.has(k) || !own.length) return null;
+  const { bare } = require('../drawing');
+  const { toSvg } = require('../drawing/scene');
   try {
     const out = { title: String(title).slice(0, 120), kind: k };
     for (const look of ['light', 'dark']) {
@@ -70,7 +71,9 @@ function figure({ kind, title = '', lines, hue = 'amber' } = {}) {
       Object.assign(out, { [look]: apart(toSvg({ w: w + pad * 2, h: h + pad * 2, paper: 'none', items: scene.items, fills: scene.fills, title: out.title })), w: Math.round(w + pad * 2), h: Math.round(h + pad * 2) });
     }
     return out;
-  } catch {
+  } catch (error) {
+    // A broken or missing renderer is an installation error, not malformed lesson data.
+    if (error?.code === 'MODULE_NOT_FOUND' || error instanceof SyntaxError) throw error;
     return null;
   }
 }

@@ -154,6 +154,10 @@ async function draw(plan, { stroke, pick, front, seen, signal, mine = () => {}, 
   if (seen && first > 0) steps.unshift(...steps.splice(first, 1));
   let proven = trust;
   outer: for (const { swatch, outline, lines: some, ms } of steps) {
+    // A palette change is input too. Don't click a new window between
+    // colour groups, even if the last stroke landed in the right place.
+    if (signal?.aborted) break;
+    if (front() !== window) { cut = 'window'; break; }
     const slow = () => (done > 1500 ? Math.max(1, (now() - start) / done) : 1);
     if (!outline && now() - start + (kept + PICK_MS) * slow() > limit) { cut = 'time'; continue; }
     if (swatch && swatch !== last) {
@@ -178,6 +182,7 @@ async function draw(plan, { stroke, pick, front, seen, signal, mine = () => {}, 
       // A look at the first line of each colour: nothing there means that it is not a brush that he holds.
       const mark = await seen(p);
       mine();
+      if (front() !== window) { cut = 'window'; break outer; }
       if (mark === 'nothing' && !/^Light|^White/.test(swatch || '')) { cut = 'nothing'; lines--; break outer; }
       if (!Array.isArray(mark) || !swatch) continue;
       if (rightColour(mark, swatch)) { proven ||= strong(swatch); continue; }

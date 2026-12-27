@@ -5,6 +5,7 @@
 const { appOf, pageTitle } = require('../guides');
 const { isBrowser } = require('../apps');
 const { isPrivate } = require('../hearing');
+const privateView = require('../private-view');
 const { toMarks, squash, unmarked } = require('./marks');
 
 const COPY_MS = 600; // a program that has something to copy has done so by then
@@ -28,6 +29,8 @@ const READERS = new Set(['pdf']);
 const WRITES = new Set(['word', 'gdocs', 'notepad']);
 const LOCKED = /\[?\b(?:read[- ]only|protected view|view only|schreibgeschützt)\b\]?/i;
 const EDIT = 50004;
+const DOCUMENT = 50030;
+const FOCUS = ['name', 'type', 'window', 'x', 'y', 'w', 'h'];
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const same = (a, b) => squash(a) === squash(b);
@@ -42,8 +45,13 @@ class Selected {
     Object.assign(this, deps);
     this.times = { copy: COPY_MS, sure: SURE_MS, landed: LANDED_MS, back: BACK_MS, wake: WAKE_MS, still: STILL_MS, ...deps.times };
     this.pressed = 0; // when the user last pressed something in the program in front
+    this.activity = 0; // changes even when two presses fall in the same millisecond
     // What is pressed on his own card or typed to him changes nothing there.
-    this.input.on('user', (p) => p?.pressed && !this.own?.() && this.front() && (this.pressed = Date.now()));
+    this.input.on('user', (p) => {
+      if (!p?.pressed || this.own?.() || !this.front()) return;
+      this.pressed = Date.now();
+      this.activity++;
+    });
   }
 
   front() {
@@ -78,24 +86,36 @@ class Selected {
   /**
    * The text that is selected in front.
    * @param write whether something is to be put in its place, so its formatting matters
+   * @param exact require a verified selection and never press a key to obtain it
    * @returns null when there is none; { no } when it is none of his business ('private', 'vault', 'password');
    *          or { text, marks, font, rich, win, app, editable, told, cell, terminal, raw }: `editable` is null when nobody knows,
    *          `told` when Windows can tell what is selected there, `marks` the text with its bold and lists, `rich` when the program takes such
    */
-  async take({ write = false, signal } = {}) {
+  async take({ write = false, exact = false, signal } = {}) {
     // What was typed to Bob had the keyboard until just now.
     for (let i = 0; i < 8 && !this.front() && !signal?.aborted; i++) await sleep(this.times.wake);
     const at = this.look();
     if (at.no) return ['private', 'vault'].includes(at.no) ? at : null;
+    const version = privateView.version(), activity = this.activity;
+    if (privateView.isProtected(at.win.id)) return { no: 'private' };
     if (at.sheet && !write) return null; // a cell is always selected, which says nothing
     const seen = await this.seen(at);
-    if (signal?.aborted) return null;
+    if (signal?.aborted || this.changed(at.win)) return null;
+    if (privateView.isProtected(at.win.id, version)) return { no: 'private' };
     if (seen ? seen.password : await this.uia.focusedIsPassword?.()) return { no: 'password' };
     if (seen && (isPrivate(seen.window) || VAULT.test(isBrowser(at.win) ? seen.window || '' : ''))) return { no: 'private' };
     if (/^terminal\b/i.test(seen?.name || '') && at.code) at.terminal = true; // the one inside an editor
     const knows = !!seen?.known && !PAINTED.has(at.app) && !at.sheet;
     // `seen` is the text in the words of Windows; what is copied may have bullets or breaks that it does not tell of.
-    const s = { ...at, text: seen?.text || '', seen: seen?.text || '', told: knows && !!seen.text.trim(), editable: this.writable(at, seen) };
+    const s = { ...at, text: seen?.text || '', seen: seen?.text || '', told: knows && !!seen.text?.trim(), editable: this.writable(at, seen) };
+    if (exact) {
+      // Preview never presses Ctrl+C. Rich editors, browsers and readers may supply
+      // words here but replacing them with a plain list could strip their formatting.
+      if (!s.told || at.terminal || seen.password !== false || activity !== this.activity) return null;
+      s.editable = at.app === 'notepad' && at.win.exe === 'notepad' && !!at.win.id && !s.locked && seen.readonly === false && [EDIT, DOCUMENT].includes(seen.type);
+      s.proof = { version, activity, focus: FOCUS.map((key) => seen[key]) };
+      return this.samePlace(s) ? s : null;
+    }
     if (at.terminal) return s.text.trim() ? { ...s, editable: false } : null; // there ctrl+c means something else
     if (!s.text.trim() && knows && !at.code) return null;
     if (!seen && at.code) return null; // the cursor may be in its terminal
@@ -116,6 +136,78 @@ class Selected {
       if (m.marked && !/[*`]|\]\(|<\/?u>|~~/.test(text) && squash(unmarked(m.text)).replace(/^(?:-|\d+\.)/, '').length >= squash(text).length * 0.9) s.marks = m.text;
     }
     return s;
+  }
+
+  /** Only for an explicit clipboard request. Never read an in-flight paste or a private clipboard. */
+  async copiedLines(signal) {
+    for (let i = 0; i < 8 && !this.front() && !signal.aborted; i++) await sleep(this.times.wake);
+    const { clip } = this, version = privateView.version(), front = this.front();
+    if (!front) return null;
+    const blocked = () => signal.aborted || this.changed(front) || offLimits(this.front()) ||
+      privateView.isProtected(front.id, version) || !!(clip.saved || clip.giving);
+    if (blocked() || await this.uia.focusedIsPassword?.() || await clip.isSecret() || blocked()) return { no: 'private' };
+    const text = await this.clipboard.readText();
+    if (blocked() || await clip.isSecret() || blocked()) return { no: 'private' };
+    return text?.trim() ? { text, editable: false } : null;
+  }
+
+  /** A preview is tied to one exact selection. Never find the same words elsewhere or ignore spaces. */
+  samePlace(s) {
+    const at = this.look();
+    return !at.no && at.app === s.app && String(at.win.id) === String(s.win.id) && at.win.exe === s.win.exe &&
+      at.win.title === s.win.title && this.activity === s.proof.activity && !privateView.isProtected(s.win.id, s.proof.version);
+  }
+
+  async verified(s) {
+    if (!s.editable || !this.samePlace(s)) return false;
+    const now = await this.ask(s.win.id);
+    return now?.known === true && now.password === false && now.readonly === false && now.text === s.seen &&
+      FOCUS.every((key, i) => now[key] === s.proof.focus[i]) && this.samePlace(s);
+  }
+
+  /** The person chose Replace. Check again after borrowing the clipboard, immediately before the key. */
+  async replaceLines(s, text, live) {
+    const { clip, input, agent } = this;
+    if (!live() || !(await this.verified(s))) return false;
+    if (await clip.isSecret() || clip.saved || clip.giving) return 'clipboard';
+    if (!live()) return false;
+    await clip.borrow();
+    if (clip.lost || !live() || !this.samePlace(s)) {
+      const lost = clip.lost;
+      clip.keep();
+      clip.lost = false; // nothing was written, so the user's clipboard was never lost
+      return lost ? 'clipboard' : false;
+    }
+    try {
+      try {
+        await clip.put({ text });
+      } catch (error) {
+        if (error.missing) return 'clipboard';
+        throw error;
+      }
+      if (!live() || !(await this.verified(s))) return false;
+      const ready = await this.clipboard.readText().catch(() => null);
+      if (ready === null || plain(ready) !== plain(text)) return 'clipboard';
+      if (!live() || !this.samePlace(s)) return false;
+      try {
+        await input.combo(['ctrl', 'v']);
+      } catch {
+        // The editor may already have received the key before the bridge failed.
+        return 'unconfirmed';
+      } finally {
+        clip.pasted();
+      }
+      agent.typed = (agent.typed || '') + '(reviewed text)';
+    } finally {
+      await clip.giveBack();
+    }
+    // A paste was dispatched. If Windows can't confirm it, never try the same key again.
+    const left = () => !live() || this.changed(s.win) || this.look().no || privateView.isProtected(s.win.id, s.proof.version);
+    if (left()) return 'unconfirmed';
+    const after = await this.ask(s.win.id);
+    if (!after?.known || after.password !== false || after.text === s.seen || left()) return 'unconfirmed';
+    const found = after.text === text || (await Promise.resolve(this.uia.before?.(text)).catch(() => null)) === true;
+    return found && !left() ? true : 'unconfirmed';
   }
 
   /** One cell with words in it is a text; a table, a number or a formula is not. */

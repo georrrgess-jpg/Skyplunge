@@ -1,7 +1,6 @@
 'use strict';
 // The diagram that Bob is drawing: takes its lines as the model writes them, shows
 // it growing on the board, and changes one that is already there.
-const { render } = require('./index');
 const { header, item, pair, arrows, keyOf } = require('./parse');
 
 const PACE = 130; // between two looks at a growing diagram
@@ -115,6 +114,8 @@ class Sketch {
   }
 
   put({ head, lines }, growing, live = false) {
+    // Installing the board and parsing the command don't need the rendering engines.
+    const { render } = require('./index');
     const picture = this.screenshot && /^(?:shot|screen)/i.test(head) ? this.screenshot : this.picture();
     const id = (growing && this.draft?.id) || this.pending || this.idFor({ head, lines });
     if (id !== this.last?.id) this.values = {};

@@ -24,7 +24,7 @@ function changedTarget(bob, p, hit) {
   if (p.hwnd && hwnd && String(p.hwnd) !== String(hwnd)) return true;
   const a = p.hit;
   if (a.origin && hit.layer || a.layer && hit.origin) return true;
-  return ['layer', 'automationId', 'url', 'rowLabel'].some((key) => a[key] && hit[key] && a[key] !== hit[key]);
+  return ['layer', 'automationId', 'url', 'rowLabel', 'rowKey'].some((key) => a[key] && hit[key] && a[key] !== hit[key]);
 }
 
 /** The words of a click that is only to bring a window to the front, which the keyboard does not need when it is there. */
@@ -62,7 +62,7 @@ async function needless(bob, hit, label, batch, { named: byName = false } = {}) 
   if (!batch || batch.going || !hit?.type) return '';
   if (focuses(bob, label, hit)) return 'That window is in front already and takes the keyboard, so it was not clicked.';
   const it = stateOf(bob, hit), name = short(hit.name || label || '', 40), wish = bob.wish || '', say = plain(label || '');
-  const key = JSON.stringify([bob.input.foreground?.()?.toString(), hit.layer, hit.automationId, hit.rowLabel, hit.type, hit.name, Math.round(hit.x), Math.round(hit.y)]);
+  const key = JSON.stringify([bob.input.foreground?.()?.toString(), hit.layer, hit.automationId, hit.rowLabel, hit.rowKey, hit.type, hit.name, Math.round(hit.x), Math.round(hit.y)]);
   const leave = (why) => {
     if (bob.spared?.key === key && bob.spared.batch !== batch && Date.now() - bob.spared.at < 30e3) return (bob.spared = null), '';
     bob.spared = { key, batch, at: Date.now() };

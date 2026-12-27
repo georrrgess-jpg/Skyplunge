@@ -4,6 +4,7 @@
 // has something wrong with it is left out, so that the rest is there at once.
 const SLOW_MS = 900, TOOL_MS = 140; // Home waits 90 ms to ask and settles on its first result after 260 ms.
 const EACH = 4;
+const SCOPE = new Set(['all', 'files', 'tasks', 'history', 'rewind', 'memory', 'tools', 'settings', 'math']);
 const plain = (s) => String(s || '').normalize('NFKD').replace(/\p{M}/gu, '').replace(/[’‘]/g, "'").toLowerCase();
 const short = (s, n) => ((s = String(s || '').replace(/\s+/g, ' ').trim()), s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
 
@@ -72,19 +73,57 @@ function fitting(rows, words, of, most = EACH) {
 }
 const day = (at) => new Date(at).toLocaleDateString([], { month: 'short', day: 'numeric' });
 
+// '=' is an explicit, local-only request. Use the same arithmetic grammar as
+// speech. A broken expression, an unsafe integer or an unsupported conversion
+// never becomes a personal search, a model question or a desktop command.
+function instant(input) {
+  if (typeof input !== 'string' || !input.trim() || input.length > 100) return null;
+  const words = input.trim().replace(/[−–]/g, '-').replace(/×/g, '*').replace(/÷/g, '/');
+  if (/\d{16}/.test(words)) return null;
+  const expression = words.replace(/(\d+(?:\.\d+)?)\s*%\s+(of|off)\s+(?=[\d.(])/i,
+    (_, fraction, op) => (op.toLowerCase() === 'off' ? '(1-' : '(') + fraction + '/100)*');
+  const n = require('./quick').calculate(expression, { safe: true });
+  if (n !== null && Math.abs(n) <= Number.MAX_SAFE_INTEGER) {
+    const value = Number.isInteger(n) ? n : Number(n.toPrecision(14));
+    return { text: String(value), note: n === value ? 'Copy result' : 'Copy rounded result' };
+  }
+  const converted = require('./facts').units(words);
+  if (!converted || /\b(?:Infinity|NaN)\b/.test(converted.answer)) return null;
+  return { text: converted.answer, note: 'Copy conversion' };
+}
+
 /**
  * @param o { ask(page, name, data), pages: names of those that are there, tasks: his list as views }
  * @returns [{ name, items: [{ icon, text, note, go?: page, find?: words, call?: [page, handler, data] }] }], only groups with something in them
  */
-async function seek(words, { ask, pages, tasks = [], slow = SLOW_MS }) {
-  words = String(words || '').trim().slice(0, 100);
-  if (words.length < 2) return [];
-  const tool = shortcut(words, pages);
+async function seek(input, { ask, pages, tasks = [], slow = SLOW_MS }) {
+  const { words: raw, scope } = typeof input === 'string' ? { words: input, scope: 'all' } : input || {};
+  if (!SCOPE.has(scope) || typeof raw !== 'string' || raw.length > 100) return [];
+  const words = raw.trim();
+  if (scope === 'math') {
+    const answer = instant(words);
+    return answer ? [{ name: 'Quick answer', items: [{ ...answer, icon: 'copy', copy: answer.text }] }] : [];
+  }
+  if (words.length < 2 || scope === 'settings') return [];
+  const tool = (scope === 'tools' || scope === 'all') && shortcut(words, pages);
+  const wanted = (name) => scope === 'all' || scope === name;
+  if (wanted('tasks') && typeof tasks === 'function') {
+    try { tasks = tasks(); } catch { tasks = []; }
+  }
+  if (!wanted('tasks') || !Array.isArray(tasks)) tasks = [];
   // Share one deadline and release it when the last source answers. For a known phrase,
   // leave time for the finder to settle on the page even when a local index is busy.
   let timer;
-  const deadline = new Promise((resolve) => { timer = setTimeout(resolve, tool ? Math.min(slow, TOOL_MS) : slow, null); });
-  const get = (page, name, data) => !pages.includes(page) ? null : Promise.race([Promise.resolve().then(() => ask(page, name, data)).catch(() => null), deadline]);
+  const deadline = new Promise((resolve, reject) => {
+    timer = setTimeout(() => scope === 'all' ? resolve(null) : reject(Error('Search took too long.')), tool ? Math.min(slow, TOOL_MS) : slow);
+  });
+  const get = (page, name, data) => {
+    if (!wanted(page) || !pages.includes(page)) return null;
+    const source = Promise.resolve().then(() => ask(page, name, data));
+    // A broad search is useful when one source is slow. For an explicit
+    // filter we must distinguish a failed lookup from zero matches.
+    return Promise.race([scope === 'all' ? source.catch(() => null) : source, deadline]);
+  };
   const long = words.length > 2;
   const [history, memory, learned, skills, spaces, study, sheets, rules, files, seen] = await Promise.all([
     get('history', 'list'), get('memory', 'list'), get('learned', 'list'), get('skills', 'list'), get('spaces', 'list'), get('study', 'view'), get('sheets', 'view'), get('rules', 'view'), long && get('files', 'search', words), long && get('rewind', 'search', words),
@@ -100,7 +139,7 @@ async function seek(words, { ask, pages, tasks = [], slow = SLOW_MS }) {
       ...fitting(study?.decks, words, (x) => [x.name]).map((x) => ({ icon: 'quiz', text: x.name, note: x.all ? `${x.all} due` : 'Cards', go: 'study', open: x.id })),
       ...fitting(sheets?.sheets, words, (x) => [x.title, x.subject]).map((x) => ({ icon: 'text', text: x.title, note: 'Worksheet', go: 'sheets', open: x.id })),
     ].slice(0, EACH + 1)],
-    ['Your files', distinct(files).map((f) => ({ icon: 'page', text: f.name, note: [f.place, f.folder].find(Boolean), call: ['files', 'open', f.id] }))],
+    ['Your files', distinct(files).map((f) => ({ icon: 'page', text: f.name, note: [f.folder, f.place].filter(Boolean).join(' · '), call: ['files', 'open', f.id] }))],
     ['What I did', fitting(jobs, words, (j) => [j.text, j.said, ...(j.did || [])]).map((j) => ({ icon: 'history', text: short(j.text, 90), note: day(j.at), go: 'history', find: short(j.text, 60).replace(/…$/, '') }))],
     ['What I know', [
       ...fitting(memory?.items, words, (x) => [x.text]).map((x) => ({ icon: 'memory', text: short(x.text, 90), go: 'memory', find: words })),
@@ -109,4 +148,4 @@ async function seek(words, { ask, pages, tasks = [], slow = SLOW_MS }) {
     ['What you had open', distinct(seen).map((e) => ({ icon: 'rewind', text: short(e.title || e.file || e.name || e.app, 90), note: e.host || e.app || '', call: ['rewind', 'open', e.id] }))],
   ].filter(([, items]) => items.length).map(([name, items]) => ({ name, items }));
 }
-module.exports = { seek, fitting };
+module.exports = { seek, fitting, instant };

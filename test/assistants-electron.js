@@ -197,9 +197,25 @@ async function check(mode) {
   await click('Undo last change');
   await wait('document.querySelector(".coach-message")?.textContent.includes("restored")');
   assert.equal(prefs.pace, 'smart');
-  console.log('Cost coach read local estimates, applied Saver and restored Smart through the sandbox.');
-  const everyday = async (id) => {
+  const savedChoices = { ...prefs };
+  await click('Use next session');
+  await wait('document.querySelector(".coach-saver")?.classList.contains("active")');
+  assert.equal(ctx.settings.sessionSaver, true);
+  assert.equal(ctx.talk.active, false);
+  assert.deepEqual(prefs, savedChoices);
+  await click('End Session Saver');
+  await wait('!document.querySelector(".coach-saver")?.classList.contains("active")');
+  assert.equal(ctx.settings.sessionSaver, false);
+  assert.deepEqual(prefs, savedChoices);
+  console.log('Cost coach applied and restored saved choices. Session Saver left the sleeping session and saved choices alone.');
+  const leaveTableFor = async (id) => {
     home.open(id);
+    await wait('document.querySelector("dialog[open] h2")?.textContent === "Leave this page?"');
+    assert.match(await run('document.querySelector("#leave-warning").textContent'), /working table and its examples/);
+    assert.equal(await run('document.activeElement.textContent'), 'Stay here');
+    await click('Leave page');
+  };
+  const everyday = async (id) => {
     await wait('!!document.querySelector("#view .'+id+'-page h1")');
     assert.ok(privacy.active());
   };
@@ -227,11 +243,21 @@ async function check(mode) {
   await click('Undo batch');
   await wait('document.querySelectorAll(".pattern-scroll input").length === 7');
   if (encrypted) {
+    await leaveTableFor('dinner');
     await everyday('dinner');
     await run('document.querySelector(".daily-grid input").value = "A household"');
     await click('Plan dinners');
     await wait('document.querySelectorAll(".dish").length === 5');
-    assert.ok(!fs.readFileSync(path.join(profile,'dinner-private.json'),'utf8').includes('A household'));
+    const record = () => fs.readFileSync(path.join(profile,'dinner-private.json'),'utf8');
+    const originalPlan = record();
+    assert.ok(!originalPlan.includes('A household'));
+    await click('Swap');
+    await wait('!!document.querySelector("dialog[open] .dinner-preview")');
+    assert.equal(await run('document.activeElement.textContent'), 'Cancel');
+    assert.equal(record(), originalPlan);
+    await click('Cancel');
+    await wait('!document.querySelector("dialog[open]")');
+    assert.equal(record(), originalPlan, 'discarding a meal preview never rewrites the saved plan');
     await click('♡ Like');
     await wait('document.querySelector("#view").innerText.includes("♥ Liked")');
     await say('What can I cook with what I have?');
@@ -262,11 +288,12 @@ async function check(mode) {
     await click('Save PDF');
     await wait('document.querySelector(".daily-note").innerText.includes("Saved to")');
     assert.equal(fs.readFileSync(pdf).subarray(0,4).toString(),'%PDF');
+    home.open('dinner');
     await everyday('dinner');
     await wait('document.querySelector("#view").innerText.includes("♥ Liked")');
-  }
+    home.open('play');
+  } else await leaveTableFor('play');
   console.log('Everyday pages opened through Home. Verified batch preview and undo' + (encrypted ? ', encrypted planner, paper and native PDF.' : '.'));
-  home.open('play');
   await page('play');
   assert.equal(ctx.parts.guard.enabled(), false);
   assert.equal(ctx.parts.translation.active(), false);

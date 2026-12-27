@@ -12,7 +12,6 @@
 const { KIND, keyOf, item, strip, powers } = require('./parse');
 const { readGraph } = require('./read-graph');
 const { byDepth, diamond } = require('./graph');
-const { bare } = require('./index');
 const { makeTheme } = require('./theme');
 const { Scene, toSvg } = require('./scene');
 const { sums, sheet } = require('./sums');
@@ -24,13 +23,16 @@ const { within, drawPic, guessPic, heartOf, hash } = require('./pics');
 const { worldOf, worldFor, scenery } = require('./worlds');
 const { figure, candidates, groundOf, nameOf } = require('./figures');
 const { situated, told, panel } = require('./situ');
-const { SCENES, plain: side } = require('./scenes');
 const { FORMS, listed, talking } = require('./forms');
-const { RULERS } = require('./ruler');
-const NEW = new Set([...Object.keys(FORMS), ...Object.keys(RULERS), 'plot', 'like', 'effect']); // those without a plain diagram behind them
-NEW.delete('sequence');
-const { callouts } = require('./notes');
 const { toneOf, stateOf } = require('./states');
+// An explanation made of connected steps needs no plots, charts or special forms.
+const otherScenes = require('../later').later(() => {
+  const { SCENES, plain } = require('./scenes');
+  const { RULERS } = require('./ruler');
+  const NEW = new Set([...Object.keys(FORMS), ...Object.keys(RULERS), 'plot', 'like', 'effect']); // those without a plain diagram behind them
+  NEW.delete('sequence');
+  return { SCENES, plain, NEW };
+});
 
 const MOST = 12, SAY = 420;
 const own = new Set(['bar', 'line', 'area', 'stacked', 'pie', 'donut', 'scatter', 'table', 'timeline', 'steps', 'cycle', 'pyramid', 'funnel', 'waterfall', 'venn', 'matrix', 'swot', 'progress', 'kpi', 'sankey', 'heat', 'sparks', 'cards', 'decide', 'layers', 'before', 'calc', 'formula', 'code', 'shot', 'parts', 'tree', 'mind', 'sequence', 'gantt', 'info', 'zoom', 'worked', 'plot', 'cause', 'scale', 'spectrum', 'myth', 'like', 'effect', 'recap']);
@@ -157,7 +159,7 @@ class Story {
     if (!drawn) this.shared(scene, i, seed);
     const body = scene.items.splice(0), hue = i % 8;
     // Callouts look for free paper around what is there.
-    const noted = s.notes?.length ? callouts(scene, s.notes, this.parts({ items: body }, { ...s, kind }), body, { x0: 18, y0: TOP - 10, x1: W - 18, y1: H - 12, cx: W / 2 }) : [];
+    const noted = s.notes?.length ? require('./notes').callouts(scene, s.notes, this.parts({ items: body }, { ...s, kind }), body, { x0: 18, y0: TOP - 10, x1: W - 18, y1: H - 12, cx: W / 2 }) : [];
     body.push(...scene.items.splice(0));
     scenery(scene, { w: W, h: H, seed, i, over: body });
     // What it is all about, and what this scene is about.
@@ -187,6 +189,7 @@ class Story {
 
   /** A scene that is a diagram of another kind: set for the stage where there is a way to, else as large as fits, on a sheet. */
   other(scene, s, options) {
+    const { NEW, SCENES } = otherScenes();
     const mark = scene.items.length;
     let done = false;
     try {
@@ -203,6 +206,7 @@ class Story {
       if (s.lines.length) return;
       throw new Error('');
     }
+    const { bare } = require('./index');
     const made = bare(s.kind, scene.theme, s.lines, { ...options, stage: true, ...(/^(?:tree|mind)$/.test(s.kind) && { title: s.title || this.title }) });
     if (made.list) {
       if (listed(scene, made.list, options)) return;
@@ -262,7 +266,7 @@ class Story {
     const set = { lit, fresh, sub: new Map(upto.nodes.map((n) => [n.id, n.sub])) };
     if (situated(scene, { ...set, titles: [this.title, ...plain.map(({ s }) => s.title)], all, upto }) || (now.edges.length && plain.length > 1 && situated(scene, { ...set, titles: [this.title, this.scenes[i].title], all: now, upto: now }))) return;
     // Things that nothing joins, here or in another scene, stand side by side.
-    if (!all.edges.length && plain.length === 1 && side(scene, this.scenes[i].lines)) return;
+    if (!all.edges.length && plain.length === 1 && otherScenes().plain(scene, this.scenes[i].lines)) return;
     // Where a scene has callouts, paper is kept free for them in all that share the picture.
     const low = plain.some(({ s }) => s.notes?.length) ? 62 : 0, at = arrange(t, all.nodes, all.edges, seed, low), P = (id) => at.nodes.get(id), of = new Map(all.nodes.map((n) => [n.id, n]));
     for (const e of all.edges) {

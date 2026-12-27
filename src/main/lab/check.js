@@ -4,13 +4,13 @@
 // nothing, a task that cannot be solved, a part that is nowhere: such things are left out, or put where they can be used. Of
 // what is left there is always a whole picture, or none at all.
 const { compile, nameOf, FUNCTIONS } = require('../drawing/formula');
-const { NAMES } = require('../drawing/pics');
+const { later } = require('../later');
 
 const MOST = { vars: 6, out: 8, places: 5, items: 14, charts: 2, tries: 4, notice: 3, near: 6 };
 const SHAPES = new Set(['pic', 'box', 'ball', 'liquid', 'pipe', 'arrow', 'gas', 'wave', 'spring', 'bar']);
 const ROOMS = new Set(['room', 'sky', 'ground', 'water', 'space']), HUES = new Set(['gold', 'coral', 'pink', 'violet', 'blue', 'teal', 'green', 'red', 'orange', 'steel', 'copper', 'water']);
 const SUBJECTS = ['Space', 'Earth', 'Life', 'Physics', 'Machines', 'Music', 'Money', 'Numbers', 'Computers', 'Chemistry', 'History', 'Everyday'];
-const PICS = new Set(NAMES);
+const pictures = later(() => new Set(require('../drawing/pics').NAMES));
 
 const text = (s, n) => (typeof s === 'string' || typeof s === 'number' ? String(s).replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069]+/g, ' ').replace(/\s*[\u2014\u2013]\s*/g, ', ').replace(/\s+/g, ' ').trim().slice(0, n) : '');
 const list = (x, n) => (Array.isArray(x) ? x : []).filter((v) => v && typeof v === 'object' && !Array.isArray(v)).slice(0, n);
@@ -97,7 +97,7 @@ function topicOf(raw, name = '') {
     const items = [], keys = new Map();
     for (const x of list(p.items || p.parts, 30)) {
       if (items.length >= MOST.items) break;
-      const pic = text(x.pic, 24).toLowerCase().replace(/ /g, ''), shape = PICS.has(pic) ? 'pic' : SHAPES.has(x.shape) && x.shape !== 'pic' ? x.shape : text(x.name, 40) ? 'ball' : '';
+      const pic = text(x.pic, 24).toLowerCase().replace(/ /g, ''), shape = pic && pictures().has(pic) ? 'pic' : SHAPES.has(x.shape) && x.shape !== 'pic' ? x.shape : text(x.name, 40) ? 'ball' : '';
       if (!shape) continue;
       const own = idOf(x.id || x.name) || `item ${items.length + 1}`, id = ids.has(own) ? `${own} ${n + 1} ${items.length + 1}` : own, inside = idOf(x.inside);
       ids.add(id);
@@ -164,4 +164,4 @@ function topicOf(raw, name = '') {
     made: { out: outs.map((o) => ({ id: o.id, tree: o.f.tree })), places: places.filter((p) => inner.has(p.id)) },
   };
 }
-module.exports = { topicOf, logic, PICS, SHAPES, HUES, ROOMS, SUBJECTS, MOST };
+module.exports = { topicOf, logic, get PICS() { return pictures(); }, SHAPES, HUES, ROOMS, SUBJECTS, MOST };

@@ -23,6 +23,11 @@ test('Session answers tool questions locally without opening, watching, drawing 
     ['How does Pantry match work?', /Dinner planner.*Open Pantry match.*fewest missing/],
     ['How can I make Bob full screen?', /Make Bob full screen.*F11.*exit/],
     ['How do I draw in Paint with Bob?', /Draw an apple in Paint.*PNG.*Pictures\/Bob.*with my mouse/],
+    ['What is Session Saver?', /Cost coach.*Thrifty.*Windows speech.*charges/],
+    ['How do I use Ctrl+K in Bob?', /Ctrl\+K.*Files.*Calculate.*Tools/],
+    ['How do I click the button in the right row?', /Show buttons in the row.*Press 1/],
+    ['How do I remove duplicate lines with Bob?', /Remove duplicate lines.*preview.*Copy/],
+    ['How can I swap one dinner in Dinner planner?', /Dinner planner.*Swap.*Faster.*Replace dinner/],
   ]) {
     await b.talk.submit(text, { direct: 'typed' });
     assert.equal(captions.length, 1, text);

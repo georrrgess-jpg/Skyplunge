@@ -68,6 +68,7 @@ async function ask(t, line, { wait = 5 } = {}) {
   const got = await b.route(text, { wait });
   b.talk.stopEverything();
   b.talk.end();
+  b.quit();
   return { ...got, states, text };
 }
 

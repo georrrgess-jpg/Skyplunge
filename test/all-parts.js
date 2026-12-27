@@ -65,7 +65,6 @@ async function everyone(t, options) {
   if (options?.pc?.getVolume) b.uia.sound = async (mic) => (mic ? null : options.pc.getVolume()); // the way trouble.js asks
   const { mixer, hardware } = require('./pretend-pc')();
   Object.assign(ctx, { mixer, hardware, electron: { powerSaveBlocker: { start: () => 1, stop() {} } } });
-  Object.assign(ctx.clipboard, { readText: async () => '' });
   // without: parts that a test puts in itself
   const add = (n, more) => !options?.without?.includes(n) && ((part = n), (ctx.parts[n] = require(`../src/main/parts/${n}`)(ctx, more) || {}));
   const { jobs } = talk;
@@ -152,9 +151,14 @@ async function everyone(t, options) {
   // What he knows, has and has been taught.
   const { vault, mail, calendars, skill: post } = ctx.parts.connections;
   if (!options?.bare) {
-    vault.all.push({ id: 'm', kind: 'mail', name: 'Gmail', address: 'me@example.com' }, { id: 'c', kind: 'ical', name: 'Work' });
-    Object.assign(mail, { list: async () => ({ mails: MAILS, failed: [] }), read: async () => MAILS[0] });
-    const event = { n: 1, title: 'Standup', start: Date.now() + HOUR, end: Date.now() + 2 * HOUR, busy: true };
+    const inbox = { id: 'm', kind: 'mail', name: 'Gmail', address: 'me@example.com' };
+    const calendar = { id: 'c', kind: 'ical', name: 'Work' };
+    vault.all.push(inbox, calendar);
+    // Real listing results carry their account. Keep fixture data separate
+    // per session and exercise the read-only calendar path on an edit.
+    const mails = MAILS.map((m) => ({ ...m, account: inbox, to: [{ address: inbox.address }] }));
+    Object.assign(mail, { list: async (q) => ({ mails: q?.folder === 'sent' ? [] : mails, failed: [] }), read: async () => mails[0] });
+    const event = { n: 1, title: 'Standup', start: Date.now() + HOUR, end: Date.now() + 2 * HOUR, busy: true, account: { ...calendar, cal: { writable: false } } };
     Object.assign(calendars, { list: async () => ({ events: [event], failed: [], old: NaN }), free: async (from) => ({ days: [{ day: from, open: true, gaps: [], allDay: [] }], hours: [540, 1020], failed: [], old: NaN }) });
     const { memory } = ctx.parts.memory;
     for (const f of ['Dana is my manager', 'My sister is Anna', 'I drink my coffee black', 'The spare key is in the shed']) memory.add(f);

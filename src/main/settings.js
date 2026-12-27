@@ -121,9 +121,9 @@ class Settings {
     this.written = text;
   }
 
-  /** `sparing` is set once the money for a day at full strength is spent, see parts/start.js. */
-  pace() {
-    return this.sparing ? PACES.saver : PACES[this.values.pace] || PACES.smart;
+  /** The daily threshold and Cost coach's one-session override are independent. Neither overwrites the saved pace. */
+  pace({ session = true } = {}) {
+    return this.sparing || (session && this.sessionSaver) ? PACES.saver : PACES[this.values.pace] || PACES.smart;
   }
 
   // The key is encrypted by Windows for this user account and never leaves the main process.
@@ -155,7 +155,7 @@ class Settings {
   // What renderers may see. Never the key itself.
   view() {
     const key = this.key();
-    return { ...this.values, hasKey: !!key, keyLost: !!this.lost, keyHint: key ? `…${key.slice(-4)}` : '' };
+    return { ...this.values, sessionSaver: !!this.sessionSaver, hasKey: !!key, keyLost: !!this.lost, keyHint: key ? `…${key.slice(-4)}` : '' };
   }
 }
 

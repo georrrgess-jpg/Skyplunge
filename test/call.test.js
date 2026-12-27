@@ -315,6 +315,54 @@ test('a line that drops in the middle loses no word, theirs or his', async (t) =
   assert.equal(r.line.calls.length, 1, 'not at once again');
 });
 
+// Give the live line two announcements but no time to speak either one.
+// The real Call, Session and Voice handle the interruption from this point.
+function unsaid(r) {
+  let note = 0;
+  const phone = { tell: () => String(++note), clock: () => 0, close() {} };
+  r.call.line = phone;
+  for (const text of ['First report.', 'Second report.']) r.talk.emit('caption', { kind: 'say', text });
+  assert.equal(r.call.owed.length, 2);
+  return () => r.call.ended(phone, { reason: 'dropped', seconds: 0 });
+}
+
+test('a cold voice preserves every unspoken call report ahead of a fast answer', async (t) => {
+  const r = await bench(t);
+  const ready = r.voice.ready.bind(r.voice);
+  let open;
+  const waiting = new Promise((resolve) => { open = resolve; });
+  r.voice.ready = () => waiting.then(ready);
+  const drop = unsaid(r);
+  drop();
+  r.talk.emit('caption', { kind: 'say', text: 'Checking.' });
+  r.talk.emit('speak', { text: 'Here is the answer.', more: false });
+  assert.deepEqual(r.fake.said, []);
+  open();
+  await r.until(() => r.fake.said.includes('Here is the answer.'), 'the answer');
+  assert.deepEqual(r.fake.said, ['First report.', 'Second report.', 'Here is the answer.']);
+});
+
+test('a handoff interrupted by Stop, an account switch or an urgent approval never revives old words', async (t) => {
+  for (const interrupt of ['stop', 'account', 'approval']) {
+    const r = await bench(t);
+    const sent = [];
+    r.voice.ready = async () => ({ send: (data) => sent.push(JSON.parse(data)) });
+    const drop = unsaid(r);
+    r.call.holds('An unfinished request.', { turn: {} });
+    t.mock.method(r.talk, 'submit', () => {
+      if (interrupt === 'account') r.talk.accountChanged();
+      else if (interrupt === 'stop') r.talk.stopEverything();
+      else r.call.question({ local: true });
+    });
+    drop();
+    await new Promise(setImmediate);
+    assert.equal(r.talk.submit.mock.callCount(), 1, interrupt);
+    assert.deepEqual(sent, [], interrupt);
+    assert.equal(r.voice.current, null, interrupt);
+    assert.equal(r.voice.queue.length, 0, interrupt);
+  }
+});
+
 test('no answer from the other side: the words do not wait for it', async (t) => {
   const r = await bench(t, { phone: { silent: true } });
   await r.speak('Write a poem about the sea');

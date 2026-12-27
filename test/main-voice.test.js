@@ -185,6 +185,56 @@ test('a failed Settings write leaves the original shortcut registered and does n
   assert.equal(agent.limit, limit);
 });
 
+test('Session Saver can be armed at rest, closes an opening live line, respects mute and expires at rest', async (t) => {
+  const { settings, home, talk, speaker, wake, rest, setTyping, agent } = await bob;
+  const original = settings.values, limit = agent.limit, offUntil = speaker.offUntil;
+  const requests = [], local = [];
+  t.mock.method(speaker, 'ready', async () => ({ send:(text) => requests.push(JSON.parse(text).type) }));
+  t.mock.method(speaker, 'useWindows', (line) => local.push(line));
+  speaker.offUntil = 0;
+  settings.values = { ...original, pace:'careful', voice:'natural', listening:'live', conversation:'natural' };
+  t.after(() => { rest(); settings.values = original; speaker.offUntil = offUntil; });
+  const change = async (on) => home.ask('coach', 'session', { id:(await home.ask('coach', 'view')).id, on });
+  const armed = await change(true);
+  assert.equal(armed.awake, false);
+  assert.equal(settings.view().sessionSaver, true);
+  assert.equal(talk.active, false);
+  assert.equal(speaker.mode(), 'natural', 'resting reminders keep their usual voice');
+  wake({ quiet:true }).catch(() => {});
+  assert.equal(speaker.mode(), 'windows');
+  assert.ok(talk.stt.thrifty());
+  assert.equal(talk.live.wanted(), false);
+  speaker.say('The first local receipt is ready.');
+  await Promise.resolve();
+  assert.deepEqual(local, ['The first local receipt is ready.']);
+  assert.deepEqual(requests, []);
+  await change(false);
+  assert.equal(talk.stt.thrifty(), false);
+  assert.equal(speaker.mode(), 'natural');
+  assert.ok(talk.live.wanted());
+  speaker.say('The second local receipt is ready.');
+  await Promise.resolve();
+  assert.deepEqual(requests, ['response.create']);
+  let closed = 0;
+  talk.live.ringing = { close:() => closed++ };
+  await change(true);
+  assert.equal(closed, 1);
+  assert.equal(talk.live.ringing, null);
+  assert.equal(settings.get('voice'), 'natural');
+  assert.equal(settings.get('listening'), 'live');
+  assert.equal(settings.get('pace'), 'careful');
+  assert.equal(agent.limit, limit);
+  settings.values.voice = 'off';
+  assert.equal(speaker.mode(), 'off');
+  settings.values.voice = 'natural';
+  setTyping(true);
+  assert.equal(speaker.mode(), 'off');
+  rest();
+  assert.equal(settings.view().sessionSaver, false);
+  assert.equal(speaker.mode(), 'natural');
+  assert.equal(talk.stt.thrifty(), false);
+});
+
 test('Bob speaks when a task got him up, and is quiet again as soon as somebody types', async (t) => {
   const { speaker, wake, rest, setTyping, talk, agent, input } = await bob;
   t.after(() => {

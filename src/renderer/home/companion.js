@@ -76,7 +76,7 @@ export function desktopPanel({ enabled,room,ask,ui,go }) {
       } catch(e) {toast(e.message);}
     });
     const head = h('div',{class:'tool-keys'},
-      name !== 'quick' && button('shortcuts','Desktop tools','quick',() => navigate('quick')),
+      name !== 'quick' && button('shortcuts','Desktop tools','quick',() => go('quick')),
       full,
       !cooking && button('guide',open ? 'End guide' : 'Guide me','toolGuide',() => move(open ? 'end' : 'guide'),open));
     rail.replaceChildren(head);
@@ -136,30 +136,15 @@ export function desktopPanel({ enabled,room,ask,ui,go }) {
     open = true;
     paint({scroll:true,read:current.prefs.voice || how==='repeat',focus:how==='guide' ? 'next' : undefined});
   }
-  // A desktop shortcut can arrive while the user is editing a private page.
-  // Track the edited control itself, never a copy of its value.
-  const edited = new WeakSet();
-  room.addEventListener('input',(event) => {
-    // Groceries are saved on each check. The pantry comparison filter is
-    // local to this visit. Neither one represents unfinished form input.
-    if (event.target.closest('.dinner-shopping,.dinner-pantry')) return;
-    if (event.target.matches('.daily-field :is(input,select,textarea),.daily-tick input')) edited.add(event.target);
-  });
-  function navigate(name) {
+  // Home protects every route. Clear a refused shortcut in the main process
+  // so it can't run on an unrelated visit to that page a few seconds later.
+  async function navigate(name) {
     const view = current;
-    const cancel = () => call('cancel',name).catch(()=>{});
-    if (dialog()) return cancel();
-    const table = view?.name === 'finish' && view.el.dataset.working === 'true';
-    const dirty = view && [...view.el.querySelectorAll('input,select,textarea')].some((node)=>edited.has(node));
-    if (!dirty && !table) return go(name);
-    ui.dialog({title:'Leave this page?',immediate:true,
-      text:table ? 'This working table only lives on this page. Copy or save your results before leaving.' : 'You have unsaved changes. Leaving now will discard them.',
-      acts:(close)=>ui.acts({other:ui.button('Stay here',()=>close()),main:ui.button('Leave page',()=>close(true))}),
-      onclose:(leave)=>leave && view === current ? go(name) : cancel()});
+    if (!await go(name) || view === current) await call('cancel',name).catch(()=>{});
   }
   function command({page,request,status,navigate:destination}={}) {
     if (destination) return navigate(destination);
-    if (!current || current.name !== page || !current.guide || dialog()) return;
+    if (!current || current.el.inert || current.name !== page || !current.guide || dialog()) return;
     if (status) Object.assign(current,status);
     const act = request?.act;
     if (!act || ['side','full','show'].includes(act)) return paint();

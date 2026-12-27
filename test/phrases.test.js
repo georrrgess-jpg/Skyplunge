@@ -94,6 +94,7 @@ for (const [who, all] of Object.entries(SAID)) {
         if (!who.split('|').includes(got.who)) wrong.push(`${state && `[${state}] `}${text} -> ${got.all.join('+') || got.who}`);
         b.talk.stopEverything();
         b.talk.end();
+        b.quit();
       }
     };
     await Promise.all(Array.from({ length: 8 }, work));

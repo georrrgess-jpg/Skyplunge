@@ -13,10 +13,12 @@ const KIND = {
   hands: { name: 'With the mouse', tag: 'Mouse', icon: 'hand', act: '' },
 };
 const PROGRAM = { files: 'files', word: 'write', excel: 'maths', slides: 'chart', outlook: 'mail' };
-const SAYS = { working: 'Working', waiting: 'Next in line', after: 'Waits for another', polite: 'Waits until the mouse is free', paused: 'Paused', asking: 'Has a question', yours: 'Your turn', done: 'Done', failed: 'Didn’t work' };
-const LAMP = { working: 'lit', asking: 'ask', yours: 'ask', done: 'ready', failed: 'bad' };
+const SAYS = { working: 'Working', waiting: 'Waiting for a turn', after: 'Waiting for another job', polite: 'Waiting for the mouse', paused: 'Paused', asking: 'Needs your approval', yours: 'Your turn', answer: 'Waiting for your answer', resume: 'Ready to resume', done: 'Done', failed: 'Didn’t finish' };
+const LAMP = { working: 'lit', asking: 'ask', yours: 'ask', answer: 'ask', done: 'ready', failed: 'bad' };
 const BUSY = new Set(['working', 'asking', 'yours']);
+const NEEDS_YOU = new Set(['asking', 'yours', 'answer']);
 const FIRST = 'Find three hotels in Rome under 150, put them in a sheet, and tidy my downloads';
+const CHANGE = 'Change this job';
 const FRESH_MS = 1600; // so long a press still shows
 
 const CLOSER = 1.35; // how much nearer the small views are than the whole window
@@ -45,7 +47,10 @@ export async function mount(el, { call, on, ui, go: leadTo, open }) {
   function sendButton(input, id) {
     const start = input === wish;
     let edits = 0;
-    input.addEventListener('input', () => edits++);
+    input.addEventListener('input', () => {
+      edits++;
+      if (!start && input.placeholder !== CHANGE) input.placeholder = CHANGE;
+    });
     const submit = tried(async () => {
       if (gone || !input.isConnected || send.getAttribute('aria-busy')) return;
       if (!start) {
@@ -58,7 +63,12 @@ export async function mount(el, { call, on, ui, go: leadTo, open }) {
       if (gone) return;
       if (sent === edits && input.value === text) input.value = '';
       if (now === before) draw(state); // a live update may have retired this job or changed the question
-      if (!start && input.isConnected) toast('Passed on. It hears of it before its next step.');
+      if (!start && input.isConnected) {
+        // Keep Pause and Stop reachable even at high zoom. A late receipt
+        // must not change a new edit or another job's message field.
+        if (sent === edits && !input.value) input.placeholder = 'Update sent';
+        ui.tell('Update sent. I’ll read it before the next step.');
+      }
     });
     const send = start ? button('Get it done', submit, 'flow') : button('Tell it', submit);
     input.addEventListener('keydown', (e) => {
@@ -126,9 +136,9 @@ export async function mount(el, { call, on, ui, go: leadTo, open }) {
     const { can, id } = job, out = [];
     const put = (text, sign, fn, kind) => out.push(large ? button(text, fn, kind) : small(sign, text, fn, kind === 'danger' ? 'danger' : ''));
     if (can.on) put('Carry on', ICONS.next, () => ask('on', id));
-    if (can.move) put('Finish it behind my windows', ICONS.window, () => ask('move'));
+    if (can.move) put('Finish it behind my windows', ICONS.window, () => ask('move', id));
     if (can.now) put('Do it now', PLAY, () => ask('now', id));
-    if (can.pause) job.state === 'paused' ? put('Go on', PLAY, () => ask('resume', id)) : put('Pause', PAUSE, () => ask('pause', id));
+    if (can.pause) job.state === 'paused' ? put('Resume', PLAY, () => ask('resume', id)) : put('Pause', PAUSE, () => ask('pause', id));
     if (can.first && !can.now) put('Do this first', ICONS.up, () => ask('first', id));
     if (large && can.show) put('Show the window', ICONS.open, () => tried(() => call('show', id))());
     if (job.kind !== 'hands' || job.can.pause || large) large ? out.unshift(button('Stop', () => ask('drop', id), 'quiet danger')) : put('Stop', ICONS.close, () => ask('drop', id));
@@ -138,7 +148,8 @@ export async function mount(el, { call, on, ui, go: leadTo, open }) {
   const tell = h('div', { class: 'cw-tell' }), drafts = new Map();
   const timeline = h('ol', { class: 'cw-steps', 'aria-label': 'Steps so far' }), about = h('div', { class: 'cw-about' }), keys = h('div', { class: 'cw-keys' });
   const question = h('div', { class: 'cw-question', hidden: true, role: 'group', 'aria-labelledby': 'cw-prompt' });
-  side.append(about, question, timeline, tell, keys);
+  const links = h('div', { class: 'cw-links', hidden: true });
+  side.append(about, question, links, timeline, tell, keys);
 
   // Each editable job owns its input, undo history and pending send. Switching jobs detaches it.
   function drawTell(job) {
@@ -146,18 +157,21 @@ export async function mount(el, { call, on, ui, go: leadTo, open }) {
     if (tell.hidden) return tell.replaceChildren();
     let draft = drafts.get(job.id);
     if (!draft) {
-      const input = h('input', { class: 'input', maxlength: '1000', autocomplete: 'off', placeholder: 'Change something about it', 'aria-label': 'Change something about this job', 'aria-describedby': 'cw-job' });
+      const input = h('input', { class: 'input', maxlength: '1000', autocomplete: 'off', 'aria-label': 'Change something about this job', 'aria-describedby': 'cw-job' });
       draft = { input, send: sendButton(input, job.id) };
       drafts.set(job.id, draft);
     }
-    if (tell.firstElementChild !== draft.input) tell.replaceChildren(draft.input, draft.send);
+    if (tell.firstElementChild !== draft.input) {
+      draft.input.placeholder = CHANGE;
+      tell.replaceChildren(draft.input, draft.send);
+    }
   }
 
   // The usual question takes precedence. Its id and a helper's id can be the same.
   let promptKey = null;
   function drawQuestion(job) {
-    const up = job && now.ask, q = up || (job?.question ? { id: job.question, question: job.step } : null);
-    const to = up ? 'answer' : 'reply', key = q && JSON.stringify([to, up ? null : job.id, q.id, q.question]);
+    const up = job && (!now.ask?.job || now.ask.job === job.id) && now.ask, q = up || (job?.question ? { id: job.question, question: job.step } : null);
+    const to = up ? 'answer' : 'reply', key = q && JSON.stringify([to, job.id, q.id, q.question]);
     if (key === promptKey) return;
     promptKey = key;
     question.hidden = !q;
@@ -171,11 +185,23 @@ export async function mount(el, { call, on, ui, go: leadTo, open }) {
   }
 
   const onStage = () => now?.jobs.find((j) => j.id === chosen) || now?.jobs.find((j) => j.id === followed) || null;
+  const attention = (j) => NEEDS_YOU.has(j.state) || now.ask?.job === j.id;
+  function pickJob(id, focus = false) {
+    if (gone || !now.jobs.some((j) => j.id === id)) return;
+    chosen = id;
+    draw(now);
+    if (focus) {
+      const heading = about.querySelector('h2');
+      heading?.focus({ preventScroll: true });
+      about.scrollIntoView({ block: 'nearest' });
+    }
+    if (!document.hidden) call('look', id).catch(() => {});
+  }
   /** Of those that work, the one that has just done something; but it does not jump about. */
   function follow() {
     const { jobs } = now, there = jobs.find((j) => j.id === followed);
-    if (there && BUSY.has(there.state)) return;
-    const next = jobs.find((j) => ['yours', 'asking'].includes(j.state)) || jobs.filter((j) => j.state === 'working').sort((a, b) => (b.spot?.at || 0) - (a.spot?.at || 0))[0] || jobs[0];
+    if (there && (BUSY.has(there.state) || attention(there) || side.contains(document.activeElement))) return;
+    const next = jobs.find(attention) || jobs.filter((j) => j.state === 'working').sort((a, b) => (b.spot?.at || 0) - (a.spot?.at || 0))[0] || jobs[0];
     followed = next?.id || '';
   }
 
@@ -198,18 +224,46 @@ export async function mount(el, { call, on, ui, go: leadTo, open }) {
   const shapeOf = (job) => (job.kind === 'pc' && (!job.program || job.program === 'files') ? 'files' : 'page');
   const shape = (what, n) => Array.from({ length: n }, () => (what === 'files' ? h('p', {}, icon(...ICONS.page), h('i', {})) : h('i', {})));
 
+  /** Show every blocker by name. Sharing a resource makes a job wait but never cancels it. */
+  function drawLinks(job) {
+    const before = now.jobs.filter((j) => job.after.includes(j.id) || job.sharedWith === j.id);
+    const affected = new Set([job.id]);
+    for (const id of affected) for (const j of now.jobs) if (j.after.includes(id)) affected.add(j.id);
+    const count = affected.size - 1, key = JSON.stringify([job.id, before.map((j) => [j.id, j.title]), count]);
+    if (links.dataset.of === key) return;
+    links.dataset.of = key;
+    links.hidden = !before.length && !count;
+    links.replaceChildren(...[
+      before.length && h('div', {}, h('span', {}, 'Waiting for'), ...before.map((j) =>
+        h('button', { 'aria-label': `Watch “${j.title}”`, onclick: () => pickJob(j.id, true) }, j.title))),
+      count && h('p', {}, `Stopping this also stops ${count} dependent job${count === 1 ? '' : 's'}.`),
+    ].filter(Boolean));
+  }
+
   function drawStage() {
     const job = onStage();
     stage.hidden = !job;
     drawTell(job);
     drawQuestion(job);
-    if (!job) return;
+    if (!job) {
+      picture.removeAttribute('src');
+      paper.replaceChildren();
+      bubble.textContent = '';
+      links.replaceChildren();
+      delete links.dataset.of;
+      return;
+    }
     const kind = KIND[job.kind];
     plate.replaceChildren(icon(...ICONS[kind.icon]), h('span', { class: job.kind === 'web' ? 'cw-address' : '' }, job.place || kind.name));
     scenery(job);
     bob.setState(moodOf(job.state));
     bob.setDoing(BUSY.has(job.state) ? doing(job) : null);
-    about.replaceChildren(h('p', {}, h('i', { class: `lamp ${LAMP[job.state] || 'hollow'}` }), SAYS[job.state]), h('h2', { id: 'cw-job' }, job.title));
+    const heading = JSON.stringify([job.id, job.state, job.title]);
+    if (about.dataset.of !== heading) {
+      about.dataset.of = heading;
+      about.replaceChildren(h('p', {}, h('i', { class: `lamp ${LAMP[job.state] || 'hollow'}` }), SAYS[job.state]), h('h2', { id: 'cw-job', tabindex: '-1' }, job.title));
+    }
+    drawLinks(job);
     // The step he is at closes the list of those before it, and is said nowhere else.
     const steps = (job.step && !job.question && job.steps.at(-1) !== job.step ? [...job.steps, job.step] : job.steps).slice(-6), of = `${job.id}|${job.state}|${steps.join('|')}`;
     if (timeline.dataset.of !== of) {
@@ -222,7 +276,7 @@ export async function mount(el, { call, on, ui, go: leadTo, open }) {
       keys.dataset.of = JSON.stringify([job.id, job.can, job.state]);
       keys.replaceChildren(...acts(job, true));
     }
-    requestAnimationFrame(() => at(job));
+    requestAnimationFrame(() => { if (!gone && job === onStage()) at(job); });
   }
   picture.addEventListener('load', () => onStage() && at(onStage()));
 
@@ -235,7 +289,8 @@ export async function mount(el, { call, on, ui, go: leadTo, open }) {
 
   /** What it waits for, by name: in a narrow window there are no lines to follow. */
   function waits(job) {
-    const first = job.state === 'after' && now.jobs.find((j) => job.after.includes(j.id));
+    const first = job.state === 'after' && now.jobs.find((j) => job.after.includes(j.id) || job.sharedWith === j.id);
+    if (job.state === 'waiting' && job.step) return job.step;
     if (job.state === 'waiting' && job.kind !== 'hands') return 'Waits for a free place';
     return first ? `Waits for “${first.title}”` : SAYS[job.state];
   }
@@ -281,25 +336,32 @@ export async function mount(el, { call, on, ui, go: leadTo, open }) {
 
   function card(job) {
     const kind = KIND[job.kind], over = job.state === 'done' || job.state === 'failed', above = onStage()?.id === job.id, m = mini(job), watch = !above && (BUSY.has(job.state) || (job.state === 'paused' && shots.has(job.id)));
-    const face = JSON.stringify([job.state, job.title, job.step, job.can, watch, Math.round(job.usd * 1000), job.after, waits(job), job.line, above]);
+    // Steps and costs change often. Keep the same controls and their native
+    // keyboard/pointer state while only the description or amount changes.
+    const face = JSON.stringify([job.state, job.title, job.kind, job.can, watch, above, over && !!job.result, over && job.ms]);
+    const hint = over ? job.line || SAYS[job.state] : above ? 'You see it above' : job.state === 'working' ? job.step || 'Starting'
+      : job.needs && job.state === 'polite' ? `Needs the mouse: ${job.needs}` : job.step && BUSY.has(job.state) ? job.step : waits(job);
+    const price = job.usd > 0 ? cents(job.usd) : '';
     let c = cards.get(job.id);
     if (!c) cards.set(job.id, (c = h('article', { class: 'cw-card' })));
-    if (c.dataset.face === face) return requestAnimationFrame(() => look(job.id)), c;
+    if (c.dataset.face === face) {
+      const line = c.querySelector('.cw-words small'), cost = c.querySelector('.cw-cost');
+      if (line.textContent !== hint) line.textContent = hint;
+      if (cost.textContent !== price) cost.textContent = price, cost.hidden = !price;
+      requestAnimationFrame(() => look(job.id));
+      return c;
+    }
     const was = c.dataset.state;
     c.dataset.state = job.state;
     c.dataset.face = face;
     c.dataset.id = job.id;
     c.className = `cw-card ${job.state}${above ? ' on' : ''}`;
-    const pick = over ? null : () => {
-      chosen = job.id;
-      draw(now);
-      call('look', job.id).catch(() => {});
-    };
+    const pick = over ? null : () => pickJob(job.id, true);
     c.replaceChildren(...[
       watch && h('div', { class: 'cw-frame', onclick: pick }, m.view),
       h('button', { class: `cw-pick${watch ? ' with' : ''}`, onclick: pick || (() => {}), disabled: over, 'aria-pressed': over ? null : String(above), 'aria-label': over ? job.title : `Watch “${job.title}”` },
-        !watch && !above && m.canvas, h('span', { class: 'cw-words' }, h('b', {}, job.title), h('small', {}, over ? job.line || SAYS[job.state] : above ? 'You see it above' : job.state === 'working' ? job.step || 'Starting' : job.needs && job.state === 'polite' ? `Needs the mouse: ${job.needs}` : job.step && BUSY.has(job.state) ? job.step : waits(job)))),
-      h('div', { class: 'cw-foot' }, h('i', { class: `lamp ${LAMP[job.state] || 'hollow'}`, title: SAYS[job.state] }), h('span', { class: 'cw-lane' }, icon(...ICONS[kind.icon]), h('span', {}, kind.tag)), job.usd > 0 && h('span', {}, cents(job.usd)), over && h('span', {}, time(job.ms)), h('span', { class: 'cw-acts' }, ...(over ? [job.result && small(ICONS.copy, 'Copy the result', tried(async () => (await call('copy', job.id), toast('Copied.'))))].filter(Boolean) : acts(job)))),
+        !watch && !above && m.canvas, h('span', { class: 'cw-words' }, h('b', {}, job.title), h('small', {}, hint))),
+      h('div', { class: 'cw-foot' }, h('i', { class: `lamp ${LAMP[job.state] || 'hollow'}`, title: SAYS[job.state] }), h('span', { class: 'cw-lane' }, icon(...ICONS[kind.icon]), h('span', {}, kind.tag)), h('span', { class: 'cw-cost', hidden: !price }, price), over && h('span', {}, time(job.ms)), h('span', { class: 'cw-acts' }, ...(over ? [job.result && small(ICONS.copy, 'Copy the result', tried(async () => (await call('copy', job.id), toast('Copied.'))))].filter(Boolean) : acts(job)))),
     ].filter(Boolean));
     if (watch && m.canvas.parentNode !== m.him) m.him.append(m.canvas);
     if (job.state === 'done' && was && was !== 'done') ui.play(c.querySelector('.lamp'), [{ scale: 0.3 }, { scale: 1 }], { time: 300 });
@@ -309,6 +371,7 @@ export async function mount(el, { call, on, ui, go: leadTo, open }) {
 
   /** Jobs of which one waits for another stand to its right. */
   function drawBoard() {
+    const active = document.activeElement, cardBefore = columns.contains(active) && active.closest('.cw-card');
     const { jobs, past } = now, ids = new Set(jobs.map((j) => j.id)), groups = new Set(jobs.map((j) => j.group).filter(Boolean));
     // What is over stays on the board as long as others of the same wish go on.
     const with_ = past.filter((p) => !ids.has(p.id) && groups.has(p.group)), all = [...with_.reverse(), ...jobs], by = new Map(all.map((j) => [j.id, j]));
@@ -328,6 +391,12 @@ export async function mount(el, { call, on, ui, go: leadTo, open }) {
       }
     }
     for (const [id, c] of cards) if (!by.has(id)) c.remove(), cards.delete(id);
+    // A new dependency can move the whole card between columns. Restore
+    // only that job's unchanged action, never another job or an approval.
+    if (cardBefore?.isConnected && active.ariaLabel && document.activeElement === document.body) {
+      const same = [...cardBefore.querySelectorAll('button:enabled')].find((b) => b.ariaLabel === active.ariaLabel);
+      same?.focus({ preventScroll: true });
+    }
     for (const [id, m] of minis) if (!by.has(id) && !past.slice(0, 6).some((p) => p.id === id)) m.bob.stop(), minis.delete(id);
     requestAnimationFrame(() => tie(all, by));
     return with_.length;
@@ -360,16 +429,29 @@ export async function mount(el, { call, on, ui, go: leadTo, open }) {
   const boardBox = h('section', { class: 'cw-all' }, title, board);
 
   function top() {
-    const { jobs, going, lanes, goOn, saved = 0 } = now, busy = jobs.filter((j) => BUSY.has(j.state)), withMouse = jobs.find((j) => j.kind === 'hands' && BUSY.has(j.state)), free = !withMouse;
-    const face = JSON.stringify([busy.length, going, lanes, goOn, jobs.length ? 0 : saved, withMouse?.title, jobs.length, jobs.every((j) => j.state === 'paused' || !j.can.pause)]);
+    const { jobs, lanes, saved = 0 } = now;
+    const withMouse = jobs.find((j) => j.kind === 'hands' && j.state === 'working');
+    const needs = jobs.filter(attention), target = needs.find((j) => j.id !== onStage()?.id);
+    const running = jobs.filter((j) => j.state === 'working' && !attention(j)).length;
+    const paused = jobs.filter((j) => j.state === 'paused' && !attention(j)).length;
+    const waiting = jobs.length - needs.length - running - paused;
+    const others = jobs.filter((j) => j.can.pause), held = others.filter((j) => j.state === 'paused').length;
+    const summary = [needs.length && `${needs.length} need${needs.length === 1 ? 's' : ''} you`, running && `${running} working`, waiting && `${waiting} waiting`, paused && `${paused} paused`].filter(Boolean).join(' · ');
+    const face = JSON.stringify([summary, lanes, jobs.length ? 0 : saved, withMouse?.title, others.length, held, target?.id]);
     if (calmLine.dataset.of === face) return;
     calmLine.dataset.of = face;
-    const paused = jobs.some((j) => j.state === 'paused'), others = jobs.filter((j) => j.can.pause);
+    const fewer = small(['M6 12h12'], 'Fewer at once', () => ask('lanes', lanes - 1));
+    const more = small(ICONS.plus, 'More at once', () => ask('lanes', lanes + 1));
+    fewer.disabled = lanes <= 1;
+    more.disabled = lanes >= 6;
     calmLine.replaceChildren(
-      h('i', { class: `lamp ${free ? 'ready' : 'ask'}` }),
-      h('span', { class: 'grow' }, h('b', {}, free ? 'The mouse and keyboard are yours' : `I have the mouse for “${withMouse.title}”`), h('small', {}, free ? (busy.length ? `${busy.length === 1 ? 'One of me is' : `${busy.length} of me are`} at work, and none of us touches your screen.` : saved > 0 ? `Nothing is going on. I’ve spent ${time(saved)} on these for you, behind your windows.` : 'Nothing is going on.') : goOn ? 'Just take it: I then finish the job behind your windows, or wait where I can’t.' : 'I wait whenever you use it.')),
-      h('span', { class: 'cw-lanes' }, h('small', {}, 'At once'), small(['M6 12h12'], 'Fewer at once', () => lanes > 1 && ask('lanes', lanes - 1)), h('b', {}, String(lanes)), small(ICONS.plus, 'More at once', () => lanes < 6 && ask('lanes', lanes + 1))),
-      ...(others.length > 1 ? [button(paused ? 'All go on' : 'Pause all', () => ask('pauseAll', !paused))] : []));
+      h('i', { class: `lamp ${withMouse || needs.length ? 'ask' : 'ready'}` }),
+      h('span', { class: 'grow' }, h('b', {}, withMouse ? `I have the mouse for “${withMouse.title}”` : 'The mouse and keyboard are yours'),
+        h('small', { role: 'status' }, summary || (saved > 0 ? `No jobs running. I spent ${time(saved)} working in the background.` : 'No jobs running.'))),
+      ...(target ? [button('Needs you', () => pickJob(target.id, true), 'cw-attention')] : []),
+      h('span', { class: 'cw-lanes' }, h('small', {}, 'At once'), fewer, h('b', {}, String(lanes)), more),
+      ...(others.length > 1 && held < others.length ? [button('Pause all', () => ask('pauseAll', true))] : []),
+      ...(others.length > 1 && held ? [button('Resume all', () => ask('pauseAll', false))] : []));
   }
 
   function draw(state) {
@@ -382,6 +464,8 @@ export async function mount(el, { call, on, ui, go: leadTo, open }) {
       look(state.shot.id);
       return;
     }
+    // A delayed IPC response must never put back an old approval, editor or stopped job.
+    if (state.revision < now?.revision) return;
     for (const [id, src] of Object.entries(state.shots || {})) shots.set(id, src);
     now = state;
     const editable = new Set(state.jobs.filter((j) => j.can.tell).map((j) => j.id));
@@ -391,15 +475,15 @@ export async function mount(el, { call, on, ui, go: leadTo, open }) {
     }
     if (chosen && !state.jobs.some((j) => j.id === chosen)) chosen = '';
     follow();
-    const ids = new Set([...state.jobs, ...state.past].map((j) => j.id));
+    const ids = new Set(state.jobs.map((j) => j.id));
     for (const id of shots.keys()) if (!ids.has(id)) shots.delete(id);
     top();
-    boardBox.hidden = state.jobs.length < 2; // one alone is all on the stage
     desk.classList.toggle('slim', !!state.jobs.length);
     wish.rows = state.jobs.length ? 1 : 2;
-    wish.placeholder = state.jobs.length ? 'Something else, while these go on' : FIRST;
-    title.textContent = `${state.jobs.length} jobs`;
-    drawBoard();
+    wish.placeholder = state.jobs.length ? 'Add another job' : FIRST;
+    const previous = drawBoard(), total = previous + state.jobs.length;
+    boardBox.hidden = total < 2;
+    title.textContent = previous ? `${total} jobs · ${state.jobs.length} still open` : `${total} jobs`;
     drawStage();
     none.replaceChildren(...(state.jobs.length || state.past.length ? [] : [h('div', { class: 'cw-none' }, ...examples())]));
     brought.draw(state.past, new Set(state.jobs.map((j) => j.group).filter(Boolean)));

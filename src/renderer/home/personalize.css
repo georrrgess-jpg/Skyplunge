@@ -14,10 +14,6 @@
 @keyframes show-stage { to { background-position: 100% 0; } }
 #strip .customize { color: var(--cream); background: var(--fill); }
 #strip .customize svg { color: var(--tint); }
-@media (max-width: 805px) { #strip .shortcuts span { display: none; } }
-@media (max-width: 520px) { #strip .shortcuts:not(.customize) { display: none; } }
-@media (max-width: 440px) { #strip .customize { display: flex; } }
-@media (max-width: 370px) { #strip .customize { display: none; } }
 :root {
   --dawn: radial-gradient(ellipse 28% 110% at 87% 68%, color-mix(in srgb, var(--bob) 41%, transparent), transparent),
     radial-gradient(ellipse 52% 122% at 99% 113%, color-mix(in srgb, var(--bob-3) 47%, transparent), transparent),

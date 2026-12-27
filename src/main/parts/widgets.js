@@ -317,12 +317,15 @@ module.exports = (ctx) => {
   const warm = () => windowOn(main());
 
   // --- from the pages ---------------------------------------------------------------------------------
+  const handlers = new Map();
   const on = (channel, fn) => {
     // One channel for all the windows, so whoever sends has to be one of them.
-    ipcMain.on(`widgets:${channel}`, (e, data) => {
+    const receive = (e, data) => {
       const o = [...wins.values()].find((x) => !x.win.isDestroyed() && x.win.webContents === e.sender);
       if (o) fn(data ?? {}, o);
-    });
+    };
+    handlers.set(`widgets:${channel}`, receive);
+    ipcMain.on(`widgets:${channel}`, receive);
   };
   const known = (fn) => (d, o) => {
     const w = typeof d.id === 'string' && store.get(d.id);
@@ -515,8 +518,14 @@ module.exports = (ctx) => {
     store.fresh(), fill(), forecast();
   }, 1000);
   tick.unref?.();
-  powerMonitor.on('resume', () => setTimeout(() => (store.fresh(), setups.look(), fill(true)), 1500));
-  powerMonitor.on('unlock-screen', () => store.fresh());
+  let wakeTimer;
+  const onResume = () => {
+    clearTimeout(wakeTimer);
+    wakeTimer = setTimeout(() => (store.fresh(), setups.look(), fill(true)), 1500);
+  };
+  const onUnlock = () => store.fresh();
+  powerMonitor.on('resume', onResume);
+  powerMonitor.on('unlock-screen', onUnlock);
   /** Monitors come and go, one after the other when the PC wakes up. */
   const rearrange = () => {
     each((o) => {
@@ -548,6 +557,16 @@ module.exports = (ctx) => {
   }, process.env.BOB_TEST ? 300 : START_MS);
   ctx.onQuit(() => {
     quitting = true;
+    for (const [channel, receive] of handlers) ipcMain.off(channel, receive);
+    handlers.clear();
+    powerMonitor.off('resume', onResume);
+    powerMonitor.off('unlock-screen', onUnlock);
+    screen.off('display-metrics-changed', rearrange);
+    screen.off('display-removed', rearrange);
+    screen.off('display-added', rearrange);
+    tasks()?.list.off('change', follow);
+    tasks()?.runner.off('change', follow);
+    clearTimeout(wakeTimer);
     clearTimeout(starting);
     clearTimeout(watch);
     clearInterval(tick);

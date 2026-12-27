@@ -1,5 +1,5 @@
 // What one can ask of Bob, as a list to pick from while typing. "/" shows all of it.
-// A line either says something as it stands (`say`), begins a sentence for the user to finish (`fill`),
+// A line either says something as it stands (`say`, with `review` for an editable draft), begins a sentence for the user to finish (`fill`),
 // or opens something (`send`). `page` names the part of Bob's window that it needs.
 export const COMMANDS = [
   { group: 'Do', icon: 'review', text: 'Show me first', send: 'island:home', data: 'review', words: 'review preview changes before approve plan', page: 'review' },
@@ -7,7 +7,14 @@ export const COMMANDS = [
   { group: 'Do', icon: 'quick', text: 'Desktop tools', send: 'island:home', data: 'quick', words: 'pin widgets side panel voice steps everyday guide quick access', page: 'quick' },
   { group: 'Do', icon: 'flow', text: 'Open the Workshop', send: 'island:home', data: 'crew', words: 'jobs progress multitask parallel monitor', page: 'crew' },
   { group: 'Do', icon: 'open', text: 'Open an app or a site', fill: 'Open ', words: 'start launch go to website program' },
+  // These key requests only bring up the Windows surface. Never append an
+  // executable, command line, search string or confirmation keystroke.
+  { group: 'Do', icon: 'keys', text: 'Open the Run dialog', say: 'Open the Run dialog', review: true, words: 'windows run menu box launcher press win r' },
+  { group: 'Do', icon: 'search', text: 'Open Windows Search', say: 'Open Windows Search', review: true, words: 'the start menu search bar box field press win s' },
+  { group: 'Do', icon: 'folder', text: 'Open File Explorer', say: 'Open File Explorer', review: true, words: 'windows files folders browser' },
+  { group: 'Do', icon: 'folder', text: 'Open Downloads', say: 'Open my Downloads', review: true, words: 'folder files downloaded' },
   { group: 'Do', icon: 'camera', text: 'Take a screenshot', say: 'Take a screenshot', words: 'picture capture' },
+  { group: 'Do', icon: 'camera', text: 'Take a partial screenshot', say: 'Take a partial screenshot', review: true, words: 'snip cropped crop capture area part of screen' },
   { group: 'Do', icon: 'window', text: 'Put two windows side by side', fill: 'Put these side by side: ', words: 'split arrange' },
   { group: 'Do', icon: 'page', text: 'Copy the text from this window', say: 'Copy the text from this window', words: 'ocr scan picture screenshot read letters' },
   { group: 'Do', icon: 'page', text: 'Copy the text from the picture I copied', say: 'Copy the text from the picture I copied', words: 'ocr scan screenshot photo read' },
@@ -22,6 +29,11 @@ export const COMMANDS = [
   { group: 'Do', icon: 'chart', text: 'What fills up my disk?', say: 'What’s filling up my disk?', words: 'storage space full large files folders' },
   { group: 'Do', icon: 'undo', text: 'Undo the last job', say: 'Undo everything you just did', words: 'take back revert', page: 'history' },
   { group: 'Ask', icon: 'eye', text: 'What’s on my screen?', say: 'What’s on my screen?', words: 'see look explain' },
+  // Control lookup and changing the window mode require direct user intent.
+  // Offer local guidance for those gestures, never replay a privileged command.
+  { group: 'Ask', icon: 'eye', text: 'Pointer lens help', say: 'How do I use Pointer lens?', review: true, words: 'show nearby controls buttons click near around my mouse cursor pointer' },
+  { group: 'Ask', icon: 'bell', text: 'Button alert help', say: 'How do I set up a button alert?', review: true, words: 'alerts notify watch when buttons ready enabled available appears' },
+  { group: 'Ask', icon: 'whole', text: 'Full screen help', say: 'How can I make Bob full screen?', review: true, words: 'fullscreen maximize enlarge f11 restore window mode make bob go enter exit' },
   { group: 'Ask', icon: 'page', text: 'Summarize this page', say: 'Summarize this page', words: 'short tldr read' },
   { group: 'Ask', icon: 'folder', text: 'Ask my own files', fill: 'What do my files say about ', words: 'documents search find pdf', page: 'files' },
   { group: 'Ask', icon: 'dinner', text: 'Dinner planner', send: 'island:home', data: 'dinner', words: 'meals weekly planning supper tonight recipes plates fridge shopping list cooking menu groceries grocery checklist pantry match ingredients', page: 'dinner' },
@@ -43,6 +55,8 @@ export const COMMANDS = [
   { group: 'Show', icon: 'flow', text: 'Draw a flowchart', fill: 'Draw a flowchart of ', words: 'diagram process steps' },
   { group: 'Show', icon: 'chart', text: 'Make a chart', fill: 'Make a chart of ', words: 'graph bars pie numbers' },
   { group: 'Show', icon: 'brush', text: 'Draw a picture', fill: 'Draw ', words: 'image paint logo art' },
+  { group: 'Show', icon: 'brush', text: 'Draw in Paint', fill: 'In Paint, draw ', words: 'microsoft ms paint mspaint image picture sketch an apple art' },
+  { group: 'Show', icon: 'brush', text: 'Open Paint', say: 'Open Paint', review: true, words: 'microsoft ms paint mspaint app launch' },
   { group: 'Show', icon: 'text', text: 'Type something out live', fill: 'Type out live, like a person: ', words: 'human typing document letter story write realistic' },
   { group: 'Show', icon: 'eye', text: 'Show me how to do something here', fill: 'Show me how to ', words: 'help explain guide point' },
   { group: 'On screen', icon: 'tasks', text: 'Make a checklist', fill: 'Make a checklist with ', words: 'list shopping packing todo widget', page: 'widgets' },

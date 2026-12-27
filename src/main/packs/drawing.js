@@ -76,7 +76,13 @@ const diagram = {
     const table = !cmd.end && /^data\b\s*(.*)$/i.exec(cmd.head);
     if (table) return fromData(agent, table[1], { batch, signal });
     // A picture of the screen with notes: the places are given in the picture that the model saw.
-    if (/^shot\b/i.test(cmd.head) && batch.shot?.dataUrl) sketch.screenshot = { href: batch.shot.dataUrl, w: batch.shot.w, h: batch.shot.h };
+    if (/^(?:shot|screenshot)\b/i.test(cmd.head) && batch.shot) {
+      const { shot } = batch;
+      const href = agent.screen?.image ? await agent.screen.image(shot, signal) : shot.dataUrl;
+      if (signal?.aborted) return;
+      if (!href) throw new Error('I could not get that screen picture.');
+      sketch.screenshot = { href, w: shot.w, h: shot.h };
+    }
     if (!cmd.end) return sketch.begin(cmd.head);
     const { head, edit } = sketch.draft || {};
     // The end is only noticed here, so a fault is told as that of the line which the model wrote.

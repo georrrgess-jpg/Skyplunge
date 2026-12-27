@@ -291,6 +291,51 @@ test('from the page: copy, save once, preserve edits, open only what the result 
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(r.dir, 'web.json'), 'utf8')).results, []);
 });
 
+test('a late browser worker receipt belongs to the earlier session even after the next wake', async (t) => {
+  const r = await bob(t), receipts = [];
+  const attempted = Promise.withResolvers();
+  r.talk.on('late-paid', (value) => receipts.push(value));
+  r.agent.socket.create = async (_, options) => {
+    attempted.resolve(options);
+    await new Promise((resolve) => options.signal.addEventListener('abort', resolve, { once: true }));
+    throw Object.assign(new Error('cancelled'), { code: 'aborted' });
+  };
+  r.web.engine();
+  const job = r.web.start('find a lamp');
+  const { onLate } = await attempted.promise;
+  r.talk.end();
+  await job.over;
+  await r.talk.start({ voice: false });
+  onLate({ usage: { input_tokens: 500, output_tokens: 40 } });
+  assert.equal(r.agent.spent, 0);
+  assert.equal(r.talk.cost, 0);
+  assert.equal(receipts.length, 1);
+  assert.ok(receipts[0].usd > 0);
+  assert.equal(receipts[0].kind, 'think');
+});
+
+for (const why of ['charged', 'partial', 'reconnected']) {
+  test('the browser worker does not automatically repeat a ' + why + ' request after failure', async (t) => {
+    const r = await bob(t);
+    let requests = 0;
+    r.agent.socket.create = async (_, options) => {
+      if (++requests > 1) throw Error('Unexpected replay');
+      if (why === 'charged') options.onLate({ usage: { input_tokens: 600, output_tokens: 35 } });
+      if (why === 'partial') options.onDelta('text', 'go shop.com');
+      throw Object.assign(Error('Cut off'), { code: why === 'charged' ? 'incomplete' : 'network', cut: why === 'reconnected' });
+    };
+    r.web.engine();
+    const job = r.web.start('find a lamp');
+    await job.over;
+    assert.equal(requests, 1);
+    assert.equal(job.ended, 'failed');
+    assert.equal(job.spent.usd > 0, why === 'charged');
+    assert.equal(r.talk.cost, job.spent.usd);
+    assert.equal(r.web.results().length, 0);
+    assert.equal(r.pages.length, 0, 'a fragment must never become an instruction');
+  });
+}
+
 test('it stops at the limit for the session and asks before it goes on', async (t) => {
   const r = await bob(t);
   r.agent.spent = r.agent.limit = 1;

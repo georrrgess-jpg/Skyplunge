@@ -6,6 +6,7 @@ const crypto = require('crypto');
 const { STYLES } = require('./styles');
 const { commission, referencePrompt, FORMATS, titleOf } = require('./direct');
 const { timeFor } = require('./replicate');
+const { untilStopped } = require('./pending');
 
 const SHARP = 1100; // pixels of the original that are looked at
 const FINISHED = 1500; // pixels of the drawing that is kept
@@ -34,7 +35,19 @@ function svgOf({ width, height, paper, strokes }, most = FINISHED) {
 const methods = {
   /** @param a from reference.js */
   async after(a, { signal, bill, onBegin = () => {} } = {}) {
-    const source = a.source && (await this.sources.find(a.paint ? { ...a.source, paint: true } : a.source));
+    if (a.paint && a.source) {
+      // The queue gets its stop button during lookup. Keep that same job
+      // through approval, planning and the last stroke.
+      return this.paintJob(async (halt, job) => {
+        const { epoch } = this.talk;
+        const source = await untilStopped(halt, () => this.sources.find({ ...a.source, paint: true }, halt));
+        if (source?.stopped || halt.aborted || this.talk.epoch !== epoch) return { ok: false, stopped: true, text: '' };
+        if (!source || source.none) return { ok: false, text: source?.text || 'I can’t find that picture. Copy it and ask me again.' };
+        if (a.free && !this.planner) return { ok: false, text: 'I can’t draw that picture in Paint offline here.' };
+        return this.forPaint(source, a, { signal, bill, onBegin, owner: job });
+      }, { signal, bill, title: 'Looking for the picture' });
+    }
+    const source = a.source && (await this.sources.find(a.source));
     const style = a.style && (a.style === a.source ? source : await this.sources.find(a.style));
     const missing = [source, style].find((r) => r?.none);
     if (missing) return this.without(a, missing);
@@ -42,7 +55,6 @@ const methods = {
       this.sources.keep(source);
       return { ok: true, text: `Got it: ${source.name}. What shall I draw from it?`, note: `They gave you a reference picture (${source.name}). "picture WISH +copied" works from it.` };
     }
-    if (a.paint) return this.forPaint(source, a, { signal, bill, onBegin });
     if (a.way === 'hand') return this.byStrokes(source, { medium: a.medium, detail: a.detail || 1, bold: 1, colour: a.colour !== false }, { signal, bill, onBegin });
     return this.fromPictures(a, { source, style }, { signal, bill, onBegin });
   },
@@ -68,19 +80,19 @@ const methods = {
    */
   byStrokes(ref, how, { signal, bill, onBegin = () => {}, same = false, text = '' } = {}) {
     return this.work(async (halt, job) => {
-      const pixels = await this.easel.read({ src: ref.image, most: SHARP }), c = this.sheet(ref.name, how.medium, pixels);
+      const pixels = await untilStopped(halt, () => this.easel.read({ src: ref.image, most: SHARP }, halt)), c = this.sheet(ref.name, how.medium, pixels);
       if (halt.aborted) throw stop();
       if (same && this.board.current()?.id === this.now?.id) job.id = this.now.id;
       if (job.id && this.aside) this.show(); // two pictures side by side have another shape
       this.wait(job, c, 'Looking at it closely', ref.image);
       onBegin(c);
-      const drawing = await this.trace(pixels, { after: true, ...how });
+      const drawing = await untilStopped(halt, () => this.trace(pixels, { after: true, ...how }, halt));
       if (halt.aborted) throw stop();
-      const image = this.easel.picture({ src: svgOf(drawing) });
+      const image = this.easel.picture({ src: svgOf(drawing) }, halt);
       image.catch(() => {});
       const painting = this.board.strokes(job.id, { width: drawing.width, height: drawing.height, strokes: drawing.strokes.map(({ d, color, width, fill, rim }) => ({ d, color, width, fill, ...(rim ? { rim } : {}) })), base: { w: 1, h: 1, colors: [drawing.paper] }, ms: timeFor(drawing) });
-      await Promise.race([painting, new Promise((_, no) => halt.addEventListener('abort', () => no(stop()), { once: true }))]);
-      const v = { c, image: await image, ref, how: { ...how } };
+      await untilStopped(halt, () => painting);
+      const v = { c, image: await untilStopped(halt, () => image), ref, how: { ...how } };
       if (halt.aborted) throw stop();
       this.keep(v, same ? {} : { fresh: true, id: job.id });
       return { ok: true, text: text || (same ? 'How’s that?' : 'Here you go, drawn by hand right here on your PC.'), note: `On the board: ${c.title}, redrawn by you from ${ref.name} with ${drawing.strokes.length} strokes. Nothing was sent anywhere.` };

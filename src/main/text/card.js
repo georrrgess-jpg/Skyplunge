@@ -163,6 +163,15 @@ class TextCard {
     clearInterval(this.timer);
     clearTimeout(this.leaving);
   }
+
+  /** A new account must never inherit the old card, including a hidden renderer. */
+  reset() {
+    this.hide();
+    this.close();
+    if (this.win && !this.win.isDestroyed()) this.win.destroy();
+    this.win = this.now = this.shut = this.rect = null;
+    this.ready = false;
+  }
 }
 
 module.exports = { TextCard };

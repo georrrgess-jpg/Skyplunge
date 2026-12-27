@@ -550,8 +550,17 @@ module.exports = (ctx) => {
     return tell(target, got, false);
   }
   home?.page('history', {
-    list() {
+    list(options) {
       journal.load();
+      // Start needs aggregate dates and titles, but renders only five
+      // summaries. Don't scan the undo directory or spell out every step.
+      if (options?.overview === true) {
+        const days = settings.get('keepUndo');
+        return { days, jobs: days === 0 ? [] : journal.jobs.filter(real).map((j, i) => ({
+          at: j.at, text: j.text, running: j === job, outcome: j.cut ? 'cut' : j.outcome || '',
+          ...(i < 5 ? { id: j.id, said: j.said || '', did: gist(j.steps, where.name.bind(where)).slice(0, 6), undo: some(j) } : {}),
+        })) };
+      }
       return {
         days: settings.get('keepUndo'), bytes: journal.size(), left: ctx.parts.recall?.page?.left() || [], // see recall.js, as are the next two
         jobs: journal.jobs.filter(real).map((j) => ({

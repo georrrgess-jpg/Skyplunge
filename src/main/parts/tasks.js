@@ -21,7 +21,9 @@ const isWin = process.platform === 'win32';
 
 module.exports = (ctx) => {
   const { app, screen, settings, input, agent, talk, speaker, windows, send, listen } = ctx;
-  const list = new TaskList(path.join(app.getPath('userData'), 'tasks.json'));
+  // The price shown at setup and the restriction at run time use the same test.
+  const costs = (prompt) => !plan(prompt, talk.env).complete;
+  const list = new TaskList(path.join(app.getPath('userData'), 'tasks.json'), { costs });
   const clock = new Clock(list);
   const h24 = CLOCK24();
   const toIsland = (channel, data) => send(windows().island, channel, data);
@@ -57,14 +59,16 @@ module.exports = (ctx) => {
 
   let nodding = null;
   /** Shows a line in his bar and speaks it. When he rests he only looks up for it: no microphone, no picture, no session. */
-  function tell(text, voice) {
+  function tell(text, voice, localOnly = false) {
     if (!talk.active) {
       clearTimeout(nodding);
       toIsland('mode', { typing: false, voice: false, muted: false });
       toIsland('state', now());
       nodding = setTimeout(sleepOn, 6000 + text.length * 90);
     }
-    talk.emit('caption', { kind: 'say', text, voice: talk.speaking ? '' : voice });
+    // The countdown is before submit(), outside the shortcut's request context.
+    if (localOnly) talk.emit('local-caption', { kind: 'say', text, read: !talk.speaking && voice !== '' });
+    else talk.emit('caption', { kind: 'say', text, voice: talk.speaking ? '' : voice });
   }
   function sleepOn() {
     clearTimeout(nodding);
@@ -73,9 +77,6 @@ module.exports = (ctx) => {
     toIsland('state', { state: 'off', detail: '' });
     speaker?.rest();
   }
-
-  /** What is done on this PC, such as "open Spotify", costs nothing. */
-  const costs = (prompt) => !plan(prompt, talk.env).complete;
 
   const news = new News({
     fetch: (url, options) => net.fetch(url, options), // Electron's own goes through the proxy of the PC
@@ -205,13 +206,20 @@ module.exports = (ctx) => {
     clock.look();
     if (panel.isOpen()) panel.place();
   };
-  powerMonitor.on('resume', () => setTimeout(look, 1500)); // the network needs a moment too
-  powerMonitor.on('lock-screen', () => (locked = true));
-  powerMonitor.on('unlock-screen', () => {
+  let wakeTimer;
+  const onResume = () => {
+    clearTimeout(wakeTimer);
+    wakeTimer = setTimeout(look, 1500); // the network needs a moment too
+  };
+  const onLock = () => (locked = true);
+  const onUnlock = () => {
     locked = false;
     seenAt = Date.now();
     look();
-  });
+  };
+  powerMonitor.on('resume', onResume);
+  powerMonitor.on('lock-screen', onLock);
+  powerMonitor.on('unlock-screen', onUnlock);
 
   // --- from the panel ------------------------------------------------------------------------------
   const on = (channel, fn) => listen(() => panel.win, `tasks:${channel}`, (data) => fn(data ?? {}));
@@ -280,7 +288,7 @@ module.exports = (ctx) => {
     }
     if (!Object.keys(patch).length) return;
     list.edit(id, patch);
-    if (!patch.when || !skill.dear(t)) return;
+    if ((!patch.when && !patch.prompt) || !skill.dear(t)) return;
     list.turn(id, false);
     panel.send('told', { text: `${skill.price(t)} Switch it on if that’s okay.` });
   }));
@@ -339,23 +347,37 @@ module.exports = (ctx) => {
       box?.close();
     },
   };
+  function showTask(id) {
+    skill.touch([id]);
+    panel.show([id]);
+  }
   require('../packs/tasks').tasks = {
     own: () => talk.jobs?.current?.said !== false,
-    named: (title) => list.open().find((t) => t.title.toLowerCase() === String(title).toLowerCase()) || null,
+    named(title) {
+      const found = list.open().filter((t) => t.title.toLowerCase() === String(title).toLowerCase());
+      if (found.length > 1) {
+        panel.show(found.map((t) => t.id));
+        throw new Error(`Several tasks are called "${title}". Ask the user to choose one in the task list.`);
+      }
+      return found[0] || null;
+    },
     titles: () => list.open().map((t) => `"${t.title}"`).slice(0, 25).join(', '),
     price: (task) => (skill.dear(task) ? skill.price(task) : ''),
+    show: showTask,
     save({ title, prompt, when }, same) {
-      const t = same ? list.edit(same.id, { prompt, ...(when || !same.when ? { when } : {}) }) : list.add({ title, prompt, when, foreign: !prompt });
-      skill.touch([t.id]);
-      panel.show([t.id]);
+      const t = skill.track(() => same ? list.edit(same.id, { prompt, ...(when || !same.when ? { when } : {}) }) : list.add({ title, prompt, when, foreign: !prompt }));
+      showTask(t.id);
       return t;
     },
     change(id, how) {
       if (how === 'delete') return void skill.track(() => skill.do_remove({ ids: [id], sure: true }));
-      if (how === 'done') list.tick(id);
-      else if (how === 'remind') list.edit(id, { prompt: '' });
-      else list.turn(id, how === 'on');
-      panel.show([id]);
+      skill.track(() => {
+        if (how === 'done') list.tick(id);
+        else if (how === 'remind') list.edit(id, { prompt: '' });
+        else list.turn(id, how === 'on');
+        if (how === 'done' || how === 'off') runner.quiet([id]);
+      });
+      showTask(id);
     },
   };
 
@@ -363,12 +385,16 @@ module.exports = (ctx) => {
     if (list.open().length) panel.create(); // a hidden page takes a hundred megabytes, so there is none without a task
     if (list.panel.pinned && list.open().length) panel.open();
     // What rang before Bob was closed still waits for its answer.
-    for (const t of list.items) if (t.rang && !t.done) runner.set(t.id, { state: 'ringing', text: `Since ${clockText(new Date(t.rang).getHours() * 60 + new Date(t.rang).getMinutes(), !h24)}`, at: t.rang });
+    for (const t of list.items) if (t.on && t.rang && !t.done) runner.set(t.id, { state: 'ringing', text: `Since ${clockText(new Date(t.rang).getHours() * 60 + new Date(t.rang).getMinutes(), !h24)}`, at: t.rang });
     clock.start({ boot: true });
     runner.heed(true);
     skill.warm();
   }, process.env.BOB_TEST ? 300 : START_MS);
   ctx.onQuit(() => {
+    powerMonitor.off('resume', onResume);
+    powerMonitor.off('lock-screen', onLock);
+    powerMonitor.off('unlock-screen', onUnlock);
+    clearTimeout(wakeTimer);
     clearTimeout(starting);
     clearTimeout(nodding);
     clock.stop();

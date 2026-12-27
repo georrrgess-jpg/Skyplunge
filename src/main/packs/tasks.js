@@ -1,7 +1,7 @@
 'use strict';
 // Lets the model save a task out of a longer talk. Plain requests such as "remind
 // me at 3" never get this far: ../tasks/skill.js handles those on this PC.
-const { readWhen, whenText, nextAfter, inline } = require('../tasks/when');
+const { readWhen, whenText, nextAfter, sameSchedule, inline } = require('../tasks/when');
 
 const FORMS = 'Write WHEN like: none, today at 15:00, in 20 minutes, every weekday at 9, every Friday at 10, every 2 hours, every day at 9 until Friday, when I am back';
 const FITS = 300; // letters that can be read at a glance in a question
@@ -27,7 +27,8 @@ const CHANGES = {
   delete: /\b(?:delete|remove|cancel|erase|drop|forget|clear|scrap|get rid of|don'?t need|no longer)\b/i,
   done: /\b(?:done|did|finish\w*|complet\w*|tick|check|mark|cross|took care)\b/i,
   off: /\b(?:off|stop|pause|disable|suspend|hold|skip|don'?t|no more|quit)\b/i,
-  on: /\b(?:on|start|resume|enable|activate|again|continue)\b/i,
+  // "Is it on?", "on Friday" and "read it again" grant no permission.
+  on: /^(?:(?:bob|please)[ ,]+)*(?:(?:turn|switch)\b.*\bon\b|(?:resume|enable|activate|unpause)\b)/i,
   remind: /\b(?:just|only|simply)\b.{0,30}\bremind|\bremind me\b.{0,40}\binstead\b|\binstead\b.{0,20}\bremind|\b(?:into|to|as|make it|make that|be) an? (?:\w+ )?reminder\b|\bmyself\b|\bon my own\b|\bi(?:'ll| will| can| want to| would rather|'d rather) do (?:it|that|this)\b/i,
 };
 /** Said so plainly that a job may stop being one with no question, though the model only wrote another time. */
@@ -48,9 +49,10 @@ const quote = (s) => s.replace(/[“”]/g, '"').replace(/\s+/g, ' ').trim();
 const inFull = ({ prompt, when }) => `this ${when ? inline(whenText(when, { now: Date.now(), long: true })) : 'when you say so'}: ${quote(prompt).replace(/[.?!\s]+$/, '')}?`;
 /** A moment that has gone by, such as "in 2 minutes" when the yes took three. */
 const gone = (when) => ['at', 'once'].includes(when?.type) && !nextAfter(when, Date.now());
+const off = (t) => `"${quote(t.title)}" is switched off. It won’t run or ring. The user can say “turn it back on” or use its switch in the task list.`;
 
 const pack = (module.exports = {
-  tasks: null, // { named, titles, price, save, change }, from ../parts/tasks
+  tasks: null, // { named, titles, price, save, change, show }, from ../parts/tasks
   order: 60,
   brief: 'task WHEN | TITLE | WHAT TO DO   save for later, e.g. every weekday at 9, or none; no WHAT = only remind',
   ops: {
@@ -74,8 +76,15 @@ const pack = (module.exports = {
         if (!tasks) throw new Error('the task list is not there');
         const same = tasks.named(cmd.title);
         const agreed = async (question) => {
+          const before = same && { ...same };
           const { yes, why } = await agent.askApproval(question);
           if (!yes) batch.deny(question, why);
+          else {
+            const current = tasks.named(cmd.title);
+            if (before?.id !== current?.id || (before && ['title', 'prompt', 'on', 'done', 'when'].some((k) => before[k] !== current?.[k]))) {
+              throw new Error('The task changed while I was asking. Check it and ask again.');
+            }
+          }
           return yes;
         };
         if (cmd.change) {
@@ -83,27 +92,34 @@ const pack = (module.exports = {
           const how = { delete: 'Delete', done: 'Tick off', off: 'Switch off', on: 'Switch on', remind: 'Only remind you of' }[cmd.change];
           if (cmd.change === 'on' && same.prompt) {
             if (gone(same.when)) throw new Error(`the time of "${same.title}" has passed, so give it a new one: task WHEN | ${same.title}`);
-            if (!(await agreed(`Switch on the task “${quote(same.title)}”, which does ${inFull(same)}`))) return;
+            const price = tasks.price?.(same) || '';
+            if (!(await agreed(`Switch on the task “${quote(same.title)}”, which does ${inFull(same)}${price && ` ${price}`}`))) return;
+            if (gone(same.when)) throw new Error('they said yes, but that time has passed meanwhile; ask them for another one');
           } else if (!meant(agent, same.title, cmd.change) && !(await agreed(`${how} your task “${quote(same.title)}”?`))) return;
           tasks.change(same.id, cmd.change);
+          if (cmd.change === 'remind' && !same.on) return void batch.notes.push(`It is only a reminder now. ${off(same)}`);
           return void batch.notes.push(`"${same.title}" is ${{ delete: 'deleted', done: 'ticked off', off: 'switched off', on: 'switched on', remind: 'only a reminder now' }[cmd.change]}.`);
         }
         const when = cmd.when || same?.when || null;
-        const like = !!same && whenText(same.when) === whenText(when);
+        const like = !!same && sameSchedule(same.when, when);
         const name = quote(same?.title || cmd.title);
         // Without WHAT another time changes nothing about what Bob does, unless they want to do it themselves from now on.
         const theirs = !!same?.prompt && !cmd.prompt && JUST.test(wish(agent)) && meant(agent, same.title, 'remind');
         const drops = theirs || (!!same?.prompt && !cmd.prompt && !!cmd.when && like);
         if (drops && !theirs && !(await agreed(`Only remind you of your task “${name}”?`))) return;
         const prompt = drops ? '' : cmd.prompt || same?.prompt || '';
+        if (like && same.prompt === prompt) {
+          tasks.show?.(same.id);
+          return void batch.notes.push(same.on ? `"${same.title}" is like that already.` : off(same));
+        }
         if (prompt) {
-          if (like && same.on && same.prompt === prompt) return void batch.notes.push(`"${same.title}" is like that already.`);
           const start = same ? `Change the task “${name}” to do` : name.toLowerCase() === quote(prompt).toLowerCase() ? 'Save a task that does' : `Save the task “${name}”, which does`;
           const price = tasks.price?.({ prompt, when }) || '';
           if (!(await agreed(`${start} ${inFull({ prompt, when })}${price && ` ${price}`}`))) return;
           if (gone(when)) throw new Error('they said yes, but that time has passed meanwhile; ask them for another one');
         }
         const t = tasks.save({ ...cmd, prompt }, same);
+        if (!t.on) return void batch.notes.push(`Saved the change. ${off(t)}`);
         batch.notes.push(`${same ? 'Changed' : 'Saved'}: "${t.title}", ${t.when ? whenText(t.when, { now: Date.now() }) : 'no time'}, ${t.prompt ? 'you will do it' : 'only a reminder'}. (The same title changes it; task delete | TITLE removes it, task remind | TITLE leaves only the reminder.)`);
       },
     },

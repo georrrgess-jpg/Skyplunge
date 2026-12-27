@@ -93,6 +93,8 @@ function moneyQuestion(text, country = 'US') {
 const NAMED = new RegExp(`(?:^|[^\\w$€£])(?:(${SIGNS})|\\d*\\b(${NAMES})\\b)`, 'i'), ABOUT = /\b(?:how (?:much|many)|convert|change|exchange|what(?:'s| is)?|rate|worth)\b|\d.*\b(?:in|to)\b/i;
 /** The currency in a sentence that is still being said, when it is going to be a question about money. */
 function heard(text, country) {
+  // Splitting a bill uses arithmetic, even when the amount names a currency.
+  if (/\bsplit\b.*\b(?:ways|parts|between|among)\b/i.test(text)) return null;
   const m = ABOUT.test(text) && NAMED.exec(text);
   return m ? code(m[1] || m[2], country) || 'EUR' : null;
 }

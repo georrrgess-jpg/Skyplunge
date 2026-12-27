@@ -145,6 +145,21 @@ function dayOfMonth(when, month) {
 
 const repeats = (when) => !!when && !['once', 'at', 'timer', 'back'].includes(when.type);
 
+/** The same rule going forward. The short display drops seconds, start dates and interval offsets. */
+function sameSchedule(a, b, now = Date.now()) {
+  if (a === b) return true;
+  if (!a || !b || a.type !== b.type) return false;
+  if (!['until', 'at', 'day', 'ms', 'ends', 'left', 'n', 'dom', 'month', 'nth', 'wd'].every((k) => a[k] === b[k])) return false;
+  const same = (x, y) => x === y || (Array.isArray(x) && Array.isArray(y) && x.length === y.length && x.every((v, i) => v === y[i]));
+  const days = (x) => Array.isArray(x) ? [...x].sort() : x;
+  if (!same(a.times, b.times) || !same(a.between, b.between) || !same(days(a.days), days(b.days))) return false;
+  // A daily rule saved yesterday can still be the very same one today. For
+  // otherwise identical rules, the next occurrence distinguishes their phases.
+  if (a.anchor === b.anchor && a.from === b.from) return true;
+  const next = nextAfter(a, now);
+  return next !== null && next === nextAfter(b, now);
+}
+
 const isTimes = (t) => Array.isArray(t) && t.length > 0 && t.length < 25 && t.every((x) => Number.isInteger(x) && x >= 0 && x < 1440);
 const isDay = (s) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && dayKey(parseDay(s)) === s;
 const isDays = (d) => Array.isArray(d) && d.length > 0 && d.every((x) => Number.isInteger(x) && x >= 0 && x < 7);
@@ -192,17 +207,17 @@ function readClock(said, { h24 = false } = {}) {
   let m = /^(?:a )?(.+?)(?: minutes)? (past|to|after|before|till) (.+)$/.exec(t);
   if (m) {
     const min = m[1] === 'quarter' ? 15 : m[1] === 'half' ? 30 : toNumber(m[1]);
-    const base = readClock(m[3]);
+    const base = readClock(m[3] + (half ? ' ' + half : ''));
     if (!base) return null; // "25 to 30" are minutes or pages, no time
-    const total = (base.h * 60 + (/past|after/.test(m[2]) ? min : -min) + 1440) % 1440;
-    return { h: Math.floor(total / 60), m: total % 60, half, sure: base.sure };
+    const total = ((half ? settleClock(base) : base.h * 60) + (/past|after/.test(m[2]) ? min : -min) + 1440) % 1440;
+    return { h: Math.floor(total / 60), m: total % 60, sure: !!half || base.sure };
   }
   m = /^half (.+)$/.exec(t);
   if (m) return { h: toNumber(m[1]), m: 30, half };
   m = /^(\d{1,2})[:. ](\d{2})$/.exec(t) || /^(\d{2})(\d{2})$/.exec(t);
   if (m) {
     const h = Number(m[1]), min = Number(m[2]);
-    if (h > 24 || min > 59) return null;
+    if (h > 24 || (h === 24 && min) || min > 59 || (half && (h > 12 || !h))) return null;
     return { h: h % 24, m: min, half, sure: !half && (h > 12 || h === 0 || (/^0/.test(m[1]) && !half) || (h24 && !/ /.test(t))) };
   }
   m = rx`^(${HOUR12})[- ](${MINUTES})$`.exec(t);
@@ -233,6 +248,30 @@ function settleClock(c, { part, wake, now, day, near } = {}) {
   // Today: whichever is still to come.
   const ahead = [am, pm].filter((t) => moment(day, t) > now);
   return ahead.includes(usual) || !ahead.length ? usual : ahead[0];
+}
+
+/** The local date a lookup names, including "tonight at midnight". */
+function referenceDay(spec, now) {
+  const day = dateOf(spec, now), clock = spec.clock?.[0];
+  if (!day || !clock) return day;
+  return clock.late || (/night/.test(spec.part || '') && settleClock(clock, spec) < 5 * 60) ? addDays(day, 1) : day;
+}
+
+/** A lookup must never guess the half of the day. Only a genuinely bare
+ * hour can stand for both 9 AM and 9 PM, regardless of what time it is now. */
+function matchesTime(spec, at, day) {
+  if (!Number.isFinite(at)) return false;
+  const d = new Date(at), minutes = d.getHours() * 60 + d.getMinutes();
+  const { clock, part } = spec;
+  if (day && dayKey(d) !== dayKey(day)) return false;
+  if (!clock) {
+    if (!part) return true;
+    const [from, to] = { morning: [0, 12], afternoon: [12, 18], evening: [17, 24], night: [17, 24], tonight: [17, 24] }[part];
+    return d.getHours() >= from && d.getHours() < to;
+  }
+  const [c] = clock;
+  if (clock.length !== 1) return false;
+  return c.half || c.sure || part ? minutes === settleClock(c, { part }) : minutes % 720 === (c.h % 12) * 60 + c.m;
 }
 
 // ------------------------------------------------- pieces of a time expression ---
@@ -526,8 +565,12 @@ function dateOf(spec, now) {
   let day = null;
   if (spec.md) {
     const [m, d, y] = spec.md;
-    day = new Date(y || today.getFullYear(), m, Math.min(d, lastOf(y || today.getFullYear(), m)));
-    if (!y && day < today) day = new Date(today.getFullYear() + 1, m, Math.min(d, lastOf(today.getFullYear() + 1, m)));
+    // An explicit date must exist. Without a year, February 29 means the
+    // next leap day. Monthly recurrence rules have their own end-of-month policy.
+    if (m < 0 || m > 11 || d < 1 || d > lastOf(y ?? 2000, m)) return null;
+    let year = y ?? today.getFullYear();
+    day = new Date(year, m, d);
+    if (!y) while (day < today || day.getDate() !== d) day = new Date(++year, m, d);
   } else if (spec.dom && !spec.rec) {
     const inMonth = (k) => new Date(today.getFullYear(), today.getMonth() + k, spec.dom < 0 ? lastOf(today.getFullYear(), today.getMonth() + k) : spec.dom);
     // "The 31st", said in February, is one of March, and "Friday the 31st" never the third of another month.
@@ -569,11 +612,11 @@ function endOf({ spec, days, whole }, now, clock) {
   const today = addDays(new Date(now), 0), late = (d) => moment(d, 24 * 60 - 1);
   if (days) return late(addDays(today, days - 1));
   if (whole) return late(whole === 'day' ? today : whole === 'week' ? addDays(mondayOf(today), 6) : new Date(today.getFullYear(), today.getMonth() + 1, 0));
-  if (spec.clock && !dateOf(spec, now)) { // "until 5"
+  const day = dateOf(spec, now);
+  if (spec.clock && !day && !spec.md && !spec.date) { // "until 5"
     const c = spec.clock[0], all = (c.sure || c.half ? [settleClock(c)] : [settleClock({ ...c, half: 'am' }), settleClock({ ...c, half: 'pm' })]).map((t) => moment(today, t));
     return clock ? all.find((t) => t > now) || null : null;
   }
-  const day = dateOf(spec, now);
   return day && day >= today ? late(day) : null;
 }
 
@@ -584,6 +627,8 @@ function endOf({ spec, days, whole }, now, clock) {
  */
 function settle(spec, { now = Date.now(), wake = false, old = null } = {}) {
   if (!spec.found) return { unsure: 'time' };
+  if ((spec.md || spec.date) && !dateOf(spec, now)) return { unsure: 'clash' };
+  if (spec.between?.some((c) => !c)) return { unsure: 'clash' };
   if (spec.back) return spec.clock || spec.rec || spec.every || spec.rel ? { unsure: 'clash' } : { when: { type: 'back' } };
   if (spec.mark !== undefined) { // "at quarter past"
     if (spec.clock || spec.rec || spec.every || spec.rel || spec.date || spec.wd !== undefined) return { unsure: 'clash' };
@@ -813,4 +858,4 @@ function whenText(when, { now = Date.now(), h12 = true, long = false } = {}) {
 /** Whether something that repeats has come to its end. */
 const isOver = (when, now) => !!when?.until && nextAfter(when, now) === null;
 
-module.exports = { HOLIDAYS, isOver, pull, settle, readWhen, readSpan, spanIn, spanText, nextAfter, repeats, valid, shift, whenText, inline, clockText, dayKey, list, cap, toNumber, NUMBER, COUNT, MINUTE, HOUR, DAY };
+module.exports = { HOLIDAYS, isOver, pull, settle, readWhen, readSpan, spanIn, spanText, nextAfter, sameSchedule, matchesTime, referenceDay, repeats, valid, shift, whenText, inline, clockText, dayKey, list, cap, toNumber, NUMBER, COUNT, MINUTE, HOUR, DAY };

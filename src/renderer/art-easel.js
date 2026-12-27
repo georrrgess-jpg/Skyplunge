@@ -26,11 +26,27 @@ const url = async (c, type = 'image/png', quality = 0.94) => {
   for (let i = 0; i < bytes.length; i += 32768) s += String.fromCharCode(...bytes.subarray(i, i + 32768));
   return `data:${type};base64,${btoa(s)}`;
 };
-const drawn = (img, w = img.naturalWidth, h = img.naturalHeight) => {
+const drawn = (img, w = img.naturalWidth, h = img.naturalHeight, back) => {
   const [c, x] = sheet(w, h);
+  if (back) (x.fillStyle = back), x.fillRect(0, 0, c.width, c.height);
   x.drawImage(img, 0, 0, c.width, c.height);
   return [c, x];
 };
+
+// Verify the encoded file, not a different rendering of the SVG. Keep the
+// decode here so a full-size base64 image needn't cross IPC in both directions.
+async function checkedPng(canvas) {
+  const blob = await canvas.convertToBlob({ type: 'image/png' });
+  const bitmap = await createImageBitmap(blob);
+  try {
+    const k = Math.min(1, 256 / Math.max(bitmap.width, bitmap.height));
+    const [c, x] = drawn(bitmap, bitmap.width * k, bitmap.height * k);
+    const data = new Uint8Array(x.getImageData(0, 0, c.width, c.height).data.buffer);
+    return { bytes: new Uint8Array(await blob.arrayBuffer()), sample: { width: c.width, height: c.height, data } };
+  } finally {
+    bitmap.close();
+  }
+}
 
 /** Where the picture has most to show, for a crop that keeps it. */
 function heart(img, w, h) {
@@ -114,7 +130,7 @@ const TINT = { warmer: 'rgb(255, 150, 60)', cooler: 'rgb(70, 140, 255)' };
 
 const DO = {
   /** The pixels, at most `most` on the longer side. @param part { x, y, w, h } of the picture, in its own dots: only that, dot for dot */
-  async read({ src, most = 1200, part = null }) {
+  async read({ src, most = 1200, part = null, back }) {
     const img = await open(src);
     if (part) {
       const [c, x] = sheet(part.w, part.h);
@@ -122,7 +138,7 @@ const DO = {
       return { width: c.width, height: c.height, data: new Uint8Array(x.getImageData(0, 0, c.width, c.height).data.buffer) };
     }
     const k = Math.min(1, most / Math.max(img.naturalWidth, img.naturalHeight));
-    const [c, x] = drawn(img, img.naturalWidth * k, img.naturalHeight * k);
+    const [c, x] = drawn(img, img.naturalWidth * k, img.naturalHeight * k, back);
     return { width: c.width, height: c.height, data: new Uint8Array(x.getImageData(0, 0, c.width, c.height).data.buffer) };
   },
   /** What a line has left behind: its colour, or 'nothing' on white paper. @param points [[x, y]] from 0 to 1 */
@@ -141,14 +157,14 @@ const DO = {
     return [0, 1, 2].map((k) => found.map((f) => f[k]).sort((a, b) => a - b)[found.length >> 1]);
   },
   /** A drawing as a picture file. @param back a colour to lay under it */
-  async picture({ src, width, height, type, back }) {
+  async picture({ src, width, height, type, back, verify = false }) {
     const img = await open(src), [c, x] = sheet(width || img.naturalWidth, height || img.naturalHeight);
     if (back) (x.fillStyle = back), x.fillRect(0, 0, c.width, c.height);
     // Filled, not squeezed: what does not fit falls off evenly.
     const k = Math.max(c.width / img.naturalWidth, c.height / img.naturalHeight), w = img.naturalWidth * k, h = img.naturalHeight * k;
     x.imageSmoothingQuality = 'high';
     x.drawImage(img, (c.width - w) / 2, (c.height - h) / 2, w, h);
-    return url(c, type);
+    return verify ? checkedPng(c) : url(c, type);
   },
   async crop({ src, ratio }) {
     const img = await open(src), W = img.naturalWidth, H = img.naturalHeight;

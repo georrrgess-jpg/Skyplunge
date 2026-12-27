@@ -1,0 +1,78 @@
+'use strict';
+require('./own-home');
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const {kitchen,card} = require('./dinner-fixture');
+const {hit,RECIPES} = require('../src/main/daily/dinner');
+
+test('A faster dinner can be compared without saving, then applied to one night only',async (t) => {
+  const {ask,writes,sent,win,leave} = kitchen(t);
+  const first = ask('plan',card), meal = first.plates[0];
+  const request = {day:meal.day,id:meal.id,fast:true};
+  const preview = ask('preview',request);
+  assert.ok(preview.meal.minutes < meal.minutes);
+  assert.equal(writes.length,1);
+  assert.deepEqual(ask('view'),first);
+  assert.doesNotMatch(JSON.stringify(preview),/Private household/);
+  const different = first.list.find((x) => preview.list.some((y) => y.name === x.name && y.amount !== x.amount));
+  const same = first.list.find((x) => preview.list.some((y) => y.name === x.name && y.amount === x.amount));
+  for (const item of [different,same]) ask('check',{name:item.name,amount:item.amount,done:true});
+  const apply = (p) => ask('replace',{day:meal.day,pick:p.meal.id,revision:p.revision});
+  assert.throws(()=>apply(preview),/changed/);
+  assert.throws(()=>ask('preview',{...request,revision:first.revision}),/changed/);
+  const mail = ask('prepare');
+  const next = ask('preview',request);
+  assert.equal(writes.length,3);
+  assert.equal(sent.length,0);
+  assert.equal(next.list.find((x) => x.name === same.name).done,true);
+  assert.equal(next.list.find((x) => x.name === different.name).done,false);
+  const result = apply(next);
+  assert.equal(writes.length,4);
+  assert.equal(result.plates[0].id,next.meal.id);
+  assert.deepEqual(result.plates.slice(1),first.plates.slice(1));
+  assert.deepEqual(result.list,next.list);
+  assert.equal(result.total,next.total);
+  assert.equal(result.pending,false);
+  assert.throws(()=>apply(next),/changed/);
+  await assert.rejects(ask('send',mail.token),/Review/);
+  assert.deepEqual(sent,[]);
+  win.isFocused = () => false;
+  assert.throws(()=>ask('preview',request),/Return/);
+  leave();
+  assert.throws(()=>apply(next),/Return/);
+});
+
+test('Hand-picked and suggested swaps use the same dietary filters and keep an unreviewed week locked', (t) => {
+  const {ask,writes,part,messages} = kitchen(t);
+  const allergies = 'fish, sesame, peanuts, milk';
+  const draft = ask('plan',{...card,allergies,dislikes:'tofu',minutes:14});
+  assert.equal(draft.pending,true);
+  const {id,day,choices} = draft.plates[0];
+  const preview = (pick) => ask('preview',{day,id,pick});
+  for (const bad of RECIPES.filter((r) => r.minutes > 14 || r.foods.some((x) => hit(x,allergies) || x === 'tofu'))) {
+    assert.throws(()=>preview(bad.id),/home card/);
+    assert.throws(()=>ask('replace',{day,pick:bad.id}),/home card/);
+  }
+  assert.throws(()=>ask('preview',{day,id:id+1}),/changed/);
+  assert.throws(()=>ask('preview',{day:'Not planned',id}),/changed/);
+  const proposed = preview(choices.at(-1).id);
+  assert.equal(proposed.meal.id,choices.at(-1).id);
+  assert.ok(proposed.meal.items.every((x) => !hit(x.name,allergies)));
+  const selection = {day,pick:proposed.meal.id,revision:proposed.revision};
+  assert.equal(ask('replace',selection).pending,true);
+  assert.equal(writes.length,0);
+  for (const action of ['copy','prepare','cook']) assert.throws(()=>ask(action,day),/review/i);
+  const reviewed = ask('accept');
+  assert.equal(reviewed.pending,false);
+  assert.equal(reviewed.plates[0].id,proposed.meal.id);
+  assert.equal(writes.length,1);
+  const other = ask('preview',{day,id:proposed.meal.id});
+  part.drop('missing');
+  assert.equal(messages.length,0);
+  assert.deepEqual(ask('view'),reviewed);
+  part.drop(part.list()[0].id);
+  assert.equal(messages.at(-1)[1].cleared,true);
+  assert.throws(()=>ask('replace',{day,pick:other.meal.id,revision:other.revision}),/changed/);
+  assert.deepEqual(ask('view').plates,[]);
+  assert.deepEqual(part.list(),[]);
+});

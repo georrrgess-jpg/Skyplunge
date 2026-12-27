@@ -306,6 +306,22 @@ test('what the user asks for while a task runs is not part of it', async (t) => 
   assert.equal(c.fake.dropped, 1);
 });
 
+test('an unrelated question cannot turn a failed scheduled picture into a success or trigger a second attempt', async (t) => {
+  const b = await bob(t, { delay: 70 });
+  await b.talk.start();
+  b.fake.next.push({ error: { code: 'moderation_blocked', message: 'The picture was declined.' } });
+  const task = b.list.add({ title: 'Sky picture', prompt: FOX, when: every(30) });
+  b.runner.run(task.id, { asked: true });
+  await until(() => b.fake.asked.length, 'the picture request');
+  await b.talk.submit('what time is it?');
+  await until(() => !b.runner.current, 'the result');
+  const { how, text } = b.list.get(task.id).last;
+  assert.equal(how, 'failed');
+  assert.doesNotMatch(text, /This request was interrupted/);
+  assert.equal(b.fake.asked.length, 1);
+  assert.equal(b.requests.length, 0);
+});
+
 test('a task never waits for research that there is no money for', async (t) => {
   const b = await bob(t, { budget: 0.02 });
   b.runner.presence = () => 'away';

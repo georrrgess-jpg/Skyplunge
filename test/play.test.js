@@ -33,6 +33,13 @@ test('cold start, page visits, other jobs, reminders and corrections have no aut
 test('the real Session routes only direct, complete text or speech before other handlers', async () => {
   const { Session } = require('../src/main/session');
   const b = rig(), submit = (text, about) => Session.prototype.submit.call(b.talk, text, about);
+  // Use the same per-request boundaries as the real session. No queued work
+  // owns these requests, so only the input source can authorize play.
+  Object.assign(b.talk, {
+    account: 0, requests: new (require('node:async_hooks').AsyncLocalStorage)(),
+    jobs: { submitting: () => null }, accept: Session.prototype.accept,
+    fromPreviousAccount: Session.prototype.fromPreviousAccount, localTask: Session.prototype.localTask,
+  });
   b.talk.otherVoice = () => false;
   for (const options of [{}, { spoken: true }, { direct: 'typed', by: { id: 7 } }, { direct: 'spoken', whole: true }, { direct: 'typed', reviewed: true }]) {
     await submit('Come out and play.', options);

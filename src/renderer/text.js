@@ -1,7 +1,7 @@
 // The card with a text of Bob's. Everything in it is built from words alone, never from HTML.
 import { applyTheme } from './themes.js';
 import { startTips } from './tooltips.js';
-import { say } from './live.js';
+import { clearAnnouncements, say } from './live.js';
 
 const api = window.bobApi, $ = (id) => document.getElementById(id);
 const send = (channel, data) => api.send(`text:${channel}`, data);
@@ -67,24 +67,28 @@ function rest() {
   $('copying').textContent = 'Copy';
 }
 
-api.on('text:show', ({ title, text, busy, replace, plain, up }) => {
+api.on('text:show', ({ title, text, busy, replace, plain, previewLines, up }) => {
   const list = document.body.classList;
   // Room is kept at the top while it is written, so that nothing jumps under the eyes.
-  body.replaceChildren(...(plain ? text.split(/\n{2,}/).map((p) => make('p', ...p.split('\n').flatMap((l, i) => (i ? [make('br'), l] : [l])))) : blocks(text)));
-  $('title').textContent = title;
+  body.classList.toggle('lines', !!previewLines);
+  if (previewLines) body.textContent = text;
+  else body.replaceChildren(...(plain ? text.split(/\n{2,}/).map((p) => make('p', ...p.split('\n').flatMap((l, i) => (i ? [make('br'), l] : [l])))) : blocks(text)));
+  $('title').textContent = previewLines ? `Preview · ${title}` : title;
   $('replace').hidden = !replace;
   $('copy').classList.toggle('main', !replace); // the one that is most likely wanted
   $('bones').hidden = !busy || text.length > 240;
-  const n = body.textContent.trim() ? text.trim().split(/\s+/).length : 0;
-  $('count').textContent = busy ? 'Writing…' : n > 1 ? `${n} words` : '';
+  const n = previewLines || (body.textContent.trim() ? text.trim().split(/\s+/).length : 0);
+  $('count').textContent = previewLines ? `${n} line${n === 1 ? '' : 's'}` : busy ? 'Writing…' : n > 1 ? `${n} words` : '';
   list.toggle('busy', !!busy);
   list.toggle('up', !!up);
-  if (!list.contains('shown')) scroll.scrollTop = 0;
+  if (previewLines || !list.contains('shown')) scroll.scrollTop = 0;
   list.add('shown');
   rest();
   fade();
   tell();
-  if (!busy) readOut(title, text);
+  // Announce the preview and the choice, without queueing selected text for speech.
+  if (previewLines) say(`Preview. ${title}. ${$('count').textContent}. ${replace ? 'Choose Replace or Copy.' : 'Choose Copy to use it.'}`, false, 'answer');
+  else if (!busy) readOut(title, text);
 });
 api.on('text:copied', () => {
   rest();
@@ -93,7 +97,15 @@ api.on('text:copied', () => {
   say('Copied');
   copied = setTimeout(rest, 1800);
 });
-api.on('text:hide', () => (document.body.classList.remove('shown'), (told = '')));
+api.on('text:hide', () => {
+  document.body.classList.remove('shown');
+  clearAnnouncements();
+  told = '';
+  if (body.classList.contains('lines')) {
+    body.replaceChildren();
+    $('title').textContent = $('count').textContent = '';
+  }
+});
 api.on('settings', (s) => s.accent && applyTheme(s.accent, s.look));
 
 const tell = () => send('rect', { x: panel.offsetLeft, y: panel.offsetTop, width: panel.offsetWidth, height: panel.offsetHeight });

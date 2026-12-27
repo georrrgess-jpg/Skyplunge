@@ -57,8 +57,10 @@ export class NameListener {
    *   just before his name until now, how many blocks after the name have a voice in them, and for how many it has been quiet
    */
   async hear(block) {
+    const held = this.held; // reset() replaces the buffer, even on the same microphone
     const woken = this.stir(block) || (this.looks > 0 && this.quiet > 0 && this.quiet % STALE === 0);
     const samples = this.rate.run(block), p = this.close || this.looks ? await this.voice(block, woken) : 0;
+    if (held !== this.held) return null;
     this.held.push({ block, samples, voice: p > GOES_ON });
     if (this.held.length > HELD) this.held.shift();
     this.quiet = p > GOES_ON ? 0 : this.quiet + 1;
@@ -72,7 +74,10 @@ export class NameListener {
     }
     this.fed += feed.length;
     for (const h of feed) {
-      const found = await this.spotter.push(h.samples), score = found && (await this.certain(found));
+      const found = await this.spotter.push(h.samples);
+      if (held !== this.held) return null;
+      const score = found && (await this.certain(found));
+      if (held !== this.held) return null;
       if (score) return this.called({ ...found, ...score });
     }
     if (this.quiet >= OVER) this.close = false;
@@ -97,7 +102,11 @@ export class NameListener {
   async voice(block, woken) {
     if (woken) {
       this.detector.reset();
-      for (const h of this.held.slice(-WARM_UP)) await this.detector.score(h.block);
+      const held = this.held;
+      for (const h of held.slice(-WARM_UP)) {
+        await this.detector.score(h.block);
+        if (held !== this.held) return 0;
+      }
     }
     return this.detector.score(block);
   }
@@ -122,9 +131,10 @@ export class NameListener {
 
   /** Hears it a few times more. @returns how near it comes to his name, and to a word that goes on after it */
   async again({ from }) {
+    const held = this.held;
     let near = 0, further = 0;
     for (const [lead, gap, loud] of AGAIN) {
-      const part = this.held.slice(-this.ago(from - lead)), samples = new Float32Array(part.reduce((n, h) => n + h.samples.length, 0));
+      const part = held.slice(-this.ago(from - lead)), samples = new Float32Array(part.reduce((n, h) => n + h.samples.length, 0));
       let at = 0;
       for (const h of part) {
         samples.set(h.samples, at);
@@ -135,6 +145,7 @@ export class NameListener {
         for (let i = 0; i < samples.length; i++) samples[i] *= loud / most;
       }
       const { best, onward } = await this.spotter.again(samples, gap);
+      if (held !== this.held) break;
       near += best / AGAIN.length;
       further += (onward - best) / AGAIN.length;
     }

@@ -6,8 +6,12 @@
 // Asking an app for one property is a round trip to that app. A "cache request"
 // brings the properties of everything found along in a single trip.
 const { parentPort, workerData } = require('worker_threads');
-const koffi = require('koffi');
 const { left } = require('./leave');
+// A fast quit or replacement can retire a worker before startup. It need
+// not initialize Windows bindings or enter COM at all in that case.
+if (left(workerData)) return;
+const { createHash } = require('node:crypto');
+const koffi = require('koffi');
 const { blockedAt } = require('./private-view');
 const { holds, tidyName, stateOf } = require('./outline');
 const { getVolume } = require('./system');
@@ -24,6 +28,7 @@ const SysStringLen = oleaut32.func('uint32 __stdcall SysStringLen(void *s)');
 koffi.struct('UIA_VARIANT', { vt: 'uint16', r1: 'uint16', r2: 'uint16', r3: 'uint16', value: 'int64', pad: 'int64' });
 koffi.struct('UIA_POINT', { x: 'int32', y: 'int32' });
 const user32 = koffi.load('user32.dll');
+const IsWindowVisible = user32.func('int32 __stdcall IsWindowVisible(intptr hwnd)');
 const WindowFromPoint = user32.func('intptr __stdcall WindowFromPoint(UIA_POINT at)');
 const GetAncestor = user32.func('intptr __stdcall GetAncestor(intptr hwnd, uint32 which)');
 const desk = {
@@ -71,13 +76,15 @@ const REQUEST = { AddProperty: 3, PutTreeFilter: 9, PutMode: 11 };
 const ARRAY = { Length: 3, GetElement: 4 };
 const WALKER = { ParentBuildCache: 9 };
 const TEXT = { Selection: 5, DocumentRange: 7 }, RANGE_OF = { Clone: 3, CompareEnds: 5, FindText: 8, Attribute: 9, GetText: 12, MoveEnd: 14, Select: 16 }; // IUIAutomationTextPattern, IUIAutomationTextRange
-const ELEMENT = { SetFocus: 3, FindAllBuildCache: 8, CurrentPropertyValue: 10, CachedPropertyValue: 12, CurrentPattern: 16, CurrentName: 23 };
+const ELEMENT = { SetFocus: 3, FindAllBuildCache: 8, BuildUpdatedCache: 9, CurrentPropertyValue: 10, CachedPropertyValue: 12, CurrentPattern: 16, CurrentName: 23 };
 const CACHED = { ControlType: 53, Name: 55, HasFocus: 58, IsEnabled: 60, IsPassword: 67, IsOffscreen: 70, BoundingRectangle: 75 };
 
-const RECT = 30001, TYPE = 30003, NAME = 30005, FOCUS = 30008, ENABLED = 30010, PASSWORD = 30019, OFFSCREEN = 30022, FRAMEWORK = 30024;
+const RECT = 30001, TYPE = 30003, NAME = 30005, FOCUS = 30008, ENABLED = 30010, PASSWORD = 30019, NATIVE = 30020, OFFSCREEN = 30022, FRAMEWORK = 30024;
 const INVOKES = 30031, HAS_TEXT = 30040, VALUE = 30045, RANGE = 30047, OPEN = 30070, MODAL = 30077, SELECTED = 30079, TOGGLE = 30086, HEADING = 30173, DIALOG = 30174;
 const ACCELERATOR = 30006, ACCESS = 30007, OWN_ID = 30011, HELP = 30013, HOLDS_MORE = 30108;
 const HAS_STATE = 30090, STATE = 30096, TICKED = 0x10; // how older programs say what something is like, the menus of Windows itself among them
+// STATE_SYSTEM_* flags from oleacc.h. HIDDEN covers both invisible and offscreen.
+const UNAVAILABLE = 0x1, MIXED = 0x20, HIDDEN = 0x8000 | 0x10000, PROTECTED = 0x20000000;
 const BASICS = [TYPE, NAME, RECT, FOCUS, ENABLED, PASSWORD, OFFSCREEN];
 const DESCENDANTS = 4;
 
@@ -184,22 +191,53 @@ function request(key, properties, live = true, raw = false) {
   });
 }
 const basics = () => request('basics', BASICS);
-const framed = () => request('framework', [...BASICS, FRAMEWORK]);
+const GUARDS = [HAS_STATE, STATE, NATIVE];
+const guarded = () => request('guarded', [...BASICS, ...GUARDS]);
+const framed = () => request('framework', [...BASICS, FRAMEWORK, ...GUARDS]);
 const DETAILS = [...BASICS, OWN_ID, VALUE, RANGE, OPEN, MODAL, SELECTED, TOGGLE, HEADING, DIALOG, INVOKES]; // all that `detail` reads
-const details = () => request('outline', DETAILS, false);
+const details = () => request('outline', [...DETAILS, HAS_STATE, STATE], false);
+// Control lookup needs labels and state, never the contents of fields or documents.
+const LABELS = [...DETAILS.filter((k) => k !== VALUE && k !== RANGE), HELP, ...GUARDS];
+// A native Win32 control can report IsOffscreen=false while its legacy
+// provider knows it is invisible. Either source can veto a direct action.
+const legacyState = (el) => property(el, HAS_STATE) === 1 ? property(el, STATE) : null;
+// A native combo's edit can report itself visible through BOTH accessibility
+// APIs when its parent is hidden. Win32 checks the chain of parent HWNDs.
+function hiddenNative(el) {
+  const hwnd = property(el, NATIVE);
+  return !!hwnd && !IsWindowVisible(hwnd);
+}
+// An inaccessible flag must not be interpreted as permission to read text.
+const protectedField = (el) => property(el, PASSWORD) !== 0 || !!(legacyState(el) & PROTECTED);
+function reconcileToggle(r, state) {
+  if (state == null || !TOGGLES.has(r.type)) return;
+  const checked = !!(state & TICKED);
+  if (state & MIXED) r.toggle = 2;
+  // Native menus often expose their check only through MSAA. For other
+  // controls, disagreement cannot justify toggling an apparently empty box.
+  else if (r.type === 50011) r.toggle = checked || r.toggle === 1 ? 1 : 0;
+  else if ((checked && r.toggle === 0) || (!checked && r.type === 50002 && r.toggle === 1)) r.toggle = 2;
+}
 // Ask for extra properties in the same trip, only when we have something to compare them to.
-const checking = (target, point = false) => target?.automationId || target?.url || target?.help || target?.check
-  ? request('check target', [...DETAILS, FRAMEWORK, HELP, HAS_STATE, STATE]) : point ? framed() : basics();
+function checking(target, point = false) {
+  if (target?.direct) return target.type === LINK ? request('link point', [...LABELS, FRAMEWORK, VALUE]) : request('control point', [...LABELS, FRAMEWORK]);
+  return target?.automationId || target?.url || target?.help || target?.check
+    ? request('check target', [...DETAILS, FRAMEWORK, HELP, ...GUARDS]) : point ? framed() : guarded();
+}
 const inView = () => where(OFFSCREEN, truth(false));
 const isDialog = () => either([where(DIALOG, truth(true)), where(MODAL, truth(true))]);
 
 /** What an outline is made of. The kind comes first, as it is the cheapest to check. */
-function outlined({ words, rows }) {
-  return once(`outlined ${!!words} ${!!rows}`, () => {
-    const pressed = [...PRESSED, DOCUMENT, ...(rows ? [ROW] : []), ...(words ? [WORDS] : [])].map(isType);
+function outlined({ words, rows, regions = false }) {
+  return once(`outlined ${!!words} ${!!rows} ${regions}`, () => {
+    // Exact lookups also need the boundaries of lists, menus, trees and
+    // tables, even when the application draws them in the same HWND.
+    const bounds = regions ? [50008, 50009, 50023, 50028, 50036] : [];
+    const pressed = [...PRESSED, DOCUMENT, ...bounds, ...(rows ? [ROW] : []), ...(words ? [WORDS] : [])].map(isType);
     const loose = both(either(LOOSE.map(isType)), where(INVOKES, truth(true)));
     const titled = words ? null : not(where(HEADING, number(80050))); // without this, all text would come along
-    return both(either([...pressed, loose, titled && both(isType(WORDS), titled), isDialog()]), inView());
+    const secret = where(PASSWORD, truth(true)); // custom password boxes can contain ordinary text children
+    return both(either([...pressed, loose, titled && both(isType(WORDS), titled), secret, isDialog()]), inView());
   });
 }
 
@@ -240,17 +278,23 @@ const isIt = (r, wanted, slack = 4) => r.type === wanted.type && tidyName(r.name
 const TOGGLES = new Set([50000, 50002, 50011, 50031]), OPENS = new Set([50000, 50003, 50011, 50024, 50031]), CHOSEN = new Set([50007, 50013, 50019, 50024, ROW]), VALUED = new Set([50003, EDIT, 50016]);
 
 /** Everything about one found element that an outline can use. It has to come with `details`. */
-function detail(el, urls = true) {
+function detail(el, urls = true, labelsOnly = false) {
   const r = basic(el), { type } = r;
   if (r.w < 1 || r.h < 1) return null;
   if (readInt(el, CACHED.HasFocus)) r.focused = true;
-  if (readInt(el, CACHED.IsPassword)) r.password = true;
+  if (readInt(el, CACHED.IsPassword)) {
+    r.password = true;
+    if (!VALUED.has(type)) r.name = '';
+  } else if (!labelsOnly && (VALUED.has(type) || type === DOCUMENT) && protectedField(el)) {
+    r.password = true;
+    r.name = '';
+  }
   if (!readInt(el, CACHED.IsEnabled)) r.off = true;
-  if ((VALUED.has(type) || type === DOCUMENT) && !r.password) r.value = String(property(el, VALUE) ?? '').slice(0, 300);
+  if (!labelsOnly && (VALUED.has(type) || type === DOCUMENT) && !r.password) r.value = String(property(el, VALUE) ?? '').slice(0, 300);
   const id = !r.password && property(el, OWN_ID);
   if (id) r.automationId = String(id).slice(0, 160);
   if (urls && type === LINK && !r.password) r.url = String(property(el, VALUE) ?? '').slice(0, 600);
-  if (type === 50015) r.value = String(Math.round((property(el, RANGE) ?? 0) * 100) / 100);
+  if (!labelsOnly && type === 50015 && !r.password) r.value = String(Math.round((property(el, RANGE) ?? 0) * 100) / 100);
   if (TOGGLES.has(type)) r.toggle = property(el, TOGGLE) ?? 2;
   if (OPENS.has(type)) r.open = property(el, OPEN) ?? 3;
   if (CHOSEN.has(type)) r.selected = property(el, SELECTED) === 1;
@@ -269,9 +313,9 @@ function verified(el, target) {
   if (target.help && String(property(el, HELP) || '').slice(0, 120) !== target.help) return false;
   if (target.url && (readInt(el, CACHED.IsPassword) || String(property(el, VALUE) || '').slice(0, 600) !== target.url)) return false;
   if (target.check) {
-    const r = detail(el);
-    if (!r) return false;
-    if (r.type === 50011 && property(el, HAS_STATE)) r.toggle = property(el, STATE) & TICKED || r.toggle === 1 ? 1 : 0;
+    const r = detail(el, false, true), legacy = legacyState(el);
+    if (!r || (legacy & (PROTECTED | HIDDEN | UNAVAILABLE))) return false;
+    reconcileToggle(r, legacy);
     const [key, value] = target.check;
     const state = key === 'focused' ? r.focused : key === 'open' && [0, 1, 2].includes(r.open) ? r.open > 0 : stateOf(r)[key];
     if (state !== value) return false;
@@ -313,7 +357,7 @@ function level(hwnd, popups, { over = false, far = false, most = 900 }) {
       if (!r || r.password) return;
       if (readInt(el, CACHED.IsOffscreen)) r.away = true;
       // The menus of Windows have their ticks only here. Read as "not on", a setting would be turned round.
-      if (r.type === 50011 && property(el, HAS_STATE)) r.toggle = property(el, STATE) & TICKED ? 1 : r.toggle === 1 ? 1 : 0;
+      if (r.type === 50011) reconcileToggle(r, legacyState(el));
       const [key, keys] = [ACCESS, ACCELERATOR].map((id) => String(property(el, id) || '').slice(0, 30));
       out.push({ ...r, ...(key ? { key } : {}), ...(keys ? { keys } : {}), ...(front ? { front, layer: Number(h) } : {}) });
     }));
@@ -325,17 +369,29 @@ function level(hwnd, popups, { over = false, far = false, most = 900 }) {
   return [...above, ...gather(hwnd, far ? once('level above', kinds) : once('level', () => both(kinds(), either([inView(), isType(50011), isType(50024)]))), false)];
 }
 
-const TOLD = { class: 30012, id: OWN_ID, key: ACCESS, keys: ACCELERATOR, framework: FRAMEWORK, role: 30095, state: STATE, does: 30100, toggle: TOGGLE, open: OPEN, selected: SELECTED, window: 30020 };
+const TOLD = { class: 30012, id: OWN_ID, key: ACCESS, keys: ACCELERATOR, framework: FRAMEWORK, role: 30095, state: STATE, does: 30100, toggle: TOGGLE, open: OPEN, selected: SELECTED, window: NATIVE };
 const CAN = { invoke: INVOKES, expand: 30028, toggle: 30041, select: 30036, scroll: 30035, legacy: HAS_STATE };
 /** Everything there is in these windows just as Windows tells it, for finding out why something was not understood. Used by the tests on real Windows. */
-function raw(hwnds, most = 160) {
+function raw(hwnds, most = 160, self = false) {
+  if (self && !hwnds.every((hwnd) => workerData?.fixture?.includes(hwnd))) return null;
   const wanted = request('raw', [...new Set([...BASICS, ...Object.values(TOLD), ...Object.values(CAN)])], false);
   return hwnds.map((hwnd) => {
     const all = [];
-    using(window(hwnd), (root) => each(root, once('any of it', () => not(where(TYPE, number(0)))), wanted, most, (el) => {
+    const readOne = (el) => {
       const r = basic(el), more = Object.fromEntries(Object.entries(TOLD).map(([k, id]) => [k, property(el, id)]).filter(([, v]) => v !== null && v !== ''));
       all.push({ ...r, off: !readInt(el, CACHED.IsEnabled), away: !!readInt(el, CACHED.IsOffscreen), ...more, can: Object.keys(CAN).filter((k) => property(el, CAN[k])).join() });
-    }));
+    };
+    // A hidden native control is intentionally absent from the parent's
+    // descendants. Diagnostics may read its own HWND, never through point
+    // or foreground queries. This does not make it an actionable target.
+    using(window(hwnd), (root) => {
+      if (!self) return each(root, once('any of it', () => not(where(TYPE, number(0)))), wanted, most, readOne);
+      using(get(root, ELEMENT.BuildUpdatedCache, FromOne, wanted), (el) => {
+        readOne(el);
+        all[0].runtime = runtimeOf(root);
+        if (all[0].window === Number(hwnd)) all[0].nativeHidden = hiddenNative(el);
+      });
+    });
     return { hwnd: Number(hwnd), all };
   });
 }
@@ -392,6 +448,17 @@ function rowLabels(root, list) {
   });
 }
 
+// Some providers expose the full width of a text child even when clipped
+// by its field. An overlapping caption may be an echo of the input.
+const overlapsText = (box, r) => r.type === WORDS && Math.abs(box.x - r.x) * 2 < box.w + r.w && Math.abs(box.y - r.y) * 2 < box.h + r.h;
+const masked = (box, r) => overlapsText(box, r) || (box.password && holds(box, r));
+
+// Keep the mask itself, never a child which may have its password flag unset.
+function withoutProtectedChildren(list) {
+  const boxes = list.filter((r) => r.password);
+  return boxes.length ? list.filter((r) => r.password || !boxes.some((f) => f.layer === r.layer && masked(f, r))) : list;
+}
+
 // Translation needs the rectangles even of unnamed or custom password boxes.
 // Keep values and URLs out of the cache request itself. Don't guess a mask
 // when the provider cannot supply a password flag or its position.
@@ -400,9 +467,10 @@ function privacyOutline(hwnd, popups, most, pageOnly) {
     const hidden = where(PASSWORD, truth(true));
     return hidden && either([hidden, both(either([...PRESSED, DOCUMENT, ROW, WORDS].map(isType)), inView())]);
   });
-  const gather = (root) => complete(root, condition, basics(), most - out.length, (all) => all.every((el) => {
-    const password = property(el, PASSWORD), type = property(el, TYPE), box = readRect(el, CACHED.BoundingRectangle);
-    if (password === null || !type) return false;
+  const gather = (root) => complete(root, condition, guarded(), most - out.length, (all) => all.every((el) => {
+    const secret = property(el, PASSWORD), type = property(el, TYPE), box = readRect(el, CACHED.BoundingRectangle);
+    if (secret === null || !type) return false;
+    const password = secret || (legacyState(el) & PROTECTED);
     if (box.w < 1 || box.h < 1) return !password && type !== EDIT;
     const item = { ...box, type, name: password ? '' : readString(el, CACHED.Name) };
     if (password) item.password = true;
@@ -414,18 +482,63 @@ function privacyOutline(hwnd, popups, most, pageOnly) {
   if (pageOnly) {
     // The largest visible document also contains its child frames.
     const size = (el) => { const r = readRect(el, CACHED.BoundingRectangle); return r.w * r.h; };
-    const ok = using(window(hwnd), (root) => complete(root, visiblePages(), basics(), 60, (all) => {
+    const ok = using(window(hwnd), (root) => complete(root, visiblePages(), guarded(), 60, (all) => {
       const page = all.sort((a, b) => size(b) - size(a))[0];
-      return page && size(page) > 0 && property(page, PASSWORD) === 0 && gather(page);
+      return page && size(page) > 0 && !protectedField(page) && gather(page);
     }));
     if (!ok) return null;
     // Some providers repeat a typed answer as a text child of an edit.
     // Do not mistake those words for the page's request.
     const edits = out.filter((r) => r.type === EDIT || r.password);
-    return out.filter((r) => r.type !== WORDS || r.password || !edits.some((box) => holds(box, r)));
+    return out.filter((r) => r.password || !edits.some((box) => box !== r && masked(box, r)));
   }
   for (const h of [...popups, hwnd]) if (!using(window(h), gather)) return null;
-  return out;
+  return withoutProtectedChildren(out);
+}
+
+// Direct local commands require a complete list from the *top* surface. A
+// short list, a menu with no names or a dialog we cannot read must never
+// redirect a press to a similarly named button behind it.
+function controls({ hwnd, popups, rows, most, box, browser, ask }) {
+  const layer = popups[0], visible = () => IsWindowVisible(hwnd) && (!layer || IsWindowVisible(layer));
+  if (!visible()) return null;
+  const wanted = request('control labels', LABELS);
+  const gather = (root, dialog = false) => complete(root, outlined({ words: true, rows, regions: true }), wanted, most, (all) => {
+    const out = [];
+    let modal;
+    for (const el of all) {
+      const type = property(el, TYPE), state = legacyState(el), secret = property(el, PASSWORD);
+      if (secret === null || !type) return null;
+      const password = secret || (state & PROTECTED);
+      if (!password && ((state & HIDDEN) || hiddenNative(el))) continue;
+      if (type === 50009 || property(el, DIALOG) === 1 || property(el, MODAL) === 1) {
+        if (modal || dialog) return null;
+        modal = el;
+        continue;
+      }
+      const r = detail(el, false, true);
+      if (!r) {
+        if (password || type === EDIT) return null;
+        continue;
+      }
+      if (password) r.name = '', r.password = true;
+      if (!password && !r.name.trim() && ICONS.includes(r.type)) r.help = String(property(el, HELP) || '').slice(0, 120);
+      if (state & UNAVAILABLE) r.off = true;
+      reconcileToggle(r, state);
+      if (layer) r.layer = Number(layer);
+      if (layer || dialog) r.front = true;
+      out.push({ ...r, el });
+    }
+    if (modal) return gather(modal, true);
+    // Some applications echo the contents as a text child of the edit.
+    const fields = out.filter((r) => r.password || VALUED.has(r.type));
+    const items = out.filter((r) => !r.password && !fields.some((f) => f !== r && masked(f, r)));
+    // Resolve here while live IDs are available. Only the chosen controls
+    // cross the worker boundary, never all the surrounding page text.
+    return require('./easier/control-scope').lookup({ items, box, browser }, ask, (r) => runtimeOf(r.el));
+  });
+  const result = using(window(layer || hwnd), (root) => gather(root));
+  return visible() ? result : null;
 }
 
 /** Everything in view that can be pressed or typed in. What is in a dialog or menu on top is marked as in front. */
@@ -452,7 +565,7 @@ function outline(hwnd, popups, { words, rows, most = 700, urls = true, privacy =
       });
     }
     const front = new Set([...above, ...inside].map(place));
-    return [...above, ...inside, ...rest.filter((r) => !front.has(place(r)))];
+    return withoutProtectedChildren([...above, ...inside, ...rest.filter((r) => !front.has(place(r)))]);
   });
 }
 
@@ -625,7 +738,7 @@ function press(hwnds, target) {
 /** Puts a text into a box without the keyboard. @returns { was, value, took }, or { password } or { readonly } */
 function put(hwnds, target, words, add) {
   return seek(hwnds, target, (el) => {
-    if (readInt(el, CACHED.IsPassword)) return { password: true };
+    if (protectedField(el)) return { password: true };
     return using(pattern(el, PATTERNS.value), (p) => {
       if (readInt(p, 5)) return { readonly: true };
       const read = () => {
@@ -1032,24 +1145,59 @@ const BUTTON_LEVELS = 3, LEVELS = 14; // how far up the button around a text, an
 function at(x, y, target) {
   const wanted = checking(target, true);
   return using(get(uia, AUTOMATION.ElementFromPointBuildCache, FromPoint, { x, y }, wanted), (el) => {
-    const r = { ...basic(el), password: readInt(el, CACHED.IsPassword) !== 0 };
-    if (!readInt(el, CACHED.IsEnabled)) r.off = true;
+    const flags = legacyState(el);
+    const r = { ...basic(el), password: readInt(el, CACHED.IsPassword) !== 0 || !!(flags & PROTECTED) };
+    if (!readInt(el, CACHED.IsEnabled) || (flags & UNAVAILABLE)) r.off = true;
+    if ((flags & HIDDEN) || hiddenNative(el)) r.away = true;
     if (readInt(el, CACHED.HasFocus)) r.focused = true;
     if (property(el, FRAMEWORK) === 'Chrome') r.guess = true;
     const inside = INSIDES.has(r.type);
     if (inside) r.button = '';
-    const mine = (part, item) => isIt(item, target) && verified(part, target) && (!target.layer || Number(GetAncestor(WindowFromPoint({ x, y }), 2)) === target.layer);
+    let blocked = false;
+    const mine = (part, item) => {
+      if (blocked) return false;
+      if (target.direct && (property(part, PASSWORD) !== 0 || property(part, ENABLED) !== 1 ||
+          property(part, OFFSCREEN) !== 0 || (part === el ? r.away : hiddenNative(part)) ||
+          ((part === el ? flags : legacyState(part)) & (HIDDEN | UNAVAILABLE | PROTECTED)))) blocked = true;
+      if (!blocked && isIt(item, target) && verified(part, target) && (!target.layer || Number(GetAncestor(WindowFromPoint({ x, y }), 2)) === target.layer)) {
+        if (target.direct) {
+          // Only the chosen item needs a live ID. A link's destination may
+          // change even when its text, position and ID stay exactly the same.
+          r.runtime = runtimeOf(part);
+          if (item.type === LINK) {
+            // The URL may contain a private query or a large data payload.
+            // The click guard only needs to compare it across two reads.
+            const destination = property(part, VALUE);
+            if (typeof destination === 'string' && destination.trim()) r.destination = createHash('sha256').update(destination).digest('hex');
+          }
+        }
+        return true;
+      }
+      // A caption or glyph can belong to the requested button. A second
+      // actionable child (such as Delete in a list item) takes the click.
+      if (target.direct && (PRESSED.includes(item.type) || property(part, INVOKES) === 1)) blocked = true;
+      return false;
+    };
     if (target) r.mine = mine(el, r);
     climb(el, 1, (up, level, part) => {
-      if (inside && !r.button && level <= BUTTON_LEVELS && BUTTONS.has(up.type)) {
-        r.button = up.name;
-        r.buttonType = up.type;
-        if (!readInt(part, CACHED.IsEnabled)) r.off = true;
-        if (readInt(part, CACHED.IsPassword)) r.password = true;
+      if (inside && !r.button && level <= BUTTON_LEVELS) {
+        const state = legacyState(part);
+        if (readInt(part, CACHED.IsPassword) || (state & PROTECTED)) r.password = true;
+        if ((state & HIDDEN) || hiddenNative(part)) r.away = true;
+        if (BUTTONS.has(up.type)) {
+          r.button = up.name;
+          r.buttonType = up.type;
+          if (!readInt(part, CACHED.IsEnabled) || (state & UNAVAILABLE)) r.off = true;
+        }
       }
       if (target && !r.mine) r.mine = mine(part, up);
-      return (inside && !r.button && level < BUTTON_LEVELS) || (target && !r.mine && level < LEVELS && up.type !== DOCUMENT && up.type !== WINDOW);
-    }, inside || (target && !r.mine), wanted);
+      return (inside && !r.button && level < BUTTON_LEVELS) || (target && !blocked && !r.mine && level < LEVELS && up.type !== DOCUMENT && up.type !== WINDOW);
+    }, inside || (target && !blocked && !r.mine), wanted);
+    if (r.password) {
+      r.name = '';
+      if (inside) r.button = '';
+    }
+    if (target?.direct && (r.password || r.away || r.off)) r.mine = false;
     return r;
   });
 }
@@ -1085,12 +1233,31 @@ function around(x, y, target) {
   }, false);
 }
 
+// A provider can focus the text *inside* a protected field. Check the
+// enclosing controls before asking the focused child for even a selection.
+function protectedText(el, type) {
+  let secret = protectedField(el);
+  if (!secret && INSIDES.has(type)) {
+    climb(el, 1, (up, level, part) => {
+      if (protectedField(part)) secret = true;
+      return !secret && level < BUTTON_LEVELS && ![EDIT, DOCUMENT, WINDOW].includes(up.type);
+    }, true, guarded());
+  }
+  return secret;
+}
+function keyboardTarget(el) {
+  const r = basic(el);
+  r.password = protectedText(el, r.type);
+  if (r.password) r.name = '';
+  return r;
+}
+
 /** What has the keyboard. @param value also what is written in it, unless it is a password */
 function focus(value, most, identity) {
-  return using(get(uia, AUTOMATION.GetFocusedElementBuildCache, FromOne, basics()), (el) => {
-    const r = { ...basic(el), password: readInt(el, CACHED.IsPassword) !== 0 };
+  return using(get(uia, AUTOMATION.GetFocusedElementBuildCache, FromOne, guarded()), (el) => {
+    const r = keyboardTarget(el);
     if (identity) {
-      if (!readInt(el, CACHED.IsEnabled) || readInt(el, CACHED.IsOffscreen)) return null;
+      if (!readInt(el, CACHED.IsEnabled) || readInt(el, CACHED.IsOffscreen) || hiddenNative(el) || (legacyState(el) & (HIDDEN | UNAVAILABLE))) return null;
       if (!r.password && r.type === EDIT) r.runtime = runtimeOf(el);
     }
     // A whole book is not fetched only to see that it is one.
@@ -1127,7 +1294,7 @@ function valueOf(el) {
 function largest(root, condition, use) {
   const all = [];
   try {
-    using(get(root, ELEMENT.FindAllBuildCache, FindCached, DESCENDANTS, condition, basics()), (found) => {
+    using(get(root, ELEMENT.FindAllBuildCache, FindCached, DESCENDANTS, condition, guarded()), (found) => {
       for (let i = 0, n = Math.min(readInt(found, ARRAY.Length), 60); i < n; i++) {
         const el = get(found, ARRAY.GetElement, GetElement, i);
         if (!el) continue;
@@ -1137,7 +1304,7 @@ function largest(root, condition, use) {
     });
     all.sort((a, b) => b.area - a.area);
     for (const { el, area } of all) {
-      const text = area > 0 && !readInt(el, CACHED.IsPassword) && use(el);
+      const text = area > 0 && !protectedText(el, readInt(el, CACHED.ControlType)) && use(el);
       if (text) return text;
     }
     return '';
@@ -1194,15 +1361,20 @@ function chosen(use) {
       all.forEach(release);
     }
   }));
-  const climbUp = (el, level) => {
+  const climbUp = (el, level, r) => {
+    if (level && protectedField(el)) {
+      r.password = true;
+      r.name = '';
+      return;
+    }
     found = look(el);
     if (found || level > 10) return;
     const walker = once('walker', () => get(uia, AUTOMATION.ControlViewWalker, GetObject));
-    if (walker && readInt(el, CACHED.ControlType) !== DOCUMENT) using(get(walker, WALKER.ParentBuildCache, Related, el, basics()), (up) => climbUp(up, level + 1));
+    if (walker && readInt(el, CACHED.ControlType) !== DOCUMENT) using(get(walker, WALKER.ParentBuildCache, Related, el, guarded()), (up) => climbUp(up, level + 1, r));
   };
-  const at = using(get(uia, AUTOMATION.GetFocusedElementBuildCache, FromOne, basics()), (el) => {
-    const r = { ...basic(el), password: readInt(el, CACHED.IsPassword) !== 0 };
-    if (!r.password) climbUp(el, 0);
+  const at = using(get(uia, AUTOMATION.GetFocusedElementBuildCache, FromOne, guarded()), (el) => {
+    const r = keyboardTarget(el);
+    if (!r.password) climbUp(el, 0, r);
     return r;
   });
   return at && { ...at, known, found };
@@ -1389,9 +1561,10 @@ const JOBS = {
   named: (m) => named(m.hwnds, m.names, m.partly),
   links: (m) => links(m.hwnd, m.words),
   outline: (m) => outline(m.hwnd, m.popups, m),
+  controls,
   level: (m) => level(m.hwnd, m.popups, m),
   realise: (m) => realise(m.hwnds, m.name),
-  raw: (m) => raw(m.hwnds, m.most),
+  raw: (m) => raw(m.hwnds, m.most, m.self),
   act: (m) => act(m.hwnds, m.target, m.how),
   press: (m) => press(m.hwnds, m.target),
   put: (m) => put(m.hwnds, m.target, m.text, m.add),
@@ -1409,7 +1582,7 @@ parentPort.on('message', (m) => {
     if (!blocked() && (uia || m.kind === 'picture' || m.kind === 'launch')) result = JOBS[m.kind](m);
     if (result && blocked()) result = null;
   } catch (e) {
-    result = m.privacy || m.single || m.expected || m.kind === 'webForm' ? null : { error: e.message };
+    result = m.privacy || m.single || m.expected || m.kind === 'webForm' || m.kind === 'controls' ? null : { error: e.message };
   }
   parentPort.postMessage({ id: m.id, result });
 });

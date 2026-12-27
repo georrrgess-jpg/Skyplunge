@@ -47,12 +47,19 @@ class Thrift {
     this.cores = {}; // for each model, its instructions in the cache: how long they stay, their size, and which speeds have put them there
     this.misses = 0; // times in a row that a change of speed lost the cache
     this.idleWarmth = false; // got ready last time, and then the model was not needed; so don't until it is
+    this.prepareAfter = this.prepareDelay = 0;
+    this.session = 0;
     this.habits = new Habits(settings, () => this.now()); // what he knows from the days before
     this.goesOn = this.habits.goesOn; // for "open", "click" and so on, how often a request that looked like one step took more
     this.begin();
   }
 
   // --- choices ----------------------------------------------------------------
+  /** Daily and session overrides can be in effect even though the saved pace is still Careful. */
+  searchLimit(limits) {
+    return this.settings.sessionSaver || this.settings.sparing ? limits.other : limits[this.settings.get('pace')] || limits.other;
+  }
+
   /**
    * @param asked  what the user just said, or '' in the middle of a job
    * @param strong true once the small model has got stuck on this request
@@ -64,10 +71,16 @@ class Thrift {
     const { effort, tier: usual, later = usual, model = TERRA, adapts = false } = this.settings.pace();
     // The dear speed is only paid for where the usual one has proven to be slow, see habits.js.
     const tier = adapts && asked && !long && !this.steady && this.habits.hurry(lane) ? 'fast' : usual;
-    const small = model === LUNA && !strong && !this.refused.has('luna') && stuck < 2 && (!asked || plain(asked));
+    // An empty request can be the next step of a job, but also a one-shot
+    // document review or translation. The temporary override alone should
+    // never downgrade unknown work or drop Careful reasoning on a fallback.
+    const base = this.settings.sessionSaver && this.settings.pace({ session: false });
+    const temporary = base && base.model !== LUNA;
+    const eligible = !temporary || (!long && (lane === 'job' || !!asked?.trim()));
+    const small = model === LUNA && eligible && !strong && !this.refused.has('luna') && stuck < 2 && (!asked || plain(asked));
     // They are waiting for the first reply; after that they watch him work.
     const speed = this.steady || long || !asked ? later : tier;
-    return { model: small ? LUNA : TERRA, tier: speed, effort };
+    return { model: small ? LUNA : TERRA, tier: speed, effort: !small && temporary ? base.effort : effort };
   }
 
   /** The first words of the first reply have come, after so long. Only where it is his to choose the speed, and nothing else slowed them down. */
@@ -136,29 +149,88 @@ class Thrift {
     return this.warm(model) ? Object.fromEntries([...speeds].map((s) => [s, size])) : {};
   }
 
-  /** Puts the instructions in the cache while the user is still speaking: at the lower price, and the reply starts sooner. */
-  prewarm(socket, { instructions, tools }) {
-    // Saver also applies during the daily slowdown. A local command should
-    // not pay to cache instructions for a model it might never use.
-    if (this.settings.pace().model === LUNA) return null;
+  /** A new session must never inherit a pending cache write or its receipt. */
+  newSession() {
+    this.session++;
+    this.warming = this.connecting = null;
+    this.early = 0;
+  }
+
+  /** Pause only optional preparation. An actual request still connects immediately. */
+  pausePreparation(error) {
+    if (error.code === 'aborted' || error.code === 'budget') return;
+    this.prepareDelay = Math.min(5 * MINUTE, this.prepareDelay * 2 || 30000);
+    this.prepareAfter = this.now() + Math.max(this.prepareDelay, Number.isFinite(error.after) ? error.after : 0);
+  }
+
+  /** If a cache write is already opening this socket, one handshake suffices. */
+  connectEarly(socket, signal) {
+    if (signal?.aborted || this.connecting || this.warming || this.now() < this.prepareAfter) return;
+    const { session } = this;
+    const opening = socket.ready()
+      .then(() => {
+        if (!signal?.aborted && session === this.session && this.now() >= this.prepareAfter) this.prepareDelay = 0;
+      })
+      .catch((error) => {
+        if (!signal?.aborted && session === this.session) this.pausePreparation(error);
+      })
+      .finally(() => { if (this.connecting === opening) this.connecting = null; });
+    this.connecting = opening;
+  }
+
+  /** Puts the instructions in the cache while the user is still speaking. */
+  prewarm(socket, { instructions, tools, signal, eligible, onLate }) {
+    if (!socket.prewarm || this.warming) return null;
+    const { session, settings } = this;
+    const current = () => session === this.session && !signal?.aborted;
+    // Opening the connection can take longer than an utterance. Recheck
+    // permission synchronously at each actual send, including a reconnect.
+    const allowed = () => current() && (!eligible || eligible()) && !settings.sessionSaver && !settings.sparing &&
+      settings.pace().model !== LUNA && this.now() >= this.prepareAfter && !this.idleWarmth &&
+      !this.refused.has('prewarm') && !this.refused.has('marks');
+    if (!allowed()) return null;
     const choice = this.pick({ asked: 'go', stuck: 0 }), { model, effort } = choice;
     const tier = this.steady ? choice.tier : 'default';
-    if (!socket.prewarm || this.warming || this.idleWarmth || this.warm(model) || this.refused.has('prewarm') || this.refused.has('marks')) return null;
+    if (this.warm(model)) return null;
+    const beforeSend = () => {
+      if (!allowed() || this.warm(model)) throw Object.assign(new Error('aborted'), { code: 'aborted' });
+    };
     const body = {
       model, store: false, tools, parallel_tool_calls: false, reasoning: { effort }, service_tier: tier,
       prompt_cache_options: { mode: 'explicit', prewarm: true }, input: [this.opening(instructions, model)],
     };
     const ttl = this.lifetime(model);
-    return (this.warming = socket
-      .prewarm(body)
+    const late = (r) => {
+      if (!r?.usage) return;
+      if (onLate) onLate(this.cost(model, r, tier), session);
+      else if (session === this.session) this.charge(model, r, tier);
+    };
+    const release = () => { if (this.warming === pending) this.warming = null; };
+    const pending = socket
+      .prewarm(body, { beforeSend, signal, onLate: late })
       .then((r) => {
+        if (!current()) return late(r);
+        this.prepareDelay = 0;
         this.charge(model, r, tier);
         this.keep({ model, usage: r.usage, tier, ttl, size: r.usage?.input_tokens });
         if (!this.warm(model)) this.refused.add('prewarm'); // it did nothing, so don't pay for it again
         this.idleWarmth = true;
       })
-      .catch((e) => NOT_ITS_FAULT.has(e.code) || this.refused.add('prewarm'))
-      .finally(() => (this.warming = null)));
+      .catch((e) => {
+        if (!current() || e.code === 'aborted' || e.code === 'budget') return;
+        if (!NOT_ITS_FAULT.has(e.code)) this.refused.add('prewarm');
+        else this.pausePreparation(e);
+      })
+      .finally(() => {
+        signal?.removeEventListener('abort', release);
+        release();
+      });
+    this.warming = pending;
+    // A pending ready() can outlive Stop. Real work should not wait for it,
+    // and its eventual cleanup must not clear the next session's preparation.
+    if (signal?.aborted) release();
+    else signal?.addEventListener('abort', release, { once: true });
+    return pending;
   }
 
   // --- what came back ------------------------------------------------------------

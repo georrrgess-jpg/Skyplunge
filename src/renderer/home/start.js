@@ -3,7 +3,9 @@
 // line. What fits is worked out in main/day.js.
 import { Bob } from '../bob.js';
 import { ICONS } from '../icons.js';
-import { clockText, priceText, costLine, canRecall } from '../bar.js';
+import { clockText, priceText, costLine } from '../bar.js';
+import { commandIndex } from './start-commands.js';
+import { composer } from './start-composer.js';
 import { capabilities } from './capabilities.js';
 import { styleOf } from '../appearance.js';
 import { ago } from './kit.js';
@@ -16,95 +18,55 @@ const HINTS = {
   wake: { icon: 'mic', title: 'Call me by name', text: 'Say “Hey Bob” from across the room, with your hands full.', act: 'Set up' },
 };
 const SAYS = {
-  off: 'I’m resting until you call me.', ready: 'I’m awake. What would you like done?', thinking: 'One moment, I’m thinking.', acting: 'I’m on it right now.', drawing: 'I’m drawing for you.',
+  off: 'Type a request here to get started.', ready: 'What can I help you with?', thinking: 'I’m thinking it through.', acting: 'I’m working on your request.', drawing: 'I’m drawing for you.',
   watching: 'I’m watching you do it.', yielding: 'Go ahead, I’ll wait.', asking: 'I have a question for you, up on my bar.', soon: 'I’m about to start on something.', error: 'Something went wrong. Try again.',
 };
 const WENT = { think: 'Thinking and looking', listen: 'Hearing you', speak: 'Talking to you', search: 'Searching the web', picture: 'Pictures', call: 'Natural conversation' }; // what the money went on
 const LATER = { waiting: 'Queued', background: 'Running' };
 const FEW = 3; // ideas at a time
-const said = []; // what was written into the box, the last first: arrow up brings it back
 
 const hour = () => new Date().getHours();
-const greeting = () => (hour() < 5 ? 'Still up?' : hour() < 12 ? 'Good morning' : hour() < 18 ? 'Good afternoon' : 'Good evening');
+const greeting = (at = hour()) => (at < 5 ? 'Hello' : at < 12 ? 'Good morning' : at < 18 ? 'Good afternoon' : 'Good evening');
 const clock = (at) => new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 
-export async function mount(el, { call, on, ui, go, ask, appearance, state = {} }) {
-  const { h, icon, say, button, tile, row, toast } = ui;
+export async function mount(el, { call, on, ui, go: navigate, ask, appearance, state = {}, recent }) {
+  const { h, icon, button, tile, row, toast } = ui;
   const mark = (name) => icon(...(ICONS[name] || ICONS.spark));
   const lit = (el, name) => ((el.dataset.area = LIGHT[name] || 'start'), el);
-  const act = (name, data) => call(name, data).catch((e) => toast(e.message));
+  let left = false;
+  const go = (...args) => !left && navigate(...args);
+  const act = (name, data) => left ? Promise.resolve() : call(name, data).catch((e) => { if (!left) toast(e.message); });
   let v = await call('view');
 
   // --- Bob, and a box to tell him something ---
   const canvas = h('canvas', { 'aria-hidden': 'true' }), bob = new Bob(canvas, { size: 212, body: 0.7 });
   const lead = h('p', { class: 'lead-in' });
-  const box = h('input', { class: 'input', type: 'text', 'aria-label': 'Tell Bob what to do', placeholder: 'Ask Bob anything', autocomplete: 'off', maxlength: '4000' });
-  const send = h('button', { class: 'btn flow', 'aria-label': 'Send' }, mark('up'));
-  /** The words leave the box only once he has them. Without a key they are still there when one comes back. */
-  let sending = false, typedHere = '';
-  const run = async (text, direct = false) => {
-    const words = text.trim();
-    if (!words || sending) return;
-    sending = true;
-    let got;
-    try {
-      got = await ui.busy(send, () => act('run', direct ? { text: words, direct: 'typed' } : words));
-    } finally {
-      sending = false;
-    }
-    if (!got?.taken) return;
-    if (box.value.trim() === words) {
-      box.value = typedHere = state.draft = '';
-      if (canRecall(words)) said.unshift(words), said.splice(20);
-    }
-    back = -1;
-    preset = '';
-    if (got.stays) showReply({ asked: words });
-  };
-  let back = -1, preset = ''; // arrow up recovers a draft replaced by a suggestion
-  // Only text the user actually entered can ask Bob to come out. A restored
-  // draft, suggestion or history entry never counts as a new instruction.
-  box.addEventListener('input', (e) => {
-    preset = '';
-    back = -1;
-    typedHere = e.isTrusted ? box.value : '';
-  });
-  box.addEventListener('keydown', (e) => {
-    const to = { ArrowUp: back + 1, ArrowDown: back - 1 }[e.key];
-    if (to === undefined || to >= said.length || to < -1 || (back < 0 && box.value && box.value !== preset)) return;
-    e.preventDefault();
-    typedHere = '';
-    box.value = said[(back = to)] || preset;
-  });
+  const index = commandIndex(v.pages);
+  const askBox = composer({ ui, index, mark, go, act, reply: showReply, state, typed: v.typed, recent });
+  const { form, box, draft, run } = askBox;
   const hello = h('h1', {}, greeting()), date = h('time', {});
   const tasks = h('span', {}), usage = h('span', {});
-  const cost = h('button', { onclick: () => go('settings', 's-cost') }, mark('chart'), usage);
+  const coach = v.pages.includes('coach');
+  const cost = h('button', { onclick: () => coach ? go('coach') : go('settings', 's-cost') }, mark('chart'), usage);
+  const saver = h('span', { class: 'start-saver', hidden: true });
+  const shortcuts = h('div', { class: 'start-shortcuts ideas', role: 'group', 'aria-label': 'Quick drafts and tools' });
   const portrait = h('button', { class: 'portrait', 'aria-label': 'Play with Bob', onclick: () => bob.poke() },
     h('i', { class: 'orbit', 'aria-hidden': 'true' }), h('i', { class: 'stars', 'aria-hidden': 'true' }, mark('spark'), mark('spark'), mark('spark')), canvas);
   const hero = h('section', { class: 'hero sky-line rim' },
-    h('div', { class: 'greeting' }, date, hello, lead,
-      h('form', { class: 'ask', onsubmit: (e) => (e.preventDefault(), run(box.value, e.isTrusted && typedHere === box.value)) }, mark('spark'), box, send),
-      h('div', { class: 'brief' }, h('button', { onclick: () => act('tasks') }, mark('tasks'), tasks), cost)), portrait);
-  box.value = state.draft || v.typed || '';
-  const catalogue = capabilities({ pages: v.pages, ui, go, state, draft: (text) => {
-    if (box.value.trim() && text !== box.value && canRecall(box.value)) {
-      said.unshift(box.value);
-      said.splice(20);
-      toast('Press ↑ in the box to get your previous draft back.');
-    }
-    back = -1;
-    typedHere = '';
-    box.value = preset = text;
-    box.focus();
-    box.setSelectionRange(text.length, text.length);
-    box.scrollIntoView({ block: 'nearest' });
-  } });
+    h('div', { class: 'greeting' },
+      h('div', { class: 'start-today' }, date,
+        h('div', { class: 'brief' }, h('button', { onclick: () => act('tasks') }, mark('tasks'), tasks), cost)),
+      hello, lead, form, askBox.times, shortcuts), portrait);
+  cost.append(saver);
+  const catalogue = capabilities({ index, ui, go, state, draft });
   const look = (e) => {
     const at = canvas.getBoundingClientRect();
     if (at.width) bob.lookAt((e.clientX - at.x - at.width / 2) / 420, (e.clientY - at.y - at.height / 2) / 320);
   };
   // Whoever simply begins to type means the box.
-  const typed = (e) => !e.defaultPrevented && !e.isComposing && e.key.length === 1 && e.key !== ' ' && !e.ctrlKey && !e.altKey && !e.metaKey && !document.querySelector('dialog[open]') && !/^(?:INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName) && box.focus();
+  const typed = (e) => !e.defaultPrevented && !e.isComposing && e.key.length === 1 && e.key !== ' ' && !e.ctrlKey && !e.altKey && !e.metaKey &&
+    !document.activeElement?.isContentEditable && !document.querySelector('dialog[open], [role=menu]') &&
+    !/^(?:INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName) && box.focus();
   addEventListener('mousemove', look);
   addEventListener('keydown', typed);
 
@@ -135,10 +97,18 @@ export async function mount(el, { call, on, ui, go, ask, appearance, state = {} 
 
   /** The answer to what was asked here, right below the box. The bar has it too, but the eyes are here. */
   function showReply(a) {
-    const shut = h('button', { class: 'icon-btn', 'aria-label': 'Close the answer', title: 'Close the answer', onclick: () => ui.leave(reply, () => (reply.hidden = true)) }, icon(...ICONS.close));
+    const shut = h('button', { class: 'icon-btn', 'aria-label': 'Close the answer', title: 'Close the answer', onclick: () => {
+      if (reply.contains(document.activeElement)) box.focus({ preventScroll: true });
+      ui.leave(reply, () => (reply.hidden = true));
+    } }, icon(...ICONS.close));
+    const copy = a.text && !a.failed && button('Copy', async () => {
+      if (left) return;
+      try { await navigator.clipboard.writeText(a.text); if (!left) toast('Copied.'); }
+      catch { if (!left) toast('I couldn’t copy this answer. Select the text and press Ctrl+C.'); }
+    }, 'quiet');
     const fresh = reply.hidden;
     reply.className = `reply${a.failed ? ' failed' : ''}${a.text ? '' : ' waiting'}`;
-    reply.replaceChildren(h('div', { class: 'grow' }, h('small', {}, a.asked), h('p', {}, a.text || 'One moment')), h('div', { class: 'acts' }, a.text && !a.failed && button('Copy', () => navigator.clipboard.writeText(a.text).then(() => toast('Copied.'), () => {}), 'quiet'), shut));
+    reply.replaceChildren(h('div', { class: 'grow' }, h('small', {}, a.asked), h('p', {}, a.text || 'One moment')), h('div', { class: 'acts' }, copy, shut));
     reply.leaving = null;
     reply.hidden = false;
     ui.arrive(reply, { y: fresh ? -6 : 3 });
@@ -151,32 +121,89 @@ export async function mount(el, { call, on, ui, go, ask, appearance, state = {} 
     if (drawn.get(name) !== key) drawn.set(name, key), draw();
   };
 
+  // Keep the first two shortcuts in a predictable place. The third leads to
+  // the work at hand, without inserting anything from a calendar or task.
+  function shortcut(icon, label, text, destination) {
+    const title = text ? 'Draft a request' : 'Open';
+    return h('button', { title: title + ' · ' + label, 'aria-label': label + (text ? ', insert draft' : ', open'),
+      onclick: () => text ? draft(text) : destination() }, mark(icon), label, !text && mark('chevron'));
+  }
+  shortcuts.append(shortcut('bell', 'Remind me', 'Remind me to '), shortcut('clock', 'Set a timer', 'Set a timer for '));
+  function suggestNext() {
+    const has = (name) => v.pages.includes(name);
+    const now = Date.now(), hourNow = hour();
+    const meeting = v.events?.some((e) => !e.allDay && e.start < now + 25 * 60e3 && e.end > now);
+    const next = v.needs?.length ? ['check', 'Needs you', '', () => {
+      const heading = waits.querySelector('h2');
+      heading.tabIndex = -1;
+      heading.focus();
+      waits.scrollIntoView({ block: 'start' });
+    }]
+      : v.now && has('crew') ? ['flow', 'Workshop', '', () => go('crew')]
+      : meeting && has('widgets') ? ['calendar', 'Meeting notes', 'Start a meeting']
+      : hourNow >= 5 && hourNow < 11 && has('paper') ? ['paper', 'Morning paper', '', () => go('paper')]
+      : hourNow >= 15 && hourNow < 21 && has('dinner') ? ['dinner', 'Plan dinner', '', () => go('dinner')]
+      : has('widgets') ? ['page', 'Sticky note', 'Make a sticky note that says ']
+      : ['eye', 'Explain screen', 'What’s on my screen?'];
+    once('next', next[1], () => {
+      const old = shortcuts.children[2], fresh = shortcut(...next), focused = old === document.activeElement;
+      if (old) old.replaceWith(fresh);
+      else shortcuts.append(fresh);
+      if (focused) fresh.focus({ preventScroll: true });
+    });
+  }
+
   let from = 0;
   function showIdeas() {
     const all = v.ideas || [];
     tries.hidden = !all.length;
     more.hidden = all.length <= FEW;
-    ideas.replaceChildren(...all.slice(0, FEW).map((_, i) => all[(from + i) % all.length]).map((x) => lit(say(mark(x.icon), x.text, () => run(x.text), x.why), x.icon)));
+    ideas.replaceChildren(...all.slice(0, FEW).map((_, i) => all[(from + i) % all.length]).map((x) => {
+      const edit = () => draft(x.text);
+      // A habit or named skill can contain arbitrary text. Only fixed examples
+      // have a Run button. Display the full command alongside that action.
+      const label = (word) => [word, h('span', { class: 'only-read' }, ' ' + x.text)];
+      const pick = button(label(x.draft ? 'Use draft' : 'Run'), x.draft ? edit : (e) => ui.busy(e.currentTarget, () => run(x.text)), 'say');
+      const change = !x.draft && button(label('Edit first'), edit, 'quiet start-edit');
+      return lit(h('div', { class: 'start-example' },
+        h('span', { class: 'mark' }, mark(x.icon)), h('div', {}, h('b', {}, x.text), x.why && h('small', {}, x.why)),
+        h('div', { class: 'acts' }, change, pick)), x.icon);
+    }));
   }
 
-  /** One press on something that waits. */
-  const press = (a, key) => button(a.label, async (e) => {
-    const all = [...e.currentTarget.closest('.acts').children];
+  // A different question arriving must not re-enable a decision that is
+  // still in flight. Track each pending row across redraws by its own id.
+  const deciding = new Set(), decisions = new Map();
+  function lock(id, busy) {
+    if (busy) deciding.add(id);
+    else deciding.delete(id);
+    for (const b of decisions.get(id) || []) b.disabled = busy;
+  }
+  const press = (a, key, id) => button(a.label, async (e) => {
+    if (left || deciding.has(id) || !e.currentTarget.isConnected) return;
     if (a.go) return go(a.go, a.part);
-    all.forEach((b) => (b.disabled = true));
+    lock(id, true);
     try {
       const told = await ask(...a.call);
-      if (a.done || typeof told === 'string') toast(a.done || told);
+      if (!left && (a.done || typeof told === 'string')) toast(a.done || told);
+      await refresh();
     } catch (err) {
-      toast(err.message);
+      if (!left) toast(err.message);
+    } finally {
+      lock(id, false);
     }
-    all.forEach((b) => (b.disabled = false));
-    refresh();
   }, !a.main ? 'quiet' : key ? 'main' : '');
   function showNeeds() {
-    const all = v.needs || [], left = all.at(-1)?.more;
+    const all = v.needs || [], remaining = all.at(-1)?.more;
     waits.hidden = !all.length;
-    waits.replaceChildren(h('h2', {}, 'Needs you', left && h('small', {}, `and ${left} more`)), h('div', { class: 'card' }, ...all.map((x) => lit(row({ mark: mark(x.icon), title: x.title, sub: x.sub, acts: [...x.acts].sort((a, b) => !!a.main - !!b.main).map((a) => press(a, x === all[0])) }), x.icon))));
+    decisions.clear();
+    const rows = all.map((x, i) => {
+      const acts = [...x.acts].sort((a, b) => !!a.main - !!b.main).map((a) => press(a, i === 0, x.id));
+      decisions.set(x.id, acts);
+      if (deciding.has(x.id)) lock(x.id, true);
+      return lit(row({ mark: mark(x.icon), title: x.title, sub: x.sub, acts }), x.icon);
+    });
+    waits.replaceChildren(h('h2', {}, 'Needs you', remaining && h('small', {}, `and ${remaining} more`)), h('div', { class: 'card' }, ...rows));
   }
 
   /** A newer Bob, or that he has just become one. Told once. */
@@ -184,11 +211,16 @@ export async function mount(el, { call, on, ui, go, ask, appearance, state = {} 
     const n = v.news;
     news.hidden = !n;
     if (!n) return;
-    const away = async () => (await ask('news', 'away').catch(() => {}), (v.news = null), showNews());
+    const away = async () => {
+      if (left) return;
+      await ask('news', 'away').catch(() => {});
+      if (!left) (v.news = null), showNews();
+    };
     const line = (title, text, ...acts) => [h('span', { class: 'mark' }, mark('gift')), h('div', { class: 'grow' }, h('b', {}, title), ' ', h('span', {}, text)), ...acts];
     const update = button(n.trouble ? 'Try again' : 'Update now', async () => {
+      if (left || update.disabled) return;
       update.disabled = true;
-      await ask('news', 'install').catch((e) => (toast(e.message), (update.disabled = false)));
+      await ask('news', 'install').catch((e) => { if (!left) toast(e.message), (update.disabled = false); });
     });
     news.replaceChildren(...(n.kind === 'fresh' ? line(`I’m Bob ${n.version} now`, 'There are a few new things I can do for you.', button('Later', away, 'quiet'), button('View what’s new', () => go('news')))
       : n.doing ? line(n.doing === 'starting' ? 'Starting the update' : `Fetching Bob ${n.version}`, n.doing === 'starting' ? 'I’ll be back in a moment.' : `${Math.round(n.part * 100)} %. You can go on working.`)
@@ -204,7 +236,7 @@ export async function mount(el, { call, on, ui, go, ask, appearance, state = {} 
   let checking = 0;
   const updateDay = () => !checking && once('day', [v.events, v.tasks], showDay);
   async function check(t, button) {
-    if (button.hasAttribute('aria-busy') || button.getAttribute('aria-checked') === 'true') return;
+    if (left || button.hasAttribute('aria-busy') || button.getAttribute('aria-checked') === 'true') return;
     button.setAttribute('aria-busy', 'true');
     checking++;
     try {
@@ -230,21 +262,49 @@ export async function mount(el, { call, on, ui, go, ask, appearance, state = {} 
   };
   const eventRow = (e) => h('div', { class: `row event${e.now ? ' now' : ''}` }, kind('calendar'), h('div', { class: 'grow' }, h('div', { class: 'title' }, e.title), h('div', { class: 'sub' }, [e.allDay ? 'All day' : e.now ? `Now, until ${clock(e.end)}` : `${clock(e.start)} to ${clock(e.end)}`, e.place].filter(Boolean).join('  ·  '))));
   function showDay() {
-    const whenOf = (x) => (x.allDay ? 0 : x.start || x.next || Infinity), all = [...(v.events || []), ...v.tasks].sort((a, b) => whenOf(a) - whenOf(b)), few = all.slice(0, 6), more = all.length - few.length;
+    const whenOf = (x) => (x.allDay ? 0 : x.start || x.next || Infinity);
+    const all = [...(v.events || []), ...v.tasks].sort((a, b) => whenOf(a) - whenOf(b));
+    const more = all.length - 6, few = state.wholeDay ? all : all.slice(0, 6);
     const focus = document.activeElement, inside = day.contains(focus), at = [...day.querySelectorAll('.tick')].indexOf(focus);
-    const view = button(more > 0 ? `View ${more} more` : 'View tasks', () => act('tasks'), 'quiet');
-    day.replaceChildren(h('h2', {}, 'Today', view), h('div', { class: 'card day-list' }, ...(few.length ? few.map((x) => ('start' in x ? eventRow(x) : taskRow(x))) : [none('Nothing planned', 'Say “remind me to call Ana at five”.')])));
+    const view = button('View tasks', () => act('tasks'), 'quiet');
+    // The Tasks panel has no calendar entries. Expand the merged agenda here.
+    const expand = more > 0 && h('button', { class: 'btn quiet whole-day', 'aria-expanded': String(!!state.wholeDay),
+      onclick: () => { state.wholeDay = !state.wholeDay; showDay(); } }, state.wholeDay ? 'Show fewer' : `Show ${more} more`);
+    day.replaceChildren(h('h2', {}, 'Today', view), h('div', { class: 'card day-list' }, ...(few.length ? few.map((x) => ('start' in x ? eventRow(x) : taskRow(x))) : [none('Nothing planned', 'Say “remind me to call Ana at five”.')]), expand));
     if (inside) {
       const next = [...day.querySelectorAll('.tick')];
-      (next.find((b) => b.dataset.task === focus.dataset.task) || next[at] || next[at - 1] || view).focus({ preventScroll: true });
+      if (expand && focus.classList.contains('whole-day')) expand.focus();
+      else (next.find((b) => b.dataset.task === focus.dataset.task) || next[at] || next[at - 1] || view).focus({ preventScroll: true });
     }
   }
 
-  const jobRow = (j) => h('div', { class: 'row' }, kind(j.running ? 'flow' : 'history'), h('div', { class: 'grow' }, h('div', { class: 'title', title: j.text }, j.text), h('div', { class: 'sub', title: j.said }, [j.running ? 'Going on now' : ago(j.at), j.said].filter(Boolean).join('  ·  '))),
-    j.undo && h('div', { class: 'acts' }, button('Undo', async (e) => {
+  // Keep the short preview, with the full local summary available to keyboard
+  // and pointer users. Expanding history can never run the original request.
+  function jobRow(j, opened) {
+    const id = String(j.id ?? j.at);
+    const title = h('span', { class: 'title' }, j.text || 'A recent request');
+    const sub = h('span', { class: 'sub' }, h('time', {}), j.said && h('span', { class: 'start-preview', 'aria-hidden': 'true' }, '  ·  ' + j.said));
+    const info = j.said ? h('details', { class: 'grow start-history', open: opened.has(id) },
+      h('summary', {}, title, sub, mark('chevron')), h('p', {}, j.said)) : h('div', { class: 'grow' }, title, sub);
+    const undo = j.undo && button('Undo', async (e) => {
+      if (e.currentTarget.hasAttribute('aria-busy')) return;
       const got = await ui.busy(e.currentTarget, () => act('undo', j.id));
-      toast(got?.text || (typeof got === 'string' && got) || 'That could not be undone.');
-    })));
+      if (!left) toast(got?.text || (typeof got === 'string' && got) || 'That could not be undone.');
+    });
+    if (undo) undo.setAttribute('aria-label', 'Undo ' + j.text);
+    return h('div', { class: 'row', 'data-recent': id }, kind(j.running ? 'flow' : 'history'), info, undo && h('div', { class: 'acts' }, undo));
+  }
+  function showRecent(jobs) {
+    const opened = new Set([...done.querySelectorAll('details[open]')].map((d) => d.parentNode.dataset.recent));
+    const focus = document.activeElement, active = done.contains(focus), id = focus?.closest('[data-recent]')?.dataset.recent;
+    const view = v.pages.includes('history') && button('View history', () => go('history'), 'quiet');
+    done.replaceChildren(h('h2', {}, 'Lately', view), h('div', { class: 'card' }, ...(jobs.length ?
+      jobs.map((j) => jobRow(j, opened)) : [none('No recent work', 'You can review saved requests here.')])));
+    if (active) {
+      const same = [...done.querySelectorAll('[data-recent]')].find((r) => r.dataset.recent === id);
+      (same?.querySelector(focus.localName) || view || box).focus({ preventScroll: true });
+    }
+  }
 
   // --- the job that is going on ---
   const time = h('b', {});
@@ -316,47 +376,57 @@ export async function mount(el, { call, on, ui, go, ask, appearance, state = {} 
     const calm = ['off', 'ready'].includes(v.state) && !v.now?.title;
     lead.textContent = v.state === 'acting' && v.now?.title ? 'I’m on it. You can watch, or carry on with something else.' : (calm && v.headline) || SAYS[v.state] || SAYS.ready;
     hello.textContent = greeting();
+    showSaver();
+    suggestNext();
     showNow();
+  }
+  function showSaver() {
+    saver.textContent = saver.hidden ? '' : v.state === 'off' ? 'Session Saver on next wake' : 'Session Saver on';
   }
   function showRest() {
     date.textContent = new Date().toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' });
     tasks.textContent = v.tasks.length ? `${v.tasks.length} task${v.tasks.length === 1 ? '' : 's'} today` : 'View tasks';
     const line = costLine(v.spent.session, v.spent);
-    usage.textContent = line.cost || 'Pace and cost';
-    cost.title = [line.cost, line.saved, 'Manage pace and cost'].filter(Boolean).join(' · ');
+    usage.textContent = line.cost || (coach ? 'Cost coach' : 'Pace and cost');
+    cost.title = [line.cost, line.saved, coach ? 'Open Cost coach' : 'Manage pace and cost'].filter(Boolean).join(' · ');
     once('news', v.news, showNews);
     once('needs', v.needs, showNeeds);
     once('ideas', v.ideas, showIdeas);
     once('hints', v.hints, showHints);
     updateDay();
     const jobs = v.jobs.filter((j) => !(j.running && v.now));
-    once('done', jobs.map((j) => ({ ...j, ago: ago(j.at) })), () => done.replaceChildren(h('h2', {}, 'Lately', v.pages.includes('history') && button('View history', () => go('history'), 'quiet')), h('div', { class: 'card' }, ...(jobs.length ? jobs.map(jobRow) : [none('Nothing yet', 'What I do for you is listed here.')]))));
+    once('done', jobs, () => showRecent(jobs));
+    done.querySelectorAll('time').forEach((stamp, i) => {
+      const text = jobs[i].running ? 'Going on now' : ago(jobs[i].at);
+      if (stamp.textContent !== text) stamp.textContent = text;
+    });
     once('week', [v.week, v.where, v.spent, v.easy], showWeek);
   }
   // Several jobs often report progress together. Read their latest state once,
   // and never restart the clock after the user has left this page.
-  let left = false, reading = false, again = false;
-  async function refresh() {
+  let reading = null, again = false;
+  function refresh() {
     if (left || document.hidden) return;
-    if (reading) return void (again = true);
-    reading = true;
-    try {
-      do {
-        again = false;
-        const fresh = await call('view').catch(() => null);
-        if (left || document.hidden) break;
-        if (fresh) (v = fresh), show(), showRest();
-      } while (again);
-    } finally {
-      reading = false;
+    if (reading) {
+      again = true;
+      return reading;
     }
+    return reading = readLatest().finally(() => (reading = null));
+  }
+  async function readLatest() {
+    do {
+      again = false;
+      const fresh = await call('view').catch(() => null);
+      if (left || document.hidden) break;
+      if (fresh) (v = fresh), show(), showRest();
+    } while (again);
   }
   show();
   // He is there from the first picture on, with the face he has now, instead of falling asleep before everybody's eyes.
   Object.assign(bob.now, bob.target());
   bob.draw(performance.now() / 1000);
   showRest();
-  on((s) => (s.answer ? showReply(s.answer) : s.state || refresh()));
+  on((s) => (s.answer ? askBox.receive(s.answer) : s.state || refresh()));
   // What comes next changes by itself, and with a window that was left open over night the whole day.
   const minute = setInterval(() => document.hidden || refresh(), 60e3), seen = () => document.hidden || refresh();
   document.addEventListener('visibilitychange', seen);
@@ -364,7 +434,14 @@ export async function mount(el, { call, on, ui, go, ask, appearance, state = {} 
   const working = (e) => { v.now = e.detail; show(); };
   document.addEventListener('work-update', working);
   const busy = (e) => bob.setDoing(e.detail);
-  const wear = (s) => (bob.accent = s.accent); // the colours chosen in the settings
+  let hadKey;
+  const wear = (s) => {
+    if (hadKey === false && s.hasKey) askBox.setup();
+    if (typeof s.hasKey === 'boolean') hadKey = s.hasKey;
+    bob.accent = s.accent;
+    saver.hidden = !s.sessionSaver;
+    showSaver();
+  };
   const dressed = (e) => wear(e.detail);
   (appearance ? appearance() : window.bobApi.invoke('settings:get')).then((s) => {
     if (!left && s) wear(s), arrange({ detail: styleOf(s.styleKit) });
@@ -372,9 +449,9 @@ export async function mount(el, { call, on, ui, go, ask, appearance, state = {} 
   document.addEventListener('settings', dressed);
   document.addEventListener('mood', mood);
   document.addEventListener('doing', busy);
-  return () => {
+  return (forget = false) => {
     left = true;
-    state.draft = canRecall(box.value) ? box.value : '';
+    askBox.destroy(forget);
     clearInterval(ticking);
     clearInterval(minute);
     bob.stop();

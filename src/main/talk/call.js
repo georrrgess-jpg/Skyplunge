@@ -36,7 +36,8 @@ const LAPSE_MS = 600; // so much later than they do we notice that they have sto
 const SETTLED_MS = 900; // this long after his last word he is done
 const NOT_SAID_MS = 5000; // a line that the voice has not said by then is read out
 const GAP_MS = 350; // sound that comes after as much quiet is something new
-const PRE = 6, BURST_MS = 30; // blocks from before the voice that need not be sent: they only make it late
+const PRE = 6, BURST_MS = 30; // skip only silence at the beginning. The pre-roll of a short turn can be all speech.
+const SILENCE = Buffer.alloc(1000 * BYTES_PER_MS);
 const FAINT = 60; // loudness of sound that is none
 const PAUSE_BYTES = 500 * BYTES_PER_MS;
 const PROGRESS_MS = 5000;
@@ -83,11 +84,7 @@ class Call extends EventEmitter {
     this.fresh();
 
     talk.on('asked', (text) => this.handled(text));
-    talk.on('stopped', () => {
-      if (this.deaf) this.deaf = 'app';
-      this.held = null;
-      if (this.line) this.handled('stop', 'They told you to stop, and everything has stopped. Be quiet now.');
-    });
+    talk.on('stopped', () => this.cancel());
     talk.on('transcript', ({ text, final }) => !final && this.hearsOf(text)); // was he called by name, these words only come when it was really his
     talk.on('caption', (c) => c !== this.mine && this.shown(c));
     talk.on('approval', (a) => this.question(a));
@@ -114,22 +111,31 @@ class Call extends EventEmitter {
       deaf: false, // what still arrives belongs to what they have cut off
       beganAt: 0, endedAt: 0, // when they last spoke
       playsUntil: 0, // when all that the voice has said will have been heard
-      readingUntil: 0, quiet: [], soundAt: 0, talkedAt: Date.now(), booked: 0, progressAt: 0, lost: '',
+      readingUntil: 0, quiet: [], quietBytes: 0, soundAt: 0, talkedAt: Date.now(), progressAt: 0,
+      outside: false, spoken: '', heardNow: '', mine: null,
     });
     this.wait(null);
   }
 
   // --- the line ---------------------------------------------------------------
+  privateNow() {
+    const { talk } = this;
+    return talk.muted || !talk.active || talk.scribe?.on || talk.screen?.blocked?.();
+  }
+
   /** Do they want it, and is he up and listening? */
   wanted() {
-    const { talk, settings, speaker } = this;
-    return settings.get('conversation') === 'natural' && !settings.sparing && talk.active && !talk.muted && !talk.scribe?.on &&
-      !this.denied && speaker.mode() === 'natural' && !talk.screen?.blocked?.() && !speaker.muted?.();
+    const { settings, speaker } = this;
+    // Session also asks this when choosing between thrifty and live words.
+    // A line that cannot open should not make ordinary listening dearer.
+    return settings.get('conversation') === 'natural' && !settings.sparing && !settings.sessionSaver && !this.privateNow() &&
+      !this.denied && speaker.mode() === 'natural' && !speaker.muted?.() &&
+      (!!this.line || (Date.now() >= this.restUntil && this.allowance.left() > LAST_USD));
   }
 
   /** May a line be opened right now? */
   may() {
-    return this.wanted() && Date.now() >= this.restUntil && this.allowance.left() > LAST_USD;
+    return this.wanted() && !this.agent.approval?.local && (!this.line || this.allowance.left(this.running()) > LAST_USD);
   }
 
   /** The first words of a sentence. The line takes half a second to open, so it does as soon as they are more than an order. */
@@ -156,7 +162,6 @@ class Call extends EventEmitter {
     const phone = (this.ringing = new this.Phone({ key: this.settings.key(), voice: VOICES[this.voice], instructions: INSTRUCTIONS, input: before(agent.history, this.situation()) }));
     phone.on('sound', (pcm) => this.line === phone && this.sound(pcm));
     phone.on('said', (t) => this.line === phone && this.said(t));
-    phone.on('heard', (t) => this.line === phone && !this.outside && (this.lost += t.text));
     phone.on('task', (id) => this.line === phone && this.task(id));
     phone.on('trouble', (e) => this.line === phone && this.trouble(e));
     phone.on('seconds', (n) => this.book(phone, n));
@@ -167,8 +172,9 @@ class Call extends EventEmitter {
 
   picked(phone) {
     if (this.ringing !== phone) return phone.close();
+    if (this.privateNow()) return this.cancel();
+    if (!this.may()) return this.hangUp();
     this.ringing = null;
-    if (!this.may()) return void phone.close(), this.show();
     this.line = phone;
     this.failures = 0;
     this.talkedAt = Date.now();
@@ -181,12 +187,16 @@ class Call extends EventEmitter {
 
   unanswered(phone, e) {
     if (this.ringing !== phone) return;
+    if (this.privateNow()) return this.cancel();
     this.ringing = null;
-    if (/voice/.test(`${e.param} ${e.message}`) && this.voice < VOICES.length - 1) {
+    if (this.may() && (/(?:^|\.)voice$/.test(e.param || '') || /(?:unknown|unsupported|invalid) voice\b/i.test(e.message)) &&
+        !['network', 'rate', 'auth', 'quota', 'busy'].includes(e.code) && this.voice < VOICES.length - 1) {
       this.voice++;
-      return this.ring();
+      return this.ring({ named: true }); // the first ring already passed the wake gate
     }
+    this.waits = false;
     this.kept = [];
+    this.notes = [];
     if (e.code !== 'closed') {
       console.error('Natural conversation:', e.message);
       // What will not change by itself is said, once. The rest may be better in a while.
@@ -205,13 +215,30 @@ class Call extends EventEmitter {
 
   /** The key or a setting is another one, so what failed may work now. */
   changed({ key = false } = {}) {
-    if (key) Object.assign(this, { denied: false, restUntil: 0, failures: 0, voice: 0 });
+    if (key) {
+      Object.assign(this, { denied: false, restUntil: 0, failures: 0, voice: 0 });
+      return this.cancel();
+    }
     if ((this.line || this.ringing) && !this.wanted()) this.hangUp();
+    this.show();
+  }
+
+  /** Stop, mute and a change of account revoke the turn. Unlike an ordinary
+   * hang-up, never submit it, play leftovers or let a late pickup hear it.
+   * The old line can still report its final usage through book(). */
+  cancel() {
+    const phone = this.line || this.ringing, playing = this.playing();
+    this.line = this.ringing = null;
+    clearInterval(this.pump);
+    this.fresh();
+    phone?.close();
+    if (playing) this.speaker.stop();
     this.show();
   }
 
   /** Whatever was not said or not given to anyone goes the usual way. */
   hangUp() {
+    if (this.privateNow()) return this.cancel();
     const phone = this.line || this.ringing;
     this.line = this.ringing = null;
     clearInterval(this.pump);
@@ -224,6 +251,7 @@ class Call extends EventEmitter {
     this.book(phone, seconds);
     if (reason === 'close_requested' && phone.clock) this.least = seconds - phone.clock() > 4 ? Math.min(15e3, seconds * 1000) : 0;
     if (this.line !== phone) return;
+    if (this.privateNow()) return this.cancel();
     console.error('Natural conversation ended:', reason);
     this.line = null;
     clearInterval(this.pump);
@@ -239,11 +267,13 @@ class Call extends EventEmitter {
     if (this.unread) agent.remember('bob', this.unread);
     this.unread = '';
     this.release();
-    const kept = talk.active && !talk.speaking && owed.map((o) => o.text);
+    // Releasing their request can itself stop the turn or raise an approval.
+    // Never resurrect lines cleared by either event while we were handing off.
+    const kept = this.owed === owed && !this.privateNow() && !talk.speaking && !agent.approval && owed.map((o) => o.text);
     const { last } = this;
     this.fresh();
     this.last = last;
-    if (kept) kept.forEach((text, i) => this.speaker.say(text, { more: speaking || i > 0 }));
+    if (kept) kept.forEach((text, i) => this.speaker.say(text, { kind: 'owed', more: speaking || i > 0 }));
   }
 
   /** Each second is paid for once, whether the account of it comes from the other side or from the clock. */
@@ -260,7 +290,7 @@ class Call extends EventEmitter {
   quit() {
     const { line } = this;
     if (line) this.book(line, line.clock());
-    this.hangUp();
+    this.cancel();
   }
 
   /** What the open line has cost and nobody has booked yet. */
@@ -280,9 +310,10 @@ class Call extends EventEmitter {
   tick() {
     const { line, talk, allowance } = this, now = Date.now();
     if (!line) return;
+    if (!this.wanted()) return this.hangUp();
     // The other side goes by the sound it gets, so between their sentences it gets silence, made here.
     const behind = now - line.startedAt - line.sent;
-    if (behind >= (talk.speaking ? 400 : 40)) line.hear(Buffer.alloc(Math.min(1000, Math.floor(behind)) * BYTES_PER_MS));
+    if (behind >= (talk.speaking ? 400 : 40)) line.hear(SILENCE.subarray(0, Math.floor(behind) * BYTES_PER_MS));
     if (talk.speaking || this.playing() || this.reading()) this.talkedAt = now;
     if (this.utterance && now - this.utterance.at > SETTLED_MS && !this.playing()) this.settle();
     if (this.held && !this.waiting) this.arm(); // what came after it was nothing
@@ -290,10 +321,9 @@ class Call extends EventEmitter {
     if (late.length && !talk.speaking && !this.playing()) {
       this.owed = this.owed.filter((o) => !late.includes(o));
       this.tell('thinking', `You have now said this to them, so do not say it again: ${late.map((o) => o.text).join(' ')}`);
-      late.forEach((o) => this.speaker.say(o.text, { more: true }));
+      late.forEach((o) => this.speaker.say(o.text, { kind: 'owed', more: true }));
     }
     const quiet = now - this.talkedAt, open = this.running();
-    if (talk.muted ? quiet > 300 : !this.wanted()) return this.hangUp();
     // Between two sentences if that comes in time, and never over the limit.
     if (allowance.left(open) <= 0 || (quiet > 300 && allowance.left(open) <= LAST_USD)) {
       this.hangUp();
@@ -314,6 +344,8 @@ class Call extends EventEmitter {
 
   /** @param how see Line.tell. What it should know but need not say waits until the line is open. */
   tell(how, text, task = null) {
+    if (this.talk && this.privateNow()) return '';
+    if (this.agent.approval?.local && how !== 'instructions') return '';
     if (this.line) return this.line.tell(how, text, task);
     if (this.ringing) this.notes.push(text);
     return '';
@@ -347,11 +379,13 @@ class Call extends EventEmitter {
 
   /** Their voice, block by block. */
   hears(pcm) {
+    if ((!this.line && !this.ringing && !this.waits) || this.outside || this.privateNow() ||
+        this.agent.approval?.local || this.settings.sessionSaver || this.settings.sparing) return;
     const block = Buffer.from(pcm.buffer || pcm, pcm.byteOffset || 0, pcm.length);
     if (this.line) {
-      if (!this.over && Date.now() - this.beganAt < BURST_MS && this.burst++ < PRE) return;
+      if (!this.over && Date.now() - this.beganAt < BURST_MS && this.burst++ < PRE && block.equals(SILENCE.subarray(0, block.length))) return;
       this.line.hear(block);
-    } else if (this.ringing || this.waits) this.kept.push(block);
+    } else this.kept.push(block);
   }
 
   ends() {
@@ -386,7 +420,9 @@ class Call extends EventEmitter {
   silenced() {
     this.readingUntil = 0;
     this.quiet = [];
+    this.quietBytes = 0;
     if (!this.line || !this.playing()) return;
+    if (this.privateNow() || (this.held && this.held.epoch !== this.talk.epoch)) return this.cancel();
     this.deaf = this.over?.cut && this.talk.speaking ? 'them' : 'app';
     this.cutAt = Date.now();
     const u = this.utterance, unheard = this.playsUntil - Date.now();
@@ -439,7 +475,7 @@ class Call extends EventEmitter {
 
   holds(text, { during, turn, idle }) {
     const was = this.held;
-    this.held = { text: was ? `${was.text.replace(/[\s,.…]+$/, '')}${idle ? '.' : ','} ${text}` : text, during, turn, idle: idle && (!was || was.idle), at: Date.now() };
+    this.held = { text: was ? `${was.text.replace(/[\s,.…]+$/, '')}${idle ? '.' : ','} ${text}` : text, during, turn, idle: idle && (!was || was.idle), at: Date.now(), epoch: this.talk.epoch };
     if (turn) turn.outcome = 'kept';
     const { ahead, held } = this;
     this.ahead = null;
@@ -465,7 +501,6 @@ class Call extends EventEmitter {
     this.held = null;
     this.wait(null);
     this.last = { text: held.text, at: Date.now(), task: '', answered: true };
-    this.lost = '';
     talk.lastTalk = Date.now();
     talk.told(held.text, text);
   }
@@ -505,7 +540,7 @@ class Call extends EventEmitter {
     this.wait(null);
     if (task) this.pending = task;
     this.held = null;
-    if (!held || !talk.active || (held.idle && !task)) return void (this.pending = '');
+    if (!held || this.privateNow() || agent.approval || held.epoch !== talk.epoch || (held.idle && !task)) return void (this.pending = '');
     if (this.unread) agent.remember('bob', this.unread); // "Yes please" is about what he said
     if (this.unread && agent.previousId) agent.note(`In conversation Bob said to them just now: “${this.unread}”`);
     this.unread = '';
@@ -518,7 +553,7 @@ class Call extends EventEmitter {
   handled(text, note) {
     if (!this.wanted()) return;
     this.last = { text, at: Date.now(), task: this.pending };
-    this.pending = this.lost = '';
+    this.pending = '';
     this.tell('thinking', note || `The app has heard “${text.slice(0, 300)}” and is on it. Do not delegate it again.`, this.last.task || null);
   }
 
@@ -526,45 +561,34 @@ class Call extends EventEmitter {
    * and any late delegation must never become a command or repeat the last one. */
   passOver() {
     this.outside = true;
-    this.waits = this.unwritten = false;
+    this.waits = false;
     this.kept = [];
-    this.pending = this.lost = '';
+    this.pending = '';
+    if (this.ringing && !this.held) return this.cancel();
     if (this.held) this.arm();
   }
 
   // --- the voice --------------------------------------------------------------
   /** It wants something done. What, only their own words can say. */
   task(id) {
-    if (this.outside) return;
+    if (this.outside || this.privateNow()) return;
     const { talk, agent, last } = this;
     if (agent.approval) return void this.tell('thinking', 'The app is waiting for their yes or no and hears it itself. There is nothing for you to do.', id);
     if (talk.speaking || talk.spoken.length || talk.held) return void (this.pending = id); // there is more to come
     if (this.held) return this.release(id);
-    if (last?.answered && Date.now() - last.at < 8000) {
-      this.held = { text: last.text, during: null, turn: null, at: Date.now() };
-      return this.release(id);
-    }
+    if (last?.answered) return void this.tell('thinking', 'That has already been answered. Wait for their next request.', id);
     if (last && !last.task) {
       last.task = id;
       return void this.tell('thinking', `The app has this already: “${last.text.slice(0, 300)}”. ${last.told ? `What came of it: ${last.told}` : 'It is on it.'}`, id);
     }
-    // Their words may have got lost on the way to the brain. The voice has written them down as well.
-    this.pending = id;
-    setTimeout(() => {
-      if (this.pending !== id || talk.speaking || talk.spoken.length || this.held) return;
-      this.pending = '';
-      const words = this.lost.trim();
-      if (this.unwritten && words && !agent.approval && !listens(words) && !this.speaker.isEcho(words)) {
-        this.held = { text: words, during: null, turn: null, at: Date.now() };
-        this.release(id);
-      } else this.tell('thinking', 'The app has nothing new from them. If something is still open, ask them for it.', id);
-      this.unwritten = false;
-    }, 1500);
+    // A delegation carries no words or permission of its own. Never
+    // reconstruct a command from the live voice's parallel transcript.
+    this.tell('thinking', 'The app has nothing new from them. If something is still open, ask them for it.', id);
   }
 
   /** The words of a turn did not come through. */
   missed() {
-    this.unwritten = !!this.line;
+    this.cancel();
   }
 
   playing() {
@@ -579,17 +603,26 @@ class Call extends EventEmitter {
 
   sound(pcm) {
     const { speaker } = this;
+    if (this.privateNow() || this.agent.approval) return;
     if (loudness(pcm) < FAINT) {
       // Pauses belong between words, and nowhere else.
-      if (this.playing() && !this.deaf) this.quiet.push(pcm);
+      if (this.playing() && !this.deaf && this.quietBytes < PAUSE_BYTES) {
+        const part = pcm.subarray(0, PAUSE_BYTES - this.quietBytes);
+        this.quiet.push(part);
+        this.quietBytes += part.length;
+      }
       return;
     }
-    if (this.stale() || this.reading()) return void (this.quiet = []);
-    const pause = Buffer.concat(this.quiet.splice(0));
-    if (pause.length) speaker.play({ id: 'live' }, pause.subarray(0, PAUSE_BYTES));
+    const skip = this.stale() || this.reading();
+    if (this.quietBytes) {
+      if (!skip) speaker.play({ id: 'live' }, Buffer.concat(this.quiet, this.quietBytes));
+      this.quiet = [];
+      this.quietBytes = 0;
+    }
+    if (skip) return;
     speaker.play({ id: 'live' }, pcm);
     this.playsUntil = speaker.playedBy;
-    if (this.utterance) speaker.saying(this.utterance.id, this.utterance.text);
+    if (this.utterance) speaker.saying(this.utterance.id); // extend echo protection without re-parsing the transcript for every packet
   }
 
   /** Does what arrives now belong to what was cut off? The other side does not say where something new begins. */
@@ -603,7 +636,7 @@ class Call extends EventEmitter {
   }
 
   said({ text, start = 0, end = start }) {
-    if (this.stale() || this.reading()) return;
+    if (this.privateNow() || this.agent.approval || this.stale() || this.reading()) return;
     const now = Date.now();
     let u = this.utterance;
     if (!u) {
@@ -646,7 +679,7 @@ class Call extends EventEmitter {
     const lost = this.owed.find((o) => o.id === event);
     if (!lost) return;
     this.owed = this.owed.filter((o) => o !== lost);
-    this.speaker.say(lost.text, { more: true });
+    this.speaker.say(lost.text, { kind: 'owed', more: true });
   }
 
   // --- the brain --------------------------------------------------------------
@@ -656,6 +689,7 @@ class Call extends EventEmitter {
    * @returns true when the voice says it, so nobody else must
    */
   says(text, { kind = 'say', stock = false } = {}) {
+    if ((!this.line && !this.ringing) || this.privateNow() || this.agent.approval?.local) return false;
     if (!this.line || this.reading()) {
       this.tell('thinking', `You have just said to them: “${text}”`);
       return false;
@@ -690,7 +724,7 @@ class Call extends EventEmitter {
 
   /** What stands on the bar without being said, for the voice to know. */
   shown(c) {
-    if (!c.text || !(this.line || this.ringing) || ['stream', 'clear', 'acts'].includes(c.kind)) return;
+    if (!c.text || c.local || !(this.line || this.ringing) || this.agent.approval?.local || ['stream', 'clear', 'acts'].includes(c.kind)) return;
     if (c.voice === undefined && c.kind !== 'error') return; // it is said
     if (c.voice || c.text === this.spoken || (this.spoken && c.text.includes(this.spoken))) return;
     if (this.last) this.last.told = c.text;
@@ -699,6 +733,15 @@ class Call extends EventEmitter {
 
   /** A question about permission is read out word for word by the app, in the same voice, and the answer goes to the app. */
   question(a) {
+    if (a) {
+      // A previously held request cannot answer a newer question.
+      this.held = null;
+      this.wait(null);
+      this.pending = '';
+      // Late commentary must not talk over the actual approval prompt.
+      this.owed = [];
+      if (a.local) this.kept = [];
+    }
     if (!this.line && !this.ringing) return;
     if (a?.local) return this.tell('instructions', 'The app is asking for a private confirmation. Remain silent. Only the user can answer it.');
     if (a) this.tell('instructions', `The app is asking them in your voice right now: “${a.question.slice(0, 500)}” Say nothing until they have answered. Their answer goes to the app. You cannot answer it, and must not say that it was allowed.`);
@@ -706,7 +749,7 @@ class Call extends EventEmitter {
   }
 
   doing({ state, detail }) {
-    if (state === 'off') return void ((this.line || this.ringing) && this.hangUp(), this.fresh());
+    if (state === 'off') return this.cancel();
     if (!this.line || !detail || !this.agent.running || state !== 'acting' || Date.now() - this.progressAt < PROGRESS_MS) return;
     this.progressAt = Date.now();
     this.tell('thinking', `For when they ask how it is going: the app is at this now: <content>${detail}</content>`, this.about());

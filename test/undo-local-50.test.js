@@ -11,8 +11,8 @@ test('with Undo enabled, Run stays on the local approval surface and off live sp
   input.title = 'Run';
   input.windows = [{ id:11, exe:'explorer', title:'Run', front:true }];
   input.windowAt = () => 11;
-  uia.focused = async () => ({ type:50004, name:'Open:', x:120, y:80, w:200, h:24, runtime:'field', value:'private-demo.exe' });
-  uia.lookAt = async (x,y) => ({ mine:x === 120 && y === 80 });
+  uia.focused = async () => ({ type:50004, name:'Open:', x:120, y:80, w:200, h:24, runtime:'field', password:false, value:'private-demo.exe' });
+  uia.lookAt = async (x,y) => ({ mine:x === 120 && y === 80, runtime:'field' });
   const sent = [], events = [];
   const call = Object.assign(Object.create(Call.prototype), { agent, line:{ tell: (_kind, text) => sent.push(text) } });
   talk.on('approval', (a) => {

@@ -3,7 +3,6 @@
 // worked through, the usual mistake, a question to guess at, a summary, something to work out. What is missing is asked
 // for once, in a short request beside the talk, and set in where they have not been yet. Without it all goes on as it is.
 const { readAsk } = require('./ask');
-const { Story } = require('../drawing/story');
 
 const PIECES = {
   gist: '"gist": the whole in ONE sentence of at most 25 words, with its because',
@@ -37,6 +36,7 @@ function setIn(story, data, done) {
   const scene = (key) => {
     const text = missing.has(key) && scenes.length < 12 ? str(data[key], 1400) : '';
     if (!text) return null;
+    const { Story } = require('../drawing/story');
     const one = new Story(`${story.title}`);
     one.world = story.setting();
     text.split(/\n/).forEach((l) => one.add(l.replace(/^\s*\|\s?/, '')));

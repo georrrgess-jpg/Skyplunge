@@ -113,7 +113,11 @@ test('what is no request yet has one exact answer, and costs nothing', { timeout
   assert.equal((await said(t, ['open notepad', 'what did you just do'])).lines[1], 'I heard “open notepad” and opened Notepad.');
   assert.equal((await said(t, ['what just happened'])).out[0].who, 'agent'); // nothing of his: that takes a look
   assert.equal((await said(t, ['delete my alarm'])).lines[0], 'No alarm is set.');
-  for (const s of ['hurry up', 'are you listening to me all the time', 'are you even listening', 'yes', 'ok']) assert.ok(!byModel((await said(t, [s])).out[0]), s);
+  for (const s of ['hurry up', 'are you listening to me all the time', 'are you even listening', 'yes', 'ok']) {
+    const { b, out } = await said(t, [s]);
+    assert.ok(!byModel(out[0]), s);
+    b.quit();
+  }
 });
 
 test('“I can’t hear anything”: he looks why, puts it right, and says what it was', { timeout: 60000 }, async (t) => {
@@ -141,7 +145,11 @@ test('a real request with such words in it is not taken for small talk', () => {
 
 test('a word or two is enough where it can only mean one thing', { timeout: 90000 }, async (t) => {
   for (const [text, line] of [['chrome', 'Opened Chrome'], ['youtube', 'Opened YouTube'], ['spotify now', 'Opened Spotify'], ['the downloads folder', 'Opened your downloads'], ['get out of full screen', 'Left full screen'], ['open chrome open chrome', 'Opened Chrome'], ['scratch that, open notepad', 'Opened Notepad'], ['never mind that, volume 20', 'Volume at 20%']]) assert.equal((await said(t, [text])).lines[0], line, text);
-  for (const text of ['word', 'paint', 'apple', 'target', 'orange', 'signal']) assert.ok(!(await said(t, [text])).lines[0].startsWith('Opened'), text); // words like any other
+  for (const text of ['word', 'paint', 'apple', 'target', 'orange', 'signal']) {
+    const { b, lines } = await said(t, [text]);
+    assert.ok(!lines[0].startsWith('Opened'), text); // words like any other
+    b.quit();
+  }
 });
 
 test('“a bit more”, “too much”, “add 10 to that”: what goes on from the last thing goes on from it', { timeout: 90000 }, async (t) => {
@@ -266,7 +274,8 @@ test('how loud it is, whether the alarm is set, and his own window', async (t) =
   const pc = { getVolume: () => ({ level: 35, muted: false }) };
   const { lines, out, b } = await said(t, ['what’s the volume', 'set an alarm for 7', 'is my alarm set', 'when is my alarm', 'what time is it', 'and the date', 'open your settings', 'show me your window'], { pc });
   assert.equal(lines[0], 'The volume is at 35%.');
-  for (const n of [2, 3]) assert.match(lines[n], /^Your alarm is set for \w+ at 7.AM\.$/);
+  assert.match(lines[2], /^Yes, your alarm is set for (?:today|tomorrow) at 7 AM\.$/);
+  assert.equal(lines[3], lines[2].replace('Yes, your', 'Your'));
   assert.match(lines[5], /^It’s \w+, \w+ \d+\.$/);
   assert.deepEqual(b.opened.slice(-2), ['settings', 'start']);
   assert.ok(!out.some(byModel));

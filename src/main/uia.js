@@ -19,9 +19,9 @@ const TRUTH_MS = 40; // a browser that was asked what lies at a point has gone a
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // Keep the identity Windows supplied through the last point check and the direct action. Never send a field's value.
-function bare({ name, own, type, x, y, w, h, origin, layer, tree, automationId, url, help, check }) {
+function bare({ name, own, type, x, y, w, h, origin, layer, tree, automationId, url, help, check, direct }) {
   const target = { name: own ?? name, type, x, y, w, h };
-  return Object.assign(target, layer && { layer }, tree && { tree }, origin && { origin }, automationId && { automationId }, url && { url }, help && { help }, check && { check });
+  return Object.assign(target, layer && { layer }, tree && { tree }, origin && { origin }, automationId && { automationId }, url && { url }, help && { help }, check && { check }, direct && { direct: true });
 }
 
 // What is pressed from the inside. Lists, trees and boxes for text stay with the mouse, as programs do more there than they tell.
@@ -48,17 +48,17 @@ class Uia {
    * So none of them queues behind something slower.
    * @param slow true for the other two
    */
-  constructor({ slow = false } = {}) {
+  constructor({ slow = false, native = process.platform === 'win32' } = {}) {
     this.toldTabs = new Set(); // windows that have told their tabs before
     this.pending = new Map();
     this.next = 1;
     this.ready = false;
-    this.scout = slow ? this : new Uia({ slow: true });
-    this.lister = slow ? this : new Uia({ slow: true });
+    this.scout = slow ? this : new Uia({ slow: true, native });
+    this.lister = slow ? this : new Uia({ slow: true, native });
     this.changed = () => 0; // when Bob last did something, after which what was seen may no longer be true; set by the agent
-    this.quiet = process.platform === 'win32'; // whether things are pressed and filled in without the mouse where that works
-    this.desk = process.platform === 'win32' ? require('./input/win32') : null; // knows windows and their menus
-    if (process.platform === 'win32') this.spawn();
+    this.quiet = native; // whether things are pressed and filled in without the mouse where that works
+    this.desk = native ? require('./input/win32') : null; // knows windows and their menus
+    if (native) this.spawn();
   }
 
   make(stop) {
@@ -282,18 +282,27 @@ class Uia {
    */
   async outline(hwnd, { max = 120, patience = OUTLINE_MS, words = false } = {}) {
     if (!this.lister.ready || !hwnd || isProtected(hwnd) || (patience < LONG_MS && this.slow(hwnd))) return null;
-    // One that was begun before Bob's last click shows how things were.
-    if (this.taking?.hwnd !== hwnd || this.taking.at <= this.changed()) {
-      const before = this.taking?.answer, taking = (this.taking = { hwnd, at: Infinity });
+    // A queued read may grow before it starts. Once Windows is looking, a
+    // 120-item sample cannot answer a 300-item lookup, or supply plain text
+    // it wasn't asked for. Never share a document read with a control read.
+    const pending = this.taking, compatible = pending?.hwnd === hwnd && pending.words === words && pending.at > this.changed();
+    if (compatible && pending.at === Infinity) pending.max = Math.max(max, pending.max);
+    if (!compatible || pending.max < max) {
+      const before = pending?.answer, taking = (this.taking = { hwnd, at: Infinity, max, words });
       // It begins once the one before it is done, so that waiting for that is not held against this window.
-      const begin = () => ((taking.at = Date.now()), (this.running = taking), this.takeOutline(hwnd, max, words));
+      const begin = () => ((taking.at = Date.now()), (this.running = taking), this.takeOutline(hwnd, taking.max, words));
       taking.answer = Promise.resolve(before).then(begin).catch((e) => void console.error('No outline:', e.message));
       taking.answer.then(() => {
         if (this.taking === taking) this.taking = null;
         if (this.running === taking) this.running = null;
       });
     }
-    return Promise.race([this.taking.answer, sleep(patience).then(() => null)]);
+    let timer;
+    try {
+      return await Promise.race([this.taking.answer, new Promise((resolve) => { timer = setTimeout(resolve, patience, null); })]);
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   /** Whether a window has just been slow to say what is in it, or is being so right now. */
@@ -322,6 +331,24 @@ class Uia {
     if (browser && !outline.items.some((r) => !r.frame)) return null;
     if (!(this.seen?.at > at)) this.seen = outline;
     return outline;
+  }
+
+  // A local, exact lookup. Neither reuse the model's sampled outline nor
+  // populate it with the labels read for this request. popupsOver is in
+  // Z order. An inaccessible top window is a stop, never a way through.
+  async controls(hwnd, { act, role, label, scope }, { patience = 1300 } = {}) {
+    const { desk } = this, since = version();
+    const blocked = (id) => !id || isProtected(id, since) || desk.ownWindow?.(id);
+    if (blocked(hwnd)) return null;
+    const popups = desk.popupsOver(hwnd), top = popups[0] || hwnd, exe = desk.exeOfWindow(hwnd);
+    if (popups.some(blocked)) return null;
+    const box = desk.windowInfo(top), browser = BROWSER.test(exe);
+    const found = await this.scout.ask({ kind: 'controls', hwnd, popups, rows: exe !== 'excel', most: 1200,
+      box, browser, ask: { act, role, label, scope } }, patience);
+    if (!found || blocked(hwnd) || popups.some(blocked) || String(desk.popupsOver(hwnd)[0] || hwnd) !== String(top)) return null;
+    if (found.problem) return found;
+    if (!Array.isArray(found.items) || found.items.some((r) => String(r.layer || hwnd) !== String(top))) return null;
+    return found;
   }
 
   /** All there is in a window with everything written around it, however much that is, for telling things of one name apart. Null when it does not say. */
@@ -521,6 +548,8 @@ class Uia {
   /** Lets go of the worker. What is asked after that gets no answer. */
   close() {
     this.ready = false;
+    if (this.scout !== this) this.scout.close();
+    if (this.lister !== this) this.lister.close();
     const { worker } = this;
     this.worker = null;
     this.leave(worker);

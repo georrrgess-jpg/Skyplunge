@@ -50,7 +50,8 @@ test('the settings that can be found are its own sections, not the ones the tabl
 test('come from the search, the keyboard is at what was looked for, and not back in the list', () => {
   const js = read('home/find.js'), frame = read('home.js');
   assert.match(js, /el\.close\(\), then\?\.\(\)/, 'only once it is closed: nothing behind an open dialog can have it');
-  assert.match(js, /close\(x\.goes && landed\)/);
+  assert.match(js, /const perform = async \(\) => \{\s*if \(await x\.pick\(\) === false\) return;[^}]*if \(x\.goes\) landed\(\);/);
+  assert.match(js, /close\(perform\)/);
   assert.match(frame, /function landed\(\)/);
 });
 
@@ -58,7 +59,8 @@ test('what stands first may be replaced only while nobody can have read it', () 
   const js = read('home/find.js');
   assert.match(js, /performance\.now\(\) - typedAt > SETTLED_MS/);
   assert.ok(Number(/SETTLED_MS = (\d+)/.exec(js)[1]) <= 300);
-  assert.match(js, /if \(!x\.theirs && x\.kind !== ''\) keep\(x\.text\)/, 'nothing of theirs and no sentence of theirs is kept');
+  assert.match(js, /if \(!x\.theirs && x\.kind !== ''\) keep\(x\)/, 'nothing of theirs and no sentence of theirs is kept');
+  assert.match(js, /const keep = \(\{ text, kind \}\) => \{\s+const key = kind === 'Draft' \? DRAFT \+ text : text;/, 'remember only the fixed label and whether it opens as a draft');
 });
 
 test('the big Bob on the start page has his face from the first picture on', () => {
@@ -184,7 +186,7 @@ test('what was written without a key is not lost: it stands in the box again', a
   p.setKey('sk-x');
   await p.page('start', 'run', 'Write to Ana');
   assert.strictEqual((await p.page('start', 'view')).typed, '');
-  assert.match(read('home/start.js'), /if \(!got\?\.taken\) return;/);
+  assert.match(read('home/start-composer.js'), /if \(!got\?\.taken \|\| left\) return;/);
 });
 
 test('the introduction stays open for a first try, says how it went, and comes back when he is done', async (t) => {

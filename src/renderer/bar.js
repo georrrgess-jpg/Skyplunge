@@ -1,10 +1,23 @@
 // What the bar decides without touching the page: how wide it is, which words
 // and suggestions it shows. Kept apart so that it can be tested.
 
+// Check the original separators before folding a draft to words. A key can
+// arrive on its own, inside JSON, in an auth header or in a connection string.
+// Keep ordinary questions about API costs, tokens and keyboard keys usable.
+const KEY = /(?:^|[^a-zA-Z0-9])(?:(?:sk-|(?:sk|pk|rk)_(?:live|test)_|gh[pousr]_|github_pat_|glpat-|xox[abprs]-)[\w-]{12,}|(?:AKIA|ASIA)[A-Z0-9]{16}|AIza[\w-]{24,}|eyJ[\w-]{6,}\.[\w-]{6,}\.[\w-]{6,})/;
+const CREDENTIAL = /(?:^|[^a-z0-9])(?:api[ _-]?(?:key|token|secret)|(?:access|refresh|o?auth|session|id)[ _-]?token|(?:shared[ _-]?access|private|account|secret|access)[ _-]?key|client[ _-]?secret|connection[ _-]?string)\b["']?(?:\s*(?:[:=]|\bis\b|\bwas\b)\s*["']?[^\s"';,&]|\s+[\w.~+/-]{20,})/i;
+const HEADER = /\bauthorization\s*:\s*(?:basic|bearer)\s+\S|\bbearer\s+[\w.~+/-]{10,}|---+BEGIN (?:[A-Z0-9]+ ){0,3}PRIVATE KEY\b|[?&](?:sig|signature|token|x-amz-signature)=[^\s&#]{8,}/i;
+function containsCredential(raw) {
+  if (KEY.test(raw) || CREDENTIAL.test(raw) || HEADER.test(raw)) return true;
+  return /\b(?:pwd|pass)\s*=\s*[^\s;]/i.test(raw) && /\b(?:server|host|database|data source|uid|user ?id|driver|dsn)\s*=/i.test(raw);
+}
+
 // Both composers keep a short Up-arrow history. Be broader than the form
 // router here because a draft can be replaced before it reaches main.
 export function canRecall(text) {
-  const words = String(text).normalize('NFKC').replace(/\p{Cf}/gu, '').replace(/[^a-zA-Z0-9@]+/g, ' ');
+  const raw = String(text).normalize('NFKC').replace(/\p{Cf}/gu, '');
+  if (containsCredential(raw)) return false;
+  const words = raw.replace(/[^a-zA-Z0-9@]+/g, ' ');
   return !/\b(?:details|paper ?work|(?:web)?forms?|application|autofill|auto fill|pass(?:word|code)s?|(?:id|card|account|routing) numbers?|social security)\b|@|\d(?: *\d){7}/i.test(words) &&
     !(/\b(?:pdfs?|scans?)\b/i.test(words) && /\b(?:fill|filling|populate|populating|complete|completing|pre ?fill(?:ing)?)\b/i.test(words));
 }

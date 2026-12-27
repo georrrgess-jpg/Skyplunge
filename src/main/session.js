@@ -2,10 +2,12 @@
 // One "press the button and talk" session: speech in, decisions about who
 // handles it (this machine or the model), and state out to the interface.
 const EventEmitter = require('events');
+const { AsyncLocalStorage } = require('node:async_hooks');
 const { plan, planEarly, rehearse, careFor, isStop, isUnfinished, waitsFor, clean } = require('./local');
 const { hums } = require('./breath');
 const { findWindow, isBrowser, pickTab, shortNames } = require('./apps');
 const { classifyAnswer } = require('./risk');
+const { activeLauncher, launcherInFront, editorField } = require('./active-field');
 const { clicksOf } = require('./pace');
 const { open: openOffer } = require('./packs/offer');
 const { Listener, LISTEN_PER_MINUTE, join, meant, GOES_ON } = require('./listen');
@@ -25,7 +27,7 @@ const { begun: rightAtTheStart, noNoise } = require('./language');
 const system = require('./system');
 const { later } = require('./later');
 const { clampSize } = require('./ink');
-const { Jobs, sort, titleOf } = require('./jobs');
+const { Jobs, sort, titleOf, unsuccessful } = require('./jobs');
 const { placeOf } = require('./routines');
 const { Meant, doubtful } = require('./meant');
 const { Ahead, rest } = require('./ahead');
@@ -77,6 +79,7 @@ const SITE_NAMES = Object.keys(SITES).map((n) => BRANDS[n] || n.replace(/(?:^| )
 const languages = later(() => new Intl.DisplayNames(['en'], { type: 'language' }));
 const labelsOf = (steps) => steps.map((s) => [s.kind, s.app?.name || s.target || s.window || s.combo || s.name || ''].join(' ')).join();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const interrupted = (reason = 'This request was interrupted. Check what changed before asking again.') => ({ ok: false, reason, retryBlocked: true });
 
 class Session extends EventEmitter {
   constructor({ agent, socket, screen, input, apps, uia, settings, saveScreenshot, voice, chat, weather }) {
@@ -84,6 +87,9 @@ class Session extends EventEmitter {
     this.setMaxListeners(40); // each part of him listens to it
     Object.assign(this, { agent, socket, screen, input, apps, uia, settings, saveScreenshot, voice, chat, weather });
     this.skills = [];
+    this.combining = new AsyncLocalStorage();
+    this.requests = new AsyncLocalStorage();
+    this.account = 0;
     this.system = system;
     this.names = []; // what was opened or gone to in this session, newest first
     this.tongues = new Set(); // alphabets that they have been heard to speak in, see madeUp()
@@ -95,9 +101,10 @@ class Session extends EventEmitter {
     this.chain = Promise.resolve();
     this.forHim = new Meant();
     this.stops = new Stops(); // how this person talks; parts/speech.js has it kept
+    this.micGeneration = 0; // capture echoes this on each start, before the pre-roll
     this.resetSpeech();
     this.stt = new Listener(() => settings.key());
-    this.stt.thrifty = () => settings.sparing || settings.get('listening') === 'thrifty';
+    this.stt.thrifty = () => settings.sessionSaver || settings.sparing || settings.get('listening') === 'thrifty';
     this.stt.lively = () => this.lively();
     this.stt.on('partial', (t, all) => this.onPartial(t, all));
     this.stt.on('caught', (t) => this.onCaught(t));
@@ -146,6 +153,7 @@ class Session extends EventEmitter {
     });
     agent.whose = () => this.by || null;
     agent.on('cost', (usd, kind) => this.addCost(usd, false, agent.by, kind));
+    agent.on('late-paid', (receipt) => this.emit('late-paid', receipt));
     agent.on('state', (state, detail) => this.setState(state, detail));
     agent.on('caption', (c) => {
       this.asked = c.kind === 'ask';
@@ -194,10 +202,37 @@ class Session extends EventEmitter {
   }
 
   set muted(on) {
+    if (this.quiet === on) return;
     this.quiet = on;
-    // A connection that drops meanwhile and comes back must not send the names along again.
-    if (on) this.stt.keywords = [];
-    if (on) this.listeningFor = null;
+    if (on) {
+      // Drop the unfinished request before the last capture callback arrives.
+      // A reconnect while muted must not even send the previous window names.
+      this.stt.keywords = [];
+      this.listeningFor = null;
+      this.discardTurn();
+      this.live?.cancel?.();
+    }
+  }
+
+  discardTurn({ notifyMic = true } = {}) {
+    const hearing = this.speaking || this.listening || this.spoken.length || this.held;
+    // The recognizer may have already posted a result. Clearing spoken
+    // must not make that result look like a new, unrelated request.
+    this.waitForSpeech = true;
+    this.speaking = false;
+    this.heard = null;
+    this.hearsVoice = undefined;
+    this.micGeneration++;
+    if (notifyMic) this.emit('discard-mic');
+    this.ahead.over();
+    this.resetSpeech();
+    this.listeningFor = null;
+    this.hint = undefined;
+    this.stt.cancel?.({ muted: this.muted });
+    this.listens(false);
+    if (hearing) this.emit('transcript', { text: '', final: true });
+    if (this.signed && !this.agent.running && !this.agent.approval && !this.busy && this.active) this.setState('ready');
+    this.signed = false;
   }
 
   /**
@@ -357,7 +392,13 @@ class Session extends EventEmitter {
    * @returns { text, parts }: the sentence itself when nobody does, so that the model hears every word
    */
   reading(text) {
-    return this.weigh(() => this.ponder('read', text, () => this.readAs(text)));
+    return this.weigh(() => this.ponder('read', text, () => {
+      const read = this.readAs(text);
+      // A launcher can still contain an earlier command. Splitting off a
+      // later "paste" or "press Enter" would discard that context.
+      if (read.parts?.some((p) => this.understand(p).steps.some((s) => s.launcher || s.editorId))) return { text, deep: true };
+      return read;
+    }));
   }
 
   readAs(text) {
@@ -366,6 +407,8 @@ class Session extends EventEmitter {
     // He has just drawn on the screen: that is meant, and not the last letters in the program behind it.
     if (this.inked > (this.agent.actedAt || 0) && Date.now() - this.inked < INKED_MS && !this.agent.running && UNDRAW.test(text.trim())) return { text: 'clear the drawings' };
     // "At 7, wait, no, 7:30": what they ended up with comes first, or somebody takes "wait, no" for a part of it.
+    // "Draw a dog. No saving." describes a constraint on the drawing.
+    if (this.agent.studio?.paintAsSaid?.(text)) return as;
     const meant = mended(text).find((t) => this.knows(t));
     if (meant) return { text: meant };
     // "With eggs and, uh, bread", "can you like merge these". What is to be written down as it stands is known already.
@@ -413,20 +456,58 @@ class Session extends EventEmitter {
     return s?.kind === 'open' && !!is && has.includes(is);
   }
 
+  // Collect only this request's own replies. Background jobs, reminders,
+  // private captions and other simultaneous requests keep their own voice.
+  emit(name, ...args) {
+    // Late callbacks can still settle receipts and release resources. They
+    // must not refill the new account's bar, screen reader or approval card.
+    if (this.fromPreviousAccount() && ['caption', 'local-caption', 'speak', 'asked', 'draw', 'made', 'plan'].includes(name)) return false;
+    if (name === 'caption' && !this.relays) {
+      const batch = this.combining?.getStore(), c = args[0];
+      if (batch?.lines && batch.epoch === this.epoch && !c.by && !c.aside && !c.spent?.by) {
+        if (c.kind === 'done' && c.text) return batch.lines.push(c) > 0;
+        if (c.kind === 'error' || c.kind === 'ask') batch.lines.length = 0;
+      }
+    }
+    return super.emit(name, ...args);
+  }
+
   /** Several requests in one breath, one after the other, and one line about all of it. */
-  async together(parts, options) {
-    const told = [], { emit } = this, { epoch } = this;
-    this.emit = (name, c, ...more) => (name === 'caption' && c.kind === 'done' && c.text ? told.push(c) > 0 : emit.call(this, name, c, ...more));
+  async together(parts, options = {}) {
+    const { epoch, jobs } = this, batch = { epoch, lines: [] };
+    const submission = jobs.submitting();
     try {
       for (const [i, part] of parts.entries()) {
-        await this.submit(part, { ...options, whole: true });
-        if (epoch !== this.epoch || !this.active) return;
-        // Should one of them take the model after all, the others wait for it.
-        if (this.agent.running && i < parts.length - 1) return void this.enqueue(parts.slice(i + 1).join(' and '));
+        const drawings = [];
+        const onDrawing = (done) => {
+          drawings.push(Promise.resolve(done).catch(() => interrupted('I couldn’t confirm that the drawing finished.')));
+          options.onDrawing?.(done);
+        };
+        const { result, helpers } = await jobs.duringPart(() => this.combining.run(batch, () => this.submit(part, { ...options, whole: true, onDrawing })));
+        const failed = [result, ...await Promise.all(drawings)].find(unsuccessful);
+        if (epoch !== this.epoch || !this.active) return interrupted();
+        if (failed) return i ? { ...failed, retryBlocked: true } : failed;
+        if (this.agent.running) {
+          // If one part needs the agent, the remaining parts still belong
+          // to the same group. Dependents wait for the last of them.
+          const current = jobs.current, before = current?.source || current;
+          if (!before || (submission && before !== submission)) return interrupted();
+          if (i < parts.length - 1) {
+            const rest = jobs.lineUp(parts.slice(i + 1).join(' and '), { after: [before, ...helpers], group: before.group });
+            jobs.redirect(before, rest);
+          }
+          return;
+        }
+        if ((submission && jobs.starting !== submission) || this.agent.approval || this.asked) return interrupted();
+        if (helpers.length && i < parts.length - 1) {
+          // "I'll look into that" may arrive long before the actual report.
+          jobs.lineUp(parts.slice(i + 1).join(' and '), { after: helpers, group: submission?.group });
+          return;
+        }
       }
     } finally {
-      delete this.emit;
-      if (this.emit !== emit) this.emit = emit;
+      const told = batch.lines;
+      batch.lines = null; // timers inherited from a completed request retain no text
       const line = (key) => told.map((c) => c[key] ?? c.text).filter(Boolean).map((s) => (/[.!?…]$/.test(s) ? s : `${s}.`)).join(' ');
       if (told.length && epoch === this.epoch) this.emit('caption', { ...Object.assign({}, ...told), text: line('text'), voice: line('voice'), stock: false });
     }
@@ -457,14 +538,18 @@ class Session extends EventEmitter {
    */
   async meanwhile(text, { spoken, turn }) {
     const { approval } = this.agent;
+    const epoch = this.epoch;
     if (!beside(text, approval.question, !!(this.weather && weatherQuestion(text, { forBob: true })))) return false;
     this.request = (this.request || 0) + 1;
     for (const skill of this.skillsFor(text, { wasAsked: false, spoken })) {
       const told = await (async () => skill.run())().catch((e) => void console.error('In between:', e.message));
+      if (epoch !== this.epoch || !this.active) return true;
       if (told && told !== true && !told.local) this.say(text, told, { aside: true });
       if (told) return true;
     }
-    return !!(await this.quick(text, { spoken, aside: true })) || !!(await this.jobs.hear(text, { turn }));
+    if (await this.quick(text, { spoken, aside: true })) return true;
+    if (epoch !== this.epoch || !this.active) return true;
+    return !!(await this.jobs.hear(text, { turn }));
   }
 
   /**
@@ -486,7 +571,12 @@ class Session extends EventEmitter {
    * @param by the task that it was spent for, if any
    * @param kind what it went on: 'think' | 'listen' | 'speak' | 'search' | 'picture' | 'call'
    */
-  addCost(usd, onlyHere, by, kind = 'think') {
+  addCost(usd, onlyHere, by, kind = 'think', session = this.agent.thrift?.session) {
+    if (session !== this.agent.thrift?.session) {
+      this.emit('late-paid', { usd, kind });
+      if (by) this.emit('spent', { usd, by });
+      return;
+    }
     this.cost += usd;
     this.emit('paid', { usd, kind });
     if (by) this.emit('spent', { usd, by });
@@ -508,6 +598,7 @@ class Session extends EventEmitter {
   async start({ voice = true } = {}) {
     if (this.active) return;
     this.active = true;
+    this.waitForSpeech = false;
     this.cost = 0;
     this.last = null;
     this.names = [];
@@ -521,11 +612,14 @@ class Session extends EventEmitter {
     this.screen.followCursor();
     this.emit('cost', 0);
     this.setState('ready');
-    // Warm everything up so the first request is as quick as the tenth.
-    const warm = [this.socket.ready()];
-    if (!this.holdScreen()) warm.push(this.screen.ensure());
-    if (voice) warm.push(this.listen());
-    this.voice?.warm();
+    // A typed shortcut should work even while offline. The agent and screen
+    // open their own connections on demand when an actual task needs them.
+    const warm = [];
+    if (voice) {
+      if (this.speculative() && !this.holdScreen()) warm.push(this.socket.ready(), this.screen.ensure());
+      warm.push(this.listen());
+      this.voice?.warm();
+    }
     rehearse(this.env, [smallTalk, sums, weatherQuestion, isQuestion, isUnfinished, (t) => facts(t), (t) => hums(t), (t) => meant(t), (t) => judge({ text: t }), (t) => mended(t), (t) => mend(t, { names: this.namesHere(), knows: () => false }), (t) => aloud(t)], this.skills.map((s) => (t) => s.match(t, { running: false, wasAsked: false, practice: true })));
     const failed = (await Promise.allSettled(warm)).find((r) => r.status === 'rejected');
     if (failed && this.active) this.fail(failed.reason);
@@ -570,7 +664,52 @@ class Session extends EventEmitter {
   async setVoice(on) {
     if (!this.active) return;
     if (on) await this.listen().catch((e) => this.fail(e));
-    else this.stt.stop();
+    else {
+      this.discardTurn();
+      this.live?.cancel?.();
+      this.stt.stop();
+    }
+  }
+
+  fromPreviousAccount() {
+    const account = this.requests?.getStore()?.account;
+    return account !== undefined && account !== this.account;
+  }
+
+  localTask() {
+    return !!this.requests?.getStore()?.localOnly;
+  }
+
+  /** Invalidate a whole request, including the time between provider calls.
+   * Do not reset the spending limit, session total or saved local work. */
+  accountChanged() {
+    this.account++;
+    if (this.active) this.stopEverything();
+    else {
+      this.giveUp();
+      this.jobs.clear();
+      this.agent.halt();
+      this.answering?.abort();
+      this.clearing?.abort();
+    }
+    this.chat?.resetAccount?.();
+    this.wrong.forget();
+    this.names = [];
+    this.heardLast = this.unread = this.last = this.answered = null;
+    this.lastLine = this.lastVoice = '';
+    this.asked = this.chatted = false;
+    this.request = (this.request || 0) + 1;
+    this.agent.clearAccount();
+    this.emit('account-changed');
+  }
+
+  // Replacing a key must also retire audio sockets authenticated with the
+  // old one. A typed session, a muted mic and a sleeping mic must stay quiet.
+  keyChanged(voice) {
+    this.discardTurn();
+    this.live?.cancel?.();
+    this.stt.stop();
+    if (voice && this.active && !this.muted && !this.dozing) return this.setVoice(true);
   }
 
   end() {
@@ -581,7 +720,7 @@ class Session extends EventEmitter {
     this.jobs.clear();
     this.agent.halt();
     this.active = false;
-    this.resetSpeech();
+    this.discardTurn({ notifyMic: false });
     this.voice?.rest();
     this.stt.stop();
     this.input.stopWatching();
@@ -589,6 +728,7 @@ class Session extends EventEmitter {
     this.emit('approval', null);
     this.wipe();
     this.emit('state', { state: 'off', detail: '' });
+    this.emit('discard-mic'); // let wake-word listening claim the same track before releasing it
   }
 
   giveUp() {
@@ -606,10 +746,7 @@ class Session extends EventEmitter {
     const wasBusy = [this.agent.running || this.busy > 0 || !!this.agent.studio?.job, this.jobs.clear()].some(Boolean); // what was waiting is off as well
     this.giveUp();
     this.last = null;
-    this.early = [];
-    this.held = this.sent = this.open = null;
-    clearTimeout(this.holdTimer);
-    if (!this.speaking) this.listens(false);
+    this.discardTurn();
     this.voice?.stop();
     this.answering?.abort();
     this.clearing?.abort();
@@ -633,19 +770,21 @@ class Session extends EventEmitter {
 
   /** The speech detector hears a voice in what follows, or none any more. */
   voiced(on) {
-    this.hearsVoice = on;
+    if (this.speaking) this.hearsVoice = on;
   }
 
   audio(pcm) {
-    if (!this.active || this.muted || this.dozing) return;
-    this.stt.audio(pcm, this.speaking ? this.hearsVoice : undefined);
+    // Both ordinary and wake-word pre-roll follow mic:start. Anything outside
+    // that turn (including the tail after Stop) must not open a new recording.
+    if (!this.active || !this.speaking || this.muted || this.dozing) return;
+    this.stt.audio(pcm, this.hearsVoice);
     this.live?.hears(pcm);
     this.ahead.sound(pcm);
   }
 
   /** How it sounded where they stopped, and for how long it has been quiet. The end of the turn comes right after it. */
   sounded(how) {
-    this.how = how && Number.isFinite(how.quiet) ? how : null;
+    if (this.speaking) this.how = how && Number.isFinite(how.quiet) ? how : null;
   }
 
   /** Somebody may be about to go on, which takes a moment to be sure of. */
@@ -661,8 +800,9 @@ class Session extends EventEmitter {
     if (this.listening !== on) this.emit('hearing', (this.listening = on));
   }
 
-  speechStart() {
-    if (!this.active || this.dozing) return;
+  speechStart(generation = this.micGeneration) {
+    if (generation !== this.micGeneration || !this.active || this.dozing || this.muted) return;
+    this.waitForSpeech = false;
     this.speaking = true;
     this.hearsVoice = undefined;
     this.how = null;
@@ -698,19 +838,32 @@ class Session extends EventEmitter {
     return true;
   }
 
+  speculative() {
+    return !this.settings.sessionSaver && !this.settings.sparing && !this.scribe?.on && !this.agent.approval && !this.live?.line;
+  }
+
   /** They have begun to speak or to type, so a request comes in a moment: what it needs is got ready meanwhile. */
   comes({ typing = false } = {}) {
     if (!this.active || this.agent.running) return;
-    this.socket.ready().catch(() => {});
     if (this.holdScreen()) return;
-    this.screen.ensure().catch(() => {});
     // Opening the composer, dictating, and replying to an approval do not
     // warrant a paid cache write. Still get the local accessibility tree ready.
-    this.agent.prepare({ speculate: !typing && !this.scribe?.on && !this.agent.approval && !this.live?.line });
+    const speculate = !typing && !this.muted && !this.dozing && !(this.agent.spent >= this.agent.limit) && this.speculative();
+    if (!speculate) return this.agent.prepare({ speculate: false });
+    this.screen.ensure().catch(() => {});
+    const { micGeneration, request, stopped: { signal } } = this, speech = this.speaking && this.heard;
+    const eligible = () => this.active && !this.muted && !this.dozing && this.micGeneration === micGeneration &&
+      (!speech || (this.speaking && this.heard === speech)) && this.request === request && this.speculative() && !this.sidekick?.holdScreen?.();
+    const onLate = (usd, session) => {
+      if (!this.active) this.emit('late-paid', { usd, kind: 'think' });
+      else this.addCost(usd, true, null, 'think', session);
+    };
+    this.agent.prepare({ speculate, signal, eligible, onLate });
+    this.agent.thrift?.connectEarly?.(this.socket, signal);
   }
 
   speechEnd(valid) {
-    if (!this.active || this.dozing) return;
+    if (!this.active || this.dozing || this.muted || !this.speaking) return;
     this.speaking = false;
     this.ahead.over();
     const { how } = this;
@@ -721,7 +874,7 @@ class Session extends EventEmitter {
       Object.assign(this.heard, { how, ended: Date.now() - (how ? how.quiet + TRAILS_MS : 0) });
       this.spoken.push(this.heard);
       this.stt.commit(this.ahead.ear.voiced);
-      if (!this.agent.running && !this.holdScreen()) this.agent.nearly?.(); // until their words are there
+      if (!this.agent.running && !this.holdScreen() && this.speculative()) this.agent.nearly?.(); // until their words are there
     } else {
       this.stt.discard();
       if (this.answering) this.answering.hushed = false; // only a cough
@@ -747,7 +900,7 @@ class Session extends EventEmitter {
 
   /** @param all whether that is everything they have said so far, for certain */
   onPartial(text, all = false) {
-    if (!this.active) return;
+    if (!this.active || this.muted || this.waitForSpeech) return;
     if (text && !this.scribe?.on && madeUp(text, { languages: this.languages?.() || [], hint: this.hint, known: () => true }) && !this.tongues.has(script(text))) return;
     if (this.gate && !(text = this.gate(text, false))) return; // called by his name: is it really there? See wake.js
     const heard = this.spoken[0] || this.heard;
@@ -758,7 +911,7 @@ class Session extends EventEmitter {
     if (this.scribe?.on) return; // every word is only written down, see parts/dictation.js
     this.live?.words(text);
     // "Stop" must not wait for the end of the sentence.
-    if (!this.halfStopped && (this.agent.running || this.busy > 0) && isStop(text)) {
+    if (!this.halfStopped && (this.agent.running || this.busy > 0 || this.agent.studio?.job) && isStop(text)) {
       this.halfStopped = true;
       this.stopEverything();
       return;
@@ -790,6 +943,10 @@ class Session extends EventEmitter {
 
   /** @param turn this utterance; its `outcome` tells a later correction what became of it */
   onFinal(text, turn = {}) {
+    if (this.muted || this.waitForSpeech) {
+      turn.outcome = this.halfStopped ? 'stopped' : 'dropped';
+      return;
+    }
     const heard = this.spoken.shift() || {}, named = !!this.gate;
     const raw = turn.original ?? text;
     let direct = !turn.settled && raw === text;
@@ -1097,6 +1254,7 @@ class Session extends EventEmitter {
 
   /** The sentence is over, and nothing is done about it yet: they see that he has heard it. It decides nothing. */
   onCaught(text) {
+    if (this.muted || this.waitForSpeech) return;
     if (!this.active || this.state !== 'ready' || this.agent.running || this.agent.approval || this.held || this.spoken[0]?.overBob || this.live?.line) return;
     if ((this.gate && !(text = this.gate(text, false))) || isStop(text) || isUnfinished(text) || !clean(text)) return;
     if (this.otherVoice(text) || this.personal(text)) return;
@@ -1106,7 +1264,7 @@ class Session extends EventEmitter {
 
   /** The finished transcript differs from what Bob already acted on. Rare. */
   onRevised(text, turn = {}) {
-    if (!this.active || !text || this.madeUp(text, turn.voiced)) return;
+    if (!this.active || this.muted || this.waitForSpeech || !text || this.madeUp(text, turn.voiced)) return;
     if (turn.overheard || turn.sidekick || turn.play || turn.translation || turn.paperwork || turn.daily || turn.lens || this.otherVoice(text) || this.personal(text)) return;
     const said = text, read = this.heardAs(text);
     text = read.text;
@@ -1134,27 +1292,31 @@ class Session extends EventEmitter {
     if (turn) turn[kind] = true;
     if (kind === 'lens' && this.agent.approval) {
       this.emit('local-caption', { kind: 'ask', text: 'Please answer the open question before using Pointer lens.' });
-      return;
+      return interrupted('Answer the open question before using Pointer lens.');
     }
     this.early = [];
     if (kind === 'translation' && skill.care !== 'now' && this.agent.approval) {
       this.emit('caption', { kind: 'ask', text: 'Please answer the open question first, then ask me to translate.', voice: '' });
-      return;
+      return interrupted('Answer the open question first.');
     }
     const { epoch } = this;
     const request = this.request = (this.request || 0) + 1;
     if (this.last?.page) this.last.page.invalid = true;
+    let outcome;
     try {
       const result = await skill.run();
-      if (epoch !== this.epoch || request !== this.request || !this.active) return;
+      if (epoch !== this.epoch || request !== this.request || !this.active) return interrupted();
+      if (unsuccessful(result)) outcome = interrupted('I couldn’t confirm the result of that local request.');
       if (kind === 'lens' && result?.answer) this.emit('local-caption', { kind: 'done', text: result.answer, read: skill.read });
       else if (result?.answer) this.emit('caption', { kind: 'done', text: result.answer, voice: result.voice });
     } catch {
-      if (epoch !== this.epoch || request !== this.request || !this.active) return;
+      if (epoch !== this.epoch || request !== this.request || !this.active) return interrupted();
+      outcome = interrupted('I couldn’t complete that local request.');
       this.emit('caption', { kind: 'error', text: kind === 'lens' ? 'I couldn’t check that control.' : kind === 'daily' ? 'Check the Everyday page in Bob’s window.' : kind === 'paperwork' ? 'I couldn’t open Paperwork.' : 'I couldn’t open the translation.', voice: '' });
     }
     this.lastTalk = Date.now();
     if (!this.agent.running && !this.agent.approval && !this.busy) this.setState('ready');
+    return outcome;
   }
 
   /**
@@ -1169,10 +1331,46 @@ class Session extends EventEmitter {
    *                                          6. the agent, with what was done of it already
    * test/together.test.js has a table of sentences and who gets them.
    */
-  async submit(text, { spoken = false, during = null, turn = null, by = null, whole = false, reviewed = false, direct = null, anchor = null, onDrawing } = {}) {
+  async submit(text, options = {}) {
+    if (this.fromPreviousAccount()) return interrupted();
+    if (this.agent.retiring) {
+      const epoch = this.epoch;
+      await this.agent.retiring;
+      if (epoch !== this.epoch) return interrupted();
+    }
+    const localOnly = !!(options.localOnly || options.by?.localOnly || this.localTask());
+    return this.requests.run({ account: this.account, localOnly }, () => this.accept(text, options));
+  }
+
+  async accept(text, { spoken = false, during = null, turn = null, by = null, whole = false, reviewed = false, direct = null, anchor = null, onDrawing, localOnly = false } = {}) {
+    const submission = this.jobs.submitting(), guarded = !!submission || whole;
+    const accepted = this.epoch;
+    const lost = () => accepted !== this.epoch || this.fromPreviousAccount() || (submission && this.jobs.starting !== submission);
+    if (lost()) return interrupted();
     if (!this.active) await this.start({ voice: false });
+    if (lost() || !this.active) return interrupted();
+    // A scheduled shortcut may have skipped cost consent precisely because
+    // the whole plan was local. Re-plan against today's desktop, then use
+    // only the ordinary vetted shortcut executor. No chat, macro or fallback.
+    if (localOnly || by?.localOnly || this.localTask()) {
+      if (!by || this.agent.approval || this.agent.running || this.early.length || this.asked || this.answering || this.busy > 0) {
+        return interrupted('I couldn’t start this shortcut while another request was active.');
+      }
+      const localPlan = plan(text, this.env);
+      if (!localPlan.complete || !localPlan.steps.length || this.corrected?.(text)) {
+        return interrupted('This task no longer has a complete local shortcut. Review it in Tasks.');
+      }
+      this.by = by;
+      this.request = (this.request || 0) + 1;
+      this.emit('asked', text, { spoken: false });
+      if (lost()) return interrupted();
+      return this.shortcuts(text, { localPlan, guarded: true, early: [], submission, lost });
+    }
+    // Only a fresh user response can answer an approval. A queued command
+    // (even the word "no") has no relationship to that question.
+    if (guarded && this.agent.approval) return interrupted('Answer the open question before continuing.');
     if (spoken && !turn && !by && !whole && this.otherVoice(text, null)) return this.passOver();
-    const original = text, source = !by && !whole && !reviewed ? direct : null;
+    const original = text, source = !by && !guarded && !reviewed ? direct : null;
     const form = this.paperwork?.match(text);
     if (form) return this.privateRequest(form, 'paperwork', turn);
     const daily = this.daily && require('./daily/common').direct(this,text,source);
@@ -1180,7 +1378,7 @@ class Session extends EventEmitter {
     // A point or a label is only meaningful at the moment it was asked
     // about. Never replay the lookup through the model or save the result.
     const lens = this.lens?.match(text, { direct: source, anchor });
-    if (lens && this.jobs.starting && !source) return { ok: false, reason: 'Pointer commands need a direct request with the window in front.' };
+    if (lens && guarded && !source) return interrupted('Pointer commands need a direct request with the window in front.');
     if (lens) return this.privateRequest(lens, 'lens', turn);
     const translate = this.translation?.match(text, { running: this.agent.running, wasAsked: this.asked, spoken, direct: source, turn });
     if (translate) return this.privateRequest(translate, 'translation', turn);
@@ -1204,7 +1402,9 @@ class Session extends EventEmitter {
       if (a === 'yes') return this.agent.answer(true);
       // "No, to Anna" is more than a no.
       if (a === 'no') return /^\W*(?:no+|nope|nah|wait|not|don['’]?t)\b\W+(?:\S+\s+)*\S/i.test(text) && ['fix', 'add', 'swap'].includes(this.during.sort(text).kind) && this.agent.running ? void this.agent.send(text, { how: 'fix', strong: true }) : this.agent.answer(false);
-      return (await this.meanwhile(text, { spoken, turn })) || (this.agent.running ? this.during.hear(text, { spoken, turn }) : this.agent.send(text));
+      const aside = await this.meanwhile(text, { spoken, turn });
+      if (lost() || !this.active) return interrupted();
+      return aside || (this.agent.running ? this.during.hear(text, { spoken, turn }) : this.agent.send(text));
     }
     const stopping = isStop(text), gone = stopping && this.letGo?.(text); // it was only about the timer they have just set
     if (gone) return this.say(text, gone);
@@ -1214,7 +1414,7 @@ class Session extends EventEmitter {
       // A second utterance can be ready before the first launch resolves.
       // Only this dependent request waits, and only for that exact launch.
       await pending.done;
-      if (!this.active || pending.epoch !== this.epoch || pending.request !== this.request || !this.last?.page || this.agent.approval || this.agent.running) return;
+      if (lost() || !this.active || pending.epoch !== this.epoch || pending.request !== this.request || !this.last?.page || this.agent.approval || this.agent.running) return interrupted();
     }
     if (!reviewed && !by && !this.review?.current()?.review) {
       const preview = this.review?.match(text);
@@ -1224,15 +1424,17 @@ class Session extends EventEmitter {
       const cleanup = require('./workspace/phrases').parseCleanup(text);
       if (cleanup) {
         if (cleanup.text && this.agent.running) return this.enqueue(text);
+        const { epoch } = this;
         const told = await this.workspace.request(cleanup.text);
+        if (lost() || epoch !== this.epoch || !this.active) return interrupted();
         if (told) return this.say(text, told, { aside: this.agent.running });
         if (!cleanup.text) return;
         text = cleanup.text;
       }
     }
     // "Should I add it to your calendar?" A yes to that is the request itself.
-    const offer = !this.agent.running && openOffer(this.agent);
-    this.agent.offered = null;
+    const offer = !guarded && !this.agent.running && openOffer(this.agent);
+    if (!guarded) this.agent.offered = null;
     if (offer) {
       const a = classifyAnswer(text);
       if (offer.next) this.agent.offers?.heard(offer, a);
@@ -1249,20 +1451,20 @@ class Session extends EventEmitter {
     text = rightAtTheStart(text);
     this.seen = null; // look again
     // "Wrong one": about what he has just done, see talk/wrong.js.
-    const wrong = !whole && !by && !this.early.length && this.wrong.hear(text, { spoken });
+    const wrong = !guarded && !by && !this.early.length && this.wrong.hear(text, { spoken });
     if (wrong?.over) return;
     if (wrong?.answer) return this.emit('asked', text), (this.request = (this.request || 0) + 1), this.answer(text);
     const theirs = wrong?.teaches && text; // what parts/learned.js hears of it
     if (wrong) text = wrong.text;
     // "Take a note.": what should be in it, see talk/missing.js.
-    const missing = !whole && !by && !wrong && !this.early.length && this.missing.hear(text, { spoken });
+    const missing = !guarded && !by && !wrong && !this.early.length && this.missing.hear(text, { spoken });
     if (missing?.over) return;
     if (missing) text = missing.text;
     let deep = false; // it takes the model, whatever a part of it sounds like
     if (!whole && !this.early.length) {
       const read = this.reading(text);
       deep = !!read.deep;
-      if (read.parts) return this.together(read.parts, { spoken, during, turn, by });
+      if (read.parts) return this.together(read.parts, { spoken, during, turn, by, onDrawing });
       if (read.text !== text && isStop(read.text)) return this.submit(read.text, { spoken, by, whole: true });
       text = read.text;
     }
@@ -1275,7 +1477,7 @@ class Session extends EventEmitter {
     if (taught?.redo) [text, taught] = [taught.redo, null];
     this.agent.routines.hear(text);
     this.agent.browsers?.heard?.(text, { goingOn: !!(this.agent.running || this.asked || following) });
-    const wasAsked = this.asked, wasChat = this.chatted;
+    const wasAsked = !guarded && this.asked, wasChat = !guarded && this.chatted;
     this.asked = this.chatted = false;
     this.request = (this.request || 0) + 1;
     this.by = by; // the task that asks for it, or nobody but the user
@@ -1284,12 +1486,17 @@ class Session extends EventEmitter {
     const due = !this.agent.running && !wasAsked && !early.length && sort(text);
     if (due?.kind === 'later') text = due.text; // "after that, open Spotify": there is nothing left to wait for
     if (!early.length) {
-      const { epoch, request } = this;
+      const { request } = this;
       for (const skill of taught || deep ? [] : this.skillsFor(text, { wasAsked, spoken, direct: text === original ? source : null, onDrawing })) {
         const told = await (async () => skill.run())().catch((e) => {
-          if (this.jobs.starting) throw e;
+          if (submission) throw e;
           console.error('That did not work:', e);
-          if (epoch !== this.epoch || !this.active) return true;
+          if (lost() || request !== this.request || !this.active) return true;
+          if (whole) {
+            const failed = interrupted('I couldn’t confirm that step. I stopped before the next one.');
+            this.emit('caption', { kind: 'error', text: failed.reason });
+            return failed;
+          }
           // His own quick way failed. There is a longer one, so they need not ask twice.
           if (!this.agent.running && !wasAsked) {
             this.emit('caption', { kind: 'say', text: 'My quick way of doing that failed, so I’m doing it step by step.', stock: true });
@@ -1300,9 +1507,17 @@ class Session extends EventEmitter {
           if (!this.agent.running) this.setState('ready'); // or he would seem to be at it for ever
           return true;
         });
-        if (epoch !== this.epoch || request !== this.request || !this.active) return;
+        if (!this.active || lost()) return interrupted();
+        if (request !== this.request) {
+          // A separate request now owns the conversation. For a single
+          // scheduled picture, Runner already follows Studio's 'made' event
+          // and bill through completion, failure or replacement. Don't speak
+          // over the user or mark that work interrupted just for losing focus.
+          if (by && !guarded && told?.spent?.picture && told.spent.by === by) return;
+          return interrupted();
+        }
         if (told?.given) return this.answer(text, told);
-        if (told?.local || told?.ok === false) {
+        if (told?.local || unsuccessful(told)) {
           if (!told.local && told.answer) this.say(text, told, { aside: this.agent.running });
           else if (!this.agent.running) this.setState('ready');
           return told;
@@ -1314,23 +1529,34 @@ class Session extends EventEmitter {
     if (this.agent.running) {
       const handled = !early.length && this.quick(text, { spoken, aside: true });
       if (handled && (await handled)) return;
+      if (lost() || !this.active) return interrupted();
       const heard = !this.during.unsure(text) && this.jobs.hear(text, { turn });
       if (heard && (await heard)) return;
+      if (lost() || !this.active) return interrupted();
       if (!this.agent.running) return void this.work(text); // it has ended meanwhile
       await this.during.hear(text, { turn, spoken });
       return;
     }
     const unanswered = this.answering && !this.answering.began ? this.answering.question : '';
     this.answering?.abort();
-    const handled = !early.length && !deep && this.quick(text, { spoken, wasAsked, wasChat });
-    if (handled && (await handled)) return;
+    const handled = !early.length && !deep && this.quick(text, { spoken, wasAsked, wasChat, wait: guarded });
+    if (handled) {
+      const result = await handled;
+      if (result) return unsuccessful(result) ? result : undefined;
+    }
+    if (lost() || !this.active) return interrupted();
     const again = !early.length && !wasAsked && this.jobs.again(text);
     if (again && (await again)) return;
+    if (lost() || !this.active) return interrupted();
 
+    return this.shortcuts(text, { early, spoken, wasAsked, unanswered, taught, guarded, submission, lost });
+  }
+
+  async shortcuts(text, { early, spoken, wasAsked, unanswered, taught, guarded, submission, lost, localPlan }) {
     if (unanswered) this.agent.note(`Just before this they asked “${unanswered}” and have not had an answer. Answer it as well, even if what follows was not meant for you, unless it replaces the question`);
     this.screen.followCursor();
     if (!early.length) this.emit('caption', { kind: 'clear' });
-    const { steps, complete, hint } = this.understand(text), previous = this.last;
+    const { steps, complete, hint } = localPlan || this.understand(text), previous = localPlan ? null : this.last;
     this.last = null;
     // Leave out what was already started mid-sentence.
     const begun = [...early];
@@ -1346,19 +1572,31 @@ class Session extends EventEmitter {
     if (opening) this.pendingPage = { epoch, request, done: finished };
     const [ran, ...started] = early.length ? await finished : [todo.length ? await job : job];
     if (this.pendingPage?.request === request) this.pendingPage = null;
-    if (epoch !== this.epoch || !this.active) return;
-    if (ran.changed) return request === this.request ? this.missing.where(text, ran.changed) : undefined;
+    if (epoch !== this.epoch || !this.active || lost()) return interrupted();
+    if (ran.changed) {
+      if (guarded) {
+        this.setState('ready');
+        return interrupted('The active tab changed before I could finish.');
+      }
+      return request === this.request ? this.missing.where(text, ran.changed) : undefined;
+    }
     if (ran.refused || ran.pushedBack) {
       // They said no. The model must not try it another way.
       if (ran.pushedBack) this.emit('local-caption', { kind: 'error', text: ran.error, read: spoken });
       else if (!ran.why) this.emit('caption', { kind: 'done', text: 'Okay, I won’t.' });
       if (!this.agent.running) this.setState('ready');
-      return { ok: false, reason: ran.refused ? 'Cancelled.' : 'The target could not be verified.' };
+      return interrupted(ran.refused ? 'Cancelled.' : 'The target could not be verified.');
     }
 
     const done = [...early.filter((s, i) => started[i] && !s.part), ...ran.done];
     const failed = ran.error || (started.includes(false) && 'one of the first steps did not work');
-    if (complete && !failed) {
+    if (failed && guarded) {
+      const result = interrupted('I couldn’t confirm the shortcut. Check what changed before trying again.');
+      if (!submission) this.emit('caption', { kind: 'error', text: result.reason });
+      if (!this.agent.running) this.setState('ready');
+      return result;
+    }
+    if ((complete || done.at(-1)?.leftOpen || done.at(-1)?.kind === 'nothing') && !failed) {
       const page = done.at(-1), target = page?.opened || (page?.kind === 'open' && page.target);
       if (request === this.request) {
         this.last = { steps: done, text, at: Date.now() };
@@ -1375,18 +1613,20 @@ class Session extends EventEmitter {
       this.emit('caption', { kind: 'done', ...(success && { success }), text: [done.at(-1)?.answer || phrase(done.map((s) => s.note)), this.learnt?.()].filter(Boolean).join(' '), voice: done.at(-1)?.answer || '' });
       this.lastTalk = Date.now();
       this.setState('ready');
-      if (request === this.request && target && target.startsWith('http')) this.clearTheWay({ target, browser: page.browser }, text);
+      if (!success) return interrupted(page?.leftOpen ? 'The app is waiting for your answer.' : 'No action was taken.');
+      if (!localPlan && request === this.request && target && target.startsWith('http')) this.clearTheWay({ target, browser: page.browser }, text);
       return;
     }
+    if (localPlan) return interrupted('I couldn’t finish this local shortcut.');
     // Nothing tells that it is for him, and it has been quiet between them: asking that costs a fiftieth of a picture and an answer.
     if (spoken && !done.length && !early.length && !ran.error && !wasAsked && !unanswered && !taught && doubtful(text, Date.now() - Math.max(this.lastTalk || 0, this.agent.repliedAt || 0), TALKING_MS)) {
       const { request } = this, his = await this.forHim.ask(this.agent, text);
-      if (epoch !== this.epoch || request !== this.request || !this.active) return;
+      if (epoch !== this.epoch || request !== this.request || !this.active || lost()) return interrupted();
       if (!his) {
         this.emit('caption', { kind: 'clear' });
         this.emit('overheard');
         if (!this.agent.running) this.setState('ready');
-        return;
+        return interrupted('I wasn’t sure that request was for me.');
       }
     }
     if (done.length) this.agent.note(`Bob has already done the first part of this request: ${done.map((s) => s.note).join('; ')}. Do not repeat it, carry on from there; a new window may still be loading${done.some((s) => s.kind === 'screenshot') ? '. The screenshot is on the clipboard, ready to paste with ctrl+v' : ''}`);
@@ -1421,7 +1661,7 @@ class Session extends EventEmitter {
    * @param aside true while a job is running, which such an answer must not disturb
    * @returns true when it has been dealt with (or a promise of that, for the weather)
    */
-  quick(text, { spoken, aside = false, wasAsked = false, wasChat = false }) {
+  quick(text, { spoken, aside = false, wasAsked = false, wasChat = false, wait = false }) {
     const now = Date.now();
     if (pardon(text) && !wasAsked) {
       if (this.lastLine) this.say(text, { answer: this.lastLine, voice: this.lastVoice }, { aside }); // the same words, so that they have been made already
@@ -1443,27 +1683,28 @@ class Session extends EventEmitter {
     const sky = this.weather && weatherQuestion(text, { forBob });
     if (sky) {
       this.answered = { text, kind: 'sky', place: sky.place, when: sky.when, at: now, request: this.request };
-      return this.sky(text, sky, aside);
+      return this.sky(text, sky, aside, wait);
     }
     if (aside || wasAsked || !this.chat) return false;
     // "Don't open Chrome", with nothing going on: there is nothing to do, and that takes no model.
     const not = refused(text);
     if (not && !this.last && this.knows(not, true)) {
       this.say(text, { answer: 'Okay, I won’t.' });
-      return true;
+      return wait ? interrupted('No action was requested.') : true;
     }
     if (!(chat || isQuestion(text, { after: wasChat })) || plan(text, this.env).steps.length) return false;
-    this.answer(text);
-    return true;
+    const pending = this.answer(text);
+    return wait ? pending.then((r) => r || true) : true;
   }
 
-  async sky(text, question, aside) {
+  async sky(text, question, aside, wait) {
     const { epoch, request } = this;
     if (!aside) this.setState('thinking', 'Checking the weather');
     const report = await this.weather.answer(question).catch((e) => void console.error('Weather:', e.message));
-    if (epoch !== this.epoch || request !== this.request || !this.active) return true; // something else came up
+    if (epoch !== this.epoch || request !== this.request || !this.active) return wait ? interrupted() : true;
     if (report) this.say(text, report, { aside });
     else if (aside) return false;
+    else if (wait) return (await this.answer(text)) || true;
     else this.answer(text); // the model can search the web for it
     return true;
   }
@@ -1484,7 +1725,7 @@ class Session extends EventEmitter {
     this.agent.remember('user', question);
     this.agent.remember('bob', answer);
     if (this.agent.running) return other || this.agent.toldBeside(question, answer);
-    if (this.agent.previousId) this.agent.note(`Meanwhile the user asked “${question}” and Bob answered “${answer}”`);
+    if (this.agent.previousId) this.agent.completedAnswer(question, answer);
   }
 
   /**
@@ -1494,7 +1735,10 @@ class Session extends EventEmitter {
   async answer(text, { given = '' } = {}) {
     this.answering?.abort();
     const ctl = (this.answering = Object.assign(new AbortController(), { hushed: false, began: false, question: text }));
-    const { signal } = ctl, by = this.by || null;
+    const { signal } = ctl, by = this.by || null, submission = this.jobs.submitting();
+    const session = this.agent.thrift?.session;
+    if (submission) submission.answering = ctl;
+    const stale = () => signal.aborted || (submission && submission !== this.jobs.starting);
     this.busy = (this.busy || 0) + 1;
     this.emit('caption', { kind: 'clear' });
     this.setState('thinking', 'Thinking');
@@ -1502,27 +1746,35 @@ class Session extends EventEmitter {
     const whole = this.settings.get('readAll') || ALL_OF_IT.test(text), more = [];
     if (!this.agent.running) this.agent.halted = false; // an earlier stop is over
     try {
-      if (!(await this.agent.withinBudget()) || signal.aborted) return;
+      if (!(await this.agent.withinBudget())) return interrupted('The spending limit prevented an answer.');
+      if (stale()) return interrupted();
       const { outcome, text: reply } = await this.chat.ask(text, {
         signal,
+        authorize: () => !stale() && (this.agent.spent < this.agent.limit || this.agent.withinBudget()),
+        beforeSend: () => this.agent.checkBudget(),
         onText: (t) => {
-          if (signal.aborted) return;
+          if (stale()) return;
           ctl.began = true;
           this.emit('caption', { kind: 'stream', text: t });
         },
         onSentence: (t, first) => {
-          if (signal.aborted) return;
+          if (stale()) return;
           // He begins, and the rest is there to be read. "Go on" has him read it.
           if (!whole && !first && (more.length || heard + t.length > ALOUD)) return void more.push(t);
           heard += t.length;
           if (!ctl.hushed) this.emit('speak', { text: t, more: !first });
         },
-        onCost: (usd, kind) => this.addCost(usd, true, by, kind),
+        onCost: (usd, kind) => this.addCost(usd, true, by, kind, session),
         given,
       });
-      if (signal.aborted) return;
+      if (stale()) return interrupted();
       if (outcome === 'screen' && given) this.agent.note('The first passages found in their documents did not answer this. Try `docs` with other words, or look where else it may be');
       if (outcome === 'answered') {
+        if (!reply?.trim()) {
+          const failure = interrupted('I didn’t receive an answer. Please try again.');
+          this.emit('caption', { kind: 'error', text: failure.reason, by });
+          return failure;
+        }
         this.told(text, reply);
         this.lastTalk = Date.now();
         this.chatted = true;
@@ -1534,13 +1786,21 @@ class Session extends EventEmitter {
         } else if (rest && !ctl.hushed) this.emit('speak', { text: rest, more: true });
         this.emit('caption', { kind: 'done', text: reply, voice: '', by, ...(left ? { acts: [{ label: 'Read me the rest', send: 'island:readon' }] } : {}) });
       } else if (outcome === 'screen') next = text;
-      else this.emit('caption', { kind: 'clear' }), this.emit('overheard');
+      else {
+        this.emit('caption', { kind: 'clear' });
+        this.emit('overheard');
+        return interrupted('I couldn’t confirm an answer.');
+      }
     } catch (e) {
-      if (signal.aborted) return;
-      if (e.spoken || ['auth', 'quota', 'network'].includes(e.code)) return this.fail(e, by, { title: titleOf(text), question: true });
-      next = text;
+      if (stale()) return interrupted();
+      if (e.code === 'budget' && e.declined) return interrupted('The spending limit prevented an answer.');
+      // A service failure says nothing about screen intent. Only an
+      // explicit SCREEN response can send a question to the desktop agent.
+      this.fail(e, by, { title: titleOf(text), question: true });
+      return interrupted('I couldn’t get an answer.');
     } finally {
       this.busy--;
+      if (submission?.answering === ctl) delete submission.answering;
       if (this.answering === ctl) {
         this.answering = null;
         if (!next && ['thinking', 'asking'].includes(this.state) && !this.agent.running) this.setState('ready');
@@ -1638,6 +1898,7 @@ class Session extends EventEmitter {
           if (step.followSearch && previous?.page && !stillThere(previous, this.input.listWindows().find((w) => w.front))) return { done, changed: step.query };
           await this.perform(step);
           done.push(step);
+          if (step.leftOpen || step.kind === 'nothing') break;
           const next = steps[i + 1];
           // A window that just opened has to arrive before the next step can use it.
           if (next && next.kind !== 'open' && ['open', 'focus'].includes(step.kind)) await this.screen.settle({ quiet: 150, max: 3000, expectChange: step.kind === 'open' });
@@ -1710,7 +1971,7 @@ class Session extends EventEmitter {
       for (let i = 0; i < times; i++) {
         if (!i || each) await this.agent.vet({ op: 'key', combos: Array(each ? 1 : times).fill(keys) }, signal);
         still();
-        await input.combo(keys);
+        await input.combo(keys, signal);
         if (/^(enter|return)$/.test(keys.at(-1))) this.agent.typed = '';
       }
     };
@@ -1744,7 +2005,7 @@ class Session extends EventEmitter {
           const keys = combo.split('+');
           if (this.agent.runEnter(keys)) await this.agent.guardRunSubmit(signal, { combo: keys });
           still();
-          await input.combo(keys);
+          await input.combo(keys, signal);
         } else await press(combo);
         if (combo === 'alt+d') await sleep(80); // the address bar takes a moment to take the cursor
       }
@@ -1754,7 +2015,7 @@ class Session extends EventEmitter {
       if (!this.system.setVolume(step.level)) {
         for (let i = 0; i < 50 + Math.round(step.level / 2); i++) {
           still();
-          await input.combo([i < 50 ? 'volumedown' : 'volumeup']);
+          await input.combo([i < 50 ? 'volumedown' : 'volumeup'], signal);
         }
       }
     } else if (step.kind === 'lock') {
@@ -1768,6 +2029,21 @@ class Session extends EventEmitter {
       if (level === false) throw new Error('this screen does not let Windows change its brightness; the display settings or the buttons on the monitor might');
       step.note = `Brightness at ${level}%`;
     } else if (step.kind === 'key') {
+      if (step.launcher) {
+        const keys = step.combo.split('+');
+        // Reusing a focused field needs no click or key. If an approval
+        // opens on the way, check again before sending a toggle shortcut.
+        if (!launcherInFront(input, step.launcher)) {
+          await this.agent.vet({ op: 'key', combos: [keys] }, signal);
+          still();
+          if (!launcherInFront(input, step.launcher)) return input.combo(keys, signal);
+        }
+        const field = await activeLauncher(this.agent, step.launcher, signal);
+        still();
+        if (!field) throw Object.assign(new Error('The window changed before I could verify it.'), { pushedBack: true });
+        step.note = step.answer = field.run ? 'Run is open. The Open field has the keyboard.' : 'Windows Search is open and ready for typing.';
+        return;
+      }
       // The key only turns it over, so muting twice would bring the sound back.
       if (step.mute !== undefined && this.settings.get('approval') !== 'always' && this.system.setMuted(step.mute)) return;
       if (step.tab) {
@@ -1807,12 +2083,22 @@ class Session extends EventEmitter {
       await this.agent.openBox(['ctrl', 'f'], signal);
       if ((await this.uia?.focusedIsEditable()) !== true) throw new Error('no search box opened');
       still();
-      await input.type(step.text);
+      await input.type(step.text, signal);
       still();
       if (this.agent.runEnter(['enter'])) await this.agent.guardRunSubmit(signal);
       still();
-      await input.combo(['enter']);
+      await input.combo(['enter'], signal);
     } else if (step.kind === 'paste') {
+      if (step.editorId) {
+        const field = await editorField(this.agent, step, signal);
+        await this.agent.vet({ op: 'key', combos: [['ctrl', 'v']] }, signal);
+        still();
+        await editorField(this.agent, step, signal, field);
+        still();
+        await input.combo(['ctrl', 'v'], signal);
+        this.agent.typed += '(what was pasted)';
+        return;
+      }
       if (step.into) {
         await this.bring(step.into);
       }
@@ -1853,7 +2139,7 @@ class Session extends EventEmitter {
       if (r?.asks) this.leftOpen(step, r.what);
       else if (r?.what && r.what !== 'it') step.note = `Closed ${r.what}`;
     }
-    else if (step.kind === 'scroll') await input.scroll(null, null, step.amount, false);
+    else if (step.kind === 'scroll') await input.scroll(null, null, step.amount, false, signal);
     else if (step.kind === 'open') await this.agent.open(step.browser ? `${step.target} in ${step.browser}` : step.target, step.app, signal);
     else if (step.kind === 'clear') this.wipe();
     else if (step.kind === 'style') {

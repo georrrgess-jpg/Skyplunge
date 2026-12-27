@@ -2,8 +2,8 @@
 // Understands what people say about their tasks, on this PC and in a blink. What it is
 // not sure of it leaves alone, and then the model decides, who can save a task as well.
 const { clean } = require('../local');
-const { pull, settle, readWhen, readSpan, spanIn, spanText, whenText, nextAfter, repeats, cap, MINUTE } = require('./when');
-const { forBob, canDo, atHome, isVerb, commanding, titleOf } = require('./words');
+const { pull, settle, readWhen, readSpan, spanIn, spanText, whenText, nextAfter, matchesTime, referenceDay, dayKey, repeats, cap, MINUTE } = require('./when');
+const { forBob, canDo, atHome, isVerb, commanding, titleOf, isAlarm } = require('./words');
 const { kindOf } = require('./list');
 const { rx, rxi } = require('../patterns');
 
@@ -84,8 +84,10 @@ function understand(raw, c) {
   // "Set an alarm for 20 minutes" is in 20 minutes, not at 8 PM.
   const wait = /^((?:(?:set|put|make|give|start|create|add)(?: me)? )?(?:an?|another|my|the) (?:new |quick )?(?:alarm|wake-?up(?: call)?|reminder)) for (.+?)(?: from now)?$/i.exec(text.replace(/[.!]+$/, '')), span = wait && spanIn(wait[2]);
   if (span?.ms && span.said.trim().toLowerCase() === wait[2].toLowerCase()) text = `${wait[1]} in ${wait[2]}`;
+  const reply = answering(text, c);
+  if (reply) return c.pending.expected?.length ? { ...reply, expected: c.pending.expected } : reply;
   return (
-    answering(text, c) || goingOff(text, c) || panel(text, c) || timer(text, c) || byEvent(text, c) || remind(text, c) || errand(text, c) || create(text, c) || addTo(text, c) || about(text, c) || manage(text, c) || later(text, c) || absent(text, c) || null
+    goingOff(text, c) || panel(text, c) || timer(text, c) || byEvent(text, c) || remind(text, c) || errand(text, c) || create(text, c) || addTo(text, c) || about(text, c) || manage(text, c) || later(text, c) || absent(text, c) || null
   );
 }
 
@@ -127,9 +129,9 @@ function cut(text, c, spec = {}, more = {}) {
 
 /**
  * Makes the task out of its words and its time.
- * @param how { job: Bob does it, ask: a time is expected, wake, title }
+ * @param how { job: Bob does it, ask: a time is expected, wake: prefer mornings, alarm, title }
  */
-function made(content, spec, c, { job = false, ask = false, wake = false, title = '' } = {}) {
+function made(content, spec, c, { job = false, ask = false, wake = false, alarm = false, title = '' } = {}) {
   const words = content.replace(/^["“]|["”]$/g, '').trim();
   if (LEFT_OVER.test(words) || HALF.test(words)) return null; // a time that is not understood must not be passed over
   if (/^(?:the|an?|my|our|this)$/i.test(words)) return null; // "for the 3 o'clock": the hour was the name of it
@@ -137,7 +139,7 @@ function made(content, spec, c, { job = false, ask = false, wake = false, title 
   if (job && ((!/\s/.test(words) && !ENOUGH.test(words)) || MORE.test(words))) return null; // "check" what?
   // "At 7 and 7:15" on one day are two of them.
   if (spec.clock?.length > 1 && !spec.rec && !spec.every && !spec.end && !job) {
-    const each = spec.clock.map((x) => made(content, { ...spec, clock: [x] }, c, { job, ask, wake, title }));
+    const each = spec.clock.map((x) => made(content, { ...spec, clock: [x] }, c, { job, ask, wake, alarm, title }));
     return each.every((x) => x?.act === 'add' && !x.ask) ? { ...each[0], tasks: each.flatMap((x) => x.tasks) } : null;
   }
   // "At 7 to have breakfast" is in the morning, and dinner never is.
@@ -145,13 +147,15 @@ function made(content, spec, c, { job = false, ask = false, wake = false, title 
   if (meal && spec.clock[0].h > 3 && spec.clock[0].h < (meal === 'evening' ? 10 : 12)) spec = { ...spec, part: meal };
   const t = spec.found ? settle(spec, { now: c.now, wake }) : { unsure: 'time' };
   if (['clash', 'repeats', 'words'].includes(t.unsure)) return null;
-  const task = { title: titleOf(title || words), prompt: job ? words : '', when: t.when || null };
+  const task = { title: titleOf(title || words), prompt: job ? words : '', when: t.when || null, ...(alarm && !job ? { alarm: true } : {}) };
   if (!task.title) return { act: 'askTitle', when: t.when || null, job, care: care.certain };
   if (task.title.length < 2) return null;
   return { act: 'add', tasks: [task], guessed: !!t.guessed, ask: t.unsure === 'past' ? 'past' : ask && t.unsure ? 'time' : '', care: care.certain };
 }
 
 const ADJECTIVE = '(?:new|quick|simple|small|little|daily|weekly|monthly|hourly|nightly|yearly|recurring|repeating|regular|one[- ]time|scheduled|automatic|personal|another)';
+const OPEN_LAUNCHER = /^(?:(?:open|bring up) windows run|(?:open|show|bring up) (?:me )?(?:the )?windows (?:search(?: (?:box|bar|window))?|run (?:dialog(?: box)?|box|menu|window)))$/i;
+const OPEN_APP = /^(?:open|launch|start) (?:the )?(?:file explorer|windows settings|(?:microsoft )?(?:excel|word|teams|outlook)|slack)$/i;
 const CREATE = new RegExp(`^(?:create|make|add|set up|set|new|give me|schedule|start|put in|save|i need|i want|i'd like)(?: me)?(?: an?| another| one| the)?((?: ${ADJECTIVE})*) (task|to-?do(?: item)?|to do(?: item)?|reminder|alarm)\\b[ ]?(.*)$`, 'i');
 
 function create(text, c) {
@@ -178,7 +182,7 @@ function create(text, c) {
   rest = front.found ? front.rest : rest;
   whose();
   if (!rest) return noun === 'alarm' ? made('Alarm', spec, c, { wake: true, ask: true }) : { act: 'askTitle', when: spec.found ? settle(spec, times(c)).when || null : null, noun, care: care.certain };
-  if (PLACE.test(rest) || (ELSEWHERE.test(rest) && !/^to /i.test(rest))) return null;
+  if (ELSEWHERE.test(rest) && !/^to /i.test(rest)) return null;
 
   const link = /^(?:[:,-]|(that|which|where you|where bob|so (?:that )?you|for (?:you|bob) to|and have (?:you|bob))|(called|named|titled|labell?ed|saying|that says|with the (?:title|name))|(for me to|to|about|of|and|for))(?= |:|$)[ :,]*(.*)$/i.exec(rest);
   let content = rest, title = '', does = who === 'bob', plain = who === 'me' || noun !== 'task';
@@ -202,6 +206,14 @@ function create(text, c) {
   if (!content) return { act: 'askTitle', when: spec.found ? settle(spec, times(c)).when || null : null, noun, care: care.certain };
   const got = cut(content, c, spec);
   spec = got.spec;
+  // "To open Windows Search" names an action, while "to my Windows calendar"
+  // says where the task belongs. Require a whole command and a usable schedule.
+  if (noun === 'task' && /^to /i.test(rest) && spec.found && (OPEN_LAUNCHER.test(got.rest) || OPEN_APP.test(got.rest))) {
+    if (spec.soft || spec.vague || /\b(every|each|in) .+ \1\b/i.test(text)) return null;
+    const scheduled = made(got.rest, spec, c, { job: !plain });
+    return scheduled?.tasks?.[0]?.when ? scheduled : null;
+  }
+  if (PLACE.test(rest)) return null;
   if (title) {
     const t = pull(title, times(c, { ends: 'back' }));
     if (t.found) [title, spec] = [t.rest, both(spec, t.spec)];
@@ -213,7 +225,7 @@ function create(text, c) {
   if (does && !job && noun === 'task' && !isVerb(content)) return null;
   // "Remind me at 5 and open Chrome" are two wishes.
   if (got.middle && !job) return null;
-  return made(content, spec, c, { job, title, ask: noun !== 'task' && !/^to-?do|to do/.test(noun), wake: noun === 'alarm' });
+  return made(content, spec, c, { job, title, ask: noun !== 'task' && !/^to-?do|to do/.test(noun), wake: noun === 'alarm', alarm: noun === 'alarm' });
 }
 
 const REMIND = /^(remind me|don'?t let me forget|make sure (?:that )?i (?:don'?t forget|remember)|remember to remind me|i want to be reminded)\b ?(.*)$/i;
@@ -443,6 +455,31 @@ const EITHER = ['reminder', 'todo'];
 const ON_SCREEN = /\b(?:this|these|those|here)\b|^that \w/;
 const PLAYING = /\b(?:music|songs?|tracks?|album|videos?|movies?|playlists?|podcasts?|radio|sound|audio|spotify|youtube|netflix)\b/;
 
+// Strip just the task noun. A time and a name, if both given, must both fit.
+function timeRef(text, c) {
+  const body = text.toLowerCase().replace(/^(?:the|my|that|this) /, '').replace(/\b(today|tomorrow|tonight)'s\b/, '$1').replace(rx` ?\\b${NOUN}\\b`, '').trim();
+  if (!body) return null;
+  const at = pull(body, times(c, { terse: true }));
+  const s = at.spec;
+  if (s.rec || s.every || s.rel || s.sooner) return null;
+  const dated = s.wd !== undefined || s.date || s.md || s.dom;
+  const day = dated ? referenceDay(s, c.now) : null;
+  if (dated && !day) return null;
+  return s.clock || day || s.part ? { ...at, day } : null;
+}
+
+function matchingTimes(t, { spec, day }, c) {
+  const since = day ? day.getTime() - 1 : t.from;
+  // One series can ring at several times. Check each separately, including
+  // a later ring when the first one today hasn't happened yet.
+  const multi = t.when?.times?.length > 1 && (spec.clock || spec.part);
+  return (multi ? t.when.times : [null]).flatMap((minute) => {
+    const item = multi ? { ...t, again: 0, when: { ...t.when, times: [minute] } } : t;
+    const at = item.on ? c.list.next(item, since) : nextAfter(item.when, Math.max(c.now, since));
+    return matchesTime(spec, at, day) ? [{ minute, at }] : [];
+  });
+}
+
 /**
  * The tasks that "the email one", "it" or "my 3 o'clock reminder" stand for.
  * @param sure how much must fit: 'named' any fitting name will do, 'strict' it must be called a task or named almost in full
@@ -452,15 +489,19 @@ function refer(said, c, sure = 'strict') {
   const r = said.toLowerCase().trim().replace(/^(?:just|only) /, '').replace(/[.,!?]+$/, '');
   const { list, recent = [] } = c;
   const pool = list.open();
-  if (/^(?:it|that|this|that one|this one|the last one|them|those|(?:that|this) (?:task|reminder|to-?do|timer|alarm))$/.test(r) && recent.length) return { ids: recent };
+  if (/^(?:it|that|this|that one|this one|the last one|them|those)$/.test(r) && recent.length) return { ids: recent };
   if (/^(?:them|it|that|this|that one|this one|those)$/.test(r)) return null;
   if (/^(?:it|that|this) an? (?:task|reminder|to-?do)$/.test(r)) return recent.length ? { ids: recent } : null; // "make that a reminder for 6"
   const said1 = /\b(task|reminder|to-?do|to do|timer|alarm)(s?)\b/.exec(r);
   const noun = said1 && said1[1].replace(/^to ?-?do$/, 'to-do');
   if (!noun && ON_SCREEN.test(r)) return null;
   const kinds = noun && KINDS[noun];
-  const fits = (t) => !kinds || kinds.includes(kindOf(t));
-  const may = (t) => fits(t) || (kinds && kinds !== KINDS.timer && EITHER.includes(kindOf(t)));
+  const fits = (t) => !kinds || (kinds.includes(kindOf(t)) && (noun !== 'alarm' || isAlarm(t)));
+  const may = (t) => fits(t) || (noun !== 'alarm' && kinds && kinds !== KINDS.timer && EITHER.includes(kindOf(t)));
+  if (/^(?:that|this) (?:task|reminder|to-?do|timer|alarm)$/.test(r) && recent.length) {
+    const ids = recent.filter((id) => fits(list.get(id)));
+    return ids.length ? { ids } : null;
+  }
   const late = /^(?:everything|all|anything)(?: (?:that(?:'s| is)|which is))? (?:over ?due|late|past due)$|^(?:all )?(?:(?:the|my|those) )?(?:over ?due|late) (?:ones|tasks|reminders|things|stuff)$/.test(r);
   if (late || rx`^(?:everything|all(?: of it)?) (?:(?:that's|that is) )?(?:on|in) ${MYLIST}$`.test(r)) {
     const ids = late ? list.overdue().map((x) => x.t.id) : pool.filter((t) => kindOf(t) !== 'timer').map((t) => t.id);
@@ -469,12 +510,13 @@ function refer(said, c, sure = 'strict') {
   const few = /^(?:the |my )?(first|last|top|bottom) (two|three|four|2|3|4)(?: (?:ones|tasks|reminders|to-?dos|things))?$/.exec(r);
   if (few && (noun || c.looking)) {
     const n = { two: 2, three: 3, four: 4 }[few[2]] || Number(few[2]);
-    return pool.length >= n ? { ids: (/first|top/.test(few[1]) ? pool.slice(0, n) : pool.slice(-n)).map((t) => t.id), all: true } : null;
+    const some = pool.filter(fits);
+    return some.length >= n ? { ids: (/first|top/.test(few[1]) ? some.slice(0, n) : some.slice(-n)).map((t) => t.id), all: true } : null;
   }
   if (/^(?:all|every|everything|each)\b/.test(r)) {
     if (!noun && !(/^(?:everything|all of them|all)$/.test(r) && recent.length)) return null;
     const rest = tokens(r.replace(/^(?:all|everything|every|each)(?: of)?/, ''));
-    const ids = (noun ? pool.filter((t) => fits(t) && (noun !== 'alarm' || /alarm|wake/i.test(t.title))) : pool).filter((t) => rest.every((w) => tokens(`${t.title} ${t.prompt}`).includes(w))).map((t) => t.id);
+    const ids = pool.filter((t) => (noun ? fits(t) : recent.includes(t.id)) && rest.every((w) => tokens(`${t.title} ${t.prompt}`).includes(w))).map((t) => t.id);
     return ids.length ? { ids, all: true } : null;
   }
   const place = /^(?:the |my )?(first|second|third|fourth|fifth|1st|2nd|3rd|4th|5th|last|top|bottom)(?: (?:one|task|reminder|to-?do|thing))$/.exec(r);
@@ -483,16 +525,34 @@ function refer(said, c, sure = 'strict') {
     const told = (c.toldOf || []).map((id) => pool.find((x) => x.id === id)).filter(Boolean);
     // "Delete the last reminder" is no wish to lose the milk that was put on the list after it.
     const own = pool.filter(fits);
-    const t = (told.length && !(kinds && told.some((x) => !fits(x))) ? told : own.length ? own : pool).at(ORDER[place[1]]);
+    const t = (told.length && !(kinds && told.some((x) => !fits(x))) ? told : own).at(ORDER[place[1]]);
     return t ? { ids: [t.id] } : null;
+  }
+  const at = noun && noun !== 'timer' && timeRef(r, c);
+  if (at) {
+    const words = tokens(at.rest);
+    const slots = {};
+    const hits = pool.filter((t) => {
+      if (!t.when || !fits(t) || !words.every((w) => tokens(`${t.title} ${t.prompt}`).includes(w))) return false;
+      const times = matchingTimes(t, at, c);
+      if (times.length && times[0].minute !== null) slots[t.id] = times;
+      return times.length;
+    });
+    if (!hits.length) return null;
+    const match = hits.length === 1 ? { ids: [hits[0].id] } : { many: hits.map((t) => t.id) };
+    if (Object.keys(slots).length) match.slots = slots;
+    if (at.day && hits.some((t) => repeats(t.when))) match.onDay = at.day;
+    return match;
   }
   const wanted = tokens(r);
   if (!wanted.length) {
     if (!noun) return null;
-    const called = (f) => pool.filter((t) => (noun === 'alarm' ? /alarm|wake/i.test(t.title) : f(t)));
-    const some = called(fits).length || said1[2] ? called(fits) : called(may);
+    const some = pool.filter(fits);
     const one = some.filter((t) => recent.includes(t.id));
-    return some.length === 1 || said1[2] ? some.length && { ids: some.map((t) => t.id), all: some.length > 1 } : one.length === 1 ? { ids: [one[0].id] } : some.length ? { many: some.map((t) => t.id) } : null;
+    if (!some.length) return null;
+    if (some.length === 1 || said1[2]) return { ids: some.map((t) => t.id), all: some.length > 1 };
+    if (one.length === 1 && noun !== 'alarm') return { ids: [one[0].id] };
+    return { many: some.map((t) => t.id) };
   }
   const scored = pool
     .filter((t) => !noun || may(t) || noun === 'task')
@@ -513,18 +573,7 @@ function refer(said, c, sure = 'strict') {
     }
     return best.length > 1 ? { many: best.map((s) => s.t.id) } : { ids: [best[0].t.id] };
   }
-  // "My 3 o'clock reminder", "the Friday task"
-  if (!noun) return null;
-  const at = pull(r.replace(/^(?:the|my) /, '').replace(rx` ?\\b${NOUN}\\b`, ''), times(c, { ends: 'front', terse: true }));
-  if (!at.found || at.rest) return null;
-  const hits = pool.filter((t) => {
-    if (!t.when || !may(t)) return false;
-    const next = new Date(list.next(t) || nextAfter(t.when, c.now) || 0);
-    const hours = at.spec.clock?.every((x) => next.getMinutes() === x.m && (next.getHours() === x.h || (!x.sure && next.getHours() % 12 === x.h % 12)));
-    const day = at.spec.wd === undefined || next.getDay() === at.spec.wd;
-    return (at.spec.clock ? hours : at.spec.wd !== undefined) && day;
-  });
-  return hits.length === 1 ? { ids: [hits[0].id] } : hits.length ? { many: hits.map((t) => t.id) } : null;
+  return null;
 }
 
 // ------------------------------------------------------------- asking about them ---
@@ -534,6 +583,11 @@ const present = (w) => (PAST[w] ? [PAST[w]] : /ied$/.test(w) ? [w.replace(/ied$/
 
 function about(text, c) {
   const t = text.replace(/[?.!]+$/, '');
+  const status = /^is (?:my|the) ((?:.+ )?(alarm|reminder)(?: (?:for|to|about) .+?)?) (?:still )?(?:set|on|enabled|active|scheduled)$/i.exec(t);
+  if (status) {
+    const found = refer(status[1], c, 'named');
+    return { act: 'whenIs', kind: status[2].toLowerCase(), ids: found?.ids || found?.many || [], yes: true, care: care.now };
+  }
   if (!c.list.items.length) return null;
   // --- "I called Sam": the one that says so is done
   let m = !c.asked && /^(?:ok(?:ay)?,? |so,? )?i(?:'ve| have)? (?:just |already |finally )*([a-z]+) (.+?)(?: (?:already|now|today|this morning|earlier|yesterday|just now))*$/i.exec(t);
@@ -546,22 +600,25 @@ function about(text, c) {
   }
   // --- what is late
   if (/^(?:what(?:'s| is| are| have i)?|which|anything|is anything|do i have anything|show me what(?:'s| is)|is there anything|which (?:tasks|reminders) are|what (?:tasks|reminders) are) ?(?:(?:is |still )?(?:over ?due|late|past due|still open|waiting(?: for me)?|outstanding)|missed|(?:did|have) i miss(?:ed)?)(?: (?:tasks|reminders|things|on my list|today))*$|^(?:did i miss|have i missed) (?:any(?:thing)?|a)(?: (?:reminders?|tasks?|things?))?$|^(?:is there |was there )?(?:anything|something) (?:that )?i(?:'ve| have)? (?:forgot(?:ten)?|missed)(?: to do| about)?$|^(?:did|have) i forg[eo]t(?:ten)? (?:anything|something)$|^what (?:did|have) i forg[eo]t(?:ten)?(?: to do)?$|^what (?:reminders?|tasks?) (?:did|have) i miss(?:ed)?$/i.test(t)) return { act: 'overdue', care: care.now };
-  if (/^what(?:'s| is) (?:the )?next(?: (?:task|reminder|thing|one|up))?(?: on my (?:list|to-?do list))?$|^what(?:'s| is) my next (?:task|reminder|to-?do)$|^(?:when(?:'s| is)|how long (?:until|till|before|is it until)) my next (?:task|reminder|alarm)$/i.test(t) && (/task|reminder|to-?do|list/i.test(t) || c.looking)) return { act: 'next', care: care.now };
+  if (/^what(?:'s| is) (?:(?:the|my) )?next(?: (?:task|reminder|alarm|to-?do|thing|one|up))?(?: on my (?:list|to-?do list))?$|^(?:when(?:'s| is)|what time is|how long (?:until|till|before|is it until)) my next (?:task|reminder|alarm)$/i.test(t) && (/task|reminder|alarm|to-?do|list/i.test(t) || c.looking)) {
+    return { act: 'next', kind: /\b(alarm|reminder)\b/i.exec(t)?.[1].toLowerCase(), care: care.now };
+  }
   // --- what is done
   m = /^(?:what|which (?:tasks|things)|how (?:many|much)(?: (?:tasks|things|to-?dos))?)(?: all)? (?:did|have) i (?:finish(?:ed)?|complete[d]?|get done|got done|gotten done|tick(?:ed)? off|check(?:ed)? off|cross(?:ed)? off)(?: (?:so far|on my (?:to-?do )?list))*(?: (today|yesterday|this week|so far))?$/i.exec(t);
   if (m && (c.list.items.some((x) => x.done) || /\b(?:tasks?|list|to-?dos?)\b/i.test(t))) return { act: 'finished', since: (m[1] || 'today').toLowerCase(), care: care.now };
   // --- "when do I need to call Sam?", "did I set a reminder for the dentist?"
   m = /^(?:when|what time)(?:'s| is| are)? (?:my|the) (?:next )?((?:.+ )?(?:reminders?|alarms?|to-?dos?|tasks?)(?: (?:to|for|about) .+)?)(?: (?:set|due|going off)(?: for)?)?$/i.exec(t) || /^(?:when|what time) (?:do i (?:have|need) to|am i supposed to|should i|will you remind me (?:to|about)|are you (?:going to )?remind(?:ing)? me (?:to|about)) (.+)$/i.exec(t);
   if (m) {
-    const sayTask = /\b(?:reminders?|alarms?|to-?dos?|tasks?|remind)/i.test(t), found = refer(m[1].replace(/^(?:reminder|alarm|task|to-?do)s? (?:to|for|about) (.+)$/i, '$1'), c, 'named');
+    const sayTask = /\b(?:reminders?|alarms?|to-?dos?|tasks?|remind)/i.test(t), found = refer(m[1], c, 'named');
     // "When is my alarm": the same answer as to "is my alarm set".
     if (/^alarms?$/i.test(m[1])) return { act: 'list', kind: 'alarm', care: care.now };
-    return found ? { act: 'whenIs', ids: found.ids || found.many, care: care.now } : sayTask ? { act: 'whenIs', ids: [], care: care.now } : null;
+    return found || sayTask ? { act: 'whenIs', kind: /\balarms?\b/i.test(m[1]) ? 'alarm' : 'reminder', ids: found?.ids || found?.many || [], care: care.now } : null;
   }
   m = /^(?:did i (?:set|make|add|have)|do i (?:already )?have|is there|have i (?:set|got|made)|have you got|did you (?:set|save|add)|are you (?:going to )?remind(?:ing)? me) ?(?:(?:a|an|any|my|the) (?:reminders?|alarms?|tasks?|to-?dos?) )?(?:set )?(?:to|for|about|of) (?:my |the )?(.+)$/i.exec(t);
   if (m && /remind|alarm|task|to-?do/i.test(t) && !rxi`^${WHICH}$`.test(m[1])) {
-    const found = refer(m[1], c, 'named');
-    return { act: 'whenIs', ids: found?.ids || found?.many || [], yes: true, care: care.now };
+    const kind = /\b(alarm|reminder|task|to-?do)s?\b/i.exec(t.slice(0, -m[1].length))?.[1].toLowerCase() || 'reminder';
+    const found = refer(`${kind} ${m[1]}`, c, 'named');
+    return { act: 'whenIs', kind, ids: found?.ids || found?.many || [], yes: true, care: care.now };
   }
   return null;
 }
@@ -569,10 +626,45 @@ function about(text, c) {
 // ------------------------------------------------------------------ managing ---
 const FROM_LIST = `(?: (?:off|from|off of|on|in) ${MYLIST})`;
 
+/** A skip ends just before the next permitted instant. Local midnights
+ * may be 23 or 25 hours apart. A bare "until Friday" includes Friday again. */
+function skipWindow(how, c) {
+  const d = new Date(c.now), start = (more, h = 0) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + more, h).getTime();
+  if (how === 'today') return { at: start(1) - 1 };
+  if (how === 'tonight') return { at: start(1) - 1, skipFrom: start(0, 17) };
+  if (how === 'tomorrow') return { at: start(2) - 1, skipFrom: start(1) };
+  if (how === 'this week') return { at: start(1 + (7 - d.getDay()) % 7) - 1 };
+  const till = /^(?:un)?till? (.+)$/.exec(how);
+  if (till) {
+    const back = readWhen(till[1], times(c));
+    if (repeats(back.when)) return null;
+    const at = nextAfter(back.when, c.now);
+    if (!at) return null;
+    return { at: (back.guessed ? new Date(at).setHours(0, 0, 0, 0) : at) - 1 };
+  }
+  const span = /^for (?:the next )?(.+)$/.exec(how);
+  if (span) {
+    const long = readSpan(span[1]);
+    return long?.days ? { at: start(long.days) - 1 } : null;
+  }
+  return {}; // "skip the next one" depends on which one they choose
+}
+
 function manage(text, c) {
   const t = text.replace(/\s+/g, ' ');
   const act = (name, ref, extra = {}, sure) => {
     const found = refer(ref, c, sure);
+    if (found?.onDay && (name === 'remove' || (name === 'turn' && !extra.on))) {
+      const day = found.onDay;
+      return { act: 'notNow', ...found, single: name, skipFrom: day.getTime(), at: new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1).getTime() - 1, care: care.certain };
+    }
+    if (!found) {
+      const noun = /\b(alarm|reminder)s?\b/i.exec(ref)?.[1].toLowerCase();
+      // A wrong hour isn't a fuzzy title match for the model to guess at.
+      if (noun && timeRef(ref, c) && c.list.open().some((t) => kindOf(t) === 'reminder' && (noun !== 'alarm' || isAlarm(t)))) {
+        return { act: 'noTimer', what: noun, mismatch: true, care: care.now };
+      }
+    }
     return found && { act: name, ...found, ...extra, care: care.certain };
   };
   let m;
@@ -619,12 +711,13 @@ function manage(text, c) {
   if (day && !once.length) once.push('', day[2], day[1]);
   m = /^(?:skip|leave out|(?:don'?t|do not|stop) remind(?:ing)? me (?:to|about|of)|(?:pause|mute|silence|no)) (.+?),? (?:for )?(today|tonight|tomorrow|this week|this time|(?:the |just the )?next (?:one|time)|once|until .+|till .+|for (?:the next )?.+ (?:days?|weeks?))$/i.exec(once.length ? `skip ${once[2]} ${once[1]}` : t);
   if (m) {
-    const found = refer(m[1], c, 'named'), one = found?.ids?.length === 1 && c.list.get(found.ids[0]);
-    if (one && repeats(one.when)) {
-      const how = m[2].toLowerCase(), now = new Date(c.now), end = (more) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + more, 23, 59).getTime();
-      const till = /^(?:un)?till? (.+)$/.exec(how), back = till && readWhen(till[1], times(c)).when, span = /^for (?:the next )?(.+)$/.exec(how), long = span && readSpan(span[1]);
-      const at = /today|tonight/.test(how) ? end(0) : how === 'tomorrow' ? end(1) : how === 'this week' ? end((7 - now.getDay()) % 7) : back ? new Date(nextAfter(back, c.now)).setHours(0, 0, 0, 0) - MINUTE : long?.days ? end(long.days - 1) : till || span ? null : c.list.next(one);
-      return at ? { act: 'notNow', ids: found.ids, at, care: care.certain } : null;
+    const dated = /^(today|tonight|tomorrow)$/i.test(m[2]) && refer(`${m[1]} ${m[2]}`, c, 'named');
+    const found = dated || refer(m[1], c, 'named');
+    if (found && (found.ids || found.many).some((id) => repeats(c.list.get(id).when))) {
+      const window = skipWindow(m[2].toLowerCase(), c);
+      if (!window) return null;
+      if (window.at <= c.now) return { act: 'past', care: care.now };
+      return { act: 'notNow', ...found, ...window, single: /^(?:cancel|drop|delete)/i.test(t) ? 'remove' : 'turn', care: care.certain };
     }
   }
   m = /^(?:don'?t|stop|do not) remind(?:ing)? me (?:to |about |of )?(.+?)(?: any ?more| again)?$/i.exec(t);
@@ -646,6 +739,7 @@ function manage(text, c) {
   if (m && (task || !PLAYING.test(m[2].toLowerCase()))) {
     const on = /^(?:enable|resume|unpause|continue|activate|start|restart)$/i.test(m[1]);
     const found = refer(m[2], c);
+    if (!on && found?.onDay) return act('turn', m[2], { on });
     if (found?.ids && /^(?:start|restart|stop|continue)$/i.test(m[1])) {
       // "Start the email check" runs it, "stop the timer" ends it.
       const timers = found.ids.every((id) => kindOf(c.list.get(id)) === 'timer');
@@ -710,8 +804,8 @@ const WHICH = '((?:on |for )?(?:this |next )?(?:(?:mon|tues|wednes|thurs|fri|sat
 function panel(text, c) {
   const t = text.toLowerCase().replace(/[?.!]+$/, '');
   const any = c.list.open().length > 0;
-  const kind = /\btimers?\b/.test(t) ? 'timer' : /\breminders?\b/.test(t) ? 'reminder' : /\balarms\b/.test(t) ? 'alarm' : '';
-  const day = /\b(?:today|tomorrow|(?:this |next )?(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|weekend)|next week|tonight|this (?:morning|afternoon|evening))\b/.exec(t)?.[0] || '';
+  const kind = /\btimers?\b/.test(t) ? 'timer' : /\breminders?\b/.test(t) ? 'reminder' : /\balarms?\b/.test(t) ? 'alarm' : '';
+  const day = /\b(?:today|tomorrow|(?:this |next )?(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|weekend)|next week|tonight|this (?:week|morning|afternoon|evening))\b/.exec(t)?.[0] || '';
   if (rx`^(?:do i have |is there |have i got )?anything due(?: (?:on |for )?${WHICH})?$|^what(?:'s| is) due(?: ${WHICH})?$`.test(t)) return any ? { act: 'list', kind: '', day: day || 'today', care: care.now } : null;
   const show = { act: 'list', kind, day, care: care.now };
   if (/^(?:open|show(?: me)?|bring up|pull up|display|toggle|go to) (?:(?:all )?(?:my|your|bob's|the) )?(?:tasks?|to-?do|to do|reminders?) ?(?:panel|window|pop-?up|menu)$/.test(t)) return { act: 'open', care: care.now };
@@ -741,15 +835,24 @@ function goingOff(text, c) {
   if (c.ringing?.length) {
     // "Okay" and "later" only count straight after it rang, and never when Bob has asked something: then they are the answer to that.
     const heard = c.asked ? [] : c.heard || [];
-    const ids = c.heard?.length ? c.heard : c.ringing;
-    if (/^(?:(?:turn|switch) (?:the|my) (?:alarm|timer) off|(?:turn off|switch off|stop|silence|dismiss) (?:(?:the|my|that) )?(?:alarm|timer|reminder|ringing|beeping)|dismiss(?: it| that)?)(?:,? (?:bob|thanks|now))*$/.test(t)) return { act: 'dismiss', ids, care: care.now };
+    const kind = /\b(alarm|timer|reminder)\b/.exec(t)?.[1];
+    const ids = kind ? c.ringing.filter((id) => {
+      const item = c.list.get(id);
+      if (!item) return false;
+      if (kind === 'alarm') return isAlarm(item) || (c.ringing.length === 1 && kindOf(item) === 'reminder');
+      return kindOf(item) === kind && !isAlarm(item);
+    }) : c.heard?.length ? c.heard : c.ringing;
+    const target = kind && ids.length > 1 ? { many: ids } : { ids };
+    if (/^(?:(?:turn|switch) (?:the|my) (?:alarm|timer) off|(?:turn off|switch off|stop|silence|dismiss) (?:(?:the|my|that) )?(?:alarm|timer|reminder|ringing|beeping)|dismiss(?: it| that)?)(?:,? (?:bob|thanks|now))*$/.test(t)) return ids.length ? { act: 'dismiss', ...target, care: care.now } : null;
     if (heard.length && /^(?:done|did it|i did(?: it)?|i'?m (?:on it|doing it|awake|up)|on it|ok(?:ay)?|got it|thanks|thank you|all done|finished|will do|alright|yes|yep|yeah|(?:turn|switch) (?:it|that) off)(?:,? (?:bob|thanks|thank you|now))*$/.test(t)) return { act: 'dismiss', ids: heard, care: care.now };
-    const m = (heard.length || /^(?:snooze|remind me again)\b/.test(t)) && AGAIN.exec(t);
+    const m = (heard.length || /^(?:snooze|remind me again)\b/.test(t)) && AGAIN.exec(t.replace(/^snooze (?:the |my |that )?(?:alarm|timer|reminder)\b/, 'snooze'));
     if (m) {
-      if (!m[1]) return { act: 'snooze', ids, ms: 10 * MINUTE, care: care.now };
+      if (!ids.length) return null;
+      if (!m[1]) return { act: 'snooze', ...target, ms: 10 * MINUTE, care: care.now };
       const span = readSpan(m[1].replace(/^in /, ''));
-      const at = span?.ms ? { ms: span.ms } : readWhen(m[1], times(c));
-      if (at.ms || at.when) return { act: 'snooze', ids, ...at, care: care.certain };
+      const at = span?.ms ? { ms: span.ms } : readWhen(m[1].replace(/^(?:until|till) /, ''), times(c));
+      if (at.ms || (at.when && !repeats(at.when))) return { act: 'snooze', ...target, ...at, care: care.certain };
+      if (/^snooze\b/.test(t)) return { act: 'noTimer', what: 'snoozeTime', care: care.now };
     }
     if (heard.length) {
       if (/^i(?:'ve| have)? (?:just |already )*(?:did|have|done|called|rang|phoned|sent|paid|took|taken|bought|finished|e-?mailed|texted|told|asked|made|fed|put|been|eaten|ate|left)(?: (?:it|him|her|them|that|those|there|already|just now|out))*$/.test(t)) return { act: 'dismiss', ids: heard, care: care.now };
@@ -797,11 +900,33 @@ function answering(text, c) {
     const span = readSpan(text.toLowerCase().replace(/^(?:for|make it|about) /, '')) || spanIn(text);
     return span?.ms ? { act: 'add', tasks: [{ title: 'Timer', prompt: '', when: { type: 'timer', ms: span.ms, ends: c.now + span.ms, left: null } }], care: care.certain } : null;
   }
-  if (p.ask === 'which') {
+  if (p.ask === 'day') {
+    const ref = timeRef(text, c);
+    return ref?.day && !ref.rest && !ref.spec.clock ? { act: 'list', kind: p.kind, day: dayKey(ref.day), care: care.now } : null;
+  }
+  if (p.ask === 'which' || p.ask === 'slot') {
     const found = p.ids.map((id) => c.list.get(id)).filter(Boolean);
-    if (/^(?:both|all|all of them|both of them)$/i.test(text)) return { ...p.intent, ids: p.ids, many: undefined };
+    if (!found.length) return null;
     const place = /^(?:the )?(first|second|third|last)(?: one)?$/i.exec(text);
-    const one = place ? found.at(ORDER[place[1].toLowerCase()]) : found.filter((t) => tokens(text).length && tokens(text).every((w) => tokens(`${t.title} ${whenText(t.when, { now: c.now })}`).includes(w)));
+    const choice = text.toLowerCase().replace(/^the /, '').replace(/ one$/, '');
+    const half = /^(?:a\.? ?m\.?|morning)$/.test(choice) ? 'am' : /^(?:p\.? ?m\.?|afternoon|evening|night)$/.test(choice) ? 'pm' : null;
+    const at = timeRef(choice, c);
+    if (p.ask === 'slot') {
+      const [id] = p.ids, times = p.intent.slots[id];
+      const choices = place ? [times.at(ORDER[place[1].toLowerCase()])] : times.filter((x) => half
+        ? (x.minute < 720) === (half === 'am')
+        : at && !tokens(at.rest).length && matchesTime(at.spec, x.at, at.day));
+      return choices.length === 1 && choices[0] ? { ...p.intent, slots: { [id]: choices } } : null;
+    }
+    if (/^(?:both|all|all of them|both of them)$/i.test(text)) return { ...p.intent, ids: found.map((t) => t.id), many: undefined };
+    const one = place ? found.at(ORDER[place[1].toLowerCase()]) : found.filter((t) => {
+      if (half) {
+        const next = t.on ? c.list.next(t) : nextAfter(t.when, c.now);
+        return next !== null && (new Date(next).getHours() < 12) === (half === 'am');
+      }
+      if (at) return !tokens(at.rest).length && matchingTimes(t, at, c).length;
+      return tokens(text).length && tokens(text).every((w) => tokens(t.title).includes(w));
+    });
     const t = Array.isArray(one) ? (one.length === 1 ? one[0] : null) : one;
     return t ? { ...p.intent, ids: [t.id], many: undefined } : null;
   }

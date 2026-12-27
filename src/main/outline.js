@@ -7,6 +7,7 @@
 const { meaning, alike } = require('./looks');
 const { nameOf } = require('./icons');
 const { labelRisk } = require('./risk');
+const { createHash } = require('node:crypto');
 
 const BUTTON = 50000, EDIT = 50004, LINK = 50005, WORDS = 50020, PAGE = 50030, WINDOW = 50032;
 const KINDS = {
@@ -90,6 +91,14 @@ function stateOf(r) {
   if (r.open === 1) state.open = true;
   else if (r.open === 0 && (r.type === TREE || r.type === BUTTON)) state.open = false; // more comes out of it; of a drop-down or a menu that goes without saying
   return state;
+}
+
+// Compare all identifying columns without retaining their text or sending
+// another column to the model. Sorting can move a whole record. A direct
+// pointer action also pins each label to its original location.
+function rowKey(labels, fixed = false) {
+  const parts = labels.map((r) => JSON.stringify(fixed ? [r.type, r.name, r.x, r.y, r.w, r.h, r.automationId] : [r.type, r.name]));
+  return parts.length ? createHash('sha256').update(JSON.stringify(parts.sort())).digest('hex') : '';
 }
 
 /**
@@ -177,6 +186,10 @@ function sort(raw, { box = null, browser = false, max = 120, docs = false } = {}
     if (words.get(item.name) || (!PRESSABLE.has(item.type) && !FIELDS.has(item.type) && ![50002, 50013].includes(item.type)) || item.frame) continue;
     const by = labels.filter((r) => !!r.front === !!item.front && r.layer === item.layer && !r.frame && r.x !== item.x && Math.abs(r.y - item.y) <= Math.max(5, Math.min(r.h, item.h) / 2));
     if (by.length === 1) item.rowLabel = by[0].name;
+    else if (by.length > 1) {
+      const columns = by.filter((r) => (r.type === WORDS || r.type === LINK || LISTED.has(r.type)) && !holds(item, r));
+      if (columns.length) item.rowKey = rowKey(columns);
+    }
   }
   return { items, headings, notes, worth, cut, spots, shutter, scale, grey };
 }
@@ -287,7 +300,7 @@ class Outline {
       for (const b of before) {
         const same = now.filter((r) => !was.has(r) && sameControl(b, r));
         const exact = b.rowLabel ? same.filter((r) => b.rowLabel === r.rowLabel) : same;
-        const one = exact.length === 1 && (b.rowLabel || ((b.url || b.automationId) && before.filter((r) => sameControl(b, r)).length === 1) || (b.name && before.length === 1 && now.length === 1));
+        const one = exact.length === 1 && (b.rowLabel || b.rowKey || ((b.url || b.automationId) && before.filter((r) => sameControl(b, r)).length === 1) || (b.name && before.length === 1 && now.length === 1));
         const next = one ? exact[0] : exact.find((r) => far(r, b) <= 6);
         if (next) was.set(next, b.id);
       }
@@ -426,7 +439,8 @@ function beside(items, it) {
 /** Coordinates and state may change. A different destination, window, or application-supplied control ID is a different target. */
 function sameControl(was, now) {
   return was.type === now.type && was.name === now.name && !!was.front === !!now.front && !!was.frame === !!now.frame &&
-    !!was.password === !!now.password && was.layer === now.layer && (!was.url || was.url === now.url) && (!was.automationId || was.automationId === now.automationId) && (!was.help || was.help === now.help);
+    !!was.password === !!now.password && was.layer === now.layer && (!was.url || was.url === now.url) && (!was.automationId || was.automationId === now.automationId) &&
+    (!was.help || was.help === now.help) && (!was.rowKey || was.rowKey === now.rowKey);
 }
 
 /** Where something from an older list is in a newer one, or null when that can't be told for certain. */
@@ -452,4 +466,4 @@ function nearby(items, names, most = 6) {
   return (close.length ? close : some.filter((x) => !x.r.frame)).slice(0, most).map((x) => x.r);
 }
 
-module.exports = { isCloser, Outline, sort, stateOf, pick, plain, nearby, beside, follow, sameControl, holds, tidyName, kindOf, FIELDS, PRESSABLE, short };
+module.exports = { isCloser, Outline, sort, stateOf, pick, plain, nearby, beside, follow, sameControl, holds, tidyName, kindOf, FIELDS, PRESSABLE, short, rowKey };

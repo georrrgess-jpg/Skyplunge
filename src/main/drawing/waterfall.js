@@ -1,8 +1,5 @@
 'use strict';
 // From one amount to another, step by step: what came in, what went out, and where that leads.
-const { readData, grid, below, bar, scales } = require('./charts');
-const { readNumber, widthOf } = require('./text');
-const { path, text } = require('./page');
 
 const TOTAL = /^(?:total|sum|end|start|opening|closing|left|left over|remaining|balance|result|net|profit|now)\b/i;
 const near = (a, b) => Math.abs(a - b) <= Math.max(Math.abs(a), Math.abs(b), 1e-9) * 0.005;
@@ -36,6 +33,10 @@ function pathOf(names, values) {
 }
 
 function waterfall(scene, lines, head, problems, { width = 0 } = {}) {
+  // Sheet imports also call pathOf to check totals, even if no chart is drawn.
+  const { readData, grid, below, bar, scales } = require('./charts');
+  const { readNumber, widthOf } = require('./text');
+  const { path, text } = require('./page');
   const t = scene.theme, d = readData(lines, problems, { most: 1 }), rows = d.rows.filter((r) => r.v[0] !== null);
   const given = d.about.total && readNumber(d.about.total); // "Total: 1,800" is a line like the others here
   if (given) rows.push({ label: 'Total', v: [given.value], from: [given] });

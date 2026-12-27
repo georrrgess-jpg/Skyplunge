@@ -9,13 +9,15 @@ const TITLE_SMALL = /^(?:a|an|and|as|at|but|by|for|from|in|into|nor|of|on|or|ove
 function letters(text, how) {
   if (how === 'upper') return text.toLocaleUpperCase();
   if (how === 'lower') return text.toLocaleLowerCase();
+  const mixed = /\p{Ll}/u.test(text);
   let first = true;
   return text.replace(/[\p{L}\p{N}][\p{L}\p{N}\p{M}'’]*|[.!?:\n]/gu, (w) => {
     if (/^[.!?:\n]$/.test(w)) return (first = true), w;
     const small = !first && TITLE_SMALL.test(w);
     first = false;
-    if (/^\p{Lu}{2,}$/u.test(w) && /\p{Ll}/u.test(text)) return w; // USA
-    return small ? w.toLocaleLowerCase() : w.charAt(0).toLocaleUpperCase() + w.slice(1).toLocaleLowerCase();
+    if (/^\p{Lu}{2,}$/u.test(w) && mixed) return w; // USA
+    const lead = w.codePointAt(0) > 0xffff ? 2 : 1;
+    return small ? w.toLocaleLowerCase() : w.slice(0, lead).toLocaleUpperCase() + w.slice(lead).toLocaleLowerCase();
   });
 }
 

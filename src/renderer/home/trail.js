@@ -53,13 +53,16 @@ export class Trail {
  * @param step (by) => goes along the way  @param title (entry) => its name in words  @param up () => to what a detail belongs to
  */
 export function strip(el, { trail, step, title, up }) {
-  const arrow = (sign, by) => h('button', { class: 'icon-btn', onclick: () => step(by) }, icon(...ICONS[sign]));
+  const arrow = (sign, by) => h('button', {
+    class: 'icon-btn', 'aria-keyshortcuts': by < 0 ? 'Alt+ArrowLeft' : 'Alt+ArrowRight', onclick: () => step(by),
+  }, icon(...ICONS[sign]));
   const back = arrow('back', -1), on = arrow('chevron', 1), path = h('div', { class: 'where' });
   el.append(back, on, path);
   const say = (b, by, word, keys) => {
-    const to = trail.peek(by), words = to ? `${word} to ${title(to)} (${keys})` : word;
+    const to = trail.peek(by), label = to ? `${word} to ${title(to)}` : word;
+    const words = to ? `${label} (${keys})` : word;
     b.disabled = !to;
-    b.setAttribute('aria-label', words.replace(/ \(.*/, ''));
+    b.setAttribute('aria-label', label);
     if (b.dataset.tip !== undefined) b.dataset.tip = words;
     else b.title = words;
   };
@@ -68,6 +71,12 @@ export function strip(el, { trail, step, title, up }) {
     say(back, -1, 'Back', 'Alt+Left');
     say(on, 1, 'Forward', 'Alt+Right');
     el.classList.toggle('deep', deep);
-    path.replaceChildren(...parts.flatMap((words, i) => [i > 0 && icon(...ICONS.chevron), i < parts.length - 1 ? h('button', { onclick: () => up(i), tabindex: deep ? 0 : -1 }, words) : h('b', {}, words)]).filter(Boolean));
+    path.replaceChildren(...parts.flatMap((words, i) => [
+      i > 0 && icon(...ICONS.chevron),
+      i < parts.length - 1
+        ? h('button', { onclick: () => up(i), tabindex: deep ? 0 : -1, title: 'Up to ' + words, 'aria-label': 'Up to ' + words },
+          icon(...ICONS.up), h('span', {}, words))
+        : h('b', { 'aria-current': 'page', title: deep && words }, words),
+    ]).filter(Boolean));
   };
 }

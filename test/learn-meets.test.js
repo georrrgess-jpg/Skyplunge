@@ -235,6 +235,7 @@ for (const state of Object.keys(STATE)) {
       if (who.startsWith('!')) assert.notEqual(got.who, who.slice(1), text);
       else assert.equal(got.who, who, `“${text}” (${got.said})`);
       if (said) assert.match(String(got.said), said, text);
+      b.quit();
     }
     const plain = await bob(t, async () => null), b = await bob(t, async () => null);
     for (const [text, who] of EVERYDAY) {

@@ -4,6 +4,7 @@
 // same "this" may be a picture, a file or a widget. Whether anything is selected is found out
 // later, see lane.js; when nothing is, the sentence goes where it always went.
 const { tidy } = require('../language');
+const { lineWish } = require('./lines');
 const { NUMBER, SCOPE, scopeIn, demands } = require('./demands');
 
 const PART = '(?:text|part|bit|passage|paragraphs?|sentences?|words?|lines?|section|piece|selection|phrase|quote|wording|copy|draft)';
@@ -142,6 +143,8 @@ function make(how) {
 function understand(text) {
   const t = tidy(text);
   if (!t || t.length > 320) return null;
+  const lines = lineWish(t);
+  if (lines) return lines;
   const w = plainly(t, text);
   if (w && w.do !== 'change') return w;
   if (w && !scopeIn(t)) return finished(w, t);

@@ -335,7 +335,16 @@ const SURE_MS = 400; // a browser on a busy PC takes its time to say that someth
 const moved = () => Object.assign(new Error('the control moved before it could be pressed'), { moved: true });
 
 /** The button can look unchanged when a sort has replaced the record beside it. */
-async function checkLabel(uia, by) {
+async function checkLabel(bob, hit, by) {
+  const { uia } = bob;
+  if (hit.rowKey) {
+    // The provider can reuse a button and its rectangle for another record.
+    // One point cannot check several columns. Do not use the cached outline.
+    const now = await uia.surroundings?.(workIn(bob), { patience: PATIENCE_MS, most: 1200 });
+    const matches = now?.items.filter((r) => sameControl(hit, r) && sameControl(r, hit) && !r.off &&
+      Math.hypot(r.x - hit.x, r.y - hit.y) <= 4 && r.on === hit.on && r.open === hit.open);
+    if (matches?.length !== 1 || (!hit.front && now.items.some((r) => r.front))) throw moved();
+  }
   if (!by || !uia.lookAt) return;
   const row = await uia.lookAt(by.x, by.y, by);
   if (row?.mine || (row?.mine === undefined && row && tidyName(row.name) === by.name)) return;
@@ -348,15 +357,15 @@ async function checkLabel(uia, by) {
  */
 async function stillThere(bob, hit, spot, by = null) {
   const { uia } = bob;
-  await checkLabel(uia, by);
+  await checkLabel(bob, hit, by);
   // A browser says at first what was there a moment ago, so only its second answer counts. A program that hangs is not waited for.
   // A page that is still loading gets longer: better late than beside it. All looks together share that time.
-  const from = Date.now(), late = Symbol('late'), told = Promise.resolve(uia.lookAt ? uia.lookAt(spot.x, spot.y, hit) : uia.at?.(spot.x, spot.y, hit));
+  const from = Date.now(), late = Symbol('late'), told = Promise.resolve(uia.lookAt ? uia.lookAt(spot.x, spot.y, hit, { strict: !!hit.rowKey }) : uia.at?.(spot.x, spot.y, hit));
   const within = (answer, most) => Promise.race([answer, sleep(Math.max(0, most - (Date.now() - from))).then(() => late)]);
   let now = await within(told, SURE_MS);
   if (now === late && BROWSERS.test(bob.input.foregroundExe?.() || '')) now = await within(told, SURE_MS + SLOW_MS);
   if (now === late) now = null;
-  if (!now && (hit.layer || hit.check || hit.automationId || hit.url || hit.help || by || bob.pressed?.asked)) throw moved();
+  if (!now && (hit.layer || hit.check || hit.automationId || hit.url || hit.help || hit.rowKey || by || bob.pressed?.asked)) throw moved();
   // Some buttons slip away as the pointer comes, and on a busy PC the browser tells of that a little later still.
   if (now?.mine && now.guess) {
     await sleep(SLIPS_MS);
@@ -425,8 +434,11 @@ async function hitIt(bob, find, how, { signal, notes = [] }) {
     if (!bob.batch?.going) question = saying(question, hit.mark);
     const submit = how !== 'right' && runOK(input, name);
     const asks = submit || (question && question !== agreed && !bob.granted);
-    if (submit) await bob.guardRunSubmit(signal);
-    else if (question !== agreed) await bob.permit(question, signal);
+    let verifyRun;
+    if (submit) {
+      if (!spot || how !== 'click') throw missing('Use one click on the visible OK button in Run.', { waited: true, keep: true });
+      verifyRun = await bob.guardRunSubmit(signal);
+    } else if (question !== agreed) await bob.permit(question, signal);
     if (asks && spot && (await onTop(bob, hit, spot))) throw new Error('the screen changed while the user was asked; look again');
     agreed = question;
     const told = () => {
@@ -436,13 +448,14 @@ async function hitIt(bob, find, how, { signal, notes = [] }) {
     };
     if (await bob.slip?.settled(bob.batch)) continue; // the click before this one went elsewhere, and that has been put right
     try {
-      if (quiet || !spot) await checkLabel(uia, hit.by);
+      if (quiet || !spot) await checkLabel(bob, hit, hit.by);
       sameWindow();
-      if (quiet && !over && (await fromInside(bob, hwnd, hit, name, { signal, notes, once: submit || !!question }))) return told();
+      if (quiet && !over && (await fromInside(bob, hwnd, hit, name, { signal, notes, once: submit || !!question, verifyRun }))) return told();
       if (spot) {
         noted(bob, hit, 'mouse', { spot, how, asked: !!question });
         const sure = async () => {
           await stillThere(bob, hit, spot, hit.by);
+          if (verifyRun) await verifyRun();
           sameWindow();
         };
         await input.click(spot.x, spot.y, { ...(how === 'double' ? { count: 2 } : { button: how === 'click' ? 'left' : how }), signal, sure });
@@ -486,9 +499,10 @@ const LOADS = /\b(?:down ?loads?|export|install(?:er)?|file|attachment|invoice|r
  * @param once whether pressing it a second time might do harm
  * @returns whether it is done; if not, nothing has happened and the mouse has to do it
  */
-async function fromInside(bob, hwnd, hit, name, { signal, notes, once }) {
+async function fromInside(bob, hwnd, hit, name, { signal, notes, once, verifyRun }) {
   const { uia, input } = bob, windows = () => JSON.stringify(input.listWindows().map((w) => [String(w.id), w.title]));
   const doubt = HARMLESS.has(hit.type) && !once && !(hit.type === LINK && LOADS.test(hit.name || name)), was = doubt ? [windows(), await glimpse(bob)] : null;
+  if (verifyRun) await verifyRun();
   bob.screen?.mark?.();
   noted(bob, hit, 'inside', { hwnd, asked: once });
   const r = await uia.pressIn(hwnd, hit);

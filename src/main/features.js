@@ -40,6 +40,11 @@ const tidy = (s) => phrase(s).replace(/[\s,]+(?:please|bob|thanks|thank you|for 
 
 // Static examples only. FEATURES also supplies the list of pages the model can open.
 const HELP = {
+  saver: 'Open Cost coach and review Session Saver. It uses Saver for simple requests, Thrifty listening and Windows speech until I rest. API charges can still apply.',
+  find: 'In my window, press Ctrl+K. Choose Files to search your folders or Calculate to try “= 15% of 80”. Choose Tools to prepare a command and review it on Start.',
+  row: 'Try “Show buttons in the row for Invoice 104”. Use a label visible in your app. Check the numbers, then say “Press 1” or “Hide numbers”.',
+  lines: 'Highlight a list and ask “Remove duplicate lines from the selection” or “Sort the selected lines Z to A”. Check the preview, then choose Copy.',
+  swap: 'Open Dinner planner and choose Swap or Faster next to one meal. Review the dish and shopping changes, then choose Replace dinner or cancel.',
   lens: 'Move your pointer and say “Show nearby controls”. I’ll number up to eight for 30 seconds. Check the numbers, then say “Describe 1”, “Press 1” or “Hide numbers”.',
   alert: 'Say “Tell me when the Export button is ready”. Keep that window in front. I’ll watch for up to five minutes without pressing it. Say “Cancel button alert” to stop.',
   cost: 'Say “Open Cost coach” to see estimated API spending on this PC. Select the settings you want to change, then choose “Apply choices”.',
@@ -60,6 +65,9 @@ function helpFor(raw) {
     if (/^(?:(?:get|ask) (?:bob|you) to draw in (?:ms |microsoft )?paint|(?:draw in|use) (?:ms |microsoft )?paint with (?:bob|you))$/.test(how)) return HELP.paint;
     if (/^(?:set(?: up)?|start|cancel|stop) (?:a |the |my )?button alerts?$/.test(how)) return HELP.alert;
     if (/^(?:see|show|find|number|highlight) (?:the )?nearby (?:controls|buttons|links)$/.test(how)) return HELP.lens;
+    if (/^(?:click|find|choose|press|show) (?:the |a )?buttons? (?:in|on) (?:one|the right|a specific|a particular) row(?: with bob)?$/.test(how)) return HELP.row;
+    if (/^(?:remove duplicate lines|sort (?:a|my|the) list|clean up (?:a|my|the) list) (?:with|in|using) bob$/.test(how)) return HELP.lines;
+    if (/^(?:swap|replace|change) (?:one|a|my) (?:meal|dinner) (?:in (?:the )?dinner planner|in bob|with bob)$/.test(how)) return HELP.swap;
   }
   if (/^how (?:does bob|do you) draw in (?:ms |microsoft )?paint$/.test(text)) return HELP.paint;
   const topic = (how && /^(?:use|open|find|access) (.+)$/.exec(how)?.[1])
@@ -72,6 +80,11 @@ function helpFor(raw) {
   if (/^(?:pointer lens|nearby controls)$/.test(name)) return HELP.lens;
   if (/^button alerts?$/.test(name)) return HELP.alert;
   if (name === 'cost coach') return HELP.cost;
+  if (name === 'session saver') return HELP.saver;
+  if (/^(?:ctrl\s*\+?\s*k|control (?:plus )?k|bob search|finder filters|search filters)$/.test(name) && /\bbob\b|\byour\b|finder filters/.test(topic)) return HELP.find;
+  if (/^(?:row controls|buttons by row|row targeting)$/.test(name)) return HELP.row;
+  if (/^(?:list cleanup|selected text tools|list preview)$/.test(name)) return HELP.lines;
+  if (/^(?:dinner swaps?|meal swaps?)$/.test(name)) return HELP.swap;
   if (name === 'pantry match') return HELP.pantry;
   return null;
 }

@@ -1,4 +1,11 @@
 /* A narrow desktop panel keeps the week within reach without shrinking the text. */
+/* Applying large text during arrival must not animate the layout after
+   “show my shopping list” has already scrolled to the heading. */
+:root[data-motion=less] :is(.dinner-page,.dialog:has(.dinner-preview)),
+:root[data-motion=less] :is(.dinner-page,.dialog:has(.dinner-preview)) * { transition-property:none; }
+@media (prefers-reduced-motion:reduce) {
+  :is(.dinner-page,.dialog:has(.dinner-preview)),:is(.dinner-page,.dialog:has(.dinner-preview)) * { transition-property:none; }
+}
 .dinner-page .daily-head { gap:12px; }
 .dinner-page .daily-note:not([hidden]) { top:max(4px,var(--tools-clearance,0px) - 14px); }
 .dinner-page .daily-grid input { scroll-margin-block:2.5rem 1rem; }
@@ -18,8 +25,8 @@
 @container (max-width:480px) {
   .pantry-match { grid-template-columns:minmax(0,1fr); gap:8px; }
 }
-.dinner-page :is(.dinner-shopping,.dinner-ingredients,.dinner-recipe,.dinner-walk,.dinner-track,summary,h2) { scroll-margin-block:3.5rem 1rem; }
-.dinner-page :is(.dinner-recipe,.dinner-ingredients,h2,h3):focus-visible { outline:2px solid var(--area); outline-offset:4px; border-radius:8px; }
+.dinner-page :is(.dinner-shopping,.dinner-ingredients,.dinner-recipe,.dinner-walk,.dinner-track,.pantry-match,summary,h2) { scroll-margin-block:3.5rem 1rem; }
+.dinner-page :is(.dinner-recipe,.dinner-ingredients,.pantry-match,h2,h3):focus-visible { outline:2px solid var(--area); outline-offset:4px; border-radius:8px; }
 .dinner-page .dinner-recipe:focus-visible { border-radius:19px; outline-offset:-2px; }
 .dinner-page .dinner-ingredients { display:grid; gap:10px; }
 .dinner-page .dinner-items { list-style:none; padding:0; }
@@ -27,9 +34,49 @@
 .dinner-items li+li { border-top:1px solid var(--line); }
 .dinner-items b { text-align:right; color:var(--cream); font-variant-numeric:tabular-nums; font-weight:550; }
 .dinner-items em { display:inline-block; margin-inline-start:8px; color:var(--area); font-size:var(--t-1); font-style:normal; }
-.dinner-page .dinner-shopping .daily-tick { margin:-7px 0; min-height:max(38px,var(--hit)); border-radius:9px; padding:6px 8px; }
+.dinner-replace,.dinner-shopping-tools { display:flex; flex-wrap:wrap; align-items:end; gap:8px; min-width:0; }
+.dinner-replace .daily-field { flex:1 1 13rem; }
+.dinner-page .dinner-shopping-tools select { flex:1 1 11rem; font-size:var(--t-2); }
+.dinner-page :is(.dinner-replace,.dinner-shopping-tools) .btn { min-height:max(40px,var(--hit)); }
+.dinner-filter[aria-pressed=true] { color:var(--area); background:color-mix(in srgb,var(--area) 12%,transparent); box-shadow:inset 0 0 0 1px var(--area); }
+.dinner-filter[aria-pressed=true]::before { content:'✓'; }
+.dinner-aisle { display:grid; gap:2px; }
+.dinner-aisle > div { display:flex; align-items:baseline; justify-content:space-between; gap:8px; padding:12px 0 6px; border-top:1px solid var(--line-2); }
+.dinner-aisle .aisle-count { color:var(--dust); font-size:var(--t-1); font-variant-numeric:tabular-nums; }
+.dinner-page .dinner-shopping .daily-tick { margin:0; min-height:max(38px,var(--hit)); border-radius:9px; padding:6px 8px; }
+.dinner-shopping .daily-tick b { margin-left:auto; font-weight:550; font-variant-numeric:tabular-nums; text-align:right; }
 .dinner-shopping .daily-tick:is(:focus-within,:hover) { background:var(--fill-2); }
-.dinner-shopping h3 { padding-top:12px; border-top:1px solid var(--line-2); scroll-margin-top:3.5rem; }
+.dinner-shopping h3 { scroll-margin-top:3.5rem; }
+.dinner-page .dinner-shopping h2 { scroll-margin-top:1rem; }
+.dialog[open]:has(.dinner-preview) { display:flex; flex-direction:column; width:min(560px,calc(100vw - 32px)); overflow-wrap:anywhere; }
+.dialog:has(.dinner-preview) .daily-dialog { display:flex; min-height:min(6rem,40vh); }
+.dialog:has(.dinner-preview) .btn { white-space:normal; max-width:100%; }
+.dinner-preview { overflow:auto; min-width:0; font-size:var(--t-2); line-height:1.5; }
+.dinner-preview > * + * { margin-top:12px; }
+.dinner-preview > h2 + p { margin-top:var(--gap-2); font-size:var(--t-3); line-height:var(--lh); text-wrap:pretty; }
+.dinner-preview > .dinner-intro { margin-top:16px; }
+.dinner-preview:focus-visible { outline:2px solid var(--cream); outline-offset:4px; border-radius:8px; }
+.dinner-preview .dinner-intro canvas { width:76px; }
+.dinner-preview h3 { font-size:var(--t-4); }
+.dinner-preview p { color:var(--dust); }
+.dinner-preview b { color:var(--cream); }
+.dinner-impact { display:grid; padding:14px; gap:6px; background:var(--fill); border-radius:12px; }
+.dinner-impact strong { color:var(--area); }
+@media (max-height:480px), (max-width:340px) {
+  .dialog[open]:has(.dinner-preview) { max-height:calc(100vh - 16px); padding:14px; }
+  .dialog:has(.dinner-preview) > .acts,.dinner-preview > .dinner-intro { margin-top:8px; }
+  .dinner-preview .dinner-intro canvas { display:none; }
+}
+@media (max-width:340px) {
+  .dialog[open]:has(.dinner-preview) { width:calc(100vw - 16px); max-width:100%; padding:10px 12px; }
+  :root[data-contrast=high] .dialog:has(.dinner-preview) { outline:2px solid var(--cream); }
+  .dinner-preview > h2 + p { line-height:inherit; }
+  .dinner-preview h3 { line-height:var(--lh-1); }
+  /* Wrap the longer label within its button so both actions stay in reach. */
+  .dialog:has(.dinner-preview) > .acts { flex-wrap:nowrap; align-items:stretch; }
+  .dialog:has(.dinner-preview) .btn { padding-inline:6px; }
+  .dialog:has(.dinner-preview) .btn:first-child { flex:none; }
+}
 .dinner-page .dinner-track { display:flex; align-items:center; flex-wrap:wrap; gap:12px; }
 .dinner-track progress { appearance:none; min-width:80px; flex:1; height:8px; border-radius:12px; accent-color:var(--area); border:1px solid var(--line-2); }
 .dinner-track progress::-webkit-progress-bar { border-radius:12px; background:var(--fill-2); }

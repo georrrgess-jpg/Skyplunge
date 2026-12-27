@@ -25,10 +25,11 @@ const DONE = [{ id: 'job-1', title: 'Fill in my worksheet', state: 'done' }];
 test('what is finished goes off the bar, however they ask', async (t) => {
   for (const text of ['Get rid of that finished task in your HUD', 'remove the completed task from your bar', 'clear your hud', 'Can you close that task that is still in your hud?', 'that task is still there', 'why is that finished task still in your HUD', 'the x button doesn\'t work', 'clear the finished job',
     'there\'s a finished task stuck in your hud', 'it\'s still in your hud', 'the task in your hud won\'t go away', 'I pressed the x and it didn\'t go away', 'you finished the task but it\'s still showing in your hud', 'get the finished task off your hud', 'get that off your hud', 'get rid of the task you just finished']) {
-    const { say, said } = await bar(t, { jobs: DONE });
+    const { b, say, said } = await bar(t, { jobs: DONE });
     const got = await say(text);
     assert.match(got.said || '', /off my bar now|bar is clear/, text);
     assert.ok(said.includes('clear'), text);
+    b.quit();
   }
 });
 

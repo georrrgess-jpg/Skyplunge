@@ -20,6 +20,7 @@ import { finder } from './home/find.js';
 import { Trail, spotIn, spotOf, strip } from './home/trail.js';
 import { keySheet, keyTable } from './home/keys.js';
 import { startTips } from './tooltips.js';
+import { clearAnnouncements } from './live.js';
 import { calm } from './ease.js';
 import { TIME, play } from './motion.js';
 import { desktopPanel } from './home/companion.js';
@@ -74,11 +75,44 @@ const api = window.bobApi, $ = (id) => document.getElementById(id);
 const nav = $('nav'), pins = $('pins'), room = $('page'), trail = new Trail();
 const missed = new Missed();
 let current = '', heard = [], leave = null, asked = 0, keyed = false;
+let startRecent = [], startDestination = null, clearTips;
 let how = {}, now = null, shortcut = ''; // his state, the job he is on, and the keys that call him
 const pageOf = (name) => PAGES.find((p) => p.name === name), root = (name) => pageOf(name)?.of || name;
 // A focused button can contain a form value, an address or recognized text.
 // Even an in-memory Back entry must not keep a copy of those words.
 const PRIVATE = new Set(['dinner', 'paper', 'finish', 'paperwork', 'camera', 'evidence', 'translation', 'guard', 'sidekick']);
+// Keep a reference to each edited control, never its private contents. A saved
+// form is redrawn, so its old controls no longer count. Grocery checkmarks are
+// saved as they change. Pantry filters and replacement previews are temporary.
+const edited = new WeakSet();
+function trackEdit({ target }) {
+  if (current !== 'dinner' && current !== 'paper' && current !== 'finish') return;
+  if (target.closest('.dinner-shopping, .dinner-pantry, .dinner-replace')) return;
+  if (target.matches('.daily-field :is(input, select, textarea), .daily-tick input')) edited.add(target);
+}
+room.addEventListener('input', trackEdit);
+room.addEventListener('change', trackEdit);
+function leaveWarning(view, destination) {
+  if (view.dataset.working === 'true') return `Opening ${destination} clears this working table and its examples. Copy or save your results first.`;
+  if ([...view.querySelectorAll('input, select, textarea')].some((field) => edited.has(field))) {
+    return `Opening ${destination} will discard your unsaved changes.`;
+  }
+}
+function confirmLeave(warning) {
+  return new Promise((resolve) => ui.dialog({
+    title: 'Leave this page?', body: ui.h('p', { id: 'leave-warning' }, warning), immediate: true,
+    acts: (close) => {
+      const stay = ui.button('Stay here', () => close(), 'main');
+      stay.setAttribute('aria-describedby', 'leave-warning');
+      return ui.acts({ other: stay, main: ui.button('Leave page', () => close(true), 'danger') });
+    },
+    onclose: (leave) => {
+      // Opening the dialog closes the drawer and can hide its original button.
+      if (!leave && document.activeElement === document.body && $('names').checkVisibility()) $('names').focus();
+      resolve(leave);
+    },
+  }));
+}
 // Whether the last thing done was done with the keyboard: then it goes along to the new page.
 addEventListener('keydown', () => (keyed = true), true);
 addEventListener('pointerdown', () => (keyed = false), true);
@@ -152,30 +186,56 @@ function restore({ top = 0, spot }) {
  * The next page is made ready first and then takes the place of the one before, so that nothing flickers.
  * What takes longer than a moment shows its head and rows that are still to come.
  * @param to where on the way it stands, when one goes back or forward
+ * @returns true only when the destination is ready for a follow-up action
  */
 async function go(name, part, { to = null } = {}) {
   const page = pageOf(name);
-  if (!page) return;
+  if (!page || document.querySelector('dialog[open]')) return false;
   // An active job, opened from the toolbar, is the one to watch in the Workshop.
   if (name === 'crew' && typeof part === 'string') part = { open: part };
+  if (page.panel) {
+    names(false);
+    return ask('start', 'tasks', part).then(() => true, (e) => { ui.toast(e.message); return false; });
+  }
+  // Even mounting a second copy of a daily page invalidates the first visit.
+  // Decide *before* starting imports, marking the sidebar or moving history.
+  const daily = $('view').querySelector(':scope > .daily-page');
+  if (daily) {
+    if (daily.inert) return false;
+    if (current === name && to === null) {
+      names(false);
+      return true;
+    }
+    const warning = leaveWarning(daily, page.title);
+    if (warning && !await confirmLeave(warning)) return false;
+    if (!daily.isConnected || daily.inert || document.querySelector('dialog[open]')) return false;
+    // Don't accept a last keystroke on a page already on its way out.
+    daily.inert = true;
+  }
   names(false);
-  if (page.panel) return void ask('start', 'tasks', part).catch((e) => ui.toast(e.message));
   // Returning to the top of Start must not replace an unfinished request.
   if (name === 'start' && current === name && to === null && !part && entries.get(name)?.hasAttribute('aria-current')) {
     const box = room.querySelector('.ask input');
     if (box) {
       room.scrollTop = 0;
       box.focus({ preventScroll: true });
-      return;
+      return true;
     }
   }
+  return loadPage(page, part, to);
+}
+
+/** Mount a destination after navigation is approved, or refresh that same Start after a key change. */
+async function loadPage(page, part, to) {
+  const { name } = page;
+  if (name === 'start') startDestination = to;
   let early = null, placed = false; // what a page has open at once, until the page itself has its place on the way
   const mine = ++asked, ears = [], el = ui.h('div', {});
   missed.wait(name);
   mark(name);
   // Settings has its own persistent container. Use the regular view for its
   // loading and recovery UI until the settings controls are actually ready.
-  let left = null, boned = 0, own = false;
+  let left = null, boned = 0, own = false, failed = false;
   const bones = page.icon && current && setTimeout(() => {
     if (mine !== asked) return;
     boned = performance.now();
@@ -192,19 +252,25 @@ async function go(name, part, { to = null } = {}) {
     } else {
       el.dataset.area = name;
       const { mount } = await import(`./home/${name}.js`);
+      if (mine !== asked) return false;
       left = await mount(el, { call: (what, data) => ask(name, what, data), on: (fn) => ears.push(fn), ui: { ...ui, head: headOf(page) }, go, ask, state, back: () => mine === asked && step(-1),
+        recent: name === 'start' ? startRecent : undefined,
         appearance: () => firstLook.then(() => currentLook),
         open: part?.open ?? trail.all[to]?.key ?? null, detail: (d) => mine === asked && (placed ? detail(name, d) : (early = d)) });
     }
   } catch (e) {
     console.error(e);
-    if (mine !== asked) return; // do not announce an error for a page already left
-    el.replaceChildren(headOf(page)(page.title), ui.group('', ui.trouble({ what: `I couldn’t open ${page.title}`, means: 'Nothing is lost. Something I needed for it was busy or could not be read. If it stays like this, close me and start me again.', again: () => go(name, part, { to }), details: e?.message })));
+    if (mine !== asked) return false; // do not announce an error for a page already left
+    failed = true;
+    el.replaceChildren(headOf(page)(page.title), ui.group('', ui.trouble({ what: `I couldn’t open ${page.title}`, means: 'Try again. If this keeps happening, close Bob and reopen the app.', again: () => go(name, part, { to }), details: e?.message })));
   }
   clearTimeout(bones);
   if (boned && mine === asked) await new Promise((r) => setTimeout(r, 200 - (performance.now() - boned))); // rows that are gone again at once would only flicker
   boned = 0;
-  if (mine !== asked) return void (typeof left === 'function' && left()); // they have gone on meanwhile
+  if (mine !== asked) { // they have gone on meanwhile
+    if (typeof left === 'function') left();
+    return false;
+  }
   /** Puts what is made in place of what is there. */
   function put(fresh, away, hears) {
     const from = current, was = document.activeElement, lost = !was || was === document.body || room.contains(was), inLeaves = !!was?.closest?.('.leaves');
@@ -247,8 +313,15 @@ async function go(name, part, { to = null } = {}) {
   // Only between the introduction and the start does Bob go over from one page to the other. A picture of the whole
   // window for every other page cost several frames each time, and the page comes in by itself.
   const glides = [current, name].includes('welcome') && [current, name].includes('start');
-  if (glides && !calm() && document.startViewTransition) document.startViewTransition(swap).ready.catch(() => {}); // one that is overtaken by the next
-  else swap();
+  if (glides && !calm() && document.startViewTransition) {
+    const transition = document.startViewTransition(() => {
+      if (mine === asked) swap();
+      else if (typeof left === 'function') left();
+    });
+    transition.ready.catch(() => {}); // one that is overtaken by the next
+    await transition.updateCallbackDone;
+  } else swap();
+  return !failed && mine === asked;
 }
 /** Along the way one has come. What is open on a page is a step of its own. */
 function step(by) {
@@ -280,7 +353,13 @@ function detail(name, d) {
   where();
 }
 const nameFor = (entry) => entry.detail || pageOf(entry.name).title;
-const draw = strip($('strip'), { trail, step, title: nameFor, up: () => (trail.here.detail ? (trail.here.close(), detail(current, null)) : go(root(current))) });
+function up(index) {
+  // A worksheet can have both a section (Study) and a parent (Worksheets).
+  if (!trail.here?.detail || (index === 0 && pageOf(current).of)) return go(root(current));
+  trail.here.close();
+  detail(current, null);
+}
+const draw = strip($('strip'), { trail, step, title: nameFor, up });
 function where() {
   const { here } = trail, page = pageOf(current);
   if (!page) return;
@@ -397,7 +476,7 @@ document.addEventListener('seek', ({ detail: words }) => seek(words));
 document.addEventListener('keys', () => showKeys());
 let currentLook;
 const wear = (s) => {
-  currentLook = { accent: s.accent, styleKit: s.styleKit };
+  currentLook = { accent: s.accent, styleKit: s.styleKit, sessionSaver: !!s.sessionSaver, hasKey: s.hasKey };
   bob.accent = applyTheme(s.accent, s.look).a;
   dressHome(styleOf(s.styleKit));
   shortcut = String(s.shortcut || shortcut).replace('Control', 'Ctrl').replaceAll('+', ' ');
@@ -405,6 +484,40 @@ const wear = (s) => {
 };
 api.on('settings', (s) => (wear(s), document.dispatchEvent(new CustomEvent('settings', { detail: s }))));
 const firstLook = api.invoke('settings:get').then((s) => { if (!currentLook) wear(s); }, () => {});
+
+// A normal sleep or the first key setup can keep a draft. A different account
+// must never inherit one, including inactive Back entries and late responses.
+const openingAccount = startRecent;
+api.on('account-changed', () => {
+  const loading = missed.name;
+  if (current === 'start') {
+    if (typeof leave === 'function') leave(true);
+    leave = null;
+    heard = [];
+    $('view').replaceChildren();
+  }
+  startRecent.length = 0;
+  startRecent = [];
+  for (const entry of trail.all) if (entry.name === 'start') {
+    entry.state = {};
+    delete entry.keep;
+  }
+  clearTimeout(hinting);
+  hinting = null;
+  clearAnnouncements();
+  clearTips?.();
+  $('toast').hidden = true;
+  $('toast').replaceChildren();
+  $('stages').replaceChildren();
+  now = null;
+  bob.setDoing(null);
+  mood({ state: how.state && how.state !== 'off' ? 'ready' : 'off' });
+  // Restart only a visible or already requested Start. Never interrupt an
+  // unrelated page or a pending departure. loadPage revokes the old mount.
+  if (loading === 'start' || (!loading && current === 'start')) {
+    loadPage(pageOf('start'), undefined, loading ? startDestination : trail.at);
+  }
+});
 
 const { page, pages, now: job, state: mind, fullScreen: expanded } = await api.invoke('home:call', { page: 'home', name: 'start' });
 const companion = desktopPanel({ enabled:pages.includes('quick'), room, ask, ui, go });
@@ -459,12 +572,12 @@ function list(selected = current) {
 const glideTo = []; // the marks of what is chosen
 list();
 const low = there.filter((p) => p.foot);
-// The rail shows the page names here. At the smallest widths the title bar
-// also runs out of space, so its missing actions move into the same menu.
+// Retain the familiar keyboard and screen controls in More on the narrow rail,
+// even when there is also room for their icon buttons above the page.
 function morePages() {
   const pages = low.map((p) => ({ icon: ui.icon(...ICONS[p.icon]), text: p.title, run: () => go(p.name), current: current === p.name }));
-  const hidden = [...$('strip').querySelectorAll('.shortcuts')].filter((b) => !b.checkVisibility());
-  if (hidden.length) pages.push(null, ...hidden.map((b) => ({
+  const tools = [...$('strip').querySelectorAll('.shortcuts')].filter((b) => !b.checkVisibility() || (innerWidth <= 520 && !b.classList.contains('customize')));
+  if (tools.length) pages.push(null, ...tools.map((b) => ({
     icon: b.querySelector('svg').cloneNode(true), text: b.textContent.trim(), key: b.getAttribute('aria-keyshortcuts')?.replace('Control', 'Ctrl'), run: () => b.click(),
   })));
   ui.menu(more, pages);
@@ -475,7 +588,13 @@ const more = ui.h('button', { class: 'more', title: 'More', 'aria-label': 'More 
 pins.append(...low.map(entry), more);
 glideTo.push(ui.marker(nav, () => nav.querySelector('[aria-current]')), ui.marker(pins, () => pins.querySelector('[aria-current]')));
 stops();
-new ResizeObserver(() => glideTo.forEach((move) => move({ time: 1 }))).observe(nav);
+let navShown = false;
+new ResizeObserver(([entry]) => {
+  const visible = entry.contentRect.width > 0;
+  if (visible && !navShown) stops(); // The sidebar may have returned from a drawer or side panel.
+  navShown = visible;
+  glideTo.forEach((move) => move({ time: 1 }));
+}).observe(nav);
 // Up and down go through the list, as in any other, and Home and End to its ends.
 $('side').addEventListener('keydown', (e) => {
   if (e.altKey || e.metaKey || e.ctrlKey || e.shiftKey) return;
@@ -578,13 +697,20 @@ async function changeScreen() {
   } catch { ui.toast('Bring Bob’s window to the front and try again.'); }
 }
 /** From the list to the page and back, with one key. */
-const around = () => (room.contains(document.activeElement) ? (links().find((b) => b.tabIndex === 0) || $('seek')).focus() : $('skip').onclick());
-const writing = () => /^(?:INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName) && !/^(?:checkbox|range|radio)$/.test(document.activeElement.type);
+function around() {
+  if (!room.contains(document.activeElement)) return $('skip').onclick();
+  const active = inSight().find((b) => b.tabIndex === 0);
+  const fallback = [$('names'), $('seek'), ...$('strip').querySelectorAll('button:enabled')].find((b) => b.checkVisibility());
+  (active || fallback)?.focus();
+}
+const writing = () => document.activeElement?.isContentEditable ||
+  (/^(?:INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName) && !/^(?:checkbox|range|radio)$/.test(document.activeElement.type));
 /** Keys for the whole window. home/keys.js tells them to the user. */
 addEventListener('keydown', (e) => {
+  if (e.isComposing || e.defaultPrevented) return;
   if (e.key === 'Escape' && document.body.dataset.list === 'open') return names(false), $('names').focus();
   if (document.querySelector('dialog[open]:not(#finder)') || $('finder')?.open && e.key.toLowerCase() !== 'k') return;
-  if (!e.defaultPrevented && !e.altKey && !e.metaKey && !e.ctrlKey && !e.shiftKey &&
+  if (!e.altKey && !e.metaKey && !e.ctrlKey && !e.shiftKey &&
       (e.key === 'F11' && (current !== 'welcome' || inScreen) || e.key === 'Escape' && inScreen && !document.querySelector('[role="menu"]'))) {
     e.preventDefault();
     if (!e.repeat) changeScreen();
@@ -613,9 +739,11 @@ const numbers = (on) => (clearTimeout(holding), (holding = null), document.body.
 addEventListener('keydown', (e) => (e.key === 'Control' ? e.repeat || (holding = setTimeout(() => numbers(true), 400)) : numbers(false)));
 addEventListener('keyup', (e) => e.key === 'Control' && numbers(false));
 addEventListener('blur', () => numbers(false));
-startTips();
-now = job;
-mood(mind);
+clearTips = startTips();
+if (openingAccount === startRecent) {
+  now = job;
+  mood(mind);
+}
 if (pages.includes('news')) ask('news', 'view').then(versions, () => {});
 addEventListener('mousemove', (e) => bob.lookAt((e.clientX - 50) / 380, (e.clientY - 76) / 300));
 await go(...(page || (pages.includes('start') ? 'start' : pages.find((n) => PAGES.some((p) => p.name === n)))).split('#'));

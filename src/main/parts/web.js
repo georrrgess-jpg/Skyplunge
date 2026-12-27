@@ -102,26 +102,33 @@ module.exports = (ctx) => {
   /** One reply of the model, in a lane of its own at the cheaper rate, as for research on the side. */
   async function think(job, body, { signal, asked, stuck, kind = 'browse' }) {
     const { thrift, socket } = agent;
-    await allowed(signal);
+    const { session, ledger } = thrift;
     for (let tries = 0; ; ) {
+      await allowed(signal);
+      signal.throwIfAborted();
+      if (session !== thrift.session) throw new Error('The previous session ended.');
       const { model } = thrift.pick({ asked, stuck, strong: stuck >= 2 });
       const request = { model, store: false, service_tier: 'default', ...body };
-      const charge = (r) => jobs.charge(job, model, r);
-      let all = '';
+      let all = '', billed = false;
+      const charge = (r) => {
+        billed = true;
+        jobs.charge(job, model, r, session, ledger);
+      };
       try {
-        const response = await socket.create(request, { signal, aside: true, onLate: charge, onDelta: (type, delta) => type === 'text' && (all += delta) });
+        const response = await socket.create(request, { signal, aside: true, onLate: charge, beforeSend: () => agent.checkBudget(), onDelta: (type, delta) => type === 'text' && (all += delta) });
         charge(response);
         thrift.proven(kind);
         return all || (response.output || []).filter((o) => o.type === 'message').flatMap((o) => o.content).map((c) => c.text || '').join(' ');
       } catch (e) {
-        if (signal.aborted) throw e;
+        // The socket already reconnects once before the first event. Never
+        // buy another copy of a charged step or act on a partial command.
+        if (signal.aborted || billed || all.trim() || e.cut) throw e;
         if (thrift.concede(e, request, kind)) continue;
         if (e.code === 'rate') jobs.easeOff();
         if (tries >= WAITS.length || !['network', 'incomplete', 'rate', 'busy'].includes(e.code)) throw e;
         job.detail = e.code === 'network' ? 'Waiting for the internet' : 'OpenAI is busy, trying again';
         jobs.show();
-        await Promise.race([sleep(Math.max(WAITS[tries++], Math.min(20000, e.after || 0))), new Promise((r) => signal.addEventListener('abort', r, { once: true }))]);
-        if (signal.aborted) throw e;
+        await require('node:timers/promises').setTimeout(Math.max(WAITS[tries++], Math.min(20000, e.after || 0)), undefined, { signal });
       }
     }
   }

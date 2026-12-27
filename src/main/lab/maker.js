@@ -4,11 +4,12 @@
 // so an ordinary explanation costs nothing more because of it.
 const { dataIn } = require('../text/once');
 const { makeTheme } = require('../drawing/theme');
-const { Scene, toSvg } = require('../drawing/scene');
-const { drawPic } = require('../drawing/pics');
-const { topicOf, PICS, HUES, SUBJECTS } = require('./check');
+const { later } = require('../later');
+const check = require('./check');
+const { topicOf, HUES, SUBJECTS } = check;
 
-const BRIEF = `You build one small living picture that somebody can go into and try out, to understand a topic. It is drawn from what you write, and every number in it is worked out from your formulas, so they must be the true relations, in real units, with textbook values at the start.
+// The list of available pictures is only needed for a custom topic.
+const brief = later(() => `You build one small living picture that somebody can go into and try out, to understand a topic. It is drawn from what you write, and every number in it is worked out from your formulas, so they must be the true relations, in real units, with textbook values at the start.
 Write one JSON object:
 {"title":"Bicycle gears","subject":one of ${SUBJECTS.join(', ')},"hue":"gold","idea":"one surprising sentence",
 "vars":[3 to 5 handles {"id":"cadence","name":"Pedalling","unit":"turns a minute","min":30,"max":120,"step":1,"start":80,"more":"faster","less":"slower","say":"a short remark"}, a choice has "options":["a","b"] and counts 0, 1; a switch has "on":true],
@@ -22,18 +23,20 @@ An item: {"id":"wheel","name":"Rear wheel","pic":"wheel" or "shape":"...","x":70
 Shapes: ball, box, bar and liquid (filled up to level), pipe (from here "to" another id, with things running through at speed), arrow (dx, dy in percent), gas (count dots that move at speed), wave (level is its height, count how many), spring.
 Colours for shapes: ${[...HUES].join(', ')}.
 Formulas know + - * / ^, comparisons, min max abs sqrt exp ln log sin cos tan round if(test, yes, no), pi, t for the time, the handles and the results before them. Sine and cosine take radians.
-Pictures: ${[...PICS].filter((n) => !/^(?:dab|light|stroke)/.test(n)).join(' ')}.
-Write in the language of the topic as it is given, in short plain sentences for a curious beginner. No dashes between clauses.`;
+Pictures: ${[...check.PICS].filter((n) => !/^(?:dab|light|stroke)/.test(n)).join(' ')}.
+Write in the language of the topic as it is given, in short plain sentences for a curious beginner. No dashes between clauses.`);
 
 /** @returns a script that ./check.js can use, or null when nothing came of it */
 async function write(once, name, { signal } = {}) {
-  return once.data(BRIEF, { topic: String(name).slice(0, 200) }, 'Build the picture for the topic between the marks.', { signal, read: (text) => { const raw = dataIn(text); return topicOf(raw, name) ? raw : null; } });
+  return once.data(brief(), { topic: String(name).slice(0, 200) }, 'Build the picture for the topic between the marks.', { signal, read: (text) => { const raw = dataIn(text); return topicOf(raw, name) ? raw : null; } });
 }
 
 const kept = new Map();
 /** A picture out of the stock, for light and dark, to be put on the canvas. @returns { light, dark } as addresses */
 function picture(name) {
   if (!kept.has(name)) {
+    const { Scene, toSvg } = require('../drawing/scene');
+    const { drawPic } = require('../drawing/pics');
     const out = {};
     for (const look of ['light', 'dark']) {
       const scene = new Scene(makeTheme({ dark: look === 'dark' }));
@@ -59,4 +62,4 @@ async function answer(once, question, about, { signal } = {}) {
   const got = await once.data(ANSWER, { picture: about }, `They ask: ${String(question).slice(0, 400)}`, { signal });
   return got && typeof got.say === 'string' && got.say.trim() ? got : null;
 }
-module.exports = { write, build, answer, picture, BRIEF, ANSWER };
+module.exports = { write, build, answer, picture, get BRIEF() { return brief(); }, ANSWER };

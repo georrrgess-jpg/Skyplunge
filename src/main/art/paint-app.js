@@ -6,6 +6,7 @@ const { SWATCHES } = require('./hand');
 const { palette } = require('./palette');
 const { sheet, alone, framed, apart, breadth, colourAt } = require('./paint-eye');
 const { Aborted } = require('../input');
+const { untilStopped } = require('./pending');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const BUTTON = 50000, EDIT = 50004, ITEM = 50007, MENU = 50011, RADIO = 50013, SLIDER = 50015, SPINNER = 50016, WORDS = 50020, SPLIT = 50031;
@@ -29,7 +30,9 @@ const isSize = (r) => r.type === SLIDER && /\b(?:size|thickness)\b/i.test(r.name
 const isOk = (r) => r.type === BUTTON && /^ok$/i.test(r.name) && !r.off;
 const isPaint = (w) => w?.exe ? /^mspaint(?:\.exe)?$/i.test(w.exe) : /(?:^|[-–—] )Paint$/.test(w?.title || '') && !/paint\.net|3D/i.test(w?.title || '');
 /** Nothing has been saved or opened in it yet, as far as its title says. */
-const isNew = (w) => /^\*?untitled\b/i.test((w?.title || '').replace(/[\u200e\u200f]/g, ''));
+const cleanTitle = (title) => String(title || '').replace(/[\u200e\u200f\u202a-\u202e]/g, '').trim();
+const documentName = (title) => cleanTitle(title).replace(/^[*●•]\s*/, '');
+const isNew = (w) => /^untitled(?: [-–—] (?:microsoft )?paint)?$/i.test(cleanTitle(w?.title));
 
 // Do not send more input into a stalled window. This also protects the simpler
 // drawing path used when the palette or the brush could not be identified.
@@ -39,7 +42,7 @@ async function waitForCanvas(input, id, signal, pause = sleep, onWait) {
   onWait?.();
   const before = input.foreground();
   for (const delay of [100, 200, 400, 700, 1000, 1400]) {
-    await pause(delay);
+    await untilStopped(signal, () => pause(delay));
     if (signal?.aborted) throw new Aborted();
     if (!input.area(id)) throw Object.assign(new Error('the drawing window was closed'), { closed: true });
     if (String(input.foreground()) !== String(before)) throw Object.assign(new Error('the window changed while I was waiting for the drawing'), { closed: true });
@@ -74,12 +77,27 @@ class PaintApp {
   // A switch during a colour or size dialog used to put an unrelated window
   // in the list of candidates and could send Ctrl+A and numbers to that app.
   checkWindow() {
+    this.signal?.throwIfAborted();
     if (!this.input.area(this.id)) throw Object.assign(new Error('Paint was closed before the drawing was finished'), { closed: true });
     const front = this.input.foreground();
     if (String(front) !== String(this.id) && !this.open().includes(String(front))) {
       throw Object.assign(new Error('another window came in front of Paint'), { closed: true });
     }
+    // A new file can replace the canvas without changing the window handle.
+    if (this.document && String(front) === String(this.id)) {
+      const title = this.input.raw?.titleOf?.(this.id) ?? this.input.front?.()?.title;
+      if (title !== undefined && documentName(title) !== this.document) throw Object.assign(new Error('the picture in Paint changed'), { closed: true });
+    }
     return front;
+  }
+
+  // Run again after the glide. Two overlapping Paint windows can share a PID.
+  checkPoint(x, y, canvas = false) {
+    const front = this.checkWindow(), hit = this.input.windowAt?.(x, y);
+    if ((canvas && String(front) !== String(this.id)) ||
+      (hit !== undefined && String(hit) !== String(this.id) && (canvas || !this.open().includes(String(hit))))) {
+      throw Object.assign(new Error('another window covers that part of Paint'), { closed: true });
+    }
   }
 
   async ready() {
@@ -94,13 +112,14 @@ class PaintApp {
   /** All that Windows knows of this window and of what lies on top of it, with places. */
   async things() {
     const { id } = this, popups = this.open().map(Number);
-    const raw = await this.uia.scout?.ask?.({ kind: 'outline', hwnd: id, popups, words: true, rows: true }, 1800).catch(() => null);
+    const raw = await untilStopped(this.signal, () => this.uia.scout?.ask?.({ kind: 'outline', hwnd: id, popups, words: true, rows: true }, 1800).catch(() => null));
     return Array.isArray(raw) ? raw.filter((r) => r.w > 0 && r.h > 0).map((r) => ({ ...r, name: String(r.name || '').replace(/[&\u200b-\u200f\u202a-\u202e\ue000-\uf8ff]/g, '').trim() })) : [];
   }
 
   /** @returns whether this window is a Paint with tools that he can find */
-  async recognise(id) {
+  async recognise(id, title) {
     this.id = id;
+    this.document = documentName(title);
     return this.know(await this.things());
   }
   /** Keeps where everything is. Of a moment in which nothing can be told he takes no notice. */
@@ -122,7 +141,8 @@ class PaintApp {
   async press(r, { list = false } = {}) {
     await this.ready();
     const tall = r.type === SPLIT && r.h > 40; // the lower half of a split button opens its list
-    await this.input.click(r.x, Math.round(r.y + (tall ? (list ? r.h / 4 : -r.h / 4) : 0)), { signal: this.signal, sure: () => this.checkWindow() });
+    const y = Math.round(r.y + (tall ? (list ? r.h / 4 : -r.h / 4) : 0));
+    await this.input.click(r.x, y, { signal: this.signal, sure: () => this.checkPoint(r.x, y) });
     await this.pause(70);
   }
 
@@ -169,10 +189,10 @@ class PaintApp {
     // A press on a list that was still dropping down goes nowhere.
     if (!(await this.until(() => !this.open().length, 350))) {
       this.note?.(`the list is still open after a press on ${r.name}`);
-      this.mine();
+      await this.ready();
       // Has it gone while the pointer was on its way, that press would go to the sheet.
       const late = new Error('gone');
-      await this.input.click(r.x, r.y, { signal: this.signal, sure: () => { if (!this.open().length) throw late; } }).catch((e) => { if (e !== late) throw e; });
+      await this.input.click(r.x, r.y, { signal: this.signal, sure: () => { if (!this.open().length) throw late; this.checkPoint(r.x, r.y); } }).catch((e) => { if (e !== late) throw e; });
     }
     return this.shut();
   }
@@ -215,12 +235,17 @@ class PaintApp {
   async paper() {
     const place = () => JSON.stringify(this.input.area(this.id));
     for (let i = 0; ; i++) {
+      if (!this.inFront) return null;
+      this.checkWindow();
       const was = place(), all = await this.things();
       this.know(all);
-      if (!this.input.area(this.id)) return null;
+      if (!this.inFront || !this.input.area(this.id)) return null;
+      this.checkWindow();
       const room = this.room();
       if (room.w < 100 || room.h < 80) return null;
       const px = await this.look(room);
+      if (!this.inFront) return null;
+      this.checkWindow();
       if (was !== place() && i < 3) { await this.pause(150); continue; } // it is still growing
       const found = this.whole(px, sheet(px, undefined, { small: 90 }), this.dots(all), this.percent(all), room.scale);
       return found && { ...found, x: room.x + found.x, y: room.y + found.y };
@@ -260,10 +285,11 @@ class PaintApp {
   async enlarge() {
     const { input, id } = this, size = () => { const a = input.area(id); return a ? a.w * a.h : 0; }, was = size();
     if (input.placement?.(id)?.state === 'max') return false;
+    await this.ready();
     input.showForeground?.('maximize', id);
     let last = was;
     for (let i = 0; i < 12; i++) {
-      await this.pause(120);
+      await untilStopped(this.signal, () => this.pause(120));
       const now = size();
       if (now !== was && now === last) break;
       last = now;
@@ -364,10 +390,10 @@ class PaintApp {
       if (String(target) !== String(this.checkWindow())) throw Object.assign(new Error('the Paint dialog changed'), { closed: true });
     };
     const same = (v) => String(v ?? '').replace(/^#/, '').toLowerCase() === String(value).toLowerCase();
-    const r = this.types ? null : await this.uia.setIn?.(target, field, String(value)).catch?.(() => null);
+    const r = this.types ? null : await untilStopped(this.signal, () => this.uia.setIn?.(target, field, String(value)).catch?.(() => null));
     sameDialog();
     if (r?.quiet) return true;
-    await this.input.click(field.x, field.y, { signal: this.signal, count: 2, sure: sameDialog });
+    await this.input.click(field.x, field.y, { signal: this.signal, count: 2, sure: () => { sameDialog(); this.checkPoint(field.x, field.y); } });
     sameDialog();
     await this.key('ctrl', 'a');
     sameDialog();
@@ -450,8 +476,11 @@ class PaintApp {
 
   /** ctrl and + or - on the number pad: one dot broader or narrower each time. */
   async grow(by) {
-    this.mine();
-    const go = () => this.input.taps(by > 0 ? 'numadd' : 'numsub', Math.abs(by), this.signal);
+    await this.ready();
+    const go = () => {
+      this.checkWindow();
+      return this.input.taps(by > 0 ? 'numadd' : 'numsub', Math.abs(by), this.signal);
+    };
     await (this.input.withMods ? this.input.withMods(['ctrl'], go) : go());
     await this.pause(30);
   }
@@ -479,13 +508,15 @@ class PaintApp {
     const [least, most] = this.range, goal = Math.max(least, Math.min(most, want));
     const s = this.has.size, upright = s.h > s.w, f = (goal - least) / (most - least || 1), long = (upright ? s.h : s.w) - 16;
     if (Math.abs(now - goal) > 6) {
-      this.mine();
-      await this.input.click(Math.round(upright ? s.x : s.x - long / 2 + long * f), Math.round(upright ? s.y + long / 2 - long * f : s.y), { signal: this.signal });
+      await this.ready();
+      const x = Math.round(upright ? s.x : s.x - long / 2 + long * f), y = Math.round(upright ? s.y + long / 2 - long * f : s.y);
+      await this.input.click(x, y, { signal: this.signal, sure: () => this.checkPoint(x, y) });
       await this.pause(60);
       now = await this.sliderNow();
     }
     for (let i = 0; i < 3 && now !== null && Math.abs(now - goal) >= 0.5; i++) {
-      await this.input.taps(now < goal ? 'right' : 'left', Math.round(Math.abs(goal - now)), this.signal);
+      await this.ready();
+      await this.input.taps(now < goal ? 'right' : 'left', Math.min(100, Math.round(Math.abs(goal - now))), this.signal);
       await this.pause(50);
       now = await this.sliderNow();
     }
@@ -619,6 +650,7 @@ class PaintApp {
    * @returns { ok, sizes: what he can offer, as dots on the screen }
    */
   async tryOut(paper) {
+    const area = () => JSON.stringify(this.input.area(this.id)), original = area();
     await this.take('brush', { sure: true });
     if (!(await this.colour([0, 0, 0]))) this.rgb = null;
     const s = this.scale, ox = paper.x + 40, oy = paper.y + 50, draws = async (size) => {
@@ -626,9 +658,15 @@ class PaintApp {
       for (let i = 1; i <= 6; i++) points.push({ x: Math.round(ox + long - (i % 2) * 34), y: oy + 8 + i * 9 + Math.round(size * s) });
       const began = Date.now(), { step } = this.speed, moves = points.slice(1).reduce((n, p, i) => n + Math.max(1, Math.ceil(Math.hypot(p.x - points[i].x, p.y - points[i].y) / step)), 0);
       await this.ready();
-      await this.input.stroke(points, this.signal, this.speed);
+      const sure = () => {
+        if (area() !== original) throw Object.assign(new Error('the Paint window moved before the test stroke'), { closed: true });
+        this.checkPoint(ox, oy, true);
+      };
+      sure();
+      await this.input.stroke(points, this.signal, { ...this.speed, sure });
       this.cost.step = Math.max(1.2, Math.min(24, (Date.now() - began - this.speed.down - this.speed.up - 60) / moves));
       await this.pause(130);
+      sure();
       const px = await this.look(paper), at = (p) => ({ x: ((p.x - paper.x) * px.width) / paper.w, y: ((p.y - paper.y) * px.height) / paper.h });
       // Taken back only when there is something: else that would take back what was before it, such as the size of the sheet.
       let ink = 0;
@@ -690,4 +728,4 @@ class PaintApp {
   }
 }
 
-module.exports = { PaintApp, LEAST, isPaint, isNew, FAST, SHARE, waitForCanvas };
+module.exports = { PaintApp, LEAST, isPaint, isNew, documentName, FAST, SHARE, waitForCanvas };

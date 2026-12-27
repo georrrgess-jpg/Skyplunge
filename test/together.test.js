@@ -120,7 +120,9 @@ const MOMENTS = [
 
 test('one sentence, one taker: who gets what with nothing going on, during a job, and just after something', async (t) => {
   const all = [...TABLE.flatMap(([text, idle, busy]) => [['idle', text, idle], ['busy', text, busy]]), ...MOMENTS];
-  const wrong = await Promise.all(all.map(async ([state, text, wanted]) => {
+  // Each case boots an independent desktop. Bound concurrent fixtures and
+  // release the shared Electron registrations as each case finishes.
+  const check = async ([state, text, wanted]) => {
     const b = await ready(t);
     b.list.add({ title: 'Milk' });
     await BEFORE[state](b);
@@ -129,8 +131,11 @@ test('one sentence, one taker: who gets what with nothing going on, during a job
     await sleep(60);
     const got = taker();
     b.talk.stopEverything();
+    b.quit();
     return got !== wanted && `${state}: “${text}” went to ${got}, not ${wanted}`;
-  }));
+  };
+  const wrong = [];
+  for (let i = 0; i < all.length; i += 8) wrong.push(...await Promise.all(all.slice(i, i + 8).map(check)));
   assert.deepEqual(wrong.filter(Boolean), []);
 });
 

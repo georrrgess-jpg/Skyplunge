@@ -25,12 +25,14 @@ const OURS = /[’“]|^(?:That|OpenAI|Your|The|I|Can't)\b.*\.$/; // written for
  * @returns one or two sentences for the bar
  */
 function trouble(e, job = null) {
+  if (e.code === 'budget') return 'I stopped at your session spending limit. Check Cost coach before continuing.';
+  if (e.code === 'search_limit') return 'I couldn’t limit web searches on this connection. Saver kept web search off. Try a question that doesn’t need the web.';
   const [why, tried, todo] = WHY[codeOf(e)] || [];
   if (!job?.title) return why ? `${why}. ${todo.replace(/, then say “try again”/, '').replace(/^Say “try again”, or.*$/, 'Please say it again.')}` : e.said ? `OpenAI refused that. It says: ${quoted(e.said)}` : OURS.test(e.message || '') ? e.message : `Something went wrong ${own(e) ? 'on my side' : 'between me and OpenAI'}. Please say it again.`;
   const state = job.question ? `I couldn’t answer “${job.title}”` : job.begun ? `“${job.title}” is only partly done` : `“${job.title}” is not done yet`;
   if (!why && e.said) return `OpenAI refused that, so ${state}. It says: ${quoted(e.said)}`;
   if (!why) return `Something went wrong ${own(e) ? 'on my side' : 'between me and OpenAI'}, so ${state}. Say “try again”, or ask for it in other words.`;
-  return [`${why}, so ${state}.`, !e.after && tried, todo].filter(Boolean).join(' ');
+  return [`${why}, so ${state}.`, !job.question && !e.after && tried, todo].filter(Boolean).join(' ');
 }
 
 module.exports = { trouble };

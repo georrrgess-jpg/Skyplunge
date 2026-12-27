@@ -411,6 +411,9 @@ function understand(t, c, depth = 0) {
     const begun = start && /^(?:open|launch|start) /i.test(tidy(start[1])) && !CONDITION.test(parts[i]) && matchClause(start[1], c);
     if (begun && begun[0].app && !begun[0].solo) steps.push(...begun);
     if (!found) break;
+    // A launcher can still hold a previous command, and a change of focus
+    // changes where "paste here" would go. Keep the whole request together.
+    if (parts.length > 1 && found.some((s) => s.launcher || s.editorId)) return { steps: [], complete: false };
     const copied = [...steps, ...found].some((s) => s.kind === 'screenshot' || /^ctrl\+[cx]$/.test(s.combo));
     if (found.some((s) => s.needsCopy) && !copied) break;
     steps.push(...found);

@@ -4,6 +4,11 @@ class Mic extends AudioWorkletProcessor {
     super();
     this.block = new Float32Array(768);
     this.n = 0;
+    // Acknowledge after any already posted blocks and before any new ones.
+    this.port.onmessage = ({ data }) => {
+      this.n = 0;
+      this.port.postMessage(data);
+    };
   }
 
   process([input]) {

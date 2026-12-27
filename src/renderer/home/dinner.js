@@ -55,9 +55,17 @@ function plate(recipe) {
   return canvas;
 }
 export async function mount(el, opts) {
-  const { ask,h,main,action,row,say,field,input,select,tick,confirm,leave,on,run } = await panel(el,opts,'dinner');
-  let state, chosen, editing = false, step = -1;
-  let comparing = false, quickOnly = false;
+  const { ask:request,h,main,action,row,say,field,input,select,tick,confirm,leave,on,run,alive } = await panel(el,opts,'dinner');
+  let state, chosen, editing = false, cardChanged = false, step = -1;
+  let comparing = false, quickOnly = false, remainingOnly = false;
+  let generation = 0;
+  // An earlier IPC reply must not restore a preview or a card after Forget.
+  async function ask(name,data) {
+    const sent = generation;
+    const response = await request(name,data);
+    if (generation !== sent) throw Error('Your planner was cleared.');
+    return response;
+  }
   const selected = () => state.plates.find((p) => p.day === chosen);
   const guided = (key,node) => { node.dataset.guide = key; return node; };
   function focus(node,block='nearest') {
@@ -105,7 +113,58 @@ export async function mount(el, opts) {
     focus(heading,'center');
     await read(p,step,true);
   }
-  const shoppingItems = new Map();
+  // The same comparison is used for Swap, Faster and a hand-picked plate.
+  // Nothing changes on disk while choosing or cancelling a replacement.
+  async function preview(p,choice = {}) {
+    if (!p.choices.length) return say('No other dinners match your home card for '+p.day+'.');
+    if (choice.fast && !p.choices.some((x) => x.minutes < p.minutes)) return say('This is already the quickest option for '+p.day+'.');
+    const {meal,list,total,revision} = await ask('preview',{day:p.day,id:p.id,revision:state.revision,...choice});
+    if (!alive() || chosen !== p.day || document.querySelector('dialog[open]')) return;
+    const before = new Map(state.list.map((x) => [x.name,x]));
+    const added = list.filter((x) => !before.has(x.name));
+    const removed = state.list.filter((x) => !list.some((y) => y.name === x.name));
+    const changed = list.filter((x) => before.has(x.name) && before.get(x.name).amount !== x.amount);
+    const cost = Math.round(total*100)-Math.round(state.total*100);
+    const difference = cost ? dollars(Math.abs(cost)/100)+(cost > 0 ? ' more' : ' less') : 'same cost';
+    const line = (title,rows) => !!rows.length && h('p',{},h('b',{},title+' · '),rows.join(', '));
+    const detail = h('div',{class:'dinner-preview',role:'region','aria-label':'Replacement details',tabindex:0},
+      h('div',{class:'dinner-intro'},plate(meal),
+        h('div',{},h('h3',{},meal.name),h('p',{},meal.minutes+' min · '+meal.gear+' · ~'+dollars(meal.cost)))),
+      line('Ingredients',meal.items.map((x) => x.name+' ('+x.quantity+(x.have ? ', on hand' : '')+')')),
+      h('p',{},labelReminder),
+      h('div',{class:'dinner-impact'},
+        h('b',{},'Week estimate · '+dollars(total)+' ('+difference+')'),
+        total > state.card.budget && h('strong',{},dollars(total-state.card.budget)+' over budget'),
+        line('Add to list',added.map((x) => x.name)),
+        line('Remove from list',removed.map((x) => x.name)),
+        line('New amounts',changed.map((x) => x.name+' ('+x.quantity+')')),
+        line('Will be unchecked',changed.filter((x) => before.get(x.name).done).map((x) => x.name)),
+        !added.length && !removed.length && !changed.length && h('p',{},'Shopping list unchanged.')));
+    confirm('Change '+p.day+'’s dinner?', 'Replace '+p.name+' ('+p.minutes+' min) with this dish?', detail,
+      state.pending ? 'Update proposal' : 'Replace dinner',async () => {
+        const next = await ask('replace',{day:p.day,pick:meal.id,revision});
+        show(next,next.pending ? 'Review your proposed plates before cooking.' : p.day+' is now '+meal.name+'.');
+        focus(main.querySelector('.daily-alert h2, .dinner-recipe'),'start');
+      });
+    // The shared dialog lives under body, outside the panel's reading size.
+    const dialog = detail.closest('dialog'), sizes = getComputedStyle(main);
+    // Let the question scroll with the comparison. At high zoom it can fill
+    // the whole dialog by itself. Keep the original heading for aria-labelledby.
+    detail.prepend(...dialog.querySelectorAll(':scope > h2, :scope > p'));
+    for (const key of ['--t-2','--t-3','--t-4']) dialog.style.setProperty(key,sizes.getPropertyValue(key));
+  }
+  // Keep the opener focused while preparing a dialog. Escape returns there.
+  const previewButton = (label,fn) => h('button',{type:'button',class:'btn','aria-haspopup':'dialog',onclick:() => run(fn)},label);
+  function replacements(p) {
+    if (!p.choices.length) return h('p',{},'This is the only dinner that fits your home card for '+p.day+'.');
+    const alternatives = select([['','Choose a replacement…'],...p.choices.map((x) => [x.id,x.name+' · '+x.minutes+' min · ~'+dollars(x.cost)])],'');
+    const see = previewButton('Preview',() => preview(p,{pick:+alternatives.value}));
+    see.disabled = true;
+    alternatives.onchange = () => { see.disabled = alternatives.value === ''; };
+    return h('div',{class:'dinner-replace'},field('Replace '+p.day,alternatives),see);
+  }
+  const shoppingItems = new Map(), queued = new Map();
+  let checking = false;
   function pantry() {
     const section = main.querySelector('.dinner-pantry');
     if (!section || !comparing || state.pending) return;
@@ -119,7 +178,7 @@ export async function mount(el, opts) {
         focus(main.querySelector('.dinner-recipe'),'start');
       });
       see.setAttribute('aria-label','View recipe for '+meal.name+' on '+meal.day);
-      return h('div',{class:'pantry-match'},
+      return h('div',{class:'pantry-match',role:'group','data-day':meal.day,'aria-label':meal.day+' · '+meal.name},
         h('div',{},h('small',{},meal.day+' · '+meal.minutes+' min'),h('h3',{},meal.name),
           h('p',{},counts),missing.length ? h('p',{},h('b',{},'Still on the list · '),missing.map((i) => i.quantity+' '+i.name).join(', ')) :
             h('strong',{},'All ingredients marked')),
@@ -128,55 +187,179 @@ export async function mount(el, opts) {
     section.querySelector('.pantry-results').replaceChildren(...(rows.length ? rows : [
       h('p',{},'No planned meals take 15 minutes or less. Clear the time filter to see the full week.')]));
   }
-  function compare() {
+  function compare(day) {
     if (state.pending) return say('Review your proposed dinners first.');
+    if (day) { quickOnly = false; chosen = day; }
     comparing = true;
     show(state);
-    focus(main.querySelector('.dinner-pantry h2'),'start');
+    focus(main.querySelector(day ? '.pantry-match[data-day="'+day+'"]' : '.dinner-pantry h2'),'start');
   }
   function focusAisle(aisle) {
     const heading = main.querySelector('.dinner-shopping h2');
     if (!aisle) return focus(heading,'start');
     const key = (s) => s.toLowerCase().replace('&','and');
-    const target = [...main.querySelectorAll('.dinner-shopping h3')].find((el) => key(el.textContent) === key(aisle));
-    if (!target) say('There are no items in that aisle this week.');
+    const target = [...main.querySelectorAll('.dinner-aisle:not([hidden]) h3')].find((el) => key(el.textContent) === key(aisle));
+    if (!target) say(remainingOnly ? 'Nothing left to buy in that aisle.' : 'There are no items in that aisle this week.');
     focus(target || heading,'start');
   }
   function countItems() {
     const done = state.list.filter((x) => x.done).length, count = state.list.length;
-    const meter = main.querySelector('.dinner-shopping progress');
+    const shopping = main.querySelector('.dinner-shopping');
+    const meter = shopping?.querySelector('progress');
     if (!meter) return;
     meter.value = done;
     meter.previousElementSibling.textContent = done === count ? 'List complete' : (count-done)+' of '+count+' left';
+    meter.setAttribute('aria-valuetext',done+' of '+count+' checked');
+    const filter = shopping.querySelector('.dinner-filter');
+    if (filter) filter.setAttribute('aria-pressed',String(remainingOnly));
+    const tip = shopping.querySelector('.voice-tip');
+    if (tip) {
+      const next = state.list.find((x) => !x.done);
+      tip.textContent = next ? 'Try “check off '+next.name+'” or “untick '+next.name+'”.' : 'All items checked. You can uncheck any item to put it back on the list.';
+    }
+    for (const button of shopping.querySelectorAll('.dinner-export button')) button.disabled = count === done;
+    const left = new Map();
     for (const item of state.list) {
       const control = shoppingItems.get(item.name);
-      if (control) control.checked = item.done;
+      if (!control) continue;
+      control.checked = queued.get(item.name) ?? item.done;
+      control.parentElement.hidden = remainingOnly && item.done;
+      if (!item.done) left.set(item.aisle,(left.get(item.aisle) || 0)+1);
+    }
+    for (const section of shopping.querySelectorAll('.dinner-aisle')) {
+      const amount = left.get(section.dataset.aisle) || 0;
+      section.hidden = remainingOnly && !amount;
+      section.querySelector('.aisle-count').textContent = amount ? amount+' left' : 'Complete';
+    }
+    const jump = shopping.querySelector('select');
+    if (jump) {
+      jump.hidden = remainingOnly && left.size < 2;
+      for (const option of jump.options) {
+        if (!option.value) continue;
+        option.hidden = option.disabled = remainingOnly && !left.has(option.value);
+      }
     }
   }
   async function checkItem(name,done,spoken=false) {
     const matches = state.list.filter((x) => singular(x.name) === singular(name));
     if (matches.length !== 1) return say('Name one item exactly as it appears in your shopping list.');
-    const [item] = matches;
+    const [item] = matches, previous = document.activeElement;
     if (item.done !== done) state = await ask('check',{name:item.name,amount:item.amount,done});
+    if (!alive()) return;
+    const moved = previous !== document.activeElement;
     countItems();
     pantry();
+    if (queued.size) return;
     say((done ? 'Checked off ' : 'Unchecked ')+item.name+'.');
-    focus(shoppingItems.get(item.name),spoken ? 'center' : 'nearest');
+    if (moved) return;
+    // In the filtered view the checked control just disappeared. Keep the
+    // keyboard in the aisle, or on the filter when the last item is done.
+    const items = [...shoppingItems.values()], control = shoppingItems.get(item.name);
+    const visible = (input) => !input.parentElement.hidden;
+    const next = items.slice(items.indexOf(control)).find(visible) || items.findLast(visible);
+    focus(next || main.querySelector('.dinner-filter'),spoken ? 'center' : 'nearest');
+  }
+  function queueCheck(item,control) {
+    // A second click can arrive before the encrypted write resolves. Drain
+    // the latest choice per item in order, restoring saved checks on errors.
+    if (!checking && main.hasAttribute('aria-busy')) {
+      control.checked = state.list.find((x) => x.name === item.name).done;
+      return;
+    }
+    queued.set(item.name,control.checked);
+    if (checking) return;
+    run(async () => {
+      checking = true;
+      try {
+        let failed;
+        while (queued.size && alive()) {
+          const [name,done] = queued.entries().next().value;
+          queued.delete(name);
+          // Each write is independent. A failed item should not silently
+          // drop the rest of the checks made while it was saving.
+          try { await checkItem(name,done); }
+          catch (e) { failed ||= e; }
+        }
+        if (failed) throw failed;
+      } finally {
+        checking = false;
+        queued.clear();
+        if (alive() && state) countItems();
+      }
+    });
+  }
+  function shoppingList({card,list,total,pending}) {
+    const shopping = h('section',{class:'daily-box dinner-shopping','data-guide':'shopping'},
+      h('h2',{},'Shopping list'),h('p',{},dollars(total)+' estimated · '+dollars(card.budget)+' budget' + (total > card.budget ? ' · Over budget' : '')));
+    if (!list.length) {
+      shopping.append(h('p',{},'You have everything listed.'));
+      return shopping;
+    }
+    shopping.append(h('div',{class:'dinner-track'},h('small',{}),h('progress',{max:list.length,'aria-label':'Shopping list progress'})));
+    const aisles = [...new Set(list.map((i) => i.aisle))];
+    const jump = select([['','Jump to an aisle…'],...aisles.map((a) => [a,a])],'');
+    jump.setAttribute('aria-label','Jump to an aisle');
+    jump.onchange = () => { if (jump.value) { focusAisle(jump.value); jump.value = ''; } };
+    const filter = h('button',{type:'button',class:'btn dinner-filter',onclick:() => {
+      remainingOnly = !remainingOnly;
+      countItems();
+    }},'Remaining only');
+    if (!pending || aisles.length > 1) shopping.append(h('div',{class:'dinner-shopping-tools'},!pending && filter,aisles.length > 1 && jump));
+    if (!pending) shopping.append(h('p',{class:'dinner-hint voice-tip'}));
+    for (const aisle of aisles) {
+      const section = h('section',{class:'dinner-aisle','data-aisle':aisle},
+        h('div',{},h('h3',{},aisle),h('span',{class:'aisle-count'})));
+      for (const item of list.filter((i) => i.aisle === aisle)) {
+        const line = tick([h('span',{},item.name),h('b',{},item.quantity)],item.done);
+        const box = line.querySelector('input');
+        shoppingItems.set(item.name,box);
+        box.disabled = pending;
+        box.onchange = () => queueCheck(item,box);
+        section.append(line);
+      }
+      shopping.append(section);
+    }
+    if (!pending) shopping.append(h('div',{class:'daily-actions dinner-export'},
+      action('Copy unchecked',async () => { await ask('copy'); say('Copied the remaining items.'); }),
+      action('Email me',async () => {
+        const d = await ask('prepare');
+        if (!alive()) return;
+        confirm('Send to '+d.address+'?', 'Only the remaining items will be sent.', h('pre',{},d.text),'Send email',async () => {
+          await ask('send',d.token); say('Shopping list sent.');
+        });
+      })));
+    return shopping;
+  }
+  function toggleCard() {
+    if (!editing) {
+      editing = true;
+      show(state);
+      return focus(main.querySelector('.daily-grid input'));
+    }
+    const close = async () => {
+      const latest = await ask('view');
+      editing = false;
+      show(latest);
+      focus(main.querySelector('.daily-alert h2, .dish[aria-pressed=true]'));
+    };
+    if (!cardChanged) return close();
+    confirm('Discard your edits?', 'The changes to your home card will be lost.', [],'Discard edits',close);
   }
   function show(s, message) {
     state = s;
+    cardChanged = false;
     delete el.dataset.cooking;
     step = -1;
     shoppingItems.clear();
-    const { card: c, plates, list, total, pending, alerts, excluded } = s;
-    if (!plates.length || pending) comparing = quickOnly = false;
+    const { card: c, plates, total, pending, alerts, excluded } = s;
+    if (!plates.length || pending) comparing = quickOnly = remainingOnly = false;
     const selected = plates.find((p) => p.day === chosen) || plates[0];
     chosen = selected?.day;
     const header = h('header', { class:'daily-head' }, h('div',{},h('small',{},'AT HOME'),h('h1',{},'Dinner planner'),
       h('p',{}, plates.length ? plates.length + (plates.length === 1 ? ' dinner · ' : ' dinners · ') + c.servings + ' servings each · ' + dollars(total) + ' estimated' : 'Start with what you have. Pick the nights you want to cook.')),
       plates.length && (!pending || editing) ? row(!editing && !comparing && action('What can I cook?',compare,'flow'),
         !editing && action('Shopping list',() => focusAisle()),
-        action(editing ? 'Close card' : 'Edit home card', () => { editing = !editing; show(state); focus(main.querySelector('h2')); })) : null);
+        action(editing ? 'Close card' : 'Edit home card',toggleCard)) : null);
     main.replaceChildren(header);
     if (message) say(message);
     if (editing || !plates.length) {
@@ -189,7 +372,7 @@ export async function mount(el, opts) {
       const checks = (names, selected, title) => h('div',{role:'group','aria-label':title,class:'daily-actions'},names.map((n) => tick(n,selected.includes(n))));
       const daysBox = checks(days,c.days,'Dinner days'), kitchen = checks(gear,c.gear,'Kitchen gear');
       const values = (box,names) => names.filter((n,i) => box.children[i].querySelector('input').checked);
-      main.append(h('section',{class:'daily-box'},h('h2',{},'Home card'),h('div',{class:'daily-grid'},
+      main.append(h('section',{class:'daily-box',oninput:() => {cardChanged = true;}},h('h2',{},'Home card'),h('div',{class:'daily-grid'},
         guided('servings',field('Who eats',who)),field('Total servings',servings),field('Dislikes',dislikes),guided('allergies',field('Allergies · comma-separated names',allergies)),
         guided('time',field('Weeknight minutes',minutes)),field('Budget for these days · USD',budget)),
         h('h3',{},'Kitchen gear · a bowl is assumed'), guided('gear',kitchen),h('h3',{},'Dinner days'),guided('days',daysBox),
@@ -233,60 +416,26 @@ export async function mount(el, opts) {
         chosen = p.day; show(state); focus(main.querySelector('.dish[aria-pressed=true]'));
       }},h('small',{},p.day), plate(p),h('b',{},p.name),h('span',{},p.minutes+' min · ~'+dollars(p.cost))))));
       const p = selected;
-      const controls = row(action('Swap',async () => show(await ask('swap',{day:p.day}))),
-        action('Faster',async () => show(await ask('swap',{day:p.day,fast:true}))),
+      const swap = previewButton('Swap',() => preview(p)), faster = previewButton('Faster',() => preview(p,{fast:true}));
+      swap.disabled = !p.choices.length;
+      faster.disabled = !p.choices.some((x) => x.minutes < p.minutes);
+      if (faster.disabled) faster.title = 'This is already the quickest option for '+p.day+'.';
+      const controls = row(swap,faster,
         action(p.liked ? '♥ Liked' : '♡ Like',async () => show(await ask('like',p.day))));
-      const alternatives = select([['','Choose a replacement…'],...p.choices.map((x) => [x.id,x.name+' · '+x.minutes+' min · ~'+dollars(x.cost)])],'');
-      alternatives.onchange = () => {
-        if (alternatives.value !== '') run(async () => show(await ask('replace',{day:p.day,pick:+alternatives.value})));
-      };
       const ingredients = h('div',{class:'dinner-ingredients','data-guide':'ingredients'},h('h3',{},'Ingredients'),items(p),
         h('p',{class:'read-label'},labelReminder));
       const recipe = h('section',{class:'daily-box dinner-recipe','aria-label':p.name},h('small',{},p.day + ' · ' + p.gear),h('h2',{},p.name),
         !pending && row(action('Start cooking',() => cooking(p,0),'flow'),action('Read ingredients',() => read(p,'ingredients'),'quiet')),
-        !pending && controls, !!p.choices.length && field('Replace '+p.day,alternatives),ingredients,
+        !pending && controls, replacements(p),ingredients,
         h('ol',{'data-guide':pending ? null : 'cooking'},p.steps.map((line) => h('li',{},line))),
         !pending && row(action('Let’s cook',async () => say(await ask('cook',p.day))),timer(p)),
         !pending && h('p',{},'“Let’s cook” opens the ingredients and steps as desktop checklists.'));
-      const shopping = h('section',{class:'daily-box dinner-shopping','data-guide':'shopping'},h('h2',{},'Shopping list'),h('p',{},dollars(total)+' estimated · '+dollars(c.budget)+' budget' + (total > c.budget ? ' · Over budget' : '')));
-      if (!list.length) shopping.append(h('p',{},'You have everything listed.'));
-      else shopping.append(h('div',{class:'dinner-track'},h('small',{}),h('progress',{max:list.length,'aria-label':'Shopping list progress'})));
-      if (!pending && list.length) shopping.append(h('p',{class:'dinner-hint voice-tip'},'Try “check off '+list[0].name+'” or “untick '+list[0].name+'”.'));
-      const aisles = [...new Set(list.map((i) => i.aisle))];
-      if (aisles.length > 1) {
-        const jump = select([['','Jump to an aisle…'],...aisles.map((a) => [a,a])],'');
-        jump.setAttribute('aria-label','Jump to an aisle');
-        jump.onchange = () => { if (jump.value) { focusAisle(jump.value); jump.value = ''; } };
-        shopping.append(jump);
-      }
-      for (const aisle of aisles) {
-        shopping.append(h('h3',{},aisle));
-        for (const item of list.filter((i) => i.aisle === aisle)) {
-          const line = tick(item.name + ' · ' + item.quantity,item.done);
-          const input = line.querySelector('input');
-          shoppingItems.set(item.name,input);
-          input.disabled = pending;
-          input.onchange = () => {
-            const wanted = input.checked;
-            input.checked = state.list.find((x) => x.name === item.name)?.done;
-            run(() => checkItem(item.name,wanted));
-          };
-          shopping.append(line);
-        }
-      }
-      if (!pending && list.length) shopping.append(row(action('Copy unchecked',async () => { await ask('copy'); say('Copied the remaining items.'); }),
-        action('Email me',async () => {
-          const d = await ask('prepare');
-          confirm('Send to '+d.address+'?', 'Only the remaining items will be sent.', h('pre',{},d.text),'Send email',async () => {
-            await ask('send',d.token); say('Shopping list sent.');
-          });
-        })));
-      main.append(h('div',{class:'daily-pair'},recipe,shopping));
+      main.append(h('div',{class:'daily-pair'},recipe,shoppingList(s)));
       countItems();
     }
     if (plates.length) main.append(action('Forget my planner',() => confirm('Forget the planner?', 'Remove your home card, likes and list from this PC.',[],'Forget',async () => show(await ask('clear'))),'quiet'));
   }
-  async function navigate({act,day,delta,name,done,aisle,read:aloud}) {
+  async function navigate({act,day,delta,name,done,aisle,read:aloud,remaining,fast}) {
     if (document.querySelector('dialog[open]')) return;
     if (act === 'card') {
       if (step >= 0) await ask('stop');
@@ -312,7 +461,7 @@ export async function mount(el, opts) {
         return read(p,step);
       }
       if (act === 'next' || act === 'previous') return cooking(p,step+(act === 'next' ? 1 : -1));
-      if (act === 'ingredients') {
+      if (act === 'ingredients' && p.day === chosen) {
         const box = main.querySelector('details');
         box.open = true;
         focus(box.querySelector('summary'),'start');
@@ -320,9 +469,9 @@ export async function mount(el, opts) {
         return;
       }
     }
-    if (!['show','plate','shopping','grocery','ingredients','cook','pantry','plan'].includes(act)) return;
+    if (!['show','plate','shopping','grocery','ingredients','cook','pantry','plan','replace'].includes(act)) return;
     if (step >= 0) await ask('stop');
-    if (act === 'pantry') return compare();
+    if (act === 'pantry') return compare(day);
     if (act === 'plan') {
       comparing = false;
       show(state);
@@ -330,7 +479,14 @@ export async function mount(el, opts) {
     }
     if (step >= 0 || chosen !== p.day) { chosen = p.day; show(state); }
     if (act === 'cook') return cooking(p,0);
-    if (act === 'shopping') return focusAisle(aisle);
+    if (act === 'replace') {
+      focus(main.querySelector('.dinner-recipe'),'start');
+      return preview(p,{fast});
+    }
+    if (act === 'shopping') {
+      if (typeof remaining === 'boolean' && !state.pending) { remainingOnly = remaining; countItems(); }
+      return focusAisle(aisle);
+    }
     if (act === 'grocery') return checkItem(name,done,true);
     if (act === 'ingredients') {
       focus(main.querySelector('.dinner-ingredients'),'start');
@@ -339,13 +495,30 @@ export async function mount(el, opts) {
     }
     focus(main.querySelector(act === 'plate' ? '.dinner-recipe' : '.dish[aria-pressed=true]'),'start');
   }
-  on((data) => run(async () => {
-    if (data?.quick) return navigate(data.quick);
-    if (step >= 0) await ask('stop');
-    if (data?.day) chosen = data.day;
-    editing = false;
-    show(await ask('view'));
-  }));
+  on((data) => {
+    // The busy guard normally ignores extra commands. Forget must remove
+    // sensitive details immediately, even while a request is in flight.
+    if (data?.cleared) {
+      generation++;
+      queued.clear();
+      shoppingItems.clear();
+      state = chosen = null;
+      editing = cardChanged = false;
+      main.replaceChildren();
+      say('');
+      document.querySelector('dialog[open] .daily-dialog')?.closest('dialog').dispatchEvent(new Event('cancel',{cancelable:true}));
+      return ask('view').then((s) => { if (alive()) show(s); }).catch((e) => say(e.message));
+    }
+    if (!state) return;
+    return run(async () => {
+      if (data?.quick) return navigate(data.quick);
+      if (cardChanged) return say('Your edits are still here. Choose Plan dinners to use this card.');
+      if (step >= 0) await ask('stop');
+      if (data?.day) chosen = data.day;
+      editing = false;
+      show(await ask('view'));
+    });
+  });
   await run(async () => show(await ask('view')));
   return leave;
 }

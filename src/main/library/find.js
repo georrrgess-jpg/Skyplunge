@@ -1,7 +1,7 @@
 'use strict';
 // "Open that contract from last week", "which file mentions the boiler", "what did I work
 // on yesterday": the document itself is wanted, found by what is in it and by when it was.
-const fs = require('fs');
+const { hasNewerFile } = require('../downloads');
 const path = require('path');
 const { blot } = require('../memory/secrets');
 const { split, stem } = require('../memory/words');
@@ -81,13 +81,6 @@ function fitting(found, { within = 0.75 } = {}) {
   return all.filter((p) => p === best || p.listed || (p.score >= best.score * within && p.covers >= best.covers * 0.9));
 }
 
-/** Something newer lies beside it that is no document of theirs, such as an installer: "the file I just downloaded" is that one. */
-async function newer(p) {
-  const dir = path.dirname(p.path), names = (await fs.promises.readdir(dir).catch(() => [])).filter((n) => !/^(?:\.|~\$|desktop\.ini$|thumbs\.db$)|\.(?:tmp|part|partial|crdownload)$/i.test(n));
-  const times = await Promise.all(names.slice(0, 2000).map((n) => fs.promises.stat(path.join(dir, n)).then((s) => s.mtimeMs, () => 0)));
-  return Math.max(0, ...times) > p.mtime + 1000;
-}
-
 /**
  * Finds what they want.
  * @returns { open: passage } to open it, { answer, found } to say something, or null when nothing fits
@@ -116,7 +109,7 @@ async function look(want, search, { now = Date.now(), fresh = async () => {} } =
   const all = fitting(found, { within: about.order || about.when?.firm ? 0.85 : 0.75 }), best = all[0];
   if (!best || (!best.listed && best.covers < (want.act === 'open' ? SURE : 0.6))) return null;
   if (best.listed && !about.when && !about.order) return null; // "the PDF" is the one before their eyes
-  if (best.listed && about.downloads && (await newer(best))) return null;
+  if (best.listed && about.downloads && await hasNewerFile(path.dirname(best.path), best.mtime + 1000)) return null;
   // Several versions of one paper are no choice: the newest is on top. What they named by "latest" is one.
   const others = about.order ? [] : all.filter((p, i) => i && family(p.name) !== family(best.name));
   if (want.act === 'open' && !others.length && !(about.kind && !about.kind.is.test(best.name))) return { open: best, found: [best] };

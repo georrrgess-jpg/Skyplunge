@@ -10,12 +10,14 @@
 // or a channel that the part itself listens to with ctx.listen. With `said` the button stays and says that for a moment.
 // { kind: 'acts', acts } adds buttons to the answer that is there already.
 const path = require('path');
+const { AsyncLocalStorage } = require('node:async_hooks');
 const { read, writeSync } = require('../safe-file');
 const { CREDIT, checkKey } = require('../openai');
 const { needs, agenda, headline, ideas } = require('../day');
 const { panelAction } = require('../placing/panel');
 const { seek } = require('../seek');
-const { isQuestion, smallTalk, weatherQuestion } = require('../quick');
+const { isQuestion, smallTalk, weatherQuestion, sums } = require('../quick');
+const { facts } = require('../facts');
 
 const KEEP_DAYS = 62;
 const SLOW_MS = 250; // as long as the start page waits for another page
@@ -40,6 +42,10 @@ class Purse {
   count(usd, at = Date.now()) {
     const more = usd - this.last;
     this.last = usd;
+    this.add(more, at);
+  }
+
+  add(more, at = Date.now()) {
     if (!(more > 0)) return;
     const { days } = this.saved, key = dayKey(at);
     days[key] = (days[key] || 0) + more;
@@ -114,7 +120,9 @@ module.exports = (ctx, { check = checkKey } = {}) => {
   const { app, agent, talk, settings, home, shell, clipboard, windows, send, listen } = ctx;
   const purse = new Purse(path.join(app.getPath('userData'), 'spent.json'));
   const toBar = (channel, data) => send(windows().island, channel, data);
-  const ask = (page, name, data) => home.ask(page, name, data).catch(() => undefined);
+  async function ask(page, name, data) {
+    try { return await home.ask(page, name, data); } catch { return undefined; }
+  }
 
   // --- what is going on, for the window ----------------------------------------------------
   let state = { state: 'off', detail: '' }, soon = null;
@@ -123,18 +131,49 @@ module.exports = (ctx, { check = checkKey } = {}) => {
     if (!home.window() || soon) return;
     soon = setTimeout(() => ((soon = null), home.tell('start', {})), 250);
   };
-  // The page itself does not wait for any one of the others: what takes too long is there from the last time, and comes in when it is ready.
-  const known = new Map();
-  function quick(page, name) {
+  // Refreshes from the calendar, progress and page entry often overlap. Share
+  // the work, including its deadline. A hung page must not hold up the rest.
+  const reads = new Map();
+  const windowId = () => {
+    const win = home.window();
+    return win && !win.isDestroyed?.() ? win.id : null;
+  };
+  function resetReads() {
+    for (const read of reads.values()) read.cancel();
+    reads.clear();
+  }
+  function quick(page, name, data) {
     const key = `${page}.${name}`;
-    let late = false;
-    const got = ask(page, name).then((v) => {
-      const said = JSON.stringify(v), news = said !== known.get(key)?.said;
-      known.set(key, { said, v });
-      if (late && news) changed();
-      return v;
+    const win = windowId(), last = reads.get(key);
+    if (last && last.win === win && Date.now() < last.until) {
+      if (last.ready) reads.delete(key);
+      return last.promise;
+    }
+    last?.cancel();
+    const read = { win, until: Date.now() + 8000 };
+    reads.set(key, read);
+    read.promise = new Promise((resolve) => {
+      let late = false;
+      const timer = setTimeout(() => { late = true; resolve(); }, SLOW_MS);
+      read.cancel = () => { clearTimeout(timer); clearTimeout(read.expire); resolve(); };
+      ask(page, name, data).then((value) => {
+        clearTimeout(timer);
+        if (reads.get(key) !== read) return;
+        if (windowId() !== win) value = undefined;
+        // Deliver a slow result once, only to this window. Never keep a
+        // previous history or account listing around for the next visit.
+        if (late && value != null && !['history', 'connections'].includes(page)) {
+          read.ready = true;
+          read.promise = Promise.resolve(value);
+          read.until = Date.now() + 1500;
+          read.expire = setTimeout(() => { if (reads.get(key) === read) reads.delete(key); }, 1500);
+          read.expire.unref?.();
+          changed();
+        } else reads.delete(key);
+        resolve(value);
+      });
     });
-    return Promise.race([got, new Promise((r) => setTimeout(() => ((late = true), r(known.get(key)?.v)), SLOW_MS))]);
+    return read.promise;
   }
   talk.on('state', (s) => {
     state = s;
@@ -157,6 +196,14 @@ module.exports = (ctx, { check = checkKey } = {}) => {
   talk.on('paid', ({ kind, usd }) => {
     purse.note(kind, usd);
     if (kind !== 'listen' && usd > 0) held('');
+  });
+  // A receipt may arrive after Bob has gone to rest and woken again. Keep
+  // the day's spending and its breakdown without debiting the next session.
+  talk.on('late-paid', ({ kind, usd }) => {
+    purse.add(usd);
+    purse.note(kind, usd);
+    goEasy();
+    changed();
   });
   // No credit, or a key that OpenAI does not take any more: he can do nothing until they see to it, so it stands on the
   // start page until something was answered again.
@@ -185,9 +232,10 @@ module.exports = (ctx, { check = checkKey } = {}) => {
     purse.saved.full = dayKey();
     purse.save();
     goEasy();
-    talk.emit('caption', { kind: 'done', voice: '', text: 'Full strength for the rest of the day.' });
+    talk.emit('caption', { kind: 'done', voice: '', text: settings.sessionSaver
+      ? 'Daily Saver is paused for today. Session Saver still applies.' : 'Full strength for the rest of the day.' });
   });
-  ctx.onSettings(() => (goEasy(), changed()));
+  ctx.onSettings(() => { resetReads(); goEasy(); changed(); });
 
   // The job he is on, for the line below the list of pages and the card on the start page.
   let now = null, others = [];
@@ -210,43 +258,53 @@ module.exports = (ctx, { check = checkKey } = {}) => {
 
   // Without the history page there is at least what was asked since he was started.
   const lately = [];
-  agent.on('begin', ({ text }) => text && lately.unshift({ text, at: Date.now(), said: '' }) && lately.splice(6));
+  agent.on('begin', ({ text }) => text && !home.has?.('history') && settings.get('keepUndo') !== 0 && lately.unshift({ text, at: Date.now(), said: '' }) && lately.splice(6));
   talk.on('caption', (c) => c.kind === 'done' && c.text && !c.aside && lately[0] && !lately[0].said && (lately[0].said = c.text));
 
   async function jobs(kept) {
-    kept ??= await ask('history', 'list');
-    if (!Array.isArray(kept?.jobs)) return lately;
+    kept ??= await quick('history', 'list', { overview: true });
+    if (settings.get('keepUndo') === 0) return [];
+    if (!Array.isArray(kept?.jobs)) return home.has?.('history') ? [] : lately;
     return kept.jobs.slice(0, 5).map((j) => ({ id: j.id, text: j.text, at: j.at, said: j.did?.length ? j.did.join('. ') : j.said, undo: !!j.undo && !j.running, running: !!j.running }));
   }
 
   /** What would make him more useful, only as long as it is not done or waved away. */
-  async function hints() {
+  function hints({ connections, skills }, widgets) {
     const there = home.pages(), out = [];
     if (ctx.parts.wake && !settings.get('wakeWord')) out.push('wake');
-    if (there.includes('widgets') && !filled((await ask('widgets', 'list'))?.items)) out.push('widgets');
-    if (there.includes('connections')) {
-      const { mail, calendar, apps } = (await ask('connections', 'state')) || {};
+    if (there.includes('widgets') && widgets && !filled(widgets.items)) out.push('widgets');
+    if (there.includes('connections') && connections) {
+      const { mail, calendar, apps } = connections;
       if (!filled({ mail, calendar, apps })) out.push('connections');
     }
-    if (there.includes('skills')) {
-      const taught = await ask('skills', 'list');
-      if (!filled(taught?.skills ?? taught)) out.push('skills');
-    }
+    if (there.includes('skills') && skills && !filled(skills)) out.push('skills');
     return out.filter((k) => !purse.saved.hidden.includes(k));
   }
 
   // The calendar is read in the background: the page is there at once with what was read before, and hears when there is more.
-  const planned = { at: 0, events: [], asking: null };
+  let planned;
+  function calendarKey(calendars, from) {
+    try {
+      const accounts = calendars?.accounts?.();
+      if (accounts?.length) return JSON.stringify([from, accounts.map(({ id, address, provider }) => [id, address, provider])]);
+    } catch {}
+    return '';
+  }
   function lookAhead(now = Date.now()) {
     const { calendars } = ctx.parts.connections || {}, from = new Date(now).setHours(0, 0, 0, 0);
-    if (!calendars?.accounts?.().length) return (planned.events = []);
-    if (!planned.asking && (now - planned.at > FRESH_CALENDAR_MS || planned.at < from)) {
-      planned.at = now;
-      planned.asking = Promise.resolve(calendars.list(from, new Date(from).setHours(24, 0, 0, 0))).then(({ events }) => {
-        const said = JSON.stringify(agenda(planned.events));
-        planned.events = events;
-        if (JSON.stringify(agenda(events)) !== said) changed();
-      }, () => {}).finally(() => (planned.asking = null)); // why it did not work stands on its page, and above as something that needs them
+    const key = calendarKey(calendars, from);
+    if (!key) { planned = null; return []; }
+    if (planned?.key !== key || planned.calendars !== calendars) planned = null;
+    if (!planned || now - planned.at > FRESH_CALENDAR_MS || now < planned.at) {
+      const read = planned = { at: now, key, calendars, events: planned?.events || [] };
+      Promise.resolve().then(() => {
+        if (read === planned && key === calendarKey(calendars, from)) return calendars.list(from, new Date(from).setHours(24, 0, 0, 0));
+      }).then((result) => {
+        if (planned !== read || key !== calendarKey(calendars, from) || !Array.isArray(result?.events)) return;
+        const before = JSON.stringify(agenda(read.events));
+        read.events = result.events;
+        if (JSON.stringify(agenda(read.events)) !== before) changed();
+      }).catch(() => {}); // Connection errors are reported by the Connections page.
     }
     return agenda(planned.events, now);
   }
@@ -255,72 +313,157 @@ module.exports = (ctx, { check = checkKey } = {}) => {
   async function waiting() {
     const [rules, study, connections, skills] = await Promise.all([quick('rules', 'view'), quick('study', 'view'), quick('connections', 'state'), quick('skills', 'list')]);
     const known = ctx.parts.tasks?.inside?.list, tasks = (ctx.parts.tasks?.list?.() || []).map((x) => ({ ...x, rang: known?.get?.(x.id)?.rang || 0 }));
-    return { hasKey: !!settings.key(), stopped: stopped?.key === settings.key() ? stopped.code : '', crew: ctx.parts.crew?.view?.(), rules, study, connections, skills: skills?.skills, tasks };
+    const key = settings.key();
+    return { hasKey: !!key, stopped: stopped && stopped.key === key ? stopped.code : '', crew: ctx.parts.crew?.view?.(), rules, study, connections, skills: skills?.skills ?? skills, tasks };
   }
 
   // What can be answered without a look at the screen is answered in the window as well, right below the box.
-  let telling = null, typed = ''; // the question that is being answered there, and what was written before there was a key
+  let pending = null, draft = null, serial = 0;
+  const clearDraft = () => {
+    if (draft) draft.win?.removeListener?.('closed', clearDraft);
+    draft = null;
+  };
+  function recall() {
+    if (draft && (draft.id !== windowId() || Date.now() > draft.until)) clearDraft();
+    return draft?.text || '';
+  }
+  const owner = new AsyncLocalStorage();
   const plainly = (words) => !!(isQuestion(words) || weatherQuestion(words) || smallTalk(words));
-  let trying = ''; // a first try in the introduction, which waits until he has done it
-  const aside = () => ((telling = null), home.window()?.minimize());
-  talk.on('caption', (c) => {
-    if (trying && ['done', 'error'].includes(c.kind) && (c.text || c.kind === 'error')) {
-      home.tell('welcome', { tried: trying, text: c.text || '', failed: c.kind === 'error' });
-      trying = '';
+  // A reply belongs to the request that started it, even if an older
+  // question, a background job or another window happens to finish first.
+  function ours() {
+    if (!pending || pending.win !== windowId()) return false;
+    const id = owner.getStore();
+    return id === undefined ? !pending.claimed : id === pending.id;
+  }
+  function answer(text, failed = false) {
+    const current = pending;
+    pending = null;
+    if (!current || current.win !== windowId()) return;
+    if (current.welcome) {
+      home.tell('welcome', { tried: current.words, text, failed });
       if (home.window()?.isMinimized?.()) home.window().restore();
-    }
-    if (!telling || !c.text || !['done', 'error'].includes(c.kind)) return;
-    home.tell('start', { answer: { asked: telling, text: c.text, failed: c.kind === 'error' } });
-    if (c.kind === 'done') telling = null;
+    } else if (current.stays) home.tell('start', { answer: { asked: current.words, text, failed } });
+  }
+  const aside = () => {
+    if (pending) pending.stays = false;
+    home.window()?.minimize();
+  };
+  talk.on('asked', () => {
+    if (!pending) return;
+    if (owner.getStore() === pending.id) pending.claimed = true;
+    else if (owner.getStore() === undefined) answer('A new request took over.', true);
   });
-  talk.on('state', (s) => telling && ['acting', 'drawing', 'watching'].includes(s.state) && aside()); // it took his hands after all
+  talk.on('stopped', () => {
+    serial++;
+    if (pending) answer('Stopped.', true);
+  });
+  talk.on('caption', (c) => {
+    if (c.by || c.aside || c.spent?.by || !['done', 'error'].includes(c.kind) || !ours()) return;
+    if (c.text || c.kind === 'error') answer(c.text || 'I couldn’t finish that request.', c.kind === 'error');
+  });
+  talk.on('state', (s) => {
+    if (pending?.stays && ['acting', 'drawing', 'watching'].includes(s.state) && ours()) aside();
+  });
 
   /** Does what the user clicked on or wrote. Where he needs the screen, the window steps aside, so that they see him do it.
    *  @returns { taken: he has it, stays: the answer comes into the window } */
-  async function run(text, direct = false) {
+  async function run(text, direct = false, welcome = false) {
     const words = String(text || '').trim().slice(0, 4000);
     if (!words) return { taken: false };
-    telling = null;
+    const id = ++serial, win = windowId(), epoch = talk.epoch;
+    const stale = () => serial !== id || windowId() !== win || talk.epoch !== epoch;
+    const cancelled = { taken: false };
+    pending = null;
+    clearDraft();
     const paper = talk.paperwork?.match(words) || (talk.daily && require('../daily/common').direct(talk,words,direct ? 'typed' : null))
       || ctx.parts.coach?.command?.(words, { wasAsked: talk.asked });
     if (paper) {
       // A detail entered here must not become a draft, the last question
       // or an onboarding example. Only the private page accepts answers.
-      typed = '';
+      const help = talk.daily?.featureHelp && !talk.asked && require('../features').helpFor(words);
       await paper.run();
-      return { taken: true, stays: false };
+      if (help && !stale()) {
+        pending = { id, win, welcome, words, stays: true };
+        answer(help);
+      }
+      return { taken: true, stays: !!help };
     }
     const game = direct && ctx.parts.sidekick && require('../sidekick/phrases').parse(words);
     const question = game && !['open', 'pause', 'resume'].includes(game.kind);
     const personal = talk.personal?.(words) || ctx.parts.guard?.asks?.(words);
-    if (!settings.key()) return (typed = personal || question ? '' : words), home.open('welcome'), { taken: false };
-    typed = '';
-    // Home has focus, so a game that was just in front cannot be recognized
-    // by foreground alone. Remember only the first visible window behind it.
+    const lens = direct && ctx.parts.lens?.targeted?.(words);
+    if (!settings.key()) {
+      if (!personal && !question && !lens && !talk.asked && !agent.approval) {
+        const local = sums(words) || facts(words);
+        if (local?.answer) {
+          pending = { id, win, welcome, words, stays: true };
+          answer(local.answer);
+          return { taken: true, stays: true };
+        }
+        const { canRecall } = await import('../../renderer/bar.js');
+        if (stale()) return cancelled;
+        if (canRecall(words)) {
+          draft = { id: win, win: home.window(), text: words, until: Date.now() + 30 * 60e3 };
+          draft.win?.once?.('closed', clearDraft);
+        }
+      }
+      home.open('welcome');
+      return cancelled;
+    }
+    // Home owns focus. Remember only the first visible window behind it.
     const raw = ctx.input?.raw;
-    const target = question && raw?.listWindows?.().find((w) => !w.minimized);
-    const gameBehind = target && ctx.parts.sidekick.isGame(target);
-    const pid = gameBehind && raw.pidOf(target.id);
-    const stays = !personal && !gameBehind && plainly(words);
-    if (stays) telling = words;
-    else if (!panelAction(words, home.window?.())) aside();
+    let target, pid;
+    if (question || lens) {
+      try {
+        target = raw?.listWindows?.().find((w) => !w.minimized);
+        if (target) pid = raw.pidOf?.(target.id);
+      } catch {}
+    }
+    const gameBehind = question && target && ctx.parts.sidekick.isGame(target);
+    const scoped = gameBehind || lens;
+    const stays = !personal && !scoped && !ctx.parts.lens?.recognizes?.(words) && (plainly(words) || !!sums(words));
+    if (stays || welcome) pending = { id, win, welcome, words, stays };
+    if (!stays && !panelAction(words, home.window?.())) aside();
     const restored = () => {
-      const w = raw.frontWindow?.();
-      return !!w && !w.bubble && pid && pid === raw.pidOf(w.id) && String(w.id) === String(target.id) && w.title === target.title;
+      try {
+        const w = raw.frontWindow?.();
+        return !!w && !w.bubble && !w.minimized && pid && pid === raw.pidOf(w.id) && String(w.id) === String(target.id) && w.title === target.title;
+      } catch { return false; }
     };
     const moved = () => {
-      talk.emit('caption', { kind: 'say', voice: '', text: 'Bring your game to the front and ask again. I didn’t take a picture.' });
+      const text = gameBehind ? 'Bring your game to the front and ask again. I didn’t take a picture.'
+        : 'Bring the window you want to the front and ask again from Bob’s bar. I didn’t act on another window.';
+      if (pending?.id === id) answer(text, true);
+      talk.emit('caption', { kind: 'say', voice: '', text });
       return { taken: true, stays: false };
     };
-    if (gameBehind) {
+    if (scoped) {
       // Minimize hands focus back without synthesizing a key. Never choose
       // a different game or send a generic command if Windows refuses.
-      for (let i = 0; i < 15 && !restored(); i++) await new Promise((resolve) => setTimeout(resolve, 20));
+      if (!target || !pid) return moved();
+      for (let i = 0; i < 15 && !stale() && !restored(); i++) await new Promise((resolve) => setTimeout(resolve, 20));
+      if (stale()) return cancelled;
       if (!restored()) return moved();
     }
-    if (!talk.active) await ctx.wake({ quiet: true });
-    if (gameBehind && !restored()) return moved();
-    talk.submit(words, direct ? { direct: 'typed' } : {});
+    if (!talk.active && await ctx.wake({ quiet: true }) === false) {
+      if (pending?.id === id) pending = null;
+      return cancelled;
+    }
+    if (stale()) return cancelled;
+    if (scoped && !restored()) return moved();
+    const failed = () => {
+      if (stale()) return;
+      const text = 'I couldn’t finish that request. Check what changed before trying again.';
+      if (pending?.id === id) answer(text, true);
+      else if (!stays) talk.emit('caption', { kind: 'error', voice: '', text });
+    };
+    owner.run(id, async () => {
+      try {
+        const result = await talk.submit(words, direct ? { direct: 'typed', ...(scoped && { anchor: target.id }) } : {});
+        if (result?.ok === false && pending?.id === id) failed();
+      } catch { failed(); }
+    });
     return { taken: true, stays };
   }
 
@@ -332,10 +475,14 @@ module.exports = (ctx, { check = checkKey } = {}) => {
     state: () => state,
     now: present,
     async view() {
-      const [list, waits, spaces, hinted] = await Promise.all([ask('history', 'list'), waiting(), quick('spaces', 'list'), hints()]), kept = list || {};
-      const events = lookAhead(), tasks = today(ctx.parts.tasks?.list?.() || []);
+      const [list, waits, spaces, widgets] = await Promise.all([
+        settings.get('keepUndo') === 0 ? null : quick('history', 'list', { overview: true }),
+        waiting(), quick('spaces', 'list'), home.pages().includes('widgets') && quick('widgets', 'list'),
+      ]);
+      const kept = settings.get('keepUndo') === 0 ? {} : list || {};
+      const events = lookAhead(), tasks = today(waits.tasks), hinted = hints(waits, widgets);
       return {
-        ...state, typed, shortcut: settings.get('shortcut'), wakeWord: settings.get('wakeWord'), pages: home.pages(),
+        ...state, typed: recall(), shortcut: settings.get('shortcut'), wakeWord: settings.get('wakeWord'), pages: home.pages(),
         spent: { ...purse.view(), session: purse.last, ...savings }, where: purse.where(), easy: !!settings.sparing, limit: settings.get('budget'), jobs: await jobs(kept), hints: hinted, now: present(),
         week: week(purse.saved.days, kept.days >= 7 ? kept.jobs : null), // a history that is kept for less knows no week
         tasks, events, headline: headline(events, tasks), needs: needs(waits), news: ctx.parts.updates?.news?.() || null,
@@ -362,7 +509,10 @@ module.exports = (ctx, { check = checkKey } = {}) => {
       held('');
     },
     /** Ctrl K, over everything that is theirs. */
-    find: (words) => seek(words, { ask: (...a) => home.ask(...a), pages: home.pages(), tasks: ctx.parts.tasks?.list?.() }),
+    find: (query) => seek(query, {
+      ask: (...a) => home.ask(...a), tasks: () => ctx.parts.tasks?.list?.(),
+      pages: home.pages().filter((p) => p !== 'history' || settings.get('keepUndo') !== 0),
+    }),
   });
   home.page('settings', {});
   home.page('welcome', {
@@ -374,10 +524,7 @@ module.exports = (ctx, { check = checkKey } = {}) => {
     },
     async run(text) {
       settings.set({ onboarded: true }, { strict: true });
-      trying = String(text || '');
-      const got = await run(text);
-      if (!got.taken) trying = '';
-      return got;
+      return run(text, false, true);
     },
   });
 
@@ -392,7 +539,8 @@ module.exports = (ctx, { check = checkKey } = {}) => {
   const absolute = (file) => typeof file === 'string' && !file.includes('\0') && path.isAbsolute(file);
   const MAX_ACTIONS = 64; // twelve answers × four buttons, plus current notices and retries
   const rememberAction = ({ send, data }) => {
-    if (typeof data !== 'string' || !['island:open', 'island:show', 'island:again'].includes(send)) return;
+    const undo = send === 'island:undo' && (Number.isSafeInteger(data) || (typeof data === 'string' && data.length > 0));
+    if (!undo && (typeof data !== 'string' || !['island:open', 'island:show', 'island:again'].includes(send))) return;
     const key = `${send}|${data}`;
     offered.delete(key); // only offering this exact button again refreshes it
     offered.add(key);
@@ -401,13 +549,26 @@ module.exports = (ctx, { check = checkKey } = {}) => {
   const allowed = (name, data) => typeof data === 'string' && offered.has(`island:${name}|${data}`);
   // An action appended on the next tick belongs only to the answer it
   // came with. Historical buttons that were actually shown still work.
-  let made = null, revision = 0;
+  let made = null, revision = 0, account = 0;
   const later = (acts) => {
     const at = revision;
     setImmediate(() => at === revision && offer(acts));
   };
   // Something went wrong: what helps stands right under it, instead of only being told. A task of its own tries again by itself.
   let last = '';
+  talk.on('account-changed', () => {
+    ++account;
+    ++serial;
+    ++revision;
+    clearDraft();
+    resetReads();
+    last = '';
+    made = pending = planned = stopped = now = null;
+    others = [];
+    lately.length = 0;
+    offered.clear();
+    changed();
+  });
   talk.on('asked', (text) => { last = text; made = null; revision++; });
   const helps = ({ code, by }) => {
     if (code === 'auth') return [{ label: 'Open Settings', send: 'island:settings' }];
@@ -433,11 +594,18 @@ module.exports = (ctx, { check = checkKey } = {}) => {
     if (c.kind === 'done' && saved && Date.now() - saved.at < FRESH_MS) later(aboutFile(saved.file));
   });
   // A job that can be taken back says so on the spot. The history needs a moment to look at what has changed.
-  agent.on('finished', () => setTimeout(async () => {
-    changed();
-    const [last] = (await jobs()) || [];
-    if (last?.undo && Date.now() - last.at < 30 * 60e3 && !agent.running) toBar('caption', { kind: 'acts', acts: [{ label: 'Undo', send: 'island:undo', data: last.id }] });
-  }, 1200).unref?.());
+  agent.on('finished', () => {
+    if (talk.fromPreviousAccount?.() || agent.retiring) return;
+    const at = revision;
+    setTimeout(async () => {
+      if (at !== revision) return;
+      changed();
+      const [last] = (await jobs()) || [];
+      if (at === revision && last?.undo && Date.now() - last.at < 30 * 60e3 && !agent.running) {
+        offer([{ label: 'Undo', send: 'island:undo', data: last.id }]);
+      }
+    }, 1200).unref?.();
+  });
 
   const bar = (name, fn) => listen(() => windows().island, `island:${name}`, fn);
   bar('ready', () => toBar('pages', home.pages()));
@@ -457,11 +625,20 @@ module.exports = (ctx, { check = checkKey } = {}) => {
     try { shell.showItemInFolder(file); } catch { missing(); }
   });
   bar('undo', async (id) => {
-    const text = await home.ask('history', 'turn', { id }).catch((e) => e.message);
-    if (text) talk.emit('caption', { kind: 'done', text: String(text) });
+    if (typeof id !== 'string' && !Number.isSafeInteger(id)) return;
+    if (!offered.delete('island:undo|' + id)) return;
+    const current = account;
+    const text = await Promise.resolve().then(() => current === account && home.ask('history', 'turn', { id })).catch((e) => e.message);
+    if (current === account && text) talk.emit('caption', { kind: 'done', text: String(text) });
   });
 
-  ctx.onQuit(() => purse.timer && purse.save());
+  ctx.onQuit(() => {
+    clearDraft();
+    resetReads();
+    clearTimeout(soon);
+    planned = null;
+    if (purse.timer) purse.save();
+  });
   return { run, jobs, purse };
 };
 Object.assign(module.exports, { Purse, today, week, filled });

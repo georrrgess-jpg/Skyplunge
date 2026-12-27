@@ -165,7 +165,7 @@ test('sorting is quick', () => {
 const { Uia } = require('../src/main/uia');
 /** The real class on a pretend Windows that takes `ms` to answer. */
 function windows(raw, { ms = 0, exe = 'app' } = {}) {
-  const uia = new Uia(), asked = [];
+  const uia = new Uia({ native: false }), asked = [];
   uia.ready = uia.scout.ready = uia.lister.ready = true;
   uia.desk = { windowInfo: () => box, exeOfWindow: () => exe, popupsOver: () => [77] };
   uia.scout.ask = async (m) => (asked.push(m), await new Promise((r) => setTimeout(r, uia.ms ?? ms)), typeof raw === 'function' ? raw(m) : raw);

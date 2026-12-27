@@ -21,8 +21,10 @@ const { Sources } = require('./sources');
 const { methods, buttons, NEAREST } = require('./after');
 const hand = require('./hand');
 const inPaint = require('./paint');
-const { waitForCanvas } = require('./paint-app');
+const { waitForCanvas, isPaint, documentName } = require('./paint-app');
+const { untilStopped } = require('./pending');
 const { forPaint, whileDrawing } = require('./paint-said');
+const { paintIdea } = require('./paint-subject');
 
 const FRESH_MS = 12 * 60e3; // so long "make it darker" is about the picture
 const CLEAR = 0.06; // how hard the edges of an unfinished picture must be to draw from it
@@ -87,35 +89,42 @@ class Studio {
    * @param bill what it costs is added to its `usd`
    */
   async work(fn, { signal, title, bill = { usd: 0 } } = {}) {
+    if (signal?.aborted || this.talk.stopped?.signal?.aborted) return { ok: false, stopped: true, text: '' };
     this.job?.stop.abort();
     const stop = new AbortController(), job = (this.job = { stop, title, bill, inside: !!signal, by: bill.by === undefined ? this.agent.by || null : bill.by }), { epoch } = this.talk;
     this.agent.running || this.talk.setState?.('drawing'); // so the bar has its red button
-    const outer = () => stop.abort();
-    signal?.addEventListener('abort', outer, { once: true });
-    if (signal?.aborted) stop.abort();
+    const outer = () => stop.abort(), parents = new Set([signal, this.talk.stopped?.signal].filter(Boolean));
+    for (const parent of parents) {
+      parent.addEventListener('abort', outer, { once: true });
+      if (parent.aborted) stop.abort();
+    }
     const watch = setInterval(() => {
       // Said "stop", went to rest, or closed the board while it was still empty.
       if (this.talk.epoch !== epoch || (job.id && !this.board.current())) stop.abort();
     }, 60);
     try {
-      return await fn(stop.signal, job);
+      stop.signal.throwIfAborted();
+      const result = await fn(stop.signal, job);
+      stop.signal.throwIfAborted();
+      return result;
     } catch (e) {
-      this.leave(job);
-      if (e.code === 'refused') return { ok: false, refused: true, text: 'Okay, I won’t.' };
+      if (!this.job || this.job === job || job.id !== this.job.id) this.leave(job);
       if (stopped(e) || stop.signal.aborted) return { ok: false, stopped: true, text: '', error: e };
+      if (e.code === 'refused') return { ok: false, refused: true, text: 'Okay, I won’t.' };
       throw e;
     } finally {
       clearInterval(watch);
-      signal?.removeEventListener('abort', outer);
+      for (const parent of parents) parent.removeEventListener('abort', outer);
       if (this.job === job) {
         this.job = null;
-        if (this.talk.state === 'drawing' && !this.agent.running) this.talk.setState('ready');
+        if (!this.agent.running && !this.agent.approval && ['drawing', 'asking'].includes(this.talk.state)) this.talk.setState('ready');
       }
     }
   }
 
   /** Has the image model make something, and notes what it cost where it belongs. */
   order(job, c, how) {
+    how.signal?.throwIfAborted();
     const { thrift } = this.agent;
     return this.maker.make(c, { ...how, onCost: (usd) => {
       job.bill.usd += usd;
@@ -136,19 +145,37 @@ class Studio {
     return (await this.agent.askApproval(question)).yes;
   }
 
+  // A drawing may still be asking after the queue has moved it to rendering.
+  // Dismiss only the question this call opened, never a later job's question.
+  async permission(signal, start) {
+    if (!signal) return start();
+    const { agent } = this;
+    let mine;
+    try {
+      return await untilStopped(signal, () => {
+        const before = agent.approval, result = start();
+        if (agent.approval !== before) mine = agent.approval;
+        return result;
+      });
+    } finally {
+      if (signal.aborted && mine && agent.approval === mine) agent.answer(false, 'they pressed stop', mine.id);
+    }
+  }
+
   /** May this be spent? Beyond the budget, or for something dear, he asks. */
-  async afford(usd, what) {
+  async afford(usd, what, signal) {
     const { agent } = this, over = agent.spent + usd > agent.limit;
     if (!over && usd < ASK_ABOVE) return true;
-    const yes = await this.ask(over ? `${what} costs about ${cents(usd)}, and you’ve used $${agent.spent.toFixed(2)} this session. Go ahead?` : `${what} will cost about ${cents(usd)}. Go ahead?`);
+    const yes = await this.permission(signal, () => this.ask(over ? `${what} costs about ${cents(usd)}, and you’ve used $${agent.spent.toFixed(2)} this session. Go ahead?` : `${what} will cost about ${cents(usd)}. Go ahead?`));
+    signal?.throwIfAborted();
     if (yes && over) agent.limit = agent.spent + usd + this.budget();
     return yes;
   }
 
   /** For the maker: when it has to go on with a dearer model, what was agreed to no longer holds. Asked once for all of a wish. */
-  again(c, inputs = 0) {
+  again(c, inputs = 0, signal) {
     let said = null;
-    return () => (said ||= this.afford(this.maker.price({ ...c, inputs }), `This account needs another picture model. ${c.n > 1 ? `Making ${c.n} pictures` : 'A picture'}`));
+    return () => (said ||= this.afford(this.maker.price({ ...c, inputs }), `This account needs another picture model. ${c.n > 1 ? `Making ${c.n} pictures` : 'A picture'}`, signal));
   }
 
   // ----------------------------------------------------------------- showing ---
@@ -181,14 +208,14 @@ class Studio {
    * @returns false when it is unfinished and still too much of a blur to draw from
    */
   async watch(id, src, signal, { ms, unfinished = false, lines } = {}) {
-    const image = src.data ? src : await this.easel.read({ src, most: 900 });
+    const image = src.data ? src : await untilStopped(signal, () => this.easel.read({ src, most: 900 }, signal));
     if (unfinished && sharpness(image) < CLEAR) return false;
     if (signal.aborted) throw Object.assign(new Error('stopped'), { code: 'stopped' });
-    const traced = await this.trace(image, { lines });
+    const traced = await untilStopped(signal, () => this.trace(image, { lines }, signal));
     if (signal.aborted) throw Object.assign(new Error('stopped'), { code: 'stopped' });
     const painting = this.board.strokes(id, { width: traced.width, height: traced.height, strokes: traced.strokes.map(({ d, color, width, fill }) => ({ d, color, width, fill })), base: base(image, traced.kind), ms: ms || timeFor(traced) });
     // The board finishes by itself when it is closed; a stop need not wait for it.
-    await Promise.race([painting, new Promise((_, no) => signal.addEventListener('abort', () => no(Object.assign(new Error('stopped'), { code: 'stopped' })), { once: true }))]);
+    await untilStopped(signal, () => painting);
     return true;
   }
 
@@ -267,7 +294,7 @@ class Studio {
     const picks = got.filter((g) => g.status === 'fulfilled').map((g) => g.value.image);
     if (stop.aborted || !picks.length) throw got.find((g) => g.reason)?.reason || Object.assign(new Error('stopped'), { code: 'stopped' });
     if (picks.length === 1) this.keep({ c, image: picks[0] }, { fresh: true, id: job.id });
-    else this.keep({ c, image: await this.easel.grid({ list: picks }), picks }, { fresh: true, id: job.id });
+    else this.keep({ c, image: await untilStopped(stop, () => this.easel.grid({ list: picks }, stop)), picks }, { fresh: true, id: job.id });
     return { ok: true, text: picks.length === 1 ? 'Here you go.' : `Here are ${picks.length}. Which number do you like?`, note: `On the board: ${picks.length} versions of ${c.title}, numbered.` };
   }
 
@@ -283,7 +310,7 @@ class Studio {
     if (!c.loose && !job.id) this.wait(job, c, 'Bob is drawing');
     onBegin(c);
     // A critical look at a small copy before anyone sees it. It is enough to begin with, too.
-    const small = await this.easel.read({ src: svg, most: 640 }), { faults } = look(small);
+    const small = await untilStopped(stop, () => this.easel.read({ src: svg, most: 640 }, stop)), { faults } = look(small);
     if (faults.includes('blank')) {
       this.leave(job);
       return { ok: false, ask: true, text: '', note: 'The drawing came out empty. Nothing was shown. Write it again with larger things inside 0 to 100.' };
@@ -291,7 +318,8 @@ class Studio {
     if (faults.includes('cut') && given) svg = given.svg.replace(/viewBox="([^"]+)"/, (_, b) => { const [x, y, w, h] = b.split(' ').map(Number); return `viewBox="${x - w * 0.09} ${y - h * 0.09} ${w * 1.18} ${h * 1.18}"`; });
     const sound = !faults.includes('pale') && !(faults.includes('cut') && given);
     // Drawn once, then handled as a picture: its filters are too slow to be worked out again at every size.
-    const full = this.easel.picture({ src: svg }).then((p) => (faults.includes('pale') ? this.easel.effect({ src: p, name: 'contrast', amount: 1.6 }) : p));
+    const full = untilStopped(stop, () => this.easel.picture({ src: svg }, stop)).then((p) =>
+      faults.includes('pale') ? untilStopped(stop, () => this.easel.effect({ src: p, name: 'contrast', amount: 1.6 }, stop)) : p);
     full.catch(() => {});
     if (watching && !c.loose) await this.watch(job.id, sound ? small : await full, stop, given || LINES.has(this.medium(c)) ? {} : { lines: false }).catch((e) => { if (stopped(e)) throw e; console.error('Drawing:', e.message); });
     const image = await full;
@@ -328,7 +356,8 @@ class Studio {
   // ------------------------------------------------------------ on the screen ---
   /** Lays a loose picture where the screen is calm, drawn stroke by stroke. */
   async onScreen(v, stop, why = '') {
-    const image = await this.easel.read({ src: v.image, most: 700 }), traced = await this.trace(image, { size: 420 });
+    const image = await untilStopped(stop, () => this.easel.read({ src: v.image, most: 700 }, stop));
+    const traced = await untilStopped(stop, () => this.trace(image, { size: 420 }, stop));
     if (stop.aborted) throw Object.assign(new Error('stopped'), { code: 'stopped' });
     v.strokes = { width: traced.width, height: traced.height, strokes: traced.strokes.map(({ d, color, width, fill }) => ({ d, color, width, fill })), ms: Math.min(6500, timeFor(traced)) };
     v.ratio = image.width / image.height;
@@ -399,13 +428,21 @@ class Studio {
   }
 
   /** Draws with the user's own mouse on a canvas that the model has pointed out. */
-  inside(c, box, { ref = null, signal, bill, onBegin }) {
-    return this.work(async (stop, job) => {
+  inside(c, box, { ref = null, signal, bill, onBegin, owner }) {
+    const draw = async (stop, job) => {
+      stop.throwIfAborted();
       const where = this.front();
+      const source = this.agent.input.front?.();
+      const document = isPaint(source) && documentName(source.title);
+      const current = () => {
+        const { input } = this.agent;
+        if (this.front().key !== where.key) return false;
+        return !document || documentName(input.raw?.titleOf?.(where.id) ?? input.front?.()?.title) === document;
+      };
       box = this.within(box, where);
       if (box.w < 120 || box.h < 90) throw new Error('that canvas is too small to draw on');
       const ratio = Math.max(0.5, Math.min(2, box.w / box.h)), h = 700, size = { w: Math.round(h * ratio), h };
-      const known = ref ? null : compose(wishFor(c), { alone: true, ratio });
+      const known = ref ? null : paintIdea(c, ratio, true);
       let src, ink = null;
       const own = c.free || !this.maker.model;
       if (ref) src = ref.image;
@@ -415,14 +452,16 @@ class Studio {
         [src, ink] = ['flat', 'colouring'].map((medium) => paint(known.script, { ...size, medium, clear: medium === 'flat', seed: c.wish }).svg);
       } else {
         const quick = { ...c, quality: 'low', background: 'opaque', size: ratio > 1.2 ? FORMATS.landscape : ratio < 0.8 ? FORMATS.portrait : FORMATS.square, prompt: `${c.subject}.\nSimple bold picture on a pure white background: clean dark outlines, about six flat colours, large shapes, no shading, no texture, no background scenery, no text.` };
-        if (!(await this.afford(this.maker.price(quick), 'A picture to draw from'))) return { ok: false, refused: true, text: 'Okay, I won’t.' };
-        ({ image: src } = await this.order(job, quick, { signal: stop, agree: this.again(quick) }));
+        if (!(await this.afford(this.maker.price(quick), 'A picture to draw from', stop))) return { ok: false, refused: true, text: 'Okay, I won’t.' };
+        ({ image: src } = await untilStopped(stop, () => this.order(job, quick, { signal: stop, agree: this.again(quick, 0, stop) })));
       }
       onBegin(c);
-      const image = await this.easel.read({ src, most: 900 }), k = Math.min(box.w / image.width, box.h / image.height);
-      const traced = await this.trace(ref ? hand.vivid(image) : image, { most: ref ? 300 : 90, size: 340, brush: false, hatch: (ref ? 6 : 9) / k, inks: hand.INKS, ...(ink ? { lines: false } : {}) });
+      const read = (src) => untilStopped(stop, () => this.easel.read({ src, most: 900 }, stop));
+      const trace = (image, options) => untilStopped(stop, () => this.trace(image, options, stop));
+      const image = await read(src), k = Math.min(box.w / image.width, box.h / image.height);
+      const traced = await trace(ref ? hand.vivid(image) : image, { most: ref ? 300 : 90, size: 340, brush: false, hatch: (ref ? 6 : 9) / k, inks: hand.INKS, ...(ink ? { lines: false } : {}) });
       // A drawing that is all lines has nothing to be coloured in: its lines are followed, and that is all.
-      const lines = traced.kind === 'lines' ? {} : ref ? { kind: 'lines', strokes: (await this.trace(image, { after: true, medium: 'lines', size: 460 })).strokes } : await this.trace(ink ? await this.easel.read({ src: ink, most: 900 }) : image, { lines: true, hatch: 4 / k });
+      const lines = traced.kind === 'lines' ? {} : ref ? { kind: 'lines', strokes: (await trace(image, { after: true, medium: 'lines', size: 460 })).strokes } : await trace(ink ? await read(ink) : image, { lines: true, hatch: 4 / k });
       const plan = hand.plan(traced, box, { lines: lines.kind === 'lines' ? lines : null, ...(ref ? { seconds: 85, most: 500, share: 0.35 } : {}) }), { agent } = this;
       const steady = agent.steady(stop), { input } = agent;
       /** Is the pointer still where he left it? He lifts it hundreds of times, and each time they may reach for the mouse. */
@@ -435,29 +474,40 @@ class Studio {
         steady();
       };
       // Making the picture took a while: is everything still where it was pointed out?
-      if (this.front().key !== where.key) throw new Error('the window in front has changed or moved in the meantime, so not a line was drawn. Look again and point out the canvas');
+      if (!current()) throw new Error('the window in front has changed or moved in the meantime, so not a line was drawn. Look again and point out the canvas');
+      const check = (p) => {
+        stop.throwIfAborted();
+        const at = input.windowAt?.(p.x, p.y);
+        if (!current() || (at !== undefined && String(at) !== String(where.id))) throw new Error('the drawing window changed or is covered. I stopped drawing');
+      };
+      const press = async (hit) => {
+        await waitForCanvas(input, where.id, stop);
+        mine();
+        check(hit);
+        await input.click(hit.x, hit.y, { signal: stop, sure: () => check(hit) });
+      };
       let squares = null; // where the colours are, by name
       const deps = {
         ...(ref ? { seconds: 100 } : {}),
-        signal: stop, mine, front: () => this.front().key,
+        signal: stop, mine, front: () => current() ? where.key : '',
         stroke: async (points) => {
           await waitForCanvas(input, where.id, stop);
           mine();
-          if (this.front().key !== where.key) throw new Error('the drawing window moved while I waited');
-          return input.stroke(points, stop);
+          check(points[0]);
+          return input.stroke(points, stop, { sure: () => check(points[0]) });
         },
         seen: async (points) => {
           await new Promise((r) => setTimeout(r, 120)); // until it is on the screen
           // Every dot of the screen: in a smaller picture a thin line has no colour of its own.
-          const { src: dataUrl, bounds: b } = await this.wide(), some = [0.12, 0.25, 0.4, 0.55].map((f) => points[Math.floor((points.length - 1) * f)]);
-          return this.easel.mark({ src: dataUrl, points: some.map((p) => [(p.x - b.x) / b.width, (p.y - b.y) / b.height]) }).catch(() => null);
+          if (!current()) return null;
+          const { src: dataUrl, bounds: b } = await untilStopped(stop, () => this.wide()), some = [0.12, 0.25, 0.4, 0.55].map((f) => points[Math.floor((points.length - 1) * f)]);
+          return untilStopped(stop, () => this.easel.mark({ src: dataUrl, points: some.map((p) => [(p.x - b.x) / b.width, (p.y - b.y) / b.height]) }, stop).catch(() => null));
         },
         pick: async (name) => {
           // Not every Paint tells what its colours are called. Then they are found by looking, once.
           const hit = squares?.get(name) || (await agent.findNamed([name], stop, { tries: squares ? 1 : 2, exact: true }).catch(() => null)) || (squares ||= await this.squares(box).catch(() => new Map())).get(name);
           if (!hit) return false;
-          mine();
-          await input.click(hit.x, hit.y, { signal: stop });
+          await press(hit);
           await new Promise((r) => setTimeout(r, 90));
           return true;
         },
@@ -468,22 +518,29 @@ class Studio {
         if (!['nothing', 'tool'].includes(done.cut) || stop.aborted) break;
         const hit = await this.tool(tool, stop);
         if (!hit) continue;
-        mine();
-        const { key } = this.front();
-        await input.click(hit.x, hit.y, { signal: stop });
+        await press(hit);
         await new Promise((r) => setTimeout(r, 250));
-        if (this.front().key !== key) { // its list has opened after all
-          await input.combo(['esc']);
+        if (this.front().key !== where.key) {
+          // Escape is only for a list belonging to the original window.
+          const popup = () => input.popupsOver?.(where.id)?.some((id) => String(id) === String(input.foreground()));
+          if (!popup()) throw new Error('the drawing window changed. I stopped drawing');
+          await waitForCanvas(input, where.id, stop);
+          if (!popup()) throw new Error('the drawing window changed. I stopped drawing');
+          await input.combo(['esc'], stop);
           await new Promise((r) => setTimeout(r, 200));
         }
+        if (this.front().key !== where.key) throw new Error('the drawing window changed. I stopped drawing');
         done = await hand.draw(plan, deps);
       }
       if (done.cut === 'tool' && !stop.aborted) done = await hand.draw(plan, { ...deps, trust: true });
       if (stop.aborted) throw Object.assign(new Error('stopped'), { code: 'stopped' });
       if (done.cut === 'nothing') throw new Error('the first line left nothing on the canvas. Pick a brush or pencil and check where the canvas is, then try again');
       const some = done.cut === 'window' ? ' The window was moved or another came to the front, so it is unfinished.' : done.cut === 'time' ? ' It was cut short so as not to take too long.' : '';
-      return { ok: true, text: 'There it is.', note: `Drew ${c.title} on the canvas with ${done.lines} strokes in ${Math.round(done.ms / 1000)} s.${some}${done.missing.length ? ` There was no ${[...new Set(done.missing)].join(', ')} to pick, so those colours are missing.` : ''}` };
-    }, { signal, bill, title: c.title });
+      if (!done.lines) return { ok: false, text: 'I couldn’t get any lines onto that canvas.' };
+      return { ok: !some, text: some ? `I stopped after ${done.lines} strokes.${some}` : 'There it is.', note: `Drew ${c.title} on the canvas with ${done.lines} strokes in ${Math.round(done.ms / 1000)} s.${some}${done.missing.length ? ` There was no ${[...new Set(done.missing)].join(', ')} to pick, so those colours are missing.` : ''}` };
+    };
+    // Changing tools on the same sheet must not replace the queue's stop button.
+    return owner ? draw(owner.stop.signal, owner) : this.work(draw, { signal, bill, title: c.title });
   }
 
   // ------------------------------------------------------------------ changes ---
@@ -503,8 +560,8 @@ class Studio {
       return this.regenerate(again, { signal, bill, onBegin });
     }
     if (a.kind === 'version') return Promise.resolve(this.turnTo(a));
-    if (a.kind === 'effect') return this.work(async () => {
-      const image = await this.easel.effect({ src: v.image, name: a.effect, amount: a.amount });
+    if (a.kind === 'effect') return this.work(async (stop) => {
+      const image = await untilStopped(stop, () => this.easel.effect({ src: v.image, name: a.effect, amount: a.amount }, stop));
       this.keep({ ...v, image, script: null });
       return { ok: true, text: '', note: `Done on the board: ${a.effect}.` };
     }, { signal });
@@ -512,8 +569,9 @@ class Studio {
     if (a.kind === 'format') {
       const size = FORMATS[a.format], next = { ...c, format: a.format, size };
       if (v.script) return this.remake(v, next, onBegin, signal);
-      if (!c.say) return this.work(async () => {
-        this.keep({ ...v, c: next, image: await this.easel.crop({ src: v.image, ratio: size[0] / size[1] }) });
+      if (!c.say) return this.work(async (stop) => {
+        const image = await untilStopped(stop, () => this.easel.crop({ src: v.image, ratio: size[0] / size[1] }, stop));
+        this.keep({ ...v, c: next, image });
         return { ok: true, text: '', note: `The picture is now ${a.format}.` };
       }, { signal });
       return this.edit(`Recompose this picture for a ${a.format} format. Nothing important may be cut off.`, next, { signal, bill, onBegin });
@@ -663,6 +721,14 @@ class Studio {
   }
 
   // --------------------------------------------------------------- what is said ---
+  // “Draw a dog, no AI” is not a correction to “draw AI”. Only intervene
+  // on a Paint request with a constraint. “No, a cat” is still a correction.
+  paintAsSaid(text) {
+    if (!this.planner || !/\bno \w/i.test(text) || !/\b(?:draw|sketch|paint|doodle|illustrate|copy|replicate|recreate|redraw|trace)\b/i.test(text)) return false;
+    const p = forPaint(text, { front: this.paintInFront, given: !!this.sources.given });
+    return !!(p?.free || p?.mouse || p?.noMouse || p?.blocked || p?.clarify);
+  }
+
   /** For session.use: takes plain wishes at once, without asking the model. */
   skill() {
     return {
@@ -705,6 +771,7 @@ class Studio {
   /** Answers as soon as the work has begun; the rest goes on while they talk or work on. */
   async told(text, start, words = '', by = this.talk.by || null, onDrawing) {
     this.asked = text;
+    const { epoch } = this.talk, turn = (this.drawingTurn = {});
     const bill = { usd: 0, picture: true, going: true, by }; // goes with what he says about it, so that he knows what it cost
     const made = (r) => this.talk.emit?.('made', { by, ok: !!r.ok, stopped: !!(r.stopped || r.refused), text: r.text || '', ...(r.file && { file: r.file, inline: !!r.acts }) });
     let begun, over = false;
@@ -720,7 +787,12 @@ class Studio {
       return said && { ...said, spent: bill };
     }
     all.then((r) => {
-      if (r.stopped) return void (made(r), this.talk.emit?.('caption', { kind: 'clear' })); // "Drawing…" is no longer true
+      if (r.stopped) {
+        made(r);
+        // A delayed renderer must never erase “Stopped” or the next answer.
+        if (this.drawingTurn === turn && this.talk.epoch === epoch) this.talk.emit?.('caption', { kind: 'clear' });
+        return;
+      }
       const said = this.reply(r);
       if (said === null) return this.pass(text);
       made(r);
@@ -728,7 +800,7 @@ class Studio {
         this.talk.cameUp?.();
         // A saved file is the final answer even if its app failed to open.
         // Keep its name out of the reusable, on-disk voice cache.
-        this.agent.emit('caption', { kind: r.ok || r.file ? 'done' : 'say', text: said.answer, stock: r.ok && !r.file, spent: bill, ...(said.acts && { acts: said.acts }) });
+        this.agent.emit('caption', { kind: r.ok || r.file ? 'done' : 'say', text: said.answer, stock: r.ok && !r.file, spent: bill, ...(said.voice !== undefined && { voice: said.voice }), ...(said.acts && { acts: said.acts }) });
       }
       if (r.note) this.agent.remember?.('bob', r.ok ? r.note : said.answer);
     });
@@ -743,7 +815,7 @@ class Studio {
       this.agent.note(r.note);
       return null;
     }
-    return { answer: r.text ?? '', ...(r.acts && { acts: r.acts }) };
+    return { answer: r.text ?? '', ...(r.file && { voice: r.ok ? 'It’s open in Paint.' : 'I saved the drawing, but I couldn’t confirm it opened in Paint.' }), ...(r.acts && { acts: r.acts }) };
   }
 
   /** A button under the picture: the same as saying it. */

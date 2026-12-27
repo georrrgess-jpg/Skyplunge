@@ -41,6 +41,7 @@ module.exports = (ctx) => {
   // --- by asking -------------------------------------------------------------------
   const prefer = (conversation) => talk.emit('prefer', { conversation });
   function natural() {
+    if (settings.sessionSaver) return 'Session Saver pauses Natural conversation. End Session Saver in Cost coach to use it.';
     allowance.mark({ offered: true });
     if (settings.get('conversation') === 'natural') return 'We already talk that way. Just speak whenever you like, also while I do.';
     if (settings.get('voice') !== 'natural') return 'That needs my natural voice. You can switch it on under Voice in the settings.';
@@ -65,7 +66,7 @@ module.exports = (ctx) => {
 
   // --- offered once ------------------------------------------------------------------
   let timer = null;
-  const wanted = () => !allowance.kept.offered && settings.get('conversation') === 'quick' && settings.get('voice') === 'natural' && !!settings.key();
+  const wanted = () => !settings.sessionSaver && !allowance.kept.offered && settings.get('conversation') === 'quick' && settings.get('voice') === 'natural' && !!settings.key();
   const free = () => talk.active && talk.state === 'ready' && !talk.muted && !(agent.running || agent.approval || talk.asked || talk.speaking || talk.busy > 0 || talk.held || agent.offered || speaker.talking());
   talk.on('asked', () => {
     clearTimeout(timer);

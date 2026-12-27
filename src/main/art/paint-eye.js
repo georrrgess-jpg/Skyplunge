@@ -43,7 +43,9 @@ function sheet({ width, height, data }, part = { x: 0, y: 0, w: width, h: height
   const w = best.r - best.l, h = low - top + 1;
   if (h < small * 0.6) return null;
   let ink = 0, all = 0;
-  for (let y = top; y <= low; y += 2) for (let x = best.l; x < best.r; x += 2) { all++; if (!blank(data, (y * width + x) * 4)) ink++; }
+  // A single pencil line on an odd row or column used to fall between
+  // samples. Emptiness decides whether resizing and clearing are safe.
+  for (let y = top; y <= low; y++) for (let x = best.l; x < best.r; x++) { all++; if (!blank(data, (y * width + x) * 4)) ink++; }
   const cut = [best.l <= x0 && 'left', best.r >= x1 && 'right', top <= y0 && 'top', low >= y1 - 1 && 'bottom'].filter(Boolean);
   return { x: best.l, y: top, w, h, ink: ink / all, cut };
 }
@@ -85,7 +87,7 @@ function framed({ width, height, data }, { w, h }) {
   if (x === 0 || x >= width - 60 || y >= height - 40) return null;
   const box = { x, y, w: Math.min(w, width - x), h: Math.min(h, height - y) };
   let ink = 0, all = 0;
-  for (let v = y; v < y + box.h; v += 2) for (let u = x; u < x + box.w; u += 2) { all++; if (!blank(data, at(u, v))) ink++; }
+  for (let v = y; v < y + box.h; v++) for (let u = x; u < x + box.w; u++) { all++; if (!blank(data, at(u, v))) ink++; }
   return { ...box, ink: ink / all, cut: [w > box.w && 'right', h > box.h && 'bottom'].filter(Boolean) };
 }
 

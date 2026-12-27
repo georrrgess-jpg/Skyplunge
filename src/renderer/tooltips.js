@@ -73,4 +73,8 @@ export function startTips(doc = document) {
   doc.addEventListener('pointerdown', away, true);
   doc.documentElement.addEventListener('pointerleave', away);
   doc.addEventListener('keydown', away, true);
+  return () => {
+    away();
+    tip.replaceChildren();
+  };
 }

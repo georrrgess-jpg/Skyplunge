@@ -7,7 +7,7 @@ const { tidy } = require('../language');
 const { DAYS, plan, view, shopping } = require('../daily/dinner');
 module.exports = (ctx) => {
   const db = record(ctx, 'dinner'), { home, talk, parts } = ctx;
-  let initial = '', pending, mail, sent = '', sending = false;
+  let initial = '', pending, mail, sent = '', sending = false, revision = 0;
   let reading = false;
   // The speaker is shared with guides and conversation. Once either takes over,
   // leaving a recipe should no longer silence it.
@@ -22,21 +22,42 @@ module.exports = (ctx) => {
     if (ctx.speaker?.byWindows !== false) ctx.speaker?.stop?.();
   };
   const timers = new Map();
-  const show = () => ({ ...view(pending || db.read()), pending: !!pending });
+  const show = () => ({ ...view(pending || db.read()), pending: !!pending, revision });
+  // A replacement preview describes both the meal and the current checklist.
+  // A check, a new draft or a forgotten plan invalidates that comparison.
+  function update(draft) {
+    revision++;
+    initial = '';
+    pending = draft;
+    mail = null;
+  }
   function save(data) {
     db.put(data);
-    pending = mail = null;
+    update(null);
+    return show();
+  }
+  function review(data) {
+    update(data);
     return show();
   }
   function make(input, change) {
     const before = db.read();
     const out = plan(before, input, change);
-    if (out.blocked.length || (!change && out.excluded.length)) {
-      pending = out;
-      mail = null;
-      return show();
-    }
+    if (out.blocked.length || (!change && out.excluded.length)) return review(out);
     return save(out);
+  }
+  function replacement({day,pick,id,fast,revision:seen},preview) {
+    const old = pending || db.read();
+    const plate = view(old).plates.find((p) => p.day === day);
+    if (!plate || (preview && id !== plate.id) || (seen !== undefined && seen !== revision))
+      throw Error('Your plan changed. Review the replacement again.');
+    if ((!preview || pick !== undefined) && !plate.choices.some((x) => x.id === pick))
+      throw Error('Choose a replacement that fits your home card.');
+    const next = plan(old,old.card,{day,pick,fast:fast === true});
+    if (!preview) return pending || next.blocked.length ? review(next) : save(next);
+    const {plates,list,total} = view(next);
+    const {id:choice,name,minutes,items,foods,gear,cost} = plates.find((p) => p.day === day);
+    return {revision,meal:{id:choice,name,minutes,items,foods,gear,cost},list,total};
   }
   function selected(day, id) {
     if (pending) throw Error('Review the replacements first.');
@@ -55,7 +76,7 @@ module.exports = (ctx) => {
     if (done) checked.add(name); else checked.delete(name);
     return save({ ...s, checked: [...checked] });
   }
-  const reset = () => { stop(); pending = mail = null; };
+  const reset = () => { stop(); update(null); };
   const edge = page(ctx, 'dinner', {
     view() { const s = show(); if (initial) s.card.fridge = initial; initial = ''; return s; },
     plan: (input) => make(input),
@@ -64,13 +85,8 @@ module.exports = (ctx) => {
       return save({ ...pending, blocked: [] });
     },
     discard() { reset(); return show(); },
-    replace({day,pick}) {
-      const old = pending || db.read();
-      const next = plan(old,old.card,{day,pick});
-      if (!pending) return save(next);
-      pending = next;
-      return show();
-    },
+    preview: (request) => replacement(request,true),
+    replace: (request) => replacement(request,false),
     swap({ day, fast }) { selected(day); return make(db.read().card, { day, fast }); },
     like(day) {
       const { id } = selected(day), s = db.read();
@@ -147,7 +163,7 @@ module.exports = (ctx) => {
     clear() { reset(); db.list().forEach((x) => db.drop(x.id)); return show(); },
   }, () => { stop(); mail = null; });
   voice(talk,'dinner',{ order: 7.12, match(text, info = {}) {
-    if (info.wasAsked || info.practice) return;
+    if (info.wasAsked || info.practice || talk.agent?.approval) return;
     const t = tidy(text).replace(/[?!.]+$/, '');
     const request = /^(?:what are we eating this week|plan (?:my |our )?(?:dinners|meals)(?: this week| for the week)?)(?:[?.,! ]+(?:i have|we have|with|in (?:my |the )?fridge (?:is|are)) (.+))?$/i.exec(t);
     const fast = /^(?:something faster|(?:make|do) something quicker) (?:on |for )?(\w+)$/i.exec(t);
@@ -177,5 +193,10 @@ module.exports = (ctx) => {
       return { answer };
     } };
   } });
-  return { list: db.list, drop(id) { reset(); db.drop(id); home.tell('dinner', { refresh: true }); } };
+  return { list: db.list, drop(id) {
+    if (!db.list().some((item) => item.id === id)) return;
+    db.drop(id);
+    reset();
+    home.tell('dinner', { refresh: true, cleared: true });
+  } };
 };

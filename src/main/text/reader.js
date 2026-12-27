@@ -212,6 +212,7 @@ class Reader {
     clearInterval(this.timer);
     this.state = 'off';
     this.all = [];
+    this.begins = [];
     this.i = 0;
   }
 

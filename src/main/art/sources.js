@@ -13,6 +13,7 @@ const IMAGE = /\.(?:png|jpe?g|jfif|gif|webp|bmp|avif)$/i;
 const OTHER = /\.(?:heic|heif|tiff?|raw|cr2|nef|psd|svg)$/i; // pictures that cannot be opened here
 const VIEWER = /^(?:microsoft\.photos|photos|photosapp|i_view(?:32|64)|irfanview|xnview|imageglass|nomacs|dllhost|mspaint|honeyview|fsviewer|jpegview|qimgv|eog|gwenview|feh)$/i;
 const SECRETS = /1password|keepass|bitwarden|lastpass|dashlane|enpass|nordpass|proton ?pass|roboform|authenticator/i;
+const privateWindow = ({ title, exe }) => isPrivate(title) || SECRETS.test(`${exe} ${title}`);
 const FOLDERS = { download: 'downloads', photos: 'pictures' };
 
 /** What a file really is goes by its first bytes, not by its name. */
@@ -63,24 +64,27 @@ class Sources {
   }
 
   /** @param want from reference.js @returns { image, name, from } or { none: true, text? } */
-  async find(want) {
+  async find(want, signal) {
+    signal?.throwIfAborted();
     const last = (r) => r || { none: true };
     if (want.kind === 'file' || want.kind === 'latest') return this.named(want);
     if (want.kind === 'mine') return last(await this.mine(want.name));
     if (want.kind === 'copied') return last(await this.clip());
     if (want.kind === 'kept') return last(this.given || (await this.clip()));
+    if (want.kind === 'pointed' && this.given) return this.given;
     let window = this.front() || {};
     // With an empty Paint in front, or on one side of the screen: then it is in another window.
-    if (want.side || (want.paint && /^mspaint(?:\.exe)?$/i.test(window.exe || ''))) window = (await this.beside?.(want.side || '')) || (want.side ? window : {});
-    const given = () => this.given, picked = () => this.picked(window), clip = () => this.clip(), looks = [() => this.shown(window), () => this.seen(window)];
+    if (want.side || (want.paint && /^mspaint(?:\.exe)?$/i.test(window.exe || ''))) window = (await this.beside?.(want.side || '', signal)) || (want.side ? window : {});
+    const given = () => this.given, picked = () => this.picked(window), clip = () => this.clip(), looks = [() => this.shown(window), () => this.seen(window, signal)];
     // What is in a private window stays there. What they have copied out of it themselves is theirs to give.
-    if (isPrivate(window.title) || SECRETS.test(`${window.exe} ${window.title}`)) {
+    if (privateWindow(window)) {
       if (want.kind === 'front') return { none: true, sure: true, text: 'That window is private, so I don’t look into it. Copy the picture and ask me again.' };
       looks.length = 0;
     }
     const [shown, seen] = looks, sure = !want.bare && !want.vague;
     const ways = { selected: [picked, clip], front: [shown, seen], pointed: [given, picked, shown, clip, sure && seen] }[want.kind] || [];
     for (const way of ways) {
+      signal?.throwIfAborted();
       const r = way && (await way());
       if (r) return r;
     }
@@ -107,15 +111,17 @@ class Sources {
     return hits.length === 1 || (hits.length && hits[0].time !== hits[1].time) ? this.open(hits[0].file, 'open') : null;
   }
 
-  async seen(window) {
+  async seen(window, signal) {
+    signal?.throwIfAborted();
     if (!window.id && this.beside) return null;
-    const shot = await this.look(window);
+    const shot = await this.look(window, signal);
+    signal?.throwIfAborted();
     if (shot && window.half) {
       const { area: a } = shot;
       shot.area = { ...a, x: a.x + (window.half === 'right' ? a.w / 2 : 0), w: a.w / 2 };
       shot.pointer = null;
     }
-    const image = shot && (await this.region(shot).catch(() => null));
+    const image = shot && (await this.region(shot, signal).catch(() => null));
     return image ? { image, name: 'the picture on your screen', from: 'screen' } : null;
   }
 
@@ -145,4 +151,4 @@ class Sources {
   }
 }
 
-module.exports = { Sources, titled, kindOf, selected };
+module.exports = { Sources, titled, kindOf, selected, privateWindow };

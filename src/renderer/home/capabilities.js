@@ -1,15 +1,15 @@
 // The shortcuts on Start and the slash menu use the same commands. Browsing them here
 // can open a page or prepare an editable request, but never starts work on the PC.
-import { palette } from '../palette.js';
 import { ICONS } from '../icons.js';
 import { TOOLS } from '../appearance.js';
+import { commandIndex } from './start-commands.js';
 
 const COLOURS = { Do: 'spaces', Ask: 'connections', Learn: 'lab', Show: 'skills', 'On screen': 'widgets', Remember: 'memory', Bob: 'files' };
 
-export function capabilities({ pages, ui, go, draft, state = {} }) {
+export function capabilities({ pages, index = commandIndex(pages), ui, go, draft, state = {} }) {
   const { h, icon } = ui;
-  const commands = (q = '') => palette('/' + q, { pages });
-  const all = commands(), available = new Map(all.filter((c) => c.data && TOOLS[c.data]).map((c) => [c.data, c]));
+  const { all, find } = index;
+  const available = new Map(all.filter((c) => TOOLS[c.target]).map((c) => [c.target, c]));
   const featured = (ids) => ids.map((id) => available.get(id)).filter(Boolean);
   const defaults = featured(Object.keys(TOOLS)).slice(0, 8);
   let picks = defaults;
@@ -32,19 +32,18 @@ export function capabilities({ pages, ui, go, draft, state = {} }) {
   } }, group || 'All'));
   controls.append(...filters);
 
-  const destination = (c) => c.data || ({ 'island:settings': 'settings', 'island:tasks': 'tasks' })[c.send];
-  const fits = (c) => !category || (category === 'Tools' ? !!destination(c) : category === 'Drafts' ? !destination(c) : c.group === category);
+  const fits = (c) => !category || (category === 'Tools' ? !!c.target : category === 'Drafts' ? !c.target : c.group === category);
   function choice(c, featured) {
-    const page = destination(c);
+    const page = c.target;
     const [title, hint] = featured ? TOOLS[page] : [c.text, page === 'play' ? 'View instructions' : page ? 'Open tool' : 'Draft a message'];
-    return h('button', { class: 'cap-choice', 'data-area': page || COLOURS[c.group], onclick: () => page ? go(page) : draft(c.fill || c.say) },
+    return h('button', { class: 'cap-choice', 'data-area': page || COLOURS[c.group], onclick: () => page ? go(page) : draft(c.draft) },
       h('span', { class: 'cap-sign' }, icon(...ICONS[c.icon])),
       h('span', { class: 'cap-label' }, h('b', {}, title), h('small', {}, hint)),
       icon(...(page ? ICONS.forward : ['M18 18 6 6M6 16V6h10'])));
   }
 
   function show() {
-    const list = expanded ? (search.value.trim() ? commands(search.value) : all).filter(fits) : picks;
+    const list = expanded ? find(search.value).filter(fits) : picks;
     Object.assign(state, { category, expanded });
     toggle.hidden = !picks.length;
     toggle.replaceChildren(expanded ? 'Show featured' : `Browse all ${all.length}`, icon(...ICONS.chevron));
@@ -65,7 +64,7 @@ export function capabilities({ pages, ui, go, draft, state = {} }) {
     show();
   });
   search.addEventListener('keydown', (e) => {
-    if (e.isComposing) return;
+    if (e.isComposing || e.keyCode === 229 || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
     if (e.key === 'Escape' && expanded) return e.preventDefault(), reset(false);
     if (!['Enter', 'ArrowDown'].includes(e.key)) return;
     e.preventDefault();

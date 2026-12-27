@@ -152,6 +152,9 @@ function tabs(t, got, raw) {
   }
   // "go to the tab about flights"
   if ((m = exactly`(?:go (?:back )?to|switch (?:back )?to|find|find me|show me|show|get me|get|bring up|pull up|take me (?:back )?to|jump to|open|where(?:'s| is)|bring me (?:back )?to|look for) (?:the|my|that|(?<!open )a) (?:\\w+ )?tabs? (?:about|with|on|for|where i(?:'m| was| am)?|that (?:says|has|shows|is about|had|was about|i had|talks about)|regarding|of|called|named|titled|containing|i (?:had|have) (?:open )?(?:about|on|for|with)) (.+)`.exec(raw))) {
+    // "On the far right" is a position. "Named Far Right" and "about the
+    // right to vote" are still titles, even without a tab outline.
+    if (/\btab on /i.test(raw) && /^(?:the|my) (?:far )?(?:left|right)$/i.test(m[1])) return null;
     const name = about(m[1].replace(/ (?:open|on it|in it|again|up)$/i, ''));
     return name && name.length < 60 ? { act: 'tabgo', name } : null;
   }

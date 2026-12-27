@@ -1,5 +1,5 @@
 'use strict';
-const { preferences, tools, available, command, target } = require('../daily/desktop');
+const { preferences, tools, available, command, target, shoppingTitle } = require('../daily/desktop');
 const guides = require('../daily/guide');
 
 module.exports = (ctx) => {
@@ -45,7 +45,10 @@ module.exports = (ctx) => {
     if (!pending && active() === name) {
       home.open();
       if (request.act === 'show' || request.frame) launchFrame(request);
-      home.tell('quick-control',{page:name,request,status:status()});
+      // A bare show normally just restores the window. While cooking, make
+      // “show my meal plan” return to the actual week on the same page.
+      const week = name === 'dinner' && request.act === 'show';
+      home.tell('quick-control',{page:name,request:week ? {...request,act:'plan'} : request,status:status()});
     } else if (active()) {
       // Let the current page protect unsaved fields and any open review.
       home.open();
@@ -124,6 +127,13 @@ module.exports = (ctx) => {
     return {care:'soon',run:() => {
       if (source !== 'typed' && source !== 'spoken') return {answer:'Ask me directly or choose Desktop tools in Bob’s window.',voice:''};
       const {act,page} = intent;
+      if (act === 'shopping' && here !== 'dinner' && !intent.frame) {
+        // Include hidden lists. Use the widget's normal show action so the
+        // original checks, undo and follow-ups such as “add eggs” still work.
+        const title = shoppingTitle(text);
+        const lists = title && store()?.items.filter((w) => w.kind === 'list' && w.title.toLowerCase() === title);
+        if (lists?.length === 1) return ctx.parts.widgets.inside.skill.act({act:'show',ids:[lists[0].id]});
+      }
       if (act === 'openScreen') {
         home.open();
         return {answer:home.fullScreen(true) ? 'Full screen' : 'I couldn’t change the window size.',voice:''};

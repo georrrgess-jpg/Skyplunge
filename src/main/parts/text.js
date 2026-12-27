@@ -30,6 +30,7 @@ module.exports = (ctx) => {
     from.send('copied');
   };
   const card = new TextCard(ctx, {
+    closed: () => lane?.dismissReview(),
     copy: press(() => take(card)),
     replace: press(() => lane.replaceCard()),
     read: press(async () => (reader.active ? (reader.stop(), null) : lane.read(card.now.text))),
@@ -72,10 +73,20 @@ module.exports = (ctx) => {
   });
 
   talk.use({ order: 8, match: (text, about) => lane.control(text, about) });
+  talk.on('stopped', () => lane.dismissReview());
+  talk.on('account-changed', () => {
+    answered = false;
+    lane.reset();
+    reader.stop();
+    reader.over();
+    card.reset();
+    kept.forEach((c) => c.reset());
+  });
   talk.use({ order: 16, match: (text, about) => lane.follow(text, about) });
   talk.use({ order: 26, match: (text, about) => lane.begin(text, about) }); // after the mails: "read it to me" may be about one
   pack.reword = (wish, how) => lane.reword(wish, how);
   onQuit(() => {
+    lane.dismissReview();
     reader.close();
     card.close();
     kept.forEach((c) => c.close());

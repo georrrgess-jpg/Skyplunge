@@ -36,9 +36,20 @@ class Lane {
   constructor(deps) {
     Object.assign(this, deps);
     this.craft = new Craft({ writer: this.writer });
+    this.account = 0;
     this.last = null; // the text he has just changed
     this.told = null; // the one he has just said something about
-    this.agent.on('begin', () => (this.last = this.told = null)); // from then on "shorter" is about that job
+    this.agent.on('begin', () => {
+      this.dismissReview();
+      this.last = this.told = null; // from then on "shorter" is about that job
+    });
+  }
+
+  reset() {
+    this.account++;
+    this.current?.abort();
+    this.dismissReview();
+    this.last = this.told = this.shown = this.reading = null;
   }
 
   // ------------------------------------------------------------------ who it is for ---
@@ -58,6 +69,9 @@ class Lane {
     const go = reader.active || reader.kept ? onReading(text) : null;
     if (go && (reader.active ? reader.fresh || ['on', 'stop', 'start'].includes(go) || /\b(?:sentence|paragraph|read(?:ing)?)\b/i.test(text) : go === 'on' && this.recent(this.reading, 2))) return { care: 'now', run: () => this.steer(go) };
     const what = card.shown && !card.now.busy && this.recent(this.shown, 2) ? onCard(text) : null;
+    if (what === 'replace' && this.review) {
+      return { care: 'soon', run: () => /\breplace\b/i.test(text) ? this.replaceCard() : { answer: 'Choose Copy or Replace on the preview.' } };
+    }
     if (what === 'replace' && !card.now.replace) return null;
     return what ? { care: 'soon', run: () => this[what === 'copy' ? 'copyCard' : what === 'close' ? 'closeCard' : 'replaceCard']() } : null;
   }
@@ -109,6 +123,7 @@ class Lane {
 
   start(w) {
     return this.during(async (signal) => {
+      if (w.do === 'lines') return this.previewLines(w, signal);
       const since = Date.now();
       const s = await this.selected.take({ write: w.do === 'change', signal });
       if (signal.aborted) return true;
@@ -119,6 +134,73 @@ class Lane {
       if (w.do === 'ask') return this.tell(s, w, signal);
       return this.change(s, w, signal);
     });
+  }
+
+  /** A local operation is always reviewed. The words stay out of conversation and follow-up prompts. */
+  async previewLines(w, signal) {
+    const request = this.talk.request;
+    this.dismissReview();
+    if (this.card.shown) this.card.hide();
+    this.last = this.told = null;
+    let s;
+    try {
+      s = w.clipboard ? await this.selected.copiedLines(signal) : await this.selected.take({ exact: true, signal });
+    } catch {
+      return { answer: 'I couldn’t check that text safely. Nothing changed.' };
+    }
+    if (signal.aborted || this.agent.running || this.talk.request !== request) return true;
+    if (!s) return { answer: w.clipboard ? 'Copy a list of plain text first.' : 'I couldn’t verify the selection. Highlight the lines in a text editor and try again.' };
+    if (s.no) return { answer: NO[s.no] };
+    if (s.text.length > MOST_CHANGED) return { answer: 'Select up to 60,000 characters for one preview.' };
+    if (require('../memory/secrets').isSecret(s.text)) return { answer: 'That text looks sensitive, so I left it alone.' };
+    const result = require('./lines').transform(s.text, w);
+    if (result.answer) return result;
+    const replace = s.editable === true;
+    this.openCard({ title: result.title, text: result.text, plain: true, previewLines: result.lines, replace });
+    this.review = { card: this.card.now, source: replace ? s : null, result };
+    this.review.timer = setTimeout(() => this.dismissReview(), FRESH_MS);
+    this.review.timer.unref?.();
+    return { answer: 'Preview ready. ' + result.summary + (replace ? ' Choose Replace or Copy.' : ' Choose Copy to use it.'), known: 'Prepared a local list preview. The original is unchanged.' };
+  }
+
+  dismissReview() {
+    const review = this.review;
+    if (!review) return;
+    clearTimeout(review.timer);
+    this.review = null;
+    if (this.card.now === review.card) {
+      if (this.card.shown) this.card.hide();
+      this.card.now = null;
+    }
+  }
+
+  async applyLines(review) {
+    const { source, result } = review;
+    if (!source) return { answer: 'Use Copy for this preview. I can only replace verified plain text in Notepad.' };
+    if (review.applying) return true;
+    review.applying = true;
+    try {
+      return await this.during(async (signal) => {
+        const live = () => !signal.aborted && !this.agent.running && this.review === review && this.card.shown &&
+          this.card.now === review.card && this.card.now.text === result.text && this.recent(this.shown, 2);
+        const moved = { answer: 'I couldn’t verify the same selection. Select the lines again or use Copy.' };
+        if (!live() || !(await this.selected.verified(source))) return moved;
+        await this.allowed(source);
+        if (!live() || !this.selected.samePlace(source)) return moved;
+        const before = this.mark(source.win);
+        await soon(before);
+        const done = await this.selected.replaceLines(source, result.text, live);
+        if (signal.aborted || this.review !== review) return true;
+        if (!done) return moved;
+        if (done === 'clipboard') return { answer: 'I couldn’t safely borrow the clipboard, so I didn’t paste. Your preview is still here.' };
+        this.dismissReview();
+        if (done === 'unconfirmed') return { answer: 'I couldn’t confirm the paste. Check the text in Notepad before trying again.' };
+        this.note({ before, win: { ...source.win, title: 'Notepad' }, wishes: [result.title], done: result.summary });
+        return { answer: 'Replaced the selection. Use Ctrl+Z in Notepad to undo.' };
+      });
+    } finally {
+      review.applying = false;
+    }
   }
 
   /** The new words, see craft.js, seen as they are written. @returns undefined when it was stopped */
@@ -392,7 +474,8 @@ class Lane {
 
   // ------------------------------------------------------------------------ the card ---
   openCard({ ...about }) {
-    about.text = about.text.replace(/<\/?u>|~~/g, '');
+    this.dismissReview();
+    if (!about.plain) about.text = about.text.replace(/<\/?u>|~~/g, '');
     this.shown = { request: this.talk.request, at: Date.now() };
     this.card.show(about);
   }
@@ -410,6 +493,7 @@ class Lane {
   }
 
   closeCard() {
+    this.dismissReview();
     this.card.hide();
     this.talk.setState('ready');
     return true;
@@ -417,6 +501,7 @@ class Lane {
 
   /** They have said so, or pressed the button: then a program that does not tell is good enough. */
   async replaceCard() {
+    if (this.review) return this.applyLines(this.review);
     const { last } = this;
     if (!last || last.inPlace) return { answer: 'I don’t have a place for it any more. Copy it instead.' };
     return this.during(async (signal) => {
@@ -440,13 +525,14 @@ class Lane {
 
   /** So that "undo everything you just did" knows of it too. Never the text itself, only what tells one from another. */
   async note(last) {
-    const own = this.undo();
+    const own = this.undo(), account = this.account;
     if (!own) return;
     try {
       const { journal, watch } = own, before = await last.before;
       await new Promise((r) => setTimeout(r, 200));
+      if (this.account !== account) return;
       const after = await watch.textOf(last.win);
-      if (last.undone || !before || !after || before === after) return;
+      if (this.account !== account || last.undone || !before || !after || before === after) return;
       if (last.entry) return void journal.mark(last.entry.job, last.entry.step, { after, undone: 0 });
       const job = journal.begin({ text: last.wishes[0], how: 'instant', said: last.done });
       const step = journal.step(job, { op: 'typed', win: String(last.win.id), exe: last.win.exe, title: last.win.title, before, after });
@@ -464,6 +550,7 @@ class Lane {
   // --------------------------------------------------------------------- for the model ---
   /** The same as a step of a job. @returns what to tell the model */
   async reword(wish, { signal }) {
+    if (understand(wish)?.do === 'lines') throw new Error('ask for the list preview directly, then choose Copy or Replace');
     const since = Date.now(), s = await this.selected.take({ write: true, signal });
     if (!s) throw new Error('no text is selected there');
     if (s.no) throw new Error('that is a password or private, so it was not read');

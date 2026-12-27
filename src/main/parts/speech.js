@@ -27,7 +27,12 @@ module.exports = (ctx) => {
   }
   // The settings know any number (see ease.js), a word takes the nearest step.
   const pace = () => settings.get('voiceSpeed') || PACES.normal, now = () => STEPS.reduce((a, b) => (Math.abs(PACES[b] - pace()) < Math.abs(PACES[a] - pace()) ? b : a));
-  if (speaker) speaker.pace = pace;
+  if (speaker) {
+    speaker.pace = pace;
+    // Explicit read-aloud and the pace sample can override ordinary silence,
+    // including while typing. Session Saver still keeps both on the PC.
+    speaker.localOnly = () => talk.active && settings.sessionSaver;
+  }
 
   function to(step, said) {
     if (settings.get('voice') === 'off') return { answer: 'My voice is off at the moment. Say “unmute yourself” to hear me.' };

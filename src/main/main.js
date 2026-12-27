@@ -217,7 +217,10 @@ function tellTray() {
   if (!tray || words === told) return;
   tray.setToolTip((told = words));
 }
-const updateMic = () => send(capture, 'mic', { on: talk.active && voice && !talk.muted && !talk.dozing, deviceId: settings.get('micId') });
+const updateMic = () => send(capture, 'mic', {
+  on: talk.active && voice && !talk.muted && !talk.dozing,
+  deviceId: settings.get('micId'), generation: talk.micGeneration,
+});
 
 function switchMic(keep) {
   if (talk.dozing || keep === true) return talk.emit('stir', keep); // “Keep listening” may be pressed when he is up again already
@@ -324,7 +327,14 @@ function toOverlay(p) {
 const TROUBLE = new Set(['network', 'auth', 'quota', 'rate', 'busy', 'model_not_found', 'permission', 'region']);
 
 function wire() {
-  const aloud = (text, how) => !speaker.muted?.() && (talk.live?.says(text, how) || speaker.say(text, how)); // see parts/talk.js
+  const aloud = (text, how) => {
+    if (speaker.muted?.()) return;
+    if (talk.localTask()) {
+      if (speaker.mode() !== 'off') speaker.say(text, { ...how, as: 'windows' });
+      return;
+    }
+    return talk.live?.says(text, how) || speaker.say(text, how);
+  };
   talk.on('state', (s) => {
     send(island, 'state', s);
     send(overlay, 'working', ['acting', 'thinking', 'yielding'].includes(s.state));
@@ -353,7 +363,7 @@ function wire() {
   });
   talk.on('approval', (a) => {
     if (!a) return;
-    if (!a.local) speaker.say(a.question, { urgent: true });
+    if (!a.local && !talk.localTask()) speaker.say(a.question, { urgent: true });
     else if (speaker.mode() !== 'off' && !talk.live?.line) speaker.say(a.question, { urgent: true, as: 'windows' });
   });
   speaker.on('audio', ({ id, pcm }) => send(island, 'voice', { op: 'audio', id, pcm }));
@@ -424,10 +434,11 @@ function wire() {
     if (words.trim()) talk.submit(words.slice(0, 4000), typed ? { direct: 'typed', ...(anchor && parts.lens?.recognizes(words) && { anchor }) } : {});
   });
 
-  ipcMain.on('capture:ready', from(() => capture, () => talk.active && updateMic())); // it was wanted before the page was there, or the page is there again
+  ipcMain.on('capture:ready', from(() => capture, updateMic)); // a reloaded capture page also needs the current turn number
+  talk.on('discard-mic', updateMic);
   onCapture('audio', (pcm) => talk.audio(pcm));
   onCapture('voice', (on) => talk.voiced(on));
-  onCapture('start', () => talk.speechStart());
+  onCapture('start', (generation) => voice && talk.speechStart(generation));
   onCapture('how', (how) => talk.sounded(how));
   onCapture('stirs', () => talk.stirs());
   onCapture('end', (valid) => talk.speechEnd(valid));
@@ -458,12 +469,20 @@ function broadcastSettings() {
   applyLook();
   easy.forEach((page, win) => putEase(win, page));
   if (island && !island.isDestroyed()) placeIsland();
-  for (const w of [island, overlay, home?.window()]) send(w, 'settings', { ...settings.view(), visible: !isWin });
+  const view = settings.view();
+  for (const w of [island, overlay, home?.window()]) send(w, 'settings', { ...view, visible: !isWin });
   [island, overlay].forEach(protect);
-  settingsHeard.forEach((fn) => fn(settings.view()));
+  settingsHeard.forEach((fn) => fn({ ...view }));
 }
 
 function wireSettings() {
+  let keyRequest = 0;
+  const retireAccount = () => {
+    socket.close();
+    talk.accountChanged();
+    speaker.rest();
+    for (const win of [island, home?.window()]) send(win, 'account-changed');
+  };
   const handle = (name, fn) =>
     ipcMain.handle(`settings:${name}`, (e, data) => {
       if (e.sender !== home?.window()?.webContents) throw new Error('not allowed');
@@ -495,9 +514,13 @@ function wireSettings() {
     return { ok: true };
   });
   handle('key', async (key) => {
+    const ticket = ++keyRequest, win = home.window();
     const had = settings.key(), value = String(key || '').trim() || had; // nothing typed: is the saved one all right now?
     if (!/^sk-[\w-]{20,}$/.test(value)) return { ok: false, message: 'That doesn’t look like an OpenAI key. It starts with “sk-”.' };
     const result = await checkKey(value);
+    if (ticket !== keyRequest || settings.key() !== had || win !== home.window() || win.isDestroyed()) {
+      return { ok: false, message: 'This check was superseded. Review the current key before trying again.' };
+    }
     // Right, but nothing to pay with: it is kept if there is no other, as OpenAI shows a key only once.
     if (!result.ok && (result.code !== 'quota' || had)) return had && value !== had ? { ...result, message: `${result.message} Until then I use the old one.` } : result;
     try {
@@ -505,15 +528,21 @@ function wireSettings() {
     } catch (e) {
       return { ok: false, message: e.message };
     }
-    socket.close();
-    speaker.rest();
+    if (value !== had) {
+      // The first successful setup can resume an ordinary, unsent draft
+      // in the same window. Replacing a key ends the previous request.
+      if (had) retireAccount();
+      else socket.close();
+      talk.keyChanged(voice);
+    }
     broadcastSettings();
     return result.ok ? result : { ...result, saved: true };
   });
   handle('clearKey', () => {
+    keyRequest++;
     settings.clearKey();
+    retireAccount();
     rest();
-    socket.close();
     broadcastSettings();
   });
   handle('wake', () => {
@@ -560,6 +589,7 @@ app.on('before-quit', () => {
   quitting = true;
   quitHeard.forEach((fn) => fn());
   talk?.end();
+  uia?.close?.();
 }); // let go of the microphone, screen and sockets first
 app.on('will-quit', () => {
   globalShortcut.unregisterAll();
@@ -619,13 +649,21 @@ app.whenReady().then(async () => {
   agent.on('state', hark);
   speaker = new Voice({
     getKey: () => settings.key(),
-    mode: () => ((voice || alone || !talk.active) && !unheard() ? settings.get('voice') : 'off'), // quiet when you type instead of talk
+    mode: () => {
+      if (!(voice || alone || !talk.active) || unheard()) return 'off';
+      const choice = settings.get('voice');
+      return talk.active && settings.sessionSaver && choice === 'natural' ? 'windows' : choice;
+    },
     dir: path.join(app.getPath('userData'), 'voice'),
   });
   const near = () => (settings.get('town') ? { town: settings.get('town') } : townFromZone());
   const weather = new Weather({ fetch: (url, options) => net.fetch(url, options), home: near, fahrenheit: () => (settings.get('units') === 'auto' ? /^(US|LR|BS|BZ|KY|PW)$/.test(app.getLocaleCountryCode()) : settings.get('units') === 'f') });
   const chat = new Chat({ sources: new Sources({ fetch: (url, options) => net.fetch(url, options) }), socket, settings, thrift: agent.thrift, history: () => agent.history, place: () => ({ city: near().town, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone }) });
   talk = new Session({ chat, weather, agent, socket, screen: eyes, input, apps, uia, settings, saveScreenshot, voice: speaker });
+  socket.retired = () => talk.fromPreviousAccount() || talk.localTask();
+  // A handshake or reconnect can outlast the remaining session allowance.
+  socket.checkBudget = () => agent.checkBudget();
+  speaker.withinBudget = () => agent.spent < agent.limit && !talk.localTask();
   talk.languages = () => app.getPreferredSystemLanguages(); // what comes back in another alphabet than theirs, nobody said
   for (const now of ['hearing', 'state']) talk.on(now, hark);
 
