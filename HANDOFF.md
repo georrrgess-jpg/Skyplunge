@@ -104,13 +104,13 @@ The newest first. Keep about ten; older ones are in the Git history. Copy this:
 
 ### 2026-12-26, 4.8.0 joined with the repair for when OpenAI refuses (planned as 4.2.1)
 
-- Branch and last commit: `claude/dazzling-ritchie-sf1bvx`, see `git log`; `claude/release-4.8.0-3e27` is in up to `52f744b`.
+- Branch and last commit: `claude/dazzling-ritchie-sf1bvx`, see `git log`; `claude/release-4.8.0-3e27` is in up to `f0c11a0`.
 - Why: errors that Bob did not know were shown as "Something went wrong between me and OpenAI" and written nowhere, so nobody could find out the cause.
 - Done:
   - Every error now goes to `bob.log` with OpenAI's own reason (`reasonOf` in `openai.js`), without keys and account numbers. On the screen a reason that he does not know is quoted; permissions of the key and an unsupported country have words of their own; his own faults are no longer put on OpenAI.
   - Listening: a setting that OpenAI turns down is left out (`cure`), an expired line is opened again in silence, and where only the live words are refused the thrifty way does everything (`refusal` in `listen.js`).
   - The look at the key also tries whether he may listen with it, and works for the saved key ("Check key").
-- Tested: the whole logic suite here on the joined state, TESTRESULT. Not on Windows yet: that is with the session that publishes.
+- Tested: the whole logic suite here on the joined state, 4034 passed and none failed (`access` by itself, as it takes two and a half minutes). The push of the joined state starts a Windows run on it; use that one for the release if it is green.
 - Not checked: what the real OpenAI answers. The cause of the trouble that was reported is not known yet; this version is made to show it.
 - Watch out for: publish only a commit that has `test/refused.test.js`. Only the version, the news list, `test/whole.js` and this file clashed; no program file did.
 - Next step: take the shared branch into `claude/release-4.8.0-3e27`, a whole green Windows run on that commit, publish it. Then look at the reason that Bob shows the owner.
