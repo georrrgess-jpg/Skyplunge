@@ -110,10 +110,13 @@ The newest first. Keep about ten; older ones are in the Git history. Copy this:
   - Every error now goes to `bob.log` with OpenAI's own reason (`reasonOf` in `openai.js`), without keys and account numbers. On the screen a reason that he does not know is quoted; permissions of the key and an unsupported country have words of their own; his own faults are no longer put on OpenAI.
   - Listening: a setting that OpenAI turns down is left out (`cure`), an expired line is opened again in silence, and where only the live words are refused the thrifty way does everything (`refusal` in `listen.js`).
   - The look at the key also tries whether he may listen with it, and works for the saved key ("Check key").
-- Tested: the whole logic suite here on the joined state, 4034 passed and none failed (`access` by itself, as it takes two and a half minutes). The push of the joined state starts a Windows run on it; use that one for the release if it is green.
+- Tested: the whole logic suite here on the joined state, 4034 passed and none failed (`access` by itself, as it takes two and a half minutes). On Windows the joined state (`d58fc2f`, run 52029152842) had 43 of 44 green; `windows-study-guides` found a real fault, mended in `643264c` on the release branch. That commit had 42 of 44 (run 52030436457): `windows-web` and `windows-holo` failed twice.
 - Not checked: what the real OpenAI answers. The cause of the trouble that was reported is not known yet; this version is made to show it.
 - Watch out for: publish only a commit that has `test/refused.test.js`. Only the version, the news list, `test/whole.js` and this file clashed; no program file did.
-- Next step: take the shared branch into `claude/release-4.8.0-3e27`, a whole green Windows run on that commit, publish it. Then look at the reason that Bob shows the owner.
+- For the release session, from the logs of those runs:
+  - `windows-web`, "pressing by name does not wait": 2345 and 2702 ms on an EPYC 7763, 1427 and 1654 ms (green) on an EPYC 9V45. The right button was pressed each time, so the machine is the likely cause; the comparison with 4.2.0 has to show it. Please do not just raise the limit.
+  - `windows-holo`, "a part tells what it is": cause unknown. Treat it as a fault until the comparison says otherwise.
+- Next step: `claude/release-4.8.0-3e27` is finished and published by its own session, from a run with all 44 green on that very commit. This session changes no program file and starts no Windows run until then. The commit with this text changes only this file and need not be in the release. New features wait for the version after 4.8.0 and start from its published commit. After the release: bring the shared branch up to it, and look at the reason that Bob shows the owner if OpenAI refuses again.
 
 ### 2026-12-26, 4.2: keeps to the task, clicks right, moves his things, draws in Paint
 
