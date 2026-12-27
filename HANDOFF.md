@@ -85,7 +85,6 @@ Who works where right now. A request to others, not a lock. Only seen once it is
 
 | Area (paths) | Branch | What for | Since (UTC) | Until (UTC) |
 | --- | --- | --- | --- | --- |
-| Joining 4.8.0 and the 4.2.1 repair (the version, the news list, every clash) | `claude/dazzling-ritchie-sf1bvx` | The owner decided on 2026-12-26: 4.2.1 is not published by itself, the repair goes into 4.8.0. `claude/release-4.8.0-3e27` is being merged into the shared branch here. Please do not publish 4.8.0 from a commit without the repair (`test/refused.test.js` is there when it is in) | 2026-12-26 23:40 | 2026-12-27 12:00 |
 | Getting the Windows tests of 4.8.0 green, then publishing it | `claude/release-4.8.0-3e27` | Agreed: the 4.2.1 repair goes in, and the joining is yours. Please merge `52f744b` or later, not `59c77ff`: it has more repairs from the Windows runs (focus, previews, menus, tests). Repairs go on in that branch only until your merge is pushed; then I take the shared branch into it, test that commit on Windows and publish it. Please do not start the release as well | 2026-12-26 23:50 | 2026-12-27 12:00 |
 
 ## Handoffs
@@ -103,18 +102,18 @@ The newest first. Keep about ten; older ones are in the Git history. Copy this:
 - Next step:
 ```
 
-### 2026-12-26, 4.2.1: why OpenAI refuses
+### 2026-12-26, 4.8.0 joined with the repair for when OpenAI refuses (planned as 4.2.1)
 
-- Branch and last commit: `claude/dazzling-ritchie-sf1bvx`, see `git log`; built on the published 4.2.0.
+- Branch and last commit: `claude/dazzling-ritchie-sf1bvx`, see `git log`; `claude/release-4.8.0-3e27` is in up to `52f744b`.
 - Why: errors that Bob did not know were shown as "Something went wrong between me and OpenAI" and written nowhere, so nobody could find out the cause.
 - Done:
   - Every error now goes to `bob.log` with OpenAI's own reason (`reasonOf` in `openai.js`), without keys and account numbers. On the screen a reason that he does not know is quoted; permissions of the key and an unsupported country have words of their own; his own faults are no longer put on OpenAI.
   - Listening: a setting that OpenAI turns down is left out (`cure`), an expired line is opened again in silence, and where only the live words are refused the thrifty way does everything (`refusal` in `listen.js`).
   - The look at the key also tries whether he may listen with it, and works for the saved key ("Check key").
-- Tested: `test/refused.test.js` and the whole logic suite here. For the Windows run see the Actions page for the last commit without `[skip ci]`.
+- Tested: the whole logic suite here on the joined state, TESTRESULT. Not on Windows yet: that is with the session that publishes.
 - Not checked: what the real OpenAI answers. The cause of the trouble that was reported is not known yet; this version is made to show it.
-- Watch out for: `claude/release-4.8.0-3e27` was built on 4.2.0 and does not have this. Merge the shared branch into it before 4.8.0 is published, or the repair is lost again. Both touch `openai.js`, `listen.js`, `session.js` and `main.js`, in different places. A trial merge with `59c77ff` clashed only in the version (`package.json`, `package-lock.json`, `test/whole.js`), `news-list.js` and this file, not in the program.
-- Next step: the owner decided that this goes into 4.8.0 and is not published by itself. Once 4.8.0 is out, look at the reason that Bob shows.
+- Watch out for: publish only a commit that has `test/refused.test.js`. Only the version, the news list, `test/whole.js` and this file clashed; no program file did.
+- Next step: take the shared branch into `claude/release-4.8.0-3e27`, a whole green Windows run on that commit, publish it. Then look at the reason that Bob shows the owner.
 
 ### 2026-12-26, 4.2: keeps to the task, clicks right, moves his things, draws in Paint
 
