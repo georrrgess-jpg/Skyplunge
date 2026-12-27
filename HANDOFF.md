@@ -104,12 +104,14 @@ The newest first. Keep about ten; older ones are in the Git history. Copy this:
 
 ### 2026-12-27, 4.8.0: ready but for two checks
 
-- Branch and last commit: `claude/release-4.8.0-3e27`. The program is `643264c`; `cb6f3c6` on top changes only what `test/windows-holo.js` prints. Not published.
+- Branch and last commit: `claude/release-4.8.0-3e27`. The program is `643264c`; `cb6f3c6` and `b709811` on top change only what `test/windows-holo.js` prints. Not published.
 - Done since the first Windows run (15 of 44 red): the keyboard goes back to the user's program, a page asked for while the window loads comes up, menus of .NET and File Explorer, duplicates with long file numbers, previews of background jobs leave the keyboard alone, a page that opens while something is finished shows all of it. The 4.2.1 repair is in.
 - Tested: `npm test` on Windows, 3961 passed, 0 failed, 78 skipped. Windows run 52030436457 on `643264c`: 42 of 44 green, also after two reruns of the red jobs.
 - The two that are red:
   - `windows-web`, "pressing by name does not wait": not new. 4.2.0 fails it too on an EPYC 7763 (2450 and 2624 ms; 4.8.0 there 2345 to 2741 ms) and passes on the faster machines, as 4.8.0 does. The right button is pressed each time.
-  - `windows-holo`: labels come up later than the check waits, once "a part tells", once "cut open"; all of them are there in the answer or the picture taken afterwards. 4.2.0 passed 3 of 3, 4.8.0 passed in the five full runs before and failed 4 of its last 6. The hologram's own code has not changed but for how pictures are saved. The likely cause is drawing without a graphics card on a slow machine; that is not proven.
+  - `windows-holo`: a longer wait is **not** the answer, and no check was changed. Six runs of this script alone on `b709811` (52033892299, 52033898339, 52033904084, 52033909896, 52033915560, 52033921385) wrote down what the page did: 4 passed, 2 failed. In the steps that were measured (cut open, a part tells) the page was visible all the time and went on drawing, a picture about every 0.5 to 1.5 s, all by software (SwiftShader, no graphics card). What came late was the answer to the test's own question to the page: one took 14.4 s in the run that failed at "a part tells", one 15 s in a run that passed. So these two checks measure how long a question takes and not when the name is there; the page's own clock would tell.
+  - The other failure (52033915560) is a new one and **not explained**: "one written slowly is built as well" was not done after 20 s, and that check asks the page nothing. By the times of the pictures, that stretch took 64 s instead of 10 to 16. A possible cause is that this request looks at the screen first, which may be slow while the hologram draws by software; not proven. Whether Bob himself is held up then, and so a PC without a graphics card too, is open.
+  - Of 17 runs of `windows-holo` on 4.8.0 so far 6 failed; 4.2.0 passed 3 of 3, which is too few to say that 4.2.0 is better. `src/renderer/holo.js` is the same in both. Next: the same stopwatch, with one for the main process, on 4.2.0 and 4.8.0 side by side.
 - Known and not mended: `windows-share`, "without losing a letter", failed 1 of 6 full runs. It was on the list of weak spots before 4.8.
 - Not checked: a real microphone, real answers of the model, several monitors, a real camera. The installer is not signed.
 - Next step: the owner decides about the two checks. Then one whole Windows run, the owner's yes, the Release workflow with that run, size and SHA-256 of the download, and the shared branch up to the published commit. New work starts from that commit.
@@ -127,7 +129,7 @@ The newest first. Keep about ten; older ones are in the Git history. Copy this:
 - Watch out for: publish only a commit that has `test/refused.test.js`. Only the version, the news list, `test/whole.js` and this file clashed; no program file did.
 - For the release session, from the logs of those runs:
   - `windows-web`, "pressing by name does not wait": 2345 and 2702 ms on an EPYC 7763, 1427 and 1654 ms (green) on an EPYC 9V45. The right button was pressed each time, so the machine is the likely cause; the comparison with 4.2.0 has to show it. Please do not just raise the limit.
-  - `windows-holo`, "a part tells what it is": cause unknown. Treat it as a fault until the comparison says otherwise.
+  - `windows-holo`: see the entry of the release branch above for what is known and what is not.
 - Next step: `claude/release-4.8.0-3e27` is finished and published by its own session, from a run with all 44 green on that very commit. This session changes no program file and starts no Windows run until then. The commit with this text changes only this file and need not be in the release. New features wait for the version after 4.8.0 and start from its published commit. After the release: bring the shared branch up to it, and look at the reason that Bob shows the owner if OpenAI refuses again.
 
 ### 2026-12-26, 4.2: keeps to the task, clicks right, moves his things, draws in Paint
