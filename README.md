@@ -4,9 +4,27 @@ Bob lives at the top of your Windows screen. Press **Ctrl+Shift+Space**, say wha
 
 ![Bob's own window while he looks for a flight: the step he is on, what comes next, today's tasks and what he did lately](assets/screenshot.png)
 
-## Bob 5.0 preview
+## Bob 6.0 preview
 
 The installer built from this checkout is a local preview. The public release link below still points to the most recently published version.
+
+| Try this | What Bob does |
+| --- | --- |
+| **Work faster** · Press **Ctrl+K**, then type `= 15% of 80` or `= 5 miles to km`. | Calculate on this PC. Choose **Files** for a document, **Tasks** for a reminder or **Tools** for a command you can edit before running. |
+| **Pick the right control** · “Show buttons in the row for Invoice 104.” | Match the row and number its buttons. Check the numbers, then say “Press 1”. You can also ask “Click Edit beside Invoice 104”. |
+| **Control costs** · “Open Cost coach.” | Try **Session Saver** until Bob rests. Ask “What’s my session budget?” or “How much did Bob spend on web searches today?” |
+| **Check the result** · Highlight a list and ask “Remove duplicate lines from the selection.” | Review the cleaned text locally. **Copy** keeps the original in place. Bob checks the original selection again before offering to make a change in Notepad. |
+| **Plan the evening** · “Find a quicker meal for tomorrow.” | With a dinner plan open, compare time, ingredients and shopping changes. **Cancel** keeps the plan as it was. |
+
+Start shows today's tasks, recent work and a searchable set of commands. Prepared commands stay drafts when reopened from **Used lately**. In Workshop, check the waiting step and answer its question before continuing. Bob can pause dependent work when an action might already have happened. Check the app before asking him to try again.
+
+Row commands depend on what the foreground app exposes to Windows. If the row is ambiguous or has moved, ask for a fresh set of numbers. For Windows Search and Run, keep the intended field in front. Bob reuses a verified field and checks the Run command again after approval. If you switch windows, he may ask you to try again.
+
+See the [6.0 verification notes](BOB-6.0-REVIEW.md) for the test results, measurements and remaining live Windows checks.
+
+## Bob 5.0 preview
+
+These features are also available in 6.0.
 
 | Try this | What happens |
 | --- | --- |
@@ -29,12 +47,14 @@ For local help, try “How do I use Pointer lens?” or “How do I draw in Pain
 
 ### A cost check you can repeat
 
-1. Open **Cost coach** from the sidebar. Look at seven days first. The largest recorded categories appear first.
-2. Choose the settings that fit your usage. **Saver** uses a smaller model for simple requests. **Quick conversation** avoids an open live conversation. **Windows voice** reads replies on the PC. **Thrifty listening** transcribes speech at pauses. Pick Quick conversation alongside Windows voice if you use Natural conversation.
-3. Select **Apply choices**. The changes persist and leave approvals and spending limits alone. **Undo last change** works until Bob quits and keeps settings you subsequently changed elsewhere.
-4. Check the same period after a few days of comparable use. Estimates come from Bob’s local history. Check the OpenAI account for actual charges. Voice transcription, an open live conversation and unfamiliar drawing subjects can still cost money.
+1. Open **Cost coach** from the sidebar. Look at seven days first. The largest recorded categories appear first. You can also ask “Compare Bob’s API costs this week.”
+2. Try **Use Session Saver**, or **Use next session** while Bob rests. This selects a smaller model for simple work, favors transcription at pauses, pauses Natural conversation and uses Windows speech for spoken replies. Muted speech stays off. Confirm in Cost coach and use **End Session Saver** to stop early.
+3. Try a comparable group of tasks. Ask “Is Session Saver still on?” or “How much of my session budget is left?” Check the category breakdown again after a few days. Counts and estimates come from local history. Your provider account has the actual charges. Model calls, voice transcription, web searches and image generation can still cost money.
+4. To keep a change, review **Keep costs down across sessions** and select **Apply choices**. Pick Quick conversation alongside Windows voice if you use Natural conversation. **Undo last change** works until Bob quits and keeps settings you subsequently changed elsewhere. Approvals and spending limits stay in place.
 
 Opening the typing bar no longer pays to prepare a model response. Saver also skips speculative preparation while you speak. Nearby controls, button alerts and the pantry comparison run locally. For a simple illustration without image generation, try “Draw a lighthouse in Paint for free”.
+
+Compare a whole session when choosing a pace. Saver can make a simple request much cheaper. If a later job needs the larger model, that job can cost more because the model has to load instructions that Smart may already have cached. The [offline comparison](BOB-6.0-REVIEW.md#comparing-costs) shows both effects.
 
 ## Install the published version
 
@@ -290,6 +310,8 @@ This was tested by measuring and with simulated settings, not yet by people who 
 
 ### Highlight and ask
 
+For local edits, try “Sort the selected lines Z to A”, “Remove duplicate lines from the selection” or “Count characters without spaces in the selection”. Review the result before copying. **Replace my text** is limited to a verified, editable, plain-text selection in Notepad. Bob leaves the original alone if its window or selection changes. Clipboard requests offer a copy. Windows clipboard history and any clipboard managers may retain copied text.
+
 Select text in any program and say what should happen to it. Bob changes it in place, without a look at your screen, and one undo brings yours back.
 
 - **Change it:** "make this friendlier", "shorten it", "fix the grammar", "turn this into bullet points", "translate this to Spanish". Then "shorter", "try again" or "go back to the original".
@@ -463,11 +485,11 @@ An ordinary day, 48 things said and 23 jobs, comes to about 20¢ by these prices
 
 - **Working:** at the **Smart** pace, the default, usually about $0.002 for a one-step request, up to $0.01 when you come back to him after a break, and $0.01 to $0.02 for a ten-step document. That is worked out from OpenAI's price list with `node test/cost-bench.js`, not measured on a bill. Smart works at OpenAI’s standard speed, which costs half. Only when that has proven to be slow on your line does he pay for a faster first reply. **Fast** stays fast throughout and costs up to twice as much on longer jobs. **Careful** thinks more before each step. **Saver** gives plain requests to a smaller model at a tenth of the price. It is less capable, so the usual one takes over when it gets stuck.
 - Ask "how much did that cost?" or "how much have I spent?", also while he works. The answer is worked out on your PC and is free. Only when it is unclear what you mean, as while shopping, does the question go to the model, together with what Bob cost.
-- **Talking:** about $0.02 per minute that Bob speaks. Everyday lines are kept on your PC and cost nothing after the first time, and nothing that he has said since he was started is paid for twice. With the sound of the PC off he says nothing. His voice is AI-generated.
+- **Talking** costs about $0.02 per minute for the natural voice in this estimate. Bob can reuse cached audio for an exact line at the same speed. Combined sentences, changed settings and evicted audio can require fresh synthesis. Windows speech runs locally.
 - **Natural conversation:** $0.05 per minute while the line is open, up to your daily limit. Off by default.
 - **Listening:** $0.0045 per minute of actual speech the **Thrifty** way, the default: what you say is written down at each short pause. While he works or waits for a yes, and always with **Live words** in Settings, your words are written down as you speak, for $0.017 per minute. If OpenAI is slow with the thrifty way or refuses it, Bob goes over to live words by himself. Silence is detected on your PC and never sent.
 - **Dozing:** after ten minutes without a word for him, or a few sentences in a row that were not for him, such as a TV or a call, he only listens for "Hey Bob", on your PC and for free. The bar says so. Call him, click him or press the shortcut and he is back, with all he knew. The time is in Settings, and so is "Never".
-- **Web searches:** about $0.01 each, and nearly as much again for the pages they bring. One for a question, five at most for a piece of research; at the **Careful** pace three and twelve.
+- **Web searches** are estimated at about $0.01 each, plus the cost of processing results. Where supported, Bob requests limits of one search per question and five per research job. **Careful** allows three and twelve. Saver uses the lower limits and skips the search if the provider cannot enforce the cap. In other modes, a provider without cap support can perform more searches.
 - The instant commands above skip the model.
 
 The start page shows what the week's money went on: thinking, hearing you, talking to you, searches, pictures. "Where does my money go?" gets the same answer, for free.
@@ -505,7 +527,10 @@ npm start
 npm test         # logic
 node --test test/daily.test.js test/daily-ui.js  # everyday logic, offline Home and PDF
 npm run test:home  # Home layouts, keyboard, search failures, Cost coach and everyday pages
+node --require ./test/own-home.js test/cost-bench.js --paces  # compare Smart and Saver on ten offline jobs
 node test/art-paint-electron.js  # hidden renderer and PNG checks, simulated Paint launch
+node test/art-60-electron.js  # Stop, restart, repeated files, transparency and board recovery
+node --require ./test/own-home.js --test test/scoped-controls-native.js  # hidden Win32 fixture on Windows x64
 node test/finish-jobs.js  # two examples and held-out rows in 60 hand-authored tasks
 node test/camera-electron.js  # synthetic still and permission checks
 node --test test/evidence*.test.js  # local reader, privacy, recovery, export and UI

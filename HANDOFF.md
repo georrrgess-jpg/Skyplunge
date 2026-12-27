@@ -25,9 +25,15 @@ If "backups stay local" and "push so that others can see it" pull in different d
 | | |
 | --- | --- |
 | Published version | 4.2.0, from commit `ea99424` (Windows run 51909349403, 44 of 44 green) |
-| Version in this checkout | 5.0.0 local preview on `codex/bob-5.0-b709811`, based on `b709811` including the 4.2.1 repair. Neither 4.8 nor 5.0 has been released. Ask before publishing. |
+| Version in this checkout | 6.0.0 local preview on `codex/bob-6.0-4955c34`, based on `4955c34` including 5.0 and the earlier 4.2.1 repair. Versions 4.8, 5.0 and 6.0 remain unpublished. Ask before publishing. |
 | Shared branch | `claude/dazzling-ritchie-sf1bvx` (also the default branch) |
 | Download | <https://github.com/georrrgess-jpg/skyplunge/releases/latest/download/Bob-Setup.exe> |
+
+### Changes in 6.0.0
+
+Start with the [6.0 examples](README.md#bob-60-preview) and [verification notes](BOB-6.0-REVIEW.md). **Ctrl+K** offers local calculation, file and tool search, and editable drafts. Selected lists can be cleaned locally with a preview. Keep replacement limited to a verified editable Notepad selection. Dinner planner previews a swap or a faster dish before replacing a meal.
+
+Keep the foreground, field and approval checks together for Run and Windows Search. Recheck the owner, row and point before pressing a repeated control. Stop must prevent later steps from running. Scheduled local shortcuts retain their spending restriction even across restarts. Session Saver lasts until rest and leaves saved preferences alone. See the review for the limits of local cost estimates.
 
 ### Changes in 5.0.0
 
@@ -107,6 +113,15 @@ The newest first. Keep about ten; older ones are in the Git history. Copy this:
 - Watch out for:
 - Next step:
 ```
+
+### 2026-12-27, Bob 6.0 local preview
+
+- Local branch `codex/bob-6.0-4955c34` starts at the 5.0 handoff `4955c34`. Program commit `eacc051` includes the new tests, UI and version. Commit `2d7555a` adds an offline cost comparison only. No new production dependencies, push, GitHub run, installer launch or release.
+- The unsigned Windows x64 installer and SHA-256 file are in `dist/preview-6.0.0`. The previous preview is separate. Both manifest hashes, all 118 payload files, the source, assets, dependency entry points, x64 native module and WebAssembly files were checked. Program inputs match `eacc051`.
+- The final local `npm test` on the code in `2d7555a` passed 4,778 cases with zero failures or skips. Put FFmpeg and ffprobe on the test process's PATH to run the two video checks. The last run used version 7.1.5 of both.
+- All 160 Home and 49 additional UI checks passed. Hidden Win32 controls, source and packaged Electron fixtures, 14 PNG exports per run, a synthetic camera and idle character behavior were checked. See the [6.0 review](BOB-6.0-REVIEW.md) for details. The Paint launch was simulated. Live Windows focus, Search, Run, Paint stability, microphone behavior and provider charges remain unverified.
+- The 88 development requests now finish locally without a screen capture or model call. The separate language set still missed 15 of 142 commands and misclassified one of 210 similar phrases. Use `node --require ./test/own-home.js test/cost-bench.js --paces` to compare Smart and Saver with identical scripted replies. Include the initial request when comparing costs.
+- Before distribution, reconcile the shared branch and any active claims, perform live checks on a disposable desktop, run required Windows CI and get approval. The 4.8 web automation and hologram failures below remain open.
 
 ### 2026-12-27, Bob 5.0 local preview
 
