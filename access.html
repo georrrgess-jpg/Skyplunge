@@ -1,0 +1,40 @@
+<!doctype html>
+<!-- The toolbar popup manages access. A native read request opens the site chooser. -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Bob for Browser</title>
+  <link rel="stylesheet" href="access.css">
+  <script src="access.js" defer></script>
+</head>
+<body>
+  <main>
+    <header>Bob for Browser</header>
+    <section id="request" hidden>
+      <h1>Can Bob work here?</h1>
+      <p id="site" dir="ltr"></p>
+      <p>Bob on this PC can read page text, controls and tables. Bob asks before pressing a control or filling a field. Click the blue frame to stop.</p>
+      <p>Only this time covers this task in this tab and expires after five idle minutes. Always here covers this exact site until you revoke access.</p>
+      <div id="choices">
+        <button data-choice="once" class="primary">Only this time</button>
+        <button data-choice="always">Always here</button>
+        <button data-choice="never">Never</button>
+        <button data-choice="cancel">Not now</button>
+      </div>
+    </section>
+    <section id="manage" hidden>
+      <h1>Browser access</h1>
+      <div class="row">
+        <span id="connection" role="status">Checking connection…</span>
+        <button id="connect" hidden>Connect</button>
+      </div>
+      <p>Start Bob and enable the browser connection on this PC. Ask Bob to read a tab to allow a new site.</p>
+      <h2>Site choices</h2>
+      <div id="sites"></div>
+    </section>
+    <p role="status" id="result"></p>
+    <button id="dismiss" hidden>Close</button>
+  </main>
+</body>
+</html>
