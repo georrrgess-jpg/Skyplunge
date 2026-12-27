@@ -293,3 +293,22 @@ test('the welcome offers more ease once, above every step, and switching a choic
     assert.ok(is(on) && !is(off), text);
   }
 });
+
+test('what a part tells while its page is still being made reaches the page once it is there', async () => {
+  const { Missed } = await load('home/missed.js'), missed = new Missed(), got = [], ear = (x) => got.push(x);
+  missed.wait('guides');
+  missed.keep('guides', 'two parts');
+  missed.keep('tasks', 'not for it');
+  missed.keep('guides', 'three parts');
+  missed.hand('guides', [ear]);
+  assert.deepStrictEqual(got, ['two parts', 'three parts']);
+  missed.keep('guides', 'heard by the page itself');
+  missed.hand('guides', [ear]);
+  assert.strictEqual(got.length, 2, 'nothing comes twice');
+  missed.wait('guides');
+  missed.keep('guides', 'x');
+  missed.wait('study'); // they have gone on
+  missed.hand('guides', [ear]);
+  missed.hand('study', [ear]);
+  assert.strictEqual(got.length, 2);
+});

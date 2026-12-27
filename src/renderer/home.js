@@ -23,6 +23,7 @@ import { startTips } from './tooltips.js';
 import { calm } from './ease.js';
 import { TIME, play } from './motion.js';
 import { desktopPanel } from './home/companion.js';
+import { Missed } from './home/missed.js';
 
 // The list in the order it is shown; `words` are others by which a page can be found. A page `of` another is a second leaf
 // of it: it is not in the list, and stands beside the first one below the head of both.
@@ -70,6 +71,7 @@ const LAMP = { off: 'hollow', asking: 'ask', yielding: 'ask', error: 'bad', read
 
 const api = window.bobApi, $ = (id) => document.getElementById(id);
 const nav = $('nav'), pins = $('pins'), room = $('page'), trail = new Trail();
+const missed = new Missed();
 let current = '', heard = [], leave = null, asked = 0, keyed = false;
 let how = {}, now = null, shortcut = ''; // his state, the job he is on, and the keys that call him
 const pageOf = (name) => PAGES.find((p) => p.name === name), root = (name) => pageOf(name)?.of || name;
@@ -163,6 +165,7 @@ async function go(name, part, { to = null } = {}) {
   }
   let early = null, placed = false; // what a page has open at once, until the page itself has its place on the way
   const mine = ++asked, ears = [], own = name === 'settings', el = ui.h('div', {});
+  missed.wait(name);
   mark(name);
   let left = null, boned = 0;
   const bones = !own && page.icon && current && setTimeout(() => {
@@ -221,6 +224,7 @@ async function go(name, part, { to = null } = {}) {
     else if (name !== 'welcome') trail.add({ name, key: part?.open, ...(name === 'start' && { state }) });
     placed = true;
     companion.visit(name,el,ears);
+    missed.hand(name, ears);
     if (early) detail(name, early);
     where();
     if (own && typeof part === 'string') light(part);
@@ -352,6 +356,7 @@ api.on('home:event', ({ page, data }) => {
   if (page === 'news') versions(data);
   if (page === 'start' && 'panel' in data) return beside(data.panel);
   if (page === 'start' && !data.answer) due();
+  missed.keep(page, data);
   if (page === current) heard.forEach((fn) => fn(data));
   else if (current === 'start' && FEEDS.has(page)) hint();
 });
