@@ -211,7 +211,7 @@ module.exports = (ctx, { connect = createHost, timing = { pause: sleep }, rules 
       detail: detail.join('\n\n') || 'No browser pages read today.', buttons: ['Close', 'Browser link'], cancelId: 0, defaultId: 0,
     });
     if (answer.response === 1) home.open('browserlink');
-  } });
+  } }, { of: 'browserlink' });
   const halt = () => { if (flow.going()) flow.stop('Stopped. You can go on from here at any time.'); };
   const stop = () => { linker.finish(true); work.restart('Browser work stopped.'); halt(); };
   const block = () => { locked = true; stop(); };

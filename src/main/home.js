@@ -6,6 +6,8 @@
 //                        ctx.home.tell('memory', data)      something changed, if the page is there to see it
 //                        ctx.home.open('memory')            opens the window on that page
 //                        ctx.home.open('review', { quiet: true })  the same, but whoever is typing elsewhere keeps the keyboard
+//                        ctx.home.page('trouble', { report }, { of: 'settings' })  what the window asks for beside its pages:
+//                                                            there is nothing to open under that name but the page it is `of`
 // In the window:         renderer/home/memory.js exports { mount(el, { call, on, ui }) }; see renderer/home.js
 //
 //                        ctx.home.ask('memory', 'list')     asks a page's handler from here; undefined when there is no such page
@@ -35,7 +37,8 @@ function placeOf(was, displays, room) {
 /** @param look 'dark' or 'light', as the windows are shown just now  @param left { get, set }: how the window was left */
 function makeHome({ ipcMain, makeWindow, send, screen, ROOT, isWin, look = () => 'dark', left = { get: () => null, set() {} } }) {
   const buttons = () => ({ color: '#00000000', symbolColor: look() === 'light' ? '#3a3c43' : '#c9ccd6', height: 44 });
-  const pages = new Map();
+  const pages = new Map(), beside = new Map(); // the second: what has no page of its own, and where it is to be found
+  const shown = () => [...pages.keys()].filter((name) => !beside.has(name));
   let win = null, first = '', original = null, ready = false, calm = false;
   // Full screen sits over either layout. Leave the renderer, display and
   // normal bounds in place so Windows can restore even a hand-resized panel.
@@ -76,6 +79,7 @@ function makeHome({ ipcMain, makeWindow, send, screen, ROOT, isWin, look = () =>
   };
   const appear = (w) => w && !w.isDestroyed() && !w.isVisible() && !w.isMinimized() && (calm && w.showInactive ? w.showInactive() : w.show());
   const open = (page = '', { quiet = false } = {}) => {
+    page = beside.get(page) || page; // or the window would come up empty
     if (win && !win.isDestroyed()) {
       // While it still loads, nobody there can go anywhere yet. Then this is the page it begins with.
       if (page && ready) send(win, 'home:go', page);
@@ -121,7 +125,7 @@ function makeHome({ ipcMain, makeWindow, send, screen, ROOT, isWin, look = () =>
   };
   ipcMain.handle('home:call', async (e, { page, name, data } = {}) => {
     if (!win || win.isDestroyed() || e.sender !== win.webContents) throw new Error('not allowed');
-    if (page === 'home' && name === 'start') return (ready = false), { page: first, pages: [...pages.keys()], ...(isFullScreen() && { fullScreen: true }), ...(pages.has('start') && { now: pages.get('start').now(), state: pages.get('start').state() }) };
+    if (page === 'home' && name === 'start') return (ready = false), { page: first, pages: shown(), ...(isFullScreen() && { fullScreen: true }), ...(pages.has('start') && { now: pages.get('start').now(), state: pages.get('start').state() }) };
     if (page === 'home' && name === 'fullScreen') {
       if (typeof data !== 'boolean' || !win.isVisible() || !win.isFocused()) throw new Error('not allowed');
       return { ok: true, value: fullScreen(data) };
@@ -143,11 +147,14 @@ function makeHome({ ipcMain, makeWindow, send, screen, ROOT, isWin, look = () =>
   return {
     dock, docked: () => !!original && !!win && !win.isDestroyed(), fullScreen, isFullScreen,
     starting: (name) => !ready && first === name,
-    page: (name, handlers) => void pages.set(name, handlers),
+    page(name, handlers, { of = '' } = {}) {
+      pages.set(name, handlers);
+      if (of) beside.set(name, of);
+    },
     tell: (page, data) => send(win, 'home:event', { page, data }),
     open,
     ask: async (page, name, data) => pages.get(page)?.[name]?.(data),
-    pages: () => [...pages.keys()],
+    pages: shown, beside: () => [...beside],
     /** Light has become dark, or the other way round. */
     restyle() {
       if (!win || win.isDestroyed()) return;

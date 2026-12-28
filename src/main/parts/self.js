@@ -439,7 +439,7 @@ module.exports = (ctx) => {
       const told = await back(c, { redo: redo === true });
       return { answer: told.answer };
     },
-  });
+  }, { of: 'settings' });
   const cut = (text = '') => (text.length > 60 ? `${text.slice(0, 58).trimEnd()}…` : text).replace(/[.!?]+$/, '');
   const same = (a, b) => a === b || JSON.stringify(a) === JSON.stringify(b);
 

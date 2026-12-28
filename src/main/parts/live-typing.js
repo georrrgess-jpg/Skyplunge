@@ -227,7 +227,7 @@ module.exports = (ctx) => {
     return panel.show(o);
   };
 
-  ctx.home?.page?.('typing', { open: async () => !!(await open()) }); // the button on the settings page
+  ctx.home?.page?.('typing', { open: async () => !!(await open()) }, { of: 'settings#s-write' }); // the button on the settings page
 
   // --- what is said ------------------------------------------------------------------------------------------
   pen.on('state', (label) => agent.running && agent.emit('state', 'acting', label));

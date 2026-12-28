@@ -23,6 +23,6 @@ module.exports = ({ settings, talk, agent, windows, home, send, listen, onSettin
     w.update();
   });
   // No page of its own: the test stands in the settings and in the welcome, see renderer/wake-try.js.
-  home?.page('wake', { try: (on) => w.try(on === true ? (what) => home.tell('wake', what) : null) });
+  home?.page('wake', { try: (on) => w.try(on === true ? (what) => home.tell('wake', what) : null) }, { of: 'settings#s-wake' });
   return w;
 };

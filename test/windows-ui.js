@@ -48,7 +48,7 @@ module.exports = async ({ app, settings, input, socket, agent, talk, wake, setTy
       const all = async () => (await Promise.all([windows().island, windows().overlay, home.window()].map((w) => js(w, 'document.documentElement.dataset.look')))).join();
       check(`${look} reaches every window at once`, await until(async () => (await all()) === [look, look, look].join(), 2500), await all());
       await sleep(300);
-      for (const page of home.pages().filter((p) => !['welcome', 'wake', 'trouble', 'easier', 'siteactivity'].includes(p)) /* the test of his name, what is broken, what makes him easier to use and what he read in the browser are parts of the settings */) {
+      for (const page of home.pages().filter((p) => p !== 'welcome')) {
         home.open(page);
         const there = await until(() => own(`document.body.dataset.page === '${page}'`));
         await sleep(500);
@@ -60,6 +60,17 @@ module.exports = async ({ app, settings, input, socket, agent, talk, wake, setTy
       home.open('settings');
       await until(() => own("document.body.dataset.page === 'settings'"));
     }
+    // What only answers the window has no page. Whoever is led there anyway sees the one it belongs to, never an empty window.
+    const beside = home.beside();
+    check('what has no page of its own is known', beside.length > 4, beside.map(([name]) => name).join());
+    for (const [name, of] of beside) {
+      home.open('start');
+      await until(() => own("document.body.dataset.page === 'start'"));
+      home.open(name);
+      check(`${name} is found on ${of}`, await until(async () => await own(`document.body.dataset.page === '${of.split('#')[0]}'`) && (await own("document.getElementById('page').innerText")).length > 20));
+    }
+    home.open('settings');
+    await until(() => own("document.body.dataset.page === 'settings'"));
     // This machine may have no microphone, no speakers and no key that works. The settings say so where it matters.
     const broken = Object.entries(await parts.trouble.report()).filter(([, v]) => v).map(([k, v]) => `${k}: ${v.id}`), tells = "document.querySelectorAll('#settings .note.trouble').length";
     if (broken.length) check('the settings say what does not work here', await until(async () => (await own(tells)) > 0, 9000), `${broken.join()}; ${await own(tells)} said`);

@@ -233,7 +233,7 @@ module.exports = (ctx) => {
     signal: (kind) => ctx.parts.signals?.signal(['heard', 'question', 'done', 'error', 'muted'].includes(kind) ? kind : 'question', '', { force: 'sound' }),
     numbers: () => ctx.parts.numbers?.show('window'),
     share: (how) => share(how === 'leave' ? 'leave' : 'speak').answer,
-  });
+  }, { of: 'settings#s-easier' });
 
   onSettings?.(() => {
     if (!gathers()) drop(); // or what was left over would come before the first sentence of the next time
