@@ -142,7 +142,7 @@ for (const look of ['dark', 'light']) test(`the small card and the lines, ${look
   const done = await p.evaluate(() => window.sent.findLast(([n]) => n === 'signs:carddo')[1]);
   assert.deepEqual([done.do, done.data.price, done.data.size, done.data.receiver], ['done', '980', 'large', 'Paula Winter']);
   await p.evaluate((d) => window.tell('signs:card', d), { ...CARDS.gaps, id, again: true, wrong: { until: 'I don’t know which day “soon” is.' } });
-  await p.getByText('I don’t know which day').waitFor();
+  await p.getByText('I don’t know which day').first().waitFor();
   if (shots) await p.screenshot({ path: path.join(shots, `card-wrong-${look}.png`) });
   assert.deepEqual(errors, []);
 });
