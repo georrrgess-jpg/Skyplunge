@@ -46,7 +46,7 @@ function bookshelf(o) {
 }
 
 function wallshelf(o) {
-  const b = new Bench(o), { t, u } = b, { w, h, d } = o, wide = Math.min(h - t, 120), n = Math.max(2, Math.ceil(w / 700)), inset = Math.min(90, w * 0.12);
+  const b = new Bench(o), { t } = b, { w, h, d } = o, wide = Math.min(h - t, 120), n = Math.max(2, Math.ceil(w / 700)), inset = Math.min(90, w * 0.12);
   b.step('Fix the rail', `The rail goes under the back edge of the shelf and carries the screws to the wall. Glue it, and screw down through the shelf.`);
   const rail = b.board('Rail', { long: w - 2 * inset + t, wide, lie: 'xyz', at: [0, h - t - wide / 2, -d / 2 + t / 2], from: [0, 0, -1] });
   const shelf = b.board('Shelf', { long: w, wide: d, at: [0, h - t / 2, 0], from: [0, 1, 0] });
@@ -62,7 +62,7 @@ function wallshelf(o) {
 
 /** Four legs, a frame under the top, and the top: a desk, a table */
 function table(o, { id, title, about }) {
-  const b = new Bench(o), { t, u } = b, { w, h, d } = o, big = Math.max(w, d) > 700 && h > 350, [leg] = big ? b.sizes.post : b.sizes.small, inset = Math.min(40, d * 0.06), high = Math.min(u.inches ? 3.5 * 25.4 : 100, u.round(h * 0.2)), X = w / 2 - inset - leg / 2, Z = d / 2 - inset - leg / 2, long = 2 * X - leg, short = 2 * Z - leg, y = h - t - high / 2;
+  const b = new Bench(o), { t, u } = b, { w, h, d } = o, big = Math.max(w, d) > 700 && h > 350, [leg] = big ? b.sizes.post : b.sizes.small, inset = Math.min(u.inches ? 38.1 : 40, d * 0.06), high = Math.min(u.inches ? 3.5 * 25.4 : 100, u.round(h * 0.2)), X = w / 2 - inset - leg / 2, Z = d / 2 - inset - leg / 2, long = 2 * X - leg, short = 2 * Z - leg, y = h - t - high / 2;
   b.step('Make the two ends', `Join two legs with a short rail, twice. The rails sit level with the tops of the legs, with pocket screws from the inside. Let the glue dry.`);
   const legs = [], ends = [];
   for (const s of [-1, 1]) {

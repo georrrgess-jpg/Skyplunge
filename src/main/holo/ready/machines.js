@@ -31,7 +31,7 @@ const jet = {
 };
 
 // ---- Bicycle: the front wheel at the right; a unit is ten centimetres ----
-const [HUB, BB, HEAD, SEAT_TOP, FRONT] = [[-4.4, 3.4], [0, 2.75], [3.55, 7.55], [-1.35, 7.5], [5.55, 3.4]];
+const [HUB, BB, , SEAT_TOP, FRONT] = [[-4.4, 3.4], [0, 2.75], [3.55, 7.55], [-1.35, 7.5], [5.55, 3.4]];
 const tubeOf = (r, a, b, z1 = 0, z2 = z1) => `limb ${f(a[0])} ${f(a[1])} ${f(z1)} ${r}, ${f(b[0])} ${f(b[1])} ${f(z2)} ${r}`;
 const FRAME = '#1f7a8c shiny';
 const wheel = (at, name, note, burst) => [
@@ -40,7 +40,6 @@ const wheel = (at, name, note, burst) => [
   [`(${name} hub): tube 0.17 0.62 at ${at[0]} ${at[1]} 0 turned 90 0 0 silver metal`, { burst }],
 ];
 const CHAIN = (() => { const out = [], a = [0, 2.75, 0.95], b = [-4.4, 3.4, 0.36]; for (let i = 0; i <= 14; i++) { const t = -0.5 * Math.PI + 0.13 + (i / 14) * (Math.PI + 0.12); out.push([f(a[0] + Math.cos(t) * a[2]), f(a[1] + Math.sin(t) * a[2]), 0.5]); } for (let i = 0; i <= 10; i++) { const t = 0.5 * Math.PI + 0.25 + (i / 10) * (Math.PI - 0.12); out.push([f(b[0] + Math.cos(t) * b[2]), f(b[1] + Math.sin(t) * b[2]), 0.5]); } out.push(out[0]); return out; })();
-const crank = (s) => join(`tube 0.09 0.9 at ${0.2 * s} ${-1.75 * s} ${1.12 * s} turned 90 0 0 silver`);
 const bicycle = {
   say: ['bicycle', 'bike', 'bicycles', 'push bike', 'road bike', 'city bike', 'pushbike'],
   make: () => ({ title: 'A bicycle', tilt: 0.1, turn: -0.35, cut: 'z', stands: true, about: 'The most frugal way to get around that anybody has invented. On it you go four times as far as on foot, with the same effort.', rows: [

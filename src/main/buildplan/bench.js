@@ -60,7 +60,7 @@ class Bench {
       if (!t) continue;
       const { k, sign, min, max } = t, span = [0, 1, 2].map((i) => (i === k ? 0 : max[i] - min[i])), along = span.indexOf(Math.max(...span)), other = 3 - k - along;
       const many = n || (kind === 'nail' ? Math.max(2, Math.round(span[along] / 150) + 1) : span[along] <= 90 ? 1 : span[along] <= 220 ? 2 : span[along] <= 420 ? 3 : Math.ceil(span[along] / 180));
-      const edge = Math.min(span[along] * 0.18, 40), places = [];
+      const edge = Math.min(span[along] * 0.18, this.u.inches ? 38.1 : 40), places = [];
       const head = sign > 0 ? a.at[k] - a.size[k] / 2 : a.at[k] + a.size[k] / 2;
       for (let i = 0; i < many; i++) {
         const q = [0, 0, 0];

@@ -130,7 +130,7 @@ const SAME = { flagpole: 'flag', feet: 'leg', foot: 'leg', light: 'lamp', aerial
  * @returns { parts, open?, say, part: the id of what is new or changed } or { say } when it cannot be done
  */
 function change(m, w) {
-  const parts = structuredClone(m.parts), named = w.part && partsOf(w.part, parts), what = w.part ? `the ${w.part}` : 'it', solid = parts.filter((p) => p.cuts === undefined && !p.orbit && p.shape !== 'dots');
+  const parts = structuredClone(m.parts), named = w.part && partsOf(w.part, parts), solid = parts.filter((p) => p.cuts === undefined && !p.orbit && p.shape !== 'dots');
   if (w.act === 'size') {
     let [ways, k] = WAYS[w.way];
     k = measureOf(k, w.much);
