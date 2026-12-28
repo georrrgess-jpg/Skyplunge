@@ -3,7 +3,7 @@
 // come in between. It decides, and the page (src/renderer/play.js) moves him. Ending it leaves nothing polling the desktop or
 // waiting to bring him back.
 const { inspect } = require('./context');
-const { R, clamp, Playground, stage, same, gaze, floor, platforms, corners, onWords, beside } = require('./stage');
+const { R, clamp, Playground, stage, same, gaze, floor, platforms, corners, onWords } = require('./stage');
 const show = require('./show');
 
 // Watch just the pointer and the windows he is sitting on and working in at this rate. A change of foreground or a lost
@@ -420,30 +420,27 @@ class Visit {
     if (t.kind === 'left') return this.reach(false);
     const napped = this.wake();
     this.movedBy = this.now();
-    if (t.kind === 'poke' || t.kind === 'grab') {
-      if (this.play?.name === 'seek') {
-        this.play = null;
-        if (t.kind === 'poke') this.found();
-      }
-    }
     if (t.kind === 'poke') {
       this.held = 0;
       if (this.was) ground.seat = this.was; // only touched
       this.pokes = this.now() - (this.pokedAt || 0) < 2500 ? (this.pokes || 0) + 1 : 1;
       this.pokedAt = this.now();
-      if (napped) this.bubble('Huh? I’m awake!');
+      if (this.sought) this.found();
+      else if (napped) this.bubble('Huh? I’m awake!');
       else if (this.pokes === 4) this.bubble('Okay, okay! What can I do for you?');
     } else if (t.kind === 'pet' && !this.busy) {
       this.feeling = { state: 'happy', until: this.now() + 1600 };
       if (napped) this.bubble('That feels nice.');
     } else if (t.kind === 'grab') {
       this.was = this.trick ? null : ground.seat;
+      this.sought = this.play?.name === 'seek';
       this.trick = this.play = null;
       this.queue = [];
       this.held = this.now() + 60e3;
       ground.seat = { kind: 'air', x: this.seat.x, y: this.seat.y };
     } else if (t.kind === 'drop') {
       this.held = this.now() + 8000; // at the latest he has landed by then
+      if (this.sought) this.bubble('You found me!');
       const at = this.monitors && this.desk.monitors.at(this.raw.cursor(), this.monitors);
       if (at && !same(at.id, room.id) && !this.kept(at)) { // carried over to another monitor
         this.held = 0;
@@ -644,7 +641,7 @@ class Visit {
       ctx.send(win, 'play:scene', { ...scene, move: this.last ? move : 'place', ...(launch && { launch }), ...(came && { enter: came === 'hand' ? 'fall' : 'hop' }) });
       this.last = key;
     }
-    this.enter = '';
+    if (moved || this.want == null) this.enter = '';
     if (!this.visible) {
       this.visible = true;
       this.reason = '';

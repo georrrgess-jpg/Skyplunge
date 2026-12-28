@@ -112,7 +112,7 @@ function rig({ realTime = false, desktop = {}, creating, sending, dice = 0.1, se
     api, ctx, made, calls, desk, sends, captions, ipc, events, page: pages.play, clock, talk, input, power, screen, doing,
     settings: (v) => updated(v), quit: () => quit.forEach((fn) => fn()),
     receive: (name) => sends.filter(([ch]) => ch === name).map(([, data]) => data),
-    scene, touch: (kind, more) => ipc['play:touch']({ kind, ...more }), said: () => captions.at(-1)?.text,
+    scene, touch: (kind, more) => (ipc['play:touch']({ kind, ...more }), clock.pass(1)), said: () => captions.at(-1)?.text,
     request: (text = 'come out and play', source = 'typed') => talk.play.match(text)?.run(source),
     ready: (less = false) => ipc['play:ready'](less),
     /** Out, seen, and the show at the beginning is over. */

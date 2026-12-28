@@ -18,6 +18,7 @@ const LEAD = new RegExp('^' + one(
   'you (?:can|could|should|may|might|must|need to|have to|get to|gotta|want to)(?: (?:just|now|always|please))?', "(?:it's|it is) (?:time|okay|ok|safe|fine|your turn)(?: (?:for you|now))*(?: to)?", 'time (?:for you )?to',
   "i(?:'d| would)? (?:really |just |also )?(?:want|need|like|love|wish|order|dare|command|beg|ask|asked|told|tell|said|prefer|challenge)(?: it if)?(?: for)? you(?: (?:to|could|would|can|please))*", 'i (?:really )?(?:wish|hope|bet|think|know) you (?:could|would|can|should|will)',
   "(?:can|could|would|will|won't|wouldn't|couldn't|can't) (?:you|ya|u)(?: (?:please|just|maybe|kindly|possibly|quickly|perhaps|ever|also))*",
+  'go(?= (?:jump|hop|play|run|bounce|dance|roam|walk|sit|explore|wander|fly|have) )', '(?:can|could|would|will|should) bob(?: (?:please|maybe))?', "(?:aren't|are) you(?= com)",
   'try (?:to|and)', 'feel free to', 'make sure (?:to|you)', 'be (?:a dear|so kind|nice)(?: and)?(?: as to)?', 'if you (?:can|like|want|would|could|please)',
 ) + '(?: |$)');
 const TAIL = new RegExp('(?:^| )' + one(
@@ -34,14 +35,14 @@ const ANYWAY = new RegExp('(?:^| )' + one('anyways?', 'regardless', 'all the sam
 // --- the words themselves ----------------------------------------------------------------------------------------------
 const MY = "(?:(?:the|your|ur|my|that|this|its|a|our|bob's|bobs) )?";
 // "Task bar" as it is written down after it has been heard, and what else his place at the edge of the screen is called
-const TASKBAR = one('taskbars?', 'toolbar', '(?:task ?|tasks|tax|taxi|tusk|toss|test|tast|tasked|tasque|tas|tap|tab|desk|tool|top|taught|dusk|mask|past|last|ask|cast|star|start|status|menu|side|bottom|passed|tuck|tech|tough) ?(?:bar|bars|par|bark|barr|bah|baa|barn)');
+const TASKBAR = one('taskbars?', 'toolbar', '(?:task ?|tasks|tacks?|tac|tact|tag|talk|tax|taxi|tusk|toss|test|tast|tasked|tasque|tas|tap|tab|desk|tool|top|taught|dusk|mask|past|last|ask|cast|star|start|status|menu|side|bottom|passed|tuck|tech|tough) ?(?:bar|bars|par|bark|barr|bah|baa|barn)');
 const NOOK = one('bar', 'box', 'dock', 'tray', 'system tray', 'notch', 'shell', 'cage', 'hole', 'cave', 'den', 'corner', 'hideout', 'hiding (?:place|spot)', 'nest', 'pill', 'capsule', 'comfort zone', 'hiding');
 const SMALL = '(?:(?:little|small|tiny|boring|silly|top|windows|old|dark|black|comfy|cozy|cosy|stupid|dumb|narrow) )*';
 const BARS = `${MY}${SMALL}(?:${TASKBAR}|bar)`;
 const BAR = `(?:${MY}${SMALL}(?:${TASKBAR}|${NOOK})|(?:your|ur) (?:(?:little|small|tiny|cozy|cosy) )*(?:house|home|room|bed|place|spot|seat|bubble|window|container|prison))`;
 const PLACE = `${MY}(?:(?:whole|entire|big|main|other|computer|pc|laptop|windows|actual|full|desktop) )*(?:screens?|desktop|monitors?|display|desk|windows)`;
 const PC = `${MY}(?:computer|laptop|pc)`;
-const ME = '(?:yourself|your (?:butt|behind|ass|face|(?:little )?self))';
+const ME = '(?:yourself|your (?:(?:little|cute|sweet|lazy|round) )*(?:butt|behind|ass|face|self))';
 const WAY = `(?: (?:${ME}|on|right|straight|up|down|all the way|back|over|quickly|there))*`;
 const GOES = one('come', 'get', 'jump', 'hop', 'leap', 'climb', 'crawl', 'pop', 'step', 'spring', 'fly', 'bounce', 'break', 'bust', 'burst', 'slide', 'walk', 'run', 'escape', 'hang', 'peek', 'squeeze', 'sneak', 'tumble', 'fall', 'drop', 'launch', 'scoot', 'wiggle', 'emerge', 'swing', 'dive', 'wander', 'roll', 'float', 'shoot', 'storm', 'move');
 const LEAVES = one('come', 'jump', 'hop', 'leap', 'climb', 'crawl', 'pop', 'step', 'spring', 'bounce', 'break', 'bust', 'escape', 'squeeze', 'sneak', 'emerge', 'swing', 'dive', 'float'); // "get out" and "log out" are something else
@@ -56,7 +57,7 @@ const STRONG = [
   // out of where he sits
   `${GOES}${WAY} (?:(?:out|down|up|off|away|free|loose|outside)(?: off?| from| out of)?|from|of|off) ${BAR}`,
   `(?:exit|leave|escape|abandon|(?:stop|quit) (?:hiding|sitting|sleeping) in|get out from) ${BARS}`,
-  `(?:bring|get|take|drag|pull|peel|haul|let) (?:${ME}|bob)(?: (?:up|on|back|right|over))* (?:out(?: (?:here|(?:of|from) ${BAR}))?|here|(?:out )?(?:on|onto|to) ${PLACE})`, `(?:free|release) (?:yourself|bob)(?: from ${BAR})?`,
+  `(?:bring|get|take|drag|pull|peel|haul|let|put|move) (?:${ME}|bob)(?: (?:up|on|back|right|over))* (?:out(?: (?:here|(?:of|from) ${BAR}))?|here|(?:out )?(?:on|onto|to) ${PLACE})`, `(?:free|release) (?:yourself|bob)(?: from ${BAR})?`,
   `${LEAVES}${WAY} out(?:side)?(?: (?:here|there|in the open|into the (?:open|world)|of there|from there|from (?:up|in) there|from (?:behind|under) ${BAR}))?`, '(?:come out ?){2,}',
   `(?:get|come|hop|jump)(?: (?:${ME}|on|right|over|back|down|up))* (?:out |over |down |up |in )?here`,
   'come (?:on )?(?:over|closer|down|here boy|here bob|to me|this way|near me|by me|outside|up here|down from there|into (?:view|sight|the open)|sit (?:down here|by me|beside me|next to me))', '(?:come )?sit (?:with|beside|by|next to) (?:me|us)',
@@ -65,6 +66,7 @@ const STRONG = [
   'come (?:out |over |here |outside |on out )?(?:here )?(?:to )?play(?: around)?', '(?:go |come )?play outside', 'go(?: on)? (?:out|outside)(?: there)? to play',
   `go (?:for a (?:walk|run|spin|stroll) )?(?:on|across|around|over|through) (?:my|the) (?:screen|desktop)`, `(?:go |come )explore(?: ${PLACE}| the world)?`,
   // onto the screen
+  `(?:come|move|go|jump|hop|climb|leap|get|switch) (?:out |over )?(?:from|off|out of) ${BAR} (?:on|onto|to|into) ${PLACE}`, `(?:i (?:really |just )?(?:want|need|would like|would love)|i'd (?:really )?(?:like|love)) you (?:out(?: of ${BAR})?|(?:out )?(?:on|onto) ${PLACE}|(?:out |over )?here)`,
   `(?:come )?${LIVES}(?: (?:yourself|up|down|out|over|on|around|about|right|back|here|along|straight|all|up and down|for a (?:walk|run|bit)))* ${ON} ${PLACE}`,
   `(?:come|jump|hop|leap|bounce|dance|walk|climb|crawl|play around|run around|hang out)(?: around)? (?:on|onto|across|around|all over) ${PC}`, 'come (?:up |over |back |out )?to (?:the|my) (?:screen|desktop)',
   `${ROMPS} ${AROUND}`,
@@ -88,6 +90,7 @@ const CHAT = [
   "nice|cool|good|great|thanks|thank you|sorry|awesome|perfect|yes|yeah|yep|yay|woohoo|hooray|ha(?:ha)+|lol|please|no|nope|wow|hey|hi|hello|hi there|hello there|hey there|hello bob|good (?:morning|evening|afternoon|boy|job)", "how are you(?: doing)?(?: today)?|what's up|are you there|you there|you awake|are you awake|wake up|wakey wakey|rise and shine|get up",
   "i (?:really )?(?:miss|missed|like|love|see|know) you|i know you can(?: do it)?|you can do it|trust me|don't worry|i dare you|i won't bite|i don't bite|(?:here we|off you|there you|let's) go", "there(?:'s| is) (?:plenty of |enough |lots of |a lot of |so much )?(?:room|space)(?: (?:for you|here|out here|on my screen))*|(?:nobody|no one)(?:'s| is) (?:here|looking|watching)|nothing(?:'s| is) going on",
   "you(?:'ve| have) been (?:in there|hiding|sitting there|stuck in there|up there)(?: (?:all day|long enough|for hours|forever|(?:for )?too long))?|you(?:'re| are) (?:so )?(?:cute|cool|funny|fun|shy|boring|stuck|still in there|always in there|my friend)|(?:i|my \\w+) (?:want|wants) to (?:have (?:some )?fun|laugh)|come on|have (?:some )?fun|enjoy yourself|be free|surprise me",
+  "(?:(?:let's|wanna|want to|can we|shall we|do you want to) )?play(?: (?:a game|something|together))?|that(?:'s| is) enough(?: (?:now|for (?:now|today)))?|i(?:'m| am) done(?: playing)?|i (?:have|need|got) to work(?: now)?|back to work",
 ].map(whole);
 
 // --- what he can do ------------------------------------------------------------------------------------------------------
@@ -120,7 +123,7 @@ const MOVES = [
   ['calm', "(?:calm|settle|cool|simmer|quiet) down|relax|chill(?: out)?|take it (?:easy|slow)|easy (?:now|there|tiger|boy)|not so wild|(?:stop|quit|no more|enough|less) (?:jump|bounce?|mov|danc|run|roll|spin|hop|flip)(?:n|p|e)?(?:ing)?(?: around| so much| all over the place)*|(?:stop|quit) chasing (?:me|my (?:mouse|cursor|pointer))|be (?:calm|quieter|less wild|chill)|behave(?: yourself)?|less (?:wild|crazy|jumpy)|(?:that's|you're) too (?:much|wild|crazy|distracting)|you(?:'re| are) distracting(?: me)?|(?:don't|do not|dont) (?:jump|bounce|run)(?: around)?(?: so much)?", 'out'],
   ['wild', "go (?:crazy|wild|nuts|bananas|bonkers|mad|all out|berserk)|(?:be|get|act) (?:more )?(?:wild|wilder|crazy|crazier|silly|sillier|active|hyper|energetic)|(?:more|full|maximum) (?:energy|power|action|jumping)|liven up|party(?: time)?|let's (?:party|go crazy)|freak out|(?:do (?:the )?)?zoomies", 'out'],
   ['high', "(?:(?:jump|hop|leap|bounce|go|even|much|way|a (?:bit|little|lot)) )+higher(?: (?:than that|still|up))*|(?:jump|hop|leap|bounce|fly) (?:up )?(?:really |very |super |so |as |real |way (?:up )?)*high(?: as (?:you can|possible))?|as high as you can|(?:jump|leap|fly|bounce)(?: up)? (?:to|up to|over|through) the (?:sky|moon|ceiling|roof|stars|top of (?:the|my) screen)|touch the (?:sky|ceiling|top(?: of (?:the|my) screen)?)|" + DO_A + '(?:high|super|mega|giant|huge) (?:jump|leap)|how high can you(?: jump)?|jump your highest', 'out'],
-  ['high', 'higher|bigger|more', 'near'],
+  ['high', 'higher|bigger', 'near'],
   ['flip', DO_A + '(?:back ?|front ?|side ?)?(?:flips?|somersaults?|salto|cart ?wheels?)(?: in the air| over)?', 'plain'],
   ['flip', A + '(?:back ?|front ?|side ?)?(?:flips?|somersaults?|cart ?wheels?)(?: (?:over|around|in the air))*', 'out'],
   ['spin', DO_A + '(?:spins?|twirls?|pirouettes?|three ?sixty|360)', 'plain'],
@@ -142,24 +145,26 @@ const MOVES = [
   ['funny', "do (?:(?:a|another|some|your|all your|me a)(?: (?:best|favou?rite|coolest|cool|funny|new|little|silly|magic|neat))* )tricks?|show (?:me|us) (?:a|your)(?: (?:best|favou?rite|coolest|cool|funny|new|little|silly))* tricks?", 'plain'],
   ['funny', "do something|surprise me|make (?:me|us) laugh|show off|impress me|be (?:funny|silly|goofy|cute)|(?:what else|what) can you do out here|another trick|(?:what|which) tricks can you do|do your thing|entertain (?:me|us)", 'out'],
   ['funny', 'something else|tricks?', 'near'],
+  ['aside', 'move', 'near'],
   ['aside', "(?:(?:get|move|go|hop|jump|scoot|step)(?: a bit| yourself)? )?out of (?:the|my) way|you(?:'re| are) (?:in (?:the|my) way|blocking (?:me|my (?:view|screen)|the (?:view|text|button|screen|video)))|(?:move|scoot|budge|shove|slide)(?: (?:over|aside|a bit|up|along|away|somewhere else))+|step aside|i can't see (?:behind|because of) you|budge", 'out'],
   ['more', "keep (?:going|it up|playing|running|bouncing|moving|on|dancing|spinning|rolling|flipping)(?: around)?|don't stop(?: (?:dancing|jumping|playing|now))?|encore", 'out'],
   ['more', "(?:one )?more(?: (?:of that|times?))?|again|(?:do|try) (?:it|that|this) (?:again|once more|one more time)|once more|another one|one more|(?:go|carry) on|continue|that again|and again|keep going", 'near'],
   ['here', "come (?:(?:on|right|back|over|straight) )*(?:back|over|closer|here|down|up|out|to me|to my (?:mouse|cursor|pointer)|near me|this way|back here|next to me)(?: here)?|over here|here(?: boy| bob)|(?:get|jump|hop) (?:over |down |up |back |out )*here|(?:sit|stay|stand) (?:next to|beside|by|near) (?:me|my (?:mouse|cursor|pointer))", 'out'],
   ['roam', "(?:go )?(?:(?:roam|wander|stroll)(?: (?:around|about|freely|free|everywhere|a bit|more))*|(?:walk|move|explore)(?: (?:around|about|freely|free|everywhere))+)(?: (?:on )?" + THE_SCREEN + ")?|do what(?:ever)? you (?:want|like)|stand up|play around|have fun|enjoy yourself|be free|hang out", 'out'],
-  ['roam', 'play|move|explore|get up', 'near'],
+  ['roam', 'play|explore|get up', 'near'],
 ].map(([what, words, sure]) => ({ what, re: whole(words), sure }));
 
 const BRINGS = new Set(['seek', 'chase', 'perch', 'sit', 'flip', 'spin', 'dance', 'roll', 'race', 'bounce', 'jump', 'wave', 'funny', 'roam']);
 
 // --- where to ------------------------------------------------------------------------------------------------------------
 const OTHER = '(?:the |my )?(other|left|left hand|right|right hand|second|third|main|first|big|bigger|small|smaller|next|laptop|external|middle|top|upper|bottom|lower|primary) (?:screen|monitor|display|one)';
-const ELSEWHERE = new RegExp(`(?:^| )(?:on|onto|to|over on|over to|out on) ${OTHER}(?: over there)?$`);
+const ELSEWHERE = new RegExp(`(?:^| )(?:on|onto|to) ${OTHER}(?: over there)?$`);
 const WALK = '(?:go|move|jump|hop|run|leap|come|fly|roll|dash|walk|get|head|scoot|climb|crawl|bounce|dance|sit|stand|teleport|swing|race|step|slide)';
 const AWAY = new RegExp(`^(${WALK})(?: (?:over|back|across|all the way))* (?:to|onto|on|on to) ${OTHER}(?: over there)?$`);
 const SPOT = '(top left|top right|bottom left|bottom right|left|right|middle|center|top|bottom|corner)';
 const SIDE = new RegExp(`^(${WALK})(?: (?:over|back|up|down|all the way|right|straight|yourself|out))* (?:(?:to|into|in|on|onto|at|toward|towards) )?(?:the |my )?(?:(?:far|very|extreme) )?${SPOT}(?: hand)?(?: (side|corner|edge|half|part))?(?: ((?:of|on) (?:the|my) (?:screen|desktop|monitor|display)))?$`);
 const BESIDE = new RegExp(`^(?:(?:${WALK}|further|a bit|more|to|to the|the) )*(left|right|up|down)$`);
+const THERE = new RegExp(`^(?:(?:to|in|into|over to) )?(?:the |my )?${SPOT}(?: (?:corner|side|edge))?(?: of (?:the|my) (?:screen|desktop|monitor))?$`);
 const NAMED = /^(?:come |go )?(?:sit|perch|land|climb|stand) (?:up |down )?(?:on|onto|on top of) (?:the |my )?([a-z0-9][a-z0-9.+ ]{1,24}?)(?: (?:window|app|program))?$/;
 const NO_NAME = /^(?:it|that|this|me|him|her|them|top|board|there|here|one|everything|something|(?:a|an) .*)$/;
 
@@ -172,6 +177,7 @@ const HEARD = [
 const MISHEARD = [
   [/\b(?:chump|junk|jumped|jumping|jumps|gump|dump)\b/g, 'jump'], [/\b(?:calm|cum|kom|comb|can|comes|came|coming) (?=out|here|over|on out)/g, 'come '], [/\b(?:hub|hope|hopped|hopping|hops)\b/g, 'hop'], [/\b(?:scream|scene|screed|skreen|green)\b/g, 'screen'], [/\b(?:bouncing|bounced|bounds|bounces)\b/g, 'bounce'],
   [/\b(?:gets|git|getting)\b/g, 'get'], [/\b(?:ought|owt|ott|outs|aut)\b/g, 'out'], [/\b(?:dancing|dances|danced|dents|dense)\b/g, 'dance'], [/\bplaying\b/g, 'play'], [/\b(?:a rounds?|arounds)\b/g, 'around'], [/\brunning\b/g, 'run'], [/\bflipping\b/g, 'flip'],
+  [/\b(walk|roam|wander|roll|explor|mov|fly)ing\b/g, (_, w) => ({ explor: 'explore', mov: 'move' })[w] || w],
 ];
 const PAIR = /\b(up|back|here|left|round) and (down|forth|there|right|round)\b/g; // one thing, not two
 
@@ -208,7 +214,7 @@ const isStrong = (s) => STRONG.some((re) => re.test(s));
 /** Where on the screen, when it is he who is to go there. "Go to the top" is about a page as a rule, unless he has just been told where to go. */
 function sideOf(s, near) {
   const m = SIDE.exec(s);
-  if (!m) return near ? { up: 'top', down: 'bottom', left: 'left', right: 'right' }[BESIDE.exec(s)?.[1]] : '';
+  if (!m) return near ? { up: 'top', down: 'bottom', left: 'left', right: 'right' }[BESIDE.exec(s)?.[1]] || THERE.exec(s)?.[1] : '';
   const [, verb, spot, kind, ofScreen] = m, vague = /^(?:top|bottom)$/.test(spot) && !ofScreen && !kind;
   return near || (!vague && !(/^(?:get|step|slide|move)$/.test(verb) && !ofScreen)) ? spot : '';
 }
@@ -220,8 +226,9 @@ function read(clause, { out, near, napping }) {
       const away = AWAY.exec(s);
       if (away && (near || !(/^(?:move|get|step|slide)$/.test(away[1]) || / one(?: |$)/.test(s)))) return { kind: 'move', what: 'monitor', where: away[2] };
     } else {
-      const at = ELSEWHERE.exec(s);
-      if (at && peeled(s.slice(0, at.index), (r) => isStrong(r) && { kind: 'strong' })?.kind === 'strong') return { kind: 'strong', where: at[1] };
+      // "Come out on the left monitor", and with a monitor named also "hop to the other screen"
+      const at = ELSEWHERE.exec(s), over = at && !/ one(?: |$)/.test(at[0]) && (/^ on/.test(at[0]) ? /^(?:come|jump|hop|leap|climb|get)(?: (?:over|up|down|on|out))*$/ : /^(?:come|jump|hop|leap|climb)(?: (?:over|up|down|on|out))*$/);
+      if (at && peeled(s.slice(0, at.index), (r) => (isStrong(r) || (over && over.test(r))) && { kind: 'strong' })?.kind === 'strong') return { kind: 'strong', where: at[1] };
     }
     // Where he is told what to do, that says more than that he is wanted.
     const can = { plain: true, out, near: out && near, nap: napping };
