@@ -9,16 +9,22 @@ const { spawn, spawnSync } = require('child_process');
 const OUT = path.join(__dirname, '..', 'test-output');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const ID = '0000000000000000000abc';
-/** One player for both pages: a tone of twenty seconds, two songs, and the buttons that Windows may press. */
+/**
+ * One player for both pages: a tone of twenty seconds, two songs, and the buttons that Windows may press. What became of the
+ * sound stands in the title of the window, as it has once stood still after 11 ms without anyone here having asked for that.
+ */
 const PLAYER = `<script>
 const N=8000*20,b=new Uint8Array(44+N),v=new DataView(b.buffer),w=(o,s)=>[...s].forEach((c,i)=>b[o+i]=c.charCodeAt(0));
 w(0,'RIFF');v.setUint32(4,36+N,true);w(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,8000,true);v.setUint32(28,8000,true);v.setUint16(32,1,true);v.setUint16(34,8,true);w(36,'data');v.setUint32(40,N,true);
 for(let i=0;i<N;i++)b[44+i]=128+8*Math.sin(i/3);
 const a=new Audio(URL.createObjectURL(new Blob([b],{type:'audio/wav'})));a.loop=true;let n=0;
 const songs=SONGS,m=navigator.mediaSession;
+const own=document.title,saw=[],note=(w)=>{saw.push(w+' '+a.currentTime.toFixed(2));document.title=own+' ['+saw.slice(-6).join(', ')+']'};
+for(const e of ['playing','pause','waiting','stalled','error'])a.addEventListener(e,()=>note(e));
+setTimeout(()=>note(a.paused?'stands at':'is at'),8000);
 const tell=()=>{m.metadata=new MediaMetadata({title:songs[n%songs.length],artist:'The Testers',album:'First Try'});window.after&&after()};
-const go=(k)=>{n+=k;a.currentTime=0;a.play().then(tell,(e)=>document.title='REFUSED '+e.message)};
-for(const [k,f] of Object.entries({play:()=>a.play(),pause:()=>a.pause(),nexttrack:()=>go(1),previoustrack:()=>go(-1),seekto:(d)=>a.currentTime=d.seekTime}))m.setActionHandler(k,f);
+const go=(k)=>{n+=k;a.currentTime=0;a.play().then(tell,(e)=>note('REFUSED '+e.message))};
+for(const [k,f] of Object.entries({play:()=>a.play(),pause:()=>(note('told to pause'),a.pause()),nexttrack:()=>go(1),previoustrack:()=>go(-1),seekto:(d)=>a.currentTime=d.seekTime}))m.setActionHandler(k,f);
 </script>`;
 const TONE = `<!doctype html><title>Tone</title><h1>Tone</h1>${PLAYER.replace('SONGS', "['Quiet Tone','Second Tone']")}<script>go(0)</script>`;
 const LISTS = `<!doctype html><title>Gym - playlist - Spotify</title><style>body{font:18px sans-serif}nav{position:fixed;left:20px;top:20px}main{position:fixed;left:400px;top:40px}</style>
@@ -81,7 +87,7 @@ module.exports = async ({ app, agent, parts, settings, input, uia, talk, wake, s
       return x?.title === 'Quiet Tone' && x.playing && x;
     }, 25000);
     check('the song in the browser is seen', !!s, JSON.stringify(s));
-    if (!s) console.log('note  windows:', input.listWindows().map((w) => `${w.exe}: ${w.title}`).join(' | '));
+    if (!s) console.log('note  windows:', input.listWindows().map((w) => `${w.exe}: ${w.title}`).join(' | '), '| players:', JSON.stringify(await player.sessions()));
     if (s) {
       t = Date.now();
       for (let i = 0; i < 20; i++) await player.now();
@@ -126,7 +132,7 @@ module.exports = async ({ app, agent, parts, settings, input, uia, talk, wake, s
       music.open = async () => {}; // it is on that page already, and the real address would leave it
       let r = await ask('Play my gym playlist.');
       check('“play my gym playlist” finds it, presses play and sees that it plays', /^Playing Gym Heroes: Heavy Tone/.test(r.said), `${r.said} ${r.ms} ms`);
-      if (!/^Playing/.test(r.said)) console.log('note  windows:', input.listWindows().map((w) => `${w.exe}: ${w.title}`).join(' | '), '| player:', JSON.stringify(await player.now()), '| running:', agent.running);
+      if (!/^Playing/.test(r.said)) console.log('note  windows:', input.listWindows().map((w) => `${w.exe}: ${w.title}`).join(' | '), '| players:', JSON.stringify(await player.sessions()), '| running:', agent.running);
       check('its link is kept', parts.music.list().some((p) => p.name === 'gym' && p.how === 'found'));
       await music.act('pause');
       await until(async () => (await player.now())?.playing === false, 3000);
