@@ -53,8 +53,8 @@ module.exports = (ctx) => {
     return key;
   }
   function shut(id) { lying.delete(id); tools().darkroom.pdfclose({ key: `work-${open?.id}-${id}` }).catch(() => {}); }
-  async function picture({ step, page: n, width = 900 }) {
-    const s = open?.steps.find((x) => x.id === step), size = s?.pages[n - 1];
+  async function picture({ step, page: n, width = 900 }, s = open?.steps.find((x) => x.id === step)) {
+    const size = s?.pages[n - 1];
     if (!size) throw no('That page is gone.');
     const wide = Math.max(60, Math.min(2200, Number(width) || 900)), draw = async () => tools().darkroom.pdfpage({ key: await lay(s), page: n, dpi: (wide / size.w) * 72, most: 3200, to: 'jpg', quality: wide < 300 ? 0.75 : 0.88 });
     let got;
@@ -207,6 +207,7 @@ module.exports = (ctx) => {
       if (!s) throw no('Draw your signature first.');
       const list = (Array.isArray(items) ? items : []).slice(0, 40).map((it) => (it.kind === 'text' ? { kind: 'text', ...place(it, pages), text: words(it.text, 120), size: number(it.size, 5, 40) } : { kind: 'signature', ...place(it, pages) })), where = [...new Set(list.filter((i) => i.kind === 'signature').map((i) => i.page))];
       if (!where.length) throw no('Put your signature somewhere first.');
+      if (open.steps[0].about.proof && list.some((i) => i.kind === 'text' && /[$€£]|\d[.,]\d\d(?!\d|[.,]\d)/.test(i.text))) throw no('It looks like a paper that proves something, so I only put a place and a date beside your signature.');
       if (agent.running || agent.approval) throw no('Let me finish the other question first, then sign.');
       // Theirs, and only for this one document. Whatever else may be allowed without asking, this is not.
       agent.halted = false;
@@ -312,9 +313,7 @@ module.exports = (ctx) => {
     looks: async ({ i, page: n, width } = {}) => {
       const bytes = open?.sizes?.[i];
       if (!bytes) throw no('Compare the sizes again.');
-      const s = { id: `size${i}`, bytes, pages: now().pages };
-      open.steps.unshift(s);
-      try { return await picture({ step: s.id, page: n, width }); } finally { open.steps.shift(); }
+      return picture({ page: n, width }, { id: `size${now().id}-${i}`, bytes, pages: now().pages });
     },
     size: change(({ i }) => {
       const bytes = open.sizes?.[i];

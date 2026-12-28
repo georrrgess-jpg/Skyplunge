@@ -486,7 +486,7 @@ test('the script for Office gets each file, and what it says of each is understo
     fs.writeFileSync(seen.jobs[0].to, 'pdf');
     back(null, 'OK 0\r\nERR 1 800A1520 The password is incorrect.\r\nERR 2 80040154 Retrieving the COM class factory failed\r\n');
   };
-  const [a, b, c, d] = await asPdf(['/x/a.docx', '/x/b.docx', '/x/c.pptx', '/x/d.xlsx'], { run });
+  const [a, b, c, d] = await asPdf(['/x/a.docx', '/x/b.docx', '/x/c.pptx', '/x/d.xlsx'], { run, app: async () => '' });
   assert.equal(Buffer.from(a).toString(), 'pdf');
   assert.match(b.message, /protected with a password/);
   assert.equal(c.office, true);

@@ -50,7 +50,8 @@ const page = async (fn, turn = 0) => {
 test('an address and account numbers are found on each page, in headers and footers, and nowhere in the copy', async () => {
   const known = { fullName: 'Rowan Ellery', street: '48 Juniper Lane', city: 'Portsend', region: 'ME', postalCode: '04111' };
   const got = await black(await made.letter(), { said: 'my address and all account numbers', known });
-  assert.deepEqual(got.found.places.map((p) => [p.page, p.kind]), [[1, 'address'], [1, 'address'], [1, 'account'], [1, 'account'], [1, 'account'], [1, 'account'], [2, 'address'], [2, 'account']]);
+  assert.deepEqual(got.found.places.map((p) => [p.page, p.kind]), [[1, 'address'], [1, 'address'], [1, 'account'], [1, 'account'], [1, 'account'], [1, 'account'], [2, 'address'], [2, 'address'], [2, 'account']]);
+  assert.deepEqual(got.found.places.filter((p) => p.page === 2).slice(0, 2).map((p) => p.text), ['48 Juniper Lane', 'Portsend']);
   assert.deepEqual(got.found.places.slice(0, 2).map((p) => p.text), ['48 Juniper Lane', 'Portsend, ME 04111']);
   await gone(got.bytes, [NUMBER, 'Juniper', '04111', '4111 1111', 'DE89', 'Mira Fensworth'], 'a letter');
   const all = await dig(got.bytes);

@@ -6,6 +6,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { execFile } = require('child_process');
+const { pathToFileURL } = require('url');
 
 const LETTER = /\.(?:docx?|docm|rtf|odt|pptx?|ppsx?|xlsx?|xlsm)$/i;
 const EACH_MS = 45000;
@@ -65,13 +66,38 @@ try {
 `;
 const NO_OFFICE = /80040154|800401F3|80080005|class not registered|class factory/i;
 const no = (message, more) => Object.assign(new Error(message), { said: true }, more);
-const none = () => no('that takes Microsoft Office, and I see none on this PC', { office: true });
+const none = () => no('that takes Microsoft Office or LibreOffice, and I see neither on this PC', { office: true });
+
+/** Where LibreOffice is, for those who have no Microsoft Office. */
+async function libre() {
+  const own = process.platform === 'win32' ? [process.env.ProgramFiles, process.env['ProgramFiles(x86)']].filter(Boolean).map((d) => path.join(d, 'LibreOffice', 'program', 'soffice.exe')) : ['/usr/bin/soffice', '/usr/bin/libreoffice'];
+  for (const file of own) if (await fs.promises.access(file).then(() => true, () => false)) return file;
+  return '';
+}
+/** The same through LibreOffice. A profile of its own, since it does nothing while a window of theirs is open with the usual one. */
+async function byLibre(app, from, run = execFile) {
+  const dir = await fs.promises.mkdtemp(path.join(await fs.promises.realpath(os.tmpdir()).catch(() => os.tmpdir()), 'bob-letters-'));
+  try {
+    await new Promise((resolve) => run(app, [`-env:UserInstallation=${pathToFileURL(path.join(dir, 'own')).href}`, '--headless', '--norestore', '--convert-to', 'pdf', '--outdir', dir, from], { windowsHide: true, timeout: 30000 + EACH_MS, maxBuffer: 1 << 22 }, resolve));
+    const bytes = await fs.promises.readFile(path.join(dir, `${path.parse(from).name}.pdf`)).catch(() => null);
+    return bytes?.length ? new Uint8Array(bytes) : no('LibreOffice could not open it');
+  } finally {
+    await fs.promises.rm(dir, { recursive: true, force: true, maxRetries: 3 }).catch(() => {}); // the folder that was made for this
+  }
+}
+
+/** Each file as a PDF: through Microsoft Office, and through LibreOffice where there is none. See byOffice. */
+async function asPdf(files, { run = execFile, app = libre } = {}) {
+  const got = await byOffice(files, { run }), rest = got.flatMap((g, i) => (g.office ? [i] : [])), other = rest.length ? await app() : '';
+  if (other) for (const i of rest) got[i] = await byLibre(other, files[i], run);
+  return got;
+}
 
 /**
  * @param run stands in for execFile in tests
  * @returns for each file its PDF as bytes, or an Error with what to say; `office` is on it when there is no Office here
  */
-async function asPdf(files, { run = execFile } = {}) {
+async function byOffice(files, { run = execFile } = {}) {
   if (process.platform !== 'win32' && run === execFile) return files.map(none);
   const dir = await fs.promises.mkdtemp(path.join(await fs.promises.realpath(os.tmpdir()).catch(() => os.tmpdir()), 'bob-letters-'));
   const jobs = files.map((from, n) => ({ n, from, to: path.join(dir, `${n}.pdf`) }));
