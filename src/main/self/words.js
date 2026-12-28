@@ -149,7 +149,7 @@ const SETTINGS = {
     now: onOff('When you pause, I underline what looks wrong. I check it on this PC, and nothing leaves it.', 'I don’t check your writing any more.'),
   },
   proofCloud: {
-    is: 'second look by OpenAI', say: '(?:second look(?: by openai| at (?:my|what i) writ(?:ing|e))?|grammar check(?:er|ing)?)',
+    is: 'second look by OpenAI', say: '(?:(?:a )?second look(?: by openai| at (?:my|what i) writ(?:ing|e))?|grammar check(?:er|ing)?)',
     now: onOff('Each paragraph you finish goes to OpenAI once, for grammar and tone. The proofreader has to be on for that.', 'Your paragraphs stay on this PC. I still check the spelling if the proofreader is on.'),
   },
   marks: {
