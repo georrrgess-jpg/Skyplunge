@@ -53,7 +53,7 @@ const HELP = {
   lens: 'Move your pointer and say “Show nearby controls”. I’ll number up to eight for 30 seconds. Check the numbers, then say “Describe 1”, “Press 1” or “Hide numbers”.',
   alert: 'Say “Tell me when the Export button is ready”. Keep that window in front. I’ll watch for up to five minutes without pressing it. Say “Cancel button alert” to stop.',
   cost: 'Say “open Cost” to see what I cost today and this month, what was dearest, and what each way of working would have cost.',
-  pantry: 'In Dinner planner, check off groceries you have. Say “Open Pantry match” to see your planned meals with the fewest missing items first.',
+  pantry: 'In Dinner planner, check off groceries you have. Press “What can I cook?” or say “Open Pantry match” to see your planned meals with the fewest missing items first.',
   screen: 'Say “Make Bob full screen” or press F11 in my window. Press F11 again to exit.',
   paint: 'Say “Draw an apple in Paint”. I’ll save a new PNG in Pictures/Bob and open it in Paint. Add “with my mouse” for a stroke-by-stroke drawing instead.',
 };

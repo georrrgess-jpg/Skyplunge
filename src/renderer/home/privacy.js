@@ -25,7 +25,7 @@ const HERE_TOOLS = [
   ['programs', 'Programs I know', 'Where a program keeps its buttons, once you said that I may look around. You can forget each one.'],
   ['browserlink', 'Browser link', 'How often I read on each site today, and values you asked me to remember. You can clear both.'],
   ['paperwork', 'My details for forms', 'Encrypted with your Windows account. Once I fill in a web form, the site can see what is in it.'],
-  ['guard', 'Scam guard', 'I check links and pages here. I can miss a scam, so stay careful.'],
+  ['guard', 'Check a link', 'I check links and pages here. I can miss a scam, so stay careful.'],
   ['evidence', 'Table from files', 'Results, short quotes and your marks. Remove a table and they are gone. Your files stay.'],
   ['sidekick', 'Game notes', 'Your progress, your character and earlier clues, game by game. You can forget each of them.'],
   ['clapper', 'Tutorials', 'A picture for each step you filmed. I paint over password boxes before I save it.'],

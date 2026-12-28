@@ -228,7 +228,7 @@ module.exports = (ctx, more = {}) => {
   }
   function current(session, focus = false) {
     if (!page || page.session !== session || page.win !== home.window?.() ||
-      (focus && (locked || !(page.win?.isFocused?.() && page.win?.isVisible?.())))) throw new Error('Bring Scam guard to the front and try again.');
+      (focus && (locked || !(page.win?.isFocused?.() && page.win?.isVisible?.())))) throw new Error('Bring “Check a link” to the front and try again.');
     return page;
   }
   function leave(session) {
