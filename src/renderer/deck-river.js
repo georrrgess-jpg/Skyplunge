@@ -4,7 +4,7 @@
 import { Bob } from './bob.js';
 import { calm } from './ease.js';
 import { Spring, faceOf, isOver, needsYou } from './deck-logic.js';
-import { el, put } from './deck-kit.js';
+import { el, put, set } from './deck-kit.js';
 
 /** One loop for some springs, which ends when all of them stand still. @param draw puts them on the page */
 export function mover(draw) {
@@ -82,7 +82,7 @@ export function river({ size = 92, accent = '#FFB020' } = {}) {
       at = over ? stages.length - 1 : stages.findIndex((s) => s.state === 'now' || s.state === 'ask');
       if (at < 0) at = stages.length - 1;
       state = { open: open && !over, over };
-      root.dataset.state = main ? (needsYou(main) ? 'asking' : over ? main.state : main.paused ? 'paused' : 'working') : 'none';
+      set(root, 'data-state', main ? (needsYou(main) ? 'asking' : over ? main.state : main.paused ? 'paused' : 'working') : 'none');
       if (main) {
         const { mood, doing } = faceOf(main);
         clearTimeout(resting);

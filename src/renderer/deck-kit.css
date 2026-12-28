@@ -29,7 +29,7 @@ li:is([data-state='now'], [data-state='ask']) > .rv-node { background: transpare
 .rv-stages li > span:not(.only-read) { margin-top: calc(var(--him) / 2 - 2px); padding: 0 8px; color: var(--dust); font-size: var(--t-2); line-height: 1.3; text-wrap: balance; }
 .rv-stages li b { font-weight: inherit; --g: var(--rv-ground, #15151a); text-shadow: 0 0 2px var(--g), 0 0 3px var(--g), 0 0 4px var(--g), 0 0 5px var(--g), 0 0 6px var(--g), 0 0 7px var(--g); } /* a thread that passes there leaves the words free */
 [data-look='light'] .rv-stages li b { --g: var(--rv-ground, #fbfaf8); }
-.rv-stages li[data-state='later'] > span { opacity: 0.86; }
+:root[data-look='dark'] .rv-stages li[data-state='later'] > span, :root:not([data-look]) .rv-stages li[data-state='later'] > span { opacity: 0.86; } /* on paper white it would be too faint */
 .rv-stages li[data-state='done'] > span { color: color-mix(in srgb, var(--cream) 74%, var(--dust)); }
 .rv-stages li:is([data-state='now'], [data-state='ask']) > span:not(.only-read) { color: var(--cream); font-size: var(--t-3); font-weight: var(--w-2); }
 .rv-him { position: absolute; left: 0; top: 0; width: var(--him); height: var(--him); pointer-events: none; will-change: translate; }

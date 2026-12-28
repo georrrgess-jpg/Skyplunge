@@ -1,7 +1,7 @@
 // One thing that he has going, as a tile: a question with its answer, or a job with the window it works in, its step and
 // what can be done with it. The full view lays these round the line, the Workshop has them on its page. Everything from
 // windows and pages goes in as text or as a picture.
-import { el, inkOf, key, little, put, sign } from './deck-kit.js';
+import { el, hide, inkOf, key, little, put, set, sign } from './deck-kit.js';
 import { hueOf, isOver, lineOf, needsYou, priceOf, took, wordsOf } from './deck-logic.js';
 
 const isPicture = (src) => typeof src === 'string' && /^data:image\/(?:jpeg|png);base64,/.test(src);
@@ -89,30 +89,30 @@ export function thing(t, on, { hero = false, bob: own = true, size = 42 } = {}) 
   function show(next, shot = '') {
     now = next;
     const over = isOver(now), j = now.job, ask = needsYou(now) && now.ask;
-    root.dataset.state = now.paused ? 'paused' : now.state;
+    set(root, 'data-state', now.paused ? 'paused' : now.state);
     put(title, now.title);
     const price = priceOf(now), pages = now.sources?.length;
     if (!told) put(note, over ? [now.state === 'failed' ? 'Didn’t work' : now.state === 'stopped' ? 'Stopped' : '', price, pages ? `${pages} page${pages === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ') || `Done in ${took(now)}` : now.paused ? 'Paused' : ask ? 'Needs your yes' : lineOf(now));
     root.classList.toggle('free', over && !!now.free);
-    head.setAttribute('aria-label', `${now.title}. ${note.textContent}`);
-    if (over && now.text) head.setAttribute('aria-expanded', String(whole));
+    set(head, 'aria-label', `${now.title}. ${note.textContent}`);
+    if (over && now.text) set(head, 'aria-expanded', String(whole));
     const words = ask ? ask.question : over ? wordsOf(now) : now.kind === 'answer' ? now.text : '';
-    text.hidden = !words;
+    hide(text, !words);
     put(text, words);
     text.classList.toggle('large', !!ask);
     text.classList.toggle('whole', whole);
-    bar.hidden = over || !Number.isFinite(now.progress);
+    hide(bar, over || !Number.isFinite(now.progress));
     if (!bar.hidden) bar.style.setProperty('--part', now.progress.toFixed(3));
     // The window it works in, for as long as it works there.
     const seen = !over && !!j && (isPicture(shot) || !!j.place) && !now.paused;
-    view.hidden = !seen;
+    hide(view, !seen);
     if (seen) {
       const pictured = isPicture(shot);
-      picture.hidden = !pictured;
+      hide(picture, !pictured);
       if (pictured && picture.src !== shot) picture.src = shot;
       if (place.told !== j.place + j.kind) (place.told = j.place + j.kind), place.replaceChildren(sign(PLACE[j.kind] || 'window'), el('span', {}, j.place || ''));
-      place.hidden = !j.place;
-      spot.hidden = !pictured || !j.spot;
+      hide(place, !j.place);
+      hide(spot, !pictured || !j.spot);
       if (!spot.hidden) spot.style.translate = `${(j.spot.x * 100).toFixed(1)}cqw ${(j.spot.y * 100).toFixed(1)}cqh`;
     } else picture.removeAttribute('src');
     const key_ = JSON.stringify([now.state, now.paused, ask?.question, now.actions, j?.can, whole, now.sources?.length, now.text?.length > LONG]);

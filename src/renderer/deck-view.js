@@ -4,7 +4,7 @@
 // is too little room for all this, on a small screen or with very large words, the same things stand below one another.
 import { applyTheme } from './themes.js';
 import { calm, ease, onEase } from './ease.js';
-import { el, inkOf, key, put, sign } from './deck-kit.js';
+import { el, hide, inkOf, key, put, set, sign } from './deck-kit.js';
 import { Spring, cents, handovers, isOver, joined, laySheet, needsYou, placeOnLine, sheetEdge, took } from './deck-logic.js';
 import { mover, river } from './deck-river.js';
 import { thing } from './deck-things.js';
@@ -19,6 +19,7 @@ const tiles = new Map(), ties = new Map(), rows = new Map(); // by id: { thing, 
 // --- the large one -----------------------------------------------------------------------------------------
 let line = river({ size: 92 });
 $('main').append(line.el);
+line.stop(); // until it opens
 const view = el('img', { alt: '', draggable: 'false' }), place = el('span', { class: 'tg-place' }), blank = el('div', { class: 'tg-blank', 'aria-hidden': 'true' }, el('i'), el('i'), el('i')), spot = el('i', { class: 'tg-spot', 'aria-hidden': 'true' });
 $('hero').append(el('div', { class: 'tg-view' }, blank, view, spot, place));
 const isPicture = (src) => typeof src === 'string' && /^data:image\/(?:jpeg|png);base64,/.test(src);
@@ -39,8 +40,8 @@ const does = {
 let mainKeys = '';
 function drawMain() {
   const { main: t, stages, open } = all;
-  $('main').hidden = !t;
-  $('none').hidden = !!t || all.questions.length + all.beside.length + all.waits.length > 0;
+  hide($('main'), !t);
+  hide($('none'), !!t || all.questions.length + all.beside.length + all.waits.length > 0);
   if (!$('none').hidden && !$('none').children.length) $('none').append(el('h2', {}, 'Nothing is going on'), el('p', {}, 'Ask me for something below. Several things at once are fine: I do them side by side.'));
   put($('name'), t ? t.title : 'Everything I’m doing');
   if (!t) {
@@ -64,11 +65,11 @@ function drawMain() {
     if (at) $('keys').firstElementChild?.focus();
   }
   const shot = shots.get(t.id), seen = !!j && !isOver(t) && (isPicture(shot) || !!j.place);
-  $('hero').hidden = !seen;
+  hide($('hero'), !seen);
   if (!seen) return view.removeAttribute('src');
-  view.hidden = !isPicture(shot);
+  hide(view, !isPicture(shot));
   if (!view.hidden && view.src !== shot) view.src = shot;
-  spot.hidden = view.hidden || !j.spot;
+  hide(spot, view.hidden || !j.spot);
   if (!spot.hidden) spot.style.translate = `${(j.spot.x * 100).toFixed(1)}cqw ${(j.spot.y * 100).toFixed(1)}cqh`;
   if (place.told !== j.place) (place.told = j.place), place.replaceChildren(sign('window'), el('span', {}, j.place || 'On your screen'));
 }
@@ -144,7 +145,7 @@ function drawTools() {
 
 // --- what waits, in the order in which it will be done --------------------------------------------------------------
 function drawWaits(waits) {
-  $('next').hidden = !waits.length;
+  hide($('next'), !waits.length);
   if (dragging) return; // it stays under the hand; what is new comes in when it is let go
   const ids = new Set(waits.map((t) => t.id)), titles = new Map([...(state.threads || []), ...(state.jobs || [])].map((t) => [t.id, t.title]));
   for (const [id, r] of rows) if (!ids.has(id)) r.el.remove(), rows.delete(id);
@@ -168,7 +169,7 @@ function drawWaits(waits) {
     put(r.name, t.title);
     put(r.note, before.length ? `After “${before[0]}”` : t.note || 'Waits for a turn');
     r.row.classList.toggle('free', r.free);
-    r.row.setAttribute('aria-label', `${t.title}. ${r.note.textContent}. ${i + 1} of ${waits.length}${r.free ? '. Alt and the arrow keys move it' : ''}`);
+    set(r.row, 'aria-label', `${t.title}. ${r.note.textContent}. ${i + 1} of ${waits.length}${r.free ? '. Alt and the arrow keys move it' : ''}`);
     if ($('waits').children[i] !== r.el) $('waits').insertBefore(r.el, $('waits').children[i] || null);
   });
 }
@@ -282,8 +283,8 @@ function lay() {
   };
   upper.forEach((o, i) => (put_(o, at.upper[i]), (o.up = true)));
   jobs.forEach((o, i) => (put_(o, at.lower[i]), (o.up = false)));
-  const set = (node, p) => Object.assign(node.style, { transform: `translate(${p.x}px, ${p.y}px)`, ...(p.w ? { width: `${p.w}px` } : {}) });
-  if (main) set($('main'), at.line), line.measure();
+  const stay = (node, p) => Object.assign(node.style, { transform: `translate(${p.x}px, ${p.y}px)`, ...(p.w ? { width: `${p.w}px` } : {}) });
+  if (main) stay($('main'), at.line), line.measure();
   Object.assign(fieldAt, { x: at.line.x, y: at.line.y + line.el.offsetTop + 46, next: at.waits, hero });
   if (hero) {
     const p = at.lower.at(-1);
@@ -292,7 +293,7 @@ function lay() {
     heroAt.x.to = p.x, heroAt.y.to = p.y;
   }
   heroAt.seen = hero;
-  if (at.waits) set($('next'), at.waits);
+  if (at.waits) stay($('next'), at.waits);
   opened = true;
   body.classList.add('laid');
   moves.go();
@@ -328,9 +329,9 @@ function paint() {
       ties.set(name, p);
       $('ties').append(p);
     }
-    p.setAttribute('d', d);
-    p.setAttribute('class', kind);
-    p.style.color = ink;
+    if (p.d !== d) p.setAttribute('d', (p.d = d));
+    set(p, 'class', kind);
+    if (p.ink !== ink) p.style.color = p.ink = ink;
   };
   for (const [id, o] of [...tiles]) {
     const { x, y, s, o: seen } = o;

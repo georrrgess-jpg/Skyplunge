@@ -23,6 +23,9 @@ export const sign = (name) => {
 };
 /** Only touches the page when something is different. */
 export const put = (node, text) => node.textContent !== text && (node.textContent = text);
+/** The same for an attribute: written anew with the value it has, a large drawing would be painted again all the same. */
+export const set = (node, name, value) => node.getAttribute(name) !== value && node.setAttribute(name, value);
+export const hide = (node, away) => node.hidden !== !!away && (node.hidden = !!away);
 
 /** A key with a sign, and its word unless it is `bare`. */
 export function key(name, word, onclick, { kind = '', bare = false, label = word } = {}) {
