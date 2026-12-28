@@ -11,7 +11,7 @@ const { moreOf } = require('../src/main/explain/wishes');
 const { inside, INSIDE } = require('../src/main/explain/inside');
 const { wayOf, STAYS } = require('../src/main/explain/ways');
 const { Story } = require('../src/main/drawing/story');
-const { open } = require('./board-rig');
+const { open, blind } = require('./board-rig');
 
 const CELL = `# parts The cell
 Nucleus: keeps the plans
@@ -108,7 +108,7 @@ test('an example and a comparison stand beside the picture, and the model is tol
   assert.equal(wayOf('simpler', {}).how, 'up');
 });
 
-test('on the page the camera moves without a cut, the small map leads back, and with less motion it is there at once', { timeout: 100e3 }, async (t) => {
+test('on the page the camera moves without a cut, the small map leads back, and with less motion it is there at once', { skip: blind(), timeout: 100e3 }, async (t) => {
   for (const calm of [false, true]) {
     const b = await open({ calm });
     t.after(() => b.close());

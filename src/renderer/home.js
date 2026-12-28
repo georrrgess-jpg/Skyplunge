@@ -835,7 +835,7 @@ if (openingAccount === startRecent) {
 }
 if (pages.includes('news')) ask('news', 'view').then(versions, () => {});
 addEventListener('mousemove', (e) => bob.lookAt((e.clientX - 50) / 380, (e.clientY - 76) / 300));
-await go(...(page || (pages.includes('start') ? 'start' : pages.find((n) => PAGES.some((p) => p.name === n)))).split('#'));
+await go(...((pageOf(page?.split('#')[0]) && page) || (pages.includes('start') ? 'start' : pages.find((n) => PAGES.some((p) => p.name === n)))).split('#'));
 // Now there is something to see. If another page was asked for in the meantime, it is the one they want.
 const wanted = await api.invoke('home:call', { page: 'home', name: 'there' });
 if (typeof wanted === 'string' && wanted && wanted !== page) await go(...wanted.split('#'));

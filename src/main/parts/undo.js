@@ -619,6 +619,15 @@ module.exports = (ctx) => {
     },
   });
 
+  // “Keep less of your history”, by a word as on the page: what is older goes at once.
+  let days = settings.get('keepUndo');
+  ctx.onSettings?.(() => {
+    if (days === (days = settings.get('keepUndo'))) return;
+    journal.load();
+    journal.prune();
+    changed();
+  });
+
   const starting = setTimeout(() => journal.load(), process.env.BOB_TEST ? 200 : 6000);
   starting.unref?.();
   ctx.onQuit(() => {

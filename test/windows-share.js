@@ -40,7 +40,7 @@ module.exports = async ({ app, socket, agent, talk, wake, parts, input, eyes, se
   socket.create = async (body, { onDelta, signal }) => {
     const text = script.length ? script.shift() : 'done ok\n';
     const told = JSON.stringify(body.input?.slice(-1) || '').replace(/data:image[^"]+/g, '…');
-    said.push(`${text.slice(0, 30)} <- ${told.slice(0, 260)}`);
+    said.push(`${text.slice(0, 30)} <- ${told.slice(0, 600)}`);
     for (const part of text.match(/[\s\S]{1,9}/g)) {
       if (signal.aborted) throw Object.assign(new Error('aborted'), { code: 'aborted' });
       onDelta('tool', part);
@@ -155,6 +155,10 @@ module.exports = async ({ app, socket, agent, talk, wake, parts, input, eyes, se
     raw.focusWindow(pad.id);
     await sleep(500);
     const long = Array.from({ length: 150 }, (_, i) => `number ${i} of many.`).join(' ');
+    said.length = 0;
+    // For how long there was no window in front, which is when a letter is lost.
+    let none = 0, longest = 0;
+    const nobody = setInterval(() => ((none = raw.foreground() ? 0 : none + 1), (longest = Math.max(longest, none))), 2);
     script.push(`key ctrl+end\ntype ${long}\nkey ctrl+s\nwait 500\ndone Done.\n`);
     talk.submit('write all the numbers into this document for me please');
     await until(() => agent.running, 3000);
@@ -164,6 +168,9 @@ module.exports = async ({ app, socket, agent, talk, wake, parts, input, eyes, se
       await sleep(330 + i * 37);
     }
     check('he gets through a long text all the same', await until(() => finished, 30000), `${clicks} clicks into theirs meanwhile`);
+    clearInterval(nobody);
+    for (const l of said.splice(0)) console.log('note ', l.replace(/\n/g, ' / '));
+    console.log(`note  no window was in front for at most ${longest} looks in a row; he was cut off ${cuts} times`);
     await sleep(900);
     if (!read().includes(long)) {
       // Where it went wrong, and in what way: a letter lost, doubled, or two in the wrong order.

@@ -28,6 +28,7 @@ for (const name of ['linux.js', 'win32.js']) {
 }
 const { Input } = require('../src/main/input');
 const { Share } = require('../src/main/desk/share');
+const { typeInto } = require('../src/main/typing');
 
 function two(t, { on = true } = {}) {
   Object.assign(pc, { at: { x: 200, y: 200 }, front: 1, menu: 0, down: false, key: false, log: [], windows: [{ id: 1, title: 'Bob works here', exe: 'word', x: 20 }, { id: 2, title: 'Mail', exe: 'mail', x: 1050 }, { id: 3, title: 'More mail', exe: 'mail', x: 1050 }] });
@@ -175,6 +176,42 @@ test('a click into theirs that nobody noticed, in the middle of his typing', asy
   b.share.letGo();
   await sleep(600);
   assert.equal(pc.front, 3);
+});
+
+/** What stands in his document, letter by letter. */
+const inHis = () => pc.log.filter((l) => /^type .* in 1$/.test(l)).map((l) => /^type (.*) in 1$/.exec(l)[1]).join('');
+/** On a busy PC their window takes a while to come up after the click, and until then Windows has none in front. */
+const slowly = (id, ms) => ((pc.front = 0), setTimeout(() => (pc.front = id), ms));
+
+test('while no window is in front, as theirs is still coming up, not a letter goes astray and he does not give up', async (t) => {
+  const b = two(t), text = Array.from({ length: 90 }, (_, i) => `number ${i} of many.`).join(' ');
+  const box = { type: 50004, name: 'Text', x: 450, y: 400, w: 800, h: 700, value: '' }, theirBox = { type: 50004, name: 'Theirs', x: 1400, y: 300, w: 200, h: 100, value: 'hello' };
+  const uia = { focused: async () => (await sleep(2), pc.front === 1 ? box : pc.front ? theirBox : null) };
+  let clicks = 0;
+  const hand = setInterval(() => {
+    if (pc.front !== 1) return;
+    clicks++;
+    pc.at = { x: 1400, y: 300 };
+    b.input.noteUser({ ...pc.at });
+    slowly(2, 50);
+  }, 420);
+  t.after(() => clearInterval(hand));
+  await typeInto({ input: b.input, uia, wish: 'write the numbers' }, text, { signal: new AbortController().signal, notes: [] });
+  clearInterval(hand);
+  assert.ok(clicks > 1, 'they went to their window in the middle of it');
+  assert.equal(inHis(), text);
+  assert.ok(!pc.log.some((l) => /^type .* in (?:0|2)$/.test(l)));
+});
+
+test('a click into theirs just when he takes his window back makes him wait once more, and is no fault of that window', async (t) => {
+  const b = two(t), { focusWindow } = backend;
+  b.theirs();
+  let tries = 0;
+  // His window does not come to the front for as long as they are busy in theirs.
+  backend.focusWindow = b.share.raw.focusWindow = (id) => (id === 1 && ++tries < 3 ? (setTimeout(() => b.theirs(), 30), true) : focusWindow(id));
+  t.after(() => (backend.focusWindow = b.share.raw.focusWindow = focusWindow));
+  await b.input.type('Hello there', null);
+  assert.ok(pc.log.includes('type Hello there in 1'), pc.log.join(' | '));
 });
 
 test('when he works in a window on their side, a hand there stops him', async (t) => {

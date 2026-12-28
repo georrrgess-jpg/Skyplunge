@@ -262,7 +262,7 @@ module.exports = (ctx) => {
       keys: await one('work', ['keys']),
     };
   }
-  home.page('trouble', { report, mend: (id) => mend(String(id)) });
+  home.page('trouble', { report, mend: (id) => mend(String(id)) }, { of: 'settings' });
 
   return { hopeless, report, mend, why, mute, look, known, state, deaf: () => DEAF[state.mic] || '' };
 };

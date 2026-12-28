@@ -120,11 +120,11 @@ async function browser(t, tabs = ['YouTube'], { exe = 'chrome', ...options } = {
     into?.onClick?.();
   };
   // Letters go out a dozen at a time, as in input/index.js. `b.steals` is what happens once so many are out.
-  input.type = async (s, signal, still) => {
-    const parts = s.match(/[^\n]{1,12}|\n/g) || [];
+  input.type = async (s, signal, still, piece = 12) => {
+    const parts = s.match(new RegExp(`[^\\n]{1,${piece}}|\\n`, 'g')) || [];
     let sent = '';
     for (const part of parts) {
-      if (still && !still(sent.length)) break;
+      if (still && !(await still(sent.length))) break;
       if (part === '\n') await input.combo(['enter'], signal);
       else {
         const has = b.focused();
@@ -145,6 +145,52 @@ async function browser(t, tabs = ['YouTube'], { exe = 'chrome', ...options } = {
     const has = b.focused();
     r.log.push(`${n} ${key}`);
     if (key === 'backspace' && has?.value) has.value = has.value.slice(0, -n);
+  };
+  /**
+   * As a real one is while it is busy: what is pressed waits in a queue, and each look is answered only once the queue has been
+   * worked off so far, however long that takes. Letters in its bar open a list that lies over the page and has the keyboard, as
+   * far as Windows tells. The first Escape only closes it.
+   * @param lag () => ms for each thing in the queue  @param answer () => ms more for each look
+   */
+  b.real = ({ lag = () => 0, answer = () => 0 } = {}) => {
+    const { combo: press, click, taps } = input, { ask } = uia;
+    let queue = Promise.resolve(), list = null;
+    const over = () => (r.things = r.things.filter((e) => e !== list), (list = null), b.bar.typed && b.focusOn(b.bar));
+    const does = (fn) => (queue = queue.then(() => sleep(lag())).then(fn));
+    const letters = (some) => does(() => {
+      const has = list ? b.bar : b.focused();
+      if (!has || !(has.type === EDIT || has.writes)) return void (b.lost = (b.lost || '') + some);
+      has.value = (has === b.bar && !b.bar.typed ? '' : has.value || '') + some;
+      if (has !== b.bar) return;
+      b.bar.typed = true;
+      if (!list) r.things.push((list = { type: 50007, name: `${some} - Google Search`, x: 420, y: 230, w: 600, h: 300 }));
+      b.focusOn(list);
+    });
+    input.type = async (s, signal, still, piece = 12) => {
+      for (let i = 0; i < s.length; i += piece) {
+        if (still && !(await still(i))) return;
+        letters(s.slice(i, i + piece));
+        if (b.steals && i + piece >= b.steals.after) does(b.steals.run), (b.steals = null);
+        await sleep(8);
+      }
+    };
+    input.combo = async (k, signal) => {
+      if (k.join('+') !== 'esc') return void (await does(() => press(k, signal)));
+      does(() => {
+        r.log.push('key esc');
+        if (list) return over();
+        if (b.focused() === b.bar && b.bar.typed) (b.bar.typed = false), (b.bar.value = tab().url);
+        else if (b.focused() === b.bar) b.focusOn(tab().page);
+        else b.stray = (b.stray || 0) + 1; // the page has got it
+      });
+      await sleep(10);
+    };
+    input.click = async (x, y, { sure, ...o } = {}) => (await sure?.(), does(() => click(x, y, o)), void (await sleep(12)));
+    input.taps = async (...args) => (does(() => taps(...args)), void (await sleep(10)));
+    const slow = (m, patience = 180) => Promise.race([queue.then(() => sleep(answer())).then(() => ask(m, patience)), sleep(patience).then(() => null)]);
+    uia.ask = slow;
+    uia.address = async () => (await queue, { address: b.bar.value });
+    b.quiet = () => queue;
   };
   b.side = options.side; // Edge can have its tabs at the side
   b.draw();

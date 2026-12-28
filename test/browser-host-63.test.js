@@ -383,6 +383,23 @@ test('at the start Bob mends what an update moved, starts the link and says when
   assert.equal(host.detail('chrome').reload, false);
 });
 
+test('Bob and the extension exchange permission, action and Stop messages, also with one that does not say its version', async (t) => {
+  const { exchange, relay } = require('./browser-exchange');
+  await t.test('the one that comes with him', (t) => exchange(t, { ...relay(), hello: { extension: '7.0.0' } }));
+  await t.test('one from before', (t) => exchange(t, relay()));
+});
+
+test('what an update could not put right does not take away a link that works', (t) => {
+  const began = [], bob = controller({
+    exe: 'x', check: (name) => ({ configured: name !== 'edge', ready: name === 'chrome' }), inspect: () => ({}),
+    repair() { throw Error('EBUSY'); },
+  }, {}, (exe, browser) => (began.push(browser), Object.assign(new EventEmitter(), { stdin: new PassThrough(), stdout: new PassThrough(), kill() {} })));
+  t.after(bob.close);
+  assert.deepEqual(began, ['chrome'], 'the one that is ready');
+  assert.equal(bob.detail('chrome').trouble, 'check', 'and a check-up says that something is wrong');
+  assert.match(bob.status().warning, /Run setup again for firefox/);
+});
+
 test('a greeting may say which version of the extension is running, and nothing else', async (t) => {
   for (const [more, taken] of [[{}, true], [{ extension: '7.0.0' }, true], [{ extension: '7' }, true], [{ extension: 'latest' }, false],
     [{ extension: '7.0.0 <b>' }, false], [{ extension: 7 }, false], [{ note: 'x' }, false], [{ extension: '7.0.0', note: 'x' }, false], [{ version: 2, extension: '7.0.0' }, false]]) {

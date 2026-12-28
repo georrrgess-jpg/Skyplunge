@@ -65,15 +65,18 @@ module.exports = (ctx) => {
 
   // --- as much time as they want ---------------------------------------------------------
   // "As long as I like": what is said is gathered, pause after pause, until "that's all". A yes, a no and "stop" go through.
-  let gathered = [], told = false;
+  // `own`: whether all of it came from their own mouth ('spoken' as it was said). Some things he does only for them, see
+  // `source` and `heard` in session.js, and it must not count less because it came in pieces.
+  const OWN = { heard: true, direct: 'spoken' };
+  let gathered = [], told = false, own = OWN;
   const submit = talk.submit?.bind(talk);
   const gathers = () => settings.get('patience') === 'endless';
-  const drop = () => ((gathered = []), (told = false));
+  const drop = () => ((gathered = []), (told = false), (own = OWN));
   function finish() {
-    const all = gathered.join(' ').replace(/\s+/g, ' ').trim();
+    const all = gathered.join(' ').replace(/\s+/g, ' ').trim(), theirs = own;
     drop();
     talk.emit('caption', { kind: 'clear' });
-    return all ? submit(all, { spoken: true }) : undefined;
+    return all ? submit(all, { spoken: true, ...theirs }) : undefined;
   }
   const STOPS = /^(?:(?:bob|please)[\s,]+)*(?:stop|halt|abort)\b[\s\S]{0,20}$/i;
   if (submit) talk.submit = function (text, how = {}) {
@@ -83,6 +86,7 @@ module.exports = (ctx) => {
     const over = DONE.exec(t);
     // A choice of his own, such as "answer quicker", needs no "that's all" behind it, or nobody would find the way out.
     if (!gathered.length && !over && (wish(words, now()) || flat(words).length < 3)) return submit(text, how);
+    own = { heard: own.heard && !how.by && (how.heard ?? !!(how.direct || how.turn)), direct: own.direct && !how.by && how.direct === 'spoken' ? 'spoken' : null };
     gathered.push(over ? words.slice(0, over.index) : words);
     if (over) return Promise.resolve(finish());
     talk.emit('caption', { kind: 'say', voice: '', text: `${gathered.join(' ')} …`, acts: [{ label: 'That’s all', send: 'island:thatsall' }] });
@@ -229,9 +233,13 @@ module.exports = (ctx) => {
     signal: (kind) => ctx.parts.signals?.signal(['heard', 'question', 'done', 'error', 'muted'].includes(kind) ? kind : 'question', '', { force: 'sound' }),
     numbers: () => ctx.parts.numbers?.show('window'),
     share: (how) => share(how === 'leave' ? 'leave' : 'speak').answer,
-  });
+  }, { of: 'settings#s-easier' });
 
-  onSettings?.(() => (bind(), loud()));
+  onSettings?.(() => {
+    if (!gathers()) drop(); // or what was left over would come before the first sentence of the next time
+    bind();
+    loud();
+  });
   setTimeout(() => (bind(), loud(), askWindows(), met(reads())), process.env.BOB_TEST ? 0 : 1200).unref?.();
   onQuit?.(() => { for (const k of held.values()) globalShortcut?.unregister(k); });
 

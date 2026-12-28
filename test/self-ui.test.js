@@ -10,8 +10,9 @@ const { easeOf } = require('../src/main/ease');
 const { DEFAULTS } = require('../src/main/settings');
 
 let browser = null, reader = null, why = '';
-test.before(async () => {
-  try { browser = launch(); reader = await browser.page(); } catch (e) { why = e.message; }
+// Only a PC without any browser leaves these out. One that is there but does not come up is a fault, and is told as one.
+test.before(() => {
+  try { browser = launch(); } catch (e) { why = e.message; }
 });
 test.after(() => browser?.close());
 
@@ -19,9 +20,11 @@ const UNDO = [{ label: 'Undo', send: 'island:self', data: { undo: 'a' } }];
 const THREE = { type: 'changed', more: 2, rows: [{ k: 'accent', name: 'My colors', was: 'Sunrise', now: 'Lagoon', from: '#FFB020', to: '#5FD9A0' }, { k: 'textSize', name: 'Size of my text', was: 'As Windows', now: '115%' }, { k: 'browser', name: 'Open links and searches in', was: 'The one Windows uses', now: 'Microsoft Edge' }] };
 const SHOWN = { type: 'changed', look: 'Evening', colours: ['#FFB020', '#FF6A4D', '#B79CFF'], rows: [], more: 0, ms: 120000 };
 
-async function bar(t, { size = 100, theme = 'dark', motion = 'less' } = {}) {
+async function bar(t, { size = 100, theme = 'dark', motion = 'less', still = false } = {}) {
   if (!browser) return t.skip(why);
   const p = await browser.page(t), ease = easeOf({ textSize: size, typeface: 'usual', motion, contrast: theme === 'high' ? 'high' : 'auto' });
+  // Their own Windows may have its animations off, as every Windows Server has: what is seen here is not to hang on that.
+  await p.context().newCDPSession().send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: still ? 'reduce' : 'no-preference' }] });
   await p.open('island', 620, 620, (ease) => {
     const listeners = {}, wait = window.setTimeout;
     window.waits = [];
@@ -44,7 +47,7 @@ async function readable(p) {
   assert.deepEqual((await nameless(p)).bad, []);
   const seen = await p.evaluate(look);
   assert.deepEqual([seen.small, seen.cut], [[], []]);
-  assert.deepEqual(await faint(p, reader, seen.words, 4.5), []);
+  assert.deepEqual(await faint(p, reader ||= await browser.page(), seen.words, 4.5), []);
 }
 
 for (const [size, theme] of [[100, 'dark'], [100, 'light'], [200, 'dark']]) {
@@ -73,6 +76,9 @@ test('a look that is only shown: its colours, its name, and the time it has, for
   const still = await bar(t);
   await still.evaluate((card) => tell('caption', { kind: 'done', text: 'Dark and warm. Shall I keep it?', card, acts: [] }), SHOWN);
   assert.equal(await still.evaluate(() => getComputedStyle(document.querySelector('.trying .left')).display), 'none', 'no line runs for who wants no movement');
+  const windows = await bar(t, { motion: 'auto', still: true });
+  await windows.evaluate((card) => tell('caption', { kind: 'done', text: 'Dark and warm. Shall I keep it?', card, acts: [] }), SHOWN);
+  assert.ok(await windows.evaluate(() => { const l = document.querySelector('.trying .left'), s = getComputedStyle(l); return s.display === 'none' || parseFloat(s.animationDuration) < 0.01; }), 'nor where Windows has its animations off');
 });
 
 test('who copies the answer or has it read out gets what is on the card', async () => {
@@ -85,7 +91,8 @@ test('who copies the answer or has it read out gets what is on the card', async 
 const CHANGES = [
   { id: 'a', text: 'use a green colour', rows: THREE.rows.slice(0, 1), more: 0 }, { id: 'b', text: 'dark mode, bigger text and Edge for links', rows: THREE.rows, more: 0 },
   { id: 'gone', text: 'go dark', undone: true, rows: THREE.rows.slice(1, 2), more: 0 }, { id: 'since', text: 'bigger text', now: false, rows: THREE.rows.slice(1, 2), more: 0 },
-].map((c, i) => ({ at: Date.now() - i * 60e3, undone: false, now: true, ...c }));
+].map((c) => ({ undone: false, now: true, ...c }));
+const lately = (list) => list.map((c, i) => ({ at: Date.now() - i * 60e3, ...c })); // counted from now: on a busy PC the tests before this one take minutes
 
 async function page(t, { size = 100, look: theme = 'dark', changes = CHANGES } = {}) {
   if (!browser) return t.skip(why);
@@ -111,7 +118,7 @@ async function page(t, { size = 100, look: theme = 'dark', changes = CHANGES } =
         }
         return { ok: true, value: key === 'start.due' ? 0 : undefined };
       } };
-  }, { settings, changes, ease: easeOf(settings, {}, { zoomed: true }) });
+  }, { settings, changes: lately(changes), ease: easeOf(settings, {}, { zoomed: true }) });
   await p.waitFor(() => !!document.querySelector('#jump a'));
   t.after(() => assert.deepEqual(p.errors, []));
   return p;
@@ -136,7 +143,7 @@ test('it comes as soon as he has changed something, and is not there without tha
   const p = await page(t, { changes: [] });
   if (!p) return;
   assert.equal(await p.evaluate(() => document.getElementById('told').hidden), true);
-  await p.evaluate((c) => { window.changes = c; tell('home:event', { page: 'self', data: {} }); }, CHANGES);
+  await p.evaluate((c) => { window.changes = c; tell('home:event', { page: 'self', data: {} }); }, lately(CHANGES));
   await p.waitFor(() => !document.getElementById('told').hidden);
   await p.evaluate(() => { const f = document.getElementById('find'); f.value = 'captions'; f.dispatchEvent(new Event('input')); });
   assert.equal(await p.evaluate(() => getComputedStyle(document.getElementById('told')).display), 'none', 'whoever looks for a setting sees that');

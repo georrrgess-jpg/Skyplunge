@@ -31,7 +31,7 @@ module.exports = (ctx) => {
     const { ok, why } = act(d);
     if (!ok && why) talk.emit('caption', { kind: 'say', text: why, aside: true, voice: '' });
   });
-  home?.page('threads', { list: () => ({ list: threads.list() }), act });
+  home?.page('threads', { list: () => ({ list: threads.list() }), act }, { of: 'crew' });
 
   // --- what is pressed ------------------------------------------------------------------------------------------
   /** Only an address that this answer names, never one that the page sends. */

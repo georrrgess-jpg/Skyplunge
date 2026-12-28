@@ -2,6 +2,7 @@
 // Bob waits for something, and they have done it: he goes on by himself, and nothing is done twice.
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const EventEmitter = require('node:events');
 const { desk, thing, sleep, started } = require('./notice-world');
 
 /** A mail that is ready, with what pressing Send leads to. */
@@ -37,6 +38,52 @@ test('they press Send while he asks whether to: it is done once, by them, and he
   assert.ok(d.captions.includes('You’ve sent it yourself. Going on.'), d.captions.join(' | '));
   assert.deepEqual(ticks, ['You’ve sent it yourself. Going on.'], 'with a tick on the bar');
   assert.match(told(d), /pressed “Send” themselves, and it worked/);
+});
+
+/** What listens to Windows in a thread of its own, played here: see src/main/notice/events-worker.js. */
+const listener = () => {
+  const made = [], make = () => {
+    const w = Object.assign(new EventEmitter(), { postMessage() {}, unref() {} });
+    made.push(w);
+    setImmediate(() => w.emit('message', [{ what: 'ready' }]));
+    return w;
+  };
+  return { make, tell: (...list) => made.at(-1).emit('message', list) };
+};
+
+test('the PC is held up, and he hears of their press only once it has turned the page: it counts all the same, once', async (t) => {
+  const { make, tell } = listener(), d = await desk(t, { notice: { make } }), sent = letter(d);
+  await started();
+  await asks(d, 'send this mail', 'press Send\npress Inbox\n', 'done It’s sent.\n');
+  const at = Date.now() - 10;
+  sent.push('person');
+  d.world.page(1, 'Inbox - Mail', { headings: [{ name: 'Inbox' }] });
+  d.input.emit('user', { x: 100, y: 100, pressed: true, button: true }); // the main thread looks at last, and sees another page
+  tell({ what: 'title', id: 1 });
+  tell({ what: 'press', id: 1, title: 'New message - Mail', x: 100, y: 100, at });
+  assert.ok(await d.until(() => !d.agent.approval, 1500), 'the question is taken back');
+  await d.idle();
+  assert.deepEqual(sent, ['person']);
+  assert.equal(d.captions.filter((c) => c === 'You’ve sent it yourself. Going on.').length, 1, d.captions.join(' | '));
+});
+
+test('a press of his own that Windows tells of is none of theirs, and neither is one in their window on the other monitor', async (t) => {
+  const { make, tell } = listener(), d = await desk(t, { notice: { make } }), sent = letter(d);
+  await started();
+  await asks(d, 'send this mail', 'press Send\n', 'done ok\n');
+  const press = () => tell({ what: 'press', id: 1, title: 'New message - Mail', x: 100, y: 100, at: Date.now() });
+  d.input.injectedAt = Date.now();
+  press();
+  d.input.injectedAt = 0;
+  d.input.share = { active: true, isHis: () => false, displayAt: () => 2 };
+  press();
+  d.input.share = null;
+  d.world.page(1, 'Inbox - Mail', { headings: [{ name: 'Inbox' }] });
+  await sleep(700);
+  assert.ok(d.agent.approval, 'the question is still open');
+  d.agent.answer(false);
+  await d.idle();
+  assert.deepEqual(sent, []);
 });
 
 test('a press on anything else is no yes, and neither is one on the same spot of another window', async (t) => {

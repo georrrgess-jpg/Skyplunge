@@ -8,7 +8,7 @@ const { Story, mentions, cues } = require('../src/main/drawing/story');
 const { photosIn } = require('../src/main/drawing/media');
 const { photosOf, sizeOf } = require('../src/main/explain/photo');
 const { webPage } = require('../src/main/drawing/takeaway');
-const { open } = require('./board-rig');
+const { open, blind } = require('./board-rig');
 
 const { reach } = require('../src/main/drawing/worlds');
 const story = (title, ...lines) => { const s = new Story(title); lines.forEach((l) => s.add(l)); return s; };
@@ -108,7 +108,7 @@ const ink = (page) => page.evaluate(() => {
 const until = async (fn, what) => { for (let i = 0; i < 160; i++) { const v = await fn(); if (v) return v; await new Promise((r) => setTimeout(r, 100)); } assert.fail(`${what} took too long`); };
 const HEART = '# holo The heart\nLeft ventricle: pushes it round\nAorta: the main pipe\nsay The aorta is the main pipe.\n# Two loops\nHeart -> Body\nsay Round it goes.';
 
-test('on the board the hologram turns, can be turned by hand and by key, and gives way to the next scene', async (t) => {
+test('on the board the hologram turns, can be turned by hand and by key, and gives way to the next scene', { skip: blind() }, async (t) => {
   const b = await open({ w: 1280, h: 720 });
   t.after(() => b.close());
   b.write('How the heart works @body', HEART);
@@ -134,7 +134,7 @@ test('on the board the hologram turns, can be turned by hand and by key, and giv
   assert.deepEqual(b.errors, []);
 });
 
-test('with less motion it stands still, and without a graphics card the drawing stays', async (t) => {
+test('with less motion it stands still, and without a graphics card the drawing stays', { skip: blind() }, async (t) => {
   const b = await open({ w: 1440, h: 900, calm: true, dark: true });
   t.after(() => b.close());
   b.write('How the heart works @body', HEART);
@@ -186,7 +186,7 @@ test('a scene that is called what the explanation is called does not say it twic
   assert.deepEqual([at('black holes'), at('What we see')], [false, true]);
 });
 
-test('the camera leans towards what is spoken of, and no word goes off the paper for it', { timeout: 60e3 }, async (t) => {
+test('the camera leans towards what is spoken of, and no word goes off the paper for it', { skip: blind(), timeout: 60e3 }, async (t) => {
   const b = await open({});
   t.after(() => b.close());
   b.write('How vaccines work @body', ['# steps A drill for the body', 'Vaccine: shows a harmless piece of the virus', 'Immune cells: learn what it looks like', 'Antibodies: made to fit it', 'Memory: some cells stay for years', 'say Vaccine first.'].join('\n'));

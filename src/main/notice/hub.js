@@ -2,12 +2,13 @@
 // What moves on this PC, told the moment it happens, for whoever waits for something: what the person presses, a window that
 // comes to the front, opens, closes or gets another title, and the keyboard going elsewhere. Windows tells that by itself (see
 // events-worker.js), so nobody has to ask it again and again. It is listened to only while somebody waits. Which window it was
-// is all that is told: no title, no words and no keys, and nothing is kept.
+// is all that is told, and with a press of the mouse the title that it had just then: no words and no keys, and nothing is kept.
 const path = require('path');
 const EventEmitter = require('events');
 
 const LINGER_MS = 8000; // the next wait often comes soon, and starting anew takes a moment
 const ONE_PRESS_MS = 140; // a button that is held down is told of again and again
+const HIS_MS = 150; // so long after a step of Bob's own a press is his, see poll() in ../input/index.js
 
 class Hub extends EventEmitter {
   /** @param make starts the worker that listens to Windows; tests play the events themselves */
@@ -37,11 +38,12 @@ class Hub extends EventEmitter {
     this.input.on('user', this.onUser);
     if (!this.make) return;
     try {
+      this.sharp = false; // whether the worker sees the presses of the mouse
       const worker = (this.worker = this.make());
       worker.on('message', (list) => this.worker === worker && Array.isArray(list) && this.moved(list));
       // Without it the slow look that goes on beside it has to do.
       worker.on('error', (e) => {
-        if (this.worker === worker) this.worker = null;
+        if (this.worker === worker) this.worker = null, this.sharp = false;
         console.error('Window events:', e.message);
       });
       worker.unref?.();
@@ -63,6 +65,7 @@ class Hub extends EventEmitter {
     this.input.off?.('user', this.onUser);
     this.worker?.postMessage('stop');
     this.worker = null;
+    this.sharp = false;
   }
 
   user(p) {
@@ -77,14 +80,30 @@ class Hub extends EventEmitter {
         mouse = false;
       }
     }
+    if (mouse && this.sharp) return; // the worker has seen it better: when it was, and on which page
     if (again && mouse === this.wasMouse) return;
     this.wasMouse = mouse;
     this.pressAt = at;
     this.emit('press', { x: p.x, y: p.y, mouse: !!mouse, at });
   }
 
-  /** @param list [{ what: 'front' | 'shown' | 'gone' | 'title' | 'focus', id }] */
+  /** A press of the mouse as the worker saw it. @param p { id, title: the window in front then, x, y, at } */
+  clicked({ id, title, x, y, at }) {
+    const { input } = this, { share } = input;
+    if (input.gliding || Math.abs(at - (input.injectedAt || 0)) < HIS_MS) return; // Bob's own
+    if (share?.active && !share.isHis(share.displayAt({ x, y }))) return; // in their own window, see ../desk/share.js
+    this.pressAt = this.downAt = at;
+    this.wasMouse = true;
+    this.emit('press', { x, y, mouse: true, at, on: { id: String(id || ''), title } });
+  }
+
+  /** @param list [{ what: 'front' | 'shown' | 'gone' | 'title' | 'focus', id }], and { what: 'ready' } or { what: 'press' } from the worker */
   moved(list) {
+    if (list.some((e) => e.what === 'ready' || e.what === 'press')) {
+      this.sharp ||= list.some((e) => e.what === 'ready');
+      list.filter((e) => e.what === 'press').forEach((e) => this.clicked(e));
+      if (!(list = list.filter((e) => e.what !== 'ready' && e.what !== 'press')).length) return;
+    }
     this.movedAt = Date.now();
     this.emit('moved', list);
   }

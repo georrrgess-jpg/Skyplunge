@@ -13,8 +13,8 @@ const count = (text) => text.split(/\s+/).filter(Boolean).length;
 const words = (n) => `${n.toLocaleString('en')} ${n === 1 ? 'word' : 'words'}`;
 
 /** What came of it, in words for them. */
-function told({ sure, wrong, plain, ms }, minutes) {
-  const took = `It took ${minutes(ms)}.`, dressed = plain ? ' I could not add the headings and bold words at the end.' : '';
+function told({ sure, wrong, plain, ms, astray }, minutes) {
+  const took = `It took ${minutes(ms)}.`, dressed = (plain ? ' I could not add the headings and bold words at the end.' : '') + (astray ? ` The cursor had jumped, so “${astray.trim().slice(0, 40)}” may stand somewhere else as well.` : '');
   if (sure) return { answer: `All of it is typed, and I compared it: it reads as it should.${dressed}`, took };
   if (wrong?.length) {
     const some = wrong.slice(0, 3).map((d) => (d.want && d.have ? `“${d.have}” should be “${d.want}”` : d.want ? `“${d.want}” is missing` : `“${d.have}” is too much`)).join('; ');

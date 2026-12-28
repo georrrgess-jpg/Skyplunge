@@ -27,11 +27,14 @@ const FASTEST = 6, SLOWEST = 0.2;
 const LOOKS_MS = 20; // between two looks at their hands
 const AT_ONCE = 400; // letters after which the rest goes in as one paste
 const BACKWARDS_MS = 26; // a letter, with the key held down
+const LANDS_MS = 600; // until the cursor is back at his place
 const MOST_BACK = 3000;
 
 const same = (a, b) => String(a) === String(b);
 const minutes = (ms) => (ms < 50e3 ? 'under a minute' : ms < 90e3 ? 'about a minute' : `about ${Math.round(ms / 60e3)} minutes`);
 const wordsIn = (text) => text.split(/\s+/).filter(Boolean).length;
+/** Letters of his that he could not fetch back, as nobody can say which of those there are his. */
+const elsewhere = (letters) => `The cursor had jumped, so “${letters.trim().slice(0, 40)}” may stand somewhere else in the document, where it has to go.`;
 const SENTENCE = /[.!?…]["”’')\]]*\*{0,3}(?=\s)|\n+/g;
 
 /** How long it will take, in ms, without having made a plan of it. */
@@ -51,8 +54,8 @@ function sentenceStart(text, least = 3) {
 class Pen extends EventEmitter {
   /**
    * @param deps { agent, input, settings, random, english, rows: the letters of the keyboard in use, secret: whether it is a password box,
-   *   before: (text) => whether the words right before the cursor are these, or null when nobody knows, behind: (letters) => { text }, field: () => which box it is,
-   *   again: (text) => selects these words, copied: (all) => what stands before the cursor, by way of the clipboard, times }
+   *   before: (text) => whether the words right before the cursor are these, or null when nobody knows, behind: (letters, { after }) => { text, after }, the ones on both sides of it,
+   *   beside: (text, letters) => what follows these words, field: () => which box it is, again: (text) => selects these words, copied: (all) => what stands before the cursor, by way of the clipboard, times }
    */
   constructor(deps) {
     super();
@@ -283,7 +286,7 @@ class Pen extends EventEmitter {
     try {
       if (rest) await this.arrive(left, signal);
       now.arrived = true;
-      while (now.at < now.list.length || now.turns.length) {
+      while (now.at < now.list.length || now.turns.length || !(await now.eye.arrived(signal))) {
         await this.turn(signal);
         const s = now.list[now.at];
         if (!s) continue;
@@ -299,7 +302,7 @@ class Pen extends EventEmitter {
         this.tell();
       }
       const found = await this.compared(later && source, signal);
-      const did = { ms: Date.now() - began, letters: now.letters, ...found };
+      const did = { ms: Date.now() - began, letters: now.letters, ...found, ...(now.astray && { astray: now.astray }) };
       this.emit('done', did);
       return did;
     } catch (e) {
@@ -326,7 +329,7 @@ class Pen extends EventEmitter {
     for (const step of plan(piece, { ...now.how, rows: this.rows?.() || null, carry: now.carry, random: this.random })) {
       await this.rest(step.wait, signal);
       if (now.atOnce || now.turns.length || now.replan) break;
-      if (step.back) await this.back();
+      if (step.back) await this.back(signal);
       else await this.letter(step.put);
       this.tell();
     }
@@ -352,9 +355,19 @@ class Pen extends EventEmitter {
     now.letters++;
     now.eye.stands(now.real + c);
   }
-  /** The last letter is taken back. */
-  async back() {
-    const { now } = this, s = now.list[now.at];
+  /** The last letter is taken back, once it is seen to be the one before the cursor: that may have gone elsewhere since the last look. @returns whether it was */
+  async back(signal) {
+    const { now } = this;
+    for (let i = 0; !(await now.eye.mine()); i++) {
+      now.replan = true;
+      if (!signal) return false;
+      if (i > 1) return !([now.touched, now.pressed] = ['moved', Date.now()]);
+      const { at, done, real } = now;
+      now.eye.trouble = true;
+      await this.rest(0, signal, { always: true });
+      if (now.at !== at || now.done !== done || now.real !== real) return false; // it went elsewhere, and is still to come
+    }
+    const s = now.list[now.at];
     await this.input.combo(['backspace']);
     let gone = now.stray.pop();
     if (gone === undefined) {
@@ -362,13 +375,14 @@ class Pen extends EventEmitter {
       now.done -= gone.length;
     }
     now.eye.stands(now.real.slice(0, now.real.length - gone.length));
+    return true;
   }
   /** Takes back the letters that are wrong as they stand. */
   async mend(signal) {
     const { now } = this;
     while (now?.stray.length) {
       if (signal) await this.rest(BACKWARDS_MS * now.pace, signal, { always: true });
-      await this.back();
+      if (now.stray.length && !(await this.back(signal)) && !signal) return;
     }
   }
 
@@ -426,7 +440,7 @@ class Pen extends EventEmitter {
       const s = now.list[now.at], text = s?.text?.slice(now.done);
       if (!text || now.turns.length || !now.atOnce) return void (s?.text !== undefined && !text && this.next());
       await this.rest(0, signal);
-      if (now.list[now.at] !== s || now.turns.length) continue;
+      if (now.list[now.at] !== s || now.turns.length || s.text.slice(now.done) !== text) continue; // some of it may have gone elsewhere and come again
       // A dozen letters at a time, so that he still stops at once, and never into what is being reworded.
       const room = Math.min(12, ...[...now.gates].map((g) => this.lettersLeft() - g.left)), piece = graphemes(text.slice(0, 200)).slice(0, room).join('');
       await this.input.type(piece, signal);
@@ -575,10 +589,15 @@ class Pen extends EventEmitter {
   async returned(signal) {
     const { now } = this, words = now.eye.words();
     if (!this.again || !words || words.trim().length < 12) return false;
-    if (!(await Promise.resolve(this.again(words)).catch(() => false)) || !same(this.input.foreground(), now.window)) return false;
+    const picked = (await Promise.resolve(this.again(words)).catch(() => false)) || (now.eye.words(true) !== words && (await Promise.resolve(this.again(now.eye.words(true))).catch(() => false)));
+    if (!picked || !same(this.input.foreground(), now.window)) return false;
     // What is selected would be gone with the next letter.
     await this.input.combo(['right'], signal);
-    return (await now.eye.here()) !== false;
+    // A slow program shows them selected for a while yet.
+    for (const end = Date.now() + LANDS_MS; ; await sleep(20)) {
+      const here = await now.eye.here();
+      if (here !== false || now.touched || Date.now() > end) return here !== false;
+    }
   }
 
   /** Going on with what was left: the cursor has to stand where that stopped. */
@@ -646,16 +665,28 @@ class Pen extends EventEmitter {
   }
 
   /** Back to the beginning of this sentence, or of the one before when it has only just begun. */
-  async backTo(signal, least = 4) {
+  async backTo(signal, least = 4, turn = 0) {
     const { now, input } = this;
     await this.mend(signal);
-    const parts = this.backwards(), text = parts.map((x) => x.text).join(''), start = Math.max(sentenceStart(text, least), text.length - MOST_BACK), gone = text.slice(start);
+    const parts = this.backwards(), text = parts.map((x) => x.text).join('');
+    let gone = text.slice(Math.max(sentenceStart(text, least), text.length - MOST_BACK));
     if (!gone) return;
-    const target = now.real.length - now.eye.lengthOf(gone), many = (await now.eye.count(gone)) ?? graphemes(gone).length;
-    for (let i = 0; i < many; i++) {
-      await this.rest(BACKWARDS_MS * now.pace, signal, { always: true });
-      await input.combo(['backspace']);
+    const pause = () => this.rest(BACKWARDS_MS * now.pace, signal, { always: true }), shown = await now.eye.ending(gone);
+    if (shown?.elsewhere) {
+      now.eye.trouble = true;
+      await this.rest(0, signal, { always: true });
+      return turn < 2 ? this.backTo(signal, least, turn + 1) : undefined;
     }
+    if (shown) {
+      const left = await now.eye.clears(shown.keep, shown.more, shown.after, signal, pause);
+      // The cursor went elsewhere in the middle of it. What is not taken back stays, and he goes on behind that.
+      if (left) {
+        if (left === shown.more) return void (now.fresh = true);
+        gone = gone.slice(Math.min(gone.length - 1, left.length));
+        now.fresh = true;
+      }
+    } else for (let i = graphemes(gone).length; i > 0; i--) await pause(), await input.combo(['backspace']);
+    const target = now.real.length - now.eye.lengthOf(gone), start = text.length - gone.length;
     let at = 0;
     for (const p of parts) {
       if (start < at + p.text.length || p === parts.at(-1)) {
@@ -697,7 +728,7 @@ class Pen extends EventEmitter {
     const { now } = this, rest = this.remains(), s = now.list[now.at], stray = now.stray.join('');
     if (!rest.trim() || now.checking) return;
     this.keepLeft({
-      rest, ...stateAt(now.list, now.at, !!now.done, now.from), ends: (now.solid + (s?.text !== undefined ? s.text.slice(0, now.done) : '')).slice(-120), stray, wrong: now.stray.length,
+      rest, ...stateAt(now.list, now.at, !!now.done, now.from), ends: (now.solid + (s?.text !== undefined ? s.text.slice(0, now.done) : '')).slice(-120), stray, wrong: now.stray.length, ...(now.astray && { astray: now.astray }),
       words: wordsIn(rest), app: now.hand.app, title: now.title, at: Date.now(),
     });
   }
@@ -710,7 +741,7 @@ class Pen extends EventEmitter {
   about() {
     const { left } = this;
     if (!left) return '';
-    return `Typed up to “${left.ends.slice(-60).replace(/\s+/g, ' ').trim()}”${left.wrong ? `, and the last ${left.wrong} letters after that are a slip that still has to go` : ''}. ${left.words} words are left; \`live rest\` goes on with them at the cursor, once that stands right after what was typed.`;
+    return `Typed up to “${left.ends.slice(-60).replace(/\s+/g, ' ').trim()}”${left.wrong ? `, and the last ${left.wrong} letters after that are a slip that still has to go` : ''}. ${left.words} words are left; \`live rest\` goes on with them at the cursor, once that stands right after what was typed.${left.astray ? ` ${elsewhere(left.astray)}` : ''}`;
   }
 
   /** A press on Bob's own bar is no reason to stop. */
@@ -720,4 +751,4 @@ class Pen extends EventEmitter {
   }
 }
 
-module.exports = { Pen, lasts, minutes, sentenceStart };
+module.exports = { Pen, elsewhere, lasts, minutes, sentenceStart };

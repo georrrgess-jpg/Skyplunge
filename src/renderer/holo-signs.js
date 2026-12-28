@@ -41,3 +41,20 @@ export function passing(names) {
  *   its thing; coming: its part is still on the way; seen: its part is in sight; close: a joint is seen from close by; touch: where its line ends
  */
 export const hides = (q) => !!(!q.shown || !(q.names || q.on) || (q.picked && !q.on && !q.near) || q.coming || (!q.near && !q.on && !q.seen) || (q.close && !q.touch));
+
+/**
+ * The same thing written better gets new parts, but most of its names stand there already: those go on, so that none blinks.
+ * @param now the names up to now, Map(part → sign)  @param parts the new ones  @returns the names that stay, by their new part
+ */
+export function staying(now, parts) {
+  const stay = new Map(), left = parts.filter((x) => !x.p.quiet);
+  for (const [was, sign] of now) {
+    const i = left.findIndex((x) => x.p.name === was.p.name);
+    if (i < 0) continue;
+    const [x] = left.splice(i, 1);
+    sign.missed = 0; // it stays in sight until its thing has been looked for again
+    if (JSON.stringify(x.p) !== JSON.stringify(was.p)) sign.touch = sign.spot = null; // where its line ended may be nothing now
+    stay.set(x, sign);
+  }
+  return stay;
+}

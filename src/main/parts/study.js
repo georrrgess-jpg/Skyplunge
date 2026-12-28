@@ -469,6 +469,8 @@ module.exports = (ctx) => {
   quiz.on('change', changed);
   exam.on('change', changed);
   pairs.on('change', changed);
+  let reminds = settings.get('studyRemind');
+  ctx.onSettings?.(() => reminds !== (reminds = settings.get('studyRemind')) && changed()); // switched by a word: the page that is open says so as well
 
   const one = (id) => decks.get(String(id)) || (() => { throw new Error('That deck is no longer there.'); })();
   /** From the page: he says it as well when he is up. */

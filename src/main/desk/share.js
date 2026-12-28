@@ -17,6 +17,7 @@ const SAY_MS = 1500; // he waits so long before he says so
 const MENU_MS = 25e3; // a menu that stands open so long has been forgotten
 const PRESS_MS = 700; // a window that comes to the front so soon after a press of theirs is theirs
 const LATELY_MS = 90e3;
+const BETWEEN_MS = 1500; // while one window gives way to another none is in front, on a busy PC for a good while
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const same = (a, b) => !!a && !!b && String(a) === String(b);
 
@@ -32,7 +33,7 @@ class Share {
 
   reset() {
     this.stop();
-    Object.assign(this, { home: 0, homeAt: null, theirs: 0, held: null, movedAt: 0, keyAt: 0, pressAt: 0, hereAt: 0, depth: 0 });
+    Object.assign(this, { home: 0, homeAt: null, theirs: 0, held: null, movedAt: 0, keyAt: 0, pressAt: 0, hereAt: 0, none: 0, depth: 0 });
   }
 
   /** While a job runs. */
@@ -189,7 +190,9 @@ class Share {
         await sleep(8);
       }
     }
+    const { at } = this.held;
     this.release();
+    if (Math.max(this.movedAt, this.keyAt, this.pressAt) > at) return this.take(signal); // they have clicked in theirs meanwhile, which is no fault of his window
     throw new Error('Windows would not bring that window to the front'); // or the keys would go to theirs
   }
 
@@ -224,9 +227,24 @@ class Share {
     if (this.alive(held.window)) this.raw.focusWindow(held.window);
   }
 
+  /** Whether a key of his would go astray right now: into their window, or nowhere, as theirs is only just coming up. */
+  away() {
+    if (!this.active) return false;
+    if (this.raw.buttonDown?.()) return true;
+    const front = this.look();
+    if (!front) return this.now() - (this.none ||= this.now()) < BETWEEN_MS;
+    this.none = 0;
+    return !!this.theirs && same(front, this.theirs);
+  }
+
   /** Before every few keys: have they gone to their window in the middle of it? Then he waits and goes on where he was, and none of it lands in there. */
   async sure(signal) {
-    while (this.active && (this.raw.buttonDown?.() || (same(this.look(), this.theirs) && this.theirs))) {
+    while (this.away()) {
+      if (!this.raw.buttonDown?.() && !this.raw.foreground()) {
+        await sleep(8);
+        if (signal?.aborted) throw new Aborted();
+        continue;
+      }
       this.held = null;
       this.movedAt = this.now();
       if (this.raw.buttonDown?.()) {

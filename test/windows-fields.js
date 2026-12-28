@@ -60,7 +60,7 @@ module.exports = async ({ app, socket, agent, talk, wake, input, eyes, settings,
     await sleep(40);
     while (agent.running) await sleep(10);
     script.length = 0;
-    return (heard[1] || 'nothing').slice(0, 400);
+    return (heard[1] || 'nothing').slice(0, 1200);
   };
   const say = async (text) => {
     const before = turns;
@@ -120,20 +120,41 @@ module.exports = async ({ app, socket, agent, talk, wake, input, eyes, settings,
     check('a text goes into the box of the page', await until(() => / q=red lamps n= /.test(`${title()} `), 1500), `${title()}; ${told}`);
     told = await run('write it down in the notes', 'press Notes', 'type a line for the garden');
     check('and into another one', await until(() => / n=a line for the garden/.test(title()), 1500), `${title()}; ${told}`);
-    // Somebody presses ctrl+l a moment after the first letters: a page that takes the cursor away is no different.
+    // Somebody presses ctrl+l a moment after the first letters: a page that takes the cursor away is no different. At several
+    // moments, as the browser needs longest for the list below its bar when that opens for the first time.
     const { type } = input;
-    input.type = function (text, signal, still) {
+    for (const [i, ms] of [30, 5, 60, 110].entries()) {
+      const more = `${i} and a second line that is a good deal longer than the first one was`;
+      let seen = 0, over = false;
+      input.type = function (...args) {
+        input.type = type;
+        setTimeout(() => input.combo(['ctrl', 'l']).catch(() => {}), ms);
+        (async () => {
+          // How much of it is seen in the bar meanwhile, whatever becomes of it later.
+          while (!over) {
+            const it = await uia.scout.ask({ kind: 'focus', value: true, where: true }, 1000);
+            if (it && !it.inPage && typeof it.value === 'string' && !/^file:|\.html/.test(it.value)) seen = Math.max(seen, it.value.length);
+            await sleep(5);
+          }
+        })().catch(() => {});
+        return type.apply(this, args);
+      };
+      const begun = Date.now();
+      told = await run('add this to the notes', 'press Notes', 'key ctrl+a', `type ${more}`);
+      const took = Date.now() - begun;
+      over = true;
       input.type = type;
-      setTimeout(() => input.combo(['ctrl', 'l']).catch(() => {}), 30);
-      return type.call(this, text, signal, still);
-    };
-    told = await run('add this to the notes', 'press Notes', 'type  and a second line that is a good deal longer than the first one was');
-    input.type = type;
-    await sleep(300);
-    await input.combo(['ctrl', 'l']);
-    await sleep(200);
-    const bar = await has();
-    check('nothing is left in the address bar when the cursor went there half way', /^file:|\.html$/.test(bar.value || ''), `${JSON.stringify(bar)}; ${title()}; ${told}`);
+      await sleep(300);
+      const whole = title().includes(` n=${more}`);
+      await input.combo(['ctrl', 'l']);
+      await sleep(200);
+      const bar = await has();
+      check(`nothing is left in the address bar when the cursor went there after ${ms} ms`, /^file:|\.html$/.test(bar.value || ''), `${JSON.stringify(bar)}; ${title()}; ${told}`);
+      check('and all of it is in the box, or he says that it is not', whole || /look before going on|Check/.test(told), `${whole ? 'all of it' : 'not all'}, ${took} ms, at most ${seen} letters were seen in the bar; ${title()}; ${told}`);
+      await input.combo(['esc']);
+      await input.combo(['esc']);
+      await sleep(100);
+    }
     await input.combo(['esc']);
     told = await say('find lease on this page');
     const box = await has();

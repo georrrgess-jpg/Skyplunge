@@ -30,7 +30,7 @@ const big = { id: 1, bounds: { x: 0, y: 0, width: 1920, height: 1080 }, workArea
 async function whole(t, options) {
   const r = rig(t, options);
   const dir = options?.dir || fs.mkdtempSync(path.join(os.tmpdir(), 'bob-tasks-')); // `dir`: the folder of an earlier Bob, who was closed
-  const heard = new Map(), sent = [], quit = [], made = [];
+  const heard = new Map(), sent = [], quit = [], made = [], settled = [];
   const win = new Proxy({ isDestroyed: () => false, isVisible: () => true, getBounds: () => big.bounds, webContents: { focus() {}, on() {} } }, { get: (o, k) => (k in o ? o[k] : k === 'then' ? undefined : () => {}) });
   const settings = Object.assign(r.agent.settings, { view: () => ({ accent: 'blue' }), set() {}, try() {} });
   const island = { isFocusable: () => false }; // only told apart from the panel, and asked whether its text box is open
@@ -56,7 +56,7 @@ async function whole(t, options) {
     },
     listen: (_, channel, fn) => heard.set(channel, fn),
     home: { page: (n, handlers) => options?.pages?.set(n, handlers), tell() {}, open() {}, window: () => null, ask: async () => null },
-    onSettings() {}, onQuit: (fn) => quit.push(fn),
+    onSettings: (fn) => settled.push(fn), onQuit: (fn) => quit.push(fn),
   };
   const books = spending(ctx);
   const api = part(ctx);
@@ -99,7 +99,7 @@ async function whole(t, options) {
   await sleep(5);
   sent.length = 0;
   const last = (channel) => sent.filter((s) => s.channel === channel).at(-1)?.data;
-  return { ...r, ctx, music: ctx.parts.music, api, books, board, studio, widgets, ...api.inside, page, sent, last, made, quit: off };
+  return { ...r, ctx, settled, music: ctx.parts.music, api, books, board, studio, widgets, ...api.inside, page, sent, last, made, quit: off };
 }
 
 /** Notes who takes each sentence: the first of those that do something about it. @returns a function that gives the name and starts afresh */

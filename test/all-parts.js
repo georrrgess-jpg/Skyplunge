@@ -52,13 +52,13 @@ async function everyone(t, options) {
   };
   const known = new Map([[8.7, 'widgets'], [9.5, 'music'], [10, 'tasks'], [19.5, 'jobs'], [20, 'jobs'], [30, 'books'], [50, 'board']]);
   for (const s of talk.skills) name({ MoneySkill: 'money', Later: 'music' }[s.constructor.name] || (s === b.widgets.inside.skill ? 'widgets' : s === b.music.skill ? 'music' : known.get(s.order ?? 50)) || `order ${s.order}`, s);
-  const use = talk.use.bind(talk), opened = [];
+  const use = talk.use.bind(talk), opened = [], beside = new Map();
   let part = '';
   talk.use = (skill) => use(name(part, skill));
   Object.assign(ctx, {
     speaker: { on() {}, off() {}, rest() {}, say() {}, stop() {}, cut() {}, left: () => 0, talking: () => false, playing: () => false, mode: () => 'off' }, apps: b.agent.apps, uia: b.uia, files: options?.files || { ...b.files, roots: () => [] }, isWin: false, wake: async () => {}, rest() {}, toDip: (p) => p,
     shell: { trashItem: async () => {}, showItemInFolder() {}, openExternal: async () => {} },
-    home: { page: (n, handlers) => options?.pages?.set(n, handlers), pages: () => [...(options?.pages?.keys() || [])], tell() {}, open: (n) => opened.push(n), ask: async (p, n, d) => options?.pages?.get(p)?.[n]?.(d), window: () => options?.homeWindow?.() || null },
+    home: { page: (n, handlers, { of } = {}) => (options?.pages?.set(n, handlers), of && beside.set(n, of)), pages: () => [...(options?.pages?.keys() || [])].filter((n) => !beside.has(n)), tell() {}, open: (n) => opened.push(n), ask: async (p, n, d) => options?.pages?.get(p)?.[n]?.(d), window: () => options?.homeWindow?.() || null },
   });
   if (options?.pages) Object.assign(ctx.app, { getVersion: () => '3.8.0', getLocale: () => 'en-US', getLoginItemSettings: () => ({}), on() {} });
   ctx.pc = { power: async () => true, setDark: async () => true, ...options?.pc }; // never this very PC
@@ -207,7 +207,7 @@ async function everyone(t, options) {
     await sleep(20);
   }
 
-  if (options?.real) return { ...b, parts: ctx.parts, post, opened }; // what he does is wanted here, and not only who takes it
+  if (options?.real) return { ...b, parts: ctx.parts, post, opened, beside }; // what he does is wanted here, and not only who takes it
 
   // The others that a sentence can go to.
   const tap = (o, method, label, instead) => {
@@ -246,7 +246,7 @@ async function everyone(t, options) {
     if (wait) await sleep(wait);
     return { who: seen[0] || (over ? '' : seen.begun) || 'nobody', all: [...seen], said: seen.said, tried: seen.tried, asks: agent.approval && agent.approval !== was ? agent.approval.question || agent.approval.text || true : '' };
   }
-  return { ...b, parts: ctx.parts, post, opened, route };
+  return { ...b, parts: ctx.parts, post, opened, beside, route };
 }
 
 module.exports = { everyone, sleep };

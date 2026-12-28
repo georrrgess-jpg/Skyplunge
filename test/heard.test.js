@@ -110,6 +110,8 @@ test('“No, I said Chrome” does it right at once, and the word is known from 
   assert.equal(told('No, I said Dina.').redo, 'Email the figures to Dina.');
   assert.equal(told('no thanks'), null);
   assert.equal(told('I mean it.'), null);
+  await b.route('Come out of the task bag');
+  assert.equal(told('No, I said come out of the taskbar').redo, 'come out of the taskbar', 'the whole sentence once more');
   await b.route('Open crump.');
   assert.deepEqual([told('No, I said Chrome.').redo, told('not crump, Chrome').redo, told('I said close it, please')], ['Open Chrome.', 'Open Chrome.', null]);
   assert.equal(told('No, that’s the wrong one.'), null, 'that is about what he did');

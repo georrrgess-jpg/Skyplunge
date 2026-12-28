@@ -7,6 +7,9 @@ const { bench, modules, until } = require('./holo-rig');
 const { MODELS, known } = require('../src/main/holo/models');
 const { opens } = require('../src/main/parts/holo');
 const { build, linesOf } = require('../src/main/holo/parse');
+const { mend } = require('../src/main/holo/mend');
+const { playwright, serve } = require('./access-checks');
+const { blind } = require('./board-rig');
 
 const NEW = ['skeleton', 'lungs', 'brain', 'tooth', 'jet engine', 'bicycle', 'microscope', 'watch movement', 'lock', 'electric motor', 'guitar', 'sailing ship', 'bridge', 'dinosaur'];
 
@@ -152,4 +155,50 @@ test('a name is there or it is not, never in between', async () => {
   assert.strictEqual(hides({ ...there, close: undefined, coming: undefined }), false);
   for (const less of [{ shown: false }, { names: false }, { seen: false }, { picked: true }, { coming: true }, { close: true, touch: false }]) assert.strictEqual(hides({ ...there, ...less }), true, JSON.stringify(less));
   assert.strictEqual(hides({ ...there, names: false, seen: false, picked: true, on: true }), false); // the one they asked about
+});
+
+test('when the same thing comes once more, written better, its names stay where they are', async () => {
+  const { staying } = await import('../src/renderer/holo-signs.js'), part = (name, more) => ({ p: { id: name, name, at: [0, 0, 0], ...more } }), sign = (n) => ({ n, side: 1, seen: true, missed: 2, touch: [1], spot: [2] });
+  const now = new Map([[part('Base'), sign(1)], [part('Bread'), sign(2)], [part('Dial'), sign(3)], [part('Foot'), sign(4)]]);
+  const [base, bread, foot, dial, cord] = [part('Base'), part('Bread', { at: [0, 0.2, 0] }), part('Foot', { quiet: true }), part('Dial', { id: 'p2' }), part('Cord')];
+  const stay = staying(now, [base, bread, foot, dial, cord]);
+  assert.deepEqual([...stay].map(([x, s]) => [x.p.name, s.n]), [['Base', 1], ['Bread', 2], ['Dial', 3]]); // one that lost its name goes, and a new one is made
+  assert.deepEqual(stay.get(base), { n: 1, side: 1, seen: true, missed: 0, touch: [1], spot: [2] });
+  assert.deepEqual(stay.get(bread), { n: 2, side: 1, seen: true, missed: 0, touch: null, spot: null }); // in sight all the while, and its line finds the new place
+});
+
+test('written part by part and then put right, it comes up once on the real page, and none of its names goes', { skip: blind() }, async (t) => {
+  const lines = ['Base: box 4 0.3 2 at 0 -1.2 0 black', 'Shell: box 4 2.2 0.1 at 0 0 1 silver', '(Back): box 4 2.2 0.1 at 0 0 -1 silver', 'Bread: box 2.6 1.8 0.4 at 0 0.6 0 tan', 'Lever: box 0.4 0.15 0.5 at 2.4 0.2 0 black', 'Dial: disc 0.3 0.1 at 2.05 -0.6 0.6 turned 0 0 90 white'];
+  const title = 'Toaster', written = build(title, lines).parts, right = mend({ title, parts: written }).parts, whole = { id: 'toaster', title, about: '', tilt: 0.25 };
+  assert.notDeepEqual(right, written); // the lever hung in the air
+  const browser = await playwright().chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+  t.after(() => browser.close());
+  const place = await serve();
+  t.after(() => place.close());
+  const page = await browser.newPage({ viewport: { width: 900, height: 600 } }), errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.addInitScript(() => {
+    const on = {};
+    globalThis.fromBob = (c, d) => (on[c] || []).forEach((fn) => fn(d));
+    globalThis.bobApi = { on: (c, fn) => (on[c] ||= []).push(fn), send() {} };
+  });
+  await page.goto(`${place.base}/holo.html`);
+  await page.waitForFunction(() => globalThis.fromBob);
+  const tell = (c, d) => page.evaluate(([channel, data]) => globalThis.fromBob(channel, data), [c, JSON.parse(JSON.stringify(d))]);
+  await tell('settings', { accent: '#FFB020', look: 'dark' });
+  await page.evaluate(() => {
+    const seen = (globalThis.seen = { gone: 0, entrances: 0 }), watch = (id, fn) => new MutationObserver(fn).observe(document.getElementById(id), { childList: true });
+    watch('signs', (all) => all.forEach((m) => (seen.gone += m.removedNodes.length)));
+    watch('name', () => seen.entrances++);
+  });
+  await tell('holo:show', { ...whole, parts: written.slice(0, 1), writing: true });
+  for (const p of written.slice(1)) await tell('holo:more', { part: p });
+  await page.waitForFunction(() => document.querySelectorAll('#signs button:not(.off)').length >= 2, null, { timeout: 30000 });
+  await tell('holo:swap', { ...whole, parts: right, keep: { apart: 0, open: 0 }, fresh: [] });
+  await page.waitForTimeout(300);
+  assert.deepEqual(await page.evaluate(() => globalThis.seen), { gone: 0, entrances: 1 });
+  // A press on a name that stayed is about the part as it is now.
+  await page.evaluate(() => document.querySelector('#signs button').click());
+  await page.waitForFunction(() => document.querySelector('#signs button.on')?.textContent.startsWith('Base'), null, { timeout: 15000 });
+  assert.deepEqual(errors, []);
 });

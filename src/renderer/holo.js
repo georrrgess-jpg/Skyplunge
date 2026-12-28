@@ -5,7 +5,7 @@ import { applyTheme } from './themes.js';
 import { Body } from './holo-body.js';
 import { shared, room, baseLook, beamLook, dots } from './holo-look.js';
 import { Stage, Pace, LIGHTS, FLOOR } from './holo-stage.js';
-import { hides, passing, share, sideFor, stack } from './holo-signs.js';
+import { hides, passing, share, sideFor, stack, staying } from './holo-signs.js';
 import { Seat, clamp } from './seat.js';
 import { hand } from './hand.js';
 import { PlanView } from './holo-plan.js';
@@ -136,24 +136,30 @@ function tell() {
 
 // ------------------------------------------------------------------- the names ---
 const signOf = new Map();
-/** Those that are there already stay as they are, or all of them would blink with each new part. */
-function name() {
-  const here = new Set(body.parts);
-  for (const [x, s] of signOf) if (!here.has(x) || x.p.quiet) s.el.remove(), s.g.remove(), signOf.delete(x);
+/** Those that are there already stay as they are, or all of them would blink with each new part. @param stay those that go on with a part that was written anew */
+function name(stay = new Map()) {
+  const here = new Set(body.parts), kept = new Set(stay.values());
+  for (const [x, s] of signOf) {
+    if (here.has(x) && !x.p.quiet) continue;
+    signOf.delete(x);
+    if (!kept.has(s)) s.el.remove(), s.g.remove();
+  }
+  for (const [x, s] of stay) signOf.set(x, s), (s.x = x);
   for (const x of body.parts) {
     if (x.p.quiet || signOf.has(x)) continue;
     const el = document.createElement('button'), note = document.createElement('p'), title = document.createElement('span');
     title.textContent = x.p.name;
     el.append(title, note);
     el.className = 'off';
-    el.onclick = () => pick(picked === x ? null : x, true);
+    const sign = { x, el, note, side: 0, at: null, tries: 0, missed: 0, seen: false, touch: null, spot: null };
+    el.onclick = () => pick(picked === sign.x ? null : sign.x, true); // its part may have been written anew since
     signs.append(el);
     const g = document.createElementNS('http://www.w3.org/2000/svg', 'g'), line = document.createElementNS(g.namespaceURI, 'path'), dot = document.createElementNS(g.namespaceURI, 'circle');
     dot.setAttribute('r', 3);
     g.setAttribute('class', 'off');
     g.append(line, dot);
     lines.append(g);
-    signOf.set(x, { el, g, line, dot, note, side: 0, at: null, tries: 0, missed: 0, seen: false, touch: null, spot: null });
+    signOf.set(x, Object.assign(sign, { g, line, dot }));
   }
 }
 
@@ -605,7 +611,7 @@ function swap(m) {
   lay();
   shared.uCutWay.value = { z: 1, x: 2 }[m.cut] || 0;
   lights();
-  $('name').textContent = m.title;
+  if ($('name').textContent !== m.title) $('name').textContent = m.title;
   $('about').textContent = m.about || '';
   // What was added at a side is turned to where one sees it.
   const [new_] = (m.fresh || []).map((id) => body.byId.get(id)).filter(Boolean), off = new_ && !want.cut && !body.orbits && new_.mid.clone().sub(body.mid);
@@ -613,7 +619,7 @@ function swap(m) {
   // What has been added comes up where it belongs, and nothing else moves.
   if (!calm()) for (const id of m.fresh || []) { const x = body.byId.get(id); if (x) (x.late = true), (x.born = performance.now() + 60); }
   stir();
-  name();
+  name(staying(signOf, body.parts));
   press();
 }
 

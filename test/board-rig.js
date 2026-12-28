@@ -9,7 +9,8 @@ const { playwright, serve } = require('./access-checks');
  * @returns { page, api, board, talk, agent, sent, captions, errors, say(text), write(title, lines), settled(), shot(file), close() }
  */
 async function open({ w = 1440, h = 900, dark = false, text = 1, calm = false, fine = 1, parts = {}, once = null } = {}) {
-  const place = await serve(), browser = await playwright().chromium.launch(), page = await browser.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: fine, reducedMotion: calm ? 'reduce' : 'no-preference' });
+  // The browser first: where there is none this fails, and a server that nobody closes would keep the test alive for ever.
+  const browser = await playwright().chromium.launch(), place = await serve(), page = await browser.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: fine, reducedMotion: calm ? 'reduce' : 'no-preference' });
   const heard = {}, sent = [], captions = [], skills = [], errors = [], values = new Set(), changes = new Set();
   let item = null, count = 0;
   await page.exposeFunction('toBob', (channel, data) => {
@@ -74,4 +75,7 @@ async function open({ w = 1440, h = 900, dark = false, text = 1, calm = false, f
   };
 }
 
-module.exports = { open };
+/** For the tests that need it: why it can't be seen here, or false. */
+const blind = () => !playwright() && 'no browser here';
+
+module.exports = { open, blind };

@@ -4,6 +4,8 @@
 require('./own-home');
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const { EventEmitter } = require('node:events');
 const { playwright, serve, settle } = require('./access-checks');
 const { EASE, easeOf } = require('../src/main/ease');
@@ -226,7 +228,7 @@ test('every page is called what the list calls it, and says nothing went wrong',
   const p = await open(t, 'start'), wrong = [];
   for (const [name, title] of listed) {
     if (name === 'start') continue; // it greets them
-    await p.evaluate((n) => window.tell('go', n), name);
+    await p.evaluate((n) => window.tell('home:go', n), name);
     await p.waitForFunction((n) => document.body.dataset.page === n && document.querySelector('#view h1'), name).catch(() => wrong.push(`${name} did not open`));
     await settle(p);
     const said = await p.evaluate(() => document.querySelector('#view h1, #page h1')?.textContent.trim());

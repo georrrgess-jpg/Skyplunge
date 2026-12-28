@@ -115,6 +115,20 @@ test('"as long as I like": everything is one sentence until "that’s all"', asy
   assert.strictEqual(b.done.filter(([x]) => x === 'say').length, 1, 'he says once how it goes');
 });
 
+test('what they said in pieces is as much their own word as in one, and what somebody else put there is not', async (t) => {
+  const b = bench(t, { settings: { patience: 'endless' } }), said = { spoken: true, turn: {}, direct: 'spoken' };
+  const all = async (...parts) => {
+    for (const [text, how] of parts) await b.talk.submit(text, how);
+    const [, text, { spoken, heard, direct }] = b.done.findLast(([x]) => x === 'submit');
+    return [text, spoken, heard, direct];
+  };
+  assert.deepStrictEqual(await all(['Come out of', said], ['the taskbar, that’s all', said]), ['Come out of the taskbar,', true, true, 'spoken']);
+  assert.deepStrictEqual((await all(['Come out of', said], ['the taskbar', { spoken: true, turn: {}, direct: null }], ['that’s all', said])).slice(2), [true, null], 'a filler was cut off it');
+  assert.deepStrictEqual((await all(['Come out of the', { spoken: true }], ['taskbar, that’s all', said])).slice(2), [false, null], 'read out by something else');
+  assert.deepStrictEqual((await all(['Come out of the', { ...said, by: { id: 3 } }], ['taskbar, that’s all', said])).slice(2), [false, null], 'a task said it');
+  assert.deepStrictEqual((await all(['Come out of the', said], ['taskbar, that’s all', said])).slice(2), [true, 'spoken'], 'and the next time counts for itself');
+});
+
 test('while he waits, "stop", a yes and what is typed go through at once', async (t) => {
   const b = bench(t, { settings: { patience: 'endless' } });
   const went = () => b.done.filter(([x]) => x === 'submit').map(([, x]) => x);

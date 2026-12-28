@@ -141,5 +141,10 @@ module.exports = (ctx) => {
     keep: (days) => void (KEEP.includes(days) && prefer({ rewindDays: days })),
     skip: (text) => void prefer({ rewindSkip: String(text || '').slice(0, 1000) }),
   });
-  return { store, watcher, skill, state, signOf };
+  /** Goes on when it was only paused. */
+  const resume = () => {
+    watcher.pause(0);
+    home.tell('rewind', state());
+  };
+  return { store, watcher, skill, state, signOf, resume };
 };

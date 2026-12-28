@@ -49,6 +49,7 @@ const samePage = (a, b) => a === b || flat(a) === flat(b);
 /** Their press with what was under the pointer at that moment: a moment later it may be gone. */
 function glimpse(eyes, p) {
   const now = eyes.now();
+  if (now.id && p.on?.id === now.id) now.title = eyes.titleThen(now.id, p);
   p.title ??= now.title; // the page it was on: a press leads to another one
   const look = p.mouse && eyes.uia.lookAt && !eyes.private(eyes.window(now.id));
   return { p, now, hit: look ? Promise.resolve(eyes.uia.lookAt(p.x, p.y)).catch(() => null) : Promise.resolve(null) };
@@ -145,7 +146,7 @@ function follow(eyes, hub, t, { over, early = [], landed = null }) {
     const check = () => over() && end(null);
     const pressed = async (p) => {
       if (over()) return end(null);
-      p.title ??= eyes.title(t.id);
+      p.title ??= eyes.titleThen(t.id, p);
       if (busy) return;
       busy = true;
       const yes = p === landed || await onIt(eyes, t, p).catch(() => false), got = yes && !over() ? await outcome(eyes, t, { over }).catch(() => null) : null;

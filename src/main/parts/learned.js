@@ -223,6 +223,8 @@ module.exports = (ctx) => {
     words: Object.entries(taught()?.learnt || {}).map(([words, thing]) => ({ words: words.replace(/#/g, '…'), key: words, thing: things[thing] || `a ${thing}` })).reverse(),
   });
   const tell = () => home?.tell('learned', view());
+  let learns = on();
+  ctx.onSettings?.(() => learns !== (learns = on()) && tell()); // switched by a word: the page that is open says so as well
   book.changed = tell;
   for (const o of [routines, lessons]) {
     const { save } = o;

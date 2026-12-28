@@ -13,6 +13,7 @@ const EDIT = 50004, LIST = 50003, DOCUMENT = 50030;
 const LONG = 300; // a box with more in it is a document
 const KEYS_MS = 30e3, CLICK_MS = 5000; // how long a shortcut and a click say where the cursor is meant to be
 const ARRIVES_MS = 300, TAB_MS = 1000, AGAIN_MS = 450; // until the cursor is there: after a shortcut, in a new tab, and after going there once more
+const BACK_MS = 350, BUSY_MS = 700, BLIND_MS = 1500; // after a click into a box; how much longer a busy program gets; and one that tells nothing at all
 const BAR_PX = 130; // above this a browser has its tabs, its address and its bookmarks, and no page
 
 const covers = (box, p) => Math.abs(p.x - box.x) <= (box.w + 8) / 2 && Math.abs(p.y - box.y) <= (box.h + 8) / 2;
@@ -153,13 +154,14 @@ const gone = async ({ uia }, box) => (await uia.lookAt?.(box.x, box.y, { ...box,
 
 /** Puts the cursor back at the end of the box. @returns what then has it, or null when it does not go there */
 async function back(bob, box, signal) {
-  const { input } = bob;
+  const { input, uia } = bob;
   if (await gone(bob, box)) return null;
   await input.click(box.x, box.y, { signal });
   let it = null;
-  for (const end = Date.now() + 350; Date.now() < end; await sleep(15)) {
-    it = await read(bob, signal);
+  for (let end = Date.now() + BACK_MS, late = end + BUSY_MS; Date.now() < end; await sleep(15)) {
+    it = await read(bob, signal, { patience: BUSY_MS });
     if (it && it.type === EDIT && covers(box, it)) break;
+    if (!it && uia.focused) end = Math.min(late, Date.now() + BACK_MS); // too busy to answer, which says nothing yet
     it = null;
   }
   if (!it || it.password) return null;
@@ -191,6 +193,8 @@ async function ready(bob, text, { signal, notes = [], expect = null } = {}) {
   let w = front(bob), m = expect || meaning(bob, text, w);
   const where = !!m || (!!w && isBrowser(w)), home = String(bob.input.foreground?.() || '');
   let now = await read(bob, signal, where ? { where } : {});
+  // A busy browser does not answer in time. That is no reason to type into it without knowing where.
+  for (const end = Date.now() + BLIND_MS; !now && w && isBrowser(w) && bob.uia.focused && Date.now() < end; await sleep(15)) now = await read(bob, signal, { where: true, patience: BUSY_MS });
   // A title can say YouTube on a page that is not, and then the box of the site is no place to look for.
   if (m?.by === 'wish' && m.kind === 'site' && !fits(m, now, w) && !(await reallyThere(bob, m.place, w))) m = meaning(bob, text, w, true);
   // Where Windows tells nothing about any field, there is nothing to go by.

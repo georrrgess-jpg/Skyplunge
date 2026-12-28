@@ -145,7 +145,7 @@ function value(e, rest, name = '') {
   return null;
 }
 
-const QUESTION = /^(?:what|what's|which|how|are|is|does|did|has|am i|where|where's|when|why|who|(?:do|will|would|can|could|have|may|should) (?:you|i|we|your|the)|tell me|remember (?:when|that))\b/;
+const QUESTION = /^(?:what|what's|which|how|are|is|does|did|has|am i|where|where's|when|why|who|(?:do|will|would|can|could|have|may|should) (?:you|i|we|your|the)|tell me(?! what you(?:'re| are)? (?:do|doing)\b.* (?:again|always|now on)$)|remember (?:when|that))\b/;
 const LOOKING = new Set(['accent', 'look', 'window', 'windowColor', 'scene', 'frame', 'marker', 'pointer']);
 const SWITCHED = /^(?:use|show|have|with|i (?:want|need)|give me|keep|do)$/; // “use captions”: on, though no word says so
 const ORDERS = /^(?:listen|start|launch|run|search|look|keep|go on|carry on|share|split|describe|offer|learn|remind|read|remember|show|mark|flash|wake|answer|react|light)\b(?!ing)/; // “start with Windows”: the name is the order
@@ -208,9 +208,8 @@ function which(words, { loose = true } = {}) {
 /** “Are you set to ask before sending?”, “what's your voice speed?”, “how large is your text?” */
 function asked(s) {
   // “Are there any updates?” wants to know that, not whether he looks for them.
-  // “How much memory do I have?” is about the PC.
   // “What is a rewind?” wants to know what that is.
-  if (!ASKS.test(s) || /^(?:are|is) there\b/.test(s) || /^what(?:'s| is| are) an? /.test(s) || /^how (?:much|many) (?:memory|ram|space|files|storage)\b/.test(s)) return null;
+  if (!ASKS.test(s) || /^(?:are|is) there\b/.test(s) || /^what(?:'s| is| are) an? /.test(s) || /^how (?:much|many) (?:space|files|storage)\b/.test(s)) return null;
   for (const e of catalogue().list) if (e.asks?.test(s)) return { do: 'ask', e, yes: !/^(?:what|which|how)\b/.test(s), flip: /\bwithout (?:asking|my permission|a yes|checking)\b/.test(s) };
   const t = s.replace(/\b(?:set|configured) (?:up )?(?:so (?:that )?you|to)\b/, 'set to'), found = [];
   const yes = /^(?:are|is|do|does|will|would|have|can|am)\b/.test(t);
@@ -348,10 +347,12 @@ const HANDS = [
   [re("(?:you (?:can|may) |let yourself |allow yourself to )?(?:(?:use|open|read|visit|access|work on|go (?:on|to|onto)) )?(?:all|every|any) (?:of )?(?:the |my )?(?:web ?)?(?:sites?|pages?) without asking(?: me)?|(?:allow|permit|unblock)(?: yourself)?(?: on)? (?:all|every|any) (?:of )?(?:the |my )?(?:web ?)?sites?(?: in (?:my |the |every )?browsers?)?|(?:have|get) (?:full )?access to (?:all|every) (?:my |the )?(?:web ?)?sites?"), 'browserlink', 'Which sites I may use is only yours to choose. You can do it here, for each browser.'],
   [re("(?:remove|delete|drop|lift|turn off|switch off|take away) (?:your |the |my )?(?:spending|session|money) (?:limit|cap|budget)|no (?:more )?(?:spending|session) (?:limit|cap)|spend (?:as much|whatever|all) (?:as )?(?:you (?:want|like|need|wish))"), 'settings#budget', 'Some limit always stays, so that nothing runs away. Set it here, or say for example “set your limit to 10 dollars”.'],
 ];
+/** What uses, takes or fills the memory, how full it is and how it gets free again: that is the memory of the PC, unless they say “your”. */
+const OF_THE_PC = re("(?=.*\\b(?:memory|ram)\\b)(?!.*\\b(?:your|bob's|remember)\\b)(?:how much .*|.*\\b(?:uses|using|usage|takes|taking|eats?|eating|hogs?|hogging|fills?|filling|full|used|consum\\w+|leak\\w*|left|high|low on|out of|short of|enough|more|gigs?|gigabytes|gb)\\b.*|(?:please |can you |could you )?(?:free|clear|release|save|clean)(?: up| out)? (?:up )?(?:some |more |a bit of )?(?:of )?(?:the |my )?(?:memory|ram)(?: up)?(?: .*)?)");
 const HIS = /^(.+?),? (?:for (?:yourself|bob)|on yourself|(?:in|on|of) your (?:own )?(?:windows?|interface|app))$/;
 function understand(text, how = {}) {
   let s = flat(String(text).replace(WANTED, 'make yourself '));
-  if (!s || s.length > 220) return null;
+  if (!s || s.length > 220 || OF_THE_PC.test(s)) return null;
   for (let i = 0; i < 3; i++) {
     const his = !how.here && HIS.exec(s); // “use high contrast for yourself”: whose it is stands at the end
     const got = meaning(s, how) || (his && meaning(his[1], { ...how, here: true })) || both(s, how), next = got ? s : otherwise(s, how.here || how.talking);

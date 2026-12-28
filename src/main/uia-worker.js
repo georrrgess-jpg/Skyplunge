@@ -1470,12 +1470,21 @@ function before(text, letters, select) {
   return at?.found ? at.found.same : null;
 }
 
+/** The next letters behind a range, or null when the program does not say. */
+function following(range, letters) {
+  return using(get(range, RANGE_OF.Clone, GetObject), (r) => {
+    const has = wordsOf(r, 4000);
+    return method(r, RANGE_OF.MoveEnd, Shift)(r, END, ONE_LETTER, letters, [0]) === 0 ? wordsOf(r, has.length + letters * 2 + 8).slice(has.length) : null;
+  });
+}
+
 /**
  * Selects words that were selected before, wherever the cursor is by now: only when they stand in the text once.
- * @returns true, false when they are not there or more than once, or null when the program does not say
+ * @param after nothing is selected, and so many letters of what stands behind them are read
+ * @returns true or those letters, false when they are not there or more than once, or null when the program does not say
  */
-function again(text, letters) {
-  const bare = (s) => s.replace(/[\s\u200b\ufeff\ufffc]+/g, ''), wanted = bare(text), START_OF = 0, END = 1;
+function again(text, letters, after) {
+  const bare = (s) => s.replace(/[\s\u200b\ufeff\ufffc]+/g, ''), wanted = bare(text), START_OF = 0;
   const line = text.split(/[\r\n\v]+/).map((l) => l.trim()).find(Boolean)?.slice(0, 200);
   if (!line) return false;
   const at = chosen((_, p) => using(get(p, TEXT.DocumentRange, GetObject), (doc) => {
@@ -1490,7 +1499,9 @@ function again(text, letters) {
         const short = wanted.length - bare(wordsOf(r, letters * 2 + 400)).length;
         if (!short || move(r, END, ONE_LETTER, short, moved) !== 0 || !moved[0]) break;
       }
-      return { done: bare(wordsOf(r, letters * 2 + 400)) === wanted && method(r, RANGE_OF.Select, Do)(r) === 0 };
+      const same = bare(wordsOf(r, letters * 2 + 400)) === wanted;
+      if (after) return { done: same && following(r, after) };
+      return { done: same && method(r, RANGE_OF.Select, Do)(r) === 0 };
     } finally {
       SysFreeString(words);
       for (const r of [one[0], two[0]]) if (r) release(r);
@@ -1499,12 +1510,15 @@ function again(text, letters) {
   return at?.found ? at.found.done : null;
 }
 
-/** { text, readonly }: the letters right before the cursor and whether it can be written there, or null when nobody can say or something is selected. */
-function behind(letters) {
+/**
+ * { text, readonly, after }: the letters right before the cursor and whether it can be written there, or null when nobody can say or something is selected.
+ * @param after so many of those behind the cursor as well, by which a place is known that looks the same up to there
+ */
+function behind(letters, after) {
   const at = chosen(([range]) => using(get(range, RANGE_OF.Clone, GetObject), (r) => {
     if (wordsOf(r, 2)) return null;
-    const readonly = readOnly(r);
-    return method(r, RANGE_OF.MoveEnd, Shift)(r, START, ONE_LETTER, -letters, [0]) === 0 ? { text: wordsOf(r, letters * 2 + 8) || '', readonly } : null;
+    const readonly = readOnly(r), next = after ? following(r, after) : null;
+    return method(r, RANGE_OF.MoveEnd, Shift)(r, START, ONE_LETTER, -letters, [0]) === 0 ? { text: wordsOf(r, letters * 2 + 8) || '', readonly, after: next } : null;
   }));
   return at?.found || null;
 }
@@ -1956,8 +1970,8 @@ const JOBS = {
   selection: (m) => selection(m.hwnd, m.max),
   writing,
   before: (m) => before(m.text, m.letters, m.select),
-  again: (m) => again(m.text, m.letters),
-  behind: (m) => behind(m.letters),
+  again: (m) => again(m.text, m.letters, m.after),
+  behind: (m) => behind(m.letters, m.after),
   tabs: (m) => tabs(m.hwnd, m.bottom, m.identity),
   closeTab: (m) => tabs(m.hwnd, m.bottom, true, m),
   address: (m) => m.privacy ? privateAddress(m.hwnd, m.top) : address(m.hwnd, m.bottom),

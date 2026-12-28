@@ -12,12 +12,16 @@ const bare = (s) => s.replace(/\s+/g, '');
  */
 function paper(o = {}) {
   const doc = { text: o.text || '', at: (o.text || '').length, keys: 0, picked: null, sent: [], queue: [], busy: null, list: 0, reads: 0, ...o };
-  const put = (s) => {
-    if (doc.picked) (doc.text = doc.text.slice(0, doc.picked[0]) + doc.text.slice(doc.picked[1])), ([doc.at] = doc.picked), (doc.picked = null);
+  doc.by = '.'.repeat(doc.text.length); // whose each letter is: '.' stood there before, 'x' was typed
+  const put = (s, by = 'x') => {
+    if (doc.picked) (doc.by = doc.by.slice(0, doc.picked[0]) + doc.by.slice(doc.picked[1])), (doc.text = doc.text.slice(0, doc.picked[0]) + doc.text.slice(doc.picked[1])), ([doc.at] = doc.picked), (doc.picked = null);
     doc.text = doc.text.slice(0, doc.at) + s + doc.text.slice(doc.at);
+    doc.by = doc.by.slice(0, doc.at) + by.repeat(s.length) + doc.by.slice(doc.at);
     doc.at += s.length;
   };
   const swap = (n, s) => {
+    if (!s && doc.by.slice(doc.at - n, doc.at).includes('.')) doc.taken = (doc.taken || '') + doc.text.slice(doc.at - n, doc.at); // a letter of theirs
+    doc.by = doc.by.slice(0, doc.at - n) + 'x'.repeat(s.length) + doc.by.slice(doc.at);
     doc.text = doc.text.slice(0, doc.at - n) + s + doc.text.slice(doc.at);
     doc.at += s.length - n;
   };
@@ -76,7 +80,11 @@ function paper(o = {}) {
   const read = () => (doc.blind ? null : (doc.reads++, doc.text.slice(0, doc.at)));
   Object.assign(doc, {
     input, before: async (words) => (doc.blind || doc.picked ? null : bare(doc.text.slice(0, doc.at)).endsWith(bare(words))),
-    behind: async (n) => (await new Promise((r) => setTimeout(r, 3)), doc.picked || read() === null ? null : { text: doc.text.slice(0, doc.at).slice(-n), readonly: false }),
+    behind: async (n, { after = 0 } = {}) => (await new Promise((r) => setTimeout(r, doc.late?.() ?? 3)), doc.picked || read() === null ? null : { text: doc.text.slice(0, doc.at).slice(-n), readonly: false, after: after ? doc.text.slice(doc.at, doc.at + after) : undefined }),
+    beside: async (words, n) => {
+      const at = doc.blind ? -1 : doc.text.indexOf(words);
+      return at < 0 || doc.text.lastIndexOf(words) !== at ? null : doc.text.slice(at + words.length, at + words.length + n);
+    },
     again: async (words) => {
       if (doc.blind) return false;
       // As Windows does it: by the letters that are not spaces, and only when it stands there once.
@@ -114,7 +122,7 @@ function penOn(Pen, doc, { settings = {}, seed = 11, times, blindly = false } = 
   const pen = new Pen({
     input: doc.input, settings: settingsOf(settings), random: dice(seed), times: { still: 60, givesUp: 700, atMost: 6000, back: 400, ...times },
     agent: { app: () => doc.app || 'word', insert: (text, _, { plain } = {}) => doc.insert(text, plain), title: () => 'Letter' },
-    ...(!blindly && { before: doc.before, behind: doc.behind, again: doc.again }), ...(doc.copied && { copied: doc.copied }), ...(doc.field && { field: doc.field }),
+    ...(!blindly && { before: doc.before, behind: doc.behind, again: doc.again, beside: doc.beside }), ...(doc.copied && { copied: doc.copied }), ...(doc.field && { field: doc.field }),
   });
   return pen;
 }

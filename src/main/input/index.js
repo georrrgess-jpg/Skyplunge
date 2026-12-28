@@ -442,19 +442,27 @@ class Input extends EventEmitter {
     return true;
   }
 
-  /** @param still asked before every few letters, with how many are out; once it says no, the rest stays unwritten */
-  async type(text, signal, still) {
-    return this.share ? this.share.during(() => this.typeNow(text, signal, still), signal) : this.typeNow(text, signal, still);
+  /**
+   * @param still asked before every few letters, with how many are out; once it says no, the rest stays unwritten. It may take its time
+   * @param piece so many letters go out at once
+   */
+  async type(text, signal, still, piece) {
+    return this.share ? this.share.during(() => this.typeNow(text, signal, still, piece), signal) : this.typeNow(text, signal, still, piece);
   }
-  async typeNow(text, signal, still) {
+  async typeNow(text, signal, still, piece = 12) {
     const chars = Array.from(text);
     this.reach();
-    for (let i = 0; i < chars.length; i += 12) {
+    for (let i = 0, out = 0; i < chars.length; i += piece) {
+      do {
+        if (signal?.aborted) throw new Aborted();
+        if (this.share) await this.share.sure(signal);
+        if (still && !(await still(out))) return;
+      } while (this.share?.away()); // while that was looked at they may have gone to their window
       if (signal?.aborted) throw new Aborted();
-      if (this.share) await this.share.sure(signal);
-      if (still && !still(chars.slice(0, i).join('').length)) return;
       this.permit();
-      backend.typeChunk(chars.slice(i, i + 12).join(''));
+      const some = chars.slice(i, i + piece).join('');
+      backend.typeChunk(some);
+      out += some.length;
       this.mark();
       await sleep(8);
     }

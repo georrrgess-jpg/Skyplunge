@@ -217,6 +217,9 @@ test('what the PC is doing is answered on the spot', async (t) => {
   assert.match(await b.tell('how much space do i have left'), /41 GB of 476 GB free on C and 1\.2 TB of 2\.0 TB free on D/);
   assert.match(await b.tell('how much free space is on my c drive'), /^You have 41 GB/);
   assert.match(await b.tell("what's using my memory"), /Google Chrome with 6\.0 GB(?:,| and) Witcher3 with 4\.0 GB(?!.* MB)/);
+  assert.match(await b.tell('why is my memory so full'), /^88% of the memory is in use\. Most memory goes to Google Chrome with 6\.0 GB/);
+  assert.match(await b.tell('is something eating my memory'), /^Most memory goes to Google Chrome/);
+  assert.match(await b.tell('free up some memory'), /^Most memory goes to Google Chrome .*Closing one of them frees it\. Tell me which, and I will\.$/);
   assert.match(await b.tell('why is my computer slow'), /Witcher3 takes 55% of the processor, 88% of the memory is full, most of it by Google Chrome with 6\.0 GB and it has been on for 9 days/);
   assert.match(await b.tell('how long has my pc been on'), /^It has been on for 9 days/);
   assert.equal(await b.tell('which wifi am i on'), 'You’re on Home 5G, with 83% signal.');

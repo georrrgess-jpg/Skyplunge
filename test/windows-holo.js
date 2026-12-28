@@ -42,13 +42,15 @@ const TOASTER = `hologram Toaster
 | Cord: path 0.06 -2 -1 -0.8, -3 -1.3 -1, -3.6 -1.3 -0.4 black - Carries as much power as a kettle
 end`;
 
-module.exports = async ({ app, settings, socket, talk, wake, parts, input, windows: wins }) => {
+module.exports = async ({ app, settings, socket, talk, agent, wake, parts, input, windows: wins }) => {
   fs.mkdirSync(OUT, { recursive: true });
   const watchdog = setTimeout(() => {
     console.log('FAIL  timed out');
     app.exit(1);
   }, 360000);
   settings.set({ voice: 'off' }); // nobody answers for the voice here, so he goes by the time it takes to read
+  const said = [];
+  talk.on('caption', (c) => c.text && said.push(`${c.kind}: ${c.text.slice(0, 80)}`));
   let asked = 0, pace = 60, reply = DUCK;
   socket.ready = async () => {};
   socket.create = async (body, { onDelta }) => {
@@ -56,9 +58,14 @@ module.exports = async ({ app, settings, socket, talk, wake, parts, input, windo
     for (const line of reply.split('\n')) onDelta('tool', `${line}\n`), await sleep(pace);
     return { id: 'r', usage: { input_tokens: 1, output_tokens: 1 }, output: [{ type: 'custom_tool_call', call_id: `c${asked}` }] };
   };
+  // The page answers between two pictures, and without a graphics card one of those takes over a second: a single look has taken
+  // 25 seconds here. What it brings is then as old as that, so when the time is up there is one more look before it is a no.
   const until = async (what, ms = 8000) => {
-    for (const end = Date.now() + ms; Date.now() < end; await sleep(20)) if (await what()) return true;
-    return false;
+    for (const end = Date.now() + ms; ; await sleep(20)) {
+      const last = Date.now() >= end;
+      if (await what()) return true;
+      if (last) return false;
+    }
   };
   const { BrowserWindow } = require('electron');
   const win = () => BrowserWindow.getAllWindows().find((w) => /holo\.html/.test(w.webContents.getURL()));
@@ -89,7 +96,11 @@ module.exports = async ({ app, settings, socket, talk, wake, parts, input, windo
     const gl = document.createElement('canvas').getContext('webgl'), d = gl?.getExtension('WEBGL_debug_renderer_info');
     return d ? gl.getParameter(d.UNMASKED_RENDERER_WEBGL) : 'no name';
   })()`);
-  const heard = async (step, polls) => console.log(`      ${step}: ${JSON.stringify(polls)} ${await page(`(() => {
+  // And how long this side was held up at a time, which is the other thing that a late answer can come from.
+  const loop = require('perf_hooks').monitorEventLoopDelay({ resolution: 20 });
+  loop.enable();
+  const held = () => { const ms = Math.round(loop.max / 1e6); loop.reset(); return ms; };
+  const heard = async (step, polls) => console.log(`      ${step}: held up ${held()} ms ${JSON.stringify(polls)} ${await page(`(() => {
     const w = window.watched, now = performance.now(), told = JSON.stringify({ ...w, from: undefined, last: Math.round(now - w.last), over: Math.round(now - w.from) });
     Object.assign(w, { asked: 0, drawn: 0, wait: 0, took: 0, from: now, seen: [document.visibilityState], late: [] });
     return told;
@@ -206,35 +217,44 @@ module.exports = async ({ app, settings, socket, talk, wake, parts, input, windo
     })()`);
     check('...no name wanders across it as it turns', marred.all > 60 && marred.bad === 0, JSON.stringify(marred));
     await look('holo-10-turning');
-    await say('Close it');
+    // By its name: a bare "it" is only this for a minute, and the sixty looks above take longer where each picture takes over a
+    // second. It went to the model then, and what that wrote came up a little later, in place of the build plan below.
+    const shutting = asked;
+    await say('Close the hologram');
+    check('...and goes away for nothing', await until(() => !win()?.isVisible()) && asked === shutting, asked - shutting);
 
     // A build plan stands in the same window. All of it is worked out on this PC.
     const paid = asked, plans = parts.buildplan, panel = () => page(`document.getElementById('plan')?.textContent || ''`);
+    // What stands there instead, when something is not as it should be
+    const step = async (name, ok, info = '') => {
+      check(name, ok, info);
+      if (!ok) console.log(`      ${JSON.stringify({ plan: plans.now(), hologram: holo.current()?.title, ...holo.attention(), front: input.listWindows().find((w) => w.front)?.title, working: agent.running, questions: asked - paid, said: said.slice(-3), panel: (await panel().catch(() => '')).slice(0, 120) })}`);
+    };
     const files = (re) => { try { return fs.readdirSync(path.join(app.getPath('documents'), 'Bob'), { recursive: true }).filter((n) => re.test(n)); } catch { return []; } };
     await say('Help me build a bookshelf, 80 cm wide');
-    check('a build plan comes from one sentence', !!plans.now(), plans.now()?.title);
-    check('...with its size on it', await until(async () => /How large/.test(await panel()) && /80 cm/.test(await panel()), 15000));
+    await step('a build plan comes from one sentence', !!plans.now(), plans.now()?.title);
+    await step('...with its size on it', await until(async () => /How large/.test(await panel()) && /80 cm/.test(await panel()), 15000));
     await sleep(3500);
     await look('holo-11-plan');
     await say('Next');
-    check('...and goes step by step', await until(async () => /Step 1 of/.test(await panel()), 8000));
+    await step('...and goes step by step', await until(async () => /Step 1 of/.test(await panel()), 8000));
     await say('Next');
     await say('Show me that joint');
-    check('...with the joint from close by', await until(async () => /from close by/.test(await panel()), 8000));
+    await step('...with the joint from close by', await until(async () => /from close by/.test(await panel()), 8000));
     await sleep(3500);
     await look('holo-12-joint');
     await say('Make it 20 cm wider');
     await say('Show me the finished thing');
-    check('...it is worked out again when it gets wider', await until(async () => /100 cm/.test(await panel()), 8000));
+    await step('...it is worked out again when it gets wider', await until(async () => /100 cm/.test(await panel()), 8000));
     await sleep(2500);
     await look('holo-13-wider');
     await say('Save it as a PDF');
-    check('...saved as a PDF', await until(() => files(/shelf.*\.pdf$/i).length > 0, 20000), files(/\.pdf$/i).join(', '));
+    await step('...saved as a PDF', await until(() => files(/shelf.*\.pdf$/i).length > 0, 20000), files(/\.pdf$/i).join(', '));
     await say('Save it as a 3D file');
-    check('...and as a 3D file', await until(() => files(/shelf.*\.(stl|glb)$/i).length > 0, 20000), files(/\.(stl|glb)$/i).join(', '));
-    check('...without one question to the model', asked === paid, asked - paid);
+    await step('...and as a 3D file', await until(() => files(/shelf.*\.(stl|glb)$/i).length > 0, 20000), files(/\.(stl|glb)$/i).join(', '));
+    await step('...without one question to the model', asked === paid, asked - paid);
     await say('Close it');
-    check('...and goes away', await until(() => !win()?.isVisible()));
+    await step('...and goes away', await until(() => !win()?.isVisible()));
   } catch (e) {
     check('no error', false, e.stack);
   }

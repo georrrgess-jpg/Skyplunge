@@ -157,7 +157,9 @@ function controller(setup, callbacks = {}, open = launch) {
 
   if (setup) for (const browser of choices) {
     try {
-      const mended = setup.repair(browser);
+      let mended = null;
+      // What could not be put right after an update takes nothing away from a link that still works.
+      try { mended = setup.repair(browser); } catch { trouble.set(browser, 'check'); }
       if (mended && mended.files !== 'same') stale.add(browser); // the browser goes on with the old one until it loads it again
       if (mended && !['same', 'moved'].includes(mended.link)) trouble.set(browser, mended.link);
       const state = setup.check(browser);

@@ -31,6 +31,11 @@ module.exports = function buildplanPart(ctx) {
   /** The plan that stands there now, or null: the hologram may be about something else by now */
   const now = () => (state && holo()?.current?.()?.plan ? state : null);
   const at = () => holo().current().plan;
+  // Whoever builds saws for half an hour, or looks something up in another window, and then says "next". As long as nothing
+  // else was asked for or put on the board since, that is still about the plan, however long ago it was.
+  let last = null; // the request that was the last one about it
+  const mine = () => (last = talk.request || 0);
+  const near = () => !!holo().attention().near || (last !== null && (talk.request || 0) - last <= 1 && !ctx.parts.canvas?.attention?.().fresh);
   const once = new Once({ socket: agent.socket, settings, spend: (usd, kind) => ((asked += usd), talk.addCost?.(usd, true, null, kind)) });
   /** Inches where wood is sold in inches */
   const region = () => (/^(?:US|CA|LR)$/.test(app?.getLocaleCountryCode?.() || 'US') ? 'in' : 'cm');
@@ -40,6 +45,7 @@ module.exports = function buildplanPart(ctx) {
   const make = ({ id, o, made }) => (id === 'own' ? own.toPlan(made, o) : work(id, o));
   async function show(next, { again = false } = {}) {
     const plan = make(next), m = scene(plan), up = now();
+    mine();
     state = { ...next, plan, past: again ? up?.past || [] : [] };
     if (again && up) (m.plan.i = Math.min(at().i, plan.steps.length - 1)), holo().replace(m);
     else if (up) holo().replace(m);
@@ -238,6 +244,7 @@ module.exports = function buildplanPart(ctx) {
   /** Pressed in the panel. It is done without a word, as they see it; only what they cannot see is said. */
   async function press(m) {
     if (!now() || !m) return;
+    mine();
     const p = at(), { plan: made } = state;
     try {
       if (m.do === 'next') {
@@ -274,11 +281,12 @@ module.exports = function buildplanPart(ctx) {
       const up = now(), found = says.wish(text);
       if (found) return { care: 'soon', run: () => start({ what: text }) };
       if (!up || wasAsked) return null;
-      const w = says.during(text, { i: at().i, steps: up.plan.steps.length, joint: at().joint, near: !!holo().attention().near, id: up.id, past: up.past.length > 0 });
+      const w = says.during(text, { i: at().i, steps: up.plan.steps.length, joint: at().joint, near: near(), id: up.id, past: up.past.length > 0 });
       if (!w) return null;
       return {
         care: ['next', 'back', 'close', 'print', 'pdf', 'undo'].includes(w.act) ? 'soon' : 'now',
         run: async () => {
+          mine();
           const answer = await say(w).catch((e) => (console.error('Build plan:', e.message), w.act === 'pdf' ? 'I could not make the PDF.' : w.act === 'print' ? e.message : 'That did not work.'));
           if (answer && ['size', 'grow', 'wood', 'shelves', 'unit'].includes(w.act)) agent.remember('bob', `(Changed the building plan: ${answer})`);
           return answer === null || answer === undefined ? null : { answer };
@@ -289,7 +297,7 @@ module.exports = function buildplanPart(ctx) {
 
   /** What the model is told when they ask about it in their own words */
   agent.lore?.push(({ fresh }) => {
-    if (!now() || !(fresh || holo().attention().near)) return '';
+    if (!now() || !(fresh || near())) return '';
     const { plan: p } = state, { i } = at();
     return `That hologram is your building plan "${p.title}", ${p.u.size(p.size.map((v) => p.u.round(v)))} (wide, high, deep) in ${p.wood.name}. ${i < 0 ? 'They look at the finished thing.' : `They are at step ${i + 1} of ${p.steps.length}: ${p.steps[i].title}. ${p.steps[i].text}`} Pieces: ${p.pieces.map((q) => `${q.letter} ${q.n}x ${q.name} ${u3(p, q)}`).join('; ')}.`;
   });
