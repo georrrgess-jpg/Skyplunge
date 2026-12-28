@@ -7,6 +7,7 @@ const fs = require('fs');
 const path = require('path');
 const { KINDS, kindOf } = require('./kinds');
 const { meant } = require('./found');
+const { size } = require('./toolkit');
 const { clues } = require('../library/clues');
 const { inside, clean } = require('../undo/pick');
 const hands = require('../undo/hands');
@@ -96,6 +97,7 @@ const RENAMES = [
   [re(`(?:make|turn|change|put) ${NAMES} (?:in |into |to )?(?:all )?lower ?case`), () => '{lower}'],
   [re(`(?:make|turn|change|put) ${NAMES} (?:in |into |to )?(?:all )?(?:upper ?case|capitals|all caps)`), () => '{upper}'],
 ];
+const STALE = re(`(?:(?:find|show(?: me)?|list|look for|are there|do i have|which are)(?: me)? (?:any |all |the |my )*(?:very |really )?(?:old|unused|forgotten|outdated) files|(?:which|what) files (?:do i not|don't i|haven't i|have i not) (?:use|need|open(?:ed)?|used|touched)|files i (?:don't|never|haven't) (?:use|used|open|opened|touch|touched|need))(?: (?:that )?i (?:don't|do not|never|no longer|haven't) (?:use|used|need|open|opened|touch|touched)(?: any ?more| in (?:ages|years|a year|a long time))?| any ?more)?(?: (?:in|on) ${at(1)})?`);
 const NOSIZE = re("(?:resize|make smaller|scale(?: down)?) (?:all )?(?:of )?(?:the |these |those |my )*(?:photos?|pictures?|images?)(?: (?:in|on) (?:this folder|here|the folder))?");
 const ZIPTO = new RegExp(`^(zip .+?|compress .+? into a zip)(?:,? and (?:then )?(?:put|save|move|place|drop) (?:it|them|that|the zip(?: file)?)(?: (?:in|on|to|into|onto))? | (?:to|onto) )${FOLDER}$`, 'i');
 
@@ -113,8 +115,9 @@ function these(said, folder) {
  * @returns { do: … } or null
  */
 function understand(s, { folder = false } = {}) {
-  if (s.length < 4 || s.length > 180 || /[;\n?]|\b(?:not|don't|except|but|unless|if|every (?:day|time|week)|whenever|e-?mail|attach|message)\b/i.test(s)) return null;
   let m;
+  if (s.length < 120 && (m = STALE.exec(s))) return { do: 'stale', in: spot(m.groups, 1) }; // the only one with a "don't"
+  if (s.length < 4 || s.length > 180 || /[;\n?]|\b(?:not|don't|except|but|unless|if|every (?:day|time|week)|whenever|e-?mail|attach|message)\b/i.test(s)) return null;
   if ((m = INTO.exec(s)) && /folder/i.test(m[1])) {
     const made = folderIn(m[1]), what = /^(?:everything|all)/i.test(m[2]) ? null : these(m[2], folder);
     return made?.name && what && { do: 'shift', how: / copy /i.test(s) ? 'copy' : 'move', what, dir: made.name, base: made.in || (folder ? 'here' : ''), fresh: true };
@@ -422,6 +425,18 @@ class Errands {
     const dir = await this.found.folderFor(said), all = (await this.of(kind, dir)).filter((f) => !f.dir).sort((a, b) => (old ? a.time - b.time : b.time - a.time));
     if (!all.length) throw no(`There ${kind.many === 'files' ? 'is no file' : `are no ${kind.many}`} ${this.at(dir)}.`);
     return this.toolkit.told(`“${all[0].name}”, from ${since(all[0].time)}. Say “open it” to see it.`, `It’s ${path.parse(all[0].name).name}.`, [all[0].file], [this.toolkit.row(all[0].file, '')]);
+  }
+
+  /** What has lain there for a year, the biggest first: Windows does not say reliably when a file was only looked at. */
+  async do_stale({ in: said }) {
+    const known = this.where.known(), dirs = said ? [await this.found.folderFor(said)] : [known.downloads, known.desktop, known.documents].filter(Boolean), before = Date.now() - 365 * 864e5;
+    const all = [], seen = new Set();
+    for (const d of dirs) await deep(d, (f) => f.time < before && !seen.has(f.file) && seen.add(f.file) && all.push(f), 3, { until: Date.now() + 1500 });
+    const place = said ? this.at(dirs[0]) : 'in Downloads, Documents and on the desktop';
+    if (!all.length) return this.toolkit.told(`Everything ${place} has been changed within a year.`, 'There are no old files there.', [], []);
+    for (const f of all) f.size ??= (await fs.promises.stat(f.file).catch(() => null))?.size || 0;
+    all.sort((a, b) => b.size - a.size);
+    return this.toolkit.told(`${count(all.length, 'file has', 'files have')} not been changed for a year ${place}. Here ${all.length > 1 ? 'are the biggest' : 'it is'}.`, `${count(all.length, 'file has', 'files have')} not been changed for a year.`, [], all.slice(0, 6).map((f) => this.toolkit.row(f.file, `${size(f.size)}, ${since(f.time)}`)));
   }
 
   async do_find({ kind, when, in: said, one, newest }) {

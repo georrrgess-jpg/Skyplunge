@@ -40,7 +40,7 @@ const { Files } = require('../src/main/files');
 const { Index } = require('../src/main/library/index');
 const { INSTALLED } = require('./corpus/world');
 
-const OTHERS = [{ id: 3, title: 'Inbox (4) - Gmail - Google Chrome', exe: 'chrome', front: false }, { id: 9, title: 'Spotify Premium', exe: 'spotify', front: false }];
+const OTHERS = [{ id: 3, title: 'Inbox (4) - Gmail - Google Chrome', exe: 'chrome', front: false }, { id: 9, title: 'Spotify Premium', exe: 'spotify', front: false }, { id: 10, title: '#general - Discord', exe: 'discord', front: false }];
 const FRONT = {
   word: { id: 2, title: 'Letter - Word', exe: 'winword', front: true }, chrome: { id: 3, title: 'Inbox (4) - Gmail - Google Chrome', exe: 'chrome', front: true }, excel: { id: 4, title: 'Costs - Excel', exe: 'excel', front: true },
   files: { id: 5, title: 'Summer 2026 - File Explorer', exe: 'explorer', front: true }, notepad: { id: 6, title: 'notes.txt - Notepad', exe: 'notepad', front: true },
@@ -72,6 +72,8 @@ async function one(t, line) {
   b.agent.goToTab = async (name, { closing } = {}) => (TABS.some((x) => x.toLowerCase().includes(String(name).toLowerCase())) ? void b.log.push(`tab ${closing ? 'close ' : ''}${name}`) : Promise.reject(new Error(`no tab is called ${name}`)));
   Object.assign(b.uia, { focusedIsEditable: async () => true });
   b.agent.openBox = async ([, key]) => void b.log.push(`key ctrl+${key}`);
+  // Only where they are counted: the menu of a tab takes the whole of a browser, which the tests of the desk have.
+  if (scene === 'chrome' && /\btabs\b/.test(text)) b.uia.strip = TABS.map((name, i) => ({ name, x: 100 + i * 200, y: 10, selected: i === 0 }));
   b.input.idle = 0;
   b.input.windows = [FRONT[scene], ...OTHERS.filter((w) => w.id !== FRONT[scene].id), ...(scene === 'word' ? [] : [{ ...FRONT.word, front: false }])].map((w) => ({ ...w }));
   // Windows that really move, a screen and a battery, as every laptop has them, and the files that Bob searches by name.
@@ -87,6 +89,10 @@ async function one(t, line) {
   b.ctx.isWin = true; // the keys of Windows work here
   const press = b.input.combo, state = { caps: true };
   b.ctx.hardware.capsLock = async () => state.caps;
+  // The clipboard holds something, and the browser copies the address that is marked.
+  const board = { text: 'the wifi code is on the fridge' };
+  Object.assign(b.ctx.clipboard, { read: async () => [{ types: board.text ? ['text/plain'] : [] }], readText: async () => board.text, writeText: async (s) => void (board.text = s), clear: async () => void (board.text = '') });
+  if (b.agent.clip) Object.assign(b.agent.clip, { take: async (copy) => (await copy(), 'https://news.example.com/today'), leave: async (s) => void (board.text = s) });
   b.input.combo = async (keys, ...rest) => (keys.includes('capslock') && (state.caps = !state.caps), press?.call(b.input, keys, ...rest));
   // The settings of Windows: the page comes to the front, with its switches off.
   const open = b.agent.open, flips = new Map();

@@ -36,6 +36,8 @@ const { SENTENCE } = require('./chat');
 const { readings, pieces, onward, switched, refused, pardon } = require('./plainer');
 const { mended } = require('./talk/changed');
 const { halves, alarms } = require('./talk/halves');
+const { shared, inOrder } = require('./talk/shared');
+const { pageTitle } = require('./guides');
 const { Opener } = require('./talk/opener');
 const { trouble } = require('./talk/troubles');
 const { Wrong } = require('./talk/wrong');
@@ -307,7 +309,7 @@ class Session extends EventEmitter {
   *skillsFor(text, about = {}) {
     for (const s of this.skills) {
       const found = (!about.brief || s.brief) && s.match(text, { running: this.agent.running, wasAsked: this.asked, ...about });
-      if (found) yield s.own ? { ...found, own: true } : found;
+      if (found) yield s.own || s.spot ? { ...found, own: !!s.own, spot: !!s.spot } : found;
     }
   }
 
@@ -440,12 +442,12 @@ class Session extends EventEmitter {
     const front = this.windows().find((w) => w.front);
     // "And then zip the folder": work on files waits for the job, which may still be at them.
     const later = this.agent.running && sort(text)?.kind === 'later';
-    const other = [...onward(text, last), ...readings(text, { browser: !!front && isBrowser(front), named: (n) => this.named(n), amid: this.agent.running || this.chatted })].find((t) => isStop(t) || (this.knows(t) && !(later && this.skillFor(t)?.files)));
+    const other = [...onward(text, last), ...readings(text, { browser: !!front && isBrowser(front), named: (n) => this.named(n), title: front && !isPrivate(front.title) ? pageTitle(front.title).split(/\s[-–—|]\s/)[0].slice(0, 60).trim() : '', amid: this.agent.running || this.chatted })].find((t) => isStop(t) || (this.knows(t) && !(later && this.skillFor(t)?.files)));
     if (other) return { text: other };
     // While a job runs, a second half may be meant for that.
-    if (!this.agent.running) for (const way of pieces(text)) {
+    if (!this.agent.running) for (const way of [shared(text, (n) => this.named(n)), ...pieces(text)].filter(Boolean)) {
       const parts = way.map((p) => (this.knows(p, true) ? p : readings(p).find((t) => this.knows(t, true))));
-      if (parts.every(Boolean)) return { text, parts };
+      if (parts.every(Boolean)) return { text, parts: inOrder(parts, text) };
     }
     return as;
   }
@@ -460,7 +462,8 @@ class Session extends EventEmitter {
     const ways = pieces(text);
     if (ways.length && this.skillFor(text)?.all) return null; // "move it to the left and make it bigger" is one wish, and is taken back as one
     if (!ways.length || this.understand(text).complete) return null;
-    const known = (p) => this.knows(p, true), here = (p) => this.understand(p).complete;
+    // `spot`: such a skill does it at once and takes no words of theirs along, as a switch of Windows.
+    const known = (p) => this.knows(p, true), here = (p) => this.understand(p).complete || !!this.skillFor(p, { brief: true })?.spot;
     return halves(text, ways, { known, here, alone: (p) => this.knows(p), taken: () => this.knows(text) });
   }
 

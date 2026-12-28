@@ -39,7 +39,7 @@ test('everyday words for files are understood', () => {
     'duplicate this file': { do: 'double' }, 'add the date to the file names': { do: 'rename', to: '{date} {name}' }, 'replace the spaces with underscores in all these names': { do: 'rename', to: '{name/ /_}' }, 'put these in folders by month': { do: 'months', by: 'month' },
     'where did my screenshot go': { do: 'where', what: 'shots' }, 'where do my downloads go': { do: 'where', what: 'downloads' }, 'how many files are on my desktop': { do: 'count', in: 'desktop' }, 'which file is the newest in my downloads': { do: 'newest', in: 'downloads' },
     'open the folder with my tax stuff': { do: 'open', about: 'tax' }, 'find that video i downloaded last week': { do: 'find', in: 'downloads', one: true }, 'find all my screenshots': { do: 'find', one: false }, 'find photos from last summer': { do: 'find' }, 'show me all the pdfs in my documents': { do: 'find', in: 'documents' },
-    'resize all the pictures in this folder': { do: 'nosize' },
+    'resize all the pictures in this folder': { do: 'nosize' }, "find old files I don't use": { do: 'stale' }, 'show me the old files in my downloads': { do: 'stale', in: 'downloads' }, 'which files have I not used': { do: 'stale' },
   })) {
     const got = does(s);
     assert.ok(got, `${s}: nothing`);
@@ -55,6 +55,7 @@ test('what only sounds like it stays with the others', () => {
   for (const s of [
     'make a folder called old and move everything older than a year into it', 'find my resume', 'find the file', 'find the lease', 'find a good video about bread', 'find photos of my dog', 'find the pdf about the lease', 'find pictures of cats', 'open the folder', 'open the folder with the new one and read it',
     'delete it', 'delete that', 'delete this paragraph', 'delete the last sentence', 'delete all my emails', 'delete everything', 'delete all the files', 'delete the account', 'move this to the left', 'move this to tuesday', 'move this to the other screen', 'put this in an email', 'move the meeting to friday', 'copy this to my notes', 'copy column B into the other sheet',
+    'find the old file', 'find the old version of this file', "files I don't have", 'show me the old photos of us',
     'use my details to fill out this form', 'show me the details', 'show details', 'show me the details of the order', 'sort out my life', 'sort this table by the second column and make it bold', 'restore the window', 'restore my tabs', 'bring back the tab i closed',
     'how many files can a folder have', 'how many photos does my phone hold', 'which file is the newest', 'make a folder and email it to ana', 'if there are pdfs in my downloads move them to documents', 'do not delete this file', 'every day move the pdfs from downloads to documents',
     'move the photos of the trip from downloads to documents', 'rename these files', 'where is my phone', 'where are my keys', 'replace the word cat with dog', 'add the date to the letter', 'move this file into a folder',
@@ -132,4 +133,13 @@ test('the window of files is sorted by Explorer itself, and he says so only when
   assert.match(script({ id: "7'; rm", view: 'up' }), /-eq '0'/);
   const ran = async (out) => arrange({ id: 7, sort: 'size' }, { run: (_, args, o, done) => done(null, out) });
   assert.deepEqual([await ran('True\r\n'), await ran('False\r\n'), await ran('')], [true, false, false]);
+});
+
+test('files that nobody has touched for a year are listed, the biggest first, and stay where they are', async (t) => {
+  const b = await tools(t, { 'Downloads/setup.exe': 'x'.repeat(900), 'Downloads/tiny.txt': 'x', 'Downloads/new.txt': 'y', 'Documents/thesis.docx': 'x'.repeat(300) });
+  const long = new Date(Date.now() - 500 * 864e5);
+  for (const f of ['Downloads/setup.exe', 'Downloads/tiny.txt', 'Documents/thesis.docx']) fs.utimesSync(b.at(f), long, long);
+  assert.match(await b.tell("find old files I don't use"), /^3 files have not been changed for a year in Downloads, Documents and on the desktop/);
+  assert.match(await b.tell('show me the old files in my downloads'), /^2 files have not been changed/);
+  assert.ok(fs.existsSync(b.at('Downloads/setup.exe')));
 });

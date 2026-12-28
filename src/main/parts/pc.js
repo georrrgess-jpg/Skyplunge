@@ -134,8 +134,8 @@ module.exports = (ctx) => {
   }
 
   talk.use({
-    order: 7,
-    match(text, { running, wasAsked } = {}) {
+    order: 7, brief: true, spot: true,
+    match(text, { running, wasAsked, brief } = {}) {
       if (wasAsked) return null;
       const t = unwrapped(straight(text));
       if (!t || t.length > 90) return null;
@@ -144,7 +144,7 @@ module.exports = (ctx) => {
       const kind = !/^(?:don'?t|do not)\b/i.test(t) && POWER.find(([, one]) => one.test(t))?.[0];
       // "Log me out" is said to a website too.
       if (kind === 'leave' && !/windows|pc|computer|laptop|machine/i.test(t) && isBrowser(env.windows().find((w) => w.front) || {})) return null;
-      if (kind) return { care: 'certain', run: () => power(kind) };
+      if (kind) return brief ? null : { care: 'certain', run: () => power(kind) }; // nothing comes after that
       const on = running ? null : darkness(t);
       if (on !== null) return { care: 'soon', run: () => dark(on, text) };
       const r = inside.read(t);

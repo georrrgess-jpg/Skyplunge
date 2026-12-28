@@ -3,6 +3,8 @@
 // address of a page, which windows are open, a program that hangs, the meeting that begins now. No model is asked.
 // What he types goes through the same careful hand as dictation: never into a password box or into his own bar.
 const { execFile } = require('child_process');
+const fs = require('fs');
+const path = require('path');
 const { understand } = require('../handy/phrases');
 const { Scribe } = require('../dictation/scribe');
 const { unwrapped } = require('../plainer');
@@ -14,6 +16,7 @@ const { shut } = require('../closing');
 const MEETING = /https:\/\/(?:[\w-]+\.)*(?:zoom\.us\/(?:j|my|w|s)\/|teams\.microsoft\.com\/(?:l\/meetup-join|meet)\/|teams\.live\.com\/meet\/|meet\.google\.com\/|webex\.com\/|whereby\.com\/|gotomeeting\.com\/|chime\.aws\/)[^\s<>"')]*/i;
 const MAILBOX = { google: 'https://mail.google.com/', microsoft: 'https://outlook.live.com/mail/' };
 const MAILS = /\b(?:gmail|outlook|inbox|thunderbird|proton ?mail|yahoo mail|posteingang|bo[iî]te de r[eé]ception)\b/i;
+const NO_SAVE = ['Don’t save', "Don't save", 'Don’t Save', "Don't Save", 'Nicht speichern', 'Ne pas enregistrer', 'No guardar', 'Non salvare', 'Não salvar', 'Niet opslaan'];
 const SOON_MS = 20 * 60e3, SHOWN = 280;
 const NEVER = new Set(['explorer', 'csrss', 'winlogon', 'dwm', 'system', 'services', 'lsass', 'svchost', 'bob', 'electron']); // without these there is no Windows, or no Bob
 const list = (a) => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a.at(-1)}`);
@@ -138,6 +141,11 @@ module.exports = (ctx) => {
       for (let i = 0; i < 20 && (input.listWindows?.() || []).some((x) => x.id === w.id); i++) await nap(100);
       return (input.listWindows?.() || []).some((x) => x.id === w.id) ? say(`${name} is still there. Try it in the Task Manager: Ctrl, Shift and Esc.`) : say(`${name} is closed.`);
     },
+    /** Whoever closes windows was asked before this and found none. */
+    notOpen({ who }) {
+      const all = input.listWindows?.() || [];
+      return all.length && !hidden(all) && !all.some((w) => fits(w, who)) ? say(`${known(who) || who.charAt(0).toUpperCase() + who.slice(1)} isn’t open.`) : null;
+    },
     async mail() {
       const w = (input.listWindows?.() || []).find((x) => MAILS.test(x.title));
       if (w) {
@@ -164,6 +172,45 @@ module.exports = (ctx) => {
       if (now && (now.id !== w.id || input.popupsOver?.(w.id)?.length)) return say('It has no name yet. Save it there, then say “close it”.');
       const { gone, asks } = await shut(agent, w.id);
       return gone ? say('Saved and closed.') : say(asks ? 'It has a question before it closes. Please choose.' : 'I saved it, but it didn’t close.');
+    },
+
+    /** "Close this without saving": the question of the program is answered the way they have just said. */
+    async discard() {
+      const w = front();
+      if (!w || isBrowser(w)) return null;
+      const { gone, asks } = await shut(agent, w.id);
+      if (gone) return say('Closed.');
+      const box = asks && [...(input.popupsOver?.(w.id) || []), w.id].filter(Boolean);
+      for (const id of box || []) {
+        const no = await uia.find?.(id, NO_SAVE, { exact: true }).catch(() => null);
+        if (!no) continue;
+        await uia.pressIn(id, no);
+        for (let i = 0; i < 25; i++, await nap(100)) if (!(input.listWindows?.() || []).some((x) => x.id === w.id)) return say('Closed without saving.');
+      }
+      return say(asks ? 'It asks something before it closes. Please choose.' : 'It didn’t close.');
+    },
+    async selectAll() {
+      await press(['ctrl', 'a']);
+      return say('All selected.', { voice: '' });
+    },
+    /** Its windows go to the desktop beside it. */
+    async closeDesktop() {
+      if (!ctx.isWin) return null;
+      await press(['win', 'ctrl', 'f4']);
+      return say('Closed that desktop. Its windows are on the one beside it.', { voice: 'Closed.' });
+    },
+    async shotTo({ to }) {
+      const undo = ctx.parts?.undo?.inside, dir = undo?.where?.known?.()[to];
+      if (!dir || !agent.saveScreenshot) return null;
+      const file = await agent.saveScreenshot(), at = path.join(dir, path.basename(file));
+      for (let i = 0; i < 30 && !fs.existsSync(file); i++) await nap(100); // it is on the clipboard first, and then saved
+      try {
+        await fs.promises.copyFile(file, at, fs.constants.COPYFILE_EXCL);
+      } catch {
+        return say(`I took it, but couldn’t put it in ${undo.where.name(dir)}. It’s in your Pictures, in “Bob”.`);
+      }
+      undo.done?.({ op: 'made', how: 'copy', from: file, to: at, time: Date.now() });
+      return say(`It’s in ${undo.where.name(dir)}, and on your clipboard.`, { voice: 'Done.' });
     },
 
     // --- the meeting that begins ----------------------------------------------------------
@@ -200,13 +247,13 @@ module.exports = (ctx) => {
   }
 
   talk.use({
-    order: 12.5, // after the windows and the PC, before the tools for files
+    order: 12.5, brief: true, spot: true, // after the windows and the PC, before the tools for files
     match(text, { running, wasAsked } = {}) {
       if (wasAsked || agent.approval) return null;
-      const r = understand(unwrapped(straight(text)).replace(/[.!?\s]+$/, ''), { browser: isBrowser(front() || {}) });
+      const r = understand(unwrapped(straight(text)).replace(/[.!?\s]+$/, ''), { browser: isBrowser(front() || {}), folder: /^explorer$/i.test(front()?.exe || '') });
       // What presses keys waits until his own hands are free; what only looks does not.
       if (!r || (running && !['clipIs', 'windows', 'tabCount'].includes(r.act))) return null;
-      return { care: ['kill', 'closeTabs', 'own', 'write'].includes(r.act) ? 'certain' : 'soon', run: () => DO[r.act](r) };
+      return { care: ['kill', 'closeTabs', 'own', 'write', 'discard', 'closeDesktop'].includes(r.act) ? 'certain' : 'soon', run: () => DO[r.act](r) };
     },
   });
   return { understand, type };

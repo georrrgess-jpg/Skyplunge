@@ -12,7 +12,7 @@ const DOING = { grid: 'Laying out your windows', only: 'Putting the others away'
 class DeskSkill {
   constructor({ desk, talk, agent, env }) {
     Object.assign(this, { desk, talk, agent, env });
-    this.order = 7; // before the setups, whose "put it back" is older than a window that was just moved
+    this.order = 7; this.brief = this.spot = true; // before the setups, whose "put it back" is older than a window that was just moved
     this.at = -9; // the request that moved something last
   }
 

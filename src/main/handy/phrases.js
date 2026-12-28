@@ -38,11 +38,18 @@ const FORMS = [
   ['saveAs', one('save (?:this |it |the (?:file|document) )?as(?: (?:something|a (?:new|different) (?:file|name)|another file))?(?:\\.\\.\\.)?', 'save (?:a copy|it under (?:a |another |a different )(?:new )?name)')],
   ['saveClose', one('save (?:this|it|the (?:file|document)|everything)?(?: first)?,? ?(?:and|then|and then) (?:close|quit|exit)(?: (?:it|this|the (?:window|file|document|program)|word|excel))?')],
   ['join', one("(?:join|open|start|go to|get me into|take me to) (?:my |the )?(?:next |current )?(?:meeting|call|video call|zoom|teams call|teams meeting|zoom call|zoom meeting|google meet|stand ?up)")],
+  // Those that leave the screen are gone: they do not go on in the corner by the clock as Discord does.
+  ['notOpen', one('(?:close|quit|exit|shut(?: down)?|turn off) (?:the |my )?(calculator|notepad|word|excel|power ?point|paint|word ?pad|chrome|edge|firefox|snipping tool|task manager|control panel)(?: (?:app|window|program))?'), (m) => ({ who: m.replace(/^power point$/i, 'powerpoint') })],
+  // Said in so many words, so what is not saved may go.
+  ['discard', one("(?:close|quit|exit|shut) (?:this|it|that|the (?:window|file|document|program))?,? ?(?:without saving|and (?:don'?t|do not) save(?: (?:it|this|anything|the changes))?|and (?:discard|throw away|lose) (?:the |my )?changes)(?: it| anything)?", "(?:don'?t|do not) save,? (?:just |and )(?:close|quit)(?: (?:it|this))?")],
+  ['selectAll', one("(?:select|mark|highlight) (?:all(?: of)? (?:the |my |these )?(?:files|things|items|pictures|photos|documents)?|every(?:thing| file| item))(?: (?:here|in here|in (?:this|the) folder))?"), { folder: true }],
+  ['closeDesktop', one('(?:close|remove|delete|get rid of) (?:this|the|that) (?:virtual )?desktop')],
+  ['shotTo', one('(?:take|grab|make|get) a screen ?shot,? (?:and |then )*(?:save|put|store|keep|drop) (?:it|that) (?:to|on|onto|in|into) (?:my |the )?(desktop|documents|downloads)(?: folder)?'), (m) => ({ to: m.toLowerCase() })],
   ['lastShot', one("(?:show me|open|find|where(?:'s| is)) (?:my |the )?(?:last|latest|newest|most recent) screen ?shot(?: i took)?", 'open the screen ?shot(?: (?:i|you) just took)')],
 ];
 
-/** @param t the sentence without its wrapping  @param about { browser: whether one is in front }  @returns { act, … } or null */
-function understand(t, { browser = false } = {}) {
+/** @param t the sentence without its wrapping  @param about { browser, folder: whether one is in front }  @returns { act, … } or null */
+function understand(t, { browser = false, folder = false } = {}) {
   if (!t || t.length > 110) return null;
   for (const own of OWN) if (own.form.test(t)) return { act: 'own', key: own.key, facts: own.facts, said: own.key === 'postalCode' ? 'postcode' : own.facts[0] };
   let m = DAYS.exec(t);
@@ -53,7 +60,7 @@ function understand(t, { browser = false } = {}) {
     if (sign) return { act: 'write', what: sign, name: m[1].toLowerCase() };
   }
   for (const [act, form, more] of FORMS) {
-    if (!(m = form.exec(t)) || (more?.web && !browser)) continue;
+    if (!(m = form.exec(t)) || (more?.web && !browser) || (more?.folder && !folder)) continue;
     const r = typeof more === 'function' ? more(m.slice(1).find(Boolean) || '') : {};
     if (r) return { act, ...r };
   }
