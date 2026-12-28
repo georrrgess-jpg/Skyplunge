@@ -35,7 +35,8 @@ function linked(t, set = {}) {
       assert.equal(name, 'chrome');
       signal?.throwIfAborted();
       calls.push([packet.op, packet.approved]);
-      const r = await w.s.request(packet);
+      // An extension from before version 7 refuses what it does not know.
+      const r = w.old && ['find', 'open', 'show', 'shut', 'enter'].includes(packet.op) ? { ok: false, code: 'PERMISSION', error: 'no' } : await w.s.request(packet);
       if (!r.ok) throw Object.assign(Error(r.error), { code: r.code });
       return r.result;
     } };
@@ -67,6 +68,19 @@ test('Where the site is open to Bob he clicks and fills without a question, and 
   await assert.rejects(w.step({ op: 'press', names: ['Send'] }), /unchanged/);
   assert.equal(w.agent.refused, true);
   assert.equal(w.did('click').length, 6);
+});
+
+test('With an extension from before version 7 his steps with tabs go the ordinary way, and none of them ends in an error', async (t) => {
+  const w = linked(t);
+  w.old = true;
+  await w.allow(EVERY);
+  w.agent.request = 'close this tab';
+  assert.equal(await w.step({ op: 'key', combos: [['ctrl', 'w']] }), false);
+  assert.equal(await w.link.tab('Work', {}), false);
+  assert.equal(await w.link.tab('Work', { closing: true }), false);
+  assert.equal(await w.link.open('https://example.org/', 'chrome'), null);
+  assert.equal(w.agent.refused, false);
+  assert.deepEqual(w.questions, []);
 });
 
 test('He asks before each step where the site is only open once, was allowed before version 7, or they want to be asked every time', async (t) => {

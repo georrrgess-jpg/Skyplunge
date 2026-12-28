@@ -142,7 +142,12 @@ function bindTabs(ctx, link, ledger, check) {
 
   /** ctrl+w: closes the tab in front by its number, so that nothing else can be hit. @returns false when it cannot be told which that is */
   async function closeFront(t, signal) {
-    const { tabs } = await find(t.browser, '', signal), it = tabs.find((v) => v.tabId === t.tabId && v.origin === t.origin && v.active);
+    let tabs;
+    try { ({ tabs } = await find(t.browser, '', signal)); } catch (e) {
+      if (e.code === 'PERMISSION') return false; // an extension from before version 7 does not know this
+      throw e.pushedBack ? e : blocked(errorText(e));
+    }
+    const it = tabs.find((v) => v.tabId === t.tabId && v.origin === t.origin && v.active);
     if (!it) return false;
     const text = said(), own = new Set(words(text));
     const sure = CLOSES.test(text) && (/\b(?:this|that|the|current|open|front) (?:\w+ )?(?:tab|page|site)\b|\bclose (?:it|this|that)\b/i.test(text) || telling(it.title).concat(host(it.origin).split('.')).some((w) => w.length > 3 && own.has(w)));
