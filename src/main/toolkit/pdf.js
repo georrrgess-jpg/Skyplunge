@@ -1,74 +1,36 @@
 'use strict';
 // Changes PDFs: puts them together, takes pages out, turns them, makes them smaller. Bytes go in and bytes come
-// out; it runs in ./worker.js, so that a long one never holds Bob up.
+// out; it runs in ./worker.js, so that a long one never holds Bob up. What goes on inside a page is in ../pdf.
 const zlib = require('zlib');
 
-let lib = null;
-function pdfLib() {
-  try {
-    return (lib ??= require('pdf-lib/dist/pdf-lib.min.js'));
-  } catch {
-    throw new Error('the part of me that changes PDFs is missing; install me once more');
-  }
-}
+const base = require('../pdf/open');
+const { pdfLib, save, said } = base;
+const { sweep } = require('../pdf/tidy');
 
-const said = (message) => Object.assign(new Error(message), { said: true });
-
-async function open(bytes, name = 'that PDF') {
-  const { PDFDocument } = pdfLib();
-  if (!Buffer.from(bytes.buffer, bytes.byteOffset, Math.min(1024, bytes.byteLength)).includes('%PDF-')) throw said(`“${name}” is not a real PDF inside`);
-  let doc;
+/** @param more { password, need } as in ../pdf/open.js */
+async function open(bytes, name = 'that PDF', more = {}) {
   try {
-    doc = await PDFDocument.load(bytes, { updateMetadata: false, throwOnInvalidObject: false, parseSpeed: 1500 });
-    doc.getPageCount();
+    return await base.open(bytes, name, { need: 'pages', ...more });
   } catch (e) {
-    throw said(/encrypted/i.test(e.message) ? `“${name}” is protected with a password, so its pages can’t be changed` : `“${name}” is damaged, so I can’t read it`);
+    throw e.code === 'locked' && !more.password ? said(`“${name}” is protected with a password. Open it in “Work on a PDF”, where you can type it`, 'locked') : e;
   }
-  if (!doc.getPageCount()) throw said(`“${name}” has no pages`);
-  return doc;
 }
 
-/** Throws out what no page needs any more. Without it, a page that was taken out would still be in the file, for anybody who looks. */
-function sweep(doc) {
-  const { PDFRef, PDFDict, PDFArray, PDFStream, PDFName } = pdfLib(), { context } = doc;
-  const pages = new Set(doc.getPages().map((p) => p.ref.tag));
-  // A link to a page that is not in here any more would keep that page alive.
-  const gone = (dest) => {
-    const to = dest instanceof PDFArray && dest.size() ? dest.get(0) : null;
-    return to instanceof PDFRef && !pages.has(to.tag);
-  };
-  for (const p of doc.getPages()) {
-    const notes = p.node.Annots();
-    for (let i = (notes?.size() || 0) - 1; i >= 0; i--) {
-      const a = notes.lookup(i);
-      if (!(a instanceof PDFDict)) continue;
-      const act = a.lookup(PDFName.of('A')), dest = a.lookup(PDFName.of('Dest'));
-      if (gone(dest) || (act instanceof PDFDict && gone(act.lookup(PDFName.of('D'))))) notes.remove(i);
-      else if (a.get(PDFName.of('P')) instanceof PDFRef) a.set(PDFName.of('P'), p.ref);
-    }
-    p.node.delete(PDFName.of('B')); // threads through the whole document
-    p.node.delete(PDFName.of('StructParents'));
-  }
-  const seen = new Set(), next = [context.trailerInfo.Root, context.trailerInfo.Info, context.trailerInfo.ID].filter(Boolean);
-  while (next.length) {
-    const it = next.pop();
-    if (it instanceof PDFRef) {
-      if (seen.has(it.tag)) continue;
-      seen.add(it.tag);
-      const there = context.lookup(it);
-      if (there) next.push(there);
-    } else if (it instanceof PDFStream) next.push(it.dict);
-    else if (it instanceof PDFDict) next.push(...it.values());
-    else if (it instanceof PDFArray) next.push(...it.asArray());
-  }
-  for (const [ref] of context.enumerateIndirectObjects()) if (!seen.has(ref.tag)) context.delete(ref);
-}
-
-const save = async (doc) => doc.save({ useObjectStreams: true, addDefaultPage: false, updateFieldAppearances: false, objectsPerTick: Infinity });
-
-/** A new document with these pages of an old one. @param order numbers from 1 */
+/** A new file with these pages of an old one. The old one stays as it is. @param order numbers from 1 */
 async function pick(doc, order) {
-  const { PDFDocument } = pdfLib(), out = await PDFDocument.create({ updateMetadata: false });
+  const { PDFDocument } = pdfLib();
+  // Fields and a password belong to the document and not to a page, so they stay only when the document itself is kept.
+  if (doc.lock || doc.catalog.has(pdfLib().PDFName.of('AcroForm'))) {
+    const copy = await base.open(await save(doc), 'the copy', { password: doc.lock?.password, need: 'pages' });
+    require('../pdf/sheets').arrange(copy, order.map((page) => ({ page })));
+    if (doc.lock?.password) {
+      // save() has locked the parts of the old one, which will be needed for the next group of pages.
+      const again = await base.open(await save(copy), 'the copy', { password: doc.lock.password });
+      return save(again);
+    }
+    return save(copy);
+  }
+  const out = await PDFDocument.create({ updateMetadata: false });
   for (const p of await out.copyPages(doc, order.map((n) => n - 1))) out.addPage(p);
   const title = doc.getTitle(), author = doc.getAuthor();
   if (title) out.setTitle(title);
@@ -187,25 +149,39 @@ function swap(doc, { ref }, { bytes, w, h }) {
 
 const LEVELS = [{ most: 1700, quality: 0.72 }, { most: 1250, quality: 0.58 }, { most: 900, quality: 0.42 }];
 
+/** One way of making it smaller. @returns { bytes, pictures } */
+async function once(bytes, name, level, { password, shrink, report = () => {} }) {
+  const doc = await open(bytes, name, { password }), list = pictures(doc);
+  for (const [k, p] of list.entries()) {
+    report(k, list.length);
+    const got = await shrink({ bytes: p.bytes, kind: p.kind, w: p.w, h: p.h, n: p.n, ...level }).catch(() => null);
+    if (got && got.bytes.length < (p.was || p.bytes.length) * 0.92) swap(doc, p, got);
+  }
+  sweep(doc);
+  return { bytes: await save(doc), pictures: list.length };
+}
 /**
  * Smaller pictures, and nothing kept twice; the words stay words.
  * @param shrink ({ bytes, kind, w, h, n, most, quality }) => { bytes, w, h } from the darkroom
  * @param under so many bytes, or 0 for as small as it goes while it still looks good
  */
-async function smaller(bytes, name, { under = 0, shrink, report = () => {} }) {
+async function smaller(bytes, name, { under = 0, ...more }) {
   let best = null;
   for (const [i, level] of LEVELS.entries()) {
-    const doc = await open(bytes, name), list = pictures(doc);
-    for (const [k, p] of list.entries()) {
-      report(k, list.length);
-      const got = await shrink({ bytes: p.bytes, kind: p.kind, w: p.w, h: p.h, n: p.n, ...level }).catch(() => null);
-      if (got && got.bytes.length < (p.was || p.bytes.length) * 0.92) swap(doc, p, got);
-    }
-    sweep(doc);
-    const now = await save(doc);
-    if (!best || now.length < best.length) best = now;
-    if (!under || best.length <= under || !list.length || i === LEVELS.length - 1) return { bytes: best, pictures: list.length, reached: !under || best.length <= under };
+    const now = await once(bytes, name, level, more);
+    if (!best || now.bytes.length < best.length) best = now.bytes;
+    if (!under || best.length <= under || !now.pictures || i === LEVELS.length - 1) return { bytes: best, pictures: now.pictures, reached: !under || best.length <= under };
   }
+}
+/** All of them, to compare. @returns { levels: [bytes], pictures } */
+async function levels(bytes, name, more) {
+  const out = [];
+  for (const level of LEVELS) {
+    const now = await once(bytes, name, level, more);
+    out.push(now);
+    if (!now.pictures) break;
+  }
+  return { levels: out.map((o) => o.bytes), pictures: out[0].pictures };
 }
 
 /**
@@ -213,28 +189,10 @@ async function smaller(bytes, name, { under = 0, shrink, report = () => {} }) {
  * @param list numbers of pages  @param across the word, or '' for the numbers
  */
 async function stamp(doc, list, across = '') {
-  const { StandardFonts, rgb, degrees } = pdfLib(), font = await doc.embedFont(across ? StandardFonts.HelveticaBold : StandardFonts.Helvetica), all = doc.getPages(), grey = rgb(0.45, 0.45, 0.47);
-  for (const n of list) {
-    const page = all[n - 1], { x, y, width, height } = page.getCropBox(), turned = ((page.getRotation().angle % 360) + 360) % 360, [w, h] = turned % 180 ? [height, width] : [width, height];
-    /** From where it is seen to where it is on a page that is shown turned. */
-    const at = (a, b) => ({ 0: [a, b], 90: [width - b, a], 180: [width - a, height - b], 270: [b, height - a] })[turned] || [a, b];
-    const put = (text, a, b, size, lean, opacity) => {
-      const [px, py] = at(a, b);
-      page.drawText(text, { x: x + px, y: y + py, size, font, color: grey, opacity, rotate: degrees(lean + turned) });
-    };
-    try {
-      if (!across) {
-        const text = String(n), size = 10;
-        put(text, (w - font.widthOfTextAtSize(text, size)) / 2, Math.max(14, h * 0.028), size, 0, 1);
-      } else {
-        const lean = Math.atan2(h, w), size = Math.min(140, (Math.hypot(w, h) * 0.68) / font.widthOfTextAtSize(across, 1)), half = font.widthOfTextAtSize(across, size) / 2, up = size * 0.36;
-        put(across, w / 2 - half * Math.cos(lean) + up * Math.sin(lean), h / 2 - half * Math.sin(lean) - up * Math.cos(lean), size, (lean * 180) / Math.PI, 0.2);
-      }
-    } catch (e) {
-      throw /encode/i.test(e.message) ? said('I can only write Latin letters on a PDF') : e;
-    }
-  }
+  const pen = require('../pdf/pen');
+  if (across) pen.stamp(doc, list, { text: across });
+  else for (const n of list) pen.numbers(doc, [n], { from: n }); // the number of the page itself, also when only some have one
   return save(doc);
 }
 
-module.exports = { stamp, open, pick, merge, turn, smaller, pictures, unfilter, pdfLib };
+module.exports = { stamp, open, pick, merge, turn, smaller, levels, pictures, unfilter, pdfLib };

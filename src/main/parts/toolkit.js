@@ -17,7 +17,10 @@ module.exports = (ctx) => {
   // Reached when they are needed, as undo and the windows are known by parts that start after or before this one.
   const inside = () => ctx.parts.undo.inside, look = () => ctx.parts.spaces?.look;
   const darkroom = ctx.toolkit?.darkroom || new Darkroom({ makeWindow, send, listen });
-  const bench = ctx.toolkit?.bench || require('../toolkit/bench')({ shrink: (args) => darkroom.shrink(args) });
+  const bench = ctx.toolkit?.bench || require('../toolkit/bench')({
+    ...Object.fromEntries(['shrink', 'pdfopen', 'pdfpage', 'pdfdots', 'pdfclose'].map((name) => [name, (args) => darkroom[name](args)])),
+    pdfread: require('../pdf/reading').reading({ darkroom, reader: () => ctx.parts.ocr?.reader }),
+  });
   let skill;
   const found = new Found({
     files, get where() { return inside().where; }, last: () => skill.fresh(),
@@ -78,5 +81,5 @@ module.exports = (ctx) => {
   agent.on('finished', () => (card = null));
 
   onQuit?.(() => darkroom.end());
-  return { inside: { skill, toolkit, found, darkroom, work, errands, open } };
+  return { inside: { skill, toolkit, found, darkroom, bench, work, errands, open } };
 };

@@ -123,6 +123,8 @@ const DO = {
     const selected = only ? only.map((i) => all[i]).filter(Boolean) : all;
     return { rows: selected.map((x) => x.rows.length), files: selected.map((x) => ({ name: all.length > 1 ? x.name : '', bytes: listOnly ? undefined : s.writeCsv(x.rows) })) };
   },
+  /** What "Work on a PDF" does inside the pages. @param job a name in ../pdf/jobs.js */
+  pdf: ({ job, ...o }) => require('../pdf/jobs').JOBS[job](o, { ask, report }),
   entries: ({ file }) => require('./unzip').names(file),
   unzip: ({ file, dir, only }) => require('./unzip').unzip(file, dir, { report, only }),
   twins: ({ dirs, only }) => require('./folders').twins(dirs, { report, only }),

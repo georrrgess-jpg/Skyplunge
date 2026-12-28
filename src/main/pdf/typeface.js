@@ -104,7 +104,7 @@ function typeface(doc, { family = 'sans', bold = false, italic = false } = {}, t
   const file = path.join(path.dirname(require.resolve('pdfjs-dist/package.json')), 'standard_fonts', `LiberationSans-${FILES[k]}.ttf`), f = parsed(file), ids = new Map();
   for (const c of text) {
     const id = f.map.get(c.codePointAt(0));
-    if (!id) throw said(`I have no letters for “${c}” that I could put into a PDF`, 'letters');
+    if (!id) throw said(`I can only write Latin letters, Greek and Cyrillic into a PDF, and “${c}” is none of them`, 'letters');
     ids.set(c, id);
   }
   const name = `${[...Buffer.from(require('crypto').createHash('sha1').update(text).digest().subarray(0, 6))].map((v) => String.fromCharCode(65 + (v % 26))).join('')}+LiberationSans${k ? `-${FILES[k]}` : ''}`;

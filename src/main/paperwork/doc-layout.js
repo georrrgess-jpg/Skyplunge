@@ -238,7 +238,7 @@ function locate({ image, width, height, scale, words, native, scanned }) {
     if (!blocked && (boxes.some((other) => other !== box && overlaps(box, other) > Math.min(w * h, other.w * other.h) * 0.3))) blocked = 'These boxes overlap.';
     if (!blocked && (occupied(box, pixels) || labels.some((l) => overlaps(box, l) > l.w * l.h * 0.5))) blocked = 'Already filled or marked.';
     if (box.line && blocked === 'Already filled or marked.') continue;
-    found.push({ x, y, w, h, kind, label, index, ...(blocked && { blocked }), ...(guess && { guess: true }) });
+    found.push({ x, y, w, h, kind, label, index, ...(box.line && { line: true }), ...(blocked && { blocked }), ...(guess && { guess: true }) });
   }
   return found.sort((a, b) => a.y - b.y || a.x - b.x);
 }

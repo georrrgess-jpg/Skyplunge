@@ -28,8 +28,8 @@ function arrange(doc, list) {
     if (turn) node.set(N('Rotate'), PDFNumber.of((((frame(p).angle + turn) % 360) + 360) % 360));
     return [ref, node];
   });
-  const root = context.register(context.obj({ Type: 'Pages', Kids: refs.map(([r]) => r), Count: refs.length }));
-  for (const [, node] of refs) node.set(N('Parent'), root);
+  const tree = pdfLib().PDFPageTree.withContext(context), root = context.register(tree);
+  for (const [r, node] of refs) tree.pushLeafNode(r), node.set(N('Parent'), root);
   doc.catalog.set(N('Pages'), root);
   doc.catalog.delete(N('PageLabels'));
   doc.catalog.delete(N('StructTreeRoot'));

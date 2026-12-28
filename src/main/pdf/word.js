@@ -10,7 +10,7 @@ const right = (r) => r.x + r.w, foot = (r) => r.y + r.h, middle = (l, or = 0) =>
 const xml = (s) => String(s).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff\ud800-\udfff]/g, (c) => (/[\ud800-\udfff]/.test(c) ? c : '')).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const HAVE = [[/times|nimbusrom|tinos/i, 'Times New Roman'], [/courier|nimbusmon|cousine/i, 'Courier New'], [/arial ?narrow/i, 'Arial Narrow'], [/arial|helvetica|nimbussan|liberationsans|arimo/i, 'Arial'], [/calibri|carlito/i, 'Calibri'], [/cambria|caladea/i, 'Cambria'], [/georgia/i, 'Georgia'], [/verdana/i, 'Verdana'], [/tahoma/i, 'Tahoma'], [/segoe/i, 'Segoe UI'], [/garamond/i, 'Garamond'], [/trebuchet/i, 'Trebuchet MS'], [/consolas/i, 'Consolas'], [/century/i, 'Century'], [/bookantiqua|palatino/i, 'Book Antiqua']];
 const fontOf = (f) => HAVE.find(([r]) => r.test(f.base.replace(/[ _-]/g, '')))?.[1] || (f.flags & 1 ? 'Courier New' : f.flags & 2 || /cmr|cmb|cmti|serif(?!.*sans)|roman|book|minion/i.test(f.base) ? 'Times New Roman' : 'Calibri');
-const BULLET = /^(?:[•▪◦‣●○■□–·\uf0b7]|[-*](?=\s))\s*/, COUNT = /^(?:\(?\d{1,3}[.)]|\(?[a-z][.)]|[ivx]{1,4}[.)])\s+/i;
+const BULLET = /^(?:[•▪◦‣●○■□–·\uf0b7]|-(?=\s))\s*/, COUNT = /^(?:\(?\d{1,3}[.)]|\(?[a-z][.)]|[ivx]{1,4}[.)])\s+/i;
 
 /** What is on one page, as it is seen: lines with their letters, pictures, rules. */
 function sheet(walker, page) {

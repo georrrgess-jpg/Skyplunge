@@ -19,7 +19,7 @@ function line(d) {
 }
 const up = (chain, key) => { for (const d of chain) { const v = d.lookup(N(key)); if (v !== undefined) return v; } return undefined; };
 const top = (chain) => chain.find((d) => d.has(N('T'))) || chain.at(-1);
-const states = (d) => { const { PDFDict } = pdfLib(), n = d.lookup(N('AP'))?.lookup?.(N('N')); return n instanceof PDFDict && !n.dict ? n.keys().map((k) => k.decodeText()).filter((k) => k !== 'Off') : []; };
+const states = (d) => { const { PDFDict } = pdfLib(), n = d.lookup(N('AP'))?.lookup?.(N('N')); return n instanceof PDFDict ? n.keys().map((k) => k.decodeText()).filter((k) => k !== 'Off') : []; };
 
 /** @returns [{ id, page, x, y, w, h, kind, label, value, options, many, most, locked }] */
 function fields(doc) {
@@ -74,7 +74,7 @@ function look(doc, n, chain, value, { many, comb, most }) {
   if (many) {
     size ||= Math.min(12, Math.max(6, h * 0.7));
     rows = wrap(value, wide, w - pad * 2);
-    while (!s.size && size > 5 && rows.length * size * 1.16 > h - pad) (size -= 0.5), (rows = wrap(value, wide, w - pad * 2));
+    while (size > 5 && rows.length * size * 1.16 > h - pad) (size -= 0.5), (rows = wrap(value, wide, w - pad * 2));
   } else {
     rows = [value.replace(/[\r\n]+/g, ' ')];
     size ||= Math.min(14, Math.max(4, (h - 2) * 0.72));

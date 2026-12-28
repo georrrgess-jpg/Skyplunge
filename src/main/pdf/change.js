@@ -107,9 +107,13 @@ class Changer extends Eraser {
       // Letters that only move, in the same order and with the same bytes.
       let group = [];
       const flush = () => { if (group.length) extra.push(this.moved(node, group, plan)); group = []; };
-      for (const g of all) { const p = plan.get(g); if (p?.moved !== undefined && !p.gone) { if (group.length && Math.abs(plan.get(group.at(-1)).moved - p.moved) > 1e-3) flush(); group.push(g); } else flush(); }
+      // In the order in which one reads them, for whoever copies the line or has it read aloud.
+      for (const g of all) {
+        const p = plan.get(g);
+        if (p?.put) flush(), extra.push(this.put(g, p.put, fresh));
+        if (p?.moved !== undefined && !p.gone) { if (group.length && Math.abs(plan.get(group.at(-1)).moved - p.moved) > 1e-3) flush(); group.push(g); } else flush();
+      }
       flush();
-      for (const g of list) if (plan.get(g).put) extra.push(this.put(g, plan.get(g).put, fresh));
       if (extra.length) {
         // Where the next letters would have gone on from, so that what follows does not notice.
         const end = this.endOf(all), tz = head.tz || 1, dx = invert(head.tlm) && mul(end, invert(head.tlm))[4];

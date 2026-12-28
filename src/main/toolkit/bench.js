@@ -31,7 +31,7 @@ module.exports = (helpers = {}) => (act, args = {}, { signal, report = () => {},
         } catch (error) { over(reject, error); }
         return;
       }
-      const back = await Promise.resolve().then(() => helpers[m.name](m.args)).then((value) => ({ value }), (e) => ({ error: e.message || 'failed' }));
+      const back = await Promise.resolve().then(() => { if (!Object.hasOwn(helpers, m.name)) throw new Error('unknown'); return helpers[m.name](m.args); }).then((value) => ({ value }), (e) => ({ error: e.message || 'failed' }));
       return worker.postMessage({ answer: m.ask, ...back });
     }
     over(...(m.error === undefined ? [resolve, m.value] : [reject, Object.assign(new Error(m.error), { code: m.code, said: m.said })]));

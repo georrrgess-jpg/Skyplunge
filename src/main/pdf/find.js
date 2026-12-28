@@ -20,17 +20,25 @@ function lettersOf(walker, page, { onlyPage = false } = {}) {
   return { node, list, pictures, tops, doubts: doubts(node) };
 }
 
-/** The words of a reader of pictures as letters, with the breadth of a word shared out among them. @param toPage from the picture to the page */
-function scanned(words, toPage) {
+/**
+ * The words of a reader of pictures as letters, with the breadth of a word shared out among them, and a little room round each.
+ * On crooked paper the words of one line stand on different heights; they are told to stand on one, or the line falls apart.
+ * @param lines [[{ text, x, y, w, h }]]  @param toPage from the picture to the page
+ */
+function scanned(lines, toPage) {
   const out = [];
-  words.forEach((w, line) => {
-    const chars = [...w.text], heavy = chars.map((c) => (/[iljI.,:;'|!1]/.test(c) ? 0.55 : /[mwMW@]/.test(c) ? 1.4 : 1)), all = heavy.reduce((n, v) => n + v, 0);
-    let x = w.x;
-    chars.forEach((text, i) => {
-      const wide = (w.w * heavy[i]) / all, c = [[x, w.y + w.h], [x + wide, w.y + w.h], [x + wide, w.y], [x, w.y]].map(toPage);
-      const m = [c[1][0] - c[0][0], c[1][1] - c[0][1], c[3][0] - c[0][0], c[3][1] - c[0][1], c[0][0], c[0][1]];
-      out.push({ text, quad: c, m, order: line * 1000 + i, where: 'scan' });
-      x += wide;
+  lines.forEach((words, line) => {
+    const foot = words.map((w) => w.y + w.h).sort((a, b) => a - b)[words.length >> 1], tall = words.map((w) => w.h).sort((a, b) => a - b)[words.length >> 1];
+    let order = line * 1000;
+    const put = (text, x, wide, y, h, room) => {
+      const quad = [[x - room, y + h + room], [x + wide + room, y + h + room], [x + wide + room, y - room], [x - room, y - room]].map(toPage), c = [[x, foot], [x + wide, foot], [x, foot - tall]].map(toPage);
+      out.push({ text, quad, m: [c[1][0] - c[0][0], c[1][1] - c[0][1], c[2][0] - c[0][0], c[2][1] - c[0][1], c[0][0], c[0][1]], order: order++, where: 'scan' });
+    };
+    words.forEach((w, k) => {
+      const chars = [...w.text], heavy = chars.map((c) => (/[iljI.,:;'|!1]/.test(c) ? 0.55 : /[mwMW@]/.test(c) ? 1.4 : 1)), all = heavy.reduce((n, v) => n + v, 0), next = words[k + 1];
+      let x = w.x;
+      chars.forEach((text, i) => { const wide = (w.w * heavy[i]) / all; put(text, x, wide, w.y, w.h, w.h * 0.08); x += wide; });
+      if (next && next.x > w.x) put(' ', x, Math.max(0.5, next.x - x), Math.max(w.y, next.y), Math.max(1, Math.min(w.y + w.h, next.y + next.h) - Math.max(w.y, next.y)), 0);
     });
   });
   return out;
@@ -66,7 +74,7 @@ function look(list, want) {
 
 /**
  * @param want { kinds, texts } see ./seek.js
- * @param theirs (page number) => items of pdf.js, or null  @param seen (page number, frame) => words of a scan in points seen from the top left, or null
+ * @param theirs (page number) => items of pdf.js, or null  @param seen (page number, frame) => lines of words of a scan in points seen from the top left, or null
  * @returns { places: [{ id, page, kind, text, where, rects, seen }], pages: [{ w, h, scan, unread }] } `rects` in the file, `seen` as it is shown
  */
 async function find(doc, want, { theirs = async () => null, seen = async () => null, report = () => {}, walker = new Walker(doc) } = {}) {
