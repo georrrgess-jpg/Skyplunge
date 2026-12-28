@@ -42,9 +42,15 @@ function among(eyes, items, { cmd, question = '', at = null }) {
   return it || byVerb(items, question);
 }
 
+/** Whether two titles are of the same page. Windows and tabs count their news and their minutes in them. */
+const flat = (title) => String(title || '').toLowerCase().replace(/[^\p{L}]+/gu, ' ').trim();
+const samePage = (a, b) => a === b || flat(a) === flat(b);
+
 /** Their press with what was under the pointer at that moment: a moment later it may be gone. */
 function glimpse(eyes, p) {
-  const now = eyes.now(), look = p.mouse && eyes.uia.lookAt && !eyes.private(eyes.window(now.id));
+  const now = eyes.now();
+  p.title ??= now.title; // the page it was on: a press leads to another one
+  const look = p.mouse && eyes.uia.lookAt && !eyes.private(eyes.window(now.id));
   return { p, now, hit: look ? Promise.resolve(eyes.uia.lookAt(p.x, p.y)).catch(() => null) : Promise.resolve(null) };
 }
 
@@ -81,6 +87,7 @@ function placed(eyes, t) {
 /** Whether this very press was on it. */
 async function onIt(eyes, t, p) {
   const { input } = eyes, r = placed(eyes, t);
+  if (p.title !== undefined && !samePage(p.title, t.title)) return false; // another tab of that window, and something else in this place
   if (!p.mouse) {
     // Enter or Space on the button itself, or the shortcut that sends.
     const down = (keys) => !!input.holding?.(keys);
@@ -138,6 +145,7 @@ function follow(eyes, hub, t, { over, early = [], landed = null }) {
     const check = () => over() && end(null);
     const pressed = async (p) => {
       if (over()) return end(null);
+      p.title ??= eyes.title(t.id);
       if (busy) return;
       busy = true;
       const yes = p === landed || await onIt(eyes, t, p).catch(() => false), got = yes && !over() ? await outcome(eyes, t, { over }).catch(() => null) : null;
@@ -156,17 +164,17 @@ function follow(eyes, hub, t, { over, early = [], landed = null }) {
 /**
  * Finds out what they would have to press, and follows it. Who knows what they want presses before that is found out: it may take
  * half a second in a large window, and then the button is gone already. So what they press meanwhile counts as well.
- * @param what async () => what targetOf needs  @param seen presses from just before, as glimpse() gives them
+ * @param what async () => what targetOf needs  @param seen presses from just before, as glimpse() gives them, on the page in question
  * @returns { t, done: what follow() gives } or null
  */
 async function seek(eyes, hub, what, { over, seen = [] }) {
-  const early = [...seen], from = eyes.now().id, release = hub.hold(), note = (p) => early.push(glimpse(eyes, p));
+  const early = [...seen], { id: from, title } = eyes.now(), release = hub.hold(), note = (p) => early.push(glimpse(eyes, p));
   hub.on('press', note);
   try {
     const about = await what(), t = over() ? null : await targetOf(eyes, about);
     for (const one of [...early].reverse()) {
       if (over()) return null;
-      const under = one.now.id === from ? pressed(await Promise.race([one.hit, sleep(HIT_MS)]), one) : null;
+      const under = one.now.id === from && (seen.includes(one) || samePage(one.now.title, title)) ? pressed(await Promise.race([one.hit, sleep(HIT_MS)]), one) : null;
       const it = under && (about.hit ? plain(about.hit.name || '') === plain(under.name) && about.hit : among(eyes, [under], about));
       if (!it || !within(it, one.p)) continue;
       // Another "Delete" may be left, of the row that he means. It is told by its place then, as any press is.
@@ -180,4 +188,4 @@ async function seek(eyes, hub, what, { over, seen = [] }) {
   }
 }
 
-module.exports = { targetOf, outcome, follow, seek, glimpse, pressed, within };
+module.exports = { targetOf, outcome, follow, seek, glimpse, pressed, within, samePage };

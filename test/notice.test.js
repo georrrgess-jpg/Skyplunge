@@ -56,6 +56,20 @@ test('a press on anything else is no yes, and neither is one on the same spot of
   assert.deepEqual(sent, [], 'and it was never sent');
 });
 
+test('a press on the same spot in another tab of the window is no yes', async (t) => {
+  const d = await desk(t), sent = letter(d);
+  await asks(d, 'send this mail', 'press Send\n', 'done ok\n');
+  await sleep(200);
+  d.world.page(1, 'News of today - Paper', { items: [thing('link', 'Weather', 100, 100, { does: () => d.world.page(1, 'Weather - Paper') })] });
+  await d.person.click('Weather');
+  await sleep(700);
+  assert.ok(d.agent.approval, 'the question is still open');
+  assert.ok(!d.captions.some((c) => /sent it yourself/.test(c)), d.captions.join(' | '));
+  d.agent.answer(false);
+  await d.idle();
+  assert.deepEqual(sent, []);
+});
+
 test('he asks with words of his own, and they press the button: his step is left out and the rest runs', async (t) => {
   const d = await desk(t), sent = letter(d, { after: () => d.world.page(1, 'Inbox - Mail', { items: [thing('button', 'Refresh', 700, 100, { does: (who) => d.log.push(`refresh ${who}`) })] }) });
   await asks(d, 'send this mail', 'confirm Send this mail to Dana?\npress Send\npress Refresh\ndone Sent.\n');

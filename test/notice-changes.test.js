@@ -64,6 +64,25 @@ test('a Send that did nothing when they pressed the words in it is not taken for
   assert.ok(!d.captions.some((c) => /sent it yourself/.test(c)), d.captions.join(' | '));
 });
 
+test('a Send in another tab of the same window is not the one he means, and neither is the Delete of another row', async (t) => {
+  const tab = await thinks(t, 'press Send\n', (w, button) => w.world.open(1, 'Letter to Dana - Mail', { items: [button('Send', 100, 100)] }), async (w) => {
+    w.agent.on('approval', ({ id }) => w.agent.answer(false, 'no', id));
+    w.world.page(1, 'Chat with Eve - Team', { items: [thing('button', 'Send', 300, 300, { does: () => w.world.page(1, 'Chat with Eve - Team', { items: [thing('field', 'Message', 300, 200)] }) })] });
+    await w.person.click('Send', { takes: 0 });
+    await sleep(150);
+    w.world.page(1, 'Letter to Dana - Mail', { items: [thing('button', 'Send', 100, 100, { does: () => w.log.push('sent') })] });
+  });
+  assert.ok(!tab.captions.some((c) => /sent it yourself/.test(c)), tab.captions.join(' | '));
+  assert.equal(tab.questions.length, 1, 'he asks about his own');
+  const row = await thinks(t, 'press Delete\n', (w, button) => w.world.open(1, 'Files', { items: [button('Delete', 100, 100), button('Delete', 100, 400, () => w.world.page(1, 'Files', { items: [button('Delete', 100, 100)] }))] }), async (w) => {
+    w.agent.on('approval', ({ id }) => w.agent.answer(false, 'no', id));
+    const [, second] = w.input.windows[0].page.items;
+    w.person.at(second.x, second.y);
+    second.does('person');
+  });
+  assert.ok(!row.captions.some((c) => /deleted it yourself/.test(c)), row.captions.join(' | '));
+});
+
 test('an error has come up while he was thinking: he takes it in before he does anything else', async (t) => {
   const d = await thinks(t, 'type hello\npress Next\n', (w, button) => w.world.open(1, 'Form', { items: [button('Next', 100, 100)] }, { exe: 'form' }),
     (w) => w.world.box(1, 8, 'Form', { notes: [{ name: 'The file could not be saved. The disk is full.' }], items: [thing('button', 'OK', 420, 260)] }));

@@ -10,7 +10,7 @@ const { Eyes } = require('../notice/eyes');
 const { Wait } = require('../notice/wait');
 const { signsFor, troubles } = require('../notice/signs');
 const { wanted } = require('../notice/words');
-const { outcome, seek, glimpse, pressed, within } = require('../notice/press');
+const { outcome, seek, glimpse, pressed, within, samePage } = require('../notice/press');
 const { theirs } = require('../notice/theirs');
 const { plain } = require('../outline');
 const { tame } = require('../outside');
@@ -64,7 +64,7 @@ module.exports = (ctx, { times = {}, looks, make, alertTimes } = {}) => {
           cmd = stepAfter(batch);
         }
         return { hit, cmd, question, at: (x, y) => agent.screen.toPhysical(batch.shot, x, y) };
-      }, { over: () => !open(), seen: presses.filter((x) => x.p.at >= (batch.shot.saw?.at || Infinity)) }); // or they were quicker than his question
+      }, { over: () => !open(), seen: presses.filter((x) => x.p.at >= (batch.shot.saw?.at || Infinity) && onPage(x.now, batch)) }); // or they were quicker than his question
       const got = await found?.done, t = found?.t;
       if (!got || !open()) return;
       presses = presses.filter((x) => x.p.at !== got.at); // it counts once
@@ -91,7 +91,7 @@ module.exports = (ctx, { times = {}, looks, make, alertTimes } = {}) => {
 
   // --- what they do while he thinks or works ----------------------------------------------------------------------------
   agent.standing = () => eyes.now();
-  let release = null, watched = null, presses = []; // of this job, and only for as long as it runs: { p, now, hit }
+  let touchedAt = 0, release = null, watched = null, presses = []; // of this job, and only for as long as it runs: { p, now, hit }
   agent.on('begin', () => {
     release ||= hub.hold();
     presses = [];
@@ -106,24 +106,30 @@ module.exports = (ctx, { times = {}, looks, make, alertTimes } = {}) => {
   });
   hub.on('press', (p) => {
     eyes.forget(); // what was there may be over
+    if (agent.running) ledTo(agent.batch);
+    touchedAt = p.at;
     if (!p.mouse || !agent.running || agent.approval || agent.watching || agent.by || secret() || !uia.lookAt) return;
     const one = agent.composer?.focused?.() ? null : glimpse(eyes, p);
     if (one?.now.id) presses = [...presses.slice(-5), one];
   });
 
+  /** Whether that was the page he is at work on. Another tab of the same window has a Send of its own. */
+  const onPage = (now, batch) => now.id === batch.shot.saw?.id && [batch.shot.saw.title, ...(batch.pages || [])].some((title) => samePage(title, now.title));
+  /** Where his own steps have led him is his page as well, as long as nobody else has pressed anything since. */
+  const ledTo = (batch) => batch?.did > touchedAt && (batch.pages ||= []).push(eyes.now().title);
   const names = (cmd) => (cmd.names || [cmd.label]).filter(Boolean).map(plain);
   /** The press of theirs, since the picture that the model goes by, that was just this step, or null. */
   async function already(cmd, batch) {
     if (!['press', 'click'].includes(cmd.op) || cmd.mods?.length) return null;
     for (const one of presses) {
       const { p, now } = one;
-      if (p.at < (batch.shot.saw?.at || Infinity) || now.id !== batch.shot.saw.id) continue; // the model has seen it, or it was elsewhere
+      if (p.at < (batch.shot.saw?.at || Infinity) || !onPage(now, batch)) continue; // the model has seen it, or it was elsewhere
       const hit = pressed(await Promise.race([one.hit, sleep(300)]), one, cmd.label);
       if (!hit) continue;
       const name = plain(hit.name), numbered = cmd.op === 'press' && cmd.id ? uia.numbered?.items.find((r) => r.id === cmd.id) : null;
       const at = cmd.op === 'click' && Number.isFinite(cmd.x) ? agent.screen.toPhysical(batch.shot, cmd.x, cmd.y) : null;
       const same = numbered ? plain(numbered.name) === name && within(numbered, p, 6) : at ? within(hit, at, 4) : !!name && names(cmd).includes(name);
-      if (same) return { one, name: hit.name, hit };
+      if (same) return { one, name: hit.name, hit, sure: !!numbered || !!at };
     }
     return null;
   }
@@ -131,6 +137,12 @@ module.exports = (ctx, { times = {}, looks, make, alertTimes } = {}) => {
   /** Before each step. @returns true when they have done it themselves; throws when something has come up that the step does not know of */
   agent.beforeStep = async (cmd, batch) => {
     if (secret()) return false;
+    ledTo(batch);
+    const done = await before(cmd, batch);
+    if (done) batch.did = Date.now(); // their press leads him on just the same
+    return done;
+  };
+  const before = async (cmd, batch) => {
     if (batch.theirs && JSON.stringify(batch.theirs) === JSON.stringify(cmd)) {
       batch.theirs = null; // the one that he had asked about
       return true;
@@ -142,7 +154,9 @@ module.exports = (ctx, { times = {}, looks, make, alertTimes } = {}) => {
         const { hit, name } = theirOwn, { risky } = hit;
         presses = presses.filter((x) => x !== theirOwn.one);
         const got = risky ? await outcome(eyes, hit, { over: () => batch.signal.aborted }) : null;
-        if (!risky || got?.sure) {
+        // Another "Delete" may be left, of the row that he means.
+        const left = got?.sure && !theirOwn.sure && samePage(eyes.title(hit.id), hit.title) && ((await eyes.inside(hit.id))?.items || []).some((r) => r.type === hit.type && plain(r.name) === plain(hit.name));
+        if (!risky || (got?.sure && !left)) {
           const e = theirs(agent, { name, risky, doubt: got?.doubt });
           if (!e.landed) throw e;
           if (risky) say(pressedIt({ name, risky }));
@@ -278,6 +292,7 @@ module.exports = (ctx, { times = {}, looks, make, alertTimes } = {}) => {
   };
   // Anything he does himself in between makes the next wait another one, and what he saw before it is out of date.
   agent.on('did', ({ cmd }) => {
+    if (agent.batch) agent.batch.did = Date.now();
     if (['watch', 'say', 'expect', 'until', 'wait', 'look', 'note', 'step', 'plan', 'ask', 'done'].includes(cmd.op)) return;
     turns = { about: '', n: 0 };
     touched = agent.saw;
