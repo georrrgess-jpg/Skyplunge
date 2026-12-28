@@ -10,6 +10,7 @@ const { photosOf, sizeOf } = require('../src/main/explain/photo');
 const { webPage } = require('../src/main/drawing/takeaway');
 const { open } = require('./board-rig');
 
+const { reach } = require('../src/main/drawing/worlds');
 const story = (title, ...lines) => { const s = new Story(title); lines.forEach((l) => s.add(l)); return s; };
 const item = (f, id) => f.scene.items.find((it) => it.id === id);
 const flat = (els) => els.flatMap((e) => (e.t === 'g' ? [e, ...flat(e.els)] : [e]));
@@ -159,6 +160,14 @@ test('amounts on the whole stage are a picture, a bar and a number each; what ne
   assert.equal(bars.pace.length, 3, 'one after the other');
   assert.ok(Math.abs(long(1).w / long(2).w - 0.9 / 3.5) < 0.01 || JSON.stringify(long(1)) !== JSON.stringify(long(2)), 'as long as it is much');
   for (const lines of [['2022: 5', '2023: 7', '2024: 9'], ['North: 5, 6', 'South: 7, 8'], ['Up: 5 %', 'Down: -3 %']]) assert.ok(!story('Sales', '# bar How it went', ...lines, 'say x').frame(0).scene.items.some((it) => it.id === 'b:0'), lines[0]);
+});
+
+test('the ground under a scene goes on beyond the paper, as a low or wide board shows more than the paper', () => {
+  for (const world of ['food', 'sport', 'law', 'machines', 'nature', 'sea', 'earth', 'history', 'money']) {
+    const back = story(`Something @${world}`, '# steps How', 'One', 'Two', 'say x').frame(0).scene.items.find((it) => it.id === 'back');
+    const wide = back.els.filter((e) => e.t !== 'g').map(reach).filter((q) => q[3] > 500); // what stands on the ground
+    assert.ok(Math.min(...wide.map((q) => q[0])) < -200 && Math.max(...wide.map((q) => q[2])) > 1160, world);
+  }
 });
 
 test('a scene that is called what the explanation is called does not say it twice', () => {
