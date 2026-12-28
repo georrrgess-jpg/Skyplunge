@@ -61,6 +61,12 @@ test('it is a window that never takes the keyboard by itself, and that Bob does 
   r.says('do', { what: 'style', value: 'quick' });
   r.says('do', { what: 'back' });
   assert.equal(r.input.window, 7, 'and while things are pressed');
+  // They want him and his things in a recording, and later no more.
+  for (const seen of [true, false]) {
+    r.values.seen = seen;
+    r.ctx.broadcast();
+    assert.equal(r.wins[0].hidden, !seen);
+  }
 });
 
 test('closing it does not stop the typing', async (t) => {

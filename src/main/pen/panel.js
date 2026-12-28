@@ -69,6 +69,7 @@ class PenPanel {
     ctx.reach?.add({ name: 'the typing controls', win, shown: () => this.shown, take: (on, how = {}) => this.type(on, { back: how.back !== false }), before: (id) => (id ? (this.before = id) : this.before), move: (x, y) => this.nudge(x, y), away: () => this.hide() });
     ctx.onSettings?.((s) => {
       this.send('settings', s || ctx.settings.view?.() || {});
+      this.protect();
       if (this.shown) this.fit(), this.tell();
     });
     for (const e of ['begin', 'end', 'state', 'left']) pen.on(e, () => this.tell());
@@ -91,6 +92,10 @@ class PenPanel {
   send(channel, data) {
     if (this.win && !this.win.isDestroyed()) this.ctx.send(this.win, channel === 'settings' ? channel : `pen:${channel}`, data);
   }
+  /** Bob must not see it on his pictures of the screen, unless they want him and his things to be recorded. */
+  protect() {
+    if (this.win && !this.win.isDestroyed()) this.win.setContentProtection(!this.ctx.settings.get('seen'));
+  }
   create() {
     if (this.win && !this.win.isDestroyed()) return;
     this.ready = false;
@@ -98,7 +103,7 @@ class PenPanel {
     this.measure();
     this.win = makeWindow('pen-panel', { ...FLOATING, width: this.wide + 2 * PAD, height: this.high + 2 * PAD, title: 'Bob’s typing controls' });
     this.win.setAlwaysOnTop(true, 'screen-saver', 2);
-    this.win.setContentProtection(!this.ctx.settings.get('seen')); // Bob must not see it on his pictures of the screen
+    this.protect();
     this.win.setIgnoreMouseEvents(true);
     this.win.on('close', (e) => {
       if (this.quitting) return;
