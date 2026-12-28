@@ -142,7 +142,7 @@ test('Personalize saves only visual choices and keeps the new order on reopening
     switches[0].click();
     switches[2].click();
   });
-  assert.ok(await p.evaluate(() => document.body.classList.contains('rail') && document.querySelector('.daily-recap').nextElementSibling.classList.contains('capabilities')));
+  assert.ok(await p.evaluate(() => document.body.classList.contains('rail') && document.querySelector('.capabilities').nextElementSibling.classList.contains('daily-recap')), 'the tools go over the day, which stands first by itself');
   await picture(p, 'arrange');
   await stylePress(p, 'Working');
   await stylePress(p, 'Target');

@@ -563,12 +563,12 @@ let pinned = [], lately = Object.keys(used).sort((a, b) => used[b] - used[a]);
 const chosen = () => [...new Set([...pinned, ...lately])].map((name) => there.find((p) => p.name === name && p.at)).filter(Boolean).slice(0, MOST);
 function opened(name) {
   const p = there.find((x) => x.name === name);
-  if (!p?.at) return;
+  if (!p?.at) return list(name);
   used[name] = Date.now();
   const shown = chosen().some((x) => x.name === name);
   if (!shown) lately = [name, ...lately.filter((x) => x !== name)];
   ask('start', 'opened', name).catch(() => {});
-  if (!shown) list(name);
+  list(name);
 }
 /** Keeps a page in the list, or takes it out again. The same choice as on Personalize. */
 async function pin(name, on) {
@@ -602,7 +602,7 @@ function room4() {
 }
 function list(open = current) {
   const all = chosen(), n = Math.min(all.length, room4()), show = all.slice(0, n);
-  const here = n > 0 && all.find((p) => p.name === open);
+  const here = n > 0 && there.find((p) => p.name === open && p.at);
   if (here && !show.includes(here)) show[n - 1] = here; // the page that is open is among them in any case
   const pins = show.filter((p) => pinned.includes(p.name)).length;
   mine.firstChild.textContent = !pins ? 'Last used' : pins === show.length ? 'Pinned' : 'Pinned and last used';
