@@ -67,8 +67,16 @@ export async function mount(el, { ui, call, go, on }) {
       if (!left) toast(e.message), show();
     }
   };
+  // Made once, like the boxes for the sums: who stands on it with the keyboard is still there after a choice.
+  const box = h('input', { type: 'checkbox', onchange: (e) => {
+    only = e.target.checked;
+    // Taken away while a step for today is on, it goes on for good; that is what the words say.
+    if (!only && view.today) save('level', { level: view.today, only: false });
+    else if (only && !view.today) said.textContent = '';
+  } });
+  const tick = h('label', { class: 'co-only' }, box, h('span', {}, 'Only for today'));
   function choice() {
-    const focus = document.activeElement?.dataset?.level;
+    const focus = document.activeElement?.dataset?.level, ticked = document.activeElement === box;
     const one = (level) => {
       const [title, text] = LEVEL[level], here = view.level === level;
       const pick = () => save('level', { level, only }, () => (said.textContent = ''));
@@ -85,20 +93,21 @@ export async function mount(el, { ui, call, go, on }) {
       all[(i + step + 3) % 3].focus();
       all[(i + step + 3) % 3].click();
     } }, all);
-    const tick = h('label', { class: 'co-only' }, h('input', { type: 'checkbox', checked: only, onchange: (e) => {
-      only = e.target.checked;
-      // Taken away while a step for today is on, it goes on for good; that is what the words say.
-      if (!only && view.today) save('level', { level: view.today, only: false });
-      else if (only && !view.today) said.textContent = '';
-    } }), h('span', {}, 'Only for today'));
+    box.checked = only;
     const until = view.today && h('p', { class: 'co-small' }, `${LEVEL[view.today][0]} until midnight, then ${LEVEL[view.usual][0]} again. `, link('Back to it now', () => { only = false; save('level', { level: '', only: true }); }));
     way.replaceChildren(section('How I work', {}, group, h('div', { class: 'co-under' }, tick, until),
       view.kept.length > 0 && note(`You kept ${list(view.kept.map((k) => KEPT[k]))}. Press Cheapest again to leave that out too.`, 'tip'),
       view.careful && note('You have “Careful” from an earlier version: I think before every step. It stays until you choose. Press Best for quicker answers.', 'tip')));
     if (focus) all.find((b) => b.dataset.level === focus)?.focus({ preventScroll: true });
+    if (ticked) box.focus({ preventScroll: true });
   }
+  const boxes = new Map();
   function limits() {
-    if (sums.contains(document.activeElement)) return; // not while they write
+    if (boxes.size && boxes.has('talkLimit') === !!view.natural) {
+      for (const [key, box] of boxes) if (box !== document.activeElement) box.value = String(view.sums[key]); // not while they write
+      return;
+    }
+    boxes.clear();
     const sum = (key, label, help) => {
       const box = h('input', { class: 'input', inputmode: 'decimal', value: String(view.sums[key]), autocomplete: 'off', maxlength: 7 });
       const f = field(label, h('span', { class: 'co-sum' }, box, h('span', { 'aria-hidden': 'true' }, 'dollars')), help);
@@ -118,6 +127,7 @@ export async function mount(el, { ui, call, go, on }) {
       };
       box.addEventListener('change', keep);
       box.addEventListener('keydown', (e) => e.key === 'Enter' && keep());
+      boxes.set(key, box);
       return f;
     };
     sums.replaceChildren(section('Limits', {}, card(fields(...[
