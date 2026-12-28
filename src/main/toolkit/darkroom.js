@@ -16,7 +16,7 @@ class Darkroom {
       if (error === undefined) j?.resolve(value);
       else j?.reject(Object.assign(new Error(WHY[error] || error), { code: error, said: Object.hasOwn(WHY, error) }));
     });
-    for (const n of ['picture', 'shrink', 'pdfopen', 'pdfpage', 'pdfwords', 'pdfclose']) this[n] = (args) => this.ask(n, args);
+    for (const n of ['picture', 'photo', 'piece', 'shrink', 'pdfopen', 'pdfpage', 'pdfwords', 'pdfclose']) this[n] = (args) => this.ask(n, args);
   }
 
   open() {

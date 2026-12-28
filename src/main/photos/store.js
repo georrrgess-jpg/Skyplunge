@@ -44,9 +44,10 @@ class Store {
     db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA cache_size = -8000; PRAGMA secure_delete = ON');
     const { user_version: has } = db.prepare('PRAGMA user_version').get();
     if (has && has !== VERSION) throw Object.assign(new Error('made by another version'), { code: 'PHOTOS_VERSION' });
+    // A number is never given twice, since what is known of faces hangs on it.
     // state: new (waits to be looked at), ok, failed, format (Windows cannot open this kind yet), cloud (only there), small (an icon, no photo)
     db.exec(`
-      CREATE TABLE IF NOT EXISTS photos (id INTEGER PRIMARY KEY, path TEXT UNIQUE, root TEXT, mtime REAL, size INTEGER, state TEXT, taken REAL, sure INTEGER, lat REAL, lon REAL, country TEXT, region INTEGER, town TEXT, camera TEXT,
+      CREATE TABLE IF NOT EXISTS photos (id INTEGER PRIMARY KEY AUTOINCREMENT, path TEXT UNIQUE, root TEXT, mtime REAL, size INTEGER, state TEXT, taken REAL, sure INTEGER, lat REAL, lon REAL, country TEXT, region INTEGER, town TEXT, camera TEXT,
         kind TEXT, w INTEGER, h INTEGER, vector BLOB, look BLOB, sharp REAL, faces INTEGER);
       CREATE TABLE IF NOT EXISTS previews (id INTEGER PRIMARY KEY, jpg BLOB);
       PRAGMA user_version = ${VERSION}`);
