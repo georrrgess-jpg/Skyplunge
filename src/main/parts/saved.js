@@ -9,7 +9,7 @@ const { toYou } = require('../memory/facts');
 const bin = require('../undo/bin');
 const pack = require('../packs/saved');
 
-const NAMES = { pace: 'how long my jobs take', typed: 'the unfinished typing', browserlink: 'the saved browser item', manuscript: 'the document job', programs: 'the program guide', calendar: 'the calendar event', movies: 'the movie night preferences', writing: 'the writing preferences', dinner: 'the dinner planner', paper: 'the morning paper', earlier: 'the earlier job', offer: 'what I learned about offers', job: 'the unfinished job', fact: 'what I remembered', setup: 'the setup', routine: 'the routine', rule: 'the rule', spelling: 'the spelling', lesson: 'the correction', playlist: 'the playlist', monitor: 'the monitor’s name', deck: 'the deck', guide: 'the study guide', sheet: 'the worksheet', tutorial: 'the tutorial', lab: 'the picture', task: 'the task', widget: 'the card', evidence: 'the evidence table', game: 'the game notes' };
+const NAMES = { recipe: 'the recipe', pace: 'how long my jobs take', typed: 'the unfinished typing', browserlink: 'the saved browser item', manuscript: 'the document job', programs: 'the program guide', calendar: 'the calendar event', movies: 'the movie night preferences', writing: 'the writing preferences', dinner: 'the dinner planner', paper: 'the morning paper', earlier: 'the earlier job', offer: 'what I learned about offers', job: 'the unfinished job', fact: 'what I remembered', setup: 'the setup', routine: 'the routine', rule: 'the rule', spelling: 'the spelling', lesson: 'the correction', playlist: 'the playlist', monitor: 'the monitor’s name', deck: 'the deck', guide: 'the study guide', sheet: 'the worksheet', tutorial: 'the tutorial', lab: 'the picture', task: 'the task', widget: 'the card', evidence: 'the evidence table', game: 'the game notes' };
 const SAVES = /\b(?:sav(?:e|ed|ing)|export(?:ed)?|screen ?shots?|download(?:ed)?|(?:made|make|creat(?:e|ed)|wr(?:ite|ote)|new) .{0,40}\b(?:file|document|pdf|folder|note|letter)|write (?:it|that|this) down)\b/i;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const cut = (s, n = 70) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
@@ -27,6 +27,7 @@ module.exports = (ctx) => {
     movies: { all: () => parts().movies?.list(), drop: (id) => parts().movies.drop(id) },
     writing: { all: () => parts().writing?.list(), drop: (id) => parts().writing.drop(id) },
     dinner: { all: () => parts().dinner?.list(), drop: (id) => parts().dinner.drop(id) },
+    recipe: { all: () => parts().dinner?.recipes?.(), drop: (id) => parts().dinner.forget(id), back: () => parts().dinner.restore() },
     paper: { all: () => parts().paper?.list(), drop: (id) => parts().paper.drop(id) },
     evidence: { all: () => parts().evidence?.list(), drop: (id) => parts().evidence.drop(id) },
     game: { all: () => parts().sidekick?.list(), drop: (id) => parts().sidekick.drop(id) },

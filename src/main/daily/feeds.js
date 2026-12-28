@@ -14,9 +14,9 @@ function address(value, base) {
   url.hash = '';
   return url.href;
 }
-function load(url, signal) {
+function load(url, signal, { most = 1500000, accept = 'application/rss+xml, application/atom+xml, application/xml, text/plain, */*;q=0.1' } = {}) {
   return new Promise((resolve,reject) => {
-    const req = https.get(url, { signal, agent: false, family: 4, headers: { 'User-Agent':'SkyplungePaper/1.0', Accept:'application/rss+xml, application/atom+xml, application/xml, text/plain, */*;q=0.1' },
+    const req = https.get(url, { signal, agent: false, family: 4, headers: { 'User-Agent':'SkyplungePaper/1.0', Accept:accept },
       lookup(host, options, callback) {
         dns.lookup(host, { family: 4 }, (err, ip) => {
           if (err || !ip || isNear(ip)) callback(Error('Unavailable feed.'));
@@ -29,7 +29,7 @@ function load(url, signal) {
       r.on('error',reject);
       r.on('data',(b) => {
         size += b.length;
-        if (size > 1500000) r.destroy(Error('Feed too large.'));
+        if (size > most) r.destroy(Error('Feed too large.'));
         else chunks.push(b);
       });
       r.on('end',() => resolve({ status:r.statusCode, headers:r.headers, text:Buffer.concat(chunks).toString('utf8') }));
@@ -126,4 +126,4 @@ async function collect(feed, signal, get = load) {
   }
   throw Error('Too many redirects.');
 }
-module.exports = { collect, parse, allowed, address };
+module.exports = { load, collect, parse, allowed, address };

@@ -25,7 +25,9 @@ test('A faster dinner can be compared without saving, then applied to one night 
   assert.equal(writes.length,3);
   assert.equal(sent.length,0);
   assert.equal(next.list.find((x) => x.name === same.name).done,true);
-  assert.equal(next.list.find((x) => x.name === different.name).done,false);
+  // What is bought stays ticked, unless the new dish needs another pack of it.
+  const after = next.list.find((x) => x.name === different.name);
+  assert.equal(after.done,after.packs <= different.packs);
   const result = apply(next);
   assert.equal(writes.length,4);
   assert.equal(result.plates[0].id,next.meal.id);

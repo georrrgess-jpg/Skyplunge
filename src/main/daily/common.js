@@ -5,6 +5,7 @@ const { randomUUID } = require('node:crypto');
 const { Vault } = require('../connect/vault');
 const { protect } = require('../private-view');
 const { wordOf } = require('../openai');
+const CALLED = { dinner: 'Dinner planner', paper: 'Morning paper', recipes: 'Your recipes', finish: 'The list you are filling in' };
 function record(ctx, id) {
   const vault = new Vault({ file: path.join(ctx.app.getPath('userData'), id + '-private.json'), safe: (ctx.electron || require('electron')).safeStorage });
   return {
@@ -16,7 +17,7 @@ function record(ctx, id) {
         else vault.add(about, value);
       } catch (e) { vault.all = before; throw e; }
     },
-    list: () => vault.all.map((r) => ({ id: r.id, at: r.added, name: id === 'dinner' ? 'Dinner planner' : 'Morning paper' })),
+    list: () => vault.all.map((r) => ({ id: r.id, at: r.added, name: CALLED[id] || id })),
     drop(key) { if (vault.get(key)) vault.remove(key); },
   };
 }
