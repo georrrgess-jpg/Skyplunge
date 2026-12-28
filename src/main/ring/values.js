@@ -4,23 +4,25 @@
 const { isCard, isIban } = require('../memory/secrets');
 
 const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
-const MONTH = '(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\\.?';
-const DAY = '(?:(?:mon|tues?|wed(?:nes)?|thu(?:rs)?|fri|sat(?:ur)?|sun)(?:day)?\\.?,? (?:the )?)?';
+// In English and in German, by how each begins
+const STARTS = ['jan', 'feb', 'mar|mär|mrz', 'apr', 'may|mai', 'jun', 'jul', 'aug', 'sep', 'oct|okt', 'nov', 'dec|dez'];
+const MONTH = '(?:jan(?:uary?)?|feb(?:ruary?)?|mar(?:ch)?|märz?|mrz|apr(?:il)?|may|mai|jun[ei]?|jul[yi]?|aug(?:ust)?|sept?(?:ember)?|o[ck]t(?:ober)?|nov(?:ember)?|de[cz](?:ember)?)\\.?';
+const DAY = '(?:(?:(?:montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag),? (?:den |dem )?)|(?:mon|tues?|wed(?:nes)?|thu(?:rs)?|fri|sat(?:ur)?|sun)(?:day)?\\.?,? (?:the )?)?';
 const NTH = '(?:0?[1-9]|[12]\\d|3[01])(?:st|nd|rd|th|\\.)?';
 const CLOCK = '(?:,? (?:at |@ ?|from )?(?:\\d{1,2}:\\d{2}(?: ?[ap]\\.?m\\b\\.?)?|\\d{1,2} ?[ap]\\.?m\\b\\.?))?';
 const DATES = [
-  new RegExp(`\\b${DAY}${NTH} (?:of )?${MONTH}(?:,? (?:19|20)\\d{2})?\\b${CLOCK}`, 'giu'),
-  new RegExp(`\\b${DAY}${MONTH} ${NTH}(?:,? (?:19|20)\\d{2})?(?![\\d:])${CLOCK}`, 'giu'),
-  new RegExp(`(?<![\\d./-])(?:19|20)\\d{2}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\\d|3[01])(?![\\d-])(?:[T ]\\d{2}:\\d{2})?`, 'g'),
+  new RegExp(`(?<![\\p{L}\\p{N}./-])${DAY}${NTH}(?: (?:of )?|(?<=\\.)|-)${MONTH}(?:(?:,? |-)(?:19|20)\\d{2})?(?![\\p{L}\\p{N}])${CLOCK}`, 'giu'),
+  new RegExp(`(?<![\\p{L}\\p{N}./-])${DAY}${MONTH}(?: |[-/](?!\\d{3}))${NTH}(?:(?:,? |,)(?:19|20)\\d{2})?(?![\\d:/-])${CLOCK}`, 'giu'),
+  new RegExp(`(?<![\\d./-])(?:19|20)\\d{2}([-/.])(?:0?[1-9]|1[0-2]|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec))\\1(?:0?[1-9]|[12]\\d|3[01])(?![\\d./-]*\\d)(?:[T ]\\d{2}:\\d{2})?`, 'gi'),
   new RegExp(`(?<![\\d./-])${DAY}(?:0?[1-9]|[12]\\d|3[01])([./-])(?:0?[1-9]|[12]\\d|3[01])\\1(?:(?:19|20)\\d{2}|\\d{2})(?![\\d./-]*\\d)${CLOCK}`, 'giu'),
 ];
 
-const SIGN = '[$€£¥₹]|(?:US|CA|AU|NZ|HK)\\$', CODE = '(?:USD|EUR|GBP|CHF|JPY|CAD|AUD|INR|SEK|NOK|DKK|PLN|CZK|zł|kr\\.?|euros?|dollars?|pounds?)';
+const SIGN = '[$€£¥₹₿₩]|(?:US|CA|AU|NZ|HK|R|MEX)\\$', CODE = '(?:USD|EUR|GBP|CHF|JPY|CAD|AUD|INR|SEK|NOK|DKK|PLN|CZK|CNY|RMB|BRL|MXN|KRW|zł|kr\\.?|euros?|cents?|pence|(?:(?:us|canadian|australian) )?dollars?|pounds?(?: sterling)?|yen|yuan|rupees?|(?:swiss )?francs?|bitcoins?)', MANY = '(?: ?(?:k|m|bn|million|billion|mio\\.?|mrd\\.?|lakh|crore)\\b\\.?)?';
 const FIGURE = '\\d{1,3}(?:[.,\'’   ]\\d{3})+(?:[.,]\\d{1,2})?|\\d+(?:[.,]\\d{1,2})?';
-const AMOUNT = new RegExp(`(?<![\\p{L}\\p{N}.,])-?(?:(?:${SIGN}) ?(?:${FIGURE})(?: ?(?:k|m|bn|million|billion)\\b)?|(?:USD|EUR|GBP|CHF|JPY|CAD|AUD|INR) (?:${FIGURE})|(?:${FIGURE}) ?(?:[€£¥]|${CODE}(?![\\p{L}])))(?![\\p{N}%])`, 'giu');
+const AMOUNT = new RegExp(`(?<![\\p{L}\\p{N}.,])-?(?:(?:${SIGN}) ?(?:${FIGURE})${MANY}|(?:USD|EUR|GBP|CHF|JPY|CAD|AUD|INR|CNY) ?\\$? ?(?:${FIGURE})${MANY}|(?:${FIGURE})${MANY} ?(?:[€£¥]|${CODE}(?![\\p{L}])))(?![\\p{N}%])`, 'giu');
 
-const PHONE = /(?<![\p{L}\p{N}.,/#-])(?:\+\d{1,3}[ .-]?(?:\(0?\d{1,4}\)[ .-]?)?|\(\+?\d{1,5}\)[ .-]?|0\d|\d{3}[ .-])[\d ()./-]{4,17}\d(?![\p{L}\p{N}]|[.,/-]\d)/gu;
-const CALLED = /\b(?:tel(?:efon|ephone)?|phone|mobile?|mobil|cell|call|text|handy|hotline|fax|whatsapp|t|m|p)\b\.?\s*(?:no\.?|number|us(?: at| on)?|me(?: at| on)?|at|on)?\s*[:.]?\s*$/iu;
+const PHONE = /(?<![\p{L}\p{N}.,/#-]|\d[ ])(?:\+\d|\(\+?\d{1,5}\)|\d)[\d ()./-]{4,20}\d(?:(?: ?(?:x|ext\.?) ?)\d{1,6})?(?![\p{L}\p{N}%]|[.,/-]\d)/giu;
+const CALLED = /\b(?:tel(?:efon|ephone|efonnummer)?|phone|rufnummer|anrufen|mobile?|mobil|cell|call|text|handy|hotline|fax|whatsapp|t|m|p)\b\.?\s*(?:no\.?|numbers?|us(?: at| on)?|me(?: at| on)?|at|on|unter)?\s*(?:is|are|ist|lautet)?\s*[:.]?\s*$/iu;
 
 const LINK = /(?:https?:\/\/|www\.)[^\s<>"“”]+|(?<![@\p{L}\p{N}./-])(?:[a-z\d](?:[a-z\d-]*[a-z\d])?\.)+(?:com|org|net|io|gov|edu|dev|app|info|co\.uk|de|fr|es|it|nl|ch|at|eu|uk|ca|au)(?:\/[^\s<>"“”]*)?(?![\p{L}\p{N}@])/giu;
 const MAIL = /[\p{L}\p{N}_.+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+/gu;
@@ -71,7 +73,8 @@ function values(text) {
   add('address', trimmed(ADDRESSES.flatMap((re) => all(re, t)), /[\s,;:]+$/));
   add('date', DATES.flatMap((re) => trimmed(all(re, t), /[\s,;:]+$/)).filter(({ value }) => dateOf(value)));
   add('amount', trimmed(all(AMOUNT, t), /\s+$/));
-  add('phone', phones(t));
+  // A date behind a number would otherwise be taken for its end.
+  add('phone', phones(out.reduce((left, o) => left.slice(0, o.at) + '\u0000'.repeat(o.value.length) + left.slice(o.at + o.value.length), t)));
   return out.sort((a, b) => a.at - b.at);
 }
 
@@ -101,7 +104,7 @@ const MONTH_FIRST = /^(?:US|PH|CA|FM|MH|PW|BZ)$/;
 function dateOf(text, { country = 'US', now = new Date() } = {}) {
   const t = String(text).toLowerCase();
   let y, m, d, unsure = false, x;
-  if ((x = /\b((?:19|20)\d{2})-(\d{2})-(\d{2})/.exec(t))) [y, m, d] = [+x[1], +x[2], +x[3]];
+  if ((x = /(?<!\d)((?:19|20)\d{2})[-/.](\d{1,2})[-/.](\d{1,2})(?!\d)/.exec(t))) [y, m, d] = [+x[1], +x[2], +x[3]];
   else if ((x = /(\d{1,2})([./-])(\d{1,2})\2(\d{4}|\d{2})/.exec(t))) {
     const [a, b] = [+x[1], +x[3]];
     y = +x[4] < 100 ? 2000 + +x[4] : +x[4];
@@ -109,9 +112,9 @@ function dateOf(text, { country = 'US', now = new Date() } = {}) {
     unsure = a <= 12 && b <= 12 && a !== b && x[2] === '/';
     [m, d] = a > 12 ? [b, a] : b > 12 ? [a, b] : first ? [a, b] : [b, a];
   } else {
-    const name = new RegExp(`\\b(${MONTHS.map((n) => n.slice(0, 3)).join('|')})`).exec(t.replace(/\b(?:mon|sat|sun)(?:day)?\b/g, (w) => ' '.repeat(w.length)));
+    const name = new RegExp(`(?<!\\p{L})(?:${STARTS.join('|')})`, 'u').exec(t.replace(/\b(?:mon|sat|sun)(?:day|tag)?\b/g, (w) => ' '.repeat(w.length)));
     if (!name) return null;
-    m = MONTHS.findIndex((n) => n.startsWith(name[1])) + 1;
+    m = STARTS.findIndex((n) => n.split('|').includes(name[0])) + 1;
     const year = /\b((?:19|20)\d{2})\b/.exec(t), day = /(?<![\d:])(\d{1,2})(?:st|nd|rd|th|\.)?(?![\d:]| ?[ap]\.?m\b)/.exec(year ? t.replace(year[1], '    ') : t);
     if (!day) return null;
     d = +day[1];
@@ -137,8 +140,8 @@ function amountOf(text) {
   const t = String(text), raw = /\d[\d.,'’   ]*/.exec(t)?.[0].replace(/[\s'’  .,]+$/, '').replace(/[\s'’  ]/g, '');
   if (!raw) return null;
   const cents = /([.,])(\d{1,2})$/.exec(raw), n = Number(cents ? `${raw.slice(0, cents.index).replace(/[.,]/g, '') || 0}.${cents[2]}` : raw.replace(/[.,]/g, ''));
-  const times = /\d ?(?:k)\b/i.test(t) ? 1e3 : /\d ?(?:m|million)\b/i.test(t) ? 1e6 : /\d ?(?:bn|billion)\b/i.test(t) ? 1e9 : 1;
-  const code = /€|\beuros?\b/i.test(t) ? 'EUR' : /£|\bpounds?\b/i.test(t) ? 'GBP' : /₹/.test(t) ? 'INR' : /¥/.test(t) ? 'JPY' : /(CA|AU|NZ|HK)\$/.exec(t)?.[1].concat('D') || (/\$|\bdollars?\b/i.test(t) ? 'USD' : /\bzł/i.test(t) ? 'PLN' : /\b(USD|EUR|GBP|CHF|JPY|CAD|AUD|INR|SEK|NOK|DKK|PLN|CZK)\b/.exec(t)?.[1] || '');
+  const times = /\d ?(?:k)\b/i.test(t) ? 1e3 : /\d ?(?:m|million|mio)\b/i.test(t) ? 1e6 : /\d ?(?:bn|billion|mrd)\b/i.test(t) ? 1e9 : /\d ?lakh\b/i.test(t) ? 1e5 : /\d ?crore\b/i.test(t) ? 1e7 : /\d ?(?:cents?|pence)\b/i.test(t) ? 0.01 : 1;
+  const code = /€|\beuros?\b/i.test(t) ? 'EUR' : /£|\bpounds?\b|\bpence\b/i.test(t) ? 'GBP' : /₹|\brupees?\b/i.test(t) ? 'INR' : /¥|\byen\b/i.test(t) ? 'JPY' : /\b(?:yuan|rmb)\b/i.test(t) ? 'CNY' : /\bfrancs?\b/i.test(t) ? 'CHF' : /₿|\bbitcoins?\b/i.test(t) ? 'BTC' : /₩/.test(t) ? 'KRW' : /\bR\$/.test(t) ? 'BRL' : /\bmex\$/i.test(t) ? 'MXN' : /\bcanadian dollar/i.test(t) ? 'CAD' : /\baustralian dollar/i.test(t) ? 'AUD' : /(CA|AU|NZ|HK)\$/.exec(t)?.[1].concat('D') || /\b(CAD|AUD)\b/i.exec(t)?.[1].toUpperCase() || (/\$|\bdollars?\b/i.test(t) ? 'USD' : /\bzł/i.test(t) ? 'PLN' : /\b(USD|EUR|GBP|CHF|JPY|CAD|AUD|INR|SEK|NOK|DKK|PLN|CZK|CNY|BRL|MXN|KRW)\b/i.exec(t)?.[1].toUpperCase() || '');
   return Number.isFinite(n) ? { n: (/^\s*-/.test(t) ? -1 : 1) * n * times, code } : null;
 }
 

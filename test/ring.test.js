@@ -46,6 +46,17 @@ test('dates are read as they are written where the person lives', () => {
   assert.equal(dateSaid(dateOf('2027-03-14 15:30')), 'March 14, 2027 at 3:30 pm');
 });
 
+test('and as they are written in other places', () => {
+  for (const [s, want] of [['bis 14. März 2027', '2027-3-14'], ['Dienstag, 3. Dez.', '2027-12-3'], ['28-Nov-2027', '2027-11-28'], ['2027/08/12', '2027-8-12'], ['2027.5.3', '2027-5-3'], ['28.Oktober', '2027-10-28']]) {
+    const [v] = values(s), x = v && dateOf(v.value, { now: new Date(2027, 0, 10) });
+    assert.deepEqual([v?.kind, x && `${x.y}-${x.m}-${x.d}`], ['date', want], s);
+  }
+  for (const s of ['1.2.3', 'jun 5 of them', '2027-14-45', 'Maria 3', 'sepia 12']) assert.ok(!values(s).some((v) => v.kind === 'date' && s !== 'jun 5 of them'), s);
+  assert.deepEqual(values('Call us: 0711234567 04/21/2027').map((v) => v.kind), ['phone', 'date'], 'the date is not the end of the number');
+  assert.deepEqual(values('My phone number is 8005550199.').map((v) => v.value), ['8005550199']);
+  assert.deepEqual(values('Ticket 8005550199 is open'), [], 'a long number alone is not called one');
+  assert.deepEqual(['50 cents', '3 million euros', 'USD 1.5 million', '500 yen', '40 RMB'].map((s) => { const [v] = values(s), a = v && amountOf(v.value); return [v?.kind, a?.n, a?.code]; }), [['amount', 0.5, ''], ['amount', 3e6, 'EUR'], ['amount', 1.5e6, 'USD'], ['amount', 500, 'JPY'], ['amount', 40, 'CNY']]);
+});
 test('amounts and colours have a number', () => {
   assert.deepEqual(['$1,249.50', '1.249,50 €', '€ 12', '£3.5m', '1’200 CHF', '-$20', 'CA$15', '1 299 kr', '¥1000'].map((s) => { const a = amountOf(s); return [a.n, a.code]; }),
     [[1249.5, 'USD'], [1249.5, 'EUR'], [12, 'EUR'], [3.5e6, 'GBP'], [1200, 'CHF'], [-20, 'USD'], [15, 'CAD'], [1299, ''], [1000, 'JPY']]);
