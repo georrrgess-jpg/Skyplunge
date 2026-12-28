@@ -26,14 +26,14 @@ const canEdit = (p, spec) => editable(p, spec) && !ANALYSIS.has(spec.job) && (sp
 
 function settings(map, options = {}) {
   const { job, request = '', target, anchor } = options;
-  if (!Object.hasOwn(TASKS, job)) throw Error('Choose a job first.');
-  if (!safe(request) || request.length > 1200) throw Error('Use a short instruction without private values.');
-  if (['fact','chapter'].includes(job) && !request.trim()) throw Error('Describe what you want to add.');
+  if (!Object.hasOwn(TASKS, job)) throw Error('Choose what I should do first.');
+  if (!safe(request) || request.length > 1200) throw Error('Say it in a few words, without passwords or numbers of accounts and cards.');
+  if (['fact','chapter'].includes(job) && !request.trim()) throw Error('Say in a few words what to add.');
   const spec = { job, request: request.trim(), allowProtected: options.allowProtected === true };
   if (job === 'shorten') {
     const locked = map.ps.reduce((n,p) => n + (editable(p, spec) ? 0 : p.n), 0);
     if (!Number.isInteger(target) || target < 1 || target >= map.summary.words || target <= locked)
-      throw Error('Choose a length above the ' + locked.toLocaleString() + ' protected words and below the current total.');
+      throw Error('Choose a length above the ' + locked.toLocaleString() + ' words that have to stay (quotations, legal text and tables), and below what it has now.');
     spec.target = target;
     spec.ratio = (target - locked) / (map.summary.words - locked);
   }
@@ -41,16 +41,16 @@ function settings(map, options = {}) {
     if (!Number.isInteger(anchor) || anchor < -1 || anchor >= map.chapters.length) throw Error('Choose a place for the chapter.');
     let i = map.chapters[anchor]?.end ?? -1;
     while (i >= 0 && i > map.chapters[anchor].i && !map.ps[i].text.trim()) i--;
-    if (i !== -1 && !editable(map.ps[i],spec)) throw Error('That chapter ends in protected content. Choose a different insertion point.');
+    if (i !== -1 && !editable(map.ps[i],spec)) throw Error('That chapter ends in something that has to stay as it is. Choose another place.');
     spec.after = i;
     spec.anchor = anchor;
   }
   if (job === 'order') {
-    if (map.chapters.length < 2) throw Error('I need two or more sections to suggest a different order.');
+    if (map.chapters.length < 2) throw Error('This text has only one part, so there is no other order.');
     // A move cannot cross a protected section. Check for at least one
     // adjacent pair that can change places before estimating a paid job.
     const movable = map.chapters.map((ch) => map.ps.slice(ch.i, ch.end + 1).every((p) => !p.numbered && editable(p, spec)));
-    if (!movable.some((yes, i) => yes && movable[i + 1])) throw Error('Protected sections prevent every move. No request was sent.');
+    if (!movable.some((yes, i) => yes && movable[i + 1])) throw Error('Every other order would tear apart something that has to stay as it is. Nothing was sent.');
   }
   return spec;
 }
@@ -172,7 +172,7 @@ function notes(map, result) {
 }
 
 function checked(map, task, spec, result) {
-  if (!safe(result?.summary) || !result.summary.trim() || (!ANALYSIS.has(spec.job) && !Array.isArray(result.edits))) throw Error('The chapter reply was incomplete. Resume to retry this part.');
+  if (!safe(result?.summary) || !result.summary.trim() || (!ANALYSIS.has(spec.job) && !Array.isArray(result.edits))) throw Error('One part came back incomplete. Go on, and I do that part again.');
   const edits = [], seen = new Set(), issues = notes(map, result);
   let skipped = 0;
   for (const change of Array.isArray(result.edits) ? result.edits : []) {
@@ -182,7 +182,7 @@ function checked(map, task, spec, result) {
     if (before === change.text) continue;
     if (!validChange(before, change.text, spec)) {
       skipped++;
-      issues.push({ i: row.i, reason: 'I left this suggestion out. Check the facts, references and length here.' });
+      issues.push({ i: row.i, reason: 'I left a suggestion out here, because it would have changed a number, a source or what the sentence says.' });
       continue;
     }
     const kind = spec.job === 'consistent' && KINDS.includes(change.kind) ? change.kind : spec.job;
@@ -221,17 +221,17 @@ function merge(map, parts) {
 
 function finish(map, spec, parts, result) {
   const edits = merge(map, parts);
-  if (!safe(result?.summary) || !result.summary.trim()) throw Error('The final review was incomplete. Resume to finish it.');
+  if (!safe(result?.summary) || !result.summary.trim()) throw Error('The last look over the whole text was incomplete. Go on, and I finish it.');
   const reason = cut(result.summary, 480);
   if (spec.job === 'chapter' || spec.job === 'brief') {
-    if (!safe(result.draft) || !result.draft.trim() || result.draft.length > 20000) throw Error('The draft was incomplete. Resume to finish it.');
+    if (!safe(result.draft) || !result.draft.trim() || result.draft.length > 20000) throw Error('The new text came back incomplete. Go on, and I finish it.');
     const i = spec.job === 'brief' ? -1 : spec.after;
     edits.push({ i, afterId: map.ps[i]?.id ?? null, text: result.draft.trim(), reason, kind: spec.job });
   }
   if (spec.job === 'order') {
     const order = result.order;
     if (!Array.isArray(order) || order.length !== map.chapters.length || new Set(order).size !== order.length ||
-        order.some((k) => !Number.isInteger(k) || !map.chapters[k])) throw Error('The order omitted or repeated a chapter. Resume to try again.');
+        order.some((k) => !Number.isInteger(k) || !map.chapters[k])) throw Error('The new order left out or repeated a chapter. Go on, and I try again.');
     const next = order.flatMap((k) => map.ps.slice(map.chapters[k].i, map.chapters[k].end + 1));
     if (next.some((p, i) => p.i !== i)) {
       let far = -1;
@@ -240,7 +240,7 @@ function finish(map, spec, parts, result) {
         return (far > i || i !== k) && map.ps.slice(map.chapters[i].i, map.chapters[i].end + 1).some((p) => p.numbered || !editable(p,spec));
       });
       if (blocked) {
-        return { edits, summary: 'I left the order unchanged because the proposed move includes protected passages.', issues: notes(map,result) };
+        return { edits, summary: 'I left the order as it is, because the better one would tear apart something that has to stay as it is.', issues: notes(map,result) };
       }
       edits.push({ kind: 'order', order, reason, text: order.map((k) => map.chapters[k].label).join('\n') });
     }
@@ -263,7 +263,8 @@ function revision(map, edits) {
   return { changes, order: ids.length ? ids : undefined };
 }
 
-function projected(map, edits) {
+/** @param round tells the paragraphs that this pass adds from those of an earlier one */
+function projected(map, edits, round = 0) {
   const { changes, order } = revision(map, edits);
   const byId = new Map(map.ps.map((p) => [p.id, { id: p.id, page: map.summary.estimated ? 1 : p.page,
     heading: p.level, hard: p.hard, numbered: p.numbered, text: p.text, protection: p.lock }]));
@@ -273,10 +274,51 @@ function projected(map, edits) {
     if (e.id) byId.get(e.id).text = e.text;
     else {
       if (!insertions.has(e.afterId)) insertions.set(e.afterId, []);
-      insertions.get(e.afterId).push({ id: 'new' + (++n), page: byId.get(e.afterId)?.page || 1, text: e.text, heading:e.heading });
+      insertions.get(e.afterId).push({ id: 'new' + (round ? round + '.' : '') + (++n), page: byId.get(e.afterId)?.page || 1, text: e.text, heading:e.heading, kind: e.kind, reason: e.reason });
     }
   }
   return [null, ...(order || byId.keys())].flatMap((id) => [...(id ? [byId.get(id)] : []), ...(insertions.get(id) || [])]);
 }
 
-module.exports = { TASKS, ANALYSIS, editable, settings, split, summary, packet, checked, notes, merge, finish, revision, projected, visible };
+/** What several passes after one another come to, as one set of changes to the original: a paragraph that was put right and
+ *  then shortened is one change with both reasons. @param steps [{ map, edits, accepted: kinds }], each map the result of the one before
+ *  @returns { changes, order, acceptKinds }, as ../library/revisions.js wants them */
+function compose(steps) {
+  const about = new Map(), was = new Map(steps[0].map.ps.map((p) => [p.id, p]));
+  let list = steps[0].map.ps, orderReason;
+  const tell = (id, e, accepted) => {
+    const now = about.get(id) || { kinds: [], reasons: [], accepted: true };
+    if (!now.kinds.includes(e.kind)) now.kinds.push(e.kind);
+    if (!now.reasons.includes(e.reason)) now.reasons.push(e.reason);
+    now.accepted &&= accepted.includes(e.kind);
+    about.set(id, now);
+  };
+  for (const [round, { map, edits, accepted = [] }] of steps.entries()) {
+    for (const e of revision(map, edits).changes) if (e.id) tell(e.id, e, accepted);
+    orderReason = edits.find((e) => e.order)?.reason || orderReason;
+    list = projected(map, edits, round);
+    for (const p of list) if (p.reason) tell(p.id, p, accepted);
+  }
+  const changes = [], ids = [], acceptKinds = new Set();
+  let after = null;
+  for (const p of list) {
+    const old = was.get(p.id), said = about.get(p.id);
+    if (old) {
+      ids.push(p.id);
+      after = p.id;
+      if (old.text === p.text) continue;
+    }
+    // Word shows the kind as who made the change, and takes or marks a whole kind at a time.
+    const kind = said.kinds.join(' + ');
+    changes.push({ ...(old ? { id: p.id } : { afterId: after, heading: p.heading ? 1 : 0 }), kind, text: p.text, reason: cut(said.reasons.join(' '), 4000), accepted: said.accepted });
+  }
+  for (const c of changes) if (c.accepted) acceptKinds.add(c.kind);
+  for (const c of changes) {
+    if (!c.accepted && acceptKinds.has(c.kind)) c.kind += ', to check';
+    delete c.accepted;
+  }
+  const same = list.length && ids.every((id, i) => id === steps[0].map.ps[i].id);
+  return { changes, order: same ? undefined : ids, orderReason, acceptKinds: [...acceptKinds, ...(steps.at(-1).accepted || []).filter((k) => k === 'order')] };
+}
+
+module.exports = { compose, TASKS, ANALYSIS, editable, settings, split, summary, packet, checked, notes, merge, finish, revision, projected, visible };

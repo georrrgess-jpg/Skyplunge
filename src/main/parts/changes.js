@@ -9,6 +9,7 @@ const { local, read, current, run, extensions } = require('../changes/read');
 const { folders, threads, attachments, describe } = require('../changes/earlier');
 const { prepare, available, explain } = require('../changes/explain');
 const { save, draft } = require('../changes/output');
+const { example } = require('../changes/example');
 
 const ordinals = 'first second third fourth fifth sixth seventh eighth ninth tenth'.split(' ');
 function command(s) {
@@ -28,7 +29,7 @@ module.exports = (ctx) => {
   const { home, talk, settings, agent, parts } = ctx;
   const dialog = () => (ctx.electron || require('electron')).dialog;
   let sources = [null, null], session, work, ticket, generation = settings.keyGeneration;
-  let options = new Map(), messages = new Map();
+  let options = new Map(), messages = new Map(), given = null;
   const tell = (text) => talk.emit('local-caption', { kind: 'say', text });
   const progress = (text) => home.tell('changes', { progress: text });
   function clear() {
@@ -51,6 +52,15 @@ module.exports = (ctx) => {
     clear();
     sources = pair;
     return view();
+  }
+  /** What the door of Documents handed over, or the ready example: the older of two on the left. */
+  async function take(signal) {
+    const files = given;
+    given = null;
+    const list = await Promise.all(files.map((file) => local(file, signal)));
+    if (list.length === 1) return choose([null, list[0]]);
+    if (list[0].stamp === list[1].stamp) throw Error('That is the same file twice. Choose two different ones.');
+    return { ...choose(list.sort((a, b) => a.time - b.time)), begin: true };
   }
   const exclusive = (fn) => async (data, check) => {
     if (work) throw Error('Wait for the current step to finish, or stop it first.');
@@ -86,8 +96,10 @@ module.exports = (ctx) => {
     return [...options].map(([id, item]) => ({ id, ...describe(item) }));
   }
   const visit = page(ctx, 'changes', {
-    view,
+    view: () => ({ ...view(), given: !!given }),
     stop,
+    given: exclusive((_, check, signal) => (given ? take(signal) : view())),
+    sample: exclusive(() => choose(example())),
     reset() { dispose(); return view(); },
     choose: exclusive(async ({ side }, check, signal) => {
       const both = side === 'both';
@@ -159,6 +171,7 @@ module.exports = (ctx) => {
       check();
       ticket = null;
       session = { id: randomUUID(), sources: pair, docs: result.keys && docs, hash: docs[0].hash, result, tracked: result.tracked, used: false };
+      if (pair.every((s) => s.file)) parts.documents?.used?.({ tool: 'changes', name: pair[0].name + ' and ' + pair[1].name, files: pair.map((s) => s.file) });
       return { id: session.id, ...result };
     }),
     preview: exclusive(({ id }) => {
@@ -225,5 +238,5 @@ module.exports = (ctx) => {
   talk.on('stopped', stop);
   talk.on('account-changed', expire);
   ctx.onSettings?.(() => { if (generation !== settings.keyGeneration) expire(); });
-  return {};
+  return { give(files) { given = files.slice(0, 2); } };
 };

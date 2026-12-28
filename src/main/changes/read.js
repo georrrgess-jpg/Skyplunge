@@ -44,7 +44,7 @@ async function local(file, signal) {
   if (!stat.size || stat.size > limit(kind)) throw Error('Choose a nonempty file up to ' + (limit(kind) >> 20) + ' MB.');
   return { file, name: path.basename(file), kind, stamp: stamp(stat), time: Number(stat.mtimeMs) };
 }
-const stale = () => { throw Error('A file changed or moved. Select the two versions again.'); };
+const stale = () => { throw Error('One of the files was changed or moved. Choose the two versions again.'); };
 async function current(source, signal) {
   signal.throwIfAborted();
   if (source.file && (stamp(await safeStat(source.file, signal)) !== source.stamp || source.allowed?.() === false)) stale();

@@ -93,7 +93,7 @@ async function ask({ agent, settings, talk }, packet, selected, signal) {
   }
   signal?.throwIfAborted();
   if (!settings.key()) throw new Error('Add an OpenAI key in Settings to ask about these labels.');
-  if (agent.spent >= agent.limit) throw new Error('I reached the session limit. Check Pace and cost before asking about these labels.');
+  if (agent.spent >= agent.limit) throw new Error('Your spending limit is reached, so nothing was sent. You can raise it under Cost.');
   const { thrift, socket } = agent;
   const { model, effort, tier } = thrift.pick({ asked: '', stuck: 0 });
   const body = {

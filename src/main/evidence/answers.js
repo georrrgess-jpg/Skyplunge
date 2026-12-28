@@ -146,7 +146,7 @@ async function answer({ agent, talk, settings }, prepared, signal) {
   const { fields, excerpts } = prepared, empty = fields.map(() => null);
   if (signal?.aborted || !excerpts.length) return empty;
   if (!settings.key()) throw new Error('Add your OpenAI key in Settings to ask about this document.');
-  if (agent.spent >= agent.limit) throw new Error('I reached the session limit. Check Pace and cost before sending excerpts.');
+  if (agent.spent >= agent.limit) throw new Error('Your spending limit is reached, so nothing was sent. You can raise it under Cost.');
   const { thrift, socket } = agent;
   const { model, effort, tier } = thrift.pick({ asked: '', stuck: 0 });
   const body = {

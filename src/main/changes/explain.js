@@ -49,7 +49,7 @@ function prepare(ctx, result) {
 function available(ctx, ticket) {
   if (ticket.session !== ctx.agent.thrift.session) throw Error('The session changed. Review the excerpts again.');
   if (!ctx.settings.key()) throw Error('Add your OpenAI key in Settings to get explanations.');
-  if (!(ctx.agent.limit - ctx.agent.spent >= ticket.budget)) throw Error('This may exceed your session budget. Check Pace and cost.');
+  if (!(ctx.agent.limit - ctx.agent.spent >= ticket.budget)) throw Error('That would go past your spending limit. You can raise it under Cost.');
 }
 async function explain(ctx, ticket, signal, check) {
   const { body, shown, session } = ticket;

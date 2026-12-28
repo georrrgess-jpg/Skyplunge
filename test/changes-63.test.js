@@ -333,7 +333,7 @@ test('One reviewed, bounded explanation request, no tools or retries, no text fr
   await assert.rejects(r.call('explain', { id, token: 'unknown' }), /Review/);
   const q = { id, token: preview.token, input: 'DO_NOT_SEND_THIS' };
   r.ctx.agent.spent = 0.99999;
-  await assert.rejects(r.call('explain', q), /budget/);
+  await assert.rejects(r.call('explain', q), /spending limit/);
   r.ctx.agent.spent = 0;
   const lines = await r.call('explain',q);
   assert.equal(lines.length,10);

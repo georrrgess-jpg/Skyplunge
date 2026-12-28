@@ -12,6 +12,7 @@ const { make } = require('../src/main/rules/pages');
 const { fromText } = require('../src/main/library/revision-package');
 const revisions = require('../src/main/library/revisions');
 const { build, browse, overview } = require('../src/main/manuscript/map');
+const { notice, mend } = require('../src/main/manuscript/notice');
 const plan = require('../src/main/manuscript/plan');
 const docs = require('../src/main/manuscript/documents');
 const crew = require('../src/main/crew/manuscript');
@@ -83,7 +84,7 @@ test('No authority in a file or a reply · scoped edits, overrides and fact rete
   assert.equal(plan.editable(map.ps[2],{ allowProtected:true }),true);
   assert.equal(plan.editable({ hard:true,lock:'table' },{ allowProtected:true }),false);
   assert.equal(plan.editable({ lock:'Private value' },{ allowProtected:true }),false);
-  assert.throws(() => plan.settings(map,{ job:'shorten',target:1 }),/protected/);
+  assert.throws(() => plan.settings(map,{ job:'shorten',target:1 }),/have to stay/);
   for (const [a,z] of [['The cost is $20.','The cost is $2.'],['We must act.','We may act.'],['See [11] now.','See it now.']]) {
     const m = mapOf([a]), s = plan.settings(m,{ job:'shorten',target:2 });
     const r = plan.checked(m,plan.split(m,s)[0],s,{ summary:'Review',edits:[{id:'p1',text:z,reason:'Remove detail.'}] });
@@ -166,7 +167,7 @@ test('Private visits · direct voice · estimate ticket · four lanes · grouped
     const { revision } = v;
     assert.equal(v.doc.map.chapters,8);
     assert.equal(r.sent.length,0);
-    await assert.rejects(r.call('start',{ revision,token:'forged' }),/time and cost/);
+    await assert.rejects(r.call('start',{ revision,token:'forged' }),/time and the price/);
     await r.start();
     const result = await r.finish();
     assert.equal(r.peak,4);
@@ -251,7 +252,7 @@ test('Check protected moves and keep the author of a paginated citation', () => 
   assert.equal(check('Smith').edits.length,1);
   assert.equal(check('Jones').edits.length,0);
   map.ps[1].hard = true;
-  assert.throws(() => plan.settings(map,{job:'order'}),/Protected sections/);
+  assert.throws(() => plan.settings(map,{job:'order'}),/has to stay/);
 });
 
 test('Order, drafts, shorten, fact and citations keep their exact anchors',async () => {
@@ -272,12 +273,12 @@ test('Order, drafts, shorten, fact and citations keep their exact anchors',async
     const { edits } = plan.finish(map,spec,[],{ summary:'Structural edit',order:[1,0],draft:'Overview\nThe essential details.' });
     const expected = plan.projected(map,edits).map((r) => r.text);
     const dest = path.join(dir,job + '.docx');
-    const copy = await docs.exportCopy(source,dest,spec,edits,signal,() => {});
+    const copy = await docs.exportCopy(source,dest,spec,[{ map,edits }],signal,() => {});
     assert.ok(copy.verified && copy.tracked > 0);
     assert.deepEqual((await revisions.read(dest)).paragraphs.map((r) => r.text),expected);
     assert.equal(expected[job === 'chapter' ? 2 : 0],job === 'order' ? 'Chapter 2' : 'Overview');
   }
-  assert.throws(() => plan.finish(map,{ job:'order' },[],{ summary:'Missing',order:[1,1] }),/omitted/);
+  assert.throws(() => plan.finish(map,{ job:'order' },[],{ summary:'Missing',order:[1,1] }),/left out or repeated/);
 });
 
 test('Moved chapters and inserted material resolve source citations by stable id',async () => {
@@ -352,7 +353,7 @@ test('Failure in the last pass resumes only the failed transition batch',async (
     await r.call('choose');
     await r.start();
     await wait(() => !r.call('view').busy);
-    assert.match(r.call('view').message,/transition check/);
+    assert.match(r.call('view').message,/parts fit together/);
     assert.equal(r.call('view').review.stage,'seams');
     await r.start({resume:true});
     await r.finish();
@@ -462,9 +463,119 @@ test('A chapter title remains a Word heading in both tracked and accepted copies
   const result = plan.finish(source.map,spec,[],{summary:'New section',draft:'Fresh evidence\nA second paragraph.'});
   for (const acceptKinds of [[],['chapter']]) {
     const dest = path.join(dir,'Chapter-' + acceptKinds.length + '.docx');
-    await docs.exportCopy(source,dest,{...spec,acceptKinds},result.edits,new AbortController().signal,() => {});
+    await docs.exportCopy(source,dest,spec,[{ map:source.map,edits:result.edits,accepted:acceptKinds }],new AbortController().signal,() => {});
     const rows = (await revisions.read(dest)).paragraphs;
     assert.deepEqual(rows.map((p) => p.heading),[1,0,1,0]);
     assert.equal(rows[2].text,'Fresh evidence');
   }
+});
+
+test('What I noticed · mistakes, doubles, disagreements and long sentences are found here, and ordinary text is left alone',() => {
+  const usual = 'The department keeps every measurement in the archive and compares the measurement with the older report. ';
+  const long = 'This is a sentence that goes on because the person who wrote it could not decide where one thought ended and where the next one began, and so it runs over many lines until nobody who reads it knows any more what the beginning of it was about at all.';
+  const map = mapOf(['Chapter 1','We recieve the the letters. TEH office is open.',usual.repeat(7),'One measurment was lost.','The renewal interval is 30 days.','Chapter 2',
+    'The renewal interval is 45 days.','The colour is nice, and another color and a third color are nice as well.',long,'She said: “We recieve nothing.”']);
+  const list = notice(map), of = (kind) => list.filter((x) => x.kind === kind);
+  assert.deepEqual(of('typo').map((x) => [x.word,x.fix,x.i]),[['recieve','receive',1],['TEH','THE',1],['measurment','measurement',3]]);
+  assert.deepEqual(of('twice').map((x) => x.fix),['the']);
+  assert.deepEqual(of('differ').map((x) => [x.i,x.j]),[[4,6]]);
+  assert.deepEqual(of('both').map((x) => x.word),['colour']);
+  assert.equal(of('long').length,1);
+  for (const x of list) assert.ok(x.say && x.to > x.from && x.to <= map.ps[x.i].text.length,x.kind);
+  assert.equal(map.ps[1].text.slice(of('typo')[0].from,of('typo')[0].to),'recieve');
+  assert.deepEqual(mend(map,list).map((e) => [e.id,e.text]),[['p2','We receive the letters. THE office is open.'],['p4','One measurement was lost.']]);
+  // Names, doubles that are right, plurals and words that only look alike.
+  const fine = mapOf(['Walla Walla had had that that before. Ms. Freind lives there and Mr Teh as well.','The reports report on reporting. ' + 'We manage the manager who managed it and the management. '.repeat(8),
+    'It is mail@recieve.example and files/teh.txt.','We affect the effect and expect to except it.']);
+  assert.deepEqual(notice(fine).filter((x) => x.kind !== 'typo' || !/^(?:Freind|Teh)$/.test(x.word)).map((x) => x.word),[]);
+});
+
+test('Passes build on each other · plain mistakes for nothing, then a paid one on the result, one step back, and one copy with both',async () => {
+  const r = rig(async (p) => p.rows ? { summary:'Shorter.',edits:p.rows.filter((x) => x.text.includes('very long story')).map((x) => ({ id:x.id,text:x.text.replace('very long story','story'),reason:'Say it shorter.',kind:'tone' })) } : answer(p));
+  r.file = path.join(r.dir,'Story.txt');
+  r.dest = path.join(r.dir,'Story copy.docx');
+  fs.writeFileSync(r.file,'Chapter 1\nWe recieve a very long story.\nNothing here.\nChapter 2\nAnother very long story ends.');
+  const rev = (more) => ({ ...more,revision:r.call('view').revision });
+  try {
+    const first = await r.call('choose');
+    assert.deepEqual(first.doc.noticed.map((x) => [x.kind,x.n]),[['typo',1]]);
+    assert.equal(first.doc.plain,1);
+    const all = r.call('prices',rev());
+    assert.ok(all.prices.consistent.usd > 0 && all.prices.consistent.seconds > 0 && all.prices.order,'every job has its time and price before one asks');
+    const mended = await r.call('plain',rev());
+    assert.deepEqual([r.sent.length,mended.review.usd,mended.review.included,mended.review.job],[0,0,1,'plain']);
+    await r.call('decide',rev({ kind:'spelling',mode:'accept' }));
+    // The next one gets the mended text, not the original.
+    await r.start({ job:'tone' });
+    const next = await r.finish();
+    const told = r.sent.filter((p) => p.rows).flatMap((p) => p.rows.map((x) => x.text));
+    assert.ok(told.includes('We receive a very long story.') && !told.some((s) => /recieve/.test(s)),told.join(' | '));
+    assert.deepEqual([next.review.earlier,next.review.included,next.review.all],[[{ job:'plain',included:1 }],2,3]);
+    const page = r.call('read',rev({ chapter:0 }));
+    assert.deepEqual(page.rows[1].edit && [page.rows[1].text,page.rows[1].edit.text],['We receive a very long story.','We receive a story.']);
+    const saved = await r.call('save',rev());
+    assert.deepEqual([saved.tracked,saved.accepted],[2,0],'a line that both changed is one change, and it is marked as soon as one of them is');
+    const copy = (await revisions.read(r.dest)).paragraphs.map((p) => p.text);
+    assert.deepEqual([copy[1],copy[4]],['We receive a story.','Another story ends.']);
+    const comments = require('../src/main/library/zip').open(fs.readFileSync(r.dest)).text('word/comments.xml');
+    assert.match(comments,/recieve.*Say it shorter/s);
+    // After a restart both are still there, and the last one can be taken back.
+    r.leave();
+    const again = rig(answer,r.dir);
+    again.file = r.file;
+    again.dest = path.join(r.dir,'First only.docx');
+    const back = await again.call('restore');
+    assert.deepEqual([back.review.earlier.length,back.review.included],[1,2]);
+    const one = await again.call('undo',{ revision:back.revision });
+    assert.deepEqual([one.review.job,one.review.earlier,one.review.included,one.review.groups[0].mode],['plain',[],1,'accept']);
+    assert.equal((await again.call('save',{ revision:one.revision })).accepted,1);
+    assert.equal((await revisions.read(again.dest)).paragraphs[4].text,'Another very long story ends.');
+    const none = await again.call('undo',{ revision:one.revision });
+    assert.deepEqual([none.review,again.part.list()],[null,[]]);
+    again.leave();
+  } finally { r.leave(); }
+});
+
+test('An inserted chapter stays where it was put when the next pass changes it, and the ready example costs nothing and is never kept',async () => {
+  const map = mapOf(['Chapter 1','First.','Chapter 2','Second.']);
+  const add = [{ i:1,afterId:'p2',text:'New part\nIts text.',reason:'It was missing.',kind:'chapter' }];
+  const second = build(plan.projected(map,add,0)), at = second.ps.find((p) => p.text === 'Its text.');
+  const change = [{ id:at.id,i:at.i,text:'Its better text.',reason:'Say it better.',kind:'tone',offsets:[] },{ i:3,afterId:second.ps[3].id,text:'And one more',reason:'Also missing.',kind:'chapter' }];
+  const { changes,order } = plan.compose([{ map,edits:add },{ map:second,edits:change }]);
+  assert.equal(order,undefined);
+  assert.deepEqual(changes.map((c) => [c.afterId,c.text,c.kind,c.heading]),[['p2','New part','chapter',1],['p2','Its better text.','chapter + tone',0],['p2','And one more','chapter',1]]);
+  assert.match(changes[1].reason,/missing.*better/);
+  assert.equal(new Set(plan.projected(second,change,1).map((p) => p.id)).size,7,'no two paragraphs share a number');
+  const r = rig(answer);
+  try {
+    const v = await r.call('sample');
+    assert.equal(v.doc.example,true);
+    assert.ok(v.doc.noticed.length >= 5,'it shows each kind of thing');
+    await assert.rejects(r.call('estimate',{ job:'tone',revision:v.revision }),/example/);
+    const done = await r.call('plain',{ revision:v.revision });
+    assert.equal(done.review.stage,'done');
+    assert.deepEqual([r.sent.length,r.part.list()],[0,[]]);
+  } finally { r.leave(); }
+});
+
+test('Work from before 7.0 opens again, and a file from the door of Documents opens by itself',async () => {
+  const r = rig(answer);
+  r.file = path.join(r.dir,'Old.txt');
+  fs.writeFileSync(r.file,example);
+  const seen = [];
+  r.ctx.parts = { documents:{ used:(x) => seen.push(x) } };
+  r.part.give([r.file]);
+  try {
+    assert.equal(r.call('view').given,true);
+    const v = await r.call('given');
+    assert.equal(v.doc.name,'Old.txt');
+    assert.deepEqual(seen.at(-1),{ tool:'manuscript',name:'Old.txt',files:[r.file] });
+    await r.start();
+    await r.finish();
+  } finally { r.leave(); }
+  const { record } = require('../src/main/daily/common'), vault = record(r.ctx,'manuscript'), all = vault.read();
+  for (const s of Object.values(all)) delete s.layers;
+  vault.put(all);
+  const next = rig(answer,r.dir);
+  try { assert.deepEqual((await next.call('restore')).review.earlier,[]); } finally { next.leave(); }
 });

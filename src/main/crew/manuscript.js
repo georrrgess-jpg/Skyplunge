@@ -60,8 +60,8 @@ function editor(ctx, spec, choice, signal, valid, paid, beforeRequest) {
   const check = () => {
     signal.throwIfAborted();
     valid();
-    if (!ctx.settings.key() || session !== agent.thrift.session) throw Error('The session changed. Review the estimate again.');
-    if (!(agent.spent + reserved < agent.limit)) throw Error('Paused at the session spending limit. Check Pace and cost before resuming.');
+    if (!ctx.settings.key() || session !== agent.thrift.session) throw Error('Something changed since I worked out the price. Look at it once more.');
+    if (!(agent.spent + reserved < agent.limit)) throw Error('I stopped at your spending limit. You can raise it under Cost and go on from here.');
   };
   return async (stage, data) => {
     check();
@@ -100,7 +100,7 @@ function editor(ctx, spec, choice, signal, valid, paid, beforeRequest) {
       signal.throwIfAborted();
       valid();
       try { return JSON.parse(answer.replace(/^\s*\x60{3}(?:json)?|\x60{3}\s*$/gi, '')); }
-      catch { throw Error('One reply could not be read. Resume to retry the unfinished part.'); }
+      catch { throw Error('One answer could not be read. Go on, and I do that part again.'); }
     } finally {
       reserved -= provision;
       inFlight.delete(receipt);
@@ -193,7 +193,7 @@ async function run({ ctx, map, tasks, spec, state, choice, workers, signal, vali
   await pool(batches(tasks), workers, state.seams, async (i) => {
     const pairs = edges.slice(i * size, (i + 1) * size);
     const result = await ask('seams', { map: summary(map, new Set()), pairs });
-    if (!Array.isArray(result?.issues)) throw Error('The transition check was incomplete. Resume to retry it.');
+    if (!Array.isArray(result?.issues)) throw Error('I didn’t get to the end of checking how the parts fit together. Go on, and I do it again.');
     state.seams[i] = notes(map,result);
     checkpoint('seams');
   }, signal);
