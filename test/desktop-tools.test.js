@@ -199,6 +199,38 @@ test('Guides read only fixed copy, release speech ownership and require the visi
   talk.asked=true;
   assert.equal(voice('open the newspaper'),undefined);
 });
+test('Who asks aloud to be shown around hears the steps, unless they turned that off; who types reads them',() => {
+  const {talk,page,voice,events} = setup();
+  // On a page of his own words, and on one of the tools that take the guide themselves.
+  page.arrive('settings');
+  const asked = () => events.at(-1)[1];
+  voice('Show me around');
+  assert.equal(asked().orient.aloud,true);
+  talk.desktopCommand('Show me around','typed').run();
+  assert.equal(asked().orient.tip,'tour');
+  assert.equal(asked().orient.aloud,undefined);
+  page.save({voice:false});
+  voice('Show me around');
+  assert.equal(asked().orient.aloud,undefined);
+  page.arrive('paper');
+  voice('Guide me');
+  assert.deepEqual([asked().request.act,asked().request.quiet],['guide',undefined]);
+  talk.desktopCommand('Guide me','typed').run();
+  assert.deepEqual([asked().request.act,asked().request.quiet],['guide',true]);
+});
+test('Pages are found by the name they have now and by the one they had',async(t) => {
+  const pages = new Map();
+  const {talk,opened,requests} = await require('./all-parts').everyone(t,{real:true,pages});
+  const count = requests.length;
+  for (const [said,page] of [['open the cost page','coach'],['open cost coach','coach'],['open fill in the rest','finish'],['open finish it','finish'],['open table from files','evidence'],['open the evidence tables','evidence'],
+    ['open review a long text','manuscript'],['open compare two versions','changes'],['open compare files','changes'],['open setups','spaces'],['open programs I know','programs'],['open quick access','settings#s-panel'],
+    ['open the learning page','learn'],['open the everyday page','everyday'],['open automate','automate']]) {
+    opened.length = 0;
+    await talk.submit(said,{direct:'typed'});
+    assert.deepEqual(opened,[page],said);
+  }
+  assert.equal(requests.length,count,'none of it costs anything');
+});
 test('Real Session routes final speech and typed Home input locally, preserving quick answers and other programs',async(t) => {
   const pages = new Map();
   const {talk,opened,requests,ctx} = await require('./all-parts').everyone(t,{real:true,pages});

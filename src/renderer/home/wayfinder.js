@@ -21,7 +21,7 @@ const PLACES = {
 /** The parts of the window itself. */
 const WINDOW = { page: '#page h1', leaves: '#page .leaves', find: '#seek, #names', style: '#strip .customize', side: '#strip .side-mode', screen: '#strip .screen-mode' };
 const synonyms = {
-  search: ['find anything'], 'search bar': ['find anything'], shortcuts: ['keyboard shortcuts'], guide: ['show me around'], help: ['show me around'],
+  search: ['find anything'], 'search bar': ['find anything'], shortcuts: ['keyboard shortcuts'], guide: ['show me around'], 'guide me': ['show me around'], help: ['show me around'],
   fullscreen: ['full screen', 'enter full screen', 'exit full screen'], 'full screen': ['fullscreen', 'enter full screen', 'exit full screen'],
   'new deck': ['new', 'new deck of cards'], 'new cards': ['new'], 'next step': ['next'],
   'previous step': ['previous', 'back'], 'show answer': ['reveal', 'reveal answer'], 'reveal answer': ['reveal', 'show answer'],

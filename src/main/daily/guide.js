@@ -64,7 +64,7 @@ const tips = {
   tutorials: 'Record a job once, and you get a guide with pictures.',
   coach: 'What I cost you, where it goes, and what you can save.',
   play: 'Say “Jump out of your bar”, then “Do a backflip”. Say “Go home” to end the visit.',
-  settings: 'Type what you’re looking for in the search, or say it: “Turn on suggestions while I write”.',
+  settings: 'Type what you’re looking for in the search, or say it: “Make your text bigger”.',
   changes: 'Choose the newer file first. I look for the earlier one in your folders or a mail. Say “Accept all but the third” to go through a marked copy.',
   manuscript: 'Open a document and you get a map of it. I tell you what a job costs before I begin.',
   programs: 'Say “Learn this program” while it’s in front. You can read what I know and take it away here.',

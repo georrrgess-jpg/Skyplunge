@@ -47,7 +47,7 @@ async function open(t,narrow=false,input=card,request) {
   const quick = {tools,guide,prefs:preferences({size:narrow ? 'largest':'normal'}),pinned:false,docked:narrow,request};
   await p.open('home',narrow ? 465:1150,narrow ? 696:840,preload,
     {settings,ease:easeOf(settings,{},{zoomed:true}),id:fixture.id,quick,initial});
-  await p.waitFor(()=>document.querySelector('.dish') && !!document.querySelector('[data-toolkey=guide]'));
+  await p.waitFor(()=>document.querySelector('.dish') && !!document.querySelector('#strip .side-mode'));
   const click = (label) => p.evaluate((name) => {
     const area = document.querySelector('dialog[open]') || document.querySelector('.dinner-page');
     [...area.querySelectorAll('button')].find((b)=>b.textContent===name).click();
@@ -100,7 +100,7 @@ test('Remaining groceries follow rapid checks, failed writes, aisle jumps and ke
     await document.fonts.ready;
     await new Promise((r)=>requestAnimationFrame(()=>requestAnimationFrame(r)));
     return document.activeElement === document.querySelector('.dinner-shopping h2') &&
-      document.activeElement.getBoundingClientRect().top >= document.querySelector('#toolrail').getBoundingClientRect().bottom &&
+      document.activeElement.getBoundingClientRect().top >= document.querySelector('#strip').getBoundingClientRect().bottom &&
       boxes()[0].getBoundingClientRect().bottom < document.querySelector('#page').getBoundingClientRect().bottom;
   }),true);
   await click('Remaining only');
@@ -201,7 +201,7 @@ test('A keyboard choice, preview and cancel leave dinner intact, then a spoken f
   await check();
 });
 
-for (const largest of [false,true]) test('Swap details and actions stay reachable at 200% zoom in '+(largest ? 'Desktop tools with Largest text' : 'Home'),async (t) => {
+for (const largest of [false,true]) test('Swap details and actions stay reachable at 200% zoom in '+(largest ? 'the side panel with Largest text' : 'Home'),async (t) => {
   const {p,click,reply,check,writes} = await open(t,largest);
   const ease = easeOf({textSize:200,typeface:'easy',contrast:'high',motion:'less'},{},{zoomed:true});
   await p.evaluate(async (next)=>(await import('./ease.js')).applyEase(next),ease);

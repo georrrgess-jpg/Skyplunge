@@ -44,6 +44,23 @@ function start(t, pages = {}) {
     answers: () => reports.filter(([p, v]) => p === 'start' && v.answer).map(([, v]) => v.answer) };
 }
 
+test('“Show me first” beside the box asks for the plan in words, but not for a sum, a question or something said that way already', async (t) => {
+  const p = start(t);
+  p.ctx.parts.review = {};
+  const go = (text, first) => p.pages.start.run({ direct: 'typed', text, first });
+  await go('Tidy my downloads', true);
+  await go('Tidy my downloads', false);
+  await go('Show me first, tidy my downloads', true);
+  await go('12 * 12', true);
+  await tick();
+  assert.deepEqual(p.sent.map(([text]) => text).filter((text) => /downloads/.test(text)), ['Show me first, Tidy my downloads', 'Tidy my downloads', 'Show me first, tidy my downloads']);
+  assert.equal(p.sent.some(([text]) => /^Show me first.*12/.test(text)), false);
+  delete p.ctx.parts.review;
+  p.sent.length = 0;
+  await go('Tidy my downloads', true);
+  assert.deepEqual(p.sent.map(([text]) => text), ['Tidy my downloads'], 'without that part nothing is put in front that nobody would understand');
+});
+
 test('a burst of views reads each source once, reuses the same snapshot and only requests summary history', async (t) => {
   const slow = deferred();
   const p = start(t, {

@@ -170,6 +170,7 @@ module.exports = (ctx) => {
     if (!intent) return navigate(text, source);
     return {care:'soon',run:() => {
       if (source !== 'typed' && source !== 'spoken') return {answer:'Ask me directly for that.',voice:''};
+      if (intent.act === 'guide' && source === 'typed') intent.quiet = true; // who types reads it, too
       const {act,page} = intent;
       if (act === 'shopping' && here !== 'dinner' && !intent.frame) {
         // Include hidden lists. Use the widget's normal show action so the

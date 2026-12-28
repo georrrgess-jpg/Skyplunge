@@ -210,7 +210,7 @@ async function check(mode) {
     assert.equal(JSON.parse(result).values.city, 'Exampleton');
   }
   for (const name of ['guard', 'translation', 'sidekick', 'play']) {
-    await run(`document.querySelector('#side button[data-page="${name}"]').click()`);
+    home.open(name);
     await page(name);
     assert.ok(await run('!document.body.innerText.includes("Exampleton")'));
     assert.equal(privacy.active(), name !== 'play', name);
@@ -250,14 +250,14 @@ async function check(mode) {
     assert.ok(privacy.active());
   };
   await say('Open desktop tools');
-  await wait('!!document.querySelector(".quick-page .deck-tool") && document.body.classList.contains("toolbox")');
+  await wait('!!document.querySelector("#s-panel .switch") && document.body.classList.contains("toolbox")');
   assert.equal(win.getBounds().width,614);
-  await say('Guide me through Finish it');
-  await wait('!!document.querySelector(".finish-page .guide-target")');
+  await say('Guide me through Fill in the rest');
+  await wait('!!document.querySelector(".finish-page") && !!document.querySelector(".way-card")');
   await say('Next step');
-  await wait('!!document.querySelector(".daily-pair.guide-target")');
+  await wait('document.querySelector(".way-top small")?.textContent.startsWith("2 of")');
   await say('Stop the guide');
-  await wait('!document.querySelector(".tool-step")');
+  await wait('!document.querySelector(".way-card")');
   await click('Try an example');
   await wait('document.querySelectorAll(".pattern-scroll input").length === 7');
   await say('Open the newspaper');
@@ -453,7 +453,7 @@ async function check(mode) {
   assert.equal(privacy.active(), false);
   assert.deepEqual(errors, []);
   fs.writeFileSync(path.join(profile, 'passed'), mode);
-  console.log('Electron ' + mode + ' passed. Desktop tools, voice navigation, sandbox, privacy transitions and defaults. ' +
+  console.log('Electron ' + mode + ' passed. Side panel, voice navigation, sandbox, privacy transitions and defaults. ' +
     (encrypted ? 'Verified encrypted My details write and readback.' : 'No OS encryption backend, skipped card write.'));
 }
 

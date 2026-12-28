@@ -42,7 +42,7 @@ export function sidePanel({ enabled, room, ask, ui, go, tour }) {
     if (!current || current.el.inert || current.name !== page || document.querySelector('dialog[open]')) return;
     const act = request?.act;
     if (!act || ['side', 'full', 'show'].includes(act)) return;
-    if (GUIDE[act] && current.el.dataset.cooking !== 'true') return tour.show({ tip: GUIDE[act], aloud: state.prefs.voice !== false });
+    if (GUIDE[act] && current.el.dataset.cooking !== 'true') return tour.show({ tip: GUIDE[act], aloud: !request.quiet && state.prefs.voice !== false });
     tour.close();
     for (const fn of current.ears) fn({ quick: request });
   }
