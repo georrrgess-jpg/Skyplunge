@@ -237,7 +237,7 @@ module.exports = (ctx, more = {}) => {
       if (!NEWER.test(t)) return null;
       return tell(async () => {
         const heard = await updates.look().then(() => true, () => false), { newer } = updates;
-        if (newer) return home.open('news'), { answer: `Yes, Bob ${newer.version} is there. Press “Update now” when it suits you. It takes about a minute.` };
+        if (newer) return home.open('news'), { answer: `Yes, Bob ${newer.version} is there. Press “Update now” when it suits you.` };
         return { answer: heard ? `I’m Bob ${updates.version}, and that is the newest there is.` : `I’m Bob ${updates.version}. I couldn’t reach GitHub just now to see whether there is a newer one.` };
       });
     },

@@ -274,7 +274,7 @@ module.exports = (ctx,{ fetchFeed = collect, fetchStory = article, fetchPicture 
       if (open && !p) return { answer:'Choose what you like to read about. Then I make your first paper.' };
       if (fresh || (/^make /.test(t) && issue?.day !== localDay(new Date()))) {
         if (!job) make(true,fresh).catch(() => {});
-        return { answer:'I’m making your paper. That takes about a minute.' };
+        return { answer:'I’m making your paper.' };
       }
       if (!issue) return { answer:'There is no paper yet. Press “Make my paper”, or say “Make my morning paper”.' };
       if (t.startsWith('read ')) { read(issue.at); return { answer:'Reading the paper.', voice:'' }; }

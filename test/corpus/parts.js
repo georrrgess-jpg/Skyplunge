@@ -86,7 +86,7 @@ exports.SAID = {
   manuscript: ['open long documents', 'review a long text', 'where do we say something else about this', 'shorten this document to 1200 words'],
   comments: ['go through the comments in this PDF', 'what are the open comments in this document', 'work through the comments in this document', 'go through the comments in my Word file', 'what do the comments in this document say', 'answer the comments in my draft', 'help me work through the feedback in this document', 'open work through comments'],
   doctor: ['[excel] why is the total so high', 'check this Excel sheet for mistakes', 'check this spreadsheet', 'are there any mistakes in this sheet', 'explain this sheet', '[excel] why is this number so high', 'why is B12 so low', '[excel] where does this number come from', 'check my budget spreadsheet', 'does this spreadsheet have any errors', 'have a look at my excel sheet and see if anything\'s wrong', '[excel] why is that so high', '[excel] why is profit so low in March', '[excel] why is my total negative', '[excel] what makes up this number', 'what\'s going on in this spreadsheet', 'explain this sheet in one minute', '[excel] show me the mistakes', 'fix the mistakes in this spreadsheet', 'what does this workbook do', 'open the spreadsheet doctor'],
-  pdf: ['black out the names in this document', 'change the date in this pdf to the 4th of May', 'sign this contract', 'can you sign this pdf for me', 'put my signature on the lease', 'draw my signature', 'black out my address in this pdf', 'redact all account numbers', 'take out my address and all account numbers',
+  pdf: ['black out the names in this document', 'change the date in this pdf to the 4th of May', 'sign this contract', 'sign the pdf with Ana\'s name', 'can you sign this pdf for me', 'put my signature on the lease', 'draw my signature', 'black out my address in this pdf', 'redact all account numbers', 'take out my address and all account numbers',
     'cross out my name in this scan', 'change Monday to Friday in this pdf', 'reorder the pages of this pdf', 'how small can this pdf get', 'put a stamp on this pdf', 'edit this pdf', 'work on a pdf'],
   ring: ['what have I used in the ring', 'how often do I use the ring at my mouse', 'change the places in my ring', 'what is in the ring', 'open the settings of the ring', 'delete the counts of the ring'],
   programs: ['learn this program', 'open program guides'],
@@ -541,7 +541,7 @@ exports.SAID = {
     'what countries are in G7', 'how do you row a boat', 'what is the total population of France',
   ],
   times: [
-    '[busy] how far are you?', '[busy] how much longer', '[busy] how long will that take?', '[busy] tell me when it takes longer', 'how long would it take you to compare five laptops', 'which jobs are slow',
+    '[busy] how far are you?', '[busy] how much longer', '[busy] how long will that take?', '[busy] how long\'s that gonna take', '[busy] are we nearly there', '[busy] when\'s it gonna be ready', '[busy] is this gonna take long', '[busy] what percent are you at', '[busy] you done yet', '[busy] how long is left', '[busy] tell me when it takes longer', 'how long would it take you to compare five laptops', 'which jobs are slow',
     'call me with a sound when you are done', 'ask me before anything over five minutes', 'always tell me how long it will take', 'don’t ask me about long jobs any more',
   ],
   jobs: [

@@ -121,7 +121,7 @@ module.exports = function buildplanPart(ctx) {
     if (!settings.key?.()) return { answer: `For ${a(name)} I need your OpenAI key. By heart I know ${KNOW}.` };
     if (Number.isFinite(agent.limit) && (agent.spent || 0) + PLAN_USD > agent.limit) return { answer: `${a(name)[0].toUpperCase()}${a(name).slice(1)} I would have to work out with the model, and that would go over your limit for today. By heart I know ${KNOW}.` };
     const inches = /\binch|\bfeet\b|\bfoot\b|\bft\b|"/.test(text) || (kind === 'in' && !/\b(?:cm|centimet|met(?:er|re))/.test(text)), sizes = SIZES[inches ? 'in' : 'cm'], from = asked, epoch = talk.epoch;
-    talk.emit?.('caption', { kind: 'say', text: `I’ll plan ${a(name)}. It takes a moment and costs about 1¢.`, voice: `I'll plan ${a(name)}. That takes a moment.` });
+    talk.emit?.('caption', { kind: 'say', text: `I’ll plan ${a(name)}. It costs about 1¢.`, voice: `I'll plan ${a(name)}.` });
     const ask = async (material, line) => {
       try {
         return own.read(await once.data(own.BRIEF(inches), material, line, { read: (t) => dataIn(t) || { none: true } }));

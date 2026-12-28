@@ -59,7 +59,7 @@ function hero(tiles, suggested, supported) {
   if (on.length) return { state: 'connected', title: 'Connected to ' + names(on), text: 'Ask me about a page you have open, or choose a tab below.', button: { op: 'tabs', label: 'Show my tabs' } };
   if (waiting) return { state: 'almost', title: 'Almost there', text: waiting.text, button: waiting.todo };
   const first = tiles.find((t) => t.id === suggested);
-  if (first) return { state: 'new', title: 'Let me work in your tabs', text: 'My own extension lets me read a page you allow, press what you confirm and copy tables. It takes about a minute.', button: { op: 'setup', label: 'Connect ' + first.name, browser: first.id } };
+  if (first) return { state: 'new', title: 'Let me work in your tabs', text: 'My own extension lets me read a page you allow, press what you confirm and copy tables.', button: { op: 'setup', label: 'Connect ' + first.name, browser: first.id } };
   const [shut] = has('blocked');
   return shut ? { state: 'attention', title: shut.name + ' won’t let me in', text: shut.text, button: null } :
     { state: 'new', title: 'No browser for this yet', text: 'My link works in Chrome, Edge and Firefox. Install one of them, then come back.', button: null };

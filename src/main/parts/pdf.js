@@ -379,7 +379,7 @@ module.exports = (ctx) => {
     }
     return { care: wish.tool === 'sign' ? 'certain' : 'soon', files: true, run: async () => {
       let file = null, problem = '';
-      const { file: said, ...rest } = wish, what = said && meant(/^(?:this|that|it)\b(?!.*\.pdf$)/i.test(said) ? 'this pdf' : said.replace(/^(?:my|the|this|that) (?=.*\.pdf$)/i, ''), 'pdf');
+      const { file: said, other, ...rest } = wish, what = said && meant(/^(?:(?:this|that|it)\b(?!.*\.pdf$)|the pdf$)/i.test(said) ? 'this pdf' : said.replace(/^(?:my|the|this|that) (?=.*\.pdf$)/i, ''), 'pdf');
       if (what) what.ext = OPENS;
       if (what && !(visit.active() && open && what.pointed)) {
         try {
@@ -389,7 +389,8 @@ module.exports = (ctx) => {
         } catch (e) { problem = e.said ? `${e.message.replace(/[.\s]+$/, '')}. Choose the PDF in my window.` : 'Choose the PDF in my window.'; }
       }
       bring(file, rest);
-      return { answer: problem || (file || (visit.active() && open) || rest.tool === 'hand' ? (rest.hidden ? 'I show you what is hidden in it. One press takes it out.' : SAYS[rest.tool]) : 'Drop the PDF in my window, and I do the rest there.') };
+      const only = other ? 'I only put the signature on it that you’ve drawn yourself. ' : '';
+      return { answer: only + (problem || (file || (visit.active() && open) || rest.tool === 'hand' ? (rest.hidden ? 'I show you what is hidden in it. One press takes it out.' : SAYS[rest.tool]) : 'Drop the PDF in my window, and I do the rest there.')) };
     } };
   } });
   talk.on?.('stopped', stop);

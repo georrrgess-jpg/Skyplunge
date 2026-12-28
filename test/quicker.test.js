@@ -238,6 +238,13 @@ test('the table: the eight programs and Edge, each key once, and every saving be
   for (const [name, keys] of [['Refresh "Taxes 2026" (F5)', 'F5'], ['Up to "Desktop" (Alt + Up Arrow)', 'Alt+Up'], ['Back to Letters (Alt + Left Arrow)', 'Alt+Left']]) assert.equal(quicker('explorer', name)?.keys, keys, 'the folder in its name is no matter');
 });
 
+test('keys are only told for what was asked, not for something that begins alike', () => {
+  const keys = (program, s) => asked(program, s)?.keys || null;
+  for (const [program, s, want] of [['word', 'paste without formatting', 'Ctrl+Shift+V'], ['chrome', 'paste as plain text', 'Ctrl+Shift+V'], ['excel', 'paste values', 'Ctrl+Shift+V'], ['chrome', 'undo a closed tab', 'Ctrl+Shift+T'], ['chrome', 'reopening a closed tab', 'Ctrl+Shift+T'], ['explorer', 'a new folder', 'Ctrl+Shift+N'],
+    ['word', 'pasting', 'Ctrl+V'], ['word', 'make text bold', 'Ctrl+B'], ['powerpoint', 'adding a slide', 'Ctrl+M'], ['word', 'find and replace', 'Ctrl+H'], ['excel', 'inserting a row', 'Ctrl+Shift+=']]) assert.equal(keys(program, s), want, `${program}: ${s}`);
+  for (const s of ['close all windows', 'close all tabs', 'copy a file path', 'remove a link', 'print to pdf', 'merge and center', 'print preview', 'saving as pdf', 'a screenshot', 'paste a picture into the header']) for (const program of Object.keys(PROGRAMS)) assert.equal(keys(program, s), null, `${program}: ${s}`);
+});
+
 test('what is no question about a quicker way is left to others', () => {
   for (const s of ['is there a faster way to the airport', 'is there a faster train', 'what is the shortcut to the river', 'do it faster', 'faster', 'open quicker', 'what is the quickest route home', 'show me that again', 'is there a better way to phrase this', 'is there an easier recipe'])
     assert.ok(![ 'last', 'never', 'sum', 'forget'].includes(understand(s)?.act), s);

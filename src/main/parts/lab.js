@@ -78,7 +78,7 @@ module.exports = (ctx) => {
     needKey();
     if (making) throw new Error('I’m still building the picture before this one.');
     make(name).then((t) => { if (t) act(t.id), tell(`Your picture for ${t.title} is ready. ${t.idea}`); }, (e) => (tell(e.message), home.tell('lab', { trouble: e.message })));
-    return `I don’t have a picture for ${name} yet, so I’m building one. It takes about a minute and opens by itself.`;
+    return `I don’t have a picture for ${name} yet, so I’m building one. It opens by itself.`;
   }
 
   // --- guided ---------------------------------------------------------------------------------------------

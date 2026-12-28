@@ -61,6 +61,9 @@ test('risky steps are caught without the model’s help', () => {
 });
 
 test('spoken answers', () => {
+  for (const t of ['aye', 'Aye, go on.', 'och aye', 'yes boss', 'Yes, mate.']) assert.equal(classifyAnswer(t), 'yes', t);
+  for (const t of ['naw', 'nae', 'don’t bother', 'dinnae bother', 'leave it', 'naw mate']) assert.equal(classifyAnswer(t), 'no', t);
+  for (const t of ['cheers', 'sound', 'crack on', 'aye right', 'nae bother', 'aye but naw', 'aye aye captain my captain', 'yes boss called me', 'grand']) assert.equal(classifyAnswer(t), 'other', t);
   for (const t of ['Yes.', 'yeah do it', 'Go ahead', 'Bob, yes please', 'okay', 'Sure, sounds good.', 'Yes, send it, thanks']) assert.equal(classifyAnswer(t), 'yes', t);
   for (const t of ['No.', 'don’t', "Don't send it", 'wait', 'cancel', 'Okay, no.', 'Okay, wait.', 'Yeah, no.', 'Ok don’t.', 'Yes, but not yet.']) assert.equal(classifyAnswer(t), 'no', t);
   for (const t of ['Change the subject first', 'Sure, make it Friday instead', 'okay so what I told him was', 'yes but change the subject line to hello first']) assert.equal(classifyAnswer(t), 'other', t);

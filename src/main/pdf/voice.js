@@ -13,6 +13,7 @@ const IN = '(?: (?:in|on|from|out of|of|inside) (?<file>(?:my |the |this |that |
 const re = (s) => new RegExp(`^${s}$`, 'i');
 
 const SIGN = [re('sign (?:(?:on )?page \\w+ of )?(?<file>.{2,90})'), re('(?:put|add|place|insert|set) (?:my |a )?signature (?:on|onto|under|in|into|to|below) (?<file>.{3,90})')];
+const WITH_NAME = /^sign (?<file>(?:the |this |that |my |these |an? )?[^,;]{2,80}?) (?:with|in|using|as) (?<who>my|the|an?|[\p{L}][\p{L}.' -]{1,40}?(?:'s?)?) (?:full |own |drawn )?(?:name|signature|initials)$/iu;
 const HAND = re("(?:(?:draw|make|save|change|redo|replace|set up|add|record|take|show(?: me)?|open) (?:me )?(?:my|a new|my own)(?: new| saved)? signature|(?:i want to )?(?:draw|write) my signature|(?:use|take) (?:a )?photo (?:of|for) my signature)");
 const FORGET = re('(?:delete|remove|forget|erase|throw away) (?:my|the)(?: saved| kept)? signature(?: you (?:have|saved|kept|keep))?');
 const BLACK = [re(`(?:black(?: |-)?out|redact|blank out|censor)(?: out)? (?<what>.+?)${IN}`), re(`(?:make|turn) (?<what>.+?) (?:black|unreadable)${IN}`)];
@@ -42,6 +43,9 @@ function command(text, { near = false } = {}) {
   let m = run(HAND);
   if (m) return { tool: 'hand' };
   if (FORGET.test(s)) return { tool: 'forget' };
+  // Whose name goes on it is no part of what the file is called, and only their own drawn signature is ever put on one.
+  const named = WITH_NAME.exec(s);
+  if (named && file(named.groups.file)) return { tool: 'sign', file: file(named.groups.file), ...(!/^(?:my|the|a)\b/i.test(named.groups.who) && { other: true }) };
   m = run(SIGN);
   if (m && !/^(?:in|out|up|off|on|me|for|language|here)\b/i.test(m.file)) { const f = near && /^(?:it|this|that|here)$/i.test(m.file) ? 'this pdf' : file(m.file); if (f && !/\b(?:up|in|out)\b(?: |$)/i.test(f.split(' ').slice(0, 2).join(' '))) return { tool: 'sign', file: f }; }
   m = run(BLACK);

@@ -135,6 +135,7 @@ test('what is said finds the file, opens the page with it and says what comes', 
   assert.equal(gone.erased.places, places.length);
   b.state.found = Object.assign(Error('I find no such file'), { said: true });
   assert.match((await b.say('sign the other lease.pdf')).answer, /I find no such file\. Choose the PDF in my window\./);
+  assert.match((await b.say('sign lease.pdf with Ana’s name')).answer, /only put the signature on it that you’ve drawn yourself/);
   assert.equal(await b.say('sign me up for the newsletter'), null);
   assert.match(b.api.workshop(file, 'change Monday to Friday'), /“lease\.pdf” is open in my window/);
   assert.deepEqual((await b.call('given')).wish, { tool: 'change', from: 'Monday', to: 'Friday' });

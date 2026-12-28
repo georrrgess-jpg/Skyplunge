@@ -220,8 +220,13 @@ test('what they wait for goes first, then what is quick by the clock; and the sl
   assert.match(await b.ask('Which jobs are slow?'), /^The slowest: jobs in my browser, about 3 minutes; jobs with files, about a minute/);
 });
 
+test('how long and how far, as people say it; and a limit in words', () => {
+  for (const [s, act] of [['how long’s that gonna take', 'long'], ['how long’s it gonna be', 'long'], ['how long’s this going to take', 'long'], ['when’s it gonna be ready', 'long'], ['is this gonna take long', 'long'], ['how long is left', 'long'], ['how long until you’re done', 'long'], ['how long do you need', 'long'], ['are we nearly there', 'far'], ['what percent are you at', 'far'], ['you done yet', 'far']]) assert.equal(understand(s)?.act, act, s);
+  for (const [s, want] of [['don’t start anything over five minutes without asking me', { minutes: 5 }], ['ask me first if it costs more than two euros', { euros: true, cents: 200 }], ['ask me before anything over twelve minutes', { minutes: 12 }], ['ask me before anything over an hour and a half', { minutes: 90 }], ['ask me before anything over forty-five minutes', { minutes: 45 }], ['ask me before anything over half an hour', { minutes: 30 }]]) assert.deepEqual(understand(s), { act: 'limit', ...want }, s);
+});
+
 test('questions about the world are left to others', () => {
-  for (const s of ['how long does it take to boil an egg', 'how long is the Nile', 'how long would it take to fly to Rome', 'how far is the moon', 'when is dinner ready', 'how long have you been running', 'how long should I sleep', 'what is the longest river', 'how long until Christmas', 'how much is that', 'stop', 'tell me when the download is done', 'call me a cab', 'remind me when it is done', 'how long is the meeting', 'which is the longest bridge', 'how long ago was that', 'when will the train be here', 'ask me before you send anything'])
+  for (const s of ['is dinner going to take long', 'how long is it going to rain', 'how long do I need to cook it', 'are you ready', 'how long does it take to boil an egg', 'how long is the Nile', 'how long would it take to fly to Rome', 'how far is the moon', 'when is dinner ready', 'how long have you been running', 'how long should I sleep', 'what is the longest river', 'how long until Christmas', 'how much is that', 'stop', 'tell me when the download is done', 'call me a cab', 'remind me when it is done', 'how long is the meeting', 'which is the longest bridge', 'how long ago was that', 'when will the train be here', 'ask me before you send anything'])
     assert.equal(understand(s), null, s);
 });
 

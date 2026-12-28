@@ -344,7 +344,7 @@ module.exports = (ctx, { times = {}, now = Date.now } = {}) => {
       return does(() => {
         const patch = it.cents ? { askOverCents: Math.min(1000, it.cents) } : { askOverMinutes: Math.min(240, Math.round(it.minutes * 100) / 100) };
         set(patch);
-        return `Okay, I ask you before a job that will probably ${it.cents ? `cost more than ${it.cents === 1 ? 'a cent' : `${it.cents} cents`}` : `take longer than ${plainly(it.minutes * 60e3).replace(/^about /, '')}`}.`;
+        return `Okay, I ask you before a job that will probably ${it.cents ? `cost more than ${it.cents === 1 ? 'a cent' : it.cents < 100 ? `${it.cents} cents` : `$${(it.cents / 100).toFixed(2)}`}${it.euros ? ', since I’m billed in dollars' : ''}` : `take longer than ${plainly(it.minutes * 60e3).replace(/^about /, '')}`}.`;
       });
     },
   });

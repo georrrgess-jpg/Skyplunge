@@ -178,6 +178,14 @@ test('natural conversation is refused where it can’t be had, however it is ask
   assert.deepEqual([b.get('conversation'), b.ctx.parts.talk.call.denied], ['natural', false]);
 });
 
+test('a ring that is put on somebody is none of his switches', async (t) => {
+  const b = await himself(t);
+  await b.say('turn off the ring');
+  for (const s of ['put a ring on it', 'put a ring on her']) { await b.say(s); assert.equal(b.get('ring'), false, s); }
+  await b.say('turn on the ring at the mouse');
+  assert.equal(b.get('ring'), true);
+});
+
 test('“unmute yourself” brings back the voice that he had, also when it was switched off elsewhere', async (t) => {
   const b = await himself(t, { voice: 'windows' });
   for (const fn of b.settled) fn(b.store.view()); // the parts here were made before that was put in

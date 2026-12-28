@@ -126,12 +126,18 @@ const OPENING = '(?:(?:yes|yeah|yep|yup|sure|ok|okay|alright|all right|great|per
 const YES_PLAINLY = new RegExp(`^(?:${OPENING}*(?:(?:go|carry) on(?: then)?|sure thing|just do it|al(?:l )?right(?: then)?|affirmative|i confirm|by all means|fine by me|i(?:'m| am) sure|(?:all|(?:that|it)(?:'s| is|(?: looks| sounds))|looks|sounds) (?:fine|good|great|ok|okay|right|perfect|correct)(?: (?:by|with|to|for) me)?)|${OPENING}+(?:you (?:can|may)|(?:delete|remove|buy|send|post|book|order|submit|pay|install|close|replace|click|press|run) (?:it|them|that)|all of (?:it|them)|that one))[\\s.!]*$`, 'i');
 const NO_PLAINLY = /^(?:(?:just )?leave (?:it|that)(?: (?:for now|alone))?|(?:maybe )?later|negative)[\s.!]*$/i;
 
+// The same where people say it another way, as the whole answer only. "Cheers", "sound" and "crack on" say thanks or that they have
+// heard it, "aye right" and "nae bother" say something else again: none of them is a yes.
+const WHO = '(?:boss|mate|pal|love|chief|sir|ma\'am|lad|lass|hen|bro|man)';
+const YES_THERE = new RegExp(`^(?:(?:och |oh )?aye(?:[\\s,.!]+(?:aye|yes|please|go on(?: then)?|go for it|do it|${WHO}|that's (?:fine|grand|it)))*|(?:yes|yeah|yep|yup|sure|ok|okay|go on|go ahead)[\\s,.!]+(?:please[\\s,.!]+)?${WHO})[\\s.!]*$`, 'i');
+const NO_THERE = new RegExp(`^(?:(?:och |oh |ah )?(?:naw|nae|nah)(?:[\\s,.!]+(?:naw|nah|no|thanks|ta|cheers|leave it|${WHO}))*|(?:naw[\\s,.!]+)?(?:dinnae|dinna|don't) (?:bother|dae it|do it)(?: with (?:it|that))?)[\\s.!]*$`, 'i');
+
 /** Only an unmixed yes counts. Anything with a "no" or "wait" in it refuses. */
 function classifyAnswer(text) {
   const t = text.trim().replace(/[‘’]/g, "'").replace(/^(hey |ok |okay )?bob\b[,!. ]*/i, '').replace(/[,!. ]*\bbob[.!]*$/i, '');
   if (REFUSAL.test(t)) return t.split(/\s+/).length <= 5 ? 'no' : 'other'; // longer ones carry a new instruction
-  if (NO_PLAINLY.test(t)) return 'no';
-  return (YES.test(t) && YES_WORDS.test(t)) || YES_PLAINLY.test(t) ? 'yes' : 'other';
+  if (NO_PLAINLY.test(t) || NO_THERE.test(t)) return 'no';
+  return (YES.test(t) && YES_WORDS.test(t)) || YES_PLAINLY.test(t) || YES_THERE.test(t) ? 'yes' : 'other';
 }
 
 // Discovery can only reveal structure. An ordinary "no risk found" is not
