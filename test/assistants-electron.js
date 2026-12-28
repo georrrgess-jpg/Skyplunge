@@ -16,7 +16,7 @@ if (!process.versions.electron) {
   delete env.ELECTRON_RUN_AS_NODE;
   fs.mkdirSync(profile, { recursive: true });
   const result = require('node:child_process').spawnSync(require('electron'), [
-    '--user-data-dir=' + profile, '--disable-background-networking', '--host-resolver-rules=MAP * ~NOTFOUND', __filename,
+    '--user-data-dir=' + profile, '--disable-background-networking', '--host-resolver-rules=MAP * ~NOTFOUND', ...(process.getuid?.() === 0 ? ['--no-sandbox'] : []), __filename,
   ], { env, stdio: 'inherit', windowsHide: true, timeout: 65000 });
   if (result.error) throw result.error;
   if (result.status === 0) assert.ok(fs.existsSync(path.join(profile, 'passed')), 'Electron exited before the last check');
@@ -421,7 +421,11 @@ async function check(mode) {
   }
   console.log('Verified Movie Night, Calendar, Writing and a completion through the real preload with synthetic input.');
   // Use real main handlers and the isolated renderer. Only speech I/O is stubbed.
-  const lesson = (text) => ctx.parts.lab.skill.match(text, { direct:'spoken' }).run();
+  const lesson = async (text) => {
+    // The page says a moment after it is drawn that the picture is there.
+    for (let i = 0; i < 80; i++, await delay(25)) { const m = ctx.parts.lab.skill.match(text, { direct:'spoken' }); if (m) return m.run(); }
+    assert.fail(`Nobody took “${text}”`);
+  };
   await lesson('Teach me photosynthesis visually');
   await wait('!!document.querySelector(".lab-lesson:not([hidden]) .lab-way")');
   await lesson('Next step');

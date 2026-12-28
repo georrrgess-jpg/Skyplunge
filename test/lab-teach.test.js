@@ -135,11 +135,16 @@ test('each step puts the picture right by itself, and only the window in front t
   b.page.guide({ id: 'fractions' });
   assert.notEqual((await b.says('B')).who, 'lab');
   b.page.teach({ id: 'fractions' });
+  // "Where is guide me?" draws the page once more: the lesson goes on where it was
+  await b.says('next');
+  b.page.left({ id: 'fractions' });
+  b.show('fractions');
+  assert.deepEqual([(await b.says('next')).who, b.did.at(-1).part], ['lab', LESSONS.fractions.steps[2].part || undefined]);
   b.page.left({ id: 'fractions' });
   assert.notEqual((await b.says('next')).who, 'lab');
   b.page.lesson({ do: 'next' });
   // What was said for nobody in particular is no lesson
-  for (const s of ['teach me spanish', 'teach me excel', 'show me how to change a tire step by step']) assert.notEqual((await b.says(s)).who, 'lab', s);
+  for (const s of ['teach me spanish', 'teach me excel', 'show me how to change a tire step by step', 'teach me how photosynthesis works']) assert.notEqual((await b.says(s)).who, 'lab', s);
 });
 
 test('without a key a lesson still opens, and the old page name leads to Discover', async (t) => {

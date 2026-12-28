@@ -18,7 +18,7 @@ function opening(text) {
   if (/^(?:(?:open|show me|show|start|go to|bring up) )?(?:the |your )?(?:visual lessons?|lesson studio|picture lessons|visual study(?: tools)?)(?: page| screen| tab)?$/.test(s)) return { act: 'page' };
   const taught = /^(?:(?:give|show|open|start|make)(?: me)? )?(?:an? |the )?(?:visual |picture )?lessons? (?:on|about|for|in) (.+)$/.exec(s) || /^(?:teach me|show me|explain(?: to me)?|walk me through) (?:about )?(.+?) (?:visually|step by step|with (?:pictures|visuals|animations?|a diagram|a picture)|as a (?:visual )?lesson)$/.exec(s) || /^visually (?:explain|teach me)(?: about)? (.+)$/.exec(s) || /^teach me visually(?: about)? (.+)$/.exec(s);
   if (taught) return { act: 'teach', topic: core(taught[1]), sure: true };
-  const plainly = /^(?:teach me|give me a lesson on|i want to learn)(?: (?:about|how))? (.+)$/.exec(s);
+  const plainly = /^(?:teach me|give me a lesson on|i want to learn)(?: about)? (?!how )(.+)$/.exec(s); // "teach me how it works" asks for the explanation on the board
   if (plainly && core(plainly[1]).split(' ').length < 5 && !/ (?:let me|so i can|that i can|i can) /.test(` ${plainly[1]} `)) return { act: 'teach', topic: core(plainly[1]), sure: false };
   let m = /^(?:open|show me|show|find|start|let me see|i want to see|can i see) (.+?)(?: (?:thing|one|picture|page|topic))? (?:in|on|from) (?:the )?discover(?: page| tab)?$/.exec(s) || /^discover (?!weekly\b)(.+)$/.exec(s);
   if (m) return { act: 'open', topic: core(m[1]), sure: true };

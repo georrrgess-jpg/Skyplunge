@@ -30,7 +30,7 @@ function fake({ settings, ease, page }) {
       const values = {
         'home.there':null,'news.view':{},'quick.arrive':null,'quick.guiding':null,'start.due':0,
         'start.view':{ pages, state:'ready', hints:[], needs:[], events:[], tasks:[], ideas:[], jobs:[],
-          spent:{session:0,month:0},week:[] },
+          spent:{session:0,month:0},week:Array.from({ length:7 },(_,i) => ({ day:`2026-01-0${i + 1}`,jobs:0,usd:0 })) },
       };
       if (!Object.hasOwn(values,key)) throw Error(key);
       return {ok:true,value:values[key]};

@@ -262,14 +262,14 @@ module.exports = (ctx) => {
   const run = (fn) => async () => { try { return await fn(); } catch (e) { return told(e.message); } };
   const current = () => (now && visible() ? topicOf(now.id) : null);
   /** What is said while he teaches: "next", "give me a hint", "B". */
-  const moveOf = (text, t) => (lesson && lesson.id === t.id ? inLesson(text, stepNow()) : null);
+  const moveOf = (text) => (lesson && !lesson.gone && front() && (!now || now.id === lesson.id) ? inLesson(text, stepNow()) : null); // without `now` the page is still on its way to it
   const turn = turnOf(agent);
-  turn.add('lab', { at: () => (current() ? now.at : 0), takes: (text) => { const t = current(); return !!t && front() && !!(moveOf(text, t) || within(text, t, now) || question(text, t)); } });
+  turn.add('lab', { at: () => (current() ? now.at : 0), takes: (text) => { const t = current(); return !!moveOf(text) || (!!t && front() && !!(within(text, t, now) || question(text, t))); } });
   const skill = {
     order: 8.3, // before the explanation and the cards, which only hear what is not about the picture in front
     match(text, info = {}) {
       if (info.wasAsked || info.practice) return null;
-      const t = current(), move = t && front() && !info.running && moveOf(text, t);
+      const t = current(), move = !info.running && moveOf(text);
       if (move && !turn.later('lab', text, info)) return { care: move.do === 'stop' ? 'now' : 'soon', run: run(() => told(learns(move))) };
       const w = t && within(text, t, now);
       if (w && !(info.running && NEAR_BY.has(w.act)) && (front() || (!NEAR_BY.has(w.act) && w.act !== 'part')) && !turn.later('lab', text, info)) return { care: ['time', 'zoom', 'out', 'stop'].includes(w.act) ? 'now' : 'soon', run: run(() => does(w, t)) };
@@ -308,10 +308,11 @@ module.exports = (ctx) => {
       if (show?.id === x.id) show = null;
       if (tour && tour.id !== x.id) endTour(true);
       if (lesson && lesson.id !== x.id && Date.now() - lesson.at > 4000) endLesson(true); // the page may still be on its way to it
+      if (lesson?.id === x.id) lesson.gone = false;
       kept.touch(x.id, { v: now.v });
       for (const fn of waiting.splice(0)) fn();
     },
-    left(d = {}) { if (now?.id !== d.id) return; now = null; endTour(true); if (lesson?.id === d.id) endLesson(true); },
+    left(d = {}) { if (now?.id !== d.id) return; now = null; endTour(true); if (lesson?.id !== d.id) return; lesson.gone = true; setTimeout(() => { if (!now && lesson?.id === d.id) endLesson(true); }, 1500).unref?.(); }, // "where is …?" draws the same page once more
     done({ id, try: i, notice } = {}) { if (topicOf(String(id))) i !== undefined ? kept.found(id, 'tries', i) : kept.found(id, 'noticed', notice); },
     ask(words) { const x = lab.find(String(words), made()); return x ? { id: x.id } : (begin(String(words).trim().slice(0, 120)), null); },
     make: (name) => { begin(String(name)); },
@@ -331,7 +332,7 @@ module.exports = (ctx) => {
     kept, view, made, skill,
     /** What needs no key: a picture that is here, its handles and its lesson. @returns as match() of a skill does */
     offline(text, info) {
-      const o = opening(text), t = current(), here = o ? o.act === 'page' || !!lab.find(o.topic, made()) : t && (moveOf(text, t) || within(text, t, now));
+      const o = opening(text), t = current(), here = o ? o.act === 'page' || !!lab.find(o.topic, made()) : t && (moveOf(text) || within(text, t, now));
       return here ? skill.match(text, info) : null;
     },
     /** Begins the lesson on a topic that has one. @returns whether it does */
