@@ -15,7 +15,7 @@ const hints = {
   phone: 'With the area code and dashes or spaces, like 202-555-0112.',
   mobile: 'With the area code and dashes or spaces, like 202-555-0112.',
   street: 'Only the street. City and postal code have boxes of their own.',
-  birthDate: 'Year, month and day, like 1990-04-23. A form may want it the other way round.',
+  birthDate: 'Year, month and day, like 1990-04-23. I turn it round where a form asks for that.',
 };
 const maximum = 120;
 const refusal = 'ID, card and account numbers and passwords don’t belong here. Type those into the form yourself.';
@@ -28,10 +28,13 @@ function own(name) {
 }
 const isOwn = (key) => typeof key === 'string' && key.startsWith(OWN) && own(key.slice(OWN.length)) === key;
 const titleOf = (key) => isOwn(key) ? key.slice(OWN.length) : labels[key] || '';
+// A date as forms ask for it. Only for a box, or under a name of its own: a number that long is refused otherwise.
+const DATE = /^(?:(?:0?[1-9]|[12]\d|3[01])([/.-])(?:0?[1-9]|[12]\d|3[01])\1(?:19|20)\d\d|(?:19|20)\d\d-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01]))$/;
 const PHONE = /^(?:(?:\+?1[ .-]?)?(?:\([2-9]\d\d\)[ .-]?|[2-9]\d\d[ .-])[2-9]\d\d[ .-]\d{4}|\+[1-9]\d{0,2}[ .-]\d{1,5}(?:[ .-]\d{2,5}){1,3})$/;
 function checked(key, raw) {
   if (typeof key !== 'string' || !(Object.hasOwn(labels, key) || isOwn(key)) || typeof raw !== 'string' || raw.length > maximum ||
       HIDDEN.test(raw)) throw new Error(refusal);
+  if (isOwn(key) && DATE.test(raw.trim())) return raw.trim();
   const s = raw.trim().normalize('NFC'), plain = s.normalize('NFKC'), digits = plain.replace(/\D/g, '');
   if (!s || plain.length > maximum || isSecret(plain) || /\p{N}/u.test(s.replace(/\d/g, '')) ||
       /\b(?:password\w*|passwd|pass[ -]?(?:code|phrase|key|word)|secret\w*|token|(?:api|access|private|recovery|backup|security|seed) (?:key|code|phrase|answer)|pin|ssn|passport|card|account|routing|iban|bank|tax id|social security|national insurance|cvv|cvc|otp|pwd|id (?:no|number)|bearer)\b/i.test(plain) ||

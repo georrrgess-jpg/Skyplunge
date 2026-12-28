@@ -214,7 +214,7 @@ export async function mount(el, { call, on, ui, go: leaveTo, ask: other, open, d
     const left = [r.earlier.length > 0 && `Goes on from ${plural(r.earlier.length, 'earlier round')}.`, r.target && `The copy has ${plural(state.doc.map.words, 'word')} now; you asked for ${r.target.toLocaleString('en-US')}.`, r.skipped > 0 && `I left out ${plural(r.skipped, 'suggestion')} that did not pass my check.`,
       state.doc.example && 'This is only an example, so there is nothing to save.'].filter(Boolean).join(' ');
     const order = h('div', {});
-    if (r.groups.some((g) => g.kind === 'order')) send('group', { kind: 'order' }).then(({ rows }) => !gone && rows[0] && order.replaceChildren(ui.group('The new order', h('div', { class: 'card k-free' }, h('ol', { class: 'dk-order' }, ...rows[0].text.split('\n').map((x) => h('li', {}, x))), h('p', { class: 'note' }, rows[0].reason)))), () => {});
+    if (r.groups.some((g) => g.kind === 'order')) send('group', { kind: 'order' }).then(({ rows }) => !gone && rows[0] && order.replaceChildren(ui.section('The new order', {}, h('div', { class: 'card k-free' }, h('ol', { class: 'dk-order' }, ...rows[0].text.split('\n').map((x) => h('li', {}, x))), h('p', { class: 'note' }, rows[0].reason)))), () => {});
     return [h('div', {}, h('p', { class: 'dk-gist' }, r.summary || (r.total ? plural(r.total, 'suggestion') + '.' : 'I found nothing to change.')), left && h('p', { class: 'note' }, left)), r.groups.some((g) => g.kind === 'order') && order];
   }
   /** A decision keeps the place where one is reading. */
@@ -250,7 +250,7 @@ export async function mount(el, { call, on, ui, go: leaveTo, ask: other, open, d
   function going(r) {
     const done = r.completed + r.checked + Number(r.stage === 'seams'), all = r.parts + 1 + r.seams, paused = !state.busy, bar = ui.meter('How far I am', Math.min(1, done / all));
     const text = paused ? 'Not finished yet. What is done stays done.' : r.stage === 'seams' ? 'Checking that the chapters still fit together…' : r.stage === 'review' ? 'Looking at the whole…' : `Reading part ${Math.min(r.parts, r.completed + 1)} of ${r.parts}…`;
-    return Object.assign(ui.group(JOBS[r.job]?.[0] || 'At work', h('div', { class: 'card k-free' }, bar, h('p', { class: 'note', role: 'status' }, text, r.usd > 0 && ` So far ${price(r.usd)}.`),
+    return Object.assign(ui.section(JOBS[r.job]?.[0] || 'At work', {}, h('div', { class: 'card k-free' }, bar, h('p', { class: 'note', role: 'status' }, text, r.usd > 0 && ` So far ${price(r.usd)}.`),
       ui.acts(paused ? { away: button('Forget it', forget, 'quiet'), main: button('Go on', resume, 'main') } : { main: button('Stop', () => send('pause').then(take, (e) => page.say(e.message, 'bad'))) }))), { id: 'dk-going' });
   }
   function todo() {

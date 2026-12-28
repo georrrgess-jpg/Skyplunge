@@ -9,6 +9,14 @@ const { checked, own, titleOf } = require('./labels');
 const ANSWER = 'own:Answer'; // for a box whose name says nothing: typed once, never kept
 const invalid = () => { throw new Error('I couldn’t line up the boxes. Try another copy of the form.'); };
 const usable = (x) => Number.isFinite(x) && x > 0;
+// What belongs to this one form and not to the person, so that there is nothing to keep for the next one.
+const ONCE = /^(?:your |the |today['’]?s |any |other )*(?:(?:start|end|due|event|signature|signing) )?(?:date|time|place|message|comments?|notes?|remarks?|subject|reasons?|amount|quantity|total|event|description|details|questions?|answer|feedback|number of .+)s?(?:(?: and|,| \/) (?:date|time|place))?[:*\s]*$/i;
+/** The order in which a form wants a date: "Date of birth (MM/DD/YYYY)". */
+const ORDER = /\s*[([]?\s*\b(DD?|MM?|YYYY)([/.-])(DD?|MM?)\2(YYYY|DD?)\b\s*[)\]]?/i;
+function dated(label, iso) {
+  const ask = ORDER.exec(label), [y, m, d] = iso.split('-');
+  return ask ? [ask[1], ask[3], ask[4]].map((x) => ({ y, m, d })[x[0].toLowerCase()]).join(ask[2]) : iso;
+}
 function form(source, name, card, web) {
   if (!Array.isArray(source.pages) || !source.pages.length || source.pages.length > 12 ||
       !Array.isArray(source.fields) || source.fields.length > 250) invalid();
@@ -30,12 +38,12 @@ function form(source, name, card, web) {
     const label = typeof raw.label === 'string' && !HIDDEN.test(raw.label) && raw.label.length <= 240 ? raw.label.trim() : '';
     const blocked = reason || (raw.blocked && typeof raw.blocked === 'string' && raw.blocked.length < 160 ? raw.blocked : '') ||
       ((raw.blocked || !label || label === 'Unlabelled box' || (kind === 'checkbox' && (web || !checkboxAllowed(label)))) ? 'Complete this box yourself.' : '');
-    const found = !blocked && kind === 'text' && local(label, mine);
+    const found = !blocked && kind === 'text' && local(label.replace(ORDER, ''), mine);
     const key = found?.key || '';
     return Object.freeze({
       id: index + 1, label: label || 'Unlabelled box', page, kind, ...(!web && { x, y, w, h }),
       // What is typed into a box with a name of its own can be kept under that name.
-      blocked, key, own: blocked || kind !== 'text' || key ? '' : own(label), guess: !!(raw.guess || found?.guess || derived.includes(key)),
+      blocked, key, own: blocked || kind !== 'text' || key || ONCE.test(label) ? '' : own(label), ...(key === 'birthDate' && values[key] && { value: dated(label, values[key]) }), guess: !!(raw.guess || found?.guess || derived.includes(key)),
     });
   });
   const site = web && typeof source.site === 'string' && /^[a-z\d.-]{1,253}$/i.test(source.site) ? source.site : '';

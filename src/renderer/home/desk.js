@@ -97,11 +97,11 @@ export function paper(ui, { title, text, acts = [], label = title, wide = false 
   el.leaf = leaf;
   el.head = (name, more, keys = []) => bar.replaceChildren(h('div', { class: 'grow' }, h('b', {}, name), more && h('small', {}, more)), keys.length ? h('div', { class: 'acts' }, ...keys) : '');
   el.put = (...lines) => leaf.replaceChildren(...lines.flat().filter(Boolean));
-  /** Brings a line into the upper third, without moving the page round it. */
-  el.see = (at) => {
+  /** Brings a line into the upper third, and the paper itself into the window. @param all false leaves the page where it is */
+  el.see = (at, all = true) => {
     const a = at.getBoundingClientRect(), b = room.getBoundingClientRect();
     if (a.top < b.top + 8 || a.bottom > b.bottom - 8) room.scrollTop += a.top - b.top - room.clientHeight * 0.3;
-    if (b.bottom > innerHeight || b.top < 0) el.scrollIntoView({ block: 'nearest' });
+    if (all && (b.bottom > innerHeight || b.top < 0)) el.scrollIntoView({ block: 'nearest' });
   };
   el.head(title, text, acts);
   /** Two pages side by side, or one. */

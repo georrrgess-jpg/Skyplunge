@@ -40,7 +40,7 @@
 .dk-item .dk-told { display: block; margin-top: 4px; padding-left: 9px; border-left: 2px solid var(--area); }
 .dk-item .dk-tag { align-self: center; }
 .dk-tag { display: inline-block; font-style: normal; padding: 1px 7px; border-radius: var(--r-1); background: var(--fill-2); font-size: var(--t-1); font-weight: var(--w-2); line-height: 1.55; color: var(--cream); white-space: nowrap; }
-.dk-tag.yours { background: color-mix(in srgb, var(--amber) 20%, transparent); }
+.dk-tag.yours { background: color-mix(in srgb, var(--kit-paper-here) 24%, transparent); }
 .dk-more { display: block; margin: var(--gap-2) auto; }
 
 .dk-cap { margin: 14px 10px 4px; font-size: var(--t-2); font-weight: var(--w-2); line-height: 1.4; color: var(--cream); }
