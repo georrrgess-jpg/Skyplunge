@@ -339,6 +339,8 @@ module.exports = (ctx, { connect = createHost, timing = { pause: sleep }, rules 
     for (const [name,fn] of Object.entries(power)) electron.powerMonitor?.removeListener?.(name,fn);
   });
   return {
+    /** For ../marker/tab.js: a channel under the same rules, and the browsers that are connected. */
+    marks: { open: () => channel(local, host, ledger, safe), linked: () => (host.status().supported ? host.status().connected : []) },
     list: () => [...forms.list(), ...ledger.list()],
     drop(id) {
       if (ledger.list().some((item) => item.id === id)) ledger.clear(id);
