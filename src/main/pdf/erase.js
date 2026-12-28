@@ -105,7 +105,7 @@ async function erase(bytes, { name = 'that PDF', password = '', places, told = [
       // Once more, with these pages as pictures. If it stands somewhere else, with every page that was touched.
       for (const [n, why] of more) pictures.set(n, why);
       if (!more.length) {
-        if (round) throw said(`something of it is still in “${name}” (${seen.left[0]?.where || [...seen.pages.values()][0]}), so I have not saved a copy`, 'left');
+        if (round) throw said(`Something of it is still in “${name}”, and I can’t take it out for sure. So I have made no copy`, 'left');
         for (const n of by.keys()) if (!pictures.has(n)) pictures.set(n, 'something of it was still in the file');
       }
     }
