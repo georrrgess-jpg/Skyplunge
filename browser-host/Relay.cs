@@ -1,7 +1,8 @@
 // One process started by the selected browser and one started by Bob.
 // Both speak native messaging over binary stdio. Windows checks the account
 // and process identities on the local pipe between them. No network sockets,
-// shared keys, files containing page content, or commands to run.
+// shared keys, files containing page content, or commands to run. The only
+// program it ever starts is Bob himself, see Start.
 using System;
 using System.Diagnostics;
 using System.IO;
