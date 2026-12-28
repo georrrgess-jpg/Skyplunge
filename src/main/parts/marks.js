@@ -5,6 +5,7 @@
 const path = require('node:path');
 const { page, record, ask: askModel, voice } = require('../daily/common');
 const { ownerOf } = require('../browser-link/activity');
+const { assertLocalPath } = require('../evidence/local');
 const { errorText } = require('../browser-link/channel');
 const { choose } = require('../marker/engine');
 const { KINDS } = require('../marker/choose');
@@ -81,7 +82,7 @@ module.exports = (ctx) => {
     if (it.part) said.answer += ' I could only read what is on the screen.';
     return said;
   }
-  async function inFile(file, { purpose, only, copy }, signal) {
+  async function inFile(file, { purpose, only, copy, shown }, signal) {
     const it = await files.read(file, signal);
     if (it.scan) throw Error('That PDF is a scan without text in it. Open it and say “mark the sentences that matter”; then I mark what is on the screen.');
     if (now) await drop();
@@ -89,7 +90,7 @@ module.exports = (ctx) => {
     started('file', about, got, purpose, view);
     const said = tell(got.result, view, only, { hint: false, name: about.title });
     if (copy && got.result.views[view].length) said.answer += ' ' + (await saveCopy(signal)).answer;
-    else said.answer += ' Say “save the marks in a copy” for real highlights.';
+    else if (!shown) said.answer += ' Say “save the marks in a copy” for real highlights.';
     return said;
   }
   const tell = (r, view, only, more) => ({ answer: only && view !== only ? `I found no ${VIEW[only]} here. ${done(r, { view, ...more })}` : done(r, { view, ...more }) });
@@ -102,7 +103,6 @@ module.exports = (ctx) => {
     const made = await files.copy(file, list, { signal });
     now.copy = made.file;
     now.used = Date.now();
-    ctx.parts.documents?.used?.({ tool: 'marks', name: path.basename(made.file), files: [made.file] });
     changedPage();
     return { answer: `I saved “${path.basename(made.file)}” beside the original, with ${many(made.count, 'highlight')} in it.${made.signed ? ' The signature only counts in the original.' : ''}`, file: made.file };
   }
@@ -208,7 +208,7 @@ module.exports = (ctx) => {
   // --- the page -------------------------------------------------------------------------------------------
   const dialog = () => (ctx.electron || require('electron')).dialog;
   const view = () => ({
-    busy: !!work, cloud: !!settings.key?.(), given: !!given,
+    busy: !!work, cloud: !!settings.key?.(), screen: !!ctx.isWin,
     now: now && { how: now.how, gone: !!now.gone, title: now.title, link: now.link, file: !!now.file, copy: now.copy ? path.basename(now.copy) : '', purpose: now.purpose, view: now.view, by: now.result.by, why: !!now.result.why, free: now.result.free, partly: now.result.partly,
       cost: now.cost, share: now.result.share(now.view), words: now.result.words, counts: Object.fromEntries(Object.entries(now.result.views).map(([k, v]) => [k, v.length])), marks: marks(now.result, now.view) },
     kept: keep.list(),
@@ -221,12 +221,12 @@ module.exports = (ctx) => {
       const { canceled, filePaths } = await dialog().showOpenDialog(home.window(), { title: 'Choose a text to mark', properties: ['openFile', 'dontAddToRecent'], filters: [{ name: 'PDF and Word', extensions: ['pdf', 'docx'] }] });
       check();
       if (canceled || !filePaths?.[0]) return null;
-      return say(await run((signal) => inFile(filePaths[0], { purpose: String(purpose).slice(0, 300) }, signal)));
+      return say(await run((signal) => inFile(filePaths[0], { shown: true, purpose: String(purpose).slice(0, 300) }, signal)));
     },
     async given({ purpose = '' }) {
       const file = given;
       given = null;
-      return file ? say(await run((signal) => inFile(file, { purpose: String(purpose).slice(0, 300) }, signal))) : view();
+      return file ? say(await run((signal) => inFile(file, { shown: true, purpose: String(purpose).slice(0, 300) }, signal))) : view();
     },
     async front({ purpose = '' }) {
       const front = agent.front?.();
@@ -255,12 +255,21 @@ module.exports = (ctx) => {
     return { answer: '' };
   }
 
+  // A drop comes from another window. It is looked at here, and the page then asks for it.
+  home.page('marksfile', { take({ files: all } = {}) {
+    const win = home.window();
+    if (!win?.isVisible() || !Array.isArray(all) || all.length !== 1) throw Error('Drop one file at a time.');
+    assertLocalPath(all[0]);
+    if (!files.kindOf(all[0])) throw Error('I can mark PDF and Word files (.docx).');
+    given = all[0];
+    win.focus?.();
+  } }, { of: 'marks' });
+
   talk.on('stopped', () => { work?.abort(); });
   talk.on('account-changed', () => { work?.abort(); void drop(); });
   ctx.onQuit?.(() => { work?.abort(); over.close(); });
   return {
     list: () => keep.list(), drop: (id) => keep.drop(id),
-    give(all) { given = all.find((f) => files.kindOf(f)) || null; },
     get now() { return now; }, over,
   };
 };

@@ -54,7 +54,7 @@ function paragraphs(cols) {
   return blocks.map(({ text, rows }) => ({ kind: rows < 2 && (text.split(' ').length < 7 || !/[.!?:;]["”’)]*$/.test(text)) ? 'h' : 'p', text }));
 }
 
-/** @param sentences [{ n, text }]  @returns Map n -> [boxes, one for each line] of those that can be seen, at least in part */
+/** @param sentences [{ n, text }]  @returns Map n -> [boxes, one for each line, with where that line begins as `left`] of those that can be seen, at least in part */
 function locate(sentences, cols) {
   const stream = [], places = new Map(), out = new Map(), taken = new Set();
   for (const rows of cols) for (const row of rows) for (const b of row.words) {
@@ -90,7 +90,7 @@ function locate(sentences, cols) {
       if (taken.has(i)) continue;
       taken.add(i);
       const { row, b } = stream[i];
-      rows.set(row, rows.has(row) ? union(rows.get(row), b) : rect(b));
+      rows.set(row, { ...(rows.has(row) ? union(rows.get(row), b) : rect(b)), left: row.x });
     }
     if (rows.size) out.set(n, [...rows.values()]);
   }

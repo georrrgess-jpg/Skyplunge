@@ -61,16 +61,19 @@ function screen(ctx, { told = () => {}, now = Date.now, later = setTimeout } = {
     for (const n of list()) {
       const it = seen.get(n);
       if (!it) continue;
+      let first = it.boxes[0];
       for (const { d, boxes } of project(ctx, target, frame, [{ marks: it.boxes }], 0, 'mark')) {
         if (!shown.has(d.id)) shown.set(d.id, { d, marks: [] });
-        shown.get(d.id).marks.push({ kind: KINDS.indexOf(result.kindOf(n)), night: it.night, now: n === at, boxes });
+        shown.get(d.id).marks.push({ kind: KINDS.indexOf(result.kindOf(n)), night: it.night, now: n === at, boxes, left: first ? boxes[0].x - (first.x - first.left) * boxes[0].w / first.w : boxes[0].x });
+        first = null;
       }
     }
     // The counter stands at the right edge of the window.
     const middle = ctx.toDip({ x: area.x + area.w - 1, y: area.y + area.h / 2 }), d = ctx.screen.getDisplayNearestPoint(middle);
     if (!shown.has(d.id)) shown.set(d.id, { d, marks: [] });
     const nights = [...seen.values()].filter((s) => s.night).length;
-    light.clear('marks');
+    if (up.on && [...up.on].some((id) => !shown.has(id))) light.clear('marks');
+    up.on = new Set(shown.keys());
     for (const s of shown.values()) light.show(s.d, 'marks', { marks: s.marks, ...(s.d.id === d.id && { count: { ...label(), x: Math.min(middle.x - d.bounds.x, d.bounds.width), y: middle.y - d.bounds.y, night: nights > seen.size / 2 } }) });
     up.drawn = true;
     up.input = pulse();

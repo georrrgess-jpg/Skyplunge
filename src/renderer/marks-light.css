@@ -1,0 +1,24 @@
+/* Marks over a window of another program. The colors lie over the words, so they are thin; those of a dark page are lighter. */
+.marks-light { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
+.marks-light .mk { --tint: #ffc43d5c; --ink: #8a5a00; --paper: #fff; }
+.marks-light .mk.against { --tint: #6fa3ff52; --ink: #2f62b8; }
+.marks-light .mk.night { --tint: #ffc44047; --ink: #ffcf66; --paper: #2b1d00; }
+.marks-light .mk.against.night { --tint: #6ea5ff59; --ink: #8db8ff; --paper: #0b1b36; }
+.mk-words { position: absolute; border-radius: 3px; background: var(--tint); }
+.mk.against .mk-words { box-shadow: inset 0 -1.5px 0 var(--ink); }
+.mk.now .mk-words { box-shadow: inset 0 -2.5px 0 var(--ink); }
+.mk-sign { position: absolute; display: grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; background: var(--ink); color: var(--paper); }
+.mk.now .mk-sign { transform: scale(1.25); }
+.mk-sign svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.mk-sign .mk-full { fill: currentColor; stroke: none; }
+.mk-count { position: absolute; display: grid; justify-items: center; min-width: 54px; padding: 9px 8px 8px; border-radius: 17px; background: #fffffff7; color: #1d2230; border: 1px solid #141c3221; box-shadow: 0 10px 30px #0810282e; font-variant-numeric: tabular-nums; }
+.mk-count.night { background: #20232ef5; color: #f2f3f7; border-color: #ffffff29; box-shadow: 0 10px 30px #08102880; }
+.mk-count b { font-size: calc(17px * var(--text, 1)); font-weight: 720; line-height: 1.15; }
+.mk-count span { font-size: calc(12px * var(--text, 1)); line-height: 1.25; opacity: .86; }
+.mk-count small { margin-top: 5px; padding-top: 5px; border-top: 1px solid #8088a050; font-size: calc(11px * var(--text, 1)); line-height: 1.2; opacity: .86; white-space: nowrap; }
+.mk-arrive { animation: marks-in .24s var(--glide) backwards; }
+@keyframes marks-in { from { opacity: 0; } }
+@media (forced-colors: active) {
+  .mk-words { forced-color-adjust: none; background: transparent; outline: 2px solid Highlight; }
+  .mk-count { border: 2px solid CanvasText; }
+}

@@ -27,6 +27,8 @@ const pages = {
   privacy: ['Privacy', 'privacy controls'],
   settings: ['Settings', 'preferences', 'options'],
   changes: ['Compare two versions', 'compare files page'],
+  marks: ['Mark what matters', 'marked sentences page'],
+  webtable: ['Table from a website', 'website tables'],
   manuscript: ['Review a long text', 'long document review'],
   programs: ['Programs I know', 'programs you know', 'program guides'],
   tasks: ['Tasks', 'task list', 'to do list', 'reminders and timers'],

@@ -47,6 +47,8 @@ export const COMMANDS = [
   { group: 'Ask', icon: 'manuscript', text: 'Review a long text', send: 'island:home', data: 'manuscript', words: 'long documents manuscript chapters proofread thesis book report', page: 'manuscript' },
   { group: 'Ask', icon: 'paperwork', text: 'Fill in a form', send: 'island:home', data: 'paperwork', words: 'paperwork my details fill web form pdf scan contact address', page: 'paperwork' },
   { group: 'Ask', icon: 'guard', text: 'Check a link', send: 'island:home', data: 'guard', words: 'scam guard is this real check mail fraud password site phishing', page: 'guard' },
+  { group: 'Ask', icon: 'marks', text: 'Mark what matters', send: 'island:home', data: 'marks', words: 'highlight important sentences key points article contract pdf word reading marker', page: 'marks' },
+  { group: 'Ask', icon: 'webtable', text: 'Table from a website', send: 'island:home', data: 'webtable', words: 'website list table scrape extract rows columns excel csv google sheets', page: 'webtable' },
   { group: 'Ask', icon: 'translation', text: 'Translate a window', send: 'island:home', data: 'translation', words: 'translate screen language original overlay cost', page: 'translation' },
   { group: 'Ask', icon: 'sidekick', text: 'Help in a game', send: 'island:home', data: 'sidekick', words: 'game sidekick stuck game nudge hint quest build weak spot', page: 'sidekick' },
   { group: 'Ask', icon: 'desktopPlay', text: 'Play', send: 'island:home', data: 'play', words: 'desktop play come out and play companion desktop go home', page: 'play' },

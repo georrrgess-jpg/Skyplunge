@@ -66,6 +66,8 @@ const tips = {
   play: 'Say “Jump out of your bar”, then “Do a backflip”. Say “Go home” to end the visit.',
   settings: 'Type what you’re looking for in the search, or say it: “Make your text bigger”.',
   changes: 'Choose the newer file first. I look for the earlier one in your folders or a mail. Say “Accept all but the third” to go through a marked copy.',
+  marks: 'Open an article, a contract or a paper and say “Mark the sentences that matter”. Then “less”, “only the risks” or “copy the marks”.',
+  webtable: 'Open a page with a list and say “Turn this website into a table”. I show you the columns first.',
   manuscript: 'Open a document and you get a map of it. I tell you what a job costs before I begin.',
   programs: 'Say “Learn this program” while it’s in front. You can read what I know and take it away here.',
   browserlink: 'Say “Connect to Chrome”. I ask once, then set it up or show you where to press.',

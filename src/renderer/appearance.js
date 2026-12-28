@@ -22,6 +22,8 @@ export const TOOLS = {
   files: ['Your files', 'Ask what stands in your own documents'],
   rewind: ['Rewind', 'Find something you had open before'],
   translation: ['Translate a window', 'Read a program or page in your language'],
+  marks: ['Mark what matters', 'The few sentences that count in what you read'],
+  webtable: ['Table from a website', 'A list on a page becomes a table, and I look again when you like'],
   guard: ['Check a link', 'Find out whether a page or message is real'],
   writing: ['Writing help', 'Suggestions and typing in any program'],
   camera: ['Pictures', 'Ask about a photo or something you hold up'],

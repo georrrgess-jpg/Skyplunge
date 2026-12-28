@@ -1,5 +1,6 @@
 // Numbers on what can be pressed, the grid, and light and sound for what happens; see main/parts/numbers.js and signals.js.
 import { readingLight } from './reading-light.js';
+import { marksLight } from './marks-light.js';
 import { calm, lasts } from './ease.js';
 import { TIME, arrive, leave, play, recall } from './motion.js';
 import { signal } from './signal-sounds.js';
@@ -10,6 +11,7 @@ const labels = $('labels'), grid = $('grid'), flash = $('flash'), word = $('word
 let last = null, going = null, wordGoes = 0;
 
 bobApi.on('signs:reading', readingLight);
+bobApi.on('signs:marks', marksLight);
 bobApi.on('signs:look', (s) => applyTheme(s.accent, s.look));
 
 bobApi.on('signs:numbers', ({ labels: list, size, outlines = [] }) => {
@@ -65,6 +67,7 @@ const arriveGrid = () => play(grid, [{ opacity: 0 }, { opacity: 1 }], { time: TI
 const gone = (el) => el.hidden || leave(el, () => (el.hidden = true), { y: 0 });
 bobApi.on('signs:clear', (what) => {
   if (what === 'reading') readingLight(null);
+  if (what === 'marks') marksLight(null);
   if (what === 'numbers') gone(labels);
   if (what === 'grid') last = null, mark.hidden = true, grid.hidden || play(grid, [{ opacity: 1 }, { opacity: 0 }], { time: 90 }).then(() => last || (grid.hidden = true));
   if (what === 'word') endWord();

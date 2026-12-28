@@ -28,6 +28,8 @@ const HERE_TOOLS = [
   ['guard', 'Check a link', 'I check links and pages here. I can miss a scam, so stay careful.'],
   ['evidence', 'Table from files', 'Results, short quotes and your marks. Remove a table and they are gone. Your files stay.'],
   ['sidekick', 'Game notes', 'Your progress, your character and earlier clues, game by game. You can forget each of them.'],
+  ['marks', 'Mark what matters', 'Which sentences I marked, by number, encrypted, so that coming back is free. The text itself is not kept. You can forget each one.'],
+  ['webtable', 'Table from a website', 'Your saved lists with their last rows, so that I can say what is new. You can delete each one.'],
   ['clapper', 'Tutorials', 'A picture for each step you filmed. I paint over password boxes before I save it.'],
   ['desktopPlay', 'Play', 'When you call me out, I look where your windows and your pointer are to find a place to sit.'],
 ];
@@ -50,6 +52,8 @@ const OUT_TOOLS = [
   ['translation', 'Translate a window', 'The words in it. Pictures of your windows stay on this PC and are not kept.'],
   ['sidekick', 'Clues for a game', 'When you say you’re stuck, one picture of your game and your notes. I may look for a guide on the web.'],
   ['evidence', 'Missing values', 'Only when you press Send excerpts, for one document at a time.'],
+  ['marks', 'Mark what matters', 'The text you want marked goes once, with your question. Lines with passwords stay here.'],
+  ['webtable', 'Table from a website', 'Once for each new list: the names of the columns with a few examples from the page. The rows stay here.'],
   ['camera', 'One camera photo', 'Only when you press Send, with your question.'],
   ['review', 'A plan you want to see first', 'The words of your request. The checklist stays here.'],
 ];

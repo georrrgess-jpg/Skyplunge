@@ -40,6 +40,11 @@ test('Never more than a tenth of the words, whatever the model says', () => {
   assert.ok(share(pick(checked({ marks: all }, list), list, words, { only: 'main' }), list, words) <= 0.1);
 });
 
+test('“More” only adds, and “less” only takes away', () => {
+  const { list, words } = sentences(LEASE), all = checked({ marks: [6, 3, 8, 12, 5, 10].map((n) => [n, 'main']) }, list), at = (level) => new Set(pick(all, list, words, { level }).map((m) => m.n));
+  assert.ok(at('less').isSubsetOf(at('normal')) && at('normal').isSubsetOf(at('more')));
+});
+
 test('What comes back is checked: numbers that are not there, headings, doubles and kinds that nobody knows', () => {
   const { list } = sentences(LEASE);
   assert.deepEqual(checked({ marks: [[2, 'main'], [2, 'against'], [1, 'main'], [999, 'main'], ['3', 'main'], [4, 'boss'], [5, 'answer'], [4, 'number'], null] }, list), [{ n: 2, kind: 'main' }, { n: 5, kind: 'main' }, { n: 4, kind: 'main' }]);

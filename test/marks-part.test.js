@@ -69,7 +69,7 @@ function setup(t, { key = '', answer, exe = 'WINWORD', link = null } = {}) {
   const talk = Object.assign(new EventEmitter(), { active: true, account: 1, request: 0, use: (k) => s.skills.push(k), addCost() {} });
   const ctx = {
     isWin: true, app: { getPath: () => dir }, talk, speaker: { say: (x) => s.spoken.push(x) }, onQuit: (fn) => t.after(fn),
-    home: { window: () => win, page: (_, h) => { actions = h; }, open: (p) => s.opened.push(p), tell() {} },
+    home: { window: () => win, page: (n, h) => { if (n === 'marks') actions = h; else s.file_ = h; }, open: (p) => s.opened.push(p), tell() {} },
     settings: { get: () => null, key: () => s.key }, clip: { leave: async (text, html) => { s.copied = { text, html }; } },
     electron: { safeStorage: { isEncryptionAvailable: () => true, encryptString: (x) => Buffer.from(x), decryptString: (b) => b.toString() }, dialog: { showOpenDialog: async () => ({ filePaths: [s.file] }) },
       globalShortcut: { register: (k, fn) => (s.keys.set(k, fn), true), unregister: (k) => s.keys.delete(k) } },
@@ -94,9 +94,9 @@ const answer = (p) => ({ marks: [numbered(p, /three months/, 'against'), numbere
 test('Over a window: the marks lie on the words, the counter stands at the edge, and nothing is said twice', async (t) => {
   const w = setup(t, { key: 'fixture', answer: (p) => ({ marks: [numbered(p, /lease runs for two/, 'against'), numbered(p, /Keys are/, 'main'), numbered(p, /640/, 'number')] }) });
   const said = await w.say('Mark the sentences that matter');
-  assert.match(said, /^I marked 1 sentence, \d+% of the text\./);
+  assert.match(said, /^I marked 2 sentences, \d+% of the text\./);
   assert.equal(w.s.calls.length, 1);
-  assert.deepEqual([w.last().kind, w.last().count.of, w.last().count.at, w.last().count.x], ['marks', 1, 0, 499]);
+  assert.deepEqual([w.last().kind, w.last().count.of, w.last().count.at, w.last().count.x], ['marks', 2, 0, 499]);
   assert.equal(w.last().marks[0].kind, 3);
   assert.equal(w.last().marks[0].night, false);
   assert.deepEqual([...w.s.keys.keys()], ['Down', 'Up', 'Escape']);

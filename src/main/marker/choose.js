@@ -31,15 +31,16 @@ function checked(raw, list, { purpose = '' } = {}) {
  * @returns the marks in the order of the text: [{ n, kind }]
  */
 function pick(ranked, list, words, { level = 'normal', only = '' } = {}) {
-  let left = Math.floor(words * (only ? MOST : LEVELS[level] ?? LEVELS.normal));
-  const out = [];
+  const most = Math.floor(words * MOST), part = Math.floor(words * (only ? MOST : LEVELS[level] ?? LEVELS.normal)), out = [];
+  let used = 0;
+  // First all that a tenth has room for. Less of them is the beginning of that same row, so "more" only adds.
   for (const m of ranked) {
-    if (only && m.kind !== only) continue;
     const cost = list[m.n - 1].words;
-    if (cost > left) continue;
+    if ((only && m.kind !== only) || used + cost > most) continue;
     out.push(m);
-    left -= cost;
+    used += cost;
   }
+  while (out.length > 1 && used > part) used -= list[out.pop().n - 1].words;
   return out.sort((a, b) => a.n - b.n);
 }
 
