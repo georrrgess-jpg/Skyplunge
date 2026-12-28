@@ -16,7 +16,7 @@ class TabTalk {
 
   match(text, { running = false, wasAsked = false, practice = false } = {}) {
     if (running || wasAsked) return null;
-    const { talk, tabs } = this, open = tabs.open;
+    const { tabs } = this, open = tabs.open;
     const picked = open && tabs.answer(text);
     if (picked) return { care: 'certain', run: () => ((tabs.open = null), this.picked(open, picked, text)) };
     if (open && !practice) tabs.open = null; // they have gone on with something else
