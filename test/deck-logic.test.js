@@ -150,3 +150,10 @@ test('prices and times in everyday words', async () => {
   assert.equal(took({ started: 0, ended: 130000 }), '2 min');
   assert.equal(wordsOf({ state: 'failed', kind: 'answer', text: '' }), 'That didn’t work.');
 });
+
+test('a stage that he had to leave out is not ticked off, not even when all is over', async () => {
+  const { stagesOf } = await import('../src/renderer/deck-logic.js');
+  const plan = { steps: ['Name', 'Photo', 'Send it off'], at: 3, left: [2] };
+  assert.deepEqual(stagesOf({ plan, t: { state: 'working' } }).map((x) => x.state), ['done', 'left', 'now']);
+  assert.deepEqual(stagesOf({ plan, t: { state: 'done', ended: 5 } }).map((x) => x.state), ['done', 'left', 'done']);
+});

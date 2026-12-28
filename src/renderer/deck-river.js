@@ -106,7 +106,7 @@ export function river({ size = 92, accent = '#FFB020' } = {}) {
         const li = old[i]?.dataset.name === s.name ? old[i] : el('li', { 'data-name': s.name }, el('i', { class: 'rv-node', 'aria-hidden': 'true' }), el('span', {}, el('b', {}, s.name)), el('span', { class: 'only-read' }));
         li.dataset.state = s.state;
         li.style.setProperty('--x', s.x);
-        put(li.lastElementChild, { done: 'Done', now: 'At this now', ask: 'Waits for your answer', later: 'Still to come' }[s.state]);
+        put(li.lastElementChild, { done: 'Done', now: 'At this now', ask: 'Waits for your answer', later: 'Still to come', left: 'Left out' }[s.state]);
         if (s.state === 'now' || s.state === 'ask') li.setAttribute('aria-current', 'step');
         else li.removeAttribute('aria-current');
         return li;

@@ -363,6 +363,7 @@ test('the list of jobs carries how far one is and what is left; waiting and slee
   const item = () => items.find((x) => x.id === job.id);
   assert.ok(item().progress > 0.4 && item().progress < 0.6, String(item().progress));
   assert.ok(item().left > 4000 && item().left <= 5000);
+  assert.equal(b.talk.threads.list().find((x) => x.id === job.id)?.progress?.toFixed(1), '0.5', 'and the threads on the bar say the same');
   const was = item().progress;
   job.away = 4000; // it had to wait
   jobs.show();

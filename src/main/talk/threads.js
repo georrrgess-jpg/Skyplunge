@@ -89,7 +89,7 @@ class Threads extends EventEmitter {
       this.job(j, {
         state: j === awaiting || asks ? 'asking' : j.paused || j.state === 'waiting' || j.parked ? 'waiting' : j.kind === 'web' ? 'searching' : 'working',
         note: j.asks || (j.paused ? 'Paused' : j.spot?.step || j.detail || (j.written ? 'Writing it up' : j.state === 'waiting' ? 'Waits for its turn' : '')),
-        progress: share(j.spot?.of ? j.spot.n / j.spot.of : NaN), cost: j.spent?.usd || 0, sources: this.sourcesOf(j), actions: ['open', 'stop'],
+        progress: jobs.far?.(j) ?? null, cost: j.spent?.usd || 0, sources: this.sourcesOf(j), actions: ['open', 'stop'],
       });
     }
     // What has left the lists without a word, such as a shortcut that took no agent, is over as well.

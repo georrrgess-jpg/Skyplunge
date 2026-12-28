@@ -33,13 +33,13 @@ module.exports = (ctx) => {
     const again = !plan || p.at < plan.at || p.steps[0] !== plan.steps[0];
     if (again) began = [];
     for (let i = 0; i < p.at; i++) began[i] ||= Date.now();
-    plan = { steps: [...p.steps], at: p.at, title: talk.jobs?.current?.title || '' };
+    plan = { steps: [...p.steps], at: p.at, left: [...(p.left || [])], title: talk.jobs?.current?.title || '' };
     tellAll();
   });
   /** For the Workshop, which shows the same: see parts/crew.js. */
   const extra = () => {
     const list = threads(), main = talk.jobs?.current?.id || '', live = plan && (!plan.title || !talk.jobs?.current || plan.title === talk.jobs.current.title);
-    return { threads: list, main, plan: live ? { steps: plan.steps, at: plan.at } : null, began: live ? began : [] };
+    return { threads: list, main, plan: live ? { steps: plan.steps, at: plan.at, left: plan.left } : null, began: live ? began : [] };
   };
   const told = ({ now, revision, ...rest }) => JSON.stringify(rest); // the time alone is no news
   const state = () => ({ ...(crew()?.view?.() || { jobs: [], past: [], ask: null }), ...extra(), asks: asks(), now: Date.now() });

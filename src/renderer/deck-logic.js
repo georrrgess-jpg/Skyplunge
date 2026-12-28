@@ -171,11 +171,11 @@ export function layStrip({ beads = 0, open, cards = [], count = 0, spread = fals
 // --- the living line -------------------------------------------------------------------------------------
 /**
  * The stages of the large job along one line, 0 to 1, and where on it something fell that began at a time.
- * @param plan { steps, at } from the plan he works by, or null  @param t the job in the list  @param began when each stage began, as far as it was seen
+ * @param plan { steps, at, left: the numbers of those he had to leave out } from the plan he works by, or null  @param t the job in the list  @param began when each stage began, as far as it was seen
  */
 export function stagesOf({ plan, t, began = [] }) {
   const steps = plan?.steps?.length > 1 ? plan.steps : [], n = steps.length, at = Math.min(n, Math.max(1, plan?.at || 1)), over = t && isOver(t);
-  return steps.map((name, i) => ({ name, state: over || i < at - 1 ? 'done' : i === at - 1 ? (t?.state === 'asking' ? 'ask' : 'now') : 'later', at: began[i] || 0, x: n > 1 ? i / (n - 1) : 0 }));
+  return steps.map((name, i) => ({ name, state: plan.left?.includes(i + 1) ? 'left' : over || i < at - 1 ? 'done' : i === at - 1 ? (t?.state === 'asking' ? 'ask' : 'now') : 'later', at: began[i] || 0, x: n > 1 ? i / (n - 1) : 0 }));
 }
 /** Where on the line a moment lies: between the two stages during which it fell. */
 export function placeOnLine(stages, when, now) {
