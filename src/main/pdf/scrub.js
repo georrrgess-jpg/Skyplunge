@@ -67,6 +67,9 @@ function scrub(doc, told = []) {
       const a = list.lookup(i), kind = a instanceof PDFDict && a.lookup(N('Subtype'))?.decodeText?.();
       if (['FileAttachment', 'RichMedia', 'Screen', 'Movie', 'Sound', '3D'].includes(kind)) { list.remove(i); continue; }
       // Who wrote a note, and when. In a field the same key is its name.
+      // How it looks while it is pressed.
+      const look = a instanceof PDFDict && a.lookup(N('AP'));
+      if (look instanceof PDFDict) look.delete(N('D')), look.delete(N('R'));
       if (a instanceof PDFDict && kind !== 'Widget' && !a.has(N('FT'))) for (const k of ['T', 'M', 'CreationDate', 'NM']) a.delete(N(k));
     }
   }
@@ -109,14 +112,15 @@ function finder(told) {
 
 /**
  * Looks through the whole file, unpacked, for texts that shall be gone.
- * @returns [{ text, where }]
+ * @param read the streams that were read letter by letter already; there a word may be written in two parts
+ * @returns [{ where }]
  */
-function leftovers(doc, bytes, told) {
+function leftovers(doc, bytes, told, read = new Set()) {
   const { PDFStream, PDFString, PDFHexString, PDFDict, PDFArray } = pdfLib(), out = [], has = finder(told);
   // Only signs that can be read count: in packed data any three letters turn up by chance.
   const scan = (b, where) => { for (const s of [b.toString('latin1').replace(/\0/g, ''), b.toString('utf8')]) if (has(s.replace(/[^\x20-\x7e\u00a0-\uffff\n]+/g, '\u0001'))) return void out.push({ where }); };
   for (const [ref, o] of doc.context.enumerateIndirectObjects()) {
-    if (o instanceof PDFStream && o.dict.lookup(N('Subtype')) !== N('Image')) {
+    if (o instanceof PDFStream && !read.has(o) && o.dict.lookup(N('Subtype')) !== N('Image')) {
       const kind = o.dict.lookup(N('Subtype'))?.decodeText?.() || '';
       let b = null;
       try { b = unpacked(o); } catch {}

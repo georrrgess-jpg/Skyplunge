@@ -19,9 +19,11 @@ function covered(q, r) {
   if (!touch(b, r)) return false;
   if (within(b, r, 0.01)) return true;
   let n = 0;
+  const rows = new Set();
   const on = (u, v) => [q[0][0] + (q[1][0] - q[0][0]) * u + (q[3][0] - q[0][0]) * v, q[0][1] + (q[1][1] - q[0][1]) * u + (q[3][1] - q[0][1]) * v];
-  for (const u of [0.1, 0.3, 0.5, 0.7, 0.9]) for (const v of [0.1, 0.3, 0.5, 0.7, 0.9]) if (inBox(on(u, v), r)) n++;
-  if (n >= 3) return true;
+  for (const u of [0.1, 0.3, 0.5, 0.7, 0.9]) for (const v of [0.1, 0.3, 0.5, 0.7, 0.9]) if (inBox(on(u, v), r)) n++, rows.add(v);
+  // Only its topmost or lowest edge is not enough: the box of a letter is taller than the letter.
+  if (n >= 3 && (rows.size > 1 || rows.has(0.5))) return true;
   // A place that is smaller than the letter itself.
   const c = [(r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2], m = [q[1][0] - q[0][0], q[1][1] - q[0][1], q[3][0] - q[0][0], q[3][1] - q[0][1], q[0][0], q[0][1]], back = invert(m);
   if (!back) return true;
@@ -67,9 +69,11 @@ class Eraser {
   constructor(doc, ask) {
     Object.assign(this, { doc, ask, walker: new Walker(doc), made: new Set(), letters: 0, pictures: 0, shapes: 0 });
     this.count = 0;
+    this.sign = `Bob${require('crypto').randomBytes(3).toString('hex')}`; // names that nothing in the file has yet, not even from the last time
   }
+  next() { return `${this.sign}${++this.count}`; }
   name(resources, kind, ref) {
-    const name = `Bob${++this.count}`;
+    const name = this.next();
     this.add(resources, kind, name, ref);
     return name;
   }
@@ -145,7 +149,7 @@ class Eraser {
           const m = stream.dict.lookup(N(key));
           if (m instanceof PDFRawStream) now.dict.set(N(key), context.register(await wipe(context, m, polys(m), this.ask, { value })));
         }
-        const ref = context.register(now), name = `Bob${++this.count}`;
+        const ref = context.register(now), name = this.next();
         this.made.add(ref.tag);
         fresh.push(['XObject', name, ref]);
         changed.set(im.op, `/${name} Do`);
@@ -166,7 +170,7 @@ class Eraser {
       const dict = f.stream.dict.clone(context);
       for (const k of ['Filter', 'DecodeParms', 'Metadata', 'PieceInfo', 'LastModified', 'StructParent', 'StructParents', 'OPI', 'Ref']) dict.delete(N(k));
       dict.set(N('Resources'), got.resources);
-      const ref = context.register(PDFRawStream.of(dict, new Uint8Array(got.bytes))), name = `Bob${++this.count}`;
+      const ref = context.register(PDFRawStream.of(dict, new Uint8Array(got.bytes))), name = this.next();
       fresh.push(['XObject', name, ref]);
       changed.set(f.op, `/${name} Do`);
     }
@@ -263,8 +267,7 @@ class Eraser {
     if (flat.length) {
       // As if it were a part of the page already.
       for (const n of flat) {
-        const holder = { ops: [], bytes: Buffer.alloc(0), resources: page.node.Resources(), glyphs: [], images: [], paths: [], forms: [], shades: [], marks: [], loose: [], used: new Map(), doubts: [] };
-        const below = this.walker.form(holder, 0, n.look, { ctm: n.m, font: null, size: 0, tc: 0, tw: 0, tz: 1, tl: 0, rise: 0, mode: 0, wide: 1, pattern: null }, 1, { name: 'N' });
+        const below = this.walker.note(page, n);
         if (!below) { why.push('a note on it could not be read'); continue; }
         why.push(...doubts(below));
         const inner = await this.node(below, places, why);

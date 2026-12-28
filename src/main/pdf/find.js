@@ -12,7 +12,7 @@ function lettersOf(walker, page, { onlyPage = false } = {}) {
   const node = walker.page(page), list = [...every(node, 'glyphs')].map((g) => Object.assign(g, { where: g.mode === 3 ? 'behind' : 'text' })), pictures = [...every(node, 'images')], tops = notes(page);
   if (!onlyPage) for (const n of tops) {
     if (!n.look || n.empty) continue;
-    const holder = { ops: [], resources: page.node.Resources(), forms: [], doubts: [] }, below = walker.form(holder, 0, n.look, { ctm: n.m, font: null, size: 0, tc: 0, tw: 0, tz: 1, tl: 0, rise: 0, mode: 0, wide: 1, pattern: null }, 1, {});
+    const below = walker.note(page, n);
     if (!below) continue;
     for (const g of every(below, 'glyphs')) g.where = n.kind === 'Widget' ? 'field' : 'note', g.note = n, list.push(g);
     pictures.push(...every(below, 'images'));
@@ -69,8 +69,8 @@ function look(list, want) {
  * @param theirs (page number) => items of pdf.js, or null  @param seen (page number, frame) => words of a scan in points seen from the top left, or null
  * @returns { places: [{ id, page, kind, text, where, rects, seen }], pages: [{ w, h, scan, unread }] } `rects` in the file, `seen` as it is shown
  */
-async function find(doc, want, { theirs = async () => null, seen = async () => null, report = () => {} } = {}) {
-  const pages = doc.getPages(), walker = new Walker(doc), sheets = [];
+async function find(doc, want, { theirs = async () => null, seen = async () => null, report = () => {}, walker = new Walker(doc) } = {}) {
+  const pages = doc.getPages(), sheets = [];
   for (const [i, page] of pages.entries()) {
     report(i, pages.length);
     walker.budget = 3e6;

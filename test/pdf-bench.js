@@ -17,6 +17,8 @@ const { frame } = require('../src/main/pdf/frame');
 
 const opt = Object.fromEntries(process.argv.slice(3).map((a) => a.replace(/^--/, '').split('=')).map(([k, v = '1']) => [k, v]));
 const ROOT = path.resolve(process.argv[2] || '.'), PART = opt.part || 'tune', MOST = +opt.most || 150, SEED = opt.seed || 'bob';
+// Made to fill the memory of whoever paints it. In the app the hidden page ends and he says so; here it would end the measuring.
+const TRAP = /^issue22630\.pdf$/;
 console.warn = () => {};
 const hash = (s) => crypto.createHash('sha1').update(SEED + s).digest();
 
@@ -48,6 +50,7 @@ async function eraseOne(file, h, ask, py, dir) {
   await other?.close();
   const nr = (h[1] % pages.length) + 1, f = frame(pages[nr - 1]), drawn = { x: f.w * (0.1 + (h[2] / 255) * 0.5), y: f.h * (0.1 + (h[3] / 255) * 0.7), w: f.w * 0.25, h: f.h * 0.05 };
   const places = [...got.places, { page: nr, rects: [f.rectToPage(drawn)] }], told = [...new Set([...list, ...got.places.flatMap((p) => p.texts)])];
+  if (globalThis.SHOW) console.log(told);
   const out = await erase(bytes, { name: path.basename(file), places, told, ask });
   const after = path.join(dir, `${h.toString('hex').slice(0, 12)}.pdf`);
   fs.writeFileSync(after, out.bytes);
@@ -65,11 +68,13 @@ async function eraseOne(file, h, ask, py, dir) {
   for (const file of files()) {
     if (sum.files >= MOST) break;
     const name = path.basename(file), h = hash(name);
-    if (opt.only && !name.includes(opt.only)) continue;
+    if (TRAP.test(name) || (opt.only && !name.includes(opt.only))) continue;
     let r;
+    if (opt.trace) process.stderr.write(`${name} ${Math.round(process.memoryUsage().rss / 1e6)}\n`);
+    if (opt.words) globalThis.SHOW = 1;
     try { r = await late(eraseOne(file, h, ask, py, dir), 90e3); } catch (e) {
       if (['locked', 'owner', 'closed', 'unreal', 'damaged', 'empty'].includes(e.code)) continue;
-      sum.files++; sum.refused++; bad.push(`${name}: ${e.said ? 'refused' : e.message === 'late' ? 'late' : 'MISTAKE'} ${e.message}${e.said ? '' : (e.stack || '').split('\n')[1]}`);
+      sum.files++; sum.refused++; bad.push(`${name}: ${e.said ? 'refused' : e.message === 'late' ? 'late' : 'MISTAKE'} ${e.message}${e.said ? '' : (e.stack || '').split('\n').slice(1, 7).map((s) => s.trim().replace(/.*\//, '')).join(' < ')}`);
       continue;
     }
     if (!r) continue;

@@ -49,12 +49,12 @@ async function check(bytes, { password, places, told, pictures, ask }) {
     const other = await second(bytes, password);
     if (!other) throw said('another reader could not open the copy, so I have not saved it', 'left');
     try {
-      for (const p of (await find(doc, want, { theirs: (n) => other.items(n) })).places) if (!pictures.has(p.page)) bad.set(p.page, 'the words can still be found on it');
+      for (const p of (await find(doc, want, { theirs: (n) => other.items(n), walker })).places) if (!pictures.has(p.page)) bad.set(p.page, 'the words can still be found on it');
     } finally {
       await other.close();
     }
   }
-  return { pages: bad, left: leftovers(doc, bytes, told) };
+  return { pages: bad, left: leftovers(doc, bytes, told, walker.seen) };
 }
 /** A little smaller, since the edge of a point may belong to both sides. */
 function shrunk(q) {

@@ -26,13 +26,30 @@ function bounds(points) {
 const bytesOf = plain;
 /** The orders of a page, whose parts may be spread over several streams. */
 function contentsOf(page) {
-  const { PDFArray, PDFStream } = pdfLib(), c = page.node.lookup(N('Contents')), parts = [];
+  const { PDFArray, PDFStream } = pdfLib(), c = page.node.lookup(N('Contents')), parts = [], from = [];
   let hurt = false;
   for (const s of c instanceof PDFArray ? Array.from({ length: c.size() }, (_, i) => c.lookup(i)) : [c]) {
     if (!(s instanceof PDFStream)) continue;
+    from.push(s);
     try { parts.push(bytesOf(s), Buffer.from('\n')); } catch { hurt = true; }
   }
-  return { bytes: Buffer.concat(parts), hurt };
+  return { bytes: Buffer.concat(parts), hurt, from };
+}
+
+/** The color as one number, red first. Only for showing it elsewhere, so what is rare may be a little off. */
+function paintOf(a) {
+  const v = a.filter((x) => typeof x === 'number').map((x) => Math.max(0, Math.min(1, x))), [r, g, b] = v.length === 1 ? [v[0], v[0], v[0]] : v.length === 3 ? v : v.length === 4 ? [0, 1, 2].map((i) => (1 - v[i]) * (1 - v[3])) : [0, 0, 0];
+  return (Math.round(r * 255) << 16) | (Math.round(g * 255) << 8) | Math.round(b * 255);
+}
+
+/** What a page may use, which it can also have from the group it is in. */
+function resourcesOf(page) {
+  const { PDFDict } = pdfLib();
+  try {
+    const r = page.doc.context.lookup(page.node.getInheritableAttribute(N('Resources')));
+    if (r instanceof PDFDict) return r;
+  } catch {}
+  return page.doc.context.obj({});
 }
 
 class Walker {
@@ -40,6 +57,7 @@ class Walker {
     this.doc = doc;
     this.fonts = new Map();
     this.budget = 3e6;
+    this.seen = new Set(); // the streams that were gone through
   }
 
   font(dict) {
@@ -53,8 +71,9 @@ class Walker {
 
   /** @returns a node: { bytes, ops, resources, glyphs, images, paths, forms, shades, doubts }, with everything below it in `forms[].node` */
   page(page) {
-    const { bytes, hurt } = contentsOf(page), node = this.stream(bytes, page.node.Resources(), I, null, 0);
+    const { bytes, hurt, from } = contentsOf(page), node = this.stream(bytes, resourcesOf(page), I, null, 0);
     if (hurt) node.doubts.push('a part of it could not be read');
+    for (const f of from) this.seen.add(f);
     return node;
   }
 
@@ -70,7 +89,7 @@ class Walker {
       return d instanceof PDFDict ? d.get(N(name)) : undefined;
     };
     const look = (v) => (v instanceof PDFRef ? this.doc.context.lookup(v) : v);
-    let s = { ctm, font: null, fontName: '', size: 0, tc: 0, tw: 0, tz: 1, tl: 0, rise: 0, mode: 0, pattern: null, strokePattern: null, wide: 1, ...(from && { font: from.font, fontName: '', size: from.size, tc: from.tc, tw: from.tw, tz: from.tz, tl: from.tl, rise: from.rise, mode: from.mode, wide: from.wide, pattern: from.pattern }) };
+    let s = { ctm, font: null, fontName: '', size: 0, tc: 0, tw: 0, tz: 1, tl: 0, rise: 0, mode: 0, pattern: null, strokePattern: null, wide: 1, color: 0, ...(from && { color: from.color || 0, font: from.font, fontName: '', size: from.size, tc: from.tc, tw: from.tw, tz: from.tz, tl: from.tl, rise: from.rise, mode: from.mode, wide: from.wide, pattern: from.pattern }) };
     const stack = [], open = [];
     let tm = I, tlm = I, path = [], sub = null, clip = false, x = 0, y = 0, inText = false;
     const start = (k, px, py) => path.push((sub = { ops: [k], points: [at(s.ctm, px, py)], curves: 0, lines: 0, rect: false }));
@@ -95,8 +114,8 @@ class Walker {
         } else if (v instanceof Text) {
           for (const g of f.decode(v.bytes)) {
             const m = mul([s.size * s.tz, 0, 0, s.size, 0, s.rise], mul(tm, s.ctm)), gap = s.tc + (g.space ? s.tw : 0);
-            const q = f.vertical ? quad(m, -0.5, Math.min(0, g.up), 0.5, 0) : quad(m, Math.min(0, g.width), f.descent, Math.max(0, g.width) || 0.02, f.ascent);
-            node.glyphs.push({ node, op: k, part, at: g.at, len: g.len, code: g.code, text: g.text, width: g.width, gap, quad: q, m, font: f, fontName: s.fontName, size: s.size, tz: s.tz, mode: s.mode, tm, tlm, order: this.count = (this.count || 0) + 1, pattern: s.pattern, actual: open.some((o) => o.actual) });
+            const q = f.vertical ? quad(m, -0.5, Math.min(0, g.up), 0.5, 0) : quad(m, Math.min(0, g.width), f.descent, Math.max(0, g.width) || (g.space || /^[\s\p{M}]*$/u.test(g.text) ? 0.02 : 0.55), f.ascent); // one without a breadth of its own is still seen
+            node.glyphs.push({ node, op: k, part, at: g.at, len: g.len, code: g.code, text: g.text, width: g.width, gap, quad: q, m, font: f, fontName: s.fontName, size: s.size, tz: s.tz, mode: s.mode, tm, tlm, order: this.count = (this.count || 0) + 1, pattern: s.pattern, color: s.color, actual: open.some((o) => o.actual) });
             tm = f.vertical ? mul([1, 0, 0, 1, 0, g.up * s.size + gap], tm) : mul([1, 0, 0, 1, (g.width * s.size + gap) * s.tz, 0], tm);
           }
         }
@@ -149,11 +168,11 @@ class Walker {
         case 'f': case 'F': case 'f*': paint(k, true, false); break;
         case 'S': case 's': paint(k, false, true); break;
         case 'B': case 'B*': case 'b': case 'b*': paint(k, true, true); break;
-        case 'cs': case 'g': case 'rg': case 'k': s.pattern = null; if (op === 'cs' && a[0] instanceof Name) use('ColorSpace', a[0].name); break;
+        case 'cs': case 'g': case 'rg': case 'k': s.pattern = null; s.color = op === 'cs' ? 0 : paintOf(a); if (op === 'cs' && a[0] instanceof Name) use('ColorSpace', a[0].name); break;
         case 'CS': case 'G': case 'RG': case 'K': s.strokePattern = null; if (op === 'CS' && a[0] instanceof Name) use('ColorSpace', a[0].name); break;
         case 'sc': case 'scn': case 'SC': case 'SCN': {
           const v = a.at(-1), p = v instanceof Name ? look(use('Pattern', v.name)) : null, own = p instanceof PDFStream ? { stream: p } : null; // only those that are drawn, not a run of colors
-          op.startsWith('s') ? (s.pattern = own) : (s.strokePattern = own);
+          op.startsWith('s') ? ((s.pattern = own), (s.color = paintOf(a))) : (s.strokePattern = own);
           break;
         }
         case 'sh': if (a[0] instanceof Name) node.shades.push({ op: k, shading: look(use('Shading', a[0].name)) }); break;
@@ -197,10 +216,17 @@ class Walker {
     return node;
   }
 
+  /** What a note or a field shows, as if it were a part of the page. @param n one of ./notes.js */
+  note(page, n) {
+    const holder = { ops: [], resources: resourcesOf(page), forms: [], doubts: [] };
+    return this.form(holder, 0, n.look, { ctm: n.m, font: null, size: 0, tc: 0, tw: 0, tz: 1, tl: 0, rise: 0, mode: 0, wide: 1, pattern: null }, 1, { name: 'N' })?.ops ? holder.forms[0].node : null;
+  }
+
   form(node, op, stream, s, depth, more) {
     const { PDFArray } = pdfLib(), m = stream.dict.lookup(N('Matrix')), nums = m instanceof PDFArray && m.size() === 6 ? Array.from({ length: 6 }, (_, i) => m.lookup(i)?.asNumber?.() ?? 0) : I;
     let bytes;
     try { bytes = bytesOf(stream); } catch { return node.doubts.push('a part of it could not be read'); }
+    this.seen.add(stream);
     const own = stream.dict.lookup(N('Resources')), below = this.stream(bytes, own || node.resources, mul(nums, s.ctm), s, depth + 1);
     node.forms.push({ op, stream, node: below, inherits: !own, ...more });
     return below;
@@ -214,4 +240,4 @@ function* every(node, kind, { mask = false, path = [] } = {}) {
 }
 const doubts = (node) => [...node.doubts, ...node.forms.flatMap((f) => doubts(f.node))];
 
-module.exports = { Walker, every, doubts, mul, at, invert, quad, bounds, contentsOf, bytesOf, N, I };
+module.exports = { Walker, every, doubts, mul, at, invert, quad, bounds, contentsOf, resourcesOf, bytesOf, N, I };

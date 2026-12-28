@@ -109,7 +109,7 @@ function font(dict) {
     const u = get(dict, 'ToUnicode');
     if (u instanceof PDFStream) unicode = cmap(bytesOf(u));
   } catch {}
-  const real = (s) => (s && !/^[\u0000-\u001f\ufffd\ue000-\uf8ff]*$/.test(s) ? s : '');
+  const real = (s) => (s && !/^[\u0000-\u001f\ufffd\ue000-\uf8ff]*$/.test(s) ? (s === '\u00ad' ? '-' : s) : ''); // one that is drawn is no soft one
   let desc = get(dict, 'FontDescriptor', PDFDict);
 
   if (out.kind === 'cid') {
@@ -196,7 +196,7 @@ function font(dict) {
       (out.descent = Math.min(a, b)), (out.ascent = Math.max(a, b));
       if (!tall || out.ascent - out.descent > 4 || out.ascent - out.descent < 0.05) (out.descent = -0.3), (out.ascent = 1);
     }
-    out.decode = (b) => Array.from(b, (code, at) => ({ code, at, len: 1, width: (widths[code - first] ?? (stdWidth ? stdWidth(code) : missing)) * scale, text: real(unicode?.means(code)) || letters[code] || (code > 32 && code < 127 ? String.fromCharCode(code) : ''), space: code === 32 }));
+    out.decode = (b) => Array.from(b, (code, at) => ({ code, at, len: 1, width: (widths[code - first] ?? (stdWidth ? stdWidth(code) : missing)) * scale, text: real(unicode?.means(code)) || (letters[code] === '\u00ad' ? '-' : letters[code]) || (code > 32 && code < 127 ? String.fromCharCode(code) : ''), space: code === 32 }));
     out.letters = letters;
     out.embedded = own;
     out.unicode = unicode;

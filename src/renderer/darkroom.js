@@ -151,8 +151,8 @@ const DO = {
       throw new Error(e?.name === 'PasswordException' ? 'locked' : 'unreadable');
     }
   },
-  /** @param black places that are painted over before it is packed, in points from the top left */
-  async pdfpage({ key, page, dpi = 200, to = 'png', quality = 0.9, black = [], most = 8000 }) {
+  /** @param black places that are painted over before it is packed, in points from the top left  @param crop only this part */
+  async pdfpage({ key, page, dpi = 200, to = 'png', quality = 0.9, black = [], most = 8000, crop = null }) {
     const p = await open.get(key).getPage(page), one = p.getViewport({ scale: 1 }), want = dpi / 72;
     const viewport = p.getViewport({ scale: Math.min(want, most / Math.max(one.width, one.height)) });
     const c = Object.assign(document.createElement('canvas'), { width: Math.ceil(viewport.width), height: Math.ceil(viewport.height) });
@@ -163,6 +163,13 @@ const DO = {
       x.setTransform(1, 0, 0, 1, 0, 0);
       x.fillStyle = '#000000';
       for (const r of black) x.fillRect(Math.floor(r.x * k), Math.floor(r.y * k), Math.ceil(r.w * k) + 1, Math.ceil(r.h * k) + 1);
+    }
+    if (crop) {
+      const k = viewport.scale, w = Math.max(1, Math.round(crop.w * k)), h = Math.max(1, Math.round(crop.h * k)), [part, x] = canvas(w, h);
+      x.drawImage(c, Math.round(crop.x * k), Math.round(crop.y * k), w, h, 0, 0, w, h);
+      p.cleanup();
+      [c.width, c.height] = [0, 0];
+      return { bytes: await bytesOf(part, to, quality), w, h };
     }
     const blob = await new Promise((r) => c.toBlob(r, TYPES[to], quality));
     p.cleanup();
