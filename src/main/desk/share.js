@@ -259,6 +259,17 @@ class Share {
     }
   }
 
+  /** Before he looks at what has the cursor: that has to be in his window, and stay there until he has seen it. */
+  async stay(signal) {
+    if (this.away()) await this.sure(signal);
+    if (this.held) Object.assign(this.held, { done: false, at: this.now() });
+  }
+
+  /** Whether that box is on his side. The keyboard follows a window that has come to the front only a moment later, and until then theirs is named. */
+  holds({ x, y }) {
+    return this.isHis(this.displayAt({ x, y }));
+  }
+
   /** What stands before the cursor, or null when the program does not say. */
   async stands() {
     const r = await Promise.resolve(this.behind(READS)).catch(() => null);

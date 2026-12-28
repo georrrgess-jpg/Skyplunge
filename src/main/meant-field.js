@@ -11,6 +11,8 @@ const { placeIn, isIts, reallyThere, goInto } = require('./own-search');
 
 const EDIT = 50004, LIST = 50003, DOCUMENT = 50030;
 const LONG = 300; // a box with more in it is a document
+const WROTE_MS = 5000; // so long after his last letter in a box the next ones belong there as well
+const BESIDE_MS = 600; // so long his window may take to get the keyboard once it is in front again
 const KEYS_MS = 30e3, CLICK_MS = 5000; // how long a shortcut and a click say where the cursor is meant to be
 const ARRIVES_MS = 300, TAB_MS = 1000, AGAIN_MS = 450; // until the cursor is there: after a shortcut, in a new tab, and after going there once more
 const BACK_MS = 350, BUSY_MS = 700, BLIND_MS = 1500; // after a click into a box; how much longer a busy program gets; and one that tells nothing at all
@@ -60,6 +62,7 @@ function keyed(bob, combo) {
   const keys = combo.join('+').toLowerCase();
   bob.marked = /^(?:ctrl|cmd)\+a$/.test(keys) ? Date.now() : 0; // the next letter takes the place of all that is there
   if (STAYS.test(keys)) return;
+  bob.wrote = null;
   const w = front(bob), table = !w ? null : isBrowser(w) ? WEB : w.exe === 'explorer' ? FOLDER : null, place = placeIn(w);
   // A site with a shortcut of its own for it takes the key before the browser does.
   const own = !!place && keys === ((!isBrowser(w) && place.inApp) || place.keys);
@@ -68,7 +71,13 @@ function keyed(bob, combo) {
 }
 
 /** What else he does with the screen puts the cursor somewhere new, so an earlier shortcut says nothing any longer. */
-const moved = (bob) => void (bob.meant = null, bob.marked = 0);
+const moved = (bob) => void (bob.meant = null, bob.marked = 0, bob.wrote = null);
+
+/** After text in a box of a page: what is typed next goes on in there, also when the browser's bar has got the cursor meanwhile. */
+function wrote(bob, box) {
+  const w = front(bob);
+  bob.wrote = box.zone === 'box' && isBrowser(w) ? { kind: 'box', after: true, box, was: [], at: Date.now(), hwnd: String(bob.input.foreground?.() || '') } : null;
+}
 
 const ADDRESS = (s) => !/\s/.test(s) && (!!toUrl(s) || /^[a-z][\w+.-]*:(?:\/\/|\w)/i.test(s) || /^(?:%\w+%|[a-z]:)?\\/i.test(s) || /^shell:/i.test(s));
 const CUT = /\s*(?:[,;]\s+|\.\s+|\b(?:and then|then|and)\s+)/i;
@@ -109,13 +118,14 @@ function meaning(bob, text, w = front(bob), plainly = false) {
   let m = bob.meant && Date.now() - bob.meant.at < KEYS_MS && (bob.meant.fresh || bob.meant.hwnd === hwnd) && !((bob.input.lastUserAt || 0) > bob.meant.at) ? bob.meant : null;
   const c = clickedOn(bob, w);
   if (c && !(m?.at > c.at)) m = c;
-  if (!w || !line || plainly) return m;
+  const last = !m && bob.wrote && Date.now() - bob.wrote.at < WROTE_MS && bob.wrote.hwnd === hwnd && !((bob.input.lastUserAt || 0) > bob.wrote.at) ? bob.wrote : m;
+  if (!w || !line || plainly) return last;
   const said = wished(bob, line), web = isBrowser(w), place = said === 'site' ? placeIn(w) : null;
   // "Search for lamps" in a shop is no question to Google, whichever shortcut was taken; an address is.
   if (place && !m?.fresh && (!m || m.kind === 'address') && !ADDRESS(line)) return { kind: 'site', place, by: 'wish' };
   if (web && said === 'find' && (!m || m.kind === 'address')) return { kind: 'find', by: 'wish' };
   if (web && said === 'address' && ADDRESS(line) && m?.kind !== 'address' && !(m?.kind === 'box' && BAR.test(m.box.name || ''))) return { kind: 'address', by: 'wish' };
-  return m;
+  return last;
 }
 
 /** Whether what has the keyboard is what was meant. */
@@ -130,6 +140,7 @@ function fits(m, now, w) {
     case 'site': return isIts(m.place, now, web);
     case 'inside': return !['address', 'find', 'bar'].includes(zone);
     case 'box': {
+      if (m.after) return !['address', 'find', 'bar'].includes(zone); // a page may hand the cursor on by itself
       if (typed(now) && covers(m.box, now)) return true;
       if (now.type === DOCUMENT) return false;
       if (['address', 'find', 'bar'].includes(zone)) return zoneOf({ ...m.box, inPage: undefined }, w) === zone;
@@ -145,9 +156,14 @@ const called = (m) => (m.kind === 'site' ? `the search box of ${m.place.name}` :
 const HERE = { address: 'the address bar has it', find: 'the box of “find on this page” has it', page: 'the page itself has it', bar: 'something else of the browser has it' };
 
 async function read(bob, signal, options) {
-  const r = await bob.uia.focused?.({ value: true, most: LONG, ...options });
-  if (signal?.aborted) throw new Aborted();
-  return r;
+  const { share } = bob.input, beside = !!share?.active && !!share.stay;
+  // While the user is at work in a window of their own on another monitor, see desk/share.js, it is their box that has the cursor.
+  for (const end = Date.now() + BESIDE_MS; ; await sleep(20)) {
+    if (beside) await share.stay(signal);
+    const r = await bob.uia.focused?.({ value: true, most: LONG, ...options });
+    if (signal?.aborted) throw new Aborted();
+    if (!beside || (!share.away() && (!r || share.holds(r) || Date.now() >= end))) return r;
+  }
 }
 
 /** Whether something else is at its place now. One with suggestions is a drop-down to Windows. */
@@ -220,4 +236,4 @@ async function ready(bob, text, { signal, notes = [], expect = null } = {}) {
   return now;
 }
 
-module.exports = { ready, keyed, moved, meaning, wished, fits, zoneOf, front, read, back, gone, covers, EDIT, LONG, plain };
+module.exports = { ready, keyed, moved, wrote, meaning, wished, fits, zoneOf, front, read, back, gone, covers, EDIT, LONG, plain };

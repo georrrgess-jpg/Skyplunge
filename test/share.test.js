@@ -239,6 +239,42 @@ test('letters that were on their way when they clicked into theirs are typed aga
   }
 });
 
+test('line after line into his document while they click into theirs: every letter is there once, and nothing is given up', async (t) => {
+  const b = two(t);
+  Object.assign(b.input, { raw: backend });
+  const { typeChunk } = backend, doc = { text: 'Notes. ', lost: 0 };
+  t.after(() => (backend.typeChunk = typeChunk));
+  // The keyboard follows the window that is in front, but a moment later, and what is typed until then arrives nowhere.
+  let focus = 1, was = 1, since = 0;
+  const follow = setInterval(() => (pc.front !== was && ((was = pc.front), (since = Date.now())), pc.front && Date.now() - since > 25 && (focus = pc.front)), 2);
+  t.after(() => clearInterval(follow));
+  let sent = 0, clicks = 0;
+  const click = () => {
+    clicks++;
+    pc.at = { x: 1400, y: 300 };
+    b.input.noteUser({ ...pc.at });
+    slowly(2, 15);
+  };
+  backend.typeChunk = (text) => {
+    typeChunk(text);
+    const here = pc.front === 1 && focus === 1, cut = here && ++sent % 14 === 3 ? sent % 4 : text.length; // the click comes while these are on their way
+    if (here) doc.text += text.slice(0, cut);
+    doc.lost += text.length - (here ? Math.min(cut, text.length) : 0);
+    if (here && cut < text.length) click();
+  };
+  const his = () => ({ type: 50004, name: 'Text', x: 450, y: 400, w: 800, h: 700, ...(doc.text.length > 300 ? { long: true } : { value: doc.text }) });
+  const theirBox = { type: 50004, name: '', x: 1400, y: 300, w: 200, h: 100, value: 'hello' };
+  const uia = { focused: async () => { const at = focus; return await sleep(6), at === 1 ? his() : theirBox; } };
+  b.share.behind = async (n) => { const at = focus; return await sleep(6), { text: at === 1 ? doc.text.slice(-n) : 'hello' }; };
+  const hand = setInterval(() => pc.front === 1 && clicks < 20 && click(), 390);
+  t.after(() => clearInterval(hand));
+  const bob = { input: b.input, uia, wish: 'write the numbers' }, lines = Array.from({ length: 24 }, (_, i) => `number ${2 * i} of many. number ${2 * i + 1} of many. `), notes = [];
+  for (const line of lines) await typeInto(bob, line, { signal: new AbortController().signal, notes });
+  assert.ok(clicks > 4, `${clicks} clicks`);
+  assert.ok(doc.lost > 0, 'some were lost on the way');
+  assert.equal(doc.text, `Notes. ${lines.join('')}`);
+});
+
 test('a program that does not say what stands there is typed into as ever', async (t) => {
   const b = two(t);
   b.theirs();

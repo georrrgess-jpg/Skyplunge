@@ -456,7 +456,7 @@ class Input extends EventEmitter {
     return this.share ? this.share.during(() => this.typeNow(text, signal, still, piece), signal) : this.typeNow(text, signal, still, piece);
   }
   async typeNow(text, signal, still, piece = 12) {
-    const chars = Array.from(text), { share } = this, before = share?.active && (share.held || share.theirs) ? await share.stands() : null;
+    const chars = Array.from(text), { share } = this, before = share?.active ? await share.stands() : null;
     this.reach();
     if (!chars.length) return;
     // How many are out, in characters and in the units that a text is counted in; how often they had gone to their window by then

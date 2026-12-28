@@ -8,7 +8,7 @@ const { sleep } = require('./rig');
 const { desk, el } = require('./aim-rig');
 const { pretend } = require('./pretend-uia');
 const { typeInto } = require('../src/main/typing');
-const { zoneOf, wished } = require('../src/main/meant-field');
+const { zoneOf, wished, keyed } = require('../src/main/meant-field');
 const { placeIn } = require('../src/main/own-search');
 
 const typedInto = (b) => ({ bar: b.bar.value, find: b.find.value, search: b.box('Search')?.value });
@@ -228,6 +228,31 @@ test('a browser that says the cursor is in the box while ctrl+l waits behind the
     if (most) assert.match(said, /The cursor left “Notes” half way/, how);
     assert.equal(b.stray, undefined, how);
   }
+});
+
+test('the cursor goes to the address bar just as a text is complete, or right after it: the next one goes on in the box all the same', async (t) => {
+  const one = ' the first half of it', two = ' and here is the other half', rest = { lag: () => 4 };
+  for (const [name, jump] of [
+    ['with the last letters', (b) => (b.steals = { after: one.length - 1, run: () => b.focusOn(b.bar) })],
+    ['behind the last letter', (b) => (b.steals = { after: one.length, run: () => b.focusOn(b.bar) })],
+    ['after it had been looked at', null],
+  ]) {
+    const b = await first(t, rest);
+    jump?.(b);
+    const a = await b.types(one);
+    if (!jump) b.focusOn(b.bar);
+    assert.equal(b.error, '', `${name}; ${a.how}`);
+    const { has, bar, how } = await b.types(two);
+    assert.deepEqual([has, bar], [`a line${one}${two}`, HOME], `${name}; ${how}`);
+    assert.equal(b.bar.typed || '', '', name);
+  }
+  // Where he has gone himself is another matter.
+  const b = await first(t, rest);
+  await b.types(one);
+  b.focusOn(b.bar);
+  keyed(b.agent, ['ctrl', 'l']);
+  await b.types('garden.example.com/roses');
+  assert.equal(b.box('Notes').got ?? b.box('Notes').value, `a line${one}`);
 });
 
 test('a browser that takes nothing for half a second while the cursor is on its way to the address bar does not get all the rest there, unseen', async (t) => {

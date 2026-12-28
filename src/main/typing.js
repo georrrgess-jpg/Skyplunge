@@ -5,7 +5,7 @@
 const { short } = require('./outline');
 const { Aborted, sleep } = require('./input');
 const { stirred } = require('./again');
-const { ready, moved, zoneOf, front, read, back, gone: covered, covers, EDIT, LONG } = require('./meant-field');
+const { ready, moved, wrote, zoneOf, front, read, back, gone: covered, covers, EDIT, LONG } = require('./meant-field');
 const { isBrowser } = require('./apps');
 const { arrivals, missingBefore, bare } = require('./arrivals');
 
@@ -80,7 +80,7 @@ function guard(bob, signal, wrong, { options, lenient = false, flow = null, seen
   const look = async (asks) => {
     for (const end = Date.now() + BLIND_MS; ; await sleep(15)) {
       const his = isHis(), [r, text] = his ? await Promise.all([uia.focused({ patience: LOOK_MS, ...options }), asks && seen?.()]) : [];
-      if (!his || !isHis()) return { theirs: true };
+      if (!his || !isHis() || (r && input.share?.active && input.share.holds?.(r) === false)) return { theirs: true };
       if (r || Date.now() >= end || signal?.aborted) return { r, text: seen ? text : r?.value };
     }
   };
@@ -326,9 +326,14 @@ async function goBack(bob, box, before, line, sent, it, { signal, notes, enter, 
   if (out < 0) throw left(inBar);
   // And one that is full may do so too, with all of it inside. What stood there before he began does not count.
   const inside = await within(bob, box);
-  if (typeof inside === 'string' && inside !== box.value && holdsIt(inside, line)) return false;
+  const full = typeof inside === 'string' && inside !== box.value && holdsIt(inside, line);
+  if (full && !bar) return false;
   let hidden = await covered(bob, box);
   for (const end = Date.now() + LIFTS_MS; bar && hidden && Date.now() < end; hidden = await covered(bob, box)) await sleep(40);
+  // The next letters would go into the bar, and so would Enter.
+  if (full && (await back(bob, box, signal))) return false;
+  if (full && enter) throw left('Enter was not pressed');
+  if (full) return false;
   if (hidden) {
     // A code that is complete sends itself. Enter would go to whatever has come instead.
     if (enter) throw left();
@@ -403,13 +408,23 @@ async function typeInto(bob, text, { signal, notes = [], shot, once = false, exp
     before = '';
     marked = true;
   }
-  const begun = Date.now(), same = staying(bob), was = box.value;
+  const begun = Date.now(), same = staying(bob), was = box.value, { share } = input, breaks = share?.breaks;
   const went = await send(bob, box, before, line, signal), web = inBrowser(bob);
   let { sent } = went;
   box = went.box;
   if (!(await same()) && (enter || sent < line.length)) throw cutShort(why({}), line.slice(sent));
   const known = mute(bob, box);
   let state = known || went.untold ? { it: box, silent: true } : await settled(bob, box, was, line, signal, marked), seen = null;
+  // They have clicked into their own window at that very moment: then it is not the box that shows nothing, nothing has come.
+  for (let i = 0; i < 3 && state.silent && !known && !went.untold && share && share.breaks !== breaks; i++) {
+    await share.stay(signal);
+    const n = await share.arrived(before, line.slice(0, sent), signal);
+    if (n === sent) break;
+    if (n === null) continue;
+    ({ sent } = await send(bob, { ...box, value: before + line.slice(0, n) }, before + line.slice(0, n), line.slice(n), signal));
+    sent += n;
+    state = await settled(bob, box, was, line, signal, marked);
+  }
   if (web && state.silent) {
     // It shows nothing of the letters, so nobody has seen yet where the last of them went.
     const at = await atLast(bob, signal, (r) => inOwnBar(box, r, front(bob)));
@@ -441,6 +456,7 @@ async function typeInto(bob, text, { signal, notes = [], shot, once = false, exp
   if (state.silent && !known) bob.mute = { name: box.name, until: Date.now() + 60e3 };
   if (!state.right && !state.silent && !state.lost && typeof state.it?.value === 'string') notes.push(`“${short(box.name || 'The box', 40)}” now reads “${short(state.it.value, 60)}” and not what was typed. Check it.`);
   bob.filled = place(bob, box);
+  if (!enter) wrote(bob, box);
   if (enter) await submit(bob, box, before + line, state.it, { signal, notes, shot, empty, searches });
 }
 
