@@ -248,6 +248,12 @@ kbd { font: inherit; }
 /* What went wrong: a sign and plain words */
 .caption.error { position: relative; padding: 2px 6px 2px 38px; line-height: 1.5; }
 .caption.error::before { content: '!'; position: absolute; left: 6px; top: 3px; width: calc(20px * var(--sign)); height: calc(20px * var(--sign)); border-radius: 50%; background: var(--coral); color: var(--ink-2); font-size: var(--t-2); font-weight: var(--w-3); line-height: calc(20px * var(--sign)); text-align: center; }
+/* He saw that it is done: a tick is drawn beside the words */
+.caption.noticed { --tick: calc(20px * var(--sign)); position: relative; padding: 2px 6px 2px calc(var(--tick) + 16px); line-height: 1.5; }
+.caption.noticed::before, .caption.noticed::after { content: ''; position: absolute; left: 6px; top: calc(2px + (1lh - var(--tick)) / 2); width: var(--tick); height: var(--tick); }
+.caption.noticed::before { border-radius: 50%; background: color-mix(in srgb, var(--mint) 22%, transparent); }
+.caption.noticed::after { background: var(--mint); clip-path: polygon(24% 52%, 32% 44%, 44% 56%, 69% 30%, 77% 38%, 44% 72%); animation: ticks 260ms 90ms var(--out) backwards; }
+@keyframes ticks { from { clip-path: polygon(24% 52%, 32% 44%, 32% 44%, 32% 44%, 32% 44%, 24% 52%); } 45% { clip-path: polygon(24% 52%, 32% 44%, 44% 56%, 44% 56%, 44% 72%, 44% 72%); } }
 
 /* The shortcuts open pages. The lighter speech bubbles start a suggestion. */
 .launch { display: grid; grid-template-columns: repeat(auto-fit, minmax(22%, 1fr)); gap: 6px; }

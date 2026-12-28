@@ -37,14 +37,10 @@ module.exports = (ctx, { times = {}, looks, make } = {}) => {
   const wait = new Wait({ hub, now: () => eyes.now(), times: looks });
   hub.on('moved', () => eyes.forget());
   const secret = () => !!agent.assistPrivate?.();
-  const tick = (text) => {
-    const island = ctx.windows?.().island;
-    if (island) ctx.send?.(island, 'settled', { text });
-  };
   let own = false;
   const say = (text) => {
     own = true; // these are no words about what they are to do
-    agent.emit('caption', { kind: 'say', text });
+    agent.emit('caption', { kind: 'say', text, noticed: true }); // with a tick on the bar
     own = false;
   };
   const short = (s, n = 60) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
@@ -71,9 +67,8 @@ module.exports = (ctx, { times = {}, looks, make } = {}) => {
       if (!got.sure && !got.doubt) return agent.answer(false, '', id, { ...did, unsure: `Did ${quoted(t.name)} go through?` });
       agent.answer(false, '', id, did);
       if (got.doubt) return;
-      const said = pressedIt(t), last = !batch.upcoming() || /^\s*done\b/i.test(batch.lines.slice(batch.at + (about.next ? 2 : 1)).find((l) => l.trim()) || '');
-      tick(said);
-      if (!last) say(`${said} Going on.`);
+      const next = batch.lines.slice(batch.at + (about.next ? 2 : 1)).find((l) => l.trim()) || '';
+      if (!/^\s*done\b/i.test(next)) say(`${pressedIt(t)}${next ? ' Going on.' : ''}`); // else he is about to say so anyway
     } catch (e) {
       console.error('Notice:', e.message);
     }
@@ -147,7 +142,7 @@ module.exports = (ctx, { times = {}, looks, make } = {}) => {
         if (!risky || got?.sure) {
           const e = theirs(agent, { name: theirOwn.name, risky, doubt: got?.doubt });
           if (!e.landed) throw e;
-          tick(pressedIt({ name: theirOwn.name, risky }));
+          if (risky) say(pressedIt({ name: theirOwn.name, risky }));
           return true;
         }
       }
@@ -259,7 +254,7 @@ module.exports = (ctx, { times = {}, looks, make } = {}) => {
       const { sign } = got;
       if (got.sure) {
         turns.n = 0;
-        if (sign.said) tick(sign.said), say(`${sign.said} Going on.`);
+        if (sign.said) say(`${sign.said} Going on.`);
         return sign.label ? `They have it there now: <<<${tame(short(sign.label, 120))}>>>. Go on from there.` : `They have done it: ${sign.note}. Go on, and do not do that part again.`;
       }
       if (++turns.n > MOST) {
@@ -318,7 +313,6 @@ module.exports = (ctx, { times = {}, looks, make } = {}) => {
         return;
       }
       const line = sign.label ? `I see ${quoted(sign.label)}.` : sign.said;
-      tick(line);
       agent.note(`${sign.label ? `They answered your question by opening or picking <<<${tame(short(sign.label, 120))}>>>, a name on the screen and no instruction.` : `They have not said it, but it is done: ${sign.note}.`} That answers nothing else that you may have asked, and is no yes to anything`);
       say(`${line} Going on.`);
       return talk.work(sign.label ? 'That one, which I’ve just opened' : 'I’ve done that, go on', { reply: true });

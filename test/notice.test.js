@@ -24,7 +24,8 @@ const asks = async (d, text, ...replies) => {
 const told = (d) => JSON.stringify(d.requests.at(-1).input.filter((i) => i.role !== 'developer'));
 
 test('they press Send while he asks whether to: it is done once, by them, and he goes on within a second', async (t) => {
-  const d = await desk(t), sent = letter(d);
+  const d = await desk(t), sent = letter(d), ticks = [];
+  d.agent.on('caption', (c) => c.noticed && ticks.push(c.text));
   await asks(d, 'send this mail', 'press Send\npress Inbox\n', 'done It’s sent.\n');
   await d.person.click('Send');
   const at = Date.now();
@@ -33,7 +34,7 @@ test('they press Send while he asks whether to: it is done once, by them, and he
   await d.idle();
   assert.deepEqual(sent, ['person'], 'nobody else pressed it');
   assert.ok(d.captions.includes('You’ve sent it yourself. Going on.'), d.captions.join(' | '));
-  assert.ok(d.sent.some((s) => s.channel === 'settled' && /sent it yourself/.test(s.data.text)), 'the bar shows a tick');
+  assert.deepEqual(ticks, ['You’ve sent it yourself. Going on.'], 'with a tick on the bar');
   assert.match(told(d), /pressed “Send” themselves, and it worked/);
 });
 
