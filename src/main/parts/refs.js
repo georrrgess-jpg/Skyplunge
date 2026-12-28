@@ -147,11 +147,12 @@ module.exports = (ctx) => {
   function attention() {
     if (!item) return { fresh: false, near: false };
     if (over || holding) return { fresh: true, near: true };
-    // What was put on the board or stands there in 3D since then is what they mean.
-    const others = [ctx.parts?.canvas, ctx.parts?.holo].filter((p) => p?.attention?.().fresh && p.current?.());
-    if (others.some((p) => (p.current().at || 0) > (touched?.at || 0)) || agent.studio?.now?.touched > (touched?.at || 0)) return { fresh: false, near: false };
-    const ago = Date.now() - (touched?.at || 0);
-    return { fresh: ago < FRESH_MS, near: ago < NEAR_MS && touched?.front === front() };
+    // What was put on the board since then is what they mean.
+    const mine = touched?.at || 0, { canvas, holo } = ctx.parts || {}, since = (p) => (p?.current?.() ? Math.max(p.current().at || 0, p.lately?.() || 0) : 0);
+    if ((canvas?.attention?.().fresh && since(canvas) > mine) || agent.studio?.now?.touched > mine) return { fresh: false, near: false };
+    // With something in 3D beside it "it", "next" and "more" are about the one they had to do with last. "The second one" is still a picture.
+    const ago = Date.now() - mine;
+    return { fresh: ago < FRESH_MS && since(holo) <= mine, near: ago < NEAR_MS && touched?.front === front() };
   }
   const find = (id) => item?.items.find((x) => x.id === id);
 
@@ -297,6 +298,7 @@ module.exports = (ctx) => {
     if (!(from >= 0) || !Number.isInteger(to)) return;
     const [x] = item.items.splice(from, 1);
     item.items.splice(Math.max(0, Math.min(to, item.items.length)), 0, x);
+    item.gone = null;
     put('set');
   }
 
@@ -307,6 +309,7 @@ module.exports = (ctx) => {
     const b = item, xs = 'of' in a && a.of ? meant(a.of) : [], [x] = xs, quiet = { answer: '', local: true };
     if (a.of && !xs.length && a.do !== 'like') return missing(a.of);
     if (x) b.lately = x.id;
+    if (['lead', 'swap', 'only', 'more', 'like'].includes(a.do)) b.gone = null; // what was taken off has no place any more
     switch (a.do) {
       case 'open': b.open = x.id; tell('open', { id: x.id }); void large(x.id); return quiet;
       case 'opened': b.open = x.id; return void large(x.id);
@@ -319,11 +322,12 @@ module.exports = (ctx) => {
       }
       case 'pin': for (const s of xs) s.pinned = a.on === undefined ? !s.pinned : a.on; put('set'); return quiet;
       case 'drop': {
+        b.gone = { was: [...b.items], xs };
         for (const s of xs) b.items.splice(b.items.indexOf(s), 1);
         b.items.push(...b.pool.splice(0, Math.max(0, Math.min(xs.length, MOST - b.items.length))));
         for (const s of b.items) b.had.add(s.id);
         if (xs.some((s) => s.id === b.open)) b.open = null, tell('open', { id: null });
-        if (!b.items.length) return close(), quiet;
+        if (!b.items.length) return (b.items = b.gone.was), close(), quiet; // "show me the references again" still has them
         put('set'), load(b);
         return quiet;
       }
@@ -346,6 +350,17 @@ module.exports = (ctx) => {
       case 'saveone': return saveOne(x);
       case 'document': return paper();
       case 'holo': return model(x, by);
+      case 'undo': {
+        const { was, xs: gone } = b.gone;
+        b.gone = null;
+        // What came in their place since then waits for its turn again.
+        b.pool.unshift(...b.items.filter((s) => !was.includes(s)));
+        b.items = was;
+        put('set');
+        for (const s of gone) if (s.image) tell('pic', { id: s.id, image: s.image });
+        return quiet;
+      }
+      case 'shut': return b.open ? act({ do: 'back' }) : (close(), quiet);
       case 'close': close(); return quiet;
       default: return null;
     }
@@ -464,7 +479,7 @@ module.exports = (ctx) => {
     if (!got.length) return { answer: 'That picture did not come, sorry. Try another one.' };
     if (way.way !== 'keep') stepBack();
     // Nothing came of it: then they are back where they were.
-    return studio.told(said, (o) => studio.afterBoard(way, got, o).then((r) => (!r.ok && !item && last === b && again(), r)), way.way === 'model' ? 'Looking at the pictures…' : '', by, onDrawing);
+    return studio.told(said, (o) => studio.afterBoard(way, got, o).catch((e) => ({ ok: false, text: e.message, note: e.message })).then((r) => (!r.ok && !item && last === b && again(), r)), way.way === 'model' ? 'Looking at the pictures…' : '', by, onDrawing);
   }
   /** What is made from them stands where they stood, and so does the question before it. "Show me the references again" brings them back. */
   function stepBack() {
@@ -492,9 +507,10 @@ module.exports = (ctx) => {
       if (!item) return last && BACK.test(plainly) ? { care: 'certain', run: again } : null;
       const { fresh, near } = attention(), shown_ = item.seen || item.items.length;
       if (!near && !fresh) return BACK.test(plainly) ? { care: 'certain', run: async () => (used(), appear(), { answer: '', local: true }) } : null;
-      const a = say.about(text, shown_);
-      // "More", "next" and "back" may be about anything once they have gone on to something else.
-      if (a && (fresh || !(['more', 'step', 'back', 'only'].includes(a.do) || (a.do === 'who' && a.of.it))) && !(a.do === 'back' && !item.open) && !(a.do === 'step' && !item.open) && !(a.of?.it && !item.open && !item.lately)) return { care: 'certain', run: () => act(a, { by: talk.by || null }) };
+      let a = say.about(text, shown_);
+      if (a?.do === 'drop' && a.of.it && !item.open && !item.lately) a = { do: 'shut' }; // with no picture picked it is the whole board
+      // "More", "next", "back" and "save it" may be about anything once they have gone on to something else.
+      if (a && (fresh || !(['more', 'step', 'back', 'only', 'shut', 'undo'].includes(a.do) || a.of?.it || (a.do === 'drop' && a.of.all))) && !(a.do === 'undo' && !item.gone) && !(a.do === 'back' && !item.open) && !(a.do === 'step' && !item.open) && !(a.of?.it && !item.open && !item.lately)) return { care: 'certain', run: () => act(a, { by: talk.by || null }) };
       const p = say.pattern(text, shown_);
       return p && !(p.of.it && !item.open && !item.lately) && agent.studio?.fromBoard?.(p.said, item.subject) ? { care: 'certain', run: () => pattern(p, talk.by || null, onDrawing) } : null;
     },
@@ -515,6 +531,7 @@ module.exports = (ctx) => {
   const api = {
     show, again, close, act, pattern, attention, where, box,
     current: () => (item ? { title: item.title, subject: item.subject, at: item.at, open: item.open, items: item.items.slice(0, item.seen || item.items.length) } : null),
+    lately: () => (item && touched?.at) || 0, // when they had to do with it last
     pictures: (numbers) => (item ? pick(numbers.map((i) => item.items[i - 1]).filter(Boolean)) : Promise.resolve([])),
     seat: async (wish, d) => (item ? (used(), keeper.ask(wish, d)) : null), back: () => keeper.back(), front: () => keeper.front(),
     inside: { finder, pictures, keeper },

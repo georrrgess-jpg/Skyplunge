@@ -100,7 +100,7 @@ export function strip(host) {
     if (card) one.el.classList.remove('slim');
     one.el.dataset.state = t.state;
     put(one.title, t.title);
-    const asked = ask && asks[t.id]?.question; // without a question he waits for something they do themselves, such as signing in
+    const asked = (one.asked = ask && asks[t.id]?.question); // without a question he waits for something they do themselves, such as signing in
     const about = ask ? (asked ? 'Needs your yes' : 'Needs you') : !card ? lineOf(t) : [t.state === 'failed' ? 'Didn’t work' : t.state === 'stopped' ? 'Stopped' : '', priceOf(t), t.sources?.length ? `${t.sources.length} page${t.sources.length === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ') || `${t.kind === 'job' ? 'Done' : 'Answered'} in ${took(t)}`;
     put(one.note, about);
     one.el.classList.toggle('free', card && !!t.free);
@@ -277,7 +277,7 @@ export function strip(host) {
     lay();
   }
   function answer(one, yes) {
-    window.bobApi?.send('deck:answer', { id: one.id, yes });
+    window.bobApi?.send('deck:answer', { id: one.id, yes, ask: one.asked || '' }); // what they have read, should he ask something else by now
     become(one, 'bead');
     fill(one);
     lay();

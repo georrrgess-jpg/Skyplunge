@@ -75,3 +75,14 @@ test('a room is furnished by his own hand, and another layout is another room', 
   assert.match((await s.studio.mockUp(mockWish('mock up a living room with a jukebox'))).text, /Not in it yet: jukebox\. Say “paint it”/);
   for (const text of ['mock up a bedroom', 'mock up a small kitchen with blue cupboards', 'mock up a home office']) assert.ok(sheet(mockWish(text)), text);
 });
+
+test('“yes” and “go on” pay for the painting only while his offer to have it painted is the last thing he said', async (t) => {
+  const s = await bench(t);
+  await s.ask('Mock up a poster for a jazz night called Blue Note');
+  assert.match(s.talk.lastLine, /OpenAI paints it/);
+  // The clock of a cake has rung, or another job has told how it went: a yes is for that now.
+  s.talk.emit('caption', { kind: 'done', text: 'Your cake is ready. I stopped the timer.' });
+  for (const said of ['yes', 'go on', 'sure']) assert.equal(s.studio.about(said), null, said);
+  assert.equal(s.studio.about('paint it').what, 'paint', 'in plain words it is meant whatever came between');
+  assert.equal(s.fake.asked.length, 0);
+});

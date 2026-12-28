@@ -159,6 +159,27 @@ test('a question while he waits for their yes: answered, and the question stays 
   assert.ok(r.log.includes('click 5'));
 });
 
+test('“tell me when it’s done”, said to his question, costs nothing, and the question stays open', async (t) => {
+  for (const said of ['Tell me when it’s done.', 'let me know when you’re finished']) {
+    const r = rig(t);
+    await r.talk.start();
+    r.talk.during.times.once = 10;
+    r.script.push({ text: 'confirm Send it to Ana?\nclick 5 5 Send\ndone Sent.\n' });
+    r.talk.submit('send the letter to Ana');
+    await until(() => r.agent.approval);
+    const asked = r.asides.length;
+    r.say(said);
+    await until(() => r.captions.some((c) => /^I will\./.test(c)), `${said}: ${r.captions.join(' / ')}`);
+    assert.equal(r.asides.length, asked, 'nothing was asked of the model');
+    assert.ok(r.agent.approval, 'that was no yes');
+    assert.ok(!r.log.includes('click 5'));
+    await until(() => r.captions.some((c) => /^And my question: Send it to Ana\?/.test(c)));
+    r.agent.answer(true);
+    await r.idle();
+    assert.ok(r.log.includes('click 5'));
+  }
+});
+
 test('“no, to Anna” is a no, and says what to do instead', async (t) => {
   const r = rig(t);
   await r.talk.start();

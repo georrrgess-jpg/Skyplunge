@@ -28,6 +28,9 @@ const WISH = /^(?:please |can you |could you |now |and )*(?:add|give it|attach|p
 const OTHER = /\b(?:lists?|calendar|notes?|remind(?:er)?s?|timers?|alarm|e-?mails?|messages?|slides?|documents?|docs?|spreadsheets?|cells?|columns?|rows?|widgets?|songs?|playlist|music|volume|files?|folders?|tabs?|browser|windows? (?:on|to) (?:my|the) (?:screen|desktop|monitor)|cart|basket|contacts?|meetings?|appointments?|memory|workspace|board|text|paragraphs?|sentences?|captions?|clipboard|fonts?|headings?|headers?|background|desktop|mouse|cursor|pages?|images?|pictures?|letters|voice|title|sound|screen|brightness|taskbar|icons?|buttons?|dots?|events?|presentation|bob)\b/;
 const SCREEN = /\b(?:windows?|tables?|presentation|events?|report|essay|answer|explanation|story|code|list|chart|graph|drawing|line|word|app|program|game|price|total|order)\b/;
 
+// What is written, and how it sounds, and what a PC has: with a hologram beside the letter, a paid question about the hologram would be the wrong one.
+const WRITTEN = /\b(?:letter|essay|report|reply|replies|answer|poem|story|recipe|introduction|conclusion|summary|paragraph|word|sentence|phrase|quote|joke|example|emojis?|comma|colon|hyphen|(?:question|exclamation|quotation) marks?|signature|greeting|new line|line break|(?:my|the|his|her|your|their) names?|dates?|subject|footer|footnotes?|bookmarks?|hyperlinks?|links?|margins?|formulas?|charts?|graphs?|language|password|theme|wi-?fi|bluetooth|bold|italics?|formal|informal|polite|politer|friendl\w+|funny|funnier|professional|casual|personal|persuasive|convincing|concise)\b/;
+
 /** Something else in its place, and not another shape: "make the hologram a drawing" is for ../visual. */
 const INSTEAD = /^(?:make|turn|put|change|show) .*\b(?:an?|the|into|as|to) (?:\w+ )?(?:drawing|diagram|sketch|painting|picture|photo|chart|explanation|animation)s?$/;
 
@@ -49,10 +52,10 @@ function wanted(text, on) {
     if (act === 'size' && !g.part && WAYS[g.way][0] === 'xyz') return null;
     if (act === 'row' && !g.n && !g.how && !/\b(?:one|copy|another|second)\b/.test(t)) return null;
     // A name that it has no part of may be another word for one, which the model knows, or something else on their screen.
-    if (g.part && !partsOf(g.part, on.parts).length) return OTHER.test(t) || SCREEN.test(g.part) ? null : { act: 'wish', text: t };
+    if (g.part && !partsOf(g.part, on.parts).length) return OTHER.test(t) || SCREEN.test(g.part) || WRITTEN.test(g.part) ? null : { act: 'wish', text: t };
     return { act, ...g };
   }
-  return WISH.test(t) && !OTHER.test(t) ? { act: 'wish', text: t } : null;
+  return WISH.test(t) && !OTHER.test(t) && !WRITTEN.test(t) ? { act: 'wish', text: t } : null;
 }
 
 const bare = (s) => keyOf(s).replace(/\b(\p{L}{3,}?)(?:es|s)\b/gu, '$1');
@@ -303,7 +306,8 @@ function put(parts, w, solid) {
 const BRIEF = `You change a 3D model that is written in lines, one part a line, by what the person asks for. Reply {"set":["Name: shape numbers at x y z colour finish - note", ...],"remove":["Name", ...],"say":"six words at most on what is different"}.
 "set" holds only lines that are new or different; a line with the name of a part takes the place of all parts of that name. Keep the rest as it is, keep the scale, and let each new part touch or overlap what it is fixed to. x right, y up, z to the viewer; "at" is the middle of the part; "turned" degrees round x y z.
 Shapes: ball rx ry rz, box w h d, tube r h, pipe r h hole, cone r h, ring R thick, disc r h, dome r, capsule r h, helix r h turns thick, gear r h teeth, wedge w h d, pyramid w h; path THICK x y z, x y z; limb x y z r, x y z r; strip W THICK x y z, x y z; turned r y, r y; blob x y z r, x y z r; slab x y, x y thick T.
-After that a colour or #hex, metal glass glow rough shiny wood cloth, bevel B, hollow T, mirror x, x6 around y, x5 along 1 0 0, cut from NAME. A name in brackets gets no sign.`;
+After that a colour or #hex, metal glass glow rough shiny wood cloth, bevel B, hollow T, mirror x, x6 around y, x5 along 1 0 0, cut from NAME. A name in brackets gets no sign.
+If what they ask for cannot be about this model, but is about a text, a list, a program or anything else of theirs, reply {"other":true}.`;
 /** @param got what came back  @returns { parts, say } or null */
 function take(m, got) {
   if (!got || typeof got !== 'object' || Array.isArray(got)) return null;

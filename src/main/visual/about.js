@@ -10,6 +10,7 @@ const privateView = require('../private-view');
 const FRESH_MS = 12 * 60e3; // so long "that" is what he said last
 const NOTED = /^\((?!Go on)/; // "(Showed a hologram: Rocket)": what he did, and nothing he told
 const REPORT = /^(?:Done|Okay|OK|Opened|Stopped|Sorry|Saved|I (?:couldn|can)['’]t)\b/;
+const MADE = new Set(['picture', 'sketch', 'refs', 'holo', 'build']); // "it" after "draw a dog" is the dog, and not the drawing of one
 const OF_HIS = /^(?:Show me|Explain|Go deeper on|More about) “?(.+?)”?(?: more simply)?$/; // what his own buttons ask, see parts/visual.js
 
 module.exports = (ctx) => {
@@ -26,7 +27,7 @@ module.exports = (ctx) => {
       const { role, text = '' } = past[i];
       if (role !== 'user') continue;
       const w = !moreOf(text) && visualWish(text, { told: true });
-      if (!moreOf(text) && !(w && w.ref)) asked = OF_HIS.exec(text)?.[1] || text;
+      if (!moreOf(text) && !(w && w.ref)) asked = OF_HIS.exec(text)?.[1] || (w && MADE.has(w.form) && w.subject) || text;
     }
     return asked ? { asked, answer: past[k].text, at, last: k === past.length - 1 } : null;
   }

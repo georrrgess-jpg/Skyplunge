@@ -106,7 +106,7 @@ test('a job that waits for something they do themselves says what, and is told t
   await wait(p, 200);
   assert.deepEqual(await p.evaluate(() => [document.querySelector('.dk[data-as="card"] .dk-text').textContent, all('.dk-foot button').map((b) => b.textContent.trim())]), ['Please sign in to the booking page.', ['Show me', 'Carry on']]);
   await p.evaluate(() => all('.dk-foot button').at(-1).click());
-  assert.deepEqual(await p.evaluate(() => last('deck:answer')), { id: 'side-2', yes: true });
+  assert.deepEqual(await p.evaluate(() => last('deck:answer')), { id: 'side-2', yes: true, ask: '' });
 });
 
 test('nothing jumps when a new one comes: what is there starts from where it stands', async (t) => {
@@ -173,7 +173,7 @@ test('the full view: the line with its stages, the questions above it, the jobs 
   got.tiles.forEach((a, i) => got.tiles.slice(i + 1).forEach((b) => assert.ok(a.x + a.w <= b.x + 1 || b.x + b.w <= a.x + 1 || a.y + a.h <= b.y + 1 || b.y + b.h <= a.y + 1, 'two lie over one another')));
   // Yes goes to the job that asks.
   await p.evaluate(() => all('.tg[data-id="side-4"] button').find((b) => b.textContent.trim() === 'Yes').click());
-  assert.deepEqual(await p.evaluate(() => last('deck:answer')), { id: 'side-4', yes: true });
+  assert.deepEqual(await p.evaluate(() => last('deck:answer')), { id: 'side-4', yes: true, ask: 'May I move 14 old installers to the Recycle Bin?' });
 });
 
 test('the full view by keyboard: one Escape closes, arrows go from one to the next, Alt and arrows change the order', async (t) => {

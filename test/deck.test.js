@@ -62,6 +62,15 @@ test('a yes on a card goes to the job that asked, or to the question on the bar'
   b.now.up = { id: 9, question: 'Send it?', job: 'job-1' };
   b.heard['deck:answer']({ id: 'job-1', yes: 'yes' });
   assert.deepEqual(b.done.at(-1), ['approval', false, 'they said no', 9], 'only a real yes is one');
+  // He asks something else just before they press: what they have read is not what the yes would be for.
+  const m = b.done.length;
+  b.crew.asking.open[0].question = 'Send all of them to Ana?';
+  b.heard['deck:answer']({ id: 'side-4', yes: true, ask: 'May I move them?' });
+  b.heard['deck:answer']({ id: 'side-4', yes: true, ask: '' });
+  b.heard['deck:answer']({ id: 'job-1', yes: true, ask: 'Open it?' });
+  assert.equal(b.done.length, m, 'a yes to another question counts for none');
+  b.heard['deck:answer']({ id: 'side-4', yes: true, ask: 'Send all of them to Ana?' });
+  assert.deepEqual(b.done.at(-1), ['asked', 4, true]);
   const n = b.done.length;
   b.heard['deck:answer']({ id: 'side-9', yes: false });
   assert.equal(b.done.length, n, 'nobody asked');

@@ -5,6 +5,17 @@
 const LATER = '(?:no thanks|no thank you|not now|maybe later|later|remind me later|nicht jetzt|spater|plus tard|pas maintenant|ahora no|mas tarde|non ora|niet nu|agora nao)';
 // Saying "not now" to these may cost them something or stop the job.
 const WEIGHTY = /\b(?:sav(?:e|es|ed|ing)|back(?:ed)? ?up|encrypt\w*|protect\w*|secur\w*|recover\w*|password\w*|verif\w*|two.?(?:step|factor)|2.?step|location|camera|microphone|permissions?|required?|needs?|needed|must|to continue|los[et]|lost|expir\w*|pay\w*|trial|delet\w*|licen[sc]e\w*|terms)\b/i;
+// Safety, access and money are theirs to turn down in every language whose buttons are known here. Beginnings of words, without accents.
+const THEIRS = new RegExp(`(?:^|[^a-z])(?:${[
+  'risk|at stake|firewall|virus|anti-?virus|malware|spyware|threat|attack|hack|phish|defender|safe|prevent|pass-?keys?|pin(?![a-z])|fingerprint|face id|biometr|authent|auth(?![a-z])|find my|parent|child|emergency|renew|subscri|billing|charge|warn|critical|privacy|sign-?ins?|log-?ins?',
+  'sicher|schutz|geschutz|gefahr|risiko|bedroh|kennwort|passwor|bestatig|zwei|standort|kamera|mikrofon|berechtig|abo(?![a-z])|abonn|kosten|verlier|verlor|verlust|losch|gelosch|konto|zahl|fingerabdruck|warn|notfall|kinder',
+  'secur|proteg|protec|sauvegard|mot de passe|mots de passe|double|deux|verif|position|localis|appareil photo|autoris|abonn|paie|payer|perd|supprim|compte|menace|risque|empreinte|urgence|enfant',
+  'segur|contrasen|dos pasos|autent|ubicac|microfon|permis|suscri|pago|pagar|elimin|cuenta|amenaza|riesgo|copia|huella|menor|perder',
+  'sicurez|protez|autoriz|abbonam|due passaggi|due fattori|posizion|fotocamera|impront|minacc|rischi|salvat',
+  'veilig|beveilig|bescherm|back-?up|wachtwoord|twee(?!t)|locatie|toestem|betal|verlie|verwijder|bedreig|vingerafdruk|risico',
+  'senha|duas etapas|dois fatores|localiza|camera|permiss|assinat|excluir|conta(?!ct)|ameac|risco|impressao|perca',
+].join('|')})`);
+const weighty = (text) => WEIGHTY.test(text) || THEIRS.test(text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase());
 const COMMON = new Set(['with', 'from', 'this', 'that', 'your', 'have', 'here', 'more', 'take', 'time', 'then', 'them', 'they', 'what', 'when', 'will', 'into', 'about', 'every', 'show', 'open', 'make', 'some', 'want', 'like', 'short', 'please', 'would', 'should', 'could']);
 
 const wordsOf = (text) => new Set((text.toLowerCase().match(/\p{L}{4,}/gu) || []).filter((w) => !COMMON.has(w)).map((w) => w.replace(/(?:ing|ed|es|s)$/, '')));
@@ -21,7 +32,7 @@ function boxSays(list) {
  */
 function apart(list, wish, title = '', about = null) {
   const says = boxSays(list), here = (list?.items || []).filter((r) => r.front && r.name);
-  if (!says || says.length > 300 || here.length > 5 || WEIGHTY.test(says) || (about && !about.test(says))) return false;
+  if (!says || says.length > 300 || here.length > 5 || weighty(says) || (about && !about.test(says))) return false;
   const wanted = wordsOf(wish || ''), known = wordsOf(title);
   return ![...wordsOf(says)].some((w) => wanted.has(w) && !known.has(w));
 }
@@ -46,7 +57,7 @@ module.exports = [
     no: new RegExp(`^${LATER}$`),
     beside: /^(?:track (?:the |these )?(?:prices?|flights?|this)|(?:get|turn on|set up) (?:price |e?mail )?alerts?|notify me|watch (?:the )?prices?)$/,
     asked: /\btrack|\balert|\bwatch|\bnotif|\btell me when\b|\bfalls?\b|\bdrops?\b/i,
-    fits: (list) => boxSays(list).length < 300 && !WEIGHTY.test(boxSays(list)),
+    fits: (list) => boxSays(list).length < 300 && !weighty(boxSays(list)),
   },
   {
     what: 'the offer of news',

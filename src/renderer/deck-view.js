@@ -27,7 +27,7 @@ const isPicture = (src) => typeof src === 'string' && /^data:image\/(?:jpeg|png)
 const does = {
   act: (id, action, value) => send('thread', { id, action, value }),
   job: (what, data) => send('do', { what, data }),
-  answer: (id, yes) => send('answer', { id, yes }),
+  answer: (id, yes, ask) => send('answer', { id, yes, ask }),
   pick: (id) => {
     focus = id;
     send('look', id);

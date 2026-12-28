@@ -319,8 +319,9 @@ ${past ? `Said lately:\n<<<\n${tame(past)}\n>>>\n` : ''}${agent.approval ? `You 
     if (word === 'CHANGE') return this.pass(text, { kind: 'fix' });
     // Nobody could tell. The job hears a wish as it is, and knows that it may be anything. A question would only be in its way.
     if (agent.running && talk.answers.asks(text)) {
-      talk.answers.doubt = { text, at: Date.now() };
-      talk.emit('caption', { kind: 'say', text: 'I couldn’t tell: is that something to change in the job?', aside: true });
+      const line = 'I couldn’t tell: is that something to change in the job?';
+      talk.answers.doubt = { text, line, at: Date.now() };
+      talk.emit('caption', { kind: 'say', text: line, aside: true });
       return true;
     }
     return agent.running ? (agent.send(text, { how: 'maybe' }), true) : (talk.work(text), true);

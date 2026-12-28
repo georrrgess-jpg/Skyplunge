@@ -30,7 +30,7 @@ const { forPaint, whileDrawing } = require('./paint-said');
 const { paintIdea } = require('./paint-subject');
 
 const FRESH_MS = 12 * 60e3; // so long "make it darker" is about the picture
-const YES_MS = 90e3; // so long a bare "yes" means the sketch that has just been shown
+const YES_MS = 90e3; // so long a bare "yes" means the sketch that has just been shown, unless he has said something else since: it is paid for
 const CLEAR = 0.06; // how hard the edges of an unfinished picture must be to draw from it
 const LINES = new Set(['ink', 'pencil', 'colouring', 'chalk', 'blueprint']);
 const NUDGE = 24; // pixels: further than a mouse moves when the table is bumped
@@ -771,7 +771,7 @@ class Studio {
     if (!now || Date.now() - now.touched > FRESH_MS || (!now.loose && this.board.current()?.id !== now.id)) return null;
     // With something else drawn on the screen "it" could be that.
     if (!now.loose && this.talk.inked && !/\b(?:picture|image|painting|drawing|logo|poster|illustration)\b/i.test(text)) return null;
-    const hung = this.takes(), sketch = version.mock && mockup.aboutMock(text), a = (sketch && (!sketch.short || Date.now() - now.touched < YES_MS) ? sketch : null) || (hung && versions.aboutTakes(text, hung.picks.length)) || (version.ref && aboutReplica(text)) || (now.versions.length > 1 && versions.aboutPast(text)) || wishes.aboutPicture(text);
+    const hung = this.takes(), sketch = version.mock && mockup.aboutMock(text), a = (sketch && (!sketch.short || (Date.now() - now.touched < YES_MS && mockup.OFFER.test(this.talk.lastLine || ''))) ? sketch : null) || (hung && versions.aboutTakes(text, hung.picks.length)) || (version.ref && aboutReplica(text)) || (now.versions.length > 1 && versions.aboutPast(text)) || wishes.aboutPicture(text);
     if (a?.lettering && !version.c.say) return null;
     return a;
   }

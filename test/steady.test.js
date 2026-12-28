@@ -82,6 +82,15 @@ test('a box that has to do with the request, or that may cost something, is left
   }
 });
 
+test('an offer that has to do with safety, access or money is theirs to turn down, in the other languages too', () => {
+  const [, on] = require('../src/main/steps/offers'), list = (text) => ({ items: [{ name: 'Yes', front: true }, { name: 'No', front: true }], headings: [{ name: text, front: true }] });
+  for (const text of [
+    'Your PC may be at risk. Turn on the firewall?', 'Real-time virus scanning is off', 'Use a passkey next time?', 'Set up a PIN for this device?', 'Turn on Find my device?', 'Turn on fingerprint sign-in?', 'Turn on automatic renewal?', 'Turn on parental controls?', 'Turn on tracking prevention?', 'Malware scan is off',
+    'Bestätigung in zwei Schritten einschalten?', 'Sicherung einschalten?', 'Kennwörter speichern?', 'Activer la double authentification ?', 'Activer la sauvegarde automatique ?', '¿Activar la verificación en dos pasos?', '¿Activar la copia de seguridad?', 'Attivare la protezione in tempo reale?', 'Back-up inschakelen?', 'Tweestapsverificatie inschakelen?', 'Ativar a verificação em duas etapas?', 'Standort freigeben?', 'Partager votre position ?',
+  ]) assert.equal(on.fits(list(text), 'fill in the form', 'Forms'), false, text);
+  for (const text of ['Turn on design ideas? We suggest layouts while you work.', 'Vorschläge für das Layout einschalten?', 'Activer les idées de conception ?', 'Turn on the new look?']) assert.equal(on.fits(list(text), 'fill in the form', 'Forms'), true, text);
+});
+
 test('what covers a thing is told with its words and buttons', async () => {
   const lib = () => ({ title: 'Photos', exe: 'photos', id: 4, text: 'October', items: [['row', 'IMG_1'], ['row', 'IMG_2'], button('Rename', (d) => d.show('taken'))] });
   const r = await scene({ ask: 'rename the photos', start: 'lib', screens: { lib, taken: box('Photos', 'There is a photo with this name already', [button('Replace it', close), button('Keep both', close)]) } }, ['press Rename\nwait 1\npress IMG_2\npress Rename', 'press Keep both\ndone Renamed.']);
@@ -205,4 +214,27 @@ test('the next one of a list with the same trouble is no further try at the firs
   const r = await scene({ ...FORM, screens: { one } }, [`items ${orders.join(' | ')}\npress Mark as paid`, ...orders.slice(0, 3).map((o) => `miss ${o}: it is locked\npress Mark as paid`), 'miss Order Damson: it is locked\ndone None of them could be marked: they are locked.']);
   assert.equal(r.told.filter((t) => /Mark as paid/.test(t)).length, 4);
   assert.doesNotMatch(r.told.join('\n'), /is in the way and has not worked/);
+});
+
+test('what an “else” has made good is not done again by “rest” when something else stops him later', async () => {
+  const pressed = [], lib = () => ({ title: 'Photo Library', exe: 'photos', id: 4, text: 'October', items: ['Album', 'Sunset', 'Upload', 'Lake', 'Tower'].map((n) => button(n, () => pressed.push(n))) });
+  let cut = false; // the connection breaks in the middle of the upload, so nobody knows whether it went through
+  const at = { 0: (_d, { agent }) => {
+    const { step } = agent;
+    agent.step = async function (cmd, batch) {
+      await step.call(this, cmd, batch);
+      if (/Upload/.test(JSON.stringify(cmd)) && !cut) throw ((cut = true), new Error('the connection timed out'));
+    };
+  } };
+  const r = await scene({ ask: 'put the sunset online', start: 'lib', screens: { lib } }, ['press Everything\nelse press Album\npress Sunset\npress Upload\nwait 0.1\npress Lake\nwait 0.1\npress Tower', 'rest', 'done It is online.'], { at });
+  assert.match(r.told[1], /The last change may have gone through\. Do not retry it\. 4 later commands were not run\./);
+  assert.doesNotMatch(r.told[1], /`rest`/);
+  assert.deepEqual(pressed, ['Album', 'Sunset', 'Upload']);
+});
+
+test('when the line and its “else” have both failed, “rest” begins with the line', async () => {
+  const { names, task } = library();
+  const r = await scene(task, [`press Pictures\nelse press Albums\n${renames([['IMG_1', 'Harbour']])}`, 'rest next', 'done Renamed.']);
+  assert.match(r.told[1], /beginning again with “press Pictures”/);
+  assert.equal(names[0], 'Harbour', 'and to leave it out is to leave out its way out as well');
 });

@@ -10,7 +10,7 @@ const LONG = 96; // letters that an answer may have before it is folded
 
 /**
  * @param t   as in deck-logic.js `joined`
- * @param on  { act(id, action, value), job(what, data), answer(id, yes), pick(id), changed(id) after its height may be another }
+ * @param on  { act(id, action, value), job(what, data), answer(id, yes, the question), pick(id), changed(id) after its height may be another }
  * @param o   { hero: the large job itself, bob: whether its Bob stands on it, not so when he stands on the line }
  */
 export function thing(t, on, { hero = false, bob: own = true, size = 42 } = {}) {
@@ -65,8 +65,8 @@ export function thing(t, on, { hero = false, bob: own = true, size = 42 } = {}) 
     const put_ = [];
     const add = (what, ...a) => { const k = key(...a); k.dataset.what = what; put_.push(k); };
     if (ask) {
-      add('no', '', 'No', () => on.answer(id, false));
-      add('yes', 'check', 'Yes', () => on.answer(id, true), { kind: 'main' });
+      add('no', '', 'No', () => on.answer(id, false, ask.question));
+      add('yes', 'check', 'Yes', () => on.answer(id, true, ask.question), { kind: 'main' });
       return put_;
     }
     if (over) {
