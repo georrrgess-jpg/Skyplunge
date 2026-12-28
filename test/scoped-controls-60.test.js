@@ -210,7 +210,7 @@ test('replacing a row at its original coordinates after the final list read stil
 test('consent names the requested row, covers only that exact choice, and never replays a refusal', async (t) => {
   const a = setup(t);
   const command = 'Press the Delete button for Invoice 104';
-  assert.match(await a.say(command), /Cancelled/);
+  assert.match(await a.say(command), /Canceled/);
   assert.match(a.asks[0].q, /Invoice 104.*Delete/);
   assert.deepEqual(a.asks[0].options, { local: true });
   a.st.yes = true;
@@ -385,7 +385,7 @@ test('ellipsis actions need an explicit choice which is rechecked and still subj
   target.name = 'Delete...';
   assert.match(await a.say('Click Delete beside Report…'), /similar label.*press 1/);
   assert.equal(a.asks.length, 0);
-  assert.match(await a.say('press 1'), /Cancelled/);
+  assert.match(await a.say('press 1'), /Canceled/);
   assert.equal(a.asks.length, 1);
   assert.deepEqual(a.clicks, []);
   target.name = 'Export…';
@@ -529,7 +529,7 @@ test('focused Search stays selected, field contents never become row labels, and
     submits++;
     throw Object.assign(new Error(), { refused: true });
   };
-  assert.match(await a.say('Press the OK button in this window'), /Cancelled/);
+  assert.match(await a.say('Press the OK button in this window'), /Canceled/);
   assert.equal(submits, 1);
   assert.equal(a.asks.length, 0);
   assert.equal(a.clicks.length, 0);
@@ -607,9 +607,9 @@ test('a failed or risky direct request stays inside the real Session, without mo
   const before = b.requests.length, local = [];
   b.talk.on('local-caption', (c) => local.push(c));
   await b.talk.submit('click Delete beside Invoice 104', { direct: 'typed' });
-  assert.match(local.at(-1).text, /Cancelled/);
+  assert.match(local.at(-1).text, /Canceled/);
   await b.talk.submit('click “Delete” for “Invoice 104”', { direct: 'typed' });
-  assert.match(local.at(-1).text, /Cancelled/);
+  assert.match(local.at(-1).text, /Canceled/);
   assert.match(a.asks[1].q, /Invoice 104.*Delete/);
   await b.talk.submit('click Delete beside Invoice 104 and then Save', { direct: 'typed' });
   assert.match(local.at(-1).text, /Name one/);

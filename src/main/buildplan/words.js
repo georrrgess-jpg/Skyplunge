@@ -38,7 +38,7 @@ const lines = {
   /** What he says of the finished thing */
   first(plan) {
     const { u } = plan, [w, h, d] = plan.size.map((v) => { const n = u.round(v) / (u.inches ? 25.4 : 10); return Number((u.inches ? Math.round(n * 4) / 4 : n).toFixed(u.inches ? 2 : 1)); }), n = plan.pieces.reduce((s, p) => s + p.n, 0);
-    const sizes = plan.what === 'frame' ? plan.about.split('. ')[0].replace(/ × /g, ' by ').replace(/"/g, ' inches').replace(/ inches by/, ' by').replace(/ cm$/, ' centimetres') : `It is ${w} ${u.inches ? 'inches' : 'centimetres'} wide, ${h} high and ${d} deep`; // the unit is said once
+    const sizes = plan.what === 'frame' ? plan.about.split('. ')[0].replace(/ × /g, ' by ').replace(/"/g, ' inches').replace(/ inches by/, ' by').replace(/ cm$/, ' centimeters') : `It is ${w} ${u.inches ? 'inches' : 'centimeters'} wide, ${h} high and ${d} deep`; // the unit is said once
     return `${sizes}, in ${plan.wood.name}: ${n} pieces, ${plan.steps.length} steps.`;
   },
 };

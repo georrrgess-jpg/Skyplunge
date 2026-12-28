@@ -266,7 +266,7 @@ test('off in a while: asked, warned before it, and cancelled at a word', async (
   assert.equal(inside.due, null);
   assert.match(await b.tell('shut down the pc in an hour', true), /^Your PC shuts down at/); // no second “Okay” right after the first
   assert.match(await b.tell('when will my pc shut down'), /in 1 hour/);
-  assert.match(await b.tell('cancel the shutdown'), /^Cancelled/);
+  assert.match(await b.tell('cancel the shutdown'), /^Canceled/);
   assert.equal(inside.due, null);
   assert.deepEqual(b.did, []);
   // The last minute, with a clock that runs ahead.

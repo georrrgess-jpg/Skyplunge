@@ -10,7 +10,7 @@ const { untilStopped } = require('./pending');
 
 const SHARP = 1100; // pixels of the original that are looked at
 const FINISHED = 1500; // pixels of the drawing that is kept
-const NAMES = { paint: '', oil: 'in oil', pencil: 'in pencil', colourpencil: 'in coloured pencil', ink: 'in ink', lines: 'as line art', watercolour: 'in watercolour', flat: 'in flat colour' };
+const NAMES = { paint: '', oil: 'in oil', pencil: 'in pencil', colourpencil: 'in colored pencil', ink: 'in ink', lines: 'as line art', watercolour: 'in watercolor', flat: 'in flat color' };
 // A look that hands and pens can give as well, when the image model is out of reach.
 const NEAREST = { watercolour: 'watercolour', pencil: 'pencil', charcoal: 'pencil', colouredpencil: 'colourpencil', ink: 'ink', lineart: 'lines', coloring: 'lines', oil: 'oil', impressionist: 'oil', acrylic: 'oil', gouache: 'oil', flat: 'flat', poster: 'flat', popart: 'flat', comic: 'flat' };
 const mark = (image) => crypto.createHash('sha256').update(image).digest('hex');
@@ -203,14 +203,14 @@ const methods = {
   given(picture) {
     const ref = this.sources.keep(picture);
     this.now = null;
-    this.gift = { ref, id: this.board.show({ kind: 'picture', title: cap(ref.name), image: ref.image, waiting: null, actions: [{ id: 'draw', label: 'Draw it' }, { id: 'pencil', label: 'In pencil' }, { id: 'watercolour', label: 'In watercolour' }, { id: 'lines', label: 'As line art' }] }) };
+    this.gift = { ref, id: this.board.show({ kind: 'picture', title: cap(ref.name), image: ref.image, waiting: null, actions: [{ id: 'draw', label: 'Draw it' }, { id: 'pencil', label: 'In pencil' }, { id: 'watercolour', label: 'In watercolor' }, { id: 'lines', label: 'As line art' }] }) };
     return this.gift.id;
   },
 };
 
 /** The buttons under a drawing after a picture. */
 function buttons({ how }) {
-  const media = [['pencil', 'In pencil', 'now in pencil'], ['watercolour', 'In watercolour', 'now in watercolour'], ['paint', 'In full colour', 'in colour']].filter(([id]) => id !== how.medium);
+  const media = [['pencil', 'In pencil', 'now in pencil'], ['watercolour', 'In watercolor', 'now in watercolor'], ['paint', 'In full color', 'in color']].filter(([id]) => id !== how.medium);
   return [{ id: 'compare', label: 'Compare', say: 'compare it with the original' }, ...(how.detail < 2.4 ? [{ id: 'detail', label: 'More detail', say: 'more detail' }] : []), ...media.slice(0, 2).map(([id, label, say]) => ({ id: `in${id}`, label, say })), { id: 'bold', label: 'Bigger strokes', say: 'bigger brush strokes' }].slice(0, 5);
 }
 

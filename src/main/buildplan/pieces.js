@@ -125,7 +125,7 @@ function birdhouse(o) {
   b.board('Roof', { long: length, wide: w + 2 * 15, lie: 'zxy', at: m, from: [0, 1, 0], turn: [(lean * 180) / Math.PI, 0, 0] });
   b.steps.at(-1).joints.push({ kind: 'screw', a: b.parts.at(-1).id, b: sides[0].id, at: [0, h - slope * long / 2, 0], dir: [0, -Math.cos(lean), -Math.sin(lean)], n: [0, -1, 0], look: [0, 1, 0], long: 50, text: '', places: [-1, 1].flatMap((s) => [0.25, 0.75].map((f) => [s * (w - t) / 2, h - slope * long * f + t / Math.cos(lean), -d / 2 + t + long * f])) });
   b.also('Strip of rubber, for the roof', 1);
-  return b.finish({ id: 'birdhouse', title: 'Birdhouse', about: hole < 27 ? 'For small tits and wrens.' : hole < 31 ? 'For great tits and chickadees.' : hole < 40 ? 'For great tits, sparrows and nuthatches.' : 'For starlings.', size: [w, h, d], outside: true, finish: 'Water-based outdoor paint, outside only', tools: [`Hole saw or flat bit, ${u.len(hole)}`], safety: ['Clamp the front down before you drill the large hole.', EYES], notes: [`Hang it ${u.inches ? '6 to 12 feet' : '2 to 4 metres'} up, facing north to east, before spring.`, 'Leave the wood bare inside: no paint, no glue that smells.'] });
+  return b.finish({ id: 'birdhouse', title: 'Birdhouse', about: hole < 27 ? 'For small tits and wrens.' : hole < 31 ? 'For great tits and chickadees.' : hole < 40 ? 'For great tits, sparrows and nuthatches.' : 'For starlings.', size: [w, h, d], outside: true, finish: 'Water-based outdoor paint, outside only', tools: [`Hole saw or flat bit, ${u.len(hole)}`], safety: ['Clamp the front down before you drill the large hole.', EYES], notes: [`Hang it ${u.inches ? '6 to 12 feet' : '2 to 4 meters'} up, facing north to east, before spring.`, 'Leave the wood bare inside: no paint, no glue that smells.'] });
 }
 
 function planter(o) {
@@ -150,7 +150,7 @@ function planter(o) {
   const across = w - 2 * t - 2 * foot, floor = planks(across, plank[1], 8).map((s) => b.stick('Floor board', { long: wide, wide: s.wide, rip: plank[1], thick: t, lie: 'zxy', at: [s.at, lift + bar[1] + t / 2, 0], from: [0, 1, 0], ...(s.wide < plank[1] - 0.6 && { note: 'sawn to this width' }) }));
   b.join(floor, bars, 'screw', { n: 1 });
   b.also('Pond liner or strong foil, with small holes', 1).also('Staples', 30);
-  return b.finish({ id: 'planter', title: 'Planter box', about: `Holds about ${Math.round(((w - 2 * t) * (d - 2 * t) * (high - bar[1] - t)) / (u.inches ? 28.3e6 : 1e6))} ${u.inches ? 'cubic feet' : 'litres'} of soil.`, outside: true, finish: 'Outdoor oil', tools: ['Stapler'], safety: [EYES, HAIR], notes: ['Line it with foil before you fill it: wood in wet soil rots.', `Wet soil is heavy, ${u.inches ? 'about 95 pounds for each cubic foot' : 'about 1.5 kg for each litre'}. What a balcony can carry I cannot judge: ask the owner of the house.`] });
+  return b.finish({ id: 'planter', title: 'Planter box', about: `Holds about ${Math.round(((w - 2 * t) * (d - 2 * t) * (high - bar[1] - t)) / (u.inches ? 28.3e6 : 1e6))} ${u.inches ? 'cubic feet' : 'liters'} of soil.`, outside: true, finish: 'Outdoor oil', tools: ['Stapler'], safety: [EYES, HAIR], notes: ['Line it with foil before you fill it: wood in wet soil rots.', `Wet soil is heavy, ${u.inches ? 'about 95 pounds for each cubic foot' : 'about 1.5 kg for each liter'}. What a balcony can carry I cannot judge: ask the owner of the house.`] });
 }
 
 function frame(o) {
@@ -170,7 +170,7 @@ function frame(o) {
   b.bought('Glass', { long: Math.max(w, h) - 2, wide: Math.min(w, h) - 2, thick: 2, lie: h >= w ? 'yxz' : 'xyz', at: [0, y, -t / 2 - 1], from: [0, 0, -1], look: 'glass' });
   b.piece('Back board', { long: Math.max(w, h) - 2, wide: Math.min(w, h) - 2, thick: 3, lie: h >= w ? 'yxz' : 'xyz', at: [0, y, -t / 2 - 5], from: [0, 0, -1], stock: 'thin' });
   b.also(`Glass or acrylic, 2 mm, ${u.size([w - 2, h - 2])}`, 1).also('Turning clips with screws', 4).also('Hook for the back', 1);
-  return b.finish({ id: 'frame', title: 'Picture frame', about: `For a picture of ${u.size([w, h])}. Outside it is ${u.size([u.round(W), u.round(H)])}.`, size: [W, H, o.d], asks: [w, h], tools: ['Mitre saw or mitre box', 'Band clamp'], safety: ['Glass edges cut: wear gloves, and let the shop cut it for you.', EYES], notes: [] });
+  return b.finish({ id: 'frame', title: 'Picture frame', about: `For a picture of ${u.size([w, h])}. Outside it is ${u.size([u.round(W), u.round(H)])}.`, size: [W, H, o.d], asks: [w, h], tools: ['Miter saw or miter box', 'Band clamp'], safety: ['Glass edges cut: wear gloves, and let the shop cut it for you.', EYES], notes: [] });
 }
 
 function box(o) {
@@ -186,7 +186,7 @@ function box(o) {
   const lid = b.board('Lid', { long: w, wide: d, at: [0, h - t / 2, 0], from: [0, 1, 0] }), bat = b.sizes.batten, deep = inner - 6;
   const bats = [-1, 1].map((s) => b.stick('Batten', { long: deep, wide: bat[1], thick: bat[0], lie: 'zxy', at: [s * (w / 2 - t - 3 - bat[1] / 2), h - t - bat[0] / 2, 0], from: [0, 1, 0] }));
   b.join(bats, lid, 'screw', { n: Math.max(2, Math.ceil(deep / 200)) });
-  return b.finish({ id: 'box', title: 'Storage box', about: `Holds about ${Math.round(((w - 2 * t) * inner * (high - t)) / (u.inches ? 28.3e6 : 1e6))} ${u.inches ? 'cubic feet' : 'litres'}.`, tools: ['Jigsaw, for the hand holes'], safety: ['For a toy box, leave the lid loose as here: a hinged lid can fall on fingers.', EYES, HAIR], notes: [] });
+  return b.finish({ id: 'box', title: 'Storage box', about: `Holds about ${Math.round(((w - 2 * t) * inner * (high - t)) / (u.inches ? 28.3e6 : 1e6))} ${u.inches ? 'cubic feet' : 'liters'}.`, tools: ['Jigsaw, for the hand holes'], safety: ['For a toy box, leave the lid loose as here: a hinged lid can fall on fingers.', EYES, HAIR], notes: [] });
 }
 
 function stool(o) {

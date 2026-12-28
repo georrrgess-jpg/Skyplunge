@@ -30,7 +30,7 @@ module.exports = {
       ],
       points: ['Rereading creates a feeling of knowing, not knowledge', 'Trying to recall is what strengthens the memory', 'It works even when it is hard, if you check afterwards', 'After a week, those who recalled remember much more'],
       figure: { kind: 'bar', title: 'Remembered after one week (Roediger and Karpicke, 2006)', lines: ['Read four times: 40%', 'Read once, recalled three times: 61%'] },
-      example: { title: 'The same twenty minutes', t: 'Instead of reading a chapter for the third time, put it away and write down everything you still know on an empty page. Then open it and add what is missing in another colour. What stands there in colour is exactly what you have to learn.' },
+      example: { title: 'The same twenty minutes', t: 'Instead of reading a chapter for the third time, put it away and write down everything you still know on an empty page. Then open it and add what is missing in another color. What stands there in color is exactly what you have to learn.' },
       terms: [{ w: 'Active recall', m: 'Getting something out of your own head before looking it up.' }, { w: 'Illusion of knowing', m: 'Taking the ease of reading something for knowing it.' }],
       mistakes: [{ think: 'If it feels hard, the method is not working', but: 'The effort is the method. Learning that feels easy is often gone the next week.' }],
       hook: { t: 'Close the book to open the mind.', for: [] },

@@ -1019,7 +1019,7 @@ test('with two timers running, cancelling one says which one went', async () => 
   const b = bob();
   await b.say('set a timer for 10 minutes');
   await b.say('set a timer for 10 minutes');
-  assert.equal(await b.say('cancel the timer'), 'Timer for 10 minutes cancelled. Another timer is still running.');
+  assert.equal(await b.say('cancel the timer'), 'Timer for 10 minutes canceled. Another timer is still running.');
   assert.equal(b.list.open().length, 1);
-  assert.equal(await b.say('cancel the timer'), 'Timer cancelled.');
+  assert.equal(await b.say('cancel the timer'), 'Timer canceled.');
 });

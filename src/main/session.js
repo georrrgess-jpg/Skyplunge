@@ -1714,7 +1714,7 @@ class Session extends EventEmitter {
       if (ran.pushedBack) this.emit('local-caption', { kind: 'error', text: ran.error, read: spoken });
       else if (!ran.why) this.emit('caption', { kind: 'done', text: 'Okay, I won’t.' });
       if (!this.agent.running) this.setState('ready');
-      return interrupted(ran.refused ? 'Cancelled.' : 'The target could not be verified.');
+      return interrupted(ran.refused ? 'Canceled.' : 'The target could not be verified.');
     }
 
     const done = [...early.filter((s, i) => started[i] && !s.part), ...ran.done];

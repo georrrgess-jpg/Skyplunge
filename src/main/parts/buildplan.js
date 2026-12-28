@@ -64,7 +64,7 @@ module.exports = function buildplanPart(ctx) {
     return `${text || differs(before, plan)}${limits(plan)}`;
   }
   const num = (u, mm) => { const n = u.round(mm) / (u.inches ? IN : 10); return String(Number(n.toFixed(u.inches ? 2 : 1))); };
-  const unitOf = (u) => (u.inches ? 'inches' : 'centimetres');
+  const unitOf = (u) => (u.inches ? 'inches' : 'centimeters');
   function differs(old, plan) {
     const { u } = plan, moved = [0, 1, 2].filter((i) => Math.abs(plan.size[i] - old.size[i]) > 0.6).map((i) => `${num(u, plan.size[i])} ${unitOf(u)} ${NAMES['whd'[i]]}`);
     if (moved.length) return `Now it is ${moved.join(' and ')}. I worked out every piece again.`;
@@ -211,7 +211,7 @@ module.exports = function buildplanPart(ctx) {
         if (u.kind === w.value) return `It is in ${unitOf(u)} already.`;
         // To the nearest that a tape in that unit shows, so that it is 32 inches and not 31.5
         const s = w.value === 'in' ? IN : 10;
-        return change({ kind: w.value, ...(state.id === 'own' ? {} : Object.fromEntries(['w', 'h', 'd'].map((x) => [x, Math.round(size[x] / s) * s]))) }, `Now in ${w.value === 'in' ? 'inches' : 'centimetres'}, with the boards that are sold that way.`);
+        return change({ kind: w.value, ...(state.id === 'own' ? {} : Object.fromEntries(['w', 'h', 'd'].map((x) => [x, Math.round(size[x] / s) * s]))) }, `Now in ${w.value === 'in' ? 'inches' : 'centimeters'}, with the boards that are sold that way.`);
       }
       case 'undo': {
         const old = state.past.pop();

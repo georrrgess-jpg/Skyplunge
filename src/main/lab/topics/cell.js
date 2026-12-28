@@ -5,7 +5,7 @@ module.exports = {
   idea: 'Three letters stand for one building block. Change a letter, and see what comes of it.',
   vars: [
     { id: 'kind', name: 'The gene is', options: ['unchanged', 'swapped', 'one short'], start: 0, say: 'Swap one letter for another, or leave one out.', words: 'gene, change, mutation, kind' },
-    { id: 'at', name: 'At letter', unit: '', min: 1, max: 42, step: 1, start: 20, digits: 0, say: 'The first 42 letters of the gene for a part of haemoglobin, the red of the blood.', words: 'letter, position, place, at letter' },
+    { id: 'at', name: 'At letter', unit: '', min: 1, max: 42, step: 1, start: 20, digits: 0, say: 'The first 42 letters of the gene for a part of hemoglobin, the red of the blood.', words: 'letter, position, place, at letter' },
     { id: 'to', name: 'New letter', options: ['A', 'C', 'G', 'T'], start: 3, say: 'Counts only when a letter is swapped.', words: 'new letter, to' },
   ],
   out: {

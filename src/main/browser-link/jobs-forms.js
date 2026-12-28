@@ -57,7 +57,7 @@ function createForms(ctx) {
     // The controller approves both the original value and each later fill.
     save(page, ref, value) {
       const key = target(page, ref);
-      if (!key || !allowed(value)) throw Error('I can only remember short, non-sensitive text for a clearly labelled field.');
+      if (!key || !allowed(value)) throw Error('I can only remember short, non-sensitive text for a clearly labeled field.');
       const { all, entries } = read(), other = entries.filter((x) => !same(x, key));
       if (other.length >= 100) throw Error('Remove a remembered form value before saving another.');
       const entry = { ...key, value, at: Date.now(), id: randomUUID() };

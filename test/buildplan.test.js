@@ -113,7 +113,7 @@ test('sentences that ask for a plan, and many that only sound like it', () => {
 test('it stands there at once and for nothing, with one question, and comes together step by step', async (t) => {
   const { say, on, sent, asked, talk } = bench(t, { plans: true });
   const first = await say('How do I build a desk, 140 by 70?');
-  assert.match(first, /It is 140 centimetres wide, 74 high and 70 deep, in pine: 10 pieces, 4 steps\. Is pine all right\?/);
+  assert.match(first, /It is 140 centimeters wide, 74 high and 70 deep, in pine: 10 pieces, 4 steps\. Is pine all right\?/);
   assert.equal((first.match(/\?/g) || []).length, 1);
   await until(() => on());
   assert.equal(on().plan.i, -1);
@@ -140,13 +140,13 @@ test('another size or wood is worked out on the PC, stays at the same step, and 
   await until(() => on());
   await say('next');
   const size = () => plans.plan().size.map(Math.round);
-  assert.match(await say('make it 20 cm wider'), /Now it is 100 centimetres wide/);
+  assert.match(await say('make it 20 cm wider'), /Now it is 100 centimeters wide/);
   await until(() => on().plan.i === 0 && on().plan.dims[0] === '100 cm');
   assert.deepEqual(size(), [1000, 1800, 280]);
-  assert.match(await say('make it 2 metres high'), /200 centimetres high/);
+  assert.match(await say('make it 2 metres high'), /200 centimeters high/);
   assert.match(await say('make it out of oak'), /Now it is oak/);
   assert.match(await say('with 6 shelves'), /6 shelves.*7 rows/);
-  assert.match(await say('make it 5 metres wide'), /240 centimetres is as far as I plan it wide/);
+  assert.match(await say('make it 5 metres wide'), /240 centimeters is as far as I plan it wide/);
   assert.match(await say('undo'), /One step back/);
   assert.deepEqual(size(), [1000, 2000, 280]);
   assert.match(await say('switch to inches'), /Now in inches/);
@@ -265,7 +265,7 @@ test('something he does not know by heart costs one question, says so before and
   assert.equal(asked.length, 1);
   await until(() => on());
   assert.match(await say('next'), /Step 1 of 3\. Make the floor/);
-  assert.match(await say('make it 20 cm wider'), /Now it is 100 centimetres wide/);
+  assert.match(await say('make it 20 cm wider'), /Now it is 100 centimeters wide/);
   assert.match(await say('undo'), /as it was/);
   assert.ok(plans.plan().notes.some((n) => /cannot judge/.test(n)));
   assert.equal(asked.length, 1);
@@ -295,7 +295,7 @@ test('started by another part of Bob, with or without a size', async (t) => {
   const { plans, on } = bench(t, { plans: true, land: 'US' });
   assert.match((await plans.start({ what: 'a bookshelf' })).answer, /32 inches wide, 72 high and 12 deep/);
   await until(() => on());
-  assert.match((await plans.start({ what: 'desk, 140 by 70 cm in oak' })).answer, /140 centimetres wide, 74 high.*oak/);
+  assert.match((await plans.start({ what: 'desk, 140 by 70 cm in oak' })).answer, /140 centimeters wide, 74 high.*oak/);
   assert.equal(await plans.start({ what: 'a website' }), null);
   assert.equal(await plans.start({}), null);
 });
@@ -331,7 +331,7 @@ test('who builds saws for half an hour and looks things up elsewhere: "next" is 
   later(20), front = 8;
   assert.match((await say('show me that joint')).text, /Drill 3 holes/);
   later(20);
-  assert.match((await say('make it 20 cm wider')).text, /100 centimetres wide/);
+  assert.match((await say('make it 20 cm wider')).text, /100 centimeters wide/);
   assert.equal(asked, 0); // all of it on this PC
   // Something else since, long ago and elsewhere: a bare "next" may be about anything now, but a step is still a step.
   assert.ok((await say('what is 12 times 12')).text.includes('144'));

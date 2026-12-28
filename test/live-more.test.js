@@ -162,7 +162,7 @@ test('their team stands in his memory, and is gone from there when they say so',
   const got = await b.route('The Suns');
   assert.equal(got.said, 'Got it, the Suns. The Suns lead the Bucks 78 to 71 with 4:12 left in the third quarter.');
   const facts = () => b.parts.memory.memory.items.map((f) => f.text).filter((x) => /team/.test(x));
-  assert.deepEqual(facts(), ['My favourite basketball team is the Phoenix Suns']);
+  assert.deepEqual(facts(), ['My favorite basketball team is the Phoenix Suns']);
   await b.route('Forget my team.');
   assert.deepEqual(facts(), []);
 });
@@ -208,9 +208,9 @@ test('everyday sums: money in a percentage, a tip on a bill, units typed without
     ['What’s a 15% tip on a 40 dollar bill?', '6. With the tip that makes 46.'], ['a 20 percent tip on my 62 dollar check', '12.4. With the tip that makes 74.4.'], ['tip on a 40 dollar bill at 15 percent', '6. With the tip that makes 46.'],
     ['18% tip on 62.50', '11.25. With the tip that makes 73.75.'],
     ['What day was Christmas last year?', 'Christmas was on Thursday, December 25, 2025.'], ['what day is christmas next year', 'Christmas is on Saturday, December 25, 2027.'], ['what day was easter last year', 'Easter was on Sunday, April 20, 2025.'], ['When was Easter last year?', 'Easter was on Sunday, April 20, 2025.'], ['when was good friday last year', 'Good Friday was on Friday, April 18, 2025.'],
-    ['what is 180cm in feet', '180 centimetres is about 5.91 feet, or 5 feet 11 inches.'], ['how many pounds is 70kg', '70 kilos is about 154.3 pounds.'], ['convert 5km to miles', '5 kilometres is about 3.11 miles.'], ['how many miles is 10k', '10 kilometres is about 6.21 miles.'],
+    ['what is 180cm in feet', '180 centimeters is about 5.91 feet, or 5 feet 11 inches.'], ['how many pounds is 70kg', '70 kilos is about 154.3 pounds.'], ['convert 5km to miles', '5 kilometers is about 3.11 miles.'], ['how many miles is 10k', '10 kilometers is about 6.21 miles.'],
     // 176.37 is said as 176.4, so it is "about".
-    ['how many pounds is 80 kilos', '80 kilos is about 176.4 pounds.'], ['What’s 5 foot 10 in centimetres?', '5 foot 10 is 177.8 centimetres.'], ['how many feet in a mile', '1 mile is 5,280 feet.'],
+    ['how many pounds is 80 kilos', '80 kilos is about 176.4 pounds.'], ['What’s 5 foot 10 in centimetres?', '5 foot 10 is 177.8 centimeters.'], ['how many feet in a mile', '1 mile is 5,280 feet.'],
   ]) assert.equal(said(q), a, q);
   // The plain sum stays where it is done, and a room is not a sum.
   for (const q of ['what is 15 percent of 80', 'what is 20 percent of the pounds', 'tip on the bill', 'when was easter']) assert.equal(said(q), null, q);

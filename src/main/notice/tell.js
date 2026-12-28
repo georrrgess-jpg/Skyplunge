@@ -192,7 +192,7 @@ class Arrival {
       const got = await this.load.check().catch(() => null);
       if (this.stop) return;
       if (got?.arrived) return this.end(`The download “${got.arrived.slice(0, 60)}” is ready.`);
-      if (got && !got.coming && this.none++ > 2) return this.end('The download is gone from the folder, so it was probably cancelled.', 'off');
+      if (got && !got.coming && this.none++ > 2) return this.end('The download is gone from the folder, so it was probably canceled.', 'off');
       if (got?.coming) this.none = 0;
       if (Date.now() - this.began > this.times.most.done) return this.end('That download is still not done, so I’ve stopped watching it.', 'off');
       this.gap = Math.min(5000, this.gap * this.times.grow);

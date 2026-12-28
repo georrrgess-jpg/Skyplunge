@@ -130,7 +130,7 @@ function change(look, patch) {
 /** The changes in words: "blue, with the Handwritten font" */
 function lookWords(patch) {
   const out = [];
-  if (patch.colour !== undefined) out.push(patch.colour ? colourName(patch.colour) || 'in that colour' : 'back in my own colour');
+  if (patch.colour !== undefined) out.push(patch.colour ? colourName(patch.colour) || 'in that color' : 'back in my own color');
   if (patch.paper) out.push({ dark: 'dark', light: 'light', colour: 'filled in', clear: 'see-through' }[patch.paper]);
   else if (patch.paper === '' && patch.colour === undefined) out.push('solid');
   if (typeof patch.size === 'number') out.push(patch.size > 0 ? 'bigger' : 'smaller');

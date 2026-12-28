@@ -290,12 +290,12 @@ const methods = {
   },
   inCents: (usd) => (usd < 1 ? `${Math.max(1, Math.round(usd * 100))} cents` : `$${usd.toFixed(2)}`).replace(/^1 cents$/, '1 cent'),
   mockIdeas({ mock }) {
-    return [...(this.maker.model ? [{ id: 'paintit', label: `Paint it · about ${this.inCents(this.mockCost(mock))}`, say: 'paint it' }] : []), { id: 'layout', label: 'New layout', say: 'another layout' }, { id: 'tint', label: 'New colours', say: 'in other colours' }];
+    return [...(this.maker.model ? [{ id: 'paintit', label: `Paint it · about ${this.inCents(this.mockCost(mock))}`, say: 'paint it' }] : []), { id: 'layout', label: 'New layout', say: 'another layout' }, { id: 'tint', label: 'New colors', say: 'in other colors' }];
   },
   onMock(a, how) {
     const { mock: m } = this.version;
     if (a.what === 'layout') return this.mockUp({ ...m, turn: (m.turn || 0) + 1 }, { ...how, change: 'Another layout' });
-    if (a.what === 'colours') return this.mockUp({ ...m, ...(a.colours?.length ? { colours: a.colours } : { colours: [], tint: (m.tint || 0) + 1 }) }, { ...how, change: 'Other colours' });
+    if (a.what === 'colours') return this.mockUp({ ...m, ...(a.colours?.length ? { colours: a.colours } : { colours: [], tint: (m.tint || 0) + 1 }) }, { ...how, change: 'Other colors' });
     if (a.what === 'name') return this.mockUp({ ...m, name: a.name }, { ...how, change: `“${a.name}”` });
     return this.paintMock(m, how);
   },

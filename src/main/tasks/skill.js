@@ -445,8 +445,8 @@ class TaskSkill {
     const ms = bare && this.list.get(ids[0]).when.ms;
     this.runner?.quiet(ids);
     this.gone(this.list.remove(...ids));
-    if (ms && this.list.open().some((t) => t.when?.type === 'timer')) return { answer: `Timer for ${spanText(ms)} cancelled. Another timer is still running.` };
-    return { answer: ids.length > 2 ? `Deleted all ${ids.length}. Say “undo” to get them back.` : bare ? 'Timer cancelled.' : `Deleted ${names}.` };
+    if (ms && this.list.open().some((t) => t.when?.type === 'timer')) return { answer: `Timer for ${spanText(ms)} canceled. Another timer is still running.` };
+    return { answer: ids.length > 2 ? `Deleted all ${ids.length}. Say “undo” to get them back.` : bare ? 'Timer canceled.' : `Deleted ${names}.` };
   }
 
   /** The panel shows for five seconds what has gone, with its undo. */

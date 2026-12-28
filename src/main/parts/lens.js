@@ -165,7 +165,7 @@ module.exports = (ctx, { now = Date.now, later = setTimeout } = {}) => {
     if (ask && !submit) {
       agent.halted = false;
       const context = t.lookup?.scope.row ? 'In the row for “' + limited(item.rowLabel) + '” — ' : '';
-      if (!(await agent.askApproval(context + ask, { local: true })).yes) return reply('Cancelled.');
+      if (!(await agent.askApproval(context + ask, { local: true })).yes) return reply('Canceled.');
       guard();
       if (!await recheck(t, item, signal)) return reply(MOVED);
     }
@@ -323,7 +323,7 @@ module.exports = (ctx, { now = Date.now, later = setTimeout } = {}) => {
         try { return await run(ask, task.signal); }
         catch (e) {
           if (task.signal.aborted) return true;
-          if (e.refused) return reply('Cancelled.');
+          if (e.refused) return reply('Canceled.');
           return reply(e.lens || e.pushedBack ? e.message : 'I couldn’t verify that control. I won’t try it again automatically.');
         }
         finally { if (operation === task) operation = null; }

@@ -350,11 +350,11 @@ class PcSkill {
   }
   async do_cancel({ none }) {
     // Windows may have one planned itself, after an update for instance.
-    if (none) return { answer: (await this.hw.abort?.()) ? 'Cancelled. Your PC stays on.' : 'There is no shutdown planned.' };
+    if (none) return { answer: (await this.hw.abort?.()) ? 'Canceled. Your PC stays on.' : 'There is no shutdown planned.' };
     const { kind, at } = this.due;
     clearTimeout(this.due.timer);
     this.due = null;
-    return { answer: `Cancelled. Your PC won’t ${{ off: 'shut down', restart: 'restart', sleep: 'go to sleep' }[kind]} at ${this.clock(at)}.` };
+    return { answer: `Canceled. Your PC won’t ${{ off: 'shut down', restart: 'restart', sleep: 'go to sleep' }[kind]} at ${this.clock(at)}.` };
   }
   do_whenOff() {
     return { answer: this.due ? `It ${DEED[this.due.kind][1]} at ${this.clock(this.due.at)}, in ${span(this.due.at - this.now())}.` : 'I have nothing planned for it.' };
@@ -467,7 +467,7 @@ class PcSkill {
     if (p.jobs.length > 1 && !(await this.agree(`Cancel all ${p.jobs.length} documents that wait for ${p.name}?`))) return { answer: 'Okay, they stay.' };
     const left = await this.hw.unprint();
     if (left === null) return null;
-    return { answer: left ? `${left === 1 ? 'One is' : `${left} are`} still there: what the printer has already begun has to be stopped on the printer.` : 'Cancelled. What is already in the printer may still come out.' };
+    return { answer: left ? `${left === 1 ? 'One is' : `${left} are`} still there: what the printer has already begun has to be stopped on the printer.` : 'Canceled. What is already in the printer may still come out.' };
   }
 
   // --- to and fro ------------------------------------------------------------------------------------------------------------------------

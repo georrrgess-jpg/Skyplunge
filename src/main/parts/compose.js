@@ -160,7 +160,7 @@ module.exports = (ctx, { now = Date.now } = {}) => {
     takes(text) {
       if (!active) return false;
       const s = text.trim();
-      if (isStop(s) || STOP.test(s)) { cancel(); tell('Dictation cancelled.'); return true; }
+      if (isStop(s) || STOP.test(s)) { cancel(); tell('Dictation canceled.'); return true; }
       if (active.busy) return true;
       if (!s) return true;
       if (active.words.length + s.length > 4000) active.tooLong = true;

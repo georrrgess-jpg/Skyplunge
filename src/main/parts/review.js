@@ -94,7 +94,7 @@ module.exports = (ctx) => {
     if (ctl.signal.aborted || epoch !== talk.epoch || !talk.active) return;
     state.done = true;
     if (!picked || picked.length < items.length) talk.jobs.declinedPreview?.();
-    if (!picked) return talk.say(text, { answer: 'Cancelled. I left that request alone.' });
+    if (!picked) return talk.say(text, { answer: 'Canceled. I left that request alone.' });
     const chosen = picked.map((i) => items[i].title);
     const needsFront = chosen.some(relative);
     if (needsFront) {

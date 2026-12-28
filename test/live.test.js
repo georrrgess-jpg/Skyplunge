@@ -166,7 +166,7 @@ test('he asks once which team is theirs, and keeps it', async () => {
   const b = bob({ [NBA]: scoreboard([GAME()]) }, { memory });
   assert.equal(await b.say('What’s the score?'), 'Which team is yours?');
   assert.equal(await b.say('The Suns.'), 'Got it, the Suns. The Suns lead the Bucks 78 to 71 with 4:12 left in the third quarter.');
-  assert.deepEqual(facts.map((f) => f.text), ['My favourite basketball team is the Phoenix Suns']);
+  assert.deepEqual(facts.map((f) => f.text), ['My favorite basketball team is the Phoenix Suns']);
   assert.match(await b.say('Did my team win?'), /^It’s not over yet/);
   assert.equal(await b.say('Which team is mine?') ?? await b.say('Who’s my team?'), 'Your team is the Suns.');
   assert.equal(await b.say('Forget my team.'), 'Okay, the Suns are not down as yours any more.');

@@ -224,7 +224,7 @@ const mm = 1 / this.by, less = Math.min(...[a, b].map((x) => x.box.getSize(new T
       const step = (axis, by, name) => el('button', { className: 'nudge', ariaLabel: `${name} ${by < 0 ? 'less' : 'more'}`, onclick: () => send('size', { axis, by }) }, by < 0 ? '−' : '+');
       page.append(el('h2', {}, plan.asks || 'How large?'), el('div', 'sizes', ...plan.sizes.map((s) => el('div', {}, el('span', {}, s.name), s.set && step(s.axis, -1, s.name), el('b', {}, s.text), s.set && step(s.axis, 1, s.name))), plan.shelves ? el('div', {}, el('span', {}, 'Shelves'), step('shelves', -1, 'Shelves'), el('b', {}, String(plan.shelves)), step('shelves', 1, 'Shelves')) : null));
       if (plan.woods.length > 1) page.append(el('h2', {}, 'Which wood?'), el('div', 'woods', ...plan.woods.map((w) => el('button', { ariaPressed: String(w.id === plan.wood), onclick: () => send('wood', { value: w.id }) }, w.name[0].toUpperCase() + w.name.slice(1)))));
-      page.append(el('div', 'units', ...[['cm', 'Centimetres'], ['in', 'Inches']].map(([id, name]) => el('button', { ariaPressed: String(plan.kind === id), onclick: () => send('unit', { value: id }) }, name))));
+      page.append(el('div', 'units', ...[['cm', 'Centimeters'], ['in', 'Inches']].map(([id, name]) => el('button', { ariaPressed: String(plan.kind === id), onclick: () => send('unit', { value: id }) }, name))));
       foot.append(button('main', 'next', 'Start building', () => send('next')), el('small', {}, `${plan.steps.length} steps, ${plan.count} pieces`));
     } else if (joint) {
       const st = plan.steps[i], k = st.joints.indexOf(joint);

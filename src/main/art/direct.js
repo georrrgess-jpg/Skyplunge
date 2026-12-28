@@ -286,11 +286,11 @@ function changePrompt(change, c, { style } = {}) {
 function ideas(c, { hand = false, hour = 'day', versions = 1 } = {}) {
   const b = [{ id: 'again', label: 'Another one', say: 'another one' }];
   const s = c.style;
-  if (hand) b.push(...(s === 'watercolour' ? [] : [{ id: 'watercolour', label: 'In watercolour', say: 'now in watercolour' }]), ...(s === 'ink' ? [] : [{ id: 'ink', label: 'As an ink sketch', say: 'now as an ink sketch' }]), // another hour only where there is a sky
-    hour === 'night' ? { id: 'sunset', label: 'At sunset', say: 'make it sunset' } : hour ? { id: 'night', label: 'At night', say: 'make it night' } : { id: 'colouring', label: 'To colour in', say: 'now as a colouring page' });
-  else if (['logo', 'icon', 'lineicon', 'sticker', 'emoji'].includes(s)) b.push({ id: 'simpler', label: 'Simpler', say: 'make it simpler, with fewer details' }, { id: 'colours', label: 'Other colours', say: 'try different colours' });
+  if (hand) b.push(...(s === 'watercolour' ? [] : [{ id: 'watercolour', label: 'In watercolor', say: 'now in watercolor' }]), ...(s === 'ink' ? [] : [{ id: 'ink', label: 'As an ink sketch', say: 'now as an ink sketch' }]), // another hour only where there is a sky
+    hour === 'night' ? { id: 'sunset', label: 'At sunset', say: 'make it sunset' } : hour ? { id: 'night', label: 'At night', say: 'make it night' } : { id: 'colouring', label: 'To color in', say: 'now as a coloring page' });
+  else if (['logo', 'icon', 'lineicon', 'sticker', 'emoji'].includes(s)) b.push({ id: 'simpler', label: 'Simpler', say: 'make it simpler, with fewer details' }, { id: 'colours', label: 'Other colors', say: 'try different colors' });
   else if (s === 'photo' || s === 'cinematic' || s === 'product' || s === 'portraitphoto') b.push({ id: 'light', label: 'Warmer light', say: 'make the light warmer' }, { id: 'closer', label: 'Closer', say: 'move closer to the subject' }, { id: 'paint', label: 'As a painting', say: 'now as an oil painting' });
-  else b.push({ id: 'real', label: 'More realistic', say: 'make it more realistic' }, ...(s === 'watercolour' ? [{ id: 'ink', label: 'As an ink sketch', say: 'now as an ink sketch' }] : [{ id: 'watercolour', label: 'In watercolour', say: 'now in watercolour' }]));
+  else b.push({ id: 'real', label: 'More realistic', say: 'make it more realistic' }, ...(s === 'watercolour' ? [{ id: 'ink', label: 'As an ink sketch', say: 'now as an ink sketch' }] : [{ id: 'watercolour', label: 'In watercolor', say: 'now in watercolor' }]));
   if (c.say) b.push({ id: 'notext', label: 'Without the text', say: 'without the text' });
   if (versions > 1) b.push({ id: 'back', label: 'Go back', say: 'go back to the one before' });
   if (['landscape', 'wide'].includes(c.format) && c.background !== 'transparent') b.push({ id: 'wallpaper', label: 'Use as wallpaper', say: 'use it as my wallpaper' });

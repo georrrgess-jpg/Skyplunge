@@ -59,7 +59,7 @@ function website(url, bar) {
 // A web page may call a field "Name" while its identifier or hint says
 // "signHere". A name is useful only when it is an ordinary contact label.
 function caption(name, own, help) {
-  if (typeof name !== 'string' || !name.trim() || name.length > 100 || HIDDEN.test(name)) return { label: 'Unlabelled box', blocked: OTHER };
+  if (typeof name !== 'string' || !name.trim() || name.length > 100 || HIDDEN.test(name)) return { label: 'Unlabeled box', blocked: OTHER };
   const label = name.trim().replace(/ +/g, ' ');
   const known = local(label) || safeLabel(label, []);
   const reason = [label, own, help].map((s) => blockedReason(s) || (labelRisk(s) && !/^post code[:*]?$/i.test(s) ? MANUAL : '')).find(Boolean);

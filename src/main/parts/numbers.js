@@ -40,7 +40,7 @@ module.exports = (ctx) => {
   }
   function check(task) {
     const { signal, panel, epoch, key, since } = task;
-    if (signal.aborted || talk.active === false || epoch !== talk.epoch) deny('Cancelled.');
+    if (signal.aborted || talk.active === false || epoch !== talk.epoch) deny('Canceled.');
     if (agent.running || agent.approval || up !== panel || isProtected(front(), since) || key !== current()) deny();
   }
   // A failure after mouse-down may already have taken effect. Keep the result
@@ -52,14 +52,14 @@ module.exports = (ctx) => {
       const task = { signal: job.signal, panel, epoch: talk.epoch, key: panel?.key || current(), since: panel?.since ?? version() };
       check(task);
       const result = await run(task);
-      if (job.signal.aborted || task.epoch !== talk.epoch) return failed('Cancelled.');
+      if (job.signal.aborted || task.epoch !== talk.epoch) return failed('Canceled.');
       if (!result?.local) return result;
       // A name from the screen is transient. Neither the conversation nor
       // paid speech should receive it, even after an approved action.
       talk.emit('local-caption', { kind: 'done', text: result.answer, read });
       return { local: true, ok: true };
     } catch (e) {
-      if (job.signal.aborted || e.refused || e.name === 'Aborted') return failed('Cancelled.');
+      if (job.signal.aborted || e.refused || e.name === 'Aborted') return failed('Canceled.');
       return failed(e.numbers || e.pushedBack ? e.message : 'I couldn’t verify that action. Check the screen before trying again.');
     } finally { if (operation === job) operation = null; }
   }
@@ -183,7 +183,7 @@ module.exports = (ctx) => {
         (settings.get('approval') === 'always' && (hit.name ? 'Click “' + hit.name.slice(0, 60) + '”?' : 'Click here?'));
       if (question) {
         agent.halted = false;
-        if (!(await agent.askApproval(question, { local: true })).yes) deny('Cancelled.');
+        if (!(await agent.askApproval(question, { local: true })).yes) deny('Canceled.');
         stable();
       }
     }
@@ -370,7 +370,7 @@ module.exports = (ctx) => {
     if (r.act === 'grid') return grid([]), { answer: 'Say a number to go closer, then “click”.', common: true };
     if (r.act === 'show' || r.act === 'keep') {
       const got = await show(r.where || up?.where || 'window', r.act === 'keep' || up?.keep || false);
-      if (!got) return failed('Cancelled.');
+      if (!got) return failed('Canceled.');
       if (got.none) return grid([]), { answer: 'This window doesn’t tell me what is in it. Here is the grid instead: say a number, then “click”.' };
       if (r.act === 'keep') return { answer: 'I keep them on. Say “hide numbers” when you’re done.' };
       return { answer: `${got.n} ${got.n === 1 ? 'number' : 'numbers'}. Say one to press it, or “type hello in 7”.`, voice: r.tells ? undefined : `${got.n} numbers.`, common: true };

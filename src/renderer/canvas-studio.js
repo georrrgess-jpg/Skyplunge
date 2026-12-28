@@ -8,7 +8,7 @@ import { play, CURVE } from './motion.js';
 
 const $ = (id) => document.getElementById(id), stage = $('stage');
 const LANE = 60, SKETCH_MS = 6500, OPEN_MS = 300, REVEAL_MS = 1100, FOLD_MS = 4200, GAP = 10;
-const TRAITS = [['colours', 'Colours'], ['light', 'Light'], ['arrangement', 'Arrangement'], ['style', 'Style']];
+const TRAITS = [['colours', 'Colors'], ['light', 'Light'], ['arrangement', 'Arrangement'], ['style', 'Style']];
 const GRAPHITE = '#4b4654';
 const el = (tag, props = {}, ...kids) => { const { cls, aria = {}, ...rest } = props, e = Object.assign(document.createElement(tag), rest); if (cls) e.className = cls; for (const [k, v] of Object.entries(aria)) e.setAttribute(`aria-${k}`, v); e.append(...kids); return e; };
 const safe = (src) => (/^data:image\/(?:png|webp|jpeg|gif);base64,/.test(src || '') ? src : '');
@@ -118,7 +118,7 @@ function showTakes(t, m, title) {
   }
   const got = t.list.filter(Boolean).length;
   t.list.forEach((src, i) => src && fillTake(i, src));
-  if (takes.note) takes.note.replaceChildren(el('b', { textContent: got < t.n ? (got ? `${got} of ${t.n} ${got === 1 ? 'is' : 'are'} there` : title || 'On their way') : 'Which one do you like?' }), el('span', { textContent: got < t.n ? `They come as they are done.` : 'Press one to see it large. Or say “the light of the first with the colours of the second”.' }));
+  if (takes.note) takes.note.replaceChildren(el('b', { textContent: got < t.n ? (got ? `${got} of ${t.n} ${got === 1 ? 'is' : 'are'} there` : title || 'On their way') : 'Which one do you like?' }), el('span', { textContent: got < t.n ? `They come as they are done.` : 'Press one to see it large. Or say “the light of the first with the colors of the second”.' }));
   if (m && !takes.note) wait({ ...m, sketch: null, change: true }, got ? `${got} of ${t.n} ${got === 1 ? 'is' : 'are'} there` : title);
   if (m?.sketch) takes.tiles.forEach((tile) => tile.classList.contains('empty') && !tile.querySelector('canvas') && sketchIn(tile, m.sketch));
 }
