@@ -66,18 +66,36 @@ test('Independent edits keep meaning, money, dates and amounts ahead of moves an
   const a = doc(before, 'Wait for 14 days.', 'The  same text', 'First stable passage', 'Second stable passage', 'Travel reimbursement', 'Removed policy');
   const b = doc('Travel reimbursement', after, 'Wait for 28 days.', 'The same text', 'First stable passage', 'Second stable passage', 'Additional holiday');
   const r = compare(a, b);
-  assert.deepEqual(r.changes.map((c) => c.kind), ['meaning','money','date','number','removed','added','moved','layout']);
+  assert.deepEqual(r.changes.map((c) => c.kind), ['meaning','money','span','date','removed','added','moved','layout']);
   assert.deepEqual(r.changes.map((c) => c.n), [1,2,3,4,5,6,7,8]);
   const select = (omit) => decide(r, omit).filter((x) => x.included).map((x) => x.text);
   assert.deepEqual(select([]), b.blocks.map((p) => p.text));
   assert.deepEqual(select(r.changes.map((c) => c.n)), a.blocks.map((p) => p.text));
-  assert.equal(select([3])[1], 'We must pay $825 by June 2, 2027.');
-  assert.match(draft(r, [3]), /June 2, 2027.*June 8, 2027/);
-  assert.doesNotMatch(draft(r, [3]), /\$825/);
+  assert.equal(select([4])[1], 'We must pay $825 by June 2, 2027.');
+  assert.match(draft(r, [4]), /June 2, 2027.*June 8, 2027/);
+  assert.doesNotMatch(draft(r, [4]), /\$825/);
   assert.throws(() => decide(r, [999]), /numbered/);
   const xml = book(marked(r, [3])).get('word/document.xml');
   assert.match(xml, /3\. Kept earlier/);
   assert.match(xml, /w:shd/);
+});
+
+test('Numbers in words count, a time span is a deadline and comes before dates and wording, and one sentence says what it all comes to', () => {
+  const say = (a, b) => compare(doc(...[a].flat()), doc(...[b].flat()));
+  const [kind, label] = ['kind', 'label'].map((k) => (a, b) => say(a, b).changes[0][k]);
+  assert.equal(label('Reply within three days.', 'Reply within ten days.'), 'Deadline');
+  for (const [a, b] of [['We need 30 days to answer', 'We need 30 weeks to answer'], ['A 14-day trial', 'A 30-day trial'], ['Notice: thirty business days', 'Notice: forty-five business days']]) assert.equal(kind(a, b), 'span', a);
+  for (const [a, b] of [['Order twelve chairs', 'Order twenty chairs'], ['Half the price', 'Twice the price'], ['A dozen eggs', 'Six eggs'], ['We work 40 hours a week', 'We work 38 hours a week'], ['Guests of eighteen years or older', 'Guests of twenty-one years or older']]) assert.equal(kind(a, b), 'number', a);
+  for (const [a, b] of [['One party can end it', 'Either party can end it'], ['Someone calls', 'Nobody calls']]) assert.notEqual(kind(a, b), 'number', a);
+  const mixed = say(['Our logo is blue.', 'The office opens on June 2, 2027.', 'Reply within three days.'], ['Our logo is green.', 'The office opens on June 8, 2027.', 'Reply within ten days.']);
+  assert.deepEqual(mixed.changes.map((c) => c.kind), ['span', 'date', 'words'], 'the deadline is the first thing to look at');
+  assert.equal(say(['The rent is $1,200 a month.', 'The lease runs for 12 months.', 'Pets are allowed.'], ['The rent is $1,350 a month.', 'The lease runs for 24 months.', 'Pets are not allowed.']).gist,
+    'They forbade pets, raised the rent to $1,350 and made the lease longer (24 instead of 12 months).');
+  assert.equal(say('Pay within ten days of the invoice.', 'Pay within three days of the invoice.').gist, 'They made the time to pay shorter (three instead of ten days).');
+  assert.equal(say('Pets are not allowed.', 'Pets are allowed.').gist, 'They allowed pets.');
+  assert.equal(say('The  same text', 'The same text').gist, 'They changed only how it looks, not what it says.');
+  assert.equal(say('Same', 'Same').gist, '');
+  assert.doesNotMatch(say('Password: tiger-1200', 'Password: tiger-1350').gist, /tiger|1350/, 'a private line is not quoted');
 });
 
 test('Exact token reconstruction through insertions, repeated words, Unicode and punctuation', () => {
