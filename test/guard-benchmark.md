@@ -1,5 +1,8 @@
 # Scam guard on archived password pages
 
+These are the numbers of the checker before version 7. Its rules have been rewritten since, and measured on fresh
+addresses in [guard-fresh.md](guard-fresh.md); the archive below was not reachable then, so this was not repeated.
+
 ## Results on 26 December 2026
 
 The local checker missed **63 of the 200 phishing pages** in the reserved

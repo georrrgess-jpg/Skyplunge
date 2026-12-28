@@ -1,6 +1,7 @@
 'use strict';
-// Scam guard observes the focused browser, Bob's own pages and mail that Bob
-// already opens. Only the opt-in preference is written to disk.
+// Scam guard. What someone pastes on its page, or asks about ("is this real?"), is judged at once, without a switch.
+// The switch is for the rest: looking at pages in the browser, Bob's own pages and mail by itself.
+// Only that switch is written to disk.
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const { read, writeSync } = require('../safe-file');
@@ -11,13 +12,15 @@ const { registry, Dates, lookup } = require('../guard/registry');
 const { scan, webPage, message, destinations, needed, ordinary, front } = require('../guard/sources');
 const { isBrowser } = require('../apps');
 const { packet, review } = require('../guard/review');
+const { read: understand, message: judge } = require('../guard/read');
+const { FAMILIES, belongs } = require('../guard/brands');
 const RECENT = 15 * 60000;
 const TICKET = 90000;
-const ASK = /^(?:is (?:this|it|that)(?: (?:site|page|e-?mail|message|link|download|website))? (?:real|legit(?:imate)?|genuine|a scam|phishing|safe|fake)|does this look (?:real|legit(?:imate)?|like a scam)|(?:check|scan) (?:this|that|the) (?:page|site|website|e-?mail|message|link) for (?:a scam|scams|phishing))$/i;
+const ASK = /^(?:is (?:this|it|that)(?: (?:site|page|e-?mail|message|link|download|website))? (?:real|legit(?:imate)?|genuine|a (?:scam|fake|trick)|phishing|safe|fake)|can i trust (?:this|that)(?: (?:site|page|e-?mail|message|link|download|website))?|does this look (?:real|legit(?:imate)?|like a scam)|(?:check|scan) (?:this|that|the) (?:page|site|website|e-?mail|message|link) for (?:a scam|scams|phishing))$/i;
 const OPEN = /^(?:(?:show|start|enable|open|turn on|bring up)(?: me)? (?:the |my )?)?scam ?guard$/i;
 const OFF = /^(?:turn off|disable|stop) (?:the |my )?scam ?guard$/i;
 const GUARD = 'guard';
-const badges = ['Nothing found', 'Have a second look', 'Stop'];
+const badges = ['Nothing stands out', 'Have a second look', 'Stop'];
 const value = (s, n = 300) => typeof s === 'string' ? s.slice(0, n).trim() : '';
 
 module.exports = (ctx, more = {}) => {
@@ -45,7 +48,7 @@ module.exports = (ctx, more = {}) => {
   const find = (id) => {
     prune();
     const item = records.find((r) => r.id === id);
-    if (!item) throw new Error('This check expired. Check the page again.');
+    if (!item) throw new Error('That check is gone. Paste it again.');
     return item;
   };
   function cancel() {
@@ -65,17 +68,18 @@ module.exports = (ctx, more = {}) => {
     requested = recentMail = null;
     lastNotice = lastStop = 0;
   }
-  const active = () => enabled && !locked && talk.active;
+  const awake = () => !locked && !!talk.active;
+  const active = () => enabled && awake();
   function view() {
     prune();
     return {
-      enabled, awake: !!talk.active && !locked, canAsk: enabled && !!settings.key?.(),
-      items: records.map(({ id, at, origin, address, level, reason, sender, replies, domains, requests, ageDays, domain, model }) =>
-        ({ id, at, origin, address, level, reason, sender, replies, domains, requests, ageDays, domain, model, canDate: !!registry(domain) })),
+      enabled, awake: awake(), canAsk: !!settings.key?.(),
+      items: records.map(({ id, at, origin, address, level, reason, sender, replies, domains, requests, ageDays, domain, model, kind, words, known }) =>
+        ({ id, at, kind, words, known, origin, address, level, reason, sender, replies, domains, requests, ageDays, domain, model, canDate: !!registry(domain) })),
     };
   }
-  function reveal(item, closer = false) {
-    requested = item && { id: item.id, closer };
+  function reveal(item) {
+    requested = item && { id: item.id };
     home.open(GUARD);
     home.tell(GUARD, { changed: true, select: requested });
   }
@@ -95,21 +99,28 @@ module.exports = (ctx, more = {}) => {
     // Direct to Bob's bar. Keep the destination out of speech, task history and logs.
     ctx.send?.(ctx.windows?.()?.island, 'caption', {
       kind: item.level === 2 ? 'error' : 'say',
-      text: `${badges[item.level]} · ${item.address}\n${item.reason}`,
+      text: `${badges[item.level]}: ${item.address}\n${item.reason}`,
       acts: [{ label: 'Scam guard', send: 'island:home', data: GUARD }],
     });
   }
+  /** A message is judged as a whole; its age and lookups are about the address in it that matters. */
+  function weigh(data) {
+    const result = judge(data), target = parse(result.address);
+    return { ...result, ageDays: target ? dates.age(target.host) : null, domain: target?.site || '', sender: '', known: '' };
+  }
   function evaluate(data) {
+    if (data.kind === 'message') return weigh(data);
     const sender = mailbox(data.from), base = sender || parse(data.url);
     const result = check({ ...data, ageDays: base ? dates.age(base.host) : null });
     // In mail the highlighted destination can be a link or a reply address.
     // Its registry, displayed age and preview must all refer to that same site.
     const target = data.from && (mailbox(result.address) || parse(result.address)) || base;
     if (!target) return null;
-    return { ...result, ageDays: dates.age(target.host), domain: target.site, sender: sender?.address || '' };
+    return { ...result, ageDays: dates.age(target.host), domain: target.site, sender: sender?.address || '',
+      known: !result.level && FAMILIES.find((g) => belongs(target.host, g))?.brand || '' };
   }
   function inspect(data, origin, { manual = false, keep = false, mailKey, quiet = false } = {}) {
-    if (!enabled || !data || (!manual && !active())) return null;
+    if (!data || (!manual && !active())) return null;
     const result = evaluate(data);
     if (!result || (!result.level && !keep && !manual)) return result;
     prune();
@@ -123,7 +134,7 @@ module.exports = (ctx, more = {}) => {
     const replies = (Array.isArray(data.replyTo) ? data.replyTo : [data.replyTo]).slice(0, 8).map((r) => mailbox(r)?.address).filter(Boolean);
     const domains = [...new Set((data.links || []).slice(0, 30).map((l) => parse(l?.href || l)?.host).filter(Boolean))];
     const requests = [data.password && 'Password', data.card && 'Card details', data.download && 'Download'].filter(Boolean);
-    const item = { ...result, id: randomUUID(), origin, at: Date.now(), replies, domains, requests, mailKey,
+    const item = { ...result, kind: data.kind || (data.from ? 'mail' : 'page'), words: data.kind === 'message' ? data.text.replace(/\s+/g, ' ').slice(0, 90) : '', id: randomUUID(), origin, at: Date.now(), replies, domains, requests, mailKey,
       localReason: result.reason, localLevel: result.level,
       payload: packet(data, result.ageDays, result.domain), form: !!(data.card || data.password) };
     if (mailKey) records = records.filter((r) => r.mailKey !== mailKey);
@@ -232,9 +243,9 @@ module.exports = (ctx, more = {}) => {
   function prepare({ session, id, kind }) {
     current(session, true);
     const item = find(id);
-    if (!enabled || running || !['model', 'registry'].includes(kind)) throw new Error('Finish the current check first.');
+    if (running || !['model', 'registry'].includes(kind)) throw new Error('One moment, I’m still checking.');
     const target = kind === 'registry' && registry(item.domain);
-    if (kind === 'registry' && !target) throw new Error('No registration service for this domain.');
+    if (kind === 'registry' && !target) throw new Error('Nobody tells the age of addresses with this ending.');
     const payload = kind === 'model' ? item.payload : target.domain;
     ticket = { id, kind, payload, session, expires: Date.now() + TICKET, token: randomUUID() };
     return { token: ticket.token, kind, payload, recipient: target ? target.recipient : 'OpenAI' };
@@ -242,7 +253,7 @@ module.exports = (ctx, more = {}) => {
   async function send({ session, token }) {
     current(session, true);
     const grant = ticket;
-    if (!enabled || running || !grant || grant.session !== session || token !== grant.token || grant.expires <= Date.now()) throw new Error('Review the preview again before sending.');
+    if (running || !grant || grant.session !== session || token !== grant.token || grant.expires <= Date.now()) throw new Error('Look at what I would send once more, then send it.');
     ticket = null;
     const item = find(grant.id), controller = running = new AbortController();
     const timer = setTimeout(() => controller.abort(), grant.kind === 'model' ? 35000 : 12000);
@@ -250,7 +261,7 @@ module.exports = (ctx, more = {}) => {
       const result = grant.kind === 'model' ? await review(ctx, grant.payload, controller.signal) : await lookup(item.domain, controller.signal, more.fetch);
       controller.signal.throwIfAborted();
       current(session);
-      if (!enabled || find(grant.id) !== item) throw new Error('Check again.');
+      if (find(grant.id) !== item) throw new Error('Check again.');
       if (grant.kind === 'model') {
         item.model = result;
         if (result.level > item.level) Object.assign(item, result);
@@ -265,8 +276,8 @@ module.exports = (ctx, more = {}) => {
       }
       return view();
     } catch {
-      if (controller.signal.aborted) throw new Error('The check stopped. No further requests will be sent.');
-      throw new Error(grant.kind === 'model' ? 'No clear answer came back. Check your key, cost limit or connection.' : 'The registry did not provide a matching registration date.');
+      if (controller.signal.aborted) throw new Error('I stopped. Nothing more is sent.');
+      throw new Error(grant.kind === 'model' ? 'OpenAI gave no clear answer. Check your key, your limit or the connection.' : 'I could not find out how old this address is.');
     } finally {
       clearTimeout(timer);
       if (running === controller) running = null;
@@ -297,18 +308,19 @@ module.exports = (ctx, more = {}) => {
     },
     clear({ session }) { current(session, true); clear(); start(); return view(); },
     cancel({ session }) { current(session); cancel(); },
-    check({ session, url }) {
+    /** The box: a link, an address or a whole message. Works with the switch off, and leaves the PC for nothing. */
+    check({ session, text }) {
       current(session, true);
-      if (!enabled) throw new Error('Turn on Scam guard first.');
-      const address = value(url, 4096), dest = parse(address);
-      if (!dest || dest.u.password) throw new Error('Enter a web address without a password.');
-      const item = inspect({ url: address }, 'Pasted address', { manual: true });
+      const got = understand(value(text, 14000));
+      if (!got) throw new Error('I can’t find a link, an address or a message in that.');
+      if (got.kind === 'link' && parse(got.data.url).u.password) throw new Error('There is a password in this link. Take it out first.');
+      const item = inspect({ ...got.data, kind: got.kind }, got.kind === 'message' ? 'Pasted message' : 'Pasted address', { manual: true });
+      if (!item) throw new Error('I can’t find a link, an address or a message in that.');
       return { ...view(), select: { id: item.id } };
     },
   });
 
   async function closer(words) {
-    if (!enabled) { reveal(); return { answer: 'Scam guard is off. Switch it on there to check this.' }; }
     prune();
     const seq = epoch, selected = records.find((r) => r.id === recentMail);
     const mailOnly = /\b(?:e-?mail|message)\b/i.test(words);
@@ -317,8 +329,8 @@ module.exports = (ctx, more = {}) => {
     const showing = page?.win?.isFocused?.() && !isBrowser(front(ctx) || {}) && records.find((r) => r.id === page.selected);
     let item = mailOnly ? (showing?.sender && showing || selected) : showing;
     if (!item && !mailOnly) {
-      const data = await scan(ctx, () => active() && seq === epoch).catch(() => null);
-      if (seq !== epoch || !active()) return true;
+      const data = await scan(ctx, () => awake() && seq === epoch).catch(() => null);
+      if (seq !== epoch || !awake()) return true;
       if (data) {
         item = inspect(data, 'Current browser', { manual: true });
         if (item) haltIfWorking(item, data.windowId);
@@ -326,20 +338,19 @@ module.exports = (ctx, more = {}) => {
       else if (!isBrowser(front(ctx) || {}) && !/\b(?:site|page|website|link)\b/i.test(words)) item = selected;
     }
     if (item) {
-      reveal(item, true);
-      if (!settings.key?.()) return { answer: `${badges[item.level]}. Set up OpenAI in Settings to ask for a closer look.` };
-      return { answer: `${badges[item.level]}. Review the exact preview before sending anything to OpenAI.` };
+      reveal(item);
+      return { answer: item.level ? `${badges[item.level]}. ${item.reason.replace(/: [\w.-]+\.$/, '.')}` : 'Nothing stands out here. That doesn’t mean it is safe.' };
     }
     reveal();
-    return { answer: mailOnly ? 'Open the message with Bob first.' : 'I couldn’t read a current page. Paste the address here for a local check.' };
+    return { answer: mailOnly ? 'I can’t see a message right now. Paste it here and I’ll look at it.' : 'I can’t read a page right now. Paste the link or the message here and I’ll look at it.' };
   }
   talk.use({
     order: 8.05,
     match(text, info = {}) {
       if (info.practice || info.wasAsked) return null;
       const words = tidy(text);
-      if (OFF.test(words)) return { care: 'certain', run: async () => { turn(false); return { answer: 'Scam guard is off.' }; } };
-      if (OPEN.test(words)) return { care: 'soon', run: async () => { reveal(); return { answer: enabled ? 'Here’s Scam guard.' : 'You can turn on Scam guard here.' }; } };
+      if (OFF.test(words)) return { care: 'certain', run: async () => { turn(false); return { answer: 'I no longer check pages by myself. You can still paste something and ask me.' }; } };
+      if (OPEN.test(words)) return { care: 'soon', run: async () => { reveal(); return { answer: 'Paste a link, an address or a message here.' }; } };
       return ASK.test(words) ? { care: 'certain', run: () => closer(words) } : null;
     },
   });

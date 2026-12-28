@@ -54,7 +54,7 @@ function start(t, { box, fetch, once } = {}) {
 }
 const danger = { page: { title: 'Microsoft', password: true }, url: 'https://wrong.example.org' };
 
-test('no opt-in by voice, app startup or unfocused controls, and no guard data on disk', async (t) => {
+test('the automatic check is never switched on by voice, by the start or without focus; what one asks works without it', async (t) => {
   const { part, call, route, root, visible, captures, bars, urls, models, opened, mail, quit } = start(t);
   assert.equal(part.enabled(), false);
   assert.equal(part.browser(danger), null);
@@ -65,13 +65,21 @@ test('no opt-in by voice, app startup or unfocused controls, and no guard data o
   assert.equal(route.match('is this real?', { practice: true }), null);
   assert.ok(route.match('check this message for phishing'));
   await route.match('Turn on scam guard').run();
-  const off = await route.match('Is this real?').run();
-  assert.match(off.answer, /off/);
+  assert.equal(call('state').enabled, false);
+  assert.deepEqual([opened.length, bars.length], [1, 0], 'nothing is looked at before somebody asks');
+  // Asked, he looks at this one page, and only then.
+  const asked = await route.match('Is this real?').run();
+  assert.match(asked.answer, /^Stop\. This says it is PayPal, but the address belongs to someone else\.$/);
   assert.equal(call('state').enabled, false);
   assert.deepEqual(opened, ['guard', 'guard']);
-  assert.equal(bars.length + urls.length + models.length, 0);
-  assert.throws(() => call('check', { url: 'example.org' }), /Turn on/);
+  assert.equal(bars.length, 2, 'the address is read twice, in case the page changes meanwhile');
+  assert.equal(urls.length + models.length, 0);
+  assert.equal(call('check', { text: 'https://paypa1.test/login' }).items[0].level, 2);
+  call('clear');
+  assert.equal(part.browser(danger), null, 'pages he opens himself wait for the switch');
+  assert.deepEqual(fs.readdirSync(root), []);
   visible.on = false;
+  assert.throws(() => call('check', { text: 'example.org' }), /front/);
   assert.throws(() => call('toggle', { on: true }), /front/);
   visible.on = true;
   assert.throws(() => call('toggle', { on: 'true' }), /on or off/);
@@ -93,7 +101,7 @@ test('no opt-in by voice, app startup or unfocused controls, and no guard data o
   assert.deepEqual(captures, [true, false]);
 });
 
-test('“Is this real?” opens exact consent. No submission, reuse or downgrade from a model response', async (t) => {
+test('“Is this real?” says the verdict; asking OpenAI needs exact consent, once, and never softens it', async (t) => {
   const { route, call, page, models, urls, charged, visible, bars } = start(t);
   call('toggle', { on: true });
   const match = await route.match('Is this real?').run();
@@ -101,7 +109,7 @@ test('“Is this real?” opens exact consent. No submission, reuse or downgrade
   assert.doesNotMatch(match.answer, /wrong\.example/);
   const state = page.enter(), { session, select } = state;
   assert.equal(bars.length, 2);
-  assert.equal(select.closer, true);
+  assert.deepEqual(Object.keys(select), ['id'], 'no preview opens by itself');
   const id = select.id;
   assert.throws(() => call('state'), /front/);
   const grant = page.prepare({ session, id, kind: 'model' });
@@ -113,14 +121,14 @@ test('“Is this real?” opens exact consent. No submission, reuse or downgrade
   visible.on = false;
   await assert.rejects(page.send(args), /front/);
   visible.on = true;
-  await assert.rejects(page.send({ session, token: 'invalid' }), /preview/);
+  await assert.rejects(page.send({ session, token: 'invalid' }), /would send/);
   assert.equal(models.length, 0);
   const next = await page.send(args);
   assert.equal(models[0].input[0].content[0].text, grant.payload);
   assert.equal(next.items[0].model.level, 0);
   assert.equal(next.items[0].level, 2);
   assert.equal(charged.length, 1);
-  await assert.rejects(page.send(args), /preview/);
+  await assert.rejects(page.send(args), /would send/);
   assert.equal(models.length, 1);
   assert.equal(urls.length, 0);
 });
@@ -163,7 +171,7 @@ test('mail links checked before responding and domain consent refers to the actu
   assert.doesNotMatch(model.payload, /PRIVATE|@/);
   assert.equal(JSON.parse(model.payload).checkedDomain, 'example.net');
   call('cancel');
-  await assert.rejects(call('send', { token: model.token }), /preview/);
+  await assert.rejects(call('send', { token: model.token }), /would send/);
   assert.equal(models.length, 0);
 });
 
@@ -194,12 +202,12 @@ test('“Is this real?” after a warning uses the selected address when Guard h
   const { call, ctx, route, page, bars, urls, models } = start(t);
   ctx.input.raw = { frontWindow: () => ({ id: 22, title: 'Bob', exe: 'electron' }) };
   call('toggle', { on: true });
-  const one = call('check', { url: 'login.paypal.com.example.org' }).items[0];
-  call('check', { url: 'example.net' });
+  const one = call('check', { text: 'login.paypal.com.example.org' }).items[0];
+  call('check', { text: 'example.net' });
   call('select', { id: one.id });
   await route.match('Is this real?').run();
   const state = page.enter();
-  assert.deepEqual(state.select, { id: one.id, closer: true });
+  assert.deepEqual(state.select, { id: one.id });
   assert.equal(bars.length + urls.length + models.length, 0);
 });
 
@@ -208,12 +216,12 @@ test('a model call can be stopped in flight and cannot be repeated with the same
     once: (_, { signal }) => new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason))),
   });
   call('toggle', { on: true });
-  const { id } = call('check', { url: 'example.org' }).items[0];
+  const { id } = call('check', { text: 'example.org' }).items[0];
   const { token } = call('prepare', { kind: 'model', id });
   const waiting = call('send', { token });
   talk.emit('stopped');
   await assert.rejects(waiting, /stopped/);
-  await assert.rejects(call('send', { token }), /preview/);
+  await assert.rejects(call('send', { token }), /would send/);
   assert.equal(models.length, 1);
   assert.equal(call('state').items[0].model, undefined);
 });
@@ -252,9 +260,9 @@ test('quiet warning, stopped transfer, rest, reactivation and cache limits', (t)
   talk.active = true;
   talk.emit('state', { state: 'ready' });
   assert.ok(mail.guard);
-  for (let i = 0; i < 12; i++) call('check', { url: i + '.example.org' });
+  for (let i = 0; i < 12; i++) call('check', { text: i + '.example.org' });
   assert.equal(call('state').items.length, 8);
-  assert.throws(() => call('check', { url: 'https://login:password@example.org' }), /password/);
+  assert.throws(() => call('check', { text: 'https://login:password@example.org' }), /password/);
   assert.equal(call('clear').items.length, 0);
 });
 
@@ -263,17 +271,17 @@ test('locking during a lookup aborts the transport and prevents a stale result',
     fetch: (_, { signal }) => new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason))),
   });
   call('toggle', { on: true });
-  const { id } = call('check', { url: 'example.com' }).items[0];
+  const { id } = call('check', { text: 'example.com' }).items[0];
   const { token } = call('prepare', { kind: 'registry', id });
   const waiting = call('send', { token });
   powerMonitor.emit('lock-screen');
   await assert.rejects(waiting, /stopped/);
   assert.equal(call('state').items.length, 0);
   assert.equal(mail.guard, null);
-  assert.throws(() => call('check', { url: 'example.org' }), /front/);
+  assert.throws(() => call('check', { text: 'example.org' }), /front/);
   powerMonitor.emit('unlock-screen');
   assert.ok(mail.guard);
-  await assert.rejects(call('send', { token }), /preview/);
+  await assert.rejects(call('send', { token }), /would send/);
 });
 
 test('a guard stop aborts web search fallback, parallel pages and pagination before the next model turn', async () => {

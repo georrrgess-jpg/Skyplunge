@@ -11,14 +11,14 @@ const controller = new AbortController();
 
 test('local guard distinguishes misleading names, user info, IDNs and real brand domains', () => {
   for (const [url, reason] of [
-    ['https://login.paypal.com.example.org/?token=omitted', /embedded/],
-    ['https://paypa1.test', /spelling/],
-    ['https://payapl.test', /spelling/],
-    ['https://раypal.test', /spelling/], // Cyrillic letters in the name
-    ['https://rnicrosoft.test', /spelling/],
-    ['https://microsoft.com@checkout.example.org', /conceals/],
-    ['http://checkout.example.org', /unencrypted/],
-    ['https://192.0.2.26', /numeric/],
+    ['https://login.paypal.com.example.org/?token=omitted', /starts like a PayPal address/],
+    ['https://paypa1.test', /only looks like PayPal/],
+    ['https://payapl.test', /one letter away/],
+    ['https://раypal.test', /only looks like PayPal/], // Cyrillic letters in the name
+    ['https://rnicrosoft.test', /only looks like Microsoft/],
+    ['https://microsoft.com@checkout.example.org', /only decoration/],
+    ['http://checkout.example.org', /not encrypted/],
+    ['https://192.0.2.26', /only a number/],
   ]) {
     const result = check({ url, password: true });
     assert.equal(result.level, 2, url);
@@ -41,13 +41,13 @@ test('local guard distinguishes misleading names, user info, IDNs and real brand
 test('only two warning levels for brand, age, payment, remote access and secret requests', () => {
   const url = 'support.example.org';
   for (const [data, level, reason] of [
-    [{ title: 'Microsoft account', password: true }, 2, /Microsoft/],
+    [{ title: 'Microsoft account', password: true }, 2, /says it is Microsoft/],
     [{ ageDays: 14 }, 1, /month/],
-    [{ ageDays: 0, card: true }, 2, /registered/],
+    [{ ageDays: 0, card: true }, 2, /less than a month/],
     [{ text: 'Could you purchase two gift cards today?' }, 2, /gift card/],
     [{ text: 'Pay with gift cards and read us the numbers.' }, 2, /gift card/],
-    [{ text: 'Please install AnyDesk.' }, 1, /remote/],
-    [{ text: 'Urgent! Grant remote control now.' }, 2, /remote/],
+    [{ text: 'Please install AnyDesk.' }, 1, /control your computer/],
+    [{ text: 'Urgent! Grant remote control now.' }, 2, /control your computer/],
     [{ text: 'Share your verification code with us.' }, 2, /code/],
     [{ url: 'example.org/download/setup.exe', download: true }, 1, /program/],
     [{ url: 'short.bit.ly', download: true, ageDays: 29 }, 1, /registered/],
@@ -72,7 +72,7 @@ test('connected mail inspects sender, reply destination, text and actual HTML li
   const out = check(message({ from, reply: [{ address: 'contact@example.org' }], text: 'Please see the meeting.' }, links));
   assert.equal(out.address, 'service.example.net');
   assert.equal(out.level, 2);
-  assert.match(out.reason, /text of a link/);
+  assert.match(out.reason, /The link says example\.org, but it leads to example\.net/);
   assert.equal(check({ from: 'mail@outlook.com', replyTo: 'help@live.com' }).level, 0);
 });
 

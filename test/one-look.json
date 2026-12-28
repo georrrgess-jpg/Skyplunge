@@ -9,7 +9,7 @@
   "desktop.css": {"fonts":0,"colors":0,"corners":10},
   "dinner-panel.css": {"fonts":0,"colors":1,"corners":8},
   "evidence.css": {"fonts":0,"colors":6,"corners":0},
-  "guard.css": {"fonts":0,"colors":9,"corners":1},
+  "guard.css": {"fonts":0,"colors":5,"corners":0},
   "guides-paper.css": {"fonts":2,"colors":24,"corners":0},
   "lab.css": {"fonts":0,"colors":3,"corners":11},
   "learn.css": {"fonts":0,"colors":23,"corners":0},
