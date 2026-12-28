@@ -38,7 +38,7 @@ async function open(t, { settings = SLOW, ...more } = {}) {
     }
   })().catch(() => {});
   t.after(async () => { pumping = false; await pump; r.end(); });
-  await p.waitFor(() => getComputedStyle(document.getElementById('panel')).visibility === 'visible' && document.querySelectorAll('.place').length > 1);
+  await p.waitFor(() => getComputedStyle(document.getElementById('fresh')).visibility === 'visible' && document.querySelectorAll('.place').length > 1);
   const click = (selector) => p.evaluate((s) => {
     const el = document.querySelector(s), b = el.getBoundingClientRect(), at = { bubbles: true, cancelable: true, clientX: b.x + b.width / 2, clientY: b.y + b.height / 2, pointerId: 1 };
     el.dispatchEvent(new PointerEvent('pointerdown', at));
