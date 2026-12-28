@@ -8,7 +8,7 @@ const RECEIVE = new Set([
   'wake', 'ears', 'deaf', 'ease', 'guide',
 ]);
 const PANEL = /^(?:(tasks|canvas|teach|widgets|holo|text|desk):[a-z]+|play:(?:scene|away))$/;
-const SEND = /^(?:(island|overlay|capture|mic|tasks|canvas|teach|widgets|holo|text):[a-z]+|play:(?:ready|motion))$/;
+const SEND = /^(?:(island|overlay|capture|mic|tasks|canvas|teach|widgets|holo|text):[a-z]+|play:(?:ready|motion|shown|touch))$/;
 const EASIER = /^(signs|captions|easier|translation):[a-z]+$/; // numbers and light on the screen, captions, the bar from the keyboard
 const INVOKE = /^(?:settings:[a-z]+|home:call)$/i;
 

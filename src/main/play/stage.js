@@ -42,11 +42,35 @@ function platforms(s, windows) {
         if (!runs.length) break;
       }
       const [a, b] = runs.sort(([a, b], [c, d]) => (d - c) - (b - a))[0] || [];
-      if (b >= a) seats.push({ kind: 'title', id: w.id, x: Math.round(a + (b - a) * 0.37), y: r.y });
+      if (b >= a) seats.push({ kind: 'title', id: w.id, x: Math.round(a + (b - a) * 0.37), y: r.y, from: Math.round(a), to: Math.round(b) });
     }
     nearer.push(r);
   }
   return seats;
+}
+
+/** Where he can look out from behind: the edges of windows that nothing covers there, and the taskbar.
+ * @param hide which part of him is behind it: 'left', 'right' of the line at `at`, or 'below' it */
+function corners(s, windows) {
+  const spots = [], nearer = [];
+  for (const w of windows) {
+    const r = s.rect(w.frame);
+    for (const [side, x] of [['left', r.x + r.w], ['right', r.x]]) {
+      const out = side === 'left' ? 1 : -1, y = clamp(r.y + Math.min(r.h - 30, 150), s.top + 90, s.bottom);
+      if (r.w < 200 || r.h < 140 || x + out * 2 * R < s.left || x + out * 2 * R > s.right || y > r.y + r.h || y - 2 * R < r.y) continue;
+      if (nearer.some((n) => x + 2 * R > n.x && x - 2 * R < n.x + n.w && y > n.y && y - 2 * R < n.y + n.h)) continue;
+      spots.push({ kind: 'corner', id: w.id, x: Math.round(x + out * 8), y: Math.round(y), hide: side, at: Math.round(x), back: Math.round(x - out * (R + 14)) });
+    }
+    nearer.push(r);
+  }
+  return spots;
+}
+
+/** Whether he would stand on the words that are being written. @param r in real pixels, as Windows tells it */
+function onWords(s, seat, r) {
+  if (!r) return false;
+  const c = s.rect(r);
+  return c.x > seat.x - R - 90 && c.x < seat.x + R + 40 && c.y + c.h > seat.y - 2 * R - 14 && c.y < seat.y + 6;
 }
 
 /** The place beside the target, keeping the target, its label and the mouse clear. */
@@ -61,7 +85,8 @@ function beside(s, p) {
 /** A single owner decides where he sits. Only a destroyed window makes him
  * laugh. Covering, minimizing, switching monitors or hiding never does. */
 class Playground {
-  place({ room, windows, working, focus, closed, less, now }) {
+  /** @param stay how long he keeps a seat that he chose himself */
+  place({ room, windows, working, focus, closed, less, now, stay = 22000 }) {
     const prior = this.room === room && this.seat, carried = this.seat?.id;
     if (this.room !== room || this.snapshot !== windows) {
       this.room = room;
@@ -82,17 +107,18 @@ class Playground {
     }
     if (!prior) {
       const held = rails.find((p) => same(p.id, carried));
-      return held ? land(held, 'place', 22000) : land(floor(room), 'place', 1250);
+      return held ? land(held, 'place', stay) : land(floor(room), 'place', 1250);
     }
     if (prior.kind === 'title') {
       const held = rails.find((p) => same(p.id, prior.id));
       if (!held) return land(floor(room, prior.x), closed ? 'fall' : 'hop', closed ? 6200 : 1700);
-      if (now < this.next) return land(held, 'ride');
+      // Where on the title he stands goes along with the window.
+      if (now < this.next) return land(prior.own ? { ...held, own: true, x: clamp(held.from + (prior.x - prior.from), held.from, held.to) } : held, 'ride');
     }
-    if (now < this.next) return land(prior, 'still');
+    if (now < this.next) return land(prior.kind === 'floor' && prior.y !== room.bottom ? { ...prior, y: room.bottom } : prior, 'still');
     const index = prior.kind === 'title' ? rails.findIndex((p) => same(p.id, prior.id)) + 1 : 0;
     if (!rails.length && prior.kind === 'floor') return land(prior, 'still');
-    return land(rails[index] || floor(room), 'hop', 22000);
+    return land(rails[index] || floor(room), 'hop', stay);
   }
 }
 
@@ -101,4 +127,4 @@ function gaze(room, seat, p) {
   return { x: Math.round(24 * dx / len) / 24, y: Math.round(24 * dy / len) / 24 };
 }
 
-module.exports = { R, same, centre, stage, floor, platforms, beside, Playground, gaze };
+module.exports = { R, clamp, same, centre, stage, floor, platforms, corners, onWords, beside, Playground, gaze };
