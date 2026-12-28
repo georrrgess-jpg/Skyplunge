@@ -68,6 +68,9 @@ module.exports = async ({ app, socket, agent, talk, wake, parts, input, uia, eye
     if (!check('the window is open', form, raw.listWindows().map((w) => w.title).join(' | '))) throw new Error('cannot go on without it');
     const tells = (what) => until(() => news.some((e) => e.what === what && String(e.id) === String(form.id)), 1500);
     check('he hears that it came to the front', await tells('front'), news.map((e) => e.what).slice(-12).join(' '));
+    // He notes windows by text, and Windows only knows them by number.
+    const { eyes: notes } = parts.notice;
+    check('he can tell its title from what he has noted', notes.title(String(form.id)) === 'New message - Pretend' && !!notes.frame(String(form.id)), notes.title(String(form.id)));
     await wake({ quiet: true });
     raw.focusWindow(form.id);
     await sleep(600);
@@ -99,21 +102,38 @@ module.exports = async ({ app, socket, agent, talk, wake, parts, input, uia, eye
     await sleep(1600);
     const calls = asked.length;
     check('a pause in the password field is no sign', agent.watching);
+    // What came when: what Windows told of this window, and what the window said each time that he asked it, and how long that took.
+    const course = [], pressedAt = Date.now(), tell = (what, at = Date.now()) => course.length < 80 && course.push(`${at - pressedAt} ${what}`), { outline } = uia;
+    const onNews = (list) => list.filter((e) => String(e.id) === String(form.id)).forEach((e) => tell(`Windows: ${e.what}`));
+    hub.on('moved', onNews);
+    uia.outline = async function (...args) {
+      const asks = Date.now(), list = await outline.apply(this, args);
+      tell(`${Date.now() - asks} ms for ${list ? list.items.map((r) => `${r.name}${r.password ? ' (password)' : ''}`).join('/') || 'an empty list' : 'no answer'}`, asks);
+      return list;
+    };
     await hand(...at(100, 192));
+    // They are in once the window has gone on to the inbox. How long that takes is up to PowerShell, and he can only see it from then on.
+    check('the window goes on to the inbox', await until(() => /^Inbox/.test(raw.titleOf(form.id)), 10000), `${Date.now() - pressedAt} ms`);
+    tell('the title has changed');
     t = Date.now();
-    check('he goes on when they are in', await until(() => !agent.watching, 4000), `${Date.now() - t} ms, ${calls} calls so far`);
+    const on = check('he goes on when they are in', await until(() => !agent.watching, 4000), `${Date.now() - t} ms, ${calls} calls so far; ${course.join(', ')}`);
     check('and says so', await until(() => captions.some((c) => /signed in/i.test(c)), 1000), captions.join(' | '));
-    await until(() => !agent.running, 8000);
+    if (!on) console.log(`note  he went on ${(await until(() => !agent.watching, 12000)) ? `after ${Date.now() - t} ms` : 'not at all'}: ${course.join(', ')}; ${captions.join(' | ')}`);
+    hub.off('moved', onNews);
+    delete uia.outline;
+    check('and is through with it', await until(() => !agent.running, 8000), captions.join(' | '));
     fs.writeFileSync(path.join(OUT, 'notice.png'), await eyes.full().catch(() => Buffer.alloc(0)));
     check('nothing was pressed a second time', /^Inbox - Pretend 1$/.test(find(/Pretend/)?.title || ''), find(/Pretend/)?.title);
 
     // --- "tell me when this window closes" ---
     raw.focusWindow(form.id);
     await sleep(400);
+    const before = captions.length;
     await talk.submit('tell me when this window closes');
+    check('he promises to tell', await until(() => captions.slice(before).some((c) => /I’ll tell you when “Inbox/.test(c)), 2000), captions.slice(before).join(' | '));
     procs[0].kill();
     t = Date.now();
-    check('a window that closes is told', await until(() => captions.some((c) => /is closed/.test(c)), 6000), `${Date.now() - t} ms: ${captions.at(-1)}`);
+    check('a window that closes is told', await until(() => captions.some((c) => /is closed/.test(c)), 6000), `${Date.now() - t} ms: ${captions.slice(before).join(' | ')}`);
     release();
     clearInterval(beat);
   } catch (e) {

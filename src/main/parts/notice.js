@@ -250,7 +250,7 @@ module.exports = (ctx, { times = {}, looks, make, alertTimes } = {}) => {
     return signsFor(eyes, text, {
       saw, early: !!saw && hub.pressAt > saw.at,
       names: words, strict, asked: isAsked, counts, differs: difference,
-      isBox: (id) => !!id && !!input.isBox?.(id),
+      isBox: (id) => eyes.isBox(id),
       press: press ? pressOf(press, stop) : null,
       picture: () => (eyes.private(agent.front()) ? null : agent.glimpse({ calm: true })), // small and grey, compared and dropped
     });

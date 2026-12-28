@@ -39,8 +39,11 @@ async function desk(t, options = {}) {
   const boxesOf = (id) => world.boxes.filter((w) => String(w.owner) === String(id));
   const of = (id) => input.windows.find((w) => String(w.id) === String(id)) || world.boxes.find((w) => String(w.id) === String(id));
   const all = () => { const w = front(); return w ? [...(w.page?.items || []), ...boxesOf(w.id).flatMap((x) => (x.page?.items || []).map((r) => ({ ...r, front: true })))] : []; };
+  // Windows knows its windows by number and refuses the same number as text. input/index.js then says that there is nothing.
+  const refused = (id) => typeof id === 'string' && /^-?\d+$/.test(id);
   Object.assign(input, {
-    popupsOver: (id) => boxesOf(id).map((w) => w.id), titleOf: (id) => of(id)?.title || '', frame: (id) => of(id)?.frame || { x: 0, y: 0, w: 1000, h: 500 },
+    popupsOver: (id) => (refused(id) ? [] : boxesOf(id).map((w) => w.id)), titleOf: (id) => (!refused(id) && of(id)?.title) || '',
+    frame: (id) => (refused(id) ? null : of(id)?.frame || { x: 0, y: 0, w: 1000, h: 500 }), isBox: (id) => !refused(id) && !!of(id)?.fixed,
     windowAt: (x, y) => { const w = front(), over = w && boxesOf(w.id).find((q) => (q.page.items || []).some((r) => Math.abs(r.x - x) <= r.w / 2 && Math.abs(r.y - y) <= r.h / 2)); return over?.id ?? w?.id; },
     holding: (keys) => keys.every((k) => (person.down || []).includes(k)), foregroundTitle: () => front()?.title || '',
   });
@@ -49,7 +52,7 @@ async function desk(t, options = {}) {
       asked.outline++;
       await sleep(12); // as long as a small window takes
       const w = of(id), over = boxesOf(id);
-      if (!w) return null;
+      if (!w || refused(id)) return null;
       const list = (k) => [...(w.page?.[k] || []), ...over.flatMap((q) => (q.page?.[k] || []).map((r) => ({ ...r, front: true })))];
       return { items: list('items'), headings: list('headings'), notes: list('notes'), hwnd: id };
     },

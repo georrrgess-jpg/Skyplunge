@@ -118,3 +118,27 @@ test('he waits for the next page, and this one says that it did not work: he hea
   await d.idle();
   assert.match(told(d), /Please enter a valid postcode/);
 });
+
+test('a window that was noted as text is found by Windows all the same', (t) => {
+  const { Input } = require('../src/main/input'), backend = require(process.platform === 'win32' ? '../src/main/input/win32' : '../src/main/input/linux');
+  // What Windows does with anything that is not a number, see input/win32.js.
+  const strict = (does) => (id) => {
+    if (typeof id !== 'number') throw new TypeError(`Unexpected ${typeof id} value, expected number`);
+    return does(id);
+  };
+  const went = [], fake = {
+    titleOf: strict((id) => `Window ${id}`), popupsOver: strict((id) => [id + 1]), frame: strict(() => ({ x: 1, y: 2, w: 3, h: 4 })), sizable: strict(() => false),
+    windowInfo: strict(() => ({ scale: 1 })), area: strict(() => ({ x: 0, y: 0, w: 9, h: 9 })), programOf: strict((id) => ({ pid: id, path: 'x' })),
+    focusWindow: strict((id) => went.push(id)), closeWindow: strict((id) => went.push(-id)), foreground: () => 5, cursor: () => ({ x: 0, y: 0 }),
+  };
+  const real = Object.fromEntries(Object.keys(fake).map((k) => [k, backend[k]]));
+  t.after(() => Object.assign(backend, real));
+  Object.assign(backend, fake);
+  const input = new Input();
+  for (const id of [70, '70']) {
+    assert.deepEqual([input.titleOf(id), input.popupsOver(id), input.isBox(id), input.programOf(id).pid, input.area(id).w, input.frame(id).w], ['Window 70', [71], true, 70, 9, 3], typeof id);
+    input.focusWindow(id);
+    input.closeWindow(id);
+  }
+  assert.deepEqual(went, [70, -70, 70, -70]);
+});

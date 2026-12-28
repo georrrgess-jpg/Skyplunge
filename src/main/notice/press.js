@@ -76,12 +76,12 @@ async function targetOf(eyes, { hit, cmd, question = '', at = null }) {
   const it = hit || among(eyes, (cmd && OPS.has(cmd.op) && (await eyes.inside(now.id))?.items) || [], { cmd, question, at });
   if (!it || !Number.isFinite(it.x) || !it.w || !it.h) return null;
   const { name: real = '', x, y, w, h, type = 0, layer, automationId, url, on, rowLabel } = it, name = real || cmd?.label || cmd?.names?.[0] || '', risky = labelRisk(name) || '';
-  return { name, real, x, y, w, h, type, layer, automationId, url, on, rowLabel, risky, id: now.id, title: now.title, boxes: now.boxes, frame: eyes.input.frame?.(now.id) || null, send: /^send\b/i.test(name) };
+  return { name, real, x, y, w, h, type, layer, automationId, url, on, rowLabel, risky, id: now.id, title: now.title, boxes: now.boxes, frame: eyes.frame(now.id), send: /^send\b/i.test(name) };
 }
 
 /** Where it is now, as its window may have been moved. */
 function placed(eyes, t) {
-  const f = t.frame && eyes.input.frame?.(t.id);
+  const f = t.frame && eyes.frame(t.id);
   return f && f.w === t.frame.w && f.h === t.frame.h ? { ...t, x: t.x + f.x - t.frame.x, y: t.y + f.y - t.frame.y } : t;
 }
 
