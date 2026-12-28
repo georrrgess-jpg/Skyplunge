@@ -237,3 +237,14 @@ test('a question about their papers is answered from them beside the job, and no
   assert.deepEqual(opened, []);
   untouched(r, /lease|pets|cat is allowed|deposit/i);
 });
+
+test('a long talk beside a job does not send all of it along each time, nor keep it', () => {
+  const { Answers } = require('../src/main/talk/answers'), past = Answers.prototype.past;
+  let t = null;
+  for (let i = 1; i <= 40; i++) (t = { ask: `question ${i}`, text: `answer ${i}`, before: t }), past.call({ past }, t);
+  const said = past.call({ past }, t);
+  assert.deepEqual(said.match(/question \d+/g), ['question 35', 'question 36', 'question 37', 'question 38', 'question 39']);
+  let kept = 0;
+  for (let x = t; x; x = x.before) kept++;
+  assert.ok(kept <= 7, `${kept} are kept`);
+});

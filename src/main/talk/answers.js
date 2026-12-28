@@ -21,6 +21,7 @@ const AT_ONCE = 4;
 const PATIENCE_MS = 40e3; // nobody waits for it but the one who has asked, and they can see that he is at it
 const SLOW_MS = 9000; // from here on it says so
 const LOOKUP_MS = 200; // what is there sooner needs no "looking"
+const BACK = 5; // questions before one that go along with it
 const TAKE_BACK_MS = 20e3; // "never mind", so soon after a question, is about the question
 const LAST_MS = 3 * 60e3;
 
@@ -270,11 +271,12 @@ class Answers {
     }
   }
 
-  /** What was said before it, only when it leans on that. */
-  past(t) {
+  /** What was said before it, only when it leans on that. A talk may go on all afternoon: what is further back is let go of. */
+  past(t, back = BACK) {
     const { before } = t;
     if (!before) return '';
-    const more = before.before?.ask ? this.past(before) : '';
+    if (back < 2) before.before = null;
+    const more = before.before?.ask ? this.past(before, back - 1) : '';
     return `${more ? `${more}\n` : ''}user: ${short(before.ask, 300)}${before.text ? `\nbob: ${short(before.text, 400)}` : ''}`;
   }
 
