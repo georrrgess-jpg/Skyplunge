@@ -1,151 +1,203 @@
-// Resolve a spoken hint against the live, visible controls on Bob's page.
-// Never click a match, inspect a field value or return labels to the caller.
-const tips = {
-  start: 'Ask for a task here. Try “Teach me fractions visually” or “Open the dinner planner”.',
-  study: 'Keep questions and answers together on cards. Say “Open Discover” to learn with pictures.',
-  lab: 'Choose a picture and press “Teach me”, or say “Teach me fractions”. Then say “Next”, “Give me an example” or “Hint”.',
-  guides: 'Organize notes into a guide. Say “Open my flashcards” to practice recalling ideas.',
-  sheets: 'Use a worksheet to practice. Say “Open my study guides” to go back to your notes.',
-  coach: 'Check where requests use your budget and compare the available savings.',
-  play: 'Say “Jump out of your bar”, then “Do a backflip”. Say “Go home” to end the visit.',
-  settings: 'Search for a setting or say “Open your appearance settings” for colors and animation.',
-  changes: 'Choose the newer file first. Find the earlier one in your folders or a mail thread. Say “Accept all but the third” to review a marked copy.',
-  manuscript: 'Open a document for a local map. Pick a job, review the estimate and approve it. Ask “Where else do we mention delivery?” to find passages.',
-  programs: 'Say “Learn this program” while it’s in front. You can review a guide, show three jobs or turn off automatic learning here.',
-  browserlink: 'Say “Connect to Chrome”. Bob asks once, then sets it up or shows you where to press. Site access lists your choices for each site.',
-  calendar: 'Switch to Day to see open times. Try “Am I free tomorrow at 10:15 AM?” or “Show my calendar in week view”.',
-  crew: 'See which jobs need attention. Review a job before making changes.',
-  dinner: 'Say “Show my meal plan” for the week, or “Show my dinner shopping list” for groceries.',
-  history: 'Review previous work and see which actions you can undo.',
+// The one guide: a small card that goes from part to part of the page that is open and says what each is for. F1, "Show me
+// around" at the top right and "guide me" all start it, and "where is …" points at one control with the same card.
+// It never presses anything, never reads what stands in a field and never gives labels back to the caller. The words come from
+// main/daily/guide.js, so that only known sentences are ever read aloud.
+import { ICONS } from '../icons.js';
+
+/** Where the parts of a page are that carry no data-guide of their own. */
+const PLACES = {
+  calendar: { open: '.cal-head', review: '.cal-toolbar, .cal-tools' },
+  writing: { open: '.wr-hero', review: '.wr-keys' },
+  movies: { open: '.mn-screen', review: '.mn-group, .mn-bottom, .mn-seats' },
+  camera: { open: '.camera-source', review: '.camera-picture, .camera-start' },
+  guard: { open: '.sg-state, .sg-line', review: '.sg-model, .sg-packet, .sg-line input' },
+  paperwork: { open: '.pw-options, .pw-line', review: '.pw-pair, .pw-sheet, .pw-foot, .pw-stack' },
+  sidekick: { open: '.sk-first, .sk-line', review: '.sk-check, .sk-note' },
+  translation: { open: '.tr-language, .tr-pick, .tr-setup', review: '.tr-actions, .tr-sample, .tr-note' },
+  review: { open: '.review-compose', review: '.review-rows, .review-tools' },
+  evidence: { open: '.ev-fields, .ev-pitch, .ev-line', review: '.ev-list, .ev-check, .ev-mini' },
+  play: { open: '.play-preview', review: '.play-hint, .play-copy' },
 };
+/** The parts of the window itself. */
+const WINDOW = { page: '#page h1', leaves: '#page .leaves', find: '#seek, #names', style: '#strip .customize', side: '#strip .side-mode', screen: '#strip .screen-mode' };
 const synonyms = {
-  search: ['find anything'], 'search bar': ['find anything'], shortcuts: ['keyboard shortcuts'],
-  fullscreen: ['full screen', 'enter full screen', 'exit full screen'], 'full screen': ['fullscreen','enter full screen','exit full screen'],
+  search: ['find anything'], 'search bar': ['find anything'], shortcuts: ['keyboard shortcuts'], guide: ['show me around'], help: ['show me around'],
+  fullscreen: ['full screen', 'enter full screen', 'exit full screen'], 'full screen': ['fullscreen', 'enter full screen', 'exit full screen'],
   'new deck': ['new', 'new deck of cards'], 'new cards': ['new'], 'next step': ['next'],
-  'previous step': ['previous','back'], 'show answer': ['reveal','reveal answer'], 'reveal answer': ['reveal','show answer'],
+  'previous step': ['previous', 'back'], 'show answer': ['reveal', 'reveal answer'], 'reveal answer': ['reveal', 'show answer'],
   example: ['give me an example', 'worked example'], hint: ['show hint', 'give me a hint'],
 };
-export function wayfinder({ ui, pageOf, root, go, editStyle, current, announce }) {
-  const { h, button } = ui;
-  let card, ring, timer, target, steps, index, observer, focusMode, frame;
+
+/** @param above (page) => what it lies in: a page of the list, or ''  @param read (key) => reads that step aloud, null stops */
+export function wayfinder({ ui, pageOf, above, go, editStyle, current, announce, read }) {
+  const { h } = ui;
+  let card, ring, timer, observer, watcher, frame, dim, aloud = false;
+  let steps = [], index = 0, target, touring = false, words = {}, wordsOf = '';
   const visible = (el) => el?.isConnected && !el.closest('[hidden], [inert], [aria-hidden=true]') && el.checkVisibility({ visibilityProperty: true }) && el.getClientRects().length;
   const first = (selector) => [...document.querySelectorAll(selector)].find(visible);
   const clean = (s) => (s || '').trim().toLowerCase().replace(/\s+/g, ' ').replace(/…$/, '');
+  /** What main knows to say about the page that has just opened. */
+  function know(name, guide) {
+    words = guide || {};
+    wordsOf = name;
+  }
+  /** The parts of this page that can be seen now, in the order they are explained. */
+  function parts() {
+    const name = current(), here = wordsOf === name ? words : { page: [pageOf(name)?.title || 'Bob', 'Press Ctrl K to find a page or a setting.'] };
+    return Object.entries(here).flatMap(([key, [title, text]]) => {
+      const node = WINDOW[key] ? first(WINDOW[key]) : first(`#view [data-guide~="${CSS.escape(key)}"]`) || (PLACES[name]?.[key] && [...document.querySelectorAll(PLACES[name][key])].find((el) => visible(el) && el.closest('#view')));
+      return node ? [{ key, title, text, node }] : [];
+    });
+  }
   function close() {
     if (!card) return;
     clearTimeout(timer);
     cancelAnimationFrame(frame);
     observer.disconnect();
+    watcher.disconnect();
     removeEventListener('scroll', reposition, true);
     removeEventListener('resize', reposition);
     document.removeEventListener('keydown', key, true);
+    const held = card.contains(document.activeElement);
     card.remove();
     ring.remove();
-    card = target = steps = null;
+    if (aloud) read(null);
+    if (held && visible(target)) focusAt(target);
+    card = target = null;
+    steps = [];
     announce(false);
   }
   function key(e) {
-    if (e.key === 'Escape' && !document.querySelector('dialog[open]')) {
-      e.stopPropagation();
-      e.preventDefault();
-      close();
-    }
+    if (document.querySelector('dialog[open]')) return;
+    const act = e.key === 'Escape' ? 'end' : e.altKey && !e.ctrlKey && !e.metaKey && { ArrowUp: 'back', ArrowDown: 'next', KeyR: 'read', KeyG: 'end', KeyJ: 'go' }[e.code];
+    if (!act) return;
+    e.stopPropagation();
+    e.preventDefault();
+    show({ tip: act });
   }
   function place() {
     if (!card) return;
     if (!visible(target) || document.querySelector('dialog[open]')) return close();
     const b = target.getBoundingClientRect(), cw = card.offsetWidth, ch = card.offsetHeight;
-    const clamp = (x,max) => Math.max(10, Math.min(max-10,x));
+    const clamp = (x, max) => Math.max(10, Math.min(max - 10, x));
     const x = (b.left + b.right - cw) / 2, y = (b.top + b.bottom - ch) / 2;
-    const [left,top] = [[x,b.bottom+18],[x,b.top-ch-18],[b.right+18,y],[b.left-cw-18,y]]
-      .map(([x,y]) => [clamp(x,innerWidth-cw),clamp(y,innerHeight-ch)])
-      .find(([x,y]) => y >= b.bottom+10 || y+ch <= b.top-10 || x >= b.right+10 || x+cw <= b.left-10) || [10,innerHeight-ch-10];
-    Object.assign(card.style, { left: left+'px', top: Math.max(10,top)+'px' });
-    Object.assign(ring.style, { left: b.left-4+'px', top: b.top-4+'px', width: b.width+8+'px', height: b.height+8+'px' });
+    const [left, top] = [[x, b.bottom + 16], [x, b.top - ch - 16], [b.right + 16, y], [b.left - cw - 16, y]]
+      .map(([x, y]) => [clamp(x, innerWidth - cw), clamp(y, innerHeight - ch)])
+      .find(([x, y]) => y >= b.bottom + 10 || y + ch <= b.top - 10 || x >= b.right + 10 || x + cw <= b.left - 10) || [innerWidth - cw - 10, innerHeight - ch - 10];
+    Object.assign(card.style, { left: `${left}px`, top: `${Math.max(10, top)}px` });
+    Object.assign(ring.style, { left: `${b.left - 4}px`, top: `${b.top - 4}px`, width: `${b.width + 8}px`, height: `${b.height + 8}px` });
     ring.hidden = b.bottom < 0 || b.top > innerHeight;
   }
   function reposition() {
     cancelAnimationFrame(frame);
     frame = requestAnimationFrame(place);
   }
-  function draw() {
-    const [node, title, words, link] = steps[index];
+  function draw({ still = false } = {}) {
+    const { key: at, title, text, node, link } = steps[index];
     if (!visible(node)) return close();
-    const active = card.contains(document.activeElement);
+    const held = card.contains(document.activeElement) && document.activeElement.dataset.act;
     target = node;
-    node.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
-    const last = index === steps.length-1;
-    const next = button(last ? 'Done' : 'Next', () => last ? close() : show({ tip:'next' }), 'primary');
-    card.replaceChildren(h('div', { class:'way-top' }, h('b', {}, steps.length > 1 ? 'Window tour  ·  '+(index+1)+' / '+steps.length : 'Right here'),
-      h('button', { 'aria-label': 'Close hint', onclick:close }, '×')),
-      h('div', { role:'status' }, h('strong',{},title),h('p',{},words)),
-      h('div', { class:'way-actions' }, link && button('Open', () => { close(); link(); }),
-        index > 0 && button('Back', () => show({ tip:'back' })),
-        !focusMode && button('Spotlight', () => show({ tip:'focus' })),next));
-    ring.classList.toggle('way-focus',focusMode);
+    node.scrollIntoView({ block: node.offsetHeight > innerHeight * 0.6 ? 'start' : 'center', inline: 'nearest', behavior: 'instant' });
+    const last = index === steps.length - 1, many = steps.length > 1;
+    const press = (act, label, tip, kind = '') => {
+      const b = ui.button(label, () => (tip === 'link' ? (close(), link()) : show({ tip })), kind);
+      b.dataset.act = act;
+      return b;
+    };
+    const sign = (act, label, icon, tip, keys) => h('button', { class: 'icon-btn', type: 'button', 'data-act': act, 'aria-label': label, title: `${label} (${keys.replace('Arrow', '')})`, 'aria-keyshortcuts': keys, onclick: () => show({ tip }) }, ui.icon(...ICONS[icon]));
+    card.replaceChildren(
+      h('div', { class: 'way-top' }, h('small', {}, many ? `${index + 1} of ${steps.length}` : 'Right here'),
+        at && sign('read', 'Read aloud', 'sound', 'read', 'Alt+R'), sign('go', 'Go to it', 'open', 'go', 'Alt+J'),
+        h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Close the guide', title: 'Close (Esc)', onclick: close }, ui.icon(...ICONS.close))),
+      h('div', { role: 'status', 'aria-live': 'polite', 'aria-atomic': 'true' }, h('strong', {}, title), h('p', {}, text)),
+      many && h('div', { class: 'way-dots', 'aria-hidden': 'true' }, ...steps.map((s, i) => h('i', { class: i === index ? 'on' : i < index ? 'past' : '' }))),
+      ui.acts({ quiet: index > 0 && press('back', 'Back', 'back', 'quiet'), other: link && press('open', 'Open it', 'link'), main: press('next', last ? 'Done' : 'Next', 'next', 'main') }));
+    ring.classList.toggle('way-focus', dim);
     observer.disconnect();
     observer.observe(card);
     observer.observe(node);
     place();
-    if (active) next.focus({ preventScroll:true });
-    if (!ui.calm()) ring.animate([{opacity:.3,transform:'scale(1.04)'},{opacity:1,transform:'none'}], {duration:250});
+    if (held) (card.querySelector(`[data-act="${held}"]`) || card.querySelector('[data-act=next]'))?.focus({ preventScroll: true });
+    if (!still && !ui.calm()) ring.animate([{ opacity: 0.3, transform: 'scale(1.03)' }, { opacity: 1, transform: 'none' }], { duration: 220 });
+    if (aloud && at && !still) read(at);
     clearTimeout(timer);
-    timer = setTimeout(() => { if (!card?.contains(document.activeElement)) close(); },60000);
+    if (!many) timer = setTimeout(() => { if (!card?.contains(document.activeElement)) close(); }, 60000);
+  }
+  /** The page has changed under it, such as when a plan is ready: the part that is gone gives way to the nearest that is there. */
+  function again() {
+    if (!card || !touring || document.querySelector('dialog[open]')) return;
+    const now = parts(), was = steps[index]?.key, at = now.findIndex((s) => s.key === was);
+    if (!now.length) return close();
+    const same = at >= 0 && now[at].node === target && now.length === steps.length;
+    steps = now;
+    index = at >= 0 ? at : Math.min(index, now.length - 1);
+    if (!same) draw({ still: at >= 0 });
+  }
+  /** The keyboard goes to what is being explained. */
+  function focusAt(node) {
+    const controls = 'button:enabled, input:enabled, select:enabled, textarea:enabled, a[href], summary, [tabindex="0"]';
+    const to = node.matches(controls) ? node : [...node.querySelectorAll(controls)].find(visible) || node;
+    if (!to.matches(controls) && !to.hasAttribute('tabindex')) to.tabIndex = -1;
+    to.focus({ preventScroll: true });
+    to.scrollIntoView({ block: 'nearest' });
   }
   function find(label) {
     const names = [label, ...(synonyms[label] || [])].map(clean);
-    const nodes = [...document.querySelectorAll('#page button,#strip button,#side button,#page [role=tab],#page label')].filter(visible);
+    const nodes = [...document.querySelectorAll('#page button, #strip button, #side button, #page [role=tab], #page label')].filter(visible);
     for (const name of names) {
-      const results = nodes.filter((n) => [n.getAttribute('aria-label'),n.textContent,n.getAttribute('title')].some((s) => clean(s) === name));
+      const results = nodes.filter((n) => [n.getAttribute('aria-label'), n.textContent, n.getAttribute('title') || n.dataset.tip].some((s) => clean(s) === name));
       if (results.length === 1) return results[0];
     }
   }
-  function show({ tip, control, page, style }) {
+  /** Where a page is: its own entry or tab, or else the one that it lies in. */
+  function pointAt(name) {
+    const item = pageOf(name), own = find(item.title) || (item.leaf && find(item.leaf)), parent = !own && above(name) && pageOf(above(name)), door = parent && find(parent.title);
+    return { node: own || door || first(WINDOW.find), title: item.title, link: () => go(name),
+      text: own ? `Here it is. Say “Open ${item.title}” to go there.` : door ? `It’s in ${parent.title}.` : `Press Ctrl K and type “${item.title}”.` };
+  }
+  /** @param tip 'tour', 'locate', 'next', 'back', 'read', 'go', 'focus' (dims what is around it) or 'end'  @param aloud reads each step */
+  function show({ tip, control, page, style, aloud: loud }) {
     if (tip === 'end') return close();
     if (document.querySelector('dialog[open]') || current() === 'welcome') return;
-    if (['focus','next','back'].includes(tip)) {
-      if (!card) return;
-      focusMode = tip === 'focus';
-      if (tip === 'next' && index === steps.length-1) return close();
-      if (!focusMode) index = Math.max(0,index+(tip === 'next' ? 1 : -1));
+    if (card && tip === 'go') return focusAt(target);
+    if (card && tip === 'read') {
+      aloud = true;
+      return steps[index].key && read(steps[index].key);
+    }
+    if (card && ['focus', 'next', 'back'].includes(tip)) {
+      dim = tip === 'focus';
+      if (tip === 'next' && index === steps.length - 1) return close();
+      if (!dim) index = Math.max(0, index + (tip === 'next' ? 1 : -1));
       return draw();
     }
+    if (tip === 'focus' || tip === 'back') return;
     close();
-    const seek = first('#seek') || first('#names'), styleButton = first('#strip .customize');
-    const name = current(), title = pageOf(name)?.title || 'Bob';
-    if (tip === 'locate') {
-      const item = pageOf(page);
-      if (item) {
-        const direct = find(item.title) || (item.of && find(item.leaf));
-        const parent = item.of && find(pageOf(root(page)).title);
-        steps = [[direct || parent || seek, item.title, direct ? 'Here’s the control. Say “Open your '+item.title+'” to go there.' :
-          parent ? 'Open '+pageOf(root(page)).title+' and choose '+item.leaf+'.' : 'Press Ctrl K and type “'+item.title+'”.', () => go(page)]];
-      } else if (style) steps = [[styleButton || seek, 'Personalize Bob', 'Choose the '+style+' tab. Your changes appear in the preview.', () => editStyle(style)]];
-      else {
-        const hit = find(control);
-        if (!hit) return ui.toast('I can’t see a unique “'+control+'” control here. Try “Show me around”.');
-        steps = [[hit, control[0].toUpperCase()+control.slice(1), 'I’ve outlined it. Say “Help more” to dim the rest of the window.']];
-      }
-    } else steps = [
-      [first('#page h1') || first('#page h2'), title, tips[name] || 'You’re in '+title+'. Ask “Where is…” followed by the label on a button.'],
-      [first('#page .leaves'), 'Related pages', 'Switch between these tabs by name. Try “Open my worksheets”.'],
-      [seek, 'Find anything', 'Press Ctrl K to find a page or setting. You can also say “Take me to my study guides”.'],
-      [styleButton, 'Make it yours', 'Choose Working to change the monitor ring and text highlights. Say “Open your working ring settings”.', () => editStyle('Working')],
-      [first('#strip .screen-mode'), 'Full screen', 'Press F11 or say “Go full screen”. Say “Exit full screen” to return.'],
-    ];
-    steps = steps.filter(([el]) => visible(el));
-    if (!steps.length) return ui.toast('Use Ctrl K to find a page or setting.');
+    touring = tip !== 'locate';
+    if (touring) steps = parts();
+    else if (page && pageOf(page)) steps = [pointAt(page)];
+    else if (style) steps = [{ node: first(WINDOW.style) || first(WINDOW.find), title: 'Personalize', text: `Choose ${style} there. You see each change before you keep it.`, link: () => editStyle(style) }];
+    else {
+      const node = find(control);
+      if (!node) return ui.toast(`I can’t see one “${control}” here. Press F1 and I show you around.`);
+      steps = [{ node, title: control[0].toUpperCase() + control.slice(1), text: 'I’ve put a ring around it. Say “Help more” to dim the rest.' }];
+    }
+    steps = steps.filter((s) => visible(s.node));
+    if (!steps.length) return ui.toast('Press Ctrl K to find a page or a setting.');
     index = 0;
-    focusMode = false;
-    card = h('section', {class:'way-card', 'aria-label':'Window guide'});
-    ring = h('div', {class:'way-ring', 'aria-hidden':'true'});
-    document.body.append(ring,card);
+    dim = false;
+    aloud = !!loud;
+    card = h('section', { class: 'way-card', 'aria-label': 'Guide' });
+    ring = h('div', { class: 'way-ring', 'aria-hidden': 'true' });
+    document.body.append(ring, card);
     observer = new ResizeObserver(reposition);
-    addEventListener('scroll',reposition,true);
-    addEventListener('resize',reposition);
-    document.addEventListener('keydown',key,true);
+    let soon;
+    watcher = new MutationObserver(() => (clearTimeout(soon), (soon = setTimeout(again, 60))));
+    watcher.observe(document.getElementById('view'), { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden', 'data-guide', 'data-cooking'] });
+    addEventListener('scroll', reposition, true);
+    addEventListener('resize', reposition);
+    document.addEventListener('keydown', key, true);
     announce(true);
     draw();
   }
-  return { show, close };
+  return { show, close, know, get open() { return !!card; } };
 }

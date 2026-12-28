@@ -359,9 +359,9 @@ function renderChips() {
 
 // These only open a page. The user still chooses what to run or share there.
 const SHORTCUTS = [
-  ['evidence', 'evidence', 'Evidence tables', 'Compare sources side by side'],
+  ['evidence', 'evidence', 'Table from files', 'Dates, names and totals out of many files'],
   ['review', 'review', 'Show me first', 'Preview changes before a job'],
-  ['camera', 'camera', 'Camera', 'Ask about a photo'],
+  ['camera', 'camera', 'Pictures', 'Ask about a photo'],
   ['crew', 'flow', 'Workshop', 'Follow and manage jobs'],
 ];
 function renderShortcuts() {

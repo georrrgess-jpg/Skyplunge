@@ -24,57 +24,67 @@ import { clearAnnouncements } from './live.js';
 import { calm } from './ease.js';
 import { TIME, play } from './motion.js';
 import { wayfinder } from './home/wayfinder.js';
-import { desktopPanel } from './home/companion.js';
+import { panelCard, sidePanel } from './home/companion.js';
 import { Missed } from './home/missed.js';
 
-// The list in the order it is shown; `words` are others by which a page can be found. A page `of` another is a second leaf
-// of it: it is not in the list, and stands beside the first one below the head of both.
+// All pages, in the order of the list; `words` are others by which a page can be found.
+//   house   one of the four overviews, see home/overview.js
+//   at      the overview that a page lies in. It is in the list while it is pinned or was used last
+//   of      a second leaf of that page: the two stand beside each other below the head of both
+//   foot    stands below the list, always in sight
+//   to      has moved: this is where its things are now
+// main/self/pages.js reads these lines too, so each page keeps to one.
 const PAGES = [
   { name: 'start', title: 'Start', icon: 'start', words: 'home dashboard today' },
   { name: 'tasks', title: 'Tasks', icon: 'tasks', panel: true, words: 'list todo reminders timers due today open my tasks' },
   { name: 'crew', title: 'Workshop', icon: 'flow', leaf: 'Jobs', words: 'jobs tasks multitask background at once side by side workshop watch working' },
-  { name: 'history', title: 'History', icon: 'history', words: 'undo lately jobs take back did revert' },
-  { name: 'coach', title: 'Cost coach', icon: 'money', words: 'spending money price API budget saver cheaper cost savings' },
-  { name: 'review', title: 'Show me first', icon: 'review', part: 'Automate', words: 'review preview plan changes approve check before' },
-  { name: 'rules', title: 'When this, do that', icon: 'bolt', part: 'Automate', words: 'rules automation automatic trigger whenever if then invoice sort' },
-  { name: 'skills', title: 'Skills', icon: 'skill', part: 'Automate', words: 'teach learn record routine' },
-  { name: 'spaces', title: 'Setups', icon: 'layout', part: 'Automate', words: 'windows workspace layout programs' },
-  { name: 'tutorials', title: 'Tutorials', icon: 'clapper', part: 'Automate', words: 'tutorial record video guide how to steps screenshots' },
-  { name: 'quick', title: 'Desktop tools', icon: 'quick', part: 'Everyday', words: 'shortcuts favorites pin widgets side panel guide voice help quick access' },
-  { name: 'calendar', title: 'Calendar', icon: 'calendar', part: 'Everyday', words: 'appointments agenda schedule date events month week planner' },
-  { name: 'movies', title: 'Movie night', icon: 'movies', part: 'Everyday', words: 'film pick watch series family cinema streaming television tv tonight' },
-  { name: 'writing', title: 'Writing', icon: 'writing', part: 'Everyday', words: 'help me while I write suggestions clean dictation write this style snippets keyboard Word Gmail Notepad' },
-  { name: 'dinner', title: 'Dinner planner', icon: 'dinner', part: 'Everyday', words: 'meals weekly planning supper tonight recipes plates fridge shopping list cooking menu groceries grocery checklist' },
-  { name: 'paper', title: 'Morning paper', icon: 'paper', part: 'Everyday', words: 'newspaper news rss atom feeds sports daily briefing' },
-  { name: 'finish', title: 'Finish it', icon: 'finish', part: 'Everyday', words: 'you start he finishes learn examples table list folder spreadsheet patterns' },
-  { name: 'changes', title: 'Compare files', icon: 'changes', part: 'Tools', words: 'what did they change differences compare versions changes Word PDF sheets Excel revisions' },
-  { name: 'manuscript', title: 'Long documents', icon: 'manuscript', part: 'Tools', words: 'manuscript chapters revise proofread consistency outline rewrite tracked changes' },
-  { name: 'browserlink', title: 'Browser link', icon: 'browserlink', part: 'Tools', words: 'extensions Chrome Edge Firefox native messaging signed in tabs table Excel sites permissions activity' },
-  { name: 'paperwork', title: 'Paperwork', icon: 'paperwork', part: 'Tools', words: 'my details fill forms autofill pdf scanned scan web fields answers' },
-  { name: 'translation', title: 'Translate window', icon: 'translation', part: 'Tools', words: 'translation language this screen text overlay original keep going' },
-  { name: 'guard', title: 'Scam guard', icon: 'guard', part: 'Tools', words: 'scams phishing is this real fraud suspicious links email website address check protection' },
-  { name: 'camera', title: 'Camera', icon: 'camera', part: 'Tools', words: 'webcam photo picture snapshot homework circuit receipt error import' },
-  { name: 'evidence', title: 'Evidence tables', icon: 'evidence', part: 'Tools', words: 'compare documents side by side invoices receipts contracts quotes fees csv source columns' },
-  { name: 'widgets', title: 'Widgets', icon: 'widgets', part: 'Tools', words: 'timer checklist note clock focus stopwatch' },
-  { name: 'memory', title: 'Memory', icon: 'memory', part: 'Know', leaf: 'About you', words: 'remember about you facts forget playlists' },
-  { name: 'programs', title: 'Program guides', icon: 'programs', part: 'Know', words: 'learn this program applications apps teach software menus shortcuts show me how jobs' },
-  { name: 'files', title: 'Your files', icon: 'folder', part: 'Know', words: 'documents folders search pdf' },
-  { name: 'rewind', title: 'Rewind', icon: 'rewind', part: 'Know', words: 'history yesterday seen site page open before find again timeline' },
-  { name: 'connections', title: 'Connections', icon: 'plug', part: 'Know', words: 'mail calendar apps gmail outlook notion' },
-  { name: 'study', title: 'Study', icon: 'quiz', part: 'Learn', leaf: 'Cards', words: 'quiz learn flashcards exam revise notes test memorize study coach' },
-  { name: 'sheets', title: 'Worksheets', icon: 'text', of: 'study', leaf: 'Worksheets', words: 'worksheet practice assignment homework exercises problems problem set test paper print' },
-  { name: 'guides', title: 'Study guides', icon: 'book', of: 'study', leaf: 'Study guides', words: 'study guide summary cheat sheet key terms glossary outline revise overview' },
-  { name: 'lab', title: 'Discover', icon: 'compass', part: 'Learn', words: 'explore look inside try simulation simulate play with interactive model experiment visual how it works lab topic map of ideas' },
-  { name: 'sidekick', title: 'Game sidekick', icon: 'sidekick', part: 'Play', words: 'games stuck quest hint nudge help answer progress build weak spot' },
-  { name: 'play', title: 'Desktop play', icon: 'desktopPlay', part: 'Play', words: 'come out and play with bob on desktop go home instructions' },
+  { name: 'documents', title: 'Documents', icon: 'page', house: true, words: 'files compare table form review long text pdf word excel contract invoice' },
+  { name: 'learn', title: 'Learn', icon: 'learn', house: true, words: 'school learning homework exam explain' },
+  { name: 'everyday', title: 'Everyday', icon: 'sun', house: true, words: 'daily tools home family' },
+  { name: 'automate', title: 'Automate', icon: 'automate', house: true, words: 'automation routines by itself automatic' },
+  { name: 'changes', title: 'Compare two versions', icon: 'changes', at: 'documents', words: 'compare files what did they change differences versions changes Word PDF sheets Excel revisions' },
+  { name: 'manuscript', title: 'Review a long text', icon: 'manuscript', at: 'documents', words: 'long documents manuscript chapters revise proofread consistency outline rewrite tracked changes' },
+  { name: 'evidence', title: 'Table from files', icon: 'evidence', at: 'documents', words: 'evidence tables compare documents side by side invoices receipts contracts quotes fees csv source columns' },
+  { name: 'paperwork', title: 'Paperwork', icon: 'paperwork', at: 'documents', words: 'my details fill forms autofill pdf scanned scan web fields answers' },
+  { name: 'lab', title: 'Discover', icon: 'compass', at: 'learn', words: 'explore look inside try simulation simulate play with interactive model experiment visual lessons how it works lab topic map of ideas' },
+  { name: 'study', title: 'Study', icon: 'quiz', at: 'learn', leaf: 'Cards', words: 'quiz learn flashcards exam revise notes test memorize study coach' },
+  { name: 'sheets', title: 'Worksheets', icon: 'text', at: 'learn', of: 'study', leaf: 'Worksheets', words: 'worksheet practice assignment homework exercises problems problem set test paper print' },
+  { name: 'guides', title: 'Study guides', icon: 'book', at: 'learn', of: 'study', leaf: 'Study guides', words: 'study guide summary cheat sheet key terms glossary outline revise overview' },
+  { name: 'tutorials', title: 'Tutorials', icon: 'clapper', at: 'learn', words: 'tutorial record video guide how to steps screenshots' },
+  { name: 'calendar', title: 'Calendar', icon: 'calendar', at: 'everyday', words: 'appointments agenda schedule date events month week planner' },
+  { name: 'widgets', title: 'Widgets', icon: 'widgets', at: 'everyday', words: 'timer checklist note clock focus stopwatch' },
+  { name: 'paper', title: 'Morning paper', icon: 'paper', at: 'everyday', words: 'newspaper news rss atom feeds sports daily briefing' },
+  { name: 'dinner', title: 'Dinner planner', icon: 'dinner', at: 'everyday', words: 'meals weekly planning supper tonight recipes plates fridge shopping list cooking menu groceries grocery checklist' },
+  { name: 'movies', title: 'Movie night', icon: 'movies', at: 'everyday', words: 'film pick watch series family cinema streaming television tv tonight' },
+  { name: 'files', title: 'Your files', icon: 'folder', at: 'everyday', words: 'documents folders search pdf' },
+  { name: 'rewind', title: 'Rewind', icon: 'rewind', at: 'everyday', words: 'history yesterday seen site page open before find again timeline' },
+  { name: 'translation', title: 'Translate a window', icon: 'translation', at: 'everyday', words: 'translate window translation language this screen text overlay original keep going' },
+  { name: 'guard', title: 'Check a link', icon: 'guard', at: 'everyday', words: 'scam guard scams phishing is this real fraud suspicious links email website address protection' },
+  { name: 'writing', title: 'Writing help', icon: 'writing', at: 'everyday', words: 'live typing help me while I write suggestions clean dictation write this style snippets keyboard Word Gmail Notepad' },
+  { name: 'camera', title: 'Pictures', icon: 'camera', at: 'everyday', words: 'camera webcam photo picture snapshot homework circuit receipt error import' },
+  { name: 'play', title: 'Play', icon: 'desktopPlay', at: 'everyday', words: 'desktop play come out and play with bob on desktop go home instructions game' },
+  { name: 'sidekick', title: 'Game sidekick', icon: 'sidekick', at: 'everyday', words: 'games stuck quest hint nudge help answer progress build weak spot' },
+  { name: 'rules', title: 'When this, do that', icon: 'bolt', at: 'automate', words: 'rules automation automatic trigger whenever if then invoice sort' },
+  { name: 'skills', title: 'Skills', icon: 'skill', at: 'automate', words: 'teach learn record routine' },
+  { name: 'spaces', title: 'Setups', icon: 'layout', at: 'automate', words: 'windows workspace layout programs' },
+  { name: 'connections', title: 'Connections', icon: 'plug', at: 'automate', words: 'mail calendar apps gmail outlook notion accounts' },
+  { name: 'browserlink', title: 'Browser link', icon: 'browserlink', at: 'automate', words: 'extensions Chrome Edge Firefox native messaging signed in tabs table Excel sites permissions activity' },
+  { name: 'finish', title: 'Fill in the rest', icon: 'finish', at: 'automate', words: 'finish it you start he finishes learn examples table list folder spreadsheet patterns' },
+  { name: 'review', title: 'Show me first', icon: 'review', of: 'crew', words: 'review preview plan changes approve check before' },
   { name: 'web', title: 'Background browser', icon: 'globe', of: 'crew', leaf: 'Browser', words: 'web internet research look up results sign-ins signed in' },
   { name: 'learned', title: 'What I’ve learned', icon: 'bulb', of: 'memory', leaf: 'What I’ve learned', words: 'lessons corrections mistakes tricks' },
-  // These stand below the list, always in sight.
+  { name: 'programs', title: 'Programs I know', icon: 'programs', of: 'memory', leaf: 'Programs I know', words: 'program guides learn this program applications apps teach software menus shortcuts show me how jobs' },
+  { name: 'quick', title: 'Side panel', icon: 'panelRight', to: 'settings#s-panel', words: 'desktop tools shortcuts favorites pin widgets guide voice help quick access' },
+  { name: 'history', title: 'History', icon: 'history', foot: true, words: 'undo lately jobs take back did revert' },
+  { name: 'memory', title: 'Memory', icon: 'memory', foot: true, leaf: 'About you', words: 'remember about you facts forget playlists' },
+  { name: 'coach', title: 'Cost', icon: 'money', foot: true, words: 'cost coach spending money price API budget saver cheaper savings' },
   { name: 'settings', title: 'Settings', icon: 'settings', foot: true, words: 'options preferences key voice look' },
-  { name: 'news', title: 'What’s new', icon: 'gift', foot: true, words: 'update version release changes newest check for updates' },
   { name: 'privacy', title: 'Privacy', icon: 'shield', foot: true, words: 'data openai what is sent stays on this pc safety security microphone' },
+  { name: 'news', title: 'What’s new', icon: 'gift', foot: true, words: 'update version release changes newest check for updates' },
   { name: 'welcome', title: 'Welcome', alone: true }, // without the list beside it
 ];
+/** Below the fixed ones: what they pinned, then what they opened last. */
+const MOST = 5;
 const MOOD = { off: 'Resting', ready: 'Ready', thinking: 'Thinking', acting: 'Working', drawing: 'Drawing', watching: 'Watching you', yielding: 'Waiting for you', asking: 'I have a question', soon: 'About to start', error: 'Something went wrong' };
 const MORE = { ready: 'What would you like done?', thinking: 'One moment', watching: 'Do it as you always do', yielding: 'Go ahead', asking: 'The question is on my bar', error: 'Try again' };
 const LAMP = { off: 'hollow', asking: 'ask', yielding: 'ask', error: 'bad', ready: 'ready' };
@@ -85,7 +95,7 @@ const missed = new Missed();
 let current = '', heard = [], leave = null, asked = 0, keyed = false;
 let startRecent = [], startDestination = null, clearTips;
 let how = {}, now = null, shortcut = ''; // his state, the job he is on, and the keys that call him
-const pageOf = (name) => PAGES.find((p) => p.name === name), root = (name) => pageOf(name)?.of || name;
+const pageOf = (name) => PAGES.find((p) => p.name === name), root = (name) => pageOf(name)?.of || name, house = (name) => pageOf(name)?.at || pageOf(root(name))?.at || '';
 // A focused button can contain a form value, an address or recognized text.
 // Even an in-memory Back entry must not keep a copy of those words.
 const PRIVATE = new Set(['changes', 'manuscript', 'programs', 'browserlink', 'calendar', 'writing', 'movies', 'dinner', 'paper', 'finish', 'paperwork', 'camera', 'evidence', 'translation', 'guard', 'sidekick', 'lessons']);
@@ -138,6 +148,8 @@ const openSettings = () => (settings ||= (async () => {
   const doc = new DOMParser().parseFromString(await (await fetch('settings.html')).text(), 'text/html');
   $('settings').replaceChildren(...[...doc.querySelector('main').children].map((el) => document.importNode(el, true)));
   $('allKeys').append(keyTable(ui, { pages: shortcutPages }));
+  // The choices of the side panel and of the guide are about reading and reach, so they stand with those.
+  if (pages.includes('quick')) await panelCard({ ask, ui }).then((card) => $('s-easier').append(card), () => {});
   return import('./settings.js');
 })().catch((error) => {
   // An idle prefetch can fail too. Share an in-flight request, never a rejection.
@@ -147,7 +159,8 @@ const openSettings = () => (settings ||= (async () => {
 
 /** The leaves of a page that has two, below its name. */
 function leaves(name) {
-  const all = PAGES.filter((p) => root(p.name) === root(name) && there.includes(p));
+  const all = PAGES.filter((p) => p.leaf && root(p.name) === root(name) && there.includes(p));
+  if (!all.some((p) => p.name === name)) return null;
   if (all.length < 2) return null;
   const row = ui.h('nav', { class: 'seg tabs leaves', 'aria-label': pageOf(root(name)).title }, ...all.map((p) => ui.h('button', { 'aria-current': p.name === name && 'page', onclick: () => go(p.name) }, p.leaf)));
   return row;
@@ -162,6 +175,8 @@ function side(from, to, by) {
   if (by) return { x: by * 10 };
   const at = (n) => PAGES.findIndex((p) => p.name === root(n));
   if (root(from) === root(to)) return { x: pageOf(to).of ? 10 : -10 };
+  if (house(to) === from) return { x: 10 };
+  if (house(from) === to) return { x: -10 };
   return { y: at(to) < at(from) ? -6 : 6 };
 }
 /** One content takes the place of the other as one piece. It can be seen from its first moment, so the sheet is never empty. */
@@ -200,6 +215,7 @@ function restore({ top = 0, spot }) {
 async function go(name, part, { to = null } = {}) {
   const page = pageOf(name);
   if (!page || document.querySelector('dialog[open]')) return false;
+  if (page.to) return go(...page.to.split('#'), { to });
   // An active job, opened from the toolbar, is the one to watch in the Workshop.
   if (name === 'crew' && typeof part === 'string') part = { open: part };
   if (page.panel) {
@@ -234,6 +250,14 @@ async function go(name, part, { to = null } = {}) {
   return loadPage(page, part, to);
 }
 
+/** The file of a page. The overviews share one. That of the documents may be missing; its tools can be reached all the same. */
+const moduleOf = (page) => (!page.house ? import(`./home/${page.name}.js`)
+  : page.name === 'documents' ? import('./home/documents.js').catch(() => import('./home/overview.js')) : import('./home/overview.js'));
+/** What an overview and Start show of the tools: those that are there, with when they were used, and whether they are pinned. */
+const overview = (name) => ({
+  name, tools: () => there.filter((p) => p.at && (name === 'start' || p.at === name)).map((p) => ({ ...p, used: used[p.name] || 0, pinned: pinned.includes(p.name) })), pin,
+});
+
 /** Mount a destination after navigation is approved, or refresh that same Start after a key change. */
 async function loadPage(page, part, to) {
   const { name } = page;
@@ -241,6 +265,7 @@ async function loadPage(page, part, to) {
   let early = null, placed = false; // what a page has open at once, until the page itself has its place on the way
   const mine = ++asked, ears = [], el = ui.h('div', {});
   missed.wait(name);
+  opened(name);
   mark(name);
   // Settings has its own persistent container. Use the regular view for its
   // loading and recovery UI until the settings controls are actually ready.
@@ -260,10 +285,10 @@ async function loadPage(page, part, to) {
       own = true;
     } else {
       el.dataset.area = name;
-      const { mount } = await import(`./home/${name}.js`);
+      const { mount } = await moduleOf(page);
       if (mine !== asked) return false;
       left = await mount(el, { call: (what, data) => ask(name, what, data), on: (fn) => ears.push(fn), ui: { ...ui, head: headOf(page) }, go, ask, state, back: () => mine === asked && step(-1),
-        recent: name === 'start' ? startRecent : undefined,
+        recent: name === 'start' ? startRecent : undefined, overview: page.house || name === 'start' ? overview(name) : undefined,
         appearance: () => firstLook.then(() => currentLook),
         open: part?.open ?? trail.all[to]?.key ?? null, detail: (d) => mine === asked && (placed ? detail(name, d) : (early = d)) });
     }
@@ -310,7 +335,7 @@ async function loadPage(page, part, to) {
     else if (name !== 'welcome') trail.add({ name, key: part?.open, ...(name === 'start' && { state }) });
     placed = true;
     tour.close();
-    companion.visit(name,el,ears);
+    panel.visit(name, el, ears);
     const style = name === 'start' && typeof part === 'string' && /^personalize-(Look|Start|Working)(?:-(\w+))?$/.exec(part);
     if (style) editStyle(style[1], style[2]);
     missed.hand(name, ears);
@@ -371,9 +396,12 @@ function detail(name, d) {
   where();
 }
 const nameFor = (entry) => entry.detail || pageOf(entry.name).title;
+/** What a page lies in: its overview, or the page that it is a leaf of. */
+const above = (name) => house(name) || (pageOf(name).of ? root(name) : '');
+/** From the names in the strip. The first may be the overview, the one before the last the page itself. */
 function up(index) {
-  // A worksheet can have both a section (Study) and a parent (Worksheets).
-  if (!trail.here?.detail || (index === 0 && pageOf(current).of)) return go(root(current));
+  const parent = above(current);
+  if (!trail.here?.detail || (index === 0 && parent)) return go(parent || current);
   trail.here.close();
   detail(current, null);
 }
@@ -381,7 +409,7 @@ const draw = strip($('strip'), { trail, step, title: nameFor, up });
 function where() {
   const { here } = trail, page = pageOf(current);
   if (!page) return;
-  const parts = [page.of && pageOf(page.of).title, page.title, here?.name === current && here.detail].filter(Boolean);
+  const parts = [above(current) && pageOf(above(current)).title, page.title, here?.name === current && here.detail].filter(Boolean);
   draw(parts, parts.length > 1);
 }
 
@@ -419,13 +447,14 @@ function stops() {
   const on = here || (tucked && extra) || all[0];
   for (const b of links()) b.tabIndex = b === on ? 0 : -1;
 }
+/** The entry that stands for a page: its own, or that of the overview it lies in. */
+const seat = (name) => [name, root(name), house(name)].map((n) => entries.get(n)).find((b) => b?.isConnected && !b.hidden);
 function mark(name) {
-  // Search, shortcuts and history can all arrive inside a closed group.
-  const part = pageOf(root(name))?.part;
-  if (folded.has(part) || folded.has(pageOf(root(current))?.part)) list(name);
-  for (const b of [...entries.values(), ...pins.querySelectorAll('button')]) {
-    if (b.dataset.page === root(name)) b.setAttribute('aria-current', 'page');
+  const on = seat(name), inside = entries.get(house(name));
+  for (const b of entries.values()) {
+    if (b === on) b.setAttribute('aria-current', 'page');
     else b.removeAttribute('aria-current');
+    b.classList.toggle('holds', b === inside && b !== on);
   }
   stops();
   glideTo.forEach((move) => move());
@@ -467,7 +496,7 @@ api.on('home:event', ({ page, data }) => {
     if (!data.orient.tip && data.orient.style) return editStyle(data.orient.style);
     return tour.show(data.orient);
   }
-  if (page === 'quick-control') return companion.command(data);
+  if (page === 'quick-control') return panel.command(data);
   if (page === 'home' && 'doing' in data) {
     bob.setDoing(data.doing);
     document.dispatchEvent(new CustomEvent('doing', { detail: data.doing }));
@@ -492,7 +521,7 @@ const hint = () => (hinting ||= setTimeout(() => ((hinting = null), current === 
 /** A newer Bob shows as a dot at “What’s new”, and in the settings. */
 function versions(v) {
   const b = links().find((x) => x.dataset.page === 'news'), some = !!v?.newer || !!v?.fresh;
-  b?.classList.toggle('some', some);
+  for (const x of links()) if (['news', 'settings'].includes(x.dataset.page)) x.classList.toggle('some', some);
   more.classList.toggle('some', some);
   if (b) b.title = v?.newer ? `What’s new: Bob ${v.newer.version} is ready to install` : 'What’s new';
   document.dispatchEvent(new CustomEvent('versions', { detail: v }));
@@ -507,8 +536,101 @@ api.on('home:go', (name) => {
 document.addEventListener('go', ({ detail: d }) => go(d.name, d.part)); // from the settings, which have no other way to say it
 document.addEventListener('seek', ({ detail: words }) => seek(words));
 document.addEventListener('keys', () => showKeys());
+const { page, pages, now: job, state: mind, fullScreen: expanded, used: usedBefore } = await api.invoke('home:call', { page: 'home', name: 'start' });
+
+// --- the list of pages ---------------------------------------------------------------------------------------------
+const has = (p) => (p.panel ? pages.includes('start') : pages.includes(p.name));
+const there = PAGES.filter((p) => !p.alone && (has(p) || (p.house && PAGES.some((x) => x.at === p.name && has(x)))));
+const entry = (p) => {
+  const b = ui.h('button', { 'aria-label': p.title, title: p.title, onclick: () => go(p.name, p.panel && 'toggle') }, ui.icon(...ICONS[p.icon]), ui.h('span', {}, p.title));
+  if (p.panel) b.title = `${p.title}, beside this window`, b.append(ui.h('i', { class: 'beside' }, ui.icon(...ICONS.open)));
+  b.dataset.page = p.name;
+  return b;
+};
+const fixed = there.filter((p) => !p.at && !p.of && !p.foot && !p.to), low = there.filter((p) => p.foot);
+/** An entry for every page that can stand in the list, made once: so its focus and its mark stay when the list changes. */
+const entries = new Map([...fixed, ...low].map((p) => [p.name, entry(p)]));
+const numbered = [...fixed, ...low].slice(0, 9), shortcutPages = numbered.map((p) => p.title);
+numbered.forEach((p, i) => {
+  entries.get(p.name).setAttribute('aria-keyshortcuts', `Control+${i + 1}`);
+  entries.get(p.name).append(ui.h('kbd', { class: 'nth', 'aria-hidden': 'true' }, String(i + 1)));
+});
+const glideTo = []; // the marks of what is chosen
+const used = { ...usedBefore }; // when each page was opened last
+let pinned = [], lately = Object.keys(used).sort((a, b) => used[b] - used[a]);
+/** What they pinned, then what they opened last. One that is there already keeps its place, so that nothing jumps under the hand. */
+const chosen = () => [...new Set([...pinned, ...lately])].map((name) => there.find((p) => p.name === name && p.at)).filter(Boolean).slice(0, MOST);
+function opened(name) {
+  const p = there.find((x) => x.name === name);
+  if (!p?.at) return;
+  used[name] = Date.now();
+  const shown = chosen().some((x) => x.name === name);
+  if (!shown) lately = [name, ...lately.filter((x) => x !== name)];
+  ask('start', 'opened', name).catch(() => {});
+  if (!shown) list(name);
+}
+/** Keeps a page in the list, or takes it out again. The same choice as on Personalize. */
+async function pin(name, on) {
+  const s = await api.invoke('settings:get'), style = styleOf(s?.styleKit), rest = style.pins.filter((x) => x !== name);
+  if (on && rest.length >= 12) throw new Error('Twelve is the most. Take one out first.');
+  const kept = await api.invoke('settings:set', { styleKit: { ...style, pins: on ? [...rest, name] : rest } });
+  if (kept?.error) throw new Error(kept.error);
+  pinned = on ? [...rest, name] : rest;
+  list();
+  mark(current);
+  const { title } = pageOf(name);
+  ui.toast(on ? `${title} stays in the list at the left.` : `${title} is out of the list.`, on ? undefined : ['Undo', () => pin(name, true)]);
+}
+const mine = ui.h('button', { class: 'mine', 'aria-haspopup': 'menu', 'aria-expanded': 'false', title: 'Choose what stands here', onclick: () => ui.menu(mine, [
+  { icon: ui.icon(...ICONS.pin), text: 'Choose what stays here', run: () => editStyle('Start') },
+  lately.length > 0 && { icon: ui.icon(...ICONS.close), text: 'Forget what I opened', run: () => ask('start', 'forgetLately').then(() => {
+    for (const k of Object.keys(used)) delete used[k];
+    lately = [];
+    list();
+    mark(current);
+  }, (e) => ui.toast(e.message)) },
+].filter(Boolean)) }, ui.h('span', {}), ui.icon(...ICONS.more));
+/** How many of them there is room for: the fixed ones and the foot always stay in sight. */
+function room4() {
+  const style = getComputedStyle(nav), inside = nav.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+  const row = entries.get(fixed[0]?.name)?.offsetHeight || 34;
+  return Math.max(0, Math.floor((inside - fixed.length * row - 30) / row));
+}
+function list(open = current) {
+  const all = chosen(), n = Math.min(all.length, room4()), show = all.slice(0, n);
+  const here = n > 0 && all.find((p) => p.name === open);
+  if (here && !show.includes(here)) show[n - 1] = here; // the page that is open is among them in any case
+  const pins = show.filter((p) => pinned.includes(p.name)).length;
+  mine.firstChild.textContent = !pins ? 'Last used' : pins === show.length ? 'Pinned' : 'Pinned and last used';
+  const rows = show.map((p) => {
+    if (!entries.has(p.name)) entries.set(p.name, entry(p));
+    const b = entries.get(p.name);
+    b.classList.toggle('pinned', pinned.includes(p.name));
+    return b;
+  });
+  const next = [...nav.querySelectorAll(':scope > .marker'), ...fixed.map((p) => entries.get(p.name)), ...(show.length ? [mine, ...rows] : [])];
+  if (next.length !== nav.children.length || next.some((el, i) => nav.children[i] !== el)) nav.replaceChildren(...next);
+  stops();
+}
+// In a low window the narrow list has no room for the whole foot: the rest, and what the strip has no room for, stand behind “More”.
+function morePages() {
+  const pages = low.filter((p) => !entries.get(p.name).checkVisibility()).map((p) => ({ icon: ui.icon(...ICONS[p.icon]), text: p.title, run: () => go(p.name), current: current === p.name }));
+  const tools = [...$('strip').querySelectorAll('.shortcuts')].filter((b) => !b.checkVisibility());
+  if (tools.length) pages.push(pages.length ? null : false, ...tools.map((b) => ({
+    icon: b.querySelector('svg').cloneNode(true), text: b.getAttribute('aria-label'), key: b.getAttribute('aria-keyshortcuts')?.replace('Control', 'Ctrl'), run: () => b.click(),
+  })));
+  ui.menu(more, pages.filter((x) => x !== false));
+}
+const more = ui.h('button', { class: 'more', title: 'More', 'aria-label': 'More pages', 'aria-haspopup': 'menu', 'aria-expanded': 'false', onclick: morePages },
+  ui.icon(...ICONS.more), ui.h('span', {}, 'More'));
+pins.append(...low.map((p) => entries.get(p.name)), more);
+list();
+glideTo.push(ui.marker(nav, () => nav.querySelector('[aria-current]')), ui.marker(pins, () => pins.querySelector('[aria-current]')));
+
 let currentLook;
 const wear = (s) => {
+  pinned = styleOf(s.styleKit).pins;
+  list();
   currentLook = { accent: s.accent, styleKit: s.styleKit, sessionSaver: !!s.sessionSaver, hasKey: s.hasKey };
   bob.accent = applyTheme(s.accent, s.look).a;
   dressHome(styleOf(s.styleKit));
@@ -552,75 +674,6 @@ api.on('account-changed', () => {
   }
 });
 
-const { page, pages, now: job, state: mind, fullScreen: expanded } = await api.invoke('home:call', { page: 'home', name: 'start' });
-const companion = desktopPanel({ enabled:pages.includes('quick'), room, ask, ui, go });
-const there = PAGES.filter((p) => pages.includes(p.panel ? 'start' : p.name) && !p.alone);
-const entry = (p) => {
-  const b = ui.h('button', { 'aria-label': p.title, title: p.title, onclick: () => go(p.name, p.panel && 'toggle') }, ui.icon(...ICONS[p.icon]), ui.h('span', {}, p.title));
-  if (p.panel) b.title = `${p.title}, beside this window`, b.append(ui.h('i', { class: 'beside' }, ui.icon(...ICONS.open)));
-  b.dataset.page = p.name;
-  return b;
-};
-const listed = there.filter((p) => !p.foot && !p.of), entries = new Map(listed.map((p) => [p.name, entry(p)]));
-const shortcutPages = listed.slice(0, 9).map((p) => p.title);
-listed.slice(0, 9).forEach((p, i) => {
-  entries.get(p.name).setAttribute('aria-keyshortcuts', `Control+${i + 1}`);
-  entries.get(p.name).append(ui.h('kbd', { class: 'nth', 'aria-hidden': 'true' }, String(i + 1)));
-});
-// Groups that are not needed can be folded, and stay so. The page that is open stands there in any case.
-const FOLDED = 'bob.folded';
-function preferences() {
-  try {
-    const saved = JSON.parse(localStorage.getItem(FOLDED));
-    if (Array.isArray(saved)) return saved;
-  } catch { /* use the initial layout */ }
-  // Leave room for the tools and the two play pages on a laptop.
-  return listed.length > 14 ? ['Automate', 'Know', 'Learn'] : [];
-}
-const folded = new Set(preferences());
-const parts = new Map([...new Set(listed.map((p) => p.part).filter(Boolean))].map((name) => {
-  const n = listed.filter((p) => p.part === name).length;
-  const label = name === 'Know' ? 'Personal' : name;
-  const head = ui.h('button', { class: 'fold', 'data-part': name, onclick: () => fold(name) },
-    ui.icon(...ICONS.chevron), label, ui.h('small', { 'aria-hidden': 'true' }, String(n)));
-  return [name, head];
-}));
-function fold(name) {
-  folded.has(name) ? folded.delete(name) : folded.add(name);
-  try { localStorage.setItem(FOLDED, JSON.stringify([...folded])); } catch { /* then only until the window is closed */ }
-  ui.glide(nav, list);
-  glideTo.forEach((move) => move());
-  parts.get(name).focus();
-}
-function list(selected = current) {
-  const marks = [...nav.querySelectorAll(':scope > .marker')];
-  const icons = document.body.classList.contains('rail') && !document.body.dataset.list;
-  nav.replaceChildren(...marks, ...listed.flatMap((p, i) => {
-    const b = entries.get(p.name), first = p.part && p.part !== listed[i - 1]?.part;
-    if (first) parts.get(p.part).setAttribute('aria-expanded', String(!folded.has(p.part)));
-    return [first && parts.get(p.part), (icons || !folded.has(p.part) || b.dataset.page === root(selected)) && b].filter(Boolean);
-  }));
-  stops();
-}
-const glideTo = []; // the marks of what is chosen
-list();
-const low = there.filter((p) => p.foot);
-// Retain the familiar keyboard and screen controls in More on the narrow rail,
-// even when there is also room for their icon buttons above the page.
-function morePages() {
-  const pages = low.map((p) => ({ icon: ui.icon(...ICONS[p.icon]), text: p.title, run: () => go(p.name), current: current === p.name }));
-  const tools = [...$('strip').querySelectorAll('.shortcuts')].filter((b) => !b.checkVisibility() || (innerWidth <= 520 && !b.classList.contains('customize')));
-  if (tools.length) pages.push(null, ...tools.map((b) => ({
-    icon: b.querySelector('svg').cloneNode(true), text: b.textContent.trim(), key: b.getAttribute('aria-keyshortcuts')?.replace('Control', 'Ctrl'), run: () => b.click(),
-  })));
-  ui.menu(more, pages);
-}
-const more = ui.h('button', { class: 'more', title: 'More', 'aria-label': 'More pages', 'aria-haspopup': 'menu', 'aria-expanded': 'false',
-  onclick: morePages },
-  ui.icon(...ICONS.more), ui.h('span', {}, 'More'));
-pins.append(...low.map(entry), more);
-glideTo.push(ui.marker(nav, () => nav.querySelector('[aria-current]')), ui.marker(pins, () => pins.querySelector('[aria-current]')));
-stops();
 let navShown = false;
 new ResizeObserver(([entry]) => {
   const visible = entry.contentRect.width > 0;
@@ -631,15 +684,7 @@ new ResizeObserver(([entry]) => {
 // Up and down go through the list, as in any other, and Home and End to its ends.
 $('side').addEventListener('keydown', (e) => {
   if (e.altKey || e.metaKey || e.ctrlKey || e.shiftKey) return;
-  const all = inSight(), at = all.indexOf(document.activeElement), low = pins.contains(document.activeElement), head = document.activeElement?.classList.contains('fold') && document.activeElement;
-  if (head && ['ArrowLeft', 'ArrowRight'].includes(e.key)) {
-    e.preventDefault();
-    if ((head.getAttribute('aria-expanded') === 'true') === (e.key === 'ArrowLeft')) fold(head.dataset.part);
-    else if (e.key === 'ArrowRight') all[at + 1]?.focus();
-    return;
-  }
-  const group = parts.get(pageOf(document.activeElement?.dataset.page)?.part);
-  if (e.key === 'ArrowLeft' && group && all.includes(group)) return e.preventDefault(), group.focus();
+  const all = inSight(), at = all.indexOf(document.activeElement), low = pins.contains(document.activeElement);
   const to = at < 0 ? undefined : { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: -1, ...(low && { ArrowRight: at + 1, ArrowLeft: at - 1 }) }[e.key];
   if (to === undefined) return;
   e.preventDefault();
@@ -691,7 +736,7 @@ $('skip').onclick = () => {
   to.focus();
 };
 
-const nth = (p) => (listed.indexOf(p) >= 0 && listed.indexOf(p) < 9 ? `Ctrl+${listed.indexOf(p) + 1}` : p.name === 'settings' ? 'Ctrl+,' : '');
+const nth = (p) => (numbered.includes(p) ? `Ctrl+${numbered.indexOf(p) + 1}` : p.name === 'settings' ? 'Ctrl+,' : '');
 const seek = finder({ pages: there.map((p) => ({ ...p, key: nth(p) })), openSettings, go, ask, state: () => how.state,
   run: (text, direct) => ask('start', 'run', direct ? { text, direct: 'typed' } : text).catch((e) => ui.toast(e.message)),
   showKeys: () => showKeys(), fullScreen: () => inScreen, toggleScreen: () => changeScreen(), landed });
@@ -699,14 +744,19 @@ $('seek').append(ui.icon(...ICONS.search), ui.h('span', {}, 'Find anything'), ui
 $('seek').onclick = () => seek();
 const showKeys = () => keySheet(ui, { wake: shortcut.replaceAll(' ', '+'), pages: shortcutPages, change: () => go('settings', 'shortcut') });
 const editStyle = (tab, at) => personalize({ ui, api, pages, tab, at });
-const tour = wayfinder({ ui, pageOf, root, go, editStyle, current: () => current,
-  announce: (on) => pages.includes('quick') && ask('quick', 'guiding', on).catch(() => {}) });
+const tour = wayfinder({ ui, pageOf, above, go, editStyle, current: () => current,
+  announce: (on) => pages.includes('quick') && ask('quick', 'guiding', on).catch(() => {}),
+  read: (key) => pages.includes('quick') && ask('quick', 'narrate', key).catch((e) => key && ui.toast(e.message)) });
+const panel = sidePanel({ enabled: pages.includes('quick'), room, ask, ui, go, tour });
 document.addEventListener('personalize', (e) => editStyle(e.detail));
 document.addEventListener('click', (e) => { if (e.target.closest('#styleEditor')) editStyle(); });
-$('strip').append(ui.h('button', { class: 'shortcuts customize', title: 'Personalize Bob', 'aria-label': 'Personalize Bob', onclick: () => editStyle() },
-  ui.icon(...ICONS.brush), ui.h('span', {}, 'Personalize')));
-$('strip').append(ui.h('button', { class: 'shortcuts', title: 'Keyboard shortcuts (Ctrl+/)', 'aria-label': 'Keyboard shortcuts', 'aria-keyshortcuts': 'Control+/', onclick: showKeys },
-  ui.icon(...ICONS.keys), ui.h('span', {}, 'Shortcuts')));
+// At the right of the strip, the same on every page. The first two are signs alone, the other three say their names where there is room.
+const tool = (kind, label, keys, sign, run) => ui.h('button', { class: `shortcuts ${kind}`, type: 'button', title: keys ? `${label} (${keys.replace('Control', 'Ctrl')})` : label, 'aria-label': label, 'aria-keyshortcuts': keys, onclick: run }, ui.icon(...ICONS[sign]), ui.h('span', {}, label));
+$('strip').append(...[
+  tool('customize', 'Personalize', '', 'brush', () => editStyle()),
+  tool('keys', 'Keyboard shortcuts', 'Control+/', 'keys', () => showKeys()),
+  tool('around', 'Show me around', 'F1', 'toolGuide', () => tour.show({ tip: 'tour' })),
+  panel.button].filter(Boolean));
 // Resize the existing native window. A private visit, selection and any
 // unfinished input must survive the transition in both directions.
 resize = ui.h('button', { class: 'shortcuts screen-mode', type: 'button', 'aria-keyshortcuts': 'F11',
@@ -755,7 +805,7 @@ addEventListener('keydown', (e) => {
   const ctrl = (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey, key = e.key.toLowerCase();
   const what = ctrl && key === 'k' ? seek
     : ctrl && e.key === ',' ? () => go('settings')
-    : ctrl && /^[1-9]$/.test(e.key) && listed[e.key - 1] ? () => go(listed[e.key - 1].name)
+    : ctrl && /^[1-9]$/.test(e.key) && numbered[e.key - 1] ? () => go(numbered[e.key - 1].name)
     : e.ctrlKey && !e.altKey && (key === '/' || e.key === '?') ? showKeys
     : ctrl && key === 'f' && !$('settings').hidden ? () => $('find')?.focus()
     : ctrl && key === 'f' && document.querySelector('#view input[type=search]:not([hidden])') ? () => document.querySelector('#view input[type=search]').focus()
@@ -788,6 +838,6 @@ const wanted = await api.invoke('home:call', { page: 'home', name: 'there' });
 if (typeof wanted === 'string' && wanted && wanted !== page) await go(...wanted.split('#'));
 // The other pages are fetched while nobody waits, so that the first visit is as quick as the next.
 requestIdleCallback(async () => {
-  for (const p of there) if (!p.panel && p.name !== 'settings') await import(`./home/${p.name}.js`).catch(() => {});
+  for (const p of there) if (!p.panel && !p.to && p.name !== 'settings' && (p.name !== 'documents' || has(p))) await moduleOf(p).catch(() => {});
   if (current !== 'welcome' && pages.includes('settings')) openSettings().catch(() => {});
 }, { timeout: 2000 });

@@ -50,6 +50,7 @@
   --w: 450; --w-2: 600; --w-3: 700;
   --lh-1: 1.25; --lh: 1.45; /* titles, text */
   --gap-1: 4px; --gap-2: 8px; --gap-3: 12px; --gap-4: 16px; --gap-5: 24px; --gap-6: 32px;
+  --read-gold: #ffcf45; --read-sky: #6bcfff; --read-mint: #4debc4; --read-rose: #ffa1be; /* the reading light, see reading-light.css */
   --r-1: 8px; --r-2: 12px; --r-3: 16px; --r-4: 24px; /* keys and tags, buttons and fields, cards, sheets */
   --hit: 32px; /* the least height of what can be pressed */
   --sign: clamp(1, var(--text), 1.5); /* signs grow with the words, up to what a key holds */

@@ -1,16 +1,23 @@
 'use strict';
+// Bob's window as a panel at the edge of the screen, the words of its guide, the card with tools on the desktop, and what is
+// said about all of them.
 const { preferences, tools, available, command, target, shoppingTitle } = require('../daily/desktop');
-const guides = require('../daily/guide');
+const { guideFor } = require('../daily/guide');
 const { wayfinding, pages } = require('../daily/wayfinder');
 
 module.exports = (ctx) => {
   const {home,settings,talk,speaker} = ctx;
   let current = '', owner, pending, speaking = false;
-  let pageName = '', guiding = false;
-  const prefs = () => preferences(settings.get('desktopTools'));
+  let pageName = '', guiding = false, lent = false; // lent: the panel came with a tool, and goes with it
+  /** The tools on the desktop are the ones that they pinned; until then, those that were chosen for it earlier. */
+  const prefs = () => {
+    const own = preferences(settings.get('desktopTools')), pinned = (settings.get('styleKit')?.pins || []).filter((id) => Object.hasOwn(tools, id));
+    return { ...own, pins: pinned.length ? pinned.slice(0, 8) : own.pins };
+  };
   const active = () => owner && owner === home.window() && !owner.isDestroyed?.() ? current : '';
   const inFront = (win) => !!win && !win.isDestroyed?.() && win.isVisible?.() && win.isFocused?.() && !win.isMinimized?.();
-  const foreground = () => active() && inFront(owner);
+  const foreground = () => pageName && owner === home.window() && inFront(owner);
+  const guide = () => guideFor(pageName, pages[pageName]?.[0] || tools[pageName]?.[0]);
   const store = () => ctx.parts.widgets?.inside?.store;
   const widget = () => store()?.items.find((w) => w.kind === 'quick' && w.key === 'desktop-tools');
   function pin(on,options=prefs()) {
@@ -18,7 +25,7 @@ module.exports = (ctx) => {
     if (!list) throw Error('Desktop widgets are unavailable.');
     const data = { pins:options.pins };
     if (w) list.edit(w.id,{open:on,folded:false,tucked:false,data});
-    else if (on && !list.add({kind:'quick',key:'desktop-tools',title:'Desktop tools',data})) throw Error('Make room by closing a widget first.');
+    else if (on && !list.add({kind:'quick',key:'desktop-tools',title:'My tools',data})) throw Error('Make room by closing a widget first.');
   }
   function status() {
     return {prefs:prefs(),pinned:!!widget()?.open,docked:!!home.docked?.(),tools};
@@ -34,12 +41,19 @@ module.exports = (ctx) => {
     release();
     if (speaker?.byWindows !== false) speaker?.stop?.();
   }
+  /** At the user's word: then it stays until they say otherwise. */
+  const dock = (on) => {
+    lent = false;
+    home.dock?.(on ? prefs() : null);
+  };
   function launchFrame({frame}={}) {
     if (frame === 'screen') return home.fullScreen(true);
-    if (frame === 'side' || frame === 'full') return home.dock?.(frame === 'side' ? prefs() : null);
+    if (frame === 'side' || frame === 'full') return dock(frame === 'side');
     if (home.isFullScreen?.()) return;
     const options = prefs();
-    if (options.compact !== !!home.docked?.()) home.dock?.(options.compact ? options : null);
+    if (options.compact === !!home.docked?.()) return;
+    lent = options.compact;
+    home.dock?.(options.compact ? options : null);
   }
   function show(page,action={act:'show'}) {
     if (!available(page)) return;
@@ -61,7 +75,7 @@ module.exports = (ctx) => {
       pending = {win:home.window(),name,request,until:Date.now()+12000};
     }
   }
-  const requireFocus = () => { if (!foreground()) throw Error('Bring Bob’s window to the front first.'); };
+  const requireFocus = () => { if (!foreground()) throw Error('Bring my window to the front first.'); };
   home.page('quick',{
     arrive(page) {
       stop();
@@ -77,15 +91,17 @@ module.exports = (ctx) => {
       // the queued destination. Preserve only that window's pending request.
       pending = visit && visit.name !== current && home.starting?.(visit.name) ? visit : null;
       const request = visit?.name === current ? visit.request : null;
+      if (!pageName) return null;
       if (!current) {
-        if (home.docked?.()) home.dock(null);
-        return null;
+        if (lent && home.docked?.()) home.dock(null);
+        lent = false;
+        return { ...status(), guide: guide(), request: null };
       }
       if (request) {
         launchFrame(request);
         home.open();
       }
-      return {...status(),guide:guides[current],request};
+      return {...status(),guide:guide(),tool:true,request};
     },
     guiding(value) { guiding = value === true && owner === home.window() && !!pageName; },
     view:status,
@@ -95,27 +111,25 @@ module.exports = (ctx) => {
     open(page) { requireFocus(); show(page); },
     dock(on) {
       requireFocus();
-      home.dock?.(on ? prefs() : null);
+      dock(on);
       return status();
     },
     save(data) {
       requireFocus();
-      if (current !== 'quick') throw Error('Open Desktop tools to change these settings.');
-      const options = preferences(data), old = prefs();
+      const old = prefs(), options = preferences({ ...data, pins: preferences(settings.get('desktopTools')).pins });
       settings.set({desktopTools:options}, { strict:true });
       if (!options.voice) stop();
-      if (home.docked?.() && ['compact','side','width','top'].some((key) => old[key] !== options[key]))
-        home.dock(options.compact ? options : null);
-      if (widget()) store().edit(widget().id,{data:{pins:options.pins}});
+      if (home.docked?.() && ['side','width','top'].some((key) => old[key] !== options[key])) home.dock(options);
       return status();
     },
     pin(on) { requireFocus(); pin(on === true); return status(); },
     narrate(key) {
       requireFocus();
       stop();
-      if (!key || typeof key !== 'string' || !Object.hasOwn(guides[current] || {},key)) return;
-      if (!speaker || speaker.mode() === 'off' || speaker.muted?.()) throw Error('Bob’s voice is off or muted. You can still follow the highlighted steps.');
-      speaker.say(guides[current][key].join('. '),{as:'windows'});
+      const words = guide();
+      if (!key || typeof key !== 'string' || !Object.hasOwn(words,key)) return;
+      if (!speaker || speaker.mode() === 'off' || speaker.muted?.()) throw Error('My voice is off, so I can’t read it aloud.');
+      speaker.say(words[key].join('. '),{as:'windows'});
       speaking = true;
       for (const event of events) speaker.once?.(event,release);
     },
@@ -149,11 +163,11 @@ module.exports = (ctx) => {
   talk.desktopCommand = (text,source) => {
     if (talk.asked || talk.agent?.approval) return;
     const win = home.window();
-    const here = inFront(win) ? active() || 'home' : '';
+    const here = inFront(win) ? active() || (owner === win && pageName) || 'home' : '';
     const intent = command(text,here);
     if (!intent) return navigate(text, source);
     return {care:'soon',run:() => {
-      if (source !== 'typed' && source !== 'spoken') return {answer:'Ask me directly or choose Desktop tools in Bob’s window.',voice:''};
+      if (source !== 'typed' && source !== 'spoken') return {answer:'Ask me directly for that.',voice:''};
       const {act,page} = intent;
       if (act === 'shopping' && here !== 'dinner' && !intent.frame) {
         // Include hidden lists. Use the widget's normal show action so the
@@ -167,27 +181,31 @@ module.exports = (ctx) => {
         return {answer:home.fullScreen(true) ? 'Full screen' : 'I couldn’t change the window size.',voice:''};
       }
       if (['screen','restore','toggleScreen'].includes(act)) {
-        if (home.window() !== win || !inFront(win)) return {answer:'Bring Bob’s window to the front first.',voice:''};
+        if (home.window() !== win || !inFront(win)) return {answer:'Bring my window to the front first.',voice:''};
         const on = act === 'toggleScreen' ? !home.isFullScreen() : act === 'screen';
         const changed = home.fullScreen(on);
         return {answer:changed !== on ? 'I couldn’t change the window size.' : on ? 'Full screen' : 'Window restored',voice:''};
       }
       if (act === 'pin' || act === 'unpin') {
         pin(act === 'pin');
-        if (active() === 'quick') home.tell('quick',{update:true});
-        return {answer:act === 'pin' ? 'Desktop tools is on your screen.' : 'Desktop tools is hidden.'};
+        return {answer:act === 'pin' ? 'Your tools are on your desktop.' : 'Your tools are off your desktop.'};
       }
-      if (page) show(page,intent);
-      else if (here && active() === here && foreground()) {
+      if (page === 'quick') home.open('settings#s-panel');
+      else if (page) show(page,intent);
+      else if (here && here !== 'home' && foreground()) {
         if (act === 'hide') { stop(); owner.minimize(); }
         else {
-          if (act === 'side' || act === 'full') home.dock?.(act === 'side' ? prefs() : null);
+          if (act === 'side' || act === 'full') dock(act === 'side');
           home.tell('quick-control',{page:here,request:intent,status:status()});
         }
       }
-      return {answer:page ? (page === 'quick' ? 'Desktop tools' : tools[page][0]) : 'On screen',voice:''};
+      return {answer:page ? (page === 'quick' ? 'Side panel settings' : tools[page][0]) : 'On screen',voice:''};
     }};
   };
+  ctx.onSettings?.(() => { // what was pinned shows on the desktop too
+    const w = widget(), {pins} = prefs();
+    if (w && String(w.data.pins) !== String(pins)) store().edit(w.id,{data:{pins}});
+  });
   ctx.onQuit?.(() => {stop(); pending = owner = null;});
   return {show,pin,options:prefs};
 };

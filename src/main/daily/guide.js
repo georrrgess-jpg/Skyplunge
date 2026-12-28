@@ -1,15 +1,11 @@
 'use strict';
-// The guide can point and explain. A step only identifies a visible section.
+// What the one guide says, page by page. It can point and explain. A step only names a part of the page: the window looks for it
+// (home/wayfinder.js) and leaves out what cannot be seen. Only sentences from here are ever read aloud.
 // Reading a story or a dish uses that private page's own reviewed record.
-module.exports = {
+const sections = {
   calendar:{ open:['Add an event','Choose New event or say “Add my dentist appointment for Tuesday at 3 pm”.'],review:['Plan your week','Switch to Week or Agenda, or drag a one-time event to a different day.'] },
   writing:{ open:['Allow an editor','Choose the apps you trust and save. Say “Help me while I write” to start.'],review:['Control a suggestion','Tab takes all the words. Ctrl and Right takes one. Escape hides the suggestion.'] },
   movies:{ open:['Meet the viewers','Choose who is watching, your country and your services. Set age limits for children.'],review:['Find a match','Answer the short questions, then turn a card to see why it fits. Say “Seen it” to replace it.'] },
-  quick: {
-    launch:['Open a tool','Pick a shortcut or say “pull up the newspaper”.'],
-    setup:['Make it yours','Choose the side, panel size and text. You can turn spoken steps off.'],
-    pin:['Keep shortcuts nearby','Choose which shortcuts to show, then add the widget to your desktop.'],
-  },
   paper:{
     feeds:['Choose your sources','Paste one public RSS or Atom feed address per line. Leave out private links.'],
     topics:['Your interests','Enter topics and teams. Choose how long you want to read.'],
@@ -53,3 +49,52 @@ module.exports = {
   sidekick:{ open:['Choose solo play','Use a borderless single-player game. Bob stays quiet during competitive matches.'],review:['Ask for one hint','Say “I’m stuck” for a nudge. Ask for a stronger hint when you want one.'] },
   play:{ open:['Invite Bob out','Say “come out and play” when you want Bob on the desktop.'],review:['Send Bob home','Say “go home” to return Bob to the bar.'] },
 };
+
+/** The first sentence on a page: what it is for, and what one can say there. */
+const tips = {
+  start: 'Tell me here what you want done. Below stand today’s tasks and events, and the tools you use.',
+  documents: 'Everything I can do with your files. Each opens with an example, so nothing of yours is needed to look.',
+  learn: 'Everything for learning: pictures you can play with, cards, practice sheets and guides.',
+  everyday: 'Small helpers for the day. Press the pin on one, and it stays in the list at the left.',
+  automate: 'Work I do for you again and again. You always see what I may do.',
+  study: 'Questions and answers on cards. I bring back the ones you find hard. Say “Quiz me”.',
+  lab: 'Choose a picture and press “Teach me”, or say “Teach me fractions”. Then say “Next”, “Give me an example” or “Hint”.',
+  guides: 'Your notes in a good order. Say “Open my flashcards” to practice.',
+  sheets: 'Practice on paper or here, and I check it.',
+  tutorials: 'Record a job once, and you get a guide with pictures.',
+  coach: 'What I cost you, where it goes, and what you can save.',
+  play: 'Say “Jump out of your bar”, then “Do a backflip”. Say “Go home” to end the visit.',
+  settings: 'Type what you’re looking for in the search, or say it: “Turn on suggestions while I write”.',
+  changes: 'Choose the newer file first. I look for the earlier one in your folders or a mail. Say “Accept all but the third” to go through a marked copy.',
+  manuscript: 'Open a document and you get a map of it. I tell you what a job costs before I begin.',
+  programs: 'Say “Learn this program” while it’s in front. You can read what I know and take it away here.',
+  browserlink: 'Say “Connect to Chrome”. I ask once, then set it up or show you where to press.',
+  calendar: 'Switch to Day to see open times. Try “Am I free tomorrow at 10:15 AM?”.',
+  crew: 'What I’m working on, and what waits for you.',
+  dinner: 'Say “Show my meal plan” for the week, or “Show my dinner shopping list” for groceries.',
+  history: 'What I did, and how to take it back.',
+  memory: 'What I remember about you. You can change or forget each line.',
+  learned: 'What you corrected once, and what I do now.',
+  rules: 'I do these by myself when something happens. Each can be switched off.',
+  skills: 'Show me a job once, and I do it from then on.',
+  spaces: 'Save how your windows stand, and get them back with one sentence.',
+  connections: 'Your accounts. I only look into the ones you connect.',
+  files: 'Ask what stands in your own documents.',
+  rewind: 'Find what you had open before.',
+  widgets: 'Timers, lists and notes that stay on your screen.',
+  privacy: 'What stays on this PC, what goes out, and how to delete it.',
+  news: 'What this version brought.',
+};
+/** The parts of the window itself come last, and most of them on Start alone. */
+const around = {
+  leaves: ['More on this', 'These tabs belong to the same page.'],
+  find: ['Find anything', 'Press Ctrl K to find a page, a setting or a file. You can also say “Take me to my study guides”.'],
+};
+const once = {
+  style: ['Make it yours', 'Colors, what stands on Start, and how I look while I work.'],
+  side: ['Side panel', 'My window gets narrow and moves to the edge, so you can work beside it.'],
+  screen: ['Full screen', 'Press F11, or say “Full screen”. Press Esc to return.'],
+};
+/** All that can be said on a page, by the part it is about, in this order. */
+const guideFor = (page, title = 'Bob') => ({ page: [title, tips[page] || `This is ${title}. Ask “Where is …” with the name of a button.`], ...sections[page], ...around, ...(page === 'start' && once) });
+module.exports = { guideFor, sections };
