@@ -21,6 +21,7 @@ const { Sources } = require('./sources');
 const { methods, buttons, NEAREST } = require('./after');
 const patterns = require('./patterns');
 const versions = require('./versions');
+const mockup = require('./mockup');
 const hand = require('./hand');
 const inPaint = require('./paint');
 const { waitForCanvas, isPaint, documentName } = require('./paint-app');
@@ -29,6 +30,7 @@ const { forPaint, whileDrawing } = require('./paint-said');
 const { paintIdea } = require('./paint-subject');
 
 const FRESH_MS = 12 * 60e3; // so long "make it darker" is about the picture
+const YES_MS = 90e3; // so long a bare "yes" means the sketch that has just been shown
 const CLEAR = 0.06; // how hard the edges of an unfinished picture must be to draw from it
 const LINES = new Set(['ink', 'pencil', 'colouring', 'chalk', 'blueprint']);
 const NUDGE = 24; // pixels: further than a mouse moves when the table is bumped
@@ -81,6 +83,7 @@ class Studio {
   ideas() {
     const { now, version } = this;
     if (version?.ref) return buttons(version);
+    if (version?.mock) return this.mockIdeas(version);
     if (version?.picks) return [{ id: 'again', label: `${['', '', 'Two', 'Three', 'Four'][version.picks.length]} others`, say: `${['', '', 'two', 'three', 'four'][version.picks.length]} other ones` }];
     const [, sky] = /\bsky (night|dusk|day|dawn|sunset|winter|storm|overcast)/.exec(version?.script || '') || [];
     return now ? ideas(version.c, { hand: !!version.script, hour: /night|dusk/.test(sky) ? 'night' : sky && version.c.style !== 'blueprint' ? 'day' : '' }).filter((i) => i.id !== 'wallpaper' || process.platform === 'win32') : [];
@@ -539,6 +542,7 @@ class Studio {
   follow(a, { signal, bill, onBegin = () => {} } = {}) {
     const { now, version: v } = this;
     if (!now) return Promise.resolve({ ok: false, note: 'There is no picture of yours to change.' });
+    if (a.kind === 'mock') return this.onMock(a, { signal, bill, onBegin });
     if (a.kind === 'mix') return this.mix(a, { signal, bill, onBegin });
     if (a.kind === 'versus') return Promise.resolve(this.versus(a));
     if (a.kind === 'large') return Promise.resolve(this.large(a));
@@ -715,7 +719,7 @@ class Studio {
   /** What the model's words for a change come to: done here if that is possible, else by the image model. */
   meaning(change) {
     const hung = this.takes();
-    return (hung && versions.aboutTakes(change, hung.picks.length)) || (this.now?.versions.length > 1 && versions.aboutPast(change)) || (this.version?.ref && aboutReplica(change)) || wishes.aboutPicture(change) || { kind: 'change', change };
+    return (this.version?.mock && mockup.aboutMock(change)) || (hung && versions.aboutTakes(change, hung.picks.length)) || (this.now?.versions.length > 1 && versions.aboutPast(change)) || (this.version?.ref && aboutReplica(change)) || wishes.aboutPicture(change) || { kind: 'change', change };
   }
 
   styleIn(text) {
@@ -748,6 +752,8 @@ class Studio {
         if (draw) return draw;
         const mine = wishes.fromCopied(text);
         if (mine) return drawWith((o) => this.fromCopied(mine, o), 'Sending your copied picture to OpenAI…');
+        const mock = mockup.mockWish(text);
+        if (mock) return this.easel.warm?.(), drawWith((o) => this.mockUp(mock, o));
         const n = wishes.newPicture(text);
         if (n && !practice) this.easel.warm?.();
         return n ? drawWith((o) => this.create(n.wish, { ...o, hand: n.hand, screen: n.screen, place: n.place })) : null;
@@ -765,7 +771,7 @@ class Studio {
     if (!now || Date.now() - now.touched > FRESH_MS || (!now.loose && this.board.current()?.id !== now.id)) return null;
     // With something else drawn on the screen "it" could be that.
     if (!now.loose && this.talk.inked && !/\b(?:picture|image|painting|drawing|logo|poster|illustration)\b/i.test(text)) return null;
-    const hung = this.takes(), a = (hung && versions.aboutTakes(text, hung.picks.length)) || (version.ref && aboutReplica(text)) || (now.versions.length > 1 && versions.aboutPast(text)) || wishes.aboutPicture(text);
+    const hung = this.takes(), sketch = version.mock && mockup.aboutMock(text), a = (sketch && (!sketch.short || Date.now() - now.touched < YES_MS) ? sketch : null) || (hung && versions.aboutTakes(text, hung.picks.length)) || (version.ref && aboutReplica(text)) || (now.versions.length > 1 && versions.aboutPast(text)) || wishes.aboutPicture(text);
     if (a?.lettering && !version.c.say) return null;
     return a;
   }
@@ -846,6 +852,6 @@ class Studio {
   }
 }
 
-Object.defineProperties(Studio.prototype, { ...Object.getOwnPropertyDescriptors(methods), ...Object.getOwnPropertyDescriptors(inPaint.methods), ...Object.getOwnPropertyDescriptors(patterns.methods), ...Object.getOwnPropertyDescriptors(versions.methods) });
+Object.defineProperties(Studio.prototype, { ...Object.getOwnPropertyDescriptors(methods), ...Object.getOwnPropertyDescriptors(inPaint.methods), ...Object.getOwnPropertyDescriptors(patterns.methods), ...Object.getOwnPropertyDescriptors(versions.methods), ...Object.getOwnPropertyDescriptors(mockup.methods) });
 
 module.exports = { Studio };
