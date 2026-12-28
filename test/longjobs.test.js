@@ -187,9 +187,11 @@ test('the same look-up again is pointed out, waiting for something is not', asyn
   assert.ok(!q.requests.some((_, i) => /exactly this before/.test(q.seen(i))));
 });
 
+// Other words each time: the same thing in the way three times is enough, see the test after the next one.
+const EXPORTS = ['Export', 'Save as', 'Download', 'Share', 'Send a copy', 'Print', 'Publish', 'Convert', 'Hand over', 'Archive'];
 test('after six tries he is told to stop, and after eight the user is asked', async (t) => {
   const r = at(t);
-  r.script.push(...Array.from({ length: 20 }, () => ({ text: 'press Export\n' })));
+  r.script.push(...EXPORTS.map((name) => ({ text: `press ${name}\n` })));
   await r.talk.submit('find and press the export button');
   await r.ended(30000);
   assert.equal(r.requests.length, 8);
@@ -200,8 +202,22 @@ test('after six tries he is told to stop, and after eight the user is asked', as
 
 test('giving up after six tries is accepted', async (t) => {
   const r = at(t);
-  await r.do('find and press the export button', ...Array(6).fill('press Export'), 'done I could not find an export button here.');
+  await r.do('find and press the export button', ...EXPORTS.slice(0, 6).map((name) => `press ${name}`), 'done I could not find an export button here.');
   assert.match(r.captions.at(-1), /could not find an export/);
+});
+
+test('the same press that is not there is enough after three, and the user is asked after two more', async (t) => {
+  const r = at(t);
+  r.script.push(...Array.from({ length: 20 }, () => ({ text: 'press Export\n' })));
+  await r.talk.submit('find and press the export button');
+  await r.ended(30000);
+  assert.doesNotMatch(r.seen(2), /Stop trying/);
+  assert.match(r.seen(3), /“Export” is in the way and has not worked 3 times.* Stop trying: finish with done/);
+  assert.equal(r.requests.length, 5);
+  assert.match(r.captions.at(-1), /tried this several times.*Should I keep trying\?/);
+  const q = at(t);
+  await q.do('find and press the export button', ...Array(3).fill('press Export'), 'done I could not find an export button here.');
+  assert.match(q.captions.at(-1), /could not find an export/);
 });
 
 test('words that are not in a short text are answered with the text', async (t) => {
