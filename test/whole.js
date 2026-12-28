@@ -32,7 +32,7 @@ async function whole(t, options) {
   const dir = options?.dir || fs.mkdtempSync(path.join(os.tmpdir(), 'bob-tasks-')); // `dir`: the folder of an earlier Bob, who was closed
   const heard = new Map(), sent = [], quit = [], made = [];
   const win = new Proxy({ isDestroyed: () => false, isVisible: () => true, getBounds: () => big.bounds, webContents: { focus() {}, on() {} } }, { get: (o, k) => (k in o ? o[k] : k === 'then' ? undefined : () => {}) });
-  const settings = Object.assign(r.agent.settings, { view: () => ({ accent: 'blue' }), set() {} });
+  const settings = Object.assign(r.agent.settings, { view: () => ({ accent: 'blue' }), set() {}, try() {} });
   const island = { isFocusable: () => false }; // only told apart from the panel, and asked whether its text box is open
   const ctx = {
     app: { getPath: () => dir, getVersion: () => require('../package.json').version, isPackaged: false }, ROOT: dir, FLOATING: {},

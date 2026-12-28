@@ -2331,7 +2331,7 @@ class Agent extends EventEmitter {
         this.emit('clear');
         break;
       case 'say':
-        this.emit('caption', { kind: 'say', text: cmd.text });
+        this.emit('caption', { kind: 'say', text: cmd.text, ...(!/\?\s*$/.test(cmd.text) && { along: true }) });
         break;
       case 'watch':
         batch.notes.push((await this.handed?.(cmd, batch, signal)) || (await this.watchUser(signal), 'The user did something. Check whether it was the right step.'));

@@ -197,8 +197,8 @@ test('with every part of him listening, the wishes come here', async (t) => {
 });
 
 test('“Accessibility” in the settings is in groups, each short enough to take in, and every row is explained', () => {
-  const js = require('node:fs').readFileSync(require('node:path').join(__dirname, '../src/renderer/settings-easier.js'), 'utf8');
-  const groups = js.slice(js.indexOf('const PARTS'), js.indexOf('const KEYED')).split(/\n  \['/).slice(1).map((g) => [/^[^']+/.exec(g)[0], g.split('\n').filter((l) => /^    \{ (?:k|act): /.test(l))]);
+  const js = require('node:fs').readFileSync(require('node:path').join(__dirname, '../src/renderer/settings-parts.js'), 'utf8');
+  const groups = js.slice(js.indexOf('const PARTS'), js.indexOf('export const HELP')).split(/\n  \['/).slice(1).map((g) => [/^[^']+/.exec(g)[0], g.split('\n').filter((l) => /^    \{ (?:k|act): /.test(l))]);
   assert.ok(groups.length >= 5);
   for (const [name, rows] of groups) {
     assert.ok(rows.length >= 1 && rows.length <= 7, `${name} has ${rows.length}`);

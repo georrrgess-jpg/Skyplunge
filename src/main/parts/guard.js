@@ -363,5 +363,5 @@ module.exports = (ctx, more = {}) => {
     power?.removeListener?.('unlock-screen', unlock);
   });
   start();
-  return { browser, enabled: () => enabled, asks: (text) => ASK.test(tidy(text)) };
+  return { browser, enabled: () => enabled, turn, asks: (text) => ASK.test(tidy(text)) };
 };

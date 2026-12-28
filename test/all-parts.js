@@ -124,6 +124,7 @@ async function everyone(t, options) {
   add('rewind');
   add('rules');
   add('saved');
+  add('self');
   add('sense');
   add('sheets');
   add('shelf');

@@ -206,7 +206,7 @@ function understand(text) {
  *               routines the ways he has learned, request() the number of the request being handled }
  * @returns something for session.use()
  */
-function memorySkill({ memory, on, own = () => true, open, routines, request = () => 0 }) {
+function memorySkill({ memory, on, own = () => true, open, routines, request = () => 0, sure = async () => '' }) {
   let mine = -10; // the request that last changed the memory; "forget that" is about it for as long as nothing else came in between
   const changed = () => void (mine = request());
   let told = -10; // the same, for what they asked for in so many words
@@ -301,7 +301,10 @@ function memorySkill({ memory, on, own = () => true, open, routines, request = (
         return does(() => ({ answer: memory.undo() ? 'It’s all back.' : 'That is too long ago, sorry.' }));
       }
       if (act === 'clear') {
-        return does(() => {
+        return does(async () => {
+          const all = memory.items.length, jobs = routines?.list?.length || 0;
+          const not = (all || jobs) && (await sure(`Forget ${[all && wording(all, 'the one thing I know', 'things I know about you'), jobs && wording(jobs, 'the one job I learned', 'jobs I learned')].filter(Boolean).join(' and ')}?`));
+          if (not) return { answer: not };
           const n = memory.clear().length, ways = routines?.forget() || 0;
           changed();
           if (!n && !ways) return { answer: 'I had not kept anything about you.' };

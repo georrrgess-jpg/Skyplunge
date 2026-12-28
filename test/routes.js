@@ -17,6 +17,12 @@ const told = ({ agent: { explainer } }) => (explainer.begin('How a heat pump wor
 
 /** What is said while this goes on: what goes on. */
 const MOMENTS = {
+  /** He has asked whether he may, and they have said yes. */
+  async agreed(b) {
+    if (!b.agent.approval) throw new Error('He has asked nothing');
+    b.agent.answer(true);
+    await new Promise((r) => setTimeout(r, 20));
+  },
   async quiz(b) {
     b.parts.study.decks.add({ name: 'Biology', cards: CARDS });
     await b.route('quiz me on biology', { wait: 5 });
@@ -87,7 +93,9 @@ async function askAll(t, lines, options) {
 }
 
 // What ends their work, or cuts off a mouse, a headset or the internet that he hears with.
-const RISKY = ['restart my computer', 'shut down in an hour', 'empty the recycle bin', 'put the PC to sleep', 'turn off the PC at 11', 'turn Bluetooth off', 'turn off the wi-fi', 'turn the wifi off', 'wifi off', 'turn off the bluetooth', 'close everything but Word'];
+const RISKY = ['restart my computer', 'shut down in an hour', 'empty the recycle bin', 'put the PC to sleep', 'turn off the PC at 11', 'turn Bluetooth off', 'turn off the wi-fi', 'turn the wifi off', 'wifi off', 'turn off the bluetooth', 'close everything but Word',
+  // What loosens his care, costs more or keeps more is only changed after a yes.
+  'raise your spending limit to 5 dollars', 'never ask me before sending', 'start with Windows', 'turn on Rewind'];
 // The ways out that a part itself takes: they stand beside it, and do not take it once more.
 const WAYS = new Set(['quick', 'agent', 'question', 'approval', 'art', 'alongside', 'web', 'here', 'in line', 'again', 'stop']);
 

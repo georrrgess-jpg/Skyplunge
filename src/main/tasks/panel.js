@@ -113,7 +113,7 @@ class Panel extends EventEmitter {
     if (!this.win || this.drag) return;
     const { screen, eyes } = this.ctx;
     this.fit();
-    const at = placeFor(this.list.panel.spot, screen.getAllDisplays(), eyes.current(), this.ctx.settings?.get('barAt'), this.ctx.large?.());
+    const at = placeFor(this.list.panel.spot, screen.getAllDisplays(), this.ctx.parts?.bar?.seat?.() || eyes.current(), this.ctx.settings?.get('barAt'), this.ctx.large?.());
     this.max = at.max;
     this.moveTo(at.x, at.y);
     this.send('place', { max: at.max });

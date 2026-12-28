@@ -79,7 +79,17 @@ test('forgetting one, those about somebody, and everything, with a way back', as
   assert.equal(b.texts().length, 0);
   await b.hear('Bring them back');
   assert.equal(b.texts().length, 2);
-  assert.match(await b.hear('Forget everything you know about me'), /2 things about you/);
+  await b.hear('Forget everything you know about me');
+  assert.match(b.agent.approval.question, /2 things I know about you/);
+  assert.equal(b.texts().length, 2, 'nothing goes before they have said yes');
+  b.agent.answer(false);
+  await sleep(15);
+  assert.equal(b.captions.at(-1), 'Okay, I keep it all.');
+  assert.equal(b.texts().length, 2);
+  await b.hear('Forget everything you know about me');
+  b.agent.answer(true);
+  await sleep(15);
+  assert.match(b.captions.at(-1), /2 things about you/);
   assert.equal(JSON.parse(fs.readFileSync(b.file, 'utf8')).items.length, 0);
   await b.hear('Bring it back');
   assert.equal(b.texts().length, 2);

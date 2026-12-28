@@ -1,6 +1,8 @@
-// The cards of answers from the internet: a score, the games of a day, a sum of money, the news. And what jobs have brought.
+// The cards of answers from the internet: a score, the games of a day, a sum of money, the news. What jobs have brought.
+// And what Bob has changed about himself.
 // Whatever stands on them comes from outside, so it goes in as text and never as markup.
 import { sign } from './signs.js';
+import { svg } from './icons.js';
 import { files } from './file-cards.js';
 
 const make = (tag, className, ...inside) => {
@@ -59,7 +61,38 @@ function jobs(card) {
   }));
 }
 
-const CARDS = { score, games, money, news, jobs, files };
+/** What Bob has changed about himself: how it was, how it is. Or how he is set, or a look that is only shown. */
+function changed(card) {
+  const dot = (c) => {
+    const el = make('i', 'dot');
+    el.style.background = hex(c);
+    el.setAttribute('aria-hidden', 'true');
+    return el;
+  };
+  if (card.look) {
+    const el = make('div', 'changed trying', make('span', 'dots', ...(card.colours || []).filter(hex).map(dot)), make('div', '', make('b', '', card.look), make('small', '', 'Just trying it on')));
+    if (card.ms) {
+      const left = make('i', 'left');
+      left.style.animationDuration = `${card.ms}ms`;
+      left.setAttribute('aria-hidden', 'true');
+      el.append(left);
+    }
+    return el;
+  }
+  const value = (words, colour, className) => make('span', className, hex(colour) ? dot(colour) : null, words);
+  const row = (r, i) => {
+    const arrow = make('span', 'to');
+    arrow.innerHTML = svg('chevron');
+    arrow.setAttribute('aria-label', 'now');
+    arrow.setAttribute('role', 'img');
+    const el = make('div', 'row', make('span', 'name', r.name), make('span', 'values', r.was === undefined ? null : value(r.was, r.from, 'was'), r.was === undefined ? null : arrow, value(r.now, r.to, 'now')));
+    el.style.setProperty('--n', i);
+    return el;
+  };
+  return make('div', `changed${card.rows.length === 1 ? ' one' : ''}`, ...card.rows.map(row), card.more ? make('small', '', `and ${card.more} more`) : null);
+}
+
+const CARDS = { score, games, money, news, jobs, files, changed };
 /** Fills the place for it in the bar. @returns whether this is one of these cards */
 export function drawLive(host, card) {
   const fn = Object.hasOwn(CARDS, card?.type || '') ? CARDS[card.type] : null;

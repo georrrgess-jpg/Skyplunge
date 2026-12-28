@@ -103,7 +103,7 @@ test('the settings begin with how he looks, and accessibility comes right after'
 });
 
 test('all of accessibility is one section, found by the words people have for what they need', () => {
-  const { EASE } = require('../src/main/ease'), js = read('settings-easier.js');
+  const { EASE } = require('../src/main/ease'), js = read('settings-parts.js'); // where the words of the settings stand, for the page and for Bob himself
   for (const k of ['textSize', 'contrast', 'typeface', 'motion', 'glass', 'stay', 'roomy', 'readerSays']) {
     assert.ok(k in EASE, k);
     assert.ok(js.includes(`k: '${k}'`), `${k} stands there`);

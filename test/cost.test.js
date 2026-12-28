@@ -952,7 +952,7 @@ test('the settings say which paces may answer more slowly', async (t) => {
     delete require.cache[require.resolve('../src/main/settings')];
   });
   const { PACES } = require('../src/main/settings');
-  const page = fs.readFileSync(path.join(__dirname, '../src/renderer/settings.js'), 'utf8');
+  const page = fs.readFileSync(path.join(__dirname, '../src/renderer/settings-parts.js'), 'utf8');
   for (const [name, { tier }] of Object.entries(PACES)) {
     const [, text] = new RegExp(`\\b${name}: '([^']+)'`).exec(page.slice(page.indexOf('pace: {')));
     assert.equal(/cheap/i.test(text) && /may answer more slowly/.test(text), tier !== 'fast', text);

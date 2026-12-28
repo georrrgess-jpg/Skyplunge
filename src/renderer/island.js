@@ -950,7 +950,7 @@ function showCaption({ kind, text: words, card, mood: feeling, acts: can, code, 
       setTimeout(render, 1950);
     }
     if (kind !== 'ask') {
-      const ms = lasts(lingerFor(words, { more: !!card || acts.length > 0, bad: kind === 'error' }));
+      const ms = Math.max(card?.ms || 0, lasts(lingerFor(words, { more: !!card || acts.length > 0, bad: kind === 'error' }))); // a look that is shown stays as long as it is on
       reply.until = now + ms;
       leave(ms);
     } else reply.until = now + 60000;

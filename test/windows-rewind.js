@@ -18,7 +18,7 @@ const until = async (ok, ms = 8000) => {
   return false;
 };
 
-module.exports = async ({ app, settings, input, socket, talk, wake, parts, browsers, home, eyes }) => {
+module.exports = async ({ app, agent, settings, input, socket, talk, wake, parts, browsers, home, eyes }) => {
   fs.mkdirSync(OUT, { recursive: true });
   const watchdog = setTimeout(() => (console.log('FAIL  timed out'), app.exit(1)), 200000);
   const captions = [], errors = [];
@@ -43,7 +43,9 @@ module.exports = async ({ app, settings, input, socket, talk, wake, parts, brows
     await wake({ keyboard: true });
     check('it is off to begin with', !settings.get('rewind') && !watcher.timer);
     check('asked while it is off, he says so', /Rewind is off/.test(await say('what was that site I had open yesterday')), captions.at(-1));
-    check('switched on by a word', /Rewind is on/.test(await say('turn on Rewind')) && settings.get('rewind') && !!watcher.timer, captions.at(-1));
+    talk.submit('turn on Rewind');
+    check('he asks before he keeps what is on the screen', (await until(() => agent.approval, 9000)) && !settings.get('rewind'));
+    check('switched on by a word and a yes', /Rewind is on/.test(await say('yes')) && settings.get('rewind') && !!watcher.timer, captions.at(-1));
 
     const front = async (re) => {
       const w = () => input.listWindows().find((x) => re.test(x.title));

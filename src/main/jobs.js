@@ -20,6 +20,7 @@ const { tame } = require('./outside');
 const { lacking } = require('./crew/check');
 const { siteOf } = require('./web/address');
 const { claims, clash, byTurn, URGENT } = require('./crew/claims');
+const { sureOf } = require('./self/sure');
 
 const LANES = 4; // so many run side by side, unless the settings say otherwise
 const MOST_ASIDE = 12;
@@ -1557,7 +1558,9 @@ class Jobs {
       return {
         care: 'soon',
         run: async () => {
-          const n = routines.forget(), ways = this.agent.lessons.forget();
+          const { lessons } = this.agent, not = (routines.list.length || lessons.list.length) && (await sureOf(this.agent)('Forget the jobs I know the way for, and what works in your programs? That can’t be taken back.'));
+          if (not) return { answer: not };
+          const n = routines.forget(), ways = lessons.forget();
           if (!n && ways) return { answer: 'Done, I’ve forgotten what I had learned about your programs.' };
           return { answer: n ? `Done, I’ve forgotten the ${n === 1 ? 'one job' : `${n} jobs`} I had learned.` : 'I had not learned anything yet.' };
         },

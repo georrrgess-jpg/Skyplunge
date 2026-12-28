@@ -84,4 +84,28 @@
 .brought strong { flex: none; max-width: 60%; font-weight: var(--w-2); overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .brought.best span { color: var(--cream); font-weight: var(--w-2); }
 .brought em { padding: 1px 8px; border-radius: 99px; background: var(--fill-2); color: var(--mint); font-size: var(--t-1); font-style: normal; font-weight: var(--w-2); }
+/* What Bob has changed about himself: how it was, and how it is now, on one line each */
+.changed { display: grid; gap: 2px; padding: 10px 14px; }
+.changed .row { display: flex; flex-wrap: wrap; align-items: baseline; align-content: center; justify-content: space-between; gap: 0 16px; min-height: 28px; font-size: var(--t-2); line-height: 1.5; animation: brought var(--d-scene) calc(var(--n) * 40ms) var(--out) backwards; }
+.changed .name { color: var(--dust); }
+.changed .values { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: flex-end; gap: 0 6px; margin-left: auto; text-align: right; }
+.changed :is(.was, .now) { overflow-wrap: anywhere; }
+.changed .was, .changed .to { color: var(--dust); }
+.changed .now { font-weight: var(--w-2); }
+.changed .to { align-self: center; width: calc(14px * var(--sign)); height: calc(14px * var(--sign)); }
+.changed .to svg { display: block; width: 100%; height: 100%; }
+.changed .dot { display: inline-block; width: calc(11px * var(--sign)); height: calc(11px * var(--sign)); margin-right: 6px; border-radius: 50%; box-shadow: inset 0 0 0 1px var(--line-2); vertical-align: -1px; }
+.changed.one { padding: 12px 14px; }
+.changed.one .values { font-size: var(--t-3); }
+/* A look that is only shown: its colours, its name, and how long it is still there */
+.changed.trying { position: relative; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 14px; min-height: 64px; padding: 12px 16px; }
+.trying .dots { display: flex; }
+.trying .dot { width: calc(34px * var(--sign)); height: calc(34px * var(--sign)); margin: 0; box-shadow: 0 0 0 2px var(--ink-2), inset 0 1px 0 rgba(255, 255, 255, 0.4); animation: brought var(--d-scene) var(--out) backwards; }
+.trying .dot + .dot { margin-left: -12px; animation-delay: 60ms; }
+.trying b { display: block; font-size: var(--t-4); font-weight: var(--w-2); letter-spacing: -0.015em; line-height: 1.25; }
+.trying .left { position: absolute; inset: auto 0 0; height: 2px; background: var(--bob); transform-origin: 0 50%; animation: left linear both; }
+@keyframes left { to { transform: scaleX(0); } }
+/* Whoever wants no movement sees no line run out; he says it when the time is over */
+@media (prefers-reduced-motion: reduce) { .trying .left { display: none; } }
+:root[data-motion='less'] .trying .left { display: none; }
 @keyframes brought { from { opacity: 0; transform: translateY(8px); } }

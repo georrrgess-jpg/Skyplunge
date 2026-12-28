@@ -253,10 +253,9 @@ exports.SAID = {
     'undo what the rule did', '[busy] show me my rules',
   ],
   rewind: [
-    'what was that site I had open yesterday?', 'find that article about heat pumps I was reading last week', 'when did I last open the budget?', 'turn on Rewind', 'Pause Rewind',
-    'what was I looking at last night', 'what was I doing yesterday at 3', 'um what was that video I watched yesterday', 'open the page I was on this morning', 'turn off rewind',
+    'what was that site I had open yesterday?', 'find that article about heat pumps I was reading last week', 'when did I last open the budget?', 'Pause Rewind',
+    'what was I looking at last night', 'what was I doing yesterday at 3', 'um what was that video I watched yesterday', 'open the page I was on this morning',
     'what did I read about heat pumps yesterday', 'which tabs did I have open yesterday', 'show me what I was working on yesterday', 'open the tabs I closed yesterday',
-    '[after: turn on Rewind] turn it off',
     'what was I doing at 3',
   ],
   'rewind|agent': [
@@ -266,7 +265,7 @@ exports.SAID = {
     'reopen the tab I just closed', 'I closed a tab by accident', 'bring back the tab I closed',
   ],
   'browsers|agent': [
-    'Always use Chrome', 'always open links in Edge',
+    'Always use Chrome',
   ],
   undo: [
     'undo everything you just did', 'undo everything since two o\'clock', 'what can you undo?', 'what did you just do', 'show me what you did', 'um undo all of that please',
@@ -431,6 +430,16 @@ exports.SAID = {
   'live|question': [
     'did we win?', 'when do they play next?', 'whats the Apple stock at', 'how is bitcoin doing',
   ],
+  // Bob himself: how he is set, how he looks, and where in his window something is
+  self: [
+    'what are your settings?', 'what\'s your voice speed?', 'are you set to ask before sending?', 'make yourself bigger', 'use a green colour', 'move your bar to the other monitor',
+    'make your text larger', 'stop saying what you do', 'open your menu', 'which pages do you have?', 'can you be a bit bigger please', 'I want you in purple', 'are you always listening?', 'talk to me with the Windows voice', 'change your font', 'make yourself look calmer', 'reset your look', 'dark mode, bigger text and a slower voice',
+    'I want you to look more playful', 'where do I change your voice?', 'change your voice', 'set your spending limit to 50 cents', 'raise your spending limit to 5 dollars', 'never ask me before sending',
+    'start with Windows', 'turn on Rewind', '[after: turn on Rewind] [agreed] turn it off', 'turn off your sounds', 'what is your pace', 'work more thoroughly', 'use Firefox for links',
+    // What goes on from a change is in self-does.test.js, where the settings really hold it.
+    '[after: what\'s your voice speed?] a bit slower', '[after: make yourself look calmer] another one', '[after: make yourself look calmer] keep it', '[after: make yourself look calmer] back',
+    'pin the calendar to your start page', 'open the voice settings', 'always open links in Edge', 'turn off rewind', 'turn off hey Bob', 'set a daily limit of 2 dollars',
+  ],
   bar: [
     'move your bar to the left', 'put your bar back in the middle',
   ],
@@ -438,7 +447,7 @@ exports.SAID = {
     'move your bar to the bottom', 'hide your bar',
   ],
   wake: [
-    'Go to sleep', 'turn off hey Bob', 'only listen when I say your name', 'stop listening', 'goodnight Bob',
+    'Go to sleep', 'only listen when I say your name', 'stop listening', 'goodnight Bob',
   ],
   'wake|quick|talk': [
     'that\'s all, thanks',
@@ -452,17 +461,15 @@ exports.SAID = {
   speech: [
     'speak more slowly', 'talk faster',
   ],
-  'speech|agent': [
-    'change your voice',
-  ],
   easier: [
+    'less motion',
     'talk a bit louder', 'speak up',
   ],
   books: [
     'how much have I spent?', 'how much are you costing me', 'um how much have I spent on you today', '[busy] how much have I spent today', '[after: open Chrome] how much did that cost?',
   ],
   'books|agent': [
-    'Where does my money go?', 'how much did you cost me this month', 'set a daily limit of 2 dollars',
+    'Where does my money go?', 'how much did you cost me this month',
   ],
   updates: [
     'whats new in this version', 'which version are you', 'are there any updates for you', 'is there a new version of Bob', 'what do you send out',

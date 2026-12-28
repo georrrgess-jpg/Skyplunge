@@ -8,6 +8,7 @@ const { tame } = require('../outside');
 const { Mistakes, stepsOf, whole, tidy, endWords, same } = require('../learned/mistakes');
 const { objection, rule } = require('../learned/phrases');
 const { likeness, keyOf, pointsBack, saidIn } = require('../routines');
+const { sureOf } = require('../self/sure');
 
 const WRONG_MS = 5 * 60e3; // "no, wrong one" is about what he did last for this long
 const RULE_MS = 15 * 60e3; // and "next time, ..." for this long
@@ -167,7 +168,7 @@ module.exports = (ctx) => {
   }
 
   // --- what is said about it ----------------------------------------------------------------------
-  const { routines, lessons } = agent;
+  const { routines, lessons } = agent, sure = sureOf(agent);
   const count = (n, one, many) => (n === 1 ? one : `${n} ${many}`);
   function sum() {
     const n = book.list.length, ways = routines.list.length, tricks = lessons.list.length;
@@ -188,7 +189,7 @@ module.exports = (ctx) => {
       const does = (fn) => ({ care: 'soon', run: async () => ({ answer: await fn() }) });
       if (ALL.test(text)) return does(sum);
       if (SHOW.test(text)) return does(() => (home?.open('learned'), 'Here is everything I’ve learned.'));
-      if (FORGET_ALL.test(text)) return does(() => (forgetAll() ? 'Done, I’ve forgotten everything I had learned.' : 'I had not learned anything yet.'));
+      if (FORGET_ALL.test(text)) return does(async () => ((book.list.length || routines.list.length || lessons.list.length) && (await sure('Forget everything I’ve learned from you, your corrections and the jobs I know the way for? That can’t be taken back.'))) || (forgetAll() ? 'Done, I’ve forgotten everything I had learned.' : 'I had not learned anything yet.'));
       if (FORGET_LAST.test(text) && book.list.some((l) => l.id === latest)) return does(() => (book.remove(latest), 'Okay, I won’t go by that.'));
       const told = !running && on() && was && Date.now() - was.at < RULE_MS && rule(text);
       if (!told) return null;

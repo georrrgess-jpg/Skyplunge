@@ -200,7 +200,7 @@ test('asked and answered: the right one, then "not that one", then "open it"', a
 test('beside all the other parts it takes its own sentences and no others', async (t) => {
   const { everyone } = require('./all-parts');
   const b = await everyone(t);
-  for (const s of ['what was that site I had open yesterday', 'turn on rewind', 'what was I looking at last night', 'forget the last hour from rewind']) assert.equal((await b.route(s)).who, 'rewind', s);
+  for (const s of ['what was that site I had open yesterday', 'what was I looking at last night', 'forget the last hour from rewind']) assert.equal((await b.route(s)).who, 'rewind', s);
 });
 
 test('the sign of a program comes from its own file, is asked for once, and is nothing where that file is another one', async (t) => {
