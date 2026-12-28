@@ -31,10 +31,6 @@ function preload({ settings, ease }) {
     ideas: [{ icon: 'clock', text: 'Set a timer for ten minutes' }],
     spent: { session: 0.03, month: 0.4 }, week: Array.from({ length: 7 }, (_, i) => ({ day: '2026-10-1' + i, jobs: i, usd: i / 100 })),
   };
-  const review = { current: { id: 7, kind: 'task', items: [
-    { title: 'Organize the sample diagrams', detail: 'Move two diagrams into the examples folder.' },
-    { title: 'Make a checklist', detail: 'List the remaining diagrams.' },
-  ] }, waiting: 1 };
   const heard = {};
   window.messages = [];
   window.tell = (channel, data) => (heard[channel] || []).forEach((fn) => fn(data));
@@ -54,7 +50,7 @@ function preload({ settings, ease }) {
       if (key === 'home.there') window.ready = true;
       const results = {
         'home.there': null, 'start.view': view, 'start.due': tasks.length, 'start.tasks': null,
-        'start.run': { taken: true, stays: true }, 'review.view': { current: null, waiting: 0 }, 'review.preview': review, 'review.decide': null,
+        'start.run': { taken: true, stays: true }, 'review.view': { current: null, waiting: 0 }, 'review.decide': null,
         'camera.here': 1, 'camera.preview': null, 'camera.cancel': null, 'camera.leave': null,
         'camera.send': { answer: 'The blue square is on the left.', points: [{ x: 250, y: 500, label: 'Blue square', why: 'One of two shapes' }] },
       };
@@ -158,7 +154,7 @@ for (const theme of ['dark', 'light']) {
 
     for (const area of ['camera', 'review']) test(area + ' in ' + theme + ' at ' + width, async (t) => {
       const p = await open(t, 'home', theme, width, height);
-      await p.evaluate((name) => document.querySelector('#cap-results button[data-area=' + name + ']').click(), area);
+      await p.evaluate((name) => tell('home:go', name), area);
       await p.waitFor(() => document.body.dataset.page !== 'start' && !document.querySelector('.bones'));
       assert.equal(await p.evaluate(() => document.body.dataset.page), area);
       assert.equal(await p.evaluate(() => document.querySelector('.trouble')?.innerText), undefined);
@@ -304,27 +300,31 @@ async function camera(p) {
 }
 
 async function review(p) {
-  await p.waitFor(() => document.querySelector('.review-compose textarea')?.checkVisibility());
+  const plan = { current: { id: 7, kind: 'task', items: [
+    { title: 'Organize the sample diagrams', detail: 'Move two diagrams into the examples folder.' },
+    { title: 'Make a checklist', detail: 'List the remaining diagrams.' },
+  ] }, waiting: 1 };
+  // With nothing to look at there is an example that decides nothing
+  await p.waitFor(() => document.querySelector('.review-panel')?.innerText.includes('Nothing to look at'));
   await p.capture('review-empty');
-  await p.evaluate(() => document.querySelector('.review-compose textarea').focus());
-  await p.type('Organize the sample diagrams and make a checklist');
-  await p.keyboard.press('Tab');
-  await p.keyboard.press('Enter');
+  await p.evaluate(() => [...document.querySelectorAll('.review-panel button')].find((b) => /Three steps/.test(b.innerText)).click());
+  assert.equal(await p.evaluate(() => document.querySelectorAll('.review-row').length), 3);
+  await p.evaluate((data) => tell('home:event', { page: 'review', data }), plan);
   await p.waitFor(() => document.querySelector('#view').innerText.includes('Organize the sample diagrams'));
   await p.capture('review');
   await p.evaluate(() => document.querySelector('.review-tools button:last-child').click());
-  assert.ok(await p.evaluate(() => document.querySelector('.review-panel footer .main').disabled));
+  assert.ok(await p.evaluate(() => document.querySelector('.review-panel .main').disabled));
   await p.evaluate(() => document.querySelectorAll('.review-row input')[1].click());
-  assert.match(await p.evaluate(() => document.querySelector('.review-tools').innerText), /1 of 2 selected/);
+  assert.match(await p.evaluate(() => document.querySelector('.review-tools').innerText), /1 left out/);
   await p.capture('review-partial');
   assert.ok(await p.evaluate(() => !messages.some(([k]) => k === 'review.decide')));
-  await p.evaluate(() => document.querySelector('.review-panel footer .main').focus());
+  await p.evaluate(() => document.querySelector('.review-panel .main').focus());
   await p.keyboard.press('Enter');
   assert.deepEqual(await p.evaluate(() => messages.filter(([k]) => k === 'review.decide')), [['review.decide', { id: 7, selected: [1] }]]);
   await p.evaluate(() => tell('home:event', { page: 'review', data: {
     current: { id: 8, kind: 'files', items: [{ title: 'diagram.png', detail: 'Move to Examples' }] }, waiting: 0,
   } }));
   assert.match(await p.evaluate(() => document.querySelector('.review-panel').innerText), /diagram\.png/);
-  await p.evaluate(() => document.querySelector('.review-panel footer button').click());
+  await p.evaluate(() => [...document.querySelectorAll('.review-panel button')].find((b) => b.innerText === 'Leave it all').click());
   assert.deepEqual(await p.evaluate(() => messages.at(-1)), ['review.decide', { id: 8, selected: null }]);
 }
