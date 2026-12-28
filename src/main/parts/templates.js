@@ -412,6 +412,6 @@ module.exports = (ctx) => {
     list: () => store.list.map((t) => ({ id: t.id, at: t.at, name: t.name, mark: t.mark })),
     pick,
     drop, restore,
-    inside: { store, use, begin, fromFile, bring, view, often: () => often, get card() { return card; }, get offer() { return offer; }, typed, forget: () => { forget(file); fs.rmSync(file, { force: true }); state = clean({}); often = new Often(); } },
+    inside: { store, use, begin, fromFile, bring, view, often: () => often, get card() { return card; }, get offer() { return offer; }, typed, rescan, get ears() { return ears; }, block: (list) => { state.blocked = list; ears?.change?.(); }, forget: () => { forget(file); fs.rmSync(file, { force: true }); state = clean({}); often = new Often(); } },
   };
 };

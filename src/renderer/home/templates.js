@@ -240,7 +240,7 @@ export async function mount(el, { call, on, ui }) {
   }
 
   el.append(ui.head('Templates', 'Texts you use again and again. A few letters bring them, and I fill in what changes.'), start, stage, section('Your templates', {}, search, there),
-    section('How', {}, card(marks, often, where), h('div', { class: 'tp-off' }, offField), note('Everything about templates happens on this PC. Scripts in files from other tools are never run.', 'safe')));
+    section('How', {}, card(marks, often, where), h('div', { class: 'tp-off' }, offField), note('The texts of your templates stay on this PC. If you ask OpenAI for something a template is good for, it may see the names of your templates and gaps. Scripts in files from other tools are never run.', 'safe')));
   adopt();
   draw();
   on(async (event) => {

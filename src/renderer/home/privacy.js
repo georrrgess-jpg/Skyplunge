@@ -40,6 +40,7 @@ const OUT = [
   ['eye', 'Pictures of your screen', 'While I work on something you asked for. Never while I rest.'],
   ['page', 'Text I read for you', 'The page, mail or document your request is about, and the names of your open windows and tabs.'],
   ['writing', 'The paragraph you are writing', 'Only if you turn on suggestions while you write. Never from password or payment boxes.'],
+  ['templates', 'The names of your templates and their gaps', 'Only when a request of yours that goes to OpenAI anyway is about one. Never the texts.'],
   ['proof', 'A finished paragraph to proofread', 'Only with “A second look by OpenAI”. Each one once, without its receiver, and none about passwords or money cards.'],
   ['memory', 'A few lines that fit', 'Of what I remember, your files or Rewind, only what fits your question.'],
   ['brush', 'What you ask me to draw', 'The words, and the picture I am to change. One you copied goes only after your yes.'],
