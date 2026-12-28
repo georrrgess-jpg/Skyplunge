@@ -57,7 +57,7 @@ for (const [width, theme] of [[1180, 'dark'], [1180, 'light'], [460, 'dark'], [4
   r.gate.held = false;
   await p.getByRole('button', { name: 'Open in Excel' }).waitFor();
   assert.equal(await p.locator('.wt-grid tbody tr').count(), 48);
-  assert.match(await p.locator('.wt-done').innerText(), /The page speaks of 48, and that is what I have\./);
+  assert.match(await p.locator('.wt-done').innerText(), /The page says 48, and I have all 48\./);
   await tidy(r, `webtable-done-${width}-${theme}`);
   await r.press('Open in Excel');
   await p.getByText('in Documents, Bob').first().waitFor();

@@ -10,7 +10,8 @@ const { compare, told, many } = require('../webtable/diff');
 const recipes = require('../webtable/recipe');
 const { store } = require('../webtable/store');
 const { understand } = require('../webtable/voice');
-const { grid, forPaste, file: saveFile } = require('../webtable/export');
+const { isBrowser } = require('../apps');
+const { grid, forPaste, unsure, file: saveFile } = require('../webtable/export');
 
 const FRESH_MS = 6 * 60e3; // so long "drop the price" and "start" without a word about tables are about this one
 const TEXT_BYTES = 2e6;
@@ -141,13 +142,8 @@ module.exports = (ctx) => {
     touched();
     it.job = talk.jobs.aside(`Website table: ${it.title} (${it.url})`, { title: `Table from ${it.host}`, kind: 'web', work: (job, signal) => round(it, job, signal) });
     changed(true);
-    const { claim } = it.found || {}, n = Math.min(MOST, claim?.n || 0), deep = it.recipe.columns.some((c) => c.detail);
-    return { answer: `I’m collecting it in my own browser, at a calm pace${deep ? ', and I open each entry' : ''}. ${n > 60 || deep ? `That takes ${minutes(it, n)}. ` : ''}Carry on.`, spent: it.job?.spent };
-  }
-  /** A fair guess from the pauses he makes. */
-  function minutes(it, n) {
-    const all = n || listed(it)?.count || 0, per = listed(it)?.count || 20, s = Math.ceil(all / per) * (it.rules.delay || 4.5) + (it.recipe.columns.some((c) => c.detail) ? all * Math.max(4.5, it.rules.delay + 1) : 0);
-    return s < 75 ? 'about a minute' : `about ${many(Math.round(s / 60), 'minute')}`;
+    const deep = it.recipe.columns.some((c) => c.detail);
+    return { answer: `I’m collecting it in my own browser, at a calm pace${deep ? ', and I open each entry' : ''}. Carry on.`, spent: it.job?.spent };
   }
   async function round(it, job, signal) {
     let tab = null, lastPicture = 0;
@@ -156,12 +152,12 @@ module.exports = (ctx) => {
     try {
       if (!it.rules) { step('Reading what the site allows'); const site = await visit().rulesOf(it.url); if (!site.rules?.allows(it.url)) throw oops(require('../webtable/allowed').refusal(site.rules ? 'robots' : 'unknown', { host: it.host }), { refused: 'robots' }); it.rules = site.rules; }
       tab = open();
-      const out = await collect(tab, { recipe: it.recipe, url: it.url, rules: it.rules, wait: pace, known: was?.rows,
+      const out = await collect(tab, { recipe: it.recipe, url: it.url, rules: it.rules, rulesOf: async (u) => (await visit().rulesOf(u)).rules, lang: it.lang, wait: pace, known: was?.rows,
         hold: (s) => talk.jobs.hold(job, s),
         on: { step, rows: (rows) => { it.rows = rows; changed(); if (Date.now() - lastPicture > 4000 && home.window?.()) lastPicture = Date.now(), tab.picture?.(480, 62).then((p) => { if (p) it.live = p; }).catch(() => {}); },
           row: (n) => { (it.dirty ||= new Set()).add(n); changed(); }, odd: (o) => odd(it, job, signal, o) } }, signal);
-      Object.assign(it, { recipe: out.recipe, rows: out.rows, claim: out.claim, stopped: out.stopped, pages: out.pages });
-      const checked = report(out.recipe, out.rows.map((r) => r.cells), { claim: out.claim, doubles: out.doubles, stopped: out.stopped });
+      Object.assign(it, { recipe: out.recipe, rows: out.rows, claim: out.claim, stopped: out.stopped, pages: out.pages, lang: out.lang });
+      const checked = report(out.recipe, out.rows.map((r) => r.cells), { claim: out.claim, doubles: out.doubles, stopped: out.stopped, apart: out.apart });
       it.report = checked.list;
       it.full = checked.full;
       const plain = { rows: out.rows.map((r) => r.cells), names: names(it), full: checked.full };
@@ -169,6 +165,8 @@ module.exports = (ctx) => {
       // A round that broke off early must not make everything look new next time.
       if (out.rows.length && (checked.full || !was || out.rows.length >= was.rows.length)) it.saved = (await lists.put({ id: it.saved, name: it.name || it.title || it.host, url: it.url, recipe: out.recipe, rows: out.rows, full: checked.full })).id;
       it.phase = 'done';
+      it.made = Date.now();
+      it.last = null;
       it.step = '';
       touched();
       if (it.send) { const { answer } = await take(it.send).catch((e) => ({ answer: e.message })); return `${outcome(it)} ${answer}`; }
@@ -176,18 +174,23 @@ module.exports = (ctx) => {
     } catch (e) {
       const stopped = signal?.aborted;
       Object.assign(it, { phase: it.rows.length ? 'done' : 'refused', step: '', stopped: stopped ? 'user' : 'problem', why: stopped ? 'You stopped it.' : e.short || e.why ? why(e, it) : said_(e), refused: e.refused || e.why || 'problem', offers: [] });
+      const failed = `I couldn’t do the table from ${it.host}. ${it.why}`, back = !stopped && it.last ? ` ${still(it)}` : '';
+      if (it.last && now === it) now = Object.assign(it.last, { report: [{ kind: 'odd', text: stopped ? 'You stopped the new round, so this is the table from before.' : `The new round did not work, so this is the table from before. ${it.why}` }, ...it.last.report.filter((r) => !r.again)] }), (now.report[0].again = true), touched();
       if (stopped) throw e;
-      return `I couldn’t do the table from ${it.host}. ${it.why}`;
+      return failed + back;
     } finally {
       tab?.close();
       it.live = '';
       changed(true);
     }
   }
+  /** What they had before the new round, which did not come to anything. */
+  const still = (it) => `I still have the table from ${from(it.last.made)}, with ${many(it.last.rows.length, 'entry')}.`;
+  const from = (at) => { const d = when(at); return d === 'the last time today' ? new Date(at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) : d; };
   const why = (e, it) => (e.why === 'robots' ? require('../webtable/allowed').refusal('robots', { host: it.host }) : e.message);
   const lead = (it) => (d) => { const i = it.recipe.columns.findIndex((c) => !c.section && c.take === 'text'); return i < 0 ? '' : and(d.fresh.slice(0, 2).map((n) => `“${recipes.clip(it.rows[n].cells[i], 50)}”`)); };
   function outcome(it) {
-    const n = many(it.rows.length, 'entry'), broke = { user: 'You stopped it there.', odd: 'I stopped where the page looked different.', refused: 'Then the site didn’t let me on.', busy: 'Then the site asked me to slow down, so I stopped.', robots: 'The next page is off limits for programs, so I stopped there.', login: 'Then the site wanted a sign-in, so I stopped.', paywall: 'Then came a paywall, so I stopped.', robot: 'Then the site checked for robots, so I stopped.' }[it.stopped] || '';
+    const n = many(it.rows.length, 'entry'), broke = { user: 'You stopped it there.', odd: 'I stopped where the page looked different.', refused: 'Then the site didn’t let me on.', busy: 'Then the site asked me to slow down, so I stopped.', away: 'The list goes on at another site, so I stopped there.', robots: 'The next page is off limits for programs, so I stopped there.', login: 'Then the site wanted a sign-in, so I stopped.', paywall: 'Then came a paywall, so I stopped.', robot: 'Then the site checked for robots, so I stopped.' }[it.stopped] || '';
     const amiss = it.report?.find((r) => r.kind === 'odd');
     return [`The table from ${it.host} has ${n}.`, broke, it.diff ? told(it.diff, lead(it)) : '', amiss?.text || '', it.diff || it.send ? '' : 'Say “send it to Excel”, or open “Table from a website”.'].filter(Boolean).join(' ');
   }
@@ -211,7 +214,10 @@ module.exports = (ctx) => {
     if (!l) throw oops('I don’t have a saved list like that. “Table from a website” in my window shows them.');
     if (now && ['running', 'paused', 'asking'].includes(now.phase)) throw oops('I am still collecting a table. I can do that one after it.');
     looking?.abort();
-    now = { phase: 'columns', saved: l.id, name: l.name, url: l.url, host: new URL(l.url).hostname.replace(/^www\./, ''), title: l.name, recipe: structuredClone(l.recipe), rows: [], found: null, at: 0, cost: 0, rules: null, again: true };
+    // The finished table stays until the new one has come: the site may be off today.
+    const kept = now?.phase === 'done' && now.saved === l.id && now.made ? now : null, old = kept ? null : lists.rows(l.id);
+    const last = kept || (old?.rows.length ? { phase: 'done', saved: l.id, name: l.name, url: l.url, host: new URL(l.url).hostname.replace(/^www\./, ''), title: l.name, recipe: structuredClone(l.recipe), rows: old.rows.map((cells) => ({ cells, from: l.url, at: l.at })), found: null, at: 0, cost: 0, full: l.full, report: [], gone: [], made: l.at } : null);
+    now = { phase: 'columns', last, saved: l.id, name: l.name, url: l.url, host: new URL(l.url).hostname.replace(/^www\./, ''), title: l.name, recipe: structuredClone(l.recipe), rows: [], found: null, at: 0, cost: 0, rules: null, again: true };
     now.found = null;
     const { spent } = start(now);
     return { answer: `I’m getting “${l.name}” again and compare it with ${when(l.at)}.`, spent };
@@ -234,6 +240,7 @@ module.exports = (ctx) => {
   // --- out of the window ----------------------------------------------------------------------------------------------
   const folder = () => path.join(app.getPath('documents'), 'Bob');
   async function take(as, it = now) {
+    if (!it?.rows.length && it?.last) { const got = await take(as, it.last); return { ...got, answer: `The new round is not done yet, so this is the table from ${from(it.last.made)}. ${got.answer}` }; }
     if (!it?.rows.length) throw oops('There is no table yet.');
     const cells = grid(it), name = it.name || it.title || it.host;
     if (as === 'sheets') {
@@ -242,11 +249,11 @@ module.exports = (ctx) => {
       await (ctx.openLink || ((u) => ctx.shell.openExternal(u)))('https://sheets.new');
       return { answer: `I copied ${many(it.rows.length, 'row')} and opened a new Google Sheet. Press Ctrl and V in its first cell.` };
     }
-    const file = await saveFile(cells, { name, as, dir: folder() });
+    const file = await saveFile(cells, { name, as, dir: folder(), lang: it.lang }), open_ = as === 'xlsx' ? unsure(cells, it.lang) : { names: [] };
     it.file = file;
     changed(true);
     const problem = await Promise.resolve(ctx.shell?.openPath?.(file)).catch((e) => e.message);
-    return { answer: `I saved “${path.basename(file)}” in Documents, Bob${problem ? ', but no program here opens it' : ''}.`, file };
+    return { answer: `I saved “${path.basename(file)}” in Documents, Bob${problem ? ', but no program here opens it' : ''}.${open_.names.length ? ` I left ${and(open_.names.map((n) => `“${n}”`))} as text, because “${open_.sample}” can be read in two ways.` : ''}`, file };
   }
 
   // --- what is said -----------------------------------------------------------------------------------------------------
@@ -258,7 +265,7 @@ module.exports = (ctx) => {
     if (act === 'make') return begin(wish.url, wish);
     if (act === 'start') return start();
     if (['add', 'drop', 'only', 'rename', 'other'].includes(act)) return change(wish);
-    if (act === 'stop') return stop() ? { answer: 'I stopped the table.' } : { answer: 'I’m not collecting a table right now.' };
+    if (act === 'stop') { const last = now?.last; return stop() ? { answer: `I stopped the table.${last ? ` ${still({ last })}` : ''}` } : { answer: 'I’m not collecting a table right now.' }; }
     if (act === 'pause' || act === 'resume') return { answer: hold(act === 'pause') ? (act === 'pause' ? 'I’m pausing. Say “carry on” when you like.' : 'I’m going on.') : 'I’m not collecting a table right now.' };
     touched();
     if (act === 'export') return take(wish.as);
@@ -287,6 +294,7 @@ module.exports = (ctx) => {
     if (info.practice || info.wasAsked) return null;
     const wish = understand(text, { state: recent() ? phase() || '' : '' });
     if (!wish) return null;
+    if (wish.web) { const w = agent.front?.(); if (!w || (w.exe && !isBrowser(w))) return null; }
     return { care: wish.sure ? 'soon' : 'certain', run: async () => {
       let got;
       try { got = await follow(wish); } catch (e) {
@@ -309,7 +317,7 @@ module.exports = (ctx) => {
         count: it.found ? listed(it)?.count : 0, claim: it.claim || it.found?.claim || null, lists: it.found?.lists.length || 0, most: MOST,
         columns: it.recipe?.columns.map((c) => ({ name: c.name, sample: c.sample || '', detail: !!c.detail, link: c.take === 'link', fill: c.fill })) || [], key: it.recipe?.key || [],
         extra: it.phase === 'columns' && it.found ? extras(it).slice(0, 14).map((c) => ({ id: c.id, name: c.name, sample: recipes.clip(c.samples[0], 60), detail: !!c.detail })) : [],
-        time: it.phase === 'columns' && it.found ? minutes(it, Math.min(MOST, it.found.claim?.n || listed(it).count)) : '', terms: it.terms ? { read: !!it.terms.read } : null,
+        terms: it.terms ? { read: !!it.terms.read } : null,
         total: it.rows.length, saved: !!it.saved, file: it.file ? path.basename(it.file) : '', stopped: it.stopped || '', report: it.report || [], full: !!it.full,
         diff: it.diff && { fresh: it.diff.fresh.length, changed: it.diff.changed.size, gone: it.diff.sure ? it.diff.gone.length : null, said: told(it.diff) } },
       saved: lists.list().map((l) => ({ ...l, host: new URL(l.url).hostname.replace(/^www\./, '') })),

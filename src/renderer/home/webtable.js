@@ -68,7 +68,7 @@ export async function mount(el, { call, on, ui }) {
         h('div', { class: 'wt-cols' }, h('h3', {}, 'Columns'), list, extra)),
       now.terms && note(now.terms.read ? 'Its robots file and its terms allow it.' : 'Its robots file allows it. I could not find or read its terms, so have a look at them yourself.', now.terms.read ? 'safe' : 'tip'),
       now.claim?.n > now.most && note(`I take ${now.most.toLocaleString('en-US')} entries at most.`, 'tip'),
-      ui.acts({ away: button('Never mind', () => work('clear'), 'quiet'), quiet: h('span', { class: 'wt-time' }, `${now.time[0].toUpperCase()}${now.time.slice(1)}${now.cost > 0 ? ` · ${cents(now.cost)} so far` : ''}`), other: [now.lists > 1 && button('Another list', () => work('change', { act: 'other' }))].filter(Boolean), main: go }));
+      ui.acts({ away: button('Never mind', () => work('clear'), 'quiet'), quiet: now.cost > 0 && h('span', { class: 'wt-time' }, `${cents(now.cost)} so far`), other: [now.lists > 1 && button('Another list', () => work('change', { act: 'other' }))].filter(Boolean), main: go }));
   }
   const title = (now, sub, act) => h('header', { class: 'wt-title' }, h('div', {}, h('h2', { dir: 'auto' }, now.title || now.host), h('p', {}, sub)), act);
 

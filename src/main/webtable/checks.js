@@ -19,11 +19,13 @@ function differs(recipe, before, got, { first } = {}) {
   return '';
 }
 
+const say = (n) => n.toLocaleString('en-US');
 /** What to tell of the finished table. @param o.claim { n, said } what the page says  @param o.doubles how many stood there twice */
-function report(recipe, rows, { claim, doubles = 0, stopped = '', most = 2000 } = {}) {
+function report(recipe, rows, { claim, doubles = 0, stopped = '', most = 2000, apart = 0 } = {}) {
   const out = [], n = rows.length, near = claim && Math.abs(claim.n - (n + doubles)) <= Math.max(0, Math.floor(claim.n * 0.005));
   const empty = recipe.columns.map((c, i) => ({ name: c.name, n: rows.filter((r) => !r[i]).length })).filter((c) => c.n);
-  if (claim && !stopped) out.push(near || claim.n === n ? { kind: 'good', text: `The page speaks of ${claim.n.toLocaleString('en-US')}, and that is what I have.` } : { kind: 'odd', text: `The page speaks of ${claim.n.toLocaleString('en-US')}, but I have ${n.toLocaleString('en-US')}${doubles ? ` and ${doubles} that stood there twice` : ''}.` });
+  if (claim && !stopped) out.push(near || claim.n === n ? { kind: 'good', text: claim.n === n ? `The page says ${say(n)}, and I have all ${say(n)}.` : `The page says ${say(claim.n)}, and I have ${say(n)}.` } : { kind: 'odd', text: `The page says ${say(claim.n)}, but I have ${say(n)}${doubles ? ` and ${doubles} that stood there twice` : ''}.` });
+  if (apart) out.push({ kind: 'odd', text: apart === 1 ? 'One row of the table is built in another way, so I left it out.' : `${say(apart)} rows of the table are built in another way, so I left them out.` });
   if (n >= most) out.push({ kind: 'odd', text: `I stop at ${most.toLocaleString('en-US')} entries at a time.` });
   if (doubles) out.push({ kind: 'note', text: `${doubles} ${doubles === 1 ? 'entry' : 'entries'} stood there twice. I kept each once.` });
   for (const e of empty.slice(0, 4)) out.push({ kind: 'note', text: e.n === n ? `“${e.name}” is empty everywhere.` : `“${e.name}” is empty in ${e.n.toLocaleString('en-US')} of ${n.toLocaleString('en-US')}.` });

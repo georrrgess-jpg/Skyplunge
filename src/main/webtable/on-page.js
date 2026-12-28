@@ -119,7 +119,7 @@ function listOnPage(req) {
       return '';
     }
     if (at.own) return loose([...partsOf(entry)[0].childNodes]);
-    if (at.cell !== undefined) el = partsOf(entry)[0].cells?.[at.cell];
+    if (at.cell !== undefined) el = entry.cells && across(entry)[at.cell];
     else el = inside(entry, at.css)[at.n || 0];
     if (!el) return '';
     const out = take === 'link' ? (el.matches('a[href]') ? href(el) : href(el.querySelector('a[href]') || document.createElement('a'))) : take === 'date' ? clean(el.getAttribute('datetime')) : take === 'image' ? el.currentSrc || el.src || '' : take === 'alt' ? clean(el.alt) : take === 'said' ? clean(el.getAttribute('aria-label') || el.title) : textOf(el);
@@ -149,8 +149,44 @@ function listOnPage(req) {
     return places.reduce((n, p) => n + top(p) * p.length, 0) / some.flat().length - all_ > 0.2;
   }
 
+  // A date that goes across three matches stands in the first of the three rows only. Laid out as one sees it, each row has all of its values.
+  const laid = new Map();
+  /** The cell at each place of a row, also one that began further up or further left. */
+  function across(row) {
+    const table = row.closest('table');
+    if (!laid.has(table)) {
+      const map = new Map(), open = [], rows = [...table.rows];
+      rows.forEach((r, y) => {
+        const line = [];
+        for (let x = 0; x < open.length; x++) if (open[x]?.left > 0 && open[x].part === r.parentElement) line[x] = open[x].cell, open[x].left--; else open[x] = null;
+        let x = 0;
+        for (const cell of r.cells) {
+          while (line[x]) x++;
+          const wide = Math.min(cell.colSpan || 1, 200), high = cell.rowSpan === 0 ? rows.length : Math.min(cell.rowSpan || 1, rows.length - y);
+          for (let k = 0; k < wide; k++) (line[x + k] = cell), (open[x + k] = high > 1 ? { cell, left: high - 1, part: r.parentElement } : null);
+          x += wide;
+        }
+        map.set(r, line);
+      });
+      laid.set(table, map);
+    }
+    return laid.get(table).get(row) || [];
+  }
+  const several = (r) => new Set(across(r)).size;
   /** As wide as the others, and not one cell across all of them. */
-  const fits = (r, usual) => [...r.cells].reduce((n, c) => n + c.colSpan, 0) === usual && r.cells.length > usual / 2;
+  const fits = (r, usual) => across(r).length === usual && several(r) > usual / 2;
+  /** The names of the columns. Two rows of them, "Population" over "2010" and "2020", are put together. */
+  function headsOf(table, usual) {
+    const rows = [...table.rows], top = [], one = (r) => r.cells.length && [...r.cells].every((c) => c.tagName === 'TH');
+    for (const r of rows) { if (r.closest('tfoot') || !textOf(r)) continue; if (!(one(r) || r.closest('thead'))) break; if (several(r) > 1) top.push(r); }
+    if (!top.length) { const r = rows.find((x) => one(x) && x.cells.length > 1 && !x.closest('tfoot')); if (r) top.push(r); }
+    return Array.from({ length: usual }, (_, i) => {
+      const cells_ = [...new Set(top.map((r) => across(r)[i]).filter(Boolean))], last = cells_.at(-1);
+      // Under a heading that goes over several columns and has nothing below it, only the first one is sure to be meant.
+      if (!last || (last.colSpan > 1 && across(last.parentElement)[i - 1] === last)) return '';
+      return cells_.map(textOf).filter(Boolean).join(' ');
+    });
+  }
   function groups() {
     const out = [], tables = new Set();
     for (const table of all('table')) {
@@ -159,11 +195,10 @@ function listOnPage(req) {
       const css = `${pathOf(table)} ${table.tBodies.length ? '> tbody ' : ''}> tr`;
       if (tables.has(css)) continue;
       tables.add(css);
-      const rows = [...table.rows].filter((r) => r.cells.length > 1 && !r.closest('tfoot')), head = rows.find((r) => [...r.cells].every((c) => c.tagName === 'TH')), body = all(css).filter((r) => r.querySelector('td') && r.cells.length > 1 && textOf(r));
-      const usual = body.map((r) => [...r.cells].reduce((n, c) => n + c.colSpan, 0)).sort((a, b) => a - b)[body.length >> 1];
+      const body = all(css).filter((r) => r.querySelector('td') && several(r) > 1 && textOf(r)), usual = body.map((r) => across(r).length).sort((a, b) => a - b)[body.length >> 1];
       const good = body.filter((r) => fits(r, usual));
       if (good.length < 3 || usual < 2) continue;
-      out.push({ kind: 'table', css: `${css}:has(> td)`, entries: good, table, names: head ? [...head.cells].flatMap((c) => [textOf(c), ...Array(c.colSpan - 1).fill('')]) : [], usual });
+      out.push({ kind: 'table', css: `${css}:has(> td)`, entries: good, table, names: headsOf(table, usual), usual });
     }
     const known = new Set();
     for (const parent of all('body *')) {
@@ -243,10 +278,10 @@ function listOnPage(req) {
     some.forEach((entry, row) => { for (const [key, c] of cells(entry)) { const it = by.get(key) || by.set(key, { ...c, key, values: [] }).get(key); it.values[row] = c.value; } });
     let list = [...by.values()], n = some.length;
     if (group.kind === 'table') list = Array.from({ length: group.usual }, (_, i) => {
-      const values = some.map((r) => textOf(r.cells[i])), link = some.filter((r) => { const a = r.cells[i]?.querySelector('a[href]'); return a && href(a) && !/^#/.test(a.getAttribute('href')); }).length;
-      const box = some.find((r) => r.cells[i])?.cells[i];
+      const values = some.map((r) => textOf(across(r)[i])), link = some.filter((r) => { const a = across(r)[i]?.querySelector('a[href]'); return a && href(a) && !/^#/.test(a.getAttribute('href')); }).length;
+      const box = across(some[0])[i];
       return [{ at: { css: 'td', cell: i }, take: 'text', values, tag: 'td', words: `${box?.className || ''} ${box?.dataset.label || ''}`, label: group.names[i] || box?.dataset.label || '', key: 't' + i },
-        link > n * 0.5 && { at: { css: 'td', cell: i }, take: 'link', values: some.map((r) => href(r.cells[i]?.querySelector('a[href]') || document.createElement('a'))), tag: 'a', words: '', key: 'l' + i }];
+        link > n * 0.5 && { at: { css: 'td', cell: i }, take: 'link', values: some.map((r) => href(across(r)[i]?.querySelector('a[href]') || document.createElement('a'))), tag: 'a', words: '', key: 'l' + i }];
     }).flat().filter(Boolean);
     const out = [];
     for (const c of list) {
@@ -406,8 +441,8 @@ function listOnPage(req) {
     return at.css ? textOf(document.querySelector(at.css)) : '';
   }
 
-  const { op } = req;
-  if (op === 'find') return { url: location.href, wall: walls(), lists: find(), next: next(), claim: claim(3), site: site() };
+  const { op } = req, lang = (document.documentElement.lang || '').toLowerCase().slice(0, 2);
+  if (op === 'find') return { url: location.href, wall: walls(), lists: find(), next: next(), claim: claim(3), site: site(), lang };
   if (op === 'site') return { url: location.href, wall: walls(), site: site(), text: textOf(document.body).slice(0, 120000) };
   if (op === 'fields') return { url: location.href, wall: walls(), fields: fields() };
   if (op === 'field') return { url: location.href, wall: walls(), values: req.at.map(field) };
@@ -415,7 +450,7 @@ function listOnPage(req) {
     const { recipe, from = 0 } = req, entries = entriesOf(recipe.entry).filter((e) => !away(partsOf(e)[0]));
     const good = recipe.usual ? entries.filter((r) => r.cells && fits(r, recipe.usual)) : entries;
     const rows = good.slice(from, from + 2100).map((e) => recipe.columns.map((c) => (c.detail ? '' : c.section ? headOf(partsOf(e)[0]) : value(e, c).slice(0, 2000))));
-    return { url: location.href, wall: walls(), rows, entries: good.length, odd: entries.length - good.length - entries.filter((r) => recipe.usual && r.cells?.length === 1).length, links: recipe.open ? good.slice(from, from + 2100).map((e) => value(e, recipe.open)) : [], next: next(), claim: claim(3) };
+    return { url: location.href, wall: walls(), rows, entries: good.length, odd: entries.length - good.length - entries.filter((r) => recipe.usual && r.cells && several(r) < 2).length, lang, links: recipe.open ? good.slice(from, from + 2100).map((e) => value(e, recipe.open)) : [], next: next(), claim: claim(3) };
   }
   if (op === 'count') return { url: location.href, wall: walls(), entries: entriesOf(req.entry).length, height: document.documentElement.scrollHeight };
   if (op === 'scroll') { const box = entriesOf(req.entry).at(-1); partsOf(box || document.body).at(-1).scrollIntoView({ block: 'end' }); window.scrollTo(0, document.documentElement.scrollHeight); return { url: location.href }; }

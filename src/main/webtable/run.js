@@ -19,11 +19,11 @@ async function ask(tab, request) {
   return out;
 }
 
-/** @param o { recipe, url, rules: robots, on: { rows(rows), row(n, row), step(text), odd({ what, rows, page }) -> true | false }, wait(ms, signal), hold(signal), random, most, start }
- *  @returns { recipe, rows: [{ cells, from, at }], pages, doubles, claim, stopped } */
+/** @param o { recipe, url, rules: robots, rulesOf(url), on: { rows(rows), row(n, row), step(text), odd({ what, rows, page }) -> true | false }, wait(ms, signal), hold(signal), random, most, start }
+ *  @returns { recipe, rows: [{ cells, from, at }], pages, doubles, claim, stopped, lang, apart } `apart`: rows of the table that are built in another way */
 async function collect(tab, o, signal) {
   const { rules, on, wait, hold = async () => {}, random = Math.random, most = MOST } = o;
-  let { recipe } = o, url = o.url, claim = null, doubles = 0, pages = 0, seen = 0, stopped = '', mended = false, empty = 0;
+  let { recipe } = o, url = o.url, claim = null, doubles = 0, pages = 0, seen = 0, stopped = '', mended = false, empty = 0, lang = o.lang || '', apart = 0;
   const rows = [], known = new Set(), visited = new Set(), links = [];
   const pause = async (kind) => {
     const [low, high] = PAUSE[kind], ms = low + random() * (high - low);
@@ -31,14 +31,20 @@ async function collect(tab, o, signal) {
     await hold(signal);
     signal?.throwIfAborted();
   };
-  const check = (at) => { if (!rules.allows(at)) throw stop('robots', 'robots'); };
+  // Another site has rules and terms of its own, which nobody has read. "www." in front, or a lock on the door, is the same site with a file of its own.
+  const host = (at) => new URL(at).hostname.replace(/^www\./, '');
+  const check = async (at) => {
+    if (host(at) !== host(o.url)) throw stop('The list goes on at another site. I only collect from the one that you chose.', 'away');
+    const own = new URL(at).origin === new URL(o.url).origin || !o.rulesOf ? rules : await o.rulesOf(at);
+    if (!own?.allows(at)) throw stop('robots', 'robots');
+  };
   const alright = (got) => {
     if (got.wall) throw stop(WALL[got.wall], got.wall);
     if ([401, 402, 403].includes(tab.status)) throw stop('The site doesn’t let me on any further.', 'refused');
     if (tab.status === 429 || tab.status === 503) throw stop('The site asks me to slow down, so I stopped there.', 'busy');
     return got;
   };
-  const go = async (to) => { check(to); await tab.go(to, signal); if (tab.url && tab.url !== to) check(tab.url); };
+  const go = async (to) => { await check(to); await tab.go(to, signal); if (tab.url && tab.url !== to) await check(tab.url); };
 
   const take = (got) => {
     const key = keyOf(recipe), fresh = [];
@@ -64,6 +70,8 @@ async function collect(tab, o, signal) {
       signal?.throwIfAborted();
       let got = alright(await ask(tab, { op: 'read', recipe, from: seen }));
       claim ||= got.claim;
+      lang ||= got.lang || '';
+      if (!seen) apart += got.odd || 0;
       pages++;
       const grown = seen > 0;
       const what = grown && !got.rows.length ? '' : differs(recipe, rows.map((r) => r.cells), got, { first: pages === 1 });
@@ -97,7 +105,7 @@ async function collect(tab, o, signal) {
         const before = JSON.stringify(got.rows.slice(0, 3)), was = tab.url;
         if (!(await ask(tab, { op: 'press', name })).pressed) break;
         await tab.settle(signal);
-        if (tab.url !== was) check(tab.url);
+        if (tab.url !== was) await check(tab.url);
         // The same rows again: "next" did nothing, or takes its time.
         for (let i = 0; i < 12 && JSON.stringify((await ask(tab, { op: 'read', recipe, from: 0 })).rows.slice(0, 3)) === before; i++) await wait(SETTLE / 12, signal);
         seen = 0;
@@ -127,7 +135,8 @@ async function collect(tab, o, signal) {
         if (!to || new URL(to).origin !== home || !rules.allows(to)) continue;
         await pause('entry');
         on.step(`Opening entry ${n + 1} of ${rows.length}`);
-        await go(to);
+        // An entry that leads to another site stays as it is.
+        try { await go(to); } catch (e) { if (e.why === 'away' || e.why === 'robots') continue; throw e; }
         const got = alright(await ask(tab, { op: 'field', at: inside.map(([c]) => c.detail) }));
         inside.forEach(([, i], k) => (rows[n].cells[i] = String(got.values[k] || '').slice(0, 2000)));
         missing = got.values.some(Boolean) ? 0 : missing + 1;
@@ -140,7 +149,7 @@ async function collect(tab, o, signal) {
     // What is there already is worth keeping, and it is said that it is not all.
     stopped = signal?.aborted ? 'user' : e.why;
   }
-  return { recipe, rows, pages, doubles, claim, stopped, mended };
+  return { recipe, rows, pages, doubles, claim, stopped, mended, lang, apart };
 }
 
 module.exports = { collect, ask, MOST };

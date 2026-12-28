@@ -175,7 +175,7 @@ module.exports = (ctx) => {
     const film = await session.load({ link, signal });
     if (!film.cues.length) return session.offerListening(film, { act: 'follow', file });
     home?.open?.('video');
-    if (!agent.running) talk.emit('caption', { kind: 'say', text: 'I’m reading the video. That takes a minute or two.' });
+    if (!agent.running) talk.emit('caption', { kind: 'say', text: 'I’m reading the video.' });
     const r = await lesson.read(session.player, { file });
     wantFile = 0;
     return r;

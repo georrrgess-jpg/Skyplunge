@@ -63,7 +63,7 @@ test('“Turn this website into a table”: columns first, changed by voice, the
   const { rows, recipe, report } = s.api.now;
   assert.deepEqual(rows.map((r) => r.cells[0]), by('shop cards').rows.map((e) => e.name));
   assert.deepEqual(recipe.columns.map((c) => c.name), ['Product', 'Price', 'Link', 'Availability']);
-  assert.equal(report[0].text, 'The page speaks of 48, and that is what I have.');
+  assert.equal(report[0].text, 'The page says 48, and I have all 48.');
   // Between two pages there is a pause of seconds, and nothing is asked for twice as fast.
   const pages = s.waits.filter((w) => w >= 2600);
   assert.equal(pages.length, 3);
@@ -202,4 +202,87 @@ test('Pause, stop, private windows, an address in the sentence, and rows that co
   assert.match(await s.say('stop the table'), /stopped/);
   await s.done();
   assert.equal((await s.call('view')).now.stopped, 'user');
+});
+
+/** A page that a test writes itself, from the sentence to the finished table. */
+async function made(s, id, html, start = 'start') {
+  s.site.world.pages = { ...s.site.world.pages, [id]: html };
+  s.address = { address: `${s.site.url}/${id}`, hidden: false };
+  const first = await s.say('turn this website into a table');
+  if (s.api.now.phase !== 'columns') return first;
+  await s.say(start);
+  return s.done();
+}
+
+test('A cell that goes over several rows counts for each of them, and two rows of names are one', { skip }, async (t) => {
+  const s = await setup(t), days = [0, 1, 2, 3];
+  await made(s, 'matches', `<title>Matches</title><h1>Results</h1><table><thead><tr><th>Date</th><th>Home</th><th>Away</th><th>Score</th></tr></thead><tbody>${days.map((d) => [0, 1, 2].map((i) => `<tr>${i ? '' : `<td rowspan=3>May ${d + 1}</td>`}<td>Team ${d}${i}</td><td>Club ${i}${d}</td><td>${d}:${i}</td></tr>`).join('')).join('')}</tbody></table>`);
+  assert.deepEqual(s.api.now.recipe.columns.map((c) => c.name), ['Date', 'Home', 'Away', 'Score']);
+  assert.deepEqual(s.api.now.rows.map((r) => r.cells), days.flatMap((d) => [0, 1, 2].map((i) => [`May ${d + 1}`, `Team ${d}${i}`, `Club ${i}${d}`, `${d}:${i}`])));
+  const towns = ['Rome', 'Oslo', 'Bern', 'Lyon', 'Kyiv', 'Riga'];
+  await made(s, 'towns', `<title>Towns</title><table><tr><th rowspan=2>City</th><th colspan=2>Population</th></tr><tr><th>2010</th><th>2020</th></tr>${towns.map((c, i) => `<tr><td>${c}</td><td>${i + 1}00,000</td><td>${i + 1}20,000</td></tr>`).join('')}</table>`);
+  assert.deepEqual(s.api.now.recipe.columns.map((c) => c.name), ['City', 'Population 2010', 'Population 2020']);
+  assert.deepEqual(s.api.now.rows.map((r) => r.cells), towns.map((c, i) => [c, `${i + 1}00,000`, `${i + 1}20,000`]));
+  // What does not fit is left out, and that is said.
+  await made(s, 'uneven', `<title>Uneven</title><table><tr><th>Name</th><th>Price</th><th>Stock</th></tr>${towns.map((c, i) => `<tr><td>${c} lamp</td><td>$${i + 3}.00</td><td>${i} left</td></tr>`).join('')}<tr><td>Oval lamp</td><td>sold</td></tr></table>`);
+  assert.equal(s.api.now.rows.length, 6);
+  assert.ok(s.api.now.report.some((r) => r.text === 'One row of the table is built in another way, so I left it out.'), JSON.stringify(s.api.now.report));
+});
+
+test('Prices reach Excel as the numbers they are, and what can be read in two ways stays a text and is said', { skip }, async (t) => {
+  const s = await setup(t), shop = (lang, prices) => `<html lang="${lang}"><title>Shop</title><h1>Laptops</h1><ul>${prices.map((p, i) => `<li class=i><a href="/p/${i}"><h3>Rechner ${i}</h3></a><span class=price>${p}</span></li>`).join('')}</ul>`;
+  const column = async (id, lang, prices) => { await made(s, id, shop(lang, prices)); const said = await s.say('send it to excel'), xml = require('../src/main/toolkit/sheets').readXlsx(fs.readFileSync(s.opened.at(-1)))[0].rows, at = xml[0].findIndex((h) => /price/i.test(h)); return { said, cells: xml.slice(1).map((r) => r[at]) }; };
+  const de = await column('de', 'de', ['1.299 €', '999 €', '2.499 €', '1.749 €', '849 €', '1.099 €']);
+  assert.deepEqual(de.cells.map((c) => parseFloat(String(c).replace(/[^\d.]/g, ''))), [1299, 999, 2499, 1749, 849, 1099]);
+  const odd = await column('odd', 'en', ['1.299 €', '999 €', '2.499 €', '1.749 €', '849 €', '1.099 €']);
+  assert.match(odd.said, /I left “.*” as text, because “1\.299 €” can be read in two ways\./);
+  assert.equal(odd.cells[0], '1.299 €');
+});
+
+test('A round that comes to nothing does not cost them the table that they have', { skip }, async (t) => {
+  const s = await setup(t);
+  s.address = s.at('shop table');
+  await s.say('turn this website into a table');
+  await s.say('start');
+  await s.done();
+  assert.equal(s.api.now.rows.length, 40);
+  s.site.world.wall = '<h1>Report</h1><p>Subscribe to continue reading.</p>';
+  await s.say('the same again');
+  assert.match(await s.say('send it to excel'), /^The new round is not done yet, so this is the table from \d+:\d\d .M\. I saved/);
+  assert.match(await s.done(), /paywall.* I still have the table from \d+:\d\d .M, with 40 entries\.$/);
+  assert.equal(s.api.now.rows.length, 40);
+  assert.match(await s.say('make it a csv'), /\.csv” in Documents/);
+  s.site.world.wall = undefined;
+  await s.say('the same again');
+  assert.match(await s.say('stop the table'), /^I stopped the table\. I still have the table from .*40 entries\.$/);
+  await s.done();
+  assert.equal(s.api.now.rows.length, 40);
+});
+
+test('He stays at the site that was chosen: another one has rules that nobody has read', { skip }, async (t) => {
+  const s = await setup(t), other = await serve({ robots: 'User-agent: *\nDisallow: /' });
+  t.after(() => other.close());
+  // 127.0.0.1 and localhost are two sites as good as any.
+  const away = other.url.replace('127.0.0.1', 'localhost'), row = (i) => `<li class=x><a href="/p/${i}"><h3>Lamp ${i}</h3></a><span class=price>$${i}.50</span></li>`;
+  const said = await made(s, 'away', `<title>Lamps</title><p>40 results</p><ul>${[...Array(20)].map((_, i) => row(i)).join('')}</ul><div class="pagination"><a rel=next href="${away}/l1?page=2">Next</a></div>`);
+  assert.equal(s.api.now.rows.length, 20);
+  assert.match(said, /goes on at another site, so I stopped there/);
+  assert.ok(!other.asked.some((q) => /^\/l1/.test(q.path)), 'the other site was asked for its page');
+});
+
+test('A page that says no to programs, and a list of members with uncommon names, are left alone', { skip }, async (t) => {
+  const s = await setup(t), shop = (robots) => `<title>Shop</title><meta name=robots content="${robots}"><ul>${[...Array(9)].map((_, i) => `<li class=x><h3>Lamp ${i}</h3><span class=price>$${i}.50</span></li>`).join('')}</ul>`;
+  assert.match(await made(s, 'noai', shop('noai, noimageai')), /asks programs in the page itself to leave it alone/);
+  assert.match(await made(s, 'fine', shop('index, follow')), /has 9 entries/);
+  const who = ['Rowan Ellery', 'Priya Raman', 'Smith, Priya', 'Ottilie Brandt', 'Kofi Mensah', 'Ines Duarte'];
+  for (const title of ['Members directory', 'Our members', 'Allotment list 2027']) assert.match(await made(s, 'who', `<title>${title}</title><h1>${title}</h1><table><tr><th>Name</th><th>Phone</th><th>Address</th></tr>${who.map((n, i) => `<tr><td>${n}</td><td>0555 01${i}2</td><td>${i + 1} Mill Lane</td></tr>`).join('')}</table>`), /private people/, title);
+});
+
+test('No time is told that nobody asked for', { skip }, async (t) => {
+  const s = await setup(t);
+  s.address = s.at('shop cards');
+  await s.say('turn this website into a table');
+  assert.equal((await s.call('view')).now.time, undefined);
+  assert.doesNotMatch(await s.say('start'), /takes|minute/);
+  await s.done();
 });

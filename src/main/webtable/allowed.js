@@ -94,15 +94,30 @@ const person = (s) => {
   return words.length >= 2 && words.length <= 4 && words.every((w) => /^\p{Lu}[\p{L}'’.-]*$|^(?:de|del|della|di|da|dos|van|von|der|den|la|le|bin|al|y|zu)$/u.test(w)) && words.some((w) => FIRST.has(w.toLowerCase().normalize('NFC')));
 };
 const mostly = (list, test, part) => list.length > 1 && list.filter(test).length >= list.length * part;
-const ABOUT_PEOPLE = /\b(?:people|persons?|members? (?:list|directory)|our members|profiles?|users|singles|dating|residents?|phone ?book|white ?pages|students|alumni|classmates|personen|mitglieder(?:liste|verzeichnis)?|telefonbuch|profile)\b/i;
+const ABOUT_PEOPLE = /\b(?:people|persons?|members? (?:list|directory)|members|profiles?|users|singles|dating|residents?|tenants|neighbou?rs|phone ?book|white ?pages|students|pupils|parents|patients|alumni|classmates|staff|employees|contacts?(?: list)?|personen|mitglieder(?:liste|verzeichnis)?|telefonbuch|profile|mitarbeiter)\b/i;
+// What companies, clubs and places are called, and what a page or a column says that is about these.
+const COMPANY = /\b(?:inc|llc|ltd|gmbh|ag|kg|ug|corp|co|plc|sarl|srl|bv|e\.?v|club|society|association|union|team|company|group|partners|services?|solutions|studio|shop|store|market|bakery|caf[eé]|bar|grill|restaurant|bistro|kitchen|pizzeria|hotel|inn|hostel|clinic|dental|pharmacy|bank|school|college|university|academy|institute|museum|gallery|theat(?:re|er)|church|library|garage|motors|salon|gym|fitness|farm|garden|center|centre|council|office|agency|foundation|trust|verein|schule|praxis|apotheke|b[aä]ckerei)\b/i;
+const TRADE = /\b(?:restaurants?|places|shops?|stores?|clubs?|hotels?|compan(?:y|ies)|business(?:es)?|firms?|suppliers?|dealers?|venues?|schools?|museums?|doctors?|clinics?|pharmacies|caf[eé]s|bars|salons?|garages?|farms?|branches|locations|services|products?|events?|eat|stay|unternehmen|gesch[aä]fte|vereine|[aä]rzte)\b/i;
+/** Two to four words with a capital, and none that a company or a place has. Which names somebody knows must not decide who is left alone. */
+const shaped = (s) => {
+  const words = String(s).replace(/^(?:mr|mrs|ms|dr|prof|herr|frau)\.?\s+/i, '').split(/[\s,]+/).filter(Boolean);
+  return words.length >= 2 && words.length <= 4 && !COMPANY.test(s) && words.every((w) => /^\p{Lu}(?:[\p{Ll}\p{M}'’.-]|\p{Lu}(?=\p{Ll}))*$|^(?:de|del|della|di|da|dos|van|von|der|den|la|le|bin|al|y|zu)$/u.test(w));
+};
 /** Whether the entries are private people. @param list what was found { columns } @param page { url, title, heading } @returns the reason, or '' */
 function people(list, { url, title = '', heading = '' }) {
   if (PEOPLE.some((p) => under(new URL(url).hostname, p))) return 'site';
-  const names = list.columns.filter((c) => c.take === 'text' && mostly(c.samples, person, 0.5));
-  if (!names.length) return ABOUT_PEOPLE.test(`${title} ${heading}`) && list.columns.some((c) => /^(?:phone|mail|address)/i.test(c.name)) && list.columns.some((c) => c.take === 'image') ? 'people' : '';
+  const said = `${title} ${heading}`, texts = list.columns.filter((c) => c.take === 'text'), about = ABOUT_PEOPLE.test(said);
+  const names = texts.filter((c) => mostly(c.samples, person, 0.5)), reach = list.columns.filter((c) => /^(?:phone|mail|e-?mail|address|street|mobile|birth|born|date of birth|telefon|adresse)/i.test(c.name) || mostly(c.samples || [], mail, 0.6));
+  const lead = list.columns.find((c) => c.take === 'text' && /^(?:title|name|member|person)/i.test(c.name)) || list.columns.find((c) => c.take === 'text' && c.unique > 0.8) || texts[0];
   // An author, a coach or a speaker beside a book, a club or an event is a value of that; a list whose entries are people is not.
-  const lead = list.columns.find((c) => c.take === 'text' && /^(?:title|name)/i.test(c.name)) || list.columns.find((c) => c.take === 'text' && c.unique > 0.8);
-  return names.some((n) => n === lead) || ABOUT_PEOPLE.test(`${title} ${heading}`) ? 'people' : '';
+  if (names.length && (names.some((n) => n === lead) || about)) return 'people';
+  if (!reach.length || !lead) return '';
+  // A list of members with their numbers, unless the members are companies.
+  if (about && !mostly(lead.samples, (s) => COMPANY.test(s), 0.5)) return 'people';
+  // Names of people nobody has to know: by their shape, and by what stands beside them.
+  if (!texts.some((c) => mostly(c.samples, shaped, 0.7) && c === lead)) return '';
+  const own = reach.some((c) => /^(?:birth|born|date of birth)/i.test(c.name)) || reach.some((c) => mostly(c.samples || [], mail, 0.6) && c.samples.some((m, i) => (lead.samples[i] || '').toLowerCase().split(/[\s,]+/).some((w) => w.length > 2 && m.toLowerCase().split('@')[0].includes(w))));
+  return own || (!TRADE.test(said) && !list.columns.some((c) => /^(?:price|rating|reviews|cuisine|category|opening|hours|website|stock)/i.test(c.name))) ? 'people' : '';
 }
 /** Whether a value is somebody's own: a private person's phone number or mail address beside their name. */
 const mail = (s) => /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(s);
@@ -110,9 +125,9 @@ const mail = (s) => /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(s);
 const WALL = { login: 'That page wants a sign-in. I don’t collect behind a login.', paywall: 'That page is behind a paywall. I don’t go round it.', robot: 'That page checks for robots. I don’t get round such a check.' };
 /** What he says when it is not allowed. @returns the words, with what is offered instead */
 function refusal(why, { host, quote = '', offers = [] }) {
-  const said = WALL[why] || { robots: `${host} does not let programs read that page: its robots file says so. So I leave it.`, unknown: `I could not read what ${host} allows, so I leave it alone for now. Try again later.`, terms: `The terms of ${host} do not allow collecting by a program${quote ? `: “${quote}”` : '.'} So I leave it.`, people: 'This list is about private people. I don’t collect people, their profiles, addresses or photos.', site: `${host} is about people and their profiles. I don’t collect those.` }[why];
+  const said = WALL[why] || { asks: `${host} asks programs in the page itself to leave it alone. So I do.`, robots: `${host} does not let programs read that page: its robots file says so. So I leave it.`, unknown: `I could not read what ${host} allows, so I leave it alone for now. Try again later.`, terms: `The terms of ${host} do not allow collecting by a program${quote ? `: “${quote}”` : '.'} So I leave it.`, people: 'This list is about private people. I don’t collect people, their profiles, addresses or photos.', site: `${host} is about people and their profiles. I don’t collect those.` }[why];
   if (why === 'people' || why === 'site') return said;
-  return offers.length ? `${said} But there is an official way: ${offers[0].name}.` : why === 'robots' || why === 'terms' ? `${said} ${EXPORT}` : said;
+  return offers.length ? `${said} But there is an official way: ${offers[0].name}.` : ['robots', 'terms', 'asks'].includes(why) ? `${said} ${EXPORT}` : said;
 }
 
 module.exports = { robots, fromAnswer, forbids, official, people, person, mail, refusal, WALL };

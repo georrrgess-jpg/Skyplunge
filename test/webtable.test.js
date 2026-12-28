@@ -140,3 +140,23 @@ test('The model may start both tools, only when they are spoken of, and hears wh
   await assert.rejects(ops.sitetable.run(agent, ops.sitetable.parse('a.example/shops'), { batch }), /terms do not allow/);
   assert.throws(() => ops.sitetable.parse('a.example and b.example'), /one address/);
 });
+
+test('What is said about a table that is there, and a list that goes into Excel', () => {
+  const { understand } = require('../src/main/webtable/voice');
+  for (const [said, act, as] of [['make it a csv', 'export', 'csv'], ['chuck it in excel', 'export', 'xlsx'], ['put this list into excel', 'export', 'xlsx'], ['do this again next monday', 'again']]) {
+    const got = understand(said, { state: 'done' });
+    assert.equal(got?.act, act, said);
+    if (as) assert.equal(got.as, as);
+    if (act === 'again') assert.equal(got.when, 'next monday');
+  }
+  for (const said of ['put this list into excel', 'can you get all the products on this page into Excel', 'extract the table from this website']) assert.equal(understand(said)?.act, 'make', said);
+  for (const said of ['make it a csv', 'chuck it in excel', 'do this again next monday', 'put this picture into excel', 'chuck it in the bin']) assert.equal(understand(said), null, said);
+});
+
+test('How the numbers of a column are written is told by its values, then by the language of the page', () => {
+  const { commaOf } = require('../src/main/webtable/export'), { number } = require('../src/main/toolkit/sheets');
+  for (const [values, lang, comma, first] of [[['1.299 €', '999 €'], 'de', true, 1299], [['1.299,00 €', '12,50 €'], '', true, 1299], [['1,5', '0,99'], 'en', true, 1.5], [['12.500', '1.250.000'], '', true, 12500], [['$1,299.00', '$12.50'], 'de', false, 1299], [['1,299', '2,499'], 'en', false, 1299], [['1.299 €', '999 €'], 'en', null], [['1.299', '2,499'], '', null], [['12.50', '3.99'], 'de', false, 12.5]]) {
+    assert.equal(commaOf(values, lang), comma, values.join(' '));
+    if (comma !== null) assert.equal(number(values[0], comma)?.v, first, values.join(' '));
+  }
+});

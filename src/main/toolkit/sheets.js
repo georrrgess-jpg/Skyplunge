@@ -144,13 +144,14 @@ const names = (sheets) => {
   });
 };
 
-/** @param sheets [{ name, rows: [[text]], comma }] @returns the bytes of a workbook */
+/** @param sheets [{ name, rows: [[text]], comma }] `comma` as in number(), or for each column its own; null there keeps the column as text  @returns the bytes of a workbook */
 function writeXlsx(sheets) {
   const called = names(sheets), files = {};
   sheets.forEach(({ rows, comma }, k) => {
+    const read = (s, x) => { const c = Array.isArray(comma) ? comma[x] : comma; return c === null ? null : number(s, c); };
     if (rows.length > ROWS || rows.some((r) => r.length > COLUMNS)) throw Object.assign(new Error(`that is more than a sheet of Excel holds (${ROWS.toLocaleString('en-US')} rows)`), { said: true });
     const wide = rows.reduce((n, r) => Math.max(n, r.length), 1), first = rows[0] || [];
-    const head = rows.length > 1 && first.filter(Boolean).length > (wide > 1 ? 1 : 0) && first.every((s) => !number(String(s), comma)) && new Set(first.filter(Boolean)).size === first.filter(Boolean).length;
+    const head = rows.length > 1 && first.filter(Boolean).length > (wide > 1 ? 1 : 0) && first.every((s, x) => !read(String(s), x)) && new Set(first.filter(Boolean)).size === first.filter(Boolean).length;
     const width = Array(wide).fill(6), body = [];
     rows.forEach((r, y) => {
       let line = '';
@@ -158,7 +159,7 @@ function writeXlsx(sheets) {
         const s = String(said ?? '');
         if (!s) return;
         if (y < 400) width[x] = Math.max(width[x], Math.min(52, Math.max(...s.split('\n').map((l) => l.length))));
-        const n = head && !y ? null : number(s, comma), ref = `${letters(x)}${y + 1}`;
+        const n = head && !y ? null : read(s, x), ref = `${letters(x)}${y + 1}`;
         line += n ? `<c r="${ref}"${n.s ? ` s="${n.s}"` : ''}><v>${n.v}</v></c>` : `<c r="${ref}"${head && !y ? ' s="1"' : ''} t="inlineStr"><is><t xml:space="preserve">${esc(s.slice(0, 32767))}</t></is></c>`;
       });
       if (line) body.push(`<row r="${y + 1}">${line}</row>`);

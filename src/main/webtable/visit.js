@@ -58,7 +58,7 @@ function visitor({ get, now = Date.now }) {
     for (let i = 0; i < 4 && !found.wall && !(found.lists[0]?.count >= 3); i++) { await wait(900, signal); found = await ask(tab, { op: 'find' }); }
     const offers = official(tab.url, found.site.offers);
     if (found.wall) throw no(found.wall, { host, offers });
-    if (/\b(?:noai|noindex,\s*nofollow,\s*noarchive|none)\b/.test(found.site.robots) && /\bnone\b/.test(found.site.robots)) throw no('robots', { host, offers });
+    if (/\b(?:noai|none)\b/.test(found.site.robots)) throw no('asks', { host, offers });
     const said = await terms(site, found, tab);
     if (said.quote) throw no('terms', { host, quote: said.quote, offers });
     if (!found.lists.length) throw Object.assign(Error('I can’t find a list on that page: nothing on it repeats. Open the page with the entries themselves.'), { short: true });
@@ -82,7 +82,7 @@ function visitor({ get, now = Date.now }) {
     // What was named in the sentence is what they want, and nothing else.
     const all = candidates(at ? { ...found, fields: [] } : found, at), missing = want.filter((w) => !named(by === 'model' ? [...recipe.columns, ...all] : all, w));
     if (want.length && missing.length < want.length && by === 'pc') recipe = only(found, at, want);
-    return { found, at, recipe, by, why, missing, terms: said, offers, rules: site.rules, url: tab.url, title: found.site.heading || found.site.title || host };
+    return { found, at, recipe, by, why, missing, terms: said, offers, lang: found.lang, rules: site.rules, url: tab.url, title: found.site.heading || found.site.title || host };
   }
   /** Looks into the first entry for values that only stand there, and comes back. */
   async function inside(tab, found, rules, { wait, step }, signal) {
