@@ -94,6 +94,61 @@ describe('live typing', { concurrency: 6 }, () => {
     }
   });
 
+  test('letters of theirs that look like his own stay when the cursor had moved', async () => {
+    // Behind the very letters that he has typed last, where the ones that went astray cannot be told from theirs by looking at them.
+    for (const [text, at] of [['We saw them open the market once.', 'We saw them open the market o'], ['It is the first people of all.', 'It is the first p']]) {
+      const start = `${text}\n`, r = await type({ text: start }, async (doc) => {
+        await until(() => doc.text.endsWith(at.slice(-9)) && doc.text.length > start.length + 9);
+        doc.at = at.length;
+      });
+      assert.equal(r.text, start + TEXT, at);
+    }
+  });
+
+  test('letters that nobody can call his or theirs are left where they are, and he says so', async () => {
+    // The text can be read here, but not what follows the cursor.
+    const r = await type({ text: 'A line of theirs that ends in the first people\n', behind: null }, async (doc) => {
+      const { behind } = doc;
+      doc.behind = async (n) => { const got = await behind(n); return got && { text: got.text, readonly: false }; };
+      await until(() => doc.text.length > 130);
+      doc.at = 20;
+    }, { blindly: true });
+    assert.ok(r.doc.text.startsWith('A line of theirs that '.slice(0, 20)));
+    assert.equal(r.doc.taken || '', '');
+  });
+
+  test('the address bar has its address back when the cursor goes there, and the letters come in the document once it is back', async () => {
+    let bar = null;
+    const url = 'https://example.org/letter';
+    const r = await type({}, async (doc, pen) => {
+      const { behind } = doc, { type: into, combo } = doc.input;
+      pen.agent.inBrowser = () => true;
+      pen.now.eye.often = true;
+      pen.behind = async (n, how) => (bar === null ? behind(n, how) : null); // it completes what is typed, which is selected then
+      doc.input.type = async (s) => (bar === null ? into(s) : void (bar = bar === url ? s : bar + s));
+      doc.input.combo = async (k) => (bar === null ? combo(k) : k[0] === 'backspace' ? void (bar = bar.slice(0, -1)) : undefined);
+      let most = 0;
+      pen.bar = async (typed) => {
+        if (bar === null || bar === url) return 0;
+        const n = bar.length;
+        assert.ok(typed.endsWith(bar));
+        most = n;
+        bar = url;
+        return n;
+      };
+      await until(() => doc.text.length > 70);
+      bar = url;
+      assert.ok(await until(() => most, 4000));
+      assert.ok(most <= 5, `${most} letters`);
+      await sleep(300);
+      assert.equal(bar, url);
+      bar = null;
+      doc.input.emit('user', { x: 1, y: 1, pressed: true });
+    });
+    assert.equal(r.error, undefined);
+    assert.equal(r.text, TEXT);
+  });
+
   test('they write something themselves: he waits, and goes on once they are done', async () => {
     const r = await type({}, async (doc, pen) => {
       await until(() => doc.text.length > 90);

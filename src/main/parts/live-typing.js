@@ -14,6 +14,7 @@ const { isProtected } = require('../private-view');
 const { isBrowser } = require('../apps');
 const { appOf } = require('../guides');
 const { toRich } = require('../markup');
+const { outOfBar } = require('../typing');
 const pack = require('../packs/live-typing');
 
 const SAID = { faster: 'Faster.', slower: 'Slower.', wait: 'I’ll wait. Say go on.', on: '', rest: '' };
@@ -49,8 +50,10 @@ module.exports = (ctx) => {
   const pen = new Pen({
     input, settings, copied,
     before: (text) => uia?.before?.(text) ?? null,
-    behind: uia?.behind && ((letters) => uia.behind(letters)),
+    behind: uia?.behind && ((letters, how) => uia.behind(letters, how)),
+    beside: uia?.beside && ((text, letters) => uia.beside(text, letters)),
     again: uia?.again && ((text) => uia.again(text)),
+    bar: uia?.focused && ((typed, signal) => outOfBar(agent, typed, signal)),
     whole: uia?.text && ((window) => uia.text(window)),
     field: uia?.focused && (async () => {
       const f = await uia.focused({ identity: true });

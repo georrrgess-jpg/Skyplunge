@@ -27,6 +27,9 @@ const bare = (text) => mapped(String(text || '').normalize('NFC')).out;
 /** The same with one space wherever there are some, but for those that the program puts before a question mark by itself. */
 const spaced = (text) => String(text || '').replace(/[\u00a0\u202f]+(?=[?!:;»%])|(?<=«)[\u00a0\u202f]+/g, '').split(/\s+/).map(bare).join(' ');
 
+/** Letter by letter in one spelling, and with every space, for where one letter more or less counts. */
+const exact = (text) => Array.from(String(text || '').normalize('NFC').replace(/[\u00ad\u200b-\u200d\u2060\ufeff\ufffc]/g, '').replace(/[\u00a0\u202f]/g, ' '), (c) => ALIKE[c] || c).join('');
+
 /** The end of a text by which its place is known: its last line, or more when that is short. */
 function mark(standing) {
   const line = bare(standing.slice(standing.lastIndexOf('\n') + 1));
@@ -127,4 +130,54 @@ function differences(want, have, most = 40) {
   return out;
 }
 
-module.exports = { bare, spaced, fits, mending, cutBack, differences, graphemes };
+/**
+ * How many of the letters typed last stand at their place. What followed it before they were typed settles it: letters
+ * alone do not, as the ones that went elsewhere may have come behind the same ones there.
+ * @param mine those letters  @param has what stands there now  @param next what stood there before  @param all whether that was all up to the end of the text
+ * @returns the letters of `mine` that are not there, or null when it cannot be told
+ */
+function missing(mine, has, next, all) {
+  const letters = graphemes(mine), there = exact(has), follows = exact(next), ways = [];
+  for (let k = letters.length; k >= 0; k--) {
+    const head = exact(letters.slice(0, k).join(''));
+    if (!there.startsWith(head)) continue;
+    const rest = there.slice(head.length);
+    if (all ? rest === follows : rest.startsWith(follows)) ways.push(k);
+  }
+  return ways.length === 1 ? letters.slice(ways[0]).join('') : null;
+}
+
+/**
+ * The same when the cursor has jumped a few letters only, so that what he has typed stands in the middle of his last words or right behind them.
+ * @param text what is before the cursor  @param after and behind it  @param home the words at his place  @param room so many letters behind the cursor are read
+ */
+function near(text, after, home, mine, next, room) {
+  const letters = graphemes(mine), there = exact(text), behind = exact(after), follows = exact(next), base = exact(home), ways = new Map();
+  const cut = next.length >= room, all = (s) => (cut || s.length >= room ? s.slice(0, room) : s);
+  for (let k = letters.length; k >= 0; k--) {
+    const gone = exact(letters.slice(k).join('')), line = base + exact(letters.slice(0, k).join('')), whole = line + follows;
+    if (!there.endsWith(gone)) break; // and longer ones neither
+    const before = there.slice(0, there.length - gone.length);
+    for (let i = Math.max(0, line.length - room); i <= Math.min(whole.length, line.length + room); i++) {
+      const head = whole.slice(0, i), n = Math.min(head.length, before.length), rest = whole.slice(i);
+      if (n < 12 || head.slice(head.length - n) !== before.slice(before.length - n)) continue;
+      if (!(cut && i > line.length ? behind.startsWith(rest) : all(rest) === behind)) continue;
+      // How it reads in the end. Two ways that come to the same are as good as one.
+      const now = before + behind, place = before.length + line.length - i;
+      ways.set(now.slice(0, Math.max(0, place)) + exact(letters.slice(k).join('')) + now.slice(place), k);
+    }
+  }
+  return ways.size === 1 ? letters.slice([...ways.values()][0]).join('') : null;
+}
+
+/** What of `more` still stands behind `keep` right before the cursor, or null when something else stands there. */
+function remains(text, keep, more) {
+  const letters = graphemes(more);
+  for (let k = letters.length; k >= 0; k--) {
+    const left = letters.slice(0, k).join(''), all = keep + left, n = Math.min(all.length, text.length);
+    if (n >= Math.min(all.length, 20) && all.slice(all.length - n) === text.slice(text.length - n)) return left;
+  }
+  return null;
+}
+
+module.exports = { bare, spaced, exact, fits, mending, missing, near, remains, cutBack, differences, graphemes };

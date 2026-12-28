@@ -365,4 +365,10 @@ async function submit(bob, box, want, it, { signal, notes, shot, empty, searches
   }
 }
 
-module.exports = { typeInto, SEARCHES };
+/** The same for those who type by themselves, see pen/watch.js. @returns how many of the letters were in the browser's own bar, -1 when they may still be there */
+async function outOfBar(bob, typed, signal) {
+  const w = front(bob), zone = w && isBrowser(w) ? zoneOf(await now(bob, signal, { where: true }), w) : '';
+  return zone === 'address' || zone === 'bar' ? clearBar(bob, typed, w, signal) : 0;
+}
+
+module.exports = { typeInto, outOfBar, SEARCHES };

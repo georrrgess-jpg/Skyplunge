@@ -662,10 +662,19 @@ class Uia {
     return (await this.scout.ask({ kind: 'again', text, letters: text.length }, 900)) === true;
   }
 
-  /** The last letters before the cursor as they stand there, with spaces, and whether it can be written there: { text, readonly }, or null when the program does not say or something is selected. */
-  async behind(letters = 3) {
-    const r = await this.scout.ask({ kind: 'behind', letters }, 500);
-    return typeof r?.text === 'string' ? { text: r.text.replace(/\r\n?/g, '\n').slice(-letters), readonly: r.readonly ?? null } : null;
+  /** What stands behind such words, without selecting them. @returns null when they are not there just once or the program does not say */
+  async beside(text, letters) {
+    const r = await this.scout.ask({ kind: 'again', text, letters: text.length, after: letters }, 900);
+    return typeof r === 'string' ? r.replace(/\r\n?/g, '\n').slice(0, letters) : null;
+  }
+
+  /**
+   * The last letters before the cursor as they stand there, with spaces, and whether it can be written there, or null when the program does not say or something is selected.
+   * @param after also so many of those behind it  @returns { text, readonly, after }
+   */
+  async behind(letters = 3, { after = 0 } = {}) {
+    const r = await this.scout.ask({ kind: 'behind', letters, ...(after && { after }) }, 500);
+    return typeof r?.text === 'string' ? { text: r.text.replace(/\r\n?/g, '\n').slice(-letters), readonly: r.readonly ?? null, ...(after && { after: typeof r.after === 'string' ? r.after.replace(/\r\n?/g, '\n').slice(0, after) : null }) } : null;
   }
 
   /** true, false, or null when Windows can't say. */
