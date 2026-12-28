@@ -680,7 +680,7 @@ Working on this with Claude, from several accounts or chats? Read [CLAUDE.md](CL
 | `src/main/recall`, `src/main/routes`, `src/main/parts/recall.js` | Earlier jobs: which one is meant, how far it got, the same with other values |
 | `src/main/leave.js` | How a thread that talks to Windows is let go without taking Bob down with it |
 | `src/main/marksman.js`, `agree.js`, `needless.js`, `slipped.js` | Clicks: the right thing, only when needed, and put right when it moved |
-| `src/main/meant-field.js`, `own-search.js`, `desk/sure-tabs.js`, `src/main/parts/in-front.js` | The right box and the right tab |
+| `src/main/meant-field.js`, `typing.js`, `arrivals.js`, `own-search.js`, `desk/sure-tabs.js`, `src/main/parts/in-front.js` | The right box and the right tab; which letters are still on their way |
 | `src/main/menus` | Whole ways through menus |
 | `src/main/placing`, `src/main/parts/placing.js` | Moving and resizing what he has put on the screen |
 | `src/main/lab`, `src/main/parts/lab.js`, `src/renderer/lab` | Discover, and "Teach me" (`lab/teach.js`) |
