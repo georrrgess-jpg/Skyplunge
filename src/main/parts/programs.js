@@ -8,9 +8,10 @@ const { record, voice } = require('../daily/common');
 const { forget } = require('../safe-file');
 const { target, same, cancelled, scan } = require('../programs/discover');
 const { build, revise, detail, route, signature, passive } = require('../programs/guide');
+const { programName } = require('../window-picture');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const titleOf = (g) => g.exe.slice(0, 1).toUpperCase() + g.exe.slice(1);
+const titleOf = (g) => programName(g.exe);
 const many = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
 const MOST = 30;
 const ANSWER_MS = 3 * 60e3; // as long as an offer stays open, see ../packs/offer.js

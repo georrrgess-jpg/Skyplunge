@@ -29,7 +29,7 @@ const ALSO = {
   manuscript: 'long documents?|manuscripts?|book editor|chapters',
   browserlink: 'browser (?:link|extension|connection)s?|extensions?|browser extension settings',
   paperwork: 'paperwork|forms?|my details|form filler',
-  translation: 'translat(?:e|ion|or)(?: window| page| tool)?|screen translation',
+  translation: 'translat(?:e|ion|or)(?: (?:an? )?window| page| tool)?|(?:screen|window) translat(?:ion|or)',
   guard: 'scam (?:guard|checker|protection)|scams?',
   camera: 'camera(?: page)?|webcam page|photos? (?:page|tool)',
   evidence: 'evidence(?: tables?)?|document comparison|comparison tables?',

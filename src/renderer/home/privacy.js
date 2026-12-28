@@ -33,7 +33,7 @@ const OUT = [
   ['browserlink', 'Browser help', 'Local searches and summaries use this PC. A combined online summary sends short excerpts and titles. A normal AI task can include the page text and control names it reads.'],
   ['paperwork', 'Unclear form labels', 'Only when you ask for help matching them. Paperwork sends eligible labels alone. It leaves your answers and your details card on this PC.'],
   ['guard', 'A closer look at a warning', 'Review what would go to OpenAI before you send it. This step is optional.'],
-  ['translation', 'Window translation', 'I send the words to translate. Pictures stay here. Keep going follows changes in one window and reuses cached translations.'],
+  ['translation', 'Translate a window', 'I send the words to translate. Pictures of your windows stay on this PC and are not kept. “Keep going” follows one window until you leave it.'],
   ['sidekick', 'Game clues', 'When you ask for visual help I can send one picture of your game and relevant notes to OpenAI, and search for guidance on the web.'],
   ['evidence', 'Help with missing values', 'Only if you choose Send excerpts. I send the displayed columns and text to OpenAI for one document at a time.'],
   ['camera', 'One camera photo', 'Only when you press Send. I share the still photo you reviewed and your question. Leaving Camera clears my local preview.'],

@@ -363,8 +363,9 @@ test('cancel during a model call prevents late drawing, billing is recorded only
   assert.match(await starting, /stopped/);
   assert.equal(data.paid.length, 1);
   assert.ok(!data.sent.some((m) => m.name === 'translation:frame'));
-  assert.match(await tr.start('English'), /cache/);
-  assert.equal(data.calls.length, 1);
+  assert.equal(data.calls.length, 1, 'nothing is sent again by itself');
+  assert.match(await tr.start('English'), /try again/);
+  assert.equal(data.calls.length, 2, 'asking for it again is a yes to one more');
   tr.clear();
 });
 
@@ -373,11 +374,11 @@ test('a refusal, limit or malformed answer cannot trigger a second charge', asyn
   const prepareOne = () => prepare([[word('Bonjour')]], 'English', cache);
   const run = () => translate(ctx, prepareOne(), cache, signal, () => {});
   ctx.agent.spent = 1;
-  await assert.rejects(run(), /session limit/);
+  await assert.rejects(run(), /spending limit/);
   assert.equal(data.calls.length, 0);
   ctx.agent.spent = 0;
   data.reply = () => ({ output: [] });
-  await assert.rejects(run(), /cache/);
+  await assert.rejects(run(), /try again/);
   await run();
   assert.equal(data.calls.length, 1);
   assert.equal(prepareOne().keys.length, 0);
@@ -389,7 +390,7 @@ test('direct voice only, no selection hijack, bounded “keep going”, rest and
   assert.equal(match('Translate this to French'), null);
   assert.equal(match('Keep going'), null);
   assert.match((await match('Translate this window').run()).answer, /directly/);
-  assert.match((await match('Translate this window into X', { direct: 'typed' }).run()).answer, /Choose/);
+  assert.match((await match('Translate this window into X', { direct: 'typed' }).run()).answer, /don’t know that language/);
   assert.equal(data.calls.length, 0);
   const start = match('Bob, please translate this window into German.', { direct: 'spoken' });
   assert.ok(start);
@@ -595,7 +596,46 @@ test('a Home selection is foreground-only, one use and bound to the exact window
   assert.doesNotMatch(JSON.stringify(data.calls[0].body), /es-ES/);
   data.page.stop({ session });
   assert.ok(!api.active());
-  assert.equal(data.page.clear({ session }).cached, 0);
   data.page.leave({ session });
   assert.ok(!home.protected);
+});
+
+test('the page shows small pictures of the windows, made here, and never one of a private window', async () => {
+  const { ctx, data } = lab();
+  const made = [];
+  ctx.electron.nativeImage = { createFromBitmap: (bits, size) => (made.push(size), { isEmpty: () => false, toJPEG: () => Buffer.from('small') }) };
+  data.source.title = data.title = 'Carta del casero.docx - Word';
+  data.source.exe = 'WINWORD';
+  data.frame.bits.fill(20, 0, 4000);
+  install(ctx);
+  const { session } = data.page.enter(), [choice] = data.page.choices({ session });
+  assert.deepEqual([choice.name, choice.app], ['Carta del casero.docx', 'Word'], 'people know it by these names');
+  assert.match(await data.page.picture({ session, id: choice.id }), /^data:image\/jpeg;base64,/);
+  assert.deepEqual(data.asks.map((a) => [a.kind, a.hwnds, a.single]), [['picture', [44], true]], 'this window alone, not the screen');
+  assert.equal(await data.page.picture({ session, id: '44' }), '', 'only one that stands in the list');
+  data.frame = image(0);
+  assert.equal(await data.page.picture({ session, id: choice.id }), '', 'an empty picture says less than a sign');
+  data.source.title = data.title = 'Bank - InPrivate - Microsoft Edge';
+  assert.deepEqual(data.page.choices({ session }), []);
+  assert.equal(await data.page.picture({ session, id: choice.id }), '');
+  assert.equal(made.length, 1);
+  assert.equal(data.calls.length + data.ocr.length, 0, 'nothing was read or sent for them');
+});
+
+test('nobody has to empty the memory of lines: the oldest make room, and what failed is tried again when one asks', async (t) => {
+  const { ctx, data } = lab(), signal = new AbortController().signal;
+  const cache = new Map(Array.from({ length: 5000 }, (_, i) => [cacheKey('English', 'alt ' + i), 'old ' + i]));
+  const packet = prepare([[word('Bonjour')]], 'English', cache);
+  await translate(ctx, packet, cache, signal, () => {});
+  assert.equal(cache.size, 5000);
+  assert.ok(!cache.has(cacheKey('English', 'alt 0')) && cache.has(cacheKey('English', 'alt 4999')));
+
+  const tr = new Translation(ctx);
+  t.after(() => tr.clear());
+  data.calls.length = 0;
+  data.reply = () => ({ output: [{ type: 'message', content: [{ text: 'nonsense' }] }] });
+  assert.match(await tr.start('English'), /try again/);
+  data.reply = null;
+  assert.match(await tr.start('English'), /1 line in English/);
+  assert.equal(data.calls.length, 2);
 });

@@ -4,7 +4,7 @@ import { THEMES } from './themes.js';
 
 export const TOOLS = {
   paperwork: ['Paperwork', 'Fill forms with my details'],
-  translation: ['Translate window', 'Read text on your screen'],
+  translation: ['Translate a window', 'Read text on your screen'],
   guard: ['Scam guard', 'Check a page or message'],
   camera: ['Camera', 'Ask about a photo'],
   evidence: ['Evidence tables', 'Compare documents'],

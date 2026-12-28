@@ -38,7 +38,7 @@ page('finish', 'finish', 'Finish it', ['Fill down', 'Continue the pattern', 'Fin
 page('paperwork', 'paperwork', 'Paperwork', ['Form filler', 'Fill out a form', 'Fill in a PDF', 'Saved details']);
 page('evidence', 'evidence', 'Evidence tables', ['Compare PDFs', 'Compare two PDFs', 'Document comparison', 'Compare two documents']);
 page('guard', 'guard', 'Scam guard', ['Is this message a scam?', 'Is this link safe?', 'Scam checker', 'Fake email']);
-page('translation', 'translation', 'Translate window', ['Screen translator', 'Translate my screen', 'Translate this app']);
+page('translation', 'translation', 'Translate a window', ['Translate window', 'Screen translator', 'Translate my screen', 'Translate this app']);
 page('review', 'review', 'Show me first', ['Review before running', 'Ask before making changes', 'Preview my changes']);
 
 function shortcut(words, pages) {

@@ -45,7 +45,7 @@ export const COMMANDS = [
   { group: 'Ask', icon: 'evidence', text: 'Evidence tables', send: 'island:home', data: 'evidence', words: 'compare documents files invoices contracts pdf quotes source spreadsheet csv', page: 'evidence' },
   { group: 'Ask', icon: 'paperwork', text: 'Paperwork', send: 'island:home', data: 'paperwork', words: 'my details fill web form pdf scan contact address', page: 'paperwork' },
   { group: 'Ask', icon: 'guard', text: 'Scam guard', send: 'island:home', data: 'guard', words: 'is this real check mail fraud password site phishing', page: 'guard' },
-  { group: 'Ask', icon: 'translation', text: 'Translate window', send: 'island:home', data: 'translation', words: 'translate screen language original overlay cost', page: 'translation' },
+  { group: 'Ask', icon: 'translation', text: 'Translate a window', send: 'island:home', data: 'translation', words: 'translate screen language original overlay cost', page: 'translation' },
   { group: 'Ask', icon: 'sidekick', text: 'Game sidekick', send: 'island:home', data: 'sidekick', words: 'stuck game nudge hint quest build weak spot', page: 'sidekick' },
   { group: 'Ask', icon: 'desktopPlay', text: 'Desktop play', send: 'island:home', data: 'play', words: 'come out and play companion desktop go home', page: 'play' },
   { group: 'Ask', icon: 'sun', text: 'What’s the weather?', say: 'What’s the weather?', words: 'rain forecast' },

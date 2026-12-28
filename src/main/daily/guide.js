@@ -46,7 +46,7 @@ module.exports = {
   },
   camera:{ open:['Choose one picture','Choose a camera and take one photo, or import a picture.'],review:['Review it first','Check the picture and your question before you press Send.'] },
   paperwork:{ open:['Start with your details','Use only details you want saved on this computer. Choose a form when ready.'],review:['Check the fields','Check marked guesses carefully. Sign, confirm declarations and submit the form yourself.'] },
-  translation:{ open:['Choose a window','Pick a window and a target language. Leave out private windows.'],review:['Control translation','Start with one translation. Keep going updates changed text. Stop when you’re done.'] },
+  translation:{ open:['Choose your language','Set it at the top, beside the windows.'],review:['Press a window','I read it on this PC and put the words back in your language. Say “keep going” to read on, and “stop translating” when you’re done.'] },
   guard:{ open:['Check an address','Paste an address for a local check or turn on Scam guard for supported pages.'],review:['Check what leaves your PC','Review the information before any closer look. No warning does not guarantee a site is genuine.'] },
   evidence:{ open:['Choose documents','Choose the documents and the columns you want to compare.'],review:['Verify the source','Review the source for each value before exporting the table.'] },
   review:{ open:['Describe the job','Enter what you want to change and ask for a preview.'],review:['Review every change','Uncheck anything you don’t want before allowing the job.'] },

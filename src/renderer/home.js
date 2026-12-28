@@ -51,7 +51,7 @@ const PAGES = [
   { name: 'manuscript', title: 'Long documents', icon: 'manuscript', part: 'Tools', words: 'manuscript chapters revise proofread consistency outline rewrite tracked changes' },
   { name: 'browserlink', title: 'Browser link', icon: 'browserlink', part: 'Tools', words: 'extensions Chrome Edge Firefox native messaging signed in tabs table Excel sites permissions activity' },
   { name: 'paperwork', title: 'Paperwork', icon: 'paperwork', part: 'Tools', words: 'my details fill forms autofill pdf scanned scan web fields answers' },
-  { name: 'translation', title: 'Translate window', icon: 'translation', part: 'Tools', words: 'translation language this screen text overlay original keep going' },
+  { name: 'translation', title: 'Translate a window', icon: 'translation', part: 'Tools', words: 'translation language this screen text overlay original keep going' },
   { name: 'guard', title: 'Scam guard', icon: 'guard', part: 'Tools', words: 'scams phishing is this real fraud suspicious links email website address check protection' },
   { name: 'camera', title: 'Camera', icon: 'camera', part: 'Tools', words: 'webcam photo picture snapshot homework circuit receipt error import' },
   { name: 'evidence', title: 'Evidence tables', icon: 'evidence', part: 'Tools', words: 'compare documents side by side invoices receipts contracts quotes fees csv source columns' },

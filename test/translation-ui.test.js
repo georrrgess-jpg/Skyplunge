@@ -42,6 +42,7 @@ async function open(t) {
         const values = {
           enter: { session: 'demo', languages, language: 'English', active: false, cached: 6, windows: true, key: true, status: '' },
           choices: [{ id: 'opaque', name: 'A very long example title '.repeat(10), app: 'Notes' }],
+          picture: 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7',
           packs: ['es-ES', 'ja-JP'], source: { source: d.data?.source },
           language: { language: d.data?.language }, start: { active: true, status: 'Reading' }, stop: { active: false, status: '' }, clear: { cached: 0 },
         };
@@ -62,32 +63,36 @@ async function open(t) {
   return { p, inspect };
 }
 
-test('Home translation is opt-in, fits narrow and large views, shows the original and has named controls', { skip, timeout: 40000 }, async (t) => {
+test('a press on the picture of a window translates it; the page fits narrow and large, and the example shows the original', { skip, timeout: 40000 }, async (t) => {
   const { p, inspect } = await open(t);
   const home = p.locator('.translation-home');
   const click = (name) => home.getByRole('button', { name, exact: true }).click();
   await p.goto('https://bob.invalid/home.html');
   await home.waitFor();
   await inspect('home');
-  assert.deepEqual(await p.evaluate(() => window.events.map(([name]) => name)), ['enter']);
-  await home.locator('.tr-ticket').hover();
-  await home.getByText('Estación Central').waitFor();
+  assert.deepEqual(await p.evaluate(() => window.events.map(([name]) => name)), ['enter', 'choices', 'picture']);
+  // The example turns into English by itself, and shows the original where one points.
+  const line = home.locator('.tr-pair').first();
+  await home.locator('.tr-pair.done').nth(4).waitFor();
+  assert.equal(await line.locator('[lang=es]').evaluate((el) => getComputedStyle(el).opacity), '0');
+  await line.hover();
+  await p.waitForFunction(() => getComputedStyle(document.querySelector('.tr-pair [lang=es]')).opacity === '1');
   await home.getByLabel('Translate into').selectOption('Japanese');
   await home.locator('summary').click();
-  await home.getByLabel('Reading language', { exact: false }).selectOption('es-ES');
-  await home.locator('summary').filter({ hasText: 'Spanish' }).waitFor();
-  await home.locator('summary').click();
-  await click('Choose a window');
+  await home.getByLabel('Language of the original').selectOption('es-ES');
+  await home.getByText('What goes out').waitFor();
   for (const width of [1120, 470]) {
     await p.setViewportSize({ width, height: 780 });
     await inspect('pick-' + width);
     assert.ok(await home.evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
   }
-  await click('Translate window');
+  // One press on the picture of a window is all it takes. Nobody has to look after a memory of lines.
+  assert.equal(await home.locator('.tr-window img').count(), 1);
+  await home.getByRole('button', { name: /^Translate A very long/ }).click();
   assert.deepEqual(await p.evaluate(() => window.events.find(([k]) => k === 'start')), ['start', { session: 'demo', language: 'Japanese', id: 'opaque' }]);
-  await click('Stop translating');
-  await click('Clear cache');
-  assert.ok(await home.getByText('0 lines in memory').isVisible());
+  await click('Stop');
+  await home.locator('.tr-running').waitFor({ state: 'hidden' });
+  assert.equal(await home.getByText(/cache|in memory/i).count(), 0);
 });
 
 test('overlay uses coordinates, colors and plain text, and reveals the original on pointing', { skip, timeout: 30000 }, async (t) => {
