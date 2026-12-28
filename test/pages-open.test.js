@@ -38,6 +38,8 @@ class El {
     }
     if (this.tag === 'head') list.at(-1).onload?.();
   }
+  before(...list) { for (const k of list) this.parent.insertBefore(k, this); }
+  after(...list) { const next = this.parent.kids[this.parent.kids.indexOf(this) + 1]; for (const k of list) this.parent.insertBefore(k, next); }
   prepend(k) { this.kids.unshift(k); k.parent = this; }
   appendChild(k) { this.append(k); return k; }
   replaceChildren(...list) { this.kids = []; this.append(...list); }

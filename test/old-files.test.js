@@ -20,10 +20,13 @@ test('everything that 3.7.0 kept is there in this version, and stays when it is 
   const main = (n) => require(`../src/main/${n}`), was = (n) => files[`${n}.json`];
 
   const settings = new (main('settings').Settings)();
-  for (const [k, v] of Object.entries(was('settings'))) if (k !== 'secret') assert.deepEqual(settings.get(k), v, k);
+  // Which version wrote the file is the one thing that goes up by itself.
+  const chosen = Object.entries(was('settings')).filter(([k]) => k !== 'format');
+  for (const [k, v] of chosen) if (k !== 'secret') assert.deepEqual(settings.get(k), v, k);
   settings.set({ rewindDays: 10 });
   const kept = JSON.parse(fs.readFileSync(at('settings.json'), 'utf8'));
-  for (const [k, v] of Object.entries(was('settings'))) assert.deepEqual(kept[k], v, `${k}, saved again`);
+  for (const [k, v] of chosen) assert.deepEqual(kept[k], v, `${k}, saved again`);
+  assert.equal(kept.format, 3);
 
   const holds = (got, wanted, what) => {
     assert.equal(got.length, wanted.length, what);

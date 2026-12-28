@@ -134,7 +134,7 @@ for (const w of [460, 1160]) test('Personalize preview, cancellation and keyboar
 test('Personalize saves only visual choices and keeps the new order on reopening', async (t) => {
   const p = await open(t, 'home', 1160, 824);
   await customize(p);
-  for (const label of ['Studio', 'Start', 'Move Paperwork down', 'Remove Play']) await stylePress(p, label);
+  for (const label of ['Studio', 'Start', 'Move Fill in a form down', 'Remove Play']) await stylePress(p, label);
   await p.evaluate(() => { document.querySelector('.pin-add select').value = 'crew'; });
   await stylePress(p, 'Add');
   await p.evaluate(() => {
