@@ -169,3 +169,41 @@ test('linked calendars retain their own lookup and edit routes', (t) => {
   assert.equal(command('Delete the appointment file'), undefined);
   assert.equal(command('Move my meeting notes to Friday'), undefined);
 });
+
+test('connected calendars have their names and a color of their own that stays from week to week', async (t) => {
+  const b = fixture(t), of = (day, more) => ({ title: 'Busy', start: ms(day + 'T10:00'), end: ms(day + 'T11:00'), account: { id: 'a@b', provider: 'google', name: 'Someone' }, ...more });
+  let events = [of('2026-12-28', { calendar: 'Work', color: '#0b8043' }), of('2026-12-29', { calendar: 'Family', color: 'red; x' }), of('2026-12-30'), of('2026-12-31', { account: { id: 'c', provider: 'google' } })];
+  b.parts.connections = { has: () => true, calendars: { accounts: () => [{ id: 'a@b' }], list: async () => ({ events, failed: [] }) } };
+  const see = (day) => b.call('sources', { day, mode: 'week', first: 1, linked: true });
+  const first = await see('2026-12-28'), color = (r, name) => r.calendars.find((c) => c.name === name)?.color;
+  assert.deepEqual(first.calendars.map((c) => c.name).sort(), ['Family', 'Google', 'Google 2', 'Work'], 'the main calendar has the name of its provider');
+  assert.equal(new Set(first.calendars.map((c) => c.color)).size, 4, 'no two are alike');
+  assert.ok(!first.calendars.some((c) => c.color === 'blue'), 'and none has the color of new events of one’s own');
+  assert.deepEqual(first.dates.map((d) => [d.source, d.tint]), [['Work', '#0b8043'], ['Family', undefined], ['Google', undefined], ['Google 2', undefined]], 'a color is only taken when it is one');
+  assert.doesNotMatch(JSON.stringify(first), /a@b|Someone/);
+  events = [of('2027-01-05', { calendar: 'Family' })];
+  assert.equal(color(await see('2027-01-04'), 'Family'), color(first, 'Family'), 'the week after, alone');
+});
+
+test('what else is shown is remembered, and choices saved by an older Bob still count', (t) => {
+  const b = fixture(t), { linked, tasks, ...old } = { ...defaults, mode: 'week' };
+  assert.deepEqual([linked, tasks], [true, false], 'connected calendars are shown unless one says otherwise');
+  b.call('preferences', { revision: 0, prefs: old });
+  assert.deepEqual([b.view().prefs.mode, b.view().prefs.linked, b.view().prefs.tasks], ['week', true, false]);
+  b.call('preferences', { revision: 1, prefs: { ...old, linked: false, tasks: true } });
+  assert.deepEqual([b.view().prefs.linked, b.view().prefs.tasks], [false, true]);
+  assert.throws(() => b.call('preferences', { revision: 2, prefs: { ...old, linked: 'yes' } }), /preferences/);
+});
+
+test('blocks: where they begin and end in a day, and which stand side by side', async () => {
+  const { place, pack } = await import('../src/renderer/home/calendar-hours.js');
+  const row = (from, to, d = day) => ({ time: '1', start: ms(d + 'T' + from), end: ms((to.includes('T') ? '' : d + 'T') + to) });
+  const at = (r, d = day) => { const { from, to } = place(r, d); return [from, to]; };
+  assert.deepEqual(at(row('09:15', '10:00')), [555, 600]);
+  assert.deepEqual(at(row('22:30', '2026-12-29T07:30')), [1350, 1440], 'a night train goes to the end of its day');
+  assert.deepEqual(at(row('22:30', '2026-12-29T07:30'), '2026-12-29'), [0, 450], 'and on in the next one');
+  const lanes = pack([[540, 600], [540, 630], [600, 660], [700, 760], [710, 720]].map(([from, to]) => ({ from, to })));
+  assert.deepEqual(Object.fromEntries(lanes.map((r) => [r.from + '-' + r.to, r.lane + ' of ' + r.lanes])),
+    { '540-630': '0 of 2', '540-600': '1 of 2', '600-660': '1 of 2', '700-760': '0 of 2', '710-720': '1 of 2' }, 'the longer one first, and a lane is used again when it is free');
+  assert.deepEqual(pack([{ from: 60, to: 120 }, { from: 120, to: 180 }]).map((r) => r.lanes), [1, 1], 'those that only touch have the whole width each');
+});

@@ -4,6 +4,7 @@
 const { availability, trusted } = require('./discover-services');
 const JUSTWATCH = 'https://apis.justwatch.com/graphql';
 const APPLE = 'https://itunes.apple.com/search';
+const PICTURES = 'https://images.justwatch.com';
 const countries = {
   US: 'USA', GB: 'GBR', CA: 'CAN', AU: 'AUS', NZ: 'NZL', IE: 'IRL', DE: 'DEU',
   FR: 'FRA', ES: 'ESP', IT: 'ITA', NL: 'NLD', BR: 'BRA', MX: 'MEX', IN: 'IND',
@@ -44,9 +45,9 @@ const list = (x) => Array.isArray(x) ? x : [];
 // A single request searches for the entire deck. Variables, never query
 // text, contain the model's suggestions. Each offer belongs to the very
 // same result as the certificate, and both use the same explicit country.
-function searchRequest(picks, country) {
+function searchRequest(picks, country, pictures = true) {
   const variables = { country, language: languages[country] || 'en' };
-  const fields = 'content(country: $country, language: $language) { title originalTitle originalReleaseYear originalReleaseDate fullPath runtime ageCertification } ' +
+  const fields = 'content(country: $country, language: $language) { title originalTitle originalReleaseYear originalReleaseDate fullPath runtime ageCertification' + (pictures ? ' posterUrl(profile: S332, format: JPG)' : '') + ' } ' +
     'offers(country: $country, platform: WEB, filter: {}) { monetizationType standardWebURL package { clearName } }';
   const filters = picks.map((pick, i) => {
     variables['filter' + i] = { searchQuery: pick.title };
@@ -68,6 +69,7 @@ async function read(fetch, url, signal, body) {
       headers: { Accept: 'application/json', ...(body ? { 'Content-Type': 'application/json' } : {}) },
       ...(body ? { method: 'POST', body } : {}),
     });
+    if (r.status === 400 || r.status === 422) return { errors: [] };
     if (!r.ok || r.redirected || (r.url && r.url !== url) || !r.body) return null;
     const chunks = [];
     let size = 0;
@@ -83,14 +85,16 @@ async function read(fetch, url, signal, body) {
   }
 }
 
-function facts(pick, country, services, minutes, age, source, offers) {
-  const cert = certificate(age, country);
+// Where everybody is an adult, a title without a certificate is no risk to anybody.
+function facts(pick, { country, services, age }, minutes, rating, source, offers) {
+  const cert = certificate(rating, country) || (age >= 18 && { rating: '', minAge: 18 });
   if (!cert || !Number.isInteger(minutes) || minutes < 1 || minutes > 600) return null;
   const where = availability(offers, services, country, pick.kind);
   return { ...pick, country, ...cert, minutes, ...where, sources: [source, where.url].filter(Boolean) };
 }
 
-function justWatch(result, pick, { country, services, seen }) {
+function justWatch(result, pick, group) {
+  const { country, seen } = group;
   const key = titleKey(pick.title);
   const matches = list(result?.edges).map((e) => e?.node).filter((node) => {
     const c = node?.content;
@@ -105,29 +109,60 @@ function justWatch(result, pick, { country, services, seen }) {
   if (c.originalReleaseDate != null && !(Date.parse(c.originalReleaseDate) <= Date.now())) return null;
   const path = typeof c.fullPath === 'string' && /^\/([a-z]{2})\/[\p{L}-]+\/[\p{L}\p{N}_%-]+\/?$/u.exec(c.fullPath);
   if (!path || (path[1] === 'uk' ? 'GB' : path[1].toUpperCase()) !== country || /%(?![89a-f][\da-f])/i.test(c.fullPath)) return null;
-  return facts(pick, country, services, c.runtime, c.ageCertification, 'https://www.justwatch.com' + c.fullPath, offers);
+  const row = facts(pick, group, c.runtime, c.ageCertification, 'https://www.justwatch.com' + c.fullPath, offers);
+  return row && drawn.test(c.posterUrl) ? { ...row, poster: c.posterUrl } : row;
 }
 
 // An independent storefront search can establish the movie facts when
 // the guide is down. A sale or rental is never a subscription, and an
 // individual episode cannot certify a whole series.
-async function apple(fetch, pick, { country, services }, signal) {
+async function apple(fetch, pick, group, signal) {
+  const { country } = group;
   const query = new URLSearchParams({ term: pick.title, country, media: 'movie', entity: 'movie', limit: 5 });
   const data = await read(fetch, APPLE + '?' + query, signal);
   const matches = list(data?.results).filter((x) => x?.kind === 'feature-movie' && x.country === countries[country] &&
     titleKey(x.trackName) === titleKey(pick.title) && typeof x.releaseDate === 'string' &&
     Date.parse(x.releaseDate) <= Date.now() && new Date(x.releaseDate).getUTCFullYear() === pick.year);
+  if (!matches.length) return undefined; // nothing is known of it here
   if (matches.length !== 1) return null;
   const item = matches[0], url = typeof item.trackViewUrl === 'string' && item.trackViewUrl.split(/[?#]/, 1)[0];
   if (!url || !Number.isInteger(item.trackTimeMillis)) return null;
   const page = /^https:\/\/itunes\.apple\.com\/([a-z]{2})\/movie\/[\w-]+\/id\d+\/?$/.exec(url);
   if (page?.[1] !== country.toLowerCase() && !trusted('Apple TV+', url, country, 'movie')) return null;
-  return facts(pick, country, services, Math.ceil(item.trackTimeMillis / 60000), item.contentAdvisoryRating, url);
+  return facts(pick, group, Math.ceil(item.trackTimeMillis / 60000), item.contentAdvisoryRating, url);
+}
+
+const drawn = /^\/poster\/\d{1,12}\/s332(?:\/[\w-]{1,120}(?:\.jpe?g)?)?$/;
+/** A title page of the catalog, and nothing else of it. */
+const listed = (url) => typeof url === 'string' && /^https:\/\/www\.justwatch\.com\/[a-z]{2}\/[\p{L}-]+\/[\p{L}\p{N}_%-]+\/?$/u.test(url);
+
+/** The film's own picture as a data URL, for a page that may not load anything itself. */
+async function poster(fetch, path, signal) {
+  if (typeof path !== 'string' || !drawn.test(path)) return '';
+  const stop = AbortSignal.any([signal, AbortSignal.timeout(6000)]);
+  try {
+    const r = await fetch(PICTURES + path, { signal: stop, redirect: 'error', credentials: 'omit', referrerPolicy: 'no-referrer', headers: { Accept: 'image/jpeg' } });
+    if (!r.ok || r.redirected || !r.body) return '';
+    const chunks = [];
+    let size = 0;
+    for await (const chunk of r.body) {
+      if ((size += chunk.byteLength) > 400 * 1024) return '';
+      chunks.push(chunk);
+    }
+    const all = Buffer.concat(chunks);
+    return all.length > 100 && all.readUIntBE(0, 3) === 0xffd8ff ? 'data:image/jpeg;base64,' + all.toString('base64') : '';
+  } catch {
+    signal.throwIfAborted();
+    return '';
+  }
 }
 
 async function search(fetch, picks, group, signal) {
-  if (!picks.length) return [];
-  const reply = await read(fetch, JUSTWATCH, signal, searchRequest(picks, group.country));
+  if (!picks.length) return { picks: [], spare: [], fault: false };
+  let reply = await read(fetch, JUSTWATCH, signal, searchRequest(picks, group.country));
+  // Pictures are an extra. A catalog that does not hand them out like this is asked without them.
+  if (reply && !reply.data) reply = await read(fetch, JUSTWATCH, signal, searchRequest(picks, group.country, false));
+  const fault = !reply?.data;
   const rows = picks.map((pick, i) => justWatch(reply?.data?.['t' + i], pick, group));
   const missing = picks.map((_, i) => i).filter((i) => rows[i] === undefined && picks[i].kind === 'movie');
   // Two at a time and a shared deadline even if the whole guide is unavailable.
@@ -142,12 +177,17 @@ async function search(fetch, picks, group, signal) {
   await Promise.all([fill(), fill()]);
   signal.throwIfAborted();
   // Two differently localized names can identify the same title page.
-  const seen = new Set();
-  return rows.filter((row) => {
-    if (!row || !(row.minAge <= group.age && row.minutes <= group.minutes) || seen.has(row.sources[0])) return false;
+  const seen = new Set(), fit = [], spare = [];
+  rows.forEach((row, i) => {
+    const other = !!group.kind && picks[i].kind !== group.kind;
+    // Nothing is known of it: because nobody could be asked, or because nobody has heard of it.
+    if (row === undefined) return void spare.push({ ...picks[i], why: fault ? 'unchecked' : 'unknown' });
+    if (!row || row.minAge > group.age || seen.has(row.sources[0])) return;
     seen.add(row.sources[0]);
-    return true;
+    if (other || row.minutes > group.minutes) spare.push({ ...row, why: other ? 'kind' : 'long' });
+    else fit.push(row);
   });
+  return { picks: fit, spare, fault };
 }
 
-module.exports = { COUNTRIES, titleKey, search };
+module.exports = { COUNTRIES, titleKey, search, poster, listed };

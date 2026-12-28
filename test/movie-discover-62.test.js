@@ -4,10 +4,10 @@
 require('./own-home');
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { discover, SERVICES, COUNTRIES, trusted } = require('../src/main/movies/discover');
+const { suggest, lookup, picture, SERVICES, COUNTRIES, GENRES, trusted } = require('../src/main/movies/discover');
 
 const reasons = ['The brisk pace suits your mood.', 'The playful humor is right up your street.'];
-const pick = (title = 'Silver Kite', extra = {}) => ({ title, year: 2019, kind: 'movie', reasons, ...extra });
+const pick = (title = 'Silver Kite', extra = {}) => ({ title, year: 2019, kind: 'movie', genre: 'adventure', reasons, ...extra });
 const profile = (extra = {}) => ({
   people: [
     { name: 'Viewer Alpha', age: 18, mood: 'exciting', kind: 'any', minutes: 120, private: 'hidden profile note' },
@@ -59,7 +59,9 @@ function fixture(picks = [pick()], edges = (name) => [hit(name)]) {
   const agent = { thrift, socket, spent: 0, limit: 1 };
   const talk = { chat: { sources: { fetch } }, addCost: (...args) => state.costs.push(args) };
   const ctx = { agent, talk, settings: { key: () => state.key } };
-  return Object.assign(state, { agent, talk, run: (extra, signal) => discover(ctx, profile(extra), signal) });
+  // The whole evening: the one paid question, and then the free look at the film lists.
+  const all = async (extra, signal = new AbortController().signal) => lookup(ctx, state.ideas = await suggest(ctx, profile(extra), signal), profile(extra), signal);
+  return Object.assign(state, { ctx, agent, talk, all, run: async (...args) => (await all(...args)).picks });
 }
 
 test('one private, bounded request for eight picks and a single country-scoped title search', async () => {
@@ -270,7 +272,7 @@ test('no search for repeats, wrong format, malformed reasons, links or likely sp
     pick('Five', { reasons: ['<script>', reasons[1]] }),
   ]);
   assert.deepEqual(await f.run({ people: [{ age: 18, kind: 'movie' }, { age: 18 }] }), []);
-  assert.equal(f.reads.length, 0);
+  assert.deepEqual(f.ideas.map((x) => x.title), ['Another Show'], 'a series where only films were asked for is kept in reserve, and nothing else');
   const malformed = fixture();
   malformed.answer = 'No. ' + malformed.answer;
   assert.deepEqual(await malformed.run(), []);
@@ -280,7 +282,7 @@ test('no search for repeats, wrong format, malformed reasons, links or likely sp
   assert.equal(claims.reads.length, 0);
 });
 
-test('malformed, oversized or redirected responses never produce unchecked suggestions', async () => {
+test('malformed, oversized or redirected responses are a fault, and lend their evidence to nothing', async () => {
   const good = { data: { t0: { edges: [hit('Silver Kite')] } } };
   for (const bad of [
     () => new Response('not JSON'),
@@ -291,7 +293,7 @@ test('malformed, oversized or redirected responses never produce unchecked sugge
   ]) {
     const f = fixture();
     f.read = bad;
-    assert.deepEqual(await f.run(), []);
+    assert.deepEqual(await f.all(), { picks: [], spare: [{ ...pick(), why: 'unchecked' }], fault: true });
     assert.equal(f.calls.length, 1);
     assert.equal(f.reads.length, 2, 'only the primary search and the movie metadata fallback');
   }
@@ -336,4 +338,68 @@ test('cancellation and changing accounts stop catalog work with no partial resul
     assert.equal(f.reads.length, 1);
     assert.equal(f.reads[0].options.signal.aborted, true);
   }
+});
+
+test('a fault of the catalog is told from a real lack of matches, and asking it again costs nothing', async () => {
+  const f = fixture([pick('One'), pick('Two', { kind: 'series' })]), read = f.read;
+  f.read = () => { throw Error('offline'); };
+  const none = await f.all();
+  assert.deepEqual([none.fault, none.picks, none.spare.map((x) => [x.title, x.why, x.url])], [true, [], [['One', 'unchecked', undefined], ['Two', 'unchecked', undefined]]]);
+  f.read = read;
+  const again = await lookup(f.ctx, [pick('One')], profile(), new AbortController().signal);
+  assert.deepEqual([again.fault, again.picks.map((x) => x.title)], [false, ['One']]);
+  assert.equal(f.calls.length, 1, 'OpenAI was asked once');
+  assert.equal(f.costs.length, 1);
+  const known = { 'Too Long': { runtime: 130 }, 'Too Old': { ageCertification: 'R' }, 'No Rating': { ageCertification: null } };
+  const g = fixture([...Object.keys(known).map((n) => pick(n)), pick('Unheard Of'), pick('A Show', { kind: 'series' })],
+    (name) => name === 'Unheard Of' ? [] : [hit(name, known[name], [offer()], name === 'A Show' ? 'Show' : 'Movie')]);
+  const real = await g.all({ people: [{ age: 18, kind: 'movie' }, { age: 10, minutes: 90 }] });
+  assert.equal(real.fault, false);
+  assert.deepEqual(real.spare.map((x) => [x.title, x.why]), [['Too Long', 'long'], ['Unheard Of', 'unknown'], ['A Show', 'kind']], 'nothing for older viewers is ever kept in reserve');
+});
+
+test('with adults alone a film without a certificate is no risk, with a child it is', async () => {
+  const unrated = () => fixture([pick()], (name) => [hit(name, { ageCertification: null })]);
+  const [row] = await unrated().run({ people: [{ age: 18 }, { age: 18 }] });
+  assert.deepEqual([row.title, row.rating, row.minAge], ['Silver Kite', '', 18]);
+  assert.deepEqual(await unrated().all(), { picks: [], spare: [], fault: false });
+});
+
+test('the kind of film is one of those that have a poster, and costs one word', async () => {
+  const f = fixture([pick('One', { genre: 'space' }), pick('Two', { genre: '<b>noir</b>' })]);
+  assert.deepEqual((await f.run()).map((x) => x.genre), ['space', '']);
+  assert.ok(GENRES.length === 12 && GENRES.every((g) => f.calls[0].body.instructions.includes(g)));
+  const fenced = fixture();
+  fenced.answer = '```json\n' + fenced.answer + '\n```';
+  assert.equal((await fenced.run()).length, 1, 'an answer in a code fence is an answer');
+});
+
+test('the film’s own picture comes from the one picture host, is a picture, and is not too large', async () => {
+  const path = '/poster/1234/s332/silver-kite.jpg', f = fixture([pick()], (name) => [hit(name, { posterUrl: path })]);
+  const [row] = await f.run(), signal = new AbortController().signal, jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(400)]);
+  assert.equal(row.poster, path);
+  f.read = () => new Response(jpeg);
+  assert.equal(await picture(f.ctx, row, signal), 'data:image/jpeg;base64,' + jpeg.toString('base64'));
+  assert.equal(f.reads.at(-1).address, 'https://images.justwatch.com' + path);
+  assert.equal(f.reads.at(-1).options.credentials, 'omit');
+  for (const bad of [new Response('<svg onload=x>' + 'x'.repeat(200)), new Response(Buffer.concat([jpeg, Buffer.alloc(500 * 1024)])), new Response(null, { status: 404 })]) {
+    f.read = () => bad;
+    assert.equal(await picture(f.ctx, row, signal), '');
+  }
+  const n = f.reads.length;
+  for (const poster of ['', undefined, '//evil.example/a.jpg', '/poster/1/s332/../../x', 'https://evil.example/poster/1/s332/a.jpg']) assert.equal(await picture(f.ctx, { poster }, signal), '');
+  assert.equal(f.reads.length, n, 'nothing else is fetched');
+  const odd = fixture([pick()], (name) => [hit(name, { posterUrl: 'https://evil.example/a.jpg' })]);
+  assert.equal((await odd.run())[0].poster, undefined);
+});
+
+test('a catalog that has no pictures to give is asked without them', async () => {
+  const f = fixture([pick()]), bodies = [];
+  f.read = (address, options) => {
+    bodies.push(options.body);
+    if (options.body.includes('posterUrl')) return bodies.length % 2 ? json({ errors: [{ message: 'unknown field' }] }) : new Response('{}', { status: 400 });
+    return json({ data: { t0: { edges: [hit('Silver Kite')] } } });
+  };
+  assert.equal((await f.run()).length, 1);
+  assert.equal(bodies.length, 2);
 });

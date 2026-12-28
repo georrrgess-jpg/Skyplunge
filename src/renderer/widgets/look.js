@@ -38,12 +38,12 @@ export function lookSheet(w, { themes }, act) {
     }
   }
 
-  const colours = options('Colour', 'w-swatches', ['', ...SWATCHES.map((n) => themes.colours[n])], (c) => {
+  const colours = options('Color', 'w-swatches', ['', ...SWATCHES.map((n) => themes.colours[n])], (c) => {
     const b = h('button', { class: 'w-swatch', type: 'button', title: c ? SWATCHES.find((n) => themes.colours[n] === c) : 'Bob’s own', 'aria-label': c ? SWATCHES.find((n) => themes.colours[n] === c) : 'Bob’s own', onclick: () => change({ colour: c }) });
     b.style.setProperty('--c', c || 'conic-gradient(#ffb020, #ff6a4d, #ff3d9a, #8b4dff, #3d7bff, #17c9b8, #ffb020)');
     return b;
   });
-  const hue = h('input', { class: 'w-hue', type: 'range', min: '0', max: '359', 'aria-label': 'Any other colour' });
+  const hue = h('input', { class: 'w-hue', type: 'range', min: '0', max: '359', 'aria-label': 'Any other color' });
   hue.addEventListener('input', () => dress(hue.closest('.w'), { ...now.look, colour: hueColour(Number(hue.value)) }, hue.closest('.w').dataset.paper !== 'light'));
   hue.addEventListener('change', () => change({ colour: hueColour(Number(hue.value)) }));
 
@@ -68,7 +68,7 @@ export function lookSheet(w, { themes }, act) {
 
   let now = w;
   const el = h('div', { class: 'w-look' },
-    h('h3', {}, 'Colour'), colours, hue, h('h3', {}, 'Font'), fonts, h('div', { class: 'w-foot', hidden: expand.hidden }, expand), more,
+    h('h3', {}, 'Color'), colours, hue, h('h3', {}, 'Font'), fonts, h('div', { class: 'w-foot', hidden: expand.hidden }, expand), more,
     h('h3', {}, 'Size'), sizes, h('h3', {}, 'Background'), papers,
     h('div', { class: 'w-foot' }, daily, w.kind === 'list' && pill('Untick all', () => act('afresh')), w.kind === 'list' && pill('Clear ticked', () => act('sweep')), pill('Use for all widgets', () => act('look', { look: {}, all: true }))));
   el.set = (next) => {

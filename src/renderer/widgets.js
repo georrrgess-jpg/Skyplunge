@@ -5,9 +5,9 @@ import { h } from './home/kit.js';
 import { chime } from './chime.js';
 import { ease, lasts, onEase } from './ease.js';
 import { say } from './live.js';
-import { KINDS, SIGN, dress, icon } from './widgets/kinds.js';
+import { dress, fit, frame, icon, zoomOf } from './widgets/kinds.js';
 import { lookSheet } from './widgets/look.js';
-import { GAP, EDGE, COLUMN, meet, snapped, onGrid, clear, columns, pulled, whole } from './widgets/places.js';
+import { GAP, EDGE, COLUMN, meet, snapped, onGrid, clear, columns, pulled } from './widgets/places.js';
 
 const room = document.getElementById('room'), back = document.getElementById('back');
 const send = (channel, data) => bobApi.send(`widgets:${channel}`, data);
@@ -32,20 +32,19 @@ document.addEventListener('focusout', () => setTimeout(() => {
 
 // ------------------------------------------------------------------------ a card ---
 function make(w) {
-  const title = h('span', { class: 'w-title', title: 'Double-click or press F2 to rename' }), badge = h('span', { class: 'w-badge' }), mark = h('span', { class: 'w-mark' }, icon(SIGN[w.kind]));
   const tool = (name, label, fn, cls = '') => h('button', { class: `icon-btn ${cls}`.trim(), type: 'button', title: label, 'aria-label': label, onclick: fn }, icon(name));
   const act = (name, data) => send('act', { id: w.id, act: name, ...data });
   const fold = tool('fold', 'Fold it up', () => act('fold', { on: !card.w.folded }), 'w-fold');
-  const paint = tool('palette', 'Colour and font', () => sheet(), 'w-paint');
+  const paint = tool('palette', 'Color and font', () => sheet(), 'w-paint');
   paint.setAttribute('aria-expanded', 'false');
-  const head = h('header', { class: 'w-head', 'aria-keyshortcuts': 'F2' }, mark, title, badge, h('span', { class: 'w-tools' }, paint, fold, tool('close', 'Close', close)));
-  const ctx = {
-    act, h12: () => env.h12, type: typeInto, badge: (text) => badge.textContent !== text && (badge.textContent = text),
-    cheer: () => chime('all', 0.5),
-  };
-  const kind = KINDS[w.kind](ctx), body = h('div', { class: 'w-body' }, kind.el);
-  const el = h('section', { class: 'w panel coming', 'aria-label': w.title }, head, body, ...['l', 'r'].map((side) => h('span', { class: `w-pull ${side}`, title: 'Pull to resize, double-click for the usual size', 'aria-hidden': 'true', onpointerdown: (e) => e.button === 0 && pull(card, side, e), ondblclick: () => act('fit') })));
-  el.dataset.kind = w.kind;
+  const { el, head, title, kind } = frame(w.kind, {
+    act, h12: () => env.h12, type: typeInto, cheer: () => chime('all', 0.5),
+    tools: [paint, fold, tool('close', 'Close', close)],
+    more: ['l', 'r'].map((side) => h('span', { class: `w-pull ${side}`, title: 'Pull to resize, double-click for the usual size', 'aria-hidden': 'true', onpointerdown: (e) => e.button === 0 && pull(card, side, e), ondblclick: () => act('fit') })),
+  });
+  title.title = 'Double-click or press F2 to rename';
+  head.setAttribute('aria-keyshortcuts', 'F2');
+  el.classList.add('coming');
   const card = { el, kind, w, timer: 0, open: null };
   const raise = () => (el.style.zIndex = String(++top));
   raise();
@@ -121,7 +120,7 @@ function make(w) {
     el.setAttribute('aria-label', next.title);
     head.setAttribute('aria-label', `${next.title}. The arrow keys move it. F2 renames it.`);
     dress(el, next.look, !isLight());
-    if (pulling !== card) fit(card, next.fit);
+    if (pulling !== card) fit(el, next.fit, ease().text);
     el.classList.toggle('folded', next.folded);
     if (next.folded && card.open) sheet();
     paint.hidden = !!next.folded;
@@ -142,24 +141,10 @@ function make(w) {
 
 // ------------------------------------------------------------------------- places ---
 const size = (el) => ({ width: el.offsetWidth * zoomOf(el), height: el.offsetHeight * zoomOf(el) });
-const FACTOR = { s: 0.84, l: 1.24, xl: 1.55 };
-const zoomOf = (el) => Number(el.style.zoom) || FACTOR[el.dataset.size] || 1;
 const box = (card) => ({ x: card.x, y: card.y, ...size(card.el) });
 const bar = () => ({ x: innerWidth / 2 - BAR.half, y: 0, width: BAR.half * 2, height: BAR.height });
 const space = () => ({ width: innerWidth, height: innerHeight });
 const others = (card) => [...cards.values()].filter((c) => c !== card && c.placed && !c.gone).map(box);
-
-/** The size it was pulled to: { scale } or { width, height }. */
-function fit({ el }, to) {
-  const own = to?.scale && to.scale !== 1 ? to.scale : null, { text } = ease(); // with larger words the whole card is larger
-  el.style.zoom = own || text > 1 ? String((own || FACTOR[el.dataset.size] || 1) * text) : '';
-  el.style.setProperty('--wide', to?.width ? `${to.width}px` : '');
-  el.style.setProperty('--high', to?.height ? `${to.height}px` : '');
-  el.classList.toggle('tall', !!to?.height);
-  if (el.dataset.kind !== 'table' || to?.width) return;
-  el.style.width = ''; // as wide as its words, and then up to the next whole column
-  if (el.offsetWidth) el.style.width = `min(${whole(el.offsetWidth)}px, calc(92vw / var(--text)))`;
-}
 
 function stand(card, x, y) {
   card.x = Math.round(x);
@@ -389,7 +374,7 @@ function pull(card, side, e) {
     to = pulled(from, dx, dy, { flows, lines: widths });
     if (to.scale) to.scale /= ease().text;
     if (flows && !TALL.has(card.w.kind)) delete to.height; // as high as what is in it
-    fit(card, to);
+    fit(card.el, to, ease().text);
     stand(card, side === 'l' ? right - size(card.el).width : from.x, from.y);
   };
   handle.addEventListener('pointermove', move);
@@ -497,7 +482,7 @@ on('settings', (s) => {
   applyTheme(s.accent, s.look);
   cards.forEach((c) => dress(c.el, c.w.look, !isLight()));
 });
-onEase(() => cards.forEach((c) => (fit(c, c.w.fit), place(c))));
+onEase(() => cards.forEach((c) => (fit(c.el, c.w.fit, ease().text), place(c))));
 addEventListener('resize', () => cards.forEach(place));
 document.fonts.addEventListener?.('loadingdone', () => cards.forEach((c) => c.placed && place(c)));
 send('ready');

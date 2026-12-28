@@ -98,7 +98,8 @@ for (const [width, look] of [[1150, 'dark'], [480, 'light']]) test('Calendar in 
   await button('Save event');
   await p.waitFor(() => !document.querySelector('dialog[open]') && items.some((item) => item.title === 'Visit the gallery' && item.color === 'orange'));
   await click('[data-mode=week]');
-  await p.waitFor(() => document.querySelectorAll('.cal-day').length === 7);
+  await p.waitFor(() => document.querySelectorAll('.cal-week .cal-col').length === 7);
+  await check('week');
   await click('[data-mode=agenda]');
   await p.waitFor(() => document.querySelector('.cal-agenda .cal-card'));
   await p.evaluate(() => document.querySelector('.cal-toolbar input').focus());
@@ -112,8 +113,10 @@ for (const [width, look] of [[1150, 'dark'], [480, 'light']]) test('Calendar in 
   await button('Delete');
   await button('Delete event');
   await p.waitFor(() => !document.querySelector('dialog[open]') && !items.some((item) => item.id === 'new'));
-  await click('.cal-settings summary');
-  await click('.cal-settings [data-hue=purple]');
+  await click('.cal-customize');
+  await click('dialog[open] [data-hue=purple]');
+  await check('customize');
+  await button('Save');
   await p.waitFor(() => document.querySelector('.calendar-page').dataset.hue === 'purple');
   await check('colors');
   await click('.cal-new');

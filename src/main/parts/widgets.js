@@ -454,7 +454,26 @@ module.exports = (ctx) => {
   const SETUPS = { morning: {}, meeting: {}, focus: {}, evening: {}, cook: {} };
   home.page('widgets', {
     list: () => ({ hidden: store.hidden, base: store.base, h12, env: env().themes, items: store.items.filter((w) => !passing(w)).sort((a, b) => b.used - a.used).map((w) => ({ id: w.id, kind: w.kind, title: w.title, open: w.open, look: w.look, sub: about(w) })) }),
-    add({ what, minutes } = {}) {
+    add({ what, minutes, title, day, time = '', mode, n, options } = {}) {
+      if (what === 'countdown') {
+        const [, y, m, d] = (/^(\d{4})-(\d\d)-(\d\d)$/.exec(day) || []).map(Number), at = /^(\d\d):(\d\d)$/.exec(time), whole = !at;
+        const to = new Date(y, m - 1, d, Number(at?.[1] || 0), Number(at?.[2] || 0));
+        if (!(to > 0)) throw new Error('Pick the day first.');
+        if (whole ? to < new Date().setHours(0, 0, 0, 0) : to <= Date.now()) throw new Error('That is over already. Pick a day that is still to come.');
+        const w = store.add({ kind: 'countdown', title: text(title, 60) || 'Countdown', data: { at: to.getTime(), whole, from: Date.now() } });
+        skill.touch(w.id);
+        return w.id;
+      }
+      if (what === 'pick') {
+        const all = [].concat(options || []).slice(0, 24).map((o) => text(o, 60)).filter(Boolean);
+        if (!['coin', 'dice', 'choice'].includes(mode)) throw new Error('Choose a coin, dice or your own choices.');
+        if (mode === 'choice' && all.length < 2) throw new Error('Give me at least two to choose from.');
+        const dice = Math.max(1, Math.min(6, Math.round(Number(n)) || 1));
+        const w = store.add({ kind: 'pick', title: { coin: 'Coin', dice: dice > 1 ? 'Dice' : 'Die', choice: 'What will it be' }[mode], data: { mode, options: mode === 'choice' ? all : [], result: [], sides: 6, n: dice, stay: true, at: Date.now() } });
+        if (mode === 'choice') skill.touch(w.id);
+        else skill.reroll(w.id); // a coin or dice without a side up are nothing to look at
+        return w.id;
+      }
       if (what === 'quick') {
         ctx.parts.quick.pin(true);
         return store.of('quick')[0].id;

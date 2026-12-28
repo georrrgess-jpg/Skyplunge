@@ -22,6 +22,7 @@ function picks(count = 2) {
     url:'https://www.netflix.com/title/1234567'+i,reasons:Array(count).fill('You like gentle comedy.'),
   }));
 }
+const settle = () => new Promise((resolve) => setTimeout(resolve,5));
 function rig(t, search, folder) {
   const dir = folder || fs.mkdtempSync(path.join(os.tmpdir(),'movies-'));
   const win = Object.assign(new EventEmitter(),{isVisible:() => true,isFocused:() => true});
@@ -39,10 +40,11 @@ function rig(t, search, folder) {
     parts:{spaces:{store:{items:[setup],get:(id) => id === setup.id && setup},skill:{do_open:async (s) => {setups.push(s.setup.id);}}}},
     electron:{ safeStorage:{isEncryptionAvailable:() => true,encryptString:(s) => Buffer.from(s),decryptString:(b) => b.toString()} },
   };
-  const api = part(ctx,{now:() => now,backend:{SERVICES,trusted,discover:async (_,data,signal) => {
+  const list = {see:(ideas) => ({picks:ideas,spare:[],fault:false}),asked:0}; // the free look at the film list
+  const api = part(ctx,{now:() => now,backend:{SERVICES,trusted,suggest:async (_,data,signal) => {
     calls.push(data);
     return search ? search(signal) : picks(data.people.length);
-  }}});
+  },lookup:async (_,ideas) => { list.asked++; return list.see(ideas); },picture:async (_,card) => list.picture?.(card) || ''}});
   const enter = () => {id=handlers.enter();};
   enter();
   const view = () => structuredClone(handlers.view({id}));
@@ -56,11 +58,12 @@ function rig(t, search, folder) {
   async function fill(keep = true,group = audience) {
     await act('group',group);
     await act('consent',keep);
-    for (const _ of group.people) for (const value of ['funny','any',90]) await act('answer',value);
-    await new Promise((resolve) => setImmediate(resolve));
+    for (const i of group.people.keys()) for (const [field,value] of [['mood','funny'],['kind','any'],['minutes',90]]) await act('answer',{i,field,value});
+    await act('find');
+    await settle();
     return view();
   }
-  return {api,ctx,opened,said,calls,launched,setups,win,dir,talk,setup,view,act,speak,fill,enter,leave:() => handlers.leave(id),
+  return {api,ctx,list,opened,said,calls,launched,setups,win,dir,talk,setup,view,act,speak,fill,enter,leave:() => handlers.leave(id),
     time:(stamp) => {now=stamp;},disable() {enabled=false;ctx.changed();},switch(value) {account=value;talk.emit('account-changed');}};
 }
 
@@ -70,7 +73,8 @@ test('Voice and tap share one private survey, a three-card limit and five local 
   assert.match(r.said.at(-1),/Who’s watching/);
   await r.speak('Me and Guest age nine');
   await r.speak('Netflix');
-  assert.equal(r.view().stage,'consent');
+  assert.equal(r.view().stage,'survey');
+  assert.match(r.said.at(-1),/Shall I remember you/);
   assert.equal(r.api.list().length,0);
   await r.speak('Yes',null);
   assert.equal(r.api.list().length,0);
@@ -79,12 +83,13 @@ test('Voice and tap share one private survey, a three-card limit and five local 
   await r.speak('Yes');
   assert.equal(r.api.list().length,1);
   assert.doesNotMatch(fs.readFileSync(path.join(r.dir,'movies-private.json'),'utf8'),/Guest|Netflix|fixture/);
-  for (const name of ['Me','Guest']) {
-    assert.equal(r.view().question.name,name);
+  for (const [i,name] of ['Me','Guest'].entries()) {
+    assert.equal(r.view().open.name,name);
     await r.speak('something funny');
-    await r.act('answer','movie');
+    await r.act('answer',{i,field:'kind',value:'movie'});
     await r.speak('ninety minutes');
   }
+  await settle();
   assert.equal(r.calls.length,1);
   assert.equal(r.calls[0].people[1].age,9);
   const s = r.view();
@@ -101,6 +106,8 @@ test('Voice and tap share one private survey, a three-card limit and five local 
   assert.equal(r.view().cards[1].title,titles[5]);
   assert.equal(r.calls.length,1);
   assert.equal(r.launched.length,0);
+  const answers = await r.act('back');
+  assert.deepEqual(answers.people.map((p) => p.mood),['funny','funny'],'the answers are kept');
   const group = await r.act('back');
   assert.deepEqual(group.profile.seen,[titles[1]]);
   await assert.rejects(r.act('group',{...group.profile,people:[{name:'guest',age:18}]}),/saved age/);
@@ -118,8 +125,8 @@ test('No consent, no record, no fallbacks, and no bypass by changing a renderer 
   assert.equal(s.cards.length,3);
   assert.equal(s.cards[0].verified,true);
   assert.equal(s.cards[1].verified,false);
-  await assert.rejects(r.act('pick',{url:list[3].url},1),/couldn’t confirm/);
-  await assert.rejects(r.act('pick',null,3),/visible/);
+  await assert.rejects(r.act('pick',{url:list[3].url},1),/couldn’t find where/);
+  await assert.rejects(r.act('pick',null,3),/cards you see/);
   await assert.rejects(r.act('setup','fake'),/current setup/);
   await r.speak('Use my Sofa setup');
   r.setup.changed++;
@@ -177,7 +184,7 @@ test('Losing focus, cancellation, account changes and private visit revocation p
   await r.act('cancel');
   assert.equal(signal.aborted,true);
   finish(picks());
-  await new Promise((resolve) => setImmediate(resolve));
+  await settle();
   assert.equal(r.view().stage,'survey');
   r.win.isFocused = () => false;
   await assert.rejects(r.act('clear'),/Return/);
@@ -196,7 +203,7 @@ test('Losing focus, cancellation, account changes and private visit revocation p
   r.disable();
   assert.equal(r.view().profile.people.length,0);
   await r.act('group',audience);
-  await assert.rejects(r.act('consent',true),/Memory is off/);
+  await assert.rejects(r.act('consent',true),/memory is off/);
   r.leave();
   assert.throws(r.view,/Return/);
 });
@@ -271,12 +278,105 @@ test('The complete Bob session keeps the guest list and survey out of ordinary c
   handler.draft({id,data:{revision:initial.revision,profile:{...audience,services:[]}}});
   await ask('Netflix');
   if (handler.view({id}).stage === 'group') await ask('United States');
-  assert.equal(handler.view({id}).stage,'consent');
-  assert.equal(handler.view({id}).profile.people[1].age,9);
+  assert.equal(handler.view({id}).stage,'survey');
+  assert.equal(handler.view({id}).people[1].age,9);
   await ask('Just tonight');
   await ask('Funny');
-  assert.equal(handler.view({id}).question.field,'kind');
+  assert.equal(handler.view({id}).open.field,'kind');
   assert.match(prompts.at(-1),/movie or a series/i);
   assert.deepEqual(history,[]);
   handler.leave(id);
+});
+
+const idea = (title,more = {}) => ({title,year:2019,kind:'movie',genre:'space',reasons:['You like it calm.','It is short enough for you.'],...more});
+test('When the film list is out of reach the films are shown as not checked, and looking again asks OpenAI nothing',async (t) => {
+  const r = rig(t,() => titles.map((title) => idea(title)));
+  r.list.see = () => { throw Error('offline'); };
+  let s = await r.fill(false);
+  assert.deepEqual([s.stage,s.outcome,s.cards.length,s.more],['cards','offline',3,5]);
+  assert.ok(s.cards.every((c) => !c.checked && !c.verified && !c.where && c.rating === undefined && c.minutes === undefined));
+  await assert.rejects(r.act('pick',null,0),/couldn’t find/);
+  assert.deepEqual(r.launched,[]);
+  r.list.see = () => ({picks:picks(2),spare:[],fault:false});
+  await r.speak('Try again');
+  await settle();
+  s = r.view();
+  assert.deepEqual([s.outcome,s.cards[0].verified,r.calls.length,r.list.asked],['ok',true,1,2]);
+  // Back and forth with the same answers is not paid for a second time either.
+  await r.act('back');
+  await r.act('find');
+  await settle();
+  assert.equal(r.calls.length,1);
+  await r.act('back');
+  await r.act('answer',{i:0,field:'mood',value:'warm'});
+  await r.act('find');
+  await settle();
+  assert.equal(r.calls.length,2,'other answers are another question');
+});
+test('When nothing fits he offers to be less strict, about time and kind only, never about age',async (t) => {
+  const r = rig(t,() => titles.map((title) => idea(title))), known = {rating:'PG',minAge:8,sources:['https://www.justwatch.com/us/movie/a'],verified:false,service:'',url:''};
+  r.list.see = () => ({picks:[],fault:false,spare:[idea('Long',{...known,minutes:150,why:'long'}),idea('Grown Up',{...known,minutes:150,rating:'R',minAge:18,why:'long'}),idea('Nobody Knows',{why:'unknown'})]});
+  let s = await r.fill(false);
+  assert.deepEqual([s.outcome,s.cards.length,s.spare],['strict',0,['2 are longer than somebody has time for']]);
+  await r.speak('Yes please');
+  s = r.view();
+  assert.deepEqual([s.outcome,s.loose,s.cards.map((c) => c.title)],['ok',true,['Long']]);
+  await r.act('where',null,0);
+  assert.deepEqual(r.launched,['https://www.justwatch.com/us/movie/a']);
+  await r.act('swap','seen',0);
+  assert.equal(r.view().outcome,'none');
+  assert.equal(r.calls.length,1);
+  await r.act('others');
+  await settle();
+  assert.equal(r.calls.length,2,'only asking for others is a new question');
+  assert.ok(r.calls[1].seen.includes(titles[0]) && r.calls[1].seen.includes('Long'));
+});
+test('A question that fails keeps the answers, says why, and can be asked again',async (t) => {
+  let ok = false;
+  const r = rig(t,() => { if (!ok) throw Error('lost'); return picks(); });
+  let s = await r.fill(false);
+  assert.deepEqual([s.stage,s.outcome,s.cards],['cards','failed',[]]);
+  assert.match(s.note,/couldn’t reach OpenAI just now\. Your answers are still here/);
+  ok = true;
+  await r.act('retry');
+  await settle();
+  assert.equal(r.view().cards.length,3);
+});
+test('“Another one” swaps the first film and never runs dry, and what they have seen does not come back',async (t) => {
+  const r = rig(t);
+  await r.fill(false);
+  await r.speak('Another one');
+  assert.deepEqual(r.view().cards.map((c) => c.title),[titles[3],titles[1],titles[2]]);
+  await r.speak('seen it');
+  for (let n = 0; n < 12; n++) { await r.speak('another one for card 2'); assert.equal(r.view().cards.length,3); }
+  await r.speak('Show me another film');
+  assert.ok(!r.view().cards.some((c) => c.title === titles[3]));
+  assert.equal(r.calls.length,1);
+});
+test('“Same as last time” is one step, for those who said yes, and nothing need be answered before looking',async (t) => {
+  const r = rig(t);
+  assert.equal(r.view().usual,null);
+  await r.fill(true);
+  const next = rig(t,null,r.dir);
+  assert.deepEqual(next.view().usual,{people:audience.people,services:['Netflix'],country:'US'});
+  await next.speak('Same as last time');
+  let s = next.view();
+  assert.deepEqual([s.stage,s.keep,s.people.map((p) => p.name)],['survey',true,['Me','Guest']]);
+  assert.doesNotMatch(next.said.at(-1),/remember/i,'they are not asked twice');
+  await next.speak('Find us something');
+  await settle();
+  assert.deepEqual(next.calls[0].people.map((p) => [p.mood,p.kind,p.minutes]),[['any','any',0],['any','any',0]]);
+  assert.equal(next.view().cards.length,3);
+  const guest = rig(t);
+  await guest.fill(false);
+  assert.equal(rig(t,null,guest.dir).view().usual,null,'just tonight leaves nothing behind');
+});
+test('The films’ own pictures come after the cards, without another word to anybody',async (t) => {
+  const r = rig(t,() => picks().map((m,i) => ({...m,...(i < 2 && {poster:'/poster/'+i+'/s332/a.jpg'})}))), told = [];
+  r.ctx.home.tell = (_,data) => told.push(data);
+  r.list.picture = (card) => card.poster.includes('/0/') ? 'data:image/jpeg;base64,AAAA' : '';
+  await r.fill(false);
+  assert.deepEqual(told.filter((x) => x.picture),[{picture:{title:titles[0],image:'data:image/jpeg;base64,AAAA'}}]);
+  assert.deepEqual(r.view().cards.map((c) => c.picture),['data:image/jpeg;base64,AAAA','',undefined]);
+  assert.doesNotMatch(JSON.stringify(r.view()),/https:|\/poster\//);
 });

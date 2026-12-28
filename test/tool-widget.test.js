@@ -124,3 +124,20 @@ test('desktop controls keep keyboard focus, fit narrow cards and respect reduced
   assert.deepEqual(await page.evaluate(() => window.sent.filter(([key]) => key === 'widgets:act').map(([, d]) => d.tool)), ['paper', 'quick']);
   assert.deepEqual(errors, []);
 });
+
+test('a countdown and the dice are added from the gallery, and what makes no sense is refused in plain words', async (t) => {
+  const pages = new Map(), { widgets } = await require('./whole').whole(t, { pages }), { store } = widgets.inside, gallery = pages.get('widgets');
+  const added = (data) => { const id = gallery.add(data); return store.items.find((w) => w.id === id); };
+  const next = new Date().getFullYear() + 1, trip = added({ what: 'countdown', title: 'Lisbon', day: `${next}-06-05`, time: '' });
+  assert.deepEqual([trip.kind, trip.title, trip.data.whole, trip.data.at], ['countdown', 'Lisbon', true, +new Date(next, 5, 5)]);
+  const hour = added({ what: 'countdown', day: `${next}-06-05`, time: '18:30' });
+  assert.deepEqual([hour.title, hour.data.whole, hour.data.at], ['Countdown', false, +new Date(next, 5, 5, 18, 30)]);
+  assert.throws(() => gallery.add({ what: 'countdown', day: '2020-01-01' }), /over already/);
+  for (const day of ['', undefined, 'June', { toString: () => '2030-01-01x' }]) assert.throws(() => gallery.add({ what: 'countdown', day }), /Pick the day/);
+  const dice = added({ what: 'pick', mode: 'dice', n: 2 });
+  assert.deepEqual([dice.title, dice.data.stay, dice.data.result.length], ['Dice', true, 2], 'they stay, and show a side from the start');
+  const dinner = added({ what: 'pick', mode: 'choice', options: ['Pizza', '', 'Sushi'] });
+  assert.deepEqual([dinner.data.options, dinner.data.result], [['Pizza', 'Sushi'], []]);
+  assert.throws(() => gallery.add({ what: 'pick', mode: 'choice', options: ['Pizza'] }), /at least two/);
+  assert.throws(() => gallery.add({ what: 'pick', mode: 'cards' }), /Choose a coin/);
+});

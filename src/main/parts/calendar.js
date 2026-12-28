@@ -11,6 +11,8 @@ const { intervals, conflicts, openings } = require('../calendar/planner');
 const { command } = require('../calendar/voice');
 const { respond } = require('../calendar/requests');
 
+const PROVIDER = { google: 'Google', outlook: 'Outlook', microsoft: 'Outlook', apple: 'iCloud', icloud: 'iCloud' };
+
 module.exports = (ctx) => {
   const { talk, parts, home, settings } = ctx;
   const electron = ctx.electron?.safeStorage ? ctx.electron : require('electron');
@@ -138,8 +140,28 @@ module.exports = (ctx) => {
       ...(request?.draft !== undefined && { draft: request.draft }),
     };
   }
+  // Every connected calendar keeps its color from week to week: the one it has at its provider, else one that comes from its
+  // name and that no other has. The page is told what a calendar is called, and nothing about whose account it is.
+  const given = new Map(), keyOf = (item) => JSON.stringify([item.account?.id ?? '', item.calendar || '']);
+  function kinds(events, mine) {
+    const all = new Map(), names = new Set(), free = colors.filter((c) => c !== mine);
+    for (const item of [...events].sort((a, b) => keyOf(a) < keyOf(b) ? -1 : 1)) {
+      const key = keyOf(item);
+      if (all.has(key)) continue;
+      if (!free.includes(given.get(key))) {
+        const from = [...key].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 9973, 7) % free.length, taken = new Set(given.values());
+        given.set(key, [...free.slice(from), ...free.slice(0, from)].find((c) => !taken.has(c)) || free[from]);
+      }
+      const base = String(item.calendar || PROVIDER[item.account?.provider] || 'Connected calendar').slice(0, 60);
+      let name = base;
+      for (let n = 2; names.has(name); n++) name = base + ' ' + n;
+      names.add(name);
+      all.set(key, { name, color: given.get(key), ...(/^#[\da-f]{6}$/i.test(item.color || '') && { tint: item.color }) });
+    }
+    return all;
+  }
   function sources({ day, mode, first, linked, tasks }, active) {
-    const { from, to } = range(day, mode, first === 1 ? 1 : 0), result = [];
+    const { from, to } = range(day, mode, first === 1 ? 1 : 0), result = [], current = read();
     if (tasks) {
       for (const item of parts.tasks?.list?.() || []) {
         if (item.on && !item.done && !item.timer && item.next >= from && item.next < to)
@@ -153,13 +175,15 @@ module.exports = (ctx) => {
     return remote.list(from, to).then((data) => {
       active(true);
       if (remote !== parts.connections?.calendars || ids !== identities()) throw Error('Recheck your connected calendars.');
+      const calendars = kinds(data.events, current.color);
       for (const item of data.events) {
         if (!Number.isFinite(item.start) || item.start >= to || item.end <= from) continue;
-        result.push({ source: 'Connected', title: String(item.title || 'Busy').slice(0, 180), start: item.start,
+        const { name, color, tint } = calendars.get(keyOf(item));
+        result.push({ source: name, connected: true, title: String(item.title || 'Busy').slice(0, 180), start: item.start,
           end: Number.isFinite(item.end) ? item.end : item.start + MINUTE,
-          time: item.allDay ? '' : at(new Date(item.start)), color: 'rose' });
+          time: item.allDay ? '' : at(new Date(item.start)), color, ...(tint && { tint }) });
       }
-      return { dates: result, partial: !!data.failed?.length || Number.isFinite(data.old) };
+      return { dates: result, calendars: [...calendars.values()], partial: !!data.failed?.length || Number.isFinite(data.old) };
     }, () => { active(true); return { dates: result, partial: true }; });
   }
   const edge = page(ctx, 'calendar', {
@@ -216,6 +240,7 @@ module.exports = (ctx) => {
     generation++;
     revision++;
     pending = book = recent = null;
+    given.clear();
     clearTimeout(timer);
     for (const notice of notices) notice.close?.();
     notices.clear();

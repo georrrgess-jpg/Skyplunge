@@ -1,6 +1,6 @@
 'use strict';
 // A small local questionnaire and a finite deck. Changing a card can never
-// trigger another model request, reveal the reserve, or relax a child limit.
+// trigger another model request, reveal the reserve, or relax an age limit.
 const { key, distinct } = require('../memory/movie-night');
 
 const QUESTIONS = [
@@ -23,7 +23,7 @@ const agePattern = new RegExp('^(.+?) (?:is |aged? |age limit )?(' + number.join
 const indexOf = (s) => [['first','one','1'],['second','two','2'],['third','three','3']].findIndex((words) => words.includes(s));
 
 function audience(data, saved = []) {
-  if (!Array.isArray(data) || !data.length || data.length > 8) throw Error('Choose one to eight people for tonight.');
+  if (!Array.isArray(data) || !data.length || data.length > 8) throw Error('Who is watching? One to eight people fit in.');
   const names = new Set();
   return data.map((person) => {
     const name = typeof person?.name === 'string' && person.name.trim().replace(/\s+/g,' ');
@@ -32,8 +32,8 @@ function audience(data, saved = []) {
     names.add(key(name));
     const old = saved.find((p) => key(p.name) === key(name));
     const age = person.age ?? old?.age;
-    if (!Number.isInteger(age) || age < 0 || age > 18) throw Error('Set an age limit or choose Adult for every viewer.');
-    if (old?.age < age) throw Error('A saved age limit is lower. Keep that limit or forget the saved household first.');
+    if (!Number.isInteger(age) || age < 0 || age > 18) throw Error('Set an age limit for every child, or choose “Adult”.');
+    if (old?.age < age) throw Error('The saved age limit for '+name+' is lower. Keep that one, or have me forget it first.');
     return {name,age};
   });
 }
@@ -41,9 +41,9 @@ function audience(data, saved = []) {
 function profile(data, saved, services) {
   const people = audience(data?.people,saved.people);
   const country = typeof data.country === 'string' && data.country.trim().toUpperCase();
-  if (!country || !/^[A-Z]{2}$/.test(country)) throw Error('Enter a two-letter country code, like US or GB.');
+  if (!country || !/^[A-Z]{2}$/.test(country)) throw Error('Choose your country, so that I look at what is showing there.');
   if (!Array.isArray(data.services) || !data.services.length || data.services.some((s) => !services.includes(s)))
-    throw Error('Choose at least one of the listed streaming services.');
+    throw Error('Choose at least one of the streaming services.');
   const titles = data.seen || [];
   if (!Array.isArray(titles) || titles.length > 1000 || titles.some((t) => typeof t !== 'string' || t.length > 150 || /[\x00-\x1f]/.test(t)))
     throw Error('Use one short title per line, up to 1,000 titles.');
@@ -81,44 +81,62 @@ function heard(question, text) {
   const reply = key(text).replace(/^(?:i(?:'d|’d) like |i want |something |about |up to )/,'').replace(/-/g,' ');
   return question.choices.find(([id,label,aliases]) => [String(id),key(label),...aliases.split('|')].includes(reply))?.[0];
 }
-function question(people, turn) {
-  const i = Math.floor(turn/QUESTIONS.length), ask = QUESTIONS[turn%QUESTIONS.length];
-  if (people[i]) return { ...ask, name:people[i].name, i, step:turn+1, total:people.length*QUESTIONS.length };
+/** The first question that nobody has answered yet: this is what an answer without a name belongs to. */
+function question(people) {
+  for (const [i,person] of people.entries()) {
+    const ask = QUESTIONS.find(({field}) => person[field] === undefined);
+    if (ask) return { ...ask, name:person.name, i };
+  }
 }
-function cards(results, data, trusted) {
+/** What was left open means that anything will do. */
+const settled = (people) => people.map(({name,age,mood = 'any',kind = 'any',minutes = 0}) => ({name,age,mood,kind,minutes}));
+
+/** Cards of what was looked up. With `loose` the time and the kind of film may differ, the age never.
+ *  What nobody could look up says so, and carries nothing that could be opened. */
+function cards(results, data, trusted, loose = false) {
   const taken = new Set(data.seen.map(key));
   const ceiling = Math.min(...data.people.map((p) => p.age));
-  const longest = Math.min(...data.people.map((p) => p.minutes || Infinity));
+  const longest = loose ? Infinity : Math.min(...data.people.map((p) => p.minutes || Infinity));
   const out = [];
   for (const item of results.slice(0,8)) {
-    if (!item || !Number.isInteger(item.minAge) || item.minAge < 0 || item.minAge > ceiling ||
-        !Number.isInteger(item.minutes) || item.minutes <= 0 || item.minutes > longest ||
-        !Number.isInteger(item.year) || !['movie','series'].includes(item.kind) ||
-        !item.rating || typeof item.title !== 'string' || !key(item.title) || taken.has(key(item.title)) ||
+    if (!item || !Number.isInteger(item.year) || !['movie','series'].includes(item.kind) ||
+        typeof item.title !== 'string' || !key(item.title) || taken.has(key(item.title)) ||
         !Array.isArray(item.reasons) || item.reasons.length !== data.people.length ||
         item.reasons.some((r) => typeof r !== 'string' || !r.trim())) continue;
-    taken.add(key(item.title));
+    const { title,year,kind,genre = '',reasons } = item;
+    if (['unchecked','unknown'].includes(item.why)) {
+      taken.add(key(title));
+      out.push({ title,year,kind,genre,reasons,checked:false,hosts:[],verified:false,service:'',url:'',page:'' });
+      continue;
+    }
+    if (!Number.isInteger(item.minAge) || item.minAge < 0 || item.minAge > ceiling || (!item.rating && ceiling < 18) ||
+        !Number.isInteger(item.minutes) || item.minutes <= 0 || item.minutes > longest) continue;
+    taken.add(key(title));
     const verified = item.verified === true && data.services.includes(item.service) && !!trusted(item.service,item.url,data.country,item.kind);
-    const { title,year,kind,minutes,rating,minAge,reasons,sources } = item;
+    const { minutes,rating,minAge,sources,poster = '',why = '' } = item;
     // Model text, source URLs and renderer data can never supply an action.
     const hosts = (sources || []).flatMap((s) => {
       try { const url = new URL(s); return url.protocol === 'https:' ? [url.hostname.replace(/^www\./,'')] : []; }
       catch { return []; }
     });
-    out.push({ title,year,kind,minutes,rating,minAge,reasons,hosts:[...new Set(hosts)],verified,
-      service:verified ? item.service : '', url:verified ? item.url : '' });
+    out.push({ title,year,kind,genre,minutes,rating,minAge,reasons,checked:true,poster,...(why && {why}),hosts:[...new Set(hosts)],verified,
+      service:verified ? item.service : '', url:verified ? item.url : '', page:(sources || [])[0] || '' });
   }
-  return out.sort((a,b) => Number(b.verified)-Number(a.verified));
+  const rank = (c) => (c.verified ? 0 : c.checked ? 1 : 2);
+  return out.sort((a,b) => rank(a)-rank(b));
 }
 
+/** Another one in the place of card i, out of the same answer. What was only put aside comes round again; what they have seen does not. */
 function swap(deck, i, why) {
   const item = deck.shown[i];
-  const at = deck.reserve.findIndex((x) => why === 'seen' || (why === 'older' ? x.year < item.year : x.minutes < item.minutes));
+  const at = deck.reserve.findIndex((x) => why === 'older' ? x.year < item.year : why === 'shorter' ? x.minutes < item.minutes : true);
   if (at < 0) {
     if (why === 'seen') deck.shown.splice(i,1);
-    return why === 'seen' ? 'No more checked picks tonight.' : 'No ' + (why === 'older' ? 'older' : 'shorter') + ' pick left that fits everyone.';
+    return why === 'seen' ? (deck.shown.length ? 'Noted. That was the last one I had in reserve.' : '') :
+      why === 'another' ? 'These are all I have for tonight.' : 'I have no ' + why + ' one that fits everyone.';
   }
   deck.shown[i] = deck.reserve.splice(at,1)[0];
+  if (why !== 'seen') deck.reserve.push(item);
   return '';
 }
 
@@ -129,4 +147,4 @@ function reaction(text) {
   if (/^(?:bad|boring|dull|scary|hated|awful|terrible|disappointing|long|slow|poor|disliked|confusing)$/.test(word)) return {word,score:-1};
   if (/^(?:ok|okay|fine|average|meh|mixed|alright)$/.test(word)) return {word,score:0};
 }
-module.exports = { audience, profile, question, names, serviceNames, heard, cards, swap, indexOf, reaction };
+module.exports = { QUESTIONS, audience, profile, question, settled, names, serviceNames, heard, cards, swap, indexOf, reaction };

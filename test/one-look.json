@@ -1,6 +1,6 @@
 {
   "browserlink.css": {"fonts":0,"colors":9,"corners":2},
-  "calendar.css": {"fonts":0,"colors":17,"corners":15},
+  "calendar.css": {"fonts":0,"colors":9,"corners":0},
   "camera.css": {"fonts":0,"colors":12,"corners":0},
   "changes.css": {"fonts":0,"colors":6,"corners":0},
   "coach.css": {"fonts":0,"colors":5,"corners":0},
@@ -10,7 +10,7 @@
   "guides-paper.css": {"fonts":2,"colors":24,"corners":0},
   "lab.css": {"fonts":0,"colors":3,"corners":11},
   "learn.css": {"fonts":0,"colors":23,"corners":0},
-  "movies.css": {"fonts":2,"colors":36,"corners":4},
+  "movies.css": {"fonts":1,"colors":0,"corners":0},
   "paperwork.css": {"fonts":1,"colors":0,"corners":0},
   "play.css": {"fonts":0,"colors":5,"corners":3},
   "programs.css": {"fonts":1,"colors":7,"corners":9},

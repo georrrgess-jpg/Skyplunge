@@ -62,7 +62,7 @@ async function open({ page = '', file = 'home', tells = [], look: how = 'dark', 
   await p.waitForTimeout(file === 'home' ? 700 : 500);
   await settle(p);
   // A page that failed to mount can still have named, reachable navigation and a retry button.
-  const content = { changes: '.k-drop', manuscript: '.k-drop', evidence: '.k-drop', paperwork: '.k-drop', documents: '.k-drop', browserlink: '.browserlink-page h1', programs: '.programs-page h1', calendar: '.cal-head', writing: '.wr-hero', movies: '.mn-screen', start: '.capabilities', coach: '.coach-amount', camera: '.camera-stage', review: '.review-panel'}[page];
+  const content = { changes: '.k-drop', manuscript: '.k-drop', evidence: '.k-drop', paperwork: '.k-drop', documents: '.k-drop', browserlink: '.browserlink-page h1', programs: '.programs-page h1', calendar: '.cal-board', writing: '.wr-hero', movies: '.mn-hero', start: '.capabilities', coach: '.coach-amount', camera: '.camera-stage', review: '.review-panel'}[page];
   if (content) {
     await p.locator(content).waitFor({ state: 'attached', timeout: 4000 });
   }
@@ -80,8 +80,8 @@ for (const page of HOME) {
     const seen = await p.evaluate(look);
     none(seen.small, 'smaller than 24 by 24');
     none(await faint(p, reader, seen.words), 'too faint in dark');
-    // Calendar navigation replaces the grid, so exercise its real roving focus separately.
-    const { lost, blind } = await walk(p, 260, { separate: page === 'calendar' ? '.cal-grid' : '' });
+    // Going to another day or view replaces the grid, so the arrow keys of both are tried separately.
+    const { lost, blind } = await walk(p, 260, { separate: page === 'calendar' ? '.cal-grid, .cal-modes' : '' });
     none(lost, 'not to be reached with Tab');
     none(blind, 'the focus is not to be seen');
     if (page === 'calendar') {
@@ -95,6 +95,11 @@ for (const page of HOME) {
         const next = p.locator('.cal-number[data-date="' + day.toISOString().slice(0, 10) + '"]:focus');
         await next.waitFor({ state: 'attached', timeout: 3000 });
         assert.equal(await next.getAttribute('tabindex'), '0');
+      }
+      await p.locator('.cal-modes [tabindex="0"]').focus();
+      for (const [key, view] of [['ArrowRight', 'Week'], ['ArrowRight', 'Day'], ['ArrowLeft', 'Week'], ['ArrowLeft', 'Month']]) {
+        await p.keyboard.press(key);
+        await p.locator('.cal-modes [aria-checked=true][tabindex="0"]:focus', { hasText: view }).waitFor({ state: 'attached', timeout: 3000 });
       }
     }
     assert.deepStrictEqual(p.errors, []);
