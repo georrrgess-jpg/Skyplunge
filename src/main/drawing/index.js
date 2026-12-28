@@ -21,7 +21,7 @@ const staged = (kind) => (scene, lines, head, problems, o) => {
   scene.shift(-EDGE, -TOP);
   return { title: head.title, w: W - EDGE * 2, h: H - TOP - LOW + 6 };
 };
-const LIKE = { zoom: 'Leaf -> Leaf cell -> Chloroplast', worked: '3x = 15: take 5 away on both sides', plot: 'y = x^2', cause: 'Frost -> Less coffee: the beans freeze', scale: 'Virus: 100 nm', spectrum: 'Acid -> Basic: 0 to 14', myth: 'think: The Sun is yellow', like: 'Compressor = your hand on a bicycle pump', effect: 'Pressure: 1 to 8 bar, 2', recap: 'Leaf: turns light into sugar' };
+const LIKE = { holo: 'heart', photo: 'Golden Gate Bridge', zoom: 'Leaf -> Leaf cell -> Chloroplast', worked: '3x = 15: take 5 away on both sides', plot: 'y = x^2', cause: 'Frost -> Less coffee: the beans freeze', scale: 'Virus: 100 nm', spectrum: 'Acid -> Basic: 0 to 14', myth: 'think: The Sun is yellow', like: 'Compressor = your hand on a bicycle pump', effect: 'Pressure: 1 to 8 bar, 2', recap: 'Leaf: turns light into sugar' };
 
 // A first chart needn't load graph layout, illustrations or the other kinds of page.
 // Keep all module paths and the allowed names here, independent of the input.

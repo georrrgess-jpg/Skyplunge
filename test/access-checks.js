@@ -25,7 +25,7 @@ function playwright() {
 }
 function serve() {
   const server = http.createServer((q, r) => {
-    const u = decodeURIComponent(q.url.split('?')[0]), f = path.join(ROOT, u.startsWith('/assets/') ? u : `src/renderer${u}`);
+    const u = decodeURIComponent(q.url.split('?')[0]), f = path.join(ROOT, u.startsWith('/assets/') ? u : u.startsWith('/three/') ? `node_modules/three/build/${u.slice(7)}` : `src/renderer${u}`); // as in main.js
     fs.readFile(f, (e, bytes) => (e ? r.writeHead(404).end() : r.writeHead(200, { 'content-type': TYPES[path.extname(f)] || '' }).end(bytes)));
   });
   return new Promise((done) => server.listen(0, '127.0.0.1', () => done({ base: `http://127.0.0.1:${server.address().port}`, close: () => server.close() })));

@@ -7,6 +7,7 @@ const lab = require('../lab');
 const { Kept } = require('../lab/store');
 const { write, build, answer } = require('../lab/maker');
 const { opening, within, question, partOf } = require('../lab/phrases');
+const { lessonOf, command: inLesson } = require('../lab/teach');
 const turnOf = require('../learn/turn');
 const onBoard = require('../learn/board');
 
@@ -24,15 +25,15 @@ module.exports = (ctx) => {
   const made = () => kept.made.map(madeOf).filter(Boolean);
   const topicOf = (id) => lab.topics().find((x) => x.id === id) || made().find((x) => x.id === id) || null;
   let now = null; // what is on the page: { id, place, part, v, t, out, show, playing, task, large, at }
-  let show = null, n = 0; // what the page is to open as soon as it is there
-  let from = null, making = null, tour = null, waiting = [];
+  let show = null, n = 0, sent = 0; // what the page is to open as soon as it is there
+  let from = null, making = null, tour = null, lesson = null, waiting = [];
 
   const tell = (text, voice) => void (talk.active && text && talk.emit('caption', { kind: 'done', text, ...(voice === undefined ? {} : { voice }), by: null }));
   const told = (text, voice) => ({ answer: text, ...(voice === undefined ? {} : { voice }) });
   const needKey = () => { if (!settings.key()) throw new Error('For that I need your OpenAI key. You can add it in Settings.'); };
 
   // --- the page ----------------------------------------------------------------------------------------
-  const card = (x) => { const s = kept.of(x.id); return { id: x.id, own: !!x.own, title: x.title, subject: x.subject, hue: x.hue, idea: x.idea, words: x.words || '', near: x.near, vars: x.vars, layers: x.layers, time: x.time, places: x.places, made: x.made, rev: x.rev, tries: (x.tries || []).length, seen: s?.at || 0, done: s?.tries.length || 0 }; };
+  const card = (x) => { const s = kept.of(x.id); return { id: x.id, own: !!x.own, lesson: !!lessonOf(x), taught: !!s?.taught?.length, title: x.title, subject: x.subject, hue: x.hue, idea: x.idea, words: x.words || '', near: x.near, vars: x.vars, layers: x.layers, time: x.time, places: x.places, made: x.made, rev: x.rev, tries: (x.tries || []).length, seen: s?.at || 0, done: s?.tries.length || 0 }; };
   const view = () => ({ topics: lab.topics().map(card), made: made().map(card), making: making && { name: making.name }, hasKey: !!settings.key(), undo: !!kept.bin, show, trouble: kept.trouble && `I can’t save what you find out: ${kept.trouble}` });
   const changed = () => home.tell('lab', view());
   const visible = () => { try { const w = home.window?.(); return !!w && w.isVisible?.() !== false; } catch { return false; } };
@@ -40,8 +41,10 @@ module.exports = (ctx) => {
   /** Does something on the page: at once if that topic is open, else as soon as it is. */
   function act(id, what = {}) {
     if (now?.id === id && visible()) return void home.tell('lab', { act: { id, ...what } });
-    show = { id, n: ++n, ...what };
-    home.open('lab');
+    // Still on its way there: opened a second time, the page would come twice, and a card that shows them around would be gone.
+    const coming = show?.id === id && Date.now() - sent < 2500;
+    show = { id, n: ++n, ...(coming && show.reset && { reset: true }), ...what };
+    if (!coming) (sent = Date.now()), home.open('lab');
     changed();
   }
   /** What the page tells next: so he can say what a handle has done. */
@@ -108,6 +111,66 @@ module.exports = (ctx) => {
     step(0);
   }
 
+  // --- taught ---------------------------------------------------------------------------------------------
+  // Three steps, an example, a question. Unlike the tour it waits: one goes on with "next", or by a press.
+  const stepNow = () => lesson && { ...lesson.steps[lesson.i], solved: lesson.solved };
+  const lessonView = () => { const { i, steps, wrong, solved, hint } = lesson, x = steps[i]; return { i, n: steps.length, kinds: steps.map((q) => q.kind), kind: x.kind, text: x.say || x.ask, sum: x.sum || '', options: x.options || null, wrong, solved, right: solved && x.options ? x.right : -1, hint: hint && !solved ? x.hint || '' : '', hints: !!x.hint, why: solved ? x.why : '' }; };
+  const LETTERS = 'ABCD', orList = (l) => (l.length > 1 ? `${l.slice(0, -1).join(', ')} or ${l.at(-1)}` : l[0]);
+  const spoken = (x) => (x.kind === 'quiz' && x.options ? `${x.ask} ${orList(x.options.map((o, i) => `${LETTERS[i]}, ${o.charAt(0).toLowerCase()}${o.slice(1)}`))}?` : x.say || x.ask);
+  function endLesson(quiet = false) {
+    if (!lesson) return false;
+    const { id } = lesson;
+    lesson = null;
+    if (!quiet && now?.id === id) home.tell('lab', { act: { id, lesson: null } });
+    return true;
+  }
+  /** Puts one step in front. @returns what is said with it */
+  function lay(i, first = false) {
+    Object.assign(lesson, { i, wrong: [], solved: false, hint: false, at: Date.now() });
+    const x = lesson.steps[i], t = topicOf(lesson.id), into = x.in, rest = Object.fromEntries(['part', 't', 'play'].filter((k) => k in x).map((k) => [k, x[k]]));
+    // Every step stands by itself, whichever one was in front before it and whatever has been moved meanwhile
+    const before = lesson.steps.slice(0, i + 1).filter((q) => q.kind === 'step'), all = (key, own) => Object.assign({}, ...own.map((q) => q[key] || {}), x[key] || {});
+    rest.set = { ...Object.fromEntries(t.vars.map((q) => [q.id, 'on' in q ? Number(q.on) : q.start])), ...all('set', x.kind === 'step' ? before : []) };
+    rest.show = { ...Object.fromEntries((t.layers || []).map((l) => [l.id, !!l.on])), ...all('show', before) };
+    act(lesson.id, { ...(first && { reset: true }), ...rest, ...(into ? { in: into, part: rest.part ?? null } : { home: true }), lesson: lessonView() });
+    return spoken(x);
+  }
+  const relay = () => home.tell('lab', { act: { id: lesson.id, lesson: lessonView() } });
+  function teach(id) {
+    const steps = lessonOf(topicOf(id));
+    if (!steps) throw new Error('There is no lesson for this one.');
+    endTour(true);
+    lesson = { id, steps };
+    return lay(0, true);
+  }
+  /** One move in the lesson. @returns what he says to it */
+  function learns({ do: what, pick, to }) {
+    if (!lesson) return '';
+    const { i, steps } = lesson, x = steps[i], of = (kind) => steps.findIndex((q, k) => q.kind === kind && (kind !== 'quiz' || k > i || x.kind !== 'quiz')), t = topicOf(lesson.id);
+    if (what === 'to') return lay(Math.max(0, Math.min(steps.length - 1, Math.round(Number(to)) || 0)));
+    if (what === 'back') return lay(Math.max(0, i - 1));
+    if (what === 'over') return lay(0, true);
+    if (what === 'again') return lay(i);
+    if (what === 'example' || what === 'quiz') { const k = of(what); return k < 0 ? (what === 'quiz' ? 'That was the last question.' : 'There is no example for this one.') : lay(k); }
+    if (what === 'stop') { endLesson(); return 'Okay. Move something, and see what follows.'; }
+    if (what === 'next') {
+      if (x.kind === 'quiz' && x.options && !lesson.solved) { lesson.hint = true; relay(); return `First the question. ${x.hint}`; }
+      if (i + 1 < steps.length) return lay(i + 1);
+      endLesson();
+      const task = t?.tries?.[0]?.do;
+      return `That was the lesson.${task ? ` Now you: ${task}` : ''}`;
+    }
+    if (x.kind !== 'quiz' || lesson.solved) return '';
+    if (what === 'hint') { lesson.hint = true; relay(); return x.hint || 'Look at the picture once more.'; }
+    if (what === 'reveal') { lesson.solved = true; relay(); return x.options ? `It is ${LETTERS[x.right]}: ${x.options[x.right]}. ${x.why}` : x.why; }
+    if (what !== 'pick' || !x.options?.[pick]) return '';
+    if (pick === x.right) { lesson.solved = true; kept.found(lesson.id, 'taught', steps.slice(0, i).filter((q) => q.kind === 'quiz').length); relay(); return `Right. ${x.why}`; }
+    if (!lesson.wrong.includes(pick)) lesson.wrong.push(pick);
+    lesson.hint = true;
+    relay();
+    return `Not that one. ${x.hint}`;
+  }
+
   // --- what he says ------------------------------------------------------------------------------------------
   const said = (num, { unit = '', digits, options, ...x } = {}) => {
     if (options) return options[Math.round(num)] || '';
@@ -148,6 +211,7 @@ module.exports = (ctx) => {
   /** @returns what he answers */
   async function does(w, t) {
     if (w.act !== 'tour' && w.act !== 'what') endTour();
+    if (w.act === 'tour') endLesson(true);
     switch (w.act) {
       case 'set': {
         const x = t.vars.find((q) => q.id === w.id), was = now?.out, v = now?.v?.[w.id];
@@ -182,6 +246,7 @@ module.exports = (ctx) => {
       case 'what': { const p = placeNow(t), x = partNow(t); return told(x ? `${x.name}: ${sentence(x)}` : `${p === t.places[0] ? t.title : p.name}. ${p === t.places[0] ? t.idea : ''} You see ${things(p)}. Ask about one of them, or move a handle.`.replace(/ {2,}/g, ' ')); }
       case 'more': more(t, now?.place, now?.part); return true;
       case 'tour': guide(t.id); return true;
+      case 'teach': return told(teach(t.id));
       case 'stop': return told('Okay.', '');
       case 'back': return back() ? true : told('There is no explanation to go back to.');
       default: return null;
@@ -198,16 +263,24 @@ module.exports = (ctx) => {
   // --- being heard ----------------------------------------------------------------------------------------------
   const run = (fn) => async () => { try { return await fn(); } catch (e) { return told(e.message); } };
   const current = () => (now && visible() ? topicOf(now.id) : null);
+  /** What is said while he teaches: "next", "give me a hint", "B". */
+  const moveOf = (text) => (lesson && !lesson.gone && front() && (!now || now.id === lesson.id) ? inLesson(text, stepNow()) : null); // without `now` the page is still on its way to it
   const turn = turnOf(agent);
-  turn.add('lab', { at: () => (current() ? now.at : 0), takes: (text) => { const t = current(); return !!t && front() && !!(within(text, t, now) || question(text, t)); } });
+  turn.add('lab', { at: () => (current() ? now.at : 0), takes: (text) => { const t = current(); return !!moveOf(text) || (!!t && front() && !!(within(text, t, now) || question(text, t))); } });
   const skill = {
     order: 8.3, // before the explanation and the cards, which only hear what is not about the picture in front
     match(text, info = {}) {
       if (info.wasAsked || info.practice) return null;
-      const t = current(), w = t && within(text, t, now);
+      const t = current(), move = !info.running && moveOf(text);
+      if (move && !turn.later('lab', text, info)) return { care: move.do === 'stop' ? 'now' : 'soon', run: run(() => told(learns(move))) };
+      const w = t && within(text, t, now);
       if (w && !(info.running && NEAR_BY.has(w.act)) && (front() || (!NEAR_BY.has(w.act) && w.act !== 'part')) && !turn.later('lab', text, info)) return { care: ['time', 'zoom', 'out', 'stop'].includes(w.act) ? 'now' : 'soon', run: run(() => does(w, t)) };
       const o = opening(text);
       if (o?.act === 'page') return { care: 'soon', run: run(async () => (home.open('lab'), told('Here is what you can explore.'))) };
+      if (o?.act === 'teach') {
+        const is = o.sure ? lab.find(o.topic, made()) : lab.named(o.topic);
+        return is && lessonOf(is) ? { care: 'soon', run: run(() => ((from = null), told(teach(is.id)))) } : null; // what I have no picture for is explained on the board
+      }
       if (o) {
         const is = lab.find(o.topic, made());
         if (is) return { care: 'soon', run: run(async () => (from = null, act(is.id), told(`${is.title}. ${is.idea} Move a handle, or say “guide me”.`))) };
@@ -219,7 +292,7 @@ module.exports = (ctx) => {
     },
   };
   talk.use(skill);
-  talk.on?.('stopped', () => { making?.stop.abort(); endTour(); });
+  talk.on?.('stopped', () => { making?.stop.abort(); endTour(); endLesson(); });
 
   home.page('lab', {
     view,
@@ -227,7 +300,7 @@ module.exports = (ctx) => {
       const x = topicOf(String(id));
       if (!x) return null;
       kept.touch(x.id);
-      return { ...lab.ready(x), kept: kept.of(x.id), from: from?.title || '' };
+      return { ...lab.ready(x), lesson: !!lessonOf(x), kept: kept.of(x.id), from: from?.title || '' };
     },
     here(d = {}) {
       const x = topicOf(String(d.id));
@@ -236,17 +309,21 @@ module.exports = (ctx) => {
       now = { id: x.id, place, part: String(d.part || ''), v: num(d.v, x.vars.map((v) => v.id)), t: Number(d.t) || 0, out: num(d.out, Object.keys(x.out || {})), show: d.show || {}, playing: !!d.playing, task: Number(d.task) || 0, large: !!d.large, at: Date.now() };
       if (show?.id === x.id) show = null;
       if (tour && tour.id !== x.id) endTour(true);
+      if (lesson && lesson.id !== x.id && Date.now() - lesson.at > 4000) endLesson(true); // the page may still be on its way to it
+      if (lesson?.id === x.id) lesson.gone = false;
       kept.touch(x.id, { v: now.v });
       for (const fn of waiting.splice(0)) fn();
     },
-    left(d = {}) { if (now?.id === d.id) (now = null), endTour(true); },
+    left(d = {}) { if (now?.id !== d.id) return; now = null; endTour(true); if (lesson?.id !== d.id) return; lesson.gone = true; setTimeout(() => { if (!now && lesson?.id === d.id) endLesson(true); }, 1500).unref?.(); }, // "where is …?" draws the same page once more
     done({ id, try: i, notice } = {}) { if (topicOf(String(id))) i !== undefined ? kept.found(id, 'tries', i) : kept.found(id, 'noticed', notice); },
     ask(words) { const x = lab.find(String(words), made()); return x ? { id: x.id } : (begin(String(words).trim().slice(0, 120)), null); },
     make: (name) => { begin(String(name)); },
     stop() { making?.stop.abort(); },
     remove(id) { kept.remove(String(id)); changed(); },
     undo() { kept.undo(); changed(); },
-    guide: ({ id } = {}) => guide(String(id)),
+    guide: ({ id } = {}) => { endLesson(true); guide(String(id)); },
+    teach: ({ id } = {}) => { tell(teach(String(id))); },
+    lesson: (d = {}) => { const words = learns(d); if (words) tell(words); },
     tour({ to } = {}) { if (tour) to === null ? endTour() : step(Math.max(0, Math.min(tour.steps.length, Number(to) || 0))); },
     more({ id, place, part } = {}) { const x = topicOf(String(id)); if (x) needKey(), more(x, place, part); },
     back: () => back(),
@@ -254,7 +331,14 @@ module.exports = (ctx) => {
   onQuit?.(() => kept.close());
 
   return {
-    kept, view, made,
+    kept, view, made, skill,
+    /** What needs no key: a picture that is here, its handles and its lesson. @returns as match() of a skill does */
+    offline(text, info) {
+      const o = opening(text), t = current(), here = o ? o.act === 'page' || !!lab.find(o.topic, made()) : t && (moveOf(text) || within(text, t, now));
+      return here ? skill.match(text, info) : null;
+    },
+    /** Begins the lesson on a topic that has one. @returns whether it does */
+    teach(id) { if (!topicOf(id) || !lessonOf(topicOf(id))) return false; from = null; tell(teach(id)); return true; },
     /** A picture for these words, quickly and without the model. @returns { id, title } or null */
     find(words) {
       const is = lab.find(words, made());

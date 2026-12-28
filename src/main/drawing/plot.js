@@ -17,11 +17,24 @@ const RANGE = /(-?\s?[\d.,]*\s?(?:π|pi)?)\s*(?:\bto\b|\s[-–—]\s|–|\.{2,3}
 const rangeOf = (s) => { const m = RANGE.exec(s), a = m && num(m[1].replace(/^-\s/, '-')), b = m && num(m[2].replace(/^-\s/, '-')); return m && a !== null && b !== null && b > a ? { lo: a, hi: b, rest: strip((s.slice(0, m.index) + s.slice(m.index + m[0].length)).replace(/^[\s,]+|[\s,]+$/g, '')) } : null; };
 const say = (v) => tidy(Math.abs(v) < 1e-9 ? 0 : Number(v.toPrecision(4)), { digits: Math.abs(v) >= 100 ? 4 : 3 }).replace(/^-/, '−');
 
+// "x: 0 to 40", and just as well "x from 0 to 40", "0 <= x <= 40", "for t = 0 to 10": what the curve runs over.
+const OVER = /^(?:for |with |range )?([a-z])(?:[ -]axis)?\s*(?::|=|from|in|goes from|runs from|(?=\s-?\d))\s*(\[?-?\s?[\d.,]+.*)$/i, BETWEEN = /^(-?[\d.,]+)\s*(?:<=?|≤)\s*([a-z])\s*(?:<=?|≤)\s*(-?[\d.,]+)$/i;
+function axisIn(s) {
+  const b = BETWEEN.exec(s), m = b ? [0, b[2], `${b[1]} to ${b[3]}`] : OVER.exec(s), r = m && (/[xyt]/i.test(m[1]) || !/^\w\s*:/.test(s)) && /^\[?-?\s?[\d.,]+\s*(?:π|pi)?\s*(?:to\b|\.{2,3}|[-–—,\]]|$)/i.test(m[2]) && rangeOf(m[2].replace(/^\[|\]$/g, '').replace(/^(-?[\d.]+)\s*,\s*(-?[\d.]+)$/, '$1 to $2'));
+  return r ? { of: m[1].toLowerCase(), ...r } : null;
+}
+
 /** What stands there. @returns { curves, axis, marks, areas, slopes, knobs } or null */
 function readPlot(lines) {
   const p = { curves: [], x: null, y: null, points: [], areas: [], slopes: [], knobs: [], fixed: [] };
   for (const { text: raw } of body(lines).rows) {
     const s = raw.replace(/^\$+|\$+$/g, ''), told = /^(points?|mark|at|slope|tangent|steepness|area|integral|under)\b\s*(?:(?:at|of|from|under|between)\b)?\s*(.*)$/i.exec(s), axis = /^([xy])(?:[ -]axis)?\s*:\s*(\S.*)$/i.exec(s);
+    const free = !axis && axisIn(s);
+    if (free) {
+      p[free.of === 'y' ? 'y' : 'x'] = { lo: free.lo, hi: free.hi, name: free.rest };
+      if (!/[xy]/.test(free.of)) p.runs = free.of;
+      continue;
+    }
     if (axis && !/=/.test(s)) {
       const r = rangeOf(axis[2]);
       p[axis[1].toLowerCase()] = r ? { lo: r.lo, hi: r.hi, name: r.rest } : { name: strip(axis[2]) };
@@ -43,8 +56,9 @@ function readPlot(lines) {
     if (only && !/^(?:y|f\(x\))$/i.test(only[1])) { p.fixed.push({ label: only[1], key: nameOf(only[1]), value: num(only[2]) }); continue; }
     const own = m && /=/.test(m[2]) ? m : null, sum2 = own ? own[2] : s, eq = /^(.*?[^<>!])=\s*([^=].*)$/.exec(sum2);
     if (eq || (m && /[\p{L}\d)]/u.test(m[2])) || /x/.test(s)) {
-      const right = strip(eq ? eq[2] : m ? m[2] : s), leftName = eq ? strip(eq[1]) : m ? m[1] : '', it = item(own ? own[1] : /^(?:y|[a-z]\s*\([a-z]\))$/i.test(leftName) ? '' : leftName || ' ');
-      p.curves.push({ label: own || !/^\p{L}$/u.test(it.label) ? it.label : '', color: it.color, formula: right, shown: `${eq ? leftName : 'y'} = ${right}`, of: leftName });
+      // "y = 200 * 1.07^x: Savings": what it is called stands behind it as well.
+      const tail = !own && eq ? /^(.+?)\s*:\s*(\p{L}[^=]*)$/u.exec(eq[2]) : null, right = strip(tail ? tail[1] : eq ? eq[2] : m ? m[2] : s), leftName = eq ? strip(eq[1]) : m ? m[1] : '', it = item(tail ? tail[2] : own ? own[1] : /^(?:y|[a-z]\s*\([a-z]\))$/i.test(leftName) ? '' : leftName || ' ');
+      p.curves.push({ label: tail || own || !/^\p{L}$/u.test(it.label) ? it.label : '', color: it.color, formula: right, shown: `${eq ? leftName : 'y'} = ${right}`, of: leftName });
     }
   }
   if (!p.curves.length) return null;
@@ -60,7 +74,7 @@ function letters(p) {
     go(tree);
     c.tree = tree;
   }
-  const given = new Set([...p.knobs, ...p.fixed].map((k) => k.key)), open = found.filter((v) => !given.has(nameOf(v)) && !/^e$/.test(v)), over = open.find((v) => v === 'x') || open.find((v) => /^(?:t|n|time|years?|q)$/i.test(v)) || open.at(-1) || 'x';
+  const given = new Set([...p.knobs, ...p.fixed].map((k) => k.key)), open = found.filter((v) => !given.has(nameOf(v)) && !/^e$/.test(v)), over = open.find((v) => v === p.runs) || open.find((v) => v === 'x') || open.find((v) => /^(?:t|n|time|years?|q)$/i.test(v)) || open.at(-1) || 'x';
   for (const v of open) if (v !== over) p.knobs.push({ label: v, key: nameOf(v), value: 1, min: 0, max: 3 });
   if (found.includes('e') && !given.has('e')) p.fixed.push({ label: 'e', key: 'e', value: Math.E });
   p.knobs.splice(2).forEach((k) => p.fixed.push(k));

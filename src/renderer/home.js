@@ -62,7 +62,6 @@ const PAGES = [
   { name: 'rewind', title: 'Rewind', icon: 'rewind', part: 'Know', words: 'history yesterday seen site page open before find again timeline' },
   { name: 'connections', title: 'Connections', icon: 'plug', part: 'Know', words: 'mail calendar apps gmail outlook notion' },
   { name: 'study', title: 'Study', icon: 'quiz', part: 'Learn', leaf: 'Cards', words: 'quiz learn flashcards exam revise notes test memorize study coach' },
-  { name: 'lessons', title: 'Visual lessons', icon: 'cards', of: 'study', leaf: 'Visual lessons', words: 'visual lessons diagrams pictures step by step explain teach quiz practice study science maths' },
   { name: 'sheets', title: 'Worksheets', icon: 'text', of: 'study', leaf: 'Worksheets', words: 'worksheet practice assignment homework exercises problems problem set test paper print' },
   { name: 'guides', title: 'Study guides', icon: 'book', of: 'study', leaf: 'Study guides', words: 'study guide summary cheat sheet key terms glossary outline revise overview' },
   { name: 'lab', title: 'Discover', icon: 'compass', part: 'Learn', words: 'explore look inside try simulation simulate play with interactive model experiment visual how it works lab topic map of ideas' },

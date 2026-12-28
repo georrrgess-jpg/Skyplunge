@@ -9,7 +9,7 @@ const more = require('../src/main/explain/more');
 test('Bob understands page names and informal aliases without taking over operating system commands', () => {
   for (const [text, page] of [
     ['Hey Bob, take me to the study center', 'study'], ['Open your flash cards', 'study'],
-    ['Show me the visual lesson screen', 'lessons'], ['Open the lesson studio', 'lessons'],
+    ['Show me the visual lesson screen', 'lab'], ['Open the lesson studio', 'lab'],
     ['Go to your budget tracker','coach'], ['Open your settings','settings'],
     ['Open my practice worksheets','sheets'], ['Pull up the study guide tab','guides'],
     ['Bring up the job manager','crew'], ['Show me your desktop buddy settings','play'],
@@ -29,7 +29,7 @@ test('guide commands require a direct request and the same foreground page throu
   let focus = true;
   const win = { isVisible: () => true, isFocused: () => focus };
   const sent = [], opened = [], talk = {}, home = {
-    pages: () => ['lessons','start','study'], window: () => win, page: (_, f) => { home.api = f; },
+    pages: () => ['lab','start','study'], window: () => win, page: (_, f) => { home.api = f; },
     tell: (...a) => sent.push(a), open: (page) => opened.push(page),
   };
   require('../src/main/parts/quick')({ home,talk,parts:{},settings:{ get() {} } });
@@ -46,7 +46,7 @@ test('guide commands require a direct request and the same foreground page throu
   assert.match(talk.desktopCommand(t).run().answer,/directly/);
   assert.equal(sent.length,0);
   run(t);
-  assert.equal(sent[0][1].orient.page,'lessons');
+  assert.equal(sent[0][1].orient.page,'lab');
   assert.equal(sent[0][1].here,'study');
   assert.equal(sent[0][1].orient.tip,'locate');
   home.api.guiding(true);
@@ -55,7 +55,7 @@ test('guide commands require a direct request and the same foreground page throu
   home.api.arrive('start');
   assert.equal(talk.desktopCommand('help more','spoken'),undefined);
   run('Show me your visual lessons');
-  assert.equal(opened.at(-1),'lessons');
+  assert.equal(opened.at(-1),'lab');
   talk.asked = true;
   assert.equal(talk.desktopCommand(t,'spoken'),undefined);
 });

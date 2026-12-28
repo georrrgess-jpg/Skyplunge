@@ -11,13 +11,13 @@ class Kept {
     Object.assign(this, { file, now, seen: {}, made: [], bin: null, timer: null, trouble: '' });
     try {
       const got = read(file) || {};
-      for (const [id, s] of Object.entries(got.seen || {}).slice(0, 200)) if (s && typeof s === 'object') this.seen[id] = { at: Number(s.at) || 0, tries: nums(s.tries, 12), noticed: nums(s.noticed, 12), v: s.v && typeof s.v === 'object' ? Object.fromEntries(Object.entries(s.v).filter(([, n]) => Number.isFinite(n)).slice(0, 12)) : {} };
+      for (const [id, s] of Object.entries(got.seen || {}).slice(0, 200)) if (s && typeof s === 'object') this.seen[id] = { at: Number(s.at) || 0, tries: nums(s.tries, 12), noticed: nums(s.noticed, 12), taught: nums(s.taught, 12), v: s.v && typeof s.v === 'object' ? Object.fromEntries(Object.entries(s.v).filter(([, n]) => Number.isFinite(n)).slice(0, 12)) : {} };
       this.made = (Array.isArray(got.made) ? got.made : []).filter((x) => x && typeof x.id === 'string' && x.script).slice(0, MOST);
     } catch { /* there is nothing yet */ }
   }
   of(id) { return this.seen[id] || null; }
   touch(id, more = {}) {
-    const s = (this.seen[id] ||= { at: 0, tries: [], noticed: [], v: {} });
+    const s = (this.seen[id] ||= { at: 0, tries: [], noticed: [], taught: [], v: {} });
     Object.assign(s, more, { at: this.now() });
     this.later();
     return s;
