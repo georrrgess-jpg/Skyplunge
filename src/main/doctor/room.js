@@ -47,6 +47,7 @@ async function links(targets, folder, signal) {
     if (!path.isAbsolute(file)) { if (!folder) return { state: 'unknown', name }; file = path.resolve(folder, file); }
     try { await safeStat(path.normalize(file), signal); return { state: 'here', name }; } catch (e) {
       signal?.throwIfAborted();
+      if (e.absent) return { state: 'gone', name, locked: true }; // Windows does not say whether it is gone or only closed to us
       return { state: ['ENOENT', 'ENOTDIR'].includes(e.code) && !(e instanceof UnsafeFile) ? 'gone' : 'unknown', name };
     }
   }));

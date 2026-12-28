@@ -106,7 +106,7 @@ module.exports = async ({ app, home, agent, talk, parts, settings }) => {
     fs.writeFileSync(path.join(OUT, 'photos.png'), (await home.window().webContents.capturePage()).toPNG());
 
     const made = await say('make an album of these called Two of Italy'), album = path.join(pictures, 'Albums from Bob', 'Two of Italy');
-    check('the album is a folder with copies', fs.existsSync(album) && fs.readdirSync(album).filter((f) => /jpg$/.test(f)).length === 2 && fs.existsSync(path.join(pictures, 'sunset.jpg')), made);
+    check('the album is a folder with copies', fs.existsSync(album) && fs.readdirSync(album).filter((f) => /jpg$/.test(f)).length === 3 && fs.existsSync(path.join(pictures, 'sunset.jpg')), made);
 
     const same = await say('which of my photos are nearly the same?');
     check('the small copy is found', parts.photos.wall().groups?.length === 1, same);

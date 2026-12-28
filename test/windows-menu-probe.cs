@@ -50,7 +50,7 @@ static class Probe {
   [DllImport("user32.dll")] static extern uint GetMenuItemID(IntPtr menu, int at);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetMenuStringW(IntPtr menu, uint at, StringBuilder text, int size, uint how);
 
-  static readonly Guid Folder = new Guid("000214E6-0000-0000-C000-000000000046"), Menu = new Guid("000214F4-0000-0000-C000-000000000046"), Data = new Guid("0000010e-0000-0000-C000-000000000046"), Target = new Guid("00000122-0000-0000-C000-000000000046");
+  static readonly Guid Folder = new Guid("000214E6-0000-0000-C000-000000000046"), Menu = new Guid("000214E4-0000-0000-C000-000000000046"), Data = new Guid("0000010e-0000-0000-C000-000000000046"), Target = new Guid("00000122-0000-0000-C000-000000000046");
 
   /// <summary>Something that the shell has for these files, which all lie in one folder.</summary>
   static object Ask(string[] files, Guid iid) {
@@ -80,6 +80,7 @@ static class Probe {
       var target = (IDropTarget)Ask(new[] { args[1] }, Target);
       object data = Ask(files, Data);
       uint effect = 5; // copy or link
+      Console.WriteLine("the link and the files are there");
       target.DragEnter(data, 1, 0, ref effect);
       effect = 5;
       Console.WriteLine("dropped " + target.Drop(data, 0, 0, ref effect).ToString("x"));
@@ -87,7 +88,7 @@ static class Probe {
       return 0;
     }
     var clock = Stopwatch.StartNew();
-    var context = (IContextMenu2)Ask(files, Menu);
+    var context = (IContextMenu2)Ask(files, Menu); // folders are only asked for the first kind of menu, which then says that it is the second as well
     IntPtr menu = CreatePopupMenu();
     context.QueryContextMenu(menu, 0, 1, 0x7FFF, 0);
     Console.WriteLine("ms " + clock.Elapsed.TotalMilliseconds.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture));

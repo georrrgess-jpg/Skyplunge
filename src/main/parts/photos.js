@@ -4,6 +4,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { randomUUID } = require('crypto');
 const { Photos } = require('../photos/photos');
 const { command } = require('../photos/voice');
 const { nameOf } = require('../photos/faces');
@@ -467,12 +468,15 @@ module.exports = (ctx) => {
       const win = home.window();
       if (!win || win.isDestroyed?.()) throw new Error('Open this page again.');
       visit?.release();
-      const id = Symbol('visit'), release = protect(win); // Bob's own look at the screen leaves their photos out
+      const id = randomUUID(), release = protect(win); // Bob's own look at the screen leaves their photos out
       visit = { id, win, release };
       win.once?.('closed', () => visit?.id === id && (release(), (visit = null)));
+      return id;
     },
-    leave() {
-      visit?.release();
+    // Opened again, the new page comes before the old one goes. The old one must not take the cover off the new one.
+    leave(id) {
+      if (visit?.id !== id) return;
+      visit.release();
       visit = null;
     },
     /** The yes to the download, with its size on the button. */

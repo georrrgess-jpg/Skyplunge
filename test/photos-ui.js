@@ -71,6 +71,12 @@ test('the wall: twelve with the best in front, and one sentence after the other 
   await p.getByRole('button', { name: 'Back to what was here before' }).click();
   await until(async () => (await title(r)) === 'Japan');
   assert.deepEqual(r.state.hidden, true, 'his own look at the screen leaves the photos out');
+  // The page once more: the new one comes before the old one goes, which must not uncover it.
+  const { photos } = r.pages, old = await photos.enter(), now = await photos.enter();
+  await photos.leave(old);
+  assert.equal(r.state.hidden, true);
+  await photos.leave(now);
+  assert.equal(r.state.hidden, false);
 });
 
 test('with the keyboard: arrows, Enter, Space, and one large photo with its facts and its acts', { skip }, async (t) => {

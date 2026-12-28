@@ -470,7 +470,7 @@ class Checks {
     for (const [i, users] of by) {
       const link = typeof i === 'number' ? this.links[i - 1] : null, cells = [...users];
       if (!link || link.state !== 'gone') continue;
-      this.add('links', cells.slice(0, 2000), { label: this.labels.of(cells[0]), what: `${places(cells)} ${cells.length > 1 ? 'take their numbers' : 'takes its number'} from “${link.name}”, which is not there any more. What you see is the last value that Excel kept.`, shows: { has: `=${cells[0].f}` }, file: link.name,
+      this.add('links', cells.slice(0, 2000), { label: this.labels.of(cells[0]), what: `${places(cells)} ${cells.length > 1 ? 'take their numbers' : 'takes its number'} from “${link.name}”, which ${link.locked ? 'is not there any more, or can’t be opened' : 'is not there any more'}. What you see is the last value that Excel kept.`, shows: { has: `=${cells[0].f}` }, file: link.name,
         options: cells.every((c) => c.v !== null && !isErr(c.v)) ? [{ id: 'keep', label: 'Keep the last known values', edits: cells.map((cell) => ({ cell, v: cell.v })) }] : [], why: cells.some((c) => c.v === null || isErr(c.v)) ? 'There is no last value to keep. The file has to come back, or somebody has to type the numbers.' : '' });
     }
   }

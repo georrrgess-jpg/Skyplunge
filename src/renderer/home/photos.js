@@ -465,7 +465,7 @@ export async function mount(el, { call, on, ui, go, detail }) {
     if (d.people) people.scrollIntoView({ block: 'start', behavior: ui.calm() ? 'auto' : 'smooth' });
   });
 
-  await call('enter');
+  const id = await call('enter');
   state = await call('view');
   wall = state.wall;
   draw();
@@ -480,7 +480,7 @@ export async function mount(el, { call, on, ui, go, detail }) {
     watch.disconnect();
     light?.close();
     window.removeEventListener('pagehide', stop);
-    call('leave').catch(() => {});
+    call('leave', id).catch(() => {});
   };
   window.addEventListener('pagehide', stop);
   return stop;

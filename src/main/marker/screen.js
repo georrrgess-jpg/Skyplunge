@@ -9,6 +9,7 @@ const { KINDS } = require('./choose');
 const { columns, paragraphs, locate, dark } = require('./find');
 
 const LOOK_MS = 200, QUIET_MS = 450, TIRED_MS = 12 * 60e3, SPINS = 14;
+const HERE = { boxes: true }; // a reader or a notepad has its whole text in one box, and this look stays on the PC
 const ENOUGH = 120; // words, or the program does not really tell its text
 
 /** @param told (what) => the part learns of 'gone' */
@@ -45,10 +46,10 @@ function screen(ctx, { told = () => {}, now = Date.now, later = setTimeout } = {
   /** Looks where the marks are now, and draws them. @returns how many of them can be seen */
   async function place(signal) {
     const mine = ++turn, { target, result } = up;
-    const shot = await snapshot(ctx, target, signal), gray = compare(null, shot.frame).gray;
+    const shot = await snapshot(ctx, target, signal, HERE), gray = compare(null, shot.frame).gray;
     const lines = await read(ctx, shot.frame, signal), found = locate([...new Set(Object.values(result.views).flat())].sort((a, b) => a - b).map((n) => result.list[n - 1]), columns(lines, shot.frame, shot.redactions));
     const night = new Map([...found].map(([n, boxes]) => [n, dark(shot.frame, boxes[0])]));
-    const after = await snapshot(ctx, target, signal), { areas } = compare(gray, after.frame);
+    const after = await snapshot(ctx, target, signal, HERE), { areas } = compare(gray, after.frame);
     if (mine !== turn || !up || !allowed()) return 0;
     up.seen = new Map([...found].filter(([, boxes]) => unchanged(boxes, areas, shot.frame).length === boxes.length).map(([n, boxes]) => [n, { boxes, night: night.get(n) }]));
     up.frame = { w: shot.frame.w, h: shot.frame.h };

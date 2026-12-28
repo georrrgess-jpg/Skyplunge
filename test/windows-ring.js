@@ -46,7 +46,9 @@ module.exports = async ({ app, parts, input, settings, home }) => {
     const win = await until(() => raw.listWindows().find((w) => w.title === 'Things - Pretend'), 25000);
     if (!check('the window is open', win)) throw new Error('cannot go on without it');
     await sleep(800);
-    const area = raw.area(win.id), scale = input.windowInfo(win.id)?.scale || 1, at = (x, y) => ({ x: area.x + Math.round(x * scale), y: area.y + Math.round((y + 31) * scale) });
+    raw.focusWindow(win.id); // Windows doesn't always let a new program come to the front
+    await until(() => String(raw.foreground()) === String(win.id), 3000);
+    const area = raw.area(win.id), scale = input.windowInfo(win.id)?.scale || 1, at = (x, y) => ({ x: area.x + Math.round(x * scale), y: area.y + Math.round(y * scale) });
 
     // --- how soon ---
     raw.moveTo(at(300, 400).x, at(300, 400).y);

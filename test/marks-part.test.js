@@ -131,6 +131,22 @@ test('Down goes to a mark that is not in view yet, and the window is turned unti
   assert.ok(w.last().marks.some((m) => m.now));
 });
 
+test('A reader that has its whole text in one box is marked too, and a box for a password stays covered', async (t) => {
+  const w = setup(t, { answer }), covered = [];
+  const own = w.ctx.uia.scout.ask, box = { type: 50004, name: 'Text', x: 250, y: 110, w: 480, h: 200 }, secret = { type: 50004, name: 'Password', password: true, x: 400, y: 200, w: 40, h: 12 };
+  w.ctx.uia.scout.ask = async (m) => (m.kind === 'outline' ? [{ name: 'x', type: 50020 }, box, secret] : own(m));
+  w.ctx.translation.wrap = (bits) => (covered.push(bits[(100 * 500 + 100) * 4] === 255, bits[(200 * 500 + 400) * 4] === 255), bits);
+  await w.say('mark the sentences that matter');
+  assert.deepEqual(covered.slice(0, 2), [false, true]);
+  assert.ok(w.last().marks.length > 0);
+});
+
+test('When the text recognition has a trouble, he says that one and nothing about a browser', async (t) => {
+  const w = setup(t, { answer });
+  w.ctx.agent.reader.read = async () => { throw Object.assign(Error('Reading that took too long, so I stopped.'), { code: 'slow', detail: '' }); };
+  assert.equal(await w.say('mark the sentences that matter'), 'Reading that took too long, so I stopped.');
+});
+
 test('Nothing is read from a private window, and nothing without a direct wish', async (t) => {
   const w = setup(t, { key: 'fixture', answer });
   assert.match(await w.say('mark the sentences that matter', { direct: null }), /Ask me directly/);

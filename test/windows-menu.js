@@ -29,7 +29,7 @@ module.exports = async ({ app }) => {
     const list = path.join(dir, 'names.txt');
     fs.writeFileSync(list, names.join('\r\n'), 'utf8');
     const got = spawnSync(path.join(tools, 'MenuProbe.exe'), [...how, list], { encoding: 'utf8', windowsHide: true, timeout: 40000 });
-    if (got.status !== 0) console.log(`      ${got.stderr || got.error || ''}`.slice(0, 800));
+    if (got.status !== 0) console.log(`      ${got.stderr || got.error || ''} | ${(got.stdout || '').slice(-300)} | windows: ${require('../src/main/input/win32').listWindows().map((w) => w.title).join(', ')}`.slice(0, 1200));
     const lines = (got.stdout || '').split(/\r?\n/), of = (re) => lines.filter((l) => re.test(l)).map((l) => l.replace(re, ''));
     return { top: of(/^line /), under: of(/^under (?!ms )/), ms: Number(of(/^ms /)[0]), open: Number(of(/^under ms /)[0]), done: lines.includes('done') };
   };

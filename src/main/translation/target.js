@@ -61,7 +61,8 @@ function rect(r, margin = 5) {
   return { x: r.x - r.w / 2 - margin, y: r.y - r.h / 2 - margin, w: r.w + 2 * margin, h: r.h + 2 * margin };
 }
 
-async function inspect(ctx, target, signal) {
+/** @param boxes true: text boxes stay in the picture, for what never leaves this PC. Passwords and the like never do. */
+async function inspect(ctx, target, signal, { boxes = false } = {}) {
   still(ctx, target, signal);
   const { uia, input } = ctx, { id, browser, area } = target;
   const masks = [];
@@ -102,7 +103,7 @@ async function inspect(ctx, target, signal) {
     // as a password field. Exclude edit boxes even in a native application.
     if (item.password || item.type === 50004) {
       if (item.focused && (item.password || CREDENTIAL.test(item.name || ''))) throw refused(PRIVATE);
-      masks.push(rect(item));
+      if (!boxes || item.password || CREDENTIAL.test(item.name || '')) masks.push(rect(item));
     }
   }
   // An unrecognized password entry with focus must not be guessed at.
@@ -122,8 +123,8 @@ function hide(frame, masks, area) {
   return redactions;
 }
 
-async function snapshot(ctx, target, signal) {
-  const masks = await inspect(ctx, target, signal);
+async function snapshot(ctx, target, signal, how) {
+  const masks = await inspect(ctx, target, signal, how);
   const { area, id } = target;
   const width = Math.max(1, Math.floor(Math.min(area.w, 3000, 3000 * area.w / area.h)));
   // PrintWindow uses this one handle. uia.picture() would also include popups.
@@ -131,15 +132,15 @@ async function snapshot(ctx, target, signal) {
   still(ctx, target, signal);
   if (!(frame?.bits instanceof Uint8Array) || frame.w !== width || frame.h !== Math.round(width * area.h / area.w) ||
       frame.bits.length !== frame.w * frame.h * 4) throw refused('This app doesn’t provide a usable picture of its window.');
-  await verify(ctx, target, masks, signal);
+  await verify(ctx, target, masks, signal, how);
   const redactions = hide(frame, masks, area);
   return { frame, masks, redactions };
 }
 
 // An edit field may have appeared or moved while Windows painted the frame.
 // Reject a stale mask before OCR and once more before any text leaves.
-async function verify(ctx, target, masks, signal) {
-  const next = await inspect(ctx, target, signal);
+async function verify(ctx, target, masks, signal, how) {
+  const next = await inspect(ctx, target, signal, how);
   if (next.length !== masks.length || next.some((r, i) => !matches(r, masks[i]))) throw refused(MOVED);
 }
 

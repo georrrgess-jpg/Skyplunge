@@ -77,7 +77,11 @@ module.exports = (ctx) => {
     if (now) await drop();
     const got = await decide(it, { purpose, where: it.file || it.link || (it.part ? '' : 'window ' + it.title) }, signal), view = first(got.result, only);
     started('screen', it, got, purpose, view);
-    const mine = now, seen = await over.show(it.target, got.result, view).catch((e) => { if (now === mine) now.gone = true; throw e; });
+    const mine = now, seen = await over.show(it.target, got.result, view).catch((e) => {
+      if (now === mine) now.gone = true;
+      // What the text recognition says about itself has a code too, and is not about a browser.
+      throw e.detail === undefined ? e : Object.assign(e, { short: true });
+    });
     const said = tell(got.result, view, only, { over: true, seen });
     if (it.part) said.answer += ' I could only read what is on the screen.';
     return said;
@@ -115,6 +119,8 @@ module.exports = (ctx) => {
     changedPage();
     try { return await fn(mine.signal); } catch (e) {
       if (mine.signal.aborted) return { answer: '', stopped: true };
+      if (e.code) console.error('Marks:', e.code, e.detail || e.message);
+      if (e.detail !== undefined) console.error('Marks:', e.code, e.detail);
       return { answer: e.short ? e.message : errorText(e), failed: true };
     } finally {
       outside?.removeEventListener('abort', stop);

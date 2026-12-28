@@ -4,7 +4,8 @@
 // in the film. The page is on this PC (video-world.js) and the model is a stand-in.
 const fs = require('fs');
 const path = require('path');
-const { spawn } = require('child_process');
+const os = require('os');
+const { execFileSync, spawn } = require('child_process');
 const raw = require('../src/main/input/win32');
 const { start } = require('./video-world');
 
@@ -16,24 +17,30 @@ const check = (name, ok, info = '') => {
   console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${info !== '' ? `  (${info})` : ''}`);
   return !!ok;
 };
-/** The photo editor of the film in a later version. What was done to the photo stands in its title. */
-const EDITOR = `
-Add-Type -AssemblyName System.Windows.Forms
-$f = New-Object Windows.Forms.Form; $f.Text = 'harbor.png - Pixelroom'; $f.StartPosition = 'Manual'; $f.Left = 120; $f.Top = 120; $f.Width = 620; $f.Height = 420
-function Item($t, $kids) { $m = New-Object Windows.Forms.ToolStripMenuItem $t; if ($kids) { $m.DropDownItems.AddRange([Windows.Forms.ToolStripItem[]]$kids) }; $m }
-$crop = Item 'Crop to Content...'
-$crop.add_Click({
-  $d = New-Object Windows.Forms.Form; $d.Text = 'Crop'; $d.StartPosition = 'CenterParent'; $d.Width = 340; $d.Height = 200
-  $l = New-Object Windows.Forms.Label; $l.Text = 'Width'; $l.Left = 20; $l.Top = 34; $l.Width = 70
-  $w = New-Object Windows.Forms.TextBox; $w.AccessibleName = 'Width'; $w.Text = '640'; $w.Left = 100; $w.Top = 30; $w.Width = 160
-  $a = New-Object Windows.Forms.Button; $a.Text = 'Apply'; $a.Left = 100; $a.Top = 90; $a.Width = 90; $a.Height = 32; $a.DialogResult = 'OK'
-  $d.Controls.AddRange(@($l, $w, $a))
-  if ($d.ShowDialog($f) -eq 'OK') { $script:n++; $f.Text = 'harbor ' + $w.Text + ' x' + $script:n + '.png - Pixelroom' }
-})
-$bar = New-Object Windows.Forms.MenuStrip
-$bar.Items.AddRange([Windows.Forms.ToolStripItem[]]@((Item 'File' @((Item 'Open...'), (Item 'Export As...'))), (Item 'Image' @((Item 'Canvas Size...'), $crop, (Item 'Rotate'), (Item 'Flip')))))
-$f.MainMenuStrip = $bar; $f.Controls.Add($bar); $f.Add_Shown({ $f.Activate() })
-[Windows.Forms.Application]::Run($f)`;
+/** The photo editor of the film in a later version. What was done to the photo stands in its title. It is a program of
+ *  its own, built here: inside PowerShell he would take it for a command window, where he does nothing out of a video. */
+const EDITOR = `using System; using System.Windows.Forms;
+public static class P {
+  static int n = 0;
+  static ToolStripMenuItem Item(string t, params ToolStripItem[] kids) { var m = new ToolStripMenuItem(t); m.DropDownItems.AddRange(kids); return m; }
+  [STAThread] public static void Main() {
+    var f = new Form { Text = "harbor.png - Pixelroom", StartPosition = FormStartPosition.Manual, Left = 120, Top = 120, Width = 620, Height = 420 };
+    var crop = Item("Crop to Content...");
+    crop.Click += delegate {
+      var d = new Form { Text = "Crop", StartPosition = FormStartPosition.CenterParent, Width = 340, Height = 200 };
+      var w = new TextBox { AccessibleName = "Width", Text = "640", Left = 100, Top = 30, Width = 160 };
+      d.Controls.Add(new Label { Text = "Width", Left = 20, Top = 34, Width = 70 });
+      d.Controls.Add(w);
+      d.Controls.Add(new Button { Text = "Apply", Left = 100, Top = 90, Width = 90, Height = 32, DialogResult = DialogResult.OK });
+      if (d.ShowDialog(f) == DialogResult.OK) { n++; f.Text = "harbor " + w.Text + " x" + n + ".png - Pixelroom"; }
+    };
+    var bar = new MenuStrip();
+    bar.Items.Add(Item("File", Item("Open..."), Item("Export As...")));
+    bar.Items.Add(Item("Image", Item("Canvas Size..."), crop, Item("Rotate"), Item("Flip")));
+    f.MainMenuStrip = bar; f.Controls.Add(bar);
+    f.Shown += delegate { f.Activate(); }; Application.Run(f);
+  }
+}`;
 const STEPS = { title: 'Crop a photo', program: 'Pixelroom', version: '2.8', web: false, file: '', steps: [
   { at: 9, does: 'menu', path: ['Image', 'Crop to Selection'], label: 'Crop to Selection', words: 'Open the crop window', meaning: 'cuts the photo', changes: 'the crop window opens', see: ['Width'] },
   { at: 18, does: 'set', label: 'Width', value: '1200', words: 'Make it 1200 wide', see: [] },
@@ -80,7 +87,10 @@ module.exports = async ({ app, socket, agent, talk, parts, input, eyes, settings
     await session.player.pause();
 
     // --- the tutorial ---
-    editor = spawn('powershell.exe', ['-NoProfile', '-Command', EDITOR], { stdio: 'ignore', windowsHide: false });
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bob-video-')), source = path.join(dir, 'p.cs'), exe = path.join(dir, 'pixelroom.exe');
+    fs.writeFileSync(source, EDITOR);
+    execFileSync('powershell.exe', ['-NoProfile', '-Command', `Add-Type -TypeDefinition (Get-Content -Raw '${source}') -ReferencedAssemblies System.Windows.Forms,System.Drawing -OutputAssembly '${exe}' -OutputType WindowsApplication`], { timeout: 60000 });
+    editor = spawn(exe, [], { stdio: 'ignore' });
     if (!check('the editor is open', await until(photo, 25000), raw.listWindows().map((w) => w.title).join(' | '))) throw new Error('cannot go on without it');
     const list = await parts.video.inside.run((signal) => parts.video.inside.act({ act: 'follow', link }, signal), 'do what this video does');
     check('he lays out the steps', lesson.phase === 'list' && lesson.how.steps.length === 3, `${lesson.phase}: ${lesson.note || JSON.stringify(list)?.slice(0, 200)}; ${lately()}`);

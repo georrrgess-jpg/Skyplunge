@@ -17,7 +17,7 @@ const check = (name, ok, info = '') => {
 };
 const PROGRAM = `using System; using System.Windows.Forms;
 public static class P { [STAThread] public static void Main() {
-  var f = new Form { Text = "Secret letter to Dana - Pretend", StartPosition = FormStartPosition.Manual, Left = 160, Top = 140, Width = 520, Height = 340 };
+  var f = new Form { Text = "Secret letter to Dana - Pretend", StartPosition = FormStartPosition.Manual, Left = 160, Top = 380, Width = 520, Height = 340 };
   f.Controls.Add(new Button { Text = "Bold", Left = 40, Top = 50, Width = 140, Height = 44 });
   f.Controls.Add(new Button { Text = "Mail the letter", Left = 220, Top = 50, Width = 160, Height = 44 });
   f.Shown += delegate { f.Activate(); }; Application.Run(f); } }`;

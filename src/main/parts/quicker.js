@@ -48,6 +48,9 @@ module.exports = (ctx, { times = {}, now = Date.now } = {}) => {
     waiting = null;
     const { eyes } = notice() || {};
     if (!eyes) return;
+    // His own card or bubble lies over their program without being in front.
+    const under = input.windowAt?.(p.x, p.y);
+    if (under && input.raw?.ownWindow?.(under)) return;
     const one = glimpse(eyes, p), w = eyes.window(one.now.id);
     if (!w || eyes.private(w)) return void (last = null);
     const it = pressed(await one.hit, one);

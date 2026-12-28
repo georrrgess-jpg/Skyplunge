@@ -80,6 +80,17 @@ test('the fifth time in a day, and once they pause for two seconds: the keys and
   assert.equal(d.win.card, null, 'it goes away by itself');
 });
 
+test('a press on Bob’s own bubble, which lies over the program, is not one in it', async (t) => {
+  const d = desk(t);
+  await settled();
+  d.input.windowAt = () => 99;
+  d.input.raw = { ownWindow: (id) => id === 99 };
+  await d.press('Undo', 6);
+  await d.rest();
+  assert.equal(d.shows.length, 0);
+  assert.equal(fs.existsSync(path.join(d.dir, 'quicker.json')), false);
+});
+
 test('only the program, our own name and the count are kept: no title, no file, no other button', async (t) => {
   const d = desk(t);
   await settled();

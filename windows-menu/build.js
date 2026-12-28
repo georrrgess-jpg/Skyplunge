@@ -88,7 +88,7 @@ function pack(folder, version, thumbprint) {
   fs.mkdirSync(path.join(work, 'images'), { recursive: true });
   // The menu itself: a small library that the shell loads into a process of its own.
   const bat = path.join(folder, 'menu.cmd');
-  fs.writeFileSync(bat, `@call "${vars}" >nul\r\n@cl /nologo /std:c++17 /O2 /MT /W4 /WX /EHsc /LD /DUNICODE "${path.join(PACKAGE, 'Menu.cpp')}" /Fo"${folder}\\\\" /Fe"${path.join(folder, 'BobMenu.dll')}" /link /DEF:"${path.join(PACKAGE, 'Menu.def')}" shlwapi.lib ole32.lib shell32.lib\r\n`);
+  fs.writeFileSync(bat, `@call "${vars}" >nul\r\n@cl /nologo /std:c++17 /O2 /MT /W4 /WX /EHsc /LD /DUNICODE "${path.join(PACKAGE, 'Menu.cpp')}" /Fo"${folder}\\\\" /Fe"${path.join(folder, 'BobMenu.dll')}" /link /DEF:"${path.join(PACKAGE, 'Menu.def')}" shlwapi.lib ole32.lib shell32.lib advapi32.lib\r\n`);
   run(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', `"${bat}"`], { windowsVerbatimArguments: true });
   const net = path.join(process.env.SystemRoot, 'Microsoft.NET', 'Framework64', 'v4.0.30319');
   run(path.join(net, 'csc.exe'), ['/nologo', '/target:winexe', '/platform:x64', '/optimize+', '/warnaserror+', `/out:${path.join(folder, 'BobShare.exe')}`, `/reference:${kit.winmd}`, `/reference:${path.join(net, 'System.Runtime.dll')}`, `/reference:${path.join(net, 'System.Runtime.WindowsRuntime.dll')}`, `/reference:${path.join(net, 'System.Runtime.InteropServices.WindowsRuntime.dll')}`, '/main:Share', path.join(PACKAGE, 'Share.cs'), path.join(__dirname, 'Files.cs')]);

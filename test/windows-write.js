@@ -63,8 +63,7 @@ module.exports = async ({ app, parts, input, uia, eyes, settings, windows }) => 
     let t = Date.now();
     await type('to ;adr');
     check('a mark becomes its text', await until(async () => /^to 12 Oak Street, 04711 Springfield$/.test(await box()), 5000), `${Date.now() - t} ms, ${JSON.stringify(await box())}`);
-    await input.combo(['ctrl', 'a']);
-    await input.combo(['delete']);
+    for (const keys of [['ctrl', 'home'], ['ctrl', 'shift', 'end'], ['delete']]) await input.combo(keys); // a box of this kind with several lines doesn't know Ctrl+A
     await sleep(300);
     await type(';ty');
     check('one with two lines as well', await until(async () => /^Thank you for coming\.\nWe will write again soon\.$/.test(await box()), 6000), JSON.stringify(await box()));
