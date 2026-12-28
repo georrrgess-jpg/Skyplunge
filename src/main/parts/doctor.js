@@ -77,7 +77,7 @@ module.exports = (ctx) => {
   }
 
   /** What was asked for by voice is also answered aloud, in a sentence or two. */
-  const aloud = (s) => tell(legible(s));
+  const aloud = (s) => talk.emit('local-caption', { kind: 'say', text: legible(s), read: true });
   function summary() {
     const n = report.findings.length + report.rest, first = report.findings[0];
     if (!n) return `I looked for ${report.checked.length} kinds of mistakes and found none of them. Whether the typed numbers are right, only you can tell.`;

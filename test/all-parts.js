@@ -112,6 +112,7 @@ async function everyone(t, options) {
   add('browserlink');
   add('changes');
   add('manuscript');
+  add('comments');
   add('doctor');
   add('programs');
   add('names');

@@ -14,7 +14,7 @@ const { kindOf } = require('../library/extract');
 const { understand, read, TOOLS, KINDS, PRESETS, MOST } = require('../documents/look');
 
 const KEEP = 5;
-const NAMES = { changes: 'Compare two versions', manuscript: 'Review a long text', doctor: 'Check a spreadsheet', evidence: 'Table from files', paperwork: 'Fill in a form' };
+const NAMES = { changes: 'Compare two versions', manuscript: 'Review a long text', comments: 'Work through comments', doctor: 'Check a spreadsheet', evidence: 'Table from files', paperwork: 'Fill in a form' };
 
 module.exports = (ctx) => {
   const { home, app, talk } = ctx;

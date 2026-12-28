@@ -171,4 +171,4 @@ class Writer {
   }
 }
 
-module.exports = { Writer };
+module.exports = { Writer, diff };

@@ -1,7 +1,7 @@
 # Checking a spreadsheet, measured
 
-50 invented workbooks of ten kinds (orders, budgets, hours, price lists, loans, stock, trips, forecasts, invoices, lab
-lists) from `test/doctor-make.py`, with 175 known mistakes built in. Books 1 to 25 were used while the checks were
+50 invented workbooks of ten kinds (invoices, budgets, pay lists, orders, loans, stock, hours, travel, forecasts,
+marks) from `test/doctor-make.py`, with 175 known mistakes built in. Books 1 to 25 were used while the checks were
 written; 26 to 50 only afterwards. Run it with
 
     python3 test/doctor-make.py FOLDER && node test/doctor-bench.js FOLDER
@@ -19,6 +19,6 @@ that is quite unseen. What is missed is a rounding that hardly adds up. One book
   their stored results: 11,766 values the same, 40 different (all behind rings that were left as they are), 232 which I had
   left to Excel.
 - Against the 368 workbooks among the test files of Apache POI (Apache License 2.0; not part of this project): 349 could be
-  read, the others are locked, damaged or hold no sheets. Of their formulas 25,816 came out as stored, 58 differently, and
+  read, the others are locked, damaged or hold no sheets. Of their formulas 25,820 came out as stored, 54 differently, and
   4,908 were left open as unknown.
 - The sentences of the real model were not tested, since that needs a key.

@@ -6,21 +6,23 @@ const { Worker } = require('node:worker_threads');
 const { safeStat, UnsafeFile } = require('../evidence/local');
 
 class Room {
-  constructor({ data, kind, file }) {
+  /** @param script another thread that answers in the same way  @param what the file is called when something is wrong with it */
+  constructor({ data, kind, file, script = path.join(__dirname, 'worker.js'), what = 'workbook' }) {
+    this.what = what;
     this.asked = new Map();
     this.n = 0;
-    this.worker = new Worker(path.join(__dirname, 'worker.js'), { workerData: { data, kind, file }, resourceLimits: { maxOldGenerationSizeMb: 1024 } });
+    this.worker = new Worker(script, { workerData: { data, kind, file }, resourceLimits: { maxOldGenerationSizeMb: 1024 } });
     this.worker.on('message', ({ id, value, error }) => { if (this.asked.size < 2) this.worker.unref(); const a = this.asked.get(id); this.asked.delete(id); a && (error ? a.reject(Error(error)) : a.resolve(value)); });
-    this.worker.on('error', () => this.end('This workbook is too large for me.'));
+    this.worker.on('error', () => this.end(`This ${what} is too large for me.`));
     this.worker.on('exit', () => this.end('Stopped.'));
   }
   /** @param most seconds after which it is given up */
   ask(name, args = {}, { signal, most = 90 } = {}) {
     signal?.throwIfAborted();
-    if (this.over) return Promise.reject(Error('Open the workbook again.'));
+    if (this.over) return Promise.reject(Error(`Open the ${this.what} again.`));
     const id = ++this.n;
     return new Promise((resolve, reject) => {
-      const stop = () => { this.close(); reject(Error('Stopped.')); }, timer = setTimeout(() => { this.close(); reject(Error('That took too long. Try a smaller workbook.')); }, most * 1000);
+      const stop = () => { this.close(); reject(Error('Stopped.')); }, timer = setTimeout(() => { this.close(); reject(Error(`That took too long. Try a smaller ${this.what}.`)); }, most * 1000);
       const done = (fn) => (v) => { clearTimeout(timer); signal?.removeEventListener('abort', stop); fn(v); };
       this.asked.set(id, { resolve: done(resolve), reject: done(reject) });
       signal?.addEventListener('abort', stop, { once: true });

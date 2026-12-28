@@ -78,6 +78,7 @@ exports.SAID = {
   ],
   changes: ['what did they change', 'compare two versions', 'compare these two documents', 'accept all but the third', 'write to them about it'],
   manuscript: ['open long documents', 'review a long text', 'where do we say something else about this', 'shorten this document to 1200 words'],
+  comments: ['work through the comments in this document', 'go through the comments in my Word file', 'what do the comments in this document say', 'answer the comments in my draft', 'help me work through the feedback in this document', 'open work through comments'],
   doctor: ['check this spreadsheet', 'are there any mistakes in this sheet', 'explain this sheet', 'why is this number so high', 'why is B12 so low', 'where does this number come from', 'fix the mistakes in this spreadsheet', 'what does this workbook do', 'open the spreadsheet doctor'],
   programs: ['learn this program', 'open program guides'],
   browserlink: ['open browser link', 'sum up all my open tabs', 'find the tab with the invoice',
@@ -137,6 +138,8 @@ exports.SAID = {
     'eject the USB stick', 'what is filling up my disk?', 'free up some disk space',
   ],
   'agent|question': [
+    // Close to the spreadsheet doctor and to the comments in a document, and neither of them.
+    'read me the comments under this video', 'post a comment on this photo', 'why is the rent so high in Berlin', 'what is a circular reference', 'why is my heart rate so high', 'reply to the comment on my post', 'why is the number of bees going down',
     '[busy] what does the letter say about pets',
     'which programs take up the most space', 'How does a heat pump work?', 'explain how a car engine works', 'how do vaccines work', 'teach me how photosynthesis works',
     'why does Excel say circular reference', 'why did the build fail', 'what do the rules say', 'what is the second question', 'my dog died yesterday', 'I think I\'m getting a cold',
