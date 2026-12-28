@@ -28,9 +28,12 @@ const WISH = /^(?:please |can you |could you |now |and )*(?:add|give it|attach|p
 const OTHER = /\b(?:lists?|calendar|notes?|remind(?:er)?s?|timers?|alarm|e-?mails?|messages?|slides?|documents?|docs?|spreadsheets?|cells?|columns?|rows?|widgets?|songs?|playlist|music|volume|files?|folders?|tabs?|browser|windows? (?:on|to) (?:my|the) (?:screen|desktop|monitor)|cart|basket|contacts?|meetings?|appointments?|memory|workspace|board|text|paragraphs?|sentences?|captions?|clipboard|fonts?|headings?|headers?|background|desktop|mouse|cursor|pages?|images?|pictures?|letters|voice|title|sound|screen|brightness|taskbar|icons?|buttons?|dots?|events?|presentation|bob)\b/;
 const SCREEN = /\b(?:windows?|tables?|presentation|events?|report|essay|answer|explanation|story|code|list|chart|graph|drawing|line|word|app|program|game|price|total|order)\b/;
 
+/** Something else in its place, and not another shape: "make the hologram a drawing" is for ../visual. */
+const INSTEAD = /^(?:make|turn|put|change|show) .*\b(?:an?|the|into|as|to) (?:\w+ )?(?:drawing|diagram|sketch|painting|picture|photo|chart|explanation|animation)s?$/;
+
 /** What a sentence wants changed. @param on { title, parts, fresh, near, changes: how many could be undone }  @returns { act, ... } or null */
 function wanted(text, on) {
-  if (!on || !text || text.length > 160) return null;
+  if (!on || !text || text.length > 160 || INSTEAD.test(text.replace(/,? (?:please|for me|now|instead)$/, ''))) return null;
   const last = keyOf(on.title || '').replace(/^(?:an?|the) /, '').split(' ').at(-1) || 'hologram', esc = last.replace(/[^a-z0-9]/g, '');
   const t = text.replace(/,? (?:please|for me|now|instead|then)$/, '').replace(/^(?:please|can you|could you|would you|now|ok|okay|and|then|actually) /g, '').trim();
   const named = esc && new RegExp(`\\bthe ${esc}\\b`).test(t);

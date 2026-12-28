@@ -30,6 +30,7 @@ function opening(text) {
     || /^(?:make|build|create|give|show)(?: me)? (?:an? )?(?:simulation|simulator|interactive model) (?:of|about|for) (.+)$/.exec(s) || /^simulate (.+)$/.exec(s);
   if (m && !THEIRS.test(core(m[1]))) return { act: 'open', topic: core(m[1]), sure: true };
   m = new RegExp(`^(?:let me |help me |lets )?(?:${PLAY})(?: how)? (.+?)(?: with me| together| (?:on|by) my own| myself| a bit)?$`).exec(s);
+  if (m && /^(?:let me |help me |lets )?(?:look|go) inside .*\bvolcano/.test(s)) return null; // Discover shows volcanoes from afar; what is inside one is for the board and the hologram
   if (m && (/\blet me\b|\bi want(?: to)?\b|\bwanna\b|\bid like to\b|\bi would like to\b|\bhelp me\b|\blets\b|\bcan (?:i|we)\b/.test(plain(text)) || /^explore\b/.test(s)) && !THEIRS.test(core(m[1])) && core(m[1]).split(' ').length < 7) return { act: 'open', topic: core(m[1]), sure: false };
   return null;
 }

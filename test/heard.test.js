@@ -124,8 +124,9 @@ test('“No, I said Chrome” does it right at once, and the word is known from 
 
 test('a reminder, an alarm or a timer that he had heard wrong is changed in its place, and no second one is made', { timeout: 60000 }, async (t) => {
   const { everyone } = require('./all-parts');
+  const tuesday = new Date().getDay() === 1 ? /tomorrow at 9 AM/ : /on Tuesday at 9 AM/; // said on a Monday, it is tomorrow
   for (const [first, then, line] of [
-    ['remind me on Thursday to call the bank', 'No, I said Tuesday.', /on Tuesday at 9 AM/], ['set a timer for fifteen minutes', 'No, I said fifty.', /50 minutes/],
+    ['remind me on Thursday to call the bank', 'No, I said Tuesday.', tuesday], ['set a timer for fifteen minutes', 'No, I said fifty.', /50 minutes/],
     ['set an alarm for seven', 'Sorry, I meant eight.', /\b8 [AP]M/], // the hour is the point, whatever time of day it is now
   ]) {
     const b = await everyone(t), kept = {};
