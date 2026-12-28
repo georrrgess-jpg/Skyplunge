@@ -110,9 +110,10 @@ module.exports = (ctx) => {
       return true;
     },
     async build(m, w, text) {
-      const what = thing(m), start = ctx.parts.buildplan?.start;
+      const what = thing(m), start = ctx.parts.buildplan?.start, { epoch } = talk;
       if (start) {
         const r = await start({ what, asked: text });
+        if (talk.epoch !== epoch) return true; // stopped meanwhile: then nothing else is to come either
         if (r !== false && r !== null) return r === undefined || r === true ? true : typeof r === 'string' ? { answer: r } : r;
       }
       // Until there is one who makes plans: the model in space, taken apart.
@@ -127,11 +128,12 @@ module.exports = (ctx) => {
       return true;
     },
     async refs(m, w, text) {
-      const what = thing(m), show = ctx.parts.refs?.show;
+      const what = thing(m), show = ctx.parts.refs?.show, { epoch } = talk;
       if (!what) return ask(w, text);
       if (show) {
         const how = w.form === 'look' || (w.act === 'see' && !w.form) || /\blooks? like\b/i.test(text) ? 'look' : /\b(?:references?|refs|inspirations?|inspo|mood ?boards?|ideas|examples)\b/i.test(text) ? 'refs' : 'pictures';
         const r = await show(what, { how, wish: text });
+        if (talk.epoch !== epoch) return true;
         if (r) return r.answer && !r.acts ? { ...r, acts: others('refs', m) } : r;
         // Nothing has that name in the collections. A question of its own is answered in words then.
         if (how === 'look' && w.subject) return null;
@@ -201,7 +203,7 @@ module.exports = (ctx) => {
   function away(from, form) {
     if (from === 'holo' && form !== 'holo') ctx.parts.holo?.act?.({ act: 'close' });
     else if (from === 'refs' && form !== 'refs') ctx.parts.refs?.close?.();
-    else if (from === 'build' && form !== 'build') ctx.parts.buildplan?.close?.();
+    else if (from === 'build' && form !== 'build') (ctx.parts.buildplan?.close ? ctx.parts.buildplan.close() : ctx.parts.holo?.act?.({ act: 'close' }));
     else if (['explain', 'diagram', 'picture', 'sketch'].includes(from) && ['holo', 'refs', 'build'].includes(form)) (agent.sketch?.board || ctx.parts.canvas)?.close?.();
   }
 
@@ -221,7 +223,7 @@ module.exports = (ctx) => {
     return !!ctx.parts.memory?.memory?.items?.some((f) => String(f.text).toLowerCase().split(/[^\p{L}\p{N}'’-]+/u).includes(name));
   }
   /** Free, and nobody has to be asked for it: it can be done beside a job that is under way. */
-  const light = (w) => !!w.subject && (w.form === 'refs' || (w.form === 'holo' && !!ctx.parts.holo?.known?.(w.subject)) || (w.form === 'build' && !!ctx.parts.buildplan?.start));
+  const light = (w) => !!w.subject && (w.form === 'refs' || (w.form === 'holo' && !!ctx.parts.holo?.known?.(w.subject)) || (w.form === 'build' && !!ctx.parts.buildplan?.start && (ctx.parts.buildplan.names || [w.subject.toLowerCase()]).some((n) => w.subject.toLowerCase().includes(n))));
   talk.use?.({
     order: 8.35, // after the hologram, the text boxes and Discover, which know their own words; before the explanation on the board
     brief: true,

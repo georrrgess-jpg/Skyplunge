@@ -15,6 +15,7 @@ const stand = (b, name, what) => (b.ctx.parts[name] = { ...b.ctx.parts[name], cu
 /** Those two show and build; here they only write down what for. */
 function helpers(b) {
   const asked = [], { parts } = b.ctx;
+  b.talk.skills = b.talk.skills.filter((s) => !['refs', 'buildplan'].includes(s.part)); // their own words are tested where they are made
   parts.refs = { ...parts.refs, current: () => null, close() {}, show: async (what, o) => (asked.push({ who: 'refs', what, ...o }), { answer: `Here are photos of ${what}.` }) };
   parts.buildplan = { ...parts.buildplan, current: () => null, close() {}, start: async (o) => (asked.push({ who: 'buildplan', ...o }), { answer: `Here is the plan for ${o.what}.` }) };
   return asked;

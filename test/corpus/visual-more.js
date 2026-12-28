@@ -81,7 +81,7 @@ const MEANT = {
       ['how would I build a coffee table', 'a coffee table'], ['I am building a doghouse, help me out', 'a doghouse'], ['let\'s design a robot', 'a robot'],
       ['walk me through building a birdhouse', 'a birdhouse'], ['make me a plan for a workbench', 'a workbench'], ['I feel like building a model bridge', 'a model bridge'],
       ['build a castle for me', 'a castle'], ['we want to put together a loft bed', 'a loft bed'], ['show me how to put together a bookcase', 'a bookcase'],
-      ['I wanna build a go kart', 'a go kart'], ['build me a treehouse', 'a treehouse'], ['help me design a chicken coop', 'a chicken coop'],
+      ['I wanna build a go kart', 'a go-kart'], ['build me a treehouse', 'a treehouse'], ['help me design a chicken coop', 'a chicken coop'],
       ['how can I build a simple desk', 'a simple desk'], ['give me instructions for building a picnic table', 'a picnic table'],
       ['let\'s make a cardboard castle', 'a cardboard castle'], ['can you help me build a lego spaceship', 'a lego spaceship'],
       ['I am thinking about building a pergola', 'a pergola'],

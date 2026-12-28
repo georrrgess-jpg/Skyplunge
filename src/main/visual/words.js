@@ -10,7 +10,7 @@ const MISHEARD = [
   [/\bref+[eao]?r[ea]nce?s\b/gi, 'references'], [/\bref+[eao]?r[ea]nce\b/gi, 'reference'], [/\b(?:ref|reff) (?=(?:pic|photo|image|sheet))/gi, 'reference '],
   [/\bmock ?-?ups?\b/gi, 'mock up'], [/\bskech\b/gi, 'sketch'], [/\bcut ?-?away\b/gi, 'cutaway'],
   [/\bgimme\b/gi, 'give me'], [/\blemme\b/gi, 'let me'], [/\bwanna\b/gi, 'want to'], [/\bgonna\b/gi, 'going to'], [/\bkinda\b/gi, 'kind of'], [/\bi would (like|love)\b/gi, 'i\'d $1'], [/^would (like|love) to\b/i, 'i\'d $1 to'],
-  [/\bgo[- ]?cart\b/gi, 'go-kart'], [/\bbook ?shel(f|ves)\b/gi, 'bookshel$1'],
+  [/\bgo[- ]?[ck]art(s?)\b/gi, 'go-kart$1'], [/\bbook ?shel(f|ves)\b/gi, 'bookshel$1'],
 ];
 /** "Bill me a rocket": only at the beginning, where nothing is billed. */
 const BUILD = /^(?:bill|built|billed|guild|field) (?=me an? |us an? )/i;

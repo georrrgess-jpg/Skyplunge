@@ -73,6 +73,23 @@ test('photos and build plans go to those who make them, with the subject and not
   assert.deepEqual(b.sent, [], 'and nothing of that went to the model');
 });
 
+test('stopped while a plan is worked out, nothing else comes in its place', async (t) => {
+  const b = await begin(t);
+  b.ctx.parts.buildplan.start = async () => (b.talk.epoch++, null);
+  await b.route('build me a treehouse');
+  assert.deepEqual([b.sent, b.ctx.parts.holo.current()], [[], null]);
+  b.ctx.parts.buildplan.start = async () => null; // nobody builds that of wood: then it is shown as a model
+  await b.route('build me a treehouse');
+  assert.match(b.brief(), /build “a treehouse”/);
+});
+
+test('a build plan that stands there is what “that” means', async (t) => {
+  const b = await begin(t);
+  Object.assign(b.ctx.parts.buildplan, { current: undefined, now: () => ({ i: -1, title: 'Bookshelf' }) });
+  await b.route('show me photos of that');
+  assert.deepEqual(b.helped.map(({ who, what }) => [who, what]), [['refs', 'a bookshelf']]);
+});
+
 test('while those two are not there yet, he shows it with what he has', async (t) => {
   const b = await begin(t, '', { alone: true });
   delete b.ctx.parts.refs;

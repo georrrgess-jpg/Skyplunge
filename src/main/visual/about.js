@@ -41,9 +41,11 @@ module.exports = (ctx) => {
     if (on && on.kind === 'picture') add(v?.c?.free ? 'sketch' : 'picture', v && !v.ref ? subject(v.c.subject || v.c.wish || on.title) : on.title, on.at);
     const h = agent.holo?.current?.(), near = h && (agent.holo.attention?.() || {});
     if (h) add('holo', h.title, near.fresh ? now - 1000 : near.near ? now - 60e3 : 2);
-    for (const [kind, name] of [['refs', 'refs'], ['build', 'buildplan']]) {
-      const c = parts[name]?.current?.();
-      if (c) add(kind, c.subject || c.what || c.title, c.at || 3);
+    for (const [kind, part] of [['refs', parts.refs], ['build', parts.buildplan]]) {
+      const c = part?.current?.() || part?.now?.();
+      // A plan stands in the window of the hologram, and is what they mean by it then.
+      const name = c && (c.subject || c.what || c.title);
+      if (c) add(kind, kind === 'build' && /^[A-Z][a-z]+(?: [a-z]+)*$/.test(name) ? `${/^[AEIOU]/.test(name) ? 'an' : 'a'} ${name.toLowerCase()}` : name, c.at || (kind === 'build' && all.find((x) => x.kind === 'holo')?.at + 1) || 3);
     }
     return all.sort((a, b) => b.at - a.at)[0] || null;
   }
