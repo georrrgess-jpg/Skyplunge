@@ -152,6 +152,14 @@ test('one press deletes all of it, and the photos stay', { skip }, async (t) => 
   const r = await open(t), { p } = r;
   await p.getByText('Folders and what I keep').click();
   await clean(r, 'folders');
+  const kept = r.photos.file;
+  assert.ok(fs.existsSync(kept));
+  await p.getByRole('button', { name: 'Switch off' }).first().click();
+  await p.getByRole('button', { name: 'Keep it' }).waitFor();
+  await p.getByRole('button', { name: 'Switch off' }).first().click();
+  await p.getByRole('button', { name: 'Switch it on' }).waitFor();
+  await until(() => !fs.existsSync(kept));
+  assert.ok(fs.existsSync(r.photos.models.dir), 'the download stays');
   await p.getByRole('button', { name: 'Delete all of it' }).click();
   await p.getByRole('button', { name: 'Delete', exact: true }).click();
   await p.getByText('All of it is deleted').waitFor();

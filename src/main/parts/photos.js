@@ -137,7 +137,7 @@ module.exports = (ctx) => {
     if (!quiet) tell({ wall: shown() });
     return { answer: wall.line };
   }
-  const shown = () => wall && { id: wall.id, title: wall.title, chips: wall.chips, line: wall.line, photos: wall.photos, all: wall.all, more: !wall.groups && wall.all > wall.photos.length + wall.photos.reduce((n, p) => n + p.more, 0) && wall.photos.length < 240, like: wall.like, back: before.length > 0, groups: wall.groups || null, plain: wall.q.order === 'new' && wall.title === 'Your newest photos', room: wall.room || 0, who: wall.q.who.length === 1 && !wall.q.text && !wall.groups ? wall.q.who[0] : null, album: wall.album || null };
+  const shown = () => wall && { id: wall.id, named: wall.q.who.length > 0, title: wall.title, chips: wall.chips, line: wall.line, photos: wall.photos, all: wall.all, more: !wall.groups && wall.all > wall.photos.length + wall.photos.reduce((n, p) => n + p.more, 0) && wall.photos.length < 240, like: wall.like, back: before.length > 0, groups: wall.groups || null, plain: wall.q.order === 'new' && wall.title === 'Your newest photos', room: wall.room || 0, who: wall.q.who.length === 1 && !wall.q.text && !wall.groups ? wall.q.who[0] : null, album: wall.album || null };
   const blank = () => ({ text: '', not: [], people: '', when: null, where: null, who: [], kind: '', order: '' });
 
   async function find(said, { narrow = false } = {}) {
@@ -562,6 +562,7 @@ module.exports = (ctx) => {
     },
     faces: (yes) => void prefer({ photoFaces: yes === true }),
     clearFaces: () => (covers.clear(), noFaces()),
+    off: () => (covers.clear(), void prefer({ photoSearch: false })),
     clear: () => (covers.clear(), off()),
   };
   home.page('photos', Object.fromEntries(Object.entries(api).map(([k, fn]) => [k, guarded(fn)])));

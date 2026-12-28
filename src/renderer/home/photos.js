@@ -242,7 +242,7 @@ export async function mount(el, { call, on, ui, go, detail }) {
     if (w.groups) return void chips.replaceChildren();
     const has = new Set(w.chips.map((c) => c.key)), ideas = state.ideas || { countries: [], years: [] };
     const set = w.chips.map((c) => h('button', { class: 'ph-chip on', 'aria-label': `Take out: ${c.name}`, title: 'Take it out', onclick: () => attempt(() => call('without', c.key)) }, h('span', {}, c.name), icon(...CLOSE)));
-    const names = new Set([w.title, ...w.chips.map((c) => c.name)]), offer = [!has.has('people') && !/ people$/.test(w.title) && ['Without people', 'without people'],
+    const names = new Set([w.title, ...w.chips.map((c) => c.name)]), offer = [!has.has('people') && !w.named && !/ people$/.test(w.title) && ['Without people', 'without people'],
       ...(has.has('where') || names.has(ideas.countries[0]) ? [] : ideas.countries.slice(0, 1).map((c) => [`Only ${c}`, `only from ${c}`])),
       ...(has.has('when') ? [] : ideas.years.slice(0, 1).map((y) => [`Only ${y}`, `only from ${y}`]))].filter((o) => o && !names.has(o[0].slice(5)));
     const box = h('input', { class: 'input', type: 'text', maxlength: '200', 'aria-label': 'Change what is shown', placeholder: 'Or say what to change', onkeydown: (e) => {
@@ -412,10 +412,10 @@ export async function mount(el, { call, on, ui, go, detail }) {
     if (!s.on || !s.has) return void more.replaceChildren(...(s.kept || s.has ? [ui.group('', gone1())] : []));
     const odd = [n.cloud > 0 && ui.row({ mark: sign('cloud'), title: `${many(n.cloud)} only in the cloud`, sub: 'I don’t download them. Keep them on this PC in OneDrive, and I look at them too.' }),
       n.format > 0 && ui.row({ mark: sign('warn'), title: `${many(n.format)} from an iPhone that Windows can’t open yet`, sub: 'The free “HEIF Image Extensions” from the Microsoft Store let it.', acts: [press('Get it', () => call('store')), press('Try again', () => call('again'))] }),
-      n.failed > 0 && ui.row({ mark: sign('warn'), title: `${many(n.failed)} I couldn’t open`, sub: 'They may be damaged. The others aren’t affected.', acts: [press('Try again', () => call('again'))] })].filter(Boolean);
+      n.failed > 0 && ui.row({ mark: sign('warn'), title: `${many(n.failed)} I couldn’t open`, sub: `${n.failed === 1 ? 'It' : 'They'} may be damaged. The others aren’t affected.`, acts: [press('Try again', () => call('again'))] })].filter(Boolean);
     const folders = s.folders.map((f) => ui.switchRow({ mark: sign('folder'), title: f.name, sub: `${f.dir}${f.on && f.n ? ` · ${many(f.n)}` : ''}`, on: f.on, change: (yes) => call('folder', { dir: f.dir, how: yes ? 'on' : 'off' }), acts: f.own ? [press('Remove', () => call('folder', { dir: f.dir, how: 'drop' }), 'quiet')] : [] }));
     const box = ui.fold('Folders and what I keep', ui.group('', ...folders, ui.row({ mark: sign('plus'), title: 'Another folder', sub: 'A drive or a folder with photos in it.', acts: [press('Add', () => call('addFolder'))] })), odd.length > 0 && ui.group('', ...odd),
-      ui.group('', gone1()), ui.note('For each photo I keep a small preview, its date and place, and numbers that say what is on it. It stays on this PC.', 'safe'));
+      ui.group('', ui.row({ mark: sign('pause'), title: 'Switch it off', sub: 'What I noted about your photos goes. The download stays for another time.', acts: [ui.sure('Switch off', 'Previews, dates, places and face groups are deleted. Your photos stay.', 'Switch off', async () => { await attempt(() => call('off')); })] }), gone1()), ui.note('For each photo I keep a small preview, its date and place, and numbers that say what is on it. It stays on this PC.', 'safe'));
     for (const x of [...box.children]) if (x === false) x.remove();
     box.open = foldOpen || (odd.length > 0 && !n.ready) || (!n.photos && s.scanned > 0);
     box.addEventListener('toggle', () => (foldOpen = box.open));
