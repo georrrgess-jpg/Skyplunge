@@ -15,7 +15,7 @@ function ort() {
   runtime.env.logLevel = 'error';
   return runtime;
 }
-const load = async (file, effort = 'all') => ort().InferenceSession.create(await fs.promises.readFile(file), { graphOptimizationLevel: effort });
+const load = async (file, effort = 'all') => ort().InferenceSession.create(await fs.promises.readFile(file), { graphOptimizationLevel: effort, logSeverityLevel: 3 });
 
 /** Of length one. */
 function unit(v) {

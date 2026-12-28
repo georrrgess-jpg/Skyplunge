@@ -103,7 +103,7 @@ export async function mount(el, { call, on, ui, go, detail }) {
     const words = s.doing === 'looking' ? (s.total ? `Looking for photos, ${num(s.done)} of ${num(s.total)} so far` : 'Looking for photos')
       : s.doing === 'faces' ? `Looking for faces, ${num(s.done)} of ${num(s.total)}`
         : s.doing === 'seeing' ? `Going through your photos, ${num(n ? n.ready : s.done)} of ${num(n ? n.photos : s.total)}`
-          : rest ? `${num(n.ready)} of ${many(n.photos)} done` : n?.photos ? `I know ${n.photos === 1 ? 'your one photo' : `all ${num(n.photos)} of your photos`}` : 'I haven’t looked for your photos yet';
+          : rest ? `${num(n.ready)} of ${many(n.photos)} done` : n?.photos ? `I know ${n.photos > n.ready ? `${num(n.ready)} of your ${num(n.photos)} photos` : n.photos === 1 ? 'your one photo' : `all ${num(n.photos)} of your photos`}` : 'I haven’t looked for your photos yet';
     const why = working ? (s.hurried ? 'You can go on working. I stop when the battery is needed.' : 'I stop when you come back.')
       : !rest && !s.todo ? '' : s.held === 'battery' ? 'I go on when the PC is plugged in.' : 'I go on when you’ve been away for three minutes and the PC is plugged in.';
     if (!working && s.scanned && n && !n.photos) return strip.replaceChildren(), (stripWas = ''), void (strip.hidden = true); // the card below says it

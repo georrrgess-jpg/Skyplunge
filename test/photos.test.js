@@ -128,6 +128,7 @@ test('nearly the same: one place on the wall, the best one stays, and a long ser
   const { finder, ids } = shelf([{ ...twin, taken: t, sharp: 2 }, { ...twin, taken: t + 1000, sharp: 9 }, { ...twin, taken: t + 2000, w: 800, h: 600, sharp: 20 }, { at: [0, 1], look: 3 }, { ...twin, taken: t, w: 1200, h: 1600 }]);
   assert.deepEqual(finder.alike().map((g) => g.map((id) => ids.indexOf(id))), [[1, 0, 2]], 'more dots go first, then the sharper one; an upright one is another photo');
   const r = await finder.search(q({ text: 'dog' }));
+  assert.ok(r.ids.includes(ids[1]), 'the best one hangs there');
   assert.equal(r.more[r.ids[0]].length, 2);
   // Each is like its neighbor, but the last is not like the first.
   const far = [0, 1, 2, 3].map((i) => ({ i, id: i, w: 100, h: 100, size: 1, sharp: 9 - i, taken: i * 1e9, sure: true, look: lookOf(Uint8Array.from({ length: 272 }, (_, k) => (k % 17) * (k < i * 25 ? 1 : -1) + 128)) }));

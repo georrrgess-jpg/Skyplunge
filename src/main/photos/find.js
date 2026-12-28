@@ -5,7 +5,7 @@ const { LONG } = require('./store');
 const { somebody } = require('./people');
 const { within } = require('./when');
 const { fits, plain } = require('./places');
-const { same, groups } = require('./same');
+const { same, groups, better } = require('./same');
 
 const COMMON = 0.5; // how much of what fits everything is taken off
 const DOUBT = 0.155; // the best one is below: nothing really shows it
@@ -154,11 +154,11 @@ class Finder {
 
   /** Those that are nearly the same share one place on the wall. */
   wall(list, { most, from, spread, own }) {
-    const ids = [], more = {}, shown = [], days = new Map(), later = [];
+    const ids = [], more = {}, shown = [], days = new Map(), later = [], twins = new Map();
     const join = (r) => {
       if (own && same(own, r, this.cos(own.i, r.i))) return true; // another shot of the very same is no news
       const twin = shown.find((s) => same(s, r, this.cos(s.i, r.i)));
-      if (twin) (more[twin.id] ||= []).push(r.id);
+      if (twin) (twins.get(twin) || twins.set(twin, []).get(twin)).push(r);
       return !!twin;
     };
     const day = (r) => Math.floor(r.taken / 864e5);
@@ -172,7 +172,11 @@ class Finder {
       shown.push(r);
     }
     for (const r of later) if (shown.length < from + most && !join(r)) shown.push(r);
-    shown.slice(from).forEach((r) => ids.push(r.id));
+    for (const r of shown.slice(from)) {
+      const [best, ...others] = [r, ...(twins.get(r) || [])].sort(better); // the sharp large one hangs there, not its small copy
+      ids.push(best.id);
+      if (others.length) more[best.id] = others.map((o) => o.id);
+    }
     return { ids, more };
   }
 

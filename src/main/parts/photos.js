@@ -324,7 +324,7 @@ module.exports = (ctx) => {
     async far() {
       if (!photos.has) return { answer: 'Photo search isn’t set up yet, so I haven’t looked at any.' };
       const n = await photos.ask('numbers');
-      return { answer: n.waiting ? `I’ve been through ${num(n.ready)} of ${many(n.photos)}.` : n.photos ? `I’ve been through all ${num(n.ready)} of your photos.` : 'I haven’t found any photos yet.' };
+      return { answer: n.waiting ? `I’ve been through ${num(n.ready)} of ${many(n.photos)}.` : n.ready < n.photos ? `I know ${num(n.ready)} of your ${num(n.photos)} photos. The page says what’s with the others.` : n.photos ? `I’ve been through all ${num(n.ready)} of your photos.` : 'I haven’t found any photos yet.' };
     },
     async clear() {
       const { yes } = await agent.askApproval('Delete everything I know about your photos? That’s the previews, dates and places, the face groups with their names, and the download. The photos themselves stay.', { about: 'photos' });
