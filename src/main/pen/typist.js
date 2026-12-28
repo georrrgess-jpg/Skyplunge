@@ -101,7 +101,9 @@ class Typist {
       const left = pen.left ? `${words(pen.left.words)} ${pen.left.words === 1 ? 'is' : 'are'} left. Say “type the rest” to go on.` : '';
       if (signal.aborted) return { answer: left ? `Stopped. ${left}` : 'Stopped.', stopped: true };
       if (e.message === 'user') return { answer: left ? `I stopped, as you were writing there. ${left}` : 'I stopped, as you were writing there.', stopped: true };
-      const why = e.message[0].toUpperCase() + e.message.slice(1);
+      const odd = e instanceof TypeError || e instanceof ReferenceError || !e.message; // of no use to them
+      if (odd) console.error('Live typing:', e);
+      const why = odd ? 'Something went wrong while I was typing' : e.message[0].toUpperCase() + e.message.slice(1);
       return { answer: `${why.replace(/[.!]?$/, '.')}${left ? ` ${left}` : ''}`, failed: true };
     } finally {
       pen.off('state', label);

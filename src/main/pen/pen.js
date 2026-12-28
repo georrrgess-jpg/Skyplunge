@@ -191,14 +191,14 @@ class Pen extends EventEmitter {
   }
 
   /** Changes the rest, as in the panel. @param from how many letters of the text there were left when it was shown; he may be further by now */
-  rewrite(text, { from = this.lettersLeft() } = {}) {
+  rewrite(text, { from } = {}) {
     if (!this.now) {
       if (!this.left) return false;
       if (text.trim()) this.keepLeft({ ...this.left, rest: text, words: wordsIn(text), source: undefined });
       else this.keepLeft(null);
       return true;
     }
-    const left = this.lettersLeft(), gone = Math.max(0, from - left);
+    const left = this.lettersLeft(), gone = Math.max(0, (from ?? left) - left);
     // What he has typed meanwhile was the same in both, or it cannot be taken over any more.
     if (gone && this.now.source.slice(-from).slice(0, gone) !== text.slice(0, gone)) return false;
     this.replaceFrom(left, text.slice(gone));

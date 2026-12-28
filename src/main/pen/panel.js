@@ -23,10 +23,10 @@ const inside = (b, a) => ({ x: Math.round(clamp(b.x, a.x + EDGE, a.x + a.width -
 const lineOf = (caret) => caret && { x: caret.x - 420, y: caret.y - caret.height * 1.5, width: 640, height: caret.height * 5 };
 
 /**
- * Where it goes. @param o { size, spot: where they have put it, displays, here: the monitor of the document, doc: its box, caret, others: boxes it should not cover }
+ * Where it goes. @param o { size, spot: where they have put it, displays, here: the monitor of the document, doc: its box, caret, others: boxes it should not cover, not: where it must not stay }
  * @returns { x, y, display }
  */
-function placeFor({ size, spot = null, displays, here, doc = null, caret = null, others = [] }) {
+function placeFor({ size, spot = null, displays, here, doc = null, caret = null, others = [], not = null }) {
   const line = lineOf(caret), kept = spot && (displays.find((d) => d.id === spot.id && close(d.bounds, spot.bounds)) || displays.find((d) => close(d.bounds, spot.bounds)));
   const box = (at) => ({ ...at, ...size });
   if (kept) {
@@ -37,9 +37,10 @@ function placeFor({ size, spot = null, displays, here, doc = null, caret = null,
   const next = doc && here === display ? lay.beside(box({ x: 0, y: 0 }), doc, '', a) : null;
   // Beside the document when there is room, else in a corner: the one that hides least of the line, of his other things and of the text.
   const all = [next && inside(next, a), kept && inside(box({ x: a.x + spot.x, y: a.y + spot.y }), a), { x: right, y: bottom }, { x: right, y: a.y + 64 }, { x: a.x + EDGE, y: bottom }, { x: a.x + EDGE, y: a.y + 64 }].filter(Boolean);
+  const free = not ? all.filter((p) => lay.overlap(box(p), not) < size.width * size.height * 0.3) : all;
   const text = doc && { x: doc.x + doc.width * 0.2, y: doc.y + 120, width: doc.width * 0.6, height: Math.max(0, doc.height - 160) };
   const cost = (p) => (line ? lay.overlap(box(p), line) * 20 : 0) + others.reduce((n, o) => n + lay.overlap(box(p), o) * 4, 0) + (text ? lay.overlap(box(p), text) : 0);
-  return { ...all.reduce((best, p) => (cost(p) < cost(best) - 1 ? p : best)), display };
+  return { ...(free.length ? free : all).reduce((best, p) => (cost(p) < cost(best) - 1 ? p : best)), display };
 }
 
 class PenPanel {
@@ -301,6 +302,19 @@ class PenPanel {
     this.moveTo({ x: this.at.x + clamp(x, -200, 200), y: this.at.y + clamp(y, -200, 200) });
     this.settle();
   }
+  /** Put somewhere by a wish of theirs. */
+  to({ x, y }) {
+    if (!this.shown) return;
+    clearInterval(this.sliding);
+    this.moveTo({ x: Math.round(x), y: Math.round(y) });
+    this.settle();
+  }
+  /** Into the corner that is farthest from what is being written, where nothing of the screen is free. */
+  async corner() {
+    const { screen } = this.ctx, b = this.box(), here = screen.getDisplayNearestPoint({ x: Math.round(b.x + b.width / 2), y: Math.round(b.y + b.height / 2) });
+    const { x, y } = placeFor({ size: { width: b.width, height: b.height }, displays: [here], here, doc: this.doc(), caret: await Promise.resolve(this.caret()).catch(() => null), others: this.others(), not: b });
+    this.to({ x, y });
+  }
   /** It stays where it was put, on the monitor where its middle is. */
   settle() {
     const { screen } = this.ctx, b = this.box(), d = screen.getDisplayNearestPoint({ x: Math.round(b.x + b.width / 2), y: Math.round(b.y + b.height / 2) }), at = inside(b, d.workArea);
@@ -322,11 +336,16 @@ class PenPanel {
     }
     this.tell();
   }
-  /** @param k how much larger. Below what can still be read, it shows less instead. */
+  /** @param k how much larger, 0 for the usual size. Below what can still be read, it shows less instead. */
   size(k) {
     const to = this.scale * k;
+    if (!k && this.kept.small) this.shrink(false);
+    if (!k) return this.scaled(1);
     if (k < 1 && to < LEAST - 0.02 && !this.kept.small) return this.shrink(true);
     if (k > 1 && this.kept.small && this.scale >= 1) return this.shrink(false);
+    this.scaled(to);
+  }
+  scaled(to) {
     this.keep({ k: clamp(Math.round(to * 100) / 100, LEAST, MOST) });
     this.rect = null;
     this.fit();

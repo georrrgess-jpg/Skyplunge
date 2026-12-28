@@ -18,6 +18,7 @@ const pack = require('../packs/live-typing');
 const SAID = { faster: 'Faster.', slower: 'Slower.', wait: 'I’ll wait. Say go on.', on: '', rest: '' };
 const JUST_MS = 3 * 60e3; // so long after he stopped "go on" means that text
 const COPIES = new Set(['gdocs', 'lowriter']); // where what stands before the cursor can be read only by copying it
+const ASIDE = /^\W*(?:(?:okay|ok|please|now|bob|hey)[ ,]+)*(?:(?:get|go|move|stay)(?: (?:it|that|this))? )?out of (?:the|my) way(?: please| now)?\W*$/i;
 const SAVES_MS = 350;
 const LEAST = 10; // letters read over the clipboard say something
 
@@ -61,7 +62,7 @@ module.exports = (ctx) => {
       app: () => agent.appInFront(),
       exe: () => String(front()?.exe || '').replace(/\.exe$/i, ''),
       title: () => front()?.title || input.foregroundTitle?.() || '',
-      inBrowser: () => isBrowser(front()),
+      inBrowser: () => !!front() && isBrowser(front()),
       insert: (text, signal, { plain = false } = {}) => agent.insert(plain ? { text } : toRich(text), signal),
     },
   });
@@ -146,7 +147,7 @@ module.exports = (ctx) => {
   }
   function choose(key) {
     kept();
-    if (!STYLES[key] && !(key === 'own' && Number.isFinite(settings.get('liveOwn')?.speed))) return null;
+    if (!Object.hasOwn(STYLES, key) && !(key === 'own' && Number.isFinite(settings.get('liveOwn')?.speed))) return null;
     settings.set({ liveStyle: key });
     const style = styleOf(settings);
     if (pen.now) pen.steer('style', sound(style)), (pen.now.how.key = key);
@@ -205,7 +206,7 @@ module.exports = (ctx) => {
       if (!pen.rewrite(v.text, pen.now ? { from: v.from } : {})) say('That part was typed already, so I left it.', 'no');
       else panel.tell();
     },
-    start: (v) => typeof v?.text === 'string' && v.text.length <= 200000 && begin(v.text, { window: v.window === 'click' ? 'click' : places().find((p) => p.id === String(v.window))?.id || 0 }),
+    start: (v) => typeof v?.text === 'string' && v.text.length <= 200000 && begin(v.text, { window: v.window === 'click' ? 'click' : theirs().find((w) => String(w.id) === String(v.window))?.id || 0 }),
     left: () => pen.left && begin('', { rest: true }),
     forget,
     reword: (v) => typeof v === 'string' && v.trim() && !asking && reword(v.trim().slice(0, 400)),
@@ -255,7 +256,8 @@ module.exports = (ctx) => {
     match(text, { running, wasAsked } = {}) {
       const about = panelWish(text, !!pen.now || panel.shown);
       if (about === 'open') return { care: 'now', run: async () => (await open(), { answer: '' }) };
-      if (about === 'close' && panel.shown) return { care: 'now', run: async () => (panel.hide(), { answer: '' }) };
+      const it = panel.shown && /^\W*(?:(?:okay|ok|please|now|bob)[ ,]+)*(?:close|hide|dismiss) (?:it|that|this)(?: please| now| again)?\W*$/i.test(text) && ctx.parts?.placing?.handled?.() === 'typing';
+      if ((about === 'close' && panel.shown) || it) return { care: 'now', run: async () => (panel.hide(), { answer: '' }) };
       if (!pen.now) {
         if (!pen.left || wasAsked) return null;
         const left = leftWish(text, !running && Date.now() - stoppedAt < JUST_MS);
@@ -268,6 +270,15 @@ module.exports = (ctx) => {
       }
       const w = wish(text);
       return w ? { care: 'now', run: () => steer(w) } : null;
+    },
+  });
+  // Said to the panel while it is there: before the bar, which would go out of the way itself.
+  talk.use?.({
+    order: 1.5,
+    match(text) {
+      const { placing } = ctx.parts || {};
+      if (!panel.shown || !(pen.now || placing?.handled?.() === 'typing') || !ASIDE.test(text)) return null;
+      return { care: 'now', run: async () => ({ answer: (await placing.tell('typing panel', ['out of the way'])) ? 'Out of the way.' : '' }) };
     },
   });
   pack.pen = pen;
