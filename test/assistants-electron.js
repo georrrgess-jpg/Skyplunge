@@ -376,7 +376,7 @@ async function check(mode) {
   // Open each new private tool from spoken text in the sandboxed Home.
   const request = (text) => load('daily/common').direct(ctx.talk,text,'spoken').run();
   await request('Bob, pick a movie.');
-  await wait('!!document.querySelector(".mn-opening .mn-west") && !!document.querySelector(".mn-group")');
+  await wait('!!document.querySelector(".mn-hero .mn-fan svg") && !!document.querySelector(".mn-form")');
   assert.ok(privacy.active());
   await request('Bring up the calendar.');
   await wait('!!document.querySelector(".cal-grid")');
