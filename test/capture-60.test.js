@@ -375,6 +375,32 @@ test('before comparison a window switch replaces the whole shot, including the f
   assert.deepEqual(d.full, [2]);
 });
 
+test('somebody who goes to another window while the picture is made gets a new look, not an error', async (t) => {
+  const d = desktop(t);
+  d.input.windows = [{ id: 5, title: 'Other', front: true }];
+  let switches = 0;
+  d.sent = (method) => {
+    if (method === 'jpeg' && switches < 3) d.input.windows = [{ id: 6 + switches++, title: 'App', front: true }];
+  };
+  d.agent.send('click the blue button');
+  await d.idle();
+  assert.equal(switches, 3);
+  assert.equal(d.requests.length, 1, 'only a picture of what is in front is sent');
+  assert.equal(d.agent.batch.shot.front, '8');
+  assert.deepEqual(images(d.requests[0]), [d.agent.batch.shot.frame]);
+});
+
+test('windows that never stop changing end the request, and nothing is sent', async (t) => {
+  const d = desktop(t);
+  let id = 5;
+  d.input.windows = [{ id, title: 'App', front: true }];
+  d.sent = (method) => { if (method === 'jpeg') d.input.windows = [{ id: ++id, title: 'App', front: true }]; };
+  d.agent.send('click the blue button');
+  await d.idle();
+  assert.equal(d.requests.length, 0);
+  assert.equal(d.full.length, 13);
+});
+
 test('aborting a slow JPEG removes its pending IPC immediately and ignores the late bytes', async (t) => {
   const d = desktop(t), { eyes } = d;
   const shot = await eyes.grab(deferred);
@@ -390,7 +416,7 @@ test('aborting a slow JPEG removes its pending IPC immediately and ignores the l
 });
 
 for (const stop of ['halt', 'window change']) {
-  test('a ' + stop + ' during encoding prevents a model request', async (t) => {
+  test('a ' + stop + ' during encoding keeps that picture from the model', async (t) => {
     const d = desktop(t);
     d.input.windows = [{ id: 2, title: 'App', front: true }];
     d.sent = (method) => {
@@ -400,14 +426,17 @@ for (const stop of ['halt', 'window change']) {
     };
     d.agent.send('click the blue button');
     await d.idle();
-    assert.deepEqual(d.full, [1]);
-    assert.equal(d.requests.length, 0);
+    // After a change of window he looks again. The first picture is never sent.
+    const again = stop === 'window change';
+    assert.deepEqual(d.full, again ? [1, 2] : [1]);
+    assert.deepEqual(d.requests.map(images), again ? [[2]] : []);
+    if (again) assert.equal(d.agent.batch.shot.front, '4');
     assert.equal(d.thumbnails, 0);
   });
 }
 
 for (const stop of ['Stop', 'lock-screen', 'suspend', 'lock and unlock', 'blocked', 'window change']) {
-  test('no pixels leave when ' + stop + ' interrupts the socket handshake', async (t) => {
+  test('no pixels of that picture leave when ' + stop + ' interrupts the socket handshake', async (t) => {
     const d = desktop(t);
     d.input.windows = [{ id: 2, title: 'App', front: true }];
     // Keep the real send path, including the extra grace period for billing
@@ -435,9 +464,10 @@ for (const stop of ['Stop', 'lock-screen', 'suspend', 'lock and unlock', 'blocke
     };
     d.agent.send('click the blue button');
     await d.idle();
-    assert.deepEqual(composed, [[1]]);
+    const again = stop === 'window change'; // what is in front now is looked at anew, and only that may go
+    assert.deepEqual(composed, again ? [[1], [2]] : [[1]]);
     assert.equal(inGrace, true);
-    assert.equal(sent.length, 0);
+    assert.deepEqual(sent.map((packet) => images(typeof packet === 'string' ? JSON.parse(packet) : packet)), again ? [[2]] : []);
     assert.equal(delayed.handlers.size, 0);
     assert.equal(d.thumbnails, 0);
   });

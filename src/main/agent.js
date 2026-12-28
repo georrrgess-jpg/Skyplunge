@@ -65,6 +65,7 @@ const COUNTS = /\d\s?%|\b(?:remaining|left|of \d[\d.,]* ?(?:[KMGT]B|files|items|
 const USER_REST_MS = 900;
 const COMPOSER_REST_MS = 6000;
 const INTERRUPT_GRACE_MS = 350;
+const LOOKS_AGAIN = 12; // so often a new picture is taken when they go to another window just as one was
 const POINTER_OPS = new Set(['click', 'double', 'right', 'middle', 'move', 'drag', 'scroll']);
 const INPUT_OPS = new Set([...POINTER_OPS, 'type', 'key', 'focus', 'open', 'press', 'stroke', 'tab', 'cell', 'fill', 'write', 'paste', 'read', 'file']);
 const KEYBOARD_OPS = new Set(['type', 'key', 'cell', 'fill', 'write', 'paste', 'read', 'stroke']);
@@ -1676,7 +1677,7 @@ class Agent extends EventEmitter {
     // The instructions may be on their way into the cache already.
     if (!this.previousId && thrift.warming) await Promise.race([thrift.warming, sleep(400)]);
 
-    let response, batch, lines, view, request, partial = false;
+    let response, batch, lines, view, request, partial = false, looks = 0;
     for (let attempt = 0; ; attempt++) {
       // An incomplete reply, a prewarm or a concurrent task may have used
       // the remaining allowance since the turn began.
@@ -1697,7 +1698,7 @@ class Agent extends EventEmitter {
           this.checkBudget();
           if (this.screen.checkShot) {
             this.screen.checkShot(shot, true);
-            if (!this.blind && shot.front !== this.inFrontNow()) throw new Error('The window in front changed while I was looking. Please try again.');
+            if (!this.blind && shot.front !== this.inFrontNow()) throw Object.assign(new Error('The window in front changed while I was looking. Please try again.'), { code: 'looked-away' });
           }
         };
         beforeSend();
@@ -1737,6 +1738,14 @@ class Agent extends EventEmitter {
         if (batch.outcome && !signal.aborted) {
           this.forget(); // the answer has already reached the user
           return true;
+        }
+        // They went to another window before the picture was sent. Nothing has been asked or done yet, so a new look is enough.
+        if (e.code === 'looked-away' && !signal.aborted && !this.halted && !batch.ran && ++looks <= LOOKS_AGAIN) {
+          await sleep(Math.min(600, 60 * looks));
+          shot = await this.modelShot(signal);
+          if (!shot) return false;
+          attempt--;
+          continue;
         }
         const ran = short(batch.completed.slice(-12).join(' → '), 500);
         if (e.code === 'aborted' || signal.aborted) {

@@ -162,13 +162,15 @@ module.exports = async ({ app, talk, settings, windows, speaker, parts, wake }) 
     talk.stopEverything();
     await quiet();
 
-    talk.muted = true;
+    // With the button, as a person does it: muted, the microphone itself is off, and only the button turns it on again.
+    const mic = async (off) => (await bar("document.getElementById('mic').click()"), until(() => talk.muted === off));
+    await mic(true);
     const { loudMs } = phone.calls.at(-1);
     await play('talk');
     await sleep(3000);
     check('muted, nothing is sent and the line is closed', phone.calls.at(-1).loudMs === loudMs && !!phone.calls.at(-1).closed);
     check('and the sign is gone', await bar("document.getElementById('call').classList.contains('gone')"));
-    talk.muted = false;
+    await mic(false);
 
     await sleep(500);
     const lines = phone.calls.length;

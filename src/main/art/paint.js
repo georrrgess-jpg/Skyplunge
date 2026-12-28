@@ -11,7 +11,7 @@ const { untilStopped } = require('./pending');
 const { look } = require('./check');
 const path = require('node:path');
 
-const NORMAL = 180, OPENS_MS = 15000, TOOLS_MS = 7000;
+const NORMAL = 180, OPENS_MS = 15000, TOOLS_MS = 7000, TITLE_MS = 1500;
 const empty = (p) => !!p && !p.doubt && p.ink === 0;
 const changed = () => Object.assign(new Error('the Paint canvas changed while I was waiting. I left it alone'), { closed: true });
 const samePixels = (a, b) => a.width === b.width && a.height === b.height &&
@@ -51,13 +51,16 @@ const methods = {
     halt.throwIfAborted();
     const { agent } = this, { input } = agent;
     const wait = (ms) => untilStopped(halt, () => sleep(ms));
-    const tools = async (w, ms) => {
+    const tools = async (w, ms, starting = false) => {
       const app = new PaintApp({ agent, look: (a) => this.dots(a, halt), signal: halt, ...(this.patience?.pause && { pause: this.patience.pause }) });
       for (const end = Date.now() + ms; ; await wait(200)) {
-        if (String(input.foreground()) !== String(w.id)) return null;
-        if (await app.recognise(w.id, w.title)) {
+        // A Paint that is just starting may lose the front for a moment.
+        const front = String(input.foreground()) === String(w.id);
+        if (!front && !starting) return null;
+        if (front && await app.recognise(w.id, w.title)) {
           await app.ready();
-          return app.inFront ? app : null;
+          if (app.inFront) return app;
+          if (!starting) return null;
         }
         if (Date.now() >= end) return null;
       }
@@ -115,23 +118,24 @@ const methods = {
     } catch {
       return null;
     }
-    let fresh = null;
+    let fresh = null, titled = 0;
     for (const end = Date.now() + OPENS_MS; !fresh && Date.now() < end; await wait(120)) {
       if (halt.aborted) throw stop();
       const w = input.listWindows().find((x) => isPaint(x) && !before.has(String(x.id)));
-      if (w?.front) fresh = w;
+      if (!w?.front) continue;
+      if (isNew(w)) fresh = w;
+      // Paint may restore a saved file or an unsaved tab on startup. Its window is there before its title is.
+      else if (Date.now() - (titled ||= Date.now()) > TITLE_MS) return null;
     }
-    // Paint may restore a saved file or an unsaved tab on startup.
-    if (!fresh || !isNew(fresh)) return null;
-    const app = await tools(fresh, TOOLS_MS);
+    if (!fresh) return null;
+    const app = await tools(fresh, TOOLS_MS, true);
     if (app) await app.enlarge();
     for (let i = 0; app && i < 12; i++, await wait(200)) {
       let paper = await app.paper();
       if (empty(paper) && paper.cut.length) paper = await app.fromAfar(paper);
       if (empty(paper) && !paper.cut.length) return { app, paper };
-      if (paper?.ink) return null;
     }
-    return null;
+    return null; // something is on it, or it cannot be told
   },
 
   /**

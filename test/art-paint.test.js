@@ -149,6 +149,17 @@ test('someone else’s drawing is left alone: a new Paint is opened beside it', 
   assert.deepEqual(Buffer.from(kept), Buffer.from(old), 'not a dot of it was changed');
 });
 
+test('a Paint that starts without its title and loses the front for a moment is waited for', async (t) => {
+  const b = await ready(t, {}, { there: false }), list = b.input.listWindows, front = b.input.foreground;
+  let looks = 0, asked = 0;
+  b.input.listWindows = () => list().map((w) => (w.exe === 'mspaint' && ++looks < 4 ? { ...w, title: 'Paint' } : w));
+  b.input.foreground = () => (b.paint.shown && looks >= 4 && ++asked < 4 ? 1 : front());
+  const r = await b.draw();
+  assert.ok(r.ok, r.text || r.note);
+  assert.equal(b.paint.opened, 1);
+  assert.ok(looks >= 4 && asked >= 4);
+});
+
 test('“on this canvas” with something on it asks first', async (t) => {
   const b = await ready(t, { dirty: true }), old = Buffer.from(b.paint.sheet.data);
   const job = b.draw({ here: true });

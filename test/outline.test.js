@@ -310,3 +310,16 @@ test('a button that is on every row is told with its row, and a branch with whet
   assert.match(text, /Sent \[tree item open\]/);
   assert.match(text, /More \[closed\]/);
 });
+
+test('a question box over a dialog has one Yes, though each layer tells of it', () => {
+  const yes = (more) => el(BUTTON, 'Yes', 561, 371, 80, 24, { automationId: 'CommandButton_6', ...more });
+  const raw = [yes({ front: true, layer: 30 }), yes({ front: true, layer: 20 }), yes({ front: true, layer: 10 }), yes()];
+  const o = new Outline(raw, { box });
+  assert.deepStrictEqual(o.items.map((i) => [i.name, i.layer]), [['Yes', 30]], 'the layer on top');
+  assert.strictEqual(pick(o.items, ['Yes']).item.layer, 30);
+  // The same words elsewhere, or on a button of another kind of box, stay a choice.
+  const two = new Outline([yes({ front: true, layer: 30 }), yes({ front: true, layer: 20, x: 700 })], { box });
+  assert.strictEqual(pick(two.items, ['Yes']).many.length, 2);
+  const fields = new Outline([el(EDIT, 'Search', 300, 100, 200, 30, { front: true, layer: 30 }), el(EDIT, 'Search', 300, 100, 200, 30, { front: true, layer: 20 })], { box });
+  assert.strictEqual(fields.items.length, 2, 'a box over the box that opened it is another one');
+});

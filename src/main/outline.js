@@ -44,8 +44,14 @@ function clip(r, box) {
   return { ...r, x: Math.round((left + right) / 2), y: Math.round((top + bottom) / 2), w: Math.round(right - left), h: Math.round(bottom - top) };
 }
 
+/** One button told of more than once: a box over a box is a child of both, so its "Yes" comes with each of the layers. */
+const sameButton = (a, b) => a.type === b.type && PRESSABLE.has(a.type) && !!a.name && a.name === b.name && (a.automationId || '') === (b.automationId || '') &&
+  a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h && (a.url || '') === (b.url || '');
+
 /** Two entries for one thing: which of them to drop, or null when they are different things. `inner` lies within `outer`. */
 function twin(outer, inner) {
+  // The layer on top is told of first, and that is the one the press is checked against.
+  if (sameButton(outer, inner)) return inner.front && !outer.front ? outer : inner;
   // A search flyout can put an identically named field directly over its opener.
   // Neither is a child of the other, even when their rectangles coincide.
   if (!!outer.front !== !!inner.front || outer.layer !== inner.layer) return null;
