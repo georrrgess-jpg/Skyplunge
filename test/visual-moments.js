@@ -12,6 +12,13 @@ const answered = (asked, answer) => async (b) => {
 };
 /** What refs and buildplan of the others will be: only what is asked of them here. */
 const stand = (b, name, what) => (b.ctx.parts[name] = { ...b.ctx.parts[name], current: () => ({ what, at: Date.now() }) });
+/** Those two show and build; here they only write down what for. */
+function helpers(b) {
+  const asked = [], { parts } = b.ctx;
+  parts.refs = { current: () => null, close() {}, show: async (o) => (asked.push({ who: 'refs', ...o }), { answer: `Here are photos of ${o.what}.` }), ...parts.refs };
+  parts.buildplan = { current: () => null, close() {}, start: async (o) => (asked.push({ who: 'buildplan', ...o }), { answer: `Here is the plan for ${o.what}.` }), ...parts.buildplan };
+  return asked;
+}
 
 const MOMENTS = {
   '': async () => {},
@@ -48,19 +55,19 @@ async function said(t, { text, moment }, { wait = 5, options } = {}) {
   const b = await everyone(t, { bare: true, ...options });
   b.input.idle = 0;
   b.talk.setMaxListeners(0);
-  const sent = [], { send } = b.agent;
+  const sent = [], { send } = b.agent, helped = options?.alone ? [] : helpers(b);
   b.agent.send = (wish, ...rest) => (sent.push(wish), send.call(b.agent, wish, ...rest));
   await MOMENTS[moment](b);
   await sleep(2);
-  const got = await b.route(text, { wait }), v = b.ctx.parts.visual?.last?.();
+  const got = await b.route(text, { wait }), v = b.ctx.parts.visual?.last?.(), brief = sent.length && !b.agent.running ? b.agent.lore.map((f) => f({ texts: [sent.at(-1)], wish: sent.at(-1), fresh: true })).filter(Boolean).join('\n') : '';
   b.talk.stopEverything();
   b.talk.end();
   b.quit();
-  return { ...got, sent, ...(got.all.includes('visual') && v ? { form: v.form, subject: v.subject } : { form: formOf(got) }), packs: got.who === 'agent' ? packsOf(text) : [] };
+  return { ...got, sent, helped, brief, ...((got.who === 'visual' || got.all.includes('visual')) && v ? { form: v.form, subject: v.subject } : { form: formOf(got) }), packs: got.who === 'agent' ? packsOf(text) : [] };
 }
 const FORM = { explain: 'explain', lab: 'explain', lessons: 'explain', holo: 'holo', art: 'picture', board: 'diagram', refs: 'refs', buildplan: 'build' };
 function formOf(got) {
-  const one = got.all.find((x) => FORM[x]);
+  const one = [...got.all, got.who].find((x) => FORM[x]);
   return one ? FORM[one] : got.who === 'question' ? 'words' : '';
 }
 
@@ -75,4 +82,4 @@ async function saidAll(t, rows, options) {
   return out;
 }
 
-module.exports = { MOMENTS, TOLD, said, saidAll, packsOf };
+module.exports = { helpers, MOMENTS, TOLD, said, saidAll, packsOf };

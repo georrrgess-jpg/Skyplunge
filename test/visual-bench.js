@@ -1,5 +1,6 @@
 'use strict';
-// Counts how many of the sentences of corpus/visual.js end where they should, with a whole Bob and all his parts:
+// Counts how many of the sentences of corpus/visual.js end where they should, with a whole Bob and all his parts,
+// and with stand-ins for the photos and the build plans of parts/refs.js and parts/buildplan.js:
 //   BENCH=main node --test test/visual-bench.js        BENCH=held for visual-held.js, BENCH_JSON=FILE for each of them
 // `right` is that form, `near` the model with the instructions for that form in hand, `words` nothing to see.
 const { test } = require('node:test');
@@ -12,11 +13,15 @@ const PACK = { explain: ['explain'], diagram: ['drawing', 'pictures', 'explain']
 /** Parts of him that show something. */
 const VISUAL = new Set(['explain', 'diagram', 'holo', 'build', 'picture', 'sketch', 'refs', 'example', 'marks']);
 
+/** What "that" is in each moment. */
+const IS = { told: /heat pump/i, tower: /eiffel/i, money: /saving 200/i, board: /heat pump/i, picture: /fox/i, sketch: /cat/i, diagram: /coffee/i, holo: /rocket/i, refs: /craftsman/i, plan: /bookshelf/i };
+const about = (row, got) => got.subject === undefined || (row.moment ? IS[row.moment].test(got.subject) : row.subject === undefined || got.subject.toLowerCase() === row.subject.toLowerCase());
+
 /** 'right' (that form), 'near' (the model gets it with that form's instructions in hand), 'other' (another form), 'words' (nothing to see). */
 function judge(row, got) {
   if (/^broken/.test(got.who)) return 'broken';
   const fits = (f) => row.forms.includes(f) || (row.forms.includes('sketch') && f === 'picture' && !got.all.includes('visual')) || (row.forms.includes('refs') && /google images/.test(got.said || ''));
-  if (got.form && got.form !== 'words' ? fits(got.form) : fits('')) return 'right';
+  if (got.form && got.form !== 'words' ? fits(got.form) : fits('')) return about(row, got) ? 'right' : 'another thing';
   if (row.forms.includes('marks') && got.who === 'agent') return 'right'; // he draws on the screen himself
   if (got.who === 'agent' && !got.all.includes('visual')) return row.forms.some((f) => PACK[f].some((p) => got.packs.includes(p))) ? 'near' : 'words';
   return VISUAL.has(got.form) ? 'other' : 'words';
