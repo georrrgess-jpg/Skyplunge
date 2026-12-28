@@ -9,7 +9,7 @@ const MISHEARD = [
   [/\b(?:die|dye|dia|dire) ?-?a? ?-?grams?\b/gi, 'diagram'], [/\bflow ?-?charts?\b/gi, (s) => (/s$/i.test(s) ? 'flowcharts' : 'flowchart')], [/\btime ?-?lines?\b/gi, 'timeline'], [/\binfo ?-?graphics?\b/gi, 'infographic'], [/\bmine ?-?maps?\b/gi, 'mind map'],
   [/\bref+[eao]?r[ea]nce?s\b/gi, 'references'], [/\bref+[eao]?r[ea]nce\b/gi, 'reference'], [/\b(?:ref|reff) (?=(?:pic|photo|image|sheet))/gi, 'reference '],
   [/\bmock ?-?ups?\b/gi, 'mock up'], [/\bskech\b/gi, 'sketch'], [/\bcut ?-?away\b/gi, 'cutaway'],
-  [/\bgimme\b/gi, 'give me'], [/\blemme\b/gi, 'let me'], [/\bwanna\b/gi, 'want to'], [/\bgonna\b/gi, 'going to'], [/\bkinda\b/gi, 'kind of'],
+  [/\bgimme\b/gi, 'give me'], [/\blemme\b/gi, 'let me'], [/\bwanna\b/gi, 'want to'], [/\bgonna\b/gi, 'going to'], [/\bkinda\b/gi, 'kind of'], [/\bi would (like|love)\b/gi, 'i\'d $1'], [/^would (like|love) to\b/i, 'i\'d $1 to'],
   [/\bgo[- ]?cart\b/gi, 'go-kart'], [/\bbook ?shel(f|ves)\b/gi, 'bookshel$1'],
 ];
 /** "Bill me a rocket": only at the beginning, where nothing is billed. */
@@ -21,7 +21,7 @@ const LEAD = new RegExp(`^(?:${[
   '(?:can|could|would|will) you(?: please| maybe| just| also| kindly| possibly| quickly| like| actually| go ahead and)*(?= [a-z])', 'can we(?: please| maybe| just)*(?! (?:get|have|see))', 'could we(?: please| maybe| just)*(?! (?:get|have|see))', '(?:i want|i\'d like|i would like|i need|i\'d love) (?:for )?you to', 'do you think you could', '(?:would|do) you mind', 'mind', 'is there (?:a|any) way (?:to|for you to)', 'is it possible (?:to|for you to)', 'are you able to', 'why don\'t you', 'go ahead and', 'try to', 'try and', 'you can', 'i (?:kind of|sort of) (?=need|want)',
 ].join('|')})(?:[ ,.!]+|$)`, 'i');
 const TAIL = new RegExp(`[ ,]+(?:${[
-  'please', 'for me', 'for us', 'to me', 'thanks', 'thank you', 'bob', 'now', 'right now', 'if you can', 'if you could', 'if possible', 'if that\'s ok(?:ay)?', 'real(?:ly)? quick(?:ly)?', 'quickly', 'or something(?: like that)?', 'or whatever', 'you know', 'i guess', 'though', 'okay', 'ok', 'again', 'some ?time', 'then', 'maybe', 'would you', 'could you', 'will you', 'can you',
+  'please', 'for me', 'for us', 'to me', 'thanks', 'thank you', 'bob', 'now', 'right now', 'if you can', 'if you could', 'if possible', 'if that\'s ok(?:ay)?', 'real(?:ly)? quick(?:ly)?', 'quickly', 'or something(?: like that)?', 'or whatever', 'you know', 'i guess', 'though', 'okay', 'ok', 'again', 'some ?time', 'somehow', 'then', 'maybe', 'would you', 'could you', 'will you', 'can you',
 ].join('|')})$`, 'i');
 const FILLER = /(?:^|(?<=[ ,]))(?:um+|uh+|erm*|hmm+|you know,|i mean,|like,|kind of like|sort of like)[ ,]+/gi;
 

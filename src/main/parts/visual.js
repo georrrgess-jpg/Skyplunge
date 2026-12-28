@@ -23,6 +23,8 @@ const REPLY_MS = 60e3; // so long an answer to "What should I show you?" is wait
 const KEPT = 24; // answers whose buttons still work
 const PACK = { explain: 'explain.js', diagram: 'drawing.js', sketch: 'drawing.js', example: 'explain.js', holo: 'holo.js' };
 const DRAWS = PACKS.find((p) => p.name === 'drawing.js').when;
+// "Make a chart of this" with Excel in front is a chart in the sheet, and Office does that.
+const OFFICE = /^(?:excel|winword|powerpnt|et|wps|wpp|soffice)(?:\.exe)?$/i, THEIR_DATA = /\b(?:this|these|the (?:numbers|data|table|column|rows?))\b/i;
 const PLAIN = 'Nothing on the screen matters here.';
 const short = (s, n = 60) => (String(s).length > n ? `${String(s).slice(0, n - 1).replace(/\s+\S*$/, '')}…` : String(s));
 const a = (s) => String(s).replace(/^my\b/i, 'your').replace(/^our\b/i, 'your');
@@ -72,6 +74,8 @@ module.exports = (ctx) => {
 
   // --------------------------------------------------------------------- the ways ---
   const thing = (m) => m.thing || m.what;
+  /** What it is called, in quotes. Words of a page stand between their marks and nowhere else, see given(). */
+  const called = (m, n = 120) => (m.what && !m.material ? `“${short(m.what, n)}”` : '');
   /** The studio does it, or passes it on when it needs the model for it, which then has to know what "that" was. */
   async function paint(text, brief, start, words) {
     lay(text, brief, 'picture');
@@ -84,12 +88,12 @@ module.exports = (ctx) => {
     explain(m, w, text) {
       if (m.asked) return hand(text, spokenBrief({ asked: m.asked, answer: m.answer, kind: 'see', look: fits(m).kind }), 'explain', w), true;
       if (m.scenes) return hand(text, briefOf({ title: m.what, scenes: m.scenes.map((s) => ({ title: s.title, kind: s.kind, say: s.say })), i: m.i || 0, kind: 'see' }), 'explain', w), true;
-      hand(text, [`They want to SEE ${m.what ? `“${short(m.what, 120)}”` : 'this'}, not to read about it.`, given(m), 'Use `explain` on the board, 4 to 6 scenes that would be understood with the sound off: the thing itself, large, with its real parts (`zoom` or `parts`); what moves, goes through it or changes, one thing for each scene; real names and numbers; `recap`, all of it in one picture. An `| ask` at the end.', PLAIN].filter(Boolean).join('\n'), 'explain', w);
+      hand(text, [`They want to SEE ${called(m) || 'this'}, not to read about it.`, given(m), 'Use `explain` on the board, 4 to 6 scenes that would be understood with the sound off: the thing itself, large, with its real parts (`zoom` or `parts`); what moves, goes through it or changes, one thing for each scene; real names and numbers; `recap`, all of it in one picture. An `| ask` at the end.', PLAIN].filter(Boolean).join('\n'), 'explain', w);
       return true;
     },
     diagram(m, w, text) {
       const kind = w.kind || { chart: 'chart of the numbers', timeline: 'timeline', comparison: 'comparison side by side' }[m.asked && fits(m).kind] || '';
-      hand(text, [`They want it drawn as a ${kind || 'diagram'}${m.what ? `: “${short(m.what, 120)}”` : ''}.`, given(m), `Draw it with \`diagram\` on the board, of the kind that fits best: flow for steps, timeline for dates, bar, line or donut for numbers, table or venn for things side by side, parts for what something is made of. Short labels, @icons, colours by what belongs together.${w.nicer ? ' The one they saw was too plain: the same content as `info` or with pictures in it, more air, one strong heading, colour used for meaning.' : ''} Then \`done\` with the one thing to look at first, in a sentence.`, PLAIN].filter(Boolean).join('\n'), 'diagram', w);
+      hand(text, [`They want it drawn as a ${kind || 'diagram'}${called(m) && `: ${called(m)}`}.`, given(m), `Draw it with \`diagram\` on the board, of the kind that fits best: flow for steps, timeline for dates, bar, line or donut for numbers, table or venn for things side by side, parts for what something is made of. Short labels, @icons, colours by what belongs together.${w.nicer ? ' The one they saw was too plain: the same content as `info` or with pictures in it, more air, one strong heading, colour used for meaning.' : ''} Then \`done\` with the one thing to look at first, in a sentence.`, PLAIN].filter(Boolean).join('\n'), 'diagram', w);
       return true;
     },
     async holo(m, w, text) {
@@ -101,7 +105,7 @@ module.exports = (ctx) => {
         agent.remember?.('bob', `(Showed a hologram: ${known.title})`);
         return { answer: known.about || `Here is ${known.title}.`, acts: others('holo', m) };
       }
-      hand(text, [`They want ${it ? `“${short(it, 100)}”` : 'it'} in 3D, as a hologram over their desktop.`, given(m), `Build it with \`hologram\`${w.inside ? ', with "view: open": the inside is the point' : ''}. ${idea(it) ? 'It is something that happens, so build what it happens in, with moving parts, and tell it in the notes in order.' : 'The real thing, true to how it is made.'}`, PLAIN].filter(Boolean).join('\n'), 'holo', w);
+      hand(text, [`They want ${it && !m.material ? `“${short(it, 100)}”` : 'it'} in 3D, as a hologram over their desktop.`, given(m), `Build it with \`hologram\`${w.inside ? ', with "view: open": the inside is the point' : ''}. ${idea(it) ? 'It is something that happens, so build what it happens in, with moving parts, and tell it in the notes in order.' : 'The real thing, true to how it is made.'}`, PLAIN].filter(Boolean).join('\n'), 'holo', w);
       return true;
     },
     async build(m, w, text) {
@@ -118,7 +122,7 @@ module.exports = (ctx) => {
         agent.remember?.('bob', `(Showed a hologram, taken apart: ${known.title})`);
         return { answer: `Here is ${known.title}, taken apart. Say “put it together”, or ask me about a part.` };
       }
-      hand(text, [`They want to build ${what ? `“${short(what, 100)}”` : 'it'}, and to see how it goes together.`, given(m), 'Build it with `hologram`, from the parts one would really cut, buy or print, in the order they are put together; the note of each says its size and how it is fixed. Then `done` with what is needed in one sentence.', PLAIN].filter(Boolean).join('\n'), 'holo', w);
+      hand(text, [`They want to build ${what && !m.material ? `“${short(what, 100)}”` : 'it'}, and to see how it goes together.`, given(m), 'Build it with `hologram`, from the parts one would really cut, buy or print, in the order they are put together; the note of each says its size and how it is fixed. Then `done` with what is needed in one sentence.', PLAIN].filter(Boolean).join('\n'), 'holo', w);
       return true;
     },
     async refs(m, w, text) {
@@ -152,12 +156,12 @@ module.exports = (ctx) => {
       const { studio } = agent, it = thing(m);
       // What has a look he draws with his own hand, stroke by stroke. What only happens is drawn as one would on a napkin.
       if (studio && it && !idea(m.what) && !m.material) return paint(text, `They want ${it} drawn by your own hand. ${PLAIN}`, (o) => studio.create(`${it}, keep it free`, { ...o, hand: true }), `Drawing ${short(a(it))}…`);
-      hand(text, [`They want it drawn${m.what ? `: “${short(m.what, 120)}”` : ''}, as somebody would sketch it on a napkin to make it clear.`, given(m), 'One `diagram` on the board that says it at a glance: 3 to 7 things with @icons, arrows with a word or two, nothing else. Then `done` with one sentence.', PLAIN].filter(Boolean).join('\n'), 'sketch', w);
+      hand(text, [`They want it drawn${called(m) && `: ${called(m)}`}, as somebody would sketch it on a napkin to make it clear.`, given(m), 'One `diagram` on the board that says it at a glance: 3 to 7 things with @icons, arrows with a word or two, nothing else. Then `done` with one sentence.', PLAIN].filter(Boolean).join('\n'), 'sketch', w);
       return true;
     },
     example(m, w, text) {
       if (m.asked) return hand(text, spokenBrief({ asked: m.asked, answer: m.answer, kind: 'example', drawn: true }), 'example', w), true;
-      hand(text, [`They want one example of ${m.what ? `“${short(m.what, 120)}”` : 'it'}, drawn so that they get it.`, given(m), 'Use `explain` with 2 to 4 scenes: one real case with real names and numbers, drawn large; what happens in it, step by step; what it shows about all the others. If it is itself a kind of drawing (a tree, a chart, a circuit), draw one real one with `diagram` and say how to read it.', PLAIN].filter(Boolean).join('\n'), 'example', w);
+      hand(text, [`They want one example of ${called(m) || 'it'}, drawn so that they get it.`, given(m), 'Use `explain` with 2 to 4 scenes: one real case with real names and numbers, drawn large; what happens in it, step by step; what it shows about all the others. If it is itself a kind of drawing (a tree, a chart, a circuit), draw one real one with `diagram` and say how to read it.', PLAIN].filter(Boolean).join('\n'), 'example', w);
       return true;
     },
   };
@@ -165,8 +169,8 @@ module.exports = (ctx) => {
   /** "What would my room look like in green": of theirs he has only seen what they give him. */
   async function theirs(m, w, text, how) {
     const { studio } = agent, change = `${/^(?:in|with|without|at|as|like)\b/i.test(how) ? `Show it ${how}` : `Change it: ${how || 'as they said'}`}. Keep everything else as it is.`;
-    const found = studio.fromCopied && (await studio.sources?.find?.({ kind: 'pointed', bare: true }).catch(() => null)) || (await studio.copied?.().catch(() => null));
-    const r = found && (await studio.told(text, (o) => studio.fromCopied({ change, style: null }, o), 'Working on your picture…'));
+    // One that they copied, dropped on him or have open. It goes to OpenAI only after a yes, see fromCopied.
+    const r = studio.fromCopied && (await studio.told(text, (o) => studio.fromCopied({ change, style: null }, o)));
     if (r) return r;
     const what = m.what.replace(/^(?:my|our) /i, '').replace(new RegExp(` ${how.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i'), '');
     return { answer: `I haven’t seen your ${what} yet. Copy a photo of it, or drop one on me, and say that again.`, acts: [button('Paint one anyway', { act: 'show', form: 'picture', asked: '', what: `a ${what}${how ? ` ${how}` : ''}` })] };
@@ -228,6 +232,7 @@ module.exports = (ctx) => {
       // Another skill understands it, or the model does by the words. A "family tree" says nothing of drawing to it.
       if (w.own && !(w.form === 'diagram' && w.act === 'see' && !DRAWS.test(text))) return null;
       if (running && !light(w)) return null;
+      if (w.form === 'diagram' && w.ref && THEIR_DATA.test(text) && OFFICE.test(ctx.input.foregroundExe?.() || '')) return null;
       if (['refs', 'look', ''].includes(w.form) && theirOwn(w.subject)) return null;
       // Nothing is up and nothing was told: "show me what you mean" is about the window in front, and that the model sees.
       return { care: 'soon', all: true, run: async () => {
@@ -271,7 +276,9 @@ module.exports = (ctx) => {
    * A button was pressed. For the deck and the asides as well, which have questions and answers of their own.
    * @param o { act: 'show' | 'deeper' | 'simpler', form?, asked, answer, what? }
    */
-  async function press({ act, form = '', asked: q = '', answer = '', what = '' }) {
+  async function press(o) {
+    const { act, form = '', asked: q = '', answer = '', what = '' } = o;
+    if (agent.running && !(act === 'show' && what && light({ subject: what, form }))) return after(o);
     const m = what ? { ...of({ what, from: 'words' }), thing: what } : of({ asked: q, answer, from: 'answer' }), name = short(m.what || m.thing || q, 70);
     if (act === 'show') {
       const text = `Show me ${/^(?:what|when|where|who|which|does|do|is|are|can) /i.test(name) ? `“${name}”` : name}`;
@@ -286,9 +293,20 @@ module.exports = (ctx) => {
     hand(text, spokenBrief({ asked: q, answer, kind: act === 'simpler' ? 'simpler' : 'deeper', level: act === 'simpler' ? 'beginner' : '', look: fits(m).kind }), 'explain');
     return true;
   }
+  let waits = null; // pressed while he works: it comes after that, and not at all once they have said stop
+  function after(o) {
+    if (!waits) agent.once('finished', () => setTimeout(() => {
+      const { o: next, epoch } = waits;
+      waits = null;
+      if (epoch === talk.epoch) press(next).catch((e) => talk.fail?.(e));
+    }, 300));
+    waits = { o, epoch: talk.epoch };
+    talk.emit('caption', { kind: 'done', text: 'I’ll show you as soon as I’m done here.' });
+    return true;
+  }
   ctx.listen?.(() => ctx.windows?.().island, 'island:visual', (id) => {
     const about_ = typeof id === 'string' && kept.get(id);
-    if (about_) press(about_).catch((e) => talk.fail?.(e));
+    if (about_) return press(about_).catch((e) => talk.fail?.(e));
   });
 
   let turn = 0;

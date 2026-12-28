@@ -61,11 +61,13 @@ module.exports = (ctx) => {
       return null;
     }
   };
+  /** A name is something one can look up pictures of. A sentence is not: it has to be explained. */
+  const nameIn = (s) => (s.length <= 60 && s.split(/\s+/).length <= 4 && !/[.!?:;\n]/.test(s) ? s : '');
   /** Selected words. Without `keys` only what Windows tells by itself, with it as for "explain this". */
   async function chosen(keys) {
     const s = await quietly(() => ctx.parts.text?.inside?.selected?.take(keys ? {} : { exact: true }));
     const text = s && !s.no ? String(s.text || '').trim() : '';
-    return text.length > 1 ? of({ material: text.slice(0, 1600), what: text.length <= 80 ? text : '', from: 'selected' }) : null;
+    return text.length > 1 ? of({ material: text.slice(0, 1600), what: nameIn(text), from: 'selected' }) : null;
   }
   /** What the pointer is on, by its name: a heading, a picture, a link. */
   async function pointed() {
@@ -74,7 +76,7 @@ module.exports = (ctx) => {
     const at = await quietly(() => input.cursor());
     if (!at) return null;
     const hit = await quietly(() => uia.lookAt(at.x, at.y)), name = !hit || hit.password || hit.button ? '' : String(hit.name || '').trim();
-    return name.length > 2 && name.length < 400 ? of({ material: name, what: name.length <= 80 ? name : '', from: 'pointed' }) : null;
+    return name.length > 2 && name.length < 400 ? of({ material: name, what: nameIn(name), from: 'pointed' }) : null;
   }
 
   /** @returns { what, thing, asked, answer, material, from } */
