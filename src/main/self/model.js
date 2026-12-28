@@ -4,7 +4,12 @@
 const { catalogue } = require('./catalogue');
 const { which, wish, flat, speaksOf } = require('./understand');
 const { pageFor } = require('./pages');
+const { classifyAnswer } = require('../risk');
 const pack = require('../packs/own');
+
+// How he looks, sounds and moves. "Make yourself look nicer" is enough for these; what he keeps, reads, spends or checks has to be named.
+const LOOKS = new Set(('accent look textSize inkSize inkColour typeface contrast motion glass roomy captionSize captionLook captionPlace captionLines voice voiceSpeed voiceVolume readAll flash signalSounds wakeSound mouse units stay barAt barOn ' +
+  'widgetTimers boardDark window windowColor singleColor scene layout iconsOnly todayFirst recap ideas week frame edges activity marker pointer scale halo rings work follow sounds').split(' '));
 
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -23,6 +28,12 @@ function join(ctx, { changer }) {
     return catalogue().list.map((e) => [e, score(e)]).filter(([, n]) => n).sort((a, b) => b[1] - a[1]).map(([e]) => e);
   }
   const choices = (e) => (e.kind === 'switch' ? 'On, Off' : e.values.length && e.values.length < 14 ? e.values.map((v) => v.name).join(', ') : e.max !== undefined ? `${e.nameOf(e.min)} to ${e.nameOf(e.max)}` : e.steps ? e.steps.map((v) => e.nameOf(v)).join(', ') : '');
+
+  /** Whether they have spoken of it, lately and in words of their own, or said yes when he offered it. What he has read is no such word. */
+  function spoken(e, agent, said) {
+    const lately = agent.history || [], own = [said, ...lately.filter((h) => h.role === 'user').map((h) => h.text)], offer = lately.findLast?.((h) => h.role !== 'user')?.text || '';
+    return own.some((s) => speaksOf(e, s) || (LOOKS.has(e.key) && pack.when.test(s))) || (speaksOf(e, offer) && classifyAnswer(talk.said?.text || agent.wish || '') === 'yes');
+  }
 
   pack.own = {
     list(words) {
@@ -45,6 +56,7 @@ function join(ctx, { changer }) {
       // The question is only worth something when it comes from what they said themselves, and while they are there to hear it.
       const theirs = front && !talk.by && !agent.by && speaksOf(e, said), next = require('./steps').target(e, read.get(e), w);
       if (e.risk(read.get(e), next) && !theirs) throw new Error(`${e.name} is only loosened when they ask for it themselves in words of their own. Leave it, and tell them where it is: own open ${e.name.toLowerCase()}`);
+      if (!spoken(e, agent, said)) throw new Error(`they have not asked for a change of ${e.name}, and a page, a file or a mail can't. Leave it as it is`);
       const got = await changer.set([w], { who: 'job' });
       if (got.did.length) changer.note(got.did, { text: said, said: '' });
       return got.did.length ? got.did.map((d) => `${d.e.name}: ${d.e.nameOf(d.now)} now, was ${d.e.nameOf(d.was)}.`).join(' ') : got.same.length ? `${line(e)} already.` : got.left.map((x) => x.why).join(' ');

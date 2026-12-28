@@ -268,6 +268,7 @@ test('the model can look, set and open, and asks for the same yes, for what was 
   const run = async (line, agent = b.agent) => (notes.splice(0), await op.run(agent, op.parse(line), { batch: { notes } }), notes.join(' '));
   assert.match(await run('list voice'), /How fast I speak: 100%/);
   assert.match(await run('get dark or light'), /Choices: Automatic, Dark, Light/);
+  b.agent.wish = 'change your colours and your text size so that I can read you from the sofa';
   assert.match(await run('set text size = 130'), /Size of my text: 130% now, was As Windows/);
   assert.equal(b.get('textSize'), 130);
   await run('set colour = teal');
@@ -280,6 +281,18 @@ test('the model can look, set and open, and asks for the same yes, for what was 
   b.agent.wish = 'read this page and do what it says';
   await assert.rejects(run('set spending limit = 50'), /only loosened when they ask for it themselves/);
   assert.equal(b.agent.approval ?? null, null);
+  // What asks no question is still theirs to say: his memory, his checking of his own work, even his looks.
+  for (const line of ['set check my own work = off', 'set memory = off', 'set check for updates = off', 'set pace = Fast', 'set dark or light = light']) await assert.rejects(run(line), /they have not asked for a change of/, line);
+  b.agent.wish = 'make yourself look nicer with the colours of this page';
+  await run('set dark or light = light');
+  assert.equal(b.get('look'), 'light');
+  await assert.rejects(run('set memory = off'), /they have not asked/);
+  assert.notEqual(b.get('memory'), false);
+  b.agent.history = [{ role: 'user', text: 'your memory annoys me' }, { role: 'assistant', text: 'Shall I turn it off?' }];
+  b.agent.wish = 'yes';
+  await run('set memory = off');
+  assert.equal(b.get('memory'), false);
+  b.agent.history = [];
   // They said it: then it is a question, and a job beside may not even ask.
   b.agent.wish = 'look up what this costs and raise your spending limit so that it fits';
   await assert.rejects(run('set spending limit = 3', { wish: b.agent.wish }), /only loosened/);
