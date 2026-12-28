@@ -5,6 +5,8 @@
 const sections = {
   calendar:{ open:['Add an event','Press an empty hour, choose New event, or say “Add my dentist appointment for Tuesday at 3 pm”.'],review:['Move it','Drag an event to another time, or pull its edge to make it longer. Undo takes it back.'] },
   writing:{ open:['One switch','Turn on “Suggest words while you write”, or say “Help me while I write”. It stays on, in the programs you choose.'],review:['Control a suggestion','Tab takes all the words. Ctrl and Right takes one. Escape hides the suggestion.'] },
+  proof:{ open:['Try it here','Write something with a mistake in it. Press a correction to take it.'],review:['Two levels','The first one stays on this PC. The second sends each finished paragraph to OpenAI. Under each stands what leaves the PC.'] },
+  templates:{ open:['Make one','Paste a text, or select one anywhere and say “Make this a template”.'],review:['Use it','Type its mark in any program, or say its name. I fill in what I know and ask for the rest.'] },
   movies:{ open:['Who is watching?','Write who is on the sofa, or start with the same people as last time.'],review:['Three films','Press a poster to see why it suits each of you. Say “seen it” and I bring another, for free.'] },
   paper:{
     topics:['What you want to read','Press what interests you. I know good news sites for each.'],

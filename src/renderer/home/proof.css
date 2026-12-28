@@ -1,0 +1,33 @@
+/* The proofreader: a text with thin lines to try, its two levels, and small chips for words. Everything else is the kit. */
+.proof-page { container: proof / inline-size; overflow-wrap: anywhere; }
+.pf-hero { display: grid; gap: var(--gap-3); }
+.pf-paper { position: relative; margin-top: var(--gap-4); border-radius: var(--r-2); background: var(--fill); }
+.pf-text, .pf-under { box-sizing: border-box; width: 100%; min-height: 112px; margin: 0; padding: var(--gap-4) var(--gap-5); border: 0; font: inherit; font-size: var(--t-4); line-height: 1.6; letter-spacing: 0; white-space: pre-wrap; overflow-wrap: break-word; }
+.pf-text { position: relative; display: block; height: 100%; field-sizing: content; max-height: 260px; resize: none; background: transparent; color: var(--cream); border-radius: var(--r-2); }
+.pf-under { position: absolute; inset: 0; overflow: hidden; color: transparent; pointer-events: none; }
+.pf-under u { text-decoration: underline var(--c-hands) 2px; text-underline-offset: 4px; text-decoration-skip-ink: none; }
+.pf-under u.serious { text-decoration: underline double var(--coral) 2px; }
+.pf-found { display: flex; flex-wrap: wrap; gap: var(--gap-2); min-height: 52px; margin-bottom: var(--gap-3); }
+.pf-fix { display: grid; align-content: center; gap: 1px; min-height: 52px; padding: 6px 14px; border-radius: var(--r-2); background: var(--fill-2); text-align: left; font-size: var(--t-3); font-weight: var(--w-2); }
+.pf-fix small { color: var(--dust); font-size: var(--t-1); font-weight: var(--w); }
+.pf-fix s { color: var(--dust); font-weight: var(--w); }
+button.pf-fix { transition: background var(--d-quick); }
+button.pf-fix:hover { background: var(--fill-3); }
+.pf-levels { margin-top: var(--gap-4); }
+.pf-levels > .row { flex-wrap: wrap; }
+.pf-levels .title { font-size: var(--t-4); font-weight: var(--w-2); letter-spacing: -.015em; }
+.pf-sends { flex: 1 0 100%; display: grid; grid-template-columns: 11em 1fr; gap: 2px var(--gap-4); margin: var(--gap-1) 0 var(--gap-2); padding: 10px 14px; border-radius: var(--r-2); background: var(--fill); font-size: var(--t-2); color: var(--dust); }
+.pf-sends b { color: var(--cream); font-weight: var(--w-2); }
+.pf-standing:not(:empty) { margin-top: var(--gap-3); }
+.pf-two { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap-4); margin: var(--gap-5) 0 var(--gap-3); }
+.pf-add { display: flex; gap: var(--gap-2); }
+.pf-add .input { flex: 1; min-width: 0; }
+.pf-words { display: flex; flex-wrap: wrap; gap: var(--gap-2); }
+.pf-words:not(:empty) { margin-top: var(--gap-3); }
+.pf-chip { display: inline-flex; align-items: center; gap: 6px; min-height: var(--hit); padding: 4px 8px 4px 12px; border-radius: var(--r-1); background: var(--fill-2); font-size: var(--t-2); }
+.pf-chip:hover { background: var(--fill-3); }
+.pf-chip svg { width: calc(14px * var(--sign)); height: calc(14px * var(--sign)); color: var(--dust); }
+@container proof (width < 520px) {
+  .pf-two, .pf-sends { grid-template-columns: 1fr; }
+  .pf-text, .pf-under { padding: var(--gap-4); }
+}

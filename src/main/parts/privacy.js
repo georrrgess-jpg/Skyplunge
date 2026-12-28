@@ -26,6 +26,8 @@ module.exports = (ctx) => {
         memory: has('memory') && { on: get('memory') !== false, count: await count('memory', 'list', (v) => v?.items) },
         files: has('files') && { on: get('fileSearch') !== false },
         writing: has('writing') && { on: get('suggest') === true, cloud: ctx.parts?.writing?.options?.().cloud !== false },
+        proof: has('proof') && { on: get('proof') === true, cloud: get('proofCloud') === true },
+        templates: has('templates') && ctx.parts?.templates?.looks?.(),
         rewind: has('rewind') && { on: get('rewind') === true, days: get('rewindDays') },
         history: has('history') && { days: get('keepUndo') },
         connections: has('connections') && { count: await count('connections', 'state', (v) => v && [...(v.mail || []), ...(v.calendar || []), ...(v.apps || [])]) },

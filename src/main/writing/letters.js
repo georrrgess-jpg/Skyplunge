@@ -7,7 +7,7 @@ const { version, isProtected } = require('../private-view');
 const { program } = require('./places');
 const { allowed: safeWindow } = require('../translation/target');
 
-const EDIT = 50004, DOCUMENT = 50030, PANE = 50033, CUSTOM = 50025, WINDOW = 50032;
+const EDIT = 50004, DOCUMENT = 50030, PANE = 50033, CUSTOM = 50025, WINDOW = 50032, GROUP = 50026, COMBO = 50003; // a box on a page is often a group, a search box a combo box
 
 /**
  * @param marks () => the marks that are in use  @param blocked () => programs where they are off, such as ['keepass']
@@ -18,23 +18,23 @@ function letters(ctx, { marks, blocked, found, failed }, { make = () => new Work
   let worker = null, crashes = 0;
 
   /** Whether marks may work in this window at all. @returns its program, or '' */
-  function where(hwnd) {
+  function where(hwnd, off = blocked()) {
     if (!hwnd || ctx.eyes?.locked || ctx.eyes?.asleep || input.share?.work?.() || String(raw.foreground()) !== String(hwnd)) return '';
     const w = raw.frontWindow?.();
     if (!w?.exe || String(w.id) !== String(hwnd) || raw.ownWindow?.(hwnd) || raw.outOfReach?.(hwnd) || isProtected(hwnd)) return '';
     const exe = program(w.exe);
-    if (blocked().includes(exe) || !safeWindow({ ...w, exe }) || input.blocked?.(hwnd) || input.protectedGame?.(hwnd) || ctx.parts?.sidekick?.isGame?.(w)) return '';
+    if (off.includes(exe) || !safeWindow({ ...w, exe }) || input.blocked?.(hwnd) || input.protectedGame?.(hwnd) || ctx.parts?.sidekick?.isGame?.(w)) return '';
     return exe;
   }
 
-  /** Where the keyboard is must be known, and known to be no password box. */
-  async function mayListen(hwnd) {
+  /** Where the keyboard is must be known, and known to be no password box. @param off the programs that don't count, when it is not about a mark */
+  async function mayListen(hwnd, off) {
     const since = version();
-    if (!where(hwnd)) return '';
+    if (!where(hwnd, off)) return '';
     for (let i = 0; i < 3; i++) {
       const f = await Promise.resolve(ctx.uia.focused?.({ value: false })).catch(() => null);
       if (f?.password) return '';
-      if (f?.type && f.type !== WINDOW) return ([EDIT, DOCUMENT, PANE, CUSTOM].includes(f.type) || f.readonly === false) && !(await ctx.uia.focusedIsPassword()) && version() === since ? where(hwnd) : '';
+      if (f?.type && f.type !== WINDOW) return ([EDIT, DOCUMENT, PANE, CUSTOM, GROUP, COMBO].includes(f.type) || f.readonly === false) && !(await ctx.uia.focusedIsPassword()) && version() === since ? where(hwnd, off) : '';
       await new Promise((r) => setTimeout(r, 70));
     }
     return '';

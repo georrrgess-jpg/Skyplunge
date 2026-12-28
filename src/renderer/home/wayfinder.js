@@ -8,6 +8,8 @@ import { ICONS } from '../icons.js';
 const PLACES = {
   calendar: { open: '.cal-toolbar', review: '.cal-board' },
   writing: { open: '.wr-hero', review: '.wr-keys' },
+  proof: { open: '.pf-hero', review: '.pf-levels' },
+  templates: { open: '.tp-new', review: '.tp-list' },
   movies: { open: '.mn-seats, .mn-again', review: '.mn-front, .mn-fan' },
   camera: { open: '.camera-source', review: '.camera-picture, .camera-start' },
   guard: { open: '.sg-box', review: '.sg-result, .sg-packet, .sg-sample' },

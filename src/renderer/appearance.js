@@ -24,6 +24,8 @@ export const TOOLS = {
   translation: ['Translate a window', 'Read a program or page in your language'],
   guard: ['Check a link', 'Find out whether a page or message is real'],
   writing: ['Writing help', 'Suggestions and typing in any program'],
+  proof: ['Proofreader', 'Thin lines under what looks wrong'],
+  templates: ['Templates', 'A short mark becomes a whole text'],
   camera: ['Pictures', 'Ask about a photo or something you hold up'],
   play: ['Play', 'I come out on your desktop, or help in a game'],
   sidekick: ['Help in a game', 'A small clue when you’re stuck'],

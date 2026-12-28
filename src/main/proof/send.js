@@ -43,7 +43,7 @@ function sending(ctx, { open, again, card, count = () => {}, deps = {} }) {
       // Another window by now: what they pressed was not meant for that one.
       if (what === 'go' && String(raw.foreground()) === String(now.hwnd)) pass(go);
     };
-    card.show({ kind: 'hold', question, title, words: question ? 'Fill it in first, or send it as it is.' : 'I’m holding on for one second.', yes: deps.yes?.(now) || 'Send anyway', at: p }, say);
+    card.show({ kind: 'hold', question, title, words: question ? `Fill ${now.gaps === 1 ? 'it' : 'them'} in first, or ${now.kind === 'other' ? 'go on' : 'send it'} as it is.` : 'I’m holding on for one second.', yes: now.kind === 'other' ? 'Print anyway' : 'Send anyway', at: p }, say);
     keys.register('Escape', () => say('back'));
     count('held');
     if (!question) timer = wait(() => say('go'), SECOND_MS);

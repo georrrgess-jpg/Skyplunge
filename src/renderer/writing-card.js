@@ -44,6 +44,10 @@ const KINDS = {
       el('div', 'foot', el('span', 'space'), press('Close', 'quiet', () => act('close'))),
     ];
   },
+  /** Something he offers beside their work. It takes no key away from them. */
+  offer(d) {
+    return [el('div', 'pad', el('h1', '', d.title), el('p', 'why', d.words || '')), el('div', 'foot', press(d.no, 'quiet', () => act('close')), el('span', 'space'), press(d.yes, 'act main', () => act('go')))];
+  },
   hold(d) {
     const ask = !!d.question;
     return [
@@ -55,7 +59,7 @@ const KINDS = {
   gaps(d) {
     const form = el('form', 'pad'), fields = d.gaps.map((g) => field(g));
     form.noValidate = true;
-    form.append(el('h1', '', d.name), el('div', 'gaps', ...fields.map((f) => f.row)),
+    form.append(el('h1', '', d.name), el('div', 'holes', ...fields.map((f) => f.row)),
       el('div', 'ends', press('Cancel', 'act', () => act('cancel')), el('button', 'act main', d.go || 'Insert', el('kbd', '', 'Enter'))));
     form.onsubmit = (e) => { e.preventDefault(); act('done', Object.fromEntries(fields.map((f) => [f.key, f.input.value]))); };
     form.onkeydown = (e) => {
@@ -90,14 +94,14 @@ api.on('signs:card', (d) => {
     return void requestAnimationFrame(tell);
   }
   now = d;
-  card.className = `${d.kind}${['list', 'gaps', 'hold'].includes(d.kind) ? ' wide' : ''}`;
+  card.className = `${d.kind}${['list', 'gaps', 'hold', 'offer'].includes(d.kind) ? ' wide' : ''}`;
   card.setAttribute('role', d.kind === 'hold' ? 'alertdialog' : 'group');
-  card.setAttribute('aria-label', d.kind === 'hold' ? d.title : d.kind === 'gaps' ? d.name : 'Bob’s corrections');
+  card.setAttribute('aria-label', ['hold', 'offer'].includes(d.kind) ? d.title : d.kind === 'gaps' ? d.name : 'Bob’s corrections');
   card.replaceChildren(...KINDS[d.kind](d));
   card.hidden = false;
   tell();
   if (d.kind === 'gaps') requestAnimationFrame(() => { const f = now?.fields?.find((x) => !x.input.value) || now?.fields?.[0]; f?.input.focus(); f?.input.select?.(); });
-  if (d.kind === 'hold') say(`${d.title}. ${d.words || ''}`);
+  if (['hold', 'offer'].includes(d.kind)) say(`${d.title}. ${d.words || ''}`);
 });
 function tell() {
   if (!now) return;

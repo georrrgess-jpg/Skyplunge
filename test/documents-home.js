@@ -10,8 +10,8 @@ const { faint, look, nameless, playwright, settle } = require('./access-checks')
 const { easeOf } = require('../src/main/ease');
 
 const tool = playwright(), PARTS = ['changes', 'manuscript', 'evidence', 'paperwork', 'documents'], ROOT = path.join(__dirname, '..');
-/** @param options.once answers for the model  @param options.key whether there is a key */
-async function open(t, { page = 'documents', width = 1180, height = 860, theme = 'dark', key = true, dir = fs.mkdtempSync(path.join(home, 'docs-ui-')), once, parts = {}, ctx: more = {} } = {}) {
+/** @param options.also other parts whose pages are wanted  @param options.once answers for the model  @param options.key whether there is a key */
+async function open(t, { page = 'documents', width = 1180, height = 860, theme = 'dark', key = true, dir = fs.mkdtempSync(path.join(home, 'docs-ui-')), once, parts = {}, also = [], ctx: more = {} } = {}) {
   const browser = await tool.chromium.launch();
   t.after(() => browser.close());
   const p = await browser.newPage({ viewport: { width, height } }), errors = [], calls = [], said = [], pages = {}, state = { picked: [], target: '', sent: [], opened: [] };
@@ -28,7 +28,7 @@ async function open(t, { page = 'documents', width = 1180, height = 860, theme =
       shell: { openPath: async () => '', showItemInFolder() {} },
       safeStorage: { isEncryptionAvailable: () => true, encryptString: (s) => Buffer.from('#' + Buffer.from(s).toString('base64')), decryptString: (b) => Buffer.from(b.toString().slice(1), 'base64').toString() } },
     ...more };
-  for (const name of PARTS) ctx.parts[name] = require('../src/main/parts/' + name)(ctx) || {};
+  for (const name of [...PARTS, ...also]) ctx.parts[name] = require('../src/main/parts/' + name)(ctx) || {};
   await p.route('**/*', async (route) => {
     const url = new URL(route.request().url());
     if (url.origin !== 'https://bob.invalid' || !/^\/(?:[\w-]+\/)*[\w.-]+$/.test(url.pathname)) { errors.push('Asked for ' + url.origin); return route.abort(); }
@@ -40,7 +40,7 @@ async function open(t, { page = 'documents', width = 1180, height = 860, theme =
   });
   await p.exposeFunction('askBob', async (req) => {
     if (req.page !== 'home') calls.push(req);
-    if (req.page === 'home') return req.name === 'start' ? { page, pages: ['start', 'settings', ...PARTS], state: { state: 'ready' } } : {};
+    if (req.page === 'home') return req.name === 'start' ? { page, pages: ['start', 'settings', ...PARTS, ...also], state: { state: 'ready' } } : {};
     if (!pages[req.page]) return { ok: true };
     try {
       if (!Object.hasOwn(pages[req.page], req.name)) throw Error('Unknown action ' + req.name);

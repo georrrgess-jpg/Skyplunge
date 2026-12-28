@@ -28,6 +28,8 @@ const pages = {
   settings: ['Settings', 'preferences', 'options'],
   changes: ['Compare two versions', 'compare files page'],
   manuscript: ['Review a long text', 'long document review'],
+  proof: ['Proofreader', 'spell checker'],
+  templates: ['Templates', 'text templates', 'text snippets'],
   programs: ['Programs I know', 'programs you know', 'program guides'],
   tasks: ['Tasks', 'task list', 'to do list', 'reminders and timers'],
 };

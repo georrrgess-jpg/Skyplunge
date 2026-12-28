@@ -59,8 +59,15 @@ function proofreader(ctx, prefs, on, { view, card, deps = {} }) {
     if (['mark', 'list', 'dot'].includes(card.kind)) card.hide();
     if (field) field.drawn = false;
   }
+  /** What they have written in this field, when it is sent or left: templates.js makes numbers of it, to notice texts that come again. */
+  function wrote(gone = false) {
+    const text = field?.mine;
+    if (!text) return;
+    field.mine = '';
+    ctx.parts?.templates?.wrote?.(text, { id: field.id, gone });
+  }
   /** Another field, or none: nothing of the old one is kept. */
-  function forget() { hide(); field = null; asked.clear(); }
+  function forget() { wrote(); hide(); field = null; asked.clear(); }
 
   const marks = () => (field ? field.marks.filter((m) => !field.hidden.has(m.key)) : []);
   const keyOf = (p, m) => `${hash(p.text)}:${m.from - p.at}:${m.kind}`;
@@ -69,14 +76,14 @@ function proofreader(ctx, prefs, on, { view, card, deps = {} }) {
     // Marks stay on the screen while this reads; they are drawn anew at the end.
     const hwnd = raw.foreground(), w = raw.frontWindow?.(), exe = w?.exe ? program(w.exe) : '', proofed = exe && !prefs.gapsOnly ? placesIn(exe, prefs) : [];
     // Where a template has left a gap open, only that gap is looked for.
-    const allowed = exe && ctx.parts?.templates?.watching?.() && !prefs.blocked.includes(exe) ? [...new Set([...proofed, ...placesOf(exe)])] : proofed;
+    const allowed = exe && (ctx.parts?.templates?.watching?.() || ctx.parts?.templates?.often?.()) && !prefs.blocked.includes(exe) ? [...new Set([...proofed, ...placesOf(exe)])] : proofed;
     if (!allowed.length || String(w.id) !== String(hwnd)) return forget();
     let turn = epoch;
     const t = await read(allowed), checks = proofed.includes(t?.place);
     if (turn !== epoch || !awake()) return;
     if (!t || !t.caret || t.field === 'search') return forget();
     const id = [t.hwnd, t.pid, t.id, t.name].join('|');
-    if (!field || field.id !== id) { hide(); turn = epoch; field = { id, seen: new Set(), marks: [], hidden: new Set(), checked: new Map(), people: null, first: true }; }
+    if (!field || field.id !== id) { wrote(); hide(); turn = epoch; field = { id, seen: new Set(), marks: [], hidden: new Set(), checked: new Map(), people: null, first: true }; }
     const whole = t.around, all = paragraphs(whole), caretAt = caretOf(whole, t);
     if (whole.length >= BEFORE && all.length > 1 && all[0].at === 0) all.shift(); // the end of something longer
     const here = all.findIndex((p) => caretAt >= p.at && caretAt <= p.end);
@@ -87,6 +94,10 @@ function proofreader(ctx, prefs, on, { view, card, deps = {} }) {
       for (const p of all) if (p !== mine) field.seen.add(hash(p.text));
       const hello = all[0]; // "Hi Peter," and two breaks later the text
       if (hello && HELLO.test(hello.text) && hello.text.length < 80) field.seen.delete(hash(hello.text));
+    }
+    if (ctx.parts?.templates?.often?.()) {
+      if (field.mine && !whole.includes(field.mine.slice(0, 50).split('\n')[0])) wrote(true); // the box is empty again: sent
+      field.mine = all.filter((p) => !field.seen.has(hash(p.text))).map((p) => p.text).join('\n');
     }
     Object.assign(field, { t, whole, caretAt, all, here, checks, gaps: ctx.parts?.templates?.openGaps?.(whole) || [] });
     if (checks && ['mail', 'chat'].includes(t.field) && all.some((p) => HELLO.test(p.text)) && !field.people) field.people = await receivers(ctx, t);

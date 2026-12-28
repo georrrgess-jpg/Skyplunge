@@ -55,6 +55,7 @@ module.exports = (ctx) => {
   const have = () => data.prefs.languages.filter((id) => books.has(id));
   /** Gaps of a template that are open somewhere, without the proofreader being on. */
   const gaps = () => !!ctx.parts?.templates?.watching?.();
+  const often = () => !!ctx.parts?.templates?.often?.();
   const prefs = () => ({ ...data.prefs, never: data.never, cloud: get('proofCloud'), gapsOnly: !get('proof') });
 
   function stop() {
@@ -76,21 +77,22 @@ module.exports = (ctx) => {
     words = checker({ sources: () => books.sources(have()), ...(ctx.proof?.make && { make: ctx.proof.make }) });
     const mine = () => [...data.mine, ...names()];
     reader = proofreader(ctx, prefs(), {
-      active: () => !closing && !away.size && (get('proof') || gaps()),
+      active: () => !closing && !away.size && (get('proof') || gaps() || often()),
       check: (text, how) => words.check(text, { ...how, mine: mine(), never: data.never }),
       mine(word) { if (!data.mine.includes(word)) persist({ mine: [word, ...data.mine].slice(0, MOST_WORDS) }); refresh(); },
       never(kind, w) { const k = `${kind}:${w}`; if (!data.never.includes(k)) persist({ never: [k, ...data.never].slice(0, 500) }); reader.change(prefs()); refresh(); },
       count(what, n) { const s = stats(); if (what in s && n > 0) s[what] += n; later(); },
       trouble(why) { if (why === 'check') { trouble = why; refresh(); } },
     }, { view, card, deps: ctx.proof?.deps });
-    send = sending(ctx, { open: () => (data.prefs.hold || gaps() ? held(reader?.open()) : null), again: async () => held(await reader?.again()), card, count: (what) => { stats()[what]++; later(); }, deps: ctx.proof?.sending });
+    send = sending(ctx, { open: () => ctx.parts?.templates?.openBook?.() || (data.prefs.hold || gaps() ? held(reader?.open()) : null),
+      again: async () => (ctx.parts?.templates?.openBook?.() ? ctx.parts.templates.openBookNow() : held(await reader?.again())), card, count: (what) => { stats()[what]++; later(); }, deps: ctx.proof?.sending });
     if (!ctx.proof?.deps?.manual) { timer = setInterval(() => { try { send?.sync(); } catch {} }, 120); timer.unref?.(); }
   }
   /** With "Hold on" switched off only the open gaps of a template are left. */
   const held = (o) => o && { ...o, marks: data.prefs.hold && get('proof') ? o.marks : [] };
   function sync() {
     heard = `${get('proof')}${get('proofCloud')}`;
-    const wanted = !closing && !broken && !away.size && (get('proof') || gaps());
+    const wanted = !closing && !broken && !away.size && (get('proof') || gaps() || often());
     if (!wanted) { if (reader) stop(); return; }
     if (!reader) { try { begin(); trouble = ''; } catch { trouble = 'window'; stop(); } }
     else reader.change(prefs());

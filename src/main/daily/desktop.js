@@ -6,6 +6,8 @@ const { dinnerCommand, shoppingName, listQuestion } = require('./dinner-commands
 const tools = {
   calendar:['Calendar','Bring up the calendar'],
   writing:['Writing help','Open writing settings'],
+  proof:['Proofreader','Open the proofreader'],
+  templates:['Templates','Open my templates'],
   movies:['Movie night','Open movie night'],
   paper:['Morning paper','Pull up the newspaper'],
   dinner:['Dinner planner','Show my dinner plan'],
@@ -33,6 +35,8 @@ const available = (page) => typeof page === 'string' && (page === 'quick' || Obj
 const names = {
   calendar:/^(?:calendar|local calendar)$/,
   writing:/^(?:writing (?:settings|preferences|style|help)|dictation settings)$/,
+  proof:/^(?:proof ?reader|proof ?reading|spell(?:ing)? ?checker)(?: page| settings)?$/,
+  templates:/^(?:(?:text |mail )?templates|text shortcuts)(?: page)?$/,
   movies:/^movie night(?: picker)?$/,
   quick:/^(?:desktop (?:tools|shortcuts|panel|launcher)|quick access|everyday shortcuts|side panel (?:settings|options))$/,
   dinner:/^(?:(?:(?:weekly|this week's|family) )?(?:dinner|meal|supper|food|menu) (?:plans?|planning|planner|schedule|calendar)(?: (?:for )?(?:this|the) week)?|meal prep|(?:dinner|meal) menu|weekly (?:dinners|meals|menu)|(?:dinners|meals|menu) (?:for the week|this week))$/,

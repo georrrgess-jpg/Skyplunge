@@ -61,6 +61,8 @@ const PAGES = [
   { name: 'translation', title: 'Translate a window', icon: 'translation', at: 'everyday', words: 'translate window translation language this screen text overlay original keep going' },
   { name: 'guard', title: 'Check a link', icon: 'guard', at: 'everyday', words: 'scam guard scams phishing is this real fraud suspicious links email website address protection' },
   { name: 'writing', title: 'Writing help', icon: 'writing', at: 'everyday', words: 'live typing help me while I write suggestions clean dictation write this style snippets keyboard Word Gmail Notepad' },
+  { name: 'proof', title: 'Proofreader', icon: 'proof', at: 'everyday', words: 'spelling spell check typos mistakes grammar proofread underline dictionary languages while I write hold on before sending' },
+  { name: 'templates', title: 'Templates', icon: 'templates', at: 'everyday', words: 'template text snippets short marks shortcuts abbreviations gaps placeholders expand boilerplate form letter offer mail Word Excel import Espanso TextExpander AutoHotkey' },
   { name: 'camera', title: 'Pictures', icon: 'camera', at: 'everyday', words: 'camera webcam photo picture snapshot homework circuit receipt error import' },
   { name: 'play', title: 'Play', icon: 'desktopPlay', at: 'everyday', words: 'desktop play come out and play with bob on desktop go home instructions game' },
   { name: 'sidekick', title: 'Help in a game', icon: 'sidekick', to: 'play#games', words: 'game sidekick games stuck quest hint nudge help answer progress build weak spot' },
@@ -98,7 +100,7 @@ let how = {}, now = null, shortcut = ''; // his state, the job he is on, and the
 const pageOf = (name) => PAGES.find((p) => p.name === name), root = (name) => pageOf(name)?.of || name, house = (name) => pageOf(name)?.at || pageOf(root(name))?.at || '';
 // A focused button can contain a form value, an address or recognized text.
 // Even an in-memory Back entry must not keep a copy of those words.
-const PRIVATE = new Set(['documents', 'changes', 'manuscript', 'programs', 'browserlink', 'calendar', 'writing', 'movies', 'dinner', 'paper', 'finish', 'paperwork', 'camera', 'evidence', 'translation', 'guard', 'sidekick', 'lessons']);
+const PRIVATE = new Set(['documents', 'changes', 'manuscript', 'programs', 'browserlink', 'calendar', 'writing', 'proof', 'templates', 'movies', 'dinner', 'paper', 'finish', 'paperwork', 'camera', 'evidence', 'translation', 'guard', 'sidekick', 'lessons']);
 // Keep a reference to each edited control, never its private contents. A saved
 // form is redrawn, so its old controls no longer count. Grocery checkmarks are
 // saved as they change. Pantry filters and replacement previews are temporary.

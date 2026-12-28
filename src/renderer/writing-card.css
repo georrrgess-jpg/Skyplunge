@@ -20,7 +20,7 @@ button { font: inherit; }
 :is(.fix, .act):active { scale: 0.96; }
 .quiet { min-height: 28px; padding: 2px 9px; border-radius: var(--r-1); color: var(--dust); }
 .quiet:hover { background: var(--fill-2); color: var(--cream); }
-.foot { display: flex; align-items: center; flex-wrap: wrap; gap: 2px; padding: 5px 6px; border-top: 1px solid var(--line); }
+.foot { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 5px 6px; border-top: 1px solid var(--line); }
 .foot .space { flex: 1; }
 kbd { margin-left: 6px; padding: 1px 6px; border-radius: 6px; background: var(--fill-2); color: var(--dust); font: var(--w-2) var(--t-1)/1.4 inherit; font-family: inherit; }
 .main kbd { background: color-mix(in srgb, var(--on-key) 14%, transparent); color: inherit; }
@@ -43,7 +43,7 @@ kbd { margin-left: 6px; padding: 1px 6px; border-radius: 6px; background: var(--
 
 /* The gaps */
 form { display: grid; gap: 10px; }
-.gaps { display: grid; gap: 10px; max-height: 320px; margin: 0 -14px; padding: 3px 14px; overflow: hidden auto; }
+.holes { display: grid; gap: 10px; max-height: 320px; margin: 0 -14px; padding: 3px 14px; overflow: hidden auto; }
 label { display: grid; gap: 4px; }
 label > span { display: flex; justify-content: space-between; gap: 10px; color: var(--dust); font-size: var(--t-1); }
 label > span em { font-style: normal; color: var(--tint); text-align: right; }

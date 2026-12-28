@@ -4,7 +4,7 @@ const { ComError } = require('./com-error');
 const { attach } = require('./attach');
 
 const PROGRAMS = { word: './word', excel: './excel', powerpoint: './powerpoint', outlook: './outlook' };
-const READING = new Set(['state', 'read', 'total']);
+const READING = new Set(['state', 'read', 'total', 'here']);
 
 /** A question in a window of the program would hold everything up; whether a file may be replaced was asked before. */
 function quietly({ com, app }, key, work) {

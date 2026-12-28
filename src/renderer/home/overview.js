@@ -11,7 +11,7 @@ const HOUSES = {
   everyday: { text: 'Small helpers for the day.', parts: [
     ['Your day', ['calendar', 'paper', 'dinner', 'movies', 'widgets']],
     ['Find it again', ['files', 'rewind']],
-    ['While you’re on the PC', ['translation', 'guard', 'writing', 'camera', 'play']]],
+    ['While you’re on the PC', ['translation', 'guard', 'writing', 'proof', 'templates', 'camera', 'play']]],
     say: 'All of them also start with a sentence: “What’s for dinner tonight?”, “Is this link real?”.' },
   automate: { text: 'Work I do for you again and again. Sending, buying and deleting still ask you first.', parts: [
     ['Do it for me', ['rules', 'skills', 'finish', 'spaces']],

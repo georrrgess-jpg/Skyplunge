@@ -144,6 +144,18 @@ const SETTINGS = {
     ],
     now: onOff('When you pause while you write, I suggest a few words, and Tab takes them. OpenAI gets that paragraph, unless you say no on the Writing page.', 'I suggest nothing any more while you write.'),
   },
+  proof: {
+    is: 'proofreader', say: '(?:(?:spell(?:ing)? ?check(?:er|ing)?|proof ?read(?:er|ing))(?: (?:while|when|as) i (?:write|type))?)',
+    now: onOff('When you pause, I underline what looks wrong. I check it on this PC, and nothing leaves it.', 'I don’t check your writing any more.'),
+  },
+  proofCloud: {
+    is: 'second look by OpenAI', say: '(?:second look(?: by openai| at (?:my|what i) writ(?:ing|e))?|grammar check(?:er|ing)?)',
+    now: onOff('Each paragraph you finish goes to OpenAI once, for grammar and tone. The proofreader has to be on for that.', 'Your paragraphs stay on this PC. I still check the spelling if the proofreader is on.'),
+  },
+  marks: {
+    is: 'marks for templates', say: '(?:(?:short |template |text )?marks?(?: (?:for|of) (?:my )?templates)?|text expansion|template (?:marks|shortcuts))',
+    now: onOff('Type a mark, and your template takes its place.', 'Your marks do nothing while you type. You can still ask for a template by name.'),
+  },
   ownWords: { is: 'sample of your writing', say: '(?:sample of (?:how i write|my writing)|how i write|my (?:writing )?(?:style|tone)|my (?:own )?voice sample|writing sample)', own: true, hand: 'Paste something of yours here, and I’ll write like it.' },
   liveOffer: { is: 'offering to type live', say: '(?:offer(?:ing)?|ask(?:ing)?)(?: me)?(?: to| about) (?:type|typing)(?: (?:it )?live)?|live typing offers?', own: true, now: onOff('For a letter or a story I’ll ask whether you want to watch it being typed.', 'I won’t offer to type live. You can still ask for it.') },
   liveStyle: {

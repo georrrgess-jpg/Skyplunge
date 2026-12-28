@@ -17,6 +17,9 @@ const HERE = [
   ['history', 'What I did, and what you had open', 'My history with its copies for undoing, and Rewind if you turn it on.'],
   ['tasks', 'Tasks, widgets, cards and rules', 'With everything in them.'],
   ['writing', 'Your phrases and your style', 'Encrypted with your Windows account, like the sentences I learn while you write.'],
+  ['proof', 'What the proofreader reads', 'The paragraph you are in, only while you are in it. I keep the words you taught me, encrypted, and never the text.'],
+  ['templates', 'Your templates', 'Plain files in Documents, Bob, Templates. The letters you type are compared with your marks in memory and forgotten at once.'],
+  ['templates', 'Texts you write again and again', 'To notice them I keep numbers made from the words, never the words. They can’t be turned back, and go after 30 days.'],
   ['lock', 'Passwords and sign-ins', 'Encrypted with your Windows account. My own browser keeps its sign-ins apart from yours.'],
 ];
 const HERE_TOOLS = [
@@ -37,6 +40,7 @@ const OUT = [
   ['eye', 'Pictures of your screen', 'While I work on something you asked for. Never while I rest.'],
   ['page', 'Text I read for you', 'The page, mail or document your request is about, and the names of your open windows and tabs.'],
   ['writing', 'The paragraph you are writing', 'Only if you turn on suggestions while you write. Never from password or payment boxes.'],
+  ['proof', 'A finished paragraph to proofread', 'Only with “A second look by OpenAI”. Each one once, without its receiver, and none about passwords or money cards.'],
   ['memory', 'A few lines that fit', 'Of what I remember, your files or Rewind, only what fits your question.'],
   ['brush', 'What you ask me to draw', 'The words, and the picture I am to change. One you copied goes only after your yes.'],
 ];
@@ -76,6 +80,8 @@ export async function mount(el, { call, on, ui, go }) {
     keeps(v.memory, 'memory', 'Memory', v.memory.on ? (v.memory.count ? `${v.memory.count === 1 ? 'One thing' : `${v.memory.count} things`} I know about you, on this PC.` : 'I keep what you ask me to remember, on this PC.') : 'I keep nothing new and use none of it.', tag(v.memory.on ? 'On' : 'Off', v.memory.on), change('memory', '', 'View'));
     keeps(v.files, 'folder', 'Search in your files', v.files.on ? 'The words in your documents are listed on this PC.' : 'I read none of your documents ahead of time.', tag(v.files.on ? 'On' : 'Off', v.files.on), change('files', '', 'View'));
     keeps(v.writing, 'writing', 'Words while you write', !v.writing.on ? 'I don’t look at what you type.' : v.writing.cloud ? 'When you pause, I send the paragraph to OpenAI and suggest a few words.' : 'I offer your own phrases. Nothing leaves this PC.', tag(v.writing.on ? 'On' : 'Off', v.writing.on), change('writing', '', 'View'));
+    keeps(v.proof, 'proof', 'Proofreader', !v.proof.on ? 'I don’t check what you write.' : v.proof.cloud ? 'I check your paragraph here, and send it to OpenAI once it is finished.' : 'I check your paragraph on this PC. Nothing leaves it.', tag(v.proof.on ? 'On' : 'Off', v.proof.on), change('proof', '', 'View'));
+    keeps(v.templates, 'templates', 'Marks of your templates', v.templates.on ? `I look out for ${v.templates.count === 1 ? 'one mark' : `${v.templates.count} marks`} while you type. The letters are never kept.` : 'I don’t look out for any mark.', tag(v.templates.on ? 'On' : 'Off', v.templates.on), change('templates', '', 'View'));
     keeps(v.rewind, 'rewind', 'Rewind', v.rewind.on ? `What you had open, kept for ${v.rewind.days} days, encrypted, on this PC.` : 'I don’t note what you have open.', tag(v.rewind.on ? 'On' : 'Off', v.rewind.on), change('rewind', '', 'View'));
     keeps(v.history, 'history', 'History', v.history.days ? `What I did, kept for ${v.history.days === 1 ? 'a day' : `${v.history.days} days`} on this PC.` : 'Nothing is written down.', tag(v.history.days ? 'On' : 'Off', !!v.history.days), change('history', '', 'View'));
     keeps(v.connections, 'plug', 'Connected accounts', v.connections.count ? 'I read or write there only for something you asked.' : 'I have no way into your mail, calendar or apps.', tag(String(v.connections.count || 'None'), v.connections.count > 0), change('connections', '', 'View'));
