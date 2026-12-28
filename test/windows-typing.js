@@ -18,9 +18,9 @@ const until = async (ok, ms = 5000) => {
 const FIRST = 'The bakery on our street opens at five, long before anybody else is up. From the window you can see them carry the trays, and the whole corner smells of bread and burnt sugar. My father went there every Sunday, and quite often he took one of us along.';
 const SECOND = 'It’s smaller than you’d think: one counter, two ovens, 3 chairs. “Same as always?” she asks.\\nThen she laughs, because it is.';
 
-module.exports = async ({ app, settings, input, uia, socket, agent, talk, wake, eyes }) => {
+module.exports = async ({ app, settings, input, uia, socket, agent, talk, wake, eyes, parts }) => {
   fs.mkdirSync(OUT, { recursive: true });
-  const watchdog = setTimeout(() => (console.log('FAIL  timed out'), app.exit(1)), 170000);
+  const watchdog = setTimeout(() => (console.log('FAIL  timed out'), app.exit(1)), 230000);
   const script = [], captions = [], labels = [], errors = [], sent = [];
   for (const e of ['uncaughtException', 'unhandledRejection']) process.on(e, (x) => errors.push(x?.stack || String(x)));
   socket.ready = async () => {};
@@ -111,6 +111,37 @@ module.exports = async ({ app, settings, input, uia, socket, agent, talk, wake, 
     await idle(8000);
     const part = (await text()).slice(before.length);
     check('...and nothing more came', part.length < 140 && /x/.test(part.slice(-4)), part.slice(-30));
+
+    // --- the controls take no key away from the document, and another window in between costs no letter ---
+    const { panel } = parts['live-typing'];
+    pen.left = null;
+    check('the controls do not open by themselves', !panel.shown);
+    await combo(['ctrl', 'end']);
+    const start = (await text()).length;
+    await begin(`live +fast \\n${FIRST}\ndone There.\n`);
+    await sleep(1200);
+    talk.submit('open the typing controls');
+    check('the controls open when asked for', await until(() => panel.shown && panel.win?.isVisible(), 6000));
+    const opened = (await text()).length;
+    await sleep(1500);
+    check('...the document stays in front', Number(input.foreground()) === Number(id) && !panel.win.isFocused(), input.titleOf(input.foreground()));
+    check('...and he types on', (await text()).length > opened + 3);
+    fs.writeFileSync(path.join(OUT, 'typing-controls.png'), await eyes.full().catch(() => Buffer.alloc(0)));
+    const shell = spawn('mspaint.exe', [], { stdio: 'ignore' });
+    const other = () => input.listWindows().find((w) => /paint/i.test(`${w.title} ${w.exe}`));
+    check('another window comes in front', await until(() => other()?.front, 15000));
+    await sleep(400);
+    const gone = await text();
+    await sleep(1200);
+    check('...he stops at once', !!pen.now && (await text()) === gone, pen.now && pen.view().state);
+    input.focusWindow(id);
+    check('...and goes on when it is back', await until(async () => (await text()).length > gone.length + 4, 12000));
+    pen.steer('rest');
+    check('it is whole at the end', (await until(() => !pen.now, 20000)) && (await text()).slice(start).trim() === FIRST, (await text()).slice(start));
+    panel.hide();
+    check('the controls close', await until(() => !panel.shown && !panel.win?.isVisible(), 3000));
+    shell.kill();
+    await idle(8000);
 
     // --- stopped by a word ---
     pen.left = null;
