@@ -142,3 +142,12 @@ test('the keyboard counts as well: Enter on the button, or the shortcut that sen
   d.agent.answer(false);
   await d.idle();
 });
+
+test('he says something between his question and the step, and their press still counts for that step', async (t) => {
+  const d = await desk(t), sent = letter(d);
+  await asks(d, 'send this mail', 'confirm Send this mail to Dana?\nsay Sending it now.\npress Send\n', 'done ok\n');
+  await d.person.click('Send');
+  await d.idle();
+  assert.deepEqual(sent, ['person']);
+  assert.equal(d.notice.hub.holds, 0);
+});

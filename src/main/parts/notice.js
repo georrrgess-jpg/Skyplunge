@@ -16,6 +16,7 @@ const { plain } = require('../outline');
 const { labelRisk } = require('../risk');
 const { tame } = require('../outside');
 const { appOf } = require('../guides');
+const { parseLine } = require('../parser');
 const { asking } = require('../aftermath');
 const { Aborted, sleep } = require('../input');
 
@@ -30,9 +31,10 @@ const MOST = 3; // looks by the model for one thing that he waits for
 const SAME = 0.00006; // of the picture, see agent.js
 const DONE = { send: 'You’ve sent it yourself.', delete: 'You’ve deleted it yourself.', remove: 'You’ve removed it yourself.' };
 
-module.exports = (ctx, { times = {}, looks, make } = {}) => {
+module.exports = (ctx, { times = {}, looks, make, alertTimes } = {}) => {
   const { agent, talk, input, uia } = ctx, ms = { ...TIMES, ...times };
   const eyes = new Eyes({ input, uia, agent, game: (w) => !!ctx.parts?.sidekick?.isGame?.(w) });
+  const power = ctx.electron?.powerMonitor;
   const hub = new Hub({ input, ...(make !== undefined && { make }) });
   const wait = new Wait({ hub, now: () => eyes.now(), times: looks });
   hub.on('moved', () => eyes.forget());
@@ -77,17 +79,16 @@ module.exports = (ctx, { times = {}, looks, make } = {}) => {
 
   /** The first step after a question that does something: that is what the question is about. */
   function stepAfter(batch) {
-    const { parseLine } = require('../parser');
-    try {
-      return parseLine(batch.upcoming() || '') || null;
-    } catch {
-      return null;
+    for (const line of batch.lines.slice(batch.at + 1).filter((l) => l.trim())) {
+      const cmd = quietly(() => parseLine(line), null);
+      if (!cmd || !['say', 'step', 'note', 'expect'].includes(cmd.op)) return cmd;
     }
+    return null;
   }
 
   // --- what they do while he thinks or works ----------------------------------------------------------------------------
   agent.standing = () => eyes.now();
-  let release = null, presses = []; // of this job, and only for as long as it runs: { p, now, hit }
+  let release = null, watched = null, presses = []; // of this job, and only for as long as it runs: { p, now, hit }
   agent.on('begin', () => {
     release ||= hub.hold();
     presses = [];
@@ -97,6 +98,7 @@ module.exports = (ctx, { times = {}, looks, make } = {}) => {
     release?.();
     release = null;
     presses = [];
+    watched = null;
     eyes.forget();
   });
   hub.on('press', (p) => {
@@ -172,11 +174,10 @@ module.exports = (ctx, { times = {}, looks, make } = {}) => {
   }
 
   // --- he waits for words, and the window says that it did not work ------------------------------------------------------
-  let watched = null;
   /** @returns a function that throws once something has gone wrong since this line began. What was there before is not about it */
   agent.failing = (signal) => {
     const { batch } = agent, w = agent.front();
-    if (!batch || !w || secret() || appOf(w) === 'terminal' || eyes.private(w)) return null;
+    if (!batch || !w || !/^\s*(?:until|expect)\b/i.test(batch.lines[batch.at] || '') || secret() || appOf(w) === 'terminal' || eyes.private(w)) return null;
     if (watched?.batch !== batch || watched.at !== batch.at) {
       const mine = (watched = { batch, at: batch.at, line: '' }), look = () => troubles(eyes, eyes.now().id, `${agent.typed || ''}${agent.lastTyped || ''}`).catch(() => []);
       (async () => {
@@ -244,7 +245,7 @@ module.exports = (ctx, { times = {}, looks, make } = {}) => {
    */
   agent.handed = async ({ names: words = [], what = '', strict = false }, batch, signal) => {
     if (secret()) return null;
-    const text = what || said, stop = new AbortController(), off = () => stop.abort();
+    const text = what || said, stop = new AbortController(), off = () => (stop.abort(), hub.emit('over')); // who follows a press lets go
     if (turns.about !== text) turns = { about: text, n: 0 };
     signal.addEventListener('abort', off, { once: true });
     agent.watching = true; // their hand on the mouse is what is wanted now
@@ -283,6 +284,7 @@ module.exports = (ctx, { times = {}, looks, make } = {}) => {
   const endQuestion = () => {
     open?.abort();
     open = null;
+    hub.emit('over');
   };
   agent.on('finished', () => {
     endQuestion();
@@ -332,21 +334,43 @@ module.exports = (ctx, { times = {}, looks, make } = {}) => {
     return sign;
   }
 
+  // --- "tell me when this changes" -----------------------------------------------------------------------------------------
+  const alerts = require('../notice/tell')({ eyes, hub, agent, times: alertTimes, downloads: () => agent.downloads?.(), say(text, how) {
+    if (!talk.active) return;
+    talk.emit('caption', { kind: 'say', text, noticed: how === 'done' });
+    if (how === 'done') ctx.parts.signals?.signal?.('done', text);
+  } });
+  talk.use?.({
+    order: 6.8, // after the alerts for one button
+    match(text, { direct, practice, anchor } = {}) {
+      const hit = secret() ? null : alerts.match(text);
+      if (!hit || practice || (direct !== undefined && !['typed', 'spoken'].includes(direct))) return null;
+      hit.ask.anchor = anchor;
+      return { care: 'soon', run: async () => ({ answer: await hit.run() }) };
+    },
+  });
+  talk.on('stopped', (busy) => busy || alerts.stop()); // a "stop" is first about what he is doing or saying
+  for (const event of ['lock-screen', 'suspend']) power?.on?.(event, alerts.stop);
+
   agent.on('begin', endQuestion);
   const stop = () => {
     endQuestion();
     hub.emit('over');
     eyes.forget();
   };
+  const off = () => (stop(), alerts.stop());
   talk.on('stopped', stop);
-  talk.on('state', ({ state }) => state === 'off' && stop());
-  talk.on('account-changed', stop);
+  talk.on('state', ({ state }) => state === 'off' && off());
+  talk.on('account-changed', off);
   ctx.onQuit?.(() => {
-    stop();
+    off();
+    for (const event of ['lock-screen', 'suspend']) power?.removeListener?.(event, alerts.stop);
     release?.();
     hub.stop();
   });
-  return { hub, eyes, wait, times: ms, waiting: () => !!open };
+  return { hub, eyes, wait, times: ms, waiting: () => !!open, alerts,
+    /** "Stop watching", or "stop" with nothing else going on. */
+    stopped: (text) => (alerts.all.length && (/\bwatch|\balert/i.test(text) || !(agent.running || talk.busy > 0 || talk.voice?.talking?.())) ? { answer: `Okay, I’ve stopped watching ${alerts.stop()}.` } : null) };
 };
 
 const quietly = (ask, or) => {

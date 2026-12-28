@@ -40,6 +40,7 @@ test('they sign in, with pauses, and he goes on within a second of it without ha
   assert.ok(d.captions.includes('I see you’re signed in. Going on.'), d.captions.join(' | '));
   assert.match(told(d), /they are signed in/);
   assert.equal(d.requests.length, 2);
+  assert.equal(d.notice.hub.holds, 0, 'nobody listens any more');
 });
 
 test('the password is followed by a code, which they look up in another tab: only then are they in', async (t) => {
