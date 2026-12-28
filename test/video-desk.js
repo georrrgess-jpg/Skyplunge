@@ -41,7 +41,7 @@ async function studio(t, world, options) {
       if (typeof value === 'boolean') { const f = { type: CHECK, name: label, x: 300, y, w: 160, h: 24, toggle: value ? 1 : 0 }; f.said = f.toggle; fields.push(f); } else fields.push({ type: EDIT, name: label, x: 300, y, w: 160, h: 24, value, was: value, writes: true });
     }
     let x = 120;
-    for (const [label, then] of Object.entries(w.buttons || {})) fields.push({ type: BUTTON, name: label, x: (x += 110), y: y + 50, w: 90, h: 28, onClick: () => { settle(); deeds.push(`press ${label}`); world.windows[then] ? open(then) : shut(); } });
+    for (const [label, then] of Object.entries(w.buttons || {})) fields.push({ type: BUTTON, name: label, x: (x += 110), y: y + 50, w: 90, h: 28, onClick: () => { settle(); deeds.push(`press ${label}`); state.changed = (state.changed || 0) + 1; world.windows[then] ? open(then) : shut(); } });
     p.fixed.push(...fields);
     p.shut(0);
   }
@@ -55,6 +55,7 @@ async function studio(t, world, options) {
   const { push } = Array.prototype;
   p.chosen.push = (way) => {
     const n = push.call(p.chosen, way), name = top(way), whole = name.join(' > ');
+    settle();
     deeds.push(`press ${whole}`);
     state.changed = (state.changed || 0) + 1;
     const w = Object.entries(world.windows || {}).find(([, v]) => [v.on].flat().includes(whole) || [v.on].flat().includes(name.at(-1)));
@@ -66,7 +67,8 @@ async function studio(t, world, options) {
     await combo(k, signal);
     const keys = k.join('+');
     if (keys === 'esc') return;
-    if (world.keys?.[keys]) { deeds.push(`key ${keys}`); state.changed = (state.changed || 0) + 1; world.windows?.[world.keys[keys]] && open(world.keys[keys]); }
+    if (state.open) return; // the keyboard is in that window then: Ctrl+A marks what stands in its box
+    if (world.keys && keys in world.keys) { settle(); deeds.push(`key ${keys}`); state.changed = (state.changed || 0) + 1; world.windows?.[world.keys[keys]] && open(world.keys[keys]); }
   };
   const print = () => { // a picture of 4,000 dots that is another one as soon as anything in the window is
     let h = 7;

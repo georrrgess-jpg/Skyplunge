@@ -59,7 +59,7 @@ test('a question, its place, other places and the main points', { skip }, async 
     await p.waitForTimeout(50);
     assert.equal(r.tape.did.filter((d) => d.do === 'seek').length, 2);
     await r.press('Main points');
-    await p.getByText('Quality 85 is enough').waitFor();
+    await p.locator('.vid-points').getByText('Quality 85 is enough').waitFor();
     await clean(r, `video answer ${theme} ${width}`);
     await p.getByText('5 chapters').click();
     await p.getByRole('button', { name: 'Play from 7 minutes 11 seconds: Sharpen' }).click();
@@ -81,6 +81,7 @@ test('the steps of a tutorial: taken out, a value set, and what a run looks like
     assert.equal(lesson.values.s4, '20');
     assert.equal(lesson.kept.length, 6);
     await clean(r, `video steps ${theme} ${width}`);
+    if (theme === 'light' && width > 1000) continue; // the narrow and the dark one show the rest
     // While it runs, and while a step waits for them
     lesson.phase = 'running';
     lesson.did.add('s1');

@@ -12,8 +12,8 @@ const { tokens, stem } = require('./search');
 const { sentence } = require('./steps');
 const { learn } = require('./knowhow');
 
-const MENU = 50011, TAB = 50019, BUTTONS = new Set([50000, 50002, 50003, 50011, 50013, 50019, 50031, 50005, 50007]);
-const LOOK_MS = 90, SHOWS_MS = 2600, MOST_MENUS = 14, MOST_DEEP = 14, SEARCH_MS = 16000;
+const MENU = 50011, TAB = 50019, BUTTONS = new Set([50000, 50002, 50003, 50011, 50013, 50019, 50031, 50005, 50007]), BOXES = new Set([50002, 50003, 50004, 50013, 50015, 50016]);
+const LOOK_MS = 90, SHOWS_MS = 2600, MOST_MENUS = 14, MOST_DEEP = 14, MOST_ROWS = 260, SEARCH_MS = 16000;
 const SURE = 0.86, AHEAD = 0.18; // how alike two names have to be, and how far ahead of the next, to press without asking
 const SAME = 0.00006;
 
@@ -37,8 +37,8 @@ function closest(things, step) {
   const above = (step.path || []).slice(0, -1);
   return things.filter((t) => !t.off).map((t) => {
     const own = alike(t.path.at(-1), step.label), up = t.path.slice(0, -1);
-    const near = above.length && up.length ? Math.max(...above.map((a) => Math.max(...up.map((u) => alike(a, u))))) : 0;
-    return { ...t, own, score: own * 0.9 + near * 0.1 + (step.does === 'menu' && !above.length ? 0.1 : 0) };
+    const near = above.length && up.length ? above.reduce((n, a) => n + Math.max(...up.map((u) => alike(a, u))), 0) / above.length : 0;
+    return { ...t, own, near, score: own * 0.9 + near * 0.1 + (step.does === 'menu' && !above.length ? 0.1 : 0) };
   }).filter((t) => t.own > 0.3).sort((a, b) => b.score - a.score || a.path.length - b.path.length);
 }
 
@@ -101,7 +101,8 @@ class Follow {
         learn(step, { way: did.way, by: did.by, missed: did.missed, ok: seen.labels || [], ...(seen.loose !== undefined ? { loose: seen.loose } : {}) });
         return this.over(step);
       }
-      if (did.way && !tries && seen.nothing) { this.forget(step, did.way); continue; } // that one does nothing here
+      // That one does nothing here. Where there is another way to it he takes that; else it may well be right as it is.
+      if (did.way && !tries && seen.nothing && this.ways(step).some((w) => pathKey(w.path) !== pathKey(did.way))) { this.forget(step, did.way); continue; }
       const answer = await this.asks(step, batch, { kind: 'check', why: seen.why });
       if (answer.kind === 'again' && tries < 2) continue;
       if (answer.kind === 'stop') this.stop(step, batch, 'You stopped me there.');
@@ -196,11 +197,15 @@ class Follow {
   async lost(step, batch, missed) {
     this.touched = true;
     if (step.label && !['key', 'type'].includes(step.does)) {
-      const things = await this.everything(batch, step), dead = this.dead || new Set();
-      const best = closest(things, step).filter((t) => !missed.some((m) => pathKey(m) === pathKey(t.path)) && !dead.has(`${step.id}:${pathKey(t.path)}`));
+      let things = await this.everything(batch, step, true), dead = this.dead || new Set();
+      const rank = () => closest(things, step).filter((t) => !missed.some((m) => pathKey(m) === pathKey(t.path)) && !dead.has(`${step.id}:${pathKey(t.path)}`));
+      let best = rank();
+      if (!(best[0]?.own === 1 && best[0].near > 0.4)) { things = await this.everything(batch, step); best = rank(); } // not in the menu of the video: all of them, then
       const [one, two] = best;
       // The same name in another menu, or one that is nearly it. A dangerous one is never taken for a harmless one.
-      if (one && one.score >= SURE && (!two || one.score - two.score >= AHEAD || pathKey(two.path.slice(-1)) !== pathKey(one.path.slice(-1)) && one.own === 1 && two.own < 1) && (!labelRisk(one.path.at(-1)) || labelRisk(step.label))) {
+      // And where the menu that the video goes to has something of nearly that name, the other one is only a namesake.
+      const namesake = one && best.some((t) => t !== one && t.near > one.near + 0.3);
+      if (one && !namesake && one.score >= SURE && (!two || one.score - two.score >= AHEAD || pathKey(two.path.slice(-1)) !== pathKey(one.path.slice(-1)) && one.own === 1 && two.own < 1) && (!labelRisk(one.path.at(-1)) || labelRisk(step.label))) {
         const r = await this.try(step, one.path, batch);
         if (r === 'no') return this.declined(step, batch);
         if (r) return { way: one.path, by: 'menus', missed };
@@ -231,37 +236,42 @@ class Follow {
   }
 
   /** All that can be pressed here: what is in view, and what is in each menu. Opened once, closed again, and kept for this run. */
-  async everything(batch, step) {
+  async everything(batch, step, first = false) {
     const { agent } = this, { uia, input } = agent, hwnd = this.hwnd, end = Date.now() + SEARCH_MS;
     this.tools.tell?.({ step: step.id, does: 'search' });
     const now = (await uia.level?.(hwnd, { far: true })) || [], out = [], had = new Set();
     const add = (path, off) => { const k = pathKey(path); if (keyOf(path.at(-1)) && !had.has(k)) { had.add(k); out.push({ path, off: !!off }); } };
-    now.filter((r) => BUTTONS.has(r.type) && !r.password).forEach((r) => add([bare(r.name)], r.off));
+    now.filter((r) => (step.does === 'set' ? BOXES : BUTTONS).has(r.type) && !r.password).forEach((r) => add([bare(r.name)], r.off));
+    const keep = (path, off) => { const n = out.length; add(path, off); if (out.length > n) this.map.push(out.at(-1)); };
     const dialog = uia.layers?.(hwnd).length > 1;
     const title = input.foregroundTitle();
-    if (this.map?.title === title) return [...out, ...this.map.things.filter((t) => !had.has(pathKey(t.path)))];
+    // A box to set is where the video has just been, and not in a menu.
+    if (step.does === 'set' && out.length) return out;
+    if (this.map?.title !== title) this.map = Object.assign([], { title, tops: new Set() });
+    for (const t of this.map) if (!had.has(pathKey(t.path))) out.push(t), had.add(pathKey(t.path));
     const tops = dialog ? [] : now.filter((r) => !r.front && !r.off && ((r.type === MENU && (r.open !== undefined || /^alt/i.test(r.key || ''))) || r.type === TAB)).sort((a, b) => a.y - b.y || a.x - b.x).slice(0, MOST_MENUS);
-    if (tops.length) this.count.searched++;
-    const shown = tops.find((r) => r.type === TAB && r.on), quiet = Object.create(batch, { notes: { value: [], writable: true } }), found = [];
+    if (tops.length && !first) this.count.searched++;
+    const shown = tops.find((r) => r.type === TAB && r.on), quiet = Object.create(batch, { notes: { value: [], writable: true } });
     const open = async (path) => {
       this.halt(batch);
       try { return (await walk(agent, { path: path.map((n) => [n]), exact: true }, quiet)).things || []; } catch (e) { if (e instanceof Aborted) throw e; return []; } finally { await this.shut(); }
     };
     // The menu that the video names first: mostly the thing is still in there.
     const wish = (step.path || [])[0];
-    tops.sort((a, b) => Number(!!wish && alike(b.name, wish) === 1) - Number(!!wish && alike(a.name, wish) === 1));
-    for (const top of tops) {
+    const wished = (r) => !!wish && alike(r.name, wish) === 1;
+    let opened = false;
+    for (const top of tops.filter((r) => !this.map.tops.has(bare(r.name)) && (!first || wished(r)))) {
       if (Date.now() > end) break;
+      opened = true;
       const name = bare(top.name), things = await open([name]);
-      for (const r of things) { add([name, bare(r.name)], r.off); found.push(out.at(-1)); }
+      for (const r of things) keep([name, bare(r.name)], r.off);
       for (const r of things.filter((x) => x.open !== undefined && !x.off && !RECENT.test(x.name)).slice(0, MOST_DEEP)) {
         if (Date.now() > end) break;
-        for (const x of await open([name, bare(r.name)])) { add([name, bare(r.name), bare(x.name)], x.off); found.push(out.at(-1)); }
+        for (const x of await open([name, bare(r.name)])) keep([name, bare(r.name), bare(x.name)], x.off);
       }
+      if (Date.now() <= end) this.map.tops.add(name);
     }
-    if (shown && tops.length) await this.line(`press ${bare(shown.name)}`, batch).catch(() => {});
-    this.map = Object.assign(out.filter((t) => t.path.length > 1), { title });
-    this.map.things = this.map;
+    if (shown && opened) await this.line(`press ${bare(shown.name)}`, batch).catch(() => {});
     return out;
   }
 
@@ -278,7 +288,7 @@ class Follow {
     if (!this.tools.ask) return null;
     const rows = [], had = new Set(missed.map(pathKey));
     // Names of files and people that stand in a menu stay here.
-    for (const t of [...best, ...things]) if (!t.off && !had.has(pathKey(t.path)) && t.path.every((p) => !PRIVATE.test(p) && p.length < 60) && !t.path.some((p) => RECENT.test(p))) { had.add(pathKey(t.path)); rows.push(t.path); if (rows.length >= 170) break; }
+    for (const t of [...best, ...things]) if (!t.off && !had.has(pathKey(t.path)) && t.path.every((p) => !PRIVATE.test(p) && p.length < 60) && !t.path.some((p) => RECENT.test(p))) { had.add(pathKey(t.path)); rows.push(t.path); if (rows.length >= MOST_ROWS) break; }
     if (!rows.length) return null;
     const still = await this.tools.still?.(step);
     this.count.model++;
@@ -348,7 +358,7 @@ class Follow {
       if (now && fits(now, want)) return { ok: true, labels: [] };
       if (now && !fits(now, want)) return { ok: false, why: `“${step.label}” says ${now} and not ${want}.` };
     }
-    const known = !!step.ok?.length, all = known ? step.ok : step.see, want = all.filter((w) => !before.had.includes(w)), end = Date.now() + (want.length ? SHOWS_MS : 700);
+    const known = !!step.ok?.length, all = known ? step.ok : step.loose ? [] : step.see, want = all.filter((w) => !before.had.includes(w)), end = Date.now() + (want.length ? SHOWS_MS : 700);
     let moved = false;
     do {
       this.halt(batch);

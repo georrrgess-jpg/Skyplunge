@@ -80,9 +80,10 @@ class Film {
   /** The second at which these words begin, looked for in the passage that was named and beside it, then everywhere. */
   second(id, quote) {
     const p = this.passages[id - 1];
-    if (!p || typeof quote !== 'string') return null;
-    const [from, to] = p.cues, hit = whereSaid(this.cues, quote, { from: from - 3, to: to + 3 }) || whereSaid(this.cues, quote);
-    return hit ? { at: this.cues[hit.cue].at, cue: hit.cue, passage: this.passages.find((x) => hit.cue >= x.cues[0] && hit.cue < x.cues[1]) || p } : null;
+    if (typeof quote !== 'string') return null;
+    // The words are the proof. With the wrong number beside them they still stand where they stand.
+    const hit = (p && whereSaid(this.cues, quote, { from: p.cues[0] - 3, to: p.cues[1] + 3 })) || whereSaid(this.cues, quote), passage = hit && (this.passages.find((x) => hit.cue >= x.cues[0] && hit.cue < x.cues[1]) || p);
+    return passage ? { at: this.cues[hit.cue].at, cue: hit.cue, passage } : null;
   }
 
   /**
