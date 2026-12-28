@@ -303,6 +303,14 @@ function connections({ app, home, shell, agent, talk, onQuit, parts }, more = {}
     chatting: () => CHATS.has(appOf(agent.front?.())),
     reminders: (from, to) => parts?.tasks?.inside?.skill?.during?.(from, to),
     busy: (what) => agent.running || talk.setState('thinking', what),
+    many: () => {
+      const { request, epoch } = talk;
+      return {
+        consent: async (question) => (await agent.consent(question)).yes,
+        going: () => talk.active && talk.request === request && talk.epoch === epoch,
+        count: (at, of) => agent.emit('rounds', of ? { at, of } : null),
+      };
+    },
     about: async (d) => {
       const today = Date.now() >= d.from && Date.now() < d.to, list = parts?.tasks?.inside?.list;
       const late = list?.overdue?.().map((x) => x.t) || [], due = (t) => (t.when ? list.next(t) >= d.from && list.next(t) < d.to : today);

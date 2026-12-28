@@ -7,6 +7,7 @@ const { span, dayName, clock, minutes, DAY } = require('./days');
 const { nameOf, cut } = require('./mail');
 const agenda = require('./agenda');
 const needs = require('./needs');
+const bulk = require('./bulk');
 const { brief, count: number } = require('./brief');
 const { rx } = require('../patterns');
 
@@ -138,6 +139,9 @@ class Skill {
   }
 
   meant(t, said = '') {
+    // "All of these" are the mails he has just told them of; without any it is about something else.
+    const all = said && this.told?.mails.length && this.now() - this.told.at < FOLLOW_MS && this.many && bulk.bulkOf(said);
+    if (all) return () => bulk[all.do](this.told.mails, ...(all.do === 'reply' ? [all.text] : []), { mail: this.mail, ...this.many() });
     if (PAGE.test(t)) return () => (this.openPage(), { answer: 'Here are your connections.' });
     const wish = BRIEF.map((r) => r.exec(t)).find(Boolean), day = wish && readTime((wish[1] || 'today').replace(/^about /, ''), this.now());
     if (day?.days === 1 && day.at === null) return () => (day.part && this.hasCalendar() ? this.day('on', day) : this.briefing(day)); // an evening alone is no whole day

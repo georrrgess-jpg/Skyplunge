@@ -78,7 +78,7 @@ test('the model does the first address, he the others after one yes', async (t) 
   assert.match(told, /put “5 Oak St” into the form/);
   assert.doesNotMatch(told, /Elm|Fir/, 'the others are nobody’s business');
   assert.deepEqual(b.typed(), ['5 Oak St']);
-  b.agent.answer(true);
+  await b.talk.submit('yes, please', { during: b.agent.approval }); // said, not pressed
   await b.over();
   assert.deepEqual(b.typed(), ['5 Oak St', '7 Elm St', '9 Fir St']);
   assert.equal(b.log.filter((l) => l === 'click 70').length, 3, 'and Add pressed each time');
