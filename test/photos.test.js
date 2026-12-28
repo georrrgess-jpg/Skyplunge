@@ -95,7 +95,7 @@ function shelf(list) {
   const ids = list.map((p, i) => {
     const v = Float32Array.from({ length: LONG }, (_, k) => (p.at?.[k] || 0) + (k === 100 + i ? (p.own ?? 0.35) : 0)), spot = p.lat === undefined ? null : places.at(p.lat, p.lon);
     const id = store.add({ file: `/p/${p.name || `${i}.jpg`}`, root: '/p', mtime: i, size: 1000 + i, kind: p.kind, facts: { taken: p.taken ?? NOW - i * 10 * DAY, sure: p.sure !== false, lat: p.lat, lon: p.lon }, place: spot });
-    store.done(id, { w: p.w || 1600, h: p.h || 1200, vector: v, look: Uint8Array.from({ length: 32 }, (_, k) => (p.look ?? i * 37 + k * 11) & 255), sharp: p.sharp || 1, preview: new Uint8Array([1, 2]) });
+    store.done(id, { w: p.w || 1600, h: p.h || 1200, vector: v, look: lookOf(Uint8Array.from({ length: 272 }, (_, k) => 128 + 100 * Math.sin(k * (0.05 + (p.look ?? i + 20) * 0.017)))), sharp: p.sharp || 1, preview: new Uint8Array([1, 2]) });
     return id;
   });
   const axes = { dog: 0, beach: 1, car: 2, giraffe: 9 };
@@ -144,7 +144,7 @@ test('going through the folders: new, changed, moved, gone, a drive that is not 
   assert.equal(await go(), true);
   assert.deepEqual(known(), ['a/1.jpg', 'a/2.png', 'b/3.jpg']);
   const { id } = store.sql.by.get(path.join(a, '1.jpg'));
-  store.done(id, { w: 10, h: 10, vector: new Float32Array(LONG).fill(0.1), look: new Uint8Array(32), sharp: 1, preview: new Uint8Array(1) });
+  store.done(id, { w: 10, h: 10, vector: new Float32Array(LONG).fill(0.1), look: new Uint8Array(272), sharp: 1, preview: new Uint8Array(1) });
   fs.renameSync(path.join(a, '1.jpg'), path.join(b, '1.jpg'));
   fs.rmSync(path.join(a, '2.png'));
   await go();
@@ -288,7 +288,7 @@ test('which sentences are about their own photos, and what they ask for', () => 
     ['make an album of these called Our Summer', 'album:Our Summer'], ['turn these into an album', 'album'], ['which of these are nearly the same?', 'same'], ['are any of these duplicates', 'same'], ['show me more', 'more'], ['go back', 'back'], ['open the second one', 'open2'], ['where is that one', 'folder']]) assert.equal(act(s, all), want, s);
   assert.equal(act('put the doubles in the recycle bin', { ...all, same: true }), 'bin');
   assert.equal(act('put the doubles in the recycle bin', all), null, 'only while they are in front of them');
-  for (const [s, want] of [['turn on photo search', 'on'], ['open my photos', 'page'], ['how many photos do I have', 'far'], ['delete everything you know about my photos', 'clear'], ['delete all face groups', 'clearFaces'], ['go through my photos now', 'go'], ['which of my photos are nearly the same', 'same'], ['who are the people in my photos', 'people']]) assert.equal(act(s), want, s);
+  for (const [s, want] of [['turn on photo search', 'on'], ['turn off photo search', 'off'], ['switch photo search off', 'off'], ['stop looking through my photos', 'off'], ['turn off face groups', 'offFaces'], ['open my photos', 'page'], ['how many photos do I have', 'far'], ['delete everything you know about my photos', 'clear'], ['delete all face groups', 'clearFaces'], ['go through my photos now', 'go'], ['which of my photos are nearly the same', 'same'], ['who are the people in my photos', 'people']]) assert.equal(act(s), want, s);
   // About something else, with a wall or without one
   for (const s of ['show me pictures of whales', 'show me photos of golden retrievers', 'make these photos small enough to email', 'rename these photos to Holiday 1, 2, 3', 'open the photos app', 'take a photo', 'print my photos', 'copy my photos to the USB stick', 'delete my photos', 'open my pictures folder', 'use this picture as wallpaper',
     'send my photos to Dana', 'back up my photos', 'what is in this picture', 'upload my photos to Google Photos', 'my photo', 'resize my photos', 'draw a picture of my dog and me on a boat for me']) assert.equal(command(s), null, s);

@@ -384,7 +384,7 @@ export async function mount(el, { call, on, ui, go, detail }) {
       call('cover', g.id).then((src) => src && pic.replaceChildren(h('img', { src, alt: '' })), () => {});
       return h('button', { class: 'ph-who', 'aria-label': `${g.name || 'Somebody without a name'}, ${many(g.n)}`, onclick: () => (g.name ? attempt(() => call('person', g.id)) : nameIt(g)) }, pic, h('b', {}, g.name || 'Who’s this?'), h('small', {}, many(g.n)));
     };
-    people.replaceChildren(ui.section('People', { text: all.length ? 'Faces that look alike. Say who they are, and you can ask for them by name.' : 'I group the faces while you’re away.', act: ui.sure('Delete all of it', 'All groups and names go. The photos stay.', 'Delete', async () => { await attempt(() => call('clearFaces')); }) },
+    people.replaceChildren(ui.section('People', { text: all.length ? 'Faces that look alike. Say who they are, and you can ask for them by name.' : 'I group the faces while you’re away.', act: ui.sure('Delete all groups', 'All groups and names go. The photos stay.', 'Delete', async () => { await attempt(() => call('clearFaces')); }) },
       named.length + others.length > 0 && h('div', { class: 'ph-people' }, ...[...named, ...others].map(face)),
       s.unread && ui.note('I can’t read the face groups on this PC any more. Delete them, and I start again.', 'bad'), ui.note('Names and faces are kept encrypted on this PC.', 'safe')));
   }

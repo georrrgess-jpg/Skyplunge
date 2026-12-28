@@ -6,8 +6,9 @@ const path = require('path');
 const { writeSync } = require('../safe-file');
 
 const LONG = 128;
-const ALIKE = 0.42; // with the middle of a group
-const MERGE = 0.5; // two groups that turn out to be one person
+// Rather two groups of one person, which one name joins, than two people in one group.
+const ALIKE = 0.5; // with the middle of a group
+const MERGE = 0.6; // two groups that turn out to be one person
 const SAVE_MS = 20e3;
 const pack = (v) => Buffer.from(Int8Array.from(v, (x) => Math.max(-127, Math.min(127, Math.round(x * 254)))).buffer).toString('base64');
 const open = (s) => Float32Array.from(new Int8Array(Buffer.from(s, 'base64')), (x) => x / 254);

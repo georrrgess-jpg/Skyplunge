@@ -55,6 +55,7 @@ const GO = new RegExp(`^(?:go|look|work) through (?:all )?${MINE} ${PICS}(?: now
 const STOP = new RegExp(`^(?:stop|pause) (?:going|looking|working)(?: through)?(?: ${MINE} ${PICS})$|^(?:stop|pause) (?:the )?(?:photo (?:scan|search|indexing))$`, 'i');
 const FAR = new RegExp(`^how (?:far|many)(?: (?:are you|have you got(?:ten)?|did you get))?(?: (?:with|through))? ${MINE} ${PICS}$|^how many (?:of ${MINE} )?${PICS} (?:do i have|have i got|have you (?:seen|looked at|gone through)|are (?:left|there))$|^(?:have you|are you) (?:gone|been|done|finished|ready)(?: going)?(?: (?:with|through))? ${MINE} ${PICS}(?: yet)?$`, 'i');
 const ON = new RegExp(`^(?:turn|switch) on ${S}$|^(?:turn|switch) ${S} on$|^(?:start|enable|activate|set up|use) ${S}$`, 'i'), DROP = new RegExp(`^(?:delete|forget|erase|wipe) (?:everything|all|what)(?: that)? (?:you (?:know|have|keep|kept|saved|noted|remember) (?:about|of|on|from) ${MINE} ${PICS})$|^(?:delete|erase|wipe) ${S}(?: data)?$`, 'i');
+const OFF = /^(?:turn|switch) (?:off )?(?:the |your )?(photo search|face (?:groups|recognition))(?: off)?$|^(?:stop|don't|do not) (?:look(?:ing)?|search(?:ing)?|go(?:ing)?) (?:at|through|in) (?:all )?my (?:photos|pictures)$|^(?:stop|don't|do not) (group)(?:ing)? (?:my )?(?:photos|pictures|people) by (?:their )?(?:face|faces|person)$/i;
 const FACES_DROP = /^(?:delete|forget|erase|wipe) (?:all )?(?:the |my )?(?:face groups?|faces|(?:names and faces|faces and names)|people in my (?:photos|pictures))$/i;
 const PEOPLE = /^(?:show(?: me)?|open|who (?:is|are)) (?:the )?(?:people|faces|face groups) (?:in|on|of) my (?:photos|pictures)$|^(?:show(?: me)?|open) (?:the |my )?face groups$/i;
 
@@ -66,6 +67,8 @@ function command(text, { wall = false, seen = false, same = false, names = [], o
   const t = tidy(String(text).replace(/\bjust\b/gi, 'only')).replace(/[‘’]/g, "'").replace(/^(?:(?:ok(?:ay)?|great|nice|cool|thanks|thank you|yes|perfect)[,. ]+)+(?=\S+ \S)/i, '').replace(/[.!?\s]+$/, '').replace(/,? (?:please|thanks|thank you|now please)$/i, '');
   if (!t || t.length > 200 || /^(?:not|only|just) (?:now|yet|really|sure|today|here|that|it|like that|bad|a (?:moment|minute|sec(?:ond)?)|kidding|asking|curious|wondering)$/i.test(t) || /\bfrom now on\b/i.test(t) || new RegExp(`^${MINE} (?:photo|picture|pic|image)$`, 'i').test(t)) return null;
   if (ON.test(t)) return { act: 'on' };
+  const off = /\b(?:off|stop|don't|do not)\b/i.test(t) && OFF.exec(t);
+  if (off) return { act: /^face/i.test(off[1] || '') || off[2] ? 'offFaces' : 'off' };
   if (DROP.test(t)) return { act: 'clear' };
   if (FACES_DROP.test(t)) return { act: 'clearFaces' };
   if (PAGE.test(t)) return { act: 'page' };

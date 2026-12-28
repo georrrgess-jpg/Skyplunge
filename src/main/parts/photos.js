@@ -326,6 +326,19 @@ module.exports = (ctx) => {
       const n = await photos.ask('numbers');
       return { answer: n.waiting ? `I’ve been through ${num(n.ready)} of ${many(n.photos)}.` : n.ready < n.photos ? `I know ${num(n.ready)} of your ${num(n.photos)} photos. The page says what’s with the others.` : n.photos ? `I’ve been through all ${num(n.ready)} of your photos.` : 'I haven’t found any photos yet.' };
     },
+    // Off means that nothing made of the photos stays, so the names that they gave are worth a question.
+    async off() {
+      if (!on()) return { answer: 'Photo search is off.' };
+      const { yes } = await agent.askApproval('Switch photo search off? I delete the previews, dates, places and face groups. The photos themselves stay.', { about: 'photos' });
+      if (yes) prefer({ photoSearch: false });
+      return { answer: yes ? 'Photo search is off.' : 'It stays on.' };
+    },
+    async offFaces() {
+      if (!faces()) return { answer: 'Face groups are off.' };
+      const { yes } = await agent.askApproval('Switch face groups off? I delete the groups and the names you gave them. The photos themselves stay.', { about: 'photos' });
+      if (yes) prefer({ photoFaces: false });
+      return { answer: yes ? 'Face groups are off.' : 'They stay on.' };
+    },
     async clear() {
       const { yes } = await agent.askApproval('Delete everything I know about your photos? That’s the previews, dates and places, the face groups with their names, and the download. The photos themselves stay.', { about: 'photos' });
       return { answer: yes ? await off() : 'I kept it.' };
@@ -357,7 +370,7 @@ module.exports = (ctx) => {
     match(text, info = {}) {
       if (info.wasAsked || info.practice) return null;
       const c = command(text, { wall: fresh() && (!!visit || Date.now() - wall.at < 3 * 60e3), seen: !!visit, same: !!wall?.groups, names: faces() ? photos.names().map((g) => g.name) : [], on: on() });
-      if (!c || (!on() && !['on', 'page', 'clear', 'clearFaces'].includes(c.act)) || (c.act === 'page' && !on() && !/photo search/i.test(text))) return null;
+      if (!c || (!on() && !['on', 'off', 'offFaces', 'page', 'clear', 'clearFaces'].includes(c.act)) || (c.act === 'page' && !on() && !/photo search/i.test(text))) return null;
       photos.warm();
       return { care: 'soon', run: async () => {
         try {

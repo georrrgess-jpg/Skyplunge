@@ -160,3 +160,20 @@ test('“unmute yourself” brings back the voice that he had, also when it was 
   await b.say('unmute yourself');
   assert.equal(b.get('voice'), 'windows', 'and not the one that costs something');
 });
+
+test('photo search and face groups need a download, so a word opens their page, and off is off', async (t) => {
+  const b = await himself(t), { photos } = b.ctx.parts.photos;
+  assert.match((await b.say('turn on photo search')).text, /one download of 179 MB/);
+  assert.deepEqual([b.get('photoSearch'), !!photos.loading, !!photos.worker.child], [false, false, false]);
+  await b.say('turn on face groups');
+  assert.equal(b.get('photoFaces'), false);
+  b.store.set({ photoSearch: true, photoFaces: true });
+  for (const [word, key] of [['turn off face groups', 'photoFaces'], ['turn off photo search', 'photoSearch']]) {
+    assert.match((await b.say(word)).asks, /The photos themselves stay/);
+    await b.answer(false);
+    assert.equal(b.get(key), true, `${word}, and no`);
+    await b.say(word);
+    assert.match((await b.answer(true)).text, / off\./);
+    assert.equal(b.get(key), false, word);
+  }
+});

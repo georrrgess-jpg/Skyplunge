@@ -149,11 +149,11 @@ class Finder {
       if (words) left = left.sort((a, b) => score[b.i] - score[a.i]).slice(0, Math.max(24, left.filter((r) => score[r.i] > DOUBT).length));
       left.sort((a, b) => (q.order === 'new' ? b.taken - a.taken : a.taken - b.taken));
     } else left = [...left].sort((a, b) => score[b.i] - score[a.i]);
-    return { ...this.wall(left, { most, from, spread: !words && own === undefined && !q.order, own: rows[own] }), all: left.length, sign };
+    return { ...this.wall(left, { most, from, spread: !words && own === undefined && !q.order, own: rows[own], finest: !q.order }), all: left.length, sign };
   }
 
   /** Those that are nearly the same share one place on the wall. */
-  wall(list, { most, from, spread, own }) {
+  wall(list, { most, from, spread, own, finest = true }) {
     const ids = [], more = {}, shown = [], days = new Map(), later = [], twins = new Map();
     const join = (r) => {
       if (own && same(own, r, this.cos(own.i, r.i))) return true; // another shot of the very same is no news
@@ -173,7 +173,7 @@ class Finder {
     }
     for (const r of later) if (shown.length < from + most && !join(r)) shown.push(r);
     for (const r of shown.slice(from)) {
-      const [best, ...others] = [r, ...(twins.get(r) || [])].sort(better); // the sharp large one hangs there, not its small copy
+      const [best, ...others] = [r, ...(twins.get(r) || [])].sort(finest ? better : () => 0); // the sharp large one hangs there, not its small copy
       ids.push(best.id);
       if (others.length) more[best.id] = others.map((o) => o.id);
     }

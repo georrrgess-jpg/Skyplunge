@@ -52,7 +52,7 @@ class Sight {
 
 class Speech {
   static async open(dir) {
-    const s = new Speech(), [net, gz] = await Promise.all([load(path.join(dir, 'text.onnx'), 'basic'), fs.promises.readFile(path.join(dir, 'words.gz'))]);
+    const s = new Speech(), [net, gz] = await Promise.all([load(path.join(dir, 'text.onnx'), 'disabled'), fs.promises.readFile(path.join(dir, 'words.gz'))]);
     return Object.assign(s, { net, words: new Words(gz), rows: await fs.promises.open(path.join(dir, 'rows.bin'), 'r'), had: new Map() });
   }
 

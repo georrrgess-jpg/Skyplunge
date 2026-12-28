@@ -5,6 +5,7 @@ const path = require('path');
 const { ort, load, unit } = require('./net');
 
 const SIDE = 640, FACE = 112, SURE = 0.75, OVERLAP = 0.3, MOST = 24;
+const DOTS = 40; // and in dots: below that, strangers come out alike
 const LEAST = 0.035; // of the longer side: smaller ones are people in the background
 // Where the eyes, the nose and the corners of the mouth belong on a face that is compared.
 const PLACE = [[38.2946, 51.6963], [73.5318, 51.5014], [56.0252, 71.7366], [41.5493, 92.3655], [70.7299, 92.2041]];
@@ -66,7 +67,7 @@ class Finder {
       }
     }
     const kept = [];
-    for (const f of found.sort((a, b) => b.sure - a.sure)) if (kept.length < MOST && Math.max(f.box[2], f.box[3]) >= LEAST * SIDE && !kept.some((o) => shared(o.box, f.box) > OVERLAP)) kept.push(f);
+    for (const f of found.sort((a, b) => b.sure - a.sure)) if (kept.length < MOST && Math.max(f.box[2], f.box[3]) >= Math.max(LEAST * SIDE, DOTS * k) && !kept.some((o) => shared(o.box, f.box) > OVERLAP)) kept.push(f);
     const out = [];
     for (const f of kept) {
       const { fc1 } = await this.tell.run({ data: new Tensor('float32', upright({ w, h, rgb }, f.points), [1, 3, FACE, FACE]) });
