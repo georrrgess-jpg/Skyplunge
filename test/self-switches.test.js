@@ -37,6 +37,7 @@ const SWITCHES = [
   }],
   ['share', 'turn on your sharing the PC on two monitors', 'turn off your sharing the PC on two monitors', (b) => (b.parts.share?.share ? b.parts.share.share.on() : b.get('share') !== false)],
   ['goOn', 'keep going when I take the mouse', 'stop going on when I take the mouse', (b) => b.parts.crew.view().goOn],
+  ['suggest', 'turn on your suggestions while I write', 'turn off your suggestions while I write', windows('suggest')],
   ['liveOffer', 'turn on your offering to type live', 'turn off your offering to type live', windows('liveOffer')],
   ['launchAtLogin', 'start with Windows', 'don’t start with Windows', windows('launchAtLogin')],
   ['updates', 'turn on your looking for updates', 'turn off your looking for updates', (b) => b.parts.updates.view().on],
@@ -144,7 +145,7 @@ test('natural conversation is refused where it can’t be had, however it is ask
   b.store.set({ voice: 'natural' });
   b.ctx.settings.sessionSaver = true;
   const { changer } = b.ctx.parts.self.inside, e = catalogue().by.get('conversation');
-  assert.match((await changer.set([{ e, to: 'natural' }])).left[0].why, /Session Saver/);
+  assert.match((await changer.set([{ e, to: 'natural' }])).left[0].why, /cheapest way today/);
   b.ctx.settings.sessionSaver = false;
   b.ctx.parts.talk.call.denied = true;
   await changer.set([{ e, to: 'natural' }]);

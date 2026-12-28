@@ -30,7 +30,7 @@ test('Start preserves each available palette command with exactly one safe choic
 test('common spellings and plain requests rank the corresponding tool or editable draft first', () => {
   const cases = [
     ['open', 'Open '], ['/tim', 'Set a timer for '], ['Remind me', 'Remind me to '],
-    ['Show me first', 'review'], ['show me my dinner plan', 'dinner'], ['plan dinner', 'dinner'],
+    ['Show me first', 'Show me first, '], ['show me my dinner plan', 'dinner'], ['plan dinner', 'dinner'],
     ['open my dinner plan thing', 'dinner'], ['could you pull up that dinner plan thing you have?', 'dinner'],
     ['Dniner planner', 'dinner'], ['diner', 'dinner'], ['dinner plánner', 'dinner'], ['meal prep', 'dinner'],
     ['How do I open the cost coach?', 'coach'], ['save money', 'coach'], ['take a photo', 'camera'],
