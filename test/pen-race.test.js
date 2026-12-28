@@ -113,3 +113,23 @@ test('the cursor goes past a space of theirs while his own is on its way: he loo
   for (let k = 0; k < 20; k += 10) times += (await Promise.all(Array.from({ length: 10 }, (_, i) => one(k + i)))).filter(Boolean).length;
   assert.ok(times > 12, `${times} of 20`);
 });
+
+// "they" and "talk" begin alike: what he types there next reads as it should, and only what is behind the cursor tells.
+test('the cursor goes back over a word, and the next one begins with the same letter: he sees that he is not where he belongs', async () => {
+  const one = async ([word, behind, slow, wait]) => {
+    const doc = paper({ text: BEFORE + behind, slow, late: () => 1 + (wait % 4) }), pen = penOn(Pen, doc, { seed: wait + 5, times: { still: 60, givesUp: 2500, back: 300 } });
+    doc.at = BEFORE.length;
+    let error = null;
+    const done = pen.write(TEXT, { speed: 2400 }).catch((e) => (error = e));
+    await until(() => doc.text.slice(0, doc.at).endsWith(word) || error);
+    doc.at -= word.length;
+    await done;
+    if (doc.slow) await until(() => !doc.queue.length);
+    doc.end();
+    if (doc.text === BEFORE + TEXT + behind) return;
+    assert.ok(error && onlyAdded(doc.text, behind), `he takes it for finished: ${doc.text.slice(BEFORE.length)}`);
+  };
+  const all = [];
+  for (const word of [' they', ' the bakers', ' talk', ' by']) for (const behind of [' ', '', AFTER]) for (const slow of [0, 6]) for (const wait of [0, 7]) all.push([word, behind, slow, wait]);
+  await Promise.all(all.map(one));
+});

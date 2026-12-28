@@ -109,6 +109,7 @@ class Watch {
         if (whole ? line === left : line.startsWith(left)) return false;
       }
     }
+    if (this.astride(at, real)) return false;
     // Or a space of his, or one of theirs is among his words.
     const more = spaces(after, HEAD) - spaces(beyond, HEAD), n = -more, rest = beyond.slice(n);
     const past = more > 0 ? same(after.slice(0, more)) : n > 0 && after.startsWith(rest) && (beyond.length >= NEXT || after === rest);
@@ -118,7 +119,26 @@ class Watch {
     return exact(at.text).endsWith(exact(real).slice(-Math.max(24, real.length - this.good.length + 12)));
   }
 
-  // --- looking ----------------------------------------------------------------------------------------
+  /**
+   * Whether the cursor has gone back over some of his letters and he has typed on there. Where a word and the next one begin alike,
+   * what stands before the cursor reads just as it should ("and t", with "they " behind it): only what is behind it tells.
+   */
+  astride(at, real) {
+    const { beyond, now } = this, text = exact(at.text), after = exact(at.after), next = exact(beyond), whole = at.after.length < NEXT;
+    const lengths = [];
+    for (let n = 1; n <= after.length; n++) if (after.slice(0, n).trim() && (whole ? after.slice(n) === next : next.startsWith(after.slice(n)))) lengths.push(n);
+    if (!lengths.length) return false;
+    const cut = Math.max(0, now.real.length - 300), typed = exact(now.real.slice(cut)), from = Math.max(exact(real.slice(cut)).length, typed.length - 40);
+    for (let end = typed.length; end >= from; end--) {
+      for (let on = 1; on <= 40 && text.endsWith(typed.slice(end - on, end)); on++) {
+        const left = typed.slice(0, end - on), n = lengths.find((i) => left.endsWith(after.slice(0, i)));
+        if (n && text.slice(0, -on).endsWith(left.slice(0, -n).slice(-8))) return true;
+      }
+    }
+    return false;
+  }
+
+    // --- looking ----------------------------------------------------------------------------------------
   async look(letters = READS) {
     const r = this.pen.behind ? await Promise.resolve(this.pen.behind(letters, { after: NEXT })).catch(() => null) : null;
     return typeof r?.text === 'string' ? r : null;
