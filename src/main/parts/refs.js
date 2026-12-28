@@ -512,11 +512,13 @@ module.exports = (ctx) => {
   });
 
   const { where, box } = keeper;
-  return {
+  const api = {
     show, again, close, act, pattern, attention, where, box,
     current: () => (item ? { title: item.title, subject: item.subject, at: item.at, open: item.open, items: item.items.slice(0, item.seen || item.items.length) } : null),
     pictures: (numbers) => (item ? pick(numbers.map((i) => item.items[i - 1]).filter(Boolean)) : Promise.resolve([])),
     seat: async (wish, d) => (item ? (used(), keeper.ask(wish, d)) : null), back: () => keeper.back(), front: () => keeper.front(),
     inside: { finder, pictures, keeper },
   };
+  require('../packs/refs').refs = api; // for longer jobs that need pictures on the way
+  return api;
 };
