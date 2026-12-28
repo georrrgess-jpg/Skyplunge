@@ -56,8 +56,9 @@ function readPlot(lines) {
     if (only && !/^(?:y|f\(x\))$/i.test(only[1])) { p.fixed.push({ label: only[1], key: nameOf(only[1]), value: num(only[2]) }); continue; }
     const own = m && /=/.test(m[2]) ? m : null, sum2 = own ? own[2] : s, eq = /^(.*?[^<>!])=\s*([^=].*)$/.exec(sum2);
     if (eq || (m && /[\p{L}\d)]/u.test(m[2])) || /x/.test(s)) {
-      const right = strip(eq ? eq[2] : m ? m[2] : s), leftName = eq ? strip(eq[1]) : m ? m[1] : '', it = item(own ? own[1] : /^(?:y|[a-z]\s*\([a-z]\))$/i.test(leftName) ? '' : leftName || ' ');
-      p.curves.push({ label: own || !/^\p{L}$/u.test(it.label) ? it.label : '', color: it.color, formula: right, shown: `${eq ? leftName : 'y'} = ${right}`, of: leftName });
+      // "y = 200 * 1.07^x: Savings": what it is called stands behind it as well.
+      const tail = !own && eq ? /^(.+?)\s*:\s*(\p{L}[^=]*)$/u.exec(eq[2]) : null, right = strip(tail ? tail[1] : eq ? eq[2] : m ? m[2] : s), leftName = eq ? strip(eq[1]) : m ? m[1] : '', it = item(tail ? tail[2] : own ? own[1] : /^(?:y|[a-z]\s*\([a-z]\))$/i.test(leftName) ? '' : leftName || ' ');
+      p.curves.push({ label: tail || own || !/^\p{L}$/u.test(it.label) ? it.label : '', color: it.color, formula: right, shown: `${eq ? leftName : 'y'} = ${right}`, of: leftName });
     }
   }
   if (!p.curves.length) return null;

@@ -10,10 +10,10 @@ const { moreOf, supposed, plain } = require('../explain/wishes');
 const { briefOf, besideOf } = require('../explain/plans');
 const { pointsOf, asksOf, termsOf, cardsOf, textOf } = require('../explain/ending');
 const { readAsk, optionIn, markOpen, LETTERS } = require('../explain/ask');
-const { LEVELS, ideaOf, wholeOf, levelIn, pairIn, partIn, putBack } = require('../explain/levels');
+const { LEVELS, ideaOf, wholeOf, levelIn, pairIn, partIn, besideIn, putBack } = require('../explain/levels');
 const { net, about: knows, without, gistOf, near } = require('../explain/knows');
 const { missingOf, worth, setIn, BRIEF } = require('../explain/whole');
-const { wayOf, readyFor } = require('../explain/ways');
+const { wayOf, readyFor, STAYS } = require('../explain/ways');
 const { makeTheme } = require('../drawing/theme');
 const { dataIn } = require('../text/once');
 const { isQuestion } = require('../quick');
@@ -482,6 +482,16 @@ module.exports = (ctx) => {
     return all.find((n) => near(n, name)) || all.filter((n) => near(n.split(' ').at(-1), name)).find((n, _, l) => l.length === 1) || '';
   }
 
+  /** What "that" is when they point at nothing: the part he has just spoken of, else the only one that could be meant. */
+  function spokenOf() {
+    const asked = recentPart(), { text = '', marks = [], ms = 0, seen } = tour;
+    if (asked && partOf(asked)) return partOf(asked);
+    const done = tour.over || !ms ? 1 : Math.min(1, (tour.playing && tour.started ? Date.now() - tour.started : tour.at || 0) / ms), upTo = Math.max(1, Math.ceil(text.length * done));
+    const named = (list) => list.map((m) => (seen?.parts || []).find((p) => p.ids.join() === m.ids.join())?.name).filter(Boolean), told2 = named(marks.filter((m) => m.from < upTo)), all = told2.length ? told2 : named(marks), story = { title: tour.story.title, words: tour.story.world };
+    // Among what was named, one whose inside is known; the latest first.
+    return [...all].reverse().find((n) => readyFor('deeper', n, story)) || all.at(-1) || '';
+  }
+
   function act(name, i) {
     if (!tour) return false;
     if (tour.over) tour.heardAt = Date.now();
@@ -601,7 +611,7 @@ module.exports = (ctx) => {
     const at = `${name ? `“${name}” in ` : ''}${all ? '' : `step ${i + 1}${s?.title ? `, “${s.title}”,` : ''} of `}the explanation “${story.title}”`;
     const scenes = story.scenes.map((x, k) => ({ title: x.title, kind: x.kind, say: x.say, parts: k === i ? story.frame(k, {}).parts.map((p) => p.name) : [] }));
     const brief = briefOf({ title: story.title, world: story.world, scenes, i: all ? -1 : i, part: name, trail: trail.map((t) => t.story.title), asked: tour.wishes, level, kind, about });
-    const way = wayOf(kind, { name, i: all ? -1 : i, about, title: story.title, ids: name ? tour.seen?.parts.find((p) => p.name === name)?.ids : tour.lit });
+    const way = wayOf(kind, { name, i: all ? -1 : i, about, title: story.title, ids: name ? tour.seen?.parts.find((p) => p.name === name)?.ids : [] });
     pause();
     // They were in there before, or it is known here: nothing has to be asked for that.
     const kid = tour.kids?.get(way.key), ready = !kid && readyFor(kind, name, { fine, title: story.title, words: story.world + ' ' + scenes.map((x) => x.title).join(' ') });
@@ -609,7 +619,7 @@ module.exports = (ctx) => {
     deeper = Object.assign(tour, { next: { wishes, level, fine, way } });
     if (ready) return begin(ready.title), ready.lines.forEach((l) => tour.story.add(l)), (tour.old = true), void finish();
     board.tell('canvas:near', { ids: way.how === 'in' ? way.ids : [] });
-    more.send(WANTS[kind](at, about), brief);
+    more.send(WANTS[kind](at, about), way.how === 'beside' ? `${brief}\n${STAYS[kind] || STAYS.all}` : brief);
   }
   /** Where the same can be turned and tried by hand, if there is a place for it. Asked once for each explanation. */
   function toTry() {
@@ -861,13 +871,15 @@ module.exports = (ctx) => {
       if (!there()) return null;
       if (about() && !running && itsTurn()) {
         if (TRY.test(plain(text)) && toTry()) return { care: 'soon', run: async () => (tryIt() ? { answer: '' } : null) };
-        const depth = levelIn(text), two = pairIn(text), it = partIn(text), part = it && partOf(it.name);
+        const depth = levelIn(text), two = pairIn(text), it = partIn(text), part = it && (partOf(it.name) || (it.here ? spokenOf() : ''));
         if (tour.aside?.kind === 'guess' && optionIn(text, tour.truth.options) >= 0) return says(() => guessed(optionIn(text, tour.truth.options)));
         if (putBack(text) && tour.aside?.kind === 'without') return says(() => (whole(), ''));
         if (two && tour.story.scenes[two[0]] && tour.story.scenes[two[1]]) return says(() => (pair(two), ''));
         if (depth) return { care: 'soon', run: async () => (level(depth) ? { answer: '' } : null) };
         // A part by its name, or "this" for the one they point at.
         if (part && it.how === 'without' && without(tour.story, part)) return says(() => take(part));
+        if (it?.how === 'deeper' && !part && it.name && !/^(?:open|look into|go into)\b/.test(plain(text)) && (it.name.match(/\p{L}{3,}/gu) || ['']).every(ofThis)) return { care: 'soon', run: async () => (deepen(it.name, tour.i, { said: text }), true) }; // it was told of, though it is no part of this picture
+        if (besideIn(text)) return { care: 'soon', run: async () => (deepen('', tour.over ? -1 : tour.i, { kind: 'compare', about: besideIn(text), said: text }), true) };
         if (part && it.how === 'deeper') return { care: 'soon', run: async () => (deepen(part, tour.i, { said: text }), true) };
         if (part && it.how === 'what' && (!it.name || (told(part).what && !tour.story.scenes.some((q) => q.terms?.some((w) => near(w.of, part)))))) return { care: 'soon', run: async () => {
           const k = told(part);

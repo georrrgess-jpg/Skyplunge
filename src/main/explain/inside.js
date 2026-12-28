@@ -20,7 +20,7 @@ note Cleft: under a thousandth of a second
 say A signal arrives, and the vesicles empty into the cleft. The messenger drifts across, fits into a receptor, and the next cell fires.
 # cause Why it has to be cleared away
 Messenger stays -> Receptor stays open: nothing takes it out
-Receptor stays open -> No new signal: the cell cannot tell them apart
+Receptor stays open -> No new signal @cross: the cell cannot tell them apart
 say Afterwards the messenger is taken back or broken down. Many medicines work right here: they slow that down, so the signal lasts longer.
 gist Nerve cells hand on their message as a chemical, because a gap lies between them.
 ask Why can a signal go only one way through a synapse? | *Only one side has the messenger | The gap closes | The other side is faster | why: the vesicles are on one side and the receptors on the other` },
@@ -51,7 +51,7 @@ Channel: a gate for one kind of ion
 Pump: pushes against the stream
 say The membrane is two layers of fat molecules. Their heads like water and their tails fear it, so they line up by themselves.
 # compare Two ways through
-: Channel, Pump
+: Channel @filter, Ion pump @battery
 Direction: downhill, uphill
 Energy: none, one ATP
 Speed: millions a second, about 100 a second
@@ -71,9 +71,10 @@ Electrons are set free -> Protons are pumped out: they pile up like water behind
 Protons are pumped out -> The turbine turns: they rush back through it
 The turbine turns -> ATP: the money every cell pays with
 say It works like a dam. Protons are pumped up on one side, rush back through the turbine, and the turning makes ATP.
-# scale How much ATP you turn over
-Kept in the body: 0.05 kg
-Made in a day: 50 kg
+# worked How much ATP you turn over
+given: 50 g of it in the body, 50,000 g made in a day
+50000 / 50 = 1000: so often each one is used again
+answer: a thousand times a day
 say You hold about fifty grams of ATP, yet you make around your own weight of it each day. Every bit is used a thousand times.
 gist A mitochondrion lets protons fall back through a turbine, and that charges the ATP which every cell runs on.
 ask What stops first when the oxygen is gone? | *The pumping of protons | The folds | The outer skin | why: oxygen takes the electrons at the end, without it nothing moves on` },
@@ -101,7 +102,7 @@ say A leaf is thinner than a coin and has four floors. At the top the light is c
 # cause Why the pores close at noon
 Hot dry air -> Water is lost: through the open pore
 Water is lost -> Guard cells go limp: they hold the pore open only when full
-Guard cells go limp -> The pore closes: the leaf saves its water
+Guard cells go limp -> The pore closes @lock: the leaf saves its water
 say Two guard cells stand around each pore. Full of water they bend and open it. When it gets too dry they go limp and it shuts.
 gist A leaf lets air in through pores and shuts them when water runs short.
 ask Why does a plant grow less on a hot dry day, in spite of all the sun? | *Closed pores let no CO2 in | Too much light harms sugar | The roots stop | why: with the pores shut it saves water, but the air for sugar stays outside` },
@@ -194,8 +195,8 @@ Uranium -> New neutrons @spark: 2 or 3 of them
 New neutrons -> Uranium: hit the next ones
 say A neutron hits a uranium atom, and it splits. Heat is set free and two or three new neutrons, and each of these can split another.
 # cause How it stays calm
-Rods go in -> Neutrons are swallowed: boron or cadmium eats them
-Neutrons are swallowed -> One in, one out: each split sets off just one more
+Rods go in @down -> Neutrons are swallowed: boron or cadmium eats them
+Neutrons are swallowed -> One in, one out @cycle: each split sets off just one more
 One in, one out -> Steady heat: neither fading nor growing
 say Control rods swallow the neutrons that are too many. If each split sets off exactly one more, the heat stays the same.
 # scale The same heat from
@@ -206,27 +207,27 @@ gist In the core each split sets off the next one, and the rods keep it at exact
 ask What do the rods do in an emergency? | *Drop in all the way | Come out | Heat up the water | why: with all of them in, too few neutrons are left to go on` },
   { of: /^(?:the )?(?:nucleus|protons?|neutrons?|atomic nucleus)$/i, about: /atom|element|chemist|physic|radioact|isotope/i, title: 'Inside the nucleus of an atom @science', text: `
 # zoom From the atom to the quark
-Atom -> Nucleus -> Proton
-Up quark: two of them
-Down quark: one of them
-Gluons: hold them together
+Atom -> Its nucleus @atom -> Proton @plus
+Up quark @plus: two of them
+Down quark @minus: one of them
+Gluons @link: hold them together
 say In the middle of the atom sits the nucleus, made of protons and neutrons. Each of these is made of three quarks.
 # scale If the atom were a stadium
-Nucleus: 0.001 m, a pinhead
+The nucleus @pin: 0.001 m, a pinhead
 Atom: 100 m, the stadium
 say If the atom were a stadium, the nucleus would be a pinhead in the middle of the field. Nearly all the weight sits in that pinhead.
 # cause Why it does not fly apart
-Protons push each other away -> A stronger force is needed: like charges repel
+Protons push each other away @plus -> A stronger force is needed @magnet: like charges repel
 A stronger force is needed -> The strong force holds them: a hundred times stronger, but only when they touch
 say Protons repel each other, and hard. But when they touch, the strong force holds them, a hundred times stronger than the push.
 gist The nucleus is a tiny knot of protons and neutrons, held by a force that only works when they touch.
 ask Why are very large nuclei radioactive? | *The push reaches further than the hold | They have no neutrons | They are too hot | why: every proton pushes all the others, but is held only by its neighbours` },
   { of: /^(?:the )?(?:cochlea|inner ear|hair cells?)$/i, title: 'Inside the cochlea @body', text: `
 # steps From a shake to a sound
-Knock @drum: the stirrup taps on the window
+Knock @bell: the stirrup taps on the window
 Wave @wave: runs through the liquid
 Bend @hair: tiny hairs are bent
-Signal @bolt: the nerve carries it on
+Nerve signal @bolt: the nerve carries it on
 say The last little bone taps on a window. Behind it liquid begins to swing, and thousands of tiny hairs are bent by it.
 # spectrum Each place has its own note
 Entrance -> Tip: 20000 to 20 Hz
@@ -243,7 +244,7 @@ gist The cochlea sorts sound by place: every note bends its own hairs.
 ask Why do old people often lose the high notes first? | *Those hairs sit at the entrance | High notes are quieter | The nerve gets shorter | why: every sound passes there, so these hairs are worn the most` },
   { of: /^(?:the )?(?:retina|macula|rods?|cones?)$/i, about: /eye|see|sight|vision|light/i, title: 'Inside the retina @body', text: `
 # compare Two kinds of cells that see
-: Rods, Cones
+: Rods @moon, Cones @palette
 How many: 120 million, 6 million
 Good at: dim light, colour
 Where: around the edge, in the middle
@@ -276,7 +277,7 @@ say With every step on the stairs a knee carries about four times your weight. W
 gist A knee lasts because smooth cartilage slides and a cushion spreads the load.
 ask Why does cartilage heal so slowly? | *No blood vessels run through it | It is too soft | It is never used | why: food only gets in with the fluid that is pressed in and out as you move` },
   { of: /^(?:the )?(?:magma chambers?|magma reservoir|chamber)$/i, about: /volcan|erupt|magma/i, title: 'Inside a magma chamber @earth', text: `
-# parts Where the magma waits
+# parts Where the magma waits in the volcano
 Magma chamber: melt and crystals, like slush
 Main vent: the way up
 Crater: the way out
@@ -284,7 +285,7 @@ say A magma chamber is no lake of fire. Most of the time it is more like slush: 
 # cause What wakes it up
 Fresh magma comes from below -> It gets hotter: the slush melts
 It gets hotter -> Gas is set free: water and CO2 can no longer stay dissolved
-Gas is set free -> The roof cracks: the pressure looks for a way out
+Gas is set free -> The roof cracks @fire: the pressure looks for a way out
 say Fresh hot magma from below can wake it within weeks. The slush melts, gas is set free, and the pressure cracks the roof.
 # spectrum How thick it is decides
 Runny -> Stiff: 45 to 75 % silica
@@ -295,7 +296,7 @@ say Runny magma lets its gas go and flows. Stiff magma holds it in, until it blo
 gist A chamber erupts when fresh heat sets gas free and stiff magma will not let it out.
 ask Which one is more dangerous to stand beside? | *One with stiff magma | One with runny magma | Both the same | why: stiff magma traps gas until it bursts` },
   { of: /^(?:the )?(?:generators?|alternators?|dynamo|rotor|stator)$/i, about: /power|dam|wind|turbine|electric|station|dynamo|motor/i, title: 'Inside a generator @machine', text: `
-# parts A magnet and a coil
+# parts A motor, turned by hand
 Magnet: makes the field
 Coil: copper wire, wound many times
 Shaft: is turned from outside
@@ -324,7 +325,7 @@ Ribosome -> Protein: builds it, letter by letter
 say The plan itself never leaves the nucleus. A copy of one gene goes out, and a ribosome reads it and builds the protein.
 # scale How much fits in there
 Nucleus: 0.000006 m
-DNA of one cell: 2 m
+DNA of one cell @dna: 2 m
 say Two metres of DNA are packed into a nucleus of six thousandths of a millimetre. That is like forty kilometres of thread in a tennis ball.
 gist The nucleus keeps the plan safe and lets only copies out.
 ask A skin cell and a nerve cell have the same DNA. Why are they so different? | *They read different genes | One has lost some | Their letters differ | why: each cell copies only the genes it needs` },

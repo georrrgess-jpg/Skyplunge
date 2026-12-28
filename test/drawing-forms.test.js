@@ -128,6 +128,7 @@ test('what a curve runs over is understood however it is written', () => {
     const p = readPlot(['y = 200 * 1.07^x', line]);
     assert.deepEqual([p.curves.length, p.x?.lo, p.x?.hi], [1, lo, hi], line);
   }
+  assert.deepEqual(readPlot(['y = 200 * 1.07^x: Savings', 'x: 0 to 9']).curves.map((c) => [c.label, c.formula]), [['Savings', '200 * 1.07^x']]);
   const t = readPlot(['h = 5*t^2', 't from 0 to 3 seconds']);
   assert.deepEqual([t.runs, t.x.hi, t.x.name], ['t', 3, 'seconds']);
 });
