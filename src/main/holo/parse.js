@@ -22,7 +22,7 @@ const COLOURS = {
   purple: '#8e5bf0', violet: '#8e5bf0', magenta: '#d946b8', pink: '#f582ae', brown: '#8a5a3b', tan: '#cfa97a', beige: '#e3d3b4', sand: '#dcc28c', white: '#f4f5f7', cream: '#f3ead7', silver: '#c9ced6', grey: '#8d939e', gray: '#8d939e', steel: '#9aa5b1', black: '#23262d', dark: '#3a3f4a',
   copper: '#c8743c', bronze: '#a9743b', wood: '#a8713f', brick: '#b5553c', stone: '#9d978c', skin: '#e8b796', lava: '#ff5a1f', ice: '#bfe6ff', grass: '#5fae4b', leaf: '#4c9f4a', water: '#3d9be0',
 };
-const FINISH = new Set(['metal', 'glass', 'glow', 'matt', 'rough', 'shiny']);
+const FINISH = new Set(['metal', 'glass', 'glow', 'matt', 'rough', 'shiny', 'wood', 'bone', 'flesh', 'cloth']);
 const FINISH_ALSO = { matte: 'matt', glowing: 'glow', glossy: 'shiny', polished: 'shiny', metallic: 'metal', transparent: 'glass', clear: 'glass', see: 'glass' };
 // Said of a material, these bring their finish along.
 const BRINGS = { gold: 'metal', silver: 'metal', steel: 'metal', copper: 'metal', bronze: 'metal', lava: 'glow', ice: 'glass', water: 'glass', stone: 'rough', brick: 'rough' };

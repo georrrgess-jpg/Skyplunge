@@ -6,49 +6,100 @@ import { skin } from './holo-skins.js';
 /** What all materials share. Set once a frame. */
 export const shared = {
   uTime: { value: 0 }, uReveal: { value: 0 }, uCut: { value: 0 }, uCutWay: { value: 0 }, uHolo: { value: 0 }, uPlan: { value: 0 }, uTint: { value: new T.Color('#ffb020') }, uRoot: { value: new T.Matrix4() }, uLow: { value: -1 }, uHigh: { value: 1 }, uDim: { value: 0 },
+  uPass: { value: 0 }, uGround: { value: -1 }, // what is being drawn: 0 the picture, 1 the shadow on the ground, 2 the mirror image in it
 };
 
 const HEAD = `
-varying vec3 vRoot; varying vec3 vHere; varying vec2 vAlong; varying vec3 vEye; varying vec3 vOut;
+varying vec3 vRoot; varying vec3 vHere; varying vec2 vAlong; varying vec3 vEye; varying vec3 vOut; varying float vTall;
 uniform mat4 uRoot; uniform vec3 uShift;`;
 const FRAG = `
-varying vec3 vRoot; varying vec3 vHere; varying vec2 vAlong; varying vec3 vEye; varying vec3 vOut;
-uniform float uTime, uReveal, uCut, uCutWay, uHolo, uPlan, uLow, uHigh, uCuts, uFlow, uLit, uFlowOn, uDim, uGrain, uRough, uMelt;
-uniform vec3 uTint;
+varying vec3 vRoot; varying vec3 vHere; varying vec2 vAlong; varying vec3 vEye; varying vec3 vOut; varying float vTall;
+uniform float uTime, uReveal, uCut, uCutWay, uHolo, uPlan, uLow, uHigh, uCuts, uFlow, uLit, uFlowOn, uDim, uGrain, uKind, uSeed, uWide, uMelt, uPass, uGround, uClear, uGlows;
+uniform vec3 uTint, uAlongs, uAcross;
 float grain(vec3 p) { return fract(sin(dot(floor(p * 34.0), vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
 float bump3(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); vec2 e = vec2(0.0, 1.0);
   #define H3(o) fract(sin(dot(i + o, vec3(127.1, 311.7, 74.7))) * 43758.5453)
   return mix(mix(mix(H3(e.xxx), H3(e.yxx), f.x), mix(H3(e.xyx), H3(e.yyx), f.x), f.y), mix(mix(H3(e.xxy), H3(e.yxy), f.x), mix(H3(e.xyy), H3(e.yyy), f.x), f.y), f.z); }
-float cloud3(vec3 p) { return bump3(p) * 0.53 + bump3(p * 2.1) * 0.27 + bump3(p * 4.3) * 0.13 + bump3(p * 9.0) * 0.07; }`;
+float cloud3(vec3 p) { return bump3(p) * 0.53 + bump3(p * 2.1) * 0.27 + bump3(p * 4.3) * 0.13 + bump3(p * 9.0) * 0.07; }
+/** What a material looks like from nearby. @returns its colour; relief is how high it stands, gloss how much rougher it is there */
+vec3 close_(vec3 c, out float relief, out float gloss) {
+  relief = 0.0; gloss = 0.0;
+  if (uKind < 0.5) return c;
+  vec3 p = vHere * uGrain + uSeed * 7.0;
+  if (uKind < 1.5) { float n = cloud3(p); relief = n * 0.5; return c * (0.7 + 0.58 * n); } // rough: stone, soil, plaster
+  if (uKind < 2.5) { // wood: rings of a trunk, sawn through, with fibres and pores along the grain
+    float l = dot(vHere, uAlongs) * uWide; vec3 rest = vHere * uWide - uAlongs * l; float x = dot(rest, uAcross); vec2 s = vec2(x, dot(rest, cross(uAlongs, uAcross)));
+    float far = clamp(1.6 - fwidth(x) * 42.0 - fwidth(s.y) * 42.0, 0.0, 1.0), warp = bump3(vec3(s * 1.1, l * 0.32) + uSeed * 19.0) + 0.35 * bump3(vec3(s * 2.6, l * 0.9) + uSeed * 31.0);
+    float r = length(s - vec2(uSeed * 0.9 - 0.45, -0.75 - uSeed * 0.9)) + warp * 0.42, ring = fract(r * 7.0), late = smoothstep(0.25, 0.86, ring) * (1.0 - smoothstep(0.9, 1.0, ring));
+    float fibre = bump3(vec3(s * 46.0, l * 1.3 + uSeed * 9.0)), pore = smoothstep(0.66, 0.86, bump3(vec3(s * 92.0, l * 4.0))) * far;
+    float t = 0.5 + 0.42 * (late - 0.4) + (fibre - 0.5) * 0.34 * far - pore * 0.22 + (bump3(vec3(uSeed * 40.0, 3.0, 5.0)) - 0.5) * 0.34;
+    relief = (fibre * 0.05 - pore * 0.12) * far; gloss = late * -0.08;
+    return mix(c * vec3(0.66, 0.5, 0.37), c * vec3(1.16, 1.12, 1.06), clamp(t, 0.0, 1.0));
+  }
+  if (uKind < 3.5) { float l = dot(vHere, uAlongs) * uWide; vec3 rest = vHere * uWide - uAlongs * l; float x = rest.x + rest.y + rest.z, far = clamp(1.4 - fwidth(x) * 60.0, 0.0, 1.0), n = bump3(vec3(x * 110.0, l * 1.5, 0.0)); gloss = (n - 0.5) * 0.1 * far + (cloud3(p * 0.7) - 0.5) * 0.1; return c * (1.0 + (n - 0.5) * 0.05 * far); } // metal, brushed so finely that it is hardly seen
+  if (uKind < 4.5) { float n = cloud3(p * 1.4), pit = smoothstep(0.62, 0.8, bump3(p * 9.0)); relief = n * 0.4 - pit * 0.12; return mix(c * vec3(0.72, 0.6, 0.46), c * 1.05, smoothstep(0.18, 0.62, n)) * (1.0 - pit * 0.12); } // bone
+  if (uKind < 5.5) { float n = cloud3(p * 1.2), v = 1.0 - smoothstep(0.0, 0.07, abs(bump3(p * 2.2 + n * 2.0) - 0.5)); relief = n * 0.45 + v * 0.05; gloss = (n - 0.5) * 0.25; return mix(c * vec3(0.8, 0.62, 0.64), c * vec3(1.08, 1.05, 1.03), smoothstep(0.2, 0.75, n)) * (1.0 - v * 0.1); } // flesh
+  float w = sin(dot(vHere, vec3(1.0, 0.35, 0.2)) * uGrain * 26.0) * sin(dot(vHere, vec3(-0.3, 1.0, 0.35)) * uGrain * 26.0); // cloth and leather
+  relief = w * 0.05 + cloud3(p) * 0.2; return c * (0.86 + 0.1 * w + 0.16 * cloud3(p * 1.5));
+}`;
+
+const KINDS = { rough: 1, wood: 2, metal: 3, bone: 4, flesh: 5, cloth: 6 };
+let seeds = 0;
+/** Along what the grain of a part runs, across what, and how wide it is there: x, y and z of the shape itself */
+function fibres(p) {
+  const [a = 1, b = a, c = b] = p.size, s = p.shape, of = s === 'box' ? [a, b, c] : s === 'slab' && p.points ? [0, 1].map((k) => Math.max(...p.points.map((q) => q[k] || 0)) - Math.min(...p.points.map((q) => q[k] || 0))).concat(p.thick ?? 0.18) : ['tube', 'pipe', 'capsule', 'cone'].includes(s) ? [a * 2, b * 1.01, a * 2] : [2, 2.2, 2].map((v) => v * (Math.max(...(p.points || [[1]]).flat().map(Math.abs)) || a));
+  const order = p.along ? [p.along, ...['x', 'y', 'z'].filter((k) => k !== p.along)].map((k) => 'xyz'.indexOf(k)) : [0, 1, 2].sort((i, j) => of[j] - of[i]), unit = (k) => new T.Vector3().setComponent(k, 1);
+  return { long: unit(order[0]), across: unit(order[1]), wide: 1 / Math.max(0.001, p.wide || of[order[1]]) };
+}
 
 /** Takes a material into the fold. @param p the part  @returns the material with its own uniforms in userData.u */
 export function dress(m, p) {
-  const u = { uShift: { value: new T.Vector3() }, uCuts: { value: p.whole ? 0 : 1 }, uFlow: { value: p.flow ? 1 / p.flow : 0 }, uFlowOn: { value: p.flow && !p.bead ? 1 : 0 }, uLit: { value: 0 }, uGrain: { value: p.grain || 2 }, uRough: { value: p.finish === 'rough' && !p.skin ? 1 : 0 }, uMelt: { value: p.finish === 'glow' && p.colour === '#ff5a1f' ? 1 : 0 } };
+  const f = fibres(p), kind = p.skin ? 0 : KINDS[p.finish] || 0;
+  const u = {
+    uShift: { value: new T.Vector3() }, uCuts: { value: p.whole ? 0 : 1 }, uFlow: { value: p.flow ? 1 / p.flow : 0 }, uFlowOn: { value: p.flow && !p.bead ? 1 : 0 }, uLit: { value: 0 }, uGrain: { value: p.grain || 2 },
+    uKind: { value: kind }, uSeed: { value: p.seed ?? (seeds++ * 0.618) % 1 }, uWide: { value: f.wide }, uAlongs: { value: f.long }, uAcross: { value: f.across }, uClear: { value: p.finish === 'glass' ? 1 : 0 }, uGlows: { value: p.finish === 'glow' || p.skin === 'sun' ? 1 : 0 }, uMelt: { value: p.finish === 'glow' && p.colour === '#ff5a1f' ? 1 : 0 },
+  };
   m.userData.u = u;
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, shared, u);
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>${HEAD}`).replace('#include <project_vertex>', `#include <project_vertex>
-      vec4 inRoot = uRoot * modelMatrix * vec4(transformed, 1.0);
-      vRoot = inRoot.xyz - uShift; vHere = position; vAlong = uv; vEye = -mvPosition.xyz; vOut = normalize(normalMatrix * objectNormal);`);
+      vec4 mine = vec4(transformed, 1.0);
+      #ifdef USE_INSTANCING
+        mine = instanceMatrix * mine;
+      #endif
+      vec4 world_ = modelMatrix * mine; vTall = world_.y;
+      vRoot = (uRoot * world_).xyz - uShift; vHere = position; vAlong = uv; vEye = -mvPosition.xyz; vOut = normalize(transformedNormal);`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>${FRAG}`)
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+      if (uPass > 1.5 && vTall < uGround) discard;
       if (uCuts > 0.5 && uCut > 0.001) {
         // It opens like a door: the piece that is gone grows from nothing to a quarter, or to the front half.
         float gone = uCutWay > 0.5 ? (vRoot.z > mix(uHigh * 3.0 + 1.0, 0.0, uCut) ? 1.0 : 0.0) : (abs(atan(vRoot.x, vRoot.z) - 0.7854) < 0.7854 * uCut ? 1.0 : 0.0);
         if (gone > 0.5) discard;
       }
       float edge = (vRoot.y - uLow) / max(0.001, uHigh - uLow) - uReveal + (grain(vRoot) - 0.5) * 0.05;
-      if (edge > 0.0) discard;`)
+      if (edge > 0.0) discard;
+      float relief, gloss;`)
       .replace('#include <color_fragment>', `#include <color_fragment>
-      if (uRough > 0.5) diffuseColor.rgb *= 0.68 + 0.62 * cloud3(vHere * uGrain);`)
+      diffuseColor.rgb = close_(diffuseColor.rgb, relief, gloss);`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+      roughnessFactor = clamp(roughnessFactor + gloss, 0.04, 1.0);`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      if (uKind > 0.5) { // the relief of the material, as a change of the way the skin faces
+        vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx); float det = dot(sx, r1); vec2 dh = clamp(vec2(dFdx(relief), dFdy(relief)), -0.2, 0.2) * 0.02;
+        normal = normalize(abs(det) * normal - sign(det) * (dh.x * r1 + dh.y * r2));
+      }`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-      if (uMelt > 0.5) { float hot = cloud3(vHere * uGrain * 0.8 + vec3(0.0, -uTime * 0.5, uTime * 0.12)); vec3 melt = mix(vec3(0.42, 0.03, 0.0), mix(vec3(1.0, 0.27, 0.02), vec3(1.0, 0.82, 0.3), smoothstep(0.5, 0.75, hot)), smoothstep(0.28, 0.5, hot)); totalEmissiveRadiance = melt; diffuseColor.rgb = melt * 0.4; }`)
+      if (uMelt > 0.5) { float hot = cloud3(vHere * uGrain * 0.8 + vec3(0.0, -uTime * 0.5, uTime * 0.12)); vec3 melt = mix(vec3(0.42, 0.03, 0.0), mix(vec3(1.35, 0.33, 0.02), vec3(1.7, 1.25, 0.42), smoothstep(0.5, 0.75, hot)), smoothstep(0.28, 0.5, hot)); totalEmissiveRadiance = melt; diffuseColor.rgb = melt * 0.4; }`)
       .replace('#include <opaque_fragment>', `
       float side = 1.0 - abs(dot(normalize(vEye), normalize(vOut)));
+      if (uClear > 0.5) diffuseColor.a = mix(diffuseColor.a, 0.9, pow(side, 3.0) * 0.8); // glass is seen by its edges
+      if (uKind > 4.5 && uKind < 5.5) outgoingLight += diffuseColor.rgb * vec3(1.0, 0.24, 0.18) * pow(side, 2.4) * 0.3; // light comes through flesh where it is thin
       if (!gl_FrontFacing && uCut > 0.001 && uCuts > 0.5) outgoingLight = (diffuseColor.rgb * 0.88 + totalEmissiveRadiance * 0.45) * (0.72 + 0.5 * cloud3(vRoot * uGrain * 0.9)); // the cut face: plain, so that it looks solid
-      if (uFlowOn > 0.5) outgoingLight += diffuseColor.rgb * 1.5 * pow(0.5 + 0.5 * sin((vAlong.x * 3.0 - uTime * uFlow) * 6.28318), 7.0) + vec3(0.25) * pow(0.5 + 0.5 * sin((vAlong.x * 3.0 - uTime * uFlow) * 6.28318), 22.0);
+      if (uGlows < 0.5) outgoingLight = min(outgoingLight, vec3(1.16)); // only what shines by itself spills its light, and not each gleam
+      if (uFlowOn > 0.5) outgoingLight += diffuseColor.rgb * 0.9 * pow(0.5 + 0.5 * sin((vAlong.x * 3.0 - uTime * uFlow) * 6.28318), 7.0) + vec3(0.25) * pow(0.5 + 0.5 * sin((vAlong.x * 3.0 - uTime * uFlow) * 6.28318), 22.0);
       outgoingLight += uTint * smoothstep(-0.07, 0.0, edge) * 2.6 * step(uReveal, 1.1);
-      outgoingLight += (uTint * 0.6 + diffuseColor.rgb * 0.5) * uLit * (0.22 + 0.75 * pow(side, 2.0));
+      outgoingLight += (uTint * 0.6 + diffuseColor.rgb * 0.5) * uLit * (0.12 + 0.75 * pow(side, 2.0));
       outgoingLight *= 1.0 - uDim * 0.72 * (1.0 - uLit);
       if (uHolo > 0.001) {
         float lum = dot(outgoingLight, vec3(0.3, 0.55, 0.15));
@@ -60,25 +111,30 @@ export function dress(m, p) {
       if (uPlan > 0.001) {
         outgoingLight = mix(outgoingLight, vec3(0.008, 0.03, 0.12) + diffuseColor.rgb * 0.02 + vec3(0.06, 0.2, 0.6) * pow(side, 3.0), uPlan);
       }
-      #include <opaque_fragment>`);
+      #include <opaque_fragment>
+      if (uPass > 0.5 && uPass < 1.5) gl_FragColor = vec4(0.0, 0.0, 0.0, pow(clamp(1.0 - (vTall - uGround) / 1.7, 0.0, 1.0), 1.6) * (uClear > 0.5 ? 0.3 : 1.0));`);
   };
   m.customProgramCacheKey = () => 'bob';
   return m;
 }
 
-const GLASS = 0.32;
+const GLASS = 0.28;
 export function material(p) {
   const colour = p.colour || '#aeb6c4', o = { color: colour, side: T.DoubleSide };
   if (p.skin) Object.assign(o, { map: skin(p.skin, p.size[0] || 1), color: '#ffffff', roughness: 0.85, metalness: 0 });
-  if (p.skin === 'sun') return dress(new T.MeshStandardMaterial({ map: o.map, color: '#000000', emissive: '#ffffff', emissiveMap: o.map, emissiveIntensity: 1.25, side: T.DoubleSide }), p);
+  if (p.skin === 'sun') return dress(new T.MeshStandardMaterial({ map: o.map, color: '#000000', emissive: '#ffffff', emissiveMap: o.map, emissiveIntensity: 1.35, side: T.DoubleSide }), p);
   if (p.void) return dress(new T.MeshStandardMaterial({ color: '#000000', roughness: 1, envMapIntensity: 0 }), p);
   const kind = p.finish;
-  if (kind === 'glow') Object.assign(o, { emissive: colour, emissiveIntensity: 0.95, roughness: 0.5 });
-  else if (kind === 'metal') Object.assign(o, { metalness: 0.92, roughness: 0.3, envMapIntensity: 1.25 });
-  else if (kind === 'glass') Object.assign(o, { transparent: true, opacity: p.soft ?? GLASS, roughness: 0.06, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.04, depthWrite: false, envMapIntensity: 1.4, side: T.FrontSide });
-  else if (kind === 'shiny') Object.assign(o, { roughness: 0.34, clearcoat: 0.8, clearcoatRoughness: 0.18 });
+  if (kind === 'glow') Object.assign(o, { emissive: colour, emissiveIntensity: 1.2, roughness: 0.5 });
+  else if (kind === 'metal') Object.assign(o, { metalness: 0.94, roughness: p.polish ?? 0.3, envMapIntensity: 1.7 });
+  else if (kind === 'glass') Object.assign(o, { transparent: true, opacity: p.soft ?? GLASS, roughness: 0.05, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.03, depthWrite: false, envMapIntensity: 1.6, side: T.FrontSide });
+  else if (kind === 'shiny') Object.assign(o, { roughness: 0.36, clearcoat: 1, clearcoatRoughness: 0.08 });
+  else if (kind === 'flesh') Object.assign(o, { roughness: 0.46, clearcoat: 0.55, clearcoatRoughness: 0.24, envMapIntensity: 0.9 });
+  else if (kind === 'wood') Object.assign(o, { roughness: 0.58, envMapIntensity: 0.85 });
+  else if (kind === 'bone') Object.assign(o, { roughness: 0.55, envMapIntensity: 0.9 });
+  else if (kind === 'cloth') Object.assign(o, { roughness: 0.92, envMapIntensity: 0.6 });
   else if (kind === 'rough') Object.assign(o, { roughness: 0.96, envMapIntensity: 0.7 });
-  else if (!p.skin) Object.assign(o, { roughness: 0.6 });
+  else if (!p.skin) Object.assign(o, { roughness: 0.55 });
   const m = new T[o.clearcoat ? 'MeshPhysicalMaterial' : 'MeshStandardMaterial'](o);
   if (p.air) Object.assign(m, { opacity: 0.12, side: T.FrontSide });
   return dress(m, p);
@@ -92,14 +148,14 @@ export function room(renderer) {
     m.lookAt(0, 0, 0);
     s.add(m);
   };
-  s.add(new T.Mesh(new T.SphereGeometry(20, 24, 16), new T.MeshBasicMaterial({ color: '#525a6e', side: T.BackSide })));
-  panel('#ffffff', 7, 8, 5, -5, 9, 7);
-  panel('#cfe0ff', 3.5, 5, 9, 11, 3, 2);
-  panel('#ffd9b8', 2.6, 6, 6, -11, -1, -4);
-  panel('#ffffff', 2.4, 14, 1.4, 0, 2, -12);
-  panel('#a9b4cc', 1.7, 18, 18, 0, -10, 0);
-  panel('#dfe8ff', 1.5, 12, 5, 2, -4, 11);
-  const made = new T.PMREMGenerator(renderer), map = made.fromScene(s, 0.03).texture;
+  s.add(new T.Mesh(new T.SphereGeometry(20, 24, 16), new T.MeshBasicMaterial({ color: '#4a5268', side: T.BackSide })));
+  panel('#fff6ea', 7, 8, 6, -6, 10, 7); // the large one above, a little warm
+  panel('#dce8ff', 3.6, 1.8, 13, 10, 3, 5); // two upright strips, which draw a long line of light on everything round
+  panel('#ffffff', 2.8, 1.2, 12, -11, 2, 3);
+  panel('#ffcfa6', 3, 6, 5, -9, -1, -7);
+  panel('#bcd2ff', 5, 12, 2.2, 3, 5, -12);
+  panel('#8f9bb8', 1.3, 18, 18, 0, -10, 0);
+  const made = new T.PMREMGenerator(renderer), map = made.fromScene(s, 0.025).texture;
   made.dispose();
   return map;
 }

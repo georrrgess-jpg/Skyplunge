@@ -1,11 +1,16 @@
 // The model itself: its parts as things in space, how they move, come apart and open.
 import * as T from '/three/three.module.min.js';
-import { shapeOf, turnOf, curveOf } from './holo-shapes.js';
+import { shapeOf, turnOf, curveOf, mirrored } from './holo-shapes.js';
+import { without } from './holo-solid.js';
 import { material, dress, shared, ringLook, swirlLook, lensLook, jetLook, dots, spot } from './holo-look.js';
 
 const TAU = Math.PI * 2, AXIS = { x: new T.Vector3(1, 0, 0), y: new T.Vector3(0, 1, 0), z: new T.Vector3(0, 0, 1) };
 const keyOf = (s) => String(s || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 const SOLID_BALL = new Set(['ball', 'shell', 'dots']);
+const SHINES = 1; // the layer of what is only light, see holo-stage.js: it throws no shadow on the ground
+const ENTER = 0.62, SPREAD = 1.15; // how long a part takes to its place, in seconds, and over how long they set out
+const clamp01 = (v) => Math.min(1, Math.max(0, v));
+const land = (t) => 1 - (1 - t) ** 3;
 
 /** The shadow of something in four dimensions */
 function tesseract(p) {
@@ -42,6 +47,7 @@ export class Body {
     this.apart = 0;
     this.wires = [];
     this.wired = 0; // how many of the parts have their lines already
+    this.holes = model.parts.filter((p) => p.cuts); // what is taken out of others, and is not there itself
     for (const p of model.parts) this.add(p);
     this.measure();
   }
@@ -73,6 +79,7 @@ export class Body {
       one.start = d.lengthSq() > 0.001 && !p.orbit.r ? Math.atan2(-d.z, d.x) : this.parts.length * 2.4;
       const n = 128, way = new T.LineLoop(new T.BufferGeometry().setFromPoints(Array.from({ length: n }, (_, i) => new T.Vector3(Math.cos((i / n) * TAU) * one.far, 0, Math.sin((i / n) * TAU) * one.far))), new T.LineBasicMaterial({ color: '#8fb4ff', transparent: true, opacity: one.sun?.p.orbit ? 0.16 : 0.3, depthWrite: false }));
       way.raycast = () => {};
+      way.layers.set(SHINES);
       if (one.sun) one.sun.hold.add(way);
       else (way.position.y = p.at[1]), this.root.add(way);
     }
@@ -84,6 +91,7 @@ export class Body {
   /** What there is to see of a part */
   fill(one, own, round, out) {
     let { p } = one;
+    if (p.cuts) return;
     const { spin } = one, put = (o) => ((o.userData.part = one), spin.add(o), one.meshes.push(o), o);
     if (p.four) {
       const g = tesseract(p);
@@ -94,44 +102,53 @@ export class Body {
     if (p.shape === 'dots') {
       const m = put(dots(p, p.smoke ? 'smoke' : p.fountain ? 'fountain' : 'still'));
       m.raycast = () => {};
+      m.layers.set(SHINES);
       return;
     }
     if (p.rings || p.swirl) {
       const [from, to] = p.rings || p.swirl, m = put(new T.Mesh(new T.RingGeometry(from, to, 160, 1).rotateX(-Math.PI / 2), (p.rings ? ringLook : swirlLook)(from, to)));
       m.renderOrder = 3;
+      m.layers.set(SHINES);
       return;
     }
     if (p.faces) {
       const r = p.size[0], m = put(new T.Mesh(new T.RingGeometry(r * 0.8, r * 1.5, 96, 3), lensLook(r)));
       m.renderOrder = 2; // behind the near half of what goes round it
+      m.layers.set(SHINES);
       return;
     }
     if (p.jet || p.flame) {
       const m = put(new T.Mesh(new T.ConeGeometry(p.size[0], p.size[1], 40, 1, true), jetLook(p.colour, p.flame)));
       if (!p.flame) m.scale.y = -1; // it widens outwards
       m.renderOrder = 4;
+      m.layers.set(SHINES);
       return;
     }
     const big = Math.max(0.05, ...(p.points ? p.points.flat().map(Math.abs) : p.size.slice(0, 3)));
     if (p.points && p.shape === 'path' && p.bead) p = one.p = { ...p, size: [p.size[0] ?? 0.02], soft: 0.3 };
-    const g = shapeOf(p), mat = material({ ...p, grain: 5 / big });
+    let g = shapeOf(p);
+    const mat = material({ ...p, grain: p.grain || 5 / big });
+    const holes = this.holes.filter((h) => h.cuts === p.id);
+    if (p.hollow || holes.length) g = this.carve(p, g, holes);
     if (out) g.translate(...out);
     if (p.lift) g.translate(0, p.lift, 0);
     if (p.squash) g.scale(...p.squash);
+    if (p.mirror) g = mirrored(g, p.mirror);
     if (p.flat) g.scale(1, p.flat, 1);
     if (p.phase) g.rotateY((p.phase * Math.PI) / 180);
     if (p.air) mat.depthWrite = false;
     one.mats.push(mat);
-    const n = p.copies?.n || 1;
+    const more = p.copies?.more, n = (p.copies?.n || 1) * (more?.n || 1);
     if (n > 1) {
       const m = put(new T.InstancedMesh(g, mat, n)), at = new T.Matrix4(), q = new T.Quaternion(), v = new T.Vector3(), one3 = new T.Vector3(1, 1, 1);
       if (round && !own) {
         // Seen from the middle: the place and the lean of the first, taken round.
         const lean = new T.Matrix4().compose(one.hold.position.clone(), new T.Quaternion().setFromEuler(turnOf(p.turn)), one3);
         one.hold.position.set(0, 0, 0);
-        for (let i = 0; i < n; i++) m.setMatrixAt(i, at.makeRotationAxis(AXIS[round], (i / n) * TAU).multiply(lean));
+        const each = p.copies.n, down = new T.Matrix4();
+        for (let i = 0; i < n; i++) m.setMatrixAt(i, down.makeTranslation(...(more?.step || [0, 0, 0]).map((s) => s * Math.floor(i / each))).multiply(at.makeRotationAxis(AXIS[round], ((i % each) / each) * TAU)).multiply(lean));
         one.ring = true;
-      } else for (let i = 0; i < n; i++) m.setMatrixAt(i, round ? at.makeRotationAxis(AXIS[round], (i / n) * TAU) : at.compose(v.set(...p.copies.step).multiplyScalar(i), q, one3));
+      } else for (let i = 0; i < n; i++) m.setMatrixAt(i, round ? at.makeRotationAxis(AXIS[round], (i / n) * TAU) : at.compose(v.set(...p.copies.step).multiplyScalar(i % p.copies.n).add(more ? new T.Vector3(...more.step).multiplyScalar(Math.floor(i / p.copies.n)) : new T.Vector3()), q, one3));
       m.computeBoundingSphere();
       m.computeBoundingBox();
     } else put(new T.Mesh(g, mat));
@@ -145,6 +162,7 @@ export class Body {
       s.scale.setScalar(p.size[0] * (p.void ? 7 : p.shine ? 4.6 : 5));
       s.raycast = () => {};
       s.renderOrder = -1;
+      s.layers.set(SHINES);
       spin.add(s);
       one.halo = s;
     }
@@ -155,11 +173,38 @@ export class Body {
     }
   }
 
+  /** Takes out of a part what lies in it: its inside when it is hollow, and what the lines cut from it. */
+  carve(p, g, holes) {
+    try {
+      const cut = [], here = new T.Matrix4().compose(new T.Vector3(...p.at), new T.Quaternion().setFromEuler(turnOf(p.turn)), new T.Vector3(1, 1, 1)).invert();
+      if (p.hollow) {
+        const box = new T.Box3().setFromBufferAttribute(g.attributes.position), size = box.getSize(new T.Vector3()), mid = box.getCenter(new T.Vector3()), wall = Math.min(p.hollow, Math.min(size.x, size.y, size.z) * 0.45);
+        const k = [size.x, size.y, size.z].map((v) => (v - 2 * wall) / v), inner = shapeOf({ ...p, bevel: p.shape === 'box' ? 0 : p.bevel });
+        // An open one has no lid: its inside reaches out at the top
+        const up = p.lid === false ? wall * 2.2 : 0, grow = new T.Matrix4().makeTranslation(mid.x, mid.y + up / 2, mid.z).scale(new T.Vector3(k[0], (size.y - 2 * wall + up) / size.y, k[2])).multiply(new T.Matrix4().makeTranslation(-mid.x, -mid.y, -mid.z));
+        cut.push([inner, grow]);
+      }
+      for (const h of holes) {
+        const shape = shapeOf({ ...h, bevel: 0 }), n = h.copies?.n || 1, at = new T.Vector3(...h.at), turn = new T.Quaternion().setFromEuler(turnOf(h.turn)), one = new T.Vector3(1, 1, 1);
+        for (let i = 0; i < Math.min(24, n * (h.copies?.more?.n || 1)); i++) {
+          const m = new T.Matrix4().compose(at, turn, one);
+          if (h.copies?.axis) m.premultiply(new T.Matrix4().makeRotationAxis(AXIS[h.copies.axis], ((i % n) / n) * TAU));
+          else if (h.copies) m.premultiply(new T.Matrix4().makeTranslation(...h.copies.step.map((v, k) => v * (i % n) + (h.copies.more?.step[k] || 0) * Math.floor(i / n))));
+          cut.push([h.mirror ? mirrored(shape.clone(), h.mirror) : shape, m.premultiply(here)]);
+        }
+      }
+      return without(g, cut);
+    } catch (e) {
+      console.warn(`Hologram: ${p.name} could not be cut: ${e.message}`);
+      return g; // whole is better than not at all
+    }
+  }
+
   /** How large it is at rest, and where each part goes when the thing is taken apart */
   measure() {
     const { root } = this, box = new T.Box3(), v = new T.Vector3();
-    for (const x of this.parts) x.shift.set(0, 0, 0), (x.hold.scale.setScalar(1));
-    this.place(0, 0);
+    for (const x of this.parts) x.shift.set(0, 0, 0), x.hold.scale.setScalar(1);
+    this.place(0, 0, Infinity);
     const kept = [root.parent, root.position.clone(), root.quaternion.clone(), root.scale.clone()];
     kept[0]?.remove(root);
     root.position.set(0, 0, 0);
@@ -172,7 +217,7 @@ export class Body {
       if (x.p.four) x.box.set(new T.Vector3(-2.3, -2.3, -2.3), new T.Vector3(2.3, 2.3, 2.3)); // as far as it ever reaches, about
       if (x.p.smoke) x.box.expandByVector(v.setScalar(-x.p.size[0] * 0.2));
       x.mid = x.box.getCenter(new T.Vector3());
-      if (x.p.shape === 'path' && x.p.points && !x.parent) x.mid = curveOf(x.p.points).getPoint(0.5).add(v.set(...x.p.at));
+      if (['path', 'limb', 'strip'].includes(x.p.shape) && x.p.points && !x.parent && !x.p.mirror) x.mid = curveOf(x.p.points).getPoint(0.5).add(v.set(...x.p.at));
       if (x.p.shape === 'blob' && !x.parent && x.p.points) x.mid = x.p.points.reduce((a, b) => a.add(v.set(b[0] || 0, b[1] || 0, b[2] || 0)), new T.Vector3()).divideScalar(x.p.points.length).add(v.set(...x.p.at));
       if (x.p.orbit) {
         const s = x.box.getSize(new T.Vector3()).x / 2, c = x.sun ? x.sun.mid : v.set(0, 0, 0).clone(), far = x.far + s;
@@ -196,7 +241,7 @@ export class Body {
       }
       return { r, low, high };
     };
-    const real = this.parts.filter((x) => !x.p.jet && !x.p.flame), size = box.getSize(new T.Vector3()).length() / 2;
+    const real = this.parts.filter((x) => !x.p.jet && !x.p.flame && !x.p.cuts), size = box.getSize(new T.Vector3()).length() / 2;
     // The corners of a box reach further than what is round inside it.
     const soft = (x) => (['ball', 'shell', 'ring', 'disc', 'tube', 'cone', 'turned', 'dots', 'blob', 'pipe', 'dome', 'gear'].includes(x.p.shape) && !x.p.orbit ? 0.8 : 1);
     this.rest = reach([box]);
@@ -220,12 +265,42 @@ export class Body {
     if (orbits) this.wide = this.rest;
     this.row = nested.length > 1;
     this.canPart = this.parts.some((x) => x.burst.lengthSq() > 0.0001);
+    this.stands = this.model.stands ?? this.rests(box);
+    // How they come in: from a little further out than where they go when it is taken apart, the lowest and innermost first
+    const high = Math.max(0.001, box.max.y - box.min.y), solo = this.parts.filter((x) => !x.p.quiet).length < 4 || orbits;
+    this.solo = solo;
+    this.parts.forEach((x) => {
+      x.from = (x.burst.lengthSq() > 1e-6 ? x.burst.clone().normalize() : x.mid.clone().sub(this.mid).normalize()).multiplyScalar(size * 0.34).add(new T.Vector3(0, size * 0.08, 0));
+      x.wait = solo ? 0 : SPREAD * clamp01(((x.box.isEmpty() ? 0 : x.box.min.y - box.min.y) / high) * 0.72 + (x.mid.distanceTo(this.mid) / size) * 0.28);
+      x.solo = solo || !!x.p.stays || !!x.p.orbit;
+    });
     shared.uLow.value = box.min.y;
     shared.uHigh.value = box.max.y;
     root.position.copy(kept[1]);
     root.quaternion.copy(kept[2]);
     root.scale.copy(kept[3]);
     kept[0]?.add(root);
+  }
+
+  /** Whether it stands on the ground, as a chair does, or floats over it, as a molecule does */
+  rests(box) {
+    if (this.orbits) return false;
+    const size = box.getSize(new T.Vector3()), low = box.min.y + size.y * 0.02 + 1e-4, foot = new T.Box3(), v = new T.Vector3(), m = new T.Matrix4();
+    let n = 0;
+    for (const x of this.parts) {
+      if (x.box.isEmpty() || x.box.min.y > low || ['dots', 'glow'].includes(x.p.shape) || x.p.jet || x.p.flame || x.p.finish === 'glow') continue;
+      for (const o of x.meshes) {
+        const at = o.geometry.attributes.position, step = Math.max(1, Math.floor(at.count / 900));
+        for (let i = 0; i < at.count; i += step) for (let k = 0; k < (o.isInstancedMesh ? o.count : 1); k++) {
+          v.fromBufferAttribute(at, i);
+          if (o.isInstancedMesh) o.getMatrixAt(k, m), v.applyMatrix4(m);
+          if (v.applyMatrix4(o.matrixWorld).y <= low) foot.expandByPoint(v), n++;
+        }
+      }
+    }
+    if (n < 3) return false;
+    const f = foot.getSize(v);
+    return Math.max(f.x, f.z) > Math.max(size.x, size.z) * 0.3 && Math.min(f.x, f.z) > Math.min(size.x, size.z) * 0.2;
   }
 
   /** A part goes along with the one that it is on. */
@@ -235,13 +310,19 @@ export class Body {
     return v;
   }
 
-  /** @param t the model's own time  @param k how far it is apart, 0 to 1 */
-  place(t, k) {
+  /** @param t the model's own time  @param k how far it is apart, 0 to 1  @param e seconds since it began to come in */
+  place(t, k, e = Infinity) {
     const beat = this.model.beat ? (() => { const f = (t / this.model.beat) % 1; return Math.exp(-(((f - 0.12) / 0.06) ** 2)) + 0.6 * Math.exp(-(((f - 0.34) / 0.07) ** 2)); })() : 0;
     for (const x of this.parts) {
       const { p, hold, spin } = x, at = x.ring ? [0, 0, 0] : p.at;
       hold.position.set(...at).addScaledVector(x.burst, k);
       x.shift.copy(this.shiftOf(x, k));
+      if (!x.solo && !x.late) {
+        const c = clamp01((e - x.wait) / ENTER), q = land(c);
+        x.come = c;
+        if (c < 1) hold.position.addScaledVector(x.from, 1 - q), hold.scale.setScalar(Math.max(0.001, x.parent ? 1 : q)), (x.entering = true);
+        else if (x.entering) hold.scale.setScalar(1), (x.entering = false);
+      }
       if (p.orbit) {
         const a = x.start + (t / p.orbit.secs) * TAU, c = x.sun ? x.sun.hold.position : hold.position.set(0, 0, 0);
         hold.position.set(c.x + Math.cos(a) * x.far, c.y + (x.sun ? 0 : p.at[1]), c.z - Math.sin(a) * x.far);
@@ -295,10 +376,11 @@ export class Body {
     if (k > 0.01 && this.wired < this.parts.length) {
       for (const x of this.parts.slice(this.wired)) for (const m of x.meshes) {
         if (!m.isMesh || m.isInstancedMesh && m.count > 40 || !m.material.userData.u || !m.geometry.attributes.position || m.geometry.attributes.position.count > 9000) continue;
-        const mat = new T.LineBasicMaterial({ color: '#cfe4ff', transparent: true, opacity: 0 }), g = new T.EdgesGeometry(m.geometry, 32), add = (matrix) => {
+        const plain = !x.p.cuts && !x.p.squash && m.geometry.userData.lines, mat = new T.LineBasicMaterial({ color: '#cfe4ff', transparent: true, opacity: 0 }), g = new T.EdgesGeometry(plain ? plain() : m.geometry, 32), add = (matrix) => {
           const l = new T.LineSegments(g, mat);
           if (matrix) (l.matrixAutoUpdate = false), l.matrix.copy(matrix);
           l.raycast = () => {};
+          l.layers.set(SHINES);
           m.add(l);
         };
         if (m.isInstancedMesh) for (let i = 0; i < m.count; i++) add((() => { const q = new T.Matrix4(); m.getMatrixAt(i, q); return q; })());

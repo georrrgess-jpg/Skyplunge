@@ -4,6 +4,7 @@ import * as T from '/three/three.module.min.js';
 import { applyTheme } from './themes.js';
 import { Body } from './holo-body.js';
 import { shared, room, baseLook, beamLook, dots } from './holo-look.js';
+import { Stage, Pace, LIGHTS, FLOOR } from './holo-stage.js';
 import { passing, share, sideFor, stack } from './holo-signs.js';
 import { Seat, clamp } from './seat.js';
 import { hand } from './hand.js';
@@ -22,29 +23,25 @@ let push = 0, yawTo = null, clock = 0, born = 0, picked = null, held = null, awa
 // ------------------------------------------------------------------ the stage ---
 function begin() {
   try {
-    return new T.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'high-performance' });
+    return new Stage(canvas);
   } catch (e) {
     bobApi.send('holo:lost', { never: true }); // no graphics card that can do it, and none pretended
     throw e;
   }
 }
-const renderer = begin();
-let fine = 1.5, slow = 0; // dots for each pixel, less when the machine cannot keep up
-renderer.setClearColor(0, 0);
-renderer.toneMapping = T.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.05;
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = T.PCFSoftShadowMap;
+const stage = begin(), renderer = stage.renderer, pace = new Pace();
 const scene = new T.Scene(), camera = new T.PerspectiveCamera(26, 1, 0.5, 30), turner = new T.Group();
 scene.add(turner);
 scene.environment = room(renderer);
-const key = new T.DirectionalLight('#fff4e6', 2.5), rim = new T.DirectionalLight('#9fc0ff', 1.3), sun = new T.PointLight('#fff0d0', 0, 0, 0);
+for (const l of [LIGHTS, FLOOR]) camera.layers.enable(l);
+scene.add(stage.floor);
+const key = new T.DirectionalLight('#fff1de', 2.7), rim = new T.DirectionalLight('#a9c6ff', 1.7), sun = new T.PointLight('#fff0d0', 0, 0, 0);
 key.castShadow = true;
 key.shadow.mapSize.set(2048, 2048);
 Object.assign(key.shadow.camera, { left: -1.5, right: 1.5, top: 1.5, bottom: -1.5, near: 1, far: 9 });
-key.shadow.bias = -0.0006;
-key.shadow.normalBias = 0.012;
-key.shadow.radius = 5;
+key.shadow.bias = -0.0005;
+key.shadow.normalBias = 0.014;
+key.shadow.radius = 7;
 rim.position.set(-3, 1.2, -3.5);
 scene.add(key, key.target, rim, sun);
 
@@ -52,6 +49,7 @@ const base = new T.Group(), plate = new T.Mesh(new T.CircleGeometry(1, 72).rotat
 plate.renderOrder = -3;
 beam.renderOrder = -2;
 base.add(plate, beam, dust);
+for (const o of base.children) o.layers.set(LIGHTS); // the lamp that seems to carry it: only in the look of a hologram
 scene.add(base);
 
 // The case that it stands in: the model has a square in its middle, with room for the names at its sides, a title above and the buttons below.
@@ -80,8 +78,7 @@ function lay(r = stand.rect()) {
   camera.aspect = geo.w / s;
   camera.updateProjectionMatrix();
   Object.assign(canvas.style, { left: `${geo.left}px`, top: `${y}px` });
-  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, fine));
-  renderer.setSize(geo.w, s);
+  stage.size(geo.w, s);
   const top = y - 26;
   geo.case = { from: r.x, to: r.x + r.w };
   for (const el of [dusk, $('frame')]) Object.assign(el.style, { left: `${r.x}px`, top: `${r.y}px`, width: `${r.w}px`, height: `${r.h}px` });
@@ -332,17 +329,12 @@ function frame(t) {
   const busy = held || t - awake < 1500 || t - born < 3000;
   if (t - last < (busy ? 12 : 30)) return;
   const dt = Math.min(0.4, (t - last) / 1000);
-  // A dozen late pictures in a row: draw it more simply.
-  slow = dt > 0.075 && t - born > 1200 ? slow + 1 : 0;
-  if (slow > 11 && fine > 0.5) {
-    slow = 0;
-    fine = Math.min(devicePixelRatio || 1, fine) * 0.7;
-    if (fine < 0.8) key.castShadow = false;
-    lay();
-  }
+  // Pictures that keep coming late: draw it more simply.
+  const less = t - born > 700 && !locked ? pace.next(t - last, busy ? 17 : 34) : 0;
+  if (less && stage.lower(less)) lights(), lay();
   last = t;
   step(dt, t);
-  renderer.render(scene, camera);
+  stage.render(scene, camera, base.position.y, { ground: base.visible });
   // Where the lines end is looked for at once when it has just moved, and now and then after that: each look costs as much as the picture.
   const soon = t - born < 5000 || t - awake < 2000;
   if (soon || t - looked > 120) (looked = t), lookAt(), soon && lookAt();
@@ -367,7 +359,7 @@ function step(dt, t) {
       else now.yaw += dt * 0.03;
     }
   }
-  body.place(clock, now.apart);
+  body.place(clock, now.apart, calm() || writing ? Infinity : (t - born) / 1000 - 0.12);
   // As large as fits, at rest and apart
   // From above, what is high comes nearer to the eye and shows its whole width: it must not run through its title.
   const above = clamp((Math.abs(now.pitch) - 0.45) / 0.7, 0, 1);
@@ -386,12 +378,16 @@ function step(dt, t) {
   body.root.position.set(-body.mid.x * f, -midY * f, -body.mid.z * f);
   turner.rotation.y = now.yaw;
   turner.position.y = body.model.hover ? Math.sin(t / 1300) * 0.03 : 0;
-  now.base += (clamp((low - midY) * f - 0.1, -1.05, -0.3) - now.base) * (now.base === -1 ? 1 : soft);
+  // What can stand stands on the glass; the rest floats over it.
+  now.base += (clamp((low - midY) * f - (body.stands && now.apart < 0.02 ? 0 : 0.09), -1.12, -0.2) - now.base) * (now.base === -1 ? 1 : soft);
   base.position.y = now.base;
   const wide = clamp(a.r * f * 0.72, 0.42, 0.72);
   base.scale.set(wide, 1, wide);
   plate.scale.setScalar(1.12);
-  base.visible = now.zoom < 1.9;
+  base.visible = now.zoom < 2.4;
+  plate.visible = beam.visible = dust.visible = now.light > 0.01;
+  stage.floor.material.uniforms.uRim.value = body.orbits ? 0 : 1;
+  stage.floor.material.uniforms.uSize.value = clamp(a.r * f * 1.12, 0.62, 1.06);
   camera.position.set(0, Math.sin(now.pitch), Math.cos(now.pitch)).multiplyScalar(4.75 / now.zoom).add(v.set(0, -0.03, 0));
   camera.up.set(0, 1, 0);
   camera.lookAt(0, -0.03, 0);
@@ -400,7 +396,7 @@ function step(dt, t) {
   key.position.set(1.9, 3.1, 2.6).applyAxisAngle(new T.Vector3(1, 0, 0), 0);
   if (body.model.sunlight) turner.localToWorld(key.position.set(4.4, 0.25, 0));
   shared.uTime.value = t / 1000;
-  shared.uReveal.value = calm() ? 2 : ((t - born) / 1500) * 1.15;
+  shared.uReveal.value = calm() || !body.solo ? 2 : ((t - born) / 1500) * 1.15;
   shared.uCut.value = now.cut * now.cut * (3 - 2 * now.cut);
   shared.uHolo.value = now.light;
   shared.uPlan.value = now.plan;
@@ -440,6 +436,7 @@ function under(e) {
 
 canvas.addEventListener('pointerdown', (e) => {
   held = { x: e.clientX, y: e.clientY, far: 0, at: e.timeStamp, move: e.button === 2 || e.shiftKey };
+  if (!held.move && want.turn) (want.turn = false), press(); // touched, it is theirs: it stays as they leave it until they want it to turn again
   canvas.setPointerCapture(e.pointerId);
   canvas.classList.add('held');
   bobApi.send('holo:hold', held.move ? 'move' : true);
@@ -586,10 +583,10 @@ function lights() {
   const m = model;
   const star = body.parts.find((x) => x.p.shine);
   sun.intensity = star ? 3.4 : 0;
-  key.intensity = star ? 0.25 : m.sunlight ? 3.4 : 2.5;
-  rim.intensity = star || m.sunlight ? 0.12 : 1.3;
-  key.castShadow = !star && !m.sunlight && fine >= 0.8;
-  scene.environmentIntensity = star ? 0.1 : m.sunlight ? 0.07 : 0.62;
+  key.intensity = star ? 0.25 : m.sunlight ? 3.4 : 2.7;
+  rim.intensity = star || m.sunlight ? 0.12 : 1.7;
+  key.castShadow = !star && !m.sunlight && stage.grade > 0;
+  scene.environmentIntensity = star ? 0.1 : m.sunlight ? 0.07 : 0.72;
 }
 
 /** Another part of what is just being built */
@@ -632,13 +629,12 @@ function gone() {
 /** A picture of it, on nothing, twice as fine. With its names if they are on. */
 async function shoot({ job }) {
   try {
-    const { s, w } = geo, px = 1600, pw = Math.round((px * w) / s), ratio = renderer.getPixelRatio();
-    renderer.setPixelRatio(1);
-    renderer.setSize(pw, px, false);
+    const { s, w } = geo, px = 1600, pw = Math.round((px * w) / s);
+    stage.size(pw, px, 1, false);
     // As it will be when it has come to rest
     for (const k of ['apart', 'zoom', 'pitch', 'light', 'plan', 'cut']) now[k] = want[k];
     step(0, performance.now());
-    renderer.render(scene, camera);
+    stage.render(scene, camera, base.position.y, { ground: base.visible });
     const W = Math.max(pw, Math.round(px * 1.5)), out = new OffscreenCanvas(W, px), g = out.getContext('2d'), k = px / s, ox = (W - px) / 2; // where the square begins
     const back = g.createRadialGradient(W / 2, px * 0.45, 0, W / 2, px * 0.5, W * 0.62);
     back.addColorStop(0, '#1a2140');
@@ -646,9 +642,8 @@ async function shoot({ job }) {
     g.fillStyle = back;
     g.fillRect(0, 0, W, px);
     g.drawImage(canvas, (W - pw) / 2, 0);
-    renderer.setPixelRatio(ratio);
-    renderer.setSize(w, s);
-    renderer.render(scene, camera);
+    stage.size(w, s);
+    stage.render(scene, camera, base.position.y, { ground: base.visible });
     letter();
     g.textBaseline = 'middle';
     if (want.names) for (const [x, q] of signOf) {
@@ -692,6 +687,9 @@ bobApi.on('holo:more', more);
 bobApi.on('holo:do', act);
 bobApi.on('holo:close', gone);
 bobApi.on('holo:shoot', shoot);
+/** For a film or a picture: always as fine as it can be. */
+let locked = false;
+bobApi.on('holo:grade', (g) => ((locked = g !== null), g === null || (stage.grade = clamp(Number(g), 0, 3)), model && (lights(), lay(), stir())));
 bobApi.on('holo:room', ({ top }) => ((bar = Math.max(92, top || 0)), model && (lay(), stir())));
 addEventListener('resize', () => model && (lay(), stir()));
 document.fonts?.addEventListener('loadingdone', () => signOf.forEach((s) => (s.high = 0)));
