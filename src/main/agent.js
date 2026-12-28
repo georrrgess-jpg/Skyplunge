@@ -19,6 +19,7 @@ const { keyFor } = require('./browsers');
 const { OPS, PACKS } = require('./ops');
 const { locate, isNumber, noted, stillThere, sameSpot, sameThing, bring, uncover } = require('./aim');
 const replay = require('./replay');
+const { theirs } = require('./notice/theirs');
 const { needless } = require('./needless');
 const fields = require('./active-field');
 const { activeField, verify: verifyField, confirmRun, obstruction, isRun, runField, runOK } = fields;
@@ -394,7 +395,8 @@ class Batch {
           if (this.signal.aborted) throw new Aborted();
           started = true;
         }
-        await this.agent.execute(cmd, this).catch((e) => {
+        this.target = null;
+        await this.agent.step(cmd, this).catch((e) => {
           if (!e.landed) throw e;
           // An accessibility press may finish just as the signal is cut. It still needs
           // its entry in the ledger and the checkpoint, including the replay receipt.
@@ -980,21 +982,23 @@ class Agent extends EventEmitter {
     this.input.releaseAll();
   }
 
-  answer(yes, why = '', id = null) {
+  /** @param did they have done what he asks about themselves, see notice/press.js: that is no yes */
+  answer(yes, why = '', id = null, did = null) {
     const a = this.approval;
     if (!a || (id !== null && id !== a.id)) return; // an answer to an older question
     this.approval = null;
-    if (!yes && this.batch) this.batch.approvalCancelled = true;
+    if (!yes && !did && this.batch) this.batch.approvalCancelled = true;
     this.emit('approval-end');
-    a.resolve({ yes, why });
+    a.resolve({ yes, why, ...(did && { did }) });
   }
 
-  askApproval(question, { local = false, budget = false } = {}) {
+  /** @param about the button that it is about, if it is one: { cmd, hit } or { next: true } for the step after it */
+  askApproval(question, { local = false, budget = false, about = null } = {}) {
     question = [legible(question), this.beforeAsking?.(question)].filter(Boolean).join(' '); // names of files and mails are in it, which must not make it read as something else
     if (this.halted) return Promise.resolve({ yes: false, why: 'they pressed stop' });
     if (this.running && !this.by && this.holds.size) return Promise.resolve({ yes: false, why: 'the PC is locked or asleep' });
     return new Promise((resolve) => {
-      this.approval = { id: ++this.asked, resolve, question, at: Date.now(), ...(local && { local }), ...(budget && { budget }) };
+      this.approval = { id: ++this.asked, resolve, question, at: Date.now(), ...(local && { local }), ...(budget && { budget }), ...(about && { about }) };
       this.emit('state', 'asking');
       this.emit('approval', { id: this.approval.id, question, ...(local && { local }), ...(budget && { budget }) });
     });
@@ -1562,11 +1566,12 @@ class Agent extends EventEmitter {
   /** Keep the original object with its exact frame, including after a reconnect. */
   async modelShot(signal) {
     if (this.assistPrivate?.()) throw new Error('Administrator windows cannot be captured.');
-    const front = this.inFrontNow();
+    const front = this.inFrontNow(), at = Date.now();
     try {
       const shot = await this.screen.grab({ defer: true, signal });
       if (this.assistPrivate?.()) throw new Error('Administrator windows cannot be captured.');
       shot.front = front;
+      shot.saw = this.saw = this.standing && { ...this.standing(), at }; // what comes after that is news to the model
       return shot;
     } catch (e) {
       if (signal.aborted) return null;
@@ -1935,6 +1940,11 @@ class Agent extends EventEmitter {
     return waited;
   }
 
+  /** One command, unless they have done that very thing themselves by now. See parts/notice.js. */
+  async step(cmd, batch) {
+    if (!(await this.beforeStep?.(cmd, batch))) await this.execute(cmd, batch);
+  }
+
   async execute(cmd, batch) {
     if (this.assistAccess && await this.assistAccess(cmd, batch)) return;
     const { signal, shot } = batch;
@@ -1970,7 +1980,9 @@ class Agent extends EventEmitter {
     }
     if (['open', 'browse', 'aside'].includes(cmd.op) || (['type', 'set', 'paste', 'write'].includes(cmd.op) && /^\s*\S+\s*$/.test(cmd.text || ''))) await this.carries(cmd, signal);
     if (INPUT_OPS.has(cmd.op) || extra?.hands) {
-      if ((await this.yieldToUser(signal)) && batch.ran) throw new Aborted('user');
+      const took = await this.yieldToUser(signal);
+      if (took && (await this.beforeStep?.(cmd, batch))) return; // what they did was this
+      if (took && batch.ran) throw new Aborted('user');
       if (POINTER_OPS.has(cmd.op)) {
         if (this.blind && cmd.op !== 'scroll') {
           batch.wantsAll = true;
@@ -2322,16 +2334,21 @@ class Agent extends EventEmitter {
         this.emit('caption', { kind: 'say', text: cmd.text });
         break;
       case 'watch':
-        await this.watchUser(signal);
-        batch.notes.push('The user did something. Check whether it was the right step.');
+        batch.notes.push((await this.handed?.(cmd, batch, signal)) || (await this.watchUser(signal), 'The user did something. Check whether it was the right step.'));
+        if (batch.outcome) break; // he has asked them in words instead
         batch.touched = true;
         batch.wantsAll = true;
         break;
       case 'confirm': {
         await this.heed(signal);
         await this.lookFirst(cmd.text || '', signal);
-        const { yes, why } = this.settings.get('approval') === 'never' ? { yes: true } : await this.consent(cmd.text || 'Go ahead?', batch.going);
+        const { yes, why, did } = this.settings.get('approval') === 'never' ? { yes: true } : await this.consent(cmd.text || 'Go ahead?', batch.going, { next: true });
         if (signal.aborted) throw new Aborted();
+        if (did) {
+          const e = theirs(this, did, true);
+          if (!e.landed) throw e;
+          break;
+        }
         if (!yes) return batch.deny(cmd.text, why);
         await this.yieldToUser(signal); // reaching for the Yes button isn't taking over
         this.granted = true;
@@ -2590,7 +2607,10 @@ class Agent extends EventEmitter {
         if (cmd.op === 'double' || cmd.mods?.length) throw Object.assign(new Error('Use a single click on OK in Run.'), { pushedBack: true });
         verifyRun = await this.guardRunSubmit(signal);
       }
-      else if (!known) await this.permit(question, signal);
+      else if (!known) await this.permit(question, signal).catch((e) => {
+        if (e.landed) record?.();
+        throw e;
+      });
       return record;
     };
     if (!window && !to.moved) {
@@ -2807,8 +2827,9 @@ class Agent extends EventEmitter {
   async permit(question, signal, rounds = this.batch?.going) {
     if (question) await this.heed(signal); // "and Dana in copy" comes before "Send"
     if (!question || this.granted) return;
-    const { yes, why } = await this.consent(question, rounds);
+    const { yes, why, did } = await this.consent(question, rounds, this.batch?.target);
     if (signal.aborted) throw new Aborted();
+    if (did) throw theirs(this, did);
     if (!yes) this.refused = true;
     if (!yes) throw new Error(`the user did not approve it${why ? ` (${why})` : ''}; do not retry`);
     await this.yieldToUser(signal);
@@ -2818,13 +2839,19 @@ class Agent extends EventEmitter {
    * Asks the user. In a repetition the question names how many times, and only
    * then does the yes also cover the same step in the rounds that follow.
    */
-  async consent(question, rounds = null) {
+  async consent(question, rounds = null, about = null) {
     if (rounds?.allows(question)) return { yes: true };
     this.trail.asked = true;
     const { text, all } = rounds ? rounds.ask(question) : { text: question };
-    const answer = await this.askApproval(text);
-    if (answer.yes && all) rounds.allow(question);
-    return answer;
+    for (;;) {
+      const answer = await this.askApproval(text, about ? { about } : undefined);
+      if (answer.yes && all) rounds.allow(question);
+      if (!answer.did?.unsure) return answer;
+      // They pressed it, and nothing shows that it worked. A yes here says so, and is never one to pressing it.
+      const went = await this.askApproval(answer.did.unsure);
+      if (went.yes) return { yes: false, did: answer.did };
+      if (went.why) return went;
+    }
   }
 
   /**
@@ -3206,7 +3233,7 @@ class Agent extends EventEmitter {
     if (await this.awaited(names, signal, { max: UNTIL_MS - COUNT_MS, also })) return file;
     do {
       was = now || (await count());
-      if (await this.awaited(names, signal, { max: COUNT_MS, also })) return file;
+      if (await this.awaited(names, signal, { max: COUNT_MS, also, gap: 250 })) return file;
       now = await count();
     } while (now && now !== was && waited() < UNTIL_MOST_MS);
     throw Object.assign(new Error(`${names.map((n) => `"${n}"`).join(' or ')} has not appeared after ${Math.round(waited() / 1000)} seconds${now ? `; the window says “${short(tame(now), 120)}”${now === was ? ', and that has stopped moving' : ''}` : ''}`), { missing: true, waited: true });
@@ -3224,9 +3251,10 @@ class Agent extends EventEmitter {
    * @param fresh the words must belong to a new screen. If they are there from the start, they
    *              may be left over from the last one, so they count once that has had time to go
    * @param also has the last word on whether they are there: (yes) => true or false
+   * @param gap ms between two looks inside once it is taking long
    * @returns false when it did not happen in time
    */
-  async awaited(names, signal, { max, fresh = false, also = null }) {
+  async awaited(names, signal, { max, fresh = false, also = null, gap: most = 90 }) {
     const { input, uia } = this;
     const said = (s) => names.some((n) => s.toLowerCase().includes(n.toLowerCase()));
     const terminal = appOf(this.front()) === 'terminal';
@@ -3245,10 +3273,12 @@ class Agent extends EventEmitter {
       await this.settle({ quiet: 80, max: 1500, expectChange: true }, signal);
       if (signal.aborted) throw new Aborted();
     }
+    const failed = this.failing?.(signal); // the window says that it did not work: those words won't come
     let looking = null, looked = false, seen = false, next = 0, gap = 0; // close looks at first, as most screens come quickly
     for (const end = Date.now() + max; ; await sleep(25)) {
       if (signal.aborted) throw new Aborted();
       if (seen || (!also && titled())) return true;
+      failed?.();
       const late = Date.now() >= end;
       if (late && looked && (!looking || Date.now() >= end + 1000)) return false;
       if ((!late || !looked) && !looking && Date.now() >= next) { // however short the time, there is one look
@@ -3256,7 +3286,7 @@ class Agent extends EventEmitter {
         looking = (also && titled() ? Promise.resolve(true) : within())
           .then((yes) => (also ? also(yes) : yes))
           .then((yes) => (seen = yes), () => {})
-          .then(() => ((looking = null), (next = Date.now() + Math.min(90, (gap += 20)))));
+          .then(() => ((looking = null), (next = Date.now() + Math.min(most, (gap += 20)))));
       }
     }
   }

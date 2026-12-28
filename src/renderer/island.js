@@ -884,6 +884,7 @@ function lay(a) {
   caption.classList.toggle('told', caption.classList.contains('streaming')); // it is there already and does not come in a second time
   caption.classList.remove('streaming');
   caption.classList.toggle('error', a.kind === 'error');
+  caption.classList.toggle('noticed', !!a.noticed); // he saw it for himself: a tick stands beside it
   caption.scrollTop = 0;
   shown = true;
 }
@@ -891,7 +892,7 @@ function lay(a) {
 /** Is an answer up that they may still be reading? */
 const reading = () => shown && ['done', 'ask'].includes(reply?.kind) && !BUSY.has(state) && (hovering || performance.now() < reply.until);
 
-function showCaption({ kind, text: words, card, mood: feeling, acts: can, code, title = '', by = null, success, local = false }) {
+function showCaption({ kind, text: words, card, mood: feeling, acts: can, code, title = '', by = null, success, noticed = false, local = false }) {
   if (kind === 'acts') {
     // Something to do with the answer that was known only a moment later, such as taking it back
     if (!shown || !can?.length) return;
@@ -937,7 +938,7 @@ function showCaption({ kind, text: words, card, mood: feeling, acts: can, code, 
     // earlier celebration and never look like the requested action ran.
     const stopped = kind === 'done' && !local && /^(?:Stopped[.!]?|Okay, (?:stopping|I won’t)[.!]?)$/i.test(words.trim());
     if (stopped) transcript = '';
-    lay({ kind, words, card, local, stopped, acts: Array.isArray(can) ? can.slice(0, 4) : [], title: title || (own && !by && asks < 2 ? titleOf(asked) : ''), over: own && !by && !title ? endText({ ...work, words: stopped ? 'Stopped.' : words }) : '', at: Date.now(), until: 0 });
+    lay({ kind, words, card, local, stopped, noticed, acts: Array.isArray(can) ? can.slice(0, 4) : [], title: title || (own && !by && asks < 2 ? titleOf(asked) : ''), over: own && !by && !title ? endText({ ...work, words: stopped ? 'Stopped.' : words }) : '', at: Date.now(), until: 0 });
     if (streamed) caption.scrollTop = top;
     if (own && past.at(-1)?.words !== words) past = [...past, reply].slice(-12);
     happyUntil = 0;

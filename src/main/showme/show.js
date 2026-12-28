@@ -88,12 +88,22 @@ module.exports = (ctx) => {
     const within = (p) => !!at && Math.abs(p.x - at.x) <= w / 2 + PAD && Math.abs(p.y - at.y) <= h / 2 + PAD;
     const title = input.foregroundTitle?.(), front = input.foreground?.(), mouse = act === 'click' || act === 'double' || act === 'right';
     let done = '', near = false, away = 0, misses = 0, key = 0, told = 0, frame = input.frame?.(front);
+    // Enter or Space on it is as good as a click. What has the keyboard is asked at once, as the next page takes it away.
+    let asking = false;
+    const byKeys = async () => {
+      const name = (hit?.name || hit?.wanted || '').trim().toLowerCase();
+      if (!mouse || act === 'right' || !name || asking || !(input.holding?.(['enter']) || input.holding?.(['space']))) return;
+      asking = true;
+      const f = await Promise.race([Promise.resolve(agent.uia?.focused?.()).catch(() => null), sleep(400)]);
+      if (!done && (f?.name || '').trim().toLowerCase() === name) done = 'there';
+      asking = false;
+    };
     const heard = (p) => {
       if (!p || !Number.isFinite(p.x)) return;
       near = within(p);
       if (!p.pressed) return;
       const button = input.raw?.buttonDown ? input.raw.buttonDown() : act !== 'type' && act !== 'press';
-      if (!button) return void (key = Date.now());
+      if (!button) return void ((key = Date.now()), byKeys());
       if (!mouse) return void (act === 'look' && (done = 'there'));
       if (near) done = 'there';
       else if (!onBob(p)) away ||= Date.now();
@@ -141,7 +151,7 @@ module.exports = (ctx) => {
         if (now) frame = now;
         if (!mouse) continue;
         // Another window or title while the pointer was on it: it was clicked between two looks.
-        if (!done && (input.foregroundTitle?.() !== title || input.foreground?.() !== front)) done = near ? 'there' : 'elsewhere';
+        if (!done && !asking && (input.foregroundTitle?.() !== title || input.foreground?.() !== front)) done = near ? 'there' : 'elsewhere';
         // They clicked beside it. That matters only if it is gone from the screen since; else they are shown once more.
         if (!done && away && Date.now() - away > AWAY_MS) {
           const name = hit.name || hit.wanted;

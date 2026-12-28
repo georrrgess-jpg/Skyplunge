@@ -266,7 +266,7 @@
     ["remind me to call mom","tasks",""],
     ["don't let me forget the milk","tasks",""],
     ["put dentist on my calendar for friday at 2","calendar",""],
-    ["tell me when the download is done","agent",""],
+    ["tell me when the download is done","notice",""],
     ["tell me when Sarah emails me","agent",""],
     ["let me know if it starts raining","agent",""],
     ["check my email","connections",""],

@@ -125,6 +125,7 @@ function before(bob, { kind, name }, spot = {}, tail = '', win = null) {
 function button(bob, cmd, to, win = null) {
   if (['right', 'middle'].includes(cmd.how || cmd.op)) return;
   const hit = to.hit || to;
+  if (bob.batch) bob.batch.target = { cmd, hit }; // what a question that comes now is about
   const what = action(hit.name) || action(hit.button) || action(cmd.name) || action(cmd.label);
   if (!what) return;
   if ((cmd.how || cmd.op) === 'double' && !/\bdouble[ -]?click\b/i.test(bob.request)) {

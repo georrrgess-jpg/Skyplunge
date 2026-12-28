@@ -25,11 +25,24 @@ async function thingAt(agent, [x, y, w = 0, h = 0], shot) {
   return fits && own.w * own.h <= most ? own : guess;
 }
 
+const AHEAD = Symbol('ahead');
+/** @returns the thing of this step, or AHEAD when they were quicker: it is gone, and that of the next step is there already */
+async function findIt(agent, names, { batch, signal }) {
+  const next = batch.lines.slice(batch.at + 1).map((l) => /^\s*explain\s+(.*)$/i.exec(l)?.[1]).find(Boolean), then = next && stepOf(next)?.names;
+  if (!then?.length || then.some((n) => names.includes(n))) return agent.findNamed(names, signal, { tries: 36 });
+  const only = (e) => { if (!e.missing) throw e; };
+  const soon = await agent.findNamed(names, signal, { tries: 3 }).catch(only);
+  if (soon) return soon;
+  if (await agent.findNamed(then, signal, { tries: 1, exact: true }).catch(only)) return AHEAD;
+  return agent.findNamed(names, signal, { tries: 33 });
+}
+
 /** Shows one step, says it, and waits until they have done it. */
 async function showStep(agent, show, step, { n, batch, signal }) {
   const { act, names, place, words } = step;
   // Until their last click has had its effect, the next thing may not be there.
-  const hit = place ? await thingAt(agent, place, batch.shot) : names?.length ? await agent.findNamed(names, signal, { tries: 36 }) : null;
+  const hit = place ? await thingAt(agent, place, batch.shot) : names?.length ? await findIt(agent, names, { batch, signal }) : null;
+  if (hit === AHEAD) return { how: 'there', hit: null };
   const total = () => {
     const more = toCome(batch.lines.slice(batch.at + 1));
     return more < 0 ? 0 : show.trail.length + more;

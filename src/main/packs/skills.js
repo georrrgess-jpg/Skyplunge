@@ -58,6 +58,13 @@ const pack = (module.exports = {
       describe: () => 'Your turn. I’ll wait',
       async run(agent, { what, names }, { batch, signal }) {
         agent.emit('caption', { kind: 'say', text: `${what}, please. I’ll go on by myself after that.` });
+        // See parts/notice.js. Without that part he goes by the title and by their pauses.
+        if (await agent.handed?.({ names, what, strict: true }, batch, signal)) {
+          await agent.yieldToUser(signal);
+          batch.touched = true;
+          batch.settled = false;
+          return;
+        }
         const { input } = agent, title = input.foregroundTitle();
         agent.watching = true; // so that using the mouse now isn't taking over
         try {
