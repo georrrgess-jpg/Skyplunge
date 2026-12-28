@@ -17,6 +17,14 @@ const until = async (ok, ms = 5000) => {
 };
 const FIRST = 'The bakery on our street opens at five, long before anybody else is up. From the window you can see them carry the trays, and the whole corner smells of bread and burnt sugar. My father went there every Sunday, and quite often he took one of us along.';
 const SECOND = 'It’s smaller than you’d think: one counter, two ovens, 3 chairs. “Same as always?” she asks.\\nThen she laughs, because it is.';
+const THIRD = 'Nobody in the village could say when the clock on the tower had last been right. It struck eleven at noon, and the children had learnt to add one.';
+const OTHER = `
+Add-Type -AssemblyName System.Windows.Forms
+$f = New-Object Windows.Forms.Form; $f.Text = 'Other window'; $f.StartPosition = 'Manual'; $f.Left = 500; $f.Top = 60; $f.Width = 420; $f.Height = 260
+$box = New-Object Windows.Forms.TextBox; $box.Multiline = $true; $box.Dock = 'Fill'
+$f.Controls.Add($box); $f.Add_Shown({ $box.Focus() })
+$box.Add_TextChanged({ $f.Text = 'Other window has ' + $box.Text })
+[Windows.Forms.Application]::Run($f)`;
 
 module.exports = async ({ app, settings, input, uia, socket, agent, talk, wake, eyes, parts }) => {
   fs.mkdirSync(OUT, { recursive: true });
@@ -127,20 +135,41 @@ module.exports = async ({ app, settings, input, uia, socket, agent, talk, wake, 
     check('...the document stays in front', Number(input.foreground()) === Number(id) && !panel.win.isFocused(), input.titleOf(input.foreground()));
     check('...and he types on', (await text()).length > opened + 3);
     fs.writeFileSync(path.join(OUT, 'typing-controls.png'), await eyes.full().catch(() => Buffer.alloc(0)));
-    const shell = spawn('mspaint.exe', [], { stdio: 'ignore' });
-    const other = () => input.listWindows().find((w) => /paint/i.test(`${w.title} ${w.exe}`));
-    check('another window comes in front', await until(() => other()?.front, 15000));
+    // A window with a box that has the keyboard, and whose title tells what was typed into it. One that is started by a program
+    // in the background stays behind on Windows, so it is brought to the front as they would do it.
+    const shell = spawn('powershell.exe', ['-NoProfile', '-Command', OTHER], { stdio: 'ignore', windowsHide: false });
+    const other = () => input.listWindows().find((w) => /^Other window/.test(w.title));
+    const listed = await until(other, 25000);
+    const told = () => `${other()?.title || 'no such window'}; in front: ${input.titleOf(input.foreground())}; ${pen.now ? pen.view().state : 'he types no longer'}`;
+    if (listed) input.raw.focusWindow(other().id);
+    check('another window comes in front', listed && (await until(() => other()?.front, 5000)), told());
     await sleep(400);
     const gone = await text();
     await sleep(1200);
-    check('...he stops at once', !!pen.now && (await text()) === gone, pen.now && pen.view().state);
+    check('...he stops at once', !!pen.now && (await text()) === gone, told());
+    check('...and not a letter goes into it', other()?.title === 'Other window', told());
     input.focusWindow(id);
-    check('...and goes on when it is back', await until(async () => (await text()).length > gone.length + 4, 12000));
+    check('...and goes on when it is back', await until(async () => (await text()).length > gone.length + 4, 12000), told());
     pen.steer('rest');
     check('it is whole at the end', (await until(() => !pen.now, 20000)) && (await text()).slice(start).trim() === FIRST, (await text()).slice(start));
     panel.hide();
     check('the controls close', await until(() => !panel.shown && !panel.win?.isVisible(), 3000));
     shell.kill();
+    await idle(8000);
+
+    // --- the cursor jumps without a word, into the words of the document ---
+    await combo(['ctrl', 'end']);
+    const old = await text();
+    await begin(`live +fast \\n${THIRD}\ndone There.\n`);
+    await until(async () => (await text()).length > old.length + 60, 20000);
+    await combo(['ctrl', 'home']); // his own key, so that nothing tells him that it was pressed
+    await sleep(3500);
+    pen.steer('rest');
+    await until(() => !pen.now, 30000);
+    const now = await text();
+    check('what went astray is taken back, and no letter that stood there is lost', now === `${old}\n${THIRD}`, now === `${old}\n${THIRD}` ? 'all of it' : JSON.stringify([now.slice(0, 80), now.slice(-THIRD.length - 40)]));
+    const near = await uia.behind(20, { after: 10 }), beside = await uia.beside('when the clock on the tower', 12);
+    console.log(`note  before and behind the cursor: ${JSON.stringify(near)}; behind the words of the tower: ${JSON.stringify(beside)}`);
     await idle(8000);
 
     // --- stopped by a word ---
