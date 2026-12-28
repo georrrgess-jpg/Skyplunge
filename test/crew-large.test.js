@@ -388,6 +388,7 @@ test('after a crash what only reads can go on, what may be half done wants a loo
   assert.deepEqual(tellRest(r), { line: 'When I was closed, seven jobs were not finished. “Order the tickets” and “Tidy my downloads” may be half done, so please look at those first. “Send it” and “A sheet of the trains” need something that I no longer have.', question: 'Should I go on with the other three?' });
   assert.equal(tellRest(broken([rec(5, 'Tidy my downloads', 'pc', { begun: true })])).question, '', 'nothing is begun again that may be half done');
   assert.equal(broken([]), null);
+  assert.deepEqual(tellRest(broken([rec(9, 'Go on from the letter', 'think', { begun: true, sealed: true })])), { line: 'When I was closed, “Go on from the letter” was not finished. It needs something that I no longer have.', question: '' });
   for (const t of ['go on with the jobs from before', 'Finish the unfinished jobs', 'yes, carry on with those jobs']) assert.ok(GO_ON.test(t), t);
   for (const t of ['go on', 'finish the job application', 'go on with the unfinished job']) assert.ok(!GO_ON.test(t), t);
 });

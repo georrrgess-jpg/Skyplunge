@@ -9,11 +9,12 @@ const quoted = (r) => `“${cut(r.title)}”`;
 const and = (list) => (list.length < 2 ? list.join('') : `${list.slice(0, -1).join(', ')} and ${list.at(-1)}`);
 const some = (list) => (list.length > 2 ? `${quoted(list[0])} and ${num(list.length - 1)} more` : and(list.map(quoted)));
 
-/** Whether it may be begun once more: it only reads or thinks, or it had not begun at all. */
-const harmless = (r) => !r.sealed && (r.kind === 'think' || !r.begun || (r.kind === 'web' && !r.touched));
+/** Whether something may be half done: it had begun, and does more than to read or to think. */
+const half = (r) => !!r.begun && r.kind !== 'think' && !(r.kind === 'web' && !r.touched);
 
 /**
- * @param left what was under way: [{ id, title, ask, kind, group, after: [id], begun, touched, sealed }]
+ * @param left what was under way: [{ id, title, ask, kind, group, after: [id], begun, touched, sealed }]. sealed: it had been
+ *   told something that is not written down, see parts/crew.js
  * @param kept what was over by then, with results: [{ id, group, state, result }]
  * @returns null or { go, check, held, had: Map(id -> kept), hands }: goes on, wants a look first, and what waits for one of
  *   those. hands: it is only the job with the mouse, which parts/long.js knows better
@@ -25,8 +26,8 @@ function broken(left, kept = []) {
     if (p) had.set(String(id), p);
     return !!p;
   };
-  const can = (r, way = []) => harmless(r) && !way.includes(r) && (r.after || []).every((id) => (there.has(String(id)) ? can(there.get(String(id)), [...way, r]) : bring(r, id)));
-  for (const r of left) (can(r) ? out.go : harmless(r) || (!r.begun && !r.sealed) ? out.held : out.check).push(r);
+  const can = (r, way = []) => !half(r) && !r.sealed && !way.includes(r) && (r.after || []).every((id) => (there.has(String(id)) ? can(there.get(String(id)), [...way, r]) : bring(r, id)));
+  for (const r of left) (can(r) ? out.go : half(r) ? out.check : out.held).push(r);
   return left.length ? Object.assign(out, { hands: left.every((r) => r.kind === 'hands' && r.begun) }) : null;
 }
 
