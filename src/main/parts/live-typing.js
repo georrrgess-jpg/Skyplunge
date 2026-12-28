@@ -116,7 +116,7 @@ module.exports = (ctx) => {
     const { now } = pen, set = chosen(), how = now ? { ...now.how, speed: Math.round(now.how.speed * now.pace) } : set;
     return { key: now ? now.how.key || '' : set.key, ...sound(how) };
   };
-  let note = { text: '', at: 0 }, asking = false, aiming = false, starting = false;
+  let note = { text: '', at: 0 }, asking = false, aiming = false, starting = false, given = false; // given: what he types was written in the panel
   const say = (text, tone = '') => {
     note = { text, tone, at: Date.now() };
     panel.tell();
@@ -124,7 +124,7 @@ module.exports = (ctx) => {
   const state = () => {
     const own = draft || sound(settings.get('liveOwn') || {}), { left, now } = pen;
     return {
-      style: styleNow(), own: Number.isFinite(own.speed) ? own : null, typing: !!now, title: now?.title || '', asking, aiming, starting, note,
+      style: styleNow(), own: Number.isFinite(own.speed) ? own : null, typing: !!now, title: now?.title || '', asking, aiming, starting, given, note,
       left: left ? { words: left.words, ends: left.ends.slice(-90), rest: left.rest, title: left.title } : null, places: panel.shown ? places() : [], styles: Object.entries(STYLES).map(([key, s]) => ({ key, ...s })), limits: LIMITS, kinds: Object.keys(KINDS),
     };
   };
@@ -160,6 +160,7 @@ module.exports = (ctx) => {
     if (starting) return;
     note = { text: '', at: 0 };
     starting = true;
+    given = !rest;
     panel.type(false);
     panel.tell();
     try {
@@ -175,7 +176,7 @@ module.exports = (ctx) => {
     } catch (e) {
       say(e.message, 'no');
     } finally {
-      starting = aiming = false;
+      starting = aiming = given = false;
       panel.tell();
     }
   }

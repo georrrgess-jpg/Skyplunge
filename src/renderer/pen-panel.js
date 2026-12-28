@@ -18,7 +18,7 @@ const TEXT_MS = 240; // between two looks of the long text, which is laid out an
 const WORDS_IN_A_MINUTE = 5; // letters to a word, as everybody counts it who measures typing
 
 let state = { style: {}, places: [], styles: [], limits: {}, kinds: [], left: null }, source = '', version = 0, now = null, view = 'new', lastPos = -1;
-let pulling = '', editing = false, from = 0, target = '', picked = false, sent = false, textAt = 0, told = '', keys = false, seen = '';
+let pulling = '', editing = false, from = 0, target = '', picked = false, textAt = 0, told = '', keys = false, seen = '';
 
 // --- the tape -------------------------------------------------------------------------------------------
 const MARKS = [/\*\*|~~|<\/?u>|`/g, /(?<![\w*])\*(?=\S)|(?<=\S)\*(?![\w*])/g, /(?<=^|\n)#{1,6} +/g];
@@ -104,7 +104,7 @@ $('text').addEventListener('focus', () => {
   text();
 });
 $('text').addEventListener('input', () => {
-  const words = $('text').textContent;
+  const words = $('text').textContent.replace(/\n$/, ''); // Chromium adds a last break of its own, so that the cursor can stand on a new line
   act('text', { text: words, from });
   from = words.length;
 });
@@ -231,7 +231,6 @@ $('places').addEventListener('click', (e) => {
 });
 $('fresh').addEventListener('input', () => (size(), fade($('fresh'))));
 $('start').addEventListener('click', () => {
-  sent = true;
   act('start', { text: $('fresh').value, window: target });
 });
 $('goOn').addEventListener('click', () => act('left'));
@@ -310,10 +309,9 @@ api.on('pen:state', (s) => {
   $('small').setAttribute('aria-label', s.small ? 'Show all controls' : 'Show less');
   setTip($('small'), s.small ? 'Show all' : 'Show less');
   if (began) {
-    if (sent) $('fresh').value = '';
+    if (s.given) $('fresh').value = '';
     if (view === 'new') turn('rhythm');
   }
-  if (!s.starting) sent = false;
   if (s.note?.text && s.note.at !== seen) say(s.note.text, s.note.tone === 'no', 'answer'), (seen = s.note.at);
   $('note').hidden = !s.note?.text;
   $('note').textContent = s.note?.text || '';

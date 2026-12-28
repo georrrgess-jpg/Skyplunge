@@ -36,7 +36,7 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round
 .run { position: absolute; inset: 0; display: flex; align-items: center; font-size: calc(21px * var(--text)); line-height: 1.4; letter-spacing: -0.01em; white-space: pre; }
 .was, .next { flex: none; width: 50%; }
 .was { width: 42%; display: flex; justify-content: flex-end; color: var(--dust); }
-.next { width: 58%; padding-left: 5px; color: var(--cream); overflow: hidden; }
+.next { width: 58%; padding-left: 5px; color: var(--cream); }
 #slip { color: var(--coral); text-decoration: underline wavy 1px; text-underline-offset: 4px; }
 .caret { position: absolute; left: calc(42% + 1px); top: 50%; width: 2.5px; height: calc(27px * var(--text)); translate: 0 -50%; border-radius: 2px; background: var(--bob); box-shadow: var(--glow); }
 .still .caret { animation: blink 1.1s steps(1) infinite; }
@@ -93,7 +93,7 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round
 .slider b { font-weight: var(--w-2); }
 .slider output { color: var(--dust); font-variant-numeric: tabular-nums; }
 .slider input { grid-column: 1 / -1; }
-input[type='range'] { appearance: none; width: 100%; height: 22px; margin: 0; background: none; cursor: pointer; }
+input[type='range'] { appearance: none; width: 100%; height: 24px; margin: 0; background: none; cursor: pointer; }
 input[type='range']::-webkit-slider-runnable-track { height: 6px; border-radius: 6px; background: linear-gradient(90deg, var(--bob), var(--bob)) 0 / calc(9px + (100% - 18px) * var(--p, 0)) 100% no-repeat var(--fill-3); }
 input[type='range']::-webkit-slider-thumb { appearance: none; width: 18px; height: 18px; margin-top: -6px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.16), 0 1px 4px rgba(0, 0, 0, 0.4); transition: scale var(--d-quick) var(--out); }
 input[type='range']:hover::-webkit-slider-thumb { scale: 1.12; }
@@ -111,13 +111,14 @@ input[type='range']:active::-webkit-slider-thumb { scale: 1.2; }
 .input:focus-visible, .box:focus-within { outline: none; box-shadow: inset 0 0 0 1.5px var(--tint), 0 0 0 4px color-mix(in srgb, var(--tint) 16%, transparent); }
 .box { border-radius: var(--r-2); background: var(--well); box-shadow: inset 0 0 0 1px var(--line-2); overflow: hidden; transition: box-shadow var(--d-quick); cursor: text; }
 .area { display: block; width: 100%; min-height: 112px; max-height: 190px; padding: 10px 14px; border: 0; background: none; outline: none; resize: none; field-sizing: content; overflow: auto; font-size: var(--t-2); line-height: 1.55; user-select: text; cursor: text; }
+.area:focus-visible { background: color-mix(in srgb, var(--tint) 4%, transparent); } /* the ring is round its box, as it fades out itself at the ends */
 .area::placeholder { color: var(--dust); }
 .flow { max-height: 214px; min-height: 112px; padding: 10px 14px; overflow: hidden auto; font-size: var(--t-3); line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 /* What goes on above or below fades out there, instead of being cut through. */
 .over { --a: 0px; --b: 0px; mask-image: linear-gradient(transparent, #000 var(--a), #000 calc(100% - var(--b)), transparent); }
 .over.above { --a: 26px; }
 .over.below { --b: 26px; }
-#done { color: var(--dust); opacity: 0.72; user-select: none; }
+#done { color: var(--dust); user-select: none; }
 #text { outline: none; }
 .asking #text { opacity: 0.5; transition: opacity var(--d-move); }
 #text.fresh { animation: arrives 0.3s ease-out; }

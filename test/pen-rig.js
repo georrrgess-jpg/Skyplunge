@@ -77,7 +77,7 @@ function rig(o = {}) {
     return did && typeof did === 'object' ? did.answer : did;
   };
   const last = (channel) => wins[0]?.sent.filter((s) => s.channel === `pen:${channel}`).at(-1)?.data;
-  return { doc, desk, input, agent, talk, settings, values, wins, says, uia, ctx, part, pen: part.pen, panel: part.panel, skill, said, last, pages, captions, folder, heard, quit: () => quits.forEach((fn) => fn()), end: () => (part.panel.close(), doc.end(), clearInterval(part.panel.timer)) };
+  return { doc, desk, input, agent, talk, settings, values, wins, says, uia, ctx, part, pen: part.pen, panel: part.panel, skill, said, last, pages, captions, folder, heard, quit: () => quits.forEach((fn) => fn()), end: () => (talk.stopEverything(), part.panel.close(), doc.end(), clearInterval(part.panel.timer)) };
 }
 
 module.exports = { rig, until, sleep, MONITOR, SECOND };
