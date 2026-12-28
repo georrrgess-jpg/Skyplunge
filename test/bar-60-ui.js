@@ -100,7 +100,7 @@ test('a reviewed shortcut inserts a draft, ordinary choices still run, open or w
   assert.deepEqual(await selected(), ['Summarize this page', 'Run now', 'Run now']);
   await enter();
   await p.type('/cost coach');
-  assert.deepEqual(await selected(), ['Cost', 'Open page', 'Open page']);
+  assert.deepEqual((await selected()).map((s) => s.replace(' coach', '')), ['Cost', 'Open page', 'Open page']);
   assert.equal(await p.evaluate(() => by('go').dataset.action), 'page');
   await enter();
   assert.deepEqual(await p.evaluate(() => actions.slice(1)), [['island:submit', 'Summarize this page'], ['island:keys', null], ['island:home', 'coach']]);
@@ -214,7 +214,7 @@ for (const [width, height, size, theme] of [[620, 560, 100, 'dark'], [486, 540, 
     });
     await p.waitFor(() => by('island').classList.contains('near'));
     assert.deepEqual(await p.evaluate(() => ['line', 'over', 'combo'].filter((id) => by(id).scrollWidth > by(id).clientWidth + 1)), []);
-    assert.match(await p.evaluate(() => by('over').innerText), /Saver on (next )?wake/);
+    assert.match(await p.evaluate(() => by('over').innerText), /Cheapest (way )?today/);
     await p.evaluate(() => {
       tell('pages', ['coach', 'review', 'evidence', 'camera', 'crew']);
       tell('state', { state: 'ready' });

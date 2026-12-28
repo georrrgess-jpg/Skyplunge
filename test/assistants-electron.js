@@ -134,7 +134,7 @@ async function check(mode) {
   const ctx = {
     speaker: Object.assign(new EventEmitter(),{mode:() => 'windows',say:(text) => spoken.push(text),stop(){}}),
     app, home, ROOT, isWin, screen, send, electron: { safeStorage }, parts: {},
-    settings: { key: () => '', get: (key) => prefs[key], set:(change) => Object.assign(prefs,change), today: () => onlyToday, forToday: (level) => (onlyToday = level) },
+    settings: { key: () => '', get: (key) => prefs[key], set:(change) => Object.assign(prefs,change), today: () => onlyToday, forToday: (level) => (onlyToday = level === 'balanced' ? '' : level) },
     // Each mounted part subscribes once. Use the same limit as main.js.
     talk: Object.assign(new EventEmitter().setMaxListeners(40), { use() {}, active: false }),
     input: { listWindows: () => [] }, agent: new EventEmitter().setMaxListeners(40), windows: () => ({}), listen() {}, onQuit: (f) => quit.push(f),

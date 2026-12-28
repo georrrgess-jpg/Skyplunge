@@ -185,7 +185,7 @@ test('a failed Settings write leaves the original shortcut registered and does n
   assert.equal(agent.limit, limit);
 });
 
-test('Session Saver can be armed at rest, closes an opening live line, respects mute and expires at rest', async (t) => {
+test('the cheapest way for today can be chosen at rest, closes an opening live line, respects a voice that is off and lasts the day', async (t) => {
   const { settings, home, talk, speaker, wake, rest, setTyping, agent } = await bob;
   const original = settings.values, limit = agent.limit, offUntil = speaker.offUntil;
   const requests = [], local = [];
@@ -193,13 +193,13 @@ test('Session Saver can be armed at rest, closes an opening live line, respects 
   t.mock.method(speaker, 'useWindows', (line) => local.push(line));
   speaker.offUntil = 0;
   settings.values = { ...original, pace:'careful', voice:'natural', listening:'live', conversation:'natural' };
-  t.after(() => { rest(); settings.values = original; speaker.offUntil = offUntil; });
-  const change = async (on) => home.ask('coach', 'session', { id:(await home.ask('coach', 'view')).id, on });
+  t.after(() => { rest(); settings.forToday(''); settings.values = original; speaker.offUntil = offUntil; });
+  const change = async (on) => home.ask('coach', 'level', { level: on ? 'cheapest' : '', only: true });
   const armed = await change(true);
   assert.equal(armed.awake, false);
   assert.equal(settings.view().sessionSaver, true);
   assert.equal(talk.active, false);
-  assert.equal(speaker.mode(), 'natural', 'resting reminders keep their usual voice');
+  assert.equal(speaker.mode(), 'windows', 'a reminder while he rests costs nothing either');
   wake({ quiet:true }).catch(() => {});
   assert.equal(speaker.mode(), 'windows');
   assert.ok(talk.stt.thrifty());
@@ -220,17 +220,18 @@ test('Session Saver can be armed at rest, closes an opening live line, respects 
   await change(true);
   assert.equal(closed, 1);
   assert.equal(talk.live.ringing, null);
-  assert.equal(settings.get('voice'), 'natural');
-  assert.equal(settings.get('listening'), 'live');
-  assert.equal(settings.get('pace'), 'careful');
+  assert.deepEqual(['voice', 'listening', 'conversation', 'pace'].map((k) => settings.values[k]), ['natural', 'live', 'natural', 'careful'], 'what they had chosen is kept');
   assert.equal(agent.limit, limit);
-  settings.values.voice = 'off';
+  settings.set({ voice: 'off' });
   assert.equal(speaker.mode(), 'off');
-  settings.values.voice = 'natural';
+  settings.set({ voice: 'windows' });
   setTyping(true);
   assert.equal(speaker.mode(), 'off');
   rest();
+  assert.equal(settings.view().sessionSaver, true, 'until midnight, however often he rests');
+  await change(false);
   assert.equal(settings.view().sessionSaver, false);
+  settings.set({ voice: 'natural' });
   assert.equal(speaker.mode(), 'natural');
   assert.equal(talk.stt.thrifty(), false);
 });
