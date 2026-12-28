@@ -54,7 +54,7 @@ function controller(ctx, { host, ledger, forms, check, changed, confirm, save })
       if (['setup','remove'].includes(op)) {
         if (!Object.hasOwn(choices,browser) || !host.status().supported) throw blocked('Browser links need Bob for Windows.');
         if (!await ask(op === 'setup' ? 'Set up ' + choices[browser] + '?' : 'Remove the ' + choices[browser] + ' link?',
-          op === 'setup' ? 'Register Bob’s local browser link for this Windows user and open the extension manager. You decide whether to load the extension.' :
+          op === 'setup' ? 'Register Bob’s local browser link for this Windows user and open the extension manager. You decide whether to load the extension. Once connected, Bob sees the addresses of open sites, without titles or text. Text from a site you allow can go to OpenAI when you give Bob a task there.' :
           'Disconnect Bob and remove his local registration. Remove the extension itself in the browser. Revoke saved access first if needed.')) return;
         await Promise.all(state.tabs.map((t) => c.end(t)));
         guard();
