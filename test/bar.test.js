@@ -152,6 +152,21 @@ test('news takes a line under an answer that is being read, and never its place'
   assert.match(p.words('caption'), /^On its own/);
 });
 
+test('what he has noticed for them keeps its place too when a note about himself comes after it', async (t) => {
+  const p = await open(t), told = '“Orders” is closed.';
+  ready(p);
+  p.tell('caption', { kind: 'say', text: told, noticed: true });
+  p.wait(1500);
+  p.tell('caption', { kind: 'say', text: 'The voice built into Windows doesn’t start on this PC. My natural voice doesn’t need it.' });
+  assert.equal(p.words('caption'), told);
+  assert.match(p.byId.notes.kids[0].textContent, /The voice built into Windows/);
+  // A line of his own that is only passing gives way as before.
+  p.wait(40000);
+  p.tell('caption', { kind: 'say', text: 'I can hear you again.' });
+  p.tell('caption', { kind: 'say', text: 'Got it.' });
+  assert.equal(p.words('caption'), 'Got it.');
+});
+
 test('an error is told once, not in the title and the text', async (t) => {
   const p = await open(t);
   ready(p);
