@@ -82,7 +82,7 @@ function rig() {
         fill: async (values) => { state.filled.push(values); return { filled: Object.keys(values).length, skipped: 0 }; } }) },
     },
   };
-  install(ctx);
+  state.part = install(ctx);
   state.enter = () => {
     const result = state.api.enter();
     state.session = result.session;
@@ -173,12 +173,12 @@ test('main ignores forged paths, excludes hidden metadata and raw file paths, ga
   const opened = await r.call('choose', { file: 'not-a-file.pdf' }), { id } = opened;
   assert.equal(opened.fields[0].key, 'firstName');
   assert.doesNotMatch(JSON.stringify(opened), /paperwork-|private metadata|ignored|a-xyz/);
-  await assert.rejects(r.call('change', { key: 'city', value: 'Albany', confirmed: true }), /Close/);
-  await assert.rejects(r.call('save', { id, values: { forbidden: true } }), /Review/);
+  await assert.rejects(r.call('change', { key: 'city', value: 'Albany', confirmed: true }), /was closed/);
+  await assert.rejects(r.call('save', { id, values: { forbidden: true } }), /once more/);
   const preview = await r.call('labels', { id, labels: ['unexpected'] });
   assert.deepEqual(preview.labels, ['contact details']);
   await r.call('cancel', { token: preview.token });
-  await assert.rejects(r.call('ask', { id, token: preview.token, selected: [0] }), /Review/);
+  await assert.rejects(r.call('ask', { id, token: preview.token, selected: [0] }), /once more/);
   assert.equal(r.sent.length, 0);
   const { token } = await r.call('labels', { id });
   const results = await r.call('ask', { id, token, selected: [0], labels: ['arbitrary label'], values: ['Marin'] });
@@ -189,16 +189,16 @@ test('main ignores forged paths, excludes hidden metadata and raw file paths, ga
   const old = await r.call('review', { id, picks: [pick()] });
   assert.equal(r.saved.length, 0);
   await r.call('review', { id, picks: [pick(2, 'city', 'Albany')] });
-  await assert.rejects(r.call('save', { id, token: old.token }), /Review/);
+  await assert.rejects(r.call('save', { id, token: old.token }), /once more/);
   const picks = [pick(1, 'firstName', 'Robin'), pick(3, '', true)];
   const final = await r.call('review', { id, picks });
   assert.deepEqual(final.rows, [{ id: 1, value: 'Robin' }, { id: 3, value: true }]);
   const result = await r.call('save', { id, token: final.token, filePath: 'other.pdf', values: { 'a-xyz': 'Tampered' } });
-  assert.deepEqual(result, { name: 'source (2).pdf', reused: false });
+  assert.deepEqual([result.name, result.reused, result.fresh.map((x) => x.value)], ['source (2).pdf', false, ['Robin']]);
   assert.deepEqual(r.saved, [{ 'a-xyz': 'Robin', c: true }]);
   assert.equal(fs.readFileSync(r.file, 'utf8'), 'original');
   assert.equal(fs.readFileSync(path.join(r.dir, result.name), 'utf8'), 'filled');
-  await assert.rejects(r.call('save', { id, token: final.token }), /Review/);
+  await assert.rejects(r.call('save', { id, token: final.token }), /once more/);
   await r.call('discard');
   assert.deepEqual(await r.call('details'), { firstName: 'Marin' });
   assert.equal(r.closed, 1);
@@ -304,7 +304,7 @@ test('web and PDF tickets are single purpose. Cancellation, loss of focus and co
   r.enter();
   const doc = await r.call('choose'), review = (id) => r.call('review', { id, picks: [pick()] });
   const ticket = await review(doc.id);
-  await assert.rejects(r.call('fill', { id: doc.id, token: ticket.token }), /Review/);
+  await assert.rejects(r.call('fill', { id: doc.id, token: ticket.token }), /once more/);
   r.destination = null;
   assert.equal(await r.call('save', { id: doc.id, token: (await review(doc.id)).token }), null);
   assert.equal(r.saved.length, 0);
@@ -319,7 +319,8 @@ test('web and PDF tickets are single purpose. Cancellation, loss of focus and co
   r.front = true;
   const done = r.call('fill', { id, token, values: { d: 'signature' } });
   await assert.rejects(r.call('fill', { id, token }));
-  assert.deepEqual(await done, { filled: 1, skipped: 0 });
+  const filled = await done;
+  assert.deepEqual([filled.filled, filled.skipped, filled.fresh.map((x) => x.key)], [1, 0, ['firstName']]);
   assert.deepEqual(r.filled, [{ 'a-xyz': 'Marin' }]);
   await assert.rejects(r.call('fill', { id, token }));
   assert.equal(r.closed, 2);
@@ -358,11 +359,11 @@ test('expired reviews cannot send, save or fill. Aborting a label request leaves
   const picks = [pick()];
   const old = await r.call('review', { id, picks });
   time += 181000;
-  await assert.rejects(r.call('fill', { id, token: old.token }), /Review/);
+  await assert.rejects(r.call('fill', { id, token: old.token }), /once more/);
   const label = await r.call('labels', { id });
   time += 181000;
-  await assert.rejects(r.call('ask', { id, token: label.token, selected: [0] }), /Review/);
-  await assert.rejects(r.call('labels', { id, omit: [2] }), /no unclear/);
+  await assert.rejects(r.call('ask', { id, token: label.token, selected: [0] }), /once more/);
+  await assert.rejects(r.call('labels', { id, omit: [2] }), /nothing unclear/);
   assert.deepEqual(r.filled, []);
   assert.deepEqual(r.sent, []);
   const current = await r.call('labels', { id });
@@ -378,14 +379,14 @@ test('expired reviews cannot send, save or fill. Aborting a label request leaves
   await r.call('cancel', { token: current.token });
   await assert.rejects(checking, { name: 'AbortError' });
   assert.equal(r.closed, 0);
-  assert.throws(() => r.api.review({ session: r.session, id, picks: [pick(1, 'email', 'private@example.org')] }), /box 1/);
+  assert.throws(() => r.api.review({ session: r.session, id, picks: [pick(1, 'email', 'private@example.org')] }), /First name/);
   const retry = await r.call('review', { id, picks });
   await r.call('fill', { id, token: retry.token });
   assert.deepEqual(r.filled, [{ 'a-xyz': 'Marin' }]);
   const pdf = await r.call('choose');
   const copy = await r.call('review', { id: pdf.id, picks });
   time += 181000;
-  await assert.rejects(r.call('save', { id: pdf.id, token: copy.token }), /Review/);
+  await assert.rejects(r.call('save', { id: pdf.id, token: copy.token }), /once more/);
   assert.deepEqual(r.saved, []);
   r.quit();
 });
@@ -474,4 +475,69 @@ test('their own details belong to the paperwork, a copied list of others does no
     assert.equal(state.skill.match(text), null, text);
     assert.equal(state.talk.paperwork.match(text), null, text);
   }
+});
+
+test('“About me” is saved as one form, with fields of their own names, all of it or nothing', async () => {
+  const r = rig();
+  r.enter();
+  await assert.rejects(r.call('about', { values: { city: 'Albany' } }), /Confirm/);
+  assert.deepEqual(await r.call('about', { confirmed: true, values: { firstName: 'Marin', city: 'Albany', phone: 'call me' } }),
+    { wrong: { key: 'phone', message: 'With the area code and dashes or spaces, like 202-555-0112.' } });
+  assert.deepEqual(await r.call('details'), {}, 'nothing is kept while one of them is wrong');
+  const key = await r.call('name', { name: ' Emergency contact: ' });
+  assert.equal(key, 'own:Emergency contact');
+  for (const name of ['', 'SSN', 'Password', 'Signature', 'Card number', 'Passport', '<b>', 'I agree', 'x'.repeat(60), 'Answer']) await assert.rejects(r.call('name', { name }), /short name/, name);
+  const { values } = await r.call('about', { confirmed: true, values: { firstName: 'Marin', city: 'Albany', [key]: 'Aster Vale, 202-555-0148' } });
+  assert.deepEqual(values, { firstName: 'Marin', city: 'Albany', [key]: 'Aster Vale, 202-555-0148' });
+  for (const bad of ['4111 1111 1111 1111', '123-45-6789', 'Member ID 4321', 'my password is blue', 'DE89 3704 0044 0532 0130 00', 'AB12345']) {
+    assert.ok((await r.call('about', { confirmed: true, values: { [key]: bad } })).wrong, bad);
+  }
+  for (const [name, value] of [['Allergies', 'Peanuts and cats'], ['T-shirt size', 'M'], ['Doctor', '(202) 555-0148'], ['Work email', 'marin@example.org']]) {
+    const own = await r.call('name', { name });
+    assert.equal((await r.call('about', { confirmed: true, values: { [own]: value } })).values[own], value, name);
+  }
+  assert.deepEqual((await r.call('about', { confirmed: true, values: { city: null } })).values.city, undefined);
+  assert.equal(r.part.known().firstName, 'Marin', '“type my first name here” reads the same card');
+});
+
+test('a form asks for something new: it goes in, and is kept for next time only after a yes', async () => {
+  const r = rig(), reader = r.ctx.paperwork.documents.openDocument;
+  r.enter();
+  await r.call('about', { confirmed: true, values: { firstName: 'Marin', city: 'Albany' } });
+  r.ctx.paperwork.documents.openDocument = async (...args) => {
+    const source = await reader(...args);
+    source.fields = [{ ...source.fields[0], id: 'one', label: 'First name' }, { ...source.fields[0], id: 'two', label: 'Emergency contact:' }, { ...source.fields[0], id: 'three', label: 'City' },
+      { ...source.fields[0], id: 'four', label: 'Please say in your own words what brings you here today, and why' }];
+    return source;
+  };
+  let form = await r.call('choose');
+  assert.deepEqual(form.fields.map((f) => [f.key, f.own]), [['firstName', ''], ['', 'own:Emergency contact'], ['city', ''], ['', '']]);
+  const pick = (id, key, value) => ({ id, key, value, confirmed: true });
+  const first = await r.call('review', { id: form.id, picks: [pick(1, 'firstName', 'Marin'), pick(2, 'own:Emergency contact', 'Aster Vale'), pick(3, 'city', 'Troy'), pick(4, 'own:Answer', 'A friend told me')] });
+  r.destination = path.join(r.dir, 'filled.pdf');
+  const saved = await r.call('save', { id: form.id, token: first.token });
+  assert.deepEqual(saved.fresh.map((x) => [x.title, x.value, x.was]), [['Emergency contact', 'Aster Vale', ''], ['City', 'Troy', 'Albany']]);
+  assert.deepEqual(r.part.known(), { firstName: 'Marin', city: 'Albany' }, 'nothing is kept without a yes');
+  await assert.rejects(r.call('keep', { keys: ['own:Emergency contact'] }), /Choose/);
+  await assert.rejects(r.call('keep', { keys: ['own:Something else'], confirmed: true }), /Choose/);
+  assert.deepEqual(await r.call('keep', { keys: ['own:Emergency contact'], confirmed: true }), { kept: 1 });
+  assert.deepEqual(r.part.known(), { firstName: 'Marin', city: 'Albany', 'own:Emergency contact': 'Aster Vale' });
+  await assert.rejects(r.call('keep', { keys: ['city'], confirmed: true }), /Choose/, 'one question, one answer');
+  await r.call('discard');
+  form = await r.call('choose');
+  assert.deepEqual([form.fields[1].key, form.fields[1].guess, form.values['own:Emergency contact']], ['own:Emergency contact', false, 'Aster Vale'], 'the next form gets it by itself');
+});
+
+test('a form from the door of Documents opens without a chooser, and is one of the last documents', async () => {
+  const r = rig(), used = [];
+  r.ctx.parts = { documents: { used: (x) => used.push(x) } };
+  r.part.give([r.file]);
+  assert.equal(r.enter().given, true);
+  const form = await r.call('given');
+  assert.equal(form.name, 'source.pdf');
+  assert.equal(r.picks, 0);
+  assert.deepEqual(used, [{ tool: 'paperwork', name: 'source.pdf', files: [r.file] }]);
+  await r.call('discard');
+  await r.call('given');
+  assert.equal(r.picks, 1, 'the second time there is nothing waiting, so Windows asks');
 });

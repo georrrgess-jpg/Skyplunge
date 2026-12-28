@@ -3,6 +3,7 @@
 // that fits. It also keeps the last five documents, so that yesterday's comparison is one press away.
 // Files come with a drop or from Windows' own chooser. Each path is checked here before anything is opened, and the
 // page only ever gets a number for it.
+const fs = require('node:fs');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const { record } = require('../daily/common');
@@ -32,7 +33,7 @@ module.exports = (ctx) => {
     list = next;
     try {
       if (next.length) vault.put({ list: next });
-      else vault.list().forEach((x) => vault.drop(x.id)), clean(file);
+      else vault.list().forEach((x) => vault.drop(x.id)), clean(file), fs.rmSync(file, { force: true });
     } catch {} // without encryption they are only known until he is closed
     if (visit) home.tell('documents', { recent: shown() });
   }

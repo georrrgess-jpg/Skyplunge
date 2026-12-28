@@ -195,7 +195,7 @@ test('the native picker is the only way in, export cannot overwrite and repeated
   const { build, page, destination, shown, files, part } = rig(t);
   const arg = await build();
   await assert.rejects(page.start({ ...arg, ids: files }), /again/);
-  await assert.rejects(page.start({ ...arg, id: undefined, name: 'Try', fields: ['Fee'], files }), /documents/);
+  await assert.rejects(page.start({ ...arg, id: undefined, name: 'Try', fields: ['Fee'], files }), /documents|files/);
   await page.show(arg);
   assert.deepEqual(shown, [files[0]]);
   fs.writeFileSync(destination, 'Keep this');
@@ -211,14 +211,14 @@ test('no automatic model request, only reviewed missing fields sent once, local 
   const arg = await build();
   const packet = await page.prepare(arg);
   assert.equal(paid(), 0);
-  await assert.rejects(page.send({ ...arg, token: 'bad' }), /Review/);
+  await assert.rejects(page.send({ ...arg, token: 'bad' }), /once more/);
   const send = () => page.send({ ...arg, token: packet.token, excerpts: ['unreviewed'] });
   const result = await Promise.allSettled([send(), send()]);
   assert.equal(result.filter((r) => r.status === 'fulfilled').length, 1);
   assert.deepEqual(sent, [{ fields: ['Fee'], excerpts: ['Fee: 25'] }]);
   const next = await page.view(arg);
   assert.deepEqual(next.table.rows[0].cells.map((c) => [c.value, c.origin]), [['15', 'local'], ['25', 'ai']]);
-  await assert.rejects(send(), /Review/);
+  await assert.rejects(send(), /once more/);
   assert.equal(paid(), 1);
 });
 test('leaving, stopping, budget limits, loss of focus and changed sources all block transmission', async (t) => {
@@ -310,4 +310,23 @@ test('removing another table never waits for an unrelated worker or interrupts i
   } finally { gate.resolve(); await finish(db); }
   assert.equal(db.view(other).table.done, files.length);
   assert.equal(db.list.length, 1);
+});
+
+test('files from the door of Documents wait on the page with their columns, and a kept table opens again', async (t) => {
+  const { page, part, menu, events, files, dir, ctx } = rig(t), used = [];
+  ctx.parts = { documents: { used: (x) => used.push(x) } };
+  part.give(files, { preset: { name: 'Invoices', fields: ['Total', 'Fee'] } });
+  const first = await page.enter(), { session } = first;
+  assert.deepEqual([first.given.preset.name, first.given.files.map((f) => f.name)], ['Invoices', ['one.txt', 'two.txt']]);
+  assert.ok(!JSON.stringify(first).includes(path.basename(dir)), 'only the name of a file reaches the page');
+  const done = once(events, 'done');
+  const { table } = await page.start({ session, ids: first.given.files.map((f) => f.id), ...first.given.preset });
+  await done;
+  assert.deepEqual(used, [{ tool: 'evidence', name: 'Invoices', ref: table.id }]);
+  page.leave(session);
+  assert.equal((await page.enter()).given, undefined, 'only once');
+  part.give([], { ref: table.id });
+  assert.equal((await page.enter()).table.id, table.id);
+  for (const s of ['table from files', 'make a table from my files', 'put these invoices into a table', 'how far is my table from files']) assert.ok(menu.match(s), s);
+  for (const s of ['put these names into a table', 'make a table with names and scores', 'continue the table']) assert.equal(menu.match(s), null, s);
 });

@@ -7,9 +7,9 @@ const { isSecret } = require('../memory/secrets');
 function command(text) {
   const s = legible(text).trim().replace(/^(?:(?:hey |hi )?bob[,! ]+|please |can you |could you )+/i,'').replace(/(?:,? please)?[.?!]*$/i,'');
   if (s.length > 1300 || isSecret(s)) return;
-  if (/^(?:(?:open|show(?: me)?|bring up|work on|review|map|help me with) )?(?:(?:the|my|a|this) )?(?:manuscript(?: workspace)?|long document(?: workspace|s)?|document map)$/i.test(s)) return { open: true };
-  if (/^(?:stop|cancel|pause) (?:my |the )?(?:manuscript|long document)(?: job| review)?$/i.test(s)) return { pause: true };
-  if (/^(?:resume|continue) (?:my |the )?(?:manuscript|long document)(?: job| review)?$/i.test(s)) return { resume: true };
+  if (/^(?:(?:open|show(?: me)?|bring up|work on|review|map|help me with) )?(?:(?:the|my|a|this) )?(?:manuscript(?: workspace)?|long (?:document|text)(?: workspace|s)?|document map)$/i.test(s)) return { open: true };
+  if (/^(?:stop|cancel|pause) (?:my |the )?(?:manuscript|long (?:document|text))(?: job| review)?$/i.test(s)) return { pause: true };
+  if (/^(?:resume|continue) (?:my |the )?(?:manuscript|long (?:document|text))(?: job| review)?$/i.test(s)) return { resume: true };
   const where = /^where (?:else )?(?:do (?:we|I)|does (?:the|this) (?:manuscript|document)) (?:say (?:something (?:else|different) )?about|mention|discuss) (.+)$/i.exec(s);
   if (where) return { where: /^(?:this|that|it)$/i.test(where[1]) ? '' : where[1].slice(0,240) };
   if (/^(?:find|look for|check for|show(?: me)?) (?:any )?(?:contradictions|inconsistencies)(?: in (?:my|the|this) (?:document|manuscript|report|book))?$/i.test(s) ||

@@ -53,11 +53,11 @@ function rig(t) {
       async showSaveDialog() { return { filePath: target }; },
     } },
   };
-  install(ctx);
+  const part = install(ctx);
   const id = page.enter();
   const call = (name, data) => page[name]({ id, data });
   t.after(() => page.leave(id));
-  return { file, ctx, page, id, call, win, talk, sent, charges, events, opened,
+  return { file, ctx, page, part, id, call, win, talk, sent, charges, events, opened,
     choose: (files, side = 'both') => { choose = files; return call('choose', { side }); },
     target: (file) => { target = file; }, focus: (on) => { focus = on; } };
 }
@@ -74,9 +74,9 @@ test('Independent edits keep meaning, money, dates and amounts ahead of moves an
   assert.equal(select([4])[1], 'We must pay $825 by June 2, 2027.');
   assert.match(draft(r, [4]), /June 2, 2027.*June 8, 2027/);
   assert.doesNotMatch(draft(r, [4]), /\$825/);
-  assert.throws(() => decide(r, [999]), /numbered/);
+  assert.throws(() => decide(r, [999]), /once more/);
   const xml = book(marked(r, [3])).get('word/document.xml');
-  assert.match(xml, /3\. Kept earlier/);
+  assert.match(xml, /3\. Kept as it was/);
   assert.match(xml, /w:shd/);
 });
 
@@ -289,7 +289,7 @@ test('Private page restricts direct voice, rejects forged paths and IDs, then cr
   r.target(targetB);
   assert.equal((await r.call('save', { ...args, tracked: false })).name, 'marked (2).docx');
   assert.equal(fs.readFileSync(targetB,'utf8'), 'Preserve');
-  assert.ok((await revisions.read(r.file('marked (2).docx'))).paragraphs.some((p) => /Kept earlier/.test(p.text)));
+  assert.ok((await revisions.read(r.file('marked (2).docx'))).paragraphs.some((p) => /Kept as it was/.test(p.text)));
   fs.appendFileSync(a,'changed');
   await assert.rejects(r.call('save', args), /changed or moved/);
   r.page.leave(r.id);
@@ -330,14 +330,14 @@ test('One reviewed, bounded explanation request, no tools or retries, no text fr
   const id = c.id, preview = await r.call('preview', { id });
   assert.equal(preview.shown.length, 10);
   assert.equal(r.sent.length, 0);
-  await assert.rejects(r.call('explain', { id, token: 'unknown' }), /Review/);
+  await assert.rejects(r.call('explain', { id, token: 'unknown' }), /once more/);
   const q = { id, token: preview.token, input: 'DO_NOT_SEND_THIS' };
   r.ctx.agent.spent = 0.99999;
   await assert.rejects(r.call('explain', q), /spending limit/);
   r.ctx.agent.spent = 0;
   const lines = await r.call('explain',q);
   assert.equal(lines.length,10);
-  await assert.rejects(r.call('explain', q), /Review/);
+  await assert.rejects(r.call('explain', q), /once more/);
   assert.equal(r.sent.length, 1);
   const body = r.sent[0], raw = body.input[0].content[0].text;
   assert.equal(body.tools, undefined);
@@ -364,7 +364,7 @@ test('One reviewed, bounded explanation request, no tools or retries, no text fr
 test('Stale private visits, protected paragraphs and interrupted work cannot be used for a save', async (t) => {
   const r = rig(t), a = r.file('a.txt', before), b = r.file('b.txt', after);
   const result = compare(doc(before), doc(after));
-  assert.throws(() => operations({ paragraphs: [{ id: 'p1', text: before, protected: true }] }, result, []), /safely/);
+  assert.throws(() => operations({ paragraphs: [{ id: 'p1', text: before, protected: true }] }, result, []), /without spoiling/);
   await r.choose([a,b]);
   const request = r.call('compare');
   r.call('stop');
@@ -440,4 +440,27 @@ for (const provider of ['gmail','outlook']) test('Only the selected ' + provider
   assert.equal(urls.filter((s) => s.includes('/attachments/ok')).length,1);
   assert.ok(!urls.some((s) => s.includes('/other')));
   assert.equal((await r.call('compare')).changes.length, 3);
+});
+
+test('Files from the door of Documents are there when the page opens, one of the last five, and the example needs no file', async (t) => {
+  const r = rig(t), used = [], a = r.file('Lease 1.txt', before), b = r.file('Lease 2.txt', after);
+  r.ctx.parts.documents = { used: (x) => used.push(x) };
+  r.part.give([a, b]);
+  assert.equal(r.call('view').given, true);
+  const v = await r.call('given');
+  assert.deepEqual([v.begin, v.files.map((s) => s.name)], [true, ['Lease 1.txt', 'Lease 2.txt']]);
+  assert.ok(!JSON.stringify(v).includes(path.dirname(a)));
+  assert.equal(r.call('view').given, false);
+  const got = await r.call('compare', {});
+  assert.match(got.gist, /^They raised|^They /);
+  assert.deepEqual(used, [{ tool: 'changes', name: 'Lease 1.txt and Lease 2.txt', files: [a, b] }]);
+  r.part.give([a]);
+  assert.ok(!(await r.call('given')).begin, 'one file waits for the other version');
+  const sample = await r.call('sample');
+  assert.equal(sample.files.length, 2);
+  const shown = await r.call('compare', {});
+  assert.match(shown.gist, /raised the rent/);
+  assert.equal(used.length, 1, 'an example is none of their documents');
+  assert.equal(r.sent.length, 0);
+  assert.ok(r.talk.skill.match('compare two versions of a contract', { direct: 'typed' }));
 });

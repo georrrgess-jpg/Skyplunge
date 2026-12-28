@@ -91,7 +91,7 @@ test('only approved, de-duplicated vocabulary labels leave. No source text, answ
   const packet = prepare(fields, values);
   assert.deepEqual(packet.labels, ['contact details', 'best contact']);
   assert.throws(() => { packet.labels[0] = 'unapproved'; });
-  await assert.rejects(ask(context, { labels: ['unapproved'] }, [0]), /Review/);
+  await assert.rejects(ask(context, { labels: ['unapproved'] }, [0]), /once more/);
   assert.equal(requests.length, 0);
   const result = await ask(context, packet, [0]);
   assert.deepEqual(result, [{ id: 3, key: 'phone', guess: true }, { id: 4, key: 'phone', guess: true }]);
@@ -100,7 +100,7 @@ test('only approved, de-duplicated vocabulary labels leave. No source text, answ
   assert.equal(requests[0].input.length, 1);
   assert.doesNotMatch(JSON.stringify(requests), /best contact|unsent|private context|prior conversation|old-response|@|http|Dana|Main Office|tools|previous_response_id|offline-test/i);
   assert.deepEqual(charges, [0.001]);
-  await assert.rejects(ask(context, packet, [1]), /Review/);
+  await assert.rejects(ask(context, packet, [1]), /once more/);
   assert.equal(requests.length, 1);
 });
 
@@ -111,7 +111,7 @@ test('a model cannot supply a value, add keys or select extra boxes. A lost resp
     assert.deepEqual(await ask(context, make(), [0]), []);
   }
   const { context, requests } = model(() => { throw Object.assign(new Error('private response'), { cut: true }); });
-  for (const bad of [[], [0, 0], [-1], [1], ['0'], [{}], Array(1)]) await assert.rejects(ask(context, make(), bad), /Review/);
+  for (const bad of [[], [0, 0], [-1], [1], ['0'], [{}], Array(1)]) await assert.rejects(ask(context, make(), bad), /once more/);
   await assert.rejects(ask(context, make(), [0], AbortSignal.abort()), { name: 'AbortError' });
   context.agent.spent = 1;
   await assert.rejects(ask(context, make(), [0]), /limit/);

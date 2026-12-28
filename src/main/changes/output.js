@@ -12,7 +12,7 @@ const { secretText } = require('../evidence/sensitive');
 
 function selected(result, omit) {
   if (!Array.isArray(omit) || omit.length > result.changes.length ||
-      omit.some((n) => !Number.isInteger(n) || !result.changes[n - 1])) throw Error('Review the numbered changes again.');
+      omit.some((n) => !Number.isInteger(n) || !result.changes[n - 1])) throw Error('Something changed. Look at the changes once more.');
   return new Set(omit);
 }
 
@@ -73,17 +73,17 @@ const para = (xml) => '<w:p>' + xml + '</w:p>';
 const heading = (s) => para(run(s, '<w:b/><w:sz w:val="32"/><w:color w:val="234876"/>'));
 function marked(result, omit) {
   const skip = selected(result, omit);
-  const body = [heading('Reviewed copy'), para(run('Extracted text · Marks refer to the decisions at the end. Original formatting is not reproduced.'))];
+  const body = [heading('The new version with your decisions'), para(run('A copy to read, with the changes marked. It does not look like the original. The numbers belong to the list at the end.'))];
   for (const { row, included } of decide(result, omit)) {
     if (!included) continue;
     const references = [row.move, ...row.parts].filter((p) => p?.n).map((p) => p.n);
-    const note = [references.length ? '[' + references.join(', ') + ']' : '', (row.a?.doubt || row.b?.doubt) ? 'Check scan' : ''].filter(Boolean).join(' ');
+    const note = [references.length ? '[' + references.join(', ') + ']' : '', (row.a?.doubt || row.b?.doubt) ? 'Hard to read in the scan' : ''].filter(Boolean).join(' ');
     body.push(para((note ? run(note + '  ', '<w:b/><w:color w:val="6054AC"/>') : '') +
       row.parts.map((p) => run(skip.has(p.n) ? p.a : p.b, p.n ? '<w:shd w:fill="' + (skip.has(p.n) ? 'FFE4B6' : 'CBF1E1') + '"/>' : '')).join('')));
   }
-  body.push(heading('Change decisions'));
+  body.push(heading('Every change, one by one'));
   for (const c of result.changes) {
-    const title = [c.n + '. ' + (skip.has(c.n) ? 'Kept earlier' : 'Accepted'), c.label, c.where, c.column, c.doubt && 'Check scan'].filter(Boolean);
+    const title = [c.n + '. ' + (skip.has(c.n) ? 'Kept as it was' : 'Taken over'), c.label, c.where, c.column, c.doubt && 'Hard to read in the scan'].filter(Boolean);
     body.push(para(run(title.join(' · ') + '\n', '<w:b/>') + run(c.a || '∅', '<w:color w:val="9D304B"/>') + run(' → ') + run(c.b || '∅', '<w:color w:val="10644B"/>')));
   }
   return make({
@@ -93,7 +93,7 @@ function marked(result, omit) {
   });
 }
 
-const unsupported = () => { throw Error('I can’t safely track these changes in the original layout. Choose a marked reading copy instead.'); };
+const unsupported = () => { throw Error('I can’t put these changes into the original without spoiling it. Take the copy to read instead.'); };
 function operations(doc, result, omit) {
   const paragraphs = doc.paragraphs.filter((p) => p.text.trim());
   const order = [], edits = [];
@@ -129,7 +129,7 @@ function operations(doc, result, omit) {
       continue;
     }
     const kind = accepted[0]?.kind || 'words';
-    const reason = 'Compared versions · ' + accepted.map((p) => '#' + p.n + ' ' + result.changes[p.n - 1].label).join(', ').slice(0, 180);
+    const reason = 'Two versions compared · ' + accepted.map((p) => '#' + p.n + ' ' + result.changes[p.n - 1].label).join(', ').slice(0, 180);
     if (!row.a) {
       if (included && (anchor?.protected || row.b.tableRow)) unsupported();
       if (included) edits.push({ afterId: anchor?.id ?? null, text, kind, reason });
@@ -166,7 +166,7 @@ async function save({ result, sources, hash }, destination, { tracked, omit, che
     check(true);
   };
   const checkDestination = async (file, exists) => {
-    if (sources.some((s) => s.file?.toLowerCase() === file.toLowerCase())) throw Error('Choose a new name to protect both originals.');
+    if (sources.some((s) => s.file?.toLowerCase() === file.toLowerCase())) throw Error('Choose another name, so that neither of your two files is written over.');
     if (exists) await safeStat(file, signal);
     else await safeParent(file, signal);
   };
@@ -177,9 +177,9 @@ async function save({ result, sources, hash }, destination, { tracked, omit, che
   if (!source.file || !['docx', 'txt'].includes(source.kind)) unsupported();
   const revisions = require('../library/revisions');
   const doc = await revisions.read(source.file);
-  if (doc.sourceHash !== hash) throw Error('The earlier file changed. Compare the versions again.');
+  if (doc.sourceHash !== hash) throw Error('The earlier file was changed. Compare the two again.');
   const { edits, order } = operations(doc, result, omit);
-  if (!edits.length && !order) throw Error('There are no edits to track. Choose a marked reading copy to keep these decisions.');
+  if (!edits.length && !order) throw Error('You kept everything as it was, so there is nothing to mark in the original. Take the copy to read instead.');
   await verify();
   const temp = await fs.mkdtemp(path.join(path.dirname(destination), '.bob-'));
   const file = path.join(temp, 'review.docx');

@@ -1,5 +1,5 @@
 'use strict';
-// A private Home session owns one form. A review grants exactly one operation
+// "Fill in a form". A private Home session owns one form. A review grants exactly one operation
 // on that form. Nothing from a form or a card is recorded in talk or history.
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
@@ -7,8 +7,8 @@ const { protect } = require('../private-view');
 const { assertLocalPath, safeParent, safeStat, UnsafeFile } = require('../evidence/local');
 const { saveNew } = require('../save-once');
 const { Card } = require('../paperwork/card');
-const { labels, hints, maximum } = require('../paperwork/labels');
-const { form, review } = require('../paperwork/form');
+const { labels, hints, maximum, own } = require('../paperwork/labels');
+const { form, review, ANSWER } = require('../paperwork/form');
 const match = require('../paperwork/match');
 const { manyOf } = require('../routes/many');
 
@@ -40,11 +40,11 @@ module.exports = (ctx) => {
   const electron = () => ctx.electron || require('electron');
   const documents = () => ctx.paperwork?.documents || require('../paperwork/documents');
   const website = () => ctx.paperwork?.web || require('../paperwork/web');
-  let page, storage;
+  let page, storage, given = null;
   const card = () => storage ||= new Card({ file: path.join(app.getPath('userData'), 'paperwork.json'), safe: electron().safeStorage });
   function current(session, front = true) {
     if (!page || session !== page.session || home.window() !== page.win ||
-        (front && !(page.win?.isVisible() && page.win?.isFocused()))) throw new Error('Bring Paperwork to the front and try again.');
+        (front && !(page.win?.isVisible() && page.win?.isFocused()))) throw new Error('Bring my window to the front and try again.');
     return page;
   }
   function forgetPreview(p) {
@@ -55,7 +55,7 @@ module.exports = (ctx) => {
     forgetPreview(p);
     p.work?.abort();
     close(p.form?.source);
-    p.form = null;
+    p.form = p.fresh = null;
   }
   function leave(session) {
     if (!page || session !== page.session) return;
@@ -74,8 +74,8 @@ module.exports = (ctx) => {
   ctx.onQuit?.(() => leave(page?.session));
   function available(session, id) {
     const p = current(session);
-    if (p.work) throw new Error('Finish or stop the current step first.');
-    if (id !== p.form?.view.id) throw new Error('Close the current form or open it again.');
+    if (p.work) throw new Error('Let me finish this first, or stop it.');
+    if (id !== p.form?.view.id) throw new Error('That form was closed. Open it again.');
     return p;
   }
   function opened(data) {
@@ -90,7 +90,9 @@ module.exports = (ctx) => {
     try { return await action(signal, check); }
     finally { if (p.work === work) p.work = null; }
   }
-  async function open(session, web) {
+  /** @param from 'web', 'given' for the file from the door of Documents, or nothing for Windows' own chooser */
+  async function open(session, from) {
+    const web = from === 'web';
     const p = available(session);
     return run(p, async (signal, check) => {
       let source, name = 'Web form';
@@ -98,8 +100,10 @@ module.exports = (ctx) => {
         if (web) source = await website().openWeb(ctx, { signal });
         else {
           const { extensions, openDocument } = documents();
-          const { canceled, filePaths } = await electron().dialog.showOpenDialog(p.win, {
-            title: 'Choose a PDF or a scan', properties: ['openFile', 'dontAddToRecent'], filters: [{ name: 'Forms and scans', extensions }],
+          const waiting = from === 'given' && given;
+          given = null;
+          const { canceled, filePaths } = waiting ? { filePaths: [waiting] } : await electron().dialog.showOpenDialog(p.win, {
+            title: 'Choose a form: a PDF, a scan or a photo', properties: ['openFile', 'dontAddToRecent'], filters: [{ name: 'Forms and scans', extensions }],
           });
           if (canceled || !filePaths?.length) return null;
           check();
@@ -108,13 +112,14 @@ module.exports = (ctx) => {
           if (filePaths.length !== 1 || !extensions.includes(path.extname(file).slice(1).toLowerCase())) throw new UnsafeFile('Choose one PDF, PNG, JPEG or WebP file.');
           name = path.basename(file);
           source = await openDocument(file, { signal, ctx });
+          ctx.parts?.documents?.used?.({ tool: 'paperwork', name, files: [file] });
         }
         check();
       } catch (e) {
         close(source);
         signal.throwIfAborted();
-        throw visibleError(e, web ? 'I couldn’t read this page. Bring the HTTPS form to the front, then open Paperwork again.' :
-          'I couldn’t open this form. Choose a readable file on this PC.');
+        throw visibleError(e, web ? 'I couldn’t find a form in your browser. Open the page with the form, then try again.' :
+          'I couldn’t read this file. Try another copy, or a sharper scan.');
       }
       try {
         p.form = form(source, name, card().read(), web);
@@ -122,6 +127,8 @@ module.exports = (ctx) => {
       } catch (e) { close(source); throw e; }
     });
   }
+  /** The answers of the last form that are new. They wait here for a yes, and go with the visit. */
+  const fresh = (p) => card().available() ? (p.fresh || []).map(({ key, title, value, was }) => ({ key, title, value, was })) : [];
   function preview(p, kind, data) {
     forgetPreview(p);
     const token = randomUUID();
@@ -134,7 +141,7 @@ module.exports = (ctx) => {
     const ticket = p.ticket;
     forgetPreview(p);
     if (!ticket || ticket.token !== token || ticket.kind !== kind || Date.now() >= ticket.until) {
-      throw new Error('Review your choices again before continuing.');
+      throw new Error('Look at your answers once more before you go on.');
     }
     return ticket.data;
   }
@@ -145,7 +152,7 @@ module.exports = (ctx) => {
     return run(p, async (signal, check) => {
       try {
         const { canceled, filePath } = await electron().dialog.showSaveDialog(p.win, {
-          title: 'Save a filled PDF copy', filters: [{ name: 'PDF document', extensions: ['pdf'] }],
+          title: 'Save the filled form', filters: [{ name: 'PDF document', extensions: ['pdf'] }],
           defaultPath: path.parse(view.name).name + '-filled.pdf', properties: ['dontAddToRecent'],
         });
         if (canceled || !filePath) return null;
@@ -161,10 +168,10 @@ module.exports = (ctx) => {
         check();
         if (!(bytes instanceof Uint8Array) || !bytes.length) throw new Error();
         const result = await saveNew(file, bytes, { check, checkDestination });
-        return { name: path.basename(result.file), reused: result.reused };
+        return { name: path.basename(result.file), reused: result.reused, fresh: fresh(p) };
       } catch (e) {
         signal.throwIfAborted();
-        throw visibleError(e, 'I couldn’t save the PDF copy. Check the destination and try again.');
+        throw visibleError(e, 'I couldn’t save the filled form there. Try another folder.');
       }
     });
   }
@@ -175,9 +182,9 @@ module.exports = (ctx) => {
     return run(p, async (signal) => {
       try {
         const { filled, skipped, uncertain } = await source.fill(values, { signal });
-        return { filled, skipped, ...(uncertain === true && { uncertain: true }) };
+        return { filled, skipped, ...(uncertain === true && { uncertain: true }), fresh: filled > 0 ? fresh(p) : [] };
       } catch (e) {
-        return { error: visibleError(e, 'I couldn’t finish filling the page. Check the tab for any changes before trying again.').message };
+        return { error: visibleError(e, 'I didn’t get to the end. Look at the page in your browser before you try again.').message };
       } finally {
         // A page can change on the first keystroke. Never retry stale controls.
         if (p.form?.source === source) { p.form = null; close(source); }
@@ -187,7 +194,7 @@ module.exports = (ctx) => {
   home.page('paperwork', {
     enter() {
       const win = home.window(), session = randomUUID(), closed = () => leave(session);
-      const state = { session, labels, hints, maximum, hasCard: card().exists(), available: card().available(), canAsk: !!ctx.settings?.key?.() };
+      const state = { session, labels, hints, maximum, hasCard: card().exists(), available: card().available(), canAsk: !!ctx.settings?.key?.(), given: !!given };
       const release = protect(win);
       if (page) leave(page.session);
       page = { session, win, closed, release };
@@ -199,23 +206,49 @@ module.exports = (ctx) => {
     details({ session }) { available(session); return card().read(); },
     change({ session, key, value, confirmed }) {
       available(session);
-      if (confirmed !== true) throw new Error('Confirm this change to My details first.');
+      if (confirmed !== true) throw new Error('Confirm this change to “About me” first.');
       return card().change(key, value);
     },
     clear({ session, confirmed }) {
       available(session);
-      if (confirmed !== true) throw new Error('Confirm clearing My details first.');
+      if (confirmed !== true) throw new Error('Confirm first that everything about you should be deleted.');
       return card().clear();
     },
-    choose: ({ session }) => open(session, false),
-    web: ({ session }) => open(session, true),
+    /** "About me" as one form: what it holds now, all of it or nothing. A value of null takes a field out. */
+    about({ session, values, confirmed }) {
+      available(session);
+      if (confirmed !== true || !values || typeof values !== 'object' || Array.isArray(values)) throw new Error('Confirm this change to “About me” first.');
+      const entries = Object.entries(values);
+      if (entries.length > 120) throw new Error('That is as much as I can keep about you.');
+      try { return { values: entries.length ? card().put(entries) : card().read() }; }
+      catch (e) { if (e.key) return { wrong: { key: e.key, message: e.message } }; throw e; }
+    },
+    /** The key for a field that they name themselves. */
+    name({ session, name }) {
+      available(session);
+      const key = own(name);
+      if (!key || key === ANSWER) throw new Error('Use a short name in letters, like “Emergency contact”. Private numbers and passwords can’t be kept here.');
+      return key;
+    },
+    /** "Keep these 3 new answers for next time?" */
+    keep({ session, keys, confirmed }) {
+      const p = available(session, page?.form?.view.id), want = new Set(Array.isArray(keys) ? keys : []);
+      const list = (p.fresh || []).filter((x) => want.has(x.key));
+      if (confirmed !== true || !list.length) throw new Error('Choose what I should keep first.');
+      p.fresh = null;
+      card().put(list.map((x) => [x.key, x.value]));
+      return { kept: list.length };
+    },
+    choose: ({ session }) => open(session),
+    given: ({ session }) => open(session, 'given'),
+    web: ({ session }) => open(session, 'web'),
     discard({ session }) { discard(current(session, false)); },
     labels(data) {
       const p = opened(data), { fields, values } = p.form.view;
       // Edits can rule a box out, never add user-provided words to the packet.
       const omit = new Set(Array.isArray(data.omit) ? data.omit.slice(0, fields.length) : []);
       const packet = !omit.size && p.form.packet ? p.form.packet : match.prepare(fields.filter((field) => !omit.has(field.id)), values);
-      if (!packet.labels.length) throw new Error('There are no unclear labels to send.');
+      if (!packet.labels.length) throw new Error('There is nothing unclear to ask about.');
       const token = preview(p, 'labels', packet);
       return { token, labels: packet.labels };
     },
@@ -240,7 +273,8 @@ module.exports = (ctx) => {
     review(data) {
       const p = opened(data);
       forgetPreview(p);
-      const { rows, values } = review(p.form, data.picks);
+      const { rows, values, fresh: found } = review(p.form, data.picks);
+      p.fresh = found;
       const token = preview(p, p.form.view.web ? 'fill' : 'save', values);
       return { token, rows };
     },
@@ -259,10 +293,12 @@ module.exports = (ctx) => {
       if (info.wasAsked || info.practice || !requested(text)) return null;
       return { care: 'soon', run: () => {
         present();
-        return { answer: 'Open My details or choose a form in Paperwork. You’ll review each answer first.' };
+        return { answer: 'Open the form, and I’ll put in what I know about you. You look at every answer first.' };
       } };
     },
   });
   // For "type my address": only what they filled in themselves, and only while it can be unlocked.
-  return { known: () => (card().exists() ? card().read() : {}) };
+  return { known: () => (card().exists() ? card().read() : {}),
+    /** A form from the door of Documents. The page finds it when it opens. */
+    give(files) { given = files[0]; } };
 };

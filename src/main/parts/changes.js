@@ -14,7 +14,7 @@ const { example } = require('../changes/example');
 const ordinals = 'first second third fourth fifth sixth seventh eighth ninth tenth'.split(' ');
 function command(s) {
   const words = s.toLowerCase().trim().replace(/^(?:(?:hey )?bob[ ,]+)?(?:please )?/, '').replace(/(?:,? please)?[.?!]*$/, '');
-  if (/^(?:(?:open|show me|show) )?(?:what did they change|what changed (?:in|between) (?:these|the) (?:files|versions|documents)|compare (?:these |the |two |my )?(?:versions|revisions)|compare (?:two|these two) (?:documents|files)|document comparison)$/.test(words)) return { action: 'open' };
+  if (/^(?:(?:open|show me|show) )?(?:what did they change|what changed (?:in|between) (?:these|the) (?:files|versions|documents)|compare (?:these |the |my )?(?:two )?(?:versions|revisions)(?: of (?:a|the|this|my) (?:text|document|contract|file))?|compare (?:two|these two) (?:documents|files)|document comparison)$/.test(words)) return { action: 'open' };
   if (/^(?:write to them about (?:it|this|the changes)|draft (?:a |an )?(?:mail|email|reply) about (?:this|the changes))$/.test(words)) return { action: 'draft' };
   if (/^find (?:the |an )?(?:earlier|previous) version(?: in my folders)?$/.test(words)) return { action: 'folders' };
   if (/^(?:find|use|compare with) (?:the )?last attachment in (?:that|this|the) (?:e?mail )?thread$/.test(words)) return { action: 'threads' };
@@ -63,7 +63,7 @@ module.exports = (ctx) => {
     return { ...choose(list.sort((a, b) => a.time - b.time)), begin: true };
   }
   const exclusive = (fn) => async (data, check) => {
-    if (work) throw Error('Wait for the current step to finish, or stop it first.');
+    if (work) throw Error('Let me finish this first, or stop it.');
     const task = work = new AbortController();
     const valid = (focus = false) => {
       task.signal.throwIfAborted();
@@ -76,8 +76,8 @@ module.exports = (ctx) => {
       valid();
       return value;
     } catch (err) {
-      if (task.signal.aborted) throw Error('Stopped. The originals are unchanged.');
-      if (err.code && /^E[A-Z]+$/.test(err.code)) throw Error('I couldn’t access the file. Choose a local copy on this PC.');
+      if (task.signal.aborted) throw Error('Stopped. Your files are as they were.');
+      if (err.code && /^E[A-Z]+$/.test(err.code)) throw Error('I can’t open that file. Close it in other programs, or choose a copy on this PC.');
       throw err;
     } finally {
       if (work === task) work = null;
@@ -115,7 +115,7 @@ module.exports = (ctx) => {
       const files = await Promise.all(filePaths.map((file) => local(file, signal)));
       check();
       const pair = both ? files.sort((a, b) => a.time - b.time) : sources.with(side, files[0]);
-      if (pair[0] && pair[1] && pair[0].stamp === pair[1].stamp) throw Error('Choose two different files.');
+      if (pair[0] && pair[1] && pair[0].stamp === pair[1].stamp) throw Error('That is the same file twice. Choose two different ones.');
       return choose(pair);
     }),
     swap: exclusive(() => choose([...sources].reverse())),
@@ -134,7 +134,7 @@ module.exports = (ctx) => {
         const list = await attachments(parts.connections?.mail, messages.get(id), newer().time, signal, () => check(true));
         check(true);
         return choices(list);
-      } catch { throw Error('I couldn’t check this conversation. Choose a saved attachment or try a different thread.'); }
+      } catch { throw Error('I couldn’t look into this conversation. Try another one, or save the attachment and choose it here.'); }
     }),
     select: exclusive(async ({ id }, check, signal) => {
       let item = options.get(id);
@@ -176,7 +176,7 @@ module.exports = (ctx) => {
     }),
     preview: exclusive(({ id }) => {
       const s = review(id);
-      if (s.used) throw Error('This comparison already requested its explanations.');
+      if (s.used) throw Error('I have explained these already.');
       const prepared = prepare(ctx, s.result);
       available(ctx, prepared);
       ticket = { ...prepared, token: randomUUID(), until: Date.now() + 120000 };
@@ -184,21 +184,21 @@ module.exports = (ctx) => {
     }),
     explain: exclusive(async ({ id, token }, check, signal) => {
       const s = review(id), ready = ticket;
-      if (s.used || !ready || ready.token !== token || ready.until <= Date.now()) throw Error('Review the excerpts again before sharing.');
+      if (s.used || !ready || ready.token !== token || ready.until <= Date.now()) throw Error('Look at the passages once more before you send them.');
       available(ctx, ready);
       for (const source of sources) await current(source, signal);
       check(true);
       s.used = true;
       ticket = null;
       try { return await explain(ctx, ready, signal, check); }
-      catch { throw Error('No verified explanations came back. You can still review the changes on this PC.'); }
+      catch { throw Error('No explanation came back that fits the text. All the changes are still here.'); }
     }),
     draft: exclusive(({ id, omit }) => draft(review(id).result, omit)),
     save: exclusive(async ({ id, omit, tracked }, check, signal) => {
       const s = review(id);
-      if (!s.result.changes.length || (tracked && !s.tracked)) throw Error('Review the changes and copy format first.');
+      if (!s.result.changes.length || (tracked && !s.tracked)) throw Error('Look at the changes first, then choose the kind of copy.');
       const { canceled, filePath } = await dialog().showSaveDialog(home.window(), {
-        title: 'Save a new marked copy', defaultPath: path.parse(newer().name).name + ' - reviewed.docx',
+        title: 'Save a new copy with your decisions', defaultPath: path.parse(newer().name).name + ' - compared.docx',
         filters: [{ name: 'Word document', extensions: ['docx'] }],
       });
       check();

@@ -1,6 +1,8 @@
 'use strict';
-// Only the native chooser can add a path. The renderer gets opaque IDs, even
-// for temporary selections. Only a single, reviewed packet can go to OpenAI.
+// "Table from files": dates, names and amounts out of many files in one table.
+// Only the native chooser and the door of Documents can add a path. The
+// renderer gets opaque IDs, even for temporary selections. Only a single,
+// reviewed packet can go to OpenAI.
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const { tidy } = require('../language');
@@ -10,7 +12,7 @@ const { Tables, csv, limits, unchanged } = require('../evidence/tables');
 const { readDocument, extensions } = require('../evidence/reader');
 const { assertLocalPath } = require('../evidence/local');
 
-const OPEN = /^(?:(?:open|show|start|make|create|bring up) (?:me )?(?:an? |the |my |new )?)?evidence tables?$|^compare (?:my |these |the |some )?(?:documents|files|invoices|contracts|offers|pdfs|receipts|quotes)(?: side by side| in a table)?$/i;
+const OPEN = /^(?:(?:open|show|start|make|create|bring up) (?:me )?(?:an? |the |my |new )?)?(?:evidence tables?|tables? (?:from|out of) (?:my |these |the |some )?(?:files|documents|invoices|contracts|receipts))$|^put (?:my |these |the |some )?(?:files|documents|invoices|contracts|offers|receipts|quotes) (?:in|into) (?:a|one) table$|^compare (?:my |these |the |some )?(?:documents|files|invoices|contracts|offers|pdfs|receipts|quotes)(?: side by side| in a table)?$/i;
 module.exports = (ctx) => {
   const { home, app, talk, agent, shell } = ctx;
   const dialog = () => (ctx.electron || require('electron')).dialog;
@@ -19,10 +21,10 @@ module.exports = (ctx) => {
   const tables = new Tables(path.join(app.getPath('userData'), 'evidence-tables.json'), {
     readDocument: read, notify: (data) => home.tell('evidence', data),
   });
-  let page, preview, assist, timer, requested;
+  let page, preview, assist, timer, requested, given;
   const current = (session, front = false) => {
     if (!page || session !== page.session || home.window() !== page.win ||
-        (front && !(page.win?.isFocused() && page.win?.isVisible()))) throw new Error('Bring Evidence tables to the front and try again.');
+        (front && !(page.win?.isFocused() && page.win?.isVisible()))) throw new Error('Click into my window and try again.');
     return page;
   };
   function cancel() {
@@ -48,6 +50,7 @@ module.exports = (ctx) => {
   }
   talk.on('stopped', stop);
   ctx.onQuit?.(stop);
+  const named = () => [...page.choices].map(([id, file]) => ({ id, name: path.basename(file) }));
   async function drop(id) {
     cancel();
     await tables.drop(id);
@@ -57,25 +60,31 @@ module.exports = (ctx) => {
   }
   async function start({ session, ids, name, fields, id, mode }) {
     const p = current(session, true);
-    if (assist) throw new Error('Finish checking the excerpts first.');
+    if (assist) throw new Error('Finish looking at the passages first.');
     cancel();
     let files;
     if (ids !== undefined) {
-      if (!Array.isArray(ids) || !ids.length || ids.length > limits.files) throw new Error('Choose 1 to 60 documents.');
+      if (!Array.isArray(ids) || !ids.length || ids.length > limits.files) throw new Error('Choose 1 to 60 files.');
       files = ids.map((token) => {
         const file = p.choices.get(token);
-        if (!file) throw new Error('Select the document again.');
+        if (!file) throw new Error('Choose that file again.');
         return file;
       });
     }
     const selected = await tables.start({ id, name, fields, files, mode });
     p.choices.clear();
+    noted(selected);
     return view(selected);
+  }
+  /** One of the last five on the Documents page. */
+  function noted(id) {
+    const { table } = tables.view(id);
+    if (table) ctx.parts?.documents?.used?.({ tool: 'evidence', name: table.name, ref: id });
   }
   async function prepare({ session, id, row }) {
     current(session, true);
-    if (tables.work || assist) throw new Error('Wait for the current read to finish.');
-    if (!ctx.settings.key()) throw new Error('Add your OpenAI key in Settings to ask for help.');
+    if (tables.work || assist) throw new Error('Let me finish reading first.');
+    if (!ctx.settings.key()) throw new Error('This needs your OpenAI key. You can add it in Settings.');
     cancel();
     const r = tables.row(id, row), fields = tables.view(id).table.fields;
     const indices = fields.map((_, i) => i).filter((i) => !r.cells[i]);
@@ -89,7 +98,7 @@ module.exports = (ctx) => {
       task.signal.throwIfAborted();
       current(session, true);
       const packet = help().prepare(passages, missing);
-      if (!packet.excerpts.length || !packet.fields.length) throw new Error('There are no suitable excerpts for these columns.');
+      if (!packet.excerpts.length || !packet.fields.length) throw new Error('I found no passage that could answer this.');
       const token = randomUUID();
       preview = { token, id, row, indices: packet.fields.map((f) => fields.indexOf(f)), stamp: r.stamp, packet, until: Date.now() + 120000 };
       timer = setTimeout(() => { preview = null; }, 120000);
@@ -102,14 +111,14 @@ module.exports = (ctx) => {
   async function send({ session, token }) {
     current(session, true);
     const ticket = preview;
-    if (assist || !ticket || token !== ticket.token || Date.now() >= ticket.until) throw new Error('Review the excerpts again before sending.');
+    if (assist || !ticket || token !== ticket.token || Date.now() >= ticket.until) throw new Error('Look at the passages once more before you send them.');
     preview = null;
     clearTimeout(timer);
     const task = assist = new AbortController(), { id, row } = ticket;
     try {
-      if (agent.spent >= agent.limit) throw new Error('Session limit reached. Check Pace and cost before trying again.');
+      if (agent.spent >= agent.limit) throw new Error('Your spending limit is reached, so nothing was sent. You can raise it under Cost.');
       const r = tables.row(id, row);
-      if (r.stamp !== ticket.stamp) throw new Error('Review the updated document first.');
+      if (r.stamp !== ticket.stamp) throw new Error('That file was changed. Read it again first.');
       await unchanged(r);
       task.signal.throwIfAborted();
       current(session, true);
@@ -129,16 +138,18 @@ module.exports = (ctx) => {
       page = { win, session, closed, choices: new Map(), release: protect(win) };
       win?.once?.('closed', closed);
       win?.webContents?.once?.('render-process-gone', closed);
-      const id = requested || tables.work?.id;
-      requested = null;
-      return { session, ...view(id) };
+      const id = requested || (given ? null : tables.work?.id), from = given;
+      requested = given = null;
+      for (const file of from?.files || []) page.choices.set(randomUUID(), file);
+      if (id) noted(id);
+      return { session, ...view(id), ...(from && { given: { files: named(), preset: from.preset } }) };
     },
     leave,
     view({ session, id }) { current(session); return view(id); },
     async choose({ session, keep = [] }) {
       const p = current(session, true);
       const { canceled, filePaths } = await dialog().showOpenDialog(p.win, {
-        title: 'Choose documents to compare', properties: ['openFile', 'multiSelections'], filters: [{ name: 'Documents with text', extensions }],
+        title: 'Choose files for the table', properties: ['openFile', 'multiSelections'], filters: [{ name: 'Documents with text', extensions }],
       });
       current(session);
       if (canceled) return null;
@@ -148,14 +159,14 @@ module.exports = (ctx) => {
         if (known.has(file)) continue;
         assertLocalPath(file);
         if (!extensions.includes(path.extname(file).slice(1).toLowerCase())) {
-          throw new Error('Choose supported documents on this PC.');
+          throw new Error('I can’t read one of these here. PDF, Word, Excel, PowerPoint, CSV and text files work.');
         }
         choices.set(randomUUID(), file);
         known.add(file);
       }
-      if (choices.size > limits.files) throw new Error('Choose up to 60 documents at a time.');
+      if (choices.size > limits.files) throw new Error('Up to 60 files work at a time.');
       p.choices = choices;
-      return [...choices].map(([id, file]) => ({ id, name: path.basename(file) }));
+      return named();
     },
     start, prepare, send,
     cancel({ session }) { current(session); cancel(); },
@@ -172,14 +183,14 @@ module.exports = (ctx) => {
     async save({ session, id, sources }) {
       const p = current(session, true);
       const table = tables.list.find((v) => v.id === id);
-      if (!table) throw new Error('Open a table before saving.');
+      if (!table) throw new Error('Open a table first.');
       const { filePath, canceled } = await dialog().showSaveDialog(p.win, {
-        title: 'Save a CSV copy', filters: [{ name: 'CSV spreadsheet', extensions: ['csv'] }],
+        title: 'Save the table for Excel', filters: [{ name: 'CSV spreadsheet', extensions: ['csv'] }],
         defaultPath: table.name.replace(/[\\/:*?"<>|]+/g, ' ').trim() + '.csv',
       });
       if (!filePath || canceled) return null;
       current(session);
-      if (!tables.list.includes(table)) throw new Error('The table changed. Check it and save again.');
+      if (!tables.list.includes(table)) throw new Error('The table was changed. Look at it and save it again.');
       const file = /\.csv$/i.test(filePath) ? filePath : filePath + '.csv';
       const result = await saveNew(file, csv(table, sources !== false));
       return { name: path.basename(result.file), reused: result.reused };
@@ -190,36 +201,41 @@ module.exports = (ctx) => {
     match(text, info = {}) {
       if (info.wasAsked || info.practice) return null;
       const words = tidy(text);
-      if (/^pause (?:my |the )?evidence table$/i.test(words) && tables.work) return { care: 'now', run: async () => {
+      if (/^pause (?:my |the )?(?:evidence )?table$/i.test(words) && tables.work) return { care: 'now', run: async () => {
         await tables.pause();
         return { answer: 'Paused. Your completed rows are saved.' };
       } };
-      if (/^(?:resume|continue) (?:my |the )?evidence table$/i.test(words)) return { care: 'soon', run: async () => {
-        if (tables.work) return { answer: 'I’m already reading documents for a table.' };
-        if (assist || preview) return { answer: 'Finish reviewing the excerpts first.' };
+      if (/^(?:resume|continue) (?:my |the )?evidence table$/i.test(words) || (/^(?:resume|continue) (?:my |the )?table(?: from (?:my |the )?files)?$/i.test(words) && tables.summaries().some((t) => t.done < t.total))) return { care: 'soon', run: async () => {
+        if (tables.work) return { answer: 'I’m already reading files for a table.' };
+        if (assist || preview) return { answer: 'Finish looking at the passages first.' };
         const pending = tables.summaries().filter((t) => t.done < t.total);
-        if (!pending.length) return { answer: 'I have no paused evidence tables.' };
+        if (!pending.length) return { answer: 'There is no paused table.' };
         if (pending.length > 1) {
           home.open('evidence');
-          return { answer: 'Open the table you want and choose Resume.' };
+          return { answer: 'Open the table you mean and choose “Go on”.' };
         }
         requested = await tables.start({ id: pending[0].id });
         home.open('evidence');
-        return { answer: 'I’ll read the remaining documents on this PC.' };
+        return { answer: 'I’ll read the rest of the files.' };
       } };
-      if (/^(?:how far (?:along )?is (?:my |the )?evidence table|(?:my |the )?evidence table (?:status|progress))$/i.test(words)) return { care: 'now', run: () => {
+      if (/^(?:how far (?:along )?is (?:my |the )?(?:evidence )?table(?: from (?:my |the )?files)?|(?:my |the )?evidence table (?:status|progress))$/i.test(words) && (/evidence/i.test(words) || tables.list.length)) return { care: 'now', run: () => {
         const list = tables.summaries(), latest = list.find((t) => t.id === tables.work?.id) || list[0];
-        if (!latest) return { answer: 'You have no saved evidence tables.' };
+        if (!latest) return { answer: 'You have no tables from files.' };
         const rest = latest.done < latest.total && !tables.work ? ' The table is paused.' : '';
         const failed = latest.failed ? ' I couldn’t read ' + latest.failed + ' of them.' : '';
-        return { answer: 'I processed ' + latest.done + ' of ' + latest.total + ' documents.' + failed + rest };
+        return { answer: 'I’ve read ' + latest.done + ' of ' + latest.total + ' files.' + failed + rest };
       } };
       if (!OPEN.test(words)) return null;
       return { care: 'soon', run: () => {
         home.open('evidence');
-        return { answer: 'Choose the documents and columns in Evidence tables. I’ll look for matching text on this PC.' };
+        return { answer: 'Drop your files in, and I’ll put dates, names and totals into one table.' };
       } };
     },
   });
-  return { list: () => tables.summaries(), drop };
+  /** Files from the door of Documents, or a table that is kept already. The page finds them when it opens. */
+  function give(files, { preset, ref } = {}) {
+    requested = ref || null;
+    given = ref ? null : { files: files.slice(0, limits.files), preset };
+  }
+  return { list: () => tables.summaries(), drop, give };
 };

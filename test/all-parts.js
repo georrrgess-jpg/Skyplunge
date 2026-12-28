@@ -88,6 +88,7 @@ async function everyone(t, options) {
   add('paper');
   add('finish');
   add('evidence');
+  add('documents');
   add('explain');
   add('features');
   add('forward');
