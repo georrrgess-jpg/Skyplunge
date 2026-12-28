@@ -39,14 +39,17 @@ function near(a, b) {
 export function commandIndex(pages) {
   const all = palette('/', { pages }).flatMap((c) => {
     const target = c.send === 'island:home' ? c.data : DESTINATIONS[c.send];
-    if (target) return [{ ...c, target }];
+    if (target) {
+      const [page, part] = target.split('#'); // 'settings#s-ring': that part of the page
+      return [{ ...c, target: page, ...(part && { part }) }];
+    }
     const draft = c.fill || c.say;
     return draft ? [{ ...c, draft }] : [];
   });
   const entries = all.map((c) => {
-    const names = [c.text, TOOLS[c.target]?.[0]].filter(Boolean).map(plain);
+    const names = [c.text, !c.part && TOOLS[c.target]?.[0]].filter(Boolean).map(plain);
     const titles = terms(names.join(' '));
-    const keys = terms([c.words, c.group, ALSO[c.target], TOOLS[c.target]?.[1]].join(' '));
+    const keys = terms([c.words, c.group, ...(c.part ? [] : [ALSO[c.target], TOOLS[c.target]?.[1]])].join(' '));
     return { c, names, titles, keys, fill: c.fill && plain(c.fill) };
   });
   function find(query) {

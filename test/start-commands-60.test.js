@@ -20,6 +20,9 @@ test('Start preserves each available palette command with exactly one safe choic
     if (c.target) assert.ok(c.target === c.page || ['settings', 'tasks'].includes(c.target));
     else assert.equal(c.draft, c.fill || c.say);
   }
+  const ring = index.all.find((c) => c.text === 'Ring at your mouse');
+  assert.deepEqual([ring.target, ring.part], ['settings', 's-ring'], 'a part of a page is opened as that part');
+  assert.equal(index.find('settings')[0].part, undefined, 'and “settings” means all of them');
   const limited = commandIndex(['start']);
   for (const q of ['Dinner planner', 'widgets', 'paperwork', 'come out and play', 'Camera', 'Cost coach']) {
     assert.deepEqual(limited.find(q), [], q);

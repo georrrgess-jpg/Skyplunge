@@ -9,7 +9,7 @@ const COLOURS = { Do: 'spaces', Ask: 'connections', Learn: 'lab', Show: 'skills'
 export function capabilities({ pages, index = commandIndex(pages), ui, go, draft, state = {} }) {
   const { h, icon } = ui;
   const { all, find } = index;
-  const available = new Map(all.filter((c) => TOOLS[c.target]).map((c) => [c.target, c]));
+  const available = new Map(all.filter((c) => TOOLS[c.target] && !c.part).map((c) => [c.target, c]));
   const featured = (ids) => ids.map((id) => available.get(id)).filter(Boolean);
   let picks = featured(BEST);
   if (!picks.length) picks = featured(Object.keys(TOOLS)).slice(0, 4);
@@ -36,7 +36,7 @@ export function capabilities({ pages, index = commandIndex(pages), ui, go, draft
   function choice(c, featured) {
     const page = c.target;
     const [title, hint] = featured ? TOOLS[page] : [c.text, page === 'play' ? 'View instructions' : page ? 'Open tool' : 'Draft a message'];
-    return h('button', { class: 'cap-choice', 'data-area': page || COLOURS[c.group], onclick: () => page ? go(page) : draft(c.draft) },
+    return h('button', { class: 'cap-choice', 'data-area': page || COLOURS[c.group], onclick: () => page ? go(page, c.part) : draft(c.draft) },
       h('span', { class: 'cap-sign' }, icon(...ICONS[c.icon])),
       h('span', { class: 'cap-label' }, h('b', {}, title), h('small', {}, hint)),
       icon(...(page ? ICONS.forward : ['M18 18 6 6M6 16V6h10'])));

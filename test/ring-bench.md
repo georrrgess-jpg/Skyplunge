@@ -20,6 +20,7 @@ of Windows does not run where this was measured.
 
 **From the press until the ring is painted.** `BOB_TEST=test/ring-bench.js electron .` in the real Bob, on Linux with a pretend
 screen and without a graphics card: median 33 ms, 95 of 100 within 58 ms, the longest 69 ms, 60 times. The goal was 100 ms.
+With other work keeping every core busy (load 27 on 4) it was 40, 80 and 172 ms: then a few openings miss the goal.
 `windows-ring.js` measures the same on a real Windows desktop.
 
 **Twenty everyday things**, from the pointer on the thing until it is done. Bob's own time is measured (13 to 19 ms besides
