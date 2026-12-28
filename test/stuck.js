@@ -7,11 +7,16 @@ const BESIDE = `
 const { workerData: beat } = require('node:worker_threads'), { Session } = require('node:inspector'), fs = require('node:fs');
 const tell = (s) => { try { fs.writeSync(1, 'note  ' + s + '\\n'); } catch {} };
 let last = -1, since = Date.now(), told = 0;
+// How the PC itself is doing: a machine without memory or with a busy processor stands still through nobody's fault here.
+const os = require('node:os'), sum = () => os.cpus().reduce((a, { times: t }) => [a[0] + t.idle, a[1] + t.user + t.nice + t.sys + t.idle + t.irq], [0, 0]);
+let load = sum();
+const pc = () => { const was = load, all = (load = sum())[1] - was[1]; return Math.round(os.freemem() / 1048576) + ' MB free, processor ' + (all ? Math.round(100 - (load[0] - was[0]) / all * 100) : 0) + ' %'; };
 setInterval(() => {
   const now = Atomics.load(beat, 0);
-  if (now !== last) { if (told) tell('the main process goes on after ' + (Date.now() - since) + ' ms'); last = now; since = Date.now(); told = 0; return; }
+  if (now !== last) { if (told) tell('the main process goes on after ' + (Date.now() - since) + ' ms, ' + pc()); else if (!(now % 10)) load = sum(); last = now; since = Date.now(); told = 0; return; }
   if (Date.now() - since < 4000 * (told + 1) || told > 2) return;
   told++;
+  tell('it stands still, ' + pc());
   const s = new Session(), files = new Map();
   try {
     s.connectToMainThread();
