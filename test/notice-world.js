@@ -100,4 +100,13 @@ async function desk(t, options = {}) {
   return { ...b, world, person, notice, until };
 }
 
-module.exports = { desk, thing, sleep };
+/** Until he has started up: right after that he makes his phrases ready (tasks/skill.js, warm), which holds everything up and is no part of what is measured. */
+async function started(most = 10e3) {
+  for (let calm = 0, end = Date.now() + most; calm < 25 && Date.now() < end;) {
+    const from = Date.now();
+    await sleep(10);
+    calm = Date.now() - from < 30 ? calm + 1 : 0;
+  }
+}
+
+module.exports = { desk, thing, sleep, started };

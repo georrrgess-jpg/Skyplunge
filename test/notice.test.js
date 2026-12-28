@@ -2,7 +2,7 @@
 // Bob waits for something, and they have done it: he goes on by himself, and nothing is done twice.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { desk, thing, sleep } = require('./notice-world');
+const { desk, thing, sleep, started } = require('./notice-world');
 
 /** A mail that is ready, with what pressing Send leads to. */
 function letter(d, { after = () => d.world.page(1, 'Inbox - Mail', { headings: [{ name: 'Inbox' }] }), ...more } = {}) {
@@ -25,6 +25,7 @@ const told = (d) => JSON.stringify(d.requests.at(-1).input.filter((i) => i.role 
 
 test('they press Send while he asks whether to: it is done once, by them, and he goes on within a second', async (t) => {
   const d = await desk(t), sent = letter(d), ticks = [];
+  await started();
   d.agent.on('caption', (c) => c.noticed && ticks.push(c.text));
   await asks(d, 'send this mail', 'press Send\npress Inbox\n', 'done It’s sent.\n');
   await d.person.click('Send');
@@ -150,4 +151,35 @@ test('he says something between his question and the step, and their press still
   await d.idle();
   assert.deepEqual(sent, ['person']);
   assert.equal(d.notice.hub.holds, 0);
+});
+
+test('they press before he has found out which button it is, and it counts all the same', async (t) => {
+  for (const slow of [120, 400]) {
+    const d = await desk(t), sent = letter(d), { outline } = d.uia;
+    d.uia.outline = async (id) => (await sleep(slow), outline(id)); // a large window
+    d.talk.active = true;
+    d.script.push({ text: 'confirm Send this mail to Dana?\npress Send\n' }, { text: 'done ok\n' });
+    d.agent.send('send this mail');
+    assert.ok(await d.until(() => d.agent.approval));
+    await d.person.click('Send', { takes: 10 }); // in the same moment
+    assert.ok(await d.until(() => !d.agent.approval, 3000), `the question is taken back, ${slow}`);
+    await d.idle();
+    assert.deepEqual(sent, ['person'], slow);
+  }
+});
+
+test('the Delete of another row is no press of the one he asks about, however quick they are', async (t) => {
+  const d = await desk(t), gone = [];
+  const row = (name, y) => thing('button', 'Delete', 300, y, { rowLabel: name, does: () => gone.push(name) });
+  d.world.open(1, 'Files', { items: [row('a.txt', 100), row('b.txt', 200)] });
+  const { outline } = d.uia;
+  d.uia.outline = async (id) => (await sleep(150), outline(id));
+  d.talk.active = true;
+  d.script.push({ text: 'confirm Delete a.txt?\nclick 300 100 | Delete\n' }, { text: 'done ok\n' });
+  d.agent.send('delete a.txt');
+  assert.ok(await d.until(() => d.agent.approval));
+  d.person.at(300, 200);
+  await sleep(700);
+  assert.ok(d.agent.approval, 'the question stays');
+  assert.ok(!d.captions.some((c) => /yourself/.test(c)), d.captions.join(' | '));
 });

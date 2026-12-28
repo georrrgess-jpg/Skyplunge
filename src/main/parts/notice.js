@@ -10,10 +10,9 @@ const { Eyes } = require('../notice/eyes');
 const { Wait } = require('../notice/wait');
 const { signsFor, troubles } = require('../notice/signs');
 const { wanted } = require('../notice/words');
-const { targetOf, follow, outcome, within } = require('../notice/press');
+const { outcome, seek, glimpse, pressed, within } = require('../notice/press');
 const { theirs } = require('../notice/theirs');
 const { plain } = require('../outline');
-const { labelRisk } = require('../risk');
 const { tame } = require('../outside');
 const { appOf } = require('../guides');
 const { parseLine } = require('../parser');
@@ -57,15 +56,18 @@ module.exports = (ctx, { times = {}, looks, make, alertTimes } = {}) => {
     const about = agent.approval?.about, { batch } = agent, open = () => agent.approval?.id === id;
     if (!about || !batch || agent.by || secret()) return;
     try {
-      let { cmd = null, hit = null } = about;
-      if (about.next) {
-        await Promise.race([batch.following(), sleep(ms.following)]);
-        cmd = stepAfter(batch);
-      }
-      const t = open() && (await targetOf(eyes, { hit, cmd, question: agent.approval.question, at: (x, y) => agent.screen.toPhysical(batch.shot, x, y) }));
-      if (!t || !open()) return;
-      const got = await follow(eyes, hub, t, { over: () => !open() });
+      const { hit = null } = about, { question } = agent.approval;
+      let { cmd = null } = about;
+      const found = await seek(eyes, hub, async () => {
+        if (about.next) {
+          await Promise.race([batch.following(), sleep(ms.following)]);
+          cmd = stepAfter(batch);
+        }
+        return { hit, cmd, question, at: (x, y) => agent.screen.toPhysical(batch.shot, x, y) };
+      }, { over: () => !open(), seen: presses.filter((x) => x.p.at >= (batch.shot.saw?.at || Infinity)) }); // or they were quicker than his question
+      const got = await found?.done, t = found?.t;
       if (!got || !open()) return;
+      presses = presses.filter((x) => x.p.at !== got.at); // it counts once
       const did = { name: t.name, risky: t.risky, doubt: got.doubt, cmd };
       if (!got.sure && !got.doubt) return agent.answer(false, '', id, { ...did, unsure: `Did ${quoted(t.name)} go through?` });
       agent.answer(false, '', id, did);
@@ -105,10 +107,8 @@ module.exports = (ctx, { times = {}, looks, make, alertTimes } = {}) => {
   hub.on('press', (p) => {
     eyes.forget(); // what was there may be over
     if (!p.mouse || !agent.running || agent.approval || agent.watching || agent.by || secret() || !uia.lookAt) return;
-    const now = eyes.now(), w = eyes.window(now.id);
-    if (!w || eyes.private(w) || agent.composer?.focused?.()) return;
-    const hit = Promise.resolve(uia.lookAt(p.x, p.y)).catch(() => null);
-    presses = [...presses.slice(-5), { p, now, hit }];
+    const one = agent.composer?.focused?.() ? null : glimpse(eyes, p);
+    if (one?.now.id) presses = [...presses.slice(-5), one];
   });
 
   const names = (cmd) => (cmd.names || [cmd.label]).filter(Boolean).map(plain);
@@ -118,12 +118,12 @@ module.exports = (ctx, { times = {}, looks, make, alertTimes } = {}) => {
     for (const one of presses) {
       const { p, now } = one;
       if (p.at < (batch.shot.saw?.at || Infinity) || now.id !== batch.shot.saw.id) continue; // the model has seen it, or it was elsewhere
-      const hit = await Promise.race([one.hit, sleep(300)]);
-      if (!hit || hit.password) continue;
-      const name = plain(hit.button || hit.name || ''), numbered = cmd.op === 'press' && cmd.id ? uia.numbered?.items.find((r) => r.id === cmd.id) : null;
+      const hit = pressed(await Promise.race([one.hit, sleep(300)]), one, cmd.label);
+      if (!hit) continue;
+      const name = plain(hit.name), numbered = cmd.op === 'press' && cmd.id ? uia.numbered?.items.find((r) => r.id === cmd.id) : null;
       const at = cmd.op === 'click' && Number.isFinite(cmd.x) ? agent.screen.toPhysical(batch.shot, cmd.x, cmd.y) : null;
-      const same = numbered ? plain(numbered.name) === name && within(numbered, p, 6) : at ? Number.isFinite(hit.w) && within({ ...hit, x: hit.x ?? p.x, y: hit.y ?? p.y }, at, 4) : !!name && names(cmd).includes(name);
-      if (same) return { one, name: hit.button || hit.name || cmd.label || '', hit };
+      const same = numbered ? plain(numbered.name) === name && within(numbered, p, 6) : at ? within(hit, at, 4) : !!name && names(cmd).includes(name);
+      if (same) return { one, name: hit.name, hit };
     }
     return null;
   }
@@ -139,13 +139,13 @@ module.exports = (ctx, { times = {}, looks, make, alertTimes } = {}) => {
     if (presses.length) {
       const theirOwn = await already(cmd, batch);
       if (theirOwn) {
-        const { p, now } = theirOwn.one, risky = labelRisk(theirOwn.name) || '';
+        const { hit, name } = theirOwn, { risky } = hit;
         presses = presses.filter((x) => x !== theirOwn.one);
-        const got = risky ? await outcome(eyes, { ...theirOwn.hit, name: theirOwn.name, risky, x: p.x, y: p.y, id: now.id, title: now.title, boxes: now.boxes }, { over: () => batch.signal.aborted }) : null;
+        const got = risky ? await outcome(eyes, hit, { over: () => batch.signal.aborted }) : null;
         if (!risky || got?.sure) {
-          const e = theirs(agent, { name: theirOwn.name, risky, doubt: got?.doubt });
+          const e = theirs(agent, { name, risky, doubt: got?.doubt });
           if (!e.landed) throw e;
-          if (risky) say(pressedIt({ name: theirOwn.name, risky }));
+          if (risky) say(pressedIt({ name, risky }));
           return true;
         }
       }
@@ -213,10 +213,13 @@ module.exports = (ctx, { times = {}, looks, make, alertTimes } = {}) => {
       async look(_now, { moved }) {
         if (following || (!moved && sign.tried)) return !!got;
         sign.tried = true;
-        const t = await targetOf(eyes, { cmd: { op: 'press', names: [name] } });
-        if (t) {
-          sign.armed = sign.strong = following = true;
-          follow(eyes, hub, t, { over: () => stop.aborted }).then((how) => {
+        following = true; // or a second look would look for it as well
+        const found = await seek(eyes, hub, async () => ({ cmd: { op: 'press', names: [name] } }), { over: () => stop.aborted });
+        following = !!found;
+        if (found) {
+          const { t } = found;
+          sign.armed = sign.strong = true;
+          found.done.then((how) => {
             got = how?.sure && !how.doubt;
             following = !!got;
             sign.strong = !!got; // otherwise something else has to show it
@@ -324,10 +327,11 @@ module.exports = (ctx, { times = {}, looks, make, alertTimes } = {}) => {
 
   /** "Should I send it?", and they press Send. */
   async function verbSign(question, signal) {
-    const t = await targetOf(eyes, { cmd: { op: 'key' }, question });
-    if (!t) return null;
+    const found = await seek(eyes, hub, async () => ({ cmd: { op: 'key' }, question }), { over: () => signal.aborted });
+    if (!found) return null;
+    const { t } = found;
     const sign = { kind: 'press', armed: true, strong: true, holds: 0, said: pressedIt(t), note: `they pressed “${tame(t.name)}” themselves, and it worked. Do not do it again`, look: async () => sign.done };
-    follow(eyes, hub, t, { over: () => signal.aborted }).then((how) => {
+    found.done.then((how) => {
       sign.done = !!how?.sure && !how.doubt;
       if (sign.done && t.risky) agent.made = [...agent.made.slice(-39), `${quoted(t.name)} was pressed by them`];
       hub.emit('moved', [{ what: 'press', id: t.id }]);

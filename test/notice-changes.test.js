@@ -52,6 +52,18 @@ test('they send it while he thinks: he does not even ask whether he shall', asyn
   assert.deepEqual(d.questions, []);
 });
 
+test('a Send that did nothing when they pressed the words in it is not taken for sent', async (t) => {
+  let asked = false;
+  const d = await thinks(t, 'press Send\n', (w, button) => w.world.open(1, 'New message - Mail', { items: [button('Send', 100, 100)] }), async (w) => {
+    const { lookAt } = w.uia;
+    w.uia.lookAt = async (x, y) => ({ ...(await lookAt(x, y)), type: 50020, w: 30, h: 14, buttonType: 50000 }); // as Windows tells of a word in a button
+    w.agent.on('approval', ({ id }) => ((asked = true), w.agent.answer(false, 'no', id)));
+    await w.person.click('Send', { takes: 0 });
+  });
+  assert.ok(asked, 'he asks, as ever');
+  assert.ok(!d.captions.some((c) => /sent it yourself/.test(c)), d.captions.join(' | '));
+});
+
 test('an error has come up while he was thinking: he takes it in before he does anything else', async (t) => {
   const d = await thinks(t, 'type hello\npress Next\n', (w, button) => w.world.open(1, 'Form', { items: [button('Next', 100, 100)] }, { exe: 'form' }),
     (w) => w.world.box(1, 8, 'Form', { notes: [{ name: 'The file could not be saved. The disk is full.' }], items: [thing('button', 'OK', 420, 260)] }));
