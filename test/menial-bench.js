@@ -32,6 +32,8 @@ const selected = (text) => (/pdfs/i.test(text) ? at('Downloads/Invoice 114.pdf',
 let said = '';
 require('../src/main/toolkit/explorer').explorer = async () => [{ id: '5', name: 'Summer 2026', folder: at('Pictures/Summer 2026')[0], files: selected(said) }];
 
+require('../src/main/toolkit/explorer').arrange = async () => true;
+
 const { everyone } = require('./all-parts');
 const { Apps } = require('../src/main/apps');
 const { Files } = require('../src/main/files');

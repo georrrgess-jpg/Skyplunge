@@ -34,4 +34,22 @@ function explorer({ run = execFile, ms = 6000 } = {}) {
   return new Promise((resolve) => run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', SCRIPT], { windowsHide: true, timeout: ms, maxBuffer: 8 << 20, encoding: 'utf8' }, (e, out) => resolve(e && !out ? [] : read(out))));
 }
 
-module.exports = { explorer, read };
+// How the window of files in front is sorted and shown: Explorer takes that from any program, and says afterwards what it has done.
+const COLUMNS = { name: 'System.ItemNameDisplay', date: 'System.DateModified', size: 'System.Size', type: 'System.ItemTypeText' };
+const LIKE = { list: 3, details: 4, tiles: 6 };
+/** @param change { id: the window, sort: 'date', down: the newest first, view: a size in pixels, 'up', 'down', 'list', 'details' or 'tiles' } */
+function script({ id, sort, down, view }) {
+  const does = [];
+  if (COLUMNS[sort]) does.push(`$d.SortColumns = 'prop:${down ? '-' : '+'}${COLUMNS[sort]};'; $ok = ([string]$d.SortColumns) -like '*${COLUMNS[sort]}*'`);
+  if (LIKE[view]) does.push(`$d.CurrentViewMode = ${LIKE[view]}; $ok = $d.CurrentViewMode -eq ${LIKE[view]}`);
+  else if (view === 'up' || view === 'down') does.push(`$is = $(if ($d.CurrentViewMode -le 2) { [int]$d.IconSize } else { 48 }); $to = @(16, 48, 96, 256) | Where-Object { $_ ${view === 'up' ? '-gt' : '-lt'} $is } | Select-Object ${view === 'up' ? '-First' : '-Last'} 1; if (-not $to) { $to = $is }; $d.CurrentViewMode = 1; $d.IconSize = $to; $ok = $d.IconSize -eq $to`);
+  else if (Number.isInteger(view)) does.push(`$d.CurrentViewMode = 1; $d.IconSize = ${view}; $ok = $d.IconSize -eq ${view}`);
+  return `$ok = $false; foreach ($w in (New-Object -ComObject Shell.Application).Windows()) { try { if ([string]$w.HWND -eq '${Number(id) || 0}') { $d = $w.Document; ${does.join('; ')}; break } } catch {} }; $ok`;
+}
+/** @returns whether Explorer has done it */
+function arrange(change, { run = execFile, ms = 5000 } = {}) {
+  if (process.platform !== 'win32' && run === execFile) return Promise.resolve(false);
+  return new Promise((resolve) => run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script(change)], { windowsHide: true, timeout: ms, encoding: 'utf8' }, (e, out) => resolve(!e && /\btrue\s*$/i.test(String(out)))));
+}
+
+module.exports = { explorer, read, arrange, script };
