@@ -114,6 +114,8 @@ const only = (s) => `^(?:${s})$`;
 const RE = (s) => new RegExp(only(s), 'i');
 const VIEW = '(?:bigger|larger|large|big|closer|up close|close up|full ?screen|in detail|again|on its own)';
 const COMMANDS = [
+  [RE('(?:close|hide|dismiss|put away) (?:it|this|that|them|these|those)|put (?:it|this|that|them|these|those) away|(?:i(?:\'m| am) )?(?:done|finished) with (?:it|this|that|them|these|those)'), () => ({ do: 'shut' })],
+  [RE('undo(?: (?:it|this|that))?|(?:bring|put|get) (?:it|that|that one|them|those) back'), () => ({ do: 'undo' })],
   [RE('(?:next|the next (?:one|picture)|(?:show me )?the next(?: one)?)'), () => ({ do: 'step', by: 1 })],
   [RE('(?:previous|(?:show me )?the (?:previous|one before)(?: one| picture)?)'), () => ({ do: 'step', by: -1 })],
   [RE(`(?:go )?back(?: to (?:the |all |all the )?(?:board|references|pictures|others|overview))?|(?:show me )?all of them again|(?:make (?:it|that) )?small(?:er)? again|show (?:me )?the (?:whole )?board`), () => ({ do: 'back' })],

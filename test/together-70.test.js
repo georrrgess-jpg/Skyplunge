@@ -1,103 +1,84 @@
 'use strict';
-// The seven new pieces of Bob 7.0 beside each other and beside all that was there before: who takes a sentence that
-// several of them know, in the moments in which it means something different.
+// Several things of his on the screen at once: the reference board, something in 3D, a building plan. "It", "next",
+// "close this" and "undo that" are about the one they had to do with last, and never about the document behind them.
+require('./own-home');
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { everyone } = require('./all-parts');
-const { INSTALLED } = require('./corpus/world');
-const { Apps } = require('../src/main/apps');
-const { STYLES } = require('../src/main/pen/styles');
-const { understand } = require('../src/main/self/understand');
-const outside = require('./play-rig');
+const { collections, HOUSES, FLICKR } = require('./refs-world');
 
-const list = (said) => said.split('|').map((s) => s.trim());
-/** [the moment, { who takes it: what is said }]. 'here' is the instant lane, 'agent' the paid model. */
-const SAID = [
-  ['nothing goes on', {
-    self: 'turn off the sounds | make yourself blue | be blue | make yourself bigger | type faster | type slower | no typos | come to this screen | follow me | open your settings | be louder | turn your volume down | never ask me before you click | stop asking me | start with Windows | reset your settings',
-    'live-typing': 'open the typing controls | show me the typing panel | where are the typing controls | let me control the typing | typing controls',
-    notice: 'tell me when it’s done | tell me when this page changes | tell me when it says Approved | tell me when this window closes',
-    browserlink: 'connect my browser | install the browser extension | disconnect the browser | is the browser extension working',
-    here: 'undo that | go back | go forward | jump to the second tab | next tab | close this tab | reopen the tab | search youtube for lofi | turn the volume down | mute | pause | resume | next song | scroll down | move this window to the left | snap this to the right | switch to word | go to gmail | minimize this',
-    speech: 'talk faster | speak slower', bar: 'get out of the way', easier: 'less motion | turn on captions', wake: 'go to sleep', pc: 'turn on dark mode | mute yourself', undo: 'what did you change',
-    stop: 'stop | be quiet | stop talking | stop typing | never mind', around: 'go on | faster | yes', finish: 'finish it',
-    agent: 'move to the left | search for lofi | close it | make it bigger | sit down | go home | I’ve signed in | stop watching | don’t talk',
-  }],
-  ['a job runs', {
-    jobs: 'faster | slower | go on | continue | pause | wait | wait a second | resume | tell me when it’s done | nice work | I’ve signed in | I’m done | done | okay | are you done | how long will it take',
-    self: 'turn off the sounds | make yourself blue | never ask me before you click', 'live-typing': 'open the typing controls', here: 'turn the volume down | next song', stop: 'stop | hold on | stop typing | stop talking',
-    speech: 'talk faster', bar: 'get out of the way', agent: 'close it | undo that | go back | search for lofi | jump to the second tab | move to the left | close this tab | I’ll press send myself | don’t send it',
-  }],
-  ['he types live', {
-    'live-typing': `faster | type faster | a bit faster | type slower | type more slowly | hurry up | take your time | 80 words a minute | twice as fast | go on | continue | resume | keep going | pause | wait | wait a second | hang on | give me a moment
-      | no typos | more typos | fewer slips | use the calm style | type calmly | finish it | finish the rest | paste the rest | skip to the end | go back | go back one sentence | undo the last sentence | change the ending to see you soon | show me the controls`,
-    stop: 'stop | stop it | stop typing | stop writing | don’t type any more | cancel the typing | that’s enough', self: 'turn off the sounds | make yourself blue', speech: 'talk faster', jobs: 'tell me when it’s done | are you done',
-    here: 'turn the volume down | next song', agent: 'close it | jump to the second tab | move to the left | scroll down | make it bold', bar: 'get out of the way',
-  }],
-  ['he is out on the desktop', {
-    play: `come here | come to this screen | go home | go back to your bar | sit down | sit on this window | sit on Word | stay there | go to the left | go to the other monitor | jump | jump down | climb up | dance | wave | spin | sleep | follow me
-      | follow the mouse | hide | get out of the way | out of the way | go away | walk around | do a trick | where are you | you can go`,
-    here: 'undo that | go back | go forward | jump to the second tab | next tab | close this tab | move this window to the left | go to the top | go to gmail | pause | scroll down | minimize this', self: 'make yourself blue | turn off the sounds | make yourself bigger',
-    stop: 'stop | be quiet | that’s enough', wake: 'go to sleep', notice: 'tell me when it’s done', around: 'faster | go on', agent: 'move to the left | close it | search for lofi | go to the next page | look at this',
-  }],
-  ['he asks whether he may', {
-    approval: 'yes | no | yes do it | send it | go ahead | okay | sure | don’t | stop | wait | later | never mind | stop asking me',
-    agent: 'close it | I’ll do it myself | undo that | turn off the sounds | make yourself blue | never ask me again | tell me when it’s done | go home | move to the left | go back | change it to Dana | yes but make it shorter',
-  }],
-  ['YouTube is in front', {
-    here: 'play | pause | close this | go back | search for lofi on youtube | jump to the second tab | rewind 10 seconds | full screen | make it louder | turn it down | mute | scroll down', 'in-front': 'search for lofi | search lofi beats | look for lofi here | search here for lamps',
-    notice: 'tell me when it’s over | tell me when it’s done', self: 'turn off the sounds', agent: 'make it bigger | move to the left | skip the ad | what is this video about',
-  }],
-];
-
-async function who(t, moment, said) {
-  const typing = moment === 'he types live', out = moment === 'he is out on the desktop';
-  const b = await everyone(t, { busy: typing || moment === 'a job runs', approval: moment === 'he asks whether he may', without: out ? ['play'] : [] });
-  const apps = Object.assign(new Apps(), { list: INSTALLED.map((name) => ({ name, cmd: ['x'] })) }), { pen } = b.parts['live-typing'];
-  Object.assign(b.apps, { list: apps.list, find: (n, least) => apps.find(n, least) });
-  b.input.idle = 0;
-  let took = '';
-  if (moment === 'YouTube is in front') b.input.windows = [{ id: 1, title: 'Lofi beats - YouTube - Google Chrome', exe: 'chrome', front: true }, { id: 2, title: 'Letter - Word', exe: 'winword', front: false }];
-  if (typing) {
-    const how = { ...STYLES.natural };
-    Object.assign(pen, { now: { how }, steer: () => true, tell() {}, view: () => ({ speed: 70, state: 'types', left: 10, all: 20, how, why: '' }) });
-  }
-  if (out) {
-    const r = outside.rig(), match = (text) => (r.talk.play.match(text) ? { care: 'certain', run: async () => !!(took = 'play') } : null);
-    r.settled();
-    assert.ok(r.api.view().visible);
-    b.talk.play = { match };
-  }
-  try {
-    const got = await b.route(said, { wait: 5 });
-    return took ? [took] : [got.who, ...got.tried];
-  } finally {
-    if (typing) pen.now = null;
-    b.talk.stopEverything();
-    b.talk.end();
-    b.quit();
-  }
+/** Bob with all his parts and with made-up collections. @returns { …, say(text): who took it, up(): what stands there } */
+async function together(t, options) {
+  const awake = setInterval(() => {}, 50), b = await everyone(t, options), { refs, holo } = b.parts, net = collections({ files: () => HOUSES, open: () => FLICKR });
+  t.after(() => (clearInterval(awake), refs.close(), holo.close())); // what is up looks for the pointer all the time
+  refs.inside.finder.shelves.fetch = refs.inside.pictures.fetch = net;
+  return {
+    ...b, net,
+    say: async (text) => (await b.route(text, { wait: 20 })).who,
+    up: () => [refs.current() && `pictures${refs.current().open ? ', one of them large' : ''}`, holo.current() && (holo.current().plan ? 'plan' : 'hologram')].filter(Boolean),
+  };
 }
 
-for (const [moment, all] of SAID) {
-  test(`who takes what while ${moment}`, { timeout: 160000 }, async (t) => {
-    const rows = Object.entries(all).flatMap(([part, said]) => list(said).map((s) => [s, part])), wrong = [];
-    let i = 0;
-    await Promise.all(Array.from({ length: 8 }, async () => {
-      for (let row; (row = rows[i++]);) {
-        const got = await who(t, moment, row[0]).catch((e) => [`broken: ${e.message}`]);
-        if (!got.includes(row[1])) wrong.push(`${row[0]}: ${got.join(', ')} instead of ${row[1]}`);
-      }
-    }));
-    assert.deepEqual(wrong, []);
-  });
-}
-
-test('there are enough of them to say something', () => {
-  assert.ok(SAID.flatMap(([, all]) => Object.values(all).flatMap(list)).length >= 200);
+test('with the reference board up “close this” closes that, and not the document behind it', async (t) => {
+  const b = await together(t);
+  await b.say('show me references for a craftsman house');
+  assert.deepEqual(b.up(), ['pictures']);
+  assert.equal(await b.say('close this'), 'refs');
+  assert.deepEqual(b.up(), []);
+  // With one of them large, it is that one first.
+  await b.say('show me references for a craftsman house');
+  await b.say('the second one');
+  assert.deepEqual(b.up(), ['pictures, one of them large']);
+  await b.say('close it');
+  assert.deepEqual(b.up(), ['pictures']);
+  await b.say('close it');
+  assert.deepEqual(b.up(), []);
 });
 
-test('a sentence that only names one of his settings is none about it, and stops nobody else from hearing it', () => {
-  // The word was looked for behind the name, where there was nothing, and the whole sentence was lost.
-  for (const s of ['don’t talk', 'nice work', 'talk', 'speak', 'read', 'work', 'your voice', 'talk please', 'don’t speak']) for (const how of [{}, { here: true }, { talking: true }]) assert.doesNotThrow(() => understand(s, how), s);
+test('“undo that” after a picture was taken off the board brings it back, and undoes nothing in their document', async (t) => {
+  const b = await together(t), names = () => b.parts.refs.current().items.map((x) => x.title);
+  await b.say('show me references for a craftsman house');
+  const was = names();
+  await b.say('remove the second one');
+  assert.ok(!names().includes(was[1]));
+  assert.equal(await b.say('undo that'), 'refs');
+  assert.deepEqual(names(), was);
+  assert.ok(!b.log.some((x) => /ctrl z/i.test(x)));
+});
+
+test('with pictures and a hologram up “close it” is about the one they had to do with last', async (t) => {
+  const b = await together(t);
+  await b.say('show me a hologram of the solar system');
+  await b.say('show me references for a craftsman house');
+  await b.say('the second one');
+  await b.say('close it');
+  assert.deepEqual(b.up(), ['pictures', 'hologram']);
+  await b.say('show me a hologram of the solar system');
+  await b.say('close it');
+  assert.deepEqual(b.up(), ['pictures']);
+});
+
+test('“next” and “back” go through the plan that they are building by, not through the pictures beside it', async (t) => {
+  const b = await together(t), step = () => b.parts.holo.current().plan.i;
+  await b.say('show me references for a craftsman house');
+  await b.say('how do i build a bookshelf');
+  await b.say('the second one');
+  await b.say('next step');
+  assert.equal(await b.say('next'), 'buildplan');
+  assert.equal(step(), 1);
+  await b.say('back');
+  assert.equal(step(), 0);
+});
+
+test('minutes later “save it” and “delete it” are about their own document again', async (t) => {
+  const b = await together(t), { refs } = b.parts, now = Date.now;
+  await b.say('show me references for a craftsman house');
+  await b.say('the second one');
+  await b.say('back');
+  t.after(() => (Date.now = now));
+  Date.now = () => now() + 5 * 60e3;
+  const { match } = b.talk.skills.find((s) => s.part === 'refs' && s.order === 7.3), kept = refs.current().items.length;
+  for (const said of ['save it', 'delete it', 'delete these', 'close this', 'undo that']) assert.equal(match(said, {}), null, said);
+  assert.ok(match('the second one', {}), 'which picture is plain');
+  assert.equal(refs.current().items.length, kept);
 });

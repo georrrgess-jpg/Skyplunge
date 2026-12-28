@@ -172,8 +172,9 @@ module.exports = (ctx) => {
     const board = ctx.parts?.canvas;
     if (board?.attention?.().fresh && (board.current()?.at || 0) > (touched?.at || 0)) return { fresh: false, near: false };
     if (!touched || front() !== touched.front) return { fresh: false, near: false };
+    // Nor is "close it" about this once they have gone on to the pictures beside it.
     const ago = Date.now() - touched.at;
-    return { fresh: ago < FRESH_MS, near: ago < NEAR_MS };
+    return { fresh: ago < FRESH_MS && !(ctx.parts?.refs?.lately?.() > touched.at), near: ago < NEAR_MS };
   }
 
   // --------------------------------------------------------------- what is shown ---
@@ -598,7 +599,7 @@ module.exports = (ctx) => {
   /** What the model is told when a conversation starts afresh */
   const about = () => (item ? `Floating over the screen, not in the screenshot: your hologram "${item.title}" with ${item.parts.filter((p) => !p.quiet).map((p) => p.name).slice(0, 24).join(', ')}.${picked ? ` They have picked ${picked.name}.` : at() ? ` You are explaining ${at().name} right now.` : ''}` : '');
   agent.lore?.push(({ texts, fresh }) => (item && (fresh || attention().near || /\b(?:hologram|3-?d|model)\b/i.test(texts.join(' '))) ? about() : ''));
-  const api = { gaveUp: () => gaveUp, where, box, seat, bring, replace, page: (what, data) => item && (tell(`holo:${what}`, data), used()), back: () => keeper.back(), front: () => keeper.front(), show, start, add, finish, writing: () => !!draft, current: () => item, change: remake, undo, redo, solid, once, state: () => ({ ...state, picked: (picked || at())?.name || null, touring: !!going }), close, act, tour, save, known, attention, opens, names: Object.keys(MODELS) };
+  const api = { gaveUp: () => gaveUp, where, box, seat, bring, replace, page: (what, data) => item && (tell(`holo:${what}`, data), used()), back: () => keeper.back(), front: () => keeper.front(), show, start, add, finish, writing: () => !!draft, current: () => item, lately: () => (item && touched?.at) || 0, change: remake, undo, redo, solid, once, state: () => ({ ...state, picked: (picked || at())?.name || null, touring: !!going }), close, act, tour, save, known, attention, opens, names: Object.keys(MODELS) };
   agent.holo = api;
   return api;
 };

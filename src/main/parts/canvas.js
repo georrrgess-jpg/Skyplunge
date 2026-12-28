@@ -398,7 +398,7 @@ module.exports = (ctx) => {
   }
 
   const api = {
-    where, box, seat, lift, spread, back: () => keeper.back(), front: () => keeper.front(), show, makeRoom, strokes, current, close, copy, save, view, look, png, lend, attention, used,
+    where, box, seat, lift, spread, back: () => keeper.back(), front: () => keeper.front(), show, makeRoom, strokes, current, close, copy, save, view, look, png, lend, attention, used, lately: () => (item && touched?.at) || 0,
     isDark: () => dark,
     accent: () => settings.get('accent'),
     /** More for the picture that is up: { takes, past, versus, making }. It comes late, so it is shown at once. */
