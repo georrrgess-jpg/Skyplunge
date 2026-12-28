@@ -158,3 +158,11 @@ test('“Say what I’m doing” is a switch, and a place that is opened is lit 
   await p.evaluate(() => document.getElementById('narrate').click());
   assert.deepEqual(await p.evaluate(() => saves), [{ narrate: false }]);
 });
+test('a setting that shows only with a certain choice: that choice is lit up instead', async (t) => {
+  const p = await page(t);
+  if (!p) return;
+  assert.equal(await p.evaluate(() => document.getElementById('talkLimit').checkVisibility()), false);
+  await p.evaluate(() => tell('home:go', 'settings#talkLimit'));
+  await p.waitFor(() => !!document.querySelector('#settings .found, .found'));
+  assert.deepEqual(await p.evaluate(() => { const f = document.querySelector('.found'); return [f.checkVisibility(), /conversation/i.test(f.textContent)]; }), [true, true]);
+});
