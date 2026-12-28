@@ -34,7 +34,7 @@ page('quick', 'panelRight', 'Side panel', [
   'Voice tips', 'Speak guide steps', 'Voice guides', 'Step by step',
 ]);
 page('paper', 'paper', 'Morning paper', ['Headlines', 'News digest', 'Today’s headlines', 'News reader']);
-page('finish', 'finish', 'Fill in the rest', ['Fill down', 'Continue the pattern', 'Finish by example', 'Pattern helper']);
+page('finish', 'finish', 'Fill in the rest', ['Finish it', 'Fill down', 'Fill in a column', 'Continue the pattern', 'Finish by example', 'Pattern helper']);
 page('paperwork', 'paperwork', 'Paperwork', ['Form filler', 'Fill out a form', 'Fill in a PDF', 'Saved details']);
 page('evidence', 'evidence', 'Table from files', ['Compare PDFs', 'Compare two PDFs', 'Document comparison', 'Compare two documents']);
 page('guard', 'guard', 'Check a link', ['Is this message a scam?', 'Is this link safe?', 'Scam checker', 'Fake email']);

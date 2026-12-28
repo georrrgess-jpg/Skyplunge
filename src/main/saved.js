@@ -22,7 +22,7 @@ const KINDS = [
   ['browserlink', 'browser (?:form values?|items?|activity)'], ['manuscript', '(?:long (?:document|text)|manuscript) (?:jobs?|reviews?)'],
   ['programs', 'program guides?'],
   ['writing', 'writing (?:preferences|profile|settings)'],
-  ['dinner', '(?:dinner plans?|dinner planners?)'], ['paper', '(?:morning papers?|morning editions?)'],
+  ['dinner', '(?:dinner plans?|dinner planners?)'], ['recipe', 'recipes?'], ['filling', '(?:lists? (?:i am|i\'m|you are|you\'re) filling in|half-filled lists?)'], ['paper', '(?:morning papers?|morning editions?)'],
   ['documents', '(?:(?:recent|last) documents? (?:list|(?:from|on|off|in) (?:the|my|your) list(?: of documents)?))'],
   ['evidence', '(?:evidence tables?|document comparisons?|tables? (?:from|out of) (?:my |the |those |these )?files)'],
   ['game', '(?:game (?:notes?|memories|memory|profiles?)|sidekick (?:notes?|memories|memory|profiles?))'],

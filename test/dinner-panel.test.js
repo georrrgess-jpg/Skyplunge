@@ -88,8 +88,8 @@ test('Repeated grocery checks do not toggle, stale quantities fail and unreviewe
   assert.equal(await check(false),false);
   const pending = await ask('plan',{fridge:'milk',allergies:'milk'});
   assert.equal(pending.pending,true);
-  await assert.rejects(check(true),/Review/);
-  await assert.rejects(ask('read',{day:meal.day,id:meal.id,step:0}),/Review/);
+  await assert.rejects(check(true),/Look over/);
+  await assert.rejects(ask('read',{day:meal.day,id:meal.id,step:0}),/Look over/);
 });
 
 test('Existing dinner requests open the desktop panel and select the requested weekday',async (t) => {

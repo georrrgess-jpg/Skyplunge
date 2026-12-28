@@ -74,7 +74,7 @@ async function open(t,narrow=false,input=card,request) {
     const overflow = await p.evaluate(async () => {
       await document.fonts.ready;
       return [...document.querySelectorAll('#page,.dinner-page,.dinner-shopping,.dinner-replace,dialog,.dinner-preview')]
-        .filter((e) => e.scrollWidth>e.clientWidth+2).map((e)=>e.className);
+        .filter((e) => e.scrollWidth>e.clientWidth+2).map((e)=>e.className+' '+[...e.querySelectorAll('*')].filter((x)=>x.getBoundingClientRect().right>e.getBoundingClientRect().right+2 && !x.closest('.plates')).map((x)=>x.tagName+'.'+x.className).slice(0,6));
     });
     assert.deepEqual(overflow,[]);
     assert.deepEqual(p.errors,[]);
@@ -175,11 +175,16 @@ test('Clearing a cancelled replacement lets the user leave Dinner without a disc
 });
 
 test('A keyboard choice, preview and cancel leave dinner intact, then a spoken faster option waits for confirmation',async (t) => {
-  const visit = await open(t);
-  const {p,click,say,reply,check,initial,writes} = visit;
-  const before = initial.plates[0];
-  const pick = await cancelChoice(visit);
-  const change = initial.list.find((x)=>pick.list.some((y)=>x.name===y.name && x.amount!==y.amount));
+  const visit = await open(t,false,{...card,days:['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday']});
+  const {p,click,say,reply,check,initial,writes,ask} = visit;
+  await cancelChoice(visit);
+  // An evening whose quicker dinner needs another pack of something that is on the list already.
+  let change;
+  const before = initial.plates.find((plate) => {
+    if (!plate.choices.some((x) => x.minutes < plate.minutes)) return false;
+    const {list} = ask('preview',{day:plate.day,id:plate.id,fast:true});
+    return change = initial.list.find((x) => list.some((y) => x.name === y.name && y.packs > x.packs));
+  });
   await say('Check off '+change.name);
   await reply('check');
   await say('Suggest a quicker dinner for '+before.day);
@@ -188,13 +193,13 @@ test('A keyboard choice, preview and cancel leave dinner intact, then a spoken f
   const text = await p.evaluate(()=>document.querySelector('dialog[open]').innerText);
   assert.ok(text.includes(fast.meal.name) && text.includes('$'+fast.total.toFixed(2)));
   assert.match(text,/Will be unchecked/);
-  assert.match(text,/cross-contact/);
+  assert.match(text,/Read the label/);
   await say('Check off cucumber');
   await check();
   assert.equal(writes.length,2);
   await click('Replace dinner');
   const next = await reply('replace');
-  assert.deepEqual(next.plates.slice(1),initial.plates.slice(1));
+  assert.deepEqual(next.plates.filter((x) => x.day !== before.day),initial.plates.filter((x) => x.day !== before.day));
   assert.equal(await p.evaluate(()=>document.querySelector('.dinner-recipe h2').textContent),fast.meal.name);
   assert.equal(await p.evaluate(()=>document.activeElement.classList.contains('dinner-recipe')),true);
   assert.equal(writes.length,3);
@@ -232,7 +237,7 @@ for (const largest of [false,true]) test('Swap details and actions stay reachabl
   assert.deepEqual(review.controls,['Cancel','Replace dinner']);
   assert.equal(review.meal,pick.meal.name);
   assert.match(review.text,/Ingredients/);
-  assert.match(review.text,/Add to list|Remove from list|New amounts|Shopping list unchanged/);
+  assert.match(review.text,/New on the list|Off the list|New amounts|The shopping list stays as it is/);
   assert.ok(review.text.includes('$'+pick.total.toFixed(2)));
   await press(p,'End');
   await p.waitFor(()=>{
@@ -266,24 +271,58 @@ test('A failed check leaves later clicks queued and a late preview respects a ne
   await check();
 });
 
-test('Home card edits survive refresh, cancel and a failed save. Forget removes the old values',async (t) => {
+test('Changed answers survive refresh, cancel and a failed save. Forget removes the old values',async (t) => {
   const {p,click,reply,part,messages,check} = await open(t,true);
-  await click('Edit home card');
-  await p.evaluate(()=>document.querySelector('.daily-grid input').select());
-  await p.type('Unfinished household');
+  await click('Change my answers');
+  const dislikes = '.dinner-form input[placeholder^=Mushrooms]';
+  await p.evaluate((sel)=>document.querySelector(sel).select(),dislikes);
+  await p.type('Unfinished tuna');
   await p.evaluate(()=>tell('dinner',{refresh:true}));
-  const who = () => p.evaluate(()=>document.querySelector('.daily-grid input').value);
-  assert.equal(await who(),'Unfinished household');
-  await click('Close card');
+  const typed = () => p.evaluate((sel)=>document.querySelector(sel).value,dislikes);
+  assert.equal(await typed(),'Unfinished tuna');
   await click('Cancel');
-  assert.equal(await who(),'Unfinished household');
+  await click('Cancel');
+  assert.equal(await typed(),'Unfinished tuna');
   await click('Plan dinners');
   await reply('plan','Write failed');
-  assert.equal(await who(),'Unfinished household');
+  assert.equal(await typed(),'Unfinished tuna');
   part.drop(part.list()[0].id);
   await p.evaluate((event)=>tell(...event),messages.at(-1));
   await reply('view');
-  assert.equal(await who(),'');
+  assert.equal(await typed(),'');
+  await check();
+});
+
+test('A recipe of their own is typed, looked over, kept and deleted with a way back',async (t) => {
+  const {p,click,reply,check,ask} = await open(t);
+  await click('Your recipes0');
+  await click('Type it');
+  await click('Keep recipe');
+  assert.deepEqual(await p.evaluate(()=>[document.querySelectorAll('.dinner-review .k-wrong').length,document.activeElement.placeholder]),[1,'Grandma’s lentil soup']);
+  const write = (i,text) => p.evaluate(([at,words])=>{ [...document.querySelectorAll('.dinner-review :is(input:not([type=number]),textarea)')][at].value = words; },[i,text]);
+  await write(0,'Eggs on toast');
+  await write(1,'4 eggs\n2 slices bread');
+  await write(2,'Fry the eggs.\nToast the bread.');
+  await click('Keep recipe');
+  await reply('keep');
+  assert.deepEqual(await p.evaluate(()=>[...document.querySelectorAll('.dinner-own .title')].map((x)=>x.textContent)),['Eggs on toast']);
+  assert.deepEqual(ask('view').own[0].items,['4 eggs','2 slices bread']);
+  await click('Open');
+  assert.equal(await p.evaluate(()=>document.querySelectorAll('.dinner-full .steps-in li').length),2);
+  await click('Cook it this week');
+  await p.evaluate(()=>document.querySelector('.menu button').click());
+  assert.equal((await reply('preview')).meal.name,'Eggs on toast');
+  await click('Replace dinner');
+  assert.equal((await reply('replace')).plates[0].name,'Eggs on toast');
+  await click('Your recipes1');
+  await p.evaluate(()=>document.querySelector('.dinner-more').click());
+  await p.evaluate(()=>document.querySelector('.menu .danger').click());
+  await reply('forget');
+  assert.equal(ask('view').own.length,0);
+  await p.evaluate(()=>document.querySelector('.undone button').click());
+  await reply('back');
+  await reply('view');
+  assert.equal(ask('view').own.length,1);
   await check();
 });
 
@@ -342,6 +381,6 @@ for (const delayed of [false,true]) test('Forget clears '+(delayed ? 'an in-flig
   }
   await reply('view');
   assert.equal(await p.evaluate(()=>!!document.querySelector('dialog[open], .dish')),false);
-  assert.equal(await p.evaluate(()=>document.querySelector('.daily-grid input').value),'');
+  assert.equal(await p.evaluate(()=>document.querySelector('.dinner-form input[placeholder^=Mushrooms]').value),'');
   await check();
 });

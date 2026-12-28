@@ -1,176 +1,290 @@
+// "Fill in the rest": a list with one column to fill. They write the first two rows, the others fill in while they type, and
+// nothing goes into their file before they have looked it over and pressed the button.
 import { panel } from './daily.js';
+import { ICONS } from '../icons.js';
 
-const letter = (n) => String.fromCharCode(65+n);
-const demo = 'River Park\tLondon\nNorth Station\tOslo\nOak Street\tParis\nGreen Hill\tRome\nMarket Square\tBerlin\nHarbor Road\tLisbon\nStone Lane\tPorto';
+const PAGE = 150, KINDS = ['.xlsx','.xlsm','.csv','.tsv','.txt'];
+const many = (n,one,more = one + 's') => (n === 1 ? '1 ' + one : n.toLocaleString('en-US') + ' ' + more);
 export async function mount(el,opts) {
-  const {h,ask,main,action,row,say,field,select,leave,on,run,confirm,input} = await panel(el,opts,'finish');
-  let state, offset = 0, edits = new Map(), touched = false, saving;
-  const call = (key,opts={}) => ask(key,{revision:state.revision,...opts});
-  const act = async (key,data) => render(await call(key,data));
-  const pile = (...items) => h('section',{class:'daily-box'},...items);
-  const controls = (label,fn) => action(label,async () => { offset=0; render(await fn()); });
+  const { ui } = opts, { h,ask,main,action,say,leave,on,run,confirm,alive } = await panel(el,opts,'finish');
+  let state, typed, cells, shown, only = false, timer, sending = null, naming = null, head;
+  const call = async (key,data = {}) => { await flush(); await named(); return ask(key,{ revision:state.revision,...data }); };
+  const act = (key,data) => async () => render(await call(key,data));
+
+  // --- nothing open yet --------------------------------------------------------------------------------------------------
+  /** What one gets, drawn small: two rows written, the others filled in. */
+  const art = () => h('span',{class:'fill-art'},...[1,1,0,0].map((mine) => h('i',{class:mine ? 'mine' : ''},h('u',{}),h('u',{}))));
+  const load = (text) => run(async () => render(await ask('load',text)));
   function start() {
-    const box = h('textarea',{class:'input',rows:4,spellcheck:'false',placeholder:'Paste a list or a selection of spreadsheet cells, without headers.'});
-    main.append(pile(h('small',{},'01   /   Choose the work'),h('h2',{},'Table or list'),field('Paste rows · tabs separate columns',box),
-      h('div',{class:'pattern-demo'},h('span',{},'River Park'),h('b',{},'+'),h('span',{},'London'),h('b',{},'→'),h('strong',{},'River Park, London')),
-      row(action('Use these rows',async () => render(await ask('load',box.value)),'flow'),
-        action('Try an example',async () => {
-          state = await ask('load',demo);
-          await act('edit',{changes:[{i:0,after:'River Park, London'},{i:1,after:'North Station, Oslo'}]});
-          say('I filled the first two rows. Choose Preview to see the rule.');
-        }))),h('div',{class:'daily-pair'},
-      pile(h('h2',{},'Work in a file'),h('p',{},'Open a UTF-8 CSV, TSV or text list without headers. Choose a result column, edit two rows in your app and save. Export a copy here.'),
-        controls('Choose file',() => ask('pick','file'))),
-      pile(h('h2',{},'Sort a folder'),h('p',{},'Choose a local folder first. Move two files into existing subfolders in Explorer. Bob learns which types go where.'),
-        controls('Choose folder',() => ask('pick','folder')))));
-  }
-  function original(i) {
-    const r = state.rows[i];
-    return r.map((s,j) => r.length > 1 ? letter(j) + ' · ' + (s || '—') : s).join('   /   ');
-  }
-  function sample(steps,count) {
-    return h('div',{class:'pattern-scroll'},h('table',{},h('thead',{},h('tr',{},['Row','Original','Result'].map((s) => h('th',{},s)))),
-      h('tbody',{},steps.map(({i,after},n) => h('tr',{class:n >= count ? 'skipped' : ''},h('th',{},i+1),h('td',{},original(i)),
-        h('td',{},after ? (n >= count ? 'Skipped · ' : '') + after : 'Stop here'))))));
-  }
-  function exceptions(odd) {
-    if (odd?.length) main.append(h('details',{class:'daily-box'},h('summary',{},odd.length+' exceptions · inspect rows'),odd.map((i) => h('p',{},(i+1)+' · '+original(i)))));
-  }
-  function review(p) {
-    const back = action('Edit examples',() => act('back'));
-    if (p.question) {
-      const {i,choices} = p.question;
-      main.append(pile(h('small',{},'Choose a rule'),h('h2',{},'What should row '+(i+1)+' become?'),h('p',{},original(i)),
-        choices.map(({label,value}) => row(action((value || 'Stop here')+'   ·   '+label,() => act('choose',{value})))),back));
-    } else if (p.unknown) {
-      main.append(pile(h('h2',{},'No matching rule yet'),h('p',{},p.sensitive ? 'These examples may contain private codes. They stay on this PC.' : 'Check your examples for a typo or try another pair.'),row(back,p.canAsk &&
-        action('Ask the model…',() => confirm('Share these examples?', 'Only these example rows and answers go to the model. Remove sensitive details first. One paid request will try a short rule.',
-          h('pre',{},p.examples.map((e) => e.row.join(' | ') + ' → ' + e.answer).join('\n')),'Ask once',async () => { say('Looking for a rule…'); await act('model'); })))));
-    } else {
-      const dir = !!state.dirs;
-      main.append(pile(h('small',{},p.remote ? 'Validated model suggestion' : 'Found on this PC'),h('h2',{},p.label),
-        h('p',{},'Preview · '+p.count+' changes before the first exception. Your examples stay as they are.'),
-        sample(p.next,p.count),h('p',{},dir ? 'Moves real files. Undo is available here until the next folder batch or until Bob exits.' : 'Changes the table here. Your source stays as it is.'),
-        row(back,p.count > 0 && action((dir ? 'Move ' : 'Apply to ')+p.count+(dir ? ' files' : ' rows'),() => {
-          if (dir) confirm('Move these files?',p.count+' files in '+state.folder+' will move by type. Nothing will be overwritten.',[h('p',{},p.label)],'Move files',() => act('apply'));
-          else return act('apply');
-        },'flow'))));
-      exceptions(p.odd);
-    }
-  }
-  async function flush() {
-    if (saving) await saving;
-    if (!touched) return;
-    const current = state;
-    const changes = [...edits].map(([i,after]) => ({i,after}));
-    touched = false;
-    saving = call('edit',{changes}).then((next) => {
-      if (state !== current) return;
-      state = next;
-      if (state.offer) say('Three changes fit the same rule. Want a preview?');
-    }).catch((e) => {touched = true; throw e;}).finally(() => {saving = null;});
-    await saving;
-  }
-  async function inspect() {
-    await flush();
-    await act('inspect');
-  }
-  function grid() {
-    const {rows,target,done,dirs,file,watching} = state, attached = !!(file || dirs);
-    const width = rows[0].length;
-    const col = select([...rows[0].map((_,i) => [i,'Replace column '+letter(i)]), [width,'New column '+letter(width)]],target);
-    col.disabled = !!edits.size;
-    col.onchange = () => run(async () => act('target',{col:+col.value}));
-    const result = (i) => {
-      if (done) return state.results[i] || '—';
-      if (attached) return edits.get(i) || '—';
-      const cell = input(edits.get(i) ?? rows[i][target] ?? '',{maxlength:1000,'aria-label':'Result for row '+(i+1),placeholder:'Show me'});
-      cell.oninput = () => {
-        edits.delete(i);
-        if (cell.value.trim() && cell.value !== rows[i][target]) edits.set(i,cell.value);
-        col.disabled = !!edits.size;
-        touched = true;
-      };
-      cell.onkeydown = (e) => {
-        if (e.key === 'Enter') {
-          e.preventDefault();
-          const next = cell.closest('tr').nextElementSibling;
-          if (next) next.querySelector('input').focus(); else run(inspect);
-        }
-      };
-      cell.onblur = () => { if (edits.size >= 3 && touched) flush().catch((e) => say(e.message)); };
-      return cell;
-    };
-    const size = 30;
-    const change = (n) => action(n < 0 ? 'Previous' : 'Next',async () => { await flush(); offset += n; render(state); });
-    const head = h('tr',{},h('th',{},'#'),rows[0].map((_,i) => h('th',{},dirs ? 'File' : letter(i))),h('th',{},dirs ? 'Destination' : 'Result'));
-    const lines = rows.slice(offset,offset+size).map((r,k) => {
-      const i = offset+k;
-      return h('tr',{},h('th',{},i+1),r.map((s) => h('td',{},s)),h('td',{},result(i)));
+    const box = ui.area({ rows:3, spellcheck:'false', placeholder:'Paste cells from Excel, or a list with one thing in each line' });
+    const use = ui.button('Use this list',() => load(box.value)), under = h('div',{class:'daily-actions'},use);
+    under.hidden = true;
+    box.addEventListener('input',() => { under.hidden = !box.value.trim(); });
+    // Cells that were copied somewhere need no second press.
+    box.addEventListener('paste',(e) => {
+      const text = e.clipboardData?.getData('text/plain') || '';
+      if (box.value.trim() || text.trim().split(/\r?\n/).length < 3) return;
+      e.preventDefault();
+      box.value = text;
+      load(text);
     });
-    const editor = pile(h('small',{},done ? 'Results' : '02   /   Show me two changes'),
-      h('h2',{},state.folder || file || (width > 1 ? 'Your table' : 'Your list')),
-      !done && h('p',{},attached ? (watching ? 'Following saved changes while this page is open. ' : 'Choose Refresh after making changes. ') +
-        (dirs ? 'Move files into existing subfolders in Explorer.' : 'Edit just the result column and save your file.') : 'Enter examples in Result. Press Enter to move down.'),
-      !done && row(!dirs && field('Result goes in',col),attached && action('Refresh',async () => {state = await ask('view'); await act('refresh');}),
-        action('Preview',inspect,'flow')),
-      row(h('span',{},(offset+1)+'–'+Math.min(rows.length,offset+size)+' of '+rows.length),offset > 0 && change(-size),offset+size < rows.length && change(size)),
-      h('div',{class:'pattern-scroll'},h('table',{},h('thead',{},head),h('tbody',{},lines))));
-    main.append(editor);
+    const place = ui.drop({ title:'Open a list or an Excel file', text:'Drop it here. Excel, CSV or a text list, up to 5,000 rows.', sign:ICONS.page, accept:KINDS, most:40 * 1048576, over:el,
+      acts:state.excel ? [ui.button('Take what is selected in Excel',() => run(async () => render(await ask('excel'))),'main')] : [],
+      take:async ([file]) => {
+        const path = globalThis.bobApi?.paths?.([file])[0];
+        if (!path) throw Error('I can only open files that are on this PC.');
+        render(await ask('open',path));
+      } });
+    place.setAttribute('data-guide','file');
+    const paste = ui.field('Or paste it here',box);
+    paste.classList.add('daily-field'); // typed by hand, it is worth a question before they leave
+    paste.setAttribute('data-guide','paste');
+    main.append(h('div',{class:'fill-start'},place,ui.example({ art:art(), title:'A guest list without its emails', text:'Two are written, and ten fill in by themselves. Costs nothing.', open:() => run(async () => render(await ask('example'))) }),
+      ui.card(paste,under), ui.note('Your list stays on this PC, encrypted, until you press Clear.','safe'),
+      ui.section('Sort a folder the same way',{ text:'Move two files into the folders they belong in. I move the others of their kind.' },ui.card(ui.row({ mark:ui.icon(...ICONS.folder), title:'A folder with loose files', sub:'You see every move before it happens, and Undo brings them back.',
+        acts:[action('Choose a folder',async () => render(await ask('pick','folder')))] })))));
   }
+
+  // --- the list ------------------------------------------------------------------------------------------------------------
+  const nameOf = () => (state.target < state.names.length ? state.names[state.target] : state.name || 'New column');
+  const number = (i) => i + state.first; // in a file, the numbers that Excel shows
+  const others = (i) => state.rows[i].map((s,j) => (j === state.target ? '' : s)).filter(Boolean);
+  function rowsShown() {
+    const { left } = state.look;
+    return only && left.length ? left : state.rows.map((_,i) => i);
+  }
+  /** Where a row stands: written by them, found by him, there before, or open. */
+  function mark(line,i) {
+    const [value,by] = state.look.cells[i], box = line.box;
+    line.className = by || (state.look.label ? 'open' : '');
+    if (!box) return;
+    if (!typed.has(i) && box.value !== value) {
+      box.value = value;
+      if (document.activeElement === box) box.select();
+    }
+    line.classList.toggle('alone',state.look.alone.includes(i));
+    box.placeholder = i === nextOpen() ? 'Write it here' : state.look.label ? 'Yours to write' : '';
+  }
+  const nextOpen = () => state.look.cells.findIndex(([v]) => !v);
+  function change(i,box) {
+    if (box.value.trim()) typed.set(i,box.value); else typed.delete(i);
+    clearTimeout(timer);
+    timer = setTimeout(() => flush().catch((e) => alive() && say(e.message)),220);
+  }
+  /** What they have typed goes over, and what follows from it comes back into the same rows. Never two at a time. */
+  function flush() {
+    if (sending) return sending.then(flush);
+    if (!timer) return Promise.resolve();
+    clearTimeout(timer);
+    timer = null;
+    const at = state;
+    sending = ask('fill',{ revision:state.revision, changes:[...typed].map(([i,after]) => ({ i,after:after.replace(/\s+/g,' ') })) }).then((next) => {
+      if (state !== at || !alive()) return;
+      state.revision = next.revision;
+      state.look = next.look;
+      state.done = null;
+      say('');
+      redraw();
+    }).finally(() => { sending = null; });
+    return sending;
+  }
+  /** The name of the new column goes over by itself, and at the latest before anything is done with it. */
+  function named() {
+    if (!naming) return null;
+    clearTimeout(naming);
+    naming = null;
+    return ask('name',{ text:state.name });
+  }
+  function redraw() {
+    for (const line of cells.values()) mark(line,line.i);
+    if (only) list();
+    wide();
+    status();
+  }
+  /** The column is as wide as what is in it, so that one can look it over without scrolling in the cells. */
+  function wide() { shown.room.style.setProperty('--fill-wide',Math.min(44,Math.max(16,...state.look.cells.map(([v]) => v.length + 5))) + 'ch'); }
+  function line(i) {
+    const was = state.look.cells[i][1] === 'had';
+    const box = was ? null : h('input',{ class:'input', autocomplete:'off', maxlength:1000, spellcheck:'false', 'aria-label':`${nameOf()}, row ${number(i)}: ${others(i).join(', ').slice(0,80)}`, value:typed.get(i) ?? '' });
+    const el = h('tr',{},h('th',{scope:'row'},number(i)),state.rows[i].map((s,j) => (j === state.target ? null : h('td',{},s))),h('td',{class:'fill-cell'},box || state.look.cells[i][0]));
+    Object.assign(el,{ i,box });
+    if (box) {
+      box.oninput = () => change(i,box);
+      box.onfocus = () => { if (!typed.has(i)) box.select(); };
+      box.onkeydown = (e) => {
+        const step = e.key === 'Enter' && !e.isComposing ? (e.shiftKey ? -1 : 1) : { ArrowDown:1, ArrowUp:-1 }[e.key];
+        if (!step || e.altKey || e.ctrlKey) return;
+        e.preventDefault();
+        let next = el;
+        do next = step > 0 ? next.nextElementSibling : next.previousElementSibling; while (next && !next.box);
+        next?.box.focus();
+      };
+      // Several cells out of a sheet go into as many rows.
+      box.onpaste = (e) => {
+        const all = (e.clipboardData?.getData('text/plain') || '').replace(/\r?\n$/,'').split(/\r?\n/);
+        if (all.length < 2) return;
+        e.preventDefault();
+        let at = i;
+        for (const text of all) {
+          while (at < state.rows.length && state.look.cells[at][1] === 'had') at++;
+          if (at >= state.rows.length) break;
+          const cell = cells.get(at)?.box;
+          if (cell) cell.value = text;
+          typed.set(at,text);
+          at++;
+        }
+        timer = setTimeout(() => {},0);
+        flush().catch((x) => say(x.message));
+      };
+    }
+    return el;
+  }
+  /** Long lists come in parts: what is further down is drawn when somebody gets there. */
+  function list(to = PAGE) {
+    const rows = rowsShown(), body = shown.body, old = document.activeElement?.closest?.('tr')?.i;
+    if (to <= PAGE) { body.replaceChildren(); cells = new Map(); shown.at = 0; }
+    const more = rows.slice(shown.at,to).map((i) => { const x = line(i); cells.set(i,x); mark(x,i); return x; });
+    shown.at += more.length;
+    body.append(...more);
+    shown.more.hidden = shown.at >= rows.length;
+    shown.more.textContent = `Show more rows (${(rows.length - shown.at).toLocaleString('en-US')} below)`;
+    if (old !== undefined && to <= PAGE) cells.get(old)?.box?.focus({ preventScroll:true });
+  }
+  function table() {
+    const { names,target,heads } = state, fresh = target === names.length;
+    const title = fresh && heads ? ui.input({ value:state.name, maxlength:80, placeholder:'Name this column', 'aria-label':'Name of the new column', oninput:(e) => { state.name = e.target.value; clearTimeout(naming); naming = setTimeout(() => named().catch(() => {}),300); } }) : null;
+    const body = h('tbody',{}), more = h('button',{ type:'button', class:'btn quiet fill-more', onclick:() => list(shown.at + PAGE) });
+    const room = h('div',{ class:'fill-scroll', tabindex:'-1', onscroll:() => { if (!more.hidden && room.scrollTop + room.clientHeight > room.scrollHeight - 600) list(shown.at + PAGE); } },
+      h('table',{},h('thead',{},h('tr',{},h('th',{},h('span',{class:'only-read'},'Row')),names.map((s,j) => (j === target ? null : h('th',{scope:'col'},s))),h('th',{ scope:'col', class:'fill-cell' },title || (fresh ? 'New column' : names[target])))),body),more);
+    room.setAttribute('data-guide','examples');
+    shown = { body,more,room,at:0 };
+    list();
+    wide();
+    return room;
+  }
+  const place = () => (state.kind === 'file' ? state.title : state.kind === 'excel' ? 'Excel' : '');
+  /** One line on how it stands, and the one button that comes next. */
+  function status() {
+    const { look,rows,done } = state, file = place(), box = shown.status, first = nextOpen();
+    const filled = look.cells.filter(([,by]) => by === 'typed' || by === 'guess').length;
+    let sign = '', text, ways = [];
+    if (done) {
+      text = h('span',{},h('b',{},`${many(done.count,'cell')} ${done.count === 1 ? 'is' : 'are'} in ${file} now.`),`${state.kind === 'file' ? ' I read it again to make sure.' : ''}${done.open ? ` ${many(done.open,'row')} ${done.open === 1 ? 'is' : 'are'} still open.` : ''}`);
+      sign = 'good';
+      ways = [action('Undo',async () => { render(await call('undo')); say(`${file} is as it was before.`); })];
+    } else if (look.question) {
+      const { i,choices } = look.question;
+      text = h('span',{},h('b',{},`What goes with “${others(i).join(', ').slice(0,70)}”?`),' Your rows fit more than one way of doing it.');
+      ways = choices.map((v) => ui.button(v,() => { typed.set(i,v); timer = setTimeout(() => {},0); run(flush); }));
+    } else if (look.unknown) {
+      text = h('span',{},h('b',{},'I don’t see yet how your rows follow from the others.'),look.secret ? ' Check them for a typo, or do one more. They look private, so they stay on this PC.' : ' Check them for a typo, or do one more.');
+      if (look.share && state.key) ways = [action('Ask OpenAI…',() => confirm('Ask OpenAI for the rule?','Only these rows go out, once, for less than a cent. If the answer does not give exactly what you wrote, I leave it.',
+        h('pre',{},look.share.map((x) => x.row.filter(Boolean).join(' | ') + '  →  ' + x.answer).join('\n')),'Send these rows',async () => { say('Looking for the rule…'); const next = await call('model'); render(next); if (next.nothing) say('No rule came back that gives what you wrote. Do one more row, or fill in the rest by hand.'); }))];
+    } else if (look.label) {
+      const open = look.left.length, alone = look.alone.length;
+      text = h('span',{},h('b',{},open ? `${many(look.count,'row')} filled in, ${open.toLocaleString('en-US')} left open.` : `${many(look.count,'row')} filled in.`),` ${look.label[0].toUpperCase() + look.label.slice(1)}.`,alone ? ` Row ${number(look.alone[0])} is different, so I leave it as you wrote it.` : '',open ? ' I left out what does not fit. Write those yourself.' : ' Look them over, and change what is wrong.');
+      sign = 'good';
+    } else text = h('span',{},first < 0 ? 'Nothing is open in this column.' : look.examples === 1 ? h('b',{},'Now one more, and I do the rest.') : h('b',{},'Write the first two rows of the last column.'),look.examples ? '' : ' The rest fills in while you type.');
+    const left = look.label && look.left.length && look.left.length < rows.length ? ui.seg('Which rows',[[false,'All rows'],[true,'Only the open ones']],only,(v) => { only = v; list(); }) : null;
+    if (!left && only) { only = false; list(); }
+    // By hand it goes as well; but then the button does not call for a press.
+    const kind = look.label ? 'flow' : '', main1 = done || !filled || look.question || (!look.label && !look.unknown && first >= 0) ? null : file ? action(`Put it into ${file}`,over,kind) : action('Copy the column',async () => { await call('copy'); say(`Copied. Click the first cell of your column${state.heads ? ', the heading,' : ''} and paste it there.`); },kind);
+    main1?.setAttribute('data-guide','apply');
+    box.className = `fill-status ${sign}`;
+    box.replaceChildren(sign ? ui.icon(...ICONS.check) : '',h('div',{class:'grow',role:'status'},h('p',{},text),left || ''),h('div',{class:'daily-actions'},...ways.filter(Boolean),main1 || ''));
+    box.setAttribute('data-guide',done ? 'done' : look.question || look.unknown ? 'choose' : 'preview');
+  }
+  /** The last look before anything is written. */
+  async function over() {
+    await flush();
+    const { look } = state, news = look.cells.flatMap(([v,by],i) => (by === 'typed' || by === 'guess' ? [i] : [])), open = look.cells.filter(([v]) => !v).length, fresh = state.target === state.names.length;
+    const some = news.length < 9 ? news : [...news.slice(0,4),...[.4,.6,.8,1].map((x) => news[Math.ceil(x * news.length) - 1])];
+    const nameless = fresh && state.heads && !state.name.trim();
+    confirm(`Put it into ${place()}?`,`${many(news.length,'cell')} go into ${fresh ? `a new column${state.heads ? ` “${nameless ? 'New column' : state.name.trim()}”` : ''}` : `the empty cells of “${nameOf()}”`}${state.sheet ? ` on the sheet “${state.sheet}”` : ''}. Nothing else changes, and Undo takes them out again.`,
+      [h('div',{class:'fill-scroll fill-sample'},h('table',{},h('tbody',{},some.map((i) => h('tr',{class:look.cells[i][1]},h('th',{},number(i)),h('td',{},others(i).slice(0,2).join(' · ')),h('td',{class:'fill-cell'},look.cells[i][0])))))),
+        news.length > some.length ? ui.note(`These are ${some.length} of them, from the top to the bottom.`) : '',open ? ui.note(`${many(open,'row')} ${open === 1 ? 'stays' : 'stay'} empty.`,'tip') : ''].filter(Boolean),'Put them in',async () => render(await call('put')));
+  }
+  function work() {
+    const { title,sheets,sheet,open,names,target,heads,kind,below } = state;
+    typed = new Map(state.look.cells.flatMap(([v,by],i) => (by === 'typed' ? [[i,v]] : [])));
+    only = false;
+    const filed = kind === 'file' || kind === 'excel';
+    const more = ui.button('More',() => ui.menu(more,[
+      { text:'Copy the column', run:() => run(async () => { await call('copy'); say('The column is copied.'); }) },
+      { text:'Copy the whole list', run:() => run(async () => { await call('copy',{ all:true }); say('The whole list is copied.'); }) },
+      { text:'Save as a new file', run:() => run(async () => say(await call('save'))) },
+      filed && { text:'Read it again', run:() => run(act('again')) },
+      null,
+      { text:'Clear this list', danger:true, run:() => run(async () => { state = null; clearTimeout(timer); timer = null; render(await ask('clear')); }) },
+    ].filter((x) => x !== false)),'quiet');
+    const pick = [
+      sheets?.length > 1 && ui.field('Sheet',ui.select('Sheet',sheets,sheet,(name) => run(act('sheet',{ name })))),
+      open.length && ui.field('Fill in',ui.select('Fill in',[[names.length,'A new column'],...open.map((c) => [c,`The gaps in “${names[c]}”`])],target,(col) => run(act('aim',{ col })))),
+    ].filter(Boolean);
+    const tick = h('label',{class:'daily-tick'},h('input',{ type:'checkbox', checked:heads, onchange:(e) => run(act('heads',{ on:e.target.checked })) }),'The first row is a heading');
+    const status1 = h('div',{});
+    const list = table();
+    shown.status = status1;
+    const bar = h('div',{class:'fill-bar'},h('span',{class:'fill-name'},ui.icon(...(filed ? ICONS.page : ICONS.finish)),h('b',{},title || 'Your list'),h('small',{},many(state.rows.length,'row'))),...pick,tick,more);
+    if (pick.length) bar.setAttribute('data-guide','target');
+    main.append(h('section',{class:'fill-work'},bar,status1,list),
+      below ? ui.note(`Below an empty row there ${below === 1 ? 'is 1 more row' : `are ${below.toLocaleString('en-US')} more rows`}. I work on the list above it only.`,'tip') : '',
+      ui.note(kind === 'example' ? 'This is an example. Nothing of it is kept.' : filed ? `Nothing goes into ${place()} before you press the button. Your list stays on this PC, encrypted, until you clear it.` : 'Your list stays on this PC, encrypted, until you clear it.','safe'));
+    status();
+    if (!state.done && !matchMedia('(pointer:coarse)').matches) cells.get(nextOpen() < 0 ? 0 : Math.min(nextOpen(),PAGE - 1))?.box?.focus({ preventScroll:true });
+  }
+
+  // --- a folder ----------------------------------------------------------------------------------------------------------------
+  function folder() {
+    const { folder:name,rows,dirs,examples,preview:p,done,watching } = state, where = new Map(examples), look = (fn) => action(...fn);
+    const moves = (list,to) => h('div',{class:'fill-scroll'},h('table',{},h('thead',{},h('tr',{},h('th',{scope:'col'},'File'),h('th',{scope:'col',class:'fill-cell'},'Goes into'))),h('tbody',{},list.map((i) => h('tr',{},h('td',{},rows[i][0]),h('td',{class:'fill-cell'},to(i) || ''))))));
+    const card = (title,text,acts,...body) => main.append(h('section',{class:'fill-work'},h('div',{class:'fill-status'},h('div',{class:'grow',role:'status'},h('p',{},h('b',{},title),' ',text)),h('div',{class:'daily-actions'},...acts.filter(Boolean))),...body));
+    const close = look(['Close the folder',async () => render(await ask('clear')),'quiet']);
+    if (done) {
+      card(`${many(done.count,'file')} moved.`,done.reason ? `I stopped at “${rows[done.stopped][0]}”: ${done.reason[0].toLowerCase() + done.reason.slice(1)}. The later ones are where they were.` : 'They are in their folders.',[close,state.undo > 0 && look(['Undo',async () => { render(await ask('undoMoves')); say('The files are back where they were.'); }])]);
+    } else if (p?.question) {
+      card(`Where does “${rows[p.question.i][0]}” go?`,'Your two files fit more than one way of sorting.',[look(['Back',act('back'),'quiet'])],h('div',{class:'daily-actions fill-ways'},p.question.choices.filter((c) => c.value).map((c) => look([c.value,act('choose',{ value:c.value })]))));
+    } else if (p?.unknown) card('I don’t see yet what these files have in common.','Move one more of the same kind.',[look(['Back',act('back')])]);
+    else if (p) {
+      card(p.count ? `${many(p.count,'file')} would move.` : 'No other file is of that kind.',`${p.label[0].toUpperCase() + p.label.slice(1)}.`,[look(['Back',act('back'),'quiet']),p.count && look([`Move ${many(p.count,'file')}`,act('apply'),'flow'])],p.count ? moves(p.next.map((x) => x.i),(i) => p.next.find((x) => x.i === i).after) : '');
+      const more = p.count - p.next.length;
+      if (more > 0 || p.odd.length) main.append(ui.note([more > 0 && `${many(more,'more file')} of the same kind.`,p.odd.length && `${many(p.odd.length,'file')} of another kind ${p.odd.length === 1 ? 'stays' : 'stay'} where ${p.odd.length === 1 ? 'it is' : 'they are'}.`].filter(Boolean).join(' '),'tip'));
+    } else card(where.size < 2 ? `Move ${where.size ? 'one more file' : 'two files'} in “${name}”.` : 'I have seen two moves.',where.size < 2 ? `Do it in Windows’ own window: drag them into ${dirs.slice(0,3).map((d) => `“${d}”`).join(' or ')}. ${watching ? 'I see it by myself.' : ''}` : 'Now look at what would happen to the others.',
+      [close,look(['Look again',async () => { state = await ask('view'); render(await ask('refresh',{ revision:state.revision })); }]),where.size > 1 && look(['Show me the others',act('inspect'),'flow'])],moves(rows.map((_,i) => i).slice(0,200),(i) => where.get(i)));
+    main.append(ui.note('Files are only moved inside this folder. Nothing is written over or deleted.','safe'));
+  }
+
   function render(s) {
+    if (!alive()) return;
+    clearTimeout(timer);
+    clearTimeout(naming);
+    timer = naming = null;
     state = s;
-    el.dataset.working = String(!!s.rows);
-    edits = new Map(s.examples);
-    touched = false;
-    const undo = (dir) => action('Undo '+(dir ? s.undo+' moves' : 'batch'),async () => {render(await ask('undo',dir ? 'folder' : 'table')); say('Batch undone. Your examples were left alone.'); });
-    main.replaceChildren(h('header',{class:'daily-head'},h('div',{},h('small',{},'EVERYDAY'),h('h1',{},'Finish it'),
-      h('p',{},'Examples stay in memory for this page. You decide before anything runs.')),
-      row(s.undo > 0 && undo(true),s.rows && controls('Start over',() => ask('clear')))));
-    const tag = (selector,key) => main.querySelector(selector)?.setAttribute('data-guide',key);
-    if (!s.rows) {
-      start();
-      tag('textarea','paste');
-      tag('.daily-pair','file');
-      return;
-    }
-    if (s.preview) {
-      review(s.preview);
-      if (s.preview.question || s.preview.unknown) tag('.daily-box','choose');
-      else {
-        tag('.pattern-scroll','compare');
-        tag('.daily-box .daily-actions','apply');
-      }
-      return;
-    }
-    if (s.done) {
-      const {count,stopped,reason,odd} = s.done;
-      main.append(pile(h('h2',{},count+' changes made'),reason && h('p',{},'Stopped at row '+(stopped+1)+' · '+reason+'. Later rows are untouched.'),
-        !s.dirs && row(action('Copy results',async () => {await call('copy');say('Result column copied.');},'flow'),
-          action('Copy table',async () => {await call('copy',{all:true});say('Table copied.');}),
-          action('Save a copy',async () => say(await call('save'))),undo(false)),
-        !s.dirs && h('p',{},'Copied or exported text beginning like a formula is prefixed with an apostrophe. Undo affects this working table only.')));
-      exceptions(odd);
-    }
-    grid();
-    if (s.done) tag('.daily-box','done');
-    else {
-      tag('.daily-field','target');
-      tag('.pattern-scroll','examples');
-      tag('.daily-box .daily-actions .flow','preview');
-    }
-    if (s.offer) say('Three changes fit the same rule. Want a preview?');
+    head ||= ui.head('Fill in the rest','Do the first two rows. I do the rest, and you look it over first.');
+    main.replaceChildren(head);
+    say('');
+    if (s.folder) return folder();
+    if (!s.rows) return start();
+    work();
   }
   on((data) => run(async () => {
-    if (data?.changed) return say('I could not compare the latest changes. Choose Refresh once you finish saving.');
-    if (data?.inspect || data?.quick?.act === 'inspect') {
-      if (!state.rows) return say('Choose a source or try an example first.');
-      if (!state.preview && !state.done) return inspect();
-      main.querySelector('.daily-box')?.scrollIntoView({block:'nearest'});
+    if (data?.changed) return say('I could not follow the last change. Press Look again when you are done moving.');
+    if (data?.look || data?.inspect || data?.quick?.act === 'inspect') {
+      if (!state?.rows) return say('Open a list first.');
+      if (state.folder) return state.examples.length > 1 && !state.preview && !state.done ? render(await ask('inspect',{ revision:state.revision })) : null;
+      await flush();
+      shown.status.scrollIntoView({ block:'nearest' });
       return;
     }
-    render(await ask('view'));
+    if (timer || sending) await flush();
+    await view();
   }));
-  await run(async () => render(await ask('view')));
-  return leave;
+  async function view() {
+    const s = await ask('view');
+    if (s.want !== 'excel') return render(s);
+    if (!s.rows) render(s);
+    render(await ask('excel'));
+  }
+  await run(view);
+  return () => { flush().then(named).catch(() => {}).finally(leave); };
 }

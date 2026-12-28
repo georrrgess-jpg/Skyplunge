@@ -25,7 +25,9 @@ test('A faster dinner can be compared without saving, then applied to one night 
   assert.equal(writes.length,3);
   assert.equal(sent.length,0);
   assert.equal(next.list.find((x) => x.name === same.name).done,true);
-  assert.equal(next.list.find((x) => x.name === different.name).done,false);
+  // What is bought stays ticked, unless the new dish needs another pack of it.
+  const after = next.list.find((x) => x.name === different.name);
+  assert.equal(after.done,after.packs <= different.packs);
   const result = apply(next);
   assert.equal(writes.length,4);
   assert.equal(result.plates[0].id,next.meal.id);
@@ -34,7 +36,7 @@ test('A faster dinner can be compared without saving, then applied to one night 
   assert.equal(result.total,next.total);
   assert.equal(result.pending,false);
   assert.throws(()=>apply(next),/changed/);
-  await assert.rejects(ask('send',mail.token),/Review/);
+  await assert.rejects(ask('send',mail.token),/Look over/);
   assert.deepEqual(sent,[]);
   win.isFocused = () => false;
   assert.throws(()=>ask('preview',request),/Return/);
@@ -61,7 +63,7 @@ test('Hand-picked and suggested swaps use the same dietary filters and keep an u
   const selection = {day,pick:proposed.meal.id,revision:proposed.revision};
   assert.equal(ask('replace',selection).pending,true);
   assert.equal(writes.length,0);
-  for (const action of ['copy','prepare','cook']) assert.throws(()=>ask(action,day),/review/i);
+  for (const action of ['copy','prepare','cook']) assert.throws(()=>ask(action,day),/Look over|nothing on the list/);
   const reviewed = ask('accept');
   assert.equal(reviewed.pending,false);
   assert.equal(reviewed.plates[0].id,proposed.meal.id);

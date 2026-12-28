@@ -1,64 +1,123 @@
-/* The printed edition stays in .folio. This rail is only for the reader. */
-.paper-nav {
-  position:sticky; inset-block-start:max(0px,var(--tools-clearance,0px) - 14px); z-index:3; padding:5px;
-  background:var(--ink-2); border:1px solid var(--line-2);
-  box-shadow:var(--tile-light), 0 4px 14px #0001; border-radius:15px;
-}
+/* The morning paper: the sheet itself, the way through its stories, and the questions before the first one. The sheet is
+   paper in the dark as well, in the one serif there is. */
+.folio { user-select:text; font-family:'Fraunces',serif; padding:clamp(16px,4cqi,44px); margin-top:var(--gap-3); border-radius:var(--r-1); background:var(--kit-paper); color:var(--kit-on-paper);
+  box-shadow:0 0 0 1px var(--kit-paper-line),0 18px 36px -26px rgba(0,0,0,.6); }
+.folio.mono { --kit-paper:white; --kit-on-paper:black; --kit-on-paper-2:black; --kit-paper-line:gray; }
+.folio.mono img { filter:grayscale(1); }
+.folio-line, .folio small, .folio footer, .folio .btn, .folio .byline, .folio figcaption, .stories strong { font-family:'Onest',sans-serif; }
+.folio-line { display:flex; gap:4px var(--gap-4); justify-content:space-between; flex-wrap:wrap; padding-bottom:var(--gap-2); border-bottom:1px solid var(--kit-on-paper); font-size:var(--t-2); font-weight:var(--w-2); }
+.folio h2 { text-align:center; font:700 clamp(2em,8cqi,4.4em)/1.02 'Fraunces',serif; letter-spacing:-.045em; padding:var(--gap-3) 0 var(--gap-4); border-bottom:4px double var(--kit-on-paper); }
+.folio aside { display:flex; flex-wrap:wrap; padding:var(--gap-3) 0; border-bottom:1px solid var(--kit-paper-line); gap:var(--gap-3) var(--gap-4); }
+.folio aside div { flex:1 1 135px; }
+.folio aside p { font-size:var(--t-3); line-height:var(--lh-1); }
+.folio small { display:block; color:var(--kit-on-paper-2); font-size:var(--t-1); font-weight:var(--w-3); }
+.folio footer { margin-top:var(--gap-4); padding-top:var(--gap-3); border-top:1px solid var(--kit-paper-line); text-align:center; font-size:var(--t-1); color:var(--kit-on-paper-2); }
+.stories { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 var(--gap-5); }
+.stories article { position:relative; padding:var(--gap-4) 0; display:flex; flex-direction:column; gap:var(--gap-2); border-top:1px solid var(--kit-paper-line); scroll-margin-block:100px 24px; }
+.stories article:first-child, .stories article.surprise { grid-column:1/-1; }
+.stories article:first-child { border-top:none; }
+.stories article.surprise { border-top:3px double var(--kit-on-paper-2); }
+.daily-page .stories h3 { font:650 1.4em/1.16 'Fraunces',serif; letter-spacing:-.02em; text-wrap:balance; }
+.daily-page .stories article:first-child h3 { font-size:clamp(1.7em,4.6cqi,2.7em); line-height:1.08; }
+.stories p { font-size:calc(16px * var(--text)); line-height:1.55; text-wrap:pretty; }
+.paper-text > p + p { margin-top:.6em; }
+.stories article:first-child .paper-text:has(p + p) { columns:2; column-gap:var(--gap-5); }
+.stories .paper-quote { font-style:italic; }
+.stories strong { color:var(--kit-paper-wait); font-weight:var(--w-2); font-size:var(--t-2); }
+.stories figure { margin:0 0 var(--gap-2); }
+.stories article:has(figure) .paper-tools { top:calc(var(--gap-4) + 8px); right:8px; }
+.stories img { display:block; width:100%; max-height:min(46cqi,420px); object-fit:cover; border-radius:var(--r-1); background:var(--kit-paper-line); }
+.stories figcaption { margin-top:4px; font-size:var(--t-1); color:var(--kit-on-paper-2); }
+.byline { margin-top:auto; display:flex; flex-wrap:wrap; gap:0 var(--gap-3); min-height:34px; align-items:center; font-size:var(--t-1); color:var(--kit-on-paper-2); }
+.paper-page .byline .btn { min-height:24px; padding:4px 0; font-size:var(--t-1); color:var(--kit-on-paper-2); background:none; text-align:left; text-decoration:underline; text-underline-offset:3px; overflow-wrap:anywhere; }
+.paper-page .byline .btn:hover { color:var(--kit-on-paper); }
+.print-url { display:none; }
+/* What one can do with a story comes up where the mouse or the keyboard is, at the top, where it covers no link. */
+.paper-tools { position:absolute; right:0; top:calc(var(--gap-4) - 9px); max-width:100%; display:flex; flex-wrap:wrap; justify-content:flex-end; gap:2px; padding:2px; border-radius:var(--r-2); background:var(--kit-paper); box-shadow:0 0 0 1px var(--kit-paper-line),0 6px 16px -8px rgba(0,0,0,.5); opacity:0; transition:opacity .12s; }
+.stories article:is(:hover,:focus-within) .paper-tools { opacity:1; }
+.paper-tools:has([aria-pressed=true]) { opacity:1; }
+.paper-tools:has([aria-pressed=true]) .btn { transition:opacity .12s; }
+.stories article:not(:hover,:focus-within) .paper-tools:has([aria-pressed=true]) { background:none; box-shadow:none; }
+.stories article:not(:hover,:focus-within) .paper-tools .btn:not([aria-pressed=true]) { opacity:0; }
+.paper-page .paper-tools .btn { min-height:30px; padding:4px 10px; font-size:var(--t-1); color:var(--kit-on-paper); background:none; }
+.paper-page .paper-tools .btn:hover { background:var(--kit-paper-line); }
+.paper-page .paper-tools .btn[aria-pressed=true] { background:color-mix(in srgb,var(--area) 24%,transparent); }
+.paper-page .paper-tools .btn[aria-pressed=true]::before { content:'✓'; margin-right:5px; }
+@media (hover:none) { .stories article[data-selected=true] .paper-tools { opacity:1; } }
+/* "Stop reading" is there while something is read, and only then. */
+.paper-page[data-aloud=true] .paper-read, .paper-page:not([data-aloud=true]) .paper-stop { display:none; }
+/* The way through the stories. */
+.paper-nav { position:sticky; inset-block-start:max(0px,var(--tools-clearance,0px) - 14px); z-index:3; padding:4px; background:var(--ink-2); box-shadow:0 0 0 1px var(--line-2),var(--lift); border-radius:var(--r-2); }
 .paper-rail { display:flex; align-items:stretch; gap:4px; flex-wrap:wrap; }
-.paper-nav button {
-  display:flex; align-items:center; justify-content:center; min-height:max(38px,var(--hit));
-  min-width:0; border-radius:10px; color:var(--cream); padding:7px 11px;
-  line-height:1.3; font-size:var(--t-2); font-weight:550; white-space:normal; max-width:100%;
-}
-.paper-nav .paper-jump {
-  flex:auto; gap:9px; padding-inline:14px; background:color-mix(in srgb,var(--area) 11%,transparent);
-  color:var(--area); flex-wrap:wrap;
-}
-.paper-jump span { font-size:var(--t-1); font-variant-numeric:tabular-nums; font-weight:650; }
-.paper-jump::after {
-  content:''; border:solid currentColor; border-width:0 1.75px 1.75px 0;
-  transform:translateY(-1px) rotate(45deg); width:6px; height:6px;
-}
+.paper-nav button { display:flex; align-items:center; justify-content:center; min-height:max(36px,var(--hit)); min-width:0; border-radius:var(--r-1); color:var(--cream); padding:6px 11px; line-height:1.3; font-size:var(--t-2); font-weight:var(--w-2); white-space:normal; max-width:100%; }
+.paper-nav .paper-jump { flex:auto; justify-content:flex-start; gap:var(--gap-2); padding-inline:14px; flex-wrap:wrap; }
+.paper-jump span { font-size:var(--t-1); font-variant-numeric:tabular-nums; color:var(--dust); }
+.paper-jump::after { content:''; border:solid currentColor; border-width:0 1.75px 1.75px 0; transform:translateY(-1px) rotate(45deg); width:6px; height:6px; }
 .paper-jump[aria-expanded=true]::after { transform:translateY(1px) rotate(-135deg); }
-.paper-nav .paper-move {
-  font-size:var(--t-4); min-width:max(40px,var(--hit)); background:var(--fill);
-}
+.paper-nav .paper-move { font-size:var(--t-3); min-width:max(40px,var(--hit)); }
 .paper-nav button:hover:not(:disabled) { background:var(--fill-2); }
-.paper-nav button:disabled { color:var(--dust); opacity:.52; }
-.paper-nav button:focus-visible, .paper-page .stories article:focus-visible {
-  outline:2px solid var(--area); outline-offset:2px;
-}
-.paper-index {
-  display:grid; gap:3px; padding:6px; max-height:40vh; margin-top:5px;
-  overflow:auto; border-top:1px solid var(--line-2); overscroll-behavior:contain;
-}
-.paper-index>button[aria-controls] {
-  display:grid; grid-template-columns:2.6em minmax(0,1fr); text-align:start;
-  font:600 1.05em/1.4 Georgia,serif; overflow-wrap:anywhere;
-}
-.paper-index>button span { font:650 var(--t-1)/1.3 system-ui; font-variant-numeric:tabular-nums; color:var(--area); }
-.paper-index>button[aria-current] { background:var(--fill-2); box-shadow:inset 3px 0 var(--area); }
-.paper-index .voice-tip { margin:3px 9px 6px; color:var(--dust); font-size:var(--t-1); line-height:1.5; }
+.paper-nav button:disabled { color:var(--dust); opacity:.5; }
+.paper-nav button:focus-visible, .paper-page .stories article:focus-visible { outline:2px solid var(--area); outline-offset:2px; }
+.paper-index { display:grid; gap:2px; padding:6px; max-height:40vh; margin-top:4px; overflow:auto; border-top:1px solid var(--line-2); overscroll-behavior:contain; }
+.paper-index>button[aria-controls] { display:grid; grid-template-columns:2em minmax(0,1fr); text-align:start; font-size:var(--t-3); line-height:var(--lh-1); overflow-wrap:anywhere; }
+.paper-index>button span { font-variant-numeric:tabular-nums; color:var(--dust); }
+.paper-index>button[aria-current] { background:var(--fill-2); }
+.paper-index-foot { display:flex; flex-wrap:wrap; align-items:center; gap:var(--gap-2) var(--gap-3); padding:var(--gap-2) 6px 2px; }
+.paper-index .voice-tip { color:var(--dust); font-size:var(--t-1); line-height:1.5; }
 .paper-page .daily-note:not([hidden]) { top:max(4px,var(--tools-clearance,0px) - 14px); }
 .paper-page .daily-note:not([hidden]) + div .paper-nav, #page:has(.tool-step) .paper-nav { position:static; }
-.paper-empty h3 { padding-block:20px 6px; }
-.paper-page .stories article { scroll-margin-block:100px 24px; }
-.paper-page .stories article[data-selected=true] { box-shadow:inset 0 3px 0 var(--area); }
-.paper-page .stories .daily-actions { gap:4px; }
-.paper-page .stories .btn { padding:7px 9px; min-height:max(var(--hit),34px); }
-.paper-page .stories .byline .btn { text-align:left; padding-left:0; overflow-wrap:anywhere; }
-.paper-page .stories .byline>div { min-width:0; }
+/* Before the first paper, and to change it. */
+.paper-page > div > * + * { margin-top:var(--gap-3); }
+.paper-form > * + * { margin-top:var(--gap-3); }
+.paper-form > .note + .note, .paper-form > div + .note { margin-top:var(--gap-1); }
+.paper-form :is(.daily-field > .label, .paper-more b) { font-weight:var(--w-2); }
+.paper-add { display:flex; gap:var(--gap-2); }
+.paper-add .input { flex:1; min-width:0; }
+.paper-mine { display:flex; flex-wrap:wrap; gap:6px; padding:0; list-style:none; }
+.paper-mine:not([hidden]) { margin-top:var(--gap-2); }
+.paper-mine li { display:flex; align-items:center; gap:2px; max-width:100%; min-height:var(--hit); padding-left:13px; border-radius:calc(var(--hit) / 2); font-size:var(--t-2); font-weight:var(--w-2); background:color-mix(in srgb,var(--area) 18%,transparent); box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--area) 62%,transparent); }
+.paper-mine button { min-width:var(--hit); min-height:var(--hit); border-radius:50%; font-size:var(--t-3); color:var(--dust); }
+.paper-mine button:hover { color:var(--cream); }
+.paper-when { display:flex; flex-wrap:wrap; gap:var(--gap-3); align-items:flex-end; }
+.paper-when > * { flex:1 1 14rem; max-width:22rem; }
+.paper-more summary { cursor:pointer; font-weight:var(--w-2); }
+.paper-more[open] summary { margin-bottom:var(--gap-3); }
+.paper-more > * + .daily-field { margin-top:var(--gap-4); }
+.paper-sources > div { margin-top:var(--gap-2); }
+.paper-sources > div > b { display:block; margin-bottom:4px; font-size:var(--t-2); font-weight:var(--w); color:var(--dust); }
+.paper-making { display:grid; gap:var(--gap-2); }
+.paper-making .acts { margin-top:0; }
+.paper-making p { color:var(--dust); font-size:var(--t-2); }
+.paper-notes { display:grid; gap:var(--gap-1); }
+.paper-front-art { display:grid; grid-template-columns:1fr 1fr; gap:3px 5px; width:74px; padding:7px 7px 9px; background:var(--kit-paper); color:var(--kit-on-paper); border-radius:3px; box-shadow:0 0 0 1px var(--kit-paper-line),0 4px 10px -5px rgba(0,0,0,.5); }
+.paper-front-art b { grid-column:1/-1; font:700 7px/1.2 'Fraunces',serif; text-align:center; border-bottom:1px solid; padding-bottom:2px; }
+.paper-front-art i { grid-column:1/-1; height:20px; background:linear-gradient(var(--amber),var(--mint)); opacity:.55; }
+.paper-front-art em { height:9px; background:repeating-linear-gradient(var(--kit-on-paper-2) 0 1px,transparent 1px 3px); opacity:.6; }
+@container (max-width:580px) {
+  .stories { grid-template-columns:minmax(0,1fr); }
+  .stories article:first-child .paper-text:has(p + p) { columns:auto; }
+}
 @container (max-width:415px) {
-  .paper-nav .paper-jump { gap:6px; padding-inline:9px; }
   .paper-nav .paper-front { flex:auto; }
-  .paper-page .stories article { scroll-margin-block-start:140px; }
+  .stories article { scroll-margin-block-start:140px; }
 }
 @media (max-height:580px) {
   .paper-page .daily-note:not([hidden]) { top:4px; }
   .paper-nav { position:static; }
-  .paper-page .stories article { scroll-margin-block-start:30px; }
+  .stories article { scroll-margin-block-start:30px; }
 }
 @media print {
-  .paper-nav { display:none!important; }
-  .paper-page .stories article[data-selected=true], .paper-page .stories article:focus-visible { box-shadow:none; outline:none; }
+  @page { margin:14mm; }
+  html:has(.folio), body:has(.folio), body:has(.folio) :is(#page,#view,.paper-page,.paper-page>div) {
+    display:block!important; position:static!important; height:auto!important; max-height:none!important; width:auto!important;
+    overflow:visible!important; padding:0!important; margin:0!important; background:white!important; transform:none!important; contain:none!important; container-type:normal!important;
+  }
+  body:has(.folio) > :not(#page), #page:has(.folio)>:not(#view), #view:has(.folio)>:not(.paper-page), .paper-page .daily-note,
+  .paper-page>div>:not(.folio), .folio .paper-tools, .folio .byline button { display:none!important; }
+  .folio { --kit-paper:white; --kit-on-paper:black; font-size:10pt; box-shadow:none; padding:0; print-color-adjust:exact; }
+  .folio h2 { font-size:31pt; }
+  .stories img { max-height:75mm; }
+  .stories article,.folio footer,.folio aside { break-inside:avoid; }
+  .folio .print-url { display:block; font-size:8pt; line-height:1.35; color:var(--kit-on-paper-2); }
+  .stories article:focus-visible { outline:none; }
 }
