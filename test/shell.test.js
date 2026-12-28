@@ -99,7 +99,7 @@ test('the two sides of a page are offered once, by the frame, and a day on which
 // --------------------------------------------------------------- settings ---
 test('the settings begin with how he looks; key, shortcuts and updates stand together at the end', () => {
   const ids = [...read('settings.html').matchAll(/<section id="([\w-]+)"/g)].map((m) => m[1]);
-  assert.deepStrictEqual(ids, ['s-look', 's-voice', 's-wake', 's-work', 's-write', 's-cost', 's-you', 's-easier', 's-key', 's-keys', 's-start']);
+  assert.deepStrictEqual(ids, ['s-look', 's-voice', 's-wake', 's-work', 's-write', 's-cost', 's-you', 's-easier', 's-ring', 's-key', 's-keys', 's-start']);
 });
 
 test('all of accessibility is one section, found by the words people have for what they need', () => {

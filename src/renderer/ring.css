@@ -1,0 +1,43 @@
+/* The ring at the mouse; see ring.js, and ring-shape.css for its six places. The window is see-through, so every part lies on a solid ground of its own.
+   The whole of it grows with the size of the words (--k), so that a place keeps the room that its words need. */
+:root { --text: 1 !important; }
+html, body { height: 100%; overflow: hidden; background: transparent; cursor: default; user-select: none; }
+[hidden] { display: none !important; }
+#all .sixfold { position: absolute; inset: 0; }
+#all { position: fixed; inset: 0; width: 340px; height: 340px; zoom: var(--k, 1); color: var(--cream); }
+
+/* In the first moment it is all there. Only then does it move, a little. */
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion='less']) .sixfold.opens { animation: ring-opens var(--d-quick) var(--out); }
+  :root:not([data-motion='less']) .place.fresh > * { animation: ring-fills var(--d-quick) ease-out; }
+  :root:not([data-motion='less']) .busy { animation: ring-turns 0.9s linear infinite; }
+}
+@keyframes ring-opens { from { transform: scale(0.94); } }
+@keyframes ring-fills { from { opacity: 0.2; } }
+@keyframes ring-turns { to { transform: rotate(1turn); } }
+.goes { opacity: 0; transition: opacity var(--d-quick) ease-in; }
+
+/* ----------------------------------------------------- a word in the middle --- */
+.word { position: absolute; left: 50%; top: 50%; translate: -50% -50%; display: flex; align-items: center; gap: var(--gap-2); max-width: 260px; margin: 0; padding: 11px 18px; border-radius: 99px; background: var(--hub); box-shadow: inset 0 0 0 1px var(--rim), var(--deep); font-size: var(--t-3); font-weight: var(--w-2); line-height: var(--lh-1); text-align: center; }
+.word.long { border-radius: var(--r-3); font-size: var(--t-2); }
+.busy { flex: none; width: 15px; height: 15px; border-radius: 50%; border: 2px solid var(--fill-3); border-top-color: var(--bob); }
+
+/* ------------------------------------------------------- what came of it --- */
+.card { position: absolute; left: 14px; right: 14px; top: 50%; translate: 0 -50%; max-height: 312px; display: flex; flex-direction: column; border-radius: var(--r-4); background: var(--hub); box-shadow: inset 0 0 0 1px var(--rim), var(--deep); overflow: hidden; user-select: text; }
+.card header { flex: none; display: flex; align-items: center; gap: var(--gap-2); padding: 10px 8px 0 18px; }
+.card h1 { flex: 1; min-width: 0; margin: 0; font-size: var(--t-1); font-weight: var(--w-2); line-height: var(--lh); color: var(--dust); }
+.shut { flex: none; display: grid; place-items: center; width: var(--hit); height: var(--hit); padding: 0; border-radius: 50%; background: none; color: var(--dust); }
+.shut:hover { background: var(--fill-2); color: var(--cream); }
+.shut svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+.text { flex: 0 1 auto; min-height: 0; overflow-y: auto; padding: 2px 18px 8px; font-size: var(--t-3); line-height: var(--lh); white-space: pre-wrap; overflow-wrap: anywhere; outline: 0; }
+.text:focus-visible { box-shadow: inset 0 0 0 2px var(--bob); border-radius: var(--r-1); }
+.acts { flex: none; display: flex; flex-wrap: wrap; gap: var(--gap-2); padding: var(--gap-2) 14px 14px; }
+.acts:empty { display: none; }
+.acts button { min-height: var(--hit); padding: 0 14px; border-radius: 99px; background: var(--fill-2); box-shadow: inset 0 0 0 1px var(--line-2); color: var(--cream); font-size: var(--t-2); font-weight: var(--w-2); }
+.acts button:hover { background: var(--fill-3); }
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* Windows' own colors, where somebody has chosen them */
+@media (forced-colors: active) {
+  .word, .card { border: 1px solid CanvasText; }
+}

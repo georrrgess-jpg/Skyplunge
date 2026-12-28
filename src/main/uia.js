@@ -176,6 +176,16 @@ class Uia {
     return this.scout.ask({ kind: 'around', x: Math.round(x), y: Math.round(y), target: bare(target) }, 1500);
   }
 
+  /** What lies at a point, with the text and the selection there: see `under` in ./uia-worker.js. */
+  async under(x, y, patience = 700) {
+    const ask = () => this.scout.ask({ kind: 'under', x: Math.round(x), y: Math.round(y) }, patience), first = await ask();
+    // A browser makes its page known only after the first question.
+    if (first && !first.error && !(first.el?.type === 50030 || (first.el?.type === 50033 && !first.el.name))) return first;
+    if (!first || first.error || first.line) return first?.error ? null : first;
+    await sleep(TRUTH_MS);
+    return (await ask()) || first;
+  }
+
   /** At which of these points `target` is what a click would go to: a list of true and false, or null when nobody can say that for many at once. */
   async bare(target, points) {
     const r = await this.scout.ask({ kind: 'bare', target: bare(target), points }, 1500);

@@ -208,6 +208,23 @@ const SETTINGS = {
   rewind: { is: 'Rewind', say: 'rewind', own: true, at: 'rewind', risk: (now, next) => (next ? 'Keep the words that were on your screen, on this PC, so that you can find things again?' : ''), now: onOff('Rewind is on. From now on I note which pages and documents you have open, in words, encrypted on this PC. Private windows, password managers and banks are left out.', 'Rewind is off. What I have kept so far is on its page, where you can delete it.') },
   rewindDays: { is: 'time Rewind goes back', say: 'rewind (?:days|time|history|length)|how (?:far|long) rewind (?:goes back|keeps(?: things)?)', own: true, at: 'rewind', hand: 'You can choose here how far Rewind goes back.' },
   rewindSkip: { is: 'what Rewind leaves out', say: '(?:what|programs|apps|sites) rewind (?:leaves out|skips|ignores)|rewind exceptions', own: true, at: 'rewind', hand: 'Here you can say what Rewind leaves out.' },
+  ring: { is: 'ring at the mouse', own: true, say: '(?:mouse |pointer |radial |pie )?(?:ring|radial menu|pie menu|marking menu)(?: menu)?(?: (?:at|around|by|near) (?:the |my )?(?:mouse|pointer|cursor))?', now: onOff('The ring is there again. Hold its keys, move towards a place and let go.', 'The ring is off, and its keys do nothing.') },
+  ringSigns: {
+    is: 'signs without words in the ring', own: true, say: '(?:signs?|icons?) (?:only|without (?:the )?(?:words|labels|names)) (?:in|on) (?:the |my |your )?(?:mouse )?ring',
+    wants: [
+      ['(?:show )?(?:only|just) (?:the )?(?:small )?(?:signs|icons) (?:in|on) (?:the |my |your )?(?:mouse )?ring|(?:hide|remove|drop|take) (?:the )?(?:words|labels|names|text) (?:in|from|on|out of) (?:the |my |your )?(?:mouse )?ring', true],
+      ['(?:show|put|bring back|write) (?:me )?(?:the )?(?:words|labels|names|text)(?: back)? (?:in|on|into|under the signs in) (?:the |my |your )?(?:mouse )?ring(?: again)?', false],
+    ],
+    now: onOff('The ring shows only its signs now. Say “show the words in the ring” to have them back.', 'The words are back in the ring.'),
+  },
+  ringKey: { is: 'keys for the ring', own: true, say: '(?:keys?|shortcut|hot ?key)s? (?:for|of|that opens?) (?:the |my |your )?(?:mouse )?ring|(?:mouse )?ring (?:keys?|shortcut|hot ?key)', asks: '(?:which|what) (?:keys?|shortcut) (?:opens?|is for|are for|do i (?:hold|press) for) the ring|how do i open the ring', hand: 'You can choose here which keys you hold for the ring.' },
+  ringButton: { is: 'side button for the ring', own: true, say: '(?:side|thumb|mouse) button (?:for|of|that opens?) (?:the |my |your )?(?:mouse )?ring|(?:mouse )?ring (?:side |thumb |mouse )?button', wants: [], asks: '(?:use|take|give) (?:a|the|my) (?:side|thumb) (?:mouse )?button (?:of my mouse )?(?:for|to) the ring', hand: 'You can give a side button of your mouse to the ring here.' },
+  askMenu: {
+    is: '“Ask Bob” in the right-click menu', own: true, say: '(?:ask bob|your line|your (?:entry|item)|you)(?: line| entry)? (?:in|on|from) (?:the |my )?(?:right[- ]?click|context|explorer)(?: menus?)?|(?:right[- ]?click|context|explorer) menu (?:line|entry|item)|ask bob (?:line|entry|menu)',
+    wants: [['(?:take|remove|delete|get) (?:yourself|bob|ask bob|your line) (?:out of|from|off) (?:the |my )?(?:right[- ]?click|context|explorer) menus?', false], ['(?:put|add|get) (?:yourself|bob|ask bob|your line) (?:in|into|to|in to) (?:the |my )?(?:right[- ]?click|context|explorer) menus?', true]],
+    tells: (v) => (v ? 'Yes, that is on. Settings says in which of your menus the line is on this PC, and why there.' : 'No, my line is in none of your menus.'),
+    now: onOff('“Ask Bob” goes into the right-click menu of your files. Settings says where exactly it is on this PC.', 'I take my line out of your menus. Nothing of it stays.'),
+  },
   studyRemind: { is: 'study reminder', say: 'study(?:ing)? reminders?|remind(?:ing)?(?: me)? (?:to study|about (?:my )?(?:study|cards|studying))', own: true, at: 'study', now: onOff('I tell you once a day when study cards are due.', 'I don’t remind you of study cards any more.') },
   widgetTimers: { is: 'timers as widgets', say: 'timers? (?:as (?:a )?widgets?|on (?:my|the) screen)|timer widgets?', own: true, at: 'widgets', on: 'show', now: onOff('A timer shows itself on your screen now.', 'Timers stand in the task list now.') },
   boardDark: { is: 'dark drawing board', say: '(?:dark )?(?:drawing )?(?:board|paper)(?: (?:background|colou?r))?', at: '', on: 'dark|black', off: 'light|white', now: onOff('My drawing board is dark now.', 'My drawing board is light now.') },
@@ -246,7 +263,7 @@ const MORE = {
 
 /** In the settings, but nothing a person sets: what he notes for himself, or what has a place of its own that is not a setting. */
 const INSIDE = {
-  costWas: 'what comes back when Cheapest ends', costToday: 'chosen for one day, on the Cost page',  homeAt: 'where his window was', penAt: 'where the typing controls were put', liveOwn: 'set in the typing controls', liveSpeed: 'taken over by liveStyle', liveSlips: 'taken over by liveStyle', shortcutTold: 'a note', misheard: 'taught by words, on the Memory page', spellings: 'taught by words, on the Memory page', styleKit: 'taken apart, see KIT', desktopTools: 'its own page, Desktop tools',
+  ringSets: 'arranged by dragging, in Settings under “At your mouse”',  costWas: 'what comes back when Cheapest ends', costToday: 'chosen for one day, on the Cost page',  homeAt: 'where his window was', penAt: 'where the typing controls were put', liveOwn: 'set in the typing controls', liveSpeed: 'taken over by liveStyle', liveSlips: 'taken over by liveStyle', shortcutTold: 'a note', misheard: 'taught by words, on the Memory page', spellings: 'taught by words, on the Memory page', styleKit: 'taken apart, see KIT', desktopTools: 'its own page, Desktop tools',
   monitors: 'taught by words', placed: 'where boards were put', wallpaper: 'their own picture, to be put back', onboarded: 'a note', lensMet: 'a note', readerMet: 'a note', habits: 'what he has found out about costs', format: 'of the file',
 };
 
@@ -261,6 +278,7 @@ const DOES = {
   memory: 'I remember what you tell me about yourself, on this PC, and use it when it fits.', fileSearch: 'I keep the words of your documents in an index on this PC, so that I find what is in them.',
   photoSearch: 'While you’re away and the PC is plugged in, I go through your Pictures folders on this PC, so that you can find a photo by what is on it.', photoFaces: 'I put photos with the same face together, on this PC and encrypted, and you give the names.',
   rewind: 'I note which pages and documents you had open, in words, encrypted on this PC, so that you can find them again.', rewindDays: 'For how many days Rewind keeps what was on your screen.', rewindSkip: 'The programs and pages that Rewind leaves out.',
+  ring: 'Hold a key, and six places open around your mouse for what is under it.', ringSigns: 'The ring at the mouse shows only its signs, without words.', ringKey: 'The keys you hold for the ring at the mouse.', ringButton: 'A side button of your mouse that opens the ring.', askMenu: 'A line “Ask Bob” in the right-click menu of files and folders.',
   studyRemind: 'I tell you once a day when study cards are due.', widgetTimers: 'Each timer shows itself on your screen, and not only in the task list.', boardDark: 'My drawing board has a dark ground.',
   window: 'What my window is made of: with a glow, plain, tinted, or in two colors.', windowColor: 'The color of my window, when it is not mine.', singleColor: 'All signs in the sidebar have one color, and not each its own.',
   scene: 'The picture behind the head of my start page.', layout: 'How the shortcuts on my start page are laid out.', iconsOnly: 'The sidebar shows only its signs, which leaves more room for the page.',

@@ -33,7 +33,7 @@ test.after(() => browser.close());
 async function open(t, width = 1240, height = 860, more = {}) {
   const page = await browser.page(t), settings = { ...DEFAULTS, usual: DEFAULTS, version: '7.0.0', browsers: [], look: 'dark', motion: 'less', onboarded: true, hasKey: true, ...more };
   await page.open('home', width, height, preload, { settings, ease: easeOf(settings, {}, { zoomed: true }) });
-  await page.waitFor(() => document.querySelectorAll('#jump a').length === 10 && document.querySelector('#s-often h2'));
+  await page.waitFor(() => document.querySelectorAll('#jump a').length === 11 && document.querySelector('#s-often h2'));
   return page;
 }
 /** The headings that can be seen, which say what is open. */
@@ -46,7 +46,7 @@ for (const [width, look, size] of [[1240, 'dark', 100], [520, 'light', 100], [70
     const page = await open(t, width, 860, { look, ...(size > 100 && { textSize: size }) });
     assert.deepEqual(await heads(page), ['Often changed']);
     const names = await page.evaluate(() => [...document.querySelectorAll('#jump a')].map((a) => a.textContent));
-    assert.deepEqual(names, ['Often changed', 'Look', 'Voice', 'Hey Bob', 'How I work', 'Writing', 'Pace and cost', 'About you', 'Accessibility', 'Keys and updates']);
+    assert.deepEqual(names, ['Often changed', 'Look', 'Voice', 'Hey Bob', 'How I work', 'Writing', 'Pace and cost', 'About you', 'Accessibility', 'At your mouse', 'Keys and updates']);
     for (const name of names) {
       await press(page, name);
       assert.deepEqual(await heads(page), name === 'Keys and updates' ? ['OpenAI key', 'Shortcuts', 'Start and updates'] : [name === 'Hey Bob' ? '“Hey Bob”' : name]);

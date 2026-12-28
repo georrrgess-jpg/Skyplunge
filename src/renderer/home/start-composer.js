@@ -90,7 +90,7 @@ export function composer({ ui, index, mark, go, act, reply, state, typed, recent
     close();
     if (!c.target) return draft(c.draft, true);
     if (slash()) replace('');
-    go(c.target);
+    go(c.target, c.part);
   }
   function suggest(explicit = false) {
     const query = box.value.trim();

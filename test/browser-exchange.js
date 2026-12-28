@@ -34,7 +34,7 @@ async function exchange(t, { exe = 'relay', server, client, hello = {}, extends:
   const { browserSession } = require(from);
   const { channel } = require('../src/main/browser-link/channel');
   const ready = Promise.withResolvers(), stop = Promise.withResolvers(), listens = Promise.withResolvers(), browser = 'firefox';
-  const setup = { exe, check: (name) => ({ configured: name === browser, ready: name === browser }), repair: () => null, inspect: () => ({ latest: '7.0.0' }), place: () => ({}) };
+  const setup = { exe, check: (name) => ({ configured: name === browser, ready: name === browser }), repair: () => null, inspect: () => ({ latest: '8.0.0' }), place: () => ({}) };
   const bob = controller(setup, { onStop: (...a) => stop.resolve(a) }, () => {
     const child = server(browser);
     child.stdout.once('data', () => listens.resolve());

@@ -40,6 +40,9 @@ const SWITCHES = [
   ['suggest', 'turn on your suggestions while I write', 'turn off your suggestions while I write', windows('suggest')],
   ['liveOffer', 'turn on your offering to type live', 'turn off your offering to type live', windows('liveOffer')],
   ['launchAtLogin', 'start with Windows', 'don’t start with Windows', windows('launchAtLogin')],
+  ['ring', 'turn on the ring', 'turn off the ring', (b) => b.parts.ring.state().on],
+  ['ringSigns', 'show only signs in the ring', 'show the words in the ring', (b) => b.parts.ring.state().signs],
+  ['askMenu', 'put yourself in the right-click menu', 'take yourself out of the right-click menu', async (b) => (await b.parts['right-click'].settled(), b.parts['right-click'].status().on)],
   ['updates', 'turn on your looking for updates', 'turn off your looking for updates', (b) => b.parts.updates.view().on],
   ['describe', 'turn on your describing the screen', 'turn off your describing the screen', windows('describe')],
   ['memory', 'turn on your memory', 'turn off your memory', async (b) => {

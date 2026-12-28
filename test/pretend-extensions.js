@@ -12,7 +12,7 @@ const FOLDER = { chrome: 'C:\\Users\\me\\AppData\\Roaming\\Bob\\browser-extensio
  *        without ids, silent: it never connects, tabs }
  */
 function pretend(browser = 'chrome', more = {}) {
-  const pc = { log: [], idle: 0, page: false, running: true, developer: false, locked: false, loaded: '', on: true, picker: null, field: '', tabs: [], connected: false, registered: false, latest: '7.0.0', stale: false, copied: '', marks: [], spoken: [], other: false, ...more };
+  const pc = { log: [], idle: 0, page: false, running: true, developer: false, locked: false, loaded: '', on: true, picker: null, field: '', tabs: [], connected: false, registered: false, latest: '8.0.0', stale: false, copied: '', marks: [], spoken: [], other: false, ...more };
   const place = (n) => ({ x: 100 * n, y: 300, w: 80, h: 30 }), chromium = browser !== 'firefox', path = chromium ? FOLDER.chrome : FOLDER.firefox;
   const deaf = (what) => pc.deaf?.includes(what);
   const wake = () => { if (pc.loaded && pc.registered && !pc.silent) Object.assign(pc, { connected: true, running: true, stale: false, version: pc.loaded }); };

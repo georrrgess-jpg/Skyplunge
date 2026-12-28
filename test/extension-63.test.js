@@ -92,7 +92,7 @@ test('Both MV3 bundles contain only local code, no automatic content script or r
     assert.equal(m.manifest_version, 3);
     assert.equal(m.incognito, 'not_allowed');
     assert.deepEqual(m.optional_host_permissions, ['https://*/*']);
-    assert.deepEqual(m.permissions.sort(), ['nativeMessaging', 'scripting', 'storage', 'tabs']);
+    assert.deepEqual(m.permissions.sort(), ['contextMenus', 'nativeMessaging', 'scripting', 'storage', 'tabs']);
     for (const field of ['content_scripts', 'host_permissions', 'externally_connectable', 'web_accessible_resources']) {
       assert.equal(m[field], undefined);
     }

@@ -68,7 +68,7 @@ class Toolkit {
     if (wish.files || wish.what) {
       const { files, left = 0, how } = wish.files ? wish : await this.found.find(wish.what, { part: ['turn', 'resize', 'smaller'].includes(wish.do) && !wish.under }), right = files.filter((f) => fits.test(f));
       if (!right.length) throw Object.assign(no(`“${cut(base(files[0]))}” is no ${fits === PAPER ? 'PDF or picture' : fits === PAGED ? 'PDF, picture or document' : KINDS[Object.keys(KINDS).find((k) => KINDS[k].ext === fits)].one}.`), { unfit: true });
-      const most = AT_ONCE[wish.do] || right.length;
+      const most = wish.whole ? right.length : AT_ONCE[wish.do] || right.length; // whoever has marked them one by one means all of them
       Object.assign(job, { files: right.slice(0, most), how, left: left + files.length - right.length, over: Math.max(0, right.length - most) });
     }
     this.stopped(job);

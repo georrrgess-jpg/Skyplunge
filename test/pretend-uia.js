@@ -36,7 +36,7 @@ const give = (out, o) => (o ? ((out[0] = o), 0) : E_FAIL);
 const int = (n) => (_o, buf) => (buf.writeInt32LE(n(_o), 0), 0);
 
 const PROPERTIES = {
-  30001: () => null, 30003: (t) => t.type, 30005: (t) => t.name || '', 30008: (t) => !!t.focused, 30010: (t) => !t.off, 30019: (t) => !!t.password, 30022: (t) => !!(t.away || t.lies), 30090: (t) => t.state !== undefined, 30096: (t) => t.state ?? 0, 30012: (t) => t.cls || '', 30020: (t) => t.hwnd || 0, 30095: () => 0, 30100: () => '', 30028: (t) => t.open !== undefined, 30035: (t) => !t.fixed, 30036: (t) => t.selected !== undefined, 30041: (t) => t.toggle !== undefined, 30024: () => pretend.framework, 30006: (t) => t.keys || '', 30007: (t) => t.key || '', 30011: (t) => t.own || '', 30013: (t) => t.help || '', 30108: (t) => !!t.holds, 30034: (t) => t.scrolls !== undefined,
+  30001: () => null, 30003: (t) => t.type, 30005: (t) => t.name || '', 30008: (t) => !!t.focused, 30010: (t) => !t.off, 30012: (t) => t.cls || '', 30019: (t) => !!t.password, 30022: (t) => !!(t.away || t.lies), 30090: (t) => t.state !== undefined, 30096: (t) => t.state ?? 0, 30012: (t) => t.cls || '', 30020: (t) => t.hwnd || 0, 30095: () => 0, 30100: () => '', 30028: (t) => t.open !== undefined, 30035: (t) => !t.fixed, 30036: (t) => t.selected !== undefined, 30041: (t) => t.toggle !== undefined, 30024: () => pretend.framework, 30006: (t) => t.keys || '', 30007: (t) => t.key || '', 30011: (t) => t.own || '', 30013: (t) => t.help || '', 30108: (t) => !!t.holds, 30034: (t) => t.scrolls !== undefined,
   30031: (t) => !!t.invokes, 30040: (t) => !!t.writes, 30045: (t) => t.value ?? '', 30047: (t) => Number(t.value) || 0, 30070: (t) => t.open ?? 3, 30077: (t) => !!t.modal, 30079: (t) => !!t.selected, 30086: (t) => t.toggle ?? 2, 30173: (t) => 80050 + (t.heading || 0), 30174: (t) => !!t.dialog,
 };
 const root = (hwnd) => ({ type: 50032, name: 'App', x: 500, y: 500, w: 1000, h: 1000, hwnd });
@@ -93,6 +93,12 @@ const PATTERN = table({ 3: (p, text, id, value, out) => {
   if (!p.t.deaf) p.t.value = p.t.mangle ? p.t.mangle(strings.get(text)) : strings.get(text);
   return 0;
 }, 4: (p, out) => (p.id === 10002 ? give(out, bstr(p.t.value)) : p.id === 10005 && p.t.onCollapse ? (pretend.did.push(`collapse ${p.t.name}`), p.t.onCollapse(), 0) : work(p)), 5: int((p) => (p.id === 10002 ? (p.t.fixedText ? 1 : 0) : p.t.open ?? 3)) });
+// A text with a `grid` has letters of 10 by 20 from its upper left corner, so that a point is at one of them.
+const letterBox = (t, i) => { const up = t.words.slice(0, i).split('\n'); return [t.x - t.w / 2 + up.at(-1).length * 10, t.y - t.h / 2 + (up.length - 1) * 20, 10, 20]; };
+const letterAt = (t, { x, y }) => {
+  const lines = t.words.split('\n'), row = Math.max(0, Math.min(lines.length - 1, Math.floor((y - (t.y - t.h / 2)) / 20))), at = Math.max(0, Math.min(lines[row].length - 1, Math.floor((x - (t.x - t.w / 2)) / 10)));
+  return lines.slice(0, row).join('\n').length + (row ? 1 : 0) + at;
+};
 // Selection and range methods never move the actual caret until Select (16).
 const RANGE = table({
   3: (r, out) => give(out, make(RANGE, { t: r.t, from: r.from, to: r.to })),
@@ -102,7 +108,8 @@ const RANGE = table({
     return a.t === b.t ? 0 : E_FAIL;
   },
   6: (r, unit) => {
-    if (unit !== 4) return E_FAIL;
+    if (unit === 0) return (r.to = Math.min(r.t.words.length, r.from + 1), 0);
+    if (unit !== 4 && !(unit === 3 && r.t.grid)) return E_FAIL;
     const { words, coarse } = r.t;
     const next = words.indexOf('\n', r.from);
     r.from = coarse ? 0 : words.slice(0, r.from).lastIndexOf('\n') + 1;
@@ -110,7 +117,7 @@ const RANGE = table({
     return 0;
   },
   9: (r, id, buf) => (buf.fill(0), id === 40015 && r.t.fixedText !== undefined && (buf.writeUInt16LE(11, 0), buf.writeInt16LE(r.t.fixedText ? -1 : 0, 8)), 0),
-  10: (r, out) => (pretend.arrays++, give(out, new Float64Array((r.from === r.to ? r.t.caret : r.t.lastRect) || []))),
+  10: (r, out) => (pretend.arrays++, give(out, new Float64Array(r.t.grid && r.to === r.from + 1 ? letterBox(r.t, r.from) : (r.from === r.to ? r.t.caret : r.t.lastRect) || []))),
   12: (r, max, out) => {
     r.t.onRead?.(r.from, r.to, max);
     return give(out, bstr(r.t.words.slice(r.from, r.to).slice(0, max < 0 ? undefined : max)));
@@ -126,6 +133,7 @@ const RANGE = table({
 });
 const RANGES = table({ 3: int((a) => a.t.ranges ?? 1), 4: (a, _i, out) => RANGE[3](a, out) });
 const TEXT_PATTERN = table({
+  3: (p, point, out) => { const at = letterAt(p.t, point); return give(out, make(RANGE, { t: p.t, from: at, to: at })); },
   5: (p, out) => give(out, make(RANGES, { t: p.t, from: p.t.from, to: p.t.to })),
   7: (p, out) => p.t.noDocument ? E_FAIL : give(out, make(RANGE, { t: p.t, from: 0, to: p.t.words.length })),
 });

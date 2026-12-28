@@ -105,6 +105,7 @@ function controller(setup, callbacks = {}, open = launch) {
           changed();
         },
         stop(tabId) { callbacks.onStop?.(browser, tabId); },
+        ...(callbacks.gives && { gives: callbacks.gives, give: (what) => callbacks.onGive?.(browser, what) }),
       });
     } catch { fail(); }
     return link.started;
@@ -173,7 +174,10 @@ function controller(setup, callbacks = {}, open = launch) {
     }
   }
   return {
-    request, status, detail, close, place: (browser) => setup?.place(browser) || null,
+    request, status, detail, close,
+    /** Puts "Send to Bob" into the menu of every browser that is connected, or takes it out. */
+    gives: (on) => { for (const browser of connected) links.get(browser)?.session.gives(on); },
+    place: (browser) => setup?.place(browser) || null,
     setup: (browser) => change(browser, false),
     remove: (browser) => change(browser, true),
   };

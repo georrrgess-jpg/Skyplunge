@@ -128,7 +128,7 @@ module.exports = (ctx) => {
   /** @returns { keys, error } */
   function setKey({ deed, keys: k = '' } = {}) {
     if (!(deed in DEEDS) || (k && !/^(?:(?:Control|Alt|Shift|Super)\+)+[^+\s]{1,12}$/.test(k))) throw new Error('These keys don’t work. Use Ctrl, Alt or Shift with another key.');
-    if (k && [settings.get('shortcut'), ...Object.entries(keys()).filter(([d]) => d !== deed).map(([, v]) => v)].includes(k)) throw new Error('I use these keys for something else already.');
+    if (k && [settings.get('shortcut'), settings.get('ring') !== false && settings.get('ringKey'), ...Object.entries(keys()).filter(([d]) => d !== deed).map(([, v]) => v)].includes(k)) throw new Error('I use these keys for something else already.');
     const before = keys();
     settings.set({ keys: { ...before, [deed]: k } });
     bind();

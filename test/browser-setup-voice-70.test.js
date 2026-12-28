@@ -148,7 +148,7 @@ test('a job of his own has the screen: setting up does not begin beside it, and 
 });
 
 test('why isn’t it working? One answer and one thing to do, which a yes then does', async (t) => {
-  const b = bob(t, 'chrome', { registered: true, developer: true, loaded: '7.0.0' });
+  const b = bob(t, 'chrome', { registered: true, developer: true, loaded: '8.0.0' });
   await b.say('Why isn’t the browser link working?');
   assert.equal(b.said.at(-1), 'My extension in Chrome hasn’t connected. Shall I finish that for you?');
   const { check, flow } = await b.view();
@@ -159,7 +159,7 @@ test('why isn’t it working? One answer and one thing to do, which a yes then d
   await b.until(async () => (await b.view()).flow?.phase === 'done');
   assert.ok(b.pc.connected);
   await b.say('is Chrome connected?');
-  assert.equal(b.said.at(-1), 'Version 7.0.0 is up to date.');
+  assert.equal(b.said.at(-1), 'Version 8.0.0 is up to date.');
 });
 
 test('set up before: no question again, after an update only Reload, and said once when he wakes', async (t) => {
@@ -195,11 +195,11 @@ test('a link that somebody took out of Windows is only put back when they press 
 });
 
 test('removing asks first, takes the link out and then shows where the extension goes', async (t) => {
-  const no = bob(t, 'chrome', { registered: true, connected: true, version: '7.0.0', loaded: '7.0.0', developer: true }, { answer: 0 });
+  const no = bob(t, 'chrome', { registered: true, connected: true, version: '8.0.0', loaded: '8.0.0', developer: true }, { answer: 0 });
   await no.say('remove the browser link');
   assert.equal(no.asked.length, 1);
   assert.deepEqual(no.pc.log, []);
-  const b = bob(t, 'chrome', { registered: true, connected: true, version: '7.0.0', loaded: '7.0.0', developer: true });
+  const b = bob(t, 'chrome', { registered: true, connected: true, version: '8.0.0', loaded: '8.0.0', developer: true });
   await b.say('disconnect from Chrome');
   assert.equal(b.pc.log[0], 'unregister chrome');
   await b.until(async () => (await b.view()).flow?.mode === 'guide');

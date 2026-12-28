@@ -25,7 +25,15 @@ module.exports = (ctx, { connect = createHost, timing = { pause: sleep }, rules 
   const tell = (text, read = false) => talk.emit('local-caption', { kind:'say', text, read });
   const changed = () => { if (visit?.active()) home.tell('browserlink', { refresh: true }); };
   const stopped = (b,id) => { work?.stopped(b,id); linker?.stopped(b,id); };
-  const host = connect(ctx, { onStop: stopped, onChange: () => { seenAt = 0; changed(); }, onDisconnect: stopped });
+  // Somebody chose "Send to Bob" on words or a link of a page. It opens his line about them, and nothing more happens by itself.
+  const giving = () => ctx.settings?.get?.('askMenu') !== false;
+  const given = (browser, { text, link }) => {
+    if (!giving() || closed || locked || agent.assistPrivate?.()) return;
+    ctx.parts?.['right-click']?.askAbout({ text: text || link, what: `${text ? 'words' : 'a link'} they sent from ${choices[browser] || 'their browser'}` }).catch((e) => console.error('From the browser:', e.message));
+  };
+  let gave = giving();
+  ctx.onSettings?.(() => giving() !== gave && host.gives?.((gave = !gave)));
+  const host = connect(ctx, { onStop: stopped, onChange: () => { seenAt = 0; changed(); }, onDisconnect: stopped, gives: giving, onGive: given });
   const safe = () => {
     if (closed || locked || agent.assistPrivate?.() || owner !== ownerOf(ctx) || generation !== settings.keyGeneration ||
         talk.fromPreviousAccount?.()) throw Error('Reopen Browser link in your current session.');

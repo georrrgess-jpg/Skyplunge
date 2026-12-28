@@ -1,0 +1,43 @@
+/* The six places of the ring and what stands in its middle: for the window at the mouse (ring.css), and for Settings, where
+   they are arranged (settings-ring.css). Whoever shows it lets it grow with the size of the words, as a whole. */
+:root { --ring: #1b1d25; --ring-2: #262934; --hub: #14151b; --rim: rgba(255, 255, 255, 0.12); --deep: 0 8px 26px rgba(0, 0, 0, 0.42), 0 1px 3px rgba(0, 0, 0, 0.5); }
+:root[data-look='light'] { --ring: #ffffff; --ring-2: #f1efeb; --hub: #ffffff; --rim: rgba(20, 21, 26, 0.13); --deep: 0 8px 24px rgba(30, 32, 44, 0.24), 0 1px 3px rgba(30, 32, 44, 0.2); }
+:root[data-contrast='high'] { --rim: var(--cream); }
+.sixfold { position: relative; width: 340px; height: 340px; outline: 0; }
+.sixfold .shape { position: absolute; inset: 0; width: 340px; height: 340px; overflow: visible; filter: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.34)); }
+/* A line of the same color round a smaller shape makes its corners round. */
+.sixfold .shape .rim { fill: var(--rim); stroke: var(--rim); stroke-width: 14; stroke-linejoin: round; }
+.sixfold .shape .at { fill: var(--ring); stroke: var(--ring); stroke-width: 12; stroke-linejoin: round; transition: fill var(--d-press), stroke var(--d-press); }
+.sixfold .shape g.on .at { fill: var(--bob); stroke: var(--bob); }
+.sixfold .shape g.on .rim { fill: var(--bob); stroke: var(--bob); }
+.sixfold .shape g.off .at { fill: var(--ring-2); stroke: var(--ring-2); }
+.sixfold .shape g.off.on:not(.here) .rim { fill: var(--edge); stroke: var(--edge); }
+.sixfold .hub { position: absolute; left: 50%; top: 50%; width: 104px; height: 104px; margin: -52px; border-radius: 50%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; padding: 0 9px; background: var(--hub); box-shadow: inset 0 0 0 1px var(--rim), var(--deep); text-align: center; }
+.sixfold .hub b { font-size: calc(var(--t-2) / var(--text)); font-weight: var(--w-2); line-height: var(--lh-1); letter-spacing: -0.01em; }
+.sixfold .hub span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; max-width: 84px; font-size: calc(var(--t-1) / var(--text)); line-height: var(--lh-1); color: var(--dust); overflow-wrap: anywhere; }
+.sixfold .hub span:empty { display: none; }
+.sixfold .place { position: absolute; width: 92px; height: 76px; margin: -38px -46px; padding: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; background: none; color: var(--cream); font-size: calc(var(--t-2) / var(--text)); font-weight: var(--w-2); line-height: var(--lh-1); letter-spacing: -0.01em; white-space: nowrap; outline: 0; border-radius: var(--r-2); transition: color var(--d-press); }
+.sixfold .place svg { width: 24px; height: 24px; fill: none; stroke: var(--tint); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; transition: stroke var(--d-press); }
+.sixfold .place small { font-size: calc(var(--t-1) / var(--text)); font-weight: var(--w); line-height: 1.15; color: var(--dust); letter-spacing: 0; font-variant-numeric: tabular-nums; transition: color var(--d-press); }
+.sixfold .place > * { pointer-events: none; }
+.sixfold .place.on { color: var(--on-bob); }
+.sixfold .place.on svg { stroke: var(--on-bob); }
+.sixfold .place.on small { color: var(--on-bob); }
+.sixfold .place.off, .sixfold .place.off.on { color: var(--dust); }
+.sixfold .place.off :is(svg, small), .sixfold .place.off.on :is(svg, small) { stroke: var(--dust); color: var(--dust); }
+.sixfold .place.off svg { opacity: 0.6; }
+/* Where the keyboard is: the whole place gets an edge, which shows on every ground. */
+.sixfold .shape g.here .rim { fill: var(--cream); stroke: var(--cream); stroke-width: 18; }
+/* What is not known yet: a dot where the sign will be, so that the six places are there from the first moment. */
+.sixfold .place.blank::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--fill-3); }
+.sixfold .place.blank.on::before { background: var(--on-bob); }
+.sixfold.signs .place svg { width: 30px; height: 30px; }
+.sixfold.signs .place b { display: none; }
+.sixfold .place b { font: inherit; }
+@media (forced-colors: active) {
+  .sixfold .shape .at { fill: Canvas; stroke: Canvas; }
+  .sixfold .shape .rim { fill: CanvasText; stroke: CanvasText; }
+  .sixfold .shape g.on .at { fill: Highlight; stroke: Highlight; }
+  .sixfold .place.on { color: HighlightText; }
+  .sixfold .hub { border: 1px solid CanvasText; }
+}

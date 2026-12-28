@@ -150,6 +150,21 @@
       <!-- the rest comes from settings-easier.js -->
     </section>
 
+    <section id="s-ring">
+      <h2>At your mouse</h2>
+      <p class="lead">What I offer right where you point: a ring around the pointer, and a line in the menu of your files and your browser.</p>
+      <div class="card">
+        <label class="line" data-find="radial pie marking menu mouse pointer hold flick side button"><span>Ring at the mouse<small>Six places around the pointer, for what is under it: words, a picture, a file, a date and more.</small></span><input type="checkbox" class="switch" id="ring"></label>
+        <div class="line" data-find="ring shortcut hotkey keyboard hold"><span>Keys to hold for the ring<small id="ringKeyHelp">Hold them, move towards a place, let go. Tap them, and the ring stays open.</small></span><button type="button" class="btn" id="ringKey" aria-describedby="ringKeyHelp">Set keys</button></div>
+        <div class="line" data-find="ring thumb back forward mouse button"><span>Or a side button of your mouse<small>Most mice have two at the thumb. The one you choose does only this then.</small></span><div id="ringButton"></div></div>
+        <label class="line" data-find="ring icons words labels small"><span>Signs without words<small>For when you know your ring by heart.</small></span><input type="checkbox" class="switch" id="ringSigns"></label>
+      </div>
+      <!-- the places come from settings-ring.js -->
+      <div class="card">
+        <label class="line" data-find="right-click context menu explorer files send to share"><span>“Ask Bob” in the right-click menu<small>For files and folders, with up to four things that fit them.</small></span><input type="checkbox" class="switch" id="askMenu"></label>
+      </div>
+    </section>
+
     <section id="s-key">
       <h2>OpenAI key</h2>
       <p class="lead">I think with OpenAI, on your own key. You pay them for what you use, and I show the cost as I go.</p>
