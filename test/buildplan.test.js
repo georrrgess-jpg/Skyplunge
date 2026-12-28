@@ -310,3 +310,33 @@ test('where the graphics cannot do 3D he says so, and the plan is there on paper
   assert.equal(a.plans.now(), null);
   assert.ok(fs.existsSync(path.join(a.home, 'Bob', 'Plan Bookshelf.pdf')));
 });
+
+test('who builds saws for half an hour and looks things up elsewhere: "next" is about the plan all the same, until something else was asked for', async (t) => {
+  const { himself } = require('./self-rig'), { ctx, agent, say } = await himself(t, { voice: 'off' }), { makeWindow } = ctx, clock = Date.now;
+  t.after(() => (Date.now = clock));
+  let front = 7, asked = 0;
+  ctx.input.listWindows = () => [{ id: front, title: 'Notes', exe: 'notepad.exe', front: true }];
+  ctx.makeWindow = (name, ...more) => { const w = makeWindow(name, ...more); if (name === 'holo') setImmediate(() => w.ready()); return w; };
+  agent.socket.create = async () => (asked++, { id: 'r1', usage: { input_tokens: 1, output_tokens: 1 }, output: [] });
+  await say('help me build a bookshelf, 80 cm wide');
+  const plans = ctx.parts.buildplan;
+  assert.equal(plans.now()?.i, -1);
+  let gone = 0;
+  const later = (min) => (gone += min);
+  Date.now = () => clock() + gone * 60e3;
+  front = 8; // they have clicked into another window
+  assert.match((await say('next')).text, /^Step 1 of 5/);
+  later(35), front = 7;
+  assert.match((await say('next')).text, /^Step 2 of 5/);
+  later(20), front = 8;
+  assert.match((await say('show me that joint')).text, /Drill 3 holes/);
+  later(20);
+  assert.match((await say('make it 20 cm wider')).text, /100 centimetres wide/);
+  assert.equal(asked, 0); // all of it on this PC
+  // Something else since, long ago and elsewhere: a bare "next" may be about anything now, but a step is still a step.
+  assert.ok((await say('what is 12 times 12')).text.includes('144'));
+  later(20), front = 7;
+  await say('next');
+  assert.equal(plans.now().i, 1);
+  assert.match((await say('next step')).text, /^Step 3 of 6/); // wider, it has a step more
+});
