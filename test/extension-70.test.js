@@ -250,3 +250,31 @@ test('The words for a tab have to be all there', () => {
   assert.ok(fits('', 'Anything', 'example.org'));
   for (const said of ['mail from anna', 'cal', 'the']) assert.ok(!fits(said, 'Inbox - Mail', 'mail.example.org'), said);
 });
+
+test('The greeting says which extension is running, and Bob takes it as it is sent', () => {
+  const vm = require('node:vm'), fs = require('node:fs'), path = require('node:path'), { EventEmitter } = require('node:events');
+  const { manifest } = require('../browser-extension/build'), wire = require('../src/main/browser-link/host-wire');
+  const sent = [], ear = { addListener() {} };
+  const chrome = {
+    runtime: { connectNative: () => ({ postMessage: (m) => sent.push(m), disconnect() {}, onMessage: ear, onDisconnect: ear }), getManifest: () => manifest('chromium'),
+      sendMessage: async () => {}, onStartup: ear, onInstalled: { addListener: (f) => f() }, onMessage: ear }, // it has just been installed
+    tabs: new Proxy({}, { get: () => ear }), permissions: { onAdded: ear, onRemoved: ear }, storage: {},
+  };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../browser-extension/background.js'), 'utf8'), {
+    chrome, navigator: { userAgent: 'Chrome/140' }, setTimeout: () => 0, clearTimeout() {}, inPage() {}, TextEncoder,
+    browserSession: () => ({ status: () => ({}), close: async () => {}, reconcile: async () => {} }),
+  });
+  assert.deepEqual(JSON.parse(JSON.stringify(sent)), [{ event: 'hello', browser: 'chrome', version: 1, extension: '7.0.0' }]);
+
+  const taken = (hello) => {
+    const child = Object.assign(new EventEmitter(), { kill() {}, stdout: Object.assign(new EventEmitter(), { destroy() {} }), stdin: Object.assign(new EventEmitter(), { write() {}, destroy() {}, end() {} }) });
+    let says = null, failed = false;
+    const line = wire.session('chrome', child, { waiting() {}, connected: (v) => { says = v; }, fail: () => { failed = true; }, stopped() {} });
+    try { for (const m of [{ event: 'waiting' }, { event: 'attached' }, hello]) child.stdout.emit('data', wire.frame(m)); } catch { failed = true; }
+    line?.close?.();
+    return failed ? false : says;
+  };
+  assert.equal(taken(sent[0]), '7.0.0');
+  assert.equal(taken({ event: 'hello', browser: 'chrome', version: 1 }), '', 'the extension of before still gets in');
+  assert.ok(!taken({ ...sent[0], extension: 'latest' }));
+});

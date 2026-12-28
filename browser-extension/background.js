@@ -75,7 +75,8 @@ function connect() {
       id: packet.id, ok: false, code: 'TOO_LARGE', error: 'There is too much to read at once.',
     });
   });
-  opened.postMessage({ event: 'hello', browser: client, version: 1 });
+  // With the version of this extension, so that Bob notices when the browser still runs an older one.
+  opened.postMessage({ event: 'hello', browser: client, version: 1, extension: api.runtime.getManifest().version });
 }
 
 // Bob may be started long after the browser. So he is looked for again when the person moves to another tab: after one
