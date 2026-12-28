@@ -192,7 +192,10 @@ option { background: var(--ink-2); color: var(--cream); }
 :where(#page, .dialog) :where(select:not(.input)) { appearance: none; min-height: max(34px, var(--hit)); max-width: 100%; padding: 6px 32px 6px 12px; border: 0; border-radius: var(--r-2); background: var(--well) url('../chevron.svg') right 10px center / 14px no-repeat; box-shadow: inset 0 0 0 1px var(--edge); font-size: var(--t-2); font-weight: var(--w-2); cursor: pointer; }
 @supports (appearance: base-select) {
   :where(#page, .dialog) select:is(.input, *), :where(#page, .dialog) select:is(.input, *)::picker(select) { appearance: base-select; }
-  :where(#page, .dialog) select { align-items: center; overflow: hidden; white-space: nowrap; text-align: left; }
+  :where(#page, .dialog) select:is(.input, *) { display: inline-block; align-content: center; overflow: clip; overflow-clip-margin: content-box; white-space: nowrap; text-align: left; } /* long words end before the arrow */
+  :where(#page, .dialog) select > button { display: contents; }
+  selectedcontent { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  :where(#page, .dialog) select[hidden] { display: none; }
   :where(#page, .dialog) select::picker-icon { display: none; }
   :where(#page, .dialog) select:open { box-shadow: inset 0 0 0 1.5px var(--tint); }
   select::picker(select) { min-width: anchor-size(width); max-width: min(380px, 100vw - 16px); max-height: min(360px, 60vh); margin: 6px 0; padding: 6px; border: 0; border-radius: var(--r-3); background: var(--sheet-face, var(--ink-2)); box-shadow: inset 0 0 0 1px var(--line-2), var(--lift); color: var(--cream); opacity: 1; translate: none; transition: opacity var(--d-quick), translate var(--d-quick) var(--out); overflow: hidden auto; }
@@ -342,6 +345,8 @@ kbd { display: inline-block; min-width: 20px; padding: 0 6px; border-radius: 6px
 /* The sides of a page: words on a line, and under the one that is shown a stroke in the light of the page, which glides along.
    Where they do not fit side by side they go on below, so that none is hidden. */
 .seg.tabs { position: relative; display: flex; flex-wrap: wrap; gap: 0 4px; margin: -4px 0 var(--gap-5); padding: 0; border-radius: 0; background: none; box-shadow: inset 0 -1px 0 var(--line-2); anchor-scope: --kit-tab; }
+.page-head > .seg.tabs { grid-column: 1 / -1; justify-self: stretch; margin: var(--gap-3) 0 0; }
+.page-head > .seg.tabs button { flex: 0 1 auto; }
 .seg.tabs button { position: relative; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: max(40px, var(--hit)); padding: 8px 12px 10px; border-radius: var(--r-1) var(--r-1) 0 0; font-size: var(--t-3); }
 .seg.tabs button:hover { background: var(--fill); }
 .seg.tabs button[aria-current] { anchor-name: --kit-tab; background: none; box-shadow: none; }

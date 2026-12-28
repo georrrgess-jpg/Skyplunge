@@ -100,6 +100,13 @@ test('a drop-down opens in the look of Bob, goes by the keyboard, and gives the 
     return [was, v];
   });
   assert.deepEqual(got, ['30', null]);
+  const tail = await page.evaluate(() => {
+    const long = 'Microphone Array (Smart Sound Technology for Digital Microphones) and more', s = ui.select('Long', [['a', long, 'The one in the lid']], 'a', () => {});
+    document.getElementById('view').append(s);
+    const b = s.querySelector('selectedcontent'), c = getComputedStyle(b);
+    return [c.textOverflow, b.scrollWidth > b.clientWidth, s.offsetHeight < 60, getComputedStyle(s).overflowX];
+  });
+  assert.deepEqual(tail, ['ellipsis', true, true, 'clip'], 'long words end before the arrow and stay on one line');
   assert.equal(await page.evaluate(() => { const s = document.createElement('select'); s.append(new Option('One')); document.getElementById('view').append(s); return getComputedStyle(s).backgroundImage.includes('chevron'); }), true, 'one without a class has its arrow, too');
 });
 
