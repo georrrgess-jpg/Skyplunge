@@ -5,7 +5,7 @@
 // renderer/settings.html, their words from settings-parts.js, the look from appearance.js and themes.js. What none of them
 // say, how people speak of it, comes from ./words.js.
 //
-// Read once, when somebody first asks: it takes a few milliseconds, and most days nobody does.
+// Read once, shortly after the start (see ../parts/self.js) or when somebody asks before that.
 const fs = require('fs');
 const path = require('path');
 const { SETTINGS, KIT, MORE, INSIDE, DOES, dollars } = require('./words');

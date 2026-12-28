@@ -20,6 +20,7 @@ const JUST_MS = 10 * 60e3; // “undo” means his settings for this long, when 
 const TRY_MS = 2 * 60e3; // so long a look is shown that nobody has said anything about
 const CHOOSE_MS = 60e3; // “which one?” can be answered with a bare word for this long
 const AWHILE_MS = 60e3; // nothing was said for so long that a sentence cannot go on from the one before
+const WARM_MS = 6000; // after the start, when that is over
 const ROWS = 4; // more do not fit on a card that is read at a glance
 const LOOK = new Set(['accent', 'look']); // and all that lies in styleKit
 const isLook = (e) => LOOK.has(e.key) || e.kit;
@@ -322,6 +323,8 @@ module.exports = (ctx) => {
     if (memo?.key !== key) memo = { key, is: understand(text, { here, last: fresh, ago, inked: Date.now() - inked < JUST_MS, previewing: !!trying && since(topic), talking: since(topic) }) };
     return memo.is;
   }
+  // Reading his own pages and building the patterns takes a moment: the first sentence of the day shall not wait for it.
+  setTimeout(() => understand('and what about the rest of it'), WARM_MS).unref?.();
   const answers = (fn) => ({ care: 'soon', all: true, brief: true, run: async () => fn() });
   /** Whether it can only be meant for him now, because of what he has just done to himself. */
   function following(text) {
