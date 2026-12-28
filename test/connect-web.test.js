@@ -123,7 +123,7 @@ test('Google Calendar: events with their guests, and a change that keeps everybo
   const cal = new GoogleCalendar(PASS(async (url, o = {}) => {
     const u = new URL(url);
     if (o.method) calls.push([o.method, u.pathname.split('/').at(-1), u.searchParams.get('sendUpdates'), o.body && JSON.parse(o.body)]);
-    if (u.pathname.endsWith('/calendarList')) return json({ items: [{ id: 'me@example.org', primary: true, accessRole: 'owner' }, { id: 'holidays', selected: true, accessRole: 'reader' }, { id: 'hidden', accessRole: 'owner' }] });
+    if (u.pathname.endsWith('/calendarList')) return json({ items: [{ id: 'me@example.org', primary: true, accessRole: 'owner' }, { id: 'holidays', selected: true, accessRole: 'reader', backgroundColor: '#0b8043' }, { id: 'hidden', accessRole: 'owner' }] });
     if (u.searchParams.get('fields') === 'attendees') return json({ attendees: [{ email: 'dana@example.com', responseStatus: 'accepted' }] });
     if (o.method) return json({});
     if (u.pathname.includes('holidays')) return json({ items: [{ id: 'h', summary: 'Christmas', start: { date: '2026-12-25' }, end: { date: '2026-12-26' } }] });
@@ -133,6 +133,7 @@ test('Google Calendar: events with their guests, and a change that keeps everybo
   assert.deepEqual([lunch.title, lunch.start, lunch.others, lunch.fixed], ['Lunch', at('2026-12-25T12:00'), ['dana@example.com'], false]);
   assert.deepEqual([lunch.link, holiday.link], ['https://meet.google.com/abc-defg-hij', '']); // for "join my meeting"
   assert.deepEqual([holiday.day, holiday.lastDay, holiday.fixed], ['2026-12-25', '2026-12-25', true]);
+  assert.deepEqual([lunch.color, holiday.color], ['', '#0b8043']); // so that Bob’s calendar shows it as it looks there
   await cal.change(lunch, { guests: ['jo@example.com', 'Dana@example.com'] });
   assert.deepEqual(calls.at(-1), ['PATCH', 'e1', 'all', { attendees: [{ email: 'dana@example.com', responseStatus: 'accepted' }, { email: 'jo@example.com' }] }]);
   await cal.add({ title: 'Trip', allDay: true, day: '2026-12-30', lastDay: '2026-12-31', start: 1, end: 2, guests: [] });

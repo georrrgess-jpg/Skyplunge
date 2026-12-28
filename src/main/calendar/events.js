@@ -7,14 +7,16 @@ const colors = ['blue', 'teal', 'green', 'gold', 'orange', 'rose', 'purple'];
 const repeats = ['once', 'daily', 'weekdays', 'weekly', 'monthly', 'yearly'];
 const alerts = [null, 0, 5, 10, 15, 30, 60, 1440];
 const modes = ['month', 'week', 'day', 'agenda'];
-const defaults = Object.freeze({ mode: 'month', first: -1, clock: 'auto', density: 'roomy', start: 9, end: 17, minutes: 60 });
-function preferences({ mode, first, clock, density, start, end, minutes } = defaults) {
+const defaults = Object.freeze({ mode: 'month', first: -1, clock: 'auto', density: 'roomy', start: 9, end: 17, minutes: 60, linked: true, tasks: false });
+// linked and tasks: what else is shown among the events. Those who chose before there was such a choice get the usual one.
+function preferences({ mode, first, clock, density, start, end, minutes, linked = defaults.linked, tasks = defaults.tasks } = defaults) {
   if (!modes.includes(mode) || ![-1, 0, 1].includes(first) || !['auto', '12', '24'].includes(clock) ||
-      !['roomy', 'compact'].includes(density) || ![15, 30, 45, 60, 90, 120].includes(minutes))
+      !['roomy', 'compact'].includes(density) || ![15, 30, 45, 60, 90, 120].includes(minutes) ||
+      typeof linked !== 'boolean' || typeof tasks !== 'boolean')
     throw Error('Check your display and event preferences.');
   if (![start, end].every(Number.isInteger) || start < 0 || end > 24 || start >= end)
     throw Error('Choose an end time later than the start.');
-  return { mode, first, clock, density, start, end, minutes };
+  return { mode, first, clock, density, start, end, minutes, linked, tasks };
 }
 const date = (day) => new Date(day + 'T00:00:00');
 const validDay = (day) => typeof day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(day) &&

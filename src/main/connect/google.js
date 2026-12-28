@@ -95,7 +95,7 @@ class GoogleCalendar {
 
   async calendars() {
     if (!this.known || Date.now() - this.known.at > 3600e3) {
-      const { items = [] } = await call(this.pass, `${CALENDAR}/users/me/calendarList?minAccessRole=reader&fields=items(id,summary,summaryOverride,selected,primary,accessRole)`);
+      const { items = [] } = await call(this.pass, `${CALENDAR}/users/me/calendarList?minAccessRole=reader&fields=items(id,summary,summaryOverride,selected,primary,accessRole,backgroundColor)`);
       this.known = { at: Date.now(), list: items.filter((c) => c.primary || c.selected) }; // those the user has switched on there
     }
     return this.known.list;
@@ -151,7 +151,7 @@ function fromGoogle(e, c) {
     uid: e.iCalUID || e.id, title: e.summary || '', place: e.location || '', link: e.hangoutLink || '', text: e.description ? mime.tidy(mime.fromHtml(e.description)) : '', recurring: !!e.recurringEventId,
     allDay, ...(allDay ? { day: e.start.date, lastDay: dayKey(dayOf(e.end.date, -1)), start: dayOf(e.start.date).getTime(), end: dayOf(e.end.date).getTime() } : { start: Date.parse(e.start.dateTime), end: Date.parse(e.end.dateTime) }),
     busy: e.transparency !== 'transparent' && me?.responseStatus !== 'declined', declined: me?.responseStatus === 'declined',
-    others, theirs: e.organizer && !e.organizer.self ? e.organizer.displayName || e.organizer.email : '', calendar: c.primary ? '' : c.summaryOverride || c.summary,
+    others, theirs: e.organizer && !e.organizer.self ? e.organizer.displayName || e.organizer.email : '', calendar: c.primary ? '' : c.summaryOverride || c.summary, color: c.backgroundColor || '',
     ref: { calendar: c.id, id: e.id }, fixed: !/^(?:owner|writer)$/.test(c.accessRole),
   };
 }

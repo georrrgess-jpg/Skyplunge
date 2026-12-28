@@ -80,7 +80,7 @@ for (const [width, look] of [[1220, 'dark'], [480, 'light']]) test('Day view, op
   await p.waitFor(() => document.querySelectorAll('.cal-single .cal-gap').length === 2);
   assert.equal(await p.evaluate(() => document.querySelectorAll('.cal-warning').length), 2);
   await check();
-  await click('.cal-settings summary');
+  await click('.cal-customize');
   await p.evaluate(() => {
     const form = document.querySelector('.cal-prefs');
     for (const [name, v] of Object.entries({ first: 1, minutes: 30, density: 'compact', clock: '24' })) form.elements[name].value = String(v);
@@ -89,7 +89,6 @@ for (const [width, look] of [[1220, 'dark'], [480, 'light']]) test('Day view, op
   await p.waitFor(() => document.querySelector('.calendar-page').dataset.density === 'compact');
   assert.match(await p.evaluate(() => document.querySelector('.cal-gap').textContent), /09:00/);
   await check();
-  await click('.cal-settings summary');
   await click('.cal-gap');
   await p.waitFor(() => document.activeElement.name === 'title');
   assert.deepEqual(await p.evaluate(() => ['day', 'time', 'minutes'].map((name) => document.querySelector('.cal-form').elements[name].value)), ['2034-05-17', '09:00', '30']);

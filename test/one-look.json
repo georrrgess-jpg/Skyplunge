@@ -1,6 +1,6 @@
 {
   "browserlink.css": {"fonts":0,"colors":9,"corners":2},
-  "calendar.css": {"fonts":0,"colors":17,"corners":15},
+  "calendar.css": {"fonts":0,"colors":9,"corners":0},
   "camera.css": {"fonts":0,"colors":12,"corners":0},
   "changes.css": {"fonts":3,"colors":20,"corners":13},
   "coach.css": {"fonts":0,"colors":5,"corners":0},
