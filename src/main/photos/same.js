@@ -47,12 +47,9 @@ function same(a, b, alike) {
   return light >= 0.975 || (alike >= 0.93 && light >= 0.92) || (alike >= 0.95 && light >= 0.88) || (alike >= 0.985 && light >= 0.8) || (close && ((alike >= 0.9 && light >= 0.75) || (alike >= 0.95 && light >= 0.55)));
 }
 
-/** The better one of a series first: more of it, then sharper, then the older file. */
-const better = (a, b) => {
-  const dots = (b.w * b.h) / (a.w * a.h || 1);
-  if (dots > 1.15 || dots < 0.87) return b.w * b.h - a.w * a.h;
-  return (b.sharp || 0) - (a.sharp || 0) || b.size - a.size || a.taken - b.taken || a.id - b.id;
-};
+/** The better one of a series first: more dots, then sharper, then less squeezed. A copy that was saved again looks a little sharper by its flaws, so its smaller file counts too. */
+const worth = (r) => 2 * Math.log(r.w * r.h || 1) + 0.8 * Math.log((r.sharp || 0) + 1) + 0.5 * Math.log(r.size || 1);
+const better = (a, b) => worth(b) - worth(a) || a.taken - b.taken || a.id - b.id;
 
 /**
  * @param rows of the shelf, with their number `i` on it  @param cos (i, j) => how much two are alike

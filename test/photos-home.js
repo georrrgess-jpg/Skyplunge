@@ -23,14 +23,19 @@ async function draw(p, dir) {
     for (let k = 0; k < 24; k++) {
       const i = k > 20 ? 0 : k, more = k > 20 ? k - 20 : 0, tall = i % 5 === 2, wide = i % 7 === 3;
       c.width = tall ? 900 : wide ? 1800 : 1200, c.height = tall ? 1200 : 900;
-      const { width: w, height: h } = c, hue = (i * 47 + 12) % 360, sky = g.createLinearGradient(0, 0, 0, h * 0.7);
+      const { width: w, height: h } = c, hue = (i * 47 + 12) % 360, lean = (((i * 5) % 7) - 3) * 0.16, sky = g.createLinearGradient(0, 0, 0, h * 0.7);
       sky.addColorStop(0, `hsl(${hue} 62% 46%)`), sky.addColorStop(1, `hsl(${(hue + 38) % 360} 82% 76%)`);
       g.fillStyle = sky, g.fillRect(0, 0, w, h);
       g.fillStyle = `hsl(${(hue + 50) % 360} 95% 90%)`, g.beginPath(), g.arc(w * (0.2 + (i % 4) * 0.2) + more * 3, h * 0.3, h * 0.08, 0, 7), g.fill();
       for (let r = 0; r < 4; r++) {
         g.fillStyle = `hsl(${(hue + 200 + r * 12) % 360} 38% ${46 - r * 10}%)`, g.beginPath(), g.moveTo(0, h);
-        for (let x = 0; x <= w; x += 20) g.lineTo(x, h * (0.52 + r * 0.12) + Math.sin(x / (90 + r * 40) + i * 1.7 + r * 2) * h * 0.06);
+        for (let x = 0; x <= w; x += 20) g.lineTo(x, h * (0.52 + r * 0.12) + Math.sin(x / (90 + r * 40) + i * 1.7 + r * 2) * h * 0.06 + (x / w - 0.5) * h * lean);
         g.lineTo(w, h), g.fill();
+      }
+      // Something large in each at another place, so that light and dark lie differently in every one of them.
+      for (let n = 0; n < i % 4; n++) {
+        const at = w * (((i * 5 + n * 7) % 11) / 11), up = h * (0.35 + ((i * 3 + n) % 5) * 0.1);
+        g.fillStyle = `hsl(${(hue + 160 + n * 30) % 360} 45% ${(i + n) % 2 ? 14 : 88}%)`, g.beginPath(), g.moveTo(at - w * 0.09, h), g.lineTo(at, h - up), g.lineTo(at + w * 0.09, h), g.fill();
       }
       const blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.88 - more * 0.08));
       out.push([...new Uint8Array(await blob.arrayBuffer())]);
