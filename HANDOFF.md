@@ -173,15 +173,15 @@ The newest first. Keep about ten; older ones are in the Git history. Copy this:
 ### 2026-12-28, Bob 8.0.0 is put together
 
 - Branch and last commit: `claude/account-two-9d3e`, only on the computer it was made on. Nothing is pushed or published. The claim above belongs to another branch, so it stays.
-- Done: eight branches joined, doubled work taken out, version, README, news and privacy texts. Three reviews (does it work, is it safe, how does it feel), and their findings mended, each with a test.
+- Done: eight branches joined, doubled work taken out, version, README, news and privacy texts. Three reviews (does it work, is it safe, how does it feel), and their findings mended, nearly all with a test.
 - Not done:
   - The short menu of Windows 11 and its share window need a signed build. Until then Bob stands under "Show more options".
   - Answers to comments are not typed into Google Docs or an open Word. Comments in a PDF are only read.
   - Spreadsheets: no `.xls` or `.xlsb`, and no repair by himself for mixed currencies or most circular formulas.
   - PDFs: a word that runs over two lines and words in a scan can't be changed. PDF to Word keeps no form fields and no columns. The width of a black bar hints at how long the word was.
   - Photos: no videos, no RAW, none that lie only in the cloud. Albums can't be renamed or deleted on the page.
-  - Templates of PhraseExpress can't be imported, and only Ctrl+P is held while a gap is open. Quicker ways knows English programs only. Website tables don't read the `X-Robots-Tag` and TDM headers.
-- Measured:
+  - Templates of PhraseExpress can't be imported, and only Ctrl+P is held while a gap is open. Quicker ways knows English programs only. Website tables don't read the `X-Robots-Tag` and TDM headers. Which jobs fit into a gap is not decided by itself.
+- Measured, most of it before the last mends:
   - Start 2.07 to 2.17 s with 114 of 114 parts, about 1,145 MB at rest. Before it was 1.92 to 2.02 s and about 1,055 MB.
   - Spreadsheets: 80 of 87 planted faults in books he had not seen, 86 after tuning on them.
   - Proofreader: 257 of 337 mistakes found, 9 wrong marks.
