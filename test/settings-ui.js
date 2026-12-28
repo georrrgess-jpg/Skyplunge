@@ -21,6 +21,7 @@ function preload({ settings, ease }) {
       const key = `${req.page}.${req.name}`;
       if (key === 'home.start') return { page: 'settings', pages: ['start', 'settings', 'coach', 'guard', 'privacy'], state: { state: 'ready' } };
       if (key === 'home.there') { window.ready = true; return 'settings'; }
+      if (req.page === 'guard') return new Promise(() => {}); // only that one gets there counts here
       if (key === 'trouble.report') return { ok: true, value: window.trouble || {} };
       return { ok: true, value: key === 'news.view' ? { version: '7.0.0', looked: 1 } : key === 'self.changes' ? [] : null };
     },

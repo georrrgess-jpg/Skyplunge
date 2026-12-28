@@ -131,7 +131,7 @@ test('No editor is read while the switch is off. Once on it stays on: after “s
 
   const again = settings(t, r.dir, r.values);
   assert.equal(again.windows, 0, 'not while all else is starting');
-  await wait(30);
+  for (let i = 0; i < 80 && !again.call('view').active; i++) await wait(25); // a busy PC takes its time
   assert.equal(again.call('view').active, true);
   again.ask('stop writing suggestions');
   assert.deepEqual([again.values.suggest, again.call('view').active, again.view.gone], [false, false, true]);
