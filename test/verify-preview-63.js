@@ -44,7 +44,7 @@ for (const browser of ['chromium','firefox']) {
   assert.deepEqual(m, expected, browser + ' manifest differs from the extension source');
   assert.equal(m.incognito,'not_allowed');
   assert.ok(m.permissions.includes('nativeMessaging'));
-  for (const file of ['access.css','access.html','access.js','bob.js','page.js','session.js','sites.js','background.js']) {
+  for (const file of ['access.css','access.html','access.js','bob.js','page.js','marks.js','session.js','sites.js','background.js']) {
     assert.ok(read(path.join(root,'browser-extension', file)).equals(read(path.join(bundle,file))),file);
   }
 }

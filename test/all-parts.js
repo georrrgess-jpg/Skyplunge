@@ -110,6 +110,8 @@ async function everyone(t, options) {
   add('live', { fetch: options?.fetch });
   add('long');
   add('memory');
+  add('marks');
+  add('webtable');
   add('movies');
   add('browserlink');
   add('changes');

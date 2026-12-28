@@ -41,6 +41,8 @@ const ALSO = {
   paperwork: 'paperwork|forms?|my details|form filler',
   translation: 'translat(?:e|ion|or)(?: (?:an? )?window| page| tool)?|(?:screen|window) translat(?:ion|or)',
   guard: 'scam (?:guard|checker|protection)|scams?|link checker|check (?:a |the )?links?',
+  marks: 'mark(?:ed|ing)? (?:what matters|sentences?)(?: page)?|marks page|sentences? that matter page|highlights? page',
+  webtable: 'tables? from (?:a |the )?web ?sites?|web ?(?:site)? tables?|website lists?|saved lists? from (?:the )?web(?:sites?)?',
   camera: 'pictures?(?: page)?|camera(?: page)?|webcam page|photo tool',
   evidence: 'evidence(?: tables?)?|tables? from (?:my )?files|document comparison|comparison tables?',
   widgets: 'widgets?(?: gallery)?|gadgets',

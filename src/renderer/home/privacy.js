@@ -36,6 +36,8 @@ const HERE_TOOLS = [
   ['evidence', 'Table from files', 'Results, short quotes and your marks. Remove a table and they are gone. Your files stay.'],
   ['sidekick', 'Game notes', 'Your progress, your character and earlier clues, game by game. You can forget each of them.'],
   ['video', 'Videos', 'The captions of a video stay in memory until you close its tab. I never save the video. What I learned from a tutorial is a skill you can delete.'],
+  ['marks', 'Mark what matters', 'Which sentences I marked, by number, encrypted, so that coming back is free. The text itself is not kept. You can forget each one.'],
+  ['webtable', 'Table from a website', 'Your saved lists with their last rows, so that I can say what is new. You can delete each one.'],
   ['clapper', 'Tutorials', 'A picture for each step you filmed. I paint over password boxes before I save it.'],
   ['ring', 'Ring at your mouse', 'I look at what is under your pointer only when you open it, and I count which places you use. Settings has a button that deletes the counts.'],
   ['desktopPlay', 'Play', 'When you call me out, I look where your windows and your pointer are to find a place to sit.'],
@@ -66,6 +68,8 @@ const OUT_TOOLS = [
   ['evidence', 'Missing values', 'Only when you press Send excerpts, for one document at a time.'],
   ['ring', 'Places of the ring with a price', 'The words, page, table or picture you pointed at, once you choose such a place. The others send nothing to OpenAI.'],
   ['tag', '“Ask Bob” on files', 'To name a file or sum it up, a part of its words, or a small copy of the picture. The price comes first where it is more than a few cents.'],
+  ['marks', 'Mark what matters', 'The text you want marked goes once, with your question. Lines with passwords stay here.'],
+  ['webtable', 'Table from a website', 'Once for each new list: the names of the columns with a few examples from the page. The rows stay here.'],
   ['camera', 'One camera photo', 'Only when you press Send, with your question.'],
   ['review', 'A plan you want to see first', 'The words of your request. The checklist stays here.'],
 ];

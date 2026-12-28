@@ -65,6 +65,7 @@ const PAGES = [
   { name: 'rewind', title: 'Rewind', icon: 'rewind', at: 'everyday', words: 'history yesterday seen site page open before find again timeline' },
   { name: 'translation', title: 'Translate a window', icon: 'translation', at: 'everyday', words: 'translate window translation language this screen text overlay original keep going' },
   { name: 'guard', title: 'Check a link', icon: 'guard', at: 'everyday', words: 'scam guard scams phishing is this real fraud suspicious links email website address protection' },
+  { name: 'marks', title: 'Mark what matters', icon: 'marks', at: 'everyday', words: 'highlight sentences that matter important key points article contract paper pdf reading marker summary risks' },
   { name: 'writing', title: 'Writing help', icon: 'writing', at: 'everyday', words: 'live typing help me while I write suggestions clean dictation write this style snippets keyboard Word Gmail Notepad' },
   { name: 'proof', title: 'Proofreader', icon: 'proof', at: 'everyday', words: 'spelling spell check typos mistakes grammar proofread underline dictionary languages while I write hold on before sending' },
   { name: 'templates', title: 'Templates', icon: 'templates', at: 'everyday', words: 'template text snippets short marks shortcuts abbreviations gaps placeholders expand boilerplate form letter offer mail Word Excel import Espanso TextExpander AutoHotkey' },
@@ -76,6 +77,7 @@ const PAGES = [
   { name: 'spaces', title: 'Setups', icon: 'layout', at: 'automate', words: 'windows workspace layout programs' },
   { name: 'connections', title: 'Connections', icon: 'plug', at: 'automate', words: 'mail calendar apps gmail outlook notion accounts' },
   { name: 'browserlink', title: 'Browser link', icon: 'browserlink', at: 'automate', words: 'extensions Chrome Edge Firefox native messaging signed in tabs table Excel sites permissions activity' },
+  { name: 'webtable', title: 'Table from a website', icon: 'webtable', at: 'automate', words: 'website list to table scrape extract web page rows columns shops jobs results export excel csv google sheets monitor what is new' },
   { name: 'finish', title: 'Fill in the rest', icon: 'finish', at: 'automate', words: 'finish it you start he finishes learn examples table list folder spreadsheet patterns' },
   { name: 'review', title: 'Show me first', icon: 'review', of: 'crew', words: 'review preview plan changes approve check before' },
   { name: 'web', title: 'Background browser', icon: 'globe', of: 'crew', leaf: 'Browser', words: 'web internet research look up results sign-ins signed in' },
@@ -106,7 +108,7 @@ let how = {}, now = null, shortcut = ''; // his state, the job he is on, and the
 const pageOf = (name) => PAGES.find((p) => p.name === name), root = (name) => pageOf(name)?.of || name, house = (name) => pageOf(name)?.at || pageOf(root(name))?.at || '';
 // A focused button can contain a form value, an address or recognized text.
 // Even an in-memory Back entry must not keep a copy of those words.
-const PRIVATE = new Set(['photos', 'documents', 'changes', 'manuscript', 'comments', 'doctor', 'pdf', 'programs', 'browserlink', 'calendar', 'writing', 'proof', 'templates', 'movies', 'dinner', 'paper', 'finish', 'paperwork', 'camera', 'evidence', 'translation', 'guard', 'sidekick', 'lessons']);
+const PRIVATE = new Set(['photos', 'documents', 'changes', 'manuscript', 'comments', 'doctor', 'pdf', 'programs', 'browserlink', 'calendar', 'writing', 'proof', 'templates', 'movies', 'dinner', 'paper', 'finish', 'paperwork', 'camera', 'evidence', 'translation', 'guard', 'sidekick', 'lessons', 'marks']);
 // Keep a reference to each edited control, never its private contents. A saved
 // form is redrawn, so its old controls no longer count. Grocery checkmarks are
 // saved as they change. Pantry filters and replacement previews are temporary.

@@ -102,6 +102,20 @@ test('delete the evidence table just made without touching any of its sources', 
   assert.deepEqual(tables, []);
 });
 
+test('the table from a website goes with its words, and the marks that he keeps by himself only with theirs', async (t) => {
+  assert.deepEqual(understand('delete the website table you just saved').kinds, ['webtable']);
+  assert.deepEqual(understand('delete the marks you just saved').kinds, ['marks']);
+  const b = await set(t);
+  let tables = [], marks = [{ name: 'Lease', id: 'm', at: Date.now() }];
+  b.parts.webtable = { list: () => tables, drop: (id) => { tables = tables.filter((x) => x.id !== id); } };
+  b.parts.marks = { list: () => marks, drop: (id) => { marks = marks.filter((x) => x.id !== id); } };
+  await b.say('tell me a joke');
+  marks.push({ name: 'Paper', id: 'n', at: Date.now() });
+  tables.push({ name: 'Lamps', id: 'sample', at: Date.now() });
+  await b.say('delete that');
+  assert.deepEqual([tables.length, marks.length], [0, 2]);
+});
+
 test('the last five documents are noted by themselves: “delete that” leaves them, their own words delete them', async (t) => {
   const b = await set(t), { documents } = b.parts;
   await b.say('tell me a joke');

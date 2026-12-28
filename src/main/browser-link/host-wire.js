@@ -45,12 +45,15 @@ function decoder(accept) {
   };
 }
 
+const VIEWS = ['less', 'normal', 'more', 'main', 'number', 'answer', 'against'];
 const fields = {
   tabs: [], grants: [], revoke: ['origin'], read: ['tabId', 'origin'], end: ['tabId', 'origin'],
   scroll: ['tabId', 'origin', 'doc', 'direction'],
   click: ['tabId', 'origin', 'doc', 'ref', 'approved'],
   fill: ['tabId', 'origin', 'doc', 'ref', 'approved', 'value'],
   enter: ['tabId', 'origin', 'doc', 'ref', 'approved'],
+  // The words of a page that was just read, marks on them, and later "less", "next" and so on to those marks.
+  text: ['tabId', 'origin', 'doc'], mark: ['tabId', 'origin', 'doc', 'marks', 'view'], marks: ['tabId', 'origin', 'act'],
   // Tabs by their number, each time with the site and the page that were meant.
   find: ['words'], open: ['url'], show: ['tabId', 'origin', 'doc'], shut: ['tabId', 'origin', 'doc', 'approved'],
   // The video on a page that was read: { do, at, play, skip, width, times }, see ../video/in-page.js
@@ -76,6 +79,9 @@ const valid = {
   direction: (s) => s === 'up' || s === 'down',
   film: (f) => record(f) && ['state', 'captions', 'chapters', 'seek', 'play', 'pause', 'still', 'probe'].includes(f.do) &&
     Object.keys(f).every((k) => k === 'do' || (Object.hasOwn(FILM, k) && FILM[k](f[k]))),
+  // [block, first letter, behind the last one, kind, views it belongs to, number of the sentence]
+  marks: (all) => Array.isArray(all) && all.length > 0 && all.length <= 1200 && all.every((m) => Array.isArray(m) && m.length === 6 && m.every((n) => Number.isInteger(n) && n >= 0 && n <= 1e6) && m[1] < m[2] && m[3] < 4 && m[4] < 128),
+  view: (s) => VIEWS.includes(s), act: (s) => [...VIEWS, 'next', 'back', 'clear', 'state'].includes(s),
   words: (s) => typeof s === 'string' && s.length <= 200 && !/\p{Cc}/u.test(s),
   url: (s) => {
     try { return typeof s === 'string' && s.length <= 2048 && !/[\s\p{Cc}]/u.test(s) && validOrigin(new URL(s).origin); } catch { return false; }

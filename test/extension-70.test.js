@@ -271,7 +271,7 @@ test('The greeting says which extension is running, and Bob takes it as it is se
     tabs: new Proxy({}, { get: () => ear }), permissions: { onAdded: ear, onRemoved: ear }, storage: {},
   };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../browser-extension/background.js'), 'utf8'), {
-    chrome, navigator: { userAgent: 'Chrome/140' }, setTimeout: () => 0, clearTimeout() {}, inPage() {}, inVideo() {}, TextEncoder,
+    chrome, navigator: { userAgent: 'Chrome/140' }, setTimeout: () => 0, clearTimeout() {}, inPage() {}, inVideo() {}, marksOnPage() {}, MARK_STYLES: '', TextEncoder,
     browserSession: () => ({ status: () => ({}), close: async () => {}, reconcile: async () => {} }),
   });
   assert.deepEqual(JSON.parse(JSON.stringify(sent)), [{ event: 'hello', browser: 'chrome', version: 1, extension: '8.0.0' }]);

@@ -36,6 +36,8 @@ page('quick', 'panelRight', 'Side panel', [
 page('paper', 'paper', 'Morning paper', ['Headlines', 'News digest', 'Today’s headlines', 'News reader']);
 page('finish', 'finish', 'Fill in the rest', ['Finish it', 'Fill down', 'Fill in a column', 'Continue the pattern', 'Finish by example', 'Pattern helper']);
 page('paperwork', 'paperwork', 'Fill in a form', ['Paperwork', 'Form filler', 'Fill out a form', 'Fill in a PDF', 'Saved details']);
+page('marks', 'marks', 'Mark what matters', ['Highlight important sentences', 'Marked sentences', 'Key points of a text']);
+page('webtable', 'webtable', 'Table from a website', ['Website to table', 'Scrape a list', 'Web page to Excel', 'Saved website lists']);
 page('evidence', 'evidence', 'Table from files', ['Compare PDFs', 'Compare two PDFs', 'Document comparison', 'Compare two documents']);
 page('guard', 'guard', 'Check a link', ['Is this message a scam?', 'Is this link safe?', 'Scam checker', 'Fake email']);
 page('translation', 'translation', 'Translate a window', ['Translate window', 'Screen translator', 'Translate my screen', 'Translate this app']);

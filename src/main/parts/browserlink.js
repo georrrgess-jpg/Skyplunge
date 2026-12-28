@@ -354,6 +354,8 @@ module.exports = (ctx, { connect = createHost, timing = { pause: sleep }, rules 
       return linked.length ? { browsers: linked, ch: channel(local, host, ledger, safe) } : null;
     },
     supported: () => !!host.status().supported,
+    /** For ../marker/tab.js: a channel under the same rules, and the browsers that are connected. */
+    marks: { open: () => channel(local, host, ledger, safe), linked: () => (host.status().supported ? host.status().connected : []) },
     list: () => [...forms.list(), ...ledger.list()],
     drop(id) {
       if (ledger.list().some((item) => item.id === id)) ledger.clear(id);

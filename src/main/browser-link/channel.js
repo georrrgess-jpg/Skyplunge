@@ -19,6 +19,7 @@ function errorText(e) {
     stopped: 'Browser work stopped.', timeout: 'The browser did not reply. Check the tab before trying again.',
     offline: 'Open your browser and connect the extension in Browser link.',
     busy: 'Finish the current tab step first.', BUSY: 'Finish the current tab step first.',
+    OLD: 'This browser can’t color words in a page yet. Update it, or let me mark over its window.',
     ASKING: 'The page asks something before it closes. Look at that tab.',
   })[e.code] || (e.code ? 'Couldn’t verify the browser response. Read that tab again.' : e.message);
 }
