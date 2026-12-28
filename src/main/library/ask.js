@@ -80,23 +80,26 @@ const mayOpen = (file) => DOCUMENT.test(file) || /\.(?:markdown|eml)$/i.test(fil
  */
 function filesSkill({ library, on, own = () => true, open, reveal, page, request = () => 0 }) {
   let source = null, others = [], revision = 0;
+  let gone = 0; // how often all of it was let go, as when they take a folder away from him
   let choice = false; // he has just asked which one
   const about = (found) => {
     revision++;
+    if (!found.length) gone++;
     others = found.map((p) => ({ ...reference(p), at: request() }));
     source = others[0] || null;
     choice = false;
   };
+  // Beside a job several questions are looked up at the same time, and one does not take the place of another.
   const guard = (beside = false) => {
-    const mine = revision, at = request();
-    return () => mine === revision && (beside || at === request()) && on(); // beside a job, one question doesn't take the place of another
+    const mine = beside ? gone : revision, at = request();
+    return () => (beside ? mine === gone : mine === revision && at === request()) && on();
   };
   /** A queued voice action can outlive its source or the user's permission. */
   const does = (run, beside) => {
-    const prepared = revision;
+    const now = () => (beside ? gone : revision), prepared = now();
     return { care: 'soon', run: async () => {
-      if (!on() || prepared !== revision) return null;
-      revision++;
+      if (!on() || prepared !== now()) return null;
+      if (!beside) revision++;
       return run(guard(beside));
     } };
   };

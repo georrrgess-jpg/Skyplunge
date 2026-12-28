@@ -254,7 +254,7 @@ function rewindSkill({ store, watcher, on, able = () => true, prefer, page, open
       }
       if (!on() && !store.list().length) {
         if (!['find', 'last'].includes(w.act)) return /rewind/i.test(t) ? does(async () => ({ answer: 'Rewind is off, and nothing is kept.' })) : null;
-        if (running || w.weak) return null;
+        if ((running && !other?.()) || w.weak) return null;
         return does(async () => ({ answer: 'I can’t say, because Rewind is off and I kept nothing. Say “turn on Rewind” and from then on I’ll remember which pages and documents you had open, on this PC only.', voice: 'I can’t say, because Rewind is off. Say turn on Rewind, and I’ll remember from then on.' }));
       }
       if (w.act === 'pause') return does(async () => (watcher.pause(w.ms), { answer: `I’ll look away until ${clock(now() + w.ms)}.` }));

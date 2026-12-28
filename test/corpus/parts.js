@@ -136,6 +136,7 @@ exports.SAID = {
     'eject the USB stick', 'what is filling up my disk?', 'free up some disk space',
   ],
   'agent|question': [
+    '[busy] what does the letter say about pets',
     'which programs take up the most space', 'How does a heat pump work?', 'explain how a car engine works', 'how do vaccines work', 'teach me how photosynthesis works',
     'why does Excel say circular reference', 'why did the build fail', 'what do the rules say', 'what is the second question', 'my dog died yesterday', 'I think I\'m getting a cold',
     'he said set a timer for ten minutes', 'I told her to turn off the bluetooth', 'we should merge the two teams', 'they always forget the rules', 'she asked what the score was',
@@ -214,7 +215,7 @@ exports.SAID = {
     '[explained] elaborate', '[explained] simpler please', '[explained] um can you give me an example', '[explained] I still don\'t understand', '[explained] what if there was no gas', '[explained] what would happen without the compressor',
     '[over] go on', '[over] explain it in detail for my exam', '[answered] elaborate', '[answered] can you go into more detail', '[answered] explain it like I\'m five',
     '[answered] I still don\'t get it', '[explained] open the settings of Word', '[over] write a letter to my landlord',
-    '[busy] you can have the mouse', '[busy] what does the letter say about pets',
+    '[busy] you can have the mouse',
     'send Dana a screenshot of this', 'what does this error mean?', 'chart these sales', 'draw a flowchart of how an order is handled',
     'make a mind map about my trip', 'show how last year\'s profit became this year\'s', 'delete every second line', 'summarize this page',
     'book a table for two tonight', 'order the same pizza as last time', 'draw a circle around the save button', 'show me how to crop this',

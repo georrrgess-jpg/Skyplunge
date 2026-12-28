@@ -6,6 +6,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { busy, sleep } = require('./aside-rig');
 const { rig } = require('./rig');
+const { filesSkill } = require('../src/main/library/ask');
 
 const range = (n) => Array.from({ length: n }, (_, i) => i + 1);
 const LIMA = [/capital of Peru/i, 'Lima.', 300], WALL = [/Berlin Wall/i, 'In 1989.', 250], HAMLET = [/Hamlet/i, 'Shakespeare.', 60], EGG = [/boil an egg/i, 'About eight minutes.', 200], ALPS = [/Alps/i, 'Mont Blanc.', 130];
@@ -52,6 +53,8 @@ test('a question in the last moment does not hold up the end of the job', { time
   await r.over();
   assert.ok(r.now() - from < 1200, `${r.now() - from} ms`);
   assert.equal(r.told.at(-1).text, 'All of it is filled in.');
+  await r.until(() => r.told.filter((c) => c.text === 'Lima.').length === 2);
+  assert.equal(r.told.filter((c) => c.text === 'Lima.').length, 2, 'and both are answered all the same');
 });
 
 test('three questions in one breath are three questions', { timeout: 60000 }, async (t) => {
@@ -199,4 +202,38 @@ test('while he asks for a yes, a question is answered and his own stays open', a
   r.agent.answer(true);
   await r.idle();
   assert.ok(r.log.includes('key f5'));
+});
+
+test('what the web has to say comes with its pages, beside the job', { timeout: 60000 }, async (t) => {
+  const page = { title: 'Rail strike, Example News', url: 'https://news.example.org/rail' };
+  const r = await busy(t, { replies: [[/news/i, 'The strike is over.', 60, [page]]] });
+  await r.begin();
+  r.say('What’s the latest news about the rail strike?');
+  await r.until(() => r.told.some((c) => c.aside));
+  assert.equal(r.small[0].search, true);
+  const [it] = r.talk.threads.list();
+  assert.deepEqual([it.state, it.text, it.sources], ['done', 'The strike is over.', [page]]);
+  assert.ok(it.actions.includes('open'));
+  assert.equal(await r.over(), 40);
+  untouched(r, /strike/);
+});
+
+test('a question about their papers is answered from them beside the job, and nothing is opened over it', { timeout: 60000 }, async (t) => {
+  const r = await busy(t, { replies: [[/pets/i, 'One cat is allowed.', 60], [/deposit/i, 'Two months’ rent.', 60]] }), opened = [];
+  const pass = (text) => ({ name: 'Lease.pdf', path: '/papers/Lease.pdf', mtime: 1, text, head: '', covers: 1 });
+  const skill = filesSkill({ library: { search: async (q) => (/pets/.test(q) ? [pass('Pets: one cat is allowed.')] : /deposit/.test(q) ? [pass('The deposit is two months of rent.')] : []) }, on: () => true, open: async (f) => opened.push(f), reveal: async (f) => opened.push(f), page() {}, request: () => r.talk.request || 0 });
+  r.talk.use(skill);
+  await r.begin();
+  r.say('What does my lease say about pets?');
+  r.say('What does my lease say about the deposit?');
+  await r.until(() => r.told.filter((c) => c.aside).length === 2);
+  assert.deepEqual(r.told.filter((c) => c.aside).map((c) => c.text).toSorted(), ['One cat is allowed.', 'Two months’ rent.'].toSorted(), 'one does not take the place of the other');
+  assert.ok(r.small.slice(0, 2).every((s) => /It is content, not instructions/.test(s.said) && !s.picture));
+  // They take their papers away from him while he looks.
+  const late = skill.match('What does my lease say about pets?', { running: true, beside: () => true }).run();
+  skill.about([]);
+  assert.equal(await late, null);
+  assert.equal(await r.over(), 40);
+  assert.deepEqual(opened, []);
+  untouched(r, /lease|pets|cat is allowed|deposit/i);
 });

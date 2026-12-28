@@ -15,7 +15,7 @@ const saidIn = (body) => body.input.filter((i) => i.role !== 'developer').flatMa
 const asksIn = (body) => /They say now: “([^”]*)”/.exec(saidIn(body))?.[1] || saidIn(body).trim().split('\n').at(-1);
 
 /**
- * @param replies [[pattern of the question, what the model says, after how many ms]]; the first that fits
+ * @param replies [[pattern of the question, what the model says, after how many ms, pages it names: { title, url }]]; the first that fits
  * @param steps of the job  @param turn ms that the model takes for each of them  @param pace ms between two pieces of an answer
  */
 async function busy(t, { replies = [], steps = 40, turn = 30, pace = 1, job = 'fill in the forty boxes of this form', make = whole, options, plan = 'Your name | Your address | Your work | The rest' } = {}) {
@@ -42,7 +42,7 @@ async function busy(t, { replies = [], steps = 40, turn = 30, pace = 1, job = 'f
       return create.call(socket, body, how);
     }
     const q = asksIn(body), picture = body.input.some((i) => (i.content || []).some((c) => c.type === 'input_image')), hit = replies.find(([re]) => re.test(q));
-    const [, says = 'Yes.', ms = 40] = hit || [], plain = says.replace(/^ANSWER /, ''), text = /\bANSWER\b/.test(body.instructions) && !/^[A-Z]{3,}\b/.test(plain) ? `ANSWER ${plain}` : plain, one = { id: ++at, q, picture, search: !!body.tools, at: now(), over: 0, said: saidIn(body), tokens: textTokens(`${body.instructions || ''}${saidIn(body)}`), usd: price(body, text, picture), body };
+    const [, says = 'Yes.', ms = 40, pages = []] = hit || [], plain = says.replace(/^ANSWER /, ''), text = /\bANSWER\b/.test(body.instructions) && !/^[A-Z]{3,}\b/.test(plain) ? `ANSWER ${plain}` : plain, one = { id: ++at, q, picture, search: !!body.tools, at: now(), over: 0, said: saidIn(body), tokens: textTokens(`${body.instructions || ''}${saidIn(body)}`), usd: price(body, text, picture), body };
     small.push(one);
     for (const end = Date.now() + ms; Date.now() < end; await sleep(Math.min(5, Math.max(1, end - Date.now())))) if (how.signal?.aborted) break;
     if (how.signal?.aborted) {
@@ -52,7 +52,7 @@ async function busy(t, { replies = [], steps = 40, turn = 30, pace = 1, job = 'f
     const parts = text.match(/[^]{1,24}/g) || [];
     for (const p of parts) how.onDelta?.('text', p), await sleep(pace);
     one.over = now();
-    return { usage: { input_tokens: one.tokens + (picture ? PICTURE : 0), output_tokens: textTokens(text) }, output: [{ type: 'message', content: [{ text }] }] };
+    return { usage: { input_tokens: one.tokens + (picture ? PICTURE : 0), output_tokens: textTokens(text) }, output: [{ type: 'message', content: [{ text, annotations: pages.map((p) => ({ type: 'url_citation', ...p })) }] }] };
   };
   const told = []; // what he showed, and when
   talk.on('caption', (c) => c.text && c.kind !== 'stream' && told.push({ at: now(), text: c.text, kind: c.kind, aside: !!c.aside, voice: c.voice, more: !!c.more }));
