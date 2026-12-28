@@ -87,17 +87,17 @@ function filesSkill({ library, on, own = () => true, open, reveal, page, request
     source = others[0] || null;
     choice = false;
   };
-  const guard = () => {
+  const guard = (beside = false) => {
     const mine = revision, at = request();
-    return () => mine === revision && at === request() && on();
+    return () => mine === revision && (beside || at === request()) && on(); // beside a job, one question doesn't take the place of another
   };
   /** A queued voice action can outlive its source or the user's permission. */
-  const does = (run) => {
+  const does = (run, beside) => {
     const prepared = revision;
     return { care: 'soon', run: async () => {
       if (!on() || prepared !== revision) return null;
       revision++;
-      return run(guard());
+      return run(guard(beside));
     } };
   };
   const fresh = () => source && request() - source.at <= 2;
@@ -127,21 +127,23 @@ function filesSkill({ library, on, own = () => true, open, reveal, page, request
       const named = others.find((o) => text.toLowerCase().includes(o.name.replace(/\.\w+$/, '').toLowerCase()));
       if (named) source = named;
     },
-    match(text, { running = false, wasAsked = false } = {}) {
+    match(text, { running = false, wasAsked = false, beside } = {}) {
       if (!on() || !own()) return null;
       const t = tidy(text), find = !DO_TOO.test(t) && FIND.exec(t);
       if (find) {
         const query = (find[1] || find[2] || find[3]).replace(/^(?:the word |anything (?:about|on) )/i, '').replace(/^["“](.*)["”]$/, '$1');
         return does(async () => (page(query), { answer: 'Here is what I found in your files.', voice: 'Here you go.' }));
       }
-      if (running || wasAsked) return null; // the job in hand comes first; the model can look things up with `docs`
-      const want = wanted(t), said = fresh() && SHOW.exec(t);
-      if (said && (!want || GENERAL.test(t))) return does(() => bring(source));
-      if (fresh() && (choice || /^(?:open|show)\b/i.test(t))) {
+      // In the middle of a job only a question that has nothing to do with it is answered from here, as opening a document would take
+      // the screen. For the job itself the model can look things up with `docs`.
+      if (wasAsked || (running && !beside?.())) return null;
+      const want = !running && wanted(t), said = fresh() && SHOW.exec(t);
+      if (!running && said && (!want || GENERAL.test(t))) return does(() => bring(source));
+      if (!running && fresh() && (choice || /^(?:open|show)\b/i.test(t))) {
         const one = pick(t, [...new Map(others.map((o) => [o.path, o])).values()]);
         if (one) return does(() => ((source = { ...one, at: request() }), (choice = false), bring(one)));
       }
-      if (fresh() && WHERE.test(t)) return does(() => bring(source, source.name, true));
+      if (!running && fresh() && WHERE.test(t)) return does(() => bring(source, source.name, true));
       if (want) {
         return does(async (current) => {
           const got = await look(want, (q, o) => current() ? library.search(q, o) : [], { fresh: () => library.fresh?.() ?? Promise.resolve() }).catch(() => null);
@@ -165,7 +167,7 @@ function filesSkill({ library, on, own = () => true, open, reveal, page, request
         const given = wrap(t, found, (p) => sources.push(p));
         about(sources);
         return { given };
-      });
+      }, running);
     },
   };
 }

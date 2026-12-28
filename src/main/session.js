@@ -310,7 +310,7 @@ class Session extends EventEmitter {
   /** Those that understand it, one after the other: the next is only asked when the one before passes it on. `own`: it is about his own things on the screen, and nothing to a job in hand. */
   *skillsFor(text, about = {}) {
     for (const s of this.skills) {
-      const found = (!about.brief || s.brief) && s.match(text, { running: this.agent.running, wasAsked: this.asked, ...about });
+      const found = (!about.brief || s.brief) && s.match(text, { running: this.agent.running, wasAsked: this.asked, beside: () => this.answers.elsewhere(text), ...about });
       if (found) yield s.own ? { ...found, own: true } : found;
     }
   }
@@ -562,6 +562,7 @@ class Session extends EventEmitter {
     for (const skill of this.skillsFor(text, { wasAsked: false, spoken })) {
       const told = await (async () => skill.run())().catch((e) => void console.error('In between:', e.message));
       if (epoch !== this.epoch || !this.active) return true;
+      if (told?.given) return this.answers.ask(text, { given: told.given, sources: told.sources, turn });
       if (told && told !== true && !told.local) this.say(text, told, { aside: true });
       if (told) return true;
     }

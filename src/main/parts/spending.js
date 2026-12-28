@@ -95,10 +95,15 @@ function spending({ talk, agent, parts = {} }) {
   // A running job can start another step while the question is still being routed.
   // Keep the figures with that question. Fresh conversations have them in history.
   agent.lore?.push(({ texts, fresh }) => !fresh && question && question.request === talk.request && texts.includes(question.text) ? question.known : '');
+  // During a job such a question is answered beside it, see talk/answers.js, and takes the figures along.
+  if (talk.chat) {
+    const before = talk.chat.lore;
+    talk.chat.lore = (text) => [before?.(text), question?.text === text && Date.now() - question.at < FRESH_MS ? question.known : ''].filter(Boolean).join(' ');
+  }
   const passOn = (text) => {
     const known = `If they ask what Bob himself cost: ${aboutLast()}`;
     agent.remember('note', known);
-    question = { text, known, request: talk.request };
+    question = { text, known, request: talk.request, at: Date.now() };
     return null;
   };
   const forFree = () => free + later.filter((b) => !b.going && !b.usd).length;

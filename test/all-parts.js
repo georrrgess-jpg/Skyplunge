@@ -218,6 +218,7 @@ async function everyone(t, options) {
   tap(jobs, 'enqueue', 'in line');
   tap(jobs, 'aside', (_, o) => (o?.work ? 'web' : 'alongside'), () => ({ id: 'x', spent: {} }));
   tap(jobs, 'question', 'alongside', () => {});
+  tap(talk.answers, 'put', 'question', () => ({ over: Promise.resolve() })); // answered beside a job
   tap(agent, 'follow', (r) => (/by the skill/.test(r.how) ? 'skills' : 'again'), () => {});
   tap(b.studio, 'told', 'art');
   tap(talk, 'perform', (s) => ((seen.said = s.note || s.doing || s.kind), 'here'));

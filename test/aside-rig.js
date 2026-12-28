@@ -42,7 +42,7 @@ async function busy(t, { replies = [], steps = 40, turn = 30, pace = 1, job = 'f
       return create.call(socket, body, how);
     }
     const q = asksIn(body), picture = body.input.some((i) => (i.content || []).some((c) => c.type === 'input_image')), hit = replies.find(([re]) => re.test(q));
-    const [, text = 'Yes.', ms = 40] = hit || [], one = { id: ++at, q, picture, search: !!body.tools, at: now(), over: 0, said: saidIn(body), tokens: textTokens(`${body.instructions || ''}${saidIn(body)}`), usd: price(body, text, picture), body };
+    const [, says = 'Yes.', ms = 40] = hit || [], plain = says.replace(/^ANSWER /, ''), text = /\bANSWER\b/.test(body.instructions) && !/^[A-Z]{3,}\b/.test(plain) ? `ANSWER ${plain}` : plain, one = { id: ++at, q, picture, search: !!body.tools, at: now(), over: 0, said: saidIn(body), tokens: textTokens(`${body.instructions || ''}${saidIn(body)}`), usd: price(body, text, picture), body };
     small.push(one);
     for (const end = Date.now() + ms; Date.now() < end; await sleep(Math.min(5, Math.max(1, end - Date.now())))) if (how.signal?.aborted) break;
     if (how.signal?.aborted) {

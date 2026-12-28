@@ -197,7 +197,7 @@ exports.SAID = {
     '[word] make the title bigger', '[word] add a page break', '[excel] make column A wider', '[excel] delete row 3', '[word] accept all changes',
   ],
   library: [
-    'What does my lease say about pets?', 'when does my warranty run out', 'whats in my insurance policy', 'find my lease', 'open the lease', 'open the invoice I got last week',
+    '[busy] what does my lease say about pets', 'What does my lease say about pets?', 'when does my warranty run out', 'whats in my insurance policy', 'find my lease', 'open the lease', 'open the invoice I got last week',
     'what does the lease say about the deposit', 'where is my insurance policy', '[quiz] what does my lease say about pets', 'search my files for the warranty',
     'how much is the rent in my lease', 'which of my documents mention the deposit', 'show me my lease',
     '[after: find the invoice from March] open it', 'show me the last invoice',
@@ -214,7 +214,7 @@ exports.SAID = {
     '[explained] elaborate', '[explained] simpler please', '[explained] um can you give me an example', '[explained] I still don\'t understand', '[explained] what if there was no gas', '[explained] what would happen without the compressor',
     '[over] go on', '[over] explain it in detail for my exam', '[answered] elaborate', '[answered] can you go into more detail', '[answered] explain it like I\'m five',
     '[answered] I still don\'t get it', '[explained] open the settings of Word', '[over] write a letter to my landlord',
-    '[busy] what does my lease say about pets', '[busy] what was that site I had open yesterday', '[busy] you can have the mouse',
+    '[busy] you can have the mouse', '[busy] what does the letter say about pets',
     'send Dana a screenshot of this', 'what does this error mean?', 'chart these sales', 'draw a flowchart of how an order is handled',
     'make a mind map about my trip', 'show how last year\'s profit became this year\'s', 'delete every second line', 'summarize this page',
     'book a table for two tonight', 'order the same pizza as last time', 'draw a circle around the save button', 'show me how to crop this',
@@ -253,7 +253,7 @@ exports.SAID = {
     'undo what the rule did', '[busy] show me my rules',
   ],
   rewind: [
-    'what was that site I had open yesterday?', 'find that article about heat pumps I was reading last week', 'when did I last open the budget?', 'Pause Rewind',
+    '[busy] what was that site I had open yesterday', 'what was that site I had open yesterday?', 'find that article about heat pumps I was reading last week', 'when did I last open the budget?', 'Pause Rewind',
     'what was I looking at last night', 'what was I doing yesterday at 3', 'um what was that video I watched yesterday', 'open the page I was on this morning',
     'what did I read about heat pumps yesterday', 'which tabs did I have open yesterday', 'show me what I was working on yesterday', 'open the tabs I closed yesterday',
     'what was I doing at 3',

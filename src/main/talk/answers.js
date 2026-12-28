@@ -12,6 +12,7 @@ const { trouble } = require('./troubles');
 const { bare, straight } = require('./amid');
 const { pictured, read, DRAWN } = require('./drawn');
 const { ABOUT_NOW } = require('../chat');
+const { telling } = require('../goal');
 const { wordOf } = require('../openai');
 const { tame } = require('../outside');
 const { short, aloud } = require('../tasks/words');
@@ -391,6 +392,12 @@ class Answers {
   asks(text) {
     const { t, asks } = bare(text);
     return asks || asksOne(t);
+  }
+
+  /** A question with no word of the job in it: what they once wrote or had open may answer it, and the job is not meant. */
+  elsewhere(text) {
+    const job = new Set(telling(this.words()));
+    return this.asks(text) && !telling(text).some((w) => job.has(w));
   }
 
   /** He looks something up on this PC, or in a calendar: that shows when it takes more than a moment. @returns what to call when it is over */
