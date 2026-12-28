@@ -125,6 +125,7 @@ Who works where right now. A request to others, not a lock. Only seen once it is
 
 | Area (paths) | Branch | What for | Since (UTC) | Until (UTC) |
 | --- | --- | --- | --- | --- |
+| Bob 7.0: the whole app, the browser extension, version, news and README | `claude/dazzling-ritchie-sf1bvx` | A large update in stages. Finished and tested pieces are pushed, unfinished ones stay local. Publishing waits for the owner’s yes | 2026-12-28 02:45 | 2026-12-29 12:00 |
 
 ## Handoffs
 
