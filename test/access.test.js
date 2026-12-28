@@ -62,7 +62,7 @@ async function open({ page = '', file = 'home', tells = [], look: how = 'dark', 
   await p.waitForTimeout(file === 'home' ? 700 : 500);
   await settle(p);
   // A page that failed to mount can still have named, reachable navigation and a retry button.
-  const content = { changes: '.changes-page h1', manuscript: '.manuscript-page h1', browserlink: '.browserlink-page h1', programs: '.programs-page h1', calendar: '.cal-head', writing: '.wr-hero', movies: '.mn-screen', start: '.capabilities', coach: '.coach-amount', camera: '.camera-stage', review: '.review-panel', evidence: '.evidence-home' }[page];
+  const content = { changes: '.changes-page h1', manuscript: '.manuscript-page h1', browserlink: '.browserlink-page h1', programs: '.programs-page h1', calendar: '.cal-board', writing: '.wr-hero', movies: '.mn-hero', start: '.capabilities', coach: '.coach-amount', camera: '.camera-stage', review: '.review-panel', evidence: '.evidence-home' }[page];
   if (content) {
     await p.locator(content).waitFor({ state: 'attached', timeout: 4000 });
   }

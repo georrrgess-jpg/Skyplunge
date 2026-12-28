@@ -23,7 +23,7 @@ function household(ctx) {
   const enabled = () => ctx.settings?.get?.('memory') !== false;
   const read = () => enabled() ? structuredClone(book()) : {};
   const save = (state) => {
-    if (!enabled()) throw Error('Memory is off. Choose “Just tonight” instead.');
+    if (!enabled()) throw Error('My memory is off, so this is just for tonight.');
     const data = structuredClone({ ...state,id:book().id || randomUUID(),at:Date.now() });
     vault.put({ ...vault.read(), [owner]:data });
     current = data;
@@ -57,7 +57,7 @@ function household(ctx) {
   return {
     enabled, read, remember, mark, react,
     pending: (item) => save({ ...read(), pending:item }),
-    list: () => book().id ? [{ id:book().id, at:book().at, name:'Movie Night' }] : [],
+    list: () => book().id ? [{ id:book().id, at:book().at, name:'Movie night' }] : [],
     change, drop, changed: () => owner !== account(),
   };
 }

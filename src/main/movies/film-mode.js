@@ -21,7 +21,7 @@ function filmMode(ctx, memory, update, now = Date.now) {
     const {title,year,kind,minutes} = movie;
     const at = now(), until = at + (minutes+10)*60000;
     const item = { title,year,kind,minutes,at,due:nextMorning(at) };
-    film = { title, until, message };
+    film = { title, genre:movie.genre || '', until, message };
     timer = setTimeout(end,until-at);
     timer.unref?.();
     guest = waiting = null;

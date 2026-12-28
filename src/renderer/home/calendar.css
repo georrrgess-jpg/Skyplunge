@@ -42,6 +42,7 @@ body[data-page='calendar'] #page { padding: clamp(14px, 2.1vw, 34px); }
 .cal-month { grid-template-columns: minmax(0, 1fr) minmax(230px, 26%); }
 .cal-row { display: contents; }
 .cal-grid, .cal-hours, .cal-day, .cal-time { border-radius: var(--r-3); background: var(--tile); box-shadow: var(--tile-light); }
+.cal-hours { background: var(--ink-2); }
 .cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); align-content: start; align-self: start; overflow: hidden; }
 .cal-dow { padding-block: 9px; font-size: var(--t-2); font-weight: var(--w-2); text-align: center; color: var(--dust); }
 .cal-cell { position: relative; display: flex; flex-direction: column; gap: 3px; min-height: max(6em, clamp(88px, 11.6vh, 140px)); padding: 5px 4px; border-top: 1px solid var(--line); }

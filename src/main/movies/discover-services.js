@@ -64,9 +64,6 @@ function trusted(service, url, country, kind) {
   // The GTI is the title identifier on this one official Amazon endpoint.
   // No extra parameters, fragments, alternate hosts or redirect targets.
   if (service === 'Prime Video' && typeof url === 'string' && amazonTitle.test(url)) return true;
-  // The GTI is the title identifier on this one official Amazon endpoint.
-  // No extra parameters, fragments, alternate hosts or redirect targets.
-  if (service === 'Prime Video' && typeof url === 'string' && amazonTitle.test(url)) return true;
   if (!SERVICES.includes(service) || typeof url !== 'string' || url.length > 500 ||
       !/^https:\/\/[a-z\d.-]+\/[\w./-]+$/.test(url) || !URL.canParse(url)) return false;
   const parsed = new URL(url), host = parsed.hostname.replace(/^www\./, ''), p = providers[service];
