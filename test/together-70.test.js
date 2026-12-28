@@ -5,6 +5,7 @@ require('./own-home');
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { everyone } = require('./all-parts');
+const { until } = require('./crew-rig');
 const { collections, HOUSES, FLICKR } = require('./refs-world');
 
 /** Bob with all his parts and with made-up collections. @returns { …, say(text): who took it, up(): what stands there } */
@@ -81,4 +82,22 @@ test('minutes later “save it” and “delete it” are about their own docume
   for (const said of ['save it', 'delete it', 'delete these', 'close this', 'undo that']) assert.equal(match(said, {}), null, said);
   assert.ok(match('the second one', {}), 'which picture is plain');
   assert.equal(refs.current().items.length, kept);
+});
+
+test('a yes is for the job that has just asked, and does not begin the building plan that hangs there', async (t) => {
+  const b = await together(t, { busy: true }), { asking } = b.parts.crew;
+  await b.say('how do i build a bookshelf');
+  assert.deepEqual(b.up(), ['plan']);
+  let answered = null;
+  void asking.ask('Move 14 files to the Recycle Bin?', null, { id: 'a1', title: 'Tidy my desktop', text: 'tidy my desktop' }).then((yes) => (answered = yes));
+  await until(() => asking.open.some((q) => q.told));
+  assert.equal(await b.say('no'), 'crew');
+  await until(() => answered !== null);
+  assert.equal(answered, false);
+  void asking.ask('Move 3 files to the Recycle Bin?', null, { id: 'a2', title: 'Tidy my desktop', text: 'tidy my desktop' }).then((yes) => (answered = `second: ${yes}`));
+  await until(() => asking.open.some((q) => q.told && !q.answered));
+  await b.say('yes');
+  await until(() => answered !== false);
+  assert.equal(answered, 'second: true');
+  assert.equal(await b.say('yes'), 'buildplan', 'and with no question open it begins the plan');
 });
