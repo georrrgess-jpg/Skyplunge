@@ -22,6 +22,7 @@ function settingFor(titles, nodes) {
   if (nodes.length < 2 || nodes.length > 10 || nodes.some((n) => /\?$/.test(n.label))) return null;
   let best = null;
   for (const name of new Set(titles.flatMap(candidates))) {
+    if (name === 'chessboard' && titles.some((q) => /\b(?:fork|pin|skewer|attack|mate|sacrifice|promotion|gambit)\w*/i.test(q))) continue; // the board shows an opening, and in none of these things stand as they do there
     const at = new Map(), [w, h] = FIGURES[name], taken = [];
     for (const n of nodes) {
       const p = placeOf(name, n.label, true), q = p && [(p[0] / 100 - 0.5) * w, (p[1] / 100 - 0.5) * h];
@@ -46,7 +47,7 @@ function way(name, a, b, k, at) {
   for (const p of routesOf(name)) {
     const near = (q, r) => Math.hypot(q[0] - r[0], q[1] - r[1]) < 46, ends = [p[0], p.at(-1)];
     const pts = near(ends[0], a) && near(ends[1], b) ? p : near(ends[1], a) && near(ends[0], b) && !p.oneway ? [...p].reverse() : null;
-    if (pts) return (groundOf(name) || softOf(name) ? smooth(pts) : pts).map(at);
+    if (pts) return (name !== 'raindrop' && (groundOf(name) || softOf(name)) ? smooth(pts) : pts).map(at); // light knows no curves
   }
   const [p, q] = [at(a), at(b)], dx = q[0] - p[0], dy = q[1] - p[1], d = Math.hypot(dx, dy) || 1, bow = Math.min(54, d * 0.2), s = dx < 0 ? -1 : 1, c = [(p[0] + q[0]) / 2 + (dy / d) * bow * s, (p[1] + q[1]) / 2 - (dx / d) * bow * s];
   return Array.from({ length: 15 }, (_, i) => { const u = i / 14; return [0, 1].map((j) => (1 - u) ** 2 * p[j] + 2 * u * (1 - u) * c[j] + u * u * q[j]); });
@@ -137,7 +138,7 @@ function situated(scene, { titles, all, upto, lit, fresh, sub }) {
     const kin = all.edges.filter((e) => e.a === n.id || e.b === n.id).map((e) => set.at.get(e.a === n.id ? e.b : e.a)).filter(Boolean).map(at)[0] || [cx, cy], r = 33, seats = [AREA.x0 + r + 26, AREA.x1 - r - 26].flatMap((x) => [0.12, 0.36, 0.6, 0.84].map((v) => [x, TOP + 10 + r + v * (B - TOP - 2 * r - 30)]));
     // The way to it is not to run past another place, as if it came from there.
     const others = [...set.at.values()].map(at).filter((q) => Math.hypot(q[0] - kin[0], q[1] - kin[1]) > 1);
-    const price = (s) => Math.hypot(s[0] - kin[0], s[1] - kin[1]) + ([...set.at.values()].map(at).some((q) => Math.hypot(q[0] - s[0], q[1] - s[1]) < r + 34) ? 400 : 0) + (insets.some((q) => Math.hypot(q.p[0] - s[0], q.p[1] - s[1]) < r * 2 + 40) ? 900 : 0)
+    const price = (s) => Math.hypot(s[0] - kin[0], s[1] - kin[1]) + ([...set.at.values()].map(at).some((q) => Math.hypot(q[0] - s[0], q[1] - s[1]) < r + 34) ? 400 : [...set.at.values()].map(at).some((q) => Math.hypot(q[0] - s[0], q[1] - s[1]) < r + 90) ? 190 : 0) + (insets.some((q) => Math.hypot(q.p[0] - s[0], q.p[1] - s[1]) < r * 2 + 40) ? 900 : 0)
       + 220 * others.filter((q) => { const u = Math.max(0, Math.min(1, ((q[0] - kin[0]) * (s[0] - kin[0]) + (q[1] - kin[1]) * (s[1] - kin[1])) / ((s[0] - kin[0]) ** 2 + (s[1] - kin[1]) ** 2 || 1))); return Math.hypot(kin[0] + (s[0] - kin[0]) * u - q[0], kin[1] + (s[1] - kin[1]) * u - q[1]) < 40; }).length;
     const seat = seats.sort((a, b) => price(a) - price(b))[0];
     insets.push({ id: n.id, p: seat, r }), spots.set(n.id, seat);

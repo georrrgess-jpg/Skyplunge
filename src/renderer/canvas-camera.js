@@ -39,13 +39,18 @@ export class Camera {
     Object.assign(this, { stage, layers, calm, home });
     this.from = new Map(); // by the level one is in: { up: the level it came from, node, b, box, cut, how }
     this.going = [];
+  }
+  /** The small map and the pane beside the picture are made when somebody goes somewhere: most boards never need them. */
+  make() {
+    if (this.map) return;
+    const back = (e) => (e.stopPropagation(), this.home());
     this.map = make('button', 'mapped', { type: 'button', hidden: true });
-    this.map.addEventListener('click', (e) => (e.stopPropagation(), home()));
+    this.map.addEventListener('click', back);
     this.map.addEventListener('pointerdown', (e) => e.stopPropagation());
     this.pane = make('div', 'beside', { hidden: true });
-    this.pane.addEventListener('click', (e) => (e.stopPropagation(), home()));
-    stage.append(this.map);
-    layers.before(this.pane);
+    this.pane.addEventListener('click', back);
+    this.stage.append(this.map);
+    this.layers.before(this.pane);
   }
 
   /** How much wider the paper has to be for what stays beside it. */
@@ -60,6 +65,7 @@ export class Camera {
     this.stop();
     if (!way || !old?.view.box) return this.clear(), false;
     if (way.how === 'out') return this.up(old, now);
+    this.make();
     const b = targetOf(old.view, way.ids), node = old.view.svg.cloneNode(true);
     node.removeAttribute('style');
     node.querySelectorAll('[tabindex]').forEach((n) => (n.removeAttribute('tabindex'), n.removeAttribute('role')));
@@ -124,10 +130,11 @@ export class Camera {
     this.going = [];
     this.plan = null;
   }
-  clear() { this.map.hidden = this.pane.hidden = true; this.stage.classList.remove('halved'); }
+  clear() { if (this.map) this.map.hidden = this.pane.hidden = true, this.stage.classList.remove('halved'); }
 
   /** The small map, or what stays beside it. @param small there is no room for it */
   show(id, { small = false } = {}) {
+    if (!this.map) return;
     const f = this.from.get(id), side = this.aside(id);
     this.stage.classList.toggle('halved', !!side);
     this.pane.hidden = !side;
@@ -151,10 +158,11 @@ export class Camera {
   }
   fill(el, f, viewBox, fit) {
     if (el.of !== f.node) (el.of = f.node), el.replaceChildren(f.node);
-    else el.querySelector('i')?.remove();
+    else el.querySelector(':scope > :is(i, b)')?.remove();
     f.node.setAttribute('viewBox', viewBox);
     f.node.setAttribute('preserveAspectRatio', fit);
     const words = `Back up${f.title ? ` to “${f.title}”` : ''}`;
+    if (el === this.pane) el.append(make('b', '', { textContent: f.title || 'Back' }));
     el.title = words;
     el.setAttribute('aria-label', `${words}${f.name ? `. You are inside ${f.name}` : ''}`);
   }

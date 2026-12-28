@@ -175,6 +175,9 @@ function spectrum(scene, lines) {
   // "Green -> Red" begins with green: only what lies between the two is shown.
   const RAIN = ['red', 'orange', 'yellow', 'green', 'blue', 'violet'], SHADE = ['#e5484d', '#f0803c', '#f5c33f', '#4fae5a', '#3f86e0', '#7a55e8'], tone = (s) => RAIN.indexOf(s.toLowerCase().replace(/^(?:deep|dark|light|pale) | light$/g, '').replace('purple', 'violet')), from = tone(a.label), till = tone(b.label), slice = from >= 0 && till >= 0 && from !== till ? SHADE.slice(Math.min(from, till), Math.max(from, till) + 1) : null;
   if (slice) colours = from < till ? slice : slice.reverse();
+  // Each thing wears the colour of its place on the band, so that "Red" never stands on a blue disc.
+  const flip = !slice && /^(?:hot|warm|boil|basic|alkal|gamma|violet|blue|ultraviolet|purple)/.test(words2), along2 = flip ? [...colours].reverse() : colours;
+  all.forEach((e) => { const own = tone(e.label), u = Math.max(0, Math.min(1, (e.v - lo) / (hi - lo))) * (along2.length - 1), k = Math.min(along2.length - 2, Math.floor(u)); if (e.color === undefined || e.color === null) e.hue = own >= 0 ? SHADE[own] : along2.every((c) => /^#[0-9a-f]{6}$/i.test(c)) ? t.mix(along2[k], along2[k + 1], u - k) : e.hue; });
   const run = scene.gradient('band', !slice && /^(?:hot|warm|boil|basic|alkal|gamma|violet|blue|ultraviolet|purple)/.test(words2) ? [...colours].reverse() : colours);
   scene.item('axis', { enter: 'draw' }, [rect(L - 4, y0 - 13, wide + 8, 26, 13, { fill: run }), rect(L + 6, y0 - 10, wide - 12, 5, 2.5, { fill: '#ffffff', o: 0.28 })]);
   if (!stand(scene, all, y0, { said: (e) => e.shown, band: 13 })) return void scene.items.splice(mark), false;

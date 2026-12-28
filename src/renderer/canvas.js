@@ -3,7 +3,7 @@ import { applyTheme } from './themes.js';
 import { paintStrokes } from './canvas-strokes.js';
 import { endOf, headOf, paperFor, scaleFor } from './canvas-scene.js';
 import { BoardView } from './canvas-lift.js';
-import { Camera, SIDE } from './canvas-camera.js';
+import { Camera } from './canvas-camera.js';
 import { Motion } from './canvas-motion.js';
 import { Player } from './canvas-player.js';
 import { openShelf } from './canvas-shelf.js';

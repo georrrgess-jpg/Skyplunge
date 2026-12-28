@@ -2,6 +2,7 @@
 /* Made higher than its picture, the words get the room; made small, its title stands in the head */
 .roomy #talk { max-height: none; }
 .roomy .told { flex: 1; height: auto; min-height: 0; }
+.said { align-content: safe center; } /* a short sentence stands in the middle between the picture and the buttons */
 .roomy .said { font-size: calc(19px * var(--text) * var(--words, 1)); line-height: 1.4; overflow-y: auto; }
 .narrow.roomy .said { flex: 1; height: auto; font-size: calc(17.5px * var(--text) * var(--words, 1)); }
 .untitled :is([data-id='number'], [data-id='about'], [data-id^='title']) { display: none; }
@@ -35,6 +36,10 @@
 .mapped:focus-visible, .beside:focus-visible { outline: 3px solid var(--bob); outline-offset: 3px; }
 /* Deeper than one level: the ones above lie behind it. */
 .mapped[data-deep='1'], .mapped[data-deep='2'] { box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--ink-on) 16%, transparent), 5px -5px 0 -1px var(--paper, #fff), 5px -5px 0 0.5px color-mix(in srgb, var(--ink-on) 16%, transparent), 0 10px 26px -12px rgba(12, 14, 30, 0.4); }
+.beside svg { mask-image: linear-gradient(90deg, transparent, #000 7%, #000 93%, transparent); }
+.beside b { position: absolute; left: 14px; bottom: 12px; max-width: calc(100% - 28px); padding: 5px 11px 5px 8px; border-radius: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 var(--t-2) var(--round); color: var(--ink-on); background: color-mix(in srgb, var(--paper, #fff) 84%, transparent); box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink-on) 12%, transparent); }
+.beside b::before { content: '‹ '; opacity: 0.6; }
+.beside:hover b { box-shadow: 0 0 0 1.5px var(--bob); }
 .beside { position: absolute; z-index: 1; left: 0; top: 0; bottom: 0; overflow: hidden; background: color-mix(in srgb, var(--ink-on) 3.5%, var(--paper, #fff)); box-shadow: inset -1px 0 0 color-mix(in srgb, var(--ink-on) 13%, transparent); cursor: zoom-out; }
 #stage.halved #layers { left: calc(100% * 440 / 1400); width: calc(100% * 960 / 1400); }
 @keyframes mapped { from { opacity: 0; transform: scale(1.25) translateX(-10%); } }

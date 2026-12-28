@@ -7,6 +7,7 @@ const { Story, cues, mentions } = require('../src/main/drawing/story');
 const { widthOf } = require('../src/main/drawing/text');
 const { NAMES: WORLDS } = require('../src/main/drawing/worlds');
 const { amount } = require('../src/main/drawing/ruler');
+const { readPlot } = require('../src/main/drawing/plot');
 const { nameOf, placeOf, FIGURES, figure } = require('../src/main/drawing/figures');
 const { guessPic } = require('../src/main/drawing/pics');
 const { render } = require('../src/main/drawing');
@@ -100,13 +101,41 @@ test('the forms hold in all worlds, in light and in dark', () => {
 
 test('white words on a deep plate can be read in every world', () => {
   for (const world of WORLDS) for (const dark of [false, true]) {
-    const s = told(`Why @${world}`, '# cause A\nFrost -> Loss: cold\nLoss -> Price: scarce\n# worked B\n3x = 15: divide\nanswer: 5');
+    const s = told(`Why @${world}`, '# cause A\nFrost -> Loss: cold\nDrought -> Loss: dry\nLoss -> Price: scarce\n# worked B\n3x = 15: divide\nanswer: 5');
     for (const [i, id] of [[0, 'n:price'], [1, 's:answer']]) {
       const f = s.frame(i, { dark }), it = f.scene.items.find((q) => q.id === id), fill = it.els.find((e) => e.t === 'rect' && /^url/.test(e.fill)).fill, stops = f.scene.fills[/#([^)]+)/.exec(fill)[1]].stops;
       const word = it.els.find((e) => e.t === 'text');
       for (const c of stops.map((q) => (Array.isArray(q) ? q[0] : q.color || q.c || q))) assert.ok(contrast(word.fill, c) >= 4.4, `${world} ${dark ? 'dark' : 'light'} ${id}: ${word.fill} on ${c} is ${contrast(word.fill, c).toFixed(2)}`);
     }
   }
+});
+
+test('one thing that leads to the next stands free in one line and grows towards what comes of it', () => {
+  for (const dark of [false, true]) {
+    const f = told('Why it erupts @earth', '# cause Why\nMagma rises -> Pressure falls: less rock above it\nPressure falls -> Gas bubbles grow: like a bottle that is opened\nGas bubbles grow -> Eruption: they push everything out').frame(0, { dark }), all = f.scene.items.filter((i) => /^n:/.test(i.id));
+    const rim = all.map((i) => i.els.filter((e) => e.t === 'circle' && e.stroke)[0].r), floor = all.map((i, k) => i.y + rim[k]);
+    assert.equal(all.length, 4);
+    assert.ok(rim.every((r, i) => !i || r > rim[i - 1]), `each is larger than the one before: ${rim}`);
+    assert.ok(Math.max(...floor) - Math.min(...floor) < 1, 'they stand on one floor');
+    assert.ok(!f.scene.items.some((i) => /^n:/.test(i.id) && i.els.some((e) => e.t === 'rect')), 'and not in cards');
+    const said = texts(f).map((q) => q.v).join(' ');
+    for (const w of ['less rock', 'they push', 'Eruption']) assert.ok(said.includes(w), w);
+  }
+});
+
+test('what a curve runs over is understood however it is written', () => {
+  for (const [line, lo, hi] of [['x: 0 to 40', 0, 40], ['x from 0 to 40', 0, 40], ['0 <= x <= 40', 0, 40], ['for x = 0 to 40', 0, 40], ['x in [0, 40]', 0, 40]]) {
+    const p = readPlot(['y = 200 * 1.07^x', line]);
+    assert.deepEqual([p.curves.length, p.x?.lo, p.x?.hi], [1, lo, hi], line);
+  }
+  const t = readPlot(['h = 5*t^2', 't from 0 to 3 seconds']);
+  assert.deepEqual([t.runs, t.x.hi, t.x.name], ['t', 3, 'seconds']);
+});
+
+test('on a band of colours each thing wears the colour of its place', () => {
+  const f = told('Light @science', '# spectrum What each colour is\nViolet -> Red: 380 to 750 nm\nBlue: 470\nGreen: 530\nRed: 700').frame(0, {}), red = f.scene.items.find((i) => i.els?.some((e) => e.t === 'text' && e.v === '700')), hex = red.els.find((e) => e.t === 'text' && e.v === '700').fill;
+  const [r, g, b] = [1, 3, 5].map((k) => parseInt(hex.slice(k, k + 2), 16));
+  assert.ok(r > g * 1.8 && r > b * 1.8, `Red is written in ${hex}`);
 });
 
 test('arrows between things of any shape and number fill the stage: nothing meets, nothing is cut, all can be read', () => {
