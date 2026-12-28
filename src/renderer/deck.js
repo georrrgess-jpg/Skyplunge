@@ -192,7 +192,7 @@ export function strip(host) {
       fill(one);
       if (one.as === 'card') size(one);
     }
-    for (const one of [...all.values()]) if (!there.has(one.id) || one.t === main || one.t.state === 'waiting') one.el ? go(one) : all.delete(one.id);
+    for (const one of [...all.values()]) if ((!there.has(one.id) && !(one.pinned && one.as === 'card')) || one.t === main || one.t.state === 'waiting') one.el ? go(one) : all.delete(one.id);
     lay();
     tick();
   }
@@ -270,9 +270,9 @@ export function strip(host) {
     if (one.whole) one.text.focus({ preventScroll: true });
     lay();
   }
+  /** It stays open here, whatever becomes of the list. A note on the screen, which 'pin' in the list means, is something else. */
   function pin(one) {
     one.pinned = !one.pinned;
-    act(one, 'pin', one.pinned);
     fill(one);
     lay();
   }

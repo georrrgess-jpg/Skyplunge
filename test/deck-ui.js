@@ -82,6 +82,14 @@ test('an answer becomes a card with its keys, folds away once it was read, and c
   for (const word of [/Copy/, /More/i, /Pin|Keep/i, /Close/i]) assert.ok(keys.some((k) => word.test(k)), `${word} in ${keys}`);
   await p.evaluate(() => all('.dk[data-as="card"] button').find((b) => /Copy/.test(b.getAttribute('aria-label') || b.textContent)).click());
   assert.deepEqual(await p.evaluate(() => last('island:thread')), { id: 'a1', action: 'copy' });
+  // Pinned, it stays, even when the list has long forgotten it; and no note is made of it.
+  const pin = () => all('.dk-foot [data-what="pin"]')[0].click();
+  await p.evaluate(pin);
+  await p.evaluate(() => tell('threads', { list: [] }));
+  await wait(p, 200);
+  assert.deepEqual(await p.evaluate(() => [all('.dk[data-as="card"]').length, sent.filter(([, d]) => d?.action === 'pin').length]), [1, 0]);
+  await p.evaluate((c) => tell('threads', { list: [{ ...c, started: Date.now() - 2000, ended: Date.now() }] }), card);
+  await p.evaluate(pin);
   await p.evaluate(() => document.querySelector('.dk .dk-close').click());
   await p.waitFor(() => !document.querySelector('.dk[data-as="card"]') && !document.querySelector('.dk-chip').inert);
   assert.match(await p.evaluate(() => document.querySelector('.dk-chip').getAttribute('aria-label')), /1 folded answer\. Bring it back/);
