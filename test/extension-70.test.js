@@ -244,6 +244,16 @@ test('A headline about a private thing is no private page, and what a page does 
   assert.equal(safeOrigin({ id: 1, incognito: false, url: 'https://www.my.gov.au/' }), '');
 });
 
+test('Sign-in pages, banks and doctors of other countries stay out as well', () => {
+  for (const path of ['/anmelden', '/konto/anmelden.html', '/connexion', '/se-connecter', '/iniciar-sesion', '/iniciar_sesi%C3%B3n', '/accedi', '/inloggen', '/entrar', '/zaloguj', '/logga-in', '/%D0%B2%D0%BE%D0%B9%D1%82%D0%B8', '/%E3%83%AD%E3%82%B0%E3%82%A4%E3%83%B3',
+    '/kasse', '/finalizar-compra', '/afrekenen', '/kontostand', '/umsaetze', '/ueberweisung', '/saml', '/two-factor', '/settings/tokens', '/api-keys', '/?seite=anmelden']) assert.notEqual(privateAddress(A + path), '', path);
+  for (const title of ['Anmelden | Shop', 'Connexion - Forum', 'Iniciar sesión', 'ログイン']) assert.notEqual(privateAddress(A + '/a', title), '', title);
+  for (const path of ['/blog/anmeldung-zum-sommerfest', '/rezepte/suppe', '/recetas/sopa', '/tokens-of-love', '/account', '/projects/security/advisories']) assert.equal(privateAddress(A + path), '', path);
+  for (const [host, kind] of [['www.dkb.de', 'bank'], ['www.comdirect.de', 'bank'], ['www.boursorama.com', 'bank'], ['www.lcl.fr', 'bank'], ['www.itau.com.br', 'bank'], ['www.etoro.com', 'bank'], ['www.alipay.com', 'payment'], ['www.payoneer.com', 'payment'],
+    ['www.doctolib.fr', 'health'], ['www.aok.de', 'health'], ['shop-apotheke.com', 'health'], ['account.example.com', 'signin'], ['id.example.com', 'signin'], ['anmelden.example.de', 'signin']]) assert.equal(kindOf(host), kind, host);
+  for (const host of ['gemini.google.com', 'www.tk-maxx.de', 'www.notion.so', 'www.dakar.com', 'www.seb.com', 'www.id-books.com', 'accounting.example.org', 'www.idealista.com']) assert.equal(kindOf(host), '', host);
+});
+
 test('The words for a tab have to be all there', () => {
   assert.ok(fits('the you tube tab', 'Music', 'www.youtube.com'));
   assert.ok(fits('calendars', 'My Calendar', 'calendar.example.org'));

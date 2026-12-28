@@ -17,7 +17,14 @@ const bobSites = (() => {
     ['health', /health|hospital|clinic|patient|mychart|medical|medicare|medicaid|pharma|doctor|therapy|mycare|teladoc|kaiserpermanente|epic\.com|nhs\.|cvs\.|walgreens|aetna|cigna|bluecross|anthem\.|uhc\./i],
     ['password', /password|bitwarden|lastpass|dashlane|nordpass|keepersecurity|keepass|roboform|enpass|protonpass|pass\.proton|vault|authenticator|(?:^|[.-])(?:passbolt|authy)/i],
     ['id', /(?:^|\.)(?:id\.me|login\.gov|ssa\.gov|irs\.gov|uscis\.gov|dhs\.gov|va\.gov|digid\.nl|mijnoverheid\.nl|bund\.id|elster\.de|digilocker\.gov\.in|uidai\.gov\.in|my\.gov\.au|itsme(?:-id)?\.(?:be|com)|freja\.com|freja[a-z]*\.se)$|(?:^|\.)(?:id|account|passport|tax\.service)\.(?:bund\.de|gov(?:\.[a-z]{2})?|gouv\.fr|gob\.[a-z]{2}|service\.gov\.uk)$|(?:^|[.-])(?:ausweis(?:app)?|personalausweis|franceconnect|ameli|impots|singpass|mygov(?:id)?|spid|cie|clave|e-?ident|e-?passport)[.-]/i],
+    // Those whose names do not say it, in the countries where many people have one.
+    ['bank', /(?:^|\.)(?:dkb|comdirect|consors|traderepublic|scalable|postfinance|zkb|societegenerale|boursorama|creditmutuel|fortuneo|bbva|intesasanpaolo|unicredit|fineco|knab|itau|bradesco|nubank|pkobp|nordea|dnb|tinkoff|sberbank|icbc|chime|salliemae|navyfederal|penfed|tdameritrade|etoro|trading212|degiro|metamask|blockchain|bitpanda|bitstamp|bitfinex|kucoin|okx|bybit|trezor|ynab|lunchmoney)\./i],
+    ['bank', /banque|banco|(?:^|\.)(?:lcl|cic)\.fr$|(?:^|\.)seb\.se$|(?:^|\.)caixa\.gov\.br$|(?:^|\.)mint\.intuit\.com$|^(?:www\.|exchange\.)?gemini\.com$/i],
+    ['payment', /(?:^|\.)(?:alipay|paytm|phonepe|kakaopay|mercadopago|mobilepay|vipps|trustly|interac|sofort|mollie|giropay|skrill|neteller|payoneer|westernunion|moneygram|remitly|gocardless|dwolla|hrblock|turbotax)\.|(?:^|\.)ideal\.nl$/i],
+    ['health', /apotheke|krankenkasse|krankenhaus|klinik|clinica|h[oô]pital|ospedale|ziekenhuis|farmacia|(?:^|\.)(?:doctolib|zocdoc|barmer|plannedparenthood|betterhelp|talkspace|webmd|questdiagnostics|labcorp|cerner|drchrono|23andme|netdoktor|jameda|docmorris|sante)\.|(?:^|\.)(?:aok|tk|dak)\.de$/i],
+    ['password', /(?:^|\.)passwarden\./i],
     ['signin', /(?:^|[.-])(?:myaccount|account\.(?:live|microsoft))/i],
+    ['signin', /(?:^|\.)(?:account|konto|kundenkonto|anmelden|anmeldung|connexion|inloggen)\.[^.]+\.|^id\.[^.]+\.[a-z]+$/i],
     ['payment', /(?:^|[.-])(?:pay|payments?|stripe|credit)[.-]/i],
     ['bank', /(?:^|[.-])(?:pnc|hsa|boa|bofa|financial|finance)[.-]/i],
     ['health', /(?:^|[.-])(?:pharmacy|care|insurance)[.-]/i],
@@ -30,9 +37,18 @@ const bobSites = (() => {
   // What a page is about. In a headline of a newspaper they mean no more than that.
   const ABOUT = /(?:^|[^a-z])(?:bank(?:ing)?|payments?|pay|wallet|health(?:care)?|hospital|clinic|patient|mychart|medical|medications?|prescriptions?|pharmacy|secret|vault|token|passport|driver'?s?[-_ ]licen[cs]e|social[-_ ]security|national[-_ ]insurance|identity[-_ ]card|tax[-_ ]return|visa[-_ ]application|digid|ausweis|reisepass)(?:[^a-z]|$)/i;
   const LOCAL = /(?:^|[^\p{L}])(?:gesundheit|krankenakte|salud|paciente|sant[eé]|sa[uú]de|zahlung|kreditkarte|pago|pagar|paiement|pagamento|betaling|passwort|contrase[nñ]a|mot.de.passe|senha|wachtwoord|personalausweis|carte d.identit[eé])(?!\p{L})|病历|健康|支付|密码|密碼|パスワード/iu;
+  // The whole of a piece of the address or the title. Such a page often has only a box for a name yet, and its password comes after that.
+  const EXACT = new RegExp('^(?:' + [
+    'anmelden|einloggen|anmeldung|kundenlogin|zugang|(?:se-)?connecter|connexion|iniciar-sesi[oó]n|inicio-de-sesi[oó]n|acceder|acceso|accedi|accesso|inloggen|aanmelden|entrar|iniciar-sess[aã]o|zaloguj(?:-si[eę])?|logowanie',
+    'p[rř]ihl[aá][sš]en[ií]|prihl[aá]si[tť](?:-sa)?|bejelentkez[eé]s|autentificare|conectare|giri[sş](?:-yap)?|logga-in|inloggning|log-ind|logg-inn|kirjaudu(?:-sis[aä][aä]n)?|войти|вход|авторизация|увійти|вхід|σύνδεση|登录|登錄|登入|ログイン|로그인|đăng-nhập|masuk',
+    '(?:zur-)?kasse|caisse|cassa|afrekenen|betalen|finalizar-(?:la-)?compra|tramitar-pedido|checkouts',
+    'kontostand|ums[aä]e?tze|[uü]e?berweisung(?:en)?|virements?|transferencias?|bonific[io]|medikamente|befunde?|ordonnances?',
+    'sso|saml2?|two-(?:factor|step)(?:-[a-z]+)?|2-step(?:-[a-z]+)?|recovery-codes|api-?keys|(?:personal-)?access-tokens|tokens',
+  ].join('|') + ')$', 'iu');
+  const exactly = (s) => EXACT.test(s.trim().replace(/\.(?:html?|php|aspx?|jsp|do)$/i, '').replace(/[\s_+-]+/g, '-'));
   const HEADLINE = 5; // words; a page of an account is called something shorter
   const counted = (s) => (s.match(/[\p{L}\p{N}]+/gu) || []).length;
-  const tells = (s) => DOES.test(s) || LOCAL.test(s) || (ABOUT.test(s) && counted(s) < HEADLINE);
+  const tells = (s) => DOES.test(s) || exactly(s) || LOCAL.test(s) || (ABOUT.test(s) && counted(s) < HEADLINE);
 
   /** The origin of a page Bob could work on at all, or ''. Only https, only names that are found on the internet. */
   function originOf(address) {
