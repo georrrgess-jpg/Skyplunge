@@ -81,7 +81,7 @@ function fixture({ settings, ease, approvals }) {
 
 async function open(t, { w = 1160, h = 824, approvals = false, ...extra } = {}) {
   const p = await browser.page(t);
-  const settings = { ...DEFAULTS, look: 'dark', motion: 'less', accent: '#FFB020', hasKey: true, onboarded: true, ...extra };
+  const settings = { ...DEFAULTS, look: 'dark', motion: 'less', accent: '#FFB020', hasKey: true, onboarded: true, styleKit: { pins: ['play'] }, ...extra };
   await p.open('home', w, h, fixture, { settings, ease: easeOf(settings, {}, { zoomed: true }), approvals });
   assert.equal(await p.evaluate(() => navigator.onLine), false);
   await p.waitFor(() => !!document.querySelector('.ask input'));

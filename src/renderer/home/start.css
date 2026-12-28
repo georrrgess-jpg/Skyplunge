@@ -73,6 +73,7 @@
 .start-result svg { width: 21px; height: 21px; color: var(--area); }
 .start-result small { color: var(--dust); font-size: var(--t-1); font-weight: var(--w); }
 .start-result:hover { background: var(--fill); }
+.start-result:is(:hover, [aria-selected='true']) small { color: inherit; }
 .start-result[aria-selected='true'] { background: var(--fill-2); box-shadow: inset 3px 0 var(--tint); }
 
 /* The smallest native window is only 230 logical pixels across at 200%.

@@ -680,11 +680,9 @@ api.on('account-changed', () => {
   }
 });
 
-let navShown = false;
 new ResizeObserver(([entry]) => {
   const visible = entry.contentRect.width > 0;
-  if (visible && !navShown) stops(); // The sidebar may have returned from a drawer or side panel.
-  navShown = visible;
+  if (visible) list(), mark(current); // it may have come back from a drawer or side panel, and a taller window has room for more
   glideTo.forEach((move) => move({ time: 1 }));
 }).observe(nav);
 // Up and down go through the list, as in any other, and Home and End to its ends.
@@ -814,6 +812,7 @@ addEventListener('keydown', (e) => {
     : ctrl && /^[1-9]$/.test(e.key) && numbered[e.key - 1] ? () => go(numbered[e.key - 1].name)
     : e.ctrlKey && !e.altKey && (key === '/' || e.key === '?') ? showKeys
     : ctrl && key === 'f' && !$('settings').hidden ? () => $('find')?.focus()
+    : ctrl && key === 'f' && document.querySelector('#view .browse[aria-expanded=false]') ? () => document.querySelector('#view .browse').click() // everything he can do, with its search
     : ctrl && key === 'f' && document.querySelector('#view input[type=search]:not([hidden])') ? () => document.querySelector('#view input[type=search]').focus()
     : e.key === 'F1' && current !== 'welcome' ? () => tour.show({ tip: 'tour' })
     : e.key === 'F6' ? around

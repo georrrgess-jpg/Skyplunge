@@ -66,8 +66,8 @@ export async function panelCard({ ask, ui }) {
   // Saves replace the whole record, so each goes out only when the one before has come back.
   let last = Promise.resolve();
   const save = (patch) => (last = last.catch(() => {}).then(async () => {
-    const next = await ask('quick', 'save', { ...state.prefs, ...patch });
-    if (!next) throw new Error('I couldn’t save your choice.');
+    const next = await ask('quick', 'save', { ...state.prefs, ...patch }).catch(() => null);
+    if (!next) throw new Error('I couldn’t save that. Please try again.');
     state = next;
   }));
   const pick = (title, sub, key, all) => {

@@ -39,7 +39,7 @@ export function wayfinder({ ui, pageOf, above, go, editStyle, current, announce,
   /** What main knows to say about the page that has just opened. */
   function know(name, guide) {
     words = guide || {};
-    wordsOf = name;
+    wordsOf = guide ? name : '';
   }
   /** The parts of this page that can be seen now, in the order they are explained. */
   function parts() {

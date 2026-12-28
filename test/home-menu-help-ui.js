@@ -65,11 +65,10 @@ test('Shortcuts opens at the top after Settings preload and returns focus when d
   assert.equal(await p.evaluate(() => document.activeElement.classList.contains('takes')), false);
 });
 
-test('Shortcut tables follow the assigned numbers even in folded groups', async (t) => {
+test('Shortcut tables follow the assigned numbers, which are those of the list', async (t) => {
   const p = await open(t, 1160, 800);
-  assert.equal(await p.evaluate(() => document.querySelector('[data-part=Automate]').getAttribute('aria-expanded')), 'false');
   assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('#allKeys section:last-child .key-row')].map((r) => r.firstChild.textContent)),
-    ['Start', 'Tasks', 'Workshop', 'History', 'Cost coach', 'Show me first', 'When this, do that', 'Skills', 'Setups']);
+    ['Start', 'Tasks', 'Workshop', 'Learn', 'Everyday', 'Automate', 'History', 'Memory', 'Cost'], 'this one has no page of documents');
 });
 
 test('Find anything ignores Enter during composition and hands keyboard help back to its opener', async (t) => {
@@ -89,19 +88,16 @@ test('Find anything ignores Enter during composition and hands keyboard help bac
   assert.equal(await p.evaluate(() => document.activeElement.id), 'seek');
 });
 
-test('More pages includes the hidden toolbar actions and light dismissal keeps the clicked focus', async (t) => {
+test('More pages holds what the foot has no room for, and light dismissal keeps the clicked focus', async (t) => {
   const p = await open(t, 460, 660);
   await p.evaluate(() => document.querySelector('#pins .more').focus());
   await p.keyboard.press('Enter');
   assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('[role=menuitem]')].map((b) => b.children[1].textContent)),
-    ['Settings', 'What’s new', 'Privacy', 'Shortcuts', 'Full screen']);
+    ['History', 'Memory', 'Cost', 'Privacy', 'What’s new']);
   await p.keyboard.press('ArrowUp');
-  assert.equal(await p.evaluate(() => document.activeElement.children[1].textContent), 'Full screen');
-  await p.keyboard.press('ArrowUp');
-  await p.keyboard.press('Enter');
-  await p.waitFor(() => !!document.querySelector('dialog[open] .key-sheet'));
+  assert.equal(await p.evaluate(() => document.activeElement.children[1].textContent), 'What’s new');
   await p.keyboard.press('Escape');
-  await p.waitFor(() => !document.querySelector('dialog[open]'));
+  await p.waitFor(() => !document.querySelector('[role=menu]'));
   assert.equal(await p.evaluate(() => document.activeElement.matches('#pins .more')), true);
   await p.keyboard.press('Enter');
   const point = await p.evaluate(() => {

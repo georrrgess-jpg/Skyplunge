@@ -25,7 +25,7 @@ export function capabilities({ pages, index = commandIndex(pages), ui, go, draft
     show();
     if (expanded) search.focus();
   };
-  const toggle = h('button', { class: 'btn browse', 'aria-controls': grid.id, onclick: () => reset(!expanded) });
+  const toggle = h('button', { class: 'btn browse', 'aria-controls': grid.id, 'aria-keyshortcuts': 'Control+f', onclick: () => reset(!expanded) });
   const filters = groups.map((group) => h('button', { onclick: () => {
     category = group;
     show();
@@ -61,7 +61,7 @@ export function capabilities({ pages, index = commandIndex(pages), ui, go, draft
   }
 
   search.addEventListener('input', () => {
-    expanded = !!search.value.trim() || !!category || !picks.length;
+    expanded = true; // also with nothing in it: the box must not go away from under the hand
     show();
   });
   search.addEventListener('keydown', (e) => {
@@ -75,7 +75,8 @@ export function capabilities({ pages, index = commandIndex(pages), ui, go, draft
   // the available width can both change while browsing.
   grid.addEventListener('keydown', (e) => {
     if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
-    if (e.key === 'Escape') return e.preventDefault(), search.focus();
+    const above = expanded ? search : toggle;
+    if (e.key === 'Escape') return e.preventDefault(), above.focus();
     if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
     const buttons = [...grid.querySelectorAll('.cap-choice')], at = buttons.indexOf(e.target);
     if (at < 0) return;
@@ -83,7 +84,7 @@ export function capabilities({ pages, index = commandIndex(pages), ui, go, draft
     const across = buttons.findIndex((b) => b.offsetTop !== buttons[0].offsetTop);
     const columns = across < 0 ? buttons.length : across;
     const to = { ArrowUp: at - columns, ArrowDown: at + columns, ArrowLeft: at - 1, ArrowRight: at + 1, Home: 0, End: buttons.length - 1 }[e.key];
-    if (to < 0) search.focus();
+    if (to < 0) above.focus();
     else buttons[Math.min(to, buttons.length - 1)].focus();
   });
   show();

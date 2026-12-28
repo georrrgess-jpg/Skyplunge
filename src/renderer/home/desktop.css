@@ -21,4 +21,4 @@
     font-size: var(--t-3);
   }
 }
-@media (min-width: 551px) { body.toolbox #strip { padding-left: 52px; } }
+@media (min-width: 601px) { body.toolbox #strip { padding-left: 52px; } }

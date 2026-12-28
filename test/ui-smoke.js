@@ -158,7 +158,7 @@ for (const theme of ['dark', 'light']) {
 
     for (const area of ['camera', 'review']) test(area + ' in ' + theme + ' at ' + width, async (t) => {
       const p = await open(t, 'home', theme, width, height);
-      await p.evaluate((name) => document.querySelector('#cap-results button[data-area=' + name + ']').click(), area);
+      await p.evaluate((name) => tell('home:go', name), area);
       await p.waitFor(() => document.body.dataset.page !== 'start' && !document.querySelector('.bones'));
       assert.equal(await p.evaluate(() => document.body.dataset.page), area);
       assert.equal(await p.evaluate(() => document.querySelector('.trouble')?.innerText), undefined);

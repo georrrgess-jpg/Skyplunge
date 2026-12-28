@@ -9,8 +9,9 @@ const {easeOf} = require('../src/main/ease');
 const {DEFAULTS} = require('../src/main/settings');
 const {tools,preferences} = require('../src/main/daily/desktop');
 const guides = require('../src/main/daily/guide');
+const {view:dinner} = require('../src/main/daily/dinner');
 
-function preload({settings,ease,state,guide}) {
+function preload({settings,ease,state,guide,page='start',dinner}) {
   const events = {};
   window.tell = (name,data) => (events[name] || []).forEach((fn)=>fn(data));
   window.sent = [];
@@ -21,10 +22,13 @@ function preload({settings,ease,state,guide}) {
       if (name !== 'home:call') throw Error(name);
       const key = req.page+'.'+req.name;
       sent.push(req);
-      if (key === 'home.start') return {page:'quick',pages:['start','quick','paper','dinner','finish','settings','news','widgets','camera','evidence','play'],state:{state:'ready'}};
+      if (key === 'home.start') return {page,pages:['start','quick','paper','dinner','finish','settings','news','widgets','camera','evidence','play'],state:{state:'ready'}};
       if (key === 'home.there') window.ready = true;
+      if (key === 'start.view') return {ok:true,value:{pages:[],state:'ready',hints:[],needs:[],events:[],tasks:[],today:[],undated:[],ideas:[],jobs:[],spent:{},week:[]}};
       if (key === 'home.fullScreen') return {ok:true,value:req.data};
       if (key === 'start.find') return {ok:true,value:[]};
+      if (key === 'dinner.view') return {ok:true,value:structuredClone(dinner)};
+      if (req.name === 'enter') return {ok:true,value:'fixture-visit'};
       if (key === 'start.run') window.modalAtSubmission = !!document.querySelector('dialog[open]');
       if (key === 'quick.arrive') return {ok:true,value:{...state,guide}};
       if (key === 'quick.save') state.prefs=req.data;
@@ -38,73 +42,78 @@ function preload({settings,ease,state,guide}) {
 let browser;
 test.before(()=>{browser=launch();});
 test.after(()=>browser.close());
-for(const [width,height,look,docked,size] of [[1150,820,'dark',false,'normal'],[614,862,'light',true,'normal'],[465,696,'dark',true,'largest']]) {
-  test('Desktop tools, guide and keyboard at '+width+'px',async(t)=>{
+for (const [width, height, look, docked, size] of [[1150, 820, 'dark', false, 'normal'], [614, 862, 'light', true, 'normal'], [465, 696, 'dark', true, 'largest']]) {
+  test('Side panel, guide and keyboard at ' + width + 'px', async (t) => {
     const p = await browser.page(t);
-    const settings = {...DEFAULTS,look,accent:'#FFB020',hasKey:true,onboarded:true,shortcut:'Control+Shift+Space',motion:'less'};
-    const state = {tools,prefs:preferences({size}),pinned:false,docked};
-    await p.open('home',width,height,preload,{state,settings,ease:easeOf(settings,{},{zoomed:true}),guide:guides.quick});
-    await p.waitFor(()=>document.querySelector('#toolrail:not([hidden]) .tool-key'));
-    const check = async(id)=>{
-      const overflow = await p.evaluate(async()=>{
+    const settings = { ...DEFAULTS, look, accent: '#FFB020', hasKey: true, onboarded: true, shortcut: 'Control+Shift+Space', motion: 'less' };
+    const state = { tools, prefs: preferences({ size }), pinned: false, docked };
+    await p.open('home', width, height, preload, { state, settings, ease: easeOf(settings, {}, { zoomed: true }), guide: guides.guideFor('dinner', 'Dinner planner'), page: 'dinner', dinner: dinner() });
+    await p.waitFor(() => document.querySelector('.dinner-page .daily-grid') && document.querySelector('#strip .side-mode') && sent.some((x) => x.name === 'arrive'));
+    const check = async (id) => {
+      const overflow = await p.evaluate(async () => {
         await document.fonts.ready;
-        await new Promise((resolve)=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
-        return [...document.querySelectorAll('body,#strip,#page,#toolrail,.deck-tool,.deck-pin,.deck-section,.tool-key,.tool-step')].filter(e=>e.clientWidth && e.scrollWidth>e.clientWidth+2).map(e=>e.className||e.id);
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        return [...document.querySelectorAll('body, #strip, #page, .way-card, .way-card .acts')].filter((e) => e.clientWidth && e.scrollWidth > e.clientWidth + 2).map((e) => e.className || e.id);
       });
-      if (process.env.BOB_DESKTOP_CAPTURE) fs.writeFileSync(path.join(__dirname,'../test-output','48-'+width+'-'+id+'.png'),await p.screenshot());
-      assert.deepEqual(overflow,[]);
-      assert.deepEqual(p.errors,[]);
+      if (process.env.BOB_DESKTOP_CAPTURE) fs.writeFileSync(path.join(__dirname, '../test-output', '70-' + width + '-' + id + '.png'), await p.screenshot());
+      assert.deepEqual(overflow, []);
+      assert.deepEqual(p.errors, []);
     };
-    await check('launch');
-    const shortcut = (code)=>p.evaluate((code)=>document.dispatchEvent(new KeyboardEvent('keydown',{altKey:true,code,bubbles:true,cancelable:true})),code);
-    const click = (selector)=>p.evaluate((s)=>document.querySelector(s).click(),selector);
-    await p.evaluate(()=>document.querySelector('[data-key=side]').focus());
+    const click = (selector) => p.evaluate((s) => document.querySelector(s).click(), selector);
+    const shortcut = (code) => p.evaluate((code) => document.dispatchEvent(new KeyboardEvent('keydown', { altKey: true, code, bubbles: true, cancelable: true })), code);
+    const on = () => p.evaluate(() => [document.querySelector('.way-top small').textContent, document.querySelector('.way-card strong').textContent]);
+    assert.equal(await p.evaluate(() => document.body.classList.contains('toolbox')), docked);
+    await check('page');
+
+    // The side panel and the full window are one button, which says what it would do.
+    const names = () => p.evaluate(() => document.querySelector('.side-mode').getAttribute('aria-label'));
+    assert.equal(await names(), docked ? 'Full window' : 'Side panel');
+    await click('.side-mode');
+    await p.waitFor(() => sent.some((x) => x.name === 'dock'));
+    assert.equal(await names(), docked ? 'Side panel' : 'Full window');
+    await click('.side-mode');
+    await p.waitFor(() => sent.filter((x) => x.name === 'dock').length === 2);
+    assert.deepEqual(await p.evaluate(() => sent.filter((x) => x.name === 'dock').map((x) => x.data)), [!docked, docked]);
+
+    // F11 there and back leaves the keyboard where it was, and the panel as it was.
+    await p.evaluate(() => document.querySelector('.daily-grid input').focus());
     await p.keyboard.press('F11');
-    await p.waitFor(()=>document.querySelector('.screen-mode').getAttribute('aria-label') === 'Exit full screen');
-    assert.equal(await p.evaluate(()=>document.activeElement.dataset.key),'side');
+    await p.waitFor(() => document.querySelector('.screen-mode').getAttribute('aria-label') === 'Exit full screen');
+    assert.equal(await p.evaluate(() => document.activeElement === document.querySelector('.daily-grid input')), true);
     await p.keyboard.press('Escape');
-    await p.waitFor(()=>!document.body.classList.contains('full-screen'));
-    assert.equal(await p.evaluate(()=>document.body.classList.contains('toolbox')),docked);
-    await click('.screen-mode');
-    await p.waitFor(()=>document.body.classList.contains('full-screen'));
-    await p.evaluate(()=>tell('home:event',{page:'home',data:{fullScreen:false}}));
-    assert.deepEqual(await p.evaluate(()=>sent.filter((x)=>x.name==='fullScreen').map((x)=>x.data)),[true,false,true]);
-    await p.evaluate(()=>document.querySelector('[data-toolkey=guide]').focus());
-    await p.keyboard.press('Enter');
-    await p.waitFor(()=>!!document.querySelector('.deck-grid.guide-target'));
-    assert.equal(await p.evaluate(()=>document.activeElement.dataset.toolkey),'next');
-    await shortcut('ArrowDown');
-    await p.waitFor(()=>!!document.querySelector('.deck-section.guide-target'));
+    await p.waitFor(() => !document.body.classList.contains('full-screen'));
+    assert.equal(await p.evaluate(() => document.body.classList.contains('toolbox')), docked);
+
+    // One guide, by its button and by its keys. It covers nothing it speaks of.
+    await click('#strip .around');
+    await p.waitFor(() => !!document.querySelector('.way-card'));
+    const [first] = await on();
+    assert.match(first, /^1 of [2-9]$/);
     await check('guide');
-    const where = await p.evaluate(()=>({
-      target:document.querySelector('.guide-target').getBoundingClientRect().top,
-      rail:document.querySelector('#toolrail').getBoundingClientRect().bottom,
-      scroll:document.querySelector('#page').scrollTop,
-      active:document.activeElement.dataset.toolkey,
-    }));
-    assert.ok(where.target>=where.rail,JSON.stringify(where));
+    await shortcut('ArrowDown');
+    assert.match((await on())[0], /^2 of/);
+    const where = await p.evaluate(() => {
+      const [a, b] = ['.way-card', '.way-ring'].map((s) => document.querySelector(s).getBoundingClientRect());
+      return { card: [a.top, a.bottom, a.left, a.right], ring: [b.top, b.bottom, b.left, b.right], h: innerHeight, w: innerWidth };
+    });
+    const { card, ring } = where;
+    assert.ok(card[0] >= 0 && card[1] <= where.h && card[2] >= 0 && card[3] <= where.w, JSON.stringify(where));
+    assert.ok(ring[1] - ring[0] > where.h * 0.5 || card[0] >= ring[1] || card[1] <= ring[0] || card[2] >= ring[3] || card[3] <= ring[2], JSON.stringify(where));
     await shortcut('KeyR');
-    assert.equal(await p.evaluate(()=>sent.filter(r=>r.name==='narrate' && r.data==='setup').length),2);
+    await p.waitFor(() => sent.some((x) => x.name === 'narrate' && x.data));
     await shortcut('KeyJ');
-    assert.equal(await p.evaluate(()=>document.activeElement.dataset.key),'side');
+    assert.equal(await p.evaluate(() => !!document.activeElement.closest('.dinner-page')), true, 'the keyboard goes to what is spoken of');
     await shortcut('KeyG');
-    assert.equal(await p.evaluate(()=>document.activeElement.dataset.toolkey),'guide');
-    await click('[data-key=voice]');
-    await p.waitFor(()=>document.querySelector('#page').dataset.spoken==='off');
-    await click('[data-key=earlier-dinner]');
-    await p.waitFor(()=>document.querySelector('.deck-tool').dataset.key==='dinner');
-    await check('order');
-    await click('[data-key=choose-paper]');
-    await p.waitFor(()=>!document.querySelector('[data-guide=launch] [data-key=paper]') && document.querySelector('[data-key=choose-paper]').getAttribute('aria-pressed')==='false');
-    await click('[data-key=pin]');
-    await p.waitFor(()=>document.querySelector('[data-key=pin]').textContent==='Hide widget');
-    await p.evaluate(()=>tell('home:event',{page:'quick-control',data:{page:'quick',request:{act:'guide'}}}));
-    await p.waitFor(()=>!!document.querySelector('.guide-target'));
-    assert.equal(await p.evaluate(()=>sent.filter(r=>r.name==='narrate' && r.data==='launch').length),1);
-    await click('[data-toolkey=guide]');
-    await click('[data-key=dinner]');
-    assert.equal(await p.evaluate(()=>sent.filter(r=>r.name==='open').at(-1).data),'dinner');
-    assert.deepEqual(p.errors,[]);
+    assert.equal(await p.evaluate(() => !!document.querySelector('.way-card, .way-ring')), false);
+
+    // Asked for by voice it is read aloud, since then nobody is looking at the text.
+    const before = await p.evaluate(() => sent.filter((x) => x.name === 'narrate' && x.data).length);
+    await p.evaluate(() => tell('home:event', { page: 'quick-control', data: { page: 'dinner', request: { act: 'guide' } } }));
+    await p.waitFor(() => !!document.querySelector('.way-card'));
+    assert.equal(await p.evaluate(() => sent.filter((x) => x.name === 'narrate' && x.data).length), before + 1);
+    await p.evaluate(() => tell('home:event', { page: 'quick-control', data: { page: 'dinner', request: { act: 'end' } } }));
+    assert.equal(await p.evaluate(() => !!document.querySelector('.way-card')), false);
+    assert.deepEqual(p.errors, []);
   });
 }
 
@@ -112,7 +121,7 @@ test('The finder submits only genuinely typed requests as direct, once its modal
   const p = await browser.page(t);
   const settings = {...DEFAULTS,hasKey:true,onboarded:true,shortcut:'Control+Shift+Space',motion:'less'};
   const state = {tools,prefs:preferences(),pinned:false,docked:false};
-  await p.open('home',1150,820,preload,{state,settings,ease:easeOf(settings,{},{zoomed:true}),guide:guides.quick});
+  await p.open('home',1150,820,preload,{state,settings,ease:easeOf(settings,{},{zoomed:true}),guide:guides.guideFor('start')});
   await p.evaluate(()=>document.querySelector('#seek').click());
   await p.waitFor(()=>document.activeElement === document.querySelector('#finder input'));
   await p.type('open my dinner plan full screen');

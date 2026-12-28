@@ -59,7 +59,7 @@ body { display: grid; grid-template: 44px minmax(0, 1fr) / 248px minmax(0, 1fr);
 :is(.customize, .keys).shortcuts span { display: none; }
 .full-screen #strip { padding-right: 12px; }
 @media (max-width: 1120px) { .shortcuts span { display: none; } }
-@media (max-width: 600px) { .shortcuts { padding-inline: 6px; } }
+@media (max-width: 700px) { .shortcuts { padding-inline: 6px; } }
 .where b { font-weight: var(--w-2); color: var(--cream); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* This is a label. The selected control is already outlined in the sidebar. */
 :root[data-contrast='high'] #strip .where b[aria-current] { box-shadow: none !important; }
@@ -83,16 +83,16 @@ body { display: grid; grid-template: 44px minmax(0, 1fr) / 248px minmax(0, 1fr);
 
 /* At narrow sizes Windows still needs its caption buttons. Give the page name the rest of the title bar and keep the controls in
    one row just below it. */
-@media (max-width: 550px) {
+@media (max-width: 600px) {
   body:not([data-page='welcome']) { grid-template-rows: calc(48px + max(32px, var(--hit))) minmax(0, 1fr); }
   body #strip { display: flex; flex-wrap: wrap; align-content: start; gap: 0 2px; padding: 44px 8px 4px 0; position: relative; }
-  #strip .where { position: absolute; inset: 0 calc(min(152px, 34vw) - 8px) auto 6px; height: 44px; margin: 0; font-size: var(--t-3); }
+  #strip .where { position: absolute; inset: 0 min(152px, 34vw) auto 6px; height: 44px; margin: 0; font-size: var(--t-3); }
   #strip .where::before { display: none; }
   .full-screen #strip .where { right: 0; }
   #strip .icon-btn { height: max(32px, var(--hit)); }
   #strip .shortcuts { justify-content: center; min-width: max(32px, var(--hit)); min-height: max(32px, var(--hit)); padding-inline: 6px; }
 }
-@media (min-width: 470px) and (max-width: 550px) { #strip .shortcuts:is(.side-mode, .around) span { display: inline; } }
+@media (min-width: 470px) and (max-width: 600px) { #strip .shortcuts:is(.side-mode, .around) span { display: inline; } }
 @media (max-width: 330px) { #strip .shortcuts:is(.customize, .keys) { display: none; } } /* they are behind “More” in the list */
 @media (max-width: 620px) {
   #strip:not(.deep) .where b { white-space: normal; line-height: 1.22; overflow-wrap: anywhere; }
