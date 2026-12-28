@@ -136,4 +136,4 @@ async function cloud(ctx, paragraph, { style, files }, { signal, current, verify
   return text && await verify() && !signal.aborted && inScope() ? text : '';
 }
 
-module.exports = { cloud, wordAt, small, BRIEF };
+module.exports = { cloud, wordAt, small, modelFor, BRIEF };

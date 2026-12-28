@@ -1551,6 +1551,24 @@ function oneRect(range) {
   }
 }
 
+// The same for words that may run over the end of a line: one rectangle for each line they stand on.
+function allRects(range) {
+  const array = arrays(), a = get(range, RANGE_OF.Rectangles, GetObject), rects = [];
+  if (!a) return rects;
+  try {
+    const at = new Int32Array(1), end = new Int32Array(1), value = new Float64Array(1);
+    if (array.dimensions(a) !== 1 || array.size(a) !== 8 || array.lower(a, 1, at) || array.upper(a, 1, end) || (end[0] - at[0] + 1) % 4) return rects;
+    for (let rect = []; at[0] <= end[0] && rects.length < 6; at[0]++) {
+      if (array.read(a, at, value) || !Number.isFinite(value[0])) return [];
+      rect.push(value[0]);
+      if (rect.length === 4) { rects.push(rect); rect = []; }
+    }
+    return rects;
+  } finally {
+    array.free(a);
+  }
+}
+
 function caretOf(range, box, text) {
   let rect = oneRect(range);
   // Some providers give an empty array for a collapsed selection. Take
@@ -1613,14 +1631,14 @@ function paragraphOffset(paragraph, pattern) {
       return compare(part, START, paragraph, START) === 0 ? offset : null;
     }));
 }
-function positionOf(range, pattern, coarse) {
+function positionOf(range, pattern, coarse, limit = 32) {
   return using(get(range, RANGE_OF.Clone, GetObject), (paragraph) => {
     if (method(paragraph, RANGE_OF.Expand, Give)(paragraph, PARAGRAPH)) return null;
     const start = compare(paragraph, START, range, START), end = compare(paragraph, END, range, START);
     if (start == null || start > 0 || end == null || end < 0) return null;
     const line = coarse ? null : paragraphOffset(paragraph, pattern);
     const after = !end ? '' : using(get(range, RANGE_OF.Clone, GetObject), (part) => {
-      const moved = [0], limit = 32;
+      const moved = [0];
       if (method(part, RANGE_OF.MoveEnd, Shift)(part, END, ONE_LETTER, limit, moved) || moved[0] <= 0 || moved[0] > limit) return null;
       const beyond = compare(part, END, paragraph, END);
       if (beyond == null || (beyond > 0 && method(part, RANGE_OF.MatchEnd, MatchEnd)(part, END, paragraph, END)) ||
@@ -1631,6 +1649,57 @@ function positionOf(range, pattern, coarse) {
       return takeString(s).split(paragraphBreak, 1)[0].replace(/[\uD800-\uDBFF]$/, '');
     });
     return { line, after };
+  });
+}
+
+// The paragraph at the cursor and a little of what stands before it: whoever writes without a pause has left the last one by
+// the time somebody looks. A look at more than this would be a look at what they are not writing.
+const BEFORE = 900;
+function aroundOf(range) {
+  const part = get(range, RANGE_OF.Clone, GetObject);
+  if (!part) return null;
+  const moved = [0];
+  if (method(part, RANGE_OF.Expand, Give)(part, PARAGRAPH) || method(part, RANGE_OF.MoveEnd, Shift)(part, START, ONE_LETTER, -BEFORE, moved)) { release(part); return null; }
+  return part;
+}
+
+// Puts the cursor back where it was before a word was corrected: over exactly the words that lie between, or not at all.
+function walk(range, { text, back }) {
+  const units = [...new Intl.Segmenter().segment(text)].length, end = back ? START : END;
+  for (const count of new Set([text.length, units])) {
+    const done = using(get(range, RANGE_OF.Clone, GetObject), (part) => {
+      const moved = [0], by = back ? -count : count;
+      return !method(part, RANGE_OF.MoveEnd, Shift)(part, end, ONE_LETTER, by, moved) && moved[0] === by && limitedText(part, text.length) === text &&
+        !method(part, RANGE_OF.MatchEnd, MatchEnd)(part, back ? END : START, part, end) && !method(part, RANGE_OF.Select, Do)(part);
+    });
+    if (done) return true;
+  }
+  return false;
+}
+
+// Where some words of the text around the cursor stand on the screen, for the lines of the proofreader. The text has
+// to be letter by letter the one that was looked at, and so has each of the words; else there is no place to draw at.
+function spotsOf(range, box, { text, places, select }) {
+  return using(aroundOf(range), (paragraph) => {
+    if (limitedText(paragraph, text.length + 8) !== text) return null;
+    const lengths = [...new Intl.Segmenter().segment(text)], units = (from, to) => lengths.filter((g) => g.index >= from && g.index < to).length;
+    return places.map(([from, to]) => {
+      const words = text.slice(from, to);
+      for (const [skip, count] of [[from, to - from], [units(0, from), units(from, to)]]) {
+        const rects = using(get(paragraph, RANGE_OF.Clone, GetObject), (part) => {
+          const moved = [0];
+          if (skip && (method(part, RANGE_OF.MoveEnd, Shift)(part, START, ONE_LETTER, skip, moved) || moved[0] !== skip)) return null;
+          if (method(part, RANGE_OF.MatchEnd, MatchEnd)(part, END, part, START) ||
+              method(part, RANGE_OF.MoveEnd, Shift)(part, END, ONE_LETTER, count, moved) || moved[0] !== count || (words && limitedText(part, words.length) !== words)) return null;
+          if (select && !method(part, RANGE_OF.Select, Do)(part)) return true;
+          if (select) return null;
+          // What is scrolled out of the field has no place, or one outside of it.
+          return allRects(part).map((r) => r.map(Math.round)).filter(([x, y, w, h]) => w > 0 && h > 0 && h < 400 && x >= box.x - 2 && y >= box.y - 2 && x + w <= box.x + box.w + 2 && y + h <= box.y + box.h + 2);
+        });
+        if (rects) return rects;
+      }
+      return null;
+    });
   });
 }
 
@@ -1753,17 +1822,23 @@ function writing(m) {
         now.window === field.window && compare(range, START, live, START) === 0 && compare(range, END, live, END) === 0) && current();
     if (!current()) return null;
     if (match) return literal(range, match, confirm);
-    const evidence = m.position === true ? {} : null;
+    if (m.walk) return confirm() && walk(range, m.walk) ? { walked: true } : null;
+    if (m.spots) {
+      if (m.spots.select && !confirm()) return null;
+      const rects = spotsOf(range, box, m.spots);
+      return rects && (m.spots.select || confirm()) ? { spots: rects, box } : null;
+    }
+    const evidence = m.position === true ? {} : null, no = m.whole ? checks.secretive : checks.sensitive;
     const text = prefix(range, letters, evidence);
-    if (text == null || (m.suggest && checks.sensitive(text))) return null;
+    if (text == null || (m.suggest && no(text))) return null;
     const caret = caretOf(range, box, text);
     let position;
     if (evidence) {
       if (!confirm()) return null;
-      position = positionOf(range, pattern, evidence.coarse) || { line: null, after: null };
-      if (checks.sensitive(text + (position.after || ''))) return null;
+      position = positionOf(range, pattern, evidence.coarse, m.whole ? checks.MAX : 32) || { line: null, after: null };
+      if (no(text + (position.after || ''))) return null;
     }
-    return confirm() ? { ...field, text, ...position, caret, readonly: false, password: false } : null;
+    return confirm() ? { ...field, text, ...position, caret, ...(m.whole && { box, around: using(aroundOf(range), (r) => limitedText(r, checks.MAX * 2 + BEFORE)) }), readonly: false, password: false } : null;
   });
 }
 

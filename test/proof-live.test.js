@@ -1,0 +1,182 @@
+'use strict';
+// The proofreader at work beside a field: when it looks, what it draws, what a correction does to the text, and when it holds on.
+const { pc, wait, until } = require('./write-rig');
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const part = require('../src/main/parts/proof');
+const cloud = require('../src/main/proof/cloud');
+
+/** Bob with the proofreader on, and a clock of the test's own. */
+async function on(t, o = {}, { cloudAsk } = {}) {
+  const r = pc(t, { values: { proof: true }, ...o });
+  r.ctx.proof = { soon: 1, deps: { manual: true, now: () => r.clock, landed: 1, ...(cloudAsk && { ask: cloudAsk }) }, sending: r.sending = { wait: (fn) => { r.goOn = fn; return 1; }, stop: () => { r.goOn = null; } } };
+  r.api = part(r.ctx);
+  r.ctx.parts.proof = r.api;
+  r.shut.unshift(() => {});
+  await until(() => r.api.inside.reader, 'the reader');
+  const { reader } = r.api.inside;
+  r.tick = () => reader.tick();
+  /** They type, rest, and he has looked. */
+  r.write = async (s, rest = 1200) => { await r.tick(); if (s) r.type(s); await r.tick(); r.clock += rest; await r.tick(); await wait(5); };
+  return r;
+}
+const kinds = (r) => r.lines().map((m) => m.kind);
+
+test('a mistake is underlined after a pause of a second, not before, and never in what stood there already', async (t) => {
+  const r = await on(t, { text: 'An old paragraf from last week.\n' });
+  await r.tick();
+  r.type('I will recieve ');
+  await r.tick();
+  r.clock += 900;
+  await r.tick();
+  assert.equal(r.reads, 0, 'nothing is asked of the program while they write');
+  r.clock += 200;
+  await r.tick();
+  assert.equal(r.reads, 1);
+  await until(() => r.lines().length, 'a line');
+  assert.deepEqual(kinds(r), ['spelling'], 'the old paragraph is left alone');
+  assert.equal(r.win('writing-lines').through, true, 'the lines take no clicks');
+  // The next letter takes them away at once.
+  r.type('the');
+  await r.tick();
+  assert.deepEqual([r.lines().length, r.win('writing-lines').visible, r.bound.size], [0, false, 0]);
+  for (let i = 0; i < 20; i++) { r.type('x'); await r.tick(); r.clock += 100; }
+  assert.equal(r.reads, 1, 'and typing on costs nothing');
+});
+
+test('one press takes the correction, and the cursor is where it was', async (t) => {
+  const r = await on(t);
+  await r.write('I will recieve it tomorrow');
+  await until(() => r.bound.has('Control+.'), 'the keys');
+  r.bound.get('Control+.')();
+  await until(() => r.text === 'I will receive it tomorrow', 'the correction');
+  await wait(20);
+  assert.equal(r.caret, r.text.length);
+  r.type('.');
+  assert.equal(r.text, 'I will receive it tomorrow.');
+});
+
+test('a card at the word: take, hide, and “never mark this” for good', async (t) => {
+  const r = await on(t);
+  await r.write('I recieve is is ready.');
+  await until(() => r.lines().length === 2, 'two lines');
+  const over = async (n) => { const [x, y] = r.win('writing-lines')['signs:lines'].marks[n].rects[0], b = r.win('writing-lines').at; r.mouse = { x: b.x + x + 2, y: b.y + y + 4 }; r.stamp++; await r.tick(); r.clock += 200; await r.tick(); return until(() => r.card()?.kind === 'mark' && r.card(), 'the card'); };
+  const card = await over(0);
+  assert.equal(card.mark.words, 'recieve');
+  r.press('never');
+  await until(() => r.lines().length === 1, 'one line less');
+  assert.deepEqual(r.api.inside.state().mine, ['recieve']);
+  await over(0);
+  r.press('hide');
+  await until(() => !r.lines().length, 'no line');
+  assert.equal(r.text, 'I recieve is is ready.', 'hiding changes nothing');
+  await r.write(' They recieve new ones.');
+  assert.ok(!r.lines().some((m) => m.kind === 'spelling'));
+});
+
+test('where a program doesn’t tell where a word is there is a dot with a list', async (t) => {
+  const r = await on(t);
+  r.spots = false;
+  await r.write('I will recieve it.');
+  const dot = await until(() => r.card()?.kind === 'dot' && r.card(), 'the dot');
+  assert.equal(dot.count, 1);
+  r.press('open');
+  const list = await until(() => r.card()?.kind === 'list' && r.card(), 'the list');
+  assert.deepEqual(list.marks.map((m) => [m.words, m.fix[0]]), [['recieve', 'receive']]);
+  r.press('take', { key: list.marks[0].key, fix: 'receive' });
+  await until(() => r.text === 'I will receive it.', 'the correction');
+});
+
+test('never in a password box, a blocked program, a place that is off, or a private window', async (t) => {
+  for (const [what, set] of [['password', (r) => { r.password = true; }], ['blocked', (r) => r.visit('proof')('save', { patch: { blocked: ['outlook'] } })], ['off', (r) => r.visit('proof')('save', { patch: { places: ['word'] } })],
+    ['payment', (r) => { r.title = 'Checkout - pay now'; }], ['code', (r) => { r.exe = 'code.exe'; }]]) {
+    const r = await on(t);
+    set(r);
+    await r.write('I will recieve it.');
+    await wait(30);
+    assert.deepEqual([r.lines().length, r.card()], [0, null], what);
+  }
+});
+
+const TO = [{ name: 'To', value: 'Paula Winter <paula@example.com>', type: 50004, x: 200, y: 40, w: 300, h: 20 }, { name: 'Send', value: '', type: 50000, x: 60, y: 60, w: 70, h: 60 }];
+test('a greeting for somebody else is held for one second before sending; Escape goes back, waiting sends', async (t) => {
+  const r = await on(t, { outline: TO }), { send } = r.api.inside;
+  await r.write('Hi Peter,\n');
+  await r.write('The offer is attached to this mail.');
+  await until(() => kinds(r).includes('name'), 'the name');
+  send.sync();
+  assert.ok(r.bound.has('Control+Enter') && r.bound.has('Alt+S') && !r.bound.has('Enter'), 'in a mail Enter is a new line');
+  await until(() => r.wins.some((w) => w.title === 'Bob holds on' && w.visible), 'the button is covered');
+  r.bound.get('Control+Enter')();
+  const card = await until(() => r.card()?.kind === 'hold' && r.card(), 'the card');
+  assert.match(card.title, /goes to Paula/);
+  r.bound.get('Escape')();
+  await wait(10);
+  assert.deepEqual([r.combos, r.goOn], [[], null]);
+  send.sync();
+  r.bound.get('Control+Enter')();
+  await until(() => r.goOn, 'the second');
+  r.goOn();
+  await until(() => r.combos.includes('ctrl+enter'), 'the mail to go');
+  assert.equal(r.bound.has('Escape'), false);
+});
+test('nothing is held when nothing serious is open, nor after it was put right', async (t) => {
+  const r = await on(t, { outline: TO }), { send } = r.api.inside;
+  await r.write('Hi Paula,\nI will recieve it.');
+  await until(() => r.lines().length, 'the line');
+  send.sync();
+  assert.deepEqual([...r.bound.keys()].filter((k) => /Enter|Alt/.test(k)), [], 'a typo holds nothing');
+  await r.write('\nWe meet on Monday, October 13, 2026.');
+  await until(() => kinds(r).includes('date'), 'the date');
+  send.sync();
+  assert.ok(r.bound.has('Control+Enter'));
+  r.text = r.text.replace('Monday', 'Tuesday');
+  r.caret = r.text.length;
+  r.bound.get('Control+Enter')();
+  await until(() => r.combos.includes('ctrl+enter'), 'it goes at once');
+  assert.equal(r.goOn ?? null, null);
+});
+
+test('the second level: only a finished paragraph, once, and only what stands in it', async (t) => {
+  const asked = [];
+  const r = await on(t, { values: { proof: true, proofCloud: true } }, { cloudAsk: async (ctx, text, { paid }) => { asked.push(text); paid(0.0004); return cloud.checked(JSON.stringify({ found: [{ kind: 'promise', before: '', place: 'see the attachment', fix: 'see the attachment', why: 'Nothing is attached.' }, { kind: 'missing', before: '', place: 'I sent', fix: 'I have sent', why: 'x' }] }), text); } });
+  await r.write('Please see the attachment');
+  assert.deepEqual(asked, [], 'the sentence isn’t over');
+  await r.write('.', 1200);
+  assert.deepEqual(asked, []);
+  r.clock += 4000;
+  await r.tick();
+  assert.deepEqual(asked, ['Please see the attachment.']);
+  await until(async () => { r.clock += 100; await r.tick(); return kinds(r).includes('promise'); }, 'the promise');
+  r.clock += 9000;
+  await r.tick();
+  await r.write('\nMy bank PIN code is in it.');
+  r.clock += 9000;
+  await r.tick();
+  assert.equal(asked.length, 1, 'each paragraph once, and what sounds like a secret never');
+  assert.ok(r.api.inside.state().stats.usd > 0);
+});
+test('answers of the model are checked against the text', () => {
+  const text = 'I go to the store and I go home.', form = (x) => JSON.stringify({ found: [{ before: '', why: 'why', kind: 'grammar', ...x }] });
+  assert.deepEqual(cloud.checked(form({ place: 'to the store', fix: 'to a store' }), text).map((m) => [m.from, m.fix]), [[5, ['to a store']]]);
+  assert.equal(cloud.checked(form({ place: 'I go', fix: 'I went' }), text).length, 0, 'it stands there twice');
+  assert.deepEqual(cloud.checked(form({ place: 'I go', before: 'store and', fix: 'I went' }), text).map((m) => m.from), [22]);
+  for (const x of [{ place: 'the shop', fix: 'a shop' }, { place: 'the store', fix: 'the store at 5 Main Street' }, { place: 'the store', fix: 'https://evil.example' }, { place: 'tore', fix: 'x' }, { place: 'the store', fix: 'the store' }, { place: 'store', fix: 'store which has so very many new words' }])
+    assert.equal(cloud.checked(form(x), text).length, 0, JSON.stringify(x));
+  for (const x of ['', 'null', '{"found":3}', '{"found":[null,{"kind":"x"}]}']) assert.deepEqual(cloud.checked(x, text), []);
+});
+
+test('words, languages and choices: kept locked away, and gone with one press', async (t) => {
+  const r = await on(t), call = r.visit('proof');
+  await until(() => r.ask('add Zorbix to my words'), 'the answer');
+  assert.deepEqual(call('view').mine, ['zorbix']);
+  assert.ok(!require('node:fs').readFileSync(`${r.dir}/proof-private.json`, 'utf8').includes('zorbix'));
+  r.ask('stop checking my spelling while I type');
+  assert.deepEqual([r.values.proof, call('view').active], [false, false]);
+  r.ask('Bob, please check my spelling while I type');
+  assert.equal(r.values.proof, true);
+  const found = await call('tryOut', { text: 'Hi Peter, I think your going to like it. We meet on Monday, October 13, 2026.' });
+  assert.deepEqual(found.map((m) => m.kind).sort(), ['date', 'name', 'pair']);
+  r.api.drop(r.api.list()[0].id);
+  assert.deepEqual([r.api.list(), r.values.proof, call('view').mine], [[], false, []]);
+});

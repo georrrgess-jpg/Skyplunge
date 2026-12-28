@@ -6,9 +6,9 @@ The texts are paragraphs of the English Web Treebank (mails, forums, reviews and
 
 | | Mistakes | Found | Missed | Right word offered | Real, but not in the linguists' list | Wrongly marked |
 | --- | --- | --- | --- | --- | --- | --- |
-| As they were written | 87 | 39 | 48 | 37 | 8 | 4 |
+| As they were written | 87 | 39 | 48 | 37 | 8 | 3 |
 | Misspelled word put in | 66 | 60 | 6 | 60 | 0 | 2 |
-| Doubled word put in | 40 | 40 | 0 | 40 | 2 | 0 |
+| Doubled word put in | 40 | 40 | 0 | 40 | 2 | 1 |
 | "their" for "there" and other pairs put in | 58 | 32 | 26 | 32 | 0 | 1 |
 | Wrong weekday put in | 41 | 41 | 0 | 41 | 1 | 0 |
 | Wrong name in the greeting put in | 41 | 41 | 0 | 41 | 0 | 2 |

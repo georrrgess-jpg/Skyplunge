@@ -1,0 +1,62 @@
+/* The small card beside the text: a correction, a list of them, the gaps of a template, "Hold on". The window is 16 px larger on
+   each side than the card, for the shadow. */
+html, body { height: 100%; background: transparent; overflow: hidden; }
+[hidden] { display: none !important; }
+#card { position: absolute; left: 16px; top: 16px; box-sizing: border-box; width: max-content; max-width: 340px; border-radius: var(--r-3); background: var(--glass); box-shadow: var(--glass-shadow), 0 0 0 1px var(--glass-line); color: var(--cream); font-size: var(--t-2); line-height: var(--lh); overflow: hidden; }
+:root[data-contrast='high'] #card { box-shadow: 0 0 0 2px var(--line-2); }
+#card.wide { width: 340px; }
+h1 { font-size: var(--t-3); font-weight: var(--w-2); line-height: 1.35; letter-spacing: -0.01em; overflow-wrap: anywhere; }
+.pad { padding: 12px 14px; }
+.why { color: var(--dust); overflow-wrap: anywhere; }
+.fixes { display: flex; flex-wrap: wrap; gap: 6px; }
+.fixes + .why, .why + .fixes { margin-top: 8px; }
+button { font: inherit; }
+.fix, .act { min-height: var(--hit); padding: 4px 12px; border-radius: var(--r-2); font-weight: var(--w-2); transition: background var(--d-quick), filter var(--d-quick), scale var(--d-press); }
+.fix { max-width: 100%; background: var(--fill-2); box-shadow: inset 0 0 0 1px var(--line-2); font-size: var(--t-3); text-align: left; overflow-wrap: anywhere; }
+.fix.main, .act.main { background: var(--key-face); box-shadow: var(--key-light); color: var(--on-key); }
+.act { background: var(--fill-2); box-shadow: inset 0 0 0 1px var(--line); }
+:is(.fix, .act):hover { background: var(--fill-3); }
+:is(.fix, .act).main:hover { background: var(--key-face); filter: brightness(0.93); }
+:is(.fix, .act):active { scale: 0.96; }
+.quiet { min-height: 28px; padding: 2px 9px; border-radius: var(--r-1); color: var(--dust); }
+.quiet:hover { background: var(--fill-2); color: var(--cream); }
+.foot { display: flex; align-items: center; flex-wrap: wrap; gap: 2px; padding: 5px 6px; border-top: 1px solid var(--line); }
+.foot .space { flex: 1; }
+kbd { margin-left: 6px; padding: 1px 6px; border-radius: 6px; background: var(--fill-2); color: var(--dust); font: var(--w-2) var(--t-1)/1.4 inherit; font-family: inherit; }
+.main kbd { background: color-mix(in srgb, var(--on-key) 14%, transparent); color: inherit; }
+:focus-visible { outline: 2px solid var(--tint); outline-offset: 2px; }
+
+/* A dot where a program doesn't say where its words are */
+#card.dot { border-radius: 99px; }
+.dot button { display: flex; align-items: center; gap: 7px; height: var(--hit); padding: 0 12px 0 10px; font-weight: var(--w-2); font-variant-numeric: tabular-nums; }
+.dot button:hover { background: var(--fill-2); }
+.dot i { width: 10px; height: 10px; border-radius: 50%; background: var(--amber); }
+.dot .serious { border-radius: 2px; rotate: 45deg; background: var(--coral); }
+
+.rows { max-height: 264px; overflow: hidden auto; }
+.row { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px 8px; padding: 9px 8px 9px 14px; }
+.row + .row { border-top: 1px solid var(--line); }
+.row b { font-weight: var(--w-2); overflow-wrap: anywhere; }
+.row s { color: var(--dust); overflow-wrap: anywhere; }
+.row .why { font-size: var(--t-1); }
+.row .fixes { justify-content: end; }
+
+/* The gaps */
+form { display: grid; gap: 10px; }
+.gaps { display: grid; gap: 10px; max-height: 320px; margin: 0 -14px; padding: 3px 14px; overflow: hidden auto; }
+label { display: grid; gap: 4px; }
+label > span { display: flex; justify-content: space-between; gap: 10px; color: var(--dust); font-size: var(--t-1); }
+label > span em { font-style: normal; color: var(--tint); text-align: right; }
+:is(input, textarea, select) { width: 100%; box-sizing: border-box; min-height: 34px; padding: 6px 10px; border: 0; border-radius: var(--r-2); background: var(--well); box-shadow: inset 0 0 0 1px var(--edge); color: var(--cream); font: inherit; font-size: var(--t-3); }
+textarea { min-height: 62px; resize: none; }
+:is(input, textarea, select):focus { outline: 2px solid var(--tint); outline-offset: 0; }
+.bad :is(input, textarea, select) { box-shadow: inset 0 0 0 1.5px var(--coral); }
+.bad small { color: var(--coral); }
+.ends { display: flex; justify-content: end; gap: 8px; }
+
+.hold h1::before { content: ''; display: inline-block; width: 9px; height: 9px; margin-right: 9px; border-radius: 2px; rotate: 45deg; background: var(--coral); }
+.hold .bar { height: 3px; background: var(--fill-2); }
+.hold .bar i { display: block; height: 100%; background: var(--bob); transform-origin: 0 50%; animation: run 1s linear forwards; }
+@keyframes run { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+@media (prefers-reduced-motion: no-preference) { #card { animation: come var(--d-quick) var(--out); } }
+@keyframes come { from { opacity: 0; transform: translateY(3px); } }
