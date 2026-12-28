@@ -629,7 +629,7 @@ test('files that are dropped on the bar are "these", and he asks what to do with
   const said = b.full.at(-1);
   assert.equal(said.text, 'Got them. What shall I do with these 2 PDFs?');
   assert.deepEqual(said.acts.map((a) => a.label), ['Make one PDF', 'Make smaller', 'Zip']);
-  for (const [names, labels] of [[['a.docx'], 'To PDF,Zip'], [['a.docx', 'b.pptx'], 'To PDFs,Zip'], [['a.csv', 'b.xlsx'], 'Make one Excel file,Zip'], [['a.csv'], 'To Excel,Zip'], [['a.zip'], 'Unzip'], [['a.jpg', 'b.pdf'], 'Make one PDF,Zip'], [['a.pdf'], 'Make smaller,Split,Zip'], [['a.jpg', 'b.png'], 'Make one PDF,Make smaller,Zip'], [['a.mp4'], 'Zip']]) {
+  for (const [names, labels] of [[['a.docx'], 'To PDF,Zip'], [['a.docx', 'b.pptx'], 'To PDFs,Zip'], [['a.csv', 'b.xlsx'], 'Make one Excel file,Zip'], [['a.csv'], 'To Excel,Zip'], [['a.zip'], 'Unzip'], [['a.jpg', 'b.pdf'], 'Make one PDF,Zip'], [['a.pdf'], 'Sign or change it,Make smaller,Split'], [['a.jpg', 'b.png'], 'Make one PDF,Make smaller,Zip'], [['a.mp4'], 'Zip']]) {
     names.forEach((f) => b.put(`Desktop/${f}`, 'x'));
     await skill.given(names.map((f) => b.at(`Desktop/${f}`)));
     const { acts } = b.full.at(-1);

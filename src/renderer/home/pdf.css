@@ -1,6 +1,4 @@
 /* "Work on a PDF": the pages as pictures with what lies on them, and one tool beside them. The frame round both is in desk.css. */
-[data-page='pdf'], [data-area='pdf'] { --area: #ffb3a1; }
-:root[data-look='light'] :is([data-page='pdf'], [data-area='pdf']) { --area: #a23a22; }
 .dk-stage.pd-stage { --dk-rest: 296px; grid-template-columns: minmax(0, 1fr) 320px; }
 .pd-stage .k-reader > header .acts { flex-wrap: nowrap; }
 .pd-pages { display: grid; justify-items: center; gap: var(--gap-4); margin: 0 auto; }
@@ -8,7 +6,7 @@
 .pd-leaf { position: relative; container-type: inline-size; width: 100%; max-width: 100%; border-radius: 3px; background: white; box-shadow: 0 0 0 1px var(--kit-paper-line), 0 12px 26px -22px rgba(0, 0, 0, 0.7); overflow: hidden; }
 .pd-leaf img { display: block; width: 100%; height: 100%; user-select: none; }
 .pd-leaf img:not([src]) { visibility: hidden; }
-.pd-leaf[data-bad]::after { content: attr(data-bad); position: absolute; inset: 0; display: grid; place-items: center; padding: 20px; text-align: center; font-size: var(--t-2); color: #55504a; }
+.pd-leaf[data-bad]::after { content: attr(data-bad); position: absolute; inset: 0; display: grid; place-items: center; padding: 20px; text-align: center; font-size: var(--t-2); color: color-mix(in srgb, var(--kit-print) 72%, white); }
 .pd-lay { position: absolute; inset: 0; }
 .pd-aim { cursor: crosshair; touch-action: none; }
 
@@ -18,20 +16,20 @@
 .pd-spot.pd-word { box-shadow: inset 0 -1.5px 0 var(--kit-paper-wait); background: none; }
 .pd-spot.pd-word[data-on] { background: color-mix(in srgb, var(--kit-paper-here) 42%, transparent); mix-blend-mode: multiply; }
 .pd-aim .pd-spot { pointer-events: none; }
-.pd-blank { position: absolute; display: flex; align-items: flex-end; padding-left: 2px; border-radius: 2px; background: color-mix(in srgb, var(--kit-paper-here) 28%, transparent); font: calc(var(--pd-size, 10) * var(--pd-pt)) / 1.15 Arial, 'Liberation Sans', sans-serif; color: #12131a; white-space: nowrap; overflow: hidden; cursor: pointer; }
+.pd-blank { position: absolute; display: flex; align-items: flex-end; padding-left: 2px; border-radius: 2px; background: color-mix(in srgb, var(--kit-paper-here) 28%, transparent); font: calc(var(--pd-size, 10) * var(--pd-pt)) / 1.15 sans-serif; color: var(--kit-print); white-space: nowrap; overflow: hidden; cursor: pointer; }
 .pd-blank[data-on] { background: color-mix(in srgb, var(--kit-paper-good) 14%, transparent); }
 
 /* what can be dragged */
 .pd-move { position: absolute; z-index: 1; cursor: grab; touch-action: none; }
-.pd-frame { position: absolute; inset: 0; border-radius: 2px; outline: 1.5px dashed #2463b8; outline-offset: 2px; }
+.pd-frame { position: absolute; inset: 0; border-radius: 2px; outline: 1.5px dashed var(--kit-grab); outline-offset: 2px; }
 .pd-move:focus-visible { outline: none; }
-.pd-move:is(:focus-visible, :hover, .pd-held) > .pd-frame { outline: 2px solid #2463b8; }
+.pd-move:is(:focus-visible, :hover, .pd-held) > .pd-frame { outline: 2px solid var(--kit-grab); }
 .pd-move.pd-held { cursor: grabbing; }
 .pd-move.box > .pd-frame { background: color-mix(in srgb, black 62%, transparent); outline-color: var(--kit-paper-bad); outline-offset: 0; }
-.pd-move.text > .pd-frame > span:first-child { display: block; font: calc(11 * var(--pd-pt)) / 1.27 Arial, 'Liberation Sans', sans-serif; color: #12131a; white-space: nowrap; }
+.pd-move.text > .pd-frame > span:first-child { display: block; font: calc(11 * var(--pd-pt)) / 1.27 sans-serif; color: var(--kit-print); white-space: nowrap; }
 .pd-move img { pointer-events: none; }
-.pd-grip { position: absolute; right: -9px; bottom: -9px; width: 14px; height: 14px; border-radius: 50%; background: #2463b8; box-shadow: 0 0 0 2px white; cursor: nwse-resize; }
-.pd-x { position: absolute; top: -13px; right: -13px; display: none; width: 22px; height: 22px; place-items: center; border-radius: 50%; background: #2463b8; box-shadow: 0 0 0 2px white; cursor: pointer; }
+.pd-grip { position: absolute; right: -9px; bottom: -9px; width: 14px; height: 14px; border-radius: 50%; background: var(--kit-grab); box-shadow: 0 0 0 2px white; cursor: nwse-resize; }
+.pd-x { position: absolute; top: -13px; right: -13px; display: none; width: 22px; height: 22px; place-items: center; border-radius: 50%; background: var(--kit-grab); box-shadow: 0 0 0 2px white; cursor: pointer; }
 .pd-move:is(:hover, :focus, .pd-held) .pd-x { display: grid; }
 .pd-x svg { width: 12px; height: 12px; fill: none; stroke: white; stroke-width: 3; stroke-linecap: round; }
 
@@ -78,8 +76,8 @@
 
 /* drawing a signature */
 .pd-pad { position: relative; margin-top: var(--gap-4); border-radius: var(--r-2); background: white; box-shadow: inset 0 0 0 1px var(--line-2); overflow: hidden; }
-.pd-canvas { display: block; width: 100%; height: 240px; color: #14213d; cursor: crosshair; touch-action: none; }
-.pd-hint { position: absolute; left: 10%; right: 10%; bottom: 48px; padding-top: 6px; border-top: 1px solid #9a9da6; font-size: var(--t-2); color: #63666f; pointer-events: none; }
+.pd-canvas { display: block; width: 100%; height: 240px; color: var(--kit-ink); cursor: crosshair; touch-action: none; }
+.pd-hint { position: absolute; left: 10%; right: 10%; bottom: 48px; padding-top: 6px; border-top: 1px solid color-mix(in srgb, var(--kit-print) 45%, white); font-size: var(--t-2); color: color-mix(in srgb, var(--kit-print) 70%, white); pointer-events: none; }
 .pd-hint[hidden] { display: block; font-size: 0; }
 .pd-look { display: grid; place-items: center; min-height: 170px; padding: 20px; }
 .pd-look img { max-width: 100%; max-height: 190px; }

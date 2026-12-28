@@ -62,10 +62,8 @@ const pack = (module.exports = {
 kit merge FILES => NAME   into one PDF, or tables into one Excel file
 kit split FILE => 3   pages each; or => at 5,9
 kit keep FILE => 2-4,last   also drop; order => 3,1,2; turn => 2-4 left; stamp => page numbers or DRAFT
-kit convert FILES => jpg   png webp pdf txt xlsx csv docx; Office files to pdf; from a PDF: its pages, text, tables or a Word document
+kit convert FILES => jpg   png webp pdf txt xlsx csv; Office files to pdf; from a PDF: its pages, text or tables
 kit resize FILES => 1200px or 50%. kit smaller FILES => 2mb
-kit straighten FILE, kit searchable FILE: crooked scans, words of scans in a PDF
-kit edit FILE => sign, or black out my address, or change Monday to Friday, or nothing: opens a PDF in Bob's window, where they look and decide
 kit unzip FILES. kit same FOLDER: duplicates. kit biggest FOLDER. kit tidy FOLDER: into folders by kind, or => month
 FILES: Downloads\\a.pdf | b.pdf or *.jpg, \`selected\` in File Explorer, \`made\` by the last one.`,
   ops: {

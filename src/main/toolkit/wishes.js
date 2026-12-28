@@ -222,6 +222,7 @@ function understand(text, { made = '', folder = false } = {}) {
   }
 
   // --- what goes on inside a PDF, see ../pdf ---
+  if (/^work on this pdf$/i.test(s)) return { do: 'edit', what: meant('this pdf', 'pdf') }; // the button on a PDF that was dropped; other words for it go to ../pdf/voice.js
   for (const [act, list] of [['toword', TOWORD], ['straighten', STRAIGHT], ['searchable', SEARCHABLE]]) {
     if (!(m = run(list))) continue;
     const scan = act !== 'toword' && /\bscan(?:s|ned)?\b/i.test(m[1]); // a scan is a picture to most, and mostly it lies in a PDF

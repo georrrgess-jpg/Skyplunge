@@ -54,6 +54,9 @@ export async function mount(el, { call, on, ui, ask: other, detail }) {
     const { wish } = got;
     tool = wish?.tool === 'hand' ? 'sign' : wish?.tool === 'sizes' ? 'more' : wish?.tool || (now.fields ? 'fill' : now.scans.length ? 'black' : 'sign');
     frame();
+    if (wish?.hidden) return void (side.querySelector('.note')?.scrollIntoView({ block: 'center' }), page.say(secrets().length ? `Hidden in it: ${list(secrets())}.` : 'I found nothing hidden in it.', 'good'));
+    if (wish?.tool === 'fill') return void blanks();
+    if (wish?.tool === 'sign' && now.signature.has) return void spots();
     if (wish?.tool === 'black' && wish.said) { state.said = wish.said; aside(); look(); } else if (wish?.tool === 'change' && wish.from) { Object.assign(state, { from: wish.from, to: wish.to || '' }); aside(); if (!now.proof) search(); } else if (wish?.tool === 'sizes') sizes(); else if (wish?.tool === 'hand') draw();
   }
   function locked({ name, wrong }) {

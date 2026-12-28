@@ -80,7 +80,6 @@ exports.SAID = {
   manuscript: ['open long documents', 'review a long text', 'where do we say something else about this', 'shorten this document to 1200 words'],
   pdf: ['sign this contract', 'can you sign this pdf for me', 'put my signature on the lease', 'draw my signature', 'black out my address in this pdf', 'redact all account numbers', 'take out my address and all account numbers',
     'cross out my name in this scan', 'change Monday to Friday in this pdf', 'reorder the pages of this pdf', 'how small can this pdf get', 'put a stamp on this pdf', 'edit this pdf', 'work on a pdf'],
-  toolkit: ['convert this pdf to word', 'make a word document out of this pdf', 'straighten this scan', 'make this scan searchable'],
   programs: ['learn this program', 'open program guides'],
   browserlink: ['open browser link', 'sum up all my open tabs', 'find the tab with the invoice',
     'copy this table to Excel, all twelve pages', 'fill this in like last time', 'do this for every row', 'work in a background tab while I use another',
@@ -176,6 +175,7 @@ exports.SAID = {
     'set up for work',
   ],
   toolkit: [
+    'convert this pdf to word', 'make a word document out of this pdf', 'straighten this scan', 'make this scan searchable',
     'merge these PDFs', 'make these photos small enough to email', 'zip this folder', 'tidy my downloads', 'combine these two pdfs please', 'compress this PDF', 'find duplicate files',
     'rename these photos to Holiday 1, 2, 3', 'how big is this folder', 'convert this Word document to PDF', '[files] um can you like merge these into one PDF', 'turn these photos into a PDF',
     'resize this photo to 800 pixels', 'convert this heic to jpg', 'clean up my desktop', 'sort my downloads by type', 'extract page 2 from this PDF', 'remove the last page of this pdf',
@@ -214,6 +214,7 @@ exports.SAID = {
   'desktop tools': ['show me my calendar', 'open evidence tables', 'pull up the newspaper', 'show my dinner plan', 'show my grocery list', 'open the camera page', 'open scam guard', 'guide me through finish it'],
   evidence: ['make an evidence table', 'table from files', 'compare my invoices', 'compare these documents side by side', 'compare my contracts in a table', 'how far along is my evidence table', 'resume my evidence table'],
   agent: [
+    'sign me up for the newsletter', 'sign in to my bank', 'remove my phone number from the email', 'sign the guest book on their website', 'take the address out of this email',
     // More of an explanation, or of what he has only said: with a plan, which deeper.test.js looks at.
     '[explained] elaborate', '[explained] simpler please', '[explained] um can you give me an example', '[explained] I still don\'t understand', '[explained] what if there was no gas', '[explained] what would happen without the compressor',
     '[over] go on', '[over] explain it in detail for my exam', '[answered] elaborate', '[answered] can you go into more detail', '[answered] explain it like I\'m five',

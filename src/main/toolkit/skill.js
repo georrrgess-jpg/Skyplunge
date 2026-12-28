@@ -80,6 +80,7 @@ class ToolSkill {
       ...(n > 1 && [...kinds].every((k) => k === 'pdf' || k === 'picture') ? [does('Make one PDF', `Combine ${these} into one PDF`)] : []),
       ...(files.every((f) => LETTER.test(f)) ? [does(n > 1 ? 'To PDFs' : 'To PDF', `Convert ${these} to PDF`)] : []),
       ...(n > 1 && files.every((f) => KINDS.sheet.ext.test(f)) ? [does('Make one Excel file', `Combine ${kind ? these : 'these spreadsheets'} into one Excel file`)] : []),
+      ...(kind === 'pdf' && n === 1 ? [does('Sign or change it', 'Work on this PDF')] : []),
       ...(kind === 'pdf' || kind === 'picture' ? [does('Make smaller', `Compress ${these}`)] : []),
       ...(kind === 'pdf' && n === 1 ? [does('Split', 'Split this PDF into single pages')] : kind === 'csv' ? [does('To Excel', `Convert ${these} to Excel`)] : kind === 'zip' ? [does('Unzip', `Unzip ${these}`)] : []),
       ...(kind === 'zip' ? [] : [does('Zip', `Zip ${these}`)]),

@@ -16,6 +16,7 @@ const { meant } = require('../toolkit/found');
 
 const LARGEST = 250e6, DEEP = 20, HEAVY = 600e6; // steps back, and what they may weigh together
 const LETTERS = ['docx', 'doc', 'docm', 'rtf', 'odt'];
+const OPENS = new RegExp(`\\.(?:pdf|${LETTERS.join('|')})$`, 'i');
 const no = (message, code) => Object.assign(Error(message), { code });
 
 module.exports = (ctx) => {
@@ -361,7 +362,7 @@ module.exports = (ctx) => {
     give(file ? [file] : [], wish);
     if (visit.active()) { home.open(); home.tell('pdf', { given: true }); } else home.open('pdf');
   }
-  const SAYS = { sign: 'I’m looking for the line to sign on. Nothing is signed until you say yes.', black: 'I’m looking for every place, and show them to you first.', change: 'I show you the place before anything changes.', hand: 'Here you can draw your signature, or take it from a photo.', pages: 'Drag the pages into the order you want.', sizes: 'I make it smaller in three ways, so that you can compare.', stamp: 'Choose what the stamp should say.', '': 'Here it is. The file itself stays as it is.' };
+  const SAYS = { sign: 'I’m looking for the line to sign on. Nothing is signed until you say yes.', black: 'I’m looking for every place, and show them to you first.', change: 'I show you the place before anything changes.', fill: 'I’m looking for the fields and lines in it.', hand: 'Here you can draw your signature, or take it from a photo.', pages: 'Drag the pages into the order you want.', sizes: 'I make it smaller in three ways, so that you can compare.', stamp: 'Choose what the stamp should say.', '': 'Here it is. The file itself stays as it is.' };
   /** A PDF that is in front of them, so that "take out my address" is about it. */
   const near = () => { try { return visit.active() && !!open || /\.pdf\b/i.test(tools().found.front?.()?.title || ''); } catch { return false; } };
   voice(talk, 'pdf', { order: 13.4, brief: true, match(text, info = {}) {
@@ -374,16 +375,17 @@ module.exports = (ctx) => {
     }
     return { care: wish.tool === 'sign' ? 'certain' : 'soon', files: true, run: async () => {
       let file = null, problem = '';
-      const { file: said, ...rest } = wish, what = said && meant(said.replace(/^(?:my|the|this|that) (?=.*\.pdf$)/i, ''), 'pdf');
+      const { file: said, ...rest } = wish, what = said && meant(/^(?:this|that|it)\b(?!.*\.pdf$)/i.test(said) ? 'this pdf' : said.replace(/^(?:my|the|this|that) (?=.*\.pdf$)/i, ''), 'pdf');
+      if (what) what.ext = OPENS;
       if (what && !(visit.active() && open && what.pointed)) {
         try {
-          const { files = [] } = await tools().found.find(what), pdfs = files.filter((f) => /\.pdf$/i.test(f));
+          const { files = [] } = await tools().found.find(what), pdfs = files.filter((f) => OPENS.test(f));
           if (pdfs.length === 1) [file] = pdfs;
           else problem = pdfs.length ? 'There is more than one. Choose the one you mean.' : 'That is no PDF. Choose the one you mean.';
         } catch (e) { problem = e.said ? `${e.message.replace(/[.\s]+$/, '')}. Choose the PDF in my window.` : 'Choose the PDF in my window.'; }
       }
       bring(file, rest);
-      return { answer: problem || (file || (visit.active() && open) || rest.tool === 'hand' ? SAYS[rest.tool] : 'Drop the PDF in my window, and I do the rest there.') };
+      return { answer: problem || (file || (visit.active() && open) || rest.tool === 'hand' ? (rest.hidden ? 'I show you what is hidden in it. One press takes it out.' : SAYS[rest.tool]) : 'Drop the PDF in my window, and I do the rest there.') };
     } };
   } });
   talk.on?.('stopped', stop);
@@ -392,7 +394,7 @@ module.exports = (ctx) => {
     /** For the model: opens a file with what shall be done, in words. @returns what to say about it */
     workshop(file, how = '') {
       const wish = (how && (command(`${how} in this pdf`) || command(`${how} this pdf`))) || { tool: '' };
-      bring(file, { tool: wish.tool, ...(wish.said && { said: wish.said }), ...(wish.from && { from: wish.from, to: wish.to }) });
+      bring(file, { tool: wish.tool, ...(wish.said && { said: wish.said }), ...(wish.hidden && { hidden: true }), ...(wish.from && { from: wish.from, to: wish.to }) });
       return `“${path.basename(file)}” is open in my window. ${SAYS[wish.tool] || SAYS['']}`;
     },
     list: () => vault.list().map((x) => ({ ...x, name: 'Your signature' })), drop: forget };

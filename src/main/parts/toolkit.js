@@ -28,7 +28,7 @@ module.exports = (ctx) => {
   });
   const toolkit = new Toolkit({
     get review() { return ctx.parts.review; },
-    found, bench, darkroom, get where() { return inside().where; }, throughWindows: ctx.toolkit?.throughWindows || throughWindows, letters: ctx.toolkit?.letters || asPdf,
+    found, bench, darkroom, get where() { return inside().where; }, throughWindows: ctx.toolkit?.throughWindows || throughWindows, letters: ctx.toolkit?.letters || asPdf, workshop: (file, how) => ctx.parts.pdf.workshop(file, how),
     disk: (journal) => new (require('../undo/disk').Disk)({ where: Object.assign(Object.create(inside().where), { last: null }), ...journal }),
     words: (file) => ctx.parts.ocr.skill.document(file),
     roots: async () => {
