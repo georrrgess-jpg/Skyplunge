@@ -217,6 +217,12 @@ test('pressed while he works, it comes after that, and not at all once they have
   assert.equal(wishes.length, 1);
 });
 
+test('an example for the explanation that is on is drawn by the board itself, beside its picture', async (t) => {
+  const b = await begin(t, 'board'), skill = b.talk.skills.find((s) => s.part === 'visual');
+  assert.equal(skill.match('give me an example', {}), null);
+  assert.ok(skill.match('draw me an example of a mortgage', {}), 'one of something else is not about the board');
+});
+
 test('a chart of what stands in Excel is made in Excel', async (t) => {
   const b = await begin(t, 'told'), skill = b.talk.skills.find((s) => s.part === 'visual');
   b.input.foregroundExe = () => 'chrome';

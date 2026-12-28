@@ -15,6 +15,7 @@ const { fits, formFor, chipsFor, matter } = require('../visual/form');
 const { clean, subject } = require('../visual/words');
 const { idea, hidden } = require('../visual/things');
 const { spokenBrief, briefOf } = require('../explain/plans');
+const { moreOf } = require('../explain/wishes');
 const { between } = require('../text/writer');
 const { PACKS } = require('../ops');
 const about = require('../visual/about');
@@ -161,6 +162,7 @@ module.exports = (ctx) => {
     },
     example(m, w, text) {
       if (m.asked) return hand(text, spokenBrief({ asked: m.asked, answer: m.answer, kind: 'example', drawn: true }), 'example', w), true;
+      if (m.scenes) return hand(text, briefOf({ title: m.what, scenes: m.scenes.map((s) => ({ title: s.title, kind: s.kind, say: s.say })), i: m.i || 0, kind: 'example' }), 'example', w), true;
       hand(text, [`They want one example of ${called(m) || 'it'}, drawn so that they get it.`, given(m), 'Use `explain` with 2 to 4 scenes: one real case with real names and numbers, drawn large; what happens in it, step by step; what it shows about all the others. If it is itself a kind of drawing (a tree, a chart, a circuit), draw one real one with `diagram` and say how to read it.', PLAIN].filter(Boolean).join('\n'), 'example', w);
       return true;
     },
@@ -233,6 +235,7 @@ module.exports = (ctx) => {
       if (w.own && !(w.form === 'diagram' && w.act === 'see' && !DRAWS.test(text))) return null;
       if (running && !light(w)) return null;
       if (w.form === 'diagram' && w.ref && THEIR_DATA.test(text) && OFFICE.test(ctx.input.foregroundExe?.() || '')) return null;
+      if (w.form === 'example' && state.on === 'explain' && moreOf(text)) return null; // the board draws it beside its picture
       if (['refs', 'look', ''].includes(w.form) && theirOwn(w.subject)) return null;
       // Nothing is up and nothing was told: "show me what you mean" is about the window in front, and that the model sees.
       return { care: 'soon', all: true, run: async () => {
