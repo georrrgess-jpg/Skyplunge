@@ -75,7 +75,7 @@ const SAID = [
   // Another matter.
   ['Open Spotify.', 'other'], ['Can you also open Spotify?', 'other'], ['After that, open Chrome.', 'other'], ['When you’re done, email Sam the summary.', 'other'], ['In the background, look up flights to Rome.', 'other'], ['Meanwhile, find me a good pizza place.', 'other'], ['Book a table for two on Friday.', 'other', 'TASK'], ['Find me a cheap flight to Oslo.', 'other', 'TASK'],
   ['Then write to Sam about the meeting.', 'other'], ['Next, clean up my downloads folder.', 'other'], ['And after this order more coffee.', 'other', 'TASK'], ['Order more printer paper.', 'other', 'TASK'], ['Write a poem about the sea.', 'other', 'TASK'], ['Research electric bikes for me.', 'other', 'TASK'], ['Compare the prices of these two phones.', 'other', 'TASK'],
-  ['Reply to Dana’s email.', 'other', 'TASK'], ['Look up the opening hours of the museum.', 'other', 'TASK'], ['Later, back up my photos.', 'other', '', { job: 'letter' }], ['Once that’s finished, shut down the computer.', 'other', 'TASK'], ['Email the report to Sam.', 'other', 'TASK'],
+  ['Reply to Dana’s email.', 'other', 'TASK'], ['Look up the opening hours of the museum.', ['other', 'beside'], 'They open at ten.'], ['Later, back up my photos.', 'other', '', { job: 'letter' }], ['Once that’s finished, shut down the computer.', 'other', 'TASK'], ['Email the report to Sam.', 'other', 'TASK'],
   // This instead of it.
   ['Forget that, open Spotify instead.', 'new'], ['Stop that and write to Sam.', 'new'], ['Never mind that, write to Sam instead.', 'new'], ['Cancel that and open Chrome.', 'new'],
   // For nobody, or nothing that wants an answer.
@@ -137,7 +137,7 @@ async function one([text, want, reply = '', { job = 'letter', after = null, like
   await settled(before);
   const kept = String(agent.goal ? agent.goal.text : agent.request).startsWith(wish.slice(0, 14)), lines = b.captions.slice(before);
   const got = agent.halted ? 'stop' : agent.resting && !agent.resting.brief ? 'pause' : sent.length ? (kept ? 'job' : 'new') : other ? 'other' : lines.length ? 'beside' : 'nothing';
-  const right = got === want && (!like || lines.some((l) => like.test(l)));
+  const right = [want].flat().includes(got) && (!like || lines.some((l) => like.test(l)));
   const did = { text, want, got, right, kept, after: !!after, held: small.slice(was).filter((x) => x.held).length, whole: !ctl.signal.aborted, asked: small.length - was, pictures: small.slice(was).filter((x) => x.picture).length, lines };
   talk.stopEverything();
   return did;
@@ -163,7 +163,7 @@ if (require.main === module) {
   const root = process.argv[2] ? path.resolve(process.argv[2]) : undefined;
   (async () => {
     const all = await bench(root), s = sum(all), questions = all.filter((d) => d.want === 'beside').length;
-    for (const d of all.filter((x) => !x.right)) console.log(`  “${d.text}”${d.after ? ' (after a question)' : ''} ${d.got}, not ${d.want}${d.lines.length ? ` (${d.lines.join(' / ')})` : ''}`);
+    for (const d of all.filter((x) => !x.right)) console.log(`  “${d.text}”${d.after ? ' (after a question)' : ''} ${d.got}, not ${[d.want].flat()[0]}${d.lines.length ? ` (${d.lines.join(' / ')})` : ''}`);
     console.log(`${s.said} said during a job; where they belong: ${s.right}`);
     console.log(`of ${questions} questions, into the job: ${s.hurt}; for which its last step would wait: ${s.held}; wishes that nobody did: ${s.lost}`);
     console.log(`small requests: ${s.asked}, with a picture of the screen: ${s.pictures}`);

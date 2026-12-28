@@ -71,6 +71,14 @@ const SENTENCE = /[^]*?(?<!\b(?:Mr|Mrs|Ms|Dr|St|vs|etc|e\.g|i\.e|U\.S|No))[.!?�
 /** Search results come with source links in the text; nobody wants to hear those. */
 const speakableText = (t) => t.replace(/\s*\(?\[[^\]]*\]\([^)]*\)\)?/g, '').replace(/[*_`#]/g, '').replace(/\ue200[^\ue201]*\ue201?/g, '');
 
+/** The pages that an answer names as its sources: { title, url } of each, once. */
+function cited(response) {
+  const notes = (response?.output || []).filter((o) => o.type === 'message').flatMap((o) => o.content || []).flatMap((c) => c.annotations || []);
+  return [...new Map(notes.filter((a) => a.type === 'url_citation' && /^https?:/.test(a.url)).map((a) => [a.url, { title: String(a.title || new URL(a.url).hostname).slice(0, 80), url: a.url }])).values()].slice(0, 6);
+}
+/** The same for what was found for free, see live/sources.js. */
+const pagesOf = (found) => [...found.matchAll(/^Wikipedia, “([^”]+)”:/gm)].map(([, title]) => ({ title: `${title}, Wikipedia`, url: `https://en.wikipedia.org/wiki/${encodeURIComponent(title.replace(/ /g, '_'))}` })).slice(0, 3);
+
 class Chat {
   /** @param sources free places to look first, see live/sources.js */
   constructor({ socket, settings, history, place, thrift = new Thrift(settings), sources = null, now = Date.now }) {
@@ -90,9 +98,10 @@ class Chat {
   /**
    * @returns { outcome: 'answered' | 'screen' | 'ignore', text }
    * @param given passages from the user's documents to answer from
+   * @param past what was said before it, when somebody knows better than history what it leans on; '' for nothing
    * onSentence(text, first) fires for each finished sentence; onText(all so far) for the screen.
    */
-  async ask(text, { signal, onSentence, onText, onCost, given = '', authorize, beforeSend } = {}) {
+  async ask(text, { signal, onSentence, onText, onCost, given = '', past, authorize, beforeSend } = {}) {
     // The whole question, including local sources, backoff and retries,
     // belongs to one account. A reconnect on the same key is still fine.
     if (this.owner !== this.socket?.accountSignal) this.resetAccount();
@@ -100,13 +109,13 @@ class Chat {
     signal?.throwIfAborted?.();
     const receipt = this.last = { usd: 0, searches: 0, at: Date.now() };
     if (DOUBTS.test(text)) this.kept.clear();
-    const key = !given && this.keyOf(text), old = key && this.kept.get(key);
-    if (old && old.until > this.now()) return this.again(old.text, { onSentence, onText });
-    const answer = await this.find(text, { signal, onSentence, onText, onCost, given, receipt, authorize, beforeSend });
+    const key = !given && !past && this.keyOf(text), old = key && this.kept.get(key);
+    if (old && old.until > this.now()) return { ...this.again(old.text, { onSentence, onText }), ...(old.sources ? { sources: old.sources } : {}) };
+    const answer = await this.find(text, { signal, onSentence, onText, onCost, given, past, receipt, authorize, beforeSend });
     signal?.throwIfAborted?.();
     if (key && answer.outcome === 'answered' && !answer.degraded) {
       this.kept.delete(key);
-      this.kept.set(key, { text: answer.text, until: this.now() + (QUICK.test(text) ? KEEP.quick : ABOUT_NOW.test(text) || answer.looked ? KEEP.now : KEEP.always) });
+      this.kept.set(key, { text: answer.text, sources: answer.sources, until: this.now() + (QUICK.test(text) ? KEEP.quick : ABOUT_NOW.test(text) || answer.looked ? KEEP.now : KEEP.always) });
       if (this.kept.size > MOST_KEPT) this.kept.delete(this.kept.keys().next().value);
     }
     return answer;
@@ -139,7 +148,7 @@ class Chat {
     const found = (!DANGLES.test(text) && (await this.sources?.find(text, signal))) || '';
     if (found && !signal?.aborted) {
       const answer = await this.sure(text, { ...about, search: 'off', found });
-      if (answer.outcome === 'answered' || answer.outcome === 'ignore') return { ...answer, looked: true };
+      if (answer.outcome === 'answered' || answer.outcome === 'ignore') return { ...answer, sources: pagesOf(found), looked: true };
     }
     const answer = await this.sure(text, { ...about, search: 'offered' });
     return answer.outcome === 'search' ? this.sure(text, { ...about, search: 'off' }) : answer.degraded ? answer : { ...answer, looked: true };
@@ -199,8 +208,8 @@ class Chat {
     }
   }
 
-  async once(text, { signal, onSentence, onText, onCost, search = 'off', given = '', found = '', receipt = this.last, beforeSend }) {
-    let all = '', told = 0, decided = false;
+  async once(text, { signal, onSentence, onText, onCost, search = 'off', given = '', found = '', past: before, receipt = this.last, beforeSend }) {
+    let all = '', told = 0, decided = false, pages = [];
     const flush = (end) => {
       const clean = speakableText(all);
       if (!decided) {
@@ -228,8 +237,9 @@ class Chat {
     const tier = search === 'offered' ? this.thrift.pick({ asked: '', stuck: 0 }).tier : quick;
     const custom = this.settings.get('instructions').trim();
     const now = new Date().toLocaleString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
-    const past = followsUp(text) ? this.history().slice(-6).map((h) => `${h.role}: ${h.text.slice(0, 300)}`).join('\n') : '';
+    const past = before !== undefined ? before : followsUp(text) ? this.history().slice(-6).map((h) => `${h.role}: ${h.text.slice(0, 300)}`).join('\n') : '';
     const charge = (r) => {
+      pages = cited(r);
       const searches = (r.output || []).filter((o) => o.type === 'web_search_call').length;
       const usd = this.thrift.cost(model, r, tier) + SEARCH_USD * searches;
       if (receipt) Object.assign(receipt, { usd: receipt.usd + usd, searches: receipt.searches + searches });
@@ -279,7 +289,7 @@ class Chat {
     flush(true);
     const answer = speakableText(all).replace(/\s+/g, ' ').trim();
     if (!answer) throw Object.assign(new Error('The answer was empty.'), { code: 'incomplete' });
-    return { outcome: 'answered', text: answer };
+    return { outcome: 'answered', text: answer, ...(pages.length ? { sources: pages } : {}) };
   }
 }
 

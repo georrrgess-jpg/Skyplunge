@@ -8,7 +8,7 @@ const { plan, isUnfinished } = require('../local');
 const { telling } = require('../goal');
 
 const straight = (t) => String(t).trim().replace(/[‘’]/g, "'").replace(/[“”]/g, '"');
-const LEAD = /^(?:(?:(?:oh )?(?:yeah|yep|yes)(?=[\s,]+(?:and|also|so|plus|add|can|could|make)\b)|(?:oh |and )?(?:one|another|(?:one )?last)(?: more)? thing|lol|dude|hey|hi|oh|ah|uh+|um+|er+m?|hmm+|so|well|okay|ok|alright|all right|and|but|plus|bob|please|sorry|by the way|btw|(?:a |one |just a )?quick (?:question|one)|(?:one|another|just one)(?: more)? question|question|just|real quick|quickly|actually|wait|hang on|hold on|(?:one|just a) (?:sec(?:ond)?|moment|minute)|listen|look|no(?= (?:wait|sorry|actually)))[\s,.:!–—-]+)+/i;
+const LEAD = /^(?:(?:(?:oh )?(?:yeah|yep|yes)(?=[\s,]+(?:and|also|so|plus|add|can|could|make)\b)|(?:oh |and )?(?:one|another|(?:one )?last)(?: more)? thing|lol|dude|hey|hi|oh|ah|uh+|um+|er+m?|hm+|while (?:you're|you are|we're) at it|so|well|okay|ok|alright|all right|and|but|plus|bob|please|sorry|by the way|btw|(?:a |one |just a )?quick (?:question|one)|(?:one|another|just one)(?: more)? question|question|just|real quick|quickly|actually|wait|hang on|hold on|(?:one|just a) (?:sec(?:ond)?|moment|minute)|(?:listen|look)(?=[,.!:])|no(?= (?:wait|sorry|actually)))[\s,.:!–—-]+)+/i;
 const TAIL = /(?:[\s,]+(?:please|bob|thanks|thank you|for me|while you're at it|if you can|real quick|though|dude|man|bro|buddy|mate))+$/i;
 /** @returns { t: the sentence without what is wrapped around it, lead: that, asks: it ends in a question mark } */
 function bare(text) {
@@ -29,17 +29,19 @@ const SWAP = /^(?:(?:no|nah)[\s,]+)?(?:forget|never ?mind|leave|drop|scrap|cance
 
 // --- questions ---------------------------------------------------------------------------------------
 const ASKS = /^(?:what|what's|whats|who|who's|whose|where|where's|when|when's|why|how|how's|which|is|are|was|were|does|do (?:you|i|we|they|these|those|most|any|people|[a-z]+s)|did|has|have|had|am|isn't|aren't|doesn't|don't you|didn't|haven't|hasn't|wasn't|will (?!you\b)|would (?!you\b)|should|can (?!you\b)|could (?!you\b)|may i|any (?:idea|luck|news)|remind me (?:what|who|when|where|how|why)|tell me|explain|(?:i )?wonder|(?:do|did) you)\b/i;
-const YOU_ASK = /^(?:can|could|would|will) you (?=(?:tell|explain|say|see|hear|remember|read (?:me|that|it) (?:out|aloud)|define|translate)\b)/i;
+const YOU_ASK = /^(?:can|could|would|will) you (?=(?:tell|explain|say|see|hear|remember|read (?:(?:me|that|it) (?:out|aloud)|what)|define|translate)\b)/i;
 const YOU_DO = /^(?:(?:can|could|would|will) you|i (?:want|need) you to|i'd like you to|would you mind)\s+(?:please )?/i;
 /** Said as a question, and yet it says how he should do it. */
-const HINTS = /^(?:what about|how about|why (?:don't|not|didn't) (?:you )?(?:just |try|use|take|do|go|open|put|make|start)|why don't you|(?:shouldn't|couldn't|wouldn't|isn't|aren't|wasn't|don't) (?:you|it|that|this|there|they|we)|should(?:n't)? (?:it|that|this|you) (?:not )?|is(?:n't)? (?:that|this|it) (?:not )?(?:the )?(?:right|wrong|correct)|are you sure|do you (?:want|need) (?:me|my)|do we need)\b/i;
+const HINTS = /^(?:what about|how about|why (?:don't|not|didn't) (?:you )?(?:just |try|use|take|do|go|open|put|make|start)|why don't you|(?:shouldn't|couldn't|wouldn't|isn't|aren't|wasn't|don't) (?:you|it|that|this|there|they|we)|should(?:n't)? (?:it|that|this|you) (?:not )?|is(?:n't)? (?:that|this|it) (?:not )?(?:the )?(?:right|wrong|correct)|are you sure|do you (?:want|need) (?:me|my)|do we need|(?:is it|would it be|is there|are there) (?:possible|(?:a|any) (?:way|chance)|better)|can (?:it|that|this|they) (?:also )?(?:be|have|say)|any chance)\b/i;
 const HERE = /^(?:what|who|which|where|how)(?:'s| is| are| does| do| did)? (?:that|this|those|these|he|she)\b|\b(?:on|in) (?:my|the|this) (?:screen|page|window|picture|photo|corner|background)\b|\b(?:this|that|these|those|the) (?:[\w-]+ )?(?:page|site|window|error|message|warning|button|icon|pop-?up|box|picture|photo|image|chart|graph|video|song|number|word|sign|symbol|thing|logo|text|paragraph|table|column|tab|link|line|menu|colou?r|font)\b|\b(?:can|do|did) you see\b|^(?:what|who) am i looking at\b|\bwhat does (?:it|that|this) (?:say|mean)\b/i;
 const WORK = /\b(?:you|your|yourself|done|finished|ready|left|yet|still|so far|working|the (?:job|task|plan|step|result))\b|^(?:did|does|is|was|has|will) (?:it|that)\b|^(?:why|how|which|where|what) (?:did|is|was|were|are|does|do) (?:it|they)\b/i;
 const OURS = /\b(?:my|mine|our|ours|we|us|i|me|he|she|him|her|his|they|them|their|it|its|this|that|these|those|here|there|one|ones)\b/i;
 
+// "How do I boil an egg?" and "are there bears in Norway?" are about nobody and nothing here, whatever their words look like.
+const GENERAL = /\b(?:do|can|should|could|would|may) (?:i|we)\b|\b(?:do|did|are|were) they (?:speak|call|say|have|eat|use|play)\b|\b(?:tell|give) me\b|\bi wonder(?:ed)?\b|\b(?:are|is|was|were) there(?! (?:any|a|an|anything|something)\b)|\bits and it's\b/gi;
 const JUST = '(?:(?: right| just)? now| at the moment| currently)?';
 const STATUS = [
-  ['doing', new RegExp(`^(?:what (?:are you|you) (?:doing|up to|working on|on|at)${JUST}|what's (?:going on|happening|up|this about)${JUST}|are you (?:still )?(?:there|working|busy|at it|on it|going|alive|stuck|okay|ok)(?: (?:on|with) (?:it|(?:that|the|my|this|those)(?: [\\w'-]+){0,4}))?${JUST}|(?:do|can) you (?:still )?hear me|where are you(?: at)?${JUST}|which step are you (?:on|at)${JUST}|what step (?:are you|is (?:it|this))(?: (?:on|at))?${JUST}|(?:how's|how is) (?:it|that|everything|the (?:job|task)) (?:going|coming along|looking)(?: so far)?|how are (?:you|things) (?:getting on|doing with (?:it|that)|coming along|going)|how far (?:are you|along are you|have you (?:got|gotten|come)|did you get)(?: (?:with (?:it|that)|yet|now|so far))?|(?:give me |any )?(?:an? )?(?:update|status|progress)(?: (?:please|on (?:it|that)))?|any (?:news|luck|progress)(?: yet)?|is it (?:still )?(?:working|going)(?: (?:well|okay|ok))?)$`, 'i')],
+  ['doing', new RegExp(`^(?:what (?:are you|you) (?:doing|up to|working on|on|at)${JUST}|what's (?:going on|happening|up|this about)${JUST}|(?:is )?everything (?:okay|ok|all right|alright|fine|going (?:okay|well))|are you (?:still )?(?:there|working|busy|at it|on it|going|alive|stuck|okay|ok)(?: (?:on|with) (?:it|(?:that|the|my|this|those)(?: [\\w'-]+){0,4}))?${JUST}|(?:do|can) you (?:still )?hear me|where are you(?: at)?${JUST}|which step are you (?:on|at)${JUST}|what step (?:are you|is (?:it|this))(?: (?:on|at))?${JUST}|(?:how's|how is) (?:it|that|everything|the (?:job|task)) (?:going|coming along|looking)(?: so far)?|how are (?:you|things) (?:getting on|doing with (?:it|that)|coming along|going)|how far (?:are you|along are you|have you (?:got|gotten|come)|did you get)(?: (?:with (?:it|that)|yet|now|so far))?|(?:give me |any )?(?:an? )?(?:update|status|progress)(?: (?:please|on (?:it|that)))?|any (?:news|luck|progress)(?: yet)?|is it (?:still )?(?:working|going)(?: (?:well|okay|ok))?)$`, 'i')],
   ['long', /^(?:how (?:much )?long(?:er)?(?: (?:still|now|to go|left|will (?:it|this|that|you) (?:take|be|need)|(?:does|is) (?:it|this|that) (?:going to )?(?:take|left)|(?:do|are) you (?:still )?(?:need|going to (?:need|take|be))|until (?:you're|it's|that's) (?:done|finished|ready)|have you (?:been|got))(?: (?:still|more|longer|left|for (?:it|that)))?)?|how much (?:longer|more time)(?: .{0,30})?|when (?:will|are|is) (?:you|it|that|this)(?: be)?(?: going to be)? (?:done|finished|ready|over)|(?:will|is) (?:it|this|that) (?:going to )?take (?:much )?(?:long|longer)|how much (?:is |do you have )?(?:left|to go))$/i],
   ['ended', /^(?:(?:are|aren't) you (?:nearly |almost |already |about )?(?:done|finished|there|ready)(?: (?:yet|already|with (?:it|that)))*|(?:is|isn't) (?:it|that|this|everything) (?:nearly |almost |already |all )?(?:done|finished|ready|over)(?: yet| already)?|(?:did|have) you (?:finish|finished|do|done)(?: (?:it|that|already|yet))*|(?:done|finished|ready)(?: yet)?)$/i],
   ['left', /^(?:what's (?:left|next|missing|still (?:to do|open|missing))(?: to do)?|what (?:is|do you have|have you got|else is|else do you have|remains)(?: still)?(?: left)?(?: to (?:do|be done))?|what (?:comes|are you doing|will you do|happens|do you do) (?:next|after (?:that|this))|what's the (?:plan|next step)|what(?: are| is) the (?:next|remaining|other) steps?|what are you going to do(?: next| now)?)$/i],
@@ -53,6 +55,14 @@ const REMEMBER = /^(?:(?:don't|do not) forget|make sure|be sure|remember)\b/i;
 const AGAINST = /^(?:no|not|don't|do not|stop|never|undo|wrong|wait)\b|\bnot (?:the|that|this|in|on|to|from|with|for)\b/i;
 const FIX = /\b(?:instead|rather)\b|^(?:i )?(?:meant|mean|said|wanted)\b|^(?:not|don't|do not|no need|skip|leave|without|never|only|stop)\b|\bnot the\b|^(?:it should|it's supposed|it has to|that should|this should|they should|should be)\b|^(?:change|make|use|switch|move|set|replace|swap|undo|redo|go back|correct|fix|turn|call|name|rename|keep|try|take|pick|choose|select|click|press|hit|tap|scroll|type|close|start over|do (?:it|that|them|the)|put (?:it|that|them|this|the)|open (?:it|that|this|them|the)|zoom)\b/i;
 const MORE = /\b(?:also|too|as well|on top)\b|^(?:add|include|mention|with|attach|cc|bcc|append|insert|and)\b/i;
+// "Put a total at the bottom", "ask her if she's bringing the kids": where it goes, or whom it is told, is in the thing that he makes.
+const INTO = /^(?:put|add|write|insert|start|begin|end|close|sign|place|say)\b.{2,60}\b(?:at|in|on|to|with|under|above|below|next to) (?:the |its |her |his |their )?(?:very )?(?:top|bottom|end|beginning|start|left|right|front|back|title|subject|heading|headline|header|footer|greeting|signature|first|last|second|next)\b/i;
+const TO_THEM = /^(?:ask|tell|thank|wish|invite|remind|congratulate|greet) (?:her|him|them)\b/i;
+const LOOK_UP = /^(?:look up|find out|google|search (?:online |the web )?for|check online)\s+(?=\S+ \S)/i; // the answer is wanted, not a job
+const AFRESH = /^(?:start|begin|try) (?:over|again|from scratch)(?: (?:from the (?:top|beginning|start)))?$/i;
+// "Write a poem about the sea" has a verb in common with the letter that he writes, and nothing else.
+const BEGINS = /^(?:write|draft|compose|compare|research|find|look up|book|buy|order|create|draw|translate|summari[sz]e|prepare|email)\s+(?:me |us )?(?:an?|the|some|these|those|my|more|out|up)\b/i;
+const BESIDE = /^(?:meanwhile|in the meantime|on the side|at the same time|in the background|later(?: on)?|afterwards|when you have (?:a )?(?:time|moment|minute))[\s,]+(?=\S+ \S)/i;
 const PIECE = /^(?:the|a|an|to|in|into|for|with|from|on|onto|at|by|only|all|both|every|each|about|between|until|till|before|after|under|over|as|my|her|his|their|our|another|one|two|three|four|five|six|seven|eight|nine|ten|\d[\d.,:]*|bigger|smaller|larger|longer|shorter|darker|lighter|brighter|louder|quieter|bold|italic|higher|lower|left|right|up|down|(?:a (?:bit|little|lot) |much |even )?(?:more|less|fewer|bigger|smaller|longer|shorter|darker|lighter|brighter)|red|orange|yellow|green|blue|purple|pink|black|white|gr[ae]y|brown)\b/i;
 const LEANS = /\b(?:it|this|that(?! (?:i|he|she|we|you|they|the|there|my|it)\b)|these|those|them|here|there|one|ones|same)\b/i;
 // "When you're done, save it to my desktop": the last step of this job.
@@ -82,7 +92,7 @@ function amid(text, { job = '', env = null, paused = false, watching = false, sp
   if (NO.test(t) && !asks) return { kind: 'object' };
   const swap = SWAP.exec(t);
   if (swap && ORDER.test(swap[1]) && !/^(?:it|that|them)\b/i.test(swap[1])) return { kind: 'swap', text: capital(swap[1]) };
-  if (isUnfinished(whole) && !asks && words(whole) < 7) return { kind: 'half' };
+  if (isUnfinished(whole) && !asks && words(whole) < 7 && !/\b(?:mention|add|use|include|say|write|like|want|need|change|fix|do|keep) (?:that|this|it)$/i.test(whole)) return { kind: 'half' };
 
   if (ITS_END.test(t) && !asks) return { kind: 'add' };
 
@@ -94,15 +104,20 @@ function amid(text, { job = '', env = null, paused = false, watching = false, sp
     if (about) return { kind: 'status', about };
     if (HERE.test(asked)) return { kind: 'look' };
     if (WORK.test(asked)) return { kind: 'work' };
-    return OURS.test(asked) || !ASKS.test(asked) ? null : { kind: 'world' };
+    if (!ASKS.test(asked)) return null; // "in blue?" is as good as a wish
+    return { kind: telling(asked).some((w) => new Set(telling(job)).has(w)) || OURS.test(asked.replace(GENERAL, ' ')) ? 'work' : 'world' };
   }
 
   // --- something to be done
   const order = (does ? t.replace(YOU_DO, '') : t).replace(/^(?:also|then|now|just)\s+/i, '').replace(/[\s,]+(?:also|too|as well)$/i, '');
   const more = /\b(?:and|plus|also|(?:more|another|last) thing)\b/.test(lead) || MORE.test(does ? t.replace(YOU_DO, '') : t), known = new Set(telling(job));
-  const shared = telling(order).some((w) => known.has(w));
+  const own = BEGINS.test(order) && !INTO.test(order), counts = telling(order).slice(own ? 1 : 0), shared = counts.some((w) => known.has(w)) && !(own && !more && counts.some((w) => !known.has(w)));
   if (/^(?:also|then|now|just|(?:can|could|would|will) you)?$/i.test(order)) return { kind: 'half' };
-  if (REMEMBER.test(order)) return { kind: 'add' };
+  if (LOOK_UP.test(order) && !shared && !more && !OURS.test(order.replace(/^look (?:it )?up/i, ''))) return { kind: 'world' };
+  if (AFRESH.test(order)) return { kind: 'fix', strong: true };
+  if (REMEMBER.test(order) || TO_THEM.test(order)) return { kind: 'add' };
+  const later = BESIDE.exec(order);
+  if (later && !LEANS.test(order.slice(later[0].length))) return { kind: 'task', text: capital(order) };
   if (/^(?:no|wait|actually|sorry)\b/.test(lead) && !more && !/\?$/.test(whole) && (PIECE.test(t) || FIX.test(order))) return { kind: 'fix', strong: /\bno\b|^wait\b/.test(lead) || AGAINST.test(t) };
   if (/^(?:no+[\s,]+)?(?:i|he|she|we|they)(?:'[a-z]+)? (?!meant|mean|said|wanted|want|need)/i.test(t)) return spoken && chatter(text) ? { kind: 'nothing' } : null; // "no, I told her already"
   if (/^no+[\s,]/i.test(t)) return { kind: 'fix', strong: true };
@@ -113,10 +128,11 @@ function amid(text, { job = '', env = null, paused = false, watching = false, sp
   }
   if (more && !ORDER.test(order)) return { kind: 'add' };
   if (more && (LEANS.test(order) || shared || /^(?:add|include|mention|attach|insert|save|print|close|highlight|bold|underline|sort|format|put|make|give|write)\b/i.test(order))) return { kind: 'add' };
-  if (FIX.test(order) && (LEANS.test(order) || shared || !/^(?:turn|call|move|start|close|take|set)\b/i.test(order))) return { kind: 'fix', strong: AGAINST.test(order) };
+  if (INTO.test(order)) return { kind: 'add' };
+  if (FIX.test(order) && !(own && !shared && !LEANS.test(order)) && (LEANS.test(order) || shared || !/^(?:turn|call|move|start|close|take|set)\b/i.test(order))) return { kind: 'fix', strong: AGAINST.test(order) };
   if (words(order) <= 7 && PIECE.test(order)) return { kind: 'fix', strong: false };
   if (spoken && chatter(text)) return { kind: 'nothing' };
-  if (ORDER.test(order) && (LEANS.test(order) || shared)) return { kind: 'add' };
+  if (ORDER.test(order) && ((LEANS.test(order) && !own) || shared)) return { kind: 'add' };
   return null;
 }
 

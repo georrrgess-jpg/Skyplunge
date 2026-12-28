@@ -97,8 +97,8 @@ const TABLE = [
   ['Hello Bob.', 'quick', 'quick'], ['Thanks.', 'quick', 'quick'], ['What is 12 times 9?', 'quick', 'quick'], ['What’s the weather?', 'quick', 'quick'],
   ['What is the capital of Portugal?', 'question', 'alongside'], ['Who wrote Hamlet?', 'question', 'alongside'],
   // All else takes the agent, also what only looks like something for the list, the line or the books.
-  ['Summarize this page.', 'agent', 'agent'], ['Make it shorter.', 'agent', 'agent'], ['No, the blue one.', 'agent', 'agent'], ['Also mention the price.', 'agent', 'agent'], ['What does this error mean?', 'agent', 'weighed'],
-  ['Add another row.', 'agent', 'agent'], ['Add a row to my table.', 'agent', 'agent'], ['Schedule a meeting with Ana at 3.', 'agent', 'weighed'], ['How much does it cost to fly to Rome?', 'agent', 'weighed'],
+  ['Summarize this page.', 'agent', 'agent'], ['Make it shorter.', 'agent', 'agent'], ['No, the blue one.', 'agent', 'agent'], ['Also mention the price.', 'agent', 'agent'], ['What does this error mean?', 'agent', 'alongside'],
+  ['Add another row.', 'agent', 'agent'], ['Add a row to my table.', 'agent', 'agent'], ['Schedule a meeting with Ana at 3.', 'agent', 'weighed'], ['How much does it cost to fly to Rome?', 'agent', 'alongside'],
   ['Again.', 'agent', 'weighed'], ['Keep going.', 'agent', 'nobody'], ['Yes.', 'agent', 'nobody'], ['Okay.', 'agent', 'nobody'], ['Later.', 'agent', 'weighed'], ['Snooze.', 'agent', 'weighed'], ['How much did that cost?', 'agent', 'books'],
 ];
 

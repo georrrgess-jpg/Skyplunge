@@ -67,7 +67,7 @@ test('a job of twelve steps, interrupted six times: all done, nothing twice, eve
   assert.deepEqual([...job.clicks()].sort((a, b) => a - b), [...range(12), 50]);
   assert.equal(r.captions.at(-1), 'All of it is ready.');
   assert.ok(r.requests.length <= 9, `${r.requests.length} requests`); // six pairs, the box, the end
-  assert.ok(r.requests.some((q) => /That is settled; carry on/.test(words(q))));
+  assert.ok(!r.requests.some((q) => /Portugal|Lisbon|date field|only free one/.test(words(q))), 'the job never hears of a question, which would cost it words in every step after');
   assert.ok(r.requests.some((q) => /They add this to the job while you work/.test(words(q))));
 });
 
@@ -213,12 +213,27 @@ test('when nobody can tell what it was, the job hears it; an answer from there d
   r.script.push({ text: 'click 1 1 a\n' }, { text: 'click 2 2 b\n', ms: 80 }, { text: 'done It’s the blue one.\n' }, { text: 'click 3 3 c\ndone All three are filled in.\n' });
   r.talk.submit('fill in the three boxes');
   await until(() => r.log.includes('click 2'));
-  r.say('What about the blue one?');
+  r.say('We talked about the blue one.');
   await r.idle();
   assert.ok(r.captions.includes('It’s the blue one.'));
   assert.ok(r.log.includes('click 3'));
   assert.equal(r.captions.at(-1), 'All three are filled in.');
   assert.match(r.lastText(), /Your job, in their words: “fill in the three boxes”/);
+});
+
+test('what sounded like a question does not go into the job when nobody can tell: he asks, and a yes brings it there', async (t) => {
+  const r = rig(t);
+  await r.talk.start();
+  const job = worker(r, 8, { more: { blue: 50 } });
+  r.talk.submit('fill in the eight boxes of this form');
+  await until(() => job.clicks().length >= 1);
+  r.chats.push(new Error('no network'));
+  r.say('What about the blue one?');
+  await until(() => r.captions.includes('I couldn’t tell: is that something to change in the job?'));
+  assert.ok(!r.requests.some((q) => /blue one/.test(words(q))));
+  r.say('Yes.');
+  await r.idle();
+  assert.deepEqual([...job.clicks()].sort((a, b) => a - b), [...range(8), 50]);
 });
 
 test('“forget that and …” is another job, and the old one is not finished on the side', async (t) => {
