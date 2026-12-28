@@ -1,0 +1,75 @@
+'use strict';
+// The last look before the button goes down: also on the second try, also where he knows of no button, and also when
+// another window has come up over that very place.
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { browser, BUTTON } = require('./browser-rig');
+
+const PICTURE = 50006, WORDS = 50020;
+const clicks = (b) => b.log.filter((l) => l.startsWith('left '));
+/** Something happens while the pointer is on its way, the first few times. */
+const onTheWay = (b, times, what) => {
+  const { click } = b.input;
+  let n = 0;
+  b.input.click = async (x, y, o = {}) => click(x, y, { ...o, sure: async () => {
+    if (n++ < times) what(n);
+    await o.sure?.();
+  } });
+};
+
+test('a page that moves twice does not get a blind click the second time', async (t) => {
+  const b = await browser(t, [{ title: 'Shop', boxes: [{ type: BUTTON, name: 'Details', x: 300, y: 300 }, { type: BUTTON, name: 'Order now', x: 300, y: 500 }] }]);
+  const [details, order] = b.tab().boxes;
+  // Each time the pointer comes the page slides, and the other button lies where this one was.
+  onTheWay(b, 2, () => ([details.y, order.y] = [order.y, details.y]));
+  await b.wish('show me the details', 'click 300 300 Details');
+  assert.deepEqual(clicks(b), ['left Details']);
+
+  const c = await browser(t, [{ title: 'Shop', boxes: [{ type: BUTTON, name: 'Details', x: 300, y: 300 }, { type: BUTTON, name: 'Order now', x: 300, y: 500 }] }]);
+  const [d, o] = c.tab().boxes;
+  onTheWay(c, 99, () => ([d.y, o.y] = [o.y, d.y]));
+  assert.match(await c.wish('show me the details', 'click 300 300 Details'), /“Details” keeps moving, so it was not clicked/);
+  assert.deepEqual(clicks(c), []);
+});
+
+test('a place in a picture is clicked only while it is the same picture, and not the advert that has come over it', async (t) => {
+  const b = await browser(t, [{ title: 'City map', boxes: [{ type: PICTURE, name: 'Map of the city', x: 400, y: 400, w: 600, h: 400 }] }]);
+  onTheWay(b, 1, () => (b.tab().boxes.push({ type: PICTURE, name: 'Win a car', x: 400, y: 400, w: 300, h: 200, in: b.tab().page }), b.draw()));
+  await b.wish('zoom into the old town', 'click 400 400');
+  assert.ok(!clicks(b).includes('left Win a car') || b.requests.length > 1, clicks(b).join());
+  // A clock in it that goes on is no other thing.
+  const c = await browser(t, [{ title: 'Race', boxes: [{ type: WORDS, name: '0:01', x: 400, y: 400, w: 100, h: 40 }] }]);
+  onTheWay(c, 9, (n) => (c.tab().boxes[0].name = `0:0${n + 1}`));
+  await c.wish('stop the clock', 'click 400 400');
+  assert.equal(clicks(c).length, 1);
+});
+
+test('when another window comes up over that place, nothing is clicked in it', async (t) => {
+  for (const boxes of [[{ type: PICTURE, name: 'Map', x: 400, y: 400, w: 600, h: 400 }], [{ type: BUTTON, name: 'Details', x: 400, y: 400 }]]) {
+    const b = await browser(t, [{ title: 'Shop', boxes }]);
+    let top = 1;
+    b.input.windowAt = () => top;
+    onTheWay(b, 99, () => top++);
+    assert.match(await b.wish('look at it', 'click 400 400'), /keeps moving, so it was not clicked/);
+    assert.deepEqual(clicks(b), []);
+  }
+});
+
+test('whoever says it once more after a look means it', async (t) => {
+  const b = await browser(t, [{ title: 'Odd page', boxes: [{ type: BUTTON, name: 'Details', x: 300, y: 300 }] }]);
+  const { click } = b.input;
+  // Whenever the button is about to go down this page says that something else is there.
+  b.input.click = async (x, y, o = {}) => {
+    const { lookAt } = b.uia;
+    b.uia.lookAt = async () => ({ mine: false, name: 'Veil', type: PICTURE });
+    try {
+      return await click(x, y, o);
+    } finally {
+      b.uia.lookAt = lookAt;
+    }
+  };
+  b.script.push({ text: 'click 300 300 Details\n' });
+  await b.wish('show me the details', 'click 300 300 Details');
+  assert.match(JSON.stringify(b.requests.map((r) => r.input)), /“Details” keeps moving/);
+  assert.deepEqual(clicks(b), ['left Details']);
+});

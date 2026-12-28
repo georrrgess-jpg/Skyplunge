@@ -17,7 +17,7 @@ const { isPlace, openPlace } = require('./places');
 const { toRich, toCells } = require('./markup');
 const { keyFor } = require('./browsers');
 const { OPS, PACKS } = require('./ops');
-const { locate, isNumber, noted, stillThere, bring, uncover } = require('./aim');
+const { locate, isNumber, noted, stillThere, sameSpot, bring, uncover } = require('./aim');
 const replay = require('./replay');
 const { needless } = require('./needless');
 const fields = require('./active-field');
@@ -2038,8 +2038,11 @@ class Agent extends EventEmitter {
       case 'right':
       case 'middle': {
         const p = at(cmd.x, cmd.y), button = { button: BUTTON[cmd.op], count: cmd.op === 'double' ? 2 : 1, mods: cmd.mods, signal };
-        for (let again = false; ; again = true) {
-          const { thing, to = p, window, asked, record, submit, verifyRun } = cmd.op !== 'middle' ? await this.approach(cmd, p, signal, again) : {};
+        // Whoever says it once more after a look means it, whatever the page tells about that place.
+        const insists = this.slippery && this.slippery.x === cmd.x && this.slippery.y === cmd.y && Date.now() - this.slippery.at < 60e3;
+        for (let turn = 0; ; turn++) {
+          const { thing, to = p, window, asked, record, submit, verifyRun } = cmd.op !== 'middle' ? await this.approach(cmd, p, signal, turn > 0) : {};
+          const top = input.windowAt?.(to.x, to.y) || 0;
           if (window) {
             this.granted = false;
             batch.notes.push((await shutWindow(this, window, signal)).note);
@@ -2064,13 +2067,15 @@ class Agent extends EventEmitter {
                 throw Object.assign(new Error('I could no longer verify the OK button in Run.'), { pushedBack: true });
               }
               await verifyRun();
-            } : hit && !again ? () => stillThere(this, hit, to) : undefined;
+            } : hit && !insists ? () => stillThere(this, top ? { ...hit, origin: Number(top) } : hit, to) : async () => sameSpot(this, to, insists ? null : await thing, top);
             await input.click(to.x, to.y, { ...button, sure });
             record?.();
             if (hit && !submit && cmd.op === 'click' && !cmd.mods?.length) watch(this, hit, to, asked);
           } catch (e) {
             if (!e.moved || submit) throw e;
             this.uia.seen = null; // it went elsewhere while the pointer was on its way
+            if (turn > 1) this.slippery = { x: cmd.x, y: cmd.y, at: Date.now() };
+            if (turn > 1) throw Object.assign(new Error(`${hit?.name || cmd.label ? `“${short(hit?.name || cmd.label, 60)}”` : `what is at ${cmd.x},${cmd.y}`} keeps moving, so it was not clicked; wait until the page has loaded`), { missing: true, waited: true });
             continue;
           }
           if (Math.hypot(to.x - p.x, to.y - p.y) > 12 && to.moved) batch.notes.push(`${cmd.x},${cmd.y} was beside “${short(to.name || cmd.label, 40)}”${to.mark ? ` ${to.mark}` : ''}, so that was clicked.`);

@@ -199,11 +199,21 @@ class Tabs {
     return hits.find((h) => h.w.front) || hits[0];
   }
 
+  /** Where a tab is right now: its window has come up since, or a new tab has moved the others along. Beside it is another one. */
+  async place({ w, tab, strip }) {
+    const now = await this.strip(w), same = now.filter((t) => cut(t.name) === cut(tab.name));
+    if (!now.length) return tab;
+    if (!same.length) throw told(`The tab “${cut(tab.name).slice(0, 50)}” is not there any more.`);
+    const n = strip.filter((t) => cut(t.name) === cut(tab.name)).indexOf(tab);
+    return same[Math.min(Math.max(n, 0), same.length - 1)];
+  }
+
   /** Shows a tab and makes sure that it is the one. */
   async show({ w, tab, strip }, signal) {
     await this.agent.bring(w.id);
     if (this.shown(w, strip) === tab) return;
     for (let tries = 0; tries < 2; tries++) {
+      if (!w.front || tries) tab = await this.place({ w, tab, strip });
       await this.input.click(tab.x, tab.y, { signal });
       for (const end = Date.now() + 600; Date.now() < end; await sleep(16)) if (cut(pageTitle(this.input.foregroundTitle())) === cut(tab.name)) return;
     }
@@ -217,8 +227,9 @@ class Tabs {
   }
 
   /** Presses something in the menu of a tab. @param test whether it has worked */
-  async menu({ w, tab }, items, signal, test = null) {
+  async menu({ w, tab, strip }, items, signal, test = null) {
     await this.agent.bring(w.id);
+    tab = await this.place({ w, tab, strip });
     await this.input.click(tab.x, tab.y, { button: 'right', signal });
     try {
       for (const names of items) {

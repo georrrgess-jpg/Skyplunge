@@ -379,6 +379,21 @@ async function stillThere(bob, hit, spot, by = null) {
   if (bob.pressed) bob.pressed.at = Date.now();
 }
 
+const WORDLESS = /[\d\s:.,%/()–-]+/g; // clocks and counters change by themselves
+
+/**
+ * The same for a point where he knows of no button or box: what lies there has to be what lay there when he chose it, and in the same window.
+ * @param was what Windows told then, or null  @param top the window that was uppermost there
+ */
+async function sameSpot({ uia, input }, spot, was, top) {
+  const now = top && input.windowAt?.(spot.x, spot.y);
+  if (now && Number(now) !== Number(top)) throw moved();
+  const it = was && (await uia.at?.(spot.x, spot.y));
+  if (!it) return;
+  const name = (r) => tidyName(r.button || r.name).replace(WORDLESS, '');
+  if (it.type !== was.type || name(it) !== name(was)) throw moved();
+}
+
 /**
  * Clicks what `find` finds, after making sure that nothing lies on top and that no approval is needed.
  * @param find (again) => the thing; `again` when the last list was not to be trusted
@@ -555,4 +570,4 @@ async function barePart(bob, hit) {
   return best?.p || null;
 }
 
-module.exports = { uncover, dated, missing, barePart, noted, stillThere, reach, bring, press, hitIt, fromInside, workIn, locate, byNumber, isNumber, onTop, fresh, tellApart };
+module.exports = { uncover, dated, missing, barePart, noted, stillThere, sameSpot, reach, bring, press, hitIt, fromInside, workIn, locate, byNumber, isNumber, onTop, fresh, tellApart };
