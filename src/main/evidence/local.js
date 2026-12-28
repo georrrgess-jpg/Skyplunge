@@ -43,10 +43,8 @@ async function checkDrive(root) {
 // Some reparse points and cloud placeholders don't look like links to Node.
 async function checkAttributes(at, folder) {
   const flags = await attributes(path.win32.toNamespacedPath(at)).catch(local);
-  if (flags === 0xffffffff) {
-    const { code } = await fs.lstat(at).catch((e) => e); // 'ENOENT' when it is gone: some have better words for that
-    throw Object.assign(new UnsafeFile('The file could not be found or opened. Choose it again.'), { code });
-  }
+  // Windows says no more than that. To ask the disk why would be one look more than is allowed here.
+  if (flags === 0xffffffff) throw Object.assign(new UnsafeFile('The file could not be found or opened. Choose it again.'), { absent: true });
   if (flags & (0x1000 | 0x40000 | 0x400000)) copy(); // Offline or recall on open/data access.
   if (flags & 0x400) linked();
   if (folder && !(flags & 0x10)) regular();
