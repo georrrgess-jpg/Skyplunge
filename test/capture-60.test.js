@@ -396,6 +396,8 @@ test('windows that never stop changing end the request, and nothing is sent', as
   d.input.windows = [{ id, title: 'App', front: true }];
   d.sent = (method) => { if (method === 'jpeg') d.input.windows = [{ id: ++id, title: 'App', front: true }]; };
   d.agent.send('click the blue button');
+  // He waits a little longer before each new look, four and a half seconds in all: more than idle() gives a job.
+  for (let i = 0; i < 300 && d.agent.running; i++) await new Promise((r) => setTimeout(r, 50));
   await d.idle();
   assert.equal(d.requests.length, 0);
   assert.equal(d.full.length, 13);
