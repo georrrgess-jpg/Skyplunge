@@ -74,7 +74,8 @@ function inVideo(req, again = null) {
 
   function state() {
     const r = video.getBoundingClientRect(), t = first(site.title);
-    return { key, site: site.id, name: site.id === 'course' ? location.hostname.replace(/^www\./, '') : site.name, title: clean(t?.innerText || document.title.replace(/\s[-–|]\s[^-–|]*$/, '')).slice(0, 200), by: clean(first(site.by)?.innerText).slice(0, 80),
+    const v = new URLSearchParams(location.search).get('v'); // no other part of the address is needed to find it again
+    return { key, link: /^https?:$/.test(location.protocol) ? location.origin + location.pathname + (v ? `?v=${encodeURIComponent(v)}` : '') : '', site: site.id, name: site.id === 'course' ? location.hostname.replace(/^www\./, '') : site.name, title: clean(t?.innerText || document.title.replace(/\s[-–|]\s[^-–|]*$/, '')).slice(0, 200), by: clean(first(site.by)?.innerText).slice(0, 80),
       at: video.currentTime, length: length(), paused: video.paused, rate: video.playbackRate, locked: locked(), live: video.duration === Infinity || !!first(site.live), ad: !!first(site.ad),
       ready: video.readyState, wide: video.videoWidth, high: video.videoHeight, rect: { x: r.x, y: r.y, w: r.width, h: r.height, vw: innerWidth, vh: innerHeight, dpr: devicePixelRatio } };
   }

@@ -7,7 +7,6 @@
 const { sleep, Aborted } = require('../input');
 const { walk } = require('../menus/walk');
 const { bare, key: keyOf, others } = require('../menus/names');
-const { label: safeLabel } = require('../programs/guide');
 const { labelRisk } = require('../risk');
 const { tokens, stem } = require('./search');
 const { sentence } = require('./steps');
@@ -273,7 +272,7 @@ class Follow {
     if (!this.tools.ask) return null;
     const rows = [], had = new Set(missed.map(pathKey));
     // Names of files and people that stand in a menu stay here.
-    for (const t of [...best, ...things]) if (!t.off && !had.has(pathKey(t.path)) && t.path.every((p) => safeLabel(p)) && !t.path.some((p) => RECENT.test(p))) { had.add(pathKey(t.path)); rows.push(t.path); if (rows.length >= 170) break; }
+    for (const t of [...best, ...things]) if (!t.off && !had.has(pathKey(t.path)) && t.path.every((p) => !PRIVATE.test(p) && p.length < 60) && !t.path.some((p) => RECENT.test(p))) { had.add(pathKey(t.path)); rows.push(t.path); if (rows.length >= 170) break; }
     if (!rows.length) return null;
     const still = await this.tools.still?.(step);
     this.count.model++;
@@ -383,6 +382,8 @@ class Follow {
     return !!hit && hit.on === true;
   }
 }
+/** The name of a file, an address, a folder or a long number, which stand in menus too. */
+const PRIVATE = /\.[a-z][a-z0-9]{1,4}$|@|\\|:\/|\d{5}|^\d+[. ]/i;
 const RECENT = /\brecent\b|zuletzt|récent|reciente/i;
 const sameTitle = (title, w) => { const t = keyOf(title), k = keyOf(w); return k.length > 3 && (t === k || t.startsWith(`${k} `) || t.endsWith(` ${k}`)); };
 const plainValue = (v) => String(v).toLowerCase().replace(/,(?=\d{3}\b)/g, '').replace(/[^\p{L}\p{N}.-]+/gu, ' ').trim();

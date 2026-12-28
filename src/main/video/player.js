@@ -68,9 +68,9 @@ class Player {
     return (this.film = this.filmOf({ ...s, ...about, chapters }, cuesOf(rows, { length: s.length })));
   }
 
-  filmOf({ key, site, name, title, by, length, at, live, locked, auto, lang, chapters }, cues) {
+  filmOf({ key, link, site, name, title, by, length, at, live, locked, auto, lang, chapters }, cues) {
     const film = new Film({ key, site, name: plain(name, 80), title: plain(title), by: plain(by, 80), length: length || cues.at(-1)?.to || 0, cues, passages: passagesOf(cues, chapters), chapters, auto });
-    return Object.assign(film, { at, live, locked, lang });
+    return Object.assign(film, { at, live, locked, lang, link: typeof link === 'string' && /^https?:/.test(link) ? link.slice(0, 500) : '' });
   }
 
   /** Puts words in that Bob has listened to himself. */
@@ -136,13 +136,9 @@ class LinkPlayer extends Player {
     this.timer.unref?.();
   }
 
-  /** Whether the tab is still there, and still on this film. */
+  /** Whether the tab is still there, on that site. Looking on the page itself would make the browser say each time that he is at work. */
   async open() {
-    try {
-      const list = await this.ch.tabs(this.tab.browser);
-      if (!list.some((t) => t.tabId === this.tab.tabId && t.origin === this.tab.origin)) return false;
-      return this.tab.permission !== 'always' && !this.page ? true : (await this.state()).key === this.film?.key;
-    } catch { return false; }
+    try { return (await this.ch.tabs(this.tab.browser)).some((t) => t.tabId === this.tab.tabId && t.origin === this.tab.origin); } catch { return false; }
   }
 
   close() { super.close(); clearTimeout(this.timer); void this.ch.close(); }
@@ -258,7 +254,7 @@ class FilePlayer extends Player {
         return { ok: true, at: film.at, playing: !!film.play || s.playing };
       }
       case 'play': case 'pause': return s && await this.media.act(s, film.do) ? { ok: true } : { error: 'noplay' };
-      case 'still': case 'probe': return this.picture(film, signal);
+      case 'still': case 'probe': case 'listen': case 'hush': return this.picture(film, signal);
       default: return { error: 'unknown' };
     }
   }

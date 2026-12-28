@@ -65,6 +65,12 @@ function plainLine(s, value = s.value) {
   }
 }
 
+/** One line of a skill for a file: a step from the video becomes the plain lines that anybody's Bob can do. */
+function shared(line, how) {
+  const m = /^learned\s+(s\d+)(?:[^|]*)(?:\|\s*(.*))?$/i.exec(line), s = m && how.steps.find((x) => x.id === m[1]);
+  return s ? plainLine(s, m[2] || s.value) : [line];
+}
+
 /** What a run has taught him about a step. Nothing of it needs the model the next time. */
 function learn(step, { way: went, by = '', ok = [], missed = [], loose }) {
   if (went?.length) {
@@ -85,4 +91,4 @@ function ranOnce(how, fixed) {
   return how;
 }
 
-module.exports = { proper, properStep, byHeart, skillOf, lineOf, plainLine, learn, ranOnce, CLEAN };
+module.exports = { proper, properStep, byHeart, skillOf, lineOf, plainLine, shared, learn, ranOnce, CLEAN };

@@ -6,7 +6,7 @@ const { labelRisk, assess } = require('../risk');
 const { dates, meant, write, inWords } = require('./dates');
 
 // Nothing else may be in a skill. Whatever isn't here can't be taught, imported or typed in.
-const MAY = new Set(['open', 'focus', 'tab', 'press', 'set', 'type', 'write', 'paste', 'key', 'cell', 'fill', 'file', 'expect', 'until', 'wait', 'checkpoint', 'if', 'unless', 'say', 'confirm', 'yours', 'byeye']);
+const MAY = new Set(['open', 'focus', 'tab', 'press', 'set', 'type', 'write', 'paste', 'key', 'cell', 'fill', 'file', 'expect', 'until', 'wait', 'checkpoint', 'if', 'unless', 'say', 'confirm', 'yours', 'byeye', 'learned']);
 const TYPES = new Set(['type', 'write', 'paste', 'fill', 'set']);
 const MOST = { lines: 80, letters: 4000, params: 12 };
 const SHELLS = /\b(?:cmd(?:\.exe)?|command prompt|powershell|pwsh|windows terminal|terminal|wsl|bash|git bash|regedit|registry editor|run dialog|task scheduler|group policy)\b/i;
@@ -41,6 +41,7 @@ function check(line, { from = '', resolved = false } = {}) {
     if (c.op === 'open' && /^[a-z][\w+.-]*:/i.test(c.target) && !toUrl(c.target)) throw new Error(`“${c.target.slice(0, 60)}” is not a web address that a skill may open.`);
     if (['file', 'open'].includes(c.op) && PROGRAM_FILE.test(c.name || c.target || '') && !toUrl(c.target || '')) throw new Error('A skill may not start a program file.');
     if (from !== 'file') continue;
+    if (c.op === 'learned') throw new Error('This skill has steps that only the one who learned them can do.');
     if (c.op === 'key' && c.combos.some((k) => k.includes('win') && k.some((x) => /^(?:r|x)$/.test(x)))) throw new Error('This skill wants to start something through Windows’ Run box, which one from a file may not.');
     if (['open', 'focus', 'press', 'file', 'if', 'unless'].includes(c.op) && SHELLS.test(text) && !toUrl(c.target || '')) throw new Error('This skill wants to use a command window, which one from a file may not.');
     if (TYPES.has(c.op) && (assess({ op: 'type', text: `${c.text}\n` }, { app: 'terminal', windowTitle: 'Terminal' }) || SHELLS.test(text.split(/\s/)[0]))) throw new Error('This skill has a dangerous command in it.');
@@ -104,7 +105,7 @@ const keyWords = (combos) => combos.map((c) => KNOWN[c.join('+')] || `Press ${c.
 const place = (target) => target.replace(/^https?:\/\/(?:www\.)?/i, '').replace(/\/$/, '');
 
 const byName = new Set(['press', 'expect', 'until', 'checkpoint']);
-const risk = (c) => (c.op === 'press' && c.names.some((n) => !!labelRisk(n))) || (c.op === 'key' && !!assess(c, { windowTitle: 'x', typed: '' })) || c.op === 'confirm' || (!!c.then && risk(c.then));
+const risk = (c) => (c.op === 'press' && c.names.some((n) => !!labelRisk(n))) || (c.op === 'key' && !!assess(c, { windowTitle: 'x', typed: '' })) || c.op === 'confirm' || (c.op === 'learned' && c.words.split(/ > |[“”]/).some((n) => !!labelRisk(n))) || (!!c.then && risk(c.then));
 
 /** @returns { text, kind: 'do'|'wait'|'checkpoint'|'yours'|'eye', risky, value: what can be changed about it, with [Label] for a gap } */
 function explain(line, params = []) {
@@ -135,6 +136,7 @@ function say(c) {
     case 'file': return `Open the file “${cut(c.name)}”`;
     case 'key': return keyWords(c.combos);
     case 'expect': case 'until': return `Wait until ${c.names.map((n) => `“${cut(n, 60)}”`).join(' or ')} shows`;
+    case 'learned': return `${c.words}${c.text ? `: ${cut(c.text, 50)}` : ''}`;
     case 'checkpoint': return `Check for ${c.names.map((n) => `“${cut(n, 60)}”`).join(' or ')}`;
     case 'wait': return `Wait up to ${c.ms / 1000} s`;
     case 'if': return `If “${cut(c.names[0], 40)}” shows: ${lower(say(c.then))}`;

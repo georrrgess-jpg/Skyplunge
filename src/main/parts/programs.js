@@ -9,6 +9,7 @@ const { forget } = require('../safe-file');
 const { target, same, cancelled, scan } = require('../programs/discover');
 const { build, revise, detail, route, signature, passive } = require('../programs/guide');
 const { programName } = require('../window-picture');
+const { key: keyOf, others } = require('../menus/names');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const titleOf = (g) => programName(g.exe);
@@ -76,6 +77,13 @@ module.exports = (ctx, { probe, wait = sleep, rest } = {}) => {
     const others = data.guides.filter((x) => x.id !== g.id);
     if (others.length >= MOST) throw Error(`I know ${MOST} programs, and that is as many as I can keep. Let me forget one first.`);
     save({ ...data, guides: [g, ...others] }, true);
+  }
+  /** The ways to something in a program he knows, for ../video/follow.js. @param exe such as "gimp" */
+  function way(exe, name) {
+    const g = allowed() && data.guides.find((x) => x.exe?.toLowerCase().replace(/\.exe$/, '') === String(exe || '').toLowerCase().replace(/\.exe$/, ''));
+    if (!g || !name) return [];
+    const mine = [name, ...others(name)].map(keyOf);
+    return known(g).filter((r) => mine.includes(keyOf(r.name))).slice(0, 3).map((r) => [...r.via, r.name]);
   }
   const find = (id) => {
     const g = own() && data.guides.find((x) => x.id === id);
@@ -384,5 +392,5 @@ module.exports = (ctx, { probe, wait = sleep, rest } = {}) => {
     halt();
     for (const [name, fn] of Object.entries(events)) electron.powerMonitor?.removeListener?.(name, fn);
   });
-  return { list: () => (own() ? data.guides.map((g) => ({ id: g.id, at: g.at, name: titleOf(g) })) : []), drop };
+  return { way, list: () => (own() ? data.guides.map((g) => ({ id: g.id, at: g.at, name: titleOf(g) })) : []), drop };
 };

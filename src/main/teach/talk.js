@@ -204,6 +204,7 @@ class SkillTalk extends EventEmitter {
     } catch (e) {
       return { answer: e.message }; // decline before waking the desktop or starting a job
     }
+    if (skill.how && this.learned) return this.learned(skill, values, lines, text); // one from a video, see ../parts/video.js
     const strict = guarded(lines);
     const about = skill.params.filter((p) => p.ask).map((p) => values[p.key]).join(', ');
     talk.emit('caption', { kind: 'clear' });

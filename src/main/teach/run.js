@@ -126,7 +126,8 @@ function ready(skill, given, about = {}) {
 
 /** Voice, the page, rehearsal and model calls all check the same filled-in steps. */
 function linesOf(skill, values, { from = '' } = {}) {
-  const lines = filledIn(skill, values, { from: skill.from === 'file' ? 'file' : from, resolved: true });
+  // A step from a video says which skill it is of, so that what is known about it is found.
+  const lines = filledIn(skill, values, { from: skill.from === 'file' ? 'file' : from, resolved: true }).map((l) => (skill.id && skill.how ? l.replace(/^learned (?=s\d)/, `learned ${skill.id}/`) : l));
   if (guarded(lines)) {
     const eye = lines.findIndex((l) => opOf(l) === 'byeye');
     if (eye >= 0) throw new Error(`Step ${eye + 1} needs a picture. Replace it with a named button or a step you do yourself before using checkpoints.`);

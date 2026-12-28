@@ -6,6 +6,7 @@ const crypto = require('crypto');
 const { read, write, writeSync } = require('../safe-file');
 const { check, visible, gaps, valueOf, filledIn, MOST } = require('./lines');
 const { READY } = require('./ready');
+const know = require('../video/knowhow');
 
 const KINDS = new Set(['text', 'date', 'amount', 'file']);
 const MOST_SKILLS = 200, FILE_KIND = 'bob-skill';
@@ -33,7 +34,10 @@ function proper(raw, { from = '' } = {}) {
   // What a gap is filled with when nobody says anything is part of the step: "key {a}" is fine, and with "win+r" in it it is not.
   if (from === 'file') filledIn({ lines, params }, Object.fromEntries(params.map((p) => [p.key, valueOf(p) ?? '']).filter(([, v]) => v)), { from });
   const wordings = [...new Set((Array.isArray(raw.wordings) ? raw.wordings : []).map((w) => tidyText(w, 80)).filter((w) => /\p{L}{2}/u.test(w) && keyOf(w) !== keyOf(name)))].slice(0, 8);
-  return { name, about: tidyText(raw.about, 160), wordings, lines, params };
+  // What he has learned from a video about each step, see ../video/knowhow.js. Somebody else's program is another one.
+  const learned = lines.map((l) => /^learned\s+(s\d+)/i.exec(l)?.[1]).filter(Boolean), how = learned.length ? know.proper(raw.how) : null;
+  if (learned.some((id) => !how?.steps.some((s) => s.id === id))) throw new Error('One of the steps from the video is no longer known.');
+  return { name, about: tidyText(raw.about, 160), wordings, lines, params, ...(how ? { how } : {}) };
 }
 
 /** Events: 'changed' */
@@ -181,7 +185,7 @@ class Skills extends EventEmitter {
 }
 
 /** For somebody else: what it does, and none of what was filled in last time. */
-const pack = (s) => JSON.stringify({ kind: FILE_KIND, version: 1, name: s.name, about: s.about, wordings: s.wordings, lines: s.lines, params: s.params.map((p) => ({ ...p, value: p.kind === 'date' || !p.ask ? p.value : '' })) }, null, 2);
+const pack = (s) => JSON.stringify({ kind: FILE_KIND, version: 1, name: s.name, about: s.about, wordings: s.wordings, lines: s.how ? s.lines.flatMap((l) => know.shared(l, s.how)) : s.lines, params: s.params.map((p) => ({ ...p, value: p.kind === 'date' || !p.ask ? p.value : '' })) }, null, 2);
 
 /** @returns a skill out of a file, or throws with the reason */
 function unpack(text) {
