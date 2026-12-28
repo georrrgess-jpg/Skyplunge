@@ -79,7 +79,7 @@ function entries(items, can = {}) {
  */
 function still(kind, can = {}) {
   const list = {
-    picture: ['smaller', 'pdf1', 'name'], pdf: can.sign ? ['together', 'smaller', 'sign'] : ['sum', 'smaller', 'together'], document: ['sum', 'pdf', 'name'], text: ['sum', 'name', 'zip'],
+    picture: ['smaller', 'pdf1', 'name'], pdf: can.sign ? ['sum', 'together', 'sign'] : ['sum', 'smaller', 'together'], document: ['sum', 'pdf', 'name'], text: ['sum', 'name', 'zip'],
     sheet: ['sum', 'together', 'name'], packed: ['unzip'], folder: ['tidy', 'zip'], other: ['zip'],
   }[kind];
   const called = { smaller: 'Make smaller', pdf1: 'Make a PDF', name: 'Name after what’s inside', sum: 'Sum up', together: 'Put several together', pdf: 'Make a PDF', zip: 'Zip', unzip: 'Unpack' };

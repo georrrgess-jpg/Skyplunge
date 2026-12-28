@@ -52,6 +52,7 @@
   DeleteRegValue HKCU "Software\Skyplunge\Bob" "Menu"
   DeleteRegValue HKCU "Software\Skyplunge\Bob" "Inbox"
   DeleteRegValue HKCU "Software\Skyplunge\Bob" "Program"
+  DeleteRegValue HKCU "Software\Skyplunge\Bob" "Signs"
   DeleteRegKey /ifempty HKCU "Software\Skyplunge\Bob"
   Delete "$SENDTO\Bob.lnk"
   RMDir /r "$APPDATA\${PRODUCT_NAME}\from-windows"

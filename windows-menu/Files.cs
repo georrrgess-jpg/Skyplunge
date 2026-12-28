@@ -189,14 +189,14 @@ static class Files {
   }
 
   /// <summary>Writes the names down where Bob finds them, whole or not at all.</summary>
-  internal static void Hand(string deed, List<string> files, string from) {
-    if (files.Count == 0) return;
+  internal static void Hand(string deed, List<string> files, string from, string words = "") {
+    if (files.Count == 0 && words.Length == 0) return;
     string inbox = Said("Inbox");
     if (String.IsNullOrEmpty(inbox)) return; // Bob has been removed, or the line was turned off
     Directory.CreateDirectory(inbox);
     var text = new StringBuilder("{\"do\":").Append(Quote(deed)).Append(",\"from\":").Append(Quote(from)).Append(",\"files\":[");
     for (int i = 0; i < files.Count; i++) text.Append(i == 0 ? "" : ",").Append(Quote(files[i]));
-    text.Append("]}");
+    text.Append("],\"text\":").Append(Quote(words.Length > 50000 ? words.Substring(0, 50000) : words)).Append("}");
     string name = DateTime.UtcNow.Ticks + "-" + Process.GetCurrentProcess().Id;
     string whole = Path.Combine(inbox, name + ".json"), part = Path.Combine(inbox, name + ".part");
     File.WriteAllText(part, text.ToString(), new UTF8Encoding(false));

@@ -8,6 +8,7 @@ const CLASSES = 'Software\\Classes', MINE = 'Software\\Skyplunge\\Bob';
 const CLASS = '{F1BCC1D1-75F2-482C-AD6D-84B3B43F29DD}'; // the same as in windows-menu/Files.cs
 const VERB = 'AskBob', STORE = 'Bob.Menu';
 const PATHS = 'Software\\Microsoft\\Windows\\CurrentVersion\\App Paths\\BobFiles.exe';
+const NAMES = ['Menu', 'Inbox', 'Program', 'Signs'];
 const LINE_BEFORE = 0x20; // a line above "Something else…"
 const ENDED = Object.values(ENDINGS).flat();
 /** Where the line hangs for each kind. */
@@ -23,6 +24,7 @@ function layout({ helper, program, inbox, icon = program }, can = {}) {
   const put = (key, name, value) => rows.push([key, name, value]);
   put(MINE, 'Inbox', inbox);
   put(MINE, 'Program', program);
+  put(MINE, 'Signs', can.sign ? 1 : 0); // for the menu of Windows 11, see windows-menu/package/Menu.cpp
   put(`${CLASSES}\\CLSID\\${CLASS}`, '', 'Ask Bob');
   put(`${CLASSES}\\CLSID\\${CLASS}\\LocalServer32`, '', `"${helper}"`);
   // "Send to" goes to a link to the helper, and this is how Windows hands over any number of files to a link.
@@ -82,12 +84,12 @@ class Verbs {
   remove() {
     const { registry } = this;
     for (const key of roots()) registry.remove(key);
-    for (const name of ['Menu', 'Inbox', 'Program']) registry.drop(MINE, name);
+    for (const name of NAMES) registry.drop(MINE, name);
     this.changed();
   }
 }
 
-/** For the uninstaller, which runs after Bob has gone: the same keys as lines of NSIS. Written by scripts/uninstall-menu.js. */
-const nsis = () => [...roots().map((key) => `DeleteRegKey HKCU "${key.replace(/\$/g, '$$$$')}"`), ...['Menu', 'Inbox', 'Program'].map((n) => `DeleteRegValue HKCU "${MINE}" "${n}"`), `DeleteRegKey /ifempty HKCU "${MINE}"`];
+/** For the uninstaller, which runs after Bob has gone: the same keys as lines of NSIS. Written by windows-menu/build.js. */
+const nsis = () => [...roots().map((key) => `DeleteRegKey HKCU "${key.replace(/\$/g, '$$$$')}"`), ...NAMES.map((n) => `DeleteRegValue HKCU "${MINE}" "${n}"`), `DeleteRegKey /ifempty HKCU "${MINE}"`];
 
 module.exports = { layout, roots, Verbs, nsis, CLASS, MINE, CLASSES };

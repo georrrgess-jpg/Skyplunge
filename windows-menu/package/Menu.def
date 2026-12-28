@@ -1,0 +1,4 @@
+LIBRARY BobMenu
+EXPORTS
+  DllGetClassObject PRIVATE
+  DllCanUnloadNow PRIVATE
