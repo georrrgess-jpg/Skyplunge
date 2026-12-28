@@ -80,8 +80,8 @@ for (const page of HOME) {
     const seen = await p.evaluate(look);
     none(seen.small, 'smaller than 24 by 24');
     none(await faint(p, reader, seen.words), 'too faint in dark');
-    // Calendar navigation replaces the grid, so exercise its real roving focus separately.
-    const { lost, blind } = await walk(p, 260, { separate: page === 'calendar' ? '.cal-grid' : '' });
+    // Going to another day or view replaces the grid, so the arrow keys of both are tried separately.
+    const { lost, blind } = await walk(p, 260, { separate: page === 'calendar' ? '.cal-grid, .cal-modes' : '' });
     none(lost, 'not to be reached with Tab');
     none(blind, 'the focus is not to be seen');
     if (page === 'calendar') {
@@ -95,6 +95,11 @@ for (const page of HOME) {
         const next = p.locator('.cal-number[data-date="' + day.toISOString().slice(0, 10) + '"]:focus');
         await next.waitFor({ state: 'attached', timeout: 3000 });
         assert.equal(await next.getAttribute('tabindex'), '0');
+      }
+      await p.locator('.cal-modes [tabindex="0"]').focus();
+      for (const [key, view] of [['ArrowRight', 'Week'], ['ArrowRight', 'Day'], ['ArrowLeft', 'Week'], ['ArrowLeft', 'Month']]) {
+        await p.keyboard.press(key);
+        await p.locator('.cal-modes [aria-checked=true][tabindex="0"]:focus', { hasText: view }).waitFor({ state: 'attached', timeout: 3000 });
       }
     }
     assert.deepStrictEqual(p.errors, []);
