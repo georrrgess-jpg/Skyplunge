@@ -51,7 +51,7 @@ function desk(t, { card = {}, facts = [], boxes = [], events = null, app = { exe
     endTask: async (exe) => (ended.push(exe), (b.input.windows = b.input.windows.filter((w) => w.exe.replace(/\.exe$/, '') !== exe)), true),
     parts: {
       ...(undo ? { undo: { inside: undo } } : {}), paperwork: { known: () => card }, memory: { memory: { items: facts.map((text, id) => ({ id, text })) } },
-      connections: { mailboxes: () => boxes, has: (k) => k === 'calendar' && !!events, calendars: { list: async () => ({ events: events || [] }) } },
+      connections: { mailboxes: () => boxes, has: (k) => (k === 'mail' ? !!boxes.length : k === 'calendar' && !!events), calendars: { list: async () => ({ events: events || [] }) } },
       toolkit: { inside: { errands: { shots: async () => ({ all: more.shots || [] }) }, open: async (f) => void opened.push(f) } },
     },
   });
@@ -205,4 +205,13 @@ test('a screenshot goes where they said, and nothing there is written over', asy
   fs.writeFileSync(shot, 'newer');
   assert.match(await b.tell('take a screenshot and save it to my desktop'), /couldn’t put it in your desktop/);
   assert.equal(fs.readFileSync(path.join(goal, 'Screenshot 1.png'), 'utf8'), 'new');
+});
+
+test('to open the mail is to look at it, to check it with a mail connected is to hear what is new', async (t) => {
+  const boxes = [{ kind: 'google', address: 'a@example.com' }], b = desk(t, { boxes });
+  assert.equal(await b.tell('open up my email'), 'Opening your mail.');
+  assert.equal(b.opened.length, 1);
+  assert.ok(!b.talk.skillFor('check my mail'), 'that is for parts/connections.js, see phrases.test.js');
+  const c = desk(t, { others: [{ id: 3, exe: 'chrome', title: 'Inbox (4) - Gmail - Google Chrome' }] });
+  assert.equal(await c.tell('check my mail'), 'Here’s your mail.');
 });

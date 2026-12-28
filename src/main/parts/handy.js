@@ -254,6 +254,8 @@ module.exports = (ctx) => {
       const r = understand(unwrapped(straight(text)).replace(/[.!?\s]+$/, ''), { browser: isBrowser(front() || {}), folder: /^explorer$/i.test(front()?.exe || '') });
       // What presses keys waits until his own hands are free; what only looks does not.
       if (!r || (running && !['clipIs', 'windows', 'tabCount'].includes(r.act))) return null;
+      // With their mail connected, to "check" it is to hear what is new. Without, it is to look at it.
+      if (r.act === 'mail' && /\bcheck\b/i.test(text) && ctx.parts?.connections?.has?.('mail')) return null;
       return { care: ['kill', 'closeTabs', 'own', 'write', 'discard', 'closeDesktop'].includes(r.act) ? 'certain' : 'soon', run: () => DO[r.act](r) };
     },
   });

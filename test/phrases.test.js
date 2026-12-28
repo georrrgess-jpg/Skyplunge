@@ -74,9 +74,10 @@ const SAID = {
     'Did anyone write to me?', 'what does she want', 'did she answer', 'What time is the meeting?', 'what\'s on the second monitor', 'what\'s on today and what\'s the weather', '[bare] any new mail',
     '[bare] do my weekly invoice',
     // no setup of windows
-    'Set up the printer', 'set up for the party', 'change the layout of this page', 'save this layout as a PDF', 'close everything else on this list', 'what does the setup file do',
+    'set up for the party', 'change the layout of this page', 'save this layout as a PDF', 'close everything else on this list', 'what does the setup file do',
   ],
   sense: ['Set a timer for the pasta, 9 minutes'],
+  pc: ['Set up the printer'],
   question: ['when is Easter in Greece', 'What did Trump say about tariffs?'],
 };
 
