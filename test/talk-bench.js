@@ -96,7 +96,7 @@ async function day(t, dir, begun = 0) {
     return { service_tier: body.service_tier, usage: { input_tokens: textTokens(body.instructions + said) + n * PAGES, output_tokens: textTokens(text) + n * 40 }, output: [...Array(n).fill({ type: 'web_search_call' }), { type: 'message', content: [{ text }] }] };
   };
   await talk.start({ voice: false });
-  voice.warm(null);
+  voice.warm();
   for (const t0 = Date.now(); Date.now() - t0 < 1000 || (voice.queue.length && Date.now() - t0 < 25e3); ) await sleep(20); // an old version learns its lines
   const over = async () => {
     // As if all of it had been heard: whatever waits for the loudspeaker goes on at once.
