@@ -29,7 +29,8 @@ class Modern {
   }
 
   async there() {
-    return this.eleven && !!(await this.shell(`(Get-AppxPackage -Name ${quote(NAME)}).PackageFullName`)).out;
+    // Without the file there is nothing to look for, and PowerShell need not start with every start of Bob.
+    return this.eleven && fs.existsSync(this.file) && !!(await this.shell(`(Get-AppxPackage -Name ${quote(NAME)}).PackageFullName`)).out;
   }
 
   /** For this person only. @returns whether it is there afterwards */

@@ -11,10 +11,10 @@ function manifest(target) {
   const common = {
     manifest_version: 3,
     name: 'Bob for Browser',
-    version: '7.0.0',
+    version: '8.0.0',
     description: 'Let Bob on this PC work on the sites you choose. He asks before he sends, buys or deletes, and one press stops him.',
     incognito: 'not_allowed',
-    permissions: ['nativeMessaging', 'tabs', 'storage', 'scripting'],
+    permissions: ['nativeMessaging', 'tabs', 'storage', 'scripting', 'contextMenus'],
     optional_host_permissions: ['https://*/*'],
     icons: Object.fromEntries([16, 32, 48, 128].map((size) => [size, 'icon-' + size + '.png'])),
     action: {

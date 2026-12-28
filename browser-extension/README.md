@@ -2,7 +2,7 @@
 
 An [MIT-licensed](LICENSE) Manifest V3 extension for Chrome, Edge and Firefox on Windows. It lets Bob on this PC read and work in an existing signed-in tab, including a tab in the background. Click the blue border or **Stop Bob** to cancel work in that tab.
 
-Version 7.0.0. The version is set in build.js and is independent of Bob’s own.
+Version 8.0.0. The version is set in build.js and is independent of Bob’s own.
 
 ## Build the unpacked extension
 
@@ -54,6 +54,7 @@ The popup and its full page list the sites with their choice. Each can be change
 - The **tabs** permission lets the extension check tab metadata locally, including the address and title for safety checks. When Bob asks for a list, eligible tabs are identified by tab number, HTTPS origin, active status and access choice. The list omits titles, paths, query strings and fragments. When Bob looks for a tab by name, the extension compares the words itself. A title is returned only for sites with access. For a tab he may not touch, he hears that another one fits, and not which. The site choices list contains origins and decisions.
 - The **scripting** permission and [optional host permissions](https://developer.chrome.com/docs/extensions/reference/api/permissions) allow work in the top frame only after a site decision and a browser permission check. No content scripts run automatically. The extension uses the browser’s isolated script world. Private windows, local addresses, alternate ports and non-HTTPS pages are always blocked, and recognized banking, payment, medical, password-manager, government-ID and sign-in pages unless that site was added by hand. The sensitive-page checks use host, address, title, headings, document text and form signals. On a long page a single word in the text is not enough, so that a newspaper that reports about a bank can be read. They can miss unusual sites and can block harmless pages. Do not grant access to confidential sites.
 - A read returns a title, visible page text, numbered controls and tables to Bob. Field contents, password boxes and embedded frames are excluded. Names and text from a site are untrusted data. Nothing on the page can ask the extension to grant access or start a command. Signed-in pages can still contain personal information in ordinary text. Bob’s own settings and confirmations govern any later use, such as optional online summarization.
+- The **contextMenus** permission puts **Send to Bob** into the right-click menu of selected words, and **Send link to Bob** into that of links. The browser hands over what was clicked; no page is opened, read or changed for it. Bob opens his line about it and does nothing by himself. If he isn’t running, the native host starts the Bob it was installed with, and only for this. The line goes with “Ask Bob in the right-click menu” in his settings, and it is not there in private windows.
 - The **storage** permission keeps remembered origin choices and the All sites switch locally in the browser profile. The list of recent steps in the popup is held in memory only. One-time decisions, frame identifiers and references to page controls are held in memory. The extension does not save page reports, field values or credentials. The browser separately stores host permissions. The extension checks for leftover temporary permissions on startup.
 
 ## Review the code

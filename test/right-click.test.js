@@ -289,4 +289,7 @@ test('one switch: off takes the line away, and Settings says where it is and why
   const signed = make({ modern: { eleven: true, there: async () => false, add: async () => true, remove: async () => {} } });
   await signed.api.settle();
   assert.match(signed.api.status().says, /in the short menu of Windows 11/);
+  const keys = [...b.registry.keys.keys()];
+  assert.ok(!keys.some((k) => /AskBob/.test(k)), 'its own line shows up in both menus, so there is no second one from the registry');
+  assert.ok(keys.some((k) => k.includes('CLSID')) && fs.existsSync(links[0]), 'and “Send to” goes on');
 });

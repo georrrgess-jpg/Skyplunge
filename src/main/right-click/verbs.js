@@ -17,6 +17,7 @@ const places = (kind) => (kind === 'folder' ? [`${CLASSES}\\Directory\\shell\\${
 /**
  * All that is written.
  * @param paths { helper: BobFiles.exe, program: Bob.exe, inbox: the folder for the names, icon }
+ * @param can { sign: whether he can, short: the line is in the short menu of Windows 11 already, which lists it again under “Show more options” }
  * @returns [[key, name, value]], in the order of writing
  */
 function layout({ helper, program, inbox, icon = program }, can = {}) {
@@ -30,7 +31,7 @@ function layout({ helper, program, inbox, icon = program }, can = {}) {
   // "Send to" goes to a link to the helper, and this is how Windows hands over any number of files to a link.
   put(PATHS, '', helper);
   put(PATHS, 'DropTarget', CLASS);
-  for (const kind of KINDS) {
+  for (const kind of can.short ? [] : KINDS) {
     const store = `${STORE}.${kind}`;
     still(kind, can).forEach(({ id, t, single }, i) => {
       const key = `${CLASSES}\\${store}\\shell\\${i + 1}${id}`; // Windows sorts them by name

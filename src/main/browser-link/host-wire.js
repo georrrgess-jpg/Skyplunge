@@ -91,8 +91,13 @@ function command(data) {
 const VERSION = /^\d{1,5}(?:\.\d{1,5}){0,3}$/;
 function greets(m, keys, browser) {
   if (m.event !== 'hello' || m.browser !== browser || m.version !== 1) return false;
-  return keys === 3 || (keys === 4 && typeof m.extension === 'string' && VERSION.test(m.extension));
+  if (keys === 3) return true;
+  // `wake`: the host has started Bob, because somebody chose "Send to Bob". See Relay.cs.
+  return (keys === 4 || (keys === 5 && m.wake === true)) && typeof m.extension === 'string' && VERSION.test(m.extension);
 }
+/** Words or a link that somebody sent with the right-click menu. Content from a page, for them to ask about. */
+const given = (m) => typeof m.text === 'string' && m.text.length <= 50000 && typeof m.link === 'string' && m.link.length <= 2048 &&
+  !!m.text !== !!m.link && (!m.link || (/^https?:\/\/[^\s\p{Cc}]+$/iu.test(m.link) && URL.canParse(m.link)));
 
 function session(browser, child, hooks, timeout = 12000) {
   let stage = 'starting', timer = setTimeout(hooks.fail, 7500);
@@ -113,7 +118,7 @@ function session(browser, child, hooks, timeout = 12000) {
     if (stage === 'attached' && greets(m, keys, browser)) {
       clearTimeout(timer);
       stage = 'connected';
-      send({ event: 'ready', version: 1 });
+      send({ event: 'ready', version: 1, ...(hooks.gives && { gives: !!hooks.gives() }) });
       return hooks.connected(m.extension || '');
     }
     if (stage !== 'connected') throw invalid();
@@ -121,6 +126,7 @@ function session(browser, child, hooks, timeout = 12000) {
       for (const item of requests.values()) if (item.tabId === m.tabId) item.finish(stopped());
       return hooks.stop(m.tabId);
     }
+    if (keys === 3 && m.event === 'give' && given(m)) return hooks.give?.({ text: m.text, link: m.link });
     if (typeof m.id !== 'string' || m.id.length !== 36) throw invalid();
     const item = requests.get(m.id);
     if (!item) return; // A cancelled or timed-out request cannot complete later.
@@ -162,6 +168,11 @@ function session(browser, child, hooks, timeout = 12000) {
     });
   }
 
+  /** Whether "Send to Bob" stands in the menu of the browser. */
+  function gives(on) {
+    if (stage === 'connected') try { send({ event: 'gives', on }); } catch { hooks.fail(); }
+  }
+
   function close() {
     stage = 'closed';
     clearTimeout(timer);
@@ -170,7 +181,7 @@ function session(browser, child, hooks, timeout = 12000) {
     child.stdout.destroy();
     child.kill();
   }
-  return { request, close };
+  return { request, gives, close };
 }
 
 module.exports = { decoder, frame, session, offline, command };

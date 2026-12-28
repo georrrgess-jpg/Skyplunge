@@ -143,10 +143,52 @@ internal static class Relay {
   internal static void Connect(string browser) {
     using (var client = new NamedPipeClientStream(".", Name(browser), PipeDirection.InOut,
         PipeOptions.Asynchronous, TokenImpersonationLevel.Identification)) {
-      client.Connect(1800);
+      byte[] hello = null;
+      try { client.Connect(1800); } catch (TimeoutException) {
+        // Bob isn't there. He is started for one thing only: somebody chose
+        // "Send to Bob" in the menu of the browser, which the extension says
+        // in its greeting. Whatever else it wants, it has to wait for him.
+        var input = Console.OpenStandardInput();
+        hello = Read(input, BitConverter.ToInt32(Read(input, 4), 0));
+        if (!Encoding.UTF8.GetString(hello).EndsWith(",\"wake\":true}", StringComparison.Ordinal) || !Start()) throw;
+        client.Connect(45000);
+      }
       if (!Peer(client, false)) throw new InvalidOperationException();
+      if (hello != null) Write(client, hello);
       Pump(client);
     }
+  }
+
+  [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+  struct Startup {
+    public int size; public string reserved, desktop, title; public int x, y, width, height, columns, rows, fill, flags;
+    public short show, more; public IntPtr extra, input, output, error;
+  }
+  [StructLayout(LayoutKind.Sequential)]
+  struct Started { public IntPtr process, thread; public int pid, tid; }
+  [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+  static extern bool CreateProcessW(string program, StringBuilder line, IntPtr process, IntPtr thread, bool inherit,
+    uint flags, IntPtr environment, string folder, ref Startup startup, out Started made);
+  [DllImport("kernel32.dll")]
+  static extern bool CloseHandle(IntPtr handle);
+
+  // The Bob that this file came with, and no other program. He gets none of
+  // the browser's pipes, and leaves its job, or he would close with it.
+  static bool Start() {
+    var resources = Directory.GetParent(Path.GetDirectoryName(Image));
+    if (!Same(resources.Name, "resources")) return false;
+    string root = resources.Parent.FullName, program = Path.Combine(root, "Bob.exe");
+    if (!File.Exists(program)) return false;
+    foreach (uint flags in new uint[] { 0x01000000, 0 }) { // CREATE_BREAKAWAY_FROM_JOB, where the browser allows it
+      var startup = new Startup { size = Marshal.SizeOf(typeof(Startup)) };
+      Started made;
+      if (!CreateProcessW(program, new StringBuilder("\"" + program + "\" --from-windows"), IntPtr.Zero, IntPtr.Zero,
+          false, flags, IntPtr.Zero, root, ref startup, out made)) continue;
+      CloseHandle(made.thread);
+      CloseHandle(made.process);
+      return true;
+    }
+    return false;
   }
 
   static byte[] Read(Stream source, int size) {

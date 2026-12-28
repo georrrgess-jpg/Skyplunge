@@ -53,7 +53,7 @@ test('Bob goes on from where it stands: what is done already is not done again',
   assert.ok(!pc.log.some((l) => /keys|devMode/.test(l)), pc.log.join());
   assert.ok(pc.log.includes('press loadUnpacked'));
   // And when all of it is there, only the test is left.
-  const there = rig(t, 'chrome', { registered: true, connected: true, version: '7.0.0' });
+  const there = rig(t, 'chrome', { registered: true, connected: true, version: '8.0.0' });
   there.flow.start('setup', 'chrome', 'do');
   await there.until(() => there.flow.view().phase === 'done');
   assert.deepEqual(there.pc.log, []);
@@ -61,13 +61,13 @@ test('Bob goes on from where it stands: what is done already is not done again',
 });
 
 test('loaded earlier but not connected: the extension is loaded again instead of a second time', async (t) => {
-  const { pc, flow, until } = rig(t, 'chrome', { page: true, developer: true, loaded: '7.0.0', other3: true });
+  const { pc, flow, until } = rig(t, 'chrome', { page: true, developer: true, loaded: '8.0.0', other3: true });
   flow.begin('do', flow.ask('chrome').id);
   await until(() => flow.view().phase === 'done');
   assert.deepEqual(pc.log.filter((l) => l.startsWith('press')), ['press dev-reload-button']);
   assert.equal(pc.connected, true);
   // Switched off by its own switch, it is switched on.
-  const off = rig(t, 'chrome', { page: true, developer: true, loaded: '7.0.0', on: false });
+  const off = rig(t, 'chrome', { page: true, developer: true, loaded: '8.0.0', on: false });
   off.flow.begin('do', off.flow.ask('chrome').id);
   await off.until(() => off.flow.view().phase === 'done');
   assert.deepEqual(off.pc.log.filter((l) => l.startsWith('press')), ['press enableToggle']);
@@ -122,7 +122,7 @@ test('"Guide me": he presses nothing, the list ticks itself off, and the light a
   await until(() => /Select Folder/.test(pc.marks.at(-1).text || '') && !pc.marks.at(-1).keys);
   assert.match(flow.view().steps[3].hint, /That’s the one/);
   assert.equal(flow.view().picking, 'choose');
-  Object.assign(pc, { picker: null, loaded: '7.0.0' });
+  Object.assign(pc, { picker: null, loaded: '8.0.0' });
   await at('connect');
   await until(() => pc.marks.at(-1).x === 800);
   assert.equal(steps(), 'link:done page:done developer:done folder:done connect:now');
@@ -188,7 +188,7 @@ test('after an update of Bob only Reload is pressed, on his own card', async (t)
   flow.start('reload', 'chrome', 'do');
   await until(() => flow.view().phase === 'done');
   assert.deepEqual(pc.log.filter((l) => l.startsWith('press')), ['press dev-reload-button']);
-  assert.equal(pc.version, '7.0.0');
+  assert.equal(pc.version, '8.0.0');
   assert.ok(!pc.log.includes('register chrome'));
 });
 
@@ -214,7 +214,7 @@ test('between other cards he finds the buttons of his own, and none at all rathe
 });
 
 test('taking Bob out ends with the person, and counts only once his card is really gone', async (t) => {
-  const { pc, flow, until, steps } = rig(t, 'chrome', { loaded: '7.0.0', developer: false, other3: true });
+  const { pc, flow, until, steps } = rig(t, 'chrome', { loaded: '8.0.0', developer: false, other3: true });
   flow.start('remove', 'chrome', 'do');
   await until(() => flow.view().mode === 'guide');
   assert.equal(steps(), 'page:done gone:now');

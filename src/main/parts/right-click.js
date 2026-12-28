@@ -95,11 +95,11 @@ module.exports = (ctx) => {
     }
     if (!fs.existsSync(helper)) return (last = { on, where: 'missing' });
     inbox.open();
-    const can = { sign: !!deeds.sign };
-    registry().add(paths(), can);
-    sendTo(true);
-    // With the package there would be two lines under "Show more options".
+    // The package shows its line in both menus. Together with the one from the registry there would be two.
     const newer = (await modern.there()) || (await modern.add());
+    if (over) return last;
+    registry().add(paths(), { sign: !!deeds.sign, short: newer });
+    sendTo(true);
     return (last = { on, where: newer ? 'new' : modern.eleven ? 'more' : 'menu' });
   }
   const settle = () => (working = working.then(apply).catch((e) => {

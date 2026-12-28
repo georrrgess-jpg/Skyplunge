@@ -118,4 +118,4 @@ function build() {
 }
 
 if (require.main === module) process.argv.includes('--lists') ? lists() : build();
-module.exports = { lists, build, uninstaller, header };
+module.exports = { lists, build, helper, uninstaller, header };

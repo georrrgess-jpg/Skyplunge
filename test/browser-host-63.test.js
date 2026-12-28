@@ -163,7 +163,7 @@ test('wire accepts only the eight operations and their exact fields, with approv
     { op: 'read', ...site, id: randomUUID() }, { op: 'scroll', ...site, direction: 'up' },
     { ...fill, value: '\0' }, { ...fill, value: 'x'.repeat(4001) }, { ...fill, approved: false },
     { ...click, ref: 0 }, { ...click, ref: 251 }, { ...click, tabId: -1 }, { ...click, doc: '' },
-    ...['file:///x', 'http://site.test', 'https://example.test/x', 'https://a@example.test', 'https://127.0.0.1',
+    ...['file:///x', 'http://site.test', 'https://example.test/x', 'https://a@example.test', 'https://128.0.0.1',
       'https://site.lan', 'https://site.test:8443'].map((origin) => ({ ...click, origin })),
   ]) assert.throws(() => command(request), { code: 'invalid' });
 });
@@ -187,7 +187,7 @@ function rig(t, installed = []) {
     uninstall(name) { active.delete(name); },
     place: (browser) => ({ page: browser }),
     repair: () => null,
-    inspect: () => ({ latest: '7.0.0' }),
+    inspect: () => ({ latest: '8.0.0' }),
   }, {
     onStop: (...stop) => stops.push(stop),
     onChange: () => changes.push(host.status()),
@@ -385,7 +385,7 @@ test('at the start Bob mends what an update moved, starts the link and says when
 
 test('Bob and the extension exchange permission, action and Stop messages, also with one that does not say its version', async (t) => {
   const { exchange, relay } = require('./browser-exchange');
-  await t.test('the one that comes with him', (t) => exchange(t, { ...relay(), hello: { extension: '7.0.0' } }));
+  await t.test('the one that comes with him', (t) => exchange(t, { ...relay(), hello: { extension: '8.0.0' } }));
   await t.test('one from before', (t) => exchange(t, relay()));
 });
 
@@ -401,8 +401,9 @@ test('what an update could not put right does not take away a link that works', 
 });
 
 test('a greeting may say which version of the extension is running, and nothing else', async (t) => {
-  for (const [more, taken] of [[{}, true], [{ extension: '7.0.0' }, true], [{ extension: '7' }, true], [{ extension: 'latest' }, false],
-    [{ extension: '7.0.0 <b>' }, false], [{ extension: 7 }, false], [{ note: 'x' }, false], [{ extension: '7.0.0', note: 'x' }, false], [{ version: 2, extension: '7.0.0' }, false]]) {
+  for (const [more, taken] of [[{}, true], [{ extension: '8.0.0' }, true], [{ extension: '7' }, true], [{ extension: 'latest' }, false],
+    [{ extension: '8.0.0 <b>' }, false], [{ extension: 7 }, false], [{ note: 'x' }, false], [{ extension: '8.0.0', note: 'x' }, false], [{ version: 2, extension: '8.0.0' }, false],
+    [{ extension: '8.0.0', wake: true }, true], [{ extension: '8.0.0', wake: 'yes' }, false], [{ wake: true }, false]]) {
     const { host, children } = rig(t, ['chrome']);
     await Promise.resolve();
     children[0].hello('chrome', more);
