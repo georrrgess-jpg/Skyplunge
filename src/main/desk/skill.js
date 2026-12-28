@@ -48,7 +48,7 @@ class DeskSkill {
       const doing = this.doing(r);
       if (!LOOKS.has(r.act)) await agent.vet(doing);
       if (epoch !== talk.epoch) return true;
-      if (r.things?.some((t) => t.open)) talk.emit('caption', { kind: 'say', text: `${doing}.`, stock: true });
+      if (r.things?.some((t) => t.open)) talk.emit('caption', { kind: 'say', along: true, text: `${doing}.`, stock: true });
       if (!LOOKS.has(r.act)) talk.setState?.('acting', doing);
       const told = await desk.run(r, signal);
       if (epoch !== talk.epoch) return true;

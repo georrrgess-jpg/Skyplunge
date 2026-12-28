@@ -28,6 +28,7 @@ const DEFAULTS = {
   spellings: {}, // how names are written that sound otherwise, as they have taught him: { shivon: 'Siobhan' }, see parts/names.js
   conversation: 'quick', // quick | natural: like on the phone, for which OpenAI is paid by the minute; see talk/call.js
   talkLimit: 1, // dollars a day for that
+  narrate: true, // while he works he says aloud what he is at; else that only stands on his bar
   readAll: false, // long answers are read out to the end; else the first sentences are, and the rest is shown
   accent: '#FFB020',
   styleKit: {}, // Display preferences only. Each window applies known choices from appearance.js.
@@ -95,7 +96,16 @@ class Settings {
   }
 
   get(k) {
-    return this.values[k];
+    return this.trial && k in this.trial ? this.trial[k] : this.values[k];
+  }
+
+  /**
+   * Shows how something would be, without keeping it: it counts everywhere, but is never written down, and is over when
+   * Bob is closed. Whatever is set for good in the meantime takes its place. @param patch null for as it is kept
+   */
+  try(patch) {
+    const trial = patch && Object.fromEntries(Object.entries(patch).filter(([k, v]) => fits(k, v)));
+    this.trial = trial && Object.keys(trial).length ? trial : null;
   }
 
   // User-facing saves must succeed before new values become visible. Routine
@@ -112,6 +122,7 @@ class Settings {
       if (strict) throw e;
       console.error('Could not save the settings:', e.message); // a full disk. They count until he is closed
     }
+    if (this.trial) this.try(Object.fromEntries(Object.entries(this.trial).filter(([k]) => !(k in patch))));
   }
 
   /** Written only when there is something new in it: it goes all the way to the disk. */
@@ -158,7 +169,7 @@ class Settings {
   // What renderers may see. Never the key itself.
   view() {
     const key = this.key();
-    return { ...this.values, sessionSaver: !!this.sessionSaver, hasKey: !!key, keyLost: !!this.lost, keyHint: key ? `…${key.slice(-4)}` : '' };
+    return { ...this.values, ...this.trial, sessionSaver: !!this.sessionSaver, hasKey: !!key, keyLost: !!this.lost, keyHint: key ? `…${key.slice(-4)}` : '' };
   }
 }
 

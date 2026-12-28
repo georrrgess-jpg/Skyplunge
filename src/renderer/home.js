@@ -312,7 +312,8 @@ async function loadPage(page, part, to) {
     placed = true;
     tour.close();
     companion.visit(name,el,ears);
-    if (name === 'start' && typeof part === 'string' && /^personalize-(Look|Start|Working)$/.test(part)) editStyle(part.slice(12));
+    const style = name === 'start' && typeof part === 'string' && /^personalize-(Look|Start|Working)(?:-(\w+))?$/.exec(part);
+    if (style) editStyle(style[1], style[2]);
     missed.hand(name, ears);
     if (early) detail(name, early);
     where();
@@ -348,6 +349,12 @@ function step(by) {
     return next.keep && by < 0 && restore(next.keep);
   }
   go(next.name, undefined, { to: trail.at + by });
+}
+/** The same at a word. A sheet that lies over the page is closed first, as Escape does it: there is no way on behind it. */
+function along(by) {
+  const over = document.querySelector('dialog[open]');
+  if (!over) return step(by);
+  if (over.dispatchEvent(new Event('cancel', { cancelable: true })) && over.open) over.close();
 }
 /** A page tells what is open on it. */
 function detail(name, d) {
@@ -453,6 +460,7 @@ function foot() {
 let inScreen, resize;
 api.on('home:event', ({ page, data }) => {
   if (page === 'home' && 'fullScreen' in data) return screenState(data.fullScreen);
+  if (page === 'home' && data.step) return along(data.step);
   if (page === 'home' && data.orient) {
     if (data.here && data.here !== current || document.querySelector('dialog[open]')) return;
     if (!data.orient.tip && data.orient.style) return editStyle(data.orient.style);
@@ -487,7 +495,13 @@ function versions(v) {
   if (b) b.title = v?.newer ? `What’s new: Bob ${v.newer.version} is ready to install` : 'What’s new';
   document.dispatchEvent(new CustomEvent('versions', { detail: v }));
 }
-api.on('home:go', (name) => go(...name.split('#'))); // 'settings#s-look': that part of it
+api.on('home:go', (name) => {
+  // Personalize lies over the page, and nobody who asks for another one wants to stay on it. What was not applied is let go of.
+  const over = document.querySelector('dialog.personalize[open]');
+  if (over) along(-1);
+  if (!over?.isConnected) return go(...name.split('#')); // 'settings#s-look': that part of it
+  over.addEventListener('close', () => setTimeout(() => go(...name.split('#'))), { once: true });
+});
 document.addEventListener('go', ({ detail: d }) => go(d.name, d.part)); // from the settings, which have no other way to say it
 document.addEventListener('seek', ({ detail: words }) => seek(words));
 document.addEventListener('keys', () => showKeys());
@@ -682,7 +696,7 @@ const seek = finder({ pages: there.map((p) => ({ ...p, key: nth(p) })), openSett
 $('seek').append(ui.icon(...ICONS.search), ui.h('span', {}, 'Find anything'), ui.h('kbd', {}, 'Ctrl K'));
 $('seek').onclick = () => seek();
 const showKeys = () => keySheet(ui, { wake: shortcut.replaceAll(' ', '+'), pages: shortcutPages, change: () => go('settings', 'shortcut') });
-const editStyle = (tab) => personalize({ ui, api, pages, tab });
+const editStyle = (tab, at) => personalize({ ui, api, pages, tab, at });
 const tour = wayfinder({ ui, pageOf, root, go, editStyle, current: () => current,
   announce: (on) => pages.includes('quick') && ask('quick', 'guiding', on).catch(() => {}) });
 document.addEventListener('personalize', (e) => editStyle(e.detail));

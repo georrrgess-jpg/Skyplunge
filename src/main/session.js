@@ -1993,7 +1993,7 @@ class Session extends EventEmitter {
         const spoken = steps.filter((s) => s.doing);
         if (spoken.length && epoch === this.epoch && this.active) {
           const line = `${phrase(spoken.map((s) => s.doing))}.`;
-          this.emit('caption', { kind: 'say', text: line, stock: spoken.every((s) => s.app || s.kind === 'screenshot' || (s.kind === 'paste' && !s.into)) });
+          this.emit('caption', { kind: 'say', along: true, text: line, stock: spoken.every((s) => s.app || s.kind === 'screenshot' || (s.kind === 'paste' && !s.into)) });
         }
         for (const [i, step] of steps.entries()) {
           if (epoch !== this.epoch || !this.active) return { done, error: 'stopped' };

@@ -2301,7 +2301,7 @@ class Agent extends EventEmitter {
         this.emit('clear');
         break;
       case 'say':
-        this.emit('caption', { kind: 'say', text: cmd.text });
+        this.emit('caption', { kind: 'say', text: cmd.text, ...(!/\?\s*$/.test(cmd.text) && { along: true }) });
         break;
       case 'watch':
         await this.watchUser(signal);

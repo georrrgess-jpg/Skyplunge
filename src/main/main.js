@@ -351,14 +351,15 @@ function wire() {
   talk.on('caption', (c) => {
     send(island, 'caption', c);
     const line = c.voice ?? (['done', 'ask', 'say'].includes(c.kind) ? c.text : '');
-    if (line) aloud(line, { stock: c.stock, more: c.more, kind: c.kind });
+    // What he tells of his work along the way is for the ear only if they want it. Answers, questions and trouble always are.
+    if (line && !(c.along && !settings.get('narrate'))) aloud(line, { stock: c.stock, more: c.more, kind: c.kind });
     // Whoever talks to him may not be looking. His own voice comes from OpenAI too, so for this it is that of Windows.
     if (c.kind === 'error' && TROUBLE.has(c.code) && speaker.mode() !== 'off' && !talk.live?.line) speaker.say(c.text, { as: 'windows' });
   });
   talk.on('speak', ({ text, more, stock }) => aloud(text, { more, stock, kind: 'speak' }));
   talk.on('prefer', (patch) => {
     settings.set(patch);
-    broadcastSettings();
+    settled(patch);
   });
   // Screen labels are transient. Keep them out of conversation history,
   // the "repeat" command, and the paid speech and live conversation paths.
@@ -516,6 +517,19 @@ function broadcastSettings() {
   settingsHeard.forEach((fn) => fn({ ...view }));
 }
 
+/** What a new value brings with it, whoever has set it: the settings page, a word, or a job. */
+function settled(patch) {
+  input.speed = settings.get('mouse');
+  if ('budget' in patch) agent.limit = Math.max(agent.spent, settings.get('budget'));
+  if ('launchAtLogin' in patch && app.isPackaged) app.setLoginItemSettings({ openAtLogin: settings.get('launchAtLogin') });
+  if ('micId' in patch) updateMic();
+  if ('voice' in patch) {
+    speaker.rest();
+    if (talk.active) speaker.warm();
+  }
+  broadcastSettings();
+}
+
 function wireSettings() {
   let keyRequest = 0;
   const retireAccount = () => {
@@ -543,15 +557,7 @@ function wireSettings() {
       if (changingShortcut) registerShortcut(previous);
       return { error: 'I couldn’t save that change. Check the available disk space and try again.' };
     }
-    input.speed = settings.get('mouse');
-    if ('budget' in patch) agent.limit = Math.max(agent.spent, settings.get('budget'));
-    if ('launchAtLogin' in patch && app.isPackaged) app.setLoginItemSettings({ openAtLogin: settings.get('launchAtLogin') });
-    if ('micId' in patch) updateMic();
-    if ('voice' in patch) {
-      speaker.rest();
-      if (talk.active) speaker.warm();
-    }
-    broadcastSettings();
+    settled(patch);
     return { ok: true };
   });
   handle('key', async (key) => {
