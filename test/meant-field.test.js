@@ -4,7 +4,9 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { browser, EDIT } = require('./browser-rig');
+const { desk, el } = require('./aim-rig');
 const { pretend } = require('./pretend-uia');
+const { typeInto } = require('../src/main/typing');
 const { zoneOf, wished } = require('../src/main/meant-field');
 const { placeIn } = require('../src/main/own-search');
 
@@ -225,4 +227,26 @@ test('a page of the browser’s own is only typed into a new and empty tab', asy
   deaf.deaf.add('ctrl+l');
   await assert.rejects(deaf.agent.open('chrome://history'), /nothing was typed/);
   assert.deepEqual([deaf.went, deaf.bar.value], [[], deaf.tab().url]);
+});
+
+test('the look before the first letter takes one answer of Windows, and no time that anybody notices', async (t) => {
+  for (const exe of ['notepad', 'chrome']) {
+    const box = el(EDIT, 'Message', 500, 300, { w: 300, value: '', focused: true }), r = await desk(t, [box]), { type } = r.input, before = [], asked = [];
+    r.input.windows = [{ id: 1, title: 'App', exe, front: true }];
+    r.input.foregroundExe = () => exe;
+    r.took = { focus: 20 };
+    for (let i = 0; i < 5; i++) {
+      const at = performance.now(), n = r.asked.focus || 0;
+      let first = 0;
+      r.input.type = async (...args) => {
+        if (!first) (first = performance.now()), before.push(first - at), asked.push((r.asked.focus || 0) - n);
+        return type(...args);
+      };
+      await typeInto(r.agent, 'hello', { signal: new AbortController().signal, notes: [] });
+      assert.equal(box.value, 'hello');
+      box.value = '';
+    }
+    assert.ok(Math.max(...asked) <= 2, `${exe}: ${asked}`); // the second is for the watch while he types, and nobody waits for it
+    assert.ok(before.sort((a, b) => a - b)[2] < 80, `${exe}: ${before.map(Math.round)}`); // 20 of it is the answer itself
+  }
 });

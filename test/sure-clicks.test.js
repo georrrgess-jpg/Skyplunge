@@ -4,6 +4,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { browser, BUTTON } = require('./browser-rig');
+const { again } = require('../src/main/again');
 
 const PICTURE = 50006, WORDS = 50020;
 const clicks = (b) => b.log.filter((l) => l.startsWith('left '));
@@ -72,4 +73,28 @@ test('whoever says it once more after a look means it', async (t) => {
   await b.wish('show me the details', 'click 300 300 Details');
   assert.match(JSON.stringify(b.requests.map((r) => r.input)), /“Details” keeps moving/);
   assert.deepEqual(clicks(b), ['left Details']);
+});
+
+test('the second click after one that did nothing falls only on the same thing', async () => {
+  for (const comes of [false, true]) {
+    const seen = Buffer.alloc(384 * 192), hit = { type: BUTTON, name: 'Show details', x: 300, y: 300, w: 80, h: 24 }, clicked = [];
+    let late = false;
+    const input = {
+      foreground: () => 1, foregroundTitle: () => 'Shop', foregroundExe: () => 'chrome', listWindows: () => [{ id: 1 }], popupsOver: () => [], area: () => null, windowAt: () => 1, lastUserAt: 0,
+      click: async (x, y, { sure }) => {
+        late = comes; // the page answers the first click just now
+        await sure();
+        clicked.push(x);
+      },
+    };
+    const lookAt = async () => (late ? { mine: false, type: BUTTON, name: 'Order now' } : { mine: true, type: BUTTON, name: hit.name });
+    const bob = {
+      input, uia: { lookAt, at: async () => (late ? { type: BUTTON, name: 'Order now', x: 300, y: 300, w: 80, h: 24 } : hit) }, screen: { look: async () => seen }, yieldToUser: async () => false,
+      batch: { shot: { bounds: { x: 0, y: 0, width: 1000, height: 500 } } },
+      pressed: { look: Promise.resolve({ at: 0, seen }), tries: 0, at: Date.now(), moves: 0, hit, spot: hit, title: 'Shop', windows: 1, hwnd: 1, how: 'click', way: 'mouse' },
+    };
+    const batch = { ...bob.batch, moves: 0, notes: [], signal: new AbortController().signal };
+    assert.equal(await again(bob, batch, { here: true }), !comes);
+    assert.deepEqual([clicked, batch.notes.length], comes ? [[], 0] : [[300], 1]);
+  }
 });
