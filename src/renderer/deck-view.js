@@ -5,7 +5,7 @@
 import { applyTheme } from './themes.js';
 import { calm, ease, onEase } from './ease.js';
 import { el, inkOf, key, put, sign } from './deck-kit.js';
-import { Spring, cents, handovers, isOver, joined, laySheet, needsYou, placeOnLine, took } from './deck-logic.js';
+import { Spring, cents, handovers, isOver, joined, laySheet, needsYou, placeOnLine, sheetEdge, took } from './deck-logic.js';
 import { mover, river } from './deck-river.js';
 import { thing } from './deck-things.js';
 import { startTips } from './tooltips.js';
@@ -42,9 +42,13 @@ function drawMain() {
   $('main').hidden = !t;
   $('none').hidden = !!t || all.questions.length + all.beside.length + all.waits.length > 0;
   if (!$('none').hidden && !$('none').children.length) $('none').append(el('h2', {}, 'Nothing is going on'), el('p', {}, 'Ask me for something below. Several things at once are fine: I do them side by side.'));
-  if (!t) return void ($('hero').hidden = true);
-  put($('job'), t.title);
-  time();
+  put($('name'), t ? t.title : 'Everything I’m doing');
+  if (!t) {
+    $('hero').hidden = true;
+    $('keys').replaceChildren();
+    mainKeys = '';
+    return;
+  }
   line.show(t, stages, { open });
   const { job: j } = t, can = j?.can || {}, of = JSON.stringify([t.id, t.state, t.paused, can, t.actions]);
   if (of !== mainKeys) {
@@ -68,9 +72,12 @@ function drawMain() {
   if (!spot.hidden) spot.style.translate = `${(j.spot.x * 100).toFixed(1)}cqw ${(j.spot.y * 100).toFixed(1)}cqh`;
   if (place.told !== j.place) (place.told = j.place), place.replaceChildren(sign('window'), el('span', {}, j.place || 'On your screen'));
 }
-function time() {
-  const t = all?.main;
-  if (t) put($('time'), [isOver(t) ? `Done in ${took(t)}` : t.paused ? 'Paused' : needsYou(t) ? 'Needs your answer' : `At it for ${took(t, Date.now())}`, cents(t.cost || 0)].filter(Boolean).join(' · '));
+/** One line that says how it stands with all of it. */
+function sums() {
+  const { main: t, beside, questions, waits } = all, n = (list) => list.filter((x) => !isOver(x)).length;
+  const head = !t ? '' : isOver(t) ? `${{ failed: 'Didn’t work, after', stopped: 'Stopped after' }[t.state] || 'Done in'} ${took(t)}` : t.paused ? 'Paused' : needsYou(t) ? 'Needs your answer' : `${took(t, Date.now())} so far`;
+  const spent = cents([t, ...questions, ...beside].reduce((sum, x) => sum + (x?.cost || 0), 0));
+  put($('sum'), [head, count(n(beside), t ? 'more job' : 'job'), count(n(questions), 'question'), waits.length && `${waits.length} waiting`, spent && `${spent.charAt(0).toLowerCase()}${spent.slice(1)} spent`].filter(Boolean).join(' · ') || 'Nothing is going on');
 }
 
 // --- the others -----------------------------------------------------------------------------------------------
@@ -106,9 +113,7 @@ function draw() {
     after = node;
   }
   drawWaits(waits);
-  const n = [main && !isOver(main) && 'one large job', count(beside.filter((t) => !isOver(t)).length, 'job beside it', 'jobs beside it'), count(questions.filter((t) => !isOver(t)).length, 'question'), waits.length && `${waits.length} waiting`].filter(Boolean);
-  const spent = [main, ...some].reduce((sum, t) => sum + (t?.cost || 0), 0), say = [n.length ? `${n.join(', ')}` : 'Nothing is going on', cents(spent) && `${cents(spent)} so far`].filter(Boolean).join(' · ');
-  put($('sum'), say.charAt(0).toUpperCase() + say.slice(1));
+  sums();
   drawTools();
   lay();
   tick();
@@ -193,8 +198,9 @@ function grab(e, id) {
     if (!dragging && Math.abs(by) < 5) return;
     if (!dragging) (dragging = id), r.el.classList.add('held'), r.row.setPointerCapture?.(e.pointerId);
     const list = [...$('waits').children], i = list.indexOf(r.el), at = home + by, next = list[i + 1], last = list[i - 1];
-    if (next && at > next.offsetTop - next.offsetHeight / 2) slide(() => next.after(r.el), r.el);
-    else if (last && at < last.offsetTop + last.offsetHeight / 2) slide(() => last.before(r.el), r.el);
+    // The others go past it: moved about the page itself, it would slip out of the hand.
+    if (next && at > next.offsetTop - next.offsetHeight / 2) slide(() => r.el.before(next), r.el);
+    else if (last && at < last.offsetTop + last.offsetHeight / 2) slide(() => r.el.after(last), r.el);
     base = r.el.offsetTop;
     r.el.style.transform = `translateY(${at - base}px) scale(1.02)`;
   };
@@ -216,16 +222,17 @@ function grab(e, id) {
 
 // --- where it stands ---------------------------------------------------------------------------------------------------
 const moves = mover(paint);
-const fieldAt = { l0: 0, l1: 0, y: 0 };
+const fieldAt = { y: 0, x: 0, next: null, hero: null }, heroAt = { x: moves.add(new Spring(0, { stiff: 150, damp: 0.86 })), y: moves.add(new Spring(0, { stiff: 150, damp: 0.86 })), w: 0 };
 function lay() {
   if (!all || !shown) return;
-  const k = K(), w = $('field').clientWidth, h = $('field').clientHeight, wide = 252 * k;
+  const k = K(), w = $('field').clientWidth, wide = 256 * k;
   const main = all.main, first = all.needs[0], list = [...tiles.values()].filter((o) => !o.gone);
   const nextW = 262 * k;
-  $('next').style.width = flow ? '' : `${nextW}px`;
-  body.classList.toggle('flow', false);
+  body.classList.remove('flow');
+  $('next').style.width = `${nextW}px`;
+  $('main').style.width = `${w - sheetEdge(w) * 2}px`; // its words need their width before anybody asks how high they are
   const tall = (one, width) => {
-    const node = one.thing.el, of = `${width}|${one.t.state}|${one.t.text}|${one.t.note ? 1 : 0}|${one.thing.whole()}|${one.thing.busy()}|${node.querySelector('.tg-view').hidden}|${one.t.paused}|${k}`;
+    const node = one.thing.el, of = `${width}|${body.classList.contains('tight')}|${one.t.state}|${one.t.text}|${one.t.note ? 1 : 0}|${one.thing.whole()}|${one.thing.busy()}|${node.querySelector('.tg-view').hidden}|${one.t.paused}|${k}`;
     if (one.of !== of) {
       const slim = node.classList.contains('slim');
       node.style.transition = 'none';
@@ -233,20 +240,30 @@ function lay() {
       node.style.width = `${width}px`;
       one.h = node.offsetHeight;
       one.of = of;
+      // Unfolded, or with its box open, it lies over what is below it: nothing else moves for that.
+      one.more = one.thing.whole() || one.thing.busy();
+      if (!one.more || !one.rest) one.rest = one.more ? Math.min(one.h, 170 * k) : one.h;
       if (slim) node.classList.add('slim'), (node.style.width = `${54 * k}px`), void node.offsetWidth;
       node.style.transition = '';
     }
-    return one.h;
+    return one.rest;
   };
-  const need = first && tiles.get(first.id), questions = list.filter((o) => o !== need && o.t.kind === 'answer').sort((a, b) => a.t.started - b.t.started), jobs = list.filter((o) => o !== need && o.t.kind === 'job' && o.t !== main).sort((a, b) => a.t.started - b.t.started);
-  const x = (o) => placeOnLine(all.stages, o.t.started, state.now || Date.now()), hero = !$('hero').hidden, heroW = 330 * k;
+  const need = first && tiles.get(first.id), early = (a, b) => (a.t === main) - (b.t === main) || a.t.started - b.t.started, upper = list.filter((o) => o === need || o.t.kind === 'answer').sort(early), jobs = list.filter((o) => o !== need && o.t.kind === 'job' && o.t !== main).sort(early);
+  const bobAt = all.stages.find((s) => s.state === 'now' || s.state === 'ask')?.x ?? all.stages.at(-1)?.x ?? 0.5, x = (o) => o.t === main ? bobAt : placeOnLine(all.stages, o.t.started, state.now || Date.now()), hero = !$('hero').hidden, heroW = 330 * k;
   const picked = (o) => o.t.id === focus || o.thing.whole() || o.thing.busy() || o.thing.el.contains(document.activeElement);
-  const at = laySheet({
-    w, h, top: 0, foot: 0, k, line: main ? $('main').offsetHeight : 0, need: need ? tall(need, 460 * k) : 0,
-    questions: questions.map((o) => ({ x: x(o), h: tall(o, wide), over: isOver(o.t), keep: picked(o) })),
-    jobs: [...(hero ? [{ w: heroW, h: $('hero').firstElementChild.offsetHeight || heroW * 0.6, keep: true }] : []), ...jobs.map((o) => ({ x: x(o), h: tall(o, 262 * k), over: isOver(o.t), keep: picked(o) }))],
-    waits: $('next').hidden ? null : { w: nextW, h: $('next').offsetHeight },
-  });
+  // With little height the pictures of the smaller jobs go first; without room for that either, all of it stands one below the other.
+  let at = null;
+  for (const tight of [false, true]) {
+    body.classList.toggle('tight', tight);
+    const hw = heroW * (tight ? 0.76 : 1);
+    at = laySheet({
+      w, h: $('field').clientHeight, k, line: main ? $('main').offsetHeight : 0, n: Math.max(1, all.stages.length + (all.open ? 1 : 0)),
+      upper: upper.map((o) => (o === need ? { x: x(o), w: 380 * k, h: tall(o, 380 * k), keep: true } : { x: x(o), h: tall(o, wide), over: isOver(o.t), keep: picked(o) })),
+      lower: [...jobs.map((o) => ({ x: x(o), h: tall(o, wide), over: isOver(o.t), keep: picked(o) })), ...(hero ? [{ x: bobAt, w: hw, h: (hw * 9.4) / 16, keep: true }] : [])],
+      waits: $('next').hidden ? null : { w: nextW, h: $('next').offsetHeight },
+    });
+    if (at) break;
+  }
   if (!at) return stand();
   if (flow) for (const o of list) o.fresh = true;
   flow = false;
@@ -260,18 +277,22 @@ function lay() {
       const b = opened ? { x: Math.max(0, Math.min(w, p.to ?? w / 2)) - p.w / 2, y: fieldAt.y - 40 } : { x: w / 2 - p.w / 2, y: -90 };
       o.x.jump(b.x), o.y.jump(b.y);
     }
-    o.x.to = p.x, o.y.to = p.y, o.s.to = s, o.o.to = 1, o.tie = p.to, o.w = p.w, o.tall = p.slim ? 54 * k : o.h;
+    node.classList.toggle('over', !!o.more);
+    o.x.to = p.x, o.y.to = o.more ? Math.max(0, Math.min(p.y, $('field').clientHeight - o.h - 4)) : p.y, o.s.to = s, o.o.to = 1, o.tie = p.to, o.w = p.w, o.tall = p.slim ? 54 * k : o.h;
   };
-  if (need) put_(need, at.need);
-  questions.forEach((o, i) => (put_(o, at.questions[i]), (o.up = true)));
-  jobs.forEach((o, i) => (put_(o, at.jobs[i + (hero ? 1 : 0)]), (o.up = false)));
-  if (need) need.tie = null;
+  upper.forEach((o, i) => (put_(o, at.upper[i]), (o.up = true)));
+  jobs.forEach((o, i) => (put_(o, at.lower[i]), (o.up = false)));
   const set = (node, p) => Object.assign(node.style, { transform: `translate(${p.x}px, ${p.y}px)`, ...(p.w ? { width: `${p.w}px` } : {}) });
   if (main) set($('main'), at.line), line.measure();
-  Object.assign(fieldAt, at.line && { l0: at.line.l0, l1: at.line.l1, y: at.line.y + line.el.offsetTop + 46, x: at.line.x });
-  if (hero) set($('hero'), at.jobs[0]), (fieldAt.hero = { x: at.jobs[0].x + heroW / 2, y: at.jobs[0].y });
-  else fieldAt.hero = null;
-  if (at.waits) set($('next'), at.waits), (fieldAt.next = at.waits);
+  Object.assign(fieldAt, { x: at.line.x, y: at.line.y + line.el.offsetTop + 46, next: at.waits, hero });
+  if (hero) {
+    const p = at.lower.at(-1);
+    $('hero').style.width = `${(heroAt.w = p.w)}px`;
+    if (!opened || !heroAt.seen) heroAt.x.jump(p.x), heroAt.y.jump(p.y + 26);
+    heroAt.x.to = p.x, heroAt.y.to = p.y;
+  }
+  heroAt.seen = hero;
+  if (at.waits) set($('next'), at.waits);
   opened = true;
   body.classList.add('laid');
   moves.go();
@@ -280,6 +301,7 @@ let opened = false;
 /** One below the other, for a small screen or very large words. */
 function stand() {
   flow = true;
+  body.classList.remove('tight');
   body.classList.add('flow', 'laid');
   for (const node of [$('main'), $('hero'), $('next')]) node.style.transform = node.style.width = '';
   for (const [id, o] of [...tiles]) {
@@ -316,25 +338,30 @@ function paint() {
     o.thing.el.style.transform = `translate3d(${x.at.toFixed(2)}px, ${y.at.toFixed(2)}px, 0)${s.at === 1 ? '' : ` scale(${s.at.toFixed(4)})`}`;
     if (o.drawn !== seen.at) o.thing.el.style.opacity = String((o.drawn = seen.at));
     if (o.gone || o.tie === null || o.tie === undefined || !all?.main) continue;
-    const cx = x.at + o.w / 2, cy = o.up ? y.at + o.tall : y.at, m = (cy + Y) / 2, over = isOver(o.t), kind = `${over ? 'over' : ''}`;
+    const cx = x.at + o.w / 2, cy = o.up ? y.at + o.tall : y.at, over = isOver(o.t), kind = over ? 'over' : '', m = (cy + Y) / 2;
     tie(id, `M${cx.toFixed(1)},${cy.toFixed(1)}C${cx.toFixed(1)},${m.toFixed(1)} ${o.tie.toFixed(1)},${m.toFixed(1)} ${o.tie.toFixed(1)},${(o.up ? Y - 4 : Y + 4).toFixed(1)}`, inkOf(id), kind);
     tie(`${id}.`, `M${o.tie.toFixed(1)},${Y}h0.01`, inkOf(id), 'knot');
   }
   if (fieldAt.hero && all?.main) {
-    const h = fieldAt.hero, b = line.spot(), bx = fieldAt.x + b.x, m = (Y + 46 * k + h.y) / 2 + 10;
-    tie('hero', `M${bx.toFixed(1)},${(Y + 34).toFixed(1)}C${bx.toFixed(1)},${m.toFixed(1)} ${h.x.toFixed(1)},${m.toFixed(1)} ${h.x.toFixed(1)},${h.y.toFixed(1)}`, 'var(--tint)', 'lead');
+    const hx = heroAt.x.at + heroAt.w / 2, hy = heroAt.y.at, bx = fieldAt.x + line.spot().x, m = (Y + 46 * k + hy) / 2 + 10;
+    $('hero').style.transform = `translate3d(${heroAt.x.at.toFixed(2)}px, ${hy.toFixed(2)}px, 0)`;
+    tie('hero', `M${bx.toFixed(1)},${(Y + 34).toFixed(1)}C${bx.toFixed(1)},${m.toFixed(1)} ${hx.toFixed(1)},${m.toFixed(1)} ${hx.toFixed(1)},${hy.toFixed(1)}`, 'var(--tint)', 'lead');
   }
-  // Where one hands something to another
+  // Where one hands something to another. The way there goes below whatever lies between the two.
+  const low = [...tiles.values()].filter((o) => !o.gone && !o.up);
   for (const { from, to } of handovers(state?.jobs || [])) {
-    const a = from === all.main?.id ? null : tiles.get(from), r = rows.get(to), b = tiles.get(to);
+    const a = tiles.get(from), r = rows.get(to), b = tiles.get(to);
     if (!a || a.gone) continue;
-    const ax = a.x.at + a.w, ay = a.y.at + Math.min(28 * k, a.tall / 2);
-    if (r && fieldAt.next) {
-      const bx = fieldAt.next.x + 6, by = fieldAt.next.y + r.el.offsetTop + $('waits').offsetTop + r.el.offsetHeight / 2, d = Math.max(30, (bx - ax) / 2);
-      tie(`${from}>${to}`, `M${ax.toFixed(1)},${ay.toFixed(1)}C${(ax + d).toFixed(1)},${ay.toFixed(1)} ${(bx - d).toFixed(1)},${by.toFixed(1)} ${(bx - 3).toFixed(1)},${by.toFixed(1)}m-6,-4l6,4l-6,4`, inkOf(from), 'hands');
-    } else if (b && !b.gone) {
-      const bx = b.x.at, by = b.y.at + 28 * k;
-      tie(`${from}>${to}`, `M${ax.toFixed(1)},${ay.toFixed(1)}L${(bx - 3).toFixed(1)},${by.toFixed(1)}m-6,-4l6,4l-6,4`, inkOf(from), 'hands');
+    const end = r && fieldAt.next ? { x: fieldAt.next.x + 3, y: fieldAt.next.y + r.el.offsetTop + $('waits').offsetTop + r.el.offsetHeight / 2 } : b && !b.gone && b.up === a.up ? { x: b.x.at - 3, y: b.y.at + 28 * k } : null;
+    if (!end) continue;
+    const x0 = a.x.at + a.w, y0 = a.y.at + Math.min(28 * k, a.tall / 2), gap = end.x - x0, n = (v) => v.toFixed(1), tip = 'm-6,-4l6,4l-6,4';
+    const between = [...low.filter((o) => o !== a && o !== b && o.x.at > a.x.at && o.x.at < end.x).map((o) => o.y.at + o.tall), ...(fieldAt.hero && heroAt.x.at > a.x.at ? [heroAt.y.at + (heroAt.w * 9.4) / 16] : [])];
+    if (!between.length || gap < 60) {
+      const d = Math.max(10, gap / 2);
+      tie(`${from}>${to}`, `M${n(x0)},${n(y0)}C${n(x0 + d)},${n(y0)} ${n(end.x - d)},${n(end.y)} ${n(end.x)},${n(end.y)}${tip}`, inkOf(from), 'hands');
+    } else {
+      const sx = a.x.at + a.w / 2, sy = a.y.at + a.tall, base = Math.min(Math.max(sy, ...between) + 15, $('field').clientHeight + 4), up = end.x - 18, q = 11;
+      tie(`${from}>${to}`, `M${n(sx)},${n(sy)}V${n(base - q)}Q${n(sx)},${n(base)} ${n(sx + q)},${n(base)}H${n(up - q)}Q${n(up)},${n(base)} ${n(up)},${n(base - q)}V${n(end.y + q)}Q${n(up)},${n(end.y)} ${n(up + q)},${n(end.y)}H${n(end.x)}${tip}`, inkOf(from), 'hands');
     }
   }
   for (const [name, p] of ties) if (!used.has(name)) p.remove(), ties.delete(name);
@@ -343,7 +370,7 @@ function paint() {
 // --- the clock, only while there is something to count ------------------------------------------------------------------
 function tick() {
   const on = shown && !!all?.main && !isOver(all.main) && !all.main.paused;
-  if (on && !clock) clock = setInterval(time, 1000);
+  if (on && !clock) clock = setInterval(sums, 1000);
   else if (!on && clock) clock = clearInterval(clock) || null;
 }
 

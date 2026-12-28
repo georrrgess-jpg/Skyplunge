@@ -181,11 +181,11 @@ export function placeOnLine(stages, when, now) {
     const from = stages[0], to = stages.findLast((s) => s.state !== 'later') || from;
     return from.at ? from.x + (to.x - from.x) * Math.max(0, Math.min(1, (when - from.at) / Math.max(1, now - from.at))) : to.x;
   }
+  // What came during the stage that he is at hangs from himself, and is left behind on the line when he goes on.
   const i = stages.findLastIndex((s) => s.at && s.at <= when);
   if (i < 0) return stages[0].x;
-  const from = stages[i], next = stages[i + 1], ends = next?.at || now;
-  const part = Math.max(0, Math.min(1, (when - from.at) / Math.max(1, ends - from.at)));
-  return from.x + ((next?.x ?? 1) - from.x) * part * (next?.at || !next ? 1 : 0.5);
+  const from = stages[i], next = stages[i + 1];
+  return next?.at ? from.x + (next.x - from.x) * Math.max(0, Math.min(1, (when - from.at) / Math.max(1, next.at - from.at))) : from.x;
 }
 
 /** What waits for what, and what will be handed over: pairs of ids, from the one that is waited for. */
@@ -214,13 +214,13 @@ export function joined({ threads = [], jobs = [], main: lead = '', plan = null, 
   // Without a plan the line is made of what has been done so far, and its end is open.
   const open = !stages.length && !!first;
   if (open) {
-    const steps = [...(first.job?.steps || [])], last = isOver(first) ? '' : first.note || first.job?.step || '';
-    if (last && steps.at(-1) !== last) steps.push(last);
-    if (!steps.length) steps.push(sayState(first));
-    const few = steps.slice(-5);
-    stages = few.map((name, i) => ({ name, state: isOver(first) || i < few.length - 1 ? 'done' : 'now', at: i ? 0 : first.started, x: few.length > 1 ? (i / (few.length - 1)) * 0.72 : 0.08 }));
+    const steps = [...(first.job?.steps || [])], last = isOver(first) ? sayState(first) : first.note || first.job?.step || sayState(first);
+    if (steps.at(-1) !== last) steps.push(last);
+    if (isOver(first) && steps.length < 2) steps.unshift('Begun');
+    const few = steps.slice(-5), n = few.length - (isOver(first) ? 1 : 0); // while he is at it, a place stays free for what comes
+    stages = few.map((name, i) => ({ name, state: isOver(first) || i < few.length - 1 ? 'done' : 'now', at: i ? 0 : first.started, x: i / n }));
   }
-  return { main: first, stages, open, questions: all.filter((t) => t.kind === 'answer').sort(byTime), beside: work.filter((t) => t !== first && !waits.includes(t)).sort(byTime), waits, needs: all.filter((t) => t.ask || (needsYou(t) && !isOver(t))), now };
+  return { main: first, stages, open: open && !isOver(first), questions: all.filter((t) => t.kind === 'answer').sort(byTime), beside: work.filter((t) => t !== first && !waits.includes(t)).sort(byTime), waits, needs: all.filter((t) => t.ask || (needsYou(t) && !isOver(t))), now };
 }
 
 /** Room for a row of things that each want to stand somewhere: none covers another and none leaves the row. */
@@ -232,51 +232,52 @@ export function spreadRow(items, from, to, gap) {
   return x;
 }
 
-/** How wide each is when not all fit: those that are over give way first, the oldest of them before the others. */
-export function shareRow(items, room, { wide, small, gap }) {
-  const w = items.map((it) => it.w || wide), sum = () => w.reduce((a, b) => a + b, 0) + gap * Math.max(0, w.length - 1);
-  const give = items.map((it, i) => ({ i, late: (it.keep ? 2 : it.over ? 0 : 1) * 1e3 + i })).sort((a, b) => a.late - b.late);
-  for (const { i } of give) {
-    if (sum() <= room) break;
-    w[i] = small;
+/** How wide each is when not all fit: all a little narrower first, then those that are over give way, the oldest before the others. */
+export function shareRow(items, room, { wide, least = wide, small, gap }) {
+  const w = items.map((it) => it.w || wide), fix = items.map((it) => !!it.w), sum = () => w.reduce((a, b) => a + b, 0) + gap * Math.max(0, w.length - 1);
+  const soft = () => {
+    const n = w.filter((x, i) => !fix[i] && x !== small).length, over = sum() - room;
+    if (n && over > 0) w.forEach((x, i) => { if (!fix[i] && x !== small) w[i] = Math.max(least, wide - over / n); });
+  };
+  const give = items.map((it, i) => ({ i, late: (it.keep || it.w ? 2 : it.over ? 0 : 1) * 1e3 + i })).sort((a, b) => a.late - b.late);
+  for (const { i } of [{ i: -1 }, ...give]) {
+    if (i >= 0 && !fix[i]) w[i] = small;
+    w.forEach((x, n) => { if (!fix[n] && x !== small) w[n] = wide; });
+    soft();
+    if (sum() <= room + 0.5) break;
   }
   return w;
 }
 
+/** What stays free at either side of the sheet. */
+export const sheetEdge = (w) => Math.max(22, Math.min(56, w * 0.035));
+
 /**
- * Where everything stands on the sheet: what needs them on top, the questions above the line, the line, the jobs below it.
- * @param o { w, h, top: where it begins, foot: what the lowest line takes, need: height or 0, line: height, questions: [{ x: 0..1, h, over }], jobs: [{ h, w, over, main }],
- *            waits: { w, h } or null, k }
- * @returns null when the screen is too small for it, else { need: { x, y, w }, line: { x, y, w }, questions: [{ x, y, w, slim }], jobs: the same, waits: { x, y } }
+ * Where everything stands on the sheet: the questions and what needs an answer above the line, the line, the jobs below it.
+ * Each stands as near as it can to its own moment on the line.
+ * @param o { w, h, line: height, n: how many places the line has, upper: [{ x: 0..1 on the line, h, w: when it has a width of its own, over, keep }], lower: the same, waits: { w, h } or null, k }
+ * @returns null when there is too little room for it, else { line, upper, lower, waits }, each { x, y, w, slim, to: where on the line it belongs }
  */
-export function laySheet({ w, h, top, foot, need = 0, line, questions = [], jobs = [], waits = null, k = 1 }) {
-  const M = Math.min(56, w * 0.035) * Math.max(1, k * 0.8), gap = 14, thread = 34 * k, W = w - M * 2, Q = 252 * k, J = 262 * k, small = 54 * k;
-  if (w < 900 * k) return null;
-  const qh = Math.max(0, ...questions.map((q) => q.h)), jh = Math.max(0, ...jobs.map((j) => j.h), waits?.h || 0);
-  const rows = [need && need + 16, qh && qh + thread, line, jh && jh + thread].filter(Boolean), sum = rows.reduce((a, b) => a + b, 0), free = h - top - foot - sum;
+export function laySheet({ w, h, line, n = 7, upper = [], lower = [], waits = null, k = 1 }) {
+  const M = sheetEdge(w), gap = 14, thread = 32 * k, W = w - M * 2, small = 54 * k;
+  if (w < 880 * k) return null;
+  const room = W - (waits ? waits.w + gap * 2 : 0), l0 = M + W / (2 * n), l1 = w - l0, on = (x) => l0 + (l1 - l0) * x;
+  const row = (list, width) => {
+    const ws = shareRow(list, width, { wide: 256 * k, least: 214 * k, small, gap });
+    if (ws.reduce((a, b) => a + b, 0) + gap * Math.max(0, list.length - 1) > width + 1) return null;
+    const xs = spreadRow(list.map((o, i) => ({ want: on(o.x), w: ws[i] })), M, M + width, gap), high = Math.max(0, ...list.map((o, i) => (ws[i] === small ? small : o.h)));
+    return { high, at: list.map((o, i) => ({ x: xs[i], w: ws[i], h: ws[i] === small ? small : o.h, slim: ws[i] === small, to: on(o.x) })) };
+  };
+  const up = row(upper, W), low = row(lower, room);
+  if (!up || !low) return null;
+  const deep = Math.max(low.high, waits?.h || 0), rows = [up.high && up.high + thread, line, deep && deep + thread].filter(Boolean), free = h - rows.reduce((a, b) => a + b, 0);
   if (free < 0) return null;
-  const air = Math.min(30 * k, free / (rows.length + 1));
-  let y = top + Math.min((free - air * (rows.length - 1)) * 0.42, 90 * k);
-  const out = { need: null, line: null, questions: [], jobs: [], waits: null, thread };
-  if (need) (out.need = { x: (w - 460 * k) / 2, y, w: 460 * k }), (y += need + 16 + air);
-  const l0 = M + 84 * k, l1 = w - M - 84 * k, on = (x) => l0 + (l1 - l0) * x;
-  if (qh) {
-    const widths = shareRow(questions, W, { wide: Q, small, gap }), xs = spreadRow(questions.map((q, i) => ({ want: on(q.x), w: widths[i] })), M, w - M, gap);
-    out.questions = questions.map((q, i) => ({ x: xs[i], y: y + qh - (widths[i] === small ? small : q.h), w: widths[i], slim: widths[i] === small, to: on(q.x) }));
-    y += qh + thread + air;
-  }
-  out.line = { x: M, y, w: W, l0, l1 };
-  y += line + air;
-  if (jh) {
-    y += thread;
-    const side = waits ? waits.w + gap : 0, widths = shareRow(jobs, W - side, { wide: J, small, gap });
-    let x = M;
-    out.jobs = jobs.map((j, i) => {
-      const place = { x, y, w: widths[i], slim: widths[i] === small, to: on(j.x ?? 0) };
-      x += widths[i] + gap;
-      return place;
-    });
-    if (waits) out.waits = { x: w - M - waits.w, y };
-  }
-  return out;
+  const air = Math.min(34 * k, free / (rows.length + 1));
+  let y = Math.min((free - air * (rows.length - 1)) * 0.42, 90 * k);
+  for (const o of up.at) o.y = y + up.high - o.h;
+  if (up.high) y += up.high + thread + air;
+  const middle = { x: M, y, w: W, l0, l1 };
+  y += line + air + (deep ? thread : 0);
+  for (const o of low.at) o.y = y;
+  return { line: middle, upper: up.at, lower: low.at, waits: waits && { x: w - M - waits.w, y } };
 }

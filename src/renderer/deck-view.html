@@ -10,16 +10,14 @@
 <link rel="stylesheet" href="deck-view.css">
 </head>
 <body>
-  <main class="sheet rim" id="sheet" role="dialog" aria-modal="true" aria-labelledby="name">
+  <main class="sheet rim" id="sheet" role="dialog" aria-modal="true" aria-label="Everything I’m doing">
     <header class="top">
       <div><h1 id="name" tabindex="-1">Everything I’m doing</h1><p id="sum"></p></div>
-      <div class="tools" id="tools"></div>
+      <div class="tools"><div id="keys" role="group" aria-label="The large job"></div><div id="tools"></div></div>
     </header>
     <div class="field" id="field">
       <svg class="ties" id="ties" aria-hidden="true"></svg>
-      <section class="main" id="main" aria-labelledby="job">
-        <header><h2 id="job"></h2><p id="time"></p><div class="keys" id="keys"></div></header>
-      </section>
+      <section class="stream" id="main" aria-labelledby="name"></section>
       <div class="hero" id="hero" hidden></div>
       <section class="all" id="things" aria-label="Questions and other jobs"></section>
       <section class="next" id="next" aria-labelledby="nextName" hidden><h2 id="nextName">Next up</h2><ol id="waits"></ol></section>

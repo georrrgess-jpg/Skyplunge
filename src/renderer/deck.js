@@ -149,7 +149,7 @@ export function strip(host) {
   }
 
   // --- what is told -------------------------------------------------------------------------------------
-    const away = () => seat.tucked || covered || calmly;
+  const away = () => seat.tucked || covered || calmly;
   function show(next = list) {
     list = next;
     if (!list.length && !all.size) return;

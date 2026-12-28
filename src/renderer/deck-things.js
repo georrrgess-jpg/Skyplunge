@@ -6,7 +6,7 @@ import { hueOf, isOver, lineOf, needsYou, priceOf, took, wordsOf } from './deck-
 
 const isPicture = (src) => typeof src === 'string' && /^data:image\/(?:jpeg|png);base64,/.test(src);
 const PLACE = { web: 'globe', pc: 'window', think: 'text', hands: 'hand' };
-const LONG = 150; // letters that an answer may have before it is folded
+const LONG = 96; // letters that an answer may have before it is folded
 
 /**
  * @param t   as in deck-logic.js `joined`
@@ -98,7 +98,7 @@ export function thing(t, on, { hero = false, bob: own = true, size = 42 } = {}) 
     if (over && now.text) head.setAttribute('aria-expanded', String(whole));
     const words = ask ? ask.question : over ? wordsOf(now) : now.kind === 'answer' ? now.text : '';
     text.hidden = !words;
-    put(text, whole || words.length <= LONG ? words : `${words.slice(0, words.lastIndexOf(' ', LONG))} …`);
+    put(text, words);
     text.classList.toggle('large', !!ask);
     text.classList.toggle('whole', whole);
     bar.hidden = over || !Number.isFinite(now.progress);

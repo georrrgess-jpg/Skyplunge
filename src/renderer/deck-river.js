@@ -103,7 +103,7 @@ export function river({ size = 92, accent = '#FFB020' } = {}) {
         else li.removeAttribute('aria-current');
         return li;
       }));
-      list.style.setProperty('--n', stages.length);
+      list.style.setProperty('--n', stages.length + (state.open ? 1 : 0)); // the place that is still free
       measure();
     },
     measure,
