@@ -5,9 +5,16 @@
 // Whatever is not plainly harmless is asked about.
 const { assess, replaces } = require('../risk');
 const { pressing } = require('../web/guard');
+const { OFFERS } = require('../way');
+const { plain } = require('../outline');
 
-// Agreeing binds somebody, whatever it says around it. Leaving cookies out binds nobody.
+// Agreeing binds somebody, to cookies as well. Only turning them down binds nobody.
+const COOKIES = OFFERS.find((o) => /cookie/.test(o.what));
 const AGREES = /(?<!\p{L})(?:accept|agree|consent|approve|akzeptier|zustimm|einverstanden|accepter|j.accepte|acept|accett|aceit|akkoord|accepteer)/iu;
+function agrees(name) {
+  const bare = plain(name);
+  return !COOKIES.no.test(bare) && (AGREES.test(name) || (COOKIES.beside.test(bare) && bare !== 'got it'));
+}
 const CONTACT = /[^\s@]+@[^\s@]+\.\p{L}{2,}|(?:\d[\s().-]*){7,}/u;
 const words = (s) => String(s || '').toLowerCase().normalize('NFKD').match(/[\p{L}\p{N}]{3,}/gu) || [];
 
@@ -36,7 +43,7 @@ function doubt(page, op, el, { value = '', said = '', heard = '' } = {}) {
   }
   if (op === 'enter') return el.act === 'search' ? '' : 'submit';
   if (assess({ op: 'click', label: name }, { elementName: name }) || replaces(name)) return 'words';
-  if (AGREES.test(name) && !/cookies?/i.test(name)) return 'words';
+  if (agrees(name)) return 'words';
   const link = el.role === 'link', { why, how } = pressing({ seen: name, label: name, value: '', href: link ? page.origin : '', plain: link });
   return why || how !== 'press' ? 'words' : '';
 }

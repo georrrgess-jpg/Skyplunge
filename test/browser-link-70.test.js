@@ -88,8 +88,10 @@ test('He asks before each step where the site is only open once, was allowed bef
 test('Words that make a step risky are those of risk.js, in every language it knows, and whatever agrees to something is asked', () => {
   const page = { free: true, origin: A, title: 'T', text: '', elements: [] };
   const click = (name, more) => doubt(page, 'click', { role: 'button', name, ...more });
-  for (const name of ['Send', 'Buy now', 'Pay', 'Delete', 'Publish', 'Sign in', 'Log out', 'Subscribe', 'Löschen', 'Envoyer', 'Comprar', 'Elimina', 'Verwijderen', '送信', '购买', 'OK', 'Yes', 'Don’t save', 'I agree', 'Accept', 'Accept terms', 'Zustimmen', 'Follow', 'Confirm booking', 'Vote']) assert.ok(click(name), name);
-  for (const name of ['Show more', 'Next', 'Close', 'Search', 'Filter by price', 'Menu', 'Reject all', 'Necessary cookies only', 'Accept cookies', 'Add to cart', 'Reviews', '3', 'Weiter', 'Read the article']) assert.equal(click(name), '', name);
+  for (const name of ['Send', 'Buy now', 'Pay', 'Delete', 'Publish', 'Sign in', 'Log out', 'Subscribe', 'Löschen', 'Envoyer', 'Comprar', 'Elimina', 'Verwijderen', '送信', '购买', 'OK', 'Yes', 'Don’t save', 'I agree', 'Accept', 'Accept terms', 'Zustimmen', 'Follow', 'Confirm booking', 'Vote',
+    'Einloggen', 'Se connecter', 'Iniciar sesión', 'Accedi', 'Inloggen', 'ログイン', 'Continue with Google', 'Bid', 'Invite', 'Share', 'Comment', 'Merge pull request', 'Turn off two-step verification',
+    'Accept cookies', 'Accept all cookies', 'Alle akzeptieren', 'I agree to the terms and cookie policy']) assert.ok(click(name), name);
+  for (const name of ['Show more', 'Next', 'Close', 'Search', 'Filter by price', 'Menu', 'Reject all', 'Necessary cookies only', 'Accept only necessary cookies', 'Continue without accepting', 'Got it', 'Share price', '12 comments', 'Bid history of 2025 results', 'Add to cart', 'Reviews', '3', 'Weiter', 'Read the article']) assert.equal(click(name), '', name);
   for (const name of ['Buy tickets', 'Sign in', 'Delete account', 'Unsubscribe']) assert.ok(doubt(page, 'click', { role: 'link', name }), name);
   for (const name of ['More about the bridge', 'Page 2', 'Contact']) assert.equal(doubt(page, 'click', { role: 'link', name }), '', name);
   assert.ok(doubt({ ...page, free: undefined }, 'click', { role: 'button', name: 'Show more' }));
