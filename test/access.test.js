@@ -62,7 +62,7 @@ async function open({ page = '', file = 'home', tells = [], look: how = 'dark', 
   await p.waitForTimeout(file === 'home' ? 700 : 500);
   await settle(p);
   // A page that failed to mount can still have named, reachable navigation and a retry button.
-  const content = { changes: '.k-drop', manuscript: '.k-drop', evidence: '.k-drop', paperwork: '.k-drop', documents: '.k-drop', browserlink: '.browserlink-page h1', programs: '#page > :not(#settings) .page-head h1', calendar: '.cal-board', writing: '.wr-hero', movies: '.mn-hero', start: '.capabilities', coach: '.co-line', camera: '.camera-stage', review: '.review-panel'}[page];
+  const content = { changes: '.k-drop', manuscript: '.k-drop', evidence: '.k-drop', marks: '.k-drop', webtable: '.wt', paperwork: '.k-drop', documents: '.k-drop', browserlink: '.browserlink-page h1', programs: '#page > :not(#settings) .page-head h1', calendar: '.cal-board', writing: '.wr-hero', movies: '.mn-hero', start: '.capabilities', coach: '.co-line', camera: '.camera-stage', review: '.review-panel'}[page];
   if (content) {
     await p.locator(content).waitFor({ state: 'attached', timeout: 4000 });
   }
@@ -70,7 +70,7 @@ async function open({ page = '', file = 'home', tells = [], look: how = 'dark', 
 }
 const none = (list, what) => assert.deepStrictEqual([...new Set(list)], [], what);
 
-const HOME = ['start', 'documents', 'learn', 'everyday', 'automate', 'play', 'translation', 'changes', 'manuscript', 'paperwork', 'browserlink', 'programs', 'calendar', 'movies', 'writing', 'coach', 'camera', 'review', 'evidence', 'crew', 'widgets', 'rules', 'study', 'sheets', 'guides', 'tutorials', 'spaces', 'web', 'history', 'rewind', 'memory', 'learned', 'files', 'connections', 'skills', 'news', 'privacy', 'settings', 'welcome'];
+const HOME = ['start', 'documents', 'learn', 'everyday', 'automate', 'play', 'translation', 'changes', 'manuscript', 'paperwork', 'browserlink', 'programs', 'calendar', 'movies', 'writing', 'coach', 'camera', 'review', 'evidence', 'marks', 'webtable', 'crew', 'widgets', 'rules', 'study', 'sheets', 'guides', 'tutorials', 'spaces', 'web', 'history', 'rewind', 'memory', 'learned', 'files', 'connections', 'skills', 'news', 'privacy', 'settings', 'welcome'];
 for (const page of HOME) {
   test(`the window, ${page}: names, reach, focus, size and contrast`, { skip: WITHOUT }, async () => {
     const p = await open({ page, h: page === 'settings' ? 1600 : 820 });

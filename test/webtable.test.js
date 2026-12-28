@@ -127,3 +127,16 @@ test('What is said', () => {
   for (const [s, state, want] of [['drop the price', 'columns', 'drop'], ['without the link', 'columns', 'drop'], ['only name and price', 'columns', 'only'], ['rename price to cost', 'columns', 'rename'], ['call the first column shop', 'columns', 'rename'], ['start', 'columns', 'start'], ['looks good, go ahead', 'columns', 'start'], ['another list', 'columns', 'other'], ['send it to excel', 'done', 'export'], ['export it as csv', 'done', 'export'], ['save the recipe', 'done', 'save'], ['pause', 'running', 'pause'], ['stop the table', '', 'stop'], ['what’s new in my website table', '', 'again']]) assert.equal(act(s, state), want, s);
   for (const s of ['turn this into a table', 'make a table', 'turn this text into a table', 'copy this table to Excel', 'copy this table to Excel, all twelve pages', 'summarize this page', 'print this page', 'add milk to the shopping list', 'start', 'drop the price', 'make a table from these files', 'convert this table to text', 'set the table', 'turn this photo into black and white', 'save this page as pdf', 'collect my mail', 'make a table with three columns', 'the same again', 'do it again', 'put this in a table']) assert.equal(act(s), null, s);
 });
+
+test('The model may start both tools, only when they are spoken of, and hears why something did not work', async () => {
+  const { when, ops } = require('../src/main/packs/reading'), notes = [], batch = { notes }, asked = [];
+  for (const s of ['could you highlight whatever is important for my exam', 'get this directory into a spreadsheet', 'scrape the shops there']) assert.match(s, when, s);
+  for (const s of ['write a letter to Ana', 'mark the third row as done', 'what is on this page', 'make a table with three columns', 'highlight cell B2']) assert.doesNotMatch(s, when, s);
+  const agent = { marks: { mark: async (w) => (asked.push(w), { answer: 'I marked 3 sentences, 5% of the text.' }) }, webtable: { begin: async (url) => (asked.push(url), url ? { answer: 'Its terms do not allow it.', failed: true } : { answer: 'ok' }), show: () => asked.push('shown') } };
+  await ops.marks.run(agent, ops.marks.parse(' can I cancel early '), { batch });
+  await ops.sitetable.run(agent, ops.sitetable.parse(''), { batch });
+  assert.deepEqual(asked, [{ act: 'mark', purpose: 'can I cancel early' }, '', 'shown']);
+  assert.equal(notes[0], 'I marked 3 sentences, 5% of the text.');
+  await assert.rejects(ops.sitetable.run(agent, ops.sitetable.parse('a.example/shops'), { batch }), /terms do not allow/);
+  assert.throws(() => ops.sitetable.parse('a.example and b.example'), /one address/);
+});
