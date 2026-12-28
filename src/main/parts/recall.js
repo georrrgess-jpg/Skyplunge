@@ -29,7 +29,7 @@ module.exports = (ctx, more = {}) => {
 
   // --- how far the job that runs has got, beside it in the history ------------------------------------------
   let mine = null, wrote = 0, last = '', from = null; // `from`: the task that it goes on with
-  let secret = false;
+  let secret = false, job = {}; // `job.at`: where the one that runs is noted, for an answer that comes when the next has begun
   const met = new Map(); // windows of browsers -> whether they are private
   /** A private window leaves no trace here either. Its title does not always say what it is. */
   function meet() {
@@ -38,13 +38,21 @@ module.exports = (ctx, more = {}) => {
     if (isPrivate(w.title) || met.get(w.id)) secret = true;
     if (met.has(w.id)) return;
     met.set(w.id, false);
+    const of = job;
     // A page with thousands of things keeps Windows busy for a second with that, and the first step is on its way: that one goes first.
-    new Promise((go) => setTimeout(go, times.meet)).then(() => uia?.address?.(w.id, input.windowInfo?.(w.id))).then((a) => a?.hidden && (met.set(w.id, true), (secret = true))).catch(() => {});
+    new Promise((go) => setTimeout(go, times.meet)).then(() => uia?.address?.(w.id, input.windowInfo?.(w.id), { aside: true })).then((a) => {
+      if (!a?.hidden) return;
+      if (of === job) {
+        met.set(w.id, true);
+        secret = true;
+      }
+      if (of.at) books().far(of.at, null); // what was written before this was known goes, also when the job is over already
+    }).catch(() => {});
   }
   function note(over = false) {
     const at = undo()?.current?.() || mine;
     if (!at) return;
-    mine = at;
+    mine = job.at = at;
     if (secret) return void books().far(at, null);
     const far = { ...farOf(agent, { over }), ...(from ? { of: from } : {}) }, text = JSON.stringify(far);
     if (text === last || text === '{}') return;
@@ -54,6 +62,7 @@ module.exports = (ctx, more = {}) => {
   }
   agent.on('begin', () => {
     [mine, last, wrote, secret] = [null, '', 0, false];
+    job = {};
     met.clear();
     meet();
     if (agent.trail?.noReplay) note();

@@ -238,9 +238,11 @@ class Uia {
   }
 
   /** What the bar of a browser shows, and whether it is a private window: { address, hidden }. Null when it does not say. */
-  address(hwnd, info, { privacy = false } = {}) {
+  address(hwnd, info, { privacy = false, aside = false } = {}) {
     if (privacy) return this.scout.ask({ kind: 'address', hwnd, top: info.y, privacy: true }, 2500);
-    return this.scout.ask({ kind: 'address', hwnd, bottom: info.y + 130 * info.scale }, 2500);
+    const ask = { kind: 'address', hwnd, bottom: info.y + 130 * info.scale };
+    // On a huge page this takes a second. What nobody waits for lines up behind the list, so that a press by name need not.
+    return aside ? this.lister.ask(ask, 6000) : this.scout.ask(ask, 2500);
   }
 
   /** Paperwork discovery or one reviewed change. A queued or stalled job

@@ -111,6 +111,23 @@ async function again(t, was = null, { days = 1, settings } = {}) {
   return b;
 }
 const WISH = 'compare three laptops and write a list, a table and a summary of them';
+test('that a window is private may come out after the job: the note on it goes, and nobody had to wait for that', async (t) => {
+  const b = await again(t), asked = [];
+  let tell;
+  b.input.windows = [{ id: 7, title: 'Laptops - Google Chrome', exe: 'chrome', front: true }];
+  b.uia.address = (_id, _info, how) => (asked.push(how), new Promise((r) => (tell = r)));
+  b.script.push({ text: 'plan: First | Second\nkey f2\n' }, { text: 'done Finished.\n' });
+  await b.talk.submit(WISH);
+  await b.idle();
+  for (let i = 0; i < 60 && !tell; i++) await sleep(20);
+  const job = b.undo.journal.jobs.at(-1);
+  assert.ok(job.far, 'it was noted');
+  assert.deepEqual(asked, [{ aside: true }]);
+  tell({ hidden: true, address: '' });
+  await sleep(20);
+  assert.equal(job.far, undefined);
+});
+
 test('a task narrowed in preview keeps its history but cannot replay the original wish after restart', async (t) => {
   const b = await again(t);
   b.agent.once('begin', () => b.talk.jobs.declinedPreview());
