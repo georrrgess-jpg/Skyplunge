@@ -11,7 +11,7 @@ function manifest(target) {
   const common = {
     manifest_version: 3,
     name: 'Bob for Browser',
-    version: '7.0.0',
+    version: '8.0.0',
     description: 'Let Bob on this PC work on the sites you choose. He asks before he sends, buys or deletes, and one press stops him.',
     incognito: 'not_allowed',
     permissions: ['nativeMessaging', 'tabs', 'storage', 'scripting'],
@@ -27,7 +27,7 @@ function manifest(target) {
   };
   if (target === 'firefox') return {
     ...common,
-    background: { scripts: ['sites.js', 'session.js', 'page.js', 'background.js'] },
+    background: { scripts: ['sites.js', 'session.js', 'page.js', 'marks.js', 'background.js'] },
     browser_specific_settings: {
       gecko: {
         id: 'bob-browser@skyplunge.com', strict_min_version: '140.0',
@@ -38,7 +38,7 @@ function manifest(target) {
   return { ...common, minimum_chrome_version: '120', key, background: { service_worker: 'background.js' } };
 }
 
-const FILES = ['sites.js', 'session.js', 'page.js', 'background.js', 'access.html', 'access.css', 'access.js', 'bob.js', 'LICENSE'];
+const FILES = ['sites.js', 'session.js', 'page.js', 'marks.js', 'background.js', 'access.html', 'access.css', 'access.js', 'bob.js', 'LICENSE'];
 
 function build(out = path.resolve('dist/browser-63')) {
   // Beside this file in a copy that holds nothing but the extension.

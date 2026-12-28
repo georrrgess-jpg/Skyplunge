@@ -184,8 +184,8 @@ function back(origins, was, name) {
 let state, tab, wants = 'always', open = false;
 const single = location.hash === '#sites';
 const bare = (origin) => new URL(origin).hostname.replace(/^www\./, '');
-const DID = { read: () => 'Read the page', scroll: () => 'Scrolled', click: (n) => 'Pressed “' + n + '”', fill: (n) => 'Filled in “' + n + '”', enter: () => 'Searched', show: () => 'Went to a tab', open: () => 'Opened a tab', shut: () => 'Closed a tab' };
-const DREW = { read: 'read', scroll: 'read', click: 'press', enter: 'press', fill: 'fill' };
+const DID = { read: () => 'Read the page', scroll: () => 'Scrolled', click: (n) => 'Pressed “' + n + '”', fill: (n) => 'Filled in “' + n + '”', enter: () => 'Searched', show: () => 'Went to a tab', open: () => 'Opened a tab', shut: () => 'Closed a tab', mark: () => 'Marked sentences' };
+const DREW = { read: 'read', scroll: 'read', click: 'press', enter: 'press', fill: 'fill', mark: 'read' };
 const ago = (at) => {
   const minutes = Math.floor((Date.now() - at) / 60000);
   return minutes < 1 ? 'now' : minutes < 60 ? minutes + ' min' : Math.floor(minutes / 60) + ' h';

@@ -1,6 +1,6 @@
 // Chrome and Edge run a service worker. Firefox loads the same scripts in an event page.
 'use strict';
-if (typeof importScripts === 'function') importScripts('sites.js', 'session.js', 'page.js');
+if (typeof importScripts === 'function') importScripts('sites.js', 'session.js', 'page.js', 'marks.js');
 
 const api = globalThis.browser || globalThis.chrome;
 const host = 'com.skyplunge.bob';
@@ -9,7 +9,7 @@ const client = /Firefox\//.test(navigator.userAgent) ? 'firefox' :
 let port, connected = false;
 const session = browserSession(api, inPage, (event) => {
   if (connected) port.postMessage(event);
-}, show);
+}, show, { func: marksOnPage, css: MARK_STYLES });
 const unavailable = { ok: false, code: 'UNAVAILABLE', error: 'Bob could not complete that browser request.' };
 
 // ------------------------------------------------------------------ the icon ---

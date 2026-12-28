@@ -9,7 +9,10 @@ const ALL = 'all-sites';         // where that switch is kept, beside the sites
 const AGREED = 'asks-less';      // that they know harmless steps are not asked about any more
 const ACTS = ['click', 'fill', 'enter'];
 
-function browserSession(api, page, post, tell = () => {}) {
+// What Bob may ask of his own marks once they lie on a page. None of it touches the page itself.
+const MARKS = ['less', 'normal', 'more', 'main', 'number', 'answer', 'against', 'next', 'back', 'clear', 'state'];
+
+function browserSession(api, page, post, tell = () => {}, marker = null) {
   const jobs = new Map(), prompts = new Map(), choices = new Map(), busy = new Map();
   const unresolved = new Set();
   const hand = new Set();        // private sites that a person added on purpose
@@ -19,6 +22,7 @@ function browserSession(api, page, post, tell = () => {}) {
   const own = new Map();         // tabs that Bob opened himself
   const recent = [];             // what he did just now, for the popup. Never kept.
   const stayed = new Map();      // why he left the page in a tab alone
+  const painted = new Map();     // tabs with his marks on the page
   let connection = 0, all = false, stuck = false, agreed = false, turning = 0, intent = null, settling = Promise.resolve();
   const permission = (origin) => ({ origins: [origin + '/*'] });
   const pageURL = api.runtime.getURL('access.html');
@@ -167,6 +171,7 @@ function browserSession(api, page, post, tell = () => {}) {
     if (intent?.origins?.includes(origin)) intent = null;
     for (const set of [choices, hand, paused, early]) set.delete(origin);
     unresolved.add(origin);
+    for (const [id, mine] of painted) if (mine.origin === origin) steer({ tabId: id, origin, act: 'clear' }).catch(() => {});
     const closing = [...jobs.entries()].filter(([, job]) => job.origin === origin).map(([id]) => end(id, true));
     const removed = await forget(origin);
     await Promise.all(closing);
@@ -480,6 +485,7 @@ function browserSession(api, page, post, tell = () => {}) {
     if (jobs.get(tabId) !== existing || access(tab) !== choice) return stale;
     if (op !== 'read') {
       if (!existing?.usable || doc !== existing.doc || tab.url !== existing.url) return stale;
+      if (op === 'text' || op === 'mark') return reading(req, tab, existing, live);
       if (op === 'scroll') {
         if (!['up', 'down'].includes(direction)) return denied;
       } else {
@@ -556,6 +562,31 @@ function browserSession(api, page, post, tell = () => {}) {
     });
     return ok({ origin, tabId, doc: job.doc, ...report, elements,
       ...(choice === 'always' && !job.careful && free(tab, origin) && { free: true }) });
+  }
+  /** The words of a page that was just read, and marks on them. Neither changes the page, so the read stays good. */
+  async function reading({ op, tabId, origin, doc, marks: wanted, view }, tab, job, live) {
+    if (!marker) return denied;
+    const target = job.document ? { tabId, documentIds: [job.document] } : { tabId, frameIds: [0] };
+    if (op === 'mark') await api.scripting.insertCSS({ target, css: marker.css }).catch(() => null);
+    const input = { op, origin, url: tab.url, doc, ...(op === 'mark' && { marks: wanted, view }) };
+    const frames = await api.scripting.executeScript({ target, func: marker.func, args: [input] }).catch(() => null);
+    const data = frames?.[0]?.frameId === 0 && frames[0].result;
+    if (!live() || jobs.get(tabId) !== job || !job.usable) return stale;
+    if (!data || data.error) return data?.code === 'STALE' ? stale : data?.code === 'OLD' ? failed('OLD', data.error) : denied;
+    if (op === 'mark') painted.set(tabId, { origin, id: doc, url: tab.url.split('#')[0] });
+    noted(op === 'mark' ? 'mark' : 'read', origin);
+    tell();
+    const { error, ...told } = data;
+    return ok(told);
+  }
+  /** Less, more, the next one, away with them: said to the marks themselves, which are Bob's and hold no words of the page. */
+  async function steer({ tabId, origin, act }) {
+    const mine = painted.get(tabId), tab = mine && await api.tabs.get(tabId).catch(() => null);
+    if (!MARKS.includes(act) || !mine || mine.origin !== origin) return denied;
+    if (!tab || tab.url.split('#')[0] !== mine.url) return painted.delete(tabId), stale;
+    const told = await api.tabs.sendMessage(tabId, { type: 'marks', id: mine.id, act }, { frameId: 0 }).catch(() => null);
+    if (act === 'clear' || !told?.ok) painted.delete(tabId);
+    return told?.ok ? ok(told) : act === 'clear' ? ok() : stale;
   }
   /** Whether a link may lead Bob to that site: only under "All sites", and never to a private or refused one. */
   const welcome = (origin) => all && safeOrigin({ id: 0, incognito: false, url: origin }) === origin &&
@@ -640,7 +671,7 @@ function browserSession(api, page, post, tell = () => {}) {
     const { op, tabId, origin } = req;
     const generation = connection;
     // End and disconnect must interrupt even a first read waiting on tabs.get.
-    if (['read', 'scroll', 'end', ...ACTS].includes(op)) {
+    if (['read', 'text', 'mark', 'scroll', 'end', ...ACTS].includes(op)) {
       if (typeof origin !== 'string' || !origin || !Number.isInteger(tabId) || tabId < 0) return denied;
       if (op === 'end') {
         const work = jobs.get(tabId) || busy.get(tabId);
@@ -674,6 +705,7 @@ function browserSession(api, page, post, tell = () => {}) {
       }
       return ok(list);
     }
+    if (op === 'marks') return steer(req);
     if (op === 'grants') return ok(grants());
     if (op === 'revoke') return grants().some((g) => g.origin === origin) ? revoke(origin) : denied;
     if (op === 'find') return find(req);
@@ -684,7 +716,7 @@ function browserSession(api, page, post, tell = () => {}) {
   }
 
   function removed(tabId) {
-    for (const map of [marks, own, stayed]) map.delete(tabId);
+    for (const map of [marks, own, stayed, painted]) map.delete(tabId);
     for (const ticket of prompts.values()) if (ticket.panelId === tabId) {
       cancelPrompt(ticket);
       release(ticket.origin);
