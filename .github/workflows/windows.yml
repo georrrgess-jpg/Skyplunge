@@ -25,7 +25,7 @@ jobs:
         with: { node-version: 22, cache: npm }
       - run: npm ci --no-audit --no-fund
       # Every file runs in exactly one of the four parts.
-      - run: node --require ./test/own-home.js --test --test-shard=${{ matrix.part }}/4 test/*.test.js
+      - run: node --require ./test/own-home.js --test --test-timeout=480000 --test-shard=${{ matrix.part }}/4 test/*.test.js
       - name: Do scores, rates and headlines still come the way Bob reads them? Only a note
         if: matrix.part == 1
         continue-on-error: true
