@@ -56,9 +56,14 @@ module.exports = async ({ app, settings, socket, talk, wake, parts, input, windo
     for (const line of reply.split('\n')) onDelta('tool', `${line}\n`), await sleep(pace);
     return { id: 'r', usage: { input_tokens: 1, output_tokens: 1 }, output: [{ type: 'custom_tool_call', call_id: `c${asked}` }] };
   };
+  // The page answers between two pictures, and without a graphics card one of those takes over a second: a single look has taken
+  // 25 seconds here. What it brings is then as old as that, so when the time is up there is one more look before it is a no.
   const until = async (what, ms = 8000) => {
-    for (const end = Date.now() + ms; Date.now() < end; await sleep(20)) if (await what()) return true;
-    return false;
+    for (const end = Date.now() + ms; ; await sleep(20)) {
+      const last = Date.now() >= end;
+      if (await what()) return true;
+      if (last) return false;
+    }
   };
   const { BrowserWindow } = require('electron');
   const win = () => BrowserWindow.getAllWindows().find((w) => /holo\.html/.test(w.webContents.getURL()));
@@ -89,7 +94,11 @@ module.exports = async ({ app, settings, socket, talk, wake, parts, input, windo
     const gl = document.createElement('canvas').getContext('webgl'), d = gl?.getExtension('WEBGL_debug_renderer_info');
     return d ? gl.getParameter(d.UNMASKED_RENDERER_WEBGL) : 'no name';
   })()`);
-  const heard = async (step, polls) => console.log(`      ${step}: ${JSON.stringify(polls)} ${await page(`(() => {
+  // And how long this side was held up at a time, which is the other thing that a late answer can come from.
+  const loop = require('perf_hooks').monitorEventLoopDelay({ resolution: 20 });
+  loop.enable();
+  const held = () => { const ms = Math.round(loop.max / 1e6); loop.reset(); return ms; };
+  const heard = async (step, polls) => console.log(`      ${step}: held up ${held()} ms ${JSON.stringify(polls)} ${await page(`(() => {
     const w = window.watched, now = performance.now(), told = JSON.stringify({ ...w, from: undefined, last: Math.round(now - w.last), over: Math.round(now - w.from) });
     Object.assign(w, { asked: 0, drawn: 0, wait: 0, took: 0, from: now, seen: [document.visibilityState], late: [] });
     return told;
