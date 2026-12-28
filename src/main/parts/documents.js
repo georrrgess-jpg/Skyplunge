@@ -76,6 +76,7 @@ module.exports = (ctx) => {
     } catch (e) {
       if (task.signal.aborted) throw Error('Stopped.');
       if (e?.code === 'ENOENT') throw Error('I can’t find that file any more.');
+      if (e?.absent) throw Error('I can’t find that file any more, or can’t open it.'); // Windows does not say which
       if (e?.code && /^E[A-Z]+$/.test(e.code)) throw Error('I can’t open that file. Close it in other programs, or drop a copy.');
       throw e;
     } finally { if (work === task) work = null; }
