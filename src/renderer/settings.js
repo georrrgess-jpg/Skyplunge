@@ -15,7 +15,7 @@ import { showTold } from './settings-told.js';
 const $ = (id) => document.getElementById(id);
 const call = (name, data) => bobApi.invoke(`settings:${name}`, data);
 
-const CHOICES = ['liveStyle', 'voice', 'listening', 'conversation', 'pace', 'mouse', 'approval', 'check', 'forward', 'units', 'look', 'wakeEase'], SWITCHES = ['narrate', 'suggest', 'liveOffer', 'launchAtLogin', 'wakeWord', 'wakeBare', 'wakeSound', 'learning', 'quicker', 'share', 'goOn', 'readAll', 'updates'];
+const CHOICES = ['liveStyle', 'voice', 'listening', 'conversation', 'pace', 'mouse', 'approval', 'check', 'forward', 'units', 'look', 'wakeEase', 'callMe'], SWITCHES = ['narrate', 'suggest', 'liveOffer', 'launchAtLogin', 'wakeWord', 'wakeBare', 'wakeSound', 'learning', 'quicker', 'sayTimes', 'share', 'goOn', 'readAll', 'updates'];
 let current = {}, ez = null, often = null, newest = null; // what is known about newer versions, see main/parts/updates.js
 const drafts = new Set(); // a settings broadcast must not overwrite a pending or failed text edit
 
@@ -39,6 +39,12 @@ function show(s) {
   if (current.version && !newest) $('versionSaid').textContent = `You have Bob ${current.version}`;
   for (const id of SWITCHES) $(id).checked = current[id];
   $('doze').value = String(current.doze);
+  for (const [id, one] of [['askOverMinutes', 'minute'], ['askOverCents', 'cent']]) {
+    // A limit that they have named by voice may be none of those that stand here.
+    const box = $(id), v = String(current[id] || 0);
+    if (![...box.options].some((o) => o.value === v)) box.add(new Option(`Over ${v} ${one}s`, v), 1);
+    box.value = v;
+  }
   $('micId').value = current.micId || '';
   for (const id of ['budget', 'easyAfter', 'talkLimit', 'instructions', 'ownWords', 'town', 'inkSize']) {
     if (!drafts.has(id) && document.activeElement !== $(id)) $(id).value = current[id];
@@ -82,7 +88,7 @@ function show(s) {
 }
 
 /** What was changed can be seen, and goes back with one press. main.js sends what is usual along with the settings. */
-const PLAIN = [...CHOICES, ...SWITCHES, 'doze', 'easyAfter', 'budget', 'talkLimit', 'inkSize', 'textSize', 'contrast', 'typeface', 'motion', 'glass', 'seen', 'captions', 'captionSize', 'captionLook', 'captionPlace', 'captionLines', 'flash', 'signalSounds', 'voiceSpeed', 'voiceVolume', 'patience', 'stay', 'roomy', 'describe', 'readerSays'].filter((id) => id !== 'launchAtLogin');
+const PLAIN = [...CHOICES, ...SWITCHES, 'doze', 'askOverMinutes', 'askOverCents', 'easyAfter', 'budget', 'talkLimit', 'inkSize', 'textSize', 'contrast', 'typeface', 'motion', 'glass', 'seen', 'captions', 'captionSize', 'captionLook', 'captionPlace', 'captionLines', 'flash', 'signalSounds', 'voiceSpeed', 'voiceVolume', 'patience', 'stay', 'roomy', 'describe', 'readerSays'].filter((id) => id !== 'launchAtLogin');
 function usual() {
   for (const id of PLAIN) {
     const row = $(id)?.closest('.line');
@@ -195,6 +201,7 @@ keepText('instructions', 'Saved. I keep to it from now on.');
 keepText('ownWords', 'Saved. What I write for you takes after it.');
 $('browser').onchange = (e) => save({ browser: e.target.value });
 $('doze').onchange = (e) => save({ doze: Number(e.target.value) });
+for (const id of ['askOverMinutes', 'askOverCents']) $(id).onchange = (e) => save({ [id]: Number(e.target.value) });
 $('micId').onchange = (e) => save({ micId: e.target.value });
 
 function keyNote(text, kind = '') {

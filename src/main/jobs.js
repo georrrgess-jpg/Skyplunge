@@ -22,7 +22,7 @@ const { claims, clash, byTurn, URGENT, LENGTH } = require('./crew/claims');
 const { given } = require('./crew/given');
 const { Line, Beat } = require('./crew/line');
 const { telling } = require('./crew/telling');
-const { Pace, kindOf: paceOf, about: roughly } = require('./crew/pace');
+const { Pace, kindOf: paceOf, programOf, sizeOf, countOf, about: roughly } = require('./crew/pace');
 const { sureOf } = require('./self/sure');
 
 const LANES = 4; // so many run side by side, unless the settings say otherwise
@@ -360,6 +360,12 @@ class Jobs {
     return job.reached ?? null;
   }
 
+  /** What a helper has gathered out of how many it was asked for, where its job names a number. */
+  counted(job, { rows } = {}) {
+    const of = countOf(job), n = rows?.rows?.length || 0;
+    if (of > 1 && n) job.tally = { n: Math.min(n, of), of };
+  }
+
   /** @returns ms that a job still takes, or null when nobody can say */
   leftOf(job) {
     if (job.ended) return 0;
@@ -497,7 +503,7 @@ class Jobs {
   settled(job, state) {
     if (job.ended) return;
     job.ended = state;
-    if (finished(job) && !job.delegated && !job.retried) this.pace.learn(paceOf(job), this.worked(job));
+    if (finished(job) && !job.delegated && !job.retried) this.pace.learn(paceOf(job), this.worked(job), { usd: job.spent?.usd || 0, program: programOf(job), size: sizeOf(job) });
     this.whenOver.forEach((f) => f(job, state));
     if (!finished(job)) for (const j of this.waitingFor(job)) this.skip(j);
     // What was held back to be told together with this one is told now, and not when the time for it is up.
@@ -637,7 +643,8 @@ class Jobs {
       return { id, title, state, kind, ...(note && active ? { note: short(note, 80) } : {}), ...(far !== null && state !== 'failed' ? { progress: far } : {}), ...(left !== null ? { left } : {}), ...(job.group ? { group: job.group } : {}), ...(job.spent?.usd ? { cost: job.spent.usd } : {}), ...(phase && { phase }), ...(at ? { at } : {}), ...(spot?.at ? { beat: spot.at } : {}), ...(detail ? { detail } : {}) };
     };
     const now = this.current && others.length ? [{ ...this.current, state: 'running', detail: this.detail }] : [];
-    this.agent.emit('jobs', { items: [...now, ...others].map(item) });
+    const ring = this.ring?.() || null; // only while they have asked how long it takes, see parts/times.js
+    this.agent.emit('jobs', { items: [...now, ...others].map(item), ...(ring && { ring }) });
   }
 
   /** The short-lived copy for the bar is independent from the saved result. */
@@ -689,7 +696,7 @@ class Jobs {
     if (answer) clearTimeout(this.answerTimer), (this.awaiting = null);
     else if (this.awaiting) this.endQuestion(false);
     const title = source?.title || (reply && this.last?.title) || titleOf(text);
-    this.current = { ...(begun && { begun }), id: source?.id || `job-${this.next++}`, title, text, place: placeOf(this.agent.front()), from: this.agent.input.foregroundTitle(), queued: !!source, said: !source || !!source.said, known, reply, at: source?.at || Date.now(), source, group: source?.group || 0, after: source?.after || [] };
+    this.current = { ...(begun && { begun }), id: source?.id || `job-${this.next++}`, title, text, place: placeOf(this.agent.front()), from: this.agent.input.foregroundTitle(), program: this.agent.input.foregroundExe?.() || '', queued: !!source, said: !source || !!source.said, known, reply, at: source?.at || Date.now(), source, group: source?.group || 0, after: source?.after || [] };
     const review = this.reviews.get(source) || this.talk.review?.current?.();
     this.reviews.set(this.current, review);
     if (review?.limited || source?.noReplay || (reply && this.reviewBlocked)) this.current.noReplay = true;
@@ -702,6 +709,7 @@ class Jobs {
     }
     this.paused = null;
     this.detail = '';
+    this.begun?.(this.current);
     if (source || this.others().length) this.show();
   }
 
@@ -830,7 +838,7 @@ class Jobs {
     this.timer = null;
     // A completion, reply or resume will call pump. Only time and user activity need polling.
     if (this.starting || this.rendering || this.awaiting || this.queue.every((j) => j.paused || j.after?.some((input) => !input.ended))) return;
-    const next = this.queue.find((j) => this.due(j));
+    const next = this.queue.find((j) => this.due(j) && !this.tooLong?.(j));
     if (next && this.free() && (!next.polite || this.agent.input.userIdleFor() >= this.times.polite)) return void this.inReview(next, () => this.start(next));
     this.timer = setTimeout(() => this.pump(), next ? 100 : 400);
     this.timer.unref?.();
@@ -1082,7 +1090,8 @@ class Jobs {
     return true;
   }
 
-  status() {
+  /** @param text what they asked: how long it still takes is only told to those who want to know that */
+  status(text = '') {
     const { current, detail, stage, queue, asides } = this;
     const list = (a) => (a.length > 1 ? `${a.slice(0, -1).join(', ')} and then ${a.at(-1)}` : a[0]);
     const low = (s) => lower(aloud(s));
@@ -1104,7 +1113,7 @@ class Jobs {
       const over = (this.brought || []).filter((j) => j.group === g && finished(j)).length;
       if (over) parts.push(`${over} of ${over + asides.filter((j) => j.group === g).length + queue.filter((j) => j.group === g).length} parts are done already.`);
     }
-    const left = current ? null : this.outlook([...asides, ...queue]);
+    const left = current || /^(?:(?:so|and|hey|ok|okay|bob)[, ]+)*what/i.test(text) ? null : this.outlook([...asides, ...queue]);
     if (left) parts.push(`${capital(roughly(left))} more, going by the last times.`);
     const asked = this.talk.answers?.status().trim();
     if (asked) parts.push(asked);
@@ -1168,7 +1177,7 @@ class Jobs {
   side() {
     if (this.bundling) return;
     clearTimeout(this.sideTimer);
-    const waiting = byTurn(this.asides.filter((j) => j.state === 'waiting'), { waited: (j) => this.behind(j) });
+    const waiting = byTurn(this.asides.filter((j) => j.state === 'waiting'), { waited: (j) => this.behind(j), takes: (j) => this.pace.usual(paceOf(j)) });
     // What waits for a moment, and not for another job, has nobody who would call this again.
     const now = Date.now(), soon = Math.min(...[...waiting.map((j) => j.notBefore), this.hardTill].filter((at) => at > now));
     if (soon < Infinity) (this.sideTimer = setTimeout(() => this.side(), Math.max(20, soon - Date.now() + 5))).unref?.();
@@ -1198,8 +1207,10 @@ class Jobs {
         return;
       }
       if (job.limitAt) job.limitAt = 0, job.detail = '';
+      if (this.tooLong?.(job)) continue; // over the limit they have set: it waits for a yes
       job.state = 'background';
       job.at = Date.now();
+      this.begun?.(job);
       this.show();
       if (!this.asides.includes(job)) continue; // Stop from a listener before the worker starts
       this.submission.exit(() => this.inReview(job, () => this.research(job))).catch((e) => console.error('Alongside:', e.message));
@@ -1543,7 +1554,7 @@ class Jobs {
     const say = () => {
       const all = this.out, typing = agent.input.userIdleFor() < PAUSE_MS, long = Date.now() - from;
       if (!talk.active || !all.length) return void ((this.saying = false), (this.out = []));
-      if (!this.quiet() || (typing && long < this.times.typing)) return void setTimeout(say, 150).unref?.();
+      if (!this.quiet() || (typing && long < this.times.typing) || this.away?.(all)) return void setTimeout(say, 150).unref?.();
       this.saying = false;
       this.out = [];
       this.speakOf(this.sorted(all), typing || this.inCall());
@@ -1554,6 +1565,7 @@ class Jobs {
   /** @param hushed it is shown and not spoken */
   speakOf(jobs, hushed = false) {
     const { agent, talk } = this;
+    if (this.calls?.(jobs)) hushed = true; // with a sound or a light in place of words, as they like it
     const whole = (s) => `${s.replace(/[.\s]+$/, '')}${/[!?…]$/.test(s) ? '' : '.'}`;
     // Those that others went on from are not told one by one, and still they count.
     const kin = [...new Set(jobs.map((j) => j.group).filter(Boolean))].flatMap((g) => this.kin(g)), all = kin.filter((j) => j.ended);
@@ -1680,7 +1692,7 @@ class Jobs {
     if (found?.kind === 'aside' && this.talk.chat && this.room && !this.submitting()?.fromSide && !(running && this.talk.answers.plain(found.text))) {
       return { care: 'soon', run: async () => ({ spent: this.aside(found.text).spent, answer: 'Sure, I’ll look into that on the side.' }) };
     }
-    if (((running && this.current) || this.asides.length) && STATUS.test(text)) return { care: 'now', run: async () => ({ answer: this.status(), thread: null }) };
+    if (((running && this.current) || this.asides.length) && STATUS.test(text)) return { care: 'now', run: async () => ({ answer: this.status(text), thread: null }) };
     if (running && TELL_ME.test(text)) return { care: 'soon', run: async () => ({ answer: 'Will do.' }) };
     if (FORGET.test(text)) {
       return {

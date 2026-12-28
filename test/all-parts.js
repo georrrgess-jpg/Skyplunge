@@ -86,6 +86,7 @@ async function everyone(t, options) {
   add('dinner');
   add('quick');
   add('quicker');
+  add('times');
   add('paper');
   add('finish');
   add('evidence');

@@ -21,6 +21,9 @@ const DEFAULTS = {
   goOn: true, // when they take the mouse, he finishes the job behind their windows; see parts/crew.js
   check: 'long', // long | always | off: which jobs he has looked over before he calls them done
   quicker: false, // count which buttons with keys of their own are pressed, and show the keys; see parts/quicker.js
+  callMe: 'word', // how he tells that a job is done: 'word', 'sound' or 'light'; see parts/times.js
+  askOverMinutes: 0, askOverCents: 0, // above this he waits for a yes before a job, 0 never
+  sayTimes: false, // say before a long job how long it will take, without being asked
   learning: true, // what they correct is kept, on this PC, and done right the next time
   shortcut: 'Control+Shift+Space',
   shortcutTold: '', // the one of which he has said that another program holds it

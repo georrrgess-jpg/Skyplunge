@@ -492,8 +492,12 @@ exports.SAID = {
     'why do computers get slow', 'why do people forget things',
     'what countries are in G7', 'how do you row a boat', 'what is the total population of France',
   ],
+  times: [
+    '[busy] how far are you?', '[busy] how much longer', '[busy] how long will that take?', '[busy] tell me when it takes longer', 'how long would it take you to compare five laptops', 'which jobs are slow',
+    'call me with a sound when you are done', 'ask me before anything over five minutes', 'always tell me how long it will take', 'don’t ask me about long jobs any more',
+  ],
   jobs: [
-    '[busy] what are you doing', '[busy] how far are you?', '[busy] what\'s next', '[busy] how much longer', '[busy] are you done yet', '[busy] are you still there',
+    '[busy] what are you doing', '[busy] what\'s next', '[busy] are you done yet', '[busy] are you still there',
   ],
   stop: [
     'stop', 'never mind', '[busy] stop', '[busy] cancel that', '[busy] never mind, stop', '[quiz] never mind', 'forget it',

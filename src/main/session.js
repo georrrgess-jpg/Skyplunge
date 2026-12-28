@@ -1774,8 +1774,9 @@ class Session extends EventEmitter {
    * @param begun what was opened for it already, as lines, when that was all  @param had what was done for it already, in words
    * @param reply true when it answers a question of Bob's, so that it means nothing by itself
    */
-  work(text, { fresh = true, reply = false, menu = null, begun, had = '' } = {}) {
+  work(text, { fresh = true, reply = false, menu = null, begun, had = '', cleared = false } = {}) {
     const { agent } = this;
+    if (!cleared && !reply && this.jobs.asksFirst?.(text, () => this.work(text, { fresh, menu, begun, had, cleared: true }))) return; // over the limit they have set, see parts/times.js
     const taught = this.corrected?.(text);
     const { last: before } = this.jobs, last = before?.good && !before.stale && Date.now() - before.at < 30 * 60e3 ? before.text : '';
     const way = () => agent.routines.ready(text, { place: placeOf(agent.front()), title: this.input.foregroundTitle(), last, begun });

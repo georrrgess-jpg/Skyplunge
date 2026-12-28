@@ -46,10 +46,11 @@ function clash(a, b) {
 
 const URGENT = /\b(?:urgent(?:ly)?|asap|as soon as possible|right away|immediately|at once|quickly|hurry|first thing|emergency|in the next \w+ minutes|within (?:the|an|\d+) (?:hour|minutes?))\b/i;
 const LENGTH = { think: 1, pc: 2, web: 3 };
-const PATIENT_MS = 3 * 60e3;
+const PATIENT_MS = 3 * 60e3, USUAL_MS = 30e3; // what one step of LENGTH stands for as long as nothing was measured
 /** Which of those that wait for a place goes first: what they put first, what is urgent, what most of the wish still has to wait for, and then the shorter. Nobody waits for ever behind shorter ones. */
-function byTurn(jobs, { waited = () => 0, now = Date.now() } = {}) {
-  const rank = (j) => [-(j.sooner || 0), -Number(URGENT.test(j.text)), -Number(waited(j)), now - (j.since || now) > PATIENT_MS ? 0 : LENGTH[j.kind] || 2];
+function byTurn(jobs, { waited = () => 0, takes = () => null, now = Date.now() } = {}) {
+  // One they have asked about is one they wait for. How long each takes is measured where it is known, see ./pace.js.
+  const rank = (j) => [-(j.sooner || 0), -Number(URGENT.test(j.text)), -Number(!!j.awaitedByThem), -Number(waited(j)), now - (j.since || now) > PATIENT_MS ? 0 : takes(j) ?? (LENGTH[j.kind] || 2) * USUAL_MS];
   return jobs.map((j, i) => ({ j, i, r: rank(j) })).sort((a, b) => a.r.map((x, k) => x - b.r[k]).find(Boolean) || a.i - b.i).map(({ j }) => j);
 }
 
