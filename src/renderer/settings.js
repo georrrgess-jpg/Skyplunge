@@ -15,7 +15,7 @@ import { showTold } from './settings-told.js';
 const $ = (id) => document.getElementById(id);
 const call = (name, data) => bobApi.invoke(`settings:${name}`, data);
 
-const CHOICES = ['liveStyle', 'voice', 'listening', 'conversation', 'pace', 'mouse', 'approval', 'check', 'forward', 'units', 'look', 'wakeEase'], SWITCHES = ['narrate', 'suggest', 'liveOffer', 'launchAtLogin', 'wakeWord', 'wakeBare', 'wakeSound', 'learning', 'share', 'goOn', 'readAll', 'updates'];
+const CHOICES = ['liveStyle', 'voice', 'listening', 'conversation', 'pace', 'mouse', 'approval', 'check', 'forward', 'units', 'look', 'wakeEase'], SWITCHES = ['narrate', 'suggest', 'liveOffer', 'launchAtLogin', 'wakeWord', 'wakeBare', 'wakeSound', 'learning', 'quicker', 'share', 'goOn', 'readAll', 'updates'];
 let current = {}, ez = null, often = null, newest = null; // what is known about newer versions, see main/parts/updates.js
 const drafts = new Set(); // a settings broadcast must not overwrite a pending or failed text edit
 

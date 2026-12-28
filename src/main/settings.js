@@ -20,6 +20,7 @@ const DEFAULTS = {
   forward: 'normal', // how much he thinks ahead aloud: 'quiet', 'normal' or 'eager'; see parts/forward.js
   goOn: true, // when they take the mouse, he finishes the job behind their windows; see parts/crew.js
   check: 'long', // long | always | off: which jobs he has looked over before he calls them done
+  quicker: false, // count which buttons with keys of their own are pressed, and show the keys; see parts/quicker.js
   learning: true, // what they correct is kept, on this PC, and done right the next time
   shortcut: 'Control+Shift+Space',
   shortcutTold: '', // the one of which he has said that another program holds it

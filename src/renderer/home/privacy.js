@@ -23,6 +23,7 @@ const HERE_TOOLS = [
   ['changes', 'Compare two versions', 'I compare them here and forget the comparison when you leave the page. Copies you saved stay.'],
   ['manuscript', 'Review a long text', 'I map your file here. A paused job is kept encrypted until you remove it. Your file stays as it is.'],
   ['programs', 'Programs I know', 'Where a program keeps its buttons, once you said that I may look around. You can forget each one.'],
+  ['keys', 'Quicker ways', 'If you turn it on: which buttons you press in some programs, and how often. Never what you write or which file.'],
   ['browserlink', 'Browser link', 'How often I read on each site today, and values you asked me to remember. You can clear both.'],
   ['paperwork', 'My details for forms', 'Encrypted with your Windows account. Once I fill in a web form, the site can see what is in it.'],
   ['guard', 'Check a link', 'I check links and pages here. I can miss a scam, so stay careful.'],

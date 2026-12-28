@@ -35,6 +35,11 @@ const SWITCHES = [
     assert.equal(b.told.findLast(([p]) => p === 'learned')?.[1].on ?? true, kept, 'the open page shows it');
     return kept;
   }],
+  ['quicker', 'turn on quicker ways', 'turn off quicker ways', async (b) => {
+    const { on } = await page('quicker', 'list')(b);
+    assert.equal(b.told.findLast(([p]) => p === 'quicker')?.[1].on ?? true, on, 'the open page shows it');
+    return on;
+  }],
   ['share', 'turn on your sharing the PC on two monitors', 'turn off your sharing the PC on two monitors', (b) => (b.parts.share?.share ? b.parts.share.share.on() : b.get('share') !== false)],
   ['goOn', 'keep going when I take the mouse', 'stop going on when I take the mouse', (b) => b.parts.crew.view().goOn],
   ['suggest', 'turn on your suggestions while I write', 'turn off your suggestions while I write', windows('suggest')],

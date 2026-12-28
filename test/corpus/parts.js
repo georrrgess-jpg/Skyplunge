@@ -478,6 +478,10 @@ exports.SAID = {
   terms: [
     'what words have I taught you', 'which terms have I taught you', 'by the pack I mean the folder with the contracts', 'at work the numbers page means Excel', 'around here EBD stands for end of business day', 'the board pack is what we call the slides for the board',
   ],
+  quicker: [
+    'is there a faster way to do this?', 'is there a quicker way', 'is there a shortcut for this', 'what’s the shortcut for bold in Word?', 'what is the keyboard shortcut for a new tab in Chrome', 'is there a faster way to add a row in Excel',
+    'how much time have shortcuts saved me', 'which shortcuts have I learned', 'forget which buttons I press',
+  ],
   names: [
     'my name is spelled K A T H', 'when I say G doc I mean Google Docs',
   ],

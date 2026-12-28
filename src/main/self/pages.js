@@ -50,6 +50,7 @@ const ALSO = {
   web: '(?:background|own) browser|browser you use|web page of your own',
   learned: 'what you(?:\'ve| have)? learn(?:ed|t)(?: from me)?|lessons learn(?:ed|t)|corrections|what i(?:\'ve)? corrected|mistakes|learn(?:ed|t)(?: page| list)?',
   settings: 'settings|preferences|options|configuration|setup page|control panel',
+  quicker: '(?:the )?(?:quicker|faster) ways?(?: page)?|(?:my |the )?(?:keyboard )?shortcuts? (?:page|i(?:\'ve| have)? learn(?:ed|t))|time saved',
   news: 'what(?:\'s| is) new|release notes|changes in this version|update notes|new features|changelog',
   privacy: 'privacy(?: page)?|data|what you send|what (?:is|gets) sent(?: to openai)?|security|what leaves (?:this|my) pc',
 };
