@@ -1,6 +1,7 @@
 'use strict';
-// Only these kinds of details can be kept or chosen. The model always sees the
-// same dictionary, regardless of which entries the person has added.
+// What "About me" holds: these kinds of details, and fields that the person has
+// named (`own:Emergency contact`). The model always sees the same dictionary,
+// regardless of which entries there are; it never learns of the named ones.
 const { blockedReason, privateNumber, HIDDEN } = require('./security');
 const { isSecret } = require('../memory/secrets');
 
@@ -11,16 +12,29 @@ const labels = Object.freeze({
   postalCode: 'Postal code', country: 'Country', company: 'Company', jobTitle: 'Job title', birthDate: 'Date of birth',
 });
 const hints = {
-  phone: 'Include the area code and spaces or dashes, like 202-555-0112.',
-  mobile: 'Include the area code and spaces or dashes, like 202-555-0112.',
-  street: 'Use the street line only. Add your city and postal code separately.',
-  birthDate: 'Use YYYY-MM-DD. Check the format required on the form.',
+  phone: 'With the area code and dashes or spaces, like 202-555-0112.',
+  mobile: 'With the area code and dashes or spaces, like 202-555-0112.',
+  street: 'Only the street. City and postal code have boxes of their own.',
+  birthDate: 'Year, month and day, like 1990-04-23. I turn it round where a form asks for that.',
 };
 const maximum = 120;
-const refusal = 'Keep ID, card and account numbers, passwords and secrets out of My details.';
+const refusal = 'ID, card and account numbers and passwords don’t belong here. Type those into the form yourself.';
+/** The key of a field that the person has named, or '' where a name asks for something that is never kept. */
+const OWN = 'own:';
+function own(name) {
+  const s = typeof name === 'string' ? name.replace(/\s*[:*?]+\s*$/, '').replace(/\s+/g, ' ').trim().normalize('NFC') : '';
+  if (!/^\p{L}[\p{L}\p{M} '’&/-]{0,38}[\p{L}\p{M}]$/u.test(s) || s.split(' ').length > 6 || blockedReason(s) || isSecret(s)) return '';
+  return OWN + s;
+}
+const isOwn = (key) => typeof key === 'string' && key.startsWith(OWN) && own(key.slice(OWN.length)) === key;
+const titleOf = (key) => isOwn(key) ? key.slice(OWN.length) : labels[key] || '';
+// A date as forms ask for it. Only for a box, or under a name of its own: a number that long is refused otherwise.
+const DATE = /^(?:(?:0?[1-9]|[12]\d|3[01])([/.-])(?:0?[1-9]|[12]\d|3[01])\1(?:19|20)\d\d|(?:19|20)\d\d-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01]))$/;
+const PHONE = /^(?:(?:\+?1[ .-]?)?(?:\([2-9]\d\d\)[ .-]?|[2-9]\d\d[ .-])[2-9]\d\d[ .-]\d{4}|\+[1-9]\d{0,2}[ .-]\d{1,5}(?:[ .-]\d{2,5}){1,3})$/;
 function checked(key, raw) {
-  if (typeof key !== 'string' || !Object.hasOwn(labels, key) || typeof raw !== 'string' || raw.length > maximum ||
+  if (typeof key !== 'string' || !(Object.hasOwn(labels, key) || isOwn(key)) || typeof raw !== 'string' || raw.length > maximum ||
       HIDDEN.test(raw)) throw new Error(refusal);
+  if (isOwn(key) && DATE.test(raw.trim())) return raw.trim();
   const s = raw.trim().normalize('NFC'), plain = s.normalize('NFKC'), digits = plain.replace(/\D/g, '');
   if (!s || plain.length > maximum || isSecret(plain) || /\p{N}/u.test(s.replace(/\d/g, '')) ||
       /\b(?:password\w*|passwd|pass[ -]?(?:code|phrase|key|word)|secret\w*|token|(?:api|access|private|recovery|backup|security|seed) (?:key|code|phrase|answer)|pin|ssn|passport|card|account|routing|iban|bank|tax id|social security|national insurance|cvv|cvc|otp|pwd|id (?:no|number)|bearer)\b/i.test(plain) ||
@@ -31,8 +45,7 @@ function checked(key, raw) {
   switch (key) {
     case 'phone': case 'mobile':
       // A bare run of digits could be an account, an ID or a routing number.
-      fits = /^(?:(?:\+?1[ .-]?)?(?:\([2-9]\d\d\)[ .-]?|[2-9]\d\d[ .-])[2-9]\d\d[ .-]\d{4}|\+[1-9]\d{0,2}[ .-]\d{1,5}(?:[ .-]\d{2,5}){1,3})$/.test(s)
-        && digits.length >= 10;
+      fits = PHONE.test(s) && digits.length >= 10;
       break;
     case 'postalCode':
       fits = /^(?:\d{5}(?:-\d{4})?|\d{6}|[A-Z]\d[A-Z] ?\d[A-Z]\d|[A-Z]{1,2}\d[A-Z\d]? ?\d[A-Z]{2}|\d{4} ?[A-Z]{2})$/i.test(s);
@@ -52,9 +65,17 @@ function checked(key, raw) {
         !(digits.length && /^[\d.\- #]+$/.test(s) && !/^#?\d{1,4}$/.test(s));
       break;
     default:
+      if (isOwn(key)) {
+        // A name with a number to call is one answer: "Marta Vale, 202-555-0112".
+        const call = /(?:^|[ ,]+)(\+?[\d(][\d() .-]{8,}\d)$/.exec(s), tail = call && PHONE.test(call[1]) && call[1].replace(/\D/g, '').length >= 10 ? call[0] : '';
+        const rest = s.slice(0, s.length - tail.length), many = rest.replace(/\D/g, '').length;
+        fits = tail && !rest ? true : /^[\p{L}\d_+.-]+@(?:[\p{L}\d-]+\.)+\p{L}{2,}$/u.test(rest) ? digits.length < 7 && !rest.includes('..') :
+          /^[\p{L}\p{M}\d .,'‘’&()\-‐‑]+$/u.test(rest) && many <= 4 && !(many && privateNumber(rest)) && !/\p{L}{3,}\d/u.test(rest);
+        break;
+      }
       fits = /^[\p{L}\p{M} .,'‘’\-‐‑]+$/u.test(s) && /\p{L}/u.test(s);
   }
-  if (!fits) throw new Error(hints[key] || 'Check the format for ' + labels[key].toLowerCase() + '. ' + refusal);
+  if (!fits) throw new Error(hints[key] || 'I can’t use that as ' + titleOf(key).toLowerCase() + '. ' + refusal);
   return s;
 }
 
@@ -86,4 +107,4 @@ function safeLabel(label, values = []) {
   return text;
 }
 
-module.exports = { labels, hints, maximum, checked, safeLabel };
+module.exports = { labels, hints, maximum, checked, safeLabel, own, isOwn, titleOf };

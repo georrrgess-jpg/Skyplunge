@@ -175,7 +175,7 @@ async function openDocument(file, { ctx, darkroom = ctx?.parts?.toolkit?.inside?
   signal.throwIfAborted();
   const ext = typeof file === 'string' && path.extname(file).slice(1).toLowerCase();
   if (!extensions.includes(ext)) throw problem('Choose a PDF or a PNG, JPEG or WebP scan.');
-  if (!darkroom) throw problem('The local preview is unavailable. Reopen Paperwork and try again.');
+  if (!darkroom) throw problem('I couldn’t draw the form just now. Open it once more.');
   const pdf = ext === 'pdf', key = randomUUID();
   let opened = false;
   try {

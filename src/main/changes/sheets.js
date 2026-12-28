@@ -26,7 +26,7 @@ function prepare(table) {
   return { names, cols, unique, records, cell, privateRow, name: title(table.name) };
 }
 function sheets(left, right, selected, kindOf) {
-  const rows = [], warnings = ['Sheets use the first nonempty row as headings and compare saved values. Hidden sheets and formulas themselves aren’t compared.'];
+  const rows = [], warnings = ['In tables I take the first row that has something in it as the headings, and I compare the values, not the formulas. Hidden sheets are left out.'];
   const a = left.map(prepare), b = right.map(prepare);
   const one = a.length === 1 && b.length === 1;
   const byName = new Map(a.map((sheet) => [norm(sheet.name), sheet]));

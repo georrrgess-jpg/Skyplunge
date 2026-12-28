@@ -29,7 +29,7 @@ class Card {
       if (card.version !== 1 || !card.values || Array.isArray(card.values) || typeof card.values !== 'object') throw new Error();
       return Object.fromEntries(Object.entries(card.values).map(([key, value]) => [key, checked(key, value)]));
     } catch {
-      throw new Error('I couldn’t unlock My details. Try again with the same Windows account or clear the card to start over.');
+      throw new Error('I can’t unlock what I know about you. Sign in to Windows with the account you used before, or delete it and start again.');
     } finally {
       // Vault normally keeps a delayed backup. A removed detail must not reappear.
       this.clean();
@@ -39,32 +39,37 @@ class Card {
     try {
       forget(this.file);
       fs.rmSync(this.file + '.tmp', { force: true });
-    } catch { throw new Error('I couldn’t remove an older copy of My details. Try clearing the card again.'); }
+    } catch { throw new Error('I couldn’t delete an older copy of your details. Try again.'); }
   }
   clear() {
     this.clean();
     try { fs.rmSync(this.file, { force: true }); }
-    catch { throw new Error('I couldn’t clear My details. Check that you can write to Bob’s folder.'); }
+    catch { throw new Error('I couldn’t delete your details. Try again in a moment.'); }
     return {};
   }
-  change(key, value) {
+  change(key, value) { return this.put([[key, value]]); }
+  /** Several at once, all of them or none. A null takes one out. @param entries [[key, value]] */
+  put(entries) {
     const values = this.read();
-    if (value === null) {
-      if (typeof key !== 'string' || !Object.hasOwn(values, key)) throw new Error('Choose a detail to remove.');
-      delete values[key];
-      if (!Object.keys(values).length) return this.clear();
-    } else {
-      const valid = checked(key, value);
-      values[key] = valid;
+    for (const [key, value] of entries) {
+      if (value === null) {
+        if (typeof key !== 'string' || !Object.hasOwn(values, key)) throw new Error('Choose a detail to remove.');
+        delete values[key];
+      } else {
+        try { values[key] = checked(key, value); }
+        catch (e) { throw Object.assign(e, { key }); }
+      }
     }
-    if (!this.available()) throw new Error('Encryption is unavailable. I didn’t save your details.');
+    if (Object.keys(values).length > 60) throw new Error('That is as much as I can keep about you.');
+    if (!Object.keys(values).length) return this.exists() ? this.clear() : {};
+    if (!this.available()) throw new Error('Encryption doesn’t work on this PC, so I didn’t keep anything.');
     try {
       const vault = new Vault(this);
       vault.all = [{ id: 'details', kind: 'paperwork', secret: vault.lock({ version: 1, values }) }];
       vault.clients = {};
       vault.save();
     } catch {
-      throw new Error('I couldn’t encrypt and save My details. Check your Windows account and disk space.');
+      throw new Error('I couldn’t encrypt your details, so I didn’t keep them. Check that the disk is not full.');
     } finally { this.clean(); }
     return values;
   }

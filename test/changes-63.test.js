@@ -53,11 +53,11 @@ function rig(t) {
       async showSaveDialog() { return { filePath: target }; },
     } },
   };
-  install(ctx);
+  const part = install(ctx);
   const id = page.enter();
   const call = (name, data) => page[name]({ id, data });
   t.after(() => page.leave(id));
-  return { file, ctx, page, id, call, win, talk, sent, charges, events, opened,
+  return { file, ctx, page, part, id, call, win, talk, sent, charges, events, opened,
     choose: (files, side = 'both') => { choose = files; return call('choose', { side }); },
     target: (file) => { target = file; }, focus: (on) => { focus = on; } };
 }
@@ -66,18 +66,38 @@ test('Independent edits keep meaning, money, dates and amounts ahead of moves an
   const a = doc(before, 'Wait for 14 days.', 'The  same text', 'First stable passage', 'Second stable passage', 'Travel reimbursement', 'Removed policy');
   const b = doc('Travel reimbursement', after, 'Wait for 28 days.', 'The same text', 'First stable passage', 'Second stable passage', 'Additional holiday');
   const r = compare(a, b);
-  assert.deepEqual(r.changes.map((c) => c.kind), ['meaning','money','date','number','removed','added','moved','layout']);
+  assert.deepEqual(r.changes.map((c) => c.kind), ['meaning','money','span','date','removed','added','moved','layout']);
   assert.deepEqual(r.changes.map((c) => c.n), [1,2,3,4,5,6,7,8]);
   const select = (omit) => decide(r, omit).filter((x) => x.included).map((x) => x.text);
   assert.deepEqual(select([]), b.blocks.map((p) => p.text));
   assert.deepEqual(select(r.changes.map((c) => c.n)), a.blocks.map((p) => p.text));
-  assert.equal(select([3])[1], 'We must pay $825 by June 2, 2027.');
-  assert.match(draft(r, [3]), /June 2, 2027.*June 8, 2027/);
-  assert.doesNotMatch(draft(r, [3]), /\$825/);
-  assert.throws(() => decide(r, [999]), /numbered/);
+  assert.equal(select([4])[1], 'We must pay $825 by June 2, 2027.');
+  assert.match(draft(r, [4]), /June 2, 2027.*June 8, 2027/);
+  assert.doesNotMatch(draft(r, [4]), /\$825/);
+  assert.match(draft(compare(doc('Either side may object within three days of delivery.'), doc('Either side may object within ten days of delivery.')), []), /“may object within three days of delivery” is now “may object within ten days of delivery”\./);
+  assert.throws(() => decide(r, [999]), /once more/);
   const xml = book(marked(r, [3])).get('word/document.xml');
-  assert.match(xml, /3\. Kept earlier/);
+  assert.match(xml, /3\. Kept as it was/);
   assert.match(xml, /w:shd/);
+});
+
+test('Numbers in words count, a time span is a deadline and comes before dates and wording, and one sentence says what it all comes to', () => {
+  const say = (a, b) => compare(doc(...[a].flat()), doc(...[b].flat()));
+  const [kind, label] = ['kind', 'label'].map((k) => (a, b) => say(a, b).changes[0][k]);
+  assert.equal(label('Reply within three days.', 'Reply within ten days.'), 'Deadline');
+  for (const [a, b] of [['We need 30 days to answer', 'We need 30 weeks to answer'], ['A 14-day trial', 'A 30-day trial'], ['Notice: thirty business days', 'Notice: forty-five business days']]) assert.equal(kind(a, b), 'span', a);
+  for (const [a, b] of [['Order twelve chairs', 'Order twenty chairs'], ['Half the price', 'Twice the price'], ['A dozen eggs', 'Six eggs'], ['We work 40 hours a week', 'We work 38 hours a week'], ['Guests of eighteen years or older', 'Guests of twenty-one years or older']]) assert.equal(kind(a, b), 'number', a);
+  for (const [a, b] of [['One party can end it', 'Either party can end it'], ['Someone calls', 'Nobody calls']]) assert.notEqual(kind(a, b), 'number', a);
+  const mixed = say(['Our logo is blue.', 'The office opens on June 2, 2027.', 'Reply within three days.'], ['Our logo is green.', 'The office opens on June 8, 2027.', 'Reply within ten days.']);
+  assert.deepEqual(mixed.changes.map((c) => c.kind), ['span', 'date', 'words'], 'the deadline is the first thing to look at');
+  assert.equal(say(['The rent is $1,200 a month.', 'The lease runs for 12 months.', 'Pets are allowed.'], ['The rent is $1,350 a month.', 'The lease runs for 24 months.', 'Pets are not allowed.']).gist,
+    'They forbade pets, raised the rent to $1,350 and made the lease longer (24 instead of 12 months).');
+  assert.equal(say('Pay within ten days of the invoice.', 'Pay within three days of the invoice.').gist, 'They made the time to pay shorter (three instead of ten days).');
+  assert.equal(say('You may deliver on any day.', 'You must deliver on any day.').gist, 'They now say “must deliver” instead of “may”.');
+  assert.equal(say('Pets are not allowed.', 'Pets are allowed.').gist, 'They allowed pets.');
+  assert.equal(say('The  same text', 'The same text').gist, 'They changed only how it looks, not what it says.');
+  assert.equal(say('Same', 'Same').gist, '');
+  assert.doesNotMatch(say('Password: tiger-1200', 'Password: tiger-1350').gist, /tiger|1350/, 'a private line is not quoted');
 });
 
 test('Exact token reconstruction through insertions, repeated words, Unicode and punctuation', () => {
@@ -271,7 +291,7 @@ test('Private page restricts direct voice, rejects forged paths and IDs, then cr
   r.target(targetB);
   assert.equal((await r.call('save', { ...args, tracked: false })).name, 'marked (2).docx');
   assert.equal(fs.readFileSync(targetB,'utf8'), 'Preserve');
-  assert.ok((await revisions.read(r.file('marked (2).docx'))).paragraphs.some((p) => /Kept earlier/.test(p.text)));
+  assert.ok((await revisions.read(r.file('marked (2).docx'))).paragraphs.some((p) => /Kept as it was/.test(p.text)));
   fs.appendFileSync(a,'changed');
   await assert.rejects(r.call('save', args), /changed or moved/);
   r.page.leave(r.id);
@@ -312,14 +332,14 @@ test('One reviewed, bounded explanation request, no tools or retries, no text fr
   const id = c.id, preview = await r.call('preview', { id });
   assert.equal(preview.shown.length, 10);
   assert.equal(r.sent.length, 0);
-  await assert.rejects(r.call('explain', { id, token: 'unknown' }), /Review/);
+  await assert.rejects(r.call('explain', { id, token: 'unknown' }), /once more/);
   const q = { id, token: preview.token, input: 'DO_NOT_SEND_THIS' };
   r.ctx.agent.spent = 0.99999;
-  await assert.rejects(r.call('explain', q), /budget/);
+  await assert.rejects(r.call('explain', q), /spending limit/);
   r.ctx.agent.spent = 0;
   const lines = await r.call('explain',q);
   assert.equal(lines.length,10);
-  await assert.rejects(r.call('explain', q), /Review/);
+  await assert.rejects(r.call('explain', q), /once more/);
   assert.equal(r.sent.length, 1);
   const body = r.sent[0], raw = body.input[0].content[0].text;
   assert.equal(body.tools, undefined);
@@ -343,10 +363,30 @@ test('One reviewed, bounded explanation request, no tools or retries, no text fr
   assert.throws(() => prepare(r.ctx,compare(doc('Password: abc'),doc('Password: xyz'))), /suitable/);
 });
 
-test('Stale private visits, protected paragraphs and interrupted work cannot be used for a save', async (t) => {
+test('One file dropped alone waits for the other: it is the newer one, unless the earlier one is what is missing', async (t) => {
+  const r = rig(t), old = r.file('Earlier.txt', before), next = r.file('Newer.txt', after);
+  r.part.give([next]);
+  assert.deepEqual((await r.call('given')).files.map((f) => f?.name), [undefined, 'Newer.txt']);
+  r.part.give([old]);
+  assert.deepEqual((await r.call('given')).files.map((f) => f?.name), ['Earlier.txt', 'Newer.txt']);
+  assert.ok((await r.call('compare')).changes.length > 0);
+});
+
+test('A contract gets its tracked copy too: each clause was decided by a person, and Word can take it back', async (t) => {
+  const r = rig(t), old = ['Supply agreement', 'Terms and conditions', 'The supplier may deliver on any working day.', 'Either side may object within three days.'].join('\n');
+  await r.choose([r.file('old.txt', old), r.file('new.txt', old.replace('may deliver', 'must deliver').replace('three', 'ten'))]);
+  const c = await r.call('compare');
+  assert.equal(c.tracked, true);
+  r.target(r.file('decided.docx'));
+  await r.call('save', { id: c.id, tracked: true, omit: [1] });
+  const text = (await require('../src/main/library/revisions').read(r.file('decided.docx'))).paragraphs.map((p) => p.text).join('\n');
+  assert.match(text, /may deliver[^]*within ten days/);
+});
+
+test('Stale private visits, paragraphs that Word itself holds together, and interrupted work cannot be used for a save', async (t) => {
   const r = rig(t), a = r.file('a.txt', before), b = r.file('b.txt', after);
   const result = compare(doc(before), doc(after));
-  assert.throws(() => operations({ paragraphs: [{ id: 'p1', text: before, protected: true }] }, result, []), /safely/);
+  assert.throws(() => operations({ paragraphs: [{ id: 'p1', text: before, protected: true, hard: true }] }, result, []), /without spoiling/);
   await r.choose([a,b]);
   const request = r.call('compare');
   r.call('stop');
@@ -422,4 +462,27 @@ for (const provider of ['gmail','outlook']) test('Only the selected ' + provider
   assert.equal(urls.filter((s) => s.includes('/attachments/ok')).length,1);
   assert.ok(!urls.some((s) => s.includes('/other')));
   assert.equal((await r.call('compare')).changes.length, 3);
+});
+
+test('Files from the door of Documents are there when the page opens, one of the last five, and the example needs no file', async (t) => {
+  const r = rig(t), used = [], a = r.file('Lease 1.txt', before), b = r.file('Lease 2.txt', after);
+  r.ctx.parts.documents = { used: (x) => used.push(x) };
+  r.part.give([a, b]);
+  assert.equal(r.call('view').given, true);
+  const v = await r.call('given');
+  assert.deepEqual([v.begin, v.files.map((s) => s.name)], [true, ['Lease 1.txt', 'Lease 2.txt']]);
+  assert.ok(!JSON.stringify(v).includes(path.dirname(a)));
+  assert.equal(r.call('view').given, false);
+  const got = await r.call('compare', {});
+  assert.match(got.gist, /^They raised|^They /);
+  assert.deepEqual(used, [{ tool: 'changes', name: 'Lease 1.txt and Lease 2.txt', files: [a, b] }]);
+  r.part.give([a]);
+  assert.ok(!(await r.call('given')).begin, 'one file waits for the other version');
+  const sample = await r.call('sample');
+  assert.equal(sample.files.length, 2);
+  const shown = await r.call('compare', {});
+  assert.match(shown.gist, /raised the rent/);
+  assert.equal(used.length, 1, 'an example is none of their documents');
+  assert.equal(r.sent.length, 0);
+  assert.ok(r.talk.skill.match('compare two versions of a contract', { direct: 'typed' }));
 });

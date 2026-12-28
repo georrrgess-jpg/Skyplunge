@@ -9,7 +9,7 @@ const { toYou } = require('../memory/facts');
 const bin = require('../undo/bin');
 const pack = require('../packs/saved');
 
-const NAMES = { pace: 'how long my jobs take', lately: 'which pages you opened', typed: 'the unfinished typing', browserlink: 'the saved browser item', manuscript: 'the document job', programs: 'the program guide', calendar: 'the calendar event', movies: 'the movie night preferences', writing: 'the writing preferences', dinner: 'the dinner planner', paper: 'the morning paper', earlier: 'the earlier job', offer: 'what I learned about offers', job: 'the unfinished job', fact: 'what I remembered', setup: 'the setup', routine: 'the routine', rule: 'the rule', spelling: 'the spelling', lesson: 'the correction', playlist: 'the playlist', monitor: 'the monitor’s name', deck: 'the deck', guide: 'the study guide', sheet: 'the worksheet', tutorial: 'the tutorial', lab: 'the picture', task: 'the task', widget: 'the card', evidence: 'the evidence table', game: 'the game notes' };
+const NAMES = { pace: 'how long my jobs take', lately: 'which pages you opened', typed: 'the unfinished typing', browserlink: 'the saved browser item', manuscript: 'the review of your long text', programs: 'the program guide', calendar: 'the calendar event', movies: 'the movie night preferences', writing: 'the writing preferences', dinner: 'the dinner planner', paper: 'the morning paper', earlier: 'the earlier job', offer: 'what I learned about offers', job: 'the unfinished job', fact: 'what I remembered', setup: 'the setup', routine: 'the routine', rule: 'the rule', spelling: 'the spelling', lesson: 'the correction', playlist: 'the playlist', monitor: 'the monitor’s name', deck: 'the deck', guide: 'the study guide', sheet: 'the worksheet', tutorial: 'the tutorial', lab: 'the picture', task: 'the task', widget: 'the card', evidence: 'the table from your files', game: 'the game notes', documents: 'the document from your list' };
 const SAVES = /\b(?:sav(?:e|ed|ing)|export(?:ed)?|screen ?shots?|download(?:ed)?|(?:made|make|creat(?:e|ed)|wr(?:ite|ote)|new) .{0,40}\b(?:file|document|pdf|folder|note|letter)|write (?:it|that|this) down)\b/i;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const cut = (s, n = 70) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
@@ -28,6 +28,8 @@ module.exports = (ctx) => {
     writing: { all: () => parts().writing?.list(), drop: (id) => parts().writing.drop(id) },
     dinner: { all: () => parts().dinner?.list(), drop: (id) => parts().dinner.drop(id) },
     paper: { all: () => parts().paper?.list(), drop: (id) => parts().paper.drop(id) },
+    // The last five of the Documents page are noted by themselves, so “delete that” never means them; “delete the last document from my list” does.
+    documents: { quiet: true, all: () => parts().documents?.list?.() || [], drop: (id) => parts().documents.drop(id) },
     evidence: { all: () => parts().evidence?.list(), drop: (id) => parts().evidence.drop(id) },
     game: { all: () => parts().sidekick?.list(), drop: (id) => parts().sidekick.drop(id) },
     fact: {
@@ -234,7 +236,7 @@ module.exports = (ctx) => {
       };
       if (kinds) {
         const mine = kinds.filter((k) => k !== 'file'), fits = (x) => mine.includes(x.kind);
-        const x = new1 && fits(new1) ? new1 : want.sure ? mine.flatMap(listed).map((y) => ({ ...y, at: y.at || when.get(keyOf(y)) || 0 })).filter((y) => y.at > 1).sort((a, b) => b.at - a.at)[0] : null;
+        const x = new1 && fits(new1) ? new1 : want.sure || mine[0] === 'documents' ? mine.flatMap(listed).map((y) => ({ ...y, at: y.at || when.get(keyOf(y)) || 0 })).filter((y) => y.at > 1).sort((a, b) => b.at - a.at)[0] : null;
         if (x) return KEPT[x.kind].theirs ? theirs() : does(() => (x === new1 ? newly(x) : last(x)));
         return file() && (want.sure || SAVES.test(was?.text || '')) ? does(files) : null;
       }

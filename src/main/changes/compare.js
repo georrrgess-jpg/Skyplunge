@@ -4,8 +4,11 @@
 const { sheets } = require('./sheets');
 const { secretColumn, secretText } = require('../evidence/sensitive');
 
+const { gist } = require('./gist');
+const { amounts, spans, inSpan } = require('./amounts');
+
 const labels = {
-  meaning: 'Meaning', money: 'Money', date: 'Date', number: 'Number',
+  meaning: 'Meaning', money: 'Money', span: 'Deadline', date: 'Date', number: 'Number',
   removed: 'Removed', added: 'Added', words: 'Wording', moved: 'Moved', layout: 'Layout only',
 };
 const priority = Object.keys(labels);
@@ -53,7 +56,7 @@ function protect(source) {
 function reflow(source, peer) {
   if (source.kind !== 'pdf' && !source.blocks.some((p) => p.scan)) return source.blocks;
   const signature = (w) => money.test(w) ? '#money' : date.test(w) ? '#date' :
-    turning.test(w) ? '#modal' : /\d/.test(w) ? '#number' : w.toLowerCase();
+    turning.test(w) ? '#modal' : /\d/.test(w) || amounts.test(w) ? '#number' : w.toLowerCase();
   const key = (terms, at, count) => terms.slice(at, at + count).join('\0');
   const prefixes = new Map();
   for (const p of peer.blocks) {
@@ -92,12 +95,17 @@ function reflow(source, peer) {
   return blocks;
 }
 
-function kindOf(left, right, column = '') {
+function kindOf(left, right, column = '', after = '', before = '') {
   const changed = left + '\n' + right;
   if ([...words(left), ...words(right)].some((w) => turning.test(w)) || /\b(?:at least|at most|up to)\b/i.test(changed)) return 'meaning';
   if (date.test(left) || date.test(right) || (/\d/.test(changed) && /\b(?:date|due|expires?)\b/i.test(column))) return 'date';
   if (money.test(left) || money.test(right) || (/\d/.test(changed) && /\b(?:price|cost|fee|wage|salary|rent|payment|usd|eur|gbp)\b/i.test(column))) return 'money';
-  return /\p{N}/u.test(changed) ? 'number' : 'words';
+  // "Three days" that became "ten days" is a deadline, and so are 30 days that became 30 weeks. In a table the unit
+  // can stand in the heading.
+  const one = (s) => /^\s*one\s*$/i.test(s); // "one party" that became "either party" is new wording
+  const counts = /\p{N}/u.test(changed) || (amounts.test(changed) && !(one(left) && !amounts.test(right) && right.trim()) && !(one(right) && !amounts.test(left) && left.trim()));
+  if (spans.test(left) || spans.test(right) || inSpan(left, right, before, after) || (counts && /\((?:minutes|hours|days|weeks|months|years)\)|\b(?:minutes|hours|days|weeks|months|years|notice|deadline)\b/i.test(column))) return 'span';
+  return counts ? 'number' : 'words';
 }
 
 // A bounded LCS within one paragraph. Token offsets keep the exact whitespace
@@ -130,7 +138,7 @@ function edits(a, b) {
   for (const [m, n] of [...pairs, [u, v]]) {
     if (m !== i || n !== j) {
       const left = a.slice(at(x, i, a), at(x, m, a)), right = b.slice(at(y, j, b), at(y, n, b));
-      add(left, right, kindOf(left, right));
+      add(left, right, kindOf(left, right, '', b.slice(at(y, n, b), at(y, n, b) + 40), b.slice(Math.max(0, at(y, j, b) - 24), at(y, j, b))));
     }
     if (m === u && n === v) break;
     // Coalesce context between edits so the UI need not create a node per word.
@@ -286,7 +294,7 @@ function compare(before, after, key) {
     delete c.part;
   });
   const warnings = [...new Set([...(before.warnings || []), ...(after.warnings || []), ...(table?.warnings || [])])];
-  return { rows, changes, warnings, keys: table?.keys, key: table?.key };
+  return { rows, changes, warnings, gist: gist({ rows, changes }), keys: table?.keys, key: table?.key };
 }
 
 module.exports = { compare, edits, kindOf, labels };

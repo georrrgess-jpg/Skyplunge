@@ -12,7 +12,7 @@ const limits = { files: 60, fields: 8, tables: 10, label: 80 };
 const key = (s) => process.platform === 'win32' ? s.toLowerCase() : s;
 const valid = (s, length) => typeof s === 'string' && s.length <= length && s.trim() && !secretText(s);
 const label = (s) => {
-  if (!valid(s, limits.label) || /[\r\n]/.test(s)) throw new Error('Use a short, plain name without private codes.');
+  if (!valid(s, limits.label) || /[\r\n]/.test(s)) throw new Error('Give it a short name, without private codes.');
   return s.trim().replace(/\s+/g, ' ');
 };
 function columns(fields) {
@@ -38,7 +38,7 @@ async function stamp(file) {
 }
 async function unchanged(row) {
   if (!row.stamp || await stamp(row.file).catch(() => '') !== row.stamp) {
-    throw new Error('This document moved or changed. Refresh the table before using it.');
+    throw new Error('This file moved or changed. Choose “Read changed files again” first.');
   }
 }
 function newRow(file, fields) {
@@ -112,7 +112,7 @@ class Tables {
     }, options);
   }
   async start({ id, name, fields, files, mode = 'resume' }) {
-    if (this.work) throw new Error('Wait for the current table to finish or pause it.');
+    if (this.work) throw new Error('I’m still reading another table. Let it finish, or stop it first.');
     const fresh = !id;
     const t = fresh ? { id: randomUUID(), name: label(name), fields: columns(fields), rows: [], at: Date.now() } : item(this.list, id);
     const work = this.work = { id: t.id, control: new AbortController() };
@@ -121,7 +121,7 @@ class Tables {
         const seen = new Set(t.rows.map((r) => key(r.file))), unique = [];
         for (const file of files) {
           assertLocalPath(file);
-          if (isSecret(file)) throw new Error('Choose documents with plain filenames.');
+          if (isSecret(file)) throw new Error('One of these files has something private in its name, like a code. Rename it first.');
           if (!seen.has(key(file))) unique.push(file);
           seen.add(key(file));
         }
@@ -129,7 +129,7 @@ class Tables {
         if (seen.size > limits.files) throw new Error('A table holds up to 60 documents.');
         const additions = unique.map((file) => newRow(file, t.fields));
         if (fresh) await this.edit((list) => {
-          if (list.length >= limits.tables) throw new Error('Remove an older table before creating another.');
+          if (list.length >= limits.tables) throw new Error('I keep only so many tables. Delete an older one first.');
           return [{ ...t, rows: additions }, ...list];
         });
         else await this.update(t.id, (v) => ({ ...v, rows: [...v.rows, ...additions] }));
@@ -208,7 +208,7 @@ class Tables {
   async fill({ id, row, stamp, indices }, answers, signal) {
     await this.changeRow(id, row, (r) => {
       signal.throwIfAborted();
-      if (r.stamp !== stamp || r.state !== 'ready') throw new Error('Refresh the document and try again.');
+      if (r.stamp !== stamp || r.state !== 'ready') throw new Error('This file changed meanwhile. Choose “Read changed files again” first.');
       return { ...r, cells: r.cells.map((c, i) => c || citation(answers[indices.indexOf(i)], 'ai')) };
     }, { signal, validate: () => unchanged(this.row(id, row)) });
   }

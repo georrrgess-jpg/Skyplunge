@@ -7,10 +7,13 @@ const { createHash } = require('node:crypto');
 const { Worker, isMainThread, parentPort, workerData } = require('node:worker_threads');
 const { safeStat, safeParent } = require('../evidence/local');
 const { publish, discard } = require('../save-once');
-const { revision } = require('./plan');
+const { compose } = require('./plan');
 
 if (!isMainThread && workerData?.manuscript) {
-  try { parentPort.postMessage({ map: require('./map').build(workerData.paragraphs) }); }
+  try {
+    const map = require('./map').build(workerData.paragraphs);
+    parentPort.postMessage({ map: { ...map, noticed: require('./notice').notice(map) } });
+  }
   catch (e) { parentPort.postMessage({ error: e.message }); }
 }
 
@@ -27,7 +30,7 @@ function index(paragraphs, signal) {
       else resolve(map);
     };
     const stop = () => end(Error('Stopped reading.'));
-    const failed = () => end(Error('The document was too large or could not be mapped.'));
+    const failed = () => end(Error('That text is too long for me, or I can’t read it.'));
     const timer = setTimeout(failed, 45000);
     worker.once('message', ({ error, map }) => end(error && Error(error), map));
     worker.once('error', failed);
@@ -41,7 +44,7 @@ const stamp = async (file, signal) => {
   if (Number(s.size) > (64 << 20)) throw Error('Choose a file up to 64 MB.');
   return [s.dev, s.ino, s.size, s.mtimeNs, s.ctimeNs].join('/');
 };
-const changed = () => Error('The original changed. Refresh the map and review the new version.');
+const changed = () => Error('The file was changed. Read it again and look at the new text.');
 async function verify(source, signal) {
   if (await stamp(source.file,signal) !== source.stamp) throw changed();
   const hash = createHash('sha256').update(await fs.readFile(source.file,{ signal })).digest('hex');
@@ -58,8 +61,9 @@ async function open(file, signal) {
   return { file, name: path.basename(file), hash: sourceHash, stamp: before, map };
 }
 
-async function exportCopy(source, destination, spec, edits, signal, valid) {
-  if (!edits.length) throw Error('Include at least one change.');
+/** @param steps the passes in their order, [{ map, edits, accepted }] */
+async function exportCopy(source, destination, { allowProtected }, steps, signal, valid) {
+  if (!steps.some((s) => s.edits.length)) throw Error('Include at least one change.');
   if (!/\.docx$/i.test(destination) || path.resolve(destination).toLowerCase() === path.resolve(source.file).toLowerCase()) throw Error('Choose a new Word file for the copy.');
   const check = () => { signal.throwIfAborted(); valid(); };
   const checkDestination = async (file, existing) => {
@@ -69,18 +73,17 @@ async function exportCopy(source, destination, spec, edits, signal, valid) {
   await checkDestination(destination);
   await verify(source,signal);
   check();
-  const { changes, order } = revision(source.map, edits);
+  const { changes, order, orderReason, acceptKinds } = compose(steps);
   const dir = await fs.mkdtemp(path.join(path.dirname(destination), '.bob-'));
   const staged = path.join(dir,'review.docx');
   let publishing = false;
   try {
     check();
     const result = await require('../library/revisions').write(source.file, staged, changes, {
-      sourceHash: source.hash, allowProtected: spec.allowProtected, acceptKinds: spec.acceptKinds,
-      order, orderReason: edits.find((e) => e.order)?.reason, signal,
+      sourceHash: source.hash, allowProtected, acceptKinds, order, orderReason, signal,
     });
     if (!result?.verified || result.sourceHash !== source.hash || !result.changes || result.tracked + result.accepted !== result.changes)
-      throw Error('The copy did not pass the local Word checks.');
+      throw Error('The copy was not in order, so I didn’t save it. Your text is as it was.');
     await verify(source,signal);
     check();
     publishing = true; // publish owns staging cleanup, even on failure

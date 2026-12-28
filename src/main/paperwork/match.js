@@ -1,7 +1,7 @@
 'use strict';
 // Match locally before considering any request. A known label with a missing
 // value is still a known label. There is nothing to ask a model about.
-const { labels, safeLabel, checked } = require('./labels');
+const { labels, safeLabel, checked, own, isOwn, titleOf } = require('./labels');
 const { blockedReason } = require('./security');
 
 const aliases = {
@@ -30,7 +30,10 @@ for (const [key, title] of Object.entries(labels)) {
   for (const word of [key, title, ...aliases[key]]) dictionary.set(compact(word), key);
 }
 
-function local(label) {
+/** @param mine the keys of the fields that the person has named */
+function local(label, mine = []) {
+  const named = own(label), same = named && mine.find((key) => isOwn(key) && compact(titleOf(key)) === compact(titleOf(named)));
+  if (same) return { key: same, guess: false };
   if (blockedReason(label) || /[^\x20-\x7e‘’]/.test(label)) return null;
   const text = label.toLowerCase().replace(/\b(?:required|optional)\b/g, '').replace(/[^a-z0-9]+/g, ' ').trim()
     .replace(/^(?:(?:your|applicant(?: s)?|please enter|enter) )+/, '');
@@ -89,11 +92,11 @@ async function ask({ agent, settings, talk }, packet, selected, signal) {
   packets.delete(packet);
   if (!targets || !Array.isArray(selected) || !selected.length || selected.length > targets.length ||
       new Set(selected).size !== selected.length || ![...selected].every((n) => Number.isInteger(n) && n >= 0 && n < targets.length)) {
-    throw new Error('Review the labels again before sending them.');
+    throw new Error('Look at the labels once more before you send them.');
   }
   signal?.throwIfAborted();
-  if (!settings.key()) throw new Error('Add an OpenAI key in Settings to ask about these labels.');
-  if (agent.spent >= agent.limit) throw new Error('I reached the session limit. Check Pace and cost before asking about these labels.');
+  if (!settings.key()) throw new Error('This needs your OpenAI key. You can add it in Settings.');
+  if (agent.spent >= agent.limit) throw new Error('Your spending limit is reached, so nothing was sent. You can raise it under Cost.');
   const { thrift, socket } = agent;
   const { model, effort, tier } = thrift.pick({ asked: '', stuck: 0 });
   const body = {
@@ -109,7 +112,7 @@ async function ask({ agent, settings, talk }, packet, selected, signal) {
     if (reply.length <= 4096) result = JSON.parse(reply);
   } catch {
     signal?.throwIfAborted();
-    throw new Error('I couldn’t match those labels with OpenAI. You can still choose each detail yourself.');
+    throw new Error('OpenAI couldn’t tell what these boxes want. You can still type the answers yourself.');
   }
   signal?.throwIfAborted();
   if (!Array.isArray(result) || result.length !== selected.length) return [];

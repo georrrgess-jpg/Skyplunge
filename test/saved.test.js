@@ -22,6 +22,8 @@ test('which sentences ask for it, and which are about something else', () => {
   assert.deepEqual(understand('delete the dinner planner you just saved').kinds, ['dinner']);
   assert.deepEqual(understand('delete the morning paper you just saved').kinds, ['paper']);
   assert.deepEqual(understand('delete the evidence table you just saved').kinds, ['evidence']);
+  assert.deepEqual(understand('delete the table from my files you just made').kinds, ['evidence']);
+  assert.deepEqual(understand('delete the last document from my list').kinds, ['documents']);
   assert.deepEqual(understand('delete the game notes you just saved').kinds, ['game']);
   assert.deepEqual([understand('delete what you just wrote').kept, understand('delete what you saved').kept], [false, true]);
   for (const t of ['delete the last paragraph', 'delete this sentence and write a better one', 'save that', 'save it as a pdf', 'remove the background from this picture', 'delete my browsing history', 'delete all my files', 'did you save that?', 'what did you just save?', 'delete the email from Dana', 'remove the second row', 'delete everything', 'delete everything you know about me', 'you should save that', 'why is it still raining', 'you didn’t delete the row', 'you saved that', 'you saved it', 'undo everything you just did', 'undo what you did', 'don’t save the document when you close it', 'how do I delete a file I just saved?']) assert.equal(understand(t), null, t);
@@ -96,6 +98,20 @@ test('delete the evidence table just made without touching any of its sources', 
   tables.push({ name: 'Quotes', id: 'sample', at: Date.now() });
   assert.equal((await b.say('delete the evidence table you just saved')).who, 'saved');
   assert.deepEqual(tables, []);
+});
+
+test('the last five documents are noted by themselves: “delete that” leaves them, their own words delete them', async (t) => {
+  const b = await set(t), { documents } = b.parts;
+  await b.say('tell me a joke');
+  documents.used({ tool: 'changes', name: 'Lease.docx and Lease 2.docx', files: ['C:\\Papers\\Lease.docx', 'C:\\Papers\\Lease 2.docx'] });
+  assert.equal(documents.list().length, 1);
+  await b.say('delete that');
+  assert.equal(documents.list().length, 1);
+  const asked = [];
+  b.agent.askApproval = async (q) => (asked.push(q), { yes: true });
+  assert.equal((await b.say('delete the last document from my list')).who, 'saved');
+  assert.match(asked[0], /document from your list “Lease\.docx/);
+  assert.deepEqual(documents.list(), []);
 });
 
 test('deleting the latest game notes keeps the other game and never accesses My details', async (t) => {

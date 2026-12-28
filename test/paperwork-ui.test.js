@@ -1,265 +1,146 @@
 'use strict';
-// Real Home and its Paperwork handlers in isolated Chromium. All files, browser
-// controls, form images, storage, model responses and dialogs are test fixtures.
-const { home } = require('./own-home');
-const test = require('node:test');
+// "Fill in a form" in Bob's window, with the real part behind it and a pretend form, browser and model: one yes for all
+// the answers he is sure of, a yes of its own for a guess, new answers kept for next time, and nothing filled in, saved or
+// sent before the person said so.
+const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { EventEmitter } = require('node:events');
-const { playwright, nameless, look, settle, faint } = require('./access-checks');
-const { easeOf } = require('../src/main/ease');
-const install = require('../src/main/parts/paperwork');
-const tool = playwright();
+const { clean, open, skip } = require('./documents-home');
 
-// Render the printed portion once. The proposed answers must come from Home.
-function pageImage() {
-  const canvas = document.createElement('canvas');
-  canvas.width = 720;
-  canvas.height = 472;
-  const c = canvas.getContext('2d');
+/** The printed part of a form. The answers on it have to come from the page. */
+function drawn() {
+  const canvas = Object.assign(document.createElement('canvas'), { width: 720, height: 560 }), c = canvas.getContext('2d');
   c.fillStyle = 'white';
-  c.fillRect(0, 0, 720, 472);
-  c.fillStyle = '#19355b';
-  c.fillRect(0, 0, 720, 80);
-  c.fillStyle = 'white';
+  c.fillRect(0, 0, 720, 560);
+  c.fillStyle = '#1f334f';
   c.font = 'bold 28px Arial';
   c.fillText('Weekend workshop', 40, 50);
   c.font = '20px Arial';
-  c.fillText('Registration', 560, 48);
-  c.fillStyle = '#1f334f';
-  c.strokeStyle = '#72849a';
-  c.lineWidth = 1.5;
-  const fields = ['Full name', 'Contact details', 'Town', 'Signature'].map((label, i) => {
-    const x = 240, y = 116 + i * 78, w = 440, h = 46;
-    c.font = '22px Arial';
-    c.fillText(label, 40, y + 31);
-    c.strokeRect(x - 1, y - 1, w + 2, h + 2);
-    return { id: 'f' + i, label, kind: 'text', x, y, w, h, page: 0, guess: i === 2 };
+  const fields = ['Full name', 'Email', 'Town', 'Emergency contact', 'Contact details', 'Signature'].map((label, i) => {
+    const y = 84 + i * 76;
+    c.fillText(label, 40, y + 30);
+    c.strokeRect(239, y - 1, 442, 46);
+    return { id: 'f' + i, label, kind: 'text', x: 240, y, w: 440, h: 44, page: 0, guess: i === 2 };
   });
-  c.font = '17px Arial';
-  c.fillStyle = '#52617b';
-  c.fillText('Please check your information before signing.', 40, 443);
-  return { image: canvas.toDataURL(), width: 720, height: 472, fields };
+  return { image: canvas.toDataURL(), width: 720, height: 560, fields };
+}
+async function rig(t, options) {
+  const saved = [], filled = [], made = {};
+  const r = await open(t, { page: 'paperwork', once: () => ({ output: [{ type: 'message', content: [{ text: '["email"]' }] }] }), ...options, ctx: { paperwork: {
+    documents: { extensions: ['pdf'], openDocument: async () => ({ pages: [made.page], fields: made.fields, render: async (values) => { saved.push(values); return Buffer.from('filled'); } }) },
+    web: { openWeb: async () => ({ site: 'workshops.example.org', pages: [{ width: 800, height: 500 }], fields: made.fields, fill: async (values) => { filled.push(values); return { filled: Object.keys(values).length, skipped: 0 }; } }) },
+  } } });
+  const { fields, ...page } = await r.p.evaluate(drawn);
+  Object.assign(made, { fields, page });
+  return Object.assign(r, { saved, filled });
+}
+async function aboutMe(r, values) {
+  const { p } = r;
+  await p.locator('.k-row, .row').filter({ hasText: 'About me' }).getByRole('button').click();
+  await p.getByText('Fields of your own').waitFor();
+  for (const [name, value] of Object.entries(values)) await p.getByLabel(new RegExp('^' + name)).first().fill(value);
 }
 
-test('card, yellow suggestions, corrections, keyboard review, copy, reconstructed web form and deletion',
-  { timeout: 75000, skip: tool ? false : 'Requires the optional Playwright test tools' }, async (t) => {
-    const dir = fs.mkdtempSync(path.join(home, 'paperwork-home-'));
-    const browser = await tool.chromium.launch();
-    t.after(() => browser.close());
-    const wide = { width: 1150, height: 840 }, narrow = { width: 465, height: 745 };
-    const p = await browser.newPage({ viewport: wide });
-    const reader = await browser.newPage();
-    p.setDefaultTimeout(7000);
-    const errors = [], sent = [], saved = [], filled = [], protection = [], secrets = [];
-    const { fields, ...page } = await p.evaluate(pageImage);
-    const file = path.join(dir, 'Workshop.pdf'), copy = path.join(dir, 'Workshop-filled.pdf');
-    fs.writeFileSync(file, 'original');
-    p.on('pageerror', (e) => errors.push(e.message));
-    await p.route('**/*', async (route) => {
-      const url = new URL(route.request().url());
-      if (url.origin !== 'https://bob.invalid' || !/^\/(?:[\w-]+\/)*[\w.-]+$/.test(url.pathname)) return route.abort();
-      const f = path.join(__dirname, '..', url.pathname.startsWith('/assets/') ? '' : 'src/renderer', url.pathname);
-      return fs.existsSync(f) ? route.fulfill({ path: f }) : route.fulfill({ status: 404 });
-    });
-    let api, cancelSave = true, delayFill = false, stopped = false;
-    const win = Object.assign(new EventEmitter(), { isVisible: () => true, isFocused: () => true, isDestroyed: () => false,
-      setContentProtection: (v) => protection.push(v) });
-    install({
-      home: { page: (_, handlers) => { api = handlers; }, window: () => win, tell() {} },
-      app: { getPath: () => dir }, talk: Object.assign(new EventEmitter(), { use() {}, addCost() {} }),
-      electron: {
-        dialog: { showOpenDialog: async () => ({ filePaths: [file] }),
-          showSaveDialog: async () => cancelSave ? { canceled: true } : { filePath: copy } },
-        safeStorage: { isEncryptionAvailable: () => true, encryptString: (s) => Buffer.from(String(secrets.push(s))),
-          decryptString: (b) => secrets[Number(String(b)) - 1] },
-      },
-      settings: { key: () => true }, agent: {
-        spent: 0, limit: 1, thrift: { pick: () => ({ model: 'test' }), cost: () => 0 },
-        socket: { once: async (body) => {
-          sent.push(body);
-          return { output: [{ type: 'message', content: [{ text: '["email"]' }] }] };
-        } },
-      },
-      paperwork: {
-        documents: { extensions: ['pdf'], openDocument: async () => ({
-          pages: [page, page], fields: [...fields, { ...fields[0], label: 'Preferred name', page: 1, id: 'f4' }],
-          render: async (values) => { saved.push(values); return Buffer.from('filled'); },
-        }) },
-        web: { openWeb: async () => ({
-          site: 'workshops.example.org', pages: [{ width: 800, height: 500 }], fields,
-          fill: async (values, { signal }) => {
-            filled.push(values);
-            if (delayFill) {
-              await new Promise((resolve) => signal.addEventListener('abort', resolve, { once: true }));
-              stopped = true;
-            }
-            return { filled: 0, skipped: 0, uncertain: true };
-          },
-        }) },
-      },
-    });
-    const settings = { look: 'dark', motion: 'less', accent: '#FFB020', shortcut: 'Control+Shift+Space', hasKey: true };
-    await p.exposeFunction('askBob', async (channel, d) => {
-      if (channel === 'settings:get') return settings;
-      if (channel !== 'home:call') return null;
-      if (d.page === 'home') return d.name === 'start' ? { page: 'paperwork', pages: ['start', 'paperwork'], state: { state: 'off' } } : {};
-      if (d.page !== 'paperwork') return { ok: true, value: null };
-      try { return { ok: true, value: await api[d.name](d.data) }; }
-      catch (e) { return { ok: false, message: e.message }; }
-    });
-    await p.addInitScript((ease) => {
-      const heard = {};
-      window.tell = (d) => (heard['home:event'] || []).forEach((fn) => fn(d));
-      window.bobApi = { ease, invoke: (c, d) => window.askBob(c, d ?? null), on: (c, fn) => (heard[c] ||= []).push(fn), send() {} };
-    }, easeOf(settings, {}, { zoomed: true }));
-    const button = (name) => p.getByRole('button', { name, exact: true });
-    const click = (name) => button(name).click();
-    const check = (name) => p.getByRole('checkbox', { name, exact: true });
-    const status = p.locator('.pw-status');
-    async function inspect(name) {
-      await settle(p);
-      assert.deepEqual(errors, []);
-      assert.deepEqual((await nameless(p)).bad, []);
-      assert.doesNotMatch(await p.locator('.paperwork-home').innerText(), /\b(?:false|undefined|null)\b/);
-      const seen = await p.evaluate(look);
-      assert.ok(seen.wide <= 1, name + ' page overflowed by ' + seen.wide);
-      assert.deepEqual(seen.cut, [], name + ' clipped text');
-      assert.deepEqual(seen.small, [], name + ' had small controls');
-      assert.ok(await p.locator('.paperwork-home').evaluate((el) => el.scrollWidth - el.clientWidth <= 1), name + ' overflowed');
-      if (process.env.BOB_PAPERWORK_SHOTS === '1') {
-        const output = path.join(__dirname, '..', 'test-output', 'ui');
-        fs.mkdirSync(output, { recursive: true });
-        await p.screenshot({ path: path.join(output, 'paperwork-' + name + '.png') });
-      }
-    }
-    await p.goto('https://bob.invalid/home.html');
-    await button('Set up my details').waitFor();
-    assert.deepEqual(protection, [true]);
-    await inspect('home');
-    for (const lookName of ['dark', 'light', 'high']) {
-      await p.evaluate((lookName) => {
-        document.documentElement.dataset.look = lookName === 'light' ? 'light' : 'dark';
-        document.documentElement.dataset.contrast = lookName === 'high' ? 'high' : 'auto';
-      }, lookName);
-      await settle(p);
-      const seen = await p.evaluate(look);
-      assert.deepEqual(await faint(p, reader, seen.words, lookName === 'high' ? 7 : 4.5), [], lookName);
-    }
-    await p.evaluate(() => { document.documentElement.dataset.contrast = 'auto'; });
-    await click('Set up my details');
-    await click('Add detail');
-    const dialog = p.locator('dialog[open]');
-    await dialog.locator('input').fill('123-45-6789');
-    await click('Save detail');
-    await dialog.getByRole('alert').getByText(/numbers|format/).waitFor();
-    assert.equal(secrets.length, 0);
-    await p.keyboard.press('Escape');
-    for (const [key, value] of [['fullName', 'Aster Vale'], ['email', 'aster@example.org'], ['city', 'Albany']]) {
-      await click('Add detail');
-      await dialog.locator('select').selectOption(key);
-      await dialog.locator('input').fill(value);
-      await click('Save detail');
-      await dialog.waitFor({ state: 'detached' });
-    }
-    await inspect('details');
-    await click('Done');
-    assert.doesNotMatch(await p.locator('body').innerText(), /Aster|Albany/);
-    await click('Choose a file');
-    await button('Review answers').waitFor();
-    assert.equal(await button('Review answers').isDisabled(), true);
-    assert.equal(await p.locator('.pw-row.pw-locked').count(), 1);
-    assert.equal(await p.locator('.pw-row.pw-locked input').count(), 0);
-    assert.equal(await p.locator('.pw-pane').count(), 2);
-    assert.equal(await p.locator('.pw-pane').first().innerText(), '');
-    assert.match(await p.locator('.pw-pane').last().innerText(), /Aster Vale/);
-    await click('Review unclear labels');
-    assert.equal(await dialog.getByRole('checkbox').count(), 1);
-    assert.doesNotMatch(await dialog.innerText(), /Aster|Albany|example\.org|workshop\.pdf/i);
-    await click('Cancel');
-    assert.equal(sent.length, 0);
-    await click('Review unclear labels');
-    await click('Send selected labels');
-    await status.getByText(/suggestion/).waitFor();
-    assert.equal(sent.length, 1);
-    assert.deepEqual(JSON.parse(sent[0].input[0].content[0].text), ['contact details']);
-    assert.equal(await p.locator('.pw-box.pw-guessed').count(), 2);
-    const full = check('Confirm 1 · Full name');
-    await full.focus();
-    await p.keyboard.press('Space');
-    assert.equal(await full.isChecked(), true);
-    await p.getByLabel('Answer for 1 · Full name').fill('Aster V');
-    assert.equal(await full.isChecked(), false);
-    await full.check();
-    await check('Confirm 2 · Contact details').check();
-    await inspect('draft');
-    await click('Zoom in');
-    await click('Fit width');
-    await p.setViewportSize(narrow);
-    await inspect('narrow');
-    await p.setViewportSize({ width: 460, height: 360 });
-    await inspect('compact');
-    await p.setViewportSize(narrow);
-    await click('Next page');
-    await p.getByLabel('Detail for 5 · Preferred name').selectOption('firstName');
-    assert.equal(await p.getByLabel('Answer for 5 · Preferred name').inputValue(), 'Aster');
-    await check('Confirm 5 · Preferred name').check();
-    await click('Review answers');
-    await button('Save a copy').waitFor();
-    assert.equal(await p.locator('.pw-summary').count(), 3);
-    assert.doesNotMatch(await p.locator('.pw-spread').innerText(), /Albany/);
-    assert.equal(saved.length, 0);
-    await inspect('review-narrow');
-    await p.setViewportSize(wide);
-    await inspect('review');
-    await click('Back to choices');
-    await click('Review answers');
-    await click('Save a copy');
-    await button('Review answers').waitFor();
-    assert.equal(saved.length, 0);
-    cancelSave = false;
-    await click('Review answers');
-    await click('Save a copy');
-    await status.getByText(/Saved a PDF copy/).waitFor();
-    assert.deepEqual(saved, [{ f0: 'Aster V', f1: 'aster@example.org', f4: 'Aster' }]);
-    assert.equal(fs.readFileSync(file, 'utf8'), 'original');
-    assert.equal(fs.readFileSync(copy, 'utf8'), 'filled');
-    await click('Read web form');
-    await p.locator('.pw-web').waitFor();
-    assert.match(await p.locator('.pw-compare').innerText(), /workshops\.example\.org/);
-    await full.check();
-    await inspect('web');
-    await click('Review answers');
-    await button('Fill page').waitFor();
-    assert.equal(filled.length, 0);
-    assert.match(await p.locator('.paperwork-home').innerText(), /before you submit/);
-    await click('Fill page');
-    await status.getByText(/may have changed.*Check the page before trying again/).waitFor();
-    assert.deepEqual(filled, [{ f0: 'Aster Vale' }]);
-    delayFill = true;
-    await click('Read web form');
-    await full.check();
-    await click('Review answers');
-    await click('Fill page');
-    await click('Cancel');
-    await status.getByText(/Stopped.*may have changed/).waitFor();
-    assert.equal(stopped, true);
-    await click('Manage details');
-    await click('Remove: Email');
-    await click('Remove detail');
-    await dialog.waitFor({ state: 'detached' });
-    assert.doesNotMatch(await p.locator('body').innerText(), /aster@example/);
-    await click('Clear card');
-    await click('Delete all details');
-    await dialog.waitFor({ state: 'detached' });
-    assert.equal(fs.existsSync(path.join(dir, 'paperwork.json')), false);
-    await click('Add detail');
-    await dialog.locator('input').fill('Temporary');
-    await p.evaluate(() => window.tell({ page: 'paperwork', data: { stopped: true } }));
-    await dialog.waitFor({ state: 'detached' });
-    await p.evaluate(() => window.dispatchEvent(new Event('pagehide')));
-    await p.waitForFunction(() => !document.querySelector('.paperwork-home').childNodes.length);
-    assert.deepEqual(protection, [true, false]);
-    assert.deepEqual(errors, []);
-  });
+for (const [width, theme] of [[1180, 'dark'], [520, 'light']]) test(`a known form: one yes for the sure ones, one for the guess, and the new answer kept, ${theme} at ${width}`, { skip, timeout: 75000 }, async (t) => {
+  const r = await rig(t, { width, theme }), { p } = r;
+  await p.locator('.k-drop[data-guide=open]').getByText('Drop a form here').waitFor();
+  await clean(r, 'form ' + width);
+  await aboutMe(r, { 'Full name': 'Aster Vale', Email: 'aster@example.org', City: 'Albany', Phone: '123-45-6789' });
+  await r.press('Save');
+  // A number that looks like an ID is refused at its own box, and nothing is kept.
+  await p.getByText(/number/i).first().waitFor();
+  assert.equal(fs.existsSync(path.join(r.dir, 'paperwork.json')), false);
+  await p.getByLabel(/^Phone/).fill('');
+  await clean(r, 'form about me ' + width);
+  await r.press('Save');
+  await p.getByText(/Kept\. I put this into every form/).waitFor();
+  assert.doesNotMatch(fs.readFileSync(path.join(r.dir, 'paperwork.json'), 'utf8'), /Aster|Albany/);
+  assert.doesNotMatch(await p.locator('#page').innerText(), /Aster|Albany/);
+  const file = r.file('Workshop.pdf', 'original');
+  await r.drop(file);
+  await p.getByText('I am sure of 2 answers. One more is only a guess, in yellow.').waitFor();
+  assert.equal(await p.locator('.pw-row').count(), 5, 'the signature has no box here');
+  assert.match(await p.locator('.pw-yours').innerText(), /Signature/);
+  assert.equal(await p.locator('.pw-box[data-is=guess]').innerText(), 'Albany');
+  assert.equal(await p.getByRole('button', { name: 'Save a copy' }).isDisabled(), true);
+  await clean(r, 'form answers ' + width);
+  await r.press('All of these are right');
+  assert.equal(await p.locator('.pw-row[data-is=ok]').count(), 2);
+  await r.press('Save with 2 answers', { exact: true }).catch(() => {});
+  assert.deepEqual(r.saved, [], 'a dialog that was cancelled saves nothing');
+  assert.equal(await p.locator('.dk-stage[data-guide=review]').count(), 1);
+  await p.locator('.pw-row[data-is=guess]').getByRole('button', { name: 'That’s right' }).click();
+  await p.getByLabel('Emergency contact').fill('Linden Vale, 202-555-0133');
+  await p.getByRole('button', { name: 'Save with 4 answers' }).waitFor();
+  await clean(r, 'form ready ' + width);
+  if (width > 760) {
+    await p.getByRole('switch', { name: 'Compare with the original' }).click();
+    assert.equal(await p.locator('.pw-sheet').count(), 2);
+    await clean(r, 'form beside the original ' + width);
+  }
+  r.state.target = path.join(r.dir, 'Workshop-filled.pdf');
+  await r.press('Save with 4 answers');
+  await p.getByText('Saved as Workshop-filled.pdf.').waitFor();
+  assert.deepEqual(r.saved, [{ f0: 'Aster Vale', f1: 'aster@example.org', f2: 'Albany', f3: 'Linden Vale, 202-555-0133' }]);
+  assert.equal(fs.readFileSync(file, 'utf8'), 'original');
+  // What he did not know yet is offered once, and stands in the next form by itself.
+  await p.getByText('Keep this new answer for next time?').waitFor();
+  await clean(r, 'form saved ' + width);
+  await r.press('Keep them');
+  await p.getByText('1 answer kept.').waitFor();
+  await r.press('Another form');
+  await r.drop(file);
+  await p.getByText(/I am sure of 3 answers/).waitFor();
+  assert.equal(await p.getByLabel('Emergency contact').inputValue(), 'Linden Vale, 202-555-0133');
+  assert.equal(r.state.sent.length, 0);
+  r.fine();
+});
+
+test('a web form, a box he asks about, and everything about me deleted again', { skip, timeout: 60000 }, async (t) => {
+  const r = await rig(t, {}), { p } = r;
+  await aboutMe(r, { 'Full name': 'Aster Vale', Email: 'aster@example.org' });
+  await r.press('Save');
+  await p.getByText(/Kept\. I put this/).waitFor();
+  await r.press('Read it from my browser');
+  await p.getByText('What I found on workshops.example.org.').waitFor();
+  await clean(r, 'form in the browser');
+  // Only the words of the boxes go out, and only after a look at them.
+  await r.press('Ask about unclear boxes');
+  const box = p.locator('dialog[open]');
+  await box.getByText('Contact details', { exact: false }).first().waitFor();
+  assert.doesNotMatch(await box.innerText(), /Aster|example\.org/);
+  assert.equal(r.state.sent.length, 0);
+  await box.getByRole('button', { name: 'Send these words' }).click();
+  await p.getByText(/more answer.* to look at, in yellow/).waitFor();
+  assert.equal(r.state.sent.length, 1);
+  assert.doesNotMatch(JSON.stringify(r.state.sent), /Aster|workshops/);
+  await r.press('All of these are right');
+  await r.press('Fill in 2 answers');
+  assert.match(await box.innerText(), /I never send the form/);
+  assert.equal(r.filled.length, 0);
+  await clean(r, 'form before filling in');
+  await box.getByRole('button', { name: 'Fill them in' }).click();
+  await p.getByText('2 answers filled in.').waitFor();
+  assert.deepEqual(r.filled, [{ f0: 'Aster Vale', f1: 'aster@example.org' }]);
+  await r.press('Another form');
+  await p.locator('.k-row, .row').filter({ hasText: 'About me' }).getByRole('button').click();
+  await r.press('Delete all of it');
+  await p.locator('dialog[open]').getByRole('button', { name: 'Delete all of it' }).click();
+  await p.getByText('Everything about you is deleted.').waitFor();
+  assert.equal(fs.existsSync(path.join(r.dir, 'paperwork.json')), false);
+  // When the page goes away, nothing typed stays in it.
+  await p.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+  await p.waitForFunction(() => !document.querySelector('.pw-row'));
+  r.fine();
+});
+
+test('the example is filled in without a key, and says itself that it is only one', { skip, timeout: 40000 }, async (t) => {
+  const r = await open(t, { page: 'paperwork', key: false }), { p } = r;
+  await r.press(/A club registration/);
+  await p.getByText('I am sure of 6 answers. One more is only a guess, in yellow.').waitFor();
+  await r.press('All of these are right');
+  await r.press('Save with 6 answers');
+  await p.getByText(/only an example/).waitFor();
+  r.fine();
+});
