@@ -140,6 +140,12 @@ test('the full view: the line with its stages, the questions above it, the jobs 
     return { line, stages: all('.rv-stages li').map((li) => li.dataset.state), a: of('a2'), job: of('side-2'), ask: of('side-4'), first: document.querySelector('#things .tg').dataset.id, sum: document.getElementById('sum').textContent, waits: all('#waits li').map((li) => li.dataset.id), tiles: all('.tg').map(box) };
   });
   assert.equal(got.stages.length, 7);
+  // The line runs through its stages, and what is tied to it is tied to the line itself.
+  const { nodes, track, knots } = await p.evaluate(() => {
+    const y = (e) => { const b = box(e); return b.y + b.h / 2; };
+    return { nodes: all('.rv-node').map(y), track: y(document.querySelector('.rv-done')), knots: all('#ties .knot').map(y) };
+  });
+  for (const y of [...nodes, ...knots]) assert.ok(Math.abs(y - track) < 1.5, `${y} beside ${track}`);
   assert.equal(got.stages.filter((s) => s === 'now').length, 1);
   assert.ok(got.a.y + got.a.h < got.line.y && got.job.y > got.line.y, 'questions above, jobs below');
   assert.ok(got.ask.y < got.line.y && got.first === 'side-4', 'what needs a yes comes first, for the ear as well');
@@ -207,4 +213,65 @@ for (const [theme, size, width, height] of [['dark', 100, 1536, 816], ['light', 
     await wait(p, 300);
     await good(p, `${theme} ${size} second ${s}`);
   }
+});
+
+/** The Workshop in Bob's own window, with the same minute. */
+async function workshop(t, { width = 1160, size = 100, theme = 'dark' } = {}) {
+  const p = await browser.page(t), ease = easeOf({ textSize: size, motion: 'less', contrast: theme === 'high' ? 'high' : 'auto' });
+  await p.open('home', width, 1000, ({ ease, minute, look }) => {
+    const heard = {}, play = new Function(`${minute}; return minute`)();
+    let revision = 0;
+    window.now = (s, extra) => { const m = play(s, { at0: Date.now() - s * 1000 }); return { ...m, revision: ++revision, lanes: 4, going: 3, active: true, main: 'job-1', began: m.stages.map((x) => x.at).slice(0, m.plan?.at || 7), ask: null, past: [], ...extra }; };
+    window.calls = [];
+    window.all = (css) => [...document.querySelectorAll(css)];
+    window.box = (el) => { const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; };
+    window.update = (s, extra) => heard['home:event'].forEach((fn) => fn({ page: 'crew', data: now(s, extra) }));
+    window.bobApi = {
+      ease, on: (name, fn) => (heard[name] ||= []).push(fn), send() {},
+      async invoke(channel, { page, name, data } = {}) {
+        if (channel === 'settings:get') return { look, accent: '#FFB020' };
+        if (page === 'home' && name === 'start') return { page: 'crew', pages: ['crew'], state: { state: 'ready' } };
+        if (page === 'home' && name === 'there') window.ready = true;
+        if (page === 'crew' && name === 'state') return { ok: true, value: now(40) };
+        if (page === 'crew' && name !== 'look') calls.push([name, data]);
+        return { ok: true };
+      },
+    };
+  }, { ease, minute: MINUTE, look: theme === 'light' ? 'light' : 'dark' });
+  await p.waitFor(() => document.querySelector('.cw-flow .rv-stages li'));
+  await p.evaluate(() => document.fonts.ready.then(() => 0));
+  await wait(p, 300);
+  t.after(() => assert.deepEqual(p.errors, []));
+  return p;
+}
+
+test('the Workshop shows the same line, the same questions tied to it and the same colours, and leads to the full view', async (t) => {
+  const p = await workshop(t);
+  const got = await p.evaluate(() => ({
+    title: document.querySelector('.cw-flow h2').textContent, stages: all('.cw-flow .rv-stages li').length, asked: all('.cw-asked .tg').map((e) => e.dataset.id), tied: document.querySelectorAll('.cw-ties .knot').length,
+    boxes: all('.cw-asked .tg').map(box), older: document.querySelector('.cw-older').textContent, hues: Object.fromEntries(all('.cw-card').map((c) => [c.dataset.id, c.style.getPropertyValue('--hue')])),
+    y: { line: box(document.querySelector('.cw-flow .rv-node')).y, tile: box(document.querySelector('.cw-asked .tg')) },
+  }));
+  assert.equal(got.title, 'Get everything ready for the client meeting');
+  assert.equal(got.stages, 7);
+  assert.deepEqual(got.asked, ['a3', 'a4', 'a5'], 'the newest that have room');
+  assert.equal(got.tied, 3);
+  assert.equal(got.older, '2 more in the full view');
+  got.boxes.forEach((b, i) => assert.ok(!i || got.boxes[i - 1].x + got.boxes[i - 1].w <= b.x, 'side by side'));
+  assert.ok(got.y.tile.y + got.y.tile.h < got.y.line);
+  const { hueOf } = await import('../src/renderer/deck-logic.js');
+  assert.equal(got.hues['side-3'], hueOf('side-3'));
+  assert.equal(new Set(Object.values(got.hues)).size, Object.keys(got.hues).length);
+  await p.evaluate(() => { all('.cw-flow > header button')[0].click(); all('.cw-asked [data-what="copy"]')[0].click(); });
+  await wait(p, 50);
+  assert.deepEqual(await p.evaluate(() => calls), [['whole', null], ['thread', { id: 'a3', action: 'copy' }]]);
+  // Without a large job and without questions the page is as it always was.
+  await p.evaluate(() => update(40, { threads: [], main: '', plan: null }));
+  assert.equal(await p.evaluate(() => document.querySelector('.cw-flow').hidden), true);
+});
+
+for (const [theme, size, width] of [['dark', 100, 1160], ['light', 100, 1400], ['high', 100, 1160], ['light', 150, 900], ['dark', 200, 420]]) test(`the Workshop’s line can be read and pressed: ${theme}, ${size} %, ${width} wide`, async (t) => {
+  const p = await workshop(t, { theme, size, width });
+  await good(p, `${theme} ${size}`);
+  assert.deepEqual(await p.evaluate(() => all('.cw-flow, .cw-flow *').filter((e) => e.checkVisibility() && box(e).w > 1 && !e.closest('.rv-halo, .dk-bob, .rv-him') && box(e).x + box(e).w > innerWidth + 1).map((e) => e.className)), []);
 });
