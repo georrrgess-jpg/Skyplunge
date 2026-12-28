@@ -4,6 +4,26 @@ Bob lives at the top of your Windows screen. Press **Ctrl+Shift+Space**, say wha
 
 ![Bob's own window while he looks for a flight: the step he is on, what comes next, today's tasks and what he did lately](assets/screenshot.png)
 
+## Bob 8.0
+
+| Try this | What happens |
+| --- | --- |
+| Hold **Win+Shift+X** | Six places open around your mouse, for what is under it: words, a picture, a file, a date. Move towards one and let go. |
+| **“Show me my photos of the dog on the beach last summer.”** | Bob finds photos by what is on them, where and when. He looks at them on your PC and sends none anywhere. You set it up once, with a download of 179 MB. |
+| **“Take out my address and all account numbers.”** | He shows you every place in the PDF first, removes it and reads the copy again. He also signs, fills in, changes words, orders pages and straightens scans. |
+| **“Check this spreadsheet.”** | He looks for eleven kinds of slips in formulas and sums, shows them on a map and repairs a copy with you. **“Why is this number so high?”** follows it back to where it comes from. |
+| **“Go through the comments in this document.”** | One decision at a time, with the sentence before and after. You get a copy with tracked changes and a short answer under each comment. |
+| **“Do what this video does.”** | He lists the steps of a tutorial, does them in a copy of your file and stops where it is a matter of taste. **“What does she say about the oven?”** plays the video from that place. |
+| **“Turn this website into a table.”** | You choose the columns, and it goes to Excel, CSV or Google Sheets. **“The same again next Monday, and show me what’s new.”** |
+| **“Mark the sentences that matter.”** | A few calm marks on a page, a window, a PDF or a Word file. Down and Up go from one to the next. |
+| **“Make this a template.”** | He finds what changes in it. Then type its mark, such as **;offer**, in any program, and he fills in what he can see. |
+| **“Check my spelling while I type.”** | A quiet proofreader underlines slips when you pause, on your PC. |
+| Right-click a file and choose **Ask Bob** | Name it after its contents, sum it up, make it smaller, make a PDF. For one file or hundreds. |
+| **“How long will that take?”** | He only says so when you ask. Then a ring on his bar shows the minutes until that job is done. |
+| Talk the way you talk | **“Chuck it in the bin”**, **“remind me at half seven”**, **“do the needful”**: he understands more everyday English from many places, and learns your own words for things. |
+
+Photo search, the proofreader and the cards about quicker ways are off until you switch them on. Everything under **Use** describes this version. The sections of the earlier versions say what came with each and still holds.
+
 ## Bob 7.0
 
 | Try this | What happens |
@@ -19,8 +39,6 @@ Bob lives at the top of your Windows screen. Press **Ctrl+Shift+Space**, say wha
 | Open his window | It is calmer, with seven places: Start, Tasks, Workshop, Documents, Learn, Everyday and Automate. **Documents** is one door: drop a file, and he says what he can do with it. |
 | **“Find the biggest files.”** | Many more everyday things are done at once on your PC, without the model and at no cost. |
 | Give him a long list | He keeps going more steadily, begins with the way that worked before, and says what he left out. **“Do the same for Mark, Lena and Tom”** repeats a step for each. |
-
-Everything under **Use** describes this version. The sections of the earlier versions say what came with each and still holds.
 
 ## Bob 6.4 preview
 
@@ -218,7 +236,7 @@ General questions ("why is the sky blue?") skip the screenshot, and he starts sp
 
 ### Documents
 
-Drop one or many files on **Documents**. Bob looks at them on your PC and says what they are: two versions of one text, invoices that belong in a table, a long text, a form. One button does the fitting thing, and the four tools stand below. **Your last documents** keeps names and places only, encrypted, until you clear the list. Every tool has an example that needs no key.
+Drop one or many files on **Documents**. Bob looks at them on your PC and says what they are: two versions of one text, invoices that belong in a table, a long text, a workbook, a form. One button does the fitting thing, and all seven tools stand below. **Your last documents** keeps names and places only, encrypted, until you clear the list. Every tool has an example that needs no key.
 
 **Compare two versions** shows every change between two files: words, amounts, dates, deadlines and what was only moved. It reads Word, PDF, text, Excel, CSV, scans and photos, on your PC and for free. If you have only the new version, Bob looks for the older one in your folders or your mail. Click a change to take theirs or keep yours, and save a copy with tracked changes. Both files stay as they are.
 
@@ -239,6 +257,42 @@ For a gap, **Look closer for what is missing** shows the passages that it would 
 3. Bob offers to keep new answers for the next form.
 
 Straight, clear scans work best. Unusual fields and layouts may need typing by hand.
+
+### Work on a PDF
+
+Open **Documents → Work on a PDF**, or say what you want. Everything happens on this PC and on a copy. You see each page before and after, and your file stays as it is.
+
+- **Sign:** “Sign the lease.” Draw your signature once, or take it from a photo. It is kept encrypted. Bob finds the line, adds place and date, and you can drag them. He asks before every document. Some contracts need a qualified electronic signature. This is not one.
+- **Black out:** “Take out my address and all account numbers.” Bob shows you every place first, also in headers, notes and scans. Then he removes the text and the part of the picture below, clears hidden details such as the author and old versions, and reads the copy again. A page he can’t clean for sure becomes a picture, and he says so. Look over the places yourself: he can miss one.
+- **Fill in:** forms with fields, and forms that are only lines.
+- **Change text:** “Change Monday to Friday in this PDF.” He uses the same type if its letters are in the file, otherwise the nearest one, and tells you.
+- **Pages:** drag them into order, turn them, take some out, add page numbers or a stamp.
+- **Scans:** lay them straight and make their words searchable.
+- **Word and size:** save a PDF as a Word document, open a Word document as a PDF (with Microsoft Office or LibreOffice), and compare three smaller sizes before you choose.
+
+Bob doesn’t open a locked PDF without its password, and what its owner has forbidden stays forbidden in the copy. He doesn’t change words on receipts, certificates, IDs or bank papers.
+
+### Check a spreadsheet
+
+Drop an Excel workbook on **Documents**, or say “Check this spreadsheet” while it is open in Excel. Bob reads all of it on your PC, changes nothing, and looks for slips that are easy to miss: a formula that differs from its neighbors, a number typed over a formula, a sum that stops too early, numbers that are text, mixed units and dates, hidden rows that count, links to files that are gone, formulas that go in circles, rounding that adds up, and lookups that take the nearest value.
+
+What costs the most stands at the top. A map of the sheet shows where it is and which cells depend on it.
+
+- “Explain this sheet” tells you what goes in, what is calculated and what comes out.
+- “Why is this number so high?” follows it back to where it comes from.
+- **Repair step by step** works on a copy, shows the totals before and after each change, and marks changed cells yellow.
+
+Bob never says that a sheet is correct. He says what he checked. For a finding in plain words, the headings and the cells around it go to OpenAI, after you have seen them.
+
+### Work through comments
+
+Say “Go through the comments in this document”, or drop a Word document or a PDF. You see one comment at a time: who wrote it, the replies, and the sentence before and after. Say yes, ask for another version, write your own words, or skip it.
+
+- “Do all the small ones” settles the clear little corrections in one go, with one Undo.
+- Comments on the same sentence, and people who want opposite things, are one decision.
+- If a comment needs something only you know, Bob asks you and waits.
+
+The result is a copy with tracked changes and a short answer under each comment. A comment is marked as resolved only with your yes, and at the end you see what is still open. For Google Docs, paste the address: your browser downloads the document as a Word file, and you upload the answered copy again. In a PDF Bob only reads. To sort the comments, they and their sentences go to OpenAI without names, and you see the price first.
 
 ### Check a link
 
@@ -287,6 +341,14 @@ Just ask. A question never changes the job, and the job doesn't wait for it. Up 
 - Answers leave after half an hour and are never saved.
 
 "Show me everything you're doing" or "open the deck" opens one view of the whole screen: the job as a line of stages, with its questions and the other jobs. Pause, stop, put them in another order or tell a job something. Escape closes it.
+
+### How you talk, quicker ways, and how long it takes
+
+- **Talk the way you talk.** “Chuck it in the bin”, “I’m fixing to send this”, “do the needful”, “remind me at half seven”: Bob reads everyday English from many places on your PC. What you dictate or quote stays word for word. If “half seven” could be two times, he asks once and remembers.
+- **Teach him your words.** “When I say the board deck, I mean the slides for the board.” They are listed under **What I’ve learned**, where you can forget each one.
+- **There’s a quicker way** (off until you turn it on). Bob counts which buttons you press, by program and name, on this PC only, never what you write. If you do something the long way five times in a day, a small card shows you the keys, at most one a day. Ignore it twice and it never comes back. Ask “Is there a faster way to do this?” whenever you like.
+- **How long will that take?** Bob only says so when you ask. Then a ring with the minutes stays on his bar until that job is done, and he tells you if it takes longer than he said. “How far are you?” works too. For something new he says “I can’t tell yet”.
+- **Your call.** “Ask me before anything over five minutes”, “Call me with a sound when you’re done”, “Which jobs are slow?”
 
 ### Several jobs while you keep working
 
@@ -355,6 +417,17 @@ Five things they are good for, each started with a sentence:
 | "Let's cook" | Ingredients, steps to tick by voice, and a timer for each pot |
 | "Wrap up my day" | What you got done. What is left over is tomorrow's list |
 
+### At your mouse
+
+- **The ring.** Hold **Win+Shift+X** and six places open around the pointer. Move towards one and let go. Bob looks at what is under the pointer: words, a picture, a file, a link, a date, an address, a phone number, an amount, a table, a color, a window or nothing at all. Each has its own six, such as **Smaller**, **Cut out**, **Get text**, **To PDF**, **Send** and **Ask** for a picture.
+- **No need to hold.** Tap the keys and the ring stays open. Choose with the mouse, or with the arrow keys and Enter. Esc closes it.
+- **Your places stay put.** They never change by themselves. Drag them where you want them in **Settings → At your mouse**. There you can also choose other keys, or a side button of your mouse.
+- **What it costs.** Most places work on your PC for free. The others show about what they cost in small print.
+- **Ask Bob in the right-click menu.** Right-click files or folders and choose **Ask Bob**. What fits is chosen from the kind of file, and nothing is read before you choose. **Something else…** opens his line with the files in it. On Windows 11 it is under **Show more options**, because the short menu only takes programs with a signed installer. **Bob** is also under **Send to**.
+- **From your browser.** With the browser link, right-click selected words or a link and choose **Send to Bob**.
+
+Bob counts on your PC which places you use, only as numbers. You can delete the counts in Settings. Removing Bob takes his lines out of the menus.
+
 ### Easier to see, hear and use
 
 Everything here stands under **Settings → Accessibility** and on the first page of the introduction. Most of it can be said as well.
@@ -387,6 +460,42 @@ Select text in any program and say what should happen to it. Bob changes it in p
 
 He never reads selected passwords or private windows.
 
+### Mark what matters
+
+Say **“Mark the sentences that matter”** while you read, or with your question: “Mark the sentences that matter, I want to know if I can cancel early”. Bob marks a few sentences, never more than a tenth of the words: main points, numbers and dates, answers to your question, and what speaks against it.
+
+- **Down** and **Up** go from mark to mark, **Escape** takes them away. Say “less”, “more”, “only the risks”, “read me the marks” or “copy the marks”.
+- It works in a linked browser tab, over other windows, and in PDF and Word files. A file stays as it is, and real highlights go into a copy.
+- Coming back to the same text is free until the text changes. Without your key Bob chooses on the PC, which is rougher.
+
+### Turn a website into a table
+
+Open a page with a list, for example shops, clubs, results, job offers or a timetable, and say **“Turn this website into a table”**. Bob outlines one entry and suggests the columns. Say “add the phone number”, “drop the price” or “start”.
+
+- He reads the site’s robots file and its terms first. If they say no, he leaves the list alone, tells you why, and names an official download if there is one.
+- He collects calmly in his own browser, up to 2,000 entries, and stops to ask when the page suddenly looks different. He doesn’t go round logins, paywalls or checks for robots, and doesn’t collect private people.
+- Each row says where it came from and when. Open the table in Excel, save it as CSV, or paste it into Google Sheets.
+- **“The same again next Monday, and show me what’s new”** marks what is new, changed or gone.
+
+### Videos
+
+**Ask about the video in front of you:** YouTube, Vimeo, a course page, or a film in a player with a caption file beside it. Bob reads the captions that the page offers, answers in a sentence or two, says the time, and plays the video from five seconds before it.
+
+- “How warm does she set it?”, then “Other places?”
+- “What are the five main points?” gives a list with times to click.
+- “Skip the introduction”, “Tell me when he gets to the settings.”
+- For a number or a name he also looks at the picture, and says so if it shows something else.
+- If the video doesn’t answer your question, he says that. Without captions he can listen to it once, and tells you the time and the price first.
+
+**Do what a tutorial shows.** Say “Do what this video does”, or give him a link. He lists the steps with their times on the page **Videos**. Take out what you don’t want, change a value, choose the file. Then say “start”.
+
+- He works on a copy of your file and checks the screen after each step.
+- If something has another name in your version, he looks for it in the menus. If he can’t find it, he shows you the picture from the video and asks.
+- Where it is a matter of taste, he stops and lets you set it.
+- At the end he offers to keep it as a skill. The next time he uses the names that worked, and after two clean runs he knows it by heart.
+
+He never saves the video. Captions stay in memory while the video is open, and pictures go when the job is done. Reading a tutorial and answering questions use your key. For a video in your own browser he needs the browser link. Copy-protected videos give no pictures.
+
 ### Setups
 
 "Save this as my school setup" remembers which programs, files, folders and pages are open and where each window stands. "Open my school setup" brings it all back. "Add Spotify to it", "what's in my school setup" and "open my school setup and close everything else" work too. Private windows, password managers and banks are left out.
@@ -412,6 +521,20 @@ The preview stays on your PC until you send it. Send shares the displayed JPEG a
 "Copy the text from this window", "what does this letter say?", "summarize this scan". Windows reads the text on your PC. While you are away, Bob also reads the scans and photos among your documents, so "what does my lease say about pets?" finds the answer on a photographed page.
 
 Crooked, faint or shadowed pictures are read a second time, and the text keeps the shape of the page. "Copy the table from this picture", "what's the total?" When he isn't sure of a number, he says so.
+
+### Find your photos
+
+Say what is on a photo, and Bob finds it: “Show me my photos of the dog on the beach last summer”. He looks at your photos on your PC. They are not sent anywhere.
+
+- **Set it up once.** Open **Your photos** and press Download. It is 179 MB. After that, Bob goes through your Pictures folders while you are away and the PC is plugged in. He stops when you come back. In a hurry? Press **Do it now**.
+- **Ask as you like.** “My photos from Italy”, “our wedding photos”, “photos of a red kayak without people”, “photos from Christmas 2022”. The twelve that fit best hang on a wall, the best one in front.
+- **Go on from there.** “More like this one”, “without people”, “only from Italy”, “only from 2019”, “go back”, “open the second one”.
+- **Make an album.** “Make an album of these called Our summer.” The album is a folder with copies in your Pictures, under “Albums from Bob”.
+- **Clear out doubles.** “Which of these are nearly the same?” Bob shows them in groups and says which one he would keep. The others go to the Recycle Bin only after your yes.
+- **People, if you want.** Face groups are off. Switch them on (39 MB more), and Bob puts faces that look alike together. You say who they are, and then “photos of Anna” works. The names are encrypted, and one press deletes them all.
+- **Gone in one press.** “Delete all of it” removes everything that Bob noted about your photos, and the download too. The photos themselves stay.
+
+Bob is very good at one thing at a time (“a zebra”) and weaker at two side by side (“a motorcycle next to a car”). Dates and places come from the photo file, so a photo without them is found only by what is on it. iPhone photos (HEIC) need the free “HEIF Image Extensions” from the Microsoft Store. He doesn’t look at videos or at photos that are only in the cloud.
 
 ### Holograms
 
@@ -446,6 +569,16 @@ Bob has a short guide for each of these, and gets it only while you use that pro
 - **The web:** he reads a page's full text instead of scrolling through it, and notes facts as he goes.
 
 "Open the budget spreadsheet" finds your own document by name in Desktop, Documents, Downloads, Pictures and OneDrive. Bob pastes through the clipboard and puts back the text or picture you had copied when he is done. Copied files and private items from a password manager cannot be put back; he tells you when that happens.
+
+### Templates and proofreading
+
+- **Make a template:** select a text and say “Make this a template”, or paste it under **Templates**. Bob lays earlier texts like it beside it, from your files and the mail you sent, and shows what changes as gaps. Press a gap to change its name or kind, or select words to add one. Word and Excel files keep their layout.
+- **Use it anywhere:** give it a mark such as “;offer” and type that in any program, say “the offer mail for Miller”, or press Ctrl+K. Bob fills in what he can see: who gets the mail, the Excel row you are on, your calendar, what you copied. One small card asks for the rest.
+- **Nothing goes out half done:** an open gap glows, and Bob asks before a mail or chat is sent with one, or printed with Ctrl+P.
+- **Yours to keep:** templates are simple files in **Documents › Bob › Templates**. Bring yours from Espanso, TextExpander, AutoHotkey, Word or a CSV file. Scripts in them are never run.
+- **Proofreader:** off until you say “Check my spelling while I type”. When you pause, Bob underlines misspelled and doubled words, mix-ups such as “their” and “there”, wrong weekdays and a greeting for somebody else. **Ctrl+.** takes a correction, **Ctrl+,** hides it. This stays on your PC. He misses some, so read an important text once more.
+- **A second look by OpenAI** has a switch of its own. It sends each finished paragraph once, for grammar, tone and forgotten attachments, and none about passwords or bank cards.
+- **Hold on:** before you send a mail or chat with something serious in it, Bob waits one second so that you can go back.
 
 ### What he knows about you
 
@@ -598,6 +731,11 @@ If OpenAI turns down one of its two ways of writing down speech, or a setting th
 - For the weather, only the name of a town goes to Open-Meteo: the one you ask about, the one in Settings, or else a guess from your PC's time zone.
 - For the morning paper Bob fetches the feeds of the sites you chose, and for references the picture collections get your search words. Neither learns who you are, beyond the address of your internet connection.
 - Suggestions while you write send the paragraph you are in to OpenAI, once you have switched them on. Phrases of your own never need that.
+- Your photos stay on your PC. Photo search keeps a small preview, a description in numbers, date and place of each, once you have set it up. Its two downloads come from GitHub. Faces are grouped only if you switch that on, and the names are encrypted.
+- PDFs, spreadsheets and templates are worked on here. For the comments in a document, a finding you want in plain words, the sentences to mark in a text or the columns of a website, the part that is needed goes to OpenAI, and the page says which. Your signature is encrypted with your Windows account.
+- The proofreader and the marks of your templates look at the box you are writing in, never at password or payment boxes. Only “A second look by OpenAI” sends a paragraph, and it is off until you switch it on. To notice a text you write again and again, Bob keeps fingerprints of it for 30 days and not the text.
+- With the ring at your mouse, words, a picture or a table go to OpenAI only when you choose a place with a price. For the captions of a video, questions send the passages that fit, and a tutorial sends its captions with up to 40 still pictures.
+- Quicker ways, once it is on, and the ring count what you press, only as numbers on your PC. Neither keeps what you write or which file it was.
 - What Bob notices of your own steps, and what "tell me when" watches, stays in memory on your PC and is not saved.
 - Your key is encrypted with your Windows account and is never shown to the interface.
 - Before sending, posting, buying or deleting, he asks, unless you choose **Never** under "Ask before acting" in Settings. The model is told to, and a separate check on your PC looks at the real button name and window. Neither is perfect, so watch him around anything important.
@@ -618,6 +756,10 @@ node test/steady-bench.js  # twenty long tasks on a pretend desktop where things
 node test/large-bench.js  # 25 large wishes, split into jobs, with a stand-in for the model
 node test/menial-bench.js test/corpus/menial.json  # how many everyday requests need no model
 node test/ways-bench.js  # small tasks asked for four times: how often the model still has to help
+python3 test/doctor-make.py FOLDER && node test/doctor-bench.js FOLDER  # 50 workbooks with built-in slips
+node test/comments-bench.js  # ten documents with 5 to 60 comments
+node test/webtable-bench.js  # 50 generated lists
+node test/proof-bench.js  # 500 texts: found, missed, wrongly marked
 node test/art-paint-electron.js  # hidden renderer and PNG checks, simulated Paint launch
 node test/art-60-electron.js  # Stop, restart, repeated files, transparency and board recovery
 node --require ./test/own-home.js --test test/scoped-controls-native.js  # hidden Win32 fixture on Windows x64
@@ -648,8 +790,12 @@ Working on this with Claude, from several accounts or chats? Read [CLAUDE.md](CL
 | `src/main/notice`, `src/main/parts/notice.js` | What the user has done himself, and "Tell me when" |
 | `src/main/self`, `src/main/parts/self.js`, `packs/own.js` | His own settings, look and pages by voice |
 | `src/main/visual`, `src/main/parts/visual.js` | Whether somebody wants to see something, what "that" is, and which form suits it |
-| `src/main/parts/documents.js`, `documents/look.js`, `src/renderer/home/documents.js`, `desk.js` | Documents: what a dropped file is, the last ones, and the frame that its four tools share |
+| `src/main/parts/documents.js`, `documents/look.js`, `src/renderer/home/documents.js`, `desk.js` | Documents: what a dropped file is, the last ones, and the frame that its tools share |
 | `src/main/changes`, `src/main/manuscript` | Compare two versions; Review a long text |
+| `src/main/pdf`, `parts/pdf.js`, `src/renderer/home/pdf.js`, `pdf-pad.js` | Work on a PDF: reading what stands on a page, signing, blacking out, filling in, changing words, scans, Word |
+| `src/main/doctor`, `parts/doctor.js`, `src/renderer/home/doctor.js` | Check a spreadsheet: formulas worked out here, the eleven checks, the map, the copy |
+| `src/main/comments`, `parts/comments.js`, `src/renderer/home/comments.js` | Work through comments: Word, Google Docs and PDF, decisions and the answered copy |
+| `src/main/library/pdf.js`, `pdf-lines.js` | Opens a PDF for its words, and says where each letter stands |
 | `src/main/paperwork`, `parts/paperwork.js`, `src/renderer/home/paperwork.js` | Fill in a form: encrypted details, form reading, local matches, label review and filling |
 | `src/main/guard`, `parts/guard.js` | Check a link: local checks of addresses, pages and mail, reviewed registry and model lookups |
 | `src/main/translation`, `parts/translation.js` | Window checks, OCR, changes, translation cache and overlay |
@@ -689,7 +835,16 @@ Working on this with Claude, from several accounts or chats? Read [CLAUDE.md](CL
 | `src/main/buildplan`, `src/main/parts/buildplan.js`, `src/renderer/holo-plan.js` | Building plans |
 | `src/main/refs`, `src/main/parts/refs.js`, `src/renderer/refs.js` | The board of references |
 | `src/main/pen`, `src/main/parts/live-typing.js`, `src/renderer/pen-panel.js` | Live typing and its controls |
-| `src/main/writing`, `src/main/parts/writing.js` | Suggestions while the user writes |
+| `src/main/writing`, `src/main/parts/writing.js` | Suggestions while the user writes; the marks, cards and lines that templates and the proofreader share |
+| `src/main/photos`, `parts/photos.js`, `src/renderer/home/photos*.js` | Find your photos: the network on the PC, dates and places, the wall, doubles, face groups |
+| `src/main/ring`, `parts/ring.js`, `src/renderer/ring.html` | The ring at the mouse: what is under the pointer, the places, the counts |
+| `src/main/right-click`, `parts/right-click.js`, `windows-menu` | "Ask Bob" in File Explorer, and the signed package for the short menu of Windows 11 |
+| `src/main/video`, `parts/video.js`, `src/renderer/home/video.js` | Videos: captions, questions, and the steps of a tutorial |
+| `src/main/webtable`, `parts/webtable.js`, `src/renderer/home/webtable.js` | Table from a website: finding the list, what the site allows, collecting, what is new |
+| `src/main/marker`, `parts/marks.js`, `src/renderer/home/marks.js`, `browser-extension/marks.js` | Mark what matters: choosing sentences, and the marks in tabs, windows and copies |
+| `src/main/templates`, `parts/templates.js`; `src/main/proof`, `parts/proof.js` | Templates and their gaps; the proofreader and its dictionaries |
+| `src/main/dialect`, `parts/terms.js` | Everyday English from many places, and the user's own words |
+| `src/main/quicker`, `parts/quicker.js`; `src/main/crew/pace.js`, `times.js`, `parts/times.js` | Quicker ways; how long jobs take, and the ring with the minutes |
 | `src/main/daily`, `src/main/parts/dinner.js`, `paper.js`, `finish.js` | Dinner planner, Morning paper, Fill in the rest, and what was opened lately |
 | `src/main/packs`, `src/main/parts` | Abilities that plug in: commands for the model, and parts with a window of their own |
 | `src/main/crew/`, `src/main/parts/crew.js`, `src/renderer/home/crew.js`, `crew-flow.js` | Several jobs behind the user's windows, splitting a wish, making room for the user, the Workshop |

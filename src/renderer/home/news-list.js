@@ -2,6 +2,24 @@
 //   { icon: from icons.js, title, text: a sentence or two, page: the page it lives on | say: what he does when it is tried, does: the word on the button }
 // `small` ones stand below them, to be read only. What needs a page that is not there is left out.
 export const NEWS = [
+  { icon: 'photos', page: 'photos', title: 'Find a photo by what is on it', text: 'Try “My photos of the dog on the beach last summer”. I look at them on your PC and send none anywhere. It is off until you set it up, with one download of 179 MB.', does: 'Set it up' },
+  { icon: 'ring', page: 'settings', title: 'A ring at your mouse', text: 'Hold Win+Shift+X, move towards one of six places and let go. They fit what is under the pointer, and you can arrange them.', say: 'open the settings of the ring', does: 'Arrange it' },
+  { icon: 'pdf', page: 'pdf', title: 'Sign, black out and change PDFs', text: 'Say “Take out my address”. I show every place first, remove it and check that it is gone. Your signature is kept encrypted, and I ask each time.', does: 'Open a PDF' },
+  { icon: 'doctor', page: 'doctor', title: 'Check a spreadsheet', text: 'I look for sums that stop too early, numbers typed over formulas and nine other slips, and repair a copy with you. Ask “Why is this number so high?”.', does: 'Check one' },
+  { icon: 'comments', page: 'comments', title: 'Work through comments', text: 'One decision at a time in a Word document, a Google Doc or a PDF. For Word and Google Docs you get a copy with tracked changes and answers.', does: 'Open a document' },
+  { icon: 'video', page: 'video', title: 'Ask about a video, or have it done', text: 'Ask, and I play the answer from its place. Say “Do what this video does”, and I follow the steps in a copy of your file.', does: 'Open Videos' },
+  { icon: 'templates', page: 'templates', title: 'Templates that fill themselves in', text: 'Say “Make this a template”, and I find what changes in it. Then type its mark, such as ;offer, in any program.', does: 'Open Templates' },
+  { icon: 'webtable', page: 'webtable', title: 'Turn a website into a table', text: 'You choose the columns, and it goes to Excel, CSV or Google Sheets. Ask for the same again, and I show what is new, changed or gone.', does: 'Make a table' },
+  { icon: 'marks', page: 'marks', title: 'Mark the sentences that matter', text: 'A few calm marks on the words that count, in web pages, other windows, PDF and Word files. Down and Up go from one to the next.', does: 'See how' },
+  { icon: 'proof', page: 'proof', title: 'A quiet proofreader', text: 'Switch it on, and I underline slips when you pause. It happens on this PC. Ctrl+. takes the correction.', does: 'Open Proofreader' },
+  { icon: 'mic', small: true, title: 'Talk the way you talk', text: 'I understand more everyday English from many places. Teach me your own words: “When I say the board deck, I mean the slides for the board”.' },
+  { icon: 'clock', small: true, title: 'How long will that take?', text: 'Ask, and a ring on my bar shows the minutes until that job is done. I only say it when you ask.' },
+  { icon: 'folder', small: true, title: 'Ask Bob in the right-click menu', text: 'For one file or hundreds, and for folders. On Windows 11 it is under “Show more options”.' },
+  { icon: 'browserlink', small: true, title: 'Send to Bob from your browser', text: 'Right-click words or a link. The extension is new as well, so reload it once.' },
+  { icon: 'keys', small: true, title: 'Quicker ways', text: 'Off until you turn it on. When you press the same button again and again, I show you its keys once.' },
+];
+
+export const SEVEN = [
   { icon: 'flow', page: 'crew', title: 'Ask me things while I work', text: 'Ask three questions in the middle of a job. Each gets a card of its own, and the job goes on. Say “show me everything you’re doing” to see it all.', say: 'show me everything you’re doing', does: 'See it all' },
   { icon: 'browserlink', page: 'browserlink', title: 'A browser link that sets itself up', text: 'Say “Connect to Chrome”. Then switch on All sites, or press Add and type an address. I still ask before I send, buy, delete or sign in.', does: 'Connect a browser' },
   { icon: 'search', title: 'The right box, the right tab', text: 'I look where the cursor is before I type, and stop when it moves. “Close the tab with the invoice” closes that one, and “undo that” brings it back.' },

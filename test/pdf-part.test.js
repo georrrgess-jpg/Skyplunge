@@ -129,6 +129,8 @@ test('what is said finds the file, opens the page with it and says what comes', 
   assert.equal(await b.say('sign me up for the newsletter'), null);
   assert.match(b.api.workshop(file, 'change Monday to Friday'), /“lease\.pdf” is open in my window/);
   assert.deepEqual((await b.call('given')).wish, { tool: 'change', from: 'Monday', to: 'Friday' });
+  assert.match(b.api.sign(file), /Nothing is signed until you say yes/, 'the way in for the right-click menu');
+  assert.deepEqual([(await b.call('given')).wish, b.asked.length], [{ tool: 'sign' }, 0]);
 });
 
 test('a Word document comes in as a PDF, also with LibreOffice, and goes out as one', async (t) => {

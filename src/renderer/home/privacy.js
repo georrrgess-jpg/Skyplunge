@@ -82,7 +82,7 @@ const OTHERS = [
   ['chart', 'ESPN and the BBC', 'Which team or league, or which kind of headlines.'],
   ['layout', 'Wikimedia Commons and Openverse', 'What you want to see pictures of, and the name of a thing when I explain it with a photo. They don’t learn who asks.'],
   ['guard', 'Domain registries', 'The name of a site, to see how old it is. I ask you first.'],
-  ['gift', 'GitHub', 'Once a day the question which version of me is the newest.'],
+  ['gift', 'GitHub', 'Once a day the question which version of me is the newest. The downloads for photo search come from there too.'],
 ];
 
 export async function mount(el, { call, on, ui, go }) {

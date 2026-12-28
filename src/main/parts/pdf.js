@@ -390,6 +390,8 @@ module.exports = (ctx) => {
   talk.on?.('stopped', stop);
 
   return { give, bring,
+    /** From the right-click menu: the page opens at the line to sign, and there they are asked before anything is signed. */
+    sign(file) { bring(file, { tool: 'sign' }); return SAYS.sign; },
     /** For the model: opens a file with what shall be done, in words. @returns what to say about it */
     workshop(file, how = '') {
       const wish = (how && (command(`${how} in this pdf`) || command(`${how} this pdf`))) || { tool: '' };
