@@ -36,7 +36,10 @@ function zoneOf(now, w) {
     if (now.type === DOCUMENT) return 'page';
     if (typed(now) && (BAR.test(name) || BAR_ID.test(now.id || ''))) return 'address';
     if (now.inPage !== false) return ''; // it cannot tell what is the browser's and what is the page's
-    return typed(now) && FINDS.test(name) ? 'find' : 'bar';
+    if (!typed(now)) return 'bar';
+    if (FINDS.test(name)) return 'find';
+    // In a language that is not among these the bar is known by what it shows or by being so long, and the other box is a short one.
+    return (now.value && ADDRESS(now.value.trim())) || now.w > 13 * now.h ? 'address' : 'find';
   }
   if (w?.exe === 'explorer' && typed(now) && BAR.test(name)) return 'address';
   if (now.type === DOCUMENT) return 'page';
@@ -120,7 +123,7 @@ function fits(m, now, w) {
   switch (m.kind) {
     case 'address': return !zone ? now.inPage === undefined : zone === 'address' && (!m.fresh || now.value == null ? !now.long : /^(?:$|(?:chrome|edge|about|brave|vivaldi|opera)[:-]|chrome-extension:|moz-extension:)/i.test(now.value.trim()));
     // Some sites answer ctrl+f with a box of their own. One that merely had the cursor before is no box to find something in.
-    case 'find': return zone === 'find' || (typed(now) && zone !== 'address' && zone !== 'bar' && (FINDS.test((now.name || '').trim()) || SEARCHES.test(now.name || ''))) || (!zone && typed(now));
+    case 'find': return zone === 'find' || (typed(now) && zone !== 'address' && zone !== 'bar' && !!m.was && !covers(m.was, now)) || (typed(now) && zone !== 'address' && zone !== 'bar' && (FINDS.test((now.name || '').trim()) || SEARCHES.test(now.name || ''))) || (!zone && typed(now));
     case 'search': return typed(now) && zone !== 'address' && zone !== 'find' && zone !== 'bar' && (web || SEARCHES.test(now.name || ''));
     case 'site': return isIts(m.place, now, web);
     case 'inside': return !['address', 'find', 'bar'].includes(zone);
@@ -171,7 +174,7 @@ async function reach(bob, m, now, w, signal) {
   if (m.kind === 'site') return goInto(bob, m.place, signal);
   // A second new tab would be one too many: in the first the bar is only a key away.
   if (m.kind === 'address') await press(web ? (m.keys === 'ctrl+l' ? 'alt+d' : 'ctrl+l') : 'alt+d');
-  else if (m.kind === 'find' || (m.kind === 'search' && m.keys !== '/')) await press(m.keys || 'ctrl+f');
+  else if (!m.once && (m.kind === 'find' || (m.kind === 'search' && m.keys !== '/'))) await press(m.keys || 'ctrl+f');
   else return null;
   for (const end = Date.now() + AGAIN_MS; ; await sleep(15)) {
     now = await read(bob, signal, { where: true });

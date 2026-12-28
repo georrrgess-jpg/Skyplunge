@@ -159,9 +159,9 @@ async function browser(t, tabs = ['YouTube'], { exe = 'chrome', words = null, ..
   /** Says it, for what is done without the model. */
   b.says = async (text) => {
     r.log.length = 0;
-    talk.submit(text);
-    for (let i = 0; i < 40; i++) await sleep(5);
-    if (!r.agent.approval) await r.idle();
+    const done = Promise.resolve(talk.submit(text)).catch(() => {});
+    for (let over = false; !over && !r.agent.approval && !b.waits?.(); ) over = await Promise.race([done.then(() => true), sleep(10).then(() => false)]);
+    if (!r.agent.approval && !b.waits?.()) await r.idle();
     return r.captions.at(-1);
   };
   return b;

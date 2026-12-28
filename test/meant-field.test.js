@@ -191,3 +191,38 @@ test('what is pasted is looked after like what is typed', async (t) => {
   assert.match(await b.wish('go to the news', 'key ctrl+l', 'paste https://example.com/news'), /the address bar has not taken the cursor/);
   assert.ok(!b.log.includes('key ctrl+v'), b.log.join());
 });
+
+test('“find on this page” types into that box only, also when it was open already or has a name in another language', async (t) => {
+  const b = await browser(t, ['Rules']);
+  assert.match((await b.says('find deposit on this page')) || '', /Searched here/);
+  assert.deepEqual(b.went, [{ into: 'Find', text: 'deposit' }]);
+  assert.equal(b.box('Search').value, '');
+
+  // The site has a box with the cursor in it, and the shortcut is swallowed: a program that only asks for any box would type there.
+  const deaf = await browser(t, ['Rules']);
+  deaf.focusOn(deaf.box('Search'));
+  deaf.deaf.add('ctrl+f');
+  await deaf.says('find deposit on this page');
+  assert.deepEqual([deaf.box('Search').value, deaf.went], ['', []]);
+
+  const other = await browser(t, ['Rules']);
+  other.find.name = 'Znajdź';
+  other.bar.name = 'Pasek adresu i wyszukiwania';
+  await other.says('find deposit on this page');
+  assert.deepEqual(other.went.map((x) => x.text), ['deposit']);
+  other.focusOn(other.bar);
+  assert.equal(zoneOf(await other.uia.focused({ where: true, value: true }), CHROME), 'address');
+});
+
+test('a page of the browser’s own is only typed into a new and empty tab', async (t) => {
+  const b = await browser(t, ['Mail']);
+  b.focusOn(b.bar);
+  await b.agent.open('chrome://history');
+  assert.deepEqual([b.strip.length, b.went], [2, [{ into: 'Address and search bar', text: 'chrome://history' }]]);
+  const deaf = await browser(t, ['Mail']);
+  deaf.focusOn(deaf.bar);
+  deaf.deaf.add('ctrl+t');
+  deaf.deaf.add('ctrl+l');
+  await assert.rejects(deaf.agent.open('chrome://history'), /nothing was typed/);
+  assert.deepEqual([deaf.went, deaf.bar.value], [[], deaf.tab().url]);
+});
