@@ -19,7 +19,7 @@ const HERE = [
   ['writing', 'Your phrases and your style', 'Encrypted with your Windows account, like the sentences I learn while you write.'],
   ['proof', 'What the proofreader reads', 'The paragraph you are in, only while you are in it. I keep the words you taught me, encrypted, and never the text.'],
   ['templates', 'Your templates', 'Plain files in Documents, Bob, Templates. The letters you type are compared with your marks in memory and forgotten at once.'],
-  ['templates', 'Texts you write again and again', 'To notice them I keep numbers made from the words, never the words. They can’t be turned back, and go after 30 days.'],
+  ['templates', 'Texts you write again and again', 'To notice them I read the field when you pause. I keep numbers made from its words, never the words, for 30 days.'],
   ['lock', 'Passwords and sign-ins', 'Encrypted with your Windows account. My own browser keeps its sign-ins apart from yours.'],
 ];
 const HERE_TOOLS = [

@@ -213,7 +213,7 @@ export async function mount(el, { call, on, ui }) {
 
   // --- how marks work -----------------------------------------------------------------------------------------------------
   const marks = switchRow({ title: 'Marks while I type', sub: 'Never in password boxes.', on: false, change: async (v) => { state = await ask('turn', { on: v }); draw(); } });
-  const often = switchRow({ title: 'Suggest a template', sub: 'When you have written nearly the same text three times. I keep numbers made from the words for 30 days, never the text.', on: false, change: async (v) => { state = await ask('prefs', { notice: v }); draw(); } });
+  const often = switchRow({ title: 'Suggest a template', sub: 'When you have written nearly the same text three times. For that I read the field when you pause, and keep only numbers made from its words, for 30 days.', on: false, change: async (v) => { state = await ask('prefs', { notice: v }); draw(); } });
   const off = input({ placeholder: 'putty, notion', maxLength: 4000, spellcheck: false, autocomplete: 'off' }), offField = field('Marks are off in these programs', off, 'With commas between them.');
   off.addEventListener('change', () => ask('prefs', { blocked: list(off.value) }).then((v) => { state = v; offField.wrong(''); }, (e) => !closed && offField.wrong(e.message)));
   const where = row({ mark: icon(...ICONS.folder), title: 'They are simple files', sub: 'In your Documents.', acts: [button('Open the folder', () => ask('show', {}).catch(complain))] });

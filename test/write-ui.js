@@ -69,7 +69,7 @@ for (const [width, theme] of [[1180, 'dark'], [460, 'light']]) test(`a pasted ma
   await clean(r, `templates list ${width}`);
   await p.getByRole('button', { name: 'More for Thank you' }).click();
   await p.getByRole('menuitem', { name: 'Delete' }).click();
-  await p.getByText('“Thank you” is deleted.').waitFor();
+  await p.getByText('“Thank you” is deleted.').first().waitFor();
   await r.press('Undo');
   await p.locator('.tp-list .row', { hasText: 'Thank you' }).waitFor();
   await p.locator('.tp-list .row', { hasText: ';offer' }).getByRole('button', { name: /Change/ }).click();
