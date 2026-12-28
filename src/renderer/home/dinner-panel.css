@@ -22,13 +22,6 @@
 .dinner-form > * + * { margin-top:var(--gap-3); }
 .dinner-form > .acts { margin-top:var(--gap-4); }
 .dinner-n { display:inline-grid; place-items:center; width:calc(24px * var(--text)); height:calc(24px * var(--text)); margin-right:10px; border-radius:50%; font-size:var(--t-2); font-weight:var(--w-3); letter-spacing:0; color:var(--area); background:color-mix(in srgb,var(--area) 16%,transparent); }
-.dinner-chips { display:flex; flex-wrap:wrap; gap:6px; }
-.dinner-chips .daily-tick { padding:0 13px; border-radius:calc(var(--hit) / 2); background:var(--fill-2); font-weight:var(--w-2); color:var(--dust); }
-.dinner-chips .daily-tick:hover { background:var(--fill-3); color:var(--cream); }
-.dinner-chips .daily-tick:has(:checked) { color:var(--cream); background:color-mix(in srgb,var(--area) 18%,transparent); box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--area) 62%,transparent); }
-.dinner-chips .daily-tick:focus-within { outline:2px solid var(--cream); outline-offset:2px; }
-.dinner-chips input { position:absolute; opacity:0; pointer-events:none; }
-.dinner-chips .daily-tick:has(:checked)::before { content:'✓'; margin-right:-2px; color:var(--area); }
 .dinner-first { margin-bottom:var(--gap-4); }
 .dinner-first .k-example { width:100%; margin:0; }
 .dinner-first .k-art canvas { width:76px; }

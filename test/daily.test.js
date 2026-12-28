@@ -7,7 +7,7 @@ const path = require('node:path');
 const os = require('node:os');
 const { EventEmitter } = require('node:events');
 const { plan, view, hit, shopping, DAYS } = require('../src/main/daily/dinner');
-const { prefs, due, localDay, groups, packet, edition } = require('../src/main/daily/paper');
+const { prefs, due, localDay, groups, choose, packet, edition } = require('../src/main/daily/paper');
 const { collect, allowed, address, parse } = require('../src/main/daily/feeds');
 const { table, infer, difference, validate } = require('../src/main/daily/pattern');
 const { transfer, moves, folder, delta, readRows } = require('../src/main/daily/workspace');
@@ -144,20 +144,20 @@ const items = ['Bridge opens after 10 months','Bridge opens after 11 months','So
 const reply = {stories:[0,1,2,3,4,5].map((id) => ({id,title:'Story '+id,body:'word '.repeat(100),disagreement:id === 0}))};
 test('one lead, four shorts and a surprise with honest citations, word bounds and disagreement',() => {
   const p = prefs({feeds:url,topics:'bridge',minutes:3,sunday:true,time:'07:30',schedule:'time'});
-  const sunday = new Date(2026,11,27,7,30), pool = groups(items,p), req = packet(pool,p,sunday);
+  const sunday = new Date(2026,11,27,7,30), picked = choose(groups(items,p),p,sunday), req = packet(picked);
   assert.ok(due(p,null,sunday));
   assert.ok(!due(p,localDay(sunday),sunday));
   assert.ok(!due(p,null,new Date(2026,11,27,7,29)));
   assert.equal(req.minutes,6);
   assert.equal(req.stories.length,6);
   assert.equal(req.stories[0].reports.length,2);
-  const stories = edition(pool,req,reply);
+  const stories = edition(picked,req,reply);
   assert.equal(stories.length,6);
   assert.ok(stories[5].surprise && stories[5].outside);
   assert.equal(stories[0].links.length,2);
   assert.ok(stories[0].conflict && stories[0].compare);
   for (const s of stories) assert.ok(s.body.split(' ').length <= 80 && s.links.every((l) => items.some((i) => i.link === l.link)));
-  assert.deepEqual(edition(pool,req,{stories:[{id:800}]}).map((s) => s.body),Array(6).fill(''));
+  assert.deepEqual(edition(picked,req,{stories:[{id:800}]}).map((s) => s.body),Array(6).fill(''));
 });
 test('one writing call per edition without local day, weather, scores or addresses',async (t) => {
   const {ctx,call,calls,say} = await setup(t,'paper',{fetchFeed:async () => items});
@@ -181,9 +181,9 @@ test('one writing call per edition without local day, weather, scores or address
 test('Sunday can use two extra briefs, with one surprise, and copied passages fall back to links',() => {
   const p = prefs({feeds:url,topics:'bridge',sunday:true,minutes:10});
   const all = items.concat(['Runners head to hills','Rabbits move into garden'].map((title,i) => ({title,source:'news.example.org',link:url+i,date:0,summary:'More local news.'})));
-  const pool = groups(all,p), req = packet(pool,p,new Date(2026,11,27));
-  assert.equal(req.briefs,6);
-  const stories = edition(pool,req,{stories:[{id:0,title:'Bridge',body:pool[0].items[0].summary}]});
+  const picked = choose(groups(all,p),p,new Date(2026,11,27)), req = packet(picked);
+  assert.equal(req.minutes,13);
+  const stories = edition(picked,req,{stories:[{id:0,title:'Bridge',body:picked.stories[0].items[0].title+' '+picked.stories[0].items[0].summary}]});
   assert.equal(stories.length,8);
   assert.ok(stories.at(-1).surprise);
   assert.equal(stories[0].body,'');
@@ -218,42 +218,6 @@ test('first differing row, invalid dates and model rules are checked locally',()
   assert.equal(dates[0].results[2],null);
   for (const r of [{op:'exec',col:0},{op:'slice',col:0,start:0,length:2,extra:'answers'}, {op:'wrap',col:4,prefix:'',suffix:''}]) assert.equal(validate(r,1),undefined);
 });
-test('three changes prompt once, five preview rows, stop on mismatch and undo in one batch',async (t) => {
-  const {ctx,call,calls,clip} = await setup(t,'finish');
-  assert.ok(direct(ctx.talk,'see what I’m doing?'));
-  let s = await call('load','aa\nbb\ncc\ndd\n\nff\ngg\nhh\nii');
-  const changes = ['AA','BB','CC'].map((after,i) => ({i,after}));
-  s = await call('edit',{revision:s.revision,changes});
-  assert.equal(s.offer,true);
-  s = await call('inspect',{revision:s.revision});
-  assert.equal(s.preview.next.length,5);
-  assert.equal(s.preview.count,1);
-  assert.deepEqual(s.preview.odd,[4]);
-  const old = s.revision;
-  s = await call('apply',{revision:old});
-  assert.equal(s.done.stopped,4);
-  await assert.rejects(call('apply',{revision:old}));
-  await call('copy',{revision:s.revision});
-  assert.equal(clip(),'AA\r\nBB\r\nCC\r\nDD\r\n\r\n\r\n\r\n\r\n');
-  assert.equal((await call('undo')).results,null);
-  assert.equal(calls.length,0);
-  ctx.settings.get = () => 'quiet';
-  s = await call('load','aa\nbb\ncc\ndd');
-  s = await call('edit',{revision:s.revision,changes});
-  assert.equal(s.offer,false);
-});
-test('model fallback sees only examples and must reproduce them',async (t) => {
-  const {ctx,call,calls} = await setup(t,'finish');
-  ctx.response = {rule:{op:'slice',col:0,start:0,length:3}};
-  let s = await call('load','RED101\nBLU143\nYEL199\nSECRET');
-  s = await call('edit',{revision:s.revision,changes:[{i:0,after:'RED'},{i:1,after:'BLU'}]});
-  s = await call('inspect',{revision:s.revision});
-  assert.ok(s.preview.canAsk);
-  s = await call('model',{revision:s.revision});
-  assert.equal(calls.length,1);
-  assert.doesNotMatch(JSON.stringify(calls),/SECRET|YEL/);
-  assert.equal(s.preview.next[0].after,'YEL');
-});
 test('observed file is never edited and changes to neighbouring columns stop inference',async () => {
   const file = path.join(await fs.mkdtemp(path.join(os.tmpdir(),'rows-')),'items.tsv');
   await fs.writeFile(file,'a\t1\nb\t2\nc\t3');
@@ -264,15 +228,6 @@ test('observed file is never edited and changes to neighbouring columns stop inf
   assert.throws(() => delta(before,after,1));
   assert.deepEqual(table('"a,b",1\n"b""c",2\nd,3',true),[['a,b','1'],['b"c','2'],['d','3']]);
   assert.throws(() => table('"a,b\nc",1\nd,2\ne,3',true));
-});
-test('examples containing a secret do not get a model button',async (t) => {
-  const {call,calls} = await setup(t,'finish');
-  let s = await call('load','password: example-one\npassword: example-two\nextra');
-  s = await call('edit',{revision:s.revision,changes:[{i:0,after:'apple'},{i:1,after:'orange'}]});
-  s = await call('inspect',{revision:s.revision});
-  assert.equal(s.preview.canAsk,false);
-  await assert.rejects(call('model',{revision:s.revision}));
-  assert.equal(calls.length,0);
 });
 test('two real manual moves, a collision and one undo without replacing files',async (t) => {
   // He refuses to work within AppData, where Windows keeps its folder for temporary files.

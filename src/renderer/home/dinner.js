@@ -320,7 +320,7 @@ export async function mount(el, opts) {
   }
   // Three questions, with an answer in each already, so that one press gives a week.
   function form({card:c,usual,kitchens,pending}) {
-    const chips = (names,on,label) => h('div',{role:'group','aria-label':label,class:'dinner-chips'},names.map((n) => { const [value,words] = [n,n].flat(); return tick(names === DAYS ? n.slice(0,3) : words,on.includes(value)); }));
+    const chips = (names,on,label) => h('div',{role:'group','aria-label':label,class:'daily-chips'},names.map((n) => { const [value,words] = [n,n].flat(); return tick(names === DAYS ? n.slice(0,3) : words,on.includes(value)); }));
     const values = (box,names) => names.map((n) => [n].flat()[0]).filter((_,i) => box.children[i].querySelector('input').checked);
     const own = listed(c.allergies), known = (x) => usual.find((u) => u.toLowerCase() === x.toLowerCase());
     const allergies = chips(usual,own.map(known).filter(Boolean),'Common allergies');
