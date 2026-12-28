@@ -44,7 +44,8 @@
   --t-2: calc(13px * var(--text)); /* second lines */
   --t-3: calc(15px * var(--text)); /* text, and the title of a row */
   --t-4: calc(18px * var(--text)); /* the head of a section, a question */
-  --t-5: calc(24px * var(--text)); /* the title of a page */
+  --t-5: calc(24px * var(--text)); /* a large figure, a question that has the page to itself */
+  --t-title: min(calc(28px * var(--text)), 11vw); /* the title of a page */
   --t-6: calc(32px * var(--text)); /* the start page, large figures */
   --w: 450; --w-2: 600; --w-3: 700;
   --lh-1: 1.25; --lh: 1.45; /* titles, text */
