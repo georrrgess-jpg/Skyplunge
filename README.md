@@ -6,7 +6,7 @@ Bob lives at the top of your Windows screen. Press **Ctrl+Shift+Space**, say wha
 
 ## Bob 6.4 preview
 
-This local Windows preview focuses on drawing in Paint, recognizing menus and carrying out spoken instructions in order.
+This version focuses on drawing in Paint, recognizing menus and carrying out spoken instructions in order.
 
 | Try this | What happens |
 | --- | --- |

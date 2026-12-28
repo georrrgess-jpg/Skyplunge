@@ -25,7 +25,7 @@ If "backups stay local" and "push so that others can see it" pull in different d
 | | |
 | --- | --- |
 | Published version | 4.2.0, from commit `ea99424` (Windows run 51909349403, 44 of 44 green) |
-| Version in this checkout | 6.4.0 local preview on `codex/bob-workspace-7321b80`, based on the 6.3 handoff `e87bcbc`. Ask before publishing Bob. |
+| Version in this checkout | 6.4.0 local preview on `codex/bob-workspace-7321b80`, based on the 6.3 handoff `e87bcbc`. The owner approved publishing 6.4.0; see Claims. |
 | Shared branch | `claude/dazzling-ritchie-sf1bvx` (also the default branch) |
 | Download | <https://github.com/georrrgess-jpg/skyplunge/releases/latest/download/Bob-Setup.exe> |
 
@@ -125,7 +125,7 @@ Who works where right now. A request to others, not a lock. Only seen once it is
 
 | Area (paths) | Branch | What for | Since (UTC) | Until (UTC) |
 | --- | --- | --- | --- | --- |
-| Publishing 4.8.0: only the two checks named in the newest handoff are left | `claude/release-4.8.0-3e27` | Stopped here for the owner's decision. The owner wants to be asked again before the release | 2026-12-27 00:55 | 2026-12-27 12:00 |
+| Publishing 6.4.0 (contains 4.8.0; takes over that claim, which had run out): version, news, README, release | `codex/bob-workspace-7321b80` | The owner approved 6.4.0. Waiting for a green Windows run | 2026-12-28 00:30 | 2026-12-28 12:00 |
 
 ## Handoffs
 
