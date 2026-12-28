@@ -87,4 +87,4 @@ async function pdf(buf, out, { pause, see } = {}) {
   }
 }
 
-module.exports = { pdf };
+module.exports = { pdf, load };

@@ -5,7 +5,8 @@ const zlib = require('zlib');
 
 const LARGEST = 120 << 20;
 
-/** @returns { get(name) text or '', names, with(changes) the whole archive again with these texts in it } */
+/** @returns { get(name) text or '', names, with(changes) the whole archive again with these texts in it;
+ *  null takes a file out, and a name that was not there is added at the end } */
 function book(buf) {
   let end = -1;
   for (let i = buf.length - 22; i >= Math.max(0, buf.length - 65600); i--) if (buf.readUInt32LE(i) === 0x06054b50) { end = i; break; }
@@ -24,7 +25,10 @@ function book(buf) {
     const e = entries.find((x) => x.name === name);
     return e ? (e.method === 0 ? e.data : zlib.inflateRawSync(e.data, { maxOutputLength: LARGEST })).toString('utf8') : '';
   };
-  return { names: entries.map((e) => e.name), get, with: (changes) => pack(entries.map((e) => (Object.hasOwn(changes, e.name) ? fresh(e.name, changes[e.name], e.head) : e))) };
+  return { names: entries.map((e) => e.name), get, with: (changes) => pack([
+    ...entries.filter((e) => changes[e.name] !== null).map((e) => (Object.hasOwn(changes, e.name) ? fresh(e.name, changes[e.name], e.head) : e)),
+    ...Object.keys(changes).filter((n) => changes[n] !== null && !entries.some((e) => e.name === n)).map((n) => fresh(n, changes[n])),
+  ]) };
 }
 
 function fresh(name, text, was) {

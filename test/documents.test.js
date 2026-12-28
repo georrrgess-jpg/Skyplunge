@@ -25,7 +25,7 @@ function rig(t, { parts = {}, ...options } = {}) {
     app: { getPath: () => dir }, talk,
     home: { page: (name, api) => { assert.equal(name, 'documents'); state.api = api; }, window: () => win, tell: (page, data) => state.told.push(data) },
     electron: { safeStorage: { isEncryptionAvailable: () => true, encryptString: (s) => Buffer.from('#' + Buffer.from(s).toString('base64')), decryptString: (b) => Buffer.from(b.toString().slice(1), 'base64').toString() } },
-    parts: { changes: give('changes'), manuscript: give('manuscript'), evidence: give('evidence'), paperwork: give('paperwork'), ...parts },
+    parts: { changes: give('changes'), manuscript: give('manuscript'), comments: give('comments'), doctor: give('doctor'), evidence: give('evidence'), paperwork: give('paperwork'), ...parts },
   };
   state.part = install(ctx);
   state.enter = () => { const got = state.api.enter(); state.id = got.id; return got; };
