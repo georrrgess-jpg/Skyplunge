@@ -104,7 +104,7 @@ export async function mount(el, { call, on, ui, go }) {
     now,
     section('Where your things go', {}, tabs('Where your things go', PARTS.map(([id, title]) => [id, title]), 'here', turn), text, part),
     notes('Good to know', [
-      [sign('shield'), 'What I never do', 'Type into password boxes, or control programs that run as administrator.'],
+      [sign('shield'), 'What I never do', 'Type into boxes that Windows marks as password boxes, or control programs that run as administrator.'],
       [sign('eye'), 'Private windows', 'I leave them out where the browser marks them. Chrome doesn’t mark incognito windows, so mute me or let me rest there.'],
       [sign('check'), 'Look it over', 'I ask first, and this PC checks that I do. Still, look over what I do when it matters.'],
     ]),
