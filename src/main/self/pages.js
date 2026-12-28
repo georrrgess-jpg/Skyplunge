@@ -12,30 +12,34 @@ const ALSO = {
   tasks: 'to-?dos?|to-?do list|reminders|timers|task list|list of tasks|alarms',
   crew: 'jobs|background jobs|jobs page|what you(?:\'re| are) working on|work in progress|everything you(?:\'re| are) doing',
   history: 'what you(?:\'ve| have)? (?:done|did)(?: (?:lately|recently|before|so far|today|for me))?|undo (?:list|history|page)|activity|past work|job history|log|list of what you did',
-  coach: 'costs?|spending|money|bill|what you(?:\'ve)? cost(?: me)?|how much you(?:\'ve)? cost(?: me)?|how much i(?:\'ve)? spen[dt](?: on you)?|expenses|usage',
+  documents: 'documents?(?: page| tools?)?|document helpers?',
+  learn: 'learn(?:ing)?(?: page| tools?)?|school(?: page| tools?)?',
+  everyday: 'every ?day(?: page| tools?)?|daily (?:tools?|helpers?)',
+  automate: 'automat(?:e|ion)(?: page| tools?)?',
+  coach: 'cost coach|costs?|spending|money|bill|what you(?:\'ve)? cost(?: me)?|how much you(?:\'ve)? cost(?: me)?|how much i(?:\'ve)? spen[dt](?: on you)?|expenses|usage',
   review: 'reviews?|preview page|changes to review',
   rules: 'rules|automations?|when this do that|triggers',
   skills: 'skills|routines|what i(?:\'ve| have)? taught you|what you(?:\'ve| have)? been taught|macros',
   spaces: 'setups?|layouts?|workspaces?',
   tutorials: 'tutorials?|how-?tos?|walkthroughs?',
-  quick: 'desktop tools|tool shortcuts',
+  quick: 'desktop tools|tool shortcuts|side panel (?:settings|options)|quick access',
   calendar: 'calendar|agenda|schedule|appointments?|diary|planner',
   movies: 'movie night|movies?|films?|movie picker',
   writing: 'writing (?:page|helper|assistant|tools)|dictation(?: page)?|snippets',
   dinner: 'dinner(?: planner| plan)?|meal plan(?:ner)?|recipes?|meals',
   paper: 'morning paper|newspaper|(?:daily )?news(?:letter)?|daily paper|headlines',
-  finish: 'finish it|pattern helper',
-  changes: 'compare files|file comparison|compar(?:e|ison)(?: page)?|differences',
-  manuscript: 'long documents?|manuscripts?|book editor|chapters',
+  finish: 'finish it|pattern helper|fill (?:in )?the rest(?: page)?',
+  changes: 'compare files|compare (?:two )?versions|file comparison|compar(?:e|ison)(?: page)?|differences',
+  manuscript: 'long documents?|long texts?|review a long (?:text|document)|manuscripts?|book editor|chapters',
   browserlink: 'browser (?:link|extension|connection)s?|extensions?|browser extension settings',
   paperwork: 'paperwork|forms?|my details|form filler',
   translation: 'translat(?:e|ion|or)(?: window| page| tool)?|screen translation',
-  guard: 'scam (?:guard|checker|protection)|scams?',
-  camera: 'camera(?: page)?|webcam page|photos? (?:page|tool)',
-  evidence: 'evidence(?: tables?)?|document comparison|comparison tables?',
+  guard: 'scam (?:guard|checker|protection)|scams?|link checker|check (?:a |the )?links?',
+  camera: 'pictures?(?: page)?|camera(?: page)?|webcam page|photos? (?:page|tool)',
+  evidence: 'evidence(?: tables?)?|tables? from (?:my )?files|document comparison|comparison tables?',
   widgets: 'widgets?(?: gallery)?|gadgets',
   memory: '(?:list of )?(?:everything|what|all|the things|things|facts)(?: (?:that )?you(?:\'ve| have)?)? (?:know|remember|learned|stored|saved|kept)(?: (?:about|of) me)?|(?:everything|what|all|the things) (?:that )?you(?:\'ve| have)? (?:know|remember|stored|saved|kept)(?: (?:about|of) me)?|memor(?:y|ies)|facts about me|about me|what is known about me',
-  programs: 'program guides?|programs you know|app guides?|guides? (?:to|for) (?:programs|apps)',
+  programs: 'programs i know|program guides?|programs you know|app guides?|guides? (?:to|for) (?:programs|apps)',
   files: 'files?|documents? (?:page|search|index)|file (?:search|index)|my files page',
   rewind: 'rewind|screen history|timeline',
   connections: 'connections?|accounts?|linked accounts?|connected (?:apps|accounts)|mail (?:account|connection|setup)s?|integrations?',
@@ -90,7 +94,7 @@ function all() {
 const GO = /^(?:open(?: up)?|show(?: me)?|go (?:back )?to|get me to|take me (?:back )?to|bring me to|switch to|bring up|pull up|let me see|let me (?:have a )?look at|i(?: want| need|'d like) to see|jump to|display|launch|where(?:'s| is| are)|where can i (?:find|see)|where do i (?:find|see)|how do i get to|have a look at) (.+)$/;
 const OWN = /^(?:your|bob's|bobs|your own) |\b(?:in|inside|on) (?:your (?:window|menu|app|settings)|bob)$/, KIND = / (?:page|tab|screen|section|part|menu|panel|area|list)$/;
 /** Names that a program or a folder may have as well. Alone they are not taken: “open settings” may be those of Windows. */
-const ELSEWHERE = /^(?:settings|preferences|options|configuration|control panel|calendar|agenda|schedule|appointments?|diary|planner|files?|camera|webcam|tasks?|reminders|timers|alarms|history|activity|log|start|home|overview|movies?|films?|news|headlines|forms?|accounts?|mail .*|money|bill|costs?|expenses|usage|data|security|models?|recipes?|meals|summaries|work ?sheets?|flash ?cards|browser(?! (?:link|connection)s?$) .*|extensions?|documents? .*|skills|routines|rules|layouts?|lessons?|quiz.*|decks?|photos? .*|snippets|games?.*|differences|chapters|privacy|study|discover|translat.*|gadgets|connections?|integrations?|memor(?:y|ies)|dashboard|jobs|main menu|dinner|mistakes|newspaper|what's new|new features|appearance|personali[sz]e|customi[sz]e|themes|my details|setups?|workspaces?|lab|triggers|macros|timeline|to-?dos?|to-?do list|task list|writing|paperwork)$/i;
+const ELSEWHERE = /^(?:documents?|learn(?:ing)?|every ?day|automation|pictures?|play|settings|preferences|options|configuration|control panel|calendar|agenda|schedule|appointments?|diary|planner|files?|camera|webcam|tasks?|reminders|timers|alarms|history|activity|log|start|home|overview|movies?|films?|news|headlines|forms?|accounts?|mail .*|money|bill|costs?|expenses|usage|data|security|models?|recipes?|meals|summaries|work ?sheets?|flash ?cards|browser(?! (?:link|connection)s?$) .*|extensions?|documents? .*|skills|routines|rules|layouts?|lessons?|quiz.*|decks?|photos? .*|snippets|games?.*|differences|chapters|privacy|study|discover|translat.*|gadgets|connections?|integrations?|memor(?:y|ies)|dashboard|jobs|main menu|dinner|mistakes|newspaper|what's new|new features|appearance|personali[sz]e|customi[sz]e|themes|my details|setups?|workspaces?|lab|triggers|macros|timeline|to-?dos?|to-?do list|task list|writing|paperwork)$/i;
 
 /** @param how { here: his window is in front, so that a plain name means his  } @returns { place, name, page } where in his window it is, or null when no page is named or it may not be his */
 function pageFor(s, { here = false } = {}) {

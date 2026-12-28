@@ -1,6 +1,7 @@
-// Small helpers for the pages of Bob's window. Everything shown goes in as text, never as HTML.
+// What the pages of Bob's window are made of, one function for each part, so that no page builds a second kind of its own.
+// Everything shown goes in as text, never as HTML. All of them stand on one page to look at: test/kit-page.js.
 import { arrive, glide, leave, recall } from '../motion.js';
-import { lasts } from '../ease.js';
+import { calm, lasts } from '../ease.js';
 import { say as tell } from '../live.js';
 import { ICONS } from '../icons.js';
 
@@ -31,9 +32,16 @@ export function icon(...paths) {
   return svg;
 }
 
+let count = 0;
+/** A name for an element that another one speaks of. */
+const idOf = (el) => (el.id ||= `kit-${++count}`);
+const LABELABLE = /^(?:INPUT|SELECT|TEXTAREA|METER|PROGRESS|OUTPUT)$/;
+
+// ------------------------------------------------------------------------------ a page, its parts and their sheets ---
 /** The sign of a page, as its head wears it. home.js knows which sign is whose. */
 export const scene = (sign) => [h('span', { class: 'emblem', 'aria-hidden': 'true' }, icon(...sign))];
-/** The head of a page: its sign, its name, one line on what it is for, and what to do first (a button, or acts()). */
+/** The head of a page: its sign, its name, one line on what it is for, and at most one button of 'flow' to begin with (or acts()).
+ *  A page gets it as head(title, text, act): home.js puts the sign in. */
 export const head = (title, text, sign, act) => h('header', { class: 'page-head' }, sign && scene(sign), h('h1', { tabindex: '-1' }, title), text && h('p', {}, text), act && (act.className === 'acts' ? act : h('div', { class: 'acts' }, act)));
 /** Buttons side by side, everywhere in the one order: what leads away, what else there is, and last the one that is meant.
  *  Each is a button, a list of them, or nothing. @param away stands at the other end */
@@ -51,11 +59,22 @@ export async function busy(button, work) {
     button.removeAttribute('aria-busy');
   }
 }
-export const group = (title, ...children) => {
-  const all = children.flat().filter(Boolean), many = all.length > 1 && all.every((x) => /(?:^| )row(?: |$)/.test(x.className || ''));
+const isRow = (x) => /(?:^| )row(?: |$)/.test(x.className || '');
+const sheet = (all, kind = 'card') => {
+  const many = all.length > 1 && all.every(isRow);
   if (many) all.forEach((x) => x.setAttribute('role', 'listitem')); // so that it can be told how many there are
-  return h('section', { class: 'group' }, title && h('h2', {}, title), h('div', { class: 'card', role: many ? 'list' : null }, ...all));
+  return h('div', { class: kind, role: many ? 'list' : null }, ...all);
 };
+/** A sheet for things that belong together. Rows go to its edges; anything else gets room on all sides. */
+export const card = (...children) => {
+  const all = children.flat().filter(Boolean);
+  return sheet(all, all.length && all.every(isRow) ? 'card' : 'card k-free');
+};
+/** A part of a page: its name and one sheet with what is in it, mostly rows. */
+export const group = (title, ...children) => h('section', { class: 'group' }, title && h('h2', {}, title), sheet(children.flat().filter(Boolean)));
+/** A part of a page without a sheet round it, for tools, says, stats, several cards or a reader.
+ *  @param more { text: one line below the name, act: something quiet to press at the right } */
+export const section = (title, { text, act } = {}, ...children) => h('section', { class: 'group' }, h('header', { class: 'k-over' }, h('h2', {}, title), act, text && h('p', {}, text)), ...children);
 /** What is only to be read: side by side and without a sheet, so that it does not look like something to set. @param list [[icon, title, text]] */
 export const notes = (title, list) => h('section', { class: 'group notes' }, title && h('h2', {}, title), h('div', {}, ...list.filter(Boolean).map(([sign, name, text]) => h('div', {}, sign, h('div', {}, h('b', {}, name), h('p', {}, text))))));
 /** @param row { time: words, mark: icon, title, sub, acts: [elements] } */
@@ -63,6 +82,15 @@ export function row({ time, mark, title, sub, acts = [] }) {
   const el = h('div', { class: 'row' }, time && h('time', {}, time), mark && h('span', { class: 'mark' }, mark), h('div', { class: 'grow' }, h('div', { class: 'title' }, title), sub && h('div', { class: 'sub' }, sub)), h('div', { class: 'acts' }, ...acts));
   for (const b of el.lastChild.querySelectorAll('button')) named(b, el);
   return el;
+}
+/** A row that is switched on or off. A press on its words does it as well, since a switch is a small thing to hit.
+ *  @param change (on) => anything; when it throws, the switch goes back and says why  @returns the row, with its switch as .knob */
+export function switchRow({ mark, title, sub, on, change, acts: more = [] }) {
+  const knob = toggle(on, title, change), el = row({ mark, title, sub, acts: [...more, knob] }), small = el.querySelector('.sub');
+  if (small) knob.setAttribute('aria-describedby', idOf(small));
+  el.classList.add('k-switch');
+  el.querySelector('.grow').addEventListener('click', (e) => e.target.closest('a, button, input, select') || getSelection()?.toString() || knob.click());
+  return Object.assign(el, { knob });
 }
 /** By ear, "Forget" eight times over says nothing: each is called by its row as well, "Forget: My sister is Anna". */
 function named(b, at) {
@@ -72,11 +100,21 @@ function named(b, at) {
 export const button = (text, onclick, kind = '') => h('button', { class: `btn ${kind}`.trim(), onclick }, text);
 /** A button that a key presses while its row has the keyboard: "Enter", "Delete", "F2". See rows(). */
 export const keyed = (key, b) => (b.setAttribute('aria-keyshortcuts', key), b);
+/** One ready example on an empty page. All of it can be pressed, and it opens without a key and without cost.
+ *  @param art a small picture of what one gets, or an icon  @param open () => shows it */
+export const example = ({ art, title, text, tag = 'Example', open }) => h('button', { class: 'k-example', onclick: open },
+  h('span', { class: art?.tagName === 'svg' ? 'k-art k-sign' : 'k-art', 'aria-hidden': 'true' }, art), h('span', { class: 'grow' }, h('small', {}, tag), h('b', {}, title), text && h('span', {}, text)), icon(...ICONS.next));
 /** Nothing here yet: what would be, and what to do about it.
- *  @param more { mark: icon, act: button, ghost: [[icon, text]] for a shadow of the real rows, says: [say(...)] up to three examples } */
-export const empty = (title, text, { mark, act, ghost, says } = {}) => h('div', { class: 'empty' },
+ *  @param more { mark: icon, act: button, example: example({ … }), ghost: [[icon, text]] for a shadow of the real rows, says: [say(...)] up to three examples } */
+export const empty = (title, text, { mark, act, ghost, says, example: ready } = {}) => h('div', { class: 'empty' },
   ghost ? h('div', { class: 'ghost', 'aria-hidden': 'true' }, ...ghost.slice(0, 3).map(([sign, words]) => h('div', {}, sign, h('span', {}, words)))) : mark && h('span', { class: 'mark' }, mark),
-  h('b', {}, title), text, act && h('div', {}, act), says?.length && h('div', { class: 'says' }, ...says.slice(0, 3)));
+  h('b', {}, title), text, act && h('div', {}, act), ready, says?.length && h('div', { class: 'says' }, ...says.slice(0, 3)));
+const NOTES = { safe: 'shield', good: 'check', bad: 'warn', wait: 'clock', tip: 'bulb', cost: 'money' };
+/** Small print: one sentence on what happens to their things, or how something stands. Without a kind it is words alone.
+ *  @param kind 'safe' (what stays here and what goes out), 'good', 'bad', 'wait', 'tip' or 'cost'  @param act a link() to go with it */
+export const note = (text, kind = '', act) => h('p', { class: `note${kind && ` signed ${kind}`}` }, NOTES[kind] && icon(...ICONS[NOTES[kind]]), h('span', {}, text, act && ' ', act));
+/** Something to press in the middle of words. */
+export const link = (text, onclick) => h('button', { class: 'inline-link', type: 'button', onclick }, text);
 /** Something could not be read or done: what it was, what is safe, and what to do next.
  *  @param again tries once more  @param acts other buttons  @param details the message, for whoever wants to pass it on */
 export function trouble({ what, means = 'Nothing is lost.', again, acts: more = [], details }) {
@@ -303,16 +341,114 @@ export function dialog({ title, text, body = [], acts: foot, first, wide = false
   let backdrop = false;
   box.addEventListener('pointerdown', (e) => { backdrop = outside(e); });
   box.addEventListener('click', (e) => { if (backdrop && outside(e)) close(); });
+  hush();
   document.body.append(box);
   box.showModal();
   arrive(box, { y: 10, scale: 0.98, time: 220 });
   (first || box.querySelector('.acts button, input') || box).focus?.();
   return close;
 }
-/** A box with its name above it. */
+
+// ------------------------------------------------------------------------------------------------ things to fill in ---
+/** One line to write in, and several. Everything that an <input> takes goes into props. */
+export const input = (props = {}) => h('input', { type: 'text', ...props, class: `input ${props.class || ''}`.trim() });
+/** It grows with what is written, up to a third of the window. */
+export function area({ value = '', ...props } = {}) {
+  const box = h('textarea', { rows: 3, ...props, class: `input k-grows ${props.class || ''}`.trim() });
+  box.value = value;
+  return box;
+}
+/** A drop-down. @param choices [[value, words, one more line]] or words alone  @param fn (value) with the value as it was given, not as text */
+export function select(label, choices, value, fn, props = {}) {
+  const all = choices.map((c) => (Array.isArray(c) ? c : [c, c]));
+  const box = h('select', { 'aria-label': label, ...props, class: `input ${props.class || ''}`.trim() }, all.some((c) => c[2]) && h('button', { type: 'button' }, h('selectedcontent')), ...all.map(([v, words, more]) => h('option', { value: String(v), selected: v === value }, words, more && h('small', {}, more))));
+  if (fn) box.addEventListener('change', () => fn(all[box.selectedIndex]?.[0]));
+  return box;
+}
+/** A drop-down that is shut goes on by one with the arrow keys, as it does everywhere in Windows. Space, or Alt and an arrow, opens it. */
+globalThis.document?.addEventListener?.('keydown', (e) => {
+  const box = e.target, step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+  if (!step || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || box.tagName !== 'SELECT' || box.multiple || box.matches(':open')) return;
+  e.preventDefault();
+  let i = box.selectedIndex + step;
+  while (box.options[i]?.disabled) i += step;
+  if (!box.options[i]) return;
+  box.selectedIndex = i;
+  for (const type of ['input', 'change']) box.dispatchEvent(new Event(type, { bubbles: true }));
+});
+/** A box with its name above it and a word of help below. Only what may stay empty says so: "Name (if you like)".
+ *  @param box an input, area, select, seg or anything else to set
+ *  @returns the field; .wrong('Say which day.') shows what is not right yet, and .wrong('') takes it back */
+export function field(label, box, help) {
+  const own = LABELABLE.test(box.tagName || ''), name = h('span', {}, label), small = h('small', { hidden: !help }, help || ''), el = h(own ? 'label' : 'div', { class: 'labelled' }, name, box, small);
+  if (own) box.removeAttribute?.('aria-label'); // its name can be seen, and need not be said twice
+  else box.getAttribute?.('aria-label') || box.setAttribute?.('aria-labelledby', idOf(name));
+  if (help) box.setAttribute?.('aria-describedby', idOf(small));
+  el.wrong = (words) => {
+    if (small.hidden !== !(words || help) || small.textContent !== (words || help || '')) {
+      small.replaceChildren(...(words ? [icon(...ICONS.warn), words] : [help || '']));
+      small.hidden = !(words || help);
+    }
+    el.classList.toggle('k-wrong', !!words);
+    words ? box.setAttribute('aria-invalid', 'true') : box.removeAttribute('aria-invalid');
+    if (words || help) box.setAttribute('aria-describedby', idOf(small));
+    if (words) tell(words, true), box.focus?.();
+  };
+  return el;
+}
+/** The older name of field(). */
 export const labelled = (label, box, help) => h('label', { class: 'labelled' }, h('span', {}, label), box, help && h('small', {}, help));
-/** Steps close together. @param list [[text or element]] */
-export const steps = (list) => h('ol', { class: 'steps-in' }, ...list.map((x) => h('li', {}, x)));
+/** Several fields side by side where there is room. Give a field the class "k-whole" to let it have the line for itself. */
+export const fields = (...all) => h('div', { class: 'k-fields' }, ...all);
+
+const kindOf = (name) => /\.[a-z\d]{1,8}$/i.exec(name || '')?.[0].toLowerCase() || '';
+/** Where files go in: dropped, or chosen with the button. One area serves the whole page when `over` is the page's element.
+ *  @param title what to put here  @param text what is read, and how large it may be  @param accept ['.pdf', '.docx']
+ *  @param take (files) => work with them; until it is through the area shows that it is busy. When it throws, that is said here
+ *  @param pick () => opens the window of Windows to choose from, for pages that must not see the file itself; else an <input> does it
+ *  @param small one line, for a page that has something already  @returns the area, with .say(text, 'bad') */
+export function drop({ title = 'Drop a file here', text, sign = ICONS.page, accept = [], many = false, most = 0, choose = many ? 'Choose files' : 'Choose a file', take, pick, acts: more = [], over, small = false }) {
+  const box = pick ? null : h('input', { type: 'file', multiple: many, accept: accept.join(','), hidden: true, onchange: () => (go([...box.files]), (box.value = '')) });
+  const words = h('b', {}, title), line = h('p', { role: 'status' }, text || ''), press = button(choose, () => (pick ? work(pick) : box.click()));
+  const el = h('div', { class: `k-drop${small ? ' k-small' : ''}`, role: 'group', 'aria-label': title }, h('span', { class: 'mark' }, icon(...sign)), h('div', { class: 'grow' }, words, line), h('div', { class: 'acts' }, ...more, press), box);
+  let busyNow = false;
+  el.say = (said = text || '', tone = '') => (line.replaceChildren(said), (line.className = tone));
+  async function work(fn) {
+    if (busyNow) return;
+    busyNow = true;
+    el.say();
+    el.setAttribute('aria-busy', 'true');
+    try {
+      await busy(press, fn);
+    } catch (e) {
+      if (e?.message) el.say(e.message, 'bad');
+    }
+    el.removeAttribute('aria-busy');
+    busyNow = false;
+  }
+  function go(files) {
+    const good = files.filter((f) => !accept.length || accept.includes(kindOf(f.name))), fit = good.filter((f) => !most || f.size <= most);
+    if (!files.length) return;
+    if (!good.length) return el.say(`I can’t read ${kindOf(files[0].name) || 'that'} here. What works: ${accept.join(', ').replaceAll('.', '')}.`, 'bad');
+    if (!fit.length) return el.say(`${good[0].name} is too large for me. ${Math.round(most / 1048576)} MB is the most.`, 'bad');
+    work(() => take(many ? fit : fit.slice(0, 1)));
+  }
+  const room = over || el, lit = (on) => {
+    if (el.classList.contains('k-lit') === on) return;
+    el.classList.toggle('k-lit', on);
+    words.textContent = on ? 'Let go, and I have it' : title;
+  };
+  const files = (e) => [...(e.dataTransfer?.types || [])].includes('Files');
+  room.addEventListener('dragover', (e) => files(e) && el.isConnected && (e.preventDefault(), (e.dataTransfer.dropEffect = busyNow || pick ? 'none' : 'copy'), lit(!busyNow && !pick)));
+  room.addEventListener('dragleave', (e) => room.contains(e.relatedTarget) || lit(false));
+  room.addEventListener('drop', (e) => files(e) && el.isConnected && (e.preventDefault(), lit(false), pick || go([...e.dataTransfer.files])));
+  return el;
+}
+
+// --------------------------------------------------------------------------------------- where one is, and which way ---
+/** Steps of something, close together. @param list [text or element]
+ *  @param at which one is being done, from 1: those before it are ticked  @param across side by side, for the stages of a page */
+export const steps = (list, { at = 0, across = false } = {}) => h('ol', { class: `steps-in${across ? ' k-across' : ''}${at ? ' k-going' : ''}` }, ...list.map((x, i) => h('li', { class: at && i + 1 < at ? 'k-done' : at === i + 1 ? 'k-now' : null, 'aria-current': at === i + 1 ? 'step' : null }, across ? h('span', {}, x) : x, at && i + 1 < at ? h('span', { class: 'only-read' }, ' (done)') : null)));
 /** fn(on) is called with the new state; when it fails, the switch goes back and says why. */
 export function toggle(on, label, fn) {
   const el = h('button', { class: 'switch', role: 'switch', 'aria-checked': String(!!on), 'aria-label': label });
@@ -340,9 +476,16 @@ export function meter(label, part = 0) {
   el.set(part);
   return el;
 }
-/** Two pages that belong together, below the head of either. @param all [[page, title]]  @param here the page this is  @param go as the page got it */
-export const tabs = (label, all, here, go) => h('nav', { class: 'seg tabs', 'aria-label': label }, ...all.map(([page, title]) => h('button', { 'aria-current': page === here ? 'page' : null, onclick: () => page !== here && go(page) }, title)));
-/** One of a few. @param choices [[value, text]] */
+/** The sides of one page, or a few pages that belong together, below the head. For something to set, take seg().
+ *  @param all [[id, title, how many]]  @param here the one that is shown  @param go (id) shows another
+ *  @returns the row; .set(id) when another one is shown without a press */
+export function tabs(label, all, here, go) {
+  const el = h('nav', { class: 'seg tabs', 'aria-label': label }, ...all.map(([id, title, n]) => h('button', { onclick: () => here !== id && (el.set(id), go(id)) }, h('span', {}, title), n !== undefined && h('small', {}, String(n)))));
+  el.set = (id) => ((here = id), [...el.children].forEach((b, i) => (all[i][0] === id ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'))));
+  el.set(here);
+  return el;
+}
+/** One of a few, all of them in sight. With more than four, or long words, take select(). @param choices [[value, text]] */
 export function seg(label, choices, value, fn) {
   const box = h('div', { class: 'seg', role: 'radiogroup', 'aria-label': label });
   const pick = (v) => [...box.children].forEach((b, i) => (b.setAttribute('aria-checked', String(choices[i][0] === v)), (b.tabIndex = choices[i][0] === v ? 0 : -1)));
@@ -360,6 +503,31 @@ export function arrows(e) {
   next.focus();
   next.click();
 }
+/** When a tool was last used, in as few words as will do. */
+export function lately(at, now = Date.now()) {
+  if (!at) return '';
+  const day = new Date(now).setHours(0, 0, 0, 0);
+  return `Used ${at >= day ? 'today' : at >= day - DAY ? 'yesterday' : at >= day - 6 * DAY ? new Date(at).toLocaleDateString([], { weekday: 'long' }) : new Date(at).toLocaleDateString([], { day: 'numeric', month: 'short' })}`;
+}
+/** A tool on an overview: its sign, its name, one line on what it does, and when it was last used.
+ *  @param area the page it leads to, whose colour it wears  @param used a time, or words of its own ("12 cards for today")
+ *  @param pin { on, set: (on) => … } to keep it in the list at the left */
+export function tool({ area: name, sign, title, text, used, open, pin }) {
+  const last = typeof used === 'number' ? lately(used) : used;
+  const el = h('div', { class: 'k-tool', 'data-area': name }, h('button', { onclick: open }, h('span', { class: 'mark' }, icon(...sign)), h('b', {}, title), h('span', {}, text), last && h('small', {}, last)));
+  if (!pin) return el;
+  const b = h('button', { class: 'icon-btn', onclick: () => set(!pin.on, pin.set(!pin.on)) }, icon(...ICONS.pin));
+  const set = (on) => ((pin.on = on), b.setAttribute('aria-pressed', String(on)), b.setAttribute('aria-label', `Keep in the list: ${title}`), (b.title = on ? 'Take out of the list' : 'Keep in the list'));
+  set(!!pin.on);
+  el.append(b);
+  return el;
+}
+/** The tools of an overview, side by side. */
+export const tools = (...all) => h('div', { class: 'k-tools' }, ...all.flat().filter(Boolean));
+/** A few numbers in one line. Three or four at the most, the one that counts first.
+ *  @param list [{ value, label, tone: 'good' or 'bad' }] */
+export const stats = (list) => h('dl', { class: 'k-stats' }, ...list.filter(Boolean).map((x) => h('div', { class: x.tone || null }, h('dt', {}, x.label), h('dd', {}, String(x.value)))));
+
 /** An offer that can be waved away. */
 export const tile = ({ mark, title, text, act, onhide }) => h('div', { class: 'tile' }, h('span', { class: 'mark' }, mark), h('div', { class: 'title' }, title), h('p', {}, text), act,
   onhide && h('button', { class: 'icon-btn', title: 'Not for me', 'aria-label': `Hide: ${title}`, onclick: onhide }, icon('M7 7l10 10', 'M17 7L7 17')));
@@ -427,6 +595,12 @@ export function ago(at, now = Date.now()) {
 }
 
 let hiding;
+/** Away with the word at the lower edge, at once: it would lie over a dialog that opens. */
+export function hush() {
+  const el = document.getElementById('toast');
+  clearTimeout(hiding);
+  if (el && !el.hidden) el.hidden = true;
+}
 /** A word at the lower edge, for as long as it takes to read, and longer while the mouse or the keyboard is on it.
  *  @param act [text, fn] one thing to do about it */
 export function toast(text, act) {
@@ -441,4 +615,52 @@ export function toast(text, act) {
   tell(words);
   clearTimeout(hiding);
   if (!forever) later(due);
+}
+
+/** A document to read: its name and what is known about it, then its text on a sheet of paper. Long ones cost no more than short ones.
+ *  @param blocks [{ id, as: 'title', 'head', 'item' or 'quote'; none is a paragraph, text, tone: 'good', 'bad' or 'wait', note: a word beside it, run }]
+ *  @returns the reader, with .go(id), .find(words) => how many, .next(1 or -1) => which one that is */
+export function reader({ title, text, acts: more = [], blocks, tall = false }) {
+  const TAGS = { title: 'h3', head: 'h4', quote: 'blockquote' };
+  const at = new Map(), page = h('div', { class: 'k-leaf' }, ...blocks.map((b) => {
+    const el = h('div', { class: `k-bit${b.as ? ` k-${b.as}` : ''}${b.tone ? ` k-${b.tone}` : ''}` }, h(TAGS[b.as] || 'p', {}, b.text), b.note && (b.run ? h('button', { class: 'k-aside', onclick: b.run }, b.note) : h('small', { class: 'k-aside' }, b.note)));
+    if (b.id !== undefined) at.set(b.id, el);
+    return el;
+  }));
+  const room = h('div', { class: 'k-desk', tabindex: '0', role: 'region', 'aria-label': title }, page), key = globalThis.Highlight && globalThis.CSS?.highlights;
+  let hits = [], nth = -1;
+  const el = h('section', { class: `k-reader${tall ? ' k-tall' : ''}` }, h('header', {}, h('div', { class: 'grow' }, h('b', {}, title), text && h('small', {}, text)), more.length ? h('div', { class: 'acts' }, ...more) : null), room);
+  const show = (part) => part?.scrollIntoView({ block: 'center', behavior: calm() ? 'auto' : 'smooth' });
+  el.go = (id) => {
+    const bit = at.get(id);
+    if (!bit) return false;
+    show(bit);
+    bit.classList.remove('k-lit');
+    void bit.offsetWidth; // so that the light begins anew when one comes twice
+    bit.classList.add('k-lit');
+    return true;
+  };
+  el.next = (step = 1) => {
+    if (!hits.length) return 0;
+    nth = (nth + step + hits.length) % hits.length;
+    key?.set('kit-here', new Highlight(hits[nth]));
+    show(hits[nth].startContainer.parentElement);
+    return nth + 1;
+  };
+  el.find = (words) => {
+    const want = String(words || '').trim().toLowerCase(), walk = document.createTreeWalker(page, NodeFilter.SHOW_TEXT, (n) => (n.parentElement.closest('.k-aside') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT));
+    (hits = []), (nth = -1);
+    for (let n; want && hits.length < 2000 && (n = walk.nextNode());) for (let i = n.data.toLowerCase().indexOf(want); i >= 0; i = n.data.toLowerCase().indexOf(want, i + want.length)) {
+      const r = document.createRange();
+      if (i + want.length > n.length) break; // letters that grow when they are made small
+      r.setStart(n, i);
+      r.setEnd(n, i + want.length);
+      hits.push(r);
+    }
+    key?.delete('kit-here');
+    hits.length ? key?.set('kit-found', new Highlight(...hits)) : key?.delete('kit-found');
+    if (hits.length) el.next();
+    return hits.length;
+  };
+  return el;
 }

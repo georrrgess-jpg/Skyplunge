@@ -1,205 +1,92 @@
-// The same protected Home page runs in either frame. The guide follows
-// visible sections only. Its buttons never invoke the highlighted controls.
+// Bob's window as a narrow panel at the edge of the screen, and what he hears about the page that is open: "side panel",
+// "read this story", "guide me". The steps of the guide are shown by home/wayfinder.js.
 import { ICONS } from '../icons.js';
 
-const targets = {
-  calendar:['.cal-head','.cal-toolbar, .cal-tools'],
-  writing:['.wr-hero','.wr-keys'],
-  movies:['.mn-screen','.mn-group, .mn-bottom, .mn-seats'],
-  camera:['.camera-source','.camera-picture, .camera-start'],
-  guard:['.sg-state, .sg-line','.sg-model, .sg-packet, .sg-line input'],
-  paperwork:['.pw-options, .pw-line','.pw-pair, .pw-sheet, .pw-foot, .pw-stack'],
-  sidekick:['.sk-first, .sk-line','.sk-check, .sk-note'],
-  translation:['.tr-language, .tr-pick, .tr-setup','.tr-actions, .tr-sample, .tr-note'],
-  review:['.review-compose','.review-rows, .review-tools'],
-  evidence:['.ev-fields, .ev-pitch, .ev-line','.ev-list, .ev-check, .ev-mini'],
-  play:['.play-preview','.play-hint, .play-copy'],
-};
-export function desktopPanel({ enabled,room,ask,ui,go }) {
-  if (!enabled) return {visit(){},command(){}};
-  const {h,toast} = ui;
-  const rail = h('section',{id:'toolrail',hidden:true,'aria-label':'Desktop view and step guide'});
-  room.prepend(rail);
-  const call = (action,data) => ask('quick',action,data);
-  const icon = (key) => ui.icon(...ICONS[key]);
-  let current, observed, marked, step, open = false, timer;
-  const dialog = () => !!document.querySelector('dialog[open]');
-  const unmark = () => {
-    marked?.classList.remove('guide-target');
-    marked = null;
-  };
-  function button(id,name,sign,act,pressed) {
-    const keys = {previous:'Alt+ArrowUp',next:'Alt+ArrowDown',repeat:'Alt+R',jump:'Alt+J',guide:open ? 'Alt+G' : undefined};
-    return h('button',{class:'tool-key','data-toolkey':id,type:'button',title:name,'aria-label':name,
-      'aria-keyshortcuts':keys[id],
-      'aria-pressed':pressed === undefined ? undefined : String(pressed),onclick:act},icon(sign),h('span',{},name));
+/** What is said about the guide, and what wayfinder.js calls it. */
+const GUIDE = { guide: 'tour', next: 'next', previous: 'back', repeat: 'read', end: 'end', focus: 'go' };
+
+export function sidePanel({ enabled, room, ask, ui, go, tour }) {
+  const none = { visit() {}, command() {} };
+  if (!enabled) return none;
+  const { h, toast } = ui, call = (action, data) => ask('quick', action, data);
+  const state = { docked: false, prefs: {} };
+  let current;
+  const button = h('button', { class: 'shortcuts side-mode', type: 'button', onclick: async () => {
+    try { paint(await call('dock', !state.docked)); } catch (e) { toast(e.message); }
+  } });
+  function paint(status) {
+    if (!status) return;
+    Object.assign(state, { docked: !!status.docked, prefs: status.prefs || state.prefs });
+    const { docked, prefs } = state, label = docked ? 'Full window' : 'Side panel';
+    document.body.classList.toggle('toolbox', docked);
+    room.dataset.readSize = prefs.size || 'normal';
+    room.dataset.tips = prefs.hints === false ? 'off' : 'on';
+    room.dataset.spoken = prefs.voice === false ? 'off' : 'on';
+    if (button.getAttribute('aria-label') === label) return;
+    button.setAttribute('aria-label', label);
+    const tip = docked ? 'Full window: as wide as before' : 'Side panel: a narrow window at the edge of the screen';
+    if (button.dataset.tip !== undefined) button.dataset.tip = tip;
+    else button.title = tip;
+    button.replaceChildren(ui.icon(...ICONS.panelRight), h('span', {}, label));
   }
-  function sections() {
-    const {el,name,guide} = current;
-    return Object.entries(guide).flatMap(([key,[title,body]],i) => {
-      const selector = targets[name]?.[i] || '[data-guide~="'+key+'"]';
-      const node = [...el.querySelectorAll(selector)].find((e) => e.getClientRects().length && !e.closest('[hidden]')) ||
-        (targets[name] && el.querySelector(i ? '.card:last-of-type, p' : 'h1'));
-      return node ? [{key,title,body,node}] : [];
-    });
-  }
-  function size() {
-    room.style.setProperty('--tools-clearance',rail.hidden ? '0px' : rail.offsetHeight+20+'px');
-  }
-  // The guide wraps differently on a side panel, in full screen and when the
-  // fonts arrive. Keep its title from covering the focused step after reflow.
-  // As soon as the keyboard moves into the page, leave scrolling to the user.
-  const reflow = new ResizeObserver(() => {
-    size();
-    if (!marked?.isConnected || !rail.contains(document.activeElement)) return;
-    const box = marked.getBoundingClientRect(), edge = rail.getBoundingClientRect().bottom;
-    if (box.top < edge && box.bottom > edge) room.scrollTop += box.top - edge - 14;
-  });
-  reflow.observe(rail);
-  function narrate(key) {
-    call('narrate',key).catch((e) => { if (key) toast(e.message); });
-  }
-  function paint({scroll=false,read=false,focus}={}) {
-    if (!current?.guide) return;
-    const {name,prefs,docked,el} = current;
-    const cooking = el.dataset.cooking === 'true';
-    const old = rail.contains(document.activeElement) && document.activeElement.dataset.toolkey;
-    rail.hidden = false;
-    document.body.classList.toggle('toolbox',docked);
-    room.dataset.readSize = prefs.size;
-    room.dataset.tips = prefs.hints ? 'on' : 'off';
-    room.dataset.spoken = prefs.voice ? 'on' : 'off';
-    if (cooking) open = false;
-    unmark();
-    const full = button('dock',docked ? 'Full window' : 'Side panel','panelRight',async () => {
-      const view = current;
-      try {
-        const update = await call('dock',!docked);
-        if (view === current) {Object.assign(current,update); paint({focus:'dock'});}
-      } catch(e) {toast(e.message);}
-    });
-    const head = h('div',{class:'tool-keys'},
-      name !== 'quick' && button('shortcuts','Desktop tools','quick',() => go('quick')),
-      full,
-      !cooking && button('guide',open ? 'End guide' : 'Guide me','toolGuide',() => move(open ? 'end' : 'guide'),open));
-    rail.replaceChildren(head);
-    if (open) {
-      const steps = sections();
-      const n = Math.max(0,steps.findIndex((s) => s.key === step));
-      const active = steps[n];
-      if (!active) { open = false; return paint(); }
-      step = active.key;
-      marked = active.node;
-      marked.classList.add('guide-target');
-      const prior = button('previous','Back','back',() => move('previous'));
-      prior.disabled = !n;
-      const last = n === steps.length-1;
-      const next = button('next',last ? 'Done' : 'Next',last ? 'check' : 'next',() => move(last ? 'end' : 'next'));
-      const talk = button('repeat','Read step','sound',() => move('repeat'));
-      const jump = button('jump','Go to step','open',focusStep);
-      const line = h('div',{class:'tool-explain',role:'status','aria-live':'polite','aria-atomic':'true'},
-        h('b',{},h('span',{},(n+1)+' / '+steps.length),active.title),h('p',{},active.body));
-      rail.append(h('div',{class:'tool-step'},line,h('div',{class:'tool-nav'},talk,jump,prior,next)));
-      if (read && !dialog()) narrate(step);
-    }
-    size();
-    if (focus || old) {
-      const key = rail.querySelector('[data-toolkey="'+(focus || old)+'"]:enabled') || rail.querySelector('[data-toolkey="guide"]');
-      key?.focus({preventScroll:true});
-    }
-    if (scroll && marked) {
-      const aim = marked;
-      requestAnimationFrame(() => {
-        if (marked !== aim || !aim.isConnected) return;
-        size();
-        const top = aim.getBoundingClientRect().top-room.getBoundingClientRect().top+room.scrollTop-rail.offsetHeight-22;
-        room.scrollTop = Math.max(0,top);
-      });
-    }
-  }
-  function focusStep() {
-    if (!open || !marked?.isConnected || dialog()) return;
-    const controls = 'button:enabled,input:enabled,select:enabled,textarea:enabled,a[href],summary,[tabindex="0"]';
-    const to = marked.matches(controls) ? marked : [...marked.querySelectorAll(controls)].find((e) => e.getClientRects().length) || marked;
-    if (!to.matches(controls) && !to.hasAttribute('tabindex')) to.tabIndex = -1;
-    to.focus({preventScroll:true});
-    to.scrollIntoView({block:'nearest'});
-  }
-  function move(how) {
-    if (!current || dialog()) return;
-    if (how === 'focus') return focusStep();
-    const steps = sections();
-    if (how === 'end' || how === 'next' && open && step === steps.at(-1)?.key) {
-      open=false; step=null; narrate(null);
-      paint({focus:'guide'});
-      return;
-    }
-    const i = open ? steps.findIndex((s) => s.key === step) : -1;
-    step = steps[Math.max(0,i+(how==='next' ? 1 : how==='previous' ? -1 : 0))]?.key;
-    open = true;
-    paint({scroll:true,read:current.prefs.voice || how==='repeat',focus:how==='guide' ? 'next' : undefined});
-  }
-  // Home protects every route. Clear a refused shortcut in the main process
-  // so it can't run on an unrelated visit to that page a few seconds later.
+  paint({ docked: false, prefs: {} });
+  // Home protects every route. Clear a refused request in the main process, so that it can't run on an unrelated visit to that
+  // page a few seconds later.
   async function navigate(name) {
     const view = current;
-    if (!await go(name) || view === current) await call('cancel',name).catch(()=>{});
+    if (!await go(name) || view === current) await call('cancel', name).catch(() => {});
   }
-  function command({page,request,status,navigate:destination}={}) {
-    if (destination) return navigate(destination);
-    if (!current || current.el.inert || current.name !== page || !current.guide || dialog()) return;
-    if (status) Object.assign(current,status);
+  function command({ page, request, status, navigate: to } = {}) {
+    if (to) return navigate(to);
+    paint(status);
+    if (!current || current.el.inert || current.name !== page || document.querySelector('dialog[open]')) return;
     const act = request?.act;
-    if (!act || ['side','full','show'].includes(act)) return paint();
-    if (['guide','next','previous','repeat','end','focus'].includes(act) && current.el.dataset.cooking !== 'true') return move(act);
-    if (open) { open=false; step=null; narrate(null); }
-    paint();
-    for (const fn of current.ears) fn({quick:request});
+    if (!act || ['side', 'full', 'show'].includes(act)) return;
+    if (GUIDE[act] && current.el.dataset.cooking !== 'true') return tour.show({ tip: GUIDE[act], aloud: !request.quiet && state.prefs.voice !== false });
+    tour.close();
+    for (const fn of current.ears) fn({ quick: request });
   }
-  function visit(name,el,ears) {
-    observed?.disconnect();
-    if (current?.el) reflow.unobserve(current.el);
-    clearTimeout(timer);
-    unmark();
-    open = false;
-    step = null;
-    rail.hidden = true;
-    rail.replaceChildren();
-    size();
-    delete room.dataset.readSize;
-    delete room.dataset.tips;
-    delete room.dataset.spoken;
-    const view = current = {name,el,ears};
-    call('arrive',name).then((data) => {
-      if (current !== view) return;
-      if (!data?.guide) {document.body.classList.remove('toolbox'); return;}
-      Object.assign(current,data);
-      paint();
-      reflow.observe(el);
-      observed = new MutationObserver(() => {
-        clearTimeout(timer);
-        timer = setTimeout(() => {
-          if (current !== view || dialog()) return;
-          const cooking = el.dataset.cooking === 'true';
-          const changedMode = cooking === !!rail.querySelector('[data-toolkey="guide"]');
-          if (!open) { if (changedMode) paint(); return; }
-          const next = sections().find((s)=>s.key === step);
-          if (next?.node !== marked || changedMode)
-            paint({scroll:!next,read:!next && current.prefs.voice && document.hasFocus()});
-        },45);
-      });
-      observed.observe(el,{childList:true,subtree:true,attributes:true,attributeFilter:['hidden','data-cooking','data-guide']});
-      if (data.request && data.request.act !== 'show') command({page:name,request:data.request});
-      else if (data.prefs.auto && name !== 'quick') move('guide');
+  function visit(name, el, ears) {
+    const view = current = { name, el, ears };
+    call('arrive', name).then((data) => {
+      if (current !== view || !data) return;
+      paint(data);
+      tour.know(name, data.guide);
+      if (data.request && data.request.act !== 'show') command({ page: name, request: data.request });
+      else if (data.prefs?.auto && data.tool) tour.show({ tip: 'tour', aloud: data.prefs.voice !== false });
     }).catch((e) => { if (current === view) toast(e.message); });
   }
-  document.addEventListener('quick-options',(event) => {
-    if (current?.name === 'quick' && current.guide) {Object.assign(current,event.detail);paint();}
-  });
-  document.addEventListener('keydown',(e) => {
-    if (!open || dialog() || e.defaultPrevented || !e.altKey || e.ctrlKey || e.metaKey) return;
-    const action = {ArrowUp:'previous',ArrowDown:'next',KeyR:'repeat',KeyG:'end',KeyJ:'focus'}[e.code];
-    if (action) { e.preventDefault(); move(action); }
-  });
-  return {visit,command};
+  return { visit, command, button };
+}
+
+/** Its choices, as a sheet for the settings. They stand there, under Accessibility, since they are about reading and reach. */
+export async function panelCard({ ask, ui }) {
+  let state = await ask('quick', 'view');
+  const { h } = ui, box = h('div', { id: 's-panel', class: 'side-choices' });
+  // Saves replace the whole record, so each goes out only when the one before has come back.
+  let last = Promise.resolve();
+  const save = (patch) => (last = last.catch(() => {}).then(async () => {
+    const next = await ask('quick', 'save', { ...state.prefs, ...patch }).catch(() => null);
+    if (!next) throw new Error('I couldn’t save that. Please try again.');
+    state = next;
+  }));
+  const pick = (title, sub, key, all) => {
+    const choice = ui.select(title, all, state.prefs[key], (v) => save({ [key]: v }).catch((e) => { choice.value = state.prefs[key]; ui.toast(e.message); }));
+    return ui.row({ title, sub, acts: [choice] });
+  };
+  const flip = (title, sub, key) => ui.switchRow({ title, sub, on: state.prefs[key], change: (on) => save({ [key]: on }) });
+  const part = (title, ...rows) => [h('h3', {}, title), h('div', { class: 'card' }, ...rows)]; // as the other settings have it
+  box.append(
+    ...part('Side panel',
+      pick('Where it stands', 'Press “Side panel” at the top right, or say it, and my window gets narrow and moves there.', 'side', [['right', 'Right edge'], ['left', 'Left edge']]),
+      pick('How wide it is', '', 'width', [['slim', 'Slim'], ['regular', 'Regular'], ['wide', 'Wide']]),
+      flip('Stays on top', 'Other windows can’t cover it.', 'top'),
+      flip('Tools open in it', 'When you ask me for the paper, a dinner or another tool while you’re in some program.', 'compact')),
+    ...part('Reading and guide',
+      pick('Text on my pages', 'On top of the text size above.', 'size', [['normal', 'As it is'], ['large', 'Larger'], ['largest', 'Largest']]),
+      flip('Read the guide aloud', 'When you ask me to show you around. A voice from Windows reads it, which costs nothing.', 'voice'),
+      flip('Start the guide by itself', 'Each time a tool opens.', 'auto'),
+      flip('Say what you can say', 'Small examples on the pages, such as “Say: next story”.', 'hints'),
+      ui.switchRow({ title: 'Your tools on the desktop', sub: 'A small card with the tools you pinned.', on: state.pinned, change: async (on) => { state = await ask('quick', 'pin', on); } })));
+  return box;
 }

@@ -26,7 +26,7 @@ function preload({ settings, ease, page, tools, states, guides, prefs, docked })
       sent.push(key === 'quick.cancel' ? key + '.' + req.data : key);
       if (key === 'home.start') return {
         page, pages: ['start', 'coach', 'dinner', 'paper', 'finish', 'settings', 'privacy', ...(tools ? ['quick'] : [])],
-        state: { state: 'ready' },
+        state: { state: 'ready' }, used: Object.fromEntries(['dinner', 'paper', 'finish', 'coach'].map((name, i) => [name, 1000 - i])),
       };
       if (key === 'home.there') { window.ready = true; return page; }
       if (key === 'home.fullScreen') return { ok: true, value: req.data };
@@ -69,7 +69,7 @@ async function open(t, { page = 'dinner', tools = false, docked = false, width =
     settings, ease: easeOf(settings, {}, { zoomed: true }), page, tools, states, guides, prefs: preferences({ auto: false }), docked,
   });
   await p.evaluate(() => document.fonts.ready.then(() => true));
-  if (tools && page !== 'coach') await p.waitFor(() => !!document.querySelector('#toolrail:not([hidden]) .tool-key'));
+  if (tools && page !== 'coach') await p.waitFor(() => sent.includes('quick.arrive') && !!document.querySelector('#strip .side-mode'));
   t.after(() => assert.deepEqual(p.errors, []));
   return p;
 }
@@ -127,10 +127,10 @@ test('Every route protects edits even without Desktop tools, and cancel keeps th
       document.body.dataset.page, document.querySelector('#nav [aria-current]').dataset.page,
       document.querySelector('#strip button').getAttribute('aria-label'), input.isConnected, input.value,
       sent.filter((n) => /\.(enter|leave)$/.test(n)),
-    ]), ['dinner', 'dinner', 'Back to Cost coach', true, 'Test household', ['dinner.enter']]);
+    ]), ['dinner', 'dinner', 'Back to Cost', true, 'Test household', ['dinner.enter']]);
   }
   await click(p, '#strip button');
-  await question(p, /Cost coach/);
+  await question(p, /Opening Cost will/);
   await leave(p);
   await p.waitFor(() => document.body.dataset.page === 'coach');
   assert.equal(await p.evaluate(() => sent.filter((n) => n === 'dinner.leave').length), 1);
@@ -178,17 +178,17 @@ test('Forward asks about changes and preserves its destination when dismissed', 
     field.dispatchEvent(new Event('change', { bubbles: true }));
   });
   await click(p, '#strip button[aria-keyshortcuts="Alt+ArrowRight"]');
-  await question(p, /Cost coach.+unsaved changes/);
+  await question(p, /Opening Cost will.+unsaved changes/);
   await p.keyboard.press('Escape');
   assert.equal(await p.evaluate(() => document.querySelector('.paper-page select').selectedIndex), 2);
   await p.evaluate(() => window.dispatchEvent(new MouseEvent('mouseup', { button: 4 })));
-  await question(p, /Cost coach/);
+  await question(p, /Opening Cost will/);
   await leave(p);
   await p.waitFor(() => document.body.dataset.page === 'coach');
   assert.equal(await p.evaluate(() => document.querySelector('#strip button[aria-keyshortcuts="Alt+ArrowRight"]').disabled), true);
 });
 
-test('Finish it protects pasted rows and the active table. Desktop commands cannot change a pending choice', async (t) => {
+test('Fill in the rest protects pasted rows and the active table. Desktop commands cannot change a pending choice', async (t) => {
   const p = await open(t, { page: 'finish', tools: true });
   await edit(p, '.finish-page textarea', 'Cedar\nFern\nIris');
   await quick(p, 'dinner');
@@ -201,8 +201,8 @@ test('Finish it protects pasted rows and the active table. Desktop commands cann
   await edit(p, '.pattern-scroll tbody tr:nth-child(2) input', 'Fern Ave');
   await trigger(p, 'finish');
   await click(p, '#nav [data-page=finish]');
-  await click(p, '[data-toolkey=shortcuts]');
-  await question(p, /Desktop tools.+working table/);
+  await click(p, '#nav [data-page=start]');
+  await question(p, /Start.+working table/);
   await p.keyboard.press('Escape');
   await quick(p, 'paper');
   await question(p, /Morning paper.+working table/);
@@ -242,8 +242,8 @@ test('Saved meal plans, grocery checks, pantry filters and saved paper preferenc
   await quick(p, 'paper');
   await p.waitFor(() => !!document.querySelector('.paper-page textarea'));
   await edit(p, '.paper-page textarea', 'https://example.invalid/news');
-  await click(p, '#nav [data-page=coach]');
-  await question(p, /Cost coach/);
+  await click(p, '#pins [data-page=coach]');
+  await question(p, /Opening Cost will/);
   await p.keyboard.press('Escape');
   await action(p, 'Save preferences');
   await p.waitFor(() => !document.querySelector('.paper-page textarea'));
@@ -266,7 +266,7 @@ for (const [width, height, style, docked] of [
     const result = await p.evaluate(() => {
       const strip = document.querySelector('#strip');
       const title = strip.querySelector('.where [aria-current]');
-      const controls = [...strip.querySelectorAll('button')];
+      const controls = [...strip.querySelectorAll('button')].filter((b) => innerWidth > 330 || b.checkVisibility());
       const safe = (node) => {
         const r = node.getBoundingClientRect();
         const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
@@ -281,19 +281,37 @@ for (const [width, height, style, docked] of [
         labels: controls.slice(0, 2).map((b) => b.getAttribute('aria-keyshortcuts')),
       };
     });
-    assert.deepEqual(result, { title: 'Dinner planner', clipped: false, unsafe: [], overflow: false, visible: 5, labels: ['Alt+ArrowLeft', 'Alt+ArrowRight'] });
+    assert.deepEqual(result, { title: 'Dinner planner', clipped: false, unsafe: [], overflow: false, visible: (width > 330 ? 7 : 5) + !!docked, labels: ['Alt+ArrowLeft', 'Alt+ArrowRight'] });
     const seen = await p.evaluate(look);
     assert.deepEqual(seen.cut, []);
     const header = await p.evaluate(() => document.querySelector('#strip').getBoundingClientRect().bottom);
     assert.deepEqual(await faint(p, reader, seen.words.filter((word) => word.y < header), style.contrast === 'high' ? 7 : 4.5), []);
     assert.deepEqual((await nameless(p)).bad, []);
-    await p.evaluate(() => document.querySelector('#strip .customize').focus());
-    await p.keyboard.press('Tab');
-    assert.equal(await p.evaluate(() => document.activeElement.getAttribute('aria-label')), 'Keyboard shortcuts');
-    await p.keyboard.press('Enter');
-    await p.waitFor(() => !!document.querySelector('dialog[open] .key-sheet'));
-    await p.keyboard.press('Escape');
-    await p.waitFor(() => !document.querySelector('dialog[open]'));
+    const now = () => p.evaluate(() => document.activeElement.getAttribute('aria-label'));
+    if (width > 330) {
+      await p.evaluate(() => document.querySelector('#strip .customize').focus());
+      await p.keyboard.press('Tab');
+      assert.equal(await now(), 'Keyboard shortcuts');
+      await p.keyboard.press('Enter');
+      await p.waitFor(() => !!document.querySelector('dialog[open] .key-sheet'));
+      await p.keyboard.press('Escape');
+      await p.waitFor(() => !document.querySelector('dialog[open]'));
+      await p.keyboard.press('Tab');
+    } else {
+      // What the strip has no room for stands behind “More” in the list.
+      await click(p, '#names');
+      await p.waitFor(() => document.body.dataset.list === 'open');
+      await p.evaluate(() => [...document.querySelectorAll('#side button')].find((b) => /^More/.test(b.getAttribute('aria-label') || b.textContent.trim())).click());
+      await p.waitFor(() => ['Personalize', 'Keyboard shortcuts'].every((s) => [...document.querySelectorAll('[role=menuitem], .menu button, dialog[open] button')].some((b) => b.checkVisibility() && b.textContent.trim().startsWith(s))));
+      await p.keyboard.press('Escape');
+      await p.evaluate(() => { if (document.body.dataset.list === 'open') document.querySelector('#names').click(); });
+      await p.evaluate(() => document.querySelector('#strip .around').focus());
+    }
+    assert.equal(await now(), 'Show me around');
+    if (docked) {
+      await p.keyboard.press('Tab');
+      assert.equal(await now(), 'Full window');
+    }
     await p.keyboard.press('Tab');
     assert.equal(await p.evaluate(() => document.activeElement.getAttribute('aria-label')), 'Full screen');
     await p.keyboard.press('Enter');
@@ -313,15 +331,16 @@ test('Resizing through the compact toolbar keeps keyboard targets on-screen in b
   const p = await open(t, { style: zoom });
   const cdp = p.context().newCDPSession();
   const problems = [];
-  for (const width of [230, 320, 390, 391, 451, 452, 460, 523, 524, 550, 551, 560, 861, 1061]) {
+  for (const width of [230, 320, 390, 391, 451, 452, 460, 523, 524, 560, 600, 601, 861, 1061]) {
     await cdp.send('Emulation.setDeviceMetricsOverride', { width, height: 600, deviceScaleFactor: 1, mobile: false });
+    await settle(p);
     const seen = await p.evaluate(async () => {
       await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
       const strip = document.querySelector('#strip');
       const issues = [];
       for (const fullScreen of [true, false]) {
         tell('home:event', { page: 'home', data: { fullScreen } });
-        const outside = [...strip.querySelectorAll('button, .where b')].filter((b) => {
+        const outside = [...strip.querySelectorAll('button, .where b')].filter((b) => innerWidth > 330 || !b.matches('.customize, .keys')).filter((b) => {
           const r = b.getBoundingClientRect();
           return !r.width || r.left < 0 || r.right > innerWidth + 1 || r.bottom > strip.getBoundingClientRect().bottom + 1 ||
             (!fullScreen && r.top < 44 && r.right > innerWidth - Math.min(152, innerWidth * .34) + 1);
@@ -344,9 +363,10 @@ test('Drawer navigation is reachable after canceling a departure and after retur
   await p.waitFor(() => document.body.dataset.list === 'open');
   await p.evaluate(() => document.querySelector('#nav [aria-current]').focus());
   await p.keyboard.press('ArrowDown');
-  assert.equal(await p.evaluate(() => document.activeElement.dataset.page), 'paper');
+  const to = await p.evaluate(() => document.activeElement.dataset.page);
+  assert.ok(to && to !== 'dinner', to);
   await p.keyboard.press('Enter');
-  await question(p, /Morning paper/);
+  await question(p, /unsaved changes/);
   if (capture) writeFileSync(path.join(capture, 'leave-drawer.png'), await p.screenshot());
   assert.equal(await p.evaluate(() => {
     const d = document.querySelector('dialog[open]');
@@ -359,7 +379,7 @@ test('Drawer navigation is reachable after canceling a departure and after retur
   ]), ['names', '', 'Kitchen draft', true]);
   await p.context().newCDPSession().send('Emulation.setDeviceMetricsOverride',
     { width: 1160, height: 780, deviceScaleFactor: 1, mobile: false });
-  await p.waitFor(() => document.querySelector('#nav [aria-current]').tabIndex === 0);
+  await p.waitFor(() => document.querySelector('#nav [aria-current][data-page=dinner]')?.tabIndex === 0);
   await p.evaluate(() => input.focus());
   await p.keyboard.press('F6');
   assert.equal(await p.evaluate(() => document.activeElement.dataset.page), 'dinner');

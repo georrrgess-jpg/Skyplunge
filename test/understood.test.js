@@ -107,6 +107,13 @@ test('what is no request yet has one exact answer, and costs nothing', { timeout
   const can = await said(t, ['what can you do', 'what else can you do']);
   assert.match(can.lines[0], /^With this document, try “proofread this”/); // Word is in front in this rig
   assert.match(can.lines[1], /^Anything you do on this PC, in your own words\. Try “/);
+  // General words end in places to look around in, as far as there are any.
+  for (const [has, labels] of [[['learn', 'everyday', 'automate'], ['Learn', 'Everyday', 'Automate']], [[], ['Everything I can do']]]) {
+    const skills = [], talk = { use: (s) => skills.push(s), on() {}, input: { listWindows: () => [] }, jobs: { asides: [], queue: [] } };
+    require('../src/main/parts/around')({ agent: { on() {} }, talk, settings: { get() {} }, parts: {}, home: { has: (p) => has.includes(p) } });
+    const told = await skills.map((s) => s.match('what can you do', { direct: 'typed' })).find(Boolean).run();
+    assert.deepEqual(told.acts.map((a) => a.label), labels);
+  }
   assert.match((await said(t, ['I need some help here'])).lines[0], /^Of course\. What should I do with this document\?/);
   assert.equal((await said(t, ['are you done yet'])).lines[0], 'Nothing is running right now.');
   assert.equal((await said(t, ['open notepad', 'is it done'])).lines[1], 'Nothing is running right now. The last thing I did: opened Notepad.');

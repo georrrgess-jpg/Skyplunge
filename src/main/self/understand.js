@@ -234,6 +234,7 @@ function asked(s) {
   return found.length ? { do: 'ask', e: found[0].e, ...('is' in found[0] && { is: found[0].is }), yes } : null;
 }
 
+const THERE = /^(?:(?:show me|and|so|tell me) )?where (?:is that|that is|it is|is it|(?:do|can|could|would) (?:i|we) (?:change|find|set|see|turn|switch|adjust) (?:it|that|this))(?: (?:on|off|back|again|setting|in your settings|myself|later))?$/;
 const LIST = re("(?:what(?:'s| is| are)|which|show me|list|tell me|read(?: me)?|go through|give me|let me (?:see|hear)) (?:all )?(?:your|the|bob's) (?:current |present |own |other )?(?:settings?|preferences|options|configuration)(?: (?:right now|now|at the moment|at|currently|like|set to|do you have|are there))?|(?:what|which) (?:settings|options|preferences|things) (?:do you have|can i (?:change|set)|are there|have you got)(?: (?:about|on|with|for) you)?|what can (?:i|be) (?:change|changed|set|adjust)(?: (?:about|on|with|for|in) (?:you|bob))?|how are you (?:set(?: up)?|configured)(?: (?:right now|now|at the moment))?|how(?:'ve| have) i (?:set|got) you(?: (?:up|set up))?|all your settings");
 const MENU = re("(?:open|show(?: me)?|go to|take me to|bring up) (?:all )?your (?:main )?(?:menu|pages|sidebar|list of pages)|(?:what|which) (?:pages|sections|screens|parts) (?:do you have|are there(?: in (?:you|bob|your window))?|have you got|can (?:i|you) open)|what(?:'s| is)(?: all)? (?:in|on) your (?:menu|sidebar|window)|what can (?:i|you) open in (?:your (?:menu|window)|you|bob)");
 const MINE = re("(?:what|which) (?:(?:settings|things|options) )?(?:have|did|'ve) (?:i|we) (?:change|changed|set|adjusted)(?: (?:about|on|with|in|for) (?:you|bob|your settings))?|what(?:'s| is) (?:different|not (?:as )?usual)(?: (?:about|with) you)?(?: (?:from usual|from the start|than usual))?|what (?:settings )?(?:are|is) (?:changed|not usual|not default)");
@@ -398,6 +399,9 @@ function meaning(s, { here = false, last = null, lately = [], ago = Infinity, in
   // “Twice as fast”, “80 percent”: of what was changed just now.
   const share = fresh && last.e.kind === 'number' && !last.e.money && /^(?:twice|half|double|halve|\S+ ?(?:%|percent|per cent))(?: .+)?$/.test(s) && value(last.e, s);
   if (share) return { do: 'set', items: [{ e: last.e, ...share }] };
+
+  // “I’m green now.” – “Show me where that is.”
+  if (fresh && THERE.test(s)) return { do: 'where', e: last.e };
 
   // “Turn it off”, “switch it back on”: what was switched just now.
   const turned = fresh && last.e.kind === 'switch' && /^(?:(?:no|ok(?:ay)?|now|please|and),? )?(?:turn|switch|put) (?:it|that|this) (?:back )?(on|off)(?: (?:again|please|now))*$|^(?:turn|switch) (?:it|that|this|them) (?:right )?back (on|off)$/.exec(s);

@@ -81,7 +81,7 @@ function fixture({ settings, ease, approvals }) {
 
 async function open(t, { w = 1160, h = 824, approvals = false, ...extra } = {}) {
   const p = await browser.page(t);
-  const settings = { ...DEFAULTS, look: 'dark', motion: 'less', accent: '#FFB020', hasKey: true, onboarded: true, ...extra };
+  const settings = { ...DEFAULTS, look: 'dark', motion: 'less', accent: '#FFB020', hasKey: true, onboarded: true, styleKit: { pins: ['play'] }, ...extra };
   await p.open('home', w, h, fixture, { settings, ease: easeOf(settings, {}, { zoomed: true }), approvals });
   assert.equal(await p.evaluate(() => navigator.onLine), false);
   await p.waitFor(() => !!document.querySelector('.ask input'));
@@ -112,7 +112,9 @@ for (const [w, h, extra] of [[1160, 824, {}], [460, 560, { look: 'light' }], [56
     assert.ok(Math.abs(bounds.left - bounds.x) < 1 && Math.abs(bounds.width - bounds.w) < 1, JSON.stringify(bounds));
     assert.ok(bounds.top >= bounds.end || bounds.bottom <= bounds.y);
     const before = await p.evaluate(look);
-    assert.deepEqual(await faint(p, reader, before.words, extra.contrast ? 7 : 4.5), []);
+    // The last row is cut off by the edge of the list: what stands below that edge is not to be seen, and the box would be measured in its place.
+    const inSight = before.words.filter((w) => !(/^(?:Draft|Open)$/.test(w.text) && w.y + w.h / 2 > bounds.bottom - 2));
+    assert.deepEqual(await faint(p, reader, inSight, extra.contrast ? 7 : 4.5), []);
     await p.keyboard.press('End');
     assert.ok(await p.evaluate(() => {
       const last = document.querySelector('#start-options [aria-selected=true]');

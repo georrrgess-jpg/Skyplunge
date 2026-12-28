@@ -4,13 +4,13 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const {EventEmitter} = require('node:events');
 const {command,preferences,tools,target} = require('../src/main/daily/desktop');
-const guides = require('../src/main/daily/guide');
+const {guideFor} = require('../src/main/daily/guide');
 const {panelBounds,makeHome} = require('../src/main/home');
 
 test('Every displayed voice tip goes to the corresponding guided page',() => {
   for (const [id,[,example]] of Object.entries(tools)) {
     const page = target(id);
-    assert.ok(guides[page]);
+    assert.ok(Object.keys(guideFor(page,tools[id][0])).length > 1,page);
     assert.deepEqual(command(example),{page,act:id === 'shopping' ? 'shopping' : 'show'},example);
   }
   for (const text of ['Pull up today’s newspaper','Can you open my morning paper please?', 'Put the newspaper on my home screen','the daily paper']) {
@@ -27,7 +27,7 @@ test('Every displayed voice tip goes to the corresponding guided page',() => {
 });
 test('Only a matching active page gets follow-ups and there is no voice approval shortcut',() => {
   for (const text of ['next step','read the next story','check off peas','preview my changes','show ingredients','guide me']) {
-    assert.equal(command(text),undefined);
+    assert.equal(command(text),undefined,text);
     assert.equal(command(text,'settings'),undefined);
   }
   for (const text of ['open my paper in Word','read the headlines and send the mail','open camera','come out and play','show me first','apply changes','send email','buy groceries','fill page','read my password','turn on scam guard']) {
@@ -145,9 +145,9 @@ test('Cold navigation delivers exactly one action, respects full-window choice a
   assert.equal(page.view().docked,false);
   part.show('shopping');
   assert.equal(page.arrive('dinner').request.act,'shopping');
-  assert.equal(page.arrive('settings'),null);
+  assert.equal(page.arrive('settings').request,null,'the settings have a guide too, and nothing to do');
   assert.equal(page.view().docked,false);
-  page.arrive('quick');
+  page.arrive('settings');
   page.save({compact:false});
   voice('Open the dinner planner');
   assert.equal(page.arrive('dinner').docked,false);
@@ -185,13 +185,12 @@ test('Guides read only fixed copy, release speech ownership and require the visi
   page.narrate('__proto__');
   assert.deepEqual(spoken,[]);
   page.narrate('feeds');
-  assert.deepEqual(spoken,[[guides.paper.feeds.join('. '),{as:'windows'}]]);
+  assert.deepEqual(spoken,[[guideFor('paper').feeds.join('. '),{as:'windows'}]]);
   speaker.emit('audio');
   page.arrive('finish');
   assert.equal(stops(),0);
-  assert.throws(()=>page.save({pins:['play']}));
-  page.arrive('quick');
-  page.narrate('setup');
+  page.arrive('settings');
+  page.narrate('page');
   page.save({voice:false});
   assert.equal(stops(),1);
   win.focused=false;
@@ -199,6 +198,38 @@ test('Guides read only fixed copy, release speech ownership and require the visi
   for(const name of ['narrate','dock','open','save','pin']) assert.throws(()=>page[name]('pin'),/front/);
   talk.asked=true;
   assert.equal(voice('open the newspaper'),undefined);
+});
+test('Who asks aloud to be shown around hears the steps, unless they turned that off; who types reads them',() => {
+  const {talk,page,voice,events} = setup();
+  // On a page of his own words, and on one of the tools that take the guide themselves.
+  page.arrive('settings');
+  const asked = () => events.at(-1)[1];
+  voice('Show me around');
+  assert.equal(asked().orient.aloud,true);
+  talk.desktopCommand('Show me around','typed').run();
+  assert.equal(asked().orient.tip,'tour');
+  assert.equal(asked().orient.aloud,undefined);
+  page.save({voice:false});
+  voice('Show me around');
+  assert.equal(asked().orient.aloud,undefined);
+  page.arrive('paper');
+  voice('Guide me');
+  assert.deepEqual([asked().request.act,asked().request.quiet],['guide',undefined]);
+  talk.desktopCommand('Guide me','typed').run();
+  assert.deepEqual([asked().request.act,asked().request.quiet],['guide',true]);
+});
+test('Pages are found by the name they have now and by the one they had',async(t) => {
+  const pages = new Map();
+  const {talk,opened,requests} = await require('./all-parts').everyone(t,{real:true,pages});
+  const count = requests.length;
+  for (const [said,page] of [['open the cost page','coach'],['open cost coach','coach'],['open fill in the rest','finish'],['open finish it','finish'],['open table from files','evidence'],['open the evidence tables','evidence'],
+    ['open review a long text','manuscript'],['open compare two versions','changes'],['open compare files','changes'],['open setups','spaces'],['open programs I know','programs'],['open quick access','settings#s-panel'],
+    ['open the learning page','learn'],['open the everyday page','everyday'],['open automate','automate']]) {
+    opened.length = 0;
+    await talk.submit(said,{direct:'typed'});
+    assert.deepEqual(opened,[page],said);
+  }
+  assert.equal(requests.length,count,'none of it costs anything');
 });
 test('Real Session routes final speech and typed Home input locally, preserving quick answers and other programs',async(t) => {
   const pages = new Map();
@@ -211,7 +242,7 @@ test('Real Session routes final speech and typed Home input locally, preserving 
   await talk.onFinal('Open dinner planner',{settled:true});
   await talk.onFinal('Open my grocery list',{original:'What should I do?'});
   await talk.submit('Open game sidekick',{by:'script',direct:'typed'});
-  assert.deepEqual(opened,['paper','finish','quick']);
+  assert.deepEqual(opened,['paper','finish','settings#s-panel']);
   await talk.onFinal('Could you open your dinner plan thing full screen?');
   await pages.get('start').run({direct:'typed',text:'What can I cook with what I have?'});
   await talk.submit('Go to your news digest',{direct:'typed'});

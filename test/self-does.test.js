@@ -319,6 +319,19 @@ test('where something is changed: his window opens there', async (t) => {
     assert.deepEqual(b.opened, [place], s);
   }
 });
+test('“show me where that is”, after he changed something, opens the place where it is changed', async (t) => {
+  const b = await himself(t);
+  await b.say('use a green colour');
+  await b.say('show me where that is');
+  assert.equal(b.opened.at(-1), 'settings#accent');
+  await b.say('make your text bigger');
+  await b.say('where can I change that');
+  assert.match(b.opened.at(-1), /^settings#/);
+});
+test('out of nowhere “show me where that is” is not about him', () => {
+  const { understand } = require('../src/main/self/understand');
+  assert.equal(understand('show me where that is', {})?.do, undefined);
+});
 test('“go back” and “close your window” are about his window while it is in front', async (t) => {
   const b = await himself(t, {}, { front: true });
   await b.say('go back');

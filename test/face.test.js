@@ -196,6 +196,7 @@ function stage({ calm = false } = {}) {
     const ctx = new Proxy({}, {
       get: (o, k) => (k in o ? o[k] : /^create/.test(k) ? () => ({ addColorStop(at, c) { assert.ok(at >= 0 && at <= 1); assert.doesNotMatch(c, /NaN|undefined/); } }) : k === 'measureText' ? () => ({ width: 100 }) : (...a) => {
         if (seen) count[k === 'clearRect' ? 'clears' : 'calls']++;
+        if (k === 'fillText') (count.words ||= []).push(a[0]);
         for (const v of a) if (typeof v === 'number') assert.ok(Number.isFinite(v), `${String(k)} got ${v}`);
         if (k === 'arc') assert.ok(a[2] >= 0, 'a circle has a size');
         if (k === 'ellipse') assert.ok(a[2] >= 0 && a[3] >= 0, 'an ellipse has a size');
@@ -225,6 +226,21 @@ function stage({ calm = false } = {}) {
   };
   return { canvas: () => canvas(true), count, run, done: () => Object.assign(globalThis, real) };
 }
+
+test('his calendar shows today and the days after it, never a day this month has not', async (t) => {
+  const s = stage();
+  t.after(s.done);
+  const { Bob } = await load('bob.js'), b = new Bob(s.canvas(), { size: 84 }), now = new Date();
+  b.setState('acting');
+  b.setDoing({ name: 'calendar', at: 2, of: 5, long: true });
+  s.run(9);
+  b.stop();
+  const last = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate(), days = [0, 1, 2, 3].map((i) => String(((now.getDate() - 1 + i) % last) + 1));
+  const seen = [...new Set(s.count.words)].filter((w) => /^\d+$/.test(w));
+  assert.equal(seen[0], days[0]);
+  assert.ok(seen.length > 1, 'the leaf is turned');
+  assert.deepEqual(seen.filter((d) => !days.includes(d)), []);
+});
 
 test('every activity can be drawn at every size, comes and goes, and melts into the next', async (t) => {
   const s = stage();

@@ -241,3 +241,17 @@ test('how long jobs take is a few numbers by kind, and one word away from gone',
   assert.equal((await b.say('Forget how long your jobs take.')).said, 'Forgotten. I’ll learn it afresh.');
   assert.deepEqual(pace.kept, {});
 });
+
+test('which pages were opened is a list of names and times, and one sentence away from gone', async (t) => {
+  const b = await set(t, { pages: new Map() }), { used } = b.parts.start;
+  used.touch('calendar');
+  assert.deepEqual(Object.keys(used.view()), ['calendar']);
+  assert.equal(b.parts.saved.kept().filter((x) => x.kind === 'lately').length, 1, 'listed with everything else that he keeps');
+  await b.say('delete that');
+  assert.ok(used.pages.calendar, 'which nobody asked for and “that” never means');
+  assert.match((await b.say('Forget which pages I opened.')).said, /^Forgotten\./);
+  assert.deepEqual(used.view(), {});
+  used.touch('calendar');
+  b.set({ keepUndo: 0 });
+  assert.deepEqual(used.view(), {}, 'and who keeps no history has no such list');
+});

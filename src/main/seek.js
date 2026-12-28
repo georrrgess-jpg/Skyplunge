@@ -14,7 +14,7 @@ const phrases = new Map();
 function page(go, icon, note, labels) {
   for (const text of labels) phrases.set(plain(text).replace(/\?$/, ''), { go, icon, note, text });
 }
-page('coach', 'money', 'Cost coach', [
+page('coach', 'money', 'Cost', [
   'Open Cost coach', 'API usage', 'API bill', 'API costs', 'Spending breakdown', 'API spending breakdown', 'Spending history',
   'How much have I spent?', 'How much did I spend?', 'How much did I spend today?', 'How much does Bob cost?', 'Where did my money go?',
   'Lower my API bill', 'Reduce API costs', 'Lower costs', 'Cut costs', 'Spend less', 'Daily saver', 'How can I save money?',
@@ -28,17 +28,17 @@ page('dinner', 'dinner', 'Dinner planner', [
   'Meal prep', 'Plan dinners', 'Open my dinner plan', 'What’s for dinner?', 'What’s for dinner tonight?',
   'What do I need to buy?', 'Show my grocery list', 'List of groceries', 'Home card',
 ]);
-page('quick', 'quick', 'Desktop tools', [
+page('quick', 'panelRight', 'Side panel', [
   'Open Desktop tools', 'Desktop launcher', 'Everyday tools', 'Add desktop widget', 'Manage shortcuts',
   'Customize shortcuts', 'Sidebar', 'Compact view', 'Panel width', 'Always on top', 'Keep panel on top',
   'Voice tips', 'Speak guide steps', 'Voice guides', 'Step by step',
 ]);
 page('paper', 'paper', 'Morning paper', ['Headlines', 'News digest', 'Today’s headlines', 'News reader']);
-page('finish', 'finish', 'Finish it', ['Fill down', 'Continue the pattern', 'Finish by example', 'Pattern helper']);
+page('finish', 'finish', 'Fill in the rest', ['Fill down', 'Continue the pattern', 'Finish by example', 'Pattern helper']);
 page('paperwork', 'paperwork', 'Paperwork', ['Form filler', 'Fill out a form', 'Fill in a PDF', 'Saved details']);
-page('evidence', 'evidence', 'Evidence tables', ['Compare PDFs', 'Compare two PDFs', 'Document comparison', 'Compare two documents']);
-page('guard', 'guard', 'Scam guard', ['Is this message a scam?', 'Is this link safe?', 'Scam checker', 'Fake email']);
-page('translation', 'translation', 'Translate window', ['Screen translator', 'Translate my screen', 'Translate this app']);
+page('evidence', 'evidence', 'Table from files', ['Compare PDFs', 'Compare two PDFs', 'Document comparison', 'Compare two documents']);
+page('guard', 'guard', 'Check a link', ['Is this message a scam?', 'Is this link safe?', 'Scam checker', 'Fake email']);
+page('translation', 'translation', 'Translate a window', ['Screen translator', 'Translate my screen', 'Translate this app']);
 page('review', 'review', 'Show me first', ['Review before running', 'Ask before making changes', 'Preview my changes']);
 
 function shortcut(words, pages) {

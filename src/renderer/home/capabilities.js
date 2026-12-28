@@ -1,7 +1,7 @@
 // The shortcuts on Start and the slash menu use the same commands. Browsing them here
 // can open a page or prepare an editable request, but never starts work on the PC.
 import { ICONS } from '../icons.js';
-import { TOOLS } from '../appearance.js';
+import { BEST, TOOLS } from '../appearance.js';
 import { commandIndex } from './start-commands.js';
 
 const COLOURS = { Do: 'spaces', Ask: 'connections', Learn: 'lab', Show: 'skills', 'On screen': 'widgets', Remember: 'memory', Bob: 'files' };
@@ -11,8 +11,8 @@ export function capabilities({ pages, index = commandIndex(pages), ui, go, draft
   const { all, find } = index;
   const available = new Map(all.filter((c) => TOOLS[c.target]).map((c) => [c.target, c]));
   const featured = (ids) => ids.map((id) => available.get(id)).filter(Boolean);
-  const defaults = featured(Object.keys(TOOLS)).slice(0, 8);
-  let picks = defaults;
+  let picks = featured(BEST);
+  if (!picks.length) picks = featured(Object.keys(TOOLS)).slice(0, 4);
   const groups = ['', 'Tools', 'Drafts', ...new Set(all.map((c) => c.group))];
   const search = h('input', { type: 'search', class: 'input', 'aria-label': 'Search capabilities', 'aria-keyshortcuts': 'Control+f', placeholder: 'Find a tool or action', autocomplete: 'off' });
   const controls = h('div', { class: 'cap-filters', role: 'group', 'aria-label': 'Categories' });
@@ -25,7 +25,7 @@ export function capabilities({ pages, index = commandIndex(pages), ui, go, draft
     show();
     if (expanded) search.focus();
   };
-  const toggle = h('button', { class: 'btn browse', 'aria-controls': grid.id, onclick: () => reset(!expanded) });
+  const toggle = h('button', { class: 'btn browse', 'aria-controls': grid.id, 'aria-keyshortcuts': 'Control+f', onclick: () => reset(!expanded) });
   const filters = groups.map((group) => h('button', { onclick: () => {
     category = group;
     show();
@@ -46,7 +46,8 @@ export function capabilities({ pages, index = commandIndex(pages), ui, go, draft
     const list = expanded ? find(search.value).filter(fits) : picks;
     Object.assign(state, { category, expanded });
     toggle.hidden = !picks.length;
-    toggle.replaceChildren(expanded ? 'Show featured' : `Browse all ${all.length}`, icon(...ICONS.chevron));
+    toggle.replaceChildren(expanded ? 'Show mine' : 'Everything I can do', icon(...ICONS.chevron));
+    search.hidden = !expanded;
     toggle.setAttribute('aria-expanded', String(expanded));
     controls.hidden = !expanded;
     filters.forEach((b, i) => b.setAttribute('aria-pressed', String(category === groups[i])));
@@ -60,7 +61,7 @@ export function capabilities({ pages, index = commandIndex(pages), ui, go, draft
   }
 
   search.addEventListener('input', () => {
-    expanded = !!search.value.trim() || !!category || !picks.length;
+    expanded = true; // also with nothing in it: the box must not go away from under the hand
     show();
   });
   search.addEventListener('keydown', (e) => {
@@ -74,7 +75,8 @@ export function capabilities({ pages, index = commandIndex(pages), ui, go, draft
   // the available width can both change while browsing.
   grid.addEventListener('keydown', (e) => {
     if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
-    if (e.key === 'Escape') return e.preventDefault(), search.focus();
+    const above = expanded ? search : toggle;
+    if (e.key === 'Escape') return e.preventDefault(), above.focus();
     if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
     const buttons = [...grid.querySelectorAll('.cap-choice')], at = buttons.indexOf(e.target);
     if (at < 0) return;
@@ -82,17 +84,18 @@ export function capabilities({ pages, index = commandIndex(pages), ui, go, draft
     const across = buttons.findIndex((b) => b.offsetTop !== buttons[0].offsetTop);
     const columns = across < 0 ? buttons.length : across;
     const to = { ArrowUp: at - columns, ArrowDown: at + columns, ArrowLeft: at - 1, ArrowRight: at + 1, Home: 0, End: buttons.length - 1 }[e.key];
-    if (to < 0) search.focus();
+    if (to < 0) above.focus();
     else buttons[Math.min(to, buttons.length - 1)].focus();
   });
   show();
-  const edit = h('button', { class: 'edit-tools', title: 'Arrange shortcuts', 'aria-label': 'Arrange shortcuts',
+  const edit = h('button', { class: 'edit-tools', title: 'Choose your tools', 'aria-label': 'Choose your tools',
     onclick: () => document.dispatchEvent(new CustomEvent('personalize', { detail: 'Start' })) }, icon(...ICONS.layout));
   const section = h('section', { class: 'capabilities group', 'aria-label': 'Capabilities' },
-    h('header', {}, h('h2', {}, 'What I can do', edit), search, toggle), controls, count, grid);
-  section.arrange = (style) => {
-    const selected = featured(style.pins);
-    const next = selected.length ? selected : defaults;
+    h('header', {}, h('h2', {}, 'Your tools', edit), search, toggle), controls, count, grid);
+  /** @param ids the pages to show, in order */
+  section.arrange = (ids) => {
+    const next = featured(ids);
+    if (!next.length) return;
     if (next.length === picks.length && next.every((p, i) => p === picks[i])) return;
     picks = next;
     if (!expanded) show();

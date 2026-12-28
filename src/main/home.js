@@ -122,7 +122,7 @@ function makeHome({ ipcMain, makeWindow, send, screen, ROOT, isWin, look = () =>
   };
   ipcMain.handle('home:call', async (e, { page, name, data } = {}) => {
     if (!win || win.isDestroyed() || e.sender !== win.webContents) throw new Error('not allowed');
-    if (page === 'home' && name === 'start') return (ready = false), { page: first, pages: [...pages.keys()], ...(isFullScreen() && { fullScreen: true }), ...(pages.has('start') && { now: pages.get('start').now(), state: pages.get('start').state() }) };
+    if (page === 'home' && name === 'start') return (ready = false), { page: first, pages: [...pages.keys()], ...(isFullScreen() && { fullScreen: true }), ...(pages.has('start') && { now: pages.get('start').now(), state: pages.get('start').state(), used: pages.get('start').lately?.() }) };
     if (page === 'home' && name === 'fullScreen') {
       if (typeof data !== 'boolean' || !win.isVisible() || !win.isFocused()) throw new Error('not allowed');
       return { ok: true, value: fullScreen(data) };

@@ -2,36 +2,45 @@
 // Save only known page identifiers, never drafts, document names or live activity.
 import { THEMES } from './themes.js';
 
+/** Every page that is a tool: its name and one line on what it does. The overviews (home/overview.js), Start, the list at the
+ *  left and Personalize all take them from here. The name is the one in the list of pages in home.js. */
 export const TOOLS = {
-  paperwork: ['Paperwork', 'Fill forms with my details'],
-  translation: ['Translate window', 'Read text on your screen'],
-  guard: ['Scam guard', 'Check a page or message'],
-  camera: ['Camera', 'Ask about a photo'],
-  evidence: ['Evidence tables', 'Compare documents'],
-  review: ['Show me first', 'Review proposed changes'],
-  sidekick: ['Game sidekick', 'Get a hint for a quest'],
-  play: ['Desktop play', 'How to invite Bob out'],
-  dinner: ['Dinner planner', 'Plan the week and shop by aisle'],
-  quick: ['Desktop tools', 'Pin shortcuts and follow voice guides'],
-  paper: ['Morning paper', 'Read your personal edition'],
-  finish: ['Finish it', 'Complete a pattern from examples'],
-  crew: ['Workshop', 'Follow jobs in parallel'],
-  lab: ['Discover', 'Explore interactive models'],
-  study: ['Study', 'Practice with flashcards'],
-  widgets: ['Widgets', 'Put tools on your screen'],
-  rules: ['Automation', 'Create a rule'],
-  spaces: ['Setups', 'Restore a window layout'],
-  history: ['History', 'Review recent work'],
-  connections: ['Connections', 'Manage linked accounts'],
-  tutorials: ['Tutorials', 'Make a walkthrough'],
-  learned: ['Learned', 'Review what Bob knows'],
-  rewind: ['Rewind', 'Find something you saw'],
-  guides: ['Study guides', 'Review key concepts'],
-  sheets: ['Worksheets', 'Practice what you learned'],
-  calendar: ['Calendar', 'Check your schedule and add events'],
-  writing: ['Writing', 'Set up dictation and suggestions'],
-  movies: ['Movie night', 'Find a film or series together'],
+  lab: ['Discover', 'See how something works, hands-on'],
+  widgets: ['Widgets', 'Timers, lists and notes on your screen'],
+  changes: ['Compare two versions', 'What changed between two files, in plain words'],
+  sheets: ['Worksheets', 'Practice on paper or on screen, checked for you'],
+  evidence: ['Table from files', 'Dates, names and totals out of many files'],
+  manuscript: ['Review a long text', 'Go through a book, thesis or report'],
+  paperwork: ['Paperwork', 'Fill in a form with your details'],
+  study: ['Study', 'Learn anything by heart with cards'],
+  guides: ['Study guides', 'Your notes, short and in order'],
+  tutorials: ['Tutorials', 'Record a job once, get a guide with pictures'],
+  calendar: ['Calendar', 'Your appointments and open times'],
+  paper: ['Morning paper', 'The news you care about, on one front page'],
+  dinner: ['Dinner planner', 'A week of dinners and the shopping list'],
+  movies: ['Movie night', 'A film that suits everybody on the sofa'],
+  files: ['Your files', 'Ask what stands in your own documents'],
+  rewind: ['Rewind', 'Find something you had open before'],
+  translation: ['Translate a window', 'Read a program or page in your language'],
+  guard: ['Check a link', 'Find out whether a page or message is real'],
+  writing: ['Writing help', 'Suggestions and typing in any program'],
+  camera: ['Pictures', 'Ask about a photo or something you hold up'],
+  play: ['Play', 'I come out on your desktop, or help in a game'],
+  sidekick: ['Game sidekick', 'A hint when you are stuck in a game'],
+  rules: ['When this, do that', 'Things I do by myself when something happens'],
+  skills: ['Skills', 'Show me a job once, and I do it from then on'],
+  spaces: ['Setups', 'All your windows back in their places'],
+  connections: ['Connections', 'Mail, calendar and other accounts'],
+  browserlink: ['Browser link', 'Let me work in the tabs you have open'],
+  finish: ['Fill in the rest', 'Show me two rows, and I fill in the others'],
+  crew: ['Workshop', 'See what I am working on'],
+  history: ['History', 'What I did, and how to take it back'],
+  learned: ['What I’ve learned', 'What you corrected, and what I do now'],
+  programs: ['Programs I know', 'Guides to the programs you use'],
 };
+/** The four that show best what he is good for: they stand on Start until something was used. */
+export const BEST = ['lab', 'widgets', 'changes', 'sheets'];
+const EARLIER = ['paperwork', 'translation', 'guard', 'camera', 'evidence', 'review', 'sidekick', 'play']; // what earlier versions chose for everybody
 export const choices = {
   window: ['glow', 'solid', 'tinted', 'split'],
   windowColor: ['match', ...THEMES.map((t) => t.a)],
@@ -47,14 +56,14 @@ export const choices = {
 export const LABELS = {
   window: { tab: 'Look', name: 'Window style', values: ['Glow', 'Solid', 'Tinted', 'Split'] },
   windowColor: { tab: 'Look', name: 'Window color', values: ['Match Bob', ...THEMES.map((t) => t.name)] },
-  singleColor: { tab: 'Look', name: 'Use one color for sidebar and shortcut icons' },
+  singleColor: { tab: 'Look', name: 'One color for all icons' },
   scene: { tab: 'Look', name: 'Start backdrop', values: ['Horizon', 'Orbit', 'Minimal'] },
-  layout: { tab: 'Start', name: 'Shortcut layout', values: ['Cards', 'Rows', 'Compact'] },
+  layout: { tab: 'Start', name: 'Tools on Start', values: ['Cards', 'Rows', 'Compact'] },
   iconsOnly: { tab: 'Start', name: 'Use a narrow sidebar even in wide windows' },
   recap: { tab: 'Start', name: 'Today and recent work' },
-  todayFirst: { tab: 'Start', name: 'Place today above shortcuts' },
+  todayFirst: { tab: 'Start', name: 'Today above the tools' },
   ideas: { tab: 'Start', name: 'Suggestions and setup tips' },
-  week: { tab: 'Start', name: 'Weekly summary' },
+  week: { tab: 'Start', name: 'What this week cost' },
   frame: { tab: 'Working', name: 'Screen frame', values: ['Aurora', 'Progress', 'Quiet', 'Classic'] },
   edges: { tab: 'Working', name: 'Light the screen edges while working' },
   activity: { tab: 'Working', name: 'Show the current action and step at the edge' },
@@ -66,13 +75,14 @@ export const LABELS = {
   work: { tab: 'Working', name: 'Activity on the toolbar', values: ['Pulse', 'Steady', 'Classic'] },
   follow: { tab: 'Working', name: 'Keep the plan open while Bob works' },
 };
-export const switches = { singleColor: false, iconsOnly: false, todayFirst: false, recap: true, ideas: true, week: true, halo: true, rings: true, edges: true, activity: true, follow: false };
+export const switches = { singleColor: false, iconsOnly: false, todayFirst: true, recap: true, ideas: true, week: true, halo: true, rings: true, edges: true, activity: true, follow: false };
 export function styleOf(raw) {
   const style = {};
   for (const [key, values] of Object.entries(choices)) style[key] = values.includes(raw?.[key]) ? raw[key] : values[0];
   for (const [key, fallback] of Object.entries(switches)) style[key] = typeof raw?.[key] === 'boolean' ? raw[key] : fallback;
-  const pins = Array.isArray(raw?.pins) ? raw.pins.filter((id) => typeof id === 'string' && Object.hasOwn(TOOLS, id)) : [];
-  style.pins = pins.length ? [...new Set(pins)].slice(0, 12) : Object.keys(TOOLS).slice(0, 8);
+  const pins = Array.isArray(raw?.pins) ? raw.pins.filter((id) => typeof id === 'string') : [];
+  // None pinned is an answer too: then what was used last stands there. The eight that everybody once had were nobody's choice.
+  style.pins = pins.length === EARLIER.length && EARLIER.every((id, i) => pins[i] === id) ? [] : [...new Set(pins)].filter((id) => Object.hasOwn(TOOLS, id)).slice(0, 12);
   return style;
 }
 

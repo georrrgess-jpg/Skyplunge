@@ -83,7 +83,7 @@ function preload({ settings, ease }) {
 
 async function open(t, file, w, h, extra = {}, reduced = false) {
   const p = await browser.page(t);
-  const settings = { ...DEFAULTS, look: 'dark', accent: '#FFB020', hasKey: true, onboarded: true, browsers: ['chrome'], shortcut: 'Control+Shift+Space', motion: 'less', ...extra };
+  const settings = { ...DEFAULTS, look: 'dark', accent: '#FFB020', hasKey: true, onboarded: true, browsers: ['chrome'], shortcut: 'Control+Shift+Space', motion: 'less', styleKit: { pins: names }, ...extra };
   const session = p.context().newCDPSession();
   await session.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: reduced ? 'reduce' : 'no-preference' }] });
   await p.open(file, w, h, preload, { settings, ease: easeOf(settings, {}, { zoomed: file === 'home' }) });
@@ -99,7 +99,7 @@ async function open(t, file, w, h, extra = {}, reduced = false) {
   return p;
 }
 
-const names = ['paperwork', 'translation', 'guard', 'camera', 'evidence', 'review', 'sidekick', 'play'];
+const names = ['paperwork', 'translation', 'guard', 'camera', 'evidence', 'rules', 'sidekick', 'play'];
 async function customize(p, tab) {
   await p.evaluate(() => document.querySelector('.customize').click());
   await p.waitFor(() => document.querySelector('.personalize[open]'));
@@ -134,7 +134,7 @@ for (const w of [460, 1160]) test('Personalize preview, cancellation and keyboar
 test('Personalize saves only visual choices and keeps the new order on reopening', async (t) => {
   const p = await open(t, 'home', 1160, 824);
   await customize(p);
-  for (const label of ['Studio', 'Start', 'Move Paperwork down', 'Remove Desktop play']) await stylePress(p, label);
+  for (const label of ['Studio', 'Start', 'Move Paperwork down', 'Remove Play']) await stylePress(p, label);
   await p.evaluate(() => { document.querySelector('.pin-add select').value = 'crew'; });
   await stylePress(p, 'Add');
   await p.evaluate(() => {
@@ -142,7 +142,7 @@ test('Personalize saves only visual choices and keeps the new order on reopening
     switches[0].click();
     switches[2].click();
   });
-  assert.ok(await p.evaluate(() => document.body.classList.contains('rail') && document.querySelector('.daily-recap').nextElementSibling.classList.contains('capabilities')));
+  assert.ok(await p.evaluate(() => document.body.classList.contains('rail') && document.querySelector('.capabilities').nextElementSibling.classList.contains('daily-recap')), 'the tools go over the day, which stands first by itself');
   await picture(p, 'arrange');
   await stylePress(p, 'Working');
   await stylePress(p, 'Target');
@@ -161,7 +161,7 @@ test('Personalize saves only visual choices and keeps the new order on reopening
   await stylePress(p, 'Reset');
   await stylePress(p, 'Apply');
   await p.waitFor(() => !document.querySelector('.personalize'));
-  assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('.cap-choice')].map((b) => b.dataset.area)), names);
+  assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('.cap-choice')].map((b) => b.dataset.area)), ['lab', 'widgets', 'sheets'], 'without a choice of theirs: those that show best what he can do');
   assert.ok(await p.evaluate(() => !document.body.classList.contains('rail')));
   assert.equal(await p.evaluate(() => sent.some(([k]) => k === 'start.run' || k === 'play.enter')), false);
 });
@@ -251,7 +251,7 @@ for (const [w, h, settings] of [[1160, 824, {}], [1024, 720, { look: 'light' }],
     await p.keyboard.press('ArrowRight');
     assert.equal(await p.evaluate(() => document.activeElement.dataset.area), 'translation');
     await p.keyboard.press('Escape');
-    assert.ok(await p.evaluate(() => document.activeElement.matches('.capabilities input')));
+    assert.ok(await p.evaluate(() => document.activeElement.matches('.capabilities .browse')));
   });
 }
 
@@ -269,20 +269,17 @@ test('Each featured page opens without running a command, enabling protection or
   assert.deepEqual(calls, ['paperwork.enter', 'translation.enter', 'guard.enter', 'sidekick.enter', 'play.view']);
 });
 
-test('A collapsed group keeps its current page visible and arrow keys navigate its entries', async (t) => {
+test('The page that is open is always in the list, and arrow keys go through its entries', async (t) => {
   const p = await open(t, 'home', 1160, 824);
-  await p.evaluate(() => document.querySelector('#nav [data-part=Play]').focus());
-  await p.keyboard.press('ArrowLeft');
-  assert.equal(await p.evaluate(() => !!document.querySelector('#nav [data-page=play]')), false);
   await p.evaluate(() => document.querySelector('.cap-choice[data-area=play]').click());
   await p.waitFor(() => !!document.querySelector('.play-home'));
-  assert.equal(await p.evaluate(() => document.querySelector('#nav [aria-current]')?.dataset.page), 'play');
-  await p.evaluate(() => document.querySelector('#nav [aria-current]').focus());
-  await p.keyboard.press('ArrowLeft');
-  assert.equal(await p.evaluate(() => document.activeElement.dataset.part), 'Play');
-  await p.keyboard.press('ArrowRight');
-  await p.keyboard.press('ArrowRight');
-  assert.equal(await p.evaluate(() => document.activeElement.dataset.page), 'sidekick');
+  assert.equal(await p.evaluate(() => document.querySelector('#nav [aria-current]')?.dataset.page), 'play', 'also when it is the eighth of those that are pinned');
+  await p.evaluate(() => document.querySelector('#nav [data-page=start]').focus());
+  await p.keyboard.press('ArrowDown');
+  assert.equal(await p.evaluate(() => document.activeElement.dataset.page), 'tasks');
+  await p.keyboard.press('ArrowUp');
+  await p.keyboard.press('ArrowUp');
+  assert.equal(await p.evaluate(() => document.activeElement.closest('#nav, #pins') !== null && document.activeElement.dataset.page !== 'start'), true, 'round to the other end');
 });
 
 test('Back restores the filter and draft. Only fresh typed input is a direct request', async (t) => {
@@ -321,7 +318,7 @@ test('Start excludes form requests from its history and unsent private drafts fr
   assert.equal(await p.evaluate(() => document.querySelector('.ask input').value), 'Open music');
   await p.keyboard.press('ArrowDown');
   await p.type('Fill this form with my details');
-  await p.evaluate(() => document.querySelector('#nav [data-page=play]').click());
+  await p.evaluate(() => document.querySelector('.cap-choice[data-area=play]').click());
   await p.waitFor(() => !!document.querySelector('.play-home'));
   await p.evaluate(() => document.querySelector('#strip button').click());
   await p.waitFor(() => !!document.querySelector('.ask input'));
@@ -338,6 +335,23 @@ test('A failed check stays open. A confirmed check moves focus to the next task 
   await p.keyboard.press('Enter');
   await p.waitFor(() => document.querySelectorAll('.day-list .tick').length === 1);
   assert.equal(await p.evaluate(() => document.activeElement.dataset.task), 'b');
+});
+
+test('The answer to a sum stands on the bar once: in words, not on a sign under him as well', async (t) => {
+  const p = await open(t, 'island', 620, 560, { motion: 'auto' });
+  const signs = (data) => p.evaluate(async (data) => {
+    const drawn = [];
+    for (const c of [CanvasRenderingContext2D, OffscreenCanvasRenderingContext2D]) {
+      const { fillText } = c.prototype;
+      c.prototype.fillText = function (text, ...at) { drawn.push(String(text)); return fillText.call(this, text, ...at); };
+    }
+    tell('state', { state: 'acting', detail: 'Working it out' });
+    tell('doing', data);
+    await new Promise((done) => setTimeout(done, 1800));
+    return drawn;
+  }, data);
+  assert.equal((await signs({ name: 'maths', answer: '168' })).includes('168'), false);
+  assert.ok((await signs({ name: 'calendar' })).includes(String(new Date().getDate())), 'other signs are drawn as ever');
 });
 
 test('Only a transition from a live job to Done gets a fresh mark in the toolbar list', async (t) => {

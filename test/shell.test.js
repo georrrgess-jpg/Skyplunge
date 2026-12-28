@@ -81,9 +81,9 @@ test('every key that is listed is listened to, and the other way round', async (
   for (const x of all) assert.ok(x.text.length < 44 && !/[.]$/.test(x.text), x.text);
 });
 
-test('the list of pages can be gone through with the arrow keys, its groups fold, and nobody is left on nothing', () => {
+test('the list of pages can be gone through with the arrow keys, and nobody is left on nothing', () => {
   const js = read('home.js'), css = read('home.css'), html = read('home.html');
-  for (const need of ['aria-expanded', "'bob.folded'", 'aria-current', 'ArrowDown', 'Home']) assert.ok(js.includes(need), need);
+  for (const need of ['aria-expanded', 'aria-current', 'ArrowDown', 'Home']) assert.ok(js.includes(need), need);
   assert.match(html, /class="skip"/);
   assert.match(html, /id="names"[^>]*aria-expanded/);
   assert.match(css, /\.skip:not\(:focus\)/, 'it can be seen only with the keyboard');
@@ -157,8 +157,8 @@ test('Tasks in the list opens the panel beside the window and shuts it again; fr
 test('beside the settings the list is a row of signs, and nothing that stands below it is ever hidden for good', () => {
   const js = read('home.js'), css = read('home.css');
   assert.match(js, /small\.matches \|\| \(tight\.matches && current === 'settings'\)/);
-  assert.match(js, /low\.map\(\(p\) => \(\{ icon: [^\n]*text: p\.title, run: \(\) => go\(p\.name\)/, 'More holds all of them, in words');
-  assert.match(css, /#pins > \[data-page='privacy'\] \{ flex: 1 0 100%; \}/, 'Privacy has its word');
+  assert.match(js, /low\.filter\([^\n]*checkVisibility\(\)\)\.map\(\(p\) => \(\{ icon: [^\n]*text: p\.title, run: \(\) => go\(p\.name\)/, 'More holds what is out of sight, in words');
+  assert.match(css, /#pins \{[^}]*display: grid/, 'each has its word');
   assert.match(js, /const inSight = \(\) => links\(\)\.filter\(\(b\) => b\.checkVisibility\(/, 'the arrow keys go only to what can be seen');
 });
 

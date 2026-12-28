@@ -5,20 +5,20 @@ const { dinnerCommand, shoppingName, listQuestion } = require('./dinner-commands
 // Also the allowlist used by the desktop widget. A pin can only navigate.
 const tools = {
   calendar:['Calendar','Bring up the calendar'],
-  writing:['Writing','Open writing settings'],
+  writing:['Writing help','Open writing settings'],
   movies:['Movie night','Open movie night'],
   paper:['Morning paper','Pull up the newspaper'],
   dinner:['Dinner planner','Show my dinner plan'],
-  finish:['Finish it','Open Finish it'],
+  finish:['Fill in the rest','Open fill in the rest'],
   shopping:['Groceries','Show my dinner shopping list'],
-  camera:['Camera','Open the camera page'],
+  camera:['Pictures','Open the camera page'],
   paperwork:['Paperwork','Open the paperwork helper'],
-  translation:['Translation','Open screen translation'],
-  guard:['Scam guard','Show scam guard'],
+  translation:['Translate a window','Open screen translation'],
+  guard:['Check a link','Open check a link'],
   sidekick:['Game sidekick','Open game sidekick'],
-  evidence:['Evidence tables','Show evidence tables'],
+  evidence:['Table from files','Open table from files'],
   review:['Show me first','Open the review page'],
-  play:['Desktop play','Show desktop play settings'],
+  play:['Play','Show desktop play settings'],
 };
 const defaults = ['paper','dinner','shopping','finish','camera','paperwork'];
 function preferences(raw={}) {
@@ -32,19 +32,19 @@ const target = (page) => page === 'shopping' ? 'dinner' : page;
 const available = (page) => typeof page === 'string' && (page === 'quick' || Object.hasOwn(tools,page));
 const names = {
   calendar:/^(?:calendar|local calendar)$/,
-  writing:/^(?:writing (?:settings|preferences|style)|dictation settings)$/,
+  writing:/^(?:writing (?:settings|preferences|style|help)|dictation settings)$/,
   movies:/^movie night(?: picker)?$/,
-  quick:/^(?:desktop (?:tools|shortcuts|panel|launcher)|quick access|everyday (?:tools|shortcuts))$/,
+  quick:/^(?:desktop (?:tools|shortcuts|panel|launcher)|quick access|everyday shortcuts|side panel (?:settings|options))$/,
   dinner:/^(?:(?:(?:weekly|this week's|family) )?(?:dinner|meal|supper|food|menu) (?:plans?|planning|planner|schedule|calendar)(?: (?:for )?(?:this|the) week)?|meal prep|(?:dinner|meal) menu|weekly (?:dinners|meals|menu)|(?:dinners|meals|menu) (?:for the week|this week))$/,
   paper:/^(?:(?:morning|daily) )?(?:news ?paper|paper|news briefing|news digest|news roundup|news reader)$/,
-  finish:/^(?:finish it|pattern helper|pattern (?:finder|completion)|finish by example)$/,
+  finish:/^(?:finish it|fill in the rest|pattern helper|pattern (?:finder|completion)|finish by example)$/,
   shopping:shoppingName,
-  camera:/^camera (?:page|tool|helper)$/,
+  camera:/^(?:camera (?:page|tool|helper)|pictures page)$/,
   paperwork:/^(?:paperwork(?: helper| page)?|form (?:helper|filler))$/,
   translation:/^(?:screen (?:translation|translator)|translate window|window translation|translation (?:page|settings|tool))$/,
-  guard:/^scam (?:guard|checker)(?: page| settings)?$/,
+  guard:/^(?:scam (?:guard|checker)(?: page| settings)?|check a link(?: page)?|link checker)$/,
   sidekick:/^(?:game|gaming) sidekick(?: page| settings)?$/,
-  evidence:/^(?:evidence tables?|document comparison)$/,
+  evidence:/^(?:evidence tables?|table from (?:my )?files|document comparison)$/,
   review:/^(?:review page|show me first)$/,
   play:/^desktop play (?:settings|page)$/,
 };
@@ -101,12 +101,13 @@ function interpret(s,here,today) {
   if (/^read (?:me )?(?:the |today's )?news(?: to me)?$/.test(s)) return {page:'paper',act:'readPaper'};
   const dinner = dinnerCommand(s,here === 'dinner',today);
   if (dinner) return dinner;
+  if (!here || here === 'home') return;
+  if (/^(?:(?:show|open|use|switch to|go to|make it) (?:the |a )?)?(?:full window|full view|side panel|compact view)$/.test(s)) return {act:/full/.test(s) ? 'full' : 'side'};
   if (!available(here)) return;
   if (/^(?:take me there|focus (?:the |this )?(?:step|field|control)|jump to (?:this |the )?step)$/.test(s)) return {act:'focus'};
   if (/^(?:guide me|guide me through this|walk me through (?:this|it)|show me how|help me with this|show the steps|start the guide)$/.test(s)) return {act:'guide'};
   if (/^(?:next step|what's next|what do i do next|(?:tell|show) me what to do next|previous step|back a step|repeat (?:this |the )?step|read (?:this |the )?step|stop (?:the )?guide|hide (?:the )?guide|stop guiding me)$/.test(s))
     return {act:/stop|hide/.test(s) ? 'end' : /previous|back/.test(s) ? 'previous' : /read|repeat/.test(s) ? 'repeat' : 'next'};
-  if (/^(?:(?:show|open|use|switch to|go to) (?:the )?)?(?:full window|full view|side panel|compact view)$/.test(s)) return {act:/full/.test(s) ? 'full' : 'side'};
   if (/^(?:hide|dismiss|minimize) (?:the |my |bob's )?(?:panel|desktop panel|newspaper|dinner planner|morning paper)$/.test(s)) return {act:'hide'};
   if (here === 'paper') {
     const story = /^(?:(read|show|go to) (?:me )?(?:the )?)?(next|previous|last|first|lead|this|current|second|third|fourth|fifth|sixth|seventh|eighth) (?:story|article|headline)$/.exec(s);

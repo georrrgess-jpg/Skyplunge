@@ -13,7 +13,7 @@ const TIMES = new Map([
     ['Tomorrow at 9 AM', 'Remind me tomorrow at 9 AM to '],
   ]],
 ]);
-export function composer({ ui, index, mark, go, act, reply, state, typed, recent: said = [] }) {
+export function composer({ ui, index, mark, go, act, reply, state, typed, recent: said = [], first: steps = false }) {
   const { h, toast } = ui;
   const list = h('div', { id: 'start-options', role: 'listbox', 'aria-label': 'Tools and drafts' });
   const note = h('small', { class: 'start-note' });
@@ -30,6 +30,9 @@ export function composer({ ui, index, mark, go, act, reply, state, typed, recent
       if (open()) close();
       else suggest(true);
     } }, mark('spark'), h('span', {}, 'Tools'));
+  // With the tick he shows the steps and waits for a yes, as if "show me first" had been said. It stays until it is taken out.
+  const tick = h('input', { type: 'checkbox', checked: !!state.first, onchange: () => (state.first = tick.checked) });
+  const first = steps && h('label', { class: 'start-first', title: 'I show you the steps, and nothing happens until you say yes.' }, tick, 'Show me first');
   const label = h('span', {}, 'Send');
   const send = h('button', { class: 'btn flow', type: 'submit', 'aria-label': 'Send', onmousedown: (e) => e.preventDefault() }, mark('up'), label);
   const form = h('form', { class: 'ask', onsubmit: submit }, toggle, box, send, menu);
@@ -153,7 +156,7 @@ export function composer({ ui, index, mark, go, act, reply, state, typed, recent
   // acknowledgement can also arrive after the user has started a new draft.
   const receive = (answer) => {
     if (left) return;
-    if (sending && (!answer.asked || answer.asked === sending.words)) sending.answered = true;
+    if (sending && (!answer.asked || answer.asked.endsWith(sending.words))) sending.answered = true;
     reply(answer);
   };
   async function run(text, direct = false, fromBox = false) {
@@ -162,7 +165,8 @@ export function composer({ ui, index, mark, go, act, reply, state, typed, recent
     const request = sending = { words, answered: false };
     let got;
     try {
-      got = await ui.busy(send, () => act('run', direct ? { text: words, direct: 'typed' } : words));
+      const ahead = fromBox && first && tick.checked;
+      got = await ui.busy(send, () => act('run', direct || ahead ? { text: words, ...(direct && { direct: 'typed' }), ...(ahead && { first: true }) } : words));
     } finally {
       sending = null;
     }
@@ -220,7 +224,7 @@ export function composer({ ui, index, mark, go, act, reply, state, typed, recent
   const insert = (e) => form.isConnected && draft(e.detail?.text);
   document.addEventListener('start-draft', insert);
   document.addEventListener('visibilitychange', close);
-  return { form, box, draft, times, run, receive, setup, destroy(forget = false) {
+  return { form, box, first, draft, times, run, receive, setup, destroy(forget = false) {
     left = true;
     close();
     state.draft = !forget && canRecall(box.value) ? box.value : '';

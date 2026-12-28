@@ -4,7 +4,7 @@
 @media (forced-colors: none) {
   [data-scene='horizon']:not([data-contrast='high']) .horizon-art {
     display: block; position: absolute; right: 0; bottom: 0; width: min(66%, 600px); height: 100%;
-    pointer-events: none; mask: linear-gradient(90deg, transparent, #0004 36%, black 77%);
+    pointer-events: none; mask: linear-gradient(90deg, transparent, rgb(0 0 0 / 0.27) 36%, black 77%);
     fill: color-mix(in srgb, var(--bob-2) 60%, var(--ink)); fill-opacity: .48;
     stroke: color-mix(in srgb, var(--bob) 52%, transparent); stroke-width: 1;
   }
@@ -16,14 +16,16 @@
 }
 [data-scene='horizon'] .hero .orbit { display: none; }
 .hero .greeting :is(h1, time, .lead-in) { overflow-wrap: anywhere; }
-.start-today { display: flex; align-items: center; flex-wrap: wrap; column-gap: 12px; margin-bottom: 4px; }
-.hero .start-today time { margin-bottom: 0; }
-.start-today .brief { margin: 0 -6px 0 auto; gap: 2px; }
+.start-today { display: flex; align-items: center; flex-wrap: wrap; gap: 0 14px; margin: 6px 0 2px; }
+.hero .start-today time { margin: 0; }
+.start-today .brief { margin: 0 0 0 -6px; gap: 2px; }
 .start-today .brief button { flex-wrap: wrap; padding: 3px 6px; font-size: var(--t-1); }
 .start-today .brief button > span { overflow-wrap: anywhere; }
 .start-saver { color: var(--tint); font-weight: var(--w-2); border-left: 1px solid var(--line-2); padding-left: 7px; }
-.start-shortcuts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
-.start-times:not([hidden]) + .start-shortcuts { display: none; }
+.start-under { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-top: 12px; }
+.start-shortcuts { display: flex; flex-wrap: wrap; gap: 6px; }
+.start-times:not([hidden]) + .start-under .start-shortcuts { display: none; }
+.start-first { display: flex; align-items: center; gap: 8px; min-height: var(--hit); padding: 0 4px; font-size: var(--t-2); font-weight: var(--w-2); line-height: var(--lh-1); cursor: pointer; }
 .start-shortcuts button {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: var(--hit);
   padding: 5px 11px; border-radius: 99px; font-size: var(--t-2); font-weight: var(--w-2); line-height: var(--lh-1);
@@ -36,12 +38,10 @@
 }
 .start-shortcuts svg + svg { width: 13px; height: 13px; color: var(--dust); margin-left: -4px; }
 @media (max-width: 720px) {
-  .start-today .brief { margin-left: -6px; }
   .start-shortcuts button { padding-inline: 9px; }
   .start-shortcuts svg { display: none; }
 }
 @media (max-width: 700px) {
-  .hero .start-today { margin-right: 58px; }
   #view .hero .start-today time { margin-right: 0; }
   :root[data-scene='plain'] #view .hero .portrait { zoom: .34; }
 }
@@ -73,6 +73,7 @@
 .start-result svg { width: 21px; height: 21px; color: var(--area); }
 .start-result small { color: var(--dust); font-size: var(--t-1); font-weight: var(--w); }
 .start-result:hover { background: var(--fill); }
+.start-result:is(:hover, [aria-selected='true']) small { color: inherit; }
 .start-result[aria-selected='true'] { background: var(--fill-2); box-shadow: inset 3px 0 var(--tint); }
 
 /* The smallest native window is only 230 logical pixels across at 200%.
@@ -145,6 +146,9 @@
 #view .needs .row .acts button { white-space: normal; overflow-wrap: anywhere; }
 #view .daily-recap .row.event .sub { white-space: normal; line-height: var(--lh); }
 .daily-recap .none b { display: block; margin-bottom: 3px; }
+.day-list .loose { margin: 0; padding: 12px 0 2px; border-top: 1px solid var(--line); font-size: var(--t-1); font-weight: var(--w-2); line-height: var(--lh-1); color: var(--dust); }
+#view .loose-list .row { min-height: 40px; padding: 4px 0; border: 0; }
+#view .loose-list .title { font-weight: var(--w); }
 .whole-day { display: flex; width: 100%; margin: 4px 0 8px; }
 .start-history summary {
   display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 8px;

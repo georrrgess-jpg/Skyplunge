@@ -5,7 +5,7 @@ const keysOf = (accel = '') => String(accel).replace('Control', 'Ctrl');
 const cut = (s, n) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
 const BUSY = new Set(['thinking', 'acting', 'watching', 'drawing', 'asking', 'yielding', 'soon']);
 const under = (jobs) => (jobs?.items || []).filter((j) => ['running', 'background', 'waiting'].includes(j.state));
-const PAGES = [['coach', 'Cost coach'], ['quick', 'Desktop tools'], ['dinner', 'Dinner planner']];
+const PAGES = [['coach', 'Cost'], ['quick', 'Side panel'], ['dinner', 'Dinner planner']];
 const oneLine = (s) => String(s).replace(/\s+/g, ' ').trim();
 
 /** @param now { state, detail, question, plan: { steps, at }, jobs: { items }, muted, dozing, shortcut } */

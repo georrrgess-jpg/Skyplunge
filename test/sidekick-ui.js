@@ -93,6 +93,7 @@ for (const [theme, width] of [['dark', 1100], ['light', 470]]) {
     await p.evaluate(() => document.querySelector('dialog[open] [type=checkbox]').click());
     await click('Save game');
     await p.waitFor(() => !!document.querySelector('.sidekick-home .row'));
+    await p.evaluate(() => document.querySelector('.sidekick-home .row').scrollIntoView({ block: 'center' })); // the new row itself, and not what the word at the lower edge half covers
     await inspect(p);
     await click('Notes');
     await p.evaluate(() => {

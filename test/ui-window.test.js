@@ -37,11 +37,11 @@ test('the menu opens available tools and drafts requests for review without subm
     querySelector(tag) { return this.children.find((c) => c.tag === tag); },
   });
   const drafts = [], pages = [], ui = { h, icon: () => h('svg', {}) };
-  const shelf = capabilities({ pages: ['review', 'crew'], ui, go: (name) => pages.push(name), draft: (words) => drafts.push(words) });
+  const shelf = capabilities({ pages: ['guard', 'crew'], ui, go: (name) => pages.push(name), draft: (words) => drafts.push(words) });
   const [header, filters, status, grid] = shelf.children, [, search, toggle] = header.children;
   assert.equal(grid.children.length, 2, 'no camera feature when the page did not load');
   grid.children[0].onclick();
-  assert.deepStrictEqual(pages, ['review']);
+  assert.deepStrictEqual(pages, ['guard']);
   toggle.onclick();
   assert.ok(search.focused && !filters.hidden);
   search.value = 'graph';
@@ -178,11 +178,12 @@ test('offers to set something up go away once it is done, or waved away, and nev
   assert.deepStrictEqual((await part(t).page('start', 'view')).hints, []);
 });
 
-test('today holds what is going on, what still comes today and what has no time, in that order', () => {
-  const { today } = require('../src/main/parts/start');
+test('today holds what is going on and what still comes today, in that order, and nothing else', () => {
+  const { today, undated } = require('../src/main/parts/start');
   const now = new Date(2026, 5, 10, 12).getTime(), T = (id, o) => ({ id, title: id, kind: 'reminder', on: true, done: null, next: null, live: null, ...o });
   const list = [T('list', { kind: 'todo' }), T('tomorrow', { next: now + 864e5 }), T('later', { next: now + 5e6 }), T('soon', { next: now + 5e5 }), T('off', { on: false, next: now + 1e5 }), T('done', { kind: 'todo', done: now }), T('now', { live: { state: 'running' }, next: now + 9e8 })];
-  assert.deepStrictEqual(today(list, now).map((x) => x.id), ['now', 'soon', 'later', 'list']);
+  assert.deepStrictEqual(today(list, now).map((x) => x.id), ['now', 'soon', 'later']);
+  assert.deepStrictEqual(undated(list).map((x) => x.id), ['list'], 'and what has no date stands apart');
 });
 
 test('the start page is there at once also when one of the others takes its time, and hears when that is ready', async (t) => {
