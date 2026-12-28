@@ -196,7 +196,7 @@ test('no send after cancellation, without a key or once the session limit is rea
   await assert.rejects(answer(ctx, invoice()), /Settings/);
   ctx.settings.key = () => true;
   ctx.agent.spent = ctx.agent.limit;
-  await assert.rejects(answer(ctx, invoice()), /session limit/);
+  await assert.rejects(answer(ctx, invoice()), /spending limit is reached, so nothing was sent/);
   assert.equal(ctx.sent.length, 0);
   assert.equal(ctx.charges.length, 0);
 });
