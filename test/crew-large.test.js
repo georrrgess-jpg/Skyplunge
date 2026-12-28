@@ -370,6 +370,7 @@ test('the list of jobs carries how far one is and what is left; waiting and slee
   assert.ok(item().left > 8000);
   assert.equal(jobs.outlook([job, { after: [job], state: 'waiting', kind: 'pc', text: 'Tidy my desktop' }]) > 18000, true, 'one after the other');
   assert.equal(jobs.outlook([job, { state: 'waiting', kind: 'web', text: 'x' }]), null, 'and nothing when one of them is unknown');
+  assert.match(jobs.status(), /About 10 seconds more, going by the last times\./);
   gate.resolve('done Tidied.');
   await until(() => job.ended);
 });
@@ -426,4 +427,47 @@ test('a page on which something was pressed is noted before that, and is not don
   assert.equal(rest.question, '');
   assert.match(rest.line, /“Book the table” was not finished\. It may be half done/);
   assert.deepEqual(copy.crew.goOnWith(), []);
+});
+
+// --- wishes that the words alone do not settle ----------------------------------------------------------
+test('“a florist that delivers” and “this year” point at nothing, and a sheet after a search is one of what was found', () => {
+  const cut = (s) => apart(s).slice(1).map((x) => x.split(':')[0]);
+  assert.deepEqual(cut('Write a birthday card for grandma, find a florist in Leeds that delivers on Sunday and sort my downloads'), ['think', 'web', 'pc']);
+  assert.deepEqual(cut('Look for internships in marketing in Chicago, make a sheet with deadlines and draft a cover letter for the first one'), ['web', 'pc<1', 'think<1']);
+  const r = apart('Find out who won the Booker Prize this year and find where I can buy the book cheapest');
+  assert.ok(!r.some((x) => /^front/.test(x)), r.join());
+});
+
+test('what is unclear is planned by one small question, and the first search does not wait for that', async (t) => {
+  const b = await bob(t), plan = Promise.withResolvers(), { create } = b.agent.socket, seen = [];
+  b.agent.socket.create = async function (body, how) {
+    const text = JSON.stringify(body.input);
+    if (/You split a request to Bob/.test(text)) seen.push(text), await plan.promise;
+    return create.call(this, body, how);
+  };
+  b.answers.push({ re: /You split a request to Bob/, replies: ['1 web | Again | Find a used Honda\n2 think after 1 | Reliability | Say how reliable the cars are that were found\n3 think after 1 | Questions | Write questions for the seller'] },
+    { re: /What “[^”]*Honda[\s\S]*how reliable|how reliable[\s\S]*What “[^”]*Honda/, replies: ['They last for long.'] }, { re: /questions for the seller/, replies: ['Has it been in an accident?'] }, { re: /used Honda/, replies: ['done The Civic of 2015 for 8900 dollars.'] });
+  const said = b.talk.submit('Find a used Honda Civic under 10000 dollars near Boston, check its reliability, list common problems and write questions for the seller');
+  await until(() => b.crew.past.length === 1 && seen.length);
+  assert.match(b.crew.past[0].ask, /^Find a used Honda/, 'over before the plan is there');
+  assert.equal(b.talk.jobs.asides.length, 0, 'and only that one, as the rest is not known yet');
+  assert.match(seen[0], /Under way already/);
+  plan.resolve();
+  await until(() => b.crew.past.length === 3, 8000);
+  await said;
+  assert.deepEqual(b.crew.past.map((p) => p.state), ['done', 'done', 'done']);
+  assert.equal(new Set(b.crew.past.map((p) => p.group)).size, 1, 'one wish');
+  assert.equal(b.crew.past.filter((p) => /Honda/.test(p.ask)).length, 1, 'and nothing twice');
+  assert.equal(seen.length, 1);
+});
+
+test('without a plan the rest is one job after the first, and nothing is lost', async (t) => {
+  const b = await bob(t);
+  b.answers.push({ re: /You split a request to Bob/, replies: ['I am not sure.'] }, { re: /used Honda/, replies: ['done The Civic of 2015 for 8900 dollars.'] });
+  b.script.push({ text: 'done It is all there.\n' });
+  b.talk.submit('Find a used Honda Civic under 10000 dollars near Boston, check its reliability, list common problems and write questions for the seller');
+  await until(() => b.crew.past.length === 2, 10000);
+  const rest = b.crew.past.find((p) => p.kind === 'hands');
+  assert.match(rest.ask, /reliability[\s\S]*common problems[\s\S]*questions for the seller/);
+  assert.equal(rest.state, 'done');
 });

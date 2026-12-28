@@ -40,7 +40,7 @@ test('a queued picture stays visible and recoverable until its file is complete'
   assert.throws(() => page.tell({ id:job.id, text:'Change it' }));
   const { under } = await saved();
   assert.equal(under.length,1);
-  assert.deepEqual(under[0],{ id:job.id, title:'Apple', ask:'Draw an apple in Paint', kind:'hands', at:under[0].at });
+  assert.deepEqual(under[0],{ id:job.id, title:'Apple', ask:'Draw an apple in Paint', kind:'hands', at:under[0].at, begun:true });
   assert.ok(under[0].at > 0);
   finish({ ok:true });
   await running;

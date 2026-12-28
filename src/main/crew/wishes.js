@@ -108,10 +108,14 @@ function cut(text) {
 
 // --- where each belongs ----------------------------------------------------------------------------
 /** What is in front of them, which only the hand with the mouse can mean. */
-const FRONT = /\b(?:this|these|here|(?:the|that|current|open) (?:document|page|sheet|slide|window|tab|form|cell|text|picture|image|file|selection|screen|title|table|paragraph|column|row|button|field|box|link|list|inbox|e?mail|message))\b/i;
+const FRONT = /\b(?:this(?! (?:year|month|week|weekend|morning|afternoon|evening|spring|summer|autumn|fall|winter|season)\b)|these(?! days\b)|here|(?:the|that|current|open) (?:document|page|sheet|slide|window|tab|form|cell|text|picture|image|file|selection|screen|title|table|paragraph|column|row|button|field|box|link|list|inbox|e?mail|message))\b/i;
 const LEANS = /\b(?:it|its|them|they|their|that|those|these|this|ones?|which|both|results?|there|each|same|all of|whichever|everything|the (?:best|cheapest|winner|first|second|third|last|other))\b/i;
 // "The cheapest flights to Tokyo" says itself what it is about, and "a note to IT" is for the people with that name.
 const ITSELF = /\bthe (?:best|cheapest|fastest|nearest|latest)(?= (?:[\w-]+ ){1,3}?(?:from|to|in|for|near|under|around|on)\b)/gi, IT_DESK = /\bIT\b(?=[^a-z]*[a-z])|(?<=[a-z][^a-z]*)\bIT\b/g;
+/** "A florist that delivers" says which one, and points at nothing before it. */
+const WHO_DOES = /(?<=\b(?:an?|any|some|two|three|four|five) (?:[\p{L}\d-]+ ){1,5})(?:that|which|who) (?=(?:is|are|has|have|can|will|do|does|I|we|you|[\p{L}]{3,}s?)\b)/giu;
+/** "A sheet with deadlines", straight after a search, is one of what was found. */
+const SHEET_OF = /^(?:make|create|prepare|put together)(?: me)? (?:an?|the) (?:[\w-]+ )?(?:sheet|spreadsheet|workbook)(?: (?:with|of|showing) .+)?$/i;
 const LIST = /^(?:add|put|note|write) .+ (?:to|on|onto|in|into) (?:my|the|our) (?:[\w-]+ )?list$/i; // which is one of his own
 const LOOKUP = /^(?:find(?: out)?|look (?:up|for|into)|search|check|compare|research|get me|see (?:if|what|when|how)|investigate|what|who|when|where|which|how)\b/i;
 const BARE = /^\S+(?: (?:up|for|me|out|into))* the \S+(?: \S+)?$/i; // "check the price": of what they have before them
@@ -192,11 +196,11 @@ function wishes(text, { known = () => false, several = false } = {}) {
     // "The hotel" of a later part is the one of an earlier part.
     const nouns = (s) => (s.toLowerCase().match(/\p{L}{4,}/gu) || []).map((w) => w.replace(/s$/, ''));
     const known1 = new Map(looked.flatMap((x) => [...nouns(x.text), ...(BRINGS[x.text.split(' ')[0].toLowerCase()] || [])].map((w) => [w, x.n])));
-    const instruction = unquoted(p).replace(ITSELF, 'a').replace(IT_DESK, 'the desk'), told = [...instruction.toLowerCase().matchAll(/\bthe ((?:\p{L}+ ?){1,3})/gu)].flatMap((m) => m[1].trim().split(' ')).filter((w) => !near || !near.toLowerCase().includes(w));
+    const instruction = unquoted(p).replace(ITSELF, 'a').replace(IT_DESK, 'the desk').replace(WHO_DOES, ' '), told = [...instruction.toLowerCase().matchAll(/\bthe ((?:\p{L}+ ?){1,3})/gu)].flatMap((m) => m[1].trim().split(' ')).filter((w) => !near || !near.toLowerCase().includes(w));
     const again = told.map((w) => known1.get(w.replace(/s$/, ''))).find(Boolean);
     // "The reports" are all of those that are written, and not only the last one.
     const all = told.filter((w) => /s$/.test(w)).map((w) => looked.filter((x) => nouns(x.text).includes(w.slice(0, -1))).map((x) => x.n)).find((l) => l.length > 1);
-    const own = OWN_LIST.test(instruction) && !LEANS.test(instruction), sums = !own && looked.some((x) => LOOKUP.test(x.text)) && SUMS_UP.test(instruction), makes = MAKES.test(instruction) && !own;
+    const own = OWN_LIST.test(instruction) && !LEANS.test(instruction), sums = !own && looked.some((x) => LOOKUP.test(x.text)) && SUMS_UP.test(instruction), makes = (MAKES.test(instruction) && !own) || (looked.some((x) => LOOKUP.test(x.text)) && SHEET_OF.test(instruction));
     const leans = (!alone && LEANS.test(instruction)) || !!again || sums || WE_FOUND.test(instruction), many = /\b(?:them|both|all|those|these|each|everything|results|which)\b/i.test(instruction) || makes || sums || /^(?:compare them|plan\b.*\b(?:that|it))\b/i.test(instruction);
     let kind = place(instruction);
     if (kind === 'front' && before && !/\b(?:this|here)\b/i.test(p) && again) kind = place(p.replace(FRONT, '')) || 'pc';

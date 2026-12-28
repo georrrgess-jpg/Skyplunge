@@ -10,7 +10,7 @@ const fs = require('fs');
 const path = require('path');
 const { read, meant } = require('../crew/phrases');
 const planner = require('../crew/plan');
-const { wishes: apartIn, apart, needsWork, LEANS } = require('../crew/wishes');
+const { wishes: apartIn, apart, needsWork, LEANS, FRONT } = require('../crew/wishes');
 const { about } = require('../crew/about');
 const { Asking } = require('../crew/asking');
 const { Preview } = require('../crew/preview');
@@ -27,6 +27,7 @@ const packs = { office: require('../packs/office'), disk: require('../packs/disk
 const KEPT = 24; // cards of jobs that are over
 const MOVE_MS = 2600; // so long the user has to be at the mouse before the job makes room for them
 const SPLIT_MS = 15000;
+const LOOKS_UP = /^(?:find|look (?:up|for|into)|search|check|compare|research|get me|investigate)\b/i;
 const CLOSE_LOOK_MS = 700; // between two pictures of the job that is watched
 const GLANCE_MS = 3600; // and of the others
 const FOLDER = /\b(?:my|the|in|from|to) (downloads|desktop|documents|pictures|music|videos)\b(?! (?:pc|computer|background|wallpaper|app))/gi;
@@ -269,11 +270,11 @@ module.exports = (ctx) => {
   }
 
   let groups = Date.now(); // none of an earlier day is the same
-  function dispatch(list, text, now, local = new Map()) {
-    const made = new Map(), group = list.length > 1 ? ++groups : 0;
+  function dispatch(list, text, now, local = new Map(), of = 0) {
+    const made = new Map(), group = of || (list.length > 1 ? ++groups : 0);
     const kinds = list.map((p) => ['front', ''].includes(p.kind) || (p.kind === 'pc' && !able()) ? 'hands' : p.kind);
     return jobs.bundle(kinds, () => {
-      if (group) wishes.set(group, { text: short(local.size ? list.map((p) => p.text).join(', ') : text, 200), at: Date.now() });
+      if (group && !of) wishes.set(group, { text: short(local.size ? list.map((p) => p.text).join(', ') : text, 200), at: Date.now() });
       for (const [i, p] of list.entries()) {
         const after = [...new Set(p.after.map((n) => made.get(n) || local.get(n)).filter(Boolean))];
         made.set(p.n, start({ ...p, kind: kinds[i] }, { after, group, now }));
@@ -283,19 +284,27 @@ module.exports = (ctx) => {
   }
 
   /** One request for all: what is in it, and what waits for what. @returns the jobs */
-  async function split(text, { background = false } = {}) {
+  /** @param own he has seen himself that it is several, and they have not said so: then it goes the usual way when that turns out wrong */
+  async function split(text, { background = false, own = false } = {}) {
     const { epoch } = talk;
     const found = apartIn(text, { known: atOnce }), plainly = found.sure && found.parts.some((p) => p.kind !== 'now'); // what is plainly apart costs nothing to take apart
     if (plainly) return carryOut(found.parts, { text, background });
-    let list = planner.simple(text);
+    let list = planner.simple(text), group = 0;
+    // What stands first and is plain waits for no plan: it is under way while the rest is thought out.
+    const first = new Map(), [lead] = found.parts;
+    if (!list.length && found.parts.length > 2 && ['web', 'think'].includes(lead.kind) && LOOKS_UP.test(lead.text) && !LEANS.test(lead.text)) {
+      group = ++groups;
+      wishes.set(group, { text: short(text, 200), at: Date.now() });
+      first.set(1, start(lead, { group }));
+    }
     if (!list.length) {
       const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), SPLIT_MS);
       const job = { id: `plan-${jobs.next++}`, title: 'Planning your request', text: '', kind: 'think', state: 'background', detail: 'Deciding which jobs can run together', ctl, by: talk.by || null, spent: { usd: 0, searches: 0 } };
       jobs.planning.add(job);
       jobs.show();
       try {
-        const input = [{ role: 'developer', content: [{ type: 'input_text', text: planner.BRIEF }] }, { role: 'user', content: [{ type: 'input_text', text }] }];
-        list = planner.parse(await ctx.parts.web.think(job, { input, reasoning: { effort: 'none' } }, { signal: ctl.signal, asked: text, stuck: 0, kind: 'crew' }));
+        const input = [{ role: 'developer', content: [{ type: 'input_text', text: planner.BRIEF }] }, { role: 'user', content: [{ type: 'input_text', text: first.size ? `${text}\n\n[Under way already, so leave it out and begin with number 2; others may come after 1: 1 ${lead.kind} | ${lead.text}]` : text }] }];
+        list = planner.parse(await ctx.parts.web.think(job, { input, reasoning: { effort: 'none' } }, { signal: ctl.signal, asked: text, stuck: 0, kind: 'crew' }), [...first.keys()]);
       } catch (e) {
         if (!ctl.signal.aborted) console.error('Not split:', e.message);
       } finally {
@@ -305,9 +314,10 @@ module.exports = (ctx) => {
       }
       if (ctl.signal.aborted || epoch !== talk.epoch || closing) return [];
     }
-    if (!list.length) list = [{ n: 1, kind: planner.kindOf(text), title: '', text, after: [] }];
+    // Without a plan the rest is one job, which gets what the first one brings.
+    if (!list.length) list = first.size ? [{ n: 2, kind: 'hands', title: '', text: found.parts.slice(1).map((p) => p.text).join('. '), after: [1] }] : [{ n: 1, kind: own ? 'hands' : planner.kindOf(text), title: '', text, after: [] }];
     if (!talk.active) return [];
-    const made = dispatch(list, text, false);
+    const made = [...first.values(), ...dispatch(list, text, own, first, group)];
     changed();
     return made;
   }
@@ -979,6 +989,14 @@ module.exports = (ctx) => {
     return free.length > 1 || (free.length && (now.length || chain)) ? { parts } : null;
   }
 
+  /** Three things or more in one breath, of which the words alone do not tell how they hang together: one small question to the model does. */
+  function tangled(text, said) {
+    if (agent.running || (said && said.act !== 'study') || FRONT.test(text) || /\battach(?:ed|ment)/i.test(text)) return false;
+    const { parts, sure } = apartIn(text, { known: atOnce, several: true });
+    return !sure && parts.length > 2 && parts.filter((p) => ['web', 'think', 'pc'].includes(p.kind)).length > 1 && !parts.some((p) => ['now', 'front'].includes(p.kind) || (p.kind === 'hands' && !needsWork(p, parts)))
+      && (able() || !parts.some((p) => p.kind === 'pc')) && !PAPERS.has(appOf(agent.front()));
+  }
+
   // A yes or a no to the question of a helper, while something else is in front.
   talk.use({
     order: 11,
@@ -1001,6 +1019,10 @@ module.exports = (ctx) => {
       if (extra && jobs.room) return { care: 'certain', run: async () => {
         const report = agent.running ? toldBeside : told;
         return reportStart(await carryOut(extra.parts, { text, background: said?.background }), report);
+      } };
+      if (!extra && !within && jobs.room && tangled(text, said)) return { care: 'certain', run: async () => {
+        const list = await split(text, { own: true });
+        return list.length ? reportStart(list, told) : done('Okay, I stopped.');
       } };
       if (!said) return null;
       if (said.act === 'split') return jobs.room ? { care: 'certain', run: async () => {

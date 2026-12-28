@@ -1099,7 +1099,7 @@ class Jobs {
     const single = under.length === 1 && !queue.length && !!current;
     if (under.length) parts.push(`${current ? 'On the side' : 'I’m on'}: ${and(under.map((j) => low(j.title)))}${single ? `, ${this.standing(under[0])}` : ''}.`);
     if (waits.length) parts.push(`${under.length || current ? 'Waiting' : 'Still waiting'}: ${and(waits.map((j) => `${low(j.title)}${this.why(j)}`))}.`);
-    // How far each is, as far as that is known: nobody can say how long the rest will take.
+    // How far each is, as far as that is known. How long still is only said when earlier ones of each kind tell.
     const groups = new Set(asides.map((j) => j.group).filter(Boolean));
     for (const g of groups) {
       const over = (this.brought || []).filter((j) => j.group === g && finished(j)).length;
