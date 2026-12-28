@@ -112,4 +112,4 @@ function inspect(ctx, system, monitors) {
   return { ...seen, front, frames };
 }
 
-module.exports = { inspect, shares, fills, covers };
+module.exports = { inspect, shares, fills, covers, isGameWindow };

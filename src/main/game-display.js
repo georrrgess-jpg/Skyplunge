@@ -2,7 +2,7 @@
 // A browser can own the keyboard on one display while a game is still
 // visible on another. Use only window metadata. Never photograph a display
 // to decide whether it can be photographed.
-const { pauseFor } = require('./play/context');
+const { isGameWindow } = require('./play/context');
 
 function gameDisplay(raw, isGame, now = Date.now) {
   let areas = [], expires = 0;
@@ -11,7 +11,7 @@ function gameDisplay(raw, isGame, now = Date.now) {
       if (refresh || now() >= expires) {
         const next = [];
         for (const w of raw.listWindows(true)) {
-          if (w.minimized || (pauseFor(w) !== 'game' && !isGame(w))) continue;
+          if (w.minimized || !isGameWindow(w, isGame)) continue;
           const r = raw.frame(w.id);
           if (!r || ![r.x, r.y, r.w, r.h].every(Number.isFinite) || r.w <= 0 || r.h <= 0) return true;
           next.push(r);
