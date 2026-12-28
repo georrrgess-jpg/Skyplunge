@@ -63,7 +63,7 @@ test('pause interrupts a worker, resume after restart reads only unfinished rows
   const second = once(signals, 'second');
   const id = await db.start({ ...blank, files });
   await second;
-  await assert.rejects(db.start({ ...blank, files }), /current table/);
+  await assert.rejects(db.start({ ...blank, files }), /still reading another table/);
   await db.pause();
   assert.equal(db.view(id).table.done, 1);
   const next = new Tables(file, { readDocument: read });
