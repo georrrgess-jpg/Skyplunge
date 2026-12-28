@@ -24,7 +24,7 @@ const ALSO = {
   writing: 'writing (?:page|helper|assistant|tools)|dictation(?: page)?|snippets',
   dinner: 'dinner(?: planner| plan)?|meal plan(?:ner)?|recipes?|meals',
   paper: 'morning paper|newspaper|(?:daily )?news(?:letter)?|daily paper|headlines',
-  finish: 'finish it|pattern helper',
+  finish: 'fill in the rest|finish it|pattern helper',
   changes: 'compare files|file comparison|compar(?:e|ison)(?: page)?|differences',
   manuscript: 'long documents?|manuscripts?|book editor|chapters',
   browserlink: 'browser (?:link|extension|connection)s?|extensions?|browser extension settings',

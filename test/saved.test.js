@@ -22,6 +22,7 @@ test('which sentences ask for it, and which are about something else', () => {
   assert.deepEqual(understand('delete the dinner planner you just saved').kinds, ['dinner']);
   assert.deepEqual(understand('delete the morning paper you just saved').kinds, ['paper']);
   assert.deepEqual(understand('delete the recipe you just saved').kinds, ['recipe']);
+  assert.deepEqual(understand('delete the list I’m filling in').kinds, ['filling']);
   assert.deepEqual(understand('delete the evidence table you just saved').kinds, ['evidence']);
   assert.deepEqual(understand('delete the game notes you just saved').kinds, ['game']);
   assert.deepEqual([understand('delete what you just wrote').kept, understand('delete what you saved').kept], [false, true]);
@@ -97,6 +98,19 @@ test('delete the evidence table just made without touching any of its sources', 
   tables.push({ name: 'Quotes', id: 'sample', at: Date.now() });
   assert.equal((await b.say('delete the evidence table you just saved')).who, 'saved');
   assert.deepEqual(tables, []);
+});
+
+test('the list that is being filled in goes when it is named, and never with a mere “delete that”', async (t) => {
+  const b = await set(t);
+  let lists = [];
+  b.parts.finish = { list: () => lists, drop: (id) => { lists = lists.filter((x) => x.id !== id); } };
+  await b.say('tell me a joke');
+  lists.push({ name: 'The list you are filling in', id: 'main', at: Date.now() });
+  await b.say('delete that');
+  assert.equal(lists.length, 1);
+  b.agent.askApproval = async () => ({ yes: true });
+  assert.equal((await b.say('delete the list you’re filling in')).who, 'saved');
+  assert.deepEqual(lists, []);
 });
 
 test('deleting the latest game notes keeps the other game and never accesses My details', async (t) => {
