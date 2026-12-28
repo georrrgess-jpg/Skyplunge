@@ -160,3 +160,10 @@ test('How the numbers of a column are written is told by its values, then by the
     if (comma !== null) assert.equal(number(values[0], comma)?.v, first, values.join(' '));
   }
 });
+
+test('a table that is saved from the browser or the ring keeps its decimal commas', () => {
+  const sheets = require('../src/main/toolkit/sheets'), rows = [['Item', 'Price', 'Which'], ['Tea', '1.234,50', '1.234'], ['Milk', '0,99', '2.345']];
+  const [sheet] = sheets.readXlsx(sheets.writeXlsx([{ name: 'Table', rows, comma: sheets.commasOf(rows) }]));
+  assert.deepEqual(sheet.rows.slice(1).map((r) => r.slice(1)), [['1234.5', '1.234'], ['0.99', '2.345']], 'and what can be read in two ways stays as it is');
+  for (const f of ['browser-link/jobs-tables', 'parts/ring']) assert.match(require('node:fs').readFileSync(require.resolve(`../src/main/${f}`), 'utf8'), /comma: commasOf\(rows\)/, f);
+});

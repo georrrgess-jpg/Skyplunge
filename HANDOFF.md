@@ -38,6 +38,9 @@ Use the [quick tour](README.md#bob-80). What a newcomer to the code should know:
 - **Orders by voice.** The new parts share numbers with old ones (7.08, 7.11, 7.12, 7.13, 7.2). `test/corpus/parts.js` holds what must not be taken by a neighbor.
 - **One hook.** Templates and the proofreader use the keyboard hook of `src/main/writing`. The ring has a hook of its own only for a side button of the mouse, and only when that is chosen.
 - **Times.** `src/main/crew/pace.js` is the only store. He says a time only when asked.
+- **Command windows.** `src/main/shells.js` is the one list of what counts as one. Nothing out of a video is typed into them.
+- **Templates.** What the model picks is shown on a card before it goes in; a mark or a spoken order goes in at once. Looking out for texts that come again is off until they say yes. The page asks once, with the first template.
+- **Decimal commas.** `commaOf` and `commasOf` in `src/main/toolkit/sheets.js` decide for each column. What can be read in two ways stays text.
 - **The extension** is 8.0.0 with one more permission, `contextMenus`. People have to reload it.
 - At rest he needs about 90 MB more than 7.0, nearly all of it the ring's window, which has to be ready before the keys are pressed. His start takes about 0.15 seconds longer.
 
@@ -169,12 +172,31 @@ The newest first. Keep about ten; older ones are in the Git history. Copy this:
 
 ### 2026-12-28, Bob 8.0.0 is put together
 
-- Branch and last commit: `claude/account-two-9d3e`, only on the computer it was made on. Nothing is pushed or published.
-- Done: eight branches joined, doubled work taken out, version, README, news and privacy texts.
-- Not done: the short menu of Windows 11 and its share window need a signed build. Answers to comments are not typed into Google Docs. Which jobs fit into a gap is not decided by itself.
-- Tested: the logic suite and the pages, dark and light, on Linux. The real app starts there with all 114 parts.
-- Not checked: anything on a real Windows. `windows-doctor`, `-pdf`, `-photos`, `-ring`, `-menu`, `-quicker`, `-write`, `-video` and `-marks` have never run. No answer of a real model, no real website, no real video page.
-- Watch out for: `Relay.cs` may now start `Bob.exe` for "Send to Bob". Have a second look at it before a release.
+- Branch and last commit: `claude/account-two-9d3e`, only on the computer it was made on. Nothing is pushed or published. The claim above belongs to another branch, so it stays.
+- Done: eight branches joined, doubled work taken out, version, README, news and privacy texts. Three reviews (does it work, is it safe, how does it feel), and their findings mended, each with a test.
+- Not done:
+  - The short menu of Windows 11 and its share window need a signed build. Until then Bob stands under "Show more options".
+  - Answers to comments are not typed into Google Docs or an open Word. Comments in a PDF are only read.
+  - Spreadsheets: no `.xls` or `.xlsb`, and no repair by himself for mixed currencies or most circular formulas.
+  - PDFs: a word that runs over two lines and words in a scan can't be changed. PDF to Word keeps no form fields and no columns. The width of a black bar hints at how long the word was.
+  - Photos: no videos, no RAW, none that lie only in the cloud. Albums can't be renamed or deleted on the page.
+  - Templates of PhraseExpress can't be imported, and only Ctrl+P is held while a gap is open. Quicker ways knows English programs only. Website tables don't read the `X-Robots-Tag` and TDM headers.
+- Measured:
+  - Start 2.07 to 2.17 s with 114 of 114 parts, about 1,145 MB at rest. Before it was 1.92 to 2.02 s and about 1,055 MB.
+  - Spreadsheets: 80 of 87 planted faults in books he had not seen, 86 after tuning on them.
+  - Proofreader: 257 of 337 mistakes found, 9 wrong marks.
+  - Times: 91 % within the range he gives, but the range is wide, up to one to six.
+  - Dialects: 79 % at first sight, 89 % after tuning, all typed, none spoken.
+  - Photos: about 2 s for the first question, then fast. Two things in one photo are found in 61 to 67 %.
+  - Videos: the place is found by words alone in about 60 %. The tutorials were 15 written ones with pretend programs.
+  - Website tables: 50 of 50 lists without a fault, but all 50 are made by us.
+  - Marked sentences, without a key: of those that two markings both chose he marks 32 %. Both markings were made by the same AI, not by two people.
+- Tested: after the mends, on Linux: the logic suite with 6,630 tests, none failed, 3 skipped; the pages, dark and light, 362 of 362; and `test/assistants-electron.js` with the real app.
+- Not checked: anything on a real Windows. `windows-doctor`, `-pdf`, `-photos`, `-ring`, `-menu`, `-quicker`, `-write`, `-video` and `-marks` have never run. No answer of a real model, no real website, no real video page, no real faces, no spoken accent.
+- Watch out for:
+  - `Relay.cs` may now start `Bob.exe` for "Send to Bob". Have a second look at it before a release.
+  - Under load the ring can take more than 100 ms to appear.
+  - Three tests depend on timing and may fail when the computer is busy: "the total is told during a job too" in `test/cost.test.js`, "the moment somebody begins again" in `test/over.test.js` and "typing follows a click" in `test/aim.test.js`. They pass alone.
 - Next step: a Windows run, then ask the owner about publishing.
 
 ### 2026-12-28, Bob 7.0.0 is published
