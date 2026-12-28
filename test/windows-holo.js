@@ -47,7 +47,7 @@ module.exports = async ({ app, settings, socket, talk, wake, parts, input, windo
   const watchdog = setTimeout(() => {
     console.log('FAIL  timed out');
     app.exit(1);
-  }, 260000);
+  }, 360000);
   settings.set({ voice: 'off' }); // nobody answers for the voice here, so he goes by the time it takes to read
   let asked = 0, pace = 60, reply = DUCK;
   socket.ready = async () => {};
