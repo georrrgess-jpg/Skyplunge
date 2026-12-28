@@ -116,6 +116,23 @@ test('it ends with “stop watching”, with Bob, and after its time, and never 
   assert.match(await p.ask('tell me when this changes'), /private/);
 });
 
+test('“hold on” leaves the watching alone, and a stop with nothing else going on ends it and says so', async (t) => {
+  const d = await page(t, 'Orders', 'x');
+  await d.ask('watch this page');
+  const hears = (text) => ((d.talk.waitForSpeech = false), d.talk.onFinal(text)); // they have begun to speak anew
+  for (const text of ['Hold on.', 'Wait.']) hears(text);
+  assert.equal(await d.talk.submit('hold on'), undefined);
+  await sleep(100);
+  assert.equal(d.notice.alerts.all.length, 1);
+  assert.ok(!d.captions.some((c) => /watching/.test(c)), d.captions.join(' | '));
+  hears('Stop.');
+  assert.ok(await says(d, /stopped watching “Orders”/), d.captions.join(' | '));
+  assert.equal(d.notice.alerts.all.length, 0);
+  await d.ask('watch this page');
+  d.talk.stopEverything(); // Escape twice, or the button
+  assert.equal(d.captions.filter((c) => /stopped watching/.test(c)).length, 2);
+});
+
 test('a download is told by its folder, whatever is in front', async (t) => {
   const d = await page(t, 'Orders', 'x'), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bob-down-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));

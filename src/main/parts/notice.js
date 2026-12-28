@@ -27,6 +27,7 @@ const TIMES = {
   following: 1200, // for the step after a question to arrive
   failing: [1200, 1300, 2500, 5000, 10e3, 20e3], // between two looks at whether something has gone wrong meanwhile
 };
+const HOLD = /^\W*(?:(?:no|oh|um|bob|hey|okay|please)\W+)*(?:wait|hold|hang on|pause|one (?:moment|second|sec|minute))\b/i;
 const MOST = 3; // looks by the model for one thing that he waits for
 const SAME = 0.00006; // of the picture, see agent.js
 const DONE = { send: 'You’ve sent it yourself.', delete: 'You’ve deleted it yourself.', remove: 'You’ve removed it yourself.' };
@@ -349,7 +350,14 @@ module.exports = (ctx, { times = {}, looks, make, alertTimes } = {}) => {
       return { care: 'soon', run: async () => ({ answer: await hit.run() }) };
     },
   });
-  talk.on('stopped', (busy) => busy || alerts.stop()); // a "stop" is first about what he is doing or saying
+  // A "stop" is first about what he is doing or saying. With nothing going on it ends the watching, and he says so: they
+  // would wait for word of it otherwise. "Hold on" is no such stop, though it comes the same way.
+  let heldOn = 0;
+  const hold = (text) => (heldOn = HOLD.test(text || '') ? Date.now() : 0);
+  talk.on('transcript', ({ text, final }) => final && text && hold(text));
+  talk.on('stopped', (busy) => {
+    if (!busy && alerts.all.length && Date.now() - heldOn > 1000) talk.emit('caption', { kind: 'say', text: `Okay, I’ve stopped watching ${alerts.stop()}.` });
+  });
   for (const event of ['lock-screen', 'suspend']) power?.on?.(event, alerts.stop);
 
   agent.on('begin', endQuestion);
@@ -370,7 +378,7 @@ module.exports = (ctx, { times = {}, looks, make, alertTimes } = {}) => {
   });
   return { hub, eyes, wait, times: ms, waiting: () => !!open, alerts,
     /** "Stop watching", or "stop" with nothing else going on. */
-    stopped: (text) => (alerts.all.length && (/\bwatch|\balert/i.test(text) || !(agent.running || talk.busy > 0 || talk.voice?.talking?.())) ? { answer: `Okay, I’ve stopped watching ${alerts.stop()}.` } : null) };
+    stopped: (text) => (alerts.all.length && !hold(text) && (/\bwatch|\balert/i.test(text) || !(agent.running || talk.busy > 0 || talk.voice?.talking?.())) ? { answer: `Okay, I’ve stopped watching ${alerts.stop()}.` } : null) };
 };
 
 const quietly = (ask, or) => {
