@@ -37,11 +37,11 @@ test('the menu opens available tools and drafts requests for review without subm
     querySelector(tag) { return this.children.find((c) => c.tag === tag); },
   });
   const drafts = [], pages = [], ui = { h, icon: () => h('svg', {}) };
-  const shelf = capabilities({ pages: ['review', 'crew'], ui, go: (name) => pages.push(name), draft: (words) => drafts.push(words) });
+  const shelf = capabilities({ pages: ['guard', 'crew'], ui, go: (name) => pages.push(name), draft: (words) => drafts.push(words) });
   const [header, filters, status, grid] = shelf.children, [, search, toggle] = header.children;
   assert.equal(grid.children.length, 2, 'no camera feature when the page did not load');
   grid.children[0].onclick();
-  assert.deepStrictEqual(pages, ['review']);
+  assert.deepStrictEqual(pages, ['guard']);
   toggle.onclick();
   assert.ok(search.focused && !filters.hidden);
   search.value = 'graph';

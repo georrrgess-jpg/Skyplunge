@@ -69,7 +69,7 @@ test('Shortcut tables follow the assigned numbers even in folded groups', async 
   const p = await open(t, 1160, 800);
   assert.equal(await p.evaluate(() => document.querySelector('[data-part=Automate]').getAttribute('aria-expanded')), 'false');
   assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('#allKeys section:last-child .key-row')].map((r) => r.firstChild.textContent)),
-    ['Start', 'Tasks', 'Workshop', 'History', 'Cost coach', 'Show me first', 'When this, do that', 'Skills', 'Setups']);
+    ['Start', 'Tasks', 'Workshop', 'History', 'Cost coach', 'When this, do that', 'Skills', 'Setups', 'Tutorials']);
 });
 
 test('Find anything ignores Enter during composition and hands keyboard help back to its opener', async (t) => {
