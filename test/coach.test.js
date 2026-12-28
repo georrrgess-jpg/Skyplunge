@@ -1,114 +1,174 @@
 'use strict';
+// The cost page and the one choice behind it: what goes along with Cheapest and comes back, what counts for one day only,
+// what people had before, and that nothing changes without a press in the window in front.
 require('./own-home');
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const Module = require('node:module');
 const { EventEmitter } = require('node:events');
 const { rig } = require('./rig');
 const { Purse } = require('../src/main/parts/start');
+// The settings want to know where their file is, and nothing else of Electron.
+let profile = '';
+const load = Module._load;
+Module._load = function (name, ...args) {
+  return name === 'electron' ? { app: { getPath: () => profile }, safeStorage: { isEncryptionAvailable: () => false, decryptString: () => '' } } : load.call(this, name, ...args);
+};
+const { Settings, DEFAULTS, PACES } = require('../src/main/settings');
+Module._load = load;
+const { estimate } = require('../src/main/cost-level');
 const install = require('../src/main/parts/coach');
 const { LUNA } = require('../src/main/thrift');
 
-function setup(t) {
+/** The real settings, with the file that was there before. */
+function settingsWith(saved) {
+  const dir = fs.mkdtempSync(path.join(process.env.BOB_TEST_HOME, 'cost-'));
+  if (saved) fs.writeFileSync(path.join(dir, 'settings.json'), JSON.stringify(saved));
+  profile = dir;
+  return new Settings();
+}
+const written = (settings) => JSON.parse(fs.readFileSync(settings.file, 'utf8'));
+const ago = (n) => { const d = new Date(); d.setHours(12); d.setDate(d.getDate() - n); return d.getTime(); };
+
+function setup(t, saved = { format: 3, voice: 'natural', conversation: 'natural', listening: 'live', budget: 4 }) {
   const purse = new Purse('');
   purse.soon = () => {};
-  const yesterday = new Date();
-  yesterday.setDate(yesterday.getDate() - 1);
-  purse.count(3, yesterday.getTime());
-  purse.note('speak', 3, yesterday.getTime());
+  purse.count(3, ago(1));
+  purse.note('speak', 3, ago(1));
   purse.count(0);
   purse.count(1.25);
   purse.note('think', 1);
   purse.note('call', 0.25);
-  const values = { budget: 4, easyAfter: 5, pace: 'fast', voice: 'natural', conversation: 'natural', listening: 'live', approval: 'always' };
-  const events = [];
-  const win = { isFocused: () => true, isVisible: () => true };
+  const settings = settingsWith(saved), events = [], win = { isFocused: () => true, isVisible: () => true }, jobs = [];
   let page;
   const ctx = {
-    settings: { get: (key) => values[key], set: (patch) => { events.push(patch); Object.assign(values, patch); } },
-    parts: { start: { purse } },
+    settings, parts: { start: { purse }, undo: { inside: { journal: { jobs, load() {} } } } }, agent: {},
     talk: Object.assign(new EventEmitter(), { active: true, use() {} }),
     speaker: { rest: () => events.push('rest'), warm: () => events.push('warm') },
-    home: { window: () => win, page: (key, api) => { assert.equal(key, 'coach'); page = api; } },
+    home: { window: () => win, tell() {}, page: (key, api) => { assert.equal(key, 'coach'); page = api; } },
     broadcast: () => events.push('broadcast'), onSettings() {}, onQuit: (fn) => t.after(fn),
   };
   install(ctx);
-  return { ctx, page, values, events, win };
+  return { ctx, page, settings, events, win, jobs, purse };
 }
 
-test('a failed save keeps both the review and the undo available for another try', (t) => {
-  const { ctx, page, events, values } = setup(t);
-  const write = ctx.settings.set, fail = (patch, options) => {
-    assert.equal(options.strict, true);
-    throw Error('disk full');
-  };
-  const selection = { id: page.view().id, keys: ['pace'] };
-  ctx.settings.set = fail;
-  assert.throws(() => page.apply(selection), /disk full/);
-  assert.deepEqual(events, []);
-  ctx.settings.set = write;
-  const { undo } = page.apply(selection);
-  ctx.settings.set = fail;
-  assert.throws(() => page.undo(undo), /disk full/);
-  assert.equal(values.pace, 'saver');
-  ctx.settings.set = write;
-  page.undo(undo);
-  assert.equal(values.pace, 'fast');
+test('what people had before comes along: Fast becomes Best, Careful and Saver stay, and no limit rises by itself', () => {
+  assert.equal(settingsWith({ format: 2, pace: 'fast' }).get('pace'), 'best');
+  assert.equal(settingsWith({ format: 2, pace: 'careful' }).pace(), PACES.careful, 'Best costs a third more, so nobody is moved there');
+  const saver = settingsWith({ format: 2, pace: 'saver', voice: 'natural', budget: 1 });
+  assert.equal(saver.get('pace'), 'saver');
+  assert.equal(saver.get('voice'), 'natural', 'what they had set besides stays');
+  assert.equal(saver.get('budget'), 1);
+  assert.equal(saver.get('talkLimit'), 1);
+  const fresh = settingsWith();
+  assert.deepEqual([fresh.get('pace'), fresh.get('budget'), fresh.get('talkLimit'), fresh.get('easyAfter')], ['smart', 5, 5, 5]);
+  assert.equal(settingsWith({ format: 1, pace: 'fast' }).get('pace'), 'smart');
+  assert.equal(settingsWith({ pace: 'nonsense' }).get('pace'), DEFAULTS.pace);
 });
 
-test('Cost coach ranks settings by seven-day spend and reads the local ledger without mutation', (t) => {
-  const { page, events } = setup(t);
-  const v = page.view();
-  assert.equal(v.today, 1.25);
-  assert.equal(v.session, 1.25);
-  assert.equal(v.days.reduce((sum, x) => sum + x.usd, 0), 4.25);
-  assert.equal(v.categories.week[0].kind, 'speak');
-  assert.equal(v.categories.today[0].kind, 'think');
-  assert.deepEqual(v.options.map((x) => x.key), ['voice', 'pace', 'conversation', 'listening']);
-  assert.equal(v.limit, 4);
-  assert.equal(v.after, 5);
-  assert.deepEqual(events, []);
+test('Cheapest takes the voice, the conversation and the listening along, and leaving it brings them back', (t) => {
+  const { page, settings, events } = setup(t);
+  const v = page.level({ level: 'cheapest', only: false });
+  assert.deepEqual([v.level, v.usual, v.today, v.kept], ['cheapest', 'cheapest', '', []]);
+  assert.deepEqual(['pace', 'voice', 'conversation', 'listening'].map((k) => settings.get(k)), ['saver', 'windows', 'quick', 'thrifty']);
+  assert.deepEqual(events, ['rest', 'warm', 'broadcast'], 'the voice in use changes at once');
+  // What they set themselves meanwhile is theirs.
+  settings.set({ voice: 'off' });
+  page.level({ level: 'balanced', only: false });
+  assert.deepEqual(['pace', 'voice', 'conversation', 'listening'].map((k) => settings.get(k)), ['smart', 'off', 'natural', 'live']);
+  assert.deepEqual(settings.get('costWas'), {});
+  assert.equal(settings.get('budget'), 4, 'limits stay');
 });
 
-test('reject forged, stale, duplicate and dependent choices, including from a different Home window', (t) => {
-  const { ctx, page, events, win, values } = setup(t);
-  const { id } = page.view(), apply = (keys) => page.apply({ id, keys });
-  for (const keys of [[], ['approval'], ['budget'], ['pace', 'pace'], ['voice'], ['easyAfter'], 'voice']) assert.throws(() => apply(keys));
+test('a saver of before keeps the natural voice until Cheapest is pressed again', (t) => {
+  const { page, settings } = setup(t, { format: 2, pace: 'saver', voice: 'natural', conversation: 'quick', listening: 'thrifty' });
+  assert.deepEqual(page.view().kept, ['voice']);
+  page.level({ level: 'cheapest', only: false });
+  assert.equal(settings.get('voice'), 'windows');
+  assert.deepEqual(page.view().kept, []);
+});
+
+test('a step for today lies over the settings, is kept over a restart, and is over at midnight', (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date(2026, 11, 28, 21, 0) });
+  const { page, settings } = setup(t);
+  const v = page.level({ level: 'cheapest', only: true });
+  assert.deepEqual([v.level, v.usual, v.today], ['cheapest', 'balanced', 'cheapest']);
+  assert.deepEqual([settings.get('pace'), settings.get('voice'), settings.sessionSaver, settings.pace()], ['saver', 'windows', true, PACES.saver]);
+  assert.equal(settings.values.pace, 'smart');
+  const kept = written(settings);
+  assert.deepEqual([kept.pace, kept.voice, kept.costToday.level], ['smart', 'natural', 'cheapest']);
+  assert.equal(settings.view().voice, 'windows', 'the pages show what counts');
+  assert.equal(settingsWith(kept).sessionSaver, true);
+  t.mock.timers.setTime(new Date(2026, 11, 29, 0, 1).getTime());
+  assert.deepEqual([settings.get('pace'), settings.get('voice'), settings.sessionSaver, page.view().level], ['smart', 'natural', false, 'balanced']);
+});
+
+test('Best for a day works also for those who usually go the cheapest way, and what is set for good ends the day’s step', (t) => {
+  const { page, settings } = setup(t);
+  page.level({ level: 'cheapest', only: false });
+  page.level({ level: 'best', only: true });
+  assert.deepEqual([settings.pace(), settings.get('voice'), settings.values.voice], [PACES.best, 'natural', 'windows']);
+  page.level({ level: '', only: true });
+  assert.deepEqual([settings.pace(), settings.get('voice')], [PACES.saver, 'windows']);
+  page.level({ level: 'best', only: true });
+  settings.set({ voice: 'windows' });
+  assert.deepEqual([settings.get('voice'), settings.today()], ['windows', 'best']);
+  settings.set({ pace: 'smart' });
+  assert.deepEqual([settings.today(), settings.pace()], ['', PACES.smart]);
+});
+
+test('only a press in the window in front changes something, and only what is on offer', (t) => {
+  const { page, settings, win } = setup(t), before = JSON.stringify(settings.values);
+  for (const bad of [{}, { level: 'free', only: false }, { level: '', only: false }, { level: 'cheapest' }, { level: 'saver', only: true }]) assert.throws(() => page.level(bad));
+  for (const bad of [{ key: 'approval', usd: 5 }, { key: 'budget', usd: 0 }, { key: 'budget', usd: 500 }, { key: 'budget', usd: '5' }, { key: 'easyAfter', usd: NaN }, { key: 'constructor', usd: 1 }]) assert.throws(() => page.sum(bad));
   win.isFocused = () => false;
-  assert.throws(() => apply(['pace']), /front/);
+  assert.throws(() => page.level({ level: 'cheapest', only: true }), /front/);
+  assert.throws(() => page.sum({ key: 'budget', usd: 5 }), /front/);
+  assert.equal(JSON.stringify(settings.values), before);
   win.isFocused = () => true;
-  values.pace = 'smart';
-  assert.throws(() => apply(['pace']), /changed/);
-  ctx.home.window = () => ({ ...win });
-  assert.throws(() => apply(['listening']), /Review/);
-  page.view();
-  ctx.home.window = () => win;
-  assert.throws(() => apply(['listening']), /Review/);
-  assert.deepEqual(events, []);
+  assert.equal(page.sum({ key: 'easyAfter', usd: 0 }).sums.easyAfter, 0, '0 takes the limit for a day away');
 });
 
-test('apply only reviewed presets, keep limits, and undo once without overwriting later choices', (t) => {
-  const { page, events, values } = setup(t);
-  const v = page.view(), selection = { id: v.id, keys: v.options.map((x) => x.key) };
-  const changed = page.apply(selection);
-  assert.deepEqual(values, { pace: 'saver', voice: 'windows', conversation: 'quick', listening: 'thrifty', budget: 4, easyAfter: 5, approval: 'always' });
-  assert.deepEqual(events.slice(1), ['rest', 'warm', 'broadcast']);
-  assert.equal(changed.options.length, 0);
-  assert.throws(() => page.apply(selection));
-  assert.throws(() => page.undo('fake'));
-  values.voice = 'off';
-  values.pace = 'smart';
-  const undone = page.undo(changed.undo);
-  assert.equal(undone.skipped, 3);
-  assert.deepEqual(values, { pace: 'smart', voice: 'off', conversation: 'quick', listening: 'live', budget: 4, easyAfter: 5, approval: 'always' });
-  assert.throws(() => page.undo(changed.undo));
+test('a full disk leaves everything as it was', (t) => {
+  const { page, settings } = setup(t), before = JSON.stringify(settings.values);
+  settings.save = () => { throw Error('disk full'); };
+  assert.throws(() => page.level({ level: 'cheapest', only: false }), /disk full/);
+  assert.throws(() => page.level({ level: 'cheapest', only: true }), /disk full/);
+  assert.equal(JSON.stringify(settings.values), before);
 });
 
-test('a full undo restores natural voice and conversation together', (t) => {
-  const { page, values } = setup(t);
-  const snapshot = { ...values };
-  const v = page.apply({ id: page.view().id, keys: ['voice', 'conversation'] });
-  assert.equal(page.undo(v.undo).skipped, 0);
-  assert.deepEqual(values, snapshot);
+test('the page says today, the month at this rate, and the dearest three in their words', (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date(2026, 11, 10, 15, 0) });
+  const { page, jobs, ctx } = setup(t);
+  jobs.push({ text: 'Compare three laptops', usd: 0.014, at: Date.now() - 1000 }, { text: 'Open my mail', usd: 0.002, at: Date.now() }, { text: 'Long ago', usd: 3, at: ago(9) },
+    { text: 'Administrator window access', usd: 1, at: Date.now(), assistAccess: true }, { text: 'Free', usd: 0, at: Date.now() });
+  const bill = { usd: 0.01 };
+  ctx.talk.emit('caption', { kind: 'done', title: 'Trains to Milan', text: 'Here they are.', spent: bill });
+  bill.usd = 0.02; // the bill of a job beside is settled a little later
+  const v = page.view();
+  assert.equal(v.spent, 1.25);
+  assert.equal(v.soFar, 4.25);
+  assert.equal(v.rate, (4.25 / 2) * 23, 'the first cost was on the 9th: two days so far, 23 until the end');
+  assert.deepEqual(v.dearest.map((x) => [x.text, x.usd]), [['Trains to Milan', 0.02], ['Compare three laptops', 0.014], ['Open my mail', 0.002]]);
+  ctx.settings.set({ keepUndo: 0 });
+  assert.deepEqual(page.view().dearest.map((x) => x.text), ['Trains to Milan'], 'without a history nothing of it is shown');
+});
+
+test('what a week would have cost goes by the pace of each day', (t) => {
+  const { page, ctx, purse } = setup(t);
+  const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} is not ${b}`);
+  let { price } = page.view();
+  near(price.balanced, 4.25);
+  near(price.best, 4.25 + 0.8);
+  near(price.cheapest, 0.65);
+  assert.equal(price.plain, 'balanced');
+  page.level({ level: 'cheapest', only: false });
+  ctx.talk.emit('cost', 1.25);
+  near(page.view().price.cheapest, 1.25);
+  purse.saved.kinds = Object.fromEntries(Object.entries(purse.saved.kinds).slice(-1));
+  assert.equal(estimate([{ rows: [{ kind: 'think', usd: 1 }], at: 'saver' }], () => 'saver').mute, true, 'there is no voice in it, and the page says so');
 });
 
 test('typing, pending approval, an exhausted allowance and Saver avoid speculative model writes', async (t) => {
@@ -132,7 +192,7 @@ test('typing, pending approval, an exhausted allowance and Saver avoid speculati
   assert.equal(writes, 1);
 });
 
-test('Bob opens Cost coach from a typed request without asking the model', async (t) => {
+test('Bob opens the cost page from a typed request without asking the model', async (t) => {
   const { everyone } = require('./all-parts');
   const b = await everyone(t, { bare: true, pages: new Map() });
   await b.talk.submit('Open Cost coach', { direct: 'typed' });

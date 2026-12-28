@@ -391,7 +391,7 @@ export async function mount(el, { call, on, ui, go: navigate, ask, appearance, s
     showNow();
   }
   function showSaver() {
-    saver.textContent = saver.hidden ? '' : v.state === 'off' ? 'Session Saver on next wake' : 'Session Saver on';
+    saver.textContent = saver.hidden ? '' : 'Cheapest way today';
   }
   function showRest() {
     date.textContent = new Date().toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' });

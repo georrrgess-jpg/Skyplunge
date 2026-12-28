@@ -592,7 +592,7 @@ function overLine({ step, listed, read, live, now, room, wait }) {
   if (near()) {
     const rest = ears.state === 'on' ? 'Hands-free' : 'At rest';
     if (!sessionSaver) return [bold(rest)];
-    const saver = measure('Saver on next wake', 1) <= room ? 'Saver on next wake' : 'Saver on wake';
+    const saver = measure('Cheapest way today', 1) <= room ? 'Cheapest way today' : 'Cheapest today';
     return measure(rest + ' · ' + saver, 1) <= room ? [bold(rest), '  ·  ', bold(saver, 'ok')] : [bold(saver, 'ok')];
   }
   if (approval) {
@@ -604,8 +604,8 @@ function overLine({ step, listed, read, live, now, room, wait }) {
   if (read && reply?.stopped) return reply.title ? [reply.title] : [];
   if (state === 'ready' && !read) {
     const mic = typing && !canHearNow() ? (muted || !voice ? 'Mic off' : deaf || 'Dozing') : '';
-    if (mic) return [bold(mic), ...(sessionSaver && measure(mic + ' · Session Saver', 1) <= room ? ['  ·  ', bold('Session Saver', 'ok')] : [])];
-    if (sessionSaver) return [bold('Session Saver', 'ok')];
+    if (mic) return [bold(mic), ...(sessionSaver && measure(mic + ' · Cheapest today', 1) <= room ? ['  ·  ', bold('Cheapest today', 'ok')] : [])];
+    if (sessionSaver) return [bold('Cheapest today', 'ok')];
   }
   if (state === 'ready' && hovering && !typing && !shown) return [bold('Bob')];
   if (step) {
@@ -641,7 +641,7 @@ function fitHeader({ all, busy, stop }) {
   island.style.setProperty('--limit', limit + 'px');
   const extras = $('extras').scrollWidth || 0;
   const free = limit - LENS - fixed - 16;
-  const needed = near() ? Math.max(measure(REST.off()), sessionSaver ? measure('Saver on next wake', 1) : 0)
+  const needed = near() ? Math.max(measure(REST.off()), sessionSaver ? measure('Cheapest way today', 1) : 0)
     : busy || shown ? measure('Working') : measure(typing ? 'Type or talk' : 'I’m listening');
   const wrap = extras > 0 && free - extras < needed;
   island.classList.toggle('wrap-tools', wrap);
@@ -701,7 +701,7 @@ function render() {
   const toolsLabel = text.value ? 'Resume draft' : 'All I can do';
   if ($('all').textContent !== toolsLabel) $('all').replaceChildren($('all').firstChild, toolsLabel);
   $('costCoach').hidden = !foot || state !== 'ready' || shown || live || hearing || watchable || !pages.includes('coach') || (typing && innerWidth < 260 * large());
-  if (!$('costCoach').hidden) $('costLabel').textContent = innerWidth < 290 * large() ? 'Costs' : 'Cost coach';
+  if (!$('costCoach').hidden) $('costLabel').textContent = 'Cost';
   $('combo').hidden = !near() || !combo;
   if (call) {
     const { text: sum, few, title } = callText(call);

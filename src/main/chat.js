@@ -6,11 +6,11 @@ const { Thrift, leans } = require('./thrift');
 const { textTokens } = require('./sight');
 const { setTimeout: pause } = require('node:timers/promises');
 
-// A provider that rejects the cap must not silently turn Saver into
+// A provider that rejects the cap must not silently turn Cheapest into
 // unlimited web research. A plain answer or a free source can still work.
 function checkSearchLimit(settings, unlimited) {
   if (unlimited && (settings.sessionSaver || settings.sparing || settings.get('pace') === 'saver')) {
-    throw Object.assign(new Error('I couldn’t limit web searches on this connection. Saver kept web search off.'), { code: 'search_limit' });
+    throw Object.assign(new Error('I couldn’t limit what a web search costs on this connection, so I left it. You chose the cheapest way.'), { code: 'search_limit' });
   }
 }
 

@@ -84,9 +84,9 @@ const REST = [
 ];
 const PACE = [
   ['saving', (f) => f.sparing && ['Today’s spending has passed the sum you set, so I go the cheapest way until midnight, and that is slower.', { label: 'Full strength today', send: 'island:full', data: true }]],
-  ['pace', (f) => ['careful', 'saver'].includes(f.pace) && [`My pace is set to ${f.pace === 'careful' ? 'Careful, so I think longer before each step' : 'Saver, the cheapest and slowest'}.`, act('Go back to Smart', 'smart')]],
+  ['pace', (f) => ['careful', 'saver'].includes(f.pace) && [f.pace === 'careful' ? 'I think before every step, as you once set it.' : 'I go the cheapest way, and that is slower.', act('Go back to Balanced', 'smart')]],
   ['mouse', (f) => f.mouse === 'slow' && ['My mouse speed is set to Slow.', act('Make it fast', 'mouse')]],
-  ['openai', (f) => f.firstWords > 2600 && [`OpenAI takes about ${(f.firstWords / 1000).toFixed(1).replace('.0', '')} seconds to begin its answers just now.${f.pace === 'fast' ? '' : ' “Fast” makes that shorter, at about twice the price.'}`, f.pace === 'fast' ? null : act('Use Fast', 'fast')]],
+  ['openai', (f) => f.firstWords > 2600 && [`OpenAI takes about ${(f.firstWords / 1000).toFixed(1).replace('.0', '')} seconds to begin its answers just now.${f.pace === 'best' ? '' : ' “Best” makes that shorter, at nearly twice the price.'}`, f.pace === 'best' ? null : act('Use Best', 'best')]],
 ];
 function list(names) {
   const all = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0] || '';

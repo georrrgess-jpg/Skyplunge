@@ -182,7 +182,7 @@ module.exports = (ctx) => {
   talk.on('state', ({ state: now, detail }) => {
     clearTimeout(waited);
     if (now !== 'thinking' || !/^(?:|Thinking|Thinking it through|One moment)$/.test(detail)) return;
-    waited = later(() => talk.state === 'thinking' && talk.setState('thinking', 'OpenAI is slow to answer'), /hard|through/.test(detail) || settings.get('pace') === 'careful' ? 3 * LATE_MS : LATE_MS);
+    waited = later(() => talk.state === 'thinking' && talk.setState('thinking', 'OpenAI is slow to answer'), /hard|through/.test(detail) || ['careful', 'best'].includes(settings.get('pace')) ? 3 * LATE_MS : LATE_MS);
   });
 
   // --- the keys that wake him ---------------------------------------------------------------------------------
@@ -245,8 +245,8 @@ module.exports = (ctx) => {
     if (WINDOWS[id]) return void shell.openExternal(WINDOWS[id]);
     if (id === 'unmute') return void (pc.setMuted(false) ? said('Your PC has its sound back.') : shell.openExternal(WINDOWS.sound));
     if (id === 'louder') return void (pc.setVolume(40) ? said('Your PC is at 40% now.') : shell.openExternal(WINDOWS.sound));
-    const prefer = { voiceon: { voice: 'natural' }, natural: { voice: 'natural' }, smart: { pace: 'smart' }, fast: { pace: 'fast' }, mouse: { mouse: 'fast' } }[id];
-    if (prefer) return void (talk.emit('prefer', prefer), said({ voiceon: 'My voice is back on.', natural: 'I use my natural voice now.', smart: 'My pace is Smart again.', fast: 'Full speed from now on. That costs about twice as much.', mouse: 'My mouse is fast now.' }[id]));
+    const prefer = { voiceon: { voice: 'natural' }, natural: { voice: 'natural' }, smart: { pace: 'smart' }, best: { pace: 'best' }, mouse: { mouse: 'fast' } }[id];
+    if (prefer) return void (talk.emit('prefer', prefer), said({ voiceon: 'My voice is back on.', natural: 'I use my natural voice now.', smart: 'Balanced again.', best: 'I work at my best from now on. Thinking costs nearly twice as much.', mouse: 'My mouse is fast now.' }[id]));
     const file = /^file:([a-z]+)$/.exec(id)?.[1];
     if (HOLDS[file]) shell.showItemInFolder(path.join(own, `${file}.json.${file === 'memory' ? 'damaged' : 'broken'}`));
   }

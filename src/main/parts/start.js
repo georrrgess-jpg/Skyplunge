@@ -232,8 +232,8 @@ module.exports = (ctx, { check = checkKey } = {}) => {
     purse.saved.full = dayKey();
     purse.save();
     goEasy();
-    talk.emit('caption', { kind: 'done', voice: '', text: settings.sessionSaver
-      ? 'Daily Saver is paused for today. Session Saver still applies.' : 'Full strength for the rest of the day.' });
+    if (settings.sessionSaver) settings.forToday?.('');
+    talk.emit('caption', { kind: 'done', voice: '', text: 'Full strength for the rest of the day.' });
   });
   ctx.onSettings(() => { resetReads(); goEasy(); changed(); });
 
