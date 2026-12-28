@@ -35,6 +35,7 @@ const { Meant, doubtful } = require('./meant');
 const { Ahead, rest } = require('./ahead');
 const { SENTENCE } = require('./chat');
 const { readings, pieces, onward, switched, refused, pardon } = require('./plainer');
+const dialect = require('./dialect');
 const { mended } = require('./talk/changed');
 const { halves, alarms } = require('./talk/halves');
 const { shared, inOrder } = require('./talk/shared');
@@ -441,16 +442,19 @@ class Session extends EventEmitter {
       const two = this.halves(text);
       if (two) return two;
     }
+    // "Put off the bluetooth" is no line for a list, see dialect/.
+    const about = { terms: this.terms?.() || [] }, meantBy = dialect.sure(text, about).find((t) => this.knows(t));
+    if (meantBy) return { text: meantBy };
     if (this.knows(text)) return as;
     const last = this.answered && Date.now() - this.answered.at < ONWARD_MS && this.answered.request === this.request ? this.answered : null;
     const front = this.windows().find((w) => w.front);
     // "And then zip the folder": work on files waits for the job, which may still be at them.
     const later = this.agent.running && sort(text)?.kind === 'later';
-    const other = [...onward(text, last), ...readings(text, { browser: !!front && isBrowser(front), named: (n) => this.named(n), title: front && !isPrivate(front.title) ? pageTitle(front.title).split(/\s[-–—|]\s/)[0].slice(0, 60).trim() : '', amid: this.agent.running || this.chatted })].find((t) => isStop(t) || (this.knows(t) && !(later && this.skillFor(t)?.files)));
+    const other = [...onward(text, last), ...readings(text, { browser: !!front && isBrowser(front), named: (n) => this.named(n), title: front && !isPrivate(front.title) ? pageTitle(front.title).split(/\s[-–—|]\s/)[0].slice(0, 60).trim() : '', amid: this.agent.running || this.chatted }), ...dialect.readings(text, about)].find((t) => isStop(t) || (this.knows(t) && !(later && this.skillFor(t)?.files)));
     if (other) return { text: other };
     // While a job runs, a second half may be meant for that.
     if (!this.agent.running) for (const way of [shared(text, (n) => this.named(n)), ...pieces(text)].filter(Boolean)) {
-      const parts = way.map((p) => (this.knows(p, true) ? p : readings(p).find((t) => this.knows(t, true))));
+      const parts = way.map((p) => (this.knows(p, true) ? p : [...readings(p), ...dialect.readings(p, about)].find((t) => this.knows(t, true))));
       if (parts.every(Boolean)) return { text, parts: inOrder(parts, text) };
     }
     return as;
