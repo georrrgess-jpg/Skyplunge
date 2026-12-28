@@ -677,7 +677,7 @@ function render() {
   island.classList.toggle('at-work', working);
   island.classList.toggle('in-plan', working && !!plan);
   const tracking = following && !approval;
-  const listed = !!plan && !approval && (hovering || tracking || now < planUntil); // the plan lies open below
+  const listed = !!plan && !approval && (hovering || tracking || (now < planUntil && !deck.has())); // the plan lies open below
   const step = !approval && plan && ['acting', 'thinking', 'drawing'].includes(state), read = !live && shown && ['ready', 'asking', 'error'].includes(state);
   const stopped = read && reply?.stopped;
   island.classList.toggle('stopped', !!stopped);

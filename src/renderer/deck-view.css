@@ -1,9 +1,9 @@
 /* Everything he is doing, on one sheet of glass over the screen (deck-view.js). */
 html, body { height: 100%; overflow: hidden; background: transparent; }
 [hidden] { display: none !important; }
-body { padding: 14px; background: rgba(6, 7, 10, 0); opacity: 0; transition: opacity var(--d-quick) var(--in), background var(--d-move); }
-body.shown { opacity: 1; background: rgba(6, 7, 10, 0.46); transition: opacity var(--d-move) var(--out), background var(--d-scene); }
-:root[data-look='light'] body.shown { background: rgba(58, 62, 74, 0.3); }
+body { padding: 14px; background: rgba(6, 7, 10, 0.46); opacity: 0; transition: opacity var(--d-quick) var(--in); }
+body.shown { opacity: 1; transition: opacity var(--d-move) var(--out); }
+:root[data-look='light'] body { background: rgba(58, 62, 74, 0.3); }
 .sheet {
   position: relative; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; height: 100%; overflow: hidden; border-radius: 28px; outline: none;
   background: radial-gradient(60% 46% at 50% 47%, color-mix(in srgb, var(--bob) 9%, transparent), transparent), radial-gradient(50% 30% at 50% 0, color-mix(in srgb, var(--bob-2) 13%, transparent), transparent), linear-gradient(180deg, #1c1d25, #121319 160px, #0e0f14);

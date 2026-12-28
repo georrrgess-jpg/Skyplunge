@@ -359,8 +359,9 @@ export function strip(host) {
     hang.forEach((one, i) => {
       one.inner.style.width = `${at.beads[i].w}px`;
       one.el.classList.toggle('slim', at.beads[i].w < 100 * k);
+      const { seen = true } = at.beads[i];
       goal(one, { ...at.beads[i], z: 40 + i });
-      one.line.to = tucked ? 0 : 1;
+      one.line.to = tucked || !seen ? 0 : 1;
     });
     lie.forEach((one, i) => goal(one, at.cards[i]));
     const place = at.chip || { x: innerWidth / 2 - (SIZE.chip * k) / 2, y: -SIZE.drop * k - 10 };
@@ -376,7 +377,7 @@ export function strip(host) {
       one.el.style.zIndex = '0';
     }
     // Which parts of the window take the mouse: only what is seen, and only where it is going to stand.
-    const rects = tucked ? [] : [...hang.map((_, i) => at.beads[i]), ...lie.map((o, i) => at.cards[i].seen && at.cards[i]).filter(Boolean), ...(at.chip ? [{ ...at.chip, w: SIZE.chip * k, h: 30 * k }] : [])].map((r) => ({ x: Math.round(r.x), y: Math.round(r.y + y), w: Math.round(r.w), h: Math.round(r.h) }));
+    const rects = tucked ? [] : [...hang.map((_, i) => at.beads[i].seen !== false && at.beads[i]).filter(Boolean), ...lie.map((o, i) => at.cards[i].seen && at.cards[i]).filter(Boolean), ...(at.chip ? [{ ...at.chip, w: SIZE.chip * k, h: 30 * k }] : [])].map((r) => ({ x: Math.round(r.x), y: Math.round(r.y + y), w: Math.round(r.w), h: Math.round(r.h) }));
     // Between cards that lie side by side the pointer is still among them.
     if (spread && lie.length > 1 && rects.length > 1) {
       const x0 = Math.min(...rects.map((r) => r.x)), y0 = Math.min(...rects.map((r) => r.y));

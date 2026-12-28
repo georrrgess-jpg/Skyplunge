@@ -79,7 +79,7 @@ export class Spring {
   step(dt) {
     if (this.at === this.to && !this.v) return false;
     const c = 2 * this.damp * Math.sqrt(this.stiff);
-    for (let left = Math.min(dt, 0.064); left > 1e-6; left -= STEP) {
+    for (let left = Math.min(dt, 0.2); left > 1e-6; left -= STEP) { // a slow computer shows fewer pictures of it, and not a slower one
       const h = Math.min(left, STEP);
       this.v += (this.stiff * (this.to - this.at) - c * this.v) * h;
       this.at += this.v * h;
@@ -110,7 +110,7 @@ export function beadWidths(n, room, { open = n - 1, k = 1 } = {}) {
  * Where everything stands under the bar.
  * @param o { beads: how many hang there, open: which of them shows its words, cards: [{ h, pinned }] newest first, count: how many are
  *            folded away, spread: whether the cards lie side by side, room: { w, h }, k: how large words are }
- * @returns { beads: [{ x, y, w, h }], cards: [{ x, y, w, h, r: turned by, s: scale, z, seen, behind }], chip: { x, y } or null, left: cards that do not fit, h: how far down it all goes }
+ * @returns { beads: [{ x, y, w, h, seen: false when a card needs its place }], cards: [{ x, y, w, h, r: turned by, s: scale, z, seen, behind }], chip: { x, y } or null, left: cards that do not fit, h: how far down it all goes }
  */
 export function layStrip({ beads = 0, open, cards = [], count = 0, spread = false, room, k = 1 }) {
   const { gap, pad, peek } = SIZE, bead = SIZE.bead * k, w = room.w - pad * 2, chipW = SIZE.chip * k, out = { beads: [], cards: [], chip: null, left: 0, h: 0 };
@@ -123,12 +123,16 @@ export function layStrip({ beads = 0, open, cards = [], count = 0, spread = fals
     x += width + gap;
   }
   if (chip && beads) out.chip = { x, y: (bead - 30 * k) / 2 };
-  const top = beads ? bead + 12 : 0, card = Math.min(SIZE.card * k, w), two = w >= card * 2 + gap;
+  // With the list of his steps open there may be too little room for both: then a card comes before those that are still at it.
+  const card = Math.min(SIZE.card * k, w), two = w >= card * 2 + gap, high = cards.length ? cards[0].h : 0, short = beads > 0 && high > 0 && bead + 12 + high > room.h, over = short && high <= room.h;
+  if (over) out.beads.forEach((b) => (b.seen = false)), (out.chip = null);
+  const top = beads && !over ? bead + 12 : 0;
   let low = beads ? bead : 0;
   if (!cards.length) {
     if (chip && !beads) (out.chip = { x: room.w / 2 - chipW / 2, y: -6 }), (low = 26 * k);
     return { ...out, h: low };
   }
+  if (high > room.h || (short && !over)) return { ...out, cards: cards.map((c, i) => ({ x: (room.w - card) / 2, y: top, w: card, h: c.h, r: 0, s: 0.94, z: cards.length - i, seen: false })), left: cards.length, h: low };
   if (spread) {
     // Side by side, the newest first; each goes where there is most room left.
     const cols = Array(Math.min(two ? Math.floor((w + gap) / (card + gap)) : 1, cards.length)).fill(top), from = pad + (w - cols.length * card - gap * (cols.length - 1)) / 2;

@@ -36,6 +36,12 @@ test('a spring takes a new goal with the speed it has, arrives, and then costs n
   late.to = 100;
   late.step(3);
   assert.ok(late.at < 100 * 1.2);
+  // Where pictures come seldom, it is there as soon as elsewhere, and does not crawl.
+  const slow = new Spring(0), quick = new Spring(0);
+  slow.to = quick.to = 100;
+  for (let i = 0; i < 3; i++) slow.step(0.16);
+  for (let i = 0; i < 29; i++) quick.step(1 / 60);
+  assert.ok(Math.abs(slow.at - quick.at) < 2, `${slow.at} beside ${quick.at}`);
 });
 
 test('under the bar nothing leaves the window and nothing covers another, at any size of the words', async () => {
@@ -47,6 +53,17 @@ test('under the bar nothing leaves the window and nothing covers another, at any
     if (spread) at.cards.filter((c) => c.seen).forEach((a, i, all) => { all.slice(i + 1).forEach((b) => assert.ok(apart(a, b), what)); assert.ok(i === 0 || a.y + a.h <= room.h + 0.01, what); });
     assert.ok(at.cards.filter((c) => c.seen).length <= (spread ? cards : 6));
     if (cards) assert.equal(at.cards.filter((c) => c.behind).length, spread ? 0 : cards - (at.cards.filter((c) => !c.behind).length), what);
+  }
+});
+
+test('with the list of his steps open a card comes before those that are at it, and none is cut off', async () => {
+  const { layStrip } = await code;
+  for (let h = 40; h < 500; h += 6) for (const beads of [0, 1, 3]) for (const spread of [false, true]) {
+    const at = layStrip({ beads, cards: [{ h: 148 }, { h: 120 }], count: 1, spread, room: { w: 620, h } }), all = [...at.beads, ...at.cards].filter((r) => r.seen !== false && !r.behind);
+    for (const r of all) assert.ok(r.y >= 0 && r.y + r.h <= Math.max(h, 46) + 0.01, JSON.stringify({ h, beads, spread, r }));
+    all.forEach((a, i) => all.slice(i + 1).forEach((b) => assert.ok(apart(a, b))));
+    if (h >= 148) assert.equal(at.cards[0].seen, true, 'whoever has little room sees the answer');
+    else assert.equal(at.beads.filter((b) => b.seen !== false).length, beads);
   }
 });
 

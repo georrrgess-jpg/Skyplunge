@@ -194,6 +194,8 @@ test('closed, the full view draws nothing and no clock runs', async (t) => {
   await p.evaluate(() => at(24));
   await wait(p, 300);
   assert.equal(await p.evaluate(() => deckLook().clock), true);
+  // One movement without an end would have the whole sheet drawn sixty times a second for as long as it is open.
+  assert.deepEqual(await p.evaluate(() => document.getAnimations().filter((x) => x.effect.getComputedTiming().iterations === Infinity).map((x) => x.animationName || x.effect.target.className)), []);
   await p.evaluate(() => tell('deck:hide'));
   await wait(p, 200);
   const asked = await p.evaluate(async () => {
