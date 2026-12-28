@@ -452,6 +452,16 @@ async function tabStep(talk, step, w, signal, still = () => {}) {
   return true;
 }
 
+/** "Go to the video tab", and two fit: he asks which. With more to do after it that is for the model, or the rest would be lost. */
+async function whichTab(talk, step) {
+  const tabs = sure(talk.agent), rest = tabs.said.toLowerCase().replace(step.name.toLowerCase(), '');
+  if (step.orOpen || /[,;]|\b(?:and|then)\b/.test(rest)) return false;
+  const found = await tabs.find(step.name);
+  if (!found.sure || found.hits.length < 2) return false;
+  const note = tabs.asks('go', `“${step.name}”`, found.hits);
+  return Object.assign(step, { leftOpen: true, note, answer: note });
+}
+
 /**
  * The same keys in a job, where the model has seen the window a while ago.
  * @returns false when the bare keys have to do
@@ -475,4 +485,4 @@ async function tabKey(bob, combo, { signal, notes = [] }) {
   return !!r;
 }
 
-module.exports = { SureTabs, sure, tabStep, tabKey, tellOf, called, known, FEW, BLANK, quoted, list, steady, told, shownAs };
+module.exports = { SureTabs, sure, tabStep, whichTab, tabKey, tellOf, called, known, FEW, BLANK, quoted, list, steady, told, shownAs };

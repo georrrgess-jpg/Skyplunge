@@ -22,6 +22,9 @@ module.exports = (ctx) => {
     tabs.tabs.said = String(text || '');
     return submit.call(this, text, about, ...rest);
   };
+  // "The wrong one", said of a tab that he has just closed, needs no question what was wrong with it.
+  const { wrong } = talk, hear = wrong?.hear;
+  if (hear) wrong.hear = (text, about) => (!talk.asked && tabs.brings(text) ? null : hear.call(wrong, text, about));
   // "Go to the tab with the invoice" can fit several as well, and the answer comes here.
   const desk = ctx.parts?.desk?.tabs;
   if (desk) desk.many = (name, hits) => told(tabs.tabs.asks('go', name, hits.map(({ w, tab }) => ({ ...tab, w }))));

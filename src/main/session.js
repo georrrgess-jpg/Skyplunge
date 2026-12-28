@@ -45,7 +45,7 @@ const { directAfterName } = require('./wake-words');
 const { keyed, zoneOf } = require('./meant-field');
 const { typeInto } = require('./typing');
 const aim = require('./aim');
-const { tabStep } = require('./desk/sure-tabs');
+const { tabStep, whichTab } = require('./desk/sure-tabs');
 const { searching, siteOf, landing, onSite, stillThere } = require('./talk/search');
 
 const HOLD_MS = 1500; // how long half a sentence waits for its other half, unless breath.js knows better
@@ -2186,6 +2186,7 @@ class Session extends EventEmitter {
         await this.agent.goToTab(step.name, { closing, site: !!step.orOpen, whole: closing || step.guess, signal });
       } catch (e) {
         still();
+        if (e.many && (await whichTab(this, step))) return;
         if (!step.orOpen || e.name === 'Aborted' || e.refused) throw e;
         await this.agent.open(step.orOpen, null, signal);
         step.opened = step.orOpen;

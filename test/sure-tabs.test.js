@@ -281,3 +281,22 @@ test('the keys that bring a tab back do so in a job as well, and tell which one 
   assert.match(await b.wish('I need the shop page once more, get it and read it to me', 'key ctrl+shift+t'), /Brought back “Invoice 12 - Shop”/);
   assert.deepEqual([titles(b), b.tab().title], [['Inbox', 'Invoice 12 - Shop', 'News'], INVOICE.title]);
 });
+
+test('“switch to the … tab” with several that fit asks as well, and the model is not needed for it', async (t) => {
+  const b = await browser(t, [NEWS, { ...LOFI, title: 'Lofi video - YouTube' }, { ...CATS, title: 'Cat video - YouTube' }]);
+  assert.match(await b.says('switch to the video tab'), /Two tabs fit “video”: “Lofi video” and “Cat video”\. Which one\?/);
+  await b.says('the cat one');
+  assert.deepEqual([b.tab().title, b.strip.length, b.requests.length], ['Cat video - YouTube', 3, 0]);
+  // With more to do after it the rest must not get lost.
+  const more = await browser(t, [NEWS, { ...LOFI, title: 'Lofi video - YouTube' }, { ...CATS, title: 'Cat video - YouTube' }]);
+  more.script.push({ text: 'ask Which of the two?\n' });
+  await more.says('switch to the video tab and press k');
+  assert.deepEqual([more.requests.length, more.at, more.log.includes('key k')], [1, 0, false]);
+});
+
+test('“the wrong one”, said right after a tab was closed, brings it back without a question', async (t) => {
+  const b = await browser(t, [MAIL, INVOICE, NEWS]);
+  await b.says('close the tab with the invoice');
+  assert.match(await b.says('no, the wrong one'), /“Invoice 12 - Shop” is back/);
+  assert.deepEqual([titles(b).sort(), b.requests.length], [['Inbox', 'Invoice 12 - Shop', 'News'], 0]);
+});

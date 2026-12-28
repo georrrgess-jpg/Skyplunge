@@ -22,9 +22,14 @@ class TabTalk {
     if (open && !practice) tabs.open = null; // they have gone on with something else
     const wish = closing(text);
     if (wish) return { care: 'certain', run: () => this.close(wish, text) };
-    const last = tabs.closed.at(-1);
-    if (last && (talk.request || 0) - tabs.at <= 1 && Date.now() - last.at < UNDO_MS && takesBack(text)) return { care: 'soon', run: () => this.doing('Bringing the tab back', async (signal) => this.back(await tabs.reopen({ signal }))) };
+    if (this.brings(text)) return { care: 'soon', run: () => this.doing('Bringing the tab back', async (signal) => this.back(await tabs.reopen({ signal }))) };
     return null;
+  }
+
+  /** Whether this is about the tab that he has just closed: "undo that", "no, the wrong one". */
+  brings(text) {
+    const { talk, tabs } = this, last = tabs.closed.at(-1);
+    return !!last && (talk.request || 0) - tabs.at <= 1 && Date.now() - last.at < UNDO_MS && takesBack(text);
   }
 
   async doing(what, work) {
