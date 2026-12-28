@@ -39,7 +39,7 @@
 .ev-cell[data-is='gap'] { background: repeating-linear-gradient(-45deg, var(--fill) 0 6px, transparent 6px 12px); }
 .ev-from { padding: 10px; font-size: var(--t-2); line-height: var(--lh); color: var(--dust); overflow-wrap: anywhere; }
 .ev-from b { display: block; font-size: var(--t-3); font-weight: var(--w-2); color: var(--cream); }
-.ev-quote { margin: 0 6px; padding: 18px; border-radius: 4px; background: var(--kit-paper); box-shadow: 0 0 0 1px var(--kit-paper-line); color: var(--kit-on-paper); font-family: 'Fraunces', Georgia, serif; font-size: var(--t-3); line-height: 1.6; overflow-wrap: anywhere; }
+.ev-quote { margin: 0 6px; padding: 18px; border-radius: 4px; background: var(--kit-paper); box-shadow: 0 0 0 1px var(--kit-paper-line); color: var(--kit-on-paper); font-family: 'Fraunces', serif; font-size: var(--t-3); line-height: 1.6; overflow-wrap: anywhere; }
 .ev-quote mark { padding: 0 2px; border-radius: 3px; background: color-mix(in srgb, var(--kit-paper-here) 50%, transparent); color: var(--kit-on-paper); }
 .ev-keys { display: flex; flex-wrap: wrap; gap: var(--gap-2); padding: 12px 6px; }
 .ev-excerpts { display: grid; gap: var(--gap-2); max-height: 44vh; overflow: auto; }

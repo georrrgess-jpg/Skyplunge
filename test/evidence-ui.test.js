@@ -58,7 +58,7 @@ for (const [width, theme] of [[1180, 'dark'], [520, 'light']]) test(`three files
   await r.press('All tables');
   await p.getByText('Your tables').waitFor();
   await clean(r, 'table list ' + width);
-  await r.press(/^Open/);
+  await p.locator('#view').getByRole('button', { name: /^Open/ }).click();
   await r.press('Delete the table');
   await p.locator('dialog[open]').getByRole('button', { name: 'Delete the table' }).click();
   await p.getByText('Drop the files here').waitFor();

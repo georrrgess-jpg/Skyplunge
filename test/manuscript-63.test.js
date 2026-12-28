@@ -562,7 +562,7 @@ test('What he noticed is a list with places, the changes are gone through one by
   const r = rig(answer);
   r.file = path.join(r.dir,'Notes.txt');
   r.dest = path.join(r.dir,'Notes copy.docx');
-  fs.writeFileSync(r.file,'Chapter 1\nWe recieve the letters.\nNothing here.\nChapter 2\nThe mail is is late.\nThey beleive it.');
+  fs.writeFileSync(r.file,'Chapter 1\nWe recieve the letters.\nNothing here.\nChapter 2\nThe mail in the the box is late.\nThey beleive it.');
   const rev = (more) => ({ ...more,revision:r.call('view').revision });
   try {
     const v = await r.call('choose');
@@ -582,7 +582,7 @@ test('What he noticed is a list with places, the changes are gone through one by
     await r.call('decide',rev({ kind:'spelling',mode:'omit',k:places[2].k }));
     const saved = await r.call('save',rev({ way:'accept' }));
     assert.deepEqual([saved.tracked,saved.accepted],[0,2]);
-    assert.deepEqual((await revisions.read(r.dest)).paragraphs.map((p) => p.text).slice(1,6),['We receive the letters.','Nothing here.','Chapter 2','The mail is late.','They beleive it.']);
+    assert.deepEqual((await revisions.read(r.dest)).paragraphs.map((p) => p.text).slice(1,6),['We receive the letters.','Nothing here.','Chapter 2','The mail in the box is late.','They beleive it.']);
     r.dest = path.join(r.dir,'Notes tracked.docx');
     assert.deepEqual((({ tracked,accepted }) => [tracked,accepted])(await r.call('save',rev({ way:'track' }))),[2,0]);
     // The text as a whole, in pieces that follow one another.

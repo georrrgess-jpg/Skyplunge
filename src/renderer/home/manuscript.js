@@ -42,7 +42,6 @@ export async function mount(el, { call, on, ui, go: leaveTo, ask: other, open, d
     } else if (wish) page.say('Open the text first, then I do that.', 'bad');
   }
   const run = (label, name, data) => work(label, () => send(name, data)).then((got) => { got && take(got); return got; });
-  const choose = () => run('Reading the text…', 'choose');
 
   // --- no text yet --------------------------------------------------------------------------------------------------
   function landing() {

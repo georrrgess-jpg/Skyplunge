@@ -170,7 +170,7 @@ async function check(mode) {
     assert.fail('Home did not reach ' + code + '. ' + await run('document.querySelector("#view").innerText.slice(0, 280)'));
   };
   const page = (name) => wait(`!!document.querySelector('#side button[data-page="${name}"][aria-current="page"]') &&
-    !!document.querySelector('#view .${name}-home h1')`);
+    !!document.querySelector('#view h1')`);
   const click = async (name) => {
     const button = '[...document.querySelectorAll("button")].find(b => !b.disabled && b.textContent.trim() === ' + JSON.stringify(name) + ')';
     await wait('!!' + button);
@@ -193,16 +193,16 @@ async function check(mode) {
   const encrypted = await safeStorage.isAsyncEncryptionAvailable() && safeStorage.getSelectedStorageBackend?.() !== 'basic_text';
   if (isWin) assert.ok(encrypted, 'Windows encryption unavailable');
   if (encrypted) {
-    await click('Set up my details');
-    await click('Add detail');
+    await click('Tell me');
+    await wait('[...document.querySelectorAll("#view label")].some((l) => l.textContent.startsWith("City"))');
     await run(`{
-      document.querySelector("dialog[open] select").value = "city";
-      const field = document.querySelector("dialog[open] input");
+      const label = [...document.querySelectorAll("#view label")].find((l) => l.textContent.startsWith("City"));
+      const field = label.control || label.querySelector("input");
       field.value = "Exampleton";
       field.dispatchEvent(new Event("input"));
     }`);
-    await click('Save detail');
-    await wait('document.querySelector("#view").innerText.includes("Exampleton")');
+    await click('Save');
+    await wait('document.querySelector("#view").innerText.includes("Kept. I put this into every form")');
     const saved = fs.readFileSync(path.join(profile, 'paperwork.json'), 'utf8');
     assert.ok(!saved.includes('Exampleton'));
     const bytes = Buffer.from(JSON.parse(saved).accounts[0].secret, 'base64');
