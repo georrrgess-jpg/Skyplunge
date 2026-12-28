@@ -125,6 +125,7 @@ body:has([data-state='off']) { cursor: pointer; }
 .left svg { rotate: -90deg; }
 .left circle { stroke: var(--line-2); stroke-width: 3; }
 .left .far { stroke: var(--bob); stroke-dasharray: var(--far, 0) 100; transition: stroke-dasharray var(--d-move) var(--out); }
+.left span { color: var(--dust); }
 .left:not(.known) .far { stroke-dasharray: 2 6; }
 
 kbd { font: inherit; }
@@ -315,7 +316,7 @@ kbd { font: inherit; }
   .launch { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 430px) {
-  .meta:not(.left) svg { display: none; }
+  .meta:not(.left) svg, #leftWhy { display: none; }
   .meta { padding-inline: 4px; }
   #island:not(.open) .meta:not(.left) { display: none; }
   .stop { padding-inline: 8px; gap: 2px; }

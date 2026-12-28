@@ -1525,6 +1525,8 @@ class Session extends EventEmitter {
       if (a === 'no') return /^\W*(?:no+|nope|nah|wait|not|don['’]?t)\b\W+(?:\S+\s+)*\S/i.test(text) && ['fix', 'add', 'swap'].includes(this.during.sort(text).kind) && this.agent.running ? void this.agent.send(text, { how: 'fix', strong: true }) : this.agent.answer(false);
       const each = !guarded && !by && this.answers.several(text, { spoken, during, turn });
       if (each) return each;
+      const timed = !guarded && !by && this.jobs.timed?.(text); // how long, how far: known here, and no answer to the question
+      if (timed) return this.say(text, timed, { aside: true });
       const aside = await this.meanwhile(text, { spoken, turn });
       if (lost() || !this.active) return interrupted();
       return aside || (this.agent.running ? this.during.hear(text, { spoken, turn }) : this.agent.send(text));
@@ -1558,6 +1560,7 @@ class Session extends EventEmitter {
     // "Should I add it to your calendar?" A yes to that is the request itself.
     const offer = !guarded && !this.agent.running && openOffer(this.agent);
     if (!guarded) this.agent.offered = null;
+    this.wasOffered = offer || null; // "how long would that take?" is about it, see parts/times.js
     if (offer) {
       const a = classifyAnswer(text);
       if (offer.next) this.agent.offers?.heard(offer, a);

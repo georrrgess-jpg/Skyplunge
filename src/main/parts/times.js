@@ -183,8 +183,15 @@ module.exports = (ctx, { times = {}, now = Date.now } = {}) => {
       return `${one ? unknown(one) : 'I can’t tell yet. I haven’t done all of these kinds of jobs often enough.'}${n}`;
     }
     const v = look(), n = v?.of && v.n ? `${v.n} of ${v.of} done, ` : '', wait = v?.waits ? ', once I have your answer' : '';
-    return `${cap(`${n}${e ? both(e) : `${left.text}${fresh ? '' : ' more'}`}`)}${wait}.${callYou(left.mid)}`;
+    return `${cap(`${n}${e ? both(e) : `${left.text}${fresh ? '' : ' more'}`}`)}${wait}.${asked?.ring?.why ? ` ${asked.ring.why}.` : ''}${callYou(left.mid)}`;
   }
+
+  const howFar = (list) => `${jobs.status('what')} ${howLong(list).replace(/ I’ll call you\.$/, '')}`.trim();
+  /** While a question of his own is open: how long and how far is no answer to it. */
+  jobs.timed = (text) => {
+    const act = understand(text)?.act, list = meant();
+    return !list.length ? null : act === 'long' ? { answer: howLong(list), thread: null } : act === 'far' ? { answer: howFar(list), thread: null } : null;
+  };
 
   // --- before a job: only for those who want it, or above their limit -------------------------------------------------------------------
   const limits = () => ({ ms: (Number(settings.get('askOverMinutes')) || 0) * 60e3, cents: Number(settings.get('askOverCents')) || 0 });
@@ -308,9 +315,8 @@ module.exports = (ctx, { times = {}, now = Date.now } = {}) => {
   talk.use?.({
     order: 8.5,
     match(text, { running = false, wasAsked = false, brief = false } = {}) {
-      if (wasAsked || agent.approval) return null;
       const it = understand(text);
-      if (!it) return null;
+      if (!it || agent.approval || (wasAsked && !['long', 'far'].includes(it.act))) return null; // the rest may be meant as the answer
       const does = (fn, care = 'soon') => ({ care, run: async () => { const a = await fn(); return typeof a === 'string' ? { answer: a, thread: null } : a; } });
       const list = meant(), busy = list.length > 0;
       if (it.act === 'on') return asked && asked.choice > now() ? does(() => ((asked.choice = 0), 'Okay, I go on.')) : null;
@@ -321,13 +327,13 @@ module.exports = (ctx, { times = {}, now = Date.now } = {}) => {
       }
       if (it.act === 'long') {
         if (busy) return does(() => howLong(list), 'now');
-        const { offered } = agent;
+        const offered = talk.wasOffered;
         if (offered?.request) return does(() => { const e = guess(imagined(offered.request)); agent.offered = offered; return e ? `${cap(both(e))}. Shall I?` : `${unknown(imagined(offered.request))} Shall I?`; });
         if (over && now() - over.at < LATELY_MS) return does(() => `It’s ${over.state === 'done' ? 'done' : 'over'}. ${took()}`);
         return now() - (talk.lastTalk || 0) < LATELY_MS ? null : does(() => 'I’m not working on anything just now.'); // "that" is something they talked about then
       }
       if (it.act === 'took') return over && now() - over.at < 6 * LATELY_MS ? does(took) : null;
-      if (it.act === 'far') return busy ? does(() => { const how = howLong(list).replace(/ I’ll call you\.$/, ''), at = jobs.status('what'); return `${at} ${how}`.trim(); }, 'now') : null;
+      if (it.act === 'far') return busy ? does(() => howFar(list), 'now') : null;
       if (it.act === 'later') return busy ? does(() => { const how = howLong(list).replace(/ I’ll call you\.$/, ''); return `I will. ${how}`; }) : null;
       if (it.act === 'would') return does(() => { const j = imagined(it.rest), e = guess(j); return e ? `${cap(both(e))}, going by the ${seen(j)} I’ve done.` : unknown(j); });
       if (it.act === 'with') return brief ? null : does(() => { wanted = now(); talk.submit(it.rest).catch((e) => console.error('Times:', e.message)); return true; });

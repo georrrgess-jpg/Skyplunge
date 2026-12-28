@@ -65,8 +65,8 @@ async function timed(t, { kept = {}, idle = 10000 } = {}) {
   const b = await bob(t), { settings } = b.agent, { get } = settings, values = {};
   settings.get = (k) => (k in values ? values[k] : ['callMe', 'askOverMinutes', 'askOverCents', 'sayTimes'].includes(k) ? undefined : get(k));
   b.talk.on('prefer', (p) => Object.assign(values, p));
-  b.input.userIdleFor = () => b.idle;
-  b.idle = idle;
+  b.input.userIdleFor = () => b.still;
+  b.still = idle;
   const flashes = [];
   b.ctx.parts.signals = { signal: (...a) => flashes.push(a) };
   b.times = b.ctx.parts.times = require('../src/main/parts/times')(b.ctx, { times: { tick: 15, gather: 20, away: 60000 } });
@@ -186,12 +186,12 @@ test('called as they like it: with a sound, and when they are away only once the
   const one = jobs.aside('Tidy my downloads', { kind: 'pc', work: () => gate.promise });
   await until(() => one.at);
   await b.ask('how long will that take?');
-  b.idle = 10 * 60e3; // they have left
+  b.still = 10 * 60e3; // they have left
   gate.resolve('Tidied.');
   await until(() => one.ended);
   await sleep(400);
   assert.equal(b.flashes.length, 0, 'nobody is there to hear it');
-  b.idle = 9000; // and sat down again
+  b.still = 9000; // and sat down again
   await until(() => b.flashes.length === 1, 6000);
   assert.deepEqual(b.flashes[0].slice(0, 1).concat(b.flashes[0][2]), ['done', { only: 'sound' }]);
   assert.equal(b.caps.findLast((c) => /Tidied/.test(c.text || '')).voice, '', 'shown, and not spoken');
@@ -262,4 +262,28 @@ test('the slowest are named, the times can be forgotten, and what is said stays 
   assert.deepEqual(list.map((k) => [k.name, k.n]), [['Jobs with files', 8]]);
   assert.deepEqual([await b.page.timesForget(), jobs.pace.kept], [[], {}]);
   assert.match(await b.ask('which jobs are slow'), /^I can’t tell yet/);
+});
+
+test('a job with his hands: the steps of its plan are counted, also while he waits for a yes, and that wait is no work', async (t) => {
+  const b = await timed(t, { kept: { hands: [100, 110, 95, 105] } });
+  b.script.push({ text: 'plan Open the shop | Fill the basket | Check out | Say so\nstep 3\nconfirm Shall I check out?\nstep 4\n' }, { text: 'done Bought.\n' });
+  b.talk.submit('get me two pairs of shoes');
+  await until(() => b.agent.approval);
+  const n = b.requests.length;
+  assert.match(await b.ask('How far are you?'), /step 3 of 4.*2 of 4 done, /s);
+  assert.ok(b.agent.approval, 'the question still stands');
+  await until(() => b.rings.at(-1)?.of === 4);
+  assert.deepEqual([b.rings.at(-1).n, b.rings.at(-1).text], [2, 'waits']);
+  assert.equal(b.requests.length, n);
+  assert.ok(b.talk.jobs.current.awaySince);
+  b.agent.answer(true);
+  await b.idle();
+  await until(() => b.rings.at(-1) === null);
+});
+
+test('asked about something that he has offered, the offer still stands after it', async (t) => {
+  const b = await timed(t, { kept: FILES });
+  b.agent.offered = { question: 'Shall I tidy your downloads?', request: 'Tidy my downloads', at: Date.now() };
+  assert.match(await b.ask('How long would that take?'), /(?:minute|seconds).*Shall I\?$/);
+  assert.equal(b.agent.offered?.request, 'Tidy my downloads');
 });

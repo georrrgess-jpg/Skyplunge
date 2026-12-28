@@ -179,7 +179,7 @@ function showStep(open) {
 }
 
 /** Elapsed time, told once a second and only while he works. */
-let ticking = null, ring = null; // { title, far, text, n, of, why }: only there while they have asked for it, see main/parts/times.js
+let ticking = null, whyUntil = 0, ring = null; // { title, far, text, n, of, why }: only there while they have asked for it, see main/parts/times.js
 function renderLeft() {
   const box = $('left'), { title = '', far = null, text = '', n = 0, of = 0, why = '' } = ring || {}, steps = of ? `${n} of ${of}` : '';
   box.hidden = !ring;
@@ -190,6 +190,10 @@ function renderLeft() {
   const says = [text === 'waits' ? 'waits for you' : text ? `${text === 'soon' ? 'done soon' : `${text} left`}` : 'I can’t tell yet how long', steps && `${steps} done`, why].filter(Boolean).join(', ');
   box.title = `${title}: ${says}`;
   box.ariaLabel = box.title;
+  // More time than before is never shown without the reason, which goes again by itself.
+  if (why && why !== $('leftWhy').textContent) (whyUntil = performance.now() + 8000), setTimeout(() => (renderLeft(), render()), 8050);
+  $('leftWhy').textContent = why;
+  $('leftWhy').hidden = !why || performance.now() > whyUntil;
 }
 function renderMeta() {
   const now = performance.now(), on = !ring && !!since && ['thinking', 'acting', 'drawing', 'yielding', 'watching'].includes(state) && now - since >= (plan ? 1000 : 3500);

@@ -42,10 +42,14 @@ for (const [width, theme, size] of [[620, 'dark', 100], [620, 'light', 100], [40
   const p = await bar(t, width, theme, size);
   assert.equal((await at(p, null)).hidden, true, 'nobody asked');
   const on = await at(p, { title: 'Compare five laptops', far: 0.4, text: '6 min', n: 2, of: 5, why: 'The last step took longer' });
-  assert.deepEqual([on.hidden, on.text, on.clock], [false, '6 min', true]);
+  assert.deepEqual([on.hidden, on.text.split('\n')[0].replace(/ *The last.*/, ''), on.clock], [false, '6 min', true]);
   assert.equal(on.says, 'Compare five laptops: 6 min left, 2 of 5 done, The last step took longer');
   assert.match(on.far, /^40/);
   await settle(p);
+  const why = await p.evaluate(() => { const w = document.getElementById('leftWhy'), r = w.getBoundingClientRect(); return { shown: r.width > 0, on: r.right <= document.getElementById('glass').getBoundingClientRect().right }; });
+  assert.deepEqual([why.shown || width < 430, why.on], [true, true], 'more time comes with its reason');
+  assert.deepEqual((await p.evaluate(look)).cut, []);
+  if (SHOTS) fs.writeFileSync(path.join(SHOTS, `ring-why-${width}-${theme}-${size}.png`), await p.screenshot());
   assert.ok((await at(p, { title: 'Compare five laptops', far: 0.4, text: '6 min', n: 2, of: 5, why: '' })).inside, 'it is on the bar');
   assert.deepEqual((await nameless(p)).bad, []);
   const seen = await p.evaluate(look);
