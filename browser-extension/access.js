@@ -104,7 +104,7 @@ function toast(words, undo) {
 
 /** Opens the words under a section, and goes on only from a press on its button. */
 function sure({ name, says, yes }, after, go) {
-  const box = get('sure');
+  const box = get('sure'), from = document.activeElement;
   toast();
   after.after(box);
   get('sure-name').textContent = name;
@@ -124,6 +124,8 @@ function sure({ name, says, yes }, after, go) {
   get('sure-no').onclick = () => {
     close();
     draw();
+    // Back to where they were, also when that was drawn anew.
+    (from?.isConnected ? from : after.querySelector('button'))?.focus({ preventScroll: true });
   };
   get('sure-yes').onclick = (event) => {
     if (!event.isTrusted) return;

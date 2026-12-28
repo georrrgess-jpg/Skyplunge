@@ -166,7 +166,7 @@ function describe(cmd) {
     case 'key': return `Pressing ${cmd.combos.map((c) => c.join(' + ')).join(', ')}`;
     case 'open': return `Opening ${short(cmd.target.replace(/^https?:\/\/(www\.)?/, ''), 34)}`;
     case 'focus': return `Switching to ${short(cmd.target)}`;
-    case 'tab': return `${cmd.act === 'close' ? 'Closing' : 'Going to'} the ${short(cmd.name)} tab`;
+    case 'tab': return `${cmd.act === 'close' ? 'Closing' : 'Going to'} ${/^#\d/.test(cmd.name) ? 'that' : `the ${short(cmd.name)}`} tab`;
     case 'cell': return `Going to ${cmd.range}`;
     case 'fill': return cmd.at ? `Filling in from ${cmd.at}` : 'Filling in the cells';
     case 'write': return 'Writing';
