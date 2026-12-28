@@ -29,6 +29,14 @@ const KNOWN_MS = 4000;
 
 const same = (a, b) => String(a || '').trim().replace(/[\\/]+$/, '').toLowerCase() === String(b || '').trim().replace(/[\\/]+$/, '').toLowerCase();
 const nearest = (list, at) => list.sort((a, b) => Math.hypot(a.x - at.x, a.y - at.y) - Math.hypot(b.x - at.x, b.y - at.y))[0] || null;
+/**
+ * A control of one card, by where its ID or its name stands. Chrome and Firefox have the buttons at the foot of the
+ * card, so what is higher up belongs to a neighbour, however near it is. So does one that another ID is nearer to.
+ */
+const own = (list, at, ids = []) => {
+  const it = nearest(list.filter((r) => r.y >= at.y), at), far = (r) => Math.hypot(r.x - it.x, r.y - it.y);
+  return it && ids.every((r) => far(r) >= far(at)) ? it : null;
+};
 const cannot = (message) => Object.assign(new Error(message), { cannot: true });
 
 module.exports = ({ agent, input, uia }, { pause = sleep } = {}) => {
@@ -61,8 +69,8 @@ module.exports = ({ agent, input, uia }, { pause = sleep } = {}) => {
 
   /**
    * How far things are, from what can be seen. Nothing is pressed.
-   * @returns { running, front, page, unread, developer, load, card, named, picker } where the controls carry their place
-   *          on the screen. `named` when only its name can be seen: the id is hidden while Developer mode is off
+   * @returns { running, front, page, unread, developer, load, card, named, near, picker } where the controls carry their
+   *          place on the screen. `named` and `near` when only its name can be seen: the ID is hidden while Developer mode is off
    */
   async function look(browser) {
     const mine = windows(browser), firefox = browser === 'firefox';
@@ -80,12 +88,17 @@ module.exports = ({ agent, input, uia }, { pause = sleep } = {}) => {
       const controls = [...list.items, ...(list.grey || []).map((r) => ({ ...r, off: true }))], words = [...(list.notes || []), ...(list.headings || [])];
       if (!firefox) seen.developer = pick(controls, FOUND.developer).find((r) => typeof r.on === 'boolean' || r.off || r.toggle !== undefined) || null;
       seen.load = pick(controls, firefox ? FOUND.temporary : FOUND.load)[0] || null;
-      seen.named = [...words, ...controls].some((r) => /^bob for browser$/i.test(r.name || ''));
+      const title = [...words, ...controls].find((r) => /^bob for browser$/i.test(r.name || ''));
+      seen.named = !!title;
       const id = [...words, ...controls].find((r) => String(r.name).includes(firefox ? FIREFOX : CHROMIUM));
       if (id) {
+        const others = words.filter((r) => r !== id && /\b[a-p]{32}\b/.test(r.name || ''));
         const version = nearest(words.map((r) => ({ ...r, number: /^(?:version:? ?)?(\d+(?:\.\d+){1,3})$/i.exec(r.name)?.[1] })).filter((r) => r.number), id);
-        seen.card = { x: id.x, y: id.y, version: version?.number || '', reload: nearest(pick(controls, FOUND.reload), id), remove: nearest(pick(controls, FOUND.remove), id), on: nearest(pick(controls, FOUND.enabled), id) };
+        seen.card = { x: id.x, y: id.y, version: version?.number || '', reload: own(pick(controls, FOUND.reload), id, others), remove: own(pick(controls, FOUND.remove), id, others),
+          on: browser === 'chrome' ? own(pick(controls, FOUND.enabled), id, others) : null }; // switching on a neighbour by mistake would be worse than asking
       }
+      // Without the ID nothing is pressed, as a name can be anybody's. For showing where to press it is enough.
+      else if (title) seen.near = { reload: own(pick(controls, FOUND.reload), title), remove: own(pick(controls, FOUND.remove), title) };
       return seen;
     }
     return seen;

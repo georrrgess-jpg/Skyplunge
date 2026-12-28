@@ -24,7 +24,7 @@ const KINDS = {
 /** What stands in the list for each step: its name, and what the person does when it is theirs. */
 function words(step, browser, seen) {
   const name = choices[browser], firefox = browser === 'firefox', edge = browser === 'edge';
-  const pasted = seen?.picker && seen.pathIn, mine = firefox ? 'next to “Bob for Browser”' : 'on the card “Bob for Browser”';
+  const pasted = seen?.picker && seen.pathIn, mine = firefox ? 'under “Bob for Browser”' : 'on the card “Bob for Browser”';
   const round = firefox ? 'press Reload ' + mine : 'press Reload, the round arrow, ' + mine;
   return {
     link: ['Register my link', 'For your Windows account only.'],
@@ -259,7 +259,7 @@ module.exports = ({ host, driver, input, light, copy, test, say, changed, busy =
         const text = paste(s);
         if (text && text !== copied) (copied = text), put(text).catch(() => {});
         const it = !seen ? null : step === 'developer' ? seen.developer : step === 'folder' ? (seen.picker ? (seen.pathIn ? seen.picker.button : seen.picker.field) : seen.card?.on?.on === false ? seen.card.on : seen.load) :
-          step === 'reload' || step === 'connect' ? seen.card?.reload : step === 'gone' ? seen.card?.remove : null;
+          step === 'reload' || step === 'connect' ? (seen.card || seen.near)?.reload : step === 'gone' ? (seen.card || seen.near)?.remove : null;
         // An address to type has no place on the screen, but the words for it have to be seen in the browser as well.
         const typing = step === 'page' && seen?.front, visible = (typing || (it && !it.off && (seen.picker?.front || seen.page?.front))) && !occupied();
         const key = visible ? [step, it?.x, it?.y, s.hint].join() : '';

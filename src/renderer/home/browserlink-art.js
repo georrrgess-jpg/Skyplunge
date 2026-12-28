@@ -37,8 +37,8 @@ const refresh = (x, y) => s('path', { class: 'stroke', d: `M${x + 9.3} ${y + 2.5
 function card(x, y, w, browser) {
   const firefox = browser === 'firefox';
   return s('g', { class: 'card' }, box(x, y, w, 58, 8, 'pane'), s('circle', { class: 'dot', cx: x + 17, cy: y + 17, r: 7 }),
-    words(x + 31, y + 20.5, 'Bob for Browser', 'strong'), line(x + 31, y + 28, w * .42),
-    firefox ? press(x + w - 58, y + 34, 50, 'Reload') : [press(x + 9, y + 35, 48, 'Remove'), refresh(x + w - 54, y + 38), toggle(x + w - 34, y + 38, true)]);
+    words(x + 31, y + 20.5, 'Bob for Browser', 'strong'), line(x + 31, y + 28, firefox ? 40 : w * .42),
+    firefox ? [press(x + w - 120, y + 35, 50, 'Reload'), press(x + w - 58, y + 35, 50, 'Remove')] : [press(x + 9, y + 35, 48, 'Remove'), refresh(x + w - 54, y + 38), toggle(x + w - 34, y + 38, true)]);
 }
 
 /** The window for choosing a folder. @param at 'paste' or 'choose' */
@@ -72,7 +72,7 @@ export function picture(browser, { step, picking }) {
   if (mine) inside.push(card(...own, browser));
   else inside.push(s('g', { class: 'others' }, box(...own, 46, 8, 'pane'), line(own[0] + 31, own[1] + 14, 60), line(own[0] + 31, own[1] + 26, own[2] * .4), !edge && !firefox && box(196, 104, 110, 46, 8, 'pane')));
   const [x, y, w] = own;
-  const at = { page: [60, 24, 210, 14], developer: flip, folder: load, reload: firefox ? [x + w - 58, y + 34, 50, 19] : [x + w - 56, y + 36, 15, 15], gone: [x + 9, y + 35, 48, 19] }[step === 'connect' ? 'reload' : step];
+  const at = { page: [60, 24, 210, 14], developer: flip, folder: load, reload: firefox ? [x + w - 120, y + 35, 50, 19] : [x + w - 56, y + 36, 15, 15], gone: firefox ? [x + w - 58, y + 35, 50, 19] : [x + 9, y + 35, 48, 19] }[step === 'connect' ? 'reload' : step];
   return drawing(320, 204, 'bl-page-art', box(1, 1, 318, 202, 12, 'pane'), ...[0, 1, 2].map((n) => s('circle', { cx: 14 + n * 9, cy: 9.5, r: 2.5, class: 'faint' })),
     s('path', { class: 'edge', d: 'M1 44H319' }), s('path', { class: 'stroke', d: 'M18 26l-5 5 5 5M30 26l5 5-5 5' }), box(60, 22, 210, 17, 8.5, 'field'),
     words(72, 34, firefox ? 'about:debugging' : browser + '://extensions', page ? 'small on' : 'small'),

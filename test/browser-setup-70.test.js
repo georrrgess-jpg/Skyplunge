@@ -192,6 +192,27 @@ test('after an update of Bob only Reload is pressed, on his own card', async (t)
   assert.ok(!pc.log.includes('register chrome'));
 });
 
+test('between other cards he finds the buttons of his own, and none at all rather than a neighbour\'s', async () => {
+  const look = (browser, items, notes) => createDriver({ agent: {},
+    input: { listWindows: () => [{ id: 1, title: 'Extensions', exe: browser === 'edge' ? 'msedge' : browser, front: true }], windowInfo: () => ({}) },
+    uia: { address: async () => ({ address: browser === 'firefox' ? 'about:debugging#/runtime/this-firefox' : browser + '://extensions/' }),
+      outline: async () => ({ items, notes, headings: [], grey: [] }) } }).look(browser);
+  const words = (name, x, y) => ({ name, type: 50020, x, y }), button = (name, automationId, x, y) => ({ name, automationId, type: 50000, x, y });
+  const HIS = 'jijickbbihkinhfaedbphfjhelpidnhi', OTHER = 'abcdefghijklmnopabcdefghijklmnop';
+  // As a real Chrome lays them out: his card at the left of the second row, and the arrow above it is the nearer one.
+  const cards = [[514, 337, OTHER], [514, 557, HIS], [926, 557, OTHER.replace('a', 'b')]];
+  const seen = await look('chrome', cards.flatMap(([x, y]) => [button('Reload', 'dev-reload-button', x + 134, y + 70), button('Remove', 'removeButton', x - 62, y + 70), { ...button('On', 'enableToggle', x + 175, y + 70), on: true }]),
+    cards.flatMap(([x, y, id]) => [words(id === HIS ? 'Bob for Browser' : 'Other', x - 54, y - 88), words('ID: ' + id, x, y)]));
+  for (const [what, x] of [['reload', 648], ['remove', 452], ['on', 689]]) assert.deepEqual([seen.card[what].x, seen.card[what].y], [x, 627], what);
+  // Firefox: one below the other, Reload and Remove at the foot of each card.
+  const fox = await look('firefox', [100, 300, 500].flatMap((y) => [button('Reload', '', 800, y + 95), button('Remove', '', 880, y + 95)]),
+    [100, 300, 500].flatMap((y) => [words(y === 300 ? 'Bob for Browser' : 'Other', 200, y), words(y === 300 ? 'bob-browser@skyplunge.com' : 'other' + y + '@example.com', 300, y + 60)]));
+  assert.deepEqual([fox.card.reload.y, fox.card.remove.y], [395, 395]);
+  // A page laid out in some other way, with the arrows above the IDs: the next one down is not his.
+  const odd = await look('edge', [100, 300].map((y) => button('Reload', 'dev-reload-button', 600, y - 20)), [words('ID: ' + HIS, 500, 100), words('ID: ' + OTHER, 500, 300)]);
+  assert.equal(odd.card.reload, null);
+});
+
 test('taking Bob out ends with the person, and counts only once his card is really gone', async (t) => {
   const { pc, flow, until, steps } = rig(t, 'chrome', { loaded: '7.0.0', developer: false, other3: true });
   flow.start('remove', 'chrome', 'do');
