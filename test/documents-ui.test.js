@@ -28,7 +28,7 @@ test('two versions of a lease: dropped, recognized, compared, and among the last
   assert.match(await last.innerText(), /Compare two versions/i);
   await clean(r, 'documents with last ones');
   await last.getByRole('button', { name: /Forget/ }).click();
-  await p.getByText(/is out of the list/).waitFor();
+  await p.locator('#view').getByText(/is out of the list/).waitFor();
   await r.press('Undo');
   await last.getByRole('button', { name: /Open again/ }).click();
   await p.locator('.dk-stage').waitFor();
