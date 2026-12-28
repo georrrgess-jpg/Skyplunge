@@ -25,9 +25,22 @@ If "backups stay local" and "push so that others can see it" pull in different d
 | | |
 | --- | --- |
 | Published version | 6.4.0, from commit `d106102` (Windows run 52206690924, 47 of 47 green at the first try) |
-| Version in this checkout | 6.4.0, as published |
+| Version in this checkout | 7.0.0, not published. It waits for the owner's yes |
 | Shared branch | `claude/dazzling-ritchie-sf1bvx` (also the default branch) |
 | Download | <https://github.com/georrrgess-jpg/skyplunge/releases/latest/download/Bob-Setup.exe> |
+
+### Changes in 7.0.0
+
+Use the [quick tour](README.md#bob-70). What a newcomer to the code should know:
+
+- **Settings by voice.** One catalogue in `src/main/self/catalogue.js` holds every setting that Bob may change himself, `words.js` the words for it, `understand.js` the grammar. A new setting needs an entry there and a line in `test/self-switches.test.js`, or that test fails.
+- **Asking while he works.** `src/main/parts/threads.js` answers next to a running job and never touches its mouse, keyboard or windows. The deck (`src/renderer/deck*.js`) shows all threads.
+- **Noticing the screen.** `src/main/notice` hears window events from Windows and looks slowly by itself when they fail. Waits in the agent end as soon as what was waited for is there.
+- **The right field and tab.** `src/main/meant-field.js` holds down which field is meant before the first letter; `src/main/typing.js` stops when the cursor goes elsewhere. Closing a tab checks which one it is, at the last moment (`src/main/desk/sure-tabs.js`).
+- **Browser link.** `src/main/browser-link/flow.js` and `driver.js` install the extension after one question, `checkup.js` finds what is wrong later. All sites is a permission the browser asks for by itself. Banking, payment, health, password, government and sign-in pages stay out. Bob touches no policy and no profile file.
+- **Bob on the desktop.** `src/main/play` and `parts/play.js`: only a screen that is really shared, or something in full screen, keeps him in.
+- **Pictures and 3D.** Scenes hold holograms (`src/main/explain`), ready models are in `src/main/holo/ready`, build plans in `src/main/buildplan`, boards of free photos with their credits in `src/main/refs`. `src/main/parts/visual.js` decides which of them a wish like "help me picture this" gets.
+- The page list changed names. `test/page-names.test.js` holds the old names, which still work by voice.
 
 ### Changes in 6.4.0
 
