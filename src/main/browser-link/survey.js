@@ -96,7 +96,7 @@ function usualPlace(id, file, env = process.env) {
     .some((root) => file.toLowerCase() === (root + '\\' + at).toLowerCase());
 }
 
-/** @returns one entry for each browser that Bob can link with, and the names of open ones that he cannot */
+/** @returns one entry for each of the three browsers that Bob can link with */
 async function survey({ agent, input }, { rules = readRules, isWin = process.platform === 'win32' } = {}) {
   const { browsers } = agent, open = input.listWindows?.() || [];
   const list = await Promise.all(Object.keys(choices).map(async (id) => {

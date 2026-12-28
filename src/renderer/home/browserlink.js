@@ -221,7 +221,8 @@ export async function mount(el, { call, on, ui }) {
     sections[0].hidden = !linked;
     sections.forEach((b) => b.setAttribute('aria-pressed', String(b.textContent === section)));
     const back = [keep(browsers), keep(stage)];
-    browsers.replaceChildren(...tiles().filter(Boolean));
+    const next = tag('browsers', ...tiles().filter(Boolean));
+    if (next.innerHTML !== browsers.innerHTML) browsers.replaceChildren(...next.childNodes);
     // Built anew only for something new: they may be in the middle of typing a value there.
     const { tabs, results, sheet: open, table: rows, sites, grants, remembered, busy, connected, headline } = state;
     const key = JSON.stringify([section, tabs, results, open, rows, sites, grants, remembered, busy, connected, headline]);

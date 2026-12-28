@@ -156,6 +156,14 @@ for (const [width, look] of [[1160, 'dark'], [480, 'light']]) {
     await b.waitFor(() => document.querySelector('.bl-check'));
     await b.check();
     assert.deepEqual(await b.evaluate(() => [...document.querySelectorAll('.bl-check li')].map((x) => x.className + ' ' + x.textContent)), ['ok Installed.', 'no <b>closed</b>']);
+    // Coming back to the window with nothing changed leaves every button as it was.
+    assert.equal(await b.evaluate(async () => {
+      const button = document.querySelector('.bl-tile button');
+      button.focus();
+      window.dispatchEvent(new Event('focus'));
+      await new Promise((r) => setTimeout(r, 60));
+      return button.isConnected && document.activeElement === button;
+    }), true);
     await b.click('Remove link: Edge');
     await b.click('Stop');
     await b.waitFor(() => !document.querySelector('.bl-grid'));

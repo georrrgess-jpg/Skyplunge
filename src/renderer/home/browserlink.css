@@ -52,7 +52,6 @@
 .bl-link-art:is([data-state=connected],[data-state=attention]) .badge { visibility:visible }
 .bl-link-art[data-state=attention] .badge circle { fill:var(--bob) }
 .bl-link-art[data-state=attention] .badge path { stroke:#1b1305 }
-:root:not([data-motion='less']) .bl-link-art[data-state=almost] .wire { animation:bl-run 1.1s linear infinite }
 @keyframes bl-run { to { stroke-dashoffset:-9 } }
 
 /* The one question */
@@ -76,7 +75,6 @@
 .bl-steps li:not(.now) .bl-mark { background:var(--fill-2); color:var(--dust) }
 .bl-steps li.now { color:var(--cream) }
 .bl-steps li.now .bl-mark { background:var(--area); color:var(--sheet) }
-:root:not([data-motion='less']) .bl-flow.mine li.now .bl-mark::after { content:""; position:absolute; left:-4px; top:-4px; width:calc(var(--m) + 8px); height:calc(var(--m) + 8px); box-sizing:border-box; border-radius:50%; border:2px solid var(--area); border-right-color:transparent; animation:round .9s linear infinite }
 .bl-steps li.done .bl-mark,.bl-check .ok .bl-mark { background:color-mix(in srgb,var(--mint) 17%,transparent); color:var(--mint) }
 .bl-mark svg { width:calc(var(--m) * .57); height:calc(var(--m) * .57); fill:none; stroke:currentColor; stroke-width:2.4; stroke-linecap:round; stroke-linejoin:round }
 .bl-page-art text { font:10.5px/1 var(--round); font-family:inherit; fill:var(--dust) }
@@ -97,7 +95,6 @@
 .bl-page-art .here { fill:none; stroke:var(--area); stroke-width:2.2 }
 .bl-page-art .hand { fill:var(--cream); stroke:var(--sheet); stroke-width:1.5; stroke-linejoin:round; paint-order:stroke }
 .bl-page-art .spot { transform-box:fill-box; transform-origin:center }
-:root:not([data-motion='less']) .bl-page-art .here { animation:bl-here 1.9s ease-in-out infinite }
 @keyframes bl-here { 50% { stroke-opacity:.35 } }
 
 /* After it: the short test, and what to try */
@@ -155,6 +152,11 @@
 .bl-grid :is(th,td) { text-align:start; padding:8px 10px; min-width:8em; border-bottom:1px solid var(--line) }
 .bl-grid th { background:var(--bl-tint) }
 .bl-panel summary { padding:9px 3px; color:var(--area); font-weight:600 }
+@media(prefers-reduced-motion:no-preference) {
+  :root:not([data-motion='less']) .bl-link-art[data-state=almost] .wire { animation:bl-run 1.1s linear infinite }
+  :root:not([data-motion='less']) .bl-flow.mine li.now .bl-mark::after { content:""; position:absolute; left:-4px; top:-4px; width:calc(var(--m) + 8px); height:calc(var(--m) + 8px); box-sizing:border-box; border-radius:50%; border:2px solid var(--area); border-right-color:transparent; animation:round .9s linear infinite }
+  :root:not([data-motion='less']) .bl-page-art .here { animation:bl-here 1.9s ease-in-out infinite }
+}
 /* Counted in letters, so that large text gets the narrow page as well */
 @container(max-width:42.6em) {
   .bl-hero { grid-template-columns:minmax(0,1fr) }

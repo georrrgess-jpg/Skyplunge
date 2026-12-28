@@ -80,7 +80,8 @@ exports.SAID = {
   manuscript: ['open long documents', 'where do we say something else about this', 'shorten this document to 1200 words'],
   programs: ['learn this program', 'open program guides'],
   browserlink: ['open browser link', 'sum up all my open tabs', 'find the tab with the invoice',
-    'copy this table to Excel, all twelve pages', 'fill this in like last time', 'do this for every row', 'work in a background tab while I use another'],
+    'copy this table to Excel, all twelve pages', 'fill this in like last time', 'do this for every row', 'work in a background tab while I use another',
+    'install your browser extension', 'connect to Chrome', 'add yourself to Edge', 'hook up my browser', 'why isn\'t the browser link working'],
   calendar: [
     'put lunch with Dana on my calendar for Friday at 12', 'add a dentist appointment on Tuesday at 10', 'schedule a call with Sam on Monday at 3',
   ],

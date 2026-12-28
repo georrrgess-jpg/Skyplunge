@@ -12,7 +12,7 @@ const tips = {
   changes: 'Choose the newer file first. Find the earlier one in your folders or a mail thread. Say “Accept all but the third” to review a marked copy.',
   manuscript: 'Open a document for a local map. Pick a job, review the estimate and approve it. Ask “Where else do we mention delivery?” to find passages.',
   programs: 'Say “Learn this program” while it’s in front. You can review a guide, show three jobs or turn off automatic learning here.',
-  browserlink: 'Choose Connect and approve the extension in your browser. Use Site access to review choices. Click the blue frame to stop.',
+  browserlink: 'Say “Connect to Chrome”. Bob asks once, then sets it up or shows you where to press. Site access lists your choices for each site.',
   calendar: 'Switch to Day to see open times. Try “Am I free tomorrow at 10:15 AM?” or “Show my calendar in week view”.',
   crew: 'See which jobs need attention. Review a job before making changes.',
   dinner: 'Say “Show my meal plan” for the week, or “Show my dinner shopping list” for groceries.',

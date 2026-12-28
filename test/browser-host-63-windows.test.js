@@ -135,7 +135,7 @@ if (process.platform === 'win32') test('Windows native messaging, no browser or 
     let installed = false;
     const setup = {
       exe, check: (name) => ({ configured: installed && name === 'chrome', ready: installed }),
-      install() { installed = true; }, guide() { return { ok: true }; },
+      install() { installed = true; }, repair: () => null, inspect: () => ({}), place: () => ({ name: 'Google Chrome', page: 'chrome://extensions/', path: '' }),
     };
     const bob = controller(setup, {}, (_, browser) => pipe(t, exe, 'server', browser));
     t.after(bob.close);
