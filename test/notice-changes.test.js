@@ -74,3 +74,16 @@ test('nobody listens to the mouse when nothing is going on, and nothing is left 
   await sleep(60);
   assert.equal(d.world.asked.lookAt, lookAt);
 });
+
+test('he waits for the next page, and this one says that it did not work: he hears of it at once', async (t) => {
+  const d = await desk(t);
+  d.talk.active = true;
+  d.world.open(1, 'Order', { notes: [{ name: 'Something went wrong with your last visit.' }], items: [thing('button', 'Next', 100, 100, { does: () => setTimeout(() => d.world.page(1, 'Order', { notes: [{ name: 'Something went wrong with your last visit.' }, { name: 'Please enter a valid postcode.' }] }), 300) })] });
+  d.script.push({ text: 'press Next\nuntil Delivery | Shipping\n' }, { text: 'ask Which postcode?\n' });
+  const at = Date.now();
+  d.agent.send('go on');
+  assert.ok(await d.until(() => d.requests.length === 2, 6000), 'before the 15 seconds are over');
+  assert.ok(Date.now() - at < 5000);
+  await d.idle();
+  assert.match(told(d), /Please enter a valid postcode/);
+});

@@ -3201,7 +3201,7 @@ class Agent extends EventEmitter {
     if (await this.awaited(names, signal, { max: UNTIL_MS - COUNT_MS, also })) return file;
     do {
       was = now || (await count());
-      if (await this.awaited(names, signal, { max: COUNT_MS, also })) return file;
+      if (await this.awaited(names, signal, { max: COUNT_MS, also, gap: 250 })) return file;
       now = await count();
     } while (now && now !== was && waited() < UNTIL_MOST_MS);
     throw Object.assign(new Error(`${names.map((n) => `"${n}"`).join(' or ')} has not appeared after ${Math.round(waited() / 1000)} seconds${now ? `; the window says “${short(tame(now), 120)}”${now === was ? ', and that has stopped moving' : ''}` : ''}`), { missing: true, waited: true });
@@ -3219,9 +3219,10 @@ class Agent extends EventEmitter {
    * @param fresh the words must belong to a new screen. If they are there from the start, they
    *              may be left over from the last one, so they count once that has had time to go
    * @param also has the last word on whether they are there: (yes) => true or false
+   * @param gap ms between two looks inside once it is taking long
    * @returns false when it did not happen in time
    */
-  async awaited(names, signal, { max, fresh = false, also = null }) {
+  async awaited(names, signal, { max, fresh = false, also = null, gap: most = 90 }) {
     const { input, uia } = this;
     const said = (s) => names.some((n) => s.toLowerCase().includes(n.toLowerCase()));
     const terminal = appOf(this.front()) === 'terminal';
@@ -3240,10 +3241,12 @@ class Agent extends EventEmitter {
       await this.settle({ quiet: 80, max: 1500, expectChange: true }, signal);
       if (signal.aborted) throw new Aborted();
     }
+    const failed = this.failing?.(signal); // the window says that it did not work: those words won't come
     let looking = null, looked = false, seen = false, next = 0, gap = 0; // close looks at first, as most screens come quickly
     for (const end = Date.now() + max; ; await sleep(25)) {
       if (signal.aborted) throw new Aborted();
       if (seen || (!also && titled())) return true;
+      failed?.();
       const late = Date.now() >= end;
       if (late && looked && (!looking || Date.now() >= end + 1000)) return false;
       if ((!late || !looked) && !looking && Date.now() >= next) { // however short the time, there is one look
@@ -3251,7 +3254,7 @@ class Agent extends EventEmitter {
         looking = (also && titled() ? Promise.resolve(true) : within())
           .then((yes) => (also ? also(yes) : yes))
           .then((yes) => (seen = yes), () => {})
-          .then(() => ((looking = null), (next = Date.now() + Math.min(90, (gap += 20)))));
+          .then(() => ((looking = null), (next = Date.now() + Math.min(most, (gap += 20)))));
       }
     }
   }

@@ -227,10 +227,10 @@ async function signsFor(eyes, text, { saw = null, early = false, names = [], ask
   return signs;
 }
 
-/** What a window says when something did not work, or ''. */
-async function trouble(eyes, id) {
+/** The lines in which a window says that something did not work. @param own what he has typed there himself */
+async function troubles(eyes, id, own = '') {
   const list = await eyes.inside(id);
-  return list ? complaint([...(list.headings || []), ...(list.notes || [])].map((n) => n.name).join('\n')) : '';
+  return [...(list?.headings || []), ...(list?.notes || [])].map((n) => complaint(n.name, own)).filter(Boolean);
 }
 
-module.exports = { signsFor, asksForThem, trouble, signedIn, change, chosen, UNTITLED };
+module.exports = { signsFor, asksForThem, troubles, signedIn, change, chosen, UNTITLED };

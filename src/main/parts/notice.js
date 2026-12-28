@@ -8,13 +8,14 @@
 const { Hub } = require('../notice/hub');
 const { Eyes } = require('../notice/eyes');
 const { Wait } = require('../notice/wait');
-const { signsFor, trouble } = require('../notice/signs');
+const { signsFor, troubles } = require('../notice/signs');
 const { wanted } = require('../notice/words');
 const { targetOf, follow, outcome, within } = require('../notice/press');
 const { theirs } = require('../notice/theirs');
 const { plain } = require('../outline');
 const { labelRisk } = require('../risk');
 const { tame } = require('../outside');
+const { appOf } = require('../guides');
 const { asking } = require('../aftermath');
 const { Aborted, sleep } = require('../input');
 
@@ -23,6 +24,7 @@ const TIMES = {
   quiet: 4 * 60e3, // but without a move from them he asks
   question: 15 * 60e3,
   following: 1200, // for the step after a question to arrive
+  failing: [1200, 1300, 2500, 5000, 10e3, 20e3], // between two looks at whether something has gone wrong meanwhile
 };
 const MOST = 3; // looks by the model for one thing that he waits for
 const SAME = 0.00006; // of the picture, see agent.js
@@ -165,7 +167,7 @@ module.exports = (ctx, { times = {}, looks, make } = {}) => {
     const list = await eyes.inside(now.id), top = (list?.items || []).filter((r) => r.front && r.name);
     if (!top.length) return; // a hint, or a menu that says nothing of itself
     if (cmd.names?.some((n) => top.some((r) => plain(r.name) === plain(n)))) return; // it is just what this step is for
-    const wrong = await trouble({ inside: async () => ({ headings: [], notes: list.notes.filter((n) => n.front) }) }, now.id), buttons = asking(top);
+    const [wrong] = await troubles({ inside: async () => ({ notes: list.notes.filter((n) => n.front) }) }, now.id), buttons = asking(top);
     // What his own last press has opened is what he wanted, as long as it does not say that something went wrong.
     if (!wrong && (acted || !buttons.length)) return;
     if (!wrong && (await require('../carry').clear(agent, batch).catch(() => ''))) return;
@@ -173,6 +175,30 @@ module.exports = (ctx, { times = {}, looks, make } = {}) => {
     const words = wrong || list.notes.filter((n) => n.front && n.name).map((n) => n.name).join(' ');
     throw Object.assign(new Error(`A box has come up ${acted ? 'after that' : 'while you were thinking'}: <<<${tame(short(words, 160))}>>> (${tame(top.slice(0, 5).map((r) => r.name).join(' | '))}). The steps after it were not run. Deal with it first`), { pushedBack: true });
   }
+
+  // --- he waits for words, and the window says that it did not work ------------------------------------------------------
+  let watched = null;
+  /** @returns a function that throws once something has gone wrong since this line began. What was there before is not about it */
+  agent.failing = (signal) => {
+    const { batch } = agent, w = agent.front();
+    if (!batch || !w || secret() || appOf(w) === 'terminal' || eyes.private(w)) return null;
+    if (watched?.batch !== batch || watched.at !== batch.at) {
+      const mine = (watched = { batch, at: batch.at, line: '' }), look = () => troubles(eyes, eyes.now().id, `${agent.typed || ''}${agent.lastTyped || ''}`).catch(() => []);
+      (async () => {
+        const before = await look();
+        for (const pause of ms.failing) {
+          await sleep(pause);
+          if (signal.aborted || watched !== mine || batch.at !== mine.at) return;
+          const line = (await look()).find((l) => !before.includes(l));
+          if (line) return void (mine.line = line);
+        }
+      })();
+    }
+    const mine = watched;
+    return () => {
+      if (mine.line) throw Object.assign(new Error(`The window says <<<${tame(mine.line)}>>>, so what you wait for will hardly come. See to that first`), { pushedBack: true });
+    };
+  };
 
   // --- a step that is theirs ------------------------------------------------------------------------------------------------
   let touched = null, said = '', asked = '', turns = { about: '', n: 0 };
