@@ -12,6 +12,7 @@ test('ordinary Paint commands stay together across Bob’s full command router',
   b.studio.inPaint = async (c, o) => (calls.push(['live', c.wish, !!c.free, !!o.here, o.vet]), result);
   b.studio.create = async () => assert.fail('unexpected board drawing');
   b.studio.easel.warm = () => {};
+  b.studio.pictures ||= () => ''; // off Windows there is no folder for a picture, and he would draw all of them with the mouse
   for (const [text, expected] of [
     ['Open Paint and draw a red apple', ['file', 'draw a red apple', false]],
     ['Draw a red circle in Paint', ['file', 'draw a red circle', false]],
