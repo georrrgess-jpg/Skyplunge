@@ -565,7 +565,7 @@ class Session extends EventEmitter {
       if (told && told !== true && !told.local) this.say(text, told, { aside: true });
       if (told) return true;
     }
-    if (await this.quick(text, { spoken, aside: true })) return true;
+    if (await this.quick(text, { spoken, aside: true, turn })) return true;
     if (epoch !== this.epoch || !this.active) return true;
     return !!(await this.jobs.hear(text, { turn }));
   }
@@ -1650,7 +1650,7 @@ class Session extends EventEmitter {
       }
     }
     if (this.agent.running) {
-      const handled = !early.length && this.quick(text, { spoken, aside: true });
+      const handled = !early.length && this.quick(text, { spoken, aside: true, turn });
       if (handled && (await handled)) return;
       if (lost() || !this.active) return interrupted();
       const heard = !this.during.unsure(text) && this.jobs.hear(text, { turn });
@@ -1784,7 +1784,7 @@ class Session extends EventEmitter {
    * @param aside true while a job is running, which such an answer must not disturb
    * @returns true when it has been dealt with (or a promise of that, for the weather)
    */
-  quick(text, { spoken, aside = false, wasAsked = false, wasChat = false, wait = false }) {
+  quick(text, { spoken, aside = false, wasAsked = false, wasChat = false, wait = false, turn = null }) {
     const now = Date.now();
     if (pardon(text) && !wasAsked) {
       if (this.lastLine) this.say(text, { answer: this.lastLine, voice: this.lastVoice, thread: null }, { aside }); // the same words, so that they have been made already
@@ -1816,7 +1816,7 @@ class Session extends EventEmitter {
       return wait ? interrupted('No action was requested.') : true;
     }
     if (!(chat || isQuestion(text, { after: wasChat })) || plan(text, this.env).steps.length) return false;
-    const pending = !wait && this.answers.beside() ? this.answers.ask(text) : this.answer(text); // work behind the windows is something larger, too
+    const pending = !wait && this.answers.beside() ? this.answers.ask(text, { turn }) : this.answer(text); // work behind the windows is something larger, too
     return wait ? pending.then((r) => r || true) : true;
   }
 

@@ -98,8 +98,8 @@ const RE = {
 // A question that means nothing without what it is about: "how many people live there?", "is it far?"
 const LEANS = /\b(?:it|its|he|him|his|she|her|they|them|their|there|then|that|those|these|this|one|ones)\b/i;
 const OF_WORK = /\b(?:you|your|yourself|done|finished|ready|saved?|working|work|sent|printed|open(?:ed)?|step|job|task|file|folder|page|screen|window|button|column|row|title|typed?|written|click(?:ed)?)\b/i;
-// "What's that?" and "is that one free?" point at something, and not at an answer.
-const POINTS = /\b(?:that|this|these|those) ones?\b|^(?:what|who|which|where)(?:'s|'re| is| are| was| were| does) (?:that|this|those|these|it|he|she)(?: (?!mean)\w+)?$/i;
+// "What's that?", "what does this error mean?" and "is that one free?" point at something, and not at an answer.
+const POINTS = /\b(?:that|this|these|those) (?:ones?|(?:[\w-]+ )?(?:page|site|window|error|message|warning|button|icon|pop-?up|box|picture|photo|image|chart|graph|video|song|sign|symbol|logo|text|paragraph|table|column|tab|link|line|menu|colou?r|font))\b|^(?:what|who|which|where)(?:'s|'re| is| are| was| were| does) (?:that|this|those|these|it|he|she)(?: (?!mean)\w+)?$/i;
 const SHORT = 60;
 
 const DOES = /^(?:write|writ|make|mak|find|put|save|sav|open|send|read|call|look|get|check|sort|compare|compar)$/; // a verb in common says nothing

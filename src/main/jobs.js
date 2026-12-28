@@ -939,7 +939,7 @@ class Jobs {
     }
     // With the limit reached, the running job is about to ask whether to go on.
     if (found.kind !== 'question' || !talk.chat || agent.spent >= agent.limit) return false;
-    this.question(found.text);
+    this.question(found.text, turn);
     return true;
   }
 
@@ -1460,8 +1460,8 @@ class Jobs {
   }
 
   /** A question for general knowledge in the middle of a job: answered next to it, see talk/answers.js. */
-  question(text) {
-    return this.talk.answers.put(text).over;
+  question(text, turn = null) {
+    return this.talk.answers.put(text, { turn }).over;
   }
 
   // --- again ---------------------------------------------------------------------------------

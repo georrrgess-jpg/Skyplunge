@@ -16,9 +16,9 @@ const asksIn = (body) => /They say now: “([^”]*)”/.exec(saidIn(body))?.[1]
 
 /**
  * @param replies [[pattern of the question, what the model says, after how many ms]]; the first that fits
- * @param steps of the job  @param turn ms that the model takes for each of them
+ * @param steps of the job  @param turn ms that the model takes for each of them  @param pace ms between two pieces of an answer
  */
-async function busy(t, { replies = [], steps = 40, turn = 30, job = 'fill in the forty boxes of this form', make = whole, options, plan = 'Your name | Your address | Your work | The rest' } = {}) {
+async function busy(t, { replies = [], steps = 40, turn = 30, pace = 1, job = 'fill in the forty boxes of this form', make = whole, options, plan = 'Your name | Your address | Your work | The rest' } = {}) {
   const b = await make(t, options);
   const { agent, talk } = b, { socket } = agent, begun = Date.now(), now = () => Date.now() - begun;
   if (!talk.active) await talk.start();
@@ -50,7 +50,7 @@ async function busy(t, { replies = [], steps = 40, turn = 30, job = 'fill in the
       throw Object.assign(new Error('aborted'), { code: 'aborted' });
     }
     const parts = text.match(/[^]{1,24}/g) || [];
-    for (const p of parts) how.onDelta?.('text', p), await sleep(1);
+    for (const p of parts) how.onDelta?.('text', p), await sleep(pace);
     one.over = now();
     return { usage: { input_tokens: one.tokens + (picture ? PICTURE : 0), output_tokens: textTokens(text) }, output: [{ type: 'message', content: [{ text }] }] };
   };
