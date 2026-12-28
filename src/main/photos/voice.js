@@ -7,7 +7,7 @@ const { PICS } = require('./ask');
 const MINE = '(?:my|our|mine)', LOOK = "(?:(?:please |now )?(?:show|find|get|bring(?: up)?|pull up|give|open|see|let(?:'s| me| us)? (?:see|look at)|look (?:for|up|at|through)|search(?: for)?|where (?:is|are)|where's|i(?:'d like| want| need) to see|i(?:'m| am) looking for|can i see|do i have|do we have|have i got|are there|is there|what|which)(?: me| us)?)";
 const S = '(?:my |our |the |your )?photo search';
 // About the files as such, a camera, or somebody else's: other parts have these.
-const NOT = /\b(?:folders?|albums? cover|profile (?:photo|picture)|wallpaper|background|screen ?saver|app|camera|printer?|instagram|facebook|google photos|icloud|website|web|online|internet|drive|usb|stock|e-?mail(?:ed)?|sent me|send|attach|upload|print|resize|convert|compress|crop|rotate|edit|rename|move|back ?up|copy|deleted?|remove|scan|frame|slide ?show|motion|passport photo (?:for|size))\b/i;
+const NOT = /\b(?:folders?|albums? cover|profile (?:photo|picture)|wallpaper|background|screen ?saver|app|camera|(?:my|the) phone|printer?|instagram|facebook|google photos|icloud|website|web|online|internet|drive|usb|stock|e-?mail(?:ed)?|sent me|send|attach|upload|print|resize|convert|compress|crop|rotate|edit|rename|move|back ?up|copy|deleted?|remove|scan|frame|slide ?show|motion|passport photo (?:for|size))\b/i;
 const OWN = [
   new RegExp(`^${LOOK} (?:(?:all|any|some|every one|a few)(?: of)? )?(?:the )?${MINE} (?:[\\p{L}\\d'-]+ ){0,4}?${PICS}\\b`, 'iu'), // "show me my dog photos from Italy"
   new RegExp(`^(?:all (?:of )?)?${MINE} (?:[\\p{L}\\d'-]+ ){0,3}?${PICS}\\b(?=$| (?:of|from|with|without|in|at|where|that|taken|when|by|on|last|before|after|since|between)\\b)`, 'iu'), // "my photos of the lake"
@@ -17,7 +17,12 @@ const OWN = [
   new RegExp(`^(?:${LOOK} )?(?:(?:the|some|a|all|any) )?${PICS} (?:of|with) (?:my|our)(?! (?:screen|desktop|window|display|monitor))\\b`, 'i'), // "pictures of my dog"
   new RegExp(`^(?:search|look|go) (?:in|through|among|for .{2,80} in) (?:all )?${MINE} ${PICS}\\b`, 'i'),
   new RegExp(`^(?:find|where(?: is|'s)|look for|show me|bring up|i(?:'m| am) looking for) (?:the|that|this) (?:one )?(?:photo|picture|pic|snapshot|selfie|shot)s? (?:of (?:my|our|me|us)\\b|with (?:my|our|me|us)\\b|where\\b|in which\\b|from (?:my|our)\\b)`, 'i'), // "find the photo where the kids jump into the lake"
+  // "Photos from Italy", "pictures from last summer": from a place or a time are one's own; of a thing they may be anybody's.
+  new RegExp(`^${LOOK} (?:(?:all|any|some)(?: of)? )?(?:the )?${PICS} (?:(?:taken|we took|i took) )?(?:from|in|at|between|before|after|since) (?:(?:last|this|yesterday|christmas|easter|new year|halloween|thanksgiving|spring|summer|autumn|fall|winter|january|february|march|april|may|june|july|august|september|october|november|december)\\b|(?:19|20)\\d\\d\\b)`, 'i'),
+  new RegExp(`^${LOOK} (?:(?:all|any|some)(?: of)? )?(?:the )?${PICS} (?:taken )?from (?!(?:the|a|an|this|that|these|those|it|him|her|them|your|there|here|space|mars|nasa|wikipedia|pinterest)\\b)(?!.*\\b(?:war|movies?|films?|series|games?|news|article|book|history)\\b)[\\p{L}' -]{3,40}$`, 'iu'),
 ];
+// With the wall in front of them, photos are their own photos.
+const ANY = new RegExp(`^${LOOK} (?:(?:all|any|some)(?: of)? )?(?:the )?(?:[\\p{L}\\d'-]+ ){0,2}?${PICS}(?=$| (?:of|with|without|from|in|at|on|where|when|by|taken|before|after|since|between)\\b)`, 'iu');
 const THROUGH = new RegExp(`^(?:search|look|go) (?:in|through|among) (?:all )?${MINE} ${PICS} for `, 'i'), FOR_IN = new RegExp(`^(?:search|look) for (.{2,80}?) in (?:all )?${MINE} ${PICS}$`, 'i');
 
 const NUMBER = { first: 1, '1st': 1, one: 1, second: 2, '2nd': 2, two: 2, third: 3, '3rd': 3, three: 3, fourth: 4, '4th': 4, four: 4, fifth: 5, '5th': 5, five: 5, sixth: 6, '6th': 6, six: 6, seventh: 7, '7th': 7, seven: 7, eighth: 8, '8th': 8, eight: 8, ninth: 9, '9th': 9, nine: 9, tenth: 10, '10th': 10, ten: 10, eleventh: 11, '11th': 11, eleven: 11, twelfth: 12, '12th': 12, twelve: 12, last: -1 };
@@ -53,10 +58,10 @@ const FACES_DROP = /^(?:delete|forget|erase|wipe) (?:all )?(?:the |my )?(?:face 
 const PEOPLE = /^(?:show(?: me)?|open|who (?:is|are)) (?:the )?(?:people|faces|face groups) (?:in|on|of) my (?:photos|pictures)$|^(?:show(?: me)?|open) (?:the |my )?face groups$/i;
 
 /**
- * @param about { wall: whether a wall is there and lately used, same: whether doubles are on it, names: [names of people] }
+ * @param about { wall: whether a wall is there and lately used, seen: whether the page is in front of them, same: whether doubles are on it, names: [names of people] }
  * @returns { act, … } or null. `weak`: only when photo search is switched on
  */
-function command(text, { wall = false, same = false, names = [], on = true } = {}) {
+function command(text, { wall = false, seen = false, same = false, names = [], on = true } = {}) {
   const t = tidy(String(text).replace(/\bjust\b/gi, 'only')).replace(/[‘’]/g, "'").replace(/^(?:(?:ok(?:ay)?|great|nice|cool|thanks|thank you|yes|perfect)[,. ]+)+(?=\S+ \S)/i, '').replace(/[.!?\s]+$/, '').replace(/,? (?:please|thanks|thank you|now please)$/i, '');
   if (!t || t.length > 200 || /\bfrom now on\b/i.test(t) || new RegExp(`^${MINE} (?:photo|picture|pic|image)$`, 'i').test(t)) return null;
   if (ON.test(t)) return { act: 'on' };
@@ -87,7 +92,7 @@ function command(text, { wall = false, same = false, names = [], on = true } = {
   }
   if ((m = FOR_IN.exec(t))) return { act: 'find', said: m[1] };
   if (THROUGH.test(t)) return { act: 'find', said: t.replace(THROUGH, '') };
-  if (isOwn(t)) return { act: 'find', said: t };
+  if (isOwn(t) || (seen && ANY.test(t) && !NOT.test(t))) return { act: 'find', said: t };
   // Somebody with a name of theirs: "photos of Anna"
   if (names.length && new RegExp(`\\b${PICS}\\b|^show me `, 'i').test(t) && names.some((n) => new RegExp(`(?<!\\p{L})${n.replace(/[.*+?^\${}()|[\]\\]/g, '\\$&')}(?!\\p{L})`, 'iu').test(t)) && !NOT.test(t) && !/\b(?:email|mail|message|call|text|calendar|birthday)\b/i.test(t)) return { act: 'find', said: t };
   if (wall && !OTHER.test(t) && (JUST.test(t) ? MORE_ABOUT.test(t) || DAY.test(t) || /^(?:and |now )?(?:only|just) (?:the )?(?:ones?|photos|pictures|those)\b/i.test(t) : /^(?:and |now |but )*(?:without|with no|from|taken)\b/i.test(t) || (/^(?:and|now|but) /i.test(t) && MORE_ABOUT.test(t)) || DAY.test(t))) return { act: 'narrow', said: t };

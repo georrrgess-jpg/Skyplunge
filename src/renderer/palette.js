@@ -87,6 +87,7 @@ export const COMMANDS = [
   { group: 'Bob', icon: 'browserlink', text: 'Browser link', send: 'island:home', data: 'browserlink', words: 'extension chrome edge firefox tabs', page: 'browserlink' },
   { group: 'Bob', icon: 'programs', text: 'Programs I know', send: 'island:home', data: 'programs', words: 'program guides learn this program menus shortcuts', page: 'programs' },
   { group: 'Bob', icon: 'layout', text: 'Setups', send: 'island:home', data: 'spaces', words: 'restore workspace windows layouts', page: 'spaces' },
+  { group: 'Bob', icon: 'photos', text: 'Your photos', send: 'island:home', data: 'photos', words: 'photo search find pictures album duplicates people', page: 'photos' },
   { group: 'Bob', icon: 'rewind', text: 'Rewind', send: 'island:home', data: 'rewind', words: 'timeline yesterday history', page: 'rewind' },
 ];
 // What to see first in an empty box, before anything is typed

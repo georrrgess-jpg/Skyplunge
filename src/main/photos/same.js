@@ -20,7 +20,7 @@ function lookOf(gray) {
 const MINUTE = 60e3;
 /** @param alike how much they are alike in what is on them, from -1 to 1 */
 function same(a, b, alike) {
-  if (alike < 0.88) return false;
+  if (alike < 0.88 || (a.w && b.w && Math.abs(Math.log((a.w / a.h) * (b.h / b.w))) > 0.3)) return false; // one upright and one wide are two photos
   const off = apart(a.look, b.look), close = a.sure && b.sure && Math.abs(a.taken - b.taken) < 2 * MINUTE;
   return off <= 22 || (alike >= 0.955 && off <= 48) || (close && ((alike >= 0.9 && off <= 70) || (alike >= 0.95 && off <= 90)));
 }
@@ -64,7 +64,15 @@ function groups(rows, cos, { most = Infinity } = {}) {
     const t = top(r.i);
     by.has(t) ? by.get(t).push(r) : by.set(t, [r]);
   }
-  return [...by.values()].filter((g) => g.length > 1).map((g) => g.sort(better)).sort((a, b) => b.length - a.length || b[0].taken - a[0].taken).slice(0, most);
+  // Over a long series the last may be far from the first. Only what is the same as the one that stays may go.
+  const out = [];
+  for (let g of by.values()) while (g.length > 1) {
+    g.sort(better);
+    const [best] = g, near = g.filter((r) => r === best || same(best, r, cos(best.i, r.i)));
+    if (near.length > 1) out.push(near);
+    g = g.filter((r) => !near.includes(r));
+  }
+  return out.sort((a, b) => b.length - a.length || b[0].taken - a[0].taken).slice(0, most);
 }
 
 module.exports = { lookOf, apart, same, groups, better };

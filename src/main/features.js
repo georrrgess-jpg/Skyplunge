@@ -9,6 +9,7 @@ const FEATURES = [
   { key: 'study', page: 'study', name: 'Study', sure: W('study|study(?:ing)?(?: coach| cards| helper| buddy| hub)|(?:study )?flash ?-?cards?|learning (?:hub|coach)'), may: W('study(?:ing)?|learn(?:ing)?|quiz(?:zes)?|exam|trial exams?|decks?|revision'), says: 'Here is Study.', make: 'flashcards', on: (x) => `make flashcards about ${x}` },
   { key: 'tutorials', page: 'tutorials', name: 'tutorials', sure: W('tutorial (?:recorder|recordings?)'), may: W('tutorials?|how-?to'), says: 'Here are your tutorials.' },
   { key: 'rules', page: 'rules', name: 'When this, do that', sure: W('when this,? (?:do|then) that'), may: W('automations?|rules?|triggers?'), says: 'Here is “When this, do that”.' },
+  { key: 'photos', page: 'photos', name: 'photo search', sure: W('photo ?-?search'), may: W('photos?|photo (?:albums?|gallery|finder)'), says: 'Here are your photos.' },
   { key: 'rewind', page: 'rewind', name: 'Rewind', sure: W('rewind'), says: 'Here is Rewind.' },
   { key: 'crew', page: 'crew', name: 'the Workshop', sure: W('(?:the )?workshop'), may: W('background (?:jobs|tasks|work)|jobs?|multi-?task(?:ing)?'), says: 'Here is the Workshop.' },
   { key: 'widgets', page: 'widgets', name: 'widgets', may: W('widgets?|cards|timers?|checklists?|sticky notes?'), says: 'Here’s what I can put on your screen.' },

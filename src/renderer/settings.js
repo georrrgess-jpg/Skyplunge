@@ -434,6 +434,7 @@ $('showKeys').onclick = () => {
 const ELSEWHERE = [
   ['Check a link', 'Warns you of pages and messages that look like a trick.', 'guard', 'scam guard phishing fraud safe links warning'],
   ['Browser link', 'Which sites I may work on in your own browser, and what I read there today.', 'browserlink', 'extension chrome edge firefox sites permissions tabs activity'],
+  ['Photo search', 'Whether I go through your photos, in which folders, and face groups.', 'photos', 'pictures album faces people duplicates'],
   ['Rewind', 'Whether I keep the words that were on your screen, and for how long.', 'rewind', 'screen history find again'],
   ['What I know about you', 'Read it, change it, or switch remembering off.', 'memory', 'remember forget facts names'],
   ['Your accounts', 'Your calendar, mail and files elsewhere.', 'connections', 'google microsoft outlook gmail calendar connect sign in'],

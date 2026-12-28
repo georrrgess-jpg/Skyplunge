@@ -110,11 +110,13 @@ class Finder {
         if (bare) words = '';
         else if (q.where.soft) sign.there = new Set([...sure, ...near].map((r) => r.i));
       } else if (!q.where.soft) { // a soft one may as well be a thing: a turkey, a china cup
-        sign.place = 'none';
+        // From there, but not then, or not of what else they want: that is no reason to show something else.
+        sign.place = rows.some((r) => r.country && fits(r, q.where)) ? 'other' : 'none';
         sign.placed = left.filter((r) => r.country).length;
         sign.unplaced = left.length - sign.placed;
         words = [words, q.where.name].filter((w, i, l) => w && !l.slice(0, i).some((x) => plain(x).includes(plain(w)))).join(', ');
-        only((r) => !r.country); // those that are from somewhere else for certain are none
+        if (sign.place === 'other') left = [];
+        else only((r) => !r.country); // those that are from somewhere else for certain are none
       }
     }
     if (q.but?.when) only((r) => !within(r.taken, q.but.when));
@@ -128,7 +130,7 @@ class Finder {
       score = score ? score.map((x, i) => x * 0.6 + s[i] * 2) : s;
     }
     // Without words, the finest ones stand in front: sharp, well lit, and of something.
-    score ||= await this.fine();
+    score ||= q.order && !q.not?.length ? new Float32Array(rows.length) : await this.fine();
     if (q.people === 'none') {
       score = score.slice();
       only((r) => people[r.i] < NOBODY);

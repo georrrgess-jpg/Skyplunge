@@ -11,7 +11,7 @@ const ROOT = path.join(__dirname, '..');
 
 /** The piece of a JPEG in which a camera says when and where. @param when 'YYYY:MM:DD hh:mm:ss' */
 function facts({ when = '', lat, lon, model = '' } = {}) {
-  const chunks = [], dirs = [[]];
+  const chunks = [];
   let at = 0;
   const data = (b) => { const from = at; chunks.push(b); at += b.length; if (b.length % 2) chunks.push(Buffer.alloc(1)), at++; return from; };
   const text = (s) => Buffer.from(`${s}\0`, 'latin1'), three = (x) => { const b = Buffer.alloc(24), a = Math.abs(x), d = Math.floor(a), m = Math.floor((a - d) * 60), s = Math.round(((a - d) * 60 - m) * 6e5); [[d, 1], [m, 1], [s, 1e4]].forEach(([n, k], i) => (b.writeUInt32LE(n, i * 8), b.writeUInt32LE(k, i * 8 + 4))); return b; };
@@ -38,7 +38,6 @@ function facts({ when = '', lat, lon, model = '' } = {}) {
   const table = Buffer.concat([Buffer.from('II*\0\x08\0\0\0', 'latin1'), dir(own), ...(more.length ? [dir(more)] : []), ...(gps.length ? [dir(gps)] : []), ...chunks]);
   const head = Buffer.alloc(4);
   head.writeUInt16BE(0xffe1, 0), head.writeUInt16BE(table.length + 8, 2);
-  void dirs;
   return Buffer.concat([head, Buffer.from('Exif\0\0', 'latin1'), table]);
 }
 /** The same JPEG with those facts in it. */
@@ -89,5 +88,7 @@ async function darkroom() {
 /** Hides what it is given, for the tests of what is kept encrypted. */
 const safe = { isEncryptionAvailable: () => true, encryptString: (s) => Buffer.from(`#${Buffer.from(s).toString('base64')}`), decryptString: (b) => Buffer.from(b.toString().slice(1), 'base64').toString() };
 const spawn = (name) => new Worker(path.join(ROOT, 'src/main/photos', `${name}.js`), { execArgv: ['--disable-warning=ExperimentalWarning'] });
+/** The same, but what a sentence means to the network is drawn by lot, always the same for the same words. */
+const pretend = (name) => (name === 'worker' ? new Worker(path.join(__dirname, 'photos-worker.js'), { execArgv: ['--disable-warning=ExperimentalWarning'] }) : spawn(name));
 
-module.exports = { facts, withFacts, darkroom, safe, spawn };
+module.exports = { facts, withFacts, darkroom, safe, spawn, pretend };

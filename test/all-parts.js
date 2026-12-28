@@ -121,6 +121,7 @@ async function everyone(t, options) {
   add('own');
   add('paperwork');
   add('pc');
+  add('photos', { photos: { soon: 1e9 } });
   add('placing');
   add('play');
   add('recall');

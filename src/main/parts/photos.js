@@ -64,7 +64,7 @@ module.exports = (ctx) => {
     const out = [], low1 = (s) => (/^(?:Last|This|Before|Since|After|Yesterday|Today|The) /.test(`${s} `) ? s[0].toLowerCase() + s.slice(1) : s);
     if (q.who.length) out.push(`with ${q.who.map((g) => g.name).join(' and ')}`);
     if (q.where) out.push(`${q.where.kind === 'town' ? 'from' : 'from'} ${q.where.name}`);
-    if (q.when) out.push(/^(?:Last|This|Before|Since|After|Yesterday|Today) ?/.test(q.when.label) ? low1(q.when.label) : `from ${low1(q.when.label)}`);
+    if (q.when) out.push(/^(?:Last|This|Before|Since|After|Yesterday|Today) ?/.test(q.when.label) ? low1(q.when.label) : `${/^(?:[A-Z][a-z]+ )?\d{4}$/.test(q.when.label) && !/^(?:Spring|Summer|Autumn|Fall|Winter|Christmas|Easter)/.test(q.when.label) ? 'in' : 'from'} ${low1(q.when.label)}`);
     if (q.people === 'none') out.push('without people');
     if (q.people === 'some') out.push('with people');
     for (const n of q.not) out.push(`without ${n}`);
@@ -96,8 +96,8 @@ module.exports = (ctx) => {
     if (q.people) out.push(['people', q.people === 'none' ? 'Without people' : 'With people']);
     q.not.forEach((n, i) => out.push([`not:${i}`, `Without ${n}`]));
     if (q.but) out.push(['but', `Not from ${q.but.where?.name || q.but.when.label}`]);
-    if (q.order) out.push(['order', q.order === 'new' ? 'Newest first' : 'Oldest first']);
-    return out.filter(([, name]) => name !== title || out.length === 1 || q.text).filter(([k, name]) => !(k !== 'text' && name === title && !q.text && !q.like)).map(([key, name]) => ({ key, name }));
+    if (q.order && !/^Your (?:new|old)est/.test(title)) out.push(['order', q.order === 'new' ? 'Newest first' : 'Oldest first']);
+    return out.filter(([, name]) => name !== title).map(([key, name]) => ({ key, name })); // what the title says already need not stand below it
   }
   /** One short sentence, true as it stands. */
   function said(r, q) {
@@ -106,7 +106,7 @@ module.exports = (ctx) => {
     if (sign.gone) return 'That photo is no longer there.';
     if (!r.photos.length) {
       if (sign.time) return `You have no ${thing}s ${told({ ...q, text: '', where: null, people: '', not: [], who: [], but: null }, false)}.${half}`;
-      if (sign.place) return `None of your photos says it was taken in ${q.where.name}.${half}`;
+      if (sign.place === 'none') return `None of your photos says it was taken in ${q.where.name}.${half}`;
       if (how) return `I found no ${thing}s ${how}.${half}`;
       return nums?.ready ? 'I found nothing that fits.' : `I haven’t been through your photos yet. I do that while you’re away and the PC is plugged in.`;
     }
@@ -121,10 +121,10 @@ module.exports = (ctx) => {
   }
 
   /** Puts a wall up, by a question that is understood already. */
-  async function put(q, { keep = true, open = true } = {}) {
+  async function put(q, { keep = true, open = true, quiet = false } = {}) {
     const mine = ++picked;
     if (open) show();
-    tell({ busy: true });
+    if (!quiet) tell({ busy: true });
     let r;
     try {
       r = await photos.search(q, { most: WALL });
@@ -134,11 +134,11 @@ module.exports = (ctx) => {
     }
     if (mine !== picked) return null; // something newer has been asked meanwhile
     if (wall && keep && !wall.empty) before = [...before.slice(-19), wall];
-    wall = { id: next++, q, at: Date.now(), photos: r.photos, ids: r.ids, all: r.all, sign: r.sign, ms: r.ms, title: titleOf(q), chips: chips(q), line: said(r, q), like: q.like || 0, focus: 0, empty: !r.photos.length };
-    tell({ wall: shown() });
+    wall = { id: next++, q, at: Date.now(), photos: r.photos, ids: r.ids, all: r.all, sign: r.sign, ms: r.ms, title: titleOf(q), chips: chips(q), line: said(r, q), like: q.like || 0, focus: 0, picked: [], empty: !r.photos.length };
+    if (!quiet) tell({ wall: shown() });
     return { answer: wall.line };
   }
-  const shown = () => wall && { id: wall.id, title: wall.title, chips: wall.chips, line: wall.line, photos: wall.photos, all: wall.all, more: !wall.groups && wall.all > wall.photos.length + wall.photos.reduce((n, p) => n + p.more, 0) && wall.photos.length < 240, like: wall.like, back: before.length > 0, groups: wall.groups || null, album: wall.album || null };
+  const shown = () => wall && { id: wall.id, title: wall.title, chips: wall.chips, line: wall.line, photos: wall.photos, all: wall.all, more: !wall.groups && wall.all > wall.photos.length + wall.photos.reduce((n, p) => n + p.more, 0) && wall.photos.length < 240, like: wall.like, back: before.length > 0, groups: wall.groups || null, plain: wall.q.order === 'new' && wall.title === 'Your newest photos', room: wall.room || 0, who: wall.q.who.length === 1 && !wall.q.text && !wall.groups ? wall.q.who[0] : null, album: wall.album || null };
   const blank = () => ({ text: '', not: [], people: '', when: null, where: null, who: [], kind: '', order: '' });
 
   async function find(said, { narrow = false } = {}) {
@@ -169,7 +169,7 @@ module.exports = (ctx) => {
   function which(n) {
     if (!wall) return null;
     if (n === -1) return wall.photos.at(-1);
-    return n ? wall.photos[n - 1] : wall.photos.find((p) => p.id === wall.focus) || wall.photos[0];
+    return n ? wall.photos[n - 1] : wall.photos.find((p) => p.id === (wall.focus || (wall.picked?.length === 1 && wall.picked[0]))) || wall.photos[0];
   }
   const like = (p) => put({ ...blank(), like: p.id });
 
@@ -193,12 +193,12 @@ module.exports = (ctx) => {
     }
     if (from && !from.empty) before = [...before.slice(-19), from];
     const line = `${many(extra, 'photo').replace(/^1 photo$/, 'One photo')} ${extra === 1 ? 'is' : 'are'} nearly the same as another one. I’d keep the first of each group.`;
-    wall = { id: next++, q: from?.q || blank(), at: Date.now(), photos: groups.flat(), ids: groups.flat().map((p) => p.id), all: groups.flat().length, sign: {}, title: 'Nearly the same', chips: [], line, focus: 0, room, groups: groups.map((g) => ({ ids: g.map((p) => p.id), keep: [g[0].id] })) };
+    wall = { id: next++, q: from?.q || blank(), at: Date.now(), photos: groups.flat(), ids: groups.flat().map((p) => p.id), all: groups.flat().length, sign: {}, title: 'Nearly the same', chips: [], line, focus: 0, picked: [], room, groups: groups.map((g) => ({ ids: g.map((p) => p.id), keep: [g[0].id] })) };
     tell({ wall: shown() });
     return { answer: line };
   }
-  /** Into the Recycle Bin, only after a yes, and with a way back. @param ids the ones that go */
-  async function bin(ids) {
+  /** Into the Recycle Bin, only after a yes, and with a way back. @param ids the ones that go  @param asked the page has shown them and got the yes */
+  async function bin(ids, asked = false) {
     const list = (await photos.ask('photos', { ids: [...new Set(ids)].slice(0, 1000) })).filter((p) => photos.includes(p.path));
     if (!list.length) return { answer: 'There’s nothing to put away.' };
     // Of each group one stays, whatever has been pressed.
@@ -206,7 +206,7 @@ module.exports = (ctx) => {
     for (const g of wall?.groups || []) if (g.ids.every((id) => going.has(id))) throw new Error('One of each group has to stay. Pick which one to keep.');
     const job = await undoing().diskOf().plan({ act: 'bin', files: list.map((p) => p.path).join(' | ') });
     const room = list.reduce((n, p) => n + p.size, 0);
-    const { yes } = await agent.askApproval(`Put ${list.length === 1 ? `“${cut(list[0].name, 40)}”` : `${list.length} photos`} in the Recycle Bin? ${list.length === 1 ? 'It takes' : 'They take'} up ${room > 1e6 ? `${num(Math.round(room / 1e6))} MB` : `${Math.max(1, Math.round(room / 1e3))} KB`}, and you can get ${list.length === 1 ? 'it' : 'them'} back from there.`, { about: 'photos' });
+    const { yes } = asked ? { yes: true } : await agent.askApproval(`Put ${list.length === 1 ? `“${cut(list[0].name, 40)}”` : `${list.length} photos`} in the Recycle Bin? ${list.length === 1 ? 'It takes' : 'They take'} up ${room > 1e6 ? `${num(Math.round(room / 1e6))} MB` : `${Math.max(1, Math.round(room / 1e3))} KB`}, and you can get ${list.length === 1 ? 'it' : 'them'} back from there.`, { about: 'photos' });
     if (!yes) return { answer: 'I left them all where they are.', no: true };
     const book = undoing().beside(`Put ${many(list.length)} in the Recycle Bin`);
     let answer;
@@ -251,7 +251,8 @@ module.exports = (ctx) => {
   }
   async function album(name, ids = null) {
     if (!wall && !ids) return { answer: 'Find some photos first, and I’ll make an album of them.' };
-    const list = (await photos.ask('photos', { ids: (ids || wall.photos.map((p) => p.id)).slice(0, MOST_ALBUM) })).filter((p) => photos.includes(p.path));
+    const chosen = ids || (wall.picked.length ? wall.picked : wall.photos.map((p) => p.id));
+    const list = (await photos.ask('photos', { ids: chosen.slice(0, MOST_ALBUM) })).filter((p) => photos.includes(p.path));
     if (!list.length) return { answer: 'There are no photos to put in it.' };
     const title = albumName(name) || albumFor(wall), dir = path.join(pictures(), ALBUMS, title), was = fs.existsSync(dir), book = undoing().beside(`Make the album “${title}”`);
     let answer = '';
@@ -288,7 +289,11 @@ module.exports = (ctx) => {
     narrow: (c) => (c.people === '' ? put({ ...wall.q, people: '' }) : find(c.said, { narrow: true })),
     more: () => (wall.groups ? { answer: 'Those are all the groups.' } : bigger()),
     back,
-    afresh: () => ((before = []), (wall = null), picked++, tell({ wall: null }), { answer: 'What are you looking for?' }),
+    async afresh() {
+      (before = []), (wall = null);
+      await put({ ...blank(), order: 'new' }, { open: false });
+      return { answer: 'What are you looking for?' };
+    },
     like: (c) => { const p = which(c.n); return p ? like(p) : { answer: `There are only ${wall.photos.length} on the wall.` }; },
     open: (c) => { const p = which(c.n); if (!p) return { answer: `There are only ${wall.photos.length} on the wall.` }; wall.focus = p.id; show(); tell({ focus: p.id }); return { answer: 'Here it is.' }; },
     folder: async (c) => { const p = which(c.n); if (!p) return { answer: `There are only ${wall.photos.length} on the wall.` }; await reveal(p.id); return { answer: `It’s in the folder “${cut(p.folder, 40)}”.` }; },
@@ -351,7 +356,7 @@ module.exports = (ctx) => {
     order: 7.2, // before the pictures from the web (refs) and the files of the PC (files)
     match(text, info = {}) {
       if (info.wasAsked || info.practice) return null;
-      const c = command(text, { wall: fresh() && (!!visit || Date.now() - wall.at < 3 * 60e3), same: !!wall?.groups, names: faces() ? photos.names().map((g) => g.name) : [], on: on() });
+      const c = command(text, { wall: fresh() && (!!visit || Date.now() - wall.at < 3 * 60e3), seen: !!visit, same: !!wall?.groups, names: faces() ? photos.names().map((g) => g.name) : [], on: on() });
       if (!c || (!on() && !['on', 'page', 'clear', 'clearFaces'].includes(c.act)) || (c.act === 'page' && !on() && !/photo search/i.test(text))) return null;
       photos.warm();
       return { care: 'soon', run: async () => {
@@ -425,10 +430,13 @@ module.exports = (ctx) => {
   };
   const api = {
     async view() {
-      if (on() && photos.has) photos.warm();
-      const s = on() && photos.has ? await photos.ask('numbers').then((n) => (photos.at.numbers = n), () => null) : null;
-      void s;
-      return { status: status(), wall: fresh() || visit ? shown() : null, albums: await albums(), ideas: on() && photos.has && photos.at.numbers?.ready ? await photos.ask('ideas').catch(() => null) : null, people: people() };
+      if (on() && photos.has) {
+        photos.warm();
+        await photos.ask('numbers').then((n) => (photos.at.numbers = n), () => {});
+        // The page never opens on nothing: what was taken last hangs there until they ask for something.
+        if (!fresh() && photos.at.numbers?.ready) (before = []), (wall = null), await put({ ...blank(), order: 'new' }, { open: false, quiet: true }).catch(() => {});
+      }
+      return { status: status(), wall: shown(), albums: await albums(), ideas: on() && photos.has && photos.at.numbers?.ready ? await photos.ask('ideas').catch(() => null) : null, people: people() };
     },
     enter() {
       const win = home.window();
@@ -478,7 +486,7 @@ module.exports = (ctx) => {
     },
     more: async () => void (wall && (await bigger())),
     back: () => void back(),
-    afresh: () => void DO.afresh(),
+    afresh: async () => void (await DO.afresh()),
     like: async (id) => void (await like(await one(id))),
     same: async (all) => (await same({ all: all === true }))?.answer,
     person: async (id) => void (await put({ ...blank(), who: photos.names().filter((g) => g.id === Number(id)).concat(photos.names().some((g) => g.id === Number(id)) ? [] : [{ id: Number(id), name: 'This person' }]) }, { open: false })),
@@ -491,7 +499,9 @@ module.exports = (ctx) => {
       wall.at = Date.now();
       tell({ wall: shown() });
     },
-    bin: async (ids) => (await bin(ids ? numbers(ids, 1000) : doubles())).answer,
+    /** Pressed in a dialog that showed which ones go: that was the yes. */
+    bin: async (ids) => (await bin(ids ? numbers(ids, 1000) : doubles(), true)).answer,
+    pick: (ids) => void (wall && ((wall.picked = numbers(ids, MOST_ALBUM)), (wall.at = Date.now()))),
     pictures: async (ids) => (await photos.ask('pictures', { ids: numbers(ids) })).map(([id, b]) => [id, url(b)]),
     /** The photo itself, as large as the page shows it. */
     large: async ({ id, most = 1600 } = {}) => large((await one(id)).path, Math.min(2560, Math.max(400, Number(most) || 1600))),

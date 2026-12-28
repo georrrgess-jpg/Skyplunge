@@ -29,6 +29,7 @@
 [data-page='settings'], [data-area='settings'] { --area: #b9c1d6; --s1: #ffd3a1; --s2: #8d8fb5; --s3: #515c92; }
 [data-page='crew'], [data-area='crew'] { --area: #ffa98f; --s1: #ffc37a; --s2: #f0647c; --s3: #5b55d6; }
 [data-page='rewind'], [data-area='rewind'] { --area: #9fb8ff; --s1: #ffc9a3; --s2: #7b7ff0; --s3: #2f3f9c; }
+[data-page='photos'], [data-area='photos'] { --area: #ffb096; --s1: #ffd07f; --s2: #f2668b; --s3: #5a49d6; }
 [data-page='rules'], [data-area='rules'], [data-page='automate'], [data-area='automate'] { --area: #7ddfb0; --s1: #ffe08a; --s2: #35b98a; --s3: #1b6f8c; }
 [data-page='study'], [data-area='study'], [data-page='learn'], [data-area='learn'], [data-area='sheets'], [data-area='guides'] { --area: #ffcf6e; --s1: #ffe28a; --s2: #f29a3f; --s3: #b8456e; }
 [data-page='lab'], [data-area='lab'] { --area: #7ecbe8; --s1: #ffd58a; --s2: #3fa6c9; --s3: #4a4fc0; }
@@ -47,6 +48,7 @@
 :root[data-look='light'] :is([data-page='sidekick'], [data-area='sidekick']) { --area: #8a3298; }
 :root[data-look='light'] :is([data-page='review'], [data-area='review']) { --area: #6b44c8; }
 :root[data-look='light'] :is([data-page='rewind'], [data-area='rewind']) { --area: #3a4bb8; }
+:root[data-look='light'] :is([data-page='photos'], [data-area='photos']) { --area: #a33a2a; }
 :root[data-look='light'] :is([data-page='rules'], [data-area='rules'], [data-page='automate'], [data-area='automate']) { --area: #0c6e4c; }
 :root[data-look='light'] :is([data-page='study'], [data-area='study'], [data-page='learn'], [data-area='learn'], [data-area='sheets'], [data-area='guides']) { --area: #8a5600; }
 :root[data-look='light'] :is([data-page='lab'], [data-area='lab']) { --area: #17657f; }

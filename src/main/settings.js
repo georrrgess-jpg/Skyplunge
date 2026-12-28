@@ -63,6 +63,8 @@ const DEFAULTS = {
   instructions: '',
   memory: true, // Bob keeps what he learns about the user, on this PC
   fileSearch: true, // the words in the user's documents are kept in an index, on this PC
+  photoSearch: false, // he goes through their photos while they are away, on this PC; needs a download that they say yes to, see photos/
+  photoFaces: false, // and groups them by face, with names they give; a switch and a download of its own
   rewind: false, // what was on the screen is kept as words, on this PC, so that it can be found again; see rewind/
   rewindDays: 30, // and for how long
   rewindSkip: '', // programs and sites that are left out, separated by commas
