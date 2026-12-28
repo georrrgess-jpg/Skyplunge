@@ -34,6 +34,7 @@ const DEFAULTS = {
   styleKit: {}, // Display preferences only. Each window applies known choices from appearance.js.
   desktopTools: {}, // Desktop panel preferences and tool identifiers only.
   barAt: 0.5, // where the bar stands along the top edge: 0 left, 1 right; see bar-place.js
+  barOn: '', // the monitor that his bar was sent to and stays on, see parts/bar.js; else it goes where they work
   look: 'auto', // auto | dark | light. Auto is what Windows uses for its programs
   monitors: { main: null, names: [] }, // which one is theirs to work on, and what they call them; see desk/monitors.js
   ...EASE, // text size, contrast, captions and all else that makes him easier to use, see ease.js

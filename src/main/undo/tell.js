@@ -24,6 +24,14 @@ function groups(steps) {
 const EASIER = { textSize: 'the size of my text', contrast: 'the contrast', motion: 'how much I move', glass: 'whether my windows are see-through', typeface: 'my letters', roomy: 'the size of my buttons', captions: 'the captions', captionSize: 'the size of the captions', captionPlace: 'where the captions stand', captionLook: 'the look of the captions', captionLines: 'the lines of captions', voiceSpeed: 'how fast I speak', voiceVolume: 'how loud I speak', patience: 'how long I wait for you', stay: 'how long my messages stay', flash: 'the light for sounds', signalSounds: 'the sounds for signals', describe: 'whether I describe the screen', readerSays: 'what your screen reader hears' };
 const SETTINGS = { ...EASIER, inkSize: 'the size of my writing', inkColour: 'the colour of my writing', town: 'your town for the weather', voice: 'my voice', launchAtLogin: 'whether I start with Windows' };
 
+/** His own settings, as the page calls them: “My colours”, “Text size”. @param steps with `name`, or with several `items` */
+function settingsOf(steps) {
+  const { by } = require('../self/catalogue').catalogue(), keys = [...new Set(steps.flatMap((s) => (s.items ? s.items.map((i) => i.k) : [s.name])))];
+  const names = keys.map((k) => SETTINGS[k] || (by.has(k) ? `my setting “${by.get(k).name}”` : 'one of my settings'));
+  return names.length > 4 ? `${names.length} of my settings` : list([...new Set(names)]);
+}
+const alone = (steps) => steps.length === 1 && !(steps[0].items?.length > 1);
+
 /** How a switch of the PC is after it was used, or was before. */
 function switched(s, before = false) {
   const now = before ? s.before : s.after;
@@ -59,7 +67,7 @@ function gist(steps, name = path.basename) {
       case 'office': return `Changed “${short(s.title)}”`;
       case 'field': return `Filled in ${count(g.length, 'box', 'boxes')} in ${title(s.title)}`;
       case 'typed': return `Typed in ${title(s.title)}`;
-      case 'setting': return `Changed ${list([...new Set(g.map((x) => SETTINGS[x.name] || 'one of my settings'))])}`;
+      case 'setting': case 'self': return `Changed ${settingsOf(g)}`;
       case 'tasks': return s.made?.length ? `Added ${count(s.made.length, 'task')}` : s.gone?.length ? `Deleted ${count(s.gone.length, 'task')}` : 'Changed your tasks';
       case 'window': return `Opened ${list(g.map((x) => title(x.title)))}`;
       case 'pc': return list(g.map((x, i) => (i ? switched(x) : upper(switched(x)))));
@@ -86,7 +94,7 @@ function restored(steps) {
       case 'office': return `“${short(s.title)}” is as it was`;
       case 'field': return `${count(g.length, 'box', 'boxes')} in ${title(s.title)} ${one ? 'reads' : 'read'} as before`;
       case 'typed': return `what I typed in ${title(s.title)} is gone`;
-      case 'setting': return `${list([...new Set(g.map((x) => SETTINGS[x.name] || 'my setting'))])} ${are} as before`;
+      case 'setting': case 'self': return `${settingsOf(g)} ${alone(g) ? 'is' : 'are'} as before`;
       case 'tasks': return 'your task list is as before';
       case 'pc': return list(g.map((x) => switched(x, true)));
       case 'windows': {

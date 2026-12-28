@@ -17,6 +17,12 @@ const told = ({ agent: { explainer } }) => (explainer.begin('How a heat pump wor
 
 /** What is said while this goes on: what goes on. */
 const MOMENTS = {
+  /** He has asked whether he may, and they have said yes. */
+  async agreed(b) {
+    if (!b.agent.approval) throw new Error('He has asked nothing');
+    b.agent.answer(true);
+    await new Promise((r) => setTimeout(r, 20));
+  },
   async quiz(b) {
     b.parts.study.decks.add({ name: 'Biology', cards: CARDS });
     await b.route('quiz me on biology', { wait: 5 });

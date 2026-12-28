@@ -9,11 +9,12 @@ import { tryIt } from './wake-try.js';
 import { easier } from './settings-easier.js';
 import { BROWSERS, HELP, INKS } from './settings-parts.js';
 import { showTrouble } from './settings-trouble.js';
+import { showTold } from './settings-told.js';
 
 const $ = (id) => document.getElementById(id);
 const call = (name, data) => bobApi.invoke(`settings:${name}`, data);
 
-const CHOICES = ['liveSpeed', 'liveSlips', 'voice', 'listening', 'conversation', 'pace', 'mouse', 'approval', 'check', 'forward', 'units', 'look', 'wakeEase'], SWITCHES = ['liveOffer', 'launchAtLogin', 'wakeWord', 'wakeBare', 'wakeSound', 'learning', 'share', 'goOn', 'readAll', 'updates'];
+const CHOICES = ['liveSpeed', 'liveSlips', 'voice', 'listening', 'conversation', 'pace', 'mouse', 'approval', 'check', 'forward', 'units', 'look', 'wakeEase'], SWITCHES = ['narrate', 'liveOffer', 'launchAtLogin', 'wakeWord', 'wakeBare', 'wakeSound', 'learning', 'share', 'goOn', 'readAll', 'updates'];
 let current = {}, ez = null, newest = null; // what is known about newer versions, see main/parts/updates.js
 const drafts = new Set(); // a settings broadcast must not overwrite a pending or failed text edit
 
@@ -456,5 +457,6 @@ show(await call('get'));
 navigator.mediaDevices.addEventListener('devicechange', listMics);
 listMics();
 const lineOf = (id) => $(id).closest('.line');
+showTold($('told'));
 showTrouble({ hear: lineOf('micId'), sound: lineOf('voice'), key: $('keyForm').querySelector('.field'), keys: lineOf('shortcut') });
 mark();

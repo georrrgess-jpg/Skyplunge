@@ -8,7 +8,7 @@
 // Read once, when somebody first asks: it takes a few milliseconds, and most days nobody does.
 const fs = require('fs');
 const path = require('path');
-const { SETTINGS, KIT, MORE, INSIDE } = require('./words');
+const { SETTINGS, KIT, MORE, INSIDE, DOES, dollars } = require('./words');
 
 const VIEW = path.join(__dirname, '../../renderer');
 const plain = (html = '') => html.replace(/<[^>]*>/g, '').replace(/&amp;/g, '&').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
@@ -35,6 +35,24 @@ function rows(html) {
 const whole = (pattern) => new RegExp(`^(?:${pattern})$`, 'i');
 const literal = (s) => s.toLowerCase().replace(/[’‘]/g, "'").replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
+/** What a value is called that the page shows as a number or a switch. */
+function plainly(e, v) {
+  if (typeof v === 'boolean') return v ? 'On' : 'Off';
+  if (e.money) return dollars(v);
+  if (e.unit === 'pixels') return `${v} px`;
+  if (e.key === 'textSize') return v ? `${v}%` : 'As Windows';
+  if (e.max <= 2) return `${Math.round((v / e.usualIs) * 100)}%`; // his voice, of its usual speed or volume
+  if (e.key === 'barAt') return v < 0.34 ? 'Left' : v > 0.66 ? 'Right' : 'Middle';
+  if (Array.isArray(v)) return `${v.length} chosen`;
+  return v === '' ? 'None' : String(v);
+}
+
+/** “I’m dark now.” is said after a change; how it is, without one, is “I’m dark.” @returns '' where that makes no sense */
+function asIs(said = '') {
+  if (!said || /^This is how|\bno longer\b|\bany ?more\b|\bagain\b|^No more|\bas before\b/.test(said)) return '';
+  return cap(said.replace(/^(?:Okay[.,] )?(?:From now on,? )?/i, '').replace(/ (?:from now on|now)\b(?! and then)/g, ''));
+}
+
 let built = null;
 function build() {
   const { DEFAULTS } = require('../settings');
@@ -51,13 +69,13 @@ function build() {
     const values = (had.values || []).map(([v, name, more]) => ({ v: typed(v), name, say: whole([literal(name), literal(String(v) || name), w.values?.[v], more].filter(Boolean).join('|')) }));
     // Other words for on and off may have been given to a switch.
     const e = {
-      key, kind, usual, name: had.name || cap(w.is), is: w.is, help: had.help || '', find: had.find || '', values, group: had.group || '', place: w.at ?? had.place ?? '',
+      key, kind, usual, name: had.name || cap(w.is), is: w.is, help: had.help || DOES[key] || '', find: had.find || '', values, group: had.group || '', place: w.at ?? had.place ?? '',
       ...(had.max !== undefined || w.max !== undefined ? { min: w.min ?? had.min, max: w.max ?? had.max } : {}), ...(w.steps && { steps: w.steps }), step: w.step ?? had.step, bit: w.bit, much: w.much, unit: w.unit || '', money: !!w.money,
       say: w.say, own: w.own === true || !w.own ? !!w.own : whole(w.own), named: !!w.named, bare: w.bare && whole(w.bare), wants: (w.wants || []).map(([re, v]) => [whole(re), v]), up: w.up, down: w.down, verbs: w.verbs, more: w.values || {}, on: w.on, off: w.off,
       asks: w.asks && whole(w.asks), plainly: w.plainly && whole(w.plainly), plain: w.plain !== false, order: w.order, usualIs: w.usualIs, hand: w.hand || '', kit: !!had.kit, keys: w.keys, part: w.part, already: w.already,
       risk: w.risk || (() => ''),
     };
-    e.nameOf = (v) => e.values.find((x) => x.v === v)?.name ?? (typeof v === 'boolean' ? (v ? 'On' : 'Off') : e.money ? `$${v}` : e.unit === 'pixels' ? `${v} px` : /^textSize$/.test(key) ? (v ? `${v}%` : 'As Windows') : key === 'voiceVolume' ? `${Math.round(v * 100)}%` : key === 'voiceSpeed' ? `${Math.round((v / 1.1) * 100)}%` : key === 'barAt' ? (v < 0.34 ? 'Left' : v > 0.66 ? 'Right' : 'Middle') : v === '' ? 'None' : String(v));
+    e.nameOf = (v) => (w.name ? w.name(v) : e.values.find((x) => x.v === v)?.name ?? plainly(e, v));
     e.color = (v) => (/^#/.test(v) ? v : '');
     /** What a choice of it means, in the words of the page. */
     e.helpOf = (v) => had.means?.[v] || e.help;
@@ -66,7 +84,9 @@ function build() {
     /** In a few words, for a list of several. */
     e.brief = (v) => (typeof v === 'boolean' ? (w.brief ? w.brief(v) : `${w.is} ${v ? 'on' : 'off'}`) : w.brief ? w.brief(v, e.nameOf(v)) : `${w.is}: ${e.nameOf(v)}`);
     /** The answer when somebody asks how it is. */
-    e.tells = (v) => (w.tells ? w.tells(v) : typeof v === 'boolean' ? `${cap(w.is)} ${plural(w.is) ? 'are' : 'is'} ${v ? 'on' : 'off'}.` : `${cap(e.brief(v))}.`);
+    e.answers = !!w.tells || !w.hand; // can be told, though it may only be entered by hand
+    e.yes = w.yes || ((v) => (typeof v === 'boolean' ? v : null));
+    e.tells = (v) => (w.tells ? w.tells(v) : asIs(w.now?.(v, e.nameOf(v))) || (typeof v === 'boolean' ? `${cap(w.is)} ${plural(w.is) ? 'are' : 'is'} ${v ? 'on' : 'off'}.` : `${cap(e.brief(v))}.`));
     list.push(e);
   };
 

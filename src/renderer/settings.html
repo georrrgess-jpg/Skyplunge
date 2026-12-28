@@ -17,6 +17,7 @@
       <div id="jump" role="navigation" aria-label="Settings"></div>
       <p class="note" id="found" role="status"></p>
     </div>
+    <div id="told" role="group" aria-label="Changed by voice" hidden></div>
     <div id="none" role="status" hidden></div>
 
     <section id="s-look">
@@ -46,25 +47,24 @@
     <section id="s-voice">
       <h2>Voice</h2>
       <p class="lead">How I hear you, how I answer, and when I stop listening.</p>
+      <h3>Hearing you</h3>
       <div class="card">
         <label class="line"><span>Microphone<small>The one you speak into. A headset hears you best.</small></span><select class="input" id="micId"></select></label>
-        <div class="line" data-find="voice off mute silent quiet speak aloud text"><span>How I answer<small id="voiceHelp"></small></span>
-          <div class="seg" id="voice" role="radiogroup" aria-label="How I answer"><button data-v="natural">Natural</button><button data-v="windows">Windows</button><button data-v="off">Text</button></div></div>
-        <label class="line" data-find="read aloud long answers speak cost"><span>Read long answers to the end<small>Costs more. Otherwise I say the beginning, and the rest when you say “go on”.</small></span><input type="checkbox" class="switch" id="readAll"></label>
         <div class="line" data-find="listen words transcribe cost cheap money microphone"><span>How I take down your words<small id="listeningHelp"></small></span>
           <div class="seg" id="listening" role="radiogroup" aria-label="How I take down your words"><button data-v="thrifty">Thrifty</button><button data-v="live">Live words</button></div></div>
         <label class="line" data-find="doze sleep television background call listen cost money privacy"><span>Stop listening when nobody talks to me<small>From then on I only wait for “Hey Bob”, which is free and stays on this PC.</small></span>
           <select class="input" id="doze"><option value="2">After 2 minutes</option><option value="5">After 5 minutes</option><option value="10">After 10 minutes</option><option value="30">After 30 minutes</option><option value="0">Never</option></select></label>
+      </div>
+      <h3>Answering</h3>
+      <div class="card">
+        <div class="line" data-find="voice off mute silent quiet speak aloud text"><span>How I answer<small id="voiceHelp"></small></span>
+          <div class="seg" id="voice" role="radiogroup" aria-label="How I answer"><button data-v="natural">Natural</button><button data-v="windows">Windows</button><button data-v="off">Text</button></div></div>
+        <label class="line" data-find="narrate tell announce quiet silent talk while working steps"><span>Say what I’m doing<small>While I work, I tell you each step. It stands on my bar either way.</small></span><input type="checkbox" class="switch" id="narrate"></label>
+        <label class="line" data-find="read aloud long answers speak cost"><span>Read long answers to the end<small>Costs more. Otherwise I say the beginning, and the rest when you say “go on”.</small></span><input type="checkbox" class="switch" id="readAll"></label>
         <div class="line" data-find="talk phone live interrupt conversation"><span>Conversation<small id="conversationHelp"></small></span>
           <div class="seg" id="conversation" role="radiogroup" aria-label="Conversation"><button data-v="quick">Quick</button><button data-v="natural">Natural</button></div></div>
         <label class="line" id="talkLine" data-find="limit money cost minutes"><span>Most to spend on that in a day<small id="talkHelp"></small></span>
           <span class="money">$<input class="input" id="talkLimit" type="number" min="0.25" max="50" step="0.25"></span></label>
-      </div>
-      <h3>Writing</h3>
-      <div class="card">
-        <div class="line" data-find="extensions browser link chrome edge firefox site permissions tabs privacy"><span>Browser link<small>Connect a browser, choose sites and work in background tabs.</small></span><button type="button" class="btn" id="openBrowserLink">Set up browsers</button></div>
-        <div class="line" data-find="browser activity today what bob read sites"><span>Sites read today<small>See the sites, text volume, controls and tables Bob read with the extension.</small></span><button type="button" class="btn" id="browserReads">View activity</button></div>
-        <div class="line" data-find="writing style clean dictation help while I write suggestions word gmail notepad"><span>Writing style<small>Clean dictation, personal phrases and permission to suggest as you type.</small></span><button type="button" class="btn" id="openWriting">Writing settings</button></div>
       </div>
     </section>
 
@@ -94,12 +94,18 @@
           <div class="seg" id="forward" role="radiogroup" aria-label="Think ahead"><button data-v="quiet">Only when asked</button><button data-v="normal">Now and then</button><button data-v="eager">Often</button></div></div>
         <label class="line" data-find="learn mistakes corrections lessons"><span>Learn from your corrections<small>When you put me right, I remember it. You can read it all on the Memory page.</small></span><input class="switch" id="learning" type="checkbox" role="switch"></label>
       </div>
+      <h3>While you are at the PC</h3>
       <div class="card">
         <label class="line" data-find="monitor second screen share mouse menus"><span>Share the PC on two monitors<small>You can go on with your own windows on one monitor while I work on the other.</small></span><input class="switch" id="share" type="checkbox" role="switch"></label>
         <label class="line" data-find="background mouse multitask workshop one monitor"><span>Go on when you take the mouse<small>I finish the job behind your windows instead of waiting for you.</small></span><input class="switch" id="goOn" type="checkbox" role="switch"></label>
         <div class="line" data-find="pointer cursor"><span>Mouse speed<small>How quickly you see me go from one place to the next.</small></span>
           <div class="seg" id="mouse" role="radiogroup" aria-label="Mouse speed"><button data-v="slow">Slow</button><button data-v="balanced">Balanced</button><button data-v="fast">Fast</button><button data-v="instant">Instant</button></div></div>
+      </div>
+      <h3>In your browser</h3>
+      <div class="card">
         <label class="line" data-find="chrome edge firefox links search internet web"><span>Open links and searches in<small>Pages I open for you turn up in this browser.</small></span><select class="input" id="browser"></select></label>
+        <div class="line" data-find="extensions browser link chrome edge firefox site permissions tabs privacy"><span>Browser link<small>Connect a browser, choose sites and work in background tabs.</small></span><button type="button" class="btn" id="openBrowserLink">Set up browsers</button></div>
+        <div class="line" data-find="browser activity today what bob read sites"><span>Sites read today<small>See the sites, text volume, controls and tables Bob read with the extension.</small></span><button type="button" class="btn" id="browserReads">View activity</button></div>
       </div>
     </section>
 
@@ -109,6 +115,7 @@
       <div class="card">
         <label class="stack" data-find="my voice tone style write like me sample"><span>How you write<small>Paste something of yours, and I write like it. It stays on this PC and goes to OpenAI only when I write for you.</small></span>
           <textarea class="input" id="ownWords" rows="3" maxlength="3000" placeholder="An email or a page you wrote yourself"></textarea></label>
+        <div class="line" data-find="writing style clean dictation help while I write suggestions word gmail notepad"><span>Writing style<small>Clean dictation, personal phrases and permission to suggest as you type.</small></span><button type="button" class="btn" id="openWriting">Writing settings</button></div>
         <label class="line" data-find="live typing offer ask suggest"><span>Offer to type live<small>For a letter or a story, I ask whether you’d like to watch it being typed.</small></span><input class="switch" id="liveOffer" type="checkbox" role="switch"></label>
         <div class="line" data-find="live typing human speed document type letter"><span>Live typing speed<small id="liveSpeedHelp"></small></span>
           <div class="seg" id="liveSpeed" role="radiogroup" aria-label="Live typing speed"><button data-v="steady">Steady</button><button data-v="natural">Natural</button><button data-v="quick">Quick</button></div></div>

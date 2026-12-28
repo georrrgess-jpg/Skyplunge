@@ -210,6 +210,7 @@ export function jobsText(jobs) {
 /** An answer as plain words with what its card says, for a copy or a card of its own. */
 export function wordsOf(text, card) {
   if (card?.type === 'jobs') return [text, ...card.items.map((i) => [`### ${i.title}`, ...i.lines.map((l) => `- ${l.text}${l.more ? `: ${l.more}` : ''}${l.best ? ` (${l.best})` : ''}`)].join('\n'))].filter(Boolean).join('\n\n');
+  if (card?.type === 'changed' && card.rows.length > 1) return [text, card.rows.map((r) => `${r.name}: ${r.now}${r.was === undefined ? '' : `, before ${r.was}`}`).join('\n'), card.more ? `And ${card.more} more` : ''].filter(Boolean).join('\n');
   if (card?.type === 'news') return [text, card.items.map((t, i) => `${i + 1}. ${t}`).join('\n'), card.source].filter(Boolean).join('\n\n');
   return text;
 }

@@ -476,6 +476,7 @@ api.on('home:event', ({ page, data }) => {
     document.dispatchEvent(new CustomEvent('work-update', { detail: now }));
   }
   else if (page === 'home') mood(data);
+  if (page === 'self') return void document.dispatchEvent(new CustomEvent('told')); // he has changed something about himself, see settings-told.js
   if (page === 'news') versions(data);
   if (page === 'start' && 'panel' in data) return beside(data.panel);
   if (page === 'start' && !data.answer) due();

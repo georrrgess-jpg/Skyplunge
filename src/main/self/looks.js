@@ -15,7 +15,8 @@ const LOOKS = {
   fresh: { name: 'Fresh', line: 'Light and clear, like a morning.', say: 'mornings?|fresh(?:er)?|day ?time|spring|springlike|airy|sunny|sunnier|crisp|cool(?:er)? and light', accent: 'Citrus', look: 'light', kit: { window: 'glow', scene: 'horizon', frame: 'progress', marker: 'mint', pointer: 'prism', halo: true, work: 'pulse' } },
   summer: { name: 'Summer', line: 'Sunset colours on light paper.', say: 'summer|beach|holidays?|vacation|tropical|sunsets?', accent: 'Sunrise', look: 'light', kit: { window: 'tinted', scene: 'horizon', frame: 'aurora', marker: 'gold', pointer: 'prism', halo: true, work: 'pulse' } },
   winter: { name: 'Winter', line: 'Ice blue, clear and cold.', say: 'winter|wint(?:e)?ry|snow(?:y)?|icy|frosty|cold(?:er)?|arctic', accent: 'Glacier', look: 'light', kit: { window: 'glow', scene: 'horizon', frame: 'progress', marker: 'sky', pointer: 'prism', halo: true, work: 'steady' } },
-  forest: { name: 'Forest', line: 'Greens in the dark, like under trees.', say: 'nature|natural|forest|woods|jungle|plants?|garden|ocean|the sea|underwater|earthy', accent: 'Lagoon', look: 'dark', kit: { window: 'tinted', scene: 'horizon', frame: 'aurora', marker: 'mint', pointer: 'prism', halo: true, work: 'steady' } },
+  forest: { name: 'Forest', line: 'Greens in the dark, like under trees.', say: 'nature|natural|forest|woods|jungle|plants?|garden|earthy', accent: 'Lagoon', look: 'dark', kit: { window: 'tinted', scene: 'horizon', frame: 'aurora', marker: 'mint', pointer: 'prism', halo: true, work: 'steady' } },
+  ocean: { name: 'Ocean', line: 'Deep blue, like far out at sea.', say: 'ocean|(?:the )?sea|underwater|marine|nautical|(?:the )?water|deep blue', accent: 'Sky', look: 'dark', kit: { window: 'tinted', scene: 'horizon', frame: 'aurora', marker: 'sky', pointer: 'prism', edges: true } },
   space: { name: 'Space', line: 'Violet light in the dark.', say: 'space|futuristic|sci-?fi|cyber ?punk|neon|galaxy|stars?|starry|techy?|gam(?:er|ing)|robotic|cool(?:er)?|magic(?:al)?|mysterious|dream(?:y|ier)', accent: 'Aurora', look: 'dark', kit: { window: 'glow', scene: 'orbit', frame: 'aurora', marker: 'sky', pointer: 'scope', halo: true, rings: true, work: 'pulse' } },
   halloween: { name: 'Halloween', line: 'Pumpkin orange in the dark.', say: 'halloween|spooky|spookier|scary|creepy|haunted|witchy', accent: 'Sunrise', look: 'dark', kit: { window: 'tinted', windowColor: 'Aurora', scene: 'orbit', frame: 'aurora', marker: 'gold', pointer: 'prism', halo: true, work: 'pulse' } },
   festive: { name: 'Festive', line: 'Red with a green window.', say: 'festive|christmas(?:sy)?|xmas|santa', accent: 'Coral', look: 'dark', kit: { window: 'tinted', windowColor: 'Lagoon', scene: 'horizon', frame: 'aurora', marker: 'gold', pointer: 'prism', halo: true, work: 'pulse' } },
@@ -36,6 +37,11 @@ const ANY = new RegExp(`^(?:surprise me|surprise)(?: with (?:a |an |your |anothe
 const NEXT = /^(?:(?:no,? |nah,? )?(?:show me |give me |try |pick |let's see |let me see |how about )?(?:an ?other(?: one| look)?|(?:the )?next(?: one| look)?|something (?:else|different)|a different (?:one|look)|more looks|what else(?: do you have| have you got)?|surprise me again|again)(?: please)?)$/i;
 const SURE = /\b(?:look|style|theme|outfit|appearance|yourself|bob|your)\b/;
 
+/** What somebody says to a look that is being shown. */
+const KEEP = /^(?:(?:yes|yeah|yep|yup|sure|ok(?:ay)?|oh|wow|great|good|perfect|nice)[\s,!]+)*(?:yes|yeah|yep|yup|sure|ok(?:ay)?|(?:please )?(?:keep|save|leave|take|use) (?:it|this|that|them)(?: one| look)?(?: (?:like (?:this|that)|on|as it is|this way|then))?|(?:stay|leave it) (?:like )?(?:this|that)(?: way)?|keep|i (?:really )?(?:like|love|want) (?:it|this|that)(?: one| look)?|(?:i )?love it|(?:it|this|that)(?:'s| is| looks)? (?:very |really |so )?(?:good|great|nice|perfect|beautiful|lovely|better|cool|awesome|pretty|fine|it|the one)|looks? (?:very |really )?(?:good|great|nice|perfect|better|cool|awesome)|perfect|great|good|nice|beautiful|lovely|awesome|cool|wow)$/i;
+const BACK = /^(?:(?:no|nope|nah|ugh|ew|hm+|oh)[\s,!]+)*(?:no|nope|nah|(?:please )?(?:go |put (?:it|that|everything) |change (?:it|that) |switch (?:it )?|turn (?:it )?|take (?:it|that) )?(?:back|off)(?: (?:again|(?:to )?(?:how|the way|as) (?:it|you) (?:was|were|looked)(?: before)?|to (?:before|normal|the old (?:one|look))))?|undo(?: (?:it|that|this))?|(?:it|that|this)(?:'s| is| looks)? (?:not (?:nice|good|it|my (?:thing|taste|style))|ugly|awful|horrible|terrible|worse|too much|bad)|i (?:don't|do not) (?:like|want) (?:it|this|that)(?: one| look)?|i (?:hate|dislike) (?:it|this|that)|not (?:this|that|like (?:this|that)|for me|nice|good)(?: one)?|(?:never ?mind|cancel|forget it|discard|remove it)|(?:the )?(?:old|previous) (?:one|look)(?: (?:was|is) better)?|(?:it|you) (?:was|looked|were) better (?:before|as (?:it|you) (?:was|were)))$/i;
+const answerTo = (s) => (KEEP.test(s) ? 'keep' : BACK.test(s) ? 'back' : null);
+
 const known = (words) => {
   const w = words.toLowerCase().replace(/[.!?]+$/, '').replace(/^(?:a |an |the |more |some |my |your )+/, '').trim(), both = [w, w.replace(/ (?:please|instead|today|tonight|again|for a change|now)$/, '')];
   return ORDER.find((k) => both.some((x) => whole[k].test(x)));
@@ -46,7 +52,7 @@ const known = (words) => {
  * @returns { name } one of LOOKS, { any: true } for “surprise me”, { next: true } for “another one”; or null
  */
 function lookFor(s, { previewing = false, about = false } = {}) {
-  if (previewing && NEXT.test(s)) return { next: true };
+  if (NEXT.test(s) && (previewing || (about && /\b(?:look|style|theme)\b/.test(s)))) return { next: true };
   if (ANY.test(s)) return s === 'surprise me' || s === 'surprise' || /^something /.test(s) ? (previewing || about ? { any: true } : null) : { any: true };
   const ways = [ABOUT.exec(s)?.[1], LOOKING.exec(s)?.[1], SURE.test(s) || previewing || about ? FOR.exec(s)?.[1] : null, previewing || about ? SHORT.exec(s)?.[1] : null];
   // “Be quiet” is no wish for a look, and “be careful” or “look at this” none either.
@@ -70,4 +76,4 @@ function another(shown = [], random = Math.random) {
   return from[Math.floor(random() * from.length) % from.length];
 }
 
-module.exports = { LOOKS, lookFor, patchOf, another };
+module.exports = { LOOKS, lookFor, patchOf, another, answerTo };

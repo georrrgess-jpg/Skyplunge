@@ -283,6 +283,8 @@ module.exports = (ctx) => {
       if (settings.get(step.name) !== from) return no('you have changed that setting since');
       return { act: async () => void talk.emit('prefer', { [step.name]: to }) };
     },
+    /** Several of his settings at once, or one of those that lie deeper than the settings file shows: see ../self/changer.js. */
+    self: async (step, how) => ctx.parts.self?.inside.step(step, how) || no('I can’t change my settings at the moment'),
     async pc(step, { redo }) {
       return { act: async () => {
         const why = await ctx.parts.pc.inside.back(step, redo);
@@ -502,7 +504,7 @@ module.exports = (ctx) => {
       if (what === 'redo' && (running || !lastJob().target?.undone)) return null;
       if (what === 'back' || what === 'that') {
         const { target, sure } = lastJob();
-        if (running || !sure || Date.now() - (target.end || target.at) > (what === 'that' ? THAT_MS : BACK_MS) || !target.steps.some((s) => ['move', 'bin', 'doc', 'pc', 'windows', 'own'].includes(s.op) && !s.undone && !s.failed)) return null;
+        if (running || !sure || Date.now() - (target.end || target.at) > (what === 'that' ? THAT_MS : BACK_MS) || !target.steps.some((s) => ['move', 'bin', 'doc', 'pc', 'windows', 'own', 'self'].includes(s.op) && !s.undone && !s.failed)) return null;
       }
       return { care: 'certain', run: async () => {
         if (agent.running) {

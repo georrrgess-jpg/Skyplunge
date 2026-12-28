@@ -153,7 +153,7 @@ const large = () => textFactor(settings.view(), system);
 const stays = (ms) => ms * (easeOf(settings.view(), system).stay || Infinity);
 
 function placeIsland() {
-  const { bounds } = eyes.current();
+  const { bounds } = parts.bar?.seat() || eyes.current();
   if (!parts.bar?.moving()) island.setBounds(barBounds(bounds, grown(ISLAND, large(), bounds), settings.get('barAt')));
 }
 
@@ -191,7 +191,7 @@ function trackPointer() {
   const air = islandRect.height > 40 ? 6 : 0, takes = next && (!on || (x <= islandRect.x + islandRect.width - air && y <= islandRect.y + islandRect.height - air));
   if (takes !== felt) island.setIgnoreMouseEvents(!(felt = takes));
   if (talk.active) {
-    const d = eyes.current().bounds;
+    const d = (parts.bar?.seat() || eyes.current()).bounds;
     send(island, 'look', { x: ((p.x - (b.x + b.width / 2)) / d.width) * 2.4, y: ((p.y - d.y) / d.height) * 1.5 - 0.15 });
   }
 }

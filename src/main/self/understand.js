@@ -201,8 +201,10 @@ function which(words, { loose = true } = {}) {
 
 /** “Are you set to ask before sending?”, “what's your voice speed?”, “how large is your text?” */
 function asked(s) {
-  if (!ASKS.test(s)) return null;
-  for (const e of catalogue().list) if (e.asks?.test(s)) return { do: 'ask', e, yes: true };
+  // “Are there any updates?” wants to know that, not whether he looks for them.
+  // “How much memory do I have?” is about the PC.
+  if (!ASKS.test(s) || /^(?:are|is) there\b/.test(s) || /^how (?:much|many) (?:memory|ram|space|files|storage)\b/.test(s)) return null;
+  for (const e of catalogue().list) if (e.asks?.test(s)) return { do: 'ask', e, yes: !/^(?:what|which|how)\b/.test(s), flip: /\bwithout (?:asking|my permission|a yes|checking)\b/.test(s) };
   const t = s.replace(/\b(?:set|configured) (?:up )?(?:so (?:that )?you|to)\b/, 'set to'), found = [];
   const yes = /^(?:are|is|do|does|will|would|have|can|am)\b/.test(t);
   for (const e of catalogue().list) for (const n of named(e, t)) {
@@ -228,8 +230,8 @@ function asked(s) {
 const LIST = re("(?:what(?:'s| is| are)|which|show me|list|tell me|read(?: me)?|go through|give me|let me (?:see|hear)) (?:all )?(?:your|the|bob's) (?:current |present |own |other )?(?:settings?|preferences|options|configuration)(?: (?:right now|now|at the moment|at|currently|like|set to|do you have|are there))?|(?:what|which) (?:settings|options|preferences|things) (?:do you have|can i (?:change|set)|are there|have you got)(?: (?:about|on|with|for) you)?|what can (?:i|be) (?:change|changed|set|adjust)(?: (?:about|on|with|for|in) (?:you|bob))?|how are you (?:set(?: up)?|configured)(?: (?:right now|now|at the moment))?|how(?:'ve| have) i (?:set|got) you(?: (?:up|set up))?|all your settings");
 const MINE = re("(?:what|which) (?:(?:settings|things|options) )?(?:have|did|'ve) (?:i|we) (?:change|changed|set|adjusted)(?: (?:about|on|with|in|for) (?:you|bob|your settings))?|what(?:'s| is) (?:different|not (?:as )?usual)(?: (?:about|with) you)?(?: (?:from usual|from the start|than usual))?|what (?:settings )?(?:are|is) (?:changed|not usual|not default)");
 const CHANGED = re("what(?:'d| did|'ve| have)? you (?:just |last |recently )?(?:change|changed|do to yourself|done to yourself)(?: (?:just now|now|just then|there|about yourself|about you|on yourself|in your settings|today|lately|recently))?|what (?:just )?changed(?: (?:just now|there))?|what(?:'s| is) (?:new|different)(?: about you)? now|how did (?:it|you) look (?:before|like before)|what was (?:it|that|your (?:colou?r|look|text|voice)) (?:before|like before)");
-const UNDO = re("(?:no,? |ok(?:ay)?,? )?(?:undo|revert|take back|reverse)(?: (?:it|that|this|them|(?:the |that |this )?(?:last )?(?:one|change|setting)|your last change|what you (?:just )?(?:did|changed)|the (?:last )?changes?))?(?: again)?|(?:no,? )?(?:put|change|turn|set|switch|bring) (?:it|that|this|them|everything|things|yourself|those) back(?: (?:again|(?:to )?(?:how|the way|what|as|like) (?:it|they|you|that|things) (?:was|were|looked)(?: before)?|to before|to normal|please))*|(?:go |change |switch )?back to (?:before|the way (?:it|you|things) (?:was|were)|how (?:it|you|things) (?:was|were|looked))(?: before)?|(?:i|we) (?:liked|preferred) (?:it|you|that) (?:better |more )?(?:before|the way (?:it|you) (?:was|were)|as (?:it|you) (?:was|were))(?: better| more)?|(?:it|you|that) (?:was|were|looked) (?:better|nicer|fine) before|i (?:don't|do not) like (?:it|that|this)(?: (?:at all|so much|like that|like this))?|the way (?:it|you) (?:was|were)(?: before)?|as (?:it|you) (?:was|were)(?: before)?|like before");
-const UNDO_ONE = re("(?:undo|revert|take back|reverse) (?:the |your )?(?:change (?:to|of|in) )?(.+?)(?: change)?|(?:put|change|turn|set|switch|bring) (.+?) back(?: (?:again|(?:to )?(?:how|the way|what|as|like) (?:it|they|you|that) (?:was|were)(?: before)?|to before))*|go back to (?:the |your )?(?:old|previous|last|other) (.+)|(?:use |i want |give me )?(?:the |your )?(?:old|previous|last) (.+?)(?: (?:back|again))?");
+const UNDO = re("(?:no,? |ok(?:ay)?,? )?(?:undo|revert|take back|reverse)(?: (?:it|that|this|them|(?:every ?thing|all)(?: (?:of )?(?:it|that|them|those|(?:the|those|these|your) changes|(?:that )?you (?:just )?(?:did|changed)))?|(?:the |that |this )?(?:last )?(?:one|change|setting)|your last change|what you (?:just )?(?:did|changed)|the (?:last )?changes?))?(?: again)?|(?:no,? )?(?:put|change|turn|set|switch|bring) (?:it|that|this|them|everything|things|yourself|those) back(?: (?:again|(?:to )?(?:how|the way|what|as|like) (?:it|they|you|that|things) (?:was|were|looked)(?: before)?|to before|to normal|please))*|(?:go |change |switch )?back to (?:before|the way (?:it|you|things) (?:was|were)|how (?:it|you|things) (?:was|were|looked))(?: before)?|(?:i|we) (?:liked|preferred) (?:it|you|that) (?:better |more )?(?:before|the way (?:it|you) (?:was|were)|as (?:it|you) (?:was|were))(?: better| more)?|(?:it|you|that) (?:was|were|looked) (?:better|nicer|fine) before|i (?:don't|do not) like (?:it|that|this)(?: (?:at all|so much|like that|like this))?|the way (?:it|you) (?:was|were)(?: before)?|as (?:it|you) (?:was|were)(?: before)?|like before");
+const UNDO_ONE = re("(?:undo|revert|take back|reverse) (?:the |your )?(?:change (?:to|of|in) )?(.+?)(?: change)?|(?:put|change|turn|set|switch|bring) (.+?) back(?: (?:again|(?:to )?(?:how|the way|what|as|like) (?:it|they|you|that) (?:was|were)(?: before)?|to before))*|go back to (?:the |your )?(?:old|previous|last|other) (.+)|(?:use |i want |give me |i (?:liked?|preferred|prefer) )?(?:the |your )?(?:old|previous|last) (.+?)(?: (?:back|again|better|more))?");
 const REDO = re("redo(?: (?:it|that|this|the change))?|(?:no,? )?(?:do it again|change it again|put it on again|(?:it|that|this) was better|i (?:do )?(?:liked?|prefer) (?:it|that)(?: better)? after all)");
 const RESET_LOOK = re("(?:reset|restore|clear) (?:your |the |bob's )?(?:whole )?(?:look|appearance|style|looks|design|interface|theme|colou?rs? and (?:look|style)|personali[sz]ation|(?:look|appearance) settings)(?: (?:to (?:normal|default|(?:the|your) (?:usual|default|original)(?: one| look)?|how it was at first)))?|(?:go |put yourself |change )?back to (?:your |the )?(?:normal|usual|original|default|standard|first|old) (?:look|appearance|style|looks|self|design|bob)|look (?:normal|usual|like yourself|like bob|as usual|like you used to)(?: again)?|be yourself again|(?:your |the )?(?:normal|usual|default|original) look(?: again)?|(?:forget|drop|undo) (?:all )?(?:the |your )?(?:look|personali[sz]ation|styling|style changes)");
 const RESET_ALL = re("(?:reset|restore) (?:yourself|bob|all(?: of)?(?: your)? settings|(?:all )?your settings|every ?thing(?: about (?:you|yourself))?|(?:the )?(?:factory|default) settings|your defaults|(?:yourself|your settings|bob) to (?:(?:the )?(?:factory|default)(?: settings| state)?|defaults?|normal))(?: to (?:(?:the )?(?:factory|default)(?: settings)?|defaults?|normal|usual))?|factory reset(?: yourself| bob)?|(?:put|set|change) (?:all(?: of)? your settings|every setting|everything) (?:back )?to (?:the )?(?:default|usual|normal|standard)(?: settings)?");
@@ -286,10 +288,10 @@ function several(s) {
 }
 
 /**
- * @param how { here: his window is in front, last: { e } the setting that was changed just now and `ago` how long since, inked: he has just written on the screen }
+ * @param how { here: his window is in front, last: { e } the setting that was changed just now and `ago` how long since, inked: he has just written on the screen, previewing: a look is being shown, talking: the sentence before was about him }
  * @returns what is meant, or null when it is not about him, or not clear enough
  */
-function understand(text, { here = false, last = null, ago = Infinity, inked = false, previewing = false } = {}) {
+function understand(text, { here = false, last = null, ago = Infinity, inked = false, previewing = false, talking = false } = {}) {
   const s = flat(text);
   if (!s || s.length > 220) return null;
   const fresh = last && ago < 120e3;
@@ -308,7 +310,9 @@ function understand(text, { here = false, last = null, ago = Infinity, inked = f
   const more = fresh && MORE.exec(s);
   if (more) {
     const d = (s.match(degrees) || []).join(' '), steps = last.e.kind === 'number' || last.e.order;
-    if (steps) {
+    // “Faster” goes on with his voice, not with how often he asks.
+    const fits = !/^(?:too )?(?:big|bigger|large|larger|small|smaller|loud|louder|quiet|quieter|soft|softer|fast|faster|quicker|slow|slower|long|longer|short|shorter)$/.test(more[1]) || [last.e.up, last.e.down].some((w) => w && re(w).test(more[1].replace(/^too /, '')));
+    if (steps && fits) {
       const less = LESS_WORDS.test(more[1]), over = /^(?:too much|that's too much|the other way)$/.test(more[1]);
       const plainly = /^(?:more|further|again|less|too much|too little|not enough|that's too much|the other way)$/.test(more[1]);
       // “More” goes on in the direction that was taken; “bigger” says it itself.
@@ -316,6 +320,14 @@ function understand(text, { here = false, last = null, ago = Infinity, inked = f
       return { do: 'set', items: [{ e: last.e, by: /^too (?:small|quiet|soft|slow|low|short)$/.test(more[1]) ? 1 : way, deg: over ? 'bit' : MUCH.test(d) ? 'much' : BIT.test(d) ? 'bit' : '' }] };
     }
   }
+
+  // “Turn it off”, “switch it back on”: what was switched just now.
+  const turned = fresh && last.e.kind === 'switch' && /^(?:(?:no|ok(?:ay)?|now|please|and),? )?(?:turn|switch|put) (?:it|that|this) (?:back )?(on|off)(?: (?:again|please|now))*$|^(?:turn|switch) (?:it|that|this|them) (?:right )?back (on|off)$/.exec(s);
+  if (turned) return { do: 'set', items: [{ e: last.e, to: (turned[1] || turned[2]) === 'on' }] };
+
+  // “Dark mode” alone is that of Windows, unless it was about him just now.
+  const shade = talking && /^(?:the )?(dark|light)(?: mode| look| one)?$/.exec(s);
+  if (shade) return { do: 'set', items: [{ e: catalogue().by.get('look'), to: shade[1], sole: true }] };
 
   // “Move to the other screen” may be about their window: it has to say who, or “come”.
   const m = MONITOR.exec(s);
@@ -329,7 +341,7 @@ function understand(text, { here = false, last = null, ago = Infinity, inked = f
   // “Your text” is what he has just written on the screen, when he has, and “green” the colour of his pen.
   if (one && !(inked && (one.e.key === 'textSize' || one.colour))) return { do: 'set', items: [one] };
 
-  const look = lookFor(s, { previewing, about: here || !!(fresh && LOOKING.has(last.e.key)) });
+  const look = lookFor(s, { previewing, about: here || talking || !!(fresh && LOOKING.has(last.e.key)) });
   if (look) return { do: 'look', ...look };
 
   const back = UNDO_ONE.exec(s), whose = back && which(back[1] || back[2] || back[3] || back[4], { loose: /\byour\b/.test(s) || (fresh && s.includes('the ')) });
@@ -360,4 +372,7 @@ function understand(text, { here = false, last = null, ago = Infinity, inked = f
   return null;
 }
 
-module.exports = { understand, wish, several, which, asked, flat };
+/** Whether a sentence speaks of this setting at all. */
+const speaksOf = (e, text) => named(e, flat(text)).length > 0 || e.wants.some(([r]) => r.test(flat(text)));
+
+module.exports = { understand, wish, several, which, asked, flat, value, speaksOf };
