@@ -997,6 +997,8 @@ class Agent extends EventEmitter {
     question = [legible(question), this.beforeAsking?.(question)].filter(Boolean).join(' '); // names of files and mails are in it, which must not make it read as something else
     if (this.halted) return Promise.resolve({ yes: false, why: 'they pressed stop' });
     if (this.running && !this.by && this.holds.size) return Promise.resolve({ yes: false, why: 'the PC is locked or asleep' });
+    // Only one can be answered. The one before it would hold up whoever asked it for ever, so that counts as a no.
+    if (this.approval) this.answer(false, 'another question came up before they had answered');
     return new Promise((resolve) => {
       this.approval = { id: ++this.asked, resolve, question, at: Date.now(), ...(local && { local }), ...(budget && { budget }), ...(about && { about }) };
       this.emit('state', 'asking');

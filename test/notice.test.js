@@ -197,3 +197,12 @@ test('the Delete of another row is no press of the one he asks about, however qu
   assert.ok(d.agent.approval, 'the question stays');
   assert.ok(!d.captions.some((c) => /yourself/.test(c)), d.captions.join(' | '));
 });
+
+test('a second question ends the first one with a no, and a yes is for the one that stands there', async (t) => {
+  const d = await desk(t), first = d.agent.askApproval('Send the letter?'), old = d.agent.approval.id, second = d.agent.askApproval('Close the tab?');
+  assert.equal((await Promise.race([first, sleep(200).then(() => ({ yes: 'nobody knows' }))])).yes, false);
+  d.agent.answer(true, '', old); // a press on the card that is gone
+  assert.equal(d.agent.approval?.question, 'Close the tab?');
+  d.agent.answer(true);
+  assert.equal((await second).yes, true);
+});
