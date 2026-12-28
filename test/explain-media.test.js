@@ -144,6 +144,17 @@ test('with less motion it stands still, and without a graphics card the drawing 
   await until(async () => { const i = await ink(b.page), had = was; was = i?.sum; return i?.n > 800 && had === i.sum; }, 'coming to rest');
   await new Promise((r) => setTimeout(r, 900));
   assert.equal((await ink(b.page)).sum, was);
+  // At rest nothing is worked out any more, also while a part is lit and after it was turned.
+  const rests = (what) => until(async () => (await works()) === 0, what), works = () => b.page.evaluate(async () => { const P = CanvasRenderingContext2D.prototype, draw = P.drawImage; let n = 0; P.drawImage = function (...a) { n++; return draw.apply(this, a); }; await new Promise((r) => setTimeout(r, 500)); P.drawImage = draw; return n; });
+  await rests('at rest');
+  await b.page.focus('#layers [data-id="n:0"], #layers [data-id^="n:"]');
+  await b.page.keyboard.press('Enter');
+  await rests('a part is lit');
+  await b.page.keyboard.press('Escape');
+  await b.page.focus('.small-holo');
+  await b.page.keyboard.press('ArrowLeft');
+  await rests('it was turned');
+  assert.notEqual((await ink(b.page)).sum, was);
   const p = await open({ w: 1440, h: 900 });
   t.after(() => p.close());
   await p.page.evaluate(() => { const get = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (kind, ...a) { return /webgl/.test(kind) ? null : get.call(this, kind, ...a); }; });

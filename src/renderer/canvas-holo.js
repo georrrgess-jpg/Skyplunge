@@ -54,6 +54,7 @@ class Small {
     this.body = kept.get(key) || new Body(model);
     kept.delete(key);
     kept.set(key, this.body);
+    this.drawn = 0;
     for (const [k, b] of kept) if (kept.size > 3 && k !== key) b.free(), kept.delete(k);
     this.yaw0 = this.yaw;
     const box = document.createElementNS(NS, 'foreignObject');
@@ -88,7 +89,7 @@ class Small {
 
   hands() {
     let at = null, moved = 0;
-    const c = this.canvas, woke = () => ((this.woken = performance.now()), this.go());
+    const c = this.canvas, woke = () => ((this.woken = performance.now()), (this.drawn = Math.min(this.drawn, 1)), this.go());
     c.addEventListener('pointerdown', (e) => {
       if (e.button) return;
       e.stopPropagation(); // else the board would be moved
@@ -110,7 +111,7 @@ class Small {
     });
     const up = (e) => {
       if (!at) return;
-      if (e.timeStamp - at.t > 90) this.push = 0; // it was held still before it was let go
+      if (this.calm || e.timeStamp - at.t > 90) this.push = 0; // it was held still before it was let go
       at = null;
       c.style.cursor = 'grab';
       woke();
@@ -137,6 +138,7 @@ class Small {
     if (this.lit === (n || null)) return;
     this.lit = n || null;
     this.woken = performance.now();
+    this.drawn = Math.min(this.drawn, 1);
     this.go();
   }
 
@@ -151,7 +153,7 @@ class Small {
     this.on = false;
     if (live !== this) return;
     if (!this.canvas.isConnected) return this.leave();
-    const dt = Math.min(0.1, (t - this.last) / 1000), settled = this.shown > 1.1 && this.open === this.wantOpen && !this.lit && !this.push;
+    const dt = Math.min(0.1, (t - this.last) / 1000), settled = this.shown > 1.1 && this.open === this.wantOpen;
     if (t - this.last < FRAME - 4) return (this.on = true), void requestAnimationFrame((q) => this.frame(q));
     this.last = t;
     try {
@@ -223,7 +225,7 @@ class Small {
     renderer.render(scene, camera);
     this.pen.clearRect(0, 0, cw, ch);
     this.pen.drawImage(renderer.domElement, 0, 0);
-    this.drawn = (this.drawn || 0) + 1;
+    this.drawn += 1;
     this.join();
   }
 
