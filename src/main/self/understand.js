@@ -116,7 +116,7 @@ function value(e, rest, name = '') {
     for (let same = ''; same !== w;) look((same = w, (w = clean(w.replace(fillFirst, '').replace(fillLast, '')))));
   }
   if (e.verbs) look(clean(w.replace(new RegExp(`\\b(?:${e.verbs})\\b`, 'gi'), ' ')));
-  if (e.verbs) look(clean(ways.at(-1).replace(fillFirst, '').replace(fillLast, '')));
+  if (e.verbs) look(clean((ways.at(-1) || '').replace(fillFirst, '').replace(fillLast, '')));
 
   if (by && e.kind === 'number') {
     const n = number(clean(by[1])), dir = way(clean(rest.replace(by[0], '').replace(lead, ''))) || way(clean(rest.replace(by[0], '')));
