@@ -65,7 +65,7 @@ test('a job of twelve steps, interrupted six times: all done, nothing twice, eve
   await until(() => r.captions.includes('The first one, as it was the only free one.'));
   await r.idle();
   assert.deepEqual([...job.clicks()].sort((a, b) => a - b), [...range(12), 50]);
-  assert.equal(r.captions.at(-1), 'All of it is ready.');
+  assert.equal(r.captions.filter((c) => c === 'All of it is ready.').length, 1); // before the last answer or after it: the end waits for no question
   assert.ok(r.requests.length <= 9, `${r.requests.length} requests`); // six pairs, the box, the end
   assert.ok(!r.requests.some((q) => /Portugal|Lisbon|date field|only free one/.test(words(q))), 'the job never hears of a question, which would cost it words in every step after');
   assert.ok(r.requests.some((q) => /They add this to the job while you work/.test(words(q))));
