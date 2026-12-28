@@ -47,6 +47,7 @@ const PAGES = [
   { name: 'comments', title: 'Work through comments', icon: 'comments', at: 'documents', words: 'comments document word pdf google docs review feedback remarks replies resolve tracked changes suggestions' },
   { name: 'doctor', title: 'Check a spreadsheet', icon: 'doctor', at: 'documents', words: 'spreadsheet doctor excel workbook formulas mistakes errors check audit sums explain sheet' },
   { name: 'evidence', title: 'Table from files', icon: 'evidence', at: 'documents', words: 'evidence tables compare documents side by side invoices receipts contracts quotes fees csv source columns' },
+  { name: 'pdf', title: 'Work on a PDF', icon: 'pdf', at: 'documents', words: 'sign signature black out redact edit pdf change text stamp page numbers reorder pages scan straighten searchable word smaller' },
   { name: 'paperwork', title: 'Fill in a form', icon: 'paperwork', at: 'documents', words: 'paperwork my details fill forms autofill pdf scanned scan web fields answers' },
   { name: 'lab', title: 'Discover', icon: 'compass', at: 'learn', words: 'explore look inside try simulation simulate play with interactive model experiment visual lessons how it works lab topic map of ideas' },
   { name: 'study', title: 'Study', icon: 'quiz', at: 'learn', leaf: 'Cards', words: 'quiz learn flashcards exam revise notes test memorize study coach' },
@@ -100,7 +101,7 @@ let how = {}, now = null, shortcut = ''; // his state, the job he is on, and the
 const pageOf = (name) => PAGES.find((p) => p.name === name), root = (name) => pageOf(name)?.of || name, house = (name) => pageOf(name)?.at || pageOf(root(name))?.at || '';
 // A focused button can contain a form value, an address or recognized text.
 // Even an in-memory Back entry must not keep a copy of those words.
-const PRIVATE = new Set(['documents', 'changes', 'manuscript', 'comments', 'doctor', 'programs', 'browserlink', 'calendar', 'writing', 'movies', 'dinner', 'paper', 'finish', 'paperwork', 'camera', 'evidence', 'translation', 'guard', 'sidekick', 'lessons']);
+const PRIVATE = new Set(['documents', 'changes', 'manuscript', 'comments', 'doctor', 'pdf', 'programs', 'browserlink', 'calendar', 'writing', 'movies', 'dinner', 'paper', 'finish', 'paperwork', 'camera', 'evidence', 'translation', 'guard', 'sidekick', 'lessons']);
 // Keep a reference to each edited control, never its private contents. A saved
 // form is redrawn, so its old controls no longer count. Grocery checkmarks are
 // saved as they change. Pantry filters and replacement previews are temporary.
@@ -113,6 +114,7 @@ function trackEdit({ target }) {
 room.addEventListener('input', trackEdit);
 room.addEventListener('change', trackEdit);
 function leaveWarning(view, destination) {
+  if (view.matches?.('[data-unsaved]') || view.querySelector('[data-unsaved]')) return `Opening ${destination} will discard the copy you haven’t saved.`;
   if ([...view.querySelectorAll('input, select, textarea')].some((field) => edited.has(field))) {
     return `Opening ${destination} will discard your unsaved changes.`;
   }

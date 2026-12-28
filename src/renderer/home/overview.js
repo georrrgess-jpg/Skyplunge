@@ -17,7 +17,7 @@ const HOUSES = {
     ['Do it for me', ['rules', 'skills', 'finish', 'spaces']],
     ['What I may use', ['connections', 'browserlink']]],
     say: 'Say it once and it stays: “When I plug in my drive, copy my photos”.' },
-  documents: { text: 'What I can do with your files. They stay on this PC until you say otherwise.', parts: [['', ['changes', 'manuscript', 'comments', 'doctor', 'evidence', 'paperwork']]],
+  documents: { text: 'What I can do with your files. They stay on this PC until you say otherwise.', parts: [['', ['changes', 'manuscript', 'comments', 'doctor', 'evidence', 'pdf', 'paperwork']]],
     say: 'Or drop a file on me and tell me what you need.' },
 };
 

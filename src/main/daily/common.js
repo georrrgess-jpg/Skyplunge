@@ -53,7 +53,7 @@ function page(ctx, name, actions, dispose = () => {}) {
       const check = (focus = false) => {
         if (!active() || visit.id !== id || (focus && (!visit.win.isFocused() || !visit.win.isVisible()))) throw Error('Return to this page and try again.');
       };
-      check(key !== 'view');
+      check(!['view', 'picture'].includes(key)); // a page may be drawn while a window of Windows is in front
       return fn(data, check);
     }])),
   });

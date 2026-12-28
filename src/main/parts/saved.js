@@ -9,7 +9,7 @@ const { toYou } = require('../memory/facts');
 const bin = require('../undo/bin');
 const pack = require('../packs/saved');
 
-const NAMES = { pace: 'how long my jobs take', lately: 'which pages you opened', typed: 'the unfinished typing', browserlink: 'the saved browser item', manuscript: 'the review of your long text', programs: 'what I knew about the program', calendar: 'the calendar event', movies: 'the movie night preferences', writing: 'the writing preferences', dinner: 'the dinner planner', paper: 'the morning paper', earlier: 'the earlier job', offer: 'what I learned about offers', job: 'the unfinished job', fact: 'what I remembered', setup: 'the setup', routine: 'the routine', rule: 'the rule', spelling: 'the spelling', lesson: 'the correction', playlist: 'the playlist', monitor: 'the monitor’s name', deck: 'the deck', guide: 'the study guide', sheet: 'the worksheet', tutorial: 'the tutorial', lab: 'the picture', task: 'the task', widget: 'the card', evidence: 'the table from your files', game: 'the game notes', documents: 'the document from your list', recipe: 'the recipe', filling: 'the list' };
+const NAMES = { pace: 'how long my jobs take', lately: 'which pages you opened', typed: 'the unfinished typing', browserlink: 'the saved browser item', manuscript: 'the review of your long text', signature: 'your signature', programs: 'what I knew about the program', calendar: 'the calendar event', movies: 'the movie night preferences', writing: 'the writing preferences', dinner: 'the dinner planner', paper: 'the morning paper', earlier: 'the earlier job', offer: 'what I learned about offers', job: 'the unfinished job', fact: 'what I remembered', setup: 'the setup', routine: 'the routine', rule: 'the rule', spelling: 'the spelling', lesson: 'the correction', playlist: 'the playlist', monitor: 'the monitor’s name', deck: 'the deck', guide: 'the study guide', sheet: 'the worksheet', tutorial: 'the tutorial', lab: 'the picture', task: 'the task', widget: 'the card', evidence: 'the table from your files', game: 'the game notes', documents: 'the document from your list', recipe: 'the recipe', filling: 'the list' };
 const SAVES = /\b(?:sav(?:e|ed|ing)|export(?:ed)?|screen ?shots?|download(?:ed)?|(?:made|make|creat(?:e|ed)|wr(?:ite|ote)|new) .{0,40}\b(?:file|document|pdf|folder|note|letter)|write (?:it|that|this) down)\b/i;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const cut = (s, n = 70) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
@@ -22,6 +22,7 @@ module.exports = (ctx) => {
   const KEPT = {
     browserlink: { quiet: true, all: () => parts().browserlink?.list?.() || [], drop: (id) => parts().browserlink.drop(id) },
     manuscript: { all: () => parts().manuscript?.list?.() || [], drop: (id) => parts().manuscript.drop(id) },
+    signature: { quiet: true, all: () => parts().pdf?.list?.() || [], drop: () => parts().pdf.drop() }, // “delete that” never means it, “delete my signature” does
     programs: { quiet: true, all: () => parts().programs?.list?.() || [], drop: (id) => parts().programs.drop(id) },
     calendar: { all: () => parts().calendar?.list(), drop: (id) => parts().calendar.drop(id) },
     movies: { all: () => parts().movies?.list(), drop: (id) => parts().movies.drop(id) },

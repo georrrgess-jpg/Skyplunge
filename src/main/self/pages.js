@@ -34,6 +34,7 @@ const ALSO = {
   comments: '(?:document|word|pdf) comments?|comments? page|work(?:ing)? through (?:the )?comments|feedback in (?:a|my) document',
   doctor: 'spread ?sheet (?:doctor|check|checker|check-?up)|check (?:a |my )?spread ?sheets?|sheet doctor',
   browserlink: 'browser (?:link|extension|connection)s?|extensions?|browser extension settings',
+  pdf: 'pdf(?: tools?| editor| page)|work on a pdf|(?:my )?signature(?: page)?',
   paperwork: 'paperwork|forms?|my details|form filler',
   translation: 'translat(?:e|ion|or)(?: (?:an? )?window| page| tool)?|(?:screen|window) translat(?:ion|or)',
   guard: 'scam (?:guard|checker|protection)|scams?|link checker|check (?:a |the )?links?',

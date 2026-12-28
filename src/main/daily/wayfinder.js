@@ -30,6 +30,7 @@ const pages = {
   manuscript: ['Review a long text', 'long document review'],
   comments: ['Work through comments', 'document comments'],
   doctor: ['Check a spreadsheet', 'spreadsheet doctor'],
+  pdf: ['Work on a PDF', 'pdf page', 'pdf tools', 'pdf editor'],
   programs: ['Programs I know', 'programs you know', 'program guides'],
   tasks: ['Tasks', 'task list', 'to do list', 'reminders and timers'],
 };

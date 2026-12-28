@@ -3,8 +3,8 @@
 // The work is in ../toolkit, and ../parts/toolkit.js connects it. What is said in a whole sentence never gets here.
 const pages = require('../toolkit/pages');
 
-const ACTS = 'merge|split|keep|drop|turn|order|stamp|convert|resize|smaller|unzip|same|biggest|tidy';
-const TYPES = { jpg: 'jpg', jpeg: 'jpg', png: 'png', webp: 'webp', pdf: 'pdf', txt: 'txt', text: 'txt', xlsx: 'xlsx', excel: 'xlsx', csv: 'csv' };
+const ACTS = 'edit|straighten|searchable|merge|split|keep|drop|turn|order|stamp|convert|resize|smaller|unzip|same|biggest|tidy';
+const TYPES = { jpg: 'jpg', jpeg: 'jpg', png: 'png', webp: 'webp', pdf: 'pdf', txt: 'txt', text: 'txt', docx: 'docx', word: 'docx', xlsx: 'xlsx', excel: 'xlsx', csv: 'csv' };
 const need = (v, how) => {
   if (!v) throw new Error(how);
   return v;
@@ -36,7 +36,7 @@ function parse(rest) {
       const s = /^(?:under )?(\d+(?:\.\d+)?) ?(k|m)b?/i.exec(how);
       return { do: 'smaller', under: s ? Math.round(s[1] * (/k/i.test(s[2]) ? 1024 : 1 << 20)) : 0 };
     },
-    unzip: () => ({ do: 'unzip' }), same: () => ({ do: 'twins' }), biggest: () => ({ do: 'room' }), tidy: () => ({ do: 'tidy', by: /month|date/i.test(how) ? 'month' : /kind|type/i.test(how) ? 'kind' : '' }),
+    unzip: () => ({ do: 'unzip' }), edit: () => ({ do: 'edit', how: how.slice(0, 200) }), straighten: () => ({ do: 'straighten' }), searchable: () => ({ do: 'searchable' }), same: () => ({ do: 'twins' }), biggest: () => ({ do: 'room' }), tidy: () => ({ do: 'tidy', by: /month|date/i.test(how) ? 'month' : /kind|type/i.test(how) ? 'kind' : '' }),
   };
   return { act, files: said.replace(/^selected$/i, 'selected').replace(/^made$/i, 'made'), wish: make[act]() };
 }
@@ -48,6 +48,7 @@ function settle({ files, wish }) {
   const { to } = wish, first = files.split('|')[0].trim(), pdf = /\.pdf$/i.test(first);
   if (to === 'pdf') return { do: 'topdf' };
   if (to === 'txt') return { do: 'text' };
+  if (to === 'docx') return { do: 'toword' };
   if (to === 'xlsx' || to === 'csv') return pdf ? { do: 'tables', to } : { do: 'sheet', to };
   return pdf ? { do: 'topics', to } : wish;
 }
@@ -71,7 +72,7 @@ FILES: Downloads\\a.pdf | b.pdf or *.jpg, \`selected\` in File Explorer, \`made\
       words: true,
       lasting: ({ act }) => !/^(?:same|biggest)$/.test(act),
       parse,
-      describe: ({ act }) => ({ merge: 'Putting files together', split: 'Splitting a PDF', convert: 'Converting', resize: 'Changing the size', smaller: 'Making it smaller', unzip: 'Unpacking', same: 'Comparing files', tidy: 'Tidying', biggest: 'Measuring your files' })[act] || 'Changing a PDF',
+      describe: ({ act }) => ({ straighten: 'Laying a scan straight', searchable: 'Reading a scan', merge: 'Putting files together', split: 'Splitting a PDF', convert: 'Converting', resize: 'Changing the size', smaller: 'Making it smaller', unzip: 'Unpacking', same: 'Comparing files', tidy: 'Tidying', biggest: 'Measuring your files' })[act] || 'Changing a PDF',
       run: async (agent, cmd, { batch, signal }) => {
         if (!pack.tools) throw new Error('that is not possible here');
         agent.tried++;

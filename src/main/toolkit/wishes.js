@@ -80,6 +80,17 @@ const CONVERT = [
   re(`(?:convert|turn|change|transform|export|save|make|re-?save) (.+?)(?: (?:from [\\w.]+))? (?:in ?to|to|as|into the format) ${TARGET}`),
   re(`(?:make|create) (?:an? )?(?:separate )?(pictures?|images?|pngs?|jpe?gs?)(?: files?)? (?:out of|from|of) (?:(?:each|every|all) (?:the )?pages? (?:of|in) )?(.+)`),
 ];
+const DOCX = '(?:an? )?(?:new |editable |real )*(?:(?:microsoft )?word(?: (?:document|file|doc|format|version))?|docx(?: file)?)';
+const TOWORD = [
+  re(`(?:convert|turn|change|transform|export|save|make|re-?save) (.+?) (?:in ?to|to|as) ${DOCX}`),
+  re(`(?:make|create|give me|get me)(?: me)? ${DOCX} (?:out of|from|of) (.+)`),
+];
+const STRAIGHT = [re('(?:straighten|deskew|de-skew)(?: out| up)? (.+)'), re('(?:turn|make|lay|put|get) (.+?) straight(?: again)?')];
+const SEARCHABLE = [
+  re('make (?:the )?(?:text|words|writing) (?:in|on|of) (.+?) (?:searchable|findable|selectable|copyable)'),
+  re('make (.+?) (?:searchable|findable|selectable)'),
+  re('(?:add|put) (?:a |the )?(?:text layer|searchable text|ocr text) (?:to|into|in|behind|on) (.+)'),
+];
 const GET = '(?:get|extract|pull|take|grab|save|export|copy|put|convert|read|rip|scrape)(?: out)?(?: me)?';
 const TEXT = re(`${GET} (?:all (?:of )?)?(?:the |its )?(?:text|words|contents?)(?: out)? (?:of|from|in|out of) (.+?) (?:in ?to|to|as|in)(?: to)? (?:an? )?(?:new |plain |separate )*(?:text ?(?:file|document)?|txt(?: file)?|notepad(?: file)?|\\.txt(?: file)?)`);
 const TABLE = re(`${GET} (?:all (?:of )?)?(?:the |its |any )*(?:tables?|table data|data|rows|numbers|figures|transactions)(?: out)? (?:of|from|in|out of) (.+?)(?: (?:in ?to|to|as|in)(?: to)? (?:an? |my )?(?:new )?(excel|xlsx|spreadsheet|csv|sheet|workbook)(?: (?:file|sheet|spreadsheet|document|workbook))?)?`);
@@ -208,6 +219,15 @@ function understand(text, { made = '', folder = false } = {}) {
     const spec = pages.read(m[1]), to = target(m[3]);
     w = sure(which(m[2], 'pdf'), 'pdf');
     if (spec && w && isPdf(w, s)) return { do: 'topics', to: to === 'picture' ? 'png' : to, spec, what: w };
+  }
+
+  // --- what goes on inside a PDF, see ../pdf ---
+  if (/^work on this pdf$/i.test(s)) return { do: 'edit', what: meant('this pdf', 'pdf') }; // the button on a PDF that was dropped; other words for it go to ../pdf/voice.js
+  for (const [act, list] of [['toword', TOWORD], ['straighten', STRAIGHT], ['searchable', SEARCHABLE]]) {
+    if (!(m = run(list))) continue;
+    const scan = act !== 'toword' && /\bscan(?:s|ned)?\b/i.test(m[1]); // a scan is a picture to most, and mostly it lies in a PDF
+    w = sure(which(scan ? m[1].replace(/\bscans?\b(?! ?\w*\.)/i, (x) => (/s$/i.test(x) ? 'pdfs' : 'pdf')) : m[1], 'pdf'), 'pdf');
+    if (w && (scan || isPdf(w, m[1]) || (w.it && made === 'pdf')) && !/\b(?:picture|photo|image)\b/i.test(m[1])) return { do: act, what: { ...w, kind: 'pdf', ext: KINDS.pdf.ext } };
   }
 
   // --- pages of a PDF ---

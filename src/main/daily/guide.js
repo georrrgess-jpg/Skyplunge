@@ -69,6 +69,7 @@ const tips = {
   manuscript: 'Open a document and you get a map of it. I tell you what a job costs before I begin.',
   comments: 'Drop in a Word document or a PDF with comments. Say “Do all the small ones” to settle the easy ones at once.',
   doctor: 'Drop a workbook in, or take the one that is open in Excel. Click a number to see where it comes from.',
+  pdf: 'Drop a PDF and choose what to do. Say “Sign this contract”, or “Take out my address and all account numbers”.',
   programs: 'Say “Learn this program” while it’s in front. You can read what I know and take it away here.',
   browserlink: 'Say “Connect to Chrome”. I ask once, then set it up or show you where to press.',
   calendar: 'Switch to Day to see open times. Try “Am I free tomorrow at 10:15 AM?”.',

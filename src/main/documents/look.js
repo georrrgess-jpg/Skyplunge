@@ -16,6 +16,7 @@ const TOOLS = {
   comments: { kinds: ['docx', 'pdf'], least: 1, most: 1 },
   doctor: { kinds: ['xlsx', 'xlsm', 'csv', 'tsv'], least: 1, most: 1 },
   evidence: { kinds: ['pdf', 'docx', 'docm', 'rtf', 'xlsx', 'xlsm', 'pptx', 'pptm', 'md', 'markdown', 'csv', 'tsv', 'txt'], least: 1, most: 60 },
+  pdf: { kinds: ['pdf'], least: 1, most: 1 },
   paperwork: { kinds: ['pdf', 'png', 'jpg', 'jpeg', 'webp'], least: 1, most: 1 },
 };
 const KINDS = [...new Set(Object.values(TOOLS).flatMap((t) => t.kinds))];
@@ -77,7 +78,7 @@ function understand(docs) {
   const sorts = docs.map(sort), all = (kind) => sorts.every((s) => s === kind), n = docs.length, [a, b] = docs;
   const offer = (tool, preset) => ({ tool, ...(preset && { preset }), act: {
     changes: n === 2 ? 'Compare the two' : 'Compare with another version', manuscript: 'Read it and see what I notice', comments: 'Go through its comments', doctor: 'Check it for mistakes',
-    evidence: n === 1 ? 'Take the figures into a table' : 'Put them into one table', paperwork: 'Fill it in' }[tool] });
+    evidence: n === 1 ? 'Take the figures into a table' : 'Put them into one table', pdf: 'Sign it, black something out or change it', paperwork: 'Fill it in' }[tool] });
   const most = Object.entries(sorts.reduce((o, s) => ({ ...o, [s]: (o[s] || 0) + 1 }), {})).filter(([k]) => PRESETS[k]).sort((x, y) => y[1] - x[1])[0]?.[0];
   let best, title, text;
   if (n === 2 && fits('changes', docs)) {
@@ -116,7 +117,7 @@ function understand(docs) {
     title = listOf(n, 'document', 'documents');
     text = tool === 'evidence' ? 'I can put dates, names and amounts out of them side by side.' : n === 2 ? 'I can show you where they differ.' : a.count ? 'About ' + round(a.count) + ' words. What would you like to do with it?' : 'What would you like to do with it?';
   }
-  const others = ['changes', 'evidence', 'manuscript', 'comments', 'doctor', 'paperwork'].filter((t) => t !== best.tool && fits(t, docs)).map((t) => offer(t, t === 'evidence' ? most : undefined));
+  const others = ['pdf', 'changes', 'evidence', 'manuscript', 'comments', 'doctor', 'paperwork'].filter((t) => t !== best.tool && fits(t, docs)).map((t) => offer(t, t === 'evidence' ? most : undefined));
   return { title, text, best, others };
 }
 

@@ -13,6 +13,7 @@ export const TOOLS = {
   manuscript: ['Review a long text', 'Go through a book, thesis or report'],
   comments: ['Work through comments', 'Settle the comments in a document, one by one'],
   doctor: ['Check a spreadsheet', 'Find slips in formulas and sums, and repair a copy'],
+  pdf: ['Work on a PDF', 'Sign it, black something out, change a word'],
   paperwork: ['Fill in a form', 'With the details you gave me, on paper or online'],
   study: ['Study', 'Learn anything by heart with cards'],
   guides: ['Study guides', 'Your notes, short and in order'],

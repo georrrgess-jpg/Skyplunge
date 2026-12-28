@@ -223,7 +223,7 @@ test('Pages are found by the name they have now and by the one they had',async(t
   const {talk,opened,requests} = await require('./all-parts').everyone(t,{real:true,pages});
   const count = requests.length;
   for (const [said,page] of [['open the cost page','coach'],['open cost coach','coach'],['open fill in the rest','finish'],['open finish it','finish'],['open table from files','evidence'],['open the evidence tables','evidence'],
-    ['open review a long text','manuscript'],['open work through comments','comments'],['open document comments','comments'],['open the spreadsheet doctor','doctor'],['open check a spreadsheet','doctor'],['open compare two versions','changes'],['open compare files','changes'],['open setups','spaces'],['open programs I know','programs'],['open quick access','settings#s-panel'],
+    ['open review a long text','manuscript'],['open work through comments','comments'],['open document comments','comments'],['open the spreadsheet doctor','doctor'],['open check a spreadsheet','doctor'],['open work on a pdf','pdf'],['open compare two versions','changes'],['open compare files','changes'],['open setups','spaces'],['open programs I know','programs'],['open quick access','settings#s-panel'],
     ['open the learning page','learn'],['open the everyday page','everyday'],['open automate','automate']]) {
     opened.length = 0;
     await talk.submit(said,{direct:'typed'});

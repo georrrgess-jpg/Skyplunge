@@ -151,16 +151,84 @@ const DO = {
       throw new Error(e?.name === 'PasswordException' ? 'locked' : 'unreadable');
     }
   },
-  async pdfpage({ key, page, dpi = 200, to = 'png', quality = 0.9 }) {
+  /** @param black places that are painted over before it is packed, in points from the top left  @param crop only this part */
+  async pdfpage({ key, page, dpi = 200, to = 'png', quality = 0.9, black = [], most = 8000, crop = null }) {
     const p = await open.get(key).getPage(page), one = p.getViewport({ scale: 1 }), want = dpi / 72;
-    const viewport = p.getViewport({ scale: Math.min(want, 8000 / Math.max(one.width, one.height)) });
+    const viewport = p.getViewport({ scale: Math.min(want, most / Math.max(one.width, one.height)) });
     const c = Object.assign(document.createElement('canvas'), { width: Math.ceil(viewport.width), height: Math.ceil(viewport.height) });
     // A window that is not shown never paints a frame, which 'display' would wait for.
     await p.render({ canvas: c, canvasContext: c.getContext('2d'), viewport, intent: 'print', background: '#ffffff' }).promise;
+    if (black.length) {
+      const x = c.getContext('2d'), k = viewport.scale;
+      x.setTransform(1, 0, 0, 1, 0, 0);
+      x.fillStyle = '#000000';
+      for (const r of black) x.fillRect(Math.floor(r.x * k), Math.floor(r.y * k), Math.ceil(r.w * k) + 1, Math.ceil(r.h * k) + 1);
+    }
+    if (crop) {
+      const k = viewport.scale, w = Math.max(1, Math.round(crop.w * k)), h = Math.max(1, Math.round(crop.h * k)), [part, x] = canvas(w, h);
+      x.drawImage(c, Math.round(crop.x * k), Math.round(crop.y * k), w, h, 0, 0, w, h);
+      p.cleanup();
+      [c.width, c.height] = [0, 0];
+      return { bytes: await bytesOf(part, to, quality), w, h };
+    }
     const blob = await new Promise((r) => c.toBlob(r, TYPES[to], quality));
     p.cleanup();
     [c.width, c.height] = [0, 0];
     return { bytes: new Uint8Array(await blob.arrayBuffer()), w: Math.ceil(viewport.width), h: Math.ceil(viewport.height) };
+  },
+  /**
+   * One picture out of a PDF, point for point; `bytes` is a PDF with nothing else on it.
+   * @param black shapes to paint over (or white, with `light`), `look` shapes to say of whether they are of one color
+   * @param to 'jpg', 'gray' for bare points, or 'bits' for eight of them in a byte
+   */
+  async pdfdots({ bytes, w, h, black = [], look = null, to = 'jpg', light = false }) {
+    if (Math.max(w, h) > SIDE || w * h > AREA) throw new Error('large');
+    const { getDocument, VerbosityLevel } = await pdf(), task = getDocument({ data: bytes, verbosity: VerbosityLevel.ERRORS, wasmUrl: '/pdfjs/wasm/', isEvalSupported: false, stopAtErrors: true });
+    try {
+      const p = await (await task.promise).getPage(1), c = Object.assign(document.createElement('canvas'), { width: w, height: h }), x = c.getContext('2d', { willReadFrequently: true });
+      if (!x) throw new Error('large');
+      await p.render({ canvas: c, canvasContext: x, viewport: p.getViewport({ scale: 1 }), intent: 'print', background: '#ffffff' }).promise;
+      x.setTransform(1, 0, 0, 1, 0, 0);
+      const shape = (q) => { x.beginPath(); q.forEach(([a, b], i) => (i ? x.lineTo(a, b) : x.moveTo(a, b))); x.closePath(); };
+      if (look) {
+        // A JPEG blurs the edge of what was painted, so the outermost points do not count.
+        let blank = true;
+        for (const q of look) {
+          const xs = q.map((v) => v[0]), ys = q.map((v) => v[1]), l = Math.max(0, Math.ceil(Math.min(...xs)) + 3), t = Math.max(0, Math.ceil(Math.min(...ys)) + 3), r = Math.min(w, Math.floor(Math.max(...xs)) - 3), b = Math.min(h, Math.floor(Math.max(...ys)) - 3);
+          if (r <= l || b <= t) continue;
+          const { data } = x.getImageData(l, t, r - l, b - t);
+          let low = 255, high = 0;
+          for (let i = 0; i < data.length; i += 4) {
+            const px = l + ((i / 4) % (r - l)) + 0.5, py = t + Math.floor(i / 4 / (r - l)) + 0.5;
+            if (!q.every(([a, y], k) => { const [a2, y2] = q[(k + 1) % q.length], [a3, y3] = q[(k + 2) % q.length], s = Math.sign((a2 - a) * (y3 - y) - (y2 - y) * (a3 - a)), d = ((a2 - a) * (py - y) - (y2 - y) * (px - a)) / (Math.hypot(a2 - a, y2 - y) || 1); return d * s >= 3; })) continue;
+            const v = (data[i] * 77 + data[i + 1] * 150 + data[i + 2] * 29) >> 8;
+            low = Math.min(low, v), high = Math.max(high, v);
+          }
+          if (high - low > 14) blank = false;
+        }
+        return { blank };
+      }
+      x.fillStyle = light ? '#ffffff' : '#000000';
+      x.strokeStyle = x.fillStyle;
+      x.lineWidth = 2;
+      for (const q of black) shape(q), x.fill(), x.stroke();
+      if (to === 'jpg') {
+        const blob = await new Promise((done) => c.toBlob(done, 'image/jpeg', 0.92));
+        return { bytes: new Uint8Array(await blob.arrayBuffer()), w, h };
+      }
+      const row = to === 'bits' ? Math.ceil(w / 8) : w, out = new Uint8Array(row * h);
+      for (let y = 0; y < h; y += 512) {
+        const many = Math.min(512, h - y), { data } = x.getImageData(0, y, w, many);
+        for (let j = 0, i = 0; j < many; j++) for (let k = 0; k < w; k++, i += 4) {
+          const v = (data[i] * 77 + data[i + 1] * 150 + data[i + 2] * 29) >> 8, o = (y + j) * row;
+          if (to !== 'bits') out[o + k] = v;
+          else if (v > 127) out[o + (k >> 3)] |= 128 >> (k & 7);
+        }
+      }
+      return { bytes: out, w, h };
+    } finally {
+      await task.destroy();
+    }
   },
   /** Where each word stands, with y from the top. */
   async pdfwords({ key, page }) {

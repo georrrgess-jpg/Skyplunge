@@ -24,6 +24,7 @@ const HERE_TOOLS = [
   ['manuscript', 'Review a long text', 'I map your file here. A paused job is kept encrypted until you remove it. Your file stays as it is.'],
   ['comments', 'Work through comments', 'I read the document here and keep nothing of it. Your file stays as it is.'],
   ['doctor', 'Check a spreadsheet', 'I read the workbook here and keep nothing of it. Your file stays as it is.'],
+  ['pdf', 'Work on a PDF', 'I work on a copy in memory and forget it when you leave the page. Your signature is encrypted, and I ask before I use it.'],
   ['programs', 'Programs I know', 'Where a program keeps its buttons, once you said that I may look around. You can forget each one.'],
   ['browserlink', 'Browser link', 'How often I read on each site today, and values you asked me to remember. You can clear both.'],
   ['paperwork', 'My details for forms', 'Encrypted with your Windows account. Once I fill in a web form, the site can see what is in it.'],

@@ -47,6 +47,7 @@ export const COMMANDS = [
   { group: 'Ask', icon: 'manuscript', text: 'Review a long text', send: 'island:home', data: 'manuscript', words: 'long documents manuscript chapters proofread thesis book report', page: 'manuscript' },
   { group: 'Ask', icon: 'comments', text: 'Work through comments', send: 'island:home', data: 'comments', words: 'comments document word pdf google docs review feedback remarks replies resolve tracked changes suggestions', page: 'comments' },
   { group: 'Ask', icon: 'doctor', text: 'Check a spreadsheet', send: 'island:home', data: 'doctor', words: 'spreadsheet doctor excel workbook formulas mistakes errors check audit sums explain sheet', page: 'doctor' },
+  { group: 'Ask', icon: 'pdf', text: 'Work on a PDF', send: 'island:home', data: 'pdf', words: 'sign signature black out redact edit change text stamp page numbers reorder scan straighten searchable word smaller compress', page: 'pdf' },
   { group: 'Ask', icon: 'paperwork', text: 'Fill in a form', send: 'island:home', data: 'paperwork', words: 'paperwork my details fill web form pdf scan contact address', page: 'paperwork' },
   { group: 'Ask', icon: 'guard', text: 'Check a link', send: 'island:home', data: 'guard', words: 'scam guard is this real check mail fraud password site phishing', page: 'guard' },
   { group: 'Ask', icon: 'translation', text: 'Translate a window', send: 'island:home', data: 'translation', words: 'translate screen language original overlay cost', page: 'translation' },
