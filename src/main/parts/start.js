@@ -392,7 +392,7 @@ module.exports = (ctx, { check = checkKey } = {}) => {
     const game = direct && ctx.parts.sidekick && require('../sidekick/phrases').parse(words);
     const question = game && !['open', 'pause', 'resume'].includes(game.kind);
     const personal = talk.personal?.(words) || ctx.parts.guard?.asks?.(words);
-    const inBob = direct && ctx.parts.lessons?.skill?.match(words, { direct: 'typed', wasAsked: talk.asked, running: agent.running });
+    const inBob = direct && ctx.parts.lab?.offline?.(words, { direct: 'typed', wasAsked: talk.asked, running: agent.running });
     if (inBob && !settings.key()) {
       await inBob.run();
       return { taken: true, stays: false };

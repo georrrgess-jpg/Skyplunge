@@ -98,7 +98,6 @@ async function everyone(t, options) {
   add('learn');
   add('learned');
   add('lens');
-  add('lessons');
   add('library');
   add('live-typing');
   add('live', { fetch: options?.fetch });

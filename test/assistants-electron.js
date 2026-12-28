@@ -141,7 +141,7 @@ async function check(mode) {
   for (const part of ['guard', 'paperwork', 'play', 'sidekick', 'translation', 'dinner', 'finish']) ctx.parts[part] = load('parts/' + part)(ctx);
   ctx.parts.paper = load('parts/paper')(ctx,{fetchFeed:async () => [{title:'Fixture news',summary:'Example',date:0,source:'news.example.org',link:'https://news.example.org/story'}]});
   ctx.parts.quick = load('parts/quick')(ctx);
-  ctx.parts.lessons = load('parts/lessons')(ctx);
+  ctx.parts.lab = load('parts/lab')(ctx);
   // Test the real spending view, including IPC and settings updates, with
   // synthetic charges and no connection to the user's settings or account.
   const changes = [];
@@ -421,29 +421,27 @@ async function check(mode) {
   }
   console.log('Verified Movie Night, Calendar, Writing and a completion through the real preload with synthetic input.');
   // Use real main handlers and the isolated renderer. Only speech I/O is stubbed.
-  const lesson = (text) => ctx.parts.lessons.skill.match(text, { direct:'spoken' }).run();
-  lesson('Teach me photosynthesis visually');
-  await wait('!!document.querySelector(".lesson-board svg")');
-  lesson('Next step');
-  lesson('Help more');
-  await wait('!!document.querySelector(".ls-help")');
-  assert.match(spoken.at(-1), /carbon|water|energy/i);
-  say('Where is quiz me?');
+  const lesson = (text) => ctx.parts.lab.skill.match(text, { direct:'spoken' }).run();
+  await lesson('Teach me photosynthesis visually');
+  await wait('!!document.querySelector(".lab-lesson:not([hidden]) .lab-way")');
+  await lesson('Next step');
+  await wait('document.querySelectorAll(".lab-way .was").length === 1');
+  say('Where is guide me?');
   await wait('!!document.querySelector(".way-card")');
   say('Help more');
   await wait('!!document.querySelector(".way-focus")');
-  assert.ok(await run('!!document.querySelector(".lesson-board svg")'));
+  assert.ok(await run('!!document.querySelector(".lab-stage canvas")'));
   say('End tour');
   await wait('!document.querySelector(".way-card")');
-  lesson('Quiz me');
-  await wait('!!document.querySelector("[data-act=hint]")');
-  lesson('Option B');
-  await wait('document.querySelector(".lesson-feedback")?.innerText.includes("Correct")');
+  await lesson('Quiz me');
+  await wait('!!document.querySelector(".lab-options")');
+  await lesson('Option B');
+  await wait('!!document.querySelector(".lab-options .right")');
   say('Open your working ring settings');
   await wait('document.querySelector(".style-nav [aria-pressed=true]")?.textContent === "Working"');
   await run("document.querySelector('dialog.personalize').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))");
   if (await run("!!document.querySelector('dialog.personalize[open]')")) await click('Cancel');
-  console.log('Visual lesson opened by voice, advanced, explained, located a control, checked an answer and opened Working.');
+  console.log('Lesson opened by voice, advanced, located a control, checked an answer and opened Working.');
   for (const stop of quit) stop();
   assert.equal(privacy.active(), false);
   win.destroy();

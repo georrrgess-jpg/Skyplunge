@@ -9,11 +9,17 @@ const trim = (s) => plain(s).replace(PLEASE, '').replace(/ (?:please|now|for me|
 // Things on a PC, and games: to explore or play with those is something else
 const THEIRS = /\b(?:my|files?|folders?|desktop|windows|settings?|options?|menus?|internet|web|websites?|chrome|browser|apps?|programs?|documents?|downloads?|photos?|emails?|e mails?|spotify|songs?|games?|minecraft|chess|solitaire|cards?|youtube|cat|dog|kids?|friends?|you|it|this|that|them|him|her|widgets?|playlists?|music|holograms?|slides?|excel|word|code|repo|project)\b/;
 
-/** @returns { act: 'page' } | { act: 'open', topic, sure } or null. sure: only Discover can be meant */
+/** @returns { act: 'page' } | { act: 'open' | 'teach', topic, sure } or null. sure: only Discover can be meant */
 function opening(text) {
   const s = trim(text).replace(/^(?:open|show me|go to|show) (?=(?:the )?discover\b)/, 'open ');
   if (/^open (?:the )?discover(?: page| tab)?$|^discover$|^(?:show me|open) (?:the )?map of ideas$/.test(s)) return { act: 'page' };
   if (/^what (?:is there|is|can i (?:do|see|explore|try|learn|find)|do you have|have you got|(?:things|topics|pictures) (?:are|do you have)(?: there)?)(?: to (?:do|see|explore|try))? (?:in|on|with|under) (?:the )?discover(?: page| tab)?$|^whats (?:in|on) (?:the )?discover(?: page| tab)?$/.test(s)) return { act: 'page' };
+  // What was once a page of its own, "Visual lessons", is "Teach me" now
+  if (/^(?:(?:open|show me|show|start|go to|bring up) )?(?:the |your )?(?:visual lessons?|lesson studio|picture lessons|visual study(?: tools)?)(?: page| screen| tab)?$/.test(s)) return { act: 'page' };
+  const taught = /^(?:(?:give|show|open|start|make)(?: me)? )?(?:an? |the )?(?:visual |picture )?lessons? (?:on|about|for|in) (.+)$/.exec(s) || /^(?:teach me|show me|explain(?: to me)?|walk me through) (?:about )?(.+?) (?:visually|step by step|with (?:pictures|visuals|animations?|a diagram|a picture)|as a (?:visual )?lesson)$/.exec(s) || /^visually (?:explain|teach me)(?: about)? (.+)$/.exec(s) || /^teach me visually(?: about)? (.+)$/.exec(s);
+  if (taught) return { act: 'teach', topic: core(taught[1]), sure: true };
+  const plainly = /^(?:teach me|give me a lesson on|i want to learn)(?: (?:about|how))? (.+)$/.exec(s);
+  if (plainly && core(plainly[1]).split(' ').length < 5 && !/ (?:let me|so i can|that i can|i can) /.test(` ${plainly[1]} `)) return { act: 'teach', topic: core(plainly[1]), sure: false };
   let m = /^(?:open|show me|show|find|start|let me see|i want to see|can i see) (.+?)(?: (?:thing|one|picture|page|topic))? (?:in|on|from) (?:the )?discover(?: page| tab)?$/.exec(s) || /^discover (?!weekly\b)(.+)$/.exec(s);
   if (m) return { act: 'open', topic: core(m[1]), sure: true };
   m = /^(?:show me|explain(?: to me)?|teach me) (.+?) (?:with )?(?:something|a thing|a model|one) (?:that )?i can (?:play|mess|tinker|experiment|fiddle|interact)(?: around)?(?: with)?$/.exec(s)
@@ -55,7 +61,7 @@ const many = (s) => (/\b(?:a bit|a little|slightly|a touch|somewhat)\b/.test(s) 
 
 /**
  * @param topic with its handles, places and layers  @param now { place, part, v, playing }
- * @returns { act, … } or null: 'set' { id, to }, 'enter' { place }, 'part' { part, place }, 'layer' { id, on }, 'time' { … }, 'task', 'answer', 'what', 'tour', 'stop', 'reset', 'out', 'home', 'zoom', 'large', 'back', 'more', 'near'
+ * @returns { act, … } or null: 'set' { id, to }, 'enter' { place }, 'part' { part, place }, 'layer' { id, on }, 'time' { … }, 'task', 'answer', 'what', 'tour', 'teach', 'stop', 'reset', 'out', 'home', 'zoom', 'large', 'back', 'more', 'near'
  */
 function within(text, topic, now = {}) {
   const s = trim(text).replace(/^what (?:if|happens (?:if|when)|would happen if) /, 'what if '), v = now.v || {};
@@ -63,6 +69,7 @@ function within(text, topic, now = {}) {
   // Getting about
   if (/^(?:go )?back to (?:the |my )?explanation$/.test(s)) return { act: 'back' };
   if (/^(?:guide me|show me around|(?:take|walk|lead|talk) me through(?: it| this)?|give me (?:a|the) tour|start the tour|the tour)$/.test(s)) return { act: 'tour' };
+  if (/^(?:teach me(?: (?:it|this|that|about (?:it|this|that)))?(?: step by step)?|(?:start|give me) (?:the|a) lesson(?: (?:on|about) (?:it|this))?|explain (?:it|this) step by step)$/.test(s)) return { act: 'teach' };
   if (/^(?:stop|end|skip) (?:the )?(?:tour|guiding|guide)(?: me)?$/.test(s)) return { act: 'stop' };
   if (/^(?:zoom|go|come|get|step)(?: back)? (?:out|up)(?: again| of (?:it|there|here|that))?$|^(?:go )?back$|^one level up$/.test(s)) return { act: 'out' };
   if (/^(?:show me )?(?:all of it|everything|the whole(?: thing| picture)?)(?: again)?$|^back to the (?:start|beginning|top|whole)$|^zoom all the way out$/.test(s)) return { act: 'home' };

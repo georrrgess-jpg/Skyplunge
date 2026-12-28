@@ -397,6 +397,7 @@ module.exports = (ctx) => {
     match(text, about) {
       if (!usable(text, about)) return null;
       const w = meant(text);
+      if (w?.do === 'step' && require('../learn/turn')(agent).later('page', text, about)) return null; // “back” in a lesson or a picture is a step there
       if (w) return !['undo', 'redo', 'changed'].includes(w.do) && (w.do !== 'monitor' || reach()) ? answers(() => run(w, text)) : null;
       // “Something for the evening”, out of nowhere: a film, a dinner or a look. The one thing that he has himself is offered.
       const may = !about?.running && Date.now() - (said.text === text ? before : said).at > AWHILE_MS && /^(?:i(?:'d)? (?:want|like|need) |give me |show me )?something\b/.test(flat(text)) && lookFor(flat(text), { about: true })?.name;

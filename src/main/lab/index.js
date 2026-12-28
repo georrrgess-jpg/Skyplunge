@@ -8,14 +8,14 @@
 //     places: [{ id, name, size: metres of its width, parts: [{ id, name, at, label, r, inside, lens, out, what, does }] }],
 //     layers: [{ id, name, on, words }], charts: [{ name, of: 'time' | the id of a value | 'own', id, lines: [[out, hue]], x, y }],
 //     tries: [{ do, hint, when: a formula over values and results, in: a place, so }], notice: [{ ask, answer }],
-//     tour: [{ say, in, part, set, show, t }], near: [[id or a topic, how they hang together]], simple: what is left out }
+//     tour: [{ say, in, part, set, show, t }] (the lesson with its example and its question stands in ./teach), near: [[id or a topic, how they hang together]], simple: what is left out }
 //
 // The names in formulas are the ids of values and results, and `t`.
 const fs = require('fs');
 const path = require('path');
 const { compile } = require('../drawing/formula');
 
-const ORDER = ['engine', 'power', 'heart', 'leaf', 'cell', 'orbits', 'solar', 'plates', 'ramp', 'lens', 'sound', 'chords', 'circuit', 'market', 'interest', 'chance', 'neural'];
+const ORDER = ['engine', 'power', 'heart', 'leaf', 'cell', 'water', 'matter', 'orbits', 'solar', 'plates', 'ramp', 'lens', 'sound', 'chords', 'circuit', 'market', 'interest', 'chance', 'fractions', 'slope', 'neural'];
 let all = null;
 
 /** Puts the trees in place of the formulas, so that the page has nothing to read. */
@@ -44,4 +44,7 @@ function find(name, more = []) {
     || list.find((x) => x.own && names(x).filter((n) => ` ${want} `.includes(` ${n} `)).length > 1) || null; // "friction on a slope" has two of its names
 }
 
-module.exports = { topics, ready, find, core, plain, bare, ORDER };
+/** Only if it is called just that, or by one of its first two other names: "teach me photosynthesis", not "teach me light". */
+const named = (name) => { const want = bare(name); return topics().find((x) => [x.title, x.id, ...String(x.words || '').split(',').slice(0, 2)].map(bare).includes(want)) || null; };
+
+module.exports = { topics, ready, find, named, core, plain, bare, ORDER };

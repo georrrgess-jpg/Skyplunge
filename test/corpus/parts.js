@@ -347,7 +347,7 @@ exports.SAID = {
     '[explained] slower', '[explained] what does that word mean', '[explained] what is an evaporator', '[explained] show me the last step again', '[explained] go back',
     '[over] B', '[over] the second one', '[over] being squeezed',
   ],
-  lessons: [
+  lab: [
     'show me how photosynthesis works step by step', 'teach me fractions visually', 'give me a visual lesson on the water cycle',
   ],
   'explain|question|agent': [

@@ -61,4 +61,29 @@ export function globe(k, x, y, r, { turn = 0, sun = -2.4, air = true, night = 0.
   });
   return k;
 }
+/** Water as it is: one oxygen, two hydrogens at 104.5 degrees. */
+export function h2o(k, x, y, r, turn = 0) {
+  for (const e of [-1, 1]) { const a = turn + Math.PI / 2 + e * 0.912; k.ball(x + Math.cos(a) * r * 0.95, y + Math.sin(a) * r * 0.95, r * 0.62, '#eef0f6', { edge: 0.25 }); }
+  return k.ball(x, y, r, k.dark ? '#d64a54' : '#dc4450', { edge: 0.25 });
+}
+/** A heap of cloud with a flat floor. @param x, y the middle of its floor @param w how wide @param grey 0 white to 1 heavy with rain */
+export function cloud(k, x, y, w, grey = 0, seed = 1) {
+  const { g } = k, day = k.dark ? 0 : 1, hi = mix(mix('#8d9ab8', '#ffffff', day), mix('#5b6680', '#c3ccd8', day), grey), low = mix(mix('#56628a', '#cfdcec', day), mix('#2f3850', '#8593a6', day), grey), h = w * 0.42;
+  const puffs = Array.from({ length: 9 }, (_, i) => { const q = i / 8, up = Math.sin(q * Math.PI) ** 0.7; return [x - w / 2 + q * w, y - h * (0.16 + 0.42 * up) - dice(seed + i) * h * 0.14, w * (0.085 + 0.1 * up + 0.03 * dice(seed * 3 + i))]; });
+  g.save();
+  g.beginPath(); g.rect(x - w, y - h * 2.4, w * 2, h * 2.4); g.clip();
+  g.beginPath();
+  for (const [a, b, r] of puffs) { g.moveTo(a + r, b); g.arc(a, b, r, 0, TAU); }
+  g.roundRect(x - w * 0.52, y - h * 0.34, w * 1.04, h * 0.34 + w * 0.08, w * 0.08);
+  const l = g.createLinearGradient(0, y - h * 1.15, 0, y); l.addColorStop(0, hi); l.addColorStop(1, low); g.fillStyle = l; g.fill();
+  g.clip();
+  for (const [a, b, r] of puffs) { const s = g.createRadialGradient(a - r * 0.35, b - r * 0.4, r * 0.1, a, b, r * 1.05); s.addColorStop(0, alpha(tone(hi, 0.5), 0.75)); s.addColorStop(0.7, alpha(hi, 0.12)); s.addColorStop(1, alpha(low, 0)); g.fillStyle = s; g.beginPath(); g.arc(a, b, r, 0, TAU); g.fill(); }
+  g.restore();
+  return k;
+}
+/** A flake of snow, always with six arms. */
+export function flake(k, x, y, r, turn = 0, col = '#ffffff') {
+  k.at(x, y, turn, () => { for (let i = 0; i < 6; i++) k.at(0, 0, (i / 6) * TAU, () => { k.way([[0, 0], [r, 0]]).line(col, r * 0.11); for (const q of [0.45, 0.72]) k.way([[r * (q + 0.2), -r * 0.2], [r * q, 0], [r * (q + 0.2), r * 0.2]]).line(col, r * 0.085); }); });
+  return k;
+}
 export { smooth };

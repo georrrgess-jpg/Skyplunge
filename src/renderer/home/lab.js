@@ -62,7 +62,7 @@ export async function mount(el, { call, on, ui, go, open: first, detail }) {
     }
     const card = (c) => {
       const canvas = h('canvas', { 'aria-hidden': 'true' }), sofar = c.tries ? `${c.done} of ${c.tries} found` : '';
-      const b = h('button', { class: 'lab-card', onclick: () => open(c.id) }, canvas, h('span', { class: 'lab-card-text' }, h('small', {}, c.subject), h('b', {}, c.title), h('span', {}, c.idea)), c.seen ? h('span', { class: 'lab-so-far' }, c.done >= c.tries && c.tries ? sign('check') : null, sofar) : null);
+      const b = h('button', { class: 'lab-card', onclick: () => open(c.id) }, canvas, h('span', { class: 'lab-card-text' }, h('small', {}, c.subject), h('b', {}, c.title), h('span', {}, c.idea)), c.seen ? h('span', { class: 'lab-so-far' }, c.taught || (c.done >= c.tries && c.tries) ? sign('check') : null, c.taught ? `Learned, ${sofar}` : sofar) : null);
       drawCover(c, canvas, 340, 190);
       return c.own ? b : h('div', { class: 'lab-mine' }, b, icon('bin', `Delete ${c.title}`, () => attempt(async () => { await call('remove', c.id); ui.toast(`“${c.title}” is deleted.`, ['Undo', () => attempt(() => call('undo'))]); })));
     };
@@ -82,7 +82,7 @@ export async function mount(el, { call, on, ui, go, open: first, detail }) {
       if (map) (box.replaceChildren(whole({ h, topics: cards(), open, cover: drawCover, look: looks() }))), (note.hidden = true);
       else sift();
     }
-    el.replaceChildren(ui.head('Discover', 'Pictures you can go into. Move something, and see what follows.'), h('form', { class: 'lab-ask', onsubmit: (e) => e.preventDefault() }, sign('search'), want, does), note, h('div', { class: 'lab-how' }, views), box);
+    el.replaceChildren(ui.head('Discover', 'Pictures you can go into. Move something and see what follows, or press “Teach me”.'), h('form', { class: 'lab-ask', onsubmit: (e) => e.preventDefault() }, sign('search'), want, does), note, h('div', { class: 'lab-how' }, views), box);
     show();
     shelf.again = () => (map ? null : sift());
   }
@@ -210,6 +210,34 @@ export async function mount(el, { call, on, ui, go, open: first, detail }) {
       tasks(true);
     }
 
+    // The lesson: where the tasks stand else, so that it never lies on the picture. It waits for whoever learns.
+    const lesson = h('section', { class: 'lab-lesson', 'aria-label': 'Lesson', hidden: true }), go = (d) => attempt(() => call('lesson', d));
+    const NAMES = { step: 'Step', example: 'Example', quiz: 'Question' };
+    function learns(x) {
+      const was = lesson.x, moved = !was || !x || was.i !== x.i, held = lesson.contains(document.activeElement);
+      lesson.x = x;
+      lesson.hidden = !x;
+      tries.hidden = !!x || !topic.tries?.length;
+      teach.textContent = x ? 'Stop the lesson' : 'Teach me';
+      teach.prepend(sign(x ? 'close' : 'bulb'));
+      teach.classList.toggle('main', !x);
+      stage.el.classList.toggle('taught', !!x);
+      if (!x) { lesson.replaceChildren(); return void (held && teach.focus()); }
+      const nth = {}, way = h('nav', { class: 'lab-way', 'aria-label': 'Steps of the lesson' }, ...x.kinds.map((k, i) => { nth[k] = (nth[k] || 0) + 1; const many = x.kinds.filter((q) => q === k).length > 1, name = `${NAMES[k]}${many ? ` ${nth[k]}` : ''}`; return h('button', { class: i < x.i ? 'was' : '', 'aria-current': i === x.i ? 'step' : null, onclick: () => go({ do: 'to', to: i }) }, k === 'step' ? String(nth[k]) : name, k === 'step' ? h('span', { class: 'sr' }, 'step') : null); }));
+      if (x.kinds.filter((k) => k === 'step').length) for (const [i, b] of [...way.children].entries()) if (x.kinds[i] === 'step') b.setAttribute('aria-label', `Step ${b.firstChild.textContent}`);
+      const options = x.options && h('div', { class: 'lab-options', role: 'group', 'aria-label': x.text }, ...x.options.map((o, i) => {
+        const how = x.right === i ? 'right' : x.wrong.includes(i) ? 'wrong' : '';
+        return h('button', { class: how, disabled: x.solved || how === 'wrong', 'aria-label': `${'ABCD'[i]}: ${o}${how ? `, ${how}` : ''}`, onclick: () => go({ do: 'pick', pick: i }) }, h('i', { 'aria-hidden': 'true' }, how ? sign(how === 'right' ? 'check' : 'close') : 'ABCD'[i]), h('span', {}, o));
+      }));
+      const more = x.solved ? x.why : x.hint, open0 = x.kind === 'quiz' && !x.solved;
+      lesson.replaceChildren(h('div', { class: 'lab-lesson-top' }, way, h('span', { class: 'grow' }), x.i ? button('Before', () => go({ do: 'back' }), 'quiet') : null, open0 && x.options ? (x.hint ? button('Show the answer', () => go({ do: 'reveal' }), 'quiet') : x.hints && button('Hint', () => go({ do: 'hint' }), 'quiet')) : null,
+        open0 && !x.options ? button('Show the answer', () => go({ do: 'reveal' }), 'main') : button(x.i + 1 < x.n ? 'Next' : 'Done', () => go({ do: 'next' }), open0 ? '' : 'main')),
+      h('div', { class: 'lab-lesson-says' }, h('p', { role: 'status', class: x.kind === 'quiz' ? 'ask' : '' }, x.text), x.sum ? h('p', { class: 'lab-sum' }, x.sum) : null), options || '', more ? h('p', { class: `lab-why${x.solved ? ' right' : ''}`, role: 'status' }, more) : '');
+      if (held) (lesson.querySelector('.lab-options button:not(:disabled)') || lesson.querySelector('.btn.main') || lesson.querySelector('.btn'))?.focus();
+      if (moved && !calm()) ui.arrive(lesson.lastElementChild === lesson.firstChild ? lesson : lesson.querySelector('.lab-lesson-says'), { y: 8 });
+      if (!was) lesson.scrollIntoView({ block: 'nearest', behavior: calm() ? 'auto' : 'smooth' });
+    }
+
     // What do you notice?, and how it hangs together
     const notices = (topic.notice || []).map((x, i) => {
       const a = h('p', { class: 'lab-answer', hidden: !knew.has(i) }, x.answer), b = button(knew.has(i) ? 'Hide' : 'Show the answer', () => reveal(i, a.hidden), 'quiet');
@@ -232,10 +260,13 @@ export async function mount(el, { call, on, ui, go, open: first, detail }) {
     home0.hidden = !topic.from;
     const guide = button('Guide me', () => attempt(() => call('guide', { id: topic.id })));
     guide.prepend(sign('speak'));
-    const main = h('div', { class: 'lab-main' }, h('div', { class: 'lab-view' }, h('div', { class: 'lab-frame' }, stage.el, told0), bar, tries), side);
+    const teach = button('Teach me', () => attempt(() => (lesson.x ? call('lesson', { do: 'stop' }) : call('teach', { id: topic.id }))), 'main');
+    teach.prepend(sign('bulb'));
+    teach.hidden = !topic.lesson;
+    const main = h('div', { class: 'lab-main' }, h('div', { class: 'lab-view' }, h('div', { class: 'lab-frame' }, stage.el, told0), bar, lesson, tries), side);
     const listen = paint.voice && listener(); // a sound one can hear
     const root = h('div', { class: `lab hue-${topic.hue || 'blue'}` }, main, below);
-    el.replaceChildren(ui.head(topic.title, topic.idea, ui.acts({ other: [home0, listen, topic.tour?.length ? guide : null] })), root);
+    el.replaceChildren(ui.head(topic.title, topic.idea, ui.acts({ main: teach, other: [home0, listen, topic.tour?.length ? guide : null] })), root);
 
     // --- what can be heard: pure tones, quiet, as long as the button is down ---
     let hush = null, tones = null;
@@ -263,18 +294,19 @@ export async function mount(el, { call, on, ui, go, open: first, detail }) {
     }
 
     // --- what changes it ---
-    let still0 = 0, glide = null;
+    let still0 = 0;
+    const glides = new Map(); // what is on its way, by handle: a step may move several at once
     function touch() { touched = true; stage.dirty = true; report(); }
-    /** @param slowly it goes there, so that one sees it change */
-    function set(id, value, { slowly = false } = {}) {
+    /** @param slowly it goes there, so that one sees it change  @param keep the time is set by whoever asks */
+    function set(id, value, { slowly = false, keep = false } = {}) {
       const x = topic.vars.find((q) => q.id === id);
       if (!x || !Number.isFinite(value)) return;
       const to = x.options ? Math.max(0, Math.min(x.options.length - 1, Math.round(value))) : 'on' in x ? Number(!!value) : nearest(x, value);
-      if (slowly && !x.options && !('on' in x) && !calm()) return void ((glide = { id, x, from: v[id], to, start: performance.now() }));
-      if (glide?.id === id && !slowly) glide = null;
-      put(x, to);
+      if (slowly && !x.options && !('on' in x) && !calm()) return void (to === v[id] ? glides.delete(id) : glides.set(id, { x, from: v[id], to, keep, start: performance.now() }));
+      glides.delete(id);
+      put(x, to, keep);
     }
-    function put(x, to) {
+    function put(x, to, keep = false) {
       if (to === v[x.id]) return;
       const at0 = performance.now();
       if (at0 - still0 > 900) for (const c of charts) c.was = c.spec.of !== x.id && !c.data?.bars && !c.spec.live ? c.data?.lines : null;
@@ -283,7 +315,7 @@ export async function mount(el, { call, on, ui, go, open: first, detail }) {
       rows.get(x.id)(to);
       reckon();
       tones?.();
-      if (time && x.restart && !calm()) at(0), play(true);
+      if (time && x.restart && !keep && !calm()) at(0), play(true);
       plot(true);
       touch();
     }
@@ -313,7 +345,7 @@ export async function mount(el, { call, on, ui, go, open: first, detail }) {
       chips.find((c) => c.dataset.id === id)?.setAttribute('aria-pressed', String(yes));
       touch();
     }
-    function reset() { const was = startOf(topic); glide = null; for (const x of topic.vars) put(x, was[x.id]); at(topic.time?.start ?? 0); plot(true); }
+    function reset() { const was = startOf(topic); glides.clear(); for (const x of topic.vars) put(x, was[x.id]); at(topic.time?.start ?? 0); plot(true); }
     let grown = false, back = null;
     function grow(yes = !grown) {
       if (yes === grown) return;
@@ -402,10 +434,10 @@ export async function mount(el, { call, on, ui, go, open: first, detail }) {
       const moves = playing || !time || paint.lives; // whatever stands still is not drawn again
       if (moves) stage.keepUp(at0 - last);
       last = at0;
-      if (glide) {
-        const q = Math.min(1, (at0 - glide.start) / 700), e = 1 - (1 - q) ** 3, { x, from, to, id } = glide, n = x.log ? from * (to / from) ** e : from + (to - from) * e;
-        put(x, q >= 1 ? to : n);
-        if (q >= 1 && glide?.id === id) glide = null;
+      for (const g of glides.values()) {
+        const q = Math.min(1, (at0 - g.start) / 700), e = 1 - (1 - q) ** 3, { x, from, to } = g, n = x.log ? from * (to / from) ** e : from + (to - from) * e;
+        put(x, q >= 1 ? to : n, g.keep);
+        if (q >= 1 && glides.get(x.id) === g) glides.delete(x.id);
       }
       if (playing && !stage.held) {
         let next = t + dt * pace0 * rate * (paint.pace?.(v) ?? 1);
@@ -446,9 +478,10 @@ export async function mount(el, { call, on, ui, go, open: first, detail }) {
     function act(a) {
       if (!a) return;
       if ('say' in a) says(a.say);
+      if ('lesson' in a) learns(a.lesson);
       if (a.from) home0.hidden = false;
       if (a.reset) reset();
-      for (const [id, value] of Object.entries(a.set || {})) set(id, value, { slowly: true });
+      for (const [id, value] of Object.entries(a.set || {})) set(id, value, { slowly: true, keep: 't' in a });
       for (const [id, yes] of Object.entries(a.show || {})) layer(id, yes);
       if (a.in) stage.enter(a.in);
       if (a.out) stage.out();
