@@ -80,8 +80,10 @@ if (!process.versions.electron) {
     const read = (js) => wc.executeJavaScript(js);
     const stats = () => read("({ hidden: document.querySelector('#seat').hidden, x: document.querySelector('#seat').style.transform, w: document.querySelector('#bob').width, css: getComputedStyle(document.body).pointerEvents })");
     const landed = async (y) => {
-      for (let i = 0; i < 60; i++) {
-        if ((await stats()).x.includes(', ' + y + 'px,') && !b.scene()?.trick) return;
+      // He touches down and springs back a little: only three looks in a row at the same height are a rest.
+      for (let i = 0, still = 0; i < 60; i++) {
+        still = (await stats()).x.includes(', ' + y + 'px,') && !b.scene()?.trick ? still + 1 : 0;
+        if (still === 3) return;
         await sleep(100);
       }
       assert.fail('Still in the air at ' + (await stats()).x);
