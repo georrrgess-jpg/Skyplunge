@@ -150,6 +150,9 @@ test('which sentences change it, and which are about something else', () => {
   const m = house(), act = (t, more) => wanted(t, on(m, more))?.act ?? null;
   for (const [t, what] of [['make it a bit wider', 'size'], ['make it out of gold', 'look'], ['hollow out the house', 'hollow'], ['put another one next to it', 'row'], ['add two windows on the right', 'add'], ['remove the window', 'off'], ['undo', 'undo'], ['add a balcony with flowers', 'wish'], ['give it a swimming pool', 'wish']]) assert.equal(act(t), what, t);
   for (const t of ['add milk to my shopping list', 'make the font bigger', 'move the browser window to the left', 'close it', 'add an event for tomorrow', 'make the presentation shorter', 'put a timer on for five minutes', 'open a new tab', 'make a note', 'add a row to the table']) assert.equal(act(t), null, t);
+  // What they are writing beside it is not worth a paid question about the house.
+  for (const t of ['make the letter shorter', 'make the reply friendlier', 'make it more polite', 'make the essay more formal', 'make it a poem', 'add a comma after hello', 'add a question mark', 'add my name at the end', 'replace the word nice with great', 'change the date to Friday', 'change the subject to Lunch', 'change the password', 'turn the wifi off', 'add a footer', 'add a joke', 'make the introduction shorter', 'add a new line', 'change the language to German']) assert.equal(act(t), null, t);
+  for (const t of ['add a line of trees', 'add a table', 'make it a castle', 'make it look older', 'replace the door with a gate', 'add a garage']) assert.equal(act(t), 'wish', t);
   assert.equal(act('make it wood', { fresh: false }), null, 'after a while "it" is something else');
   assert.equal(act('make the house wood', { fresh: false }), 'look');
   assert.equal(act('undo', { changes: 0 }), null, 'nothing to undo here: it is for another program');
@@ -212,6 +215,8 @@ test('said to him: he changes it, takes it back, and asks the model only for wha
   assert.ok(!of(b.on(), 'Balcony'));
   b.api.once.data = async () => ({ none: true });
   assert.match(await b.say('give it a swimming pool'), /left it as it was/);
+  b.api.once.data = async () => ({ other: true });
+  assert.equal(await b.say('add milk and eggs'), '', 'nothing for a cabin: see together-70 for who gets to hear it');
 });
 
 test('without a key he says what he can change all the same', async (t) => {
