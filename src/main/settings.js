@@ -71,6 +71,12 @@ const DEFAULTS = {
   wakeEase: 'balanced', // strict | balanced | easy: how near to it has to sound
   wakeBare: false, // “Bob, open Chrome” wakes him too, without a “hey”
   wakeSound: false, // a quiet sound once he has heard his name
+  ring: true, // six places at the mouse while a key or a side button is held, see parts/ring.js
+  ringKey: 'Super+Shift+X', // what is held; empty for none
+  ringButton: '', // back | forward: a side button of the mouse, which then does nothing else
+  ringSets: {}, // which place holds what, where they have changed it: { picture: ['pdf', …] }
+  ringSigns: false, // signs without words in it
+  askMenu: true, // “Ask Bob” in the right-click menu of files, see parts/right-click.js
   keepUndo: 7, // days that copies for undoing are kept
   launchAtLogin: false,
   updates: true, // he asks GitHub once a day whether there is a newer Bob, see parts/updates.js

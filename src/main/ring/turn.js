@@ -1,23 +1,9 @@
 'use strict';
 // The way of the hand: where the ring stands, which place the pointer is going to, and what a press comes to. Only numbers.
-const { PLACES } = require('./places');
+const { NEAR, placeAt, spot, step } = require('../../renderer/ring-turn.js'); // the page reckons in the same way
 
 const SIZE = 340; // of the window, in the pixels of the page
-const NEAR = 26; // so far from the middle nothing is chosen yet
 const TAP_MS = 260; // let go within that time, without having gone anywhere, is a tap, and the ring stays open
-const STEP = 360 / PLACES;
-
-/** Which place lies in this direction: 0 is up, then clockwise. -1 near the middle. */
-function placeAt(dx, dy, near = NEAR) {
-  if (Math.hypot(dx, dy) < near) return -1;
-  const turn = (Math.atan2(dx, -dy) * 180) / Math.PI; // 0 up, 90 right
-  return Math.round(((turn + 360) % 360) / STEP) % PLACES;
-}
-/** The middle of a place, for drawing: { x, y } at this distance. */
-function spot(i, far) {
-  const a = (i * STEP * Math.PI) / 180;
-  return { x: Math.sin(a) * far, y: -Math.cos(a) * far };
-}
 
 /**
  * Where the ring goes. It stands around the pointer; at the edge of a screen it moves inwards, and the pointer with it, as
@@ -60,19 +46,6 @@ class Press {
   cancel() {
     return (this.over ||= 'leave');
   }
-}
-
-/** The arrow keys go to the place in their direction, and round the ring from there; Home and End to the first and last. */
-function step(place, key) {
-  const dirs = { ArrowUp: [0, -1], ArrowRight: [1, 0], ArrowDown: [0, 1], ArrowLeft: [-1, 0] }, d = dirs[key];
-  if (key === 'Home') return 0;
-  if (key === 'End') return PLACES - 1;
-  if (!d) return place;
-  if (place < 0) return { ArrowUp: 0, ArrowRight: 1, ArrowDown: 3, ArrowLeft: 5 }[key];
-  // The neighbour that lies more in that direction; at the end of the way, the same place again.
-  const here = spot(place, 1), along = (q) => (q.x - here.x) * d[0] + (q.y - here.y) * d[1];
-  const next = [(place + 1) % PLACES, (place + PLACES - 1) % PLACES].map((i) => ({ i, a: along(spot(i, 1)) })).sort((a, b) => b.a - a.a)[0];
-  return next.a > 0.1 ? next.i : place;
 }
 
 module.exports = { SIZE, NEAR, TAP_MS, placeAt, spot, stand, Press, step };

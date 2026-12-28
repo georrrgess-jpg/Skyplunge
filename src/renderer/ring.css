@@ -1,0 +1,80 @@
+/* The ring at the mouse; see ring.js. The window is see-through, so every part lies on a solid ground of its own.
+   The whole of it grows with the size of the words (--k), so that a place keeps the room that its words need. */
+:root { --text: 1 !important; --ring: #1b1d25; --ring-2: #262934; --hub: #14151b; --rim: rgba(255, 255, 255, 0.12); --deep: 0 8px 26px rgba(0, 0, 0, 0.42), 0 1px 3px rgba(0, 0, 0, 0.5); }
+:root[data-look='light'] { --ring: #ffffff; --ring-2: #f1efeb; --hub: #ffffff; --rim: rgba(20, 21, 26, 0.13); --deep: 0 8px 24px rgba(30, 32, 44, 0.24), 0 1px 3px rgba(30, 32, 44, 0.2); }
+:root[data-contrast='high'] { --rim: var(--cream); }
+html, body { height: 100%; overflow: hidden; background: transparent; cursor: default; user-select: none; }
+[hidden] { display: none !important; }
+#all { position: fixed; inset: 0; width: 340px; height: 340px; zoom: var(--k, 1); color: var(--cream); }
+
+/* ------------------------------------------------------------- the places --- */
+.ring { position: absolute; inset: 0; outline: 0; }
+.shape { position: absolute; inset: 0; width: 340px; height: 340px; overflow: visible; filter: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.34)); }
+/* A line of the same color round a smaller shape makes its corners round. */
+.shape .rim { fill: var(--rim); stroke: var(--rim); stroke-width: 14; stroke-linejoin: round; }
+.shape .at { fill: var(--ring); stroke: var(--ring); stroke-width: 12; stroke-linejoin: round; transition: fill var(--d-press), stroke var(--d-press); }
+.shape g.on .at { fill: var(--bob); stroke: var(--bob); }
+.shape g.on .rim { fill: var(--bob); stroke: var(--bob); }
+.shape g.off .at { fill: var(--ring-2); stroke: var(--ring-2); }
+.shape g.off.on:not(.here) .rim { fill: var(--edge); stroke: var(--edge); }
+.hub { position: absolute; left: 50%; top: 50%; width: 104px; height: 104px; margin: -52px; border-radius: 50%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; padding: 0 9px; background: var(--hub); box-shadow: inset 0 0 0 1px var(--rim), var(--deep); text-align: center; }
+.hub b { font-size: var(--t-2); font-weight: var(--w-2); line-height: var(--lh-1); letter-spacing: -0.01em; }
+.hub span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; max-width: 84px; font-size: var(--t-1); line-height: var(--lh-1); color: var(--dust); overflow-wrap: anywhere; }
+.hub span:empty { display: none; }
+.place { position: absolute; width: 92px; height: 76px; margin: -38px -46px; padding: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; background: none; color: var(--cream); font-size: var(--t-2); font-weight: var(--w-2); line-height: var(--lh-1); letter-spacing: -0.01em; white-space: nowrap; outline: 0; border-radius: var(--r-2); transition: color var(--d-press); }
+.place svg { width: 24px; height: 24px; fill: none; stroke: var(--tint); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; transition: stroke var(--d-press); }
+.place small { font-size: var(--t-1); font-weight: var(--w); line-height: 1.15; color: var(--dust); letter-spacing: 0; font-variant-numeric: tabular-nums; transition: color var(--d-press); }
+.place > * { pointer-events: none; }
+.place.on { color: var(--on-bob); }
+.place.on svg { stroke: var(--on-bob); }
+.place.on small { color: var(--on-bob); }
+.place.off, .place.off.on { color: var(--dust); }
+.place.off :is(svg, small), .place.off.on :is(svg, small) { stroke: var(--dust); color: var(--dust); }
+.place.off svg { opacity: 0.6; }
+/* Where the keyboard is: the whole place gets an edge, which shows on every ground. */
+.shape g.here .rim { fill: var(--cream); stroke: var(--cream); stroke-width: 18; }
+/* What is not known yet: a dot where the sign will be, so that the six places are there from the first moment. */
+.place.blank::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--fill-3); }
+.place.blank.on::before { background: var(--on-bob); }
+.signs .place svg { width: 30px; height: 30px; }
+.signs .place b { display: none; }
+.place b { font: inherit; }
+/* In the first moment it is all there. Only then does it move, a little. */
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion='less']) .ring.opens { animation: ring-opens var(--d-quick) var(--out); }
+  :root:not([data-motion='less']) .place.fresh > * { animation: ring-fills var(--d-quick) ease-out; }
+  :root:not([data-motion='less']) .busy { animation: ring-turns 0.9s linear infinite; }
+}
+@keyframes ring-opens { from { transform: scale(0.94); } }
+@keyframes ring-fills { from { opacity: 0.2; } }
+@keyframes ring-turns { to { transform: rotate(1turn); } }
+.goes { opacity: 0; transition: opacity var(--d-quick) ease-in; }
+
+/* ----------------------------------------------------- a word in the middle --- */
+.word { position: absolute; left: 50%; top: 50%; translate: -50% -50%; display: flex; align-items: center; gap: var(--gap-2); max-width: 260px; margin: 0; padding: 11px 18px; border-radius: 99px; background: var(--hub); box-shadow: inset 0 0 0 1px var(--rim), var(--deep); font-size: var(--t-3); font-weight: var(--w-2); line-height: var(--lh-1); text-align: center; }
+.word.long { border-radius: var(--r-3); font-size: var(--t-2); }
+.busy { flex: none; width: 15px; height: 15px; border-radius: 50%; border: 2px solid var(--fill-3); border-top-color: var(--bob); }
+
+/* ------------------------------------------------------- what came of it --- */
+.card { position: absolute; left: 14px; right: 14px; top: 50%; translate: 0 -50%; max-height: 312px; display: flex; flex-direction: column; border-radius: var(--r-4); background: var(--hub); box-shadow: inset 0 0 0 1px var(--rim), var(--deep); overflow: hidden; user-select: text; }
+.card header { flex: none; display: flex; align-items: center; gap: var(--gap-2); padding: 10px 8px 0 18px; }
+.card h1 { flex: 1; min-width: 0; margin: 0; font-size: var(--t-1); font-weight: var(--w-2); line-height: var(--lh); color: var(--dust); }
+.shut { flex: none; display: grid; place-items: center; width: var(--hit); height: var(--hit); padding: 0; border-radius: 50%; background: none; color: var(--dust); }
+.shut:hover { background: var(--fill-2); color: var(--cream); }
+.shut svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+.text { flex: 0 1 auto; min-height: 0; overflow-y: auto; padding: 2px 18px 8px; font-size: var(--t-3); line-height: var(--lh); white-space: pre-wrap; overflow-wrap: anywhere; outline: 0; }
+.text:focus-visible { box-shadow: inset 0 0 0 2px var(--bob); border-radius: var(--r-1); }
+.acts { flex: none; display: flex; flex-wrap: wrap; gap: var(--gap-2); padding: var(--gap-2) 14px 14px; }
+.acts:empty { display: none; }
+.acts button { min-height: var(--hit); padding: 0 14px; border-radius: 99px; background: var(--fill-2); box-shadow: inset 0 0 0 1px var(--line-2); color: var(--cream); font-size: var(--t-2); font-weight: var(--w-2); }
+.acts button:hover { background: var(--fill-3); }
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* Windows' own colors, where somebody has chosen them */
+@media (forced-colors: active) {
+  .shape .at { fill: Canvas; stroke: Canvas; }
+  .shape .rim { fill: CanvasText; stroke: CanvasText; }
+  .shape g.on .at { fill: Highlight; stroke: Highlight; }
+  .place.on { color: HighlightText; }
+  .hub, .word, .card { border: 1px solid CanvasText; }
+}

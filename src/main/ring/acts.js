@@ -45,8 +45,8 @@ class Acts {
    * @param deps
    *   copy(text, html), aloud(text), think(instructions, payload, max) => JSON, open(url), submit(text) a typed line, draft(text) opens his line with it,
    *   about(thing) opens his line about it, deed(id, files) of ../right-click/deeds.js, files(thing) => paths, snap(thing) => a picture file of what is there,
-   *   copyPicture(file), table(thing) => rows, save(rows, name) => a new Excel file, page(url) => { title, text }, approve(question) => whether, front(win),
-   *   accent(hex), locale, country, languages, now
+   *   copyPicture(file), table(thing) => rows, save(rows) => what is to be told of the new Excel file, show(file) opens it, page(url) => { title, text }, approve(question) => whether, front(win),
+   *   accent(hex) => how it is taken back, rate({ n, code }, to) => what is to be told, note(text), wordsIn(file), locale, country, languages, now
    */
   constructor(deps) {
     Object.assign(this, deps);
@@ -54,7 +54,7 @@ class Acts {
 
   /**
    * @param thing what the eye saw
-   * @returns { word } a word for the middle of the ring, { answer, acts } for his bar, or {} when it is all to be seen anyway
+   * @returns { word } a word for the middle of the ring, { answer, acts: [{ label, run }] } for a card at the mouse, or {} when it is all to be seen anyway
    */
   async run(id, thing) {
     const fn = this[`do_${id}`];
@@ -68,7 +68,7 @@ class Acts {
     if (!flat(s)) throw no('There are no words there');
     return s;
   }
-  told = (text) => ({ answer: text, acts: [{ label: 'Copy', send: 'island:copy', data: text }] });
+  told = (text) => ({ answer: text, acts: [{ label: 'Copy', run: async () => (await this.copy(text), 'Copied') }] });
   async thought(what, payload) {
     const [say, max] = TELL[what], got = await this.think(say, payload, max), text = typeof got?.text === 'string' ? got.text.trim().slice(0, 6000) : '';
     if (!text) throw no('I got no answer to that. Try again in a moment');
@@ -196,10 +196,7 @@ class Acts {
     await this.copy(rows.map((r) => r.join('\t')).join('\n'), require('../ocr/find').grid(rows));
     return { answer: `Copied the table: ${rows.length} rows and ${Math.max(...rows.map((r) => r.length))} columns.` };
   }
-  async do_excel(t) {
-    const rows = await this.rows(t), file = await this.save(rows, 'Table');
-    return { answer: `The table is in “${require('path').basename(file)}”, with ${rows.length} rows.`, acts: [{ label: 'Open', send: 'island:open', data: file }, { label: 'Show in folder', send: 'island:show', data: file }] };
-  }
+  async do_excel(t) { return this.save(await this.rows(t)); }
   async do_addup(t) {
     const all = totals(await this.rows(t));
     if (!all.length) return { answer: 'There is no column of numbers in that table.' };
@@ -215,7 +212,7 @@ class Acts {
   }
   async do_rgb(t) { const s = `rgb(${rgbOf(this.hex(t)).join(', ')})`; await this.copy(s); return { word: s }; }
   async do_shades(t) { const all = shades(this.hex(t)).join('\n'); await this.copy(all); return { answer: `Copied five shades: ${all.split('\n').join(', ')}` }; }
-  async do_mine(t) { await this.accent(this.hex(t)); return { word: 'I like it' }; }
+  async do_mine(t) { const back = await this.accent(this.hex(t)); return { answer: 'I like it. That’s my color now.', acts: [{ label: 'Back to the old one', run: async () => (await back(), 'As before') }] }; }
 
   // --- windows and empty space ----------------------------------------------------------------------------------------
   async window(t, said) {
@@ -229,7 +226,7 @@ class Acts {
   do_other(t) { return this.window(t, 'Move this window to the other screen'); }
   do_top(t) { return this.window(t, 'Keep this window on top'); }
   do_small(t) { return this.window(t, 'Minimize this window'); }
-  async do_shot(t) { const file = await this.snap({ ...t, box: null, whole: true }); await this.copyPicture(file); return { answer: 'Took a picture of the window. It’s on your clipboard, and in your Pictures, in “Bob”.', acts: [{ label: 'Open', send: 'island:open', data: file }] }; }
+  async do_shot(t) { const file = await this.snap({ ...t, box: null, whole: true }); await this.copyPicture(file); return { answer: 'Took a picture of the window. It’s on your clipboard, and in your Pictures, in “Bob”.', acts: [{ label: 'Open', run: () => this.show(file) }] }; }
   async do_screen() { await this.submit('Take a screenshot'); return {}; }
   async do_desktop() { await this.submit('Show the desktop'); return {}; }
   async do_arrange() { await this.submit('Arrange my windows'); return {}; }

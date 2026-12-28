@@ -178,4 +178,4 @@ class Money {
   }
 }
 
-module.exports = { Money, moneyQuestion, heard, PLACES };
+module.exports = { HERE, Money, moneyQuestion, heard, PLACES };
