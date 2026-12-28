@@ -153,7 +153,13 @@ const ROOMS = [
   [/\b(?:nurser(?:y|ies)|(?:kids?|child|children|baby|play) ?s? ?(?:bed)?rooms?)\b/, 'nursery'], [/\b(?:home offices?|office rooms?|work ?rooms?|offices?|librar(?:y|ies)|stud(?:y|ies) rooms?|(?:cosy|cozy|small|modern|quiet|old|wooden|my|the|little) study(?! of)|reading (?:room|nook|corner)s?)\b/, 'study'],
   [/\b(?:living ?rooms?|sitting ?rooms?|lounges?|family rooms?|drawing rooms?|loft|apartments?|flat interior|interiors?|cosy rooms?|cozy rooms?|(?:modern|empty|bright|warm|scandinavian|rustic) rooms?)\b/, 'living'],
 ];
-const roomIn = (t) => (/\b(?:doll|escape|chat|waiting|court|class|ball|show|store|bath ?room (?:sign|scale)|kitchen (?:knife|sink only))\b/.test(t) ? null : ROOMS.find(([re]) => re.test(t))?.[1] || null);
+// "An office chair" is a chair: behind the room itself comes nothing, or a word that goes on about it.
+const GOES_ON = /^(?:$|(?:with|without|in|at|on|and|for|of|that|full|interiors?|designs?|scene|by|from|during|where|which|has|having|looking|overlooking|style|area|corner|space|after|under|next|or|made|painted|decorated|filled|while|as)\b)/;
+const roomIn = (t) => {
+  if (/\b(?:doll|escape|chat|waiting|court|class|ball|show|store)\b/.test(t)) return null;
+  for (const [re, kind] of ROOMS) { const m = re.exec(t); if (m) return GOES_ON.test(t.slice(m.index + m[0].length).trim()) ? kind : null; }
+  return null;
+};
 // wall, floor, the large piece, what stands out, wood
 const LOOKS = {
   warm: ['#f0dfc8', '#c08a5c', '#5f8a7c', '#d9804f', '#a9774c'], sage: ['#d3dcc9', '#c89f72', '#e3b878', '#c8604a', '#9a6e48'], blue: ['#cfdde6', '#c9a27a', '#3f6284', '#e6a94c', '#a97f55'], rose: ['#f1dad2', '#bf9068', '#a85f62', '#e0b04a', '#a9774c'], stone: ['#e6e3dc', '#b8a58d', '#6d7886', '#d08a56', '#8f6f52'], deep: ['#3f5a5e', '#a9764c', '#d9a05b', '#e6cfa6', '#8a5f3f'],

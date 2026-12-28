@@ -28,7 +28,8 @@ test('a room is furnished, in the colours that were said, and nobody is in it wh
 });
 
 test('what only sounds like a room is none, and what he cannot show is left to others', () => {
-  for (const t of ['a waiting room', 'a court room', 'a study of a horse', 'an escape room']) assert.equal(roomIn(t), null, t);
+  for (const t of ['a waiting room', 'a court room', 'a study of a horse', 'an escape room', 'an office chair', 'a kitchen table', 'a bathroom mirror', 'a library card', 'a kitchen knife']) assert.equal(roomIn(t), null, t);
+  for (const [t, kind] of [['a living room interior', 'living'], ['a kitchen at night', 'kitchen'], ['a bedroom design in blue', 'bedroom'], ['an old library full of books', 'study']]) assert.equal(roomIn(t), kind, t);
   assert.equal(compose('a living room with a pool table').sure, false);
   assert.equal(compose('a kitchen with a hologram machine').sure, false);
 });

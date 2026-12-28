@@ -71,5 +71,7 @@ test('a room is furnished by his own hand, and another layout is another room', 
   const m = s.studio.version.mock, first = sheet(m);
   for (const [other, words] of [[{ turn: 1 }, 'mirrored'], [{ turn: 2 }, 'with the window in the middle'], [{ tint: 1 }, 'in other colours']]) assert.ok(first !== sheet({ ...m, ...other }), words);
   assert.match(first, /<svg/);
+  assert.ok(sheet(mockWish('mock up a room')), 'without a name it is a living room');
+  assert.match((await s.studio.mockUp(mockWish('mock up a living room with a jukebox'))).text, /Not in it yet: jukebox\. Say “paint it”/);
   for (const text of ['mock up a bedroom', 'mock up a small kitchen with blue cupboards', 'mock up a home office']) assert.ok(sheet(mockWish(text)), text);
 });

@@ -235,6 +235,11 @@ function label(m, p, W, H, turn) {
     + `<rect x="240" y="100" width="520" height="1000" fill="url(#round)" opacity="${v.flat || 1}" transform="translate(${n1(from)} 0) scale(${n1((wide / 520) * 1000) / 1000} 1) translate(-240 0)"/></g>`;
 }
 
+/** A room that has no name of its own is furnished as a living room. */
+function furnished(m) {
+  const how = { ratio: SIZE.room[0] / SIZE.room[1], seed: m.wish, turn: m.turn || 0, tint: m.tint || 0 };
+  return compose(m.wish, how) || compose(m.wish.replace(/\brooms?\b/i, 'living room'), how);
+}
 const SIZE = { poster: [1000, 1500], logo: [1500, 1000], label: [1000, 1200], room: [1536, 1024] };
 /**
  * The sketch itself. @param m from mockWish, with turn (which layout) and tint (which colours)
@@ -243,7 +248,7 @@ const SIZE = { poster: [1000, 1500], logo: [1500, 1000], label: [1000, 1200], ro
 function sheet(m) {
   const [W, H] = SIZE[m.kind], turn = m.turn || 0;
   if (m.kind === 'room') {
-    const known = compose(m.wish, { ratio: W / H, seed: m.wish, turn, tint: m.tint || 0 });
+    const known = furnished(m);
     return known?.sure || known?.room ? paint(known.script, { w: W, h: H, medium: 'paint', seed: `${m.wish} ${turn}` }).svg : null;
   }
   const p = palette(m), full = { ...m, word: m.name || titled(m.topic) || 'Your name', thing: thingIn(m.topic) || thingIn(m.name) };
@@ -269,7 +274,8 @@ const methods = {
   mockUp(m, { signal, bill, onBegin = () => {}, change = '' } = {}) {
     const svg = sheet(m);
     if (!svg) return this.create(m.wish, { signal, bill, onBegin, hand: true });
-    const [w, h] = SIZE[m.kind], base = commission(m.wish), c = { ...base, n: 1, quality: 'medium', background: 'opaque', loose: false, size: FORMATS[m.kind === 'room' || m.kind === 'logo' ? 'landscape' : 'portrait'], format: m.kind === 'room' || m.kind === 'logo' ? 'landscape' : 'portrait', title: cap(m.name && m.kind !== 'room' ? `${m.name}, ${NOUN[m.kind]}` : base.title) };
+    // What he cannot draw he says, rather than leave them looking for it.
+    const without = m.kind === 'room' && !change ? furnished(m).missed : [], [w, h] = SIZE[m.kind], base = commission(m.wish), c = { ...base, n: 1, quality: 'medium', background: 'opaque', loose: false, size: FORMATS[m.kind === 'room' || m.kind === 'logo' ? 'landscape' : 'portrait'], format: m.kind === 'room' || m.kind === 'logo' ? 'landscape' : 'portrait', title: cap(m.name && m.kind !== 'room' ? `${m.name}, ${NOUN[m.kind]}` : base.title) };
     return this.work(async (stop, job) => {
       if (change && this.now) job.id = this.now.id;
       else this.wait(job, { ...c, size: [w, h] }, 'Bob is sketching it');
@@ -278,7 +284,7 @@ const methods = {
       if (!change) await this.watch(job.id, await this.easel.read({ src: image, most: 760 }, stop), stop, { ms: 2600 }).catch((e) => { if (stop.aborted) throw e; });
       if (stop.aborted) throw Object.assign(new Error('stopped'), { code: 'stopped' });
       this.keep({ c, image, mock: m, did: change || 'My sketch' }, { fresh: !change, id: job.id });
-      return { ok: true, text: change ? '' : `Here’s a sketch.${this.maker.model ? ` Say “paint it” and OpenAI paints it for about ${this.inCents(this.mockCost(m))}.` : ''}`, note: `On the board: your own free sketch of ${c.title}. "paint it", "another layout" and "other colours" work on it.` };
+      return { ok: true, text: change ? '' : `Here’s a sketch.${without.length ? ` Not in it yet: ${without.slice(0, 3).join(', ')}.` : ''}${this.maker.model ? ` Say “paint it” and OpenAI paints it for about ${this.inCents(this.mockCost(m))}.` : ''}`, note: `On the board: your own free sketch of ${c.title}. "paint it", "another layout" and "other colours" work on it.` };
     }, { signal, bill, title: c.title }).catch((e) => ({ ok: false, text: e.message }));
   },
   inCents: (usd) => (usd < 1 ? `${Math.max(1, Math.round(usd * 100))} cents` : `$${usd.toFixed(2)}`).replace(/^1 cents$/, '1 cent'),
