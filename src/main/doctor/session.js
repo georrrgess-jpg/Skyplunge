@@ -5,7 +5,7 @@ const path = require('node:path');
 const { read } = require('./book');
 const { Model } = require('./model');
 const { Labels } = require('./labels');
-const { Checks, KINDS, isSum, many } = require('./checks');
+const { Checks, KINDS, isSum, many, asNumber } = require('./checks');
 const { weigh, plan, ends, rowsShown } = require('./weigh');
 const { effect, fill, UNKNOWN, isErr } = require('./calc');
 const { write } = require('./formula');
@@ -17,6 +17,18 @@ const trace = require('./trace');
 const { map } = require('./map');
 
 const flat = (v, look, late) => (v === UNKNOWN ? 'not known' : show(v, look, { late }));
+
+/** The number that somebody types: “$1,200”, “12,5”, “10%”, “(5)”. @returns [], or one number, or two where a mark can be either */
+function readings(s) {
+  if (/^[-+]?\d+(?:[.,]\d+)?e[-+]?\d{1,3}$/i.test(s)) return [Number(s.replace(',', '.'))].filter(Number.isFinite);
+  const money = /[$€£¥]|\b(?:usd|eur|gbp|chf|euros?|dollars?|pounds?)\b/i.test(s), bare = s.replace(/\b(?:usd|eur|gbp|chf|euros?|dollars?|pounds?)\b/gi, '').trim().replace(/^([-+(]?)\s*([.,]\d)/, '$10$2').replace(/^\+/, ''), got = asNumber(bare);
+  if (!got) return [];
+  const three = /^[-(]?\s*(\d{1,3})[.,](\d{3})\s*[)%]?$/.exec(bare.replace(/[$€£¥\s]/g, ''));
+  if (!three || three[1] === '0') return [got.v];
+  // Money has no thousandths, so there it is a thousand.
+  const sign = Math.sign(got.v) || 1, part = /%/.test(bare) ? 100 : 1, whole = (sign * Number(three[1] + three[2])) / part;
+  return money ? [whole] : [whole, (sign * Number(`${three[1]}.${three[2]}`)) / part];
+}
 
 class Session {
   constructor(bytes, kind, { links = null, file = '' } = {}) {
@@ -108,17 +120,19 @@ class Session {
     const reached = [...now.values.keys()].filter((c) => c.f !== undefined || f.cells.includes(c));
     const row = (c) => { const a = before(c), b = after(c); return { at: this.labels.at(c, f.n), n: c.n, name: this.labels.of(c) || this.labels.at(c), before: flat(a, c.look, this.late), after: flat(b, c.look, this.late), same: a !== UNKNOWN && b !== UNKNOWN && (typeof a === 'number' && typeof b === 'number' ? Math.abs(a - b) < 1e-9 * Math.max(1, Math.abs(a)) : flat(a, c.look) === flat(b, c.look)), by: typeof a === 'number' && typeof b === 'number' ? flat(b - a, c.look, this.late) : '' }; };
     return {
-      finding: this.view(f), option: pick.id, options: f.options.map(({ id: i, label }) => ({ id: i, label })), clash,
+      finding: this.view(f), option: pick.id, ...(pick.readings && { readings: pick.readings, as: pick.as }), options: f.options.map(({ id: i, label }) => ({ id: i, label })), clash,
       totals: this.totals(reached).map(row),
       cells: pick.edits.slice(0, 40).map((e) => ({ at: this.labels.at(e.cell, f.n), before: this.content(e.cell), after: e.tree ? `=${write(e.tree)}` : e.day ? day(e.v, this.late) : flat(e.v, e.cell.look, this.late), value: flat(after(e.cell), e.day ? { kind: 'date' } : e.cell.look, this.late) })), rest: Math.max(0, pick.edits.length - 40), show: pick.show ? pick.label : '',
       reached: reached.filter((c) => !pick.edits.some((e) => e.cell === c)).length, unknown: [...now.values.values()].filter((v) => v.now === UNKNOWN).length,
     };
   }
+  /** @param own { v, as } `as` which of the two readings is meant, when “1.234” has two */
   typed(f, own) {
-    const s = String(own.v ?? '').trim(), n = Number(s.replace(/,/g, ''));
+    const s = String(own.v ?? '').trim();
     if (!s) throw said('Type a value first.');
     if (s.startsWith('=')) { let tree; try { tree = require('./formula').parse(s); } catch { throw said('I can’t read that formula.'); } return { id: 'own', label: 'Your own', edits: [{ cell: f.cells[0], tree }] }; }
-    return { id: 'own', label: 'Your own', edits: [{ cell: f.cells[0], v: Number.isNaN(n) ? s : n }] };
+    const ways = readings(s), as = ways[own.as] ? Number(own.as) : 0;
+    return { id: 'own', label: 'Your own', edits: [{ cell: f.cells[0], v: ways.length ? ways[as] : s }], ...(ways.length > 1 && { as, readings: ways.map((v) => `Read “${s}” as ${v}${Number.isInteger(v) ? '' : `, which is between ${Math.floor(v)} and ${Math.ceil(v)}`}`) }) };
   }
   content(cell) { return cell.f !== undefined ? `=${cell.f}` : typeof cell.v === 'string' ? `“${cell.v}”` : this.shown(cell); }
   accept(id, option, own) {
@@ -151,4 +165,4 @@ class Session {
     return { bytes, title, cells: s.edits.size, findings: this.accepted.length, left: this.found.length - this.accepted.length };
   }
 }
-module.exports = { Session, isSum };
+module.exports = { Session, isSum, readings };

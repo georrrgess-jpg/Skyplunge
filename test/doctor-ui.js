@@ -83,3 +83,24 @@ test('a file that is no workbook, and one of the old kind', { skip, timeout: 600
   await p.getByText(/damaged|can’t read|not a workbook/i).first().waitFor();
   await clean(r, 'sheet broken');
 });
+
+// A name without a blank in it has no place to break, and must not push the page out of the window.
+const LONG = 'Quarterly_report_of_the_northern_harbor_association_with_all_corrections_final_version_27_approved.xlsx';
+for (const width of [1180, 460]) test(`a very long name, and a number that can be read in two ways, at ${width}`, { skip, timeout: 90000 }, async (t) => {
+  const r = await open(t, { page: 'doctor', width, theme: 'light', once: answer }), { p } = r;
+  await r.drop(r.file(LONG, example().data));
+  await p.locator('.dc-map').waitFor();
+  await clean(r, `sheet long name ${width}`);
+  assert.ok(await p.evaluate(() => [...document.querySelectorAll('.page-head *')].every((e) => e.getBoundingClientRect().right <= innerWidth)), 'the head ends in the window');
+  await r.press('Repair step by step');
+  await p.locator('.dc-totals').waitFor();
+  while (!(await p.locator('.dc-own input').count())) await r.press('Skip');
+  await p.getByText('My own value', { exact: true }).click();
+  await p.locator('.dc-own input').fill('1.234');
+  await r.press('Try it');
+  const ways = p.getByRole('radiogroup', { name: 'What you mean' });
+  assert.deepEqual(await ways.locator('b').allInnerTexts(), ['Read “1.234” as 1234', 'Read “1.234” as 1.234, which is between 1 and 2']);
+  await ways.getByRole('radio').nth(1).check();
+  await p.waitForFunction(() => /1\.23/.test(document.querySelector('.dc-cells ins')?.innerText));
+  await clean(r, `sheet two readings ${width}`);
+});

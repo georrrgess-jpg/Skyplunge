@@ -24,6 +24,13 @@ function groups(session, cells) {
   return [...by].map(([label, l]) => ({ label, cells: l, where: spans(l.map((c) => [c.r, c.c]), 2) })).sort((a, b) => b.cells.length - a.cells.length);
 }
 
+/** The first of each name, and no more of them than are told. */
+function named(labels, cells, most = 6) {
+  const seen = new Set(), out = [];
+  for (const c of cells) { const l = labels.of(c); if (!seen.has(l) && (seen.add(l), out.push(c) >= most)) break; }
+  return out;
+}
+
 function sheetStory(session, n) {
   const { model, labels } = session, s = model.sheets[n], cells = [...s.cells.values()], formulas = cells.filter((c) => c.f !== undefined), numbers = cells.filter((c) => c.f === undefined && typeof c.v === 'number'), used = numbers.filter((c) => model.users(c).size), does = new Map(), from = new Map();
   for (const c of formulas) {
@@ -34,7 +41,7 @@ function sheetStory(session, n) {
     for (const w of own) does.set(w, (does.get(w) || 0) + 1);
     for (const p of model.reads(c)) { const key = p.link !== undefined ? 'another file' : p.n !== undefined && p.n !== n ? `“${model.sheets[p.n].name}”` : ''; if (key) from.set(key, (from.get(key) || 0) + 1); }
   }
-  const out = ends(model, labels, formulas).filter((c, i, all) => all.findIndex((x) => labels.of(x) === labels.of(c)) === i), inputs = groups(session, used.length ? used : numbers), steps = [...does].sort((a, b) => b[1] - a[1]).map(([w]) => w), calc = groups(session, formulas), to = new Set();
+  const out = named(labels, ends(model, labels, formulas)), inputs = groups(session, used.length ? used : numbers), steps = [...does].sort((a, b) => b[1] - a[1]).map(([w]) => w), calc = groups(session, formulas), to = new Set();
   for (const c of cells) if (to.size < 5) for (const u of model.users(c)) if (u.n !== n) to.add(`“${model.sheets[u.n].name}”`);
   const about = !formulas.length ? (numbers.length ? 'It is a list of typed entries; nothing is calculated here.' : 'There is only text here.') : '';
   return {

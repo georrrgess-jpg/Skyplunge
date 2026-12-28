@@ -2,7 +2,7 @@
 // Everything there is in an Excel file: all sheets with the hidden ones, formulas and the results that were saved with
 // them, names, tables, formats and links to other files. It only reads. ./copy.js writes a changed copy.
 const { book } = require('../rules/pages');
-const { readCsv } = require('../toolkit/sheets');
+const { readCsv, number, commaOf } = require('../toolkit/sheets');
 const { plain } = require('../library/office');
 const { spot, read: cellAt, LAST_COLUMN } = require('./refs');
 const { parse, moved, write } = require('./formula');
@@ -141,10 +141,12 @@ function finish(out) {
 /** A list as text has no formulas and no formats, only what was typed. */
 function readList(bytes) {
   const { rows } = readCsv(bytes), sheet = { name: 'List', hidden: false, part: '', cells: new Map(), rows: new Set(), cols: new Set(), wide: new Map(), h: 0, w: 0, kind: 'worksheet' };
+  // "1.234,50": how a column writes its numbers is told by the column, not by the language of this PC.
+  const wide = rows.reduce((n, r) => Math.max(n, r.length), 0), commas = Array.from({ length: Math.min(wide, LAST_COLUMN) }, (_, j) => commaOf(rows.map((r) => r[j])) === true);
   rows.forEach((row, i) => row.forEach((s, j) => {
     const text = s.trim();
     if (!text || j >= LAST_COLUMN) return;
-    const n = /^-?(?:\d{1,15}|\d{0,14}\.\d{1,14})$/.test(text) && !/^-?0\d/.test(text) ? Number(text) : s;
+    const n = /^-?(?:\d{1,15}|\d{0,14}\.\d{1,14})$/.test(text) && !/^-?0\d/.test(text) && !(commas[j] && /\.\d{3}$/.test(text)) ? Number(text) : (commas[j] && /^-?\d[\d.,]*$/.test(text) && number(text, true)?.v) || s;
     sheet.cells.set(spot(i + 1, j + 1), { r: i + 1, c: j + 1, s: 0, look: { kind: 'general' }, v: n, n: 0 });
     if (sheet.cells.size > MOST_CELLS) throw said('This list has more than 600,000 filled cells. That is too much for me at once.');
     sheet.h = Math.max(sheet.h, i + 1);

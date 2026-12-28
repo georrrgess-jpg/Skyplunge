@@ -217,9 +217,43 @@ test('what one says', () => {
   const page = { page: true }, front = { front: true };
   for (const s of ['Check this spreadsheet', 'Bob, please look through my Excel file for mistakes', 'are there any errors in this sheet?', 'What’s wrong with this workbook?', 'open the spreadsheet doctor', 'does this spreadsheet add up', 'can I trust this spreadsheet', 'double-check this excel table for me']) assert.equal(command(s)?.action, 'check', s);
   for (const s of ['explain this sheet', 'what does this workbook do', 'walk me through this spreadsheet']) assert.equal(command(s)?.action, 'explain', s);
-  for (const s of ['Why is this number so high?', 'why is B12 so low', 'where does this number come from', 'why is the number in cell F17 so big']) assert.equal(command(s)?.action, 'why', s);
+  for (const s of ['why is B12 so low', 'why is the number in cell F17 so big', 'why is this number so high in my spreadsheet']) assert.equal(command(s)?.action, 'why', s);
+  // With another program in front it may be the number on a bill there, so then it is not for the spreadsheet check.
+  for (const s of ['Why is this number so high?', 'where does this number come from', 'why is that so high', 'why is profit so low in March', 'why is my total negative', 'what makes up this number']) { assert.equal(command(s), null, s); for (const near of [page, front]) assert.equal(command(s, near)?.action, 'why', s); }
+  assert.equal(command('why is that so high', front).what, 'this number');
+  assert.equal(command('why is profit so low in March', front).what, 'profit in march');
+  for (const s of ['check my budget spreadsheet', 'does this spreadsheet have any errors', 'have a look at my excel sheet and see if anything’s wrong']) assert.equal(command(s)?.action, 'check', s);
+  assert.equal(command('show me the mistakes', front).action, 'check');
+  for (const s of ['what’s going on in this spreadsheet', 'explain this sheet in one minute']) assert.equal(command(s)?.action, 'explain', s);
+  for (const s of ['show me the mistakes', 'check my new bed sheet', 'what makes up this team', 'why is the sea so high in March']) assert.equal(command(s), null, s);
   assert.deepEqual(command('why is the total for March so high', front), { action: 'why', what: 'the total for march' });
   assert.equal(command('fix it', page).action, 'fix');
   for (const s of ['fix it', 'why is the rent so high', 'why is the total so high', 'skip this one', 'check the weather', 'explain this sheet music', 'check my list', 'what does this word mean', 'where does coffee come from', 'why is the sky so high', 'create a spreadsheet', 'check this document for mistakes']) assert.equal(command(s), null, s);
   assert.equal(command('where does the money come from', page), null);
+});
+test('a value of one’s own is read as it is meant, and with two readings one chooses', () => {
+  const { readings } = require('../src/main/doctor/session');
+  for (const [typed, ...want] of [['12,5', 12.5], ['1.234,56', 1234.56], ['1,234.56', 1234.56], ['1,5e3', 1500], ['1.5e3', 1500], ['$1,200', 1200], ['1.200 €', 1200], ['€ 50', 50], ['50 euros', 50], ['10%', 0.1], ['(5)', -5], ['-7', -7], ['.5', 0.5], ['1,234,567', 1234567], ['0,125', 0.125], ['1200', 1200], ['1,234', 1234, 1.234], ['-1.234', -1234, -1.234], ['Lamp'], ['0071'], ['12/5']]) assert.deepEqual(readings(typed), want, typed);
+  const s = look(orders((r) => { r[5][3] = { v: 999, s: 1 }; })), id = s.found[0].id, set = (own) => s.typed(s.found[0], own).edits[0].v;
+  assert.deepEqual([set({ v: '1.234' }), set({ v: '1.234', as: 1 }), set({ v: 'Lamp' })], [1234, 1.234, 'Lamp']);
+  assert.equal(s.step(id, null, { v: '1.234' }).readings.length, 2);
+  assert.equal(s.step(id, null, { v: '12,5' }).readings, undefined);
+});
+test('a lookup is not blamed for the next table on the sheet, only for a column it asks for and does not have', () => {
+  const list = [['Lamp', 48], ['Desk', 310], ['Chair', 95], ['Rug', 75], ['Vase', 12]], made = (range, column) => look([{ name: 'A', rows: [['Article', 'Price', null, 'Order', 'Costs'], ...list.map(([n, p], i) => [n, p, null, list[4 - i][0], [`=VLOOKUP(D${i + 2},${range},${column},FALSE)`, list[4 - i][1]]])] }]);
+  assert.deepEqual(kinds(made('$A$2:$B$6', 2)), []);
+  const wide = [['Article', 'Size', 'Price', null, 'Order', 'Costs'], ...list.map(([n, p], i) => [n, i + 1, p, null, list[4 - i][0], [`=VLOOKUP(E${i + 2},$A$2:$B$6,3,FALSE)`, '#REF!']])], s = look([{ name: 'A', rows: wide }]);
+  assert.ok(s.found.some((f) => f.kind === 'short' && /=VLOOKUP\(E2,\$A\$2:\$C\$6,3,FALSE\)/.test(s.view(f).neighbor)), JSON.stringify(kinds(s)));
+});
+test('a list as text with a comma before the cents is a list of numbers', () => {
+  const s = new Session(Buffer.from('Name;Betrag\nA;1.234,50\nB;999,00\nC;2.000,00\nD;12,50\n'), 'csv', { links: [] });
+  assert.deepEqual([2, 3, 4, 5].map((r) => s.model.cell(0, r, 2).v), [1234.5, 999, 2000, 12.5]);
+  assert.deepEqual(kinds(s), []);
+});
+test('a sheet with 20,000 formulas is explained without a wait', () => {
+  const rows = [['Article', 'Price', 'Amount']];
+  for (let i = 0; i < 20000; i++) rows.push([`Thing ${i}`, 1 + (i % 9), [`=B${i + 2}*2`, 2 + 2 * (i % 9)]]);
+  const s = look([{ name: 'A', rows }]), at = Date.now(), { spoken } = s.explain();
+  assert.ok(Date.now() - at < 3000, `${Date.now() - at} ms`);
+  assert.match(spoken, /What comes out: /);
 });

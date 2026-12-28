@@ -215,6 +215,9 @@ class Checks {
     const good = (i) => { let hit = 0; for (let j = a; j <= b; j++) { const c = get(i, j); if (kind === 'look' ? c && c.v !== null && c.v !== '' : isNum(c) || (c && c.f !== undefined && typeof c.v !== 'string')) hit++; } return kind === 'look' ? hit >= Math.max(1, (b - a + 1) * 0.6) && get(i, a) : hit === b - a + 1; };
     const total = (i) => { for (let j = a; j <= b; j++) { const c = get(i, j); if (isSum(c)) return true; } const c = get(i, a); return this.named(c, down); };
     const rising = (i) => { const c = get(i, a), before = get(from, a); return c && before && c.look.kind === before.look.kind; };
+    // A lookup only wants more columns when it asks for one that its list does not have. The next table on the sheet is none of its business.
+    const sideways = kind === 'look' && down === (p.up.name === 'HLOOKUP');
+    if (sideways && !(answer(p.up) > to - from + 1)) return null;
     const inner = this.aggregates(p, down);
     if (inner) return null;
     if (kind !== 'look' && !good(to)) return null;
@@ -222,7 +225,9 @@ class Checks {
     // Below the range, up to the formula itself or to the end of the data.
     const stop = same && across && own > to ? own : Infinity;
     let i = to + 1, last = null, gap = 0;
-    for (; i < stop && gap < (stop < Infinity ? 3 : 1); i++) {
+    // Neither the word that is looked for nor the formula itself is part of the list.
+    const asks = kind === 'look' && p.up.args[0]?.k === 'ref' && p.up.name !== 'INDEX' && same ? p.up.args[0].a : null, busy = (j) => sideways && (j === own || j === (down ? asks?.r : asks?.c));
+    for (; i < stop && !busy(i) && gap < (stop < Infinity && !sideways ? 3 : 1); i++) {
       if (!good(i)) { gap++; if (stop === Infinity) break; continue; }
       if (total(i) || others(i, 'from') || !rising(i)) { if (total(i)) break; return null; }
       last = i;
@@ -580,6 +585,8 @@ class Checks {
 
 /** The number or the yes or no that is written into a formula, also as TRUE() and -1. */
 const typed = (t) => (!t ? null : t.k === 'num' ? t.v : t.k === 'un' && t.op === '-' && t.a.k === 'num' ? -t.a.v : t.k === 'bool' ? Number(t.v) : t.k === 'fn' && (t.name === 'TRUE' || t.name === 'FALSE') ? Number(t.name === 'TRUE') : null);
+/** Which column of its list a lookup asks for, when that is written as a number. */
+const answer = (fn) => { const t = fn.args[2]; return t?.k === 'num' ? t.v : NaN; };
 const dates = (self, x) => { const p = self.model.reads(x.cell).find((q) => q.node === x.list); return p?.n !== undefined && self.model.cell(p.n, p.r2, p.c1)?.look.kind === 'date'; };
 const swapAll = (tree, from, to) => map(tree, (n) => (n === from || (n.k === from.k && write(n) === write(from)) ? to : null));
 /** Whether a lookup takes what is nearest, and where it looks. */

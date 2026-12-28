@@ -133,6 +133,30 @@ function number(said, comma = false) {
   return { v, s: look };
 }
 
+const COMMAS = new Set(['de', 'fr', 'es', 'it', 'nl', 'pt', 'pl', 'da', 'sv', 'nb', 'nn', 'no', 'fi', 'cs', 'sk', 'hu', 'ro', 'bg', 'hr', 'sl', 'el', 'tr', 'ru', 'uk', 'id']);
+/**
+ * How the numbers of a column are written: by its own values first, "1.299,00" and "12,50", then by the language of the page.
+ * @returns true for 1.234,56, false for 1,234.56, null when "1.299" can be read in two ways and nothing tells which
+ */
+function commaOf(values, lang = '') {
+  let comma = 0, dot = 0, either = 0, high = 0;
+  for (const v of values) {
+    const s = String(v ?? '').trim();
+    if (s.length > 24 || !/^[-−+(]?\s?[€$£]?\s?[-−]?\d[\d.,' \u00a0\u202f]*[)%€$£ ]*$/.test(s)) continue;
+    const n = s.replace(/[^\d.,]/g, '').replace(/[.,]+$/, '');
+    if (/\.\d{3},|,\d{1,2}$|,\d{4,}$|\.\d{3}\.|^0,\d/.test(n)) comma++;
+    else if (/,\d{3}\.|\.\d{1,2}$|\.\d{4,}$|,\d{3},|^0\.\d/.test(n)) dot++;
+    else if (/^\d{1,3}\.\d{3}$/.test(n)) either++;
+    else if (/^\d{1,3},\d{3}$/.test(n)) high++;
+  }
+  if (comma && dot) return null;
+  if (comma || dot) return comma > 0;
+  if (!either && !high) return COMMAS.has(lang);
+  if (either && high) return null;
+  // Groups of three and nothing else: 1.299 is a thousand where a comma is written before the cents, and 1,299 where a point is.
+  return either ? (COMMAS.has(lang) ? true : null) : COMMAS.has(lang) ? null : false;
+}
+
 const names = (sheets) => {
   const used = new Set();
   return sheets.map(({ name }, i) => {
@@ -178,4 +202,4 @@ function writeXlsx(sheets) {
   });
 }
 
-module.exports = { readCsv, writeCsv, readXlsx, writeXlsx, number };
+module.exports = { readCsv, writeCsv, readXlsx, writeXlsx, number, commaOf };
