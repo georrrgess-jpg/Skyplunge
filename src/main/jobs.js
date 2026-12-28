@@ -21,6 +21,7 @@ const { lacking } = require('./crew/check');
 const { siteOf } = require('./web/address');
 const { claims, clash, byTurn, URGENT } = require('./crew/claims');
 const { given } = require('./crew/given');
+const { Line, Beat } = require('./crew/line');
 const { sureOf } = require('./self/sure');
 
 const LANES = 4; // so many run side by side, unless the settings say otherwise
@@ -42,6 +43,7 @@ const NOTE_CHARS = 1600;
 const TOGETHER_MS = 20000; // so long a result waits for those of the same wish, to be told in one go
 const PAUSE_MS = 1200; // hands off for this long is a pause
 const HARD_MS = 30000; // when OpenAI says that it is too much, fewer go on side by side for this long
+const OUTAGES = 3; // so often one job waits for the internet to come back
 const AGAIN_MS = 15 * 60e3;
 const JUST_NOW_MS = 3 * 60e3;
 
@@ -196,6 +198,11 @@ class Jobs {
     this.cardOf = null; // (jobs) => what the bar shows of them, see parts/crew.js
     this.whenOver = []; // (job, state) => void, for those who keep more of a job than this list does
     const { agent } = this;
+    this.line = new Line(() => agent.socket.ready(), {
+      gone: () => talk.active && this.asides.some((j) => j.offline) && talk.emit('caption', { kind: 'say', text: 'The internet is gone. I’ll go on by myself when it’s back.', voice: '' }),
+      back: () => this.side(),
+    });
+    this.beat = new Beat(() => this.ticks());
     agent.on('finished', () => this.over());
     agent.on('caption', (c) => {
       const j = this.current;
@@ -309,6 +316,31 @@ class Jobs {
       job.parked = false;
       this.show();
     }
+  }
+
+  // --- what a job is not to blame for ------------------------------------------------
+  /** Nothing gets out. The job keeps what it has, and goes on when the line is back. @returns whether it is */
+  async online(job, signal) {
+    const from = Date.now();
+    Object.assign(job, { offline: true, detail: 'Waiting for the internet' });
+    try {
+      return await this.duringWait(job, signal, () => this.line.back());
+    } finally {
+      Object.assign(job, { offline: false, detail: '', lost: (job.lost || 0) + Date.now() - from });
+      this.show();
+    }
+  }
+
+  /** For how long a job could do nothing since it last asked, because the PC slept or the line was down. */
+  lostTime(job) {
+    const all = (job.lost || 0) + this.beat.look() - (job.slept || 0), fresh = all - (job.told || 0);
+    job.told = all;
+    return Math.max(0, fresh);
+  }
+
+  /** @returns whether anything is still under way */
+  ticks() {
+    return this.asides.some((j) => j.state === 'background') || !!this.current;
   }
 
   // --- jobs that belong together ---------------------------------------------------
@@ -510,6 +542,9 @@ class Jobs {
       } else if (job.paused && active) {
         phase = 'paused';
         detail = 'Paused';
+      } else if (job.offline && active) {
+        phase = 'blocked';
+        detail = 'Waiting for the internet';
       } else if (job.parked && active) {
         phase = job.resume ? 'resume' : 'attention';
         detail = job.resume ? 'Ready to resume' : 'Waiting for you';
@@ -1056,6 +1091,7 @@ class Jobs {
     for (const job of waiting) {
       // A job may itself reach a user prompt synchronously and call side() again.
       if (job.state !== 'waiting' || !this.asides.includes(job) || !this.due(job)) continue;
+      if (this.line.down && job.kind !== 'pc') continue; // it would only begin with a page that does not come
       if (this.going >= this.places) return;
       // A second desktop job might itself need a window held by the one that lent the place.
       if (usesWindow(job) && this.asides.filter((j) => j.state === 'background' && !j.paused && usesWindow(j)).length >= this.places) continue;
@@ -1084,7 +1120,12 @@ class Jobs {
   async research(job) {
     const { agent } = this;
     const ctl = (job.ctl = new AbortController());
-    const timer = !job.work && setTimeout(() => ctl.abort(), this.times.aside || ASIDE_MS[agent.settings.get('pace')] || ASIDE_MS.other);
+    job.slept = this.beat.look();
+    this.beat.go();
+    let timer = null;
+    // Neither sleep nor a line that was down counts as time that it has taken.
+    const mind = (ms) => (timer = setTimeout(() => (job.offline ? mind(1000) : (ms = this.lostTime(job)) > 0 ? mind(ms) : ctl.abort()), ms));
+    if (!job.work) mind(this.times.aside || ASIDE_MS[agent.settings.get('pace')] || ASIDE_MS.other);
     let text = '';
     try {
       text = await (job.work ? job.work(job, ctl.signal) : this.think(job, ctl.signal));
@@ -1307,13 +1348,28 @@ class Jobs {
         if (good) return keep();
         // A cut-off answer can include paid work even before the first text
         // delta. Leave long fragments for half() and never repeat that work.
-        if (all.trim() || produced) throw e;
+        if (all.trim() || produced) {
+          const half = this.half(job);
+          job.partial = false;
+          // A few words that nobody could use, and no internet at all: they can be had once more.
+          if (half || produced || e.code !== 'network' || job.scrapped || !(await this.line.gone())) throw e;
+          Object.assign(job, { scrapped: true, written: '' });
+          tries = Math.max(tries, 1);
+        }
         if (chat && body.max_tool_calls && !chat.unlimited && /max_tool_calls/.test(`${e.param} ${e.message}`)) {
           chat.unlimited = true;
           continue;
         }
         if (thrift.concede(e, body, 'alongside', { guess: false })) continue;
         // A cut before any event has already been retried by ResponsesSocket.
+        if (e.code === 'network' && !e.cut && tries >= 1 && (job.outages || 0) < OUTAGES) {
+          job.outages = (job.outages || 0) + 1;
+          if (await this.online(job, signal)) {
+            tries = 0;
+            continue;
+          }
+          throw new Error('the internet didn’t come back');
+        }
         if (e.cut || tries >= 2 || !['network', 'incomplete', 'busy', 'rate'].includes(e.code) || e.after > 20000) throw e;
         job.retried = true;
         await new Promise((r) => {

@@ -122,9 +122,21 @@ module.exports = (ctx) => {
       } catch (e) {
         // The socket already reconnects once before the first event. Never
         // buy another copy of a charged step or act on a partial command.
-        if (signal.aborted || billed || all.trim() || e.cut) throw e;
+        if (signal.aborted || billed) throw e;
+        if (all.trim() || e.cut) {
+          // Unless there is no internet at all: nothing of the reply has been acted on, so it can be had once more.
+          if (e.code !== 'network' || job.scrapped || !(await jobs.line.gone())) throw e;
+          job.scrapped = true;
+          tries = Math.max(tries, 1);
+        }
         if (thrift.concede(e, request, kind)) continue;
         if (e.code === 'rate') jobs.easeOff();
+        if (e.code === 'network' && tries >= 1 && (job.outages || 0) < 3) {
+          job.outages = (job.outages || 0) + 1;
+          if (!(await jobs.online(job, signal))) throw Object.assign(new Error('the internet didn’t come back'), { code: 'network' });
+          tries = 0;
+          continue;
+        }
         if (tries >= WAITS.length || !['network', 'incomplete', 'rate', 'busy'].includes(e.code)) throw e;
         job.detail = e.code === 'network' ? 'Waiting for the internet' : 'OpenAI is busy, trying again';
         jobs.show();
@@ -177,7 +189,7 @@ module.exports = (ctx) => {
           jobs.show();
           changed();
         },
-        turn: async () => ({ waited: await jobs.hold(job, signal), said: jobs.heard(job) }),
+        turn: async () => ({ waited: (await jobs.hold(job, signal)) + jobs.lostTime(job), said: jobs.heard(job) }),
         spot: (spot) => {
           job.spot = { ...spot, at: Date.now() };
           agent.crew?.changed();

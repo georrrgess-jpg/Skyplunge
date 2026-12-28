@@ -99,3 +99,71 @@ test('“compare them in a sheet” is a file without the model, with every row 
   assert.equal(made.show.files[0]?.file, path.join(dir, file), 'and it is there to be opened');
   assert.match(b.captions.at(-1), /3 rows/);
 });
+
+// --- without the internet, and after sleep ----------------------------------------------------------
+const gone = () => Object.assign(new Error('No connection to OpenAI.'), { code: 'network' });
+/** A line that can be cut. @returns { cut(on), knocks } */
+function cable(b) {
+  const { socket } = b.agent, { create } = socket, s = { off: false, knocks: 0, asked: 0 };
+  b.talk.jobs.line.times = { first: 10, most: 10, tries: 400, say: 60 };
+  socket.ready = async () => { s.knocks++; if (s.off) throw gone(); };
+  socket.create = async (body, how) => { s.asked++; if (s.off) throw gone(); return create.call(socket, body, how); };
+  return s;
+}
+
+test('when the internet goes, the jobs wait for it, say so once, and go on by themselves', async (t) => {
+  const b = await bob(t), line = cable(b), { jobs } = b.talk;
+  b.answers.push({ re: /poem/, replies: ['Here is your poem.\n\nRain falls on the roof.'] }, { re: /toast/, replies: ['Here is your toast.\n\nTo the two of you, for ever.'] });
+  line.off = true;
+  const both = [jobs.aside('Write a poem about rain'), jobs.aside('Write a toast for the wedding')];
+  await until(() => both.every((j) => j.offline));
+  let items = null;
+  b.agent.on('jobs', (e) => (items = e.items));
+  jobs.show();
+  assert.ok(items.filter((i) => i.detail === 'Waiting for the internet').length >= 2);
+  await until(() => b.captions.some((c) => /internet is gone/.test(c)));
+  const asked = line.asked;
+  line.off = false;
+  await Promise.all(both.map((j) => j.over));
+  assert.deepEqual(both.map((j) => j.ended), ['done', 'done']);
+  assert.equal(line.asked - asked, 2, 'nobody asked OpenAI while there was no line');
+  assert.equal(b.captions.filter((c) => /internet is gone/.test(c)).length, 1);
+});
+
+test('an internet that stays away ends the wait, and the job can be tried again', async (t) => {
+  const b = await bob(t), line = cable(b);
+  Object.assign(b.talk.jobs.line.times, { tries: 3 });
+  line.off = true;
+  const job = b.talk.jobs.aside('Write a poem about rain');
+  await job.over;
+  assert.equal(job.ended, 'failed');
+  assert.match(job.problem, /internet didn’t come back/);
+  assert.ok(!job.retryBlocked);
+});
+
+test('a night of sleep is not time that a job has taken', () => {
+  const beat = new (require('../src/main/crew/line').Beat)(() => true);
+  beat.go();
+  assert.equal(beat.look(beat.at + 5000), 0);
+  assert.equal(beat.look(beat.at + 9000), 0, 'a busy PC is a little late');
+  assert.ok(beat.look(beat.at + 8 * 3600e3) > 7.9 * 3600e3);
+  beat.stop();
+});
+
+test('a reply that was cut off is asked for again only when there was no internet at all', async (t) => {
+  for (const down of [true, false]) {
+    const b = await bob(t), line = cable(b), { create } = b.agent.socket;
+    let n = 0;
+    b.answers.push({ re: /poem/, replies: ['Here is your poem.\n\nRain falls on the roof.'] });
+    b.agent.socket.create = async (body, how) => {
+      if (n++) return create(body, how);
+      line.off = down;
+      how.onDelta('text', 'Here is');
+      setTimeout(() => (line.off = false), 40);
+      throw gone();
+    };
+    const job = b.talk.jobs.aside('Write a poem about rain');
+    await job.over;
+    assert.deepEqual([job.ended, n], down ? ['done', 2] : ['failed', 1]);
+  }
+});

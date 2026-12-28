@@ -166,7 +166,7 @@ module.exports = (ctx) => {
       } : null,
       on: {
         step: (text) => step(job, text),
-        turn: async () => ({ waited: await jobs.hold(job, signal), said: jobs.heard(job) }),
+        turn: async () => ({ waited: (await jobs.hold(job, signal)) + jobs.lostTime(job), said: jobs.heard(job) }),
         spot: (spot) => ((job.spot = { ...spot, at: Date.now() }), changed()),
         window: (win) => ((run.win = win), preview.bind(job, agent.assistPrivate?.(win?.id) ? null : win), changed()),
         opened: (win, target) => talk.workspace?.remember(win, { target, job }),
