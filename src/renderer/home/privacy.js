@@ -26,6 +26,7 @@ const HERE_TOOLS = [
   ['doctor', 'Check a spreadsheet', 'I read the workbook here and keep nothing of it. Your file stays as it is.'],
   ['pdf', 'Work on a PDF', 'I work on a copy in memory and forget it when you leave the page. Your signature is encrypted, and I ask before I use it.'],
   ['programs', 'Programs I know', 'Where a program keeps its buttons, once you said that I may look around. You can forget each one.'],
+  ['keys', 'Quicker ways', 'If you turn it on: which buttons you press in some programs, and how often. Never what you write or which file.'],
   ['browserlink', 'Browser link', 'How often I read on each site today, and values you asked me to remember. You can clear both.'],
   ['paperwork', 'My details for forms', 'Encrypted with your Windows account. Once I fill in a web form, the site can see what is in it.'],
   ['guard', 'Check a link', 'I check links and pages here. I can miss a scam, so stay careful.'],

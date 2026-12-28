@@ -85,6 +85,8 @@ async function everyone(t, options) {
   add('easier');
   add('dinner');
   add('quick');
+  add('quicker');
+  add('times');
   add('paper');
   add('finish');
   add('evidence');
@@ -116,6 +118,7 @@ async function everyone(t, options) {
   add('doctor');
   add('programs');
   add('names');
+  add('terms');
   add('notice', { make: null });
   add('numbers');
   add('ocr');

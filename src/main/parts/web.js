@@ -190,7 +190,7 @@ module.exports = (ctx) => {
           jobs.show();
           changed();
         },
-        turn: async () => ({ waited: (await jobs.hold(job, signal)) + jobs.lostTime(job), said: jobs.heard(job) }),
+        turn: async () => (jobs.counted(job, helper), { waited: (await jobs.hold(job, signal)) + jobs.lostTime(job), said: jobs.heard(job) }),
         spot: (spot) => {
           job.spot = { ...spot, at: Date.now() };
           agent.crew?.changed();

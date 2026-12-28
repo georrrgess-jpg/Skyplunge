@@ -1,0 +1,19 @@
+/* The card with the keys. Its window is a little larger, for the shadow, and clicks go through it. */
+:root { --shade: 0 1px 2px rgba(0, 0, 0, 0.36), 0 6px 18px -4px rgba(0, 0, 0, 0.46); }
+:root[data-look='light'] { --shade: 0 1px 2px rgba(30, 32, 44, 0.12), 0 6px 18px -4px rgba(30, 32, 44, 0.24); }
+html, body { height: 100%; margin: 0; background: transparent; overflow: hidden; user-select: none; }
+#card {
+  position: absolute; left: 12px; top: 8px; max-width: calc(100vw - 24px); box-sizing: border-box; padding: 11px 15px 12px 12px; border-radius: var(--r-3);
+  background: var(--ink-2); color: var(--cream); box-shadow: var(--shade), inset 0 0 0 1px var(--line);
+  display: flex; align-items: center; gap: 12px; opacity: 0; transform: translateY(-4px); transition: opacity var(--d-quick) ease-in, transform var(--d-quick) ease-in;
+}
+.shown #card { opacity: 1; transform: none; transition: opacity var(--d-quick) ease-out, transform var(--d-move) var(--out); }
+#keys { flex: none; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; max-width: 150px; }
+kbd { min-width: 14px; padding: 4px 7px 5px; text-align: center; font: inherit; font-size: var(--t-2); line-height: 1.15; font-weight: var(--w-2); border-radius: var(--r-1); background: var(--fill-2); box-shadow: inset 0 0 0 1px var(--line), inset 0 -2px 0 var(--line); }
+#words { margin: 0; min-width: 0; font-size: var(--t-1); line-height: 1.4; color: var(--dust); }
+#words b { display: block; font-size: var(--t-2); font-weight: var(--w-2); color: var(--cream); }
+.nod #words { display: none; }
+.nod { padding: 8px 12px 8px 10px !important; }
+svg { width: 18px; height: 18px; margin-right: 3px; fill: none; stroke: var(--mint); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+:root[data-motion='less'] #card { transition: none; transform: none; }
+@media (forced-colors: active) { #card, kbd { border: 1px solid CanvasText; } svg { stroke: CanvasText; } }

@@ -120,6 +120,13 @@ body:has([data-state='off']) { cursor: pointer; }
 .meta svg, #watch svg { flex: none; width: calc(16px * var(--sign)); height: calc(16px * var(--sign)); fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .meta svg { color: var(--dust); }
 .meta b { font-weight: var(--w-2); }
+/* What is left of a job that they have asked about: the ring fills, and the minutes stand beside it. */
+.meta.left { min-height: var(--hit-s, 24px); white-space: nowrap; }
+.left svg { rotate: -90deg; }
+.left circle { stroke: var(--line-2); stroke-width: 3; }
+.left .far { stroke: var(--bob); stroke-dasharray: var(--far, 0) 100; transition: stroke-dasharray var(--d-move) var(--out); }
+.left span { color: var(--dust); }
+.left:not(.known) .far { stroke-dasharray: 2 6; }
 
 kbd { font: inherit; }
 .combo, .tips kbd, .hint kbd { display: inline-block; border-radius: 6px; background: var(--fill-2); box-shadow: inset 0 0 0 1px var(--line-2); font-size: var(--t-1); font-weight: var(--w); line-height: 1.35; color: var(--cream); }
@@ -309,9 +316,9 @@ kbd { font: inherit; }
   .launch { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 430px) {
-  .meta svg { display: none; }
+  .meta:not(.left) svg, #leftWhy { display: none; }
   .meta { padding-inline: 4px; }
-  #island:not(.open) .meta { display: none; }
+  #island:not(.open) .meta:not(.left) { display: none; }
   .stop { padding-inline: 8px; gap: 2px; }
   :root[data-text='large'] .stop svg { display: none; }
   :root[data-text='large'] :is(#all, #costCoach) { padding-inline: 6px; }
@@ -319,11 +326,13 @@ kbd { font: inherit; }
   .controls .more { padding-inline: 6px; }
   .controls:has(.call:not(.gone)) :is(.call, .more) i { display: none; }
   .controls .call b { margin-left: 0; }
-  .controls:has(.call:not(.gone), .more:not(.gone)) .meta { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+  .controls:has(.call:not(.gone), .more:not(.gone)) .meta:not(.left) { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
 }
 @media (forced-colors: active) {
   #all, #costCoach, .launch button, .tools button { border: 1px solid ButtonBorder; }
   .stopped .line::before { background: CanvasText; }
+  .left circle { stroke: GrayText; }
+  .left .far { stroke: Highlight; }
   .lids :is(.glint, .moon) { fill: CanvasText; }
 }
 

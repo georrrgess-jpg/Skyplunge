@@ -35,6 +35,7 @@ const { Meant, doubtful } = require('./meant');
 const { Ahead, rest } = require('./ahead');
 const { SENTENCE } = require('./chat');
 const { readings, pieces, onward, switched, refused, pardon } = require('./plainer');
+const dialect = require('./dialect');
 const { mended } = require('./talk/changed');
 const { halves, alarms } = require('./talk/halves');
 const { shared, inOrder } = require('./talk/shared');
@@ -441,16 +442,19 @@ class Session extends EventEmitter {
       const two = this.halves(text);
       if (two) return two;
     }
+    // "Put off the bluetooth" is no line for a list, see dialect/.
+    const about = { terms: this.terms?.() || [] }, meantBy = dialect.sure(text, about).find((t) => this.knows(t));
+    if (meantBy) return { text: meantBy };
     if (this.knows(text)) return as;
     const last = this.answered && Date.now() - this.answered.at < ONWARD_MS && this.answered.request === this.request ? this.answered : null;
     const front = this.windows().find((w) => w.front);
     // "And then zip the folder": work on files waits for the job, which may still be at them.
     const later = this.agent.running && sort(text)?.kind === 'later';
-    const other = [...onward(text, last), ...readings(text, { browser: !!front && isBrowser(front), named: (n) => this.named(n), title: front && !isPrivate(front.title) ? pageTitle(front.title).split(/\s[-–—|]\s/)[0].slice(0, 60).trim() : '', amid: this.agent.running || this.chatted })].find((t) => isStop(t) || (this.knows(t) && !(later && this.skillFor(t)?.files)));
+    const other = [...onward(text, last), ...readings(text, { browser: !!front && isBrowser(front), named: (n) => this.named(n), title: front && !isPrivate(front.title) ? pageTitle(front.title).split(/\s[-–—|]\s/)[0].slice(0, 60).trim() : '', amid: this.agent.running || this.chatted }), ...dialect.readings(text, about)].find((t) => isStop(t) || (this.knows(t) && !(later && this.skillFor(t)?.files)));
     if (other) return { text: other };
     // While a job runs, a second half may be meant for that.
     if (!this.agent.running) for (const way of [shared(text, (n) => this.named(n)), ...pieces(text)].filter(Boolean)) {
-      const parts = way.map((p) => (this.knows(p, true) ? p : readings(p).find((t) => this.knows(t, true))));
+      const parts = way.map((p) => (this.knows(p, true) ? p : [...readings(p), ...dialect.readings(p, about)].find((t) => this.knows(t, true))));
       if (parts.every(Boolean)) return { text, parts: inOrder(parts, text) };
     }
     return as;
@@ -663,7 +667,7 @@ class Session extends EventEmitter {
     const { strip } = this.agent, asked = !start && !this.agent.approval && (this.asked || this.agent.offered?.among) && this.lastLine ? this.lastLine.replace(/\s+/g, ' ').slice(0, 160) : '';
     const tongues = [...new Set((this.languages?.() || []).map((l) => l.split('-')[0].toLowerCase()))].slice(0, 3);
     const speak = tongues.some((l) => l !== 'en') ? ` They speak ${tongues.map((l) => languages().of(l)).join(' or ')}, and names may be in another language.` : '';
-    const keywords = vocabulary({ near: asked ? namesIn(asked) : [], theirs: this.theirNames?.(), apps: this.apps.list, ...(start ? {} : { windows: this.windows().map((w) => w.title), tabs: (!isPrivate(strip?.title) && strip?.names) || [], recent: this.names }) });
+    const keywords = vocabulary({ near: asked ? namesIn(asked) : [], theirs: this.theirNames?.(), apps: this.apps.list, ...this.expected?.(start ? '' : this.windows().find((w) => w.front && !isPrivate(w.title))?.title), ...(start ? {} : { windows: this.windows().map((w) => w.title), tabs: (!isPrivate(strip?.title) && strip?.names) || [], recent: this.names }) });
     return { context: `${ABOUT}${speak}${asked ? ` Bob has just asked them: “${asked}”` : ''}`, keywords, asked };
   }
 
@@ -1521,6 +1525,8 @@ class Session extends EventEmitter {
       if (a === 'no') return /^\W*(?:no+|nope|nah|wait|not|don['’]?t)\b\W+(?:\S+\s+)*\S/i.test(text) && ['fix', 'add', 'swap'].includes(this.during.sort(text).kind) && this.agent.running ? void this.agent.send(text, { how: 'fix', strong: true }) : this.agent.answer(false);
       const each = !guarded && !by && this.answers.several(text, { spoken, during, turn });
       if (each) return each;
+      const timed = !guarded && !by && this.jobs.timed?.(text); // how long, how far: known here, and no answer to the question
+      if (timed) return this.say(text, timed, { aside: true });
       const aside = await this.meanwhile(text, { spoken, turn });
       if (lost() || !this.active) return interrupted();
       return aside || (this.agent.running ? this.during.hear(text, { spoken, turn }) : this.agent.send(text));
@@ -1554,6 +1560,7 @@ class Session extends EventEmitter {
     // "Should I add it to your calendar?" A yes to that is the request itself.
     const offer = !guarded && !this.agent.running && openOffer(this.agent);
     if (!guarded) this.agent.offered = null;
+    this.wasOffered = offer || null; // "how long would that take?" is about it, see parts/times.js
     if (offer) {
       const a = classifyAnswer(text);
       if (offer.next) this.agent.offers?.heard(offer, a);
@@ -1770,8 +1777,9 @@ class Session extends EventEmitter {
    * @param begun what was opened for it already, as lines, when that was all  @param had what was done for it already, in words
    * @param reply true when it answers a question of Bob's, so that it means nothing by itself
    */
-  work(text, { fresh = true, reply = false, menu = null, begun, had = '' } = {}) {
+  work(text, { fresh = true, reply = false, menu = null, begun, had = '', cleared = false } = {}) {
     const { agent } = this;
+    if (!cleared && !reply && this.jobs.asksFirst?.(text, () => this.work(text, { fresh, menu, begun, had, cleared: true }))) return; // over the limit they have set, see parts/times.js
     const taught = this.corrected?.(text);
     const { last: before } = this.jobs, last = before?.good && !before.stale && Date.now() - before.at < 30 * 60e3 ? before.text : '';
     const way = () => agent.routines.ready(text, { place: placeOf(agent.front()), title: this.input.foregroundTitle(), last, begun });

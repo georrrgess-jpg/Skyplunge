@@ -179,9 +179,24 @@ function showStep(open) {
 }
 
 /** Elapsed time, told once a second and only while he works. */
-let ticking = null;
+let ticking = null, whyUntil = 0, ring = null; // { title, far, text, n, of, why }: only there while they have asked for it, see main/parts/times.js
+function renderLeft() {
+  const box = $('left'), { title = '', far = null, text = '', n = 0, of = 0, why = '' } = ring || {}, steps = of ? `${n} of ${of}` : '';
+  box.hidden = !ring;
+  if (!ring) return;
+  box.classList.toggle('known', far !== null);
+  box.style.setProperty('--far', far === null ? 0 : Math.round(far * 100));
+  $('leftSum').textContent = text || steps || '?';
+  const says = [text === 'waits' ? 'waits for you' : text ? `${text === 'soon' ? 'done soon' : `${text} left`}` : 'I can’t tell yet how long', steps && `${steps} done`, why].filter(Boolean).join(', ');
+  box.title = `${title}: ${says}`;
+  box.ariaLabel = box.title;
+  // More time than before is never shown without the reason, which goes again by itself.
+  if (why && why !== $('leftWhy').textContent) (whyUntil = performance.now() + 8000), setTimeout(() => (renderLeft(), render()), 8050);
+  $('leftWhy').textContent = why;
+  $('leftWhy').hidden = !why || performance.now() > whyUntil;
+}
 function renderMeta() {
-  const now = performance.now(), on = !!since && ['thinking', 'acting', 'drawing', 'yielding', 'watching'].includes(state) && now - since >= (plan ? 1000 : 3500);
+  const now = performance.now(), on = !ring && !!since && ['thinking', 'acting', 'drawing', 'yielding', 'watching'].includes(state) && now - since >= (plan ? 1000 : 3500);
   $('meta').hidden = !on;
   if (on) {
     $('clock').textContent = clockText(now - since);
@@ -1212,7 +1227,9 @@ bobApi.on('plan', (p) => {
   renderJobs();
   render();
 });
-bobApi.on('jobs', ({ items = [] } = {}) => {
+bobApi.on('jobs', ({ items = [], ring: left = null } = {}) => {
+  ring = left;
+  renderLeft();
   const was = new Map(jobs.map((j) => [j.id, j.state]));
   jobs = items.filter((j) => !dropped.has(j.id));
   for (const [id, at] of dropped) if (performance.now() - at > 15e3 && !items.some((j) => j.id === id)) dropped.delete(id); // one that is being stopped may be told of once more

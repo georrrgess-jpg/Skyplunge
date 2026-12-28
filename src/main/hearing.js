@@ -31,7 +31,7 @@ function namesIn(title) {
  * @param near names in what he has just asked them  @param theirs names of people and places in their life, see parts/names.js  @param windows, tabs titles, front to back  @param recent names used in this session, newest first
  * @returns at most 80 names, likeliest first
  */
-function vocabulary({ near = [], theirs = [], apps = [], windows = [], tabs = [], recent = [] } = {}) {
+function vocabulary({ near = [], theirs = [], apps = [], windows = [], tabs = [], recent = [], terms = [], trade = [] } = {}) {
   const out = new Map();
   const add = (names, most = MOST) => {
     let n = 0;
@@ -50,10 +50,12 @@ function vocabulary({ near = [], theirs = [], apps = [], windows = [], tabs = []
   windows = windows.filter((w) => !isPrivate(w));
   add(['Bob']);
   add(near, 8);
+  add(terms, 12); // words that they have taught him, see parts/terms.js
   add(recent, 10);
   add(theirs, 24);
   add(windows.map((w) => w.split(/\s[-–—|]\s/).at(-1)).filter((n) => !plain(n)), 12);
   add(windows.flatMap((w) => namesIn(w.replace(/\s[-–—|]\s[^-–—|]*$/, ''))), 12);
+  add(trade, 8); // what is talked about in the program in front, see dialect/trades.js
   add(tabs.flatMap(namesIn), 20);
   add(said.filter((n) => KNOWN.test(n.toLowerCase())));
   add(said.filter((n) => !plain(n)));

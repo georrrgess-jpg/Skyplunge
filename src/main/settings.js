@@ -20,6 +20,10 @@ const DEFAULTS = {
   forward: 'normal', // how much he thinks ahead aloud: 'quiet', 'normal' or 'eager'; see parts/forward.js
   goOn: true, // when they take the mouse, he finishes the job behind their windows; see parts/crew.js
   check: 'long', // long | always | off: which jobs he has looked over before he calls them done
+  quicker: false, // count which buttons with keys of their own are pressed, and show the keys; see parts/quicker.js
+  callMe: 'word', // how he tells that a job is done: 'word', 'sound' or 'light'; see parts/times.js
+  askOverMinutes: 0, askOverCents: 0, // above this he waits for a yes before a job, 0 never
+  sayTimes: false, // say before a long job how long it will take, without being asked
   learning: true, // what they correct is kept, on this PC, and done right the next time
   shortcut: 'Control+Shift+Space',
   shortcutTold: '', // the one of which he has said that another program holds it
@@ -28,6 +32,7 @@ const DEFAULTS = {
   doze: 10, // minutes without a word for him after which he only listens for his name, on this PC; 0 for never
   voice: 'natural', // natural | windows | off
   misheard: {}, // words that he took for others, as they have told him: { crumb: 'Chrome' }, see parts/heard.js
+  halfHour: '', // which hour “half seven” is: 'late' (7:30), 'early' (6:30, as in German), or not asked yet; see parts/terms.js
   spellings: {}, // how names are written that sound otherwise, as they have taught him: { shivon: 'Siobhan' }, see parts/names.js
   conversation: 'quick', // quick | natural: like on the phone, for which OpenAI is paid by the minute; see talk/call.js
   talkLimit: 5, // dollars a day for that

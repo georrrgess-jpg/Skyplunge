@@ -396,7 +396,8 @@ test('the list of jobs carries how far one is and what is left; waiting and slee
   assert.ok(item().left > 8000);
   assert.equal(jobs.outlook([job, { after: [job], state: 'waiting', kind: 'pc', text: 'Tidy my desktop' }]) > 18000, true, 'one after the other');
   assert.equal(jobs.outlook([job, { state: 'waiting', kind: 'web', text: 'x' }]), null, 'and nothing when one of them is unknown');
-  assert.match(jobs.status(), /About 10 seconds more, going by the last times\./);
+  assert.match(jobs.status('how long'), /About 10 seconds more, going by the last times\./);
+  assert.doesNotMatch(jobs.status(), /seconds|minute/, 'and no time for those who have not asked for one');
   gate.resolve('done Tidied.');
   await until(() => job.ended);
 });

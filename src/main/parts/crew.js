@@ -171,11 +171,11 @@ module.exports = (ctx) => {
       } : null,
       on: {
         step: (text) => step(job, text),
-        turn: async () => ({ waited: (await jobs.hold(job, signal)) + jobs.lostTime(job), said: jobs.heard(job) }),
+        turn: async () => (jobs.counted(job, hand), { waited: (await jobs.hold(job, signal)) + jobs.lostTime(job), said: jobs.heard(job) }),
         spot: (spot) => ((job.spot = { ...spot, at: Date.now() }), changed()),
         window: (win) => ((run.win = win), preview.bind(job, agent.assistPrivate?.(win?.id) ? null : win), changed()),
         opened: (win, target) => talk.workspace?.remember(win, { target, job }),
-        office: (name) => ((run.program = name), changed()),
+        office: (name) => ((run.program = job.program = name), changed()),
         disk: () => ((run.program = 'files'), changed()),
         approve: async (question) => {
           run.asks = question;
@@ -662,7 +662,7 @@ module.exports = (ctx) => {
     const owner = asking.open.find((q) => q.up && !q.answered)?.job || jobs.current || jobs.starting || jobs.rendering;
     const ask = agent.approval && owner ? { id: agent.approval.id, question: agent.approval.question, job: owner.id } : null;
     const all = [...(jobs.current && !jobs.current.moved ? [jobs.current] : []), ...jobs.planning, ...pending()];
-    return { revision: ++revision, jobs: all.map(card), past: past.map((p) => ({ ...p, undo: undoable(p) })), ask, lanes: jobs.lanes, going: jobs.going, able: able(), goOn: settings.get('goOn') !== false, active: !!talk.active, ...ctx.parts.deck?.extra(), saved: past.reduce((n, p) => n + (p.kind === 'hands' ? 0 : p.ms), 0) };
+    return { revision: ++revision, jobs: all.map(card), past: past.map((p) => ({ ...p, undo: undoable(p) })), ask, lanes: jobs.lanes, going: jobs.going, able: able(), goOn: settings.get('goOn') !== false, active: !!talk.active, ...ctx.parts.deck?.extra(), ring: jobs.ring?.() || null, saved: past.reduce((n, p) => n + (p.kind === 'hands' ? 0 : p.ms), 0) };
   }
 
   /** The full view shows the same pictures as the Workshop, see parts/deck.js. */
@@ -811,6 +811,8 @@ module.exports = (ctx) => {
     title: p.title, line: p.line, result: p.result, ...(p.show || {}), at: p.over, print: ctx.print,
   }, { dir: path.join(app.getPath('documents'), 'Bob'), as }));
   const handlers = {
+    times: () => ctx.parts.times?.kinds() || [], // how long the kinds of jobs take: only fetched when they open that list
+    timesForget: () => (jobs.pace.forget(), ctx.parts.times?.kinds() || []),
     // Other pages can ask for the job list. Only a visible Workshop asks for pictures.
     state() {
       if (frames.size) currentFrames();

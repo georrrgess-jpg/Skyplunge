@@ -40,6 +40,7 @@ export const TOOLS = {
   crew: ['Workshop', 'See what I am working on'],
   history: ['History', 'What I did, and how to take it back'],
   learned: ['What I’ve learned', 'What you corrected, and what I do now'],
+  quicker: ['Quicker ways', 'Keys for what you press most, and the time they save'],
   programs: ['Programs I know', 'What I know about each program you use'],
 };
 /** The four that show best what he is good for: they stand on Start until something was used. */

@@ -1,0 +1,7 @@
+/* Quicker ways: the keys stand where other rows have their sign, all of one width, so that the words begin in one line. */
+#page .quick-way > .mark:has(.combo) { flex: none; width: auto; min-width: 118px; height: auto; justify-content: start; align-self: center; margin: 0; background: none; box-shadow: none; }
+#page .quick-way .combo { white-space: nowrap; }
+@media (max-width: 720px) {
+  #page .quick-way { padding-left: 0; }
+  #page .quick-way > .mark:has(.combo) { position: static; flex: 1 0 100%; }
+}

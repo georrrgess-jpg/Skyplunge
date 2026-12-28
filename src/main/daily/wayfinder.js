@@ -22,6 +22,7 @@ const pages = {
   widgets: ['Widgets', 'desktop widgets'],
   memory: ['Memory', 'saved memories'],
   learned: ['What I’ve learned', 'corrections', 'learned corrections'],
+  quicker: ['Quicker ways', 'keyboard shortcuts I learned', 'time saved'],
   connections: ['Connections', 'connected apps', 'integrations'],
   news: ['What’s new', 'release notes', 'update notes'],
   privacy: ['Privacy', 'privacy controls'],

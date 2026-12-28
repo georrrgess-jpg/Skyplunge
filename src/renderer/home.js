@@ -78,6 +78,7 @@ const PAGES = [
   { name: 'web', title: 'Background browser', icon: 'globe', of: 'crew', leaf: 'Browser', words: 'web internet research look up results sign-ins signed in' },
   { name: 'learned', title: 'What I’ve learned', icon: 'bulb', of: 'memory', leaf: 'What I’ve learned', words: 'lessons corrections mistakes tricks' },
   { name: 'programs', title: 'Programs I know', icon: 'programs', of: 'memory', leaf: 'Programs I know', words: 'program guides learn this program applications apps teach software menus shortcuts show me how jobs' },
+  { name: 'quicker', title: 'Quicker ways', icon: 'keys', of: 'memory', leaf: 'Quicker ways', words: 'keyboard shortcuts keys faster quicker time saved learn tips' },
   { name: 'quick', title: 'Side panel', icon: 'panelRight', to: 'settings#s-panel', words: 'desktop tools shortcuts favorites pin widgets guide voice help quick access' },
   { name: 'history', title: 'History', icon: 'history', foot: true, words: 'undo lately jobs take back did revert' },
   { name: 'memory', title: 'Memory', icon: 'memory', foot: true, leaf: 'About you', words: 'remember about you facts forget playlists' },

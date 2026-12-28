@@ -35,6 +35,19 @@ const SWITCHES = [
     assert.equal(b.told.findLast(([p]) => p === 'learned')?.[1].on ?? true, kept, 'the open page shows it');
     return kept;
   }],
+  ['quicker', 'turn on quicker ways', 'turn off quicker ways', async (b) => {
+    const on = await page('quicker', 'list')(b);
+    assert.equal(b.told.findLast(([p]) => p === 'quicker')?.[1].on ?? true, on, 'the open page shows it');
+    return on;
+  }],
+  ['sayTimes', 'turn on your time estimates', 'turn off your time estimates', async (b) => {
+    const { jobs } = b.talk, { kept } = jobs.pace, n = b.captions.length;
+    jobs.pace.kept = { files: [60, 62, 64, 61] };
+    jobs.aside('Tidy my downloads', { kind: 'pc', work: () => sleep(500).then(() => 'Tidied.') });
+    await sleep(700);
+    jobs.pace.kept = kept;
+    return b.captions.slice(n).some((c) => /I’ll call you/.test(c.text));
+  }],
   ['share', 'turn on your sharing the PC on two monitors', 'turn off your sharing the PC on two monitors', (b) => (b.parts.share?.share ? b.parts.share.share.on() : b.get('share') !== false)],
   ['goOn', 'keep going when I take the mouse', 'stop going on when I take the mouse', (b) => b.parts.crew.view().goOn],
   ['suggest', 'turn on your suggestions while I write', 'turn off your suggestions while I write', windows('suggest')],

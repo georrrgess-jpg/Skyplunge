@@ -503,6 +503,13 @@ exports.SAID = {
   updates: [
     'whats new in this version', 'which version are you', 'are there any updates for you', 'is there a new version of Bob', 'what do you send out',
   ],
+  terms: [
+    'what words have I taught you', 'which terms have I taught you', 'by the pack I mean the folder with the contracts', 'at work the numbers page means Excel', 'around here EBD stands for end of business day', 'the board pack is what we call the slides for the board',
+  ],
+  quicker: [
+    'is there a faster way to do this?', 'is there a quicker way', 'is there a shortcut for this', 'what’s the shortcut for bold in Word?', 'what is the keyboard shortcut for a new tab in Chrome', 'is there a faster way to add a row in Excel',
+    'how much time have shortcuts saved me', 'which shortcuts have I learned', 'forget which buttons I press',
+  ],
   names: [
     'my name is spelled K A T H', 'when I say G doc I mean Google Docs',
   ],
@@ -513,8 +520,12 @@ exports.SAID = {
     'why do computers get slow', 'why do people forget things',
     'what countries are in G7', 'how do you row a boat', 'what is the total population of France',
   ],
+  times: [
+    '[busy] how far are you?', '[busy] how much longer', '[busy] how long will that take?', '[busy] tell me when it takes longer', 'how long would it take you to compare five laptops', 'which jobs are slow',
+    'call me with a sound when you are done', 'ask me before anything over five minutes', 'always tell me how long it will take', 'don’t ask me about long jobs any more',
+  ],
   jobs: [
-    '[busy] what are you doing', '[busy] how far are you?', '[busy] what\'s next', '[busy] how much longer', '[busy] are you done yet', '[busy] are you still there',
+    '[busy] what are you doing', '[busy] what\'s next', '[busy] are you done yet', '[busy] are you still there',
   ],
   stop: [
     'stop', 'never mind', '[busy] stop', '[busy] cancel that', '[busy] never mind, stop', '[quiz] never mind', 'forget it',

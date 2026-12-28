@@ -262,6 +262,16 @@ test('how far earlier jobs got is kept as well: the model can take it out, and �
   assert.equal(journal.get(job.id), null);
 });
 
+test('which buttons they press is kept as counts, stands in the list, and one sentence deletes it', async (t) => {
+  const b = await set(t), { counts } = b.parts.quicker;
+  counts.pressed('word Ctrl+B');
+  assert.deepEqual(b.parts.saved.kept().filter((x) => x.kind === 'quicker').map((x) => x.name), ['Ctrl+B in Word']);
+  await b.say('delete that');
+  assert.ok(counts.any, 'which “that” never means');
+  assert.match((await b.say('Forget which buttons I press.')).said, /^Done/);
+  assert.equal(counts.any, false);
+});
+
 test('how long jobs take is a few numbers by kind, and one word away from gone', async (t) => {
   const b = await set(t), { pace } = b.parts.crew;
   for (const s of [10, 12, 14]) pace.learn('web', s * 1000);
