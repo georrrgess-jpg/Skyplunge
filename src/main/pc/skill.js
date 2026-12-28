@@ -264,12 +264,14 @@ class PcSkill {
     const m = this.hw.memory();
     return { answer: `${size(m.used)} of ${size(m.size)} memory is in use, so ${size(m.size - m.used)} is free.` };
   }
-  async do_heavy({ by }) {
+  /** @param by 'bytes' or 'cpu'  @param full they ask why it is full  @param free they want some of it back */
+  async do_heavy({ by, full = false, free = false }) {
     const all = await this.hw.heavy();
     if (!all?.length) return null;
     const top = [...all].sort((a, b) => b[by] - a[by]).slice(0, 3).filter((p) => p[by] > (by === 'bytes' ? 50e6 : 0));
     const line = (p) => `${named(p)} with ${by === 'bytes' ? size(p.bytes) : `${p.cpu}%`}`;
-    return { answer: top.length ? `Most ${by === 'bytes' ? 'memory' : 'of the processor'} goes to ${list(top.map(line))}.` : 'Nothing is keeping the processor busy right now.' };
+    const m = full && this.hw.memory(), how = m ? `${Math.round((m.used / m.size) * 100)}% of the memory is in use. ` : '';
+    return { answer: top.length ? `${how}Most ${by === 'bytes' ? 'memory' : 'of the processor'} goes to ${list(top.map(line))}.${free ? ' Closing one of them frees it. Tell me which, and I will.' : ''}` : 'Nothing is keeping the processor busy right now.' };
   }
   async do_slow() {
     const [all, drives] = await Promise.all([this.hw.heavy(), this.hw.drives()]), m = this.hw.memory(), why = [];
