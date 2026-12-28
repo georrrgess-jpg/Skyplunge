@@ -59,7 +59,7 @@
 .pd-tick { padding: 2px 0; font-size: var(--t-2); overflow-wrap: anywhere; }
 .pd-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .pd-chips .btn[aria-pressed='true'] { box-shadow: inset 0 0 0 2px var(--tint); background: var(--pick); }
-.pd-stack { display: grid; gap: var(--gap-2); justify-items: start; }
+.pd-pair { display: flex; flex-wrap: wrap; gap: 8px; }
 .pd-pair { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap-2) var(--gap-3); }
 .pd-pair .btn { width: 100%; }
 .pd-foot { flex: none; padding: var(--gap-3) var(--gap-4); border-top: 1px solid var(--line); }

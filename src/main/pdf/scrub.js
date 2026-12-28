@@ -5,6 +5,7 @@ const { pdfLib } = require('./open');
 const { N } = require('./walk');
 const { plain, literal } = require('./seek');
 const { plain: unpacked } = require('./filters');
+const behind = require('./behind');
 
 /** Every dictionary of the file once, with the object it is in. */
 function* dicts(context) {
@@ -58,8 +59,10 @@ function scrub(doc, told = []) {
   const form = catalog.lookup(N('AcroForm'));
   if (form instanceof PDFDict) form.delete(N('XFA')), form.delete(N('SigFlags'));
   require('./tidy').sweep(doc);
+  behind.labels(doc, { always: told.length > 0 });
+  behind.photos(doc);
   const has = finder(told);
-  let more = 0;
+  let more = told.length ? behind.rename(doc, has) : 0;
   for (const p of doc.getPages()) {
     const list = p.node.lookup(N('Annots'));
     if (!(list instanceof PDFArray)) continue;
@@ -86,7 +89,7 @@ function scrub(doc, told = []) {
     const walk = (v, put) => {
       if (isText(v)) { if (has(v)) put(blank), more++; } else if (v instanceof PDFArray) for (let i = 0; i < v.size(); i++) walk(v.get(i), (x) => v.set(i, x));
     };
-    for (const [k, v] of d.entries()) if (!['O', 'U'].includes(k.decodeText())) walk(v, (x) => d.set(k, x));
+    if (!d.has(N('Ordering'))) for (const [k, v] of d.entries()) if (!['O', 'U'].includes(k.decodeText())) walk(v, (x) => d.set(k, x)); // what a type is made for is no text of theirs
   }
   return more;
 }
@@ -113,10 +116,14 @@ function finder(told) {
 /**
  * Looks through the whole file, unpacked, for texts that shall be gone.
  * @param read the streams that were read letter by letter already; there a word may be written in two parts
+ * @param also texts that may still stand on a page, but nowhere behind it: in a bookmark, a note or a name
  * @returns [{ where }]
  */
-function leftovers(doc, bytes, told, read = new Set()) {
-  const { PDFStream, PDFString, PDFHexString, PDFDict, PDFArray } = pdfLib(), out = [], has = finder(told);
+function leftovers(doc, bytes, told, read = new Set(), also = []) {
+  const { PDFStream, PDFString, PDFHexString, PDFDict, PDFArray, PDFName } = pdfLib(), out = [], has = finder(told), hasAny = also.length ? finder([...told, ...also]) : has;
+  // A name of the file format itself, such as Page, is none of theirs. A long number in a name always is.
+  const long = finder(told.filter((t) => t.replace(/\D/g, '').length >= 6)), orders = new Set([...behind.sheets(doc.context)].map(([s]) => s));
+  for (const [d, k, key] of behind.called(doc)) if (hasAny((key ? k : d.lookup(k)).decodeText())) out.push({ where: 'a name' });
   // Only signs that can be read count: in packed data any three letters turn up by chance.
   const scan = (b, where) => { for (const s of [b.toString('latin1').replace(/\0/g, ''), b.toString('utf8')]) if (has(s.replace(/[^\x20-\x7e\u00a0-\uffff\n]+/g, '\u0001'))) return void out.push({ where }); };
   for (const [ref, o] of doc.context.enumerateIndirectObjects()) {
@@ -125,12 +132,16 @@ function leftovers(doc, bytes, told, read = new Set()) {
       let b = null;
       try { b = unpacked(o); } catch {}
       // The shapes of letters are numbers, where a short word means nothing.
-      if (b && !/Type1C|OpenType/.test(kind) && !o.dict.has(N('Length1')) && !o.dict.has(N('FunctionType')) && !(o.dict.has(N('N')) && o.dict.has(N('Alternate')))) scan(b, ref.tag);
+      if (b && !/Type1C|OpenType/.test(kind) && !o.dict.has(N('Length1')) && !o.dict.has(N('FunctionType')) && !(o.dict.has(N('N')) && o.dict.has(N('Alternate')))) {
+        scan(b, ref.tag);
+        // The parts of a word that stand apart, and what is written in other signs: only seen once the orders are taken apart.
+        if (orders.has(o) && behind.written(b).some(has)) out.push({ where: ref.tag });
+      }
     }
     const next = [o instanceof PDFStream ? o.dict : o];
     while (next.length) {
       const v = next.pop();
-      if (v instanceof PDFString || v instanceof PDFHexString) { if (has(v)) out.push({ where: ref.tag }); } else if (v instanceof PDFDict) next.push(...v.values());
+      if (v instanceof PDFString || v instanceof PDFHexString) { if (hasAny(v)) out.push({ where: ref.tag }); } else if (v instanceof PDFName) { if (long(v.decodeText())) out.push({ where: ref.tag }); } else if (v instanceof PDFDict) { if (!v.has(N('Ordering'))) next.push(...v.keys(), ...v.values()); }
       else if (v instanceof PDFArray) next.push(...v.asArray());
     }
   }

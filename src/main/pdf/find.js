@@ -9,7 +9,7 @@ const { places, repeats, KINDS } = require('./seek');
 
 /** What letters there are on a page, those in notes and fields as well. */
 function lettersOf(walker, page, { onlyPage = false } = {}) {
-  const node = walker.page(page), list = [...every(node, 'glyphs')].map((g) => Object.assign(g, { where: g.mode === 3 ? 'behind' : 'text' })), pictures = [...every(node, 'images')], tops = notes(page);
+  const node = walker.page(page), list = [...every(node, 'glyphs', { mask: true }), ...walker.tiles(node)].map((g) => Object.assign(g, { where: g.mode === 3 ? 'behind' : 'text' })), pictures = [...every(node, 'images')], tops = notes(page);
   if (!onlyPage) for (const n of tops) {
     if (!n.look || n.empty) continue;
     const below = walker.note(page, n);

@@ -112,6 +112,15 @@ test('papers that prove something are not changed, not even in roundabout ways',
   assert.deepEqual((await b.call('stamp', { text: 'Copy', at: 'top right' })).done, ['stamped']);
 });
 
+test('what a paper was when it came counts for every later copy of it', async (t) => {
+  const b = await part(t);
+  await b.bring(await b.put('paper.pdf', await made.paper([{ rows: [['INVOICE', 72, 80, 20, true], ['Bill to: Rowan Ellery', 72, 126], ['Total due 120.00', 72, 176], ['Thank you', 72, 230]] }])));
+  await b.call('erase', { drawn: [{ page: 1, x: 60, y: 60, w: 300, h: 72 }] });
+  await assert.rejects(b.call('change', { from: '120.00', to: '920.00' }), /invoice/);
+  await assert.rejects(b.call('fill', { free: [{ page: 1, x: 200, y: 400, w: 90, h: 14, size: 11, text: 'Total 920.00' }] }), /invoice/);
+  await assert.rejects(b.call('stamp', { text: 'PAID', at: 'top right' }), /proves something/);
+});
+
 test('what is said finds the file, opens the page with it and says what comes', async (t) => {
   const b = await part(t, { about: { street: '48 Juniper Lane', city: 'Portsend' } }), file = await b.put('lease.pdf', await made.contract());
   b.state.found = [file];

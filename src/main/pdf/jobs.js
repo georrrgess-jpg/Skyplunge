@@ -6,7 +6,7 @@ const { find } = require('./find');
 const { second } = require('./second');
 const { wanted, mine } = require('./seek');
 const { details } = require('./scrub');
-const { sealed, proof, REFUSED } = require('./fake');
+const { sealed, proof, REFUSED, NEUTRAL, UNREAD, placeAndDate } = require('./fake');
 const { frame } = require('./frame');
 const { every, Walker, bounds } = require('./walk');
 const { sweep } = require('./tidy');
@@ -40,6 +40,26 @@ function scans(doc) {
   return out;
 }
 
+/**
+ * Why nothing of one's own may be written on it, or ''. The words of a scan come from the reader of pictures; without them nobody knows.
+ * @param o.no what was found when it was opened. It counts for every later copy too, or it would be enough to black out the heading first.
+ */
+async function standing(doc, o, ask) {
+  if (typeof o.no === 'string') return o.no;
+  const no = require('./change').barred(doc, undefined, o.name), paper = no ? [] : scans(doc).filter((s) => !s.words).slice(0, 6);
+  if (!paper.length) return no;
+  return drawn(ask, o.bytes, { ...o, locked: !!doc.lock }, async (key, ask) => {
+    const pages = doc.getPages(), text = [];
+    for (const { page } of paper) {
+      const got = await read(ask, key, page, frame(pages[page - 1])).catch(() => null);
+      if (!got) return UNREAD;
+      text.push(...got.lines.map((l) => l.map((w) => w.text).join(' ')));
+    }
+    const p = proof(text.join('\n'), { file: o.name });
+    return p ? REFUSED(p.name) : '';
+  });
+}
+
 /** Boxes and lines on a scan, found by the eyes that "Fill in a form" has for them. */
 function onPaper({ f, pic, text }) {
   const k = pic.w / f.w, words = (text?.lines || []).flat().map((w) => ({ text: w.text, x: w.x * k, y: w.y * k, w: w.w * k, h: w.h * k }));
@@ -55,6 +75,8 @@ const JOBS = {
     if (doc.lock && doc.lock.as === 'user') forbidden = !(doc.lock.p & 8);
     return { pages, hidden: details(doc, o.bytes), sealed: sealed(doc), proof: barred(doc, undefined, o.name), scans: scans(doc), fields: require('./fill').fields(doc).filter((f) => !f.locked).length, locked: !!doc.lock?.password, forbidden };
   },
+  /** Why nothing of one's own may be written on it, or ''. */
+  async standing(o, { ask }) { return { no: await standing(await load(o, 'copy'), o, ask) }; },
   /** For the page and the hidden one, which open it without a password. */
   bare: async (o) => ({ bytes: await bare(o.bytes, o) }),
 
@@ -84,7 +106,7 @@ const JOBS = {
   /** @param places [{ page, rects, texts }] in the file, @param drawn [{ page, x, y, w, h }] as it is seen, @param told what shall be nowhere any more */
   async erase(o, { ask, report }) {
     const { erase } = require('./erase'), doc = await load(o), pages = doc.getPages();
-    const own = (o.drawn || []).map((d) => ({ page: d.page, rects: [frame(pages[d.page - 1]).rectToPage(d)] }));
+    const own = (o.drawn || []).map((d) => ({ page: d.page, rects: [frame(pages[d.page - 1]).rectToPage(d)], own: true }));
     if (!o.places.length && !own.length) throw said('There is nothing marked yet', 'none');
     return erase(o.bytes, { name: o.name, password: o.password, places: [...o.places, ...own], told: o.told || [], ask, report });
   },
@@ -100,8 +122,9 @@ const JOBS = {
     const { where, seat } = require('./sign'), doc = await load(o, 'copy'), got = where(doc, { name: o.signer });
     return { sealed: sealed(doc), spots: got.spots.map((s) => ({ ...s, seat: seat(s, o.ratio || 3) })) };
   },
-  async sign(o) {
+  async sign(o, { ask }) {
     const doc = await load(o, 'fill');
+    if (o.items?.some((i) => i.kind === 'text' && !placeAndDate(i.text)) && (await standing(doc, o, ask))) throw said('It looks like a paper that proves something, so I only put a place and a date beside your signature', 'proof');
     await require('./sign').sign(doc, o);
     return { bytes: await save(doc) };
   },
@@ -127,9 +150,9 @@ list = onPaper(seen);
     return { fields: out, unread, sealed: sealed(doc) };
   },
   /** @param answers [{ id, value }] for fields, @param printed for lines and boxes, see ./fill.js */
-  async fill(o) {
+  async fill(o, { ask }) {
     const doc = await load(o, 'fill'), { fill, printed } = require('./fill');
-    if (o.printed?.some((p) => p.how === 'free')) { const no = require('./change').barred(doc, undefined, o.name); if (no) throw said(no, 'proof'); }
+    if (o.printed?.some((p) => p.how === 'free')) { const no = await standing(doc, o, ask); if (no) throw said(no, 'proof'); }
     if (o.answers?.length) fill(doc, o.answers);
     if (o.printed?.length) printed(doc, o.printed);
     return { bytes: await save(doc) };
@@ -137,13 +160,14 @@ list = onPaper(seen);
 
   /** Where these words stand, to choose from. */
   async spots(o) {
-    const { occurrences, barred } = require('./change'), doc = await load(o, 'copy'), pages = doc.getPages(), walker = new Walker(doc), no = barred(doc, walker, o.name);
+    const { occurrences, barred } = require('./change'), doc = await load(o, 'copy'), pages = doc.getPages(), walker = new Walker(doc), no = o.no || barred(doc, walker, o.name);
     if (no) throw said(no, 'proof');
     walker.budget = 6e6;
     const { boxes, textOf } = require('./lines');
     return { spots: occurrences(pages.map((p) => walker.page(p)), o.from).map((h, i) => ({ i, page: h.page, text: h.text, line: textOf(h.run.glyphs).replace(/\s+/g, ' ').trim().slice(0, 160), seen: boxes(h.glyphs).map((r) => frame(pages[h.page - 1]).rectToView(r)) })) };
   },
   async change(o) {
+    if (o.no) throw said(o.no, 'proof');
     const doc = await load(o), got = await require('./change').change(doc, { from: o.from, to: o.to, only: o.only, file: o.name });
     sweep(doc);
     const bytes = await save(doc);
@@ -160,7 +184,12 @@ list = onPaper(seen);
     return { bytes: await save(doc), pages: o.list.length };
   },
   async numbers(o) { const doc = await load(o, 'fill'), all = doc.getPages().map((_, i) => i + 1), list = o.skip ? all.slice(1) : all; require('./pen').numbers(doc, list.length ? list : all, o); return { bytes: await save(doc) }; },
-  async stamp(o) { const doc = await load(o, 'fill'), all = doc.getPages().map((_, i) => i + 1); require('./pen').stamp(doc, o.first ? [1] : all, o); return { bytes: await save(doc) }; },
+  async stamp(o, { ask }) {
+    const doc = await load(o, 'fill'), all = doc.getPages().map((_, i) => i + 1);
+    if (!NEUTRAL.test(o.text.trim()) && (await standing(doc, o, ask))) throw said('It looks like a paper that proves something, or I can’t read it. On those I only stamp words like Copy, Draft or Confidential, so that nobody takes it for something else', 'proof');
+    require('./pen').stamp(doc, o.first ? [1] : all, o);
+    return { bytes: await save(doc) };
+  },
 
   /** Lays the pages of a scan straight. */
   async straighten(o, { ask, report }) {

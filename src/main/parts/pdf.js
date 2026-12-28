@@ -12,6 +12,7 @@ const { saveNew } = require('../save-once');
 const { command } = require('../pdf/voice');
 const { wanted, KINDS } = require('../pdf/seek');
 const { DAY } = require('../pdf/pen');
+const { NEUTRAL, UNREAD, placeAndDate } = require('../pdf/fake');
 const { meant } = require('../toolkit/found');
 
 const LARGEST = 250e6, DEEP = 20, HEAVY = 600e6; // steps back, and what they may weigh together
@@ -73,7 +74,7 @@ module.exports = (ctx) => {
     if (!open) return { open: false, given: !!given, signature: seen(), ...more };
     const s = open.steps.at(-1), first = open.steps[0];
     return { open: true, name: open.name, example: !open.file, step: s.id, first: first.id, done: open.steps.slice(1).map((x) => x.label), pages: s.pages, map: s.map, before: first.pages, size: s.bytes.length, was: first.bytes.length,
-      hidden: s.about.hidden, sealed: first.about.sealed, proof: first.about.proof, scans: s.about.scans, fields: s.about.fields, secured: s.about.locked, forbidden: first.about.forbidden,
+      hidden: s.about.hidden, sealed: first.about.sealed, proof: open.no || first.about.proof, scans: s.about.scans, fields: s.about.fields, secured: s.about.locked, forbidden: first.about.forbidden,
       signature: seen(), me: { name: called(), place: known().city || '', date: DAY(new Date()) }, kinds: Object.entries(KINDS).map(([id, k]) => [id, k.many]), ...more };
   }
   /** What a job has made is the copy from now on. @param map where each page came from, when they were moved */
@@ -146,6 +147,9 @@ module.exports = (ctx) => {
     await step(got.bytes, got.label, { signal, map: got.map });
     return view(got.more);
   });
+  /** Why nothing of their own may be written on it, or ''. It is found out once, from the file as it came, and counts for every copy of it. */
+  const first = () => open.no || open.steps[0].about.proof || '';
+  const standing = async (signal) => (open.no ??= (await run('standing', { ...(open.steps[0].about.proof && { no: open.steps[0].about.proof }) }, { signal, bytes: open.steps[0].bytes })).no);
   const number = (v, least, most) => Math.max(least, Math.min(most, Number(v) || 0));
   const place = (r, pages) => { const p = Math.trunc(Number(r.page)), s = pages[p - 1]; if (!s) throw no('That page is gone.'); return { page: p, x: number(r.x, 0, s.w), y: number(r.y, 0, s.h), w: number(r.w, 1, s.w), h: number(r.h, 1, s.h) }; };
   const words = (v, most = 300) => String(v ?? '').slice(0, most);
@@ -207,7 +211,7 @@ module.exports = (ctx) => {
       if (!s) throw no('Draw your signature first.');
       const list = (Array.isArray(items) ? items : []).slice(0, 40).map((it) => (it.kind === 'text' ? { kind: 'text', ...place(it, pages), text: words(it.text, 120), size: number(it.size, 5, 40) } : { kind: 'signature', ...place(it, pages) })), where = [...new Set(list.filter((i) => i.kind === 'signature').map((i) => i.page))];
       if (!where.length) throw no('Put your signature somewhere first.');
-      if (open.steps[0].about.proof && list.some((i) => i.kind === 'text' && /[$€£]|\d[.,]\d\d(?!\d|[.,]\d)/.test(i.text))) throw no('It looks like a paper that proves something, so I only put a place and a date beside your signature.');
+      if (list.some((i) => i.kind === 'text' && !placeAndDate(i.text)) && (await standing(signal))) throw no('It looks like a paper that proves something, or I can’t read it, so I only put a place and a date beside your signature.');
       if (agent.running || agent.approval) throw no('Let me finish the other question first, then sign.');
       // Theirs, and only for this one document. Whatever else may be allowed without asking, this is not.
       agent.halted = false;
@@ -215,7 +219,7 @@ module.exports = (ctx) => {
       signal.throwIfAborted();
       check();
       if (!yes) return view({ refused: true });
-      const got = await run('sign', { image: new Uint8Array(Buffer.from(s.png, 'base64')), items: list }, { signal });
+      const got = await run('sign', { image: new Uint8Array(Buffer.from(s.png, 'base64')), items: list, no: '' }, { signal });
       await step(got.bytes, 'signed', { signal });
       return view();
     }),
@@ -234,7 +238,7 @@ module.exports = (ctx) => {
       // What they left without a tick may stay, so the same words are allowed to be found there afterwards.
       const flat = (s) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, ''), stay = [...(open.places?.values() || [])].filter((p) => !places.includes(p)).flatMap((p) => p.texts).map(flat);
       const got = await run('erase', { places: places.map((p) => ({ page: p.page, rects: p.rects, texts: p.texts })), drawn: own, told: [...new Set(places.flatMap((p) => p.texts))].filter((s) => !stay.some((x) => x.includes(flat(s)))) }, { signal });
-      return { bytes: got.bytes, label: 'blacked out', more: { erased: { places: places.length + own.length, letters: got.letters, pictures: got.pictures, others: got.others } } };
+      return { bytes: got.bytes, label: 'blacked out', more: { erased: { places: places.length + own.length, letters: got.letters, pictures: got.pictures, others: got.others, words: got.words, same: got.same } } };
     }),
     clean: change(async (_, signal) => ({ ...(await run('clean', {}, { signal })), label: 'hidden details out' })),
 
@@ -254,7 +258,7 @@ module.exports = (ctx) => {
       }
       for (const f of free.slice(0, 100)) print.push({ ...place(f, pages), how: 'free', text: words(f.text), size: number(f.size, 5, 40) });
       if (!real.length && !print.length) throw no('Type an answer first.');
-      return { ...(await run('fill', { answers: real, printed: print }, { signal })), label: 'filled in' };
+      return { ...(await run('fill', { answers: real, printed: print, ...(print.some((p) => p.how === 'free') && { no: await standing(signal) }) }, { signal })), label: 'filled in' };
     }),
 
     // change words
@@ -264,11 +268,11 @@ module.exports = (ctx) => {
         const got = await run('find', { said: `all ${KINDS[kind].many}` }, { signal });
         return { choose: [...new Set(got.places.map((p) => p.text))].slice(0, 40), spots: [] };
       }
-      const { spots } = await run('spots', { from: text }, { signal });
+      const { spots } = await run('spots', { from: text, no: first() }, { signal });
       return { spots };
     }),
     change: change(async ({ from, to, only }, signal) => {
-      const got = await run('change', { from: words(from), to: words(to), only: Array.isArray(only) ? only.map(Number) : null }, { signal });
+      const got = await run('change', { from: words(from), to: words(to), only: Array.isArray(only) ? only.map(Number) : null, no: first() }, { signal });
       return { bytes: got.bytes, label: 'changed', more: { changed: got.places } };
     }),
 
@@ -282,8 +286,9 @@ module.exports = (ctx) => {
     stamp: change(async ({ text, at, color, date, first }, signal) => {
       const t = words(text, 40).trim();
       if (!t) throw no('Tell me what the stamp should say.');
-      if (open.steps[0].about.proof && !/^(?:copy|draft|confidential|void|sample|my copy|for my records)$/i.test(t)) throw no('It looks like a paper that proves something. On those I only stamp words like Copy, Draft or Confidential, so that nobody takes it for something else.');
-      return { ...(await run('stamp', { text: t, at: words(at, 20) || 'top right', color: ['red', 'blue', 'green', 'gray', 'black'].includes(color) ? color : 'red', date: date ? DAY(new Date()) : '', first: !!first }, { signal })), label: 'stamped' };
+      const own = NEUTRAL.test(t) ? '' : await standing(signal);
+      if (own) throw no(own === UNREAD ? own : 'It looks like a paper that proves something. On those I only stamp words like Copy, Draft or Confidential, so that nobody takes it for something else.');
+      return { ...(await run('stamp', { text: t, at: words(at, 20) || 'top right', color: ['red', 'blue', 'green', 'gray', 'black'].includes(color) ? color : 'red', date: date ? DAY(new Date()) : '', first: !!first, no: own }, { signal })), label: 'stamped' };
     }),
 
     // scans, Word and the size

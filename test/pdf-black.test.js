@@ -155,3 +155,83 @@ test('objects whose number was used before open in every reader afterwards', asy
   await gone(got.bytes, [NUMBER], 'a number used anew');
   assert.ok([...(await PDFDocument.load(got.bytes)).context.enumerateIndirectObjects()].every(([ref]) => ref.generationNumber === 0));
 });
+
+// What stands behind what is shown. Each of these was once left in the copy without a word.
+const utf16 = (s) => 'FEFF' + [...s].map((c) => c.charCodeAt(0).toString(16).padStart(4, '0')).join('');
+const { PDFDict } = require('pdf-lib/dist/pdf-lib.min.js');
+const orders = (doc, p, s) => p.node.addContentStream(doc.context.register(doc.context.flateStream(s)));
+const pattern = (cut) => (doc, p, font) => {
+  p.drawText(`Account ${NUMBER}`, { x: 72, y: 600, size: 12, font });
+  const fonts = p.node.Resources().lookup(PDFName.of('Font')), tile = doc.context.register(doc.context.flateStream(`BT /${fonts.keys()[0].decodeText()} 12 Tf 2 5 Td ${cut ? '[(5519 0)-10(042 7)-10(718)] TJ' : `(${NUMBER}) Tj`} ET`, { Type: 'Pattern', PatternType: 1, PaintType: 1, TilingType: 1, BBox: [0, 0, 200, 20], XStep: 200, YStep: 20, Resources: { Font: fonts } }));
+  p.node.Resources().set(PDFName.of('Pattern'), doc.context.obj({ P1: tile }));
+  orders(doc, p, '/Pattern cs /P1 scn 72 300 200 20 re f');
+};
+test('it is not left behind what is shown: in the texts for a screen reader, in patterns, in names and in photos', async (t) => {
+  const line = (p, font) => p.drawText(`Account ${NUMBER}`, { x: 72, y: 600, size: 12, font });
+  const other = (s) => (doc, p, font) => { line(p, font); orders(doc, doc.addPage([612, 792]), s); };
+  const cases = {
+    'a text in hex on another page': other(`/Span <</ActualText <${utf16(`Account ${NUMBER}`)}>>> BDC 72 500 100 8 re f EMC`),
+    'a text in octal on another page': other(`/Span <</ActualText (\\376\\377${[...NUMBER].map((c) => `\\000${c}`).join('')})>> BDC 72 500 100 8 re f EMC`),
+    'a text for a picture and for a short word': other(`/Span <</Alt (${NUMBER}) /E (${NUMBER})>> BDC EMC /Tag <</X (${NUMBER})>> DP`),
+    'what a program notes for itself': other(`/Artifact <</Contents (${NUMBER})>> BDC EMC`),
+    'a remark between two orders': other(`% ${NUMBER}\n0 0 1 1 re f`),
+    'a text in a form on the same page': (doc, p, font) => {
+      line(p, font);
+      p.node.setXObject(PDFName.of('Fx'), doc.context.register(doc.context.flateStream(`/Span <</ActualText <${utf16(NUMBER)}>>> BDC 0 0 100 8 re f EMC`, { Type: 'XObject', Subtype: 'Form', BBox: [0, 0, 200, 20] })));
+      orders(doc, p, 'q 1 0 0 1 72 400 cm /Fx Do Q');
+    },
+    'a text in a list beside the page': (doc, p, font) => {
+      line(p, font);
+      const q = doc.addPage([612, 792]);
+      orders(doc, q, '/Span /M0 BDC 72 500 100 8 re f EMC');
+      q.node.Resources().set(PDFName.of('Properties'), doc.context.obj({ M0: { ActualText: PDFHexString.fromText(NUMBER) } }));
+    },
+    'a pattern': pattern(false), 'a pattern whose letters were moved one by one': pattern(true),
+    'the name of a place in the file': (doc, p, font) => { line(p, font); doc.catalog.set(PDFName.of('Dests'), doc.context.obj({ [BARE]: [p.ref, PDFName.of('Fit')] })); },
+    'the place and owner in a photo': async (doc, p, font) => { line(p, font); p.drawImage(await doc.embedJpg(await photo(NUMBER)), { x: 10, y: 10, width: 50, height: 50 }); },
+  };
+  for (const [name, fn] of Object.entries(cases)) await t.test(name, async () => {
+    const got = await black(await page(fn));
+    await gone(got.bytes, [NUMBER, '5519 0'], name);
+    assert.equal(got.pictures.length, name.startsWith('a pattern') ? 1 : 0, 'only a page with a pattern becomes a picture');
+  });
+});
+/** A small JPEG with something in it that a camera would write. */
+async function photo(text) {
+  const { canvas } = await dark(), c = canvas.createCanvas(40, 40);
+  c.getContext('2d').fillRect(4, 4, 20, 20);
+  const b = await c.encode('jpeg', 80), seg = (m, s) => { const d = Buffer.from(s, 'latin1'); return Buffer.concat([Buffer.from([255, m, (d.length + 2) >> 8, (d.length + 2) & 255]), d]); };
+  return Uint8Array.from(Buffer.concat([b.subarray(0, 2), seg(0xe1, `Exif\0\0GPS 52.5200 ${text}`), seg(0xed, `Photoshop 3.0\0${text}`), seg(0xfe, text), b.subarray(2), Buffer.from(`after the end ${text}`)]));
+}
+test('“hidden details out” takes place and owner out of a photo, and who made a layer, while the layer and the picture stay', async () => {
+  const WHO = 'Mira Fensworth', bytes = await page(async (doc, p) => {
+    p.drawImage(await doc.embedJpg(await photo(WHO)), { x: 72, y: 300, width: 50, height: 50 });
+    const layer = doc.context.register(doc.context.obj({ Type: 'OCG', Name: PDFString.of('Plan'), Usage: { CreatorInfo: { Creator: PDFString.of(WHO) } } }));
+    doc.catalog.set(PDFName.of('OCProperties'), doc.context.obj({ OCGs: [layer], D: { OFF: [layer] } }));
+    p.node.Resources().set(PDFName.of('Properties'), doc.context.obj({ L0: layer }));
+    orders(doc, p, `/OC /L0 BDC 200 300 40 40 re f EMC /Artifact <</Creator (${WHO})>> BDC EMC`);
+  }), { bytes: clean } = await run('clean', bytes);
+  await gone(clean, [WHO, 'GPS 52.52'], 'the hidden details');
+  const all = await dig(clean);
+  assert.ok(all.includes('/OC/L0BDC') && /\/Name\((?:Plan)\)|Plan/.test(all), 'what is switched off stays off');
+  const { ask } = await dark(), of = async (key, b) => { await ask('pdfopen', { key, bytes: b }); return decode((await ask('pdfpage', { key, page: 1, dpi: 72, to: 'png' })).bytes).gray; };
+  assert.deepEqual(Buffer.from(await of('was', bytes)), Buffer.from(await of('is', clean)), 'it looks the same to the last point');
+});
+test('what is blacked out by hand goes from bookmarks and notes too, and he says where else it stands', async () => {
+  const bytes = await page((doc, p, font) => {
+    p.drawText('Rowan Ellery', { x: 72, y: 600, size: 20, font });
+    const item = doc.context.nextRef(), top = doc.context.register(doc.context.obj({ Type: 'Outlines', First: item, Last: item, Count: 1 }));
+    doc.context.assign(item, doc.context.obj({ Title: PDFString.of('Rowan Ellery'), Parent: top, Dest: [p.ref, PDFName.of('Fit')] }));
+    doc.catalog.set(PDFName.of('Outlines'), top);
+    p.node.set(PDFName.of('Annots'), doc.context.obj([doc.context.register(doc.context.obj({ Type: 'Annot', Subtype: 'Text', Rect: [400, 300, 420, 320], Contents: PDFString.of('ask Rowan Ellery') }))]));
+    doc.addPage([612, 792]);
+    doc.addPage([612, 792]).drawText('Signed: Rowan Ellery', { x: 72, y: 500, size: 12, font });
+  }), got = await run('erase', bytes, { places: [], drawn: [{ page: 1, x: 60, y: 165, w: 300, h: 40 }] });
+  assert.deepEqual([got.words, got.same, got.pictures], [['Rowan Ellery'], [3], []]);
+  const doc = await PDFDocument.load(got.bytes);
+  for (const [, o] of doc.context.enumerateIndirectObjects()) if (o instanceof PDFDict) for (const k of ['Title', 'Contents']) assert.ok(!/Ellery/.test(o.lookup(PDFName.of(k))?.decodeText?.() || ''), k);
+  const eyes = await second(got.bytes), texts = [];
+  for (const n of [1, 3]) texts.push((await eyes.items(n)).map((i) => i.str).join(''));
+  await eyes.close();
+  assert.deepEqual([/Ellery/.test(texts[0]), /Ellery/.test(texts[1])], [false, true], 'what they did not mark stays');
+});

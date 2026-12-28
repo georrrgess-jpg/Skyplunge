@@ -1,7 +1,7 @@
 'use strict';
 // Blacks out: takes the letters, lines and points of pictures that lie in a place out of the file, and puts a black box there.
-// Not a box over them. Everything that would still tell what stood there goes as well: notes, fields, names behind words, small
-// preview pictures, the author, older versions. Where that cannot be done for sure, the page says so (`unsure`), and
+// Not a box over them. Everything that would still tell what stood there goes as well: notes, fields, and what ./scrub.js and
+// ./behind.js take out of the whole file, such as the texts behind words, small preview pictures, the author, older versions. Where that cannot be done for sure, the page says so (`unsure`), and
 // ./erase.js makes a picture of it.
 const { pdfLib } = require('./open');
 const { Walker, every, doubts, mul, invert, quad, bounds, N } = require('./walk');
@@ -174,10 +174,7 @@ class Eraser {
       fresh.push(['XObject', name, ref]);
       changed.set(f.op, `/${name} Do`);
     }
-    // Words that stand behind what is shown, for those who can't see it.
-    const marks = node.marks.filter((k) => !changed.has(k));
     if (changed.size || top) for (const k of node.loose) changed.set(k, ''); // one too many, which would take back what I put round it
-    if (changed.size || top) for (const k of marks) changed.set(k, this.mark(node, k));
     if (!changed.size && !top) return null;
     const resources = this.pruned(node);
     // What was swapped is no longer in the list, unless it is still drawn somewhere else in here.
@@ -221,15 +218,6 @@ class Eraser {
     close();
     const before = op === "'" ? 'T* ' : op === '"' ? `${number(args[0] || 0)} Tw ${number(args[1] || 0)} Tc T* ` : '';
     return `${before}${order('TJ', out)}`;
-  }
-
-  mark(node, k) {
-    const { op, args } = node.ops[k];
-    if (op !== 'BDC') return node.bytes.subarray(node.ops[k].start, node.ops[k].end);
-    const tag = write(args[0] ?? new Name('Span')), d = args[1];
-    if (d instanceof Name || !d || typeof d !== 'object') return `${tag} BMC`;
-    const { ActualText: _, Alt: __, E: ___, ...rest } = d;
-    return `${tag} ${write(rest)} BDC`;
   }
 
   /** A picture that stood in the orders themselves, as one of its own. */

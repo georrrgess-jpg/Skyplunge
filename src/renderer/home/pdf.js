@@ -37,7 +37,7 @@ export async function mount(el, { call, on, ui, ask: other, detail }) {
       ui.group('', ui.row({ mark: sign('writing'), title: 'Your signature', sub: s.has ? `Drawn ${ui.ago(s.at)}. It is kept encrypted, and I ask before each document.` : s.available ? 'Draw it once with the mouse or a pen, or take it from a photo.' : 'Windows doesn’t offer encrypted storage here, so I can’t keep one.',
         acts: s.available || s.has ? [s.has && button('Look at it', mine), !s.has && button('Draw it', () => draw())].filter(Boolean) : [] })),
       note('What I black out is really gone from the copy: the words, the part of the picture and the hidden details.', 'safe'),
-      ui.example({ art: h('div', { class: 'dk-mini' }, line(62), line(88), line(40, 'pd-gone'), line(76), line(30, 'on')), title: 'A garden lease', text: 'Try everything on a lease that nobody has written.', open: () => bring(() => ask('sample'), 'Opening the example…') }));
+      ui.example({ art: h('div', { class: 'dk-mini' }, line(62), line(88), line(40, 'pd-gone'), line(76), line(30, 'on')), title: 'A garden lease', text: 'Try everything on a made-up lease.', open: () => bring(() => ask('sample'), 'Opening the example…') }));
   }
   const given = () => bring(() => ask('given'));
   async function bring(fn, label = 'Opening it…') {
@@ -324,7 +324,7 @@ export async function mount(el, { call, on, ui, ask: other, detail }) {
   }
   function signing() {
     const s = now.signature;
-    if (!s.has) return show([h('p', {}, 'Draw your signature once. After that I find the line for it in every PDF.'), h('div', { class: 'pd-stack' }, s.available && button('Draw it', () => draw(), 'main'), s.available && button('Take it from a photo', photo)), !s.available && note('Windows doesn’t offer encrypted storage here, so I can’t keep a signature.', 'bad'), note('It stays encrypted on this PC, and I ask before I put it on a document.', 'safe')]);
+    if (!s.has) return show([h('p', {}, 'Draw your signature once. After that I find the line for it in every PDF.'), h('div', { class: 'pd-pair' }, s.available && button('Draw it', () => draw(), 'main'), s.available && button('Take it from a photo', photo)), !s.available && note('Windows doesn’t offer encrypted storage here, so I can’t keep a signature.', 'bad'), note('It stays encrypted on this PC, and I ask before I put it on a document.', 'safe')]);
     const many = (state.items || []).filter((i) => i.kind === 'signature').length, write = (key, label) => ui.field(label, keyed(key, ui.input({ ...quiet, maxlength: 60, value: state[key] ?? now.me[key], oninput: (e) => { state[key] = e.target.value; state.items ||= []; marks(); } })));
     show([
       h('div', { class: 'pd-mine' }, h('img', { src: s.src, alt: 'Your signature' }), keyed('mine', button('Change', mine, 'quiet'))),
@@ -425,6 +425,7 @@ export async function mount(el, { call, on, ui, ask: other, detail }) {
     show([
       ui.field('What should go?', box, 'Words, a name, or a kind of thing.'), h('div', { class: 'pd-chips' }, ...ASKED.map(([w, t]) => keyed(w, button(t, () => add(w), 'small')))),
       keyed('look', button('Look for it', look)),
+      state.same && note(`The same words also stand on page ${list(state.same.pages.map(String))}.`, 'wait', keyed('same', ui.link('Look for them', () => { state.said = state.same.words.map((w) => `"${w.replace(/["“”]/g, '')}"`).join(', ').slice(0, 300); state.same = null; look(); }))),
       places && [h('h3', { class: 'dk-cap' }, places.length ? `${plural(places.length, 'place')} on ${plural(new Set(places.map((p) => p.page)).size, 'page')}` : 'I found none of it'),
         ...places.map((p) => h('label', { class: 'dk-tick pd-tick' }, keyed(`p${p.id}`, h('input', { type: 'checkbox', checked: on.has(p.id), onfocus: () => see(p.page, p.seen?.[0]), onchange: () => flip(p) })), h('span', {}, short(p.text, 90), h('small', {}, `Page ${p.page}${p.where && p.where !== 'page' ? `, ${p.where}` : ''}`))))],
       missing.length > 0 && note(`I don’t know ${list([...new Set(missing)].map((m) => NAMES[m] || `your ${m}`))} yet${places?.length ? ', so I marked whatever looks like one' : ''}. Type it above to be sure.`, 'wait'),
@@ -438,8 +439,10 @@ export async function mount(el, { call, on, ui, ask: other, detail }) {
   async function erase() {
     const got = await work('Taking it out and reading it again…', () => ask('erase', { ids: [...(state.on || [])], drawn: (state.drawn || []).map(({ page: p, x, y, w, h: t }) => ({ page: p, x, y, w, h: t })) }));
     if (!got) return;
-    const { places, pictures } = got.erased, flat = pictures.map((p) => String(p.page));
+    const { places, pictures, words = [], same = [] } = got.erased, flat = pictures.map((p) => String(p.page));
     next(got, `${places === 1 ? 'It is' : `All ${places} places are`} gone. I read the copy again and found nothing left.${flat.length ? ` Page ${list(flat)} ${flat.length === 1 ? 'is' : 'are'} a picture now, because only that was sure.` : ''}`);
+    // What they marked by hand can stand elsewhere as well. That is theirs to decide.
+    if (same.length) { state.same = { words, pages: same }; aside(); }
   }
 
   // --- fill in ----------------------------------------------------------------------------------------------------------

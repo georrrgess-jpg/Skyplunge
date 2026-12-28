@@ -138,6 +138,15 @@ class Changer extends Eraser {
     for (const f of fresh) this.add(resources, ...f);
     return { bytes: require('./content').compose(node.bytes, node.ops, changed), resources };
   }
+  /** The old words don't stay behind the new ones, for those who can't see them. */
+  mark(node, k) {
+    const { op, args } = node.ops[k];
+    if (op !== 'BDC') return node.bytes.subarray(node.ops[k].start, node.ops[k].end).toString('latin1');
+    const tag = write(args[0] ?? new Name('Span')), d = args[1];
+    if (d instanceof Name || !d || typeof d !== 'object') return `${tag} BMC`;
+    const { ActualText: _, Alt: __, E: ___, ...rest } = d;
+    return `${tag} ${write(rest)} BDC`;
+  }
   endOf(all) { const g = all.at(-1), step = (g.width * g.size + g.gap) * g.tz; return mul([1, 0, 0, 1, step, 0], g.tm); }
   /** Back to the type and the gaps that were set. */
   type(node, g, fresh) {

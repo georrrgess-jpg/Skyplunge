@@ -222,6 +222,38 @@ class Walker {
     return this.form(holder, 0, n.look, { ctm: n.m, font: null, size: 0, tc: 0, tw: 0, tz: 1, tl: 0, rise: 0, mode: 0, wide: 1, pattern: null }, 1, { name: 'N' })?.ops ? holder.forms[0].node : null;
   }
 
+  /**
+   * The letters in a pattern that a shape is filled with, once for each time that it is laid down there.
+   * @returns glyphs in the points of the page; at most as many as a few hundred tiles have
+   */
+  tiles(node) {
+    const { PDFArray } = pdfLib(), out = [], num = (d, k) => Math.abs(d.lookup(N(k))?.asNumber?.() || 0);
+    this.laid ||= new Map();
+    let left = 400;
+    for (const f of node.forms) if (f.node) out.push(...this.tiles(f.node));
+    for (const p of node.paths) {
+      const stream = p.pattern?.stream;
+      if (!stream || left <= 0) continue;
+      const own = stream.dict.lookup(N('Matrix')), m = mul(own instanceof PDFArray && own.size() === 6 ? Array.from({ length: 6 }, (_, i) => own.lookup(i)?.asNumber?.() ?? 0) : I, node.ctm), key = `${m}`;
+      if (!this.laid.has(stream)) this.laid.set(stream, new Map());
+      const had = this.laid.get(stream);
+      if (!had.has(key)) { let got = []; try { got = [...every(this.stream(bytesOf(stream), stream.dict.lookup(N('Resources')) || node.resources, m, null, 8), 'glyphs', { mask: true })]; } catch {} had.set(key, got); }
+      const glyphs = had.get(key), back = invert(m);
+      if (!glyphs.length || !back) continue;
+      const all = bounds(glyphs.flatMap((g) => g.quad)), here = bounds(p.subs.flatMap((s) => s.points)), sx = num(stream.dict, 'XStep') || 1e6, sy = num(stream.dict, 'YStep') || 1e6;
+      const inside = (b) => bounds(quad(back, b.x0, b.y0, b.x1, b.y1)), a = inside(all), h = inside(here);
+      for (let j = Math.floor((h.y0 - a.y1) / sy); j <= Math.ceil((h.y1 - a.y0) / sy) && left > 0; j++) for (let i = Math.floor((h.x0 - a.x1) / sx); i <= Math.ceil((h.x1 - a.x0) / sx) && left > 0; i++) {
+        const [dx, dy] = [m[0] * i * sx + m[2] * j * sy, m[1] * i * sx + m[3] * j * sy], go = ([x, y]) => [x + dx, y + dy];
+        const some = glyphs.map((g) => ({ ...g, quad: g.quad.map(go), m: [...g.m.slice(0, 4), g.m[4] + dx, g.m[5] + dy], order: (this.count = (this.count || 0) + 1), lay: undefined }));
+        // One that is cut off at the edge can still be read well enough, so it counts as a whole.
+        if (!some.some((g) => { const b = bounds(g.quad), x = (b.x0 + b.x1) / 2, y = (b.y0 + b.y1) / 2; return x > here.x0 && x < here.x1 && y > here.y0 && y < here.y1; })) continue;
+        left--;
+        out.push(...some);
+      }
+    }
+    return out;
+  }
+
   form(node, op, stream, s, depth, more) {
     const { PDFArray } = pdfLib(), m = stream.dict.lookup(N('Matrix')), nums = m instanceof PDFArray && m.size() === 6 ? Array.from({ length: 6 }, (_, i) => m.lookup(i)?.asNumber?.() ?? 0) : I;
     let bytes;

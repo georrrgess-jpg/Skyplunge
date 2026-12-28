@@ -148,6 +148,35 @@ test('he changes nothing on papers that prove something, and says why; ordinary 
   for (const [t, is] of Object.entries(papers)) assert.equal(!!proof(t, { big: t.split('\n')[0] }), !!is, t);
 });
 
+test('a statement, a check, a transcript, a pay slip in Spanish or German, a test result and a till receipt are such papers too', async () => {
+  const yes = [
+    'HARBOR SAVINGS BANK, N.A.\nPrimary Account: 0011\nCHECKING SUMMARY\nBeginning Balance $1,234.00\nDeposits and Additions $100.00\nEnding Balance $1,334.00', 'EUR Statement\nGenerated on the 1 Mar 2024\nBalance summary\nMoney out Money in Closing balance', 'Harbor Bank\nPay to the order of Rowan Ellery\nAmount $200.00',
+    'Harbor University\nOffice of the Registrar\nStudent: Rowan Ellery\nMath 101 Grade C\nGPA 2.9', 'Report Card\nStudent: Rowan\nMath C\nEnglish D', 'University of Harbor\nThe Senate confers upon\nRowan Ellery\nBachelor of Science\nwith all rights',
+    'NÓMINA\nTrabajador: Rowan Ellery\nSalario bruto 2.000,00\nLíquido a percibir 1.600,00', 'NOMINA\nTrabajador: Rowan Ellery\nLiquido a percibir 1.600,00', 'Abrechnung der Brutto/Netto-Bezüge\nGesamtbrutto 3.000,00\nAuszahlungsbetrag 2.100,00',
+    'COVID-19 test result\nPatient: Rowan Ellery\nResult: Positive', 'Transaction details\nPaid by Rowan\nGross amount $20.00\nTransaction ID 5PX', 'Harbor Markt\nSumme EUR 12,30\nGeg. BAR 20,00\nRückgeld 7,70\nMwSt',
+    'Northfield Veterinary Clinic\nPatient: Biscuit\nHeartworm score: 3', 'Portsend Driving Academy\nCandidate: Rowan Ellery\nMarks 34',
+  ], no = [
+    'Garden club\nStudents are welcome. The bank by the pond needs paint. Total cost about $80.', 'Residential Lease\nThe rent is $900 per month and is due on the first.', 'Concert ticket swap\nRow 4, seat 5', 'School trip\nDear parents,\nplease give your child $5 for the bus. Kind regards, Harbor School',
+    'Application form\nHarbor College\nStudent: ________\nDate of birth: ________', 'Recipe: apple cake\nTotal time 50 minutes',
+  ];
+  for (const t of yes) assert.ok(proof(t, { big: [t.split('\n')[0]] }), t);
+  for (const t of no) assert.equal(proof(t, { big: [t.split('\n')[0]] }), null, t);
+  const paper = await made.paper([{ rows: [['Harbor University', 72, 80, 18, true], ['Office of the Registrar', 72, 110], ['Student: Rowan Ellery', 72, 130], ['Math 101   Grade C', 72, 160], ['GPA 2.9', 72, 180]] }]);
+  await assert.rejects(run('change', paper, { from: 'GPA 2.9', to: 'GPA 3.9' }), (e) => e.code === 'proof');
+});
+
+test('a scan of such a paper is read first, and one that nobody can read gets no text of its own', async () => {
+  const paper = await made.paper([{ rows: [['INVOICE', 72, 80, 20, true], ['Invoice no. 4411', 72, 110], ['Bill to: Rowan Ellery', 72, 126], ['Total due  $120.00', 72, 176]] }]), letter = await made.contract();
+  const own = { printed: [{ page: 1, x: 300, y: 176, w: 200, h: 20, how: 'free', text: 'Total due $9,120.00', size: 12 }] }, stamp = { text: 'PAID $9,120', at: 'top right', color: 'red', date: '' }, refused = (e) => e.code === 'proof';
+  const { ask } = await require('./pdf-dark').dark(), job = (name, bytes, o, read) => JOBS[name]({ bytes, name: 'paper.pdf', ...o }, { ask: (n, a) => (n === 'pdfread' ? (read ? read(a) : null) : ask(n, a)), report() {} });
+  const bill = await made.scan(paper), other = await made.scan(letter);
+  await assert.rejects(job('fill', bill.bytes, own, bill.read), (e) => refused(e) && /invoice/.test(e.message));
+  await assert.rejects(job('stamp', bill.bytes, stamp, bill.read), refused);
+  await assert.rejects(job('fill', bill.bytes, own), (e) => refused(e) && /can’t read it here/.test(e.message));
+  assert.ok((await job('stamp', bill.bytes, { ...stamp, text: 'Copy' })).bytes.length, 'a stamp that nobody can take for something else');
+  assert.ok((await job('fill', other.bytes, own, other.read)).bytes.length, 'an ordinary scan takes text as before');
+});
+
 test('pages in another order, turned, taken out or twice, with everything on them', async () => {
   const bytes = await made.letter(), was = await text(bytes), got = await run('arrange', bytes, { list: [{ page: 2, turn: 90 }, { page: 1 }, { page: 1 }] });
   assert.deepEqual(await text(got.bytes).then((t) => t.slice(1)), [was[0], was[0]]);

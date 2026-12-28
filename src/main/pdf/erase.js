@@ -5,7 +5,7 @@ const { open, save, pdfLib, said } = require('./open');
 const { Eraser, covered, meet, corners, onPicture } = require('./blackout');
 const { Walker, every, N } = require('./walk');
 const { scrub, leftovers } = require('./scrub');
-const { find } = require('./find');
+const { find, lettersOf, textOf } = require('./find');
 const { notes, takeOff } = require('./notes');
 const { wiped, about } = require('./dots');
 const { frame } = require('./frame');
@@ -29,7 +29,7 @@ async function picture(doc, page, ask, key, nr, places) {
 }
 
 /** Reads the new file and looks at each place again. @returns { pages: Map(number => why), left: [where] } */
-async function check(bytes, { password, places, told, pictures, ask }) {
+async function check(bytes, { password, places, told, also = [], pictures, ask }) {
   const doc = await open(bytes, 'the copy', { password, need: 'own' }), walker = new Walker(doc), pages = doc.getPages(), bad = new Map();
   for (const [nr, rects] of places) {
     const node = walker.page(pages[nr - 1]);
@@ -54,7 +54,21 @@ async function check(bytes, { password, places, told, pictures, ask }) {
       await other.close();
     }
   }
-  return { pages: bad, left: leftovers(doc, bytes, told, walker.seen) };
+  const same = also.length ? (await find(doc, { kinds: [], texts: also.map((text) => ({ text })) }, { walker })).places.map((p) => p.page) : [];
+  return { pages: bad, left: leftovers(doc, bytes, told, walker.seen, also), same: [...new Set(same)] };
+}
+/** The words that lie under places which were drawn by hand, line by line. A short one says too little to look for it elsewhere. */
+function under(doc, places) {
+  const walker = new Walker(doc), pages = doc.getPages(), out = new Set();
+  for (const p of places) {
+    walker.budget = 3e6;
+    const { list } = lettersOf(walker, pages[p.page - 1]);
+    for (const r of p.rects) for (const line of textOf(list.filter((g) => covered(g.quad, r))).split(/[\n\t]+/)) {
+      const t = line.replace(/\s+/g, ' ').trim();
+      if (t.replace(/[^\p{L}\p{N}]/gu, '').length > 3) out.add(t.slice(0, 200));
+    }
+  }
+  return [...out];
 }
 /** A little smaller, since the edge of a point may belong to both sides. */
 function shrunk(q) {
@@ -65,14 +79,15 @@ function shrunk(q) {
 }
 
 /**
- * @param places [{ page, rects }] in the points of the page  @param told the texts that shall be nowhere any more
+ * @param places [{ page, rects, own }] in the points of the page, `own` when it was drawn by hand  @param told the texts that shall be nowhere any more
  * @param ask the hidden page
- * @returns { bytes, pictures: [{ page, why }], letters, others }
+ * @returns { bytes, pictures: [{ page, why }], letters, others, words, same } `words` lay under what was drawn by hand, and also stand on the pages `same`
  */
 async function erase(bytes, { name = 'that PDF', password = '', places, told = [], ask, report = () => {} }) {
   const by = new Map(), pictures = new Map();
   for (const p of places) by.set(p.page, [...(by.get(p.page) || []), ...p.rects]);
   let key = '', others = 0;
+  const own = places.filter((p) => p.own), also = own.length ? under(await open(bytes, name, { password }), own) : [];
   try {
     for (let round = 0; round < 3; round++) {
       const doc = await open(bytes, name, { password }), pages = doc.getPages();
@@ -97,11 +112,11 @@ async function erase(bytes, { name = 'that PDF', password = '', places, told = [
         }
         await picture(doc, page, ask, key, i + 1, rects || []);
       }
-      others = scrub(doc, told);
+      others = scrub(doc, [...told, ...also]);
       sweep(doc);
-      const out = await save(doc), seen = await check(out, { password, places: by, told, pictures, ask });
+      const out = await save(doc), seen = await check(out, { password, places: by, told, also, pictures, ask });
       const more = [...seen.pages].filter(([n]) => !pictures.has(n));
-      if (!more.length && !seen.left.length && !seen.pages.size) return { bytes: out, pictures: [...pictures].map(([page, why]) => ({ page, why })).sort((a, b) => a.page - b.page), letters: eraser.letters, others };
+      if (!more.length && !seen.left.length && !seen.pages.size) return { bytes: out, pictures: [...pictures].map(([page, why]) => ({ page, why })).sort((a, b) => a.page - b.page), letters: eraser.letters, others, words: also, same: seen.same };
       // Once more, with these pages as pictures. If it stands somewhere else, with every page that was touched.
       for (const [n, why] of more) pictures.set(n, why);
       if (!more.length) {
