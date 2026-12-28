@@ -32,7 +32,7 @@ function once(seen, piece, title) {
 
 /** The text as the model gets it, between its marks. */
 function told(agent, piece, tame) {
-  const parts = once((agent.readBefore ||= new Map()), piece, agent.input.foregroundTitle());
+  const parts = once((agent.readBefore ||= new Map()), piece, agent.input.foregroundTitle?.() || 'the same window');
   return parts.map((p) => (p.again ? `[${p.again} lines, word for word as in “${tame(short(p.from, 60))}” above]` : `<<<\n${tame(p.text)}\n>>>`)).join('\n');
 }
 

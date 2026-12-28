@@ -149,9 +149,9 @@ function renderPlan() {
     }));
   }
   [...box.children].forEach((li, i) => {
-    const how = i + 1 < plan.at ? 'done' : i + 1 === plan.at ? 'now' : 'next';
+    const how = plan.left?.includes(i + 1) ? 'failed' : i + 1 < plan.at ? 'done' : i + 1 === plan.at ? 'now' : 'next';
     if (li.how !== how) {
-      li.replaceChildren(sign(li.how = how, { done: 'Done', now: 'Now', next: 'To come' }[how]), ...[...li.children].slice(1));
+      li.replaceChildren(sign(li.how = how, { done: 'Done', now: 'Now', next: 'To come', failed: 'Left out' }[how]), ...[...li.children].slice(1));
       li.className = how;
       li.children[2].textContent = '';
     }

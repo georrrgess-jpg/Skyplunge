@@ -110,7 +110,10 @@ async function keepOn(bob, names, { pressed, left, soon, slow }, signal) {
     if (await bob.awaited(names, signal, { max: Math.min(soon, left) })) return true;
   }
   // As long as the browser's wheel turns the page is on its way.
-  for (const end = Date.now() + slow; Date.now() < end && (await loading(bob, signal)); ) if (await bob.awaited(names, signal, { max: soon })) return true;
+  for (const end = Date.now() + slow; Date.now() < end && (await loading(bob, signal)); ) {
+    bob.emit('state', 'acting', 'The page is still loading');
+    if (await bob.awaited(names, signal, { max: soon })) return true;
+  }
   return bob.awaited(names, signal, { max: 1 }); // it may have come up while he looked at the wheel
 }
 

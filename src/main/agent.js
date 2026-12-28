@@ -2456,7 +2456,9 @@ class Agent extends EventEmitter {
     const { list, before, at } = this.steps;
     const steps = [...before, ...list];
     this.planned = this.planned || steps.length > 2;
-    if (this.planned) this.emit('plan', { steps, at: before.length + at });
+    // What he had to leave is not ticked off with the rest.
+    const left = this.ledger.left.map((l) => steps.indexOf(l.what) + 1).filter((n) => n && n !== before.length + at);
+    if (this.planned) this.emit('plan', { steps, at: before.length + at, ...(left.length && { left }) });
   }
 
   /**

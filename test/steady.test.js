@@ -178,3 +178,24 @@ test('another message each time means that he gets somewhere, and is no obstacle
   assert.match(r.told[3], /Choose a town/);
   assert.doesNotMatch(r.told[3], /Stop trying/);
 });
+
+test('a stage that he had to leave is told as left out, not as done', async () => {
+  const plans = [], one = () => page(1, { items: [field('Name'), button('Back'), button('Submit form', () => {})] });
+  const again = 'press Submit form\nexpect Thank you';
+  const r = await scene({ ...FORM, screens: { one } }, [`plan Send the form | Look at the list | Close it\n${again}`, `key enter\nexpect Thank you`, 'click 400,300 Submit form\nexpect Thank you', 'done The form did not react, so I left it out.', 'done The form did not react, so I left it out.'], { at: { 1: (_d, talk) => talk.on('plan', (p) => p && plans.push(p)) } });
+  assert.match(r.told[3], /Stage 1 \(“Send the form”\) does not get past “Thank you”, tried 3 times.* Go on with stage 2/);
+  assert.deepEqual(plans[0], { steps: ['Send the form', 'Look at the list', 'Close it'], at: 1 });
+  assert.deepEqual(plans.at(-1), { steps: ['Send the form', 'Look at the list', 'Close it'], at: 2, left: [1] });
+});
+
+test('as long as he goes by names he gets the whole picture again only every ninth time', async () => {
+  const names = Array.from({ length: 14 }, (_, i) => `Field ${i + 1}`), wide = (p) => p.some((u) => /^img:1280:720/.test(u));
+  const one = () => page(1, { items: [...names.map((n) => field(n)), button('Back')] });
+  const r = await scene({ ...FORM, screens: { one } }, names.map((n) => `set ${n}: some words for ${n}`));
+  const whole = r.pictures.map((p, i) => (wide(p) ? i : -1)).filter((i) => i >= 0);
+  assert.equal(whole.length, 2);
+  assert.ok(whole[1] >= 9, r.pictures.map(String).join(' '));
+  const byPlace = await scene({ ...FORM, screens: { one } }, names.map((n, i) => `click 600,${140 + 30 * i} ${n}\ntype words for ${n}`));
+  const next = byPlace.pictures.findIndex((p, i) => i && wide(p));
+  assert.ok(next > 0 && next <= 6, `and every fifth time when he points: ${next}`);
+});
