@@ -127,10 +127,10 @@ exports.SAID = {
     'turn off the lights I mean the screen',
   ],
   'here|agent': [
-    'turn on airplane mode', 'how much battery do I have left', 'open Chrome and find me a flight',
+    'how much battery do I have left', 'open Chrome and find me a flight',
   ],
   'pc|agent': [
-    'cancel the shutdown', 'turn on do not disturb', 'turn on battery saver',
+    'cancel the shutdown', 'turn on do not disturb', 'turn on battery saver', 'turn on airplane mode', 'show me the hidden files',
   ],
   'pc|toolkit': [
     'eject the USB stick', 'what is filling up my disk?', 'free up some disk space',
@@ -230,7 +230,7 @@ exports.SAID = {
     'write a tutorial about sourdough in Word', 'open the tutorial on YouTube and skip to the end', 'answer the first question on this quiz', 'fill in the flashcards on Quizlet',
     'test the microphone in Zoom', 'take the quiz on this page for me', 'close the calendar on this page', 'set the date in the form to June 5',
     'move the calendar to the left on this slide', 'set the alarm in the game', 'add a timer to my slides', 'remember this password in Chrome', 'share my calendar with Dana',
-    'show me the formulas', 'show me the hidden files', 'show me the invoice from March in Outlook', 'show me flights to Rome', 'show me the comments', 'show the ruler',
+    'show me the formulas', 'show me the invoice from March in Outlook', 'show me flights to Rome', 'show me the comments', 'show the ruler',
     'unsubscribe from this newsletter', 'buy this', 'pay this invoice', 'delete all the emails from Dana', 'post this on Facebook', 'submit the form', 'tell Dana that the wifi is off',
     'tell Sam to turn off Bluetooth', 'write an email to Dana that the sound is not working', 'google why there is no sound in Zoom and fix it',
     'write to IT that my microphone is not working', '[busy] make it shorter', '[busy] no, the blue one', '[busy] use the other file', '[busy] and add the total',

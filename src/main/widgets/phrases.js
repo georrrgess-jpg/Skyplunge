@@ -270,6 +270,12 @@ function tickOff(text, c) {
     if (!ref && !(c.recent?.id === one.id && c.now - c.recent.at < FRESH_MS)) return null;
     return { act: 'left', id: ids?.[0] || one.id, care: care.soon };
   }
+  // The whole list, when it is certain which: all of it comes back with "undo that".
+  m = /^(?:clear|empty|wipe|erase|start over with|(?:take|delete|remove|clear) everything (?:off|on|from)) (?:the |my )((?:[\w' ]+ )?(?:check ?)?list)$/i.exec(text);
+  if (m) {
+    const ids = refer(m[1], c, { kinds: ['list'] });
+    if (ids?.length === 1) return { act: 'empty', id: ids[0] };
+  }
   if (/^(?:clear|remove|delete|hide) (?:the |my |all (?:the )?)?(?:finished|completed|done|ticked|checked)(?: off)?(?: (?:items|things|ones|stuff|entries))?(?: (?:from|on|off) (?:the|my) (?:[\w' ]+ )?(?:check ?list|list))?$/i.test(text) && one && c.recent?.id === one.id) return { act: 'sweep', id: one.id };
   return null;
 }

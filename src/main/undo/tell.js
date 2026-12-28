@@ -42,6 +42,9 @@ function switched(s, before = false) {
     case 'output': return `the sound ${before ? 'back ' : ''}on ${now.name}`;
     case 'mic': return `your microphone ${now.muted ? 'muted' : 'on'}`;
     case 'dark': return now ? 'dark mode on' : 'light mode on';
+    case 'shown': return `${s.name.toLowerCase()} ${now ? 'shown' : 'hidden'}`;
+    case 'switch': return `${s.name} ${now ? 'on' : 'off'}`;
+    case 'mouse': return `the mouse speed at ${now} of 20`;
     default: return `${s.name} ${now}`;
   }
 }

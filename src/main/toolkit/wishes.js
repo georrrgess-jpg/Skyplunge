@@ -121,6 +121,7 @@ const ROOM = [
   re("why is (?:my |the )?(?:c drive|disk|hard ?(?:drive|disk)|drive|storage|pc|computer|laptop) (?:so |almost |nearly )?full"),
   re("(?:where (?:did|has|does) (?:all )?my (?:disk |storage |free )?space (?:go|gone)|what can i (?:delete|remove|get rid of|clean up) to (?:free up|make|get|save) (?:some |more )?(?:disk |storage )?(?:space|room))"),
   re(`(?:find|show(?: me)?|list|what(?:'s| is| are)|which are|look for)(?: me)? (?:the |my |all |any )*(?:\\d+ )?(?:biggest|largest|big|large|huge|heaviest) (?:folders?|files and folders|things|${THINGS})(?: ${HERE})?(?: (?:and folders))?`),
+  re(`(?:which|what) (?:are the |of my )?(?:folders?|files?) (?:are|is) (?:the )?(?:biggest|largest|heaviest)(?: ${HERE})?`),
   re(`(?:how (?:big|large) is|how much (?:space|room) (?:does|do|is)) (?:my |the |this |that )?(?<at>desktop|documents|downloads?|pictures|photos|music|videos|onedrive|[\\w &-]{2,40}? folder|folder)(?: folder)?(?: (?:take up|take|use|using|taking(?: up)?|need))?`),
 ];
 
@@ -261,6 +262,11 @@ function understand(text, { made = '', folder = false } = {}) {
   if ((m = run(ZIP)) && /^(?:this|that|these|those|the|my|the selected)(?: .{2,60}?)? folders?$/i.test(m[1]) && /\bzip|archive|zipped|^compress/i.test(s)) {
     const [, name, more] = /^(?:this|that|these|those|the selected|the|my)(?: (.+?))? folder(s?)$/i.exec(m[1]);
     if (!name || !/^th(?:is|at|ese|ose) /i.test(m[1])) return { do: 'zip', what: { dir: true, many: !!more, name: name ? spot(name) : '' }, name: called(m[2], m[3]) };
+  }
+  // "My documents" is that folder, whatever is selected somewhere.
+  if ((m = run(ZIP)) && /\bzip|archive|zipped/i.test(s)) {
+    const own = /^(?:all (?:of )?)?my (documents|downloads|pictures|photos|videos|music)$/i.exec(m[1]);
+    if (own) return { do: 'zip', what: { dir: true, many: false, name: spot(own[1]) }, name: called(m[2], m[3]) };
   }
   if ((m = run(ZIP)) && /\bzip|archive|zipped/i.test(s)) {
     w = sure(which(m[1]));

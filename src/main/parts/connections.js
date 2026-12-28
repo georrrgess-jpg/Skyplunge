@@ -303,6 +303,14 @@ function connections({ app, home, shell, agent, talk, onQuit, parts }, more = {}
     chatting: () => CHATS.has(appOf(agent.front?.())),
     reminders: (from, to) => parts?.tasks?.inside?.skill?.during?.(from, to),
     busy: (what) => agent.running || talk.setState('thinking', what),
+    many: () => {
+      const { request, epoch } = talk;
+      return {
+        consent: async (question) => (await agent.consent(question)).yes,
+        going: () => talk.active && talk.request === request && talk.epoch === epoch,
+        count: (at, of) => of > 1 && !agent.running && talk.setState('thinking', `Sending ${at} of ${of}`),
+      };
+    },
     about: async (d) => {
       const today = Date.now() >= d.from && Date.now() < d.to, list = parts?.tasks?.inside?.list;
       const late = list?.overdue?.().map((x) => x.t) || [], due = (t) => (t.when ? list.next(t) >= d.from && list.next(t) < d.to : today);
@@ -332,7 +340,9 @@ function connections({ app, home, shell, agent, talk, onQuit, parts }, more = {}
   const brief = ({ list = [], more = '' } = {}) => (has('calendar') || has('mail') ? skill.briefing(span('today'), { greet: true, list, more }) : null);
   /** What is meant by "the dentist", for a reminder. Without words: whether there is a calendar to ask. */
   const event = (words) => (!has('calendar') ? null : words ? skill.event(words) : true);
-  return { ...link, vault, view, skill, brief, event };
+  /** Which mailboxes there are, by name and address only. */
+  const mailboxes = () => kinds.mail.flatMap((k) => vault.list(k)).map(({ kind, name, address }) => ({ kind, name, address }));
+  return { ...link, vault, view, skill, brief, event, mailboxes };
 }
 
 module.exports = connections;

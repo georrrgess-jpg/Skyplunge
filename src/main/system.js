@@ -130,11 +130,11 @@ function charge(raw) {
 
 /**
  * Without /f, and with /t 0, as any other time makes Windows close programs by force: like this one with unsaved work can still ask.
- * @param kind 'off', 'restart' or 'sleep' @returns whether Windows took it
+ * @param kind 'off', 'restart', 'leave' (sign out) or 'sleep' @returns whether Windows took it
  */
 function setPower(kind) {
   if (!isWin) return Promise.resolve(false);
-  if (kind !== 'sleep') return new Promise((resolve) => execFile('shutdown.exe', [kind === 'restart' ? '/r' : '/s', '/t', '0'], { windowsHide: true, timeout: 10000 }, (err) => resolve(!err)));
+  if (kind !== 'sleep') return new Promise((resolve) => execFile('shutdown.exe', kind === 'leave' ? ['/l'] : [kind === 'restart' ? '/r' : '/s', '/t', '0'], { windowsHide: true, timeout: 10000 }, (err) => resolve(!err)));
   return new Promise((resolve) => {
     try {
       // Sleep and not hibernate; it only comes back when the PC wakes up.

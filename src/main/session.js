@@ -30,13 +30,15 @@ const system = require('./system');
 const { later } = require('./later');
 const { clampSize } = require('./ink');
 const { Jobs, sort, titleOf, unsuccessful } = require('./jobs');
-const { placeOf } = require('./routines');
+const { placeOf, openings } = require('./routines');
 const { Meant, doubtful } = require('./meant');
 const { Ahead, rest } = require('./ahead');
 const { SENTENCE } = require('./chat');
 const { readings, pieces, onward, switched, refused, pardon } = require('./plainer');
 const { mended } = require('./talk/changed');
 const { halves, alarms } = require('./talk/halves');
+const { shared, inOrder } = require('./talk/shared');
+const { pageTitle } = require('./guides');
 const { Opener } = require('./talk/opener');
 const { trouble } = require('./talk/troubles');
 const { Wrong } = require('./talk/wrong');
@@ -311,7 +313,7 @@ class Session extends EventEmitter {
   *skillsFor(text, about = {}) {
     for (const s of this.skills) {
       const found = (!about.brief || s.brief) && s.match(text, { running: this.agent.running, wasAsked: this.asked, beside: () => this.answers.elsewhere(text), ...about });
-      if (found) yield s.own ? { ...found, own: true } : found;
+      if (found) yield s.own || s.spot ? { ...found, own: !!s.own, spot: !!s.spot } : found;
     }
   }
 
@@ -444,12 +446,12 @@ class Session extends EventEmitter {
     const front = this.windows().find((w) => w.front);
     // "And then zip the folder": work on files waits for the job, which may still be at them.
     const later = this.agent.running && sort(text)?.kind === 'later';
-    const other = [...onward(text, last), ...readings(text, { browser: !!front && isBrowser(front), named: (n) => this.named(n), amid: this.agent.running || this.chatted })].find((t) => isStop(t) || (this.knows(t) && !(later && this.skillFor(t)?.files)));
+    const other = [...onward(text, last), ...readings(text, { browser: !!front && isBrowser(front), named: (n) => this.named(n), title: front && !isPrivate(front.title) ? pageTitle(front.title).split(/\s[-–—|]\s/)[0].slice(0, 60).trim() : '', amid: this.agent.running || this.chatted })].find((t) => isStop(t) || (this.knows(t) && !(later && this.skillFor(t)?.files)));
     if (other) return { text: other };
     // While a job runs, a second half may be meant for that.
-    if (!this.agent.running) for (const way of pieces(text)) {
+    if (!this.agent.running) for (const way of [shared(text, (n) => this.named(n)), ...pieces(text)].filter(Boolean)) {
       const parts = way.map((p) => (this.knows(p, true) ? p : readings(p).find((t) => this.knows(t, true))));
-      if (parts.every(Boolean)) return { text, parts };
+      if (parts.every(Boolean)) return { text, parts: inOrder(parts, text) };
     }
     return as;
   }
@@ -464,7 +466,8 @@ class Session extends EventEmitter {
     const ways = pieces(text);
     if (ways.length && this.skillFor(text)?.all) return null; // "move it to the left and make it bigger" is one wish, and is taken back as one
     if (!ways.length || this.understand(text).complete) return null;
-    const known = (p) => this.knows(p, true), here = (p) => this.understand(p).complete;
+    // `spot`: such a skill does it at once and takes no words of theirs along, as a switch of Windows.
+    const known = (p) => this.knows(p, true), here = (p) => this.understand(p).complete || !!this.skillFor(p, { brief: true })?.spot;
     return halves(text, ways, { known, here, alone: (p) => this.knows(p), taken: () => this.knows(text) });
   }
 
@@ -1757,27 +1760,29 @@ class Session extends EventEmitter {
     if (done.length) this.agent.note(`Bob has already done the first part of this request: ${done.map((s) => s.note).join('; ')}. Do not repeat it, carry on from there; a new window may still be loading${done.some((s) => s.kind === 'screenshot') ? '. The screenshot is on the clipboard, ready to paste with ctrl+v' : ''}`);
     else if (hint) this.agent.note(`Bob’s own first guess, which may be wrong: ${hint}`);
     if (ran.error) this.agent.note(`A shortcut for the next part did not work: ${ran.error}. Do it the normal way`);
-    this.work(text, { fresh: !done.length && !ran.error, reply: wasAsked, menu });
+    this.work(text, { fresh: !done.length && !ran.error, reply: wasAsked, menu, begun: (!ran.error && openings(done)) || undefined, had: done.map((s) => s.note).join('\n') });
   }
 
   /**
    * Hands a request to the agent: along a route that has proven itself, or else through the model.
    * @param fresh false when part of it is done already
+   * @param begun what was opened for it already, as lines, when that was all  @param had what was done for it already, in words
    * @param reply true when it answers a question of Bob's, so that it means nothing by itself
    */
-  work(text, { fresh = true, reply = false, menu = null } = {}) {
+  work(text, { fresh = true, reply = false, menu = null, begun, had = '' } = {}) {
     const { agent } = this;
     const taught = this.corrected?.(text);
     const { last: before } = this.jobs, last = before?.good && !before.stale && Date.now() - before.at < 30 * 60e3 ? before.text : '';
-    const known = fresh && !reply && (taught ? this.wayFor(text) : menu || agent.routines.ready(text, { place: placeOf(agent.front()), title: this.input.foregroundTitle(), last }));
+    const way = () => agent.routines.ready(text, { place: placeOf(agent.front()), title: this.input.foregroundTitle(), last, begun });
+    const known = !reply && (fresh ? (taught ? this.wayFor(text) : menu || way()) : begun && !taught && way());
     // "Click Save" takes no thinking: he presses it by name. If there is no such thing, or two, the model looks.
     const clicks = !known && fresh && !reply && this.uia ? clicksOf(text) : [];
-    this.jobs.begin(known?.whole || text, { known: !!(known || clicks.length), reply });
-    if (known) return agent.follow(known);
+    this.jobs.begin(known?.whole || text, { known: !!(known || clicks.length), reply, begun });
+    if (known) return agent.follow(had ? { ...known, before: had } : known);
     if (clicks.length) return agent.follow({ text, lines: clicks.map((n) => `press ${n}`), done: clicks.length > 1 ? 'All clicked.' : `Clicked ${clicks[0]}.`, how: 'by the names they gave' });
     const hint = !reply && (this.jobs.pauseNote(text) || agent.routines.hint(text, last));
     if (hint) agent.note(hint);
-    agent.send(text, { goingOn: reply || this.jobs.carriesOn(text) });
+    agent.send(text, { goingOn: reply || this.jobs.carriesOn(text), before: had });
   }
 
   // --- quick answers ------------------------------------------------------

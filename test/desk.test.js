@@ -361,7 +361,7 @@ test('several windows at once, and what only sounds like it', () => {
     ['Keep this window on top', 'top this on'], ['Always keep Spotify on top', 'top Spotify on'], ['Stop keeping Spotify on top', 'top Spotify off'], ['Turn off always on top', 'top this off'],
     ['Make this window 1280 by 720', 'exact this 1280x720'], ['Resize Word to 1000x800', 'exact Word 1000x800'],
     ['Only show Word', 'only Word'], ['Minimize everything except Word and Excel', 'only Word Excel'], ['Hide all the other windows', 'only this'], ['Minimize Chrome and Word', 'putaway Chrome Word'],
-    ['Close Word and Chrome', 'closethese Word Chrome'], ['Close all other windows', 'closerest this'], ['Close everything except Excel', 'closerest Excel'],
+    ['Close Word and Chrome', 'closethese Word Chrome'], ['Close Word and open Chrome', ''], ['Close Word, then start Chrome', ''], ['Minimize Chrome and show Word', ''], ['Close all other windows', 'closerest this'], ['Close everything except Excel', 'closerest Excel'],
     ['Let Chrome take two thirds of the screen', 'share Chrome 23'], ['Give Chrome two thirds and Word the rest', 'share Chrome 23 Word'],
     // One of two is said to be small or big: that one gets a third or two thirds on its side.
     ['Put Chrome on the left and Word small on the right', 'share Word 13 Chrome'], ['Chrome big on the left and Word on the right', 'share Chrome 23 Word'], ['Put Word small on the left and Chrome on the other side', 'share Word 13 Chrome'],

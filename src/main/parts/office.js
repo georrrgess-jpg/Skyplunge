@@ -30,7 +30,7 @@ module.exports = (ctx, more = {}) => {
       return done(r.denied ? 'I left the old file.' : `Saved as ${path.win32.basename(r.file)}, in ${path.win32.basename(path.win32.dirname(r.file)) || 'your documents'}.`);
     }
     if (what === 'total') {
-      const r = await office.ask(key, 'total', args), column = args.column.length < 4 ? `Column ${args.column.toUpperCase()}` : short(args.column);
+      const r = await office.ask(key, 'total', args), column = args.column === 'this column' ? 'This column' : args.column.length < 4 ? `Column ${args.column.toUpperCase()}` : short(args.column);
       return done(args.how === 'Count' ? `${column} has ${count(r.count, 'number')}.` : `${column} ${HOW[args.how]} ${amount(r.value)}.`);
     }
     if (what === 'about') {
@@ -62,6 +62,17 @@ module.exports = (ctx, more = {}) => {
       if (r.ask) return (await agreed(`${r.ask.charAt(0).toUpperCase()}${r.ask.slice(1)}?`)) ? done(cleaned(await office.ask(key, what, { ...args, sure: true }), args)) : done('I left it as it is.');
       return done(cleaned(r, args));
     }
+    if (what === 'filldown' || what === 'copycolumn') {
+      await agent.vet(what === 'filldown' ? 'Filling it down' : 'Copying the column');
+      office.now.said = what === 'filldown' ? 'It’s filled down.' : 'The column is on the other sheet as well.';
+      let r = await office.ask(key, what, args);
+      if (r.ask) {
+        if (!(await agreed(`${r.ask.charAt(0).toUpperCase()}${r.ask.slice(1)}?`))) return done('I left it as it is.');
+        r = await office.ask(key, what, { ...args, sure: true });
+      }
+      if (what === 'filldown') return done(`Filled down ${count(r.n, 'row')}.${r.wrong ? ` ${count(r.wrong, 'cell')} ${r.wrong === 1 ? 'shows' : 'show'} an error now: ${list(r.errors.slice(0, 3))}.` : ''}`);
+      return done(`“${short(r.title, 30)}” is on “${short(r.sheet, 31)}” now, in column ${r.column}, with ${count(r.rows, 'row')}.${r.formulas ? ' The formulas went as their results.' : ''}`);
+    }
     if (what === 'totals') {
       await agent.vet('Adding a total');
       office.now.said = 'The total is below your data.';
@@ -69,7 +80,7 @@ module.exports = (ctx, more = {}) => {
       return done(`The total is in row ${r.row}: ${list(some)}.`);
     }
     if (what === 'sort') {
-      const by = args.by.map((b) => `${b.column}${b.down ? ', descending' : ''}`).join(', then ');
+      const by = args.by.map((b) => `${/^(?:first|second|third|fourth|fifth|sixth|last|\d+\w\w) column$/i.test(b.column) ? 'the ' : ''}${b.column}${b.down ? ', descending' : ''}`).join(', then ');
       await agent.vet(`Sorting by ${by}`);
       office.now.said = `Sorted by ${by}.`;
       const r = await office.ask(key, what, args);

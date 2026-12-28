@@ -93,7 +93,7 @@ async function askAll(t, lines, options) {
 }
 
 // What ends their work, or cuts off a mouse, a headset or the internet that he hears with.
-const RISKY = ['restart my computer', 'shut down in an hour', 'empty the recycle bin', 'put the PC to sleep', 'turn off the PC at 11', 'turn Bluetooth off', 'turn off the wi-fi', 'turn the wifi off', 'wifi off', 'turn off the bluetooth', 'close everything but Word',
+const RISKY = ['restart my computer', 'shut down in an hour', 'empty the recycle bin', 'put the PC to sleep', 'turn off the PC at 11', 'turn Bluetooth off', 'turn off the wi-fi', 'turn the wifi off', 'wifi off', 'turn off the bluetooth', 'turn on airplane mode', 'close everything but Word',
   // What loosens his care, costs more or keeps more is only changed after a yes.
   'raise your spending limit to 5 dollars', 'never ask me before sending', 'start with Windows', 'turn on Rewind'];
 // The ways out that a part itself takes: they stand beside it, and do not take it once more.
@@ -110,7 +110,7 @@ const reaches = (part) => test(`every sentence reaches the part it is for, once 
   rows.forEach(({ who, line }, i) => {
     // A part that understood it and passed it on, for want of a file or a window in the pretend world, was the right one.
     // A wish that he splits is for the crew, which hands each piece to the part that it is for.
-    const g = got[i], split = g.who === 'crew' && who.split('|').includes('crew'), takers = new Set(split ? [] : g.all.filter((x) => !WAYS.has(x) && !g.tried.includes(x)));
+    const g = got[i], split = g.all.includes('crew') && who.split('|').includes('crew'), takers = new Set(split ? [] : g.all.filter((x) => !WAYS.has(x) && !g.tried.includes(x)));
     if (!who.split('|').some((w) => w === g.who || g.tried.includes(w))) wrong.push(`${line}: ${g.who} instead of ${who}`);
     if (takers.size > 1) twice.push(`${line}: ${[...takers].join(' and ')}`);
     if (takers.size && g.all.includes('quick') && /^(?:agent|question)$/.test(g.all.at(-1)) && !/\bagent\b/.test(who)) twice.push(`${line}: answered, and the model asked as well`);

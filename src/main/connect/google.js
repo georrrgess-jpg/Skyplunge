@@ -148,7 +148,7 @@ function fromGoogle(e, c) {
   const allDay = !!e.start.date, me = (e.attendees || []).find((a) => a.self);
   const others = (e.attendees || []).filter((a) => !a.self && !a.resource).map((a) => a.email);
   return {
-    uid: e.iCalUID || e.id, title: e.summary || '', place: e.location || '', text: e.description ? mime.tidy(mime.fromHtml(e.description)) : '', recurring: !!e.recurringEventId,
+    uid: e.iCalUID || e.id, title: e.summary || '', place: e.location || '', link: e.hangoutLink || '', text: e.description ? mime.tidy(mime.fromHtml(e.description)) : '', recurring: !!e.recurringEventId,
     allDay, ...(allDay ? { day: e.start.date, lastDay: dayKey(dayOf(e.end.date, -1)), start: dayOf(e.start.date).getTime(), end: dayOf(e.end.date).getTime() } : { start: Date.parse(e.start.dateTime), end: Date.parse(e.end.dateTime) }),
     busy: e.transparency !== 'transparent' && me?.responseStatus !== 'declined', declined: me?.responseStatus === 'declined',
     others, theirs: e.organizer && !e.organizer.self ? e.organizer.displayName || e.organizer.email : '', calendar: c.primary ? '' : c.summaryOverride || c.summary,

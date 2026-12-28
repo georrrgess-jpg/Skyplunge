@@ -6,7 +6,8 @@ const { Darkroom } = require('../toolkit/darkroom');
 const { Found, meant } = require('../toolkit/found');
 const { Toolkit } = require('../toolkit/toolkit');
 const { ToolSkill } = require('../toolkit/skill');
-const { explorer } = require('../toolkit/explorer');
+const { explorer, arrange } = require('../toolkit/explorer');
+const { Errands } = require('../toolkit/errands');
 const { throughWindows } = require('../toolkit/wic');
 const { asPdf } = require('../toolkit/letters');
 const { pick } = require('../undo/pick');
@@ -32,7 +33,12 @@ module.exports = (ctx) => {
       return [...new Set(all)].filter((d) => !all.some((o) => o !== d && d.startsWith(o + path.sep)));
     },
   });
-  skill = new ToolSkill({ toolkit, found, talk, agent, files, shell, get journal() { return inside().journal; }, takeBack: () => inside().takeBack(), changed: () => home?.tell('history', {}) });
+  const open = (at) => (shell.openPath ? shell.openPath(at) : shell.showItemInFolder(at));
+  const errands = new Errands({
+    toolkit, found, get where() { return inside().where; }, arrange: ctx.toolkit?.arrange || arrange,
+    sticks: async () => (await (ctx.hardware || require('../pc/hardware')).sticks()) || [], open,
+  });
+  skill = new ToolSkill({ errands, toolkit, found, talk, agent, files, shell, get journal() { return inside().journal; }, takeBack: () => inside().takeBack(), changed: () => home?.tell('history', {}) });
   talk.use(skill);
   listen(() => ctx.windows?.().island, 'island:files', ({ paths, alone } = {}) => Array.isArray(paths) && skill.given(paths, !!alone));
 
@@ -72,5 +78,5 @@ module.exports = (ctx) => {
   agent.on('finished', () => (card = null));
 
   onQuit?.(() => darkroom.end());
-  return { inside: { skill, toolkit, found, darkroom, work } };
+  return { inside: { skill, toolkit, found, darkroom, work, errands, open } };
 };

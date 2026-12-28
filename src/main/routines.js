@@ -12,23 +12,14 @@ const { clean } = require('./local');
 const { pageTitle, appOf } = require('./guides');
 const { read, write } = require('./safe-file');
 const { vary } = require('./routes/vary');
+const { mild, usual } = require('./routes/mild');
+const { isPlace } = require('./places');
 
-const MOST = 40;
+const MOST = 120;
 const LONGEST = 14; // lines
 const OLD_MS = 90 * 24 * 3600e3;
-const PROOFS = 2; // the same route has to have worked this often before it runs by itself
-const GOING = new Set(['open', 'focus', 'file']); // one that only goes somewhere can do no harm, so for that once is enough
-// Buttons that only lead to a place, and keys that only move or show one. "Turn off" and "Next" are none of them.
-const PLACES = /^(?:settings|preferences|options|properties|general|display|advanced|privacy|notifications|accounts?|profile|appearance|layout|details|info|about|help|home|inbox|sent(?: items)?|drafts?|starred|calendar|today|week|month|history|recent|favou?rites|bookmarks|downloads|library|playlists|subscriptions|watch later|explore|trending|orders|reports|files|documents|pictures|music|videos|my drive|view all|see all|show all|show details|all apps|menu|more|more options|file|edit|view|insert|tools|window)$/i;
-const MOVES = /^(?:(?:win\+[ie]|ctrl\+(?:,|comma|home|end)|alt\+(?:left|right)|home|end|page ?up|page ?down)(?:\s+|$))+$/i;
-/** Whether a step only goes somewhere. */
-const goes = ({ op, line }) => {
-  const rest = line.slice(op.length).trim();
-  if (op === 'press') return rest.split('|').every((n) => PLACES.test(n.trim()));
-  if (op === 'key') return MOVES.test(rest);
-  if (op === 'tab') return !/^(?:close|new)\b/i.test(rest);
-  return GOING.has(op);
-};
+const PROOFS = 2; // the same route has to have worked this often before it runs by itself; once is enough for a harmless one, see routes/mild.js
+const ARRIVES_MS = 1500;
 const OBJECT_MS = 120e3; // "no, the other one" is about what he did just before
 const OBJECTS = /^(?:no|nope|nah|wrong|not (?:that|this|the)|(?:that|this|it)(?:['’]s| is| was) (?:not|wrong|the wrong)|that isn['’]t|i (?:meant|said|wanted)|undo|go back|the other)\b/i;
 
@@ -127,6 +118,12 @@ const POINTING = new Set(
   part perfect please previous proceed redo remaining repeat rest resume right round rounds run same second seven several six so some start step still sure ten than that that's the them then there these they thing things third this those three time times to
   too try twice two undo until up usual want was way we well were what when where which will with would yeah yep yes yet you your yup eight`.split(/\s+/),
 );
+// "Start a new sheet" makes one each time, and "Mark all as read" is what the button is called.
+const MAKES = /(?<=\b(?:start|open|create|make|begin|add|insert|write)(?: (?:up|me))? an? )(?:blank |empty )?new\b/gi;
+const lasting = (text, lines) => {
+  const s = clean(text).replace(OWN_IT, '').replace(MAKES, '');
+  return lines.some((l) => /^(?:press|menu)\b.*\ball\b/i.test(l)) ? s.replace(/\ball\b/gi, '') : s;
+};
 const QUESTION = /\?\s*$|^(?:who|what|when|where|why|how|which|is|are|was|does|do|did|can i|should|has|have|summari[sz]e|read|tell me|check|compare|explain|find out|write|draft|translate)\b/i;
 // "Write to Dana that ...": what comes after is the message itself, and that is nobody's business later on.
 const MESSAGE = /\s*(?:[:“"]|\b(?:saying|telling (?:him|her|them|\w+)|that (?:i|i'm|i'll|i've|my|we|we're|we'll|our|he|she|they|the|it|it's|there)\b|about (?:my|our|his|her|how)\b)).*$/is;
@@ -195,7 +192,7 @@ const LITTLE = new Set([...FILLER, 'your', 'our']);
 function harmless(text, said, lists = [COMMANDS, PROGRAMS]) {
   return text.length <= 80 && !/@/.test(text) && !SECRET.test(text) && text.split(/\||\s[-–—·]\s/).every((name) => {
     const all = wordsOf(name);
-    return all.length > 0 && (all.every((w) => said.has(w) || LITTLE.has(w)) || lists.some((l) => l.has(all.join(' '))));
+    return all.length > 0 && (all.every((w) => said.has(w) || LITTLE.has(w)) || lists.some((l) => l.has(all.join(' '))) || (lists.includes(COMMANDS) && usual(name)));
   });
 }
 
@@ -261,6 +258,7 @@ function keepable({ op, line, sure }, said, asked) {
     case 'file':
       return as(fine(rest, []));
     case 'open': {
+      if (isPlace(rest)) return as(!/\d/.test(rest)); // a page of the settings
       const [, address, browser] = /^["']?(\S+?)["']?(?: (?:in|with|using) (.+))?$/i.exec(rest) || [];
       if (address && /[./]/.test(address)) return harmlessAddress(address, said) && fine(browser || '', [PROGRAMS]) ? { line, sure: sure && line.length < 260 } : null;
       return as(fine(rest, [PROGRAMS]));
@@ -306,6 +304,9 @@ function unspell(entries) {
   });
 }
 
+/** The lines for what was opened at once, or null when something else was done too. */
+const openings = (steps) => (steps.length && steps.every((s) => s.kind === 'open' && !s.leftOpen && (/^https?:/.test(s.target || '') || s.app?.name)) ? steps.map((s) => `open ${/^https?:/.test(s.target || '') ? s.target.replace(/^https?:\/\/(?:www\.)?|\/+$/g, '') : s.app.name}`) : null);
+
 class Routines {
   constructor(file = null) {
     this.list = [];
@@ -333,14 +334,33 @@ class Routines {
 
   /**
    * Keeps the route of a job that ended well.
-   * @param job { text: the request, trail, title: of the window in front at the end, from: the title at the start, place: see placeOf }
+   * @param job { text: the request, trail, title: of the window in front at the end, from: the title at the start, place: see placeOf,
+   *              later(): the title a little later, or '' when somebody else has touched something since }
    */
-  learn({ text: whole, trail, title = '', from = '', place = '' }) {
+  learn(job) {
+    // What he opened by himself before the model was asked is the first part of the way.
+    if (job.begun?.length) job = { ...job, trail: Object.assign(new Trail(), job.trail, { entries: [...job.begun.map((line) => ({ op: 'open', line, sure: true })), ...job.trail.entries] }) };
+    const before = this.list, it = this.note(job), { heard } = this, title = job.title || '';
+    clearTimeout(this.arriving);
+    // "Done" is said at once, but a page takes a moment to come up, and only its title proves the way.
+    if (job.later && !it?.end) {
+      this.arriving = setTimeout(() => {
+        const now = heard === this.heard ? job.later() : '';
+        if (!now || now === title) return;
+        this.list = before;
+        this.note({ ...job, title: now });
+      }, ARRIVES_MS);
+      this.arriving.unref?.();
+    }
+    return it;
+  }
+
+  note({ text: whole, trail, title = '', from = '', place = '' }) {
     const text = withoutMessage(whole);
     const key = keyOf(text);
     const said = saidIn(text);
     const deedsDone = trail.entries.filter((e) => !CHECKS.has(e.op));
-    const going = deedsDone.length > 0 && deedsDone.every(goes);
+    const going = mild(deedsDone, text);
     if (trail.mixed || trail.acts < (going ? 1 : 2) || trail.entries.length > LONGEST || text.length > 240) return null;
     if (gist(key).size < 2 || SECRET.test(whole) || TOKEN.test(whole) || pointsBack(text)) return null;
     // The way into something is never kept: the request itself may hold the password, however it was typed.
@@ -356,14 +376,14 @@ class Routines {
     // Where nothing of the request comes up on the way, it may have been about something said before, in whatever language.
     const met = wordsOf([...lines.map((l) => l.replace(/^\S+/, '')), end, place].join(' '));
     const itself = saysWhat(text) && [...gist(key)].some((w) => !POINTING.has(w) && met.includes(w));
-    const sure = text.length === whole.length && kept.every((k) => k.sure) && !trail.asked && shows && itself && !CHANGING.test(clean(text).replace(OWN_IT, '')) && !QUESTION.test(clean(text));
+    const sure = text.length === whole.length && kept.every((k) => k.sure) && !trail.asked && shows && itself && !CHANGING.test(lasting(text, lines)) && !QUESTION.test(clean(text));
     if (lines.length < 2 && !sure) return null; // one line that he can't go by is no help to the model either
     const old = this.list.find((r) => r.key === key);
     // One more look on the way does not make it another route, and is worth keeping.
     const deeds = (a) => a.filter((l) => !CHECK.test(l)).join('\n');
     const same = old && old.sure && sure && old.end === end && old.place === place && deeds(old.lines) === deeds(lines);
     // Where the way was another the last time, it has to prove itself like any other.
-    const routine = { key, ask: text.trim().slice(0, 160), lines: same && old.lines.length > lines.length ? old.lines : lines, end: sure ? end : '', place, sure, wins: same ? old.wins + 1 : 1, ...(going && sure && end && (!old || same) ? { going } : {}), at: Date.now() };
+    const routine = { key, ask: text.trim().slice(0, 160), lines: same && old.lines.length > lines.length ? old.lines : lines, end: sure ? end : '', place, sure, wins: same ? old.wins + 1 : 1, ...(going && sure && (end || going === 'sets') && (!old || same) ? { going: true } : {}), at: Date.now() };
     this.list = [...this.list.filter((r) => r !== old), routine].slice(-MOST);
     this.recent = { key, at: Date.now() };
     this.save();
@@ -373,8 +393,13 @@ class Routines {
   /**
    * A route that can be gone without the model: the same request, proven, with nothing risky in it.
    * @param place where one is now, see placeOf  @param title of the window in front  @param last the request before this one, if it went well
+   * @param begun what he has opened for this request already, so that only the rest of the way is left
    */
-  ready(text, { place = '', title = '', last = '' } = {}) {
+  ready(text, { place = '', title = '', last = '', begun = [] } = {}) {
+    if (begun.length) {
+      const it = this.ready(text, { title }), bare = (l) => l.toLowerCase().replace(/^open (?:https?:\/\/)?(?:www\.)?|\/+$/g, '');
+      return it && begun.every((l, i) => bare(l) === bare(it.lines[i] || '')) && it.lines.length > begun.length ? { ...it, lines: it.lines.slice(begun.length) } : null;
+    }
     const r = this.list.find((x) => x.key === keyOf(text));
     if (!r) return this.other(text, { place, title, last });
     if (!r?.sure || r.wins < (r.going ? 1 : PROOFS) || pointsBack(text) || !saysWhat(text)) return null; // two requests can share a key and still not say the same
@@ -388,7 +413,7 @@ class Routines {
   /** A proven route for something else of the same kind: another month, name or file. See routes/vary.js. */
   other(text, { place, title, last }) {
     const v = vary(this.list, text, last), r = v?.route;
-    if (!v || v.proofs < PROOFS || pointsBack(v.text) || !saysWhat(v.text) || SECRET.test(v.text) || CHANGING.test(clean(v.text).replace(OWN_IT, '')) || QUESTION.test(clean(v.text))) return null;
+    if (!v || v.proofs < PROOFS || pointsBack(v.text) || !saysWhat(v.text) || SECRET.test(v.text) || CHANGING.test(lasting(v.text, v.lines)) || QUESTION.test(clean(v.text))) return null;
     if (!GOES.test(v.lines[0]) && (!r.place || r.place !== place)) return null;
     if (v.end && title.toLowerCase().includes(v.end.toLowerCase())) return null;
     r.at = Date.now();
@@ -407,6 +432,7 @@ class Routines {
 
   /** The next thing they say. "No, the other one" means that what he did just before was not it. */
   hear(text) {
+    this.heard = (this.heard || 0) + 1;
     const { recent } = this;
     this.recent = null;
     if (!recent || Date.now() - recent.at > OBJECT_MS || !OBJECTS.test(text.trim())) return;
@@ -465,4 +491,4 @@ async function runPattern(steps, apply, check = () => {}) {
     },
   };
 }
-module.exports = { Trail, Routines, keepable, saidIn, keyOf, likeness, endWords, placeOf, pointsBack, saysWhat, harmless, SPELLED, CHECKS, runPattern };
+module.exports = { Trail, Routines, openings, keepable, saidIn, keyOf, likeness, endWords, placeOf, pointsBack, saysWhat, harmless, SPELLED, CHECKS, runPattern };

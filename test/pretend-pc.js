@@ -4,7 +4,7 @@ const GB = 2 ** 30;
 module.exports = function pretend() {
   const did = [], sound = new Map([['chrome', { level: 100, muted: false, active: false }], ['spotify', { level: 80, muted: false, active: true }], ['witcher3', { level: 100, muted: false, active: true }]]);
   let on = 's';
-  const state = { mic: false, Bluetooth: 'on', WiFi: 'on', night: 'off', bin: { count: 12, size: 3 * GB }, refuses: false, sticks: [{ drive: 'E', name: 'HOLIDAY' }, { drive: 'F', name: '' }] };
+  const state = { mic: false, Bluetooth: 'on', WiFi: 'on', night: 'off', bin: { count: 12, size: 3 * GB }, refuses: false, shown: { hidden: false, endings: false }, mouse: 10, caps: true, planned: false, printer: { name: 'Canon TS5300', offline: false, error: 2, jobs: [] }, sticks: [{ drive: 'E', name: 'HOLIDAY' }, { drive: 'F', name: '' }] };
   const each = (exes) => [...sound].filter(([exe]) => exes.includes(exe));
   return {
     did, sound, state,
@@ -28,6 +28,8 @@ module.exports = function pretend() {
       memory: () => ({ used: 14 * GB, size: 16 * GB }), busy: () => 12, uptime: () => 9 * 86400,
       heavy: async () => [{ exe: 'chrome', name: 'Google Chrome', bytes: 6 * GB, cpu: 8 }, { exe: 'witcher3', name: '', bytes: 4 * GB, cpu: 55 }, { exe: 'idle', name: '', bytes: 1e6, cpu: 0 }],
       network: async () => ({ name: 'Home 5G', signal: 83, wireless: true }), address: () => '192.168.1.20',
+      shown: async (what, to) => (to === undefined ? state.shown[what] : state.refuses ? state.shown[what] : (state.shown[what] = to)), mouseSpeed: (to) => (state.mouse = to ?? state.mouse), capsLock: async () => state.caps,
+      printer: async () => state.printer, unprint: async () => ((state.printer.jobs = []), 0), abort: async () => state.planned && !(state.planned = false),
     },
   };
 };

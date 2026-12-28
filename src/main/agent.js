@@ -713,9 +713,10 @@ class Agent extends EventEmitter {
    * @param how what it is to a job that runs, see talk/during.js: 'add' | 'fix' | 'swap' (another job in its place) |
    *            'signal' (they have done what he waited for) | 'maybe' (nobody could tell). Without it, it is a correction
    * @param strong it speaks against what he is doing right now
+   * @param before what was done for it already, before the model was asked
    * @returns true when the running step goes on, so that nothing shows yet that he has heard it
    */
-  send(text, { goingOn = false, from = null, how = '', strong = !how } = {}) {
+  send(text, { goingOn = false, from = null, how = '', strong = !how, before = '' } = {}) {
     // A correction invalidates a protected job. Never add it to the goal
     // or leave it in the inbox for a fresh, unprotected loop after abort.
     if (this.running && this.assistPrivate?.()) {
@@ -733,7 +734,7 @@ class Agent extends EventEmitter {
     this.freshStart({ goingOn, answers });
     this.by = this.whose?.() || null; // the task it is done for
     if (answers && this.goal.text) this.goal.hear(text, 'answer');
-    else this.goal = new Goal(text);
+    else this.goal = Object.assign(new Goal(text), { before });
     if (from) this.takeUp(from);
     this.emit('begin', { text: from?.wish || text, by: this.by });
     this.loop();
@@ -872,16 +873,17 @@ class Agent extends EventEmitter {
    * Does something along a route that is known, without asking the model. It
    * only takes over from where things stop going as expected.
    * @param route { text: the request, lines: the commands, done: what to say then, how: where the
-   *              route comes from, in a few words, failed() called when it did not work out, goingOn: see freshStart }
+   *              route comes from, in a few words, granted: the question they have said yes to, failed() called when it did not work out, goingOn: see freshStart }
    */
   follow(route) {
     this.halted = false;
     this.release('asleep');
     this.heard++;
     this.freshStart(route);
-    this.goal = new Goal(route.text);
+    this.goal = Object.assign(new Goal(route.text), { before: route.before || '' });
     this.by = this.whose?.() || null;
     this.route = route;
+    if (route.granted) Object.assign(this, { granted: true, grantedFor: route.granted }); // they have just said yes to exactly this
     this.emit('begin', { text: route.text, by: this.by });
     this.loop();
   }
@@ -916,11 +918,11 @@ class Agent extends EventEmitter {
     }
     if (this.halted) return true;
     if (smooth && !batch.stopped && !signal.aborted) {
-      worked?.();
       this.remember('user', text);
       if (this.previousId) this.note(`Since then the user asked “${text}”, and Bob did it himself, ${how}: ${short(lines.join(' → '), 400)}`);
-      await this.execute({ op: 'done', text: done }, batch);
-      return true;
+      const doubt = await this.execute({ op: 'done', text: done }, batch).then(() => null, (e) => { if (e.pushedBack) return e; throw e; });
+      if (!doubt) return worked?.(), true;
+      batch.halt(doubt.message); // something of it is open after all, so the model has a look
     }
     this.trail.mixed = true;
     // This path was for one live menu. A refusal or an unverified press

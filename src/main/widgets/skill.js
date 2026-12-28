@@ -21,7 +21,7 @@ function timeSaid(ms) {
 }
 
 // What can be taken back with "undo that", and for how long. Not the five setups: they start things.
-const UNDONE = new Set(['list', 'put', 'tick', 'all', 'drop', 'sweep', 'move', 'word', 'note', 'jot', 'counter', 'count', 'zero', 'habits', 'habit', 'clock', 'countdown', 'look', 'place', 'monitor', 'name', 'show', 'fold', 'close', 'remove', 'hideAll', 'showAll']);
+const UNDONE = new Set(['list', 'put', 'tick', 'all', 'drop', 'sweep', 'empty', 'move', 'word', 'note', 'jot', 'counter', 'count', 'zero', 'habits', 'habit', 'clock', 'countdown', 'look', 'place', 'monitor', 'name', 'show', 'fold', 'close', 'remove', 'hideAll', 'showAll']);
 const UNDO_MS = 45e3;
 
 class WidgetSkill {
@@ -150,6 +150,13 @@ class WidgetSkill {
     if (!done.length) return 'Nothing is ticked yet.';
     this.store.drop(id, done.map((i) => i.id));
     return `Cleared ${things(done.length)}.`;
+  }
+  do_empty({ id }) {
+    const w = this.store.get(id), { items } = w.data;
+    if (!items.length) return `${this.name(w)} is empty already.`.replace(/^./, (c) => c.toUpperCase());
+    this.store.drop(id, items.map((i) => i.id));
+    this.touch(id);
+    return { answer: `Cleared ${things(items.length)}. “Undo that” brings ${items.length === 1 ? 'it' : 'them'} back.`, voice: 'Cleared.' };
   }
   do_move({ id, item, top }) {
     const { items } = this.store.get(id).data;

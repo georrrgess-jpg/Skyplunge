@@ -7,6 +7,7 @@ const hands = require('../undo/hands');
 const bin = require('../undo/bin');
 const { identical } = require('../save-once');
 const { understand, tidy } = require('./wishes');
+const errands = require('./errands');
 const { size, count } = require('./toolkit');
 const { KINDS, kindOfFile } = require('./kinds');
 const { LETTER } = require('./letters');
@@ -24,31 +25,44 @@ const WHERE = new RegExp(`^(?:(?:show|open|reveal)(?: me)? (?:${THING} in (?:the
 const RUNS = /\.(?:exe|msi|msix|bat|cmd|com|ps1|vbs|js|jar|reg|scr|lnk|url)$/i; // is shown and never started like this
 const DRAWN = /^(?:topics|smaller|convert|resize|tables|text)$/; // needs the hidden page
 const LATER = /^(?:(?:ok(?:ay)?|so|oh)[, ]+)*(?:and )?(?:then|next|after that|afterwards)\b/i;
-const DOING = { merge: 'Putting them together', topdf: 'Making a PDF', split: 'Splitting it', keep: 'Taking the pages out', drop: 'Taking the pages out', turn: 'Turning it', order: 'Putting the pages in order', stamp: 'Writing on the pages', gather: 'Putting them together', topics: 'Making pictures of the pages', smaller: 'Making it smaller', resize: 'Changing the size', convert: 'Converting', text: 'Reading it', tables: 'Looking for tables', sheet: 'Converting', zip: 'Zipping', unzip: 'Unpacking', twins: 'Comparing your files', room: 'Measuring your files', rename: 'Renaming', tidy: 'Tidying', about: 'Looking at it' };
+const DOING = { merge: 'Putting them together', topdf: 'Making a PDF', split: 'Splitting it', keep: 'Taking the pages out', drop: 'Taking the pages out', turn: 'Turning it', order: 'Putting the pages in order', stamp: 'Writing on the pages', gather: 'Putting them together', topics: 'Making pictures of the pages', smaller: 'Making it smaller', resize: 'Changing the size', convert: 'Converting', text: 'Reading it', folder: 'Making a folder', shift: 'Moving files', months: 'Putting them in folders', double: 'Making a copy', bin: 'To the Recycle Bin', restore: 'Looking in the Recycle Bin', zipto: 'Zipping', arrange: 'Sorting the folder', nosize: 'Looking', where: 'Looking', count: 'Counting', newest: 'Looking', find: 'Looking through your folders', open: 'Looking for the folder', tables: 'Looking for tables', sheet: 'Converting', zip: 'Zipping', unzip: 'Unpacking', twins: 'Comparing your files', room: 'Measuring your files', rename: 'Renaming', tidy: 'Tidying', about: 'Looking at it' };
+
+// Over at once and with nothing to show for it, so that the next wish in the same sentence can follow.
+const SHORT = new Set(['bin', 'restore', 'arrange', 'folder', 'shift', 'months', 'double', 'tidy']);
 
 class ToolSkill {
   /** @param deps toolkit, found, talk, agent, files, shell, journal, takeBack() of ../parts/undo.js, changed() the history has something new */
   constructor(deps) {
     Object.defineProperties(this, Object.getOwnPropertyDescriptors(deps)); // the journal is only there once all parts are
-    Object.assign(this, { order: 14, last: null, extras: null });
+    Object.assign(this, { order: 14, brief: true, spot: true, last: null, extras: null });
   }
 
   /** What was made a moment ago, for "it" and "them". */
   fresh = () => (this.last && Date.now() - this.last.at < (this.last.given ? GIVEN_MS : FRESH_MS) ? this.last : null);
 
-  match(text, { wasAsked, practice, running } = {}) {
+  match(text, { wasAsked, practice, running, brief } = {}) {
     if (wasAsked || (running && LATER.test(text))) return null; // that is for when the job is done
     const bare = tidy(text), where = WHERE.test(bare);
     if (BACK.test(bare)) return this.back();
     const opened = (where || OPEN.test(bare)) && this.open(where);
-    if (opened || !HINT.test(text)) return opened || null;
+    if (opened || !(HINT.test(text) || errands.HINT.test(text))) return opened || null;
     if (this.extras && Date.now() - this.extras.at < FRESH_MS && EXTRAS.test(bare)) return { care: 'certain', run: () => this.clear(text) };
     const last = this.fresh(), wish = understand(text, { made: last ? kindOfFile(last.files[0]) : '', folder: !practice && /^explorer$/i.test(this.found.front()?.exe || '') });
     if (wish && !practice) {
       if (wish.what?.pointed || (wish.what?.dir && !wish.what.name) || wish.what?.both) this.found.ahead();
       if (DRAWN.test(wish.do)) this.toolkit.darkroom.warm?.();
     }
-    return wish && { care: 'soon', files: true, run: () => this.run(text, wish) };
+    if (!wish) return this.errand(text, bare, practice, brief);
+    return brief && !SHORT.has(wish.do) ? null : { care: 'soon', files: true, run: () => this.run(text, wish) };
+  }
+
+  /** The small jobs of every day: a folder, moving, copying, finding. See ./errands.js. */
+  errand(text, bare, practice, brief) {
+    const folder = /^explorer$/i.test(this.found.front()?.exe || ''), wish = errands.understand(bare, { folder });
+    if (!wish || (brief && !SHORT.has(wish.do))) return null;
+    if (wish.do === 'zipto' && !(wish.wish = understand(wish.zip, { folder }))) return null;
+    if (!practice && (wish.what || [wish.in, wish.to].includes('here'))) this.found.ahead();
+    return { care: wish.do === 'bin' ? 'certain' : 'soon', files: true, run: () => this.run(text, wish) };
   }
 
   /**
@@ -90,8 +104,8 @@ class ToolSkill {
     };
   }
 
-  async ask(question) {
-    if (this.agent.settings.get('approval') === 'never') return true;
+  async ask(question, { always = false } = {}) {
+    if (!always && this.agent.settings.get('approval') === 'never') return true;
     if (!this.agent.running) this.agent.halted = false; // an earlier stop is over
     return (await this.agent.askApproval(question)).yes;
   }
@@ -108,8 +122,8 @@ class ToolSkill {
     say();
     let got;
     try {
-      const ask = async (q) => {
-        const yes = await this.ask(q);
+      const ask = async (q, how) => {
+        const yes = await this.ask(q, how);
         if (yes) (shown = ''), say();
         return yes;
       };
@@ -137,8 +151,8 @@ class ToolSkill {
   }
 
   run(text, wish) {
-    return this.work(text, DOING[wish.do], async (job) => {
-      const got = await this.toolkit.do(wish, job).catch((e) => {
+    return this.work(text, wish.how === 'copy' ? 'Copying files' : DOING[wish.do], async (job) => {
+      const got = await (this.errands?.can(wish) ? this.errands : this.toolkit)[this.errands?.can(wish) ? 'run' : 'do'](wish, job).catch((e) => {
         // What was only guessed to be about files, or has a name that is no file's, is for the model after all.
         if (e.said && ((wish.what?.loose && (e.unfit || /select|can’t tell which/i.test(e.message))) || e.missing)) e.pass = true;
         throw e;

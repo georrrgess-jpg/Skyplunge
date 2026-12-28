@@ -7,7 +7,9 @@ const path = require('path');
 const { unwrapped } = require('../plainer');
 const { straight } = require('../language');
 const windows = require('../system');
+const { isBrowser } = require('../apps');
 const { PcSkill } = require('../pc/skill');
+const { Settings } = require('../pc/settings');
 
 const PC = '(?:(?:the|my|this) )?(?:computer|pc|laptop|machine|windows)';
 const SOON = '(?: (?:now|down|up|again|please|for (?:me|the night)|for now))*';
@@ -15,14 +17,16 @@ const re = (s) => new RegExp(`^(?:${s})${SOON}$`, 'i');
 const POWER = [
   ['off', re(`(?:shut ?down|power (?:off|down)|turn off|switch off|shut off) ${PC}|(?:shut|turn|switch|power) ${PC} (?:off|down)`)],
   ['restart', re(`(?:restart|reboot) ${PC}`)],
+  ['leave', re(`(?:log|sign) (?:me )?(?:off|out)(?: of)? ${PC}|(?:log|sign) (?:me )?(?:off|out)(?: of (?:my )?(?:windows|account on ${PC}))?`)],
   ['sleep', re(`(?:put|send) ${PC} (?:to|into|in) sleep(?: mode)?|(?:make|let|have) ${PC} (?:go to )?sleep`)],
 ];
 const ASK = {
   off: 'Shut down the computer? A program with unsaved work will ask you about it first.',
   restart: 'Restart the computer? A program with unsaved work will ask you about it first.',
   sleep: 'Put the computer to sleep?',
+  leave: 'Sign out of Windows? Everything that is open closes; a program with unsaved work asks you first.',
 };
-const SAYS = { off: 'Shutting down in a moment. Say “stop” if you didn’t mean it.', restart: 'Restarting in a moment. Say “stop” if you didn’t mean it.', sleep: 'Going to sleep in a moment. Say “stop” if you didn’t mean it.' };
+const SAYS = { off: 'Shutting down in a moment. Say “stop” if you didn’t mean it.', restart: 'Restarting in a moment. Say “stop” if you didn’t mean it.', sleep: 'Going to sleep in a moment. Say “stop” if you didn’t mean it.', leave: 'Signing out in a moment. Say “stop” if you didn’t mean it.' };
 const GRACE_MS = 6000;
 
 const DARK = re('(?:turn|switch) (on|off) (?:the )?(dark|light) (?:mode|theme)|(?:turn|switch) (?:the )?(dark|light) (?:mode|theme) (on|off)|(?:switch|change|go|turn)(?: (?:it|windows|everything|the (?:computer|pc)))?(?: back)? (?:in)?to (dark|light) (?:mode|theme)|(?:enable|use) (dark|light) (?:mode|theme)|(disable) (dark|light) (?:mode|theme)');
@@ -58,6 +62,7 @@ module.exports = (ctx) => {
       return true;
     },
     open: (name, cmd) => agent.open(name, { name, cmd }).then(() => true, () => false),
+    browse: (url) => Promise.resolve().then(() => (ctx.openLink || agent.openUrl)(url)).then(() => true, () => false),
     /** Windows is told that something is being shown, as a player does with a film. */
     awake(on) {
       const { powerSaveBlocker } = electron;
@@ -80,7 +85,7 @@ module.exports = (ctx) => {
     },
   };
   const inside = new PcSkill({
-    talk, agent, pc, env, mixer, hardware: ctx.hardware || require('../pc/hardware'),
+    talk, agent, pc, env, mixer, hardware: ctx.hardware || require('../pc/hardware'), settings: new Settings({ open: env.open, input, uia: ctx.uia }),
     undo: (step, about) => ctx.parts?.undo?.inside?.done?.(step, about),
   });
   ctx.onQuit?.(() => env.awake(false));
@@ -94,7 +99,7 @@ module.exports = (ctx) => {
     talk.say(ASK[kind], { answer: SAYS[kind] });
     setTimeout(async () => {
       if (epoch !== talk.epoch || !talk.active || agent.running) return;
-      if (!(await pc.power(kind))) talk.emit('caption', { kind: 'done', text: `Windows wouldn’t ${{ off: 'shut down', restart: 'restart', sleep: 'go to sleep' }[kind]}. The Start menu has a button for it.` });
+      if (!(await pc.power(kind))) talk.emit('caption', { kind: 'done', text: `Windows wouldn’t ${{ off: 'shut down', restart: 'restart', sleep: 'go to sleep', leave: 'sign you out' }[kind]}. The Start menu has a button for it.` });
     }, ctx.graceMs ?? GRACE_MS).unref?.();
     return true;
   }
@@ -129,15 +134,17 @@ module.exports = (ctx) => {
   }
 
   talk.use({
-    order: 7,
-    match(text, { running, wasAsked } = {}) {
+    order: 7, brief: true, spot: true,
+    match(text, { running, wasAsked, brief } = {}) {
       if (wasAsked) return null;
       const t = unwrapped(straight(text));
       if (!t || t.length > 90) return null;
       const own = VOICE.find(([, one]) => one.test(t) || one.test(straight(text).replace(/[\s.!?]+$/, '')));
       if (own) return { care: 'soon', run: async () => voice(own[0]) };
       const kind = !/^(?:don'?t|do not)\b/i.test(t) && POWER.find(([, one]) => one.test(t))?.[0];
-      if (kind) return { care: 'certain', run: () => power(kind) };
+      // "Log me out" is said to a website too.
+      if (kind === 'leave' && !/windows|pc|computer|laptop|machine/i.test(t) && isBrowser(env.windows().find((w) => w.front) || {})) return null;
+      if (kind) return brief ? null : { care: 'certain', run: () => power(kind) }; // nothing comes after that
       const on = running ? null : darkness(t);
       if (on !== null) return { care: 'soon', run: () => dark(on, text) };
       const r = inside.read(t);

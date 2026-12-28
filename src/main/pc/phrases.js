@@ -3,6 +3,7 @@
 // have left", "turn the PC off in half an hour". The whole sentence has to be about that, so a sentence that
 // only mentions it goes on to the others.
 const { number } = require('../language');
+const { meant } = require('./settings');
 
 const PC = '(?:(?:the|my|this) )?(?:computer|pc|laptop|machine|system|windows)';
 const SCREEN = '(?:(?:the|my|this|both|all)(?: of)?(?: the| my)? )?(?:screens?|monitors?|displays?)';
@@ -26,7 +27,7 @@ const BUT = one(`(?:mute|silence) (?:everything|all(?: (?:the )?(?:other )?(?:pr
 const NOT_ONE = /^(?:(?:the |my |this |that )?(?:volume|sound|audio|it|this|that|them|everything|pc|computer|laptop|speakers?|headphones|headset|tabs?|page|site|website|lights?|heat(?:ing)?|brightness|screen|contrast|window|mic|microphone|myself|me|yourself|notifications?|reminders?|alarms?|timers?|font|text|size|temperature|zoom|offer|invitation|call|meeting|conversation|chat|thread|group|channel|\d.*))$|\b(?:tabs?|size|font|text|brightness|width|height|price|widgets?|clock|note|lamp|lights?)\b/i;
 
 const MIC = "(?:(?:the|my|this) )?(?:mic|mike|microphone)";
-const TO = '(?:(?:the|my|this) )?(.{2,40}?)';
+const TO = '(?:(?:the|my|this) )?(.{2,40}?)', MOUSE = '(?:(?:the|my) )?(?:mouse(?: (?:pointer|cursor))?|(?:mouse )?(?:pointer|cursor))';
 const TIME = '(?:(?:at|by) (.{1,20}?)|in (.{2,24}?))';
 const POWERS = [['off', `(?:shut ?down|turn off|switch off|power (?:off|down)|shut off) ${PC}|(?:shut|turn|switch|power) ${PC} (?:off|down)|shut ?down`], ['restart', `(?:restart|reboot)(?: ${PC})?`], ['sleep', `(?:put|send) ${PC} (?:to|into|in) sleep|(?:make|let|have) ${PC} (?:go to )?sleep|(?:go to )?sleep`]];
 
@@ -49,7 +50,7 @@ const FORMS = [
   ['screenOff', one(`(?:turn|switch) off ${SCREEN}`, `(?:turn|switch) ${SCREEN} off`, `put ${SCREEN} to sleep`, `(?:black out|blank) ${SCREEN}`)],
   ['awake', one(`(?:keep|leave) (?:${PC}|${SCREEN}) (?:awake|on|running|open)(?: for (.{2,24}?))?(?: long)?`, `(?:don't|do not|never) (?:let|allow) (?:${PC}|${SCREEN}) (?:to )?(?:go to sleep|sleep|fall asleep|turn off|go (?:off|dark|black)|lock)(?: for (.{2,24}?))?`, `(?:stop|prevent|keep) (?:${PC}|${SCREEN}) from (?:going to sleep|sleeping|turning off|going (?:off|dark|black)|locking)(?: for (.{2,24}?))?`, "(?:stay|keep) awake(?: for (.{2,24}?))?", "(?:don't|do not) (?:go to )?sleep for (.{2,24}?)"), (m) => ({ ms: m.slice(1).find(Boolean) ? duration(m.slice(1).find(Boolean)) : 0, vague: m.slice(1).find(Boolean) })],
   ['awakeOff', one(`(?:(?:you|${PC}|${SCREEN}) (?:can|may) (?:go to )?sleep(?: again)?)`, `(?:let|allow) (?:${PC}|${SCREEN}) (?:to )?(?:sleep|go to sleep|turn off)(?: again)?`, `stop keeping (?:${PC}|${SCREEN}|it) (?:awake|on)`)],
-  ['region', one("(?:(?:let|have) me |i want to )?(?:pick|choose|select|drag|draw)(?: out)? (?:an?|the) (?:area|region|part|piece|section|bit)(?: of (?:the|my) screen)? (?:to|for a?) ?(?:screenshot|capture|snip|copy)", '(?:take |grab |do |make |get )?(?:me )?(?:a )?(?:screenshot|screen ?grab|snip|capture)(?: of)? (?:an?|the|this|my) (?:area|region|part|piece|section|bit|selection|rectangle)(?: of (?:the|my|it|this)(?: screen)?)?', '(?:open |use |start )?(?:the )?snipping tool')],
+  ['region', one("(?:(?:let|have) me |i want to )?(?:pick|choose|select|drag|draw)(?: out)? (?:an?|the) (?:area|region|part|piece|section|bit)(?: of (?:the|my) screen)? (?:to|for a?) ?(?:screenshot|capture|snip|copy)", '(?:take |grab |do |make |get )?(?:me )?(?:a )?(?:screenshot|screen ?grab|snip|capture)(?: of)?(?: just| only)? (?:an?|the|this|my) (?:area|region|part|piece|section|bit|selection|rectangle)(?: of (?:the|my|it|this)(?: screen)?)?', '(?:open |use |start )?(?:the )?snipping tool')],
   ['half', one("(?:take |grab |get |make )?(?:me )?(?:a )?(?:screenshot|capture|screen ?grab)(?: of)?(?: only| just)? (?:the )?(left|right|top|bottom|upper|lower) half(?: of (?:the|my) screen)?", '(?:take |grab |get |make )?(?:me )?(?:a )?(?:screenshot|capture|screen ?grab)(?: of)?(?: only| just)? (?:the )?(top|upper|bottom|lower)[- ](left|right) (?:corner|quarter)(?: of (?:the|my) screen)?'), (m) => ({ part: m[1] ? HALF[m[1].toLowerCase()] : [HALF[m[2].toLowerCase()], m[3].toLowerCase()].join(' ') })],
   // what is plugged in
   ['eject', one('(?:eject|safely remove|unmount|safely eject)(?: the| my| this)? (?:(?:usb|flash|thumb|pen|external|removable)(?: hard)?(?: ?(?:stick|drive|key|disk|device|storage))?|memory (?:stick|card)|sd card|stick|(?:usb )?(?:drive|disk) ([a-z])|([a-z])(?: drive|:)|([a-z0-9][\\w -]{1,20}?))(?: safely)?'), (m) => ({ which: (m[1] || m[2] || '').toUpperCase(), name: m[3] || '' })],
@@ -73,6 +74,20 @@ const FORMS = [
   ...POWERS.map(([kind, said]) => ['later', one(`(?:${said}) ${TIME}`), (m) => ({ kind, at: m.at(-2), after: m.at(-1) })]),
   // pages of Windows that have no name of their own among the programs
   ['page', one('(?:open |show me |bring up |start |launch )(?:the |my )?(task manager|quick settings|device manager|control panel|notification (?:cent(?:re|er))|emoji (?:panel|picker)|disk cleanup)'), (m) => ({ name: m[1].toLowerCase() })],
+  ['page', one('(?:open |show me |show |bring up |start |i need |give me )(?:the |my |an? )?(?:on[- ]?screen|virtual|touch) keyboard'), () => ({ name: 'on-screen keyboard' })],
+  // small things
+  ['shown', one('(show|hide|display|don\'t show)(?: me)? (?:the |my |all )?(?:hidden (?:files|folders|items)|(?:files|folders) that are hidden)(?: and folders)?'), (m) => ({ what: 'hidden', on: /^(?:show|display)$/i.test(m[1]) })],
+  ['shown', one('(show|hide|display|don\'t show)(?: me)? (?:the |all )?(?:file ?(?:name )?(?:extensions|endings)|(?:extensions|endings) of (?:the |my )?files)'), (m) => ({ what: 'endings', on: /^(?:show|display)$/i.test(m[1]) })],
+  ['mouse', one(`(?:make|set|turn) ${MOUSE}(?: speed)? (?:go |move |to )?(?:a (?:bit|little|lot) |much |way |more )?(faster|quicker|slower|sensitive)`, `(speed up|slow down) ${MOUSE}(?: a (?:bit|little))?`, `${MOUSE} (?:is|moves|goes) (?:way |far |much |a (?:bit|little) )?too (slow|fast|quick|sensitive|slowly|quickly)(?:ly)?`), (m) => ({ faster: /^(?:faster|quicker|speed up|slow|slowly)$/i.test(m.slice(1).find(Boolean)) || /more sensitive/i.test(m[0]) })],
+  ['caps', one('(?:turn|switch) (on|off) (?:the )?caps(?: ?lock)?', '(?:turn|switch) (?:the )?caps(?: ?lock)? (on|off)', '(?:caps(?: ?lock)?) (on|off)'), (m) => ({ on: /on/i.test(m.slice(1).find(Boolean)) })],
+  ['caps', one("(?:why am i|i(?:'m| am)|it(?:'s| is)|everything(?:'s| is)) (?:typing|writing|coming out)(?: everything)? in (?:all )?(?:caps|capitals|capital letters)"), () => ({ on: false })],
+  ['keyLights', one('(?:turn|switch) (?:on|off|up|down) (?:the )?(?:lights?|backlight|back ?lighting|lighting|glow)(?: (?:on|of|in|under|behind) (?:my|the) (?:keyboard|keys))', '(?:turn|switch) (?:on|off|up|down) (?:my |the )?(?:keyboard|key)(?:\'s)? (?:lights?|backlight|back ?lighting|lighting)', '(?:turn|switch) (?:my |the )?(?:keyboard|key)(?:\'s)? (?:lights?|backlight|back ?lighting|lighting) (?:on|off|up|down)', '(?:make|turn) (?:my |the )?keyboard (?:light up|glow)')],
+  ['again', one('(?:restart|reset|reconnect|reboot) (?:the |my )?(?:wi-?\\s?fi|wireless)', '(?:turn|switch) (?:the |my )?(?:wi-?\\s?fi) off and(?: back)? on(?: again)?'), () => ({ kind: 'WiFi' })],
+  ['again', one('(?:restart|reset|reconnect) (?:the |my )?blue ?tooth', '(?:turn|switch) (?:the |my )?blue ?tooth off and(?: back)? on(?: again)?'), () => ({ kind: 'Bluetooth' })],
+  ['slowNet', one("why (?:is|does) (?:my |the )?(?:internet|wi-?\\s?fi|connection|network)(?: being| running| feel)? (?:so |this |really |very )?(?:slow|bad|terrible|weak|laggy)(?: (?:today|right now))?", "(?:my |the )?(?:internet|wi-?\\s?fi|connection) is (?:so |really |very |too )?(?:slow|bad|terrible|laggy)(?: (?:today|again))?")],
+  ['speedTest', one('(?:run|do|start|make) (?:a |an )?(?:internet |wi-?\\s?fi |broadband )?speed ?test', '(?:how fast is|test|check|measure) (?:my |the )?(?:internet|wi-?\\s?fi|connection)(?: speed)?')],
+  ['printerIs', one("(?:is|does) (?:my |the )?printer (?:working|on|online|ready|connected|ok(?:ay)?|broken|offline|work|print)", "(?:what(?:'s| is) (?:wrong|the matter|up) with|check|how is) (?:my |the )?printer", "why (?:isn't|won't|doesn't|does not) (?:my |the |it )?(?:printer|it) (?:print|printing|working|work)", "what(?:'s| is) (?:printing|in the (?:print(?:er|ing)? )queue)")],
+  ['unprint', one('(?:cancel|stop|abort) (?:all )?(?:the |my |that )?(?:printing|print(?: ?(?:job|out))?s?|printer)', '(?:clear|empty) (?:the |my )?print(?:er|ing)? (?:queue|jobs)')],
 ];
 const HALF = { left: 'left', right: 'right', top: 'top', upper: 'top', bottom: 'bottom', lower: 'bottom' };
 function spaceOf(where) {
@@ -125,8 +140,8 @@ function clock(text, now = Date.now()) {
   return m && !m[4] && h >= 1 && h <= 12 && !m[2]?.length && !/^\d{1,2}:/.test(t) ? Math.min(next(h % 12), next((h % 12) + 12)) : next(h);
 }
 
-/** @param t the sentence without its wrapping  @returns { act, … } or null */
-function understand(t, now = Date.now()) {
+/** @param t the sentence without its wrapping  @param about { browser: whether one is in front }  @returns { act, … } or null */
+function understand(t, now = Date.now(), about = {}) {
   if (!t || t.length > 90) return null;
   for (const [act, form, more] of FORMS) {
     const m = form.exec(t);
@@ -141,6 +156,8 @@ function understand(t, now = Date.now()) {
     }
     return { act, ...r };
   }
+  const page = meant(t, about);
+  if (page) return page;
   const but = BUT.exec(t);
   if (but) return { act: 'only', who: but[1] };
   for (const [form, more] of VOLUME) {
