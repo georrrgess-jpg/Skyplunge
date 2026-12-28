@@ -75,10 +75,12 @@ module.exports = (ctx) => {
     if (on !== over) send(bar(), 'deck:over', (over = on));
     return on;
   }
-  listen(bar, 'deck:answer', ({ id, yes } = {}) => reply(String(id), yes === true));
+  listen(bar, 'deck:answer', ({ id, yes, ask } = {}) => reply(String(id), yes === true, ask));
   listen(bar, 'deck:open', ({ id } = {}) => open({ id: String(id || '') }));
-  function reply(id, yes) {
-    const q = asks()[id], up = crew()?.view?.().ask;
+  /** @param ask the question that stood there when they pressed, '' without one: a yes counts for that and for no other */
+  function reply(id, yes, ask) {
+    const q = asks()[id], up = crew()?.view?.().ask, now = q || (up?.job === id ? up : null);
+    if (ask !== undefined && ask !== (now?.question || '')) return tellAll();
     if (q) crew().asking.answer(q.id, yes);
     else if (up?.job === id) agent.answer(yes, yes ? '' : 'they said no', up.id);
     else if (yes) crew()?.handlers?.on?.(id); // he waited for something that they did themselves
@@ -208,7 +210,7 @@ module.exports = (ctx) => {
     if (got?.ok === false && got.why) throw new Error(got.why);
   }
   hear('thread', ({ id, action, value } = {}) => tried(() => act(id, action, value)));
-  hear('answer', ({ id, yes } = {}) => reply(String(id), yes === true));
+  hear('answer', ({ id, yes, ask } = {}) => reply(String(id), yes === true, ask));
   const DOES = new Set(['pause', 'resume', 'pauseAll', 'drop', 'first', 'now', 'tell', 'move', 'on', 'show', 'start', 'open', 'copy', 'again']);
   hear('do', ({ what, data } = {}) => DOES.has(what) && tried(() => crew()?.handlers?.[what]?.(data)));
   hear('order', (ids) => tried(() => order(Array.isArray(ids) ? ids.slice(0, 40).map(String) : [])));

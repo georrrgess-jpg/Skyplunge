@@ -267,6 +267,7 @@ function paintPrompt(m) {
 }
 
 // ----------------------------------------------------------- in the studio ---
+const OFFER = /Say “paint it” and OpenAI paints it for about/;
 const NOUN = { poster: 'poster', logo: 'logo', label: 'label', room: 'room' };
 const methods = {
   mockCost(m) { return this.maker.price({ ...commission(m.wish), n: 1, quality: 'medium', inputs: 1 }); },
@@ -318,4 +319,4 @@ const methods = {
   },
 };
 
-module.exports = { mockWish, aboutMock, sheet, paintPrompt, palette, thingIn, methods, SIZE };
+module.exports = { OFFER, mockWish, aboutMock, sheet, paintPrompt, palette, thingIn, methods, SIZE };
