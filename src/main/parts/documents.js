@@ -106,7 +106,7 @@ module.exports = (ctx) => {
       }
       for (const f of x.files) {
         try { await safeStat(f); } catch (e) {
-          throw e instanceof UnsafeFile ? e : Error('I can’t find “' + path.basename(f) + '” any more. It was moved, renamed or deleted.');
+          throw e instanceof UnsafeFile && e.code !== 'ENOENT' ? e : Error('I can’t find “' + path.basename(f) + '” any more. It was moved, renamed or deleted.');
         }
       }
       return hand(x.tool, x.files);
