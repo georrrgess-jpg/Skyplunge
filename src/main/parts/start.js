@@ -14,6 +14,7 @@ const { AsyncLocalStorage } = require('node:async_hooks');
 const { read, writeSync } = require('../safe-file');
 const { CREDIT, checkKey } = require('../openai');
 const { needs, agenda, headline, ideas } = require('../day');
+const { Lately } = require('../daily/lately');
 const { panelAction } = require('../placing/panel');
 const { seek } = require('../seek');
 const { isQuestion, smallTalk, weatherQuestion, sums } = require('../quick');
@@ -104,14 +105,20 @@ function week(days, jobs = null, at = Date.now()) {
   });
 }
 
-/** Today's tasks in the order they come up: what is going on, what has a time, then what is only to be done. */
+const own = ({ id, title, kind, when, next, repeats }) => ({ id, title, kind, when, next, repeats });
+/** Today's tasks in the order they come up: what is going on, then what has a time today. One without a date is not for
+ *  today: the list of tasks says so too, and Start must not count it otherwise. */
 function today(tasks, at = Date.now()) {
   const end = new Date(at).setHours(24, 0, 0, 0);
   return tasks
-    .filter((t) => t.on && !t.done && (t.live || !t.next || t.next < end) && (t.live || t.next || t.kind === 'todo' || t.kind === 'timer'))
+    .filter((t) => t.on && !t.done && (t.live || (t.next && t.next < end) || t.kind === 'timer'))
     .sort((a, b) => !!b.live - !!a.live || (a.next || Infinity) - (b.next || Infinity))
-    .map(({ id, title, kind, when, next, repeats }) => ({ id, title, kind, when, next, repeats }));
+    .map(own);
 }
+/** What is only to be done some time, as it stands in the list. */
+const undated = (tasks) => tasks.filter((t) => t.on && !t.done && !t.live && !t.next && !t.when && t.kind === 'todo').map(own);
+/** Timers are gone once they have rung, so nobody counts them. */
+const counted = (tasks) => tasks.filter((t) => t.kind !== 'timer');
 
 /** Is anything there yet? Pages answer in their own shapes: a list, or an object with lists in it. */
 const filled = (v) => (Array.isArray(v) ? v.length > 0 : !!v && typeof v === 'object' && Object.values(v).some((x) => Array.isArray(x) && x.length > 0));
@@ -119,6 +126,7 @@ const filled = (v) => (Array.isArray(v) ? v.length > 0 : !!v && typeof v === 'ob
 module.exports = (ctx, { check = checkKey } = {}) => {
   const { app, agent, talk, settings, home, shell, clipboard, windows, send, listen } = ctx;
   const purse = new Purse(path.join(app.getPath('userData'), 'spent.json'));
+  const used = new Lately(path.join(app.getPath('userData'), 'pages.json'), () => settings.get('keepUndo') !== 0);
   const toBar = (channel, data) => send(windows().island, channel, data);
   async function ask(page, name, data) {
     try { return await home.ask(page, name, data); } catch { return undefined; }
@@ -235,7 +243,12 @@ module.exports = (ctx, { check = checkKey } = {}) => {
     talk.emit('caption', { kind: 'done', voice: '', text: settings.sessionSaver
       ? 'Daily Saver is paused for today. Session Saver still applies.' : 'Full strength for the rest of the day.' });
   });
-  ctx.onSettings(() => { resetReads(); goEasy(); changed(); });
+  ctx.onSettings(() => {
+    if (settings.get('keepUndo') === 0 && Object.keys(used.pages).length) used.forget();
+    resetReads();
+    goEasy();
+    changed();
+  });
 
   // The job he is on, for the line below the list of pages and the card on the start page.
   let now = null, others = [];
@@ -472,6 +485,15 @@ module.exports = (ctx, { check = checkKey } = {}) => {
     return { taken: true, stays };
   }
 
+  /** With the tick at the box they see the steps before anything happens, as if they had said so. A question has none. */
+  const first = ({ text, first }) => (first === true && !plainly(text) && !sums(text) && ctx.parts.review && !require('../review').request(text) ? `Show me first, ${text}` : text);
+  /** Today in the calendar that is kept on this PC, as far as it tells. */
+  const local = async (now = Date.now()) => {
+    try {
+      const from = new Date(now).setHours(0, 0, 0, 0);
+      return (await ctx.parts.calendar?.between?.(from, new Date(from).setHours(24, 0, 0, 0))) || [];
+    } catch { return []; }
+  };
   const wake = async (on) => {
     if (on && !talk.active) await ctx.wake();
     else if (!on) ctx.rest();
@@ -485,16 +507,21 @@ module.exports = (ctx, { check = checkKey } = {}) => {
         waiting(), quick('spaces', 'list'), home.pages().includes('widgets') && quick('widgets', 'list'),
       ]);
       const kept = settings.get('keepUndo') === 0 ? {} : list || {};
-      const events = lookAhead(), tasks = today(waits.tasks), hinted = hints(waits, widgets);
+      const events = [...agenda(await local()), ...lookAhead()].sort((a, b) => !!b.allDay - !!a.allDay || a.start - b.start);
+      const tasks = today(waits.tasks), loose = undated(waits.tasks), hinted = hints(waits, widgets);
       return {
         ...state, typed: recall(), shortcut: settings.get('shortcut'), wakeWord: settings.get('wakeWord'), pages: home.pages(),
         spent: { ...purse.view(), session: purse.last, ...savings }, where: purse.where(), easy: !!settings.sparing, limit: settings.get('budget'), jobs: await jobs(kept), hints: hinted, now: present(),
         week: week(purse.saved.days, kept.days >= 7 ? kept.jobs : null), // a history that is kept for less knows no week
-        tasks, events, headline: headline(events, tasks), needs: needs(waits), news: ctx.parts.updates?.news?.() || null,
+        tasks, loose, events, headline: headline(events, counted(tasks), loose.length), needs: needs(waits), news: ctx.parts.updates?.news?.() || null,
         ideas: ideas({ pages: home.pages(), jobs: kept.jobs, events, skills: waits.skills, setups: spaces?.setups, mail: waits.connections?.mail?.length > 0 }),
       };
     },
-    run: (v) => v?.direct === 'typed' && typeof v.text === 'string' ? run(v.text, true) : run(typeof v === 'string' ? v : ''),
+    run: (v) => (typeof v?.text === 'string' ? run(first(v), v.direct === 'typed') : run(typeof v === 'string' ? v : '')),
+    /** A page was opened. Only those that are there, and only their names. */
+    opened: (page) => void (typeof page === 'string' && home.pages().includes(page) && used.touch(page)),
+    lately: () => used.view(),
+    forgetLately: () => used.forget(),
     wake,
     hide(key) {
       purse.saved.hidden.push(String(key).slice(0, 20));
@@ -504,7 +531,7 @@ module.exports = (ctx, { check = checkKey } = {}) => {
     /** The panel beside the window. From the list of pages a second press shuts it; from anywhere else it is only opened. */
     tasks: (how) => void (how === 'toggle' && ctx.parts.tasks?.isOpen?.() ? ctx.parts.tasks.toggle() : ctx.parts.tasks?.open?.({ keyboard: true })),
     /** How many of them are for today, for the list of pages. */
-    due: () => today(ctx.parts.tasks?.list?.() || []).filter((t) => t.next || t.kind === 'todo').length,
+    due: () => counted(today(ctx.parts.tasks?.list?.() || [])).length,
     undo: (id) => ask('history', 'turn', { id }),
     credit: () => void shell.openExternal(CREDIT),
     /** They have seen to the credit or the key: does it work again? */
@@ -520,6 +547,26 @@ module.exports = (ctx, { check = checkKey } = {}) => {
     }),
   });
   home.page('settings', {});
+  // The overviews. What stands on them is in renderer/home/overview.js; from here come a few words on how things are.
+  const many = (n, one, more = `${one}s`) => (n ? `${n} ${n === 1 ? one : more}` : '');
+  const overviews = {
+    learn: async () => {
+      const study = await quick('study', 'view'), n = (study?.decks || []).reduce((sum, d) => sum + (d.all || 0), 0);
+      return { study: n ? `${many(n, 'card')} for today` : '' };
+    },
+    everyday: async () => {
+      const widgets = await quick('widgets', 'list'), open = (widgets?.items || []).filter((w) => w.open !== false && w.shown !== false).length;
+      const next = [...agenda(await local()), ...lookAhead()].filter((e) => !e.allDay).sort((a, b) => a.start - b.start)[0];
+      return { widgets: open ? `${open} on your screen` : '', calendar: next ? `${next.now ? 'Now' : new Date(next.start).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}: ${next.title.slice(0, 40)}` : '' };
+    },
+    automate: async () => {
+      const [rules, skills, setups, links] = await Promise.all([quick('rules', 'view'), quick('skills', 'list'), quick('spaces', 'list'), quick('connections', 'state')]);
+      const taught = (skills?.skills || (Array.isArray(skills) ? skills : [])).filter((x) => x.from !== 'ready').length;
+      const count = ['mail', 'calendar', 'apps'].reduce((n, k) => n + (links?.[k]?.length || 0), 0);
+      return { rules: many((rules?.rules || []).filter((r) => r.on).length, 'rule on', 'rules on'), skills: taught ? `${taught} from you` : '', spaces: many(setups?.setups?.length || 0, 'setup'), connections: many(count, 'account') };
+    },
+  };
+  for (const [name, view] of Object.entries(overviews)) home.page(name, { view });
   home.page('welcome', {
     canWake: () => !!ctx.parts.wake,
     /** The introduction is over. */
@@ -643,7 +690,8 @@ module.exports = (ctx, { check = checkKey } = {}) => {
     clearTimeout(soon);
     planned = null;
     if (purse.timer) purse.save();
+    if (used.timer) used.save();
   });
   return { run, jobs, purse };
 };
-Object.assign(module.exports, { Purse, today, week, filled });
+Object.assign(module.exports, { Purse, today, undated, counted, week, filled });

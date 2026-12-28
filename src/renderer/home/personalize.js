@@ -1,6 +1,6 @@
 // Local preview only. Never start a task, move the actual pointer, or persist
 // a draft while someone experiments with a different arrangement.
-import { LABELS, TOOLS, choices, styleOf, dressHome } from '../appearance.js';
+import { BEST, LABELS, TOOLS, choices, styleOf, dressHome } from '../appearance.js';
 import { THEMES, applyTheme } from '../themes.js';
 import { COMMANDS } from '../palette.js';
 import { drawPointer } from '../pointer.js';
@@ -87,12 +87,12 @@ export async function personalize({ ui, api, pages, tab, at }) {
     dressHome(draft);
     bob.accent = draft.accent;
     bob.draw(0);
-    samplePins.replaceChildren(...draft.pins.filter((id) => tools.includes(id)).map(sampleTool));
+    samplePins.replaceChildren(...(draft.pins.length ? draft.pins : BEST).filter((id) => tools.includes(id)).map(sampleTool));
     const palette = THEMES.find((t) => t.a === draft.windowColor) || theme;
     const total = samplePins.childElementCount;
     const windowName = draft.window === 'solid' ? 'Solid window' + (draft.singleColor ? ' · ' + palette.name + ' icons' : '') :
       palette.name + (draft.singleColor ? ' window and icons' : ' window');
-    caption.textContent = tab === 'Start' ? 'Start preview · ' + total + (total === 1 ? ' shortcut' : ' shortcuts') :
+    caption.textContent = tab === 'Start' ? draft.pins.length ? 'Start with ' + total + (total === 1 ? ' tool' : ' tools') + ' of your choice' : 'Start with the tools you used last' :
       document.documentElement.dataset.contrast === 'high' ? 'High contrast' : theme.name + ' Bob · ' + windowName;
     drawPointer(pointer, draft);
     scene.dataset.work = draft.work;
@@ -137,20 +137,20 @@ export async function personalize({ ui, api, pages, tab, at }) {
       new Option('Match Bob', 'match'), ...THEMES.map((t) => new Option(t.name, t.a)));
     changes.push(() => { palette.value = draft.windowColor; });
     return [
-      box('Quick styles', group('Quick styles', presetsRow), h('p', {}, 'Change the window, layout and working style. Your pinned tools stay in place.')),
+      box('Quick styles', group('Quick styles', presetsRow), h('p', {}, 'Change the window, the layout and how I look while I work. Your pinned tools stay.')),
       picker('look', 'Appearance', ['Use Windows', 'Light', 'Dark'], ['auto', 'light', 'dark']),
       named('accent', box('Color', group('Color', colors, 'custom-colors'))),
       named('window', box(LABELS.window.name, group(LABELS.window.name, every('window')),
         h('p', {}, document.documentElement.dataset.contrast === 'high'
-          ? 'High contrast keeps the window solid. Your choice takes effect when high contrast is off.'
-          : 'Split colors the sidebar and keeps the page neutral. Solid turns off the window tint.'),
+          ? 'With high contrast the window stays solid. Your choice comes back when it’s off.'
+          : 'Split colors the list and leaves the page plain. Solid has no color at all.'),
         named('windowColor', h('label', { class: 'style-switch window-palette' }, LABELS.windowColor.name, h('i'), palette)),
         toggle('singleColor'))),
       picker('scene'),
     ];
   }
   function start() {
-    const selector = h('select', { 'aria-label': 'Choose a shortcut' });
+    const selector = h('select', { class: 'input', 'aria-label': 'Choose a tool' });
     const list = h('ol', { class: 'pin-order' });
     const count = h('span', { class: 'pin-count' });
     const add = btn('Add', () => {
@@ -162,7 +162,7 @@ export async function personalize({ ui, api, pages, tab, at }) {
       const row = list.children[Math.min(at, pins.length - 1)];
       (row?.querySelector('.' + key + ':enabled') || row?.querySelector('button:enabled') || selector).focus({ preventScroll: true });
       row?.scrollIntoView({ block: 'nearest' });
-      status.textContent = 'Updated order · ' + pins.length + ' shortcuts';
+      status.textContent = pins.length ? pins.length + (pins.length === 1 ? ' tool pinned' : ' tools pinned') : 'None pinned';
     };
     const drawPins = () => {
       const pins = draft.pins;
@@ -188,24 +188,24 @@ export async function personalize({ ui, api, pages, tab, at }) {
         return h('li', {}, h('small', {}, String(i + 1)), h('span', {}, title),
           act('earlier', 'Move ' + title + ' up', '↑', !i, () => move(-1)),
           act('later', 'Move ' + title + ' down', '↓', i === pins.length - 1, () => move(1)),
-          act('remove', 'Remove ' + title, sign('close'), pins.length === 1, () => change(pins.filter((p) => p !== id), i, 'remove')));
+          act('remove', 'Remove ' + title, sign('close'), false, () => change(pins.filter((p) => p !== id), i, 'remove')));
       }));
     };
     drawPins();
     return [picker('layout'),
       toggle('iconsOnly'),
-      box('Shortcuts', h('p', {}, 'Keep 1 to 12 favorites here. All tools stay available in Browse all.'),
+      box('Pinned tools', h('p', {}, 'They stand on Start and in the list at the left. Without any, the ones you used last stand there.'),
         h('div', { class: 'pin-add' }, selector, add, count), list),
-      box('Below the welcome', toggle('recap'), toggle('todayFirst'), toggle('ideas'), toggle('week'))];
+      box('On the page', toggle('recap'), toggle('todayFirst'), toggle('ideas'), toggle('week'))];
   }
   function working() {
     const help = h('p');
     changes.push(() => {
       help.textContent = !draft.edges ? 'Turn on the screen edges to see this style.' : {
-        aurora: 'A light follows the edge when Bob changes steps or moves his pointer.',
+        aurora: 'A light runs along the edge when I go to the next step or move my pointer.',
         progress: 'The bottom edge lights up one step at a time, even with the action label off.',
         quiet: 'A thin, steady line changes color with the activity.',
-        classic: 'Bob’s colors glow along the top and fade down the sides.',
+        classic: 'My colors glow along the top and fade down the sides.',
       }[draft.frame];
     });
     const pointers = choices.pointer.map((value, i) => {
@@ -230,7 +230,7 @@ export async function personalize({ ui, api, pages, tab, at }) {
       box('On the desktop', toggle('halo'), toggle('rings')),
       picker('work'),
       toggle('follow'),
-      h('p', {}, 'These settings only affect Bob. Reduced motion in Windows or Accessibility takes priority.'),
+      h('p', {}, 'Less motion, in Windows or under Accessibility, comes before all of this.'),
     ];
   }
   const nav = group('Personalize', tabs.map((name) => btn(name, (event) => {
@@ -255,9 +255,9 @@ export async function personalize({ ui, api, pages, tab, at }) {
   const reset = btn('Reset', () => {
     draft = read({});
     show(tab);
-    status.textContent = 'Defaults previewed';
+    status.textContent = 'As it was at the beginning';
   }, 'btn quiet');
-  reset.title = 'Preview the original colors, shortcuts and working style';
+  reset.title = 'Shows how everything was at the beginning';
   const save = btn('Apply', async () => {
     if (saving) return;
     const patch = {};
@@ -276,9 +276,9 @@ export async function personalize({ ui, api, pages, tab, at }) {
     }
     saved = { ...draft };
     dialog.close();
-    ui.toast('Personalization applied.');
+    ui.toast('Done. This is how I look now.');
   }, 'btn flow');
-  dialog.append(h('header', {}, sign('brush'), h('h2', { id: 'custom-title' }, 'Personalize Bob')), nav, preview, fields,
+  dialog.append(h('header', {}, sign('brush'), h('h2', { id: 'custom-title' }, 'Personalize')), nav, preview, fields,
     h('footer', {}, reset, status, btn('Cancel', cancel, 'btn quiet'), save));
   dialog.addEventListener('cancel', (e) => { if (saving) e.preventDefault(); });
   dialog.addEventListener('close', () => {
