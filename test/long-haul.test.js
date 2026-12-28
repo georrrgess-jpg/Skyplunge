@@ -458,6 +458,15 @@ test('the same search again, and a place that has nothing to do with it, are poi
   assert.match(notes.join(), /You have been in “Vids” for 4 calls, .*Still open: Write the times in the sheet\. Go back/);
 });
 
+test('a line that he writes into a document twice is no search', () => {
+  const l = new Ledger(), line = String.raw`type Total for the week\n`;
+  const step = (front) => l.turn({ lines: [line], front, wish: 'write the totals', open: 'Write the totals' });
+  for (const front of [{ title: 'notes.txt - Notepad', exe: 'notepad' }, { title: 'Week - Google Docs - Google Chrome', exe: 'chrome' }]) assert.deepEqual([step(front), step(front)].filter((s) => /searched/.test(s)), []);
+  const music = { title: 'Spotify', exe: 'spotify' };
+  step(music);
+  assert.match(step(music), /You searched for “Total for the week” before/);
+});
+
 test('what is bound to a time comes first', () => {
   assert.deepEqual(pressing(['tidy my downloads', 'send the report to Dana by 5 PM', 'look for a lamp']), [2]);
   assert.deepEqual(pressing(['send the report to Dana by 5 PM', 'tidy my downloads']), []);

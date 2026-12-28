@@ -36,6 +36,11 @@ function placeName(w) {
   return isBrowser(w) ? last.slice(0, 40) : (w.exe || last).slice(0, 40);
 }
 
+// Where text with an Enter behind it is a line of what he writes, and no search.
+const PAPER = /^(?:winword|wordpad|notepad\S*|excel|powerpnt|onenote\S*|outlook|olk|soffice\S*|obsidian|notion|code|cursor|devenv|cmd|powershell|pwsh|windowsterminal|conhost)$/i;
+const PAPERS = /\bGoogle (?:Docs|Sheets|Slides)\b/;
+const onPaper = (w) => !!w && (PAPER.test(String(w.exe || '').replace(/\.exe$/i, '')) || PAPERS.test(w.title || ''));
+
 /** What was searched for in a line, whatever it was searched with, and where; null when it is no search. */
 function searchIn(line) {
   const url = /^open\s+(?:https?:\/\/)?([^/\s]+)\/\S*[?&](?:q|query|search_query|search|k|s|text)=([^&\s]+)/i.exec(line);
@@ -116,7 +121,7 @@ class Ledger {
     this.best = state.map((n, i) => Math.max(n, this.best[i] || 0));
     this.fresh = false;
 
-    const again = lines.map((l) => searchIn(l.trim())).filter(Boolean).map((s) => {
+    const again = lines.filter((l) => !(/^type\b/i.test(l.trim()) && onPaper(front))).map((l) => searchIn(l.trim())).filter(Boolean).map((s) => {
       const before = this.searched.get(s.key);
       this.searched.set(s.key, { words: s.words, turn: this.turns });
       return before && this.turns - before.turn > 0 ? { ...s, turn: before.turn } : null;
