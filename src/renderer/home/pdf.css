@@ -1,0 +1,97 @@
+/* "Work on a PDF": the pages as pictures with what lies on them, and one tool beside them. The frame round both is in desk.css. */
+[data-page='pdf'], [data-area='pdf'] { --area: #ffb3a1; }
+:root[data-look='light'] :is([data-page='pdf'], [data-area='pdf']) { --area: #a23a22; }
+.dk-stage.pd-stage { --dk-rest: 296px; grid-template-columns: minmax(0, 1fr) 320px; }
+.pd-stage .k-reader > header .acts { flex-wrap: nowrap; }
+.pd-pages { display: grid; justify-items: center; gap: var(--gap-4); margin: 0 auto; }
+.pd-pages.pd-two { grid-template-columns: 1fr 1fr; gap: 12px; align-items: start; }
+.pd-leaf { position: relative; container-type: inline-size; width: 100%; max-width: 100%; border-radius: 3px; background: white; box-shadow: 0 0 0 1px var(--kit-paper-line), 0 12px 26px -22px rgba(0, 0, 0, 0.7); overflow: hidden; }
+.pd-leaf img { display: block; width: 100%; height: 100%; user-select: none; }
+.pd-leaf img:not([src]) { visibility: hidden; }
+.pd-leaf[data-bad]::after { content: attr(data-bad); position: absolute; inset: 0; display: grid; place-items: center; padding: 20px; text-align: center; font-size: var(--t-2); color: #55504a; }
+.pd-lay { position: absolute; inset: 0; }
+.pd-aim { cursor: crosshair; touch-action: none; }
+
+/* what goes, and what is changed */
+.pd-spot { position: absolute; margin: -1px; padding: 1px; box-sizing: content-box; border-radius: 1px; background: color-mix(in srgb, var(--kit-paper-bad) 10%, transparent); box-shadow: inset 0 0 0 1px var(--kit-paper-bad); cursor: pointer; }
+.pd-spot[data-on] { background: color-mix(in srgb, black 62%, transparent); box-shadow: 0 0 0 1.5px var(--kit-paper-bad); }
+.pd-spot.pd-word { box-shadow: inset 0 -1.5px 0 var(--kit-paper-wait); background: none; }
+.pd-spot.pd-word[data-on] { background: color-mix(in srgb, var(--kit-paper-here) 42%, transparent); mix-blend-mode: multiply; }
+.pd-aim .pd-spot { pointer-events: none; }
+.pd-blank { position: absolute; display: flex; align-items: flex-end; padding-left: 2px; border-radius: 2px; background: color-mix(in srgb, var(--kit-paper-here) 28%, transparent); font: calc(var(--pd-size, 10) * var(--pd-pt)) / 1.15 Arial, 'Liberation Sans', sans-serif; color: #12131a; white-space: nowrap; overflow: hidden; cursor: pointer; }
+.pd-blank[data-on] { background: color-mix(in srgb, var(--kit-paper-good) 14%, transparent); }
+
+/* what can be dragged */
+.pd-move { position: absolute; z-index: 1; cursor: grab; touch-action: none; }
+.pd-frame { position: absolute; inset: 0; border-radius: 2px; outline: 1.5px dashed #2463b8; outline-offset: 2px; }
+.pd-move:focus-visible { outline: none; }
+.pd-move:is(:focus-visible, :hover, .pd-held) > .pd-frame { outline: 2px solid #2463b8; }
+.pd-move.pd-held { cursor: grabbing; }
+.pd-move.box > .pd-frame { background: color-mix(in srgb, black 62%, transparent); outline-color: var(--kit-paper-bad); outline-offset: 0; }
+.pd-move.text > .pd-frame > span:first-child { display: block; font: calc(11 * var(--pd-pt)) / 1.27 Arial, 'Liberation Sans', sans-serif; color: #12131a; white-space: nowrap; }
+.pd-move img { pointer-events: none; }
+.pd-grip { position: absolute; right: -9px; bottom: -9px; width: 14px; height: 14px; border-radius: 50%; background: #2463b8; box-shadow: 0 0 0 2px white; cursor: nwse-resize; }
+.pd-x { position: absolute; top: -13px; right: -13px; display: none; width: 22px; height: 22px; place-items: center; border-radius: 50%; background: #2463b8; box-shadow: 0 0 0 2px white; cursor: pointer; }
+.pd-move:is(:hover, :focus, .pd-held) .pd-x { display: grid; }
+.pd-x svg { width: 12px; height: 12px; fill: none; stroke: white; stroke-width: 3; stroke-linecap: round; }
+
+/* the pages in their order */
+.pd-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 18px 16px; align-items: start; width: 100%; }
+.pd-thumb { display: grid; gap: 6px; padding: 8px; border-radius: var(--r-1); text-align: center; font-size: var(--t-2); font-variant-numeric: tabular-nums; color: var(--cream); cursor: grab; touch-action: pan-y; }
+.pd-thumb .pd-leaf { pointer-events: none; }
+.pd-thumb:hover { background: var(--fill); }
+.pd-thumb[aria-selected='true'] { background: var(--pick); box-shadow: inset 0 0 0 1.5px var(--tint); }
+.pd-thumb small { margin-left: 6px; font-size: var(--t-1); color: var(--dust); }
+.pd-thumb.pd-held { position: relative; z-index: 2; cursor: grabbing; opacity: 0.92; }
+.pd-thumb.pd-before { box-shadow: -10px 0 0 -7px var(--tint); }
+.pd-thumb img { transition: rotate var(--d-move), scale var(--d-move); }
+:root[data-motion='less'] .pd-thumb img { transition: none; }
+
+/* the side */
+.pd-side > .pd-parts { display: flex; flex-direction: column; align-items: stretch; gap: var(--gap-3); padding: var(--gap-3) var(--gap-4) var(--gap-4); font-size: var(--t-3); line-height: var(--lh); }
+.pd-side .pd-parts > * { flex: none; margin: 0; }
+.pd-side .pd-parts > p.pd-small, .pd-side .pd-parts > p { padding: 0; color: var(--dust); }
+.pd-side .pd-parts > .note, .pd-side .pd-parts > .labelled, .pd-pair > .labelled { padding: 0; }
+.pd-side .pd-parts > .btn { align-self: flex-start; }
+.pd-side .pd-parts > .dk-cap { margin: var(--gap-2) 0 0; }
+.pd-side .pd-parts > .dk-item { background: var(--fill); }
+.pd-side .pd-parts > .dk-item[aria-pressed='true'] { background: var(--pick); box-shadow: inset 0 0 0 1.5px var(--tint); }
+.pd-side .pd-parts > .pd-small, .pd-small { font-size: var(--t-2); color: var(--dust); }
+.pd-parts .input { width: 100%; max-width: none; }
+.pd-tick { padding: 2px 0; font-size: var(--t-2); overflow-wrap: anywhere; }
+.pd-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.pd-chips .btn[aria-pressed='true'] { box-shadow: inset 0 0 0 2px var(--tint); background: var(--pick); }
+.pd-stack { display: grid; gap: var(--gap-2); justify-items: start; }
+.pd-pair { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap-2) var(--gap-3); }
+.pd-pair .btn { width: 100%; }
+.pd-foot { flex: none; padding: var(--gap-3) var(--gap-4); border-top: 1px solid var(--line); }
+.pd-foot .btn { width: 100%; }
+.pd-mine { display: flex; align-items: center; gap: var(--gap-3); }
+.pd-mine img { flex: 1; min-width: 0; height: 58px; padding: 8px 12px; object-fit: contain; border-radius: var(--r-1); background: white; box-shadow: inset 0 0 0 1px var(--line-2); }
+.pd-block { display: grid; justify-items: start; gap: 6px; padding-bottom: var(--gap-4); border-bottom: 1px solid var(--line); }
+.pd-block:last-of-type { border-bottom: 0; }
+.pd-block h3 { margin: 0; font-size: var(--t-3); font-weight: var(--w-2); color: var(--cream); }
+.pd-block p { font-size: var(--t-2); color: var(--dust); }
+.pd-block .dk-ways { width: 100%; }
+.pd-lock { display: grid; gap: var(--gap-4); max-width: 460px; }
+.dk-mini i.pd-gone { background: var(--kit-on-paper); height: 7px; }
+
+/* drawing a signature */
+.pd-pad { position: relative; margin-top: var(--gap-4); border-radius: var(--r-2); background: white; box-shadow: inset 0 0 0 1px var(--line-2); overflow: hidden; }
+.pd-canvas { display: block; width: 100%; height: 240px; color: #14213d; cursor: crosshair; touch-action: none; }
+.pd-hint { position: absolute; left: 10%; right: 10%; bottom: 48px; padding-top: 6px; border-top: 1px solid #9a9da6; font-size: var(--t-2); color: #63666f; pointer-events: none; }
+.pd-hint[hidden] { display: block; font-size: 0; }
+.pd-look { display: grid; place-items: center; min-height: 170px; padding: 20px; }
+.pd-look img { max-width: 100%; max-height: 190px; }
+
+@media (max-width: 1240px) { .dk-stage.pd-stage { grid-template-columns: minmax(0, 1fr) 288px; } }
+@media (max-width: 860px) {
+  .dk-stage.pd-stage { grid-template-columns: minmax(0, 1fr); }
+  .pd-stage .pd-side { order: -1; max-height: none; }
+  .pd-stage .dk-scroll { max-height: 46dvh; }
+}
+@media (max-width: 520px) { .pd-stage .k-reader > header .acts { flex-wrap: wrap; } .pd-grid { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); } }
+@media (forced-colors: active) {
+  .pd-lay, .pd-move, .pd-spot, .pd-blank { forced-color-adjust: none; }
+  .pd-thumb[aria-selected='true'], .pd-parts > .dk-item[aria-pressed='true'], .pd-chips .btn[aria-pressed='true'] { outline: 2px solid Highlight; }
+}

@@ -72,7 +72,7 @@ module.exports = (ctx) => {
     if (!open) return { open: false, given: !!given, signature: seen(), ...more };
     const s = open.steps.at(-1), first = open.steps[0];
     return { open: true, name: open.name, example: !open.file, step: s.id, first: first.id, done: open.steps.slice(1).map((x) => x.label), pages: s.pages, map: s.map, before: first.pages, size: s.bytes.length, was: first.bytes.length,
-      hidden: s.about.hidden, sealed: first.about.sealed, proof: first.about.proof, scans: s.about.scans, fields: s.about.fields, locked: s.about.locked, forbidden: first.about.forbidden,
+      hidden: s.about.hidden, sealed: first.about.sealed, proof: first.about.proof, scans: s.about.scans, fields: s.about.fields, secured: s.about.locked, forbidden: first.about.forbidden,
       signature: seen(), me: { name: called(), place: known().city || '', date: DAY(new Date()) }, kinds: Object.entries(KINDS).map(([id, k]) => [id, k.many]), ...more };
   }
   /** What a job has made is the copy from now on. @param map where each page came from, when they were moved */
@@ -121,7 +121,7 @@ module.exports = (ctx) => {
   }
 
   // --- what the page can ask for ----------------------------------------------------------------------------------------
-  const plain = (e) => (e?.said || e instanceof UnsafeFile ? e.message : e?.code && /^E[A-Z]+$/.test(e.code) ? 'I can’t open that file. Close it in other programs, or choose a copy on this PC.' : e?.message || 'That didn’t work.');
+  const plain = (e) => (e instanceof TypeError || e instanceof RangeError || e instanceof ReferenceError ? 'That didn’t work. Your file is as it was.' : e?.said || e instanceof UnsafeFile ? e.message : e?.code && /^E[A-Z]+$/.test(e.code) ? 'I can’t open that file. Close it in other programs, or choose a copy on this PC.' : e?.message || 'That didn’t work.');
   const tidy = (s) => (/[.!?…”]$/.test(s) ? s : s + '.');
   /** One thing at a time, and Stop ends it. */
   const one = (fn) => async (data, check) => {
@@ -229,7 +229,9 @@ module.exports = (ctx) => {
     erase: change(async ({ ids = [], drawn = [] }, signal) => {
       const { pages } = now(), places = ids.map((id) => open.places?.get(id)).filter(Boolean), own = drawn.slice(0, 200).map((r) => place(r, pages));
       if (places.length !== ids.length) throw no('Look for the places again first.');
-      const got = await run('erase', { places: places.map((p) => ({ page: p.page, rects: p.rects, texts: p.texts })), drawn: own, told: [...new Set(places.flatMap((p) => p.texts))] }, { signal });
+      // What they left without a tick may stay, so the same words are allowed to be found there afterwards.
+      const flat = (s) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, ''), stay = [...(open.places?.values() || [])].filter((p) => !places.includes(p)).flatMap((p) => p.texts).map(flat);
+      const got = await run('erase', { places: places.map((p) => ({ page: p.page, rects: p.rects, texts: p.texts })), drawn: own, told: [...new Set(places.flatMap((p) => p.texts))].filter((s) => !stay.some((x) => x.includes(flat(s)))) }, { signal });
       return { bytes: got.bytes, label: 'blacked out', more: { erased: { places: places.length + own.length, letters: got.letters, pictures: got.pictures, others: got.others } } };
     }),
     clean: change(async (_, signal) => ({ ...(await run('clean', {}, { signal })), label: 'hidden details out' })),
@@ -366,6 +368,10 @@ module.exports = (ctx) => {
     if (info.wasAsked) return null;
     const wish = command(text, { near: !info.practice && near() });
     if (!wish || (info.brief && !wish.file)) return null;
+    if (wish.tool === 'forget') {
+      if (!vault.list().length) return null;
+      return { care: 'certain', run() { forget(); if (visit.active()) home.open(); return { answer: 'Your signature is deleted. You can draw a new one whenever you like.' }; } };
+    }
     return { care: wish.tool === 'sign' ? 'certain' : 'soon', files: true, run: async () => {
       let file = null, problem = '';
       const { file: said, ...rest } = wish, what = said && meant(said.replace(/^(?:my|the|this|that) (?=.*\.pdf$)/i, ''), 'pdf');

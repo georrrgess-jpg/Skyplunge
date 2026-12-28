@@ -69,6 +69,7 @@ const JOBS = {
         const own = mine(w.mine, o.known);
         if (!own.length) missing.push(w.mine);
         want.texts.push(...own.map((text) => ({ text, kind: w.mine })));
+        if (w.mine === 'address' && own.length) want.town = o.known?.city;
         // An address that is not known yet is at least shown wherever one stands.
         if (!own.length && ['address', 'phone', 'mail', 'birth'].includes(w.mine)) want.kinds.push(w.mine);
       }

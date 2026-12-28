@@ -101,7 +101,7 @@ class Walker {
       [x, y] = points.at(-1);
     };
     const paint = (k, fill, stroke) => {
-      if (path.length) node.paths.push({ op: k, subs: path, fill, stroke, clip, pattern: (fill && s.pattern) || (stroke && s.strokePattern) || null, pad: stroke ? (s.wide * Math.sqrt(Math.abs(s.ctm[0] * s.ctm[3] - s.ctm[1] * s.ctm[2]))) / 2 : 0 });
+      if (path.length) node.paths.push({ op: k, subs: path, fill, stroke, clip, color: s.color, pattern: (fill && s.pattern) || (stroke && s.strokePattern) || null, pad: stroke ? (s.wide * Math.sqrt(Math.abs(s.ctm[0] * s.ctm[3] - s.ctm[1] * s.ctm[2]))) / 2 : 0 });
       (path = []), (sub = null), (clip = false);
     };
     const show = (k, items) => {

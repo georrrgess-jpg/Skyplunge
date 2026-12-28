@@ -11,6 +11,7 @@ export const TOOLS = {
   sheets: ['Worksheets', 'Practice on paper or on screen, checked for you'],
   evidence: ['Table from files', 'Dates, names and totals out of many files'],
   manuscript: ['Review a long text', 'Go through a book, thesis or report'],
+  pdf: ['Work on a PDF', 'Sign it, black something out, change a word'],
   paperwork: ['Fill in a form', 'With the details you gave me, on paper or online'],
   study: ['Study', 'Learn anything by heart with cards'],
   guides: ['Study guides', 'Your notes, short and in order'],

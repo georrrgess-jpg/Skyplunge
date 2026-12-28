@@ -106,7 +106,7 @@ function drawn(strokes, color = [22, 30, 84]) {
   if (!flat.length || flat.length > 60000 || !flat.every((p) => p.every(Number.isFinite))) throw said('Draw your signature first', 'blank');
   const xs = flat.map((p) => p[0]), ys = flat.map((p) => p[1]), min = (v) => v.reduce((a, b) => Math.min(a, b)), max = (v) => v.reduce((a, b) => Math.max(a, b)), x0 = min(xs), y0 = min(ys), wide = max(xs) - x0, high = max(ys) - y0;
   if (Math.max(wide, high) < 12) throw said('Draw your whole signature, not just a dot', 'blank');
-  const k = Math.min(4, 1100 / Math.max(wide, high * 2)), line = 2.6 * k, edge = Math.ceil(line * 1.6), W = Math.ceil(wide * k) + edge * 2, H = Math.ceil(high * k) + edge * 2, alpha = new Uint8Array(W * H);
+  const k = Math.min(4, 1100 / Math.max(wide, high * 2)), line = Math.max(2.6, Math.max(wide, high * 2) / 95) * k, edge = Math.ceil(line * 1.6), W = Math.ceil(wide * k) + edge * 2, H = Math.ceil(high * k) + edge * 2, alpha = new Uint8Array(W * H);
   const dot = (x, y, r) => {
     for (let j = Math.max(0, Math.floor(y - r - 1)); j <= Math.min(H - 1, Math.ceil(y + r + 1)); j++) for (let i = Math.max(0, Math.floor(x - r - 1)); i <= Math.min(W - 1, Math.ceil(x + r + 1)); i++) {
       const v = Math.max(0, Math.min(1, r + 0.5 - Math.hypot(i - x, j - y))) * 255;

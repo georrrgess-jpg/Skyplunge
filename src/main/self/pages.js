@@ -32,6 +32,7 @@ const ALSO = {
   changes: 'compare files|compare (?:two )?versions|file comparison|compar(?:e|ison)(?: page)?|differences',
   manuscript: 'long documents?|long texts?|review a long (?:text|document)|manuscripts?|book editor|chapters',
   browserlink: 'browser (?:link|extension|connection)s?|extensions?|browser extension settings',
+  pdf: 'pdf(?: tools?| editor| page)|work on a pdf|(?:my )?signature(?: page)?',
   paperwork: 'paperwork|forms?|my details|form filler',
   translation: 'translat(?:e|ion|or)(?: (?:an? )?window| page| tool)?|(?:screen|window) translat(?:ion|or)',
   guard: 'scam (?:guard|checker|protection)|scams?|link checker|check (?:a |the )?links?',

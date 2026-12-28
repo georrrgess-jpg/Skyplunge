@@ -28,6 +28,7 @@ const pages = {
   settings: ['Settings', 'preferences', 'options'],
   changes: ['Compare two versions', 'compare files page'],
   manuscript: ['Review a long text', 'long document review'],
+  pdf: ['Work on a PDF', 'pdf page', 'pdf tools', 'pdf editor'],
   programs: ['Programs I know', 'programs you know', 'program guides'],
   tasks: ['Tasks', 'task list', 'to do list', 'reminders and timers'],
 };

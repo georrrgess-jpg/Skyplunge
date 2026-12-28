@@ -19,7 +19,7 @@ const KINDS = [
   ['spelling', '(?:spellings?|names?)'], ['lesson', '(?:corrections?|lessons?)'], ['playlist', '(?:play ?lists?)'],
   ['guide', '(?:(?:study )?guides?)'], ['sheet', '(?:work ?sheets?|(?:practice )?(?:tests?|quiz(?:zes)?))'], ['tutorial', '(?:tutorials?|step[- ]by[- ]steps?)'],
   ['calendar', '(?:calendar (?:events?|entries|entry)|appointments?)'], ['movies', 'movie night (?:preferences|profile|settings)'],
-  ['browserlink', 'browser (?:form values?|items?|activity)'], ['manuscript', '(?:long (?:document|text)|manuscript) (?:jobs?|reviews?)'],
+  ['browserlink', 'browser (?:form values?|items?|activity)'], ['signature', 'signatures?'], ['manuscript', '(?:long (?:document|text)|manuscript) (?:jobs?|reviews?)'],
   ['programs', 'program guides?|programs? (?:that )?you know'],
   ['writing', 'writing (?:preferences|profile|settings)'],
   ['dinner', '(?:dinner plans?|dinner planners?)'], ['recipe', 'recipes?'], ['filling', '(?:lists? (?:i am|i\'m|you are|you\'re) filling in|half-filled lists?)'], ['paper', '(?:morning papers?|morning editions?)'],

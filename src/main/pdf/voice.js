@@ -13,7 +13,8 @@ const IN = '(?: (?:in|on|from|out of|of|inside) (?<file>(?:my |the |this |that |
 const re = (s) => new RegExp(`^${s}$`, 'i');
 
 const SIGN = [re('sign (?<file>.{3,90})'), re('(?:put|add|place|insert|set) (?:my |a )?signature (?:on|onto|under|in|into|to|below) (?<file>.{3,90})')];
-const HAND = re("(?:(?:draw|make|save|change|redo|replace|set up|add|record|take|show(?: me)?|open|delete|remove|forget) (?:me )?(?:my|a|a new|my own|the)(?: new| saved)? signature|(?:i want to )?(?:draw|write) my signature|(?:use|take) (?:a )?photo (?:of|for) my signature)");
+const HAND = re("(?:(?:draw|make|save|change|redo|replace|set up|add|record|take|show(?: me)?|open) (?:me )?(?:my|a|a new|my own|the)(?: new| saved)? signature|(?:i want to )?(?:draw|write) my signature|(?:use|take) (?:a )?photo (?:of|for) my signature)");
+const FORGET = re('(?:delete|remove|forget|erase|throw away) (?:my|the)(?: saved| kept)? signature(?: you (?:have|saved|kept|keep))?');
 const BLACK = [re(`(?:black(?: |-)?out|redact|blank out|censor)(?: out)? (?<what>.+?)${IN}`), re(`(?:make|turn) (?<what>.+?) (?:black|unreadable)${IN}`)];
 const TAKE = [re(`(?:take out|take|remove|delete|strip|hide|get rid of|cross out|cover(?: up)?|obscure)(?: out)? (?<what>.+?)${IN}`)];
 const CHANGE = [re('(?:change|replace|swap|correct|switch|update|fix) (?<from>.+?) (?:to|with|by|for|into) (?<to>.+?) (?:in|on|inside) (?<file>.{3,90})'), re('(?:in|on) (?<file>.{3,60}?),? (?:change|replace|swap|correct|switch) (?<from>.+?) (?:to|with|by|for|into) (?<to>.+)')];
@@ -37,6 +38,7 @@ function command(text, { near = false } = {}) {
   const run = (list) => { for (const r of [list].flat()) { const m = r.exec(s); if (m) return m.groups || {}; } return null; };
   let m = run(HAND);
   if (m) return { tool: 'hand' };
+  if (FORGET.test(s)) return { tool: 'forget' };
   m = run(SIGN);
   if (m && !/^(?:in|out|up|off|on|me|for|language|here)\b/i.test(m.file)) { const f = file(m.file); if (f && !/\b(?:up|in|out)\b(?: |$)/i.test(f.split(' ').slice(0, 2).join(' '))) return { tool: 'sign', file: f }; }
   m = run(BLACK);

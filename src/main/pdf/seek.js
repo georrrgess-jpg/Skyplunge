@@ -160,7 +160,20 @@ function places(t, want) {
     const r = literal(text);
     if (r) for (const m of t.matchAll(r)) out.push({ from: m.index, to: m.index + m[0].length, kind, text: m[0] });
   }
+  if (want.town) out.push(...around(t, out, want.town));
   return out;
+}
+/** The town beside a postal code or a street that goes: “, Portsend, ME” before “04111”. @param town as it stands in “About me” */
+function around(t, found, town) {
+  const name = town && literal(town);
+  if (!name) return [];
+  const spans = found.filter((f) => f.kind === 'address');
+  return [...t.matchAll(name)].flatMap((m) => {
+    const from = m.index, to = from + m[0].length, near = spans.some((f) => (f.from >= to && f.from - to < 24 && !/[.;:!?]\s|\n\s*\n/.test(t.slice(to, f.from))) || (f.to <= from && from - f.to < 6));
+    if (!near || spans.some((f) => f.from <= from && f.to >= to)) return [];
+    const state = /^[\s,]{1,3}[A-Z]{2}\b/.exec(t.slice(to)); // "ME", which says as much as the town
+    return [{ from, to: to + (state ? state[0].length : 0), kind: 'address', text: t.slice(from, to + (state ? state[0].length : 0)) }];
+  });
 }
 /** The numbers that were found with a sign of what they are, to look for once more wherever they stand. */
 const repeats = (found) => [...new Map(found.filter((f) => KINDS[f.kind]?.whole && NUMBERS.test(f.text)).map((f) => [f.text.replace(/[^\p{L}\p{N}]/gu, ''), { text: f.text, kind: f.kind }])).values()].filter((f) => f.text.replace(/\D/g, '').length >= 5);

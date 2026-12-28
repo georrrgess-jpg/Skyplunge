@@ -38,12 +38,14 @@ function drawn(node, f) {
   const lines = [], boxes = [], up = [];
   for (const p of every(node, 'paths')) {
     if (p.clip && !p.fill && !p.stroke) continue;
+    // A dark bar is no room to write in: something was blacked out there, or it is an ornament.
+    const dark = p.fill && !p.pattern && ((p.color >> 16) & 255) + ((p.color >> 8) & 255) + (p.color & 255) < 240;
     for (const s of p.subs) {
       if (s.curves) continue;
       const b = f.rectToView(bounds(s.points));
       if (b.w >= LONG && b.h <= 2.2) lines.push({ ...b, h: Math.max(b.h, 0.5), how: 'line' });
       else if (b.h >= 7 && b.w <= 2.2) up.push(b);
-      else if ((s.rect || s.points.length >= 4) && b.w >= 6 && b.h >= 6 && b.h <= 90 && b.w < f.w * 0.96 && (p.stroke || p.fill)) boxes.push({ ...b, how: b.w < 22 && b.h < 22 && Math.abs(b.w - b.h) < 4 ? 'check' : 'box' });
+      else if ((s.rect || s.points.length >= 4) && b.w >= 6 && b.h >= 6 && b.h <= 90 && b.w < f.w * 0.96 && (p.stroke || p.fill) && !dark) boxes.push({ ...b, how: b.w < 22 && b.h < 22 && Math.abs(b.w - b.h) < 4 ? 'check' : 'box' });
     }
   }
   return { lines, boxes, up };
