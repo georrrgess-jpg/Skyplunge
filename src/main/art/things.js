@@ -294,18 +294,6 @@ const THINGS = {
     s.box('#e9edf3', -84, -16, 166, 5, 2.4, { fine: true });
     for (const x of [-44, 46]) { s.oval('#2b2a35', x, -12, 14.5); s.oval('#c9ced9', x, -12, 7.4); s.oval('#70778a', x, -12, 2.6, undefined, { fine: true }); }
   },
-  train(s, c = '#3f7fdc') {
-    s.curve('#6b5a55', 2.2, 'M-100 0H100');
-    const gold = '#f0b429';
-    s.box(c, -68, -40, 86, 28, 13); s.box(C.shade(c, 0.12), 12, -74, 40, 62, 3); s.box('#e5484d', 8, -80, 48, 8, 3);
-    pane(s, 20, -66, 22, 18);
-    s.path('#2f3550', 'M-58 -38V-60H-62L-54 -76H-40L-46 -60V-38Z'); s.oval(gold, -26, -42, 7, 6); s.oval(gold, -6, -42, 6, 6);
-    smoke(s, -48, -84);
-    s.path('#2f3550', 'M-70 -14L-84 -2H-62V-14Z'); s.box('#2f3550', -72, -16, 126, 6, 2);
-    s.oval('#ffe9a0', -69, -29, 5);
-    for (const [x, r] of [[-52, 9], [-30, 9], [-8, 9], [32, 14]]) { s.oval('#2b2a35', x, -r, r); s.oval('#e5484d', x, -r, r * 0.62); s.oval(gold, x, -r, r * 0.22, undefined, { fine: true }); }
-    s.curve(gold, 2, 'M-52 -9H-8');
-  },
   rocket(s, c = '#e5484d') {
     s.glow(0, 6, 46, '#ffb648', 0.8);
     s.path('#ff8a2a', 'M-12 -14C-14 6 -5 18 0 34C5 18 14 6 12 -14Z', { raw: !s.pic.m.line, flat: true });
@@ -543,7 +531,6 @@ const THINGS = {
     for (const x of [-52, -45]) s.box('#4b4360', x, -20, 3, 20); s.box('#4b4360', -58, -15, 20, 2.6);
   },
   guitar(s, c = '#d98a3d') { s.turn(24, 0, -30, () => { s.box('#5b3826', -3.6, -98, 7.2, 60, 0); s.path('#4a2c1c', 'M-6 -112H6L4.6 -97H-4.6Z'); s.path(c, 'M0 -56C16 -60 24 -50 19 -40C15 -34 20 -30 25 -22C32 -6 18 6 0 6C-18 6 -32 -6 -25 -22C-20 -30 -15 -34 -19 -40C-24 -50 -16 -60 0 -56Z'); s.oval('#3b2318', 0, -30, 7.4); s.box('#5b3826', -9, -9, 18, 3.4, 1); s.curve('#f4efe6', 0.5, 'M-1.8 -97V-8M0 -97V-8M1.8 -97V-8'); }); },
-  book(s, c = '#3f7fdc') { s.ground(0, 0, 60, 6); s.path(c, 'M-60 -10L-54 -62Q-24 -66 0 -54Q24 -66 54 -62L60 -10Q26 -16 0 -4Q-26 -16 -60 -10Z'); s.path('#fffaf0', 'M-53 -15L-49 -62Q-22 -70 0 -56V-9Q-24 -20 -53 -15Z'); s.path('#fdf3dc', 'M53 -15L49 -62Q22 -70 0 -56V-9Q24 -20 53 -15Z'); for (let i = 0; i < 5; i++) s.curve('#b9ac98', 1.1, `M${-43 + i * 0.4} ${-54 + i * 7.4}Q-22 ${-60 + i * 7.6} -7 ${-50 + i * 7.6}M${43 - i * 0.4} ${-54 + i * 7.4}Q22 ${-60 + i * 7.6} 7 ${-50 + i * 7.6}`); },
 };
 
 // ---------------------------------------------------------------- people ---
@@ -596,6 +583,6 @@ function portrait(s, top = '#3f7fdc', o = {}) {
 }
 
 const { RIDE, BUILT, FOOD, HOME, costumes } = require('./objects');
-const ALL = { ...RIDE, ...BUILT, ...FOOD, ...HOME, ...costumes(person), ...TREES, ...FLOWERS, ...THINGS, partyballoon: (s, c = '#e5484d') => { s.curve(C.mix(s.pic.light.dark, '#ffffff', 0.4), 0.7, 'M0 -47C-7 -34 7 -22 0 0'); s.pic.group('transform="translate(0 -72) scale(1.6)"', () => partyBalloon(s, 0, 0, c)); }, person, portrait };
+const ALL = { ...require('./rooms').HOME, ...require('./places').THINGS, ...RIDE, ...BUILT, ...FOOD, ...HOME, ...costumes(person), ...TREES, ...FLOWERS, ...THINGS, partyballoon: (s, c = '#e5484d') => { s.curve(C.mix(s.pic.light.dark, '#ffffff', 0.4), 0.7, 'M0 -47C-7 -34 7 -22 0 0'); s.pic.group('transform="translate(0 -72) scale(1.6)"', () => partyBalloon(s, 0, 0, c)); }, person, portrait };
 
 module.exports = { THINGS: ALL, HAIR, star, leaves, TREES, FLOWERS };

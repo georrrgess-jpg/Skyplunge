@@ -15,6 +15,7 @@ const { CREATURES } = require('./creatures');
 const { THINGS, HAIR } = require('./things');
 const { astride, MOUNT } = require('./people');
 const { WORDS, ROLES } = require('./kinds');
+const rooms = require('./rooms'), places = require('./places');
 
 const { Pic, random, smooth, straight, oval, rect, f } = P;
 // A runaway script must not hold up the mouse: so many lines, copies in one scatter, copies in all, and letters of SVG.
@@ -146,6 +147,8 @@ const ITEMS = {
   // A wave in front of what swims, so that it is in the water and not on top of it.
   waterline(p, i, g) { L.waterline(p, g.y(i.n[0], 80), i.colours[0] || '#3b78b8', g.x(i.n[1], 50), g.u(i.n[2], 60)); },
   shafts(p, i, g) { L.shafts(p, g.lamp ? g.lamp.x : g.x(i.n[0], 70)); },
+  ...rooms.ITEMS,
+  ...places.ITEMS,
 };
 
 /** One stroke of a real tool: pressure, bristles, dry ends. */
