@@ -81,6 +81,14 @@ module.exports = (ctx) => {
       where: () => g.where(), box: () => g.box?.() || null, seat: (wish, d) => g.seat(wish, d), back: () => g.back(), front: () => g.front(), part: (name) => g.bring(name), parts: () => (it.parts || []).filter((p) => !p.quiet).map((p) => p.name),
     };
   }
+  function refs() {
+    const r = parts().refs, it = r?.current?.();
+    if (!it) return null;
+    return {
+      key: 'refs', big: true, least: 420, name: 'the reference board', title: it.title || '',
+      where: () => r.where(), box: () => r.box?.() || null, seat: (wish, d) => r.seat(wish, d), back: () => r.back(), front: () => r.front(),
+    };
+  }
   function tasks() {
     const p = parts().tasks?.inside?.panel;
     if (!p?.isOpen?.() || !p.at) return null;
@@ -139,5 +147,5 @@ module.exports = (ctx) => {
     };
   }
   const cards = () => (wid()?.store.shown() || []).map(card);
-  return { cards, board, holo, tasks, typing, own, all: () => [...cards(), board(), holo(), tasks(), typing(), own()].filter(Boolean), on };
+  return { cards, board, holo, refs, tasks, typing, own, all: () => [...cards(), board(), holo(), refs(), tasks(), typing(), own()].filter(Boolean), on };
 };

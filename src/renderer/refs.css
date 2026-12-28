@@ -1,0 +1,141 @@
+/* The reference board: the wall of a designer. The pictures are what one sees; all that is Bob's keeps quiet around them. */
+html, body { height: 100%; overflow: hidden; background: transparent; }
+[hidden] { display: none !important; }
+#board { --glass: linear-gradient(180deg, #1d1f27, #14151b 120px, #101116); --bed: rgba(255, 255, 255, 0.055); position: absolute; border-color: transparent; display: flex; flex-direction: column; container-type: size; transition: opacity var(--d-move), scale var(--d-scene) var(--glide); }
+:root[data-look='light'] #board { --glass: linear-gradient(180deg, #ffffff, #faf9f7 120px); --bed: rgba(20, 21, 26, 0.06); }
+:root[data-contrast='high'] #board { --glass: var(--ink); border-color: var(--glass-line); }
+#board.rim::after { inset: -1px; z-index: 9; }
+#board.away { opacity: 0; scale: 0.975; }
+#board.moving { transition: none; box-shadow: 0 0 0 1px color-mix(in srgb, var(--bob) 45%, transparent), var(--glass-shadow); }
+
+/* --- the head: what it is about, in large letters, and little else --- */
+#head { flex: none; display: flex; align-items: center; gap: var(--gap-4); padding: 17px 12px 13px 22px; cursor: grab; touch-action: none; }
+#head:active { cursor: grabbing; }
+.grip { position: absolute; left: 50%; top: 7px; width: 40px; height: 4px; margin-left: -20px; border-radius: 2px; background: var(--cream); opacity: 0.14; transition: opacity var(--d-quick), scale var(--d-quick); }
+#head:hover .grip { opacity: 0.4; scale: 1.2 1; }
+#named { flex: 1; min-width: 0; }
+#title { font-size: calc(25px * var(--text)); font-weight: 650; line-height: 1.18; letter-spacing: -0.032em; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding-bottom: 1px; }
+#line { margin-top: 2px; font-size: var(--t-2); line-height: 1.35; color: var(--dust); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#head nav { display: flex; align-items: center; gap: 2px; }
+#kinds { position: relative; display: flex; margin-right: 8px; padding: 3px; border-radius: var(--r-2); background: var(--fill); }
+#kinds button { min-height: 28px; padding: 0 12px; border-radius: 9px; font-size: var(--t-2); font-weight: 550; color: var(--dust); transition: color var(--d-quick); }
+#kinds button:hover, #kinds [aria-checked='true'] { color: var(--cream); }
+#kinds .marker { border-radius: 9px; background: var(--fill-3); }
+:root[data-look='light'] #kinds .marker { background: #fff; box-shadow: 0 0 0 1px rgba(20, 21, 26, 0.06), 0 1px 3px rgba(30, 32, 44, 0.16); }
+#head .icon-btn { width: max(36px, var(--hit)); height: max(36px, var(--hit)); }
+[data-do].waits { pointer-events: none; }
+[data-do].waits svg { animation: turn 0.9s linear infinite; }
+[data-do='save'].waits svg, [data-do='document'].waits svg { animation: dip 0.8s ease-in-out infinite alternate; }
+@keyframes turn { to { rotate: 360deg; } }
+@keyframes dip { to { translate: 0 2px; opacity: 0.5; } }
+
+/* --- the wall --- */
+#room { position: relative; flex: 1; min-height: 0; margin: 0 14px 12px; }
+#wall { position: absolute; inset: 0; transition: opacity var(--d-move); }
+.one #wall { opacity: 0; pointer-events: none; }
+.pic { position: absolute; left: 0; top: 0; container-type: inline-size; font-size: calc(11.5px * var(--text)); transition: translate var(--d-scene) var(--glide), width var(--d-scene) var(--glide), opacity var(--d-quick); }
+.pic.still { transition: none; }
+.pic .face { position: relative; display: block; width: 100%; padding: 0; border-radius: var(--r-2); overflow: hidden; background: var(--bed); transition: height var(--d-scene) var(--glide), box-shadow var(--d-quick); cursor: pointer; }
+.pic.still .face { transition: none; }
+.pic.lead .face { border-radius: var(--r-3); }
+.pic img { display: block; width: 100%; height: 100%; object-fit: cover; opacity: 0; scale: 1.035; transition: opacity 0.42s, scale 0.7s var(--glide); }
+.pic img.in { opacity: 1; scale: 1; }
+.pic .face::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07); transition: box-shadow var(--d-quick); }
+:root[data-look='light'] .pic .face::after { box-shadow: inset 0 0 0 1px rgba(20, 21, 26, 0.07); }
+.pic:hover img.in { scale: 1.025; }
+.pic .face:focus-visible { outline: 3px solid var(--tint); outline-offset: 2px; }
+/* A place whose picture is on its way: light goes over it, slowly, and over all of them as one. */
+.pic:not(.has) .face::before { content: ''; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, color-mix(in srgb, var(--cream) 7%, transparent) 50%, transparent 70%) 0 0 / 300% 100%; animation: pass 1.7s ease-in-out infinite; }
+@keyframes pass { from { background-position: 120% 0; } to { background-position: -40% 0; } }
+.pic p { display: flex; align-items: baseline; gap: 7px; height: calc(18px * var(--text)); margin-top: 5px; padding: 0 3px; line-height: calc(18px * var(--text)); color: var(--dust); white-space: nowrap; overflow: hidden; transition: opacity var(--d-move); }
+.pic p b { flex: none; color: var(--cream); font-weight: var(--w-2); font-variant-numeric: tabular-nums; }
+.pic p span { overflow: hidden; text-overflow: ellipsis; }
+.pic p em { flex: none; margin-left: auto; font-style: normal; }
+.pic.blank p { opacity: 0; }
+/* What can be done with one shows itself when the hand is there; a pin that is in stays. */
+.pic .quick { position: absolute; right: 7px; top: 7px; display: flex; gap: 5px; }
+.pic .quick button { display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border-radius: 10px; background: rgba(18, 19, 24, 0.82); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14); color: #fff; opacity: 0; translate: 0 -3px; transition: opacity var(--d-quick), translate var(--d-quick) var(--glide), background var(--d-quick); }
+.pic:hover .quick button, .pic:focus-within .quick button, .pic.pinned .quick .pin { opacity: 1; translate: none; }
+.pic .quick button:hover { background: rgba(18, 19, 24, 0.96); }
+.pic.pinned .quick .pin { background: var(--bob); color: var(--on-bob); box-shadow: none; }
+.pic .quick svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.pic.pinned .quick .pin svg { fill: currentColor; }
+.pic.held { z-index: 5; transition: none; }
+.pic.held .face { cursor: grabbing; box-shadow: 0 18px 40px -12px rgba(0, 0, 0, 0.7), 0 0 0 2px var(--bob); }
+.pic.held p, .pic.held .quick { opacity: 0; }
+.busy #wall { opacity: 0.45; }
+.one.busy #wall { opacity: 0; }
+
+/* --- one of them, large --- */
+#one { position: absolute; inset: 0; display: flex; gap: var(--gap-5); }
+#frame { position: relative; flex: 1; min-width: 0; }
+#big { position: absolute; border-radius: var(--r-3); background: var(--bed); object-fit: cover; cursor: zoom-out; }
+#facts { flex: none; width: clamp(218px, calc(27% * max(1, var(--text) * 0.8)), 420px); display: flex; flex-direction: column; min-height: 0; padding: 0 8px 4px 0; overflow: hidden auto; }
+#back { display: flex; align-items: center; align-self: flex-start; flex: none; gap: 7px; min-height: var(--hit); margin: 0 0 14px -9px; padding: 0 11px 0 8px; border-radius: 10px; color: var(--dust); font-size: var(--t-2); font-weight: 550; transition: background var(--d-quick), color var(--d-quick); }
+#back:hover { background: var(--fill-2); color: var(--cream); }
+#one-title { font-size: calc(19px * var(--text)); font-weight: 650; line-height: 1.27; letter-spacing: -0.02em; text-wrap: balance; overflow-wrap: anywhere; user-select: text; }
+#one-about { margin-top: 8px; font-size: var(--t-2); line-height: 1.5; color: var(--dust); text-wrap: pretty; overflow-wrap: anywhere; user-select: text; }
+#one-about:empty { display: none; }
+#credit { display: grid; grid-template-columns: auto 1fr; gap: 5px 14px; margin: 16px 0 20px; padding-top: 14px; border-top: 1px solid var(--line); font-size: var(--t-2); line-height: 1.4; }
+#credit dt { color: var(--dust); }
+#credit dd { min-width: 0; margin: 0; }
+#credit button { padding: 0; color: var(--cream); text-align: left; text-decoration: underline; text-decoration-color: var(--line-2); text-decoration-thickness: 1px; text-underline-offset: 3px; font-weight: 550; overflow-wrap: anywhere; min-height: 24px; margin: -3px 0; }
+#credit button:hover { text-decoration-color: currentColor; }
+#does { display: flex; flex-direction: column; gap: 7px; margin-top: auto; }
+#does button { display: flex; align-items: center; gap: 10px; min-height: max(38px, var(--hit)); padding: 6px 13px; border-radius: var(--r-2); background: var(--fill-2); font-size: calc(13.5px * var(--text)); font-weight: 550; line-height: 1.25; text-align: left; transition: background var(--d-quick), scale var(--d-press), filter var(--d-quick); }
+#does button:hover { background: var(--fill-3); }
+#does button:active { scale: 0.98; }
+#does .key { background: var(--key-face); box-shadow: var(--key-light); color: var(--on-key); font-weight: var(--w-2); }
+#does .key:hover { background: var(--key-face); filter: brightness(0.94); }
+:root[data-look='light'] #does .key:hover { filter: brightness(1.25); }
+#does .small { display: flex; gap: 7px; }
+#does .small button { flex: 1; flex-direction: column; justify-content: center; gap: 4px; padding: 8px 4px; font-size: var(--t-1); }
+#does [aria-pressed='true'] { color: var(--tint); background: color-mix(in srgb, var(--bob) 16%, transparent); }
+:is(#back, #does, .turn) svg { flex: none; width: calc(18px * var(--sign)); height: calc(18px * var(--sign)); fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+#does [aria-pressed='true'] svg { fill: currentColor; }
+.turn { position: absolute; top: 50%; display: grid; place-items: center; width: 42px; height: 42px; margin-top: -21px; padding: 0; border-radius: 50%; background: rgba(18, 19, 24, 0.78); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16); color: #fff; opacity: 0.55; transition: opacity var(--d-quick), scale var(--d-press); }
+#frame:hover .turn, .turn:focus-visible { opacity: 1; }
+.turn:hover { background: rgba(18, 19, 24, 0.94); }
+.turn:active { scale: 0.92; }
+.turn[data-step='-1'] { left: 12px; } .turn[data-step='1'] { right: 12px; }
+
+@container (max-width: 13.5em) { .pic em { display: none; } }
+
+/* A narrow board keeps what is needed and lets go of the words first. */
+@container (max-height: 690px) {
+  #back { margin-bottom: 6px; }
+  #one-about { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
+  #credit { margin: 11px 0 12px; padding-top: 11px; gap: 2px 12px; }
+  #does { gap: 5px; }
+  #does button { min-height: 34px; padding: 5px 11px; }
+  #does .small { gap: 5px; }
+  #does .small svg { display: none; }
+}
+@container (max-width: 760px) {
+  #head { padding-left: 18px; gap: var(--gap-3); }
+  #kinds button { padding: 0 9px; }
+  #facts { width: 220px; }
+}
+@container (max-width: 600px) {
+  #kinds, #head [data-do='document'] { display: none; }
+  #title { font-size: calc(20px * var(--text)); }
+}
+@container (max-width: 560px) {
+  #one { flex-direction: column; gap: var(--gap-3); }
+  #facts { flex: 0 1 46%; width: auto; }
+}
+
+/* What it is made larger and smaller by. */
+.edge { position: absolute; z-index: 9; touch-action: none; }
+.edge:is(.n, .s) { left: 20px; right: 20px; height: 6px; cursor: ns-resize; }
+.edge:is(.e, .w) { top: 20px; bottom: 20px; width: 7px; cursor: ew-resize; }
+.edge.n { top: 0; } .edge.s { bottom: 0; } .edge.w { left: 0; } .edge.e { right: 0; }
+.edge:is(.nw, .ne, .sw, .se) { width: 18px; height: 18px; }
+.edge:is(.nw, .se) { cursor: nwse-resize; } .edge:is(.ne, .sw) { cursor: nesw-resize; }
+.edge.nw { left: 0; top: 0; } .edge.ne { right: 0; top: 0; } .edge.sw { left: 0; bottom: 0; } .edge.se { right: 0; bottom: 0; }
+.edge.se::after { content: ''; position: absolute; right: 6px; bottom: 6px; width: 10px; height: 10px; border: solid var(--dust); border-width: 0 2px 2px 0; border-radius: 0 0 10px 0; opacity: 0; transition: opacity var(--d-quick); }
+#board:hover .edge.se::after { opacity: 0.5; }
+.edge.se:hover::after { opacity: 1 !important; }
+/* theme.css stills the elements themselves; what is drawn before and after them it does not reach. */
+:root[data-motion='less'] #board *::before, :root[data-motion='less'] #board *::after { transition: none; animation: none; }
+@media (forced-colors: active) { #board, .pic .face, #does button, #kinds { border: 1px solid ButtonText; } .pic.pinned .face { outline: 3px solid Highlight; } }

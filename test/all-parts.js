@@ -120,6 +120,7 @@ async function everyone(t, options) {
   add('placing');
   add('play');
   add('recall');
+  add('refs');
   add('review');
   add('rewind');
   add('rules');
