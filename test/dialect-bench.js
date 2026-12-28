@@ -2,11 +2,12 @@
 // How often the right thing happens when somebody says it the way it is said where they live, or the way their trade does.
 // A sentence counts as right when it goes the same way, to the same end, as the one in plain English beside it; one with a
 // dash when it stays exactly as it was said and nobody on this PC takes it for a command.
-//   node test/dialect-bench.js [tuned] [held] [wrong]     "wrong" lists what did not come out right
+//   node test/dialect-bench.js [tuned] [held] [fresh] [wrong]     "wrong" lists what did not come out right
 process.env.TZ ||= 'America/Toronto';
 const { bench, flat } = require('./heard-bench');
 const { TUNED } = require('./corpus/dialect-tuned');
 const { HELD } = require('./corpus/dialect-held');
+const { FRESH } = require('./corpus/dialect-fresh');
 
 /** @returns [{ of, said, means }], where `means` is '' for what has to stay as it is */
 function rows(text) {
@@ -17,7 +18,7 @@ function rows(text) {
     return [{ of, said, means: means === '-' ? '' : means }];
   });
 }
-const CORPORA = { tuned: rows(TUNED), held: rows(HELD) };
+const CORPORA = { tuned: rows(TUNED), held: rows(HELD), fresh: rows(FRESH) };
 
 const MODEL = /^(?:model|agent|question|alongside|web|art|nobody)$/;
 /** "Move the window", "7:30" and "7:30 am" of the same task are the same end. */

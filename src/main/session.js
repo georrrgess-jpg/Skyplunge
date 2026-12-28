@@ -667,7 +667,7 @@ class Session extends EventEmitter {
     const { strip } = this.agent, asked = !start && !this.agent.approval && (this.asked || this.agent.offered?.among) && this.lastLine ? this.lastLine.replace(/\s+/g, ' ').slice(0, 160) : '';
     const tongues = [...new Set((this.languages?.() || []).map((l) => l.split('-')[0].toLowerCase()))].slice(0, 3);
     const speak = tongues.some((l) => l !== 'en') ? ` They speak ${tongues.map((l) => languages().of(l)).join(' or ')}, and names may be in another language.` : '';
-    const keywords = vocabulary({ near: asked ? namesIn(asked) : [], theirs: this.theirNames?.(), apps: this.apps.list, ...(start ? {} : { windows: this.windows().map((w) => w.title), tabs: (!isPrivate(strip?.title) && strip?.names) || [], recent: this.names }) });
+    const keywords = vocabulary({ near: asked ? namesIn(asked) : [], theirs: this.theirNames?.(), apps: this.apps.list, ...this.expected?.(start ? '' : this.windows().find((w) => w.front && !isPrivate(w.title))?.title), ...(start ? {} : { windows: this.windows().map((w) => w.title), tabs: (!isPrivate(strip?.title) && strip?.names) || [], recent: this.names }) });
     return { context: `${ABOUT}${speak}${asked ? ` Bob has just asked them: “${asked}”` : ''}`, keywords, asked };
   }
 

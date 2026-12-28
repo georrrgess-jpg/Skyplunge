@@ -38,7 +38,7 @@ function plain(text, now) {
 function readings(text, { now = new Date(), terms = [] } = {}) {
   const said = tidied(String(text || '').normalize('NFC').replace(/[‘’]/g, "'"));
   if (!said || said.length > LONGEST || CONTENT.test(said) || ABOUT.test(said) || !/\p{L}/u.test(said)) return [];
-  const own = termed(said, terms), out = [], hard = HARD.test(said);
+  const own = termed(said, terms), out = [], hard = HARD.test(said) || (own !== said && terms.some((t) => HARD.test(t.means) && own.toLowerCase() === t.means.toLowerCase())); // all of it was a word that they have taught him for just that
   const give = (t, ends) => {
     const s = tidied(t);
     if (!s || out.length >= MOST || s.toLowerCase() === said.toLowerCase() || out.includes(s)) return;
@@ -67,6 +67,8 @@ const SURE = [/^(?:kindly |please )?put (?:on|off) (?:the |my )?(?:blue ?tooth|w
 function sure(text, about = {}) {
   const said = tidied(String(text || '').normalize('NFC').replace(/[‘’]/g, "'"));
   if (!said || said.length > LONGEST || CONTENT.test(said) || ABOUT.test(said)) return [];
+  const whole = (about.terms || []).find((t) => t.says.toLowerCase().replace(/^(?:the|my|our) /, '') === said.toLowerCase().replace(/^(?:the|my|our) /, '').replace(/[.!?]+$/, ''));
+  if (whole) return [whole.means]; // the word that they have taught him, and nothing else
   const p = plain(said, about.now || new Date()), all = [said, ...layers(p)].flatMap((t) => (SURE.some((r) => r.test(t)) ? ways(plain(t, about.now || new Date())) : []));
   const spelled = spell(said).toLowerCase() === said.toLowerCase() ? [] : [...ways(p), ...(/\b(?:timer|alarm)\b/i.test(p) ? [{ text: p }] : [])];
   if (/\bby (?:eod|cob|cop|eow|close of (?:business|play))\b/i.test(said) && REMIND.test(said)) spelled.unshift({ text: p }); // or "by" stays on its end

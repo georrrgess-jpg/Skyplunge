@@ -178,7 +178,7 @@ module.exports = (ctx) => {
   }
   const taught = () => ctx.parts?.sense?.inside?.skill;
   function forgetAll() {
-    const n = book.clear() + routines.forget() + lessons.forget() + (ctx.parts?.sense?.unlearn?.() || 0) + (ctx.parts?.heard?.forget?.() || 0);
+    const n = book.clear() + routines.forget() + lessons.forget() + (ctx.parts?.sense?.unlearn?.() || 0) + (ctx.parts?.heard?.forget?.() || 0) + (mine().length ? ctx.parts.memory.memory.remove(mine().map((t) => t.id)).length : 0);
     tell();
     return n;
   }
@@ -215,12 +215,13 @@ module.exports = (ctx) => {
 
   // --- the page --------------------------------------------------------------------------------------
   const things = { interval: 'an interval timer', stopwatch: 'a stopwatch', pomodoro: 'a pomodoro timer', pick: 'a random picker', score: 'a scoreboard', progress: 'a progress bar', cards: 'flashcards', month: 'a calendar' };
+  const mine = () => ctx.parts?.terms?.all?.() || []; // words that they have explained to him: facts of his memory, see terms.js
   const view = () => ({
     on: on(),
     corrections: book.list.map(({ id, ask, said, did, sure, redo, by, at, n, chat }) => ({ id, ask, said, did, sure: sure || !!redo, by, at, n, chat: !!chat })).reverse(),
     tricks: lessons.list.map((l) => ({ app: nameOf(l.app), key: [l.app, l.not, l.but].join('\n'), not: l.not, but: l.but, at: l.at, sure: l.n > 1 })).reverse(),
     ways: routines.list.map((r) => ({ key: r.key, ask: r.ask, steps: r.lines.length, sure: !!r.sure, at: r.at })).reverse(),
-    words: Object.entries(taught()?.learnt || {}).map(([words, thing]) => ({ words: words.replace(/#/g, '…'), key: words, thing: things[thing] || `a ${thing}` })).reverse(),
+    words: Object.entries(taught()?.learnt || {}).map(([words, thing]) => ({ words: words.replace(/#/g, '…'), key: words, thing: things[thing] || `a ${thing}` })).concat(mine().map((t) => ({ words: t.says, key: `term ${t.id}`, thing: t.means }))).reverse(),
   });
   const tell = () => home?.tell('learned', view());
   let learns = on();
@@ -265,6 +266,11 @@ module.exports = (ctx) => {
       routines.save();
     },
     dropWord: (key) => {
+      const term = /^term (\d+)$/.exec(key), { memory } = ctx.parts?.memory || {};
+      if (term && memory) {
+        if (memory.remove([Number(term[1])]).length) lately = () => (memory.undo(), tell());
+        return void tell();
+      }
       const thing = taught()?.learnt?.[key];
       ctx.parts?.sense?.unlearn?.(key);
       if (thing) lately = () => (ctx.parts?.sense?.relearn?.(key, thing), tell());

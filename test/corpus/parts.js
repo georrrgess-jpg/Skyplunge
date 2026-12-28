@@ -475,6 +475,9 @@ exports.SAID = {
   updates: [
     'whats new in this version', 'which version are you', 'are there any updates for you', 'is there a new version of Bob', 'what do you send out',
   ],
+  terms: [
+    'what words have I taught you', 'which terms have I taught you', 'by the pack I mean the folder with the contracts', 'at work the numbers page means Excel', 'around here EBD stands for end of business day', 'the board pack is what we call the slides for the board',
+  ],
   names: [
     'my name is spelled K A T H', 'when I say G doc I mean Google Docs',
   ],

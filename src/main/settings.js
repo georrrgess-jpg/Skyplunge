@@ -28,6 +28,7 @@ const DEFAULTS = {
   doze: 10, // minutes without a word for him after which he only listens for his name, on this PC; 0 for never
   voice: 'natural', // natural | windows | off
   misheard: {}, // words that he took for others, as they have told him: { crumb: 'Chrome' }, see parts/heard.js
+  halfHour: '', // which hour “half seven” is: 'late' (7:30), 'early' (6:30, as in German), or not asked yet; see parts/terms.js
   spellings: {}, // how names are written that sound otherwise, as they have taught him: { shivon: 'Siobhan' }, see parts/names.js
   conversation: 'quick', // quick | natural: like on the phone, for which OpenAI is paid by the minute; see talk/call.js
   talkLimit: 5, // dollars a day for that
