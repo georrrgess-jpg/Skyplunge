@@ -34,6 +34,54 @@ test('fourteen more things stand there at once: with named parts that say someth
   }
 });
 
+/** The room that the parts take up whose names fit, as { min, max }, with the thing whole */
+async function roomOf(name) {
+  const { T, body: { Body } } = await modules(), b = new Body(structuredClone(known(name)));
+  b.place(0, 0, Infinity);
+  b.root.updateMatrixWorld(true);
+  return { b, of: (fits, only = () => true) => {
+    const room = new T.Box3(), v = new T.Vector3(), m = new T.Matrix4();
+    for (const x of b.parts) if (fits.test(x.p.name.replace(/[()]/g, ''))) for (const mesh of x.meshes) for (let k = 0; k < (mesh.count ?? 1); k++) {
+      const at = mesh.geometry.attributes.position;
+      if (mesh.isInstancedMesh) mesh.getMatrixAt(k, m); else m.identity();
+      for (let i = 0; i < at.count; i++) if (only(v.fromBufferAttribute(at, i).applyMatrix4(m).applyMatrix4(mesh.matrixWorld))) room.expandByPoint(v);
+    }
+    return room;
+  } };
+}
+
+test('the car has the proportions of one: it is low, its wheels stand in their arches, and the cabin leans in', async () => {
+  const { b, of } = await roomOf('car'), tires = of(/^Tire/), body = of(/^(Body|Doors|Rear doors|Quarter|Nose|Tail)$/), all = of(/^(Body|Doors|Quarter|Nose|Tail|Roof|Tire.*)$/), road = tires.min.y, tall = all.max.y - road;
+  const long = all.max.z - all.min.z, wide = body.max.x - body.min.x;
+  assert.ok(long / tall > 2.9 && long / tall < 3.8, `${(long / tall).toFixed(2)} times as long as it is tall`);
+  assert.ok(wide / tall > 1.2 && wide / tall < 1.5, `${(wide / tall).toFixed(2)} times as wide`);
+  assert.ok(body.min.y - road < tall * 0.16, 'the body floats above the road');
+  assert.ok(tires.max.x < body.max.x + 0.01 && tires.min.x > body.min.x - 0.01, 'a tire sticks out');
+  // The arch lies close around the tire, and lets it be seen
+  const front = of(/^Tires$/), arch = of(/^Body$/, (v) => v.x > 0 && Math.abs(v.z - (front.min.z + front.max.z) / 2) < 0.02);
+  assert.ok(arch.min.y > front.max.y && arch.min.y < front.max.y + 0.12, `${(arch.min.y - front.max.y).toFixed(3)} of room over the wheel`);
+  const roof = of(/^Roof$/), waist = of(/^Doors$/, (v) => v.y > 0.3);
+  assert.ok(roof.max.x < waist.max.x * 0.8, 'the cabin stands up straight');
+  for (const part of [/^Handles$/, /^Mirrors$/, /^Headlights$/, /^Tail lights$/, /^Grille$/, /^Caliper/, /^Seats$/, /^Engine$/]) assert.ok(b.parts.some((x) => part.test(x.p.name.replace(/[()]/g, ''))), `no ${part}`);
+});
+
+test('nothing that stands there at once is put together from a few plain blocks', async () => {
+  const { body: { Body } } = await modules();
+  for (const [name, least] of [['car', 90], ['house', 45], ['airplane', 45], ['castle', 55], ['rocket', 28], ['gears', 12]]) {
+    const m = known(name), named = m.parts.filter((p) => !p.quiet);
+    assert.ok(m.parts.length >= least, `${name}: only ${m.parts.length} parts`);
+    assert.ok(named.length >= 5 && named.length <= 16, `${name}: ${named.length} names`);
+    for (const p of named) assert.ok(p.note, `${name}: ${p.name} says nothing`);
+    assert.ok(new Body(structuredClone(m)).canPart, `${name} cannot be taken apart`);
+  }
+});
+
+test('what a pair has many copies of stands on both sides: the windows of an airplane', async () => {
+  const { of } = await roomOf('airplane'), room = of(/^Windows$/);
+  assert.ok(room.max.x > 0.5 && room.min.x < -0.5, `from ${room.min.x} to ${room.max.x}`);
+  assert.ok(Math.abs(room.max.x + room.min.x) < 0.01);
+});
+
 test('asked for in the usual words, they come and cost nothing', async (t) => {
   const { say, on, asked } = bench(t);
   for (const [text, title] of [['show me a hologram of a jet engine', /jet engine/i], ['show me a human skeleton in 3D', /skeleton/i], ['make a 3D hologram of a t-rex', /tyrannosaur|dinosaur|rex/i], ['create a hologram of a guitar', /guitar/i]]) {

@@ -144,18 +144,6 @@ test('the hologram stands in a clean case, with its names inside, and its saved 
   assert.doesNotMatch(js, /Nunito/);
 });
 
-test('the cabin of a car leans in, and its wheels stand under the body, not beside it', async () => {
-  const fs = require('node:fs'), path = require('node:path'), { pathToFileURL } = require('node:url'), { known } = require('../src/main/holo/models');
-  const three = pathToFileURL(path.join(__dirname, '../node_modules/three/build/three.module.min.js')).href;
-  const { shapeOf } = await import(`data:text/javascript,${encodeURIComponent(fs.readFileSync(path.join(__dirname, '../src/renderer/holo-shapes.js'), 'utf8').replace('/three/three.module.min.js', three))}`);
-  const car = known('car').parts, half = (p, y0, y1) => { const at = shapeOf(p).attributes.position; let far = 0; for (let i = 0; i < at.count; i++) if (at.getY(i) >= y0 && at.getY(i) <= y1) far = Math.max(far, Math.abs(at.getZ(i))); return far; };
-  const cabin = car.find((p) => p.name === 'Cabin'), body = car.find((p) => p.name === 'Body');
-  assert.ok(half(cabin, 1.2, 2) < half(cabin, 0, 0.6) * 0.8, `${half(cabin, 1.2, 2)} above, ${half(cabin, 0, 0.6)} below`);
-  for (const p of car.filter((q) => q.shape === 'ring' && q.size[0] === 0.5)) assert.ok(Math.abs(p.at[0]) + p.size[1] < half(body, -1, 0) + 0.12, 'a tyre sticks out');
-  // The roof lies on the cabin and not over its edges.
-  assert.ok(half(car.find((p) => p.name === 'Roof'), 0, 2) < half(cabin, 1.1, 1.3) + 0.08);
-});
-
 test('the names beside a hologram never lie on each other, and are shared out to both sides', async () => {
   const fs = require('node:fs'), src = fs.readFileSync(require('node:path').join(__dirname, '../src/renderer/holo-signs.js'), 'utf8');
   const { sideFor, share, stack, passing } = await import(`data:text/javascript,${encodeURIComponent(src)}`);
