@@ -13,7 +13,7 @@ const days = (at) => new Date(at).toLocaleDateString([], { day: 'numeric', month
 
 export async function mount(el, { call, on, ui }) {
   const { h, icon, button, note } = ui, id = await call('enter'), ask = (name, data = {}) => call(name, { id, data });
-  let state = await ask('view'), rows = state.rows || [], gone = state.gone || [], left = false, only = '', url = '', table = null, going = false;
+  let state = await ask('view'), rows = state.rows || [], gone = state.gone || [], left = false, only = '', url = '', table = null, going = null;
   const line = h('div', { class: 'wt-line', role: 'status' }), front = h('div', { class: 'wt-now' }), below = h('div', { class: 'wt-below' });
   el.classList.add('wt');
 
@@ -26,10 +26,20 @@ export async function mount(el, { call, on, ui }) {
     if (next.said) say(next.said), ui.tell(next.said);
   }
   async function work(name, data, press) {
-    if (going) return;
-    going = true;
-    say('');
-    try { take(await (press ? ui.busy(press, () => ask(name, data)) : ask(name, data))); } catch (e) { if (!left) say(e.message, 'bad'), ui.tell(e.message, true); } finally { going = false; }
+    // What was asked for is often on the page before its answer is back. A column pressed in that moment waits its turn, and
+    // what ends or holds a job never waits. Anything else pressed twice counts once.
+    const now = ['clear', 'stop', 'pause'].includes(name), before = now ? null : going;
+    if (before && (before.name === name ? name !== 'change' : !['change', 'start'].includes(name))) return;
+    const turn = (async () => {
+      await before;
+      if (left) return;
+      say('');
+      try { take(await (press ? ui.busy(press, () => ask(name, data)) : ask(name, data))); } catch (e) { if (!left) say(e.message, 'bad'), ui.tell(e.message, true); }
+    })();
+    if (now) return turn;
+    going = Object.assign(turn, { name });
+    await turn;
+    if (going === turn) going = null;
   }
   const open = (to) => ask('open', { url: to }).catch((e) => say(e.message, 'bad'));
 

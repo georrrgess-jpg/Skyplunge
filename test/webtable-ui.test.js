@@ -95,3 +95,26 @@ for (const theme of ['dark', 'light']) test(`What a site forbids, ${theme}`, { s
   assert.match(await p.locator('.wt-refused').innerText(), /do not allow collecting by a program: “You may not use any robot/);
   await clean(r, `webtable-refused-${theme}`);
 });
+
+test('A column pressed while the answer of the page is still on its way counts, and so does the end', { skip }, async (t) => {
+  const r = await bob(t, { width: 1180, theme: 'dark', height: 860 }), { p } = r;
+  // The page shows what it was told before the answer to the press comes back. Here that answer takes its time.
+  await p.evaluate(() => {
+    const { bobApi } = window, was = bobApi.invoke;
+    window.held = [];
+    const slow = { ...bobApi, async invoke(name, req, ...more) { const got = await was(name, req, ...more); if (req?.name === 'begin') await new Promise((go) => window.held.push(go)); return got; } };
+    try { bobApi.invoke = slow.invoke; } catch { window.bobApi = slow; }
+  });
+  await p.getByLabel('The page with the list').fill(r.at('shop cards'));
+  await r.press('Look at the page');
+  await p.getByRole('button', { name: 'Leave out Availability' }).click();
+  await p.waitForFunction(() => window.held.length === 1);
+  await p.evaluate(() => window.held.shift()());
+  await p.waitForFunction(() => document.querySelectorAll('.wt-columns li').length === 3);
+  await p.getByRole('button', { name: 'Never mind' }).click();
+  await p.getByLabel('The page with the list').fill(r.at('shop cards'));
+  await r.press('Look at the page');
+  await p.getByRole('button', { name: 'Collect them' }).waitFor();
+  await p.getByRole('button', { name: 'Never mind' }).click();
+  await p.locator('.wt-columns').waitFor({ state: 'detached' });
+});
