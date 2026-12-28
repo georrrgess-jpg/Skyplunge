@@ -167,3 +167,137 @@ test('a reply that was cut off is asked for again only when there was no interne
     assert.deepEqual([job.ended, n], down ? ['done', 2] : ['failed', 1]);
   }
 });
+
+// --- another way, and what is told ------------------------------------------------------------------
+test('a site that lets nobody in is given up for another one, once, and what waits for it goes on from there', async (t) => {
+  const b = await bob(t), { jobs } = b.talk;
+  jobs.times.anew = 1;
+  b.answers.push({ re: /tried once and did not work out: I couldn’t get in there/, replies: [`done Three hotels, from 80 dollars.\n${HOTELS}`] }, { re: /hotels in Rome/, replies: ['done I couldn’t get in there.'] });
+  const find = b.crew.start({ kind: 'web', title: 'Hotels', text: 'Find three hotels in Rome' }, { group: 7 });
+  const sheet = b.crew.start({ kind: 'pc', title: 'Sheet', text: 'Compare them in a sheet' }, { group: 7, after: [find] });
+  await Promise.all([find.over, sheet.over]);
+  assert.deepEqual([find.retried, find.ended, sheet.ended], [true, 'done', 'done']);
+  assert.equal(b.ctx.parts.web.results().length, 1, 'the first try is not kept as a result');
+});
+
+test('a helper that has pressed something is not sent a second time', async (t) => {
+  const b = await bob(t);
+  b.ctx.Browser = null;
+  for (const [touched, tries] of [[false, 2], [true, 1]]) {
+    let n = 0;
+    const job = b.talk.jobs.aside('Look at the shop', { kind: 'web', work: async (j) => ((j.harmless = !touched), n++, 'I couldn’t find it there.') });
+    await job.over;
+    assert.equal(n, tries);
+  }
+});
+
+test('what could not begin because of another job is told along with that one, and the rest goes on', async (t) => {
+  const b = await bob(t), { jobs } = b.talk;
+  jobs.times.anew = 1;
+  b.answers.push({ re: /hotels in Rome/, replies: ['done I couldn’t get in there.', 'done I couldn’t get in there either.'] }, { re: /poem/, replies: ['The poem is ready.\n\nRain falls on the roof.'] });
+  const find = b.crew.start({ kind: 'web', title: 'Hotels', text: 'Find three hotels in Rome' }, { group: 7 });
+  b.crew.start({ kind: 'pc', title: 'Compare them in a sheet', text: 'Compare them in a sheet' }, { group: 7, after: [find] });
+  b.crew.start({ kind: 'think', title: 'Poem', text: 'Write a poem about rain' }, { group: 7 });
+  await until(() => b.captions.length > 0);
+  await until(() => !jobs.busy);
+  assert.equal(b.captions.length, 1, b.captions.join(' | '));
+  assert.equal(b.captions[0], 'One of three is done. The poem is ready. I couldn’t get in there either. So I haven’t begun “Compare them in a sheet”.');
+});
+
+const { telling } = require('../src/main/crew/telling');
+const over = (title, line, more = {}) => ({ title, line, result: line && `${line} And more.`, ended: line ? 'done' : 'failed', after: [], ...more });
+const tells = (jobs, more = {}) => telling(jobs, { finished: (j) => j.ended === 'done' && !j.partial && !j.card?.ready, ...more });
+
+test('the last word is true to the count: what needs them, what is not complete and what failed is never called done', () => {
+  const a = over('Hotels', 'Three hotels from 80 dollars.'), b = over('Sheet', 'The sheet is in Documents.'), form = over('Order', 'The order is filled in. The last press is yours.', { card: { ready: true } }), half = over('Report', 'Here is the report.', { partial: true }), bad = over('Flights', '', { problem: 'the site was down' });
+  assert.deepEqual([tells([a, b, over('Poem', 'The poem is ready.'), form]).title, tells([form, a, b]).text.split('.')[0]], ['Three done, 1 needs you', 'Two are done and one needs you']);
+  assert.match(tells([a, half]).text, /Here is the report\. That one isn’t complete, so please check it\./);
+  assert.equal(tells([a, half]).done, 1);
+  const many = tells([over('Letter', 'The letter to Dana is ready.', { after: [a] }), b, over('Poem', 'A poem.'), over('Tidy the desktop', 'It is tidy.'), over('Zip', 'It is zipped.'), bad]);
+  assert.equal(many.text, 'The letter to Dana is ready. Five of six are done: Letter, Sheet, Poem and two more. I couldn’t finish “Flights”: the site was down.');
+  assert.ok(!/All/.test(many.text));
+  assert.equal(tells([a], { all: [a], open: 2 }).title, '1 of 3 jobs done', 'and as long as others are at it, nothing sounds as if it were all');
+});
+
+// --- questions --------------------------------------------------------------------------------------
+const { each } = require('../src/main/crew/asking');
+test('an answer to several questions says what is meant for which, and what it leaves out stays open', () => {
+  const list = [{ job: { title: 'Tidy my desktop', text: 'Tidy my desktop' } }, { job: { title: 'Tidy my downloads', text: 'Tidy my downloads' } }, { job: { title: 'Letter to the bank', text: 'Send the letter to the bank' } }];
+  const at = (t, l = list) => { const m = each(t, l); return m && l.map((q) => (m.has(q) ? m.get(q) : null)); };
+  assert.deepEqual(at('yes to all'), [true, true, true]);
+  assert.deepEqual(at('both', list.slice(0, 2)), [true, true]);
+  assert.deepEqual(at('no to all of them'), [false, false, false]);
+  assert.deepEqual(at('yes to the first, no to the second'), [true, false, null]);
+  assert.deepEqual(at('yes to the first and the third, no to the rest'), [true, false, true]);
+  assert.deepEqual(at('only the second one'), [false, true, false]);
+  assert.deepEqual(at('yes to the downloads'), [null, true, null]);
+  assert.deepEqual(at('yes to the letter, not the desktop'), [false, null, true]);
+  for (const t of ['yes', 'no', 'what is the second one about?', 'yes to the invoice', 'the first', 'open Spotify']) assert.equal(at(t), null, t);
+});
+
+const asks = (b, title, question, log) => b.talk.jobs.aside(title, { title, kind: 'pc', work: async (job, signal) => {
+  const yes = await b.crew.asking.ask(question, signal, job);
+  log.push(`${title}: ${yes}`);
+  return yes ? 'It is done.\n\nDone.' : 'I left it.\n\nLeft.';
+} });
+test('two jobs that ask at the same time are one card, and one yes is enough', async (t) => {
+  const b = await bob(t), log = [], cards = [];
+  b.agent.on('approval', (a) => cards.push(a));
+  const jobs = [asks(b, 'Tidy my desktop', 'Move 14 files to the Recycle Bin?', log), asks(b, 'Back up my photos', 'Replace the older copy?', log)];
+  await until(() => cards.length);
+  assert.equal(cards[0].question, 'Two questions. “Tidy my desktop”: Move 14 files to the Recycle Bin? “Back up my photos”: Replace the older copy? Yes to both?');
+  assert.deepEqual(cards[0].items.map((i) => [i.title, i.question]), [['Tidy my desktop', 'Move 14 files to the Recycle Bin?'], ['Back up my photos', 'Replace the older copy?']]);
+  b.agent.answer(true, '', cards[0].id);
+  await Promise.all(jobs.map((j) => j.over));
+  assert.deepEqual([cards.length, ...log.sort()], [1, 'Back up my photos: true', 'Tidy my desktop: true']);
+});
+
+test('one of them can be answered alone: its job goes on, and the other question stands', async (t) => {
+  const b = await bob(t), log = [], cards = [];
+  b.agent.on('approval', (a) => cards.push(a));
+  const [desk, photos] = [asks(b, 'Tidy my desktop', 'Move 14 files to the Recycle Bin?', log), asks(b, 'Back up my photos', 'Replace the older copy?', log)];
+  await until(() => cards.length);
+  b.say('yes to the first');
+  await desk.over;
+  assert.deepEqual(log, ['Tidy my desktop: true']);
+  assert.ok(b.agent.approval && !photos.ended);
+  b.say('no to the second');
+  await photos.over;
+  assert.equal(log[1], 'Back up my photos: false');
+  assert.equal(b.agent.approval, null);
+});
+
+test('a job that asks nothing goes on while a card waits for an answer', async (t) => {
+  const b = await bob(t), log = [];
+  b.answers.push({ re: /poem/, replies: ['The poem is ready.\n\nRain falls on the roof.'] });
+  const ask = asks(b, 'Tidy my desktop', 'Move 14 files to the Recycle Bin?', log), poem = b.talk.jobs.aside('Write a poem about rain');
+  await poem.over;
+  assert.ok(!ask.ended && !log.length);
+  await until(() => b.agent.approval);
+  b.agent.answer(true);
+  await ask.over;
+});
+
+// --- taking turns -----------------------------------------------------------------------------------
+test('what most of the wish still waits for goes first', () => {
+  const { byTurn } = require('../src/main/crew/claims');
+  const j = (text, kind, behind) => ({ text, kind, behind, since: Date.now() });
+  const all = [j('a poem', 'think', 0), j('one that a letter waits for', 'web', 1), j('one that a sheet and then a letter wait for', 'web', 3)];
+  assert.deepEqual(byTurn(all, { waited: (x) => x.behind }).map((x) => x.behind), [3, 1, 0]);
+});
+
+test('two that each have the window which the other needs do not wait for ever', async () => {
+  const { Hand } = require('../src/main/crew/hand');
+  const taken = new Map([['1', 'side-1'], ['2', 'side-2']]), desk = { isFront: () => false, idleFor: () => 1e6 }, lent = [];
+  const hand = (id) => Object.assign(new Hand({ desk, id, taken, busy: () => false, ask: async () => '', on: { lend: (wait) => (lent.push(id), wait()) } }), { signal: new AbortController().signal });
+  const first = hand('side-1'), second = hand('side-2');
+  let late = false;
+  const waits = second.mine(1).then(() => (late = true));
+  await first.mine(2);
+  assert.equal(taken.get('2'), 'side-1', 'the one that came later has let go');
+  assert.equal(late, false);
+  assert.deepEqual(lent.sort(), ['side-1', 'side-2'], 'and whoever waits lends its place');
+  for (const [k, id] of taken) if (id === 'side-1') taken.delete(k);
+  await waits;
+  assert.equal(taken.get('1'), 'side-2');
+});

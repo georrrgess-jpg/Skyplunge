@@ -993,14 +993,14 @@ class Agent extends EventEmitter {
   }
 
   /** @param about the button that it is about, if it is one: { cmd, hit } or { next: true } for the step after it */
-  askApproval(question, { local = false, budget = false, about = null } = {}) {
+  askApproval(question, { local = false, budget = false, about = null, items = null, each = null } = {}) {
     question = [legible(question), this.beforeAsking?.(question)].filter(Boolean).join(' '); // names of files and mails are in it, which must not make it read as something else
     if (this.halted) return Promise.resolve({ yes: false, why: 'they pressed stop' });
     if (this.running && !this.by && this.holds.size) return Promise.resolve({ yes: false, why: 'the PC is locked or asleep' });
     return new Promise((resolve) => {
-      this.approval = { id: ++this.asked, resolve, question, at: Date.now(), ...(local && { local }), ...(budget && { budget }), ...(about && { about }) };
+      this.approval = { id: ++this.asked, resolve, question, at: Date.now(), ...(local && { local }), ...(budget && { budget }), ...(about && { about }), ...(items && { items, each }) };
       this.emit('state', 'asking');
-      this.emit('approval', { id: this.approval.id, question, ...(local && { local }), ...(budget && { budget }) });
+      this.emit('approval', { id: this.approval.id, question, ...(local && { local }), ...(budget && { budget }), ...(items && { items }) });
     });
   }
 

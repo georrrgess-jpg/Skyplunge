@@ -4,6 +4,7 @@
 // where the words ask for nothing else. A chart, a sum over two currencies or a sheet of theirs goes to the hand that
 // works in the programs.
 const { amount } = require('../web/result');
+const { aloud } = require('../tasks/words');
 const { brought } = require('./given');
 
 const THEM = '(?:them|it|that|those|these|both|everything|all(?: of (?:them|it|that|those|these))?|(?:both|all|each)(?: of)? (?:the|these|those) [\\w-]+(?: [\\w-]+)?|the (?:two|three|four|five|six)|(?:the|these|those) (?:[\\w-]+ ){0,3}?[\\w-]+)';
@@ -24,9 +25,10 @@ const TABLE = new RegExp(`^(?:make|create|prepare|put together)(?: me)? ${ONE}ta
 const kindOf = (words) => (/pdf/i.test(words) ? 'pdf' : /csv/i.test(words) ? 'csv' : /excel|sheet|workbook/i.test(words) ? 'xlsx' : 'docx');
 
 /** "Find three hotels in Rome" is what was asked; a file and a column are better called "Three hotels in Rome". */
-function titled(title) {
-  const t = String(title || '').replace(/^(?:please )?(?:find(?: out)?|look (?:up|for|into)|search for|research|get|compare|check|collect|make|write|draft|create)(?: me| us)? (?:(?:an?|the) )?/i, '').trim();
-  return t.length > 2 ? t.charAt(0).toUpperCase() + t.slice(1) : String(title || '');
+function titled(job) {
+  const title = String((/…$/.test(job.title || '') ? job.text : job.title) || '').split('\n')[0]; // a file has room for the whole of it
+  const t = aloud(title, 60).replace(/^(?:please )?(?:find(?: out)?|look (?:up|for|into)|search for|research|get|compare|check|collect|make|write|draft|create)(?: me| us)? (?:(?:an?|the) )?/i, '').trim();
+  return t.length > 2 ? t.charAt(0).toUpperCase() + t.slice(1) : title;
 }
 
 /** @returns { as, name, total, where: 'documents' | 'desktop' }, or null when more is asked for than to write down what is there */
@@ -67,7 +69,7 @@ function summed(table) {
 function paper(job) {
   const want = job.after?.length ? wanted(job.text) : null;
   if (!want) return null;
-  const list = job.after.map((j) => ({ title: titled(j.title), ...brought(j) }));
+  const list = job.after.map((j) => ({ title: titled(j), ...brought(j) }));
   const title = want.name || list.map((x) => x.title).join(', ').slice(0, 70);
   const sources = [...new Map(list.flatMap((x) => x.sources).map((s) => [s.url, s])).values()].slice(0, 30);
   if (['xlsx', 'csv'].includes(want.as)) {

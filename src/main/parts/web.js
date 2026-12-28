@@ -178,6 +178,7 @@ module.exports = (ctx) => {
 
   async function work(job, signal) {
     const { Helper } = require('../web/helper');
+    if (job.retried && job.card) saved.results = saved.results.filter((r) => r.id !== job.card.id), (job.card = null); // what the first try said is no result
     const run = { job, began: Date.now(), step: 'Starting', helper: null, waiting: null, picture: '' };
     live.set(job.id, run);
     const helper = (run.helper = new Helper({
@@ -210,6 +211,7 @@ module.exports = (ctx) => {
       kept = out.tab;
       return finish(run, out);
     } finally {
+      job.harmless = !helper.touched;
       live.delete(job.id);
       helper.close(kept);
       changed();
@@ -437,7 +439,7 @@ module.exports = (ctx) => {
     clearTimeout(last?.timer);
     browser?.close();
   });
-  const api = { start, showBrowser, hideBrowser, openPage, view, handlers, live, engine, results: () => saved.results, close: () => browser?.close(), saving: () => writing, think, askUser, say, tabOf };
+  const api = { start, work, showBrowser, hideBrowser, openPage, view, handlers, live, engine, results: () => saved.results, close: () => browser?.close(), saving: () => writing, think, askUser, say, tabOf };
   agent.web = api;
   return api;
 };

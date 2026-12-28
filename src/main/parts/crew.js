@@ -183,6 +183,7 @@ module.exports = (ctx) => {
         grave: () => (job.agreed = true), // pressed without a question, as they want it, and still not to be done twice
         filled: (what) => agent.emit('filled', what),
         user: (what) => jobs.duringWait(job, signal, () => handOver(run, what, signal)),
+        lend: (wait) => jobs.duringWait(job, signal, wait, true),
       },
     }));
     if (job.effects) hand.ledger.effects = job.effects;
@@ -202,6 +203,7 @@ module.exports = (ctx) => {
       return `${out.spoken}${out.result ? `\n\n${out.result}` : ''}`;
     } finally {
       if (hand.changed) job.changed = true;
+      job.harmless = !hand.touched && !hand.changed;
       book?.over({ said: out?.spoken || job.problem || '', outcome: signal.aborted ? 'stopped' : out?.kind === 'done' ? 'done' : 'failed', usd: job.spent.usd, turns: hand.steps });
       live.delete(job.id);
       hand.close();
@@ -224,6 +226,13 @@ module.exports = (ctx) => {
     changed();
     return how;
   }
+
+  /** What a search did not bring may still stand on the sites themselves. */
+  jobs.otherWay = (job) => {
+    if (job.kind !== 'think' || !job.spent?.searches || !ctx.parts.web?.work) return false;
+    Object.assign(job, { kind: 'web', work: ctx.parts.web.work });
+    return true;
+  };
 
   // --- beginning ---------------------------------------------------------------------------------
   /** @param options { own, after: [jobs], carry, group } @returns the job */
@@ -915,7 +924,8 @@ module.exports = (ctx) => {
       const to = asking.open.length ? asking.heard(text) : null;
       if (!to) return null;
       if (to.again) return { care: 'soon', run: async () => (asking.tell(to.again), true) };
-      return { care: 'soon', run: async () => (asking.answer(to.q.id, to.yes), done(to.yes ? `Okay${to.q.job ? `, “${short(to.q.job.title, 40)}” goes on` : ''}.` : 'Okay, I won’t.')) };
+      const all = to.all || [[to.q, to.yes]], on = all.filter(([, yes]) => yes).length;
+      return { care: 'soon', run: async () => (all.forEach(([q, yes]) => asking.answer(q.id, yes)), done(on > 1 ? 'Okay, they go on.' : to.yes ? `Okay${to.q.job && all.length === 1 ? `, “${short(to.q.job.title, 40)}” goes on` : ''}.` : 'Okay, I won’t.')) };
     },
   });
 

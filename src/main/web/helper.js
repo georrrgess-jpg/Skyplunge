@@ -212,6 +212,7 @@ class Helper {
         break;
       }
       tried = cmd.line;
+      if (DOES.has(cmd.op) || cmd.op === 'user') this.touched = true; // from here on it is no longer certain that nothing has happened
       try {
         const told = await this[`do_${cmd.op}`](cmd);
         if (told) said.push(told);

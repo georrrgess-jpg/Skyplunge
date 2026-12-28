@@ -19,9 +19,10 @@ const { short, lower, aloud } = require('./tasks/words');
 const { tame } = require('./outside');
 const { lacking } = require('./crew/check');
 const { siteOf } = require('./web/address');
-const { claims, clash, byTurn, URGENT } = require('./crew/claims');
+const { claims, clash, byTurn, URGENT, LENGTH } = require('./crew/claims');
 const { given } = require('./crew/given');
 const { Line, Beat } = require('./crew/line');
+const { telling } = require('./crew/telling');
 const { sureOf } = require('./self/sure');
 
 const LANES = 4; // so many run side by side, unless the settings say otherwise
@@ -189,6 +190,7 @@ class Jobs {
     this.freeAt = 0;
     this.detail = '';
     this.times = { ...TIMES };
+    this.groups = new Map(); // the jobs of each wish
     this.held = []; // done, and told together with others of the same wish
     this.out = []; // about to be told, as soon as it is quiet
     this.later = []; // what the model hears of once the job in front is over: it would only lead that astray
@@ -283,13 +285,14 @@ class Jobs {
 
   /** A sign-in or a question may take minutes. Keep the job's claims on its files and windows,
    * but let a writer or researcher use the idle place. Rejoin before doing any more work. */
-  async duringWait(job, signal, wait) {
+  async duringWait(job, signal, wait, turn = false) {
     const check = () => {
       if (signal?.aborted || job?.ended) throw Object.assign(new Error('Stopped.'), { cancelled: true });
     };
     check();
     if (!job || job.parked || !this.asides.includes(job)) return wait();
     job.parked = true;
+    job.turn = turn; // it is another job that it waits for, and not the person
     try {
       const pending = wait();
       this.side();
@@ -313,7 +316,7 @@ class Jobs {
       check();
       return result;
     } finally {
-      job.parked = false;
+      job.parked = job.turn = false;
       this.show();
     }
   }
@@ -369,6 +372,24 @@ class Jobs {
     return [...this.queue, ...this.asides].filter((j) => j.after?.includes(job));
   }
 
+  /** All jobs of one wish. One that has gone over to another worker is that other one. */
+  kin(group) {
+    return [...(this.groups.get(group) || [])].filter((j) => !this.replacements.has(j));
+  }
+  join(job) {
+    if (!job.group || job.own) return;
+    if (!this.groups.has(job.group)) this.groups.set(job.group, new Set());
+    this.groups.get(job.group).add(job);
+    while (this.groups.size > 20) this.groups.delete(this.groups.keys().next().value);
+  }
+
+  /** How much is still to come after a job, along the longest way: the whole wish is over no sooner than that. */
+  behind(job, seen = new Set()) {
+    if (seen.has(job)) return 0;
+    seen.add(job);
+    return Math.max(0, ...this.waitingFor(job).map((j) => (LENGTH[j.kind] || 2) + this.behind(j, seen)));
+  }
+
   inputs(after) {
     return [...new Set(after.flatMap((j) => this.replacements.has(j) ? this.inputs(this.replacements.get(j)) : j))];
   }
@@ -409,9 +430,12 @@ class Jobs {
       job.partial = true;
       return false;
     }
-    const [before] = missing;
+    const [before] = missing, cause = before.cause || before;
     const why = before.card?.ready ? 'still needs your final step' : before.narrowed ? 'changed during review' : 'didn’t finish';
     job.retryBlocked = true;
+    // It is told along with what went wrong, and not one by one.
+    Object.assign(job, { leftOut: true, cause });
+    if (!job.own) (cause.left ||= []).push(job);
     this.failWaiting(job, `I couldn’t start this because “${before.title || 'an earlier job'}” ${why}. Ask again with the inputs you want.`);
     return true;
   }
@@ -545,6 +569,8 @@ class Jobs {
       } else if (job.offline && active) {
         phase = 'blocked';
         detail = 'Waiting for the internet';
+      } else if (job.parked && job.turn && active) {
+        phase = 'blocked';
       } else if (job.parked && active) {
         phase = job.resume ? 'resume' : 'attention';
         detail = job.resume ? 'Ready to resume' : 'Waiting for you';
@@ -729,6 +755,7 @@ class Jobs {
     // What is urgent goes before what is not; else they are done in the order in which they were said.
     const at = URGENT.test(text) ? this.queue.findIndex((j) => !URGENT.test(j.text) && !j.sooner) : -1;
     at < 0 ? this.queue.push(job) : this.queue.splice(at, 0, job);
+    this.join(job);
     if (this.skip(job)) return job;
     this.show();
     this.pump();
@@ -1035,7 +1062,8 @@ class Jobs {
   standing(job) {
     if (job.paused) return 'paused';
     if (job.asks) return `it has a question: ${job.asks}`;
-    if (job.parked) return job.resume ? 'ready to resume' : 'waiting for you';
+    if (job.offline) return 'waiting for the internet';
+    if (job.parked && !job.turn) return job.resume ? 'ready to resume' : 'waiting for you';
     if (job.state === 'waiting') return `waiting${this.why(job) || ' for its turn'}`;
     const s = Math.round((Date.now() - (job.at || Date.now())) / 1000), long = s < 10 ? 'just begun' : s < 90 ? `${Math.round(s / 10) * 10} seconds in` : `${Math.round(s / 60)} minutes in`;
     const doing = job.spot?.step || job.detail || (job.written ? 'writing it up' : job.kind === 'think' ? 'looking things up' : '');
@@ -1069,6 +1097,7 @@ class Jobs {
     this.reviews.set(job, review);
     if (review?.limited) job.noReplay = true;
     this.asides.push(job);
+    this.join(job);
     if (this.skip(job)) return job;
     this.side();
     this.show();
@@ -1079,7 +1108,7 @@ class Jobs {
   side() {
     if (this.bundling) return;
     clearTimeout(this.sideTimer);
-    const waiting = byTurn(this.asides.filter((j) => j.state === 'waiting'), { waited: (j) => this.waitingFor(j).length });
+    const waiting = byTurn(this.asides.filter((j) => j.state === 'waiting'), { waited: (j) => this.behind(j) });
     // What waits for a moment, and not for another job, has nobody who would call this again.
     const now = Date.now(), soon = Math.min(...[...waiting.map((j) => j.notBefore), this.hardTill].filter((at) => at > now));
     if (soon < Infinity) (this.sideTimer = setTimeout(() => this.side(), Math.max(20, soon - Date.now() + 5))).unref?.();
@@ -1211,19 +1240,23 @@ class Jobs {
   }
 
   /**
-   * Only plain research and writing can start over. A worker might have acted
-   * before it lost its reply, even without a receipt or approval question.
+   * Only what has certainly changed nothing can start over: research, writing, and a worker that has done nothing but look.
+   * One that lost its reply might have acted, even without a receipt or approval question.
    */
   anew(job, text) {
-    if (job.work || job.kind !== 'think' || job.noReplay || job.retryBlocked) return false;
+    const looked = ['web', 'pc'].includes(job.kind) && !!job.work && job.harmless === true && !job.card?.ready;
+    if ((!looked && (job.work || job.kind !== 'think')) || job.noReplay || job.retryBlocked) return false;
     // think already handled transport failures. Only a short, completed
     // "I couldn't" with no research or draft to lose merits another approach.
-    const why = text.trim();
-    if (job.problem || job.spent?.searches || !COULD_NOT.test(why) || why.length >= 400 || /\n/.test(why)) return false;
+    const [why = '', ...rest] = text.trim().split(/\n\s*\n/).map((s) => s.trim());
+    if (rest.some((s) => s && s !== why)) return false;
+    if (job.problem || !COULD_NOT.test(why) || why.length >= 400 || /\n/.test(why)) return false;
     if (job.retried || job.own || job.partial || job.unanswered || job.agreed || job.cancelled || job.changed || FINAL_WORD.test(why) || this.agent.spent >= this.agent.limit) return false;
+    // The same search a second time would cost as much and find the same.
+    if (!looked && job.spent?.searches && !this.otherWay?.(job)) return false;
     const steps = (job.steps || []).slice(-6).map((s) => s.text).join('; ');
     Object.assign(job, {
-      retried: true, state: 'waiting', problem: '', written: '', sources: null, detail: 'Trying another way', needs: '',
+      retried: true, state: 'waiting', problem: '', written: '', sources: null, detail: 'Trying another way', needs: '', opening: '', data: null, harmless: false,
       notBefore: Date.now() + (/network|internet|busy|line|timeout/i.test(why) ? this.times.anew : 0),
       carry: `${job.carry ? `${job.carry}\n` : ''}[This was tried once and did not work out: ${short(why || 'no answer came', 300)}${steps ? ` Done then: ${steps}.` : ''} Take a clearly different way now: another site, other words, another program. Look first at how things are, and do nothing twice.]`,
     });
@@ -1462,11 +1495,9 @@ class Jobs {
   speakOf(jobs, hushed = false) {
     const { agent, talk } = this;
     const whole = (s) => `${s.replace(/[.\s]+$/, '')}${/[!?…]$/.test(s) ? '' : '.'}`;
-    const said = (job) => job.line || `I couldn’t finish “${job.title}”: ${job.problem || 'no answer came'}.`;
-    const fine = jobs.filter((j) => j.result && !j.fell), bad = jobs.filter((j) => !fine.includes(j)), first = jobs.length > 3 ? fine.filter((j) => j.card?.ready || j.after?.length).slice(0, 1) : [];
-    const told = jobs.length === 1 ? said(jobs[0])
-      : jobs.length <= 3 ? jobs.map((j) => whole(said(j))).join(' ')
-      : [...first.map((j) => whole(said(j))), fine.length ? `${bad.length ? `${fine.length} of ${jobs.length}` : `All ${jobs.length}`} are done: ${fine.map((j) => lower(aloud(j.title))).join(', ').replace(/, ([^,]*)$/, ' and $1')}.` : '', ...bad.map((j) => whole(said(j)))].filter(Boolean).join(' ');
+    // Those that others went on from are not told one by one, and still they count.
+    const kin = [...new Set(jobs.map((j) => j.group).filter(Boolean))].flatMap((g) => this.kin(g)), all = kin.filter((j) => j.ended);
+    const { text: told, title } = telling(jobs, { all: all.length ? all : jobs, open: kin.length - all.length, finished });
     const more = this.remark?.(jobs) || '', offer = (!agent.running && !hushed && !agent.offered && this.nextStep?.(jobs)) || null;
     const line = [more || offer ? whole(told) : told, more, offer?.question].filter(Boolean).join(' ');
     const card = this.cardOf?.(jobs) || jobs.at(-1).card || null;
@@ -1475,7 +1506,7 @@ class Jobs {
     talk.lastTalk = Date.now();
     talk.cameUp?.();
     if (offer) agent.offered = offer;
-    talk.emit('caption', { kind: agent.running ? 'say' : 'done', title: jobs.length === 1 ? jobs[0].title : `${bad.length ? `${fine.length} of ${jobs.length}` : jobs.length} jobs done`, text: line, spent, ...(hushed ? { voice: '' } : {}), ...(card ? { card } : {}), ...(card?.acts ? { acts: card.acts } : {}) });
+    talk.emit('caption', { kind: agent.running ? 'say' : 'done', title, text: line, spent, ...(hushed ? { voice: '' } : {}), ...(card ? { card } : {}), ...(card?.acts ? { acts: card.acts } : {}) });
   }
 
   /** What waits for more money can wait for ever, once nothing else is left that somebody could be asked about. */
