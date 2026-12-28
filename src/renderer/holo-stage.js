@@ -19,7 +19,7 @@ const target = (w, h, o = {}) => new T.WebGLRenderTarget(w, h, { type: T.HalfFlo
 
 /** Which grade to begin with, by the name of what draws */
 export function guess(name = '') {
-  if (/swiftshader|llvmpipe|basic render|software|warp/i.test(name)) return 1;
+  if (/swiftshader|llvmpipe|basic render|software|warp/i.test(name)) return 0; // no graphics card: the processor paints each point
   if (/intel.*\b(?:hd|gma)\b|mali-[4t]|adreno \(tm\) [2-5]\d\d|radeon hd|geforce (?:[2-7]\d\d|gt)\b/i.test(name)) return 2;
   return 3;
 }
@@ -31,10 +31,13 @@ export function guess(name = '') {
 export class Pace {
   constructor() {
     this.list = [];
+    this.gaps = 0; // long ones, one right after the other
   }
   /** @param ms since the last picture  @param meant how far apart they were meant to be  @returns by how many grades to go down */
   next(ms, meant) {
-    if (ms > 400) return (this.list.length = 0); // the window was hidden, or the PC asleep
+    // Once, the window was hidden or the PC asleep. Three in a row, and it is as slow as that.
+    if (ms > 400) return (this.list.length = 0), ++this.gaps < 3 ? 0 : ((this.gaps = 0), 2);
+    this.gaps = 0;
     this.list.push(ms / meant);
     if (this.list.length < 18) return 0;
     const late = [...this.list].sort((a, b) => a - b)[9];
@@ -42,7 +45,7 @@ export class Pace {
     return late > 3.4 ? 2 : late > 1.7 ? 1 : 0;
   }
   clear() {
-    this.list.length = 0;
+    this.list.length = this.gaps = 0;
   }
 }
 

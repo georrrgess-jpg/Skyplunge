@@ -58,6 +58,12 @@ test('a PC that is too slow gets a simpler picture, a short stumble changes noth
   assert.equal(feed((i) => (i % 9 ? 17 : 120), 200), 0); // now and then a late one
   assert.ok(feed(() => 40, 18) === 1 && feed(() => 90, 18) === 2);
   assert.equal(feed((i) => (i === 5 ? 5000 : 17), 60), 0); // the window was hidden
+  assert.equal(feed(() => 900, 3), 2); // not hidden: each picture takes that long
+  const { guess } = (await modules()).stage;
+  assert.equal(guess('ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device), SwiftShader driver)'), 0);
+  assert.equal(guess('ANGLE (Microsoft, Microsoft Basic Render Driver Direct3D11)'), 0);
+  assert.equal(guess('ANGLE (Intel, Intel(R) HD Graphics 4000 Direct3D11)'), 2);
+  assert.equal(guess('ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 Direct3D11)'), 3);
 });
 
 test('taken in hand, it stops turning until they want it to turn again', async (t) => {
