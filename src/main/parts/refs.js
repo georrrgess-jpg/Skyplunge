@@ -479,7 +479,7 @@ module.exports = (ctx) => {
     if (!got.length) return { answer: 'That picture did not come, sorry. Try another one.' };
     if (way.way !== 'keep') stepBack();
     // Nothing came of it: then they are back where they were.
-    return studio.told(said, (o) => studio.afterBoard(way, got, o).then((r) => (!r.ok && !item && last === b && again(), r)), way.way === 'model' ? 'Looking at the pictures…' : '', by, onDrawing);
+    return studio.told(said, (o) => studio.afterBoard(way, got, o).catch((e) => ({ ok: false, text: e.message, note: e.message })).then((r) => (!r.ok && !item && last === b && again(), r)), way.way === 'model' ? 'Looking at the pictures…' : '', by, onDrawing);
   }
   /** What is made from them stands where they stood, and so does the question before it. "Show me the references again" brings them back. */
   function stepBack() {

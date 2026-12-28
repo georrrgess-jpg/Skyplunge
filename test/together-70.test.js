@@ -4,7 +4,7 @@
 require('./own-home');
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { everyone } = require('./all-parts');
+const { everyone, sleep } = require('./all-parts');
 const { until } = require('./crew-rig');
 const { collections, HOUSES, FLICKR } = require('./refs-world');
 
@@ -116,4 +116,31 @@ test('in the middle of a quiz a yes to the question of a job is no answer to the
   assert.deepEqual(answers, [true, false]);
   assert.equal(study.quiz.now.done, 0);
   assert.ok(!study.quiz.now.flipped);
+});
+
+test('“photos of it” after he has drawn a dog are photos of a dog, and not of what was asked for', async (t) => {
+  const b = await together(t);
+  await b.say('draw a dog');
+  await until(() => b.parts.canvas.current());
+  await sleep(400);
+  assert.equal(await b.say('show me photos of it'), 'visual');
+  assert.equal(b.parts.refs.current().subject, 'a dog');
+});
+
+test('when nothing comes of “draw it like the second one”, the board is there again', async (t) => {
+  const b = await together(t);
+  await b.say('show me references for a craftsman house');
+  assert.equal(await b.say('draw it like the second one'), 'art'); // there is nothing here that could read a picture
+  await sleep(300);
+  assert.match(b.captions.map((c) => c.text || c).join('\n'), /could not be read/);
+  assert.deepEqual(b.up(), ['pictures']);
+});
+
+test('what turns out to be nothing for the hologram goes on to whoever it is for', async (t) => {
+  const b = await together(t);
+  await b.say('show me a hologram of a volcano');
+  b.parts.holo.once.data = async () => ({ other: true });
+  const { who, tried } = await b.route('add milk and eggs', { wait: 60 });
+  assert.equal(who, 'agent', JSON.stringify(tried));
+  assert.ok(!b.captions.some((c) => /did not work out/.test(c.text || c)));
 });
