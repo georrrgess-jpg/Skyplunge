@@ -25,9 +25,21 @@ If "backups stay local" and "push so that others can see it" pull in different d
 | | |
 | --- | --- |
 | Published version | 7.0.0, from commit `7efb7d4` (Windows run 52298068998, 52 of 52 green at the first try) |
-| Version in this checkout | 7.0.0, published |
+| Version in this checkout | 8.0.0, merged on `claude/account-two-9d3e`, not pushed and not published |
 | Shared branch | `claude/dazzling-ritchie-sf1bvx` (also the default branch) |
 | Download | <https://github.com/georrrgess-jpg/skyplunge/releases/latest/download/Bob-Setup.exe> |
+
+### Changes in 8.0.0
+
+Use the [quick tour](README.md#bob-80). What a newcomer to the code should know:
+
+- **PDFs.** `src/main/library/pdf.js` is the one opener for reading, `pdf-lines.js` says where letters stand, `src/main/pdf/open.js` opens and saves for changing and keeps passwords and what the owner has forbidden. Blacking out reads its own copy again; keep that check when you change `src/main/pdf/erase.js`.
+- **Files and orders.** `ctx.parts.pdf.sign(file)` and `right-click/deeds.js` do what the right-click menu offers. `windows-menu/uninstall.nsh` is made by `windows-menu/build.js`.
+- **Orders by voice.** The new parts share numbers with old ones (7.08, 7.11, 7.12, 7.13, 7.2). `test/corpus/parts.js` holds what must not be taken by a neighbor.
+- **One hook.** Templates and the proofreader use the keyboard hook of `src/main/writing`. The ring has a hook of its own only for a side button of the mouse, and only when that is chosen.
+- **Times.** `src/main/crew/pace.js` is the only store. He says a time only when asked.
+- **The extension** is 8.0.0 with one more permission, `contextMenus`. People have to reload it.
+- At rest he needs about 90 MB more than 7.0, nearly all of it the ring's window, which has to be ready before the keys are pressed. His start takes about 0.15 seconds longer.
 
 ### Changes in 7.0.0
 
@@ -154,6 +166,16 @@ The newest first. Keep about ten; older ones are in the Git history. Copy this:
 - Watch out for:
 - Next step:
 ```
+
+### 2026-12-28, Bob 8.0.0 is put together
+
+- Branch and last commit: `claude/account-two-9d3e`, only on the computer it was made on. Nothing is pushed or published.
+- Done: eight branches joined, doubled work taken out, version, README, news and privacy texts.
+- Not done: the short menu of Windows 11 and its share window need a signed build. Answers to comments are not typed into Google Docs. Which jobs fit into a gap is not decided by itself.
+- Tested: the logic suite and the pages, dark and light, on Linux. The real app starts there with all 114 parts.
+- Not checked: anything on a real Windows. `windows-doctor`, `-pdf`, `-photos`, `-ring`, `-menu`, `-quicker`, `-write`, `-video` and `-marks` have never run. No answer of a real model, no real website, no real video page.
+- Watch out for: `Relay.cs` may now start `Bob.exe` for "Send to Bob". Have a second look at it before a release.
+- Next step: a Windows run, then ask the owner about publishing.
 
 ### 2026-12-28, Bob 7.0.0 is published
 
