@@ -4,7 +4,7 @@
 // moves, where it goes when the thing is taken apart (burst), and whether a cut goes through it.
 const { build, keyOf } = require('./parse');
 const { chemistry } = require('./molecules');
-const { round, f } = require('./ready/kit');
+const { round, many, f } = require('./ready/kit');
 
 /** lines or [line, more] to a model */
 function make({ title, about, rows, ...rest }) {
@@ -16,17 +16,16 @@ function make({ title, about, rows, ...rest }) {
     if (!more) return;
     Object.assign(firsts[i], more);
     const two = parts.find((p) => p.of === firsts[i].id), k = two && 'xyz'.indexOf(two.mirror);
-    if (two) Object.assign(two, more, more.burst && { burst: more.burst.map((v, n) => (n === k ? -v : v)) });
+    const places = more.places?.map((q) => q.map((v, n) => (n === k || (n > 2 && n < 6 && n - 3 !== k) ? -v || 0 : v))); // the copies of it lie on the other side as well
+    if (two) Object.assign(two, more, more.burst && { burst: more.burst.map((v, n) => (n === k ? -v : v)) }, places && { places });
   });
   return { title, about, parts, ...rest };
 }
 
-/** The corners of a line cut off, and cut off again, until it is a curve. Its ends stay where they are. */
-const curved = (p, times = 3) => (times ? curved([p[0], ...p.slice(1).flatMap((b, i) => [0.25, 0.75].map((k) => [f(p[i][0] + (b[0] - p[i][0]) * k), f(p[i][1] + (b[1] - p[i][1]) * k)])), p.at(-1)], times - 1) : p);
-/** A car from the side, with room for the wheels */
-const CAR = [...curved([[-2.75, -0.3], [-2.84, 0.3], [-2.62, 0.62], [-1.3, 0.63], [1.1, 0.6], [2.45, 0.46], [2.86, 0.14], [2.78, -0.3]]), ...[1.85, -1.85].flatMap((x) => Array.from({ length: 21 }, (_, i) => [f(x + Math.cos((i / 20) * Math.PI) * 0.8), f(-0.3 + Math.sin((i / 20) * Math.PI) * 0.74)]))];
-
 const planet = (name, r, orbit, secs, skin, note, more) => [`${name}: ball ${r} ${skin} orbits Sun ${orbit} ${secs}s spins ${f(r * 6 + 2)}s - ${note}`, more];
+
+/** The slope of the volcano, or a coat below it: rows of points around it, from the foot (0) to the mouth (1). @param out how far it stands off, for snow that lies on it */
+const slope = (coat, from = 0, to = 1, out = 0) => many(23, (i, u) => { const t = from + (to - from) * u, y = -1.55 + 5.1 * t - coat * 0.28 * (0.4 + 0.6 * t), r = Math.max(0.42, (0.55 + 4.55 * (1 - t) ** 1.75) * (1 - coat * 0.115)); return many(72, (j) => { const a = (-j / 72) * 2 * Math.PI, gully = 1 - (0.05 + 0.07 * (1 - t)) * Math.sin(Math.PI * Math.min(1, t * 1.15)) * (Math.abs(Math.sin(a * 5.5 + Math.sin(a * 2) * 1.6 + t * 1.2)) + 0.5 * Math.abs(Math.sin(a * 12 + 1)) - 0.6) + 0.03 * Math.sin(a * 3 + 1); return [f(Math.cos(a) * (r * gully + out)), f(y + (from && !i ? 0.16 * Math.sin(a * 7) + 0.1 * Math.sin(a * 13) : 0) + out * 0.6), f(Math.sin(a) * (r * gully + out))]; }); });
 
 const MODELS = {
   'solar system': {
@@ -42,7 +41,7 @@ const MODELS = {
         planet('Mars', 0.34, 5.5, 20, 'mars', 'A cold desert with the tallest volcano of all'),
         ['(Asteroids): dots 6.3 700 stone - Rubble left over from the beginning', { belt: 0.28, spin: { axis: 'y', secs: 90 } }],
         planet('Jupiter', 1.05, 7.8, 34, 'jupiter', 'The giant. All the other planets would fit inside it'),
-        planet('Saturn', 0.85, 10.2, 50, 'saturn', 'Its rings are ice and rock, and mostly only metres thick'),
+        planet('Saturn', 0.85, 10.2, 50, 'saturn', 'Its rings are ice and rock, and mostly only a few yards thick'),
         ['(Rings): disc 1.9 0.01 at 0 0 0 sand in Saturn', { rings: [1.07, 1.9], turn: [22, 0, 12] }],
         planet('Uranus', 0.62, 12, 70, 'uranus', 'It rolls around the Sun lying on its side'),
         planet('Neptune', 0.6, 13.5, 95, 'neptune', 'The windiest place we know. Its year takes 165 of ours'),
@@ -56,8 +55,8 @@ const MODELS = {
       rows: [
         ['Inner core: ball 1.05 #fff0b8 glow - Solid iron, as hot as the face of the Sun', { whole: true }],
         ['Outer core: shell 1.95 1.05 #ffb02e glow - Liquid iron. Its swirling makes the magnetic field'],
-        ['Mantle: shell 3.35 1.95 #d9502a - Rock so hot that it creeps, a few centimetres a year'],
-        ['Crust: shell 3.5 3.35 earth - The solid skin, 5 to 70 kilometres thick'],
+        ['Mantle: shell 3.35 1.95 #d9502a - Rock so hot that it creeps, an inch or two a year'],
+        ['Crust: shell 3.5 3.35 earth - The solid skin, 3 to 45 miles thick'],
         ['(Air): ball 3.62 #7cc4ff glass', { air: 1, stays: true, whole: true }],
       ],
       spin: 40,
@@ -138,9 +137,9 @@ const MODELS = {
   },
   neuron: {
     say: ['neuron', 'nerve cell', 'brain cell', 'a nerve', 'nerve'],
-    make: () => ({ title: 'A nerve cell', tilt: 0.1, about: 'Your brain has 86 billion. A signal can run along one at 400 kilometres an hour.', rows: [
+    make: () => ({ title: 'A nerve cell', tilt: 0.1, about: 'Your brain has 86 billion. A signal can run along one at 250 miles an hour.', rows: [
       'Cell body: blob -4 0 0 0.95, -4.5 0.4 0.2 0.5, -3.5 0.4 0 0.45, -4.3 -0.5 0 0.5, -3.4 0 0 0.45 #8e7bf5 shiny - Adds up what comes in and decides',
-      ['Nucleus: ball 0.4 at -4 0 0.6 #ffd23f glow - The centre of the cell', { whole: true }],
+      ['Nucleus: ball 0.4 at -4 0 0.6 #ffd23f glow - The center of the cell', { whole: true }],
       ...[[-5.4, 1.5, 0.5], [-6, 0.2, -0.6], [-5.3, -1.5, 0.3], [-4, 2, -0.6], [-3.9, -2, -0.5]].flatMap(([x, y, z], i) => [`${i ? '(D' + i + ')' : 'Dendrites'}: path 0.14 -4 0 0, ${f((x - 4) / 2)} ${f(y / 2 + 0.15)} ${f(z / 2)}, ${x} ${y} ${z} #8e7bf5 shiny - Branches that listen to other cells`, `(DA${i}): path 0.07 ${x} ${y} ${z}, ${f(x * 1.12)} ${f(y * 1.45 + 0.3)} ${z}`, `(DB${i}): path 0.07 ${x} ${y} ${z}, ${f(x * 1.14 - 0.2)} ${f(y * 1.1 - 0.3)} ${f(z + 0.4)}`].map((l, k) => (k ? `${l} #a594ff` : l))),
       ['Axon: path 0.13 -3.4 0 0, -1.5 0.12 0, 0.5 -0.1 0, 2.5 0.1 0, 4.2 0 0 #ffb224 shiny - The cable that carries the signal away', { flow: 1.6 }],
       ...[-2.4, -1.1, 0.2, 1.5, 2.8].map((x, i) => `${i ? '(My' + i + ')' : 'Myelin'}: capsule 0.33 0.55 at ${x} 0 0 turned 0 0 90 #6fd3e8 shiny - Insulation. The signal leaps from gap to gap`),
@@ -178,13 +177,16 @@ const MODELS = {
   volcano: {
     say: ['volcano', 'volcanoes', 'inside of a volcano', 'inside a volcano', 'erupting volcano', 'volcanic eruption'],
     make: () => ({ title: 'A volcano', tilt: 0.16, open: true, cut: 'z', about: 'Gas in the molten rock pushes it up, like shaking a bottle of soda.', rows: [
-      ...[[5.2, 0, '#6b5648', 'Rock layers', 'Old lava and ash, one coat for each eruption'], [4.55, 0.1, '#8a6a52', '(L2)', ''], [3.85, 0.2, '#5d4a40', '(L3)', ''], [3.1, 0.3, '#9c7758', '(L4)', '']].map(([r, d, c, n, note], i) => [`${n}: turned ${r} -1.6, ${f(r * 0.72)} 0.1, ${f(r * 0.44)} 1.9, ${f(0.62 + (3 - i) * 0.12)} ${f(3.6 - i * 0.25)}, 0.42 ${f(3.55 - i * 0.25)} ${c} rough${note ? ` - ${note}` : ''}`]),
-      ['Ground: tube 5.6 1.3 at 0 -2.3 0 #4a5a3f rough - The Earth’s crust', {}],
-      ['Magma chamber: blob 0 -2.3 0 1.35, 1.2 -2.4 0.1 0.95, -1.2 -2.35 -0.1 1 lava - A pool of molten rock, kilometres down', { whole: true }],
+      // Its slopes grow steeper towards the mouth, and water has cut gullies into them
+      ...[[0, '#5b4a3f', 'Rock layers', 'Old lava and ash, one coat for each eruption'], [1, '#86684f', '(L2)', ''], [2, '#51433a', '(L3)', ''], [3, '#9c7758', '(L4)', '']].map(([k, d, n, note]) => [`${n}: box 0.1 0.1 0.1 ${d} rough${note ? ` - ${note}` : ''}`, { grid: slope(k), skinned: { around: true, ends: true }, burst: [0, k * 0.1, 0] }]),
+      ['(Snow): box 0.1 0.1 0.1 #e9edf2 rough', { grid: slope(0, 0.72, 0.95, 0.035), skinned: { around: true } }],
+      ['Ground: tube 5.6 1.1 at 0 -2.2 0 #6f5a48 rough - The Earth’s crust', {}], ['(Meadow): tube 5.62 0.16 at 0 -1.6 0 #55733d rough', {}], ['(Deep rock): tube 5.58 0.5 at 0 -2.98 0 #4a3d35 rough', {}],
+      ['(Trees): cone 0.13 0.42 #35562f rough', { ...{ places: round(46, 5.1, (x, z, i) => [f(x * (0.92 + ((i * 5) % 7) * 0.022)), -1.34, f(z * (0.92 + ((i * 5) % 7) * 0.022)), 0, 0, 0, f(0.65 + ((i * 3) % 5) * 0.13)]) } }],
+      ['Magma chamber: blob 0 -2.3 0 1.35, 1.2 -2.4 0.1 0.95, -1.2 -2.35 -0.1 1 lava - A pool of molten rock, miles down', { whole: true }],
       ['Main vent: path 0.3 0 -1.6 0, 0.08 0.4 0, -0.05 2 0, 0 3.6 0 lava - The way up', { whole: true, flow: 1.4 }],
       ['Side vent: path 0.16 0.05 0.5 0, 1 1 0, 1.9 1.35 0 lava - Some of it finds another way out', { whole: true, flow: 1.4 }],
       ['Crater: ring 0.62 0.13 at 0 3.62 0 #3d322c rough - The mouth', { whole: true }],
-      ['Lava flow: path 0.17 0.4 3.6 0.35, 0.95 2.6 0.75, 1.45 1.7 1.15, 2.2 0.7 1.6, 3.2 -0.5 2.4 lava - It can be 1,200 degrees hot', { whole: true, flow: 4 }],
+      ['Lava flow: path 0.17 0.4 3.6 0.35, 0.95 2.6 0.75, 1.45 1.7 1.15, 2.2 0.7 1.6, 3.2 -0.5 2.4 lava - It can be 2,200 degrees Fahrenheit', { whole: true, flow: 4 }],
       ['Ash cloud: dots 1.9 420 at 0 5.6 0 #a9a3a0 - It can rise higher than planes fly', { smoke: true, whole: true }],
       ['(Sparks): dots 0.9 90 at 0 4.2 0 lava', { fountain: true, whole: true }],
     ] }),
@@ -210,55 +212,16 @@ const MODELS = {
   },
   gears: {
     say: ['gears', 'gear', 'gear train', 'cogs', 'gear ratio', 'gearbox'],
-    make: () => ({ title: 'Gears', tilt: 0.15, still: true, about: 'A small gear that drives a large one turns more slowly, but pushes harder.', rows: [
-      'Small gear: gear 1.1 0.5 12 at -3.55 0 0 turned 90 0 0 gold spins y 4s - 12 teeth. It turns the fastest', ['Large gear: gear 2.2 0.5 24 at 0 0 0 turned 90 0 0 #4f8cff metal spins y -8s - 24 teeth: half as fast, twice as strong', { phase: 7.5 }], ['Middle gear: gear 1.65 0.5 18 at 2.75 2.7 0 turned 90 0 0 #e5626a metal spins y 6s - 18 teeth', { phase: 1 }],
-      ['Shafts: tube 0.22 1.6 at -3.55 0 0 turned 90 0 0 steel - They carry the turning in and out', { whole: true }], '(S2): tube 0.3 1.6 turned 90 0 0 steel', '(S3): tube 0.25 1.6 at 2.75 2.7 0 turned 90 0 0 steel',
-    ] }),
-  },
-  rocket: {
-    say: ['rocket', 'space rocket', 'moon rocket', 'saturn v', 'rocket ship'],
-    make: () => ({ title: 'A rocket', open: false, tilt: 0.06, spin: 30, about: 'Nine tenths of its weight is fuel. It drops each stage as soon as that is empty.', rows: [
-      ['Capsule: turned 0 6.9, 0.3 6.5, 0.72 5.5, 0.78 5.3, 0 5.3 white shiny - Here sits the crew', { burst: [0, 3.4, 0] }], ['Escape tower: path 0.05 0 6.8 0, 0 7.9 0 red - Pulls the crew away if something goes wrong', { burst: [0, 4.6, 0] }],
-      ['Third stage: turned 0.78 5.25, 0.8 3.9, 1.1 3.5, 1.1 3.35, 0 3.35 #e9ecf1 shiny - The last push into space', { burst: [0, 2, 0] }], ['(Band1): tube 0.83 0.22 at 0 4.5 0 black', { burst: [0, 2, 0] }],
-      ['Second stage: tube 1.12 2.8 at 0 1.9 0 white shiny - Takes over high up, where the air is thin', { burst: [0, 0.8, 0] }], ['(Band2): tube 1.15 0.35 at 0 2.6 0 #e5484d', { burst: [0, 0.8, 0] }],
-      ['Fuel tank: capsule 0.75 1.2 at 0 -1.2 0 #ff9b3d shiny - Kerosene or hydrogen', { whole: true, burst: [1.8, -0.6, 0] }], ['Oxygen tank: capsule 0.75 0.6 at 0 -3.2 0 #6cc3ff shiny - In space there is no air to burn with, so it brings its own', { whole: true, burst: [-1.8, -0.6, 0] }],
-      ['First stage: pipe 1.2 5 1.12 at 0 -2.1 0 white shiny - The strongest. It burns for under three minutes', { burst: [0, -0.8, 0] }], ['(Band3): pipe 1.22 0.6 1.15 at 0 -0.2 0 black', { burst: [0, -0.8, 0] }],
-      ['Fins: slab 0 0, 0.9 -0.7, 0.9 -1.5, 0 -1.2 at 1.15 -3.2 0 #e5484d x4 around y - Keep it straight', { burst: [0, -1, 0] }],
-      ['Engines: turned 0.2 0, 0.28 -0.25, 0.5 -0.95, 0.44 -0.95, 0.2 -0.25 at 0.55 -4.55 0 steel x4 around y - Hot gas goes down, the rocket goes up', { burst: [0, -2, 0], whole: true }], ['(Flame): cone 1 3.6 at 0 -7.3 0 turned 180 0 0 lava glow', { flame: true, whole: true, burst: [0, -2.6, 0] }],
-    ] }),
-  },
-  plane: {
-    say: ['airplane', 'aeroplane', 'plane', 'airliner', 'jet plane', 'passenger plane'],
-    make: () => ({ title: 'An airliner', tilt: 0.32, turn: 0.7, spin: 36, hover: true, about: 'The wings push air down, and the air pushes the plane up.', rows: [
-      ['Fuselage: turned 0 5.2, 0.28 5, 0.55 4.4, 0.7 3.5, 0.72 -2.5, 0.55 -3.9, 0.2 -5.1, 0 -5.2 turned 90 0 0 white shiny - The cabin, with thinner air than on the ground', {}], ['(Stripe): tube 0.735 6 at 0 0 0.5 turned 90 0 0 #3e7bfa shiny', { squash: [1, 1, 0.12] }],
-      ['Wings: slab 0 1.1, 5.2 -1.6, 5.2 -2.2, 0 -1.2 at 0.5 -0.25 0.3 turned 90 0 0 silver - Their shape and tilt make the lift', { thick: 0.14, burst: [1.6, 0, 0] }], ['(WingL): slab 0 1.1, -5.2 -1.6, -5.2 -2.2, 0 -1.2 at -0.5 -0.25 0.3 turned 90 0 0 silver', { thick: 0.14, burst: [-1.6, 0, 0] }],
-      ['Tail fin: slab 0 0, 0.9 1.9, 1.5 1.9, 1.7 0 at 0 0.5 -3.3 turned 0 90 0 #3e7bfa - Keeps the nose straight', { thick: 0.12, burst: [0, 1.4, 0] }], ['Tailplane: slab 0 0.5, 1.9 -0.5, 1.9 -0.9, 0 -0.5 at 0.2 0.3 -4.4 turned 90 0 0 silver - Lifts or lowers the nose', { thick: 0.1, burst: [0.8, 0, -1] }], ['(TailL): slab 0 0.5, -1.9 -0.5, -1.9 -0.9, 0 -0.5 at -0.2 0.3 -4.4 turned 90 0 0 silver', { thick: 0.1, burst: [-0.8, 0, -1] }],
-      ['Jet engines: pipe 0.42 1.3 0.33 at 2 -0.75 0.5 turned 90 0 0 #6f7985 metal - Swallow air, heat it and throw it out behind', { burst: [1.2, -1.2, 0] }], ['(JetL): pipe 0.42 1.3 0.33 at -2 -0.75 0.5 turned 90 0 0 #6f7985 metal', { burst: [-1.2, -1.2, 0] }], ...[2, -2].map((x, i) => [`(Fan${i}): box 0.6 0.05 0.1 at ${x} -0.75 1.05 steel x6 around z spins z 0.7s`, { flatfan: true, burst: [Math.sign(x) * 1.2, -1.2, 0.6] }]),
-      ['Cockpit: box 0.75 0.24 0.3 at 0 0.35 4.35 #1d2836 glass - Two pilots sit here', { turn: [-32, 0, 0], finish: 'shiny', burst: [0, 0.4, 1.4] }], ['Windows: ball 0.07 at 0.71 0.12 2.9 #1d2836 x17 along 0 0 -0.34 - Small and round, so that they do not crack', { finish: 'shiny' }], ['(WinL): ball 0.07 at -0.71 0.12 2.9 #1d2836 x17 along 0 0 -0.34', { finish: 'shiny' }],
-    ] }),
-  },
-  car: {
-    say: ['car', 'sports car', 'automobile'],
-    make: () => ({ title: 'A car', tilt: 0.24, turn: 0.75, spin: 28, about: 'Take it apart to see what drives it.', rows: [
-      ['Body: slab -2.8 -0.3, 2.8 -0.3, 2.4 0.6 turned 0 -90 0 #e5383b shiny - It crumples on purpose, to soften a crash', { points: CAR, thick: 2.4, bevel: 0.13, lean: 0.07, burst: [0, 1.5, 0] }],
-      ['Cabin: slab -2.2 0.55, -1.35 1.25, 0.1 1.3, 1.25 0.55 turned 0 -90 0 #1b2738 shiny - Safety glass all around', { thick: 2.05, bevel: 0.16, lean: 0.27, burst: [0, 2.7, 0] }], ['(Roof): slab -1.42 1.24, -1.2 1.4, 0 1.44, 0.24 1.27 turned 0 -90 0 #e5383b shiny', { thick: 1.6, bevel: 0.05, lean: 0.1, burst: [0, 2.7, 0] }], ['(Post): slab -0.62 0.6, -0.62 1.4, -0.48 1.4, -0.48 0.6 turned 0 -90 0 #e5383b shiny', { thick: 2.1, bevel: 0.03, lean: 0.29, burst: [0, 2.7, 0] }],
-      ['(Under): box 1.9 0.12 5 at 0 -0.42 0 #23262d', { whole: true, burst: [0, -0.7, 0] }],
-      ['(Bumper): box 1.9 0.2 0.16 at 0 -0.12 2.89 #23262d', { burst: [0, 0.2, 1] }], ['(BumperB): box 1.9 0.2 0.16 at 0 -0.12 -2.89 #23262d', { burst: [0, 0.2, -1] }], ['(Sill): box 2.24 0.14 2.1 at 0 -0.3 0 #23262d', { burst: [0, 1.5, 0] }],
-      ...[[1, 1.85], [-1, 1.85], [1, -1.85], [-1, -1.85]].flatMap(([x, z], i) => [[`${i ? '(Tyre' + i + ')' : 'Wheels'}: ring 0.5 0.21 at ${x} -0.35 ${z} turned 0 0 90 #1b1d22 rough - Each touches the road with a patch no larger than a hand`, { spin: { axis: 'y', secs: 1.6 }, burst: [Math.sign(x) * 1.5, 0, 0] }], [`(Rim${i}): ring 0.33 0.035 at ${x * 1.17} -0.35 ${z} turned 0 0 90 silver shiny`, { burst: [Math.sign(x) * 1.5, 0, 0] }], [`(Hub${i}): tube 0.33 0.3 at ${x} -0.35 ${z} turned 0 0 90 #2b2f37`, { burst: [Math.sign(x) * 1.5, 0, 0] }], [`(Spokes${i}): box 0.05 0.64 0.075 at ${x * 1.18} -0.35 ${z} silver x5 around x spins x 1.6s`, { flatfan: true, burst: [Math.sign(x) * 1.5, 0, 0] }]]),
-      ['Engine: box 0.9 0.6 1 at 0 0 1.8 #9aa5b1 metal - Turns fuel into motion', { burst: [0, 0.2, 0.4], whole: true }], ['Drive shaft: tube 0.08 3.2 at 0 -0.35 -0.1 turned 90 0 0 steel - Takes the turning to the rear', { spin: { axis: 'y', secs: 1 }, whole: true, burst: [0, -0.4, 0] }], ['Fuel tank: box 1 0.35 0.7 at 0 -0.2 -1.9 amber - Holds about 50 litres', { whole: true, burst: [0, -0.4, -0.5] }],
-      ...[0.62, -0.62].map((x, i) => [`${i ? '(Lamp' + i + ')' : 'Headlights'}: box 0.44 0.15 0.12 at ${x} 0.16 2.88 #fff4d0 glow - Let you see, and be seen`, { burst: [0, 0.6, 1] }]), ...[0.65, -0.65].map((x, i) => [`(Rear${i}): box 0.4 0.1 0.08 at ${x} 0.25 -2.95 #ff3030 glow`, { burst: [0, 0.6, -1] }]),
-    ] }),
-  },
-  house: {
-    say: ['house', 'home', 'my house', 'smart house', 'family house'],
-    make: () => ({ title: 'A house', tilt: 0.3, turn: 0.4, spin: 40, about: 'Take it apart and look into the rooms.', rows: [
-      ['Garden: tube 4.6 0.3 at 0 -0.2 0 grass rough - ', { stays: true }], ['Roof: wedge 5.4 1.9 4.4 at 0 3.75 0 #b5553c rough - Keeps rain out and warmth in', { burst: [0, 2.2, 0] }], ['Solar panels: box 1.5 0.06 1.4 at 0.2 4.0 1.24 #1f3f8f shiny - Make power whenever it is light', { turn: [40.8, 0, 0], burst: [0, 2.6, 0.6] }], ['Chimney: box 0.5 1.3 0.5 at 1.5 4.6 -0.7 brick - ', { burst: [0, 2.2, 0] }],
-      ['Upper floor: box 4.6 0.14 3.7 at 0 1.55 0 wood - Bedrooms', { burst: [0, 0.9, 0], whole: true }], ['Bed: box 1 0.3 1.6 at -1.3 1.8 -0.4 #7fa8f5 - ', { burst: [0, 0.9, 0], whole: true }], ['(Pillow): box 0.7 0.12 0.35 at -1.3 2 -0.95 white', { burst: [0, 0.9, 0], whole: true }], ['(Desk): box 1 0.08 0.5 at 1.3 2.1 -1.1 wood', { burst: [0, 0.9, 0], whole: true }], ['(DeskLeg): box 0.08 0.5 0.4 at 1 1.85 -1.1 wood x2 along 0.6 0 0', { burst: [0, 0.9, 0], whole: true }],
-      ['Living room: box 1.6 0.42 0.7 at -1 0.35 -0.9 #e58a6a - A sofa for everyone', { whole: true, burst: [0, 0, 0] }], ['(Back): box 1.6 0.5 0.2 at -1 0.7 -1.2 #e58a6a', { whole: true, burst: [0, 0, 0] }], ['Kitchen: box 1.6 0.8 0.55 at 1.2 0.5 -1.3 white - ', { whole: true, burst: [0, 0, 0] }], ['(Rug): disc 0.8 0.04 at -0.9 0.13 0.4 amber', { whole: true, burst: [0, 0, 0] }], ['(Floor): box 4.6 0.12 3.7 at 0 0.05 0 #c99a6a', { stays: true, whole: true }],
-      ['(Back wall): box 4.8 2.8 0.16 at 0 1.45 -1.85 cream', { burst: [0, 0, -0.9] }], ['(Left wall): box 0.16 2.8 3.8 at -2.35 1.45 0 cream', { burst: [-1.2, 0, 0] }], ['(Right wall): box 0.16 2.8 3.8 at 2.35 1.45 0 cream', { burst: [1.2, 0, 0] }], ['Front wall: box 4.8 2.8 0.16 at 0 1.45 1.85 cream - Two layers with insulation between them', { burst: [0, 0, 1.4] }],
-      ['Front door: box 0.8 1.6 0.12 at 0 0.9 1.95 #3f7f6f shiny - ', { burst: [0, 0, 1.9] }], ...[[-1.45, 0.95], [1.45, 0.95], [-1.45, 2.2], [0, 2.2], [1.45, 2.2]].map(([x, y], i) => [`(Win${i}): box 0.8 0.75 0.1 at ${x} ${y} 1.93 #ffe6a3 glow`, { burst: [0, 0, 1.6] }]),
-      ['(Tree): tube 0.12 1 at -3.6 0.5 1.4 wood', { stays: true }], ['Tree: blob -3.6 1.4 1.4 0.65, -3.3 1.8 1.3 0.5, -3.9 1.8 1.5 0.5, -3.6 2.2 1.4 0.45 leaf - ', { stays: true, quiet: true }], ['(Bush): blob 3.3 0.3 1.6 0.5, 3.7 0.25 1.2 0.4 leaf', { stays: true }],
-    ] }),
+    make: () => {
+      const hub = (r) => `turned ${f(r * 0.62)} -0.42, ${r} -0.42, ${f(r * 1.05)} -0.38, ${f(r * 1.05)} 0.38, ${r} 0.42, ${f(r * 0.62)} 0.42`, shaft = (r) => `turned 0 -1.02, ${r} -1.02, ${r} 0.62, ${f(r * 0.9)} 0.68, ${f(r * 0.9)} 0.72, 0 0.72`;
+      const all = [[-3.55, 0, 'brass', 0.4, 0.22], [0, 0, '#b9c0ca metal', 0.66, 0.32], [2.75, 2.7, '#c07a4a metal', 0.54, 0.27]];
+      return { title: 'Gears', tilt: 0.2, turn: 0.45, still: true, about: 'A small gear that drives a large one turns more slowly, but pushes harder.', rows: [
+        ['Small gear: gear 1.1 0.5 12 at -3.55 0 0 turned 90 0 0 brass spins y 4s - 12 teeth. It turns the fastest', { polish: 0.26, burst: [-0.4, 0, 1.3] }], ['Large gear: gear 2.2 0.5 24 at 0 0 0 turned 90 0 0 #b9c0ca metal spins y -8s - 24 teeth: half as fast, twice as strong', { polish: 0.28, phase: 7.5, burst: [0, 0, 1.9] }], ['Middle gear: gear 1.65 0.5 18 at 2.75 2.7 0 turned 90 0 0 #c07a4a metal spins y 6s - 18 teeth', { polish: 0.26, phase: 1, burst: [0.4, 0.3, 1.3] }],
+        ...all.flatMap(([x, y, color, r, thin], i) => [[`(Hub ${i}): ${hub(r)} at ${x} ${y} 0 turned 90 0 0 ${color}`, { polish: 0.36, whole: true, burst: [0.4 * (i - 1), i === 2 ? 0.3 : 0, i === 1 ? 1.9 : 1.3] }], [`${i ? `(Shaft ${i})` : 'Shafts'}: ${shaft(thin)} at ${x} ${y} 0 turned 90 0 0 #d3d8df metal - They carry the turning in and out`, { polish: 0.2, whole: true, burst: [0, 0, 0] }], [`(Key ${i}): box 0.09 0.1 0.5 at ${x} ${f(y + thin)} 0.45 #59606a metal`, { whole: true, burst: [0, 0, 0] }],
+          [`${i ? `(Bearing ${i})` : 'Bearings'}: turned ${f(thin + 0.02)} -0.98, ${f(thin + 0.34)} -0.98, ${f(thin + 0.34)} -0.72, ${f(thin + 0.26)} -0.66, ${f(thin + 0.02)} -0.66 at ${x} ${y} 0 turned 90 0 0 #8c949f metal - Rings of steel balls. Without them the shafts would wear out in a day`, { whole: true, burst: [0, 0, -0.5] }]]),
+        ['Plate: slab -4.9 -1.1, -4.5 -1.5, 0.9 -2.7, 1.9 -2.5, 4.7 2, 4.7 3.2, 3.3 4.7, 2.2 4.7, -0.6 2.6, -4.5 1.5, -4.9 1.1 at 0 0 -1.08 thick 0.16 #5a6472 matt - Holds all of them at the right distance', { bevel: 0.04, smooth: true, burst: [0, 0, -1.3] }],
+      ] };
+    },
   },
   windmill: {
     say: ['wind turbine', 'windmill', 'wind mill', 'wind power', 'turbine'],
@@ -271,9 +234,9 @@ const MODELS = {
   pyramid: {
     say: ['pyramid', 'pyramids', 'great pyramid', 'pyramid of giza', 'great pyramid of giza', 'egyptian pyramid'],
     make: () => {
-      const n = 14, rows = Array.from({ length: n }, (_, i) => [`${i ? '(Step' + i + ')' : 'Limestone blocks'}: box ${f(8 - i * 0.54)} 0.36 ${f(8 - i * 0.54)} at 0 ${f(i * 0.36)} 0 ${i % 2 ? '#d9b97c' : '#cfae70'} rough - Over two million of them, 2.5 tonnes each`, { burst: [0, i * 0.12, 0] }]);
-      return { title: 'The Great Pyramid', tilt: 0.24, spin: 60, open: true, cut: 'z', about: 'For 3,800 years nothing that people built was taller.', rows: [...rows, ['Capstone: pyramid 0.55 0.5 at 0 5.15 0 gold - Perhaps it was covered in gold', { burst: [0, 2.4, 0] }],
-        ["King's chamber: box 0.9 0.55 0.5 at 0.1 2 0 #ff7a59 glow - Granite, with an empty stone coffin", { whole: true }], ["Queen's chamber: box 0.6 0.42 0.4 at 0.1 1.05 0 #ffb224 glow - No queen was ever laid here", { whole: true }], ['Grand gallery: path 0.13 -0.9 0.75 0, 0 1.75 0 #ffd23f glow - A steep hall, nearly 9 metres high', { whole: true }], ['Entrance: path 0.07 -3.4 1.05 0, -1.8 0.25 0, -0.9 0.75 0 #ffd23f glow - 17 metres above the ground', { whole: true }], ['Underground chamber: box 0.8 0.3 0.4 at 0 -1.1 0 #c98a4a glow - Cut into the rock and never finished', { whole: true }], ['(Down): path 0.06 -1.8 0.25 0, -0.3 -1.1 0 #ffd23f glow', { whole: true }],
+      const n = 27, rows = Array.from({ length: n }, (_, i) => [`${i ? '(Step' + i + ')' : 'Limestone blocks'}: box ${f(8.05 - i * 0.283)} 0.2 ${f(8.05 - i * 0.283)} at 0 ${f(i * 0.187 - 0.08)} 0 ${['#d9b97c', '#cba968', '#d3b274', '#c6a264'][(i * 7) % 4]} rough - Over two million of them, 2.5 tons each`, { bevel: 0.012, burst: [0, i * 0.062, 0] }]);
+      return { title: 'The Great Pyramid', tilt: 0.24, spin: 60, open: true, cut: 'z', about: 'For 3,800 years nothing that people built was taller.', rows: [...rows, ['Capstone: pyramid 0.62 0.42 at 0 5.09 0 gold - Perhaps it was covered in gold', { burst: [0, 2.4, 0] }],
+        ["King's chamber: box 0.9 0.55 0.5 at 0.1 2 0 #ff7a59 glow - Granite, with an empty stone coffin", { whole: true }], ["Queen's chamber: box 0.6 0.42 0.4 at 0.1 1.05 0 #ffb224 glow - No queen was ever laid here", { whole: true }], ['Grand gallery: path 0.13 -0.9 0.75 0, 0 1.75 0 #ffd23f glow - A steep hall, 28 feet high', { whole: true }], ['Entrance: path 0.07 -3.4 1.05 0, -1.8 0.25 0, -0.9 0.75 0 #ffd23f glow - 56 feet above the ground', { whole: true }], ['Underground chamber: box 0.8 0.3 0.4 at 0 -1.1 0 #c98a4a glow - Cut into the rock and never finished', { whole: true }], ['(Down): path 0.06 -1.8 0.25 0, -0.3 -1.1 0 #ffd23f glow', { whole: true }],
         ['(Desert): tube 6.4 0.25 at 0 -0.3 0 sand rough', { stays: true }]] };
     },
   },
@@ -287,20 +250,10 @@ const MODELS = {
         rows.push(`(X${rows.length}): path 0.045 ${p(-1, y)}, ${p(1, y2)} #b98a5c metal`, `(X${rows.length + 1}): path 0.045 ${p(1, y)}, ${p(-1, y2)} #b98a5c metal`);
       });
       return { title: 'The Eiffel Tower', tilt: 0.1, spin: 36, about: 'Built in two years for a world fair, and meant to be pulled down after twenty.', rows: [
-        ...rows, ['First floor: box 3.3 0.16 3.3 at 0 1.9 0 #8f683f metal - 57 metres up, with a glass floor', {}], ['Second floor: box 1.95 0.14 1.95 at 0 3.3 0 #8f683f metal - 116 metres up', {}], ['Top: box 0.62 0.26 0.62 at 0 8.3 0 #8f683f metal - 276 metres up. Eiffel had a small flat here', {}], ['Antenna: path 0.04 0 8.4 0, 0 9.6 0 steel - Radio saved the tower from being torn down', {}],
+        ...rows, ['First floor: box 3.3 0.16 3.3 at 0 1.9 0 #8f683f metal - 187 feet up, with a glass floor', {}], ['Second floor: box 1.95 0.14 1.95 at 0 3.3 0 #8f683f metal - 381 feet up', {}], ['Top: box 0.62 0.26 0.62 at 0 8.3 0 #8f683f metal - 906 feet up. Eiffel had a small flat here', {}], ['Antenna: path 0.04 0 8.4 0, 0 9.6 0 steel - Radio saved the tower from being torn down', {}],
         ['Iron lattice: ball 0.05 at 0.9 2.6 0.9 gold glow - 18,000 pieces held by 2.5 million rivets', {}], ...[[2.6, 2.6], [2.6, -2.6], [-2.6, 2.6], [-2.6, -2.6]].map(([x, z], i) => `(Foot${i}): box 1.1 0.4 1.1 at ${x} -0.1 ${z} stone`), ['(Square): box 7.4 0.14 7.4 at 0 -0.36 0 #6f8f5f rough', {}],
       ] };
     },
-  },
-  castle: {
-    say: ['castle', 'medieval castle', 'knight s castle', 'fortress'],
-    make: () => ({ title: 'A castle', tilt: 0.36, spin: 45, about: 'Every part of it is there to make an attacker’s day worse.', rows: [
-      ['Moat: ring 4.7 0.6 at 0 -0.35 0 water - Stops ladders, towers and tunnels', { flat: 0.35, stays: true }], ['(Hill): tube 4.2 0.5 at 0 -0.25 0 grass rough', { stays: true }], ['(Land): tube 6 0.3 at 0 -0.5 0 #6f9f55 rough', { stays: true }],
-      ...round(4, 3.6, (x, z, i) => { const [a, b] = [f(x * 0.72 + z * 0), f(z * 0.72)]; return [[`${i ? '(Wall' + i + ')' : 'Curtain wall'}: box ${i % 2 ? 5 : 0.4} 1.5 ${i % 2 ? 0.4 : 5} at ${a} 0.75 ${b} stone - Up to 4 metres thick`, { burst: [x / 3, 0, z / 3] }], [`(Merlon${i}): box 0.35 0.3 0.42 at ${i % 2 ? -2 : a} 1.65 ${i % 2 ? b : -2} stone x7 along ${i % 2 ? '0.67 0 0' : '0 0 0.67'}`, { burst: [x / 3, 0, z / 3] }]]; }).flat(),
-      ...[[1, 1], [1, -1], [-1, 1], [-1, -1]].flatMap(([sx, sz], i) => [[`${i ? '(Tower' + i + ')' : 'Corner towers'}: tube 0.62 2.6 at ${sx * 2.6} 1.3 ${sz * 2.6} stone - Round, so that stones glance off`, { burst: [sx, 0, sz] }], [`(Cap${i}): cone 0.85 1.1 at ${sx * 2.6} 3.15 ${sz * 2.6} #b5453c rough`, { burst: [sx, 0.8, sz] }]]),
-      ['Keep: box 1.7 3.4 1.7 at -0.2 1.7 -0.4 #aaa295 rough - The last place to hold out', { burst: [0, 0.9, 0] }], ['(KeepTop): box 0.35 0.35 0.35 at -0.85 3.55 0.3 stone x4 along 0.44 0 0', { burst: [0, 0.9, 0] }], ['(KeepRoof): pyramid 1.5 1.2 at -0.2 4 -0.4 #3f5f8f', { burst: [0, 2, 0] }], ['Flag: slab 0 0, 0.9 0.2, 0 0.45 at -0.2 5.2 -0.4 #e5383b - Says who is at home', { sway: true, burst: [0, 2.2, 0] }], ['(Pole): path 0.03 -0.2 4.5 -0.4, -0.2 5.7 -0.4 wood', { burst: [0, 2.2, 0] }],
-      ['Gatehouse: box 1.4 2 0.9 at 0 1 2.7 #948c80 rough - The weak spot, so it has its own traps', { burst: [0, 0, 1.4] }], ['(Gate): box 0.7 1.1 0.1 at 0 0.6 3.17 wood', { burst: [0, 0, 1.6] }], ['Drawbridge: box 0.9 0.1 1.7 at 0 0 4.2 wood - Pulled up at night', { burst: [0, 0, 2] }], ['Great hall: wedge 1.5 0.7 1.2 at 1.4 1.15 0.4 #8a5a3b - Feasts, judgement and sleep, all in one room', { burst: [0.4, 1, 0] }], ['(HallWall): box 1.4 0.8 1.1 at 1.4 0.4 0.4 cream', { burst: [0.4, 0.2, 0] }],
-    ] }),
   },
   battery: {
     say: ['battery', 'lithium battery', 'lithium ion battery', 'inside of a battery'],
@@ -318,7 +271,7 @@ const MODELS = {
 };
 
 // Those that take more drawing have files of their own.
-for (const some of ['body', 'machines', 'world']) Object.assign(MODELS, require(`./ready/${some}`));
+for (const some of ['body', 'machines', 'world', 'road', 'places', 'craft']) Object.assign(MODELS, require(`./ready/${some}`));
 
 // The names, longest first, so that "earth and moon" is not taken for "earth".
 const bare = (s) => keyOf(s).replace(/^(?:an?|the|our|my|some|one) /, '').replace(/^(?:real |nice |big |small |little |giant |detailed |realistic )+/, '');

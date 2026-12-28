@@ -3,9 +3,9 @@
 // (home/wayfinder.js) and leaves out what cannot be seen. Only sentences from here are ever read aloud.
 // Reading a story or a dish uses that private page's own reviewed record.
 const sections = {
-  calendar:{ open:['Add an event','Choose New event or say “Add my dentist appointment for Tuesday at 3 pm”.'],review:['Plan your week','Switch to Week or Agenda, or drag a one-time event to a different day.'] },
+  calendar:{ open:['Add an event','Press an empty hour, choose New event, or say “Add my dentist appointment for Tuesday at 3 pm”.'],review:['Move it','Drag an event to another time, or pull its edge to make it longer. Undo takes it back.'] },
   writing:{ open:['One switch','Turn on “Suggest words while you write”, or say “Help me while I write”. It stays on, in the programs you choose.'],review:['Control a suggestion','Tab takes all the words. Ctrl and Right takes one. Escape hides the suggestion.'] },
-  movies:{ open:['Meet the viewers','Choose who is watching, your country and your services. Set age limits for children.'],review:['Find a match','Answer the short questions, then turn a card to see why it fits. Say “Seen it” to replace it.'] },
+  movies:{ open:['Who is watching?','Write who is on the sofa, or start with the same people as last time.'],review:['Three films','Press a poster to see why it suits each of you. Say “seen it” and I bring another, for free.'] },
   paper:{
     topics:['What you want to read','Press what interests you. I know good news sites for each.'],
     feeds:['A site of your own','Write a name such as BBC, or the address of a site. I look for its news myself.'],
@@ -18,7 +18,7 @@ const sections = {
   },
   dinner:{
     servings:['Who eats?','Choose how many people eat with you.'],
-    allergies:['What must stay out','Press the allergies, and write others below. Bob leaves out every dish with them. Always read the labels too.'],
+    allergies:['What must stay out','Press the allergies, and write others below. I leave out every dish with them. Always read the labels too.'],
     time:['Time and budget','Choose how long cooking may take on a weekday, and what the groceries may cost.'],
     gear:['What you cook with','Press what you have: stove, oven or microwave.'],
     days:['Which evenings','Press each evening you want to cook.'],
@@ -26,7 +26,7 @@ const sections = {
     review:['Look them over','Check the ingredients of every dinner, then press Use these dinners.'],
     plates:['Choose a plate','Pick a day or say “show Wednesday’s dinner”. You can swap just one plate.'],
     ingredients:['Check the ingredients','Look at the amounts, and read every label for what must not be in it.'],
-    cooking:['Cook with Bob','Say “start cooking” to follow the recipe one step at a time. Start the timer when the step calls for it.'],
+    cooking:['Cook with me','Say “start cooking” to follow the recipe one step at a time. Start the timer when the step calls for it.'],
     shopping:['Shopping list','Tick what you have by aisle, or say “check off” and the ingredient. You can copy the rest or email it to yourself.'],
   },
   finish:{
@@ -40,13 +40,14 @@ const sections = {
     done:['Done','The cells are in your file. Undo brings back the file as it was.'],
   },
   camera:{ open:['Choose one picture','Choose a camera and take one photo, or import a picture.'],review:['Review it first','Check the picture and your question before you press Send.'] },
-  paperwork:{ open:['Start with your details','Use only details you want saved on this computer. Choose a form when ready.'],review:['Check the fields','Check marked guesses carefully. Sign, confirm declarations and submit the form yourself.'] },
-  translation:{ open:['Choose a window','Pick a window and a target language. Leave out private windows.'],review:['Control translation','Start with one translation. Keep going updates changed text. Stop when you’re done.'] },
-  guard:{ open:['Check an address','Paste a link, an address or a message, and I tell you what I think of it.'],review:['Check what leaves your PC','Review the information before any closer look. No warning does not guarantee a site is genuine.'] },
+  paperwork:{ open:['Choose the form','Drop a PDF or a picture of the form here. I fill in what I know from your details.'],review:['Check the fields','Green answers I am sure of, yellow ones are guesses. You sign and send it yourself.'] },
+  translation:{ open:['Choose your language','Set it at the top, beside the windows.'],review:['Press a window','I read it on this PC and put the words back in your language. Say “keep going” to read on, and “stop translating” when you’re done.'] },
+  guard:{ open:['Check it here','Paste a link, an address or a message, and I tell you what I think of it.'],review:['What I found','One sentence says what I think and why. I can miss a fake, so no warning is no promise.'] },
   evidence:{ open:['Choose documents','Choose the documents and the columns you want to compare.'],review:['Verify the source','Review the source for each value before exporting the table.'] },
-  review:{ open:['Describe the job','Enter what you want to change and ask for a preview.'],review:['Review every change','Uncheck anything you don’t want before allowing the job.'] },
-  sidekick:{ open:['Choose solo play','Use a borderless single-player game. Bob stays quiet during competitive matches.'],review:['Ask for one hint','Say “I’m stuck” for a nudge. Ask for a stronger hint when you want one.'] },
-  play:{ open:['Invite Bob out','Say “come out and play” when you want Bob on the desktop.'],review:['Send Bob home','Say “go home” to return Bob to the bar.'] },
+  review:{ open:['The steps first','Say “Show me first” and what you want. I list the steps and do nothing yet.'],review:['Review every change','Uncheck anything you don’t want before you allow the job.'] },
+  sheets:{ open:['What for?','Practice, homework to print, or a test with a clock. The rest waits under More.'],review:['Your worksheets','They stay here. Press one to go on with it.'] },
+  sidekick:{ open:['Say “I’m stuck”','Say it while you play. I look at the game once and give you one small clue.'],review:['Ask for more','Say “hint”, then “answer”. I stay quiet in matches with others.'] },
+  play:{ open:['Call me out','Say “come out and play”, or press the button.'],review:['Send me home','Say “go home” and I’m back in my bar.'] },
 };
 
 /** The first sentence on a page: what it is for, and what one can say there. */

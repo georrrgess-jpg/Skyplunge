@@ -219,7 +219,8 @@ test('aloud, with everything else of Bob going on as ever', async (t) => {
   assert.equal((await b.route('add milk to my list')).who, 'tasks');
   for (const t of ['explain photosynthesis', 'why do cats purr', 'I want you to open Word', 'email my teacher that I’m sick', 'what does this error mean?', 'let’s open Discord', 'tell me a joke', 'time for a break, how about you open Spotify?']) assert.equal(study.skill.match(t, {}), null, t);
   b.chats.push('{"mark":"other","say":""}');
-  assert.equal(await study.skill.match('my dog died yesterday', {}).run(), null, 'a remark goes to the one who can answer it');
+  assert.equal(study.skill.match('my dog died yesterday', {}), null, 'that is no answer, and nobody has to be asked about it');
+  assert.equal(await study.skill.match('a taxi to the airport', {}).run(), null, 'a remark goes to the one who can answer it');
   assert.ok(study.quiz.going);
   assert.equal(study.quiz.now.done, 0);
   assert.match(await say('hint'), /Think of energy/);

@@ -132,6 +132,9 @@ export function read(text) {
   return { tag: 'mrow', kids: all.filter(Boolean) };
 }
 
+// What grows when it has a line to itself: fractions, and large signs with limits.
+const TALL = /\/|\\?(?:[dt]?frac|sum|prod|int|lim)/;
+
 // "H_2O", "Na^+ + Cl^- -> NaCl": the signs of elements stand upright.
 const CHEMISTRY = /^(?:[A-Z][a-z]?|_\{?\d+\}?|\^\{?\d*[+-]\}?|\d+|[()+\s]|->|<->|<=>|\\(?:to|rightarrow|rightleftharpoons))+$/;
 const chemical = (s) => CHEMISTRY.test(s) && /[A-Z][a-z]?(?:_|\^)|[A-Z][a-z]?[A-Z]|[A-Z][a-z]/.test(s);
@@ -148,10 +151,11 @@ function build(n, doc, upright = false) {
   for (const k of n.kids || []) el.append(build(k, doc, upright));
   return el;
 }
-/** @returns a formula as an element  @param large it stands on a line of its own */
-export function maths(text, { large = false, doc = document } = {}) {
+/** @returns a formula as an element  @param large it is a line of its own, in the middle  @param full nothing but formulas stands in its line, so that a fraction may be as tall as it is */
+export function maths(text, { large = false, full = false, doc = document } = {}) {
   const el = doc.createElementNS(NS, 'math');
   if (large) el.setAttribute('display', 'block');
+  else if (full && TALL.test(text)) el.setAttribute('displaystyle', 'true');
   el.append(build(read(text), doc, chemical(String(text).trim())));
   el.setAttribute('aria-label', String(text).replace(/\\/g, ''));
   return el;
@@ -180,11 +184,16 @@ export function small(text, make) {
   put(s.slice(at));
   return out;
 }
+/** Whether no word stands in the line of what lies between these places: "$3/4$ + ___ = 1", or one answer of four. */
+function alone(s, from, to) {
+  const line = s.slice(s.lastIndexOf('\n', from - 1) + 1, (s.indexOf('\n', to) + 1 || s.length + 1) - 1);
+  return !/\p{L}/u.test(line.replace(PART, (all, big, formula) => (big || formula ? '' : all)));
+}
 /**
  * Words with **weight**, *slant*, `code` and $formulas$ in them; "___" is a gap.
- * @returns nodes  @param gap makes what stands in a gap, by its number
+ * @returns nodes  @param gap makes what stands in a gap, by its number  @param inside these words stand in a line with others
  */
-export function rich(text, { gap = null, doc = document } = {}) {
+export function rich(text, { gap = null, doc = document, inside = false } = {}) {
   const s = String(text ?? ''), out = [];
   let at = 0, gaps = 0;
   const plain = (t) => out.push(...small(t, (tag, n) => make(tag, [n], 'small')));
@@ -198,9 +207,9 @@ export function rich(text, { gap = null, doc = document } = {}) {
     if (m.index < at || (m[2] && PRICE.test(m[2]))) continue;
     if (m.index > at) plain(s.slice(at, m.index));
     at = m.index + m[0].length;
-    if (m[1] || m[2]) out.push(maths(m[1] || m[2], { large: !!m[1], doc }));
-    else if (m[3]) out.push(make('strong', rich(m[3], { doc })));
-    else if (m[4]) out.push(make('em', rich(m[4], { doc })));
+    if (m[1] || m[2]) out.push(maths(m[1] || m[2], { large: !!m[1], full: !m[1] && !inside && alone(s, m.index, at), doc }));
+    else if (m[3]) out.push(make('strong', rich(m[3], { doc, inside: true })));
+    else if (m[4]) out.push(make('em', rich(m[4], { doc, inside: true })));
     else if (m[5]) out.push(make('code', [m[5]]));
     else out.push(gap ? gap(gaps++) : make('span', ['\u2003\u2003\u2003'], 'gap'));
   }

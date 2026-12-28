@@ -24,6 +24,8 @@
 .paper .hint, .paper .ask, .paper .counts { font-size: 9pt; color: var(--soft); }
 .paper .ask { margin-top: 2.5mm; }
 .paper math { font-family: 'Cambria Math', 'STIX Two Math', 'Latin Modern Math', math; font-size: 1.1em; }
+.paper math :is(mn, mtext) { font-family: Onest, 'Segoe UI', sans-serif; font-size: 0.94em; }
+.paper math:not([displaystyle], [display]) mfrac > * { font-size: 0.86em; }
 .paper math[display='block'] { margin: 2.5mm 0; font-size: 1.3em; text-align: center; }
 .paper code { font-family: Consolas, monospace; font-size: 0.94em; }
 

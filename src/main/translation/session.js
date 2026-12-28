@@ -110,7 +110,7 @@ class Translation {
 
   async start(language, selected, resumed) {
     this.stop();
-    if (!LANGUAGES.includes(language)) return 'Choose a language in Translate window.';
+    if (!LANGUAGES.includes(language)) return 'Choose a language on the page Translate a window.';
     const target = current(this.ctx);
     if (selected && (String(selected.id) !== String(target.id) || selected.pid !== target.pid || selected.title !== target.title)) {
       throw refused('The selected window changed. Please select it again.');
@@ -124,6 +124,8 @@ class Translation {
       target.address = selected.address;
     }
     this.language = language;
+    // Lines that came back without a translation are not sent again by themselves. Asking anew is a yes to that.
+    if (!resumed) for (const [key, label] of this.cache) if (label === null) this.cache.delete(key);
     const live = this.live = {
       target, language, source: resumed?.source ?? this.source, following: !!resumed, paused: false, opening: true, request: this.ctx.talk.request || 0,
       stage: 'Opening', status: '', charges: resumed?.charges || [], idle: 0, shown: [],
@@ -220,7 +222,7 @@ class Translation {
       live.catchingUp = live.shown.length < drawn.length;
       live.count = count;
       live.stage = '';
-      live.status = !rows.length ? 'No readable text' : !count ? 'Clear the cache to retry' :
+      live.status = !rows.length ? 'No readable text' : !count ? 'I couldn’t translate this' :
         drawn.length ? number(count) + ' in ' + language : 'Already in ' + language;
       if (missing && count) live.status += ' · ' + missing + ' skipped';
       if (live.catchingUp) live.status = 'Updating changed lines';

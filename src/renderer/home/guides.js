@@ -225,7 +225,7 @@ export async function mount(el, { call, on, ui, go, open: first, detail }) {
       { text: 'Read it to me', icon: sign('sound'), run: () => attempt(() => call('read', ids(p))) },
       { text: 'Show it on the board', icon: sign('brush'), run: () => attempt(() => call('board', ids(p))) },
       { text: 'Quiz me on this', icon: sign('quiz'), run: () => quiz(p) },
-      state.practise && { text: 'Practise this', icon: sign('page'), run: () => attempt(async () => (await call('practise', ids(p)), go('sheets'))) },
+      state.practise && { text: 'Practice this', icon: sign('page'), run: () => attempt(async () => (await call('practise', ids(p)), go('sheets'))) },
       { text: 'Explain it to Bob', icon: sign('speak'), run: () => teach(p) },
     ].filter(Boolean)));
     const knows = h('div', { class: 'sg-knows', role: 'group', 'aria-label': `How well you know “${p.title}”` });

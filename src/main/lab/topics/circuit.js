@@ -24,7 +24,7 @@ module.exports = {
     ] },
     { id: 'thread', name: 'In the glowing wire', size: 3e-9, parts: [
       { id: 'at', name: 'Tungsten atoms', at: [560, 560], label: [330, 790], r: 80, what: 'They stay where they are, and tremble.', does: 'Each hit makes them tremble more. That is heat, and when it is enough, light.' },
-      { id: 'el', name: 'Electrons', at: [900, 330], label: [1130, 110], r: 80, out: 'ampa', what: 'They dart about at a thousand kilometres a second, but in all directions.', does: 'Under the push of the battery they drift on by less than a millimetre a second.' },
+      { id: 'el', name: 'Electrons', at: [900, 330], label: [1130, 110], r: 80, out: 'ampa', what: 'They dart about at a thousand kilometers a second, but in all directions.', does: 'Under the push of the battery they drift on by less than a millimeter a second.' },
     ] },
   ],
   charts: [{ name: 'Current by voltage', of: 'volt', lines: [['ampa', 'gold'], ['ampb', 'blue']], y: { unit: 'A', digits: 2, from: 0 }, n: 40 }, { name: 'Power of the lamps by resistance of B', of: 'ohm2', lines: [['wa', 'gold'], ['wb', 'blue']], y: { unit: 'W', digits: 1, from: 0 }, n: 60 }],
@@ -40,6 +40,6 @@ module.exports = {
     { say: 'Now both lamps side by side. Each has the whole height for itself, and glows brighter.', home: true, part: null, set: { way: 1 } },
     { say: 'Your turn: find out which lamp glows more, the one with much or the one with little resistance.' },
   ],
-  near: [['power', 'Where the electricity comes from'], ['heart', 'A pump, pipes and resistance: the same rules'], ['neural', 'Millions of tiny switches learn to recognise a cat'], ['ramp', 'Going down a slope, too'], ['Transistor', 'A switch that is moved by electricity'], ['Lightning', 'When the height gets too great for the air']],
+  near: [['power', 'Where the electricity comes from'], ['heart', 'A pump, pipes and resistance: the same rules'], ['neural', 'Millions of tiny switches learn to recognize a cat'], ['ramp', 'Going down a slope, too'], ['Transistor', 'A switch that is moved by electricity'], ['Lightning', 'When the height gets too great for the air']],
   simple: 'The lamps keep the same resistance here. A real one has ten times as much when it glows as when it is cold. The battery is a perfect one of 2.5 ampere hours.',
 };

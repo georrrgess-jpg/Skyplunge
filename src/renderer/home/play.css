@@ -6,24 +6,19 @@
   grid-template-columns: minmax(0, 1fr) minmax(216px, 39%);
   align-items: center;
   gap: 16px;
-  padding: clamp(18px, 4cqi, 32px);
-  margin-bottom: var(--gap-6);
+  padding: var(--gap-5);
+  margin-bottom: var(--gap-5);
   background: radial-gradient(ellipse 66% 125% at 94% 8%, color-mix(in srgb, var(--s2) 12%, transparent), transparent), var(--tile);
 }
 .play-copy { display: grid; gap: 14px; justify-items: start; }
 .play-status { color: var(--area); font-size: var(--t-2); font-weight: var(--w-2); }
 .play-intro p { color: var(--dust); line-height: var(--lh); font-size: var(--t-3); max-width: 44ch; text-wrap: pretty; }
-.play-copy h2 { margin-top: 4px; font-size: clamp(20px, 3.45cqi, 29px); line-height: var(--lh-1); font-weight: var(--w-3); letter-spacing: -.03em; text-wrap: balance; }
-.play-copy b { color: var(--cream); font-weight: var(--w-2); }
-/* The examples keep their lines apart, and get the width they need, when the text is larger. */
-.play-home .says { grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(230px * var(--text, 1))), 1fr)); }
-.play-home .say { line-height: 1.28; }
-.play-home .say small { line-height: 1.42; }
+.play-copy h2 { font-size: var(--t-5); line-height: var(--lh-1); font-weight: var(--w-3); letter-spacing: -.03em; text-wrap: balance; }
 .play-preview { position: relative; height: 180px; width: 100%; max-width: 320px; justify-self: center; color: var(--area); }
 .play-app {
   position: absolute;
-  inset: 74px 6% 18px 29%;
-  border-radius: 10px 10px 0 0;
+  inset: 74px 6% 18px 14%;
+  border-radius: var(--r-2) var(--r-2) 0 0;
   background: linear-gradient(to bottom, var(--fill-2) 23px, transparent 23px), var(--ink-2);
   box-shadow: inset 0 0 0 1px var(--line-2);
   display: flex;
@@ -31,19 +26,42 @@
   padding: 9px 12px;
 }
 .play-app canvas { position: absolute; left: 44%; top: 0; translate: -50% -83%; }
-.play-app::after { content: ''; position: absolute; inset: 39px 20% auto 10%; height: 5px; border-radius: 9px; background: var(--line-2); box-shadow: 0 12px var(--line); }
+.play-app::after { content: ''; position: absolute; inset: 39px 20% auto 10%; height: 5px; border-radius: 99px; background: var(--line-2); box-shadow: 0 12px var(--line); }
 .play-preview i { width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
 .play-preview i + i { opacity: .58; }
 .play-preview i:last-of-type { opacity: .34; }
-.play-shelf { position: absolute; inset: auto 0 0; display: flex; justify-content: center; gap: 5px; padding: 5px; border-radius: 4px 4px 8px 8px; background: var(--fill-2); box-shadow: inset 0 1px var(--line-2); }
+.play-shelf { position: absolute; inset: auto 0 0; display: flex; justify-content: center; gap: 5px; padding: 5px; border-radius: 4px 4px var(--r-1) var(--r-1); background: var(--fill-2); box-shadow: inset 0 1px var(--line-2); }
 .play-shelf i { width: 9px; height: 9px; border-radius: 3px; }
 .play-preview svg { width: 100%; height: 100%; stroke: currentColor; stroke-linejoin: round; }
 .play-pointer { position: absolute; width: 25px; height: 25px; right: 14%; bottom: 28px; rotate: -8deg; }
 .play-pointer svg { stroke: var(--ink); stroke-width: 1.5; fill: var(--cream); }
-.play-arc { position: absolute; inset: 1px 49% 16px 4%; }
-.play-arc svg { fill: none; stroke-linecap: round; stroke-width: .38; stroke-dasharray: .21 1.35; opacity: .65; }
 @container play (max-width: 534px) {
   .play-intro { grid-template-columns: minmax(0, 1fr); }
   .play-preview { max-width: 250px; }
 }
 @container play (max-width: 240px) { .play-preview { display: none; } }
+
+/* Help in a game: three words that say more each time, the games so far, and the windows to choose a new one from */
+#games { scroll-margin-top: var(--gap-4); }
+#games .note { margin-bottom: var(--gap-3); }
+.pl-levels { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(200px * var(--text))), 1fr)); gap: var(--gap-3) var(--gap-5); }
+.pl-levels > div { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 12px; }
+.pl-levels > div > span { grid-row: 1 / 3; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: color-mix(in srgb, var(--area) 15%, transparent); color: var(--area); font-size: var(--t-2); font-weight: var(--w-3); }
+.pl-levels b { font-size: var(--t-3); font-weight: var(--w-2); }
+.pl-levels p { font-size: var(--t-2); color: var(--dust); }
+.pl-form { display: grid; gap: var(--gap-3); margin-top: var(--gap-3); }
+.pl-form [hidden] { display: none; }
+.pl-form .note, .pl-form .k-fold { margin: 0; }
+.pl-found { display: grid; gap: 4px; }
+.pl-game { display: flex; align-items: center; gap: 12px; padding: 8px 12px 8px 8px; border-radius: var(--r-2); text-align: left; background: var(--fill); transition: background var(--d-quick); }
+.pl-game:hover { background: var(--fill-2); }
+.pl-game[aria-pressed='true'] { background: var(--pick); box-shadow: inset 0 0 0 1px var(--ring); }
+.pl-game .letter { flex: none; width: 36px; height: 36px; border-radius: var(--r-1); }
+.pl-game > span:not(.letter) { flex: 1; min-width: 0; }
+.pl-game :is(b, small) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pl-game b { font-size: var(--t-3); font-weight: var(--w-2); }
+.pl-game small { font-size: var(--t-2); color: var(--dust); }
+.pl-game > svg { flex: none; width: 18px; height: 18px; fill: none; stroke: var(--area); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.pl-clues { display: grid; gap: var(--gap-3); margin: 0; padding: 0; list-style: none; }
+.pl-clues li { font-size: var(--t-2); line-height: var(--lh); color: var(--dust); user-select: text; }
+.pl-clues b { color: var(--cream); font-weight: var(--w-2); }

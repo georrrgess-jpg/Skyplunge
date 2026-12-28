@@ -25,15 +25,15 @@ const GUIDE = [
 ].join('\n');
 
 const WAIT = {
-  competitive: 'Game sidekick is quiet during competitive or online play.',
-  private: 'Game sidekick is paused because the window may contain private information.',
+  competitive: 'I stay quiet in competitive and online matches, so that it’s fair for everybody.',
+  private: 'I took no picture, because this window may show something private.',
   uncertain: 'I couldn’t verify solo play and the scene. Show the area and objective clearly, then ask again.',
   search: 'I couldn’t verify a guide for that scene. Show the quest name and location, then ask again.',
   picture: 'I couldn’t read the game window. Check borderless mode and ask again when the game is visible.',
-  budget: 'Game sidekick has reached the session limit. Check Pace and cost before asking again.',
+  budget: 'Your spending limit is reached. You can change it in Settings, under Pace and cost.',
   key: 'Add an OpenAI key in Settings before asking about a game picture.',
-  changed: 'Game sidekick paused because the window or play mode changed. Ask again when you’re ready.',
-  busy: 'Game sidekick paused while another request is active. Finish that first, then ask again.',
+  changed: 'The window changed, so I stopped. Ask again when you’re back in the game.',
+  busy: 'I’m still busy with something else. Ask again when that is done.',
 };
 class Pause extends Error {
   constructor(reason) {

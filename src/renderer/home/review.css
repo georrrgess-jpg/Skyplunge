@@ -1,16 +1,21 @@
 /* A short, scrollable checklist keeps the decision visible even for thousands of files. */
-.review-panel { background: var(--tile); box-shadow: var(--tile-light); border-radius: var(--r-4); padding: clamp(14px, 3vw, 26px); }
-.review-panel h2 { margin: 0; font-size: var(--t-4); font-weight: var(--w-2); }
-.review-compose, .review-row span { display: grid; gap: 14px; min-width: 0; }
-.review-compose textarea { width: 100%; resize: vertical; min-height: 76px; }
-.review-panel p, .review-row small { color: var(--dust); font-size: var(--t-2); line-height: 1.5; margin: 0; }
-.review-tools, .review-panel footer { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding-block: 14px; }
-.review-tools strong { margin-right: auto; color: var(--tint); font-size: var(--t-2); }
-.review-rows { max-height: min(48vh, 620px); overflow-y: auto; border-block: 1px solid var(--line-2); }
-.review-row { display: flex; align-items: center; gap: 14px; padding: 14px 10px; cursor: pointer; font-size: var(--t-3); }
+.review-panel > header { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; min-height: var(--hit); margin-bottom: 12px; }
+.review-panel h2 { font-size: var(--t-4); font-weight: var(--w-2); letter-spacing: -0.018em; line-height: var(--lh-1); }
+.review-tag { padding: 2px 9px; border-radius: 99px; font-size: var(--t-1); font-weight: var(--w-2); background: color-mix(in srgb, var(--area) 15%, transparent); color: var(--area); }
+.review-tools { display: flex; align-items: center; gap: 4px; margin: -5px -14px -5px auto; font-size: var(--t-2); color: var(--dust); }
+.review-rows { padding: 0; max-height: min(56vh, 620px); overflow-y: auto; }
+.review-row { display: flex; align-items: flex-start; gap: 14px; padding: 14px 16px; cursor: pointer; font-size: var(--t-3); line-height: var(--lh); transition: background var(--d-quick); }
 .review-row + .review-row { border-top: 1px solid var(--line); }
-.review-row span { gap: 4px; overflow-wrap: anywhere; white-space: pre-wrap; }
-.review-row input { flex: none; appearance: auto; width: 18px; height: 18px; accent-color: var(--bob); cursor: pointer; }
-.review-row:focus-within, .review-row:hover { background: var(--pick); }
-.review-panel footer { padding-bottom: 0; justify-content: space-between; gap: 12px; }
-.review-panel footer p { flex: 1 1 210px; }
+.review-row span { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; transition: opacity var(--d-quick); }
+.review-row small { font-size: var(--t-2); color: var(--dust); }
+.review-row input { flex: none; appearance: auto; width: 18px; height: 18px; margin: calc((1lh - 18px) / 2) 0; accent-color: var(--bob); cursor: pointer; }
+.review-row:has(input:not(:checked)) bdi { text-decoration: line-through; color: var(--dust); }
+.review-row:focus-within, .review-row:hover { background: var(--fill); }
+.review-panel > .note { margin: 14px 0; }
+.review-panel > .group { margin-bottom: 14px; }
+.review-art { display: grid; gap: 7px; width: 64%; }
+.review-art i { display: flex; align-items: center; gap: 7px; height: 11px; }
+.review-art i::before { content: ''; flex: none; width: 11px; height: 11px; border-radius: 3px; box-shadow: inset 0 0 0 1.5px currentColor; }
+.review-art i.on::before { background: currentColor; }
+.review-art i::after { content: ''; flex: 1; height: 4px; border-radius: 99px; background: currentColor; opacity: 0.35; }
+.review-art i.on:first-child::after { margin-right: 12%; }

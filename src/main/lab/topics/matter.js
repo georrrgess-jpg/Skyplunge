@@ -36,7 +36,7 @@ module.exports = {
   charts: [{ name: 'Temperature on the way', of: 'time', lines: [['temp', 'coral']], y: { digits: 0 }, n: 200 }, { name: 'Where water boils, by height', of: 'high', lines: [['boil', 'teal']], y: { digits: 0 }, n: 40 }],
   tries: [
     { do: 'Stop when half of the ice has melted. What does the thermometer say?', hint: 'Go slowly with the time, or use a small flame.', when: 'abs(ice - 50) < 4', so: 'Zero degrees, from the first drop to the last bit of ice. All the heat goes into breaking the hold. That is why ice keeps drinks cold.' },
-    { do: 'Make water boil below 90 degrees.', hint: 'Go where the air is thin.', when: 'boil < 90', so: 'Above 3,000 metres it boils below 90 degrees, and potatoes take much longer. A pressure cooker does the opposite: it boils at 120.' },
+    { do: 'Make water boil below 90 degrees.', hint: 'Go where the air is thin.', when: 'boil < 90', so: 'Above 3,000 meters it boils below 90 degrees, and potatoes take much longer. A pressure cooker does the opposite: it boils at 120.' },
     { do: 'Turn all of it into steam within 15 minutes.', hint: 'A larger flame, or less in the pot.', when: '(gas > 99) * (t < 15)', so: 'Boiling away takes more than five times as much heat as warming from zero to a hundred. So steam burns so badly: it gives all of that back.' },
   ],
   notice: [

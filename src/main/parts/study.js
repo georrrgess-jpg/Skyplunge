@@ -13,6 +13,7 @@ const { startOf, mastery, stages, strength } = require('../study/schedule');
 const { Exam, score, told: toldExam } = require('../study/exam');
 const { Pairs, pairIn } = require('../study/pairs');
 const { WAYS, gapOf, forPairs, kindOf } = require('../study/ways');
+const { forOthers: elsewhere } = require('../study/aside');
 const { planOf, seenBy, minutesFor } = require('../study/plan');
 const { parse, csv } = require('../study/exchange');
 const { explain, told: toldWhy, forBoard } = require('../study/explain');
@@ -22,16 +23,11 @@ const turnOf = require('../learn/turn');
 const onBoard = require('../learn/board');
 
 const IDLE_MS = 10 * 60e3; // without an answer for so long, what is said is for others again
+const FRESH_MS = 60e3; // and so soon when they are not on its page: they have gone on to something else
 const LATELY_MS = 30 * 60e3; // so long "what did I get wrong?" is about the last round
 const LOOK_MS = 5 * 60e3; // how often he looks whether a reminder is due
 const HEAT = 84; // days of the calendar on the page
 const PAGE_FIRST = 'Open “Study” in my window to add notes, copy a text and say “quiz me on what I copied”, or name a topic: “make cards about the French Revolution”.';
-// How an order or a question begins. An answer that is right comes first, so "open circuit" is still one.
-const POLITE = `(?:(?:hey|ok|okay|so|now|please|and|also|quickly|can you|could you|would you|will you|let[’']?s|how about you|i (?:want|need) you to|i(?:[’']d| would) like (?:you )?to|help me(?: to)?) )*`;
-const ORDER = new RegExp(`^${POLITE}(?:bob\\b|(?:open|close|play|pause|turn|set|write|send|type|click|press|search|google|find|show|tell|give|explain|translate|summari[sz]e|remind|call|text|email|message|start|launch|switch|mute|delete|move|rename|draw|paint|graph|make|create|code|build|put|read|scroll|save|copy|paste|add|cancel|go to|order|buy|book|schedule|clean|organi[sz]e|sort|fix|check|do my|let me know|watch|look (?:up|at))\\b(?= .))`, 'i');
-const THANKS = /^(?:(?:ok(?:ay)?|great|cool|nice)[ ,]+)*(?:thanks|thank you|cheers)(?: (?:a lot|so much|very much|bob))*[.!\s]*$/i; // one that is right has been taken as the answer before
-const MAYBE = /^(?:um+[ ,]+|uh+[ ,]+|hmm+[ ,]+)*(?:is|was) (?:it|that)(?: maybe| perhaps)? (?:the|an?) [\p{L}\d' -]{2,40}[?\s]*$/iu; // "is it the nucleus?", with some doubt
-const ASKS = /\?\s*$|^(?:and |but |so )?(?:what|who|whose|when|where|how|which|why|is|are|do|does|did|can|could|will|would|should|any idea|i wonder)(?:[’']s|[’']re)?\b|^(?:good ?night|goodbye|bye|time for bed)\b/i;
 const LISTS = /\.(?:csv|tsv|txt)$/i; // it may hold cards that are ready made
 const HELD = /^(?:(?:my |study |class |all )*(?:notes?|cards?|flash ?cards?|decks?|documents?|files?|summary))$/i; // a name that names nothing
 
@@ -52,6 +48,7 @@ module.exports = (ctx) => {
   const deps = { decks, once, may: () => !!settings.key(), random: ctx.study?.random };
   const quiz = new Quiz(deps), exam = new Exam(deps), pairs = new Pairs(deps);
   let making = null; // { name, done, all, stop }
+  let seen = false, left = 0; // whether they have the page in front of them, and since when no more
 
   // --- being heard ------------------------------------------------------------------------------
   /** For what comes by itself or from the page: in the bar and aloud if he is up, else only on the page. */
@@ -307,11 +304,13 @@ module.exports = (ctx) => {
     return told(`Got it, ${deck.name} is ${dayText(day, decks.today)}. ${unseen ? `I’ll spread the ${unseen} new cards so you’ve seen them all before. ` : ''}${all ? `${cap(many(all, 'card'))} for today.` : 'Nothing for today.'}`);
   }
 
+  /** Whether what is said now is likely meant for it: its page is in front, or it has asked just now. A quiz that lies open
+   *  behind other work hears only its own name and an answer that is right. @param at when they last had to do with it */
+  const listens = (at) => { const now = Date.now(); return now - at < IDLE_MS && (seen || now - Math.max(at, left) < FRESH_MS + quiz.line.length * 60); };
+  const NAMED = /\b(?:quiz|questions?|cards?|test|exam|round|session|studying|hint|clue)\b/i;
   /** Whether it is plainly for somebody else: an order, a question to Bob, or what another part of him understands. */
   function forOthers(text) {
-    if (ORDER.test(text.trim()) || plan(text, talk.env).steps.length) return true;
-    if (THANKS.test(text.trim())) return true;
-    if (ASKS.test(text.trim()) && !MAYBE.test(text.trim())) return true;
+    if (elsewhere(text, (exam.going ? exam.item?.a : quiz.card?.a) || '') || plan(text, talk.env).steps.length) return true;
     if (text.trim().split(/\s+/).length < 3) return false;
     return talk.skills.some((s) => {
       try {
@@ -361,7 +360,7 @@ module.exports = (ctx) => {
         const over = missedLately();
         return over && !turn.later('studied', text, about) ? does(async () => told(over.text)) : null;
       }
-      if (exam.going && !quiz.going && !others && Date.now() - exam.now.at < IDLE_MS) {
+      if (exam.going && !quiz.going && !others && Date.now() - exam.now.at < IDLE_MS && (listens(exam.now.at) || (NAMED.test(text) && examining(text)))) {
         const run = inExam(text, spoken);
         if (run) return does(run, 'certain');
       }
@@ -371,7 +370,7 @@ module.exports = (ctx) => {
         return told(over ? pairsOver() : ok ? 'Right.' : 'Not those two.');
       });
       const another = said && (said.act !== 'quiz' || said.sure) && !during(text) && !(said.way && (!said.name || quiz.now?.list.some((d) => d === decks.named(said.name)))); // "quiz me on history", in the middle of biology
-      if (quiz.going && !another && !others && Date.now() - quiz.now.at < IDLE_MS) {
+      if (quiz.going && !another && !others && Date.now() - quiz.now.at < IDLE_MS && (listens(quiz.now.at) || (NAMED.test(text) && during(text)) || (quiz.chooses(text, spoken) ? /^\W*[a-h]\W*$/i.test(text) : quiz.reads(text, spoken) === 'right'))) {
         if (quiz.now.held) return forOthers(text) && !during(text) ? null : does(async () => { // the page still shows the one before
           quiz.now.held = false;
           const act = during(text);
@@ -389,6 +388,8 @@ module.exports = (ctx) => {
         if (act && !(open && act === 'mine')) return does(async () => told(await follow(act, text)));
         if (open && SETTLES.test(text.trim())) return does(async () => told(quiz.settle(text.replace(/’/g, "'"))));
         if (!text.trim() || aside(text) || (/^(?:unsure|wrong)$/.test(quiz.reads(text, spoken)) && forOthers(text))) return null;
+        // With answers to choose from, or the back in sight, only a few words can be a try that went wrong.
+        if ((open || /choice|truefalse/.test(quiz.posed?.way)) && quiz.reads(text, spoken) !== 'right' && text.trim().split(/\s+/).length > (open ? 3 : 5)) return null;
         return does(async () => {
           const reply = await quiz.answer(text, { spoken });
           return reply === null ? null : reply ? told(reply) : true; // null: it was no answer at all, so somebody else has it
@@ -490,6 +491,8 @@ module.exports = (ctx) => {
   const kindOfText = (text) => { const n = parse(text).length; return n ? { kind: 'cards', n, sample: parse(text).slice(0, 3).map(({ q, a }) => ({ q, a })) } : isTopic(text) ? { kind: 'topic' } : { kind: 'notes' }; };
   home.page('study', {
     view,
+    /** The page is in front of them, or no longer. */
+    seen: (on) => void ((seen = on === true) || (left = Date.now())),
     save: () => decks.save(),
     room: () => void ctx.shell.openExternal('ms-settings:storagesense'),
     cards: (id) => one(id).cards.map(({ id: c, q, a, also, hint, topic, from, due, general, why, ...card }) => ({ id: c, q, a, also, hint, topic, from, general, why: !!why, sits: strength(card, decks.today), stage: stages([card]).indexOf(1), due: due === null ? 'New' : due <= decks.today ? 'Today' : cap(dayText(due, decks.today).replace(/^on /, '')) })),
@@ -543,7 +546,7 @@ module.exports = (ctx) => {
       pairs.stop();
       const how = { way: Object.hasOwn(WAYS, way) ? way : 'type', most: Number(most) || 0 };
       const q = some ? quiz.start(list, { ...how, ids: some }) : pick === 'hard' ? quiz.start(id ? list : decks.decks, { ...how, pick }) : quiz.start(list, { ...how, all: !!all, topic: topic ? String(topic) : '' });
-      if (!q) throw new Error('Nothing is due. You can still practise.');
+      if (!q) throw new Error('Nothing is due. You can still practice.');
       return speaks(q);
     },
     async answer(text) {

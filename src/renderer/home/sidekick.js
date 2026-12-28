@@ -1,178 +1,150 @@
-// Manage local notes and confirm a running game. Only a direct question in
-// the game can ask for a picture, never a button on this page.
+// Help in a game, a part of the page Play: the games so far, and a new one. Nothing here takes a picture, that is only done by
+// what one says in the game itself. What one wrote down about a game is shown in a private visit, which ends with the dialog.
 import { ICONS } from '../icons.js';
 
-export async function mount(el, { call, on, ui, go }) {
-  const { h, head, icon, button, acts, labelled, dialog, toast } = ui;
-  let state = await call('enter'), closeBox, gone = false, version = 0;
-  const { session, limits } = state, ask = (name, data) => call(name, { session, ...data });
-  const shell = h('div', { class: 'sidekick-home' });
-  const status = h('p', { role: 'status', class: 'sk-status' });
-  const note = (text) => h('p', { class: 'sk-note' }, text);
-  const label = (id, text) => h('span', { class: 'sk-label' }, icon(...ICONS[id]), text);
-  const option = (value, text) => h('option', { value }, text);
-  const act = (name, run, kind) => button(name, async (e) => {
-    const b = e.currentTarget;
-    if (b.disabled || b.hasAttribute('aria-busy') || gone) return;
-    try { await ui.busy(b, () => run(e)); }
-    catch (err) { if (!gone) toast(err.message); }
-  }, kind);
-  const show = (next) => {
-    if (gone) return;
-    version++;
-    state = next;
-    draw();
-  };
-  async function refresh() {
-    const check = ++version;
-    try {
-      const next = await ask('view');
-      if (!gone && check === version && !closeBox) show(next);
-    } catch (e) { if (!gone) toast(e.message); }
-  }
-  const box = (options) => {
+export async function games({ ask: other, ui, go }) {
+  const { h, icon, button, acts, row, rows, group, section, notes, note, field, input, area, dialog, sure, toast, ago, letter } = ui;
+  const ask = (name, data) => other('sidekick', name, data);
+  let state = await ask('list'), gone = false, closeBox = null, session = null;
+  const el = h('div', { id: 'games' });
+
+  /** One visit for one dialog: his window cannot be read or recorded meanwhile. */
+  async function visit(open) {
     if (gone || closeBox) return;
-    closeBox = dialog({ ...options, immediate: true, onclose: () => { closeBox = null; } });
+    closeBox = () => {}; // a second press meanwhile opens nothing
+    try {
+      const seen = await ask('enter');
+      session = seen.session;
+      const own = (name, data) => ask(name, { session, ...data });
+      closeBox = open(await own('view'), own, seen.limits, end) || (() => {});
+    } catch (e) { end(); toast(e.message); }
+  }
+  function end() {
+    closeBox = null;
+    if (session) ask('leave', session).catch(() => {});
+    session = null;
+    refresh();
+  }
+  /** Something that can go wrong at a field is said there, and the dialog stays open. */
+  function wrong() {
+    const p = note('', 'bad');
+    p.setAttribute('role', 'alert');
+    p.hidden = true;
+    return Object.assign(p, { say: (words = '') => { p.querySelector('span').textContent = words; p.hidden = !words; } });
+  }
+  const saves = (words, run, error) => {
+    const b = button(words, () => ui.busy(b, run).catch((e) => gone || error.say(e.message)), 'main');
+    return b;
   };
-  const cancel = (close) => button('Cancel', () => close(), 'quiet');
-  function choose(list) {
-    const choice = h('select', { class: 'input' }, option('', 'Choose a window'), list.map((g) => option(g.token, g.title)));
-    const name = h('input', { class: 'input', maxlength: limits.name, placeholder: 'Full game title', autocomplete: 'off' });
-    const mode = h('select', { class: 'input' }, option('', 'Choose a mode'), option('solo', 'Single-player'), option('competitive', 'Competitive or online'));
-    const check = h('input', { type: 'checkbox' });
-    const confirm = h('label', { class: 'sk-check' }, check, 'I’m playing solo in a borderless window. I’ll pause Game sidekick before joining online play.');
-    const reason = note(''), error = h('p', { role: 'alert', class: 'sk-error' });
-    let save;
-    const selected = () => list.find((g) => g.token === choice.value);
-    function valid() {
-      const solo = mode.value === 'solo';
-      confirm.hidden = !solo;
-      save.disabled = !selected() || !name.value.trim() || !mode.value || (solo && !check.checked);
-      reason.textContent = selected()?.locked ? 'This looks like online play. I’ll stay quiet and take no pictures.' :
-        solo ? 'Select this window again after restarting a game that supports multiplayer or one you added yourself.' :
-          mode.value ? 'I’ll stay quiet and take no pictures in this game.' : 'I skip browser tabs, launchers and private windows.';
-    }
-    function changed() {
+
+  const add = () => visit((_, own, limits, onclose) => {
+    let list = [], token = '', mode = '', save;
+    const error = wrong(), found = h('div', { class: 'pl-found' }), selected = () => list.find((g) => g.token === token);
+    const name = input({ maxlength: limits.name, placeholder: 'What is it called?', autocomplete: 'off', oninput: () => check() }), named = field('Name of the game', name);
+    const how = h('div', {});
+    const small = note('', 'safe'), words = small.querySelector('span');
+    function check(again) {
       const game = selected();
-      error.textContent = '';
-      name.value = game?.name || '';
-      name.disabled = !game || !!game.name;
-      mode.value = game?.locked || game?.mode === 'competitive' ? 'competitive' : '';
-      mode.disabled = !game || !!game.locked;
-      check.checked = false;
-      valid();
+      named.hidden = !game || !!game.name;
+      how.hidden = !game || game.locked;
+      how.replaceChildren(ui.seg('How you play', [['solo', 'I play alone'], ['competitive', 'With or against others']], mode, (v) => ((mode = v), check(true))));
+      if (!mode) how.querySelector('button').tabIndex = 0;
+      if (again === true) how.querySelector('[aria-checked=true]').focus();
+      small.hidden = !game;
+      words.textContent = game?.locked || mode === 'competitive' ? 'I stay quiet in this game and take no pictures, so that it’s fair for everybody.'
+        : 'I only look when you ask me, one picture each time. Before you join others online, say “pause game help”.';
+      if (save) save.disabled = !game || !mode || !(game.name || name.value.trim());
     }
-    choice.addEventListener('change', changed);
-    name.addEventListener('input', valid);
-    mode.addEventListener('change', () => { check.checked = false; valid(); });
-    check.addEventListener('change', valid);
-    const reload = act('Refresh list', async () => {
-      list = await ask('windows');
-      choice.replaceChildren(option('', list.length ? 'Choose a window' : 'No eligible windows'), ...list.map((g) => option(g.token, g.title)));
-      changed();
-      choice.focus();
-    });
-    box({
-      title: 'Choose an open game',
-      text: 'Start the game first, then select its window. Checking this list stays on your PC and takes no pictures.',
-      first: choice,
-      body: h('div', { class: 'sk-form' }, h('div', { class: 'sk-choice' }, labelled('Game window', choice), reload),
-        labelled('Game name', name), labelled('Play mode', mode), reason, confirm, error),
-      acts: (close) => {
-        save = act('Save game', async () => {
-          try {
-            const next = await ask('register', { token: choice.value, name: name.value, mode: mode.value, confirmed: check.checked });
-            close();
-            show(next);
-            toast(mode.value === 'solo' ? 'Saved. Return to the game to ask for help.' : 'Saved. Game sidekick will stay quiet.');
-          } catch (e) { error.textContent = e.message + ' Refresh the list to try again.'; }
-        }, 'main');
-        if (!list.length) choice.firstChild.textContent = 'No eligible windows';
-        changed();
-        return acts({ quiet: cancel(close), main: save });
+    function draw() {
+      found.replaceChildren(...(list.length ? list.map((g) => h('button', { class: 'pl-game', 'aria-pressed': String(g.token === token), onclick: () => {
+        token = g.token;
+        mode = g.locked ? 'competitive' : ''; // whether they play alone now, only they can say
+        name.value = g.name;
+        error.say();
+        draw();
+        check();
+      } }, letter(g.name || g.title), h('span', {}, h('b', {}, g.name || g.title), g.name && g.name !== g.title && h('small', {}, g.title)), g.token === token && icon(...ICONS.check)))
+        : [ui.empty('I see no game', 'Start it in a borderless window, then look again. I leave out browsers, launchers and private windows.', { mark: icon(...ICONS.sidekick) })]));
+    }
+    const look = () => own('windows').then((all) => { list = all; token = ''; draw(); check(); }, (e) => gone || error.say(e.message));
+    const close = dialog({
+      title: 'Which game are you playing?', text: 'Start it first, then press it here. I look at the names of your windows and take no picture.', immediate: true, onclose,
+      body: h('div', { class: 'pl-form' }, found, named, how, small, error),
+      acts: (shut) => {
+        save = saves('Add', async () => {
+          const next = await own('register', { token, name: name.value || selected()?.name, mode, confirmed: mode === 'solo' });
+          shut();
+          toast(next.games.find((g) => g.id === next.selected)?.mode === 'competitive' ? 'Added. I’ll stay quiet there.' : 'Added. Go back to your game and say “I’m stuck”.');
+        }, error);
+        return acts({ away: button('Look again', look), quiet: button('Cancel', () => shut()), main: save });
       },
     });
-  }
-  function edit(game) {
-    const build = h('textarea', { class: 'input', maxlength: limits.build, rows: 2, placeholder: 'Archer, light armor, frost damage', autocomplete: 'off' }, game.build);
-    const progress = h('textarea', { class: 'input', maxlength: limits.progress, rows: 2, placeholder: 'Find the tower key before crossing the bridge', autocomplete: 'off' }, game.progress);
-    const locked = game.mode === 'competitive';
-    const quiet = h('input', { type: 'checkbox', checked: locked, disabled: locked });
-    const old = [...game.tips].reverse().map((tip) => h('li', {}, h('b', {}, tip.level, tip.topic && ' · ' + tip.topic),
-      h('p', {}, tip.text), tip.source && h('small', {}, 'Guide from ' + tip.source)));
-    const error = h('p', { role: 'alert', class: 'sk-error' });
-    box({
-      title: game.name, first: build,
-      text: [game.place, game.quest].filter(Boolean).join(' · ') || 'These notes belong to this game only.',
-      body: h('div', { class: 'sk-form' }, labelled('My build', build), labelled('My progress', progress),
-        h('label', { class: 'sk-check' }, quiet, 'Stay quiet for competitive or online play'),
-        note(locked ? 'To play solo again, choose the running game window and confirm its mode.' : 'Say “remind me what I was doing” to hear a recap without a new picture.'),
-        old.length > 0 && h('details', {}, h('summary', {}, 'Previous guidance (' + old.length + ')'), h('ol', { class: 'sk-tips' }, old)), error),
-      acts: (close) => acts({ quiet: cancel(close), main: act('Save notes', async () => {
-        try {
-          const next = await ask('save', { id: game.id, at: game.at, build: build.value, progress: progress.value, quiet: quiet.checked });
-          close();
-          show(next);
-          toast('Game notes saved on this PC.');
-        } catch (e) { error.textContent = e.message; }
-      }, 'main') }),
-    });
-  }
-  function forget(game) {
-    box({
-      title: 'Forget ' + game.name + '?',
-      text: 'Remove this registration, build, progress and previous guidance from this PC. You can’t undo this.',
-      acts: (close) => acts({ quiet: cancel(close), main: act('Forget game', async () => {
-        const next = await ask('forget', { id: game.id });
-        close();
-        show(next);
-        toast('Game forgotten.');
-      }, 'danger') }),
-    });
-  }
-  function draw() {
-    const pause = act(state.paused ? 'Resume sidekick' : 'Pause sidekick', async () => {
-      show(await ask('pause', { paused: !state.paused }));
-      shell.querySelector('.page-head button')?.focus();
-    });
-    status.textContent = state.status || (state.paused ? 'Paused. No pictures or guidance until you resume.' : '');
-    const add = act('Choose game', async () => choose(await ask('windows')), 'flow');
-    const level = (number, name, text) => h('li', {}, h('span', {}, number), h('div', {}, h('b', {}, name), note(text)));
-    const intro = h('section', { class: 'card sk-intro' },
-      h('div', { class: 'sk-first' }, label('sidekick', 'Single-player · Borderless'),
-        h('h2', {}, 'Say “I’m stuck”'),
-        note('With your game in front, I’ll check one picture and search for your quest. I’ll start with the smallest clue.'),
-        h('div', { class: 'sk-buttons' }, add, !state.key && button('Add OpenAI key', () => go('settings'), 'quiet'))),
-      h('ol', { class: 'sk-levels' }, level(1, 'Nudge', 'One thing to notice'), level(2, 'Say “hint”', 'A clearer next step'), level(3, 'Say “answer”', 'The solution, when you want it')));
-    const rows = state.games.map((game) => ui.row({
-      title: game.name, mark: icon(...ICONS[game.mode === 'competitive' ? 'lock' : 'sidekick']),
-      sub: game.mode === 'competitive' ? 'Quiet for online play' : [game.place, game.quest || game.progress || game.build].filter(Boolean).join(' · ') || 'Single-player',
-      acts: [button('Notes', () => edit(game)), button('Forget', () => forget(game), 'quiet')],
-    }));
-    const library = rows.length ? ui.group('Your games', ...rows) : note('Supported solo games appear here after your first clue. For a new game or one with multiplayer, choose its window first.');
-    const privacy = h('section', { class: 'sk-privacy' }, label('shield', 'Only when you ask'),
-      note('“Weak spot?” and “Is this sword better?” each use one picture too. Hints, answers and recaps use no new pictures.'),
-      note('OpenAI gets the requested picture, then game details and relevant notes for guidance. Searches and model calls use your API credit. Pictures aren’t saved.'),
-      note('I stay quiet in competitive matches. I never read game memory, inject into a game or press keys.'));
-    shell.replaceChildren(head('Game sidekick', 'Get a short spoken clue while you play.', pause), status, intro,
-      ...(!state.memory ? [note('Memory is off. Automatic game notes and recaps are paused.')] : []),
-      ...(!state.windows ? [note('Game pictures require Windows.')] : []), library, privacy);
-  }
-  on((event) => {
-    if (gone) return;
-    status.textContent = event?.status || '';
-    if (!closeBox) refresh();
+    draw();
+    check();
+    look();
+    return close;
   });
+
+  const open = (id) => visit((seen, own, limits, onclose) => {
+    const game = seen.games.find((g) => g.id === id);
+    if (!game) return void onclose();
+    const error = wrong(), locked = game.mode === 'competitive';
+    const progress = area({ value: game.progress, maxlength: limits.progress, rows: 2, placeholder: 'Looking for the tower key' });
+    const build = area({ value: game.build, maxlength: limits.build, rows: 2, placeholder: 'Archer, light armor, frost damage' });
+    let quiet = locked;
+    const old = [...game.tips].reverse();
+    return dialog({
+      title: game.name, text: [game.place, game.quest].filter(Boolean).join(' · ') || 'What you write here makes my clues fit better.', immediate: true, onclose,
+      body: h('div', { class: 'pl-form' }, field('Where you are', progress), field('Your character', build),
+        locked ? note('I stay quiet in this game. If you play it alone now, add it once more.', 'safe') : group('', ui.switchRow({ title: 'Stay quiet in this game', sub: 'For matches with others', on: false, change: (on) => { quiet = on; } })),
+        old.length > 0 && ui.fold(`Earlier clues (${old.length})`, h('ol', { class: 'pl-clues' }, ...old.map((t) => h('li', {}, h('b', {}, [t.level[0].toUpperCase() + t.level.slice(1), t.topic].filter(Boolean).join(' · ')), h('p', {}, t.text), t.source && h('small', {}, `From ${t.source}`))))), error),
+      acts: (shut) => acts({ quiet: button('Cancel', () => shut()), main: saves('Save', async () => {
+        await own('save', { id: game.id, at: game.at, build: build.value, progress: progress.value, quiet });
+        shut();
+        toast('Saved on this PC.');
+      }, error) }),
+    });
+  });
+  /** Anything that changes what is kept needs his window in front, and so a visit. */
+  async function change(name, data) {
+    try {
+      session = (await ask('enter')).session;
+      await ask(name, { session, ...data });
+    } catch (e) { toast(e.message); }
+    end();
+  }
+
+  /** One stop of the Tab key for all of them. */
+  const listOf = (box) => (rows(box, ':scope > .row, :scope > .card > .row'), box);
+  function draw() {
+    const paused = state.paused && row({ mark: icon(...ICONS.pause), title: 'Help in games is paused', sub: 'You asked me to stop. I take no pictures until you want me back.', acts: [button('Go on', () => change('pause', { paused: false }))] });
+    const running = state.busy && !state.paused && row({ mark: icon(...ICONS.eye), title: 'I’m helping you right now', sub: 'A clue is on its way, or on your screen.', acts: [button('Stop', () => ask('stop').then(refresh))] });
+    const list = state.games.map((g) => row({ mark: letter(g.name), title: g.name, sub: g.mode === 'competitive' ? 'I stay quiet here' : [g.clues ? `${g.clues} clue${g.clues === 1 ? '' : 's'} so far` : 'No clue yet', ago(g.at)].join(' · '),
+      acts: [ui.keyed('Enter', button('Notes', () => open(g.id))), sure('Forget', 'Your notes and the clues go too.', 'Forget it', () => change('forget', { id: g.id }), { kind: 'quiet' })] }));
+    el.replaceChildren(...[section('Stuck in a game?', { text: 'Say it while you play. I look at the game once, find a guide, and tell you as little as you need.', act: button('Add a game', add) },
+      !state.windows && note('I can only see games on Windows.', 'wait'),
+      !state.key && note('I need your OpenAI key for this.', 'wait', ui.link('Open Settings', () => go('settings', 's-key'))),
+      !state.memory && note('Memory is off, so I keep no notes about games.', 'wait'),
+      (paused || running) && group('', paused, running),
+      h('div', { class: 'pl-levels' }, ...[['“I’m stuck”', 'One thing to look at'], ['“Hint”', 'What to do next'], ['“Answer”', 'The whole solution']].map(([say, what], i) => h('div', {}, h('span', { 'aria-hidden': 'true' }, String(i + 1)), h('b', {}, say), h('p', {}, what))))),
+    list.length > 0 && listOf(group('Your games', ...list))].filter(Boolean));
+  }
+  async function refresh() {
+    if (gone) return;
+    try { state = await ask('list'); } catch { return; }
+    if (!gone && !closeBox) draw();
+  }
   draw();
-  el.append(shell);
-  function leave() {
+  const leave = () => {
     if (gone) return;
     gone = true;
     closeBox?.();
-    shell.replaceChildren();
-    window.removeEventListener('pagehide', leave);
-    call('leave', session).catch(() => {});
-  }
-  window.addEventListener('pagehide', leave);
-  return leave;
+    removeEventListener('pagehide', leave);
+    if (session) ask('leave', session).catch(() => {});
+  };
+  addEventListener('pagehide', leave);
+  return { el, refresh, leave, about: notes('In a game', [
+    [icon(...ICONS.shield), 'What goes out', 'One picture of the game, when you ask, and what you noted about it. It goes to OpenAI, costs a little and is not kept. “Hint” and “Answer” need no new picture.'],
+    [icon(...ICONS.lock), 'Fair to others', 'I stay quiet in online matches. I never read the memory of a game, change it, or press a key.'],
+  ]) };
 }

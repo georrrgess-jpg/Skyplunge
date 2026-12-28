@@ -2,7 +2,7 @@
 // A line either says something as it stands (`say`, with `review` for an editable draft), begins a sentence for the user to finish (`fill`),
 // or opens something (`send`). `page` names the part of Bob's window that it needs.
 export const COMMANDS = [
-  { group: 'Do', icon: 'review', text: 'Show me first', send: 'island:home', data: 'review', words: 'review preview changes before approve plan', page: 'review' },
+  { group: 'Do', icon: 'review', text: 'Show me first', fill: 'Show me first, ', words: 'review preview changes before approve plan', page: 'review' },
   { group: 'Do', icon: 'camera', text: 'Ask about a photo', send: 'island:home', data: 'camera', words: 'webcam camera picture scan receipt circuit homework snapshot', page: 'camera' },
   { group: 'Do', icon: 'quick', text: 'Side panel', send: 'island:home', data: 'quick', words: 'desktop tools pin widgets side panel voice steps everyday guide quick access', page: 'quick' },
   { group: 'Do', icon: 'flow', text: 'Open the Workshop', send: 'island:home', data: 'crew', words: 'jobs progress multitask parallel monitor', page: 'crew' },
@@ -45,10 +45,10 @@ export const COMMANDS = [
   { group: 'Ask', icon: 'evidence', text: 'Table from files', send: 'island:home', data: 'evidence', words: 'evidence tables compare documents files invoices contracts pdf quotes source spreadsheet csv', page: 'evidence' },
   { group: 'Ask', icon: 'changes', text: 'Compare two versions', send: 'island:home', data: 'changes', words: 'compare files differences changes contract word pdf excel', page: 'changes' },
   { group: 'Ask', icon: 'manuscript', text: 'Review a long text', send: 'island:home', data: 'manuscript', words: 'long documents manuscript chapters proofread thesis book report', page: 'manuscript' },
-  { group: 'Ask', icon: 'paperwork', text: 'Paperwork', send: 'island:home', data: 'paperwork', words: 'my details fill web form pdf scan contact address', page: 'paperwork' },
+  { group: 'Ask', icon: 'paperwork', text: 'Fill in a form', send: 'island:home', data: 'paperwork', words: 'paperwork my details fill web form pdf scan contact address', page: 'paperwork' },
   { group: 'Ask', icon: 'guard', text: 'Check a link', send: 'island:home', data: 'guard', words: 'scam guard is this real check mail fraud password site phishing', page: 'guard' },
   { group: 'Ask', icon: 'translation', text: 'Translate a window', send: 'island:home', data: 'translation', words: 'translate screen language original overlay cost', page: 'translation' },
-  { group: 'Ask', icon: 'sidekick', text: 'Game sidekick', send: 'island:home', data: 'sidekick', words: 'stuck game nudge hint quest build weak spot', page: 'sidekick' },
+  { group: 'Ask', icon: 'sidekick', text: 'Help in a game', send: 'island:home', data: 'sidekick', words: 'game sidekick stuck game nudge hint quest build weak spot', page: 'sidekick' },
   { group: 'Ask', icon: 'desktopPlay', text: 'Play', send: 'island:home', data: 'play', words: 'desktop play come out and play companion desktop go home', page: 'play' },
   { group: 'Ask', icon: 'sun', text: 'What’s the weather?', say: 'What’s the weather?', words: 'rain forecast' },
   { group: 'Ask', icon: 'spark', text: 'What’s the score?', say: 'What’s the score?', words: 'game team sports win nba nfl nhl' },

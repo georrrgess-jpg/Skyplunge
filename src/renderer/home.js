@@ -45,7 +45,7 @@ const PAGES = [
   { name: 'changes', title: 'Compare two versions', icon: 'changes', at: 'documents', words: 'compare files what did they change differences versions changes Word PDF sheets Excel revisions' },
   { name: 'manuscript', title: 'Review a long text', icon: 'manuscript', at: 'documents', words: 'long documents manuscript chapters revise proofread consistency outline rewrite tracked changes' },
   { name: 'evidence', title: 'Table from files', icon: 'evidence', at: 'documents', words: 'evidence tables compare documents side by side invoices receipts contracts quotes fees csv source columns' },
-  { name: 'paperwork', title: 'Paperwork', icon: 'paperwork', at: 'documents', words: 'my details fill forms autofill pdf scanned scan web fields answers' },
+  { name: 'paperwork', title: 'Fill in a form', icon: 'paperwork', at: 'documents', words: 'paperwork my details fill forms autofill pdf scanned scan web fields answers' },
   { name: 'lab', title: 'Discover', icon: 'compass', at: 'learn', words: 'explore look inside try simulation simulate play with interactive model experiment visual lessons how it works lab topic map of ideas' },
   { name: 'study', title: 'Study', icon: 'quiz', at: 'learn', leaf: 'Cards', words: 'quiz learn flashcards exam revise notes test memorize study coach' },
   { name: 'sheets', title: 'Worksheets', icon: 'text', at: 'learn', of: 'study', leaf: 'Worksheets', words: 'worksheet practice assignment homework exercises problems problem set test paper print' },
@@ -63,7 +63,7 @@ const PAGES = [
   { name: 'writing', title: 'Writing help', icon: 'writing', at: 'everyday', words: 'live typing help me while I write suggestions clean dictation write this style snippets keyboard Word Gmail Notepad' },
   { name: 'camera', title: 'Pictures', icon: 'camera', at: 'everyday', words: 'camera webcam photo picture snapshot homework circuit receipt error import' },
   { name: 'play', title: 'Play', icon: 'desktopPlay', at: 'everyday', words: 'desktop play come out and play with bob on desktop go home instructions game' },
-  { name: 'sidekick', title: 'Game sidekick', icon: 'sidekick', at: 'everyday', words: 'games stuck quest hint nudge help answer progress build weak spot' },
+  { name: 'sidekick', title: 'Help in a game', icon: 'sidekick', to: 'play#games', words: 'game sidekick games stuck quest hint nudge help answer progress build weak spot' },
   { name: 'rules', title: 'When this, do that', icon: 'bolt', at: 'automate', words: 'rules automation automatic trigger whenever if then invoice sort' },
   { name: 'skills', title: 'Skills', icon: 'skill', at: 'automate', words: 'teach learn record routine' },
   { name: 'spaces', title: 'Setups', icon: 'layout', at: 'automate', words: 'windows workspace layout programs' },
@@ -98,7 +98,7 @@ let how = {}, now = null, shortcut = ''; // his state, the job he is on, and the
 const pageOf = (name) => PAGES.find((p) => p.name === name), root = (name) => pageOf(name)?.of || name, house = (name) => pageOf(name)?.at || pageOf(root(name))?.at || '';
 // A focused button can contain a form value, an address or recognized text.
 // Even an in-memory Back entry must not keep a copy of those words.
-const PRIVATE = new Set(['changes', 'manuscript', 'programs', 'browserlink', 'calendar', 'writing', 'movies', 'dinner', 'paper', 'finish', 'paperwork', 'camera', 'evidence', 'translation', 'guard', 'sidekick', 'lessons']);
+const PRIVATE = new Set(['documents', 'changes', 'manuscript', 'programs', 'browserlink', 'calendar', 'writing', 'movies', 'dinner', 'paper', 'finish', 'paperwork', 'camera', 'evidence', 'translation', 'guard', 'sidekick', 'lessons']);
 // Keep a reference to each edited control, never its private contents. A saved
 // form is redrawn, so its old controls no longer count. Grocery checkmarks are
 // saved as they change. Pantry filters and replacement previews are temporary.
@@ -111,8 +111,6 @@ function trackEdit({ target }) {
 room.addEventListener('input', trackEdit);
 room.addEventListener('change', trackEdit);
 function leaveWarning(view, destination) {
-  if (view.dataset.writingDirty === 'true') return `Opening ${destination} will discard your unsaved writing settings.`;
-  if (view.dataset.working === 'true') return `Opening ${destination} clears this working table and its examples. Copy or save your results first.`;
   if ([...view.querySelectorAll('input, select, textarea')].some((field) => edited.has(field))) {
     return `Opening ${destination} will discard your unsaved changes.`;
   }
@@ -160,7 +158,7 @@ const openSettings = () => (settings ||= (async () => {
 /** The leaves of a page that has two, below its name. */
 function leaves(name) {
   const all = PAGES.filter((p) => p.leaf && root(p.name) === root(name) && there.includes(p));
-  if (!all.some((p) => p.name === name)) return null;
+  if (!pageOf(name).leaf) return null; // it comes up by itself when there is something to look at
   if (all.length < 2) return null;
   const row = ui.h('nav', { class: 'seg tabs leaves', 'aria-label': pageOf(root(name)).title }, ...all.map((p) => ui.h('button', { 'aria-current': p.name === name && 'page', onclick: () => go(p.name) }, p.leaf)));
   return row;
@@ -341,7 +339,7 @@ async function loadPage(page, part, to) {
     missed.hand(name, ears);
     if (early) detail(name, early);
     where();
-    if (own && typeof part === 'string') light(part);
+    if (typeof part === 'string') own ? light(part) : $(part)?.scrollIntoView();
     // Come from Ctrl K, the page has what was looked for in its own search; and coming back, what was in it.
     const words = part?.find || keep?.find, search = words && el.querySelector('input[type=search]');
     if (search) (search.value = words), search.dispatchEvent(new Event('input')), part?.find && search.focus();

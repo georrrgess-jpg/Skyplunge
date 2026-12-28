@@ -24,7 +24,7 @@ const PELVIS = many(9, (i, v) => {
 const skeleton = {
   say: ['skeleton', 'human skeleton', 'skeletons', 'bones', 'human bones', 'bones of the body', 'human body bones', 'body skeleton'],
   make: () => ({ title: 'The human skeleton', tilt: 0.04, turn: -0.28, stands: true, about: '206 bones. Weight for weight they are stronger than steel, and they are never finished: yours renew themselves all the time.', rows: [
-    [`Skull: blob 0 16.62 -0.2 0.82, 0 16.66 0.2 0.74, 0 16.42 -0.42 0.66, 0 16.15 0.3 0.5, 0.36 16.02 0.42 0.24, -0.36 16.02 0.42 0.24, 0 15.82 0.55 0.3 ${BONE} - 22 bones that have grown together, around a kilo and a half of brain`, { burst: [0, 0.9, 0.2] }],
+    [`Skull: blob 0 16.62 -0.2 0.82, 0 16.66 0.2 0.74, 0 16.42 -0.42 0.66, 0 16.15 0.3 0.5, 0.36 16.02 0.42 0.24, -0.36 16.02 0.42 0.24, 0 15.82 0.55 0.3 ${BONE} - 22 bones that have grown together, around three pounds of brain`, { burst: [0, 0.9, 0.2] }],
     ['(Eye sockets): ball 0.2 0.18 0.16 at 0.29 16.17 0.78 mirror x #17130f matt', { burst: [0, 0.9, 0.2], whole: true }], ['(Nose): blob 0.05 15.93 0.8 0.075, -0.05 15.93 0.8 0.075, 0 16.05 0.78 0.05 #17130f matt', { burst: [0, 0.9, 0.2] }],
     ['(Cheek): limb 0.32 15.98 0.62 0.09, 0.56 15.98 0.42 0.075, 0.68 16.05 0.02 0.06 mirror x #e9dfc9 bone', { burst: [0, 0.9, 0.2] }],
     ['(Upper teeth): box 0.075 0.13 0.055 #fbf7ee shiny', { bevel: 0.02, places: many(14, (i, t) => { const a = mix(-1.35, 1.35, t); return [f(Math.sin(a) * 0.31), 15.56, f(0.4 + Math.cos(a) * 0.4), 0, f(deg(a)), 0, 1]; }), burst: [0, 0.9, 0.2] }],
@@ -93,7 +93,7 @@ const brain = {
       lobe('Frontal lobe', '#e59a86', 'Planning, deciding, speaking, holding back', [0.35, 0.35, 1.5]), lobe('Parietal lobe', '#e6bd78', 'Touch, and where things are in space', [0.5, 1.4, -0.3]), lobe('Temporal lobe', '#8fc0a0', 'Hearing, words, faces and memory', [1.6, -0.35, 0.2]), lobe('Occipital lobe', '#8aa9dd', 'Sight. It is at the very back', [0.35, 0.2, -1.5]),
       ['Cerebellum: ball 1.12 0.72 0.8 at 0 -1.12 -1.28 #d58a9b flesh - Balance and smooth movement. It holds most of your nerve cells', { folds: { deep: 0.1, rows: 22 }, burst: [0, -0.9, -1.3], grain: 0.7 }],
       ['Brain stem: limb 0 -0.55 -0.35 0.36, 0 -1.05 -0.45 0.42, 0 -1.55 -0.62 0.27, 0 -2.4 -0.82 0.2 #f0cdb0 flesh - Breathing, heartbeat, sleep: all that must never stop', { burst: [0, -1.6, 0] }],
-      ['Corpus callosum: limb 0 -0.02 0.95 0.13, 0 0.36 0.82 0.15, 0 0.5 0.1 0.14, 0 0.3 -0.68 0.16, 0 0.05 -0.78 0.13 #fbeedd flesh - 200 million fibres that join the two halves', { wide: 2.2, whole: true, burst: [0, 0.35, 0] }],
+      ['Corpus callosum: limb 0 -0.02 0.95 0.13, 0 0.36 0.82 0.15, 0 0.5 0.1 0.14, 0 0.3 -0.68 0.16, 0 0.05 -0.78 0.13 #fbeedd flesh - 200 million fibers that join the two halves', { wide: 2.2, whole: true, burst: [0, 0.35, 0] }],
       ['Thalamus: ball 0.32 0.28 0.46 at 0.24 0 0 mirror x #c79be0 flesh - The switchboard: nearly all you sense passes here', { whole: true, burst: [0.2, 0, 0] }],
       ['Hippocampus: limb 0.62 -0.5 0.35 0.13, 0.8 -0.55 -0.1 0.12, 0.72 -0.36 -0.5 0.1, 0.45 -0.12 -0.68 0.07 mirror x #ffcf6b flesh - Where new memories are made', { whole: true, burst: [0.6, -0.5, 0] }],
     ] };
@@ -111,9 +111,9 @@ const tooth = {
     ['Pulp: blob 0 0.62 0 0.38, 0.28 0.85 0 0.2, -0.28 0.85 0 0.2, 0.24 0.35 0 0.24, -0.24 0.35 0 0.24 #e8646a flesh - The living part, with nerves and blood', { ...join('limb 0.3 0.3 0 0.16, 0.6 -0.8 0 0.12, 0.73 -1.9 0 0.09, 0.63 -2.6 0 0.04', 'limb -0.3 0.3 0 0.16, -0.6 -0.8 0 0.12, -0.73 -1.9 0 0.09, -0.63 -2.6 0 0.04'), whole: true, burst: [0, 0, 1.6] }],
     ['Nerve: path 0.045 0.05 0.85 0.12, 0.42 0.1 0.1, 0.62 -0.9 0.1, 0.74 -1.9 0.08, 0.62 -2.8 0.02, 0.1 -3.35 0, -1 -3.6 0, -2.7 -3.7 0 #ffd23f shiny - The one that tells you about it', { flow: 2.2, whole: true, burst: [0, 0, 2.4] }],
     ['Blood vessels: path 0.045 -0.05 0.85 0.12, -0.42 0.1 0.1, -0.62 -0.9 0.1, -0.74 -1.9 0.08, -0.62 -2.8 0.02, 0.1 -3.5 0, 1.2 -3.7 0, 2.7 -3.75 0 #d8383f shiny - They bring food and take waste away', { flow: 2.6, whole: true, burst: [0, 0, 2.4] }],
-    [`Cement: ${roots(1, 0.31)[0]} #d9b97c bone - A thin coat that the fibres hold on to`, { ...join(roots(1, 0.31)[1]), burst: [0, -1.5, 0] }],
+    [`Cement: ${roots(1, 0.31)[0]} #d9b97c bone - A thin coat that the fibers hold on to`, { ...join(roots(1, 0.31)[1]), burst: [0, -1.5, 0] }],
     ['Gum: slab -2.9 -0.62, 2.9 -0.62, 2.9 0.12, 1.62 0.3, 1.18 0.02, -1.18 0.02, -1.62 0.3, -2.9 0.12 at 0 0 0 thick 2.5 #e58a8f flesh - It seals the neck of the tooth', { bevel: 0.12, smooth: false, holes: [[0, -0.32, 0.01]].slice(1), burst: [0, 0, -1.8] }],
-    ['Jawbone: slab -2.85 -3.95, 2.85 -3.95, 2.85 -0.66, -2.85 -0.66 at 0 0 0 thick 2.3 #dcc6a0 bone - Each root sits in a socket and hangs in short, springy fibres', { bevel: 0.1, burst: [0, -1.2, -1.8] }],
+    ['Jawbone: slab -2.85 -3.95, 2.85 -3.95, 2.85 -0.66, -2.85 -0.66 at 0 0 0 thick 2.3 #dcc6a0 bone - Each root sits in a socket and hangs in short, springy fibers', { bevel: 0.1, burst: [0, -1.2, -1.8] }],
   ] }),
 };
 

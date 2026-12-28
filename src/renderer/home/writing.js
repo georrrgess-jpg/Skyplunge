@@ -171,7 +171,7 @@ export async function mount(el, { call, on, ui, go }) {
     draw();
   }
 
-  el.append(ui.head('Writing', 'I suggest how your sentence goes on, in the programs you choose.'), hero, standing, keys, all);
+  el.append(ui.head('Writing help', 'I suggest how your sentence goes on, in the programs you choose.'), hero, standing, keys, all);
   show('where');
   fill();
   function leave() {

@@ -13,6 +13,7 @@
 .gp code { font-family: Consolas, ui-monospace, monospace; font-size: 0.94em; }
 .gp-own { font-size: 0.75em; line-height: 0; color: var(--soft); margin-left: 0.1em; }
 .gp math { font-size: 1.06em; }
+.gp math:not([displaystyle], [display]) mfrac > * { font-size: 0.86em; }
 .gp .gap { border-bottom: 1px solid currentColor; }
 
 /* ------------------------------------------------------------------------------------ the cheat sheet --- */

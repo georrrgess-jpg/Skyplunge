@@ -37,6 +37,8 @@
 
 /* Words with maths in them */
 math { font-size: 1.08em; }
+math :is(mn, mtext) { font-family: Onest, 'Segoe UI', sans-serif; font-size: 0.94em; } /* numbers and words as beside it; letters and signs keep the font for formulas */
+math:not([displaystyle], [display]) mfrac > * { font-size: 0.86em; } /* in a sentence a fraction is a little smaller, not half as large */
 :is(sub, sup).small { font-size: 0.72em; line-height: 0; }
 math[display='block'] { margin: 12px 0; font-size: 1.3em; }
 .gap { display: inline-block; min-width: 72px; margin: 0 4px; border-bottom: 2px solid var(--edge); }

@@ -11,7 +11,7 @@ export const TOOLS = {
   sheets: ['Worksheets', 'Practice on paper or on screen, checked for you'],
   evidence: ['Table from files', 'Dates, names and totals out of many files'],
   manuscript: ['Review a long text', 'Go through a book, thesis or report'],
-  paperwork: ['Paperwork', 'Fill in a form with your details'],
+  paperwork: ['Fill in a form', 'With the details you gave me, on paper or online'],
   study: ['Study', 'Learn anything by heart with cards'],
   guides: ['Study guides', 'Your notes, short and in order'],
   tutorials: ['Tutorials', 'Record a job once, get a guide with pictures'],
@@ -26,7 +26,7 @@ export const TOOLS = {
   writing: ['Writing help', 'Suggestions and typing in any program'],
   camera: ['Pictures', 'Ask about a photo or something you hold up'],
   play: ['Play', 'I come out on your desktop, or help in a game'],
-  sidekick: ['Game sidekick', 'A hint when you are stuck in a game'],
+  sidekick: ['Help in a game', 'A small clue when you’re stuck'],
   rules: ['When this, do that', 'Things I do by myself when something happens'],
   skills: ['Skills', 'Show me a job once, and I do it from then on'],
   spaces: ['Setups', 'All your windows back in their places'],
@@ -36,7 +36,7 @@ export const TOOLS = {
   crew: ['Workshop', 'See what I am working on'],
   history: ['History', 'What I did, and how to take it back'],
   learned: ['What I’ve learned', 'What you corrected, and what I do now'],
-  programs: ['Programs I know', 'Guides to the programs you use'],
+  programs: ['Programs I know', 'What I know about each program you use'],
 };
 /** The four that show best what he is good for: they stand on Start until something was used. */
 export const BEST = ['lab', 'widgets', 'changes', 'sheets'];

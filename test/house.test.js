@@ -204,3 +204,34 @@ test('the guide goes through the parts of the page that is open, and Esc ends it
   await card.waitFor({ state: 'detached' });
   assert.deepEqual(p.errors, []);
 });
+
+test('each step of the guide still finds its place on the page as it is now', () => {
+  const { sections } = require('../src/main/daily/guide'), dir = path.join(__dirname, '../src/renderer/home');
+  const places = eval(`(${/const PLACES = (\{[\s\S]*?\n\});/.exec(fs.readFileSync(path.join(dir, 'wayfinder.js'), 'utf8'))[1]})`);
+  for (const [name, steps] of Object.entries(sections)) {
+    if (name === 'sidekick') continue; // a part of the page Play now
+    const src = fs.readFileSync(path.join(dir, `${name}.js`), 'utf8') + (name === 'dinner' ? fs.readFileSync(path.join(dir, 'dinner-own.js'), 'utf8') : '');
+    for (const key of Object.keys(steps)) {
+      const marks = places[name]?.[key]?.match(/[a-z]+-[a-z-]+/g) || [];
+      for (const c of marks) assert.match(src, new RegExp(`(?<![\\w-])${c}(?![\\w-])`), `${name}, ${key}: nothing is called ${c}`);
+      if (!marks.length) assert.match(src, new RegExp(`['"]${key}['"]`), `${name}: no place for “${key}”`);
+    }
+  }
+});
+
+test('every page is called what the list calls it, and says nothing went wrong', { skip }, async (t) => {
+  const src = fs.readFileSync(path.join(__dirname, '../src/renderer/home.js'), 'utf8');
+  const listed = [...src.matchAll(/^  \{ name: '(\w+)', title: '([^']+)'([^\n]*)\}/gm)].filter((m) => !/panel: true|to: '|alone: true/.test(m[3])).map((m) => [m[1], m[2]]);
+  assert.ok(listed.length > 30);
+  const p = await open(t, 'start'), wrong = [];
+  for (const [name, title] of listed) {
+    if (name === 'start') continue; // it greets them
+    await p.evaluate((n) => window.tell('go', n), name);
+    await p.waitForFunction((n) => document.body.dataset.page === n && document.querySelector('#view h1'), name).catch(() => wrong.push(`${name} did not open`));
+    await settle(p);
+    const said = await p.evaluate(() => document.querySelector('#view h1, #page h1')?.textContent.trim());
+    if (said !== title) wrong.push(`${name}: “${said}” in place of “${title}”`);
+  }
+  assert.deepEqual(wrong, []);
+  assert.deepEqual(p.errors, []);
+});

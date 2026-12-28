@@ -96,7 +96,7 @@ export async function mount(el, { call: ask, on, ui, go, open: at = null, detail
   el.addEventListener('drop', dropped);
 
   // --- the page of all decks ------------------------------------------------------------------------
-  const start = (d) => button(d.all ? `Learn ${d.all}` : 'Practise', () => begin({ id: d.id, all: !d.all }), d.all ? 'main' : '');
+  const start = (d) => button(d.all ? `Learn ${d.all}` : 'Practice', () => begin({ id: d.id, all: !d.all }), d.all ? 'main' : '');
   const facts = (d) => [d.all ? `${d.all} for today` : 'Nothing for today', cards(d.count), d.exam && `exam ${d.exam.text}`].filter(Boolean).join(' · ');
   const stages = (d) => d.stages || [d.count - (d.seen || 0), d.seen || 0, 0, 0];
   const tryIt = () => attempt(async () => begin({ id: await call('example'), way: 'learn' }));
@@ -104,7 +104,7 @@ export async function mount(el, { call: ask, on, ui, go, open: at = null, detail
   function today() {
     const { decks } = state, due = decks.reduce((n, d) => n + d.all, 0), back = decks.reduce((n, d) => n + d.back, 0), many = decks.filter((d) => d.all).length, did = state.days.at(-1) || 0;
     const words = due ? [back && `${back} ${back === 1 ? 'comes' : 'come'} back${due > back ? `, ${due - back} ${due - back === 1 ? 'is' : 'are'} new` : ''}`, !back && `${due === 1 ? 'It is' : 'All of them are'} new`, many > 1 && `from ${many} decks`].filter(Boolean).join(', ') : state.next || 'Nothing comes back before tomorrow.';
-    const goes = due ? button('Start', () => begin({}), 'flow big') : button('Practise anyway', () => begin({ all: true }), 'big'), other = signed('chevron', button(due ? 'In another way' : 'Choose a way', () => ui.menu(other, WAYS.filter(([w]) => w !== 'learn').map(([way, title, icon]) => ({ icon: sign(icon), text: title, run: () => (way === 'exam' ? examine(null) : begin({ way, all: !due })) }))), 'quiet'));
+    const goes = due ? button('Start', () => begin({}), 'flow big') : button('Practice anyway', () => begin({ all: true }), 'big'), other = signed('chevron', button(due ? 'In another way' : 'Choose a way', () => ui.menu(other, WAYS.filter(([w]) => w !== 'learn').map(([way, title, icon]) => ({ icon: sign(icon), text: title, run: () => (way === 'exam' ? examine(null) : begin({ way, all: !due })) }))), 'quiet'));
     return h('section', { class: `st-hero${due ? '' : ' free'}`, 'aria-label': 'Today' },
       h('div', { class: 'grow' }, h('small', {}, 'Today'), h('strong', {}, due ? cards(due) : 'All done'), h('p', {}, due ? `About ${Math.max(1, state.minutes)} ${state.minutes > 1 ? 'minutes' : 'minute'}. ${words}.` : words),
         h('div', { class: 'st-go' }, goes, other)),
@@ -123,7 +123,7 @@ export async function mount(el, { call: ask, on, ui, go, open: at = null, detail
       h('section', { class: 'st-panel' }, h('h2', {}, 'How well you know it'), curve(state.history, state.today)));
   }
   const weak = () => state.weak.length > 0 && h('section', { class: 'group' }, h('h2', {}, 'Worth another look'), h('div', { class: 'st-weak' }, ...state.weak.map((t) => {
-    const b = h('button', { onclick: () => begin({ id: t.deck, topic: t.topic }), 'aria-label': `Practise ${t.topic === 'General' ? t.name : t.topic}, ${Math.round(t.strength * 100)} percent, ${cards(t.cards)}` }, ui.ring(t.strength, 'How well you know it'), h('span', {}, h('b', {}, t.topic === 'General' ? t.name : t.topic), h('small', {}, `${t.topic === 'General' ? '' : `${t.name}, `}${cards(t.cards).replace(' ', '\u00a0')}`)), sign('forward'));
+    const b = h('button', { onclick: () => begin({ id: t.deck, topic: t.topic }), 'aria-label': `Practice ${t.topic === 'General' ? t.name : t.topic}, ${Math.round(t.strength * 100)} percent, ${cards(t.cards)}` }, ui.ring(t.strength, 'How well you know it'), h('span', {}, h('b', {}, t.topic === 'General' ? t.name : t.topic), h('small', {}, `${t.topic === 'General' ? '' : `${t.name}, `}${cards(t.cards).replace(' ', '\u00a0')}`)), sign('forward'));
     return b;
   })));
   const exams = () => state.exams.map((x) => h('section', { class: 'group' }, h('h2', {}, `${x.name} exam ${x.text}`, button('The whole plan', () => enter(x.deck, 'plan'), 'quiet')), planned(x.plan, state.today)));
@@ -144,7 +144,7 @@ export async function mount(el, { call: ask, on, ui, go, open: at = null, detail
       h('section', { class: 'st-first' }, h('h2', {}, 'What do you want to learn?'), h('p', {}, 'Give me your notes, a file or only a topic. I make cards of it, ask you about them, and bring back what you miss until you know it.'), intake),
       h('section', { class: 'st-try' }, cover(covers.example, 'large'), h('div', { class: 'grow' }, h('h2', {}, 'Or try it with an example'), h('p', {}, 'The solar system, 12 cards. It takes four minutes, and you need no key for it.')), button('Try the example', tryIt, 'flow')),
       ui.notes('What you get', [
-        [sign('spark'), 'Seven ways to practise', 'Turn cards, pick, type, fill gaps, match pairs. “Learn” mixes them and gets harder as you get better.'],
+        [sign('spark'), 'Seven ways to practice', 'Turn cards, pick, type, fill gaps, match pairs. “Learn” mixes them and gets harder as you get better.'],
         [sign('calendar'), 'On the right day', 'Each card comes back just before you would forget it. With an exam in sight I plan the days for you.'],
         [sign('mic'), 'With your voice', 'Say “quiz me on biology” and answer aloud, while you cook or walk around.'],
       ]),
@@ -203,7 +203,7 @@ export async function mount(el, { call: ask, on, ui, go, open: at = null, detail
   }
   function ways(d) {
     const can = more?.ways || {}, due = d.all > 0;
-    return h('section', { class: 'group' }, h('h2', {}, due ? `${cards(d.all)} for today` : 'Nothing is due, but you can practise'), h('div', { class: 'st-ways' }, ...WAYS.map(([way, title, mark, words], i) => {
+    return h('section', { class: 'group' }, h('h2', {}, due ? `${cards(d.all)} for today` : 'Nothing is due, but you can practice'), h('div', { class: 'st-ways' }, ...WAYS.map(([way, title, mark, words], i) => {
       const n = way === 'exam' ? d.count : can[way] ?? d.count, b = h('button', { class: i ? '' : 'first', onclick: () => (way === 'exam' ? examine(d) : begin({ id: d.id, way, all: !due })) }, sign(mark), h('b', {}, title), h('small', {}, n ? words : way === 'pairs' ? 'Needs three cards with short answers.' : 'No card here is fit for it.'));
       b.disabled = !n;
       return b;
@@ -212,7 +212,7 @@ export async function mount(el, { call: ask, on, ui, go, open: at = null, detail
   const topicBars = (d) => h('div', { class: 'card st-topics' }, ...d.topics.map((t) => {
     const how = t.strength === null ? 'Not asked yet' : `${Math.round(t.strength * 100)}%`, bar = ui.meter(t.topic, t.strength || 0);
     bar.setAttribute('aria-valuetext', how);
-    return h('div', { class: t.strength === null ? 'none' : t.weak ? 'weak' : '' }, h('span', {}, t.topic), bar, h('b', {}, how), h('button', { class: 'btn quiet', 'aria-label': `Practise ${t.topic}`, onclick: () => begin({ id: d.id, topic: t.topic }) }, 'Practise'));
+    return h('div', { class: t.strength === null ? 'none' : t.weak ? 'weak' : '' }, h('span', {}, t.topic), bar, h('b', {}, how), h('button', { class: 'btn quiet', 'aria-label': `Practice ${t.topic}`, onclick: () => begin({ id: d.id, topic: t.topic }) }, 'Practice'));
   }));
   function plan(d) {
     const day = h('input', { class: 'input', type: 'date', 'aria-label': 'Day of the exam', onchange: () => attempt(() => call('edit', { id: d.id, exam: day.value || null })).then(refresh) }), days = more?.plan || [], all = days.findLast((x) => x.fresh > 0);
@@ -324,7 +324,7 @@ export async function mount(el, { call: ask, on, ui, go, open: at = null, detail
       state.trouble && ui.notice({ what: 'I couldn’t save your cards', means: state.trouble, acts: [/disk is full/.test(state.trouble) && button('Free up space', () => attempt(() => call('room'))), button('Try again', () => attempt(() => call('save')), 'main')].filter(Boolean) }),
       r && r.done > 0 && play.over(r), p && play.paired(p),
       state.making && making(state.making),
-      !state.hasKey && state.decks.length > 0 && !open && ui.group('', row({ mark: sign('key'), title: 'New cards from notes need your OpenAI key', sub: 'Lists of “word - meaning”, cards you write yourself and all the practising work without it.', acts: [button('Settings', () => go('settings'), 'quiet')] })),
+      !state.hasKey && state.decks.length > 0 && !open && ui.group('', row({ mark: sign('key'), title: 'New cards from notes need your OpenAI key', sub: 'Lists of “word - meaning”, cards you write yourself and all the practicing work without it.', acts: [button('Settings', () => go('settings'), 'quiet')] })),
       ...(deck ? deckView(deck) : overview()),
     ].flat().filter(Boolean));
     if (body.contains(here)) here.focus({ preventScroll: true }); // the box they were typing in
@@ -341,5 +341,10 @@ export async function mount(el, { call: ask, on, ui, go, open: at = null, detail
   el.replaceChildren(top, body);
   if (at && state.decks.some((d) => d.id === at)) (open = at), await load(at);
   draw();
-  return () => (play.leave(), clearTimeout(looking));
+  // A quiz listens as long as they are at it. Once they work in something else, what they say is about that.
+  const there = () => void ask('seen', document.hasFocus()).catch(() => {});
+  addEventListener('focus', there);
+  addEventListener('blur', there);
+  there();
+  return () => (play.leave(), clearTimeout(looking), removeEventListener('focus', there), removeEventListener('blur', there), void ask('seen', false).catch(() => {}));
 }

@@ -116,7 +116,7 @@ export async function mount(el, { call, on, ui }) {
     h('p', { class: 'note' }, 'Send shares this photo and your question with OpenAI using your key. Check for private details first.'),
     acts({ main: send }));
   const tools = acts({ away: cancel, other: pick, main: take });
-  el.append(head('Camera', 'Ask about homework, a circuit, a receipt or an error. I’ll point out the details on your photo.'),
+  el.append(head('Pictures', 'Ask about homework, a circuit, a receipt or an error. I’ll point out the details on your photo.'),
     h('div', { class: 'card camera-card' }, sources, stage, note, file, tools, answer, form));
 
   // Device IDs stay in this page's memory. The select holds only positions.

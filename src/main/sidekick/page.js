@@ -1,10 +1,11 @@
 'use strict';
-// Settings only. There is no renderer command to take a picture, run a model or play a line.
+// The games on the page Play. There is no renderer command to take a picture, run a model or play a line.
+// The list says which games there are. What one wrote or was told about a game is shown in a private visit only.
 const { randomUUID } = require('node:crypto');
 const { protect } = require('../private-view');
 const { field, LIMITS } = require('./memory');
 
-module.exports = function page(ctx, { journal, gate, status, cancel, drop, pause }) {
+module.exports = function page(ctx, { journal, gate, status, busy, cancel, drop, pause }) {
   const { home, settings } = ctx;
   let visit;
   function leave(session) {
@@ -17,7 +18,7 @@ module.exports = function page(ctx, { journal, gate, status, cancel, drop, pause
   }
   function current(session, front = false) {
     if (!visit || visit.session !== session || visit.win !== home.window?.() ||
-        (front && !(visit.win?.isVisible() && visit.win.isFocused()))) throw new Error('Bring Game sidekick to the front and try again.');
+        (front && !(visit.win?.isVisible() && visit.win.isFocused()))) throw new Error('Bring my window to the front and try again.');
     return visit;
   }
   const view = () => ({
@@ -25,6 +26,8 @@ module.exports = function page(ctx, { journal, gate, status, cancel, drop, pause
     memory: settings.get('memory') !== false, windows: !!ctx.isWin,
   });
   home.page('sidekick', {
+    list: () => ({ ...view(), games: journal.list().map(({ id, name, mode, at, tips }) => ({ id, name, mode, at, clues: tips.length })), busy: busy() }),
+    stop() { cancel(); },
     enter() {
       if (visit) leave(visit.session);
       const win = home.window?.(), session = randomUUID(), closed = () => leave(session);
@@ -48,7 +51,7 @@ module.exports = function page(ctx, { journal, gate, status, cancel, drop, pause
     save({ session, id, build, progress, quiet, at }) {
       current(session, true);
       const game = journal.games.get(id);
-      if (!game || game.at !== at) throw new Error('This game changed. Open the latest notes and try again.');
+      if (!game || game.at !== at) throw new Error('These notes have changed meanwhile. Open them again.');
       const patch = { build: field('build', build, true), progress: field('progress', progress, true) };
       // Removing a competitive flag requires picking the game again, with a fresh confirmation.
       if (quiet === true) patch.mode = 'competitive';

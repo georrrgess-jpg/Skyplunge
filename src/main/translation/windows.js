@@ -28,7 +28,7 @@ class Surface {
     const y = Math.round(Math.max(work.y, Math.min(work.y + work.height - height - 10, bounds.y + bounds.height + 6)));
     this.sheet = makeWindow('translation', { ...FLOATING, ...bounds, title: 'Bob translation' });
     this.sheet.setIgnoreMouseEvents(true, { forward: true });
-    this.bar = makeWindow('translation-bar', { ...FLOATING, movable: true, x, y, width, height, title: 'Translate window' });
+    this.bar = makeWindow('translation-bar', { ...FLOATING, movable: true, x, y, width, height, title: 'Translate a window' });
     this.releases = [protect(this.sheet), protect(this.bar)];
     for (const win of [this.sheet, this.bar]) {
       win.setAlwaysOnTop(true, win === this.sheet ? 'floating' : 'screen-saver', 1);

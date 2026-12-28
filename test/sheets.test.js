@@ -188,6 +188,51 @@ test('a test keeps quiet until it is handed in; then all of it is marked at once
   assert.equal(s.topics[0].topic, 'Planets', 'the weakest first');
   assert.ok(cardsOf(sheet).every((c) => c.q && c.a));
 });
+test('a test with time shows until when; a pause counts as well, more time can be had, and handed in it is over', () => {
+  const t = { at: 1e12 }, dir = folder(), sheets = new Sheets(dir, { now: () => t.at }), coach = new Coach({ sheets, once: scripted(), now: () => t.at });
+  const sheet = sheets.add({ title: 'Quick', questions: [good(CHOICE), good(SHORT)], kind: 'quiz', help: false, timed: true, minutes: 10 }), plainly = sheets.add({ title: 'Slow', questions: [good(CHOICE)], kind: 'quiz', help: false, minutes: 10 });
+  coach.open(plainly);
+  assert.equal(coach.until, 0, 'a test nobody wanted a time for has none');
+  coach.open(sheet);
+  assert.equal(coach.until, t.at + 10 * 60e3);
+  t.at += 9 * 60e3;
+  coach.go(1);
+  assert.equal(coach.until, t.at + 60e3, 'nine minutes with nothing written are nine minutes');
+  t.at += 5 * 60e3;
+  assert.ok(coach.until < t.at);
+  coach.longer();
+  assert.equal(coach.until, t.at + 5 * 60e3);
+  coach.leave();
+  t.at += 3600e3;
+  coach.open(sheet);
+  assert.equal(coach.until, t.at + 5 * 60e3, 'while it is shut its clock stands still');
+  sheet.done = t.at;
+  assert.equal(coach.until, 0);
+  sheets.close();
+  assert.equal(new Sheets(dir).all.find((s) => s.title === 'Quick').timed, true);
+});
+test('“Test with time” on the page, and a test with minutes in what is said, get a clock; a mere test does not', async () => {
+  const p = part({ once: scripted(reply([NUMBER, CHOICE]), reply([NUMBER, CHOICE]), reply([NUMBER, CHOICE]), reply([NUMBER, CHOICE])) }), last = async () => { const { open } = await p.call('view'); await p.call('close'); return open; };
+  await p.call('make', { topic: 'speed', kind: 'quiz', timed: true });
+  let open = await last();
+  assert.ok(open.until > Date.now() + 60e3 && !open.help);
+  await p.call('make', { topic: 'a 20 minute test on speed', kind: 'practice' });
+  open = await last();
+  assert.deepEqual([open.minutes, open.until > 0], [20, open.kind === 'quiz']);
+  await p.call('make', { topic: 'speed', kind: 'quiz' });
+  assert.equal((await last()).until, 0);
+  await p.call('make', { topic: 'speed', kind: 'practice', timed: true, minutes: 20 });
+  assert.equal((await last()).until, 0, 'only a test');
+  p.quit();
+});
+test('a fraction with a line to itself is as tall as the words beside it, and in a sentence it stays in the line', async () => {
+  const { rich } = await import('../src/renderer/home/maths.js');
+  class El { constructor(tag) { Object.assign(this, { tag, attrs: {}, kids: [] }); } setAttribute(k, v) { this.attrs[k] = v; } append(...k) { this.kids.push(...k); } set textContent(v) { this.kids = [v]; } }
+  const doc = { createElement: (t) => new El(t), createElementNS: (_, t) => new El(t) }, all = (list) => list.flatMap((n) => (n.tag === 'math' ? [n] : all(n.kids || []))), full = (text) => all(rich(text, { doc })).map((n) => n.attrs.displaystyle === 'true');
+  for (const text of ['$\\frac{3}{4}$', '$\\frac{3}{4} + \\frac{1}{8}$ = ?', '$3/4$', 'Work it out.\n$\\frac{3}{4} : 2$', '$\\frac{1}{2}$ + ___ = 1']) assert.deepEqual(full(text), [true], text);
+  assert.deepEqual(full('$\\frac{1}{2}$, $\\frac{2}{3}$'), [true, true]);
+  for (const text of ['Mia eats $\\frac{1}{4}$ of it.', '**$\\frac{1}{4}$** of it', '$x + 2$', 'Say $\\frac{1}{4}$\nin words.']) assert.deepEqual(full(text), [false], text);
+});
 test('without a key or without the internet the open ones are left to them, and nothing is lost', async () => {
   for (const more of [{ may: () => false }, { once: scripted(new Error('I can’t reach OpenAI.')) }]) {
     const { coach, sheet } = begun([NUMBER, WRITE], more);

@@ -4,10 +4,9 @@
 const { programAction, programDialog } = require('../risk');
 const { isProtected, version } = require('../private-view');
 const { eligible, identify } = require('./identity');
-const { project, usable } = require('./guide');
 const sleep = (ms) => new Promise((r) => setTimeout(r,ms));
-const changed = () => { throw Error('The window, input or permissions changed. I stopped. Check the program before continuing.'); };
-const unavailable = () => { throw Error('I couldn’t verify the controls. Close any open menus or dialogs, then try a regular program window.'); };
+const changed = () => { throw Error('The window changed or somebody used it, so I stopped. Have a look at the program before you go on.'); };
+const unavailable = () => { throw Error('I can’t see its buttons just now. Close any open menu or box, then try its main window.'); };
 function target(ctx, passive = false, probe = identify) {
   try {
     const { raw } = ctx.input, w = raw.frontWindow();
@@ -115,18 +114,4 @@ async function scan(ctx, t, token, { explore = false, manual = false, active = (
   return pages;
 }
 
-// Only an explicit marker snapshots the control under the pointer. No hooks,
-// recorded keys, click stream, screenshots or clipboard during demonstrations.
-async function mark(ctx,t,active) {
-  if (!active() || !same(ctx,t)) changed();
-  const { raw } = ctx.input, p = raw.cursor(), snap = await ctx.uia.programMap(t);
-  if (!active() || !same(ctx,t) || !full(snap)) changed();
-  const hit = snap.items.filter((r) => Math.abs(p.x-r.x) < r.w/2 && Math.abs(p.y-r.y) < r.h/2 &&
-    ![50009,50010,50021].includes(r.type) && (!r.layer || Number(raw.windowAt(p.x,p.y)) === r.layer));
-  if (hit.length !== 1) return;
-  const via = snap.menu ? snap.items.filter((r) => r.parent === 50010 && r.open === 1).map((r) => r.name) : [];
-  if (snap.menu && via.length !== 1) return;
-  const row = project(hit[0],via);
-  if (usable(row)) return row;
-}
-module.exports = { target, same, cancelled, scan, mark, main };
+module.exports = { target, same, cancelled, scan, main };

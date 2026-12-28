@@ -3,8 +3,9 @@
 const path = require('node:path');
 
 class Card {
-  constructor(ctx) {
+  constructor(ctx, gone = () => {}) {
     this.ctx = ctx;
+    this.gone = gone;
   }
   hide() {
     clearTimeout(this.timer);
@@ -12,6 +13,7 @@ class Card {
     const win = this.win;
     this.win = null;
     if (win && !win.isDestroyed()) win.destroy();
+    if (win) this.gone();
   }
   show(area, line, stillHere, lost, fallback) {
     this.hide();
@@ -22,7 +24,7 @@ class Card {
     const width = Math.round(436 * scale), height = Math.round(220 * scale);
     if (bounds.width < width + 48 || bounds.height < height + 48) return fallback();
     const win = this.win = new electron.BrowserWindow({
-      title: 'Bob · Game sidekick', width, height,
+      title: 'Bob · A clue', width, height,
       x: bounds.x + bounds.width - width - 24, y: bounds.y + bounds.height - height - 32,
       show: false, alwaysOnTop: true, focusable: false, skipTaskbar: true, frame: false,
       transparent: true, backgroundColor: '#00000000', resizable: false, movable: false,

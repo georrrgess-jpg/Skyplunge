@@ -35,10 +35,10 @@ page('quick', 'panelRight', 'Side panel', [
 ]);
 page('paper', 'paper', 'Morning paper', ['Headlines', 'News digest', 'Today’s headlines', 'News reader']);
 page('finish', 'finish', 'Fill in the rest', ['Finish it', 'Fill down', 'Fill in a column', 'Continue the pattern', 'Finish by example', 'Pattern helper']);
-page('paperwork', 'paperwork', 'Paperwork', ['Form filler', 'Fill out a form', 'Fill in a PDF', 'Saved details']);
+page('paperwork', 'paperwork', 'Fill in a form', ['Paperwork', 'Form filler', 'Fill out a form', 'Fill in a PDF', 'Saved details']);
 page('evidence', 'evidence', 'Table from files', ['Compare PDFs', 'Compare two PDFs', 'Document comparison', 'Compare two documents']);
 page('guard', 'guard', 'Check a link', ['Is this message a scam?', 'Is this link safe?', 'Scam checker', 'Fake email']);
-page('translation', 'translation', 'Translate a window', ['Screen translator', 'Translate my screen', 'Translate this app']);
+page('translation', 'translation', 'Translate a window', ['Translate window', 'Screen translator', 'Translate my screen', 'Translate this app']);
 page('review', 'review', 'Show me first', ['Review before running', 'Ask before making changes', 'Preview my changes']);
 
 function shortcut(words, pages) {

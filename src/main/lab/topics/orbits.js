@@ -19,7 +19,7 @@ module.exports = {
     { id: 'world', name: 'Seen from space', frame: [800, 450, 1600, 900], parts: [
       { id: 'sat', name: 'Satellite', at: [800, 120], label: [1090, 90], r: 50, lens: 112, glass: [1380, 250], inside: 'sat', out: 'v', what: 'No engine is running. Only its speed carries it on.', does: 'Gravity bends its way, all the time.' },
       { id: 'tower', name: 'Starting point', at: [800, 210], label: [560, 90], r: 50, what: 'A tower far above the air, as Isaac Newton thought it up in 1687.', does: 'Without air nothing slows the shot down.' },
-      { id: 'body', name: 'Globe', at: [800, 450], label: [420, 620], r: 200, out: 'pull', what: 'Its pull gets weaker with distance: at twice the distance from the centre it is a quarter.', does: 'It never ends.' },
+      { id: 'body', name: 'Globe', at: [800, 450], label: [420, 620], r: 200, out: 'pull', what: 'Its pull gets weaker with distance: at twice the distance from the center it is a quarter.', does: 'It never ends.' },
     ] },
     { id: 'sat', name: 'At the satellite', size: 30, parts: [
       { id: 'cabin', name: 'Astronaut', at: [1080, 560], label: [1330, 700], r: 90, what: 'She floats, but not for lack of gravity: up here it is still nine tenths as strong as on the ground.', does: 'She, the station and everything in it fall together, so nothing presses on anything.' },
@@ -33,7 +33,7 @@ module.exports = {
     { do: 'Make the orbit a circle.', hint: 'Look for “Speed for a circle” in the picture, and set just that.', when: '(state = 1) * (e < 0.02)', so: 'At this height one speed alone gives a circle. A little more, and it swings out farther on the other side. A little less, and it dips down.' },
     { do: 'Send it away for ever.', hint: 'There is a second special speed. It is about 1.4 times that of the circle.', when: 'state = 2', so: 'From this speed on it still gets slower all the time, but never slow enough to turn back. It is the root of two times the speed for a circle, on every planet.' },
   ],
-  notice: [{ ask: 'Make a long-drawn orbit and switch on “Equal times”. What about the coloured fields?', answer: 'They all have the same area. Near the planet it is fast, far away it is slow. Johannes Kepler found this in 1609 from years of watching Mars, long before anyone knew why.' }, { ask: 'Switch gravity off. Which way does it go now?', answer: 'Straight ahead, at the same speed, for ever. Going straight needs no force. Only the bend needs one.' }],
+  notice: [{ ask: 'Make a long-drawn orbit and switch on “Equal times”. What about the colored fields?', answer: 'They all have the same area. Near the planet it is fast, far away it is slow. Johannes Kepler found this in 1609 from years of watching Mars, long before anyone knew why.' }, { ask: 'Switch gravity off. Which way does it go now?', answer: 'Straight ahead, at the same speed, for ever. Going straight needs no force. Only the bend needs one.' }],
   tour: [
     { say: 'On a very high tower stands a cannon. It shoots, and the ball falls down in a curve.', set: { speed: 5.5 }, part: 'tower', play: true },
     { say: 'Faster, and it comes down farther away.', set: { speed: 7 }, part: null, play: true },

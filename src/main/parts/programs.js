@@ -1,50 +1,70 @@
 'use strict';
-// Learn a Windows program while helping there. Automatic visits cannot open
-// anything. Tours and demonstrations need a live, focused, private Home page.
+// The programs that Bob knows from the inside: where their buttons are and which keys press them. He looks around a new
+// program by himself once they have said yes to that a single time, and only in one that he has just worked in. What he
+// knows stands as rows under Memory. Looking opens nothing; opening the menus takes a yes of its own each time.
 const path = require('node:path');
 const { createHash } = require('node:crypto');
-const { page, record, voice } = require('../daily/common');
+const { record, voice } = require('../daily/common');
 const { forget } = require('../safe-file');
-const { saveNew } = require('../save-once');
-const { target, same, cancelled, scan, mark } = require('../programs/discover');
-const { build, revise, detail, share, signature, passive } = require('../programs/guide');
-const MARK = 'Control+Shift+F9';
-const sleep = (ms) => new Promise((r) => setTimeout(r,ms));
-const titleOf = (g) => g.exe.slice(0,1).toUpperCase() + g.exe.slice(1);
-const waitText = 'Switch to the program within 12 seconds. Leave it in front until I finish.';
-const blocked = 'I need a regular Windows program in front. Private, browser, sign-in and administrator windows are skipped.';
-const inactive = 'Open Program guides again to load the latest changes.';
-const spare = () => ({ automatic:true, guides:[] });
+const { target, same, cancelled, scan } = require('../programs/discover');
+const { build, revise, detail, route, signature, passive } = require('../programs/guide');
+const { programName } = require('../window-picture');
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const titleOf = (g) => programName(g.exe);
+const many = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
+const MOST = 30;
+const ANSWER_MS = 3 * 60e3; // as long as an offer stays open, see ../packs/offer.js
+const AGAIN_MS = 7 * 86400e3; // a question that nobody answered comes one more time, a week later
+const BLOCKED = 'I can’t look into this one. I leave browsers, sign-in windows and programs that run as administrator alone.';
+const GONE = 'This program is no longer in the list.';
+const BUSY = 'I’m busy just now. Ask me again when I’m done.';
+/** Whether he may look around by himself is not known until they have been asked: then `automatic` is there. */
+const spare = () => ({ guides: [] });
 
 module.exports = (ctx, { probe, wait = sleep, rest } = {}) => {
-  const { settings, agent, talk, home, input } = ctx;
+  const { settings, agent, talk, home, input, app } = ctx;
   const electron = ctx.electron?.safeStorage ? ctx.electron : require('electron');
-  const db = record({ ...ctx,electron },'programs');
-  const file = path.join(ctx.app.getPath('userData'),'programs-private.json');
+  const db = record({ ...ctx, electron }, 'programs');
+  const file = path.join(app.getPath('userData'), 'programs-private.json');
   const account = () => createHash('sha256').update(settings.key?.() || '').digest('hex');
   let owner = account(), generation = settings.keyGeneration, data, broken = false, revision = 0;
-  let locked = false, quit = false, task, job, selected, demo, message = '', notification = 0;
+  let locked = false, quit = false, task, job, message = '';
+  let wanted = null, open = null; // the program he would like to look at, and the question about it that waits for an answer
+  let gone = null; // the one forgotten last, for "Undo"
+
   const own = () => !quit && (generation == null ? account() === owner : generation === settings.keyGeneration);
-  const allowed = () => own() && !locked && !broken && ctx.isWin && electron.safeStorage?.isEncryptionAvailable?.() &&
-    settings.get('learning') !== false &&
+  const safe = () => !!electron.safeStorage?.isEncryptionAvailable?.();
+  const allowed = () => own() && !locked && !broken && ctx.isWin && safe() && settings.get('learning') !== false &&
     settings.get('memory') !== false && !ctx.parts?.rewind?.watcher?.paused && !agent.approval && !talk.asked;
   const available = () => allowed() && !agent.running && !talk.by && !talk.jobs?.starting &&
     !talk.jobs?.submitting?.() && !talk.localTask?.();
-  const caption = (text) => talk.emit('local-caption',{ kind:'say',text });
-  const current = () => data.guides.find((g) => g.id === selected) || data.guides[0];
-  const refresh = () => { if (visit.active()) home.tell('programs',{ refresh:true }); };
+  /** Why he cannot look around just now, in words for the user, or ''. */
+  function why() {
+    if (!ctx.isWin) return 'I can only look around programs on Windows.';
+    if (settings.get('memory') === false) return 'Remembering is switched off, so I learn no programs either.';
+    if (settings.get('learning') === false) return 'Learning is switched off in Settings.';
+    if (broken) return 'I can’t read what I knew about your programs. It may belong to another Windows account.';
+    return safe() ? '' : 'Windows can’t keep this safe on your PC, so I don’t keep it.';
+  }
+  const caption = (text) => talk.emit('local-caption', { kind: 'say', text });
+  const refresh = () => home.tell('programs', {});
+  const known = (g) => g.rows.filter((r) => !r.stale && !r.hidden && !r.risk);
+  const count = (g) => ({ buttons: known(g).length, keys: known(g).filter((r) => r.keys).length });
+  const sum = (g) => { const { buttons, keys } = count(g); return many(buttons, 'button') + (keys ? ` and ${many(keys, 'shortcut')}` : ''); };
+
+  // --- what is kept ---------------------------------------------------------------------------------------------
   function load() {
     try {
       data = db.read()[owner] || spare();
       if (!Array.isArray(data.guides)) throw Error();
       broken = false;
     } catch { data = spare(); broken = true; }
-    selected = current()?.id;
   }
   function save(value, erase = false) {
-    if (!own() || broken) throw Error(inactive);
+    if (!own() || broken) throw Error(GONE);
     const records = db.read();
-    if (!value.guides.length && value.automatic) delete records[owner];
+    if (!value.guides.length && value.automatic === undefined && !value.asked) delete records[owner];
     else records[owner] = value;
     if (Object.keys(records).length) db.put(records);
     else for (const v of db.list()) db.drop(v.id);
@@ -52,296 +72,317 @@ module.exports = (ctx, { probe, wait = sleep, rest } = {}) => {
     revision++;
     if (erase) forget(file);
   }
-  function store(g, select = true) {
+  function store(g) {
     const others = data.guides.filter((x) => x.id !== g.id);
-    if (others.length >= 30) throw Error('There are 30 guides. Forget an older one before adding another.');
-    save({ ...data,guides:[g,...others] },true);
-    if (select) selected = g.id;
+    if (others.length >= MOST) throw Error(`I know ${MOST} programs, and that is as many as I can keep. Let me forget one first.`);
+    save({ ...data, guides: [g, ...others] }, true);
   }
-  function view() {
-    if (!own()) throw Error(inactive);
-    const g = current();
-    return { revision, windows:!!ctx.isWin, broken, enabled:!!allowed(), automatic:data.automatic, message,
-      task:task?.kind || '', guide:g, demo:demo && { slot:demo.slot,name:demo.name,rows:demo.rows },
-      guides:data.guides.map((g) => ({ id:g.id,title:titleOf(g),version:g.version,at:g.at,count:g.rows.length })) };
-  }
-  function guard(req) {
-    if (!own() || broken || req?.revision !== revision || (req.guide && req.guide !== current()?.id)) throw Error(inactive);
-  }
-  function stop(text = '') {
-    const was = task;
-    task = null;
-    was?.stop();
-    if (was?.shortcut) electron.globalShortcut.unregister(MARK);
-    demo = null;
-    message = text;
-    if (was) refresh();
-  }
+  const find = (id) => {
+    const g = own() && data.guides.find((x) => x.id === id);
+    if (!g) throw Error(GONE);
+    return g;
+  };
   function drop(id) {
     if (!own() || !id || !data.guides.some((g) => g.id === id)) return;
     stop();
     job?.stop();
-    save({ ...data,guides:data.guides.filter((g) => g.id !== id) },true);
-    selected = current()?.id;
-    message = 'Guide forgotten on this PC.';
+    gone = { owner, at: Date.now(), guide: data.guides.find((g) => g.id === id) };
+    save({ ...data, guides: data.guides.filter((g) => g.id !== id) }, true);
     refresh();
   }
+  /** Three jobs could be written down for a program once. They are skills now, on the page where the others stand. */
+  function moveJobs() {
+    const skills = ctx.parts?.skills?.store;
+    if (!skills || !own() || broken || !data.guides.some((g) => g.jobs?.length)) return;
+    const guides = data.guides.map((g) => {
+      const left = (g.jobs || []).filter((j) => {
+        const rows = j.steps.map((id) => g.rows.find((r) => r.id === id));
+        if (!rows.length || !rows.every(Boolean)) return true;
+        const lines = [`focus ${titleOf(g)}`, ...rows.flatMap((r) => (r.keys ? [`key ${r.keys.toLowerCase()}`] : [...r.via, r.name].map((n) => `press ${n}`)))];
+        try { skills.add({ name: j.name, about: `A job in ${titleOf(g)}, from what I know about the program.`, lines, wordings: [], params: [] }); } catch { return true; }
+        return false;
+      });
+      return left.length === (g.jobs || []).length ? g : { ...g, jobs: left };
+    });
+    if (guides.some((g, i) => g !== data.guides[i])) save({ ...data, guides });
+  }
+
+  // --- looking around -------------------------------------------------------------------------------------------
+  function stop(text = '') {
+    const was = task;
+    task = null;
+    was?.stop();
+    message = text;
+    if (was) refresh();
+  }
   function begin(kind) {
-    if (task || !available()) throw Error('Finish any open question or job and check your learning and memory settings.');
-    const op = { ...cancelled(),kind,revision };
-    op.active = () => task === op && !op.stopped() && available() && revision === op.revision && (kind === 'voice' || visit.active());
-    task = op;
-    demo = null;
-    return op;
+    const no = why();
+    if (no) throw Error(no);
+    if (task || !available()) throw Error(BUSY);
+    const op = { ...cancelled(), kind, revision };
+    op.active = () => task === op && !op.stopped() && available() && revision === op.revision;
+    return (task = op);
   }
   const status = (s) => { message = s; refresh(); };
+  /** The program that comes to the front next. Bob's own windows are waited out, and Alt+Tab may settle first. */
   async function pick(op) {
-    const raw = input.raw;
+    const { raw } = input;
     for (let i = 0; i < 120 && op.active(); i++) {
       await wait(100);
       if (!op.active()) break;
       const id = raw.foreground();
       if (!id || raw.ownWindow(id)) continue;
-      // Wait for Alt+Tab to settle without reading any other window.
       await wait(480);
-      if (!op.active() || Number(raw.foreground()) !== Number(id)) break;
-      const t = target(ctx,false,probe);
-      if (!t) throw Error(blocked);
+      if (!op.active()) break;
+      if (Number(raw.foreground()) !== Number(id)) continue;
+      const t = target(ctx, false, probe);
+      if (!t) throw Error(BLOCKED);
       return t;
     }
-    throw Error('I stopped before finding a stable program window. Start again when ready.');
+    throw Error('No program came to the front, so I stopped. Try again, and switch to it right after.');
   }
-  async function demonstrate(op,t,req) {
-    const g = current();
-    if (!Number.isInteger(req.slot) || req.slot < 0 || req.slot > 2 || !req.name) throw Error('Name one of the three jobs first.');
-    // Validate a title without keeping any job until review.
-    revise(g,{ kind:'overview',note:req.name,use:true });
-    if (req.name.length > 56) throw Error('Use a shorter name for the job.');
-    const rows = [];
-    let pending;
-    const fail = () => { if (task === op) stop('I stopped the demonstration. Nothing was saved.'); };
-    const capture = () => {
-      if (pending || rows.length >= 16 || !op.active()) return;
-      pending = mark(ctx,t,op.active).then((r) => {
-        if (!op.active()) return;
-        if (r) { rows.push(r); caption('Marked ' + rows.length + '.'); }
-        else caption('I couldn’t mark a single safe control there.');
-      }).catch(fail).finally(() => { pending = null; });
-    };
-    if (!electron.globalShortcut?.register?.(MARK,capture)) throw Error('Ctrl+Shift+F9 is in use. Choose the steps by hand instead.');
-    op.shortcut = true;
-    caption('Point to a control and press Ctrl+Shift+F9 before each step. Return to Program guides to review.');
-    for (let i = 0; i < 720 && op.active(); i++) {
-      await wait(250);
-      if (!op.active()) break;
-      if (input.raw.ownWindow(input.raw.foreground()) && home.window()?.isFocused()) {
-        if (pending) await pending;
-        if (!op.active()) return;
-        if (!rows.length) throw Error('No controls were marked. Nothing was saved.');
-        demo = { slot:req.slot,name:req.name,rows };
-        return 'Review the marked steps, then save the job.';
-      }
-      if (!same(ctx,t)) break;
-    }
-    throw Error('The demonstration timed out or the window changed. Nothing was saved.');
-  }
-  async function run(op,req) {
+  async function signOf(t) {
     try {
-      const t = op.kind === 'voice' ? target(ctx,false,probe) : await pick(op);
-      if (!t || !op.active()) throw Error(blocked);
-      const previous = data.guides.find((g) => g.key === t.key);
-      if (['explore','demo'].includes(op.kind) && (!req.guide || previous?.id !== req.guide)) throw Error('That is a different program or build. Read it first.');
-      if (op.kind === 'demo') {
-        message = await demonstrate(op,t,req);
-        return;
+      const from = input.raw.programOf?.(t.hwnd)?.path;
+      const icon = from && (await app.getFileIcon?.(from, { size: 'normal' }));
+      const url = icon && !icon.isEmpty() ? icon.toDataURL() : '';
+      return url.length < 40000 ? url : '';
+    } catch { return ''; } // then its first letter stands there
+  }
+  /** @returns { ok, text } what came of it, in words for the user */
+  async function look(op, { id } = {}) {
+    let done = null;
+    try {
+      // Asked for by voice, it is the program in front. From his own window or bar they have to go there first.
+      const at = op.said && input.raw.foreground?.();
+      let t = at && !input.raw.ownWindow(at) ? target(ctx, false, probe) : null;
+      if (!t && at && !input.raw.ownWindow(at)) throw Error(BLOCKED);
+      if (!t) {
+        status('I only look. Switch to the program now.');
+        if (op.said) caption(message);
+        t = await pick(op);
       }
-      const explore = op.kind === 'explore';
-      status('Reading accessible labels and shortcuts…');
-      const pages = await scan(ctx,t,op,{ explore,manual:true,active:op.active,rest,progress:(name) => status('Checking ' + name + '…') });
-      if (!op.active() || !same(ctx,t)) return;
-      const guide = build(t,pages,previous);
-      if (!guide || !guide.rows.some((r) => !r.stale)) throw Error('This window didn’t expose usable controls. Try its main screen.');
-      store(guide);
-      message = explore && pages.length === 1 ? 'Read the screen. No menus or tabs passed all safety checks.' :
-        'Saved ' + guide.rows.filter((r) => !r.stale).length + ' controls for ' + titleOf(guide) + ' on this PC.';
-      if (op.kind === 'voice') home.open('programs');
+      if (!op.active()) throw Error('I stopped looking around.');
+      const previous = data.guides.find((g) => g.key === t.key), menus = op.kind === 'menus';
+      if (menus && previous?.id !== id) throw Error('That was another program. Try again, and switch to the right one.');
+      status(menus ? 'I’m looking into the menus. Please leave the mouse and the keys alone for a moment.' : 'I’m looking around.');
+      const pages = await scan(ctx, t, op, { explore: menus, manual: true, active: op.active, rest, progress: (name) => status(`I’m looking into “${name}”.`) });
+      if (!op.active() || !same(ctx, t)) throw Error('The window changed, so I stopped. Nothing was kept.');
+      const guide = build(t, pages, previous);
+      if (!guide || !known(guide).length) throw Error('This window shows me no buttons. Try the program’s main window.');
+      const icon = await signOf(t);
+      if (!op.active()) return { ok: false, text: '' };
+      store(icon ? { ...guide, icon } : guide);
+      done = { ok: true, id: guide.id, text: menus && pages.length === 1 ? 'There was no menu that I could open safely. I know what the window shows.' : `I know ${sum(guide)} in ${titleOf(guide)} now.` };
     } catch (e) {
-      if (task !== op) return;
-      message = /^(?:I |I couldn|There |This |The |Use |Name |No |That |Ctrl|Finish|Open |Choose|Guide)/.test(e.message) ? e.message : 'I couldn’t finish reading this program safely.';
+      if (task !== op) return { ok: false, text: '' };
+      done = { ok: false, text: /^(?:I |I’m |This |That |No |The |There |Remembering|Learning|Windows)/.test(e.message) ? e.message : 'I couldn’t look around this program. Try again with its main window in front.' };
     } finally {
       if (task === op) {
-        if (op.shortcut) electron.globalShortcut.unregister(MARK);
         task = null;
         op.stop();
+        message = done?.text || '';
         refresh();
-        if (message) caption(message);
       }
     }
+    return done;
   }
-  const visit = page(ctx,'programs',{
-    view,
-    choose(req) {
-      guard(req);
-      if (task || !data.guides.some((g) => g.id === req.next)) throw Error(inactive);
-      selected = req.next;
-      demo = null;
-      message = '';
-      return view();
+
+  // --- the rows under Memory --------------------------------------------------------------------------------
+  const shown = (g) => ({ id: g.id, title: titleOf(g), version: /^\d/.test(g.version) ? g.version : '', at: g.at, icon: g.icon || '', use: g.use, ...count(g) });
+  home.page('programs', {
+    list: () => (moveJobs(), {
+      on: data.automatic === true, asked: data.automatic !== undefined, why: why(), busy: task?.kind || '', message,
+      programs: own() ? data.guides.map(shown) : [],
+    }),
+    show(id) {
+      const g = find(id);
+      return { ...shown(g), names: !!g.details, rows: g.rows.filter((r) => !r.stale && !r.risk).map((r) => ({ id: r.id, name: r.name, kind: r.kind, keys: r.keys, way: r.keys ? r.via.join(' › ') : route(r).split(' → ').slice(0, -1).join(' › '), hint: r.edit || r.hint, hidden: !!r.hidden })) };
     },
-    start(req) {
-      guard(req);
-      if (!['read','explore','demo'].includes(req.kind)) throw Error('Choose a way to learn.');
-      if (req.kind === 'explore' && (!['empty','test','current'].includes(req.practice) || req.confirm !== true)) throw Error('Choose a practice window and confirm exploration first.');
-      const op = begin(req.kind);
-      status(waitText);
-      void run(op,req);
-      return view();
+    learn() { return look(begin('page')); },
+    /** Opens the menus one after the other and closes them again: only after a yes, see ../programs/discover.js. */
+    menus({ id, confirm } = {}) {
+      find(id);
+      if (confirm !== true) throw Error('I open the menus only after your yes.');
+      return look(begin('menus'), { id });
     },
-    stop() { stop('Stopped. No new steps were saved.'); return view(); },
-    auto(req) {
-      guard(req);
+    stop() { stop(); return true; },
+    auto(on) {
       job?.stop();
-      save({ ...data,automatic:req.enabled === true });
-      message = data.automatic ? 'Automatic reading is on for unfamiliar programs.' : 'Automatic reading and repairs are off.';
-      return view();
+      save({ ...data, automatic: on === true });
+      return data.automatic;
     },
-    edit(req) {
-      guard(req);
-      if (task || !req.guide) throw Error(inactive);
-      let g = current();
-      if (req.change?.kind === 'keepDemo' && demo) {
-        g = structuredClone(g);
-        for (const r of demo.rows) if (!g.rows.some((x) => x.id === r.id)) g.rows.push(r);
-        if (g.rows.length > 500) throw Error('The guide is full. Pick existing controls instead.');
-        g = revise(g,{ kind:'job',slot:demo.slot,name:demo.name,steps:demo.rows.map((r) => r.id) });
-      } else g = revise(g,req.change || {});
-      store(g);
-      demo = null;
-      message = 'Changes saved on this PC.';
-      return view();
+    use({ id, on } = {}) { const g = find(id); store(revise(g, { kind: 'overview', note: g.note, use: on === true, details: g.details })); return true; },
+    names({ id, on } = {}) { const g = find(id); store(revise(g, { kind: 'overview', note: g.note, use: g.use, details: on === true })); return true; },
+    hide({ id, row, on } = {}) {
+      const g = find(id), r = g.rows.find((x) => x.id === row);
+      if (!r) throw Error(GONE);
+      store(revise(g, { kind: 'row', id: row, text: r.edit || '', hidden: on === true }));
+      return true;
     },
-    remove(req) { guard(req); if (req.confirm === true) drop(req.guide); return view(); },
-    preview(req) { guard(req); return share(current()); },
-    async export(req,check) {
-      guard(req);
-      const text = share(current());
-      if (!text || text !== req.preview) throw Error('Review the current export first.');
-      const { filePath,canceled } = await electron.dialog.showSaveDialog(home.window(),{
-        title:'Export standard program controls',defaultPath:'Program guide.txt',filters:[{name:'Plain text',extensions:['txt']}],
-      });
-      if (!filePath || canceled) return '';
-      const valid = () => { check(); guard(req); };
-      valid();
-      const saved = await saveNew(/\.txt$/i.test(filePath) ? filePath : filePath + '.txt',Buffer.from(text,'utf8'),{ check:valid });
-      return saved.reused ? 'The same guide is already saved.' : 'Saved a plain text guide for sharing.';
+    forget(id) { find(id); drop(id); return true; },
+    back() {
+      if (!gone || gone.owner !== owner || !own() || data.guides.some((g) => g.id === gone.guide.id)) throw Error('There is nothing to bring back.');
+      store(gone.guide);
+      gone = null;
+      refresh();
+      return true;
     },
-  },() => { if (task?.kind !== 'voice') stop(); });
-  voice(talk,'programs',{ order:7.13,match(text,info = {}) {
-    const phrase = text.trim().toLowerCase().replace(/^(?:(?:hey )?bob[,! ]+)?(?:please )?/,'').replace(/(?:,? please)?[.?!]*$/,'');
-    const read = /^learn (?:this|the current) (?:program|application|app)$/.test(phrase);
-    const show = /^(?:open|show(?: me)?|bring up) (?:my |the )?program guides?$/.test(phrase);
-    const cancel = /^stop (?:learning (?:this|the) (?:program|app)|program learning)$/.test(phrase);
-    if (info.practice || !(read || show || cancel)) return;
+  });
+
+  // --- what is said -------------------------------------------------------------------------------------------------
+  const nameKey = (s) => s.toLowerCase().replace(/[^\p{L}\d]+/gu, '');
+  voice(talk, 'programs', { order: 7.13, match(text, info = {}) {
+    const phrase = text.trim().toLowerCase().replace(/[‘’]/g, "'").replace(/^(?:(?:hey )?bob[,! ]+)?(?:please )?/, '').replace(/(?:,? please)?[.?!]*$/, '');
+    const answered = open && Date.now() - open.at < ANSWER_MS && phrase === open.request.toLowerCase();
+    const read = answered || /^(?:learn|get to know|(?:have|take) a look (?:around|round)|look (?:around|round)(?: in)?) (?:this|the current) (?:program|application|app)$/.test(phrase);
+    const show = /^(?:open|show(?: me)?|bring up) (?:my |the |your )?program guides?$|^(?:show me |which |what )?(?:the )?programs (?:that )?(?:do )?you know(?: about| from the inside)?$/.test(phrase);
+    const cancel = /^stop (?:learning (?:this|the) (?:program|app)|program learning|looking around(?: (?:in )?(?:this|the) (?:program|app))?)$/.test(phrase);
+    const about = /^forget (?:what you(?:'ve learned| know| learned) about |the program )(.+?)$/.exec(phrase)?.[1];
+    const lost = about && own() && data.guides.filter((g) => nameKey(titleOf(g)) === nameKey(about));
+    if (info.practice || !(read || show || cancel || lost?.length)) return;
     const who = owner;
-    return { care:'certain',async run() {
-      if (!['typed','spoken'].includes(info.direct) || info.wasAsked || !own() || owner !== who || talk.by || agent.approval || talk.jobs?.starting || talk.jobs?.submitting?.() || talk.localTask?.()) {
+    return { care: 'certain', async run() {
+      if (answered) {
+        open = null;
+        save({ ...data, automatic: true });
+      } else if (!['typed', 'spoken'].includes(info.direct) || info.wasAsked || !own() || owner !== who || talk.by || agent.approval || talk.jobs?.starting || talk.jobs?.submitting?.() || talk.localTask?.()) {
         caption('Ask me directly when you’re ready.');
-      } else if (cancel) stop('Program learning stopped.');
-      else if (show) home.open('programs');
-      else if (!available() || task) caption('Finish the current job and check that Learning and Memory are on in Settings.');
-      else await run(begin('voice'),{});
+        return true;
+      }
+      if (cancel) {
+        stop();
+        caption('Okay, I stopped looking around.');
+      } else if (show) home.open('programs');
+      else if (lost?.length) {
+        for (const g of lost) drop(g.id);
+        caption(`Forgotten. I know nothing about ${titleOf(lost[0])} any more.`);
+      } else {
+        let op;
+        try { op = begin('look'); } catch (e) { caption(e.message); return true; }
+        op.said = true;
+        const { ok, text: line } = await look(op);
+        if (line) caption(answered && ok ? `${line} From now on I do this by myself in programs that are new to me. You find them under Memory.` : line);
+      }
       return true;
     } };
   } });
 
-  // No foreground monitor. Only real agent work on a desktop control can
-  // start an automatic read, once per unknown build in a direct job.
+  // --- by himself, in a program that he works in ----------------------------------------------------------------------
+  // Nothing watches which window is in front. Only a job of theirs that reached a control of a program can lead here,
+  // once for each program and each of its versions.
   function active(mine) {
     return mine && job === mine && !mine.stopped() && !task && agent.running && !agent.by && !talk.by &&
       (!input.share || Number(input.foreground?.()) === Number(input.raw?.foreground?.())) &&
       !agent.halted && !agent.refused && allowed() && !agent.trail?.noReplay;
   }
+  /** Asked once, when the first job in a program that is new to him is over. No answer: one more time, a week later. */
+  const mayAsk = () => {
+    const asked = data.asked || [];
+    return data.automatic === undefined && !open && asked.length < 2 && Date.now() - (asked.at(-1) || 0) > AGAIN_MS && settings.get('forward') !== 'quiet';
+  };
   function observe(missed = '') {
     const mine = job;
-    if (!active(mine) || !data.automatic || mine.reading || mine.seen.size >= 4) return;
-    const t = target(ctx,!missed,probe);
-    if (!t || !same(ctx,t)) return;
+    if (!active(mine) || mine.reading || mine.seen.size >= 4) return;
+    if (!data.automatic) {
+      if (missed || wanted || !mayAsk()) return;
+      const t = target(ctx, true, probe);
+      if (t && !data.guides.some((g) => g.key === t.key)) wanted = t;
+      return;
+    }
+    const t = target(ctx, !missed, probe);
+    if (!t || !same(ctx, t)) return;
     const old = data.guides.find((g) => g.key === t.key);
-    if (!missed && (old || mine.seen.has(t.key) || data.guides.length >= 30)) return;
-    if (missed && (!old || !old.use || !old.rows.some((r) => [r.name,r.keys,r.access].some((x) => x && x.toLowerCase() === missed.toLowerCase())))) return;
+    if (!missed && (old || mine.seen.has(t.key) || data.guides.length >= MOST)) return;
+    if (missed && (!old || !old.use || !old.rows.some((r) => [r.name, r.keys, r.access].some((x) => x && x.toLowerCase() === missed.toLowerCase())))) return;
     if (missed) {
-      const stale = build(t,[],old,missed);
-      if (stale) store(stale,false);
+      const stale = build(t, [], old, missed);
+      if (stale) store(stale);
     }
     mine.seen.add(t.key);
     const rev = revision;
-    mine.reading = scan(ctx,t,mine,{ active:() => active(mine) && data.automatic && revision === rev }).then((pages) => {
-      if (!active(mine) || revision !== rev || !same(ctx,t)) return;
-      // No free-form tooltip or help prose from an unreviewed background read.
+    const still = () => active(mine) && data.automatic && revision === rev;
+    mine.reading = scan(ctx, t, mine, { active: still }).then(async (pages) => {
+      if (!still() || !same(ctx, t)) return;
+      // Names that could come from a document or a person are left out as long as nobody has looked at the list.
       for (const p of pages) p.items = passive(p.items);
-      const g = build(t,pages,old,missed);
+      const g = build(t, pages, old, missed);
       if (!g || (!old && (g.rows.length < 3 || !g.rows.some((r) => r.toolbar || r.kind === 'Menu item' || r.kind === 'Tab')))) return;
-      store(g,false);
+      const icon = g.icon ? '' : await signOf(t);
+      if (!still()) return;
+      store(icon ? { ...g, icon } : g);
       refresh();
-      if (!old && Date.now() - notification > 300000) {
-        notification = Date.now();
-        caption('I made a local guide for an unfamiliar program. Review it or turn off automatic reading in Program guides.');
-      }
     }).catch(() => {}).finally(() => { mine.reading = null; });
   }
-  agent.on('begin',({ by } = {}) => {
-    if (task) stop('Stopped for the new job.');
+  function askAbout(t) {
+    const name = titleOf(t), question = `Shall I have a look around ${name}, and around other programs that are new to me? It takes a few seconds, and I only look.`;
+    ctx.parts?.forward?.mention?.('', { still: () => own() && allowed() && !task && mayAsk(), wait: 90e3, offer: {
+      question, request: `Have a look around ${name}`, learn: false,
+      said() { open = { request: this.request, at: Date.now() }; save({ ...data, asked: [...(data.asked || []), Date.now()] }); },
+      no() { open = null; if (own()) save({ ...data, automatic: false }), refresh(); },
+    } });
+  }
+  agent.on('begin', ({ by } = {}) => {
+    if (task) stop();
     job?.stop();
-    job = !by && !talk.by && (!talk.jobs?.starting || talk.jobs.starting.said) ? { ...cancelled(),seen:new Set() } : null;
+    wanted = null;
+    job = !by && !talk.by && (!talk.jobs?.starting || talk.jobs.starting.said) ? { ...cancelled(), seen: new Set() } : null;
   });
-  agent.on('op',(cmd) => {
-    if (!['press','click','menu','set','list','focus','double','choose'].includes(cmd?.op)) return;
+  agent.on('op', (cmd) => {
+    if (!['press', 'click', 'menu', 'set', 'list', 'focus', 'double', 'choose'].includes(cmd?.op)) return;
     try { observe(); } catch {}
   });
-  agent.on('program-miss',({ cmd } = {}) => {
+  agent.on('program-miss', ({ cmd } = {}) => {
     try {
       const label = cmd?.names?.[0] || cmd?.label || cmd?.combos?.[0]?.join('+');
       if (typeof label === 'string' && label.trim()) observe(label.trim());
     } catch {}
   });
-  agent.on('finished',() => { job?.stop(); job = null; });
-  agent.programGuide = (front,wish,has = new Set(),more = false) => {
+  agent.on('finished', () => {
+    const t = job && !job.stopped() && !agent.halted && !agent.refused && wanted;
+    job?.stop();
+    job = wanted = null;
+    if (t && mayAsk()) askAbout(t);
+  });
+  agent.programGuide = (front, wish, has = new Set(), more = false) => {
     try {
       if (!active(job) || !front?.id || Number(front.id) !== Number(input.raw?.foreground?.())) return [];
       if (/\b(?:this|the current) (?:program|app|application|toolbar|menu|window)\b/i.test(wish)) observe();
       if (!data.guides.some((g) => g.use && g.exe === front.exe)) return [];
-      const t = target(ctx,false,probe);
-      if (!t || Number(front.id) !== t.hwnd || !same(ctx,t)) return [];
+      const t = target(ctx, false, probe);
+      if (!t || Number(front.id) !== t.hwnd || !same(ctx, t)) return [];
       const guide = data.guides.find((g) => g.key === t.key);
       if (!guide) return [];
-      const text = detail(guide,wish,more), key = 'program ' + signature(t.key + text);
+      const text = detail(guide, wish, more), key = 'program ' + signature(t.key + text);
       if (!text || has.has(key)) return [];
       agent.outside?.hear(text);
-      return [{ key,text }];
+      return [{ key, text }];
     } catch { return []; }
   };
-  function halt() { stop(); job?.stop(); job = null; }
+
+  // --- when it has to end -------------------------------------------------------------------------------------------
+  function halt() { stop(); job?.stop(); job = wanted = null; }
   function reset() {
     halt();
-    if (visit.active()) home.tell('programs',{ expired:true });
-    visit.close();
+    open = gone = null;
     revision++;
     owner = account();
     generation = settings.keyGeneration;
     load();
+    refresh();
   }
   load();
-  talk.on('account-changed',reset);
-  talk.on('stopped',halt);
-  talk.on('state',({ state }) => { if (state === 'off') halt(); });
+  talk.on('account-changed', reset);
+  talk.on('stopped', halt);
+  talk.on('state', ({ state }) => { if (state === 'off') halt(); });
   ctx.onSettings?.(() => { if (!own() || owner !== account()) reset(); else { if (!allowed()) halt(); refresh(); } });
   const lock = () => { locked = true; halt(); }, unlock = () => { locked = false; refresh(); };
-  const events = { 'lock-screen':lock,'unlock-screen':unlock,suspend:lock,resume:unlock };
-  for (const [name,fn] of Object.entries(events)) electron.powerMonitor?.on?.(name,fn);
+  const events = { 'lock-screen': lock, 'unlock-screen': unlock, suspend: lock, resume: unlock };
+  for (const [name, fn] of Object.entries(events)) electron.powerMonitor?.on?.(name, fn);
   ctx.onQuit?.(() => {
     quit = true;
     halt();
-    for (const [name,fn] of Object.entries(events)) electron.powerMonitor?.removeListener?.(name,fn);
+    for (const [name, fn] of Object.entries(events)) electron.powerMonitor?.removeListener?.(name, fn);
   });
-  return { list:() => own() ? data.guides.map((g) => ({ id:g.id,at:g.at,name:'Program guide · ' + titleOf(g) })) : [],drop };
+  return { list: () => (own() ? data.guides.map((g) => ({ id: g.id, at: g.at, name: titleOf(g) })) : []), drop };
 };

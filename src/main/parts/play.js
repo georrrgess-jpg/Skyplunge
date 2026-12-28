@@ -89,7 +89,7 @@ module.exports = (ctx, { system = windows, clock } = {}) => {
   /** @param moves what he is to do out there, see wishes.js */
   function invite({ moves = [], where = '', anyway = false } = {}) {
     if (quitting || visit) return;
-    if (!ctx.isWin) return caption('Desktop play needs Windows.', spoken);
+    if (!ctx.isWin) return caption('I can only come out onto the desktop of Windows.', spoken);
     gone();
     notice = '';
     offer = null;

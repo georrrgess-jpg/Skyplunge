@@ -29,7 +29,7 @@ const LIST = 'the solar system, a volcano, a beating heart, the brain, a skeleto
 function opens(m) {
   if (m.open !== undefined || m.cut) return true;
   if (m.parts.some((p) => p.orbit || p.four)) return false;
-  const big = m.parts.filter((p) => ['ball', 'shell', 'box', 'pipe', 'tube', 'dome', 'capsule', 'turned'].includes(p.shape) && p.finish !== 'glass' && !p.copies);
+  const big = m.parts.filter((p) => ['ball', 'shell', 'box', 'pipe', 'tube', 'dome', 'capsule', 'turned'].includes(p.shape) && p.finish !== 'glass' && !p.copies && !p.whole);
   const size = (p) => Math.min(...(p.points ? [Math.max(...p.points.map((q) => Math.abs(q[0] || 0)))] : p.size.slice(0, p.shape === 'pipe' ? 2 : 3)));
   return m.parts.some((p) => p.shape === 'shell') || big.some((b) => m.parts.some((p) => p !== b && !p.in && Math.hypot(...p.at.map((v, k) => v - b.at[k])) < size(b) * (b.shape === 'box' ? 0.4 : 0.8) && size(p) < size(b) * 0.85));
 }

@@ -184,7 +184,7 @@ export async function mount(el, { call, on, ui, go }) {
     }
     const typing = document.activeElement === input;
     shell.replaceChildren(...[
-      head('Scam guard', 'Not sure about something you got? Paste it, and I tell you what I think of it.'),
+      head('Check a link', 'Not sure about something you got? Paste it, and I tell you what I think of it.'),
       box(!item), item && result(item), itself(), state.items.length > 1 && history(),
       note('I miss things. In my last test I missed one in five fake pages that ask for a password, and half of the bare links. “Nothing stands out” does not mean it is safe.', 'tip'),
     ].filter(Boolean));

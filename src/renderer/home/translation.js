@@ -1,145 +1,135 @@
-// The little timetable is an offline example. No sample text, title or window
-// choice crosses a service boundary, and opening the page starts no capture.
+// Read a window in another language: the open windows stand here as small pictures, and a press on one translates it where it
+// is. The pictures are made on this PC and are gone with the page. The board beside them is an example of what one gets.
 import { ICONS } from '../icons.js';
 
-function sample({ h, icon }) {
-  const pair = (a, b) => h('span', { class: 'tr-pair' }, h('span', { lang: 'en' }, a), h('span', { lang: 'es' }, b));
-  const board = h('button', { class: 'tr-ticket', 'aria-label': 'Show the original Spanish example', 'aria-pressed': 'false' },
-    h('span', { class: 'tr-cap' }, icon('M4 16V7c0-4 2-4 8-4s8 0 8 4v9a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3ZM4 11h16M12 4v7M8 15h.1m7.9 0h.1M8 19l-3 3m11-3 3 3'),
-      pair('Next departure', 'Próxima salida'), h('time', {}, '10:24')),
-    h('span', { class: 'tr-route' }, pair('Central Station', 'Estación Central')),
-    h('span', { class: 'tr-platform' }, pair('Platform 3', 'Andén 3'), pair('On time', 'En hora')));
-  board.onclick = () => {
-    const show = board.getAttribute('aria-pressed') !== 'true';
-    board.setAttribute('aria-pressed', String(show));
-    board.setAttribute('aria-label', show ? 'Show the English translation' : 'Show the original Spanish example');
+/** A departure board in Spanish that turns into English line by line. Pointing at a line shows the original, as in a real window. */
+function board({ h, icon, button }) {
+  const pairs = [];
+  const say = (es, en, kind = '') => {
+    const el = h('span', { class: `tr-pair ${kind}`.trim() }, h('span', { lang: 'es' }, es), h('span', { lang: 'en' }, en));
+    pairs.push(el);
+    return el;
   };
-  return h('div', { class: 'tr-sample' }, board,
-    h('small', {}, icon('M5 3l15 10-7 1-3 7z'), 'Example · Point for Spanish'));
+  const line = (at, to, es, en, kind) => h('div', { class: 'tr-line' }, h('time', {}, at), h('b', {}, to), say(es, en, kind));
+  const face = h('div', { class: 'tr-board', role: 'img', 'aria-label': 'An example: a departure board in Spanish turns into English' },
+    h('div', { class: 'tr-over' }, icon(...ICONS.globe), say('Próximas salidas', 'Next departures')),
+    line('10:24', 'Sevilla', 'En hora', 'On time', 'good'), line('10:40', 'Córdoba', 'Con retraso', 'Delayed', 'late'), line('11:05', 'Granada', 'Andén 3', 'Platform 3'),
+    h('p', {}, say('Compre su billete antes de subir', 'Buy your ticket before you board')));
+  let timers = [];
+  const stop = () => (timers.forEach(clearTimeout), (timers = []));
+  function run() {
+    stop();
+    for (const p of pairs) p.classList.remove('done');
+    pairs.forEach((p, i) => timers.push(setTimeout(() => p.classList.add('done'), 1300 + i * 380)));
+  }
+  run();
+  return { stop, el: h('figure', { class: 'tr-example tr-sample' }, face, h('figcaption', {}, h('span', {}, 'An example. Point at a line to see the original.'), button('Again', run, 'quiet'))) };
 }
 
 export async function mount(el, { call, on, ui, go }) {
-  const { h, icon, head, button, labelled, row, group } = ui;
-  let state = await call('enter'), gone = false;
+  const { h, icon, head, button, letter, select, section, notes, row, note, fold } = ui;
+  let state = await call('enter'), gone = false, asked = 0, chosen = '';
   const { session } = state, ask = (action, data) => call(action, { session, ...data });
-  const status = h('p', { class: 'tr-status', role: 'status' });
-  const note = (words) => h('p', { class: 'tr-note' }, words);
-  const perform = (name, run, kind) => button(name, async ({ currentTarget: b }) => {
-    if (b.hasAttribute('aria-busy')) return;
-    status.textContent = '';
-    try { await ui.busy(b, run); }
-    catch (e) { if (!gone) status.textContent = e.message; }
-  }, kind);
-  const language = h('select', { class: 'input', autocomplete: 'off' },
-    state.languages.map((name) => h('option', { value: name }, name)));
-  language.onchange = async () => {
-    language.disabled = true;
-    try { show(await ask('language', { language: language.value })); }
-    catch (e) { show(state); status.textContent = e.message; }
-  };
-  // Only ask Windows for its installed recognition packs if someone needs
-  // to switch reader. Opening the page never starts an OCR worker.
-  const names = new Intl.DisplayNames(['en'], { type: 'language' });
-  const readable = (tag) => {
-    if (!tag) return 'Windows default';
-    try { return names.of(tag) || tag; } catch { return tag; }
-  };
-  const source = h('select', { class: 'input' });
-  const more = h('summary'), reading = h('details', { class: 'tr-language' }, more,
-    labelled('Reading language', source, 'If the letters look wrong, choose the language of the original. Windows lists installed text recognition packs.'));
-  reading.ontoggle = async () => {
-    if (!reading.open || source.options.length) return;
-    source.disabled = true;
-    try {
-      const packs = await ask('packs');
-      if (gone) return;
-      source.replaceChildren(...['', ...packs].map((tag) => h('option', { value: tag }, readable(tag))));
-      show(state);
-    } catch (e) {
-      reading.open = false;
-      status.textContent = e.message;
-    }
-  };
-  source.onchange = async () => {
-    source.disabled = true;
-    try { show(await ask('source', { source: source.value })); }
-    catch (e) { show(state); status.textContent = e.message; }
-  };
-  const list = h('select', { class: 'input', autocomplete: 'off' });
-  const translate = perform('Translate window', async () => {
-    const id = list.value;
-    if (!id) return;
-    closeChoices();
-    const result = await ask('start', { language: language.value, id });
-    show(result);
-    if (!result.active) status.textContent = result.answer;
-  }, 'main');
-  const choices = h('div', { class: 'tr-pick', hidden: true }, labelled('Window to bring forward', list),
-    h('div', { class: 'tr-actions' }, translate, button('Cancel', () => { closeChoices(); pick.focus(); }, 'quiet')));
-  function closeChoices() {
-    choices.hidden = true;
-    list.replaceChildren();
-    pick.hidden = false;
+  const example = board(ui);
+  const trouble = note('', 'bad'), said = trouble.querySelector('span');
+  const wrong = (text = '') => ((said.textContent = text), (trouble.hidden = !text));
+  trouble.setAttribute('role', 'status');
+
+  // --- the windows that are open -----------------------------------------------------------------------------------
+  const grid = h('div', { class: 'tr-windows' });
+  function card(w) {
+    const face = h('span', { class: 'tr-face', 'aria-hidden': 'true' }, letter(w.app));
+    const b = h('button', { class: 'tr-window', title: w.name, 'aria-label': `Translate ${w.name}`, disabled: state.active, onclick: () => start(w, b) }, face, h('b', {}, w.name), h('small', {}, w.app));
+    ask('picture', { id: w.id }).then((src) => src && !gone && face.replaceChildren(h('img', { src, alt: '' }))).catch(() => {});
+    return b;
   }
-  const pick = perform('Choose a window', async () => {
-    const available = await ask('choices');
-    if (gone) return;
-    if (!available.length) {
-      status.textContent = 'Open the window you want to translate. Leave it visible, then choose again.';
-      return;
+  async function windows() {
+    if (gone || !state.windows || !state.key || state.active) return;
+    const mine = ++asked, list = await ask('choices').catch(() => null);
+    if (gone || !list || mine !== asked) return; // the page was not in front: it looks again when it is
+    grid.replaceChildren(...(list.length ? list.map(card) : [ui.empty('No window to translate yet', 'Open the page, letter or program that you want to read, then come back here.', { mark: icon(...ICONS.window) })]));
+  }
+  async function start(w, b) {
+    wrong();
+    chosen = w.name;
+    try {
+      const next = await ui.busy(b, () => ask('start', { language: state.language, id: w.id }));
+      show(next);
+      if (!next.active) wrong(next.answer);
+    } catch (e) {
+      if (gone) return;
+      wrong(e.message);
+      windows();
     }
-    list.replaceChildren(...available.map(({ name, id, app }) => h('option', { value: id }, name + ' · ' + app)));
-    pick.hidden = true;
-    choices.hidden = false;
-    list.focus();
-  }, 'main');
-  const stop = perform('Stop translating', async () => show(await ask('stop')));
-  const clear = perform('Clear cache', async () => {
-    show(await ask('clear'));
-    status.textContent = 'Cleared. Repeated lines can cost credit again.';
-  }, 'quiet');
-  const count = h('span');
-  const setup = !state.windows ? note('Window translation currently needs Windows.') : !state.key ?
-    button('Set up OpenAI in Settings', () => go('settings'), 'main') : [pick, choices, stop];
-  const actions = h('div', { class: 'tr-setup' },
-    h('h2', {}, 'Read it in place'),
-    note('Choose a window or say “Translate this window”. Point to a line for the original. Click through to use the app.'),
-    labelled('Translate into', language), state.windows && reading,
-    note('Windows reads the picture locally. Bob sends recognized text to OpenAI for translation, which uses credit.'),
-    ...[setup].flat(), status);
-  const hero = h('section', { class: 'card tr-hero' }, actions, sample(ui));
-  const details = group('While you read',
-    row({ mark: icon('M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2'), title: '“Keep going”',
-      sub: 'Translate new text as the view changes. The controls show what the last minute cost. Switch windows or choose Stop to finish.' }),
-    row({ mark: icon(...ICONS.shield), title: 'One window at a time',
-      sub: 'Private windows and password boxes are excluded. Other visible text can include personal details. Check the window before you start.' }),
-    row({ mark: icon('M4 5a8 2 0 1 0 16 0 8 2 0 1 0-16 0v14c0 3 16 3 16 0V5M4 12c0 3 16 3 16 0'), title: count,
-      sub: 'Bob reuses lines in the same language without another charge. The cache stays in memory until Bob rests or you clear it.', acts: [clear] }));
-  el.append(h('div', { class: 'translation-home' }, head('Translate window', 'Keep your place in another language.'), hero, details));
+  }
+
+  // --- the language, and what is going on --------------------------------------------------------------------------
+  const into = select('Translate into', state.languages.map((x) => [x, x]), state.language, async (language) => {
+    wrong();
+    try { show(await ask('language', { language })); } catch (e) { wrong(e.message); show(state); }
+  });
+  const status = h('span', { role: 'status' }), title = h('b', {});
+  const running = h('section', { class: 'card tr-running', hidden: true }, h('span', { class: 'mark' }, icon(...ICONS.translation)), h('div', { class: 'grow' }, title, status),
+    button('Stop', async () => { try { show(await ask('stop')); windows(); } catch (e) { wrong(e.message); } }, 'main'));
+
+  // --- everything else ----------------------------------------------------------------------------------------------
+  const names = new Intl.DisplayNames(['en'], { type: 'language' });
+  const readable = (tag) => { try { return (tag && names.of(tag)) || 'What Windows uses'; } catch { return tag; } };
+  const packs = h('span', { class: 'tr-packs' }), letters = row({ mark: icon(...ICONS.text), title: 'If letters come out wrong', sub: 'Tell me the language of the original. Windows reads with the languages that you have installed.', acts: [packs] });
+  const how = fold('How it works',
+    notes('', [
+      [icon(...ICONS.shield), 'What goes out', 'Windows reads the picture on this PC. Only the words go to OpenAI, once, and that costs a little. The picture itself stays here and is not kept.'],
+      [icon(...ICONS.lock), 'What I leave alone', 'Private windows, password boxes and games. Anything else that can be read is translated, so look at the window before you start.'],
+      [icon(...ICONS.hand), 'While you read', 'The window works as always. Say “keep going” and I translate what comes when you scroll, until you switch windows or say stop.'],
+    ]), h('div', { class: 'card' }, letters));
+  how.addEventListener('toggle', async () => {
+    if (!how.open || packs.firstChild) return;
+    try {
+      const all = await ask('packs');
+      if (!gone) packs.replaceChildren(select('Language of the original', ['', ...all].map((tag) => [tag, readable(tag)]), state.source || '', async (source) => { try { show(await ask('source', { source })); } catch (e) { wrong(e.message); } }));
+    } catch (e) { if (!gone) letters.querySelector('.sub').textContent = e.message; }
+  });
+
+  const which = section('Press a window to read it', { act: h('div', { class: 'acts tr-into' }, h('span', { 'aria-hidden': 'true' }, 'Into'), into) }, grid);
+  which.classList.add('tr-setup'); // the guide points at it
+  const missing = !state.windows ? ui.empty('Only on Windows', 'I read the words with the text recognition of Windows, which is not there on this computer.', { mark: icon(...ICONS.window) })
+    : !state.key && ui.empty('I need your OpenAI key first', 'It is a minute’s work in Settings. After that you only pay for the words that I translate.', { mark: icon(...ICONS.key), act: button('Open Settings', () => go('settings', 's-key'), 'main') });
+  const body = h('div', { class: 'tr-split' }, missing || which, example.el);
+  el.append(h('div', { class: 'translation-home' },
+    head('Translate a window', 'Read it in your language, right where it is. Or say “Translate this window”.'),
+    trouble, running, body, how));
+
   function show(data) {
     if (gone) return;
     state = { ...state, ...data };
-    language.value = state.language;
-    language.disabled = state.active;
-    source.value = state.source || '';
-    source.disabled = state.active || !source.options.length;
-    more.textContent = 'Reading language · ' + readable(state.source);
-    pick.disabled = state.active;
-    stop.hidden = !state.active;
-    if (state.active || data.cleared) closeChoices();
-    clear.disabled = state.active || !state.cached;
-    count.textContent = state.cached === 1 ? '1 line in memory' : state.cached + ' lines in memory';
-    status.textContent = state.stage || state.status;
+    running.hidden = !state.active;
+    body.hidden = state.active;
+    title.textContent = chosen ? `I’m translating “${chosen}”` : 'I’m translating a window';
+    status.textContent = state.stage || state.status || `Into ${state.language}`;
+    into.value = state.language;
+    into.disabled = state.active;
+    for (const b of grid.querySelectorAll('.tr-window')) b.disabled = state.active;
+    if (!state.active && data.status) wrong(data.status);
   }
-  on(show);
+  on((data) => {
+    const was = state.active;
+    show(data);
+    if (was && !state.active) windows();
+  });
+  wrong();
   show(state);
+  await windows();
+  // Windows come and go while this page is behind them.
+  addEventListener('focus', windows);
   function leave() {
     if (gone) return;
     gone = true;
-    list.replaceChildren();
-    window.removeEventListener('pagehide', leave);
+    example.stop();
+    grid.replaceChildren();
+    removeEventListener('focus', windows);
+    removeEventListener('pagehide', leave);
     ask('leave').catch(() => {});
   }
-  window.addEventListener('pagehide', leave);
+  addEventListener('pagehide', leave);
   return leave;
 }

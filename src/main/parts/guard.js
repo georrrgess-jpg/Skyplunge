@@ -100,7 +100,7 @@ module.exports = (ctx, more = {}) => {
     ctx.send?.(ctx.windows?.()?.island, 'caption', {
       kind: item.level === 2 ? 'error' : 'say',
       text: `${badges[item.level]}: ${item.address}\n${item.reason}`,
-      acts: [{ label: 'Scam guard', send: 'island:home', data: GUARD }],
+      acts: [{ label: 'Check a link', send: 'island:home', data: GUARD }],
     });
   }
   /** A message is judged as a whole; its age and lookups are about the address in it that matters. */

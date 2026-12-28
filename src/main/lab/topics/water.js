@@ -36,15 +36,15 @@ module.exports = {
       { id: 'big', name: 'A drop that falls', at: [1010, 480], label: [1290, 370], r: 150, out: 'rain', what: 'A drop of rain is made of about a million cloud drops.', does: 'It falls, bumps into smaller ones and takes them along.' },
     ] },
     { id: 'soil', name: 'In the ground', size: 0.02, parts: [
-      { id: 'root', name: 'A root', at: [420, 260], label: [250, 420], r: 70, what: 'Fine hairs drink the water between the grains.', does: 'A large tree lifts some hundred litres on a summer day, and nearly all of it goes into the air.' },
+      { id: 'root', name: 'A root', at: [420, 260], label: [250, 420], r: 70, what: 'Fine hairs drink the water between the grains.', does: 'A large tree lifts some hundred liters on a summer day, and nearly all of it goes into the air.' },
       { id: 'level', name: 'Water table', at: [1150, 580], label: [1330, 500], r: 70, out: 'run', what: 'Below this line every gap is full.', does: 'A well has to reach down to here.' },
     ] },
   ],
   charts: [{ name: 'What the air can hold', of: 'warm', lines: [['full', 'coral', [6, 4]], ['holds', 'blue']], y: { digits: 0, from: 0 }, n: 40 }, { name: 'What falls, by height of the mountains', of: 'high', lines: [['rain', 'teal']], fill: true, y: { digits: 0, from: 0 }, n: 40 }],
   tries: [
-    { do: 'Put snow on the peak.', hint: 'It has to be below zero up there. There are two ways to do that.', when: '(snow < high - 100) * (high > 300)', so: 'Air that rises gets about 6 to 10 degrees colder for each kilometre. So there is snow on high mountains even near the equator.' },
+    { do: 'Put snow on the peak.', hint: 'It has to be below zero up there. There are two ways to do that.', when: '(snow < high - 100) * (high > 300)', so: 'Air that rises gets about 6 to 10 degrees colder for each kilometer. So there is snow on high mountains even near the equator.' },
     { do: 'Make a desert behind the mountains: air with less than 25 percent damp.', hint: 'What comes down on this side is missing on the other.', when: 'dry < 25', so: 'That is a rain shadow. Death Valley lies behind the Sierra Nevada, and it hardly ever rains there.' },
-    { do: 'Let the clouds lie on the sea.', hint: 'A cloud on the ground is called fog. Air that is full does not have to rise first.', when: 'base < 60', so: 'Fog is a cloud that one stands in. In very dry air the clouds hang at 2,000 metres and more instead.' },
+    { do: 'Let the clouds lie on the sea.', hint: 'A cloud on the ground is called fog. Air that is full does not have to rise first.', when: 'base < 60', so: 'Fog is a cloud that one stands in. In very dry air the clouds hang at 2,000 meters and more instead.' },
   ],
   notice: [
     { ask: 'Take the mountains away. What happens to the rain?', answer: 'Nothing pushes the air up, so it does not cool and keeps its water. In flat country it takes warm ground or a front to make it rise, and rain comes less often.' },

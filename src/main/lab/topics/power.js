@@ -36,7 +36,7 @@ module.exports = {
       { id: 'steam', name: 'Steam', at: [1250, 620], label: [1360, 700], r: 100, what: 'Water molecules, faster than a rifle bullet at first.', does: 'From row to row the steam spreads out and cools, so the blades get longer and longer.' },
     ] },
     { id: 'gen', name: 'The generator', size: 4, parts: [
-      { id: 'magnet', name: 'Spinning magnet', at: [800, 380], label: [530, 120], r: 130, out: 'turns', what: 'An electromagnet of many tonnes.', does: 'Its field sweeps through the coils with each turn.' },
+      { id: 'magnet', name: 'Spinning magnet', at: [800, 380], label: [530, 120], r: 130, out: 'turns', what: 'An electromagnet of many tons.', does: 'Its field sweeps through the coils with each turn.' },
       { id: 'coil', name: 'Copper coils', at: [1092, 450], label: [1240, 200], r: 70, lens: 118, glass: [1370, 470], inside: 'wire', out: 'freq', what: 'Three pairs, a third of a turn apart.', does: 'A changing magnetic field pushes the electrons in the wire, first one way, then the other.' },
       { id: 'iron', name: 'Iron ring', at: [660, 780], label: [520, 850], r: 80, what: 'Thousands of thin sheets.', does: 'It leads the magnetic field from one coil to the next.' },
       { id: 'swing', name: 'Voltage of the three coils', at: [230, 765], label: [230, 850], r: 40, what: 'As one coil gets less, the next gets more.', does: 'Together the three push evenly all the time.' },

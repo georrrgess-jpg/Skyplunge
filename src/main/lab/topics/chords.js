@@ -6,7 +6,7 @@ module.exports = {
   vars: [
     { id: 'low', name: 'Lowest string', unit: 'Hz', min: 110, max: 440, step: 1, start: 220, digits: 0, say: '220 is an A. The whole chord moves along.', words: 'lowest, lowest note, base, root, pitch', more: 'higher', less: 'lower' },
     { id: 'mid', name: 'Middle string', unit: 'steps', min: 0, max: 12, step: 0.02, start: 4.6, digits: 2, say: 'Steps above the lowest, as on a piano: 12 make an octave. Between them there is everything a piano cannot play.', words: 'middle, middle string, second note, third' },
-    { id: 'top', name: 'Upper string', unit: 'steps', min: 0, max: 12, step: 0.02, start: 7.4, digits: 2, say: 'Drag the coloured bridge, or turn it here.', words: 'upper, top, top string, fifth, highest' },
+    { id: 'top', name: 'Upper string', unit: 'steps', min: 0, max: 12, step: 0.02, start: 7.4, digits: 2, say: 'Drag the colored bridge, or turn it here.', words: 'upper, top, top string, fifth, highest' },
     { id: 'rich', name: 'Overtones', min: 1, max: 8, step: 1, start: 6, digits: 0, say: 'With one alone it is a bare hum, as from a flute. With many it is a string or a voice.', words: 'overtones, harmonics, richness', more: 'richer', less: 'plainer' },
   ],
   out: {

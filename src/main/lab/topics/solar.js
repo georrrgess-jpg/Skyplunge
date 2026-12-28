@@ -41,15 +41,15 @@ module.exports = {
   ],
   charts: [{ name: 'The farther out, the longer the year', of: 'own', id: 'kepler', x: { name: 'Distance, Earth is 1', digits: 1 }, y: { unit: 'years', digits: 1 } }, { name: 'How wide the planets are, Earth is 1', of: 'own', id: 'wide', x: { digits: 0 }, y: { digits: 0 } }],
   tries: [
-    { do: 'See the planets in their true size.', hint: 'Set the first handle to 1. Then look for the Earth.', when: 'big < 1.5', so: 'They are gone. On a page as wide as this one the Earth would be a ten-thousandth of a millimetre. That is why no book shows sizes and distances together.' },
-    { do: 'Build it in your street: make Neptune come to about 1 kilometre away.', hint: 'Turn the size of the sun and watch how far away Neptune is.', when: '(neptune > 900) * (neptune < 1100)', so: 'The sun is then a ball of about 30 centimetres, the Earth a peppercorn 33 metres away. And the next star would be as far off as Australia is from Europe.' },
+    { do: 'See the planets in their true size.', hint: 'Set the first handle to 1. Then look for the Earth.', when: 'big < 1.5', so: 'They are gone. On a page as wide as this one the Earth would be a ten-thousandth of a millimeter. That is why no book shows sizes and distances together.' },
+    { do: 'Build it in your street: make Neptune come to about 1 kilometer away.', hint: 'Turn the size of the sun and watch how far away Neptune is.', when: '(neptune > 900) * (neptune < 1100)', so: 'The sun is then a ball of about 30 centimeters, the Earth a peppercorn 33 meters away. And the next star would be as far off as Australia is from Europe.' },
     { do: 'Shorten the year to about half.', hint: 'What makes a planet go round faster?', when: '(year > 170) * (year < 195)', so: 'Four times the mass, half the year. It goes with the root. In this way astronomers weigh stars: they watch how fast something goes round them.' },
   ],
   notice: [{ ask: 'Look at the first chart. Neptune is 30 times as far out as we are. Why does its year not last 30 years, but 165?', answer: 'Its way is 30 times as long, and out there the sun pulls so weakly that it goes round five times more slowly. Kepler found the rule: the square of the year goes with the cube of the distance.' }],
   tour: [
     { say: 'These are the true distances. The planets are drawn three thousand times too large, or you would not see one of them.', part: null, play: true },
     { say: 'The four inner planets fit into this small spot.', in: 'inner' },
-    { say: 'Here we are. This is all the way people have ever travelled: from the Earth to the Moon.', in: 'moon' },
+    { say: 'Here we are. This is all the way people have ever traveled: from the Earth to the Moon.', in: 'moon' },
     { say: 'And this is home. The air is thinner than the line around it.', in: 'earth' },
     { say: 'Now go back out, and set the planets to their true size.', home: true, part: null },
   ],

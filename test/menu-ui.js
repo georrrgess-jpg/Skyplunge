@@ -73,7 +73,7 @@ function preload({ settings, ease }) {
         'paperwork.enter': { session: 'test', labels: {}, hints: {}, available: true },
         'guard.enter': { session: 'test', enabled: false, items: [] },
         'translation.enter': { session: 'test', languages: ['English'], language: 'English', windows: true, key: true, cached: 0 },
-        'sidekick.enter': { session: 'test', limits: {}, games: [], memory: true, windows: true, key: true },
+        'sidekick.list': { session: 'test', limits: {}, games: [], memory: true, windows: true, key: true },
       };
       if (!Object.hasOwn(values, key) && name !== 'leave') throw new Error('Unexpected call ' + key);
       return { ok: true, value: structuredClone(values[key]) };
@@ -260,13 +260,13 @@ test('Each featured page opens without running a command, enabling protection or
   for (const name of ['paperwork', 'translation', 'guard', 'sidekick', 'play']) {
     await p.evaluate((n) => document.querySelector('.cap-choice[data-area=' + n + ']').click(), name);
     await p.waitFor(() => document.body.dataset.page !== 'start' && !document.querySelector('.bones'));
-    assert.equal(await p.evaluate(() => document.querySelector('#nav [aria-current]')?.dataset.page), name);
+    assert.equal(await p.evaluate(() => document.querySelector('#nav [aria-current]')?.dataset.page), name === 'sidekick' ? 'play' : name); // help in a game is a part of the page Play
     assert.equal(await p.evaluate(() => document.querySelector('.trouble')?.innerText), undefined);
     await p.evaluate(() => document.querySelector('#strip button').click());
     await p.waitFor(() => document.querySelector('.capabilities') !== null);
   }
   const calls = await p.evaluate(() => sent.map(([k]) => k).filter((k) => /^(paperwork|translation|guard|sidekick|play)\.|^start\.run$/.test(k) && !k.endsWith('.leave')));
-  assert.deepEqual(calls, ['paperwork.enter', 'translation.enter', 'guard.enter', 'sidekick.enter', 'play.view']);
+  assert.deepEqual(calls, ['paperwork.enter', 'translation.enter', 'translation.choices', 'guard.enter', 'sidekick.list', 'play.view', 'sidekick.list', 'play.view']);
 });
 
 test('The page that is open is always in the list, and arrow keys go through its entries', async (t) => {
@@ -290,13 +290,13 @@ test('Back restores the filter and draft. Only fresh typed input is a direct req
   assert.equal(await p.evaluate(() => document.activeElement.value), 'Come out and play');
   await p.evaluate(() => document.querySelector('.browse').click());
   await picture(p, 'browse');
-  await p.type('Desktop play');
+  await p.type('come out and play');
   await p.keyboard.press('Enter');
   await p.keyboard.press('Enter');
   await p.waitFor(() => !!document.querySelector('.play-home'));
   await p.evaluate(() => document.querySelector('#strip button').click());
   await p.waitFor(() => !!document.querySelector('.capabilities'));
-  assert.equal(await p.evaluate(() => document.querySelector('.capabilities input').value), 'Desktop play');
+  assert.equal(await p.evaluate(() => document.querySelector('.capabilities input').value), 'come out and play');
   assert.equal(await p.evaluate(() => document.querySelector('.ask input').value), 'Come out and play');
   await p.evaluate(() => document.querySelector('.ask input').focus());
   await p.keyboard.press('Enter');

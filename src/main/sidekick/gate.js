@@ -6,9 +6,9 @@ const { canRegister, known, gameId, competitive, matchGame, engine, hidden, onli
 const { field } = require('./memory');
 const { Pause } = require('./advice');
 
-const DISPLAY = 'Game sidekick needs a borderless window covering one monitor. Switch out of exclusive fullscreen or windowed mode first.';
-const UNKNOWN = 'I don’t recognize a supported game in front. In Game sidekick, choose an open game to register it.';
-const CONFIRM = 'I can’t confirm solo play for this launch. Choose this window in Game sidekick and confirm single-player mode.';
+const DISPLAY = 'I can only see the game when it runs in a borderless window that fills one monitor. You can change that in the game’s video settings.';
+const UNKNOWN = 'I don’t recognize this game yet. Say “open Play” and add it there, then ask me again.';
+const CONFIRM = 'This game can also be played online. Say “open Play”, choose this window there and confirm solo play.';
 const STALE = 'That window changed. Refresh the list and choose it again.';
 
 class Gate {

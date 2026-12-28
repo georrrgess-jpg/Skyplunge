@@ -108,7 +108,7 @@ module.exports = (ctx) => {
       const got = await source.readFile(v.file, o.signal);
       return o.signal.aborted ? null : { ...(await write(o, got.text)), unread: got.left };
     };
-    return build(v.file ? read : (o) => write(o, v.notes), { name: v.name || topic, kind: how.kind, all, level: how.level, minutes: how.minutes || Math.max(5, Math.round(all * { essay: 20, problems: 5, quiz: 2.5 }[how.kind] || all * 2)), from, topic, source: v.source || '', help: how.kind !== 'quiz', deck: v.deck || '' });
+    return build(v.file ? read : (o) => write(o, v.notes), { name: v.name || topic, kind: how.kind, all, level: how.level, minutes: how.minutes || Math.max(5, Math.round(all * { essay: 20, problems: 5, quiz: 2.5 }[how.kind] || all * 2)), from, topic, source: v.source || '', help: how.kind !== 'quiz', timed: how.kind === 'quiz' && (v.timed === true || how.minutes > 0), deck: v.deck || '' });
   }
   const fromFile = (file, v) => create({ ...v, file, name: source.nameOf(file), source: path.basename(file) }, 'notes');
   /** From study cards, or their weak topics, or first of all some of the cards, those that were missed. @param v { deck, topics, cards, count, kind, level } */
@@ -402,7 +402,7 @@ module.exports = (ctx) => {
   function opened() {
     const s = coach.sheet;
     if (!s) return null;
-    return { id: s.id, title: s.title, subject: s.subject, kind: s.kind, kindName: KINDS[s.kind], intro: s.intro, minutes: s.minutes, spent: s.spent, at: s.at, help: s.help, done: !!s.done, left: making?.sheet === s ? '' : s.left, source: s.source, texts: s.texts, hue: looks(s).hue, scores: s.scores, sum: s.done ? sheets.sum(s) : null, open: s.done ? coach.left() : 0, more: s.questions.length < MOST_QUESTIONS, cards: s.done ? cardsOf(s).length : 0, asking: coach.now.asking && { what: coach.now.asking.what, id: coach.now.asking.id }, questions: s.questions.map((q) => forPage(q, s)) };
+    return { id: s.id, title: s.title, subject: s.subject, kind: s.kind, kindName: KINDS[s.kind], intro: s.intro, minutes: s.minutes, spent: s.spent, until: coach.until, at: s.at, help: s.help, done: !!s.done, left: making?.sheet === s ? '' : s.left, source: s.source, texts: s.texts, hue: looks(s).hue, scores: s.scores, sum: s.done ? sheets.sum(s) : null, open: s.done ? coach.left() : 0, more: s.questions.length < MOST_QUESTIONS, cards: s.done ? cardsOf(s).length : 0, asking: coach.now.asking && { what: coach.now.asking.what, id: coach.now.asking.id }, questions: s.questions.map((q) => forPage(q, s)) };
   }
   const view = () => ({
     sheets: sheets.all.map(short), open: opened(), hasKey: hasKey(), trouble: sheets.trouble, undo: sheets.bin.length > 0, making: making && { name: making.name, kind: making.kind, done: making.done, all: making.all, id: making.sheet?.id || '' },
@@ -429,7 +429,7 @@ module.exports = (ctx) => {
   /** From the page: he says it as well when he is up. */
   const speaks = (r) => (r?.text && tell(r.text), view());
   const text = (v, most) => String(v ?? '').trim().slice(0, most);
-  const wish = ({ topic, kind, level, count, minutes } = {}) => ({ topic: text(topic, 400), ...bounded({ kind, level, count, minutes }) });
+  const wish = ({ topic, kind, level, count, minutes, timed } = {}) => ({ topic: text(topic, 400), timed: timed === true, ...bounded({ kind, level, count, minutes }) });
   const answer = (id, a) => coach.answer(String(id), a);
   home.page('sheets', {
     view,
@@ -501,6 +501,7 @@ module.exports = (ctx) => {
     },
     claim: ({ id, how } = {}) => (working(), coach.claim(String(id), ['yes', 'half', 'no'].includes(how) ? how : 'yes'), view()),
     help: (on) => (working(), coach.help(on === true), view()),
+    longer: () => (working(), coach.longer(), view()),
     empty: () => empties(working()),
     finish: async () => (working(), speaks(await coach.finish())),
     halt: () => (coach.stop(), view()),

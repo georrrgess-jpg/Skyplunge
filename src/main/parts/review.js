@@ -2,6 +2,7 @@
 // "Show me first" can cover several local instructions, the foreground agent or a job that waits for a lane.
 const { AsyncLocalStorage } = require('node:async_hooks');
 const { request, outline, Reviews, LIMIT } = require('../review');
+const { isQuestion, smallTalk, weatherQuestion, sums } = require('../quick');
 
 module.exports = (ctx) => {
   const { talk, home, agent } = ctx;
@@ -188,6 +189,8 @@ module.exports = (ctx) => {
       if (!atTarget(scope.target)) throw stopped();
       scope.target = null; // subsequent steps can deliberately change focus
     },
+    /** With the tick at the bar set, it is as if they had said so. A question changes nothing, and is answered as it is. */
+    ahead: (text) => (/^(?:what|who|whose|when|where|which|why|how)\b/i.test(text.trim()) || isQuestion(text) || weatherQuestion(text) || smallTalk(text) || sums(text) || request(text) ? text : `Show me first, ${text}`),
     match: (text) => request(text, armed),
     hold: (text) => armed || planning.size || reviews.queue.length || !!request(text),
   };
@@ -196,14 +199,6 @@ module.exports = (ctx) => {
     view: () => ({ ...reviews.view(), planning: !!planning.size }),
     stop: () => { for (const ctl of planning) ctl.abort(); },
     decide: (data) => reviews.decide(data),
-    preview: async (text) => {
-      if (typeof text !== 'string' || !text.trim() || text.length > 4000) throw new Error('Enter a request first.');
-      if (planning.size || reviews.queue.length || agent.approval) throw new Error('Finish the open question first.');
-      if (!talk.active) await ctx.wake({ quiet: true });
-      if (!talk.active) throw new Error('Wake me first.');
-      begin({ text: request(text)?.text || text.trim() }).catch(failed);
-      return { ...reviews.view(), planning: !!planning.size };
-    },
   });
   return api;
 };

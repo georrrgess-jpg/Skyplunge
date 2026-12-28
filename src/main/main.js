@@ -446,8 +446,8 @@ function wire() {
     // Action chips, the palette and previous answers have no authority to take
     // a game picture or bring Bob onto the desktop. Only the composer sets this.
     const typed = text?.direct === 'typed' && typeof text.text === 'string';
-    const words = typed ? text.text : typeof text === 'string' ? text : '';
-    if (words.trim()) talk.submit(words.slice(0, 4000), typed ? { direct: 'typed', ...(anchor && parts.lens?.recognizes(words) && { anchor }) } : {});
+    const words = typeof text?.text === 'string' ? text.text : typeof text === 'string' ? text : '', wish = text?.ahead === true && parts.review ? parts.review.ahead(words) : words;
+    if (words.trim()) talk.submit(wish.slice(0, 4000), typed ? { direct: 'typed', ...(anchor && parts.lens?.recognizes(words) && { anchor }) } : {});
   });
 
   ipcMain.on('capture:ready', from(() => capture, updateMic)); // a reloaded capture page also needs the current turn number

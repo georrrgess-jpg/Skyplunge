@@ -77,6 +77,8 @@ export const group = (title, ...children) => h('section', { class: 'group' }, ti
 export const section = (title, { text, act } = {}, ...children) => h('section', { class: 'group' }, h('header', { class: 'k-over' }, h('h2', {}, title), act, text && h('p', {}, text)), ...children);
 /** What is only to be read: side by side and without a sheet, so that it does not look like something to set. @param list [[icon, title, text]] */
 export const notes = (title, list) => h('section', { class: 'group notes' }, title && h('h2', {}, title), h('div', {}, ...list.filter(Boolean).map(([sign, name, text]) => h('div', {}, sign, h('div', {}, h('b', {}, name), h('p', {}, text))))));
+/** What only some want to know or to set, folded away below its name: "How it works", "More". */
+export const fold = (title, ...body) => h('details', { class: 'k-fold' }, h('summary', {}, h('span', {}, title), icon(...ICONS.chevron)), ...body);
 /** @param row { time: words, mark: icon, title, sub, acts: [elements] } */
 export function row({ time, mark, title, sub, acts = [] }) {
   const el = h('div', { class: 'row' }, time && h('time', {}, time), mark && h('span', { class: 'mark' }, mark), h('div', { class: 'grow' }, h('div', { class: 'title' }, title), sub && h('div', { class: 'sub' }, sub)), h('div', { class: 'acts' }, ...acts));

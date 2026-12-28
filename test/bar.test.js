@@ -255,9 +255,9 @@ test('ready shortcuts only open available pages, and never start or submit a job
   assert.ok(!p.shown('all') && !p.shown('launch'));
   near(p);
   assert.ok(!p.shown('launch'));
-  p.tell('pages', ['camera', 'review', 'unknown']);
+  p.tell('pages', ['camera', 'crew', 'review', 'unknown']);
   assert.ok(p.shown('launch'));
-  assert.deepEqual(p.byId.launch.kids.map((el) => el.dataset.page), ['review', 'camera']);
+  assert.deepEqual(p.byId.launch.kids.map((el) => el.dataset.page), ['camera', 'crew']);
   for (const b of p.byId.launch.kids) {
     p.press(b);
     assert.deepEqual(p.sent.at(-1), ['island:home', b.dataset.page]);
@@ -266,6 +266,27 @@ test('ready shortcuts only open available pages, and never start or submit a job
   p.ask();
   assert.ok(!p.shown('launch') && !p.shown('all'));
   assert.deepEqual(p.answers, []);
+});
+
+test('“Show me before you do it” stands beside the box while one types, and goes along with what is sent until it is taken out', async (t) => {
+  const p = await open(t);
+  ready(p);
+  near(p);
+  p.tell('pages', ['review']);
+  assert.ok(!p.shown('ahead'), 'only where one writes');
+  p.keyboard();
+  assert.ok(p.shown('ahead'));
+  p.type([...'Rename my pictures', 'Enter']);
+  assert.deepEqual(p.messages.at(-1), 'Rename my pictures');
+  p.byId.aheadTick.checked = true;
+  for (const words of ['Rename my pictures', 'Tidy my desktop']) {
+    p.keyboard();
+    p.type([...words, 'Enter']);
+    assert.deepEqual(p.messages.at(-1), { text: words, ahead: true });
+  }
+  p.keyboard();
+  p.ask();
+  assert.ok(!p.shown('ahead'), 'an open question is not a new wish');
 });
 
 // ---------------------------------------------------------------------- jobs ---

@@ -59,7 +59,7 @@ const OTHERS = [
   ['sun', 'Open-Meteo', 'The name of a town, for the weather.'],
   ['page', 'Wikipedia', 'The main words of a question an encyclopedia can answer, never one about you.'],
   ['chart', 'ESPN and the BBC', 'Which team or league, or which kind of headlines.'],
-  ['layout', 'Wikimedia Commons and Openverse', 'What you want to see pictures of. They don’t learn who asks.'],
+  ['layout', 'Wikimedia Commons and Openverse', 'What you want to see pictures of, and the name of a thing when I explain it with a photo. They don’t learn who asks.'],
   ['guard', 'Domain registries', 'The name of a site, to see how old it is. I ask you first.'],
   ['gift', 'GitHub', 'Once a day the question which version of me is the newest.'],
 ];

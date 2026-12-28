@@ -23,7 +23,7 @@ const BRIEF = [
 ].join('\n');
 
 function prepare(groups, language, cache) {
-  if (!LANGUAGES.includes(language)) throw refused('Choose a translation language in Bob’s menu.');
+  if (!LANGUAGES.includes(language)) throw refused('Choose a language on the page Translate a window.');
   const sent = new Map(), items = [];
   let count = 0, limited = false;
   for (const group of groups) {
@@ -41,7 +41,11 @@ function prepare(groups, language, cache) {
     }
     if (limited) break;
   }
-  if (cache.size + sent.size > MAX_CACHE) throw refused('The translation cache is full. Clear it in Translate window to start a new set.');
+  // What was read first makes room, so that nobody ever has to empty anything.
+  for (const old of cache.keys()) {
+    if (cache.size + sent.size <= MAX_CACHE) break;
+    cache.delete(old);
+  }
   return { keys: [...sent.keys()], items, count, limited, language };
 }
 
@@ -68,7 +72,7 @@ async function translate(ctx, packet, cache, signal, paid, beforeSend) {
   const { settings, agent, talk } = ctx;
   signal.throwIfAborted();
   if (!settings.key()) throw refused('Add your OpenAI key in Settings to translate a window.');
-  if (!(agent.spent < agent.limit)) throw refused('Your session limit has been reached. Review Pace and cost before translating more.');
+  if (!(agent.spent < agent.limit)) throw refused('Your spending limit is reached. You can change it in Settings, under Pace and cost.');
   const { thrift, socket } = agent, { model, effort, tier } = thrift.pick({ asked: '', stuck: 0 });
   const body = {
     model, store: false, instructions: BRIEF, reasoning: { effort }, service_tier: tier,
@@ -112,11 +116,11 @@ async function translate(ctx, packet, cache, signal, paid, beforeSend) {
       throw refused('OpenAI declined the translation. Check your key, credit or rate limit.');
     }
     if (!reserved) throw refused('I couldn’t connect to translate the text. Please try again.');
-    throw refused('The translation connection ended. I won’t resend those lines unless you clear the cache.');
+    throw refused('The connection ended in the middle. Say “Translate this window” to try again.');
   }
   signal.throwIfAborted();
   const lines = parse(response, packet);
-  if (!lines) throw refused('I couldn’t match the translated lines. Clear the translation cache if you’d like to retry.');
+  if (!lines) throw refused('The translation came back incomplete. Say “Translate this window” to try again.');
   for (const [key, text] of lines) cache.set(key, text);
 }
 

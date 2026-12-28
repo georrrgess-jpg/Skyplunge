@@ -21,7 +21,7 @@ test('Start preserves each available palette command with exactly one safe choic
     else assert.equal(c.draft, c.fill || c.say);
   }
   const limited = commandIndex(['start']);
-  for (const q of ['Dinner planner', 'widgets', 'paperwork', 'Desktop play', 'Camera', 'Cost coach']) {
+  for (const q of ['Dinner planner', 'widgets', 'paperwork', 'come out and play', 'Camera', 'Cost coach']) {
     assert.deepEqual(limited.find(q), [], q);
   }
   assert.equal(limited.find('Reminder')[0].draft, 'Remind me to ');

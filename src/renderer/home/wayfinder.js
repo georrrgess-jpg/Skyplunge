@@ -6,17 +6,15 @@ import { ICONS } from '../icons.js';
 
 /** Where the parts of a page are that carry no data-guide of their own. */
 const PLACES = {
-  calendar: { open: '.cal-head', review: '.cal-toolbar, .cal-tools' },
+  calendar: { open: '.cal-toolbar', review: '.cal-board' },
   writing: { open: '.wr-hero', review: '.wr-keys' },
-  movies: { open: '.mn-screen', review: '.mn-group, .mn-bottom, .mn-seats' },
+  movies: { open: '.mn-seats, .mn-again', review: '.mn-front, .mn-fan' },
   camera: { open: '.camera-source', review: '.camera-picture, .camera-start' },
-  guard: { open: '.sg-state, .sg-line', review: '.sg-model, .sg-packet, .sg-line input' },
-  paperwork: { open: '.pw-options, .pw-line', review: '.pw-pair, .pw-sheet, .pw-foot, .pw-stack' },
-  sidekick: { open: '.sk-first, .sk-line', review: '.sk-check, .sk-note' },
-  translation: { open: '.tr-language, .tr-pick, .tr-setup', review: '.tr-actions, .tr-sample, .tr-note' },
-  review: { open: '.review-compose', review: '.review-rows, .review-tools' },
-  evidence: { open: '.ev-fields, .ev-pitch, .ev-line', review: '.ev-list, .ev-check, .ev-mini' },
+  guard: { open: '.sg-box', review: '.sg-result, .sg-packet, .sg-sample' },
+  translation: { open: '.tr-into', review: '.tr-windows, .tr-sample' },
+  review: { open: '.review-panel', review: '.review-rows, .review-tools' },
   play: { open: '.play-preview', review: '.play-hint, .play-copy' },
+  sheets: { open: '.sh-what', review: '.sh-shelf' },
 };
 /** The parts of the window itself. */
 const WINDOW = { page: '#page h1', leaves: '#page .leaves', find: '#seek, #names', style: '#strip .customize', side: '#strip .side-mode', screen: '#strip .screen-mode' };
