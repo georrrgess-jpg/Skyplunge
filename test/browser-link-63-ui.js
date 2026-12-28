@@ -56,7 +56,7 @@ function preload({ settings, ease }) {
 async function start(t, width, look) {
   const b = await browser.page(t), settings = { ...DEFAULTS, look, onboarded: true, hasKey: true, motion: 'less' };
   await b.open('home', width, 900, preload, { settings, ease: easeOf(settings, {}, { zoomed: true }) });
-  await b.waitFor(() => document.querySelector('.browserlink-page h1'));
+  await b.waitFor(() => document.querySelector('.browserlink-page .bl-state'));
   b.click = (text) => b.evaluate((s) => {
     const button = [...document.querySelectorAll('.browserlink-page button')].find((x) => (x.textContent === s || x.getAttribute('aria-label') === s) && x.getClientRects().length);
     if (!button || button.disabled) throw Error('Unavailable ' + s + ' ' + document.querySelector('.bl-feedback').textContent);
@@ -80,7 +80,7 @@ for (const [width, look] of [[1160, 'dark'], [480, 'light']]) {
   test('Browser link · one question, the list that ticks itself off, the result · ' + look, async (t) => {
     const b = await start(t, width, look);
     await b.check();
-    assert.match(await b.text('.browserlink-page h1'), /Browser link.*Let me work in your tabs/);
+    assert.match(await b.text('.browserlink-page .bl-state'), /Let me work in your tabs/);
     assert.equal(await b.evaluate(() => document.querySelectorAll('.bl-top .main').length), 1, 'one main button');
     assert.deepEqual(await b.evaluate(() => [...document.querySelectorAll('.bl-tile')].map((x) => [x.dataset.state, [...x.querySelectorAll('button')].map((y) => y.getAttribute('aria-label'))])),
       [['waiting', ['Do it: launch: Chrome']], ['off', ['Connect: Edge']], ['missing', []]]);
@@ -90,7 +90,7 @@ for (const [width, look] of [[1160, 'dark'], [480, 'light']]) {
     assert.deepEqual(await b.evaluate(() => [...document.querySelectorAll('.bl-ask .acts button')].map((x) => x.textContent)), ['Not now', 'Guide me', 'Do it for me']);
     assert.equal(await b.evaluate(() => document.querySelector('.bl-browsers').hidden && document.querySelector('.bl-stage').hidden), true, 'there is something else to look at');
     // The keyboard goes to the question itself, not to an answer: a key held too long says yes to nothing.
-    assert.equal(await b.evaluate(() => document.activeElement.tagName), 'H1');
+    assert.equal(await b.evaluate(() => document.activeElement.tagName), 'H2');
     await b.click('Not now');
     await b.waitFor(() => document.querySelector('.bl-hero'));
     await b.click('Connect Edge');
@@ -115,7 +115,7 @@ for (const [width, look] of [[1160, 'dark'], [480, 'light']]) {
       await b.check();
     }
     await b.evaluate(() => window.goto(4, { phase: 'stopped', why: 'I stopped watching.' }));
-    await b.waitFor(() => /Paused/.test(document.querySelector('h1').textContent));
+    await b.waitFor(() => /Paused/.test(document.querySelector('.bl-state').textContent));
     await b.click('Go on');
     await b.waitFor(() => document.querySelector('.bl-flow.mine'));
     await b.check();

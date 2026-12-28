@@ -32,7 +32,7 @@
 .far .fill { flex: 0 1 180px; }
 @media (max-width: 940px) {
   .onward { flex-wrap: wrap; }
-  .onward > .grow { flex: 1 1 300px; }
+  .onward > .grow { flex: 1 1 200px; }
 }
 
 /* Words with maths in them */

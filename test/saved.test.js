@@ -283,6 +283,6 @@ test('which pages were opened is a list of names and times, and one sentence awa
   assert.match((await b.say('Forget which pages I opened.')).said, /^Forgotten\./);
   assert.deepEqual(used.view(), {});
   used.touch('calendar');
-  b.set({ keepUndo: 0 });
+  b.ctx.settings.set({ keepUndo: 0 });
   assert.deepEqual(used.view(), {}, 'and who keeps no history has no such list');
 });

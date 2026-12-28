@@ -10,7 +10,7 @@ const { makeHome } = require('../src/main/home');
 
 const src = path.join(__dirname, '..', 'src'), read = (...f) => fs.readFileSync(path.join(src, ...f), 'utf8');
 const list = read('renderer', 'home.js').match(/const PAGES = \[\n(.*?)\n\];/s)[1];
-const PAGES = [...list.matchAll(/\{ name: '(\w+)'([^\n]*)/g)].map(([, name, more]) => ({ name, panel: more.includes('panel: true') }));
+const PAGES = [...list.matchAll(/\{ name: '(\w+)'([^\n]*)/g)].map(([, name, more]) => ({ name, panel: more.includes('panel: true'), house: more.includes('house: true'), to: /to: '(\w+)/.exec(more)?.[1] }));
 const files = (dir) => fs.readdirSync(path.join(src, dir), { recursive: true }).filter((f) => f.endsWith('.js')).map((f) => read(dir, f));
 
 test('what has no page of its own leads to the page it belongs to', async () => {
@@ -45,10 +45,12 @@ test('every name is one or the other, with the whole of Bob', async (t) => {
     assert.ok(known.has(page) && !beside.has(page), `${name} leads to ${page}`);
     if (spot) assert.ok(settings.includes(`id="${spot}"`), `${name} leads to ${spot}`);
   }
-  for (const { name, panel } of PAGES) {
-    if (panel || name === 'settings') continue;
+  const mounts = (name) => assert.match(read('renderer', 'home', `${name}.js`), /export (?:async )?function mount\b|export \{[^}]*\bmount\b/, name);
+  mounts('overview'); // which is what the houses of the list show; that of the documents has a page of its own
+  for (const { name, panel, house, to } of PAGES) {
+    if (panel || name === 'settings' || (house && name !== 'documents')) continue;
     assert.ok(pages.has(name) && !beside.has(name), `${name} has somebody who fills it`);
-    assert.match(read('renderer', 'home', `${name}.js`), /export (?:async )?function mount\b|export \{[^}]*\bmount\b/, name);
+    to ? assert.ok(known.has(to), `${name} has moved to ${to}`) : mounts(name);
   }
 });
 

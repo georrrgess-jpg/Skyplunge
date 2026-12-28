@@ -323,7 +323,7 @@ test('“show me where that is”, after he changed something, opens the place w
   const b = await himself(t);
   await b.say('use a green colour');
   await b.say('show me where that is');
-  assert.equal(b.opened.at(-1), 'settings#accent');
+  assert.equal(b.opened.at(-1), 'start#personalize-Look-accent');
   await b.say('make your text bigger');
   await b.say('where can I change that');
   assert.match(b.opened.at(-1), /^settings#/);

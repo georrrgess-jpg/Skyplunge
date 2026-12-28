@@ -34,7 +34,7 @@ function bestOf(title, labels) {
 }
 const nameOf = (title) => called().find(([name, re]) => !FIGURES[name][6] && re.test(title || ''))?.[0] || null;
 /** All that a title may mean, and what is told in the same breath. */
-const KIN = { raindrop: ['prism'], heart: ['circulation'], lungs: ['circulation'], plates: ['earth'], earth: ['plates'], leaf: ['photosynthesis', 'leafsection'], photosynthesis: ['leaf', 'leafsection'], dna: ['protein'], blackhole: ['starlife'], sun: ['starlife'], battery: ['circuit'], virus: ['immune'], bulb: ['circuit'], computer: ['internet'], neuron: ['synapse', 'brain'], synapse: ['neuron'], solarpanel: ['solarhome'], seasons: ['sun'], bulb: ['circuit', 'grid'] };
+const KIN = { raindrop: ['prism'], heart: ['circulation'], lungs: ['circulation'], plates: ['earth'], earth: ['plates'], leaf: ['photosynthesis', 'leafsection'], photosynthesis: ['leaf', 'leafsection'], dna: ['protein'], blackhole: ['starlife'], sun: ['starlife'], battery: ['circuit'], virus: ['immune'], computer: ['internet'], neuron: ['synapse', 'brain'], synapse: ['neuron'], solarpanel: ['solarhome'], seasons: ['sun'], bulb: ['circuit', 'grid'] };
 const candidates = (title) => { const own = called().filter(([, re]) => re.test(title || '')).map(([name]) => name); return [...new Set([...own, ...own.flatMap((n) => KIN[n] || [])])].filter((n) => FIGURES[n]); };
 /** The ways that things take through a picture, as lines of points in it. */
 const WAYS = require('./figure-ways');

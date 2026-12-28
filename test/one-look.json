@@ -9,11 +9,11 @@
   "guard.css": {"fonts":0,"colors":5,"corners":0},
   "guides-paper.css": {"fonts":2,"colors":24,"corners":0},
   "lab.css": {"fonts":0,"colors":3,"corners":11},
-  "learn.css": {"fonts":0,"colors":23,"corners":0},
+  "learn.css": {"fonts":1,"colors":23,"corners":0},
   "movies.css": {"fonts":1,"colors":0,"corners":0},
   "paperwork.css": {"fonts":1,"colors":0,"corners":0},
   "play.css": {"fonts":0,"colors":5,"corners":0},
-  "sheets-paper.css": {"fonts":1,"colors":12,"corners":0},
+  "sheets-paper.css": {"fonts":2,"colors":12,"corners":0},
   "sheets.css": {"fonts":0,"colors":10,"corners":1},
   "study.css": {"fonts":0,"colors":4,"corners":0},
   "tutorials.css": {"fonts":0,"colors":3,"corners":0}

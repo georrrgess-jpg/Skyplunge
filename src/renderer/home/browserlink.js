@@ -37,11 +37,11 @@ export async function mount(el, { call, on, ui }) {
   } }, name));
   nav.append(...sections);
   el.classList.add('browserlink-page');
-  el.append(top, status, browsers, bar, stage);
+  el.append(ui.head('Browser link', 'I read and work in the tabs you already have open.'), top, status, browsers, bar, stage);
 
   // --- the top: how it stands, or the setting up ------------------------------------------------
-  /** One heading for every state, so that it is always said what this page is. */
-  const says = (what, text, small = 'Browser link') => [h('h1', { tabindex: '-1' }, h('span', { class: 'bl-eyebrow' }, small), ' ', h('span', {}, what)), text && note(text)];
+  /** @param small stands over it while something is under way */
+  const says = (what, text, small = '') => [h('h2', { class: 'bl-state', tabindex: '-1' }, small && h('span', { class: 'bl-eyebrow' }, small), small && ' ', h('span', {}, what)), text && note(text)];
   function hero() {
     const { state: how, title: what, text, button: b } = state.hero || { state: 'new', title: 'Let me work in your tabs', text: '', button: null };
     const main = b && act(b.label, b.op, b.browser ? { browser: b.browser } : {}, 'main');
@@ -101,7 +101,7 @@ export async function mount(el, { call, on, ui }) {
       if (art && art.innerHTML !== before) ui.arrive(art, { y: 0, x: 8 });
     }
     // The keyboard goes along, to what is said and not to a button: a key held too long on "Connect" must not be the answer.
-    if (place && key !== drawn) next.querySelector('h1').focus({ preventScroll: true });
+    if (place && key !== drawn) next.querySelector('.bl-state').focus({ preventScroll: true });
     else place?.();
     drawn = key;
   }
