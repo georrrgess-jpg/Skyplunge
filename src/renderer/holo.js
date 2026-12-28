@@ -332,7 +332,7 @@ function frame(t) {
   const dt = Math.min(0.4, (t - last) / 1000);
   // Pictures that keep coming late: draw it more simply.
   const less = t - born > 700 && !locked ? pace.next(t - last, busy ? 17 : 34) : 0;
-  if (less && stage.lower(less)) lights(), lay();
+  if (less && stage.lower(less)) lights(), lay(), known(true);
   last = t;
   step(dt, t);
   stage.render(scene, camera, base.position.y, { ground: base.visible });
@@ -578,6 +578,8 @@ function swap(m) {
   lights();
   $('name').textContent = m.title;
   $('about').textContent = m.about || '';
+  // What has been added comes up where it belongs, and nothing else moves.
+  if (!calm()) for (const id of m.fresh || []) { const x = body.byId.get(id); if (x) (x.late = true), (x.born = performance.now() + 60); }
   stir();
   name();
   press();
@@ -681,6 +683,20 @@ async function shoot({ job }) {
   }
 }
 
+/** The model as a file: as it is at rest, whole and together, whatever they are doing with it. @param how see holo-export.js */
+async function solid({ job, kind, ...how }) {
+  try {
+    if (!body) throw new Error('there is no hologram');
+    const { pieces, stl, glb } = await import('./holo-export.js');
+    body.place(0, 0, Infinity);
+    const list = pieces(body);
+    stir();
+    bobApi.send('holo:made', { job, data: kind === 'stl' ? stl(list, how) : glb(list, how, model.title) });
+  } catch (e) {
+    bobApi.send('holo:made', { job, error: e.message });
+  }
+}
+
 bobApi.on('settings', (s) => {
   const t = applyTheme(s.accent, s.look);
   shared.uTint.value.set(t.a).lerp(new T.Color('#ffffff'), 0.12);
@@ -692,6 +708,16 @@ bobApi.on('holo:more', more);
 bobApi.on('holo:do', act);
 bobApi.on('holo:close', gone);
 bobApi.on('holo:shoot', shoot);
+bobApi.on('holo:solid', solid);
+/** How much this PC can draw, so that it need not stumble again at each start. After two weeks it is tried anew: it may just have been busy. */
+function known(now_) {
+  try {
+    if (now_) return localStorage.setItem('holo-grade', JSON.stringify({ name: stage.name, grade: stage.grade, at: Date.now() }));
+    const was = JSON.parse(localStorage.getItem('holo-grade') || 'null');
+    if (was?.name === stage.name && Date.now() - was.at < 14 * 864e5) stage.grade = Math.min(stage.grade, clamp(Number(was.grade) || 0, 0, 3));
+  } catch {} // without it, it is only found out again
+}
+known();
 /** For a film or a picture: always as fine as it can be. */
 let locked = false;
 bobApi.on('holo:grade', (g) => ((locked = g !== null), g === null || (stage.grade = clamp(Number(g), 0, 3)), model && (lights(), lay(), stir())));

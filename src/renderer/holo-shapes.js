@@ -57,9 +57,9 @@ export function softened(g, degrees = 38) {
   return g;
 }
 
-/** An outline drawn out into the depth. @param soft how much its edges are taken off @param holes [[x, y, r] or a list of points] */
+/** An outline drawn out into the depth. @param soft how much its edges are taken off, inwards: it stays as large as it was drawn @param holes [[x, y, r] or a list of points] */
 const extrude = (shape, depth, soft = 0.03, steps = 28) => {
-  const g = new T.ExtrudeGeometry(shape, { depth, bevelEnabled: soft > 0, bevelThickness: soft, bevelSize: soft, bevelOffset: 0, bevelSegments: 2, curveSegments: steps });
+  const g = new T.ExtrudeGeometry(shape, { depth, bevelEnabled: soft > 0, bevelThickness: soft, bevelSize: soft, bevelOffset: -soft, bevelSegments: 2, curveSegments: steps });
   g.translate(0, 0, -depth / 2);
   return softened(g);
 };
@@ -162,12 +162,14 @@ function gear(r, h, n) {
   const hole = (x, y, q) => s.holes.push(new T.Path().absarc(x, y, q, 0, 2 * Math.PI, true));
   hole(0, 0, r * 0.16);
   if (r > 0.6) for (let i = 0; i < 5; i++) hole(Math.cos((i / 5) * 2 * Math.PI) * r * 0.52, Math.sin((i / 5) * 2 * Math.PI) * r * 0.52, r * 0.17);
-  return flat(extrude(s, h, Math.min(0.03, h * 0.1)));
+  const soft = Math.min(0.03, h * 0.1);
+  return flat(extrude(s, h - 2 * soft, soft));
 }
 
 function wedge(w, h, d) {
   const s = new T.Shape().moveTo(-d / 2, -h / 2).lineTo(d / 2, -h / 2).lineTo(0, h / 2).closePath();
-  return extrude(s, w, 0.02).rotateY(Math.PI / 2);
+  const soft = Math.min(0.02, w * 0.04, h * 0.04, d * 0.04);
+  return extrude(s, w - 2 * soft, soft).rotateY(Math.PI / 2);
 }
 
 function curveOf(points) {
@@ -471,6 +473,7 @@ function folded(p) {
 
 /** Several shapes in one piece: a vertebra has a body and its spines. */
 export function shapeOf(p) {
+  if (p.stretch) return shapeOf({ ...p, stretch: null }).clone().scale(...p.stretch); // "make it taller", of something that has no height among its numbers
   const g = one(p);
   if (!p.join) return g;
   const at = new T.Matrix4(), q = new T.Quaternion(), size = new T.Vector3(1, 1, 1);
