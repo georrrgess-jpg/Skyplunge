@@ -24,8 +24,8 @@ If "backups stay local" and "push so that others can see it" pull in different d
 
 | | |
 | --- | --- |
-| Published version | 6.4.0, from commit `d106102` (Windows run 52206690924, 47 of 47 green at the first try) |
-| Version in this checkout | 7.0.0, not published. It waits for the owner's yes |
+| Published version | 7.0.0, from commit `7efb7d4` (Windows run 52298068998, 52 of 52 green at the first try) |
+| Version in this checkout | 7.0.0, published |
 | Shared branch | `claude/dazzling-ritchie-sf1bvx` (also the default branch) |
 | Download | <https://github.com/georrrgess-jpg/skyplunge/releases/latest/download/Bob-Setup.exe> |
 
@@ -138,7 +138,6 @@ Who works where right now. A request to others, not a lock. Only seen once it is
 
 | Area (paths) | Branch | What for | Since (UTC) | Until (UTC) |
 | --- | --- | --- | --- | --- |
-| Publishing Bob 7.0.0 and the extension’s source branch | `claude/dazzling-ritchie-sf1bvx` | Built and tested, see Handoffs. Waits for the owner’s yes | 2026-12-28 13:00 | 2026-12-30 12:00 |
 
 ## Handoffs
 
@@ -155,15 +154,16 @@ The newest first. Keep about ten; older ones are in the Git history. Copy this:
 - Next step:
 ```
 
-### 2026-12-28, Bob 7.0 is ready and waits for the owner's yes
+### 2026-12-28, Bob 7.0.0 is published
 
-- Branch and last commit: `claude/dazzling-ritchie-sf1bvx`, the commit that Windows run 52298068998 tested: `7efb7d4`. Not published.
+- Branch and last commit: `claude/dazzling-ritchie-sf1bvx`, released from `7efb7d4`, the commit that Windows run 52298068998 tested. The claim on publishing is out.
 - Done: everything under "Changes in 7.0.0". The last mends before that commit: he waits with his keys while the owner clicks in a program beside him, and puts right what was lost on the way. When a page takes the cursor away just as a text is complete, the next text still goes into the box he wrote in. A space of theirs that is crossed with his own on its way is noticed. A file that is gone is named as gone. Typing notices that the cursor went back over a word when the next one begins alike, and puts right several slips side by side. A 3D model rests on a PC without a graphics card. A tutorial covers a password box also when Windows is slow to name it.
-- Not done: `bob-browser-source` still holds the preview of the extension from 6.3. It needs the files of `browser-extension/` in version 7.0.0.
+- Not done: `bob-browser-source` still holds the preview of the extension from 6.3. It needs the files of `browser-extension/` in version 7.0.0. The owner's yes was for the app only, so ask before that branch is changed.
 - Tested: the Windows run above, 52 of 52 jobs green at the first try, installer included. Three more runs of `windows-web` and two of `windows-tutorial` on the same commit, all green. The runs before it had each a failure or two; what caused them was mended, except two that only passed when repeated: `windows-reading` on a slow machine, where the time ran out, and once the time limit for a huge page in `windows-web`, which has been faster since.
 - Not checked: what the real model answers, a real Chrome, Edge or Firefox of a user with the extension, real websites, Excel, Outlook and Gmail, real news feeds, and how smooth the 3D pictures are with a real graphics card.
 - Watch out for: when the cursor is moved by a program in the very instant that a backspace for a slip is on its way, that key can hit a letter of theirs (`test/pen-race.test.js`, about one round in 400): he stops then. `test/access.test.js` runs only where there is no Windows, so the Windows run says nothing about it. A few Windows scripts depend on how fast the machine is.
-- Next step: publish from that run once the owner has said yes for 7.0.0, then compare size and SHA-256.
+- The installer from the latest release was downloaded: 137,240,068 bytes, and size and SHA-256 are what GitHub shows.
+- Next step: ask the owner whether the extension's source branch shall get the 7.0.0 files.
 
 ### 2026-12-28, Bob 6.4.0 is published
 
