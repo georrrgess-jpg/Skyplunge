@@ -138,6 +138,7 @@ Who works where right now. A request to others, not a lock. Only seen once it is
 
 | Area (paths) | Branch | What for | Since (UTC) | Until (UTC) |
 | --- | --- | --- | --- | --- |
+| new parts and pages (sheet doctor, comments, photos, ring, right-click menu, quicker way, honest times, templates, proofreader, video, website tables, marks), `src/main/toolkit/pdf.js`, `src/main/writing`, `src/main/web`, `src/main/browser-link`, `browser-extension`, `src/main/teach`, `src/main/crew/pace`, language files | `claude/busy-lovelace-ifr3ld` | 8.0: a large set of new features. Merged and pushed there once it is tested | 2026-12-28 | 2026-12-30 |
 
 ## Handoffs
 
