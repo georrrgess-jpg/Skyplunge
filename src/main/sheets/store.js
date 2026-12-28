@@ -36,7 +36,7 @@ function sheetOf(s) {
     minutes: Math.min(300, Math.max(0, Math.round(num(s.minutes)))), from: text(s.from, 20), source: text(s.source, 200), left: text(s.left, 300), topic: text(s.topic, 400), notes: String(s.notes || '').slice(0, 24000),
     texts: (Array.isArray(s.texts) ? s.texts : []).map((t) => ({ title: text(t?.title, 120), text: text(t?.text, 6000) })).filter((t) => t.text), questions,
     work: Object.fromEntries(Object.entries(s.work || {}).filter(([k]) => of[k]).map(([k, w]) => [k, workOf(w, of[k])])),
-    at: Math.min(Math.max(0, num(s.at)), Math.max(0, questions.length - 1)), made: num(s.made, Date.now()), used: num(s.used, num(s.made, Date.now())), spent: Math.max(0, num(s.spent)), help: s.help !== false, done: num(s.done) || null,
+    at: Math.min(Math.max(0, num(s.at)), Math.max(0, questions.length - 1)), made: num(s.made, Date.now()), used: num(s.used, num(s.made, Date.now())), spent: Math.max(0, num(s.spent)), help: s.help !== false, timed: s.timed === true, done: num(s.done) || null,
     scores: (Array.isArray(s.scores) ? s.scores : []).filter((x) => Number.isFinite(x?.part)).map((x) => ({ at: num(x.at), part: Math.min(1, Math.max(0, x.part)) })).slice(-20), deck: text(s.deck, 20), gone: num(s.gone) || null,
   };
 }

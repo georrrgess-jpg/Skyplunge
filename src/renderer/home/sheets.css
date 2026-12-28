@@ -8,20 +8,20 @@
 /* A new one: one line is enough */
 .sh-make { position: relative; display: grid; gap: 14px; margin-bottom: 32px; padding: 18px; border-radius: var(--r-4); background: var(--tile); box-shadow: var(--tile-light); }
 .sh-make.over { box-shadow: 0 0 0 2px var(--area); }
-.sh-make > .seg { justify-self: start; }
+.sh-make > .k-fold { margin-top: 0; }
+.sh-what { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.sh-what > b { font-size: var(--t-3); font-weight: var(--w-2); }
+.sh-says { flex: 1 1 100%; font-size: var(--t-2); line-height: var(--lh); color: var(--dust); }
+.sh-what[hidden], .sh-line[hidden] { display: none; }
 .sh-line { display: flex; gap: 10px; }
 .sh-line .input { height: max(52px, var(--hit)); padding: 0 18px; font-size: var(--t-4); }
 .sh-line .btn { flex: none; min-height: 52px; padding: 0 22px; font-size: var(--t-3); }
-.sh-line.plain .input { display: none; }
-.sh-line.plain { justify-content: flex-end; }
-.sh-set { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.sh-set select.input { height: max(34px, var(--hit)); padding-left: 12px; background-color: transparent; }
-.sh-set select.input:not(:focus-visible) { box-shadow: inset 0 0 0 1px var(--line-2); }
 .sh-from { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .sh-from > span { margin-right: 4px; font-size: var(--t-2); color: var(--dust); }
 .sh-notes:empty { display: none; }
 .sh-notes { display: grid; gap: 10px; }
 .sh-notes textarea.input { min-height: 120px; max-height: 300px; resize: none; field-sizing: content; }
+.sh-notes-foot .acts { flex: none; }
 .sh-notes-foot { display: flex; align-items: center; gap: 16px; font-size: var(--t-2); line-height: var(--lh); color: var(--dust); }
 .sh-notes-foot > span { flex: 1; display: flex; align-items: center; gap: 8px; }
 
@@ -74,8 +74,13 @@
 
 /* The open sheet */
 .sh-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin-bottom: 16px; }
+.sh-head > .grow { flex: 1 1 230px; }
 .sh-head h1 { font-size: var(--t-5); font-weight: var(--w-3); line-height: var(--lh-1); letter-spacing: -0.026em; text-wrap: balance; }
 .sh-head p { margin-top: 4px; font-size: var(--t-2); line-height: var(--lh); color: var(--dust); }
+.sh-clock { display: flex; align-items: center; gap: 7px; min-height: 34px; padding: 0 12px; border-radius: 99px; background: var(--fill-2); font-size: var(--t-3); font-weight: var(--w-2); font-variant-numeric: tabular-nums; }
+.sh-clock[hidden] { display: none; }
+.sh-clock.short { background: color-mix(in srgb, var(--coral) 14%, transparent); color: var(--coral); }
+.sh-clock svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .sh-coming { display: flex; align-items: center; gap: 8px; margin-left: 6px; font-size: var(--t-2); color: var(--dust); }
 :is(.sh-coming, .sh-wait, .sh-marking) i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--amber); animation: sh-beat 0.8s ease-in-out infinite alternate; }
 .sh-note { display: flex; align-items: center; gap: 8px; margin-top: 14px; font-size: var(--t-2); line-height: var(--lh); color: var(--dust); }
@@ -219,6 +224,7 @@
 .on-desk { margin-top: 20px; }
 .sh-bar { display: flex; align-items: center; gap: 16px; max-width: 210mm; margin: 0 auto 14px; font-size: var(--t-2); line-height: var(--lh); color: var(--dust); }
 .sh-bar p { flex: 1; }
+.sh-out { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 
 /* What came of it */
 .sh-result { display: grid; gap: 32px; margin-top: 20px; }
@@ -264,6 +270,7 @@
 @container (max-width: 560px) {
   .sh-q { padding: 16px 18px 20px; }
   .sh-line { flex-direction: column; }
+  .sh-line .input { flex: none; }
   .sh-first { grid-template-columns: minmax(0, 1fr); }
   .sh-sample { width: 170px; }
   .sh-over { flex-direction: column; align-items: flex-start; }

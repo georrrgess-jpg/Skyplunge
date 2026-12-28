@@ -56,8 +56,20 @@ class Coach extends EventEmitter {
   touch() {
     const { now } = this, at = this.clock();
     if (!now) return;
-    if (!now.sheet.done) now.sheet.spent += Math.min(IDLE, Math.max(0, at - now.at));
+    if (!now.sheet.done) now.sheet.spent += Math.min(now.sheet.timed ? Infinity : IDLE, Math.max(0, at - now.at));
     now.at = at;
+  }
+  /** When the time of a test is over, as the clock of this PC shows it; 0 when it has none, or is handed in. */
+  get until() {
+    const { sheet: s } = this;
+    return s?.timed && s.minutes && !s.done ? this.now.at + s.minutes * 60e3 - s.spent : 0;
+  }
+  /** They need a little longer, from now on. */
+  longer(minutes = 5) {
+    const { sheet: s } = this;
+    this.touch();
+    s.minutes = Math.ceil(s.spent / 60e3) + minutes;
+    this.changed();
   }
   changed() {
     this.sheets.changed(this.sheet);

@@ -305,6 +305,33 @@ test('worksheets: the shelf, every kind of question, the whole sheet, its result
   assert.ok(!p.button('Check') && !p.button('Give me a hint'));
 });
 
+test('worksheets: one question, “What for?”; homework opens as it is printed, and a test has its clock', async (t) => {
+  const { example } = require('../src/main/sheets/example'), { part } = require('./pretend-sheets'), b = part();
+  t.after(() => b.quit());
+  const s = b.api.sheets.add({ ...example(), title: 'Fractions', kind: 'worksheet' }), asked = [], view = (more = {}) => ({ ...JSON.parse(JSON.stringify(b.api.view())), ...more });
+  const say = { view: () => view(), make: (d) => (asked.push(d), 'x'), paper: () => b.call('paper', { id: s.id }).then((r) => JSON.parse(JSON.stringify(r))), print: (d) => (asked.push(d), null) }, wait = () => new Promise((r) => setTimeout(r, 10));
+  const p = await open(t, 'sheets', say), line = p.el.all().find((e) => e.attrs['aria-label'] === 'What do you want to practice?'), make = async () => { line.value = 'Fractions'; line.heard.input.forEach((fn) => fn()); await p.button('Make it').click(); await wait(); return asked.at(-1); };
+  assert.match(p.words(), /What for\?[^]*I help in small steps/);
+  assert.deepEqual([(await make()).kind, asked.at(-1).timed], ['practice', false]);
+  await p.button('Test with time').click();
+  assert.match(p.words(), /You have 25 minutes/);
+  assert.deepEqual([(await make()).kind, asked.at(-1).timed], ['quiz', true]);
+  await p.button('Homework to print').click();
+  assert.equal((await make()).kind, 'worksheet');
+  b.api.coach.open(s);
+  p.tell(view({ making: { name: 'Fractions', kind: 'worksheet', done: 1, all: 10, id: s.id } }));
+  await wait();
+  assert.ok(p.el.all().some((e) => e.classList.contains('paper')), 'it is on paper from its first question on');
+  assert.ok(!p.button('Print'), 'not while half of it is missing');
+  p.tell(view());
+  await wait();
+  await p.button('Print').click();
+  assert.deepEqual(asked.at(-1), { id: s.id, key: false });
+  Object.assign(s, { kind: 'quiz', timed: true, minutes: 8, help: false });
+  p.tell(view());
+  assert.match(p.words(), /\n(?:8:00|7:59)\n/);
+});
+
 const step = (i, more = {}) => ({ id: `s${i}`, title: `Click “File ${i}”`, say: `Click “File ${i}”.`, end: false, pic: `a${i}.jpg`, w: 1280, h: 800, spot: { x: 0.2, y: 0.2 }, box: { x: 0.1, y: 0.1, w: 0.1, h: 0.05 }, seen: 0, ...more });
 const TUTORIAL = { id: 't1', title: 'How to export', intro: '', made: now - D, left: 1, voice: true, page: true, film: true, pageOld: false, filmOld: true, steps: [step(1), step(2, { pic: '' }), step(3, { end: true, spot: null, box: null })] };
 const TUTORIALS = { list: [TUTORIAL], filming: false, busy: '', able: true, canWatch: true, making: null, gone: '', show: '' };
