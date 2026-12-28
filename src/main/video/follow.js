@@ -53,6 +53,7 @@ class Follow {
     this.map = null; // what is in the menus here
     this.count = { model: 0, asked: 0, searched: 0, fixed: 0, done: 0, skipped: 0, taste: 0 };
     this.trouble = [];
+    this.skipped = new Set(); // the steps that were left out
   }
 
   get hwnd() { return this.agent.input.foreground(); }
@@ -78,6 +79,11 @@ class Follow {
   // --- one step -----------------------------------------------------------------------------------------------------
   /** @param batch of the agent, whose lines these are  @returns 'done', 'skipped', or throws when it has to end here */
   async step(id, batch, given = '') {
+    const how = await this.one(id, batch, given);
+    if (how === 'skipped') { this.count.skipped++; this.skipped.add(id); this.tools.tell?.({ step: id, does: 'skipped' }); }
+    return how;
+  }
+  async one(id, batch, given) {
     const step = this.how.steps.find((s) => s.id === id);
     if (!step) throw new Error('that step is no longer there');
     if (given) this.values[id] = given;
@@ -88,7 +94,7 @@ class Follow {
     for (let tries = 0; ; tries++) {
       const before = await this.view(step);
       const did = await this.act(step, batch);
-      if (did === 'skipped') { this.count.skipped++; return did; }
+      if (did === 'skipped') return did;
       if (did === 'theirs') return this.over(step);
       const seen = await this.look(step, before, batch, did);
       if (seen.ok) {
@@ -287,15 +293,15 @@ class Follow {
     if (step.does !== 'hand') {
       this.count.taste++;
       const a = await this.asks(step, batch, { kind: 'taste' });
-      if (a.kind === 'skip') { this.count.skipped++; return 'skipped'; }
+      if (a.kind === 'skip') return 'skipped';
       if (a.kind === 'stop') this.stop(step, batch, 'You stopped me there.');
       if (a.kind === 'done') { const v = await this.nowAt(step); if (v) this.values[step.id] = v; return this.over(step); }
       this.values[step.id] = a.value || step.value;
       if (!this.values[step.id]) return this.over(step);
-      return this.step(step.id, batch, this.values[step.id]);
+      return this.one(step.id, batch, this.values[step.id]);
     }
     const a = await this.asks(step, batch, { kind: 'hand' });
-    if (a.kind === 'skip') { this.count.skipped++; return 'skipped'; }
+    if (a.kind === 'skip') return 'skipped';
     if (a.kind === 'stop') this.stop(step, batch, 'You stopped me there.');
     return this.over(step);
   }

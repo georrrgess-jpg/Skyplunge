@@ -5,7 +5,7 @@ require('./own-home');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { Session } = require('../src/main/video/session');
-const { Player } = require('../src/main/video/player');
+const { Tape: Any } = require('./video-tape');
 const { Aborted } = require('../src/main/input');
 
 const TALK = [
@@ -22,22 +22,8 @@ const TALK = [
   [124, 'if you use beech outside it will rot within a year'],
   [137, 'thank you for watching and see you next week'],
 ];
-class Tape extends Player {
-  constructor(film = {}) { super({}); this.f = { key: 'k1', site: 'youtube', name: 'YouTube', title: 'A stool', by: 'Workshop', at: 0, length: 150, paused: false, locked: false, live: false, link: 'https://example.com/watch?v=1', rows: TALK.map(([at, text]) => [at, at + 9, text]), chapters: [], kind: 'link', ...film }; this.kind = this.f.kind; this.did = []; this.there = true; }
-  async ask(r) {
-    const { f } = this;
-    this.did.push(r);
-    switch (r.do) {
-      case 'state': return { ...f, rows: undefined };
-      case 'captions': return f.rows?.length ? { from: 'track', lang: 'en', auto: !!f.auto, total: f.rows.length, rows: f.rows.slice(r.skip) } : { error: 'nocaptions' };
-      case 'chapters': return { list: f.chapters };
-      case 'seek': f.at = r.at; return { ok: true, held: !!f.held };
-      case 'still': return { image: 'data:image/jpeg;base64,xx', at: r.at };
-      default: return { ok: true };
-    }
-  }
-  async open() { return this.there; }
-}
+
+class Tape extends Any { constructor(film = {}) { super({ title: 'A stool', by: 'Workshop', length: 150, rows: TALK.map(([at, text]) => [at, at + 9, text]), ...film }); } }
 /** @param answers a function of the request, in the place of the model */
 function session(player, answers, more = {}) {
   const asked = [], told = [], timers = [];

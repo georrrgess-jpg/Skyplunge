@@ -1,7 +1,16 @@
 'use strict';
 // What people say about a video: a question, the main points, a place to go to, being told when something comes, and
 // "do what this video does". Without the word "video" only while one has just been talked about.
-const { linkIn } = require('./player');
+
+/** An address of a page that may have a video, as it was typed or read out, or ''. */
+function linkIn(text) {
+  const m = /\b(?:https?:\/\/|www\.)[^\s<>"“”]+|\b(?:youtu\.be|(?:m\.)?youtube\.com|vimeo\.com)\/[^\s<>"“”]+/i.exec(text || '');
+  if (!m) return '';
+  try {
+    const u = new URL(/^https?:/i.test(m[0]) ? m[0] : `https://${m[0]}`.replace(/[).,;!?]+$/, ''));
+    return u.hostname.includes('.') && !u.username ? u.href.replace(/[).,;!?]+$/, '') : '';
+  } catch { return ''; }
+}
 
 const HEY = /^(?:(?:hey|hi|ok(?:ay)?|so|and|well|now|then|please|bob|uh|um)[\s,.!]+)+/i;
 const NICE = /^(?:(?:can|could|would|will) you (?:please |maybe |just |quickly )?|please |i(?:'d| would) like (?:you )?to (?=(?:do|follow|learn|see|know|hear|go|jump|skip)\b)|i want (?:you )?to (?=(?:do|follow|learn|go|jump|skip|see)\b)|let'?s |go ahead and )/i;
@@ -81,13 +90,13 @@ function read(text, { fresh = false, alert = false, words = () => 0 } = {}) {
     if (what && !/^(?:home|here|back|online|ready|done|up|it)$/i.test(what)) return { act: 'alert', what, ...more };
   }
   for (const g of GOTO) if ((m = g.exec(s)) && (near || re(`^${WHO} `).test(m.groups.what))) { const what = subject(m.groups.what); if (what) return { act: 'goto', what, ...more }; }
-  if (fresh && (m = GOTO_OPEN.exec(s)) && words(m.groups.what) >= 0.95) return { act: 'goto', what: subject(m.groups.what), ...more };
+  if (fresh && (m = GOTO_OPEN.exec(s)) && words(m.groups.what) >= 0.95) return { act: 'goto', what: subject(m.groups.what), sure: false, ...more };
   if (ASKS.test(s) || /\?\s*$/.test(raw) || re(`^(?:in|from) ${THIS}\\b`).test(s)) {
     if (re(`\\b(?:play|open|download|find|search|record|make|edit|upload|share|send|delete|convert)\\b.{0,20}\\b${VIDEO}s?\\b`).test(s) && !SAYS.test(s)) return null;
     // About the thing itself, and not about what is said in it: "how long is this video", "who made it".
     if (re(`^(?:how long (?:is|does)|who (?:made|uploaded|posted)|how many (?:views|likes)|what(?:'s| is) the (?:title|name|link|resolution)|when was) .*\\b${VIDEO}\\b`).test(s) && !SAYS.test(s)) return null;
     if (about && (SAYS.test(s) || ASKS.test(s) || re(`^(?:in|from) ${THIS}\\b`).test(s))) return { act: 'ask', q: raw.replace(/\s*\bLINK\b\s*/, ' ').trim(), ...more };
-    if (fresh && (SAYS.test(s) || words(s) >= 0.75)) return { act: 'ask', q: raw };
+    if (fresh && (SAYS.test(s) || words(s) >= 0.75)) return { act: 'ask', q: raw, sure: SAYS.test(s) };
   }
   return null;
 }
@@ -151,4 +160,4 @@ function onKeep(text) {
   return null;
 }
 
-module.exports = { read, onList, onWait, onKeep, subject, plain };
+module.exports = { linkIn, read, onList, onWait, onKeep, subject, plain };

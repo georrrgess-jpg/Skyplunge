@@ -10,6 +10,7 @@ const { inVideo } = require('./in-page');
 const { Film } = require('./answer');
 const { newBoxes } = require('./moments');
 const { tame, legible } = require('../outside');
+const { linkIn } = require('./phrases');
 
 const REST_MS = 20e3; // so long the browser shows that he is at work in a tab, after the last thing he did there
 /** The words that run it in a page of Bob's own browser, which may ask once more for a caption file that the page has loaded. */
@@ -261,16 +262,6 @@ class FilePlayer extends Player {
 
   async open() { return !!(await this.session()); }
   close() { super.close(); if (this.view && !this.view.isDestroyed()) this.view.destroy(); this.view = null; }
-}
-
-/** An address of a page that may have a video, as it was typed or read out, or ''. */
-function linkIn(text) {
-  const m = /\b(?:https?:\/\/|www\.)[^\s<>"“”]+|\b(?:youtu\.be|(?:m\.)?youtube\.com|vimeo\.com)\/[^\s<>"“”]+/i.exec(text || '');
-  if (!m) return '';
-  try {
-    const u = new URL(/^https?:/i.test(m[0]) ? m[0] : `https://${m[0]}`.replace(/[).,;!?]+$/, ''));
-    return u.hostname.includes('.') && !u.username ? u.href.replace(/[).,;!?]+$/, '') : '';
-  } catch { return ''; }
 }
 
 module.exports = { Player, LinkPlayer, OwnPlayer, FilePlayer, linkIn, trouble, problem, PLAYS };
