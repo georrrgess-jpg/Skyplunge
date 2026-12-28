@@ -13,10 +13,10 @@ async function parse({ data, kind }) {
   let page = 0, where = '', length = 0, cells = 0, tableRow = false;
   function add(value, head = false) {
     length += value.length;
-    if (length > 1000000) throw new Problem('Compare up to one million characters per file.');
+    if (length > 1000000) throw new Problem('That is too long for one comparison. Up to one million characters for each file work.');
     for (const line of value.split(/\r?\n/)) {
       if (!line.trim()) continue;
-      if (blocks.length >= 6000) throw new Problem('Compare up to 6,000 paragraphs per file.');
+      if (blocks.length >= 6000) throw new Problem('That is too long for one comparison. Up to 6,000 paragraphs for each file work.');
       blocks.push({ text: line, head, page, where: where || 'Paragraph ' + (blocks.length + 1), tableRow });
     }
     tableRow = false;
@@ -33,27 +33,27 @@ async function parse({ data, kind }) {
       return row.map((v) => v.replace(/\s+/g, ' ').trim()).join(' | ');
     },
     table(rows, rowNumbers) {
-      if (rows.length > 6000 || tables.length >= 64) throw new Problem('Compare up to 6,000 rows per sheet and 64 sheets.');
+      if (rows.length > 6000 || tables.length >= 64) throw new Problem('That table is too large for one comparison. Up to 6,000 rows on 64 sheets work.');
       if (!rows.some((r) => r.some(Boolean))) return;
       const width = rows.reduce((n, r) => Math.max(n, r.length), 0);
       cells += width * rows.length;
-      if (cells > 75000 || width > 300) throw new Problem('Compare up to 75,000 cells and 300 columns at a time.');
+      if (cells > 75000 || width > 300) throw new Problem('That table is too large for one comparison. Up to 75,000 cells in 300 columns work.');
       length += rows.reduce((n, row) => n + row.join('').length, 0);
-      if (length > 1000000) throw new Problem('Compare up to one million characters per file.');
+      if (length > 1000000) throw new Problem('That is too long for one comparison. Up to one million characters for each file work.');
       tables.push({ name: where.replace(/^sheet /i, ''), rows, rowNumbers });
     },
   };
   if (kind === 'pdf') {
     await require('../library/pdf').pdf(buf, out, { see: (n) => scans.push(n) });
     if (out.privateForm) throw new Problem('This is a form I filled in for you, so I leave its answers alone. Compare the empty form instead.');
-    if (page >= 500) warnings.push('Only the first 500 PDF pages were read.');
+    if (page >= 500) warnings.push('I read the first 500 pages. The rest is not in this comparison.');
   } else if (['xlsx', 'docx', 'rtf'].includes(kind)) ({ xlsx, docx, rtf })[kind](buf, out);
   else if (['csv', 'tsv', 'txt', 'md', 'markdown'].includes(kind)) {
     const s = decode(buf);
-    if (s.includes('\0')) throw new Problem('This file contains binary data. Choose a text file.');
+    if (s.includes('\0')) throw new Problem('That isn’t really a text file, so I can’t read it.');
     ({ csv, tsv: csv, txt: text, md: markdown, markdown })[kind](s, out);
   } else scans.push(1);
-  if (['csv', 'tsv', 'xlsx'].includes(kind) && !tables.length) throw new Problem('There are no readable rows in this spreadsheet.');
+  if (['csv', 'tsv', 'xlsx'].includes(kind) && !tables.length) throw new Problem('I found no rows in this table that I can read.');
   return { blocks, warnings, scans, tables: tables.length ? tables : undefined,
     hash: createHash('sha256').update(buf).digest('hex'), kind };
 }

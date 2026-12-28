@@ -12,7 +12,7 @@ const paper = 'Vendor: Paper Mill\nInvoice number: 520\nDue date: March 18, 2027
 for (const [width, theme] of [[1180, 'dark'], [520, 'light']]) test(`three files dropped, one left out, a quote, a gap and a file for Excel, ${theme} at ${width}`, { skip, timeout: 75000 }, async (t) => {
   const asked = [], r = await open(t, { page: 'evidence', width, theme, ctx: { evidence: { answers: { ...require('../src/main/evidence/answers'),
     answer: async (_, packet) => { asked.push(packet.fields); return [{ where: 'Line 4', quote: 'Please settle by April 5.', value: 'April 5' }]; } } } } }), { p } = r;
-  await p.getByText('Drop the files here').waitFor();
+  await p.locator('.k-drop[data-guide=open]').getByText('Drop the files here').waitFor();
   await clean(r, 'table ' + width);
   await r.drop(r.file('Paper.txt', paper), r.file('Ink.txt', ink), r.file('Other.txt', 'Vendor: Somebody else'));
   await p.getByText('3 files.').waitFor();
@@ -32,6 +32,7 @@ for (const [width, theme] of [[1180, 'dark'], [520, 'light']]) test(`three files
   await p.keyboard.press('ArrowRight');
   assert.equal(await p.locator('.ev-quote mark').innerText(), 'March 18, 2027');
   await p.locator('.ev-cell', { hasText: '$175.00' }).click();
+  assert.equal(await p.locator('.ev-stage[data-guide=review]').count(), 1);
   await r.press('This is right');
   await p.getByRole('button', { name: 'Not checked yet' }).waitFor();
   await clean(r, 'table made ' + width);

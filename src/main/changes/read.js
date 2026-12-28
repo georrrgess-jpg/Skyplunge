@@ -119,11 +119,11 @@ async function read(source, options) {
     });
     const seen = new Set(found.map((b) => b.page));
     const missed = scans.filter((page) => !seen.has(page));
-    if (missed.length) warnings.push('No scan text found on ' + missed.length + ' page(s). Check the originals.');
+    if (missed.length) warnings.push('I couldn’t read ' + (missed.length === 1 ? 'one page' : missed.length + ' pages') + ' of the scan. Look at ' + (missed.length === 1 ? 'it' : 'them') + ' yourself.');
     result.blocks = [...result.blocks.filter((b) => !seen.has(b.page)), ...found].sort((a, b) => a.page - b.page);
   }
-  if (!result.tables && !result.blocks.length) throw Error('There is no readable text in this file.');
-  if (result.blocks.length > 6000 || result.blocks.reduce((n, b) => n + b.text.length, 0) > 1000000) throw Error('Compare up to 6,000 paragraphs and one million characters at a time.');
+  if (!result.tables && !result.blocks.length) throw Error('I found no text in this file that I can read.');
+  if (result.blocks.length > 6000 || result.blocks.reduce((n, b) => n + b.text.length, 0) > 1000000) throw Error('That is too long for one comparison. Up to 6,000 paragraphs work.');
   result.blocks.forEach((b, i) => { b.index = i; });
   await current(source, signal);
   return result;

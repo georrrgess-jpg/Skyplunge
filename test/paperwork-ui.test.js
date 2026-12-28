@@ -44,7 +44,7 @@ async function aboutMe(r, values) {
 
 for (const [width, theme] of [[1180, 'dark'], [520, 'light']]) test(`a known form: one yes for the sure ones, one for the guess, and the new answer kept, ${theme} at ${width}`, { skip, timeout: 75000 }, async (t) => {
   const r = await rig(t, { width, theme }), { p } = r;
-  await p.getByText('Drop a form here').waitFor();
+  await p.locator('.k-drop[data-guide=open]').getByText('Drop a form here').waitFor();
   await clean(r, 'form ' + width);
   await aboutMe(r, { 'Full name': 'Aster Vale', Email: 'aster@example.org', City: 'Albany', Phone: '123-45-6789' });
   await r.press('Save');
@@ -69,6 +69,7 @@ for (const [width, theme] of [[1180, 'dark'], [520, 'light']]) test(`a known for
   assert.equal(await p.locator('.pw-row[data-is=ok]').count(), 2);
   await r.press('Save with 2 answers', { exact: true }).catch(() => {});
   assert.deepEqual(r.saved, [], 'a dialog that was cancelled saves nothing');
+  assert.equal(await p.locator('.dk-stage[data-guide=review]').count(), 1);
   await p.locator('.pw-row[data-is=guess]').getByRole('button', { name: 'That’s right' }).click();
   await p.getByLabel('Emergency contact').fill('Linden Vale, 202-555-0133');
   await p.getByRole('button', { name: 'Save with 4 answers' }).waitFor();

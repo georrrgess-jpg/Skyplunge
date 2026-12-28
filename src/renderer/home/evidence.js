@@ -35,7 +35,7 @@ export async function mount(el, { call, on, ui, open, detail, go, ask: other }) 
     detail?.(null);
     const room = state.tables.length < limits.tables && !state.running;
     const drop = room && area({ over: el }), said = (t) => (t.id === state.running ? `reading, ${t.done} of ${t.total}` : t.done < t.total ? `not finished, ${t.done} of ${t.total} read` : t.failed ? `${plural(t.failed, 'file')} I couldn’t read` : 'ready');
-    drop && drop.classList.add('dk-wide');
+    if (drop) drop.classList.add('dk-wide'), drop.dataset.guide = 'open'; // the place a guide points at
     const art = h('div', { class: 'ev-mini', 'aria-hidden': 'true' }, ...['Paper', '$175', 'Ink', '$249', 'Binders', '$96'].map((x) => h('span', {}, x)));
     show('home', { at: room ? 1 : 0 }, drop || note(state.running ? 'I am still reading for another table. Open it to see how far I am, or to stop.' : 'Delete a table you no longer need to make room for a new one.', 'wait'),
       room && note('I read the files on this PC. That costs nothing, and the files stay as they are.', 'safe'),
@@ -98,7 +98,7 @@ export async function mount(el, { call, on, ui, open, detail, go, ask: other }) 
     const filter = h('button', { class: 'btn', 'aria-pressed': 'false', onclick: () => { only = !only; paint(); } }, 'Only what needs a look');
     const grid = h('div', { class: 'ev-grid', tabindex: '-1' }), proof = h('div', { class: 'dk-scroll', 'aria-live': 'polite' });
     show(t.id || 'sample', { at: 3, title: t.name, text: t.sample ? 'An example. Press a value to see the sentence it comes from.' : 'Press a value to see the sentence it comes from.', act }, going,
-      h('div', { class: 'ev-bar' }, search, filter, said), h('div', { class: 'dk-stage ev-stage' }, h('section', { class: 'ev-board', 'aria-label': 'The table' }, grid), h('aside', { class: 'dk-side' }, h('header', {}, h('h2', {}, 'Where it says that')), proof)), foot);
+      h('div', { class: 'ev-bar' }, search, filter, said), h('div', { class: 'dk-stage ev-stage', 'data-guide': 'review' }, h('section', { class: 'ev-board', 'aria-label': 'The table' }, grid), h('aside', { class: 'dk-side' }, h('header', {}, h('h2', {}, 'Where it says that')), proof)), foot);
     detail?.({ title: t.sample ? 'Example' : t.name, key: t.id || 'sample', close: home, open: () => (t.sample ? board(sample()) : load(t.id)) });
     const take = update = (next) => {
       if (gone || !next) return;

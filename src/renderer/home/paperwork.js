@@ -32,6 +32,7 @@ export async function mount(el, { call, on, ui, ask: other, detail }) {
     detail?.(null);
     const drop = door(ui, 'paperwork', { ask: other, over: el, done: () => open('given'), accept: ACCEPT, title: 'Drop a form here', text: 'A PDF, a scan or a photo. You get a filled PDF, and the original stays as it is.', choose: 'Choose a file' });
     drop.classList.add('dk-wide');
+    drop.dataset.guide = 'open'; // the place a guide points at
     const known = Object.keys(state.values || {}).length, many = state.values ? plural(known, 'answer') + ', ready for every form.' : 'What I put into every form for you.';
     const art = h('div', { class: 'dk-mini' }, ...[['', 40], ['on', 78], ['', 34], ['on', 62], ['see', 50]].map(([k, w]) => { const i = h('i', { class: k }); i.style.width = w + '%'; return i; }));
     page.show({ at: 1 }, drop,
@@ -117,7 +118,7 @@ export async function mount(el, { call, on, ui, ask: other, detail }) {
     list.append(...rows.values().map((r) => r.el), ...(mine.length ? [h('div', { class: 'pw-yours' }, h('b', {}, 'Yours to fill in'), h('p', {}, mine.map((f) => f.label).filter((x) => x !== 'Unlabelled box').join(', ') || plural(mine.length, 'box', 'boxes')))] : []));
     const side = h('aside', { class: 'dk-side pw-side', 'aria-label': 'The answers' }, h('header', {}, h('h2', {}, 'The answers'), unclear()), list);
     if (!web) draw(rows);
-    page.show({ at: 2, text: web ? `What I found on ${form.site || 'the page in your browser'}.` : form.name, act }, top, h('div', { class: `dk-stage ${web ? 'dk-alone' : 'pw-stage'}` }, web ? null : sheet, side),
+    page.show({ at: 2, text: web ? `What I found on ${form.site || 'the page in your browser'}.` : form.name, act }, top, h('div', { class: `dk-stage ${web ? 'dk-alone' : 'pw-stage'}`, 'data-guide': 'review' }, web ? null : sheet, side),
       note(web ? `A website can read an answer as soon as it is in its box, even before you send anything. ${YOURS}` : `The PDF you save shows these answers to everybody who opens it. ${YOURS}`, 'tip'));
     if (!entries.size) return top.replaceChildren(note(fields.length ? 'All of these boxes are yours to fill in, such as a signature or a number that I never handle.' : 'I found no boxes on it. A sharper scan, or a PDF with real form fields, works better.', 'wait')), act.replaceChildren(button('Another form', leaveForm, 'quiet'));
     refresh();
