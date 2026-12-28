@@ -22,6 +22,7 @@ const CHOOSE_MS = 60e3; // “which one?” can be answered with a bare word for
 const AWHILE_MS = 60e3; // nothing was said for so long that a sentence cannot go on from the one before
 const WARM_MS = 6000; // after the start, when that is over
 const ROWS = 4; // more do not fit on a card that is read at a glance
+const MENU = ['tasks', 'calendar', 'study', 'crew', 'history']; // the ones that are named when somebody asks what there is
 const LOOK = new Set(['accent', 'look']); // and all that lies in styleKit
 const isLook = (e) => LOOK.has(e.key) || e.kit;
 
@@ -279,6 +280,11 @@ module.exports = (ctx) => {
       case 'list': case 'mine': {
         const told = sentences[w.do](catalogue().list.filter((e) => e.key !== 'secret'), read.get);
         return { answer: told.answer, voice: told.voice, card: told.rows.length ? card(told.rows, { plain: true, more: told.more }) : undefined, acts: [press('Open settings', { open: 'settings' })] };
+      }
+      case 'menu': {
+        const { pages } = require('../self/pages').all(), names = MENU.map((n) => pages.find((p) => p.name === n)?.title).filter(Boolean);
+        if (w.open) open('start');
+        return { answer: `${w.open ? 'It’s all in the list on the left' : `I have ${pages.length} pages`}: ${list([...names, 'more'])}. Say “open” and a name.`, voice: w.open ? 'Here they are, in the list on the left.' : '', acts: w.open ? undefined : [press('Show me', { open: 'start' })] };
       }
       case 'changed': {
         const some = changer.all().filter((c) => !c.undone), [one] = some;

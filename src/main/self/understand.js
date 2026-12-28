@@ -229,6 +229,7 @@ function asked(s) {
 }
 
 const LIST = re("(?:what(?:'s| is| are)|which|show me|list|tell me|read(?: me)?|go through|give me|let me (?:see|hear)) (?:all )?(?:your|the|bob's) (?:current |present |own |other )?(?:settings?|preferences|options|configuration)(?: (?:right now|now|at the moment|at|currently|like|set to|do you have|are there))?|(?:what|which) (?:settings|options|preferences|things) (?:do you have|can i (?:change|set)|are there|have you got)(?: (?:about|on|with|for) you)?|what can (?:i|be) (?:change|changed|set|adjust)(?: (?:about|on|with|for|in) (?:you|bob))?|how are you (?:set(?: up)?|configured)(?: (?:right now|now|at the moment))?|how(?:'ve| have) i (?:set|got) you(?: (?:up|set up))?|all your settings");
+const MENU = re("(?:open|show(?: me)?|go to|take me to|bring up) (?:all )?your (?:main )?(?:menu|pages|sidebar|list of pages)|(?:what|which) (?:pages|sections|screens|parts) (?:do you have|are there(?: in (?:you|bob|your window))?|have you got|can (?:i|you) open)|what(?:'s| is)(?: all)? (?:in|on) your (?:menu|sidebar|window)|what can (?:i|you) open in (?:your (?:menu|window)|you|bob)");
 const MINE = re("(?:what|which) (?:(?:settings|things|options) )?(?:have|did|'ve) (?:i|we) (?:change|changed|set|adjusted)(?: (?:about|on|with|in|for) (?:you|bob|your settings))?|what(?:'s| is) (?:different|not (?:as )?usual)(?: (?:about|with) you)?(?: (?:from usual|from the start|than usual))?|what (?:settings )?(?:are|is) (?:changed|not usual|not default)");
 const CHANGED = re("what(?:'d| did|'ve| have)? you (?:just |last |recently )?(?:change|changed|do to yourself|done to yourself)(?: (?:just now|now|just then|there|about yourself|about you|on yourself|in your settings|today|lately|recently))?|what (?:just )?changed(?: (?:just now|there))?|what(?:'s| is) (?:new|different)(?: about you)? now|how did (?:it|you) look (?:before|like before)|what was (?:it|that|your (?:colou?r|look|text|voice)) (?:before|like before)");
 const UNDO = re("(?:no,? |ok(?:ay)?,? )?(?:undo|revert|take back|reverse)(?: (?:it|that|this|them|(?:every ?thing|all)(?: (?:of )?(?:it|that|them|those|(?:the|those|these|your) changes|(?:that )?you (?:just )?(?:did|changed)))?|(?:the |that |this )?(?:last )?(?:one|change|setting)|your last change|what you (?:just )?(?:did|changed)|the (?:last )?changes?))?(?: again)?|(?:no,? )?(?:put|change|turn|set|switch|bring) (?:it|that|this|them|everything|things|yourself|those) back(?: (?:again|(?:to )?(?:how|the way|what|as|like) (?:it|they|you|that|things) (?:was|were|looked)(?: before)?|to before|to normal|please))*|(?:go |change |switch )?back to (?:before|the way (?:it|you|things) (?:was|were)|how (?:it|you|things) (?:was|were|looked))(?: before)?|(?:i|we) (?:liked|preferred) (?:it|you|that) (?:better |more )?(?:before|the way (?:it|you) (?:was|were)|as (?:it|you) (?:was|were))(?: better| more)?|(?:it|you|that) (?:was|were|looked) (?:better|nicer|fine) before|i (?:don't|do not) like (?:it|that|this)(?: (?:at all|so much|like that|like this))?|the way (?:it|you) (?:was|were)(?: before)?|as (?:it|you) (?:was|were)(?: before)?|like before");
@@ -296,6 +297,9 @@ function several(s) {
 const HOW_MUCH = `(?:(?:${DEG}) )*`;
 const OTHERWISE = [
   [/\ball (?:of )?(?=your\b)/, ''],
+  [/\bthe (background|colou?r|style|look) of your windows?\b/, 'your window $1'],
+  [/^give your windows? (?:a |an )?(.+?) tint$/, 'make your window $1'],
+  [re('(?:make|turn|set|paint) your (?:window )?background (dark(?:er)?|light(?:er)?|black|white|brighter)'), 'make yourself $1'],
   [/ (?:when|while)(?:ever)? you(?:'re| are)? work(?:ing)?$/, ''],
   [/^(?:and|now|then|also|so|but|oh|well|actually|maybe) (?=\S)/, ''],
   [/^(.+?),? when(?:ever)? you(?:'re| are)? (?:talk|speak)(?:ing)?$/, 'talk $1'],
@@ -329,11 +333,13 @@ const WANTED = /^\W*(?:(?:bob|hey|no|please|now)\W+)*(?:i(?:['’]?d| would)? (?
  * @param how { here: his window is in front, last: { e } the setting that was changed just now and `ago` how long since, lately: those changed together, inked: he has just written on the screen, previewing: a look is being shown, talking: the sentence before was about him }
  * @returns what is meant, or null when it is not about him, or not clear enough
  */
+const HIS = /^(.+?),? (?:for (?:yourself|bob)|on yourself|(?:in|on|of) your (?:own )?(?:windows?|interface|app))$/;
 function understand(text, how = {}) {
   let s = flat(String(text).replace(WANTED, 'make yourself '));
   if (!s || s.length > 220) return null;
   for (let i = 0; i < 3; i++) {
-    const got = meaning(s, how) || both(s, how), next = got ? s : otherwise(s, how.here || how.talking);
+    const his = !how.here && HIS.exec(s); // “use high contrast for yourself”: whose it is stands at the end
+    const got = meaning(s, how) || (his && meaning(his[1], { ...how, here: true })) || both(s, how), next = got ? s : otherwise(s, how.here || how.talking);
     if (got || next === s) return got;
     s = next;
   }
@@ -346,6 +352,7 @@ function meaning(s, { here = false, last = null, lately = [], ago = Infinity, in
   const word = MORE.exec(s)?.[1], other = ago < 120e3 && !(last && sized(last.e, word)) && lately.find((e) => sized(e, word));
   if (other) last = { e: other };
   const fresh = last && ago < 120e3;
+  if (MENU.test(s) || (here && /^(?:open|show(?: me)?) (?:the |all (?:the )?)?(?:menu|pages)$/.test(s))) return { do: 'menu', open: /^(?:open|show|go|take)/.test(s) };
   if (LIST.test(s)) return { do: 'list' };
   if (MINE.test(s)) return { do: 'mine' };
   if (CHANGED.test(s)) return { do: 'changed' };
@@ -371,6 +378,10 @@ function meaning(s, { here = false, last = null, lately = [], ago = Infinity, in
       return { do: 'set', items: [{ e: last.e, by: /^too (?:small|quiet|soft|slow|low|short)$/.test(more[1]) ? 1 : way, deg: over ? 'bit' : MUCH.test(d) ? 'much' : BIT.test(d) ? 'bit' : '' }] };
     }
   }
+
+  // “Twice as fast”, “80 percent”: of what was changed just now.
+  const share = fresh && last.e.kind === 'number' && !last.e.money && /^(?:twice|half|double|halve|\S+ ?(?:%|percent|per cent))(?: .+)?$/.test(s) && value(last.e, s);
+  if (share) return { do: 'set', items: [{ e: last.e, ...share }] };
 
   // “Turn it off”, “switch it back on”: what was switched just now.
   const turned = fresh && last.e.kind === 'switch' && /^(?:(?:no|ok(?:ay)?|now|please|and),? )?(?:turn|switch|put) (?:it|that|this) (?:back )?(on|off)(?: (?:again|please|now))*$|^(?:turn|switch) (?:it|that|this|them) (?:right )?back (on|off)$/.exec(s);

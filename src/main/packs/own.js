@@ -6,7 +6,7 @@ const VERBS = /^(list|get|set|open)\b\s*(.*)$/is;
 const pack = (module.exports = {
   own: null, // { list(words), get(name), set(name, value, agent), open(name) } => what came of it, in words; from ../self/model.js
   order: 64.5,
-  when: /\b(?:your|bob['’]?s) (?:own )?(?:[\w-]+ ){0,2}(?:settings?|preferences|look|looks|appearance|theme|style|colou?rs?|text size|font|letters|voice|captions?|subtitles|sounds?|chimes?|animations?|movements?|window style|sidebar|start page|frame|pointer|backdrop|shortcuts?|limit|budget|pace|wake word|buttons|(?:tool)?bar)\b|\b(?:make|change|set|turn|switch|customi[sz]e|personali[sz]e|restyle|reset|adjust) (?:yourself|bob)\b/i,
+  when: /\b(?:your|bob['’]?s) (?:own )?(?:[\w-]+ ){0,2}(?:settings?|preferences|look|looks|appearance|theme|style|colou?rs?|text size|font|letters|voice|captions?|subtitles|sounds?|chimes?|animations?|movements?|window style|interface|menu|sidebar|start page|frame|pointer|backdrop|shortcuts?|limit|budget|pace|wake word|buttons|(?:tool)?bar)\b|\b(?:make|change|set|turn|switch|customi[sz]e|personali[sz]e|restyle|reset|adjust) (?:yourself|bob)\b/i,
   section: `# Your own settings
 What they want changed about you yourself (look, colours, text size, voice, sounds, how you listen, when you ask, your window) is set here, never on the screen, in Windows or in a program.
 \`own list WORDS\`   your settings that fit the words, with what each is at; without words an overview

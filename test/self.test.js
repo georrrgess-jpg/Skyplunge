@@ -151,6 +151,14 @@ test('what is asked and wished for in the words of everyday', () => {
     ['are you always listening?', 'ask doze'], ['which browser do you use for links?', 'ask browser'],
     ['what is the temperature?', null], ['set the temperature to 20 degrees', null], ['are you listening?', null], ['talk to me about the weather again', null]]);
 });
+test('his window, his sidebar and what stands in it', () => {
+  are([['give your window a green tint', 'set windowColor=#5FD9A0'], ['make your background blue', 'set windowColor=#62BDFF'], ['make the background of your window darker', 'set look=dark'], ['use the split window style', 'set window=split'],
+    ['hide your sidebar', 'set iconsOnly=true'], ['use high contrast for yourself', 'set contrast=high'], ['make your buttons bigger', 'set roomy=true'], ['make your captions three lines', 'set captionLines=3'], ['check for updates once a day', 'set updates=true'],
+    ['open your menu', 'menu'], ['what’s in your menu?', 'menu'], ['which pages do you have?', 'menu'],
+    ['make the window green', null], ['make the background blue', null], ['open the menu', null], ['which pages are important in this document?', null], ['write a poem for yourself', null]]);
+  are([['open the menu', 'menu']], { here: true });
+  are([['twice as fast', 'set voiceSpeed+'], ['80 percent', 'set voiceSpeed=0.88']], { last: { e: by.get('voiceSpeed'), by: 1 }, ago: 5000 });
+});
 test('after two at once “that is too big” is about the one that can be too big', () => {
   const lately = [by.get('textSize'), by.get('voiceSpeed')];
   are([['that is too big now', 'set textSize-'], ['too slow', 'set voiceSpeed+'], ['too loud', null], ['a bit more', null]], { lately, ago: 5000 });
