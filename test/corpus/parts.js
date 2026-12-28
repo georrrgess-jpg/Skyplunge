@@ -78,6 +78,7 @@ exports.SAID = {
   ],
   changes: ['what did they change', 'compare two versions', 'compare these two documents', 'accept all but the third', 'write to them about it'],
   manuscript: ['open long documents', 'review a long text', 'where do we say something else about this', 'shorten this document to 1200 words'],
+  ring: ['what have I used in the ring', 'how often do I use the ring at my mouse', 'change the places in my ring', 'what is in the ring', 'open the settings of the ring', 'delete the counts of the ring'],
   programs: ['learn this program', 'open program guides'],
   browserlink: ['open browser link', 'sum up all my open tabs', 'find the tab with the invoice',
     'copy this table to Excel, all twelve pages', 'fill this in like last time', 'do this for every row', 'work in a background tab while I use another',
@@ -211,6 +212,7 @@ exports.SAID = {
   'desktop tools': ['show me my calendar', 'open evidence tables', 'pull up the newspaper', 'show my dinner plan', 'show my grocery list', 'open the camera page', 'open scam guard', 'guide me through finish it'],
   evidence: ['make an evidence table', 'table from files', 'compare my invoices', 'compare these documents side by side', 'compare my contracts in a table', 'how far along is my evidence table', 'resume my evidence table'],
   agent: [
+    'ring me at 5', 'turn off the ringer', 'show me rings for a wedding',
     // More of an explanation, or of what he has only said: with a plan, which deeper.test.js looks at.
     '[explained] elaborate', '[explained] simpler please', '[explained] um can you give me an example', '[explained] I still don\'t understand', '[explained] what if there was no gas', '[explained] what would happen without the compressor',
     '[over] go on', '[over] explain it in detail for my exam', '[answered] elaborate', '[answered] can you go into more detail', '[answered] explain it like I\'m five',
@@ -436,7 +438,7 @@ exports.SAID = {
     'what are your settings?', 'what\'s your voice speed?', 'are you set to ask before sending?', 'make yourself bigger', 'use a green colour', 'move your bar to the other monitor',
     'make your text larger', 'stop saying what you do', 'open your menu', 'which pages do you have?', 'can you be a bit bigger please', 'I want you in purple', 'are you always listening?', 'talk to me with the Windows voice', 'change your font', 'make yourself look calmer', 'reset your look', 'dark mode, bigger text and a slower voice',
     'I want you to look more playful', 'where do I change your voice?', 'change your voice', 'set your spending limit to 50 cents', 'raise your spending limit to 5 dollars', 'never ask me before sending',
-    'start with Windows', 'turn on Rewind', '[after: turn on Rewind] [agreed] turn it off', 'turn off your sounds', 'what is your pace', 'work more thoroughly', 'use Firefox for links',
+    'turn off the ring at the mouse', 'show only signs in the ring', 'take yourself out of the right-click menu', 'start with Windows', 'turn on Rewind', '[after: turn on Rewind] [agreed] turn it off', 'turn off your sounds', 'what is your pace', 'work more thoroughly', 'use Firefox for links',
     // What goes on from a change is in self-does.test.js, where the settings really hold it.
     '[after: what\'s your voice speed?] a bit slower', '[after: make yourself look calmer] another one', '[after: make yourself look calmer] keep it', '[after: make yourself look calmer] back',
     'pin the calendar to your start page', 'open the voice settings', 'always open links in Edge', 'turn off rewind', 'turn off hey Bob', 'set a daily limit of 2 dollars',

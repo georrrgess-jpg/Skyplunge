@@ -127,6 +127,8 @@ async function everyone(t, options) {
   add('refs');
   add('review');
   add('rewind');
+  add('right-click');
+  add('ring');
   add('rules');
   add('saved');
   add('self');

@@ -57,6 +57,7 @@ const ALSO = {
 const SECTIONS = {
   's-look': 'looks?|appearance|colou?rs?|themes?|dark (?:mode|and light)|display',
   's-easier': 'accessibility|ease of access|text(?: size)?|captions?(?: settings)?|easier to (?:see|hear|use)|vision|hearing',
+  's-ring': '(?:at (?:my|the) mouse|(?:mouse |pointer )?ring(?: at the mouse)?|right[- ]?click(?: menu)?|context menu)',
   's-voice': 'voice|speech|speaking|sound|sounds|audio|microphone|mic|listening|conversation|talking|volume',
   's-wake': '(?:hey bob|wake ?-?(?:up )?word|waking(?: up)?|wake(?: up)?)',
   's-work': 'work|working|how you work|behaviou?r|permissions?|approvals?|safety|asking|mouse|browser',

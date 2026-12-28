@@ -273,6 +273,17 @@ test('how long jobs take is a few numbers by kind, and one word away from gone',
   assert.deepEqual(pace.kept, {});
 });
 
+test('how often the ring was used is numbers only, and one sentence away from gone', async (t) => {
+  const b = await set(t), { counts } = b.parts.ring;
+  await counts.used('picture', 'smaller');
+  assert.equal(b.parts.saved.kept().filter((x) => x.kind === 'ring').length, 1, 'listed with everything else that he keeps');
+  await b.say('delete that');
+  assert.equal(counts.total, 1, 'which nobody asked for and “that” never means');
+  assert.equal((await b.say('Delete the counts of my ring.')).said, 'The counts of your ring are gone.');
+  assert.equal(counts.total, 0);
+  assert.equal(b.parts.saved.kept().filter((x) => x.kind === 'ring').length, 0);
+});
+
 test('which pages were opened is a list of names and times, and one sentence away from gone', async (t) => {
   const b = await set(t, { pages: new Map() }), { used } = b.parts.start;
   used.touch('calendar');

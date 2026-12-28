@@ -83,6 +83,7 @@ export const COMMANDS = [
   { group: 'Bob', icon: 'money', text: 'What did that cost?', say: 'How much did that cost?', words: 'price spent money' },
   { group: 'Bob', icon: 'money', text: 'Cost', send: 'island:home', data: 'coach', words: 'cost coach spending prices savings budget lower costs', page: 'coach' },
   { group: 'Bob', icon: 'settings', text: 'Settings', send: 'island:settings', words: 'options preferences voice look key' },
+  { group: 'Bob', icon: 'ring', text: 'Ring at your mouse', send: 'island:home', data: 'settings#s-ring', words: 'radial menu pointer side button places arrange right-click ask bob' },
   { group: 'Bob', icon: 'bolt', text: 'When this, do that', send: 'island:home', data: 'rules', words: 'automation rules when this do that automatic schedule', page: 'rules' },
   { group: 'Bob', icon: 'browserlink', text: 'Browser link', send: 'island:home', data: 'browserlink', words: 'extension chrome edge firefox tabs', page: 'browserlink' },
   { group: 'Bob', icon: 'programs', text: 'Programs I know', send: 'island:home', data: 'programs', words: 'program guides learn this program menus shortcuts', page: 'programs' },

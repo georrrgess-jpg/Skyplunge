@@ -1331,10 +1331,10 @@ bobApi.on('mode', (m) => {
   } else document.activeElement.blur(); // or the next key would press the button that was used last
 });
 // Begun for them by the ring at the mouse or the right-click menu, to be finished here. What they were writing themselves stays.
-let begun = '';
+let drafted = '';
 bobApi.on('draft', (words) => {
-  if (text.value.trim() && text.value !== begun) return;
-  text.value = begun = String(words).slice(0, 2000);
+  if (text.value.trim() && text.value !== drafted) return;
+  text.value = drafted = String(words).slice(0, 2000);
   text.oninput();
   text.setSelectionRange(text.value.length, text.value.length);
   text.focus();

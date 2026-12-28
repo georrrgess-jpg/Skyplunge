@@ -361,7 +361,9 @@ module.exports = (ctx) => {
   async function told(w) {
     if (w === 'open') {
       if (settings.get('ring') === false) return { answer: 'The ring is off. Say “turn on the ring” first.' };
-      return press('') ? { answer: 'Here it is. Click a place, or use the arrow keys and Enter.', voice: '' } : { answer: 'I can’t open the ring right now.' };
+      let there = false;
+      try { there = press(''); } catch (e) { console.error('The ring:', e.message); }
+      return there ? { answer: 'Here it is. Click a place, or use the arrow keys and Enter.', voice: '' } : { answer: 'I can’t open the ring right now.' };
     }
     if (w === 'settings') return home.open('settings#s-ring'), { answer: 'Here are the places of your ring. Drag them to where you want them.' };
     if (w === 'forget') {

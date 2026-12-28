@@ -11,12 +11,13 @@ import { easier } from './settings-easier.js';
 import { BROWSERS, HELP, INKS } from './settings-parts.js';
 import { showTrouble } from './settings-trouble.js';
 import { showTold } from './settings-told.js';
+import { atMouse } from './settings-ring.js';
 
 const $ = (id) => document.getElementById(id);
 const call = (name, data) => bobApi.invoke(`settings:${name}`, data);
 
 const CHOICES = ['liveStyle', 'voice', 'listening', 'conversation', 'pace', 'mouse', 'approval', 'check', 'forward', 'units', 'look', 'wakeEase'], SWITCHES = ['narrate', 'suggest', 'liveOffer', 'launchAtLogin', 'wakeWord', 'wakeBare', 'wakeSound', 'learning', 'share', 'goOn', 'readAll', 'updates'];
-let current = {}, ez = null, often = null, newest = null; // what is known about newer versions, see main/parts/updates.js
+let current = {}, ez = null, mouse = null, often = null, newest = null; // what is known about newer versions, see main/parts/updates.js
 const drafts = new Set(); // a settings broadcast must not overwrite a pending or failed text edit
 
 // He himself stands beside the way to his colors, so that one sees what they are now.
@@ -79,10 +80,11 @@ function show(s) {
   }
   usual();
   often?.show();
+  mouse?.show();
 }
 
 /** What was changed can be seen, and goes back with one press. main.js sends what is usual along with the settings. */
-const PLAIN = [...CHOICES, ...SWITCHES, 'doze', 'easyAfter', 'budget', 'talkLimit', 'inkSize', 'textSize', 'contrast', 'typeface', 'motion', 'glass', 'seen', 'captions', 'captionSize', 'captionLook', 'captionPlace', 'captionLines', 'flash', 'signalSounds', 'voiceSpeed', 'voiceVolume', 'patience', 'stay', 'roomy', 'describe', 'readerSays'].filter((id) => id !== 'launchAtLogin');
+const PLAIN = [...CHOICES, ...SWITCHES, 'ring', 'ringSigns', 'askMenu', 'doze', 'easyAfter', 'budget', 'talkLimit', 'inkSize', 'textSize', 'contrast', 'typeface', 'motion', 'glass', 'seen', 'captions', 'captionSize', 'captionLook', 'captionPlace', 'captionLines', 'flash', 'signalSounds', 'voiceSpeed', 'voiceVolume', 'patience', 'stay', 'roomy', 'describe', 'readerSays'].filter((id) => id !== 'launchAtLogin');
 function usual() {
   for (const id of PLAIN) {
     const row = $(id)?.closest('.line');
@@ -337,9 +339,10 @@ page('view').then(versions, () => {});
 
 // --------------------------------------------------- one part at a time ---
 ez = easier($('s-easier'), { keysAt: $('s-keys'), get: () => current, set: (patch) => save(patch), ask: (name, data) => bobApi.invoke('home:call', { page: 'easier', name, data }).then((r) => (r?.ok ? r.value : Promise.reject(new Error(r?.message || 'That didn’t work.')))) });
+mouse = atMouse($('s-ring'), { get: () => current, set: (patch) => save(patch), ask: (name, data) => bobApi.invoke('home:call', { page: 'ring', name, data }).then((r) => { if (!r?.ok) throw new Error(r?.message || 'That didn’t work.'); return r.value; }) });
 const main = $('page'), sections = [...$('settings').querySelectorAll(':scope > section')];
 // A sign for each, so that the eye finds them in the list before the words do
-const SIGNS = { 's-often': ['settings'], 's-look': ['brush'], 's-voice': ['sound'], 's-wake': ['mic'], 's-work': ['hand'], 's-write': ['text'], 's-cost': ['money'], 's-you': ['person'], 's-easier': ['ease'], 's-key': ['key'], 's-keys': ['keyboard'], 's-start': ['gift'] };
+const SIGNS = { 's-often': ['settings'], 's-look': ['brush'], 's-voice': ['sound'], 's-wake': ['mic'], 's-work': ['hand'], 's-write': ['text'], 's-cost': ['money'], 's-you': ['person'], 's-easier': ['ease'], 's-ring': ['ring'], 's-key': ['key'], 's-keys': ['keyboard'], 's-start': ['gift'] };
 /** What stands together under one name in the list. */
 const TOGETHER = { 's-key': ['s-key', 's-keys', 's-start'] }, NAMES = { 's-often': 'Often changed', 's-wake': 'Hey Bob', 's-key': 'Keys and updates' };
 $('settings').querySelector('.page-head').prepend(...scene(ICONS.settings));

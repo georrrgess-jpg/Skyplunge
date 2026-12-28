@@ -4,41 +4,18 @@
 import { applyTheme } from './themes.js';
 import { svg } from './icons.js';
 import { calm, lasts } from './ease.js';
-import { PLACES, NEAR, placeAt, spot, step } from './ring-turn.js';
+import { PLACES, NEAR, placeAt, step } from './ring-turn.js';
+import { OUT, drawPlaces, fill } from './ring-shape.js';
 
 const api = window.bobApi, $ = (id) => document.getElementById(id);
 const all = $('all'), ring = $('ring'), shape = $('shape'), word = $('word'), card = $('card'), text = $('text');
 const send = (what, data) => api.send(`ring:${what}`, data);
-const NS = 'http://www.w3.org/2000/svg';
-const FAR = 113, OUT = 157, IN = 70, GAP = 9; // of the places: their middle, their edges, and half of what lies between two
 const CARD_MS = 9000, LETTER_MS = 45; // a card stays as long as reading it takes
 
 let kind = null, on = -1, stays = false, goes = 0, k = 1;
-const parts = [], buttons = [];
 
-/** The outline of a place that points up; the others are the same, turned. */
-function outline() {
-  const at = (r, side) => { const a = Math.PI / 6 - GAP / r; return `${(Math.sin(a) * r * side).toFixed(2)} ${(-Math.cos(a) * r).toFixed(2)}`; };
-  return `M${at(OUT, -1)}A${OUT} ${OUT} 0 0 1 ${at(OUT, 1)}L${at(IN, 1)}A${IN} ${IN} 0 0 0 ${at(IN, -1)}Z`;
-}
-for (let i = 0; i < PLACES; i++) {
-  const g = document.createElementNS(NS, 'g');
-  g.setAttribute('transform', `rotate(${i * 60})`);
-  for (const name of ['rim', 'at']) {
-    const p = document.createElementNS(NS, 'path');
-    p.setAttribute('d', outline());
-    p.setAttribute('class', name);
-    g.append(p);
-  }
-  shape.append(g);
-  parts.push(g);
-  const b = document.createElement('button'), { x, y } = spot(i, FAR);
-  b.className = 'place blank';
-  b.setAttribute('role', 'menuitem');
-  b.tabIndex = -1;
-  Object.assign(b.style, { left: `${170 + x}px`, top: `${170 + y}px` });
-  buttons.push(b);
-}
+const { parts, buttons } = drawPlaces(shape);
+for (const b of buttons) b.setAttribute('role', 'menuitem'), (b.tabIndex = -1);
 $('places').append(...buttons);
 $('shut').innerHTML = svg('close');
 
@@ -90,12 +67,9 @@ api.on('ring:kind', (d) => {
   $('about').textContent = d.about;
   ring.setAttribute('aria-label', `${d.name}${d.about ? `: ${d.about}` : ''}`);
   d.places.forEach((p, i) => {
-    const b = buttons[i], name = document.createElement('b');
-    name.textContent = p.t;
+    const b = buttons[i];
     b.className = `place fresh${p.off ? ' off' : ''}${i === on ? ' on' : ''}`;
-    b.innerHTML = svg(p.icon);
-    b.append(name);
-    if (p.price) b.append(Object.assign(document.createElement('small'), { textContent: p.price }));
+    fill(b, p);
     b.setAttribute('aria-label', `${p.t}. ${p.long}${p.price ? `. Costs ${p.price}` : ''}${p.off ? `. ${p.off}` : ''}`);
     if (p.off) b.setAttribute('aria-disabled', 'true');
     parts[i].classList.toggle('off', !!p.off);
