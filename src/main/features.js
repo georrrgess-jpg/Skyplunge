@@ -26,6 +26,7 @@ const FEATURES = [
   { key: 'start', page: 'start', name: 'the start page', may: W('(?:main |home |start )(?:page|screen|window|menu)|dashboard|home|spending|costs?'), says: 'Here it is.' },
   // Without a page: how it is asked for.
   { key: 'holo', name: 'holograms', may: W('holograms?|3-?d(?: models?)?'), says: 'Which one? Say for example “show me a hologram of the heart”.' },
+  { key: 'refs', name: 'reference boards', may: W('references?|(?:reference|mood) ?-?boards?|inspiration(?: boards?)?'), says: 'References for what? Say for example “show me references for a craftsman house”.' },
   { key: 'explain', name: 'explanations', may: W('explanations?|explainers?|explain(?:ing)?|teaching board'), says: 'What should I explain? Say for example “explain how the heart works”.' },
   { key: 'drawing', name: 'drawing', may: W('drawings?|diagrams?|mind ?maps?|charts?'), says: 'What should I draw? Say for example “draw a mind map of my project”.' },
 ];

@@ -89,9 +89,20 @@ function placeOf(t) {
   return { across, down };
 }
 
+// "Show me three versions of a fox logo": the number comes first, and what is wanted after it. "Of my letter" is no picture.
+const SEVERAL = new RegExp(`^(show|give|get|make|create|design|draw|paint|sketch|do|i(?:'d like| want| need))(?: me| us)? (?:to see )?(two|three|four|[234]|a few|a couple of|some|several) (?:(?:different|quick|new) )*(?:versions?|variations?|options|drafts?|takes|designs) (?:of|for|on) (an? .+)$`, 'i');
+const PICTURE_OF = new RegExp(`^an? ${HOW}${MADE}(?: (?:for|of|with|about|in|on|that|saying|says|called|showing) .+)?$`, 'i');
+function several(t) {
+  const [, verb, many, what] = SEVERAL.exec(t) || [];
+  if (!what) return null;
+  if (new RegExp(`^an? ${MADE}$`, 'i').test(what)) return ''; // a logo of what? That is a question back
+  const by = /^(?:draw|paint|sketch)$/i.test(verb) ? verb : PICTURE_OF.test(what) ? 'make' : '';
+  return by && `${by} ${what} in ${/^some$/i.test(many) ? 'a few' : many.replace(/ of$/i, '')} versions`;
+}
+
 /** Is it a wish for a new picture that can be granted as it stands? @returns { wish, screen, place, hand } or null */
 function newPicture(text) {
-  const said = clean(text), t = core(text);
+  const said = clean(text), plain = core(text), many = several(plain), t = many ?? plain;
   if (!t || t.length > 600 || /^(?:how|what|why|when|where|who|which|is|are|do|does|did|should|shall|have|has|was|were|if)\b/i.test(t) || /\?$/.test(said) && !/^(?:(?:hey |ok(?:ay)? )?bob,? )?(?:please )?(?:can|could|would|will) you\b/i.test(said)) return null;
   const screen = ON_SCREEN.test(t), place = placeOf(t), s = t.replace(ON_SCREEN, '').replace(/\s+/g, ' ').trim();
   const [, verb, thing] = VERB.exec(s) || [];

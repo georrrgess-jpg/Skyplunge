@@ -24,7 +24,7 @@ test('a wish becomes a picture without asking the model, and its price is counte
   assert.match(s.fake.asked[0].prompt, /fox in the snow/i);
   assert.equal(s.fake.asked[0].quality, 'medium');
   assert.ok(s.b.shows[0].waiting, 'the board opens at once, waiting');
-  assert.ok(s.b.shows.some((x) => x.waiting?.preview), 'with something to look at');
+  assert.equal(s.b.shows[0].extra.making.words, 'a fox in the snow at sunset', 'with their words on the paper, until his sketch is there');
   assert.ok(s.b.item.image && !s.b.item.waiting);
   assert.ok(s.b.item.actions.length >= 3 && s.b.item.actions.length <= 6);
   assert.ok(s.agent.spent > 0.005 && s.agent.spent < 0.05, `$${s.agent.spent}`);
