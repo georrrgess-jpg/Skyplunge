@@ -36,7 +36,7 @@ function opens(m) {
 
 module.exports = (ctx) => {
   const { app, screen, settings, input, agent, talk, speaker, send } = ctx;
-  let win = null, loaded = null, quitting = false, count = 0;
+  let win = null, loaded = null, quitting = false, count = 0, gaveUp = 0; // when the graphics could not do it
   let item = null, draft = null; // what is up, and what the model is just writing
   let state = {}; // { apart, open, turn, names, look }
   let rects = [], over = false, holding = false, watch = null, idle = null, touched = null;
@@ -74,6 +74,7 @@ module.exports = (ctx) => {
   /** The page or the graphics card gave up. */
   function lost() {
     const old = win;
+    gaveUp = Date.now();
     clearInterval(watch);
     watch = win = item = teller = null;
     quiet();
@@ -123,7 +124,7 @@ module.exports = (ctx) => {
   }
 
   const listen = (name, fn) => ctx.listen(() => win, `holo:${name}`, fn);
-  listen('ready', () => win.ready());
+  listen('ready', () => win?.ready()); // it may come after he has given it up
   listen('rect', (r) => (rects = Array.isArray(r) ? r.slice(0, 60) : []));
   listen('gone', () => item || vanish());
   listen('lost', (why) => fail(!!why?.never));
@@ -597,7 +598,7 @@ module.exports = (ctx) => {
   /** What the model is told when a conversation starts afresh */
   const about = () => (item ? `Floating over the screen, not in the screenshot: your hologram "${item.title}" with ${item.parts.filter((p) => !p.quiet).map((p) => p.name).slice(0, 24).join(', ')}.${picked ? ` They have picked ${picked.name}.` : at() ? ` You are explaining ${at().name} right now.` : ''}` : '');
   agent.lore?.push(({ texts, fresh }) => (item && (fresh || attention().near || /\b(?:hologram|3-?d|model)\b/i.test(texts.join(' '))) ? about() : ''));
-  const api = { where, box, seat, bring, replace, page: (what, data) => item && (tell(`holo:${what}`, data), used()), back: () => keeper.back(), front: () => keeper.front(), show, start, add, finish, writing: () => !!draft, current: () => item, change: remake, undo, redo, solid, once, state: () => ({ ...state, picked: (picked || at())?.name || null, touring: !!going }), close, act, tour, save, known, attention, opens, names: Object.keys(MODELS) };
+  const api = { gaveUp: () => gaveUp, where, box, seat, bring, replace, page: (what, data) => item && (tell(`holo:${what}`, data), used()), back: () => keeper.back(), front: () => keeper.front(), show, start, add, finish, writing: () => !!draft, current: () => item, change: remake, undo, redo, solid, once, state: () => ({ ...state, picked: (picked || at())?.name || null, touring: !!going }), close, act, tour, save, known, attention, opens, names: Object.keys(MODELS) };
   agent.holo = api;
   return api;
 };

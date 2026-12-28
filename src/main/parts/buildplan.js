@@ -83,6 +83,13 @@ module.exports = function buildplanPart(ctx) {
     return differs(was.plan, await show({ ...was, made: { ...was.made, parts } }, { again: true }));
   }
 
+  /** Where the graphics cannot do 3D, the plan is as good on paper. @returns what to say then, or null when it stands there or they have closed it */
+  async function flat(plan, since) {
+    if (now() || !(holo().gaveUp?.() >= since)) return null;
+    const saved = await pdf().catch(() => '');
+    return `This PC can’t show it in 3D. ${lines.first(plan)} ${saved ? `You have the whole plan on paper. ${saved}` : 'I could not make a PDF of it either.'}`;
+  }
+
   // ------------------------------------------------------------------- how it begins ---
   /** What to say of the finished thing, with at most one question */
   function first(plan, { sized, wooded }) {
@@ -96,7 +103,8 @@ module.exports = function buildplanPart(ctx) {
     if (!found.known) return plan({ ...found, text }, { kind, wood });
     const size = says.sizesIn(found.rest || text, found.id, { kind, base: usual(found.id, kind, found.said) }), o = { ...size, kind: size.kind || kind, wood, said: found.said.toLowerCase(), shelves: says.shelvesIn(text), hole: says.holeIn(text) };
     if (/\b(?:kids?|child(?:ren)?|toddlers?)\b/i.test(text) && found.id === 'stool' && !size.h) o.h = 240;
-    const p = await show({ id: found.id, o, what: found.what });
+    const since = Date.now(), p = await show({ id: found.id, o, what: found.what }), paperOnly = await flat(p, since);
+    if (paperOnly) return { answer: paperOnly };
     agent.remember('bob', `(Showed a building plan in 3D: ${p.title}, ${p.u.size(p.size.map((v) => p.u.round(v)))}, ${p.wood.name})`);
     return { answer: first(p, { sized: !!(size.w || size.h || size.d), wooded: !!wood && !p.kept.some((k) => k.wood) }), known: `(A building plan for ${a(p.title.toLowerCase())} stands on the screen)` };
   }
@@ -127,7 +135,8 @@ module.exports = function buildplanPart(ctx) {
     if (wrong.length) made.notes = [`I am not sure about this: ${wrong[0].replace(/ at \[.*?\]/, '')}. Look at it before you saw.`, ...made.notes];
     if (says.HEAVY.test(name)) made.safety = ['Someone can get hurt if this gives way. Have a carpenter look at the plan before you build it.', ...made.safety];
     made.notes = [...made.notes, 'The model made this plan, and I checked that the pieces fit together. Whether it is strong enough I cannot judge.'];
-    const p = await show({ id: 'own', made, o: { kind: inches ? 'in' : 'cm', wood: wood || (made.outside ? 'larch' : 'pine') }, what: name });
+    const since = Date.now(), p = await show({ id: 'own', made, o: { kind: inches ? 'in' : 'cm', wood: wood || (made.outside ? 'larch' : 'pine') }, what: name }), paperOnly = await flat(p, since);
+    if (paperOnly) return { answer: `${paperOnly}${paid}` };
     agent.remember('bob', `(Showed a building plan in 3D that the model made: ${p.title})`);
     return { answer: `${lines.first(p)}${paid} Say next, and we begin.`, known: `(A building plan for ${a(name)} stands on the screen)` };
   }

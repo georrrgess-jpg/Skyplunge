@@ -299,3 +299,14 @@ test('started by another part of Bob, with or without a size', async (t) => {
   assert.equal(await plans.start({ what: 'a website' }), null);
   assert.equal(await plans.start({}), null);
 });
+
+test('where the graphics cannot do 3D he says so, and the plan is there on paper', async (t) => {
+  const a = bench(t, { plans: true });
+  a.plans.paper = { pdf: async () => Buffer.from('%PDF-1.7 plan'), print: async () => true };
+  const { makeWindow } = a.ctx;
+  a.ctx.makeWindow = () => { const w = makeWindow(); process.nextTick(() => w.webContents.emit('render-process-gone')); return w; };
+  const said = await a.say('help me build a bookshelf');
+  assert.match(said, /can’t show it in 3D.*on paper.*Saved in your Documents, in Bob: Plan Bookshelf\.pdf/);
+  assert.equal(a.plans.now(), null);
+  assert.ok(fs.existsSync(path.join(a.home, 'Bob', 'Plan Bookshelf.pdf')));
+});
