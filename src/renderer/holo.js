@@ -14,6 +14,7 @@ const $ = (id) => document.getElementById(id);
 const holo = $('holo'), canvas = $('space'), signs = $('signs'), lines = $('lines'), head = $('head'), tools = $('tools'), dusk = $('dusk');
 const TAU = Math.PI * 2;
 const LOOKS = ['real', 'light', 'blueprint'];
+const WISHED_MS = 9000; // so long it turns when they ask for that, also where it stands still otherwise
 
 let model = null, body = null, geo = { x: 0, y: 0, s: 700, w: 1000 }, bar = 92;
 let front = null, lifted = 0; // the part that was brought forward, and how far it has come
@@ -339,29 +340,49 @@ function pick(x, mine = false) {
 // ----------------------------------------------------------------- the picture ---
 const stir = () => ((awake = performance.now()), model && wake());
 let last = 0, asleep = true, looked = 0;
+// Even the plainest picture takes too long here. A model that turns by itself would keep the whole PC busy for one picture a
+// second, so it moves only when there is a reason to, in fewer dots, and stands still in all of them after that.
+let weary = false;
+const thinly = (thin) => stage.thin !== thin && ((stage.thin = thin), stage.size(geo.w, geo.s));
+const draw = () => stage.render(scene, camera, base.position.y, { ground: base.visible });
 /** Whether the next picture would be the same as this one: held still, and arrived where it was going. */
 const dimmed = () => (picked ? 1 : planner.dim);
-const rests = (t) => want.frozen && !held && !writing && yawTo === null && Math.abs(push) < 0.01 && Math.abs(now.cut - want.cut) < 0.001 && Math.abs(dimmed() - now.dim) < 0.004 && Math.abs((front ? 1 : 0) - lifted) < 0.004
+const rests = (t) => (want.frozen || weary) && !held && !writing && yawTo === null && Math.abs(push) < 0.01 && Math.abs(now.cut - want.cut) < 0.001 && Math.abs(dimmed() - now.dim) < 0.004 && Math.abs((front ? 1 : 0) - lifted) < 0.004
   && ['apart', 'zoom', 'pitch', 'light', 'plan'].every((k) => Math.abs(now[k] - want[k]) < 0.002) && t - awake > 2500 && t - born > 4000;
 function frame(t) {
   if (asleep) return;
-  if (model && rests(t)) return void (asleep = true); // whatever happens next wakes it
+  if (model && rests(t)) {
+    asleep = true; // whatever happens next wakes it
+    if (weary) thinly(false), draw(), tidy(Math.max(14, signOf.size * 3));
+    return;
+  }
   requestAnimationFrame(frame);
   // Half as often when nobody touches it: it only turns slowly then.
   const busy = held || t - awake < 1500 || t - born < 3000;
-  if (t - last < (busy ? 12 : 30)) return;
+  if (t - last < (weary && !held ? 180 : busy ? 12 : 30)) return;
   const dt = Math.min(0.4, (t - last) / 1000);
   // Pictures that keep coming late: draw it more simply.
-  const less = t - born > 700 && !locked ? pace.next(t - last, busy ? 17 : 34) : 0;
+  const less = t - born > 700 && !locked && !weary ? pace.next(t - last, busy ? 17 : 34) : 0;
   if (less && stage.lower(less)) lights(), lay(), known(true);
+  else if (less > 1) (weary = true), known(true);
   last = t;
   step(dt, t);
-  stage.render(scene, camera, base.position.y, { ground: base.visible });
+  thinly(weary && !locked);
+  draw();
   // Where the lines end is looked for at once when it has just moved, and now and then after that: each look costs as much as the picture.
-  const soon = t - born < 5000 || t - awake < 2000;
+  const soon = !weary && (t - born < 5000 || t - awake < 2000);
   if (soon || t - looked > 120) (looked = t), lookAt(), soon && lookAt();
   letter();
   planner.on && planner.measure((q) => onPage(body.root.localToWorld(q)), planner.i < 0 && want.names && now.apart < 0.02 && !picked && planner.near < 0.05 && t - born > (calm() ? 100 : 1700));
+}
+
+/** The names go on to their places without a new picture, which costs next to nothing: there were too few pictures for that. */
+function tidy(n) {
+  if (!asleep || !model || !n) return;
+  lookAt();
+  letter();
+  tell();
+  setTimeout(tidy, 70, n - 1);
 }
 
 function step(dt, t) {
@@ -543,9 +564,9 @@ function act(m) {
       // Turn the opening to the front.
       if (value) yawTo = now.yaw + (((opened() - now.yaw) % TAU) + TAU * 1.5) % TAU - Math.PI;
       break;
-    case 'turn': want.turn = !!value; want.frozen = false; push = 0; break;
+    case 'turn': want.turn = !!value; want.frozen = false; push = 0; if (value) awake += WISHED_MS; break;
     case 'freeze': want.frozen = !!value; push = 0; break;
-    case 'speed': want.speed = clamp(want.speed * value, 0.1, 12); want.frozen = false; break;
+    case 'speed': want.speed = clamp(want.speed * value, 0.1, 12); want.frozen = false; awake += WISHED_MS; break;
     case 'zoom': want.zoom = value === 0 ? 1 : clamp(want.zoom * value, 0.5, 3.2); break;
     case 'around': yawTo = now.yaw + (value * Math.PI) / 180; break;
     case 'view': want.pitch = { top: 1.45, below: -0.55, side: 0.02, front: 0.12 }[value] ?? (model.tilt ?? 0.2); if (value === 'front') yawTo = Math.round(now.yaw / TAU) * TAU; break;
@@ -582,6 +603,8 @@ function show(m) {
   $('name').textContent = m.title;
   $('about').textContent = m.about || '';
   born = performance.now();
+  weary &&= stage.soft; // a graphics card may have had much to do just then, and gets another chance
+  pace.clear();
   stir();
   name();
   holo.hidden = false;
@@ -764,9 +787,9 @@ const toward = (a) => now.yaw + ((((a - now.yaw) % TAU) + TAU * 1.5) % TAU) - Ma
 /** How much this PC can draw, so that it need not stumble again at each start. After two weeks it is tried anew: it may just have been busy. */
 function known(now_) {
   try {
-    if (now_) return localStorage.setItem('holo-grade', JSON.stringify({ name: stage.name, grade: stage.grade, at: Date.now() }));
+    if (now_) return localStorage.setItem('holo-grade', JSON.stringify({ name: stage.name, grade: stage.grade, weary: weary && stage.soft, at: Date.now() })); // a graphics card may just have had much to do
     const was = JSON.parse(localStorage.getItem('holo-grade') || 'null');
-    if (was?.name === stage.name && Date.now() - was.at < 14 * 864e5) stage.grade = Math.min(stage.grade, clamp(Number(was.grade) || 0, 0, 3));
+    if (was?.name === stage.name && Date.now() - was.at < 14 * 864e5) (stage.grade = Math.min(stage.grade, clamp(Number(was.grade) || 0, 0, 3))), (weary = was.weary === true);
   } catch {} // without it, it is only found out again
 }
 known();

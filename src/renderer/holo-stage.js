@@ -9,6 +9,7 @@ import { shared } from './holo-look.js';
 export const MODEL = 0, LIGHTS = 1, FLOOR = 2; // the layers: what is solid, what only shines, the ground
 const REACH = 1.7; // how far the floor's shadow looks, and how large the floor is
 const RATIO = [0.75, 1, 1.35, 2];
+const THIN = 0.6; // of that while it moves on a PC that is too slow for the plainest grade
 
 const VERT = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 const quad = new T.BufferGeometry();
@@ -62,6 +63,8 @@ export class Stage {
     this.name = d ? String(gl.getParameter(d.UNMASKED_RENDERER_WEBGL)) : '';
     this.grade = guess(this.name);
     if (!gl.getExtension('EXT_color_buffer_float') && !gl.getExtension('EXT_color_buffer_half_float')) this.grade = Math.min(1, this.grade);
+    this.soft = guess(this.name) === 0; // nothing but the processor draws here
+    this.thin = false;
     this.turn = 0;
     this.flat = new T.Mesh(quad);
     this.flat.frustumCulled = false;
@@ -161,7 +164,7 @@ export class Stage {
   /** @param ratio dots for each pixel of the screen */
   size(w, h, ratio = globalThis.devicePixelRatio || 1, style = true) {
     const { renderer: r } = this;
-    this.ratio = Math.min(ratio, RATIO[this.grade]);
+    this.ratio = Math.min(ratio, RATIO[this.grade]) * (this.thin && style ? THIN : 1);
     r.setPixelRatio(this.ratio);
     r.setSize(w, h, style);
     this.fit();
