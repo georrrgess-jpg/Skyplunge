@@ -58,7 +58,7 @@ async function desk(t, options = {}) {
     },
     lookAt: async (x, y) => { asked.lookAt++; const r = world.at(x, y); return r ? { ...r, button: r.type === TYPES.button ? r.name : '' } : { name: '' }; },
     sees: async (id, names) => { asked.sees++; const w = of(id), text = JSON.stringify([w?.title, w?.page]); return names.some((n) => text.toLowerCase().includes(n.toLowerCase())); },
-    address: async (id) => of(id)?.page?.address || '', tabs: async (id) => (of(id)?.page?.tabs || []).map((name) => ({ name })),
+    address: async (id) => (of(id) ? { address: of(id).page?.address || '', hidden: false } : null), tabs: async (id) => (of(id)?.page?.tabs || []).map((name) => ({ name })),
     find: async (_id, names) => { const r = all().find((q) => names.includes(q.name)); return r ? { ...r, wanted: r.name } : null; },
     focusedIsPassword: async () => !!person.focus?.password, focused: async () => person.focus || { name: '', type: 0 },
   });

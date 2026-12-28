@@ -43,6 +43,20 @@ test('they sign in, with pauses, and he goes on within a second of it without ha
   assert.equal(d.notice.hub.holds, 0, 'nobody listens any more');
 });
 
+test('a window that takes its time to say what is in it, or never says it, is asked once for each look, and its title is enough', async (t) => {
+  const d = await desk(t);
+  d.world.open(1, 'Sign in - Example', FORM, { exe: 'powershell' });
+  await begins(d, 'read my mail', 'say Please sign in, then I’ll go on.\nwatch\n', 'done You’re in.\n');
+  let asked = 0;
+  d.uia.outline = async () => (asked++, await sleep(300), null);
+  await d.person.click('Next');
+  d.world.page(1, 'Inbox - Example', HOME);
+  const took = await onward(d, 3000);
+  await d.idle();
+  assert.ok(d.captions.includes('I see you’re signed in. Going on.'), d.captions.join(' | '));
+  assert.ok(asked <= 3, `asked ${asked} times in ${took} ms`);
+});
+
 test('the password is followed by a code, which they look up in another tab: only then are they in', async (t) => {
   const d = await desk(t);
   d.world.open(1, 'Sign in - Example', FORM);

@@ -80,8 +80,8 @@ class Eyes {
   async address(id) {
     const w = this.window(id);
     if (!w || !isBrowser(w) || this.private(w) || !this.uia.address) return '';
-    const info = this.input.windowInfo?.(w.id);
-    return (info && (await this.quietly(() => this.uia.address(w.id, info)))) || '';
+    const info = this.input.windowInfo?.(w.id), bar = info && (await this.quietly(() => this.uia.address(w.id, info)));
+    return (bar && !bar.hidden && bar.address) || '';
   }
 
   /** The names in a window, or null when that can't or may not be told. */
@@ -92,7 +92,8 @@ class Eyes {
     if (known && known.title === title && Date.now() - known.at < FRESH_MS) return known.list;
     const list = await this.quietly(() => this.uia.outline?.(w?.id ?? handle(id), { patience: 700 }));
     this.lists.clear(); // of one window at a time, and only for a moment
-    if (list) this.lists.set(String(id), { at: Date.now(), title, list });
+    // That it says nothing counts as well: to ask a slow window twice for one look costs twice the wait.
+    this.lists.set(String(id), { at: Date.now(), title, list: list || null });
     return list || null;
   }
 
