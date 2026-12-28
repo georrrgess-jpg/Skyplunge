@@ -27,6 +27,12 @@ class OutOfReach extends Error {
 
 const REPEATS_MS = 240;
 
+/**
+ * Windows knows its windows by number and refuses the same number as text, which is how it gets noted to be compared. That refusal
+ * looked like a window without a title and without boxes, and like one that does not come to the front.
+ */
+const handle = (id) => (typeof id === 'string' && /^-?\d+$/.test(id) ? Number(id) : id);
+
 class Input extends EventEmitter {
   constructor() {
     super();
@@ -525,8 +531,8 @@ class Input extends EventEmitter {
       return backend.frontWindow ? backend.frontWindow() : backend.listWindows().find((w) => w.front);
     } catch {}
   }
-  showForeground(how, id) { this.mark(); return backend.showForeground(how, id); }
-  closeWindow(id) { this.mark(); return backend.closeWindow(id); }
+  showForeground(how, id) { this.mark(); return backend.showForeground(how, handle(id)); }
+  closeWindow(id) { this.mark(); return backend.closeWindow(handle(id)); }
   /** The window that a click at this point would go to, or 0. */
   windowAt(x, y) { try { return backend.windowAt?.(x, y) || 0; } catch { return 0; } }
   /** The same when it is one of Bob's own, and he is not at work in it; else 0. */
@@ -541,28 +547,28 @@ class Input extends EventEmitter {
   /** The window whose own X is at this point, or 0. */
   closerAt(x, y) { try { return backend.closerAt?.(x, y) || 0; } catch { return 0; } }
   /** Where the X of a window is, or null. */
-  closeSpot(id) { try { return backend.closeSpot?.(id) || null; } catch { return null; } }
+  closeSpot(id) { try { return backend.closeSpot?.(handle(id)) || null; } catch { return null; } }
   /** Boxes, menus and the like that lie on top of a window, topmost first. */
-  popupsOver(id) { try { return backend.popupsOver?.(id) || []; } catch { return []; } }
+  popupsOver(id) { try { return backend.popupsOver?.(handle(id)) || []; } catch { return []; } }
   /** Whether a menu of this window is open, or has the keyboard with nothing dropped down. */
-  menuOpen(id) { try { return !!backend.menuOpen?.(id); } catch { return false; } }
+  menuOpen(id) { try { return !!backend.menuOpen?.(handle(id)); } catch { return false; } }
   /** The letters on the rows of the keyboard in use there, or null. */
-  keyRows(id) { try { return backend.keyRows?.(id) || null; } catch { return null; } }
-  titleOf(id) { try { return (id && backend.titleOf?.(id)) || ''; } catch { return ''; } }
+  keyRows(id) { try { return backend.keyRows?.(handle(id)) || null; } catch { return null; } }
+  titleOf(id) { try { return (id && backend.titleOf?.(handle(id))) || ''; } catch { return ''; } }
   /** Whether a window is a box of a fixed size, as dialogs are. */
-  isBox(id) { try { return backend.sizable ? !backend.sizable(id) : false; } catch { return false; } }
-  windowInfo(id) { return backend.windowInfo(id); }
+  isBox(id) { try { return backend.sizable ? !backend.sizable(handle(id)) : false; } catch { return false; } }
+  windowInfo(id) { return backend.windowInfo(handle(id)); }
   /** The inside of a window in real pixels: { x, y, w, h }, or null when it cannot be told. */
-  area(id) { try { const a = backend.area(id); return a && a.w > 0 && a.h > 0 ? a : null; } catch { return null; } }
+  area(id) { try { const a = backend.area(handle(id)); return a && a.w > 0 && a.h > 0 ? a : null; } catch { return null; } }
   /** Where a window is or goes back to: { state: 'normal' | 'max' | 'min', x, y, w, h } in real pixels, or null. */
-  placement(id) { try { return backend.placement?.(id) || null; } catch { return null; } }
+  placement(id) { try { return backend.placement?.(handle(id)) || null; } catch { return null; } }
   /** Which program has this window: { pid, path } */
-  programOf(id) { try { return backend.programOf?.(id) || { pid: 0, path: '' }; } catch { return { pid: 0, path: '' }; } }
+  programOf(id) { try { return backend.programOf?.(handle(id)) || { pid: 0, path: '' }; } catch { return { pid: 0, path: '' }; } }
   /** Whether all of these keys are down now, or undefined where that cannot be told. */
   holding(names) { try { return backend.holding?.(names); } catch {} }
-  frame(id) { try { return backend.frame?.(id) || null; } catch { return null; } }
+  frame(id) { try { return backend.frame?.(handle(id)) || null; } catch { return null; } }
   monitorAt(x, y) { try { return backend.monitorAt?.(x, y) || null; } catch { return null; } }
-  raise(id) { this.mark(); return backend.raise?.(id); }
+  raise(id) { this.mark(); return backend.raise?.(handle(id)); }
   /** Puts a window somewhere, at its usual, full or no size. @returns false when it may not be moved */
   async putWindow(id, { state = 'normal', ...want }) {
     if (!backend.setFrame) return false;
@@ -618,6 +624,7 @@ class Input extends EventEmitter {
     return privateView.active() || this.protectedGame?.(backend.foreground()) || this.protectedGame?.(id) ? { keys: false } : undefined;
   }
   focusWindow(id, options) {
+    id = handle(id);
     if (options?.keys === false) return backend.focusWindow(id, { keys: false });
     if (this.share?.quietly(id)) return true;
     this.mark();
@@ -666,4 +673,4 @@ class Input extends EventEmitter {
   }
 }
 
-module.exports = { Input, Aborted, sleep, GLIDE_MS };
+module.exports = { Input, Aborted, sleep, GLIDE_MS, handle };

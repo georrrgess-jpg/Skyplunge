@@ -257,8 +257,8 @@ module.exports = ({ eyes, hub, agent, say, downloads = () => '', beside = () => 
       if (ask.act === 'status') return { ask, run: () => (all.length ? `I’m watching ${named()}.` : 'Nothing right now. Say “tell me when this changes” with a window in front.') };
       if (ask.act === 'stop') return all.length ? { ask, run: () => `Okay, I’ve stopped watching ${stop()}.` } : null;
       const w = agent.front();
-      // "When it's done" said while he is working, here or beside, is about his own work.
-      if (!w || agent.running || (ask.kind === 'done' && !ask.download && beside()) || (ask.kind === 'answer' && !CHATTY.test(`${w.title} ${w.exe}`))) return null;
+      // "When it's done" said while he is working, here or beside, is about his own work. While he waits for a step of theirs, the window in front is theirs.
+      if (!w || (agent.running && (!agent.watching || ask.kind === 'done')) || (ask.kind === 'done' && !ask.download && beside()) || (ask.kind === 'answer' && !CHATTY.test(`${w.title} ${w.exe}`))) return null;
       return { ask, run: () => start(ask) };
     },
   };

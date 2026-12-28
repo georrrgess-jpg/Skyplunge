@@ -117,37 +117,50 @@ describe('live typing', { concurrency: 6 }, () => {
     assert.equal(r.doc.taken || '', '');
   });
 
-  test('the address bar has its address back when the cursor goes there, and the letters come in the document once it is back', async () => {
-    let bar = null;
-    const url = 'https://example.org/letter';
-    const r = await type({}, async (doc, pen) => {
-      const { behind } = doc, { type: into, combo } = doc.input;
-      pen.agent.inBrowser = () => true;
-      pen.now.eye.often = true;
-      pen.behind = async (n, how) => (bar === null ? behind(n, how) : null); // it completes what is typed, which is selected then
-      doc.input.type = async (s) => (bar === null ? into(s) : void (bar = bar === url ? s : bar + s));
-      doc.input.combo = async (k) => (bar === null ? combo(k) : k[0] === 'backspace' ? void (bar = bar.slice(0, -1)) : undefined);
-      let most = 0;
-      pen.bar = async (typed) => {
-        if (bar === null || bar === url) return 0;
-        const n = bar.length;
-        assert.ok(typed.endsWith(bar));
-        most = n;
-        bar = url;
-        return n;
-      };
-      await until(() => doc.text.length > 70);
-      bar = url;
-      assert.ok(await until(() => most, 4000));
-      assert.ok(most <= 5, `${most} letters`);
-      await sleep(300);
-      assert.equal(bar, url);
-      bar = null;
-      doc.input.emit('user', { x: 1, y: 1, pressed: true });
+  // The cursor goes just before a letter or just before a look, and on a slow PC a look takes as long as several letters. Before a
+  // letter some of them land in the bar and come out again; before a look he mostly stops in time, and there is nothing to take out.
+  for (const [when, late] of [['letter', 3], ['letter', 40], ['look', 3], ['look', 40]]) {
+    test(`the address bar has its address back when the cursor goes there, and the letters come in the document once it is back: just before a ${when}, looks take ${late} ms`, async () => {
+      let bar = null, next = '';
+      const url = 'https://example.org/letter';
+      const r = await type({ late: () => late }, async (doc, pen) => {
+        const { behind } = doc, { type: into, combo } = doc.input, jumps = (what) => next === what && ([bar, next] = [url, '']);
+        let astray = 0, cleared = 0, asked = 0;
+        pen.agent.inBrowser = () => true;
+        pen.now.eye.often = true;
+        pen.behind = async (n, how) => (jumps('look'), bar === null ? behind(n, how) : null); // it completes what is typed, which is selected then
+        doc.input.type = async (s) => {
+          jumps('letter');
+          if (bar === null) return into(s);
+          astray += s.length;
+          bar = bar === url ? s : bar + s;
+        };
+        doc.input.combo = async (k) => (bar === null ? combo(k) : k[0] === 'backspace' ? void (bar = bar.slice(0, -1)) : undefined);
+        pen.bar = async (typed) => {
+          asked++;
+          if (bar === null || bar === url) return 0;
+          const n = bar.length;
+          assert.ok(typed.endsWith(bar));
+          cleared += n;
+          bar = url;
+          return n;
+        };
+        await until(() => doc.text.length > 70);
+        next = when;
+        const so = () => `${astray} letters went astray, ${cleared} were taken out, he looked at the bar ${asked} times, ${pen.now.yields ? 'waits for them' : 'types'}; ${doc.text.length} letters are in the document`;
+        assert.ok(await until(() => asked && pen.now.yields), so());
+        assert.ok(astray <= 5 && (astray || when === 'look'), so());
+        assert.equal(cleared, astray, so());
+        const { length } = doc.text;
+        await sleep(300);
+        assert.deepEqual([bar, doc.text.length], [url, length], so());
+        bar = null;
+        doc.input.emit('user', { x: 1, y: 1, pressed: true });
+      });
+      assert.equal(r.error, undefined);
+      assert.equal(r.text, TEXT);
     });
-    assert.equal(r.error, undefined);
-    assert.equal(r.text, TEXT);
-  });
+  }
 
   test('they write something themselves: he waits, and goes on once they are done', async () => {
     const r = await type({}, async (doc, pen) => {

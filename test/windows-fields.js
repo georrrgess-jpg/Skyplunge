@@ -122,13 +122,22 @@ module.exports = async ({ app, socket, agent, talk, wake, input, eyes, settings,
     check('and into another one', await until(() => / n=a line for the garden/.test(title()), 1500), `${title()}; ${told}`);
     // Somebody presses ctrl+l a moment after the first letters: a page that takes the cursor away is no different. At several
     // moments, as the browser needs longest for the list below its bar when that opens for the first time.
-    const { type } = input;
-    for (const [i, ms] of [30, 5, 60, 110].entries()) {
-      const more = `${i} and a second line that is a good deal longer than the first one was`;
-      let seen = 0, over = false;
-      input.type = function (...args) {
+    const { type } = input, { focused } = uia;
+    for (const [i, ms] of [30, 5, 60, 110, 170].entries()) {
+      const more = `${i} and a second line that is a good deal longer than the first one was`, course = [];
+      let seen = 0, over = false, from = 0;
+      // What he was told at each look and how many letters were out by then: without it nobody can say afterwards why some went astray.
+      const at = (what) => from && course.length < 160 && course.push(`${Date.now() - from}:${what}`);
+      uia.focused = async function (...args) {
+        const asked = from && Date.now() - from, it = await focused.apply(this, args);
+        at(`${it ? `${zoneOf(it, win()) || it.type}${typeof it.value === 'string' ? ` ${it.value.length}` : ''}` : 'no answer'}${from && Date.now() - from - asked > 60 ? ` after ${Date.now() - from - asked}` : ''}`);
+        return it;
+      };
+      input.type = function (text, signal, still, ...rest) {
         input.type = type;
-        setTimeout(() => input.combo(['ctrl', 'l']).catch(() => {}), ms);
+        from = Date.now();
+        const args = [text, signal, still && (async (n) => ((ok) => (at(ok ? `out ${n}` : `stop at ${n}`), ok))(await still(n))), ...rest];
+        setTimeout(() => (at('ctrl+l'), input.combo(['ctrl', 'l']).catch(() => {})), ms);
         (async () => {
           // How much of it is seen in the bar meanwhile, whatever becomes of it later.
           while (!over) {
@@ -144,12 +153,14 @@ module.exports = async ({ app, socket, agent, talk, wake, input, eyes, settings,
       const took = Date.now() - begun;
       over = true;
       input.type = type;
+      delete uia.focused;
       await sleep(300);
       const whole = title().includes(` n=${more}`);
       await input.combo(['ctrl', 'l']);
       await sleep(200);
       const bar = await has();
-      check(`nothing is left in the address bar when the cursor went there after ${ms} ms`, /^file:|\.html$/.test(bar.value || ''), `${JSON.stringify(bar)}; ${title()}; ${told}`);
+      check(`nothing is left in the address bar when the cursor went there after ${ms} ms`, /^file:|\.html$/.test(bar.value || ''), `${JSON.stringify(bar)}; ${title()}; ${told}; ${course.join(', ')}`);
+      check('only a few letters went astray', seen <= 24, `${seen} letters were seen in the bar; ${course.join(', ')}`);
       check('and all of it is in the box, or he says that it is not', whole || /look before going on|Check/.test(told), `${whole ? 'all of it' : 'not all'}, ${took} ms, at most ${seen} letters were seen in the bar; ${title()}; ${told}`);
       await input.combo(['esc']);
       await input.combo(['esc']);

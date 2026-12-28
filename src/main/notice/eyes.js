@@ -5,10 +5,12 @@
 const { isProtected } = require('../private-view');
 const { offLimits } = require('../text/selected');
 const { isBrowser } = require('../apps');
+const { handle } = require('../input');
 
 const HIDDEN = '\u0000'; // stands for the title of something private: it tells that it is there, and not what it is
 const FRESH_MS = 120;
 
+/** Ids are text here, as that is easily compared; handle() makes of them what Windows takes. */
 class Eyes {
   /** @param game (window) => whether it is one */
   constructor({ input, uia, agent, game = () => false }) {
@@ -28,8 +30,8 @@ class Eyes {
   }
 
   title(id) {
-    const w = this.window(id), title = this.input.titleOf?.(id) ?? w?.title ?? '';
-    return this.private({ id, title, exe: w?.exe || '' }) ? HIDDEN : title;
+    const w = this.window(id), title = this.input.titleOf?.(handle(id)) || w?.title || '';
+    return this.private({ id: handle(id), title, exe: w?.exe || '' }) ? HIDDEN : title;
   }
 
   /** The title that a window had when they pressed, where that is known: the press may have changed it since. */
@@ -45,10 +47,19 @@ class Eyes {
 
   boxes(id) {
     try {
-      return (id && this.input.popupsOver?.(id) || []).map(String);
+      return (id && this.input.popupsOver?.(handle(id)) || []).map(String);
     } catch {
       return [];
     }
+  }
+
+  frame(id) {
+    return this.input.frame?.(handle(id)) || null;
+  }
+
+  /** Whether a window is a box of a fixed size, as dialogs are. */
+  isBox(id) {
+    return !!id && !!this.input.isBox?.(handle(id));
   }
 
   /** What costs nothing to know. */
@@ -69,19 +80,20 @@ class Eyes {
   async address(id) {
     const w = this.window(id);
     if (!w || !isBrowser(w) || this.private(w) || !this.uia.address) return '';
-    const info = this.input.windowInfo?.(w.id);
-    return (info && (await this.quietly(() => this.uia.address(w.id, info)))) || '';
+    const info = this.input.windowInfo?.(w.id), bar = info && (await this.quietly(() => this.uia.address(w.id, info)));
+    return (bar && !bar.hidden && bar.address) || '';
   }
 
   /** The names in a window, or null when that can't or may not be told. */
   async inside(id) {
     const w = this.window(id);
     if (w && this.private(w)) return null;
-    const known = this.lists.get(String(id)), title = this.input.titleOf?.(id);
+    const known = this.lists.get(String(id)), title = this.input.titleOf?.(handle(id));
     if (known && known.title === title && Date.now() - known.at < FRESH_MS) return known.list;
-    const list = await this.quietly(() => this.uia.outline?.(w?.id ?? id, { patience: 700 }));
+    const list = await this.quietly(() => this.uia.outline?.(w?.id ?? handle(id), { patience: 700 }));
     this.lists.clear(); // of one window at a time, and only for a moment
-    if (list) this.lists.set(String(id), { at: Date.now(), title, list });
+    // That it says nothing counts as well: to ask a slow window twice for one look costs twice the wait.
+    this.lists.set(String(id), { at: Date.now(), title, list: list || null });
     return list || null;
   }
 

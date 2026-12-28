@@ -893,8 +893,8 @@ function lay(a) {
   shown = true;
 }
 
-/** Is an answer up that they may still be reading? */
-const reading = () => shown && ['done', 'ask'].includes(reply?.kind) && !BUSY.has(state) && (hovering || performance.now() < reply.until);
+/** Is an answer up that they may still be reading, or something that he has noticed for them? */
+const reading = () => shown && (['done', 'ask'].includes(reply?.kind) || reply?.noticed) && !BUSY.has(state) && (hovering || performance.now() < reply.until);
 
 function showCaption({ kind, text: words, card, mood: feeling, acts: can, code, title = '', by = null, success, noticed = false, local = false, thread: of }) {
   if (deck.takes({ kind, text: words, acts: can, thread: of })) return; // its card says it
