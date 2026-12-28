@@ -1113,7 +1113,8 @@ class Jobs {
       const over = (this.brought || []).filter((j) => j.group === g && finished(j)).length;
       if (over) parts.push(`${over} of ${over + asides.filter((j) => j.group === g).length + queue.filter((j) => j.group === g).length} parts are done already.`);
     }
-    const left = current || /^(?:(?:so|and|hey|ok|okay|bob)[, ]+)*what/i.test(text) ? null : this.outlook([...asides, ...queue]);
+    // A time is only said to those who ask for one, see parts/times.js.
+    const left = !current && /\b(?:how (?:much )?long|how far|how much|when)\b/i.test(text) ? this.outlook([...asides, ...queue]) : null;
     if (left) parts.push(`${capital(roughly(left))} more, going by the last times.`);
     const asked = this.talk.answers?.status().trim();
     if (asked) parts.push(asked);

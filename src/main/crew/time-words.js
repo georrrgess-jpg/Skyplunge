@@ -11,7 +11,7 @@ const LONG = [
 ];
 const NOT_LONG = /^(?:how long|how much longer than|how much more|how many minutes)$/i;
 const TOOK = re(`how long (?:did|has) (?:it|that|this|the last (?:one|job)) (?:take|taken)`);
-const FAR = [re(`how far(?: along| on)? (?:are you|is (?:it|that|this)|have you (?:got(?:ten)?|come))(?: (?:along|with (?:that|this|it)))?(?: by)?`), re(`how(?:[’']s| is| are) (?:it|that|you) (?:going|coming along|coming on|getting on|doing with (?:that|it))`), re(`(?:how much|how many)(?: (?:steps|parts|of it))? (?:is |are |have you )(?:done|left|to go|finished)`), re('(?:are you )?(?:nearly|almost|halfway) (?:done|there|finished|through)(?: yet)?')];
+const FAR = [re(`how far(?: along| on)? (?:are you|is (?:it|that|this)|have you (?:got(?:ten)?|come))(?: (?:along|with (?:that|this|it)))?(?: by)?`), re(`(?:how much|how many)(?: (?:steps|parts|of it))? (?:is |are |have you )(?:done|left|to go|finished)`), re('(?:are you )?(?:nearly|almost|halfway) (?:done|there|finished|through)(?: yet)?')];
 const LATER = re(`(?:tell me|let me know|say so|warn me|give me a shout|shout) (?:if|when|in case|as soon as|should) (?:it|that|this|you)(?:[’']s going to|[’']ll| will| is going to)?(?: be)? (?:takes?|taking|gets?|run(?:s|ning)?|need(?:s|ing)?)? ?(?:(?:a )?(?:lot |bit |much )?longer|late|over|more time)(?: than .{2,40})?`);
 const SLOW = re(`(?:which|what)(?: kinds?)?(?: of)?(?: (?:your|the|my))? ?(?:jobs?|things|tasks|kinds of (?:jobs|things))?(?: do you)? ?(?:are|is|takes?|do|find)(?: you)?(?: the)? (?:slow(?:est)?|long(?:est)?|most time)(?: to do)?`);
 const HOLDS = [

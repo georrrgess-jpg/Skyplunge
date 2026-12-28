@@ -301,3 +301,14 @@ test('“stop with what’s there” while he writes: what is written is handed 
   await until(() => job.ended);
   await until(() => /I stopped there, as you wanted/.test(JSON.stringify([b.said(), job.full, job.line, job.answer])));
 });
+
+test('“what are you doing?” and “how is it going?” are not questions about the time', async (t) => {
+  const b = await timed(t, { kept: FILES }), { jobs } = b.talk, gate = Promise.withResolvers();
+  const job = jobs.aside('Tidy my downloads', { kind: 'pc', work: () => gate.promise });
+  await until(() => job.at);
+  assert.doesNotMatch(jobs.status() + jobs.status('what are you doing') + (await b.ask('what are you doing?')), /minute|second/);
+  assert.doesNotMatch(await b.ask('how is it going?'), /minute|second/);
+  assert.equal(b.rings.at(-1) ?? null, null, 'and no ring either');
+  gate.resolve('Tidied.');
+  await until(() => job.ended);
+});
