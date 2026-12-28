@@ -5,6 +5,7 @@
 const { desk, el, KINDS } = require('./aim-rig');
 const { sleep } = require('./rig');
 const { pretend } = require('./pretend-uia');
+const { Tabs } = require('../src/main/desk/tabs');
 
 const { BUTTON, EDIT, PAGE } = KINDS, TAB = 50019, LIST = 50003;
 const NAMES = { chrome: 'Google Chrome', msedge: 'Microsoft​ Edge', firefox: 'Mozilla Firefox' };
@@ -146,7 +147,9 @@ async function browser(t, tabs = ['YouTube'], { exe = 'chrome', ...options } = {
     if (key === 'backspace' && has?.value) has.value = has.value.slice(0, -n);
   };
   b.draw();
-  b.part = require('../src/main/parts/in-front')({ agent: r.agent, talk, parts: {} });
+  b.desk = new Tabs({ agent: r.agent, input, uia }); // what the desk does with tabs, as in parts/desk.js
+  b.desk.review = () => b.review;
+  b.part = require('../src/main/parts/in-front')({ agent: r.agent, talk, parts: { desk: { tabs: b.desk } } });
   await talk.start();
   /** Runs commands as the model would write them, after a wish in these words. */
   b.wish = async (text, ...lines) => {

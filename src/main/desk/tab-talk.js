@@ -10,6 +10,7 @@ const UNDO_MS = 5 * 60e3;
 class TabTalk {
   constructor({ talk, agent }) {
     Object.assign(this, { talk, agent, tabs: sure(agent) });
+    this.tabs.now = () => talk.request || 0;
     this.order = 6.9; // just before the desk, whose "which one?" is answered here
   }
 
@@ -58,7 +59,6 @@ class TabTalk {
         if (all && e.none && e.seen.length) throw told(`No tab here is called ${name}.`);
         throw Object.assign(e, { about: name });
       });
-      tabs.at = talk.request || 0;
       return r && this.said(r);
     });
   }
@@ -69,7 +69,6 @@ class TabTalk {
     if (act === 'go') return this.doing('Going to that tab', async (signal) => `Here is “${short((await tabs.show(picked[0], signal)).name, 60)}”.`);
     return this.doing(picked.length > 1 ? 'Closing them' : 'Closing that tab', async (signal) => {
       const r = await tabs.close({ tabs: picked, signal, review: picked.length > FEW ? talk.review : null, said: text });
-      tabs.at = talk.request || 0;
       return r && this.said(r);
     });
   }

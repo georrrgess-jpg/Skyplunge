@@ -211,3 +211,43 @@ test('several windows: all of them are looked through before one is closed', asy
   assert.deepEqual((await tabs.close({ name: 'June' })).closed, ['Invoice June']);
   assert.deepEqual(gone, ['b']);
 });
+
+test('“close the other tabs” shows a list from the sixth on, and one “undo that” brings all of them back', async (t) => {
+  const many = Array.from({ length: 7 }, (_, i) => ({ title: `Page ${i}`, url: `https://example.com/${i}` }));
+  const b = await browser(t, many), lists = [];
+  b.review = { files: async (rows) => (lists.push(rows.map((r) => r.title)), new Set([0, 1, 2])) };
+  assert.equal(await b.desk.others(), 3);
+  assert.deepEqual([lists.length, lists[0]?.length], [1, 6]);
+  assert.deepEqual(titles(b), ['Page 0', 'Page 4', 'Page 5', 'Page 6']);
+  assert.match(await b.says('undo that'), /Those 3 tabs are back/);
+  assert.deepEqual(titles(b).sort(), many.map((o) => o.title));
+  assert.equal(b.requests.length, 0);
+  const few = await browser(t, many.slice(0, 6));
+  few.review = { files: async () => assert.fail('five need no list') };
+  assert.equal(await few.desk.others(), 5);
+});
+
+test('“go to the tab…” with several that fit asks, and the answer goes to that one', async (t) => {
+  const b = await browser(t, [NEWS, LOFI, CATS]);
+  await assert.rejects(b.desk.go('youtube'), /Which one\?/);
+  assert.equal(b.at, 0);
+  assert.match(await b.says('the cat video'), /Here is “Cat video - YouTube”/);
+  assert.equal(b.tab().title, CATS.title);
+  assert.deepEqual([b.strip.length, b.requests.length], [3, 0]);
+});
+
+test('a tab is clicked where it is by then, and not where it was before its window came up', async (t) => {
+  const b = await browser(t, [NEWS, LOFI, CATS]);
+  const { bring } = b.agent;
+  b.input.windows = [{ ...b.input.windows[0], front: false }]; // it lies behind when it is read
+  b.agent.bring = async (...args) => {
+    b.input.windows = [{ ...b.input.windows[0], front: true }];
+    b.strip.push(b.strip.shift());
+    b.at = 2;
+    b.draw();
+    return bring.apply(b.agent, args);
+  };
+  await b.desk.go('lofi beats');
+  assert.equal(b.tab().title, LOFI.title);
+  assert.deepEqual(b.log.filter((l) => l.startsWith('left ')), [`left ${LOFI.title}`], 'and nothing else is clicked first');
+});

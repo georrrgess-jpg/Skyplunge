@@ -250,7 +250,7 @@ class Desk {
       case 'tabs': {
         if (r.how === 'others') {
           const n = await this.tabs.others(signal);
-          return n ? did(`Closed ${count(n, 'other tab')}. Ctrl+Shift+T brings them back.`) : says('This is the only tab here.');
+          return n ? did(`Closed ${count(n, 'other tab')}. Say “undo that” to have ${n === 1 ? 'it' : 'them'} back.`) : says('This is the only tab here.');
         }
         if (r.how === 'duplicates') {
           const n = await this.tabs.duplicates(signal);

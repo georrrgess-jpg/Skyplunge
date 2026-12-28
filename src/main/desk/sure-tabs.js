@@ -58,6 +58,7 @@ class SureTabs {
     this.turn = 0;
     this.at = -9; // the request in which one was closed last
     this.open = null; // which one? { act, tabs, at }
+    this.now = () => this.at; // which request this is, once there is a talk
     this.said = ''; // their last request, in their words
     this.heard = null; // the page that was in front when they had said it
   }
@@ -242,14 +243,20 @@ class SureTabs {
       }
       if (now.length && !there) {
         if (lost.length && late < 200) continue; // it is still drawing the strip
-        this.closed.push({ name: cut(it.name), address, hwnd: t.w.id, exe: t.w.exe, hidden, at: Date.now(), turn: this.turn });
-        this.closed = this.closed.slice(-20);
+        this.keep({ name: cut(it.name), address, hidden, w: t.w });
         return { also: lost };
       }
       if ((popups() && late > 250) || late > GONE_MS) return { asks: true };
     }
-    this.closed.push({ name: cut(it.name), address, hwnd: null, exe: t.w.exe, hidden, at: Date.now(), turn: this.turn });
+    this.keep({ name: cut(it.name), address, hidden, w: { exe: t.w.exe } });
     return {};
+  }
+
+  /** Remembers what was closed, for as long as Bob runs. What goes in one turn comes back in one. */
+  keep({ name, w, address = '', hidden = PRIVATE.test(w.title || '') }) {
+    this.closed.push({ name, address, hwnd: w.id ?? null, exe: w.exe, hidden, at: Date.now(), turn: this.turn });
+    this.closed = this.closed.slice(-20);
+    if (!this.bob.running) this.at = this.now(); // after a job "undo that" is about more than a tab
   }
 
   /**
@@ -441,7 +448,6 @@ async function tabStep(talk, step, w, signal, still = () => {}) {
     else throw e;
   }
   if (step.leftOpen) step.answer = step.note;
-  if (act === 'close') tabs.at = talk.request || 0;
   if (keys) keyed(bob, keys);
   return true;
 }
