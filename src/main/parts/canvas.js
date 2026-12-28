@@ -191,6 +191,8 @@ module.exports = (ctx) => {
   });
   ctx.onSettings?.((s) => {
     tell('settings', s);
+    // Switched by a word or on a page, the board that is up follows as well.
+    if ('boardDark' in s && dark !== (s.boardDark === true)) tell('canvas:look', { dark: (dark = !dark) });
     const before = touched;
     heardLook.forEach((fn) => fn());
     touched = before; // it is only drawn again, nobody has used it

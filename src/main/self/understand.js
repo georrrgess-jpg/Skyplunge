@@ -145,7 +145,7 @@ function value(e, rest, name = '') {
   return null;
 }
 
-const QUESTION = /^(?:what|what's|which|how|are|is|does|did|has|am i|where|where's|when|why|who|(?:do|will|would|can|could|have|may|should) (?:you|i|we|your|the)|tell me|remember (?:when|that))\b/;
+const QUESTION = /^(?:what|what's|which|how|are|is|does|did|has|am i|where|where's|when|why|who|(?:do|will|would|can|could|have|may|should) (?:you|i|we|your|the)|tell me(?! what you(?:'re| are)? (?:do|doing)\b.* (?:again|always|now on)$)|remember (?:when|that))\b/;
 const LOOKING = new Set(['accent', 'look', 'window', 'windowColor', 'scene', 'frame', 'marker', 'pointer']);
 const SWITCHED = /^(?:use|show|have|with|i (?:want|need)|give me|keep|do)$/; // “use captions”: on, though no word says so
 const ORDERS = /^(?:listen|start|launch|run|search|look|keep|go on|carry on|share|split|describe|offer|learn|remind|read|remember|show|mark|flash|wake|answer|react|light)\b(?!ing)/; // “start with Windows”: the name is the order

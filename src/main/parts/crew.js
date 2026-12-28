@@ -592,6 +592,8 @@ module.exports = (ctx) => {
     due.unref?.();
   }
   ['approval', 'approval-end', 'jobs', 'state'].forEach((name) => agent.on(name, changed));
+  let goesOn = settings.get('goOn');
+  ctx.onSettings?.(() => goesOn !== (goesOn = settings.get('goOn')) && changed()); // switched by a word: the page that is open says so as well
 
   function forgetFrame(id) {
     if (frames.delete(id)) home.tell('crew', { shot: { id, src: '' } });

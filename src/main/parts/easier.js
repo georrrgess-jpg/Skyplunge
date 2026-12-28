@@ -231,7 +231,11 @@ module.exports = (ctx) => {
     share: (how) => share(how === 'leave' ? 'leave' : 'speak').answer,
   });
 
-  onSettings?.(() => (bind(), loud()));
+  onSettings?.(() => {
+    if (!gathers()) drop(); // or what was left over would come before the first sentence of the next time
+    bind();
+    loud();
+  });
   setTimeout(() => (bind(), loud(), askWindows(), met(reads())), process.env.BOB_TEST ? 0 : 1200).unref?.();
   onQuit?.(() => { for (const k of held.values()) globalShortcut?.unregister(k); });
 

@@ -21,6 +21,12 @@ module.exports = (ctx) => {
   let ids = 0;
 
   // --- setting ----------------------------------------------------------------------------------------------------------
+  /** Why the part that a setting belongs to can't go along with it, however it is asked for. */
+  const cannot = (e, to, wishes) => {
+    if (e.key === 'rewind' && to && ctx.parts.rewind?.store?.able === false) return 'This PC can’t encrypt what I would keep, so Rewind stays off.';
+    if (e.key === 'conversation' && to === 'natural') return ctx.parts.talk?.cannot?.({ voice: wishes.find((w) => w.e.key === 'voice')?.to }) || '';
+    return '';
+  };
   /** Sets them all at once, whatever each of them needs beside the settings file. @param list [{ e, to }] */
   function put(list) {
     quiet++;
@@ -47,10 +53,13 @@ module.exports = (ctx) => {
   async function set(wishes, { who = 'person', back = false } = {}) {
     const out = { did: [], same: [], left: [] }, free = [], risky = [], windows = ctx.system?.textScale || 100;
     for (const w of wishes) {
-      const { e } = w, was = read.get(e), to = target(e, was, w, { windows });
+      const { e } = w, was = read.get(e), to = target(e, was, w, { windows }), why = !same(was, to) && cannot(e, to, wishes);
       if (e.kind === 'hand' && !back) out.left.push({ e, why: e.hand });
-      else if (e.key === 'rewind' && to && ctx.parts.rewind?.store?.able === false) out.left.push({ e, why: 'This PC can’t encrypt what I would keep, so Rewind stays off.' });
-      else if (same(was, to)) out.same.push({ e, now: was, by: w.by || 0 });
+      else if (why) out.left.push({ e, why });
+      else if (same(was, to)) {
+        if (e.key === 'rewind' && to) ctx.parts.rewind?.resume?.(); // it may only have been looking away
+        out.same.push({ e, now: was, by: w.by || 0 });
+      }
       else (e.risk(was, to) ? risky : free).push({ e, was, to });
     }
     // “Your voice at its normal”: which voice it is, how fast and how loud.

@@ -58,6 +58,8 @@ module.exports = (ctx) => {
   // --- the page ------------------------------------------------------------------------------
   const view = () => ({ on: on(), items: memory.items.map(({ id, text, at, by }) => ({ id, text, at, by })).reverse() });
   const tell = () => home?.tell('memory', view());
+  let was = on();
+  ctx.onSettings?.(() => was !== (was = on()) && tell()); // switched by a word: the page that is open says so as well
   memory.on('change', tell);
   home?.page('memory', {
     list: view,

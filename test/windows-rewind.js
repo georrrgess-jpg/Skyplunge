@@ -32,7 +32,7 @@ module.exports = async ({ app, agent, settings, input, socket, talk, wake, parts
   const at = `http://127.0.0.1:${server.address().port}`;
   const say = async (text) => {
     const n = captions.length;
-    talk.submit(text);
+    talk.submit(text, { during: agent.approval }); // a yes counts for the question that is open while it is said, as in the app
     await until(() => captions.length > n && captions.at(-1), 9000);
     return captions.at(-1) || '';
   };
@@ -45,7 +45,7 @@ module.exports = async ({ app, agent, settings, input, socket, talk, wake, parts
     check('asked while it is off, he says so', /Rewind is off/.test(await say('what was that site I had open yesterday')), captions.at(-1));
     talk.submit('turn on Rewind');
     check('he asks before he keeps what is on the screen', (await until(() => agent.approval, 9000)) && !settings.get('rewind'));
-    check('switched on by a word and a yes', /Rewind is on/.test(await say('yes')) && settings.get('rewind') && !!watcher.timer, captions.at(-1));
+    check('switched on by a word and a yes', /Rewind is on/.test(await say('yes')) && settings.get('rewind') && !!watcher.timer, `${captions.at(-1)} / set: ${settings.get('rewind')}, runs: ${!!watcher.timer}, still asks: ${!!agent.approval}`);
 
     const front = async (re) => {
       const w = () => input.listWindows().find((x) => re.test(x.title));

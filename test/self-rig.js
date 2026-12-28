@@ -19,7 +19,12 @@ async function himself(t, had = {}, { screens = 1, front = false, ...options } =
   const captions = []; // whole, with their card and what can be pressed
   talk.on('caption', (c) => captions.push(c));
   const told = [], shown = { broadcasts: 0, closed: 0 };
-  talk.on('prefer', (patch) => (store.set(patch), shown.broadcasts++));
+  // As in the app, whoever wants to know of the settings hears of every change, see `settled` in ../src/main/main.js.
+  talk.on('prefer', (patch) => {
+    store.set(patch);
+    shown.broadcasts++;
+    for (const fn of b.settled) fn({ ...store.view() });
+  });
   const win = { isVisible: () => front, isFocused: () => front, isDestroyed: () => false, close: () => shown.closed++, getBounds: () => ({ x: 0, y: 0, width: 900, height: 700 }) };
   ctx.home.window = () => (front ? win : null);
   ctx.home.tell = (page, data) => told.push([page, data]);

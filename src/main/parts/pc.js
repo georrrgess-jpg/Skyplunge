@@ -45,7 +45,8 @@ const VOICE = [
 module.exports = (ctx) => {
   const { agent, talk, settings, input, pc = windows } = ctx;
   const electron = ctx.electron || (process.versions.electron ? require('electron') : {}), mixer = ctx.mixer || require('../pc/mixer');
-  let before = 'natural', blocker = null;
+  let before = settings.get?.('voice') === 'windows' ? 'windows' : 'natural', blocker = null; // the voice that “unmute yourself” brings back
+  ctx.onSettings?.((s) => { if (s.voice && s.voice !== 'off') before = s.voice; });
 
   const env = {
     exeOf: mixer.exeOf || (() => ''),

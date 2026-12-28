@@ -30,9 +30,14 @@ module.exports = (ctx) => {
   listen(() => windows().capture, 'mic:firm', () => call.firm());
   listen(() => windows().capture, 'mic:hint', (on) => talk.active && !talk.muted && send(windows().island, 'soften', !!on));
 
-  let key = settings.key();
+  let key = settings.key(), how = settings.get('conversation');
   ctx.onSettings(() => {
     const now = settings.key();
+    // However it was switched on: a line that was refused before is tried again, and he need not offer it any more.
+    if (how !== (how = settings.get('conversation')) && how === 'natural') {
+      call.denied = false;
+      allowance.mark({ offered: true });
+    }
     call.changed({ key: now !== key });
     key = now;
   });
@@ -40,12 +45,16 @@ module.exports = (ctx) => {
 
   // --- by asking -------------------------------------------------------------------
   const prefer = (conversation) => talk.emit('prefer', { conversation });
-  function natural() {
+  /** Why natural conversation can't be had now. @param voice the one that is being switched on along with it */
+  function cannot({ voice = settings.get('voice') } = {}) {
     if (settings.sessionSaver) return 'Session Saver pauses Natural conversation. End Session Saver in Cost coach to use it.';
-    allowance.mark({ offered: true });
+    return voice !== 'natural' && settings.get('conversation') !== 'natural' ? 'That needs my natural voice. You can switch it on under Voice in the settings.' : '';
+  }
+  function natural() {
+    const why = cannot();
+    if (!settings.sessionSaver) allowance.mark({ offered: true });
+    if (why) return why;
     if (settings.get('conversation') === 'natural') return 'We already talk that way. Just speak whenever you like, also while I do.';
-    if (settings.get('voice') !== 'natural') return 'That needs my natural voice. You can switch it on under Voice in the settings.';
-    call.denied = false;
     prefer('natural');
     return `Okay. From your next sentence on, just talk, also while I do. It’s ${cents(PER_MINUTE)} a minute while the line is open, and I stop at $${allowance.limit().toFixed(2)} a day.`;
   }
@@ -92,5 +101,5 @@ module.exports = (ctx) => {
     if (yes === true) talk.emit('caption', { kind: 'done', text: natural() });
   });
 
-  return { call, allowance };
+  return { call, allowance, cannot };
 };
