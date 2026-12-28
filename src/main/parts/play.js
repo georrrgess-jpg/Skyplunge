@@ -13,6 +13,7 @@ const WHY = {
 const REFUSED_MS = 60e3, OFFER_MS = 30e3; // how long "anyway" and "yes" are about that
 const YES = /^\W*(?:(?:yes|yeah|yep|yup|sure|ok(?:ay)?|please|do(?: it| that| so)?|go(?: ahead| there| for it)?|sounds good|(?:on |to )?(?:the |that )?other (?:one|monitor|screen)|there|come(?: out)?(?: there)?)\W*)+$/i;
 const NO = /^\W*(?:no|nope|nah|never ?mind|not now|stay(?: there| in| put)?)(?:,? (?:thanks|thank you|bob))?\W*$/i;
+const HERE = /^(?:(?:hey|ok(?:ay)?|bob|please)[ ,]+)*come (?:back )?(?:over )?here(?:[ ,]+(?:please|bob|again))*[.!]*$/i;
 
 module.exports = (ctx, { system = windows, clock } = {}) => {
   const { talk, home, listen, onSettings, onQuit } = ctx;
@@ -147,6 +148,8 @@ module.exports = (ctx, { system = windows, clock } = {}) => {
     }
     const w = wish(text, { out: !!visit, near: !!visit?.near && !asking, sent: !!visit?.sent && !asking, napping: !!visit?.napping, refused: time - refused < REFUSED_MS });
     if (!w) return null;
+    // Sent to a monitor to stay there, his whole bar comes back with these words: see barOn in ../self/words.js.
+    if (!visit && ctx.settings.get('barOn') && HERE.test(text)) return null;
     const goes = w.moves.some((m) => m.what === 'home');
     if (asking && !w.come && !goes) return null;
     return request(() => {

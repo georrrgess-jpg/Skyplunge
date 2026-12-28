@@ -98,7 +98,7 @@ function build() {
   };
   const parts = new Map(PARTS.flatMap(([group, , , rs]) => rs.filter((r) => r.k).map((r) => [r.k, { ...r, group }])));
   for (const [key, w] of Object.entries(SETTINGS)) {
-    const r = page.get({ secret: 'key', keys: 'allKeys' }[key] || key), p = parts.get(key), usual = DEFAULTS[key] ?? '';
+    const r = page.get({ secret: 'key', keys: 'allKeys' }[key] || key), p = parts.get(key), usual = w.usual ?? DEFAULTS[key] ?? '';
     const words = p ? { name: p.t, help: typeof p.help === 'string' ? p.help : '', find: p.find, values: (p.order || Object.keys(p.of3 || {})).map((v) => [v, p.of3[v]]), min: p.min, max: p.max, step: p.step, place: `settings#${key}`, group: titles.get('s-easier') }
       : r ? { ...r, place: `settings#${key}`, group: r.title } : {};
     if (words.values?.length === 0) delete words.values;

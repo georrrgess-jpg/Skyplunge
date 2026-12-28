@@ -14,6 +14,7 @@
 //   bare    verbs after which the value alone is enough: “go dark”
 //   values  { value: pattern } more words for a choice than those on the page
 //   wants   [[pattern, value]] whole sentences that mean a value: '+' and '-' go one step
+//   usual   how it is at first, where the settings file has nothing about it
 //   near    { value: rung } for a choice that stands beside the ladder of `order`
 //   up      words for more of it, and `down` for less; `step`, `bit` and `much` for how far that goes
 //   elsewhere  names that the PC or the room has as well: they need “your”, also while his window is in front
@@ -137,7 +138,7 @@ const SETTINGS = {
   ownWords: { is: 'sample of your writing', say: '(?:sample of (?:how i write|my writing)|how i write|my (?:writing )?(?:style|tone)|my (?:own )?voice sample|writing sample)', own: true, hand: 'Paste something of yours here, and I’ll write like it.' },
   liveOffer: { is: 'offering to type live', say: '(?:offer(?:ing)?|ask(?:ing)?)(?: me)?(?: to| about) (?:type|typing)(?: (?:it )?live)?|live typing offers?', own: true, now: onOff('For a letter or a story I’ll ask whether you want to watch it being typed.', 'I won’t offer to type live. You can still ask for it.') },
   liveStyle: {
-    is: 'way of typing live', own: '.*you type.*|slips|typos|typing mistakes|spelling mistakes',
+    is: 'way of typing live', usual: 'natural', own: '.*you type.*|slips|typos|typing mistakes|spelling mistakes',
     wants: [
       ['type (?:a (?:bit|little) |much |even )?(?:faster|quicker)(?: (?:when|while) you type(?: live)?)?', '+'], ['type (?:a (?:bit|little) |much |even )?(?:slower|more slowly)(?: (?:when|while) you type(?: live)?)?', '-'],
       ['(?:make no|don\'t make(?: any)?|do not make(?: any)?|without) (?:mistakes|slips|typos|errors) (?:when|while) you type(?: live)?', 'careful'],
