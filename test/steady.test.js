@@ -206,3 +206,26 @@ test('the next one of a list with the same trouble is no further try at the firs
   assert.equal(r.told.filter((t) => /Mark as paid/.test(t)).length, 4);
   assert.doesNotMatch(r.told.join('\n'), /is in the way and has not worked/);
 });
+
+test('what an “else” has made good is not done again by “rest” when something else stops him later', async () => {
+  const pressed = [], lib = () => ({ title: 'Photo Library', exe: 'photos', id: 4, text: 'October', items: ['Album', 'Sunset', 'Upload', 'Lake', 'Tower'].map((n) => button(n, () => pressed.push(n))) });
+  let cut = false; // the connection breaks in the middle of the upload, so nobody knows whether it went through
+  const at = { 0: (_d, { agent }) => {
+    const { step } = agent;
+    agent.step = async function (cmd, batch) {
+      await step.call(this, cmd, batch);
+      if (/Upload/.test(JSON.stringify(cmd)) && !cut) throw ((cut = true), new Error('the connection timed out'));
+    };
+  } };
+  const r = await scene({ ask: 'put the sunset online', start: 'lib', screens: { lib } }, ['press Everything\nelse press Album\npress Sunset\npress Upload\nwait 0.1\npress Lake\nwait 0.1\npress Tower', 'rest', 'done It is online.'], { at });
+  assert.match(r.told[1], /The last change may have gone through\. Do not retry it\. 4 later commands were not run\./);
+  assert.doesNotMatch(r.told[1], /`rest`/);
+  assert.deepEqual(pressed, ['Album', 'Sunset', 'Upload']);
+});
+
+test('when the line and its “else” have both failed, “rest” begins with the line', async () => {
+  const { names, task } = library();
+  const r = await scene(task, [`press Pictures\nelse press Albums\n${renames([['IMG_1', 'Harbour']])}`, 'rest next', 'done Renamed.']);
+  assert.match(r.told[1], /beginning again with “press Pictures”/);
+  assert.equal(names[0], 'Harbour', 'and to leave it out is to leave out its way out as well');
+});

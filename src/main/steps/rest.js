@@ -37,7 +37,8 @@ function take(batch, line) {
   if (!left || left.heard !== agent.heard) return null;
   agent.unrun = null;
   batch.tookRest = true;
-  return left.lines.slice(m[1] ? 1 : 0);
+  const from = m[1] ? left.lines.findIndex((l, i) => i && !/^\s*else\b/i.test(l)) : 0; // left out together with its ways out
+  return from < 0 ? [] : left.lines.slice(from);
 }
 
 module.exports = { offer, take };

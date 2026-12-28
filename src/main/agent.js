@@ -342,8 +342,10 @@ class Batch {
   async otherwise(line, raw) {
     const was = this.failing, instead = line.replace(OTHERWISE, '');
     this.agent.ledger.missing = was?.note || '';
-    Object.assign(this, { failing: null, unmet: false });
+    Object.assign(this, { failing: null, unmet: false, insteadOf: was ? this.failedAt : undefined });
     const fine = await this.tryLine(instead, raw && raw.replace(OTHERWISE, ''));
+    this.insteadOf = undefined;
+    if (fine) this.failedAt = undefined; // made good: what stops him later has nothing to do with it, see steps/rest.js
     if (!was) return fine;
     const { agent } = this;
     if (fine) {
@@ -458,7 +460,7 @@ class Batch {
       else this.stopped = true;
       return;
     }
-    this.failedAt = this.at;
+    this.failedAt = this.insteadOf ?? this.at;
     if (!e.pushedBack || e.missing) this.agent.walls.hit(cmd, e.message, this.agent);
     const note = e.pushedBack ? e.message : `"${short(line.trim(), 80)}" failed: ${e.message}.`;
     // A no from the user is never got around, and neither is a password box.
