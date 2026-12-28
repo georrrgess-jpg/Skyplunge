@@ -48,6 +48,8 @@ const STATUS = [
   ['sofar', /^(?:what (?:have you|did you|you) (?:done|do|did|got|gotten|finished|managed|achieved)(?: (?:so far|already|yet|up to now|till now|until now))?|what(?:'s| is| has been) (?:already )?done(?: (?:so far|already))?|what(?:'s| have) (?:you )?(?:got )?so far)$/i],
   ['aim', /^(?:what (?:was|is|were) (?:it |that )?(?:i|the (?:job|task|goal)|your (?:job|task|goal))(?: (?:asked|ask|told|wanted)(?: you)?(?: (?:to do|for|again))*)?(?: again)?|what did i (?:ask|tell|want)(?: you)?(?: (?:to do|for|again))*|what (?:was|is) (?:this|that|it) for(?: again)?|(?:do you|you) (?:still )?(?:remember|know) what (?:i (?:asked|want(?:ed)?|told you)|you(?:'re| are) (?:supposed to do|doing))(?: (?:you )?(?:to do|for))*)$/i],
 ];
+// He tells them anyway: a promise, and nothing to ask a model about.
+const TELL_ME = /^(?:please )?(?:tell me|let me know|say so|give me a shout|shout) (?:when|once|as soon as|if) (?:you(?:'re| are)|it(?:'s| is)|that(?:'s| is)|this is|everything(?:'s| is)) (?:all )?(?:done|finished|ready|over|through)(?: with (?:it|that|this))?(?: please)?$/i;
 const statusOf = (t) => STATUS.find(([, re]) => re.test(t))?.[0] || '';
 
 // --- more of the same, and other than that ---------------------------------------------------------------
@@ -95,6 +97,8 @@ function amid(text, { job = '', env = null, paused = false, watching = false, sp
   if (isUnfinished(whole) && !asks && words(whole) < 7 && !/\b(?:mention|add|use|include|say|write|like|want|need|change|fix|do|keep) (?:that|this|it)$/i.test(whole)) return { kind: 'half' };
 
   if (ITS_END.test(t) && !asks) return { kind: 'add' };
+
+  if (TELL_ME.test(t)) return { kind: 'status', about: 'told' };
 
   // --- a question
   if (HINTS.test(t)) return null; // "what about the March one?" is as good as an order now and then

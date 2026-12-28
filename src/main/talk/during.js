@@ -105,6 +105,7 @@ class During {
 
   /** How the job stands, in a sentence or two. Only what is so: nobody knows how long the rest takes. */
   standing(about) {
+    if (about === 'told') return this.agent.approval ? 'I will. First I need your answer.' : 'I will.';
     const { agent, talk } = this, { jobs } = talk, { steps } = agent, base = jobs.status() || 'I’m still on it.';
     const left = steps ? steps.list.slice(steps.at) : [], done = steps ? [...steps.before, ...steps.list.slice(0, steps.at - 1)] : [];
     const now = steps ? steps.list[steps.at - 1] : '', since = Date.now() - (agent.began || Date.now());
