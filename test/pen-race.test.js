@@ -86,3 +86,30 @@ describe('the cursor jumps', { concurrency: 12 }, () => {
 test('and nearly always all of it stands there in the end', () => {
   assert.ok(whole >= ROUNDS * 0.9, `${whole} of ${ROUNDS}`);
 });
+
+// Then the words before the cursor read as they should, though that is a space of theirs, and his own comes behind it.
+test('the cursor goes past a space of theirs while his own is on its way: he looks again, and each is where it belongs', async () => {
+  const one = async (k) => {
+    const doc = paper({ text: BEFORE + AFTER, slow: [6, 12][k % 2], late: () => 1 + (k * 7) % 30 });
+    const pen = penOn(Pen, doc, { seed: k + 5, times: { still: 60, givesUp: 2500, back: 300 } }), { type } = doc.input;
+    doc.at = BEFORE.length;
+    let jumped = false;
+    doc.input.type = async (c) => {
+      if (!jumped && c === ' ' && !doc.queue.length && doc.text.length === BEFORE.length + AFTER.length + 24) {
+        jumped = doc.stands = true;
+        doc.at++;
+        setTimeout(() => (doc.stands = false), (k * 13) % 260);
+      }
+      return type(c);
+    };
+    const done = pen.write(TEXT, { speed: [900, 2400][(k / 2 | 0) % 2] });
+    await done;
+    await until(() => !doc.queue.length);
+    doc.end();
+    assert.equal(doc.text, BEFORE + TEXT + AFTER, `${k}`);
+    return jumped;
+  };
+  let times = 0;
+  for (let k = 0; k < 20; k += 10) times += (await Promise.all(Array.from({ length: 10 }, (_, i) => one(k + i)))).filter(Boolean).length;
+  assert.ok(times > 12, `${times} of 20`);
+});

@@ -20,6 +20,7 @@ const TAKES_MS = 1500; // so long a program may take to take a letter away
 const STUCK_MS = 9000; // a program that shows nothing new for so long
 const ASIDE_MS = 700; // so long letters may take to show up when nothing else is typed
 const CHANGED_MS = 170; // another word in the place of one is no letter on its way
+const UNSURE = 0; // it may be his place, and it may be a space further on: as null, but worth another look
 const LONGEST = 24000; // letters that are compared in the end
 
 class Watch {
@@ -100,7 +101,10 @@ class Watch {
     // Or a space of his, or one of theirs is among his words.
     const more = spaces(after, HEAD) - spaces(beyond, HEAD), n = -more, rest = beyond.slice(n);
     const past = more > 0 ? same(after.slice(0, more)) : n > 0 && after.startsWith(rest) && (beyond.length >= NEXT || after === rest);
-    return !past || exact(at.text).endsWith(exact(real).slice(-Math.max(24, real.length - this.good.length + 12)));
+    if (!past) return true;
+    // One of theirs in front of the cursor looks just like one of his that is still on its way.
+    if (n > 0 && spaces(real, TAIL) >= n && exact(at.text).endsWith(exact(real).slice(-24))) return UNSURE;
+    return exact(at.text).endsWith(exact(real).slice(-Math.max(24, real.length - this.good.length + 12)));
   }
 
   // --- looking ----------------------------------------------------------------------------------------
@@ -145,6 +149,7 @@ class Watch {
     let known = false;
     for (let i = this.trail.length - 1; i >= 0; i--) {
       const t = this.trail[i], is = this.at(at, t.real);
+      if (is === UNSURE) return void (this.trouble = true);
       if (is === null) continue;
       known = true;
       if (!is) continue;
@@ -229,7 +234,7 @@ class Watch {
         // They have changed something further up in the line, and that is fine.
         const near = bare(now.real).slice(-16);
         if (is === false && near.length === 16 && bare(seen).endsWith(near)) return this.takes(seen, at.after), true;
-        return is;
+        return is === UNSURE ? null : is;
       }
       // Something is selected, and the next letter would take its place.
       if (this.sees) return false;
@@ -311,7 +316,8 @@ class Watch {
       if (away()) return void (now.fresh = true);
       at = await this.look();
       seen = at ? at.text : null;
-      if (seen !== null && this.at(at, now.real) !== false) {
+      const is = seen === null ? false : this.at(at, now.real);
+      if (is !== false && (is !== UNSURE || Date.now() - since > ASIDE_MS)) {
         this.lag = 0;
         this.seen(now.real, at);
         return;

@@ -56,6 +56,7 @@ function paper(o = {}) {
     if (!doc.slow) return handle[what](arg);
     doc.queue.push([what, arg]);
     doc.busy ||= setInterval(() => {
+      if (doc.stands) return; // it takes nothing for a while
       const next = doc.queue.shift();
       if (next) handle[next[0]](next[1]);
       else doc.busy = clearInterval(doc.busy);
