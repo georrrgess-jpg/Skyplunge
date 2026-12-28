@@ -49,7 +49,7 @@ async function signedIn(eyes, check = false, first = eyes.now()) {
     said: check ? 'You’re through the check.' : 'I see you’re signed in.', note: check ? 'the check is passed' : 'they are signed in: the page or box that asked for it is gone',
     async look(now, { mouse, idle, at }) {
       if (!how) return false;
-      if (!eyes.there(id)) return true; // a box or window for just that closes by itself
+      if (!eyes.there(id)) return 'perhaps'; // it closes by itself when they are in, and just as well when they give up
       const name = eyes.title(id);
       if (name === HIDDEN) return false;
       // While they type, only now and then: a look into the page costs its program some work.

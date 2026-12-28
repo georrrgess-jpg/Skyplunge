@@ -75,6 +75,23 @@ test('they left the sign-in page for another one: he does not say that they are 
   assert.match(told(d), /Check whether it was the right step/);
 });
 
+test('they gave up signing in, by closing the window or going back: he does not say that they are in either', async (t) => {
+  for (const leaves of [
+    (d) => { d.world.open(2, 'Shop', { address: 'shop.example.com', items: [] }); d.world.close(1); },
+    ...['Hello, sign in Account & Lists', 'Login | Register', 'Zaloguj się', 'Mein Konto: Anmelden'].map((name) => (d) => d.world.page(1, 'Shop', { address: 'example.com/', items: [thing('link', name, 700, 40)] })),
+  ]) {
+    const d = await desk(t);
+    d.world.open(1, 'Sign in - Shop', { ...FORM, address: 'example.com/signin' });
+    await begins(d, 'read my orders', 'say Please sign in.\nwatch\n', 'done ok\n');
+    await d.person.click('Email');
+    leaves(d);
+    await onward(d, 3000);
+    await d.idle();
+    assert.ok(!d.captions.some((c) => /signed in/i.test(c)), d.captions.join(' | '));
+    assert.match(told(d), /Check whether it was the right step/);
+  }
+});
+
 test('a check for robots, a file box and an installer each have a sign of their own', async (t) => {
   for (const [title, page, words, does, line] of [
     ['Just a moment... - Shop', { address: 'shop.example.com' }, 'Please tick the box that says you’re human.', (d) => d.world.page(1, 'Red shoes - Shop', { address: 'shop.example.com', headings: [{ name: 'Red shoes' }] }), /through the check/],

@@ -46,7 +46,8 @@ const SIGN_PATH = /\/(?:[\w-]*(?:sign|log)[-_]?in|login|logon|auth(?:enticate|or
 const CODE_FIELD = /\b(?:verification|security|confirmation|one.?time|sms|auth\w*|login|6.?digit) code\b|^(?:code|otp|pin|passcode|password|passwort|mot de passe|contrase(?:ñ|n)a)\b/i;
 const PAID = /\bthank(?:s| you) for (?:your |the |shopping|booking|ordering|buying)\W*(?:order|purchase|payment|booking|reservation|donation)?|\b(?:order|booking|payment|purchase|reservation) (?:(?:has been |was |is )?(?:confirmed|placed|received|complete[d]?|successful|accepted)|confirmation)\b|\bpayment went through\b/i;
 const CHECKOUT = /\bcheck ?out\b|\bpay(?:ment)?\b|\bplace (?:your |the )?order\b|\bbuy now\b|\b(?:basket|cart|bag)\b|\bcard number\b|\bbilling\b/i;
-const SIGN_LINK = /^(?:sign|log) ?in$|^sign in or .*|^(?:sign|log) in \/.*|^anmelden$|^einloggen$|^se connecter$|^iniciar sesi[oó]n$/i;
+// Whoever is offered to sign in is not in yet, however the page puts it: "Hello, sign in", "Login | Register".
+const SIGN_LINK = /^(?=.{2,60}$)(?!.*\b(?:signed|logged) in\b).*(?:\b(?:sign|log)[ -]?in\b|\blogin\b|(?<!\p{L})(?:anmelden|einloggen|se connecter|connexion|s['’]identifier|identifiez-vous|iniciar (?:sesi[oó]n|sess[aã]o)|inicia sesi[oó]n|acceder|accedi|inloggen|aanmelden|entrar|zaloguj|p[rř]ihl[aá]sit|logga in|log ind|logg inn|kirjaudu|giri[sş] yap|войти|увійти|đăng nhập)(?!\p{L})|登录|登入|ログイン|로그인)/iu;
 const INSTALLER = /\bset ?up\b|\binstall(?:er|ation|ing)?\b|\buser account control\b|\bbenutzerkontensteuerung\b/i;
 
 /** Whether an address is one where people sign in. */
