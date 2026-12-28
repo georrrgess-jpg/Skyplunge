@@ -105,6 +105,7 @@ function toast(words, undo) {
 /** Opens the words under a section, and goes on only from a press on its button. */
 function sure({ name, says, yes }, after, go) {
   const box = get('sure');
+  toast();
   after.after(box);
   get('sure-name').textContent = name;
   get('sure-says').replaceChildren(...says.map(([icon, words]) => make('li', [sign(icon), make('span', words)])));
@@ -135,6 +136,7 @@ function sure({ name, says, yes }, after, go) {
 // ------------------------------------------------------- asking the browser ---
 /** Has to begin straight from the press: the browser allows its question only then. */
 async function permit(wish, origins, done) {
+  toast();
   send('intend', wish).catch(() => {}); // in case the panel closes behind the browser's question
   let yes = false;
   try { yes = await api.permissions.request({ origins }); } catch { /* said below */ }

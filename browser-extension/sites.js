@@ -126,7 +126,7 @@ const bobSites = (() => {
     if (!wanted.length) return false;
     const has = [...wordsOf(title), ...wordsOf(host)].map(stem);
     if (wanted.every((w) => has.some((h) => h === w || (w.length > 3 && h.startsWith(w))))) return true;
-    const glued = asked.join(''); // "you tube", "git hub"
+    const glued = asked.filter((w) => !LITTLE.has(w)).join(''); // "you tube", "git hub"
     return glued.length > 4 && wordsOf(host).some((label) => label === glued);
   }
 

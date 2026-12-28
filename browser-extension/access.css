@@ -127,8 +127,9 @@ option { color: var(--ink); background: var(--sheet); }
 footer { padding: 0 12px; margin-top: -8px; }
 footer .link { color: var(--dust); font-weight: 500; }
 
-#toast { position: fixed; left: 12px; right: 12px; bottom: 12px; display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-radius: 12px; background: #1d1f26; color: #f6f5f2; box-shadow: 0 8px 30px rgba(0, 0, 0, .35), inset 0 0 0 1px rgba(255, 255, 255, .1); animation: rise .26s var(--ease); z-index: 5; }
+#toast { position: fixed; left: 12px; right: 12px; bottom: 12px; max-width: 420px; display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-radius: 12px; background: #1d1f26; color: #f6f5f2; box-shadow: 0 8px 30px rgba(0, 0, 0, .35), inset 0 0 0 1px rgba(255, 255, 255, .1); animation: rise .26s var(--ease); z-index: 5; }
 #toast:empty { display: none; }
+body:has(#toast:not(:empty)) footer { margin-bottom: 54px; } /* it covers nothing */
 #toast span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 #toast button { color: #ffc266; font-weight: 650; min-height: 28px; padding: 0 6px; }
 @keyframes rise { from { opacity: 0; transform: translateY(12px); } }
