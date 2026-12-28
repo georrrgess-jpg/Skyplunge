@@ -21,7 +21,7 @@ module.exports = (ctx, { connect = createHost, timing = { pause: sleep }, rules 
   const electron = ctx.electron?.safeStorage ? ctx.electron : require('electron');
   const local = { ...ctx, electron };
   let owner, generation, work, linker, forms, ledger, visit, closed, locked, preferred;
-  let tiles = [], seenAt = 0, aloud = false, offer = null, checked = null;
+  let tiles = [], seenAt = 0, aloud = false, offer = null, checked = null, put = -1; // put: in which request he has asked something
   const tell = (text, read = false) => talk.emit('local-caption', { kind:'say', text, read });
   const changed = () => { if (visit?.active()) home.tell('browserlink', { refresh: true }); };
   const stopped = (b,id) => { work?.stopped(b,id); linker?.stopped(b,id); };
@@ -179,6 +179,7 @@ module.exports = (ctx, { connect = createHost, timing = { pause: sleep }, rules 
     if (before && (op === 'reload' || (op === 'setup' && host.detail(browser).reload))) return flow.start('reload', browser, how(data));
     if (before && ['resume', 'setup'].includes(op)) return flow.start('setup', browser, how(data));
     flow.ask(browser);
+    put = talk.request || 0;
   }
   visit = page(ctx,'browserlink',{
     view,
@@ -238,6 +239,7 @@ module.exports = (ctx, { connect = createHost, timing = { pause: sleep }, rules 
     if (args.op === 'check') {
       await set({ op:'check', browser });
       offer = t.todo && { ...t.todo, at: Date.now() };
+      put = talk.request || 0;
       show();
       return tell(t.text + (offer?.ask ? ' ' + offer.ask : offer ? ' Say “connect to ' + t.name + '” to start.' : ''), aloud);
     }
@@ -255,9 +257,11 @@ module.exports = (ctx, { connect = createHost, timing = { pause: sleep }, rules 
   }
 
   /** "Do it for me", "guide me", "not now", as long as something has just been asked, or to change hands in the middle. */
-  function reply(text) {
+  function reply(text, wasAsked) {
     const said = choice(text), fresh = offer && Date.now() - offer.at < OFFER_MS;
-    if (!said) return null;
+    // "Yes" and "no" go to whatever was asked last: the question whether he may send the letter, or one of a job.
+    const last = (talk.request || 0) === put;
+    if (!said || agent.approval || (!last && (wasAsked || agent.offered || !visit.active()))) return null;
     if (flow.asking()) return () => (said === 'later' ? set({ op:'later' }) : set({ op: said, id: flow.view().id }));
     if (flow.going()) return said !== 'later' && /for me|rest|yourself|guide|show me|i['’]?ll do/i.test(text) ? () => set({ op: said, id: flow.view().id }) : null;
     if (!fresh) return null;
@@ -267,7 +271,7 @@ module.exports = (ctx, { connect = createHost, timing = { pause: sleep }, rules 
 
   const skill = { order: 7.09, match(text,info = {}) {
     if (info.practice) return;
-    const args = intent(text), said = !args && reply(text);
+    const args = intent(text), said = !args && reply(text, info.wasAsked);
     if (!args && !said) return;
     const expected = work;
     return { care:'certain', run:async () => {

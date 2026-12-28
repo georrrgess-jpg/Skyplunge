@@ -46,7 +46,7 @@ function bob(t, browser = 'chrome', more = {}, { answer = 1, rules = async () =>
     for (let i = 0; i < 4000; i++) { if (await ready()) return; await turn(); }
     assert.fail('it never came to that: ' + JSON.stringify([said, pc.log]));
   };
-  return { pc, said, opened, pages, talk, agent, asked, states, hooks, say, act, view, until, enter: () => { visit = pages.browserlink.enter(); } };
+  return { visit: () => visit, pc, said, opened, pages, talk, agent, asked, states, hooks, say, act, view, until, enter: () => { visit = pages.browserlink.enter(); } };
 }
 
 test('one question before anything: it says every step, what Bob will see, and what can go to OpenAI', async (t) => {
@@ -69,6 +69,31 @@ test('one question before anything: it says every step, what Bob will see, and w
   await assert.rejects(b.act({ op: 'do', id: flow.id }), /question has closed/);
   assert.deepEqual(b.pc.log, []);
   assert.equal(await b.say('do it for me'), false, 'nothing is being asked any more');
+});
+
+test('a “yes” to something that was asked after it is no yes to the link', async (t) => {
+  // He has asked whether he may send a letter. That question has to get the answer.
+  const b = bob(t);
+  await b.say('install your browser extension');
+  b.agent.approval = { question: 'Send it?' };
+  for (const words of ['yes', 'ok', 'no', 'do it', 'not now', 'I’ll do it myself']) assert.equal(await b.say(words), false, words);
+  b.agent.approval = null;
+  // A job has asked something since, and so has he in passing.
+  b.talk.request = 3;
+  for (const words of ['yes', 'go ahead', 'never mind']) assert.equal(await b.say(words, { direct: 'spoken', wasAsked: true }), false, words);
+  b.agent.offered = { question: 'Shall I add it to your calendar?' };
+  assert.equal(await b.say('yes'), false);
+  assert.deepEqual(b.pc.log, [], 'nothing was set up');
+  // With the question still to be seen, and nothing else asked, it is about that.
+  b.agent.offered = null;
+  assert.equal(await b.say('do it for me'), true);
+
+  const c = bob(t);
+  await c.say('install your browser extension');
+  c.pages.browserlink.leave(await c.visit());
+  c.talk.request = 1;
+  assert.equal(await c.say('yes'), false, 'they have closed the page and gone on to something else');
+  assert.deepEqual(c.pc.log, []);
 });
 
 test('"do it for me" by voice sets it up, shows that he is at it and ends with the test', async (t) => {
