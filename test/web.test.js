@@ -352,6 +352,8 @@ test('buttons that send, buy or sign in are left to the user', () => {
   const filled = { method: 'post', boxes: 3, filled: 3 };
   for (const label of ['Buy now', 'Place order', 'Confirm booking', 'Send', 'Post', 'Pay $40', 'Delete account', 'Sign in', 'Subscribe']) assert.ok(b(label, filled).why, label);
   for (const label of ['Next', 'Show more', 'Apply filters', 'Search', 'Reject all']) assert.ok(!b(label, filled).why, label);
+  for (const name of ['Einloggen', 'Se connecter', 'Iniciar sesión', 'Inloggen', 'Continue with Google', 'Comment', 'Invite', 'Merge pull request']) assert.ok(b(name).why, name);
+  for (const name of ['12 comments', 'Share price', 'Continue with delivery', 'Show comments']) assert.equal(b(name).how, 'press', name);
   const link = (label) => pressing({ kind: 'link', label, seen: label, href: 'https://x.com/a', plain: true });
   for (const label of ['Place order', 'Send', 'Confirm', 'Log out', 'Delete account', 'Follow']) assert.ok(link(label).why, label);
   assert.equal(link('Book now').how, 'go', 'the page behind it is opened, but nothing on it is pressed');

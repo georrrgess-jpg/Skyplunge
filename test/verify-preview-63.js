@@ -39,12 +39,12 @@ assert.deepEqual(all(path.join(resources,'browser-host-63')), ['BobBrowserHost.e
 for (const browser of ['chromium','firefox']) {
   const bundle = path.join(resources,'browser-63',browser);
   const m = manifest(path.join(bundle,'manifest.json'));
-  // Bob 6.4 ships the independently versioned 6.3 browser extension.
+  // The browser extension has a version of its own.
   const expected = require('../browser-extension/build').manifest(browser);
   assert.deepEqual(m, expected, browser + ' manifest differs from the extension source');
   assert.equal(m.incognito,'not_allowed');
   assert.ok(m.permissions.includes('nativeMessaging'));
-  for (const file of ['access.css','access.html','access.js','page.js','session.js','background.js']) {
+  for (const file of ['access.css','access.html','access.js','bob.js','page.js','session.js','sites.js','background.js']) {
     assert.ok(read(path.join(root,'browser-extension', file)).equals(read(path.join(bundle,file))),file);
   }
 }

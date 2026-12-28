@@ -219,6 +219,8 @@ module.exports = (ctx, { connect = createHost, timing = { pause: sleep }, rules 
   for (const [name,fn] of Object.entries(power)) electron.powerMonitor?.on?.(name,fn);
   if (host.status().supported) {
     agent.browserStep = (cmd,batch) => linker.step(cmd,batch);
+    agent.browserTab = (name,how) => linker.tab(name,how);
+    agent.browserOpen = (url,name) => linker.open(url,name);
     agent.on('finished',() => linker.finish());
   }
   /** Which browser is meant. Without a name it is the one in front, or the one they use, and he says which. */

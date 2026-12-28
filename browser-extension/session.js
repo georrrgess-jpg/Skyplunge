@@ -1,38 +1,25 @@
-// Only the native port may request work. The extension's own approval page may
-// decide a pending request, but it cannot create a request or operate a tab.
+// Who may do what, on which page. Only the native port may ask for work. The extension's
+// own page may decide about sites, but it cannot ask for work, and no website can do either.
 'use strict';
 
-const blockedHosts = [
-  // Keep the exclusions in Bob's spaces/safe.js even in a standalone build.
-  /(?:^|[.-])(?:sparkasse|raiffeisen|bnp|banque|passbolt|authy|myaccount|account\.(?:live|microsoft))/i,
-  /(?:^|\.)(?:discover|etrade|truist|ally|sofi|cash|monzo|n26|barclaycard|nationwide|halifax|tsb|bunq|ing|abnamro|ubs|td|rbc|bmo|cibc|desjardins|tangerine|wealthsimple|questrade|anz|westpac|nab|kraken|plaid|interactivebrokers)\./i,
-  /bank|banc|creditunion|chase\.|wellsfargo|capitalone|citigroup|citi\.|barclays|hsbc|santander|lloyds|natwest|td\.com|usaa|schwab|fidelity|vanguard|robinhood|coinbase|binance|crypto/i,
-  /wallet|payment|checkout|billing|paypal|venmo|cash\.app|stripe|klarna|squareup|adyen|braintree|wise\.|revolut|zelle|affirm\.|afterpay|mastercard|visa\.|amex|americanexpress|discover\.com/i,
-  /health|hospital|clinic|patient|mychart|medical|medicare|medicaid|pharma|doctor|therapy|mycare|teladoc|kaiserpermanente|epic\.com|nhs\.|cvs\.|walgreens|aetna|cigna|bluecross|anthem\.|uhc\./i,
-  /password|bitwarden|lastpass|dashlane|nordpass|keepersecurity|keepass|roboform|enpass|protonpass|pass\.proton|vault|authenticator/i,
-  /(?:^|[.-])(?:pay|payments?|secure|sso|login|auth|accounts|signin|identity|idp|auth0|okta|stripe|pnc|hsa|boa|bofa|credit|financial|finance|pharmacy|care|insurance)[.-]/i,
-];
-const blockedPage = /(?:^|[^a-z])(?:bank(?:ing)?|credit[-_ ]?card|payments?|checkout|billing|pay|wallet|health(?:care)?|hospital|clinic|patient|mychart|medical|medications?|prescriptions?|lab[-_ ]?results|pharmacy|passwords?|passkeys?|password[-_ ]?manager|credentials?|secret|vault|otp|totp|2fa|mfa|sign[-_ ]?in|log[-_ ]?in|oauth\d*|authentication|authorize|auth|token|api[-_ ]?key)(?:[^a-z]|$)/i;
-const localized = /(?:^|[^\p{L}])(?:gesundheit|krankenakte|salud|paciente|sant[eé]|sa[uú]de|zahlung|kreditkarte|pago|pagar|paiement|pagamento|betaling|passwort|contrase[nñ]a|mot.de.passe|senha|wachtwoord)(?!\p{L})|病历|健康|支付|密码|密碼|パスワード/iu;
+const { safeOrigin, originOf, usable, kindOf, privateAddress, fits } = typeof module !== 'undefined' ? require('./sites') : bobSites;
 
-function safeOrigin(tab) {
-  if (!tab || tab.incognito !== false || tab.discarded || tab.pendingUrl || !Number.isInteger(tab.id) || tab.id < 0) return '';
-  try {
-    const u = new URL(tab.url);
-    if (u.protocol !== 'https:' || u.username || u.password || u.port ||
-        !/^[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,63}$/.test(u.hostname) || u.hostname.length > 253 ||
-        /(^|\.)xn--|\.(local|internal|home|lan|localhost)$/.test(u.hostname) || blockedHosts.some((pattern) => pattern.test(u.hostname))) return '';
-    const path = decodeURIComponent(u.pathname + u.search + u.hash).normalize('NFKC');
-    if (blockedPage.test(path) || blockedPage.test(tab.title || '') ||
-        localized.test(u.hostname + ' ' + path + ' ' + (tab.title || ''))) return '';
-    return u.origin;
-  } catch { return ''; }
-}
+const EVERY = 'https://*/*';     // what the browser is asked for in "All sites"
+const ALL = 'all-sites';         // where that switch is kept, beside the sites
+const AGREED = 'asks-less';      // that they know harmless steps are not asked about any more
+const ACTS = ['click', 'fill', 'enter'];
 
-function browserSession(api, page, post) {
+function browserSession(api, page, post, tell = () => {}) {
   const jobs = new Map(), prompts = new Map(), choices = new Map(), busy = new Map();
   const unresolved = new Set();
-  let connection = 0;
+  const hand = new Set();        // private sites that a person added on purpose
+  const paused = new Set();      // sites in Always here that the browser holds back until they say yes again
+  const early = new Set();       // sites from before version 7, when each step was asked about
+  const marks = new Map();       // which address a tab had when Bob was told of it
+  const own = new Map();         // tabs that Bob opened himself
+  const recent = [];             // what he did just now, for the popup. Never kept.
+  const stayed = new Map();      // why he left the page in a tab alone
+  let connection = 0, all = false, stuck = false, agreed = false, turning = 0, intent = null, settling = Promise.resolve();
   const permission = (origin) => ({ origins: [origin + '/*'] });
   const pageURL = api.runtime.getURL('access.html');
   const failed = (code, error) => ({ ok: false, code, error });
@@ -42,32 +29,60 @@ function browserSession(api, page, post) {
   const retry = failed('STORAGE', 'Bob blocked access. Retry removal from the extension icon.');
   const ok = (result = {}) => ({ ok: true, result });
   const allowed = (origin) => api.permissions.contains(permission(origin));
+  const hostOf = (origin) => new URL(origin).hostname;
+  const arriving = (tab) => (tab?.pendingUrl ? { ...tab, url: tab.pendingUrl, pendingUrl: undefined } : tab);
+
+  /** The site Bob may think about in this tab. A private one only counts when a person added it by hand. */
+  function siteOf(tab) {
+    const site = safeOrigin(tab);
+    if (site) return site;
+    const origin = usable(tab) ? originOf(tab.url) : '';
+    return origin && hand.has(origin) && choices.get(origin) === 'always' && !paused.has(origin) ? origin : '';
+  }
   const current = async (tabId, origin) => {
     const tab = await api.tabs.get(tabId).catch(() => null);
-    return safeOrigin(tab) === origin ? tab : null;
+    return siteOf(tab) === origin ? tab : null;
   };
+  const exact = (pattern) => /^https:\/\/[a-z0-9.-]+\/\*$/.test(pattern);
 
   // Browser optional host grants can survive a crash. Restore only the exact
   // sites the person remembered here and that the browser still permits.
   const ready = (async () => {
     const records = await api.storage.local.get(null);
     const granted = (await api.permissions.getAll()).origins || [];
+    agreed = records[AGREED] === true;
     for (const [origin, choice] of Object.entries(records)) {
-      if (safeOrigin({ id: 0, url: origin, incognito: false }) !== origin) continue;
-      if (choice === 'never' || (choice === 'always' && granted.includes(origin + '/*'))) choices.set(origin, choice);
-      else await forget(origin);
+      if (originOf(origin) !== origin) continue;
+      const held = granted.includes(origin + '/*');
+      if (choice === 'never') choices.set(origin, 'never');
+      else if (held && (choice === 'hand' || (choice === 'always' && !kindOf(hostOf(origin))))) {
+        choices.set(origin, 'always');
+        if (choice === 'hand') hand.add(origin);
+        else if (!agreed) early.add(origin);
+      } else await forget(origin);
     }
+    all = records[ALL] === true && granted.includes(EVERY);
+    if (Object.hasOwn(records, ALL) && !all) await api.storage.local.remove(ALL).catch(() => {});
     for (const pattern of granted) {
-      if (/^https:\/\/[a-z0-9.-]+\/\*$/.test(pattern)) await release(pattern.slice(0, -2));
-      else await api.permissions.remove({ origins: [pattern] });
+      if (exact(pattern)) await release(pattern.slice(0, -2));
+      else if (pattern !== EVERY || !all) await api.permissions.remove({ origins: [pattern] }).catch(() => {});
     }
+    await hold();
   })();
+  ready.then(tell, () => {});
 
-  function access(tab, origin = safeOrigin(tab)) {
+  function access(tab, origin = siteOf(tab)) {
     if (unresolved.has(origin)) return 'never';
-    const job = jobs.get(tab.id);
-    return choices.get(origin) || (job?.origin === origin && Date.now() < job.until ? 'once' : 'ask');
+    const choice = choices.get(origin), job = jobs.get(tab.id);
+    if (choice === 'never') return 'never';
+    if (choice === 'always' && !paused.has(origin)) return 'always';
+    if (job?.once && job.origin === origin && Date.now() < job.until) return 'once';
+    return all ? 'always' : 'ask';
   }
+  const chosen = (origin) => choices.get(origin) === 'always' && !paused.has(origin);
+  /** Whether harmless steps there need no question. The page still has its say about each control. */
+  const free = (tab, origin) => (chosen(origin) ? !early.has(origin) || all : all) &&
+    !kindOf(hostOf(origin)) && !privateAddress(tab.url, tab.title);
 
   async function forget(origin) {
     try {
@@ -81,19 +96,37 @@ function browserSession(api, page, post) {
     }
   }
 
+  // Under "All sites" the browser says yes to every site, so look for this one's own grant.
   async function release(origin) {
-    if (choices.get(origin) === 'always' || [...jobs.values(), ...prompts.values()].some((job) => job.origin === origin)) return true;
+    if (choices.get(origin) === 'always' || intent?.origins?.includes(origin) ||
+        [...jobs.values()].some((job) => job.once && job.origin === origin) ||
+        [...prompts.values()].some((ticket) => ticket.origin === origin)) return true;
     await api.permissions.remove(permission(origin)).catch(() => {});
-    const clear = !await allowed(origin).catch(() => true);
-    if (!clear) unresolved.add(origin);
-    return clear;
+    const left = await api.permissions.getAll().then((now) => (now.origins || []).includes(origin + '/*'), () => true);
+    if (left) unresolved.add(origin);
+    return !left;
+  }
+
+  /** Taking back "All sites" can take single sites with it. Those wait for another yes, and are not used until then. */
+  async function hold() {
+    for (const [origin, choice] of choices) {
+      if (choice !== 'always') continue;
+      if (await allowed(origin).catch(() => false)) paused.delete(origin);
+      else paused.add(origin);
+    }
   }
 
   async function reconcile() {
     await ready;
+    await settle();
+    if (turning) return;
     for (const pattern of (await api.permissions.getAll()).origins || []) {
-      if (/^https:\/\/[a-z0-9.-]+\/\*$/.test(pattern)) await release(pattern.slice(0, -2));
+      if (exact(pattern)) await release(pattern.slice(0, -2));
+      // Only the switch in the popup turns "All sites" on.
+      else if (!(pattern === EVERY && (all || intent?.what === 'all'))) await api.permissions.remove({ origins: [pattern] }).catch(() => {});
     }
+    for (const origin of [...paused]) if (await allowed(origin).catch(() => false)) paused.delete(origin);
+    tell();
   }
 
   function cancelPrompt(ticket) {
@@ -108,17 +141,19 @@ function browserSession(api, page, post) {
       release(ticket.origin);
     }
     const job = jobs.get(tabId);
-    if (!job) return;
+    if (!job) return tell();
     jobs.delete(tabId);
     clearTimeout(job.timer);
     if (notify) post({ event: 'stop', tabId });
+    tell();
     await Promise.all([job.doc, job.nextDoc].filter(Boolean).map((doc) =>
       api.tabs.sendMessage(tabId, { type: 'end', doc }, { frameId: 0 }).catch(() => {})));
-    await release(job.origin);
+    if (job.once) await release(job.origin);
   }
 
-  function begin(tabId, origin) {
+  function begin(tabId, origin, once = false) {
     const job = jobs.get(tabId) || { origin };
+    if (once) job.once = true;
     clearTimeout(job.timer);
     job.until = Date.now() + 300000;
     job.timer = setTimeout(() => end(tabId, true), 300000);
@@ -129,7 +164,8 @@ function browserSession(api, page, post) {
   async function revoke(origin) {
     for (const [id, token] of busy) if (token.origin === origin) busy.delete(id);
     for (const ticket of prompts.values()) if (ticket.origin === origin) cancelPrompt(ticket);
-    choices.delete(origin);
+    if (intent?.origins?.includes(origin)) intent = null;
+    for (const set of [choices, hand, paused, early]) set.delete(origin);
     unresolved.add(origin);
     const closing = [...jobs.entries()].filter(([, job]) => job.origin === origin).map(([id]) => end(id, true));
     const removed = await forget(origin);
@@ -137,14 +173,15 @@ function browserSession(api, page, post) {
     const released = await release(origin);
     if (!removed || !released) return retry;
     unresolved.delete(origin);
+    tell();
     return ok();
   }
 
   function grants() {
-    const all = new Map(choices);
-    for (const job of jobs.values()) if (!all.has(job.origin)) all.set(job.origin, 'once');
-    for (const origin of unresolved) all.set(origin, 'never');
-    return [...all].map(([origin, permission]) => ({ origin, permission }));
+    const list = new Map([...choices].filter(([origin]) => !paused.has(origin)));
+    for (const job of jobs.values()) if (job.once && !list.has(job.origin)) list.set(job.origin, 'once');
+    for (const origin of unresolved) list.set(origin, 'never');
+    return [...list].map(([origin, permission]) => ({ origin, permission, ...(permission === 'always' && hand.has(origin) && { hand: true }) }));
   }
 
   async function ask(tabId, origin) {
@@ -156,14 +193,190 @@ function browserSession(api, page, post) {
     ticket.timer = setTimeout(() => {
       cancelPrompt(ticket);
       release(origin);
+      tell();
     }, 120000);
     try {
       const panel = await api.tabs.create({ url: pageURL + '#' + id, active: true });
       ticket.panelId = panel.id;
+      tell();
       return waiting;
     } catch {
       cancelPrompt(ticket);
       return denied;
+    }
+  }
+
+  /** Writes a decision down, and takes everything back when that did not work or no longer holds. */
+  async function keep(origin, choice, holds = () => true) {
+    let saved = false;
+    try {
+      await api.storage.local.set({ [origin]: choice });
+      saved = (choice === 'never' || await allowed(origin)) && await holds();
+    } catch { /* roll back both layers below */ }
+    if (!saved || unresolved.has(origin)) {
+      for (const set of [choices, hand, paused, early]) set.delete(origin);
+      await forget(origin);
+      await release(origin);
+      return false;
+    }
+    choices.set(origin, choice === 'never' ? 'never' : 'always');
+    for (const set of [hand, paused, early]) set.delete(origin);
+    if (choice === 'hand') hand.add(origin);
+    // They were told of it with this choice. Sites from before still ask about each step until they have been told as well.
+    if (choice !== 'never' && !early.size && !agreed) await agree().catch(() => {});
+    if (choice === 'never') {
+      for (const [id, token] of busy) if (token.origin === origin) busy.delete(id);
+      for (const [id, job] of jobs) if (job.origin === origin) await end(id, true);
+      await release(origin);
+    }
+    tell();
+    return true;
+  }
+
+  async function agree() {
+    await api.storage.local.set({ [AGREED]: true });
+    agreed = true;
+    early.clear();
+    tell();
+  }
+
+  // ------------------------------------------------------------- all sites ---
+  async function allOn() {
+    try {
+      await api.storage.local.set({ [ALL]: true });
+      await agree();
+    } catch {
+      await api.storage.local.remove(ALL).catch(() => {});
+      await api.permissions.remove({ origins: [EVERY] }).catch(() => {});
+      await hold();
+      return failed('STORAGE', 'That could not be saved, so it stays off.');
+    }
+    all = true;
+    stuck = false;
+    tell();
+    return ok();
+  }
+
+  async function allOff() {
+    all = false;
+    turning++;
+    try {
+      if (intent?.what === 'all') intent = null;
+      for (const [id, token] of busy) if (!chosen(token.origin) && !jobs.get(id)?.once) busy.delete(id);
+      const closing = [...jobs].filter(([, job]) => !job.once && !chosen(job.origin)).map(([id]) => end(id, true));
+      const saved = await api.storage.local.remove(ALL).then(() => true, () => false);
+      if (!saved) await api.storage.local.set({ [ALL]: false }).catch(() => {});
+      await Promise.all(closing);
+      await api.permissions.remove({ origins: [EVERY] }).catch(() => {});
+      const left = await api.permissions.getAll().then((now) => (now.origins || []).includes(EVERY), () => true);
+      await hold();
+      stuck = left;
+      return left ? failed('STORAGE', 'All sites is off. The browser still lists the permission. Remove it in the browser’s own settings for Bob.') : ok();
+    } finally {
+      turning--;
+      tell();
+    }
+  }
+
+  /** The browser's own question can close the popup, so the wish is kept here until the browser has said yes. */
+  function settle() {
+    const run = async () => {
+      if (!intent) return ok();
+      if (Date.now() > intent.until) {
+        intent = null;
+        return stale;
+      }
+      const wish = intent;
+      if (wish.what === 'all') {
+        if (!await api.permissions.contains({ origins: [EVERY] })) return waiting;
+        if (intent !== wish) return stale;
+        const done = await allOn();
+        if (intent === wish) intent = null;
+        return done;
+      }
+      for (const origin of wish.origins) if (!await allowed(origin)) return waiting;
+      for (const origin of wish.origins) {
+        if (!await keep(origin, wish.choice, () => intent === wish)) {
+          intent = null;
+          return failed('STORAGE', 'That could not be saved. Try again.');
+        }
+      }
+      if (intent === wish) intent = null;
+      return ok();
+    };
+    return settling = settling.then(run, run);
+  }
+
+  // ------------------------------------------------ the extension's own page ---
+  const MODES = ['always', 'hand', 'never'];
+  const listed = (origins) => Array.isArray(origins) && origins.length > 0 && origins.length <= 40 && origins.every((o) => typeof o === 'string' && originOf(o) === o);
+
+  async function overview(tabId) {
+    const tab = Number.isInteger(tabId) ? await api.tabs.get(tabId).catch(() => null) : null;
+    const origin = tab && !tab.incognito ? originOf(tab.url) : '', site = tab && siteOf(tab);
+    const host = origin && hostOf(origin), last = tab && stayed.get(tab.id);
+    return ok({
+      all, stuck, asking: prompts.size,
+      early: [...early],
+      paused: [...paused],
+      working: [...jobs].map(([id, job]) => ({ tabId: id, host: hostOf(job.origin), op: job.op || '' })),
+      recent: recent.slice(0, 8),
+      site: !tab ? null : {
+        origin, host: host || '', title: '',
+        permission: !origin ? '' : unresolved.has(origin) ? 'never' : site ? access(tab, site) : choices.get(origin) === 'never' ? 'never' : 'ask',
+        chosen: choices.get(origin) || '', hand: hand.has(origin), paused: paused.has(origin), kind: host ? kindOf(host) : '',
+        // Whether he stays out of just this page although the site is fine, and why.
+        out: site || !origin ? '' : kindOf(host) ? 'kind' : privateAddress(tab.url, tab.title) || 'page',
+        left: last && last.url === tab.url ? last.why : '',
+      },
+      sites: grantsForPerson(),
+    });
+  }
+  function grantsForPerson() {
+    const list = grants().map((g) => ({ ...g, retry: unresolved.has(g.origin) }));
+    for (const origin of paused) list.push({ origin, permission: 'always', paused: true, ...(hand.has(origin) && { hand: true }) });
+    return list;
+  }
+
+  async function manage(message) {
+    switch (message.type) {
+      case 'list': return ok(grants().map((g) => ({ ...g, retry: unresolved.has(g.origin) })));
+      case 'state': return overview(message.tabId);
+      case 'revoke':
+        return grantsForPerson().some((g) => g.origin === message.origin) ? revoke(message.origin) : denied;
+      case 'intend': {
+        const wish = { what: message.what, until: Date.now() + 120000 };
+        if (message.what === 'site') {
+          if (!listed(message.origins) || !['always', 'hand'].includes(message.choice)) return denied;
+          // A private site needs the words that go with it, never the ordinary ones.
+          if (message.choice === 'always' && message.origins.some((o) => kindOf(hostOf(o)))) return denied;
+          Object.assign(wish, { origins: message.origins, choice: message.choice });
+        } else if (message.what !== 'all') return denied;
+        intent = wish;
+        return ok();
+      }
+      case 'settle': {
+        const done = await settle();
+        await reconcile();
+        return done;
+      }
+      case 'drop':
+        intent = null;
+        await reconcile();
+        return ok();
+      case 'never': {
+        if (!listed(message.origins)) return denied;
+        for (const origin of message.origins) if (!await keep(origin, 'never')) return failed('STORAGE', 'That could not be saved. Try again.');
+        return ok();
+      }
+      case 'all-off': return allOff();
+      case 'agree':
+        await agree();
+        return ok();
+      case 'halt':
+        await Promise.all([...jobs.keys()].map((id) => end(id, true)));
+        return ok();
+      default: return denied;
     }
   }
 
@@ -177,11 +390,7 @@ function browserSession(api, page, post) {
       return ok();
     }
     await ready;
-    if (sender.url === pageURL) {
-      if (message.type === 'list') return ok(grants().map((g) => ({ ...g, retry: unresolved.has(g.origin) })));
-      if (message.type === 'revoke' && grants().some((g) => g.origin === message.origin)) return revoke(message.origin);
-      return denied;
-    }
+    if (sender.url === pageURL || sender.url === pageURL + '#sites') return manage(message);
     const ticket = prompts.get(message.ticket);
     if (!ticket && sender.url === pageURL + '#' + message.ticket && message.type === 'choose') {
       await reconcile();
@@ -190,13 +399,17 @@ function browserSession(api, page, post) {
     if (!ticket || sender.url !== pageURL + '#' + ticket.id || !sender.tab ||
         (ticket.panelId !== undefined && ticket.panelId !== sender.tab.id)) return stale;
     const { origin, tabId } = ticket;
-    if (message.type === 'inspect') return ok({ origin });
+    if (message.type === 'inspect') {
+      intent = null; // what they decide here is what counts
+      return ok({ origin });
+    }
     if (ticket.deciding || message.type !== 'choose' || !['once', 'always', 'never', 'cancel'].includes(message.choice)) return denied;
     ticket.deciding = true;
     const choice = message.choice;
     if (choice === 'cancel') {
       cancelPrompt(ticket);
       await release(origin);
+      tell();
       return ok();
     }
     const tab = await current(tabId, origin);
@@ -204,34 +417,40 @@ function browserSession(api, page, post) {
     if (!tab || !permitted || !prompts.has(ticket.id)) {
       cancelPrompt(ticket);
       await release(origin);
+      tell();
       return stale;
     }
     if (choice === 'once') {
+      if (choices.get(origin) === 'always') {
+        // It was held back since "All sites" went off, and they want less now.
+        for (const set of [choices, hand, paused, early]) set.delete(origin);
+        await forget(origin);
+      }
       cancelPrompt(ticket);
-      begin(tabId, origin);
+      begin(tabId, origin, true);
+      tell();
     } else {
       for (const other of prompts.values()) if (other !== ticket && other.origin === origin) cancelPrompt(other);
       // Keep the ticket live until persistence succeeds. End or disconnect
       // during the write must never publish an Always grant after cancellation.
-      let saved = false;
-      try {
-        await api.storage.local.set({ [origin]: choice });
-        saved = !!await current(tabId, origin) && (choice === 'never' || await allowed(origin));
-      } catch { /* roll back both layers below */ }
-      const valid = saved && prompts.has(ticket.id) && !unresolved.has(origin);
+      const saved = await keep(origin, choice, async () => !!await current(tabId, origin) && prompts.has(ticket.id));
       cancelPrompt(ticket);
-      if (!valid) {
-        await forget(origin);
-        await release(origin);
-        return failed('STORAGE', 'Could not save access. Check site choices and ask Bob again.');
-      }
-      choices.set(origin, choice);
-      if (choice === 'never') {
-        for (const [id, job] of jobs) if (job.origin === origin) await end(id, true);
-        await release(origin);
-      }
+      await release(origin);
+      tell();
+      if (!saved) return failed('STORAGE', 'Could not save access. Check site choices and ask Bob again.');
     }
+    // Back to the page that Bob asked about. The person finds it where they left it.
+    const back = await current(tabId, origin);
+    if (back && !back.active && api.tabs.update) await api.tabs.update(tabId, { active: true }).catch(() => {});
     return ok();
+  }
+
+  // ------------------------------------------------------------ Bob's work ---
+  function noted(op, origin, name = '') {
+    const last = recent[0], host = hostOf(origin);
+    if (last && last.op === op && last.host === host && last.name === name) last.at = Date.now();
+    else recent.unshift({ op, host, name: String(name).slice(0, 80), at: Date.now() });
+    recent.length = Math.min(recent.length, 12);
   }
 
   async function work(req, live) {
@@ -241,10 +460,9 @@ function browserSession(api, page, post) {
     if (!tab) return denied;
     const existing = jobs.get(tabId);
     if (existing?.origin === origin && op === 'read' && (tab.pendingUrl || tab.status === 'loading')) {
-      const arriving = { ...tab, url: tab.pendingUrl || tab.url, pendingUrl: undefined };
-      return safeOrigin(arriving) === origin ? stale : denied;
+      return siteOf(arriving(tab)) === origin ? stale : denied;
     }
-    if (safeOrigin(tab) !== origin) return denied;
+    if (siteOf(tab) !== origin) return denied;
     if (existing && (existing.origin !== origin || Date.now() >= existing.until)) {
       await end(tabId, true);
       return stale;
@@ -255,7 +473,8 @@ function browserSession(api, page, post) {
     const granted = await allowed(origin);
     if (!live()) return stale;
     if (!granted) {
-      await revoke(origin);
+      if (choice === 'always' && !chosen(origin)) await allOff();
+      else await revoke(origin);
       return denied;
     }
     if (jobs.get(tabId) !== existing || access(tab) !== choice) return stale;
@@ -263,34 +482,50 @@ function browserSession(api, page, post) {
       if (!existing?.usable || doc !== existing.doc || tab.url !== existing.url) return stale;
       if (op === 'scroll') {
         if (!['up', 'down'].includes(direction)) return denied;
-      } else if (approved !== true || !Number.isInteger(ref) || ref < 1 || ref > 250 ||
-                 (op === 'fill' && (typeof value !== 'string' || !value || value.length > 4000))) return denied;
+      } else {
+        // Either a person said yes to this very step, or the site is free and the page agrees that it is harmless.
+        const may = approved === true || (approved === 'rule' && choice === 'always' && !existing.careful && free(tab, origin));
+        if (!may || !Number.isInteger(ref) || ref < 1 || ref > 250 ||
+            (op === 'fill' && (typeof value !== 'string' || !value || value.length > 4000))) return denied;
+        const out = existing.out?.get(ref);
+        if (out && !welcome(out)) return denied;
+      }
     }
     const job = begin(tabId, origin);
     const navigation = job.navigation;
     job.usable = false;
+    job.op = op;
+    if (op === 'click' || op === 'enter') job.pressed = Date.now();
     // Both frames can send Stop until the replacement read has returned.
     if (op === 'read') job.nextDoc = crypto.randomUUID();
     const input = { op, origin, url: tab.url, doc: job.nextDoc || job.doc };
+    if (hand.has(origin) && chosen(origin)) input.hand = true;
+    if (all) input.wide = true;
     if (op === 'scroll') input.direction = direction;
-    if (op === 'click' || op === 'fill') Object.assign(input, { ref, approved });
+    if (ACTS.includes(op)) Object.assign(input, { ref, approved });
     if (op === 'fill') input.value = value;
-    const frames = await api.scripting.executeScript({
-      target: { tabId, frameIds: [0] }, func: page, args: [input],
-    }).catch(() => null);
+    tell();
+    // Where the browser names its documents, a press goes to the one that was read or to none.
+    const target = op !== 'read' && job.document ? { tabId, documentIds: [job.document] } : { tabId, frameIds: [0] };
+    const frames = await api.scripting.executeScript({ target, func: page, args: [input] }).catch(() => null);
     const data = frames?.[0]?.frameId === 0 && frames[0].result;
     if (!live() || jobs.get(tabId) !== job) {
       await api.tabs.sendMessage(tabId, { type: 'end', doc: input.doc }, { frameId: 0 }).catch(() => {});
       return stale;
     }
     if (!data || data.error) {
+      if (data?.why) stayed.set(tabId, { url: tab.url, why: data.why });
       await end(tabId);
       return data?.code === 'STALE' ? stale : denied;
     }
-    if (op !== 'read') return ok(data);
+    if (op !== 'read') {
+      const { name, ...told } = data;
+      noted(op, origin, name);
+      tell();
+      return ok(told);
+    }
     const latest = await api.tabs.get(tabId).catch(() => null);
-    const destination = latest?.pendingUrl ? { ...latest, url: latest.pendingUrl, pendingUrl: undefined } : latest;
-    const valid = safeOrigin(destination) === origin && await allowed(origin);
+    const valid = siteOf(arriving(latest)) === origin && await allowed(origin);
     if (!live() || jobs.get(tabId) !== job) return stale;
     if (!valid) {
       await end(tabId);
@@ -300,18 +535,112 @@ function browserSession(api, page, post) {
     job.doc = job.nextDoc;
     job.nextDoc = null;
     job.url = tab.url;
+    job.document = frames[0].documentId;
     // A same-site redirect can finish while the page reader is running.
     // Keep this tab's grant for another read, never for another click.
     if (navigation !== job.navigation || latest.pendingUrl || latest.url !== tab.url) return stale;
     job.usable = true;
-    return ok({ origin, tabId, doc: job.doc, ...data });
+    job.careful = data.careful === true;
+    stayed.delete(tabId);
+    noted('read', origin);
+    tell();
+    const { careful, ...report } = data;
+    // Links to other sites only lead where Bob may go anyway.
+    job.out = new Map();
+    const elements = (report.elements || []).filter((item) => {
+      if (!item.to) return true;
+      if (!welcome(item.to)) return false;
+      job.out.set(item.ref, item.to);
+      item.to = hostOf(item.to);
+      return true;
+    });
+    return ok({ origin, tabId, doc: job.doc, ...report, elements,
+      ...(choice === 'always' && !job.careful && free(tab, origin) && { free: true }) });
+  }
+  /** Whether a link may lead Bob to that site: only under "All sites", and never to a private or refused one. */
+  const welcome = (origin) => all && safeOrigin({ id: 0, incognito: false, url: origin }) === origin &&
+    choices.get(origin) !== 'never' && !unresolved.has(origin);
+
+  // ----------------------------------------------------------- tabs by number ---
+  function told(tab, origin, permission) {
+    const mark = marks.get(tab.id);
+    const doc = mark?.url === tab.url ? mark.doc : crypto.randomUUID();
+    marks.set(tab.id, { doc, url: tab.url });
+    return { tabId: tab.id, origin, doc, active: !!tab.active, permission,
+      // What a page is called goes to Bob only from sites they have allowed.
+      ...(['always', 'once'].includes(permission) && { title: String(tab.title || '').slice(0, 200) }),
+      ...(own.get(tab.id) === origin && { own: true }) };
+  }
+  /** The very tab that Bob was told of, still on the same page. */
+  async function meant({ tabId, origin, doc }) {
+    const tab = await api.tabs.get(tabId).catch(() => null), mark = marks.get(tabId);
+    if (!tab || tab.pendingUrl || !mark || mark.doc !== doc || mark.url !== tab.url) return { no: stale };
+    if (siteOf(tab) !== origin || access(tab, origin) === 'never') return { no: denied };
+    return { tab };
+  }
+
+  async function find({ words }) {
+    if (typeof words !== 'string' || words.length > 200) return denied;
+    const front = await api.windows.getLastFocused({ windowTypes: ['normal'] });
+    const tabs = [];
+    let more = false;
+    for (const tab of await api.tabs.query({})) {
+      if (tab.incognito) continue;
+      let host = '';
+      try { host = new URL(tab.url).hostname; } catch { /* a tab without an address */ }
+      if (!fits(words, tab.title, host)) continue;
+      const site = siteOf(tab), permission = site ? access(tab, site) : 'never';
+      if (permission === 'never' || tabs.length >= 60) more = true; // there is another, which only the person can choose
+      else tabs.push({ ...told(tab, site, permission), active: !!tab.active && tab.windowId === front.id });
+    }
+    return ok({ tabs, more });
+  }
+  async function show(req) {
+    const { tab, no } = await meant(req);
+    if (no) return no;
+    await api.tabs.update(tab.id, { active: true });
+    const seen = await api.windows.get(tab.windowId).catch(() => null);
+    await api.windows.update(tab.windowId, seen?.state === 'minimized' ? { focused: true, state: 'normal' } : { focused: true }).catch(() => {});
+    const after = await api.tabs.get(tab.id).catch(() => null);
+    if (!after?.active || siteOf(after) !== req.origin) return stale;
+    noted('show', req.origin);
+    tell();
+    return ok(told(after, req.origin, access(after, req.origin)));
+  }
+  async function open({ url }) {
+    const origin = safeOrigin({ id: 0, url, incognito: false });
+    if (!origin || choices.get(origin) === 'never' || unresolved.has(origin)) return denied;
+    const front = await api.windows.getLastFocused({ windowTypes: ['normal'] }).catch(() => null);
+    const tab = await api.tabs.create({ url, active: true, ...(front && !front.incognito && { windowId: front.id }) });
+    own.set(tab.id, origin);
+    if (front) await api.windows.update(front.id, { focused: true }).catch(() => {});
+    noted('open', origin);
+    tell();
+    return ok({ tabId: tab.id, origin });
+  }
+  async function shut(req) {
+    const { tab, no } = await meant(req);
+    if (no) return no;
+    if (req.approved !== true && !(req.approved === 'rule' && own.get(tab.id) === req.origin)) return denied;
+    await end(tab.id);
+    api.tabs.remove(tab.id).catch(() => {});
+    // A page can ask something before it goes. Then the tab is still there, and that is what Bob is told.
+    for (let wait = 40; wait < 1500; wait *= 2) {
+      await new Promise((resolve) => setTimeout(resolve, wait));
+      if (!await api.tabs.get(tab.id).catch(() => null)) {
+        noted('shut', req.origin);
+        tell();
+        return ok();
+      }
+    }
+    return failed('ASKING', 'The page asks something before it closes.');
   }
 
   async function request(req) {
     const { op, tabId, origin } = req;
     const generation = connection;
     // End and disconnect must interrupt even a first read waiting on tabs.get.
-    if (['read', 'fill', 'click', 'scroll', 'end'].includes(op)) {
+    if (['read', 'scroll', 'end', ...ACTS].includes(op)) {
       if (typeof origin !== 'string' || !origin || !Number.isInteger(tabId) || tabId < 0) return denied;
       if (op === 'end') {
         const work = jobs.get(tabId) || busy.get(tabId);
@@ -335,20 +664,27 @@ function browserSession(api, page, post) {
       const tabs = await api.tabs.query({});
       const list = [];
       for (const tab of tabs) {
-        const site = safeOrigin(tab);
+        const site = siteOf(tab);
         if (!site) continue;
         const permission = access(tab, site);
         if (permission === 'never') continue;
-        list.push({ tabId: tab.id, origin: site, active: !!tab.active && tab.windowId === front.id, permission });
+        list.push({ tabId: tab.id, origin: site, active: !!tab.active && tab.windowId === front.id, permission, ...(hand.has(site) && { hand: true }),
+          // The question about it is still open, so Bob can wait for the answer.
+          ...([...prompts.values()].some((ticket) => ticket.tabId === tab.id && ticket.origin === site) && { asking: true }) });
       }
       return ok(list);
     }
     if (op === 'grants') return ok(grants());
     if (op === 'revoke') return grants().some((g) => g.origin === origin) ? revoke(origin) : denied;
+    if (op === 'find') return find(req);
+    if (op === 'show') return show(req);
+    if (op === 'open') return open(req);
+    if (op === 'shut') return shut(req);
     return denied;
   }
 
   function removed(tabId) {
+    for (const map of [marks, own, stayed]) map.delete(tabId);
     for (const ticket of prompts.values()) if (ticket.panelId === tabId) {
       cancelPrompt(ticket);
       release(ticket.origin);
@@ -364,8 +700,12 @@ function browserSession(api, page, post) {
     }
     const job = jobs.get(tabId);
     if (!job) return;
-    const destination = tab.pendingUrl ? { ...tab, url: tab.pendingUrl, pendingUrl: undefined } : tab;
-    if (safeOrigin(destination) !== job.origin) return end(tabId, true);
+    const destination = arriving(tab), site = siteOf(destination);
+    if (site !== job.origin) {
+      // A link that Bob pressed under "All sites" may lead to another one. Anything else that takes the tab away is a stop.
+      const led = all && !job.once && site && access(destination, site) === 'always' && Date.now() - job.pressed < 10000;
+      return end(tabId, !led);
+    }
     if (moving) {
       job.usable = false;
       job.navigation = (job.navigation || 0) + 1;
@@ -373,9 +713,12 @@ function browserSession(api, page, post) {
   }
   async function permissionsRemoved() {
     await ready;
+    if (turning) return;
+    if (all && !await api.permissions.contains({ origins: [EVERY] }).catch(() => false)) return allOff();
     for (const { origin, permission } of grants()) {
       if (permission !== 'never' && !await allowed(origin)) await revoke(origin);
     }
+    tell();
   }
   async function close() {
     connection++;
@@ -385,8 +728,11 @@ function browserSession(api, page, post) {
       release(ticket.origin);
     }
     await Promise.all([...jobs.keys()].map((id) => end(id)));
+    tell();
   }
-  return { request, ui, removed, changed, permissionsRemoved, reconcile, close };
+  /** For the icon: how much is going on, without saying where. */
+  const status = () => ({ all, asking: prompts.size, working: jobs.size, op: [...jobs.values()].at(-1)?.op || '' });
+  return { request, ui, removed, changed, permissionsRemoved, reconcile, close, status, ready };
 }
 
 if (typeof module !== 'undefined') module.exports = { browserSession, safeOrigin };

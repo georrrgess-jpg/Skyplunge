@@ -122,7 +122,7 @@ function controller(ctx, { host, ledger, forms, check, changed, confirm, save })
           }
           guard();
           state.headline = summary ? (summary.usedModel ? summary.text : summary.reason) : 'Matches for “' + query + '”';
-          state.message = pages.length + ' tabs read · ' + skipped + ' skipped. ' + (skipped ? 'Bulk work only includes sites you set to Always here.' : '');
+          state.message = pages.length + ' tabs read · ' + skipped + ' skipped. ' + (skipped ? 'Bulk work only includes sites you have opened to Bob.' : '');
           return;
         }
         const tab = tabs.find((t) => same(target,t));
@@ -153,7 +153,7 @@ function controller(ctx, { host, ledger, forms, check, changed, confirm, save })
         }
         const ref = args.ref || eligible[0].ref, value = forms.lookup(p, ref);
         if (!value) throw blocked('No saved value matches that field on this site.');
-        args = { op: 'fill', ref, value };
+        args = { op: 'fill', ref, value, always: true };
       }
       if (op === 'remember') {
         const field = p.elements.find((e) => e.ref === args.ref);
@@ -165,7 +165,7 @@ function controller(ctx, { host, ledger, forms, check, changed, confirm, save })
         return;
       }
       if (['click','fill','scroll'].includes(args.op)) {
-        const result = await c.action(p, args.op, { ...args, approve });
+        const result = await c.action(p, args.op, { ref: args.ref, value: args.value, direction: args.direction, approve, always: args.always === true, said: String(args.value || '') });
         guard();
         if (args.op === 'click') {
           selected = data = source = state.sheet = state.table = null;

@@ -166,7 +166,7 @@ function describe(cmd) {
     case 'key': return `Pressing ${cmd.combos.map((c) => c.join(' + ')).join(', ')}`;
     case 'open': return `Opening ${short(cmd.target.replace(/^https?:\/\/(www\.)?/, ''), 34)}`;
     case 'focus': return `Switching to ${short(cmd.target)}`;
-    case 'tab': return `${cmd.act === 'close' ? 'Closing' : 'Going to'} the ${short(cmd.name)} tab`;
+    case 'tab': return `${cmd.act === 'close' ? 'Closing' : 'Going to'} ${/^#\d/.test(cmd.name) ? 'that' : `the ${short(cmd.name)}`} tab`;
     case 'cell': return `Going to ${cmd.range}`;
     case 'fill': return cmd.at ? `Filling in from ${cmd.at}` : 'Filling in the cells';
     case 'write': return 'Writing';
@@ -2842,7 +2842,8 @@ class Agent extends EventEmitter {
     const [, page, browser] = /^(\S+) (?:in|with|using) (.+)$/i.exec(target) || [null, target, null];
     const url = toUrl(page);
     if (url) {
-      const by = await this.browsers?.launch(this.browsers.meant?.(browser) ?? browser, url).catch(() => null);
+      const named = this.browsers?.meant?.(browser) ?? browser;
+      const by = (await this.browserOpen?.(url, named)) || (await this.browsers?.launch(named, url).catch(() => null));
       this.openedIn = by?.key || '';
       if (by) return this.raise(by, signal);
       if (browser) throw new Error(`${browser} is not a browser on this PC; leave it out to use the usual one`);
@@ -2922,6 +2923,7 @@ class Agent extends EventEmitter {
    */
   async goToTab(name, { closing = false, whole = closing, site = false, signal } = {}) {
     const { input, uia } = this;
+    if (await this.browserTab?.(name, { closing, site, signal })) return; // the extension knows it by its number
     const all = input.listWindows().filter(isBrowser), exe = this.browsers?.wantedExe?.();
     // A site that is open in another browser than theirs is not open for them; elsewhere theirs is only looked through first.
     const windows = !exe ? all : site ? all.filter((w) => w.exe === exe) : [...all.filter((w) => w.exe === exe), ...all.filter((w) => w.exe !== exe)];

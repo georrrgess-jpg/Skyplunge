@@ -7,6 +7,8 @@ const { choices, which } = require('./intent');
 const { forbiddenHost } = require('../spaces/safe');
 const { parse } = require('../guard/check');
 const privateView = require('../private-view');
+const { doubt } = require('./harmless');
+const { setTimeout: sleep } = require('node:timers/promises');
 
 const blocked = (message) => Object.assign(Error(message), { pushedBack: true });
 function errorText(e) {
@@ -17,13 +19,17 @@ function errorText(e) {
     stopped: 'Browser work stopped.', timeout: 'The browser did not reply. Check the tab before trying again.',
     offline: 'Open your browser and connect the extension in Browser link.',
     busy: 'Finish the current tab step first.', BUSY: 'Finish the current tab step first.',
+    ASKING: 'The page asks something before it closes. Look at that tab.',
   })[e.code] || (e.code ? 'Couldn’t verify the browser response. Read that tab again.' : e.message);
 }
 const same = (a, b) => a?.browser === b?.browser && a?.origin === b?.origin && a?.tabId === b?.tabId;
 const scope = ({ tabId, origin }) => ({ tabId, origin });
-const known = (origin) => {
-  try { command({ op: 'revoke', origin }); return !forbiddenHost(new URL(origin).hostname); } catch { return false; }
+/** A private site only counts when the person added that very one by hand in the browser. */
+const known = (origin, hand = false) => {
+  try { command({ op: 'revoke', origin }); return hand === true || !forbiddenHost(new URL(origin).hostname); } catch { return false; }
 };
+const permitted = (t) => !!t && known(t.origin, t.hand === true && t.permission === 'always') && Number.isSafeInteger(t.tabId) && t.tabId >= 0 && ['once', 'always', 'ask'].includes(t.permission);
+const ACTS = ['submit', 'switch', 'address', 'search'];
 const plain = (s, limit = 200) => tame(legible(s || '')).trim().slice(0, limit);
 function validPage(p, tab) {
   if (!p || p.origin !== tab.origin || p.tabId !== tab.tabId ||
@@ -34,6 +40,7 @@ function validPage(p, tab) {
   for (const e of p.elements) {
     if (!e || typeof e.name !== 'string' || !Number.isInteger(e.ref) || e.ref < 1 || e.ref > 250 ||
         refs.has(e.ref) || !['button','link','textbox','combobox','checkbox','radio'].includes(e.role) ||
+        (e.act !== undefined && !ACTS.includes(e.act)) || (e.to !== undefined && typeof e.to !== 'string') ||
         e.password || e.sensitive || e.hidden || e.disabled || e.readOnly) return false;
     refs.add(e.ref);
   }
@@ -60,15 +67,14 @@ function channel(ctx, host, ledger, check) {
     if (!Array.isArray(items)) throw blocked('I couldn’t check the tab list.');
     const list = [];
     for (const t of items) {
-      if (!t || !known(t.origin) || !['once','always','ask'].includes(t.permission) ||
-          !Number.isSafeInteger(t.tabId) || t.tabId < 0 || list.some((v) => v.tabId === t.tabId)) continue;
-      list.push({ browser, ...scope(t), permission: t.permission, active: t.active === true });
+      if (!permitted(t) || list.some((v) => v.tabId === t.tabId)) continue;
+      list.push({ browser, ...scope(t), permission: t.permission, active: t.active === true, ...(t.hand === true && { hand: true }), ...(t.asking === true && { asking: true }) });
     }
     return list;
   }
   async function grants(browser) {
     const all = await request(browser, { op: 'grants' });
-    return all.filter((v) => v && known(v.origin) && ['always','never','once'].includes(v.permission))
+    return all.filter((v) => v && known(v.origin, v.hand === true) && ['always','never','once'].includes(v.permission))
       .map(({ origin, permission }) => ({ browser, origin, permission }));
   }
   // Keep the lease until its end is acknowledged. Sharing the queue between
@@ -101,21 +107,28 @@ function channel(ctx, host, ledger, check) {
   }
   async function read(tab) {
     guard();
-    if (!tab || !known(tab.origin) || tab.permission === 'never') throw blocked('This site is blocked in Browser link.');
+    // A page that was read before comes without what the browser said of its site.
+    if (tab && tab.permission === undefined) tab = leases.find((v) => same(v, tab)) || tab;
+    if (!tab || !known(tab.origin, tab.hand === true && tab.permission === 'always') || tab.permission === 'never') throw blocked('This site is blocked in Browser link.');
+    // The tab has gone on to another site: what was open there is over.
+    for (const old of leases.filter((v) => v.browser === tab.browser && v.tabId === tab.tabId && v.origin !== tab.origin)) await end(old).catch(() => {});
+    guard();
     if (!leases.some((v) => same(v, tab))) leases.push(tab);
     const p = await request(tab.browser, { op: 'read', ...scope(tab) });
     if (!validPage(p,tab)) throw blocked('I couldn’t verify the page or its controls.');
     ledger.add(tab.browser, p);
     return { browser: tab.browser, ...scope(p), doc: p.doc, title: plain(p.title), text: tame(p.text),
-      elements: p.elements.map(({ ref, role, name }) => ({ ref, role, name: plain(name) })), tables: p.tables };
+      elements: p.elements.map(({ ref, role, name, act, to }) => ({ ref, role, name: plain(name), ...(act && { act }), ...(to && { to: plain(to, 253) }) })),
+      tables: p.tables, ...(p.free === true && tab.permission === 'always' && { free: true }) };
   }
-  async function action(p, op, { ref, value, direction, approve }) {
+  /** @param always ask, however harmless it looks  @param said what the person said  @param heard what Bob has read anywhere */
+  async function action(p, op, { ref, value, direction, approve, always = false, said = '', heard = '' }) {
     guard();
     const body = { op, ...scope(p), doc: p.doc };
     if (op === 'scroll') body.direction = direction;
     else {
       const el = p.elements.find((e) => e.ref === ref);
-      if (!el || !el.name || !['click','fill'].includes(op)) throw blocked('Choose a named page control.');
+      if (!el || !el.name || !['click','fill','enter'].includes(op)) throw blocked('Choose a named page control.');
       if (op === 'fill') {
         if (el.role !== 'textbox' || blockedReason(el.name) || typeof value !== 'string' || !value.trim() ||
             value.length > 4000 || /[\p{Cc}\p{Cf}]/u.test(value) || isSecret(value) || isDelicate(value) || privateNumber(value)) {
@@ -123,14 +136,15 @@ function channel(ctx, host, ledger, check) {
         }
         body.value = value;
       }
-      if (await approve({ op, origin: p.origin, name: el.name, ref, value: body.value }) !== true) throw blocked('I left the page unchanged.');
+      const free = !always && ctx.settings?.get?.('approval') !== 'always' && !doubt(p, op, el, { value, said, heard });
+      if (!free && await approve({ op, origin: p.origin, name: el.name, ref, value: body.value }) !== true) throw blocked('I left the page unchanged.');
       guard();
       body.ref = ref;
-      body.approved = true;
+      body.approved = free ? 'rule' : true;
     }
     const r = await request(p.browser, body);
     if (r?.ok !== true) throw blocked('I couldn’t verify the result. Check the tab before trying again.');
-    return r;
+    return { ...r, asked: body.approved === true };
   }
   return { tabs, grants, read, action, guard, signal, end, close, request,
     has: (browser, id) => leases.some((t) => t.browser === browser && (id == null || t.tabId === id)) };
@@ -138,19 +152,26 @@ function channel(ctx, host, ledger, check) {
 
 // For a foreground request require independent confirmation of the address and
 // privacy state. A background job instead uses the tab chosen in Bob's window.
+// A page that is just opening changes its title and address: look again a few times, never for long.
 async function foreground(ctx, ch, front) {
   const browser = which(front?.exe), hwnd = front?.id;
-  const info = hwnd && ctx.input.windowInfo?.(hwnd);
-  if (!browser || !info || !ctx.uia?.address || privateView.isProtected(hwnd)) throw blocked('Select the tab in Browser link first.');
-  const bar = await ctx.uia.address(hwnd, info, { privacy: true });
-  ch.guard();
-  const origin = bar?.hidden === false && parse(bar.address)?.u?.origin;
-  const list = origin ? await ch.tabs(browser) : [];
-  const matches = list.filter((t) => t.active && t.origin === origin);
-  const now = ctx.agent.front();
-  if (matches.length !== 1 || now?.id !== hwnd || now.title !== front.title || privateView.isProtected(hwnd)) {
-    throw blocked('I couldn’t verify the active tab. Choose an eligible tab in Browser link.');
+  if (!browser) throw blocked('Select the tab in Browser link first.');
+  for (const wait of [150, 300, 600, 0]) {
+    const info = hwnd && ctx.input.windowInfo?.(hwnd);
+    if (!info || !ctx.uia?.address || privateView.isProtected(hwnd)) throw blocked('Select the tab in Browser link first.');
+    const bar = await ctx.uia.address(hwnd, info, { privacy: true });
+    ch.guard();
+    const origin = bar?.hidden === false && parse(bar.address)?.u?.origin;
+    const list = origin ? await ch.tabs(browser) : [];
+    const active = list.filter((t) => t.active), matches = active.filter((t) => t.origin === origin);
+    const now = ctx.agent.front();
+    if (now?.id !== hwnd || privateView.isProtected(hwnd)) break;
+    if (matches.length === 1 && active.length === 1 && now.title === front.title) return matches[0];
+    if (!origin || active.length > 1 || !wait) break;
+    front = now;
+    await sleep(wait, undefined, { signal: ch.signal }).catch(() => {});
+    ch.guard();
   }
-  return matches[0];
+  throw blocked('I couldn’t verify the active tab. Choose an eligible tab in Browser link.');
 }
-module.exports = { channel, foreground, blocked, plain, same, errorText };
+module.exports = { channel, permitted, foreground, blocked, plain, same, errorText };

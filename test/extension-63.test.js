@@ -67,6 +67,9 @@ function setup(t, choice) {
   return { session, api, panels, hosts, tabs, choices, events, injected, sent, sender, ticket, choose, allow, stop, ask: session.request };
 }
 
+/** What is kept about sites. Beside them stands only that they know harmless steps are not asked about. */
+const sites = (kept) => Object.fromEntries(Object.entries(kept).filter(([key]) => key.startsWith('https:')));
+
 function delay(api, name) {
   const original = api[name];
   let resume, entered;
@@ -97,11 +100,18 @@ test('Both MV3 bundles contain only local code, no automatic content script or r
     const files = fs.readdirSync(path.join(folder, target));
     for (const file of files.filter((name) => name.endsWith('.js'))) {
       const source = fs.readFileSync(path.join(folder, target, file), 'utf8');
-      assert.doesNotMatch(source, /fetch\(|XMLHttpRequest|WebSocket|sendBeacon|eval\(|onMessageExternal|tabs\.update\(|\.focus\(/);
+      assert.doesNotMatch(source, /fetch\(|XMLHttpRequest|WebSocket|sendBeacon|eval\(|new Function|onMessageExternal/, file);
+      // Tabs are brought to the front by number in session.js alone, and nothing that runs in a page takes the cursor.
+      if (file !== 'session.js') assert.doesNotMatch(source, /tabs\.(?:update|remove)\(/, file);
+      if (file !== 'access.js') assert.doesNotMatch(source, /\.focus\(/, file);
     }
+    for (const [, name] of [...Object.entries(m.icons), ...Object.entries(m.action.default_icon)]) assert.ok(files.includes(name), name);
+    const html = fs.readFileSync(path.join(folder, target, 'access.html'), 'utf8');
+    for (const [, name] of html.matchAll(/(?:src|href)="([^"#]+)"/g)) assert.ok(files.includes(name), name + ' is in the bundle');
+    assert.doesNotMatch(html, /https?:|\sstyle=|\son\w+=/);
     if (target === 'firefox') {
       assert.equal(m.browser_specific_settings.gecko.id, 'bob-browser@skyplunge.com');
-      assert.deepEqual(m.background.scripts, ['session.js', 'page.js', 'background.js']);
+      assert.deepEqual(m.background.scripts, ['sites.js', 'session.js', 'page.js', 'background.js']);
     } else {
       const key = createHash('sha256').update(Buffer.from(m.key, 'base64')).digest('hex').slice(0, 32);
       const id = key.replace(/./g, (digit) => 'abcdefghijklmnop'[parseInt(digit, 16)]);
@@ -187,13 +197,13 @@ test('Never blocks reads until revoked and Always requires a live browser grant'
   assert.ok((await ask({ op: 'revoke', origin })).ok);
   await ask(read);
   await allow('always');
-  assert.deepEqual(choices, { [origin]: 'always' });
+  assert.deepEqual(sites(choices), { [origin]: 'always' });
   assert.ok((await ask(read)).ok);
   await ask({ op: 'end', ...address });
   assert.ok((await ask(read)).ok);
   hosts.clear();
   await session.permissionsRemoved();
-  assert.deepEqual(choices, {});
+  assert.deepEqual(sites(choices), {});
   assert.equal((await ask(read)).code, 'PERMISSION');
 });
 

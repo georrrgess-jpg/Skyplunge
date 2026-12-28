@@ -50,6 +50,9 @@ const fields = {
   scroll: ['tabId', 'origin', 'doc', 'direction'],
   click: ['tabId', 'origin', 'doc', 'ref', 'approved'],
   fill: ['tabId', 'origin', 'doc', 'ref', 'approved', 'value'],
+  enter: ['tabId', 'origin', 'doc', 'ref', 'approved'],
+  // Tabs by their number, each time with the site and the page that were meant.
+  find: ['words'], open: ['url'], show: ['tabId', 'origin', 'doc'], shut: ['tabId', 'origin', 'doc', 'approved'],
 };
 function validOrigin(s) {
   try {
@@ -62,9 +65,14 @@ const valid = {
   tabId: tab, origin: validOrigin,
   doc: (s) => typeof s === 'string' && /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(s),
   ref: (n) => Number.isInteger(n) && n >= 1 && n <= 250,
-  approved: (v) => v === true,
+  // A person's yes, or 'rule': no question, and the browser refuses it wherever one is needed.
+  approved: (v) => v === true || v === 'rule',
   value: (s) => typeof s === 'string' && s.length > 0 && s.length <= 4000 && !/\p{Cc}/u.test(s),
   direction: (s) => s === 'up' || s === 'down',
+  words: (s) => typeof s === 'string' && s.length <= 200 && !/\p{Cc}/u.test(s),
+  url: (s) => {
+    try { return typeof s === 'string' && s.length <= 2048 && !/[\s\p{Cc}]/u.test(s) && validOrigin(new URL(s).origin); } catch { return false; }
+  },
 };
 function command(data) {
   if (!record(data) || !Object.hasOwn(data, 'op') || typeof data.op !== 'string' || !Object.hasOwn(fields, data.op)) throw invalid();
