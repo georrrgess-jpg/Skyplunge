@@ -22,9 +22,6 @@ function make({ title, about, rows, ...rest }) {
   return { title, about, parts, ...rest };
 }
 
-/** The corners of a line cut off, and cut off again, until it is a curve. Its ends stay where they are. */
-const curved = (p, times = 3) => (times ? curved([p[0], ...p.slice(1).flatMap((b, i) => [0.25, 0.75].map((k) => [f(p[i][0] + (b[0] - p[i][0]) * k), f(p[i][1] + (b[1] - p[i][1]) * k)])), p.at(-1)], times - 1) : p);
-
 const planet = (name, r, orbit, secs, skin, note, more) => [`${name}: ball ${r} ${skin} orbits Sun ${orbit} ${secs}s spins ${f(r * 6 + 2)}s - ${note}`, more];
 
 /** The slope of the volcano, or a coat below it: rows of points around it, from the foot (0) to the mouth (1). @param out how far it stands off, for snow that lies on it */
