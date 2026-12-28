@@ -36,7 +36,7 @@ const SWITCHES = [
     return kept;
   }],
   ['quicker', 'turn on quicker ways', 'turn off quicker ways', async (b) => {
-    const { on } = await page('quicker', 'list')(b);
+    const on = await page('quicker', 'list')(b);
     assert.equal(b.told.findLast(([p]) => p === 'quicker')?.[1].on ?? true, on, 'the open page shows it');
     return on;
   }],
