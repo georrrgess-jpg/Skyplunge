@@ -101,3 +101,19 @@ test('a yes is for the job that has just asked, and does not begin the building 
   assert.equal(answered, 'second: true');
   assert.equal(await b.say('yes'), 'buildplan', 'and with no question open it begins the plan');
 });
+
+test('in the middle of a quiz a yes to the question of a job is no answer to the card', async (t) => {
+  const b = await together(t, { busy: true }), { asking } = b.parts.crew, { study } = b.parts, answers = [];
+  study.decks.add({ name: 'Biology', cards: [{ q: 'What makes most of the energy of a cell?', a: 'the mitochondria' }, { q: 'Where are the genes?', a: 'in the nucleus' }] });
+  await b.say('quiz me on biology');
+  assert.ok(study.quiz.going);
+  for (const [i, said] of ['yes', 'no'].entries()) {
+    void asking.ask(`Move ${i + 3} files to the Recycle Bin?`, null, { id: `a${i}`, title: 'Tidy my desktop', text: 'tidy my desktop' }).then((yes) => answers.push(yes));
+    await until(() => asking.open.some((q) => q.told && !q.answered));
+    assert.equal(await b.say(said), 'crew');
+    await until(() => answers.length > i);
+  }
+  assert.deepEqual(answers, [true, false]);
+  assert.equal(study.quiz.now.done, 0);
+  assert.ok(!study.quiz.now.flipped);
+});

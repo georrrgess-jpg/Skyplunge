@@ -1004,12 +1004,13 @@ module.exports = (ctx) => {
       && (able() || !parts.some((p) => p.kind === 'pc')) && !PAPERS.has(appOf(agent.front()));
   }
 
-  // A yes or a no to the question of a helper, while something else is in front.
-  talk.use({
-    order: 11,
+  // A yes or a no to the question of a helper, while something else is in front. Right after it was asked nobody else is
+  // meant: neither the card of a quiz nor the building plan that hangs there. Later on they may be, so then they go first.
+  for (const order of [4.46, 11]) talk.use({
+    order,
     match(text) {
       const to = asking.open.length ? asking.heard(text) : null;
-      if (!to) return null;
+      if (!to || (to.again && order < 11)) return null;
       if (to.again) return { care: 'soon', run: async () => (asking.tell(to.again), true) };
       const all = to.all || [[to.q, to.yes]], on = all.filter(([, yes]) => yes).length;
       return { care: 'soon', run: async () => (all.forEach(([q, yes]) => asking.answer(q.id, yes)), done(on > 1 ? 'Okay, they go on.' : to.yes ? `Okay${to.q.job && all.length === 1 ? `, “${short(to.q.job.title, 40)}” goes on` : ''}.` : 'Okay, I won’t.')) };

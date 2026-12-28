@@ -275,7 +275,7 @@ module.exports = function buildplanPart(ctx) {
       if (found) return { care: 'soon', run: () => start({ what: text }) };
       if (!up || wasAsked) return null;
       const w = says.during(text, { i: at().i, steps: up.plan.steps.length, joint: at().joint, near: !!holo().attention().near, id: up.id, past: up.past.length > 0 });
-      if (!w || (w.act === 'next' && ctx.parts?.crew?.asking?.heard(text)?.q)) return null; // another job has just asked: a yes is for that
+      if (!w) return null;
       return {
         care: ['next', 'back', 'close', 'print', 'pdf', 'undo'].includes(w.act) ? 'soon' : 'now',
         run: async () => {
