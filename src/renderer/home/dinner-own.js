@@ -54,7 +54,7 @@ export function shelf(t) {
     title.focus({ preventScroll: true });
   }
   // The drawing knows foods by their short names, and a line of a recipe says more than that.
-  const looks = (r) => ({ id: r.id, foods: r.foods || [], main: r.main });
+  const looks = (r) => ({ id: r.id, foods: r.foods || [], steps: r.steps });
 
   function row(r) {
     const more = ui.button('', () => ui.menu(more, [{ text: 'Change', run: () => review(r) }, { text: 'Delete', danger: true, run: () => remove(r, line) }]), 'quiet dinner-more');

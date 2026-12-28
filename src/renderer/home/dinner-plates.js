@@ -21,6 +21,12 @@ const SAUCES = [['red curry paste', '#ec8f55'], ['curry powder', '#eab54b'], ['g
 const BELOW = new Set(['grain', 'strand', 'flat', 'toast']), LAST = new Set(['slab', 'egg', 'curl', 'dollop']), GARNISH = new Set(['sprig', 'seed', 'wedge']);
 const MANY = { grain: 210, strand: 34, flat: 1, toast: 2, bean: 22, bit: 26, crumb: 26, cube: 13, coin: 9, strip: 9, stick: 9, leaf: 11, shred: 26, floret: 7, cap: 8, ring: 9, moon: 5, wedge: 2, slab: 4, egg: 2, curl: 6, dollop: 2, sprig: 7, seed: 40 };
 
+/** An egg lies there whole only when it is fried or boiled; beaten it is scrambled, or cannot be seen in the sauce or the crumbs. */
+function eggs(steps = []) {
+  const text = steps.join(' ');
+  if (/\bscrambl\w+|\bstir the eggs\b|\bomelet|\bfrittata/i.test(text) || /\bpour (?:the eggs|them) over\b|\beggs are set\b/i.test(text)) return ['crumb', '#fbd968', '#eab63f'];
+  return /\b(?:beat|whisk|beaten|dip|mix|combine)\b[^.]*\beggs?\b|\beggs?\b[^.]*\b(?:beaten|breadcrumbs)\b/i.test(text) ? null : LOOKS.eggs;
+}
 export function plate(recipe) {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 260;
@@ -67,7 +73,7 @@ export function plate(recipe) {
   round(0, -2, 122, 121, '#fffdf6');
   round(0, 0, 99, 98, '#e9e3d5');
   round(0, 1.5, 97, 96, '#fbf7ec');
-  const seen = recipe.foods.filter((f) => LOOKS[f]).map((f) => [f, ...LOOKS[f]]), flat = seen.some(([, shape]) => shape === 'flat' || shape === 'toast');
+  const seen = recipe.foods.filter((f) => LOOKS[f]).map((f) => [f, f === 'eggs' ? eggs(recipe.steps) : LOOKS[f]]).filter(([, l]) => l).map(([f, l]) => [f, ...l]), flat = seen.some(([, shape]) => shape === 'flat' || shape === 'toast');
   const sauce = !flat && SAUCES.find(([f]) => recipe.foods.includes(f));
   if (sauce) { round(0, 1, 86, 84, sauce[1]); round(-8, -8, 64, 58, '#ffffff1c'); }
   const layer = ([, shape]) => (BELOW.has(shape) ? 0 : GARNISH.has(shape) ? 3 : LAST.has(shape) ? 2 : 1);

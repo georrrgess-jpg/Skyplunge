@@ -101,7 +101,7 @@ export async function mount(el,opts) {
         h('div',{class:'daily-field'},h('b',{},'Where should the news come from?'),from),
         field('How it looks',chips('How it looks',[['picture','A picture with the first story'],['sunday','Longer on Sundays'],['monochrome','Black and white']],looks))),
       ui.acts({away:old && action('Cancel',() => { editing = false; show(state); },'quiet'),main:save}),
-      cost,ui.note('Some sites don’t allow this. I leave those out and tell you.'),ui.note('Your choices and your papers stay on this PC, encrypted.','safe'));
+      cost,ui.note('Some sites don’t let me read them. I leave those out and tell you which.','tip'),ui.note('Your choices and your papers stay on this PC, encrypted.','safe'));
   }
   /** @param again another edition on a day that has one */
   async function create(s,again = false) {

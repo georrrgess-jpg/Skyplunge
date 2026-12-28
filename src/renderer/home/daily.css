@@ -81,6 +81,7 @@
 .fill-more { display:block; margin:var(--gap-2) auto; }
 .daily-dialog:has(.fill-sample) { display:grid; gap:var(--gap-3); padding-top:var(--gap-3); }
 .fill-sample { border-radius:var(--r-2); box-shadow:inset 0 0 0 1px var(--line); max-height:46vh; }
+.daily-page .acts + .note { margin-top:var(--gap-3); }
 @container (max-width:580px) {
   .daily-grid { grid-template-columns:minmax(0,1fr); }
   .daily-box { padding:14px; }
