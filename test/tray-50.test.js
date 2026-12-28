@@ -17,13 +17,13 @@ for (const build of [trayMenu, barMenu]) {
     const now = { state: 'off' };
     const menu = build(now, does);
     const links = find(menu, 'Quick access').submenu;
-    assert.deepEqual(links.map((item) => item.label), ['Cost coach', 'Desktop tools', 'Dinner planner']);
+    assert.deepEqual(links.map((item) => item.label), ['Cost', 'Side panel', 'Dinner planner']);
     assert.equal(menu.length, build(now, actions(calls)).length + 1);
     assert.deepEqual(calls, []);
     for (const link of links) link.click({ id: 'other' });
     assert.deepEqual(calls, [['coach'], ['quick'], ['dinner']]);
     pages = ['coach'];
-    assert.deepEqual(find(build(now, does), 'Quick access').submenu.map((item) => item.label), ['Cost coach']);
+    assert.deepEqual(find(build(now, does), 'Quick access').submenu.map((item) => item.label), ['Cost']);
     pages = [];
     links[0].click();
     assert.equal(calls.length, 3, 'a stale menu cannot open an unavailable page');

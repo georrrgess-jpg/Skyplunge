@@ -16,9 +16,9 @@
 }
 [data-scene='horizon'] .hero .orbit { display: none; }
 .hero .greeting :is(h1, time, .lead-in) { overflow-wrap: anywhere; }
-.start-today { display: flex; align-items: center; flex-wrap: wrap; column-gap: 12px; margin-bottom: 4px; }
-.hero .start-today time { margin-bottom: 0; }
-.start-today .brief { margin: 0 -6px 0 auto; gap: 2px; }
+.start-today { display: flex; align-items: center; flex-wrap: wrap; gap: 0 14px; margin: 6px 0 2px; }
+.hero .start-today time { margin: 0; }
+.start-today .brief { margin: 0 0 0 -6px; gap: 2px; }
 .start-today .brief button { flex-wrap: wrap; padding: 3px 6px; font-size: var(--t-1); }
 .start-today .brief button > span { overflow-wrap: anywhere; }
 .start-saver { color: var(--tint); font-weight: var(--w-2); border-left: 1px solid var(--line-2); padding-left: 7px; }
@@ -38,12 +38,10 @@
 }
 .start-shortcuts svg + svg { width: 13px; height: 13px; color: var(--dust); margin-left: -4px; }
 @media (max-width: 720px) {
-  .start-today .brief { margin-left: -6px; }
   .start-shortcuts button { padding-inline: 9px; }
   .start-shortcuts svg { display: none; }
 }
 @media (max-width: 700px) {
-  .hero .start-today { margin-right: 58px; }
   #view .hero .start-today time { margin-right: 0; }
   :root[data-scene='plain'] #view .hero .portrait { zoom: .34; }
 }

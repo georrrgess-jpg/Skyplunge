@@ -63,9 +63,7 @@ export async function mount(el, { call, on, ui, go: navigate, ask, appearance, s
   horizon.setAttribute('preserveAspectRatio', 'none');
   const hero = h('section', { class: 'hero sky-line rim' }, horizon,
     h('div', { class: 'greeting' },
-      h('div', { class: 'start-today' }, date,
-        h('div', { class: 'brief' }, cost, saver)),
-      hello, lead, form, askBox.times, h('div', { class: 'start-under' }, askBox.first, shortcuts)), portrait);
+      hello, h('div', { class: 'start-today' }, date, h('div', { class: 'brief' }, cost, saver)), lead, form, askBox.times, h('div', { class: 'start-under' }, askBox.first, shortcuts)), portrait);
   const catalogue = capabilities({ index, ui, go, state, draft });
   /** Their own choice, then what they used last; and until there are four, the ones that show best what he can do. */
   const picks = (pins) => {

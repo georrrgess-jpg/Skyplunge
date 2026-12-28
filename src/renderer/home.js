@@ -596,8 +596,9 @@ const mine = ui.h('button', { class: 'mine', 'aria-haspopup': 'menu', 'aria-expa
 /** How many of them there is room for: the fixed ones and the foot always stay in sight. */
 function room4() {
   const style = getComputedStyle(nav), inside = nav.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
-  const row = entries.get(fixed[0]?.name)?.offsetHeight || 34;
-  return Math.max(0, Math.floor((inside - fixed.length * row - 30) / row));
+  const row = entries.get(fixed[0]?.name)?.offsetHeight || 34, own = mine.isConnected && getComputedStyle(mine);
+  const line = own ? mine.offsetHeight + parseFloat(own.marginTop) + parseFloat(own.marginBottom) : 36; // the word above them; in the narrow list only a stroke
+  return Math.max(0, Math.floor((inside - fixed.length * row - line) / row));
 }
 function list(open = current) {
   const all = chosen(), n = Math.min(all.length, room4()), show = all.slice(0, n);
@@ -612,7 +613,9 @@ function list(open = current) {
     return b;
   });
   const next = [...nav.querySelectorAll(':scope > .marker'), ...fixed.map((p) => entries.get(p.name)), ...(show.length ? [mine, ...rows] : [])];
+  const measured = mine.isConnected;
   if (next.length !== nav.children.length || next.some((el, i) => nav.children[i] !== el)) nav.replaceChildren(...next);
+  if (!measured && mine.isConnected) return list(open); // now it is known how much room its line takes
   stops();
 }
 // In a low window the narrow list has no room for the whole foot: the rest, and what the strip has no room for, stand behind “More”.
