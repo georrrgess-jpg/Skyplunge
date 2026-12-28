@@ -20,6 +20,8 @@ test('a room is furnished, in the colours that were said, and nobody is in it wh
     assert.ok(compose(wish, { ratio: 0.7 }).script.length, `${wish}, upright`);
   }
   assert.equal(at(compose('a living room with a green sofa').script, 'sofa').colour, '#4fa35b');
+  assert.ok(compose('a kitchen with yellow cupboards').sure, 'he draws it himself');
+  assert.deepEqual(compose('a bedroom with cabinets').missed, ['cabinets'], 'there are none in it');
   assert.equal(at(compose('a kitchen with yellow cupboards').script, 'counter').colour, at(compose('a yellow kitchen').script, 'counter').colour);
   assert.match(compose('a kitchen with a red table').script, /table [\d. ]+ #e5484d/);
   assert.match(compose('a cosy living room with a fireplace at night').script, /^light night.*\| fireplace /);
@@ -44,6 +46,12 @@ test('a street has houses on both sides and shines in the rain; a bridge stands 
   const train = compose('a train').script;
   assert.match(train, /\| rails 90 \| train /);
   assert.doesNotMatch(train, /road/);
+  // With somebody beside it, the rails lie under the train and behind their feet, and its engine is in the picture.
+  for (const wish of ['a man next to a train', 'a woman next to a red train', 'a train and a cow']) {
+    const { script } = compose(wish), rails = Number(/rails ([\d.]+)/.exec(script)[1]), [, x, y, how] = / train ([\d.]+) ([\d.]+) [\d.]+([^|]*)/.exec(script), [, feet] = / (?:man|woman|cow) [\d.]+ ([\d.]+)/.exec(script);
+    assert.ok(rails === Number(y) && feet - rails > 6, `${wish}: ${script}`);
+    if (/behind/.test(how)) assert.equal(/flip/.test(how), x < 50, `${wish}: the engine is on the side of whoever stands there`);
+  }
   for (const s of [street, train]) assert.deepEqual(paint(s, { w: 900, h: 600 }).unknown, []);
 });
 

@@ -166,6 +166,8 @@ const LOOKS = {
 };
 const STYLE = [[/\b(?:scandinavian|minimal(?:ist)?|modern|bright|clean|white|japandi)\b/, 'stone'], [/\b(?:rustic|cosy|cozy|warm|country|farmhouse|boho|bohemian|autumn)\b/, 'warm'], [/\b(?:coastal|beach|marine|nautical)\b/, 'blue'], [/\b(?:dark|moody|elegant|luxur(?:y|ious)|victorian|gentleman)\b/, 'deep'], [/\b(?:green|natural|botanical)\b/, 'sage']];
 const KNOWN = /\b(?:a|an|the|my|our|with|and|in|on|at|of|for|by|near|to|from|some|very|really|nice|small|large|big|little|tiny|huge|modern|cosy|cozy|bright|warm|rustic|scandinavian|minimal(?:ist)?|clean|white|japandi|country|farmhouse|boho|bohemian|autumn|coastal|beach|nautical|marine|dark|moody|elegant|luxury|luxurious|victorian|natural|botanical|beautiful|pretty|lovely|simple|old|new|style|styled|interior|design|room|house|home|apartment|flat|wooden|wood|floors?|walls?|colou?rs?|picture|drawing|night|evening|sunny|morning|daylight|day|light|plants?|windows?|curtains?|rugs?|carpet|cushions?|pillows?|books?|bookcase|book|shelf|shelves|bookshelf|bookshelves|fireplace|lamps?|sofa|couch|bed|double|tv|television|desk|chairs?|armchairs?|table|coffee|island|fridge|bathtub|tub|bath|mirror|full|lots|double|comfy|comfortable|quiet|looking|out|over|view)\b/g;
+// What only a kitchen has here.
+const ITS = { kitchen: /\b(?:cupboards?|cabinets?|counters?|worktops?)\b/g };
 
 /**
  * @param subjects finds the things that a sentence names, from compose
@@ -248,7 +250,7 @@ function interior(t, { subjects, rnd, ratio = 1.5, tint = 0, turn = 0, read, ali
   for (const o of found) if (o.colour && !guests.includes(o)) { const i = s.findIndex((x) => x.startsWith(`${o.name === 'table' && kind === 'living' ? 'coffeetable' : o.name} `)); if (i > 0 && o.name !== 'plant') s[i] = s[i].replace(/^(\w+(?: [\d.-]+){3})(?: #\w+)?/, `$1 ${o.colour}`); }
   // Whoever sits on something comes right after it, so that the table still stands in front.
   for (const x of extra) { const seat = /sitting:air/.test(x) || s.some((y) => /^(?:sofa|bed|armchair) /.test(y) && Math.abs(y.split(' ')[1] - x.split(' ')[1]) < 7 && Number(x.split(' ')[2]) < Number(y.split(' ')[2]) - 5) ? s.findIndex((y) => /^(?:sofa|bed) /.test(y)) : -1; if (seat > 0) s.splice(seat + 1, 0, x); else s.push(x); }
-  const missed = besides.replace(KNOWN, ' ').split(/\s+/).filter((w) => w && !read(w) && !found.some((o) => (o.words || [o.as, o.name, `${o.as}s`]).includes(w)) && !/^\d+$/.test(w));
+  const missed = besides.replace(KNOWN, ' ').replace(ITS[kind] || /$^/, ' ').split(/\s+/).filter((w) => w && !read(w) && !found.some((o) => (o.words || [o.as, o.name, `${o.as}s`]).includes(w)) && !/^\d+$/.test(w));
   s.push(`seed ${Math.floor(rnd() * 9000) + 1}`);
   return { script: s.join(' | '), sure: !missed.length, missed, subject: kind, room: true };
 }

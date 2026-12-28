@@ -478,7 +478,7 @@ function compose(wish, { seed = wish, alone: only = false, say = '', ratio = 1.5
     const extra = human ? ` ${one || skins[Math.floor(rnd() * 5)]}${f.old ? ' old' : ''}${hair || role ? '' : f.old ? ` ${pick('grey', 'white')} hair` : ` ${pick('black', 'brown', 'auburn', 'blond')} hair`}` : '';
     const says = f.name === 'person' && /man|woman|boy|girl|child|kid/.test(f.as) ? f.as : f.name;
     const locks = f.name === 'portrait' && !/\b(?:long|short|curly)\b/.test(dress) ? (/woman|girl/.test(f.as) ? (f.old ? ' bun' : pick(' long', ' long', ' curly', ' bun')) : f.old ? ' short' : pick(' short', ' short', ' curly')) : f.old && f.as === 'woman' && !/\b(?:long|short|curly)\b/.test(dress) ? ' bun' : '';
-    const alone = found.length === 1 && f.n === 1, turned = x > 55 && !BUILT.has(f.name) && f.name !== 'portrait' && !(alone && SPACE.has(f.name));
+    const alone = found.length === 1 && f.n === 1, turned = x > 55 && !BUILT.has(f.name) && f.name !== 'train' && f.name !== 'portrait' && !(alone && SPACE.has(f.name));
     return `${says} ${Math.round(x * 10) / 10} ${Math.round(y * 10) / 10} ${Math.round(size * 10) / 10}${f.colour || f.coat ? ` ${f.colour || f.coat}` : f.thing ? ` ${pick('#3f7fdc', '#4fa35b', '#8655c7', '#23a094')}` : ''}${f.thing ? ` ${f.thing}` : ''}${locks}${dress ? ` ${dress}` : ''}${extra}${f.pose ? ` ${f.pose}` : ''}${f.does ? ` ${f.does.filter(Boolean).join(':')}` : ''}${f.waves ? ' wave' : ''}${f.name === 'duck' && afloat && ['lake', 'sea', 'pond'].includes(where) ? ' swimming' : ''}${f.name === 'portrait' && /^(?:man|boy)$/.test(f.as) ? ' man' : ''}${(f.faces ?? turned) ? ' flip' : ''}${f.name === 'rocket' && where === 'space' ? ' turn:22' : ''}${o}`;
   };
   if (seat) {
@@ -511,7 +511,10 @@ function compose(wish, { seed = wish, alone: only = false, say = '', ratio = 1.5
       if (on.length) { desk.x = 50; laid.sort((a, b) => on.includes(a) - on.includes(b)); const off = 50 - on.reduce((sum, p) => sum + p.x, 0) / on.length; on.forEach((p) => (p.x += off)); }
       // Two that meet look at each other.
       if (laid.length === 2 && laid.every((p) => alive(p.f.name) && p.f.n === 1) && laid[0].f !== laid[1].f) for (const [p, q] of [laid, [...laid].reverse()]) if (KIND[p.f.name] || p.f.name === 'horse' || p.f.name === 'unicorn') p.f.faces = q.x < p.x;
-      s.push(...laid.map((p) => line(p.f, p.x, p.y, p.size, p.behind && !bare ? ' behind' : '')));
+      // A train with company: its rails lie under it and nobody stands on them. Behind somebody its engine is in the picture, and what goes out at the side is the last coach.
+      const train = laid.length > 1 && laid.find((p) => p.f.name === 'train');
+      if (train) { train.y -= train.behind ? 3 : 10; const at = s.indexOf(`rails ${front}`); if (at >= 0) s[at] = `rails ${Math.round(train.y * 10) / 10}`; laid.sort((a, b) => (b === train) - (a === train)); }
+      s.push(...laid.map((p) => line(p.f, p.x, p.y, p.size, `${p.behind && !bare ? ' behind' : ''}${p === train && p.behind && p.x < 50 ? ' flip' : ''}`)));
     }
   } else if (groups.length) s.push(`scatter 12 ${groups[0].name} 4 72 92 22 ${Math.round((SIZE[groups[0].name] || 50) * 0.62)}`);
   if (where === 'sea' && SWIMMERS.has(kind)) s.push(`waterline ${kind === 'dolphin' ? 80 : 74} 50 70`);
