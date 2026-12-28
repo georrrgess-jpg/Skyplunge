@@ -58,6 +58,9 @@ const USUAL = [
   [new RegExp(`^where(?:'s| is| has) (?:my |the )?${THING} window(?: gone)?$`, 'iu'), (m) => `switch to ${m[1]}`],
   [/^(?:i )?(?:want|need|would like|like)(?: to)? (?:see|know|check) (the weather|the time|my (?:tasks|list|calendar|e-?mails?|mail))\b(.*)$/i, (m) => `show me ${m[1]}${m[2]}`],
   [/^(?:show|tell|give|read) me (the weather|the forecast)\b(.*)$/i, (m) => `what's ${m[1]}${m[2]}`],
+  // What takes the room comes first; what goes is for them to say.
+  [/^(?:free up|make|clear up|i need) (?:some |more |a bit of )*(?:space|room)(?: on (?:my|the|this) (?:pc|computer|laptop|disk|drive|hard drive))?$/i, (m, { amid } = {}) => (amid ? null : "what's taking up space on my pc")],
+  [/^(?:my|the) (?:disk|drive|hard drive|pc|computer|laptop)(?:'s| is) (?:almost |nearly )?full$/i, () => "what's taking up space on my pc"],
   // In a browser that is the page, not all of their tabs.
   [/^(?:close|shut|get rid of) this$/i, (_, { browser }) => (browser ? 'close this tab' : 'close this window')],
   [/^(?:get rid of|lose|kill) (?:this|the) window$/i, () => 'close this window'],
@@ -100,6 +103,7 @@ const USUAL = [
   [/^what date is (?:it )?(next .+|this .+)$/i, (m) => `what's the date ${m[1]}`],
   [/^(.*\bto )([\w-]+)[\s,.]+(?:(?:no|actually|wait|sorry|i mean)[\s,.]+)+(?:make (?:it|that) )?([\w-]+)$/i, (m) => (/\d|^(?:ten|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|a hundred)/i.test(m[3]) ? `${m[1]}${m[3]}` : null)],
   [/^mute it(?: (?:again|back))?$/i, () => 'mute'],
+  [/^(?:kill|cut) the (?:sound|audio|noise)$/i, () => 'mute'],
   [/^(?:get|come|go|take (?:me|it)|bring (?:me|it)) out of full ?screen(?: mode)?$/i, () => 'exit full screen'],
   // "Chrome." "Spotify now." "Downloads folder.": a name and nothing else is a wish to see it.
   [new RegExp(`^(?:the |my )?${THING}(?: (?:app|website))?(?: (?:now|quick))?$`, 'iu'), (m, { named }) => (EVERYDAY.test(m[1]) || NO_NAME.test(m[1]) || !named?.(m[1]) ? null : `open ${m[1]}`)],

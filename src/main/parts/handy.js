@@ -133,7 +133,8 @@ module.exports = (ctx) => {
     /** A program that hangs is ended by Windows, after a yes: what is not saved in it is lost. */
     async kill({ who }) {
       const all = input.listWindows?.() || [], w = who ? all.find((x) => x.exe && fits(x, who)) : front();
-      if (!w) return who && known(who) && !hidden(all) ? say(`${known(who)} isn’t open.`) : null;
+      // "Kill the sound" sounds a little like a program, and is none.
+      if (!w) return who && known(who)?.toLowerCase().replace(/^microsoft /, '') === who.toLowerCase() && !hidden(all) ? say(`${known(who)} isn’t open.`) : null;
       const exe = String(w.exe || '').replace(/\.exe$/i, '').toLowerCase(), name = known(who) || pageTitle(w.title).split(/\s[-–—|]\s/).at(-1) || exe;
       if (!/^[\w .+()&-]{1,60}$/.test(exe) || NEVER.has(exe) || exe === 'applicationframehost') return null;
       if (!(await sure(`Force ${name} to close, all of its windows? What isn’t saved in it is lost.`))) return say('Okay, it stays open.');
