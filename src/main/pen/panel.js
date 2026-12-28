@@ -8,7 +8,7 @@ const { grown } = require('../ease');
 const { letGo, onLeft } = require('../input/own');
 const lay = require('../placing/layout');
 
-const WIDTH = 384, SMALL = 336, HEIGHT = 640, PAD = 24, EDGE = 12;
+const WIDTH = 384, SMALL = 336, HEIGHT = 680, PAD = 24, EDGE = 12;
 const LOOK_MS = 40, CARET_MS = 1600, LEAVE_MS = 180, SLIDE_MS = 220;
 const STEADY_MS = 5000; // so long it stays where they have just dragged it, whatever is written under it
 const LEAST = 0.8, MOST = 1.6; // how small and large it may be made

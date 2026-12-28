@@ -144,6 +144,11 @@ for (const [name, settings, large] of [['dark', { look: 'dark' }, 1], ['light', 
       assert.ok(seen.wide <= 1, 'nothing beside the panel');
       await shot(`${name}-${tab}`);
     }
+    // What it is for is read without scrolling, also while a text is being typed.
+    if (large === 1) assert.ok(await p.evaluate(() => {
+      const line = [...document.querySelectorAll('p')].find((e) => e.checkVisibility() && /Made to be watched/.test(e.textContent)).getBoundingClientRect();
+      return line.bottom <= document.getElementById('panel').getBoundingClientRect().bottom - 4;
+    }), 'the honest line is under the edge');
     assert.deepEqual(p.errors, []);
   });
 }
