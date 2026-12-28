@@ -600,7 +600,7 @@ function room4() {
   const line = own ? mine.offsetHeight + parseFloat(own.marginTop) + parseFloat(own.marginBottom) : 36; // the word above them; in the narrow list only a stroke
   return Math.max(0, Math.floor((inside - fixed.length * row - line) / row));
 }
-function list(open = current) {
+function list(open = missed.name || current) {
   const all = chosen(), n = Math.min(all.length, room4()), show = all.slice(0, n);
   const here = n > 0 && there.find((p) => p.name === open && p.at);
   if (here && !show.includes(here)) show[n - 1] = here; // the page that is open is among them in any case
@@ -682,7 +682,7 @@ api.on('account-changed', () => {
 
 new ResizeObserver(([entry]) => {
   const visible = entry.contentRect.width > 0;
-  if (visible) list(), mark(current); // it may have come back from a drawer or side panel, and a taller window has room for more
+  if (visible) list(), mark(missed.name || current); // it may have come back from a drawer or side panel, and a taller window has room for more
   glideTo.forEach((move) => move({ time: 1 }));
 }).observe(nav);
 // Up and down go through the list, as in any other, and Home and End to its ends.

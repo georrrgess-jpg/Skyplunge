@@ -63,7 +63,7 @@ test('a switch is switched by its words as well, and goes back when it could not
   assert.match(await first.evaluate((b) => document.getElementById(b.getAttribute('aria-describedby')).textContent), /costs nothing/);
   await page.evaluate(() => document.querySelector('.card').append(ui.switchRow({ title: 'Broken', on: false, change: async () => { throw Error('That did not work.'); } })));
   await page.getByText('Broken').click();
-  await page.getByText('That did not work.').waitFor();
+  await page.locator('#toast').getByText('That did not work.').waitFor(); // it is told to a reader as well
   assert.equal(await page.getByRole('switch', { name: 'Broken' }).getAttribute('aria-checked'), 'false');
 });
 

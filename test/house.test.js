@@ -72,6 +72,8 @@ test('seven entries and the foot are always in sight, also in a window 700 pixel
     assert.deepEqual(seen.slice(0, 7), FIXED, JSON.stringify(o));
     assert.deepEqual(seen.filter((n) => FOOT.includes(n)).sort(), [...foot].sort());
     assert.deepEqual(own, (o.pins || []).slice(0, own.length), 'what is pinned stands in their order');
+    await settle(p);
+    assert.deepEqual(await p.evaluate(() => [document.querySelector('#nav [aria-current]')?.dataset.page, document.querySelector('#nav .marker').offsetHeight > 20 && Number(getComputedStyle(document.querySelector('#nav .marker')).opacity)]), ['start', 1], 'and the one that is open is marked');
     assert.ok(own.length <= 5, 'and never more than five');
     if (o.pins && !o.height) assert.ok(own.length >= 3, `${own.length} of them fit, ${JSON.stringify(o)} ${seen}`);
     assert.deepEqual(over, []);
