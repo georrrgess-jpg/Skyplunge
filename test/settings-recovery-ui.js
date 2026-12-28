@@ -32,12 +32,14 @@ function preload({ settings, ease }) {
 let browser;
 test.before(() => { browser = launch(); });
 test.after(() => browser.close());
-async function open(t, narrow = false) {
+/** @param part the one of the list that is opened: one stands on the page at a time */
+async function open(t, narrow = false, part = 'Keys and updates') {
   const page = await browser.page(t);
   const settings = { ...DEFAULTS, usual: DEFAULTS, hasKey: true, keyHint: '…1234', onboarded: true, motion: 'less',
     ...(narrow ? { look: 'light', contrast: 'high', textSize: 200, typeface: 'easy' } : { look: 'dark' }) };
   await page.open('home', narrow ? 400 : 1140, narrow ? 440 : 800, preload, { settings, ease: easeOf(settings, {}, { zoomed: true }) });
-  await page.waitFor(() => document.querySelector('#saveKey')?.checkVisibility());
+  await page.waitFor(() => document.querySelectorAll('#jump a').length > 1 && document.querySelector('#s-often h2'));
+  await page.evaluate((name) => [...document.querySelectorAll('#jump a')].find((a) => a.textContent === name).click(), part);
   return page;
 }
 
@@ -121,7 +123,7 @@ test('a saved key awaiting credit, private diagnostic and in-flight edits stay d
 });
 
 test('unsaved writing survives a settings refresh, and a failed switch goes back', async (t) => {
-  const page = await open(t);
+  const page = await open(t, false, 'Writing');
   await page.evaluate(() => {
     window.reply.set = async () => { throw Error('fixture-private'); };
     document.querySelector('#ownWords').focus();
@@ -136,7 +138,8 @@ test('unsaved writing survives a settings refresh, and a failed switch goes back
   assert.equal(await page.evaluate(() => document.querySelector('#ownWords').value), 'Example writing.');
   assert.equal(await page.evaluate(() => document.querySelector('#updates').checked), DEFAULTS.updates);
   assert.match(await page.evaluate(() => document.querySelector('#toast').textContent), /disk space/);
-  for (const id of ['inkSize', 'textSize']) {
+  for (const [id, part] of [['inkSize', 'Look'], ['textSize', 'Accessibility']]) {
+    await page.evaluate((name) => [...document.querySelectorAll('#jump a')].find((a) => a.textContent === name).click(), part);
     const before = await page.evaluate((id) => {
       const field = document.getElementById(id);
       field.focus();
@@ -148,6 +151,7 @@ test('unsaved writing survives a settings refresh, and a failed switch goes back
   assert.equal(await page.evaluate(() => document.body.textContent.includes('fixture-private')), false);
   await page.evaluate(() => {
     delete window.reply.set;
+    [...document.querySelectorAll('#jump a')].find((a) => a.textContent === 'Writing').click();
     document.querySelector('.save-retry button').focus();
   });
   await page.keyboard.press('Enter');
@@ -167,7 +171,10 @@ test('search suggestions take the keyboard to the selected control or section', 
   }
   assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('#settings [role=radiogroup]')].filter((g) =>
     [...g.querySelectorAll('[role=radio]')].filter((b) => b.tabIndex === 0).length !== 1).map((g) => g.id)), []);
-  await page.evaluate(() => document.querySelector('#mouse [aria-checked=true]').focus());
+  await page.evaluate(() => {
+    [...document.querySelectorAll('#jump a')].find((a) => a.textContent === 'How I work').click();
+    document.querySelector('#mouse [aria-checked=true]').focus();
+  });
   await page.keyboard.press('ArrowDown');
   assert.equal(await page.evaluate(() => document.activeElement.matches('#mouse [tabindex="0"][aria-checked=true][data-v=instant]')), true);
   assert.deepEqual(page.errors, []);

@@ -23,16 +23,23 @@
 #none .says { display: flex; justify-content: center; margin-top: 8px; }
 #none .near { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 #found:empty { display: none; }
-#settings section { margin-bottom: 40px; scroll-margin-top: 116px; }
-#settings section > h2 { font-size: var(--t-4); font-weight: var(--w-2); letter-spacing: -0.02em; line-height: var(--lh-1); margin: 0 2px 14px; display: grid; grid-template-columns: 20px 1fr; align-items: center; column-gap: 12px; }
-#settings section > h2:has(+ .lead) { margin-bottom: 0; }
-#settings section > h2 svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; color: var(--dust); }
-.lead { position: relative; margin: 6px 2px 14px 34px; font-size: var(--t-2); line-height: var(--lh); color: var(--dust); text-wrap: pretty; }
+#settings > :is(section, #s-often, #s-else) { margin-bottom: 40px; }
+#settings > * > h2 { margin: 0 2px var(--gap-3); font-size: var(--t-4); font-weight: var(--w-2); letter-spacing: -0.02em; line-height: var(--lh-1); }
+#settings h2:has(+ .lead) { margin-bottom: 0; }
+.lead { margin: 6px 2px 14px; font-size: var(--t-2); line-height: var(--lh); color: var(--dust); text-wrap: pretty; }
+/* One part at a time. The others are out of sight, but still there for the search, for Ctrl K and for Bob, who leads to them. */
+#settings { position: relative; }
+#settings > [inert] { position: absolute; inset: 0 0 auto; height: 0; margin: 0; overflow: clip; }
+.finding #s-often, body:not(.finding) #s-else { display: none; }
+#s-often .notice { margin-bottom: var(--gap-3); }
+.line.him { justify-content: flex-start; gap: var(--gap-3); }
+.line.him > span { flex: 1; }
+.line.him > canvas { flex: none; margin-left: -4px; }
 .line b { font-weight: inherit; }
 .pair { display: flex; gap: 8px; flex: none; }
 
 .line { display: flex; align-items: center; justify-content: space-between; gap: 24px; min-height: 64px; padding: 13px 0; font-weight: var(--w-2); letter-spacing: -0.006em; }
-.line + .line, .line + .stack, #wakeTry + .line, .stage + .line, .themes + .later { border-top: 1px solid var(--line); }
+.line + .line, .line + .stack, #wakeTry + .line, .stage + .line { border-top: 1px solid var(--line); }
 .line small, .stack small { display: block; max-width: 56ch; margin-top: 2px; font-size: var(--t-2); line-height: var(--lh); font-weight: var(--w); letter-spacing: 0; color: var(--dust); text-wrap: pretty; }
 /* What is wrong with it, and the press that mends it. */
 #settings .trouble { display: flex; align-items: center; justify-content: space-between; gap: 8px 20px; flex-wrap: wrap; margin: -2px 0 14px; padding: 9px 10px 9px 14px; border-radius: var(--r-2); font-size: var(--t-2); line-height: var(--lh); color: var(--cream); background: color-mix(in srgb, var(--amber) 11%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--amber) 30%, transparent); }
@@ -68,14 +75,6 @@
 .money { display: flex; align-items: center; gap: 8px; flex: none; color: var(--dust); }
 .money .input { width: 96px; color: var(--cream); }
 
-/* Each choice is Bob himself in that light. */
-.themes { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; padding: 14px 0; margin: 0 -8px; }
-.themes button { display: grid; justify-items: center; gap: 2px; padding: 10px 0 11px; border-radius: var(--r-3); font-size: var(--t-2); font-weight: var(--w-2); color: var(--dust); transition: background var(--d-quick), color var(--d-quick); }
-.themes canvas { transition: scale var(--d-move) var(--spring); }
-.themes button:hover { color: var(--cream); }
-.themes button:hover canvas { scale: 1.06; }
-.themes button[aria-checked='true'] { background: linear-gradient(180deg, color-mix(in srgb, var(--a) 22%, transparent), color-mix(in srgb, var(--a) 7%, transparent)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--a) 44%, transparent); color: var(--cream); font-weight: var(--w-2); }
-
 #stage { height: 124px; margin: 4px 0 10px; border-radius: var(--r-2); display: grid; place-items: center; overflow: hidden; background: linear-gradient(var(--desk-2), var(--desk-2)) 0 0 / 100% 22px no-repeat, var(--desk); box-shadow: inset 0 0 0 1px var(--line); }
 .sample { position: relative; margin-top: 18px; padding: 0.56em 0.9em 0.6em; border-radius: 0.86em; font-weight: var(--w-2); line-height: 1.28; letter-spacing: -0.014em; white-space: nowrap; color: var(--on); background: linear-gradient(180deg, color-mix(in srgb, var(--fill) 80%, white), var(--fill) 70%); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 0 0 1.3px rgba(255, 255, 255, 0.62), 0 10px 22px -8px rgba(24, 20, 44, 0.5); }
 .sample.glass { color: #f6f5f2; background: radial-gradient(6em 3.4em at 0 0, color-mix(in srgb, var(--bob-2) 26%, transparent), transparent), linear-gradient(180deg, #1d1f28, #13141a 80%); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 0 0 1.3px rgba(255, 255, 255, 0.2), 0 10px 22px -8px rgba(24, 20, 44, 0.5); }
@@ -100,9 +99,11 @@ input[type='range']::-webkit-slider-thumb { transition: scale var(--d-move) var(
 .usual { display: inline-block; margin-top: 4px; font-size: var(--t-2); font-weight: var(--w-2); }
 #settings h3 { margin: 24px 2px 10px; font-size: var(--t-3); font-weight: var(--w-2); line-height: var(--lh); color: var(--cream); }
 #settings h2 + .lead + h3 { margin-top: 0; }
+#allKeys { padding: var(--gap-3) 0 var(--gap-4); border-top: 1px solid var(--line); }
+#allKeys[hidden] { display: none; }
 #settings .key-sheet h3 { margin: 0 0 2px; font-size: var(--t-2); color: var(--dust); }
 #settings .key-sheet { font-weight: var(--w); letter-spacing: 0; }
-#settings .key-sheet section { margin-bottom: 16px; scroll-margin: 0; }
+#settings .key-sheet section { margin-bottom: 16px; }
 #shortcut { min-width: 150px; }
 #shortcut.takes { box-shadow: inset 0 0 0 2px var(--tint); }
 small.bad { color: var(--coral); }
@@ -129,10 +130,10 @@ small.bad { color: var(--coral); }
   #settings { display: grid; grid-template-columns: 184px minmax(0, 1fr); column-gap: 32px; }
   #settings:has(> .page-head) { align-content: start; }
   #settings > .page-head { grid-column: 1 / -1; margin-bottom: 28px; }
-  #settings > .tools { grid-area: 2 / 1 / span 30; align-self: start; top: 0; margin: 0 0 0 -10px; padding: 0; background: none; box-shadow: none; }
+  #settings > .tools { grid-area: 2 / 1 / span 40; align-self: start; top: 0; margin: 0 0 0 -10px; padding: 0; background: none; box-shadow: none; }
   #none, #told { grid-column: 2; }
   #told { margin-top: 0; }
-  #settings > section { grid-column: 2; min-width: 0; scroll-margin-top: 24px; }
+  #settings > :is(section, #s-often, #s-else) { grid-column: 2; min-width: 0; }
   #jump { flex-direction: column; margin-top: 12px; }
 }
 
@@ -140,9 +141,9 @@ small.bad { color: var(--coral); }
 
 /* Only what was looked for */
 .finding #settings h3 ~ .card { margin-top: 12px; }
-.finding #settings > section:not(:has(.hit)), .finding .miss, .finding #settings h3:not(.key-sheet h3) { display: none !important; }
+.finding #settings > :is(section, #s-else):not(:has(.hit)), .finding .miss, .finding #settings h3:not(.key-sheet h3) { display: none !important; }
 @media (max-width: 1079px) { .finding #jump { display: none; } }
-.finding .line, .finding .stack, .finding .later { border-top-color: transparent !important; }
+.finding .line, .finding .stack { border-top-color: transparent !important; }
 
 @media (max-width: 860px) {
   .tools { top: -22px; }
@@ -157,7 +158,6 @@ small.bad { color: var(--coral); }
   .line > .seg { max-width: 100%; }
 }
 @media (max-width: 620px) {
-  .themes { grid-template-columns: repeat(3, 1fr); }
   .line > :is(.input, .pair, .range, .inks) { max-width: 100%; }
   .line > .range input { min-width: 0; }
   .inks, .line > .pair { flex-wrap: wrap; }
@@ -168,7 +168,6 @@ small.bad { color: var(--coral); }
   .line > .seg button { padding-inline: 7px; white-space: normal; text-wrap: balance; }
 }
 @media (max-width: 430px) {
-  .themes { grid-template-columns: repeat(2, 1fr); }
   #settings .line .seg { display: grid; grid-auto-flow: row; grid-auto-columns: 1fr; width: 100%; }
   #settings .line .seg button, #version .btn { white-space: normal; }
   #keyForm .field { flex-direction: column; }
@@ -176,5 +175,4 @@ small.bad { color: var(--coral); }
 }
 @media (max-height: 520px) and (max-width: 1079px) {
   .tools { position: static; }
-  #settings section { scroll-margin-top: 24px; }
 }

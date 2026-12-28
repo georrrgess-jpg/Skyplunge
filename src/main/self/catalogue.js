@@ -22,7 +22,7 @@ function rows(html) {
     const section = /^<section id="([\w-]+)"/.exec(part)[1], title = plain(/<h2>(.*?)<\/h2>/.exec(part)?.[1]);
     titles.set(section, title);
     const about = plain(/<p class="lead">(.*?)<\/p>/.exec(part)?.[1]);
-    for (const row of part.split(/(?=<(?:label|div) class="(?:line|stack|themes|inks)\b)/).slice(1)) {
+    for (const row of part.split(/(?=<(?:label|div) class="(?:line|stack|inks)\b)/).slice(1)) {
       const name = plain(/<span>(?:<b[^>]*>)?([^<]+)/.exec(row)?.[1]), help = plain(/<small[^>]*>(.*?)<\/small>/s.exec(row)?.[1]), find = /data-find="([^"]*)"/.exec(row)?.[1] || '';
       const values = [...row.matchAll(/<button data-v="([^"]*)">([^<]+)/g)].map((m) => [m[1], plain(m[2])]), options = [...row.matchAll(/<option value="([^"]*)">([^<]+)/g)].map((m) => [m[1], plain(m[2])]);
       const number = (what) => (new RegExp(`\\b${what}="([\\d.]+)"`).exec(row) || [])[1];
@@ -92,8 +92,8 @@ function build() {
 
   // What the page shows in a way of its own: colours, and a list that depends on the PC.
   const special = {
-    accent: { name: 'My colours', values: THEMES.map((t) => [t.a, t.name, t.say.split(',').map((s) => literal(s.trim())).join('|')]) },
-    inkColour: { name: 'Colour of my writing', values: Object.entries(INKS).map(([name, v]) => [v, name, v ? '' : "your(?: own)? colou?rs?|match(?:ing)?|(?:the )?same"]) },
+    accent: { name: 'My colors', values: THEMES.map((t) => [t.a, t.name, t.say.split(',').map((s) => literal(s.trim())).join('|')]) },
+    inkColour: { name: 'Color of my writing', values: Object.entries(INKS).map(([name, v]) => [v, name, v ? '' : "bob(?:'s)? colou?rs?|your(?: own)? colou?rs?|match(?:ing)?|(?:the )?same"]) },
     browser: { values: [['', 'The one Windows uses'], ...Object.entries(BROWSERS)] },
   };
   const parts = new Map(PARTS.flatMap(([group, , , rs]) => rs.filter((r) => r.k).map((r) => [r.k, { ...r, group }])));

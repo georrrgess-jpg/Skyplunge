@@ -14,7 +14,7 @@ test('one setting: set, said, shown from what to what, and taken back with a wor
   const b = await himself(t), c = await b.say('use a green colour');
   assert.equal(b.get('accent'), '#5FD9A0');
   assert.equal(c.text, 'I’m green now.');
-  assert.deepEqual([c.card.type, c.card.rows.map(row), c.card.rows[0].from, c.card.rows[0].to, c.acts.map((a) => a.label)], ['changed', ['My colours: Sunrise > Lagoon'], '#FFB020', '#5FD9A0', ['Undo']]);
+  assert.deepEqual([c.card.type, c.card.rows.map(row), c.card.rows[0].from, c.card.rows[0].to, c.acts.map((a) => a.label)], ['changed', ['My colors: Sunrise > Lagoon'], '#FFB020', '#5FD9A0', ['Undo']]);
   const back = await b.say('put it back');
   assert.equal(b.get('accent'), '#FFB020');
   assert.match(back.text, /^Back\. I’m orange now\.$/);
@@ -203,7 +203,7 @@ test('“something for the evening” out of nowhere may be a film, so he only o
 
 // --- what needs a yes -------------------------------------------------------------------------------------------------------
 const LOOSER = [
-  ['never ask me before sending', 'approval', 'never', {}], ['raise your spending limit to 5 dollars', 'budget', 5, {}], ['set your daily limit to 20 dollars', 'easyAfter', 20, {}],
+  ['never ask me before sending', 'approval', 'never', {}], ['raise your spending limit to 10 dollars', 'budget', 10, {}], ['set your daily limit to 20 dollars', 'easyAfter', 20, {}],
   ['show yourself in screen recordings', 'seen', true, {}], ['start with Windows', 'launchAtLogin', true, {}], ['turn on Rewind', 'rewind', true, {}], ['only ask me before risky steps', 'approval', 'risky', { approval: 'always' }],
 ];
 test('what loosens his care, costs more or shows more is changed after a yes, and not without', async (t) => {
@@ -222,7 +222,7 @@ test('the way back to something looser asks as well, and the careful way never d
   const b = await himself(t);
   assert.ok(!(await b.say('set your spending limit to 50 cents')).asks);
   assert.equal(b.get('budget'), 0.5);
-  assert.match((await b.say('undo')).asks, /\$1 instead of \$0\.50/);
+  assert.match((await b.say('undo')).asks, /\$5 instead of \$0\.50/);
   await b.answer(false);
   assert.equal(b.get('budget'), 0.5);
   assert.ok(!(await b.say('ask me before every step')).asks);
@@ -282,7 +282,7 @@ test('the model can look, set and open, and asks for the same yes, for what was 
   await assert.rejects(run('set spending limit = 50'), /only loosened when they ask for it themselves/);
   assert.equal(b.agent.approval ?? null, null);
   // What asks no question is still theirs to say: his memory, his checking of his own work, even his looks.
-  for (const line of ['set check my own work = off', 'set memory = off', 'set check for updates = off', 'set pace = Fast', 'set dark or light = light']) await assert.rejects(run(line), /they have not asked for a change of/, line);
+  for (const line of ['set check my own work = off', 'set memory = off', 'set check for updates = off', 'set pace = Best', 'set dark or light = light']) await assert.rejects(run(line), /they have not asked for a change of/, line);
   b.agent.wish = 'make yourself look nicer with the colours of this page';
   await run('set dark or light = light');
   assert.equal(b.get('look'), 'light');
@@ -295,13 +295,13 @@ test('the model can look, set and open, and asks for the same yes, for what was 
   b.agent.history = [];
   // They said it: then it is a question, and a job beside may not even ask.
   b.agent.wish = 'look up what this costs and raise your spending limit so that it fits';
-  await assert.rejects(run('set spending limit = 3', { wish: b.agent.wish }), /only loosened/);
-  const going = run('set spending limit = 3');
+  await assert.rejects(run('set spending limit = 8', { wish: b.agent.wish }), /only loosened/);
+  const going = run('set spending limit = 8');
   await sleep(5);
-  assert.match(b.agent.approval?.question || '', /\$3 instead of \$1/);
+  assert.match(b.agent.approval?.question || '', /\$8 instead of \$5/);
   b.agent.answer(true);
   await going;
-  assert.equal(b.get('budget'), 3);
+  assert.equal(b.get('budget'), 8);
 });
 test('his own settings cost the model nothing where nobody speaks of them', () => {
   const { when } = require('../src/main/packs/own');
@@ -369,4 +369,18 @@ test('a press can do no more than the buttons he has shown', async (t) => {
   await sleep(5);
   assert.ok(b.agent.approval, 'and what needs a yes needs it here as well');
   b.agent.answer(false);
+});
+
+// --- the cost ---------------------------------------------------------------------------------------------------------------
+test('the pace by voice: Cheapest takes the voice along, and undo brings all of it back', async (t) => {
+  const b = await himself(t, { voice: 'natural', conversation: 'natural' });
+  const said = await b.say('work the cheapest way');
+  assert.match(said.text, /cheapest way/);
+  assert.deepEqual([b.get('pace'), b.get('voice'), b.get('conversation')], ['saver', 'windows', 'quick']);
+  await b.say('undo');
+  assert.deepEqual([b.get('pace'), b.get('voice'), b.get('conversation')], ['smart', 'natural', 'natural']);
+  await b.say('work at your best');
+  assert.equal(b.get('pace'), 'best');
+  await b.say('switch to balanced mode');
+  assert.equal(b.get('pace'), 'smart');
 });

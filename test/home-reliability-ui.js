@@ -119,14 +119,14 @@ test('a delayed Settings load has a visible heading and cannot take focus after 
   await p.waitFor(() => window.release && document.querySelector('#view .bones')?.checkVisibility());
   assert.equal(await p.evaluate(() => document.activeElement.textContent),'Settings');
   await ctrl(p,'3'); // Start, Tasks, Cost coach
-  await p.waitFor(() => document.body.dataset.page === 'coach' && document.querySelector('.coach-summary')?.checkVisibility());
+  await p.waitFor(() => document.body.dataset.page === 'coach' && document.querySelector('.cost-page')?.checkVisibility());
   await p.evaluate(() => window.release());
   await p.waitFor(() => !!document.querySelector('#settings #find'));
   await p.evaluate(async () => {
     await import('./settings.js');
     await new Promise(requestAnimationFrame);
   });
-  assert.equal(await p.evaluate(() => document.activeElement.textContent),'Cost coach');
+  assert.equal(await p.evaluate(() => document.activeElement.textContent),'Cost');
   assert.equal(await p.evaluate(() => document.querySelector('#settings').hidden),true);
   assert.deepEqual(p.errors,[]);
 });

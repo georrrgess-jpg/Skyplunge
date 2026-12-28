@@ -24,9 +24,12 @@ const dollars = (n) => `${Number(n.toFixed(2))} dollar${n === 1 ? '' : 's'}`;
 const noon = (day) => new Date(`${day}T12:00:00`);
 const list = (names) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0]);
 
+/** What is not there yet, right after the start, counts as nothing. */
+const NONE = { days: [], week: [], dearest: [], kept: [], sums: {}, spent: 0, soFar: 0, rate: 0, level: 'balanced', usual: 'balanced', price: null };
+
 export async function mount(el, { ui, call, go, on }) {
   const { h, head, button, section, card, row, columns, bars, note, field, fields, input, input: Input, toast, link, ICONS, icon } = ui;
-  let view = await call('view'), left = false, only = !!view.today, turn = 0, stamp = new Date().toDateString();
+  let view = { ...NONE, ...(await call('view')) }, left = false, only = !!view.today, turn = 0, stamp = new Date().toDateString();
   const said = h('p', { class: 'co-said', role: 'status' }, view.report || ''), first = h('div'), dear = h('div'), way = h('div'), sums = h('div');
   el.classList.add('cost-page');
   el.append(head('Cost', 'What I cost you, and how to pay less.'), said, first, dear, way, sums,

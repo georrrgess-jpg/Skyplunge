@@ -336,7 +336,7 @@ test('every button has a name, and motion can be switched off', () => {
 
 test('every setting has its place, a heading above it and something to find it by', () => {
   const html = read('settings.html'), js = read('settings.js');
-  for (const id of ['key', 'saveKey', 'getKey', 'accent', 'inkSize', 'inkColour', 'micId', 'voice', 'pace', 'mouse', 'approval', 'budget', 'instructions', 'town', 'units', 'shortcut', 'launchAtLogin', 'version', 'look']) {
+  for (const id of ['key', 'saveKey', 'getKey', 'inkSize', 'inkColour', 'micId', 'voice', 'pace', 'mouse', 'approval', 'budget', 'instructions', 'town', 'units', 'shortcut', 'launchAtLogin', 'version', 'look']) {
     assert.strictEqual(html.split(`id="${id}"`).length, 2, id);
   }
   // Everything the script reaches for is there.
