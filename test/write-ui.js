@@ -20,7 +20,7 @@ async function show(t, page, o = {}) {
 
 for (const [width, theme] of [[1180, 'dark'], [460, 'light']]) test(`a pasted mail becomes a template, ${theme} at ${width}`, { skip, timeout: 90000 }, async (t) => {
   const r = await show(t, 'templates', { width, theme, height: 1000 }), { p } = r;
-  await p.getByText('No templates yet').waitFor();
+  await p.getByText('No templates yet').first().waitFor();
   await clean(r, `templates empty ${width}`);
   await p.getByLabel('A text for a new template').fill(all[0].text);
   await r.press('Find what changes');
@@ -55,7 +55,7 @@ for (const [width, theme] of [[1180, 'dark'], [460, 'light']]) test(`a pasted ma
   await p.locator('.tp-paper').waitFor();
   await p.getByRole('textbox', { name: /^Mark \(/ }).fill('the');
   await r.press('Save');
-  await p.getByText(/So short a word/).waitFor();
+  await p.getByText(/So short a word/).first().waitFor();
   await p.getByRole('textbox', { name: /^Mark \(/ }).fill(';offer');
   await r.press('Save');
   await p.locator('.tp-list .row', { hasText: 'Offer' }).waitFor();
