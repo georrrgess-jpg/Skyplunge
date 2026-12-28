@@ -137,7 +137,7 @@ test('Writing · words that were still being written are kept when the page is l
     box.value = 'Kind regards from the workshop';
     box.dispatchEvent(new Event('input', { bubbles: true }));
   });
-  await p.evaluate(() => { [...document.querySelectorAll('button, a')].find((b) => b.textContent.trim() === 'Settings').click(); });
+  await p.evaluate(() => { document.querySelector('#side [data-page=settings]').click(); });
   await p.waitFor(() => window.asked.some(([n]) => n === 'leave'));
   assert.deepEqual(await p.evaluate(() => [window.writing.prefs.snippets, window.asked.map(([n]) => n)]), [['Kind regards from the workshop'], ['save', 'leave']]);
 });

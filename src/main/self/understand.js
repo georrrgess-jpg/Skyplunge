@@ -259,20 +259,24 @@ const BACK = re('(?:go|step|take me|move|switch)? ?back(?: (?:a page|one page|to
 const FORTH = re('(?:go |step )?forward(?: (?:a page|one page|again))?|(?:the )?next page');
 const CLOSE = re("(?:close|hide|shut|get rid of|dismiss)(?: down)? (?:your|bob's|the bob|bob|this) ?(window|page|settings?|settings (?:window|page)|panel|menu|app)?(?: (?:again|now))?|(?:close|hide) (?:the )?(?:settings|personali[sz]e)(?: (?:page|window))?");
 
+const BEING = /^(make yourself) ((?:(?:a (?:bit|little)|much|way|far|more) )?\w+)$/;
 /** A sentence cut into wishes of their own: at commas and “and”, with the verb of the one before where a part has none. */
 function several(s) {
-  const bits = s.split(/\s*(?:,|;|\.(?=\s))\s*(?:and |then |also |plus )*|\s+(?:and(?: also| then)?|then|plus|also|as well as)\s+/).map(clean).filter(Boolean);
+  const bits = s.replace(/^(?:be|get|become) (?=[\w ]+(?:,| and ))/, 'make yourself ').split(/\s*(?:,|;|\.(?=\s))\s*(?:and |then |also |plus )*|\s+(?:and(?: also| then)?|then|plus|also|as well as)\s+/).map(clean).filter(Boolean);
   if (bits.length < 2 || bits.length > 8) return null;
   const out = [];
   let verb = '', about = ''; // “your voice is too fast and too quiet”: of whom it is said, for the second half
   for (let i = 0; i < bits.length;) {
     let got = null, used = 0;
+    // “Be bigger, darker and slower”: said of him, so that each word is one wish, and how fast or loud he is means his voice
+    const being = BEING.exec(bits[i])?.[1] || (i && bits[i].split(' ').length < 4 && BEING.test(`${verb} x`) ? verb : '');
     for (let n = Math.min(3, bits.length - i); n >= 1 && !got; n--) {
       const part = bits.slice(i, i + n).join(' and ');
       if (n > 1 && !wish(part, { loose: true })) continue;
       got = wish(part, { loose: true }) || (verb && wish(`${verb} ${part}`, { loose: true })) || (about && /^(?:still )?(?:a (?:bit|little) |much |way |far )?too /.test(part) && wish(`${about} ${part}`, { loose: true }));
       used = n;
     }
+    if (!got && being) (got = wish(`talk ${bits[i].replace(BEING, '$2')}`, { loose: true })), (used = 1);
     if (!got) {
       // “Turn off the sounds and the captions”
       // “Your text is too small, make it bigger”
@@ -289,7 +293,7 @@ function several(s) {
     if (!got) return null;
     out.push(got);
     about = /^(?:your .+?|you) (?:is|are|talk|speak)(?= )|^you're(?= )/.exec(bits[i])?.[0] || about;
-    verb = /^(?:(?:turn|switch) (?:on|off)|make|set|use|turn|switch|stop|hide|show|enable|disable|no|have|give me|i want|don't use)\b/.exec(bits[i])?.[0] || verb;
+    verb = BEING.exec(bits[i])?.[1] || /^(?:(?:turn|switch) (?:on|off)|make|set|use|turn|switch|stop|hide|show|enable|disable|no|have|give me|i want|don't use)\b/.exec(bits[i])?.[0] || verb;
     i += used;
   }
   // Two or more in one breath, and none that can only be his: “dark mode and bigger text” is about him, “the text” may be theirs.

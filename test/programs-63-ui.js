@@ -57,7 +57,7 @@ for (const [width,look] of [[1160,'dark'],[480,'light']]) test('Programs I know:
   };
   await b.waitFor(() => document.querySelector('#view h1')?.textContent === 'Programs I know');
   await check();
-  assert.deepEqual(await b.evaluate(() => [...document.querySelectorAll('.leaves button')].map((x) => x.textContent)),['About you','Programs I know'],'one place with the rest of what he knows');
+  assert.deepEqual(await b.evaluate(() => [...document.querySelectorAll('.leaves button')].map((x) => x.textContent)),['Programs I know','About you'],'one place with the rest of what he knows');
   if (look === 'dark') {
     await click('Learn a program');
     await b.waitFor(() => /Switch to the program now/.test(document.querySelector('#view .note')?.textContent));

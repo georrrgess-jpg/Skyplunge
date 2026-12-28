@@ -12,7 +12,6 @@
 .movies-page :is(h1,h2,h3) { line-height:1.18; letter-spacing:-.025em; font-weight:650; text-align:left; }
 .movies-page h1 { font-size:var(--t-6); }
 .movies-page h2 { font-size:var(--t-5); }
-.movies-page small { color:var(--area); font-weight:700; font-size:var(--t-1); letter-spacing:.085em; text-transform:uppercase; }
 .movies-page p { color:var(--dust); font-size:var(--t-2); }
 .movies-page :is(ul,ol) { padding-inline-start:1.4em; }
 .movies-page :is(input.input,textarea,select) { width:100%; min-width:0; max-width:100%; font-size:var(--t-3); line-height:1.42; padding:9px 12px; height:auto; }

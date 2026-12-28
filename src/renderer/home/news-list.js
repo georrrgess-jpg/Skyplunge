@@ -2,6 +2,26 @@
 //   { icon: from icons.js, title, text: a sentence or two, page: the page it lives on | say: what he does when it is tried, does: the word on the button }
 // `small` ones stand below them, to be read only. What needs a page that is not there is left out.
 export const NEWS = [
+  { icon: 'flow', page: 'crew', title: 'Ask me things while I work', text: 'Ask three questions in the middle of a job. Each gets a card of its own, and the job goes on. Say “show me everything you’re doing” to see it all.', say: 'show me everything you’re doing', does: 'See it all' },
+  { icon: 'browserlink', page: 'browserlink', title: 'A browser link that sets itself up', text: 'Say “Connect to Chrome”. Then switch on All sites, or press Add and type an address. I still ask before I send, buy, delete or sign in.', does: 'Connect a browser' },
+  { icon: 'search', title: 'The right box, the right tab', text: 'I look where the cursor is before I type, and stop when it moves. “Close the tab with the invoice” closes that one, and “undo that” brings it back.' },
+  { icon: 'eye', title: 'I notice when you’ve done it', text: 'Press Send or sign in yourself, and I go on without being told. Try “Tell me when this page changes” or “when the download is done”.' },
+  { icon: 'bulb', page: 'lab', title: 'Say “show me”', text: 'I pick a picture, a hologram, real photos or a building plan. Try “Help me build a bookshelf”, “Zoom into that” or “Teach me fractions”.', does: 'Open Discover' },
+  { icon: 'settings', page: 'settings', title: 'Tell me how you want me', text: 'Say “Be bigger, darker and slower”, or “What are your settings?”. I show what changed, and “undo that” takes it back.', does: 'Open Settings' },
+  { icon: 'desktopPlay', page: 'play', title: 'Out of the taskbar', text: 'Say “Come out of the taskbar” and I jump onto your screen. Then try “Do a backflip”, “Sit on this window” or “Go home”.', does: 'See the moves' },
+  { icon: 'keyboard', title: 'Typing you can steer', text: 'Say “Open the typing controls” for a small panel with speed, slips, pauses and the text still to come. Click elsewhere, and I stop at once.' },
+  { icon: 'folder', page: 'documents', title: 'One door for documents', text: 'Drop a contract, invoices, a long text or a form. I say what it is and open the tool that fits.', does: 'Open Documents' },
+  { icon: 'layout', small: true, title: 'A calmer window', text: 'Seven places on the left, and below them what you pin or used last. Say “Show me around” on any of them.' },
+  { icon: 'quick', small: true, title: 'Everyday things at once', text: 'Files, Windows settings, the clipboard, Excel columns: many small wishes, even several in one sentence, now cost nothing.' },
+  { icon: 'check', small: true, title: 'Steadier in long jobs', text: 'I wait for slow pages, put away boxes that don’t matter, and tell you honestly what I had to leave out.' },
+  { icon: 'movies', small: true, title: 'Better evenings', text: 'Movie night asks everybody on one screen. The dinner planner knows 104 recipes and keeps your own.' },
+  { icon: 'calendar', small: true, title: 'A calendar with hours', text: 'Drag an event to move it, pull its edge to make it longer, and Undo takes it back.' },
+  { icon: 'paper', small: true, title: 'A paper without addresses', text: 'Press what interests you, choose 3, 5 or 10 minutes, and see the price before it is written.' },
+  { icon: 'finish', small: true, title: 'Fill in the rest', text: 'Open an Excel list and write two rows. I do the others, and you look it over before anything goes into your file.' },
+  { icon: 'money', small: true, title: 'What I cost, in one line', text: 'See today, this month and the dearest three things, then pick Best, Balanced or Cheapest.' },
+];
+
+export const SIX_FOUR = [
   { icon: 'brush', title: 'Keep the drawing', text: 'Try “Draw an apple in Paint”. Bob saves a new PNG in Pictures › Bob and checks that Paint can open it. If Paint stalls, you still have the picture.' },
   { icon: 'flow', title: 'Say the menu path', text: 'Try “Choose Save As from the File menu” in the window you’re using. Bob checks the menu at each step and stops if the choice is unclear.' },
   { icon: 'mic', title: 'Give instructions in order', text: 'Use “then” for steps that belong together. Bob keeps quoted text together, even when what you’re writing contains another command.' },

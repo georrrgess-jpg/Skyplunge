@@ -48,9 +48,13 @@ export function sidePanel({ enabled, room, ask, ui, go, tour }) {
   }
   function visit(name, el, ears) {
     const view = current = { name, el, ears };
-    call('arrive', name).then((data) => {
+    call('arrive', name).then(async (data) => {
       if (current !== view || !data) return;
       paint(data);
+      // Where something stands is known once the panel has its width and the letters are there. With less motion both take one
+      // more moment, since every change of a style then ends in the frame after it.
+      if (data.request) await Promise.all([document.fonts.ready, new Promise((r) => setTimeout(r, 20))]);
+      if (current !== view) return;
       tour.know(name, data.guide);
       if (data.request && data.request.act !== 'show') command({ page: name, request: data.request });
       else if (data.prefs?.auto && data.tool) tour.show({ tip: 'tour', aloud: data.prefs.voice !== false });

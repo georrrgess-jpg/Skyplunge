@@ -54,6 +54,7 @@ async function open(t) {
   const state = {tools,prefs:preferences({size:'largest'}),pinned:false,docked:true};
   await p.open('home',465,696,preload,{state,settings,ease:easeOf(settings,{},{zoomed:true})});
   await p.waitFor(() => !!window.field?.('How wide it is'));
+  await p.evaluate(() => document.getElementById('s-easier').scrollIntoView()); // the settings show one part at a time
   return p;
 }
 

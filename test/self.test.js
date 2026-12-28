@@ -82,7 +82,7 @@ test('each part of the settings has a place on the page', () => {
 });
 
 test('a wish for one setting', () => are([
-  ['go dark', 'set look=dark'], ['make yourself bigger', 'set textSize+'], ['make your text a bit larger', 'set textSize+ bit'], ['make your text much bigger', 'set textSize+ much'],
+  ['go dark', 'set look=dark'], ['make yourself bigger', 'set textSize+'], ['be bigger, darker and slower', 'set textSize+ look=dark voiceSpeed-'], ['make yourself darker and a bit quieter', 'set look=dark voiceVolume- bit'], ['make your text a bit larger', 'set textSize+ bit'], ['make your text much bigger', 'set textSize+ much'],
   ['use a green colour', 'set accent=#5FD9A0'], ['be purple', 'set accent=#B79CFF'], ['talk slower', 'set voiceSpeed-'], ['speak a lot faster', 'set voiceSpeed+ much'],
   ['stop saying what you do', 'set narrate=false'], ['turn off your sounds', 'set sounds=false'], ['stop wobbling', 'set motion=less'],
   ['make your letters easier to read', 'set typeface=easy'], ['move your bar to the left', 'set barAt=0'], ['put the captions at the top', 'set captionPlace=top'],

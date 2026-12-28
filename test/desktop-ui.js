@@ -9,7 +9,9 @@ const {easeOf} = require('../src/main/ease');
 const {DEFAULTS} = require('../src/main/settings');
 const {tools,preferences} = require('../src/main/daily/desktop');
 const guides = require('../src/main/daily/guide');
-const {view:dinner} = require('../src/main/daily/dinner');
+const {view, USUAL, KITCHENS, RECIPES} = require('../src/main/daily/dinner');
+/** The planner as his part tells of it (parts/dinner.js): nothing planned yet, and no recipes of their own. */
+const planner = () => ({ ...view(), pending: false, example: false, revision: 0, stale: false, own: [], usual: USUAL, kitchens: KITCHENS, cookbook: RECIPES.length });
 
 function preload({settings,ease,state,guide,page='start',dinner}) {
   const events = {};
@@ -47,8 +49,8 @@ for (const [width, height, look, docked, size] of [[1150, 820, 'dark', false, 'n
     const p = await browser.page(t);
     const settings = { ...DEFAULTS, look, accent: '#FFB020', hasKey: true, onboarded: true, shortcut: 'Control+Shift+Space', motion: 'less' };
     const state = { tools, prefs: preferences({ size }), pinned: false, docked };
-    await p.open('home', width, height, preload, { state, settings, ease: easeOf(settings, {}, { zoomed: true }), guide: guides.guideFor('dinner', 'Dinner planner'), page: 'dinner', dinner: dinner() });
-    await p.waitFor(() => document.querySelector('.dinner-page .daily-grid') && document.querySelector('#strip .side-mode') && sent.some((x) => x.name === 'arrive'));
+    await p.open('home', width, height, preload, { state, settings, ease: easeOf(settings, {}, { zoomed: true }), guide: guides.guideFor('dinner', 'Dinner planner'), page: 'dinner', dinner: planner() });
+    await p.waitFor(() => document.querySelector('.dinner-page .dinner-form') && document.querySelector('#strip .side-mode') && sent.some((x) => x.name === 'arrive'));
     const check = async (id) => {
       const overflow = await p.evaluate(async () => {
         await document.fonts.ready;
@@ -76,10 +78,10 @@ for (const [width, height, look, docked, size] of [[1150, 820, 'dark', false, 'n
     assert.deepEqual(await p.evaluate(() => sent.filter((x) => x.name === 'dock').map((x) => x.data)), [!docked, docked]);
 
     // F11 there and back leaves the keyboard where it was, and the panel as it was.
-    await p.evaluate(() => document.querySelector('.daily-grid input').focus());
+    await p.evaluate(() => document.querySelector('.dinner-form input').focus());
     await p.keyboard.press('F11');
     await p.waitFor(() => document.querySelector('.screen-mode').getAttribute('aria-label') === 'Exit full screen');
-    assert.equal(await p.evaluate(() => document.activeElement === document.querySelector('.daily-grid input')), true);
+    assert.equal(await p.evaluate(() => document.activeElement === document.querySelector('.dinner-form input')), true);
     await p.keyboard.press('Escape');
     await p.waitFor(() => !document.body.classList.contains('full-screen'));
     assert.equal(await p.evaluate(() => document.body.classList.contains('toolbox')), docked);
