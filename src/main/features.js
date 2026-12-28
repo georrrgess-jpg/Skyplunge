@@ -43,7 +43,7 @@ const HELP = {
   reading: 'Ask “Highlight the word gravity on this page”. For 30 seconds, try “Help more”, “Next match” or “Highlight the whole line”. Say “Clear spotlight” to finish. Windows reads the visible words locally.',
   tour: 'In my window press F1 or ask “What can I say here?” Say “Next tip” to move on, “Help more” for a spotlight or “End tour” to finish.',
   lessons: 'Open Study, then Visual lessons, or ask “Teach me fractions visually”. Say “Next step”, “Give me an example”, “Quiz me” or “Hint”.',
-  play: 'Say “Jump out of your bar”. Then try “Do a backflip”, “Dance” or “Sit on the taskbar”. Say “Go home” when you’re done.',
+  play: 'Say “Come out of the taskbar”. Then try “Do a backflip”, “Dance” or “Sit on the taskbar”. Say “Go home” when you’re done.',
   saver: 'Open Cost coach and review Session Saver. It uses Saver for simple requests, Thrifty listening and Windows speech until I rest. API charges can still apply.',
   find: 'In my window, press Ctrl+K. Choose Files to search your folders or Calculate to try “= 15% of 80”. Choose Tools to prepare a command and review it on Start.',
   row: 'Try “Show buttons in the row for Invoice 104”. Use a label visible in your app. Check the numbers, then say “Press 1” or “Hide numbers”.',

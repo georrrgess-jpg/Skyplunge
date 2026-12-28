@@ -135,7 +135,7 @@ export async function mount(el, { call, on, ui }) {
         [icon(...ICONS.undo), 'When it ends', 'Remove link takes everything out again. Do that before you uninstall me.']])];
   }
   function access() {
-    return [heading('Site access'),note('Always here lets Bob read this site on request. One-time access ends with the tab task or after five idle minutes. Reset a site to ask again.'),
+    return [heading('Site access'),note('Always here lets Bob read and use this site on request. He still asks before sending, buying, deleting or signing in. One-time access ends with the tab task or after five idle minutes. Reset a site to ask again.'),
       ...state.grants.map((g) => row(nameOf(g),NAMES[g.browser] + ' · ' + PERMISSION[g.permission],
         act('Reset to Ask','revoke',{ browser:g.browser,origin:g.origin }))),
       !state.grants.length && note(state.connected.length ? 'No saved decisions in connected browsers.' : 'Connect your browser to review site choices.'),
@@ -189,7 +189,7 @@ export async function mount(el, { call, on, ui }) {
   function work() {
     const list = state.results || state.tabs;
     return [tag('line',heading('Your tabs'),act('List tabs','tabs'),act('Summarize locally','summary')),
-      search,note('Search and summaries include only sites set to Always here. Read any other eligible tab separately.'),
+      search,note('Search and summaries include only sites you have opened to Bob. Read any other tab separately.'),
       tag('line',act('Combine with OpenAI','summary',{model:true},'quiet'),note('Sends allowed titles and excerpts after you confirm.')),
       state.table && table(state.table),state.sheet && sheet(state.sheet),
       state.headline && tag('notice',state.headline),
