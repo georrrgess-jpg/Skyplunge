@@ -1,0 +1,111 @@
+/* Pictures on the board, beyond the picture itself: the wait for one, several side by side, two over each other with a
+   line to pull, and the versions there have been. All of it lies over the paper and under what the board says itself. */
+@property --wipe { syntax: '<percentage>'; inherits: true; initial-value: 0%; }
+
+#studio { position: absolute; inset: 0; z-index: 1; overflow: hidden; border-radius: inherit; pointer-events: none; font-size: var(--t-2); container-type: size; }
+#studio > * { pointer-events: auto; }
+#studio button { font-weight: var(--w-2); }
+#studio button:focus-visible { outline: 2px solid var(--bob); outline-offset: 2px; }
+.studio-glass { background: rgba(16, 17, 22, 0.86); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), inset 0 0 0 1px rgba(255, 255, 255, 0.09), 0 10px 24px -10px rgba(0, 0, 0, 0.7); color: #fff; }
+
+/* ------------------------------------------------------------- the wait --- */
+#making { position: absolute; inset: 0; --wipe: 0%; }
+#making.gone { pointer-events: none; -webkit-mask-image: linear-gradient(112deg, transparent calc(var(--wipe) - 22%), #000 var(--wipe)); mask-image: linear-gradient(112deg, transparent calc(var(--wipe) - 22%), #000 var(--wipe)); }
+#making .leaf { position: absolute; inset: 0; background: #f8f4ec radial-gradient(120% 90% at 30% 10%, #fffdf8, transparent 70%); }
+#making canvas, #making .tint { position: absolute; inset: 0; width: 100%; height: 100%; }
+#making canvas { mix-blend-mode: multiply; }
+#making .tint { object-fit: contain; filter: blur(14px) saturate(1.1); opacity: 0; transition: opacity 9s ease-out; -webkit-mask-image: radial-gradient(75% 75% at 50% 52%, #000 45%, transparent); mask-image: radial-gradient(75% 75% at 50% 52%, #000 45%, transparent); }
+#making .tint.on { opacity: 0.42; }
+/* The unfinished picture itself: as soon as there is one, it lies over the sketch, and the lines stay on top. */
+#making .look { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; filter: blur(5px); opacity: 0.94; animation: studio-in 0.7s; }
+#making.over .leaf { background: none; }
+#making .words { position: absolute; inset: 0; display: grid; place-content: center; padding: 9% 12% 13%; color: #35303d; text-align: center; font-family: var(--say); font-size: clamp(20px, 5.2cqw, 54px); font-weight: 500; line-height: 1.16; letter-spacing: -0.03em; }
+#making .words > span { text-wrap: balance; }
+#making .words span span { animation: studio-word 0.7s backwards cubic-bezier(0.22, 1, 0.36, 1); }
+#making .guides { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; stroke: #b9b0a4; stroke-width: 1; }
+#making .guides path { stroke-dasharray: 1; stroke-dashoffset: 1; vector-effect: non-scaling-stroke; animation: studio-line 1.6s forwards cubic-bezier(0.5, 0, 0.2, 1); }
+#making .sheen { position: absolute; inset: 0; background: linear-gradient(105deg, transparent 38%, rgba(255, 255, 255, 0.34) 50%, transparent 62%) 0 0 / 260% 100% no-repeat; mix-blend-mode: soft-light; animation: studio-sheen 3.2s infinite ease-in-out; }
+#making.over .sheen { background-image: linear-gradient(105deg, transparent 36%, rgba(255, 255, 255, 0.75) 50%, transparent 64%); }
+#making .state { position: absolute; left: 18px; bottom: 16px; max-width: calc(100% - 36px); display: flex; align-items: center; gap: 10px; min-height: 38px; padding: 0 16px 0 14px; border-radius: 99px; font-size: var(--t-3); font-weight: var(--w-2); }
+/* Over several the word on it stands at the top: below are their numbers. */
+#takes ~ #making { pointer-events: none; }
+#takes ~ #making .sheen { display: none; }
+#takes ~ #making .state { inset: 18px 18px auto; width: fit-content; margin: 0 auto; }
+#making .state i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--bob); box-shadow: 0 0 9px var(--bob); animation: blink 1s ease-in-out infinite alternate; }
+#making .state span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#making .state time { flex: none; color: rgba(255, 255, 255, 0.76); font-variant-numeric: tabular-nums; font-weight: 500; }
+@keyframes studio-in { from { opacity: 0; } }
+@keyframes studio-word { from { opacity: 0; translate: 0 14px; filter: blur(6px); } }
+@keyframes studio-line { to { stroke-dashoffset: 0; } }
+@keyframes studio-sheen { from { background-position: 130% 0; } to { background-position: -40% 0; } }
+@container (max-height: 240px) { #making .state { left: 10px; bottom: 9px; } }
+/* His old lights are only for when nothing of this is there. */
+#stage.studied #wait { visibility: hidden; }
+
+/* ------------------------------------------------- several side by side --- */
+#takes { position: absolute; inset: 0; background: #15161a; }
+:root[data-look='light'] #board:not(.dark) #takes { background: #ebe7e0; }
+#takes .take { position: absolute; border-radius: 12px; overflow: hidden; background: #f8f4ec; box-shadow: 0 8px 22px -14px rgba(0, 0, 0, 0.7); transition: opacity var(--d-move), scale var(--d-move) var(--glide); }
+#takes .face { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; border-radius: inherit; background: none; cursor: zoom-in; }
+#takes .face img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: inherit; -webkit-user-drag: none; }
+#takes .face::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12); transition: box-shadow var(--d-quick); }
+#takes .take:is(:hover, :focus-within) .face::after { box-shadow: inset 0 0 0 2px var(--bob); }
+#takes .num { display: grid; place-items: center; min-width: 30px; height: 30px; padding: 0 8px; border-radius: 99px; font-size: var(--t-3); font-weight: 700; font-variant-numeric: tabular-nums; }
+#takes .take .num { position: absolute; left: 11px; bottom: 11px; pointer-events: none; }
+#takes .use { position: absolute; right: 11px; bottom: 11px; min-height: 30px; padding: 0 13px; border-radius: 99px; background: #fff; color: #15161a; font-size: var(--t-2); box-shadow: 0 6px 16px -8px rgba(0, 0, 0, 0.7); opacity: 0; translate: 0 4px; transition: opacity var(--d-quick), translate var(--d-quick); }
+#takes .take:is(:hover, :focus-within) .use { opacity: 1; translate: 0; }
+#takes .take.empty .face { cursor: default; }
+#takes .take.empty::before { content: ''; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 38%, rgba(255, 255, 255, 0.9) 50%, transparent 62%) 0 0 / 260% 100% no-repeat; animation: studio-sheen 2.6s infinite ease-in-out; animation-delay: calc(var(--i) * 0.35s); }
+#takes .take.empty canvas { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0.55; }
+#takes .note { position: absolute; display: flex; flex-direction: column; justify-content: center; gap: 12px; padding: 6%; color: rgba(255, 255, 255, 0.74); line-height: 1.45; }
+:root[data-look='light'] #board:not(.dark) #takes .note { color: #4d4853; }
+#takes .note b { color: #fff; font-size: var(--t-4, 17px); font-weight: var(--w-2); letter-spacing: -0.02em; }
+:root[data-look='light'] #board:not(.dark) #takes .note b { color: #1d1a22; }
+#takes.large .take, #takes.large .note { opacity: 0; pointer-events: none; }
+
+/* One of them large, the others at the same place under the same light. */
+#large { position: absolute; inset: 0; background: #15161a; transform-origin: 0 0; }
+:root[data-look='light'] #board:not(.dark) #large { background: #ebe7e0; }
+#large img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.studio-bar { position: absolute; inset: auto 12px 14px; z-index: 2; width: fit-content; margin: 0 auto; display: flex; align-items: center; flex-wrap: wrap; justify-content: center; gap: 4px; padding: 5px; border-radius: 22px; }
+.studio-bar button { min-height: 34px; padding: 0 12px; border-radius: 99px; color: #fff; font-size: var(--t-2); white-space: nowrap; transition: background var(--d-quick); }
+.studio-bar button:hover { background: rgba(255, 255, 255, 0.14); }
+.studio-bar button[aria-pressed='true'], .studio-bar .num[aria-current='true'] { background: rgba(255, 255, 255, 0.2); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.24); }
+.studio-bar .num { min-width: 34px; height: 34px; padding: 0 8px; }
+.studio-bar .main { background: #fff; color: #15161a; }
+.studio-bar .main:hover { background: #e9e7e4; }
+.studio-bar span { padding: 0 8px; color: rgba(255, 255, 255, 0.82); white-space: nowrap; }
+.studio-bar i { width: 1px; height: 18px; margin: 0 4px; background: rgba(255, 255, 255, 0.2); }
+
+/* ------------------------------------------------- two over each other --- */
+#versus { position: absolute; inset: 0; --at: 50%; background: #15161a; cursor: ew-resize; touch-action: none; }
+#versus img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; -webkit-user-drag: none; }
+#versus .front { clip-path: inset(0 calc(100% - var(--at)) 0 0); }
+#versus .line { position: absolute; top: 0; bottom: 0; left: var(--at); width: 2px; margin-left: -1px; padding: 0; border-radius: 0; background: #fff; box-shadow: 0 0 12px rgba(0, 0, 0, 0.55); cursor: ew-resize; }
+#versus .line::after { content: ''; position: absolute; left: 50%; top: 50%; width: 38px; height: 38px; translate: -50% -50%; border-radius: 50%; background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2315161a' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m8.5 8-4 4 4 4M15.5 8l4 4-4 4'/%3E%3C/svg%3E") center / 22px no-repeat; box-shadow: 0 6px 18px -4px rgba(0, 0, 0, 0.6); }
+#versus .tag { position: absolute; top: 13px; max-width: 44%; padding: 6px 12px; border-radius: 99px; font-size: var(--t-2); font-weight: var(--w-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+#versus .tag.a { left: 13px; } #versus .tag.b { right: 13px; }
+
+/* ----------------------------------------------------------- what there was --- */
+:root[data-look='light'] #board:not(.dark) #versus { background: #ebe7e0; }
+
+#past { position: absolute; right: 14px; bottom: 14px; max-width: calc(100% - 28px); display: flex; gap: 5px; padding: 5px; border-radius: 14px; overflow: auto hidden; scrollbar-width: none; transition: opacity var(--d-move); }
+#past button { position: relative; flex: none; width: 58px; height: 42px; padding: 0; border-radius: 9px; overflow: hidden; background: rgba(255, 255, 255, 0.12); transition: width var(--d-move) var(--glide), opacity var(--d-move), scale var(--d-press); }
+#past button img { width: 100%; height: 100%; object-fit: cover; display: block; }
+#past button::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22); }
+#past button[aria-current='true']::after { box-shadow: inset 0 0 0 2px #fff; }
+#past button:hover::after { box-shadow: inset 0 0 0 2px var(--bob); }
+#past button:active { scale: 0.95; }
+/* Left alone it folds up behind the one that is shown: a small pile in the corner. */
+#takes.large ~ #past { display: none; }
+#past.folded:not(:hover, :focus-within) { overflow: hidden; }
+#past.folded:not(:hover, :focus-within) button { width: 9px; margin-right: -2px; border-radius: 4px; opacity: 0.75; }
+#past.folded:not(:hover, :focus-within) button[aria-current='true'] { width: 58px; margin-right: 0; border-radius: 9px; opacity: 1; }
+
+:root[data-motion='less'] #studio :is(*, ::before, ::after) { transition: none !important; animation: none !important; }
+:root[data-motion='less'] #making .guides path { stroke-dashoffset: 0; }
+:root[data-motion='less'] #making .sheen { display: none; }
+@media (forced-colors: active) {
+  .studio-glass, .studio-bar button, #takes .take, #takes .use, #past button { border: 1px solid ButtonText; }
+  #past button[aria-current='true'], .studio-bar [aria-current='true'], .studio-bar [aria-pressed='true'] { outline: 3px solid Highlight; }
+}

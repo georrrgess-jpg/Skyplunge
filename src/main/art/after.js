@@ -121,9 +121,10 @@ const methods = {
       job.id = id;
       const images = await Promise.all(all.map((p) => this.easel.picture({ src: p.image, ...this.modest(p), type: 'image/jpeg', back: '#ffffff' })));
       const waiting = board ? 'OpenAI is painting it' : 'OpenAI is painting it from yours';
-      this.wait(job, c, waiting, all[0].image);
+      const m = this.making(c, { change: true });
+      this.wait(job, c, waiting, null, m);
       onBegin({ ...c, doing: `Making it with OpenAI, from ${several ? 'the pictures' : board ? 'the picture' : 'your picture'}` });
-      const { image, usd } = await this.order(job, { ...c, prompt, images }, { signal: halt, agree: this.again(c, images.length), onPartial: (p) => this.wait(job, c, waiting, p) });
+      const { image, usd } = await this.order(job, { ...c, prompt, images }, { signal: halt, agree: this.again(c, images.length), onPartial: (p) => this.wait(job, c, waiting, p, { ...m, change: false }) });
       this.keep({ c: { ...c, prompt }, image, usd }, { fresh: true, id: job.id });
       return { ok: true, text: board ? 'Here you go. OpenAI painted a new one after it.'.replace('it.', several ? 'them.' : 'it.') : 'Here you go. OpenAI painted this one from yours.', note: `On the board: ${c.title}, made by the image model from ${all.map((p) => p.name).join(' and ')}.` };
     }, { signal, bill, title: c.title }).catch((e) => ({ ok: false, text: e.message, note: `The picture could not be made: ${e.message}` }));
@@ -194,7 +195,7 @@ const methods = {
     if (this.now !== now) return { ok: true, text: '' };
     now.touched = Date.now();
     this.aside = true;
-    this.board.show({ id: now.id, kind: 'picture', title, image: shown, waiting: null, actions: [{ id: 'backto', label: 'Back to the drawing' }, { id: 'detail', label: 'Closer to it' }] });
+    this.board.show({ id: now.id, kind: 'picture', title, image: shown, waiting: null, actions: [{ id: 'backto', label: 'Back to the drawing' }, { id: 'detail', label: 'Closer to it' }], extra: image ? null : { versus: { left: v.ref.image, right: v.image, words: ['The original', 'Bob’s drawing'], key: `${Date.now()}` } } });
     return { ok: true, text: '', note: `${title} is on the board.` };
   },
 

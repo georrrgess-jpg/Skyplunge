@@ -20,6 +20,7 @@ const { fromReference, aboutReplica } = require('./reference');
 const { Sources } = require('./sources');
 const { methods, buttons, NEAREST } = require('./after');
 const patterns = require('./patterns');
+const versions = require('./versions');
 const hand = require('./hand');
 const inPaint = require('./paint');
 const { waitForCanvas, isPaint, documentName } = require('./paint-app');
@@ -67,6 +68,7 @@ class Studio {
       if (id === this.gift?.id) return void this.unwrap(action);
       if (id !== this.now?.id) return;
       if (action === 'backto') return this.show();
+      if (this.pressed(action)) return;
       const wish = this.ideas().find((i) => i.id === action);
       if (wish) this.press(wish.say);
     });
@@ -79,8 +81,9 @@ class Studio {
   ideas() {
     const { now, version } = this;
     if (version?.ref) return buttons(version);
+    if (version?.picks) return [{ id: 'again', label: `${['', '', 'Two', 'Three', 'Four'][version.picks.length]} others`, say: `${['', '', 'two', 'three', 'four'][version.picks.length]} other ones` }];
     const [, sky] = /\bsky (night|dusk|day|dawn|sunset|winter|storm|overcast)/.exec(version?.script || '') || [];
-    return now ? ideas(version.c, { hand: !!version.script, hour: /night|dusk/.test(sky) ? 'night' : sky && version.c.style !== 'blueprint' ? 'day' : '', versions: now.versions.length }).filter((i) => i.id !== 'wallpaper' || process.platform === 'win32') : [];
+    return now ? ideas(version.c, { hand: !!version.script, hour: /night|dusk/.test(sky) ? 'night' : sky && version.c.style !== 'blueprint' ? 'day' : '' }).filter((i) => i.id !== 'wallpaper' || process.platform === 'win32') : [];
   }
 
   // ------------------------------------------------------------ one at a time ---
@@ -126,12 +129,12 @@ class Studio {
   /** Has the image model make something, and notes what it cost where it belongs. */
   order(job, c, how) {
     how.signal?.throwIfAborted();
-    const { thrift } = this.agent;
+    const { thrift } = this.agent, from = Date.now();
     return this.maker.make(c, { ...how, onCost: (usd) => {
       job.bill.usd += usd;
       if (job.by) this.talk.emit?.('spent', { usd, by: job.by });
       if (job.inside && thrift?.busy) thrift.ledger.usd += usd; // part of what that job cost
-    } });
+    } }).then((made) => ((this.lasted ||= {})[c.quality || 'medium'] = Date.now() - from, made)); // the next wait says how long this took
   }
 
   /** Nothing half done stays behind: back to the picture before, or an empty table. */
@@ -186,11 +189,14 @@ class Studio {
     now.touched = Date.now();
     this.aside = false;
     if (now.loose) return this.lay(v);
-    this.board.show({ id: now.id, kind: 'picture', title: v.c.title, source: `picture ${v.c.wish}`, image: v.image, waiting: null, actions: this.ideas().map(({ id, label }) => ({ id, label })) });
+    this.board.show({ id: now.id, kind: 'picture', title: v.c.title, source: `picture ${v.c.wish}`, image: v.image, waiting: null, actions: this.ideas().map(({ id, label }) => ({ id, label })), extra: this.extras() });
   }
 
   keep(v, { fresh = false, id, loose = false } = {}) {
     if (fresh || !this.now) this.now = { id, versions: [], at: -1, loose };
+    v.thumb = undefined;
+    if (this.saying) v.did = this.saying; // what the strip of versions calls it
+    this.saying = '';
     // After going back, what came later makes room.
     this.now.versions.splice(this.now.at + 1);
     this.now.versions.push(v);
@@ -199,8 +205,9 @@ class Studio {
     this.show();
   }
 
-  wait(job, c, title, preview) {
-    job.id = this.board.show({ ...(job.id ? { id: job.id } : {}), kind: 'picture', title: c.title, waiting: { title, ...(preview ? { preview } : {}), ...(c.n > 1 ? {} : { size: c.size }) }, actions: [] });
+  /** @param making from making(): his sketch of it, or that the picture which is there stays to be seen while it is changed */
+  wait(job, c, title, preview, making) {
+    job.id = this.board.show({ ...(job.id ? { id: job.id } : {}), kind: 'picture', title: c.title, waiting: { title, ...(preview ? { preview } : {}), ...(c.n > 1 ? {} : { size: c.size }) }, actions: [], ...(making ? { extra: { making } } : {}) });
     return job.id;
   }
 
@@ -246,14 +253,13 @@ class Studio {
   }
 
   async generate(c, { stop, job, watching, onBegin }) {
-    const title = c.n > 1 ? `Making ${c.n} versions` : watching ? 'Bob is drawing' : 'Painting it';
-    // While the picture is on its way, his own first idea of it lies underneath.
-    const idea = c.loose ? null : compose(wishFor(c), { ratio: c.size[0] / c.size[1] });
+    // While the picture is on its way, his own first idea of it is sketched where it will be.
+    const title = 'OpenAI is painting it', m = c.loose || c.n > 1 ? null : this.making(c);
     let last = null;
-    if (!c.loose) this.wait(job, c, title);
+    if (m) this.wait(job, c, title, null, m);
     onBegin(c);
-    if (idea?.sure && c.background !== 'transparent' && c.n === 1) this.easel.picture({ src: this.draft(idea.script, c), type: 'image/jpeg' }).then((p) => last || stop.aborted || this.job !== job || this.wait(job, c, title, p), () => {});
     if (c.n > 1) return this.several(c, { stop, job });
+    if (m) void this.sketchFor(job, c, m, stop);
     let painting = null;
     const lines = LINES.has(STYLES[c.style]?.by);
     // Drawing by hand begins with a look at the unfinished picture. Where nothing of that is shown, it is not paid for.
@@ -265,7 +271,7 @@ class Studio {
         if (c.loose) return;
         // An unfinished picture that is clear enough is enough to begin drawing: no moment is lost by watching.
         // While it is still a blur, or all lines, its strokes would be blots: then it is only shown, or not at all.
-        const show = () => lines || this.wait(job, c, title, partial);
+        const show = () => lines || this.wait(job, c, title, partial, m);
         if (!watching || lines) return void (painting || show());
         painting ||= this.watch(job.id, partial, stop, { unfinished: true }).then((begun) => { if (!begun && !stop.aborted && last === partial) show(); if (!begun) painting = null; return begun; }, (e) => { if (!stopped(e)) console.error('Drawing:', e.message); return true; });
       },
@@ -279,24 +285,8 @@ class Studio {
     return { ok: true, text: 'Here you go.', note: `On the board: ${c.title}.${this.tooLong(c)}` };
   }
 
-  /** Half the size is plenty for something that lies blurred under a waiting sign. */
-  draft(script, c) {
-    return paint(script, { w: Math.round(c.size[0] / 2), h: Math.round(c.size[1] / 2), medium: STYLES[c.style]?.by }).svg;
-  }
-
   tooLong(c) {
     return c.tooLong ? ' The words for it were too many to letter well, so they are left out; offer to add them as text.' : '';
-  }
-
-  /** Two to four at once, side by side with numbers. */
-  async several(c, { stop, job }) {
-    const agree = this.again(c);
-    const got = await Promise.allSettled(Array.from({ length: c.n }, (_, i) => this.order(job, { ...c, prompt: `${c.prompt}\nThis is version ${i + 1} of ${c.n}: ${['the most natural reading', 'another point of view and arrangement', 'other colours and another mood', 'the boldest and most surprising idea'][i]}.`, glances: 0 }, { signal: stop, agree })));
-    const picks = got.filter((g) => g.status === 'fulfilled').map((g) => g.value.image);
-    if (stop.aborted || !picks.length) throw got.find((g) => g.reason)?.reason || Object.assign(new Error('stopped'), { code: 'stopped' });
-    if (picks.length === 1) this.keep({ c, image: picks[0] }, { fresh: true, id: job.id });
-    else this.keep({ c, image: await untilStopped(stop, () => this.easel.grid({ list: picks }, stop)), picks }, { fresh: true, id: job.id });
-    return { ok: true, text: picks.length === 1 ? 'Here you go.' : `Here are ${picks.length}. Which number do you like?`, note: `On the board: ${picks.length} versions of ${c.title}, numbered.` };
   }
 
   /** His own drawing, from words he knows; anything else the model has to put into a scene. */
@@ -549,6 +539,10 @@ class Studio {
   follow(a, { signal, bill, onBegin = () => {} } = {}) {
     const { now, version: v } = this;
     if (!now) return Promise.resolve({ ok: false, note: 'There is no picture of yours to change.' });
+    if (a.kind === 'mix') return this.mix(a, { signal, bill, onBegin });
+    if (a.kind === 'versus') return Promise.resolve(this.versus(a));
+    if (a.kind === 'large') return Promise.resolve(this.large(a));
+    this.saying = versions.calledBy(a);
     const c = v.c, anew = v.ref && (a.kind === 'again' ? { kind: 'redo', seed: now.versions.length + 7 } : a.kind === 'style' && NEAREST[a.style] ? { kind: 'redo', medium: NEAREST[a.style] } : ['redo', 'compare', 'original', 'paint'].includes(a.kind) ? a : null);
     if (anew) return this.redo(anew, { signal, bill, onBegin });
     if (a.kind === 'again') {
@@ -619,11 +613,13 @@ class Studio {
     if (!(await this.afford(this.maker.price(c), c.n > 1 ? `Making ${c.n} pictures` : 'A picture'))) return { ok: false, refused: true, text: 'Okay, I won’t.' };
     return this.work(async (stop, job) => {
       if (this.board.current()?.id === this.now.id) job.id = this.now.id;
-      this.wait(job, c, c.n > 1 ? `Making ${c.n} versions` : 'Painting another one');
+      const m = this.making(c), title = 'OpenAI is painting another one';
+      if (c.n < 2) this.wait(job, c, title, null, m);
       onBegin(c);
       if (c.n > 1) return this.several(c, { stop, job });
+      void this.sketchFor(job, c, m, stop);
       const seen = this.now.versions.length;
-      const { image } = await this.order(job, { ...c, prompt: `${c.prompt}\nAnother version than before (number ${seen + 1}): a clearly different arrangement and point of view.` }, { signal: stop, agree: this.again(c), onPartial: (p) => this.wait(job, c, 'Painting another one', p) });
+      const { image } = await this.order(job, { ...c, prompt: `${c.prompt}\nAnother version than before (number ${seen + 1}): a clearly different arrangement and point of view.` }, { signal: stop, agree: this.again(c), onPartial: (p) => this.wait(job, c, title, p, m) });
       this.keep({ c, image });
       return { ok: true, text: 'Here’s another one.', note: 'Another version is on the board.' };
     }, { signal, bill }).catch((e) => ({ ok: false, text: e.message, note: e.message }));
@@ -643,9 +639,10 @@ class Studio {
       // Only this one picture goes to OpenAI, no larger than needed.
       const image = await this.easel.picture({ src, width: from ? undefined : c.size[0], height: from ? undefined : c.size[1], type: c.background === 'transparent' ? 'image/png' : 'image/jpeg', back: c.background === 'transparent' ? undefined : '#ffffff' });
       const words = title || (style ? `Painting it again as ${STYLES[style].name}` : `Changing it: ${change.replace(/[.!?]+$/, '').slice(0, 60)}`);
-      if (!c.loose) this.wait(job, c, words, from || undefined);
+      const m = this.making(c, { change: true });
+      if (!c.loose) this.wait(job, c, words, null, m);
       onBegin(c);
-      const { image: done } = await this.order(job, { ...c, prompt: changePrompt(change, from ? null : c, { style }), images: [image] }, { signal: stop, agree: this.again({ ...c, n: 1 }, inputs), onPartial: (p) => c.loose || this.wait(job, c, words, p) });
+      const { image: done } = await this.order(job, { ...c, prompt: changePrompt(change, from ? null : c, { style }), images: [image] }, { signal: stop, agree: this.again({ ...c, n: 1 }, inputs), onPartial: (p) => c.loose || this.wait(job, c, words, p, { ...m, change: false }) });
       if (c.loose) return this.onScreen({ c, image: done }, stop);
       this.keep({ c, image: done }, from ? { fresh: true, id: job.id } : {});
       return { ok: true, text: 'How’s that?', note: `The picture on the board is changed: ${change}.` };
@@ -677,11 +674,14 @@ class Studio {
   }
 
   turnTo({ to, pick }) {
-    const { now, version: v } = this;
-    if (v.picks && (pick || Number.isInteger(to))) {
+    const { now, version: v } = this, hung = this.takes();
+    // "No, the second one", just after one of them was taken, is still about those.
+    if (hung && (v.picks || (Number.isInteger(pick ?? to) && now.at === now.versions.indexOf(hung) + 1)) && (pick || Number.isInteger(to))) {
       const n = pick ? pick - 1 : to;
-      if (!v.picks[n]) return { ok: false, text: `There are ${v.picks.length} to choose from.` };
-      this.keep({ c: { ...v.c, n: 1 }, image: v.picks[n] });
+      if (!hung.picks[n]) return { ok: false, text: `There are ${hung.picks.length} to choose from.` };
+      now.at = now.versions.indexOf(hung);
+      this.saying = '';
+      this.keep({ c: { ...hung.c, n: 1 }, image: hung.picks[n], did: `Number ${n + 1}` });
       return { ok: true, text: '', note: `Number ${n + 1} is chosen.` };
     }
     const at = pick ? pick - 1 : to === 'back' ? now.at - 1 : to === 'last' ? now.versions.length - 1 : to;
@@ -714,7 +714,8 @@ class Studio {
 
   /** What the model's words for a change come to: done here if that is possible, else by the image model. */
   meaning(change) {
-    return (this.version?.ref && aboutReplica(change)) || wishes.aboutPicture(change) || { kind: 'change', change };
+    const hung = this.takes();
+    return (hung && versions.aboutTakes(change, hung.picks.length)) || (this.now?.versions.length > 1 && versions.aboutPast(change)) || (this.version?.ref && aboutReplica(change)) || wishes.aboutPicture(change) || { kind: 'change', change };
   }
 
   styleIn(text) {
@@ -764,7 +765,7 @@ class Studio {
     if (!now || Date.now() - now.touched > FRESH_MS || (!now.loose && this.board.current()?.id !== now.id)) return null;
     // With something else drawn on the screen "it" could be that.
     if (!now.loose && this.talk.inked && !/\b(?:picture|image|painting|drawing|logo|poster|illustration)\b/i.test(text)) return null;
-    const a = (version.ref && aboutReplica(text)) || wishes.aboutPicture(text);
+    const hung = this.takes(), a = (hung && versions.aboutTakes(text, hung.picks.length)) || (version.ref && aboutReplica(text)) || (now.versions.length > 1 && versions.aboutPast(text)) || wishes.aboutPicture(text);
     if (a?.lettering && !version.c.say) return null;
     return a;
   }
@@ -823,7 +824,10 @@ class Studio {
   async press(say) {
     const a = this.meaning(say);
     this.now.touched = Date.now();
-    const said = await this.told(say, (o) => this.follow(a, o), 'Changing it…', null);
+    await this.carry(say, (o) => this.follow(a, o));
+  }
+  async carry(say, start) {
+    const said = await this.told(say, start, 'Changing it…', null);
     if (said === null) this.pass(say);
     else if (said.answer) this.talk.cameUp?.(), this.agent.emit('caption', { kind: 'done', text: said.answer, voice: '', spent: said.spent });
   }
@@ -842,6 +846,6 @@ class Studio {
   }
 }
 
-Object.defineProperties(Studio.prototype, { ...Object.getOwnPropertyDescriptors(methods), ...Object.getOwnPropertyDescriptors(inPaint.methods), ...Object.getOwnPropertyDescriptors(patterns.methods) });
+Object.defineProperties(Studio.prototype, { ...Object.getOwnPropertyDescriptors(methods), ...Object.getOwnPropertyDescriptors(inPaint.methods), ...Object.getOwnPropertyDescriptors(patterns.methods), ...Object.getOwnPropertyDescriptors(versions.methods) });
 
 module.exports = { Studio };
