@@ -82,7 +82,7 @@ function cmap(bytes) {
   return out;
 }
 
-const STANDARD = [[/courier/i, 'Courier'], [/times|roman|serif(?!.*sans)/i, 'Times'], [/symbol/i, 'Symbol'], [/dingbats/i, 'ZapfDingbats'], [/./, 'Helvetica']];
+const STANDARD = [[/courier/i, 'Courier'], [/times|roman|serif(?!.*sans)/i, 'Times'], [/symbol/i, 'Symbol'], [/dingbats/i, 'ZapfDingbats'], [/^/, 'Helvetica']];
 /** The one of the fourteen that every reader has, which is closest to this name. */
 function standard(name, flags = 0) {
   const bare = name.replace(/^[A-Z]{6}\+/, ''), bold = /bold|black|heavy|semibold|demi|,b/i.test(bare) || !!(flags & 0x40000), lean = /italic|oblique|,i|,bi/i.test(bare) || !!(flags & 64);

@@ -4,7 +4,7 @@
 require('./own-home');
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { PDFDocument, PDFName, degrees } = require('pdf-lib/dist/pdf-lib.min.js');
+const { PDFDocument, PDFName, StandardFonts, degrees } = require('pdf-lib/dist/pdf-lib.min.js');
 const made = require('./pdf-made');
 const { dark } = require('./pdf-dark');
 const { JOBS } = require('../src/main/pdf/jobs');
@@ -14,6 +14,7 @@ const { open } = require('../src/main/pdf/open');
 const { second } = require('../src/main/pdf/second');
 const ink = require('../src/main/pdf/ink');
 const { decode } = require('../src/main/ocr/pixels');
+const { open: unzip } = require('../src/main/library/zip');
 
 const run = async (job, bytes, o = {}, read = null) => {
   const { ask } = await dark();
@@ -187,11 +188,11 @@ test('a crooked scan is laid straight, one that lies on its side is turned, and 
 });
 
 test('a PDF becomes a Word document with its words, also from a scan', async () => {
-  const { unzipSync, strFromU8 } = (() => { try { return require('fflate'); } catch { return {}; } })(), scan = await made.scan(await made.letter());
+  const scan = await made.scan(await made.letter());
   for (const [bytes, read] of [[await made.contract(), null], [scan.bytes, scan.read]]) {
     const got = await run('word', bytes, {}, read);
     assert.equal(Buffer.from(got.bytes).toString('latin1', 0, 2), 'PK');
-    if (unzipSync) assert.match(strFromU8(unzipSync(got.bytes)['word/document.xml']).replace(/<[^>]+>/g, ''), read ? /5519 0042 7718/ : /made between Harbor Garden Club/);
+    assert.match(unzip(Buffer.from(got.bytes)).text('word/document.xml').replace(/<[^>]+>/g, ''), read ? /5519 0042 7718/ : /made between Harbor Garden Club/);
   }
 });
 
@@ -201,6 +202,19 @@ test('three sizes to compare, each smaller than the one before', async () => {
   assert.equal(got.levels.length, 3);
   assert.ok(got.levels[0].length > got.levels[1].length && got.levels[1].length > got.levels[2].length, got.levels.map((l) => l.length).join());
   for (const l of got.levels) assert.equal((await PDFDocument.load(l)).getPageCount(), 2);
+});
+
+test('nothing is lost on the way to Word without a word: answers in fields, letters on their side, pages with one counted line', async () => {
+  const { bytes } = await run('fill', await made.fielded(), { answers: (await run('blanks', await made.fielded())).fields.filter((f) => /name/i.test(f.label)).map((f) => ({ id: f.id, value: 'Rowan Ellery' })) });
+  const read = (b) => { const x = unzip(Buffer.from(b)); return { text: x.text('word/document.xml').replace(/<[^>]+>/g, ' '), pictures: x.names.filter((k) => /media\//.test(k)).length }; };
+  assert.match(read((await run('word', bytes)).bytes).text, /Rowan Ellery/);
+  const doc = await PDFDocument.create(), font = await doc.embedFont(StandardFonts.Helvetica);
+  for (const n of [1, 2, 3, 4]) doc.addPage([612, 792]).drawText(`Garden bed ${n}`, { x: 72, y: 740, size: 12, font });
+  doc.getPages()[0].drawText('Harbor Garden Club, plan of the beds', { x: 72, y: 600, size: 12, font });
+  doc.getPages()[0].drawText('Up the side', { x: 40, y: 300, size: 12, font, rotate: degrees(90) });
+  const got = read((await run('word', await doc.save())).bytes);
+  for (const n of [1, 2, 3, 4]) assert.match(got.text, new RegExp(`Garden bed ${n}`));
+  assert.equal(got.pictures, 1, 'what lies on its side is a picture');
 });
 
 test('a file with a password stays closed without it, and the copy keeps it', async () => {

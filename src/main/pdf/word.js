@@ -2,6 +2,7 @@
 // A PDF as a Word document that can be worked on: paragraphs instead of lines, headings, lists, tables, pictures, and what
 // stands on every page as a header and footer. How it lies on the paper is only kept as far as Word needs it to look alike.
 const { Walker, every, bounds } = require('./walk');
+const { notes } = require('./notes');
 const { frame } = require('./frame');
 const { runs, flows } = require('./lines');
 const { make } = require('../rules/pages');
@@ -14,11 +15,14 @@ const BULLET = /^(?:[•▪◦‣●○■□–·\uf0b7]|-(?=\s))\s*/, COUNT = 
 
 /** What is on one page, as it is seen: lines with their letters, pictures, rules. */
 function sheet(walker, page) {
-  const f = frame(page), node = walker.page(page), lines = [], rules = [], pictures = [];
-  const glyphs = [...every(node, 'glyphs')].filter((g) => g.text && g.mode !== 7 && Number.isFinite(g.quad[0][0]) && Number.isFinite(g.quad[2][1]));
+  const own = walker.page(page);
+  // Answers in fields, notes that are written on the page and stamps lie on top of it.
+  const tops = notes(page).filter((n) => n.look && !n.hidden && !n.empty && /^(?:Widget|FreeText|Stamp)$/.test(n.kind)).map((n) => walker.note(page, n)).filter(Boolean), all = (what) => [own, ...tops].flatMap((n) => [...every(n, what)]);
+  const f = frame(page), lines = [], rules = [], pictures = [];
+  const drawn = [...all('glyphs')].filter((g) => g.mode !== 3 && g.mode !== 7 && g.width > 0 && !/^\s+$/.test(g.text || '')), glyphs = [...all('glyphs')].filter((g) => g.text && g.mode !== 7 && Number.isFinite(g.quad[0][0]) && Number.isFinite(g.quad[2][1]));
   const inside = (r) => right(r) > 0 && r.x < f.w && foot(r) > 0 && r.y < f.h;
   const strokes = [];
-  for (const p of every(node, 'paths')) {
+  for (const p of all('paths')) {
     if (!p.fill && !p.stroke) continue;
     for (const s of p.subs) {
       const b = f.rectToView(bounds(s.points));
@@ -27,7 +31,7 @@ function sheet(walker, page) {
       else if (!s.curves && (s.rect || s.lines <= 4) && b.w > 6 && b.h > 6) { if (p.stroke) for (const e of [{ ...b, h: 0.5 }, { ...b, y: foot(b), h: 0.5 }, { ...b, w: 0.5 }, { ...b, x: right(b), w: 0.5 }]) rules.push(e); } else if (s.curves || s.lines > 1 || (b.w > 2 && b.h > 2)) strokes.push(b);
     }
   }
-  for (const im of every(node, 'images')) { const b = f.rectToView(bounds(im.quad)); if (inside(b) && b.w > 12 && b.h > 8) pictures.push({ ...b, image: true }); }
+  for (const im of all('images')) { const b = f.rectToView(bounds(im.quad)); if (inside(b) && b.w > 12 && b.h > 8) pictures.push({ ...b, image: true }); }
   // A drawing is many strokes close to each other.
   const heaps = [];
   if (strokes.length < 8000) for (const s of strokes) {
@@ -46,15 +50,21 @@ function sheet(walker, page) {
     if (p.x < right(q) + 4 && right(p) > q.x - 4 && p.y < foot(q) + 4 && foot(p) > q.y - 4) { const x = Math.min(p.x, q.x), y = Math.min(p.y, q.y); pictures[i] = { x, y, w: Math.max(right(p), right(q)) - x, h: Math.max(foot(p), foot(q)) - y }; pictures.splice(k, 1); k = pictures.length; }
   }
   const shown = pictures.filter((p, i) => !pictures.some((q, k) => k !== i && q.x <= p.x + 1 && q.y <= p.y + 1 && right(q) >= right(p) - 1 && foot(q) >= foot(p) - 1 && (q.w * q.h > p.w * p.h || k < i)));
-  const upright = ((f.angle % 360) + 360) % 360;
+  const upright = ((f.angle % 360) + 360) % 360, sides = [];
+  let lost = drawn.filter((g) => !g.text).length;
   for (const r of runs(glyphs)) {
-    if ((((r.dir - upright) % 360) + 360) % 360 !== 0) continue; // on its side; Word has no place for it in a line
     const b = f.rectToView(bounds(r.glyphs.flatMap((g) => g.quad)));
+    if ((((r.dir - upright) % 360) + 360) % 360 !== 0) { // on its side; Word has no place for it in a line, so it comes as a picture
+      lost += r.glyphs.length;
+      if (inside(b) && r.dir % 90 === 0 && r.glyphs.length > 1 && !shown.some((p) => b.x > p.x - 3 && right(b) < right(p) + 3 && b.y > p.y - 3 && foot(b) < foot(p) + 3)) sides.push({ x: b.x - 2, y: b.y - 2, w: b.w + 4, h: b.h + 4 });
+      continue;
+    }
     if (!inside(b) || !r.glyphs.some((g) => g.text.trim())) continue;
     const pic = shown.find((p) => !p.image && b.x > p.x - 3 && right(b) < right(p) + 3 && b.y > p.y - 3 && foot(b) < foot(p) + 3);
     if (pic) continue;
     lines.push({ ...b, size: middle(r.glyphs.map((g) => g.lay.size)), base: foot(b), glyphs: r.glyphs });
   }
+  if (sides.length <= 12) shown.push(...sides);
   // Two cells close to each other look like one line; the rule between them says otherwise.
   const walls = rules.filter((r) => r.w <= 2 && r.h > 6);
   for (let i = 0; i < lines.length; i++) {
@@ -78,7 +88,7 @@ function sheet(walker, page) {
     home.w = end - home.x;
     lines.splice(i, 1);
   }
-  return { f, lines, rules, pictures: shown };
+  return { f, lines, rules, pictures: shown, lost, drawn: drawn.length };
 }
 
 /** The letters of a line as stretches of one look: [{ text, font, size, b, i, color, up }] */
@@ -217,13 +227,19 @@ async function word(doc, { title = '', seen = new Map(), crop = null, report = (
       s.lines = list.map((r) => { const b = bounds(r.glyphs.flatMap((g) => g.quad)); return { x: b.x0, y: s.f.h - b.y1, w: b.x1 - b.x0, h: b.y1 - b.y0, size: middle(r.glyphs.map((g) => g.lay.size)) * 0.95, base: s.f.h - b.y0, glyphs: r.glyphs }; });
       s.pictures = [];
     }
+    // Letters that only the eye can read, as the file doesn't say what they mean: the page comes as it looks.
+    if (s.lost > 10 && s.lost > s.drawn * 0.5 && !words?.length) Object.assign(s, { lines: [], rules: [], pictures: [{ x: 0, y: 0, w: s.f.w, h: s.f.h }] });
     if (!s.lines.length && s.pictures.length) scans.push(i + 1);
     sheets.push(s);
   }
   // What is the same at the top or the foot of most pages is said once.
   const key = (l) => (flows(l.glyphs).at(-1)?.text || '').trim().replace(/\d+/g, '#'), often = new Map(), edge = { top: [], foot: [] };
   for (const s of sheets) for (const l of s.lines) if (l.y < s.f.h * 0.09 || foot(l) > s.f.h * 0.92) { const k = `${l.y < s.f.h * 0.5 ? 'top' : 'foot'}|${Math.round(l.base / 6)}|${key(l)}`; often.set(k, [...(often.get(k) || []), l]); }
-  for (const [k, list] of often) if (list.length >= Math.max(3, pages.length * 0.45)) edge[k.split('|')[0]].push(list), list.forEach((l) => (l.edge = true));
+  // Only what repeats word for word, or counts the pages, and only where the page has more than that on it.
+  const digits = (l) => ((flows(l.glyphs).at(-1)?.text || '').match(/\d+/g) || []).map(Number), at = new Map(sheets.flatMap((s, i) => s.lines.map((l) => [l, i])));
+  const steady = (list) => { const [a] = list, d = digits(a); return list.every((l) => digits(l).every((v, i) => v === d[i] || v - d[i] === at.get(l) - at.get(a))); };
+  const more = (list) => list.filter((l) => { const s = sheets[at.get(l)]; return s.pictures.length || s.lines.some((o) => o.y > s.f.h * 0.09 && foot(o) < s.f.h * 0.92); }).length > list.length * 0.5;
+  for (const [k, list] of often) if (list.length >= Math.max(3, pages.length * 0.45) && steady(list) && more(list)) edge[k.split('|')[0]].push(list), list.forEach((l) => (l.edge = true));
   for (const s of sheets) s.lines = s.lines.filter((l) => !l.edge);
 
   const sizes = new Map();
