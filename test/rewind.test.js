@@ -190,6 +190,8 @@ test('asked and answered: the right one, then "not that one", then "open it"', a
   assert.match((await ask('what was that site about heat pumps I had open on monday')).answer, /^Not on Monday, but there was “Heat/);
   assert.equal(skill.match('open Chrome'), null);
   assert.equal(skill.match('what was that site I had open yesterday', { running: true }), null, 'the job in hand comes first');
+  const during = { running: true, beside: () => true };
+  assert.match((await ask('what was that page about heat pumps I had open yesterday', during)).answer, /Energy Guide.*yesterday at 1:00 PM\.$/, 'beside a job he says what it was, and offers nothing that would take the screen');
   s.clear();
   on = false;
   assert.match((await ask('what was that site I had open yesterday')).answer, /Rewind is off/);

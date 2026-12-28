@@ -854,7 +854,7 @@ test('a question about cost that only the model can place always comes with the 
     r.agent.send(wish);
     await r.idle();
     assert.equal(from, 1 + during, 'the prior job and the expected step reached the model');
-    const asked = r.requests.slice(from).map((x) => JSON.stringify(x.input)).find((x) => x.includes(q));
+    const asked = r.asides.map((x) => JSON.stringify(x.input)).find((x) => x.includes(q)); // beside the job, which does not hear of it
     assert.match(asked, figures, `${wish} / ${q} / step ${during}`);
   }
   // After a question of his own, which only the model can go on with.

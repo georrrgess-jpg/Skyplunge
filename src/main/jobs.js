@@ -9,7 +9,6 @@
 const { AsyncLocalStorage } = require('node:async_hooks');
 const { plan, isStop, clean } = require('./local');
 const { isQuestion } = require('./quick');
-const { trouble } = require('./talk/troubles');
 const { SEARCH_USD } = require('./openai');
 const { ABOUT_NOW, followsUp, capSearch } = require('./chat');
 const { textTokens } = require('./sight');
@@ -939,7 +938,7 @@ class Jobs {
     }
     // With the limit reached, the running job is about to ask whether to go on.
     if (found.kind !== 'question' || !talk.chat || agent.spent >= agent.limit) return false;
-    this.question(found.text);
+    this.question(found.text, turn);
     return true;
   }
 
@@ -986,6 +985,8 @@ class Jobs {
       const over = (this.brought || []).filter((j) => j.group === g && finished(j)).length;
       if (over) parts.push(`${over} of ${over + asides.filter((j) => j.group === g).length + queue.filter((j) => j.group === g).length} parts are done already.`);
     }
+    const asked = this.talk.answers?.status().trim();
+    if (asked) parts.push(asked);
     if (!single) for (const j of under.slice(0, 3)) parts.push(`${under.length + queue.length > 1 || current ? `${capital(aloud(j.title))}: ` : ''}${this.standing(j)}.`);
     return parts.join(' ');
   }
@@ -1457,28 +1458,9 @@ class Jobs {
     if (job && finished(job)) return job.result;
   }
 
-  /** A question for general knowledge in the middle of a job: answered next to it. */
-  async question(text) {
-    const { talk, agent } = this;
-    const job = { id: `side-${this.next++}`, title: titleOf(text), text, state: 'background', ctl: new AbortController(), by: talk.by || null };
-    this.asides.push(job);
-    this.show();
-    const session = agent.thrift?.session;
-    const reply = await talk.chat.ask(text, {
-      signal: job.ctl.signal,
-      authorize: () => agent.spent < agent.limit,
-      beforeSend: () => agent.checkBudget(),
-      onCost: (usd, kind) => talk.addCost(usd, true, job.by, kind, session),
-    }).catch((error) => ({ outcome: 'failed', error }));
-    if (!this.asides.includes(job)) return;
-    this.asides = this.asides.filter((j) => j !== job);
-    this.show();
-    this.side();
-    if (reply.outcome === 'answered') talk.say(text, { answer: reply.text, by: job.by }, { aside: agent.running });
-    else if (reply.outcome === 'failed' && !job.ctl.signal.aborted) {
-      talk.emit('caption', { kind: 'error', text: trouble(reply.error, { title: job.title, question: true }), aside: true, by: job.by, voice: '' });
-    }
-    else if (reply.outcome === 'screen') agent.running || agent.approval ? talk.during.ask(text, { look: true }) : talk.work(text);
+  /** A question for general knowledge in the middle of a job: answered next to it, see talk/answers.js. */
+  question(text, turn = null) {
+    return this.talk.answers.put(text, { turn }).over;
   }
 
   // --- again ---------------------------------------------------------------------------------
@@ -1549,10 +1531,10 @@ class Jobs {
   skill(text, running) {
     const { routines } = this.agent;
     const found = sort(text);
-    if (found?.kind === 'aside' && this.talk.chat && this.room && !this.submitting()?.fromSide) {
+    if (found?.kind === 'aside' && this.talk.chat && this.room && !this.submitting()?.fromSide && !(running && this.talk.answers.plain(found.text))) {
       return { care: 'soon', run: async () => ({ spent: this.aside(found.text).spent, answer: 'Sure, I’ll look into that on the side.' }) };
     }
-    if (((running && this.current) || this.asides.length) && STATUS.test(text)) return { care: 'now', run: async () => ({ answer: this.status() }) };
+    if (((running && this.current) || this.asides.length) && STATUS.test(text)) return { care: 'now', run: async () => ({ answer: this.status(), thread: null }) };
     if (running && TELL_ME.test(text)) return { care: 'soon', run: async () => ({ answer: 'Will do.' }) };
     if (FORGET.test(text)) {
       return {

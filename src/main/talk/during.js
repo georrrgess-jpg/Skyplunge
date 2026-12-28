@@ -1,9 +1,10 @@
 'use strict';
 // While Bob works they go on talking. A question is answered beside the job, which never notices; more of the job and
 // corrections go into its goal and reach it at the next safe point; another job waits its turn or runs alongside. What
-// the words alone do not settle (amid.js) is asked of the model, in one small request that knows how the job
-// stands and gives the answer in the same breath. Whatever goes wrong here, the job itself hears of it, as nothing that
-// they say may be lost.
+// is plainly a question is no business of the job (answers.js). What may as well be a wish, by the words alone
+// (amid.js), is asked of the model, in one small request that knows how the job stands and gives the answer in the
+// same breath. No wish may be lost, so if that goes wrong the job itself hears of it; and of what sounded like a
+// question he asks them.
 const { amid, straight } = require('./amid');
 const { plan } = require('../local');
 const { keyFor } = require('../browsers');
@@ -41,7 +42,8 @@ class During {
   constructor(talk) {
     Object.assign(this, { talk, agent: talk.agent });
     this.times = { patience: PATIENCE_MS, hold: HOLD_MS, remind: REMIND_MS, once: ONCE_MS, gap: GAP_MS, comes: COMES_MS };
-    this.going = new Set(); // questions that are being answered
+    this.going = new Set(); // what is being weighed
+    this.weighed = new Set(); // the same, as promises: nothing final happens in the job before they are settled
     talk.use({ order: 19.5, match: (text, { running, practice } = {}) => (running && !practice ? this.here(text) : null) });
     this.agent.on('finished', () => this.over());
   }
@@ -60,8 +62,9 @@ class During {
 
   /** What sounds like a question about the world, and may as well be about the job: "what about the March dates?" */
   unsure(text) {
-    const { jobs, env } = this.talk;
-    return sort(text, { job: jobs.current?.text, env })?.kind === 'question' && this.sort(text)?.kind !== 'world';
+    if (this.talk.answers.pictured(text)) return true;
+    const { jobs, env } = this.talk, kind = sort(text, { job: jobs.current?.text, env })?.kind, found = kind && this.sort(text)?.kind;
+    return kind === 'question' ? found !== 'world' : kind === 'aside' && this.talk.answers.asks(text) && ['world', 'work', 'look'].includes(found); // "while you're at it, what's the capital of Chile?" is a question, and no job of its own
   }
 
   // --- what is known here ----------------------------------------------------------------------------
@@ -70,7 +73,7 @@ class During {
     const { agent } = this;
     if (agent.approval || /^\W*(?:hi|hey|hello)\b/i.test(text) && !this.sort(text)?.about) return null; // a greeting has its own answer
     const found = this.sort(text);
-    if (found?.kind === 'status') return { care: 'now', run: async () => ({ answer: this.standing(found.about), other: true }) }; // which the job knows without being told
+    if (found?.kind === 'status') return { care: 'now', run: async () => ({ answer: this.standing(found.about), other: true, thread: null }) }; // which the job knows without being told, and no question that needs a place in the list
     // "Nice" in the middle of it wants no "glad you like it"; but thanks are answered as ever.
     if (found?.kind === 'nothing' && !/^\W*(?:thanks|thank you)\b/i.test(text)) return { care: 'now', run: async () => this.quiet() };
     if (!['pause', 'on', 'faster', 'slower'].includes(found?.kind)) return null;
@@ -132,6 +135,9 @@ class During {
    */
   async hear(text, { turn = null, spoken = false } = {}) {
     const { talk, agent } = this, found = this.sort(text, spoken);
+    // "What's the capital of Peru, and how far is it from here?": the second leans on the first, and not on the job.
+    if (!agent.approval && talk.answers.pictured(text)) return talk.answers.ask(text, { how: 'draw', turn });
+    if (talk.answers.leans() && [undefined, 'world', 'work', 'look'].includes(found?.kind)) return talk.answers.ask(text, { turn });
     switch (found?.kind) {
       case 'nothing': return this.quiet();
       case 'status': return this.tell(text, this.standing(found.about));
@@ -140,25 +146,29 @@ class During {
         return this.tell(text, this.pace(found.kind));
       case 'object': return this.object(text);
       case 'half': return this.half(text);
-      case 'signal': case 'add': case 'fix': case 'swap': return this.pass(found.text || text, found);
+      case 'signal': case 'add': case 'fix': case 'swap': return this.pass(found.text || text, found, turn);
       case 'task': return this.another(found.text, text, turn);
-      case 'world': return this.world(text);
-      case 'look': return this.ask(text, { look: true, turn });
+      case 'world': case 'look': case 'work':
+        // With his own question open, it may be about that.
+        return this.talk.answers.ask(text, { how: agent.approval && found.kind === 'work' ? 'work' : found.kind, turn });
       default: return this.ask(text, { turn });
     }
   }
 
   /** Not for him, or nothing that asks for anything. */
   quiet() {
+    this.talk.answers.mouth.enough();
     this.talk.emit('overheard');
     if (!this.agent.running) this.talk.setState('ready');
     return true;
   }
 
   /** It belongs to the job. He says so when nobody would see it at once. */
-  pass(text, { kind = 'add', strong = false } = {}) {
+  pass(text, { kind = 'add', strong = false } = {}, turn = null) {
     const { talk, agent } = this;
     if (!agent.running) return talk.work(text, { reply: true }), true;
+    if (turn) turn.taken = true; // should it turn out to be misheard, the job has to hear what it really was
+    if (kind !== 'signal') talk.answers.told(text);
     const waits = agent.send(text, { how: kind, strong });
     talk.emit('taken', { text, how: kind });
     if (waits && kind !== 'signal') talk.emit('caption', { kind: 'say', text: 'Got it.', stock: true, aside: true });
@@ -225,17 +235,10 @@ class During {
     return Promise.resolve(heard).then((fine) => fine || !!agent.send(text, { how: 'maybe' }) || true);
   }
 
-  async world(text) {
-    const { jobs } = this.talk;
-    if (this.agent.approval || !(await jobs.deal({ kind: 'question', text }, text))) return this.ask(text);
-    this.remind();
-    return true;
-  }
-
   /** An answer, beside the job and after whatever he is just saying. */
-  tell(text, answer) {
+  tell(text, answer, thread = null) {
     const { talk, agent } = this;
-    talk.say(text, { answer, by: talk.by || null }, { aside: agent.running });
+    talk.say(text, { answer, by: talk.by || null, other: true, thread }, { aside: agent.running });
     this.remind();
     return true;
   }
@@ -255,9 +258,9 @@ class During {
     setTimeout(say, this.times.once).unref?.();
   }
 
-  /** What that request gets to see of the job. */
-  state(text) {
-    const { agent, talk } = this, { steps } = agent, list = (a) => a.filter(Boolean).join('; ');
+  /** What a request about the job gets to see of it. @param lately with what was said before */
+  state(text, { lately = true } = {}) {
+    const { agent } = this, { steps } = agent, list = (a) => a.filter(Boolean).join('; ');
     const done = steps ? [...steps.before, ...steps.list.slice(0, steps.at - 1)] : [];
     const own = [
       steps && done.length && `Steps done: ${list(done)}`,
@@ -269,7 +272,7 @@ class During {
       agent.deeds?.length && `Just now: ${list(agent.deeds.slice(-3))}`,
       `In front: ${agent.input.foregroundTitle() || 'the desktop'}`,
     ].filter(Boolean).join('\n');
-    const past = agent.history.slice(-5).map((h) => `${h.role}: ${short(h.text, 200)}`).join('\n');
+    const past = (lately ? agent.history.slice(-5) : []).map((h) => `${h.role}: ${short(h.text, 200)}`).join('\n');
     return `The job, in their words: “${short(agent.goal?.words() || agent.wish || '', 700)}”, begun ${ago(Date.now() - (agent.began || Date.now()))} ago.
 <<<
 ${blot(tame(own))}
@@ -277,21 +280,28 @@ ${blot(tame(own))}
 ${past ? `Said lately:\n<<<\n${tame(past)}\n>>>\n` : ''}${agent.approval ? `You are waiting for their yes or no to: “${agent.approval.local ? 'a private confirmation' : tame(agent.approval.question)}”\n` : ''}They say now: “${text.slice(0, 700)}”`;
   }
 
-  /** One small request. While it is on its way nothing final happens in the job, see heed() in agent.js. */
+  /** One small request about something that may be a wish. While it is on its way nothing final happens in the job, see heed() in agent.js. */
   async ask(text, { look = false, turn = null } = {}) {
-    const { talk, agent } = this, { epoch } = talk, { approval } = agent, ctl = new AbortController(), mark = {};
+    const { talk, agent } = this, { epoch, answers } = talk, { approval } = agent, ctl = new AbortController(), mark = {};
     if (agent.spent >= agent.limit) return this.settle(text, { word: '' }, turn);
     this.going.add(mark);
     const { signal } = talk.stopped, stop = () => ctl.abort(), timer = setTimeout(stop, this.times.patience * (look ? 1.6 : 1));
     signal.addEventListener('abort', stop, { once: true });
     const said = this.request(text, { look, signal: ctl.signal }).catch((e) => (ctl.signal.aborted || console.error('In between:', e.message), { word: '' }));
-    agent.weighing = said;
+    this.weighed.add(said);
+    agent.weighing = Promise.all(this.weighed);
+    // It sounds like a question, so that is what it is until the model says something else.
+    const shown = agent.running && answers.asks(text) ? answers.noted(text, { state: 'thinking', free: false, how: 'work' }) : null;
     const reply = await said;
     clearTimeout(timer);
     signal.removeEventListener('abort', stop);
     this.going.delete(mark);
-    if (agent.weighing === said) agent.weighing = null;
+    this.weighed.delete(said);
+    agent.weighing = this.weighed.size ? Promise.all(this.weighed) : null;
     if (epoch !== talk.epoch || !talk.active) return true;
+    if (shown?.ended) return true; // they have taken it back
+    if (reply.word === 'ANSWER' && reply.rest && shown) return answers.threads.end(shown, 'done', { text: reply.rest, cost: reply.usd || 0, how: 'work', actions: ['copy', 'more', 'pin'] }), this.tell(text, reply.rest, shown);
+    answers.threads.forget(shown);
     // They have answered his own question meanwhile, and that settled it.
     if (approval && approval !== agent.approval && !['ANSWER', 'NOTHING'].includes(reply.word) && !agent.running) return true;
     if (reply.word === 'LOOK' && !look) return this.ask(text, { look: true, turn });
@@ -302,11 +312,16 @@ ${past ? `Said lately:\n<<<\n${tame(past)}\n>>>\n` : ''}${agent.approval ? `You 
     const { talk, agent } = this;
     if (word === 'ANSWER' && rest) return this.tell(text, rest);
     if (word === 'NOTHING') return this.quiet();
-    if (word === 'SEARCH' && talk.chat && talk.jobs.going < talk.jobs.lanes && agent.spent < agent.limit) return talk.jobs.question(text), this.remind(), true;
+    if (word === 'SEARCH' && talk.chat && agent.spent < agent.limit) return talk.answers.ask(text, { turn });
     if (word === 'TASK' && agent.running) return this.another(text, text, turn);
     if (word === 'ADD') return this.pass(text, { kind: 'add' });
     if (word === 'CHANGE') return this.pass(text, { kind: 'fix' });
-    // Nobody could tell. The job hears it as it is, and knows that it may be anything.
+    // Nobody could tell. The job hears a wish as it is, and knows that it may be anything. A question would only be in its way.
+    if (agent.running && talk.answers.asks(text)) {
+      talk.answers.doubt = { text, at: Date.now() };
+      talk.emit('caption', { kind: 'say', text: 'I couldn’t tell: is that something to change in the job?', aside: true });
+      return true;
+    }
     return agent.running ? (agent.send(text, { how: 'maybe' }), true) : (talk.work(text), true);
   }
 
@@ -319,9 +334,10 @@ ${past ? `Said lately:\n<<<\n${tame(past)}\n>>>\n` : ''}${agent.approval ? `You 
       ...(thrift.refused.has('marks') || !look ? {} : { prompt_cache_options: { mode: 'explicit' } }),
       input: [{ role: 'user', content: [{ type: 'input_text', text: this.state(text) }, ...(shot ? [{ type: 'input_image', image_url: shot.dataUrl, detail: 'original' }] : [])] }],
     };
-    const all = await wordOf(agent.socket, body, { signal, charge: (r) => thrift.charge(model, r, tier), settled: (s) => /^\W*(?:ADD|CHANGE|TASK|NOTHING|SEARCH|LOOK)\b/.test(s) });
+    let usd = 0;
+    const { talk } = this, session = thrift.session, all = await wordOf(agent.socket, body, { signal, charge: (r) => ((usd = thrift.cost(model, r, tier)), talk.addCost(usd, true, talk.by || null, 'think', session)), settled: (s) => /^\W*(?:ADD|CHANGE|TASK|NOTHING|SEARCH|LOOK)\b/.test(s) });
     const word = WORD.exec(all)?.[1] || '';
-    return { word, rest: word ? all.replace(WORD, '').replace(/[*_`#]/g, '').replace(/\s+/g, ' ').trim() : '' };
+    return { word, usd, rest: word ? all.replace(WORD, '').replace(/[*_`#]/g, '').replace(/\s+/g, ' ').trim() : '' };
   }
 }
 
