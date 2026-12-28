@@ -1,0 +1,419 @@
+# 417 everyday requests in the words people use, written down before any of them was taught to Bob. [chrome], [excel], [files], [word] and [notepad]
+# say what is in front (Word when nothing is said), [after: ...] what was said just before. For menial-bench.js.
+open chrome
+can you open spotify for me
+open my downloads
+open the documents folder
+open word and excel
+open up my email
+pull up the calculator real quick
+open an incognito window
+open the last file I downloaded
+open notepad and type hello
+open the settings
+open the camera
+open task manager
+open the control panel
+open the folder with my tax stuff
+open my resume
+open the budget spreadsheet
+open crome
+open spot a fly
+open the thing I was working on yesterday
+open netflix in edge
+open a blank word document
+open the pictures folder on the other screen
+open the recycle bin
+start up steam
+close this
+close chrome
+close all my windows
+close everything except word
+[chrome] close this tab
+[chrome] close all the tabs
+[chrome] close the other tabs
+close spotify and discord
+shut down the calculator
+get rid of this window
+close that pop up
+[notepad] close this without saving
+exit full screen
+[files] close all file explorer windows
+force quit chrome
+kill this program
+end task on chrome
+find my resume
+find the pdf I downloaded yesterday
+where is my tax return
+find the biggest files on my computer
+what's taking up all my space
+find all my screenshots
+find photos from last summer
+search my computer for invoice
+where do my downloads go
+find duplicate files
+show me my recent files
+what files did I change today
+[chrome] find the word revenue on this page
+which folders are the biggest
+find old files I don't use
+find that video I downloaded last week
+show me all the pdfs in my documents
+how big is my downloads folder
+how many files are on my desktop
+where did my screenshot go
+find all excel files
+which file is the newest in my downloads
+move all my screenshots into a folder
+move the pdfs from downloads to documents
+sort my downloads by type
+clean up my desktop
+[files] rename this file to final report
+[files] rename these to holiday 1, holiday 2 and so on
+[files] copy this file to my desktop
+[files] copy these to a usb stick
+[files] make a new folder
+make a new folder on my desktop called bills
+[files] delete this file
+delete all the installers in my downloads
+empty the bin
+empty my recycling bin please
+[files] zip these files
+zip my documents folder
+[files] unzip this
+[files] make these pictures smaller
+[files] resize these pictures to 1200 pixels
+[files] convert these to pdf
+[files] convert this heic to jpg
+[files] merge these pdfs
+[word] turn this word file into a pdf
+[files] sort these files by date
+[files] sort by size
+[files] move this to documents
+[files] duplicate this file
+undo that
+restore the file I just deleted
+[files] select all the files
+[files] add the date to the file names
+show hidden files
+show file extensions
+[files] show these as big icons
+move everything on my desktop into a folder called old
+make this window bigger
+make this window smaller
+maximize this
+minimize everything
+show me my desktop
+put chrome on the left and word on the right
+put these two side by side
+split my screen
+move this window to the other monitor
+make this full screen
+bring back all my windows
+switch to chrome
+go back to word
+switch windows
+which windows are open
+keep this window on top
+tile all my windows
+move this window to the right
+snap this to the left
+center this window
+make chrome take up two thirds of the screen
+hide all the other windows
+swap these two windows
+put spotify in the corner
+make a new desktop
+go to the next desktop
+close this desktop
+make the word window bigger
+shrink this a bit
+put notepad next to this
+turn it up
+turn the volume down a bit
+volume 40
+set the volume to 50 percent
+mute
+unmute
+mute the computer
+it's too loud
+I can't hear anything
+turn down spotify
+mute chrome
+pause the music
+next song
+skip this song
+go back a song
+play some music
+play lofi beats on youtube
+what song is this
+switch to my headphones
+use my speakers
+mute my microphone
+turn my mic back on
+turn the sound all the way up
+half volume
+make the screen brighter
+dim the screen
+brightness 70
+my screen is too bright
+turn on night light
+turn off the blue light filter
+turn on dark mode
+switch to light mode
+make everything bigger
+make the text bigger on my screen
+[chrome] zoom in
+[chrome] zoom to 100 percent
+turn off the screen
+rotate my screen
+change my wallpaper
+change the screen resolution
+turn on battery saver
+make the mouse pointer bigger
+make my mouse faster
+stop my screen from turning off
+turn off the lights on my keyboard
+turn on wifi
+turn off the wifi
+what wifi am I on
+is my internet working
+why is my internet so slow
+run a speed test
+turn on bluetooth
+turn blue tooth off
+connect my headphones
+disconnect my headphones
+turn on airplane mode
+turn on the hotspot
+what's my ip address
+show me the wifi password
+restart my wifi
+is bluetooth on
+pair a new device
+connect to the vpn
+how much battery do I have
+how much storage do I have left
+how much space is left on my c drive
+how much ram do I have
+why is my PC slow
+what's using all my memory
+what's slowing down my computer
+is my computer up to date
+check for updates
+restart my computer
+lock my computer
+put the computer to sleep
+shut down in 30 minutes
+cancel the shutdown
+log me out
+what version of windows do I have
+what graphics card do I have
+how long has my computer been on
+turn on do not disturb
+turn off notifications
+which programs start with windows
+stop programs from opening when I start my computer
+uninstall zoom
+set chrome as my default browser
+open bluetooth settings
+open the display settings
+change my windows password
+turn on sticky keys
+turn off caps lock
+show me the on screen keyboard
+check my pc for viruses
+free up some space
+delete temporary files
+[chrome] clear my browsing history
+change my time zone
+change the keyboard language
+add a printer
+eject the usb stick
+take a screenshot
+take a screenshot of this window
+take a screenshot and paste it into word
+take a screenshot of just a part of the screen
+take a screenshot and save it to my desktop
+record my screen
+stop recording
+show me my last screenshot
+copy the text from this picture
+take a screenshot in five seconds
+delete my screenshots
+set a timer for 10 minutes
+timer 5 minutes
+set a timer for an hour and a half
+set an alarm for 7 am
+wake me up at 6:30
+remind me to call mom at 5
+remind me in 20 minutes to check the oven
+remind me tomorrow to pay rent
+remind me every monday to take out the trash
+[after: set a timer for 10 minutes] cancel my timer
+[after: set a timer for 10 minutes] how much time is left
+[after: set a timer for 10 minutes] add 5 minutes to the timer
+[after: set a timer for 10 minutes] pause the timer
+start a stopwatch
+what are my reminders
+set to timer for ten minutes
+set a time or for 5 minutes
+start a pomodoro
+remind me about this in an hour
+take a note that the wifi code is on the fridge
+write this down: dentist on the 14th
+show me my notes
+add milk to my shopping list
+add eggs and bread to the list
+what's on my shopping list
+[after: add milk to my shopping list] cross off milk
+make a to do list
+add finish the slides to my to do list
+[after: add milk to my shopping list] clear my shopping list
+copy this
+paste
+paste it here
+paste without formatting
+select all and copy
+what's on my clipboard
+show my clipboard history
+clear my clipboard
+undo
+redo
+save this
+save as
+paste the thing I copied before
+[chrome] copy the address of this page
+delete the last word
+delete this line
+make this bold
+[word] put a heading here
+press enter
+press escape
+click ok
+right click here
+new tab
+[chrome] go back
+[chrome] refresh the page
+[chrome] reopen the last tab
+[chrome] next tab
+[chrome] switch to the gmail tab
+scroll down
+scroll to the bottom
+[chrome] bookmark this page
+[chrome] open my bookmarks
+[chrome] show me my history
+[chrome] mute this tab
+[chrome] pin this tab
+[chrome] save this page as a pdf
+[chrome] translate this page
+[chrome] go to the second tab
+[chrome] duplicate this tab
+[chrome] how many tabs do I have open
+[chrome] move this tab to a new window
+[chrome] stop loading
+[chrome] read this page to me
+google best pizza near me
+search for cheap flights to rome
+search youtube for guitar lessons
+what's the weather
+is it going to rain tomorrow
+show me pictures of golden retrievers
+directions to the airport
+search amazon for usb c cables
+go to reddit
+go to bbc dot co dot uk
+translate good morning to spanish
+how do you spell necessary
+define entropy
+do I have any new mail
+what's 18 percent of 64
+split 86 by 4
+how many cups in a liter
+convert 5 miles to kilometers
+20 pounds in kilos
+100 dollars in euros
+what's 72 fahrenheit in celsius
+what's the date today
+what time is it in tokyo
+how many days until christmas
+what day of the week is march 3rd
+how many weeks until june
+square root of 144
+20 percent tip on 45 dollars
+how old is someone born in 1987
+what date is it in 3 weeks
+how many minutes in a day
+half of 370
+how many days between march 3 and april 20
+12 feet in meters
+flip a coin
+pick a number between 1 and 10
+roll a dice
+what's on my calendar today
+what do I have tomorrow
+when is my next meeting
+am I free on friday afternoon
+add dentist on thursday at 3
+put lunch with Sam on my calendar for tomorrow at noon
+open my calendar
+cancel my meeting tomorrow
+what's happening this week
+join my meeting
+type my address here
+type my email here
+put my phone number in
+type hello world
+type today's date
+insert the current time
+fill in this form
+type a smiley
+print this
+print two copies of this
+print this in black and white
+print my resume
+is my printer working
+cancel printing
+scan a document
+open chrome and go to youtube
+open spotify and turn the volume to 30
+turn on dark mode and dim the screen
+take a screenshot and open paint
+open word on the left and chrome on the right
+mute the sound and pause the music
+turn off wifi and bluetooth
+set a timer for 10 minutes and play some music
+[files] sort these by date and make the icons bigger
+minimize everything and open excel
+turn the volume down and the brightness up
+new tab and search for train times
+copy this and paste it into word
+[word] save this and close it
+open notepad, make it bigger and put it on the right
+remind me to call sam at 4 and add milk to my list
+what's the time and what's the weather
+empty the bin and clean up my downloads
+turn bluetooth on and connect my headphones
+open excel word and chrome
+go to amazon and search for dog food
+close chrome, open edge and go to gmail
+turn on do not disturb and set a 25 minute timer
+zip my documents and put it on the desktop
+[files] make a folder called trip and move these into it
+lower the volume, dim the screen and turn on night light
+[files] rename all these photos by date
+[files] number these files
+[files] rename these to match the date they were taken
+[files] put invoice in front of all these names
+[files] replace the spaces with underscores in all these names
+[chrome] put each of these addresses into the form
+[excel] copy column B into the other sheet
+[chrome] reply thanks to all of these
+[chrome] archive all of these emails
+[excel] fill this formula down
+[excel] remove the duplicates in this column
+[excel] sort this by the second column
+[excel] make the first row bold
+[excel] delete the empty rows
+[files] resize all the pictures in this folder
+[files] put these in folders by month
