@@ -9,7 +9,7 @@ const { amid, straight } = require('./amid');
 const { plan } = require('../local');
 const { keyFor } = require('../browsers');
 const { sleep } = require('../input');
-const { sort } = require('../jobs');
+const { sort, TELL_ME } = require('../jobs');
 const { wordOf } = require('../openai');
 const { tame } = require('../outside');
 const { blot } = require('../memory/secrets');
@@ -135,6 +135,8 @@ class During {
    */
   async hear(text, { turn = null, spoken = false } = {}) {
     const { talk, agent } = this, found = this.sort(text, spoken);
+    // To his question that is neither a yes nor a matter for the model: he says when he is done anyway, see skill() in jobs.js.
+    if (agent.approval && TELL_ME.test(straight(text).replace(/[.!\s]+$/, ''))) return this.tell(text, 'Will do.');
     // "What's the capital of Peru, and how far is it from here?": the second leans on the first, and not on the job.
     if (!agent.approval && talk.answers.pictured(text)) return talk.answers.ask(text, { how: 'draw', turn });
     if (talk.answers.leans() && [undefined, 'world', 'work', 'look'].includes(found?.kind)) return talk.answers.ask(text, { turn });

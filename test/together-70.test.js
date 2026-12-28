@@ -42,7 +42,8 @@ const SAID = [
   }],
   ['he asks whether he may', {
     approval: 'yes | no | yes do it | send it | go ahead | okay | sure | don’t | stop | wait | later | never mind | stop asking me',
-    agent: 'close it | I’ll do it myself | undo that | turn off the sounds | make yourself blue | never ask me again | tell me when it’s done | go home | move to the left | go back | change it to Dana | yes but make it shorter',
+    agent: 'close it | I’ll do it myself | undo that | turn off the sounds | make yourself blue | never ask me again | go home | move to the left | go back | change it to Dana | yes but make it shorter',
+    quick: 'tell me when it’s done',
   }],
   ['YouTube is in front', {
     here: 'play | pause | close this | go back | search for lofi on youtube | jump to the second tab | rewind 10 seconds | full screen | make it louder | turn it down | mute | scroll down', 'in-front': 'search for lofi | search lofi beats | look for lofi here | search here for lamps',

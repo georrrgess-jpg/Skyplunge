@@ -1707,4 +1707,4 @@ class Jobs {
   }
 }
 
-module.exports = { Jobs, sort, againWish, unsuccessful, ORDER, titleOf, CARRY_ON, REVIEW_AGAIN };
+module.exports = { Jobs, sort, againWish, unsuccessful, ORDER, titleOf, CARRY_ON, REVIEW_AGAIN, TELL_ME };
