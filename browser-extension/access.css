@@ -158,3 +158,7 @@ body.page #toast { left: 50%; right: auto; translate: -50% 0; width: min(420px, 
 @media (max-width: 420px) { body.page .sheet { padding: 20px 18px; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 @media (forced-colors: active) { .choice button[aria-checked=true], .switch[aria-checked=true] { outline: 2px solid Highlight; } .choice i { display: none; } }
+
+/* No single word on a line of its own, and the browser's blue cross in the quiet grey of the others. */
+#all-says, #here-says, .says span { text-wrap: pretty; }
+input[type=search]::-webkit-search-cancel-button { filter: grayscale(1); opacity: .6; }
