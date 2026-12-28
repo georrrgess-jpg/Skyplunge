@@ -10,10 +10,11 @@ const { Mouth } = require('./mouth');
 const { apart, mixed, follows, asksOne } = require('./questions');
 const { trouble } = require('./troubles');
 const { bare, straight } = require('./amid');
+const { pictured, read, DRAWN } = require('./drawn');
 const { ABOUT_NOW } = require('../chat');
 const { wordOf } = require('../openai');
 const { tame } = require('../outside');
-const { short, lower, aloud } = require('../tasks/words');
+const { short, aloud } = require('../tasks/words');
 
 const AT_ONCE = 4;
 const PATIENCE_MS = 40e3; // nobody waits for it but the one who has asked, and they can see that he is at it
@@ -40,6 +41,7 @@ const N = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight',
 class Answers {
   constructor(talk) {
     Object.assign(this, { talk, agent: talk.agent, line: [], going: new Set(), groups: 0, heard: 0, most: AT_ONCE });
+    this.board = null; // draws lines on the board where the job is not, see parts/threads.js: async (head, lines) => whether it is there
     this.times = { patience: PATIENCE_MS, slow: SLOW_MS, lookup: LOOKUP_MS };
     this.threads = new Threads(talk);
     this.mouth = new Mouth(talk, this.threads);
@@ -107,7 +109,7 @@ class Answers {
     if (kind === 'all') return run(() => ({ answer: this.mouth.all() || 'I’ve read them all.', other: true }));
     if (kind === 'drop') return this.open(thread) ? run(() => (this.stop(thread), { answer: 'Okay, I’ll leave that one.', other: true })) : null;
     if (kind === 'again') return run(() => this.bring(thread));
-    if (!this.beside()) return null; // with nothing going on, the talk itself knows what was said before
+    if (!this.beside() || talk.during.sort(text)?.kind === 'status') return null; // with nothing going on, the talk itself knows what was said before; and "how is it going?" is about him
     return run(() => {
       const known = !this.open(thread) && this.known(text, thread); // "and in Celsius?", worked out here
       return known ? this.scope.run({ parent: thread.id }, () => talk.submit(known, { direct: null })).then(() => true) : this.follow(thread, text);
@@ -248,6 +250,7 @@ class Answers {
       if (t.given || t.tried) return { word: 'WISH' };
       Object.assign(t, { how: 'look', tried: true });
     }
+    if (t.how === 'draw') return this.drawing(t, { signal, onText, pay });
     for (;;) {
       const look = t.how === 'look';
       threads.change(t, look ? { state: 'looking', note: 'Looking at your screen' } : { state: 'thinking', note: '' });
@@ -273,15 +276,35 @@ class Answers {
     return `${more ? `${more}\n` : ''}user: ${short(before.ask, 300)}${before.text ? `\nbob: ${short(before.text, 400)}` : ''}`;
   }
 
+  /** Whether a sentence wants a picture that has nothing to do with the job. */
+  pictured(text) {
+    return !!this.board && pictured(text, this.words());
+  }
+
+  /** A sentence to read out, and a drawing on the board. */
+  async drawing(t, { signal, onText, pay }) {
+    this.threads.change(t, { state: 'thinking', note: 'Drawing it for you' });
+    const past = this.past(t), all = await this.send(t, DRAWN, [{ type: 'input_text', text: `${past ? `Said just before:\n<<<\n${tame(past)}\n>>>\n` : ''}They ask: “${t.ask.slice(0, 700)}”` }], { signal, pay, onText: (s) => onText(s.split(/^\s*diagram\b/im)[0].trim()) });
+    const { said, head, lines } = read(all), there = !signal.aborted && lines.length > 0 && (await this.board(head, lines).catch((e) => console.error('Drawing beside a job:', e.message)));
+    if (!said && !there) throw Object.assign(new Error('The answer was empty.'), { code: 'incomplete' });
+    return { text: there ? said || 'It’s on the board.' : `${said} I couldn’t draw it, though.`.trim() };
+  }
+
   async request(t, look, { signal, onText, pay }) {
-    const { agent, talk } = this, { thrift } = agent, shot = look ? await agent.screen.grab() : null, { model, tier } = thrift.pick({ asked: t.ask, stuck: 0 });
+    const { agent, talk } = this, shot = look ? await agent.screen.grab() : null;
     const known = talk.chat?.lore?.(t.ask); // what they once told Bob that bears on it
     const past = this.past(t), before = past ? `Said just before:\n<<<\n${tame(past)}\n>>>\n` : '';
     const text = look ? `${before}${known ? `[${known}]\n` : ''}In front: ${tame(agent.input.foregroundTitle() || 'the desktop')}\nThey ask: “${t.ask.slice(0, 700)}”` : `${before}${known ? `[${known}]\n` : ''}${talk.during.state(t.ask, { lately: !past && BEFORE.test(t.ask) })}`;
+    return this.send(t, look ? ON_SCREEN : ABOUT_JOB, [{ type: 'input_text', text }, ...(shot ? [{ type: 'input_image', image_url: shot.dataUrl, detail: 'original' }] : [])], { signal, onText, pay });
+  }
+
+  /** One small request on a line of its own. @returns all that came back */
+  send(t, instructions, content, { signal, onText, pay }) {
+    const { agent } = this, { thrift } = agent, { model, tier } = thrift.pick({ asked: t.ask, stuck: 0 });
     const body = {
-      model, store: false, instructions: look ? ON_SCREEN : ABOUT_JOB, reasoning: { effort: 'none' }, service_tier: tier,
-      ...(thrift.refused.has('marks') || !look ? {} : { prompt_cache_options: { mode: 'explicit' } }), // it is never read again
-      input: [{ role: 'user', content: [{ type: 'input_text', text }, ...(shot ? [{ type: 'input_image', image_url: shot.dataUrl, detail: 'original' }] : [])] }],
+      model, store: false, instructions, reasoning: { effort: 'none' }, service_tier: tier,
+      ...(thrift.refused.has('marks') || content.length < 2 ? {} : { prompt_cache_options: { mode: 'explicit' } }), // a picture is never read again
+      input: [{ role: 'user', content }],
     };
     let told = '';
     return wordOf(agent.socket, body, {
@@ -361,7 +384,7 @@ class Answers {
   // --- answers that are known here ------------------------------------------------------------------------------
   /** One question about the world, which takes an answer and no job of its own. */
   plain(text) {
-    return this.talk.during.sort(text)?.kind === 'world' && !/\b(?:report|research|compare|summary|list|table)\b/i.test(text);
+    return this.asks(text) && this.talk.during.sort(text)?.kind === 'world' && !/\b(?:report|research|compare|summary|list|table)\b/i.test(text);
   }
 
   /** Whether a sentence asks for something to be told, so that what comes back belongs in the list. */

@@ -138,6 +138,7 @@ async function everyone(t, options) {
   add('talk');
   add('tell');
   add('text');
+  add('threads');
   add('toolkit');
   add('translation');
   add('trouble');

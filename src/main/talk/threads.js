@@ -80,7 +80,7 @@ class Threads extends EventEmitter {
       this.job(current, {
         state: agent.approval ? 'asking' : agent.resting && !agent.resting.brief ? 'waiting' : 'working',
         note: agent.approval ? (local ? 'Waits for your answer' : agent.approval.question) : agent.resting && !agent.resting.brief ? 'Waits for your “go on”' : steps ? steps.list[steps.at - 1] : jobs.detail,
-        progress: n ? share((at - 1) / n) : null, cost: agent.taskCost?.() || 0, actions: ['stop'],
+        progress: n ? share((at - 1) / n) : null, cost: (agent.thrift?.busy && agent.thrift.ledger?.usd) || 0, actions: ['stop'],
       });
     }
     for (const j of queue) this.job(j, { state: 'waiting', note: j.paused ? 'Paused' : `Waits for ${short((j.after?.find((x) => !x.ended) || current)?.title || 'its turn', 60)}`, actions: ['stop'] });

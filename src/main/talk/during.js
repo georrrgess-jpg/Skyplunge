@@ -62,8 +62,9 @@ class During {
 
   /** What sounds like a question about the world, and may as well be about the job: "what about the March dates?" */
   unsure(text) {
+    if (this.talk.answers.pictured(text)) return true;
     const { jobs, env } = this.talk, kind = sort(text, { job: jobs.current?.text, env })?.kind, found = kind && this.sort(text)?.kind;
-    return kind === 'question' ? found !== 'world' : kind === 'aside' && ['world', 'work', 'look'].includes(found); // "while you're at it, what's the capital of Chile?" is a question, and no job of its own
+    return kind === 'question' ? found !== 'world' : kind === 'aside' && this.talk.answers.asks(text) && ['world', 'work', 'look'].includes(found); // "while you're at it, what's the capital of Chile?" is a question, and no job of its own
   }
 
   // --- what is known here ----------------------------------------------------------------------------
@@ -135,6 +136,7 @@ class During {
   async hear(text, { turn = null, spoken = false } = {}) {
     const { talk, agent } = this, found = this.sort(text, spoken);
     // "What's the capital of Peru, and how far is it from here?": the second leans on the first, and not on the job.
+    if (!agent.approval && talk.answers.pictured(text)) return talk.answers.ask(text, { how: 'draw', turn });
     if (talk.answers.leans() && [undefined, 'world', 'work', 'look'].includes(found?.kind)) return talk.answers.ask(text, { turn });
     switch (found?.kind) {
       case 'nothing': return this.quiet();
