@@ -7,7 +7,7 @@ const { timeOf } = require('./captions');
 const { tame } = require('../outside');
 
 const BACK = 5; // so many seconds before the place he starts to play
-const NEAR = 6, SIDES = 1, MOST_CHARS = 9000; // passages that go to the model, and how many beside each
+const NEAR = 10, SIDES = 1, MOST_CHARS = 14000; // passages that go to the model, and how many beside each
 const WHOLE = 60000; // letters of captions, about an hour of talk: with less than that all of it is kept with the model from the second question on
 const MOST_WHOLE = 420000; // more than five hours of talk
 

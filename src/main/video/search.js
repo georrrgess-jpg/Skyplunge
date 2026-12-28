@@ -93,6 +93,7 @@ function wordsOf(text) {
   return [...new Set((about.length ? about : list).map(stem))];
 }
 
+const AMOUNT = /\bhow (?:many|much|big|long|old|far|tall|high|small|large|hot|fast|often|accurate|heavy)\b|\bwhat (?:size|temperature|percentage|number|value|speed)\b|\bat (?:what|which) (?:age|temperature|speed)\b/i, YEAR = /\b(?:which|what) (?:year|decade)s?\b|\bwhen (?:was|were|did)\b/i, PERSON = /\b(?:who|whose|whom)\b|\bwhich (?:company|conference|person|city|country|program|paper|tool|dataset|network)\b/i;
 class Index {
   /** @param passages from captions.js: [{ id, at, text, chapter }] */
   constructor(passages) {
@@ -101,7 +102,8 @@ class Index {
       const count = new Map(), list = tokens(p.text);
       for (const w of list) if (!LITTLE.has(w) || /^\d/.test(w)) count.set(stem(w), (count.get(stem(w)) || 0) + 1);
       for (const n of numbersIn(p.text)) count.set(n, (count.get(n) || 0) + 1);
-      return { p, count, size: list.length, title: new Set(tokens(p.chapter || '').map(stem)), row: list.map(stem) };
+      const n = numbersIn(p.text);
+      return { p, count, number: n.some((x) => x !== '1'), year: n.some((x) => /^(?:1[5-9]|20)\d\d$/.test(x)), name: /[a-z,] (?!I\b)[A-Z][a-z]{2,}/.test(p.text), size: list.length, title: new Set(tokens(p.chapter || '').map(stem)), row: list.map(stem) };
     });
     this.usual = this.docs.reduce((n, d) => n + d.size, 0) / (this.docs.length || 1);
     this.has = new Map();
@@ -121,6 +123,7 @@ class Index {
     if (!asked.length || !this.docs.length) return { hits: [], known: 0, words: asked };
     const kin = asked.map((w) => (FAMILY.get(w) || []).flatMap((i) => ALIKE[i].map(stem)).filter((x) => x !== w && this.has.has(x)));
     const near = asked.map((w) => (this.has.has(w) || w.length < 5 || /^\d/.test(w) ? [] : [...this.has.keys()].filter((k) => k.length > 3 && Math.abs(k.length - w.length) < 3 && (k.startsWith(w.slice(0, -1)) || w.startsWith(k.slice(0, -1)) || off(k, w) === 1))));
+    const amount = AMOUNT.test(text), year = YEAR.test(text), person = !amount && PERSON.test(text);
     const hits = this.docs.map((d) => {
       let score = 0, met = 0;
       asked.forEach((w, i) => {
@@ -132,6 +135,8 @@ class Index {
         if (got > 0) met += full[i];
         score += got;
       });
+      // What is asked for has a shape of its own: a number, a year, a name. A passage without one can hardly answer.
+      if (score > 0 && (amount ? d.number : year ? d.year : person && d.name)) score *= year && d.year ? 1.5 : 1.25;
       const share = met / full.reduce((a, b) => a + b, 0);
       // Two words of the question side by side mean more than both somewhere.
       for (let i = 1; i < asked.length; i++) for (let k = d.row.indexOf(asked[i - 1]); k >= 0; k = d.row.indexOf(asked[i - 1], k + 1)) if (d.row.slice(k + 1, k + 4).includes(asked[i])) { score += 0.6 * Math.min(this.weight(asked[i - 1]), this.weight(asked[i])); break; }
