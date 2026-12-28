@@ -216,7 +216,7 @@ test('said to him: he changes it, takes it back, and asks the model only for wha
   b.api.once.data = async () => ({ none: true });
   assert.match(await b.say('give it a swimming pool'), /left it as it was/);
   b.api.once.data = async () => ({ other: true });
-  assert.equal(await b.say('add milk and eggs'), '', 'nothing for a cabin: see together-70 for who gets to hear it');
+  assert.equal(await b.say('add milk and eggs'), '', 'nothing for a cabin: see beside-70 for who gets to hear it');
 });
 
 test('without a key he says what he can change all the same', async (t) => {
