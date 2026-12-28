@@ -509,7 +509,11 @@ test('what worked twice runs by itself the third time, and is checked', async (t
   assert.equal(r.agent.routines.ready(ask, { place: 'notepad' }), null);
   await r.talk.submit('What have you learned?');
   assert.match(r.captions.at(-1), /I know the way for one job/);
-  await r.talk.submit('Forget what you learned.');
+  const asked = r.talk.submit('Forget what you learned.');
+  await sleep(15);
+  assert.equal(r.agent.routines.list.length, 1, 'not before they have said yes');
+  r.agent.answer(true);
+  await asked;
   assert.match(r.captions.at(-1), /forgotten the one job/);
   assert.equal(r.agent.routines.list.length, 0);
 });

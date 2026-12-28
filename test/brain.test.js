@@ -328,7 +328,11 @@ test('“forget what you learned” takes these with it', async (t) => {
   const r = at(t, { word: APP }, 'word');
   await r.talk.start();
   r.agent.lessons.saw({ app: 'word', not: 'press Save as', but: 'key f12', sure: true });
-  await r.talk.submit('forget what you learned');
+  const asked = r.talk.submit('forget what you learned');
+  await new Promise((done) => setTimeout(done, 15));
+  assert.equal(r.agent.lessons.list.length, 1, 'not before they have said yes');
+  r.agent.answer(true);
+  await asked;
   assert.equal(r.agent.lessons.list.length, 0);
   assert.match(r.captions.at(-1), /forgotten/);
 });

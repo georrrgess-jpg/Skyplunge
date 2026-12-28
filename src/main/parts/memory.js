@@ -4,6 +4,7 @@
 const path = require('path');
 const { Memory } = require('../memory/store');
 const { memorySkill } = require('../memory/skill');
+const { sureOf } = require('../self/sure');
 const { toYou } = require('../memory/facts');
 const pack = require('../packs/memory');
 
@@ -14,7 +15,7 @@ module.exports = (ctx) => {
   // What he put in line himself, perhaps after reading a page, does not count as the user's words.
   const own = () => !talk.jobs?.starting || talk.jobs.starting.said;
 
-  const skill = memorySkill({ memory, on, own, routines: agent.routines, open: () => home?.open('memory'), request: () => talk.request || 0 });
+  const skill = memorySkill({ memory, on, own, routines: agent.routines, open: () => home?.open('memory'), request: () => talk.request || 0, sure: sureOf(agent) });
   talk.use(skill);
 
   // --- what he keeps by himself is told with the last words of the job ------------------

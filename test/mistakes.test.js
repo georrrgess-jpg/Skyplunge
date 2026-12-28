@@ -169,7 +169,14 @@ test('he tells what he has learned, forgets it when asked, and gives it back', a
   b.book.add({ ask: 'open the budget', said: 'the 2024 one' });
   await b.ask('what have you learned?');
   assert.match(b.captions.at(-1), /one correction of yours, such as for “open the budget”/);
-  await b.ask('forget everything you learned');
+  for (const yes of [false, true]) {
+    const asked = b.ask('forget everything you learned');
+    await sleep(15);
+    assert.equal(b.book.list.length, 1, 'nothing goes before they have said yes');
+    b.agent.answer(yes);
+    await asked;
+    assert.match(b.captions.at(-1), yes ? /forgotten everything/ : /keep it all/);
+  }
   assert.equal(b.book.list.length, 0);
   assert.equal(b.book.undo(), true);
   assert.equal(b.book.list.length, 1);
