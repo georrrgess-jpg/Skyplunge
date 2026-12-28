@@ -102,3 +102,9 @@ test('several people in one word are several people, and a child\'s drawing is a
   for (const w of ["draw a sheep as a child's drawing", 'draw a sheep like a kid would']) assert.deepEqual([commission(w).subject, commission(w).style], ['a sheep', 'childlike'], w);
   assert.equal(commission('draw a girl like my kid').style, null);
 });
+
+test('a thing keeps its whole name when its first letters are a word for drawing', () => {
+  const { commission } = require('../src/main/art/direct');
+  for (const [said, thing] of [['doodle a cat', 'a cat'], ['dolphins at sea', 'dolphins at sea'], ['donuts on a plate', 'donuts on a plate'], ['do a painting of a fox', 'a fox']]) assert.equal(commission(said).subject, thing);
+  for (const s of ['draw straws for us', 'sketch comedy recommendations']) assert.equal(newPicture(s), null, s);
+});

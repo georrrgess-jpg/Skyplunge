@@ -93,7 +93,7 @@ let least = 0, wide = ''; // the least width while he works, and which of the tw
 function width(open, tools) {
   if (state === 'off') return near() ? LENS + Math.max(measure(REST.off()), measure($('over').textContent, 1)) + tools + 24 : 76;
   if (open) {
-    wide ||= approval || BUSY.has(state) || jobs.length || (shown && (reply?.card || acts.length > 2 || caption.textContent.length > 160)) ? 'wide' : 'near';
+    wide ||= approval || BUSY.has(state) || jobs.length || (shown && (reply?.card || acts.filter((a) => !a.quiet).length > 2 || caption.textContent.length > 160)) ? 'wide' : 'near';
     return barWidth(0, wide, large());
   }
   wide = '';
@@ -505,7 +505,8 @@ function renderActs(all) {
       return b;
     }));
     $('acts').replaceChildren(...acts.map((a, i) => {
-      const b = Object.assign(document.createElement('button'), { type: 'button', textContent: a.label, className: i ? '' : 'main' });
+      const b = Object.assign(document.createElement('button'), { type: 'button', textContent: a.label, className: a.quiet ? 'quiet' : i ? '' : 'main' });
+      if (a.icon) b.insertAdjacentHTML('afterbegin', svg(a.icon));
       b.onclick = forAccount(() => {
         bobApi.send(a.send, a.data);
         if (a.said) return void ((b.textContent = a.said), setTimeout(() => (b.textContent = a.label), 1400));
@@ -898,6 +899,7 @@ function showCaption({ kind, text: words, card, mood: feeling, acts: can, code, 
     if (!shown || !can?.length) return;
     acts = [...acts, ...can].slice(0, 4);
     if (reply) reply.acts = acts;
+    if (can.some((a) => a.quiet) && reply?.until) leave(Math.max(reply.until - performance.now(), 8000)); // time to see them, and to get there
     return render();
   }
   if (kind === 'keep') {

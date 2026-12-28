@@ -144,6 +144,7 @@ async function everyone(t, options) {
   add('tutorials');
   add('undo');
   add('updates', options?.pages && { fetch: async () => { throw new Error('no network here'); } });
+  add('visual');
   add('wake');
   add('web');
   add('workspace');

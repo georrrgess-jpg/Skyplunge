@@ -285,7 +285,7 @@
     ["show me my photos","agent",""],
     ["show me the news","agent",""],
     ["show me pictures of dogs","here",""],
-    ["show me a picture of a sunset","agent",""],
+    ["show me a picture of a sunset","here|visual|refs",""],
     ["show me the way to the airport","agent",""],
     ["time for bed","agent",""],
     ["set the brightness to 50","here",""],

@@ -164,7 +164,7 @@ function craft(style) {
   return '';
 }
 
-const LEAD = /^(?:(?:hey |ok(?:ay)? )?bob(?! ross\b)[,.]?\s+)?(?:(?:please|now|and|so|then|ok(?:ay)?|hey|well|um|uh|maybe)[, ]+)*(?:(?:can|could|would|will) you (?:please |maybe |quickly |just )?|i(?:'d| would) (?:like|love)(?: for)?(?: you)?(?: to (?:have|get|see))? |i (?:want|need)(?: you)?(?: to (?:have|get|see))? |let'?s (?:have |see )?|try to |go ahead and )?(?:to )?(?:(?:draw|paint|sketch|make|create|design|generate|illustrate|do|produce|render|doodle|imagine|show|give|get)(?: me| us| my \w+(?= (?:an?|the|some|two|three) ))?(?: up)?|picture|image|have)?\s*/i;
+const LEAD = /^(?:(?:hey |ok(?:ay)? )?bob(?! ross\b)[,.]?\s+)?(?:(?:please|now|and|so|then|ok(?:ay)?|hey|well|um|uh|maybe)[, ]+)*(?:(?:can|could|would|will) you (?:please |maybe |quickly |just )?|i(?:'d| would) (?:like|love)(?: for)?(?: you)?(?: to (?:have|get|see))? |i (?:want|need)(?: you)?(?: to (?:have|get|see))? |let'?s (?:have |see )?|try to |go ahead and )?(?:to )?(?:(?:draw|paint|sketch|make|create|design|generate|illustrate|do|produce|render|doodle|imagine|show|give|get)\b(?: me| us| my \w+(?= (?:an?|the|some|two|three) ))?(?: up)?|(?:picture|image|have)\b)?\s*/i;
 const KIND = '(?:pictures?|images?|drawings?|paintings?|illustrations?|sketch(?:es)?|artworks?|art|renders?|renderings?|pics?|designs?|doodles?|scenes?|views?|graphics?|visuals?|prints?|cartoons?|photos?|photographs?|style|version|panel|page|strip)';
 
 /** What is to be seen, without the words that only say how. "a watercolour painting of a fox" gives "a fox". */

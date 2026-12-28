@@ -8,6 +8,13 @@
 .acts button:active { scale: 0.97; }
 .acts button.main { background: var(--key-face); color: var(--on-key); box-shadow: var(--key-light); }
 .acts button.main:hover { filter: brightness(0.93); }
+/* What the answer could be as well: a picture, longer, simpler. An offer, so it stands back until the pointer is there. */
+.acts button.quiet { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; background: none; box-shadow: none; color: var(--dust); font-weight: var(--w); }
+.acts:has(> .quiet:first-child) { margin-left: -4px; } /* the words of each row begin where the answer begins */
+.acts button.quiet:has(svg) { color: var(--cream); font-weight: var(--w-2); }
+.acts button.quiet svg { flex: none; width: calc(18px * var(--sign, 1)); height: calc(18px * var(--sign, 1)); fill: none; stroke: var(--amber); stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.acts button.quiet:hover, .acts button.quiet:focus-visible { background: var(--fill-2); color: var(--cream); }
+.acts:has(.quiet) { column-gap: 2px; }
 /* What the small signs beside it do: the one before, copy, keep, close */
 .acts .signs { display: flex; gap: 2px; margin-left: auto; }
 .acts .signs .icon-btn { width: var(--hit); height: var(--hit); padding: 0; border-radius: 50%; background: none; box-shadow: none; color: var(--dust); }
