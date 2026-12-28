@@ -25,7 +25,7 @@ module.exports = (ctx) => {
   const made = () => kept.made.map(madeOf).filter(Boolean);
   const topicOf = (id) => lab.topics().find((x) => x.id === id) || made().find((x) => x.id === id) || null;
   let now = null; // what is on the page: { id, place, part, v, t, out, show, playing, task, large, at }
-  let show = null, n = 0; // what the page is to open as soon as it is there
+  let show = null, n = 0, sent = 0; // what the page is to open as soon as it is there
   let from = null, making = null, tour = null, lesson = null, waiting = [];
 
   const tell = (text, voice) => void (talk.active && text && talk.emit('caption', { kind: 'done', text, ...(voice === undefined ? {} : { voice }), by: null }));
@@ -41,8 +41,10 @@ module.exports = (ctx) => {
   /** Does something on the page: at once if that topic is open, else as soon as it is. */
   function act(id, what = {}) {
     if (now?.id === id && visible()) return void home.tell('lab', { act: { id, ...what } });
-    show = { id, n: ++n, ...what };
-    home.open('lab');
+    // Still on its way there: opened a second time, the page would come twice, and a card that shows them around would be gone.
+    const coming = show?.id === id && Date.now() - sent < 2500;
+    show = { id, n: ++n, ...(coming && show.reset && { reset: true }), ...what };
+    if (!coming) (sent = Date.now()), home.open('lab');
     changed();
   }
   /** What the page tells next: so he can say what a handle has done. */

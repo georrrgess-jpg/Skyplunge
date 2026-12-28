@@ -118,6 +118,17 @@ test('a whole lesson by voice: steps, the example, a wrong answer with a hint, t
   assert.equal(b.did.at(-1).lesson, null);
 });
 
+test('said before the page is there, "next" waits for it with the lesson, and the page is not opened twice', async (t) => {
+  const b = await bob(t);
+  await b.says('teach me fractions');
+  assert.equal((await b.says('next')).who, 'lab');
+  const { show } = b.page.view();
+  assert.deepEqual([b.opened.filter((n) => n === 'lab').length, show.id, show.reset, show.lesson.i], [1, 'fractions', true, 1]);
+  b.show('fractions');
+  await b.says('next');
+  assert.deepEqual([b.opened.length, b.did.at(-1).lesson.i], [1, 2]);
+});
+
 test('each step puts the picture right by itself, and only the window in front takes a short word', async (t) => {
   const b = await bob(t);
   b.show('fractions');
