@@ -589,7 +589,8 @@ class Pen extends EventEmitter {
   async returned(signal) {
     const { now } = this, words = now.eye.words();
     if (!this.again || !words || words.trim().length < 12) return false;
-    const picked = (await Promise.resolve(this.again(words)).catch(() => false)) || (now.eye.words(true) !== words && (await Promise.resolve(this.again(now.eye.words(true))).catch(() => false)));
+    let picked = false;
+    for (const w of new Set([words, now.eye.words(true), ...now.eye.wider()])) if ((picked = await Promise.resolve(this.again(w)).catch(() => false))) break;
     if (!picked || !same(this.input.foreground(), now.window)) return false;
     // What is selected would be gone with the next letter.
     await this.input.combo(['right'], signal);

@@ -6,6 +6,7 @@ const NOTHING = /[\s\u00ad\u200b-\u200d\u2060\ufeff\ufffc•◦▪]/;
 const ALIKE = { '‘': "'", '’': "'", '‚': "'", '‛': "'", '“': '"', '”': '"', '„': '"', '‟': '"', '«': '"', '»': '"', '‐': '-', '‑': '-', '–': '-', '—': '-', '−': '-', '…': '...' };
 const NEAR = 40; // letters that are enough to know a place by
 const LINE = 6; // a line of its own is enough to go by from here on
+const AROUND = 24; // words around a mistake, by which its place is found when the same sentence stands in the text more than once
 
 /** The letters that count, and where each of them stands in the text. */
 function mapped(text) {
@@ -122,7 +123,7 @@ function differences(want, have, most = 40) {
     if (!found) return null;
     const [x, y] = found, here = (b[j] || b[j - 1])?.line, text = (list, from, to, only) => list.slice(Math.max(0, from), to).filter((w) => !only || w.line === here).map((w) => w.raw).join(' ');
     const lines = (list) => new Set(list.map((w) => w.line)).size;
-    out.push({ want: text(a, i, i + x), have: text(b, j, j + y), before: text(b, j - 9, j, true), after: text(b, j + y, j + y + 9, true), whole: lines(a.slice(i, i + x)) < 2 && lines(b.slice(j, j + y)) < 2 });
+    out.push({ want: text(a, i, i + x), have: text(b, j, j + y), before: text(b, j - AROUND, j, true), after: text(b, j + y, j + y + AROUND, true), whole: lines(a.slice(i, i + x)) < 2 && lines(b.slice(j, j + y)) < 2 });
     if (out.length > most) return null;
     i += x;
     j += y;

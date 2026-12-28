@@ -31,6 +31,7 @@ class Watch {
     this.good = now.real; // what he has seen to stand there last,
     this.shown = ''; // how the program shows that,
     this.beyond = null; // and what stood behind it
+    this.back = ''; // letters of a slip that he has taken back since, whether the program has got to it or not
     this.box = null;
     this.often = !!pen.agent?.inBrowser?.(); // a page or its address bar can take the cursor at any moment
     this.over = false;
@@ -42,6 +43,8 @@ class Watch {
   // --- what should stand there ---------------------------------------------------------------------
   /** So it stands there now. @param look he looks at the next chance */
   stands(real, look = false) {
+    const was = this.now.real;
+    this.back = was.startsWith(real) ? was.slice(real.length) + this.back : '';
     this.now.real = real;
     this.steps++;
     if (!real.startsWith(this.good)) {
@@ -61,17 +64,25 @@ class Watch {
     this.base = this.now.solid.length;
     this.trail = [{ n: ++this.steps, real: '' }];
     this.lag = 0;
-    this.good = this.shown = '';
+    this.good = this.shown = this.back = '';
     this.beyond = null;
   }
   /** All is well: this is his place, up to `real`. */
   seen(real, at) {
+    if (real === this.now.real) this.back = '';
     Object.assign(this, { sees: true, good: real, shown: at.text, beyond: at.after ?? null });
   }
   /** The words by which his place is known: those of this line, or some more when it has only just begun. @param shown as the program shows them, with quotes of its own */
   words(shown = false) {
     const known = shown && this.home() && this.now.real.startsWith(this.good), real = known ? this.home() + this.lately() : this.now.real, line = real.slice(real.lastIndexOf('\n') + 1), words = (line.trim().length > 5 ? line : real).slice(-40);
     return words.trim().length < 3 ? '' : words;
+  }
+
+  /** More of what was typed, for when these words stand in the text a second time: their whole line, and the line before it as well. */
+  wider() {
+    const { real } = this.now, end = real.trimEnd().length, line = real.lastIndexOf('\n', end - 1) + 1, above = real.slice(0, line).trimEnd().length;
+    const from = above ? [line, real.lastIndexOf('\n', above - 1) + 1] : [line];
+    return [...new Set(from.map((i) => real.slice(Math.max(i, real.length - 600))))].filter((t) => t.trim().length > 40);
   }
 
   /**
@@ -227,9 +238,10 @@ class Watch {
       if (seen !== null && (seen.trim() || this.sees)) {
         const is = this.at(at, now.real, true);
         if (is) {
-          const { beyond } = this;
+          const { beyond, back } = this;
           this.seen(now.real, at);
           await this.spaces(at, beyond);
+          if (back) await this.leftover(back, beyond);
         }
         // They have changed something further up in the line, and that is fine.
         const near = bare(now.real).slice(-16);
@@ -296,8 +308,27 @@ class Watch {
       return;
     }
   }
+  /** They stepped in while he took a slip back, and the last of the keys for it went to their place. So the slip still stands behind his. */
+  async leftover(back, beyond) {
+    const { now, pen } = this, free = () => !now.touched || now.yields, at = typeof beyond === 'string' ? await this.look() : null;
+    if (typeof at?.after !== 'string' || at.after === beyond) return;
+    const letters = graphemes(back), left = letters.map((_, i) => letters.slice(0, i + 1).join('')).find((l) => exact(at.after) === exact((l + beyond).slice(0, NEXT)));
+    if (!left) return;
+    const n = graphemes(left).length, until = async (is) => {
+      for (const end = Date.now() + TAKES_MS; free() && Date.now() < end; await sleep(20)) if (is(await this.look())) return free();
+      return false;
+    };
+    for (let i = 0; i < n && free(); i++) await pen.input.combo(['right']);
+    for (let i = n; i > 0; i--) {
+      const own = exact(at.text + letters.slice(0, i).join('')).slice(-60);
+      if (!(await until((l) => l?.after === beyond && exact(l.text).endsWith(own)))) return;
+      await pen.input.combo(['backspace']);
+    }
+    if (await until((l) => l?.after === beyond && l.text === at.text)) this.beyond = beyond;
+  }
   /** From now on it counts as it stands there. */
   takes(seen, after = this.beyond) {
+    this.back = '';
     this.now.real = seen.replace(/\r\n?/g, '\n');
     this.trail = [{ n: ++this.steps, real: this.now.real }];
     this.good = this.now.real;
@@ -562,30 +593,41 @@ class Watch {
       // They were in there themselves, so another word may well be theirs, unless he has seen the program change it.
       const { mended: known } = this, own = (d) => !now.theirs || (known.has(bare(d.want)) && known.get(bare(d.want)) === bare(d.have));
       wrong = wrong.filter(own);
-      let slow = false;
-      for (const d of wrong.filter((x, i) => x.whole && !(this.vague && !i && !x.before)).slice(0, 24)) {
-        if (now.touched || signal?.aborted || slow) break;
-        // Only words that stand there once, with those around them, so that it is surely this place.
-        for (const n of [3, 9]) {
-          const line = (a) => [d.before.split(' ').slice(-n).join(' '), a, d.after.split(' ').slice(0, n).join(' ')].filter(Boolean).join(' ');
-          if (!(await Promise.resolve(pen.again(line(d.have))).catch(() => false)) || now.touched) continue;
-          await pen.agent.insert(line(d.want), signal, { plain: true });
-          // Not before it is there may anything else be selected, or it would land in that.
-          slow = true;
-          for (const end = Date.now() + 2500; slow && Date.now() < end; await sleep(40)) slow = !bare((await this.read(line(d.want).length + 20)) || '').endsWith(bare(line(d.want)));
-          mended++;
-          break;
-        }
-      }
-      if (mended) {
+      // The words round a place are other ones once the place before it is put right, so what was not found is looked for again.
+      for (let were = Infinity; wrong?.length && wrong.length < were && !now.touched && !signal?.aborted; ) {
+        were = wrong.length;
+        const done = await this.mends(wrong, signal);
+        if (!done) break;
+        mended += done;
         this.takes(meant);
         await sleep(150);
         await pen.returned(signal);
         text = await all();
         wrong = text ? differences(want, this.from(text, want))?.filter(own) ?? null : wrong;
+        if (!text) break;
       }
     }
     return { ...none, mended, sure: !!wrong && !wrong.length, wrong: wrong ? wrong.map(({ want: a, have: b }) => ({ want: a, have: b })) : null };
+  }
+  /** Puts these places right, each by the words around it. @returns how many he has found */
+  async mends(wrong, signal) {
+    const { now, pen } = this;
+    let slow = false, mended = 0;
+    for (const d of wrong.filter((x, i) => x.whole && !(this.vague && !i && !x.before)).slice(0, 24)) {
+      if (now.touched || signal?.aborted || slow) break;
+      // Only words that stand there once, with those around them, so that it is surely this place.
+      for (const n of [3, 9, 24]) {
+        const line = (a) => [d.before.split(' ').slice(-n).join(' '), a, d.after.split(' ').slice(0, n).join(' ')].filter(Boolean).join(' ');
+        if (!(await Promise.resolve(pen.again(line(d.have))).catch(() => false)) || now.touched) continue;
+        await pen.agent.insert(line(d.want), signal, { plain: true });
+        // Not before it is there may anything else be selected, or it would land in that.
+        slow = true;
+        for (const end = Date.now() + 2500; slow && Date.now() < end; await sleep(40)) slow = !bare((await this.read(line(d.want).length + 20)) || '').endsWith(bare(line(d.want)));
+        mended++;
+        break;
+      }
+    }
+    return mended;
   }
   /** The part of a text that begins as this one does. */
   from(text, want) {

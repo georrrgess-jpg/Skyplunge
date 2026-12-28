@@ -380,6 +380,33 @@ describe('live typing', { concurrency: 6 }, () => {
     assert.equal(r.text, text);
   });
 
+  test('two words side by side that the program insists on are both put right in the end', async () => {
+    // Only the words around it tell one place from another here, and those have just been put right themselves.
+    const text = ['Anna', 'Jonas', 'Marie'].map((who) => `${who} is late. ${TEXT.replace(/bakers|noon/g, (w) => `${w} of ${who}`)}`).join('\n');
+    const r = await type({ corrects: { bakers: 'Bakers', bread: 'Bread' } }, null, { text, quick: 4 });
+    assert.equal(r.text, text);
+    assert.equal(r.got.sure, true);
+  });
+
+  test('they click elsewhere just as he takes a slip back: nothing of the slip stays behind', async () => {
+    let caught = 0;
+    for (const seed of [11, 5]) {
+      const r = await type({ slow: 25 }, async (doc) => {
+        const { combo } = doc.input;
+        doc.input.combo = async (keys) => {
+          await combo(keys);
+          if (caught || keys.at(-1) !== 'backspace' || doc.text.length < 90 || !doc.queue.length) return;
+          caught++;
+          doc.click(33); // the key is still on its way, and takes a letter there
+        };
+        await until(() => !doc.input.combo || doc.text.length >= TEXT.length - 3, 25000);
+      }, { seed, write: { speed: 700, slips: 12 } });
+      assert.equal(r.text, TEXT);
+      if (caught) break;
+    }
+    assert.equal(caught, 1);
+  });
+
   test('a line break that sends the message stops him', async () => {
     const r = await type({ sends: true, app: 'outlook' }, null, { text: 'A first line of it.\nAnd a second one.' });
     assert.match(r.error?.message || '', /may have sent it/);
