@@ -662,22 +662,26 @@ module.exports = (ctx) => {
     const owner = asking.open.find((q) => q.up && !q.answered)?.job || jobs.current || jobs.starting || jobs.rendering;
     const ask = agent.approval && owner ? { id: agent.approval.id, question: agent.approval.question, job: owner.id } : null;
     const all = [...(jobs.current && !jobs.current.moved ? [jobs.current] : []), ...jobs.planning, ...pending()];
-    return { revision: ++revision, jobs: all.map(card), past: past.map((p) => ({ ...p, undo: undoable(p) })), ask, lanes: jobs.lanes, going: jobs.going, able: able(), goOn: settings.get('goOn') !== false, active: !!talk.active, saved: past.reduce((n, p) => n + (p.kind === 'hands' ? 0 : p.ms), 0) };
+    return { revision: ++revision, jobs: all.map(card), past: past.map((p) => ({ ...p, undo: undoable(p) })), ask, lanes: jobs.lanes, going: jobs.going, able: able(), goOn: settings.get('goOn') !== false, active: !!talk.active, ...ctx.parts.deck?.extra(), saved: past.reduce((n, p) => n + (p.kind === 'hands' ? 0 : p.ms), 0) };
   }
 
+  /** The full view shows the same pictures as the Workshop, see parts/deck.js. */
+  const onlooker = () => ctx.parts.deck?.window() || home?.window();
+  const showShot = (shot) => (home?.window() && home.tell('crew', { shot }), ctx.parts.deck?.shot(shot));
   let due = null;
   function changed() {
-    if (due || !home?.window()) return;
+    if (due || !onlooker()) return;
     due = setTimeout(() => {
       due = null;
-      home.tell('crew', view());
+      if (home?.window()) home.tell('crew', view());
+      ctx.parts.deck?.tell();
     }, 70);
     due.unref?.();
   }
   ['approval', 'approval-end', 'jobs', 'state'].forEach((name) => agent.on(name, changed));
 
   function forgetFrame(id) {
-    if (frames.delete(id)) home.tell('crew', { shot: { id, src: '' } });
+    if (frames.delete(id)) showShot({ id, src: '' });
   }
   function endLook() {
     clearInterval(filming);
@@ -706,7 +710,7 @@ module.exports = (ctx) => {
     const last = new Map();
     const visit = filming = setInterval(async () => {
       if (visit !== filming) return;
-      const win = home?.window();
+      const win = onlooker();
       if (!visible(win)) return endLook();
       if (!currentFrames() || at) return;
       at = 1;
@@ -715,12 +719,12 @@ module.exports = (ctx) => {
         const near = all.find((j) => j.id === watched), others = all.filter((j) => j !== near && Date.now() - (last.get(j.id) || 0) > GLANCE_MS);
         for (const j of [near, others[looked++ % Math.max(1, others.length)]].filter(Boolean)) {
           last.set(j.id, Date.now());
-          const current = () => visit === filming && !closing && visible(win) && home.window()?.webContents === win.webContents &&
+          const current = () => visit === filming && !closing && visible(win) && onlooker()?.webContents === win.webContents &&
             onScreen(j) && !guarded(j) && !ctx.eyes?.blocked?.();
           const src = await shot(j, j === near ? 900 : 420, current).catch(() => '');
           if (visit !== filming) return;
           if (!src || !current()) forgetFrame(j.id);
-          else if (src !== frames.get(j.id)) frames.set(j.id, src), home.tell('crew', { shot: { id: j.id, src } });
+          else if (src !== frames.get(j.id)) frames.set(j.id, src), showShot({ id: j.id, src });
         }
       } finally {
         at = 0;
@@ -855,6 +859,9 @@ module.exports = (ctx) => {
       if (run?.win) return void theDesk().bring(run.win.id);
       if (!ctx.parts.web?.showBrowser(String(id))) throw new Error('There is no window to show yet.');
     },
+    /** For the upper part of the page, see parts/deck.js. */
+    whole: () => void ctx.parts.deck?.open(),
+    thread: ({ id, action, value } = {}) => void ctx.parts.deck?.act(id, action, value),
     /** To the question of a helper that is told in between. */
     reply: ({ id, yes } = {}) => (asking.answer(id, yes === true), view()),
     answer: ({ id, yes } = {}) => void agent.answer(yes === true, yes === true ? '' : 'they said no', Number(id)),

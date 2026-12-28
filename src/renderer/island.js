@@ -15,6 +15,7 @@ import { say, clearAnnouncements } from './live.js';
 import './reach.js';
 import { VoiceGuard, standsStill } from './voice-guard.js';
 import { styleOf } from './appearance.js';
+import { strip } from './deck.js';
 
 const $ = (id) => document.getElementById(id);
 const island = $('island'), line = $('line'), caption = $('caption');
@@ -57,6 +58,7 @@ let asks = 0; // how many things were asked since this job began
 let notes = [], noteIds = 0; // news that came while an answer was being read
 // A queued click or speech callback can outlive the account that created it.
 let account = 0;
+const deck = strip({ words: () => (shown && !hovering ? caption.textContent : ''), hide: () => (hideCaption(), render()) }); // what he does meanwhile hangs from the bar
 function forAccount(fn) {
   const owner = account;
   return (...args) => { if (owner === account) return fn(...args); };
@@ -676,7 +678,7 @@ function render() {
   island.classList.toggle('at-work', working);
   island.classList.toggle('in-plan', working && !!plan);
   const tracking = following && !approval;
-  const listed = !!plan && !approval && (hovering || tracking || now < planUntil); // the plan lies open below
+  const listed = !!plan && !approval && (hovering || tracking || (now < planUntil && !deck.has())); // the plan lies open below
   const step = !approval && plan && ['acting', 'thinking', 'drawing'].includes(state), read = !live && shown && ['ready', 'asking', 'error'].includes(state);
   const stopped = read && reply?.stopped;
   island.classList.toggle('stopped', !!stopped);
@@ -690,7 +692,7 @@ function render() {
   // Only what matters now is on the bar itself; coming near brings out the rest.
   const all = state !== 'off' && (hovering || typing), foot = all && !approval; // with it open the tools are in the foot, see renderTools
   const tight = busy && innerWidth < 430 * large() && (approval || call || behind(jobs));
-  const tools = { call: !!call && state !== 'off', more: state !== 'off' && !all && !tracking && behind(jobs) > 0, home: false, tasks: tasks > 0 && state !== 'off' && !foot && !tight, keys: false, mic: quiet && !foot && state !== 'off', close: false,
+  const tools = { call: !!call && state !== 'off', more: state !== 'off' && !all && !tracking && behind(jobs) > 0 && !deck.has(), home: false, tasks: tasks > 0 && state !== 'off' && !foot && !tight, keys: false, mic: quiet && !foot && state !== 'off', close: false,
     follow: !approval && watchable && (all || tracking), stop: busy };
   $('follow').setAttribute('aria-pressed', String(following));
   setTip($('follow'), following ? 'Unpin progress' : 'Keep progress open while Bob works');
@@ -749,7 +751,7 @@ function render() {
     guide: !!guide && free,
     plan: listed,
     whole: cut && (!listed || line.textContent === task),
-    jobs: $('jobList').children.length > 0 && free && (hovering || tracking || now < jobsUntil),
+    jobs: $('jobList').children.length > 0 && free && !deck.has() && (hovering || tracking || now < jobsUntil),
     sky: !!sky && free,
     fresh: fresh && free,
     caption: shown && free && !(stopped && !all && !acts.length && !reply.card && reply.words === 'Stopped.'),
@@ -838,6 +840,7 @@ function render() {
     : now < happyUntil && state === 'ready' ? mood : drawing ? 'drawing' : near() || (state === 'ready' && !canHearNow() && !typing) ? 'muted' : state;
   bob.setState(face, jobs.some((j) => jobStatus(j) === 'background'));
   thread.set(state === 'off' || (!canHearNow() && state === 'ready') ? 'none' : listening ? 'hearing' : drawing ? 'drawing' : ['watching', 'yielding', 'soon'].includes(state) ? 'ready' : state, { width: w - 58, plan: step ? plan : null });
+  deck.sit({ w, y: 12 + bar + size.h, busy: BUSY.has(state), tucked: !!approval || state === 'off', near: open, job: jobs.find((j) => j.state === 'running')?.id || '' });
   report();
   tellOwn();
 }
@@ -893,7 +896,8 @@ function lay(a) {
 /** Is an answer up that they may still be reading? */
 const reading = () => shown && ['done', 'ask'].includes(reply?.kind) && !BUSY.has(state) && (hovering || performance.now() < reply.until);
 
-function showCaption({ kind, text: words, card, mood: feeling, acts: can, code, title = '', by = null, success, noticed = false, local = false }) {
+function showCaption({ kind, text: words, card, mood: feeling, acts: can, code, title = '', by = null, success, noticed = false, local = false, thread: of }) {
+  if (deck.takes({ kind, text: words, acts: can, thread: of })) return; // its card says it
   if (kind === 'acts') {
     // Something to do with the answer that was known only a moment later, such as taking it back
     if (!shown || !can?.length) return;

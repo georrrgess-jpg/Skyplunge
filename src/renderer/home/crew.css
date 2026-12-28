@@ -1,4 +1,5 @@
-/* The Workshop (home/crew.js). The kind of work is told by its sign, never by a colour: colour says how a job stands. */
+/* The Workshop (home/crew.js), which speaks as the full view does (deck-view.css): each job has a colour of its own, on its
+   tile and on its Bob. The kind of work is told by its sign, and how a job stands by its lamp. */
 
 .cw-ask { margin-bottom: 20px; }
 .cw-ask .input { min-height: 58px; border-radius: var(--r-2); resize: none; field-sizing: content; max-height: 180px; }
@@ -21,8 +22,31 @@
 .cw-lanes b { min-width: 16px; text-align: center; font-variant-numeric: tabular-nums; }
 .cw-lanes small { margin-right: 4px; }
 
+/* ---------------------------------------- the large job, and what is asked --- */
+.cw-flow { margin-bottom: 20px; padding: 16px 18px 14px; border-radius: 22px; background: radial-gradient(56% 90% at 50% 84%, color-mix(in srgb, var(--bob) 10%, transparent), transparent), var(--tile); box-shadow: var(--tile-light); --rv-ground: #1d1e26; }
+:root[data-look='light'] .cw-flow { --rv-ground: #ffffff; }
+.cw-flow[hidden], .cw-flow [hidden] { display: none; }
+.cw-flow > header { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.cw-flow header > div { flex: 1 1 200px; min-width: 0; }
+.cw-flow h2 { font-size: var(--t-4); font-weight: var(--w-2); letter-spacing: -0.012em; line-height: 1.3; }
+.cw-flow header p { margin-top: 1px; color: var(--dust); font-size: var(--t-2); font-variant-numeric: tabular-nums; }
+.cw-river { position: relative; }
+.cw-river .rv-stages li b { text-shadow: none; } /* no thread passes behind the words here */
+.cw-river .rv { min-height: calc(72px + 28px * var(--text)); }
+.cw-asked { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px * var(--text)), 1fr)); gap: 12px; align-items: start; margin-bottom: 18px; }
+.cw-asked.tied { grid-template-columns: minmax(0, 1fr); align-items: end; gap: 0; margin-bottom: 26px; }
+.cw-asked.tied > .tg { grid-area: 1 / 1; }
+.cw-asked > .tg { background: radial-gradient(170px 90px at 20px 10px, color-mix(in srgb, var(--hue) 17%, transparent), transparent), linear-gradient(180deg, #282a33, #20212a); }
+:root[data-look='light'] .cw-asked > .tg { background: radial-gradient(170px 90px at 20px 10px, color-mix(in srgb, var(--hue) 22%, transparent), transparent), #ffffff; box-shadow: 0 0 0 1px rgba(20, 21, 26, 0.08), 0 10px 22px -16px rgba(30, 32, 44, 0.35); }
+:root[data-contrast='high'] .cw-asked > .tg { background: var(--glass); }
+.cw-ties { position: absolute; z-index: 1; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.cw-ties path { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; opacity: 0.75; }
+.cw-ties .over { opacity: 0.36; }
+.cw-ties .knot { stroke-width: 8; opacity: 1; }
+.cw-older { margin-top: 10px; color: var(--dust); font-size: var(--t-1); }
+
 /* ------------------------------------------------------------ the stage --- */
-.cw-stage { display: grid; grid-template-columns: minmax(0, 9fr) minmax(0, 11fr); gap: 24px; margin-bottom: 28px; padding: 16px; border-radius: var(--r-3); background: var(--tile); box-shadow: var(--tile-light); }
+.cw-stage { display: grid; grid-template-columns: minmax(0, 9fr) minmax(0, 11fr); gap: 24px; margin-bottom: 28px; padding: 16px; border-radius: 22px; background: radial-gradient(340px 200px at 74% 0, color-mix(in srgb, var(--hue, transparent) 12%, transparent), transparent), var(--tile); box-shadow: var(--tile-light); }
 .cw-stage[hidden] { display: none; }
 .cw-screen { align-self: start; display: flex; flex-direction: column; overflow: hidden; border-radius: var(--r-2); background: var(--ink-2); box-shadow: 0 0 0 1px var(--line-2); }
 .cw-plate { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 5px 12px; background: var(--fill-2); color: var(--dust); font-size: var(--t-1); line-height: var(--lh); }
@@ -62,7 +86,8 @@
 /* The one thing that keeps moving on a job is the lamp of the one that is watched */
 .cw-about .lamp.lit, .cw-card.working:not(.on) .lamp.lit { animation: cw-lamp 1.4s ease-in-out infinite alternate; }
 :root.calm .cw-stage .lamp, :root.calm .cw-card .lamp { animation: none; }
-.cw-steps { flex: 1; display: flex; flex-direction: column; min-height: 60px; margin: 0; padding: 0; list-style: none; }
+.cw-steps[hidden] { display: none; }
+.cw-steps:not([hidden]) { flex: 1; display: flex; flex-direction: column; min-height: 60px; margin: 0; padding: 0; list-style: none; }
 .cw-steps li { position: relative; padding: 4px 0 4px 20px; color: var(--dust); font-size: var(--t-2); line-height: var(--lh); overflow-wrap: anywhere; }
 .cw-steps li::before { content: ''; position: absolute; left: 3px; top: calc(4px + 0.5lh - 3px); width: 6px; height: 6px; border-radius: 50%; background: var(--line-2); }
 .cw-steps li + li::after { content: ''; position: absolute; left: 5.5px; bottom: calc(100% - 0.5lh); height: calc(1lh - 2px); border-left: 1px solid var(--line-2); }
@@ -84,15 +109,16 @@
 .cw-all[hidden] { display: none; }
 .cw-board { position: relative; }
 .cw-wires { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
-.cw-wires path { fill: none; stroke: var(--line-2); stroke-width: 1.5; stroke-linecap: round; }
-.cw-wires path.done { stroke: var(--mint); }
+.cw-wires path { fill: none; stroke: var(--edge); stroke-width: 1.5; stroke-linecap: round; stroke-dasharray: 5 5; }
+.cw-wires path.done { stroke: var(--mint); stroke-dasharray: none; }
 .cw-wires path.live { stroke: var(--amber); }
 .cw-columns { position: relative; display: flex; gap: 48px; align-items: center; }
 .cw-column { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
-.cw-column:only-child { grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); align-items: start; }
-.cw-card { position: relative; border-radius: var(--r-3); background: var(--tile), var(--ink-2); box-shadow: var(--tile-light); }
-.cw-card.on { background: var(--pick), var(--ink-2); }
-.cw-frame { position: relative; margin: 8px 8px 0; overflow: hidden; border-radius: var(--r-2); cursor: pointer; box-shadow: 0 0 0 1px var(--line-2); }
+.cw-free { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px * var(--text)), 1fr)); gap: 12px; align-items: start; }
+.cw-columns:not(:empty) + .cw-free:not(:empty) { margin-top: 12px; }
+.cw-card { position: relative; border-radius: 20px; background: radial-gradient(200px 110px at 24px 12px, color-mix(in srgb, var(--hue) 15%, transparent), transparent), var(--tile), var(--ink-2); box-shadow: var(--tile-light); }
+.cw-card.on { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--hue) 62%, transparent); }
+.cw-frame { position: relative; margin: 8px 8px 0; overflow: hidden; border-radius: 13px; cursor: pointer; box-shadow: 0 0 0 1px var(--line-2); }
 .cw-view { position: relative; overflow: hidden; height: 118px; background: var(--ink-2); }
 .cw-view img { position: absolute; left: 0; top: 0; max-width: none; transition: translate var(--d-scene) var(--glide); }
 .cw-view img[hidden], .cw-scene[hidden] { display: none; }
@@ -107,8 +133,8 @@
 .cw-pick:disabled { cursor: default; opacity: 1; }
 .cw-pick canvas { flex: none; margin: -4px 0; }
 .cw-words { min-width: 0; }
-.cw-words b { display: block; font-size: var(--t-3); font-weight: var(--w-2); line-height: var(--lh); overflow-wrap: anywhere; }
-.cw-words small { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; color: var(--dust); font-size: var(--t-2); line-height: var(--lh); overflow-wrap: anywhere; }
+.cw-words b { display: block; font-size: var(--t-2); font-weight: var(--w-2); line-height: var(--lh); overflow-wrap: anywhere; }
+.cw-words small { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; color: var(--dust); font-size: var(--t-1); line-height: 1.4; overflow-wrap: anywhere; }
 .cw-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: 44px; padding: 0 8px 4px 16px; color: var(--dust); font-size: var(--t-1); font-variant-numeric: tabular-nums; }
 .cw-foot .lamp { width: 8px; height: 8px; }
 .cw-lane { display: flex; flex: none; align-items: center; gap: 6px; white-space: nowrap; }

@@ -1,9 +1,12 @@
-// The page "Workshop": every job that is going on, as it goes on. On the stage is the window that one of them works in, with
+// The page "Workshop": every job that is going on, as it goes on. Above, the large job as a line of stages with what was asked
+// meanwhile (crew-flow.js), as in the full view; each job has its own colour there and here. On the stage is the window that one of them works in, with
 // Bob at the very place where he presses and types; below it all of them, each with a small view of its own window, tied
 // together where one waits for another; and below those what they have brought (results.js).
 // Everything from windows and pages goes in as text or as a picture.
 import { ICONS } from '../icons.js';
 import { Bob } from '../bob.js';
+import { hueOf } from '../deck-logic.js';
+import { flow } from './crew-flow.js';
 import { cents, results, time } from './results.js';
 
 const KIND = {
@@ -24,6 +27,9 @@ const FRESH_MS = 1600; // so long a press still shows
 const CLOSER = 1.35; // how much nearer the small views are than the whole window
 const isPicture = (src) => typeof src === 'string' && /^data:image\/(?:jpeg|png);base64,/.test(src);
 
+/** The colour that Bob himself has just now. */
+const bobsOwn = () => globalThis.getComputedStyle?.(document.documentElement).getPropertyValue('--bob').trim() || '#FFB020';
+
 export async function mount(el, { call, on, ui, go: leadTo, open }) {
   const { h, icon, head, button, toast, empty, calm } = ui;
   let gone = false;
@@ -35,6 +41,8 @@ export async function mount(el, { call, on, ui, go: leadTo, open }) {
     }
   };
   const ask = (name, data) => tried(async () => draw(await call(name, data)))();
+  const flowing = flow({ call: async (...a) => { const got = await call(...a); if (got?.jobs) draw(got); }, tried });
+  const OWN = bobsOwn(), hue = (job) => (job.id === now?.main || job.kind === 'hands' ? OWN : hueOf(job.id));
   const small = (sign, title, onclick, kind = '') => h('button', { class: `icon-btn ${kind}`.trim(), title, 'aria-label': title, onclick }, icon(...sign));
   const PAUSE = ['M9 6.5v11', 'M15 6.5v11'], PLAY = ['M8.500 6l9 6-9 6z'];
 
@@ -256,8 +264,10 @@ export async function mount(el, { call, on, ui, go: leadTo, open }) {
     const kind = KIND[job.kind];
     plate.replaceChildren(icon(...ICONS[kind.icon]), h('span', { class: job.kind === 'web' ? 'cw-address' : '' }, job.place || kind.name));
     scenery(job);
+    stage.style.setProperty('--hue', (bob.accent = hue(job)));
     bob.setState(moodOf(job.state));
     bob.setDoing(BUSY.has(job.state) ? doing(job) : null);
+    timeline.hidden = job.id === now.main && !!now.plan; // the line above says it
     const heading = JSON.stringify([job.id, job.state, job.title]);
     if (about.dataset.of !== heading) {
       about.dataset.of = heading;
@@ -281,10 +291,10 @@ export async function mount(el, { call, on, ui, go: leadTo, open }) {
   picture.addEventListener('load', () => onStage() && at(onStage()));
 
   // --- all of them, tied together -----------------------------------------------------------------
-  const board = h('div', { class: 'cw-board' }), wires = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), columns = h('div', { class: 'cw-columns' });
+  const board = h('div', { class: 'cw-board' }), wires = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), columns = h('div', { class: 'cw-columns' }), free = h('div', { class: 'cw-free' });
   wires.setAttribute('aria-hidden', 'true');
   wires.classList.add('cw-wires');
-  board.append(wires, columns);
+  board.append(wires, columns, free);
   const cards = new Map(); // job id -> its card
 
   /** What it waits for, by name: in a narrow window there are no lines to follow. */
@@ -299,7 +309,7 @@ export async function mount(el, { call, on, ui, go: leadTo, open }) {
     let m = minis.get(job.id);
     if (!m) {
       const canvas = h('canvas', {});
-      m = { canvas, bob: new Bob(canvas, { size: 46, body: 0.66 }), him: h('span', { class: 'cw-small' }, canvas), img: h('img', { alt: '' }), scene: h('div', { class: 'cw-scene', 'aria-hidden': 'true' }) };
+      m = { canvas, bob: new Bob(canvas, { size: 46, body: 0.66, accent: hue(job) }), him: h('span', { class: 'cw-small' }, canvas), img: h('img', { alt: '' }), scene: h('div', { class: 'cw-scene', 'aria-hidden': 'true' }) };
       m.view = h('div', { class: 'cw-view' }, m.scene, m.img, m.him);
       m.img.addEventListener('load', () => look(job.id));
       minis.set(job.id, m);
@@ -355,6 +365,7 @@ export async function mount(el, { call, on, ui, go: leadTo, open }) {
     c.dataset.state = job.state;
     c.dataset.face = face;
     c.dataset.id = job.id;
+    c.style.setProperty('--hue', hue(job));
     c.className = `cw-card ${job.state}${above ? ' on' : ''}`;
     const pick = over ? null : () => pickJob(job.id, true);
     c.replaceChildren(...[
@@ -369,21 +380,22 @@ export async function mount(el, { call, on, ui, go: leadTo, open }) {
     return c;
   }
 
-  /** Jobs of which one waits for another stand to its right. */
+  /** Jobs of which one waits for another stand to its right; those that have to do with no other stand below, side by side. */
   function drawBoard() {
-    const active = document.activeElement, cardBefore = columns.contains(active) && active.closest('.cw-card');
+    const active = document.activeElement, cardBefore = board.contains(active) && active.closest('.cw-card');
     const { jobs, past } = now, ids = new Set(jobs.map((j) => j.id)), groups = new Set(jobs.map((j) => j.group).filter(Boolean));
     // What is over stays on the board as long as others of the same wish go on.
     const with_ = past.filter((p) => !ids.has(p.id) && groups.has(p.group)), all = [...with_.reverse(), ...jobs], by = new Map(all.map((j) => [j.id, j]));
     const depth = (j, seen = new Set()) => (seen.has(j.id) ? 0 : (seen.add(j.id), Math.max(0, ...j.after.filter((id) => by.has(id)).map((id) => 1 + depth(by.get(id), seen)))));
-    const cols = [];
-    for (const j of all) (cols[Math.min(3, depth(j))] ||= []).push(j);
-    const next = [...cols].map((c) => (c || []).map(card));
-    if (JSON.stringify(next.map((c) => c.map((x) => x.dataset.id))) !== columns.dataset.of) {
+    const cols = [], alone = [], tied = new Set(all.flatMap((j) => j.after.filter((id) => by.has(id)).flatMap((id) => [id, j.id])));
+    for (const j of all) if (tied.has(j.id)) (cols[Math.min(3, depth(j))] ||= []).push(j); else alone.push(j);
+    const next = [...cols].map((c) => (c || []).map(card)), loose = alone.map(card), order = JSON.stringify([next, [loose]].map((g) => g.map((c) => c.map((x) => x.dataset.id))));
+    if (order !== columns.dataset.of) {
       const old = new Map([...cards.values()].filter((c) => c.isConnected).map((c) => [c, c.getBoundingClientRect()]));
-      columns.dataset.of = JSON.stringify(next.map((c) => c.map((x) => x.dataset.id)));
+      columns.dataset.of = order;
       columns.replaceChildren(...next.map((c) => h('div', { class: 'cw-column' }, ...c)));
-      for (const c of next.flat()) {
+      free.replaceChildren(...loose);
+      for (const c of [...next.flat(), ...loose]) {
         if (calm()) break;
         const was = old.get(c), is = c.getBoundingClientRect();
         if (!was) ui.arrive(c, { y: 12 });
@@ -446,7 +458,7 @@ export async function mount(el, { call, on, ui, go: leadTo, open }) {
     more.disabled = lanes >= 6;
     calmLine.replaceChildren(
       h('i', { class: `lamp ${withMouse || needs.length ? 'ask' : 'ready'}` }),
-      h('span', { class: 'grow' }, h('b', {}, withMouse ? `I have the mouse for “${withMouse.title}”` : 'The mouse and keyboard are yours'),
+      h('span', { class: 'grow' }, h('b', {}, withMouse ? (withMouse.id === now.main ? 'I have the mouse just now' : `I have the mouse for “${withMouse.title}”`) : 'The mouse and keyboard are yours'),
         h('small', { role: 'status' }, summary || (saved > 0 ? `No jobs running. I spent ${time(saved)} working in the background.` : 'No jobs running.'))),
       ...(target ? [button('Needs you', () => pickJob(target.id, true), 'cw-attention')] : []),
       h('span', { class: 'cw-lanes' }, h('small', {}, 'At once'), fewer, h('b', {}, String(lanes)), more),
@@ -478,6 +490,7 @@ export async function mount(el, { call, on, ui, go: leadTo, open }) {
     const ids = new Set(state.jobs.map((j) => j.id));
     for (const id of shots.keys()) if (!ids.has(id)) shots.delete(id);
     top();
+    flowing.draw(state);
     desk.classList.toggle('slim', !!state.jobs.length);
     wish.rows = state.jobs.length ? 1 : 2;
     wish.placeholder = state.jobs.length ? 'Add another job' : FIRST;
@@ -501,7 +514,7 @@ export async function mount(el, { call, on, ui, go: leadTo, open }) {
       wish.focus();
     }))];
 
-  el.append(head('Workshop', 'Every job I am on, side by side, while you get on with your own work.'), desk, calmLine, stage, boardBox, none, brought.el, clear);
+  el.append(head('Workshop', 'Every job I am on, side by side, while you get on with your own work.'), desk, calmLine, flowing.el, stage, boardBox, none, brought.el, clear);
   on(draw);
   const resize = new ResizeObserver(() => now && (drawStage(), (wires.dataset.of = ''), drawBoard()));
   resize.observe(board);
@@ -527,6 +540,7 @@ export async function mount(el, { call, on, ui, go: leadTo, open }) {
     clearTimeout(resting);
     resize.disconnect();
     bob.stop();
+    flowing.stop();
     minis.forEach((m) => m.bob.stop());
   };
 }

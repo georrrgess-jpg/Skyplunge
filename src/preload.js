@@ -5,10 +5,10 @@ const RECEIVE = new Set([
   'state', 'doing', 'pages', 'hearing', 'transcript', 'caption', 'approval', 'level', 'look', 'hover', 'mode', 'settings',
   'glide', 'click', 'working', 'draw', 'style', 'clear', 'plan', 'jobs', 'asked', 'ideas', 'call', 'capture:call', 'mic', 'duck', 'soften', 'voice',
   'home:event', 'home:go', 'account-changed',
-  'wake', 'ears', 'deaf', 'ease', 'guide',
+  'wake', 'ears', 'deaf', 'ease', 'guide', 'threads',
 ]);
-const PANEL = /^(?:(tasks|canvas|teach|widgets|holo|refs|text|desk):[a-z]+|play:(?:scene|away))$/;
-const SEND = /^(?:(island|overlay|capture|mic|tasks|canvas|teach|widgets|holo|refs|text):[a-z]+|play:(?:ready|motion|shown|touch))$/;
+const PANEL = /^(?:(tasks|canvas|teach|widgets|holo|refs|text|desk|deck):[a-z]+|play:(?:scene|away))$/;
+const SEND = /^(?:(island|overlay|capture|mic|tasks|canvas|teach|widgets|holo|refs|text|deck):[a-z]+|play:(?:ready|motion|shown|touch))$/;
 const EASIER = /^(signs|captions|easier|translation|pen):[a-z]+$/; // numbers and light on the screen, captions, the bar from the keyboard, the controls of the live typing
 const INVOKE = /^(?:settings:[a-z]+|home:call)$/i;
 

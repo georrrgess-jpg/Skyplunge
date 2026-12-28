@@ -11,7 +11,7 @@ const now = Date.now(), H = 3600e3, D = 24 * H;
 const key = (back) => new Date(now - back * D).toLocaleDateString('sv');
 
 class El {
-  constructor(tag) { Object.assign(this, { tag, kids: [], parent: null, attrs: {}, dataset: {}, heard: {}, value: '', hidden: false, className: '', scrollTop: 0 }); this.style = {}; }
+  constructor(tag) { Object.assign(this, { tag, kids: [], parent: null, attrs: {}, dataset: {}, heard: {}, value: '', hidden: false, className: '', scrollTop: 0 }); this.style = { setProperty(name, value) { this[name] = value; } }; }
   get classList() {
     const all = () => new Set(this.className.split(/\s+/).filter(Boolean)), put = (s) => (this.className = [...s].join(' '));
     return { add: (c) => put(all().add(c)), remove: (c) => { const s = all(); s.delete(c); put(s); }, contains: (c) => all().has(c), toggle: (c, on = !all().has(c)) => (on ? put(all().add(c)) : (() => { const s = all(); s.delete(c); put(s); })(), on) };

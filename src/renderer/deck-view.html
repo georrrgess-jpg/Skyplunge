@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
+<title>Everything Bob is doing</title>
+<link rel="stylesheet" href="theme.css">
+<link rel="stylesheet" href="panel.css">
+<link rel="stylesheet" href="deck-kit.css">
+<link rel="stylesheet" href="deck-view.css">
+</head>
+<body>
+  <main class="sheet rim" id="sheet" role="dialog" aria-modal="true" aria-label="Everything I’m doing">
+    <header class="top">
+      <div><h1 id="name" tabindex="-1">Everything I’m doing</h1><p id="sum"></p></div>
+      <div class="tools"><div id="keys" role="group" aria-label="The large job"></div><div id="tools"></div></div>
+    </header>
+    <div class="field" id="field">
+      <svg class="ties" id="ties" aria-hidden="true"></svg>
+      <section class="stream" id="main" aria-labelledby="name"></section>
+      <div class="hero" id="hero" hidden></div>
+      <section class="all" id="things" aria-label="Questions and other jobs"></section>
+      <section class="next" id="next" aria-labelledby="nextName" hidden><h2 id="nextName">Next up</h2><ol id="waits"></ol></section>
+      <div class="none" id="none" hidden></div>
+    </div>
+    <form class="ask" id="ask"><input class="input" id="wish" type="text" maxlength="4000" autocomplete="off" aria-label="Ask me something, or give me another job" placeholder="Ask me something, or give me another job"></form>
+    <p class="only-read" id="said" role="status"></p>
+  </main>
+  <script type="module" src="deck-view.js"></script>
+</body>
+</html>
