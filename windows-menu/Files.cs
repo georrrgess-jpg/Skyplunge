@@ -201,7 +201,7 @@ static class Files {
     string whole = Path.Combine(inbox, name + ".json"), part = Path.Combine(inbox, name + ".part");
     File.WriteAllText(part, text.ToString(), new UTF8Encoding(false));
     File.Move(part, whole);
-    AllowSetForegroundWindow(-1); // so that his line can take the keyboard for "Something else"
+    try { AllowSetForegroundWindow(-1); } catch (Exception) { } // so that his line can take the keyboard for "Something else"
     for (int waited = 0; waited < WaitMs; waited += 25) {
       if (!File.Exists(whole)) return; // he has taken it
       Thread.Sleep(25);

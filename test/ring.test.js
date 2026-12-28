@@ -126,11 +126,12 @@ test('a place changes only when it is moved, and then the two change places', ()
 test('what costs says so in small print, and what does not says nothing', () => {
   const deps = { cost: (i, o) => (i * 0.2 + o * 1.2) / 1e6, picture: () => 0.04, voice: 'windows' };
   for (const [id, a] of Object.entries(ACTS)) {
-    const text = tag(price(id, { text: 'a sentence', deps }));
+    const text = tag(price(id, { text: 'a sentence', deps }), id);
     if (!a.pay || a.pay === 'voice') assert.equal(text, '', id);
     else assert.match(text, /¢$/, id);
   }
-  assert.equal(tag(price('cutout', { deps })), '4¢');
+  assert.equal(tag(price('cutout', { deps }), 'cutout'), 'up to 4¢', 'a plain background is free');
+  assert.match(tag(price('ask', { deps }), 'ask'), /^from [\d.]+¢$/, 'what they will ask is not known yet');
   assert.equal(tag(price('aloud', { text: 'x'.repeat(900), deps: { ...deps, voice: 'natural' } })), '2¢');
   assert.deepEqual([0, 0.0004, 0.004, 0.123, 2].map(tag), ['', 'under 0.1¢', '0.4¢', '12¢', '$2.00']);
 });

@@ -9,8 +9,8 @@ const WHERE = ['up', 'up right', 'down right', 'down', 'down left', 'up left'];
 
 /**
  * What the ring can do. `t` stands in the ring, `long` is for a screen reader and Settings. `pay` says what it costs with the
- * model: 'words' one short question, 'long' a whole document, 'page' reading a web page, 'picture' a picture; without it the
- * step runs on this PC, for free. `asks` waits for a yes. `opens` opens Bob's line instead, with something to finish in it.
+ * model: 'words' one short question, 'long' a whole document, 'page' reading a web page, 'picture' a picture, 'job' what comes of
+ * a sentence that they still have to write, so only the least of it is known; without it the step runs on this PC, for free. `asks` waits for a yes. `opens` opens Bob's line instead, with something to finish in it.
  */
 const ACTS = {
   copy: { t: 'Copy', long: 'Copy it', icon: 'copy' },
@@ -20,14 +20,14 @@ const ACTS = {
   shorter: { t: 'Shorter', long: 'Say it in fewer words', icon: 'minus', pay: 'words' },
   search: { t: 'Look up', long: 'Search the web for it', icon: 'search' },
   note: { t: 'Note', long: 'Keep it as a note on the screen', icon: 'pin' },
-  ask: { t: 'Ask', long: 'Ask me about it', icon: 'spark', opens: true },
+  ask: { t: 'Ask', long: 'Ask me about it', icon: 'spark', opens: true, pay: 'job' },
   mail: { t: 'Send', long: 'Start a mail with it. Nothing is sent by itself', icon: 'send' },
 
   smaller: { t: 'Smaller', long: 'Make a smaller copy', icon: 'shrink' },
   cutout: { t: 'Cut out', long: 'Take the background away', icon: 'cut', pay: 'picture' },
   words: { t: 'Get text', long: 'Copy the text out of it', icon: 'scan' },
   pdf: { t: 'To PDF', long: 'Make a PDF of it', icon: 'page' },
-  sendfile: { t: 'Send', long: 'Send it. I open my line, and you say to whom', icon: 'send', opens: true, pay: 'words' },
+  sendfile: { t: 'Send', long: 'Send it. I open my line, and you say to whom', icon: 'send', opens: true, pay: 'job' },
   copypicture: { t: 'Copy', long: 'Copy the picture', icon: 'copy' },
   name: { t: 'Name it', long: 'Name it after what’s in it', icon: 'tag', pay: 'long' },
   sum: { t: 'Sum up', long: 'Sum it up', icon: 'text', pay: 'long' },
@@ -47,7 +47,7 @@ const ACTS = {
 
   call: { t: 'Call', long: 'Call it with your phone program', icon: 'call', asks: true },
 
-  convert: { t: 'Convert', long: 'In another currency, at today’s rate', icon: 'money', pay: 'words' },
+  convert: { t: 'Convert', long: 'In another currency, at today’s rate', icon: 'money' },
   percent: { t: 'Percent', long: '10, 15 and 20 percent of it', icon: 'percent' },
   share: { t: 'Split', long: 'Split it between two, three or four', icon: 'person' },
 
@@ -123,11 +123,14 @@ function price(id, { text = '', deps }) {
   if (pay === 'voice') return deps.voice === 'natural' ? (letters / 900) * 0.02 : 0; // about 900 letters a minute, two cents each
   if (pay === 'picture') return deps.picture();
   if (pay === 'long') return deps.cost(300 + Math.max(letters, 6000) / 4, 160);
+  if (pay === 'job') return deps.cost(3000 + letters / 4, 150);
   if (pay === 'page') return deps.cost(9000, 400);
   return deps.cost(400 + letters / 4, Math.min(600, 80 + letters / 5));
 }
 /** In small print: “0.2¢”. '' for what is free. */
-function tag(usd) {
+function tag(usd, id = '') {
+  if (usd > 0 && ACTS[id]?.pay === 'picture') return `up to ${tag(usd)}`; // a plain background goes on this PC, for free
+  if (usd > 0 && ACTS[id]?.pay === 'job') return `from ${tag(usd).replace('under ', '')}`;
   const c = usd * 100;
   if (!(c > 0)) return '';
   if (c < 0.1) return 'under 0.1¢';
