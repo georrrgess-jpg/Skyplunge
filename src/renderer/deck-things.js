@@ -92,7 +92,7 @@ export function thing(t, on, { hero = false, bob: own = true, size = 42 } = {}) 
     set(root, 'data-state', now.paused ? 'paused' : now.state);
     put(title, now.title);
     const price = priceOf(now), pages = now.sources?.length;
-    if (!told) put(note, over ? [now.state === 'failed' ? 'Didn’t work' : now.state === 'stopped' ? 'Stopped' : '', price, pages ? `${pages} page${pages === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ') || `Done in ${took(now)}` : now.paused ? 'Paused' : ask ? 'Needs your yes' : lineOf(now));
+    if (!told) put(note, over ? [now.state === 'failed' ? 'Didn’t work' : now.state === 'stopped' ? 'Stopped' : '', price, pages ? `${pages} page${pages === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ') || `${now.kind === 'answer' ? 'Answered' : 'Done'} in ${took(now)}` : now.paused ? 'Paused' : ask ? 'Needs your yes' : lineOf(now));
     root.classList.toggle('free', over && !!now.free);
     set(head, 'aria-label', `${now.title}. ${note.textContent}`);
     if (over && now.text) set(head, 'aria-expanded', String(whole));

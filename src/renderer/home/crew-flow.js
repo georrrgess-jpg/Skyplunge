@@ -93,8 +93,8 @@ function make(root, { call, tried }) {
     here.forEach((o, i) => Object.assign(o.el.style, { width: `${wide}px`, transform: `translateX(${xs[i].toFixed(1)}px)` }));
     const y1 = line.el.offsetTop + spots[0].y;
     here.forEach((o, i) => {
-      const y0 = o.el.offsetTop + o.el.offsetHeight, cx = xs[i] + wide / 2, m = (y0 + y1) / 2, ink = inkOf(o.id), over = isOver(all.questions.find((t) => t.id === o.id));
-      for (const [d, kind] of [[`M${cx},${y0}C${cx},${m} ${to[i]},${m} ${to[i]},${y1 - 4}`, over ? 'over' : ''], [`M${to[i]},${y1}h0.01`, 'knot']]) {
+      const y0 = o.el.offsetTop + o.el.offsetHeight, cx = xs[i] + wide / 2, bob = Math.abs(to[i] - line.spot().x) < 12, end = y1 - (bob ? 23 : 4), m = (y0 + end) / 2, ink = inkOf(o.id), over = isOver(all.questions.find((t) => t.id === o.id));
+      for (const [d, kind] of [[`M${cx},${y0}C${cx},${m} ${to[i]},${m} ${to[i]},${end}`, over ? 'over' : ''], ...(bob ? [] : [[`M${to[i]},${y1}h0.01`, 'knot']])]) { // Bob himself is in no need of a knot
         const p = document.createElementNS(NS, 'path');
         p.setAttribute('d', d);
         p.setAttribute('class', kind);

@@ -270,7 +270,7 @@ async function workshop(t, { width = 1160, size = 100, theme = 'dark' } = {}) {
 test('the Workshop shows the same line, the same questions tied to it and the same colours, and leads to the full view', async (t) => {
   const p = await workshop(t);
   const got = await p.evaluate(() => ({
-    title: document.querySelector('.cw-flow h2').textContent, stages: all('.cw-flow .rv-stages li').length, asked: all('.cw-asked .tg').map((e) => e.dataset.id), tied: document.querySelectorAll('.cw-ties .knot').length,
+    title: document.querySelector('.cw-flow h2').textContent, stages: all('.cw-flow .rv-stages li').length, asked: all('.cw-asked .tg').map((e) => e.dataset.id), tied: document.querySelectorAll('.cw-ties path:not(.knot)').length, knots: document.querySelectorAll('.cw-ties .knot').length,
     boxes: all('.cw-asked .tg').map(box), older: document.querySelector('.cw-older').textContent, hues: Object.fromEntries(all('.cw-card').map((c) => [c.dataset.id, c.style.getPropertyValue('--hue')])),
     y: { line: box(document.querySelector('.cw-flow .rv-node')).y, tile: box(document.querySelector('.cw-asked .tg')) },
   }));
@@ -278,6 +278,7 @@ test('the Workshop shows the same line, the same questions tied to it and the sa
   assert.equal(got.stages, 7);
   assert.deepEqual(got.asked, ['a3', 'a4', 'a5'], 'the newest that have room');
   assert.equal(got.tied, 3);
+  assert.equal(got.knots, 2, 'the third was asked where he stands now, and ends at him');
   assert.equal(got.older, '2 more in the full view');
   got.boxes.forEach((b, i) => assert.ok(!i || got.boxes[i - 1].x + got.boxes[i - 1].w <= b.x, 'side by side'));
   assert.ok(got.y.tile.y + got.y.tile.h < got.y.line);
