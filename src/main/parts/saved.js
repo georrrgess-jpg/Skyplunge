@@ -28,7 +28,7 @@ module.exports = (ctx) => {
     writing: { all: () => parts().writing?.list(), drop: (id) => parts().writing.drop(id) },
     dinner: { all: () => parts().dinner?.list(), drop: (id) => parts().dinner.drop(id) },
     paper: { all: () => parts().paper?.list(), drop: (id) => parts().paper.drop(id) },
-    // The last five of the Documents page are noted by themselves, so “delete that” never means them; “delete my last documents” does.
+    // The last five of the Documents page are noted by themselves, so “delete that” never means them; “delete the last document from my list” does.
     documents: { quiet: true, all: () => parts().documents?.list?.() || [], drop: (id) => parts().documents.drop(id) },
     evidence: { all: () => parts().evidence?.list(), drop: (id) => parts().evidence.drop(id) },
     game: { all: () => parts().sidekick?.list(), drop: (id) => parts().sidekick.drop(id) },
