@@ -21,7 +21,7 @@ function kitchen(t,{ctx = {},fetchPage} = {}) {
   },fetchPage && {fetchPage});
   const id = actions.enter();
   const ask = (name,data) => actions[name]({id,data});
-  return {id,ask,writes,sent,part,messages,win,talk,leave:()=>actions.leave(id)};
+  return {id,ask,writes,sent,part,messages,win,talk,leave:()=>actions.leave(id),enter:()=>actions.enter(),raw:(name,data)=>actions[name](data)};
 }
 const card = {who:'Private household',fridge:'spinach, carrots, avocado'};
 module.exports = {kitchen,card};

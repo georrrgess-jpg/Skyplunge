@@ -31,7 +31,7 @@ module.exports = (ctx, { fetchPage = (url, signal) => load(url, signal, { most: 
   const timers = new Map();
   const show = () => {
     const s = pending || db.read(), v = view(s, own);
-    return { ...v, pending: !!pending, revision, stale: !pending && v.plates.length > 0 && v.at > 0 && Date.now() - v.at > WEEK,
+    return { ...v, pending: !!pending, example: !!pending?.example, revision, stale: !pending && v.plates.length > 0 && v.at > 0 && Date.now() - v.at > WEEK,
       own: mine(own, v.card), usual: USUAL, kitchens: KITCHENS, cookbook: RECIPES.length };
   };
   // A replacement preview describes both the meal and the current checklist.
@@ -61,7 +61,7 @@ module.exports = (ctx, { fetchPage = (url, signal) => load(url, signal, { most: 
     const old = pending || db.read();
     const plate = view(old, own).plates.find((p) => p.day === day);
     if (!plate || (preview && id !== plate.id) || (seen !== undefined && seen !== revision))
-      throw Error('Your plan changed. Review the replacement again.');
+      throw Error('Your plan changed. Look at the replacement again.');
     if ((!preview || pick !== undefined) && !plate.choices.some((x) => x.id === pick))
       throw Error('Choose a replacement that fits your home card.');
     const next = plan(old,old.card,{day,pick,fast:fast === true},{own});
@@ -71,16 +71,16 @@ module.exports = (ctx, { fetchPage = (url, signal) => load(url, signal, { most: 
     return {revision,meal:{id:choice,name,minutes,items,foods,gear,cost,from},list,total};
   }
   function selected(day, id) {
-    if (pending) throw Error('Review the replacements first.');
+    if (pending) throw Error('Look over the new dinners first.');
     const meal = show().plates.find((p) => p.day === day);
-    if (!meal || (id !== undefined && id !== meal.id)) throw Error('That plate changed. Select it again.');
+    if (!meal || (id !== undefined && id !== meal.id)) throw Error('That evening has changed. Choose it again.');
     return meal;
   }
   function checkItem(name,done,amount) {
-    if (pending) throw Error('Review this list first.');
+    if (pending) throw Error('Look over the new dinners first.');
     const s = db.read();
     const item = view(s, own).list.find((i) => i.name === name);
-    if (!item || (amount !== undefined && amount !== item.amount)) throw Error('Your list changed. Review it again.');
+    if (!item || (amount !== undefined && amount !== item.amount)) throw Error('Your list changed. Look at it again.');
     const checked = new Set(s.checked);
     if (done === undefined) done = !item.done;
     if (done === item.done) return show();
@@ -150,6 +150,8 @@ module.exports = (ctx, { fetchPage = (url, signal) => load(url, signal, { most: 
   const edge = page(ctx, 'dinner', {
     view() { const s = show(); if (initial) s.card.fridge = initial; initial = ''; return s; },
     plan: (input) => make(input),
+    /** A week to look at before anybody has answered anything. It is kept only when they say so. */
+    example() { return db.read().ids ? show() : review({ ...plan({}, { days: DAYS.slice(0, 5), gear: ['pan', 'oven'] }, undefined, { fresh: false }), example: true }); },
     /** Another week by the same answers, without the dishes of the last few. */
     fresh() { const { card } = db.read(); if (!card) throw Error('Answer the three questions first.'); return make(card, undefined, true); },
     /** What is in a page, a photo or a text, to be looked over. Nothing is kept yet. */
@@ -171,7 +173,8 @@ module.exports = (ctx, { fetchPage = (url, signal) => load(url, signal, { most: 
     back() { restore(); return show(); },
     accept() {
       if (!pending) throw Error('Plan the days again.');
-      return save({ ...pending, blocked: [] });
+      const { example, ...good } = pending;
+      return save({ ...good, blocked: [] });
     },
     discard() { reset(); return show(); },
     preview: (request) => replacement(request,true),
@@ -190,7 +193,7 @@ module.exports = (ctx, { fetchPage = (url, signal) => load(url, signal, { most: 
     read({day,id,step,automatic}) {
       // Speak only the reviewed local recipe. A caller cannot dictate text or
       // read the home card, and a repeated step cannot start a timer.
-      if (!Number.isInteger(id)) throw Error('Select a plate to hear its recipe.');
+      if (!Number.isInteger(id)) throw Error('Choose a dinner to hear its recipe.');
       const p = selected(day,id);
       const ingredients = step === 'ingredients';
       if (!ingredients && !(Number.isInteger(step) && step >= 0 && step < p.steps.length)) throw Error('Choose a recipe step.');
@@ -215,7 +218,7 @@ module.exports = (ctx, { fetchPage = (url, signal) => load(url, signal, { most: 
     },
     timer(day) {
       const meal = selected(day), ms = meal.timer * 60000;
-      if (!ms || !parts.tasks) throw Error('No timer for this plate.');
+      if (!ms || !parts.tasks) throw Error('This dish needs no timer.');
       const ends = Date.now() + ms;
       if (timers.get(meal.id) > Date.now()) return 'A timer was already started for this dish.';
       parts.tasks.add({ title: meal.name, when: { type: 'timer', ms, ends } });
@@ -224,12 +227,12 @@ module.exports = (ctx, { fetchPage = (url, signal) => load(url, signal, { most: 
     },
     copy() {
       const text = shopping(show());
-      if (pending || !text) throw Error('No reviewed items to copy.');
+      if (pending || !text) throw Error('There is nothing on the list to copy.');
       ctx.clipboard.writeText(text);
     },
     prepare() {
       const text = shopping(show());
-      if (pending || !text) throw Error('No reviewed items to send.');
+      if (pending || !text) throw Error('There is nothing on the list to send.');
       const account = parts.connections?.mail.accounts()[0];
       if (!account?.address) throw Error('Connect your own mail account in Connections first.');
       if (sent === text || sending) throw Error('This list has already been sent or submitted. Check Sent before trying another list.');
@@ -240,7 +243,7 @@ module.exports = (ctx, { fetchPage = (url, signal) => load(url, signal, { most: 
       const draft = mail;
       mail = null;
       if (sending || !draft || draft.token !== token || draft.until < Date.now() || draft.text !== shopping(show()) ||
-          !parts.connections.mail.accounts().some((a) => a.id === draft.account.id && a.address === draft.address)) throw Error('Review this list and address again.');
+          !parts.connections.mail.accounts().some((a) => a.id === draft.account.id && a.address === draft.address)) throw Error('Look over the list and the address again.');
       sending = true;
       sent = draft.text;
       try {
@@ -276,7 +279,7 @@ module.exports = (ctx, { fetchPage = (url, signal) => load(url, signal, { most: 
       let answer = 'Tell me who eats, what must not be in it and what you like, and I plan the week.';
       try {
         if (pending) {
-          answer = 'Look over the plates I proposed first, then change your plan.';
+          answer = 'Look over the dinners I proposed first, then change your plan.';
         } else if (day && s.card) {
           const r = make(s.card, { day, fast: true });
           answer = day + ' is now ' + r.plates.find((p) => p.day === day).name + '.';
@@ -287,7 +290,7 @@ module.exports = (ctx, { fetchPage = (url, signal) => load(url, signal, { most: 
           // The question alone shows the week as it stands, with every swap they have made.
           if (s.card) {
             const r = request[1] || !s.ids ? make({ ...s.card, fridge }) : show();
-            answer = r.pending ? 'Look over my alternatives before you cook.' : 'Your plates and shopping list are ready. Remember to read the labels.';
+            answer = r.pending ? 'Look over my other dinners before you cook.' : 'Your dinners and the shopping list are ready. Remember to read the labels.';
           }
           if (!s.card) initial = fridge;
         }

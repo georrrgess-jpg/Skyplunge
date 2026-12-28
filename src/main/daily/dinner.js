@@ -140,7 +140,8 @@ const total = (list) => list.reduce((sum, x) => sum + (x.cost || 0), 0);
 
 // --- the week -------------------------------------------------------------------------------------
 const conflict = (r, c) => (c.allergies ? said(r).filter((food) => status(c, food).allergy) : []);
-const available = (r, c, day) => c.gear.includes(r.gear) && (DAYS.indexOf(day) >= 5 || r.minutes <= c.minutes) && EATS[c.diet || 'anything'].includes(kind(r)) && !r.foods.some((k) => status(c, k).dislike);
+// By hand they may take one of their own that needs longer than a weekday has: they know it.
+const available = (r, c, day, byHand = false) => ((byHand && r.own) || (c.gear.includes(r.gear) && (DAYS.indexOf(day) >= 5 || r.minutes <= c.minutes))) && EATS[c.diet || 'anything'].includes(kind(r)) && !r.foods.some((k) => status(c, k).dislike);
 const cut = (s) => (s.length > 60 ? `${s.slice(0, 59)}…` : s);
 
 /**
@@ -166,7 +167,7 @@ function plan(old, input, change, { own = [], fresh = false, now = Date.now() } 
     // Never the same thing two evenings in a row, unless there is nothing else.
     const beside = [ids[c.days[at - 1]], change ? old.ids[c.days[at + 1]] : undefined].map((id) => byId(id, own)).filter(Boolean);
     const fits = all.filter((r) => {
-      if (!available(r, c, day)) return false;
+      if (!available(r, c, day, change?.pick !== undefined)) return false;
       const blocked = conflict(r, c);
       if (blocked.length) { for (const k of blocked) excluded.add(cut(k)); return false; }
       if (change?.pick !== undefined) return r.id === change.pick;
@@ -204,7 +205,7 @@ function view(state = {}, own = []) {
     if (!r) continue;
     const blocked = conflict(r, c);
     if (blocked.length) { for (const k of blocked) alerts.add(cut(k)); continue; }
-    const choices = book(own).filter((x) => x !== r && available(x, c, day) && !conflict(x, c).length)
+    const choices = book(own).filter((x) => x !== r && available(x, c, day, true) && !conflict(x, c).length)
       .map((x) => ({ id: x.id, name: x.name, minutes: x.minutes, from: x.own ? 'Your recipes' : x.from, cost: price(x, c) })).sort((a, b) => a.minutes - b.minutes || a.name.localeCompare(b.name));
     const { id, name, minutes, gear, from, foods, steps, timer } = r;
     plates.push({ id, name, minutes, gear, from, foods, steps, timer, main: r.main, own: !!r.own, kind: kind(r), day, choices, liked: !!state.likes?.includes(id), items: ingredients([r], c), cost: price(r, c) });
@@ -213,7 +214,7 @@ function view(state = {}, own = []) {
   return { card: c, plates, list, total: total(list), unpriced: list.filter((x) => x.cost === null).length, alerts: [...alerts], excluded: state.excluded || [], unknown: unknown(c.allergies, Object.keys(FOOD)), at: state.at || 0 };
 }
 /** Their own recipes for the page, each with what speaks against it by now. */
-const mine = (own, c) => own.map((r) => ({ id: r.id, name: r.name, minutes: r.minutes, servings: r.servings, gear: r.gear, from: r.from || '', items: r.items.map((x) => x.text), steps: r.steps,
+const mine = (own, c) => own.map((r) => ({ id: r.id, name: r.name, minutes: r.minutes, servings: r.servings, gear: r.gear, from: r.from || '', items: r.items.map((x) => x.text), foods: r.items.map((x) => x.name), steps: r.steps,
   against: c?.allergies ? [...new Set(conflict(fromOwn(r), c).map((food) => status(c, food).allergy))] : [] }));
 function shopping(v) {
   return [...AISLES, OTHER].map((a) => [a, ...v.list.filter((i) => i.aisle === a && !i.done).map((i) => i.name + (i.quantity ? ' · ' + i.quantity : ''))])

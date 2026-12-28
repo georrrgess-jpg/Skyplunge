@@ -1,46 +1,33 @@
-/* A shared work surface. All three pages can shrink to a single column. */
-.daily-page { container-type:inline-size; color:var(--cream); font-size:var(--t-3); line-height:1.48; overflow-wrap:anywhere; }
+/* What the dinner planner, the morning paper and "Fill in the rest" have in common; the kit does the rest. */
+.daily-page { container-type:inline-size; color:var(--cream); font-size:var(--t-3); line-height:var(--lh); overflow-wrap:anywhere; }
 .daily-page :is(h1,h2,h3,p,ul,ol) { margin:0; }
-.daily-page :is(h1,h2,h3) { line-height:1.18; letter-spacing:-.025em; font-weight:650; text-align:left; }
-.daily-page h1 { font-size:var(--t-6); }
-.daily-page h2 { font-size:var(--t-5); }
-.daily-page h3 { font-size:var(--t-3); }
-.daily-page small { color:var(--area); font-weight:700; font-size:var(--t-1); letter-spacing:.085em; text-transform:uppercase; }
-.daily-page p { color:var(--dust); font-size:var(--t-2); }
-.daily-page :is(ul,ol) { padding-inline-start:1.4em; }
-.daily-page li::marker { color:var(--area); font-weight:650; }
-.daily-page li+li { margin-top:.34em; }
-.daily-page > div:not(.daily-note), .daily-box, .daily-head > div:first-child { display:grid; gap:16px; grid-template-columns:minmax(0,1fr); }
-.daily-head > div:first-child { gap:6px; }
-.daily-head, .daily-actions { display:flex; align-items:center; flex-wrap:wrap; gap:9px; }
-.daily-head { justify-content:space-between; padding:8px 0; gap:18px; }
-.daily-box, .dish { padding:20px; border:1px solid var(--line-2); background:var(--tile); border-radius:19px; min-width:0; align-content:start; }
-.daily-grid, .daily-pair { display:grid; gap:16px; grid-template-columns:repeat(2,minmax(0,1fr)); min-width:0; align-items:start; }
-.daily-pair { grid-template-columns:minmax(0,1.16fr) minmax(0,1fr); }
-.daily-field { min-width:0; display:grid; gap:6px; font-size:var(--t-2); color:var(--cream); font-weight:550; }
-.daily-page :is(input.input,textarea,select) { width:100%; min-width:0; max-width:100%; color:var(--cream); font:inherit; font-size:var(--t-3); font-weight:400; line-height:1.42; padding:9px 12px; border-radius:10px; background:var(--ink-2); border:1px solid var(--line-2); height:auto; }
-.daily-page textarea.input { resize:vertical; min-height:6.5em; user-select:text; }
-.daily-page .btn { font-size:var(--t-2); max-width:100%; height:auto; min-height:34px; white-space:normal; padding:8px 13px; line-height:1.3; justify-self:start; }
-.daily-tick { font-size:var(--t-2); display:flex; align-items:center; gap:8px; cursor:pointer; min-height:30px; }
-.daily-tick input { accent-color:var(--area); width:17px; height:17px; flex:none; }
-.daily-actions .daily-tick { padding:6px 10px; background:var(--fill); border:1px solid var(--line-2); border-radius:10px; text-transform:capitalize; }
-.daily-actions .daily-tick:has(:checked) { background:color-mix(in srgb,var(--area) 12%,transparent); border-color:color-mix(in srgb,var(--area) 55%,transparent); }
-.daily-pair .daily-tick { margin-block:-6px; }
-.daily-pair .daily-tick:has(:checked) { text-decoration:line-through; color:var(--dust); }
-.daily-note:not([hidden]), .daily-page .read-label { padding:12px 16px; border-inline-start:3px solid var(--area); background:color-mix(in srgb,var(--ink-2) 90%,var(--area)); border-radius:4px 12px 12px 4px; color:var(--cream); font-size:var(--t-2); }
-.daily-note:not([hidden]) { position:sticky; top:4px; z-index:4; margin-bottom:10px; box-shadow:0 6px 16px #0001; }
-.daily-alert { border-color:var(--area); }
-.daily-alert p { color:var(--cream); }
-.plates { display:grid; gap:10px; grid-template-columns:repeat(auto-fit,minmax(min(125px,100%),1fr)); }
-.dish { text-align:center; display:flex; flex-direction:column; align-items:center; gap:6px; color:inherit; padding:14px 6px; font-size:var(--t-2); white-space:normal; cursor:pointer; }
-.dish canvas { width:min(100%,150px); height:auto; filter:drop-shadow(0 4px 6px #0003); }
-.dish span { margin-top:auto; color:var(--dust); font-size:var(--t-1); }
-.dish[aria-pressed=true] { border-color:var(--area); background:linear-gradient(155deg,color-mix(in srgb,var(--area) 21%,transparent),var(--fill)); }
-.dish:hover { border-color:var(--area); }
-@media (prefers-reduced-motion:no-preference) {
-  :root:not([data-motion=less]) .dish canvas { transition:transform .22s ease-out; }
-  :root:not([data-motion=less]) .dish:hover canvas { transform:rotate(5deg) scale(1.04); }
-}
+.daily-page h3 { font-size:var(--t-3); font-weight:var(--w-2); line-height:var(--lh-1); letter-spacing:-.01em; }
+.daily-page textarea { user-select:text; }
+/* With twice the text in a narrow panel, names of buttons take two lines. */
+.daily-page .btn { max-width:100%; height:auto; min-height:34px; white-space:normal; }
+.daily-page .tabs { flex-wrap:wrap; max-width:100%; }
+.daily-page > div > .note { margin-bottom:var(--gap-4); }
+/* The plain parts of the first version. Movie night still has its look from them. */
+.movies-page > div:not(.daily-note), .daily-box { display:grid; gap:16px; grid-template-columns:minmax(0,1fr); }
+.movies-page :is(h1,h2,h3) { line-height:1.18; letter-spacing:-.025em; font-weight:650; text-align:left; }
+.movies-page h1 { font-size:var(--t-6); }
+.movies-page h2 { font-size:var(--t-5); }
+.movies-page small { color:var(--area); font-weight:700; font-size:var(--t-1); letter-spacing:.085em; text-transform:uppercase; }
+.movies-page p { color:var(--dust); font-size:var(--t-2); }
+.movies-page :is(ul,ol) { padding-inline-start:1.4em; }
+.movies-page :is(input.input,textarea,select) { width:100%; min-width:0; max-width:100%; font-size:var(--t-3); line-height:1.42; padding:9px 12px; height:auto; }
+.movies-page .btn { font-size:var(--t-2); max-width:100%; height:auto; min-height:34px; white-space:normal; padding:8px 13px; line-height:1.3; justify-self:start; }
+.daily-box { padding:20px; background:var(--tile); box-shadow:var(--tile-light); border-radius:var(--r-3); min-width:0; align-content:start; }
+.daily-grid { display:grid; gap:16px; grid-template-columns:repeat(2,minmax(0,1fr)); min-width:0; align-items:start; }
+.daily-head, .daily-actions { display:flex; align-items:center; flex-wrap:wrap; gap:var(--gap-2); }
+.daily-head { justify-content:space-between; gap:var(--gap-3) var(--gap-4); }
+.daily-head > div:first-child { flex:1 1 16rem; }
+.daily-field { min-width:0; }
+.movies-page .daily-field { display:grid; gap:6px; font-size:var(--t-2); font-weight:550; }
+.daily-tick { font-size:var(--t-2); display:flex; align-items:center; gap:var(--gap-2); cursor:pointer; min-height:var(--hit); }
+.daily-tick input { accent-color:var(--area); width:17px; height:17px; flex:none; margin:0; }
+.daily-note:not([hidden]) { position:sticky; top:4px; z-index:4; margin-bottom:var(--gap-3); padding:12px 16px; border-radius:var(--r-2); font-size:var(--t-2); color:var(--cream); background:color-mix(in srgb,var(--ink-2) 88%,var(--area)); box-shadow:var(--lift); }
+.daily-dialog pre { overflow-wrap:anywhere; white-space:pre-wrap; font-size:var(--t-2); max-height:45vh; overflow:auto; }
 .folio { user-select:text; font-family:Georgia, 'Times New Roman', serif; background:var(--ink-2); border:1px solid var(--line-2); border-radius:5px; padding:clamp(16px,4cqi,40px); color:var(--cream); }
 .folio.mono { --cream:black; --dust:#333; --ink-2:white; --area:black; --line-2:#555; background:white; color:black; }
 .folio-line,.folio small,.folio footer,.folio .btn { font-family:'Segoe UI',system-ui,sans-serif; }
@@ -82,9 +69,8 @@
 .pattern-demo b { color:var(--dust); }
 .daily-dialog pre { overflow-wrap:anywhere; white-space:pre-wrap; font-size:var(--t-2); max-height:45vh; overflow:auto; }
 @container (max-width:580px) {
-  .daily-grid,.daily-pair,.stories { grid-template-columns:minmax(0,1fr); }
+  .daily-grid,.stories { grid-template-columns:minmax(0,1fr); }
   .daily-box { padding:14px; }
-  .plates { grid-template-columns:repeat(2,minmax(0,1fr)); }
 }
 @media print {
   @page { margin:14mm; }

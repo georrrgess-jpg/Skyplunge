@@ -71,7 +71,8 @@ for (const [width,look] of [[1130,'dark'],[625,'light']]) test('Everyday · navi
   const settings = {...DEFAULTS,look,accent:'#FFB020',hasKey:true,onboarded:true,browsers:['chrome'],shortcut:'Control+Shift+Space',motion:'less'};
   await p.open('home',width,850,preload,{states:fixture(),settings,ease:easeOf(settings,{},{zoomed:true})});
   const click = (text) => p.evaluate((s) => [...document.querySelectorAll('.daily-page button')].find((b) => b.innerText.trim()===s).click(),text);
-  await p.waitFor(() => document.querySelector('.dinner-page .daily-grid'));
+  await p.waitFor(() => document.querySelectorAll('.dinner-page .dinner-question').length === 3);
+  assert.deepEqual(await p.evaluate(() => [document.querySelectorAll('.dinner-page .btn.flow').length,document.querySelectorAll('.dinner-page .k-example').length]),[1,1]);
   await check(p,'card-'+look);
   await click('Plan dinners');
   await p.waitFor(() => document.querySelectorAll('.dish').length===5);
@@ -84,13 +85,14 @@ for (const [width,look] of [[1130,'dark'],[625,'light']]) test('Everyday · navi
   await check(p,'pantry-'+look);
   assert.ok(await p.evaluate(()=>document.querySelector('.pantry-match').innerText.includes('Still on the list')));
   await p.evaluate(()=>document.querySelector('.dinner-pantry input').click());
-  assert.ok(await p.evaluate(()=>[...document.querySelectorAll('.pantry-match small')].every((h)=>parseInt(h.textContent.split(' · ')[1])<=15)));
+  assert.ok(await p.evaluate(()=>[...document.querySelectorAll('.pantry-match small')].every((s)=>parseInt(s.textContent.split(' · ')[1])<=15)));
   await p.evaluate(()=>document.querySelector('.dinner-pantry input').click());
   const recipe = await p.evaluate(()=>document.querySelector('.pantry-match h3').textContent);
   await click('View recipe');
   await p.waitFor(()=>!document.querySelector('.dinner-pantry'));
   assert.equal(await p.evaluate(()=>document.querySelector('.dinner-recipe h2').textContent),recipe);
   assert.ok(await p.evaluate(()=>document.activeElement.classList.contains('dinner-recipe')));
+  assert.deepEqual(await p.evaluate(()=>[...document.querySelectorAll('.dinner-page .btn')].map((b)=>b.innerText.trim()).filter((s)=>/cook/i.test(s) && !/What can/.test(s))),['Start cooking']);
   await p.evaluate(() => tell('home:go','paper'));
   await p.waitFor(() => document.querySelectorAll('.folio article').length===6);
   await check(p,'paper-'+look);

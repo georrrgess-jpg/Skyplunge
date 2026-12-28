@@ -90,7 +90,7 @@ test('encrypted home card, explicit alternatives, own-address email and no repea
   assert.equal(next.plates[0].id,change);
   assert.equal(next.pending,true);
   assert.ok(next.plates.every((p) => !p.foods.includes('tahini')));
-  await assert.rejects(call('cook','Monday'),/Review/);
+  await assert.rejects(call('cook','Monday'),/Look over/);
   const ready = await call('accept'), dish = ready.plates.find((x) => x.timer);
   assert.ok(saved.length);
   assert.doesNotMatch(await fs.readFile(path.join(dir,'dinner-private.json'),'utf8'),/Private kitchen/);
