@@ -56,7 +56,7 @@ const FOUND = { site: { title: 'Lamps', heading: 'Lamps' }, next: { how: 'link' 
 
 test('The recipe: a draft without the model, columns by voice, and an answer of the model that is only believed as far as it fits', () => {
   const r = draft(FOUND);
-  assert.deepEqual(r.columns.map((c) => c.name), ['Link', 'Title', 'Price']);
+  assert.deepEqual(r.columns.map((c) => c.name), ['Title', 'Price', 'Link']);
   assert.deepEqual(r.key, ['Link']);
   assert.ok(sound(JSON.parse(JSON.stringify(r))));
   assert.equal(add(r, FOUND, 0, 'the weight').detail.pair, 'Weight');
@@ -75,11 +75,11 @@ test('The recipe: a draft without the model, columns by voice, and an answer of 
 });
 
 test('Mending finds the same columns under other names, by what they hold', () => {
-  const old = draft(FOUND), rows = [['https://a.example/1', 'Oak Lamp', '12.00 €'], ['https://a.example/2', 'Ash Lamp', '15.50 €']];
+  const old = draft(FOUND), rows = [['Oak Lamp', '12.00 €', 'https://a.example/1'], ['Ash Lamp', '15.50 €', 'https://a.example/2']];
   const now = { ...FOUND, lists: [{ kind: 'cards', entry: { css: 'div.x' }, count: 3, columns: [{ name: 'Text', at: { css: 'p', n: 0 }, take: 'text', samples: ['17.00 €', '9.20 €'], fill: 1, unique: 1 }, { name: 'Name', at: { css: 'p', n: 1 }, take: 'text', samples: ['Elm Lamp', 'Ash Lamp'], fill: 1, unique: 1 }, { name: 'Link', at: { css: 'a', n: 0 }, take: 'link', samples: ['https://a.example/7'], fill: 1, unique: 1 }] }] };
   const { recipe, lost } = mend(old, now, rows);
   assert.deepEqual(lost, []);
-  assert.deepEqual(recipe.columns.map((c) => [c.name, c.at.css, c.at.n]), [['Link', 'a', 0], ['Title', 'p', 1], ['Price', 'p', 0]]);
+  assert.deepEqual(recipe.columns.map((c) => [c.name, c.at.css, c.at.n]), [['Title', 'p', 1], ['Price', 'p', 0], ['Link', 'a', 0]]);
   assert.equal(mend(old, { ...FOUND, lists: [{ ...now.lists[0], columns: [{ name: 'Date', at: { css: 'u', n: 0 }, take: 'date', samples: ['2027-01-01'], fill: 1, unique: 1 }] }] }, rows), null);
 });
 

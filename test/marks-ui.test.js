@@ -38,7 +38,7 @@ for (const [width, theme] of [[1180, 'dark'], [1180, 'light'], [460, 'dark'], [4
   assert.match(await p.locator('.mw-list').innerText(), /not liable/);
   assert.equal(r.state.sent.length, 1, 'asked once, whatever is looked at afterwards');
   await r.press('Save a marked copy');
-  await p.getByText('beside the original').waitFor();
+  await p.getByText('beside the original').first().waitFor();
   assert.ok(fs.existsSync(r.state.picked[0].replace('.docx', ' - marked.docx')));
   await r.press('Take the marks away');
   await p.getByRole('heading', { name: 'Marked before' }).waitFor();

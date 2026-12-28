@@ -51,25 +51,25 @@ async function setup(t, { world = {}, key = '', model, approve = () => true, add
 test('“Turn this website into a table”: columns first, changed by voice, then calmly page after page, and into Excel', { skip }, async (t) => {
   const s = await setup(t);
   s.address = s.at('shop cards');
-  assert.match(await s.say('Turn this website into a table'), /^I found 12 entries on this page, 48 in all\. I suggest these columns: link, title, price and availability\. .*Say “start”/);
+  assert.match(await s.say('Turn this website into a table'), /^I found 12 entries on this page, 48 in all\. I suggest these columns: title, price, availability and link\. .*Say “start”/);
   assert.equal(s.api.now.phase, 'columns');
   assert.ok(s.api.now.picture);
-  assert.match(await s.say('drop the availability'), /^The columns are now link, title and price\.$/);
+  assert.match(await s.say('drop the availability'), /^The columns are now title, price and link\.$/);
   assert.match(await s.say('add the brand'), /^I don’t see “brand” there\. There is still/);
   assert.match(await s.say('add the stock'), /availability\.$/);
   assert.match(await s.say('rename title to product'), /product/);
   assert.match(await s.say('start'), /my own browser, at a calm pace/);
   assert.match(await s.done(), /^The table from 127\.0\.0\.1 has 48 entries\./);
   const { rows, recipe, report } = s.api.now;
-  assert.deepEqual(rows.map((r) => r.cells[1]), by('shop cards').rows.map((e) => e.name));
-  assert.deepEqual(recipe.columns.map((c) => c.name), ['Link', 'Product', 'Price', 'Availability']);
+  assert.deepEqual(rows.map((r) => r.cells[0]), by('shop cards').rows.map((e) => e.name));
+  assert.deepEqual(recipe.columns.map((c) => c.name), ['Product', 'Price', 'Link', 'Availability']);
   assert.equal(report[0].text, 'The page speaks of 48, and that is what I have.');
   // Between two pages there is a pause of seconds, and nothing is asked for twice as fast.
   const pages = s.waits.filter((w) => w >= 2600);
   assert.equal(pages.length, 3);
   assert.match(await s.say('send it to Excel'), /^I saved “.+\.xlsx” in Documents, Bob\.$/);
   const [sheet] = readXlsx(fs.readFileSync(s.opened.at(-1)));
-  assert.deepEqual(sheet.rows[0], ['Link', 'Product', 'Price', 'Availability', 'Source', 'Date read']);
+  assert.deepEqual(sheet.rows[0], ['Product', 'Price', 'Link', 'Availability', 'Source', 'Date read']);
   assert.equal(sheet.rows.length, 49);
   assert.match(sheet.rows[20][4], /\?page=2$/);
   assert.match(sheet.rows[20][5], /^\d{4}-\d\d-\d\d$/);

@@ -42,7 +42,8 @@ function draft(found, at = 0, { fields = false } = {}) {
   const all = candidates(found, at);
   let pick = all.filter((c) => c.section || (!c.detail && c.take !== 'image' && c.fill >= 0.15) || (fields && c.detail));
   if (pick.length > 8) pick = [...pick].sort((a, b) => (b.take === 'link') - (a.take === 'link') || b.fill * (0.4 + b.unique) - a.fill * (0.4 + a.unique)).slice(0, 8).sort((a, b) => all.indexOf(a) - all.indexOf(b));
-  return make(found, at, pick);
+  // What one wants to read comes first, the address of it last.
+  return make(found, at, pick.sort((a, b) => (a.take === 'link') - (b.take === 'link') || !!a.detail - !!b.detail));
 }
 const column = (c) => ({ name: plainName(c.name) || 'Text', ...(c.section ? { section: true } : c.detail ? { detail: c.detail } : { at: c.at, take: c.take, ...(c.strip && { strip: c.strip }) }), fill: c.fill, unique: c.unique, sample: clip(c.samples[0], 90) });
 function make(found, at, picked, key) {

@@ -332,24 +332,24 @@ module.exports = (ctx) => {
     }, 150);
     due.unref?.();
   }
-  const reply = (got) => { if (got?.failed && now?.phase !== 'refused') throw Error(got.answer); return { ...view(), said: got?.answer || '' }; };
+  const reply = (got) => { if (got?.failed && now?.phase !== 'refused') throw Error(got.answer); return { ...view(), said: got?.answer || '' }; }, quiet = (got) => ({ ...reply(got), said: '' }); // what the page shows itself is not said as well
   const mustRun = async () => { if (!talk.active) await ctx.wake?.({ quiet: true }); if (!talk.active) throw oops('Wake me first.'); };
   const visitor_ = page(ctx, 'webtable', {
     view,
-    async begin({ url = '', wish = '' }) { await mustRun(); return reply(await begin(String(url).slice(0, 2000), { wish: String(wish).slice(0, 300) })); },
+    async begin({ url = '', wish = '' }) { await mustRun(); return quiet(await begin(String(url).slice(0, 2000), { wish: String(wish).slice(0, 300) })); },
     change({ act, name = '', to = '' }) {
       if (!['add', 'drop', 'rename', 'other'].includes(act)) throw oops('I don’t know that step.');
       const it = columnsOnly();
-      if (act === 'add') { const c = extras(it).find((x) => x.id === name); if (!c) throw oops('That column is not there any more.'); return reply(change({ act, names: [c.name] })); }
+      if (act === 'add') { const c = extras(it).find((x) => x.id === name); if (!c) throw oops('That column is not there any more.'); return quiet(change({ act, names: [c.name] })); }
       if (act === 'drop' && it.recipe.columns.length < 2) throw oops('One column has to stay.');
-      return reply(change({ act, names: [String(name)], name: String(name), to: String(to).slice(0, 60) }));
+      return quiet(change({ act, names: [String(name)], name: String(name), to: String(to).slice(0, 60) }));
     },
-    async start() { await mustRun(); return reply(start()); },
+    async start() { await mustRun(); return quiet(start()); },
     pause({ on }) { hold(on === true); return view(); },
     stop() { stop(); return view(); },
     clear() { if (!now || !['running', 'asking'].includes(now.phase)) looking?.abort(), (now = null); return view(); },
     async take({ as }) { if (!['xlsx', 'csv', 'sheets'].includes(as)) throw oops('I don’t know that kind of file.'); return reply(await take(as)); },
-    async again({ id }) { await mustRun(); return reply(again(String(id))); },
+    async again({ id }) { await mustRun(); return quiet(again(String(id))); },
     plan({ id, when: said }) { return reply(plan(String(id), String(said).slice(0, 80))); },
     name({ id, name }) { const l = lists.rename(String(id), name); if (l && now?.saved === l.id) now.name = l.name; return view(); },
     forget({ id }) { forgotten = lists.drop(String(id)); if (now?.saved === id) now.saved = ''; return view(); },
