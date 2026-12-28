@@ -373,6 +373,13 @@ exports.SAID = {
    
     'make a tutorial on how to export a PDF',
   ],
+  video: [
+    'do what this video does', 'Do what the video shows, please', 'follow this tutorial', 'can you follow along with the video', 'do what https://youtu.be/abc123 shows', 'learn from this video', 'watch this video and do the same',
+    'do the steps from this video', 'can you do what he does in this video?', 'do the same thing as in the video', 'um apply this tutorial to my photo harbor.jpg',
+    'what does he say about the lens in this video?', 'when does she talk about pricing in the video', 'what temperature does he use in this video', 'where in the video does he mention Python', 'does the video explain how to export?',
+    'what are the five main points of this video?', 'give me the key takeaways from this lecture', 'summarize this video', 'what is this video about?', 'skip the introduction', 'jump to where it starts', 'tell me when he gets to the settings',
+    'tell me when the video gets to the export', 'go to the part where he explains the crop tool', 'jump to the settings in the video', 'go to 4:12 in the video', 'what does this tutorial recommend for beginners',
+  ],
   explain: [
     '[explained] slower', '[explained] what does that word mean', '[explained] what is an evaporator', '[explained] show me the last step again', '[explained] go back',
     '[over] B', '[over] the second one', '[over] being squeezed',

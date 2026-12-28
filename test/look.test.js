@@ -127,7 +127,7 @@ test('Bob stands on the start page as large as he always has', () => {
 });
 
 test('on the desktop only live.js speaks to a screen reader', () => {
-  for (const f of ['island', 'text', 'teach', 'tasks', 'widgets', 'monitors']) {
+  for (const f of ['island', 'text', 'teach', 'video', 'tasks', 'widgets', 'monitors']) {
     assert.doesNotMatch(read(`${f}.html`), /aria-live|role="(?:status|alert)"/, f);
     if (f !== 'monitors') assert.match(read(`${f}.js`), /from '\.\/live\.js'/, f);
   }

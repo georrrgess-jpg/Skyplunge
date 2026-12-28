@@ -8,22 +8,24 @@ const WIDTH = 316, HEIGHT = 420, PAD = 24, EDGE = 14;
 const LEAVE_MS = 220;
 
 class WatchPanel {
-  /** @param on { stop(), cancel() } */
-  constructor(ctx, on) {
-    Object.assign(this, { ctx, on });
+  /**
+   * @param on { stop(), cancel() }, or what else its page may send
+   * @param as which page it is: ../video uses the same panel for a step that waits for the user
+   */
+  constructor(ctx, on, { page = 'teach', title = 'Bob is watching', name = 'the list of steps', width = WIDTH, height = HEIGHT, keys = false } = {}) {
+    Object.assign(this, { ctx, on, page, title, name, width, height, keys });
     this.shown = this.ready = this.over = false;
     const { listen } = ctx, win = () => this.win;
-    listen(win, 'teach:ready', () => {
+    listen(win, `${page}:ready`, () => {
       this.ready = true;
       this.send('settings', ctx.settings.view?.() || {});
       if (this.shown) this.show();
     });
-    listen(win, 'teach:rect', (r) => (this.rect = r && [r.x, r.y, r.width, r.height].every(Number.isFinite) ? r : null));
-    listen(win, 'teach:stop', () => this.shown && on.stop());
-    listen(win, 'teach:cancel', () => this.shown && on.cancel());
-    listen(win, 'teach:grab', () => this.grab());
-    listen(win, 'teach:drop', () => this.drop());
-    ctx.reach?.add({ name: 'the list of steps', win, shown: () => this.shown, move: (x, y) => this.nudge(x, y) });
+    listen(win, `${page}:rect`, (r) => (this.rect = r && [r.x, r.y, r.width, r.height].every(Number.isFinite) ? r : null));
+    for (const [what, run] of Object.entries(on)) listen(win, `${page}:${what}`, (data) => this.shown && run(data));
+    listen(win, `${page}:grab`, () => this.grab());
+    listen(win, `${page}:drop`, () => this.drop());
+    ctx.reach?.add({ name, win, shown: () => this.shown, move: (x, y) => this.nudge(x, y) });
     ctx.onSettings((s) => {
       this.send('settings', s || ctx.settings.view?.() || {});
       if (this.shown && this.at && !this.drag) this.fit(), this.nudge(0, 0);
@@ -31,12 +33,12 @@ class WatchPanel {
   }
 
   send(channel, data) {
-    if (this.win && !this.win.isDestroyed()) this.ctx.send(this.win, channel === 'settings' ? channel : `teach:${channel}`, data);
+    if (this.win && !this.win.isDestroyed()) this.ctx.send(this.win, channel === 'settings' ? channel : `${this.page}:${channel}`, data);
   }
 
   /** It grows with its words, see ease.js. */
   fit() {
-    ({ width: this.wide, height: this.high } = grown({ width: WIDTH, height: HEIGHT }, this.ctx.large?.(), this.ctx.eyes?.current?.().workArea));
+    ({ width: this.wide, height: this.high } = grown({ width: this.width, height: this.height }, this.ctx.large?.(), this.ctx.eyes?.current?.().workArea));
   }
 
   create() {
@@ -44,7 +46,7 @@ class WatchPanel {
     this.ready = false;
     const { makeWindow, FLOATING } = this.ctx;
     this.fit();
-    this.win = makeWindow('teach', { ...FLOATING, width: this.wide + 2 * PAD, height: this.high + 2 * PAD, title: 'Bob is watching' });
+    this.win = makeWindow(this.page, { ...FLOATING, width: this.wide + 2 * PAD, height: this.high + 2 * PAD, title: this.title, ...(this.keys ? { focusable: true } : {}) });
     this.win.setAlwaysOnTop(true, 'screen-saver', 3);
     this.win.setContentProtection(true);
     this.win.setIgnoreMouseEvents(true);
@@ -63,7 +65,7 @@ class WatchPanel {
     this.move();
     this.win.showInactive();
     this.win.setAlwaysOnTop(true, 'screen-saver', 3);
-    this.send('show', { steps });
+    this.send('show', Array.isArray(steps) ? { steps } : steps);
     this.timer ||= setInterval(() => this.look(), 40);
   }
 

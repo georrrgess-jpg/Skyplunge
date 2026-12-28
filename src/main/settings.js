@@ -77,6 +77,8 @@ const DEFAULTS = {
   rewindDays: 30, // and for how long
   rewindSkip: '', // programs and sites that are left out, separated by commas
   studyRemind: true, // he says so once a day when study cards are due
+  videoJump: true, // an answer about a video plays it from there
+  videoStills: true, // still pictures of a video may be looked at: of a tutorial, and where a number or a name has to be checked
   wakeWord: false, // he listens for “Hey Bob” while he rests, on this PC
   wakeEase: 'balanced', // strict | balanced | easy: how near to it has to sound
   wakeBare: false, // “Bob, open Chrome” wakes him too, without a “hey”

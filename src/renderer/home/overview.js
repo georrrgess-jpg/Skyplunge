@@ -6,7 +6,7 @@ import { TOOLS } from '../appearance.js';
 
 /** The line at the head, the parts with their tools in order, and what one can say instead of looking. */
 const HOUSES = {
-  learn: { text: 'For school, for a test, or because you’re curious.', parts: [['', ['lab', 'study', 'sheets', 'guides', 'tutorials']]],
+  learn: { text: 'For school, for a test, or because you’re curious.', parts: [['', ['lab', 'study', 'sheets', 'guides', 'video', 'tutorials']]],
     say: 'Or say what you want to know: “Teach me fractions”, “Quiz me on my biology cards”.' },
   everyday: { text: 'Small helpers for the day.', parts: [
     ['Your day', ['calendar', 'paper', 'dinner', 'movies', 'widgets']],

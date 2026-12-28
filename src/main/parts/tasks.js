@@ -420,6 +420,7 @@ module.exports = (ctx) => {
     remove: (...ids) => list.remove(...ids),
     run: (id) => runner.run(id, { asked: true }),
     count: () => list.count(),
+    say: tell, // also when he rests
     open: (options) => panel.open(options),
     isOpen: () => panel.isOpen(),
     close: () => panel.close(),

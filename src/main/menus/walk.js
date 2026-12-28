@@ -111,7 +111,7 @@ class Walk {
       const now = things.map(spot).join('\n');
       if (now !== was) (was = now), (since = Date.now());
       if (things.length && Date.now() - since >= SETTLED_MS) {
-        if (!this.explicit) hit ||= this.pickOne(match(fits, names, { more }));
+        if (!this.explicit && !this.exact) hit ||= this.pickOne(match(fits, names, { more }));
         if (!drawing(hit) && (hit || before || late >= patience)) return hit ? { hit, things } : { things };
       }
       if (late >= patience) return { hit, things };
@@ -374,9 +374,10 @@ async function walk(bob, cmd, batch) {
  * @param way { on: names of the thing to right-click, path: [names of each level], turn: true or false for what has a tick }
  * @returns { keys: its shortcut, things: what is in it when it is only opened, names: as they are called here, trace: all that was opened and pressed }
  */
-async function once(bob, { on = null, path, turn, explicit = false }, batch) {
+async function once(bob, { on = null, path, turn, explicit = false, exact = false }, batch) {
   const w = new Walk(bob, batch), done = on ? [on[0]] : [], trace = [];
   w.explicit = explicit;
+  w.exact = exact; // nothing that only sounds like it, see ../video/follow.js
   w.agreed = bob.settings.get('approval') === 'always'; // then the whole way was agreed to before it began, see agent.guard
   try {
     let before = on ? await context(w, on) : null;

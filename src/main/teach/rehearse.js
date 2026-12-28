@@ -28,6 +28,7 @@ const HINT = {
   until: 'I wait for text to appear. Use a checkpoint when it must match exactly.',
   confirm: 'I ask for your decision here unless you disabled approvals.',
   yours: 'Be ready to take over. Enter private details in the app yourself.',
+  learned: 'I learned this from a video. I look for it by the names that have worked here, and check that the screen shows it.',
   byeye: 'I need the model to find this by sight. Replace it with a named control for local playback.',
 };
 

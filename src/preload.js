@@ -7,8 +7,8 @@ const RECEIVE = new Set([
   'home:event', 'home:go', 'account-changed',
   'wake', 'ears', 'deaf', 'ease', 'guide', 'threads', 'draft',
 ]);
-const PANEL = /^(?:(tasks|canvas|teach|widgets|holo|refs|text|desk|deck):[a-z]+|play:(?:scene|away))$/;
-const SEND = /^(?:(island|overlay|capture|mic|tasks|canvas|teach|widgets|holo|refs|text|deck):[a-z]+|play:(?:ready|motion|shown|touch))$/;
+const PANEL = /^(?:(tasks|canvas|teach|widgets|holo|refs|text|desk|deck|video):[a-z]+|play:(?:scene|away))$/;
+const SEND = /^(?:(island|overlay|capture|mic|tasks|canvas|teach|widgets|holo|refs|text|deck|video):[a-z]+|play:(?:ready|motion|shown|touch))$/;
 const EASIER = /^(signs|captions|easier|translation|pen|ring):[a-z]+$/; // numbers and light on the screen, the ring at the mouse, captions, the bar from the keyboard, the controls of the live typing
 const INVOKE = /^(?:settings:[a-z]+|home:call)$/i;
 

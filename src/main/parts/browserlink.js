@@ -347,6 +347,13 @@ module.exports = (ctx, { connect = createHost, timing = { pause: sleep }, rules 
     for (const [name,fn] of Object.entries(power)) electron.powerMonitor?.removeListener?.(name,fn);
   });
   return {
+    // For what only looks at a page: a lease of its own, with the same checks as everywhere. See ../video/player.js.
+    reach: () => {
+      safe();
+      const linked = host.status().connected;
+      return linked.length ? { browsers: linked, ch: channel(local, host, ledger, safe) } : null;
+    },
+    supported: () => !!host.status().supported,
     list: () => [...forms.list(), ...ledger.list()],
     drop(id) {
       if (ledger.list().some((item) => item.id === id)) ledger.clear(id);

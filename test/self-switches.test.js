@@ -83,6 +83,13 @@ const SWITCHES = [
     assert.equal(b.told.findLast(([p]) => p === 'study')?.[1].remind ?? true, remind, 'the open page shows it');
     return remind;
   }],
+  ['videoJump', 'turn on your jumping to the place in a video', 'turn off your jumping to the place in a video', async (b) => {
+    await sleep(60);
+    const { jump } = b.parts.video.inside.view();
+    assert.equal(b.told.findLast(([p]) => p === 'video')?.[1].jump ?? true, jump, 'the open page shows it');
+    return b.parts.video.inside.core().session.settings().jump === jump && jump;
+  }],
+  ['videoStills', 'turn on your looking at pictures of a video', 'turn off your looking at pictures of a video', (b) => b.parts.video.inside.core().lesson.allow()],
   ['widgetTimers', 'turn on your timers as widgets', 'turn off your timers as widgets', async (b) => {
     const { list } = b.parts.tasks.inside, timer = () => list.items.find((x) => x.when?.type === 'timer');
     if (!timer()) await b.say('set a timer for 20 minutes');

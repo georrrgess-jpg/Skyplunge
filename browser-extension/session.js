@@ -9,7 +9,7 @@ const ALL = 'all-sites';         // where that switch is kept, beside the sites
 const AGREED = 'asks-less';      // that they know harmless steps are not asked about any more
 const ACTS = ['click', 'fill', 'enter'];
 
-function browserSession(api, page, post, tell = () => {}) {
+function browserSession(api, page, post, tell = () => {}, inVideo = null) {
   const jobs = new Map(), prompts = new Map(), choices = new Map(), busy = new Map();
   const unresolved = new Set();
   const hand = new Set();        // private sites that a person added on purpose
@@ -478,6 +478,7 @@ function browserSession(api, page, post, tell = () => {}) {
       return denied;
     }
     if (jobs.get(tabId) !== existing || access(tab) !== choice) return stale;
+    if (op === 'video') return watch(req, existing, tab, live);
     if (op !== 'read') {
       if (!existing?.usable || doc !== existing.doc || tab.url !== existing.url) return stale;
       if (op === 'scroll') {
@@ -556,6 +557,26 @@ function browserSession(api, page, post, tell = () => {}) {
     });
     return ok({ origin, tabId, doc: job.doc, ...report, elements,
       ...(choice === 'always' && !job.careful && free(tab, origin) && { free: true }) });
+  }
+  // What may be asked about a video, and nothing beside it. None of it changes the page, so what was read there still counts.
+  const WATCH = ['state', 'captions', 'chapters', 'seek', 'play', 'pause', 'still', 'probe'];
+  /** Captions, chapters, a still, and going to a second: in the very page that was read, and only there. */
+  async function watch({ tabId, origin, doc, film }, job, tab, live) {
+    if (!job?.usable || doc !== job.doc || tab.url !== job.url) return stale;
+    if (!inVideo || !WATCH.includes(film?.do)) return denied;
+    begin(tabId, origin);
+    const input = { do: film.do };
+    for (const name of ['at', 'skip', 'width']) if (Number.isFinite(film[name]) && film[name] >= 0) input[name] = film[name];
+    if (film.play === true) input.play = true;
+    if (Array.isArray(film.times)) input.times = film.times.filter((n) => Number.isFinite(n) && n >= 0).slice(0, 40);
+    const target = job.document ? { tabId, documentIds: [job.document] } : { tabId, frameIds: [0] };
+    const frames = await api.scripting.executeScript({ target, func: inVideo, args: [input] }).catch(() => null);
+    const data = frames?.[0]?.frameId === 0 && frames[0].result;
+    if (!live() || jobs.get(tabId) !== job || !job.usable) return stale;
+    if (!data) return failed('PAGE', 'The video on that page could not be reached.');
+    noted('video', origin);
+    tell();
+    return ok(data);
   }
   /** Whether a link may lead Bob to that site: only under "All sites", and never to a private or refused one. */
   const welcome = (origin) => all && safeOrigin({ id: 0, incognito: false, url: origin }) === origin &&
@@ -640,7 +661,7 @@ function browserSession(api, page, post, tell = () => {}) {
     const { op, tabId, origin } = req;
     const generation = connection;
     // End and disconnect must interrupt even a first read waiting on tabs.get.
-    if (['read', 'scroll', 'end', ...ACTS].includes(op)) {
+    if (['read', 'scroll', 'video', 'end', ...ACTS].includes(op)) {
       if (typeof origin !== 'string' || !origin || !Number.isInteger(tabId) || tabId < 0) return denied;
       if (op === 'end') {
         const work = jobs.get(tabId) || busy.get(tabId);

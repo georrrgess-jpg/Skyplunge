@@ -54,6 +54,7 @@ const PAGES = [
   { name: 'sheets', title: 'Worksheets', icon: 'text', at: 'learn', of: 'study', leaf: 'Worksheets', words: 'worksheet practice assignment homework exercises problems problem set test paper print' },
   { name: 'guides', title: 'Study guides', icon: 'book', at: 'learn', of: 'study', leaf: 'Study guides', words: 'study guide summary cheat sheet key terms glossary outline revise overview' },
   { name: 'tutorials', title: 'Tutorials', icon: 'clapper', at: 'learn', words: 'tutorial record video guide how to steps screenshots' },
+  { name: 'video', title: 'Videos', icon: 'video', at: 'learn', words: 'video youtube vimeo tutorial ask questions main points chapters captions follow steps do what it shows' },
   { name: 'calendar', title: 'Calendar', icon: 'calendar', at: 'everyday', words: 'appointments agenda schedule date events month week planner' },
   { name: 'widgets', title: 'Widgets', icon: 'widgets', at: 'everyday', words: 'timer checklist note clock focus stopwatch' },
   { name: 'paper', title: 'Morning paper', icon: 'paper', at: 'everyday', words: 'newspaper news rss atom feeds sports daily briefing' },

@@ -196,6 +196,8 @@ const SMALL = {
     ['pen:now', { state: 'types', left: 40, all: 62, version: 1, ms: 40e3, speed: 62, why: '', stray: '' }], ['pen:view', view],
   ] }])),
   'teaching': { file: 'teach', w: 364, h: 468, tells: [['teach:show', { steps: [{ kind: 'screen', text: 'Google Chrome' }, { kind: 'press', text: 'Clicked “New post”' }] }]] },
+  'a step of a video that waits': { file: 'video', w: 420, h: 568, tells: [['video:show', { kind: 'missing', words: ['I don’t find “Color Temperature” here. It may have another name in your version.', 'Tell me its name, press it yourself and say “next”, or say “skip it”.'], still: '', title: 'Open the color temperature', at: 206, value: '', label: 'Color Temperature' }]] },
+  'a value of a video to choose': { file: 'video', w: 420, h: 568, tells: [['video:show', { kind: 'taste', words: ['How warm do you want it?', 'Set it here, or say the value.'], still: '', title: 'Make it warmer', at: 214, value: '35', label: 'Warmth' }]] },
   'captions': { file: 'captions', w: 900, h: 420, tells: [['captions:look', { accent: '#FFB020', look: 'dark', size: 26, wears: 'dark', lines: 2 }], ['captions:line', { id: 'a', who: 'bob', text: 'Your meeting is at three.', whole: true }]] },
 };
 for (const [name, how] of Object.entries(SMALL)) {
