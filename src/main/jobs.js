@@ -569,13 +569,13 @@ class Jobs {
    * @param known it goes a way that was learned, so there is nothing to learn
    * @param reply it answers a question of Bob's, so it goes on with the job before
    */
-  begin(text, { known = false, reply = false } = {}) {
+  begin(text, { known = false, reply = false, begun } = {}) {
     const starting = this.submitting() === this.starting ? this.starting : null;
     const answer = !starting && reply && this.awaiting, source = starting || answer || null;
     if (answer) clearTimeout(this.answerTimer), (this.awaiting = null);
     else if (this.awaiting) this.endQuestion(false);
     const title = source?.title || (reply && this.last?.title) || titleOf(text);
-    this.current = { id: source?.id || `job-${this.next++}`, title, text, place: placeOf(this.agent.front()), from: this.agent.input.foregroundTitle(), queued: !!source, said: !source || !!source.said, known, reply, at: source?.at || Date.now(), source, group: source?.group || 0, after: source?.after || [] };
+    this.current = { ...(begun && { begun }), id: source?.id || `job-${this.next++}`, title, text, place: placeOf(this.agent.front()), from: this.agent.input.foregroundTitle(), queued: !!source, said: !source || !!source.said, known, reply, at: source?.at || Date.now(), source, group: source?.group || 0, after: source?.after || [] };
     const review = this.reviews.get(source) || this.talk.review?.current?.();
     this.reviews.set(this.current, review);
     if (review?.limited || source?.noReplay || (reply && this.reviewBlocked)) this.current.noReplay = true;
@@ -605,7 +605,7 @@ class Jobs {
       if (current.noReplay) this.declinedPreview(current);
       else {
         if (agent.halted && !ended) this.paused = agent.parked;
-        if (success && !current.again && !current.known && !current.reply) agent.routines.learn({ ...current, trail, title: ended.title });
+        if (success && !current.again && !current.known && !current.reply) agent.routines.learn({ ...current, trail, title: ended.title, later: () => (agent.running || (agent.input.lastUserAt || 0) > this.freeAt ? '' : agent.input.foregroundTitle()) });
         if (current.again && !trail.mixed) this.last = { ...current.again, at: Date.now() };
         else if (trail.acts) this.last = { ...current, trail, at: Date.now(), good: success };
         else if (agent.halted) this.last = null; // stopped before it did anything, so "again" cannot mean the one before it
