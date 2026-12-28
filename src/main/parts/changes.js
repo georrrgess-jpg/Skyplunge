@@ -58,9 +58,12 @@ module.exports = (ctx) => {
     const files = given;
     given = null;
     const list = await Promise.all(files.map((file) => local(file, signal)));
+    // One file alone is taken for the new one. When a side is waiting for its file already, it goes there.
+    const free = list.length === 1 && sources.filter(Boolean).length === 1 ? sources.indexOf(null) : -1;
+    if (free >= 0) list.splice(free ? 0 : 1, 0, sources[1 - free]);
     if (list.length === 1) return choose([null, list[0]]);
     if (list[0].stamp === list[1].stamp) throw Error('That is the same file twice. Choose two different ones.');
-    return { ...choose(list.sort((a, b) => a.time - b.time)), begin: true };
+    return { ...choose(free < 0 ? list.sort((a, b) => a.time - b.time) : list), begin: true };
   }
   const exclusive = (fn) => async (data, check) => {
     if (work) throw Error('Let me finish this first, or stop it.');

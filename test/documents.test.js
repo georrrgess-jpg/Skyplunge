@@ -17,15 +17,14 @@ const invoice = (n, total) => 'Invoice\nVendor: Paper Mill ' + n + '\nInvoice nu
 const long = (n) => Array.from({ length: n }, (_, i) => 'On day ' + i + ' the team walked along the river and wrote down what it had seen there before the evening came.').join('\n');
 
 function rig(t, { parts = {}, ...options } = {}) {
-  const dir = options.dir || fs.mkdtempSync(path.join(home, 'documents-')), state = { visible: true, focused: false, told: [], picked: [], given: [], dir };
+  const dir = options.dir || fs.mkdtempSync(path.join(home, 'documents-')), state = { visible: true, focused: false, told: [], given: [], dir };
   const win = Object.assign(new EventEmitter(), { isVisible: () => state.visible, isFocused: () => state.focused, isDestroyed: () => false });
   const give = (tool) => ({ give: (files, more) => state.given.push({ tool, files, ...(more && { more }) }), list: () => state.tables || [] });
   const talk = Object.assign(new EventEmitter(), { use() {} });
   const ctx = {
     app: { getPath: () => dir }, talk,
     home: { page: (name, api) => { assert.equal(name, 'documents'); state.api = api; }, window: () => win, tell: (page, data) => state.told.push(data) },
-    electron: { dialog: { showOpenDialog: async () => (state.picked.length ? { filePaths: state.picked } : { canceled: true }) },
-      safeStorage: { isEncryptionAvailable: () => true, encryptString: (s) => Buffer.from('#' + Buffer.from(s).toString('base64')), decryptString: (b) => Buffer.from(b.toString().slice(1), 'base64').toString() } },
+    electron: { safeStorage: { isEncryptionAvailable: () => true, encryptString: (s) => Buffer.from('#' + Buffer.from(s).toString('base64')), decryptString: (b) => Buffer.from(b.toString().slice(1), 'base64').toString() } },
     parts: { changes: give('changes'), manuscript: give('manuscript'), evidence: give('evidence'), paperwork: give('paperwork'), ...parts },
   };
   state.part = install(ctx);
@@ -90,9 +89,10 @@ test('A drop needs the page, never the keyboard; what is unreadable or not on th
   await assert.rejects(r.look('relative.txt'));
   await assert.rejects(r.look('\\\\server\\share\\a.txt'));
   await assert.rejects(r.look(...Array.from({ length: 61 }, () => ok)), /Up to 60/);
-  assert.equal(await r.call('choose'), null);
-  r.picked = [ok];
-  assert.equal((await r.call('choose')).files[0].name, 'ok.txt');
+  // The pages of the tools take a drop through the same door, each only what it can read.
+  assert.deepEqual(r.api.take({ tool: 'manuscript', files: [ok] }), { page: 'manuscript' });
+  assert.deepEqual(r.given, [{ tool: 'manuscript', files: [ok] }]);
+  for (const [tool, files] of [['manuscript', [ok, ok]], ['paperwork', [ok]], ['other', [ok]], ['changes', []], ['evidence', ['relative.txt']], ['constructor', [ok]]]) assert.throws(() => r.api.take({ tool, files }), undefined, tool);
   r.visible = false;
   await assert.rejects(r.look(ok), /Open Documents again/);
   r.visible = true;

@@ -146,6 +146,14 @@ module.exports = (ctx) => {
     },
     leave,
     view({ session, id }) { current(session); return view(id); },
+    /** What was dropped on this very page. */
+    given({ session }) {
+      const p = current(session), from = given;
+      given = null;
+      for (const file of from?.files || []) if (![...p.choices.values()].includes(file)) p.choices.set(randomUUID(), file);
+      if (p.choices.size > limits.files) throw new Error('Up to 60 files work at a time.');
+      return named();
+    },
     async choose({ session, keep = [] }) {
       const p = current(session, true);
       const { canceled, filePaths } = await dialog().showOpenDialog(p.win, {

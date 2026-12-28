@@ -1,8 +1,8 @@
 'use strict';
 // The one door for everything about documents: it looks at what was dropped, says what it is, and hands it to the tool
 // that fits. It also keeps the last five documents, so that yesterday's comparison is one press away.
-// Files come with a drop or from Windows' own chooser. Each path is checked here before anything is opened, and the
-// page only ever gets a number for it.
+// Files come from the drop area of a page, dropped or chosen there. Each path is checked here before anything is opened,
+// and the page only ever gets names and numbers back.
 const fs = require('node:fs');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
@@ -18,7 +18,6 @@ const NAMES = { changes: 'Compare two versions', manuscript: 'Review a long text
 
 module.exports = (ctx) => {
   const { home, app, talk } = ctx;
-  const dialog = () => (ctx.electron || require('electron')).dialog;
   const vault = record(ctx, 'documents'), file = path.join(app.getPath('userData'), 'documents-private.json');
   let visit = null, batch = null, work = null, list;
 
@@ -90,12 +89,6 @@ module.exports = (ctx) => {
   }
   const steps = {
     look: ({ files }) => look(files),
-    async choose(_, check) {
-      const { canceled, filePaths } = await dialog().showOpenDialog(visit.win, { title: 'Choose documents', properties: ['openFile', 'multiSelections', 'dontAddToRecent'],
-        filters: [{ name: 'Documents, tables and pictures', extensions: KINDS }] });
-      check();
-      return canceled || !filePaths?.length ? null : look(filePaths);
-    },
     use({ id, tool }) {
       const offer = batch?.id === id && [batch.found.best, ...batch.found.others].find((x) => x.tool === tool);
       if (!offer) throw Error('Drop the files once more.');
@@ -129,12 +122,25 @@ module.exports = (ctx) => {
     },
     clear: () => keep([]),
   };
+  /** Files dropped on the page of one tool. It is the same door: the paths are looked at here, and the tool gets them as its own. */
+  function take({ tool, files } = {}) {
+    if (!home.window()?.isVisible()) throw Error('Drop the file once more.');
+    const can = Object.hasOwn(TOOLS, String(tool)) && TOOLS[tool];
+    if (!can || !Array.isArray(files) || !files.length) throw Error('Drop the file once more.');
+    if (files.length > can.most) throw Error(can.most === 1 ? 'One file at a time, please.' : 'That is too much at once. Up to ' + can.most + ' files work.');
+    for (const f of files) {
+      assertLocalPath(f);
+      if (!can.kinds.includes(kindOf(f))) throw Error('I can’t read “' + path.basename(f) + '” here. What works: ' + can.kinds.join(', ') + '.');
+    }
+    return hand(tool, files);
+  }
   home.page('documents', {
+    take,
     enter() {
       const win = home.window();
       if (!win || win.isDestroyed?.()) throw Error('Open this page again.');
       visit = { id: randomUUID(), win };
-      return { id: visit.id, recent: shown(), names: NAMES, kinds: KINDS, found: seen() || null };
+      return { id: visit.id, recent: shown(), names: NAMES, kinds: KINDS };
     },
     leave(id) {
       if (visit?.id !== id) return;
@@ -146,7 +152,7 @@ module.exports = (ctx) => {
     ...Object.fromEntries(Object.entries(steps).map(([name, fn]) => [name, ({ id, data } = {}) => {
       const check = () => { if (!current(id).win.isVisible()) throw Error('Open Documents again.'); };
       check();
-      return fn(data || {}, check);
+      return fn(data || {});
     }])),
   });
   talk.on?.('stopped', stop);

@@ -1,0 +1,151 @@
+/* What Documents and its four tools share: the line that says what is going on, the sheet of paper with marks in it, and the
+   card at a mark. Sizes, colours and corners come from theme.css and kit.css. */
+.dk > div > .steps-in { margin: calc(var(--gap-2) * -1) 0 var(--gap-5); }
+.dk-line { display: flex; align-items: center; gap: var(--gap-3); min-height: 48px; margin-bottom: var(--gap-4); padding: 6px 8px 6px 16px; border-radius: var(--r-2); background: var(--tile); box-shadow: var(--tile-light); font-size: var(--t-3); line-height: var(--lh); }
+.dk-line[hidden] { display: none; }
+.dk-line span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.dk-line svg { flex: none; width: 20px; height: 20px; fill: none; stroke: var(--mint); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.dk-line.bad svg { stroke: var(--coral); }
+.dk-line .btn[hidden] { display: none; }
+.dk-turn { flex: none; width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--line-2); border-top-color: var(--area); animation: dk-turn 0.9s linear infinite; }
+@keyframes dk-turn { to { rotate: 1turn; } }
+:root[data-motion='less'] .dk-turn { animation-duration: 4s; }
+.dk-body[inert] { opacity: 0.55; transition: opacity var(--d-move) 0.2s; }
+.dk-body > * + * { margin-top: var(--gap-4); }
+.dk-body > .k-example { width: 100%; margin-inline: 0; }
+.dk-body > .group + .group, .dk-body > * + .group { margin-top: var(--gap-6); }
+
+/* one sentence on what it comes to */
+.dk-gist { font-size: var(--t-4); font-weight: var(--w-2); line-height: 1.4; max-width: 62ch; text-wrap: pretty; }
+
+/* the paper, and beside it what there is to go through */
+.dk-stage { display: grid; grid-template-columns: minmax(0, 1fr) 288px; gap: var(--gap-4); height: max(400px, calc(100dvh - var(--dk-rest, 310px))); container: dk-stage / inline-size; }
+.dk-stage.dk-left { grid-template-columns: 264px minmax(0, 1fr); }
+.dk-stage.dk-alone { grid-template-columns: minmax(0, 1fr); }
+.dk-reader { display: flex; flex-direction: column; min-height: 0; margin: 0; }
+.dk-reader > header { flex: none; }
+.dk-reader .k-desk { flex: 1; min-height: 0; max-height: none; padding: var(--gap-4); }
+.dk-side { display: flex; flex-direction: column; min-height: 0; border-radius: var(--r-3); background: var(--tile); box-shadow: var(--tile-light); overflow: hidden; }
+.dk-side > header { flex: none; display: flex; align-items: center; gap: var(--gap-2); min-height: 56px; padding: 10px 10px 10px 16px; border-bottom: 1px solid var(--line); }
+.dk-side > header :is(h2, b) { flex: 1; min-width: 0; margin: 0; font-size: var(--t-3); font-weight: var(--w-2); line-height: 1.3; color: var(--cream); letter-spacing: 0; text-transform: none; }
+.dk-side > header select { flex: 0 1 auto; max-width: 150px; min-width: 0; }
+.dk-scroll { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 6px; }
+.dk-scroll > .note, .dk-scroll > p { padding: 10px; }
+.dk-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1px 10px; width: 100%; padding: 9px 10px; border-radius: var(--r-1); text-align: left; font-size: var(--t-2); line-height: 1.4; color: var(--dust); }
+.dk-item:hover { background: var(--fill); }
+.dk-item[aria-current] { background: var(--pick); }
+.dk-item b { font-weight: var(--w-2); color: var(--cream); overflow-wrap: anywhere; }
+.dk-item small { font-size: var(--t-1); line-height: 1.5; color: var(--dust); }
+.dk-item > span { grid-column: 1 / -1; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.dk-item .dk-told { display: block; margin-top: 4px; padding-left: 9px; border-left: 2px solid var(--area); }
+.dk-item .dk-tag { align-self: center; }
+.dk-tag { display: inline-block; font-style: normal; padding: 1px 7px; border-radius: var(--r-1); background: var(--fill-2); font-size: var(--t-1); font-weight: var(--w-2); line-height: 1.55; color: var(--cream); white-space: nowrap; }
+.dk-tag.yours { background: color-mix(in srgb, var(--amber) 20%, transparent); }
+.dk-more { display: block; margin: var(--gap-2) auto; }
+
+.dk-cap { margin: 14px 10px 4px; font-size: var(--t-2); font-weight: var(--w-2); line-height: 1.4; color: var(--cream); }
+.dk-scroll > .dk-cap:first-child, .dk-search + .dk-cap { margin-top: 8px; }
+.dk-search { display: block; margin: 4px 4px 0; }
+.dk-search input { width: 100%; }
+.dk-scroll .row { min-height: 0; padding: 8px 10px; }
+.dk-item .dk-n { align-self: start; font-style: normal; font-size: var(--t-1); line-height: 1.7; color: var(--dust); font-variant-numeric: tabular-nums; }
+.dk-item.dk-sub { padding-left: 22px; }
+.dk-price { font-size: var(--t-2); color: var(--dust); white-space: nowrap; }
+.dk-order { margin: 0; padding-left: 26px; font-size: var(--t-3); line-height: 1.7; }
+
+/* marks in the text: what is new, what is gone, what was kept as it was, and what I noticed */
+.dk-mark { border-radius: 3px; padding: 0 1px; cursor: pointer; text-decoration-thickness: 1.5px; text-underline-offset: 3px; -webkit-box-decoration-break: clone; box-decoration-break: clone; transition: background var(--d-quick); }
+.dk-mark.new { background: color-mix(in srgb, var(--kit-paper-good) 15%, transparent); color: var(--kit-paper-good); text-decoration: underline; }
+.dk-mark.old { background: color-mix(in srgb, var(--kit-paper-bad) 11%, transparent); color: var(--kit-paper-bad); text-decoration: line-through; }
+.dk-mark.stays { background: color-mix(in srgb, var(--kit-paper-wait) 17%, transparent); color: var(--kit-on-paper); text-decoration: underline; text-decoration-color: var(--kit-paper-wait); }
+.dk-mark.goes { background: none; color: var(--kit-on-paper-2); text-decoration: line-through; }
+.dk-mark.seen { background: none; color: inherit; text-decoration: underline wavy; text-decoration-color: var(--kit-paper-wait); }
+.dk-mark.seen.typo { text-decoration-color: var(--kit-paper-bad); }
+.dk-mark:is(:hover, .dk-here, .dk-at) { background: color-mix(in srgb, var(--kit-paper-here) 42%, transparent); }
+.dk-mark:focus-visible { outline: 2px solid var(--kit-on-paper); outline-offset: 1px; }
+.dk-bit { position: relative; margin: 0 -10px; padding: 5px 10px; border-radius: var(--r-1); overflow-wrap: anywhere; }
+.dk-bit > :first-child { max-width: 68ch; white-space: pre-line; text-wrap: pretty; }
+.dk-bit.dk-head { margin-top: 10px; font-size: 1.14em; font-weight: var(--w-2); line-height: 1.35; }
+.dk-bit.dk-stands { color: var(--kit-on-paper-2); }
+.dk-bit small { display: block; font: var(--w-2) var(--t-1) / 1.5 'Onest', 'Segoe UI', sans-serif; color: var(--kit-on-paper-2); user-select: none; }
+.dk-bit.dk-lit { animation: kit-lit 2.4s var(--out); }
+
+/* the card at a mark */
+.dk-bubble { position: fixed; inset: auto; width: min(340px, calc(100vw - 16px)); margin: 0; padding: var(--gap-4); border: 0; border-radius: var(--r-3); background: var(--sheet, var(--ink-2)); box-shadow: var(--lift); color: var(--cream); font-size: var(--t-3); line-height: var(--lh); }
+.dk-bubble > header { display: flex; align-items: center; gap: var(--gap-2); margin: -4px -6px var(--gap-2) 0; font-size: var(--t-2); color: var(--dust); }
+.dk-bubble > header b { flex: 1; font-weight: var(--w-2); }
+.dk-bubble p { overflow-wrap: anywhere; }
+.dk-bubble p + p { margin-top: var(--gap-2); }
+.dk-bubble p.dk-small { font-size: var(--t-2); color: var(--dust); }
+.dk-bubble del { color: var(--dust); }
+.dk-bubble ins { color: var(--mint); text-decoration: none; font-weight: var(--w-2); }
+.dk-choice { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap-2); margin-top: var(--gap-4); }
+.dk-choice .btn { width: 100%; }
+.dk-choice .btn[aria-pressed='true'] { box-shadow: inset 0 0 0 2px var(--tint); background: var(--pick); }
+.dk-bubble .acts { margin-top: var(--gap-4); }
+
+/* small choices with a line of their own, one of which is taken */
+.dk-ways { display: grid; gap: var(--gap-2); margin-top: var(--gap-2); }
+.dk-way { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 12px; align-items: start; padding: 12px 14px; border-radius: var(--r-2); background: var(--fill); cursor: pointer; }
+.dk-way:has(input:checked) { background: var(--pick); box-shadow: inset 0 0 0 1.5px var(--tint); }
+.dk-way:has(input:disabled) { opacity: 0.6; cursor: default; }
+.dk-way input { grid-row: span 2; margin-top: 3px; }
+.dk-way b { font-size: var(--t-3); font-weight: var(--w-2); line-height: var(--lh); }
+.dk-way span { font-size: var(--t-2); line-height: var(--lh); color: var(--dust); }
+
+/* two pages side by side; what belongs together stands on one line */
+.k-leaf.dk-pages { display: grid; gap: 0; max-width: none; padding: 0; background: none; box-shadow: none; font-size: var(--t-3); line-height: 1.6; }
+.dk-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; content-visibility: auto; contain-intrinsic-size: auto 72px; }
+.dk-cell { min-width: 0; padding: 7px 24px; background: var(--kit-paper); overflow-wrap: anywhere; white-space: pre-line; }
+.dk-pair:first-child .dk-cell { padding-top: 26px; border-radius: 4px 4px 0 0; }
+.dk-pair:last-child .dk-cell { padding-bottom: 32px; border-radius: 0 0 4px 4px; }
+.dk-cell strong { display: block; font-size: 1.12em; font-weight: var(--w-2); line-height: 1.4; }
+.dk-cell small { display: block; margin-top: 2px; font: var(--w-2) var(--t-1) / 1.5 'Onest', 'Segoe UI', sans-serif; color: var(--kit-paper-wait); user-select: none; }
+.dk-pages > .btn, .k-leaf > .btn { justify-self: center; margin: var(--gap-3) auto; }
+.k-leaf > .btn { display: block; color: var(--kit-on-paper-2); font-family: 'Onest', 'Segoe UI', sans-serif; }
+.k-leaf > .btn:hover { color: var(--kit-on-paper); background: color-mix(in srgb, var(--kit-on-paper) 8%, transparent); }
+
+/* the door */
+.dk .k-drop.dk-wide { flex-direction: column; justify-content: center; align-items: center; gap: var(--gap-4); min-height: 236px; padding: var(--gap-6) var(--gap-5); text-align: center; }
+.dk .k-drop.dk-wide > .mark { width: 60px; height: 60px; border-radius: var(--r-3); }
+.dk .k-drop.dk-wide > .mark svg { width: 30px; height: 30px; }
+.dk .k-drop.dk-wide > .grow { flex: none; max-width: 52ch; }
+.dk .k-drop.dk-wide b { font-size: var(--t-4); line-height: 1.35; }
+.dk-found { padding: var(--gap-5); }
+.dk-found h2 { margin: 0; font-size: var(--t-5); font-weight: var(--w-2); letter-spacing: -0.015em; line-height: 1.25; color: var(--cream); text-transform: none; }
+.dk .dk-found > h2 + p { margin-top: 6px; font-size: var(--t-3); line-height: var(--lh); color: var(--dust); max-width: 62ch; text-wrap: pretty; }
+.dk-found .acts { margin-top: var(--gap-5); }
+.dk-files { display: flex; flex-wrap: wrap; gap: var(--gap-2); margin-top: var(--gap-4); padding: 0; list-style: none; }
+.dk-files li { display: flex; align-items: center; gap: var(--gap-2); max-width: 100%; padding: 6px 12px 6px 8px; border-radius: var(--r-2); background: var(--fill); font-size: var(--t-2); line-height: 1.4; }
+.dk-files li > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dk-files svg { flex: none; width: 20px; height: 20px; fill: none; stroke: var(--area); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.dk-files :is(.kindof, .kind) { flex: none; width: 20px; height: 20px; }
+.dk-slots { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap-3); }
+.dk-slots .k-drop { height: 100%; }
+.dk-foot { margin-top: var(--gap-4); }
+
+/* little pictures of what one gets */
+.dk-mini { display: grid; gap: 5px; width: 100%; padding: 12px 10px; border-radius: 4px; background: var(--kit-paper); }
+.dk-mini i { display: block; height: 4px; border-radius: 2px; background: color-mix(in srgb, var(--kit-on-paper) 26%, transparent); }
+.dk-mini i.on { background: var(--kit-paper-good); }
+.dk-mini i.off { background: var(--kit-paper-bad); }
+.dk-mini i.see { background: var(--kit-paper-here); }
+
+@container dk-stage (max-width: 760px) {
+  .dk-pair { gap: 8px; }
+  .dk-cell { padding-inline: 16px; }
+}
+@media (max-width: 860px) {
+  .dk-stage, .dk-stage.dk-left { grid-template-columns: minmax(0, 1fr); height: auto; }
+  .dk-stage .dk-reader { height: max(360px, calc(100dvh - 250px)); }
+  .dk-side { max-height: 340px; }
+  .dk-left .dk-side { order: 2; }
+  .dk-reader .k-desk { padding: 10px; }
+}
+@media (max-width: 620px) { .dk-slots, .dk-choice { grid-template-columns: 1fr; } }
+@media (forced-colors: active) {
+  .dk-mark { border-bottom: 2px solid LinkText; }
+  .dk-mark:is(.old, .goes) { border-bottom-style: dotted; }
+  .dk-item[aria-current], .dk-way:has(input:checked) { outline: 2px solid Highlight; outline-offset: -2px; }
+  :is(.dk-bubble, .dk-side, .dk-line) { border: 1px solid CanvasText; }
+}

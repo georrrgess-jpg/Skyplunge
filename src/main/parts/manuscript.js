@@ -136,13 +136,14 @@ module.exports = (ctx) => {
   }
   function view() {
     if (owner !== account()) throw expired();
-    const map = active();
+    const map = active(), pages = finished() ? ground() : map, tally1 = new Map(); // in a review one reads what it started from
+    if (finished()) for (const e of state.result.edits) if (!e.order) tally1.set(pages.ps[Math.max(0,e.i)].chapter,(tally1.get(pages.ps[Math.max(0,e.i)].chapter) || 0) + 1);
     const result = {
       revision, message, transient, stale, intent, focus, busy: operation?.type || '', review: review(),
       saved: !state && stored ? { name: path.basename(stored.file), at: stored.at, done: stored.stage === 'done' } : null,
       given: !!given,
       doc: source ? { name: source.name, map: overview(map), original: overview(source.map), proposed: !!preview, example: !source.file,
-        chapters: map.chapters.map((c) => ({ label: c.label, words: c.words, i: c.i })), noticed: tally(map.noticed || []),
+        chapters: pages.chapters.map((c,k) => ({ label: c.label, words: c.words, i: c.i, n: tally1.get(k) || 0 })), noticed: tally(map.noticed || []),
         plain: mend(map,map.noticed || []).length } : null,
     };
     intent = null;
@@ -359,12 +360,10 @@ module.exports = (ctx) => {
     })) };
   }
 
-  /** One chapter as it is read: with the changes of this pass in it, or with what I noticed. */
-  function read({ chapter = 0, from = 0, i }) {
-    const reviewing = finished(), map = reviewing ? ground() : active();
-    const c = Number.isInteger(i) && map.ps[i] ? map.ps[i].chapter : Math.max(0,Math.min(map.chapters.length - 1,Math.trunc(chapter) || 0));
-    const { i: first, end, label } = map.chapters[c];
-    const at = Number.isInteger(i) && map.ps[i] ? first + Math.floor((i - first) / PAGE) * PAGE : first + Math.max(0,Math.trunc(from) || 0), last = Math.min(end,at + PAGE - 1);
+  /** A piece of the text as it is read: with the changes of this round in it, or with what I noticed. @param at `i` a paragraph, or `from` where the piece begins */
+  function read({ from = 0, i }) {
+    const reviewing = finished(), map = reviewing ? ground() : active(), end = map.ps.length - 1;
+    const at = Number.isInteger(i) && map.ps[i] ? Math.floor(i / PAGE) * PAGE : Math.max(0,Math.min(end,Math.trunc(from) || 0)), last = Math.min(end,at + PAGE - 1);
     const edits = new Map(), added = new Map(), out = new Set(state?.excluded);
     if (reviewing) state.result.edits.forEach((e,k) => {
       const told = { k, kind: e.kind, text: e.text, reason: e.reason, mode: out.has(k) ? 'omit' : group(e.kind) };
@@ -372,10 +371,22 @@ module.exports = (ctx) => {
       else if (!e.order) added.set(e.i,[...(added.get(e.i) || []),told]);
     });
     const noticed = reviewing ? [] : (map.noticed || []).map((x,n) => ({ ...x, n }));
-    return { chapter: c, label, from: at - first, more: last < end, total: end - first + 1,
-      before: at === first && first === 0 ? added.get(-1) || [] : [],
+    return { from: at, next: last < end ? last + 1 : null, total: end + 1,
+      before: at === 0 ? added.get(-1) || [] : [],
       rows: map.ps.slice(at,last + 1).filter((p) => p.text.trim() || added.has(p.i)).map((p) => ({ i: p.i, text: p.lock === 'Private value' ? '' : p.text, level: p.level, lock: p.lock,
         page: p.page, edit: edits.get(p.i), added: added.get(p.i) || [], marks: noticed.filter((x) => x.i === p.i) })) };
+  }
+  /** One kind of what I noticed, as a list to go through. */
+  function noticed({ kind, offset = 0 }) {
+    const map = active(), all = (map.noticed || []).map((x,n) => ({ ...x,n })).filter((x) => x.kind === kind), start = Math.max(0,Math.trunc(offset) || 0);
+    return { total: all.length, rows: all.slice(start,start + 40).map(({ n,i,j,word,fix,say,other }) => ({ n,i,j,word,fix,say,other,at: loc(map,i) })) };
+  }
+  /** The next change after one, or the one before it, in the order of the text. */
+  function step({ k, by = 1 }) {
+    if (state?.stage !== 'done') throw expired();
+    const all = state.result.edits.map((e,n) => ({ k: n,i: e.i ?? -1,order: e.order })).filter((e) => !e.order).sort((a,b) => a.i - b.i || a.k - b.k);
+    const at = all.findIndex((e) => e.k === k);
+    return all.length ? { ...all[at < 0 ? 0 : (at + (by < 0 ? -1 : 1) + all.length) % all.length], n: all.length } : null;
   }
   /** The plain mistakes put right on this PC, as a pass that costs nothing. */
   async function plain(data, check) {
@@ -448,6 +459,12 @@ module.exports = (ctx) => {
     current(data);
     if (!built()) throw expired();
     if (!source.file) throw Error('This is only an example. Open a text of your own for that.');
+    // Tracked, or worked in: for all rounds alike. What was refused stays refused.
+    if (['track','accept'].includes(data.way)) {
+      const all = ({ result }) => data.way === 'accept' ? [...new Set(result.edits.map((e) => e.kind))] : [];
+      state = { ...state, accepted: all(state), layers: state.layers.map((l) => ({ ...l, accepted: all(l) })) };
+      checkpoint();
+    }
     return exclusive('saving',check,async (signal,valid) => {
       const { canceled, filePath } = await dialog().showSaveDialog(home.window(), {
         title: 'Save a reviewed Word copy', defaultPath: path.parse(source.name).name + ' – reviewed.docx',
@@ -495,6 +512,8 @@ module.exports = (ctx) => {
     },
     group(data) { current(data); return groupRows(data); },
     read(data) { current(data); return read(data); },
+    noticed(data) { current(data); return noticed(data); },
+    step(data) { current(data); return step(data); },
     prices, decide, estimate, start, save, plain, undo,
     given(_,check) {
       const file = given;
