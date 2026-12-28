@@ -3,11 +3,13 @@
 // has it first. So while that goes on, a question of a helper is told in a line with two buttons, and answered whenever they
 // like; once he is free it takes the usual place. It holds up only the job that asks. Something else that they say is no
 // "no": then it is asked again a little later. And when nobody is there, nobody has refused: the job says what it needs.
+// What several jobs want to know at the same time is one card and one interruption, and each can still have its own answer.
 const { classifyAnswer } = require('../risk');
 const { meant } = require('./phrases');
 
 const TIMES = {
   look: 150,
+  gather: 600, // so long the first waits for those of the others that are about to come
   tell: 1500, // so long a question waits for the job in front to be over before it is told in between
   again: 20000, // and so long until it is asked once more when they had something else in mind
   plain: 60000, // for this long after it was told, a bare "yes" is for it
@@ -17,6 +19,37 @@ const TIMES = {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const quote = (s) => s.replace(/[“”]/g, '').trim();
 const TO = /^(yes|yeah|yep|sure|ok|okay|go ahead|no|nope|don't|do not)[, ]+(?:please[, ]+)?(?:to|for|with|on|about|send|do) (?:the |that )?(.{2,50}?)(?: (?:job|task|one|question))?$/i;
+
+const CARD = 4; // no more than this at once: nobody keeps more in mind
+const NTH = ['first', 'second', 'third', 'fourth'], AND = ['', '', 'both', 'all three', 'all four'], NUMBER = ['', 'One', 'Two', 'Three', 'Four'];
+const YES_TO = "yes|yeah|yep|sure|ok|okay|go ahead(?: with)?|do|allow|approve|only|just", NO_TO = "no|nope|not|don't(?: do)?|do not(?: do)?|skip|leave(?: out)?|without|refuse";
+const CLAUSE = new RegExp(`^(?:please )?(${YES_TO}|${NO_TO})(?: please)?,?(?: (?:to|for|on|with))? (.{2,60}?)(?: please)?$`, 'i'), ONLY = /^(?:only|just)$/i, NOT = new RegExp(`^(?:${NO_TO})$`, 'i');
+
+/**
+ * What an answer says to each of several questions: "yes to both", "yes to the first, no to the second", "only the first",
+ * "yes to the downloads". Nothing is taken for granted: what it does not speak of stays open.
+ * @param list [{ job }] in the order in which they were asked  @returns Map of question to true or false, or null
+ */
+function each(text, list) {
+  const t = String(text).trim().replace(/[‘’]/g, "'").replace(/[.!?\s]+$/, '').replace(/^(?:hey |ok |okay )?bob\b[,!. ]*/i, '');
+  if (/^(?:(?:yes|yeah|sure|ok|okay)[, ]+)?(?:to )?(?:both|all)(?: of (?:them|those|these)| (?:two|three|four))?$|^do (?:both|all)(?: of them)?$/i.test(t)) return new Map(list.map((q) => [q, true]));
+  if (/^(?:no[, ]+)?(?:neither|none)(?: of (?:them|those|these))?$|^(?:no|not|skip) (?:to )?(?:both|all|either)(?: of them)?$/i.test(t)) return new Map(list.map((q) => [q, false]));
+  const out = new Map();
+  let only = false, last = null;
+  for (const part of t.split(/\s*(?:[,;]\s*(?:and |but )?|\s(?:and|but)\s)\s*/i).filter(Boolean)) {
+    const m = CLAUSE.exec(part), yes = m ? !NOT.test(m[1]) : last, what = (m ? m[2] : part).replace(/^(?:the |that )/i, '').replace(/ (?:ones?|questions?|jobs?)$/i, '').toLowerCase();
+    if (yes === null) return null;
+    last = yes;
+    only ||= !!m && ONLY.test(m[1]);
+    const rest = /^(?:rest|others?|other)$/.test(what), n = what === 'last' ? list.length - 1 : NTH.indexOf(what) >= 0 ? NTH.indexOf(what) : /^[1-4]$/.test(what) ? what - 1 : -1;
+    const job = n < 0 && !rest ? meant(what, list.map((q) => q.job).filter(Boolean)) : null;
+    const hit = rest ? list.filter((q) => !out.has(q)) : n >= 0 ? [list[n]].filter(Boolean) : list.filter((q) => job && q.job === job);
+    if (!hit.length) return null;
+    hit.forEach((q) => out.set(q, yes));
+  }
+  if (only) list.forEach((q) => out.has(q) || out.set(q, false));
+  return out.size ? out : null;
+}
 
 class Asking {
   /** @param quiet () => whether nobody talks and nothing else is asked  @param changed told when there is something new to show */
@@ -35,17 +68,27 @@ class Asking {
     return `${q.job ? `“${quote(q.job.title)}” has a question` : 'One question'}: ${q.question.replace(/\s+$/, '')}`;
   }
 
-  tell(q) {
-    const { talk } = this;
-    q.told = Date.now();
-    q.line = `${this.words(q)} Say yes or no, whenever you like.`;
+  /** Several in one breath: what each wants, by name, and that one yes is enough for all of them. */
+  together(list) {
+    return `${NUMBER[list.length]} questions. ${list.map((q) => `${q.job ? `“${quote(q.job.title)}”: ` : ''}${q.question.replace(/\s+$/, '')}`).join(' ')}`;
+  }
+
+  tell(q, more = []) {
+    const { talk } = this, list = [q, ...more], words = more.length ? this.together(list) : this.words(q), id = more.length ? list.map((x) => x.id) : q.id;
+    const line = `${words} Say yes ${more.length ? `to ${AND[list.length]}, or to the ones that you want` : 'or no'}, whenever you like.`;
+    for (const x of list) Object.assign(x, { told: Date.now(), line, twice: !!x.told });
     talk.cameUp?.();
-    this.agent.remember('bob', q.line);
-    talk.emit('caption', { kind: 'say', text: q.line, voice: this.words(q), acts: [{ label: 'Yes', send: 'island:helper', data: { id: q.id, yes: true }, said: 'Yes' }, { label: 'No', send: 'island:helper', data: { id: q.id, yes: false }, said: 'No' }] });
+    this.agent.remember('bob', line);
+    talk.emit('caption', { kind: 'say', text: line, voice: words, acts: [{ label: more.length ? `Yes to ${AND[list.length]}` : 'Yes', send: 'island:helper', data: { id, yes: true }, said: 'Yes' }, { label: 'No', send: 'island:helper', data: { id, yes: false }, said: 'No' }], ...(more.length ? { items: this.items(list) } : {}) });
     this.changed();
+  }
+  /** For whoever draws the card. Each of them can be answered alone, by its id. */
+  items(list) {
+    return list.map((q) => ({ id: q.id, question: q.question, title: q.job?.title || '', job: q.job?.id || '' }));
   }
 
   answer(id, yes) {
+    if (Array.isArray(id)) return id.map((one) => this.answer(one, yes)).some(Boolean);
     const q = this.open.find((x) => x.id === Number(id));
     if (!q || q.answered) return false;
     q.answered = true;
@@ -66,6 +109,7 @@ class Asking {
     this.open.push(q);
     this.changed();
     try {
+      if (job) await sleep(20); // those that began together also ask together
       while (talk.active && !signal?.aborted) {
         if (q.answered) return q.yes;
         const now = Date.now();
@@ -73,29 +117,30 @@ class Asking {
           if (job) job.unanswered = question;
           return false;
         }
-        const first = this.open.find((x) => !x.answered && x.after <= now) === q;
-        if (first && !agent.running && this.quiet()) {
-          agent.halted = false; // an earlier stop is over
-          const card = agent.askApproval(job && this.several() && !question.includes(job.title) ? `${question.replace(/\s+$/, '')} (for “${quote(job.title)}”)` : question), { id } = agent.approval || {};
-          const gone = () => agent.answer(false, 'it is off', id);
-          signal?.addEventListener('abort', gone, { once: true });
-          q.up = (yes) => agent.answer(yes, yes ? '' : 'they said no', id);
-          const { yes, why } = await card;
-          signal?.removeEventListener('abort', gone);
-          q.up = null;
-          if (!agent.running && talk.active) talk.setState('ready');
-          if (q.answered) return q.yes;
-          if (!yes && /something else/.test(why || '')) {
+        const free = this.open.filter((x) => !x.answered && x.after <= now && !x.up), first = free[0] === q;
+        if (first && !agent.running && this.quiet() && !(now - q.at < times.gather && this.coming(q))) {
+          const list = free.slice(0, CARD);
+          if (list.length > 1) this.card(list).catch((e) => console.error('Questions:', e.message)); // not waited for: the first may be answered before the others
+          else {
+            agent.halted = false; // an earlier stop is over
+            const card = agent.askApproval(job && this.several() && !question.includes(job.title) ? `${question.replace(/\s+$/, '')} (for “${quote(job.title)}”)` : question), { id } = agent.approval || {};
+            const gone = () => agent.answer(false, 'it is off', id);
+            signal?.addEventListener('abort', gone, { once: true });
+            q.up = (yes) => agent.answer(yes, yes ? '' : 'they said no', id);
+            const { yes, why } = await card;
+            signal?.removeEventListener('abort', gone);
+            q.up = null;
+            if (!agent.running && talk.active) talk.setState('ready');
+            if (q.answered) return q.yes;
+            if (yes || !/something else/.test(why || '')) return yes;
             q.after = Date.now() + times.again;
-            continue;
           }
-          return yes;
+          continue;
         }
-        const due = !q.told ? now - q.at > times.tell && now >= q.after : now - q.told > times.remind && !q.twice;
-        // One at a time, so that a yes can only be for one of them.
-        if (agent.running && due && this.quiet() && !this.open.some((x) => x !== q && !x.answered && x.told && now - x.told < times.plain)) {
-          q.twice = !!q.told;
-          this.tell(q);
+        const due = (x) => !x.answered && !x.up && (!x.told ? now - x.at > times.tell && now >= x.after : now - x.told > times.remind && !x.twice);
+        // One telling at a time, so that it is certain what a yes is for. What another wants to know by then goes along with it.
+        if (agent.running && due(q) && this.quiet() && !this.open.some((x) => x !== q && !x.answered && x.told && now - x.told < times.plain)) {
+          this.tell(q, this.open.filter((x) => x !== q && !x.answered && !x.up && !x.told && now >= x.after).slice(0, CARD - 1));
         }
         await sleep(times.look);
       }
@@ -107,13 +152,49 @@ class Asking {
     }
   }
 
+  /** Whether another job is under way that may have a question in a moment. */
+  coming(q) {
+    return this.talk.jobs.asides.some((j) => j !== q.job && j.state === 'background' && !j.own && !j.asks && ['pc', 'web'].includes(j.kind));
+  }
+
+  /** One card for several of them. A yes is for all that stand on it; one of them alone can be answered as well, and its job goes on at once. */
+  async card(list) {
+    const { agent, talk, times } = this;
+    agent.halted = false;
+    let id = null;
+    const left = () => list.filter((q) => !q.answered && this.open.includes(q));
+    const settle = () => left().length || agent.answer(false, 'all of them are answered', id);
+    const reply = (text) => {
+      const said = each(text, list);
+      if (!said) return false;
+      for (const [q, yes] of said) this.answer(q.id, yes);
+      this.changed();
+      return true;
+    };
+    for (const q of list) q.up = settle;
+    const card = agent.askApproval(`${this.together(list)} Yes to ${AND[list.length]}?`, { items: this.items(list), each: reply });
+    ({ id } = agent.approval || {});
+    // A job that is stopped meanwhile takes its question along. The others still stand.
+    const look = setInterval(settle, times.look);
+    const { yes, why } = await card;
+    clearInterval(look);
+    for (const q of list) q.up = null;
+    if (!agent.running && talk.active) talk.setState('ready');
+    for (const q of left()) {
+      if (!yes && /something else/.test(why || '')) q.after = Date.now() + times.again;
+      else this.answer(q.id, yes);
+    }
+  }
+
   /**
    * A yes or a no while something else is in front.
-   * @returns { q, yes }, { again: q } when it may have been for something else, or null when it is about none of them
+   * @returns { q, yes, all: those that it answers, as [question, yes] }, { again: q } when it may have been for something else, or null when it is about none of them
    */
   heard(text) {
     const { agent, talk } = this, told = this.open.filter((q) => q.told && !q.answered && !q.up);
     if (!told.length || agent.approval) return null;
+    const list = told.filter((q) => q.line === talk.lastLine), some = list.length > 1 && !talk.asked ? each(text, list) : null;
+    if (some) return { q: [...some.keys()][0], yes: [...some.values()].includes(true), all: [...some] };
     const t = String(text).trim().replace(/[‘’]/g, "'").replace(/[.!?\s]+$/, ''), m = TO.exec(t);
     if (m) {
       const job = meant(m[2], told.map((q) => q.job).filter(Boolean)), q = job && told.find((x) => x.job === job);
@@ -122,8 +203,8 @@ class Asking {
     const a = classifyAnswer(t), q = told.sort((x, y) => y.told - x.told)[0];
     if (!['yes', 'no'].includes(a) || talk.asked) return null; // the job in front has asked something itself
     if (Date.now() - q.told > this.times.plain) return null;
-    return talk.lastLine === q.line ? { q, yes: a === 'yes' } : { again: q };
+    return talk.lastLine === q.line ? { q, yes: a === 'yes', all: list.map((x) => [x, a === 'yes']) } : { again: q };
   }
 }
 
-module.exports = { Asking };
+module.exports = { Asking, each };

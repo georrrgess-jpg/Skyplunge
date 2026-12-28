@@ -1510,6 +1510,7 @@ class Session extends EventEmitter {
       }
       // A "yeah" that began before the question appeared was meant for something else, spoken or typed.
       // What is typed as an answer comes with the number of its question instead (island:answer).
+      if ((!spoken || during === this.agent.approval) && this.agent.approval.each?.(text)) return; // several on one card, see crew/asking.js
       if (a === 'yes' && during !== this.agent.approval) return;
       if ((a === 'yes' || THANKS.test(text.trim())) && this.doubt(text, spoken && this.heard?.began)) return;
       if (a === 'yes') return this.agent.answer(true);

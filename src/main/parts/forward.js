@@ -156,8 +156,11 @@ module.exports = (ctx, more = {}) => {
   let asked = false;
   const leftOver = () => {
     const cut = (ctx.parts.crew?.past || []).filter((p) => !p.noReplay && !p.retryBlocked && String(p.id).startsWith('cut-') && Date.now() - p.over < 2 * 86400e3);
-    if (asked || !cut.length || how() === 'quiet') return;
+    const rest = ctx.parts.crew?.broken?.({ long: !!ctx.parts.long?.unfinished?.() });
+    if (asked || !(cut.length || rest) || how() === 'quiet') return;
     asked = true;
+    // Several jobs of one wish, or one that may be half done: ../crew/resume.js knows which can go on and which want a look.
+    if (rest && (rest.many > 1 || !cut.length)) return void mention(rest.line, { wait: 10 * 60e3, offer: rest.question ? { question: rest.question, request: 'go on with the jobs from before', learn: false } : null });
     const [p] = cut;
     mention(`When I was closed, ${cut.length > 1 ? `${cut.length} jobs were` : `“${short(p.title)}” was`} not finished.`, { wait: 10 * 60e3, offer: { question: `Should I go on with ${cut.length > 1 ? `“${short(p.title)}”` : 'it'}?`, request: `try “${p.title}” again`, learn: false } });
   };

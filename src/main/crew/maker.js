@@ -1,0 +1,88 @@
+'use strict';
+// "Put them in a sheet", "make a Word document of it", "save it as a PDF": the rows and the words are there already, so the
+// file is written on this PC at once, without the model, without Excel and without a chance of a slip in the copying. Only
+// where the words ask for nothing else. A chart, a sum over two currencies or a sheet of theirs goes to the hand that
+// works in the programs.
+const { amount } = require('../web/result');
+const { aloud } = require('../tasks/words');
+const { brought } = require('./given');
+
+const THEM = '(?:them|it|that|those|these|both|everything|all(?: of (?:them|it|that|those|these))?|(?:both|all|each)(?: of)? (?:the|these|those) [\\w-]+(?: [\\w-]+)?|the (?:two|three|four|five|six)|(?:the|these|those) (?:[\\w-]+ ){0,3}?[\\w-]+)';
+const KIND = '(?:(?:ms |microsoft )?(?:excel|word)(?: (?:sheet|spreadsheet|file|workbook|document|doc|table))?|spread ?sheet|sheet|workbook|csv(?: file)?|pdf(?: (?:file|document))?|document|doc)';
+const ONE = '(?:an?|one|the same|a single) (?:(?:new|single|small|short|simple|neat|nice|clean) ){0,2}';
+const COLUMNS = '(?:the |their |its |all )?(?:names?|prices?|costs?|links?|ratings?|stars?|address(?:es)?|phone numbers?|numbers?|dates?|times?|sources?|details)';
+const WITH = `(?:,? (?:with|including|and) ${COLUMNS}(?:(?:,| and|, and) ${COLUMNS})*)?`;
+const TOTAL = '( with (?:a |the )?(?:total|sum)(?: (?:at the (?:end|bottom)|price|cost))?)?';
+const NAME = '(?:,? (?:called|named|titled) ["“]?([^"”]{2,60}?)["”]?)?';
+const WHERE = '(?:,? (?:in|to|on) my (documents|desktop)(?: folder)?)?';
+const END = `${TOTAL}${WITH}${TOTAL}${NAME}${WHERE}`;
+const FORMS = [
+  new RegExp(`^(?:put|save|combine|compare|collect|export|turn|enter|write|gather|merge|store|list|convert) (?:me )?${THEM} (?:in|into|to|as|on) (?:${ONE})?(${KIND})${END}$`, 'i'),
+  new RegExp(`^(?:make|create|prepare|write)(?: me)? (?:${ONE})?(${KIND}) (?:of|from|with|out of) ${THEM}(?: that (?:were|was|you) found)?${END}$`, 'i'),
+];
+const TABLE = new RegExp(`^(?:make|create|prepare|put together)(?: me)? ${ONE}table(?: (?:of|from|with) ${THEM})?${WITH} and (?:save|store|export|put) (?:it|that|this|them) (?:(?:in|to|on) my (documents|desktop)(?: folder)?|(?:in|into|to|as) (?:${ONE})?(${KIND}))$`, 'i');
+
+const kindOf = (words) => (/pdf/i.test(words) ? 'pdf' : /csv/i.test(words) ? 'csv' : /excel|sheet|workbook/i.test(words) ? 'xlsx' : 'docx');
+
+/** "Find three hotels in Rome" is what was asked; a file and a column are better called "Three hotels in Rome". */
+function titled(job) {
+  const title = String((/…$/.test(job.title || '') ? job.text : job.title) || '').split('\n')[0]; // a file has room for the whole of it
+  const t = aloud(title.replace(/,? and (?:make|write|give|tell|show|compare|put|pick)\b.*$/i, ''), 60).replace(/^(?:please )?(?:find(?: out)?|look (?:up|for|into)|search for|research|get|compare|check|collect|make|write|draft|create)(?: me| us)? (?:(?:an?|the) )?/i, '').trim();
+  return t.length > 2 ? t.charAt(0).toUpperCase() + t.slice(1) : title;
+}
+
+/** @returns { as, name, total, where: 'documents' | 'desktop' }, or null when more is asked for than to write down what is there */
+function wanted(text) {
+  const t = String(text).trim().replace(/[‘’]/g, "'").replace(/[.!\s]+$/, '').replace(/^(?:please|then|and|also)[, ]+/i, '').replace(/\s+/g, ' ');
+  const table = TABLE.exec(t);
+  if (table) return { as: table[2] ? kindOf(table[2]) : 'xlsx', name: '', total: false, where: (table[1] || 'documents').toLowerCase() };
+  const m = FORMS.map((re) => re.exec(t)).find(Boolean);
+  return m ? { as: kindOf(m[1]), name: (m[4] || '').trim(), total: !!(m[2] || m[3]), where: (m[5] || 'documents').toLowerCase() } : null;
+}
+
+const same = (a, b) => a.length === b.length && a.every((h, i) => h.trim().toLowerCase() === b[i].trim().toLowerCase());
+/** The rows of several jobs as one table, each with what it belongs to. */
+function joined(list) {
+  if (list.length === 1) return list[0].table;
+  const [{ table: first }] = list, alike = list.every((x) => same(x.table.head, first.head));
+  const heads = alike ? first.head : [...new Map(list.flatMap((x) => x.table.head).map((h) => [h.trim().toLowerCase(), h])).values()];
+  if (!alike && list.some((x) => x.table.head.some((h) => !h.trim()))) return null; // columns without a name can't be told apart
+  return { head: ['For', ...heads], rows: list.flatMap((x) => x.table.rows.map((r) => ({ href: r.href, cells: [x.title, ...(alike ? r.cells : heads.map((h) => r.cells[x.table.head.findIndex((y) => y.trim().toLowerCase() === h.trim().toLowerCase())] || ''))] }))) };
+}
+
+const MONEY = /\b(?:price|cost|total|fare|rent|fee|amount)\b/i, SIGN = /[$€£¥₹]|\b(?:usd|eur|gbp|cad|aud|chf|dollars?|euros?|pounds?)\b/i;
+/** With the sum in a last row, or null when the figures can't be added up for certain. */
+function summed(table) {
+  const col = table.head.findIndex((h) => MONEY.test(h));
+  if (col < 0) return null;
+  const cells = table.rows.map((r) => String(r.cells[col] || '')), values = cells.map(amount);
+  if (values.some((v) => !Number.isFinite(v)) || cells.some((c) => /\d\s*(?:-|–|to)\s*\d/.test(c)) || new Set(cells.map((c) => SIGN.exec(c)?.[0].toLowerCase() || '')).size > 1) return null;
+  const sum = Math.round(values.reduce((a, b) => a + b, 0) * 100) / 100, sign = SIGN.exec(cells[0])?.[0] || '';
+  const words = Number.isInteger(sum) ? String(sum) : sum.toFixed(2), last = table.head.map((_, n) => (n === col ? (/^\W$/.test(sign) ? `${sign}${words}` : `${words}${sign ? ` ${sign}` : ''}`) : n ? '' : 'Total'));
+  return { head: table.head, rows: [...table.rows, { cells: last, href: '' }] };
+}
+
+/**
+ * What is to be written, from what the jobs before it brought.
+ * @returns what crew/save.js takes, with `as` and `where`, or null when it is not all there in the form that is asked for
+ */
+function paper(job) {
+  const want = job.after?.length ? wanted(job.text) : null;
+  if (!want) return null;
+  const list = job.after.map((j) => ({ title: titled(j), ...brought(j) }));
+  const title = want.name || list.map((x) => x.title).join(', ').slice(0, 70);
+  const sources = [...new Map(list.flatMap((x) => x.sources).map((s) => [s.url, s])).values()].slice(0, 30);
+  if (['xlsx', 'csv'].includes(want.as)) {
+    if (!list.every((x) => x.table)) return null;
+    let table = joined(list);
+    if (want.total) table &&= summed(table);
+    return table && { ...want, title, table, sources, rows: table.rows.length - Number(want.total) };
+  }
+  // A document of nothing but a sentence is not what anybody wants to have.
+  if (!list.every((x) => x.table || x.text.length > 60)) return null;
+  const { whole } = require('./save');
+  if (list.length === 1) return { ...want, title, line: '', text: whole(list[0]), sources };
+  return { ...want, title, line: '', text: list.map((x) => `## ${x.title}\n${x.line ? `${x.line}\n\n` : ''}${whole(x).replace(/^(#{1,4})(?= )/gm, '#$1')}`).join('\n\n'), sources };
+}
+
+module.exports = { wanted, paper, joined, summed, titled };
