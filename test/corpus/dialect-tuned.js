@@ -35,7 +35,7 @@ stick a tenner, I mean milk, on my shopping list | add milk to the shopping list
 lob eggs on the shopping list | add eggs to the shopping list
 ta-ra, lock the PC | lock the computer
 set a timer for a quarter of an hour | set a timer for 15 minutes
-remind me a week on Tuesday to renew the tax | remind me in a week on Tuesday to renew the tax
+remind me this day week to renew the tax | remind me in 7 days to renew the tax
 what's a third of ninety quid | what's 90 divided by 3
 wake me at ten to six | set an alarm for 5:50
 remind me at gone nine to bath the kids | remind me at 9 to bath the kids
@@ -264,7 +264,7 @@ remind me EOW to do the KPI deck | remind me on Friday at 5 pm to do the KPI dec
 remind me first thing to check the AR | remind me at 9 am to check the AR
 remind me in a fortnight to renew the insurance | remind me in 14 days to renew the insurance
 remind me in a fortnight's time to bleed the radiators | remind me in 14 days to bleed the radiators
-remind me at 0800 to do the handover | remind me at 8:00 to do the handover
+remind me at 0800 tomorrow to do the handover | remind me tomorrow at 8:00 to do the handover
 remind me at 1430 hours to do obs | remind me at 14:30 to do obs
 ping me at 4 about the redline | remind me at 4 about the redline
 drop me a reminder at 2 for the standup | remind me at 2 about the standup

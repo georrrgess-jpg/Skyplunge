@@ -22,13 +22,13 @@ const key = (w) => w.toLowerCase().replace(/[‘’]/g, "'");
 const MINE = 'emails?|e-mails?|mail|mails|inbox|diary|calendar|downloads?|documents?|files?|folders?|pictures|photos|list|tasks|to-do list|shopping list|computer|pc|laptop|screen|volume|sound|music|tabs?|windows?|reminders?|timers?|alarms?|desktop|clipboard|notes?|settings|mouse|keyboard|homework|schedule|day';
 const UNIT = 'seconds?|secs?|minutes?|mins?|hours?|days?|weeks?|months?|percent|times|tabs?|windows?';
 const BESIDE = [
-  [new RegExp(`\\b(?:me|mi|ma|mah|mine) (?=(?:\\w+ )?(?:${MINE})\\b)`, 'gi'), 'my '],
+  [new RegExp(`\\b(?:me|mi|ma|mah|mine) (?!the |this |that |a |an |my |some )(?=(?:\\w+ )?(?:${MINE})\\b)`, 'gi'), 'my '],
   [new RegExp(`\\byer (?=(?:\\w+ )?(?:${MINE})\\b)`, 'gi'), 'the '],
   [/\bt['’](?=[a-z]{3,})/gi, 'the '], // "t'browser"
   [new RegExp(`\\btree (?=(?:${UNIT})\\b)`, 'gi'), 'three '], [/\b(at|to|from|till|until|past) tree\b/gi, '$1 three'], [/\b(for|in) free (?=(?:seconds|secs|minutes|mins)\b)/gi, '$1 three '], [/\b(\w+ty) tree\b/gi, '$1 three'],
   [/\bplay sam\b/gi, 'play some'], [/\bthe morn['’]?s? (?:morning|morn)\b/gi, 'tomorrow morning'], [/\bthe (?:morn|morra|morrow)\b/gi, 'tomorrow'], [/(?<=\b(?:on|weather|doing|rain|raining|list|have|like|do) )the day$/gi, 'today'], [/\bthe day (?=(?:at|please|then|and)\b)/gi, 'today '], [/(?<=\b(?:on|weather|doing|rain|raining|list|have|like|do) )the night$/gi, 'tonight'],
   [/\b(?:un|them|dem) (?=(?:windows|tabs|files|pictures|photos|emails|programs|apps|screenshots|reminders)\b)/gi, 'the '],
-  [/\b(?:turn|open|shut|crank|fire|bring|start|close) ['’]?er\b/gi, (m) => m.replace(/['’]?er$/i, 'it')],
+  [/\b(turn|open|shut|crank|fire|bring|start|close) ['’]?(?:er|her)\b/gi, '$1 it'],
 ];
 // "A wee bit" stays a bit, "the wee calculator" is the calculator.
 const SMALL = [[/\b(?:a )?(?:wee|weeny|teeny|tiny) (?:bit|bitty|touch|tad)\b/gi, 'a bit'], [/\b(?:wee|cheeky|blinking|blooming|flipping|flippin'?|bloody|bleeding|bleedin'?|ruddy|feckin'?|damn|darn|dang|goddamn|stupid|flaming|poxy|manky|ol['’]?|auld) (?=\w)/gi, '']];

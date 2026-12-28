@@ -15,13 +15,13 @@ const RULES = [
   [/\b(?:in )?a fortnight(?:['’]?s time)? (?:from )?(?:today|now|time)\b|\bin (?:a|one) fortnight(?:['’]?s time)?\b/gi, () => 'in 14 days'], [/\bin (?:a couple of|two) fortnights\b/gi, () => 'in 28 days'],
   [new RegExp(`\\b(?:on )?a fortnight on ${DAY}\\b|\\b(?:on )?${DAY} fortnight\\b`, 'gi'), (m, now) => `in ${weekOn(m[1] || m[2], now, 2)} days`],
   [new RegExp(`\\b(?:on |in )?a week (?:on |next |from |this )?${DAY}\\b|\\b(?:on )?${DAY} week\\b`, 'gi'), (m, now) => `in ${weekOn(m[1] || m[2], now)} days`],
-  [/\ba week (?:from )?(?:today|now)\b/gi, () => 'in 7 days'], [/\ba week tomorrow\b|\btomorrow week\b/gi, () => 'in 8 days'],
+  [/\ba week (?:from )?(?:today|now)\b|\b(?:this|the) day week\b|\btoday week\b/gi, () => 'in 7 days'], [/\ba week tomorrow\b|\btomorrow week\b/gi, () => 'in 8 days'],
   // "End of the day" is five o'clock here already, see tasks/when.js, and so is what an office calls it.
   [new RegExp(`\\b(?:by|at|before|for|till|until|around)? ?${END}(?: (?:on |of )?(today|tomorrow|(?:next )?(?:${DAYS.join('|')})))?(?=$|[,.!?]| (?:to|tae|about|that|and|please)\\b)`, 'gi'), (m) => ` ${m[1] ? `${/^(?:today|tomorrow)$/i.test(m[1]) ? '' : 'on '}${m[1]} ` : ''}at 5 pm${m[1] ? '' : ' today'}`],
   [new RegExp(`\\b(?:by|at|before)? ?(?:eow|(?:the )?end of (?:the )?(?:work(?:ing)? )?week)(?=$|[,.!?]| (?:to|tae|about|that|and|please)\\b)`, 'gi'), () => ' on Friday at 5 pm'],
   [new RegExp(`\\b(?:first thing|bright and early)(?: (?:in the morning|tomorrow(?: morning)?))\\b|\\btomorrow(?: morning)? first thing\\b|\\bfirst thing\\b`, 'gi'), () => 'tomorrow at 9 am'],
   [/\b(?:at |for )?([01]\d|2[0-3])([0-5]\d)(?: ?(?:hours|hrs|h))\b/gi, (m) => `at ${Number(m[1])}:${m[2]}`], [/\b(at|for|by) (0\d|1\d|2[0-3])([0-5]0)\b(?! ?(?:\w+ )?(?:words|people|dollars|pounds|euros|percent|%))/gi, (m) => `${m[1]} ${Number(m[2])}:${m[3]}`],
-  [new RegExp(`\\bat (?:just )?(?:gone|bang on|on the dot of|around about) (\\d{1,2}|${HOURS})\\b`, 'gi'), (m) => `at ${m[1]}`], [new RegExp(`\\b(?:directly|bang on|sharp|dead on) at\\b`, 'gi'), () => 'at'], [new RegExp(`\\bat (\\d{1,2}|${HOURS}) (?:sharp|on the dot|ish|hey|like|so|then)\\b`, 'gi'), (m) => `at ${m[1]}`],
+  [new RegExp(`\\bat (?:just )?(?:gone|bang on|on the dot of|around about) (\\d{1,2}|${HOURS})\\b`, 'gi'), (m) => `at ${m[1]}`], [new RegExp(`\\b(?:directly|bang on|sharp|dead on) at\\b`, 'gi'), () => 'at'], [new RegExp(`\\bat (\\d{1,2}|${HOURS}) (?:sharp|on the dot|ish|hey|like|so|then)\\b`, 'gi'), (m) => `at ${m[1]}`], [new RegExp(`\\b(half[- ](?:${HOURS})|\\d{1,2}:\\d\\d) (?:sharp|ish|like|so|then)\\b`, 'gi'), (m) => m[1]],
   [new RegExp(`\\bquarter of (\\d{1,2}|${HOURS})\\b`, 'gi'), (m) => `quarter to ${m[1]}`], [new RegExp(`\\b(quarter|ten|twenty|five) (?:till|til|before) (\\d{1,2}|${HOURS})\\b`, 'gi'), (m) => `${m[1]} to ${m[2]}`],
   [new RegExp(`\\bat the (\\d{1,2}|${HOURS})\\b(?! (?:o|of|hundred))`, 'gi'), (m) => `at ${m[1]}`], [new RegExp(`\\bfor (\\d{1,2}|${HOURS}) hours in (?:the )?(${PART})\\b`, 'gi'), (m) => `for ${m[1]} ${m[2] === 'morning' ? 'am' : 'pm'}`],
   [/\bin (?:the )?half (?:an )?hour['’]?s? time\b/gi, () => 'in half an hour'], [/\bin (\d+|\w+) (minutes|hours|days|weeks)['’]? time\b/gi, (m) => `in ${m[1]} ${m[2]}`], [/\bon the morrow\b/gi, () => 'tomorrow'], [/\bthis evenin['’]?\b/gi, () => 'this evening'],
@@ -49,4 +49,8 @@ function twoTimes(text, languages = []) {
   return { late: { text: at(n), says: `${n}:30` }, early: { text: at(n === 1 ? 12 : n - 1), says: `${n === 1 ? 12 : n - 1}:30` } };
 }
 
-module.exports = { times, twoTimes, weekOn };
+const MANY = { k: 1e3, grand: 1e3, thou: 1e3, lakh: 1e5, lac: 1e5, mil: 1e6, mill: 1e6, crore: 1e7, bn: 1e9 }, SMALLS = ['a', ...HOURS.split('|')];
+/** "4k", "250 grand", "two lakhs", "3 mil" as the number they are. */
+const amounts = (text) => text.replace(new RegExp(`(?<![\\w.])(\\d+(?:\\.\\d+)?|a|${HOURS}) ?(k|grand|thou|lakh|lac|mil|mill|crore|bn)s?\\b`, 'gi'), (m, n, of) => String(Math.round((Number(n) || Math.max(1, SMALLS.indexOf(n.toLowerCase()))) * MANY[of.toLowerCase()])));
+
+module.exports = { amounts, times, twoTimes, weekOn };

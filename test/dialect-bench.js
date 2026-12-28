@@ -36,6 +36,7 @@ async function measure(b, list) {
     return known.get(text);
   };
   const read = (text) => {
+    Object.assign(b.agent, { approval: null, offered: null, running: false });
     Object.assign(talk, { asked: false, chatted: false, last: null, held: null, answered: null, said: null });
     const { text: heard, ask } = talk.heardAs(text), r = talk.reading(heard);
     return { text: r.parts ? r.parts.join(' and ') : r.text, ask };

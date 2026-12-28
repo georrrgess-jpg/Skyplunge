@@ -9,12 +9,12 @@
 // an order to do so (`ends` in ways.js).
 const { layers } = require('./wrap');
 const { spell } = require('./spell');
-const { times, twoTimes } = require('./time');
+const { times, amounts, twoTimes } = require('./time');
 const { ways } = require('./ways');
 
 const LONGEST = 160, MOST = 24;
 /** Words that are somebody's content, or are asked about: they stay as they are. */
-const CONTENT = /["“”«»]|^(?:(?:please|can you|could you|would you|will you|now|just|kindly|ta|right|and|then)[ ,]+)*(?:type|dictate|write(?! (?:in|on|me a|a) (?:my |the |wee )?(?:list|note|post-?it))|write down|say|spell|reply|respond|answer|tell (?!me\b|us\b)|text (?!me\b|us\b)|message (?!me\b|us\b)|e-?mail (?!me\b|us\b)|send|draft|compose|post|caption|translate|rewrite|rephrase|reword|paraphrase|fix|correct|proofread|define|explain|make (?:this|that|it|the text|my \w+) sound|note (?:that|this|the|down)|quote|sing|read|who|whose|why|is (?:a |an |y['’]?all|it (?:ok|okay|rude|right|correct|bad|wrong)\b)|(?:what|which) (?:does|do|did|is the meaning|words?|are (?:some|the) )|what is (?:an? )?\w+ (?:mean|short for)|how (?:do|does|did|can|should) |where does the)/i;
+const CONTENT = /["“”«»]|^(?:(?:please|can you|could you|would you|will you|now|just|kindly|ta|right|and|then)[ ,]+)*(?:type|dictate|write(?! (?:in|on|me a|a) (?:my |the |wee )?(?:list|note|post-?it))|write down|say|spell|reply|respond|answer|tell (?!me\b|us\b)|text (?!me\b|us\b)|message (?!me\b|us\b)|e-?mail (?!me\b|us\b)|send|draft|compose|post|caption|translate|rewrite|rephrase|reword|paraphrase|fix|correct|proofread|define|explain|make (?:this|that|it|the text|my \w+) sound|note (?:that|this|the|down)|quote|sing|read|who|whose|why|is (?:a |an |y['’]?all|it (?:ok|okay|rude|right|correct|bad|wrong)\b)|(?:what|which) (?:does|do (?:i |we |you )?(?:mean|call|say)|did|is the meaning|words?|are (?:some|the) )|what is (?:an? )?\w+ (?:mean|short for)|how (?:do|does|did|can|should) |where does the)/i;
 const ABOUT = /\b(?:mean|means|meaning|stands? for|in (?:french|german|spanish|italian|english|polish|dutch|portuguese|scottish|irish|welsh)|the (?:word|phrase|term|expression|saying))\b/i;
 /** "Remind me ... to ...": what comes after it is theirs. */
 const REMIND = /^(.*?\b(?:remind|remainder|reminder|remember|mind|nudge|ping|holler|shout|bell|buzz|hit|prod|poke|intimate|wake)\b.*?)( (?:to|tae|about) )(.+)$/i;
@@ -46,12 +46,12 @@ function readings(text, { now = new Date(), terms = [] } = {}) {
     out.push(s);
   };
   for (const start of own === said ? [said] : [own, said]) {
-    const p = plain(start, now), seen = new Set();
-    for (const t of [start, p, ...layers(p), ...layers(start).map((l) => plain(l, now))]) {
+    const p = plain(named(start), now), many = amounts(p), seen = new Set();
+    for (const t of [start, p, ...(many === p ? [] : [many]), ...layers(p), ...layers(start).map((l) => plain(l, now))]) {
       if (seen.has(t.toLowerCase()) || CONTENT.test(t)) continue;
       seen.add(t.toLowerCase());
       // What is left when only a greeting went is their own order in their own words.
-      for (const w of ways(t)) { give(w.text, w.ends); const again = plain(w.text, now); if (again !== w.text) give(again, w.ends); }
+      for (const w of ways(t)) { give(w.text, w.ends); for (const again of ways(w.text)) give(again.text, w.ends && again.ends); }
       give(t, orders(said, t));
     }
   }
@@ -62,19 +62,25 @@ function readings(text, { now = new Date(), terms = [] } = {}) {
 // "a screen photo" is not to be drawn, and "give us a shout in ten minutes" is not a task called "give you a shout".
 const SURE = [/^(?:kindly |please )?put (?:on|off) (?:the |my )?(?:blue ?tooth|wi-?fi|sound|music|volume|mic|microphone|camera|night light|dark mode)\b|^(?:kindly |please )?put (?:the |my )?(?:blue ?tooth|wi-?fi|sound|music|volume|microphone|camera|night light) (?:on|off)$/i,
   /\b(?:screen (?:photo|picture|snap|capture|dump|image|grab)|(?:photo|picture|snap|pic|shot) of (?:my|the|this) screen)\b/i, /^(?:please |kindly )?(?:give|gie|gies|gimme|drop|shoot|send)(?: (?:us|me))? (?:a |an )?(?:wee |quick )?(?:shout|bell|buzz|nudge|holler|remainder|ping|heads[- ]up|poke) /i, /^(?:please )?(?:close|shut|open) (?:me|us) (?:the|that|this|a) /i,
-  /^(?:please )?(?:close|shut|kill|bin|ditch|chuck) (?:this|that|the) (?:one|wee|little|yoke|here)\b/i, /^(?:please )?(?:hit|press|click) the (?:little |red |wee )?x\b/i, /^write (?:in|on) my list\b/i, /\bwith the x\b/i, /^have a (?:sticky beak|sticky|butcher'?s|gander|squiz|shufti|nosey|deek|geez|keek|wee look) at\b/i, /^(?:do|get|make) (?:the )?other (?:program|window)/i];
+  /^(?:please )?(?:close|shut|kill|bin|ditch|chuck) (?:this|that|the) (?:one|wee|little|yoke|here)\b/i, /^(?:please )?(?:hit|press|click) the (?:little |red |wee )?x\b/i, /^write (?:in|on) my list\b/i, /\bwith the x\b/i, /^have a (?:sticky beak|sticky|butcher'?s|gander|squiz|shufti|nosey|deek|geez|keek|wee look) at\b/i, /^(?:lob|fling|whack|bung|chuck|carry|shove|scoot|park|sling|lash|hoy|hoof|punt) (?:this |that |the )?(?:window|.+ (?:on|on to|onto) (?:the |my )?(?:shopping |grocery |to-?do )?list\b)/i, /^(?:put|make|do|get) (?:the |this |that )?window (?:small|wee|tiny)$/i, /^(?:open|show|bring back) (?:me )?the (?:last|previous) (?:page|tab) (?:that )?i (?:have |just )*(?:closed|shut)/i];
 /** What they can only mean, though somebody here takes the words for something else. @returns [string] */
 function sure(text, about = {}) {
   const said = tidied(String(text || '').normalize('NFC').replace(/[‘’]/g, "'"));
   if (!said || said.length > LONGEST || CONTENT.test(said) || ABOUT.test(said)) return [];
   const p = plain(said, about.now || new Date()), all = [said, ...layers(p)].flatMap((t) => (SURE.some((r) => r.test(t)) ? ways(plain(t, about.now || new Date())) : []));
-  const spelled = spell(said).toLowerCase() === said.toLowerCase() ? [] : ways(p);
+  const spelled = spell(said).toLowerCase() === said.toLowerCase() ? [] : [...ways(p), ...(/\b(?:timer|alarm)\b/i.test(p) ? [{ text: p }] : [])];
   return [...new Set([...spelled, ...all].filter((w) => w.ends || !HARD.test(w.text) || HARD.test(said)).map((w) => w.text))];
+}
+
+/** "I don't need this tab, close it", "this screen's blinding, tone it down": the "it" is what they have just named. */
+function named(text) {
+  const m = /^(.*?)[,;.] *(?:so |just |now |and |then |please )*(.*\bit\b.*)$/i.exec(text), what = m && /\b(tab|page|window|screen|volume|music|sound|app|program(?:me)?|timer|alarm|laptop|computer|pc)(?:'s)?\b/i.exec(m[1]);
+  return what && m[2].split(' ').length < 8 && !/\b(?:tab|page|window|screen|volume|music|sound)\b/i.test(m[2]) ? m[2].replace(/\bit\b/i, `the ${what[1].toLowerCase()}`) : text;
 }
 
 /** Whether `t` begins with the word that the sentence gave as an order itself: "ta-ra, lock the PC". */
 function orders(said, t) {
-  const first = /^\w+/.exec(t)?.[0] || '', at = said.toLowerCase().indexOf(t.toLowerCase().slice(0, 12));
+  const first = /^\w+/.exec(t)?.[0] || '', whole = said.toLowerCase(), at = whole.indexOf(t.toLowerCase().slice(0, 12));
   if (!first) return false;
   if (at >= 0) return at === 0 || /(?:[,.!-]\s*|\b(?:and|then|please|kindly|now|just|to|you|me|would|could|can|will|so|gonna|gonnae|gonny|gon|finna|abeg|oya|or|that)\s+)$/i.test(said.slice(0, at)) && !/\b(?:not|don't|never|no|he|she|they|we|should i|if)\s+(?:\w+\s+)?$/i.test(said.slice(0, at));
   return new RegExp(`^${first}\\b`, 'i').test(spell(said)); // "shut yer tab"
