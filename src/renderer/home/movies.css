@@ -164,15 +164,17 @@
 @container mn-page (max-width: 600px) {
   .mn-hero { grid-template-columns: minmax(0, 1fr); gap: var(--gap-4); padding: var(--gap-5) var(--gap-5) 0; }
   .mn-fan { height: 150px; }
+  .mn-now { grid-template-columns: minmax(0, 1fr); padding: var(--gap-5); }
+  .mn-now .mn-paper { width: 180px; }
+  .mn-seat { grid-template-columns: minmax(0, 1fr) minmax(0, 8em) auto; }
+  .mn-foot .acts { flex: 1 1 100%; }
+}
+@container mn-page (max-width: 520px) {
   .mn-main > .mn-deck { grid-template-columns: minmax(0, 1fr); gap: var(--gap-5); }
   .mn-pick { display: grid; grid-template-columns: minmax(0, 0.82fr) minmax(0, 1fr); gap: var(--gap-4); }
   .mn-under { padding-top: 0; }
   .mn-does { margin-top: 0; }
   .mn-back { padding: 12px; }
-  .mn-now { grid-template-columns: minmax(0, 1fr); padding: var(--gap-5); }
-  .mn-now .mn-paper { width: 180px; }
-  .mn-seat { grid-template-columns: minmax(0, 1fr) minmax(0, 8em) auto; }
-  .mn-foot .acts { flex: 1 1 100%; }
 }
 @container mn-page (max-width: 380px) {
   .mn-seat { grid-template-columns: minmax(0, 1fr) auto; }

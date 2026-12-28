@@ -13,7 +13,6 @@ const edit = 'Tell me who is watching, and set an age limit for every child.';
 const limits = (people) => people.filter((p) => p.age < 18).map((p) => p.name + ' up to ' + p.age);
 const memoryQuestion = 'Shall I remember you, your services and what you have seen on this PC?';
 const unconfirmed = 'I couldn’t find where it’s showing on your services.';
-const unread = 'I can’t reach the film list right now, so these are not checked. Look on your service, and at the age rating there.';
 const reasons = { long:'longer than somebody has time for', kind:'not the kind somebody asked for', unknown:'not in the film list' };
 const some = (n, one, many) => n + ' ' + (n === 1 ? one : many);
 
