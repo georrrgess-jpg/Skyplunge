@@ -44,6 +44,7 @@ const { addressed } = require('./talk/addressed');
 const { directAfterName } = require('./wake-words');
 const { keyed, zoneOf } = require('./meant-field');
 const { typeInto } = require('./typing');
+const { tabStep } = require('./desk/sure-tabs');
 const { searching, siteOf, landing, onSite, stillThere } = require('./talk/search');
 
 const HOLD_MS = 1500; // how long half a sentence waits for its other half, unless breath.js knows better
@@ -2161,6 +2162,7 @@ class Session extends EventEmitter {
       if (step.tab) {
         const w = await this.browser(step);
         if (step.combo === 'ctrl+shift+n' && w.exe === 'firefox') return press('ctrl+shift+p');
+        if (await tabStep(this, step, w, signal, still)) return;
       }
       const front = step.page && input.listWindows().find((w) => w.front);
       if (front && !isBrowser(front) && front.exe !== 'explorer') throw new Error('that shortcut means something else in this app');
@@ -2178,6 +2180,7 @@ class Session extends EventEmitter {
       await press(step.combo, step.repeat);
     } else if (step.kind === 'tab') {
       const closing = step.act === 'close';
+      if (closing && (await tabStep(this, step, null, signal, still))) return;
       try {
         await this.agent.goToTab(step.name, { closing, site: !!step.orOpen, whole: closing || step.guess, signal });
       } catch (e) {

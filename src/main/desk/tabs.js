@@ -195,7 +195,7 @@ class Tabs {
     }
     const best = Math.max(0, ...all.map((t) => t.score)), hits = all.filter((t) => t.score === best);
     if (best < 0.6) throw told(`I don’t see a tab about ${name}.`);
-    if (hits.length > 1 && new Set(hits.map((h) => cut(h.tab.name))).size > 1) throw told(`${hits.length} tabs fit ${name}: ${hits.slice(0, 3).map((h) => `“${cut(h.tab.name).slice(0, 50)}”`).join(', ')}. Which one?`);
+    if (hits.length > 1 && new Set(hits.map((h) => cut(h.tab.name))).size > 1) throw this.many?.(name, hits) || told(`${hits.length} tabs fit ${name}: ${hits.slice(0, 3).map((h) => `“${cut(h.tab.name).slice(0, 50)}”`).join(', ')}. Which one?`);
     return hits.find((h) => h.w.front) || hits[0];
   }
 

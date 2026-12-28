@@ -42,6 +42,7 @@ const { again } = require('./again');
 const { saying } = require('./which');
 const { typeInto } = require('./typing');
 const meantField = require('./meant-field');
+const sureTabs = require('./desk/sure-tabs');
 const { turn } = require('./wheel');
 const arriving = require('./downloads');
 const { Outside, tame, legible } = require('./outside');
@@ -2176,7 +2177,8 @@ class Agent extends EventEmitter {
             this.granted = false;
             batch.opening = { which: opening, previous: String(input.foreground() || ''), until: Date.now() + 400 };
           }
-          await input.combo(combo, signal);
+          if (pasting && !field) await meantField.ready(this, '', { signal, notes: batch.notes });
+          if (!(await sureTabs.tabKey(this, combo, { signal, notes: batch.notes }))) await input.combo(combo, signal);
           meantField.keyed(this, combo);
           record?.();
           if (pasting) this.clip?.pasted();
@@ -2204,7 +2206,7 @@ class Agent extends EventEmitter {
         break;
       }
       case 'tab':
-        await this.goToTab(cmd.name, { closing: cmd.act === 'close', signal });
+        await this.goToTab(cmd.name, { closing: cmd.act === 'close', notes: batch.notes, signal });
         break;
       case 'cell':
         await this.goToCell(cmd.range, signal);
@@ -2923,8 +2925,14 @@ class Agent extends EventEmitter {
    * Goes to a browser tab by what it is called, in whichever window it is.
    * @param whole only whole words of the title count  @param site the name is a website
    */
-  async goToTab(name, { closing = false, whole = closing, site = false, signal } = {}) {
+  async goToTab(name, { closing = false, whole = closing, site = false, notes = [], signal } = {}) {
     const { input, uia } = this;
+    if (closing) {
+      const r = await sureTabs.sure(this).close({ name, signal, said: this.request }).catch((e) => {
+        throw e.none && e.seen.length ? new Error(`${e.message}${tabsThere(e.seen)}`) : e;
+      });
+      if (r) return void notes.push(`${sureTabs.tellOf(r).note}.`.replace(/\.\.$/, '.'));
+    }
     const all = input.listWindows().filter(isBrowser), exe = this.browsers?.wantedExe?.();
     // A site that is open in another browser than theirs is not open for them; elsewhere theirs is only looked through first.
     const windows = !exe ? all : site ? all.filter((w) => w.exe === exe) : [...all.filter((w) => w.exe === exe), ...all.filter((w) => w.exe !== exe)];
@@ -2947,7 +2955,11 @@ class Agent extends EventEmitter {
         continue;
       }
       if (signal?.aborted) throw new Aborted();
-      if (!w.front) await this.bring(w.id);
+      const again = async () => (([strip, tab] = await uia.tabs(w.id, input.windowInfo(w.id)).then((now) => [now, pickTab(now, name, whole, site)], () => [strip, tab])));
+      if (!w.front) {
+        await this.bring(w.id);
+        await again(); // coming up can have given it another size
+      }
       this.strip = null;
       // Chrome adds "Audio playing" and the like to a tab's name, and a profile's name to the window's title.
       const cut = (s) => s.slice(0, 190).trim();
@@ -2960,6 +2972,7 @@ class Agent extends EventEmitter {
       };
       if (!closing && there()) return;
       for (let tries = 0; tries < 2; tries++) {
+        if (tries) await again(); // a tab that has just been opened moves the others along
         // A middle click closes a tab without having to switch to it first.
         await input.click(tab.x, tab.y, { button: closing ? 'middle' : 'left', signal });
         if (closing) return;

@@ -13,7 +13,7 @@ const NAMES = { chrome: 'Google Chrome', msedge: 'Microsoft​ Edge', firefox: '
  * @param tabs [{ title, url, boxes: [things in the page], say: what its name in the strip adds, pinned, unsaved }], or only titles
  * @returns the rig, with `strip`, `at`, `bar`, `find`, `box(name)`, `focusOn(thing)`, `closed`; `deaf`: shortcuts that do nothing, `late`: how long each takes
  */
-async function browser(t, tabs = ['YouTube'], { exe = 'chrome', words = null, ...options } = {}) {
+async function browser(t, tabs = ['YouTube'], { exe = 'chrome', ...options } = {}) {
   const r = await desk(t, [], options), { input, uia, talk } = r;
   let next = 1;
   const make = (tab) => {
@@ -146,7 +146,8 @@ async function browser(t, tabs = ['YouTube'], { exe = 'chrome', words = null, ..
     if (key === 'backspace' && has?.value) has.value = has.value.slice(0, -n);
   };
   b.draw();
-  if (words) talk.request = words;
+  b.part = require('../src/main/parts/in-front')({ agent: r.agent, talk, parts: {} });
+  await talk.start();
   /** Runs commands as the model would write them, after a wish in these words. */
   b.wish = async (text, ...lines) => {
     r.script.push({ text: `${lines.join('\n')}\n` }, { text: 'done ok\n' });

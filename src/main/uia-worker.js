@@ -827,33 +827,43 @@ function runtimeOf(el) {
   }
 }
 
+// What browsers call the button that closes a tab.
+const CLOSES_TAB = /^(?:close(?: tab)?|(?:tab |registerkarte )?schließen|fermer(?: l.onglet)?|cerrar(?: pestaña)?|chiudi(?: scheda)?|(?:tabblad )?sluiten|fechar(?: guia| separador)?|zamknij(?: kartę)?)$/i;
+
 /** Tabs in the strip at the top of a window: [{ name, x, y }] at their centres. */
 function tabs(hwnd, bottom, identity = false, close = null) {
-  const out = [];
+  const out = [], beside = [];
   let action = null, matches = 0;
+  /** @param el the tab  @param r its name and place */
+  const add = (el, r, list) => {
+    const tab = { name: r.name, x: r.x, y: r.y };
+    if (identity) Object.assign(tab, { runtime: runtimeOf(el), selected: property(el, SELECTED) === 1, w: r.w });
+    list.push(tab);
+    if (!close || !(tab.selected || close.background) || !tab.runtime || tab.runtime !== close.runtime || tab.name !== close.name) return;
+    if (!readInt(el, CACHED.IsEnabled) || readInt(el, CACHED.IsOffscreen)) return;
+    each(el, once('tab buttons', () => isType(50000)), basics(), 12, (button) => {
+      const b = basic(button);
+      if (!CLOSES_TAB.test(b.name) || !holds(r, b) || !readInt(button, CACHED.IsEnabled) || readInt(button, CACHED.IsOffscreen)) return;
+      if (++matches === 1) action = pattern(button, PATTERNS.invoke);
+    });
+  };
   try {
-    using(window(hwnd), (root) =>
+    const scan = (list, fits) => using(window(hwnd), (root) =>
       each(root, once('tabs', () => isType(50019)), identity ? request('tab ids', [...BASICS, SELECTED]) : basics(), 200, (el) => {
         const r = basic(el);
-        // Web pages have "tabs" too; only the strip above the page counts.
-        if (!(r.w > 12 && r.y + r.h / 2 <= bottom)) return;
-        const tab = { name: r.name, x: r.x, y: r.y };
-        if (identity) Object.assign(tab, { runtime: runtimeOf(el), selected: property(el, SELECTED) === 1 });
-        out.push(tab);
-        if (!close || !tab.selected || !tab.runtime || tab.runtime !== close.runtime || tab.name !== close.name) return;
-        if (!readInt(el, CACHED.IsEnabled) || readInt(el, CACHED.IsOffscreen)) return;
-        each(el, once('tab buttons', () => isType(50000)), basics(), 12, (button) => {
-          const b = basic(button);
-          if (!/^close(?: tab)?$/i.test(b.name) || !holds(r, b) || !readInt(button, CACHED.IsEnabled) || readInt(button, CACHED.IsOffscreen)) return;
-          if (++matches === 1) action = pattern(button, PATTERNS.invoke);
-        });
+        if (r.w > 12 && fits(r, el)) add(el, r, list);
       }),
     );
-    if (!close) return out;
+    // Web pages have "tabs" too; only the strip above the page counts.
+    scan(out, (r) => r.y + r.h / 2 <= bottom);
+    // Edge can have its strip at the side, from top to bottom. Its tabs are in no page, which those of a site are.
+    if (!out.length) scan(beside, (r, el) => r.name && r.h > 8 && inPage(el, 50019) === false);
+    const all = out.length ? out : beside;
+    if (!close) return all;
     // Wait for the entire strip. An ambiguous selection or reused ID might
     // only come to light after the apparent match, and a press can cancel it.
-    if (!action || matches !== 1 || out.filter((t) => t.selected).length !== 1) return false;
-    if (out.some((t) => !t.runtime) || new Set(out.map((t) => t.runtime)).size !== out.length) return false;
+    if (!action || matches !== 1 || all.filter((t) => t.selected).length !== 1) return false;
+    if (all.some((t) => !t.runtime) || new Set(all.map((t) => t.runtime)).size !== all.length) return false;
     return !Atomics.load(close.stop, 0) && method(action, 3, Do)(action) === 0;
   } finally {
     if (action) release(action);
