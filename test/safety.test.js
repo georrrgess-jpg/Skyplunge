@@ -178,6 +178,21 @@ test('clearing leaves nothing behind, not even what could not be read any more',
   assert.deepEqual(fs.readdirSync(path.dirname(file)).filter((f) => fs.readFileSync(path.join(path.dirname(file), f), 'utf8').includes('Smith') && f !== 'memory.json'), []);
 });
 
+test('clearing waits for a virus scanner to let go of a file, and says so when it never does', (t) => {
+  const { drop } = require('../src/main/safe-file'), file = path.join(folder(t), 'memory.json.damaged'), { rmSync } = fs;
+  fs.writeFileSync(file, 'private');
+  let held = 2;
+  fs.rmSync = (...a) => { if (held-- > 0) throw Object.assign(new Error('busy'), { code: 'EBUSY' }); return rmSync(...a); };
+  try {
+    drop(file);
+    assert.equal(fs.existsSync(file), false);
+    held = Infinity;
+    assert.throws(() => drop(file), /busy/);
+  } finally {
+    fs.rmSync = rmSync; // the folder is still to be cleared away
+  }
+});
+
 test('a button that pays, bids or throws away asks first, however the shop words it, and one that only arranges does not', () => {
   const { labelRisk, assess } = require('../src/main/risk');
   for (const l of ['Complete order', 'Confirm order', 'Confirm payment', 'Complete booking', 'Confirm your purchase', 'Place bid', 'Bid now', 'Move to trash', 'Move to Recycle Bin', 'Clear browsing data', 'Clear history']) assert.ok(labelRisk(l), l);

@@ -3,7 +3,7 @@
 // along with a request is decided here, by rules, without asking anybody.
 const fs = require('fs');
 const EventEmitter = require('events');
-const { writeSync, hurt } = require('../safe-file');
+const { writeSync, hurt, drop } = require('../safe-file');
 const { split, stem, terms } = require('./words');
 const { isSecret } = require('./secrets');
 const { tidy, against, endOf, isOver, isPassing, slotOf, slotName, LONGEST } = require('./facts');
@@ -134,7 +134,7 @@ class Memory extends EventEmitter {
   }
 
   clear() {
-    fs.rmSync(`${this.file}.damaged`, { force: true }); // it holds the same facts
+    drop(`${this.file}.damaged`); // it holds the same facts
     return this.remove(this.items.map((f) => f.id));
   }
 

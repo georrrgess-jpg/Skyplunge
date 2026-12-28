@@ -33,11 +33,12 @@ async function whole(t, options) {
   const heard = new Map(), sent = [], quit = [], made = [];
   const win = new Proxy({ isDestroyed: () => false, isVisible: () => true, getBounds: () => big.bounds, webContents: { focus() {}, on() {} } }, { get: (o, k) => (k in o ? o[k] : k === 'then' ? undefined : () => {}) });
   const settings = Object.assign(r.agent.settings, { view: () => ({ accent: 'blue' }), set() {} });
+  const island = { isFocusable: () => false }; // only told apart from the panel, and asked whether its text box is open
   const ctx = {
     app: { getPath: () => dir, getVersion: () => require('../package.json').version, isPackaged: false }, ROOT: dir, FLOATING: {},
     screen: Object.assign(new EventEmitter(), { getAllDisplays: () => [big], getDisplayNearestPoint: () => big, getCursorScreenPoint: () => ({ x: 5, y: 900 }) }),
     eyes: { current: () => big, displays: () => [big], physicalBounds: (d) => d.bounds, turnTo: () => false, ensure: async () => {}, full: async () => Buffer.alloc(0) }, input: r.input, agent: r.agent, talk: r.talk, settings, speaker: { rest() {} },
-    windows: () => ({ island: 'island' }),
+    windows: () => ({ island }),
     makeWindow: (name) => {
       made.push(name);
       if (name === 'canvas') setImmediate(() => page('canvas:ready'));
@@ -47,7 +48,7 @@ async function whole(t, options) {
     parts: {}, ClipboardItem: class {}, clipboard: { read: async () => [], readText: async () => '', write: async () => {}, writeText: async () => {} },
     clip: { isSecret: async () => false, keep() {}, leave: async () => {}, pasted() {}, lend: async () => {}, giveBack: async () => {} },
     send: (w, channel, data) => {
-      sent.push({ to: w === 'island' ? 'island' : 'panel', channel, data: structuredClone(data) });
+      sent.push({ to: w === island ? 'island' : 'panel', channel, data: structuredClone(data) });
       // The pages answer at once: the board with a picture, the easel that it cannot paint here.
       if (channel === 'canvas:export') setImmediate(() => page('canvas:made', { job: data.job, data: new Uint8Array([1]) }));
       if (options?.answers?.[channel]) setImmediate(() => options.answers[channel](data, page));

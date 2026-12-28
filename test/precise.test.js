@@ -257,6 +257,16 @@ test('the pointer coming to the page is no sign that the wheel did something', a
   assert.match(await r.run('scroll 500 250 5'), /at the end already/);
 });
 
+test('a picture that still shows the pointer halfway is no sign that the page moved', async (t) => {
+  const page = el(KINDS.PAGE, 'Shop', 500, 500, { w: 1000, h: 1000, scrolls: 100 }), r = await desk(t, [page]);
+  r.uia.quiet = true;
+  let came = 0;
+  r.input.glide = async () => void (came = Date.now());
+  // For a moment after it has come the pointer is seen somewhere on its way, far from both ends of it.
+  r.agent.screen.look = async () => Buffer.alloc(384 * 216, 100).fill(came && Date.now() - came < 25 ? 200 : 100, 384 * 180 + 300, 384 * 180 + 340);
+  assert.match(await r.run('scroll 500 250 5'), /at the end already/);
+});
+
 test('a wheel that did nothing is noticed: the page goes on from the inside, or is said to be at its end', async (t) => {
   const page = el(KINDS.PAGE, 'Shop', 500, 500, { w: 1000, h: 1000, scrolls: 0 }), r = await desk(t, [page]);
   r.uia.quiet = true;

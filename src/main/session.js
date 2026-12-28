@@ -74,7 +74,7 @@ const OTHER_MS = 4000; // "Hey Siri." A pause, then one request for Siri
 const IN_THE_WAY = /^(?:sign in|log ?in|choose an account|who[’']s using|before you continue|consent|verify)/i;
 const WELCOME = /^(?:welcome to (?:google |microsoft )?(?:chrome|edge|brave|vivaldi|firefox)|make .{2,12} your own|set up|google chrome$|chrome$|microsoft edge$)/i;
 const SUFFIX = / [-–—] (?:[^-–—]{1,30} [-–—] )?(?:google chrome|microsoft\W+edge|brave|vivaldi|(?:mozilla )?firefox)$/i;
-const WAY_OUT = ['Stay signed out', 'Continue without an account', 'Use without an account', 'Continue without signing in', "Don't sign in", 'Reject all', 'Not now', 'No thanks', 'Maybe later', 'Skip'];
+const WAY_OUT = ['Stay signed out', 'Continue without an account', 'Use without an account', 'Continue without signing in', "Don't sign in", 'Reject all', 'Not now', 'No thanks', 'Maybe later', 'Skip', 'Start browsing']; // the last one ends Chrome's welcome
 const BRANDS = { youtube: 'YouTube', github: 'GitHub', gitlab: 'GitLab', linkedin: 'LinkedIn', ebay: 'eBay', chatgpt: 'ChatGPT', tiktok: 'TikTok', whatsapp: 'WhatsApp', imdb: 'IMDb', bbc: 'BBC', 'bbc news': 'BBC News', cnn: 'CNN', espn: 'ESPN', npm: 'npm', onedrive: 'OneDrive', soundcloud: 'SoundCloud', duckduckgo: 'DuckDuckGo', tripadvisor: 'TripAdvisor' };
 const SITE_NAMES = Object.keys(SITES).map((n) => BRANDS[n] || n.replace(/(?:^| )\w/g, (c) => c.toUpperCase()));
 const languages = later(() => new Intl.DisplayNames(['en'], { type: 'language' }));

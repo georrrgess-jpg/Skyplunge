@@ -12,16 +12,22 @@ permissions:
 jobs:
   logic:
     if: ${{ !inputs.only }}
-    name: Test the logic
+    name: Test the logic (${{ matrix.part }} of 4)
     runs-on: windows-latest
     timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - run: npm ci --no-audit --no-fund
-      - run: npm test
+      # Every file runs in exactly one of the four parts.
+      - run: node --require ./test/own-home.js --test --test-shard=${{ matrix.part }}/4 test/*.test.js
       - name: Do scores, rates and headlines still come the way Bob reads them? Only a note
+        if: matrix.part == 1
         continue-on-error: true
         run: node test/live-check.js --note
 

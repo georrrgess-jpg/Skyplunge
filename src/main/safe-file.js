@@ -34,6 +34,18 @@ function textOf(file) {
   }
 }
 
+/** Deletes a file, also when something else has it for a moment. */
+function drop(file) {
+  for (let i = 0; ; i++) {
+    try {
+      return fs.rmSync(file, { force: true });
+    } catch (e) {
+      if (!HELD.has(e.code) || i === 5) throw e;
+      nap(40);
+    }
+  }
+}
+
 /** Not at once: nothing at the start waits for it. */
 const copies = new Map();
 function keep(file, text) {
@@ -83,7 +95,7 @@ function read(file, { copy = false, fits = (v) => !!v && typeof v === 'object' }
 function forget(file) {
   clearTimeout(copies.get(file));
   copies.delete(file);
-  for (const end of ['.bak', '.broken']) fs.rmSync(`${file}${end}`, { force: true });
+  for (const end of ['.bak', '.broken']) drop(`${file}${end}`);
 }
 
 const unsaved = (file, e) => (news.emit('unsaved', { file, code: e.code }), plainly(e));
@@ -163,4 +175,4 @@ async function writeNow(file, text, options) {
   }
 }
 
-module.exports = { read, write, writeSync, forget, hurt, news };
+module.exports = { read, write, writeSync, forget, drop, hurt, news };

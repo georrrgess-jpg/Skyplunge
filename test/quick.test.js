@@ -336,6 +336,23 @@ test('a welcome with several pages is left behind page by page, without the mode
   assert.equal(r.requests.length, 0);
 });
 
+test('the last page of Chrome’s welcome is left by its only way on', async (t) => {
+  const r = rig(t);
+  await r.talk.start();
+  const pages = ['Stay signed out', 'Start browsing'], seen = [], { click } = r.input;
+  const show = () => {
+    r.uia.buttons = pages.length ? { [pages[0]]: { x: 33, y: 9 } } : {};
+    r.input.windows = [{ id: 1, title: pages.length ? 'Google Chrome' : 'YouTube - Google Chrome', exe: 'chrome', front: true }];
+  };
+  show();
+  r.input.click = async (...a) => { await click(...a); seen.push(pages.shift()); show(); };
+  r.say('open YouTube in Chrome');
+  for (let i = 0; i < 160 && pages.length; i++) await sleep(50);
+  await sleep(500);
+  assert.deepEqual(seen, ['Stay signed out', 'Start browsing']);
+  assert.equal(r.requests.length, 0, 'no need for the model');
+});
+
 test('the way past a sign-in screen is never a button that agrees to something', async (t) => {
   const r = rig(t);
   await r.talk.start();
