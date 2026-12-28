@@ -35,11 +35,11 @@ test('everyday wordings have a usual one', () => {
   const about = { named: (n) => named(n) || n === 'calculator', title: 'Quarterly report' }, reads = (s) => readings(s, about);
   for (const [s, want] of Object.entries({
     'shut down the calculator': 'close calculator', 'put spotify in the corner': 'put spotify in the top right corner', 'search my computer for the lease': 'search my files for the lease', 'look for the lease on my laptop': 'search my files for the lease',
-    'new tab and search for train times': 'google train times', "I can't hear anything": 'why is there no sound', 'take a note that the bins go out on friday': 'make a note that the bins go out on friday', 'write this down: dentist on the 14th': 'make a sticky note that says dentist on the 14th',
+    'new tab and search for train times': 'google train times', 'take a note that the bins go out on friday': 'make a note that the bins go out on friday', 'write this down: dentist on the 14th': 'make a sticky note that says dentist on the 14th',
     'add eggs and bread to the list': 'add eggs and bread to my list', 'set a time or for 5 minutes': 'set a timer for 5 minutes', 'kill the sound': 'mute', 'free up some space': "what's taking up space on my pc", 'my hard drive is almost full': "what's taking up space on my pc", 'remind me about this in an hour': 'remind me in an hour to look at “Quarterly report” again',
   })) assert.ok(reads(s).includes(want), `${s}: ${reads(s).join(' / ')}`);
   for (const [s, not] of Object.entries({
-    'shut down the computer': /close/, 'shut down everything': /close/, 'put the logo in the corner': /top right/, 'search my computer science notes': /my files/, "I can't hear anything he says": /no sound/, 'write this down in the letter': /sticky/,
+    'shut down the computer': /close/, 'shut down everything': /close/, 'put the logo in the corner': /top right/, 'search my computer science notes': /my files/, 'write this down in the letter': /sticky/,
     'take a note that I need milk': /make a note that/, 'add this to the list': /to my list/, 'set a time for the meeting': /timer/, 'free up some space in my calendar': /taking up/, 'make some room for the title': /taking up/, 'my inbox is full': /taking up/, 'remind me about this': /look at/, 'open a new tab': /google/,
   })) assert.ok(!reads(s).some((r) => not.test(r)), `${s}: ${reads(s).join(' / ')}`);
   assert.ok(!readings('remind me about this in an hour', { ...about, title: '' }).some((r) => /look at/.test(r)), 'with nothing to name');

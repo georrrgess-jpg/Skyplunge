@@ -94,7 +94,6 @@ const USUAL = [
   [/^(?:search|look through|go through|check) (?:(?:on|in) )?(?:my |the |this )?(?:whole )?(?:computer|pc|laptop|hard drive|disk) (?:for|to find) (.{2,60})$/i, (m) => `search my files for ${m[1]}`],
   [/^(?:search|look) for (.{2,60}?) (?:on|in) (?:my|the|this) (?:whole )?(?:computer|pc|laptop|hard drive)$/i, (m) => `search my files for ${m[1]}`],
   [/^(?:open )?(?:up )?(?:a |another )?new tab[\s,]+(?:and |then |to )*(?:search|look)(?: up)? (?:for )?(.{3,80})$/i, (m) => `google ${m[1]}`],
-  [/^(?:i (?:can'?t|cannot) hear (?:anything|a thing|any sound|the sound|sound)|(?:i(?:'ve| have) (?:got )?|there(?:'s| is) )no (?:sound|audio)|(?:the |my )?(?:sound|audio)(?:'s| is| has)? (?:gone|not working|stopped working))(?: (?:any ?more|at all|on (?:my|this) (?:pc|computer|laptop)))?$/i, () => 'why is there no sound'],
   [/^(?:stop|quit) playing(?: (?:it|that|the music|this))?$/i, () => 'pause the music'],
   [/^search (?:on|in) (youtube|google|amazon|ebay|wikipedia|reddit) (?:for )?(.+)$/i, (m) => `search ${m[1]} for ${m[2]}`],
   [/^(?:have a look|have a browse|look around) on (youtube|google|amazon|ebay|wikipedia|reddit) for (.+)$/i, (m) => `search ${m[1]} for ${m[2]}`],

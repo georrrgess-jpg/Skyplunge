@@ -96,6 +96,8 @@ async function one(t, line) {
     ...b.talk.system, setVolume: () => true, setMuted: () => true, getVolume: () => ({ level: 40, muted: false }), lock: () => (b.log.push('lock'), true),
     battery: () => ({ level: 72, charging: false, minutes: 190 }), setBrightness: async ({ level, by }) => (b.log.push('brightness'), (screen.level = Math.max(5, Math.min(100, level ?? screen.level + by)))),
   };
+  Object.assign(b.ctx.pc, { getVolume: b.talk.system.getVolume, setVolume: () => true, setMuted: () => true });
+  b.uia.sound = async (mic) => (mic ? null : b.talk.system.getVolume());
   b.ctx.isWin = true; // the keys of Windows work here
   const press = b.input.combo, state = { caps: true };
   b.ctx.hardware.capsLock = async () => state.caps;

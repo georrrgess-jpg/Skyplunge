@@ -220,7 +220,7 @@ test('two wishes in one sentence are two, also when somebody here only hears one
     assert.ok(b.log.includes(log), text);
   }
   // A timer does not wait for the half that takes the model, and that half is not lost.
-  const mail = await said(t, ['open my email and also start a 25 minute timer']);
+  const mail = await said(t, ['order more paper and also start a 25 minute timer']);
   assert.ok(mail.b.captions.includes('25 minutes, starting now.') && mail.out[0].all.includes('agent'));
   // The second half needs the first: one mind does both.
   assert.deepEqual((await said(t, ["what's on my calendar tomorrow and email it to Dana"])).out[0].all, ['agent']);
@@ -374,6 +374,10 @@ test('two alarms, two timers and the week are exact, and cost nothing', async (t
   const { facts } = require('../src/main/facts'), now = new Date(2026, 11, 25, 14, 20);
   const asked = (q) => facts(q, { now })?.answer;
   assert.equal(asked('What week is it?'), 'It’s week 52, Monday, December 21, to Sunday, December 27.');
+  const winter = (q) => facts(q, { now: new Date(2026, 11, 28) })?.answer;
+  assert.equal(winter('how many weeks until june'), '22 weeks and 1 day until June 1.');
+  assert.equal(winter('how old is someone born in 1987'), '39, or 38 if the birthday is still to come this year.');
+  for (const s of ['who was born in 1987', 'how old is the queen', 'how old is a car from 1987', 'how old is someone born in 2140']) assert.ok(!/birthday/.test(winter(s) || ''), s);
   assert.match(facts('what week number is it', { now: new Date(2025, 11, 29) }).answer, /^It’s week 1, /, 'the first week has the first Thursday in it');
   assert.match(asked('How long until 5?'), /^2 hours and 40 minutes until 5:00.PM\.$/);
   assert.equal(asked('How long until midnight?'), '9 hours and 40 minutes until midnight.');
@@ -402,7 +406,7 @@ test('six hundred sentences of a day go where they belong', { timeout: 90000 }, 
   assert.deepEqual(astray, []);
   assert.deepEqual(day.either.filter((s) => lane(s) === 'question'), [], 'the lane that sees nothing would guess');
   // What sounds like one of his own parts and is not: a wrong grab does something nobody asked for.
-  for (const s of ['is my vpn on', 'is my scanner connected', 'make a rule in outlook that moves newsletters to a folder', 'rewind the video', 'quiz night is on friday', 'when I press print it says offline']) assert.equal(lane(s), 'model', s);
+  for (const s of ['is my vpn on', 'is my mouse charged', 'make a rule in outlook that moves newsletters to a folder', 'rewind the video', 'quiz night is on friday', 'when I press print it says offline']) assert.equal(lane(s), 'model', s);
   for (const s of ['set the table', 'lay the table for four', 'book a table for two']) assert.equal(lane(s), 'model', s);
   for (const s of ['wait, what’s the time', 'hold on, open notepad']) assert.equal(lane(s), 'here', s);
   assert.ok(!talk.understand('switch to my speakers').complete, 'no tab of the browser is called that');

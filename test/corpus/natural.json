@@ -1,6 +1,10 @@
 {
   "//": "What people say to him in a day, as they say it, the first of each conversation. here: somebody on this PC takes it up. question: the cheap lane. model: whoever takes one of these for his own does something nobody asked for. either: a part may take it up, or the model.",
   "here": [
+    "remind me about this tomorrow",
+    "hello Bob dear, could you open my emails please",
+    "email",
+    "save this and close it",
     "is my pc up to date",
     "is my printer connected",
     "let me know when the download is finished",
@@ -364,7 +368,6 @@
   ],
   "model": [
     "I'm done with the report",
-    "remind me about this tomorrow",
     "when I get home remind me to call mum",
     "write an email to Dana about Friday",
     "what files did you move yesterday",
@@ -451,7 +454,6 @@
     "copy this and put it in my notes",
     "add bread and, um, cheese to that",
     "take milk off the list",
-    "hello Bob dear, could you open my emails please",
     "Bob, would you be so kind as to make the writing bigger",
     "the letters are too small, I can't read it",
     "something popped up and I don't know what it is",
@@ -479,7 +481,6 @@
     "I forgot my password",
     "order more printer paper from amazon",
     "book a table for two on Saturday",
-    "email",
     "no no no the other window",
     "stop",
     "stop it",
@@ -505,7 +506,6 @@
     "close chrome and open spotify and play something calm",
     "open the report and tell me what it says about costs",
     "look up the train times to London and put them in my calendar",
-    "save this and close it",
     "send it to Dana and put a copy in my documents",
     "write to Dana that I'm late, and then remind me to call her",
     "search for red shoes, um, no, blue shoes",

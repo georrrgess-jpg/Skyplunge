@@ -24,7 +24,7 @@ test('what only sounds like one of them stays with the others', () => {
     'write today', "write today's agenda", 'type a letter', 'write a poem', 'insert a table', 'insert a picture of a heart', 'type an email', 'write a check', 'add the time to my calendar', 'insert the time table',
     'copy the address', 'copy the link and send it to ana', 'copy the address of the hotel', 'copy the link in the second paragraph', 'what did I copy from the letter', 'clear my calendar', 'clear the screen', 'delete my account',
     'delete the last tab', 'close all the tabs except this one', 'close the tabs about shoes', 'how many tabs can chrome have open', 'stop loading the dishwasher', 'delete the history essay', 'clear the history of the document',
-    "what's open today", "what's open near me", 'which programs are good', 'what apps are there for running', 'kill the music', 'kill the lights', 'kill time', 'force him to stop', 'make bob stop', 'end the task', 'kill the mood',
+    "what's open today", "what's open near me", 'which programs are good', 'what apps are there for running', 'kill the music', 'kill it', 'kill that', 'kill the sound', 'kill the lights', 'kill time', 'force him to stop', 'make bob stop', 'end the task', 'kill the mood',
     'open my email from ana', 'check my email for the invoice', 'open my mail and reply to sam', 'save as a pdf', 'save the date', 'save this and close the deal', 'save as many as you can', 'join the two files', 'join a gym', 'open the meeting notes', 'call my mom', 'start a call with ana',
     'show me my last order', 'find the last screenshot of the invoice',
   ]) {
@@ -37,7 +37,7 @@ test('what only sounds like one of them stays with the others', () => {
 });
 
 /** Bob with nothing but this part. */
-function desk(t, { card = {}, facts = [], boxes = [], events = null, app = { exe: 'winword', title: 'Letter - Word' }, others = [], ...more } = {}) {
+function desk(t, { card = {}, facts = [], boxes = [], events = null, app = { exe: 'winword', title: 'Letter - Word' }, others = [], undo, ...more } = {}) {
   const b = rig(t), pressed = [], opened = [], ended = [], doc = { text: '' };
   b.input.windows = [{ id: 2, front: true, ...app }, ...others];
   b.input.foreground = () => b.input.windows.find((w) => w.front)?.id || 0;
@@ -50,7 +50,7 @@ function desk(t, { card = {}, facts = [], boxes = [], events = null, app = { exe
     talk: b.talk, agent: b.agent, input: b.input, uia: b.uia, clipboard: b.board, apps: b.agent.apps, isWin: true, dictationTimes: { handsMs: 1 }, saveMs: 5, openLink: async (u) => void opened.push(u),
     endTask: async (exe) => (ended.push(exe), (b.input.windows = b.input.windows.filter((w) => w.exe.replace(/\.exe$/, '') !== exe)), true),
     parts: {
-      paperwork: { known: () => card }, memory: { memory: { items: facts.map((text, id) => ({ id, text })) } },
+      ...(undo ? { undo: { inside: undo } } : {}), paperwork: { known: () => card }, memory: { memory: { items: facts.map((text, id) => ({ id, text })) } },
       connections: { mailboxes: () => boxes, has: (k) => k === 'calendar' && !!events, calendars: { list: async () => ({ events: events || [] }) } },
       toolkit: { inside: { errands: { shots: async () => ({ all: more.shots || [] }) }, open: async (f) => void opened.push(f) } },
     },
@@ -165,4 +165,44 @@ test('saving and closing waits when the file has no name yet', async (t) => {
   const c = desk(t, { combo: (k, me) => k === 'ctrl+s' && (me.input.windows = [{ id: 9, front: true, exe: 'winword', title: 'Save As' }, { ...me.input.windows[0], front: false }]) });
   assert.match(await c.tell('save this and close it'), /no name yet/);
   assert.equal(c.input.windows.length, 2);
+});
+
+test('what they said to throw away is not saved, and all the rest is only a key or two', async (t) => {
+  const closes = (b) => ((b.input.closeWindow = (id) => ((b.input.windows = b.input.windows.filter((w) => w.id !== id)), true)), b);
+  const b = closes(desk(t));
+  assert.equal(await b.tell('close this without saving'), 'Closed.');
+  // Word asks whether to save: they have answered that already.
+  const c = desk(t);
+  let pressed = '';
+  c.input.closeWindow = () => (c.input.windows.unshift({ id: 9, front: true, exe: 'winword', title: 'Microsoft Word' }), (c.input.popupsOver = () => [9]), (c.uia.names = async () => [{ name: 'Don’t Save' }]), true);
+  c.uia.find = async (id, names) => ({ id, name: [names].flat()[0] });
+  c.uia.pressIn = async (id, el) => { pressed = String(id); c.input.windows = c.input.windows.filter((w) => ![9, 2].includes(w.id)); return el; };
+  assert.equal(await c.tell('close this and don’t save it'), 'Closed without saving.');
+  assert.equal(pressed, '9');
+  // In a browser "this" is a page, and nothing there is saved or not.
+  const d = closes(desk(t, { app: { exe: 'chrome', title: 'Form - Google Chrome' } }));
+  await d.tell('close this without saving');
+  assert.equal(d.input.windows.length, 1);
+  const e = desk(t, { app: { exe: 'explorer', title: 'Summer 2026' } });
+  await e.tell('select all the files');
+  await e.tell('close this desktop');
+  assert.deepEqual(e.pressed, ['ctrl+a', 'win+ctrl+f4']);
+  const f = desk(t, { others: [{ id: 3, exe: 'chrome', title: 'News - Google Chrome' }] });
+  assert.equal(await f.tell('close the calculator'), 'Calculator isn’t open.');
+});
+
+test('a screenshot goes where they said, and nothing there is written over', async (t) => {
+  const fs = require('fs'), path = require('path'), os = require('os');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bob-shot-')), shot = path.join(dir, 'Screenshot 1.png'), goal = path.join(dir, 'Desktop'), did = [];
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.mkdirSync(goal);
+  fs.writeFileSync(shot, 'new');
+  const b = desk(t, { undo: { where: { known: () => ({ desktop: goal }), name: () => 'your desktop' }, done: (x) => did.push(x) } });
+  b.agent.saveScreenshot = async () => shot;
+  assert.equal(await b.tell('take a screenshot and save it to my desktop'), 'It’s in your desktop, and on your clipboard.');
+  assert.equal(fs.readFileSync(path.join(goal, 'Screenshot 1.png'), 'utf8'), 'new');
+  assert.deepEqual([did[0].op, did[0].to], ['made', path.join(goal, 'Screenshot 1.png')]);
+  fs.writeFileSync(shot, 'newer');
+  assert.match(await b.tell('take a screenshot and save it to my desktop'), /couldn’t put it in your desktop/);
+  assert.equal(fs.readFileSync(path.join(goal, 'Screenshot 1.png'), 'utf8'), 'new');
 });
