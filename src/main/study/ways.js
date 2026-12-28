@@ -147,7 +147,7 @@ function ask(card, way, pool, { random = Math.random } = {}) {
 // --- what they say when there is something to choose from ---
 const NTH = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth'], COUNT = ['one', 'two', 'three', 'four', 'five', 'six'];
 const EAR = { ay: 'a', eh: 'a', hey: 'a', bee: 'b', be: 'b', see: 'c', sea: 'c', cee: 'c', dee: 'd', the: 'd', ee: 'e', ef: 'f', eff: 'f' }; // letters as they are heard
-const LEAD = /^(?:(?:um+|uh+|hmm+|well|so|okay|ok|i (?:think|guess|believe|would say|say|choose|pick|take|go (?:for|with))|i'd (?:say|go (?:for|with))|let's (?:say|go with)|it's|it is|that's|that would be|probably|maybe|(?:the |my )?(?:answer|option|letter|number|choice)(?: is| would be)?)\b[\s,.:]*)+/i;
+const LEAD = /^(?:(?:um+|uh+|hmm+|well|so|okay|ok|i (?:think|guess|believe|would say|say|choose|pick|take|go (?:for|with))|i'd (?:say|go (?:for|with))|let's (?:say|go with)|it's|it is|is it|that's|that would be|probably|maybe|(?:the |my )?(?:answer|option|letter|number|choice)(?: is| would be)?)\b[\s,.:]*)+/i;
 const TAIL = /[\s,.!?]*(?:\b(?:i (?:think|guess|believe)|please|bob|maybe|probably|final answer)\b)?[\s.!?]*$/i;
 /** Which of the options was meant, or -1. */
 function chosen(text, options, { spoken = false } = {}) {

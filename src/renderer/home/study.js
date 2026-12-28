@@ -341,5 +341,10 @@ export async function mount(el, { call: ask, on, ui, go, open: at = null, detail
   el.replaceChildren(top, body);
   if (at && state.decks.some((d) => d.id === at)) (open = at), await load(at);
   draw();
-  return () => (play.leave(), clearTimeout(looking));
+  // A quiz listens as long as they are at it. Once they work in something else, what they say is about that.
+  const there = () => void ask('seen', document.hasFocus()).catch(() => {});
+  addEventListener('focus', there);
+  addEventListener('blur', there);
+  there();
+  return () => (play.leave(), clearTimeout(looking), removeEventListener('focus', there), removeEventListener('blur', there), void ask('seen', false).catch(() => {}));
 }
