@@ -402,7 +402,7 @@ test('six hundred sentences of a day go where they belong', { timeout: 90000 }, 
   assert.deepEqual(astray, []);
   assert.deepEqual(day.either.filter((s) => lane(s) === 'question'), [], 'the lane that sees nothing would guess');
   // What sounds like one of his own parts and is not: a wrong grab does something nobody asked for.
-  for (const s of ['is my vpn on', 'is my printer connected', 'make a rule in outlook that moves newsletters to a folder', 'rewind the video', 'quiz night is on friday', 'when I press print it says offline']) assert.equal(lane(s), 'model', s);
+  for (const s of ['is my vpn on', 'is my scanner connected', 'make a rule in outlook that moves newsletters to a folder', 'rewind the video', 'quiz night is on friday', 'when I press print it says offline']) assert.equal(lane(s), 'model', s);
   for (const s of ['set the table', 'lay the table for four', 'book a table for two']) assert.equal(lane(s), 'model', s);
   for (const s of ['wait, what’s the time', 'hold on, open notepad']) assert.equal(lane(s), 'here', s);
   assert.ok(!talk.understand('switch to my speakers').complete, 'no tab of the browser is called that');

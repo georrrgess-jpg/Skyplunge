@@ -84,6 +84,21 @@ async function one(t, line) {
     ...b.talk.system, setVolume: () => true, setMuted: () => true, getVolume: () => ({ level: 40, muted: false }), lock: () => (b.log.push('lock'), true),
     battery: () => ({ level: 72, charging: false, minutes: 190 }), setBrightness: async ({ level, by }) => (b.log.push('brightness'), (screen.level = Math.max(5, Math.min(100, level ?? screen.level + by)))),
   };
+  b.ctx.isWin = true; // the keys of Windows work here
+  const press = b.input.combo, state = { caps: true };
+  b.ctx.hardware.capsLock = async () => state.caps;
+  b.input.combo = async (keys, ...rest) => (keys.includes('capslock') && (state.caps = !state.caps), press?.call(b.input, keys, ...rest));
+  // The settings of Windows: the page comes to the front, with its switches off.
+  const open = b.agent.open, flips = new Map();
+  b.agent.open = async (name, app) => {
+    const r = await open.call(b.agent, name, app);
+    if (/^(?:ms-settings|windowsdefender):/.test(app?.cmd?.[1] || '')) b.input.windows = [{ id: 40, title: 'Settings', exe: /^windows/.test(app.cmd[1]) ? 'applicationframehost' : 'systemsettings', front: true }, ...b.input.windows.map((w) => ({ ...w, front: false }))];
+    return r;
+  };
+  Object.assign(b.uia, {
+    find: async (id, [name]) => (id === 40 ? { name, on: flips.get(name) || false, x: 1, y: 1 } : null), sees: async (id, [name]) => /up to date|Cancel|Disconnect/.test(name),
+    pressIn: async (id, it) => (flips.set(it.name, !it.on), b.log.push(`switch ${it.name}`), { quiet: true, sure: true }),
+  });
   Object.assign(b.ctx.parts.library.library, { search: async (q, o) => index().search(q, o), fresh: async () => {}, includes: () => true, path: async (id) => index().path(id) });
   b.talk.setMaxListeners(0);
   said = text;

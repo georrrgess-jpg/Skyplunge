@@ -200,4 +200,7 @@ function address() {
   return all.find((a) => a.family === 'IPv4' && !a.internal && !/^169\.254\./.test(a.address))?.address || '';
 }
 
-module.exports = { radio, night, nightState, screenOff, bin, emptyBin, sticks, readSticks, eject, drives, busy, memory, uptime, heavy, weigh, specs, tidySpecs, network, wifi, joined, address, GB };
+/** Takes back a shutdown that Windows or another program has planned. @returns whether there was one */
+const abort = async () => isWin && (await run('shutdown.exe', ['/a'])) !== null;
+
+module.exports = { ...require('./knobs'), abort, radio, night, nightState, screenOff, bin, emptyBin, sticks, readSticks, eject, drives, busy, memory, uptime, heavy, weigh, specs, tidySpecs, network, wifi, joined, address, GB };
