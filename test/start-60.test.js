@@ -217,7 +217,7 @@ test('no-key answers use local arithmetic, conversion or tool help without wakin
   assert.match(p.answers()[1].text, /8\.05/);
   p.talk.daily = { featureHelp: { match: (s) => s === 'Where is Cost coach?' ? { run: () => true } : null } };
   await p.run('Where is Cost coach?');
-  assert.match(p.answers().at(-1).text, /Open Cost coach/);
+  assert.match(p.answers().at(-1).text, /open Cost/);
   assert.equal(p.talk.active, false);
   assert.deepEqual([p.opened, p.sent], [[], []]);
   for (const text of ['API key = sensitive', 'my password is mango', 'Authorization: Bearer abcdefghijk', 'person@example.invalid']) {
@@ -313,9 +313,11 @@ test('changing keys invalidates a pending Undo offer even if history arrives aft
   assert.equal(offers().length, 1);
 });
 
-test('resuming daily spending tells the user when Session Saver still applies', (t) => {
-  const p = start(t);
+test('full strength for today ends the cheapest way for today as well, so that the sentence is true', (t) => {
+  const p = start(t), today = [];
   p.ctx.settings.sessionSaver = true;
+  p.ctx.settings.forToday = (level) => today.push(level);
   p.listeners['island:full']();
-  assert.match(p.captions.at(-1).text, /Session Saver still applies/);
+  assert.match(p.captions.at(-1).text, /Full strength for the rest of the day/);
+  assert.deepEqual(today, ['']);
 });

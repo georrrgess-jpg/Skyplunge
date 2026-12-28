@@ -340,15 +340,15 @@ test('a reviewed draft has no direct privilege and never replaces private input 
   assert.equal(await p.evaluate(() => box.value), 'Fill out my application');
 });
 
-test('day context, full agenda, Session Saver and suggestions respond to updates without starting work', async (t) => {
+test('day context, full agenda, the cheapest way today and suggestions respond to updates without starting work', async (t) => {
   const p = await open(t, { sessionSaver: true });
   await capture(p, 'today');
-  assert.equal(await p.evaluate(() => document.querySelector('.start-saver').innerText), 'Session Saver on');
+  assert.equal(await p.evaluate(() => document.querySelector('.start-saver').innerText), 'Cheapest way today');
   await p.evaluate(() => {
     document.dispatchEvent(new CustomEvent('mood', { detail: { state: 'off' } }));
     document.querySelector('.start-shortcuts:not(.start-times) button:last-child').click();
   });
-  assert.deepEqual(await p.evaluate(() => [box.value, document.querySelector('.start-saver').innerText]), ['Start a meeting', 'Session Saver on next wake']);
+  assert.deepEqual(await p.evaluate(() => [box.value, document.querySelector('.start-saver').innerText]), ['Start a meeting', 'Cheapest way today']);
   await p.evaluate(() => {
     tell('settings', { ...hub.settings, sessionSaver: false });
     document.querySelector('.whole-day').click();

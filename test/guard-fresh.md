@@ -55,4 +55,4 @@ It makes no request and prints totals only. Lists of addresses do not belong int
 list is its own, so other lists and even the same one give slightly different numbers than above.
 
 The files the numbers belong to (SHA-256): `check.js` `441e9f20…`, `address.js` `f015b95e…`, `brands.js` `06668150…`,
-`credential.js` `ac6de8da…`, `read.js` `bd5ace99…`.
+`credential.js` `c0031f20…`, `read.js` `bd5ace99…`.

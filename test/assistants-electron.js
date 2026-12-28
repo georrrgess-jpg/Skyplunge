@@ -130,10 +130,11 @@ async function check(mode) {
   }
   const home = load('home').makeHome({ ipcMain, makeWindow, send, screen, ROOT, isWin });
   const spoken = [];
+  let onlyToday = '';
   const ctx = {
     speaker: Object.assign(new EventEmitter(),{mode:() => 'windows',say:(text) => spoken.push(text),stop(){}}),
     app, home, ROOT, isWin, screen, send, electron: { safeStorage }, parts: {},
-    settings: { key: () => '', get: (key) => prefs[key], set:(change) => Object.assign(prefs,change) },
+    settings: { key: () => '', get: (key) => prefs[key], set:(change) => Object.assign(prefs,change), today: () => onlyToday, forToday: (level) => (onlyToday = level) },
     // Each mounted part subscribes once. Use the same limit as main.js.
     talk: Object.assign(new EventEmitter().setMaxListeners(40), { use() {}, active: false }),
     input: { listWindows: () => [] }, agent: new EventEmitter().setMaxListeners(40), windows: () => ({}), listen() {}, onQuit: (f) => quit.push(f),
@@ -218,26 +219,26 @@ async function check(mode) {
   }
   assert.deepEqual(protection, [true, false]);
   home.open('coach');
-  await wait('document.querySelector(".coach-amount")?.textContent === "$0.35"');
-  await run('document.querySelector("input[data-cost=pace]").click()');
-  await click('Apply choices');
-  await wait('document.querySelector(".coach-message")?.textContent.includes("applied")');
+  await wait('/^35 cents today/.test(document.querySelector(".co-line")?.textContent)');
+  const way = async (level) => {
+    await run(`document.querySelector("[data-level=${level}]").click()`);
+    await wait(`document.querySelector("[data-level=${level}]").getAttribute("aria-checked") === "true"`);
+  };
+  await way('cheapest');
   assert.equal(prefs.pace, 'saver');
   assert.equal(prefs.budget, 3);
-  await click('Undo last change');
-  await wait('document.querySelector(".coach-message")?.textContent.includes("restored")');
+  await way('balanced');
   assert.equal(prefs.pace, 'smart');
   const savedChoices = { ...prefs };
-  await click('Use next session');
-  await wait('document.querySelector(".coach-saver")?.classList.contains("active")');
-  assert.equal(ctx.settings.sessionSaver, true);
+  await run('document.querySelector(".cost-page input[type=checkbox]").click()'); // only for today
+  await way('cheapest');
+  assert.equal(ctx.settings.today(), 'cheapest');
   assert.equal(ctx.talk.active, false);
   assert.deepEqual(prefs, savedChoices);
-  await click('End Session Saver');
-  await wait('!document.querySelector(".coach-saver")?.classList.contains("active")');
-  assert.equal(ctx.settings.sessionSaver, false);
+  await way('balanced');
+  assert.equal(ctx.settings.today(), '');
   assert.deepEqual(prefs, savedChoices);
-  console.log('Cost coach applied and restored saved choices. Session Saver left the sleeping session and saved choices alone.');
+  console.log('Cost changed the way of working for good and only for today, and today left the saved choice alone.');
   const leaveTableFor = async (id) => {
     home.open(id);
     await wait('document.querySelector("dialog[open] h2")?.textContent === "Leave this page?"');

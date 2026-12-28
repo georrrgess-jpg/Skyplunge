@@ -3,6 +3,8 @@
 // A concern here is a quiet second look only. Long paths and query strings do not count, real sign-in pages
 // have them.
 const ACTION = /\b(?:unlock|reactivate|suspended|validate|verification|update (?:your |my )?(?:account|card)|reset (?:your )?password|claim (?:your )?(?:prize|reward))\b/i;
+// “unlock-account-update” in front of a name: no company calls a part of its own site that.
+const URGES = /(?:unlock|verif|confirm|suspend|restor|recover)\w*[-.](?:your-?|my-?)?account|account[-.](?:unlock|verif|confirm|suspend|restor)/;
 const digits = (s) => s.replace(/\D/g, '').length;
 function opaque(label) {
   if (label.length < 7 || label.startsWith('xn--') || /^[a-z]{3,}-?20\d\d$/.test(label)) return false;
@@ -19,6 +21,7 @@ function concern(dest, title) {
   if (labels.length >= 2 && /(?:^|\.)[a-z0-9-]{3,}\.(?:com|org|net|gov|edu|co\.uk)(?:\.|$)/.test(prefix)) {
     return `Another site’s address stands in front of the real one here. The form belongs to ${dest.site}.`;
   }
+  if (URGES.test(prefix)) return `This address is made to look like a warning about your account. The form belongs to ${dest.site}.`;
   if (labels.some((l) => opaque(l) && l.length > 9) && prefix.length >= 12 || prefix.length >= 18 && /(?:signin|log[-]?in|unlock|account|recover|verif|checkout|payment|security).*[-\d].*\d/.test(prefix)) {
     return `The front of this address is a long code. The form belongs to ${dest.site}.`;
   }
