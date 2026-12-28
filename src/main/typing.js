@@ -211,6 +211,8 @@ const place = ({ input }, { x, y, w, h }) => ({ x, y, w, h, hwnd: input.foregrou
 async function typeInto(bob, text, { signal, notes = [], shot, once = false, expect = null }) {
   const { input } = bob, enter = /\n$/.test(text), line = enter ? text.slice(0, -1) : text;
   const it = line ? await ready(bob, text, { signal, notes, expect }) : null;
+  // The page may have gone on to its password since the step was looked at, as after the Enter of the line before.
+  if (it?.password) throw new Error('that is a password field, so nothing was typed; ask the user to type it themselves');
   if (enter) moved(bob); // Enter goes on to something new
   let box = it && line.length <= LONG && !/[\n\t]/.test(line) ? { ...it, zone: zoneOf(it, front(bob)) } : null;
   if (!isBox(box) || box.value.length > LONG) return line ? unread(bob, it, text, signal) : void (await input.type(text, signal));

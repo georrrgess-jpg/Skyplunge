@@ -250,3 +250,11 @@ test('the look before the first letter takes one answer of Windows, and no time 
     assert.ok(before.sort((a, b) => a - b)[2] < 80, `${exe}: ${before.map(Math.round)}`); // 20 of it is the answer itself
   }
 });
+
+test('a page that has gone on to its password since the step was looked at gets no letter', async (t) => {
+  const b = await browser(t, [{ title: 'Shop', boxes: [{ name: 'Name', x: 500, y: 200 }, { name: 'Password', x: 500, y: 300, password: true }] }]);
+  b.focusOn(b.box('Password'));
+  b.uia.focusedIsPassword = async () => false; // as it was a moment ago
+  await assert.rejects(typeInto(b.agent, 'Dana Miller', { signal: new AbortController().signal, notes: [] }), /password field, so nothing was typed/);
+  assert.ok(!b.log.some((l) => /^type/.test(l)), b.log.join());
+});
