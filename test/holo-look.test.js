@@ -1,0 +1,93 @@
+'use strict';
+// How a hologram is built up and lit: the ready models as the page makes them, and a PC that is too weak for all of it.
+require('./own-home');
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { bench, modules, until } = require('./holo-rig');
+const { MODELS, known } = require('../src/main/holo/models');
+const { opens } = require('../src/main/parts/holo');
+const { build, linesOf } = require('../src/main/holo/parse');
+
+const NEW = ['skeleton', 'lungs', 'brain', 'tooth', 'jet engine', 'bicycle', 'microscope', 'watch movement', 'lock', 'electric motor', 'guitar', 'sailing ship', 'bridge', 'dinosaur'];
+
+test('fourteen more things stand there at once: with named parts that say something, a cut or a way apart, and nothing broken in them', async () => {
+  const { T, body: { Body } } = await modules(), v = new T.Vector3();
+  for (const name of NEW) {
+    const m = known(name), named = m.parts.filter((p) => !p.quiet);
+    assert.ok(named.length >= 5 && named.length <= 16, `${name}: ${named.length} names`);
+    for (const p of named) assert.ok(p.note, `${name}: ${p.name} says nothing`);
+    const b = new Body(structuredClone(m));
+    assert.ok(opens(m) || b.canPart, `${name} can neither be cut open nor taken apart`);
+    assert.ok(b.canPart, `${name} cannot be taken apart`);
+    for (const k of [0, 1]) {
+      b.place(0, k, Infinity);
+      b.root.updateMatrixWorld(true);
+      for (const x of b.parts) for (const mesh of x.meshes) {
+        const at = mesh.geometry.attributes.position;
+        for (let i = 0; i < at.count; i += Math.max(1, Math.floor(at.count / 40))) {
+          v.fromBufferAttribute(at, i).applyMatrix4(mesh.matrixWorld);
+          assert.ok(Number.isFinite(v.x + v.y + v.z) && v.length() < 40, `${name}: ${x.p.name}`);
+        }
+      }
+    }
+    b.free();
+  }
+});
+
+test('asked for in the usual words, they come and cost nothing', async (t) => {
+  const { say, on, asked } = bench(t);
+  for (const [text, title] of [['show me a hologram of a jet engine', /jet engine/i], ['show me a human skeleton in 3D', /skeleton/i], ['make a 3D hologram of a t-rex', /tyrannosaur|dinosaur|rex/i], ['create a hologram of a guitar', /guitar/i]]) {
+    assert.ok(await say(text), text);
+    await until(() => title.test(on()?.title || ''));
+  }
+  assert.equal(asked.length, 0);
+});
+
+test('the thing flies together, the lowest first, and stands whole after a moment', async () => {
+  const { body: { Body } } = await modules(), b = new Body(structuredClone(known('bicycle')));
+  const at = (e) => (b.place(0, 0, e), b.parts.map((x) => x.hold.position.clone())), rest = at(Infinity), begin = at(0.05), end = at(6);
+  assert.ok(begin.some((p, i) => p.distanceTo(rest[i]) > 0.3));
+  assert.ok(end.every((p, i) => p.distanceTo(rest[i]) < 1e-6));
+  assert.ok(b.parts.every((x) => x.hold.scale.x === 1));
+});
+
+test('a PC that is too slow gets a simpler picture, a short stumble changes nothing', async () => {
+  const { stage: { Pace } } = await modules();
+  const feed = (ms, n) => { const p = new Pace(); let down = 0; for (let i = 0; i < n; i++) down += p.next(ms(i), 17); return down; };
+  assert.equal(feed(() => 17, 200), 0);
+  assert.equal(feed((i) => (i % 9 ? 17 : 120), 200), 0); // now and then a late one
+  assert.ok(feed(() => 40, 18) === 1 && feed(() => 90, 18) === 2);
+  assert.equal(feed((i) => (i === 5 ? 5000 : 17), 60), 0); // the window was hidden
+});
+
+test('taken in hand, it stops turning until they want it to turn again', async (t) => {
+  const { api, heard, say, on } = bench(t);
+  await say('show me a hologram of a guitar');
+  await until(() => on());
+  assert.equal(api.state().turn, true);
+  heard['holo:hold'](true);
+  heard['holo:hold'](false);
+  assert.equal(api.state().turn, false);
+  heard['holo:act']({ name: 'spin' });
+  assert.equal(api.state().turn, true);
+});
+
+test('a model written out in lines and read again is the same thing', () => {
+  for (const name of ['house', 'castle', 'windmill']) {
+    const a = MODELS[name] && known(name), b = build(a.title, linesOf(a.parts));
+    assert.deepEqual(b.problems, [], name);
+    assert.deepEqual(b.parts.map((p) => p.name), a.parts.map((p) => p.name), name);
+    a.parts.forEach((p, i) => p.at.forEach((v, k) => assert.ok(Math.abs(v - b.parts[i].at[k]) < 0.01, `${name}: ${p.name}`)));
+  }
+});
+
+test('wood runs along a board, whichever way the board lies', async () => {
+  // The rings of the grain are as wide as the board, not as it is thick: else a shelf looks like cork.
+  const { look: { fibres } } = await modules(), { scene } = require('../src/main/buildplan/scene'), { plan } = require('../src/main/buildplan/pieces');
+  for (const [end, along, wide] of [['Side', 'y', 2], ['Shelf', 'x', 2], ['Back', 'y', 0]]) {
+    const p = scene(plan('bookshelf', {})).parts.find((q) => q.name.endsWith(end)), f = fibres(p);
+    assert.equal(p.along, along);
+    assert.equal(f.long[along], 1);
+    assert.ok(Math.abs(f.wide - 1 / p.size[wide]) < 1e-6, `${end}: ${f.wide}`);
+  }
+});

@@ -170,7 +170,7 @@ function frame(o) {
   b.bought('Glass', { long: Math.max(w, h) - 2, wide: Math.min(w, h) - 2, thick: 2, lie: h >= w ? 'yxz' : 'xyz', at: [0, y, -t / 2 - 1], from: [0, 0, -1], look: 'glass' });
   b.piece('Back board', { long: Math.max(w, h) - 2, wide: Math.min(w, h) - 2, thick: 3, lie: h >= w ? 'yxz' : 'xyz', at: [0, y, -t / 2 - 5], from: [0, 0, -1], stock: 'thin' });
   b.also(`Glass or acrylic, 2 mm, ${u.size([w - 2, h - 2])}`, 1).also('Turning clips with screws', 4).also('Hook for the back', 1);
-  return b.finish({ id: 'frame', title: 'Picture frame', about: `For a picture of ${u.size([w, h])}. Outside it is ${u.size([u.round(W), u.round(H)])}.`, size: [W, H, o.d], tools: ['Mitre saw or mitre box', 'Band clamp'], safety: ['Glass edges cut: wear gloves, and let the shop cut it for you.', EYES], notes: [] });
+  return b.finish({ id: 'frame', title: 'Picture frame', about: `For a picture of ${u.size([w, h])}. Outside it is ${u.size([u.round(W), u.round(H)])}.`, size: [W, H, o.d], asks: [w, h], tools: ['Mitre saw or mitre box', 'Band clamp'], safety: ['Glass edges cut: wear gloves, and let the shop cut it for you.', EYES], notes: [] });
 }
 
 function box(o) {

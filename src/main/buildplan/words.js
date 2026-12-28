@@ -22,7 +22,7 @@ const lines = {
     if (j.kind === 'pocket') return [`Pocket holes: ${first}`, `Drill ${n === 1 ? 'a slanted hole' : `${n} slanted holes`} into the inside of the ${name(a)} with the jig, set to ${u.len(a.t)}. Glue the end, clamp it, and drive the screws from the inside, where nobody sees them.`];
     if (j.kind === 'nail') return [`Nails: ${first}`, `Put the nails in the middle of the edge under it, ${u.len(Math.max(1, u.round(b.t / 2)))} from the outside. Lean them a little: that holds better.`];
     if (j.kind === 'mitre') return ['Corner at 45 degrees', 'Put a little glue on both ends, wait a minute, and put on some more: ends of wood drink it. Press them together, wipe off what comes out, and leave it overnight.'];
-    return [`Screws: ${first}`, `Drill ${n === 1 ? 'one hole' : `${n} holes`} of ${bit} through the ${name(a)}${n > 1 ? `, the outer ones ${u.len(u.round(endOf(j, a, b)))} from the end` : ', in the middle'}. Widen them at the top so that the heads sink in. Glue, clamp, and drive in ${screwName(j, u).replace('Wood screws, ', 'screws of ')}.`];
+    return [`Screws: ${first}`, `Drill ${n === 1 ? 'one hole' : `${n} holes`} of ${bit} through the ${name(a)}${a.turn ? '' : n > 1 ? `, the outer ones ${u.len(u.round(endOf(j, a, b)))} from the end` : ', in the middle'}. Widen ${n > 1 ? 'them at the top so that the heads sink in' : 'it at the top so that the head sinks in'}. Glue, clamp, and drive in ${screwName(j, u).replace('Wood screws, ', 'screws of ')}.`];
   },
   /** What he says at a step */
   step(plan, i) {

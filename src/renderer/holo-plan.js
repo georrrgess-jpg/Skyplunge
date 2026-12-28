@@ -47,6 +47,7 @@ export class PlanView {
     const was = this.plan;
     this.plan = model.plan || null;
     this.body = body;
+    this.by = model.by || 1; // mm for each step of the model
     this.el.hidden = this.dims.hidden = !this.plan;
     this.holo.classList.toggle('planned', this.on);
     if (!this.on) return;
@@ -142,7 +143,8 @@ export class PlanView {
     // The end of the joint that is nearest to whoever looks, as in the middle of a long board there is nothing to be seen
     if (fix) { const i = fix.p.joints.lastIndexOf(joint.k), first = fix.p.joints.indexOf(joint.k), q = [first, i].map((n) => new T.Vector3(...fix.p.places[n].slice(0, 3))).sort((u, v) => v.z - u.z || v.x - u.x)[0]; this.at.lerp(q, 0.8); }
     this.gap = fix ? fix.p.long * 1.5 : 0;
-    this.wide = clamp(Math.max(...[a, b].map((x) => { const s = x.box.getSize(new T.Vector3()).toArray().sort((u, v) => u - v); return s[1] * 1.7; }), this.gap * 3.4), 0.22, 1.1); // how much is to be seen, in steps of the model
+const mm = 1 / this.by, less = Math.min(...[a, b].map((x) => x.box.getSize(new T.Vector3()).toArray().sort((u, v) => u - v)[1]));
+    this.wide = clamp(Math.max(230 * mm, less * 1.5, this.gap * 3.4), 0.26, 1.9); // how much is to be seen, in steps of the model
     // From where both can be seen: the side that the screws go in at, and what lies behind it
     const [x, y, z] = joint.look, right = joint.at[0] > 0.02 ? 1 : -1, az = Math.abs(y) > 0.5 ? right * 0.8 : Math.abs(x) > 0.5 ? Math.sign(x) * 0.72 : z > 0 ? right * 0.95 : right * 2.2;
     this.view = { yaw: -az, pitch: y > 0.5 ? 0.62 : y < -0.5 ? -0.34 : 0.34 };
@@ -187,12 +189,14 @@ export class PlanView {
     const lines = [
       [front.p, at(front.x === X[0] ? X[1] : X[0], low, front.z), 0], [side.p, at(side.x, max.y, side.z), 1], [front.p, at(front.x, low, front.z === Z[0] ? Z[1] : Z[0]), 2],
     ];
+    // What reaches beyond the body, as a roof does, must not lie under the line for its height.
+    const b = this.body.box, edge = Math.min(...[0, 1, 2, 3, 4, 5, 6, 7].map((n) => at(n & 1 ? b.max.x : b.min.x, n & 2 ? b.max.y : b.min.y, n & 4 ? b.max.z : b.min.z).x));
     if (!this.marks) this.marks = lines.map(() => { const g = document.createElementNS(NS, 'g'), a = document.createElementNS(NS, 'path'), t = document.createElementNS(NS, 'text'); g.append(a, t); dims.append(g); return { g, a, t }; });
     lines.forEach(([a, b, i], n) => {
       const { g, a: path, t } = this.marks[n], dx = b.x - a.x, dy = b.y - a.y, long = Math.hypot(dx, dy) || 1;
       let nx = -dy / long, ny = dx / long;
       if ((i === 1 ? nx : ny * 4 + nx * Math.sign((a.x + b.x) / 2 - mid.x)) * (i === 1 ? 1 : -1) > 0) (nx = -nx), (ny = -ny); // away from the thing
-      const off = 26, p = { x: a.x + nx * off, y: a.y + ny * off }, q = { x: b.x + nx * off, y: b.y + ny * off }, text = this.plan.dims[i], room = text.length * 8.2 + 14, ux = dx / long, uy = dy / long, c = { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }, gap = long > room + 24 ? (Math.abs(ux) * room + Math.abs(uy) * 24) / 2 : 0, f = (v) => v.toFixed(1), tick = (o) => `M${f(o.x + nx * 5)} ${f(o.y + ny * 5)}L${f(o.x - nx * 5)} ${f(o.y - ny * 5)}`;
+      const off = i === 1 ? Math.max(26, a.x - edge + 20) : 26, p = { x: a.x + nx * off, y: a.y + ny * off }, q = { x: b.x + nx * off, y: b.y + ny * off }, text = this.plan.dims[i], room = text.length * 8.2 + 14, ux = dx / long, uy = dy / long, c = { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }, gap = long > room + 24 ? (Math.abs(ux) * room + Math.abs(uy) * 24) / 2 : 0, f = (v) => v.toFixed(1), tick = (o) => `M${f(o.x + nx * 5)} ${f(o.y + ny * 5)}L${f(o.x - nx * 5)} ${f(o.y - ny * 5)}`;
       g.classList.toggle('off', long < 14);
       path.setAttribute('d', `${tick(p)}${tick(q)}M${f(p.x)} ${f(p.y)}L${f(c.x - ux * gap)} ${f(c.y - uy * gap)}M${f(c.x + ux * gap)} ${f(c.y + uy * gap)}L${f(q.x)} ${f(q.y)}`);
       const push = gap ? 0 : 16;
@@ -218,7 +222,7 @@ export class PlanView {
       foot.append(paper());
     } else if (i < 0) {
       const step = (axis, by, name) => el('button', { className: 'nudge', ariaLabel: `${name} ${by < 0 ? 'less' : 'more'}`, onclick: () => send('size', { axis, by }) }, by < 0 ? '−' : '+');
-      page.append(el('h2', {}, 'How large?'), el('div', 'sizes', ...plan.sizes.map((s) => el('div', {}, el('span', {}, s.name), s.set && step(s.axis, -1, s.name), el('b', {}, s.text), s.set && step(s.axis, 1, s.name))), plan.shelves ? el('div', {}, el('span', {}, 'Shelves'), step('shelves', -1, 'Shelves'), el('b', {}, String(plan.shelves)), step('shelves', 1, 'Shelves')) : null));
+      page.append(el('h2', {}, plan.asks || 'How large?'), el('div', 'sizes', ...plan.sizes.map((s) => el('div', {}, el('span', {}, s.name), s.set && step(s.axis, -1, s.name), el('b', {}, s.text), s.set && step(s.axis, 1, s.name))), plan.shelves ? el('div', {}, el('span', {}, 'Shelves'), step('shelves', -1, 'Shelves'), el('b', {}, String(plan.shelves)), step('shelves', 1, 'Shelves')) : null));
       if (plan.woods.length > 1) page.append(el('h2', {}, 'Which wood?'), el('div', 'woods', ...plan.woods.map((w) => el('button', { ariaPressed: String(w.id === plan.wood), onclick: () => send('wood', { value: w.id }) }, w.name[0].toUpperCase() + w.name.slice(1)))));
       page.append(el('div', 'units', ...[['cm', 'Centimetres'], ['in', 'Inches']].map(([id, name]) => el('button', { ariaPressed: String(plan.kind === id), onclick: () => send('unit', { value: id }) }, name))));
       foot.append(button('main', 'next', 'Start building', () => send('next')), el('small', {}, `${plan.steps.length} steps, ${plan.count} pieces`));

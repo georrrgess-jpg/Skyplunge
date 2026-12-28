@@ -107,7 +107,7 @@ function measureOf(k, much = '') {
 }
 
 const tone = (hex, by) => `#${[1, 3, 5].map((i) => Math.max(0, Math.min(255, Math.round(parseInt(hex.slice(i, i + 2), 16) * by))).toString(16).padStart(2, '0')).join('')}`;
-const clear = (p) => p.finish === 'glass' || p.finish === 'glow' || p.cuts !== undefined || p.skin || /\b(?:windows?|glass|ground|grass|water|sea|garden|tree|leaves|sky)\b/i.test(p.name);
+const clear = (p) => p.finish === 'glass' || p.finish === 'glow' || p.cuts !== undefined || p.skin || /\b(?:windows?|glass|ground|grass|lawn|soil|earth|sand|road|path|river|snow|water|sea|garden|tree|leaves|sky)\b/i.test(p.name);
 
 /** Things that Bob can put on without being told how they are made. [height, width, depth] of the part they go on, as shares. @returns lines around 0 0 0: x to the side, y up, z out of the wall */
 const THINGS = {
@@ -230,6 +230,20 @@ function apart(p, way, d) {
   return out;
 }
 
+const solidSize = (line) => { const p = readPart(line); return typeof p === 'string' ? [0] : p.size.slice(0, 2); };
+/** Where on a wall there is still room for something this wide: as near as can be to where it was meant to go. */
+function beside({ parts, all, room, out, along, mid, y, half, wide }, want) {
+  const k = Math.abs(along[0]) > 0.5 ? 0 : 2, o = 2 - k, face = out[o] > 0 ? room.max[o] : room.min[o], taken = [];
+  for (const p of parts) {
+    const r = roomOf(p.id && all.includes(p) ? all : [p], [p]), deep = room.max[o] - room.min[o];
+    if (r.max[o] < face - deep * 0.06 || r.min[o] > face + deep * 0.06 || r.max[1] < y - half || r.min[1] > y + half || r.max[k] - r.min[k] > wide * 0.8) continue;
+    taken.push([r.min[k] - mid[k], r.max[k] - mid[k]].map((v) => v * along[k]).sort((a, b) => a - b));
+  }
+  const ok = (x) => taken.every(([a, b]) => x + half < a || x - half > b) && Math.abs(x) + half < wide * 0.5;
+  for (let d = 0; d < wide; d += wide / 60) for (const x of [want + d, want - d]) if (ok(x)) return x;
+  return want;
+}
+
 /** Puts one of THINGS where it belongs on the largest part */
 function put(parts, w, solid) {
   const thing = w.thing.replace(/s$/, ''), kind = SAME[w.thing] || SAME[thing] || thing, bodies = solid.filter((p) => !clear(p) && !p.quiet), body = (bodies.length ? bodies : solid).sort((a, b) => bulk(roomOf(parts, [b])) - bulk(roomOf(parts, [a])))[0];
@@ -267,7 +281,8 @@ function put(parts, w, solid) {
       add_(spec.lines, [x, y, z]);
     } else {
       const yaw = { front: 0, right: 90, back: 180, left: -90 }[side] ?? 0, out = turnBy([0, yaw, 0]).map((r) => r[2]), along = turnBy([0, yaw, 0]).map((r) => r[0]), y = side === 'bottom' ? room.min[1] : spec.low ? room.min[1] : mid[1] + span[1] * 0.08, wide = yaw % 180 ? span[2] : span[0];
-      const at = [0, 1, 2].map((k) => (k === 1 ? y : mid[k] + along[k] * off * wide)), probe = spec.low ? [at[0], y + span[1] * 0.15, at[2]] : at;
+      const half = Math.max(...solidSize(spec.lines[0])) * 0.56, free = beside({ parts: [...solid.filter((p) => p !== body), ...fresh], all: parts, room, out, along, mid, y, half, wide }, off * wide);
+      const at = [0, 1, 2].map((k) => (k === 1 ? y : mid[k] + along[k] * free)), probe = spec.low ? [at[0], y + span[1] * 0.15, at[2]] : at;
       let t = Math.max(...span) * 1.5;
       for (let k = 0; k < 60; k++) { const d = inside.far(add(probe, out, t)); if (d < span[1] * 0.002) break; t -= Math.max(d * 0.9, span[1] * 0.002); if (t < 0) { t = (yaw % 180 ? span[0] : span[2]) / 2; break; } }
       add_(spec.lines, add(at, out, t + Math.min(...span) * 0.004), yaw);

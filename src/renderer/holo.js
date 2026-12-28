@@ -225,7 +225,7 @@ function letter() {
   for (const [, s] of all) if (s.side && !s.hid) many[s.side < 0 ? 'left' : 'right']++;
   const list = [], taken = [], out = geo.s * clamp(reachNow() * 0.5 + 0.07, 0.4, 0.78);
   for (const [x, s] of all) {
-    const p = seat(x), on = x === picked, off = !shown || !model || !(want.names || on) || (picked && !on && !near) || (x.late && x.hold.scale.x < 0.9) || (!near && !on && !s.seen);
+    const p = seat(x), on = x === picked, off = !shown || !model || !(want.names || on) || (picked && !on && !near) || (x.late && x.hold.scale.x < 0.9) || (!near && !on && !s.seen) || (planner.joint && !s.touch);
     s.el.classList.toggle('off', off);
     s.g.classList.toggle('off', off || near);
     s.el.classList.toggle('on', on);
@@ -747,6 +747,7 @@ bobApi.on('holo:plan', (m) => {
   const was = planner.joint;
   Object.assign(want, { apart: 0, cut: 0, ...(planner.near || was ? { zoom: 1 } : {}) });
   planner.go(m);
+  for (const s of signOf.values()) Object.assign(s, { touch: null, spot: null, seen: false, missed: 0 }); // seen from elsewhere, another place of it is in sight
   if (planner.joint) (want.pitch = planner.view.pitch), (yawTo = toward(planner.view.yaw));
   else if (was) (want.pitch = model.tilt ?? 0.2), (yawTo = toward(model.turn ?? 0));
   else if (Number.isFinite(m.turn)) yawTo = toward(m.turn); // a step that is seen better from another side

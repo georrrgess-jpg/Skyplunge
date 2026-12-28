@@ -120,7 +120,7 @@ class Bench {
     const tools = ['Tape measure, pencil and square', o.wood === 'plywood' || o.wood === 'mdf' ? 'Circular saw with a guide, or have it cut in the shop' : 'Saw', 'Drill, 3 mm bit and countersink'.replace('3 mm', u.inches ? '1/8"' : '3 mm'), ...(joints.some((j) => j.kind === 'pocket') ? ['Pocket-hole jig'] : []), ...(nails ? ['Hammer'] : []), 'Two clamps', ...(more.tools || [])];
     const flat = buy(pieces, { wood: o.wood, kind: u.kind });
     steps.forEach((s, i) => (s.n = i + 1));
-    return { id: more.id, title: more.title, about: more.about || '', o, u, parts, steps, pieces, buy: flat.list, waste: flat.waste, big: flat.big, hardware, tools, safety: more.safety || [], notes: more.notes || [], size: more.size || [o.w, o.h, o.d], wood: this.wood };
+    return { id: more.id, title: more.title, about: more.about || '', o, u, parts, steps, pieces, buy: flat.list, waste: flat.waste, big: flat.big, hardware, tools, safety: more.safety || [], notes: more.notes || [], size: more.size || [o.w, o.h, o.d], ...(more.asks && { asks: more.asks }), wood: this.wood };
   }
 }
 

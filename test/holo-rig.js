@@ -21,7 +21,7 @@ async function modules() {
     globalThis.OffscreenCanvas ||= class { constructor(w, h) { Object.assign(this, { width: w, height: h }); } getContext() { return pen; } };
     globalThis.document ||= { createElement: () => new OffscreenCanvas(8, 8) };
     const load = (f) => import(pathToFileURL(path.join(dir, f)).href);
-    return { T: await import(three), shapes: await load('holo-shapes.js'), solid: await load('holo-solid.js'), body: await load('holo-body.js'), file: await load('holo-export.js'), stage: await load('holo-stage.js') };
+    return { T: await import(three), shapes: await load('holo-shapes.js'), solid: await load('holo-solid.js'), body: await load('holo-body.js'), file: await load('holo-export.js'), stage: await load('holo-stage.js'), look: await load('holo-look.js') };
   })());
 }
 /** The 3D file of a model, as the page makes it */

@@ -65,7 +65,7 @@
 
 #plan footer { display: grid; gap: 8px; padding: 12px 18px 18px; }
 #plan footer > small { text-align: center; }
-#plan footer button { display: flex; align-items: center; justify-content: center; gap: 7px; min-height: 42px; padding: 0 14px; border-radius: 14px; font-weight: 650; }
+#plan footer button { display: flex; align-items: center; justify-content: center; gap: 7px; min-height: 42px; padding: 0 10px; border-radius: 14px; font-weight: 650; white-space: nowrap; }
 #plan .main { background: linear-gradient(120deg, var(--lamp), color-mix(in srgb, var(--bob-2) 60%, white)); color: #17181d; }
 #plan .main:hover { filter: brightness(1.08); }
 #plan footer .quiet { background: rgba(255, 255, 255, 0.075); color: #f0f0ef; }
@@ -86,4 +86,4 @@
 :root[data-motion='less'] #plan :is(.page > *, button) { animation: none; transition: none; }
 :root[data-motion='less'] #dims { transition: none; }
 /* From close by, a board that goes on beyond the picture fades out, and is not cut off. */
-#space.closeup { mask: linear-gradient(transparent, #000 9%, #000 88%, transparent), linear-gradient(90deg, transparent, #000 9%, #000 88%, transparent); mask-composite: intersect; }
+#space.closeup { mask: linear-gradient(transparent 5%, #000 18%, #000 84%, transparent 96%), linear-gradient(90deg, transparent 1%, #000 14%, #000 86%, transparent 99%); mask-composite: intersect; }

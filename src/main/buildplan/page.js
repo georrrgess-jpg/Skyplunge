@@ -19,7 +19,7 @@ table{width:100%;border-collapse:collapse}th{padding:0 8pt 4pt 0;font-size:8.5pt
 .steps{display:grid;grid-template-columns:1fr 1fr;gap:16pt 22pt}.step{break-inside:avoid}.step svg{width:100%;border:.6pt solid #dcdee3;border-radius:6pt}.step h3{margin:7pt 0 2pt;font-size:11.5pt;font-weight:680}.step h3 b{display:inline-block;min-width:15pt;color:#b36d0c}.step p{font-size:10pt;margin:0 0 3pt}.step .how{color:#5d6678;font-size:9pt}
 .next{break-before:page}.next h2{margin-top:0}`;
 
-const amount = (h) => `${h.n > 1 || h.unit ? `${h.n} ` : ''}${h.unit ? `${h.unit}${/each/.test(h.unit) ? ', ' : ' of '}` : h.n > 1 ? '× ' : ''}${h.unit === 'bottle' ? h.name.toLowerCase() : h.name}`;
+const amount = (h) => /each/.test(h.unit) ? `${h.name}, ${h.n} ${h.unit}` : `${h.n > 1 || h.unit ? `${h.n} ` : ''}${h.unit ? `${h.unit} of ` : h.n > 1 ? '× ' : ''}${h.unit === 'bottle' ? h.name.toLowerCase() : h.name}`;
 
 /** @param plan see bench.js  @param o { fonts: false for a test }  @returns the page as HTML */
 function page(plan, { fonts = true } = {}) {
