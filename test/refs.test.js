@@ -430,3 +430,12 @@ test('the words with a request are only the words that were looked for', async (
   assert.equal(u.searchParams.get('iiurlwidth'), '500');
   assert.ok(!/cookie|authorization/i.test(JSON.stringify(asked[0][1].headers)));
 });
+
+test('every row of the privacy page has a sign that exists: one that is missing would empty the page', async () => {
+  const fs = require('node:fs'), path = require('node:path'), page = fs.readFileSync(path.join(__dirname, '../src/renderer/home/privacy.js'), 'utf8');
+  const { ICONS } = await import('../src/renderer/icons.js');
+  const rows = [...page.matchAll(/^ {2}\['(\w+)', '/gm)].map((m) => m[1]);
+  assert.ok(rows.length > 20);
+  for (const name of rows) assert.ok(ICONS[name], name);
+  assert.match(page, /Wikimedia Commons and Openverse/);
+});

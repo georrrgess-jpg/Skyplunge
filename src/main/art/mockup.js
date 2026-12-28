@@ -283,7 +283,7 @@ const methods = {
   },
   inCents: (usd) => (usd < 1 ? `${Math.max(1, Math.round(usd * 100))} cents` : `$${usd.toFixed(2)}`).replace(/^1 cents$/, '1 cent'),
   mockIdeas({ mock }) {
-    return [...(this.maker.model ? [{ id: 'paintit', label: `Paint it · about ${this.inCents(this.mockCost(mock))}`, say: 'paint it' }] : []), { id: 'layout', label: 'Another layout', say: 'another layout' }, { id: 'tint', label: 'Other colours', say: 'in other colours' }];
+    return [...(this.maker.model ? [{ id: 'paintit', label: `Paint it · about ${this.inCents(this.mockCost(mock))}`, say: 'paint it' }] : []), { id: 'layout', label: 'New layout', say: 'another layout' }, { id: 'tint', label: 'New colours', say: 'in other colours' }];
   },
   onMock(a, how) {
     const { mock: m } = this.version;

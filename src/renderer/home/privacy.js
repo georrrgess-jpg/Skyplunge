@@ -50,7 +50,7 @@ const OTHERS = [
   ['sun', 'Open-Meteo', 'The name of a town, for the weather.'],
   ['chart', 'ESPN and the BBC', 'Which team or league, or which kind of headlines.'],
   ['page', 'Wikipedia', 'The main words of a question an encyclopedia can answer, never one about you.'],
-  ['image', 'Wikimedia Commons and Openverse', 'What you want to see pictures of. They don’t learn who asks.'],
+  ['layout', 'Wikimedia Commons and Openverse', 'What you want to see pictures of. They don’t learn who asks.'],
   ['plug', 'What you connect', 'Your mail, calendar and apps, to do there what you ask.'],
   ['globe', 'Websites', 'Those I open for you, in your browser or in mine.'],
   ['gift', 'GitHub', 'Once a day the question which version of me is the newest.'],
