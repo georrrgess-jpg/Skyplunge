@@ -432,7 +432,7 @@ exports.SAID = {
   // Bob himself: how he is set, how he looks, and where in his window something is
   self: [
     'what are your settings?', 'what\'s your voice speed?', 'are you set to ask before sending?', 'make yourself bigger', 'use a green colour', 'move your bar to the other monitor',
-    'make your text larger', 'stop saying what you do', 'less motion', 'change your font', 'make yourself look calmer', 'reset your look', 'dark mode, bigger text and a slower voice',
+    'make your text larger', 'stop saying what you do', 'open your menu', 'which pages do you have?', 'can you be a bit bigger please', 'I want you in purple', 'are you always listening?', 'talk to me with the Windows voice', 'change your font', 'make yourself look calmer', 'reset your look', 'dark mode, bigger text and a slower voice',
     'I want you to look more playful', 'where do I change your voice?', 'change your voice', 'set your spending limit to 50 cents', 'raise your spending limit to 5 dollars', 'never ask me before sending',
     'start with Windows', 'turn on Rewind', '[after: turn on Rewind] [agreed] turn it off', 'turn off your sounds', 'what is your pace', 'work more thoroughly', 'use Firefox for links',
     // What goes on from a change is in self-does.test.js, where the settings really hold it.
@@ -461,6 +461,7 @@ exports.SAID = {
     'speak more slowly', 'talk faster',
   ],
   easier: [
+    'less motion',
     'talk a bit louder', 'speak up',
   ],
   books: [
