@@ -8,7 +8,7 @@ size and day, some with a slow day in between; the rules were tuned on seeds 1 t
 |---|---|---|---|---|
 | played, tuned on | 1752 | 91.7% | 93.4% | 1 : 6 |
 | played, held out | 5256 | 91.4% | 92.1% | 1 : 6 |
-| real work | 137 | 90.5% | – | 1 : 8 |
+| real work, three runs | 137 | 90.5 to 96.4% | – | 1 : 7 to 1 : 8 |
 
 For 504 of 5760 held-out jobs he said "I can't tell yet", because he had seen fewer than three of the kind.
 
