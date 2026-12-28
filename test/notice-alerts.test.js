@@ -159,3 +159,17 @@ test('“when it’s done” with a job of his going on beside is about that job
   d.talk.by = 'task-1';
   assert.equal(await d.ask('watch this page and tell me if it changes'), null);
 });
+
+test('asked while he waits for a step of theirs, he keeps an eye on the window as well, and his work is not asked about it', async (t) => {
+  const d = await page(t, 'Sign in - Example', 'Password');
+  d.script.push({ text: 'say Please sign in, then I’ll go on.\nwatch\n' }, { text: 'done Then I’ll leave it at that.\n' });
+  d.agent.send('read my mail');
+  assert.ok(await d.until(() => d.agent.watching, 3000));
+  const calls = d.requests.length;
+  await d.talk.submit('tell me when this window closes');
+  assert.ok(await says(d, /^I’ll tell you when “Sign in - Example” closes\.$/), d.captions.join(' | '));
+  assert.deepEqual([d.requests.length, d.agent.watching], [calls, true]);
+  d.world.close(1);
+  assert.ok(await says(d, /“Sign in - Example” is closed\./), d.captions.join(' | '));
+  await d.idle();
+});
