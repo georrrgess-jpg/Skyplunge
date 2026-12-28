@@ -51,7 +51,7 @@ export function river({ size = 92, accent = '#FFB020' } = {}) {
   let laid = '', spots = [], at = -1, came = false, state = null, resting = null;
   const x = new Spring(0, { stiff: 120, damp: 0.72 }), y = new Spring(0, { stiff: 120, damp: 0.72 });
   const move = mover(() => {
-    him.style.transform = `translate3d(${(x.at - size / 2).toFixed(1)}px, ${(y.at - size / 2).toFixed(1)}px, 0)`;
+    him.style.translate = `${(x.at - size / 2).toFixed(1)}px ${(y.at - size / 2).toFixed(1)}px`; // upright he is smaller, which must not shrink the way there
   });
   move.add(x, y);
 

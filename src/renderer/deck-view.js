@@ -434,10 +434,11 @@ $('ask').addEventListener('submit', (e) => {
 });
 $('ask').append(key('up', 'Send', () => $('ask').requestSubmit(), { bare: true, kind: 'main', label: 'Get it done' }));
 addEventListener('pointerdown', (e) => {
-  send('keys');
+  send('keys', { box: !!e.target.closest?.('input') });
   if (e.target === body) send('close'); // beside the sheet
 });
 addEventListener('keydown', (e) => {
+  // One press closes all of it, whatever is unfolded: two in a row mean "stop everything" to him.
   if (e.key === 'Escape') return void (e.preventDefault(), send('close'));
   const head = e.target.closest?.('.tg-head'), way = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
   if (!head || !way || e.altKey) return;

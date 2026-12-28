@@ -32,7 +32,7 @@ li:is([data-state='now'], [data-state='ask']) > .rv-node { background: transpare
 .rv-stages li[data-state='later'] > span { opacity: 0.86; }
 .rv-stages li[data-state='done'] > span { color: color-mix(in srgb, var(--cream) 74%, var(--dust)); }
 .rv-stages li:is([data-state='now'], [data-state='ask']) > span:not(.only-read) { color: var(--cream); font-size: var(--t-3); font-weight: var(--w-2); }
-.rv-him { position: absolute; left: 0; top: 0; width: var(--him); height: var(--him); pointer-events: none; will-change: transform; }
+.rv-him { position: absolute; left: 0; top: 0; width: var(--him); height: var(--him); pointer-events: none; will-change: translate; }
 .rv-him canvas { position: absolute; left: 50%; top: 50%; translate: -50% -50%; }
 .rv-halo { position: absolute; inset: -34%; border-radius: 50%; background: radial-gradient(closest-side, color-mix(in srgb, var(--bob) 34%, transparent), transparent); }
 .rv[data-state='asking'] .rv-halo { background: radial-gradient(closest-side, color-mix(in srgb, var(--amber) 40%, transparent), transparent); }
@@ -62,7 +62,7 @@ li:is([data-state='now'], [data-state='ask']) > .rv-node { background: transpare
 /* ------------------------------------------- one thing that goes on, as a tile --- */
 .tg { position: relative; display: flex; flex-direction: column; min-width: 0; border-radius: 20px; color: var(--cream); background: radial-gradient(170px 90px at 20px 10px, color-mix(in srgb, var(--hue) 15%, transparent), transparent), var(--tile); box-shadow: var(--tile-light); }
 .tg > .dk-bob { position: absolute; left: 4px; top: 4px; pointer-events: none; }
-.tg-head { display: flex; align-items: center; min-height: calc(50px * var(--text)); width: 100%; padding: 7px 14px 5px calc(12px + 38px * max(1, var(--text) * 0.9)); border-radius: inherit; text-align: left; }
+.tg-head { display: flex; align-items: center; min-height: calc(50px * var(--text)); width: 100%; padding: 7px 14px 5px 51px; border-radius: inherit; text-align: left; }
 .tg.plain .tg-head { padding-left: 14px; }
 .tg-says { display: grid; gap: 1px; min-width: 0; flex: 1; }
 .tg-title { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: var(--t-2); font-weight: var(--w-2); line-height: 1.28; letter-spacing: -0.006em; }

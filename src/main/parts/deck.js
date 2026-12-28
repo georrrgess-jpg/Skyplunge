@@ -14,7 +14,7 @@ const plain = (t) => String(t).trim().replace(/[‘’]/g, "'").replace(/[.!?\s]
 
 module.exports = (ctx) => {
   const { talk, agent, input, screen, settings, send, listen, windows, eyes } = ctx, parts = () => ctx.parts || {};
-  let win = null, ready = false, shown = false, focus = '', last = null, looking = null, gone = null, closing = false, before = null;
+  let win = null, ready = false, shown = false, focus = '', last = '', looking = null, gone = null, closing = false, before = null;
   let rects = [], over = false, asked = '', quiet = false, plan = null, began = [];
   const bar = () => windows().island;
 
@@ -41,6 +41,7 @@ module.exports = (ctx) => {
     const list = threads(), main = talk.jobs?.current?.id || '', live = plan && (!plan.title || !talk.jobs?.current || plan.title === talk.jobs.current.title);
     return { threads: list, main, plan: live ? { steps: plan.steps, at: plan.at } : null, began: live ? began : [] };
   };
+  const told = ({ now, revision, ...rest }) => JSON.stringify(rest); // the time alone is no news
   const state = () => ({ ...(crew()?.view?.() || { jobs: [], past: [], ask: null }), ...extra(), asks: asks(), now: Date.now() });
 
   // --- the bar ----------------------------------------------------------------------------------------------
@@ -54,8 +55,8 @@ module.exports = (ctx) => {
       if (now !== asked) (asked = now), send(bar(), 'deck:asks', JSON.parse(now));
       if (game !== quiet) send(bar(), 'deck:quiet', (quiet = game)); // over a match nothing opens by itself
       if (shown && ready) {
-        const next = JSON.stringify(state());
-        if (next !== last) (last = next), send(win, 'deck:state', JSON.parse(next));
+        const next = state(), of = told(next);
+        if (of !== last) (last = of), send(win, 'deck:state', next);
         look();
       }
     }, 60);
@@ -101,7 +102,8 @@ module.exports = (ctx) => {
   }
   /** With the mouse or the keyboard he works on this very screen: then neither is taken from him. */
   const handsBusy = () => !!agent.running && !talk.jobs?.current?.moved;
-  const one = { name: 'everything he is doing', level: 1, win: () => win, shown: () => shown, away: () => close() };
+  // It sees to the keyboard itself, since the program they came from gets it back in whatever way it is closed.
+  const one = { name: 'everything I’m doing', win: () => win, shown: () => shown, take: (on, how) => keyboard(on, how), before: (id) => (id ? (before = id) : before) };
   ctx.reach?.add(one);
 
   /** @param o { id: the job or question that is looked at } */
@@ -110,27 +112,32 @@ module.exports = (ctx) => {
     create();
     if (shown) return ready && send(win, 'deck:focus', id), true;
     shown = true;
-    last = null;
     win.setBounds(area());
     if (ready) begin();
     return true;
   }
   function begin() {
     send(win, 'settings', settings.view?.() || {});
-    last = JSON.stringify(state());
-    send(win, 'deck:show', { focus, state: JSON.parse(last) });
+    const now = state();
+    last = told(now);
+    send(win, 'deck:show', { focus, state: now });
     win.setIgnoreMouseEvents(false);
     win.showInactive();
     win.setAlwaysOnTop(true, 'screen-saver', 1);
     bar()?.moveTop?.();
     send(bar(), 'deck:shown', true);
-    if (!handsBusy()) keyboard();
+    if (!handsBusy()) keyboard(); // who writes in his own box asks for it by a click
     look();
   }
-  function keyboard() {
-    if (!shown || !ctx.reach || win.isFocused?.()) return;
-    before = input.foreground?.();
-    ctx.reach.go(one);
+  function keyboard(on = true, { back = true } = {}) {
+    if (!mine() || (on && !shown)) return;
+    if (on) before ||= input.foreground?.() || null;
+    win.setFocusable?.(on);
+    if (on) input.focusOwn?.(win);
+    win.setAlwaysOnTop(true, 'screen-saver', 1); // changing focusability can drop this
+    if (on) return;
+    if (back && before) input.focusWindow?.(before);
+    before = null;
   }
   function close() {
     if (!shown) return false;
@@ -141,8 +148,8 @@ module.exports = (ctx) => {
     crew()?.handlers?.look?.('');
     send(bar(), 'deck:shown', false);
     if (!mine()) return true;
-    if (ctx.reach?.at === one) ctx.reach.leave(one);
-    else if (win.isFocused?.() && before) input.focusWindow?.(before);
+    if (win.isFocused?.() !== false) keyboard(false);
+    else before = null;
     win.setIgnoreMouseEvents(true);
     send(win, 'deck:hide');
     clearTimeout(gone);
@@ -193,17 +200,20 @@ module.exports = (ctx) => {
     if (shown) begin();
   });
   hear('close', () => close());
-  hear('keys', () => keyboard());
+  hear('keys', ({ box } = {}) => (box || !handsBusy()) && keyboard());
   hear('look', (id) => ((focus = String(id || '')), crew()?.handlers?.look?.(focus)));
-  hear('thread', ({ id, action, value } = {}) => tried(() => talk.threads?.act?.(String(id), String(action), value)));
+  function act(id, action, value) {
+    const got = talk.threads?.act?.(String(id), String(action), value);
+    if (got?.ok === false && got.why) throw new Error(got.why);
+  }
+  hear('thread', ({ id, action, value } = {}) => tried(() => act(id, action, value)));
   hear('answer', ({ id, yes } = {}) => reply(String(id), yes === true));
   const DOES = new Set(['pause', 'resume', 'pauseAll', 'drop', 'first', 'now', 'tell', 'move', 'on', 'show', 'start', 'open', 'copy', 'again']);
   hear('do', ({ what, data } = {}) => DOES.has(what) && tried(() => crew()?.handlers?.[what]?.(data)));
   hear('order', (ids) => tried(() => order(Array.isArray(ids) ? ids.slice(0, 40).map(String) : [])));
   async function tried(fn) {
     try {
-      const got = await fn();
-      if (got?.ok === false && got.why) throw new Error(got.why);
+      await fn();
     } catch (e) {
       send(win, 'deck:said', { text: e.message });
     }
@@ -217,13 +227,13 @@ module.exports = (ctx) => {
 
   // --- by asking -----------------------------------------------------------------------------------------------------
   talk.use?.({
-    order: 16.8, brief: true, own: true, // before the Workshop's own words, of which "what you're doing" stays there
+    order: 4.45, brief: true, own: true, // before his own pages, of which the Workshop keeps "what you're doing"; it is nothing to a job in hand
     match(text, { wasAsked = false } = {}) {
       const t = plain(text);
       if (SHUT.test(t)) return shown ? { care: 'now', run: async () => (close(), { answer: 'Okay.', voice: '' }) } : null;
       if (wasAsked || !OPEN.test(t)) return null;
       const some = threads().length || crew()?.view?.().jobs?.length || talk.jobs?.current;
-      if (!some) return /deck|threads/i.test(t) ? null : { care: 'soon', run: async () => ({ answer: 'I’m not doing anything just now.' }) }; // a deck may be their slides
+      if (!some) return /deck|threads/i.test(t) ? null : { care: 'soon', run: async () => (crew()?.openPage?.(), { answer: 'Nothing is going on just now. Here is what I did before.' }) }; // a deck may be their slides
       return { care: 'now', run: async () => (open(), { answer: 'Here is everything.' }) };
     },
   });
@@ -241,7 +251,7 @@ module.exports = (ctx) => {
   });
 
   return {
-    open, close, felt, extra, state, tell: tellAll, shown: () => shown,
+    open, close, felt, act, extra, state, tell: tellAll, shown: () => shown,
     /** For parts/crew.js: the window that somebody looks at his pictures in, and where to send them. */
     window: () => (shown ? mine() || null : null),
     shot: (shot) => shown && ready && send(win, 'deck:shot', shot),

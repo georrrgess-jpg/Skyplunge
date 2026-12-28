@@ -79,6 +79,7 @@ async function everyone(t, options) {
   add('compose');
   add('connections');
   add('crew');
+  add('deck');
   add('desk');
   add('dictation');
   add('easier');

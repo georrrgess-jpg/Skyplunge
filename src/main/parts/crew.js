@@ -752,6 +752,9 @@ module.exports = (ctx) => {
       if (run?.win) return void theDesk().bring(run.win.id);
       if (!ctx.parts.web?.showBrowser(String(id))) throw new Error('There is no window to show yet.');
     },
+    /** For the upper part of the page, see parts/deck.js. */
+    whole: () => void ctx.parts.deck?.open(),
+    thread: ({ id, action, value } = {}) => void ctx.parts.deck?.act(id, action, value),
     /** To the question of a helper that is told in between. */
     reply: ({ id, yes } = {}) => (asking.answer(id, yes === true), view()),
     answer: ({ id, yes } = {}) => void agent.answer(yes === true, yes === true ? '' : 'they said no', Number(id)),
