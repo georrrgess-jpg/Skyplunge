@@ -404,8 +404,11 @@ const begin = async (agent, cmd, { batch }) => {
   if (cmd.items) cmd.items = itemsLeft(agent, cmd, batch), (cmd.count = cmd.items.length);
   if (agent.reviewRounds && (await agent.reviewRounds(cmd, batch)) === false) return batch.deny('the repeated steps');
   const rounds = Object.assign(new Rounds(cmd), { heard: agent.heard });
-  if (agent.granted && counts(agent.grantedFor, cmd.count)) rounds.blessed = agent.grantedFor;
-  if (cmd.count > 1) agent.granted = false; // from here on it is the repetition that knows what was allowed
+  // What stands in quotation marks is a name, and "Sendai" agrees to nothing. For a single one that he does by himself, see
+  // parts/many.js, the question covers no more than it said either.
+  const followed = cmd.count === 1 && batch.known;
+  if (agent.granted && (followed || counts(agent.grantedFor, cmd.count))) rounds.blessed = String(agent.grantedFor).replace(/“[^”]*”/g, '');
+  if (cmd.count > 1 || followed) agent.granted = false; // from here on it is the repetition that knows what was allowed
   batch.block = rounds;
   agent.batch = batch;
   if (!cmd.command) return;

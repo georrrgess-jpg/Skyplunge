@@ -4,7 +4,8 @@
 // by himself, the way the first one went: counted, checked round by round, and to be stopped at any time.
 const { manyOf, rowsOf, plain, firstOf, wayOf, roundsOf, MOST } = require('../routes/many');
 const { secretText } = require('../evidence/sensitive');
-const { labelRisk } = require('../risk');
+const { assess, labelRisk } = require('../risk');
+const { parseLine } = require('../parser');
 
 const IN_THE_BAR = 5; // so many can be read in a question; more of them are shown as a list in his window
 const RECENT_MS = 30 * 60e3;
@@ -25,22 +26,30 @@ module.exports = (ctx) => {
   };
   const names = (rows) => list(rows.map((r) => `“${short(r[0])}”`));
 
+  /** What is risky in a line: the button that it presses, or an Enter that sends in the window in front. */
+  function riskOf(line) {
+    if (/^press\s/.test(line)) return labelRisk(line.replace(/^press\s+/, ''));
+    if (!/^(?:type|key)\s/.test(line)) return '';
+    return labelRisk(assess(parseLine(line), { windowTitle: agent.input.foregroundTitle(), typed: 'x' }) || '');
+  }
+
   /** The question before the others are done. It names what is risky in it, so that this one yes covers that too. */
   function question(rows, lines = []) {
-    const n = rows.length, risky = lines.map((l) => (/^press\s/.test(l) ? labelRisk(l.replace(/^press\s+/, '')) : '')).find(Boolean);
+    const n = rows.length, risky = lines.map(riskOf).find(Boolean);
     return n === 1 ? `${risky ? `${upper(risky.toLowerCase())} that` : 'The same'} for ${names(rows)} too?` : `${risky ? `${upper(risky.toLowerCase())} the same for these ${n}` : `The same for these ${n}`}${n > IN_THE_BAR ? '' : `: ${names(rows)}`}?`;
   }
 
   /** Does the others with the steps of the first one. */
   async function others(text, rows, way) {
+    const asked = question(rows, way.lines); // once: what they say yes to is what counts, whatever is in front by then
     const { request, epoch } = talk, before = jobs.last?.trail?.text?.() || '', gone = () => talk.request !== request || talk.epoch !== epoch || !talk.active || agent.running;
     const start = () => {
       jobs.begin(text, { known: true });
       const n = rows.length + 1, all = rows.length === 1 ? 'That one is in as well.' : `Done, all ${n} of them.`;
-      agent.follow({ text, lines: roundsOf(rows, way.lines), done: all, how: HOW, before, ...(rows.length <= IN_THE_BAR && { granted: question(rows, way.lines) }) });
+      agent.follow({ text, lines: roundsOf(rows, way.lines), done: all, how: HOW, before, ...(rows.length <= IN_THE_BAR && { granted: asked }) });
     };
     if (rows.length > IN_THE_BAR && talk.review?.run) return void talk.review.run({ review: true }, start); // the list is the question
-    const { yes } = await agent.consent(question(rows, way.lines));
+    const { yes } = await agent.consent(asked);
     if (gone()) return;
     if (!yes) return void talk.emit('caption', { kind: 'done', text: 'Okay, I leave it at the first one.' });
     start();

@@ -167,3 +167,36 @@ test('what needs no model for one needs none for all of them', async (t) => {
   assert.equal(b.requests.length, 0);
   assert.equal(b.log.filter((l) => /search\?q=(?:sonder|petrichor)/.test(l)).length, 2, b.log.join());
 });
+
+test('in a chat the question for a single other one says that it sends, and a yes to “the same” alone is none to sending', async (t) => {
+  const chat = async (script) => {
+    const b = await page(t, 'Dana\nMark\n', ['Message']);
+    b.input.windows = [{ id: 1, title: 'Family - WhatsApp', exe: 'whatsapp', front: true }];
+    b.input.title = 'Family - WhatsApp';
+    b.script.push({ text: script });
+    await b.talk.submit('type each of these names on the page');
+    assert.match(String(await b.asked()), /^Send “Dana”\?/);
+    b.agent.answer(true);
+    await sleep(40);
+    return b;
+  };
+  const b = await chat('type Dana\\n\ndone Written.\n');
+  assert.match(String(await b.asked()), /^Send that for “Mark” too\?/);
+  const n = b.questions.length;
+  b.agent.answer(true);
+  await b.over();
+  assert.equal(b.questions.length, n, 'which is then enough');
+  assert.equal(b.typed().length, 2);
+  // The same yes says nothing about a step that the question did not name.
+  const other = await page(t, 'Dana\nMark\n', ['Message']);
+  other.script.push({ text: 'type Dana\\n\ndone Written.\n' });
+  await other.talk.submit('type each of these names on the page');
+  assert.match(String(await other.asked()), /^The same for “Mark” too\?/);
+  other.input.windows = [{ id: 1, title: 'Family - WhatsApp', exe: 'whatsapp', front: true }];
+  other.input.title = 'Family - WhatsApp';
+  other.agent.answer(true);
+  await sleep(200);
+  assert.match(String(other.agent.approval?.question), /^Send “Mark”\?/);
+  other.agent.answer(false);
+  await other.over();
+});
