@@ -83,6 +83,7 @@ const tips = {
   spaces: 'Save how your windows stand, and get them back with one sentence.',
   connections: 'Your accounts. I only look into the ones you connect.',
   files: 'Ask what stands in your own documents.',
+  photos: 'Say “Show me my photos from Italy”, then “without people” or “make an album of these”.',
   rewind: 'Find what you had open before.',
   widgets: 'Timers, lists and notes that stay on your screen.',
   privacy: 'What stays on this PC, what goes out, and how to delete it.',

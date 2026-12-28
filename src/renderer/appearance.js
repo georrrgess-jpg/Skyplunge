@@ -23,6 +23,7 @@ export const TOOLS = {
   dinner: ['Dinner planner', 'A week of dinners and the shopping list'],
   movies: ['Movie night', 'A film that suits everybody on the sofa'],
   files: ['Your files', 'Ask what stands in your own documents'],
+  photos: ['Your photos', 'Find a photo by what’s on it, where or when'],
   rewind: ['Rewind', 'Find something you had open before'],
   translation: ['Translate a window', 'Read a program or page in your language'],
   guard: ['Check a link', 'Find out whether a page or message is real'],

@@ -286,3 +286,15 @@ test('which pages were opened is a list of names and times, and one sentence awa
   b.ctx.settings.set({ keepUndo: 0 });
   assert.deepEqual(used.view(), {}, 'and who keeps no history has no such list');
 });
+
+test('what was made of their photos goes with one press, and never by “delete that”', async (t) => {
+  const b = await set(t), { photos, list, drop } = b.parts.photos;
+  fs.mkdirSync(photos.dir, { recursive: true });
+  fs.writeFileSync(photos.file, 'x');
+  assert.deepEqual(list().map((x) => x.id), ['photos']);
+  await b.say('delete that');
+  await b.say('delete what you just saved');
+  assert.ok(fs.existsSync(photos.file), 'it was made while they were away, and is not what they mean');
+  await drop('photos');
+  assert.deepEqual([list(), fs.existsSync(photos.file)], [[], false]);
+});

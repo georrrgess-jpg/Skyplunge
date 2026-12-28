@@ -124,6 +124,7 @@ async function everyone(t, options) {
   add('paperwork');
   add('pc');
   add('pdf');
+  add('photos');
   add('placing');
   add('play');
   add('recall');

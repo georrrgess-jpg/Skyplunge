@@ -60,6 +60,7 @@ const PAGES = [
   { name: 'dinner', title: 'Dinner planner', icon: 'dinner', at: 'everyday', words: 'meals weekly planning supper tonight recipes plates fridge shopping list cooking menu groceries grocery checklist' },
   { name: 'movies', title: 'Movie night', icon: 'movies', at: 'everyday', words: 'film pick watch series family cinema streaming television tv tonight' },
   { name: 'files', title: 'Your files', icon: 'folder', at: 'everyday', words: 'documents folders search pdf' },
+  { name: 'photos', title: 'Your photos', icon: 'photos', at: 'everyday', words: 'photo search pictures album memories find duplicates doubles people faces gallery' },
   { name: 'rewind', title: 'Rewind', icon: 'rewind', at: 'everyday', words: 'history yesterday seen site page open before find again timeline' },
   { name: 'translation', title: 'Translate a window', icon: 'translation', at: 'everyday', words: 'translate window translation language this screen text overlay original keep going' },
   { name: 'guard', title: 'Check a link', icon: 'guard', at: 'everyday', words: 'scam guard scams phishing is this real fraud suspicious links email website address protection' },
@@ -101,7 +102,7 @@ let how = {}, now = null, shortcut = ''; // his state, the job he is on, and the
 const pageOf = (name) => PAGES.find((p) => p.name === name), root = (name) => pageOf(name)?.of || name, house = (name) => pageOf(name)?.at || pageOf(root(name))?.at || '';
 // A focused button can contain a form value, an address or recognized text.
 // Even an in-memory Back entry must not keep a copy of those words.
-const PRIVATE = new Set(['documents', 'changes', 'manuscript', 'comments', 'doctor', 'pdf', 'programs', 'browserlink', 'calendar', 'writing', 'movies', 'dinner', 'paper', 'finish', 'paperwork', 'camera', 'evidence', 'translation', 'guard', 'sidekick', 'lessons']);
+const PRIVATE = new Set(['photos', 'documents', 'changes', 'manuscript', 'comments', 'doctor', 'pdf', 'programs', 'browserlink', 'calendar', 'writing', 'movies', 'dinner', 'paper', 'finish', 'paperwork', 'camera', 'evidence', 'translation', 'guard', 'sidekick', 'lessons']);
 // Keep a reference to each edited control, never its private contents. A saved
 // form is redrawn, so its old controls no longer count. Grocery checkmarks are
 // saved as they change. Pantry filters and replacement previews are temporary.

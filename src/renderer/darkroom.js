@@ -121,6 +121,44 @@ const DO = {
     img.close?.();
     return { bytes: out, w: c.width, h: c.height, from: { w: Math.round(W), h: Math.round(H) }, to };
   },
+  /**
+   * All that photo search needs of one photo, from opening it once.
+   * @param most of the preview, on its longer side; `faces` the same of the dots in which faces are looked for, 0 for none
+   * @returns { w, h, preview: webp, views: [its middle, all of it] as 224 x 224 x 3 bytes, gray: 17 x 16, sharp, big: { w, h, rgb } }
+   */
+  async photo({ bytes, most = 400, faces = 0, only = '' }) {
+    const img = await decode(bytes), W = img.width, H = img.height, dots = (c) => c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+    const rgb = (c) => {
+      const from = dots(c), out = new Uint8Array(c.width * c.height * 3);
+      for (let i = 0, k = 0; i < from.length; i += 4) (out[k++] = from[i]), (out[k++] = from[i + 1]), (out[k++] = from[i + 2]);
+      return out;
+    };
+    const fit = (n) => { const k = Math.min(1, n / Math.max(W, H)); return sized(img, W * k, H * k, '#ffffff'); };
+    try {
+      const big = faces ? fit(faces) : null, out = { w: W, h: H, big: big && { w: big.width, h: big.height, rgb: rgb(big) } };
+      if (only === 'faces') return out;
+      const S = 224, side = Math.min(W, H), small = sized(img, (W * S) / side, (H * S) / side, '#ffffff'), [mid, x] = canvas(S, S);
+      x.drawImage(small, -(small.width - S) / 2, -(small.height - S) / 2);
+      const gray = (c) => { const d = dots(c), g = new Float32Array(d.length / 4); for (let i = 0; i < g.length; i++) g[i] = 0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2]; return g; };
+      const preview = fit(most), g = gray(preview), w = preview.width;
+      let sum = 0, square = 0, n = 0;
+      for (let y = 1; y < preview.height - 1; y++) for (let i = 1; i < w - 1; i++) {
+        const at = y * w + i, edge = 4 * g[at] - g[at - 1] - g[at + 1] - g[at - w] - g[at + w];
+        (sum += edge), (square += edge * edge), n++;
+      }
+      return { ...out, preview: await bytesOf(preview, 'webp', 0.72), views: [rgb(mid), rgb(sized(img, S, S, '#ffffff'))], gray: Uint8Array.from(gray(sized(img, 17, 16, '#ffffff'))), sharp: n ? square / n - (sum / n) ** 2 : 0 };
+    } finally {
+      img.close?.();
+    }
+  },
+  /** One piece of a picture, as a square. @param box [x, y, w, h] as parts of the whole */
+  async piece({ bytes, box: [x, y, w, h], side = 160 }) {
+    const img = await decode(bytes), [c, to] = canvas(side, side), long = Math.max(w * img.width, h * img.height) * 1.5;
+    const cx = (x + w / 2) * img.width, cy = (y + h / 2) * img.height;
+    to.drawImage(img, cx - long / 2, cy - long / 2, long, long, 0, 0, side, side);
+    img.close?.();
+    return { bytes: await bytesOf(c, 'jpg', 0.85) };
+  },
   /** A picture out of a PDF, smaller. @param kind 'raw' for bare dots with n colours each */
   async shrink({ bytes, kind, w, h, n, most, quality }) {
     let img;

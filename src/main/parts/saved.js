@@ -60,6 +60,8 @@ module.exports = (ctx) => {
       drop: (id) => parts().desk.monitors.keep({ names: parts().desk.monitors.kept.names.filter((n) => n.name !== id) }),
       back: (x) => parts().desk.monitors.keep({ names: [...parts().desk.monitors.kept.names, x.raw] }),
     },
+    // What was made of their photos by itself, while they were away. The photos themselves are not Bob's to delete.
+    photos: { quiet: true, all: () => parts().photos?.list?.() || [], drop: (id) => parts().photos.drop(id) },
     deck: { all: () => parts().study?.decks?.decks.filter((d) => !d.example).map((d) => ({ id: d.id, name: d.name, at: d.made })), drop: (id) => parts().study.decks.remove(id), back: () => parts().study.decks.undo() },
     guide: { all: () => parts()['study-guides']?.guides?.all.map((g) => ({ id: g.id, name: g.title, at: g.made })), drop: (id) => asks('guides', 'remove', id), force: (id) => parts()['study-guides'].guides.remove(parts()['study-guides'].guides.get(id)), back: () => parts()['study-guides'].guides.undo() },
     sheet: { all: () => parts().sheets?.sheets?.all.map((s) => ({ id: s.id, name: s.title, at: s.made })), drop: (id) => asks('sheets', 'remove', id), force: (id) => parts().sheets.sheets.remove(parts().sheets.sheets.get(id)), back: () => parts().sheets.sheets.undo() },

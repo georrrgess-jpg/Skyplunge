@@ -353,8 +353,9 @@ test('what is new and privacy, as things stand', async (t) => {
   assert.match(p.words(), /Bob 4\.1\.0 is ready to install/);
   p.tell({ ...NEWS, newer: { version: '4.1.0' }, doing: 'loading', part: 0.5 });
   assert.match(p.words(), /50%/);
-  const v = { ear: 'name', working: false, live: false, approval: 'risky', updates: true, memory: { on: true, count: 1 }, files: { on: false }, writing: { on: true, cloud: true }, rewind: { on: true, days: 30 }, history: { days: 7 }, connections: { count: 0 } };
+  const v = { ear: 'name', working: false, live: false, approval: 'risky', updates: true, memory: { on: true, count: 1 }, files: { on: false }, writing: { on: true, cloud: true }, photos: { on: true, faces: false }, rewind: { on: true, days: 30 }, history: { days: 7 }, connections: { count: 0 } };
   assert.match((await open(t, 'privacy', { view: v })).words(), /Only for my name|only for my name[^]*One thing I know about you/);
+  assert.match((await open(t, 'privacy', { view: v })).words(), /Previews, dates and places of your photos, on this PC\. No faces\./);
 });
 
 test('the start page with nothing at all, and with a job, a day and something that waits', async (t) => {

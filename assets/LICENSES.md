@@ -74,3 +74,18 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
+
+## The towns of the world
+
+`places.gz` says which town a position belongs to, for “photos from Italy” and “near Siena”. It is made by `scripts/make-places.js` out of the data of [GeoNames](https://www.geonames.org/), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), shortened and packed, by way of the npm packages `cities.json` 1.1.67 and `all-the-cities` 3.1.0.
+
+## What photo search fetches
+
+None of this is in the installer. Bob fetches it from where it was published, once the user has said yes, and checks it against the fingerprints in `src/main/photos/model.js`.
+
+| What | From | Licence |
+| --- | --- | --- |
+| TinyCLIP ViT-45M/32 Text-18M | [Microsoft, TinyCLIP](https://github.com/wkcn/TinyCLIP-model-zoo) | MIT |
+| The list of pieces of words | [OpenAI, CLIP](https://github.com/openai/CLIP) | MIT |
+| YuNet, finds faces | [OpenCV Zoo](https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet), Shiqi Yu | MIT |
+| SFace, tells faces apart | [OpenCV Zoo](https://github.com/opencv/opencv_zoo/tree/main/models/face_recognition_sface) | Apache License 2.0 |

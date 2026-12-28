@@ -47,4 +47,4 @@ function carry(old, made) {
   return Buffer.concat([b.subarray(0, 2), facts, b.subarray(2)]);
 }
 
-module.exports = { orientation, carry };
+module.exports = { orientation, carry, piece };

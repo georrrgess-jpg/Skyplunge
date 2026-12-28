@@ -52,6 +52,23 @@ const MOMENTS = {
     Object.assign(b.parts.office.inside.office, { on: true, ask: async () => ({ values: [], name: 'Costs', count: 3, value: 12 }) });
   }])),
 };
+/** Photo search is on and set up; and there is a wall with photos from Italy. */
+Object.assign(MOMENTS, {
+  async photos(b) {
+    const { photos } = b.parts.photos, { settings } = b.ctx, { get } = settings, list = Array.from({ length: 12 }, (_, i) => ({ id: i + 1, w: 4, h: 3, more: 0, size: 1, name: `${i}.jpg`, folder: 'Pictures', taken: 0, sure: true, place: '' }));
+    settings.get = (k) => (k === 'photoSearch' ? true : get.call(settings, k));
+    Object.defineProperty(photos, 'has', { value: true });
+    photos.warm = () => {};
+    photos.understand = async (said, base) => ({ q: { text: said, not: [], people: '', when: null, where: null, who: [], kind: '', order: '', ...base }, nothing: false });
+    photos.search = async () => ({ photos: list, ids: list.map((p) => p.id), all: 40, sign: {}, ms: 1 });
+    photos.ask = async (act) => (act === 'numbers' ? { photos: 40, ready: 40, waiting: 0, roots: {} } : []);
+  },
+  async wall(b) {
+    await MOMENTS.photos(b);
+    await b.route('show me my photos from Italy', { wait: 20 });
+    if (!b.parts.photos.wall()) throw new Error('There is no wall');
+  },
+});
 /** Two games: one goes on, one is over. */
 const games = () => scoreboard([event({ home: 'suns', away: 'bucks', at: -3600e3, state: 'live', score: [78, 71] })]);
 const OPTIONS = ['busy', 'moved', 'bare', 'approval'];
@@ -95,7 +112,7 @@ async function askAll(t, lines, options) {
 // What ends their work, or cuts off a mouse, a headset or the internet that he hears with.
 const RISKY = ['restart my computer', 'shut down in an hour', 'empty the recycle bin', 'put the PC to sleep', 'turn off the PC at 11', 'turn Bluetooth off', 'turn off the wi-fi', 'turn the wifi off', 'wifi off', 'turn off the bluetooth', 'turn on airplane mode', 'close everything but Word',
   // What loosens his care, costs more or keeps more is only changed after a yes.
-  'raise your spending limit to 5 dollars', 'never ask me before sending', 'start with Windows', 'turn on Rewind'];
+  'raise your spending limit to 5 dollars', 'never ask me before sending', 'start with Windows', 'turn on Rewind', 'delete everything you know about my photos'];
 // The ways out that a part itself takes: they stand beside it, and do not take it once more.
 const WAYS = new Set(['quick', 'agent', 'question', 'approval', 'art', 'alongside', 'web', 'here', 'in line', 'again', 'stop']);
 
