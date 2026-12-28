@@ -50,7 +50,7 @@ async function sure(bob, signal, options) {
 const staying = ({ input }) => {
   const at = () => String(input.foreground?.() || '');
   let home = at();
-  return async () => {
+  const same = async () => {
     for (const end = Date.now() + SHUTS_MS; ; await sleep(8)) {
       const is = at();
       home ||= is;
@@ -58,6 +58,9 @@ const staying = ({ input }) => {
       if (is || Date.now() >= end) return false;
     }
   };
+  /** Which window that is. When none was in front at the beginning it is the first one after that, for all who ask. */
+  same.home = () => (home ||= at());
+  return same;
 };
 
 /**
@@ -71,13 +74,13 @@ const staying = ({ input }) => {
  */
 function guard(bob, signal, wrong, { options, lenient = false, flow = null, seen = null } = {}) {
   const { input, uia } = bob, same = staying(bob), eyes = { gone: null, blind: false, stuck: false };
-  const home = String(input.foreground?.() || ''), physical = () => (input.share && input.raw ? String(input.raw.foreground() || '') : home);
+  const physical = () => (input.share && input.raw ? String(input.raw.foreground() || '') : same.home()), isHis = () => physical() === same.home();
   let next = null;
   // While the user is in a window of their own, see desk/share.js, that one has the keyboard, and it says nothing about his.
   const look = async (asks) => {
     for (const end = Date.now() + BLIND_MS; ; await sleep(15)) {
-      const his = physical() === home, [r, text] = his ? await Promise.all([uia.focused({ patience: LOOK_MS, ...options }), asks && seen?.()]) : [];
-      if (!his || physical() !== home) return { theirs: true };
+      const his = isHis(), [r, text] = his ? await Promise.all([uia.focused({ patience: LOOK_MS, ...options }), asks && seen?.()]) : [];
+      if (!his || !isHis()) return { theirs: true };
       if (r || Date.now() >= end || signal?.aborted) return { r, text: seen ? text : r?.value };
     }
   };
@@ -87,7 +90,12 @@ function guard(bob, signal, wrong, { options, lenient = false, flow = null, seen
     if (!uia.focused || eyes.blind) return true;
     let got = next && (await next); // before the first letters there has been a look already, see ready()
     for (let wait = 12; ; wait = Math.min(120, wait * 1.6)) {
-      for (; got?.theirs && !input.share?.away(); got = await look(true)) if (!(await same())) return false;
+      // That comes back at once, so it is asked with a rest in between: otherwise nothing else in him gets its turn, and he stands still.
+      for (const end = Date.now() + BLIND_MS; got?.theirs && !input.share?.away() && !signal?.aborted; got = await look(true)) {
+        if (!(await same())) return false;
+        if (Date.now() >= end) return (eyes.blind = true) && lenient;
+        await sleep(15);
+      }
       if (signal?.aborted) return true; // which ends it by itself
       if (got && !got.theirs) {
         if (got.r && wrong(got.r)) eyes.gone = got.r;

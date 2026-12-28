@@ -321,6 +321,23 @@ test('in a page he goes by the words before the cursor: a slow one is waited for
   }
 });
 
+test('when no window is in front for a moment as he begins, he goes by the one that comes then, and never stands still over it', async (t) => {
+  // The user has just clicked into a window of their own on another monitor. Whichever of his looks falls into that moment.
+  for (let nth = 1; nth <= 14; nth++) {
+    const b = await first(t), { input } = b, front = input.foreground();
+    let asked = 0, until = 0, turns = 0;
+    const none = () => Date.now() < until, tick = setInterval(() => (turns = 0), 1);
+    // A loop that lets no timer run would hold up this test for good as well, so it is told apart by how often it asks.
+    const spins = () => { if (++turns > 3000) throw new Error('nothing else gets its turn'); };
+    input.foreground = () => ((spins(), ++asked === nth && (until = Date.now() + 40)), none() ? 0 : front);
+    input.share = { away: () => (spins(), false), work: () => 0 };
+    input.raw = { ...input.raw, foreground: () => (spins(), none() ? 0 : front) };
+    const { has, said, how } = await b.types(LINE);
+    clearInterval(tick);
+    assert.deepEqual([has, said.trim()], [`a line${LINE}`, ''], `at look ${nth}; ${how}`);
+  }
+});
+
 test('a short text that landed in the address bar altogether is not sent off from there', async (t) => {
   const b = await browser(t, [{ title: 'Notes', boxes: [{ name: 'Message', x: 300, y: 300, w: 400 }] }]);
   // The cursor goes just after he has looked and before the first letter.
