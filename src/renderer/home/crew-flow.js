@@ -9,13 +9,28 @@ import { cents, isOver, joined, needsYou, placeOnLine, spreadRow, took } from '.
 
 const NS = 'http://www.w3.org/2000/svg', MOST = 4, LEAST = 196, GAP = 12;
 
-/** @param call asks the main process  @param tried tells a failure in words */
-export function flow({ call, tried }) {
+/**
+ * Nothing of it is made before there is something to show.
+ * @param call asks the main process  @param tried tells a failure in words
+ */
+export function flow(can) {
+  const root = el('section', { class: 'cw-flow', 'aria-labelledby': 'cw-flow', hidden: true });
+  let made = null;
+  return {
+    el: root,
+    draw(now) {
+      if (made || now.main || now.threads?.length) (made ||= make(root, can)).draw(now);
+    },
+    stop: () => made?.stop(),
+  };
+}
+
+function make(root, { call, tried }) {
   const name = el('h2', { id: 'cw-flow' }), sum = el('p'), asked = el('div', { class: 'cw-asked', role: 'group', 'aria-label': 'Questions meanwhile' }), ties = document.createElementNS(NS, 'svg');
   ties.setAttribute('class', 'cw-ties');
   ties.setAttribute('aria-hidden', 'true');
   const more = el('p', { class: 'cw-older' }), line = river({ size: 72 }), whole = key('window', 'Full view', tried(() => call('whole')), { label: 'Show everything I’m doing across the screen' });
-  const root = el('section', { class: 'cw-flow', 'aria-labelledby': 'cw-flow', hidden: true }, el('header', {}, el('div', {}, name, sum), whole), el('div', { class: 'cw-river' }, asked, ties, line.el), more);
+  root.append(el('header', {}, el('div', {}, name, sum), whole), el('div', { class: 'cw-river' }, asked, ties, line.el), more);
   // So many answers have room side by side; the older ones are in the full view.
   const fits = () => { const W = asked.parentNode.clientWidth; return W > 620 ? Math.max(2, Math.min(MOST, Math.floor((W + GAP) / (least() + GAP)))) : MOST; }, least = () => LEAST * Math.min(1.5, ease().text);
   const tiles = new Map(), size = new ResizeObserver(() => state && (fits() === shown ? lay() : draw(state)));
@@ -95,5 +110,5 @@ export function flow({ call, tried }) {
     for (const one of tiles.values()) one.stop(), one.el.remove();
     tiles.clear();
   }
-  return { el: root, draw, stop: () => (stop(), size.disconnect()) };
+  return { draw, stop: () => (stop(), size.disconnect()) };
 }

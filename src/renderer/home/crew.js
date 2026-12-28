@@ -28,7 +28,7 @@ const CLOSER = 1.35; // how much nearer the small views are than the whole windo
 const isPicture = (src) => typeof src === 'string' && /^data:image\/(?:jpeg|png);base64,/.test(src);
 
 /** The colour that Bob himself has just now. */
-const bobsOwn = () => getComputedStyle(document.documentElement).getPropertyValue('--bob').trim() || '#FFB020';
+const bobsOwn = () => globalThis.getComputedStyle?.(document.documentElement).getPropertyValue('--bob').trim() || '#FFB020';
 
 export async function mount(el, { call, on, ui, go: leadTo, open }) {
   const { h, icon, head, button, toast, empty, calm } = ui;
