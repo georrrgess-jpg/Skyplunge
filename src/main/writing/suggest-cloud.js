@@ -7,6 +7,7 @@ const { FITS } = require('../library/ask');
 const { isDelicate } = require('../memory/secrets');
 const { split, EMPTY } = require('../memory/words');
 const { sensitive } = require('./suggest-local');
+const { LUNA, TERRA } = require('../thrift');
 
 const BRIEF = [
   'Continue the paragraph at the cursor in its language and voice. Use style only for tone.',
@@ -74,6 +75,14 @@ function continuation(paragraph, answer) {
   return join || beside || /^[.,:;?!’')\]、。，！？]/u.test(text) ? text : ' ' + text;
 }
 
+// A few words to go on with don't need the large model: with the small one a written page costs a tenth. Only who
+// has chosen Best gets the large one here too.
+const small = ({ settings, thrift }) => settings?.pace?.().tier !== 'fast' && !thrift?.refused?.has('luna');
+function modelFor(agent, settings) {
+  const pick = agent.thrift.pick({ asked: '', stuck: 0 });
+  return pick.model === TERRA && small({ settings, thrift: agent.thrift }) ? { model: LUNA, effort: 'none', tier: 'default' } : pick;
+}
+
 async function cloud(ctx, paragraph, { style, files }, { signal, current, verify, paid }) {
   const { agent, settings, talk } = ctx;
   const permitted = () => !signal.aborted && current() && agent?.spent < agent?.limit && !settings?.sessionSaver && !settings?.sparing &&
@@ -94,7 +103,7 @@ async function cloud(ctx, paragraph, { style, files }, { signal, current, verify
   const generation = socket.generation;
   const sendable = () => generation === socket.generation && permitted() && inScope() && settings.key();
   if (!sendable() || !await verify() || !sendable()) return '';
-  const { model, effort, tier } = thrift.pick({ asked: '', stuck: 0 });
+  const { model, effort, tier } = modelFor(agent, settings);
   const body = {
     model, store: false, instructions: BRIEF, reasoning: { effort }, service_tier: tier, max_output_tokens: 160,
     ...(thrift.refused?.has('marks') ? {} : { prompt_cache_options: { mode: 'explicit' } }),
@@ -117,10 +126,14 @@ async function cloud(ctx, paragraph, { style, files }, { signal, current, verify
     }
   }
   const one = { create: (request, options) => socket.once(request, options) };
-  const answer = await wordOf(one, body, { signal, charge, beforeSend, settled: () => false });
+  const answer = await wordOf(one, body, { signal, charge, beforeSend, settled: () => false }).catch((e) => {
+    // An account without the small model gets the large one from the next pause on.
+    if (model === LUNA && e.code !== 'aborted') thrift.concede?.(e, body, 'writing', { guess: false });
+    throw e;
+  });
   if (refused || signal.aborted || !current() || !inScope()) return '';
   const text = continuation(paragraph, answer);
   return text && await verify() && !signal.aborted && inScope() ? text : '';
 }
 
-module.exports = { cloud, wordAt };
+module.exports = { cloud, wordAt, small, BRIEF };

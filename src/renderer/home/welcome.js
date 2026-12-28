@@ -122,7 +122,7 @@ export async function mount(el, { call, on, ui }) {
         h('li', {}, h('span', {}, 'Make a key there and copy it', h('small', {}, 'OpenAI shows it only once.')), out('Get a key', 'keysPage')),
         h('li', {}, h('form', { class: 'bar', onsubmit: check }, box, save))))), note,
         h('p', { class: 'note' }, 'Kept encrypted on this PC and sent only to OpenAI. Often I cost a few cents a day, and I show what each job costs.')],
-      get next() { return box.value.trim() ? 'Use saved key' : 'Voice and typing'; },
+      get next() { return box.value.trim() ? 'Use saved key' : 'Next'; },
       get waits() { return save.disabled ? 'Checking…' : box.value.trim() ? 'Check key' : 'Enter key'; },
       ready: () => s.hasKey, checking: () => save.disabled, wants: check,
       cancel() {
@@ -192,7 +192,7 @@ export async function mount(el, { call, on, ui }) {
         s.canWake && tinted('skills', row({ mark: icon(...ICONS.mic), title: 'Call me with “Hey Bob”', sub: 'And what you want, in one breath. Until then the sound stays on this PC and is not kept.', acts: [wake] })),
         tinted('web', row({ mark: icon(...ICONS.keys), title: 'Or with the keyboard', sub: h('span', {}, 'From any program. Press ', keys('Esc+Esc'), ' to stop me at once.'), acts: [keys(s.shortcut)] })),
         tinted('connections', row({ mark: icon(...ICONS.sound), title: 'How I answer', sub: 'My natural voice is an AI voice, about 2¢ a minute.', acts: [voice] }))), failed],
-      next: 'See examples',
+      next: 'Next',
     };
   };
 
@@ -235,7 +235,7 @@ export async function mount(el, { call, on, ui }) {
       text: 'Press one of these, or say it.',
       body: [h('div', { class: 'says' }, ...way), said,
         h('p', { class: 'note' }, 'Later, press ', keys(s.shortcut), ' in any program and just say what you want. I am not perfect, so look over what I do when it matters.')],
-      next: 'Open my window',
+      next: 'Done',
     };
   };
 

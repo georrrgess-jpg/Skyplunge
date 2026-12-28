@@ -104,11 +104,12 @@ test('other things to try stand there on another day', () => {
 function privacy(conf = {}, { talk = {}, pages = {} } = {}) {
   let own = null;
   const told = [], t = Object.assign(new EventEmitter(), { active: false, muted: false, dozing: false }, talk);
-  require('../src/main/parts/privacy')({
+  const ctx = {
     talk: t, agent: { running: false }, settings: { get: (k) => conf[k] }, shell: { openExternal: (u) => told.push(u) }, onSettings: (fn) => (own.changed = fn),
     home: { page: (n, h) => (own = h), pages: () => Object.keys(pages), ask: async (p, n) => pages[p]?.[n]?.(), tell: (p) => told.push(p) },
-  });
-  return { own, talk: t, told };
+  };
+  require('../src/main/parts/privacy')(ctx);
+  return { own, talk: t, told, ctx };
 }
 
 test('the page about privacy says what the microphone does at this very moment', async () => {
@@ -122,6 +123,16 @@ test('the page about privacy says what the microphone does at this very moment',
 test('it counts what is kept, and leaves out what this Bob does not have', async () => {
   const v = await privacy({ rewindDays: 14, keepUndo: 30, approval: 'risky' }, { pages: { memory: { list: () => ({ items: [1, 2] }) }, history: {}, connections: { state: () => { throw new Error('no'); } } } }).own.view();
   assert.deepStrictEqual([v.memory, v.history, v.files, v.rewind, v.connections], [{ on: true, count: 2 }, { days: 30 }, false, false, { count: null }]);
+});
+
+test('the page about privacy says whether what is typed goes out', async () => {
+  const at = async (conf, cloud) => {
+    const pages = { writing: {} }, p = privacy(conf, { pages });
+    p.ctx.parts = { writing: { options: () => ({ cloud }) } };
+    return (await p.own.view()).writing;
+  };
+  assert.deepStrictEqual([await at({}, true), await at({ suggest: true }, true), await at({ suggest: true }, false)], [{ on: false, cloud: true }, { on: true, cloud: true }, { on: true, cloud: false }]);
+  assert.strictEqual((await privacy({}).own.view()).writing, false);
 });
 
 test('everything new is shown with a sign that exists and leads to a page that exists', async () => {

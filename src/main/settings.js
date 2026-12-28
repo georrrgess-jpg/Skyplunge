@@ -5,10 +5,13 @@ const { app, safeStorage } = require('electron');
 const { LUNA } = require('./thrift');
 const { read, writeSync, forget } = require('./safe-file');
 const { EASE } = require('./ease');
+const { along, dayPatch, levelOf, dayKey } = require('./cost-level');
 
 const DEFAULTS = {
   homeAt: {}, // how his window was left: { x, y, width, height, max }
-  pace: 'smart', // smart | fast | careful | saver
+  pace: 'smart', // best | smart | saver, on the page Best, Balanced and Cheapest; see cost-level.js
+  costWas: {}, // what Cheapest changed besides, so that it comes back afterwards: { voice: 'natural' }
+  costToday: {}, // another step for one day only: { day: '2026-12-28', level: 'cheapest', values: { pace: 'saver' } }
   mouse: 'fast', // instant | fast | balanced | slow
   browser: '', // chrome | edge | brave | vivaldi | firefox, for every page Bob opens; empty for the one that Windows uses
   approval: 'risky', // risky | never | always
@@ -27,7 +30,7 @@ const DEFAULTS = {
   misheard: {}, // words that he took for others, as they have told him: { crumb: 'Chrome' }, see parts/heard.js
   spellings: {}, // how names are written that sound otherwise, as they have taught him: { shivon: 'Siobhan' }, see parts/names.js
   conversation: 'quick', // quick | natural: like on the phone, for which OpenAI is paid by the minute; see talk/call.js
-  talkLimit: 1, // dollars a day for that
+  talkLimit: 5, // dollars a day for that
   narrate: true, // while he works he says aloud what he is at; else that only stands on his bar
   readAll: false, // long answers are read out to the end; else the first sentences are, and the rest is shown
   accent: '#FFB020',
@@ -46,7 +49,7 @@ const DEFAULTS = {
   town: '', // for the weather; empty to go by the clock's time zone
   units: 'auto', // auto | c | f
   widgetTimers: true, // a timer shows itself as a widget on the screen instead of in the task list
-  budget: 1,
+  budget: 5, // dollars in one go, after which he stops and asks
   easyAfter: 5, // dollars in a day, after which he goes the cheapest way until midnight; 0 for never
   wallpaper: { before: '', mine: '' }, // the user's own, and the picture of Bob's that is there instead
   liveSpeed: 'natural', // steady | natural | quick: when he types a text out like a person, see pen/
@@ -55,6 +58,7 @@ const DEFAULTS = {
   liveOwn: {}, // their own style: numbers only, see pen/styles.js
   penAt: {}, // where they have put the controls of the live typing, and how large: numbers only, see pen/panel.js
   liveOffer: true, // he may offer that himself where it is nice to watch
+  suggest: false, // words for how a sentence goes on, while they write in Word or a mail; where and how is kept in parts/writing.js
   ownWords: '', // something they wrote, for the tone of what he writes in their name
   instructions: '',
   memory: true, // Bob keeps what he learns about the user, on this PC
@@ -73,15 +77,15 @@ const DEFAULTS = {
   onboarded: false,
   lensMet: false, // Windows Magnifier was running once, and he has asked whether to show himself in it
   habits: {}, // what he has found out about how he is used, to save money: numbers only, see habits.js
-  format: 2, // of this file. Before 2, `pace` said "fast" for everyone who had never chosen
+  format: 3, // of this file. Before 2, `pace` said "fast" for everyone who had never chosen; before 3 there was "fast" instead of "best"
 };
 
 // `tier` is the speed of the first reply, which they are waiting for, and `later` that of the steps after it, if it is another.
 // The fast tier costs twice as much.
 const PACES = {
+  best: { effort: 'none', tier: 'fast', later: 'default', thinks: true }, // answers at once, and thinks first where it is hard
+  careful: { effort: 'low', tier: 'default' }, // from before version 7: a third cheaper than Best, so whoever chose it keeps it
   smart: { effort: 'none', tier: 'default', adapts: true }, // the first reply at the fast tier only where the standard one is slow, see habits.js
-  fast: { effort: 'none', tier: 'fast' },
-  careful: { effort: 'low', tier: 'default' },
   saver: { effort: 'none', tier: 'default', model: LUNA }, // and the small model for plain requests
 };
 
@@ -96,11 +100,39 @@ class Settings {
     this.secret = typeof saved.secret === 'string' ? saved.secret : '';
     for (const k of Object.keys(saved)) if (!fits(k, saved[k])) delete saved[k];
     if (saved.pace === 'fast' && !(saved.format >= 2)) saved.pace = 'smart'; // just once: whoever picks "fast" from now on keeps it
+    if (saved.pace === 'fast') saved.pace = 'best'; // costs a little less, and thinks where it is hard
+    if (saved.pace && !PACES[saved.pace]) delete saved.pace;
+    // The sums they had before stay as they are, also where they never touched them: a limit does not rise by itself.
+    if (Object.keys(saved).length && !(saved.format >= 3)) for (const k of ['budget', 'talkLimit']) saved[k] ??= 1;
     this.values = { ...DEFAULTS, ...saved, format: DEFAULTS.format };
   }
 
   get(k) {
-    return this.trial && k in this.trial ? this.trial[k] : this.values[k];
+    if (this.trial && k in this.trial) return this.trial[k];
+    const today = this.values.costToday?.values;
+    return today && k in today && this.today() ? today[k] : this.values[k];
+  }
+
+  /** The step that counts for this one day, or '' when none was chosen for it. It is over at midnight by itself. */
+  today() {
+    const { day, level } = this.values.costToday || {};
+    return level && day === dayKey() ? level : '';
+  }
+
+  /** @param level 'best', 'balanced', 'cheapest', or '' to go on as usual. The saved choice stays as it is. */
+  forToday(level) {
+    // Cheapest is more than the pace, so it can be chosen for a day also over a pace that is cheap already.
+    const usual = level === levelOf(this.values.pace) && level !== 'cheapest';
+    this.set({ costToday: level && !usual ? { day: dayKey(), level, values: dayPatch(level, this.values) } : {} }, { strict: true });
+  }
+
+  /** Cheapest, but only for today. */
+  get sessionSaver() {
+    return this.today() === 'cheapest';
+  }
+
+  set sessionSaver(on) {
+    if (!!on !== this.sessionSaver) this.forToday(on ? 'cheapest' : '');
   }
 
   /**
@@ -116,6 +148,11 @@ class Settings {
   // updates (window positions, habits, etc.) may live in memory until a retry.
   set(patch, { strict = false } = {}) {
     const values = strict ? { ...this.values } : this.values;
+    patch = { ...along(patch, values), ...patch };
+    // What they set for good counts at once, also on a day with a step of its own.
+    const day = values.costToday || {}, own = day.values && Object.keys(patch).filter((k) => k in day.values);
+    if (own?.includes('pace')) patch.costToday ??= {};
+    else if (own?.length) patch.costToday ??= { ...day, values: Object.fromEntries(Object.entries(day.values).filter(([k]) => !own.includes(k))) };
     for (const [k, v] of Object.entries(patch)) {
       if (fits(k, v)) values[k] = v;
     }
@@ -137,9 +174,10 @@ class Settings {
     this.written = text;
   }
 
-  /** The daily threshold and Cost coach's one-session override are independent. Neither overwrites the saved pace. */
+  /** The sum for a day and the step for today are independent. Neither overwrites the saved pace. */
   pace({ session = true } = {}) {
-    return this.sparing || (session && this.sessionSaver) ? PACES.saver : PACES[this.values.pace] || PACES.smart;
+    if (this.sparing || (session && this.sessionSaver)) return PACES.saver;
+    return PACES[session ? this.get('pace') : this.values.pace] || PACES.smart;
   }
 
   // The key is encrypted by Windows for this user account and never leaves the main process.
@@ -173,7 +211,7 @@ class Settings {
   // What renderers may see. Never the key itself.
   view() {
     const key = this.key();
-    return { ...this.values, ...this.trial, sessionSaver: !!this.sessionSaver, hasKey: !!key, keyLost: !!this.lost, keyHint: key ? `…${key.slice(-4)}` : '' };
+    return { ...this.values, ...(this.today() && this.values.costToday.values), ...this.trial, sessionSaver: !!this.sessionSaver, hasKey: !!key, keyLost: !!this.lost, keyHint: key ? `…${key.slice(-4)}` : '' };
   }
 }
 

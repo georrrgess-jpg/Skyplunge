@@ -32,7 +32,7 @@ function asked(text) {
 
 // --- what is wrong ---------------------------------------------------------------------
 const act = (label, id) => ({ label, send: 'island:mend', data: id });
-const SETTINGS = act('Open Settings', 'settings'), SOUND = act('Open sound settings', 'sound');
+const SOUND = act('Open sound settings', 'sound');
 const quoted = (name) => (name ? `“${name}”` : 'the microphone');
 
 /** Nothing goes on without these. */
@@ -52,7 +52,7 @@ const CORE = [
 const EARS = [
   ['unheard', (f) => f.unheard && [`OpenAI does not write down what you say, so I can’t hear you. Until then, type to me.${f.unheard === 'permission' ? ' Your key is not allowed to do that: make a new one with “All” permissions.' : ` It says: “${f.unheard}”`}`, f.unheard === 'permission' ? act('Open my OpenAI keys', 'openaikeys') : act('Check the key', 'settings')]],
   ['blocked', (f) => f.mic === 'blocked' && ['Windows is blocking the microphone. Switch on “Let desktop apps access your microphone”.', act('Open that setting', 'micprivacy')]],
-  ['none', (f) => f.mic === 'none' && ['I find no microphone on this PC. Plug one in and I hear you at once. Until then, type to me.', SOUND]],
+  ['none', (f) => f.mic === 'none' && ['I can’t find a microphone on this PC. Plug one in and I’ll hear you. Until then, type to me.', SOUND]],
   ['held', (f) => f.mic === 'held' && ['The microphone doesn’t start. Another program may be holding it, such as a call. I keep trying.', SOUND]],
   ['stalled', (f) => ['stalled', 'failed'].includes(f.mic) && [`No sound arrives from ${quoted(f.micName)}, as if it hangs. I keep starting it again. Unplugging it and plugging it back in usually helps.`, SOUND]],
   ['dead', (f) => f.mic === 'dead' && ['My ears did not start. Quit me from the icon by the clock and start me again. Until then, type to me.', null]],
@@ -84,9 +84,9 @@ const REST = [
 ];
 const PACE = [
   ['saving', (f) => f.sparing && ['Today’s spending has passed the sum you set, so I go the cheapest way until midnight, and that is slower.', { label: 'Full strength today', send: 'island:full', data: true }]],
-  ['pace', (f) => ['careful', 'saver'].includes(f.pace) && [`My pace is set to ${f.pace === 'careful' ? 'Careful, so I think longer before each step' : 'Saver, the cheapest and slowest'}.`, act('Go back to Smart', 'smart')]],
+  ['pace', (f) => ['careful', 'saver'].includes(f.pace) && [f.pace === 'careful' ? 'I think before every step, as you once set it.' : 'I go the cheapest way, and that is slower.', act('Go back to Balanced', 'smart')]],
   ['mouse', (f) => f.mouse === 'slow' && ['My mouse speed is set to Slow.', act('Make it fast', 'mouse')]],
-  ['openai', (f) => f.firstWords > 2600 && [`OpenAI takes about ${(f.firstWords / 1000).toFixed(1).replace('.0', '')} seconds to begin its answers just now.${f.pace === 'fast' ? '' : ' “Fast” makes that shorter, at about twice the price.'}`, f.pace === 'fast' ? null : act('Use Fast', 'fast')]],
+  ['openai', (f) => f.firstWords > 2600 && [`OpenAI takes about ${(f.firstWords / 1000).toFixed(1).replace('.0', '')} seconds to begin its answers just now.${f.pace === 'best' ? '' : ' “Best” makes that shorter, at nearly twice the price.'}`, f.pace === 'best' ? null : act('Use Best', 'best')]],
 ];
 function list(names) {
   const all = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0] || '';

@@ -5,7 +5,7 @@ const AGAIN = 2000; // ms until a microphone that would not open is tried again
 const QUIET = 6000; // ms of nothing before he says so
 const WHY = {
   NotAllowedError: ['Windows is blocking the microphone. Switch on “Let desktop apps access your microphone” and I hear you at once.', 'micprivacy', 'Open that setting'],
-  NotFoundError: ['I find no microphone. Plug one in and I hear you at once. You can also go on and type to me.', 'sound', 'Open sound settings'],
+  NotFoundError: ['I can’t find a microphone. Plug one in and I’ll hear you. You can also type to me.', 'sound', 'Open sound settings'],
   NotReadableError: ['The microphone doesn’t start. Another program may be holding it, such as a call. I keep trying.', 'sound', 'Open sound settings'],
 };
 const DEAD = ['The microphone is on, but sends nothing at all. Look for a mute switch on it or on its cable, or choose another one.', 'sound', 'Open sound settings'];

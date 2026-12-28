@@ -1,59 +1,36 @@
 'use strict';
-// Extra context for a password or payment form. A concern here is a quiet
-// second look only. Strong signals are handled first in check.js. Don't score
-// long paths or query strings. They are normal on real sign-in pages.
-const IDENTITY = /^(?:login|signin|account|verify|password|secure|oauth|sso|portal|auth|webmail|access|payment|checkout|confirm|online)$/;
+// Extra context for a page that asks for a password or a card: whose turn it is when address.js found nothing.
+// A concern here is a quiet second look only. Long paths and query strings do not count, real sign-in pages
+// have them.
 const ACTION = /\b(?:unlock|reactivate|suspended|validate|verification|update (?:your |my )?(?:account|card)|reset (?:your )?password|claim (?:your )?(?:prize|reward))\b/i;
+// “unlock-account-update” in front of a name: no company calls a part of its own site that.
+const URGES = /(?:unlock|verif|confirm|suspend|restor|recover)\w*[-.](?:your-?|my-?)?account|account[-.](?:unlock|verif|confirm|suspend|restor)/;
 const digits = (s) => s.replace(/\D/g, '').length;
 function opaque(label) {
   if (label.length < 7 || label.startsWith('xn--') || /^[a-z]{3,}-?20\d\d$/.test(label)) return false;
   const numbers = digits(label);
-  return /[a-z]\d+[a-z]+\d+[a-z]|[a-f0-9]{11}/.test(label) ||
-    (numbers >= 4 && (numbers > label.length / 3 || /\d[a-z]+\d/.test(label))) ||
-    (/[bcdfghjklmnpqrstvwxz]{5}/.test(label) && (numbers > 0 || label.length >= 10));
+  return /[a-z]\d+[a-z]+\d+[a-z]|[a-f0-9]{11}/.test(label) || (numbers >= 4 && (numbers > label.length / 3 || /\d[a-z]+\d/.test(label)));
 }
 function concern(dest, title) {
-  if (!dest?.host || !dest.site) return '';
+  if (!dest?.host || !dest.site || /\.(?:gov|edu|mil|int)$|\.(?:gov|gob|gouv|edu|ac|mil)\.[a-z]{2}$/.test(dest.site)) return '';
   const text = typeof title === 'string' ? title.trim().slice(0, 240) : '';
-  const name = dest.site.split('.')[0];
+  const name = dest.site.split('.')[0], path = dest.u?.pathname || '/';
   const prefix = dest.host.slice(0, -dest.site.length).replace(/^www\./, '').replace(/\.$/, '');
   const labels = prefix ? prefix.split('.') : [];
-  const parts = [...labels, name].filter((label) => !label.startsWith('xn--'));
-  const long = prefix.length >= 15;
-  const nested = labels.length >= 2;
-  const obscure = parts.some(opaque);
-  const words = parts.join('-').split('-');
-  const asks = words.some((word) => IDENTITY.test(word));
-  const fragments = parts.join('').replace(/-/g, '');
-  // A complete-looking address can appear to the left of the controlling
-  // domain. Ignore common region codes and a plain path or query redirect.
-  if (nested && /(?:^|\.)[a-z0-9-]{3,}\.(?:com|org|net|gov|edu|co\.uk)(?:\.|$)/.test(prefix)) {
-    return 'A second site name appears before the domain that controls this form.';
+  // A complete-looking address can appear to the left of the one that counts.
+  if (labels.length >= 2 && /(?:^|\.)[a-z0-9-]{3,}\.(?:com|org|net|gov|edu|co\.uk)(?:\.|$)/.test(prefix)) {
+    return `Another site’s address stands in front of the real one here. The form belongs to ${dest.site}.`;
   }
-  const login = /(?:signin|log[-]?in|unlock|account|reset|recovery|authenticate|verify|checkout|payment|security)/;
-  if (prefix.length > 12 && login.test(prefix) && (/[-0-9]/.test(prefix) || prefix.length > 20)) {
-    return 'A long sign-in or payment label comes before the actual domain name.';
+  if (URGES.test(prefix)) return `This address is made to look like a warning about your account. The form belongs to ${dest.site}.`;
+  if (labels.some((l) => opaque(l) && l.length > 9) && prefix.length >= 12 || prefix.length >= 18 && /(?:signin|log[-]?in|unlock|account|recover|verif|checkout|payment|security).*[-\d].*\d/.test(prefix)) {
+    return `The front of this address is a long code. The form belongs to ${dest.site}.`;
   }
-  if (prefix.length >= 16 && !prefix.includes('xn--') &&
-      (/[\d][a-z]+\d|[a-z]\d{3,}|[-\d].*[-\d]/.test(prefix) || (nested && prefix.length > 22))) {
-    return 'An unusually complex subdomain makes the site requesting private details hard to identify.';
+  if (/^\/(?:\d{6,}|(?=[A-Za-z\d]*[a-z])(?=[A-Za-z\d]*[A-Z])(?=[A-Za-z]*\d)[A-Za-z\d]{5,9})\/?$/.test(path) && !/bb\d/i.test(path) || path === '/' && /^\?\w{1,3}=[a-f0-9]{8}-[a-f0-9]{4}-/i.test(dest.u?.search || '')) {
+    return 'This form came from a link that was made for one person. Go to the company’s own site instead.';
   }
-  // Plain subdomains of a business, localised hostnames and dates alone are
-  // common. Require corroboration for identifiers assigned to individual sites.
-  if (labels.some(opaque) && (nested || long || asks || digits(prefix) >= 4)) {
-    return 'This form is on a subdomain with a hard-to-recognize code in its name.';
-  }
-  if (nested && long && (obscure || digits(prefix) >= 2 || prefix.includes('-') || labels.filter((w) => w.length >= 5).length >= 3)) {
-    return 'Several layers of names precede the domain that controls this form.';
-  }
-  if (obscure && (nested || asks || digits(fragments) >= 4 && /[a-z]\d+[a-z]+\d/.test(fragments))) {
-    return 'The site requesting private details has a name that looks like a generated code.';
-  }
-  if (words.length >= 4 && (asks || ACTION.test(text)) && (long || obscure || digits(fragments) >= 2)) {
-    return 'This address combines sign-in or payment wording with an unusually complicated site name.';
-  }
-  if (ACTION.test(text) && (obscure || nested || words.length >= 3) && name.length >= 4 && !text.toLowerCase().includes(name)) {
-    return 'The page requests account action without clearly identifying the domain in its title.';
+  if (/^\/~\w+\//.test(path)) return 'This form is in one customer’s folder on a hosting service, not on a company’s site.';
+  if (ACTION.test(text) && name.length >= 4 && !text.toLowerCase().includes(name) && (labels.length >= 2 || (name + prefix).split('-').length >= 3 || opaque(name) || labels.some(opaque))) {
+    return 'This page wants you to act on an account, but does not say whose it is.';
   }
   return '';
 }

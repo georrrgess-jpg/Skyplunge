@@ -41,7 +41,7 @@ module.exports = (ctx) => {
   // --- by asking -------------------------------------------------------------------
   const prefer = (conversation) => talk.emit('prefer', { conversation });
   function natural() {
-    if (settings.sessionSaver) return 'Session Saver pauses Natural conversation. End Session Saver in Cost coach to use it.';
+    if (settings.sessionSaver) return 'I go the cheapest way today, so we talk in turns. Say “back to normal today” for natural conversation.';
     allowance.mark({ offered: true });
     if (settings.get('conversation') === 'natural') return 'We already talk that way. Just speak whenever you like, also while I do.';
     if (settings.get('voice') !== 'natural') return 'That needs my natural voice. You can switch it on under Voice in the settings.';

@@ -67,7 +67,7 @@ test('Session Saver and the daily limit cannot degrade to uncapped searches on a
   b.chats.push(Object.assign(new Error('Unknown max_tool_calls'), { code: 'invalid_request_error', param: 'max_tool_calls' }));
   const query = 'What is the latest news on the strike?';
   assert.equal((await b.talk.answer(query)).ok, false);
-  assert.match(b.captions.at(-1), /Saver kept web search off/);
+  assert.match(b.captions.at(-1), /You chose the cheapest way/);
   assert.equal(b.asides.length, 1);
   assert.equal(b.asides[0].max_tool_calls, 1);
   assert.equal(chat.unlimited, true);

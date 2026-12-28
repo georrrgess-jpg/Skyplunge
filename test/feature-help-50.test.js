@@ -19,11 +19,11 @@ test('Session answers tool questions locally without opening, watching, drawing 
     ['How do I use Pointer lens?', /Show nearby controls.*30 seconds.*Press 1/],
     ['Bob, how can I show nearby controls?', /Describe 1.*Hide numbers/],
     ['What are button alerts?', /Export button is ready.*five minutes.*without pressing.*Cancel button alert/],
-    ['How do I use Cost coach?', /Open Cost coach.*estimated API spending.*Apply choices/],
+    ['How do I use Cost coach?', /open Cost.*today and this month.*dearest/],
     ['How does Pantry match work?', /Dinner planner.*Open Pantry match.*fewest missing/],
     ['How can I make Bob full screen?', /Make Bob full screen.*F11.*exit/],
     ['How do I draw in Paint with Bob?', /Draw an apple in Paint.*PNG.*Pictures\/Bob.*with my mouse/],
-    ['What is Session Saver?', /Cost coach.*Thrifty.*Windows speech.*charges/],
+    ['What is Session Saver?', /cheapest way today.*until midnight.*Windows voice.*Back to normal today/],
     ['How do I use Ctrl+K in Bob?', /Ctrl\+K.*Files.*Calculate.*Tools/],
     ['How do I click the button in the right row?', /Show buttons in the row.*Press 1/],
     ['How do I remove duplicate lines with Bob?', /Remove duplicate lines.*preview.*Copy/],
@@ -46,7 +46,7 @@ test('Home gives the same help without a key, while explicit actions keep their 
   const b = await everyone(t, { bare: true, pages: new Map() });
   b.ctx.settings.key = () => '';
   await b.parts.start.run('Where is Cost coach?', true);
-  assert.match(b.captions.at(-1), /Open Cost coach/);
+  assert.match(b.captions.at(-1), /open Cost/);
   assert.deepEqual(b.opened, []);
   await b.parts.start.run('Open Cost coach', true);
   assert.deepEqual(b.opened, ['coach']);
@@ -58,7 +58,7 @@ test('Only explicit help about Bob’s tools matches', () => {
   for (const [text, example] of [
     ['Could you explain the Pointer lens feature?', /Show nearby controls/],
     ['What do your button alerts do?', /Export button/],
-    ['Tell me about Bob’s Cost coach', /Apply choices/],
+    ['Tell me about Bob’s Cost coach', /open Cost/],
     ['Show me how to use Pantry match', /Dinner planner/],
     ['How do I exit fullscreen in Bob?', /F11/],
     ['How can I get Bob to draw in MS Paint?', /PNG/],

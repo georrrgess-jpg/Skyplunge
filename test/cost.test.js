@@ -938,7 +938,7 @@ test('moves old settings to the smart pace once, and never again', (t) => {
   assert.equal(open({ pace: 'careful' }).get('pace'), 'careful');
   const s = open({ pace: 'fast', accent: '#fff' });
   s.set({ pace: 'fast' }); // chosen this time
-  assert.equal(open().get('pace'), 'fast');
+  assert.equal(open().get('pace'), 'best'); // its name now, and it stays
   assert.deepEqual(open({}).pace(), PACES.smart);
   assert.equal(PACES.smart.tier, 'default'); // twice the price only where it has proven to be worth it
   assert.equal(PACES.careful.tier, 'default');
@@ -955,7 +955,7 @@ test('the settings say which paces may answer more slowly', async (t) => {
   const page = fs.readFileSync(path.join(__dirname, '../src/renderer/settings-parts.js'), 'utf8');
   for (const [name, { tier }] of Object.entries(PACES)) {
     const [, text] = new RegExp(`\\b${name}: '([^']+)'`).exec(page.slice(page.indexOf('pace: {')));
-    assert.equal(/cheap/i.test(text) && /may answer more slowly/.test(text), tier !== 'fast', text);
+    assert.equal(/may answer more slowly/.test(text), tier !== 'fast', text);
   }
 });
 

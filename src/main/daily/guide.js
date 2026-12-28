@@ -4,7 +4,7 @@
 // Reading a story or a dish uses that private page's own reviewed record.
 const sections = {
   calendar:{ open:['Add an event','Choose New event or say “Add my dentist appointment for Tuesday at 3 pm”.'],review:['Plan your week','Switch to Week or Agenda, or drag a one-time event to a different day.'] },
-  writing:{ open:['Allow an editor','Choose the apps you trust and save. Say “Help me while I write” to start.'],review:['Control a suggestion','Tab takes all the words. Ctrl and Right takes one. Escape hides the suggestion.'] },
+  writing:{ open:['One switch','Turn on “Suggest words while you write”, or say “Help me while I write”. It stays on, in the programs you choose.'],review:['Control a suggestion','Tab takes all the words. Ctrl and Right takes one. Escape hides the suggestion.'] },
   movies:{ open:['Meet the viewers','Choose who is watching, your country and your services. Set age limits for children.'],review:['Find a match','Answer the short questions, then turn a card to see why it fits. Say “Seen it” to replace it.'] },
   paper:{
     topics:['What you want to read','Press what interests you. I know good news sites for each.'],
@@ -42,7 +42,7 @@ const sections = {
   camera:{ open:['Choose one picture','Choose a camera and take one photo, or import a picture.'],review:['Review it first','Check the picture and your question before you press Send.'] },
   paperwork:{ open:['Start with your details','Use only details you want saved on this computer. Choose a form when ready.'],review:['Check the fields','Check marked guesses carefully. Sign, confirm declarations and submit the form yourself.'] },
   translation:{ open:['Choose a window','Pick a window and a target language. Leave out private windows.'],review:['Control translation','Start with one translation. Keep going updates changed text. Stop when you’re done.'] },
-  guard:{ open:['Check an address','Paste an address for a local check or turn on Scam guard for supported pages.'],review:['Check what leaves your PC','Review the information before any closer look. No warning does not guarantee a site is genuine.'] },
+  guard:{ open:['Check an address','Paste a link, an address or a message, and I tell you what I think of it.'],review:['Check what leaves your PC','Review the information before any closer look. No warning does not guarantee a site is genuine.'] },
   evidence:{ open:['Choose documents','Choose the documents and the columns you want to compare.'],review:['Verify the source','Review the source for each value before exporting the table.'] },
   review:{ open:['Describe the job','Enter what you want to change and ask for a preview.'],review:['Review every change','Uncheck anything you don’t want before allowing the job.'] },
   sidekick:{ open:['Choose solo play','Use a borderless single-player game. Bob stays quiet during competitive matches.'],review:['Ask for one hint','Say “I’m stuck” for a nudge. Ask for a stronger hint when you want one.'] },

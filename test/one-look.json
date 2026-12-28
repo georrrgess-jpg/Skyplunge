@@ -6,7 +6,7 @@
   "coach.css": {"fonts":0,"colors":5,"corners":0},
   "crew.css": {"fonts":0,"colors":13,"corners":8},
   "evidence.css": {"fonts":0,"colors":2,"corners":0},
-  "guard.css": {"fonts":0,"colors":9,"corners":1},
+  "guard.css": {"fonts":0,"colors":5,"corners":0},
   "guides-paper.css": {"fonts":2,"colors":24,"corners":0},
   "lab.css": {"fonts":0,"colors":3,"corners":11},
   "learn.css": {"fonts":0,"colors":23,"corners":0},
@@ -18,6 +18,5 @@
   "sheets.css": {"fonts":0,"colors":10,"corners":1},
   "study.css": {"fonts":0,"colors":4,"corners":0},
   "translation.css": {"fonts":0,"colors":17,"corners":0},
-  "tutorials.css": {"fonts":0,"colors":3,"corners":0},
-  "writing.css": {"fonts":2,"colors":17,"corners":7}
+  "tutorials.css": {"fonts":0,"colors":3,"corners":0}
 }

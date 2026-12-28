@@ -233,7 +233,7 @@ test('Saver immediately cancels speech but the same account still gets its one u
     const { talk, agent } = await delayed(t);
     const { voice, costs, messages, requests, windows, local, emit, acknowledge, finish } = recording(t);
     const { settings } = agent, get = settings.get;
-    settings.get = (key) => key === 'voice' ? 'natural' : get(key);
+    settings.get = (key) => key === 'voice' ? (settings.sessionSaver ? 'windows' : 'natural') : get(key);
     voice.localOnly = () => settings.sessionSaver;
     const win = { isFocused: () => true, isVisible: () => true };
     let coach;
@@ -246,7 +246,7 @@ test('Saver immediately cancels speech but the same account still gets its one u
     await tick();
     assert.equal(requests().length, 1);
     if (alreadyCreated) acknowledge();
-    coach.session({ id: coach.view().id, on: true });
+    coach.level({ level: 'cheapest', only: true });
     if (!alreadyCreated) acknowledge();
     assert.equal(voice.current, null);
     assert.equal(messages.filter((m) => m.type === 'response.cancel').length, 1);

@@ -3,14 +3,12 @@
 // changes focus, consults the clipboard, or keeps a history of fields.
 const { win32 } = require('node:path');
 const { BROWSER } = require('../know/where');
+const { USUAL, program, placesOf, wanted, writes } = require('./places');
 const { isSecret } = require('../memory/secrets');
 const { isProtected, version } = require('../private-view');
 const { allowed: safeWindow, CREDENTIAL } = require('../translation/target');
 
 const EDIT = 50004, DOCUMENT = 50030, MAX = 2000;
-const PROGRAMS = ['word', 'gmail', 'notepad'];
-const program = (name) => win32.basename(name).trim().toLowerCase().replace(/\.exe$/, '');
-const candidate = (exe) => exe === 'winword' ? 'word' : exe === 'notepad' ? 'notepad' : BROWSER.test(exe) ? 'gmail' : '';
 const hidden = (w) => w.private || w.isPrivate || w.hidden || w.incognito || w.protected || w.payment || w.credential || w.blocked;
 const LOCKED = /\b(?:protected view|read[ -]?only|view only|private|confidential|incognito|inprivate|guest (?:mode|window|profile)|sign[ -]?in|log[ -]?in|authenticate|account settings|purchase|pay now|wallet)\b/i;
 const SECRET = /\b(?:pass ?(?:words?|codes?|phrases?|keys?)|passwd|pwd|pin|otp|mfa|2fa|two factor|one time (?:code|password)|(?:security|verification|recovery|login|access|backup) code|captcha|credentials?|secret|(?:api|private|recovery) key|(?:access|auth|session|refresh) token|bearer|seed phrase)\b/i;
@@ -53,13 +51,20 @@ function fieldOf(app, r) {
 function accepts(exe, r, suggest) {
   if (![EDIT, DOCUMENT].includes(r.type) || unsafe(r.name) || unsafe(r.window) || !r.window.trim() ||
       unsafe(r.automationId || '') || hidden(r)) return false;
-  if (BROWSER.test(exe) && (r.hidden !== false || (suggest && r.gmail !== true))) return false;
+  if (BROWSER.test(exe) && (r.hidden !== false || (suggest && !r.place))) return false;
   if (!suggest) return true;
-  const app = candidate(exe);
-  if (app === 'gmail') return r.type === EDIT && /^(?:(?:message|e-?mail) body|body|compose(?: message)?|reply(?: to all)?|subject)$/i.test(r.name.trim());
-  if (!app || fieldOf(app, r) !== 'document' || /\b(?:replace|file name|go to|font|zoom|save as|rename)\b/i.test(r.name)) return false;
-  return r.type === DOCUMENT || (app === 'notepad' && /^(?:text(?: editor| area)?|editor|edit|document)?$/i.test(r.name.trim()));
+  const app = placeIn(exe, r), name = r.name.trim();
+  if (app === 'gmail') return r.type === EDIT && /^(?:(?:message|e-?mail) body|body|compose(?: message)?|reply(?: to all)?|subject)$/i.test(name);
+  if (app === 'word' || app === 'notepad') {
+    if (fieldOf(app, r) !== 'document' || /\b(?:replace|file name|go to|font|zoom|save as|rename)\b/i.test(name)) return false;
+    return r.type === DOCUMENT || (app === 'notepad' && /^(?:text(?: editor| area)?|editor|edit|document)?$/i.test(name));
+  }
+  // Outlook writes in Word's own editor, a document, or in a box on a page. Both say that they hold a message.
+  if (app === 'outlook') return (r.type === DOCUMENT && !BROWSER.test(exe) && fieldOf(app, r) !== 'search') || writes(name);
+  return !!app && fieldOf(exe, r) !== 'search' && ((r.type === DOCUMENT && !BROWSER.test(exe)) || writes(name));
 }
+/** Which place a box is in. In a browser its page has said so, everywhere else the program is enough. */
+const placeIn = (exe, r) => BROWSER.test(exe) ? r.place || '' : placesOf(exe)[0] || '';
 
 function verified(exe, r, suggest) {
   return !!r && !r.error && r.password === false && r.readonly === false && !r.selected && !r.selection &&
@@ -74,9 +79,8 @@ function front(ctx, { suggest, allowed, blocked }) {
   if (!ctx.isWin || eyes?.locked || eyes?.asleep || input.share?.work?.()) return null;
   const w = raw.frontWindow();
   if (!w?.id || !w.exe || !w.title?.trim() || String(raw.foreground()) !== String(w.id)) return null;
-  const exe = program(w.exe), app = candidate(exe);
-  if (suggest && (!app || !Array.isArray(allowed) || !allowed.includes(app) || !Array.isArray(blocked) ||
-      blocked.some((s) => [app, exe].includes(program(s))))) return null;
+  const exe = program(w.exe), where = suggest ? wanted(exe, allowed, blocked) : [];
+  if (suggest && !where.length) return null;
   if (!exe || hidden(w) || unsafe(w.title) || !safeWindow({ ...w, exe }) ||
       raw.ownWindow?.(w.id) || raw.outOfReach?.(w.id) || input.blocked?.(w.id) || raw.popupsOver(w.id).length ||
       ctx.parts?.sidekick?.isGame?.(w) || input.protectedGame?.(w.id)) return null;
@@ -86,20 +90,23 @@ function front(ctx, { suggest, allowed, blocked }) {
     const current = raw.programOf(w.id);
     if (current.pid !== pid || win32.basename(current.path).toLowerCase() !== exe + '.exe') return null;
   }
-  return { hwnd: w.id, pid, exe, title: w.title };
+  return { hwnd: w.id, pid, exe, title: w.title, where };
 }
 
-async function context(ctx, { suggest = false, position = false, letters = MAX, allowed = PROGRAMS, blocked = [] } = {}) {
+async function context(ctx, { suggest = false, position = false, letters = MAX, allowed = USUAL, blocked = [] } = {}) {
   try {
     if (!Number.isSafeInteger(letters) || letters < 0) return null;
     const since = version(), options = { suggest, allowed, blocked }, target = front(ctx, options);
     if (!target) return null;
     const { hwnd, pid, exe } = target;
-    const r = await ctx.uia.writing(hwnd, { letters: Math.min(letters, MAX), suggest, ...(position && suggest ? { position: true } : {}) });
+    const r = await ctx.uia.writing(hwnd, { letters: Math.min(letters, MAX), suggest,
+      ...(position && suggest ? { position: true } : {}), ...(suggest && BROWSER.test(exe) ? { where: target.where } : {}) });
     if (!verified(exe, r, suggest) || isProtected(hwnd, since) || since !== version()) return null;
     const now = front(ctx, options);
     if (!now || String(now.hwnd) !== String(hwnd) || now.pid !== pid || now.exe !== exe || now.title !== target.title) return null;
-    const app = exe === 'winword' ? 'word' : BROWSER.test(exe) && r.gmail ? 'gmail' : exe;
+    const place = placeIn(exe, r);
+    if (suggest && !target.where.includes(place)) return null;
+    const app = ['word', 'gmail', 'outlook'].includes(place) ? place : exe;
     const text = paragraph(r.text, letters), { caret, name, type, id, window } = r;
     if (suggest && (!caret || sensitive(text))) return null;
     if (caret && (![caret.x, caret.y, caret.w, caret.h].every(Number.isFinite) || caret.h <= 0 || caret.w < 0)) return null;

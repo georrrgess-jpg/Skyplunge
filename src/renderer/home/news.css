@@ -1,0 +1,22 @@
+/* The page "What's new": one thing large, the others line by line, and older versions folded away. */
+.nw-lead { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--gap-5); align-items: center; padding: var(--gap-6) var(--gap-5); }
+.nw-lead + .card { margin-top: var(--gap-3); }
+.nw-sign { display: grid; place-items: center; width: 96px; height: 96px; border-radius: var(--r-4); color: var(--area);
+  background: radial-gradient(circle at 30% 20%, color-mix(in srgb, var(--s1, var(--area)) 34%, transparent), transparent 70%), color-mix(in srgb, var(--area) 14%, var(--fill)); }
+.nw-sign svg { width: 42px; height: 42px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.nw-lead h3 { font-size: var(--t-5); font-weight: var(--w-3); }
+.nw-lead p { max-width: 60ch; margin-top: var(--gap-1); color: var(--dust); text-wrap: pretty; }
+.nw-lead .btn { margin-top: var(--gap-4); }
+.card.k-free > .nw-old + .nw-old { margin-top: 0; border-top: 1px solid var(--line); }
+.nw-old summary { display: grid; grid-template-columns: 76px minmax(0, 1fr) 16px; gap: var(--gap-3); align-items: center; min-height: max(48px, var(--hit)); cursor: pointer; list-style: none; }
+.nw-old summary::-webkit-details-marker { display: none; }
+.nw-old summary b { font-weight: var(--w-2); }
+.nw-old summary span { overflow: hidden; color: var(--dust); font-size: var(--t-2); text-overflow: ellipsis; white-space: nowrap; }
+.nw-old summary svg { width: 16px; height: 16px; fill: none; stroke: var(--dust); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; transition: rotate var(--d-quick) var(--glide); }
+.nw-old[open] summary svg { rotate: 90deg; }
+.nw-old .notes { margin: var(--gap-2) 0 var(--gap-5); }
+@media (max-width: 640px) {
+  .nw-lead { grid-template-columns: minmax(0, 1fr); gap: var(--gap-4); padding: var(--gap-5) var(--gap-4); }
+  .nw-sign { width: 64px; height: 64px; border-radius: var(--r-3); }
+  .nw-sign svg { width: 30px; height: 30px; }
+}

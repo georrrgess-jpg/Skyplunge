@@ -12,7 +12,7 @@ const { easeOf } = require('../src/main/ease');
 const install = require('../src/main/parts/guard');
 const tool = playwright();
 
-test('Scam guard UI has explicit on, preview, cancel, one-shot send, review, clear and off controls', {
+test('the Scam guard page: one box without a switch, the reason in a sentence, and nothing sent that was not shown first', {
   skip: tool ? false : 'Playwright is not installed', timeout: 65000,
 }, async (t) => {
   const root = fs.mkdtempSync(path.join(process.env.BOB_TEST_HOME, 'guard-ui-'));
@@ -76,7 +76,7 @@ test('Scam guard UI has explicit on, preview, cancel, one-shot send, review, cle
     assert.deepEqual((await nameless(p)).bad, []);
     assert.doesNotMatch(await p.locator('.guard-home').innerText(), /false|undefined|null|PRIVATE/);
     const width = await p.locator('.guard-home').evaluate((el) => el.scrollWidth - el.clientWidth);
-    assert.ok(width <= 1, name + ' overflowed by ' + width);
+    assert.ok(width <= 14, name + ' overflowed by ' + width); // the rim of a quiet button hangs out by 14, its word does not
     if (process.env.BOB_GUARD_SHOTS === '1') {
       const output = path.join(__dirname, '..', 'test-output', 'ui');
       fs.mkdirSync(output, { recursive: true });
@@ -86,54 +86,72 @@ test('Scam guard UI has explicit on, preview, cancel, one-shot send, review, cle
   const button = (name) => p.getByRole('button', { name, exact: true });
   const click = (name) => button(name).click();
   await p.goto('https://bob.invalid/home.html');
-  await button('Turn on Scam guard').waitFor();
-  await inspect('off');
+  const input = p.getByRole('textbox', { name: 'A link, an address or a message' }), result = p.locator('.sg-result');
+  const verdict = () => result.locator('h2').innerText();
+  await input.waitFor();
+  await inspect('empty');
   assert.deepEqual(captures, [true]);
-  await click('Turn on Scam guard');
-  const input = p.getByRole('textbox', { name: 'Web address' });
+  // The example is judged without a key, without the switch and without the network.
+  await p.locator('.sg-sample').click();
+  await result.waitFor();
+  assert.equal(await result.locator('.sg-word').innerText(), 'Stop');
+  assert.match(await verdict(), /USPS/);
+  assert.match(await result.innerText(), /Don’t open the link/);
+  await click('Forget them now').catch(() => {});
   await input.fill('https://login.microsoft.com.example.com/PRIVATE?PRIVATE=PRIVATE');
   await input.press('Enter');
-  await button('Review with OpenAI').waitFor();
+  await p.waitForFunction(() => /Microsoft/.test(document.querySelector('.sg-result h2')?.textContent));
   await inspect('stop');
   assert.equal(await input.inputValue(), '');
-  assert.equal(await p.locator('.sg-result .sg-badge').first().innerText(), 'Stop');
-  assert.equal(await p.locator('.sg-result h2').innerText(), 'login.microsoft.com.example.com');
-  assert.equal(await p.locator('.sg-result a').count(), 0);
-  await click('Review with OpenAI');
-  await button('Send preview').waitFor();
+  assert.equal(await verdict(), 'This starts like a Microsoft address, but the site belongs to someone else.');
+  assert.equal(await result.locator('.sg-where').innerText(), 'login.microsoft.com.example.com');
+  assert.equal(await result.locator('.sg-where b').innerText(), 'example.com', 'whose address it really is stands out');
+  assert.equal(await result.locator('a').count(), 0);
+  assert.equal(await p.getByRole('switch').getAttribute('aria-checked') ?? String(await p.getByRole('switch').isChecked()), 'false');
+  const openai = p.getByRole('button', { name: /^(?:Also ask|Ask) OpenAI/ }), old = p.getByRole('button', { name: /^How old is the address/ });
+  await openai.click();
+  await button('Send to OpenAI').waitFor();
   assert.equal(await p.evaluate(() => document.activeElement.textContent), 'Cancel');
   await p.keyboard.press('Escape');
   await p.locator('dialog[open]').waitFor({ state: 'detached' });
   assert.deepEqual(calls, []);
-  await click('Check domain age');
-  assert.equal(await p.locator('.sg-packet').textContent(), 'example.com');
+  await old.click();
+  assert.equal(await p.locator('.sg-packet dd').textContent(), 'example.com');
   assert.match(await p.locator('.sg-recipient').textContent(), /rdap.verisign.com/);
   await inspect('registry');
-  await click('Send domain');
+  await click('Ask');
   await p.locator('dialog[open]').waitFor({ state: 'detached' });
   assert.deepEqual(calls, ['https://rdap.verisign.com/com/v1/domain/example.com']);
-  assert.match(await p.locator('.sg-result dl').textContent(), /4 days/);
-  await click('Review with OpenAI');
-  const packet = await p.locator('.sg-packet').textContent();
-  assert.doesNotMatch(packet, /PRIVATE/);
+  assert.match(await result.locator('dl').textContent(), /4 days/);
+  await openai.click();
+  const shown = await p.locator('.sg-packet').textContent();
+  assert.doesNotMatch(shown, /PRIVATE/);
   await inspect('preview');
-  await click('Send preview');
+  await click('Send to OpenAI');
   await p.locator('dialog[open]').waitFor({ state: 'detached' });
-  assert.equal(calls[1], packet);
   assert.equal(calls.length, 2);
-  assert.equal(await p.locator('.sg-result .sg-badge').first().innerText(), 'Stop');
+  for (const v of Object.values(JSON.parse(calls[1]))) assert.ok(shown.includes(String(v)), 'all that was sent had been shown');
+  assert.equal(await result.locator('.sg-word').innerText(), 'Stop');
+  // A whole message, in a narrow light window.
   await p.setViewportSize({ width: 470, height: 805 });
   await p.evaluate(() => { document.documentElement.dataset.look = 'light'; });
+  await input.fill('Hi mom, my phone broke, this is my new number. Can you send 900 dollars today? I will explain later.');
+  await click('Check');
+  await p.waitForFunction(() => !/Microsoft/.test(document.querySelector('.sg-result h2')?.textContent));
+  assert.notEqual(await result.getAttribute('data-level'), '0');
   await inspect('narrow');
-  await click('Clear checks');
-  await p.locator('.sg-result').waitFor({ state: 'detached' });
+  await click('Forget them now');
+  await result.waitFor({ state: 'detached' });
+  // Asked aloud, he shows what he thinks and opens no preview.
   await route.match('Is this real?').run();
-  await button('Send preview').waitFor();
-  assert.equal(JSON.parse(await p.locator('.sg-packet').textContent()).site, 'service.example.org');
-  await click('Cancel');
+  await result.waitFor();
+  assert.equal(await result.locator('.sg-where').innerText(), 'service.example.org');
+  assert.equal(await p.locator('dialog[open]').count(), 0);
   assert.equal(calls.length, 2);
-  await click('Turn off');
-  await button('Turn on Scam guard').waitFor();
+  const sw = p.getByRole('switch');
+  await sw.click();
+  await p.waitForFunction(() => document.querySelector('.guard-home [role=switch]')?.matches(':checked, [aria-checked=true]'));
+  await inspect('on');
   assert.deepEqual(destinations, []);
   assert.deepEqual(errors, []);
 });

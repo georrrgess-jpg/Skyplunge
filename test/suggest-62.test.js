@@ -577,3 +577,26 @@ test('benchmark from final input to the show callback with wall-clock timers', {
   assert.ok(model.every((o) => o.source === 'cloud' && o.text === ' as planned.'));
   report('Controlled model with 400 ms quiet and 35 ms scripted reply', model.map((o) => o.latency));
 });
+
+test('a few words come from the small model, unless they pay for the best, or their account has no small one', async () => {
+  const { TERRA, LUNA } = require('../src/main/thrift');
+  const asked = async (change) => {
+    const f = fixture(), { thrift } = f.ctx.agent;
+    thrift.pick = () => ({ model: TERRA, tier: 'default', effort: 'none' });
+    thrift.refused = new Set();
+    f.ctx.settings.pace = () => ({ tier: 'default' });
+    change?.(f);
+    f.type(paragraph);
+    await f.time.tick(1000);
+    return [f.seen.requests[0].body.model, f];
+  };
+  assert.equal((await asked())[0], LUNA);
+  assert.equal((await asked((f) => { f.ctx.settings.pace = () => ({ tier: 'fast' }); }))[0], TERRA);
+  assert.equal((await asked((f) => { f.ctx.agent.thrift.refused.add('luna'); }))[0], TERRA);
+  // The server refuses the model: nothing is shown, and the next pause does without it.
+  const [, f] = await asked((x) => {
+    x.ctx.agent.thrift.concede = (e, body, by) => { x.conceded = [e.code, body.model, by]; };
+    x.ctx.agent.socket.once = async (body, options) => { x.seen.requests.push({ body, options }); throw Object.assign(Error('no such model'), { code: 'model_not_found' }); };
+  });
+  assert.deepEqual([f.conceded, f.seen.offers], [['model_not_found', LUNA, 'writing'], []]);
+});

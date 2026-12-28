@@ -190,7 +190,7 @@ test('a rejected cap, invalid input and a paid negative answer never launch anot
     await tick();
     assert.equal(job.ended, 'failed');
     assert.equal(b.sent.length, 1);
-    if (param === 'max_tool_calls') assert.match(job.problem, /Saver/);
+    if (param === 'max_tool_calls') assert.match(job.problem, /cheapest way/);
   }
 });
 
@@ -206,7 +206,7 @@ test('a delayed research send cannot escape Saver on a legacy connection or a ne
     await tick();
     assert.deepEqual(b.sent, []);
     assert.equal(job.ended, 'failed');
-    assert.match(job.problem, legacy ? /Saver/ : /limit/);
+    assert.match(job.problem, legacy ? /cheapest way/ : /limit/);
     assert.equal(b.socket.handlers.size, 0);
   }
 });

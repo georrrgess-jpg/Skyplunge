@@ -82,6 +82,9 @@ function rig(t, { approval = 'risky', budget = 1 } = {}) {
   const views = []; // what the screen looks like, one letter per picture; the last one stays
   const screen = { grab: async () => ({ w: 1000, h: 500, screens: 1, index: 1, dataUrl: 'data:', look: views.length ? new Uint8Array(400).fill((views.length > 1 ? views.shift() : views[0]).charCodeAt(0)) : undefined }), settle: ({ max }) => sleep(max > 5000 ? max : 5), toPhysical: (_s, x, y) => ({ x, y }), followCursor() {}, ensure: async () => {}, release() {}, crop: async () => 'data:' };
   const settings = { get: (k) => values[k], pace: () => ({ effort: 'none', tier: 'fast' }), key: () => 'k' };
+  // Cheapest for today, as in settings.js, without a file.
+  settings.today = () => (settings.sessionSaver ? 'cheapest' : '');
+  settings.forToday = (level) => { settings.sessionSaver = level === 'cheapest'; };
   const uia = { name: '', nameAt: async () => uia.name, focusedName: async () => uia.name, focusedIsPassword: async () => false, editable: true, focusedIsEditable: async () => uia.editable, strip: [], tabs: async (id) => (Array.isArray(uia.strip) ? uia.strip : uia.strip[id]), words: '', text: async () => uia.words, asked: [], sees: async (_w, names) => names.some((n) => uia.words.includes(n)), focus: { name: 'cell', type: 1 }, focused: async () => uia.focus, buttons: {}, find: async (_w, names) => { const n = names.find((x) => uia.buttons[x]); return n ? { name: n, wanted: n, ...uia.buttons[n] } : null; } };
   const voice = new Voice({ getKey: () => 'k', mode: () => 'windows', dir: '/nowhere' });
   voice.speak = (line, playing = true) => (voice.noteSaid(line, 2000), voice.heardPlaying(playing));

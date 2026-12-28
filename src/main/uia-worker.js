@@ -1691,7 +1691,7 @@ function writingField(m, page, use) {
     if (!id || (m.match && id !== m.match.id) || property(el, DIALOG) || property(el, MODAL) ||
         checks.unsafe(property(el, HELP)) || checks.unsafe(automationId)) return null;
     const window = writingOwner(el, m.hwnd, page);
-    const field = { id, name, automationId, type, window, ...(page && { gmail: page.gmail, hidden: false }) };
+    const field = { id, name, automationId, type, window, ...(page && { gmail: page.gmail, place: page.place, hidden: false }) };
     if (!checks.accepts(m.exe, field, m.suggest || !!page?.compose) ||
         (m.match && (name !== m.match.name || type !== m.match.type || window !== m.match.window))) return null;
     // A ValuePattern can veto the read, but its Value is never requested.
@@ -1722,8 +1722,9 @@ function writing(m) {
   const inspect = () => {
     let compose = null;
     return using(window(hwnd), (root) => browserFrame(root, m.box, (page, frame) => {
-      const gmail = frame.site === 'mail.google.com' && /^\/mail(?:\/|$)/.test(new URL(property(page, VALUE)).pathname);
-      return (m.suggest || compose) && !gmail ? null : { gmail, compose, token: frame.token, document: frame.document };
+      const place = require('./writing/places').placeOf(frame.site, new URL(property(page, VALUE)).pathname), gmail = place === 'gmail';
+      // A page whose switch is off is left before any box in it is looked at.
+      return (compose && !gmail) || (m.suggest && !(m.where || ['gmail']).includes(place)) ? null : { gmail, place, compose, token: frame.token, document: frame.document };
     }, (el) => !compose && (compose = composeDialog(el))));
   };
   const page = web ? inspect() : null;

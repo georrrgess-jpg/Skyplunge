@@ -57,7 +57,7 @@ class Thrift {
   // --- choices ----------------------------------------------------------------
   /** Daily and session overrides can be in effect even though the saved pace is still Careful. */
   searchLimit(limits) {
-    return this.settings.sessionSaver || this.settings.sparing ? limits.other : limits[this.settings.get('pace')] || limits.other;
+    return !this.settings.sessionSaver && !this.settings.sparing && ['best', 'careful'].includes(this.settings.get('pace')) ? limits.careful : limits.other;
   }
 
   /**
@@ -68,19 +68,20 @@ class Thrift {
    * @param lane 'job' or 'talk', which are not equally quick
    */
   pick({ asked, stuck, strong, long = false, lane = 'talk' }) {
-    const { effort, tier: usual, later = usual, model = TERRA, adapts = false } = this.settings.pace();
+    const { effort, tier: usual, later = usual, model = TERRA, adapts = false, thinks = false } = this.settings.pace();
     // The dear speed is only paid for where the usual one has proven to be slow, see habits.js.
     const tier = adapts && asked && !long && !this.steady && this.habits.hurry(lane) ? 'fast' : usual;
     // An empty request can be the next step of a job, but also a one-shot
     // document review or translation. The temporary override alone should
-    // never downgrade unknown work or drop Careful reasoning on a fallback.
+    // never downgrade unknown work.
     const base = this.settings.sessionSaver && this.settings.pace({ session: false });
     const temporary = base && base.model !== LUNA;
     const eligible = !temporary || (!long && (lane === 'job' || !!asked?.trim()));
     const small = model === LUNA && eligible && !strong && !this.refused.has('luna') && stuck < 2 && (!asked || plain(asked));
     // They are waiting for the first reply; after that they watch him work.
     const speed = this.steady || long || !asked ? later : tier;
-    return { model: small ? LUNA : TERRA, tier: speed, effort: !small && temporary ? base.effort : effort };
+    const hard = thinks && (long || strong || (!!asked && demanding(asked))); // thinking first is only paid for where it helps
+    return { model: small ? LUNA : TERRA, tier: speed, effort: hard ? 'low' : !small && temporary ? base.effort : effort };
   }
 
   /** The first words of the first reply have come, after so long. Only where it is his to choose the speed, and nothing else slowed them down. */

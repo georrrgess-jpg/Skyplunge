@@ -1,11 +1,11 @@
 'use strict';
-// Exercise Cost coach through the same routing as the bar, with a pretend PC and ledger.
+// Exercise what he says about his cost through the same routing as the bar, with a pretend PC and ledger.
 require('./own-home');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { everyone } = require('./all-parts');
 
-for (const [spent, balance] of [[0.75, /\$1\.25 left of \$2\.00/], [2, /reached its \$2\.00 spending limit/]]) {
+for (const [spent, balance] of [[0.75, /\$1\.25 of \$2\.00 are left/], [2, /The \$2\.00 are used up/]]) {
   test('budget and Saver requests stay private with $' + spent + ' spent of $2', async (t) => {
     const b = await everyone(t, { bare:true, pages:new Map(), real:true });
     const { ctx, talk, agent } = b, { purse } = ctx.parts.start;
@@ -34,26 +34,17 @@ for (const [spent, balance] of [[0.75, /\$1\.25 left of \$2\.00/], [2, /reached 
     await ask('How much of my session budget do I have left?', balance);
     await ask('How much do I have left in my session budget?', balance);
     await ask('How much of my session budget is left?', balance);
-    await ask('How much did Bob spend on voice today?', /Spoken replies.*\$0\.25/);
-    await ask('How much did Bob spend on searches today?', /Web search.*\$0\.15/);
-    await ask('Is Session Saver turned on?', /Session Saver is off/);
+    await ask('How much did Bob spend on voice today?', /About 25 cents for speaking/);
+    await ask('How much did Bob spend on searches today?', /About 15 cents for searching the web/);
+    await ask('Which way do you work?', /^Balanced\.$/);
     assert.deepEqual(b.opened, []);
 
-    const win = { isVisible:() => true, isFocused:() => true };
-    ctx.home.window = () => win;
-    await submit('Turn Session Saver on for this session');
-    assert.equal(b.opened.pop(), 'coach');
-    const { report, id } = await ctx.home.ask('coach', 'view');
-    assert.match(report.text, /Use Session Saver.*confirm/);
+    await submit('Go the cheapest way today');
+    assert.equal(ctx.settings.sessionSaver, true, 'said and done, and nothing opens');
+    assert.deepEqual(b.opened, []);
+    await ask('Are you still cheap?', /^Cheapest until midnight, then Balanced again\.$/);
+    await submit('Back to your usual way');
     assert.equal(ctx.settings.sessionSaver, false);
-    await ctx.home.ask('coach', 'session', { id, on:true });
-    assert.equal(ctx.settings.sessionSaver, true);
-    ctx.home.window = () => null;
-    await ask('Is Session Saver still on?', /on until Bob rests/);
-    await submit('Switch off Session Saver for this session');
-    assert.equal(b.opened.pop(), 'coach');
-    assert.match((await ctx.home.ask('coach', 'view')).report.text, /End Session Saver.*confirm/);
-    assert.equal(ctx.settings.sessionSaver, true);
 
     const pending = agent.approval = { id:7, question:'Proceed?' };
     await submit('What’s my remaining session budget?');
@@ -68,12 +59,12 @@ for (const [spent, balance] of [[0.75, /\$1\.25 left of \$2\.00/], [2, /reached 
   });
 }
 
-test('Cost coach leaves lookalike questions and compound requests alone', async (t) => {
+test('the cost page leaves lookalike questions and compound requests alone', async (t) => {
   const { parts } = await everyone(t, { bare:true, pages:new Map(), real:true });
   for (const text of [
     'What is my remaining grocery budget?', 'What’s my session budget for photography?',
     'How much of my therapy session budget do I have left?', 'What is my OpenAI balance?',
-    'Is battery saver still on?', 'Is Session Saver turned on in Chrome?',
+    'Is battery saver still on?', 'Is Session Saver turned on in Chrome?', 'Are you cheap or expensive?',
     'Turn Session Saver on for this session and open my files', 'Turn off Session Saver for all sessions',
     'How much did Bob spend on voice lessons today?', 'How much did I spend on searches today?',
     'How much did Bob spend on searches for flights today?', 'What did that cost?',

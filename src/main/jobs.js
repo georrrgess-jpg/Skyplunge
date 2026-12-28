@@ -28,7 +28,7 @@ const { sureOf } = require('./self/sure');
 const LANES = 4; // so many run side by side, unless the settings say otherwise
 const MOST_ASIDE = 12;
 const MOST_WAITING = 12;
-const ASIDE_MS = { careful: 300000, other: 180000 }; // for one piece of research or writing, by pace
+const ASIDE_MS = { best: 300000, careful: 300000, other: 180000 }; // for one piece of research or writing, by pace
 const TIMES = {
   pause: 700, // between two jobs, so that the first result can be read and heard
   answer: 25000, // how long the line waits for the user to answer a question of the job before

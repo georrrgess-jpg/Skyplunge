@@ -6,7 +6,7 @@
 //
 //   node test/cost-bench.js            the tables
 //   node test/cost-bench.js --jobs     only the jobs of everyday life, against version 2.0.0
-//   node test/cost-bench.js --paces    Smart and Saver on this version, offline and without Git history
+//   node test/cost-bench.js --paces    the three steps on this version, offline and without Git history
 //   node test/cost-bench.js --turns    and every request of the jobs
 //   node test/cost-bench.js --pages    what a long job costs, by when it goes on with a fresh page
 //
@@ -383,33 +383,31 @@ async function comparePaces() {
   const version = load(ROOT, 'current');
   const { PACES } = require('../src/main/settings');
   const { jobs } = require('./everyday');
-  const modes = [PACES.smart, PACES.saver];
-  const costs = [0, 0], pairs = [0, 0], turns = [0, 0], rows = [];
+  const modes = [['Balanced', PACES.smart], ['Best', PACES.best], ['Cheapest', PACES.saver]];
+  const costs = modes.map(() => 0), pairs = modes.map(() => 0), rows = [];
   for (const [name, job] of Object.entries(jobs)) {
     const row = [name];
-    for (const [i, pace] of modes.entries()) {
+    for (const [i, [called, pace]] of modes.entries()) {
       const b = await bob(version, { pace });
       try {
         await b.ask(JOBS.click);
         await b.pause(12);
         const result = await b.work(job, job.now);
         const pair = b.server.bills.reduce((sum, bill) => sum + bill.usd, 0);
-        if (result.left || !result.turns || !Number.isFinite(pair) || !(pair > result.usd && result.usd > 0)) {
-          throw new Error(`Incomplete simulation for ${name} at ${i ? 'Saver' : 'Smart'}`);
-        }
-        turns[i] += result.turns;
+        if (result.left || !result.turns || !Number.isFinite(pair) || !(pair > result.usd && result.usd > 0)) throw new Error(`Incomplete simulation for ${name} at ${called}`);
         costs[i] += result.usd;
         pairs[i] += pair;
-        row.push(result.turns, cents(result.usd), cents(pair));
+        row.push(cents(result.usd), cents(pair));
       } finally {
         b.end();
       }
     }
     rows.push(row);
   }
-  rows.push(['Total', turns[0], cents(costs[0]), cents(pairs[0]), turns[1], cents(costs[1]), cents(pairs[1])]);
-  table('Estimated costs with identical scripted replies', ['Job', 'Turns', 'Smart job', 'Smart pair', 'Turns', 'Saver job', 'Saver pair'], rows);
-  console.log('\nA pair includes a setup click, a 12-minute break and the job. Turns count only the job.');
+  rows.push(['Total', ...modes.flatMap((_, i) => [cents(costs[i]), cents(pairs[i])])]);
+  table('Estimated costs with identical scripted replies', ['Job', ...modes.flatMap(([n]) => [`${n} job`, `${n} pair`])], rows);
+  console.log(`\nAgainst Balanced, by pairs: ${modes.map(([n], i) => `${n} ${(pairs[i] / pairs[0]).toFixed(2)}`).join(', ')}. THINK in src/main/cost-level.js is rounded from this.`);
+  console.log('A pair includes a setup click, a 12-minute break and the job.');
   console.log('The first click can warm a different model. Compare pair totals to include that cost.');
   console.log('Offline estimate using the rates in this script. Speech and retries outside the script are excluded.');
   console.log('A live model may choose different actions or need more turns. Check actual charges with your provider.');

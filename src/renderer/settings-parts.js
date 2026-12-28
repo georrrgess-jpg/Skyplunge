@@ -6,7 +6,7 @@
 export const PARTS = [
   ['See', 'eye', 'see', [
     { k: 'textSize', as: 'range', min: 100, max: 200, step: 5, t: 'Size of my text', find: 'bigger larger font zoom low vision', help: (v, w) => (v ? `${v} percent, in all my windows` : `As Windows has it: ${w.windows} percent`), of: (v, w) => v || Math.min(200, w.windows) },
-    { k: 'contrast', as: 'one', of3: { auto: 'As Windows', high: 'High' }, t: 'Contrast', find: 'high contrast colours visible low vision', help: { auto: 'I follow the contrast themes of Windows.', high: 'Stronger text and a line round everything you can press.' } },
+    { k: 'contrast', as: 'one', of3: { auto: 'As Windows', high: 'High' }, t: 'Contrast', find: 'high contrast colors colours visible low vision', help: { auto: 'I follow the contrast themes of Windows.', high: 'Stronger text and a line round everything you can press.' } },
     { k: 'typeface', as: 'one', of3: { usual: 'Usual', easy: 'Easier to read' }, t: 'Letters', find: 'font dyslexia hyperlegible typeface', help: { usual: 'The letters I always write in.', easy: 'Wider apart, and l, I and 1 can’t be mixed up.' } },
     { k: 'motion', as: 'one', of3: { auto: 'As Windows', less: 'Less' }, t: 'Movement', find: 'animation reduce motion dizzy vestibular', help: { auto: 'Less when Windows has animation effects off.', less: 'Things fade in and out. Nothing slides, grows or bounces.' } },
     { k: 'glass', as: 'one', of3: { auto: 'As Windows', solid: 'Solid' }, t: 'See-through windows', find: 'transparency opaque blur solid', help: { auto: 'Your desktop shines through a little.', solid: 'Nothing shines through.' } },
@@ -15,7 +15,7 @@ export const PARTS = [
   ['Captions', 'text', 'captions', [
     { k: 'captions', as: 'one', of3: { off: 'Off', his: 'What I say', both: 'Both of us' }, t: 'Whose words', find: 'subtitles deaf hard of hearing live words', help: { off: 'Say “captions on” whenever you need them.', his: 'Word for word, as I say them.', both: 'What I say, and what I heard you say.' } },
     { k: 'captionSize', as: 'range', min: 18, max: 48, step: 2, t: 'Their size', find: 'subtitles bigger', help: (v) => `${v} pixels` },
-    { k: 'captionLook', as: 'one', of3: { dark: 'White on black', light: 'Black on white', yellow: 'Yellow on black' }, t: 'Their look', find: 'subtitles colour yellow', help: () => 'Whatever my own look is, these stay as they are.' },
+    { k: 'captionLook', as: 'one', of3: { dark: 'White on black', light: 'Black on white', yellow: 'Yellow on black' }, t: 'Their look', find: 'subtitles color colour yellow', help: () => 'Whatever my own look is, these stay as they are.' },
     { k: 'captionPlace', as: 'one', of3: { bottom: 'Bottom', top: 'Top' }, t: 'Where they stand', find: 'subtitles place', help: () => 'Or drag them where you want them.' },
     { k: 'captionLines', as: 'one', of3: { 2: 'Two', 3: 'Three' }, t: 'How many lines', find: 'subtitles', number: true, help: () => 'More of them stay up longer.' },
   ]],
@@ -46,11 +46,11 @@ export const HELP = {
   voice: { natural: 'An AI voice from OpenAI, about 2¢ for each minute I talk.', windows: 'The voice built into Windows. Free, but I can’t hear you while I talk.', off: 'Only in writing.' },
   listening: { thrifty: 'Your words show up at each pause. About 0.5¢ a minute.', live: 'Your words show up while you speak. About 1.7¢ a minute.' },
   conversation: { quick: 'You speak, I do it or answer. You pay only while one of us talks.', natural: 'Like on the phone: cut in whenever you like. 5¢ a minute while the line is open, on top of the rest.' },
-  pace: { smart: 'Cheap for every day. I may answer more slowly now and then. Only where I am always slow do I pay double for a quicker first reply.', fast: 'Full speed for every step. Costs about twice as much.', careful: 'Thinks first, for fiddly tasks. Not as cheap as Smart, by about half, and may answer more slowly.', saver: 'Cheapest, but may answer more slowly. Simple requests go to a smaller, less capable model.' },
+  pace: { best: 'I think before I act and don’t wait in line. Thinking costs nearly twice as much.', smart: 'Cheap for every day. When OpenAI is busy, I may answer more slowly.', careful: 'I think before I act, and may answer more slowly. Costs about a third more than Balanced.', saver: 'A smaller model for simple things and the Windows voice. I may answer more slowly.' },
   check: { long: 'A second look at long jobs before I say they are done.', always: 'A second look at every job. A little slower and dearer.', off: 'I say it is done as soon as I think it is.' },
   forward: { quiet: 'I do what you ask and offer nothing.', normal: 'I mention what matters, and offer a next step where you tend to say yes.', eager: 'I offer the next step whenever there is one.' },
   approval: { risky: 'Before sending, buying or deleting.', always: 'Before every click and keystroke.', never: 'I won’t check with you, even before sending or deleting.' },
 };
 export const BROWSERS = { chrome: 'Google Chrome', edge: 'Microsoft Edge', firefox: 'Firefox', brave: 'Brave', vivaldi: 'Vivaldi' };
 /** What his writing on the screen can be coloured with. */
-export const INKS = { 'Bob’s colour': '', Red: '#FF4D5E', Yellow: '#FFD43B', Green: '#2BD576', Blue: '#3D8BFF', Purple: '#9B5CFF', Pink: '#FF5CA8', White: '#FFFFFF' };
+export const INKS = { 'My own color': '', Red: '#FF4D5E', Yellow: '#FFD43B', Green: '#2BD576', Blue: '#3D8BFF', Purple: '#9B5CFF', Pink: '#FF5CA8', White: '#FFFFFF' };

@@ -62,7 +62,7 @@ async function open({ page = '', file = 'home', tells = [], look: how = 'dark', 
   await p.waitForTimeout(file === 'home' ? 700 : 500);
   await settle(p);
   // A page that failed to mount can still have named, reachable navigation and a retry button.
-  const content = { changes: '.k-drop', manuscript: '.k-drop', evidence: '.k-drop', paperwork: '.k-drop', documents: '.k-drop', browserlink: '.browserlink-page h1', programs: '.programs-page h1', calendar: '.cal-board', writing: '.wr-hero', movies: '.mn-hero', start: '.capabilities', coach: '.coach-amount', camera: '.camera-stage', review: '.review-panel'}[page];
+  const content = { changes: '.k-drop', manuscript: '.k-drop', evidence: '.k-drop', paperwork: '.k-drop', documents: '.k-drop', browserlink: '.browserlink-page h1', programs: '.programs-page h1', calendar: '.cal-board', writing: '.wr-hero', movies: '.mn-hero', start: '.capabilities', coach: '.co-line', camera: '.camera-stage', review: '.review-panel'}[page];
   if (content) {
     await p.locator(content).waitFor({ state: 'attached', timeout: 4000 });
   }
@@ -222,6 +222,7 @@ test('in every row of choices in the settings the arrow keys lead from one to th
   assert.ok(n > 10);
   for (let i = 0; i < n; i++) {
     const box = p.locator('#settings [role=radiogroup]').nth(i);
+    await box.evaluate((e) => e.closest('#settings > :is(section, #s-often)').scrollIntoView()); // one part stands on the page at a time
     if (!(await box.isVisible())) continue;
     await box.locator('[role=radio]').first().focus();
     await p.keyboard.press('ArrowRight');

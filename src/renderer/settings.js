@@ -1,9 +1,10 @@
-// The settings page of Bob's window. home.js has put settings.html in place before it loads this, once.
+// The settings page of Bob's window: one part at a time beside a list of them, and a search over all. home.js has put
+// settings.html in place before it loads this, once.
 import { Bob } from './bob.js';
 import { THEMES, applyTheme } from './themes.js';
 import { bob } from './home/him.js';
-import { ago, arrows, button, empty, h, icon, keys, marker, say, scene, toast } from './home/kit.js';
-import { calm, lasts, onEase } from './ease.js';
+import { ago, arrows, button, empty, h, icon, keys, marker, notice, scene, toast } from './home/kit.js';
+import { onEase } from './ease.js';
 import { ICONS } from './icons.js';
 import { tryIt } from './wake-try.js';
 import { easier } from './settings-easier.js';
@@ -14,9 +15,14 @@ import { showTold } from './settings-told.js';
 const $ = (id) => document.getElementById(id);
 const call = (name, data) => bobApi.invoke(`settings:${name}`, data);
 
-const CHOICES = ['liveStyle', 'voice', 'listening', 'conversation', 'pace', 'mouse', 'approval', 'check', 'forward', 'units', 'look', 'wakeEase'], SWITCHES = ['narrate', 'liveOffer', 'launchAtLogin', 'wakeWord', 'wakeBare', 'wakeSound', 'learning', 'share', 'goOn', 'readAll', 'updates'];
-let current = {}, ez = null, newest = null; // what is known about newer versions, see main/parts/updates.js
+const CHOICES = ['liveStyle', 'voice', 'listening', 'conversation', 'pace', 'mouse', 'approval', 'check', 'forward', 'units', 'look', 'wakeEase'], SWITCHES = ['narrate', 'suggest', 'liveOffer', 'launchAtLogin', 'wakeWord', 'wakeBare', 'wakeSound', 'learning', 'share', 'goOn', 'readAll', 'updates'];
+let current = {}, ez = null, often = null, newest = null; // what is known about newer versions, see main/parts/updates.js
 const drafts = new Set(); // a settings broadcast must not overwrite a pending or failed text edit
+
+// He himself stands beside the way to his colors, so that one sees what they are now.
+const small = document.createElement('canvas'), me = new Bob(small, { size: 44, still: true, body: 0.74 });
+small.setAttribute('aria-hidden', 'true');
+$('styleEditor').closest('.line').prepend(small);
 
 function show(s) {
   current = { ...current, ...s };
@@ -26,6 +32,7 @@ function show(s) {
   $('shortcut').setAttribute('aria-label', `Change the shortcut, now ${pretty(current.shortcut)}`);
   $('s-key').classList.toggle('ok', !!current.hasKey);
   $('s-wake').hidden = !current.hasKey; // nothing to offer before he can do anything
+  $('jump').querySelector('[href="#s-wake"]')?.toggleAttribute('hidden', !current.hasKey);
   $('key').placeholder = !current.hasKey ? 'sk-…' : current.keyHint ? `Saved, ending ${current.keyHint}` : 'Saved';
   keyLabel();
   $('dropKey').hidden = !current.hasKey;
@@ -42,19 +49,21 @@ function show(s) {
   $('browser').value = current.browser || '';
   $('liveStyle').lastElementChild.hidden = !current.liveOwn?.speed; // nothing of theirs before they have turned something
   for (const id of CHOICES) {
-    const is = id === 'liveStyle' ? current.liveStyle || { steady: 'calm', quick: 'quick' }[current.liveSpeed] || 'natural' : current[id];
+    // What goes by a pace of before has the step that is nearest to it, and keeps the pace until another is pressed.
+    const is = id === 'pace' ? { careful: 'best' }[current.pace] || current.pace : id === 'liveStyle' ? current.liveStyle || { steady: 'calm', quick: 'quick' }[current.liveSpeed] || 'natural' : current[id];
     for (const b of $(id).children) {
       b.setAttribute('role', 'radio');
       b.setAttribute('aria-checked', b.dataset.v === is);
     }
-    if (HELP[id]) $(`${id}Help`).textContent = HELP[id][is];
+    if (HELP[id]) $(`${id}Help`).textContent = HELP[id][id === 'pace' ? current.pace : is];
   }
   const natural = current.conversation === 'natural';
   if (natural && current.voice !== 'natural') $('conversationHelp').textContent = 'This needs “Natural” under How I answer. Until then we talk the quick way.';
   $('talkLine').hidden = !natural;
   $('talkHelp').textContent = `About ${Math.round(current.talkLimit / 0.05)} minutes. I say so before it runs out, and then we go on the quick way.`;
   $('easyHelp').textContent = current.easyAfter > 0 ? 'Per day. From there on I keep working, the cheapest way I can, until midnight. 0 switches this off.' : 'Off. I work the same way, however much the day has cost.';
-  for (const b of $('accent').children) b.setAttribute('aria-checked', b.dataset.v === current.accent);
+  me.accent = current.accent;
+  me.draw(0);
   for (const b of $('inkColour').children) b.setAttribute('aria-pressed', b.dataset.v === (current.inkColour || ''));
   const ink = current.inkColour || current.accent || THEMES[0].a;
   const [red, green, blue] = [1, 3, 5].map((i) => parseInt(ink.slice(i, i + 2), 16));
@@ -69,6 +78,7 @@ function show(s) {
     for (const b of group.children) b.tabIndex = b === chosen ? 0 : -1;
   }
   usual();
+  often?.show();
 }
 
 /** What was changed can be seen, and goes back with one press. main.js sends what is usual along with the settings. */
@@ -131,18 +141,6 @@ const sum = (id, low, high, none) => ($(id).onchange = (e) => {
   save({ [id]: v }, typed !== v && `This can be from ${cash(low)} to ${cash(high)}. I set it to ${cash(v)}.`);
 });
 
-for (const { name, a, b, c } of THEMES) {
-  const el = document.createElement('button');
-  for (const [k, v] of Object.entries({ a, b, c })) el.style.setProperty(`--${k}`, v);
-  el.dataset.v = a;
-  const small = document.createElement('canvas');
-  const him = new Bob(small, { size: 68, accent: a, still: true, body: 0.74 });
-  him.draw(0);
-  el.append(small, name);
-  el.setAttribute('role', 'radio');
-  el.onclick = async () => { if (await save({ accent: a })) cheer(); };
-  $('accent').append(el);
-}
 for (const [name, v] of Object.entries(INKS)) {
   const el = document.createElement('button');
   el.style.setProperty('--c', v || 'var(--flow)');
@@ -156,9 +154,9 @@ for (const [name, v] of Object.entries(INKS)) {
 for (const box of $('settings').querySelectorAll('[role=radiogroup]')) box.addEventListener('keydown', arrows);
 for (const id of CHOICES) $(id).onclick = (e) => e.target.dataset.v && save({ [id]: e.target.dataset.v });
 for (const id of SWITCHES) $(id).onchange = (e) => save({ [id]: e.target.checked });
-sum('budget', 0.1, 100, 1);
+sum('budget', 0.1, 100, 5);
 sum('easyAfter', 0, 50, 0);
-sum('talkLimit', 0.25, 50, 1);
+sum('talkLimit', 0.25, 50, 5);
 $('inkSize').oninput = (e) => { $('sample').style.fontSize = `${e.target.value}px`; };
 $('inkSize').onchange = (e) => save({ inkSize: Number(e.target.value) });
 onEase(() => current.usual && show({}));
@@ -325,69 +323,123 @@ function versions(v) {
   $('versionSaid').textContent = v.doing === 'loading' ? `Fetching Bob ${v.newer?.version || ''}` : v.doing ? 'Starting the update' : there ? `Bob ${v.newer.version} is ready to install` : `You have Bob ${v.version}`;
   $('versionHelp').textContent = v.doing === 'loading' ? `${Math.round(v.part * 100)} %. You can go on working.` : v.doing ? 'I’ll be back in a moment.' : there ? v.trouble || `You have ${v.version}. Updating takes about a minute, and I keep everything I know.` : v.looking ? 'Looking for a newer one.' : v.looked ? `The newest there is. Looked ${ago(v.looked).replace(/^(?:Just|Yesterday)/, (w) => w.toLowerCase())}.` : 'I haven’t looked for a newer one yet.';
   b.textContent = there ? (v.trouble ? 'Try again' : 'Update now') : 'Check for updates';
-  b.classList.toggle('main', there);
+  b.classList.toggle('main', !!there);
   b.disabled = !!v.doing || v.looking;
 }
 $('versionAct').onclick = () => page(newest?.newer ? 'install' : 'check').then(versions).catch((e) => toast(e.message));
 $('whatsNew').onclick = () => visit('news');
 $('openWriting').onclick = () => visit('writing');
 $('penOpen').onclick = () => bobApi.invoke('home:call', { page: 'typing', name: 'open' }).then((r) => r?.ok || toast('I couldn’t open the controls just now.'));
-$('openBrowserLink').onclick = () => visit('browserlink');
-$('browserReads').onclick = async () => {
-  try {
-    const result = await bobApi.invoke('home:call', { page: 'siteactivity', name: 'show' });
-    if (!result?.ok) visit('browserlink');
-  } catch { visit('browserlink'); }
-};
+$('openCost').onclick = () => visit('coach');
 $('whatGoes').onclick = () => visit('privacy');
 document.addEventListener('versions', (e) => versions(e.detail));
 page('view').then(versions, () => {});
 
-// ---------------------------------------------------------- finding things ---
+// --------------------------------------------------- one part at a time ---
 ez = easier($('s-easier'), { keysAt: $('s-keys'), get: () => current, set: (patch) => save(patch), ask: (name, data) => bobApi.invoke('home:call', { page: 'easier', name, data }).then((r) => (r?.ok ? r.value : Promise.reject(new Error(r?.message || 'That didn’t work.')))) });
 const main = $('page'), sections = [...$('settings').querySelectorAll(':scope > section')];
-// A sign and a light for each, so that the eye finds them before the words do
-const SIGNS = { 's-key': ['key', 'files'], 's-wake': ['mic', 'memory'], 's-look': ['brush', 'skills'], 's-easier': ['ease', 'connections'], 's-keys': ['keyboard', 'web'], 's-voice': ['sound', 'web'], 's-work': ['hand', 'connections'], 's-cost': ['money', 'history'], 's-write': ['text', 'learned'], 's-you': ['person', 'files'], 's-start': ['gift', 'history'] };
-for (const s of sections) {
-  const [sign, area] = SIGNS[s.id];
-  s.dataset.area = area;
-  s.querySelector('h2').prepend(icon(...ICONS[sign]));
-}
+// A sign for each, so that the eye finds them in the list before the words do
+const SIGNS = { 's-often': ['settings'], 's-look': ['brush'], 's-voice': ['sound'], 's-wake': ['mic'], 's-work': ['hand'], 's-write': ['text'], 's-cost': ['money'], 's-you': ['person'], 's-easier': ['ease'], 's-key': ['key'], 's-keys': ['keyboard'], 's-start': ['gift'] };
+/** What stands together under one name in the list. */
+const TOGETHER = { 's-key': ['s-key', 's-keys', 's-start'] }, NAMES = { 's-often': 'Often changed', 's-wake': 'Hey Bob', 's-key': 'Keys and updates' };
+$('settings').querySelector('.page-head').prepend(...scene(ICONS.settings));
 $('wakeNote').prepend(icon(...ICONS.shield));
 const trial = tryIt({ get: () => current, level: (l) => (bob.level = l) });
 $('wakeTry').append(trial.el);
 // Whoever goes elsewhere has stopped trying.
 new IntersectionObserver(([e]) => e.isIntersecting || trial.stop()).observe($('wakeTry'));
 document.addEventListener('visibilitychange', () => document.hidden && trial.stop());
-$('settings').querySelector('.page-head').prepend(...scene(ICONS.settings));
-const links = sections.map((s) => {
-  const a = document.createElement('a');
-  a.append(icon(...ICONS[SIGNS[s.id][0]]), s.dataset.short || s.querySelector('h2').textContent);
-  a.href = `#${s.id}`;
-  a.onclick = (e) => {
-    e.preventDefault();
-    if ($('find').value) search('');
-    s.scrollIntoView({ behavior: calm() ? 'auto' : 'smooth' });
-    const head = s.querySelector('h2'); // the keyboard goes along
-    head.tabIndex = -1;
-    if (e.detail === 0) head.focus({ preventScroll: true });
-  };
-  return a;
-});
-$('jump').append(...links);
 
-const glide = marker($('jump'), () => $('jump').querySelector('[aria-current]'));
-/** Marks the section being read. At the very end that is the last one, however short it is. */
-function mark() {
-  if ($('settings').hidden) return;
-  const end = main.scrollTop + main.clientHeight > main.scrollHeight - 4;
-  const seen = main.scrollTop < 8 ? sections.find((s) => !s.hidden) : end ? sections.at(-1) : sections.findLast((s) => !s.hidden && s.offsetTop - main.scrollTop < main.clientHeight * 0.4) || sections[0];
-  links.forEach((a, i) => (sections[i] === seen ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current')));
-  const here = links[sections.indexOf(seen)];
-  glide();
-  $('jump').scrollLeft = here.offsetLeft + here.offsetWidth / 2 - $('jump').clientWidth / 2; // in a narrow window it is a row, longer than there is room for
+/** The few that people change most, on top of all: the same rows as in the parts below, whose controls they press. */
+function showOften(box) {
+  const pairs = ['micId', 'voice', 'pace', 'look'].map((id) => {
+    const of = $(id), row = of.closest('.line').cloneNode(true), mine = row.querySelector(`#${id}`);
+    for (const el of [row, ...row.querySelectorAll('[id]')]) el.removeAttribute('id');
+    row.querySelector('.usual')?.remove();
+    row.classList.remove('changed');
+    if (mine.matches('select')) mine.onchange = () => ((of.value = mine.value), of.onchange({ target: of }));
+    else {
+      mine.onclick = (e) => e.target.dataset.v && [...of.children].find((b) => b.dataset.v === e.target.dataset.v).click();
+      mine.addEventListener('keydown', arrows);
+    }
+    return { of, row, mine, help: row.querySelector('small') };
+  });
+  const keyless = h('div', {});
+  box.append(h('h2', {}, 'Often changed'), keyless, h('div', { class: 'card' }, ...pairs.map((p) => p.row)));
+  return {
+    rowOf: (id) => pairs.find((p) => p.of.id === id).row, keyless,
+    show() {
+      for (const { of, mine, help } of pairs) {
+        help.textContent = of.closest('.line').querySelector('small').textContent;
+        if (mine.matches('select')) mine.replaceChildren(...[...of.options].map((o) => o.cloneNode(true))), (mine.value = of.value);
+        else [...of.children].forEach((b, i) => (mine.children[i].setAttribute('role', 'radio'), mine.children[i].setAttribute('aria-checked', b.getAttribute('aria-checked')), (mine.children[i].tabIndex = b.tabIndex)));
+      }
+      if (!!current.hasKey === !keyless.firstChild) return;
+      keyless.replaceChildren(...(current.hasKey ? [] : [notice({ what: 'I have no OpenAI key yet', means: 'With one I can think. It takes about two minutes, and you pay OpenAI only for what you use.', acts: [button('Add your key', () => (turn('s-key'), $('key').focus()), 'flow')] })]));
+    },
+  };
 }
-main.addEventListener('scroll', mark, { passive: true });
+often = showOften($('s-often'));
+
+/** The parts of the list, each with the blocks of the page that it shows. */
+const parts = [$('s-often'), ...sections.filter((s) => !TOGETHER['s-key'].slice(1).includes(s.id))].map((first) => ({ id: first.id, blocks: (TOGETHER[first.id] || [first.id]).map($), name: NAMES[first.id] || first.querySelector('h2').textContent }));
+const partOf = (el) => parts.find((p) => p.blocks.some((b) => b.contains(el)));
+let here = parts[0];
+const links = parts.map((p) => h('a', { href: `#${p.id}`, onclick: (e) => {
+  e.preventDefault();
+  if ($('find').value) search('');
+  turn(p.id);
+  if (e.detail) return;
+  const head = p.blocks[0].querySelector('h2'); // the keyboard goes along
+  head.tabIndex = -1;
+  head.focus({ preventScroll: true });
+} }, icon(...ICONS[SIGNS[p.id][0]]), h('span', {}, p.name)));
+$('jump').append(...links);
+const glide = marker($('jump'), () => $('jump').querySelector('[aria-current]'));
+
+/** Shows one part. The others stay in the page, out of sight and out of the way, so that the search and Ctrl K find what is in them. */
+function turn(id) {
+  const to = partOf($(id));
+  if (!to) return;
+  const other = to !== here;
+  here = to;
+  const finding = document.body.classList.contains('finding'); // then all of them are open
+  for (const p of parts) for (const b of p.blocks) b.inert = p !== here && !finding;
+  $('told').inert = here !== parts[0];
+  parts.forEach((p, i) => (p === here && !finding ? links[i].setAttribute('aria-current', 'true') : links[i].removeAttribute('aria-current')));
+  const link = links[parts.indexOf(here)];
+  glide();
+  $('jump').scrollLeft = link.offsetLeft + link.offsetWidth / 2 - $('jump').clientWidth / 2; // in a narrow window it is a row, longer than there is room for
+  if (other) main.scrollTop = 0;
+}
+// Bob and Ctrl K lead to a setting by its name: home.js scrolls to a part, or lights up a row. What holds it opens first.
+for (const s of [...sections, $('s-often')]) s.scrollIntoView = (how) => (turn(s.id), Element.prototype.scrollIntoView.call(s, how));
+new MutationObserver((all) => {
+  const row = all.find((m) => m.target.classList.contains('found') && !/\bfound\b/.test(m.oldValue))?.target, block = row && partOf(row);
+  if (!block || block === here) return;
+  turn(block.id);
+  row.scrollIntoView({ block: 'center' });
+  if (!document.querySelector('dialog[open]')) row.querySelector('[role=radio][tabindex="0"], input, select, textarea, button:not(.usual)')?.focus({ preventScroll: true });
+}).observe($('settings'), { subtree: true, attributeFilter: ['class'], attributeOldValue: true });
+
+$('showKeys').onclick = () => {
+  const open = $('allKeys').hidden;
+  $('allKeys').hidden = !open;
+  $('showKeys').setAttribute('aria-expanded', String(open));
+  $('showKeys').textContent = open ? 'Hide them' : 'Show all keys';
+};
+
+// ---------------------------------------------------------- finding things ---
+/** What is set on a page of its own. Only the search shows these. */
+const ELSEWHERE = [
+  ['Scam guard', 'Warns you of pages and messages that look like a trick.', 'guard', 'phishing fraud safe links warning'],
+  ['Browser link', 'Which sites I may work on in your own browser, and what I read there today.', 'browserlink', 'extension chrome edge firefox sites permissions tabs activity'],
+  ['Rewind', 'Whether I keep the words that were on your screen, and for how long.', 'rewind', 'screen history find again'],
+  ['What I know about you', 'Read it, change it, or switch remembering off.', 'memory', 'remember forget facts names'],
+  ['Your accounts', 'Your calendar, mail and files elsewhere.', 'connections', 'google microsoft outlook gmail calendar connect sign in'],
+  ['What leaves this PC', 'And when, and what stays.', 'privacy', 'data send openai security'],
+];
+$('s-else').append(h('h2', {}, 'On other pages'), h('div', { class: 'card' }, ...ELSEWHERE.map(([name, text, to, find]) => h('div', { class: 'line', 'data-find': find }, h('span', {}, name, h('small', {}, text)), button('Open', () => visit(to))))));
 
 /** Two letters in a row that both have: enough to find what was meant behind a slip of the keys. */
 const pairsOf = (text) => new Set([...text.toLowerCase().matchAll(/(?=(\p{L}{2}))/gu)].map((m) => m[1]));
@@ -399,12 +451,13 @@ function nearest(words) {
     return { name, at: x.closest('.line'), fits: has.size ? [...want].filter((p) => has.has(p)).length / Math.max(want.size, 1) : 0 };
   }).filter((x) => x.name && x.fits >= 0.4).sort((a, b) => b.fits - a.fits);
   const picked = [...new Map(likely.map((x) => [x.name, x])).values()].slice(0, 3);
-  return picked.length ? picked : ['s-look', 's-easier', 's-voice'].map((id) => ({ name: $(id).querySelector('h2').textContent, at: $(id) }));
+  return picked.length ? picked : ['s-look', 's-voice', 's-easier'].map((id) => ({ name: $(id).querySelector('h2').textContent, at: $(id) }));
 }
 const nothing = (words) => empty(`No setting for “${words.slice(0, 40)}”`, 'Perhaps you mean one of these.', {
   mark: icon(...ICONS.search),
   act: h('span', { class: 'near' }, ...nearest(words).map((x) => button(x.name, () => {
     search('');
+    turn(partOf(x.at).id);
     const section = x.at.matches('section');
     const target = section ? x.at.querySelector('h2') : x.at.querySelector('[role=radio][aria-checked=true], input, select, textarea') || x.at.querySelector('button:not(.usual)');
     if (target && section) target.tabIndex = -1;
@@ -422,17 +475,20 @@ function search(words) {
   const want = words.toLowerCase().split(/\s+/).filter(Boolean);
   document.body.classList.toggle('finding', want.length > 0);
   let hits = 0;
-  sections.forEach((s, i) => {
-    const title = `${s.querySelector('h2').textContent} ${s.dataset.find || ''}`, before = hits;
-    for (const row of s.querySelectorAll('.line, .stack, #keyForm, .themes, .stage')) {
+  const found = new Set();
+  for (const s of [...sections, $('s-else')]) {
+    const title = `${s.querySelector('h2').textContent} ${s.dataset.find || ''}`;
+    for (const row of s.querySelectorAll('.line, .stack, #keyForm, .stage')) {
       const said = `${title} ${row.textContent} ${row.dataset.find || ''} ${row.getAttribute('aria-label') || ''}`.toLowerCase();
-      const hit = !row.matches('.stage, [hidden]') && want.every((w) => said.includes(w));
-      row.classList.toggle('hit', hit && want.length > 0);
+      const hit = !row.matches('.stage, [hidden]') && !s.hidden && want.length > 0 && want.every((w) => said.includes(w));
+      row.classList.toggle('hit', hit);
       row.classList.toggle('miss', !hit && want.length > 0);
-      hits += hit && !s.hidden;
+      if (hit) hits++, found.add(partOf(s));
     }
-    links[i].hidden = s.hidden || (want.length > 0 && hits === before);
-  });
+  }
+  // While one looks for something, the list says in which parts it is.
+  parts.forEach((p, i) => (links[i].hidden = p.blocks[0].hidden || (want.length > 0 && !found.has(p))));
+  turn(here.id);
   clearTimeout(telling);
   telling = setTimeout(() => ($('found').textContent = want.length && hits ? `${hits} found` : ''), 400);
   glide();
@@ -444,13 +500,14 @@ $('find').oninput = (e) => search(e.target.value);
 $('find').onkeydown = (e) => { // without a value: false would swallow every letter
   if (e.key === 'Escape' && e.target.value) e.preventDefault(), search('');
 };
-new ResizeObserver(() => mark()).observe($('jump')); // it is there, or as wide as it is now
+new ResizeObserver(() => turn(here.id)).observe($('jump')); // it is there, or as wide as it is now
 
 async function listMics() {
   const devices = await navigator.mediaDevices.enumerateDevices();
   const mics = devices.filter((d) => d.kind === 'audioinput' && d.deviceId !== 'default' && d.deviceId !== 'communications');
   $('micId').replaceChildren(new Option('Windows default', ''), ...mics.map((d, i) => new Option(d.label || `Microphone ${i + 1}`, d.deviceId)));
   $('micId').value = current.micId || '';
+  often.show();
 }
 
 // The frame wears his colours too and hears of changes first: a channel has room for one listener.
@@ -461,5 +518,6 @@ navigator.mediaDevices.addEventListener('devicechange', listMics);
 listMics();
 const lineOf = (id) => $(id).closest('.line');
 showTold($('told'));
-showTrouble({ hear: lineOf('micId'), sound: lineOf('voice'), key: $('keyForm').querySelector('.field'), keys: lineOf('shortcut') });
-mark();
+showTrouble({ hear: [lineOf('micId'), often.rowOf('micId')], sound: [lineOf('voice'), often.rowOf('voice')], key: [$('keyForm').querySelector('.field'), often.keyless], keys: [lineOf('shortcut')] });
+turn('s-often');
+search('');

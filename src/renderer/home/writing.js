@@ -1,155 +1,195 @@
-// A preview never starts a session. Even with preferences saved the main
-// process requires a direct request before opening a real suggestion window.
-const apps = [['word','Word','Documents','W'],['gmail','Gmail','Browser compose','M'],['notepad','Notepad','Plain text','N']];
-const split = (s) => [...new Set(s.split(/\r?\n/).map((x) => x.trim()).filter(Boolean))];
-const cash = (s) => !s ? '$0.00' : s < 0.0001 ? '< $0.0001' : '$' + s.toFixed(s < 0.01 ? 4 : 2);
-export async function mount(el, { call, on, ui }) {
-  const { h, icon } = ui, id = await call('enter');
-  const ask = (key, data) => call(key, { id, data });
-  const tag = (cls, ...children) => h('div', { class: 'wr-' + cls }, ...children);
-  const p = (s) => h('p', {}, s);
-  const button = (text, onclick, cls = 'btn') => h('button', { type: 'button', class: cls, onclick }, text);
-  const info = (title, detail) => tag('copy', h('strong', {}, title), p(detail));
-  const key = (s) => h('kbd', {}, s);
-  const caption = h('div', { class: 'wr-caption', role: 'status' });
-  const form = h('form', { onsubmit: (e) => { e.preventDefault(); save(); }, autocomplete: 'off' });
-  const headings = ['Suggestions', 'Dictation & style', 'My phrases', 'Activity'];
-  const sections = headings.map(() => h('section', { class: 'wr-section' }));
-  const [suggest, dictate, phrases, activity] = sections;
-  let state = await ask('view'), closed = false, dirty = false, saving = false, tab = 0;
+// Writing: one switch that stays on, and under it where words are suggested, by whom, and how they sound. Every
+// change counts at once. The picture at the top is one to try: it needs no key, costs nothing and reads nothing.
+import { ICONS } from '../icons.js';
+
+const PLACES = [
+  ['word', 'Word', 'Your documents.'],
+  ['outlook', 'Outlook', 'Mail you write, in the program and in the browser.'],
+  ['gmail', 'Gmail', 'Mail you write, in your browser.'],
+  ['notepad', 'Notepad', 'Your notes.'],
+  ['other', 'Everywhere else', 'Chats, notes and the large boxes on web pages. Not where you write code, tables or commands.'],
+];
+const TRY = [
+  ['Thanks for sending this over. I’ll', ' read it today and write back tomorrow.'],
+  ['The room is booked for Thursday, so we', ' can start at nine and be done by noon.'],
+  ['It was good to meet you. If you have any', ' questions, just call me.'],
+];
+const TONES = ['Casual, no final period', 'Professional, full sentences', 'Warm and short'];
+const lines = (s) => [...new Set(s.split(/\r?\n/).map((x) => x.trim()).filter(Boolean))];
+/** @param usd  @returns "0.3 cents", as one says it */
+function cents(usd) {
+  const c = usd * 100;
+  if (c >= 100) return `${(c / 100).toFixed(2)} dollars`;
+  return c < 0.1 ? 'less than 0.1 cents' : `${Number(c < 10 ? c.toFixed(1) : c.toFixed(0))} cents`;
+}
+const WAIT_MS = 900; // after the last letter in a box
+
+export async function mount(el, { call, on, ui, go }) {
+  const { h, icon, section, card, switchRow, note, link, field, area, input, button, letter, notice, sure, row } = ui, id = await call('enter');
+  const ask = (name, data) => call(name, { id, data });
+  let state = await ask('view'), closed = false, chain = Promise.resolve();
   el.classList.add('writing-page');
-  function message(s) { if (!closed) caption.textContent = s; }
-  const fail = (e) => message(e.message || 'Couldn’t save your changes. Try again.');
-  const pill = tag('state'), status = tag('session');
-  const stop = button('Stop suggestions', async () => {
-    try { state = await ask('stop'); update(); message('Writing suggestions are off.'); } catch (e) { fail(e); }
-  }, 'btn');
-  const saveBtn = h('button', { type: 'submit', class: 'btn main' });
-  const cancel = button('Undo changes', () => { fill(); message('Changes discarded.'); }, 'btn quiet');
-  const nav = h('div', { role: 'group', 'aria-label': 'Writing settings', class: 'wr-nav' });
-  const tabs = headings.map((title, i) => button(title, () => select(i), 'wr-tab'));
-  nav.append(...tabs);
-  function select(i) {
-    tab = i;
-    sections.forEach((s, k) => { s.hidden = k !== tab; tabs[k].setAttribute('aria-pressed', String(k === tab)); });
+
+  // --- keeping: one after the other, each with the newest number, so that no change is lost ---------------------
+  function keep(patch) {
+    chain = chain.catch(() => {}).then(async () => {
+      const got = await ask('save', { revision: state.revision, prefs: { ...state.prefs, ...patch() } });
+      state = got;
+      draw();
+    });
+    return chain;
   }
-  function toggle(name, title, detail) {
-    const input = h('input', { type: 'checkbox', name });
-    return h('label', { class: 'wr-toggle' }, info(title, detail), input);
+  const open = new Set(); // boxes with words in them that are not kept yet
+  /** A box that keeps itself: a moment after the last letter, or when they go on. */
+  function writes(box, name, read, { atOnce = true } = {}) {
+    let timer = null, frame;
+    const done = () => {
+      clearTimeout(timer);
+      if (!open.delete(done)) return Promise.resolve();
+      return keep(() => ({ [name]: read(box.value) })).then(() => frame.wrong(''), (e) => { if (!closed) frame.wrong(e.message); });
+    };
+    box.addEventListener('input', () => {
+      open.add(done);
+      clearTimeout(timer);
+      if (atOnce) timer = setTimeout(done, WAIT_MS);
+    });
+    box.addEventListener('change', done);
+    return { in: (f) => (frame = f), done };
   }
-  function area(name, title, detail, placeholder, max, rows) {
-    return h('label', { class: 'wr-area' }, info(title, detail),
-      h('textarea', { name, class: 'input', placeholder, maxLength: max, rows, spellcheck: false, autocomplete: 'off' }));
+
+  // --- the switch, and a sentence to try it on --------------------------------------------------------------------
+  let at = 0;
+  const said = h('span', {}), rest = h('span', { class: 'wr-ghost' }), told = h('span', { class: 'wr-told', role: 'status' });
+  const take = h('button', { class: 'wr-tab', type: 'button', 'aria-label': 'Try it: take the words', onclick: () => {
+    if (!rest.textContent) at = (at + 1) % TRY.length, sample();
+    else {
+      told.textContent = `Taken: ${rest.textContent.trim()}`;
+      said.append(h('span', { class: 'wr-new' }, rest.textContent));
+      rest.textContent = '';
+      take.replaceChildren('Another one');
+    }
+  } });
+  function sample() {
+    [said.textContent, rest.textContent] = TRY[at];
+    take.replaceChildren(h('kbd', {}, 'Tab'));
   }
-  const selects = apps.map(([name, title, sub, badge]) => h('label', { class: 'wr-app', 'data-app': name },
-    h('span', { class: 'wr-badge', 'aria-hidden': 'true' }, badge),
-    info(title, sub), h('input', { name, type: 'checkbox' })));
-  const cloud = toggle('cloud', 'Use OpenAI when local matches run out', 'After four words and 400 ms of quiet, your paragraph and style are sent to OpenAI for up to twelve words. Usage costs apply.');
-  const files = toggle('files', 'Include matching passages', 'Send up to three matching passages from files already in your library with the paragraph.');
-  const blocked = area('blocked', 'Always skip these programs', 'One program per line. This takes priority over the apps above.', 'chrome.exe', 9600, 2);
-  const shortcuts = tag('keys', key('Tab'), 'Take all', key('Ctrl + →'), 'One word', key('Esc'), 'Dismiss');
-  suggest.append(tag('intro', h('h2', {}, 'Where can Bob help?'), p('Choose the apps you trust. Password and payment fields, private windows and uncertain targets are skipped.')),
-    tag('apps', selects), tag('box', cloud, files), h('details', { class: 'wr-blocked' }, h('summary', {}, 'Program block list'), blocked));
-  const hold = toggle('hold', 'Hold Ctrl + Shift + F8', 'Hold all three keys while you speak. Release to insert. You can also say “Write this” and speak your next thought.');
-  const keyStatus = p('');
-  const style = area('style', 'Your writing style', 'Describe tone and punctuation. Bob uses the program and field to adapt to chat, mail, documents, code comments and search.', 'Short, direct sentences. Warm and casual in chat.', 500, 3);
-  const presets = tag('presets', ...['Casual, no final period','Professional, full sentences','Warm and concise'].map((choice) =>
-    button(choice, () => { form.elements.style.value = choice; changed(); }, 'wr-choice')));
-  dictate.append(tag('box', hold, keyStatus), style, presets,
-    tag('footnote', h('strong', {}, 'Your words, with a second chance'),
-      p('Fillers and false starts are cleaned on this PC. Speech recognition uses your listening settings. For a correction, list or more than two sentences, Bob can send cleaned words, app, field type and style to OpenAI once.'),
-      p('For 90 seconds, say “No, word for word”, “Make that a list” or “More friendly” with the cursor still there. Bob uses inline bullets where Enter might send a message.')));
-  const snippets = area('snippets', 'Saved phrases', 'One per line, up to 100. Start typing a phrase to see the rest. Bob also checks saved names and addresses locally.', 'Thanks for taking the time to look into this.', 60100, 5);
-  const learn = toggle('learn', 'Remember repeated sentences', 'Save up to 40 short sentences you finish more than once in the same writing session. Turn this off and save to forget them.');
-  const frequent = tag('frequent');
-  const erase = button('Forget repeated sentences', async () => {
-    try { state = await ask('clear', { revision: state.revision }); update(); message('Repeated sentences cleared.'); }
-    catch (e) { fail(e); }
-  }, 'btn quiet');
-  phrases.append(snippets, tag('box', learn), frequent, erase);
-  const metrics = tag('metrics');
-  activity.append(h('h2', {}, 'Today’s writing'), metrics, tag('footnote', h('strong', {}, 'How to read these numbers'),
-    p('Pause to words measures your last input to a displayed suggestion. The median uses up to 100 offers today. Taking one word counts as one acceptance.'),
-    p('Cost is estimated for OpenAI writing suggestions only. Local matches are free. Dictation and voice costs appear in overall usage.')));
-  const example = tag('example', h('span', { class: 'wr-pencil', 'aria-hidden': 'true' },
-    icon('M3 21l1-5L17 3a2.8 2.8 0 0 1 4 4L8 20zM14 6l4 4M4 16l4 4', 'M13 20h8')),
-    tag('sample', h('span', { class: 'wr-eyebrow' }, 'Preview'), tag('line', 'Thanks for', h('i'), h('span', {}, ' taking a look.'))), key('Tab'));
-  const intro = tag('hero', tag('lead', tag('title', h('h1', {}, 'Writing'), pill), status), example);
-  const footer = tag('actions', caption, cancel, saveBtn);
-  form.append(nav, ...sections, footer);
-  el.append(intro, shortcuts, form);
-  const fields = form.elements;
-  function update() {
+  sample();
+  const main = switchRow({ title: 'Suggest words while you write', sub: ' ', on: state.on, change: async (value) => { state = await ask('turn', { on: value }); draw(); } });
+  const how = main.querySelector('.sub'), standing = h('div', { class: 'wr-standing' });
+  const hero = h('div', { class: 'card wr-hero' },
+    h('div', { class: 'wr-paper' }, h('p', {}, said, h('i', { class: 'wr-caret', 'aria-hidden': 'true' }), rest), take, told), main);
+  const keys = h('p', { class: 'wr-keys' }, h('span', {}, h('kbd', {}, 'Tab'), ' takes all of it'), h('span', {}, h('kbd', {}, 'Ctrl'), ' ', h('kbd', {}, '→'), ' takes one word'), h('span', {}, h('kbd', {}, 'Esc'), ' hides it'));
+
+  // --- where and by whom ------------------------------------------------------------------------------------------
+  const places = PLACES.map(([name, title, sub]) => {
+    const it = switchRow({ mark: name === 'other' ? icon(...ICONS.globe) : letter(title), title, sub, on: false, change: (value) =>
+      keep(() => ({ allowed: PLACES.map(([n]) => n).filter((n) => (n === name ? value : state.prefs.allowed.includes(n))) })) });
+    it.show = () => it.knob.setAttribute('aria-checked', String(state.prefs.allowed.includes(name)));
+    return it;
+  });
+  const plain = (name, title, sub) => {
+    const it = switchRow({ title, sub, on: false, change: (value) => keep(() => ({ [name]: value })) });
+    it.show = () => it.knob.setAttribute('aria-checked', String(state.prefs[name]));
+    return it;
+  };
+  const never = input({ placeholder: 'slack, teams', maxLength: 9600, spellcheck: false, autocomplete: 'off' });
+  const neverKept = writes(never, 'blocked', (s) => lines(s.replace(/[,;]/g, '\n')), { atOnce: false });
+  const neverField = field('Never in these programs', never, 'With commas between them. This counts above every switch here.');
+  neverKept.in(neverField);
+  const cloud = plain('cloud', 'Better suggestions with OpenAI', ' '), files = plain('files', 'Use my documents for them', 'With the paragraph I send up to three passages from your files that fit. Only from folders that I may search.');
+  const cost = cloud.querySelector('.sub');
+  const where = [
+    section('Where', {}, card(...places), neverField, note('Never in password or payment boxes, on sign-in pages, with your bank or in private windows. In Google Docs I can’t help yet: its pages are painted, so I can’t read along.', 'safe')),
+    section('Who suggests', {}, card(cloud, files)),
+  ];
+
+  // --- how it sounds ----------------------------------------------------------------------------------------------
+  const tone = area({ rows: 2, maxLength: 500, placeholder: 'Short, direct sentences. Warm in a chat.', autocomplete: 'off' });
+  const toneKept = writes(tone, 'style', (s) => s.trim());
+  const toneField = field('How it should sound', tone, 'It goes for suggestions, and for what you say to me to write down.');
+  toneKept.in(toneField);
+  const tones = h('div', { class: 'wr-tones', role: 'group', 'aria-label': 'Ready ones' }, ...TONES.map((t) => button(t, () => {
+    tone.value = t;
+    tone.dispatchEvent(new Event('input'));
+    toneKept.done();
+  })));
+  const mine = area({ rows: 4, maxLength: 60100, placeholder: 'Thanks for taking the time to look into this.', spellcheck: false, autocomplete: 'off' });
+  const mineKept = writes(mine, 'snippets', lines);
+  const mineField = field('Phrases you use', mine, 'One on each line, up to 100. Type how one begins, and I offer the rest. They are kept on this PC and cost nothing.');
+  mineKept.in(mineField);
+  const learn = plain('learn', 'Learn sentences you write often', 'Short ones that you finish more than once. I keep up to 40, on this PC.');
+  const learned = h('div', {}), picked = row({ title: ' ', sub: learned, acts: [sure('Forget them', 'They are gone from this PC, and I start to learn anew.', 'Forget', async () => { state = await ask('clear', { revision: state.revision }); draw(); })] });
+  const hold = plain('hold', 'Hold Ctrl + Shift + F8 and speak', ' ');
+  const sound = [
+    section('Your words', {}, h('div', { class: 'wr-boxes' }, h('div', {}, toneField, tones), mineField)),
+    section('What I pick up', {}, card(learn, picked)),
+    section('Speak instead of typing', {}, card(hold), note('For a correction, a list or more than two sentences I send your cleaned words to OpenAI once. For 90 seconds you can still say “make that a list” or “more friendly”.', 'cost')),
+  ];
+
+  const sides = { where: h('div', {}, ...where), sound: h('div', {}, ...sound) };
+  const show = (name) => { for (const [k, side] of Object.entries(sides)) side.hidden = k !== name; };
+  const tabs = ui.tabs('Writing', [['where', 'Suggestions'], ['sound', 'Style and phrases']], 'where', show);
+
+  const all = h('div', {}, tabs, sides.where, sides.sound);
+
+  /** What stands in the way of it, or what it did today: one thing, the first that counts. */
+  function standingNow() {
+    const { on: isOn, refused, broken, windows, key, cheap, prefs, stats } = state, again = button('Try again', async () => { state = await ask('again'); draw(); });
+    if (broken) return notice({ what: 'I can’t open what I kept for your writing', means: 'Your phrases and your style are locked with your Windows account, and the lock no longer fits.',
+      acts: [sure('Start afresh', 'Your phrases and your style will be gone.', 'Start afresh', async () => { state = await ask('afresh'); fill(); })] });
+    if (!windows) return note('This works on Windows only.', 'wait');
+    if (!isOn) return null;
+    if (refused === 'keys') return notice({ what: 'Another program holds Tab, Ctrl + Right or Esc', means: 'So I can’t offer you words now. Close it, then try again.', acts: [again] });
+    if (refused) return notice({ what: 'I can’t show you words just now', means: 'The switch stays on, and I try again when I start the next time.', acts: [again] });
+    if (!prefs.allowed.length) return note('Every place below is off, so I suggest nothing.', 'wait');
+    if (prefs.cloud && !key) return note('Without an OpenAI key I only suggest your own phrases and names.', 'wait', link('Add your key', () => go('settings', 's-key')));
+    if (prefs.cloud && cheap) return note('I go the cheapest way now, so only your own phrases and names come.', 'wait', link('Change that', () => go('coach')));
+    if (!stats.shown) return note('It’s on. Open a document or a mail and start to write.', 'good');
+    return note(`Today I suggested something ${stats.shown === 1 ? 'once' : `${stats.shown} times`}, and you took ${stats.taken === 0 ? 'none of it' : stats.taken === stats.shown ? 'all of it' : stats.taken}${stats.usd ? `. That cost ${cents(stats.usd)}` : ''}.`, 'good');
+  }
+  function draw() {
     if (closed) return;
-    const active = state.active;
-    pill.classList.toggle('on', active);
-    pill.textContent = active ? 'Helping now' : 'Suggestions off';
-    status.replaceChildren(active ? stop : state.pending ? 'Choose an app, then save and start.' : 'Say “Help me while I write” to start a session.');
-    fields.files.disabled = !fields.cloud.checked;
-    if (!fields.cloud.checked) fields.files.checked = false;
-    keyStatus.textContent = state.prefs.hold && !state.shortcut ? 'Shortcut unavailable. Check for a conflict or say “Write this”.' : '';
-    keyStatus.hidden = !keyStatus.textContent;
-    saveBtn.textContent = state.pending ? 'Save and start' : active && dirty ? 'Save and stop' : 'Save settings';
-    saveBtn.disabled = state.broken || saving || (!dirty && !state.pending);
-    cancel.hidden = !dirty;
-    erase.hidden = !state.frequent.length;
-    frequent.replaceChildren(...state.frequent.map((s) => p(s)));
-    const stats = state.stats, delays = stats.latency.slice().sort((a,b) => a - b);
-    const median = delays.length ? Math.round((delays[(delays.length - 1) >> 1] + delays[delays.length >> 1]) / 2) + ' ms' : '—';
-    metrics.replaceChildren(...[['Accepted', stats.taken],['Shown', stats.shown],['Local matches', stats.local],['Pause to words', median],['Cost today',cash(stats.usd)]]
-      .map(([title, value]) => tag('metric', p(title), h('strong', {}, value))));
-    if (state.broken) message('Writing settings could not be unlocked. Changes are disabled.');
-    else if (!state.windows) message('Suggestions and the hold shortcut require Windows.');
+    const { prefs, page } = state;
+    main.knob.setAttribute('aria-checked', String(state.on));
+    main.knob.disabled = all.hidden = state.broken;
+    hero.classList.toggle('on', state.on);
+    how.textContent = prefs.cloud ? 'When you pause, I send this paragraph to OpenAI and suggest a few words. It stays on until you turn it off.' : 'I offer your own phrases and names, and nothing leaves this PC. It stays on until you turn it off.';
+    const now = standingNow();
+    standing.replaceChildren(...(now ? [now] : []));
+    for (const it of [...places, cloud, files, learn, hold]) it.show();
+    files.hidden = !prefs.cloud;
+    cost.textContent = `They fit what you are writing about. Without it I only offer your own phrases and names. ${page.pages ? `So far a page that you write costs ${cents(page.usd)}, counted over ${page.pages === 1 ? 'one page' : `${page.pages} pages`}.` : `A page that you write costs about ${cents(page.usd)}.`}`;
+    hold.querySelector('.sub').textContent = prefs.hold && !state.shortcut && state.windows ? 'Another program holds these keys. Say “write this” instead, and then what you want to write.' : 'Let go, and your words stand at the cursor, without “um” and false starts. Or say “write this”.';
+    picked.hidden = !state.frequent.length;
+    picked.querySelector('.title').textContent = state.frequent.length === 1 ? 'One sentence learned' : `${state.frequent.length} sentences learned`;
+    learned.replaceChildren(...state.frequent.map((s) => h('span', { class: 'wr-sentence' }, s)));
   }
+  /** The boxes too, when somebody else has changed what is in them. Never one that they write in. */
   function fill() {
-    const prefs = state.prefs;
-    for (const [name] of apps) fields[name].checked = prefs.allowed.includes(name);
-    for (const name of ['cloud','files','learn','hold']) fields[name].checked = prefs[name];
-    for (const name of ['blocked','snippets']) fields[name].value = prefs[name].join('\n');
-    fields.style.value = prefs.style;
-    dirty = false;
-    delete el.dataset.writingDirty;
-    update();
+    for (const [box, words] of [[never, state.prefs.blocked.join(', ')], [tone, state.prefs.style], [mine, state.prefs.snippets.join('\n')]])
+      if (box !== document.activeElement && box.value !== words) box.value = words;
+    draw();
   }
-  function changed() {
-    dirty = true;
-    el.dataset.writingDirty = 'true';
-    message('Unsaved changes');
-    update();
-  }
-  form.addEventListener('input', changed);
-  async function save() {
-    if (saving || saveBtn.disabled) return;
-    const prefs = { allowed: apps.filter(([name]) => fields[name].checked).map(([name]) => name),
-      blocked: split(fields.blocked.value), snippets: split(fields.snippets.value), style: fields.style.value };
-    for (const name of ['cloud','files','learn','hold']) prefs[name] = fields[name].checked;
-    saving = true;
-    update();
-    try {
-      state = await ask('save', { revision: state.revision, prefs, start: state.pending });
-      if (closed) return;
-      fill();
-      message(state.active ? 'Writing help is on.' : 'Saved on this PC.');
-    } catch (e) { fail(e); }
-    finally { saving = false; update(); }
-  }
-  const leave = () => {
+
+  el.append(ui.head('Writing', 'I suggest how your sentence goes on, in the programs you choose.'), hero, standing, keys, all);
+  show('where');
+  fill();
+  function leave() {
     if (closed) return;
+    const last = [...open].map((done) => done());
     closed = true;
     el.replaceChildren();
-    call('leave', id).catch(() => {});
-  };
+    Promise.all(last).then(() => chain).catch(() => {}).then(() => call('leave', id)).catch(() => {});
+  }
   on(async (event) => {
-    if (event.expired) { leave(); el.append(p('Reopen Writing for this account.')); return; }
-    if (!event.refresh || closed || saving) return;
+    if (event.expired) { leave(); el.append(note('Your key has changed. Open Writing again to see what belongs to it.', 'wait')); return; }
+    if (!event.refresh || closed) return;
     try {
       const next = await ask('view');
-      if (closed || saving || next.revision < state.revision) return;
+      if (closed || next.revision < state.revision) return;
       state = next;
-      update();
-    } catch (e) { fail(e); }
+      open.size ? draw() : fill();
+    } catch {} // what stands there stays, and the next change tries again
   });
-  select(0);
-  fill();
   return leave;
 }

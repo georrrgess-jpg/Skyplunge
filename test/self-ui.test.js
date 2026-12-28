@@ -16,7 +16,7 @@ test.before(async () => {
 test.after(() => browser?.close());
 
 const UNDO = [{ label: 'Undo', send: 'island:self', data: { undo: 'a' } }];
-const THREE = { type: 'changed', more: 2, rows: [{ k: 'accent', name: 'My colours', was: 'Sunrise', now: 'Lagoon', from: '#FFB020', to: '#5FD9A0' }, { k: 'textSize', name: 'Size of my text', was: 'As Windows', now: '115%' }, { k: 'browser', name: 'Open links and searches in', was: 'The one Windows uses', now: 'Microsoft Edge' }] };
+const THREE = { type: 'changed', more: 2, rows: [{ k: 'accent', name: 'My colors', was: 'Sunrise', now: 'Lagoon', from: '#FFB020', to: '#5FD9A0' }, { k: 'textSize', name: 'Size of my text', was: 'As Windows', now: '115%' }, { k: 'browser', name: 'Open links and searches in', was: 'The one Windows uses', now: 'Microsoft Edge' }] };
 const SHOWN = { type: 'changed', look: 'Evening', colours: ['#FFB020', '#FF6A4D', '#B79CFF'], rows: [], more: 0, ms: 120000 };
 
 async function bar(t, { size = 100, theme = 'dark', motion = 'less' } = {}) {
@@ -77,7 +77,7 @@ test('a look that is only shown: its colours, its name, and the time it has, for
 
 test('who copies the answer or has it read out gets what is on the card', async () => {
   const { wordsOf } = await import('../src/renderer/bar.js');
-  assert.equal(wordsOf('Done.', THREE), 'Done.\nMy colours: Lagoon, before Sunrise\nSize of my text: 115%, before As Windows\nOpen links and searches in: Microsoft Edge, before The one Windows uses\nAnd 2 more');
+  assert.equal(wordsOf('Done.', THREE), 'Done.\nMy colors: Lagoon, before Sunrise\nSize of my text: 115%, before As Windows\nOpen links and searches in: Microsoft Edge, before The one Windows uses\nAnd 2 more');
   assert.equal(wordsOf('I’m green now.', { ...THREE, more: 0, rows: THREE.rows.slice(0, 1) }), 'I’m green now.', 'one is said already');
 });
 
@@ -122,7 +122,7 @@ test('the line above the settings has what still stands, newest first, and takes
   const p = await page(t);
   if (!p) return;
   await p.waitFor(() => !document.getElementById('told').hidden);
-  assert.match((await p.evaluate(lines)).join(), /^My colours.*Sunrise.*Lagoon.*You said “use a green colour”, just now.*Undo$/s);
+  assert.match((await p.evaluate(lines)).join(), /^My colors.*Sunrise.*Lagoon.*You said “use a green colour”, just now.*Undo$/s);
   await p.evaluate(() => document.querySelector('.told-head .link').click());
   assert.equal((await p.evaluate(lines)).length, 2, 'what was taken back, or set otherwise since, is not in it');
   await p.evaluate(() => document.querySelector('#told .line .btn').click());

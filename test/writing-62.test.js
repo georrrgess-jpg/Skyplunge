@@ -10,8 +10,8 @@ const { controller } = require('../src/main/writing/controller');
 const { direct } = require('../src/main/daily/common');
 const setup = require('../src/main/parts/writing');
 
-function pc(t, dir = mkdtempSync(join(tmpdir(), 'test-writing-'))) {
-  const r = { dir, events: {}, account: 'first', input: 10, opened: [], requests: [], bound: new Map(), writes: [], display: [], windows: 0, unlock: true };
+function pc(t, dir = mkdtempSync(join(tmpdir(), 'test-writing-')), values = {}) {
+  const r = { dir, values, events: {}, account: 'first', input: 10, opened: [], requests: [], bound: new Map(), writes: [], display: [], windows: 0, unlock: true };
   const talk = Object.assign(new EventEmitter(), { use() {}, active: true });
   const home = Object.assign(new EventEmitter(), { isVisible: () => true, isFocused: () => true });
   const front = r.front = { id: 3, exe: 'notepad.exe', title: 'Notebook - Notepad' };
@@ -22,7 +22,9 @@ function pc(t, dir = mkdtempSync(join(tmpdir(), 'test-writing-'))) {
     anyKeyDown: () => false, inputStamp: () => r.input, inputAge: () => 40,
   };
   const ctx = r.ctx = {
-    isWin: true, app: { getPath: () => dir }, talk, agent: {}, settings: { key: () => r.account }, parts: {},
+    isWin: true, app: { getPath: () => dir }, talk, agent: {}, parts: {}, writing: { soon: 5 },
+    settings: { key: () => r.account, get: (k) => r.values[k], set: (patch) => Object.assign(r.values, patch) },
+    onSettings: (fn) => { r.settingsHeard = fn; }, broadcast: () => r.settingsHeard?.(),
     electron: {
       powerMonitor: new EventEmitter(),
       safeStorage: { isEncryptionAvailable: () => r.unlock, encryptString: (v) => Buffer.from(v), decryptString: (b) => b.toString() },
@@ -55,13 +57,15 @@ function pc(t, dir = mkdtempSync(join(tmpdir(), 'test-writing-'))) {
   };
   return r;
 }
-function settings(t, dir) {
-  const r = pc(t, dir);
+function settings(t, dir, values) {
+  const r = pc(t, dir, values);
   r.api = setup(r.ctx);
   const id = r.page.enter();
   r.call = (name,data) => r.page[name]({ id, data });
   r.ask = (s, how = 'spoken') => direct(r.ctx.talk,s,how)?.run();
-  r.save = (prefs, start = true) => r.call('save', { revision: r.call('view').revision, prefs, start });
+  r.save = (prefs) => r.call('save', { revision: r.call('view').revision, prefs });
+  r.said = [];
+  r.ctx.talk.on('local-caption', (c) => r.said.push(c.text));
   return r;
 }
 function writer(t, snippets, opts = {}, deps = {}) {
@@ -80,68 +84,133 @@ function writer(t, snippets, opts = {}, deps = {}) {
   return r;
 }
 
-test('“Help me while I write” takes the private Session route even before a program is allowed', async (t) => {
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+test('“Help me while I write” takes the private Session route and turns the switch on, without anything to choose first', async (t) => {
   const { everyone } = require('./all-parts');
   const pages = new Map(), b = await everyone(t, { pages, real: true });
   assert.ok(pages.has('writing'));
-  const heard = [];
+  const heard = [], said = [];
   b.talk.on('transcript', ({ text }) => heard.push(text));
+  b.talk.on('local-caption', (c) => said.push(c.text));
   b.say('Bob, help me while I write.');
   await b.answered();
-  assert.equal(b.opened.at(-1), 'writing');
+  assert.ok(!b.opened.includes('writing'), 'no page is needed for it');
+  assert.match(said.at(-1), /^On\.|Windows|It’s on/);
   assert.doesNotMatch(JSON.stringify([heard, b.agent.history]), /help me while/i);
 });
-test('No editor is read by default. Only a direct request starts a session. Stopping, locking and switching accounts revoke it.', (t) => {
+test('No editor is read while the switch is off. Once on it stays on: after “stop”, a rest, a locked screen and a restart.', async (t) => {
   const r = settings(t), start = 'help me while I write';
-  assert.equal(r.call('view').active, false);
+  await wait(20);
+  assert.deepEqual([r.call('view').on, r.call('view').active, r.windows, r.requests.length], [false, false, 0, 0]);
   r.ask(start, null);
-  assert.equal(r.windows,0);
-  assert.equal(r.call('view').pending,false);
+  assert.equal(r.call('view').on, false, 'only a direct wish');
   assert.equal(r.ask('always help me while I write'), undefined);
+  r.ask('Open writing settings');
+  assert.equal(r.opened.at(-1), 'writing');
+  assert.equal(r.windows, 0);
+
+  r.ask(start);
+  assert.deepEqual([r.values.suggest, r.call('view').on, r.call('view').active, r.windows], [true, true, true, 1]);
+  assert.match(r.said.at(-1), /^On\. When you pause, I send that paragraph to OpenAI/);
+  assert.deepEqual(r.call('view').prefs.allowed, ['word', 'outlook', 'gmail', 'notepad'], 'everywhere else is theirs to add');
+  r.ctx.talk.emit('stopped');
+  r.ctx.talk.emit('state', { state: 'off' });
+  assert.equal(r.call('view').active, true);
+
+  const { powerMonitor } = r.ctx.electron;
+  powerMonitor.emit('lock-screen');
+  assert.deepEqual([r.call('view').on, r.call('view').active], [true, false]);
+  assert.equal(r.view.gone, true);
+  assert.deepEqual(Object.keys(r.events), []);
+  powerMonitor.emit('suspend');
+  powerMonitor.emit('unlock-screen');
+  assert.equal(r.call('view').active, false, 'the PC still sleeps');
+  powerMonitor.emit('resume');
+  assert.equal(r.call('view').active, true);
+
+  const again = settings(t, r.dir, r.values);
+  assert.equal(again.windows, 0, 'not while all else is starting');
+  for (let i = 0; i < 80 && !again.call('view').active; i++) await wait(25); // a busy PC takes its time
+  assert.equal(again.call('view').active, true);
+  again.ask('stop writing suggestions');
+  assert.deepEqual([again.values.suggest, again.call('view').active, again.view.gone], [false, false, true]);
+  assert.match(again.said.at(-1), /nothing any more/);
+});
+test('The switch is a plain setting: whoever turns it, in Settings or by voice, turns the same one', (t) => {
+  const r = settings(t);
+  r.ctx.settings.set({ suggest: true });
+  r.ctx.broadcast();
+  assert.equal(r.call('view').active, true);
+  r.ctx.settings.set({ suggest: false });
+  r.ctx.broadcast();
+  assert.equal(r.call('view').active, false);
+  assert.deepEqual([r.call('turn', { on: true }).active, r.values.suggest], [true, true]);
+  assert.deepEqual([r.call('turn', { on: false }).active, r.values.suggest], [false, false]);
+});
+test('What somebody chose in an earlier version counts, and stays locked away under their key', async (t) => {
+  const r = settings(t);
   const prefs = { allowed: ['notepad','unknown'], style: 'Friendly', snippets: ['Good morning'], files: true };
   assert.equal(r.save(prefs).active, false);
-  assert.equal(r.windows,0);
-  assert.deepEqual(r.requests,[]);
-  r.ask('Open writing settings');
-  assert.equal(r.windows,0);
-  r.ask(start);
-  assert.equal(r.call('view').active,true);
-  assert.equal(r.windows,1);
-  r.ask('stop writing suggestions');
-  assert.equal(r.call('view').active,false);
-  assert.equal(r.view.gone,true);
-  assert.deepEqual(Object.keys(r.events), []);
-  r.ask(start,'typed');
-  r.ctx.electron.powerMonitor.emit('lock-screen');
-  assert.equal(r.call('view').active,false);
-  r.ask(start);
-  r.account = 'second';
-  r.ctx.talk.emit('account-changed');
-  assert.equal(r.view.gone, true);
-  assert.throws(() => r.call('view'));
-  assert.equal(r.api.options().style,'');
+  assert.equal(r.windows, 0);
+  assert.deepEqual(r.requests, []);
   const fresh = settings(t, r.dir), view = fresh.call('view');
   assert.deepEqual(view.prefs.allowed, ['notepad']);
-  assert.equal(view.active,false);
-  assert.equal(view.prefs.style, 'Friendly');
-  assert.equal(view.prefs.files, false);
+  assert.deepEqual([view.on, view.prefs.style, view.prefs.cloud, view.prefs.files], [false, 'Friendly', false, false]);
   assert.doesNotMatch(readFileSync(join(r.dir,'writing-private.json'),'utf8'), /Good morning|Friendly/);
+  fresh.ask('help me while I write');
+  assert.match(fresh.said.at(-1), /nothing leaves this PC/, 'they had never said yes to OpenAI');
+  // Another key: nothing of the old one, and the switch begins with a no.
+  fresh.account = 'second';
+  fresh.ctx.talk.emit('account-changed');
+  assert.equal(fresh.view.gone, true);
+  assert.throws(() => fresh.call('view'));
+  assert.deepEqual([fresh.api.options().style, fresh.values.suggest], ['', false]);
+  assert.match(fresh.said.at(-1), /new key/);
+  fresh.account = 'first';
+  fresh.ctx.talk.emit('account-changed');
+  assert.equal(fresh.api.options().style, 'Friendly');
+  fresh.values.suggest = true;
   fresh.api.drop(fresh.api.list()[0].id);
-  assert.equal(fresh.api.options().style,'');
+  assert.deepEqual([fresh.api.options().style, fresh.values.suggest, fresh.api.list()], ['', false, []]);
 });
-test('A first request can start after a matching Save, never after a stale stop. Invalid block entries cannot drop the block list.', (t) => {
+test('A change counts at once without turning anything off. A page from before and invalid names change nothing.', (t) => {
   const r = settings(t);
-  r.ask('Help me while I write.');
-  assert.equal(r.call('view').pending, true);
-  assert.throws(() => r.save({allowed: []}));
   assert.throws(() => r.save({blocked: ['a/b.exe']}));
-  assert.equal(r.save({allowed:['notepad'],blocked:['Notepad.exe']}).active,true);
-  assert.equal(r.requests.length, 0);
-  r.ctx.talk.emit('stopped');
-  assert.equal(r.save({allowed:['notepad']}).active,false);
+  r.save({ allowed: ['notepad'], cloud: true });
+  r.call('turn', { on: true });
+  const { gone } = r.view;
+  assert.equal(r.save({ allowed: ['word'], blocked: ['Notepad.exe'], style: 'Warm' }).active, true);
+  assert.equal(r.view.gone, gone, 'the same session goes on');
+  assert.deepEqual(r.call('view').prefs.blocked, ['notepad']);
+  assert.throws(() => r.call('save', { revision: 0, prefs: {} }), /Reopen/);
+  r.save({ allowed: [] });
+  r.call('turn', { on: false });
+  r.ask('help me while I write');
+  assert.deepEqual([r.opened.at(-1), r.values.suggest], ['writing', false]);
+  assert.match(r.said.at(-1), /Every place is off/);
   r.unlock = false;
   assert.throws(() => r.save({style:'unsaved'}));
   assert.equal(r.api.options().style, '');
+});
+test('What a written page costs is counted on their own typing, and not looked for in programs that nobody allowed', async (t) => {
+  const { perPage, kept, TYPICAL } = require('../src/main/writing/pages');
+  assert.deepEqual(perPage(kept(null), true), { usd: TYPICAL.small, pages: 0 });
+  assert.deepEqual(perPage(kept({ small: { letters: 3000, usd: 0.004 } }), true), { usd: 0.002, pages: 2 });
+  assert.deepEqual(perPage(kept({ small: { letters: 'x', usd: -1 } }), true), { usd: TYPICAL.small, pages: 0 });
+  // The first number on the page is the one that the bench measures with the real engine.
+  const typist = await require('./writing-bench').page({ takes: 3, seed: 7919 });
+  assert.ok(Math.abs(typist.small / TYPICAL.small - 1) < 0.25 && Math.abs(typist.large / TYPICAL.large - 1) < 0.25, JSON.stringify(typist));
+  const r = writer(t, []);
+  await r.edit('One');
+  await r.edit('One two');
+  await r.edit('One two' + ' pasted'.repeat(9));
+  assert.deepEqual(r.stats.filter(([k]) => k === 'typed').map(([, n]) => n), [4], 'what is pasted was not written');
+  r.front.exe = 'solitaire.exe';
+  r.front.id = 9;
+  const asked = r.requests.length;
+  for (let i = 0; i < 5; i++) await r.edit('Another text ' + i);
+  assert.equal(r.requests.length, asked);
 });
 test('Only the displayed, protected, non-activating completion owns shortcuts. One word respects punctuation, then Tab takes the rest.', async (t) => {
   const r = writer(t, ['Check one,two,three more']);
@@ -153,7 +222,7 @@ test('Only the displayed, protected, non-activating completion owns shortcuts. O
   assert.equal(r.view.visible,true);
   assert.equal(r.display.at(-1).words, ' one,two,three more');
   assert.equal(r.bound.size,3);
-  assert.ok(r.stats[0][1] >= 40);
+  assert.ok(r.stats.find(([k]) => k === 'shown')[1] >= 40);
   await r.bound.get('Control+Right')();
   assert.deepEqual(r.writes, [' one,']);
   assert.equal(r.bound.size,0);

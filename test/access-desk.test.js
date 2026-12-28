@@ -153,6 +153,7 @@ for (const scheme of ['dark', 'light']) {
     const all = p.locator('#settings input[type=range]');
     assert.ok(await all.count() >= 2);
     for (let i = 0; i < await all.count(); i++) {
+      await all.nth(i).evaluate((e) => e.closest('#settings > section').scrollIntoView()); // one part stands on the page at a time
       if (!(await all.nth(i).isVisible())) continue;
       const png = (await all.nth(i).screenshot()).toString('base64');
       const most = await reader.evaluate(async (src) => {
