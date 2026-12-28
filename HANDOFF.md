@@ -25,7 +25,7 @@ If "backups stay local" and "push so that others can see it" pull in different d
 | | |
 | --- | --- |
 | Published version | 7.0.0, from commit `7efb7d4` (Windows run 52298068998, 52 of 52 green at the first try) |
-| Version in this checkout | 8.0.0, merged on `claude/account-two-9d3e`, not pushed and not published |
+| Version in this checkout | 8.0.0, on the branch `claude/busy-lovelace-ifr3ld`, not in the shared branch and not published |
 | Shared branch | `claude/dazzling-ritchie-sf1bvx` (also the default branch) |
 | Download | <https://github.com/georrrgess-jpg/skyplunge/releases/latest/download/Bob-Setup.exe> |
 
@@ -172,7 +172,8 @@ The newest first. Keep about ten; older ones are in the Git history. Copy this:
 
 ### 2026-12-28, Bob 8.0.0 is put together
 
-- Branch and last commit: `claude/account-two-9d3e`, only on the computer it was made on. Nothing is pushed or published. The claim above belongs to another branch, so it stays.
+- Branch: `claude/busy-lovelace-ifr3ld` (called `claude/account-two-9d3e` in the folder it was made in). Pushed for its first Windows run. Not merged into the shared branch, not published. The claim above is the one for this work.
+- `test/marks.test.js` is about the marked sentences now. The checks for ink and labels on the screen, which had that name before, are in `test/screen-marks.test.js`.
 - Done: eight branches joined, doubled work taken out, version, README, news and privacy texts. Three reviews (does it work, is it safe, how does it feel), and their findings mended, nearly all with a test.
 - Not done:
   - The short menu of Windows 11 and its share window need a signed build. Until then Bob stands under "Show more options".
