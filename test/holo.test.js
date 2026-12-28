@@ -52,7 +52,7 @@ test('every model he knows can be built, says something, and is found by each of
 
 test('only what has an inside can be cut open', () => {
   for (const name of ['earth', 'cell', 'volcano', 'eye', 'pyramid', 'rocket', 'virus']) assert.ok(opens(known(name)), name);
-  for (const name of ['solar system', 'dna', 'tesseract', 'gears', 'water molecule']) assert.ok(!opens(known(name)), name);
+  for (const name of ['solar system', 'dna', 'tesseract', 'gears', 'black hole', 'water molecule']) assert.ok(!opens(known(name)), name);
 });
 
 test('what asks for a hologram, and what does not', () => {
