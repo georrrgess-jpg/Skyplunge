@@ -8,6 +8,7 @@ import { h, icon as draw } from '../home/kit.js';
 import { ICONS } from '../icons.js';
 import { cards, chooser, progress, table, weather } from './makers.js';
 import { clips, convert, month, pc } from './shelf.js';
+import { whole } from './places.js';
 
 const MORE = {
   pin: ['M9 4.500h6l-.8 5.500 2.800 3H7l2.800-3z', 'M12 13v6.500'], swap: ['M8.500 5v13.500M5.500 15.500l3 3 3-3', 'M15.500 19V5.500M12.500 8.500l3-3 3 3'], chip: ['M7.500 7.500h9v9h-9z', 'M10 4.500v3M14 4.500v3M10 16.500v3M14 16.500v3M4.500 10h3M4.500 14h3M16.500 10h3M16.500 14h3'], left: ['M14 7l-5 5 5 5'], right: ['M10 7l5 5-5 5'],
@@ -22,7 +23,7 @@ export const key = (name, label, onclick, cls = '') => h('button', { class: `w-k
 export const put = (el, text) => el.textContent !== text && (el.textContent = text);
 /** A count with its thousands apart, and how long it is, so that the page can set it to fit beside its buttons. */
 export const count = (n) => Number(n).toLocaleString('en-US');
-export const large = (el, text) => (put(el, text), el.style.setProperty('--long', text.length));
+export const large = (el, text) => (put(el, text), el.style.setProperty('--w-long', text.length));
 const NS = 'http://www.w3.org/2000/svg';
 export const svg = (tag, props, ...children) => {
   const el = document.createElementNS(NS, tag);
@@ -170,7 +171,7 @@ function ring(size = 176) {
 
 const pill = (text, onclick, cls = '') => h('button', { class: `w-pill ${cls}`.trim(), type: 'button', onclick }, text);
 /** The digits of a clock that runs down. Long ones are set smaller, so that they stay inside the ring. */
-const show = (digits, text) => (digit(digits, text), digits.classList.toggle('long', text.length > 5), digits.classList.toggle('five', text.length === 5));
+const show = (digits, text) => (digit(digits, text), digits.classList.toggle('long', text.length > 5), digits.classList.toggle('w-five', text.length === 5));
 /** Only the seconds stand in columns, for they change all the time. The rest is set as a number should be, without holes. */
 function digit(el, text) {
   if (el.dataset.now === text) return;
@@ -368,9 +369,9 @@ function counter(ctx) {
         if (document.activeElement !== name) name.value = was = r.name;
         const longest = Math.max(...d.rows.map((x) => count(x.n).length)); // all in one size, that of the longest
         put(n, count(r.n));
-        n.style.setProperty('--long', longest);
+        n.style.setProperty('--w-long', longest);
         n.classList.toggle('word', longest > 2);
-        box.classList.toggle('ahead', r.n === top && d.rows.some((x) => x.n < top));
+        box.classList.toggle('w-leads', r.n === top && d.rows.some((x) => x.n < top));
       });
       return box;
     })));
@@ -527,7 +528,7 @@ function score() {
       put(name, t.name || t.short || '');
       put(rec, t.record || '');
       put(n, on ? String(t.score ?? '') : '');
-      this.el.classList.toggle('ahead', lead);
+      this.el.classList.toggle('w-leads', lead);
     } };
   };
   const away = side(), at = side(), line = h('p', { class: 'w-live' }, h('i', {}), h('span', {}));
@@ -583,6 +584,31 @@ function quick(ctx) {
 
 export const KINDS = { list, timer, stopwatch, focus, countdown, note, counter, habits, clock: clocks, pick, day, score, music, progress, table, cards, weather, clips, convert, pc, month, quick };
 export const SIGN = { list: 'tasks', timer: 'clock', stopwatch: 'clock', focus: 'eye', countdown: 'calendar', note: 'page', counter: 'chart', habits: 'check', clock: 'globe', pick: 'spark', day: 'sun', score: 'chart', music: 'sound', progress: 'gauge', table: 'table', cards: 'stack', weather: 'sun', clips: 'copy', convert: 'swap', pc: 'chip', month: 'calendar', quick: 'quick' };
+
+/** The frame of every widget: on the screen, and as its picture in Bob's window. Both come from here, so that a picture never
+    shows something else than what one gets. @param how { tools: buttons on its head, more: what else hangs on it } */
+export function frame(kind, { tools = [], more = [], ...ctx } = {}) {
+  const title = h('span', { class: 'w-title' }), badge = h('span', { class: 'w-badge' }), mark = h('span', { class: 'w-mark' }, icon(SIGN[kind]));
+  const made = KINDS[kind]({ badge: (text) => put(badge, text), ...ctx });
+  const top = h('header', { class: 'w-head' }, mark, title, badge, tools.length > 0 && h('span', { class: 'w-tools' }, ...tools));
+  const el = h('section', { class: 'w panel' }, top, h('div', { class: 'w-body' }, made.el), ...more);
+  el.dataset.kind = kind;
+  return { el, head: top, title, badge, kind: made };
+}
+const MEDIUM = 1, FACTOR = { s: 0.84, l: 1.24, xl: 1.55 };
+/** How large a card stands: pulled to a size, or by its look. */
+export const zoomOf = (el) => Number(el.style.zoom) || FACTOR[el.dataset.size] || MEDIUM;
+/** Its width and height as they were pulled: { scale } or { width, height }. With larger words the whole card is larger. */
+export function fit(el, to, text = 1) {
+  const own = to?.scale && to.scale !== 1 ? to.scale : null;
+  el.style.zoom = own || text > 1 ? String((own || FACTOR[el.dataset.size] || MEDIUM) * text) : '';
+  el.style.setProperty('--wide', to?.width ? `${to.width}px` : '');
+  el.style.setProperty('--high', to?.height ? `${to.height}px` : '');
+  el.classList.toggle('tall', !!to?.height);
+  if (el.dataset.kind !== 'table' || to?.width) return;
+  el.style.width = ''; // as wide as its words, and then up to the next whole column
+  if (el.offsetWidth) el.style.width = `min(${whole(el.offsetWidth)}px, calc(92vw / var(--text)))`;
+}
 
 /** Dresses a card in a look: { colour, font, size, paper }. */
 export function dress(el, look, night = true) {
