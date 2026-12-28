@@ -18,7 +18,6 @@ const POINTS = new RegExp(`^${THAT}$`, 'i');
 const TOO = '(?: (?:too|instead|as well|please|for me|then|rather|now|a bit|again|in my head|in my mind|out|up|down|real quick|quickly|so i get it|for a second|by the way))*';
 const SEE = '(?:visualize|picture|imagine|see|envision)';
 const whole = (...alts) => new RegExp(`^(?:${alts.join('|')})${TOO}$`, 'i');
-const start = (...alts) => new RegExp(`^(?:${alts.join('|')}) (.+)$`, 'i');
 
 // --- the forms by name -------------------------------------------------------------------------------------------------
 const CHART = '(?:(?:mind|concept|tree|bar|pie|line|donut|venn|gantt|org(?:ani[sz]ation(?:al)?)?|flow|family|block|step|bubble|cycle|decision|fishbone|sankey|tree) ?(?:map|chart|graph|diagram|tree)|diagram|flowchart|chart|graph|timeline|infographic|mind map|roadmap|org chart|histogram|plot|venn diagram|swot|overview|schematic|scheme)s?';

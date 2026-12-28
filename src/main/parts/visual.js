@@ -125,7 +125,7 @@ module.exports = (ctx) => {
       const what = thing(m), show = ctx.parts.refs?.show;
       if (!what) return ask(w, text);
       if (show) {
-        const how = w.form === 'look' || !w.form ? 'look' : /\b(?:references?|refs|inspirations?|inspo|mood ?boards?|ideas|examples)\b/i.test(text) ? 'refs' : 'pictures';
+        const how = w.form === 'look' || (w.act === 'see' && !w.form) || /\blooks? like\b/i.test(text) ? 'look' : /\b(?:references?|refs|inspirations?|inspo|mood ?boards?|ideas|examples)\b/i.test(text) ? 'refs' : 'pictures';
         const r = await show(what, { how, wish: text });
         if (r) return r.answer && !r.acts ? { ...r, acts: others('refs', m) } : r;
         // Nothing has that name in the collections. A question of its own is answered in words then.
