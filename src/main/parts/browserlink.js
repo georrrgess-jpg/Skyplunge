@@ -89,6 +89,8 @@ module.exports = (ctx, { connect = createHost } = {}) => {
   for (const [name,fn] of Object.entries(power)) electron.powerMonitor?.on?.(name,fn);
   if (host.status().supported) {
     agent.browserStep = (cmd,batch) => linker.step(cmd,batch);
+    agent.browserTab = (name,how) => linker.tab(name,how);
+    agent.browserOpen = (url,name) => linker.open(url,name);
     agent.on('finished',() => linker.finish());
   }
   const skill = { order: 7.09, match(text,info = {}) {

@@ -668,7 +668,9 @@ function browserSession(api, page, post, tell = () => {}) {
         if (!site) continue;
         const permission = access(tab, site);
         if (permission === 'never') continue;
-        list.push({ tabId: tab.id, origin: site, active: !!tab.active && tab.windowId === front.id, permission, ...(hand.has(site) && { hand: true }) });
+        list.push({ tabId: tab.id, origin: site, active: !!tab.active && tab.windowId === front.id, permission, ...(hand.has(site) && { hand: true }),
+          // The question about it is still open, so Bob can wait for the answer.
+          ...([...prompts.values()].some((ticket) => ticket.tabId === tab.id && ticket.origin === site) && { asking: true }) });
       }
       return ok(list);
     }
