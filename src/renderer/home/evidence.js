@@ -81,7 +81,7 @@ export async function mount(el, { call, on, ui, open, detail, go, ask: other }) 
     }
     const add = () => { names.push(''); fields(names.length - 1); };
     const choose = ui.seg('What kind of files', Object.keys(PRESETS).map((k) => [k, k]), preset, (k) => { preset = k; names = PRESETS[k].slice(); if (!typed) name.value = k === 'My own' ? 'My table' : k; fields(k === 'My own' ? 0 : -1); });
-    show('compose', { at: to ? 1 : 2, text: to ? `More files for “${to.name}”.` : 'What shall stand in the columns? Use the words that stand in your files.', act: ui.acts({ quiet: button('Cancel', () => (to ? load(to.id) : home()), 'quiet'), main: start }) },
+    show('compose', { at: to ? 1 : 2, text: to ? `More files for “${to.name}”.` : 'What should be in the columns? Use the words your files use.', act: ui.acts({ quiet: button('Cancel', () => (to ? load(to.id) : home()), 'quiet'), main: start }) },
       !to && ui.section('The columns', {}, h('div', { class: 'card k-free' }, choose, columns, ui.field('What is the table called?', name))),
       ui.section('The files', {}, h('div', { class: 'card k-free' }, files.length ? list : null, count, more)), note('I keep the table and short quotes on this PC. Your files stay as they are, and nothing is sent.', 'safe'));
     detail?.({ title: to ? 'More files' : 'New table', key: 'compose', close: home });
@@ -132,7 +132,7 @@ export async function mount(el, { call, on, ui, open, detail, go, ask: other }) 
           if (t.sample) c.checked = !c.checked, paint();
           else take(await ask('check', { id: t.id, row: r.id, index, checked: !c.checked }));
           proof.querySelector('button')?.focus({ preventScroll: true });
-        })), button('Copy the sentence', async () => { try { await navigator.clipboard.writeText(`${c.quote}\n${r.name}, ${c.where}`); ui.toast('Copied, with the place it stands.'); } catch { page.say('That could not be copied.', 'bad'); } }, 'quiet'));
+        })), button('Copy the sentence', async () => { try { await navigator.clipboard.writeText(`${c.quote}\n${r.name}, ${c.where}`); ui.toast('Copied, with the place it comes from.'); } catch { page.say('That could not be copied.', 'bad'); } }, 'quiet'));
       } else {
         out.push(h('p', { class: 'ev-from' }, h('b', {}, field), r.name), note(r.state === 'failed' ? 'I couldn’t read this file.' : r.state === 'pending' ? 'I haven’t read this file yet.' : `I found nothing for “${field}”. The file may use another word for it.`, r.state === 'pending' ? '' : 'wait'));
       }
@@ -184,7 +184,7 @@ export async function mount(el, { call, on, ui, open, detail, go, ask: other }) 
   }
   function save(t) {
     const more = h('input', { type: 'checkbox', checked: true });
-    box = ui.dialog({ title: 'Save for Excel', text: `All ${t.total} rows, also those that are hidden just now. What I didn’t find stays empty.`, body: h('label', { class: 'dk-tick' }, more, h('span', {}, 'With the sentences and the places they stand')),
+    box = ui.dialog({ title: 'Save for Excel', text: `All ${t.total} rows, also those that are hidden right now. What I didn’t find stays empty.`, body: h('label', { class: 'dk-tick' }, more, h('span', {}, 'With the sentences and the places they stand')),
       acts: (close) => ui.acts({ other: button('Cancel', () => close()), main: button('Choose where to save', async () => {
         close();
         const got = await work('Writing the table…', () => ask('save', { id: t.id, sources: more.checked }));
@@ -205,7 +205,7 @@ export async function mount(el, { call, on, ui, open, detail, go, ask: other }) 
     if (!packet) return;
     let sent = false;
     const count = r.cells.filter(Boolean).length;
-    box = ui.dialog({ title: 'Send these passages?', wide: true, immediate: true, text: `To find ${packet.fields.join(', ')} in ${r.name}, only what stands here goes to OpenAI. It costs less than 1 cent. Look for anything personal first.`, body: h('div', { class: 'ev-excerpts' }, ...packet.excerpts.map((s) => h('blockquote', { dir: 'auto' }, s))),
+    box = ui.dialog({ title: 'Send these passages?', wide: true, immediate: true, text: `To find ${packet.fields.join(', ')} in ${r.name}, only what you see here goes to OpenAI. It costs less than 1 cent. Look for anything personal first.`, body: h('div', { class: 'ev-excerpts' }, ...packet.excerpts.map((s) => h('blockquote', { dir: 'auto' }, s))),
       onclose: () => { box = null; if (!sent) ask('cancel').catch(() => {}); },
       acts: (close) => ui.acts({ other: button('Cancel', () => close()), main: button('Send them', async (e) => {
         if (e && e.isTrusted === false) return;
@@ -215,7 +215,7 @@ export async function mount(el, { call, on, ui, open, detail, go, ask: other }) 
         if (!next) return;
         const found = next.table.rows.find((v) => v.id === r.id).cells.filter(Boolean).length - count;
         take(next);
-        page.say(found > 0 ? `${plural(found, 'value')} more, each with its sentence.` : 'Nothing that really stands in the file came back.', found > 0 ? 'good' : 'bad');
+        page.say(found > 0 ? `${plural(found, 'value')} more, each with its sentence.` : 'Nothing came back that is really in the file.', found > 0 ? 'good' : 'bad');
       }, 'main') }) });
   }
 

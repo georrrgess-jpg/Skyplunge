@@ -35,7 +35,7 @@ async function readDocument(file, fields, { signal } = {}) {
       else resolve(result);
     };
     const stop = () => finish(stopped());
-    const timer = setTimeout(() => finish(new Error('This document took too long to read. Try a smaller file.')), 30000);
+    const timer = setTimeout(() => finish(new Error('This file took too long to read. Try a smaller one.')), 30000);
     // Terminating a worker during native module initialization can crash the
     // process. Keep Windows checks here and only ever inspect the chosen path.
     worker.on('message', async ({ checkLocal, error, result }) => {
@@ -49,8 +49,8 @@ async function readDocument(file, fields, { signal } = {}) {
           'The file could not be found. Choose it again.' : 'This document could not be read. Check that it is accessible.'));
       }
     });
-    worker.once('error', () => finish(new Error('The reader could not finish this document. It may be too large or damaged.')));
-    worker.once('exit', () => finish(new Error('The document reader stopped early.')));
+    worker.once('error', () => finish(new Error('I couldn’t finish reading this file. It may be too large or damaged.')));
+    worker.once('exit', () => finish(new Error('I had to stop reading this file halfway. Try it again.')));
     signal?.addEventListener('abort', stop, { once: true });
   });
 }

@@ -185,7 +185,7 @@ export async function mount(el, { call, on, ui, ask: other, open, detail }) {
       const way = (text, keep) => h('button', { class: 'btn', 'aria-pressed': String(omit.has(n) === keep), autofocus: omit.has(n) === keep, onclick: () => { close(); settle(keep); const next = sheet.room.querySelector(`[data-n="${n}"]`); next?.focus({ preventScroll: true }); } }, text);
       const close = bubble(ui, it, `Change ${n} of ${changes.length}`, h('header', {}, h('b', {}, `${c.label} · ${n} of ${changes.length}`),
         arrow('Previous change', 'M14.5 6l-6 6 6 6', () => hop(-1)), arrow('Next change', 'M9.5 6l6 6-6 6', () => hop(1))),
-      c.kind === 'layout' ? h('p', {}, 'Only the look has changed: spaces, a heading or a page break.') : c.kind === 'moved' ? h('p', {}, 'This passage stands in another place now.') :
+      c.kind === 'layout' ? h('p', {}, 'Only the look has changed: spaces, a heading or a page break.') : c.kind === 'moved' ? h('p', {}, 'This passage is in another place now.') :
         h('p', {}, c.a && h('del', {}, short(c.a, 160)), c.a && c.b && ' → ', c.b && h('ins', {}, short(c.b, 160))),
       h('p', { class: 'dk-small' }, [c.column, c.where].filter(Boolean).join(' · '), c.doubt && ' · Hard to read in the scan, so look at the original.'), told.has(n) && h('p', { class: 'dk-small' }, told.get(n)),
       h('div', { class: 'dk-choice' }, way('Keep mine', true), way('Take theirs', false)));
@@ -250,7 +250,7 @@ export async function mount(el, { call, on, ui, ask: other, open, detail }) {
         if (!got) return;
         told = new Map(got.map((x) => [x.n, x.text]));
         review.draw();
-        page.say('Each explanation stands with its change. Check it against the text before you rely on it.', 'good');
+        page.say('Each explanation is next to its change. Check it against the text before you rely on it.', 'good');
       }, 'main') }) });
   }
 

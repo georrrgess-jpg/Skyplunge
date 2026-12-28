@@ -170,7 +170,7 @@ async function check(mode) {
     assert.fail('Home did not reach ' + code + '. ' + await run('document.querySelector("#view").innerText.slice(0, 280)'));
   };
   const page = (name) => wait(`!!document.querySelector('#side button[data-page="${name}"][aria-current="page"]') &&
-    !!document.querySelector('#view h1')`);
+    !!document.querySelector('${name === 'paperwork' ? '#view .k-drop[data-guide=open]' : `#view .${name}-home h1`}')`);
   const click = async (name) => {
     const button = '[...document.querySelectorAll("button")].find(b => !b.disabled && b.textContent.trim() === ' + JSON.stringify(name) + ')';
     await wait('!!' + button);

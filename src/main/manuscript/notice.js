@@ -73,7 +73,7 @@ function notice(map) {
       }
       for (const m of s.matchAll(/(?<![\p{L}\p{N}’'-])(\p{L}+)(\s+)\1(?![\p{L}\p{N}’'-])/giu)) {
         if (TWICE.has(m[1].toLowerCase()) || (/^\p{Lu}/u.test(m[1]) && /^\p{Lu}/u.test(m[0].slice(-m[1].length)))) continue; // "Walla Walla"
-        put('twice', p, m.index, m.index + m[0].length, { word: m[0], fix: m[1], say: '“' + m[1] + '” stands there twice.' });
+        put('twice', p, m.index, m.index + m[0].length, { word: m[0], fix: m[1], say: '“' + m[1] + '” is there twice.' });
       }
     }
     if (p.level || p.lock) continue;
@@ -84,7 +84,7 @@ function notice(map) {
       if (n > LONG && !/[;•|\t]/.test(line)) put('long', p, from, at, { word: cut(line.trim(), 90), say: n + ' words in one sentence. Two shorter ones are easier to read.' });
     }
     const key = p.n >= 14 && s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
-    if (key && seen.has(key)) put('copy', p, 0, s.length, { word: cut(s.trim(), 90), j: seen.get(key), say: 'This passage stands in the text twice.' });
+    if (key && seen.has(key)) put('copy', p, 0, s.length, { word: cut(s.trim(), 90), j: seen.get(key), say: 'This passage is in the text twice.' });
     else if (key) seen.set(key, p.i);
   }
   for (const c of map.conflicts) {

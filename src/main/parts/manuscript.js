@@ -392,7 +392,7 @@ module.exports = (ctx) => {
   async function plain(data, check) {
     current(data);
     const from = base({}), edits = mend(from,from.noticed || []);
-    if (!edits.length) throw Error('There are no plain mistakes left to put right.');
+    if (!edits.length) throw Error('There are no plain mistakes left to fix.');
     await exclusive('mapping',check,async (signal,valid) => {
       if (source.file) await documents.verify(source,signal);
       valid();
@@ -400,7 +400,7 @@ module.exports = (ctx) => {
       begin({ job: 'plain', request: '', allowProtected: false },false);
       tasks = [{}];
       Object.assign(state,{ stage: 'done', parts: [{ summary: '', edits: [], issues: [], skipped: 0 }], seams: [[]],
-        result: { edits, issues: [], summary: edits.length === 1 ? 'One plain mistake put right.' : 'Plain mistakes put right in ' + edits.length + ' passages.' } });
+        result: { edits, issues: [], summary: edits.length === 1 ? 'One plain mistake fixed.' : 'Plain mistakes fixed in ' + edits.length + ' passages.' } });
       await project(signal,valid);
       checkpoint();
       revise();

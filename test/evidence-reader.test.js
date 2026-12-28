@@ -326,7 +326,7 @@ test('empty, damaged, unsupported, nonlocal and linked files fail without leakin
   fs.symlinkSync(at('folder.txt'), at('shortcut.txt'), 'junction');
   const cases = [
     ['empty.txt', /empty/i], ['spaces.txt', /no readable text/i], ['binary.txt', /binary/i], ['broken.docx', /could not be read/i],
-    ['missing.txt', /not be found/i], ['script.js', /not supported/i], ['folder.txt', /regular/i],
+    ['missing.txt', /not be found/i], ['script.js', /can’t read that kind of file/i], ['folder.txt', /regular/i],
     ['shortcut.txt', /link/i], ['shortcut.txt/source.txt', /link/i],
   ];
   if (process.platform !== 'win32') {

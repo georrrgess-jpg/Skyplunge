@@ -52,7 +52,7 @@ export async function mount(el, { call, on, ui, go: leaveTo, ask: other, open, d
     page.show({ at: 1 }, old && ui.group('Where you stopped', ui.row({ mark: ui.kind(old.name, sign('manuscript')), title: old.name, sub: `${old.done ? 'Ready for you to look at' : 'Not finished yet'} · ${ui.ago(old.at)}`,
       acts: [button('Forget', forget, 'quiet'), button('Go on', () => run('Reading the text…', 'restore'), 'main')] })), drop,
     note('I read it on this PC, and that costs nothing. Before anything is sent, you see what it costs and say yes.', 'safe'),
-    !old && ui.example({ art, title: 'What I notice in a handbook', text: 'Typing mistakes, two answers to one question, and a passage that stands there twice.', open: () => run('Opening the example…', 'sample') }));
+    !old && ui.example({ art, title: 'What I notice in a handbook', text: 'Typing mistakes, two answers to one question, and a passage that is there twice.', open: () => run('Opening the example…', 'sample') }));
   }
   function forget() {
     ui.dialog({ title: 'Forget this review?', text: 'My suggestions and your decisions are deleted from this PC. Your text and every copy you saved stay as they are.',
@@ -112,7 +112,7 @@ export async function mount(el, { call, on, ui, go: leaveTo, ask: other, open, d
   }
   function line(p) {
     const box = h('div', { class: 'dk-bit' + (p.level ? ' dk-head' : '') + (p.lock ? ' dk-stands' : ''), 'data-i': p.i, dir: 'auto' });
-    if (p.lock === 'Private value') return box.append(h('div', {}, 'Something private stands here, so I leave it alone.')), box;
+    if (p.lock === 'Private value') return box.append(h('div', {}, 'Something private is here, so I leave it alone.')), box;
     box.append(h('div', {}, ...(p.edit ? edited(p, p.edit) : p.marks.length ? marked(p) : [p.text])));
     return box;
   }
@@ -260,7 +260,7 @@ export async function mount(el, { call, on, ui, go: leaveTo, ask: other, open, d
     draw();
     const rev = state.revision;
     send('prices').then((got) => { if (!gone && rev === state.revision) costs = got, draw(); }, () => {});
-    return ui.section(reviewing() ? 'And then?' : 'What shall I do with it?', { text: reviewing() ? (had ? 'The next round goes on from what you keep here.' : 'The next round starts from your text.') : 'I suggest, and you decide on every change. Your file stays as it is.',
+    return ui.section(reviewing() ? 'And then?' : 'What should I do with it?', { text: reviewing() ? (had ? 'The next round goes on from what you keep here.' : 'The next round starts from your text.') : 'I suggest, and you decide on every change. Your file stays as it is.',
       act: reviewing() && button(state.review.earlier.length ? 'Undo this round' : 'Undo all of this', () => run('Taking it back…', 'undo'), 'quiet') }, list);
   }
   /** One job: what it still needs to know, what it costs, and the yes. */
@@ -273,9 +273,9 @@ export async function mount(el, { call, on, ui, go: leaveTo, ask: other, open, d
     if (job === 'shorten') {
       data.target = wish.target || Math.max(1, Math.floor(words * 0.75));
       const box = ui.input({ type: 'number', min: 1, max: words - 1, value: data.target, oninput: () => (data.target = box.valueAsNumber) });
-      body.append(ui.field('How many words shall stay?', first = box, `It has ${plural(words, 'word')} now.`));
+      body.append(ui.field('How many words should be left?', first = box, `It has ${plural(words, 'word')} now.`));
     }
-    if (job === 'consistent') body.append(ui.field('What shall I look at?', ui.select('What shall I look at?', [['consistent', 'All of it'], ['spelling', 'Only the spelling'], ['terminology', 'Only one word for one thing'], ['headings', 'Only the headings'], ['tone', 'Only the tone']], 'consistent', (v) => (data.job = v))));
+    if (job === 'consistent') body.append(ui.field('What should I look at?', ui.select('What should I look at?', [['consistent', 'All of it'], ['spelling', 'Only the spelling'], ['terminology', 'Only one word for one thing'], ['headings', 'Only the headings'], ['tone', 'Only the tone']], 'consistent', (v) => (data.job = v))));
     if (job === 'chapter') {
       const last = state.doc.chapters.length - 1;
       data.anchor = last;
