@@ -23,6 +23,7 @@ const { claims, clash, byTurn, URGENT, LENGTH } = require('./crew/claims');
 const { given } = require('./crew/given');
 const { Line, Beat } = require('./crew/line');
 const { telling } = require('./crew/telling');
+const { Pace, kindOf: paceOf, about: roughly } = require('./crew/pace');
 const { sureOf } = require('./self/sure');
 
 const LANES = 4; // so many run side by side, unless the settings say otherwise
@@ -205,6 +206,7 @@ class Jobs {
       back: () => this.side(),
     });
     this.beat = new Beat(() => this.ticks());
+    this.pace = new Pace(); // parts/crew.js puts the one in its place that has learned something
     agent.on('finished', () => this.over());
     agent.on('caption', (c) => {
       const j = this.current;
@@ -292,6 +294,7 @@ class Jobs {
     check();
     if (!job || job.parked || !this.asides.includes(job)) return wait();
     job.parked = true;
+    job.awaySince = Date.now();
     job.turn = turn; // it is another job that it waits for, and not the person
     try {
       const pending = wait();
@@ -317,6 +320,8 @@ class Jobs {
       return result;
     } finally {
       job.parked = job.turn = false;
+      job.away = (job.away || 0) + Date.now() - job.awaySince;
+      job.awaySince = 0;
       this.show();
     }
   }
@@ -341,9 +346,49 @@ class Jobs {
     return Math.max(0, fresh);
   }
 
+  /** How long a job has been at work, without the time in which it could do nothing: no internet, asleep, or waiting for an answer. */
+  worked(job, now = Date.now()) {
+    if (!job.at) return 0;
+    return Math.max(0, now - job.at - (job.away || 0) - (job.awaySince ? now - job.awaySince : 0) - Math.max(0, this.beat.slept - (job.slept || 0)));
+  }
+
+  /** @returns how far a job is, 0 to 1, or null when that is not known. It never goes back. */
+  far(job) {
+    if (job.ended) return finished(job) ? 1 : null;
+    if (job.state === 'waiting') return null;
+    const known = job.spot?.of ? Math.min(0.99, job.spot.n / job.spot.of) : this.pace.far(paceOf(job), this.worked(job));
+    if (known !== null && Number.isFinite(known)) job.reached = Math.max(job.reached || 0, known);
+    return job.reached ?? null;
+  }
+
+  /** @returns ms that a job still takes, or null when nobody can say */
+  leftOf(job) {
+    if (job.ended) return 0;
+    if (job.paused || job.parked || job.asks) return null;
+    return this.pace.left(paceOf(job), job.state === 'waiting' ? 0 : this.worked(job));
+  }
+
+  /** How long until all of these are over: along the longest way, as they go on from one another. */
+  outlook(list) {
+    const till = new Map();
+    const at = (j, way = new Set()) => {
+      if (j.ended || way.has(j)) return 0;
+      if (!till.has(j)) {
+        const own = this.leftOf(j), before = (j.after || []).map((x) => at(x, new Set([...way, j])));
+        till.set(j, own === null || before.includes(null) ? null : own + Math.max(0, ...before));
+      }
+      return till.get(j);
+    };
+    const all = list.map((j) => at(j));
+    return !all.length || all.includes(null) ? null : Math.max(...all);
+  }
+
   /** @returns whether anything is still under way */
   ticks() {
-    return this.asides.some((j) => j.state === 'background') || !!this.current;
+    const on = this.asides.some((j) => j.state === 'background');
+    // Nobody else says that time has passed, and how far they are is told by nothing else.
+    if (on && this.asides.some((j) => j.state === 'background' && this.far(j) !== null)) this.show();
+    return on || !!this.current;
   }
 
   // --- jobs that belong together ---------------------------------------------------
@@ -453,8 +498,15 @@ class Jobs {
   settled(job, state) {
     if (job.ended) return;
     job.ended = state;
+    if (finished(job) && !job.delegated && !job.retried) this.pace.learn(paceOf(job), this.worked(job));
     this.whenOver.forEach((f) => f(job, state));
     if (!finished(job)) for (const j of this.waitingFor(job)) this.skip(j);
+    // What was held back to be told together with this one is told now, and not when the time for it is up.
+    if (this.held.length && !job.own && job.kind === 'hands' && this.held.every((j) => j.group && this.kin(j.group).every((x) => x.ended))) {
+      clearTimeout(this.telling);
+      this.telling = setTimeout(() => this.tellOf(this.held.splice(0)), 300);
+      this.telling.unref?.();
+    }
   }
 
   find(id) {
@@ -581,7 +633,9 @@ class Jobs {
           detail = `Waiting for ${short(before.title || before.text || 'another job', 36)}`;
         }
       }
-      return { id, title, state, kind, ...(phase && { phase }), ...(at ? { at } : {}), ...(spot?.at ? { beat: spot.at } : {}), ...(detail ? { detail } : {}) };
+      if (job.asks && active) phase = 'attention', detail = job.asks;
+      const far = this.far(job), left = active && state !== 'waiting' ? this.leftOf(job) : null, note = detail || (state === 'background' ? (job.written ? 'Writing it up' : kind === 'think' ? 'Looking things up' : '') : '');
+      return { id, title, state, kind, ...(note && active ? { note: short(note, 80) } : {}), ...(far !== null && state !== 'failed' ? { progress: far } : {}), ...(left !== null ? { left } : {}), ...(job.group ? { group: job.group } : {}), ...(job.spent?.usd ? { cost: job.spent.usd } : {}), ...(phase && { phase }), ...(at ? { at } : {}), ...(spot?.at ? { beat: spot.at } : {}), ...(detail ? { detail } : {}) };
     };
     const now = this.current && others.length ? [{ ...this.current, state: 'running', detail: this.detail }] : [];
     this.agent.emit('jobs', { items: [...now, ...others].map(item) });
@@ -807,6 +861,9 @@ class Jobs {
         this.requireDirectEdit(job.turn);
         return;
       }
+      // "Add the winner to my list" is done on this PC by its words, so they have to say who won.
+      if (job.after?.length) job.text = (await this.spellOut?.(job)) || job.text;
+      if (this.starting !== job) return;
       const children = new Set();
       const result = await this.submission.run({ job, children }, () => this.talk.submit(job.text, { onDrawing }));
       if (this.starting !== job) return; // an agent took over, or Stop cleared the queue
@@ -1048,6 +1105,8 @@ class Jobs {
       const over = (this.brought || []).filter((j) => j.group === g && finished(j)).length;
       if (over) parts.push(`${over} of ${over + asides.filter((j) => j.group === g).length + queue.filter((j) => j.group === g).length} parts are done already.`);
     }
+    const left = current ? null : this.outlook([...asides, ...queue]);
+    if (left) parts.push(`${capital(roughly(left))} more, going by the last times.`);
     if (!single) for (const j of under.slice(0, 3)) parts.push(`${under.length + queue.length > 1 || current ? `${capital(aloud(j.title))}: ` : ''}${this.standing(j)}.`);
     return parts.join(' ');
   }

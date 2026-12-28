@@ -9,7 +9,7 @@ const { toYou } = require('../memory/facts');
 const bin = require('../undo/bin');
 const pack = require('../packs/saved');
 
-const NAMES = { typed: 'the unfinished typing', browserlink: 'the saved browser item', manuscript: 'the document job', programs: 'the program guide', calendar: 'the calendar event', movies: 'the movie night preferences', writing: 'the writing preferences', dinner: 'the dinner planner', paper: 'the morning paper', earlier: 'the earlier job', offer: 'what I learned about offers', job: 'the unfinished job', fact: 'what I remembered', setup: 'the setup', routine: 'the routine', rule: 'the rule', spelling: 'the spelling', lesson: 'the correction', playlist: 'the playlist', monitor: 'the monitor’s name', deck: 'the deck', guide: 'the study guide', sheet: 'the worksheet', tutorial: 'the tutorial', lab: 'the picture', task: 'the task', widget: 'the card', evidence: 'the evidence table', game: 'the game notes' };
+const NAMES = { pace: 'how long my jobs take', typed: 'the unfinished typing', browserlink: 'the saved browser item', manuscript: 'the document job', programs: 'the program guide', calendar: 'the calendar event', movies: 'the movie night preferences', writing: 'the writing preferences', dinner: 'the dinner planner', paper: 'the morning paper', earlier: 'the earlier job', offer: 'what I learned about offers', job: 'the unfinished job', fact: 'what I remembered', setup: 'the setup', routine: 'the routine', rule: 'the rule', spelling: 'the spelling', lesson: 'the correction', playlist: 'the playlist', monitor: 'the monitor’s name', deck: 'the deck', guide: 'the study guide', sheet: 'the worksheet', tutorial: 'the tutorial', lab: 'the picture', task: 'the task', widget: 'the card', evidence: 'the evidence table', game: 'the game notes' };
 const SAVES = /\b(?:sav(?:e|ed|ing)|export(?:ed)?|screen ?shots?|download(?:ed)?|(?:made|make|creat(?:e|ed)|wr(?:ite|ote)|new) .{0,40}\b(?:file|document|pdf|folder|note|letter)|write (?:it|that|this) down)\b/i;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const cut = (s, n = 70) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
@@ -69,6 +69,8 @@ module.exports = (ctx) => {
     task: { all: () => parts().tasks?.list?.().map((t) => ({ id: t.id, name: t.title, at: t.made })), theirs: true },
     widget: { all: () => parts().widgets?.inside?.store?.items?.map((w) => ({ id: w.id, name: w.title })), theirs: true },
   };
+  // Only seconds by the kind of a job; they are gone with one word, and never what "delete that" is about.
+  KEPT.pace = { all: () => (Object.keys(parts().crew?.pace?.kept || {}).length ? [{ id: 'pace', name: 'how long my jobs take' }] : []), drop: () => parts().crew.pace.forget(), quiet: true };
   // How far his earlier jobs got. He notes that down by himself all the time, so "delete that" never means it (`quiet`).
   KEPT.earlier = { all: () => parts().recall?.kept?.(), drop: (id) => parts().recall.drop(parts().recall.get(id)), quiet: true };
   const listed = (kind) => {

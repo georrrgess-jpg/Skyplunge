@@ -196,6 +196,7 @@ module.exports = (ctx) => {
           agent.crew?.changed();
         },
         user: (what) => jobs.duringWait(job, signal, () => handOver(run, what, signal)),
+        touched: () => ((job.touched = true), jobs.show()), // noted before it presses anything, for after a crash
         account: (host) => {
           if (!host || saved.accounts.includes(host)) return;
           saved.accounts.push(host);

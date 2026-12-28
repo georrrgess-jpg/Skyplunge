@@ -110,6 +110,9 @@ function cut(text) {
 /** What is in front of them, which only the hand with the mouse can mean. */
 const FRONT = /\b(?:this|these|here|(?:the|that|current|open) (?:document|page|sheet|slide|window|tab|form|cell|text|picture|image|file|selection|screen|title|table|paragraph|column|row|button|field|box|link|list|inbox|e?mail|message))\b/i;
 const LEANS = /\b(?:it|its|them|they|their|that|those|these|this|ones?|which|both|results?|there|each|same|all of|whichever|everything|the (?:best|cheapest|winner|first|second|third|last|other))\b/i;
+// "The cheapest flights to Tokyo" says itself what it is about, and "a note to IT" is for the people with that name.
+const ITSELF = /\bthe (?:best|cheapest|fastest|nearest|latest)(?= (?:[\w-]+ ){1,3}?(?:from|to|in|for|near|under|around|on)\b)/gi, IT_DESK = /\bIT\b(?=[^a-z]*[a-z])|(?<=[a-z][^a-z]*)\bIT\b/g;
+const LIST = /^(?:add|put|note|write) .+ (?:to|on|onto|in|into) (?:my|the|our) (?:[\w-]+ )?list$/i; // which is one of his own
 const LOOKUP = /^(?:find(?: out)?|look (?:up|for|into)|search|check|compare|research|get me|see (?:if|what|when|how)|investigate|what|who|when|where|which|how)\b/i;
 const BARE = /^\S+(?: (?:up|for|me|out|into))* the \S+(?: \S+)?$/i; // "check the price": of what they have before them
 const SENDS = /^(?:(?:e-?)?mail|send|text|message|forward|share|post|book|buy|order|reserve|pay|submit|publish|add|put|save) .*\b(?:it|them|that|those|both|one)\b/i;
@@ -189,7 +192,7 @@ function wishes(text, { known = () => false, several = false } = {}) {
     // "The hotel" of a later part is the one of an earlier part.
     const nouns = (s) => (s.toLowerCase().match(/\p{L}{4,}/gu) || []).map((w) => w.replace(/s$/, ''));
     const known1 = new Map(looked.flatMap((x) => [...nouns(x.text), ...(BRINGS[x.text.split(' ')[0].toLowerCase()] || [])].map((w) => [w, x.n])));
-    const instruction = unquoted(p), told = [...instruction.toLowerCase().matchAll(/\bthe ((?:\p{L}+ ?){1,3})/gu)].flatMap((m) => m[1].trim().split(' ')).filter((w) => !near || !near.toLowerCase().includes(w));
+    const instruction = unquoted(p).replace(ITSELF, 'a').replace(IT_DESK, 'the desk'), told = [...instruction.toLowerCase().matchAll(/\bthe ((?:\p{L}+ ?){1,3})/gu)].flatMap((m) => m[1].trim().split(' ')).filter((w) => !near || !near.toLowerCase().includes(w));
     const again = told.map((w) => known1.get(w.replace(/s$/, ''))).find(Boolean);
     // "The reports" are all of those that are written, and not only the last one.
     const all = told.filter((w) => /s$/.test(w)).map((w) => looked.filter((x) => nouns(x.text).includes(w.slice(0, -1))).map((x) => x.n)).find((l) => l.length > 1);
@@ -215,7 +218,7 @@ function wishes(text, { known = () => false, several = false } = {}) {
     if (['web', 'think'].includes(kind) && !next && !FILE_ITSELF.test(instruction)) after = [...new Set(after.flatMap((n) => origins(parts, n)))];
     // A search for "each of them" is about what was found, not about what is written of it.
     if (LOOKUP.test(instruction) && after.some((n) => LOOKUP.test(parts[n - 1].text))) after = after.filter((n) => LOOKUP.test(parts[n - 1].text));
-    if (after.length && (!kind || kind === 'front')) kind = PAPER.test(p) ? 'pc' : SENDS.test(p) || /\bcalendar\b/i.test(p) || (again && /^(?:(?:e-?)?mail|send|forward|text)\b/i.test(p)) ? 'hands' : MAKES.test(p) || /^compare|^summari|^tell|^write/i.test(p) ? 'think' : '';
+    if (after.length && (!kind || kind === 'front')) kind = PAPER.test(p) ? 'pc' : SENDS.test(p) || /\bcalendar\b/i.test(p) || (again && /^(?:(?:e-?)?mail|send|forward|text)\b/i.test(p)) || LIST.test(p) ? 'hands' : MAKES.test(p) || /^compare|^summari|^tell|^write/i.test(p) ? 'think' : '';
     if (after.length && kind === 'pc' && /\b(?:calendar|inbox)\b/i.test(p)) kind = 'hands';
     if (!kind || kind === 'front' || (leans && !after.length) || (['web', 'think'].includes(kind) && BARE.test(p) && !after.length)) sure = false;
     // A timer or another local step is absent from looked, but “then” still requires it to succeed.

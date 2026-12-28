@@ -17,7 +17,7 @@ const named = (list) => and(list.length > NAMES ? [...list.slice(0, NAMES - 1).m
 function kindOf(j, finished) {
   if (j.card?.ready) return 'yours';
   if (j.leftOut) return 'left';
-  if (!j.result || j.fell || j.ended === 'failed') return 'bad';
+  if ((!j.result && j.kind !== 'hands') || j.fell || j.ended === 'failed') return 'bad'; // the one with the mouse has told itself what came of it
   return !j.ended || finished(j) ? 'done' : 'part';
 }
 
@@ -47,9 +47,9 @@ function telling(jobs, { all = jobs, open = 0, finished }) {
   const good = is('done'), rest = jobs.filter((j) => !good.includes(j)), count = done < of && every.length > 2 && !open ? tally({ done, yours, of }) : '';
   if (short) return { title, done, of, text: [count, ...lines].filter(Boolean).join(' ') };
   // The one that the others were for has something to say; of the rest it is enough that they are done.
-  const first = good.filter((j) => j.after?.length).slice(0, 1), list = good.map((j) => lower(aloud(j.title)));
+  const first = good.filter((j) => j.after?.length).slice(0, 1), list = [...good, ...is('done', every).filter((j) => !good.includes(j))].map((j) => lower(aloud(j.title)));
   const what = list.length > NAMES ? [...list.slice(0, NAMES - 1), `${num(list.length - NAMES + 1)} more`] : list;
-  const head = !good.length ? '' : count ? `${count.slice(0, -1)}: ${and(what)}.` : `${of > good.length ? `${big(num(good.length))} of ${num(of)}` : good.length === 2 ? 'Both' : `All ${good.length}`} are done: ${and(what)}.`;
+  const head = !good.length ? '' : count ? `${count.slice(0, -1)}: ${and(what)}.` : `${of > done ? `${big(num(done))} of ${num(of)}` : done === 2 ? 'Both' : `All ${done}`} are done: ${and(what)}.`;
   return { title, done, of, text: [...first.map((j) => whole(said(j, 'done'))), head || count, ...rest.map((j) => whole(said(j, kind.get(j))))].filter(Boolean).join(' ') };
 }
 
@@ -59,4 +59,4 @@ function tally({ done, yours, of }) {
   return done ? `${big(num(done))} of ${num(of)} ${done === 1 ? 'is' : 'are'} done.` : 'None of it is done.';
 }
 
-module.exports = { telling, kindOf };
+module.exports = { telling, kindOf, num };

@@ -114,8 +114,9 @@ async function one(root, w) {
     if (d.from === null || d.failed) Object.assign(d, { from: d.from ?? (by !== 'mouse' && job ? job.at - began : t0()), by, failed: false });
     return d;
   };
-  const uses = (g, seen) => {
+  const uses = (g, seen, together = []) => {
     for (const id of g.needs) {
+      if (together.some((x) => x.id === id)) continue; // "research both and compare them" is one job: he has found it himself
       if (!(s.work.get(id)?.till <= t0()) && !s.early.includes(`${g.id} before ${id}`)) s.early.push(`${g.id} before ${id}`);
       if (goal(id).kind === 'files') continue; // there is nothing to tell of it
       for (const t of makes(w, goal(id))) if (!seen.includes(t) && !s.lost.includes(`${t} to ${g.id}`)) s.lost.push(`${t} to ${g.id}`);
@@ -171,7 +172,7 @@ async function one(root, w) {
       const own = list.filter((g) => ['sheet', 'doc', 'pdf', 'mail', 'read'].includes(g.kind));
       if (own.length === list.length) return { text: 'SCREEN', done() {} };
     }
-    list.forEach((g) => (begins(g, 'think'), uses(g, text)));
+    list.forEach((g) => (begins(g, 'think'), uses(g, text, list)));
     const long = (g) => (g.kind === 'know' ? g.rows > 1 ? makes(w, g).map((t) => `- **${t}**: a finding with its figure of 2026 and what it means for a house of this size, in two lines of plain words so that it can be used as it stands, by [Office](https://${t.toLowerCase()}.example/a)`).join('\n') : `- ${makes(w, g)[0]} by [Office](https://${g.id}.example/a), 2026\n- A second point, which agrees\n- A third point` : [`Dear all,`, ...about(w, g, text).map((t) => `about ${t}.`), 'Yours'].join('\n'));
     const looks = list.some((g) => ['know', 'find'].includes(g.kind)) && !!body.tools;
     return { text: `${list.map(spoken).join(' ')}\n\n${list.map((g) => `## ${cap(g.id)}\n${g.kind === 'find' ? table(makes(w, g)) : long(g)}`).join('\n\n')}`, wait: looks ? SEARCHES : 0, searches: looks ? 2 : 0, done: () => list.forEach((g) => ends(g)) };
@@ -181,7 +182,7 @@ async function one(root, w) {
     const talk = wide(body), first = talk.find((m) => m.role === 'user').text, turns = talk.filter((m) => m.role === 'assistant').length, job = /The job: ([^\n]*)/.exec(first)?.[1] || '';
     let list = inside(job).filter((g) => ['find', 'know', 'write'].includes(g.kind));
     if (!list.length) return { text: 'done I could not find that.' };
-    list.forEach((g) => (begins(g, 'web'), uses(g, flat(body))));
+    list.forEach((g) => (begins(g, 'web'), uses(g, flat(body), list)));
     const own = list.filter((g) => ['find', 'know'].includes(g.kind)), rest = list.filter((g) => !own.includes(g)), opened = /\[Done already: search/.test(first), at = turns + (opened ? 1 : 0);
     if (!own.length) return { text: `done ${rest.map(spoken).join(' ')}\n${rest.map((g) => about(w, g, flat(body)).join(', ')).join('\n')}`, done: () => rest.forEach((g) => ends(g)) };
     const go = (g) => `go https://offers.example/${g.id}.html`;

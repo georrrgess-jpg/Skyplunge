@@ -27,7 +27,7 @@ const kindOf = (words) => (/pdf/i.test(words) ? 'pdf' : /csv/i.test(words) ? 'cs
 /** "Find three hotels in Rome" is what was asked; a file and a column are better called "Three hotels in Rome". */
 function titled(job) {
   const title = String((/…$/.test(job.title || '') ? job.text : job.title) || '').split('\n')[0]; // a file has room for the whole of it
-  const t = aloud(title, 60).replace(/^(?:please )?(?:find(?: out)?|look (?:up|for|into)|search for|research|get|compare|check|collect|make|write|draft|create)(?: me| us)? (?:(?:an?|the) )?/i, '').trim();
+  const t = aloud(title.replace(/,? and (?:make|write|give|tell|show|compare|put|pick)\b.*$/i, ''), 60).replace(/^(?:please )?(?:find(?: out)?|look (?:up|for|into)|search for|research|get|compare|check|collect|make|write|draft|create)(?: me| us)? (?:(?:an?|the) )?/i, '').trim();
   return t.length > 2 ? t.charAt(0).toUpperCase() + t.slice(1) : title;
 }
 

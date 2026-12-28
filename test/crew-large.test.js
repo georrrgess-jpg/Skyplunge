@@ -216,6 +216,8 @@ test('the last word is true to the count: what needs them, what is not complete 
   const many = tells([over('Letter', 'The letter to Dana is ready.', { after: [a] }), b, over('Poem', 'A poem.'), over('Tidy the desktop', 'It is tidy.'), over('Zip', 'It is zipped.'), bad]);
   assert.equal(many.text, 'The letter to Dana is ready. Five of six are done: Letter, Sheet, Poem and two more. I couldn’t finish “Flights”: the site was down.');
   assert.ok(!/All/.test(many.text));
+  const list = over('Send the plan', '', { kind: 'hands', ended: 'done' });
+  assert.equal(tells([a, b], { all: [a, b, list] }).title, '3 jobs done', 'what the mouse has done counts, and has told itself');
   assert.equal(tells([a], { all: [a], open: 2 }).title, '1 of 3 jobs done', 'and as long as others are at it, nothing sounds as if it were all');
 });
 
@@ -300,4 +302,128 @@ test('two that each have the window which the other needs do not wait for ever',
   for (const [k, id] of taken) if (id === 'side-1') taken.delete(k);
   await waits;
   assert.equal(taken.get('1'), 'side-2');
+});
+
+test('“the cheapest flights to Tokyo” and “a note to IT” do not lean on anything', () => {
+  let r = apart('Find the cheapest flights to Tokyo in May, find a hotel for the cheapest city and sort my downloads');
+  assert.deepEqual([r[0], ...r.slice(1).map((s) => s.split(':')[0])], [true, 'web', 'web<1', 'pc']);
+  r = apart('Find out how to clean a laptop fan and write a note to IT about a new battery');
+  assert.deepEqual(r.slice(1).map((s) => s.split(':')[0]), ['think', 'think']);
+  r = apart('Find a hotel in Rome and write a poem about it');
+  assert.match(r[2], /^think<1/, 'and “it” still does');
+});
+
+test('what the inputs were built on goes along as far as there is room', () => {
+  const flight = done({ title: 'Flights', line: 'The cheapest is Oslo.', result: 'Nordwind, 90 dollars, at 7.' }), hotel = done({ title: 'Hotel', line: 'One hotel.', result: 'Fjord, 80 dollars.', after: [flight] });
+  const both = given([hotel], { fits: () => true });
+  assert.equal(both.length, 2);
+  assert.match(both[0], /Fjord/);
+  assert.match(both[1], /“Flights” brought before that[\s\S]*Nordwind/);
+});
+
+test('“add the winner to my list” says who has won before a shortcut takes it word by word', async (t) => {
+  const b = await bob(t), added = [];
+  b.talk.use({ order: 5, brief: true, match: (s) => { const m = /^add (.+) to my shopping list$/i.exec(s.replace(/\.$/, '')); return m && { care: 'soon', run: async () => (added.push(m[1]), { answer: 'Added.' }) }; } });
+  b.answers.push({ re: /reviews of the V15/, replies: ['done The V15 is better.\n\n| Name | Rating |\n|---|---|\n| Dyson V15 | 4.8 |\n| Shark Stratos | 4.1 |'] }, { re: /Rewrite the command so that it stands by itself/, replies: ['Add the Dyson V15 to my shopping list'] });
+  const find = b.crew.start({ kind: 'web', title: 'Reviews', text: 'Look into the reviews of the V15 and the Stratos' }, { group: 3 });
+  b.crew.start({ kind: 'hands', title: 'Add it', text: 'Add the winner to my shopping list' }, { group: 3, after: [find], now: true });
+  await until(() => added.length, 8000);
+  assert.deepEqual(added, ['the Dyson V15']);
+});
+
+// --- how far, and how long still --------------------------------------------------------------------
+test('the time that is left comes from earlier jobs of the same kind, and only once there are three', () => {
+  const { Pace, kindOf, about } = require('../src/main/crew/pace');
+  let saved = 0;
+  const pace = new Pace({ web: [10, 'x', -1, 1e9], secrets: ['a letter'] }, () => saved++);
+  assert.deepEqual(pace.kept, { web: [10] }, 'nothing but plausible numbers of kinds that he knows');
+  pace.learn('web', 12000);
+  assert.equal(pace.far('web', 5000), null, 'two of them say nothing yet');
+  pace.learn('web', 11000);
+  pace.learn('web', 200); // over at once: that was no real one
+  assert.deepEqual(pace.kept.web, [10, 12, 11]);
+  assert.equal(saved, 2);
+  assert.ok(pace.far('web', 5000) > 0.3 && pace.far('web', 5000) < 0.6);
+  assert.equal(pace.left('web', 5000), 6000);
+  assert.equal(pace.far('web', 1e6), 0.95, 'one that takes longer is never shown as over');
+  assert.equal(pace.left('web', 1e6), null, 'and nobody makes up a time for it');
+  assert.deepEqual([{ kind: 'web' }, { kind: 'think', text: 'Write a poem' }, { kind: 'think', text: 'Compare two phones' }, { kind: 'pc', text: 'Tidy my downloads' }, { kind: 'pc', text: 'Fill in the budget workbook' }, { kind: 'hands', text: 'x' }].map(kindOf), ['web', 'writing', 'research', 'files', 'office', 'hands']);
+  assert.deepEqual([3000, 21000, 58000, 150000].map(about), ['a few seconds', 'about 30 seconds', 'about a minute', 'about 3 minutes']);
+});
+
+test('the list of jobs carries how far one is and what is left; waiting and sleep are not work', async (t) => {
+  const b = await bob(t), { jobs } = b.talk, gate = Promise.withResolvers();
+  let items = [];
+  b.agent.on('jobs', (e) => (items = e.items || e));
+  jobs.pace.kept = { files: [10, 10, 10] };
+  const job = jobs.aside('Tidy my downloads', { kind: 'pc', work: () => gate.promise });
+  await until(() => job.at);
+  job.at -= 5000;
+  jobs.show();
+  const item = () => items.find((x) => x.id === job.id);
+  assert.ok(item().progress > 0.4 && item().progress < 0.6, String(item().progress));
+  assert.ok(item().left > 4000 && item().left <= 5000);
+  const was = item().progress;
+  job.away = 4000; // it had to wait
+  jobs.show();
+  assert.equal(item().progress, was, 'it never goes back');
+  assert.ok(item().left > 8000);
+  assert.equal(jobs.outlook([job, { after: [job], state: 'waiting', kind: 'pc', text: 'Tidy my desktop' }]) > 18000, true, 'one after the other');
+  assert.equal(jobs.outlook([job, { state: 'waiting', kind: 'web', text: 'x' }]), null, 'and nothing when one of them is unknown');
+  gate.resolve('done Tidied.');
+  await until(() => job.ended);
+});
+
+// --- after a crash ------------------------------------------------------------------------------------
+const { broken, told: tellRest, GO_ON } = require('../src/main/crew/resume');
+const rec = (id, title, kind, more = {}) => ({ id, title, ask: title, kind, group: 9, ...more });
+
+test('after a crash what only reads can go on, what may be half done wants a look first', () => {
+  const kept = [{ id: 1, group: 9, state: 'done', result: 'Three hotels', title: 'Hotels', ask: 'Find hotels' }, { id: 1, group: 4, state: 'done', result: 'Something else' }];
+  const left = [rec(2, 'Letter to Dana', 'think', { after: [1] }), rec(3, 'Flights', 'web', { begun: true }), rec(4, 'Order the tickets', 'web', { begun: true, touched: true }), rec(5, 'Tidy my downloads', 'pc', { begun: true }), rec(6, 'Tidy my desktop', 'pc'), rec(7, 'Send it', 'hands', { after: [4] }), rec(8, 'A sheet of the trains', 'pc', { after: [77] })];
+  const r = broken(left, kept);
+  assert.deepEqual([r.go, r.check, r.held].map((l) => l.map((x) => x.id)), [[2, 3, 6], [4, 5], [7, 8]]);
+  assert.equal(r.had.get('1').result, 'Three hotels', 'the one of the same wish');
+  assert.deepEqual(tellRest(r), { line: 'When I was closed, seven jobs were not finished. “Order the tickets” and “Tidy my downloads” may be half done, so please look at those first. “Send it” and “A sheet of the trains” need something that I no longer have.', question: 'Should I go on with the other three?' });
+  assert.equal(tellRest(broken([rec(5, 'Tidy my downloads', 'pc', { begun: true })])).question, '', 'nothing is begun again that may be half done');
+  assert.equal(broken([]), null);
+  for (const t of ['go on with the jobs from before', 'Finish the unfinished jobs', 'yes, carry on with those jobs']) assert.ok(GO_ON.test(t), t);
+  for (const t of ['go on', 'finish the job application', 'go on with the unfinished job']) assert.ok(!GO_ON.test(t), t);
+});
+
+test('the rest of a wish goes on after a start, with what had been found before', async (t) => {
+  const b = await bob(t), gate = Promise.withResolvers();
+  b.answers.push({ re: /Find a venue/, replies: ['The Old Mill holds 40.'] });
+  const { think } = b.talk.jobs;
+  b.talk.jobs.think = (job, ...a) => (/letter/i.test(job.text) ? gate.promise : think.call(b.talk.jobs, job, ...a));
+  t.after(() => gate.resolve('Late.'));
+  const venue = b.crew.start({ kind: 'think', title: 'Venue', text: 'Find a venue in my notes' }, { group: 77 });
+  b.crew.start({ kind: 'think', title: 'Letter', text: 'Write a letter to the guests about it' }, { group: 77, after: [venue] });
+  b.crew.start({ kind: 'think', title: 'Second letter', text: 'Write a letter to the caterer' }, { group: 77 });
+  await until(() => venue.ended);
+  await b.crew.saving();
+  const copy = await bob(t, { dir: b.dir });
+  const rest = copy.crew.broken();
+  assert.match(rest.line, /two jobs were not finished\.$/);
+  assert.equal(rest.question, 'Should I go on with them?');
+  copy.answers.push({ re: /letter to the guests[\s\S]*Old Mill|Old Mill[\s\S]*letter to the guests/, replies: ['Dear guests, come to the Old Mill.'] }, { re: /letter to the caterer/, replies: ['Dear caterer.'] });
+  copy.talk.submit('go on with the jobs from before');
+  await until(() => copy.crew.past.filter((p) => p.state === 'done' && /letter/i.test(p.title)).length === 2, 8000);
+  assert.ok(copy.crew.past.some((p) => /Old Mill/.test(p.result) && /guests/.test(p.result)), 'the letter knows of the venue');
+  assert.ok(!copy.crew.past.some((p) => String(p.id).startsWith('cut-')), 'and the cards of what was cut off are gone');
+  assert.equal(copy.crew.broken(), null);
+});
+
+test('a page on which something was pressed is noted before that, and is not done again after a crash', async (t) => {
+  const b = await bob(t), gate = Promise.withResolvers();
+  t.after(() => gate.resolve('x'));
+  const job = b.talk.jobs.aside('Book the table', { kind: 'web', work: () => gate.promise });
+  await until(() => job.at);
+  job.touched = true;
+  b.talk.jobs.show();
+  await b.crew.saving();
+  const copy = await bob(t, { dir: b.dir }), rest = copy.crew.broken();
+  assert.equal(rest.question, '');
+  assert.match(rest.line, /“Book the table” was not finished\. It may be half done/);
+  assert.deepEqual(copy.crew.goOnWith(), []);
 });
