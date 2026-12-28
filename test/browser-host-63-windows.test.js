@@ -12,6 +12,7 @@ const { build } = require('../browser-host/build');
 const { frame, decoder } = require('../src/main/browser-link/host-wire');
 const { controller } = require('../src/main/browser-link/host');
 const { createSetup } = require('../src/main/browser-link/host-setup');
+const { exchange } = require('./browser-exchange');
 
 // The production build has no fixture entry point. The test is compiled
 // separately and the pipe name is scoped to its own executable path.
@@ -81,55 +82,9 @@ if (process.platform === 'win32') test('Windows native messaging, no browser or 
     assert.equal((await exited)[0], 6);
   });
 
-  await t.test('Bob and the extension exchange permission, action and Stop messages over the compiled relay', async (t) => {
-    const { browserSession } = require('../browser-extension/session');
-    const { channel } = require('../src/main/browser-link/channel');
-    const ready = Promise.withResolvers(), stop = Promise.withResolvers(), browser = 'firefox';
-    const bob = controller({
-      exe, check: (name) => ({ configured: name === browser, ready: name === browser }),
-    }, { onStop: (...a) => stop.resolve(a) }, () => pipe(t, exe, 'server', browser));
-    t.after(bob.close);
-    const ext = pipe(t, exe, 'client', browser), post = (m) => ext.stdin.write(frame(m));
-    const origin = 'https://site.test', tab = { id: 5, windowId: 1, incognito: false, active: true, url: origin + '/index' };
-    const injected = [], ledger = [];
-    const api = {
-      runtime: { id: 'bob-browser@skyplunge.com', getURL: (file) => 'moz-extension://local/' + file },
-      windows: { getLastFocused: async () => ({ id: 1 }) },
-      tabs: {
-        query: async () => [tab, { ...tab, id: 6, incognito: true }],
-        get: async () => tab, sendMessage: async () => {},
-      },
-      storage: { local: { get: async () => ({ [origin]: 'always' }) } },
-      permissions: { getAll: async () => ({ origins: [origin + '/*'] }), contains: async () => true },
-      scripting: {
-        executeScript: async ({ args: [input] }) => {
-          injected.push(input.op);
-          const result = input.op === 'read' ? { title: 'Fixture', text: 'Example', tables: [],
-            elements: [{ ref: 1, role: 'button', name: 'More' }] } : { ok: true };
-          return [{ frameId: 0, result }];
-        },
-      },
-    };
-    const extension = browserSession(api, () => {}, post);
-    t.after(extension.close);
-    ext.stdout.on('data', decoder((m) => {
-      if (m.event === 'ready') return ready.resolve();
-      extension.request(m).then((result) => post({ id: m.id, ...result }));
-    }));
-    post({ event: 'hello', version: 1, browser });
-    await ready.promise;
-    const link = channel({}, bob, { add: (...entry) => ledger.push(entry) }, () => {});
-    const tabs = await link.tabs(browser);
-    assert.deepEqual(tabs, [{ browser, tabId: 5, origin, active: true, permission: 'always' }]);
-    const page = await link.read(tabs[0]);
-    assert.equal(ledger.length, 1);
-    await assert.rejects(link.action(page, 'click', { ref: 1, approve: async () => false }));
-    await link.action(page, 'click', { ref: 1, approve: async () => true });
-    assert.deepEqual(injected, ['read', 'click']);
-    await extension.ui({ type: 'stop', doc: page.doc }, { id: api.runtime.id, tab, frameId: 0 });
-    assert.deepEqual(await stop.promise, [browser, 5]);
-    await link.close();
-  });
+  await t.test('Bob and the extension exchange permission, action and Stop messages over the compiled relay', (t) => exchange(t, {
+    exe, server: (browser) => pipe(t, exe, 'server', browser), client: (browser) => pipe(t, exe, 'client', browser),
+  }));
 
   await t.test('bidirectional native frames, simultaneous traffic, invalidated session', async (t) => {
     let installed = false;
