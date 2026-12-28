@@ -44,6 +44,7 @@ const { addressed } = require('./talk/addressed');
 const { directAfterName } = require('./wake-words');
 const { keyed, zoneOf } = require('./meant-field');
 const { typeInto } = require('./typing');
+const aim = require('./aim');
 const { tabStep } = require('./desk/sure-tabs');
 const { searching, siteOf, landing, onSite, stillThere } = require('./talk/search');
 
@@ -1970,7 +1971,7 @@ class Session extends EventEmitter {
           if (!current()) return;
           if (!presses++) this.emit('caption', { kind: 'say', text: 'Skipping the sign-in screen.', stock: true });
           blocked = 0;
-          await this.input.click(hit.x, hit.y, { signal });
+          await this.input.click(hit.x, hit.y, { signal, sure: () => aim.stillThere(this.agent, hit, hit) }); // or else it is pressed on the page that has come up
           continue;
         } catch (e) {
           if (e.refused || e.name === 'Aborted') return; // a no, a stop, or the user took the mouse

@@ -4,7 +4,7 @@
 // asked to close, the way its X does it, and then looked for; what lies on top of it goes by its own button.
 const { Aborted, sleep } = require('./input');
 const { isCloser, plain, short } = require('./outline');
-const { fresh, hitIt, tellApart, workIn } = require('./aim');
+const { fresh, hitIt, stillThere, tellApart, workIn } = require('./aim');
 const { isBrowser } = require('./apps');
 
 const GONE_MS = 2600; // for a program to put its things away
@@ -61,7 +61,13 @@ async function shut(bob, id, signal) {
     if (spot) {
       if (!same(input.foreground(), id)) await bob.bring(id);
       const now = input.closeSpot(id) || spot;
-      if (input.closerAt(now.x, now.y)) await input.click(now.x, now.y, { signal });
+      // Another window can lie over it, and its X would be clicked instead.
+      const own = () => same(input.closerAt(now.x, now.y), id), sure = async () => {
+        if (!own()) throw Object.assign(new Error('another window is there'), { moved: true });
+      };
+      if (own()) await input.click(now.x, now.y, { signal, sure }).catch((e) => {
+        if (!e.moved) throw e;
+      });
     }
     r = await wait(spot ? GONE_MS : GONE_MS - STUBBORN_MS, true);
   }
@@ -142,8 +148,12 @@ async function pressOut(bob, it, { signal, notes }) {
     return true;
   };
   if (!(await stays())) return;
-  await input.click(hit.x, hit.y, { signal });
-  if (await stays()) throw new Error(`"${short(hit.name, 40)}" was pressed twice, but it is still there and nothing has changed. Try key esc or another way`);
+  // It may be going at this very moment, and what lay behind it is not to be clicked.
+  const gone = await input.click(hit.x, hit.y, { signal, sure: () => stillThere(bob, hit, hit) }).then(() => false, (e) => {
+    if (e.moved) return true;
+    throw e;
+  });
+  if (!gone && (await stays())) throw new Error(`"${short(hit.name, 40)}" was pressed twice, but it is still there and nothing has changed. Try key esc or another way`);
 }
 
 module.exports = { shut, shutWindow, dismiss, isCloser, titleOf };

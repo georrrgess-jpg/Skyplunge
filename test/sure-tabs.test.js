@@ -273,3 +273,11 @@ test('a tab behind that says more than its title, as when it plays, is still clo
   assert.deepEqual([titles(b), b.tab().title], [['News', 'Inbox'], 'News']);
   assert.ok(!b.log.includes('key ctrl+w'));
 });
+
+test('the keys that bring a tab back do so in a job as well, and tell which one came', async (t) => {
+  const b = await browser(t, [MAIL, INVOICE, NEWS]);
+  b.show(1);
+  await b.says('close this tab');
+  assert.match(await b.wish('I need the shop page once more, get it and read it to me', 'key ctrl+shift+t'), /Brought back “Invoice 12 - Shop”/);
+  assert.deepEqual([titles(b), b.tab().title], [['Inbox', 'Invoice 12 - Shop', 'News'], INVOICE.title]);
+});

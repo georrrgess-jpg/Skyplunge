@@ -73,6 +73,16 @@ test('a window that takes no notice gets a real click on its X, and one that sta
   assert.match(JSON.stringify(s.requests[0].input), /did not close/);
 });
 
+test('the X of a window that lies over it is not clicked instead', async (t) => {
+  const r = closable(await desk(t, [el(BUTTON, 'Save', 200, 50)]), { stubborn: true });
+  r.script.push({ text: 'done It would not close.\n' });
+  const { closerAt } = r.input;
+  r.input.closerAt = (...p) => (closerAt(...p) ? 5 : 0); // another program has come up right there
+  await heard(r, 'close the application');
+  assert.ok(!r.log.includes('the X'), r.log.join());
+  assert.equal(r.input.windows.length, 1);
+});
+
 test('a question about unsaved work is told, and never answered by itself', async (t) => {
   const r = closable(await desk(t, [el(BUTTON, 'Open', 200, 50)]), { asks: true });
   await heard(r, 'close the application');
