@@ -112,7 +112,6 @@ function photo(scene, lines, { named = '', topic = '', photos, still } = {}) {
   const ratio = Math.max(0.8, Math.min(aside ? 1.5 : 1.9, shape)), w = Math.min(most.w, most.h * ratio), h = w / ratio, x = aside ? ROOM.x + (most.w - w) / 2 : (W - w) / 2, y = ROOM.y + (most.h - h) / 2;
   const k = got ? Math.max(w / got.w, h / got.h) : 1, iw = got ? got.w * k : w, ih = got ? got.h * k : h;
   const frame = roundBox(0, 0, w, h, 18);
-  const pic = guessPic(of, t.world) || pictureOf(of, null, t.world), name = got ? null : nameOf(of), drawn = name && placed(scene, name, w, h, 0.82);
   if (!got) {
     // Until it is there, and where there is none, a drawing stands free in its place.
     const name = nameOf(of), pic = guessPic(of, t.world) || pictureOf(of, null, t.world);
@@ -186,6 +185,30 @@ function chart(scene, rows, nums, { x, y, w, h }) {
     scene.item(`v:${i}`, { x: x + long + 10, y: cy + 36, enter: 'fade' }, [text(full(nums[i]), 0, 0, 17, { a: 'start', b: 720, fill: t.ink })]);
   });
   scene.pace = rows.map((r, i) => [`n:${keyOf(r.of)}`, `b:${i}`, `v:${i}`]);
+  return true;
+}
+
+/**
+ * A few amounts on the whole stage: a picture, its bar and the number, each large enough to be read from the sofa. The
+ * longest one has the colour, as that is what is looked at first.
+ * @returns false for what a real chart with an axis shows better
+ */
+function bar(scene, lines) {
+  const t = scene.theme, rows = lines.map(told), nums = rows.map((r) => r && reckon(r)), n = rows.length;
+  if (n < 2 || n > 6 || !nums.every((q) => q && q.value >= 0 && !q.rest) || rows.some((r) => YEAR.test(r.of))) return false;
+  alike(nums);
+  if (new Set(nums.map((q) => `${q.before}${q.after}`.trim().toLowerCase())).size > 1) return false;
+  const all = lines.map((l) => item(pair(strip(l))[0])), pics = all.map((e) => (e.icon ? pictureOf(e.label, e.icon, t.world) : guessPic(e.label, t.world))), seen = pics.every(Boolean), full = (q) => `${show(q)}${unit(q)}`;
+  const step = Math.min(118, ROOM.h / n), size = seen ? Math.min(84, step * 0.8) : 0, x = ROOM.x + (seen ? size + 26 : 10), z = n > 4 ? 22 : 28, room = Math.max(...nums.map((q) => widthOf(full(q), z, 760))) + 18, w = ROOM.x + ROOM.w - 10 - x - room, thick = n > 4 ? 22 : 30;
+  const most = Math.max(...nums.map((q) => q.value)) || 1, top = ROOM.y + (ROOM.h - step * n) / 2, fair = t.mix(t.colour(0), t.paper, t.dark ? 0.5 : 0.52);
+  rows.forEach((r, i) => {
+    const long = Math.max(8, (w * nums[i].value) / most), cy = top + step * (i + 0.5), first = nums[i].value === most, name = wrap(all[i].label, { max: w, size: n > 4 ? 17 : 19, weight: 680, lines: 1 }), at0 = cy - (thick + 24) / 2;
+    if (seen) scene.item(`d:${i}`, { x: ROOM.x + size / 2, y: cy, enter: 'pop' }, [drawPic(scene, pics[i], 0, 0, size, { hue: t.colour(0), name: all[i].label })]);
+    scene.item(`n:${keyOf(r.of)}`, { x, y: at0 + 9, enter: 'fade' }, [...words(name, 0, 0, { a: 'start', fill: t.ink }), ...(r.how ? [text(r.how, widthOf(name.lines[0], n > 4 ? 17 : 19, 680) + 14, 1, 14, { a: 'start', b: 540, fill: t.soft })] : [])]);
+    scene.item(`b:${i}`, { x, y: at0 + 24, enter: 'right' }, [rect(0, 0, w, thick, thick / 2, { fill: t.mix(t.paper, t.ink, 0.06) }), rect(0, 0, long, thick, thick / 2, { fill: first ? sheen(scene, 0) : fair })]);
+    scene.item(`v:${i}`, { x: x + long + 14, y: at0 + 24 + thick / 2, enter: 'fade' }, [text(full(nums[i]), 0, 0, z, { a: 'start', b: 760, fill: first ? t.word(0) : t.ink })]);
+  });
+  scene.pace = rows.map((r, i) => [...(seen ? [`d:${i}`] : []), `n:${keyOf(r.of)}`, `b:${i}`, `v:${i}`]);
   return true;
 }
 
@@ -278,4 +301,4 @@ const formula = (scene, lines, { named = '' } = {}) => {
   return setTerms(scene, lines, { x: ROOM.x + 10, y: ROOM.y, w: ROOM.w - 20, h: ROOM.h }, { title: named });
 };
 
-module.exports = { MEDIA: { holo, photo }, formula, modelIn, photosIn };
+module.exports = { MEDIA: { holo, photo }, bar, formula, modelIn, photosIn };

@@ -37,7 +37,7 @@ export class BoardView extends SceneView {
     const next = scene.items.map((it) => it.id), had = [...this.items.keys()], stays = new Set(next);
     const other = had.length && !o.calm && !o.live && !o.growing && !had.some((id) => OWN.test(id) && stays.has(id));
     this.pan = other ? (sceneOf(next) < sceneOf(had) ? -1 : 1) : 0;
-    if (!o.live) (this.held = false), clearTimeout(this.rests), this.look(null, { calm: o.calm });
+    if (!o.live) (this.held = false), clearTimeout(this.rests), (this.reads = null), this.look(null, { calm: o.calm });
     super.show(scene, o);
     if (!this.pan) return;
     this.root.animate([{ translate: `${this.pan * PAN}px 0` }, { translate: '0 0' }], { duration: PAN_MS, easing: EASE });
@@ -51,11 +51,17 @@ export class BoardView extends SceneView {
     return it.inner.animate([{ transform: `translate(${start}px, 0)`, opacity: 1 }, { opacity: 0, offset: far ? 0.9 : 0.42 }, { transform: `translate(${end}px, 0)`, opacity: 0 }], { duration: PAN_MS, easing: EASE, fill: 'forwards' });
   }
 
+  /** The paper grows to its new size in a moment; what the camera does is meant for that size already. */
+  zoomTo(to, need, now) { this.goal = to; super.zoomTo(to, need, now); }
+
   /** Moves the camera. @param to { x, y, k }: the point of the paper it looks at, and how close; none for all of the paper */
   look(to, { calm = false, ms = 1100 } = {}) {
     if (!this.box) return;
-    // Leaning in, the point stays where it is, so that nothing goes off the paper. Going closer, it comes to the middle.
-    const k = to?.k || 1, over = Math.max(0, Math.min(1, (k - LEAN) * 1.6)), on = (at, long) => (to ? at * (1 - k) + (long / 2 - at) * over : 0), x = on(to?.x, this.box.w), y = on(to?.y, this.box.h);
+    // Leaning in, the point stays where it is, and nothing that can be read goes off the paper: there it leans in less, or
+    // moves over. Going closer, the point comes to the middle.
+    const { w: W, h: H } = this.goal || this.box, all = to && to.k <= LEAN ? this.readable() : null, room = all && Math.min(W / all.w, (H - (this.cut || 0)) / all.h);
+    const k = Math.max(1, Math.min(to?.k || 1, room || 9)), over = Math.max(0, Math.min(1, (k - LEAN) * 1.6)), on = (at, long) => (to ? at * (1 - k) + (long / 2 - at) * over : 0), within = (v, from, long, low, high) => Math.min(Math.max(v, low - from * k), high - (from + long) * k);
+    const x = all ? within(on(to.x, W), all.x, all.w, 0, W) : on(to?.x, W), y = all ? within(on(to.y, H), all.y, all.h, this.cut || 0, H) : on(to?.y, H);
     if (Math.abs(this.eye.k - k) + Math.abs(this.eye.x - x) + Math.abs(this.eye.y - y) < 0.01) return;
     this.eye = { x, y, k };
     const how = calm ? 'none' : `${ms}ms cubic-bezier(0.33, 0, 0.2, 1)`;
@@ -66,6 +72,16 @@ export class BoardView extends SceneView {
       it.g.style.transition = calm ? 'none' : `scale ${how}, translate ${how}`;
       Object.assign(it.g.style, k === 1 ? { scale: '', translate: '' } : { scale: String(kb / k), translate: `${((x * FAR - x) / k).toFixed(2)}px ${((y * FAR - y) / k).toFixed(2)}px` });
     }
+  }
+  /** What has to stay on the paper: all but the scenery, and the room it has there now if it reaches over the edge. */
+  readable() {
+    if (this.reads?.of !== this.items || this.reads.n !== this.items.size) {
+      const b = this.boxOf([...this.items.keys()].filter((id) => !BEHIND.test(id))), { w: W, h: H } = this.goal || this.box, top = this.cut || 0;
+      if (!b) return null;
+      const x = Math.max(0, b.x - 5), y = Math.max(top, b.y - 5);
+      this.reads = { of: this.items, n: this.items.size, box: { x, y, w: Math.max(1, Math.min(W, b.x + b.w + 5) - x), h: Math.max(1, Math.min(H, b.y + b.h + 5) - y) } };
+    }
+    return this.reads.box;
   }
   /** Where some items are on the paper, together. @returns { x, y, w, h } or null */
   boxOf(ids) {

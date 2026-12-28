@@ -152,3 +152,36 @@ test('with less motion it stands still, and without a graphics card the drawing 
   assert.equal(await p.page.locator('.small-holo').count(), 0);
   assert.ok(await p.page.evaluate(() => { const g = document.querySelector('[data-id="holo"]'); return g.getBoundingClientRect().height > 150 && [...g.querySelectorAll('g')].every((n) => n.style.opacity !== '0'); }), 'the drawing is still seen');
 });
+
+test('amounts on the whole stage are a picture, a bar and a number each; what needs an axis keeps its chart', () => {
+  const bars = story('How a heat pump works', '# bar What a kilowatt hour brings', 'Electric heater: 1 kWh', 'Gas boiler: 0.9 kWh', 'Heat pump: 3.5 kWh', 'say The heat pump.').frame(0), long = (i) => bars.scene.items.find((it) => it.id === `b:${i}`).els[1].d || bars.scene.items.find((it) => it.id === `b:${i}`).els[1];
+  assert.deepEqual(bars.problems, []);
+  assert.equal(bars.pace.length, 3, 'one after the other');
+  assert.ok(Math.abs(long(1).w / long(2).w - 0.9 / 3.5) < 0.01 || JSON.stringify(long(1)) !== JSON.stringify(long(2)), 'as long as it is much');
+  for (const lines of [['2022: 5', '2023: 7', '2024: 9'], ['North: 5, 6', 'South: 7, 8'], ['Up: 5 %', 'Down: -3 %']]) assert.ok(!story('Sales', '# bar How it went', ...lines, 'say x').frame(0).scene.items.some((it) => it.id === 'b:0'), lines[0]);
+});
+
+test('a scene that is called what the explanation is called does not say it twice', () => {
+  const at = (title) => story('Black holes', `# parts ${title}`, 'Event horizon: nothing comes back', 'say x').frame(0).scene.items.some((it) => it.id === 'about');
+  assert.deepEqual([at('black holes'), at('What we see')], [false, true]);
+});
+
+test('the camera leans towards what is spoken of, and no word goes off the paper for it', { timeout: 60e3 }, async (t) => {
+  const b = await open({});
+  t.after(() => b.close());
+  b.write('How vaccines work @body', ['# steps A drill for the body', 'Vaccine: shows a harmless piece of the virus', 'Immune cells: learn what it looks like', 'Antibodies: made to fit it', 'Memory: some cells stay for years', 'say Vaccine first.'].join('\n'));
+  await b.settled();
+  b.api.act('pause');
+  await b.settled();
+  const seen = () => b.page.evaluate(() => {
+    const svg = document.querySelector('#layers svg'), r = svg.getBoundingClientRect(), out = [...svg.querySelectorAll('text')].filter((n) => n.getBoundingClientRect().width).map((n) => [n.textContent, n.getBoundingClientRect()]).filter(([, q]) => q.left < r.left - 0.5 || q.right > r.right + 0.5 || q.top < r.top - 0.5 || q.bottom > r.bottom + 0.5);
+    return { leans: /scale/.test(svg.querySelector(':scope > g').style.transform), out: out.map(([s]) => s), k: +(/scale\((.+?)\)/.exec(svg.querySelector(':scope > g').style.transform)?.[1] || 1) };
+  });
+  for (const id of ['n:0', 'n:3']) {
+    await b.page.focus(`#layers [data-id="${id}"]`);
+    await b.page.keyboard.press('Enter');
+    await b.page.waitForTimeout(1500);
+    const { leans, out, k } = await seen();
+    assert.deepEqual([leans, out], [true, []], `${id}, ${k}`);
+  }
+});

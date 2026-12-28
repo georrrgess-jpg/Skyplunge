@@ -71,6 +71,7 @@ test('the old names and sentences of visual lessons lead to Discover', () => {
     assert.equal(o?.act, 'teach', s);
     assert.equal(lab.find(o.topic)?.id, id, s);
   }
+  for (const s of ['explain how the heart works, with a picture', 'explain how photosynthesis works step by step', 'teach me how photosynthesis works']) assert.notEqual(opening(s)?.act, 'teach', `${s}: that is told on the board`);
   for (const s of ['teach me', 'teach me this', 'start the lesson', 'explain this step by step']) assert.deepEqual(within(s, topic('heart'), { place: 'heart', v: starts(topic('heart')) }), { act: 'teach' }, s);
   assert.equal(lab.named('fractions').id, 'fractions');
   for (const s of ['light', 'excel', 'the french revolution', 'word']) assert.equal(lab.named(s), null, s);

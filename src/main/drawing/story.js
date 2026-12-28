@@ -163,7 +163,7 @@ class Story {
     body.push(...scene.items.splice(0));
     scenery(scene, { w: W, h: H, seed, i, over: body });
     // What it is all about, and what this scene is about.
-    const n = this.scenes.length > 1 || i ? i + 1 : 0, big = wrap(s.title || this.title, { max: W - EDGE * 2 - 60, size: 26, weight: 720, lines: 1 }), left = n ? 56 : 0, two = this.title && s.title;
+    const n = this.scenes.length > 1 || i ? i + 1 : 0, big = wrap(s.title || this.title, { max: W - EDGE * 2 - 60, size: 26, weight: 720, lines: 1 }), left = n ? 56 : 0, two = this.title && s.title && s.title.toLowerCase() !== this.title.toLowerCase();
     if (n) scene.item('number', { x: EDGE + 19, y: 52, enter: 'pop' }, numeral(scene, n, hue));
     if (two) scene.item('about', { x: EDGE + left, y: 34 }, words(wrap(this.title, { max: W - EDGE * 2 - 60, size: 16.4, weight: 600, lines: 1 }), 0, 0, { a: 'start', fill: t.soft }));
     scene.item(`title:${i}`, { x: EDGE + left, y: two ? 60 : 52 }, words(big, 0, 0, { a: 'start', fill: t.ink }));

@@ -160,7 +160,7 @@ function situated(scene, { titles, all, upto, lit, fresh, sub }) {
     labels.push({ id: n.id, n, m, s, state, w, h, spot: inset ? null : p, places });
   }
   for (const w of ways) {
-    if (!w.e.label) continue;
+    if (!w.e.label || !w.on) continue; // what was told before keeps its way, and its words make room for what is told now
     const m = wrap(w.e.label, { max: 138, grow: 168, size: 17.4, weight: 640, lines: 2 });
     labels.push({ id: `l:${w.e.id}`, way: w.e.id, m, w: m.w + 16, h: m.h + 6, places: beside(w.pts, m.w + 16, m.h + 6), on: w.on, hue: w.hue });
   }
