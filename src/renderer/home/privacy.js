@@ -20,13 +20,13 @@ const HERE = [
   ['lock', 'Passwords and sign-ins', 'Encrypted with your Windows account. My own browser keeps its sign-ins apart from yours.'],
 ];
 const HERE_TOOLS = [
-  ['changes', 'Compare files', 'I compare them here and forget the comparison when you leave the page. Copies you saved stay.'],
-  ['manuscript', 'Long documents', 'I map your file here. A paused job is kept encrypted until you remove it. Your file stays as it is.'],
+  ['changes', 'Compare two versions', 'I compare them here and forget the comparison when you leave the page. Copies you saved stay.'],
+  ['manuscript', 'Review a long text', 'I map your file here. A paused job is kept encrypted until you remove it. Your file stays as it is.'],
   ['programs', 'Program guides', 'What I learned about a program’s buttons. You can turn that off or delete a guide.'],
   ['browserlink', 'Browser link', 'How often I read on each site today, and values you asked me to remember. You can clear both.'],
   ['paperwork', 'My details for forms', 'Encrypted with your Windows account. Once I fill in a web form, the site can see what is in it.'],
   ['guard', 'Scam guard', 'I check links and pages here. I can miss a scam, so stay careful.'],
-  ['evidence', 'Evidence tables', 'Results, short quotes and your marks. Remove a table and they are gone. Your files stay.'],
+  ['evidence', 'Table from files', 'Results, short quotes and your marks. Remove a table and they are gone. Your files stay.'],
   ['sidekick', 'Game notes', 'Your progress and earlier clues, game by game. You can clear them.'],
   ['clapper', 'Tutorials', 'A picture for each step you filmed. I paint over password boxes before I save it.'],
   ['desktopPlay', 'Desktop play', 'I look where your windows and your pointer are to find a place to sit. I keep nothing of it.'],
@@ -42,7 +42,7 @@ const OUT = [
 ];
 const OUT_TOOLS = [
   ['changes', 'Explain changes', 'You see the excerpts first, up to ten changes. The comparison itself stays here.'],
-  ['manuscript', 'Edit a long document', 'You see the cost first. Then I send the passages that matter and what stands around them.'],
+  ['manuscript', 'Review a long text', 'You see the cost first. Then I send the passages that matter and what stands around them.'],
   ['programs', 'Program guides', 'For a job in a program with a guide, the buttons that matter for it.'],
   ['browserlink', 'Browser link', 'A summary of several tabs sends short excerpts and titles. For a job I also send the text of the page.'],
   ['paperwork', 'Labels I can’t match', 'Only when you ask for help with a form. Your answers stay here.'],
