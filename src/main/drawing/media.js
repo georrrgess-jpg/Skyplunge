@@ -208,8 +208,7 @@ function bar(scene, lines) {
     scene.item(`b:${i}`, { x, y: at0 + 24, enter: 'right' }, [rect(0, 0, w, thick, thick / 2, { fill: t.mix(t.paper, t.ink, 0.06) }), rect(0, 0, long, thick, thick / 2, { fill: first ? sheen(scene, 0) : fair })]);
     scene.item(`v:${i}`, { x: x + long + 14, y: at0 + 24 + thick / 2, enter: 'fade' }, [text(full(nums[i]), 0, 0, z, { a: 'start', b: 760, fill: first ? t.word(0) : t.ink })]);
   });
-  scene.pace = rows.map((r, i) => [...(seen ? [`d:${i}`] : []), `n:${keyOf(r.of)}`, `b:${i}`, `v:${i}`]);
-  return true;
+  return true; // no pace: amounts are compared, so they come together
 }
 
 /** A short string of dates, from the top down. */

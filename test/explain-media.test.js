@@ -157,7 +157,7 @@ test('with less motion it stands still, and without a graphics card the drawing 
 test('amounts on the whole stage are a picture, a bar and a number each; what needs an axis keeps its chart', () => {
   const bars = story('How a heat pump works', '# bar What a kilowatt hour brings', 'Electric heater: 1 kWh', 'Gas boiler: 0.9 kWh', 'Heat pump: 3.5 kWh', 'say The heat pump.').frame(0), long = (i) => bars.scene.items.find((it) => it.id === `b:${i}`).els[1].d || bars.scene.items.find((it) => it.id === `b:${i}`).els[1];
   assert.deepEqual(bars.problems, []);
-  assert.equal(bars.pace.length, 3, 'one after the other');
+  assert.equal(cues('The heat pump.', bars, mentions('The heat pump.', bars.parts)), null, 'amounts are compared, so they come together');
   assert.ok(Math.abs(long(1).w / long(2).w - 0.9 / 3.5) < 0.01 || JSON.stringify(long(1)) !== JSON.stringify(long(2)), 'as long as it is much');
   for (const lines of [['2022: 5', '2023: 7', '2024: 9'], ['North: 5, 6', 'South: 7, 8'], ['Up: 5 %', 'Down: -3 %']]) assert.ok(!story('Sales', '# bar How it went', ...lines, 'say x').frame(0).scene.items.some((it) => it.id === 'b:0'), lines[0]);
 });
