@@ -459,7 +459,7 @@ class Batch {
       return;
     }
     this.failedAt = this.at;
-    if (!e.pushedBack || e.missing) this.agent.walls.hit(cmd, e.message);
+    if (!e.pushedBack || e.missing) this.agent.walls.hit(cmd, e.message, this.agent);
     const note = e.pushedBack ? e.message : `"${short(line.trim(), 80)}" failed: ${e.message}.`;
     // A no from the user is never got around, and neither is a password box.
     if ((e.missing || (HARMLESS.has(cmd.op) && !e.pushedBack)) && !this.agent.refused && !/password/.test(e.message)) {

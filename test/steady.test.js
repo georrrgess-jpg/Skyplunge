@@ -199,3 +199,10 @@ test('as long as he goes by names he gets the whole picture again only every nin
   const next = byPlace.pictures.findIndex((p, i) => i && wide(p));
   assert.ok(next > 0 && next <= 6, `and every fifth time when he points: ${next}`);
 });
+
+test('the next one of a list with the same trouble is no further try at the first', async () => {
+  const orders = ['Order Ash', 'Order Birch', 'Order Cedar', 'Order Damson'], one = () => page(1, { items: [...orders.map((o) => button(o)), button('Back')] });
+  const r = await scene({ ...FORM, screens: { one } }, [`items ${orders.join(' | ')}\npress Mark as paid`, ...orders.slice(0, 3).map((o) => `miss ${o}: it is locked\npress Mark as paid`), 'miss Order Damson: it is locked\ndone None of them could be marked: they are locked.']);
+  assert.equal(r.told.filter((t) => /Mark as paid/.test(t)).length, 4);
+  assert.doesNotMatch(r.told.join('\n'), /is in the way and has not worked/);
+});
