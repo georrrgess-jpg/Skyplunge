@@ -43,7 +43,7 @@ module.exports = (ctx) => {
     if (h) add('holo', h.title, near.fresh ? now - 1000 : near.near ? now - 60e3 : 2);
     for (const [kind, name] of [['refs', 'refs'], ['build', 'buildplan']]) {
       const c = parts[name]?.current?.();
-      if (c) add(kind, c.what || c.title, c.at || 3);
+      if (c) add(kind, c.subject || c.what || c.title, c.at || 3);
     }
     return all.sort((a, b) => b.at - a.at)[0] || null;
   }

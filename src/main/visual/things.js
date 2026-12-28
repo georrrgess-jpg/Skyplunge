@@ -36,7 +36,8 @@ const HIDDEN = /\b(?:molecules?|atoms?|dna|rna|chromosomes?|proteins?|enzymes?|c
 const IDEA = /\b(?:photosynthesis|gravity|relativity|quantum \w+|entropy|evolution|inflation|democracy|recursion|capitalism|communism|socialism|economy|economics|supply and demand|interest|probability|statistics|algebra|calculus|derivatives?|integrals?|equations?|theorems?|algorithms?|sorting|encryption|blockchain|machine learning|neural networks?|neural nets?|electricity|magnetism|friction|momentum|inertia|energy|voltage|current|circuits?|osmosis|diffusion|respiration|mitosis|meiosis|metabolism|digestion|immune system|nervous system|water cycle|carbon cycle|rock cycle|nitrogen cycle|life ?cycle|\w+ cycle|food (?:chain|web)|greenhouse effect|climate change|global warming|doppler effect|plate tectonics|natural selection|the internet|wi-?fi|bluetooth|gps|\w+(?:ism|ology|ation|ity|ness)|theory of \w+|law of \w+|laws? of \w+|process|system|concept|idea|principle|difference between .+|relationship between .+|hierarchy|SWOT \w+|binary tree|linked list|stack|hash ?(?:map|table)|big o(?: notation)?|black holes?|time dilation|string theory|the big bang|(?:the |a )?(?:stock market|electoral college|supply chain|tax system|legal system|water system))\b/i;
 const HOW = /^(?:how|why|what happens?|what (?:would|will|goes)|the (?:way|process|steps?|reasons?|difference|relationship))\b/i;
 /** Is it something that happens or is thought, rather than something that stands somewhere? */
-const idea = (what) => HOW.test(String(what).trim()) || IDEA.test(what);
+const PLACES = /\b(?:city|cities|university|facility|universities|community|celebrity|station)\b/gi; // end like an idea and stand somewhere
+const idea = (what) => HOW.test(String(what).trim()) || IDEA.test(String(what).replace(PLACES, 'place'));
 const hidden = (what) => HIDDEN.test(what);
 
 // Where the thing ends and what it does begins: "a heat pump | work"

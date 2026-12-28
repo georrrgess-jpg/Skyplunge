@@ -15,8 +15,8 @@ const stand = (b, name, what) => (b.ctx.parts[name] = { ...b.ctx.parts[name], cu
 /** Those two show and build; here they only write down what for. */
 function helpers(b) {
   const asked = [], { parts } = b.ctx;
-  parts.refs = { current: () => null, close() {}, show: async (o) => (asked.push({ who: 'refs', ...o }), { answer: `Here are photos of ${o.what}.` }), ...parts.refs };
-  parts.buildplan = { current: () => null, close() {}, start: async (o) => (asked.push({ who: 'buildplan', ...o }), { answer: `Here is the plan for ${o.what}.` }), ...parts.buildplan };
+  parts.refs = { ...parts.refs, current: () => null, close() {}, show: async (what, o) => (asked.push({ who: 'refs', what, ...o }), { answer: `Here are photos of ${what}.` }) };
+  parts.buildplan = { ...parts.buildplan, current: () => null, close() {}, start: async (o) => (asked.push({ who: 'buildplan', ...o }), { answer: `Here is the plan for ${o.what}.` }) };
   return asked;
 }
 
@@ -65,7 +65,7 @@ async function said(t, { text, moment }, { wait = 5, options } = {}) {
   b.quit();
   return { ...got, sent, helped, brief, ...((got.who === 'visual' || got.all.includes('visual')) && v ? { form: v.form, subject: v.subject } : { form: formOf(got) }), packs: got.who === 'agent' ? packsOf(text) : [] };
 }
-const FORM = { explain: 'explain', lab: 'explain', lessons: 'explain', holo: 'holo', art: 'picture', board: 'diagram', refs: 'refs', buildplan: 'build' };
+const FORM = { explain: 'explain', lab: 'explain', lessons: 'explain', holo: 'holo', art: 'picture', board: 'diagram', refs: 'refs', buildplan: 'build', lens: 'marks' };
 function formOf(got) {
   const one = [...got.all, got.who].find((x) => FORM[x]);
   return one ? FORM[one] : got.who === 'question' ? 'words' : '';

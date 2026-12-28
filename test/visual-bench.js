@@ -1,7 +1,7 @@
 'use strict';
 // Counts how many of the sentences of corpus/visual.js end where they should, with a whole Bob and all his parts,
 // and with stand-ins for the photos and the build plans of parts/refs.js and parts/buildplan.js:
-//   BENCH=main node --test test/visual-bench.js        BENCH=held for visual-held.js, BENCH_JSON=FILE for each of them
+//   BENCH=main node --test test/visual-bench.js        BENCH=held or more for visual-held.js, visual-more.js; BENCH_JSON=FILE for each of them
 // `right` is that form, `near` the model with the instructions for that form in hand, `words` nothing to see.
 const { test } = require('node:test');
 const fs = require('node:fs');
@@ -34,7 +34,7 @@ const pulled = (row, got) => /^broken/.test(got.who) || (VISUAL.has(got.form) &&
 module.exports = { judge, pulled, VISUAL };
 
 if (require.main === module || process.env.BENCH) test('the count', { timeout: 1200000 }, async (t) => {
-  const { MEANT, NOT } = process.env.BENCH === 'held' ? require('./corpus/visual-held') : require('./corpus/visual'), { yes, no } = rows(MEANT, NOT);
+  const { MEANT, NOT } = ['held', 'more'].includes(process.env.BENCH) ? require(`./corpus/visual-${process.env.BENCH}`) : require('./corpus/visual'), { yes, no } = rows(MEANT, NOT);
   const got = await saidAll(t, [...yes, ...no]), count = {}, forms = {}, out = [];
   yes.forEach((r, i) => {
     const g = got[i], j = judge(r, g), f = (forms[r.forms[0]] ||= { all: 0, right: 0 });

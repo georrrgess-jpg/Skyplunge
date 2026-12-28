@@ -27,6 +27,8 @@ function named(answer, asked) {
 function matter(asked, answer = '') {
   const t = clean(asked).text.replace(/^(?:(?:do|did) you know|tell me|explain(?: to me)?|i wonder|any idea|i want to know|i'd like to know|remind me) (?=(?:how|what|why|when|where|who|which)\b)/i, '');
   let m;
+  // Something to do, and not something to understand: it is told, step by step
+  if ((m = /^how (?:do|can|should|would|could) (?:i|we|you|one) (.+)$/i.exec(t)) || (m = /^how to (.+)$/i.exec(t))) return { what: `how to ${m[1]}`, thing: '', how: 'howto' };
   if ((m = new RegExp(`^(how|why) (${AUX}) (.+)$`, 'i').exec(t))) return { what: turned(m[1], m[2], m[3]), thing: tame(noun(m[3])), how: 'process' };
   if ((m = /^(how|why) (?!(?:tall|old|big|far|much|many|long|high|heavy|deep|fast|large|wide|hot|cold|often|come|about)\b)(.+)$/i.exec(t))) return { what: t, thing: tame(noun(m[2])), how: 'process' };
   if ((m = /^what happens? (?:when|if|to|in|inside|during|after) (.+)$/i.exec(t))) return { what: t, thing: tame(noun(m[1])), how: 'process' };
@@ -73,6 +75,7 @@ function fits({ asked = '', answer = '' }) {
   if ((String(answer).match(YEAR) || []).length >= 4) return { ...of('diagram', 0.8), kind: 'timeline' };
   if (m.thing && m.how !== 'process' && hidden(m.thing)) return of('holo', 0.85);
   if (m.how === 'process') return of('explain', String(answer).length >= 60 ? 0.9 : 0.6);
+  if (m.how === 'howto') return of('explain', ORDERED.test(answer) ? 0.75 : 0.5);
   if (ORDERED.test(answer)) return of('explain', 0.75);
   if (m.thing && idea(m.thing)) return of('explain', 0.8);
   if (m.thing) return of('refs', m.how === 'amount' && !SIZE.test(asked) ? 0.5 : 0.75); // the price of a thing is no reason to look at it
@@ -84,22 +87,23 @@ function formFor(what) {
   return idea(what) ? 'explain' : hidden(what) ? 'holo' : /^(?:an?|some|two|three|my|our)\b/i.test(what) ? 'picture' : 'refs';
 }
 
-const SAYS = { explain: 'Show me', holo: 'Show me in 3D', refs: 'Show me pictures' }, KINDS = { chart: 'Show me a chart', timeline: 'Show me a timeline', comparison: 'Show me side by side' };
+const SIGN = { explain: 'eye', diagram: 'chart', holo: 'globe', refs: 'camera' };
+const SAYS = { explain: 'Show me', holo: 'Show in 3D', refs: 'Show pictures' }, KINDS = { chart: 'Show a chart', timeline: 'Show a timeline', comparison: 'Side by side' };
 const NO_ANSWER = /^(?:Done|Okay|OK|Opened|Stopped|Sorry|Saved|Here(?:’|')?s? (?:you go|it is)|I (?:couldn|can|don|won)['’]t)\b/;
 /** These are heard or read as they are: there is nothing under them. */
-const AS_IT_IS = /\b(?:joke|story|poem|song|lyrics|riddle|haiku|translate|translation|in (?:spanish|french|german|italian|english)|quote|spell|rhyme|weather|forecast|score|time is it)\b/i;
+const AS_IT_IS = /\b(?:joke|story|poem|song|lyrics|riddle|haiku|translate|translation|in (?:spanish|french|german|italian|english)|quote|spell|rhyme|(?:the|today's|tomorrow's|this week's) (?:weather|forecast)|weather (?:today|tomorrow|now|like|in|this|for|on)|score|time is it)\b/i;
 const SHORT = 60;
 /**
  * The small buttons under an answer. The same for every place an answer stands: the bar, a card, a column of the deck.
  * @param about.chat it came from the one who only talks, so it is an answer and no report of something done
- * @returns [{ act: 'show' | 'deeper' | 'simpler', form?, label }], none for what is no answer, such as "Done"
+ * @returns [{ act: 'show' | 'deeper' | 'simpler', form?, label, icon? }], none for what is no answer, such as "Done"
  */
 function chipsFor(asked, answer, { chat = false } = {}) {
   const a = String(answer || '');
   if (!a.trim() || NO_ANSWER.test(a) || a.length > 6000 || AS_IT_IS.test(asked) || /\?\s*$/.test(a)) return []; // what ends in a question waits for them
   if (!telling(asked, a) && !(chat && a.length >= SHORT)) return chat && a.length >= 12 && matter(asked, a).how ? [{ act: 'deeper', label: 'More detail' }] : [];
   const f = fits({ asked, answer: a }), show = f.sure >= 0.7 && !(f.form === 'refs' && !f.thing);
-  return [...(show ? [{ act: 'show', form: f.form, label: KINDS[f.kind] || SAYS[f.form] }] : []), { act: 'deeper', label: 'More detail' }, { act: 'simpler', label: 'Simpler' }];
+  return [...(show ? [{ act: 'show', form: f.form, label: KINDS[f.kind] || SAYS[f.form], icon: SIGN[f.form] }] : []), { act: 'deeper', label: 'More detail' }, { act: 'simpler', label: 'Simpler' }];
 }
 
 module.exports = { matter, fits, formFor, chipsFor, figures };

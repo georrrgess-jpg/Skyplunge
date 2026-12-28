@@ -6,7 +6,7 @@
 // It is the one place for this question. That a sentence is understood here does not mean that it is acted on here:
 // "draw a fox" has its own skill, as has "explain how a heat pump works". `own` marks those.
 const { clean, subject } = require('./words');
-const { buildable, idea, hidden, ours, DOES } = require('./things');
+const { buildable, idea, hidden, ours, DOES, head } = require('./things');
 const { moreOf } = require('../explain/wishes');
 const { newPicture } = require('../art/wish');
 
@@ -25,7 +25,7 @@ const CHART = '(?:(?:mind|concept|tree|bar|pie|line|donut|venn|gantt|org(?:ani[s
 const NAMED = [
   ['build', '(?:build(?:ing)? (?:plan|guide|instructions|steps)|(?:step by step )?build|assembly (?:plan|instructions))'],
   ['holo', '(?:3D(?: (?:version|model|view|thing|one|hologram|picture|image|drawing|animation))?|holograms?(?: (?:thing|version|of (?:it|that|this)))?|holographic(?: version)?|hologram form|model in 3D|cutaway|floating model)'],
-  ['refs', '(?:(?:real|actual|true|proper|real[- ]life|genuine|reference|ref|some) )+(?:pictures?|photos?|pics?|images?|photographs?|ones?|examples)|photos?|photographs?|references?|reference (?:photos?|pictures?|images?|board)|mood ?board'],
+  ['refs', '(?:(?:real|actual|true|proper|real[- ]life|genuine|reference|ref|some) )+(?:pictures?|photos?|pics?|images?|photographs?|ones?|examples)|(?:the )?(?:real|actual) thing|photos?|photographs?|references?|reference (?:photos?|pictures?|images?|board)|mood ?board'],
   ['example', '(?:(?:worked|real|concrete|small|quick|simple) )*example'],
   ['explain', '(?:(?:moving|animated|visual|step by step) )+(?:explanation|lesson|picture|version)|animation|lesson|explanation with pictures|storyboard'],
   ['diagram', CHART],
@@ -42,7 +42,7 @@ function formNamed(words) {
 // Words that sound like seeing, drawing or building and are something else.
 const IDIOM = new RegExp(`\\b(?:${[
   'draw (?:the |my |our )?(?:curtains?|blinds?|drapes|shades)', 'draw(?:ing|n|s)? up(?! (?:a|the|some) (?:picture|sketch|drawing))', '(?:draw|jump to|come to) (?:an?|any|some|the|your|my)? ?conclusions?', 'draw (?:me |up )?(?:an? )?(?:bath|blank|card|name|number|ticket|breath|salary|pension|winner)\\b(?! (?:with|of|that))', 'draw(?:s|ing)? (?:some |any |more |my |the |their )?(?:attention|money|cash|blood|straws|lots|inspiration|parallels|power)', 'draw the line', 'draw (?:down|in|near|closer|back|from|upon|on (?:my|your|the) (?:savings|experience))', 'the draw', 'drawers?',
-  'sketch (?:comed\\w+|shows?|groups?)', 'picture this[,:]? .+', 'picture perfect', 'big(?:ger)? picture', 'get the picture', '(?:out of|in|into) the picture', 'picture in picture', 'motion pictures?', 'take (?:a|another|some|my|the) (?:picture|photo|pic|selfie)s?', 'profile (?:picture|photo|pic)', 'mental picture', 'pretty picture of', 'worth a thousand words',
+  'sketch (?:comed\\w+|shows?|groups?)', 'picture this[,:]? .+', 'picture perfect', 'plot (?:twist|hole|line|summary)s?', '(?:graph|chart|tracing|drawing|sketch) (?:paper|book|pad)', 'visuali[sz]e (?:success|yourself|it happening)', 'big(?:ger)? picture', 'get the picture', '(?:out of|in|into) the picture', 'picture in picture', 'motion pictures?', 'take (?:a|another|some|my|the) (?:picture|photo|pic|selfie)s?', 'profile (?:picture|photo|pic)', 'mental picture', 'pretty picture of', 'worth a thousand words',
   '(?:the|a|this|that|new|release|debug|nightly|latest) build(?: (?:fail|crash|break|is|was|number|log))\\w*', 'build (?:up|on|in|number|log|error|status|server|queue|menu)', 'what build', 'which build', 'explain yourself', 'explain (?:it |this |that )?to (?!me\\b|a\\b|my (?:kid|son|daughter|child))\\w+', 'role model', 'business model', 'data model', 'model (?:number|name|year)', 'data plan',
   'role ?play', 'points? of view', 'point taken', 'power ?point', 'paint the town', 'see you', 'see to it', 'see if', 'see about', 'see how it goes', 'look forward', 'look up', 'look into', 'looks? like (?:rain|snow|we|i|you|he|she|they|a (?:lot|plan))', 'image size', 'disk image', 'mirror image', 'body image', 'cancel', 'subscription',
 ].join('|')})\\b`, 'i');
@@ -88,15 +88,19 @@ function looks(t) {
 
 const HOLO = '(?:3D )?(?:holograms?|holographic (?:model|view|version))(?: thing)?|(?:3D|three[- ]?dimensional) (?:model|version|view|rendering|render|replica|hologram|copy)';
 const PUT = '(?:show(?: me)?|give me|make(?: me)?|create|build(?: me)?|project|spin up|bring up|pull up|put(?: up)?|float|do|render|generate|get me|i want(?: to see)?|i\'d (?:like|love)(?: to see)?|i need|let me (?:see|walk around|look at|explore)|(?:can|could|may) (?:i|we) (?:see|get|have)|can i|let\'s see|how about|see)';
+const HUNG = /^(?:put|place|hang) (an? (?:floating|glowing|spinning|giant|huge|3D|little) .+?) (?:above|over|floating over|floating above) (?:my |the )?desk(?:top)?$/i;
 /** "Show me a heart in 3D", "float a model of Saturn over my desktop" */
 function space(t) {
   let m = new RegExp(`^(?:${PUT} )?(?:an? |the |some |one )?(?:${HOLO}) (?:of|for|with|about) (.+)$`, 'i').exec(t);
   if (m) return yes('holo', m[1], POINTS.test(subject(m[1])) ? { swap: true } : {});
   m = new RegExp(`^(?:${PUT} )(.+?) (?:in|as an?|as|like an?|into) (?:3D|hologram|holograms)(?: (?:model|form|version|view|hologram))?(?: (?:over|above|on) .+)?$`, 'i').exec(t);
   if (m && !OF_PC.test(m[1])) return yes('holo', m[1]);
+  m = /^(?:let me |i(?:'d (?:like|love)| want) to |(?:can|could) (?:i|we) )(?:look|see|go|peek|fly) (?:inside|into)(?: of)? ((?:an?|the) .+)$/i.exec(t);
+  if (m && !ours(m[1]) && !OF_PC.test(m[1]) && !/\b(?:matter|issue|problem|case|question|details?|possibility|cost|box|drive|disk|archive|zip)\b/i.test(m[1])) return yes('holo', m[1], { inside: true });
   m = new RegExp(`^${PUT} (?:an? |the |some )3D (?!view|version|one|thing)(.+)$`, 'i').exec(t);
   if (m && !/^(?:model|picture|image|printer|printing|glasses|chart|graph|file|movie|film|game|print|scan|text|effect)s?\b/i.test(m[1])) return yes('holo', /^[aeiou]/i.test(m[1]) ? `an ${m[1]}` : `a ${m[1]}`);
   m = /^(?:project|float|spin up|hover|levitate) (.+?) (?:above|over|on|onto|in the middle of|across|in front of) (?:my |the )?(?:desk(?:top)?|screen|room|me)$/i.exec(t);
+  m ||= HUNG.exec(t);
   if (m && !/\b(?:window|screen|slides?|presentation|movie|video)\b/i.test(m[1])) return yes('holo', m[1].replace(/^(?:an?|the) (?:3D )?(?:model|hologram) of /i, ''));
   m = /^(?:let me |i want to |i'd (?:like|love) to |can i |could i )?(?:see|look at|show me|walk around|go around|explore|fly through)(?: (.+?))? (?:from (?:all sides|every side|every angle|all angles|the inside|inside|within|behind)|(?:from )?all (?:the way )?around)$/i.exec(t) || /^(?:show me )(?:what(?:'s| is) )?(?:inside|the inside of) (it|that|this|them)$/i.exec(t);
   if (m) return yes('holo', m[1] || 'it', /inside|within/i.test(t) ? { inside: true } : {});
@@ -105,7 +109,11 @@ function space(t) {
 
 const HAVE = '(?:show me|find me|find|get me|get|give me|pull up|bring up|look for|collect|gather|(?:i|we) (?:just )?(?:need|want)(?: to see)?|i\'m (?:just )?(?:looking|searching) for|(?:can|could|may) (?:i|we) (?:see|get|have)|let me see|i\'d (?:like|love)(?: to see)?|(?:have you |you )?got|do you have|are there|make(?: me)?|create|put together|see)';
 const SOME = '(?:any |some |a few |a couple of |more |an? |the |good |nice |a bunch of |lots of |other |different )*';
-const PHOTOS = '(?:(?:real|actual|reference|visual|stock|good|nice|beautiful|high quality) )*(?:pictures?|photos?|photographs?|images?|pics?|references?|reference (?:photos?|pics?|pictures?|images?|sheets?|board)|refs|mood ?boards?|inspirations?|inspo|visual ideas|snapshots?)';
+const PHOTOS = '(?:(?:real|actual|reference|visual|stock|good|nice|beautiful|high quality) )*(?:pictures?|photos?|photographs?|images?|pics?|references?|reference (?:photos?|pics?|pictures?|images?|sheets?|board)|(?:photo|picture|image|visual) references?|refs|mood ?boards?|inspirations?|inspo|visual ideas|snapshots?)';
+const KINDS = new RegExp(`^${HAVE} (?:(?:the |some |all |all the )?(?:different|various|other|main|common) )(?:kinds|types|styles|sorts|varieties|breeds|species) of (.+)$`, 'i');
+const PLACE = /^(?:my|our) (?:\w+ ){0,2}?(?:room|house|home|garden|yard|backyard|kitchen|bathroom|bedroom|office|balcony|patio|porch|hallway|basement|attic|garage|desk|closet|wedding|party|living room|apartment|flat|studio|shop|cafe|restaurant)$/i;
+/** Many of a kind that people look at before they choose. */
+const LOOKED_AT = /\b(?:rooms|houses|homes|cabins|kitchens|bathrooms|bedrooms|gardens|balconies|patios|porches|terraces|staircases|fireplaces|buildings|castles|bridges|towers|churches|landscapes|dresses|outfits|hairstyles|haircuts|tattoos|costumes|logos|posters|book covers|paintings|sculptures|murals|flowers|bouquets|plants|birds|butterflies|fish|dogs|cats|horses|puppies|kittens|cars|motorcycles|cakes|table settings|decorations|centerpieces|furniture|sofas|lamps|architecture|interiors)$/i;
 /** "Show me some pictures of craftsman houses", "I need references for a dragon" */
 function photos(t) {
   if (ON_IT.test(t) || ALBUM.test(t) || /\b(?:job|application|essay|paper|thesis|cv|resume|landlord|tenan(?:t|cy)|rental|employer|bibliography|citations?|letter|book)\b/i.test(t)) return null;
@@ -113,13 +121,19 @@ function photos(t) {
   if (m) return yes('refs', m[1], { for: t.split(' ')[1] });
   m = new RegExp(`^(?:${HAVE} )?${SOME}(${PHOTOS}) (?:of|for|about|on|to draw|with|showing) (.+)$`, 'i').exec(t);
   if (m) {
-    const made = /^(?:make|create)/i.test(t), what = m[2], some = /references?|refs|board|inspir|inspo|ideas/i.test(m[1]);
+    const made = /^(?:make|create)/i.test(t), one = / ?,? (?:make|draw|paint) (?:me )?one$/i, what = m[2], some = /references?|refs|board|inspir|inspo|ideas/i.test(m[1]);
     if (made && !some) return null; // "make a picture of" is for the brush
+    if (one.test(what)) return yes('picture', what.replace(one, ''));
     if (/^(?:the|this|that|these|those) (?!.*\b(?:alps|moon|sun|sea|ocean|sky|northern lights|\w+s)$)/i.test(what) && !POINTS.test(what) && !/^the [A-Z]/.test(what)) return null;
-    return ours(what) || OF_PC.test(what) ? null : yes('refs', what);
+    // "Inspiration for my balcony" looks at other people's balconies; "pictures of my balcony" are in an album.
+    return (ours(what) && !(some && PLACE.test(what))) || OF_PC.test(what) ? null : yes('refs', what);
   }
+  if ((m = KINDS.exec(t)) && !idea(m[1]) && !ours(m[1]) && !OF_PC.test(m[1])) return yes('refs', m[1]);
   m = new RegExp(`^${HAVE} ${SOME}(?:good |real |famous )?examples of (.+)$`, 'i').exec(t);
   if (m && !idea(m[1]) && /s$|architecture|design|art|furniture|fashion|style|decor/i.test(m[1]) && !/\b(?:words?|sentences?|poems?|verbs?|nouns?|haikus?|metaphors?|questions?|code|functions?)\b/i.test(m[1])) return yes('refs', m[1]);
+  m = new RegExp(`^${HAVE} (?:some|a few|a couple of|a bunch of|different|more|other) (.+)$`, 'i').exec(t);
+  if (!m && LOOKED_AT.test(t)) m = /^(?:show me|let me see) ((?!(?:the|this|that|these|those|all|every|each)\b).+)$/i.exec(t);
+  if (m && LOOKED_AT.test(m[1]) && !/^(?:good |real |famous )?examples of /i.test(m[1]) && !OF_PC.test(m[1])) return yes('refs', m[1]);
   m = new RegExp(`^(?:${SOME})?(?:ideas|inspiration|inspo) for (.+?),? (?:show me|with|and show me|i want|get me) (?:some )?(?:pictures|photos|images)$`, 'i').exec(t);
   return m ? yes('refs', m[1]) : null;
 }
@@ -128,16 +142,17 @@ const BUILD = '(?:build|construct|assemble|put together|make|create|design|craft
 const SURE = /^(?:build|construct|assemble|put together|knock together|diy|carve)/i;
 /** "Build me a rocket", "plans for a raised garden bed" */
 function built(t) {
+  t = t.replace(/^(?:i'm|i am|we're|we are) (building|constructing|assembling|putting together) (.+?),? (?:(?:can|could|would) you )?(?:help|give) (?:me|us)(?: out| with it| a hand)*$/i, 'help me $1 $2');
   if (/\b(?:pictures?|images?|drawings?|paintings?|photos?|sketch(?:es)?|logos?|posters?|holograms?|animations?|videos?) (?:of|for|with)\b/i.test(t)) return null;
-  const plan = new RegExp(`^(?:(?:give me|show me|make(?: me)?|create|draw up|i need|i want|find me|get me|do you have) )?(?:an? |the |some |step by step |simple |easy )*(?:(?:build(?:ing)?|assembly|construction|step by step) )?(?:plans?|instructions?|blueprints?|build|build guide|guide) (?:for|to (?:build|make)|of|for (?:building|making)) (.+)$`, 'i').exec(t);
-  let m = !plan && new RegExp(`^(?:let'?s (?:try to )?|help me (?:to )?|(?:i|we)(?:'m| am|'re| are|'d| would)? (?:just |really )?(?:want|need|like|love|plan|planning|going|trying|hoping|thinking of|thinking about|about|(?:could|should|can|might|were going))(?: to)? (?:be )?|(?:show|teach|tell) me how (?:to |i (?:can|could|would|should) |you )|how (?:do|would|can|could|should|to) ?(?:i|we|you|one)? ?(?:go about )?|(?:walk|talk|take) me through |what (?:would|do) i need (?:to|if i want to) |(?:i )?(?:could|can|should|would) we )?(${BUILD}|building|constructing|making|designing|assembling|putting together) (?:(?:me|us|myself|ourselves) )?(?:my own |our own )?(.+)$`, 'i').exec(t);
+  const plan = new RegExp(`^(?:(?:come up with|think of|give me|show me|make(?: me)?|create|draw up|i need|i want|find me|get me|do you have) )?(?:an? |the |some |step by step |simple |easy )*(?:(?:build(?:ing)?|assembly|construction|step by step) )?(?:plans?|instructions?|blueprints?|designs?|build|build guide|guide) (?:for|to (?:build|make)|of|for (?:building|making)) (.+)$`, 'i').exec(t);
+  let m = !plan && new RegExp(`^(?:let(?:'?s| us) (?:try to )?|help me (?:to )?|(?:i|we)(?:'m| am|'re| are|'d| would)? (?:just |really )?(?:feel like|want|need|like|love|plan|planning|going|trying|hoping|thinking of|thinking about|about|(?:could|should|can|might|were going))(?: to)? (?:be )?|(?:show|teach|tell) me how (?:to |i (?:can|could|would|should) |you )|how (?:do|would|can|could|should|to) ?(?:i|we|you|one)? ?(?:go about )?|(?:walk|talk|take) me through |what (?:would|do) i need (?:to|if i want to) |(?:i )?(?:could|can|should|would) we )?(${BUILD}|building|constructing|making|designing|assembling|putting together) (?:(?:me|us|myself|ourselves) )?(?:my own |our own )?(.+)$`, 'i').exec(t);
   let verb = m?.[1] || '', what = m?.[2] || '', asked = false;
   if (!m) {
     if (!plan) return null;
     [, what] = plan, (verb = 'make'), (asked = true);
   }
   if (POINTS.test(subject(what))) return /^(?:build|construct|building|put together)/i.test(verb) && /^(?:how|show|let|help|i |we |walk|what|build)/i.test(t) ? yes('build', what) : null;
-  what = subject(what.replace(/,? (?:like |and |so )?(?:show|showing|teach|tell|explain)(?: me)? (?:me )?(?:how|step|every|the steps|what)\b.*$/i, '').replace(/^like (?=an? )/i, '').replace(/^(an? )(?:step by step )?(?:build of|model of|plan for) an? /i, '$1').replace(/^(?:some )?(?:kind|sort) of /i, ''));
+  what = subject(what.replace(/,? (?:like |and |so )?(?:show|showing|teach|tell|explain)(?: me)? (?:me )?(?:how|step|every|the steps|what)\b.*$/i, '').replace(/^like (?=an? )/i, '').replace(/^(an? )(?:step by step )?(?:build of|model of|plan for) an? /i, '$1').replace(/^(?:some )?(?:kind|sort) of /i, '').replace(/^something like (?=an? )/i, '').replace(/ with me$/i, ''));
   if (!what || /^(?:sure|sense|it|fun|money|friends|time|room|up|a (?:step by step )?build$)/i.test(what)) return null;
   const can = buildable(what);
   if (can > 0) return yes('build', what.replace(/^(an? .+?),? for me(?= that| which| with)/i, '$1'));
@@ -151,7 +166,7 @@ const USING = /^how (?:to|do i|can i|i can|i|we|you can|do you|much|many|long|fa
 function visual(t) {
   const ways = '(?:visually|with (?:some |a |a few )?(?:pictures?|visuals?|images?|drawings?|diagrams?|animations?|illustrations?|graphics)|in (?:pictures|images|a visual way)|as an? (?:animation|visual lesson|picture story)|in a way i can see)';
   let m = whole(
-    `(?:help me (?:to )?|let me |i(?:'d (?:like|love)| want| need) to |i(?:'m trying| try) to |make me )(?:really |actually )?${SEE} ${THAT}`, `i (?:still |really |just )*(?:can(?:'t|not)|couldn't|don't) (?:really |quite |even |actually )*(?:picture|visualize|imagine|envision|see) ${THAT}(?:,? (?:so )?(?:can|could|would) you show me| show me)?`,
+    `(?:help me (?:to )?|let me |i(?:'d (?:like|love)| want| need) to |i(?:'m trying| try) to |make me |i wish i could )(?:really |actually )?${SEE} ${THAT}`, `i (?:still |really |just )*(?:can(?:'t|not)|couldn't|don't) (?:really |quite |even |actually )*(?:picture|visualize|imagine|envision|see) ${THAT}(?:,? (?:so )?(?:can|could|would) you show me| show me)?`,
     `(?:i'm |i am |i have |i'm still |still )?(?:having )?(?:trouble|difficulty|a hard time|a tough time|struggling|problems)(?: to| with)? (?:picturing|visualizing|visualize|picture|imagining|seeing) ${THAT}`, `(?:it's |it is |that's )?(?:hard|difficult|tricky) (?:for me )?to (?:picture|visualize|imagine) ${THAT}?`,
     `(?:can you )?show me what (?:you mean|that means|you're (?:saying|talking about)|you are (?:saying|talking about)|you meant)(?: (?:by|with) ${THAT})?`, `(?:please )?show (?:me|it to me|that to me|me that|me it|me this)(?: (?:instead of (?:telling|just telling|explaining).*|instead|don't tell me|visually|with (?:a )?(?:pictures?|visuals?)|in pictures|as (?:a )?visual))?`, `show(?:ing)? me (?:instead|visually)`,
     `(?:(?:can|could|may) (?:i|we) (?:get|have|see)|give me|i need|i want|i'd like|got|is there|do you have|show me|how about|can we get) (?:an?|some|the) (?:visual|visuals|visual (?:aid|version|explanation|of (?:it|that|this)))(?: (?:on|of|for|to go with) ${THAT})?`, `(?:an? )?(?:visual|picture|drawing|diagram|image)s? (?:would|might|could) (?:really |probably )?(?:be (?:great|good|nice|helpful|useful|better|awesome)|help(?: a lot| me)?)`,
@@ -161,10 +176,12 @@ function visual(t) {
     `make ${THAT} (?:more )?visual`, `i (?:don't|do not|can't|cannot) (?:really |quite )?(?:see|get|follow) ${THAT},? (?:so )?(?:(?:can|could|would) you )?(?:please )?show me`, `show me how ${THAT} (?:all )?(?:works?|happens?|goes|fits together|is done|looks)`, `(?:put|do|show|explain|say|tell)(?: me)? ${THAT}(?: to me)? ${ways}`, `(?:visualize|animate|illustrate) ${THAT}`, 'in pictures', `(?:bring|make) ${THAT} (?:to life|come alive)`,
     `i can(?:'t|not) (?:wrap|get) my head around ${THAT}(?:,? .*show me)?`, `(?:i'm|i am) (?:still )?lost,? show me`,
   ).exec(t);
-  if (m) return yes('', '');
+  if (m || new RegExp(`^(?:(?:can|could|may) (?:i|we) |let me |i(?:'d (?:like|love)| want| need) to |i(?:'d| would) rather )?(?:just |actually )?see ${THAT} (?:in action|in motion|move|moving|happen(?:ing)?|(?:instead of|rather than) (?:just )?(?:hearing|reading|being told).*)$`, 'i').test(t)) return yes('', '');
   // With a subject of its own
+  if ((m = /^(?:please )?use (?:some |a few )?(?:pictures|visuals|images|drawings|animations?|a diagram|a picture) to (?:explain|show|teach|tell)(?: me| us)? (.+)$/i.exec(t)) && !ours(m[1])) return POINTS.test(subject(m[1])) ? yes('', '') : yes('explain', m[1]);
   if ((m = /^(?:so )?(?:i'm|i am|i've been|we're) (?:trying|struggling|working) to (?:understand|learn|get|wrap my head around|picture|figure out)(?: about)? (.+?),? (?:(?:and |so )?(?:can|could|would|will) you |please |and )?(?:show|draw|help|visualize|walk).*$/i.exec(t))) return yes('explain', m[1]);
   if ((m = /^(?:i (?:don't|do not|still don't|can't|never) (?:really |quite )?(?:get|understand|understood|see|follow|know)) (how .+?|why .+?|what .+?),? (?:(?:and |so |but )?(?:can|could|would) you )?(?:please )?show me(?: visually)?$/i.exec(t))) return yes('explain', m[1]);
+  if ((m = /^what(?:'?s| is) (?:really |actually )?(?:happening|going on) ((?:inside|in|with|at|behind|under) .+?),? (?:(?:can|could) you )?show me$/i.exec(t)) && !ours(m[1]) && !OF_PC.test(m[1])) return yes('explain', `what happens ${m[1]}`);
   if ((m = /^(how|why) (do|does|did|is|are) (.+?),? (?:please |can you |could you )?(?:show me|draw it|visually|in pictures|with pictures)(?: visually| please)?$/i.exec(t)) && !USING.test(t)) return yes('explain', turned(m[1], m[2], m[3]));
   if ((m = new RegExp(`^(?:explain|teach me|show me|describe|tell me|walk me through|demonstrate)(?: to me)?(?: about)? (.+?),?(?: but| only)? ${ways}$`, 'i').exec(t)) || (m = /^(?:visually (?:explain|show me|teach me|demonstrate)|visual lesson (?:on|about)|give me (?:a )?visual (?:explanation|overview|lesson|walkthrough|walk-?through|tour) (?:of|on|about|for)|(?:make|create|give|show)(?: me)? (?:an? |some )?(?:visual (?:explanation|lesson|aid|overview)|visuals?|animations?|animated (?:explanation|video|picture)|moving picture|explainer)(?: video)? (?:of|on|about|for|that shows|showing)|i (?:need|want|'d like) (?:an? |some )?visuals? (?:for|of|on|about)|(?:animate|visualize)) (.+)$/i.exec(t))) {
     if (POINTS.test(subject(m[1])) || ours(m[1])) return POINTS.test(subject(m[1])) ? yes('', '') : null;
@@ -174,7 +191,7 @@ function visual(t) {
   m = new RegExp(`^(?:help me (?:to )?(?:${SEE}|understand visually)|i (?:still |really )?(?:can(?:'t|not)|don't|couldn't) (?:really |quite |even )*(?:picture|visualize|imagine|envision)|(?:i'm )?(?:having )?(?:trouble|difficulty|a hard time) (?:picturing|visualizing|imagining)|visualize|let me (?:visualize|picture)|i(?:'m trying| want| need|'d like|'d love)(?: to)? (?:visualize|picture)) (.+)$`, 'i').exec(t);
   if (m && !POINTS.test(subject(m[1])) && !/^(?:why (?:he|she|they|you|anyone)|you|him|her|me|doing|being|living)\b/i.test(m[1]) && !(ours(m[1]) && !HOWS.test(m[1]) && !/^(?:my|our) (?:\w+ )*(?:room|house|garden|kitchen|bathroom|bedroom|office|yard)\b/i.test(m[1]))) return yes(best(m[1]), m[1]);
   // "Show me how photosynthesis works", and not "show me how to change the font"
-  m = /^(?:show me|let me see|i(?:'d (?:like|love)| want| need) to see|(?:can|could) i see|illustrate|animate|demonstrate|draw(?: me| out)?|sketch(?: out)?|see|watch)(?: visually)?(?: (?:step by step|slowly|in detail))? ((?:how|why|what (?:happens?|goes on)) .+)$/i.exec(t);
+  m = /^(?:show me|let me see|i(?:'d (?:like|love)| want| need) to see|i wish i could see|make me see|(?:can|could) i see|illustrate|animate|demonstrate|draw(?: me| out)?|sketch(?: out)?|see|watch)(?: visually)?(?: (?:step by step|slowly|in detail))? ((?:how|why|what (?:happens?|goes on)) .+)$/i.exec(t);
   if (m && !USING.test(m[1]) && !/^how (?:it|that|this|they|these|those)\b/i.test(m[1]) && !ours(m[1]) && !OF_PC.test(m[1]) && !/^how .+ (?:is|are|was|were) (?:doing|going|looking)$/i.test(m[1])) return yes(/^sketch out|^draw out|\bflows? between\b/i.test(t) ? 'diagram' : 'explain', m[1]);
   return null;
 }
@@ -189,7 +206,7 @@ function turned(how, does, rest) {
   return `${how.toLowerCase()} ${s}`;
 }
 /** For "help me visualize X": what happens is explained, what has a look is painted, and what is only thought gets a moving explanation as well. */
-const best = (what) => (idea(what) ? 'explain' : hidden(what) ? 'holo' : /^(?:an?|my|our|some|two|three)\b/i.test(what) ? 'picture' : /^the [A-Z]|^[A-Z]/.test(what) ? 'refs' : 'explain');
+const best = (what) => (/^(?:an?|some) /i.test(what) && !HOWS.test(what) && !idea(head(what)) && !hidden(what) ? 'picture' : idea(what) ? 'explain' : hidden(what) ? 'holo' : /^(?:an?|my|our|some|two|three)\b/i.test(what) ? 'picture' : /^the [A-Z]|^[A-Z]/.test(what) ? 'refs' : 'explain');
 
 /** "Draw an example", "let me see an example of a SWOT analysis" */
 function sample(t, now) {
@@ -207,12 +224,13 @@ function sample(t, now) {
 function swapped(t, no, now) {
   const rid = no || /\binstead\b|\brather\b/i.test(t), s = t.replace(/ instead of (?:that|this|it|a .+|an .+)$/i, ' instead').replace(/ (?:instead|rather|though|please|for me)$/i, '').replace(/ (?:instead|rather)$/i, '').trim(), nicer = /^(.+?),? but (?:a (?:bit|little|lot) )?(?:nicer|prettier|better|more beautiful|fancier|cooler|more (?:visual|colou?rful|polished))(?: looking)?$/i.exec(s), core = (nicer ? nicer[1] : s).replace(/^(?:(?:let's )?(?:try|do|go with|switch to|use|how about|what about|maybe|just|give me|make me|show me|i(?:'d)? (?:want|prefer|like|rather have|rather see|need)|rather)) (?=(?:in |as |an? |the |some |real |actual |photos?|3D|holo))/i, '');
   let form = '', m;
+  if (/^(?:some )?(?:pictures|photos|images)$/i.test(core) && now.told) return { act: now.on ? 'switch' : 'see', form: 'refs', subject: '', ref: true };
   // Only the form: "in 3D", "a drawing", "as a flowchart"
   if ((m = new RegExp(`^(?:(as|in|into|like|to|with|using) )?(?:an? |the |some |your )?(${FORM_NP})$`, 'i').exec(core))) {
     form = formNamed(m[2]);
     // "A picture" alone is a scrap of a sentence, "3D" and "real photos" are not.
-    if (!(m[1] || rid || nicer || core !== s || now.asked || form === 'holo' || (form === 'refs' && /real|actual/i.test(s)))) form = '';
-  } else if ((m = new RegExp(`^(?:show(?: me)?|do|make|give me|try|turn|put|see|have|get|draw|render|explain|say|let me see|i (?:want|need)|i'd (?:like|love|rather have|rather see)(?: to see)?|i'd rather|(?:can|could|may) (?:i|we) (?:see|get|have)|can i see|convert|change|switch|is there|recreate|redo|paint|sketch)(?: me)? (?:to see )?${THAT}(?: one)?(?: over)? (?:up )?(?:as|in|into|to|like|with|using|on|be)? ?(?:an? |the |some |your )?(${FORM_NP})$`, 'i').exec(core))) form = formNamed(m[1]);
+    if (!(m[1] || rid || nicer || core !== s || now.asked || now.please || form === 'holo' || (form === 'refs' && /real|actual|^(?:pictures|photos|images)$/i.test(s)))) form = '';
+  } else if ((m = new RegExp(`^(?:show(?: me)?|do|make|give me|try|turn|put|see|have|get|draw|render|explain|say|let me see|i (?:want|need)|i'd (?:like|love|rather have|rather see)(?: to see)?|i'd rather|(?:can|could|may) (?:i|we) (?:see|get|have)|can i see|convert|change|switch|bring|pull|is there|recreate|redo|paint|sketch)(?: me)? (?:to see )?${THAT}(?: one)?(?: over)? (?:up )?(?:as|in|into|to|like|with|using|on|be)? ?(?:an? |the |some |your )?(${FORM_NP})$`, 'i').exec(core))) form = formNamed(m[1]);
   else if ((m = new RegExp(`^(?:show(?: me)?|do|make(?: me)?|give me|create|draw(?: me)?|build(?: me)?|get me|(?:can|could|may) (?:i|we) (?:see|get|have)|let me see|i (?:want|need)|i'd (?:like|love)|have you got|do you have|got|is there|paint(?: me)?|sketch(?: me)?|how about|render|find(?: me)?)(?: to see)? (?:an? |the |some |any |your |one )?(${FORM_NP}) (?:of|for|from|out of|about) ${THAT}$`, 'i').exec(core))) form = formNamed(m[1]);
   else if ((m = new RegExp(`^(?:an? |some )?(${FORM_NP}) (?:of ${THAT} )?(?:would|might) be (?:better|nicer|great|good|nice|clearer|cooler|easier|more (?:useful|helpful))$`, 'i').exec(core))) form = formNamed(m[1]);
   else if ((m = /^(draw|sketch|doodle|scribble|paint|diagram|chart|graph|plot|map|animate|render|hologram) (?:me )?(.+?)(?: (?:out|up|down|for me|by hand|yourself|real quick|on (?:a|the) board|quickly))*$/i.exec(core)) && POINTS.test(m[2])) form = { paint: 'picture', render: 'holo', hologram: 'holo', animate: 'explain', diagram: 'diagram', chart: 'diagram', graph: 'diagram', plot: 'diagram', map: 'diagram' }[m[1].toLowerCase()] || 'sketch';
@@ -227,13 +245,16 @@ function swapped(t, no, now) {
 function drawnOut(t) {
   let m = new RegExp(`^(?:(?:draw|make|give|show|create|sketch|do|design|generate|build|put together|i want|i need|i'd like|(?:can|could|may) i (?:see|get|have)|let me see|see)(?: me| out| up)*(?: to see)? )?(?:an? |the |some |one |quick |simple |nice |little )*(${CHART}) (?:of|for|about|on|showing|from|that shows|comparing) (.+)$`, 'i').exec(t);
   if (m && !/^(?:top|hit)\b/i.test(t) && !/\bcharts\b/i.test(m[1]) && !POINTS.test(subject(m[2]))) return yes('diagram', m[2], { kind: m[1].toLowerCase(), own: true });
-  m = /^(?:map out|chart out|graph|plot|diagram|sketch out|lay out|outline visually|chart(?! topping)) (?!the (?:text|page|table|slide))(.+)$/i.exec(t);
+  m = /^(?:map out|chart out|graph|plot|diagram|sketch out|lay out|outline visually|chart(?! (?:topping|(?:a|the|my|our) (?:course|path|way)))) (?!the (?:text|page|table|slide))(.+)$/i.exec(t);
+  if (m && /^my /i.test(m[1]) && /, ?(?:\d|(?:one|two|three|four|five|six|seven|eight|nine|ten|twenty|a hundred)\b)/i.test(m[1])) return null; // "chart my weight, 182": something to write down
   return m && !POINTS.test(subject(m[1])) && !/\b(?:drive|key|network drive)\b/i.test(m[1]) ? yes('diagram', m[1], { own: true }) : null;
 }
 
 const IMAGINED = '(?:riding|drinking|eating|wearing|flying|dancing|playing|fighting|chasing|holding|surfing|swimming|walking|sitting|standing|sleeping|reading|driving|jumping|floating|cooking|painting|singing|climbing|made of|made out of|with (?:wings|a hat|sunglasses|a jetpack|laser))';
 /** What nobody has a photo of: posters, ideas, a knight riding a snail. */
 function imagined(t) {
+  const other = new RegExp(`^what if ${THAT} (?:was|were|is|had|would be) (.+?),? (?:(?:can|could|would) you )?(?:please )?(?:show me|draw it|paint it|let me see(?: it)?)$`, 'i').exec(t);
+  if (other) return yes('picture', '', { how: /\bhad\b/i.test(t) ? `with ${other[1]}` : other[1] });
   let m = /^(?:mock up|do (?:me )?(?:a )?mock up of|make (?:me )?(?:a )?mock up (?:of|for)|(?:a )?mock up (?:of|for)|(?:give|show)(?: me)? (?:a )?mock up (?:of|for)) (.+)$/i.exec(t);
   const own = /^(?:(?:do|make|draw|give me|show me|i (?:want|need)|let me see) )?(?:me )?(?:an? )?((?:(?:quick|rough|little|small|pencil|simple|nice) )*(?:sketch|drawing|doodle)) (?:of|with) (.+)$/i.exec(t);
   if (own && !POINTS.test(subject(own[2]))) return yes('sketch', own[2]);
@@ -244,8 +265,26 @@ function imagined(t) {
   return m && !OF_PC.test(m[1]) && !/\b(?:man|woman|person|people|guy) (?:who|that)\b|\b(?:tutorial|guide|list|review)\b/i.test(m[1]) ? yes('picture', m[1]) : null;
 }
 
+// Not a sentence that anybody foresaw, but one that says nothing else: every word of it is about wanting and showing, and one
+// names a form. "Could you maybe show me that with some kind of animation", "throw that in a flowchart".
+const FRAME = new Set(`chance possible any a an the some any one kind sort type of little quick nice proper small bigger more bit maybe really just actually probably definitely please me us i i'd i'm we you can could would will may might want wants need needs like love wish get gets got give gives have has see show shows showing make makes making do does did be put puts turn throw pull bring find draw drop lay up out in on into as with to for so that this it them those these which and then now instead rather better best easier clearer way version form format something understand understanding brain head mind mine my follow learn think works work help helps if there let let's try go over way honestly guess wait hang hold here real simple okay what about how`.split(/\s+/));
+const LOOSE = new RegExp(`(?:^|(?<=\\b(?:an?|some|any|as|in|into|with|to|more|need|needs|of|like|the|one|get|want|have|kind|sort|little|quick|nice|simple|me|be) ))(${FORM_NP}|visual (?:way|version|form|aid|explanation)|pictures?|photos|visuals?|illustrations?|animated)\\b`, 'i');
+const ASKS = /\b(?:chance|possible|show|give|get|make|turn|put|do|throw|pull|see|draw|needs?|want|could|can|would|please|instead|better|love|wish|help|works?|try)\b/i;
+function loosely(t, now) {
+  if (t.split(' ').length > 26 || /^(?:is|are|was|were|does|did|who|where|when|why|which|whose|if)\b/i.test(t) || !ASKS.test(`${t}${now.asked ? ' please' : ''}`) || /\b(?:like|love|likes|loved|liked) (?:that|this|the|your|it|these|those)\b/i.test(t)) return null;
+  const m = LOOSE.exec(t);
+  if (!m) return null;
+  const word = m[1], before = t.slice(0, m.index).trim(), after = t.slice(m.index + word.length).trim(), plain = (s) => !s || s.toLowerCase().replace(/[^\p{L}' ]+/gu, ' ').split(' ').filter(Boolean).every((w) => FRAME.has(w));
+  if (!plain(before)) return null;
+  const form = /^(?:pictures?|visuals?|illustrations?|visual |animated)/i.test(word) ? (/^picture$/i.test(word) && /\b(?:draw|make)\b/i.test(before) ? 'picture' : '') : formNamed(word);
+  const of = /^(?:of|for|about|on|that shows?|showing|that explains?|explaining|to show|with) (.+)$/i.exec(after), what = of && subject(of[1].replace(/,? (?:make|draw|paint) (?:me )?one$/i, ''));
+  if (what && form === 'example') return null; // see sample()
+  if (what && !POINTS.test(what) && !plain(what)) return !HOWS.test(what) && (ours(what) || OF_PC.test(what)) || ALBUM.test(t) ? null : yes(form || (HOWS.test(what) || idea(what) ? 'explain' : 'refs'), what);
+  return plain(after) && (now.told || now.on) ? { act: 'see', form, subject: '', ref: true } : null;
+}
+
 /** What is asked for in their own words before the wish: "okay I hear you but I kind of need to see it". */
-const gist = (t) => t.replace(/^(?:okay |ok |yeah |right )?(?:i (?:hear|get|see) (?:you|it|that)|that's (?:nice|great|fine|good)|interesting|got it|fair enough|makes sense),? (?:but |and |so |though )/i, '').replace(/^i(?:'m| am) (?:still )?(?:confused|lost|not following),? (?=(?:can|could|would|show|draw))/i, '');
+const gist = (t) => t.replace(/^(?:okay |ok |yeah |right )?(?:i (?:hear|get|see) (?:you|it|that)|that's (?:nice|great|fine|good)|interesting|got it|fair enough|makes sense),? (?:but |and |so |though )/i, '').replace(/^(?:hang on|hold on|wait(?: a (?:second|minute|moment))?|one (?:second|moment))[, ]+(?:but |so )?/i, '').replace(/^i(?:'m| am) (?:still )?(?:confused|lost|not following),? (?=(?:can|could|would|show|draw))/i, '');
 
 /**
  * @param text what they said
@@ -257,8 +296,8 @@ const gist = (t) => t.replace(/^(?:okay |ok |yeah |right )?(?:i (?:hear|get|see)
  *   how      "in the snow"   inside: they want to look into it   nicer, kind: of a diagram   mine: it is about something of theirs
  *   instead  the old one is not wanted any more   sure: false when only the model can settle it   own: another skill does this by itself
  */
-function visualWish(text, now = {}) {
-  const raw = String(text || '');
+function visualWish(text, before = {}) {
+  const raw = String(text || ''), now = { ...before, please: /\bplease\W*$/i.test(raw) };
   if (!raw.trim() || raw.length > 260) return null;
   const { text: said, no } = clean(raw), t = gist(clean(gist(said)).text);
   if (!t) return null;
@@ -269,13 +308,24 @@ function visualWish(text, now = {}) {
   const about = !!(now.told || now.on);
   const swap = swapped(t, no, now);
   if (swap) return about || now.selected || /\b(?:this|that|it|these|those|them)\b/i.test(t) ? swap : null;
-  const more = !/\b(?:say|repeat) (?:it|that|this)(?: again| once more)?\W*$/i.test(raw) && (moreOf(raw) || moreOf(t)); // that is only said again
+  const more = moreOf(raw) || moreOf(t);
   const show = (/\blooks? like\b/i.test(t) && !/\bin practice\b/i.test(t) && looks(t)) || sample(t, now) || visual(t);
   if (show) return show.ref && !about && !now.selected && !/\b(?:this|that|it|these|those|visual|picture)\b/i.test(t) ? null : show;
   if (more && (!['why', 'on', 'meaning'].includes(more.kind) || /more about how/i.test(t)) && (about || now.selected)) return { act: ['simpler', 'lost'].includes(more.kind) ? 'simpler' : 'deeper', kind: more.kind, form: more.kind === 'example' ? 'example' : 'explain', subject: '', ref: true, own: true };
-  if (ON_IT.test(t)) return null;
+  if (ON_IT.test(t) && !HUNG.test(t)) return null;
   const found = built(t) || looks(t) || space(t) || photos(t) || drawnOut(t) || imagined(t);
   if (found) return found.form === 'picture' && found.ref && now.on === 'picture' ? { ...found, act: 'see', own: false } : found;
+  // "I'm having a hard time following, any chance of a visual", "what is a monstera, show me a photo": the wish is the last part.
+  const cut = before.half ? -1 : t.lastIndexOf(', ');
+  if (cut > 3) {
+    const first = t.slice(0, cut), of = /^(?:(?:do you know |tell me )?(?:what|who)(?:'?s| is| are| was| were)) (?!(?:the|my|your|this|that|going|up|happening)\b)(.+)$/i.exec(first), w = visualWish(t.slice(cut + 2), { ...before, told: before.told || !!of, half: true });
+    if (w && w.ref && !w.own && !before.selected) {
+      if (of && !ours(of[1]) && !OF_PC.test(of[1])) return { ...w, act: 'see', subject: subject(of[1]), ref: false };
+      if (about && /^(?:i|we|this|that|it|sorry|no|yeah|yes|well|hm+)\b/i.test(first)) return w;
+    }
+  }
+  const loose = loosely(t, now);
+  if (loose && !(loose.subject && (newPicture(raw) || newPicture(t)))) return loose;
   const p = newPicture(raw) || newPicture(t);
   if (p) return yes(/\b(?:doodle|sketch|scribble|by hand|yourself|pencil)\b/i.test(t) ? 'sketch' : 'picture', p.wish.replace(/^(?:draw|paint|sketch|doodle|illustrate|make|create|generate|design|produce) (?:me |us )?/i, '').replace(/^(?:an? |some )?(?:quick |concept |nice )*(?:picture|image|painting|drawing|sketch|illustration|photo)s? of /i, '').replace(/ (?:yourself|by hand|in pencil)$/i, ''), { own: true });
   return null;

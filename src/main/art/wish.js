@@ -29,7 +29,7 @@ const CONTEXT = /\b(?:this|these|those|here|same|above|below it|previous|earlier
 // "Then" and what follows is a plan.
 const PLAN = /\b(?:then|after that|afterwards|and (?:then |also )?(?:put|save|send|email|open|print|post|upload|paste|attach|insert|add|set|use|share|copy|show|tell|write|make|create|search|find|explain|go|play|turn|change|move|close|download|drag|name|call it|text|message|give))\b|\buntil\b|\bevery (?:day|hour|morning|week|time)\b|\bwhen(?:ever)? (?:i|you|it)\b/i;
 // Words for drawing that mean something else.
-const IDIOM = /\b(?:sketch (?:comed\w+|shows?|groups?)|draw(?:ing)? (?:straws|up|out|on (?:my|your|the) (?:experience|savings)|attention|near|closer|in\b|back|from|upon|(?:an?|the|some|any|my|your|me a|me|\w+)? ?(?:conclusions?|curtains?|blinds?|blank|bath|breath|blood|money|cash|salary|pension|winners?|names?|cards?|numbers?|lots?|straws?|tickets?|crowd|distinction|parallels?|comparisons?|inspiration|sword|gun|water|battery|weapon|bow|power|fire|line in the sand|short straw)\b(?! (?:with|of|that|for|in|on|wearing|made|splash|lil|fall)))|paint (?:the town|(?:the|my|a|our) (?:wall|fence|door|room|house|bedroom|kitchen|ceiling|nails)s?\b)|sketch out|illustrate (?:my|the|your|this|that|how|why|what)\b|over ?draw|rain ?check)/i;
+const IDIOM = /\b(?:sketch (?:comed\w+|shows?|groups?|is|was)|random (?:number|name|card|winner)|draw(?:ing)? (?:straws|up|out|on (?:my|your|the) (?:experience|savings)|attention|near|closer|in\b|back|from|upon|(?:an?|the|some|any|my|your|me a|me|\w+)? ?(?:conclusions?|curtains?|blinds?|blank|bath|breath|blood|money|cash|salary|pension|winners?|names?|cards?|numbers?|lots?|straws?|tickets?|crowd|distinction|parallels?|comparisons?|inspiration|sword|gun|water|battery|weapon|bow|power|fire|line in the sand|short straw)\b(?! (?:with|of|that|for|in|on|wearing|made|splash|lil|fall)))|paint (?:the town|(?:the|my|a|our) (?:wall|fence|door|room|house|bedroom|kitchen|ceiling|nails)s?\b)|sketch out|illustrate (?:my|the|your|this|that|how|why|what)\b|over ?draw|rain ?check)/i;
 const REAL_THE = /^(?:the )(?:sun|moon|sea|ocean|sky|stars|solar system|earth|planets?|universe|night sky|northern lights|milky way|alps|himalayas|rainforest|jungle|desert|beach|mountains|seaside|arctic|ocean floor|devil|tooth fairy|easter bunny|big bad wolf|three little pigs|loch ness monster|grim reaper|mona lisa|four seasons|zodiac|countryside)\b/i;
 const FOR_WHOM = /\bfor (?:my|our|the|a|an|his|her|their|your) .*$/i;
 
@@ -110,7 +110,7 @@ function newPicture(text) {
     if (!after && !before) return null;
     if (/^(?:with|in|for|on) (?:it|the|a|an|my|our)?\s*$/i.test(after)) return null;
   }
-  if (!what) return null;
+  if (!what || /\b(?:e-?mails?|letters?|messages?|newsletters?|announcements?|essays?|documents?|presentations?|spreadsheets?|surveys?|meetings?|contests?)$/i.test(what.replace(/ (?:for|to|about|with|of|that|which|on) .*$/i, ''))) return null; // "design me a logo contest announcement email"
   // "Draw what is on the screen": the words point at something that only the model can see. "Draw all the icons on my screen" as well.
   if (/^(?:what(?!ever)|which|who|whom|where|how|when|why|that|this|these|those|it|its|everything|both|each|every)\b/i.test(what) || /\b(?:of|with|like|showing|from) (?:what|whatever|everything|which)\b/i.test(what) || (screen && /^all\b/i.test(what))) return null;
   if (IDIOM.test(t) || DIAGRAM.test(t) || SCHEME.test(what) || (verb && IDEA.test(what)) || MARK.test(what) || AT_SCREEN.test(s) || PROGRAM.test(s)) return null;
