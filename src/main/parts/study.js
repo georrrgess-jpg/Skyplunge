@@ -546,7 +546,7 @@ module.exports = (ctx) => {
       pairs.stop();
       const how = { way: Object.hasOwn(WAYS, way) ? way : 'type', most: Number(most) || 0 };
       const q = some ? quiz.start(list, { ...how, ids: some }) : pick === 'hard' ? quiz.start(id ? list : decks.decks, { ...how, pick }) : quiz.start(list, { ...how, all: !!all, topic: topic ? String(topic) : '' });
-      if (!q) throw new Error('Nothing is due. You can still practise.');
+      if (!q) throw new Error('Nothing is due. You can still practice.');
       return speaks(q);
     },
     async answer(text) {

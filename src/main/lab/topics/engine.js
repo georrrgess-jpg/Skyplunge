@@ -21,7 +21,7 @@ module.exports = {
       { id: 'piston', name: 'Piston', at: [800, 430], label: [540, 470], r: 105, what: 'A light metal plunger with rings that keep it tight.', does: 'It draws the mixture in, squeezes it, is pushed down by the hot gas and drives the smoke out. One stroke of four does the work.' },
       { id: 'in', name: 'Intake valve', at: [728, 190], label: [430, 100], r: 60, what: 'A disc on a stem, opened by a cam.', does: 'It lets in air and fuel during the first stroke, and is shut for the other three.' },
       { id: 'out', name: 'Exhaust valve', at: [872, 190], label: [1140, 100], r: 60, what: 'The other door.', does: 'It opens as the piston comes up again and lets the burnt gas out. It glows dark red at full power.' },
-      { id: 'plug', name: 'Spark plug', at: [800, 170], label: [800, -30], r: 44, what: 'A gap of less than a millimetre with some 20,000 volts across it.', does: 'Its spark starts the fire, a little before the top, since the flame needs a moment to grow.' },
+      { id: 'plug', name: 'Spark plug', at: [800, 170], label: [800, -30], r: 44, what: 'A gap of less than a millimeter with some 20,000 volts across it.', does: 'Its spark starts the fire, a little before the top, since the flame needs a moment to grow.' },
       { id: 'rod', name: 'Connecting rod', at: [800, 560], label: [1040, 560], r: 80, what: 'It joins the piston to the crank.', does: 'Its lower end goes round while its upper end goes up and down.' },
       { id: 'crank', name: 'Crankshaft', at: [800, 720], label: [1130, 740], r: 130, out: 'turn', what: 'A bent shaft with counterweights.', does: 'It turns twice for one round of four strokes, and its swing carries the piston through the three strokes that do no work.' },
       { id: 'water', name: 'Cooling water', at: [668, 380], label: [420, 330], r: 50, what: 'It flows in channels round the cylinder.', does: 'About a third of the fuel’s energy leaves this way.' },
@@ -48,5 +48,5 @@ module.exports = {
     { say: 'Try it: move the spark, and find out when it has to come for the engine to pull best.', part: null, play: true },
   ],
   near: [['power', 'Heat becomes motion here too, with steam'], ['ramp', 'Friction eats a part of what the piston gives'], ['Diesel engine', 'Squeezes so hard that it needs no spark'], ['sound', 'Each exhaust stroke is a push on the air'], ['leaf', 'The fuel’s energy once came from sunlight']],
-  simple: 'One cylinder of half a litre, with petrol. Heat lost to the walls is a fixed share, the valves open and close at the ends of the strokes, and rubbing parts cost nothing.',
+  simple: 'One cylinder of half a liter, with gasoline. Heat lost to the walls is a fixed share, the valves open and close at the ends of the strokes, and rubbing parts cost nothing.',
 };

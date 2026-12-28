@@ -29,13 +29,13 @@ module.exports = {
     ] },
     { id: 'fault', name: 'How a quake comes about', size: 4e4, parts: [
       { id: 'lock', name: 'Stuck place', at: [800, 470], label: [560, 760], r: 80, out: 'mag', what: 'It holds for decades or centuries while the plate below moves on.', does: 'The rock above is bent like a spring. Then it lets go within a minute.' },
-      { id: 'coast', name: 'Coast', at: [1130, 236], label: [1300, 80], r: 70, what: 'It is squeezed and lifted, by a few millimetres a year. Satellites can measure that.', does: 'In the quake it drops at one blow.' },
+      { id: 'coast', name: 'Coast', at: [1130, 236], label: [1300, 80], r: 70, what: 'It is squeezed and lifted, by a few millimeters a year. Satellites can measure that.', does: 'In the quake it drops at one blow.' },
       { id: 'sea', name: 'Sea', at: [330, 200], label: [250, 70], r: 70, what: 'If the sea floor jumps up, it lifts all the water above it.', does: 'A tsunami runs out, as fast as a plane.' },
     ] },
   ],
   charts: [{ name: 'Depth of the sea floor', of: 'own', id: 'depth', x: { name: 'Distance from the ridge', unit: 'km', digits: 0 }, y: { unit: 'km', digits: 1 } }, { name: 'Strength of the quake', of: 'long', lines: [['mag', 'coral']], y: { digits: 1, from: 5, to: 10 }, n: 60 }],
   tries: [
-    { do: 'Open an ocean as wide as the Atlantic: 5,000 kilometres of new sea floor.', hint: 'Both sides grow. Turn up the speed and let the time run.', when: 'ocean >= 5000', so: 'The Atlantic opens at only 2.5 centimetres a year, and still became so wide in 180 million years. Slow things grow large if they have time.' },
+    { do: 'Open an ocean as wide as the Atlantic: 5,000 kilometers of new sea floor.', hint: 'Both sides grow. Turn up the speed and let the time run.', when: 'ocean >= 5000', so: 'The Atlantic opens at only 2.5 centimeters a year, and still became so wide in 180 million years. Slow things grow large if they have time.' },
     { do: 'Make a quake of strength 9.', hint: 'It takes a long break and a long wait. Both count.', when: 'mag >= 9', so: 'Such quakes only happen where plates dive down: Chile 1960, Sumatra 2004, Japan 2011. One step up on the scale is 32 times the energy, two steps are a thousand times.' },
     { do: 'Have a quake at least every 25 years, but a weak one, below 7.', hint: 'How long until the rock is bent far enough?', when: '(every <= 25) * (mag < 7)', so: 'A fault that gives way often does not save up much. What people fear is the one that has been silent for long.' },
   ],
@@ -46,6 +46,6 @@ module.exports = {
     { say: 'Where it dives it catches on the other plate. The rock is bent more and more, for a hundred years. Then it gives way.', in: 'fault' },
     { say: 'Now try to open a whole ocean.', home: true, part: null },
   ],
-  near: [['solar', 'The Earth from outside'], ['ramp', 'Friction that holds, and then lets go'], ['orbits', 'Satellites measure the drift to the millimetre'], ['interest', 'Small steps over long times'], ['Mountains', 'What happens when two continents meet'], ['Tsunami', 'A wave that begins on the sea floor']],
+  near: [['solar', 'The Earth from outside'], ['ramp', 'Friction that holds, and then lets go'], ['orbits', 'Satellites measure the drift to the millimeter'], ['interest', 'Small steps over long times'], ['Mountains', 'What happens when two continents meet'], ['Tsunami', 'A wave that begins on the sea floor']],
   simple: 'Heights and bends are drawn far too large. How often quakes come is only an average: nobody can foretell the day.',
 };

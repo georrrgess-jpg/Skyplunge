@@ -38,7 +38,7 @@ module.exports = {
       { id: 'ps2', name: 'First light catcher', at: [330, 450], label: [230, 170], r: 110, what: 'Chlorophyll takes up red and blue light. It has no use for the green, so leaves look green.', does: 'The light lifts an electron. To replace it, water is split, and the oxygen we breathe is what is left over.' },
       { id: 'pump', name: 'Pump', at: [640, 450], label: [650, 200], r: 80, what: 'The electrons drive it.', does: 'It carries protons to the inside, until they are crowded there.' },
       { id: 'ps1', name: 'Second light catcher', at: [930, 450], label: [930, 170], r: 100, what: 'It lifts the electron once more.', does: 'The electron is then loaded onto a carrier, called NADPH.' },
-      { id: 'mill', name: 'Mill', at: [1290, 450], label: [1400, 160], r: 100, out: 'oxy', what: 'A true rotor, ten thousandths of a thousandth of a millimetre wide.', does: 'Protons stream out through it and turn it. Each turn makes three ATP, the small change of energy in all living things.' },
+      { id: 'mill', name: 'Mill', at: [1290, 450], label: [1400, 160], r: 100, out: 'oxy', what: 'A true rotor, ten thousandths of a thousandth of a millimeter wide.', does: 'Protons stream out through it and turn it. Each turn makes three ATP, the small change of energy in all living things.' },
     ] },
   ],
   charts: [{ name: 'How fast it goes, by light', of: 'light', lines: [['rate', 'green']], fill: true, y: { unit: 'µmol/m² s', digits: 0 } }, { name: 'How fast it goes, by carbon dioxide', of: 'co2', lines: [['rate', 'blue']], fill: true, y: { unit: 'µmol/m² s', digits: 0 } }],
@@ -55,6 +55,6 @@ module.exports = {
     { say: 'And here light becomes chemistry. It knocks electrons loose, water is split to replace them, and oxygen is set free.', in: 'skin' },
     { say: 'Now you be the gardener. Give it full sun, and find out what it needs then.', home: true, part: null },
   ],
-  near: [['heart', 'Carries the oxygen that leaves give off'], ['power', 'Coal is old sunlight out of leaves'], ['cell', 'The enzymes are built after this plan'], ['lens', 'Why light bends and splits into colours'], ['Climate change', 'What becomes of all the carbon dioxide'], ['The food chain', 'Everything eaten began in a leaf']],
-  simple: 'Numbers for one square metre of leaf of a plant like wheat, after the model by Farquhar. Humidity is set at 60 %.',
+  near: [['heart', 'Carries the oxygen that leaves give off'], ['power', 'Coal is old sunlight out of leaves'], ['cell', 'The enzymes are built after this plan'], ['lens', 'Why light bends and splits into colors'], ['Climate change', 'What becomes of all the carbon dioxide'], ['The food chain', 'Everything eaten began in a leaf']],
+  simple: 'Numbers for one square meter of leaf of a plant like wheat, after the model by Farquhar. Humidity is set at 60 %.',
 };

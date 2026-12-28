@@ -24,7 +24,7 @@ module.exports = {
       { id: 'screen', name: 'Screen', at: [1200, 300], label: [1400, 300], r: 60, what: 'A white card.', does: 'If it does not stand just where the picture is, each point becomes a round spot. That is blur.' },
     ] },
     { id: 'edge', name: 'At the face of the glass', parts: [
-      { id: 'in', name: 'Light in air', at: [420, 290], label: [260, 130], r: 80, what: 'It comes as waves, a few ten-thousandths of a millimetre from crest to crest.', does: '' },
+      { id: 'in', name: 'Light in air', at: [420, 290], label: [260, 130], r: 80, what: 'It comes as waves, a few ten-thousandths of a millimeter from crest to crest.', does: '' },
       { id: 'slow', name: 'Light in glass', at: [1080, 620], label: [1300, 780], r: 90, out: 'speed', what: 'Slower, and so the crests stand closer.', does: '' },
       { id: 'turn', name: 'The bend', at: [800, 450], label: [900, 170], r: 80, out: 'bend', what: 'The side of the wave that arrives first is slowed down first.', does: 'So the whole wave swings round, like a cart with one wheel in the sand.' },
     ] },
@@ -42,6 +42,6 @@ module.exports = {
     { say: 'Why does the glass bend it? Let’s go to where the light goes in. In glass it is slower. The side that arrives first is slowed first, and so the wave turns.', in: 'edge' },
     { say: 'Now you. Bring the screen to where the picture is sharp.', home: true, part: null },
   ],
-  near: [['sound', 'Waves too, but of air'], ['solar', 'What telescopes have shown'], ['leaf', 'What becomes of the light in a leaf'], ['The human eye', 'A lens that changes its own curve'], ['Rainbow', 'Each colour is bent by a different amount']],
-  simple: 'A thin lens, so its thickness does not count. The curves are drawn stronger than they are. One colour of light only.',
+  near: [['sound', 'Waves too, but of air'], ['solar', 'What telescopes have shown'], ['leaf', 'What becomes of the light in a leaf'], ['The human eye', 'A lens that changes its own curve'], ['Rainbow', 'Each color is bent by a different amount']],
+  simple: 'A thin lens, so its thickness does not count. The curves are drawn stronger than they are. One color of light only.',
 };

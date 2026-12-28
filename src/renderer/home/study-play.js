@@ -140,7 +140,7 @@ export function player({ call, show, attempt, can }) {
   /** What came of a round. */
   function over(r) {
     const missed = r.missed || [], part = r.done ? (r.right + r.almost / 2) / r.done : 0, l = r.last, text = String(r.text || '').replace(/^That’s it: [^.]*\. ?/, '');
-    const again = (missed.length > 0 || r.wrong + r.almost > 0) && button('Practise what I missed', () => show(() => call('start', missed.length ? { ids: missed, way: 'learn' } : { pick: 'hard' })), 'main');
+    const again = (missed.length > 0 || r.wrong + r.almost > 0) && button('Practice what I missed', () => show(() => call('start', missed.length ? { ids: missed, way: 'learn' } : { pick: 'hard' })), 'main');
     return h('section', { class: 'st-over', 'aria-label': 'How it went' }, dial(part, [h('b', {}, percent(part)), h('span', {}, `${r.right} of ${r.done}`)], `${r.right} of ${r.done} right`),
       h('div', { class: 'grow' }, h('b', {}, r.wrong + r.almost ? `${r.right} of ${r.done} right` : `All ${r.done} right`), h('p', {}, text || `${r.name}, done for now.`), l && h('p', { class: 'st-lastly' }, sign(l.mark === 'right' ? 'check' : 'close'), h('span', {}, 'The last one: ', ...rich(l.q), ' ', h('strong', {}, ...rich(l.a)))),
         acts({ quiet: [button('Done', () => show(() => call('dismiss')), 'quiet'), l && mayBeRight(l) && button('I was right', () => show(() => call('mine')), 'quiet')], main: again })));
@@ -184,7 +184,7 @@ export function player({ call, show, attempt, can }) {
   }
   const paired = (r) => h('section', { class: 'st-over', 'aria-label': 'How it went' }, dial(r.first / r.n, [h('b', {}, clock(r.ms)), h('span', {}, `${r.n} pairs`)], `${r.n} pairs in ${clock(r.ms)}`),
     h('div', { class: 'grow' }, h('b', {}, r.record ? 'Your best so far' : 'All pairs found'), h('p', {}, `${r.first} of ${r.n} at the first go. ${r.missed.length ? 'What you mixed up comes back sooner.' : ''}`),
-      acts({ quiet: button('Done', () => show(() => call('dismiss')), 'quiet'), other: r.missed.length > 0 && button('Practise the mixed up ones', () => show(() => call('start', { ids: r.missed, way: 'learn' }))), main: button('Once more', () => show(() => call('start', { id: r.decks.length === 1 ? r.decks[0] : undefined, way: 'pairs' })), 'main') })));
+      acts({ quiet: button('Done', () => show(() => call('dismiss')), 'quiet'), other: r.missed.length > 0 && button('Practice the mixed up ones', () => show(() => call('start', { ids: r.missed, way: 'learn' }))), main: button('Once more', () => show(() => call('start', { id: r.decks.length === 1 ? r.decks[0] : undefined, way: 'pairs' })), 'main') })));
 
   // --- the exam ------------------------------------------------------------------------------------
   const line = h('textarea', { class: 'input', rows: '2', maxlength: '1000', placeholder: 'Your answer', 'aria-label': 'Your answer', spellcheck: 'false' });
@@ -236,7 +236,7 @@ export function player({ call, show, attempt, can }) {
       h('div', { class: 'grow' }, h('h1', { tabindex: '-1' }, r.late ? 'Time is up' : r.part >= 0.9 ? 'That went very well' : r.part >= 0.7 ? 'That went well' : 'There is some way to go'), h('p', {}, `${r.name}, ${r.items.length} questions in ${clock(r.ms)}${r.minutes ? ` of ${r.minutes}:00` : ''}.`),
         stats(stat(r.right, 'right', 'good'), r.almost > 0 && stat(r.almost, 'almost'), r.wrong > 0 && stat(r.wrong, 'not yet', 'bad'), r.none > 0 && stat(r.none, 'left open'), r.unsure > 0 && stat(r.unsure, 'for you to judge')))),
     h('section', { class: 'group' }, h('h2', {}, 'By topic'), h('div', { class: 'card st-topics' }, ...r.topics.map((t) => h('div', { class: t.part < 0.5 ? 'low' : t.part >= 0.8 ? 'good' : '' }, h('span', {}, t.topic), meter(t.topic, t.part), h('b', {}, `${t.right} of ${t.all}`))))),
-    h('div', { class: 'st-foot st-next' }, button('Done', () => ((result = null), show(() => call('shut'))), 'quiet'), h('span', { class: 'grow' }), make, r.missed.length > 0 && button('Practise what I missed', () => ((result = null), show(async () => (await call('shut'), call('start', { ids: r.missed, way: 'learn' })))), 'flow')),
+    h('div', { class: 'st-foot st-next' }, button('Done', () => ((result = null), show(() => call('shut'))), 'quiet'), h('span', { class: 'grow' }), make, r.missed.length > 0 && button('Practice what I missed', () => ((result = null), show(async () => (await call('shut'), call('start', { ids: r.missed, way: 'learn' })))), 'flow')),
     h('section', { class: 'group' }, h('h2', {}, 'Every question', r.missed.length > 0 && r.missed.length < r.items.length && seg('Which questions', [[true, 'What I missed'], [false, 'All']], only, (v) => ((only = v), review()))),
       h('div', { class: 'st-review' }, ...items.map((x) => h('article', { class: `st-card done ${x.mark}` }, h('div', { class: 'st-tags' }, h('span', { class: 'tag' }, `Question ${x.i + 1}`), h('span', { class: 'tag' }, x.topic)), h('h3', {}, ...rich(x.q)), h('div', { class: 'st-given' }, given(x)), verdict(x),
         x.there !== false && h('div', { class: 'st-foot' }, ...(x.mark === 'unsure' ? [h('span', { class: 'grow' }, 'I can’t tell. Did you have it?'), button('No', settle(x, 'wrong')), button('Almost', settle(x, 'almost')), button('Yes', settle(x, 'right'))] : [...whyOf(x), mayBeRight(x) && button('I was right', settle(x, 'right'), 'quiet')])))))));

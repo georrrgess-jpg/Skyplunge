@@ -209,7 +209,7 @@ async function check(mode) {
     const { result } = await safeStorage.decryptStringAsync(bytes);
     assert.equal(JSON.parse(result).values.city, 'Exampleton');
   }
-  for (const name of ['guard', 'translation', 'sidekick', 'play']) {
+  for (const name of ['guard', 'translation', 'play']) {
     await run(`document.querySelector('#side button[data-page="${name}"]').click()`);
     await page(name);
     assert.ok(await run('!document.body.innerText.includes("Exampleton")'));

@@ -7,7 +7,7 @@ const { plain } = require('.');
 const q = (ask, options, right, hint, why, more = {}) => ({ ask, options, right, hint, why, ...more });
 const LESSONS = {
   engine: {
-    steps: [{ say: 'A piston goes down and draws in air and a little petrol. Then it comes up and squeezes them to a tenth.', t: 290, part: 'piston' }, 2, 3],
+    steps: [{ say: 'A piston goes down and draws in air and a little gasoline. Then it comes up and squeezes them to a tenth.', t: 290, part: 'piston' }, 2, 3],
     example: { say: 'At 2,400 turns a minute there are 20 power strokes a second in this cylinder. Each does 382 joules of work. That makes 7.6 kilowatts.', sum: '20 × 382 J = 7.6 kW', set: { rpm: 2400, gas: 70, squeeze: 10, spark: 10 }, t: 400, part: 'crank' },
     quiz: [q('In which stroke does the gas push the piston?', ['When it is drawn in', 'When it is squeezed', 'When it has burnt'], 2, 'Something has to be hot.', 'Only the third stroke gives work. The other three live on the swing of the crankshaft.', { t: 400, part: 'gas' })],
   },
@@ -18,12 +18,12 @@ const LESSONS = {
   },
   heart: {
     steps: [{ say: 'Blue blood comes back from the body, with little oxygen in it. The right chamber sends it to the lungs next door.', part: 'right', t: 0.15 }, { say: 'It comes back red, full of oxygen, and the left chamber pushes it out to the whole body.', part: 'left', t: 0.2 }, 3],
-    example: { say: 'Seventy beats a minute, and 81 millilitres with each of them. So this heart pumps 5.6 litres in a minute, which is about all the blood you have.', sum: '70 × 81 ml = 5.6 l', set: { rate: 70, force: 100, narrow: 100, stiff: 100 }, part: 'aorta', t: 0.2 },
+    example: { say: 'Seventy beats a minute, and 81 millilitres with each of them. So this heart pumps 5.6 liters in a minute, which is about all the blood you have.', sum: '70 × 81 ml = 5.6 l', set: { rate: 70, force: 100, narrow: 100, stiff: 100 }, part: 'aorta', t: 0.2 },
     quiz: [q('Which chamber has to push harder?', ['The right one', 'The left one', 'Both the same'], 1, 'One sends blood to the lungs next door, the other all the way to the toes.', 'The left one needs about five times the pressure, so its wall is much thicker.', { part: 'wall' })],
   },
   leaf: {
     steps: [1, 2, { say: 'Light splits water there. The oxygen goes out, and what is left turns carbon dioxide into sugar.', in: 'skin' }],
-    example: { say: 'In full sun a square metre of leaves makes 1.7 grams of sugar in an hour. A tree with 100 square metres of leaves makes 170 grams.', sum: '100 m² × 1.7 g = 170 g an hour', set: { light: 100, co2: 425, temp: 25, open: 80 }, part: 'leaf' },
+    example: { say: 'In full sun a square meter of leaves makes 1.7 grams of sugar in an hour. A tree with 100 square meters of leaves makes 170 grams.', sum: '100 m² × 1.7 g = 170 g an hour', set: { light: 100, co2: 425, temp: 25, open: 80 }, part: 'leaf' },
     quiz: [q('Where does the carbon in sugar come from?', ['Water', 'Carbon dioxide', 'Sunlight'], 1, 'It is a gas that comes in through the pores.', 'Carbon dioxide gives the carbon, water the hydrogen, and sunlight only the energy.', { in: 'section', part: 'pore' }), q('What is split so that oxygen goes free?', ['Water', 'Carbon dioxide', 'Sugar'], 0, 'It comes up through the stem.', 'All the oxygen we breathe was once in water.', { in: 'skin' })],
   },
   cell: {
@@ -33,8 +33,8 @@ const LESSONS = {
   },
   water: {
     steps: [0, 2, { say: 'It rains on this side of the mountains. Rivers bring a part back to the sea, and a part seeps into the ground.', part: 'river', t: 11 }],
-    example: { say: 'There are 11.5 grams of water in each cubic metre of this air. A room of 50 cubic metres holds 575 grams of it, more than half a litre that nobody sees.', sum: '50 m³ × 11.5 g = 575 g', set: { warm: 18, damp: 75 }, part: 'sea' },
-    quiz: [q('What is it that you see as a cloud?', ['Steam', 'Tiny drops', 'Smoke'], 1, 'Water as a gas cannot be seen.', 'When damp air cools, the water it can no longer hold becomes drops, about a hundred in each cubic centimetre.', { in: 'drops' }), q('A wet towel dries on the line. What has the water done?', ['Evaporated', 'Condensed', 'Rained'], 0, 'It was liquid, and now it is a gas.', 'The fastest molecules fly off, one after the other. Sun and wind help.', { in: 'skin', part: 'fast' })],
+    example: { say: 'There are 11.5 grams of water in each cubic meter of this air. A room of 50 cubic meters holds 575 grams of it, more than half a liter that nobody sees.', sum: '50 m³ × 11.5 g = 575 g', set: { warm: 18, damp: 75 }, part: 'sea' },
+    quiz: [q('What is it that you see as a cloud?', ['Steam', 'Tiny drops', 'Smoke'], 1, 'Water as a gas cannot be seen.', 'When damp air cools, the water it can no longer hold becomes drops, about a hundred in each cubic centimeter.', { in: 'drops' }), q('A wet towel dries on the line. What has the water done?', ['Evaporated', 'Condensed', 'Rained'], 0, 'It was liquid, and now it is a gas.', 'The fastest molecules fly off, one after the other. Sun and wind help.', { in: 'skin', part: 'fast' })],
   },
   matter: {
     steps: [0, 2, 3],
@@ -42,33 +42,33 @@ const LESSONS = {
     quiz: [q('What changes when ice melts?', ['The molecules get larger', 'It becomes something else', 'The molecules can change places'], 2, 'It is still water.', 'The rings break, and every molecule may move past the others. The molecules stay as they are.', { in: 'swarm' }), q('The water boils, and you turn up the flame. What happens?', ['It gets hotter', 'It boils away faster', 'Nothing'], 1, 'Look at the thermometer while it boils.', 'All the heat goes into tearing molecules loose. It stays at 100 degrees until the last drop.', { set: { cold: 0 }, t: 10, part: 'meter' })],
   },
   orbits: {
-    steps: [0, 2, { say: 'Faster still, and it swings far out. From about 11 kilometres a second it never comes back.', home: true, set: { speed: 9 }, play: true, part: null }],
-    example: { say: 'The space station flies 400 kilometres up, at 7.67 kilometres a second. Once round takes 1.54 hours, so it goes round almost 16 times a day.', sum: '24 h ÷ 1.54 h = 15.6', set: { high: 400, speed: 7.67, world: 0, grav: 1 }, play: true, part: 'sat' },
+    steps: [0, 2, { say: 'Faster still, and it swings far out. From about 11 kilometers a second it never comes back.', home: true, set: { speed: 9 }, play: true, part: null }],
+    example: { say: 'The space station flies 400 kilometers up, at 7.67 kilometers a second. Once round takes 1.54 hours, so it goes round almost 16 times a day.', sum: '24 h ÷ 1.54 h = 15.6', set: { high: 400, speed: 7.67, world: 0, grav: 1 }, play: true, part: 'sat' },
     quiz: [q('Why do people float in a space station?', ['There is no gravity up there', 'They fall together with it', 'The air holds them up'], 1, 'Up there the Earth still pulls with 8.7 of the 9.8 down here.', 'Station and people fall round the Earth side by side, so nothing presses them to the floor.', { in: 'sat' })],
   },
   solar: {
     steps: [0, 1, 2],
-    example: { say: 'The sun is 149.6 million kilometres away, and light does 299,792 in a second. So it takes 499 seconds, which is 8 minutes and 19 seconds.', sum: '149.6 million ÷ 299,792 = 499 s', set: { mass: 1 }, in: 'inner', part: 'home' },
-    quiz: [q('If the sun were a ball of 24 centimetres, how far away would the next star be?', ['7 kilometres', '700 kilometres', '7,000 kilometres'], 2, 'The Earth would be 26 metres away, Neptune 775.', 'It would be on another continent. Space is mostly empty.', { set: { ball: 24 }, home: true, part: 'gap' })],
+    example: { say: 'The sun is 149.6 million kilometers away, and light does 299,792 in a second. So it takes 499 seconds, which is 8 minutes and 19 seconds.', sum: '149.6 million ÷ 299,792 = 499 s', set: { mass: 1 }, in: 'inner', part: 'home' },
+    quiz: [q('If the sun were a ball of 24 centimeters, how far away would the next star be?', ['7 kilometers', '700 kilometers', '7,000 kilometers'], 2, 'The Earth would be 26 meters away, Neptune 775.', 'It would be on another continent. Space is mostly empty.', { set: { ball: 24 }, home: true, part: 'gap' })],
   },
   plates: {
     steps: [0, 1, { say: 'Where it dives it catches on the other plate. The rock bends for a hundred years, and then it gives way in seconds: a quake.', in: 'fault' }],
-    example: { say: 'In the Atlantic each plate goes 2.5 centimetres a year. On both sides together, in 60 million years, that makes 3,000 kilometres of new sea floor.', sum: '2 × 2.5 cm × 60 million = 3,000 km', set: { speed: 2.5 }, t: 60, play: false, in: 'edge', part: 'ridge' },
-    quiz: [q('How fast do the continents move?', ['About as fast as fingernails grow', 'A metre a year', 'As fast as a snail'], 0, 'The Atlantic took 180 million years to get so wide.', 'A few centimetres a year. In a lifetime that is about the length of a small car.', { in: 'edge', part: 'floor' })],
+    example: { say: 'In the Atlantic each plate goes 2.5 centimeters a year. On both sides together, in 60 million years, that makes 3,000 kilometers of new sea floor.', sum: '2 × 2.5 cm × 60 million = 3,000 km', set: { speed: 2.5 }, t: 60, play: false, in: 'edge', part: 'ridge' },
+    quiz: [q('How fast do the continents move?', ['About as fast as fingernails grow', 'A meter a year', 'As fast as a snail'], 0, 'The Atlantic took 180 million years to get so wide.', 'A few centimeters a year. In a lifetime that is about the length of a small car.', { in: 'edge', part: 'floor' })],
   },
   ramp: {
     steps: [{ say: 'The Earth pulls the crate straight down. A part of that presses on the slope, and a part pulls along it.', set: { angle: 24, rough: 0.6 }, show: { forces: true, split: true }, part: 'block' }, { say: 'Friction holds against the pull. As long as it can hold as much, nothing moves.', show: { split: false }, part: 'touch' }, 3],
-    example: { say: 'Ten kilos on a slope of 30 degrees. The slope pulls with 49 newtons, friction holds 25. The 24 that are left make it 2.4 metres a second faster, every second.', sum: '(49 − 25) N ÷ 10 kg = 2.4 m/s²', set: { angle: 30, rough: 0.3, mass: 10, world: 0 }, show: { split: false }, part: 'block' },
+    example: { say: 'Ten kilos on a slope of 30 degrees. The slope pulls with 49 newtons, friction holds 25. The 24 that are left make it 2.4 meters a second faster, every second.', sum: '(49 − 25) N ÷ 10 kg = 2.4 m/s²', set: { angle: 30, rough: 0.3, mass: 10, world: 0 }, show: { split: false }, part: 'block' },
     quiz: [q('You put a heavier crate on it. Does it begin to slip sooner?', ['Yes', 'No, at the same angle', 'No, later'], 1, 'It is pulled harder. But what else grows?', 'Friction grows by the same share, so the weight drops out. Only angle and surface count.', { part: 'tilt' })],
   },
   lens: {
     steps: [0, 1, 2],
-    example: { say: 'This lens gathers light in 20 centimetres, and the candle is 45 away. So the picture is 36 centimetres behind it.', sum: '1/20 − 1/45 = 1/36', set: { power: 5, far: 45, n: 1.52, screen: 36 }, part: 'image' },
+    example: { say: 'This lens gathers light in 20 centimeters, and the candle is 45 away. So the picture is 36 centimeters behind it.', sum: '1/20 − 1/45 = 1/36', set: { power: 5, far: 45, n: 1.52, screen: 36 }, part: 'image' },
     quiz: [q('You cover the upper half of the lens. What happens to the picture?', ['Half of it is missing', 'It gets darker', 'It turns over'], 1, 'Each point of the lens gets light from the whole candle.', 'The lower half still makes the whole picture, with half of the light.', { part: 'glass' })],
   },
   sound: {
     steps: [{ say: 'The speaker shakes, and squeezes the air in front of it. Each dense spot pushes the air next to it.', part: 'cone', play: true }, 2, 3],
-    example: { say: 'Sound does 343 metres in a second. If you count three seconds from the flash to the thunder, the storm is one kilometre away.', sum: '3 s × 343 m/s ≈ 1 km', set: { temp: 20, where: 0 }, part: 'dense', play: true },
+    example: { say: 'Sound does 343 meters in a second. If you count three seconds from the flash to the thunder, the storm is one kilometer away.', sum: '3 s × 343 m/s ≈ 1 km', set: { temp: 20, where: 0 }, part: 'dense', play: true },
     quiz: [q('What travels from the speaker to your ear?', ['The air', 'Only the push', 'A light wind'], 1, 'Watch a single molecule.', 'Each molecule only swings to and fro. The push is handed on, as in a crowd.', { in: 'air', part: 'mol' })],
   },
   chords: {
@@ -104,7 +104,7 @@ const LESSONS = {
   slope: {
     steps: [0, 1, 3],
     example: { say: 'The track goes through the points 2 across, 1 up, and 6 across, 3 up. That is 2 up on 4 across: one half.', sum: '(3 − 1) ÷ (6 − 2) = 0.5', set: { m: 0.5, b: 0, at: 2, run: 4 }, part: 'up' },
-    quiz: [q('A path goes up 3 metres on 6 metres to the side. What is its slope?', ['One half', 'Two', 'Three'], 0, 'Up goes on top, across below.', '3 divided by 6 is one half. A road sign would say 50 percent.', { set: { m: 0.5, b: 0, at: 1, run: 4 } }), q('To the right a line falls 4 on a run of 2. What is its slope?', ['Two', 'One half', 'Minus two'], 2, 'When it falls, there is something in front of the number.', 'Minus 4 divided by 2 is minus 2.', { set: { m: -2, b: 5, at: 0.5, run: 2 } })],
+    quiz: [q('A path goes up 3 meters on 6 meters to the side. What is its slope?', ['One half', 'Two', 'Three'], 0, 'Up goes on top, across below.', '3 divided by 6 is one half. A road sign would say 50 percent.', { set: { m: 0.5, b: 0, at: 1, run: 4 } }), q('To the right a line falls 4 on a run of 2. What is its slope?', ['Two', 'One half', 'Minus two'], 2, 'When it falls, there is something in front of the number.', 'Minus 4 divided by 2 is minus 2.', { set: { m: -2, b: 5, at: 0.5, run: 2 } })],
   },
   neural: {
     steps: [0, 1, 2],

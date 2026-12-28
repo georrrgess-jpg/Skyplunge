@@ -17,7 +17,7 @@ module.exports = {
   layers: [{ id: 'names', name: 'Where it flows', on: true, words: 'flow, directions' }],
   places: [
     { id: 'heart', name: 'The heart', size: 0.3, frame: [800, 470, 1560, 940], parts: [
-      { id: 'left', name: 'Left chamber', at: [930, 650], label: [1150, 640], r: 100, out: 'lv', what: 'The strongest of the four, with a wall about a centimetre thick.', does: 'It drives the blood through the whole body.' },
+      { id: 'left', name: 'Left chamber', at: [930, 650], label: [1150, 640], r: 100, out: 'lv', what: 'The strongest of the four, with a wall about a centimeter thick.', does: 'It drives the blood through the whole body.' },
       { id: 'aorta', name: 'Aorta', at: [980, 142], label: [1150, 20], r: 60, out: 'ao', what: 'The main artery, as wide as a thumb.', does: 'It stretches with each push and springs back in the pause. So blood flows on between two beats.' },
       { id: 'right', name: 'Right chamber', at: [700, 640], label: [440, 660], r: 90, what: 'It pumps as much blood as the left one, but only as far as the lungs.', does: 'So a fifth of the pressure is enough, and its wall is thinner.' },
       { id: 'lung', name: 'To the lungs', at: [660, 214], label: [400, 160], r: 50, what: 'The pulmonary artery.', does: 'It carries blood that has given its oxygen away. In the lungs it takes up new oxygen.' },
@@ -33,14 +33,14 @@ module.exports = {
       { id: 'end', name: 'End plate', at: [300, 600], label: [220, 800], r: 60, what: 'Here one unit ends and the next begins.', does: 'Millions of them in a row, each shorter by a little, squeeze the whole chamber.' },
     ] },
     { id: 'fine', name: 'In a capillary', size: 5e-5, parts: [
-      { id: 'red', name: 'Red blood cell', at: [560, 450], label: [420, 170], r: 90, what: 'A soft, hollowed disc, eight thousandths of a millimetre wide.', does: 'The vessel is so narrow that it has to squeeze through, one behind the other.' },
+      { id: 'red', name: 'Red blood cell', at: [560, 450], label: [420, 170], r: 90, what: 'A soft, hollowed disc, eight thousandths of a millimeter wide.', does: 'The vessel is so narrow that it has to squeeze through, one behind the other.' },
       { id: 'ox', name: 'Oxygen', at: [820, 250], label: [900, 120], r: 60, what: 'It leaves the blood by itself.', does: 'It drifts from where there is much of it to where there is little.' },
       { id: 'tissue', name: 'Cells of the body', at: [1150, 760], label: [1330, 830], r: 90, what: 'No cell is farther than a hair’s width from such a vessel.', does: 'They burn sugar with the oxygen and give back carbon dioxide.' },
     ] },
   ],
   charts: [{ name: 'Pressure in one beat', of: 'time', lines: [['lv', 'red'], ['ao', 'blue']], n: 200, y: { unit: 'mmHg', digits: 0 } }, { name: 'Blood in the left chamber', of: 'time', lines: [['vol', 'violet']], fill: true, n: 120 }],
   tries: [
-    { do: 'Pump at least 7 litres a minute, as for a brisk run.', hint: 'Faster beats alone are not enough. What does exercise do to the muscle and to the vessels?', when: 'flow >= 7', so: 'All three work together: the heart beats faster and harder, and the vessels in the muscles open wide. A trained heart reaches 25 litres and more.' },
+    { do: 'Pump at least 7 liters a minute, as for a brisk run.', hint: 'Faster beats alone are not enough. What does exercise do to the muscle and to the vessels?', when: 'flow >= 7', so: 'All three work together: the heart beats faster and harder, and the vessels in the muscles open wide. A trained heart reaches 25 liters and more.' },
     { do: 'Make the upper blood pressure go over 150.', hint: 'There are two ways that doctors see most: narrow vessels and stiff ones.', when: 'high > 150', so: 'Narrow vessels raise both numbers. Stiff arteries raise mostly the upper one, because they cannot stretch to take in the push. That is typical of older people.' },
     { do: 'Beat as fast as you can. Is more and more pumped in each beat?', hint: 'Raise only the heartbeats and look at the blood in the left chamber.', when: '(rate >= 165) * (stroke < 60)', so: 'Less and less, because the pause in which the chamber fills gets shorter first. That is why a racing heart can make one feel faint.' },
   ],
