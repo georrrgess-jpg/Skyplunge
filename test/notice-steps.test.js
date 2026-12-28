@@ -216,3 +216,21 @@ test('private windows and password fields are not read', async (t) => {
   assert.equal(d.notice.eyes.now().title, '\u0000', 'not even the title');
   d.talk.stopEverything();
 });
+
+test('they were quicker than he could say it: he sees that it is done already', async (t) => {
+  for (const reply of ['say Please sign in.\nwatch\n', 'ask Please sign in first. Tell me when you’re in.\n']) {
+    const d = await desk(t);
+    d.talk.active = true;
+    d.world.open(1, 'Sign in - Example', FORM);
+    const { create } = d.agent.socket;
+    d.agent.socket.create = (body, o) => (o.aside || d.requests.length ? create(body, o) : sleep(250).then(() => create(body, o)));
+    d.script.push({ text: reply }, { text: 'done ok\n' });
+    d.talk.work('read my mail');
+    await sleep(120);
+    await d.person.click('Next');
+    d.world.page(1, 'Inbox - Example', HOME);
+    assert.ok(await d.until(() => d.requests.length === 2, 2500), reply);
+    await d.idle();
+    assert.ok(d.captions.includes('I see you’re signed in. Going on.'), d.captions.join(' | '));
+  }
+});

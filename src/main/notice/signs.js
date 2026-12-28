@@ -30,9 +30,12 @@ async function asksForThem(eyes, id) {
 }
 
 /** A sign-in, a code, a passkey or an "I'm not a robot": over once nothing in that window asks for it any more. */
-async function signedIn(eyes, check = false) {
-  const { id, title } = eyes.now(), how = id ? await asksForThem(eyes, id) : null, page = W.about(title);
-  const door = how ? await eyes.address(id) : '';
+async function signedIn(eyes, check = false, first = eyes.now()) {
+  let { id, title } = eyes.now(), how = id ? await asksForThem(eyes, id) : null;
+  // They were quick: it stood there when he looked, and by now it is gone.
+  if (!how && [W.SIGN_TITLE, W.CHECK_TITLE].some((re) => re.test(W.about(first.title)))) ({ id, title } = first), (how = 'title');
+  const page = W.about(title);
+  const door = how && eyes.title(id) === title ? await eyes.address(id) : '';
   let still = how, last = null;
   /** The page is gone. Did they get in, or did they only leave? */
   const inside = async () => {
@@ -76,10 +79,10 @@ async function paid(eyes) {
 }
 
 /** A box or window that is there now has to go: a file picker, a dialog, an installer. `find` may also come upon it later. */
-function gone(eyes, find, { kind, said, note, over = null }) {
+function gone(eyes, find, first, { kind, said, note, over = null }) {
   let id = '', owner = '';
   const looks = (now) => (id = find(now)) && (owner = id === now.id ? '' : now.id);
-  looks(eyes.now());
+  looks(first) || looks(eyes.now());
   return {
     kind, armed: !!id, strong: !!id, holds: 260, said, note,
     async look(now, { moved, acted }) {
@@ -93,7 +96,7 @@ function gone(eyes, find, { kind, said, note, over = null }) {
     },
   };
 }
-const picker = (eyes, isBox) => gone(eyes, (now) => now.boxes[0] || (isBox?.(now.id) ? now.id : ''), { kind: 'picker', said: 'The box is closed.', note: 'the box is closed. Look whether what was wanted is there now' });
+const picker = (eyes, isBox, first) => gone(eyes, (now) => now.boxes[0] || (isBox?.(now.id) ? now.id : ''), first, { kind: 'picker', said: 'The box is closed.', note: 'the box is closed. Look whether what was wanted is there now' });
 /** While Windows asks on its dark screen nothing is in front for a while, and that screen tells nobody what was pressed. */
 function installed(eyes) {
   const sign = installer(eyes), { look } = sign;
@@ -106,7 +109,7 @@ function installed(eyes) {
     },
   });
 }
-const installer = (eyes) => gone(eyes, (now) => [now.id, ...now.boxes].find((id) => id && W.INSTALLER.test(eyes.title(id)) && !isBrowser(eyes.window(id) || { title: '' })) || '', {
+const installer = (eyes) => gone(eyes, (now) => [now.id, ...now.boxes].find((id) => id && W.INSTALLER.test(eyes.title(id)) && !isBrowser(eyes.window(id) || { title: '' })) || '', eyes.now(), {
   kind: 'install', said: 'The installer is done.', note: 'the installer has finished or its window is gone. Look whether it worked', ask: 'Did that work?',
   over: async (id) => {
     const list = await eyes.inside(id);
@@ -118,7 +121,7 @@ const installer = (eyes) => gone(eyes, (now) => [now.id, ...now.boxes].find((id)
 function closed(eyes, wanted) {
   const words = wanted.text.toLowerCase(), all = eyes.input.listWindows().filter((w) => !eyes.private(w));
   const it = all.find((w) => W.namedIn(wanted.text, w.title)) || all.find((w) => w.exe && w.exe.length > 2 && new RegExp(`\\b${w.exe.replace(/[^\w]/g, '')}\\b`, 'i').test(words));
-  return gone(eyes, () => (it ? String(it.id) : ''), { kind: 'closed', said: 'That’s closed.', note: 'the window is closed' });
+  return gone(eyes, () => (it ? String(it.id) : ''), eyes.now(), { kind: 'closed', said: 'That’s closed.', note: 'the window is closed' });
 }
 
 /** Something that they are to plug in. @param counts () => { drives, screens, power } */
@@ -154,15 +157,14 @@ async function shows(eyes, names) {
 }
 
 /** What they have opened or picked out when he asked "Which one?": certain when his question names it, else worth one short question. */
-function chosen(eyes, wanted) {
-  const first = eyes.now();
+function chosen(eyes, wanted, first = eyes.now(), early = false) {
   let it = '';
   const page = !wanted.which || /^(?:one|of|window|tab|page|app|program|video|song|mail|email|message|chat)/.test(wanted.which);
   return {
     kind: 'chosen', armed: false, strong: false, holds: 350, get label() { return it; },
     said: '', note: '',
     async look(now, { acted, idle, moved }) {
-      if (!acted || !now.id || now.title === HIDDEN || idle < 350) return false;
+      if ((!acted && !early) || !now.id || now.title === HIDDEN || idle < 350) return false;
       const w = eyes.window(now.id);
       if (w && FILES.test(w.exe || '')) {
         const list = await eyes.inside(now.id), picked = (list?.items || []).filter((r) => r.on === true && LISTED.has(r.type) && r.name);
@@ -180,8 +182,8 @@ function chosen(eyes, wanted) {
 }
 
 /** Something is different after what they did. What it is, only a look can tell, so it counts once for each real change. */
-function change(eyes, { picture, differs, others = [] }) {
-  const first = eyes.now(), before = picture ? Promise.resolve(picture()).catch(() => null) : null;
+function change(eyes, { picture, differs, others = [], first = eyes.now() }) {
+  const before = picture ? Promise.resolve(picture()).catch(() => null) : null;
   let seen = 0, moved = 0;
   return {
     kind: 'change', armed: false, holds: 0, said: '', note: '',
@@ -205,20 +207,23 @@ function change(eyes, { picture, differs, others = [] }) {
 
 /**
  * The signs for what he has said to them.
+ * @param saw what he saw when he decided that they are to do it, if he has done nothing since: they may be done already;
+ *   `early`: they have pressed something since then
  * @param names words by which it is to be seen; `strict`: by nothing else  @param asked he has asked and his turn is over, so a mere change is no answer
  */
-async function signsFor(eyes, text, { names = [], asked = false, strict = false, isBox, counts, press, picture, differs } = {}) {
+async function signsFor(eyes, text, { saw = null, early = false, names = [], asked = false, strict = false, isBox, counts, press, picture, differs } = {}) {
   const wanted = W.wanted(text), is = (k) => wanted.kinds.includes(k), signs = [];
+  const now = eyes.now(), first = saw || now, theirs = saw && early ? saw : now;
   if (names.length) signs.push(await shows(eyes, names));
   if (press) signs.push(press);
-  if (is('signin') || is('check')) signs.push(await signedIn(eyes, !is('signin')));
+  if (is('signin') || is('check')) signs.push(await signedIn(eyes, !is('signin'), first));
   if (is('paid')) signs.push(await paid(eyes));
-  if (is('picker') || (is('open') && eyes.now().boxes.length)) signs.push(picker(eyes, isBox));
+  if (is('picker') || (is('open') && first.boxes.length)) signs.push(picker(eyes, isBox, first));
   if (is('install')) signs.push(installed(eyes));
   if (is('plug') && counts) signs.push(plugged(counts));
   if (is('close')) signs.push(closed(eyes, wanted));
-  if (wanted.which || is('open') || (asked && wanted.names.length > 1)) signs.push(chosen(eyes, wanted));
-  if (!asked && !(strict && names.length)) signs.push(change(eyes, { picture, differs, others: [...signs] }));
+  if (wanted.which || is('open') || (asked && wanted.names.length > 1)) signs.push(chosen(eyes, wanted, theirs, early));
+  if (!asked && !(strict && names.length)) signs.push(change(eyes, { picture, differs, others: [...signs], first: theirs }));
   return signs;
 }
 

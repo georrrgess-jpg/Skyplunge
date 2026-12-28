@@ -1569,9 +1569,7 @@ class Agent extends EventEmitter {
       const shot = await this.screen.grab({ defer: true, signal });
       if (this.assistPrivate?.()) throw new Error('Administrator windows cannot be captured.');
       shot.front = front;
-      shot.window = String(this.front()?.id || '');
-      shot.boxes = (shot.window && this.input.popupsOver?.(this.front().id) || []).map(String); // one that comes later is news to the model
-      shot.at = at;
+      shot.saw = this.saw = this.standing && { ...this.standing(), at }; // what comes after that is news to the model
       return shot;
     } catch (e) {
       if (signal.aborted) return null;

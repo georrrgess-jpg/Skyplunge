@@ -69,7 +69,7 @@ step N                 you are now on stage N
 bubble X Y text        a speech bubble on top of their screen, its tail at X Y
 circle X Y R text      also box X Y W H text, arrow X1 Y1 X2 Y2 text (points at X2 Y2)
 clear                  remove your drawings
-${extra('brief', '\n')}watch WORDS | WORDS    wait until they have done it. WORDS, if you know them: what is there then
+${extra('brief', '\n')}watch WORDS            wait till they've done it. WORDS, if known: shown then
 confirm QUESTION       ask permission. The next lines run only if they agree
 ask QUESTION           you need information from the user. Ends your turn
 done TEXT              the request is complete. A few friendly spoken words, under 12

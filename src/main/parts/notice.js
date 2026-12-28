@@ -89,6 +89,7 @@ module.exports = (ctx, { times = {}, looks, make } = {}) => {
   }
 
   // --- what they do while he thinks or works ----------------------------------------------------------------------------
+  agent.standing = () => eyes.now();
   let release = null, presses = []; // of this job, and only for as long as it runs: { p, now, hit }
   agent.on('begin', () => {
     release ||= hub.hold();
@@ -116,7 +117,7 @@ module.exports = (ctx, { times = {}, looks, make } = {}) => {
     if (!['press', 'click'].includes(cmd.op) || cmd.mods?.length) return null;
     for (const one of presses) {
       const { p, now } = one;
-      if (p.at < (batch.shot.at || Infinity) || now.id !== batch.shot.window) continue; // the model has seen it, or it was elsewhere
+      if (p.at < (batch.shot.saw?.at || Infinity) || now.id !== batch.shot.saw.id) continue; // the model has seen it, or it was elsewhere
       const hit = await Promise.race([one.hit, sleep(300)]);
       if (!hit || hit.password) continue;
       const name = plain(hit.button || hit.name || ''), numbered = cmd.op === 'press' && cmd.id ? uia.numbered?.items.find((r) => r.id === cmd.id) : null;
@@ -155,11 +156,11 @@ module.exports = (ctx, { times = {}, looks, make } = {}) => {
 
   /** A box on top of the window that was not there when the model looked. */
   async function cameUp(cmd, batch) {
-    const { boxes } = batch.shot;
-    if (!boxes || !input.popupsOver) return;
-    const now = eyes.now(), fresh = now.boxes.filter((b) => !(batch.boxes ||= new Set(boxes)).has(b)), acted = batch.acts.length > 0;
+    const { saw } = batch.shot;
+    if (!saw || !input.popupsOver) return;
+    const now = eyes.now(), fresh = now.boxes.filter((b) => !(batch.boxes ||= new Set(saw.boxes)).has(b)), acted = batch.acts.length > 0;
     fresh.forEach((b) => batch.boxes.add(b));
-    if (!fresh.length || now.id !== batch.shot.window) return;
+    if (!fresh.length || now.id !== saw.id) return;
     eyes.forget();
     const list = await eyes.inside(now.id), top = (list?.items || []).filter((r) => r.front && r.name);
     if (!top.length) return; // a hint, or a menu that says nothing of itself
@@ -174,7 +175,7 @@ module.exports = (ctx, { times = {}, looks, make } = {}) => {
   }
 
   // --- a step that is theirs ------------------------------------------------------------------------------------------------
-  let said = '', asked = '', turns = { about: '', n: 0 };
+  let touched = null, said = '', asked = '', turns = { about: '', n: 0 };
   agent.on('caption', (c) => {
     if (c.kind === 'say' && !own) said = c.text || '';
     if (c.kind === 'ask') asked = c.text || '';
@@ -205,8 +206,9 @@ module.exports = (ctx, { times = {}, looks, make } = {}) => {
     return sign;
   }
   async function signs(text, { names: words, strict, isAsked = false, stop }) {
-    const { press } = wanted(text);
+    const { press } = wanted(text), saw = agent.saw && agent.saw !== touched && Date.now() - agent.saw.at < 120e3 ? agent.saw : null;
     return signsFor(eyes, text, {
+      saw, early: !!saw && hub.pressAt > saw.at,
       names: words, strict, asked: isAsked, counts, differs: difference,
       isBox: (id) => !!id && !!input.isBox?.(id),
       press: press ? pressOf(press, stop) : null,
@@ -248,8 +250,12 @@ module.exports = (ctx, { times = {}, looks, make } = {}) => {
       eyes.forget();
     }
   };
-  // Anything he does himself in between makes the next wait another one.
-  agent.on('did', ({ cmd }) => !['watch', 'say', 'expect', 'until', 'wait', 'look', 'note', 'step', 'plan'].includes(cmd.op) && (turns = { about: '', n: 0 }));
+  // Anything he does himself in between makes the next wait another one, and what he saw before it is out of date.
+  agent.on('did', ({ cmd }) => {
+    if (['watch', 'say', 'expect', 'until', 'wait', 'look', 'note', 'step', 'plan', 'ask', 'done'].includes(cmd.op)) return;
+    turns = { about: '', n: 0 };
+    touched = agent.saw;
+  });
 
   // --- a question that is open, and the screen answers it ----------------------------------------------------------------
   let open = null;

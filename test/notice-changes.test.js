@@ -1,0 +1,76 @@
+'use strict';
+// What changes while Bob thinks or works: they have pressed the next button already, or a box has come up that he knows nothing of.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { desk, thing, sleep } = require('./notice-world');
+
+const told = (d) => JSON.stringify(d.requests.at(-1).input.filter((i) => i.role !== 'developer'));
+/** The model takes a moment for its first reply, and `meanwhile` happens. */
+async function thinks(t, reply, open, meanwhile, options) {
+  const d = await desk(t, options), pressed = [];
+  d.pressedBy = pressed;
+  open(d, (name, x, y, does) => thing('button', name, x, y, { does: (who) => { pressed.push(`${name} ${who}`); does?.(who); } }));
+  const { create } = d.agent.socket;
+  let first = true;
+  d.agent.socket.create = (body, o) => {
+    if (o.aside || !first) return create(body, o);
+    first = false;
+    return sleep(300).then(() => create(body, o));
+  };
+  d.talk.active = true;
+  d.script.push({ text: reply }, { text: 'done ok\n' });
+  d.agent.send('go through this form');
+  await sleep(80);
+  await meanwhile(d);
+  await d.idle();
+  return d;
+}
+
+test('they press Next while he thinks of pressing it: it is pressed once, and he goes on with what comes after', async (t) => {
+  const d = await thinks(t, 'press Next\npress Agree\n', (w, button) => w.world.open(1, 'Form', { items: [button('Next', 100, 100), button('Agree', 300, 100)] }, { exe: 'form' }),
+    (w) => w.person.click('Next', { takes: 0 }));
+  assert.deepEqual(d.pressedBy, ['Next person', 'Agree bob']);
+  assert.match(told(d), /pressed “Next” themselves/);
+});
+
+test('and one that they pressed before he looked counts as nothing', async (t) => {
+  const d = await desk(t), pressed = [];
+  d.world.open(1, 'Form', { items: [thing('button', 'Next', 100, 100, { does: (who) => pressed.push(who) })] }, { exe: 'form' });
+  await d.person.click('Next', { takes: 0 });
+  await sleep(60);
+  d.talk.active = true;
+  d.script.push({ text: 'press Next\n' }, { text: 'done ok\n' });
+  d.agent.send('go on');
+  await d.idle();
+  assert.deepEqual(pressed, ['person', 'bob']);
+});
+
+test('they send it while he thinks: he does not even ask whether he shall', async (t) => {
+  const d = await thinks(t, 'press Send\n', (w, button) => w.world.open(1, 'New message - Mail', { items: [button('Send', 100, 100, () => w.world.page(1, 'Inbox - Mail'))] }),
+    (w) => w.person.click('Send', { takes: 0 }));
+  assert.deepEqual(d.pressedBy, ['Send person']);
+  assert.deepEqual(d.questions, []);
+});
+
+test('an error has come up while he was thinking: he takes it in before he does anything else', async (t) => {
+  const d = await thinks(t, 'type hello\npress Next\n', (w, button) => w.world.open(1, 'Form', { items: [button('Next', 100, 100)] }, { exe: 'form' }),
+    (w) => w.world.box(1, 8, 'Form', { notes: [{ name: 'The file could not be saved. The disk is full.' }], items: [thing('button', 'OK', 420, 260)] }));
+  assert.deepEqual(d.pressedBy, []);
+  assert.ok(!d.log.some((l) => l.startsWith('type')), 'nothing was typed into it');
+  assert.match(told(d), /A box has come up while you were thinking: <<<The file could not be saved/);
+});
+
+test('a box that his own step has opened is no surprise', async (t) => {
+  const d = await thinks(t, 'press Options\npress Tick\n', (w, button) => w.world.open(1, 'Form', { items: [button('Options', 100, 100, () => w.world.box(1, 8, 'Options', { items: [button('Tick', 420, 260), button('OK', 420, 300)] }))] }, { exe: 'form' }), () => {});
+  assert.deepEqual(d.pressedBy, ['Options bob', 'Tick bob']);
+});
+
+test('nobody listens to the mouse when nothing is going on, and nothing is left over from a job', async (t) => {
+  const d = await thinks(t, 'press Next\n', (w, button) => w.world.open(1, 'Form', { items: [button('Next', 100, 100)] }, { exe: 'form' }), () => {});
+  assert.equal(d.notice.hub.holds, 0);
+  assert.equal(d.notice.eyes.lists.size, 0);
+  const { lookAt } = d.world.asked;
+  await d.person.click('Next', { takes: 0 });
+  await sleep(60);
+  assert.equal(d.world.asked.lookAt, lookAt);
+});
