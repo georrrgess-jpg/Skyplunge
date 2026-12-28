@@ -217,3 +217,30 @@ test('several copies, a changed name and a file that somebody drops into the fol
   v = await page('view');
   assert.equal(v.items.find((x) => x.name === 'Shared one').missing, true, 'a shared file can’t point elsewhere');
 });
+
+test('the search box finds one and puts it into the program that was in front; the model only names it and its gaps', async (t) => {
+  const { seek } = require('../src/main/seek');
+  const r = rig(t, { exe: 'slack.exe', title: 'general - Slack', name: 'Message to general', type: 50004 });
+  r.save({ name: 'Address', mark: ';adr', text: '12 Oak Street' });
+  r.save({ name: 'Offer', mark: ';offer', kind: 'mail', text: 'Hi ‹receiver: person›, ‹price: amount›.' });
+  const [found] = await seek('addr', { ask: async () => null, pages: ['templates'], templates: () => r.parts.list() });
+  assert.deepEqual([found.name, found.items[0].text, found.items[0].note, found.items[0].call.slice(0, 2)], ['Templates', 'Address', ';adr', ['start', 'template']]);
+  await r.parts.pick(found.items[0].call[2]);
+  assert.equal(r.text, '12 Oak Street');
+  const pack = require('../src/main/packs/templates');
+  assert.ok(pack.when.test('send Miller our usual offer, 980 dollars this time'));
+  assert.ok(!pack.when.test('is this offer any good?'));
+  const notes = [];
+  await pack.ops.template.run(null, pack.ops.template.parse(''), { batch: { notes } });
+  assert.equal(notes.pop(), '- Address\n- Offer: receiver, price', 'no text of theirs');
+  r.text = '';
+  r.caret = 0;
+  const did = pack.ops.template.run(null, pack.ops.template.parse('offer | price = 980 dollars | Receiver = Paula Miller | colour = red'), { batch: { notes } });
+  const card = await until(() => r.card()?.kind === 'gaps' && r.card(), 'the card');
+  assert.deepEqual(card.gaps.map((g) => [g.value, g.from]), [['Paula Miller', 'what you said'], ['980 dollars', 'what you said']]);
+  assert.equal(r.text, '');
+  r.press('done', { receiver: 'Paula Miller', price: '980' });
+  await did;
+  assert.match(r.text, /^Hi Paula Miller, /);
+  assert.match(notes[0], /It is in/);
+});

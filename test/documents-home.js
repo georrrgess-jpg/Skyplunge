@@ -83,7 +83,7 @@ async function clean(r, name, { least = 4.5 } = {}) {
   assert.deepEqual([seen.cut, seen.small.filter((s) => !inline.some((x) => s.startsWith(x)))], [[], []], name + ': cut off, or too small to press');
   r.reader ||= await p.context().browser().newPage();
   // Words that lie half under an open card are read when it is closed.
-  const over = await p.evaluate(() => { const b = document.querySelector('.dk-bubble')?.getBoundingClientRect(); return b && { x: b.x, y: b.y, r: b.right, b: b.bottom }; });
+  const over = await p.evaluate(() => { const b = document.querySelector('.dk-bubble, .tp-bubble')?.getBoundingClientRect(); return b && { x: b.x, y: b.y, r: b.right, b: b.bottom }; });
   const read = seen.words.filter((w) => !over || (w.x >= over.x && w.x + w.w <= over.r && w.y >= over.y && w.y + w.h <= over.b) || w.x > over.r || w.x + w.w < over.x || w.y > over.b || w.y + w.h < over.y);
   assert.deepEqual(await faint(p, r.reader, read, least), [], name + ': hard to read');
   if (process.env.BOB_DOCUMENTS_SHOTS) await r.shot(path.join(process.env.BOB_DOCUMENTS_SHOTS, name.replace(/\W+/g, '-') + '.png'));

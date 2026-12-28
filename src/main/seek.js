@@ -93,10 +93,10 @@ function instant(input) {
 }
 
 /**
- * @param o { ask(page, name, data), pages: names of those that are there, tasks: his list as views }
+ * @param o { ask(page, name, data), pages: names of those that are there, tasks: his list as views, templates: () => theirs }
  * @returns [{ name, items: [{ icon, text, note, go?: page, find?: words, call?: [page, handler, data] }] }], only groups with something in them
  */
-async function seek(input, { ask, pages, tasks = [], slow = SLOW_MS }) {
+async function seek(input, { ask, pages, tasks = [], templates = null, slow = SLOW_MS }) {
   const { words: raw, scope } = typeof input === 'string' ? { words: input, scope: 'all' } : input || {};
   if (!SCOPE.has(scope) || typeof raw !== 'string' || raw.length > 100) return [];
   const words = raw.trim();
@@ -111,6 +111,7 @@ async function seek(input, { ask, pages, tasks = [], slow = SLOW_MS }) {
     try { tasks = tasks(); } catch { tasks = []; }
   }
   if (!wanted('tasks') || !Array.isArray(tasks)) tasks = [];
+  try { templates = scope === 'all' && templates?.(); } catch { templates = null; }
   // Share one deadline and release it when the last source answers. For a known phrase,
   // leave time for the finder to settle on the page even when a local index is busy.
   let timer;
@@ -132,6 +133,7 @@ async function seek(input, { ask, pages, tasks = [], slow = SLOW_MS }) {
   return [
     ['My tools', tool ? [tool] : []],
     ['Tasks', fitting(tasks.filter((t) => !t.done), words, (t) => [t.title, t.prompt]).map((t) => ({ icon: 'tasks', text: t.title, note: t.when, call: ['start', 'tasks'] }))],
+    ['Templates', fitting(templates || [], words, (t) => [t.name, t.mark || '', 'template']).map((t) => ({ icon: 'templates', text: t.name, note: t.mark || 'Template', does: 'Put it in', call: ['start', 'template', t.id] }))],
     ['Skills, setups and rules', [
       ...fitting(skills?.skills, words, (x) => [x.name, x.about]).map((x) => ({ icon: 'skill', text: x.name, note: 'Skill', go: 'skills' })),
       ...fitting(spaces?.setups, words, (x) => [x.name]).map((x) => ({ icon: 'layout', text: x.name, note: 'Open this setup', call: ['spaces', 'open', x.id] })),

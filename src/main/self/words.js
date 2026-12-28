@@ -153,7 +153,7 @@ const SETTINGS = {
     now: onOff('Each paragraph you finish goes to OpenAI once, for grammar and tone. The proofreader has to be on for that.', 'Your paragraphs stay on this PC. I still check the spelling if the proofreader is on.'),
   },
   marks: {
-    is: 'marks for templates', say: '(?:(?:short |template |text )?marks?(?: (?:for|of) (?:my )?templates)?|text expansion|template (?:marks|shortcuts))',
+    is: 'marks for templates', say: '(?:(?:short |template |text )marks|marks (?:(?:for|of) (?:my )?templates|(?:while|when|as) i type)|text expansion|template shortcuts)',
     now: onOff('Type a mark, and your template takes its place.', 'Your marks do nothing while you type. You can still ask for a template by name.'),
   },
   ownWords: { is: 'sample of your writing', say: '(?:sample of (?:how i write|my writing)|how i write|my (?:writing )?(?:style|tone)|my (?:own )?voice sample|writing sample)', own: true, hand: 'Paste something of yours here, and I’ll write like it.' },

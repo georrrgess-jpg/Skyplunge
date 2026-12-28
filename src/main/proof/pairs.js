@@ -19,6 +19,7 @@ const RULES = [
   // their, there, they're
   ['their', 'there', '~', `(?:is|are|was|were|isn't|aren't|wasn't|weren't|will be|has been|have been|had been|might be|may be|must be|should be|could be|would be|seems? to|appears? to|exists?)\\b`],
   ['their', 'there', '\\b(?:over|out|up|down|right|from|go|went|been|get|got|going|stay|stayed|live|lived|sit|hi|hello|hey)\\s+', END],
+  ['their', 'there', '~', '(?=\\s*[.;:!?)])'], // no sentence ends with "their"
   ['their', 'they\'re', START, `(?:${DOING}|not|gonna|very(?! own)|really|always|never|also|now|just|a|an|the|too|so|here|all (?:going|so|very|the)|supposed|sorry|wrong)\\b`],
   ['there', 'their', '~', 'own\\b'],
   ['there', 'their', '\\b(?:of|for|with|from|by|about|to|on|at|like|loved?|lost|changed?|know|improve|use|using|used|have|has|do|did|meet|see|take|took|give|gave|gives|all|visit|check|called|call|make|making|made|pay|share|show|told|raise|raised|under|into|respect|enjoy|eat|eating|taking|signing|changing|leaving|losing|spending|putting|open|opened|get|leave|lose|losing|keep|sell|run|buy|find|found|and|in)\\s+', `(?:${THINGS})\\b(?!\\s+(?:is|are|was|were)\\b)`],

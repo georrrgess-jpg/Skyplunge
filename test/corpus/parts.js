@@ -211,6 +211,7 @@ exports.SAID = {
   'desktop tools': ['show me my calendar', 'open evidence tables', 'pull up the newspaper', 'show my dinner plan', 'show my grocery list', 'open the camera page', 'open scam guard', 'guide me through finish it'],
   evidence: ['make an evidence table', 'table from files', 'compare my invoices', 'compare these documents side by side', 'compare my contracts in a table', 'how far along is my evidence table', 'resume my evidence table'],
   agent: [
+    'write a thank you mail to Ana', 'write the offer mail for Miller', 'insert the logo below the title',
     // More of an explanation, or of what he has only said: with a plan, which deeper.test.js looks at.
     '[explained] elaborate', '[explained] simpler please', '[explained] um can you give me an example', '[explained] I still don\'t understand', '[explained] what if there was no gas', '[explained] what would happen without the compressor',
     '[over] go on', '[over] explain it in detail for my exam', '[answered] elaborate', '[answered] can you go into more detail', '[answered] explain it like I\'m five',
@@ -505,4 +506,13 @@ exports.SAID = {
     '[after: set a timer for ten minutes] rename the timer to pasta', '[after: set a timer for ten minutes] turn off the timer', '[busy] put a clock on my screen',
     '[after: put a clock on my screen] remove it',
   ],
+  templates: [
+    'make this a template', 'turn this mail into a template called Offer', 'save the selected text as a template', '[selected] make this a template', '[selected] can you make this text a template please',
+    'make a template out of this document', 'what templates do I have', 'create a new template',
+  ],
+  proof: [
+    'check my spelling while I type', 'stop checking my spelling', 'add Zorbix to my dictionary', 'never mark the word Zorbix again',
+  ],
+  'templates|desktop tools': ['show my templates', 'open my templates'],
+  'proof|desktop tools': ['open the proofreader', 'show me the proofreader'],
 };

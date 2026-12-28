@@ -24,6 +24,7 @@ const OFF = ['cmd', 'powershell', 'pwsh', 'windowsterminal', 'putty'];
 const OPEN_MS = 2 * 3600e3, ASK_MS = 90e3, MANY = 3;
 const NAME = { word: 'Word', excel: 'Excel' };
 const WHY = { moved: 'You were in another window by then, so I put nothing in.', mark: 'The mark isn’t in front of the cursor any more, so I changed nothing.', clipboard: 'I couldn’t use your clipboard for it just now, so I put nothing in. Try it again.', refused: 'I don’t write into this field.' };
+const plain = (s) => String(s).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 const hash = (s) => require('node:crypto').createHash('sha1').update(s).digest('base64').slice(0, 16);
 
 module.exports = (ctx) => {
@@ -97,7 +98,7 @@ module.exports = (ctx) => {
    * @param mark what they have typed for it, which goes away  @param said a name: "the offer mail for Miller"
    * @returns whether it is where it was meant to go
    */
-  async function use(t, { hwnd = null, mark = '', after = '', said = '' } = {}) {
+  async function use(t, { hwnd = null, mark = '', after = '', said = '', given: told = null } = {}) {
     if (busy) return false;
     busy = true;
     try {
@@ -107,6 +108,7 @@ module.exports = (ctx) => {
       if (gaps.length) {
         at = into ? await context(ctx, { suggest: true, position: true, allowed: PROGRAMS }).catch(() => null) : null;
         known = await gather(ctx, gaps, { at, said, title: w?.title });
+        for (const g of gaps) if (told?.[g.key]) known[g.key] = { value: told[g.key], from: 'what you said', sure: false };
       }
       const p = raw?.cursor?.() || { x: 200, y: 200 }, spot = at?.caret ? { x: at.caret.x, y: at.caret.y, h: at.caret.h } : { x: p.x, y: p.y, h: 0 };
       let values = Object.fromEntries(gaps.map((g) => [g.key, known[g.key]?.sure ? settle(g, known[g.key].value) : null]));
@@ -126,6 +128,14 @@ module.exports = (ctx) => {
       }
       return await elsewhere(t, text, fill(t.subject, texts), known, left);
     } finally { busy = false; }
+  }
+  /** Picked in the search box: the program that was in front before Bob's window gets it, when its cursor stands in a text field. */
+  async function pick(id) {
+    const t = get(id), raw = ctx.input?.raw;
+    if (!ctx.isWin || !raw) throw Error('I can only do that on Windows.');
+    const w = (ctx.input.listWindows?.() || []).find((x) => !raw.ownWindow?.(x.id) && x.title && !x.minimized);
+    if (w && String(raw.foreground()) !== String(w.id)) { ctx.input.focusWindow?.(w.id); await new Promise((r) => setTimeout(r, ctx.templates?.settle ?? 160)); }
+    await use(t);
   }
   const field = async (id) => { ears ||= letters(ctx, { marks: () => (on() ? marks() : []), blocked: () => state.blocked, found: typed, failed() {} }, ctx.templates); return !!(await ears.mayListen(id, [])); };
   /** No text field in front: a mail opens as a new mail in their own program, everything else goes to the clipboard. */
@@ -377,6 +387,17 @@ module.exports = (ctx) => {
     if (wish.do === 'none') { home.open('templates'); return void tell(`I have no template called “${wish.name}”.`); }
     await use(wish.t, { said: wish.who });
   }
+  // For the model: names and gaps only. It says what goes in, and the card asks before anything does.
+  require('../packs/templates').templates = {
+    list: () => store.list.filter((t) => !t.missing).map((t) => ({ name: t.name, gaps: t.gaps.map((g) => g.name) })),
+    async use(name, told) {
+      const t = store.list.find((x) => plain(x.name) === plain(name));
+      if (!t) return `There is no template called "${name}". There are: ${store.list.slice(0, 20).map((x) => x.name).join(', ') || 'none'}.`;
+      const { gaps } = textIn(t), given = {};
+      for (const [k, v] of Object.entries(told || {})) { const g = gaps.find((x) => x.key === keyOf(k)); if (g) given[g.key] = v; }
+      return (await use(t, { given })) ? 'It is in. Nothing was sent.' : 'It is not in: they closed the card, or there was no place for it.';
+    },
+  };
   try { store.scan(); } catch {}
   const first = setTimeout(() => { rescan(); ctx.parts?.proof?.sync?.(); }, ctx.templates?.soon ?? 5000);
   first.unref?.();
@@ -388,7 +409,8 @@ module.exports = (ctx) => {
   return {
     watching, openGaps, openBook, openBookNow, wrote, often: seesOften,
     looks: () => ({ on: on() && !!ctx.isWin && marks().length > 0, count: marks().length }),
-    list: () => store.list.map((t) => ({ id: t.id, at: t.at, name: t.name })),
+    list: () => store.list.map((t) => ({ id: t.id, at: t.at, name: t.name, mark: t.mark })),
+    pick,
     drop, restore,
     inside: { store, use, begin, fromFile, bring, view, often: () => often, get card() { return card; }, get offer() { return offer; }, typed, forget: () => { forget(file); fs.rmSync(file, { force: true }); state = clean({}); often = new Often(); } },
   };

@@ -540,9 +540,11 @@ module.exports = (ctx, { check = checkKey } = {}) => {
       if (!got.ok) throw new Error(got.message);
       held('');
     },
+    /** A template that was found with Ctrl K. */
+    template: (id) => ctx.parts.templates?.pick(id),
     /** Ctrl K, over everything that is theirs. */
     find: (query) => seek(query, {
-      ask: (...a) => home.ask(...a), tasks: () => ctx.parts.tasks?.list?.(),
+      ask: (...a) => home.ask(...a), tasks: () => ctx.parts.tasks?.list?.(), templates: () => ctx.parts.templates?.list?.(),
       pages: home.pages().filter((p) => p !== 'history' || settings.get('keepUndo') !== 0),
     }),
   });

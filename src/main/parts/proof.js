@@ -170,7 +170,7 @@ module.exports = (ctx) => {
   }
 
   const ADD = /^(?:add|put|save|keep) (?:the word )?[“"']?([\p{L}][\p{L}'’-]{1,40})[”"']? (?:to|in|into) (?:my (?:own )?words|(?:my|the|your) (?:dictionary|spell(?:ing)? ?check(?:er)?|proofreader))$/iu;
-  const NEVER = /^(?:never|don['’]?t|do not|stop) mark(?:ing)? (?:the word )?[“"']([\p{L}][\p{L}'’-]{1,40})[”"'](?: again| any ?more)?$/iu;
+  const NEVER = /^(?:never|don['’]?t|do not|stop) mark(?:ing)? (?:the word [“"']?|[“"'])([\p{L}][\p{L}'’-]{1,40})[”"']?(?: again| any ?more)?$/iu;
   const ON = /^(?:check|proofread|correct) my (?:spelling|typing|writing|mistakes|texts?)(?: (?:while|when|as) i (?:write|type))$|^(?:mark|underline|show(?: me)?) my (?:spelling )?(?:mistakes|typos|errors) (?:while|when|as) i (?:write|type)$/i;
   const OFF = /^(?:stop|don['’]?t) (?:check(?:ing)?|proofread(?:ing)?|correct(?:ing)?|mark(?:ing)?|underlin(?:e|ing)) my (?:spelling|typing|writing|mistakes|typos|texts?)(?: (?:while|when|as) i (?:write|type))?$/i;
   const SHOW = /^(?:(?:bring up|open|show(?: me)?) (?:my |the |your )?)(?:proofreader|proofreading)(?: (?:page|settings|words))?$/i;

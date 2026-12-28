@@ -167,7 +167,7 @@ export function finder({ pages, openSettings, go, run, ask, state = () => 'off',
   /** One of theirs: it is opened itself, or the page it stands on with it in sight. */
   const own = (x) => typeof x.copy === 'string'
     ? { ...x, theirs: true, kind: x.note, does: 'Copy result', stay: true, pick: () => copy(x.copy) }
-    : { ...x, theirs: true, kind: x.note, does: x.call && x.call[1] !== 'tasks' ? 'Open it' : 'Show it', goes: !x.call, pick: () => (x.call ? attempt(() => ask(...x.call)) : go(x.go, { find: x.find, open: x.open })) };
+    : { ...x, theirs: true, kind: x.note, does: x.does || (x.call && x.call[1] !== 'tasks' ? 'Open it' : 'Show it'), goes: !x.call, pick: () => (x.call ? attempt(() => ask(...x.call)) : go(x.go, { find: x.find, open: x.open })) };
   function look(raw) {
     clearTimeout(timer);
     const mine = ++lookup;

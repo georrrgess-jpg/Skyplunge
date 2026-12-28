@@ -117,18 +117,23 @@ export async function mount(el, { call, on, ui }) {
       if (['date', 'amount'].includes(g.kind)) { const b = input({ value: g.as, placeholder: g.kind === 'date' ? 'October 13, 2026' : '$1,250.00', maxLength: 40 }); b.addEventListener('input', () => set({ as: b.value.trim() })); parts.push(field('Written like this', b)); }
       if (g.kind === 'text') parts.push(switchRow({ title: 'Several lines', on: !!g.long, change: (v) => set({ long: v }) }));
       more.replaceChildren(...parts);
+      place();
     }
-    draw2();
     const off = () => { for (const x of all) { if (token(x)) Object.assign(x, { words: x.name, name: '' }); else draft.gaps.splice(draft.gaps.indexOf(x), 1); } };
     const box = (bubble = h('div', { class: 'tp-bubble', popover: 'auto', role: 'dialog', 'aria-label': `The gap ${g.name}` }, field('Called', title), field('Kind', kind), more,
       all.length > 1 && note(`It stands in ${all.length} places.`),
       h('div', { class: 'acts' }, button('No gap', () => { off(); box.hidePopover(); }, 'quiet'), button('Done', () => box.hidePopover(), 'main'))));
     box.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); box.hidePopover(); } });
     box.addEventListener('toggle', (e) => { if (e.newState !== 'closed' || bubble !== box) return; bubble = null; box.remove(); if (!closed && draft) paint(draft.gaps.includes(g) && !g.words ? g : null); });
+    /** Below the gap, or above it where there is no room; again when another kind makes the card higher. */
+    function place() {
+      if (!box.isConnected) return;
+      const r = at.getBoundingClientRect(), s = box.getBoundingClientRect(), below = r.bottom + 8 + s.height <= innerHeight - 8 || r.top < s.height;
+      Object.assign(box.style, { left: `${Math.max(8, Math.min(innerWidth - s.width - 8, r.left))}px`, top: `${Math.max(8, Math.min(innerHeight - s.height - 8, below ? r.bottom + 8 : r.top - s.height - 8))}px` });
+    }
     document.body.append(box);
     box.showPopover();
-    const r = at.getBoundingClientRect(), s = box.getBoundingClientRect(), below = r.bottom + 8 + s.height <= innerHeight - 8 || r.top < s.height;
-    Object.assign(box.style, { left: `${Math.max(8, Math.min(innerWidth - s.width - 8, r.left))}px`, top: `${Math.max(8, Math.min(innerHeight - s.height - 8, below ? r.bottom + 8 : r.top - s.height - 8))}px` });
+    draw2();
     title.focus();
     if (fresh) title.select();
   }
@@ -195,12 +200,11 @@ export async function mount(el, { call, on, ui }) {
           !['word', 'excel'].includes(t.kind) && { text: 'Copy the text', run: () => act('copy').then((s) => toast(s), (x) => toast(x.message)) },
           { text: 'Show the file', run: () => act('show') }, null,
           { text: 'Delete', danger: true, run: async () => { const v = await ask('drop', { id: t.id }); state = v; undone(el, `“${t.name}” is deleted.`, async () => { state = await ask('restore'); draw(); }); count(); } },
-        ].filter((x) => x !== false)) }, icon('M6 12h.01M12 12h.01M18 12h.01'))].filter(Boolean) });
+        ].filter((x) => x !== false)) }, icon(...ICONS.more))].filter(Boolean) });
     el.dataset.id = t.id;
-    if (t.mark) el.querySelector('.mark').classList.add('tp-mark');
     return el;
   }
-  const none = () => empty('No templates yet', 'Paste a mail you write often. I find what changes in it.', { mark: icon(...ICONS.templates), says: ['“Make this a template”', '“The offer mail for Miller”'] });
+  const none = () => empty('No templates yet', 'Paste a mail you write often. After that, a few letters bring it, or you say “the offer mail for Miller”.', { mark: icon(...ICONS.templates) });
   function fill() {
     const q = search.value.trim().toLowerCase(), all = state.items.filter((t) => !q || `${t.name} ${t.mark} ${t.text}`.toLowerCase().includes(q));
     rows(there, all, (t) => t.id, line, () => (q ? empty('Nothing found', `No template has “${q.slice(0, 40)}” in it.`) : none()));
