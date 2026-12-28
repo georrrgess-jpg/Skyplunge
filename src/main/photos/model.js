@@ -18,8 +18,8 @@ const FILES = {
   tell: { url: `${ZOO}/face_recognition_sface/face_recognition_sface_2021dec.onnx`, size: 38696353, sha: '0ba9fbfa01b5270c96627c4ef784da859931e02f04419c829e83484087c34e79', for: 'faces', to: 'face-tell.onnx' },
 };
 const HOSTS = /(?:^|\.)(?:github\.com|githubusercontent\.com)$/;
-/** What is there once it is ready. The first is made into three, see clip.js. */
-const READY = { photos: ['sight.onnx', 'text.onnx', 'rows.bin', 'words.gz'], faces: ['face-find.onnx', 'face-tell.onnx'] };
+/** What is there once it is ready. The first is made into four, see net.js. */
+const READY = { photos: ['sight.onnx', 'text.onnx', 'rows.bin', 'usual.bin', 'words.gz'], faces: ['face-find.onnx', 'face-tell.onnx'] };
 const MADE = 1; // counted up when the plan of the network changes: then the download has to be made ready anew
 const STILL_MS = 45e3; // without a byte for so long, the line is dead
 
@@ -60,7 +60,7 @@ class Models {
 
   async fetchAll(what, report, signal) {
     await fs.promises.mkdir(this.dir, { recursive: true });
-    const all = Object.values(FILES).filter((f) => f.for === what), whole = bytes(what);
+    const all = Object.values(FILES).filter((f) => f.for === what).reverse(), whole = bytes(what); // the small one first
     let done = 0;
     for (const f of all) {
       await this.one(f, (n) => report({ part: (done + n) / whole, step: 'fetch' }), signal);

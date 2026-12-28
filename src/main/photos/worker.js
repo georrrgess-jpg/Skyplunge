@@ -4,7 +4,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { Store } = require('./store');
+const { Store, LONG } = require('./store');
 const { Places } = require('./places');
 const { Finder } = require('./find');
 const { refresh } = require('./scan');
@@ -24,19 +24,12 @@ const priority = (low) => {
   } catch {}
 };
 const map = () => (places ||= new Places());
-/** The network for sentences. The usual things are put into directions once and kept beside it. */
+/** The network for sentences, and the usual things beside it. */
 async function speak() {
   return (speech ||= (async () => {
-    const { Speech, unit } = require('./net'), s = await Speech.open(dir), file = path.join(dir, 'usual.bin'), list = require('./common');
-    let b = await fs.promises.readFile(file).catch(() => null);
-    if (b?.length !== list.length * 2048) {
-      const { ways } = require('./find'), all = [];
-      for (const c of list) all.push(await s.say(ways(c)));
-      b = Buffer.concat(all.map((v) => Buffer.from(v.buffer)));
-      await fs.promises.writeFile(file, b).catch(() => {});
-    }
+    const { Speech } = require('./net'), [s, b] = await Promise.all([Speech.open(dir), fs.promises.readFile(path.join(dir, 'usual.bin'))]);
     const all = new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.length));
-    finder.usual = list.map((_, i) => unit(all.subarray(i * 512, (i + 1) * 512)));
+    finder.usual = Array.from({ length: all.length / LONG }, (_, i) => all.subarray(i * LONG, (i + 1) * LONG));
     if (finder.shelf) finder.shelf.common = null;
     return s;
   })().catch((e) => ((speech = null), Promise.reject(e))));
@@ -105,6 +98,7 @@ const DO = {
     stop = false;
     priority(!hurry);
     worked = Date.now();
+    store.db.exec("UPDATE photos SET state = 'new' WHERE state = 'later'");
     let told = 0;
     const known = new Set([...store.known().values()].map((p) => p.id));
     scanning = refresh(store, map(), {

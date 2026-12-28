@@ -104,16 +104,18 @@ class Finder {
       // "Italy 2019" as the name of a folder says it as well as the camera does.
       const near = left.filter((r) => !sure.includes(r) && !r.country && ((f) => f.includes(` ${name} `) || f.includes(` ${also} `))(` ${plain(r.path)} `));
       if (near.length && !sure.length) sign.place = 'folder';
+      const bare = plain(words) === name; // "photos of Paris" and nothing more
       if (sure.length || near.length) {
-        if (!q.where.soft) left = [...sure, ...near], (words = words === q.where.said ? '' : words);
-      } else {
+        if (!q.where.soft || bare) left = [...sure, ...near];
+        if (bare) words = '';
+        else if (q.where.soft) sign.there = new Set([...sure, ...near].map((r) => r.i));
+      } else if (!q.where.soft) { // a soft one may as well be a thing: a turkey, a china cup
         sign.place = 'none';
         sign.placed = left.filter((r) => r.country).length;
         sign.unplaced = left.length - sign.placed;
         words = [words, q.where.name].filter((w, i, l) => w && !l.slice(0, i).some((x) => plain(x).includes(plain(w)))).join(', ');
-        if (!q.where.soft) only((r) => !r.country); // those that are from somewhere else for certain are none
+        only((r) => !r.country); // those that are from somewhere else for certain are none
       }
-      if (q.where.soft && (sure.length || near.length)) sign.there = new Set([...sure, ...near].map((r) => r.i));
     }
     if (q.but?.when) only((r) => !within(r.taken, q.but.when));
     if (q.but?.where) only((r) => !(r.country && fits(r, q.but.where)));

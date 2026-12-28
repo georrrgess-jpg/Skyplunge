@@ -45,11 +45,11 @@ class Store {
     const { user_version: has } = db.prepare('PRAGMA user_version').get();
     if (has && has !== VERSION) throw Object.assign(new Error('made by another version'), { code: 'PHOTOS_VERSION' });
     // A number is never given twice, since what is known of faces hangs on it.
-    // state: new (waits to be looked at), ok, failed, format (Windows cannot open this kind yet), cloud (only there), small (an icon, no photo)
+    // state: new (waits to be looked at), ok, failed, format (Windows cannot open this kind yet), cloud (only there), later (something had it), small (an icon, no photo)
     db.exec(`
       CREATE TABLE IF NOT EXISTS photos (id INTEGER PRIMARY KEY AUTOINCREMENT, path TEXT UNIQUE, root TEXT, mtime REAL, size INTEGER, state TEXT, taken REAL, sure INTEGER, lat REAL, lon REAL, country TEXT, region INTEGER, town TEXT, camera TEXT,
         kind TEXT, w INTEGER, h INTEGER, vector BLOB, look BLOB, sharp REAL, faces INTEGER);
-      CREATE TABLE IF NOT EXISTS previews (id INTEGER PRIMARY KEY, jpg BLOB);
+      CREATE TABLE IF NOT EXISTS previews (id INTEGER PRIMARY KEY, webp BLOB);
       PRAGMA user_version = ${VERSION}`);
     this.sql = {
       by: db.prepare('SELECT id, path, mtime, size, state, faces FROM photos WHERE path = ?'),
@@ -57,8 +57,8 @@ class Store {
       done: db.prepare("UPDATE photos SET state = 'ok', w = ?, h = ?, vector = ?, look = ?, sharp = ? WHERE id = ?"),
       state: db.prepare('UPDATE photos SET state = ? WHERE id = ?'),
       faces: db.prepare('UPDATE photos SET faces = ? WHERE id = ?'),
-      preview: db.prepare('INSERT OR REPLACE INTO previews (id, jpg) VALUES (?, ?)'),
-      picture: db.prepare('SELECT jpg FROM previews WHERE id = ?'),
+      preview: db.prepare('INSERT OR REPLACE INTO previews (id, webp) VALUES (?, ?)'),
+      picture: db.prepare('SELECT webp FROM previews WHERE id = ?'),
       one: db.prepare('SELECT * FROM photos WHERE id = ?'),
       gone: db.prepare('DELETE FROM photos WHERE id = ?'),
       wipe: db.prepare('DELETE FROM previews WHERE id = ?'),
@@ -125,13 +125,13 @@ class Store {
 
   /** The numbers for the page. */
   numbers() {
-    const n = this.db.prepare(`SELECT count(*) AS photos, coalesce(sum(state = 'ok'), 0) AS ready, coalesce(sum(state = 'new'), 0) AS waiting, coalesce(sum(state = 'failed'), 0) AS failed, coalesce(sum(state = 'format'), 0) AS format,
+    const n = this.db.prepare(`SELECT count(*) AS photos, coalesce(sum(state = 'ok'), 0) AS ready, coalesce(sum(state IN ('new', 'later')), 0) AS waiting, coalesce(sum(state = 'failed'), 0) AS failed, coalesce(sum(state = 'format'), 0) AS format,
       coalesce(sum(state = 'cloud'), 0) AS cloud, coalesce(sum(state = 'ok' AND country IS NOT NULL), 0) AS placed, coalesce(sum(state = 'ok' AND faces IS NULL AND kind = ''), 0) AS faceless FROM photos WHERE state <> 'small'`).get();
     return { ...n, roots: Object.fromEntries(this.all("SELECT root, count(*) AS n FROM photos WHERE state <> 'small' GROUP BY root").map((r) => [r.root, r.n])) };
   }
 
   picture(id) {
-    return this.sql.picture.get(id)?.jpg || null;
+    return this.sql.picture.get(id)?.webp || null;
   }
 
   get(id) {

@@ -124,7 +124,7 @@ const DO = {
   /**
    * All that photo search needs of one photo, from opening it once.
    * @param most of the preview, on its longer side; `faces` the same of the dots in which faces are looked for, 0 for none
-   * @returns { w, h, preview: jpg, views: [its middle, all of it] as 224 x 224 x 3 bytes, gray: 17 x 16, sharp, big: { w, h, rgb } }
+   * @returns { w, h, preview: webp, views: [its middle, all of it] as 224 x 224 x 3 bytes, gray: 17 x 16, sharp, big: { w, h, rgb } }
    */
   async photo({ bytes, most = 400, faces = 0, only = '' }) {
     const img = await decode(bytes), W = img.width, H = img.height, dots = (c) => c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
@@ -146,7 +146,7 @@ const DO = {
         const at = y * w + i, edge = 4 * g[at] - g[at - 1] - g[at + 1] - g[at - w] - g[at + w];
         (sum += edge), (square += edge * edge), n++;
       }
-      return { ...out, preview: await bytesOf(preview, 'jpg', 0.74), views: [rgb(mid), rgb(sized(img, S, S, '#ffffff'))], gray: Uint8Array.from(gray(sized(img, 17, 16, '#ffffff'))), sharp: n ? square / n - (sum / n) ** 2 : 0 };
+      return { ...out, preview: await bytesOf(preview, 'webp', 0.72), views: [rgb(mid), rgb(sized(img, S, S, '#ffffff'))], gray: Uint8Array.from(gray(sized(img, 17, 16, '#ffffff'))), sharp: n ? square / n - (sum / n) ** 2 : 0 };
     } finally {
       img.close?.();
     }

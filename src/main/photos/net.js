@@ -86,6 +86,15 @@ class Speech {
 async function unpack(from, to) {
   const get = clip.weights(await fs.promises.readFile(from));
   for (const [name, make] of [['sight.onnx', clip.sight], ['text.onnx', clip.text], ['rows.bin', clip.table]]) await fs.promises.writeFile(path.join(to, name), make(get));
+  await usual(to);
+}
+
+/** The directions of the usual things (common.js), worked out once. */
+async function usual(dir) {
+  const { ways } = require('./find'), s = await Speech.open(dir), all = [];
+  for (const c of require('./common')) all.push(await s.say(ways(c)));
+  await s.close();
+  await fs.promises.writeFile(path.join(dir, 'usual.bin'), Buffer.concat(all.map((v) => Buffer.from(v.buffer))));
 }
 
 module.exports = { ort, load, unit, Sight, Speech, unpack };

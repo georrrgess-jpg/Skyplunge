@@ -63,16 +63,16 @@ class Worker {
 
 class Photos extends EventEmitter {
   /**
-   * @param deps { dir, spawn('worker' | 'eyes'), darkroom, calm(what) gives the hidden page the lowest priority, through(file) => PNG, usual() the Pictures
+   * @param deps { dir, leave() folders that are never looked into, spawn('worker' | 'eyes'), darkroom, calm(what) gives the hidden page the lowest priority, through(file) => PNG, usual() the Pictures
    *   folders, safe, fetch, wanted(), faces() the switches, idle() seconds, plugged(), may() whether Bob and the PC have time, now, away seconds }
    */
   constructor(deps) {
     super();
-    Object.assign(this, { now: Date.now, calm() {}, may: () => true, through: null, awayFor: AWAY_S, ...deps });
+    Object.assign(this, { now: Date.now, calm() {}, may: () => true, through: null, leave: () => [], awayFor: AWAY_S, ...deps });
     this.file = path.join(this.dir, 'photos.db');
     this.config = path.join(this.dir, 'photos.json');
     const kept = read(this.config) || {}, list = (l) => (Array.isArray(l) ? l.filter((d) => typeof d === 'string' && path.isAbsolute(d)) : []);
-    this.kept = { added: list(kept.added), without: list(kept.without), albums: Array.isArray(kept.albums) ? kept.albums.filter((a) => a && typeof a.dir === 'string') : [], scanned: Number(kept.scanned) || 0 };
+    this.kept = { added: list(kept.added), without: list(kept.without), scanned: Number(kept.scanned) || 0 };
     this.models = new Models({ dir: path.join(this.dir, 'photo-models'), fetch: this.fetch, unpack: (from, to) => this.unpack(from, to) });
     this.people = new Faces({ file: path.join(this.dir, 'faces.bin'), safe: this.safe });
     this.worker = new Worker(this.spawn, 'worker');
@@ -217,7 +217,7 @@ class Photos extends EventEmitter {
     if (!this.wanted()) return null;
     this.scanning = true;
     try {
-      const roots = this.roots(), n = await this.ask('scan', { roots: roots.filter((r) => r.on).map((r) => r.dir), skip: [...roots.filter((r) => !r.on).map((r) => r.dir), ...this.kept.albums.map((a) => a.dir)], hurry: quick || !!this.hurried }, 0);
+      const roots = this.roots(), n = await this.ask('scan', { roots: roots.filter((r) => r.on).map((r) => r.dir), skip: [...roots.filter((r) => !r.on).map((r) => r.dir), ...this.leave()], hurry: quick || !!this.hurried }, 0);
       if (n) this.save({ scanned: this.now() }), this.note({ numbers: n });
       return n;
     } finally {
@@ -269,12 +269,15 @@ class Photos extends EventEmitter {
 
   /** Opens one photo. @returns what the hidden page made of it, or { state } when it cannot be seen */
   async develop(p, faces) {
+    const ext = path.extname(p.path).toLowerCase();
     try {
       if (!this.includes(p.path)) return { state: 'gone' };
       const s = await fs.promises.stat(p.path).catch(() => null);
       if (!s) return { state: 'gone' };
       if (s.size !== p.size || Math.abs(s.mtimeMs - p.mtime) > 1) return { state: 'later' }; // it has just been changed; the next look finds it
       if (process.platform === 'win32' && s.blocks === 0 && s.size > 4096) return { state: 'cloud' };
+      // Without the part for HEIC every single one would start Windows' own script in vain.
+      if ((this.cannot?.get(ext) || 0) >= 3) return { state: 'format' };
       const bytes = THROUGH.test(p.path) && this.through ? await this.through(p.path) : new Uint8Array(await fs.promises.readFile(p.path));
       if (this.stopped) return { state: 'later' };
       this.calm();
@@ -282,7 +285,10 @@ class Photos extends EventEmitter {
     } catch (e) {
       if (this.stopped) return { state: 'later' };
       if (['EBUSY', 'EPERM', 'EACCES', 'ETIMEDOUT'].includes(e.code)) return { state: 'later' }; // in use
-      if (/^Windows can’t open/.test(e.message)) return { state: 'format' };
+      if (/^Windows can’t open/.test(e.message)) {
+        (this.cannot ||= new Map()).set(ext, (this.cannot.get(ext) || 0) + 1);
+        return { state: 'format' };
+      }
       return { state: 'failed' };
     }
   }
@@ -291,7 +297,7 @@ class Photos extends EventEmitter {
     if (got.state) {
       if (got.state === 'gone') return this.ask('forget', { ids: [p.id] });
       if (faces) return this.ask('faces', { id: p.id, n: 0 });
-      return this.ask('mark', { id: p.id, state: got.state === 'later' ? 'failed' : got.state });
+      return this.ask('mark', { id: p.id, state: got.state });
     }
     try {
       if (faces) {
@@ -308,6 +314,13 @@ class Photos extends EventEmitter {
       if (e.fell || /too long/.test(e.message)) return this.ask(faces ? 'faces' : 'mark', { id: p.id, state: 'failed', n: 0 }); // it was too much for it
       throw e;
     }
+  }
+
+  /** Once more with those that could not be opened, as after the part for HEIC has been installed. */
+  async again() {
+    this.cannot = null;
+    this.note({ numbers: await this.ask('again') });
+    this.hurry(true);
   }
 
   // --- questions -----------------------------------------------------------------------------------------
