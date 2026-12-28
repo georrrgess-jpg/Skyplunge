@@ -149,7 +149,7 @@ const MOVES = [
   ['aside', "(?:(?:get|move|go|hop|jump|scoot|step)(?: a bit| yourself)? )?out of (?:the|my) way|you(?:'re| are) (?:in (?:the|my) way|blocking (?:me|my (?:view|screen)|the (?:view|text|button|screen|video)))|(?:move|scoot|budge|shove|slide)(?: (?:over|aside|a bit|up|along|away|somewhere else))+|step aside|i can't see (?:behind|because of) you|budge", 'out'],
   ['more', "keep (?:going|it up|playing|running|bouncing|moving|on|dancing|spinning|rolling|flipping)(?: around)?|don't stop(?: (?:dancing|jumping|playing|now))?|encore", 'out'],
   ['more', "(?:one )?more(?: (?:of that|times?))?|again|(?:do|try) (?:it|that|this) (?:again|once more|one more time)|once more|another one|one more|(?:go|carry) on|continue|that again|and again|keep going", 'near'],
-  ['here', "come (?:(?:on|right|back|over|straight) )*(?:back|over|closer|here|down|up|out|to me|to my (?:mouse|cursor|pointer)|near me|this way|back here|next to me)(?: here)?|over here|here(?: boy| bob)|(?:get|jump|hop) (?:over |down |up |back |out )*here|(?:sit|stay|stand) (?:next to|beside|by|near) (?:me|my (?:mouse|cursor|pointer))", 'out'],
+  ['here', "come (?:(?:on|right|back|over|straight) )*(?:back|over|closer|here|down|up|out|to me|to my (?:mouse|cursor|pointer)|near me|this way|back here|next to me)(?: here)?|over here|here(?: boy| bob)|come (?:over )?(?:to|onto) this (?:screen|monitor|display)|(?:get|jump|hop) (?:over |down |up |back |out )*here|(?:sit|stay|stand) (?:next to|beside|by|near) (?:me|my (?:mouse|cursor|pointer))", 'out'],
   ['roam', "(?:go )?(?:(?:roam|wander|stroll)(?: (?:around|about|freely|free|everywhere|a bit|more))*|(?:walk|move|explore)(?: (?:around|about|freely|free|everywhere))+)(?: (?:on )?" + THE_SCREEN + ")?|do what(?:ever)? you (?:want|like)|stand up|play around|have fun|enjoy yourself|be free|hang out", 'out'],
   ['roam', 'play|explore|get up', 'near'],
 ].map(([what, words, sure]) => ({ what, re: whole(words), sure }));
@@ -213,7 +213,8 @@ const isStrong = (s) => STRONG.some((re) => re.test(s));
 
 /** Where on the screen, when it is he who is to go there. "Go to the top" is about a page as a rule, unless he has just been told where to go. */
 function sideOf(s, sent) {
-  const m = SIDE.exec(s);
+  const m = SIDE.exec(s), climbs = /^(?:(?:jump|hop|climb|leap)(?: back)? (down)|climb(?: back)? (up))$/.exec(s);
+  if (climbs) return climbs[1] ? 'bottom' : 'top';
   if (!m) return sent ? { up: 'top', down: 'bottom', left: 'left', right: 'right' }[BESIDE.exec(s)?.[1]] || THERE.exec(s)?.[1] : '';
   const [, verb, spot, kind, ofScreen] = m, vague = /^(?:top|bottom)$/.test(spot) && !ofScreen && !kind;
   return sent || (!vague && !(/^(?:get|step|slide|move)$/.test(verb) && !ofScreen)) ? spot : '';
