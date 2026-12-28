@@ -17,7 +17,7 @@ const ACTS = {
   aloud: { t: 'Read aloud', long: 'Read it aloud', icon: 'speak', pay: 'voice' },
   translate: { t: 'Translate', long: 'Translate it', icon: 'translation', pay: 'words' },
   explain: { t: 'Explain', long: 'Explain it in plain words', icon: 'bulb', pay: 'words' },
-  shorter: { t: 'Shorter', long: 'Say it in fewer words', icon: 'minus', pay: 'words' },
+  shorter: { t: 'Shorter', long: 'Say it in fewer words', icon: 'shrink', pay: 'words' },
   search: { t: 'Look up', long: 'Search the web for it', icon: 'search' },
   note: { t: 'Note', long: 'Keep it as a note on the screen', icon: 'pin' },
   ask: { t: 'Ask', long: 'Ask me about it', icon: 'spark', opens: true, pay: 'job' },

@@ -52,8 +52,8 @@ export function atMouse(section, { get, set, ask }) {
   shape.setAttribute('class', 'shape');
   shape.setAttribute('viewBox', '-170 -170 340 340');
   shape.setAttribute('aria-hidden', 'true');
-  const { parts, buttons } = drawPlaces(shape), hubName = h('b', {}), hubAbout = h('span', {});
-  wheel.append(shape, h('div', { class: 'hub', 'aria-hidden': 'true' }, hubName, hubAbout), ...buttons);
+  const { parts, buttons } = drawPlaces(shape), hubName = h('b', {});
+  wheel.append(shape, h('div', { class: 'hub', 'aria-hidden': 'true' }, hubName), ...buttons);
   const kinds = h('div', { class: 'sr-kinds', role: 'tablist', 'aria-label': 'What you point at', 'aria-orientation': 'vertical' }), spare = h('div', { class: 'sr-spare' }), told = h('p', { class: 'sr-told' }), foot = h('div', { class: 'sr-foot' }), used = h('p', { class: 'sr-used' }), wipe = h('div', { class: 'sr-foot' });
   const now = () => s.kinds.find((k) => k.id === kind);
   const placed = (id) => now().places.findIndex((p) => p.id === id);
@@ -142,9 +142,8 @@ export function atMouse(section, { get, set, ask }) {
 
   function draw() {
     const k = now();
-    kinds.replaceChildren(...s.kinds.map((x) => h('button', { type: 'button', role: 'tab', id: `sr-${x.id}`, 'aria-selected': x.id === kind, 'aria-controls': 'sr-panel', tabindex: x.id === kind ? 0 : -1, title: x.about, onclick: () => choose(x.id) }, icon(...ICONS[SIGNS[x.id]]), h('span', {}, x.name), x.own && h('i', { class: 'sr-own', role: 'img', 'aria-label': 'changed by you' }))));
+    kinds.replaceChildren(...s.kinds.map((x) => h('button', { type: 'button', role: 'tab', id: `sr-${x.id}`, 'aria-selected': String(x.id === kind), 'aria-controls': 'sr-panel', tabindex: x.id === kind ? 0 : -1, title: x.about, onclick: () => choose(x.id) }, icon(...ICONS[SIGNS[x.id]]), h('span', {}, x.name), x.own && h('i', { class: 'sr-own', role: 'img', 'aria-label': 'changed by you' }))));
     hubName.textContent = k.name;
-    hubAbout.textContent = k.about.split(',')[0];
     k.places.forEach((p, i) => {
       const b = buttons[i];
       b.className = 'place';
@@ -159,7 +158,7 @@ export function atMouse(section, { get, set, ask }) {
       return b;
     })] : []));
     foot.replaceChildren(...[button('Try it here', () => ask('try'), 'quiet'), k.own && button('As it was at first', async () => (take(await ask('usual', { kind })), say(`${k.name} is as it was at first.`)), 'quiet')].filter(Boolean));
-    used.textContent = s.total ? `You’ve opened the ring ${times(s.total)}, ${times(k.opened)} on ${/^[aeiou]/i.test(k.name) ? 'an' : 'a'} ${k.name.toLowerCase()}. I count on this PC which places you use, and nothing else.` : 'Here you’ll see which places you use. I count that on this PC, and nothing else.';
+    used.textContent = s.total ? `You’ve opened the ring ${times(s.total)}${k.opened ? `, ${k.opened === s.total ? 'always' : times(k.opened)} for this` : ''}. I count on this PC which places you use, and nothing else.` : 'Here you’ll see which places you use. I count that on this PC, and nothing else.';
     wipe.replaceChildren(...(s.total ? [sure('Delete the counts', 'Delete them all?', 'Delete', async () => (take(await ask('forget')), say('The counts are gone.')), { kind: 'quiet' })] : []));
     pick(null);
   }

@@ -1,6 +1,5 @@
 /* "At your mouse" in the settings; see settings-ring.js, and ring-shape.css for the ring itself. */
-#s-ring .card + .card { margin-top: var(--gap-3); }
-.sr-edit h3 { margin: 0; padding: var(--gap-3) 0; font-size: var(--t-3); font-weight: var(--w-3); }
+#settings .sr-edit h3 { margin: 0; padding: var(--gap-3) 0; font-size: var(--t-3); font-weight: var(--w-3); }
 .sr-all { display: grid; grid-template-columns: minmax(150px, 176px) minmax(0, 1fr); gap: var(--gap-4); align-items: start; }
 .sr-kinds { display: grid; gap: 2px; }
 .sr-kinds button { display: flex; align-items: center; gap: var(--gap-2); min-height: max(34px, var(--hit)); padding: 0 var(--gap-3); border-radius: var(--r-2); background: none; color: var(--cream); font-size: var(--t-2); font-weight: var(--w-2); text-align: left; }

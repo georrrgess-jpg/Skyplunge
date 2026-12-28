@@ -243,7 +243,6 @@ module.exports = (ctx) => {
     prices: () => ({ cost: right().cost, voice: speaker?.mode?.() || 'off', picture: () => ctx.parts.art?.maker?.price({ quality: 'medium', size: [1024, 1024], inputs: 1 }) || 0 }),
     settings: () => ({ sets: settings.get('ringSets'), signs: settings.get('ringSigns') }),
     screens: () => screen.getAllDisplays?.().length,
-    did: (d) => (times = [...times.slice(-49), d]),
   });
   function press(how = 'key') {
     if (settings.get('ring') === false || over) return false;
