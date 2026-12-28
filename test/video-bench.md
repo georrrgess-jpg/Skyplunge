@@ -33,7 +33,8 @@ Run on Linux, without a real model, without YouTube or Vimeo, and with pretended
 - The very first try gave 5 of 15. Part of that was the pretended desk, part was real and is mended: a namesake in another menu was pressed, a renamed box was never found, a button without a visible effect was taken for a missing one, and looking through all menus came before looking in the right one.
 - Because the 15 were used for mending, five more were written afterwards, all for older versions with two to four renamed things each: 5 of 5 went through at the first try, 29 of 29 actions, 11 questions to the model in the first run and none in the second and third.
 - Looking for a new name takes 5 to 9 seconds, since the menus are opened one after the other.
-- Of 103 steps, 80 are found by the words alone, without a model. Stills are taken there.
+- Of the 103 steps, 80 are found by the words alone, without a model. Stills are taken there.
+- "Asked of the user" leaves out the questions about a matter of taste, where he is meant to stop.
 
 ## What this does not say
 
