@@ -12,7 +12,7 @@ async function readDocument(file, fields, { signal } = {}) {
   if (signal?.aborted) throw stopped();
   assertLocalPath(file);
   const kind = kindOf(file);
-  if (!extensions.includes(kind) || !canRead(file)) throw new Error('This file type is not supported in evidence tables.');
+  if (!extensions.includes(kind) || !canRead(file)) throw new Error('I can’t read that kind of file for a table. PDF, Word, Excel, PowerPoint, CSV and text files work.');
   if (!Array.isArray(fields) || fields.length > 100 || fields.some((f) => typeof f !== 'string' || f.length > 220)) {
     throw new Error('Use up to 100 columns with short names.');
   }

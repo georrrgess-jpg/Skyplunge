@@ -112,6 +112,18 @@ test('One press hands the files on, once, and only to what was offered', async (
   await assert.rejects(r.call('use', { id: again.id, tool: again.best.tool }), /once more/);
 });
 
+test('A drop on the page of one tool goes to that tool only, and what it can’t read is named', async (t) => {
+  const r = rig(t), bill = r.file('bill.txt', invoice(1, 1)), song = r.file('song.mp3', 'x');
+  assert.deepEqual(r.api.take({ tool: 'evidence', files: [bill] }), { page: 'evidence' });
+  assert.deepEqual(r.given, [{ tool: 'evidence', files: [bill] }]);
+  assert.throws(() => r.api.take({ tool: 'evidence', files: [song] }), /song\.mp3.*What works/);
+  assert.throws(() => r.api.take({ tool: 'paperwork', files: [bill, bill] }), /One file at a time/);
+  assert.throws(() => r.api.take({ tool: 'constructor', files: [bill] }), /once more/);
+  r.visible = false;
+  assert.throws(() => r.api.take({ tool: 'evidence', files: [bill] }), /once more/);
+  assert.equal(r.given.length, 1);
+});
+
 test('The last five documents: newest first, each once, still there tomorrow, opened and forgotten with a way back', async (t) => {
   const r = rig(t), files = Array.from({ length: 7 }, (_, i) => r.file('text ' + i + '.txt', long(3)));
   files.forEach((f, i) => r.part.used({ tool: 'manuscript', name: 'text ' + i + '.txt', files: [f] }));

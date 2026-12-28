@@ -74,6 +74,7 @@ test('Independent edits keep meaning, money, dates and amounts ahead of moves an
   assert.equal(select([4])[1], 'We must pay $825 by June 2, 2027.');
   assert.match(draft(r, [4]), /June 2, 2027.*June 8, 2027/);
   assert.doesNotMatch(draft(r, [4]), /\$825/);
+  assert.match(draft(compare(doc('Either side may object within three days of delivery.'), doc('Either side may object within ten days of delivery.')), []), /“may object within three days of delivery” is now “may object within ten days of delivery”\./);
   assert.throws(() => decide(r, [999]), /once more/);
   const xml = book(marked(r, [3])).get('word/document.xml');
   assert.match(xml, /3\. Kept as it was/);
@@ -92,6 +93,7 @@ test('Numbers in words count, a time span is a deadline and comes before dates a
   assert.equal(say(['The rent is $1,200 a month.', 'The lease runs for 12 months.', 'Pets are allowed.'], ['The rent is $1,350 a month.', 'The lease runs for 24 months.', 'Pets are not allowed.']).gist,
     'They forbade pets, raised the rent to $1,350 and made the lease longer (24 instead of 12 months).');
   assert.equal(say('Pay within ten days of the invoice.', 'Pay within three days of the invoice.').gist, 'They made the time to pay shorter (three instead of ten days).');
+  assert.equal(say('You may deliver on any day.', 'You must deliver on any day.').gist, 'They now say “must deliver” instead of “may”.');
   assert.equal(say('Pets are not allowed.', 'Pets are allowed.').gist, 'They allowed pets.');
   assert.equal(say('The  same text', 'The same text').gist, 'They changed only how it looks, not what it says.');
   assert.equal(say('Same', 'Same').gist, '');
@@ -361,10 +363,30 @@ test('One reviewed, bounded explanation request, no tools or retries, no text fr
   assert.throws(() => prepare(r.ctx,compare(doc('Password: abc'),doc('Password: xyz'))), /suitable/);
 });
 
-test('Stale private visits, protected paragraphs and interrupted work cannot be used for a save', async (t) => {
+test('One file dropped alone waits for the other: it is the newer one, unless the earlier one is what is missing', async (t) => {
+  const r = rig(t), old = r.file('Earlier.txt', before), next = r.file('Newer.txt', after);
+  r.part.give([next]);
+  assert.deepEqual((await r.call('given')).files.map((f) => f?.name), [undefined, 'Newer.txt']);
+  r.part.give([old]);
+  assert.deepEqual((await r.call('given')).files.map((f) => f?.name), ['Earlier.txt', 'Newer.txt']);
+  assert.ok((await r.call('compare')).changes.length > 0);
+});
+
+test('A contract gets its tracked copy too: each clause was decided by a person, and Word can take it back', async (t) => {
+  const r = rig(t), old = ['Supply agreement', 'Terms and conditions', 'The supplier may deliver on any working day.', 'Either side may object within three days.'].join('\n');
+  await r.choose([r.file('old.txt', old), r.file('new.txt', old.replace('may deliver', 'must deliver').replace('three', 'ten'))]);
+  const c = await r.call('compare');
+  assert.equal(c.tracked, true);
+  r.target(r.file('decided.docx'));
+  await r.call('save', { id: c.id, tracked: true, omit: [1] });
+  const text = (await require('../src/main/library/revisions').read(r.file('decided.docx'))).paragraphs.map((p) => p.text).join('\n');
+  assert.match(text, /may deliver[^]*within ten days/);
+});
+
+test('Stale private visits, paragraphs that Word itself holds together, and interrupted work cannot be used for a save', async (t) => {
   const r = rig(t), a = r.file('a.txt', before), b = r.file('b.txt', after);
   const result = compare(doc(before), doc(after));
-  assert.throws(() => operations({ paragraphs: [{ id: 'p1', text: before, protected: true }] }, result, []), /without spoiling/);
+  assert.throws(() => operations({ paragraphs: [{ id: 'p1', text: before, protected: true, hard: true }] }, result, []), /without spoiling/);
   await r.choose([a,b]);
   const request = r.call('compare');
   r.call('stop');

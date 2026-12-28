@@ -219,7 +219,7 @@ export async function mount(el, { call, on, ui, ask: other, open, detail }) {
     let way = report.tracked && omit.size < report.changes.length ? 'tracked' : 'marked';
     const choice = (value, title, text, off) => h('label', { class: 'dk-way' }, h('input', { type: 'radio', name: 'way', value, checked: way === value, disabled: off, onchange: () => (way = value) }), h('b', {}, title), h('span', {}, text));
     ui.dialog({ title: 'Which kind of copy?', text: 'Both of your files stay as they are.', body: h('div', { class: 'dk-ways' },
-      choice('tracked', 'Word, with tracked changes', report.tracked ? 'Looks like your version. Whoever opens it can take or refuse each change.' : 'Not possible here: that needs a Word or text file as the earlier version.', !report.tracked || omit.size === report.changes.length),
+      choice('tracked', 'Word, with tracked changes', report.tracked ? 'Looks like your version. Whoever opens it can take or refuse each change.' : /\.(docx|txt)$/i.test(name(state.files[0])) ? 'Not possible here: something changed in a table or another part that has to stay as it is.' : 'Not possible here: that needs a Word or text file as the earlier version.', !report.tracked || omit.size === report.changes.length),
       choice('marked', 'A copy to read, with the changes marked', 'It does not look like the original. A list at the end says what you kept.')),
     acts: (close) => ui.acts({ other: button('Cancel', () => close()), main: button('Choose where to save', () => { close(); write1(way); }, 'main') }) });
   }

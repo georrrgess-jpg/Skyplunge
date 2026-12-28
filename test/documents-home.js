@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { EventEmitter } = require('node:events');
-const { playwright } = require('./access-checks');
+const { faint, look, nameless, playwright, settle } = require('./access-checks');
 const { easeOf } = require('../src/main/ease');
 
 const tool = playwright(), PARTS = ['changes', 'manuscript', 'evidence', 'paperwork', 'documents'], ROOT = path.join(__dirname, '..');
@@ -15,7 +15,7 @@ async function open(t, { page = 'documents', width = 1180, height = 860, theme =
   const browser = await tool.chromium.launch();
   t.after(() => browser.close());
   const p = await browser.newPage({ viewport: { width, height } }), errors = [], calls = [], said = [], pages = {}, state = { picked: [], target: '', sent: [], opened: [] };
-  p.setDefaultTimeout(8000);
+  p.setDefaultTimeout(20000);
   p.on('pageerror', (e) => errors.push(e.message));
   p.on('console', (m) => m.type() === 'error' && !/Failed to load resource/.test(m.text()) && errors.push(m.text()));
   const win = Object.assign(new EventEmitter(), { webContents: new EventEmitter(), isVisible: () => true, isFocused: () => true, isDestroyed: () => false, setContentProtection() {}, show() {}, focus() {}, getNativeWindowHandle: () => Buffer.alloc(8) });
@@ -68,4 +68,24 @@ async function open(t, { page = 'documents', width = 1180, height = 860, theme =
     fine: () => assert.deepEqual(errors, []),
     shot: async (name) => { await p.evaluate(() => document.fonts.ready); await p.waitForTimeout(350); await p.screenshot({ path: name }); } };
 }
-module.exports = { open, tool, skip: tool ? false : 'Playwright is not installed' };
+/** What holds for every page and every size: names, sizes, nothing cut off or wider than its place, readable writing. */
+async function clean(r, name, { least = 4.5 } = {}) {
+  const { p } = r;
+  await p.evaluate(() => document.fonts.ready);
+  await settle(p);
+  r.fine();
+  assert.deepEqual((await nameless(p)).bad, [], name + ': without a name');
+  assert.doesNotMatch(await p.locator('#page').innerText(), /\b(?:undefined|null|NaN|\[object)\b/, name);
+  const seen = await p.evaluate(look);
+  assert.ok(seen.wide <= 1, `${name}: ${seen.wide} px wider than the window`);
+  // A mark in the middle of a sentence is as large as its words, as a link is.
+  const inline = await p.evaluate(() => [...document.querySelectorAll('.dk-mark')].map((e) => (e.getAttribute('aria-label') || e.textContent.trim()).slice(0, 50)));
+  assert.deepEqual([seen.cut, seen.small.filter((s) => !inline.some((x) => s.startsWith(x)))], [[], []], name + ': cut off, or too small to press');
+  r.reader ||= await p.context().browser().newPage();
+  // Words that lie half under an open card are read when it is closed.
+  const over = await p.evaluate(() => { const b = document.querySelector('.dk-bubble')?.getBoundingClientRect(); return b && { x: b.x, y: b.y, r: b.right, b: b.bottom }; });
+  const read = seen.words.filter((w) => !over || (w.x >= over.x && w.x + w.w <= over.r && w.y >= over.y && w.y + w.h <= over.b) || w.x > over.r || w.x + w.w < over.x || w.y > over.b || w.y + w.h < over.y);
+  assert.deepEqual(await faint(p, r.reader, read, least), [], name + ': hard to read');
+  if (process.env.BOB_DOCUMENTS_SHOTS) await r.shot(path.join(process.env.BOB_DOCUMENTS_SHOTS, name.replace(/\W+/g, '-') + '.png'));
+}
+module.exports = { open, clean, tool, skip: tool ? false : 'Playwright is not installed' };

@@ -45,7 +45,7 @@ async function parse({ data, kind }) {
   };
   if (kind === 'pdf') {
     await require('../library/pdf').pdf(buf, out, { see: (n) => scans.push(n) });
-    if (out.privateForm) throw new Problem('Private Paperwork forms aren’t available for comparison.');
+    if (out.privateForm) throw new Problem('This is a form I filled in for you, so I leave its answers alone. Compare the empty form instead.');
     if (page >= 500) warnings.push('Only the first 500 PDF pages were read.');
   } else if (['xlsx', 'docx', 'rtf'].includes(kind)) ({ xlsx, docx, rtf })[kind](buf, out);
   else if (['csv', 'tsv', 'txt', 'md', 'markdown'].includes(kind)) {

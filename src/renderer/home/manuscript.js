@@ -285,8 +285,8 @@ export async function mount(el, { call, on, ui, go: leaveTo, ask: other, open, d
     const say = ui.area({ rows: 3, maxlength: 1200, value: wish.request || '', placeholder: job === 'fact' ? 'The answer to a request takes 5 days now.' : job === 'chapter' ? 'Working from home: when it is possible, and whom to tell.' : 'For example names, or words you like.' });
     body.append(ui.field(job === 'fact' ? 'What is new?' : job === 'chapter' ? 'What is the chapter about?' : 'Anything I should know? You can leave this empty.', say));
     if (job === 'fact' || job === 'chapter') first = say;
-    if (!['brief', 'contradictions', 'chapter'].includes(job)) body.append(h('label', { class: 'check' }, h('input', { type: 'checkbox', onchange: (e) => (data.allowProtected = e.target.checked) }), h('span', {}, 'Also change quotes, legal text, formulas and tables')));
-    if (state.review?.all > 0 && reviewing()) body.append(h('label', { class: 'check' }, h('input', { type: 'checkbox', onchange: (e) => (data.original = e.target.checked) }), h('span', {}, 'Start again from my own text instead of what I kept so far')));
+    if (!['brief', 'contradictions', 'chapter'].includes(job)) body.append(h('label', { class: 'dk-tick' }, h('input', { type: 'checkbox', onchange: (e) => (data.allowProtected = e.target.checked) }), h('span', {}, 'Also change quotes, legal text, formulas and tables')));
+    if (state.review?.all > 0 && reviewing()) body.append(h('label', { class: 'dk-tick' }, h('input', { type: 'checkbox', onchange: (e) => (data.original = e.target.checked) }), h('span', {}, 'Start again from my own text instead of what I kept so far')));
     pay(title, text, body, cost, () => ({ ...data, request: say.value.trim() }), 'Start', known?.usd, first);
   }
   const resume = () => { const r = state.review; pay(JOBS[r.job]?.[0] || 'Go on', 'I go on where I stopped.', h('div', {}), note('You see the price before I start.', 'cost'), () => ({ resume: true }), 'Go on'); };

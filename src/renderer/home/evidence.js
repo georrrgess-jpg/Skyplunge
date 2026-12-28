@@ -184,7 +184,7 @@ export async function mount(el, { call, on, ui, open, detail, go, ask: other }) 
   }
   function save(t) {
     const more = h('input', { type: 'checkbox', checked: true });
-    box = ui.dialog({ title: 'Save for Excel', text: `All ${t.total} rows, also those that are hidden just now. What I didn’t find stays empty.`, body: h('label', { class: 'ev-tick' }, more, h('span', {}, 'With the sentences and the places they stand')),
+    box = ui.dialog({ title: 'Save for Excel', text: `All ${t.total} rows, also those that are hidden just now. What I didn’t find stays empty.`, body: h('label', { class: 'dk-tick' }, more, h('span', {}, 'With the sentences and the places they stand')),
       acts: (close) => ui.acts({ other: button('Cancel', () => close()), main: button('Choose where to save', async () => {
         close();
         const got = await work('Writing the table…', () => ask('save', { id: t.id, sources: more.checked }));

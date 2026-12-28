@@ -61,7 +61,7 @@ function clause(c, row) {
     const yes = was && !no && LET.exec(flat(after.text));
     if (yes) return 'allowed ' + lower(yes[1]);
     if (c.kind !== 'meaning') return null;
-    const next = flat(after.text.slice(after.at + part.b.length)).split(' ').filter(Boolean).slice(0, 3).join(' ').replace(/[,:]+$/, '').replace(/(?:\s+(?:for|of|to|the|a|an|in|on|at|by|and|or|with|from))+$/i, '');
+    const next = flat(after.text.slice(after.at + part.b.length)).split(' ').filter(Boolean).slice(0, 3).join(' ').replace(/[,:]+$/, '').replace(/(?:\s+(?:for|of|to|the|a|an|in|on|at|by|and|or|with|from|any|each|every|all|this|that|its|their|our|your))+$/i, '');
     if (!b) return 'took out “' + cut(a, 40) + '”';
     const says = 'now say “' + cut(flat(b + ' ' + next), 50) + '”';
     return a ? says + ' instead of “' + cut(a, 30) + '”' : says;

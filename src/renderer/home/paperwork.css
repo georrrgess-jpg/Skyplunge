@@ -19,16 +19,13 @@
 .pw-row + .pw-row { margin-top: 8px; }
 .pw-row[data-is='sure'], .pw-row[data-is='ok'] { border-left-color: var(--mint); }
 .pw-row[data-is='guess'] { border-left-color: var(--amber); background: color-mix(in srgb, var(--kit-paper-here) 15%, var(--fill)); }
-.pw-row label:not(.pw-tick) b { display: block; margin-bottom: 5px; font-size: var(--t-2); font-weight: var(--w-2); line-height: 1.4; overflow-wrap: anywhere; }
+.pw-row label:not(.dk-tick) b { display: block; margin-bottom: 5px; font-size: var(--t-2); font-weight: var(--w-2); line-height: 1.4; overflow-wrap: anywhere; }
 .pw-row .input { width: 100%; max-width: none; }
 .pw-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--gap-2); min-height: 24px; margin-top: 6px; font-size: var(--t-1); line-height: 1.5; color: var(--dust); }
 .pw-foot .btn { color: var(--cream); }
 .pw-foot[hidden], .pw-yes[hidden] { display: none; }
 .pw-foot i { display: inline-flex; align-items: center; gap: 5px; font-style: normal; font-weight: var(--w-2); color: var(--mint); }
 .pw-foot svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
-.pw-tick { display: flex; align-items: flex-start; gap: 10px; min-height: var(--hit); padding: 5px 0; font-size: var(--t-3); line-height: var(--lh); cursor: pointer; }
-.pw-tick input { flex: none; width: 18px; height: 18px; margin-top: 2px; accent-color: var(--area); }
-.pw-tick small { display: block; font-size: var(--t-1); color: var(--dust); }
 .pw-yours { margin: var(--gap-3) 4px 4px; padding: 10px 12px; font-size: var(--t-2); line-height: var(--lh); color: var(--dust); }
 .pw-yours b { color: var(--cream); font-weight: var(--w-2); }
 .pw-labels { max-height: 42vh; overflow: auto; }

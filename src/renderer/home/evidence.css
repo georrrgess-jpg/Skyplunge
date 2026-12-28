@@ -44,7 +44,5 @@
 .ev-keys { display: flex; flex-wrap: wrap; gap: var(--gap-2); padding: 12px 6px; }
 .ev-excerpts { display: grid; gap: var(--gap-2); max-height: 44vh; overflow: auto; }
 .ev-excerpts blockquote { margin: 0; padding: 12px 14px; border-radius: var(--r-2); background: var(--fill); font-size: var(--t-2); line-height: var(--lh); white-space: pre-line; overflow-wrap: anywhere; }
-.ev-tick { display: flex; margin-top: var(--gap-3); align-items: center; gap: 10px; font-size: var(--t-3); line-height: var(--lh); cursor: pointer; }
-.ev-tick input { width: 18px; height: 18px; accent-color: var(--area); }
 @media (max-width: 860px) { .ev-board { max-height: 460px; } .ev-stage .dk-side { max-height: none; } }
 @media (forced-colors: active) { .ev-cell[aria-pressed='true'] { outline: 2px solid Highlight; outline-offset: -2px; } .ev-cell[data-is='gap'] { font-style: italic; } }

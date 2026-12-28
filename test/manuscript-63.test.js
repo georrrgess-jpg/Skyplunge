@@ -558,6 +558,39 @@ test('An inserted chapter stays where it was put when the next pass changes it, 
   } finally { r.leave(); }
 });
 
+test('What he noticed is a list with places, the changes are gone through one by one, and a chosen copy keeps the refused ones out',async () => {
+  const r = rig(answer);
+  r.file = path.join(r.dir,'Notes.txt');
+  r.dest = path.join(r.dir,'Notes copy.docx');
+  fs.writeFileSync(r.file,'Chapter 1\nWe recieve the letters.\nNothing here.\nChapter 2\nThe mail is is late.\nThey beleive it.');
+  const rev = (more) => ({ ...more,revision:r.call('view').revision });
+  try {
+    const v = await r.call('choose');
+    assert.deepEqual(v.doc.chapters.map((c) => c.n),[0,0],'nothing is suggested yet');
+    const typo = r.call('noticed',rev({ kind:'typo' }));
+    assert.deepEqual([typo.total,typo.rows.map((x) => [x.i,x.word,x.fix,x.at.chapter])],[2,[[1,'recieve','receive',v.doc.chapters[0].label],[5,'beleive','believe',v.doc.chapters[1].label]]]);
+    assert.deepEqual(r.call('noticed',rev({ kind:'typo',offset:40 })).rows,[]);
+    const done = await r.call('plain',rev());
+    assert.deepEqual(done.doc.chapters.map((c) => c.n),[1,2]);
+    // Forward and back through the changes, round the end.
+    const first = r.call('step',rev({ k:-1,by:1 })), places = [first];
+    while (places.length < 3) places.push(r.call('step',rev({ k:places.at(-1).k,by:1 })));
+    assert.deepEqual(places.map((x) => x.i),[1,4,5]);
+    assert.equal(r.call('step',rev({ k:places[2].k,by:1 })).k,first.k);
+    assert.equal(r.call('step',rev({ k:first.k,by:-1 })).k,places[2].k);
+    // No to one of them, then a copy with the rest worked in: the refused one stays out of it.
+    await r.call('decide',rev({ kind:'spelling',mode:'omit',k:places[2].k }));
+    const saved = await r.call('save',rev({ way:'accept' }));
+    assert.deepEqual([saved.tracked,saved.accepted],[0,2]);
+    assert.deepEqual((await revisions.read(r.dest)).paragraphs.map((p) => p.text).slice(1,6),['We receive the letters.','Nothing here.','Chapter 2','The mail is late.','They beleive it.']);
+    r.dest = path.join(r.dir,'Notes tracked.docx');
+    assert.deepEqual((({ tracked,accepted }) => [tracked,accepted])(await r.call('save',rev({ way:'track' }))),[2,0]);
+    // The text as a whole, in pieces that follow one another.
+    const text = r.call('read',rev({ from:0 }));
+    assert.deepEqual([text.from,text.next,text.total,text.rows.length],[0,null,6,6]);
+  } finally { r.leave(); }
+});
+
 test('Work from before 7.0 opens again, and a file from the door of Documents opens by itself',async () => {
   const r = rig(answer);
   r.file = path.join(r.dir,'Old.txt');

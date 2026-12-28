@@ -39,29 +39,33 @@ const short = (s, n = 110) => {
   const cleaned = legible(s).replace(/\s+/g, ' ').trim();
   return cleaned.length > n ? cleaned.slice(0, n - 1).trim() + '…' : cleaned;
 };
+/** A changed value with the few words round it, so that "three" and "ten" say what they are about in a mail too. */
+function round(row, c, end) {
+  const value = short(c[end]), i = row.parts.findIndex((p) => p.n === c.n), beside = (p) => (p && !p.n ? p.b || p.a : '');
+  if (!value || i < 0 || c.column || value.length > 60) return value;
+  const front = beside(row.parts[i - 1]).split(/(?<=[.!?])\s+/).at(-1).trim().split(/\s+/).slice(-3), back = beside(row.parts[i + 1]).split(/(?<=[.!?])\s/)[0].trim().split(/\s+/).slice(0, 3);
+  return [...front, value, ...back].filter(Boolean).join(' ').replace(/\s+([.,;:!?)])/g, '$1').replace(/[.,;:]+$/, '');
+}
 function draft(result, omit) {
-  const skipped = selected(result, omit);
+  const skipped = selected(result, omit), many = (skipped.size || result.changes.length) > 1;
   const focus = skipped.size ? result.changes.filter((c) => skipped.has(c.n)) : result.changes;
   const lines = focus.slice(0, 5).map((c) => {
-    const loc = short(c.where, 80) + (c.column ? ' · ' + short(c.column, 40) : '');
-    const row = result.rows[c.row];
+    const loc = short(c.where, 80) + (c.column ? ', ' + short(c.column, 40) : ''), row = result.rows[c.row];
     if (row.a?.sensitive || row.b?.sensitive || secretText(loc) || secretText((row.a?.text || '') + '\n' + (row.b?.text || ''))) {
       const line = (row.b || row.a).sheetRow;
-      return 'Could we review change ' + c.n + (line ? ' in row ' + line : '') + ' together?';
+      return 'Change ' + c.n + (line ? ' in row ' + line : '') + ', which I would rather go through with you in person.';
     }
-    const a = short(c.a), b = short(c.b);
-    const question = c.doubt ? 'Could you confirm the original wording? The scan is unclear.' :
-      c.kind === 'moved' ? 'Was moving this from ' + a + ' intentional?' :
-      c.kind === 'layout' ? 'Could you confirm the formatting change?' :
-      !a ? 'Could you clarify the addition of “' + b + '”?' :
-      !b ? 'Could you clarify why “' + a + '” was removed?' :
-      'Could you clarify the change from “' + a + '” to “' + b + '”?';
-    return loc + ' — ' + question;
+    const a = round(row, c, 'a'), b = round(row, c, 'b');
+    return loc + ': ' + (c.doubt ? 'I can’t read this for certain in the scan. What does it say?' :
+      c.kind === 'moved' ? 'this passage has moved here from ' + short(c.a) + '.' :
+      c.kind === 'layout' ? 'the layout is different here.' :
+      !a ? '“' + b + '” is new.' :
+      !b ? '“' + a + '” is gone.' :
+      '“' + a + '” is now “' + b + '”.');
   });
-  return 'Subject: A question about the revised version\n\nHello,\n\nThank you for sending the update. I’ve compared the two versions and would appreciate your help with ' +
-    (lines.length === 1 ? 'one detail.' : 'a few details.') + '\n\n' +
-    lines.map((s) => '• ' + s).join('\n') + (skipped.size ? '\n\nCould we keep the earlier version of ' +
-      (skipped.size === 1 ? 'that point' : 'those points') + ' for now?' : '') + '\n\nThanks for taking a look.\n\nBest regards,';
+  return 'Subject: Your new version\n\nHello,\n\nThank you for the new version. I compared it with the earlier one, and ' +
+    (skipped.size ? 'would like to keep ' + (many ? 'these points as they were:' : 'this point as it was:') : 'have a question about ' + (many ? 'these changes:' : 'this change:')) + '\n\n' +
+    lines.map((s) => '• ' + s).join('\n') + (skipped.size ? '\n\nIs that all right with you?' : '\n\nCould you tell me the reason?') + '\n\nBest regards,';
 }
 
 // A portable reading copy for scans, tables and other formats where the Word
@@ -93,6 +97,8 @@ function marked(result, omit) {
   });
 }
 
+// What only sounds like something to leave alone (a clause, a quotation, a source) may change here: a person has decided
+// each of these changes, and Word lets it be taken back. Fields, tables, objects and the like stay out of it.
 const unsupported = () => { throw Error('I can’t put these changes into the original without spoiling it. Take the copy to read instead.'); };
 function operations(doc, result, omit) {
   const paragraphs = doc.paragraphs.filter((p) => p.text.trim());
@@ -131,7 +137,7 @@ function operations(doc, result, omit) {
     const kind = accepted[0]?.kind || 'words';
     const reason = 'Two versions compared · ' + accepted.map((p) => '#' + p.n + ' ' + result.changes[p.n - 1].label).join(', ').slice(0, 180);
     if (!row.a) {
-      if (included && (anchor?.protected || row.b.tableRow)) unsupported();
+      if (included && (anchor?.hard || row.b.tableRow)) unsupported();
       if (included) edits.push({ afterId: anchor?.id ?? null, text, kind, reason });
       continue;
     }
@@ -144,13 +150,13 @@ function operations(doc, result, omit) {
     }
     if (accepted.some((p) => p.kind === 'layout' && p.a === p.b)) unsupported();
     if (included && text === original.text) continue;
-    if (!accepted.length || original.protected || (!text && original.numbered)) unsupported();
+    if (!accepted.length || original.hard || (!text && original.numbered)) unsupported();
     edits.push({ id: original.id, text: included ? text : '', kind, reason });
   }
   if (order.length !== paragraphs.length || new Set(order).size !== order.length) unsupported();
   const moved = order.some((id, i) => id !== paragraphs[i].id);
   if (moved) {
-    if (paragraphs.some((p) => p.protected || p.numbered)) unsupported();
+    if (paragraphs.some((p) => p.hard || p.numbered)) unsupported();
     let i = 0;
     return { edits, order: doc.paragraphs.map((p) => p.text.trim() ? order[i++] : p.id) };
   }
@@ -184,7 +190,7 @@ async function save({ result, sources, hash }, destination, { tracked, omit, che
   const temp = await fs.mkdtemp(path.join(path.dirname(destination), '.bob-'));
   const file = path.join(temp, 'review.docx');
   try {
-    const written = await revisions.write(source.file, file, edits, { sourceHash: hash, allowProtected: false, order, signal });
+    const written = await revisions.write(source.file, file, edits, { sourceHash: hash, allowProtected: true, order, signal });
     if (!written.verified) unsupported();
     await verify();
     return await publish(destination, file, options);

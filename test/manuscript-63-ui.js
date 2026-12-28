@@ -1,111 +1,86 @@
 'use strict';
-// Exercise the real Home page with synthetic private IPC and offline Chromium.
-require('./own-home');
-const { test, before, after } = require('node:test');
+// "Review a long text" in Bob's window, with the real reader and the real rounds behind it and a pretend model: what he
+// notices for free, a price before anything is sent, a click on the change itself, and a next round that goes on from it.
+const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { launch } = require('./ui-browser');
-const { DEFAULTS } = require('../src/main/settings');
-const { easeOf } = require('../src/main/ease');
-let browser;
-before(() => { browser = launch(); });
-after(() => browser.close());
+const fs = require('node:fs');
+const path = require('node:path');
+const { clean, open, skip } = require('./documents-home');
 
-function preload({ settings, ease }) {
-  const events = {}, calls = window.calls = [];
-  const map = { words:96500,pages:376,estimated:true,chapters:16,locked:43,counts:{outline:16,terms:42,numbers:1024,references:27,figures:4,claims:148,conflicts:3},
-    style:{voice:'First person',sentence:18,headings:'Mostly capitals',questions:11,vocabulary:['engine','deadline','risk']} };
-  const state = {revision:1,busy:'',doc:null,review:null};
-  const at = {i:5,page:2,chapter:'Chapter 1 · A practical introduction',excerpt:'The window is 14 days.'};
-  const other = {i:684,page:196,chapter:'Chapter 12 · What to expect',excerpt:'The window is 30 days.'};
-  const doc = {name:'Practical design · Winter edition.docx',map,original:map,proposed:false,chapters:[at.chapter,other.chapter]};
-  const group = {kind:'spelling',total:1,included:1,mode:'track'};
-  const review = {job:'consistent',stage:'done',usd:0.045,summary:'One spelling change. Check the renewal window.',total:1,included:1,groups:[group],issues:1};
-  window.notify = (data) => { for (const fn of events['home:event']) fn({ page:'manuscript',data }); };
-  window.bobApi = {
-    ease,on(name,fn) { (events[name] ||= []).push(fn); },send() {},
-    async invoke(name,req) {
-      if (name === 'settings:get') return settings;
-      if (name !== 'home:call') throw Error(name);
-      if (req.page === 'home' && req.name === 'start') return { page:'manuscript',pages:['start','settings','news','calendar','movies','manuscript','writing','dinner','history','connections'],state:{state:'ready'} };
-      if (req.page === 'home' && req.name === 'there') window.ready = true;
-      if (req.page !== 'manuscript') return { ok:true };
-      const out = (value) => ({ ok:true,value:structuredClone(value) });
-      const op = req.name, d = req.data?.data;
-      calls.push(op);
-      if (op === 'enter') return out('visit');
-      if (op === 'leave') return out();
-      if (req.data.id !== 'visit') throw Error('Stale visit');
-      if (op === 'choose') state.doc = doc;
-      if (op === 'browse') {
-        const rows = d.key === 'conflicts' ? [{ at,other,left:at.excerpt,right:other.excerpt,label:'Number' }] :
-          d.key === 'where' ? [{at:other,label:'Related passage'}] : [{at,label:at.chapter,level:1},{at:other,label:other.chapter,level:2}];
-        return out({total:rows.length,rows});
-      }
-      if (op === 'passage') return out({...at,text:'A paragraph with <script>inert</script> text.'});
-      if (op === 'estimate') return out({token:'preview',usd:0.24,remaining:0.75,seconds:104,workers:4,requests:19,pending:16,hasKey:true,job:d.job});
-      if (op === 'start') {
-        if (d.token !== 'preview') throw Error('Missing preview');
-        state.review = review;
-        state.doc.proposed = true;
-      }
-      if (op === 'group') return out({ total:1,rows:[d.kind === 'issues' ? {at,other,reason:'Check this window.'} :
-        {at,k:0,reason:'Correct the spelling.',text:'The window is 14 days.',before:'Teh window is 14 days.'}] });
-      if (op === 'decide') group.mode = d.mode;
-      if (op === 'save') return out({name:'Review.docx',tracked:0,accepted:1});
-      return out(state);
-    },
-  };
-}
+const chapters = ['Requests', 'Holidays', 'Travel'].map((title, i) => `CHAPTER ${i + 1}\n${title}\n` + [
+  `Whoever asks for ${title.toLowerCase()} gets an answer within ${i ? 'ten' : 'three'} days of the request.`,
+  'We recieve the form by mail and and keep it for one year in the office.',
+  `The office opens at nine and closes at five, and nobody answers ${title.toLowerCase()} questions at night.`].join('\n')).join('\n');
 
-for (const [width,look] of [[1190,'dark'],[465,'light']]) test('Long documents · map, passage, estimate, group and verified copy · ' + look, async (t) => {
-  const p = await browser.page(t);
-  const settings = {...DEFAULTS,look,onboarded:true,hasKey:true,motion:'less'};
-  await p.open('home',width,890,preload,{settings,ease:easeOf(settings,{}, {zoomed:true})});
-  const check = async (where) => {
-    await p.evaluate(async () => { await document.fonts.ready; await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); });
-    assert.deepEqual(p.errors,[]);
-    assert.deepEqual(await p.evaluate(() => {
-      const el = document.querySelector('.manuscript-page');
-      return [el.scrollWidth > el.clientWidth + 1,[...el.querySelectorAll('button')].filter((n) => !n.textContent.trim() && !n.getAttribute('aria-label')).length,
-        [...el.querySelectorAll('input,select,textarea')].some((n) => !n.closest('label') && !n.getAttribute('aria-label'))];
-    }),[false,0,false],where);
-    if (process.env.BOB_MANUSCRIPT_CAPTURE === where + '-' + look) console.log('SCREEN ' + (await p.screenshot()).toString('base64'));
-  };
-  const click = async (name) => {
-    const ok = await p.evaluate((name) => {
-      const el = [...document.querySelectorAll('.manuscript-page button, dialog button')].find((n) => n.textContent.startsWith(name));
-      el?.click();
-      return !!el;
-    },name);
-    assert.ok(ok,name);
-  };
-  await p.waitFor(() => document.querySelector('.ms-cover'));
-  await check('empty');
-  await click('Choose a document');
-  await p.waitFor(() => document.querySelector('.ms-map-row'));
-  await check('map');
-  await click('Possible conflicts');
-  await p.waitFor(() => document.querySelector('.ms-pair'));
-  await p.evaluate(() => document.querySelector('.ms-place').click());
-  await p.waitFor(() => document.querySelector('.ms-passage'));
-  assert.ok(await p.evaluate(() => !document.querySelector('.ms-passage script') && document.querySelector('.ms-passage').textContent.includes('<script>')));
-  await click('Where else?');
-  await p.waitFor(() => document.querySelector('.ms-panel')?.textContent.includes('Related passage'));
-  await click('Editing jobs');
-  await check('jobs');
-  await click('Check time & cost');
-  await p.waitFor(() => document.querySelector('.ms-preflight'));
-  assert.ok(await p.evaluate(() => !calls.includes('start')));
-  await check('estimate');
-  await click('Start review');
-  await p.waitFor(() => document.querySelector('.ms-diff'));
-  await check('review');
-  await click('Accept group');
-  await p.waitFor(() => document.querySelector('.ms-panel')?.textContent.includes('Applied directly'));
-  await click('Save Word copy');
-  await p.waitFor(() => document.querySelector('.daily-note')?.textContent.includes('Review.docx saved'));
-  await p.evaluate(() => window.notify({ expired:true }));
-  await p.waitFor(() => !document.querySelector('.ms-head'));
-  assert.equal(await p.evaluate(() => document.body.textContent.includes('Winter edition')),false);
-  assert.deepEqual(p.errors,[]);
+for (const [width, theme] of [[1180, 'light'], [520, 'dark']]) test(`a handbook read for free, mistakes put right, one kept, ${theme} at ${width}`, { skip, timeout: 60000 }, async (t) => {
+  const r = await open(t, { page: 'manuscript', width, theme }), { p } = r;
+  await p.getByText('Drop your text here').waitFor();
+  await clean(r, 'review ' + width);
+  await r.drop(r.file('Handbook.txt', chapters));
+  await p.locator('.dk-stage').waitFor();
+  await p.locator('.dk-mark.seen').first().waitFor();
+  await p.locator('.k-row, .row').filter({ hasText: 'Make it shorter' }).getByText(/cent|\$/).waitFor();
+  await clean(r, 'review text ' + width);
+  assert.equal(r.state.sent.length, 0);
+  // One kind of what he noticed: a list with the word and the place, and the first one is shown in the text.
+  await r.press(/Typing mistakes/);
+  await p.locator('.dk-item[data-hit]').first().waitFor();
+  assert.match(await p.locator('.dk-item[data-hit]').first().innerText(), /recieve → receive/);
+  assert.equal(await p.locator('.dk-mark.dk-at').innerText(), 'recieve');
+  await p.locator('.dk-mark.dk-at').click();
+  await p.locator('.dk-bubble').getByText(/receive/).first().waitFor();
+  await clean(r, 'review noticed ' + width);
+  await p.keyboard.press('Escape');
+  await r.press('Back to the chapters');
+  // All plain mistakes for nothing, then no to one of them by clicking it.
+  await r.press('Put the plain mistakes right');
+  await p.getByText('What I suggest').waitFor();
+  await p.locator('.dk-mark.dk-at').first().waitFor();
+  const before = await p.locator('.dk-mark.new, .dk-mark.old').count();
+  await clean(r, 'review suggestions ' + width);
+  await p.locator('.dk-mark.old').first().click();
+  await r.press('Keep mine');
+  await p.locator('.dk-mark.stays').first().waitFor();
+  assert.ok(await p.locator('.dk-mark.new, .dk-mark.old').count() < before);
+  await clean(r, 'review one kept ' + width);
+  r.state.target = path.join(r.dir, 'Handbook reviewed.docx');
+  await r.press('Save my copy');
+  await p.getByText('With the changes worked in').first().click();
+  await r.press('Choose where to save');
+  await p.getByText(/Saved as Handbook reviewed\.docx/).waitFor();
+  assert.ok(fs.statSync(r.state.target).size > 1000);
+  assert.equal(fs.readFileSync(path.join(r.dir, 'Handbook.txt'), 'utf8'), chapters);
+  assert.equal(r.state.sent.length, 0);
+  r.fine();
+});
+
+test('a paid job shows its price and waits for the yes; nothing goes out before', { skip, timeout: 50000 }, async (t) => {
+  const r = await open(t, { page: 'manuscript', once: async () => { throw Error('Offline'); } }), { p } = r;
+  await r.drop(r.file('Handbook.txt', chapters));
+  await p.locator('.dk-stage').waitFor();
+  const row = p.locator('.k-row, .row').filter({ hasText: 'Make it shorter' });
+  await row.getByText(/cent|\$/).waitFor();
+  await row.getByRole('button').click();
+  const box = p.locator('dialog[open]');
+  assert.match(await box.innerText(), /cent|\$/);
+  await clean(r, 'review price');
+  assert.equal(r.state.sent.length, 0);
+  await box.getByRole('button', { name: 'Cancel' }).click();
+  assert.equal(r.calls.some((c) => c.name === 'start'), false);
+  // The page belongs to one account. When that changes, nothing of the text stays on the screen.
+  await p.evaluate(() => window.tell({ page: 'manuscript', data: { expired: true } }));
+  await p.getByText('Your account was changed').waitFor();
+  assert.equal(await p.evaluate(() => document.body.textContent.includes('recieve')), false);
+  r.fine();
+});
+
+test('the example shows what he notices, without a key', { skip, timeout: 40000 }, async (t) => {
+  const r = await open(t, { page: 'manuscript', key: false }), { p } = r;
+  await r.press(/What I notice in a handbook/);
+  await p.locator('.dk-mark.seen').first().waitFor();
+  assert.match(await p.locator('.dk-side').innerText(), /What I noticed/);
+  await p.getByRole('searchbox', { name: 'Find in the text' }).or(p.locator('.dk-search input')).first().fill('zebra');
+  await p.keyboard.press('Enter');
+  await p.getByText('Nothing in the text fits that.').waitFor();
+  r.fine();
 });

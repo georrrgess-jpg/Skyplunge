@@ -528,6 +528,22 @@ test('a form asks for something new: it goes in, and is kept for next time only 
   assert.deepEqual([form.fields[1].key, form.fields[1].guess, form.values['own:Emergency contact']], ['own:Emergency contact', false, 'Aster Vale'], 'the next form gets it by itself');
 });
 
+test('a date of birth stands as the form wants it, and what belongs to one form only is not offered to keep', async () => {
+  const r = rig(), reader = r.ctx.paperwork.documents.openDocument;
+  r.enter();
+  await r.call('about', { confirmed: true, values: { birthDate: '1990-04-23' } });
+  const labels = ['Date of birth (MM/DD/YYYY)', 'Date of birth DD.MM.YYYY', 'Date of birth', 'Date', 'Message', 'School'];
+  r.ctx.paperwork.documents.openDocument = async (...args) => {
+    const source = await reader(...args);
+    source.fields = labels.map((label, i) => ({ ...source.fields[0], id: 'n' + i, label }));
+    return source;
+  };
+  const form = await r.call('choose');
+  assert.deepEqual(form.fields.map((f) => f.key), ['birthDate', 'birthDate', 'birthDate', '', '', '']);
+  assert.deepEqual(form.fields.slice(0, 3).map((f) => f.value || form.values[f.key]), ['04/23/1990', '23.04.1990', '1990-04-23']);
+  assert.deepEqual(form.fields.slice(3).map((f) => f.own), ['', '', 'own:School']);
+});
+
 test('a form from the door of Documents opens without a chooser, and is one of the last documents', async () => {
   const r = rig(), used = [];
   r.ctx.parts = { documents: { used: (x) => used.push(x) } };

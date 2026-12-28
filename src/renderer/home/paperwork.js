@@ -144,7 +144,7 @@ export async function mount(el, { call, on, ui, ask: other, detail }) {
         draw1();
         refresh();
       }
-      const line = h('div', { class: 'pw-row', 'data-row': f.id, onfocusin: () => sheet?.at?.(f.id) }, f.kind === 'checkbox' ? h('label', { class: 'pw-tick' }, box, h('span', { dir: 'auto' }, f.label)) : h('label', {}, h('b', { dir: 'auto' }, f.label), box), h('div', { class: 'pw-foot' }, how, yes));
+      const line = h('div', { class: 'pw-row', 'data-row': f.id, onfocusin: () => sheet?.at?.(f.id) }, f.kind === 'checkbox' ? h('label', { class: 'dk-tick' }, box, h('span', { dir: 'auto' }, f.label)) : h('label', {}, h('b', { dir: 'auto' }, f.label), box), h('div', { class: 'pw-foot' }, how, yes));
       function draw1() {
         line.dataset.is = e.is;
         yes.hidden = e.is !== 'guess';
@@ -220,7 +220,7 @@ export async function mount(el, { call, on, ui, ask: other, detail }) {
     const omit = [...entries.values()].filter((e) => e.is === 'ok').map((e) => e.f.id), id = form.id, got = await work('Looking for unclear boxes…', () => ask('labels', { id, omit }));
     if (!got) return;
     const ticks = got.labels.map(() => h('input', { type: 'checkbox', checked: true }));
-    ui.dialog({ title: 'Ask OpenAI what these boxes want?', text: 'Only the words below are sent: no answers, no picture of the form, no address of a page. It costs less than 1 cent.', body: h('div', { class: 'pw-labels' }, ...got.labels.map((s, i) => h('label', { class: 'pw-tick' }, ticks[i], s))),
+    ui.dialog({ title: 'Ask OpenAI what these boxes want?', text: 'Only the words below are sent: no answers, no picture of the form, no address of a page. It costs less than 1 cent.', body: h('div', { class: 'pw-labels' }, ...got.labels.map((s, i) => h('label', { class: 'dk-tick' }, ticks[i], s))),
       onclose: (sent) => sent !== true && ask('cancel', { token: got.token }).catch(() => {}),
       acts: (close) => ui.acts({ other: button('Cancel', () => close()), main: button('Send these words', async () => {
         const selected = ticks.flatMap((b, i) => (b.checked ? [i] : []));
@@ -275,7 +275,7 @@ export async function mount(el, { call, on, ui, ask: other, detail }) {
     const mine = form.fields.filter((f) => f.blocked && f.label !== 'Unlabelled box').map((f) => f.label), web = form.web;
     const ticks = fresh.map(() => h('input', { type: 'checkbox', checked: true })), keep = h('div', {});
     if (fresh.length) keep.append(ui.section(fresh.length === 1 ? 'Keep this new answer for next time?' : `Keep these ${fresh.length} new answers for next time?`, { text: 'Then I put them into the next form for you. They go into About me, encrypted on this PC.' },
-      h('div', { class: 'card k-free' }, h('div', { class: 'pw-labels' }, ...fresh.map((x, i) => h('label', { class: 'pw-tick' }, ticks[i], h('span', {}, h('b', {}, x.title), ` ${x.value}`, x.was && h('small', {}, `Instead of ${x.was}`))))),
+      h('div', { class: 'card k-free' }, h('div', { class: 'pw-labels' }, ...fresh.map((x, i) => h('label', { class: 'dk-tick' }, ticks[i], h('span', {}, h('b', {}, x.title), ` ${x.value}`, x.was && h('small', {}, `Instead of ${x.was}`))))),
         ui.acts({ quiet: button('No', () => keep.remove(), 'quiet'), main: button('Keep them', async () => {
           const keys = fresh.filter((_, i) => ticks[i].checked).map((x) => x.key);
           if (!keys.length) return keep.remove();

@@ -76,8 +76,8 @@ exports.SAID = {
     'find the email from Dana about the budget',
     'okay so what\'s on my calendar tomorrow',
   ],
-  changes: ['what did they change', 'compare these two documents', 'accept all but the third', 'write to them about it'],
-  manuscript: ['open long documents', 'where do we say something else about this', 'shorten this document to 1200 words'],
+  changes: ['what did they change', 'compare two versions', 'compare these two documents', 'accept all but the third', 'write to them about it'],
+  manuscript: ['open long documents', 'review a long text', 'where do we say something else about this', 'shorten this document to 1200 words'],
   programs: ['learn this program', 'open program guides'],
   browserlink: ['open browser link', 'sum up all my open tabs', 'find the tab with the invoice',
     'copy this table to Excel, all twelve pages', 'fill this in like last time', 'do this for every row', 'work in a background tab while I use another',
@@ -209,7 +209,7 @@ exports.SAID = {
   ],
   review: ['Rename these 20 files', 'show me first, open Paint', 'show me first', 'close 15 tabs'],
   'desktop tools': ['show me my calendar', 'open evidence tables', 'pull up the newspaper', 'show my dinner plan', 'show my grocery list', 'open the camera page', 'open scam guard', 'guide me through finish it'],
-  evidence: ['make an evidence table', 'compare my invoices', 'compare these documents side by side', 'compare my contracts in a table', 'how far along is my evidence table', 'resume my evidence table'],
+  evidence: ['make an evidence table', 'table from files', 'compare my invoices', 'compare these documents side by side', 'compare my contracts in a table', 'how far along is my evidence table', 'resume my evidence table'],
   agent: [
     // More of an explanation, or of what he has only said: with a plan, which deeper.test.js looks at.
     '[explained] elaborate', '[explained] simpler please', '[explained] um can you give me an example', '[explained] I still don\'t understand', '[explained] what if there was no gas', '[explained] what would happen without the compressor',
@@ -388,7 +388,7 @@ exports.SAID = {
   'text|agent': [
     '[selected] explain it like I\'m five', 'make this friendlier', 'fix the grammar', 'translate this to Spanish', 'what does this mean?',
   ],
-  paperwork: ['fill in this form', 'use my details to fill out this form'],
+  paperwork: ['fill in this form', 'fill in a form', 'use my details to fill out this form'],
   ocr: [
     'Copy the text from this window', 'what does this letter say?', 'summarise this scan', 'Copy the table from this picture', 'what\'s the total on this receipt',
     'copy the text in this picture', 'um read me what this letter says', 'grab the text from this screenshot',

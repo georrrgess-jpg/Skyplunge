@@ -326,7 +326,12 @@ test('files from the door of Documents wait on the page with their columns, and 
   page.leave(session);
   assert.equal((await page.enter()).given, undefined, 'only once');
   part.give([], { ref: table.id });
-  assert.equal((await page.enter()).table.id, table.id);
+  const { session: later, table: kept } = await page.enter();
+  assert.equal(kept.id, table.id);
+  // Files dropped on the page while it is open.
+  part.give([files[0]]);
+  assert.deepEqual((await page.given({ session: later })).map((f) => f.name), ['one.txt']);
+  assert.throws(() => page.given({ session: 'other' }));
   for (const s of ['table from files', 'make a table from my files', 'put these invoices into a table', 'how far is my table from files']) assert.ok(menu.match(s), s);
   for (const s of ['put these names into a table', 'make a table with names and scores', 'continue the table']) assert.equal(menu.match(s), null, s);
 });
