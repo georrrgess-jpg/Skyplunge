@@ -14,6 +14,7 @@ const { LETTER } = require('./letters');
 
 const FRESH_MS = 20 * 60e3; // "it" is what was made for this long
 const GIVEN_MS = 4 * 60e3; // what was dropped on him is "these" for this long, or until something was done with it
+const GIVEN = 2000; // so many at once
 const THAT_MS = 5 * 60e3; // and "undo that" is about it for this long
 const HINT = /\b(?:pdfs?|files?|documents?|photos?|pictures?|images?|pics?|scans?|screen ?shots?|jpe?gs?|pngs?|webps?|hei[cf]s?|tiffs?|csvs?|xlsx|excel|spread ?sheets?|zip|unzip|unpack|archive|compress|shrink|merge|combine|rotate|resize|rename|convert|split|smaller|duplicates?|disk|drive|space|storage|biggest|largest|large|big|pages?|these|them|it|full|extras?|copies|doubles|tidy|organi[sz]e|downloads?|folders?|desktop)\b|\.\w{3,4}\b/i;
 const EXTRAS = /^(?:yes,? )?(?:delete|remove|bin|trash|throw (?:away|out)|get rid of|clean up)(?: all)?(?: of)? (?:the |those |these |my )?(?:them|extras?|extra (?:copies|files|ones)|duplicates?|duplicate files|copies|doubles)$/i;
@@ -70,7 +71,7 @@ class ToolSkill {
    * @param alone a single picture, which is also what "draw this" is about
    */
   async given(paths, alone = false) {
-    const all = (await Promise.all(paths.filter((p) => typeof p === 'string' && path.isAbsolute(p)).slice(0, 200).map(async (file) => ({ file, s: await fs.promises.stat(file).catch(() => null) })))).filter((f) => f.s);
+    const all = (await Promise.all(paths.filter((p) => typeof p === 'string' && path.isAbsolute(p)).slice(0, GIVEN).map(async (file) => ({ file, s: await fs.promises.stat(file).catch(() => null) })))).filter((f) => f.s);
     if (!all.length) return;
     const files = all.map((f) => f.file), kinds = new Set(files.map((f, i) => (all[i].s.isDirectory() ? 'folder' : kindOfFile(f)))), kind = kinds.size === 1 ? [...kinds][0] : '', n = files.length, some = kind && kind !== 'folder' ? KINDS[kind] : null;
     this.last = { files, at: Date.now(), given: true };

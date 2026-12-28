@@ -631,7 +631,9 @@ const LOG_BYTES = 1e6;
 process.on('uncaughtException', (e) => onCrash(e));
 process.on('unhandledRejection', (e) => onCrash(e, true));
 
-app.on('second-instance', () => (settings?.key() ? wake() : openSettings()));
+// Files that were chosen in File Explorer only wake him for what they want of him, see parts/right-click.js.
+const quietly = (args) => args.includes('--from-windows') && !!settings?.key();
+app.on('second-instance', (_e, args) => (quietly(args) ? parts?.['right-click']?.look() : settings?.key() ? wake() : openSettings()));
 app.on('window-all-closed', () => {});
 app.on('before-quit', () => {
   quitting = true;
@@ -735,6 +737,15 @@ app.whenReady().then(async () => {
     electron: require('electron'), system, broadcast: broadcastSettings, switchMic: () => switchMic(), textFactor: () => textFactor(settings.view(), system),
     keys: (again) => globalShortcut.isRegistered(settings.get('shortcut')) || (again && registerShortcut(settings.get('shortcut'))),
     type: () => talk.active && setTyping(true), // the bar, to write in it
+    /** The same with something in it already, which they finish. He wakes up for it. @returns whether he could */
+    write: async (text = '') => {
+      if (!settings.key()) return openSettings(), false;
+      if (talk.dozing) talk.emit('stir');
+      if (!talk.active) await wake({ keyboard: true });
+      setTyping(true);
+      if (text) send(island, 'draft', text);
+      return true;
+    },
     windows: () => ({ island, overlay, capture, settingsWindow: home.window(), home: home.window() }),
     listen: (win, channel, fn) => {
       const handler = (e, data) => {

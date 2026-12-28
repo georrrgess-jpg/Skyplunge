@@ -1330,6 +1330,15 @@ bobApi.on('mode', (m) => {
     if (opened) setTimeout(forAccount(() => typing && document.activeElement === document.body && start.focus()), 60);
   } else document.activeElement.blur(); // or the next key would press the button that was used last
 });
+// Begun for them by the ring at the mouse or the right-click menu, to be finished here. What they were writing themselves stays.
+let begun = '';
+bobApi.on('draft', (words) => {
+  if (text.value.trim() && text.value !== begun) return;
+  text.value = begun = String(words).slice(0, 2000);
+  text.oninput();
+  text.setSelectionRange(text.value.length, text.value.length);
+  text.focus();
+});
 bobApi.on('settings', (s) => {
   applyTheme(s.accent, s.look);
   sessionSaver = !!s.sessionSaver;
