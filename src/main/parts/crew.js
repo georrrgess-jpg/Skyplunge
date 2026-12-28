@@ -648,7 +648,7 @@ module.exports = (ctx) => {
     const recent = now ? mood : '';
     return {
       id: j.id, title: j.title, ask: j.text, kind: now ? 'hands' : j.kind || 'hands', state: drawing ? 'working' : now && agent.approval ? 'asking' : recent === 'yielding' ? 'polite' : state,
-      step: drawing ? 'Drawing' : answer ? 'Answer Bob’s question by voice or in the bar to continue.' : waiting || j.asks || (before && `Waits for “${short(before.title || 'another job', 40)}”, which is at the same place`) || (now ? jobs.detail || j.steps?.at(-1)?.text : j.detail) || '',
+      step: drawing ? 'Drawing' : answer ? 'Answer my question by voice or in the bar to continue.' : waiting || j.asks || (before && `Waits for “${short(before.title || 'another job', 40)}”, which is at the same place`) || (now ? jobs.detail || j.steps?.at(-1)?.text : j.detail) || '',
       steps: (j.steps || []).slice(-12).map((s) => s.text), after, sharedWith: before?.id || '', again: !!j.retried, question: question?.id || 0, group: j.group || 0,
       usd: j.spent?.usd || 0, at: j.at || 0, spot: j.spot || null, place: run?.win?.title || (web?.helper?.page && 'My own browser') || '', program: run?.program || '',
       written: j.written ? j.written.slice(-900) : '', needs: j.needs || '',

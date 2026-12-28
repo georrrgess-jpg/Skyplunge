@@ -21,8 +21,8 @@ export function composer({ ui, index, mark, go, act, reply, state, typed, recent
   const controls = { 'aria-controls': list.id, 'aria-expanded': 'false', 'aria-haspopup': 'listbox' };
   const box = h('input', {
     class: 'input', type: 'text', role: 'combobox', ...controls, 'aria-autocomplete': 'list',
-    'aria-label': 'Tell Bob what to do', 'aria-description': 'Type / for tools. Down arrow selects a result. Up arrow recalls a draft.',
-    placeholder: 'Ask Bob or type /', autocomplete: 'off', maxlength: String(LIMIT),
+    'aria-label': 'Tell me what to do', 'aria-description': 'Type / for tools. Down arrow selects a result. Up arrow recalls a draft.',
+    placeholder: 'Ask me or type /', autocomplete: 'off', maxlength: String(LIMIT),
   });
   const toggle = h('button', { class: 'start-tools', type: 'button', ...controls, 'aria-label': 'Show tools and drafts', title: 'Tools and drafts (/)',
     onmousedown: (e) => e.preventDefault(), onclick: () => {

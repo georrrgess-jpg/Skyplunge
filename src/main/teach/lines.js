@@ -31,9 +31,9 @@ function check(line, { from = '', resolved = false } = {}) {
   try {
     cmd = parseLine(resolved ? line : line.replace(GAP, 'x'));
   } catch (e) {
-    throw new Error(`Bob does not understand the step “${line.slice(0, 60)}”.`);
+    throw new Error(`I don’t understand the step “${line.slice(0, 60)}”.`);
   }
-  if (!cmd) throw new Error(`Bob does not understand the step “${line.slice(0, 60)}”.`);
+  if (!cmd) throw new Error(`I don’t understand the step “${line.slice(0, 60)}”.`);
   for (let c = cmd; c; c = c.then) {
     if (!MAY.has(c.op) || c.id !== undefined) throw new Error(`“${line.slice(0, 60)}” is not something a skill may do.`);
     if (c.op === 'checkpoint' && (c !== cmd || !/^checkpoint\s/i.test(line.trim()))) throw new Error('A checkpoint needs a step of its own.');

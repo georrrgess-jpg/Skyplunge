@@ -49,7 +49,7 @@ export async function mount(el, { call, on, ui, go: navigate, ask, appearance, s
   const cost = h('button', { class: 'weekly', onclick: () => coach ? go('coach') : go('settings', 's-cost') }, mark('money'), usage);
   const saver = h('span', { class: 'start-saver', hidden: true });
   const shortcuts = h('div', { class: 'start-shortcuts ideas', role: 'group', 'aria-label': 'Quick drafts and tools' });
-  const portrait = h('button', { class: 'portrait', 'aria-label': 'Play with Bob', onclick: () => bob.poke() },
+  const portrait = h('button', { class: 'portrait', 'aria-label': 'Play with me', onclick: () => bob.poke() },
     h('i', { class: 'orbit', 'aria-hidden': 'true' }), h('i', { class: 'stars', 'aria-hidden': 'true' }, mark('spark'), mark('spark'), mark('spark')), canvas);
   // A static landscape behind the portrait. Only the hills stretch with the
   // window, so Bob keeps his proportions even at the smallest window size.

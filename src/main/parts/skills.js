@@ -133,8 +133,8 @@ module.exports = (ctx) => {
     list: view,
     async teach(name) {
       if (ctx.parts.tutorials?.filming()) throw new Error('I’m filming a tutorial. Finish that first, then teach me.');
-      if (agent.running) throw new Error('Bob is busy. Try again when he is done.');
-      if (!view().canWatch) throw new Error('Bob can only watch on Windows.');
+      if (agent.running) throw new Error('I’m busy. Try again when I’m done.');
+      if (!view().canWatch) throw new Error('I can only watch on Windows.');
       teacher.start({ name: words(name, 60).trim() });
       window()?.minimize?.(); // out of the way of what is to be shown
       if (talk.active) talk.setState('watching', 'Watching you');
@@ -158,7 +158,7 @@ module.exports = (ctx) => {
     },
     async run({ id, values, version } = {}) {
       const busy = () => agent.running || teacher.watching;
-      if (starting || busy()) throw new Error('Bob is busy. Try again when he is done.');
+      if (starting || busy()) throw new Error('I’m busy. Try again when I’m done.');
       const skill = one(id), said = answers(skill, values), prepared = prepare(skill, said, about());
       const stale = () => new Error('The steps or values changed. Rehearse again to see what will run.');
       if (version !== undefined && version !== prepared.version) throw stale();
@@ -166,8 +166,8 @@ module.exports = (ctx) => {
       try {
         if (!talk.active) {
           await ctx.wake?.({ quiet: true });
-          if (!talk.active) throw new Error('Bob is not awake yet.');
-          if (busy()) throw new Error('Bob is busy. Try again when he is done.');
+          if (!talk.active) throw new Error('I’m not awake yet.');
+          if (busy()) throw new Error('I’m busy. Try again when I’m done.');
           if (one(id) !== skill || prepare(skill, said, about()).version !== prepared.version) throw stale();
         }
         // The builder itself contains labels such as “Save”, “Delete” and the
@@ -187,8 +187,8 @@ module.exports = (ctx) => {
       const s = one(id), p = s.params.find((x) => x.key === key);
       if (!p) throw new Error('That is no longer there.');
       const next = { ...p, value: value === undefined ? p.value : words(value).trim(), ask: ask === undefined ? p.ask : !!ask };
-      if (next.value && valueOf(next, undefined, about()) === null) throw new Error('Bob does not know that date. Try “today”, “last month” or “March 3”.');
-      if (!next.value && !next.ask) throw new Error('Without a value, Bob has to ask each time.');
+      if (next.value && valueOf(next, undefined, about()) === null) throw new Error('I don’t know that date. Try “today”, “last month” or “March 3”.');
+      if (!next.value && !next.ask) throw new Error('Without a value, I have to ask each time.');
       store.update(s.id, { params: s.params.map((x) => (x === p ? next : x)) });
     },
     /** One step: another text in it, one place up or down, or gone. */

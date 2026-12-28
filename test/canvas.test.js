@@ -332,7 +332,7 @@ test('from the first moment to the last a picture keeps its place, and no white 
     const p = page(t, { rows, size });
     await import(`../src/renderer/canvas.js?${rows}`);
     const { heard, el } = p, put = { id: 'a', kind: 'picture', title: 'Cat' }, dark = () => el.stage.names.has('waits');
-    await heard['canvas:show']({ ...put, waiting: { title: 'Bob is drawing', size }, actions: [] });
+    await heard['canvas:show']({ ...put, waiting: { title: 'I’m drawing', size }, actions: [] });
     assert.ok(dark() && !el.wait.hidden);
     const first = JSON.parse(p.rects()[0]);
     assert.ok(Math.abs((first.w - 16) / (first.h - 48 - 8 - 46) / (size[0] / size[1]) - 1) < 0.02, 'its shape, with room for the buttons');

@@ -74,7 +74,7 @@ module.exports = (ctx) => {
   });
   agent.on('finished', () => {
     const took = began ? Date.now() - began : 0;
-    if (took > LONG_MS && agent.ended?.op !== 'ignore') signal('done', 'Bob is done.');
+    if (took > LONG_MS && agent.ended?.op !== 'ignore') signal('done', 'I’m done.');
   });
   let hearing = false;
   talk.on('hearing', (on) => {

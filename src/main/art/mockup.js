@@ -279,7 +279,7 @@ const methods = {
     const without = m.kind === 'room' && !change ? furnished(m).missed : [], [w, h] = SIZE[m.kind], base = commission(m.wish), c = { ...base, n: 1, quality: 'medium', background: 'opaque', loose: false, size: FORMATS[m.kind === 'room' || m.kind === 'logo' ? 'landscape' : 'portrait'], format: m.kind === 'room' || m.kind === 'logo' ? 'landscape' : 'portrait', title: cap(m.name && m.kind !== 'room' ? `${m.name}, ${NOUN[m.kind]}` : base.title) };
     return this.work(async (stop, job) => {
       if (change && this.now) job.id = this.now.id;
-      else this.wait(job, { ...c, size: [w, h] }, 'Bob is sketching it');
+      else this.wait(job, { ...c, size: [w, h] }, 'I’m sketching it');
       onBegin(c);
       const image = await this.easel.picture({ src: svg, width: Math.round(w * 1.2), height: Math.round(h * 1.2) }, stop);
       if (!change) await this.watch(job.id, await this.easel.read({ src: image, most: 760 }, stop), stop, { ms: 2600 }).catch((e) => { if (stop.aborted) throw e; });

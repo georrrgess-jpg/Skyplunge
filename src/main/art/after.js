@@ -195,7 +195,7 @@ const methods = {
     if (this.now !== now) return { ok: true, text: '' };
     now.touched = Date.now();
     this.aside = true;
-    this.board.show({ id: now.id, kind: 'picture', title, image: shown, waiting: null, actions: [{ id: 'backto', label: 'Back to the drawing' }, { id: 'detail', label: 'Closer to it' }], extra: image ? null : { versus: { left: v.ref.image, right: v.image, words: ['The original', 'Bob’s drawing'], key: `${Date.now()}` } } });
+    this.board.show({ id: now.id, kind: 'picture', title, image: shown, waiting: null, actions: [{ id: 'backto', label: 'Back to the drawing' }, { id: 'detail', label: 'Closer to it' }], extra: image ? null : { versus: { left: v.ref.image, right: v.image, words: ['The original', 'My drawing'], key: `${Date.now()}` } } });
     return { ok: true, text: '', note: `${title} is on the board.` };
   },
 

@@ -26,7 +26,7 @@ function proper(raw, { from = '' } = {}) {
   for (const p of (Array.isArray(raw.params) ? raw.params : []).slice(0, MOST.params)) {
     if (!p || !/^[a-z][a-z0-9_]{0,23}$/.test(p.key) || !used.has(p.key) || params.some((x) => x.key === p.key)) continue;
     const kind = KINDS.has(p.kind) ? p.kind : 'text';
-    if (kind === 'date' && !/^(?=.*[YM])[YMD\s,./-]{2,20}$/.test(p.format || '')) throw new Error('One of the dates in this skill is written in a way Bob does not know.');
+    if (kind === 'date' && !/^(?=.*[YM])[YMD\s,./-]{2,20}$/.test(p.format || '')) throw new Error('One of the dates in this skill is written in a way I don’t know.');
     params.push({ key: p.key, label: tidyText(p.label, 40) || p.key, kind, value: visible(String(p.value ?? '')).trim().slice(0, 600), ask: !!p.ask, ...(kind === 'date' ? { format: p.format } : {}) });
   }
   for (const k of used) if (!params.some((p) => p.key === k)) throw new Error(`The skill has a gap called “${k}” that nothing is said about.`);

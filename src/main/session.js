@@ -1401,7 +1401,7 @@ class Session extends EventEmitter {
     } catch {
       if (epoch !== this.epoch || request !== this.request || !this.active) return interrupted();
       outcome = interrupted('I couldn’t complete that local request.');
-      this.emit('caption', { kind: 'error', text: kind === 'lens' ? 'I couldn’t check that control.' : kind === 'daily' ? 'Check the Everyday page in Bob’s window.' : kind === 'paperwork' ? 'I couldn’t open Paperwork.' : 'I couldn’t open the translation.', voice: '' });
+      this.emit('caption', { kind: 'error', text: kind === 'lens' ? 'I couldn’t check that control.' : kind === 'daily' ? 'Check the Everyday page in my window.' : kind === 'paperwork' ? 'I couldn’t open “Fill in a form”.' : 'I couldn’t open the translation.', voice: '' });
     }
     this.lastTalk = Date.now();
     if (!this.agent.running && !this.agent.approval && !this.busy) this.setState('ready');

@@ -161,9 +161,9 @@ export async function mount(el, { call, on, ui }) {
     const bars = h('div', { class: 'meter', 'aria-hidden': 'true' }, ...Array.from({ length: BARS }, () => h('i')));
     const said = h('p', { class: 'note', role: 'status' }, 'Say something. The bar should move with your voice.');
     const failed = h('p', { class: 'note bad after', role: 'status' });
-    const wake = s.canWake && toggle(choice('wakeWord'), 'Listen for “Hey Bob” while Bob rests', (v) => choose('wakeWord', v));
+    const wake = s.canWake && toggle(choice('wakeWord'), 'Listen for “Hey Bob” while I rest', (v) => choose('wakeWord', v));
     const ways = [['natural', 'Natural'], ['windows', 'Windows'], ['off', 'Text']];
-    const voice = seg('How Bob answers', ways, choice('voice'), (v) => choose('voice', v));
+    const voice = seg('How I answer', ways, choice('voice'), (v) => choose('voice', v));
     quiet = listen(bars, (words, press) => said.replaceChildren(words, ...(press ? [' ', h('button', { type: 'button', class: 'link', onclick: () => bobApi.invoke('home:call', { page: 'trouble', name: 'mend', data: press.help }).catch(() => said.isConnected && ui.toast('I couldn’t open that setting. Try again.')) }, press.label)] : [])), (v) => (bob.level = v));
     return {
       settled(name, saved) {

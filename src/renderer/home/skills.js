@@ -148,12 +148,12 @@ export async function mount(el, { call, on, ui }) {
     }
     select(0);
     const count = steps.filter((x) => x.kind === 'checkpoint').length;
-    const info = strict ? `${count} checkpoint${count === 1 ? '' : 's'}. Bob stops if a step fails.` : 'Use checkpoints to stop if a required label is missing.';
+    const info = strict ? `${count} checkpoint${count === 1 ? '' : 's'}. I stop if a step fails.` : 'Use checkpoints to stop if a required label is missing.';
     const body = h('div', { class: 'sk-practice', 'data-area': 'skills' },
       h('div', { class: 'sk-guide' }, progress, detail, ui.acts({ away: previous, other: next })),
       list, h('p', { class: 'note' }, info), problem);
     ui.dialog({
-      title: `Rehearse “${s.name}”`, text: 'Preview only. Bob won’t open apps, click or type until you choose Run skill.',
+      title: `Rehearse “${s.name}”`, text: 'Preview only. I won’t open apps, click or type until you choose Run skill.',
       body, wide: true, first: choices[0],
       acts: (close) => {
         const launch = button('Run skill', async () => {
@@ -215,7 +215,7 @@ export async function mount(el, { call, on, ui }) {
     const problem = h('p', { class: 'sk-problem', role: 'alert' });
     ui.dialog({
       title: 'Build a skill', text: 'Name it and add the first step. You can add more steps and checkpoints, then rehearse before running.',
-      body: [ui.labelled('Skill name', name), ui.labelled('First step', kind), ui.labelled('What exactly', box, 'Use [Topic] for something Bob should ask for. Never enter passwords here.'), problem],
+      body: [ui.labelled('Skill name', name), ui.labelled('First step', kind), ui.labelled('What exactly', box, 'Use [Topic] for something I should ask for. Never enter passwords here.'), problem],
       first: name,
       acts: (close) => {
         const save = button('Create skill', async () => {
@@ -273,7 +273,7 @@ export async function mount(el, { call, on, ui }) {
     const where = h('select', { class: 'input', 'aria-label': 'Insert step', onchange: (e) => keep({ after: e.target.value }) },
       ...options.map(([value, label]) => h('option', { value, selected: now.after === value }, label)));
     const save = button('Add step', add);
-    const help = h('p', { class: 'note', hidden: now.kind !== 'checkpoint' }, 'Use an exact visible label or full window title. A skill with checkpoints stops if any step fails. Bob won’t ask the model for a workaround.');
+    const help = h('p', { class: 'note', hidden: now.kind !== 'checkpoint' }, 'Use an exact visible label or full window title. A skill with checkpoints stops if any step fails. I won’t ask the model for a workaround.');
     return h('div', { class: 'sk-add' }, ui.labelled('Add a step', kind), ui.labelled('Position', where), help,
       ui.labelled('What exactly', box), save);
   }

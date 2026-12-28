@@ -134,7 +134,7 @@ export async function personalize({ ui, api, pages, tab, at }) {
       return el;
     });
     const palette = h('select', { onchange: () => set({ windowColor: palette.value }) },
-      new Option('Match Bob', 'match'), ...THEMES.map((t) => new Option(t.name, t.a)));
+      new Option('Match me', 'match'), ...THEMES.map((t) => new Option(t.name, t.a)));
     changes.push(() => { palette.value = draft.windowColor; });
     return [
       box('Quick styles', group('Quick styles', presetsRow), h('p', {}, 'Change the window, the layout and how I look while I work. Your pinned tools stay.')),

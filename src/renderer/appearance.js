@@ -55,7 +55,7 @@ export const choices = {
 /** What each of them is called: on Personalize, and by Bob himself. `values` stand in the order of `choices`. */
 export const LABELS = {
   window: { tab: 'Look', name: 'Window style', values: ['Glow', 'Solid', 'Tinted', 'Split'] },
-  windowColor: { tab: 'Look', name: 'Window color', values: ['Match Bob', ...THEMES.map((t) => t.name)] },
+  windowColor: { tab: 'Look', name: 'Window color', values: ['Match me', ...THEMES.map((t) => t.name)] },
   singleColor: { tab: 'Look', name: 'One color for all icons' },
   scene: { tab: 'Look', name: 'Start backdrop', values: ['Horizon', 'Orbit', 'Minimal'] },
   layout: { tab: 'Start', name: 'Tools on Start', values: ['Cards', 'Rows', 'Compact'] },
@@ -68,12 +68,12 @@ export const LABELS = {
   edges: { tab: 'Working', name: 'Light the screen edges while working' },
   activity: { tab: 'Working', name: 'Show the current action and step at the edge' },
   marker: { tab: 'Working', name: 'Reading light', values: ['Gold', 'Sky', 'Mint', 'Rose'] },
-  pointer: { tab: 'Working', name: 'Bob’s pointer', values: ['Prism', 'Target', 'Arrow', 'Pen'] },
+  pointer: { tab: 'Working', name: 'My pointer', values: ['Prism', 'Target', 'Arrow', 'Pen'] },
   scale: { tab: 'Working', name: 'Pointer size', values: ['Regular', 'Small', 'Large'] },
   halo: { tab: 'Working', name: 'Glow around the pointer' },
   rings: { tab: 'Working', name: 'Mark each click' },
   work: { tab: 'Working', name: 'Activity on the toolbar', values: ['Pulse', 'Steady', 'Classic'] },
-  follow: { tab: 'Working', name: 'Keep the plan open while Bob works' },
+  follow: { tab: 'Working', name: 'Keep the plan open while I work' },
 };
 export const switches = { singleColor: false, iconsOnly: false, todayFirst: true, recap: true, ideas: true, week: true, halo: true, rings: true, edges: true, activity: true, follow: false };
 export function styleOf(raw) {

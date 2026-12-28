@@ -148,7 +148,7 @@ for (const [width, look] of [[1160, 'dark'], [480, 'light']]) {
     await b.click('Apply to every row');
     await b.click('Save new workbook');
     await b.click('Site access');
-    await b.waitFor(() => /Always here lets Bob/.test(document.querySelector('.bl-stage').textContent));
+    await b.waitFor(() => /“Always here” lets me read/.test(document.querySelector('.bl-stage').textContent));
     await b.click('Reset to Ask');
     await b.click('Today');
     await b.check();

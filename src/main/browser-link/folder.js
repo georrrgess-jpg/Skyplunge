@@ -54,7 +54,7 @@ function keeper(source, root) {
   function own(folder) {
     for (const dir of [root, folder]) {
       const it = fs.lstatSync(dir, { throwIfNoEntry: false });
-      if (it && !it.isDirectory()) throw new Error('Something else is where Bob keeps his browser files.');
+      if (it && !it.isDirectory()) throw new Error('Something else is where I keep my browser files.');
     }
     return fs.existsSync(folder);
   }

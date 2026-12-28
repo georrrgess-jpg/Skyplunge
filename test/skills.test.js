@@ -250,7 +250,7 @@ test('the page: values, steps, names, undo and a run', async (t) => {
   await b.talk.submit('always the same');
   const { pages } = b, id = () => pages.list().skills[0].id;
   assert.equal(pages.list().skills[0].steps[0].text, 'Open billing.example.com');
-  assert.throws(() => pages.param({ id: id(), key: 'date', value: 'whenever' }), /does not know that date/);
+  assert.throws(() => pages.param({ id: id(), key: 'date', value: 'whenever' }), /I don’t know that date/);
   pages.param({ id: id(), key: 'date', value: 'last Friday' });
   pages.param({ id: id(), key: 'customer', ask: false });
   pages.update({ id: id(), name: 'Friday bill', wordings: ['bill run'] });

@@ -200,7 +200,7 @@ export async function mount(el, { call, on, ui }) {
       draw();
     });
     const read = button('Read aloud', () => call('read', { id, answer: result.answer }).catch((e) => ui.toast(e.message)));
-    answer.replaceChildren(h('h2', { class: 'h2' }, 'Bob’s answer'), h('p', {}, result.answer), list, acts({ other: points.length ? toggle : null, main: read }));
+    answer.replaceChildren(h('h2', { class: 'h2' }, 'My answer'), h('p', {}, result.answer), list, acts({ other: points.length ? toggle : null, main: read }));
   }
 
   function clear() {
@@ -255,7 +255,7 @@ export async function mount(el, { call, on, ui }) {
       await call('preview', id);
       if (work !== mine) return;
       photo = jpeg;
-      note.textContent = 'Only on this PC. Leaving Camera clears this photo.';
+      note.textContent = 'Only on this PC. Leaving Pictures clears this photo.';
     } catch (e) {
       if (work !== mine) return;
       image.removeAttribute('src');
@@ -280,7 +280,7 @@ export async function mount(el, { call, on, ui }) {
       if (work !== mine || !result) return;
       sent = words;
       explain(result);
-      note.textContent = 'Sent to OpenAI. Leaving Camera clears the photo and answer here.';
+      note.textContent = 'Sent to OpenAI. Leaving Pictures clears the photo and answer here.';
     } catch (e) {
       if (work === mine) note.textContent = e.message;
     } finally {

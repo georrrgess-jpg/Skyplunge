@@ -130,7 +130,7 @@ async function seek(input, { ask, pages, tasks = [], slow = SLOW_MS }) {
   ]).finally(() => clearTimeout(timer));
   const jobs = [...new Map((history?.jobs || []).filter((j) => !j.running).map((j) => [plain(j.text), j]).reverse()).values()].reverse(); // each only once, the last time
   return [
-    ['Bob’s tools', tool ? [tool] : []],
+    ['My tools', tool ? [tool] : []],
     ['Tasks', fitting(tasks.filter((t) => !t.done), words, (t) => [t.title, t.prompt]).map((t) => ({ icon: 'tasks', text: t.title, note: t.when, call: ['start', 'tasks'] }))],
     ['Skills, setups and rules', [
       ...fitting(skills?.skills, words, (x) => [x.name, x.about]).map((x) => ({ icon: 'skill', text: x.name, note: 'Skill', go: 'skills' })),
