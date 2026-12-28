@@ -58,7 +58,7 @@ module.exports = (ctx) => {
       talk.lastTalk = Date.now();
       const { aside, stop, done } = scribe.take(text, breath);
       if (aside) {
-        talk.submit(aside, { spoken: true });
+        talk.submit(aside, { spoken: true, heard: true }); // said to him, between the words that he writes down
         return true;
       }
       talk.emit('transcript', { text, final: true });

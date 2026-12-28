@@ -41,7 +41,9 @@ module.exports = (ctx) => {
     // "I mean" and "it's" are said about what he did as well, so then it has to sound a lot like it.
     const sure = HEARD.test(text.trim()) || (not && norm(last.text).includes(norm(not)));
     // The whole sentence once more: "no, I said close the tab".
-    if (to.includes(' ') && BEGINS.has(norm(to.split(' ')[0]))) return sure && alike(to, last.text) > 0.6 && norm(to) !== norm(last.text) ? { redo: to, from: '', to } : null;
+    // One that begins like the first and is about as long is all of it too: "I said come out of the taskbar".
+    const first = (s) => norm(s.split(' ')[0]);
+    if (to.includes(' ') && (BEGINS.has(first(to)) || (first(to) === first(last.text.trim()) && to.length > 0.7 * last.text.length))) return sure && alike(to, last.text) > 0.6 && norm(to) !== norm(last.text) ? { redo: to, from: '', to } : null;
     // "Not Monday, Tuesday": they have said themselves what it was.
     if (not) {
       const at = ` ${last.text} `.search(new RegExp(`(?<![\\p{L}\\d])${not.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\d])`, 'iu')) - 1; // a word of its own
@@ -104,7 +106,7 @@ module.exports = (ctx) => {
             talk.onRevised(t.redo, { epoch: talk.epoch, outcome: 'sent' });
             return true;
           }
-          await talk.submit(t.redo, { spoken: true, whole: true });
+          await talk.submit(t.redo, { spoken: true, whole: true, heard: about.heard === true }); // put right by themselves, it is still their own word
           return true;
         },
       };

@@ -92,7 +92,7 @@ module.exports = async ({ app, settings, input, eyes, wake, parts, talk, socket,
 
     // --- out of his bar ---
     const asking = Date.now();
-    talk.submit('Hey Bob, can you please come out of the taskbar and jump around on my screen?');
+    talk.submit('Hey Bob, can you please come out of the taskbar and jump around on my screen?', { direct: 'typed' }); // written to him, as main.js hands it on
     const out = await until(() => parts.play.view().visible, 12000);
     check('he comes out, and only says so when he can be seen', out && captions.some((c) => /Here I/.test(c)), `${Date.now() - asking} ms, ${captions.at(-1)}`);
     if (!out) throw new Error(`He stayed in: ${JSON.stringify(parts.play.view())}`);
@@ -112,7 +112,7 @@ module.exports = async ({ app, settings, input, eyes, wake, parts, talk, socket,
     check('Notepad kept the keyboard', String(input.foreground()) === front, input.foregroundTitle());
 
     // --- on a window, and out of the way of the mouse ---
-    talk.submit('Sit on Notepad');
+    talk.submit('Sit on Notepad', { direct: 'typed' });
     let at = await rests();
     const top = (input.frame(note.id).y - m.y) / scale;
     check('he sits on Notepad to the pixel', at && Math.abs(at.y - top) <= 1.5, `${at?.y} on ${top}`);
@@ -136,7 +136,7 @@ module.exports = async ({ app, settings, input, eyes, wake, parts, talk, socket,
     check('Notepad still has the keyboard', String(input.foreground()) === front, input.foregroundTitle());
 
     // --- home ---
-    talk.submit('Go home');
+    talk.submit('Go home', { direct: 'typed' });
     check('he goes home without a trace', await until(() => !his() && !parts.play.view().active, 5000));
     await photo('11-home');
     check('no model was asked', asked === 0, asked);

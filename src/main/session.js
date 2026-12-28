@@ -1595,7 +1595,7 @@ class Session extends EventEmitter {
     if (due?.kind === 'later') text = due.text; // "after that, open Spotify": there is nothing left to wait for
     if (!early.length) {
       const { request } = this;
-      for (const skill of taught || deep ? [] : this.skillsFor(text, { wasAsked, spoken, direct: text === original ? source : null, onDrawing })) {
+      for (const skill of taught || deep ? [] : this.skillsFor(text, { wasAsked, spoken, heard: heard && !by && !submission && !reviewed, direct: text === original ? source : null, onDrawing })) {
         const told = await (async () => skill.run())().catch((e) => {
           if (submission) throw e;
           console.error('That did not work:', e);
