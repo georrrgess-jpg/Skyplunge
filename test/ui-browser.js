@@ -50,7 +50,7 @@ function launch() {
     '--no-proxy-server', '--host-resolver-rules=MAP * ~NOTFOUND', '--metrics-recording-only', '--mute-audio',
   ], { windowsHide: true, stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });
   const events = new EventEmitter(), pending = new Map();
-  let id = 0, buffer = '';
+  let id = 0, buffer = '', awake = false; // the first answer waits for the browser to start, which takes long on a busy PC
   const failed = (e) => { for (const entry of pending.values()) entry.reject(e); };
   child.on('error', failed);
   child.once('exit', (code) => failed(new Error('Chromium exited ' + code)));
@@ -58,6 +58,7 @@ function launch() {
   child.stdio[4].setEncoding('utf8').on('data', (data) => {
     const messages = (buffer + data).split('\0');
     buffer = messages.pop();
+    awake ||= messages.length > 0;
     for (const raw of messages) {
       const msg = JSON.parse(raw), call = pending.get(msg.id);
       if (call) msg.error ? call.reject(new Error(msg.error.message)) : call.resolve(msg.result);
@@ -67,7 +68,7 @@ function launch() {
   function send(method, params = {}, sessionId) {
     const n = ++id;
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error(method + ' timed out')), 8000);
+      const timer = setTimeout(() => reject(new Error(method + ' timed out')), awake ? 8000 : 60000);
       pending.set(n, { resolve, reject, timer });
       child.stdio[3].write(JSON.stringify({ id: n, method, params, sessionId }) + '\0');
     }).finally(() => { clearTimeout(pending.get(n).timer); pending.delete(n); });
