@@ -10,6 +10,16 @@ const { buildable, idea, hidden, ours, DOES, head } = require('./things');
 const { moreOf } = require('../explain/wishes');
 const { newPicture } = require('../art/wish');
 
+// What others do, though it has a word of seeing in it: "can you see this" asks what he sees, "draw this photo" is the studio's.
+const THEIRS = new RegExp(`^(?:(?:please|hey bob|bob),? )*(?:${[
+  '(?:can|could|do|did|will) you (?:still |even |actually |really )?see\\b(?!.* (?:in 3D|look like)).*', 'see (?:it|this|that|them)(?: (?:all|now|here|again))*', 'do (?:it|this|that) yourself', '(?:draw|paint|sketch) (?:it|this|that) (?:again|once more|one more time)',
+  '.* (?:picture|image|drawing|painting|photo) of (?:what(?:\'s| is)(?: open)? (?:on|in)|what (?:i|you) (?:just )?(?:said|wrote|told)|(?:my|the|this) (?:screen|window|desktop)).*', '(?:make|get) (?:the|an|a|this|that) (?:picture|image|photo|drawing)(?: of .+)? (?:bigger|smaller|larger|darker|lighter|brighter|sharper)', '(?:show|tell) me everything.*',
+  '(?:show|teach|tell) me how .*\\b(?:pivot tables?|macros?|vlookups?|conditional formatting|mail merge|(?:in|with|on) (?:excel|word|outlook|powerpoint|windows|chrome|photoshop|paint|teams|zoom))\\b.*',
+  '(?:make|turn|move|put|close|hide|keep|save|print|delete|bring back|get back|open) the (?:\\w+ )?(?:hologram|diagram|chart|graph|drawing|picture|painting|timeline|board)\\b(?! (?:3D|in 3D|into|of|as an?|an? (?!bit|little|lot))\\b).*', '(?:show me |see )?the (?:hologram|diagram|chart|graph|drawing|picture|painting|photos|pictures|images)(?: (?:again|once more|back))?',
+  'no (?:picture|pictures|drawing|diagram|hologram|photos?|visuals?|animation)', '(?:do|did|can|are) you (?:like|love|enjoy|good at|know how to|any good at) (?:draw|paint|sketch).*', '(?:draw|paint|sketch|make)(?: me)? (?:an? )?(?:picture|portrait|painting|drawing) of (?:me|us|him|her|them|you)', '(?:draw|make|create|show)(?: me)? (?:an?|my|our) (?:family tree|seating (?:chart|plan)|org(?:ani[sz]ation(?:al)?)? chart)',
+  '(?:explain|describe|draw|paint|sketch|trace|edit|crop|enhance) (?:this|that|the|my) (?:photo|picture|image|photograph|screenshot)', 'i (?:want|need|\'d like) an? (?:\\w+ )?(?:countdown|timer|reminder|alarm|stopwatch)\\b.*',
+].join('|')})[.!?]*$`, 'i');
+
 /** The ways to show something. */
 const FORMS = ['explain', 'diagram', 'holo', 'build', 'picture', 'refs', 'sketch', 'marks', 'example'];
 
@@ -141,7 +151,13 @@ function photos(t) {
 const BUILD = '(?:build|construct|assemble|put together|make|create|design|craft|knock together|diy|carve)';
 const SURE = /^(?:build|construct|assemble|put together|knock together|diy|carve)/i;
 /** "Build me a rocket", "plans for a raised garden bed" */
+// "Make a big clock", "create a blank table": those are cards on the screen (parts/sense.js). Of wood, with legs or built they are not.
+const CARD = /^(?:make|create|give|get|open|put|add|set up)(?: me| us)? (?:an?|one|another)(?: (?:new|big|small|little|large|tiny|huge|simple|quick|nice|plain|blank|empty|digital|analog(?:ue)?|world|pomodoro|focus|floating|live|desktop|\d+[- ]by[- ]\d+))* (?:clock|table|timer|stopwatch|calendar|calculator)\b(?!.*\b(?:out of|made (?:of|from)|from|wood(?:en)?|pallets?|legs?|cardboard|metal|steel|oak|pine|lego|seats?|by hand|myself)\b)/i;
+// A table of rows and columns is none of wood: a carpenter's has a word that says so, or is built and not made.
+const GRID = /\btables?\b/i, WOODEN = /\b(?:build|construct|assemble|coffee|dining|side|end|night|bedside|console|picnic|work|drafting|dressing|kitchen|garden|patio|play|train|water|sand|card|poker|pool|billiard|ping[- ]?pong|tennis|foosball|air hockey|folding|farm(?:house)?|router|operating|out of|made (?:of|from)|from|wood(?:en)?|pallets?|legs?|cardboard|metal|steel|oak|pine|epoxy|resin|seats?|benches|by hand|3D)\b/i;
+const NOT_MADE = /^(?:(?:moving|selling|buying|renting|painting|cleaning|finding|leaving) |the (?:chart|graph|text|list|slide|page|picture|photo|title|table|cell)s?\b)|\btutorials?\b|\bin (?:excel|word|powerpoint|google (?:docs|sheets|slides)|notion|onenote)\b/i;
 function built(t) {
+  if (CARD.test(t) || (GRID.test(t) && !WOODEN.test(t))) return null;
   t = t.replace(/^(?:i'm|i am|we're|we are) (building|constructing|assembling|putting together) (.+?),? (?:(?:can|could|would) you )?(?:help|give) (?:me|us)(?: out| with it| a hand)*$/i, 'help me $1 $2');
   if (/\b(?:pictures?|images?|drawings?|paintings?|photos?|sketch(?:es)?|logos?|posters?|holograms?|animations?|videos?) (?:of|for|with)\b/i.test(t)) return null;
   const plan = new RegExp(`^(?:(?:come up with|think of|give me|show me|make(?: me)?|create|draw up|i need|i want|find me|get me|do you have) )?(?:an? |the |some |step by step |simple |easy )*(?:(?:build(?:ing)?|assembly|construction|step by step) )?(?:plans?|instructions?|blueprints?|designs?|build|build guide|guide) (?:for (?:building|making)|for|to (?:build|make)|of) (.+)$`, 'i').exec(t);
@@ -154,6 +170,7 @@ function built(t) {
   if (POINTS.test(subject(what))) return /^(?:build|construct|building|put together)/i.test(verb) && /^(?:how|show|let|help|i |we |walk|what|build)/i.test(t) ? yes('build', what) : null;
   what = subject(what.replace(/,? (?:like |and |so )?(?:show|showing|teach|tell|explain)(?: me)? (?:me )?(?:how|step|every|the steps|what)\b.*$/i, '').replace(/^like (?=an? )/i, '').replace(/^(an? )(?:step by step )?(?:build of|model of|plan for) an? /i, '$1').replace(/^(?:some )?(?:kind|sort) of /i, '').replace(/^something like (?=an? )/i, '').replace(/ with me$/i, ''));
   if (!what || /^(?:sure|sense|it|fun|money|friends|time|room|up|a (?:step by step )?build$)/i.test(what)) return null;
+  if (NOT_MADE.test(what)) return null;
   const can = buildable(what);
   if (can > 0) return yes('build', what.replace(/^(an? .+?),? for me(?= that| which| with)/i, '$1'));
   // "Build me a ..." of something that no list has: likely, and the model settles it.
@@ -298,8 +315,10 @@ const gist = (t) => t.replace(/^(?:okay |ok |yeah |right )?(?:i (?:hear|get|see)
  *   instead  the old one is not wanted any more   sure: false when only the model can settle it   own: another skill does this by itself
  */
 function visualWish(text, before = {}) {
-  const raw = String(text || ''), now = { ...before, please: /\bplease\W*$/i.test(raw) };
+  // "No hologram, a drawing", "turn the diagram into a hologram": what is up is "it".
+  const raw = String(text || '').replace(/^((?:\w+,? )?)no (?:picture|drawing|diagram|hologram|photos?|chart|sketch),? (?:but |just )?(?=an? |in 3D)/i, '$1no, ').replace(/\bthe (?:hologram|diagram|chart|graph|drawing|picture|painting|sketch|photo) (?=(?:into |to |as )?(?:an? (?:\w+ )?(?:hologram|3D model|diagram|chart|graph|drawing|picture|painting|sketch|photo|timeline|flowchart|table)\b|in 3D\b))/i, 'it '), now = { ...before, please: /\bplease\W*$/i.test(raw) };
   if (!raw.trim() || raw.length > 260) return null;
+  if (THEIRS.test(raw.trim().replace(/[’‘]/g, '\''))) return null;
   const { text: said, no } = clean(raw), t = gist(clean(gist(said)).text);
   if (!t) return null;
   const said2 = raw.replace(/[’‘]/g, '\'');
@@ -311,6 +330,7 @@ function visualWish(text, before = {}) {
   if (swap) return about || now.selected || /\b(?:this|that|it|these|those|them)\b/i.test(t) ? swap : null;
   const more = moreOf(raw) || moreOf(t);
   const show = (/\blooks? like\b/i.test(t) && !/\bin practice\b/i.test(t) && looks(t)) || sample(t, now) || visual(t);
+  if (show?.ref && !about && !now.selected && /\b(?:can't|cannot|can not) see (?:it|this|that|them)\W*$/i.test(raw.replace(/[’‘]/g, '\''))) return null; // that is about the window
   if (show) return show.ref && !about && !now.selected && !/\b(?:this|that|it|these|those|visual|picture)\b/i.test(t) ? null : show;
   if (more && (!['why', 'on', 'meaning'].includes(more.kind) || /more about how/i.test(t)) && (about || now.selected)) return { act: ['simpler', 'lost'].includes(more.kind) ? 'simpler' : 'deeper', kind: more.kind, form: more.kind === 'example' ? 'example' : 'explain', subject: '', ref: true, own: true };
   if (ON_IT.test(t) && !HUNG.test(t)) return null;

@@ -55,7 +55,7 @@ const MEANT = {
     told: ['put it in 3D', 'in 3D please', 'can I see that in three D', 'show me that as a hollow gram', 'I\'d rather see it in 3D', 'actually a hologram would be better'],
     tower: ['I want to see it from all sides', 'can you make that a hologram', 'make a 3D version of that', 'let me see it from the inside'],
     picture: ['make a 3D version of that', 'turn that into a hologram', 'make it a hologram', 'could you do this one in 3D for me', 'I want this in 3D'],
-    board: ['put it in 3D instead', 'in 3D instead', 'no, in 3D', 'try it as a hologram'],
+    board: ['turn the diagram into a hologram', 'put it in 3D instead', 'in 3D instead', 'no, in 3D', 'try it as a hologram'],
     refs: ['make a 3D version of that one', '3D instead please'],
     holo: ['let me see it from the inside', 'show me what\'s inside it'],
     '': [
@@ -111,7 +111,7 @@ const MEANT = {
   },
   'see sketch': {
     told: ['sketch that for me', 'can you sketch that for me', 'draw that', 'draw it for me', 'scribble it down for me', 'can you draw me what you mean', 'draw it out for me', 'could you draw that real quick'],
-    holo: ['no, a drawing', 'just draw it by hand'],
+    holo: ['make the hologram a drawing', 'no hologram, just a drawing', 'no, a drawing', 'just draw it by hand'],
     refs: ['a drawing instead'],
     board: ['no a drawing'],
     '': [['doodle a cat', 'a cat'], ['draw a cat yourself', 'a cat'], ['sketch a bicycle in pencil', 'a bicycle'], ['could you do a quick sketch of a sailboat', 'a sailboat']],
@@ -172,14 +172,17 @@ const NOT = {
     // Plain questions
     'who painted the Mona Lisa', 'how tall is the Eiffel Tower', 'when was Rome founded', 'how much does a heat pump cost', 'how old is the universe', 'what time does the museum open', 'write a story about a dragon', 'who built the pyramids', 'how many bones does a hand have', 'what is a poster child',
     'what\'s the capital of France', 'how do I get to the castle', 'how far is the moon',
+    // Cards, tables of figures, what is on the screen: found among what the other tests of the project say
+    'make a big clock', 'make me a pomodoro clock', 'make a digital clock', 'make a world clock with London and Tokyo', 'make a table on my screen with names and scores', 'create a blank table', 'make an empty table with 3 columns and 5 rows', 'make a budget table in Excel', 'make a comparison table of cats and dogs', 'make an evidence table', 'make a plan for moving house', 'make a video tutorial about pivot tables', 'make the chart a table', 'show me how pivot tables work', 'I want a countdown for my driving test', 'draw a picture of what is on the screen', 'make a picture of what I just said', 'make an image of a rose bigger', 'show me everything about cats', 'explain this photo', 'can you see this', 'I still can\'t see it', 'do it yourself', 'draw it again', 'do you like drawing?',
   ],
   told: [
     'thanks', 'okay cool', 'got it', 'what\'s the capital of France', 'set a timer for 10 minutes', 'as soon as possible', 'in three days', 'no, Thursday', 'send that to Dana', 'copy that', 'write that down', 'make a note of that', 'is that true', 'say that again', 'what was that', 'in Spanish please', 'how much does one cost',
     'where can I buy one', 'read that again', 'who said that', 'search for that', 'open it', 'I see', 'that makes sense', 'no, a timer', 'put it in an email', 'let me know',
+    'no picture', 'can you see it', 'draw a picture of me', 'draw me a family tree', 'do it yourself', 'show me the photos',
   ],
   picture: ['save it', 'as a PDF', 'put it in the folder', 'send it to Dana', 'close it', 'print it', 'put it in my document', 'as usual', 'set it as my wallpaper'],
-  holo: ['make it bigger', 'close it', 'put it on the left', 'spin faster', 'save it', 'play some jazz', 'open Chrome'],
-  board: ['close the board', 'copy it', 'make it bigger', 'next', 'what time is it', 'save it as a PDF', 'pause'],
+  holo: ['make it bigger', 'close it', 'put it on the left', 'spin faster', 'save it', 'play some jazz', 'open Chrome', 'the hologram', 'make the hologram as small as it can be', 'show me the hologram again'],
+  board: ['close the board', 'copy it', 'make it bigger', 'next', 'what time is it', 'save it as a PDF', 'pause', 'make the diagram bigger', 'show me the diagram again', 'make the chart nicer'],
 };
 
 /** How many there are, and all of them in one list: { text, moment, wish, forms, subject } or, for those that mean something else, { text, moment }. */
