@@ -145,7 +145,7 @@ module.exports = (ctx, { system = windows, clock } = {}) => {
       if (YES.test(text)) return request(() => invite({ moves, where: to }));
       if (NO.test(text)) return request(() => ((offer = null), caption('Okay, I’ll stay in my bar.')));
     }
-    const w = wish(text, { out: !!visit, near: !!visit?.near && !asking, napping: !!visit?.napping, refused: time - refused < REFUSED_MS });
+    const w = wish(text, { out: !!visit, near: !!visit?.near && !asking, sent: !!visit?.sent && !asking, napping: !!visit?.napping, refused: time - refused < REFUSED_MS });
     if (!w) return null;
     const goes = w.moves.some((m) => m.what === 'home');
     if (asking && !w.come && !goes) return null;

@@ -108,7 +108,7 @@ const THE_SCREEN = '(?:the|my) (?:whole |entire )?(?:screen|desktop|taskbar|task
 const MOVES = [
   ['home', `(?:go|come|run|fly|jump|hop|get|head|crawl|climb|return|walk|move)(?: (?:on|right|straight|now|yourself))*(?: back)?(?: home| (?:back )?(?:to|in|into|inside) ${BAR})|back (?:to|in|into) ${BAR}|(?:go|get|climb|jump|hop|come) back(?: (?:in|inside|up there|in there))+|go (?:away|inside)`, 'out'],
   ['home', "(?:get|go|jump|hop) (?:off|away from) (?:the|my) (?:screen|desktop|monitor)|leave (?:my|the) (?:screen|desktop)|get (?:lost|out of here|outta here)|disappear|vanish|scram|shoo|(?:stop|quit|no more) playing(?: around)?|play ?time(?:'s| is) over|that(?:'s| is) enough (?:playing|jumping|fun)|i(?:'ve| have) (?:seen|had) enough (?:of you|fun|playing)|you can (?:go(?: back| in)?|leave)|back to (?:bed|work)", 'out'],
-  ['home', 'home|be gone|go back(?: up)?', 'near'],
+  ['home', 'home|be gone|go back up', 'near'],
   ['seek', "(?:(?:let's|wanna|want to|can we|shall we) )?(?:play )?(?:a (?:game|round) of |some )?hideandseek", 'plain'],
   ['seek', "(?:go |run |come )?hide(?: (?:yourself|somewhere|again|from me|behind (?:something|(?:the|this|that|a|my|any) (?:window|page|app|program|taskbar|task bar))|quick))*|(?:let me|i(?:'ll| will)) (?:find|look for|seek|search for) you|i(?:'ll| will) count(?: to \\w+)?", 'out'],
   ['peek', `(?:do |play )?peek ?a ?boo|(?:peek|look) (?:out|around|round)(?: (?:from )?(?:behind|around|of|over) ${IT} (?:corner|window|edge|page|app|program))?|peek`, 'out'],
@@ -133,7 +133,7 @@ const MOVES = [
   ['roll', DO_A + '(?:barrel |forward )?roll', 'plain'],
   ['roll', A + '(?:barrel |forward )?roll(?: (?:over|around|away|like a ball|to the (?:left|right|other side)|across ' + THE_SCREEN + '|on the floor))*|be a (?:bowling )?ball', 'out'],
   ['race', `(?:go |do |start )?(?:a )?(?:race|sprint|dash|run|skate)(?: (?:as fast as you can|really fast|super fast|fast|faster))?(?: (?:all the way|right|from (?:left to right|right to left|side to side|one side to the other)|across|to the other side|back|over))*(?: (?:${THE_SCREEN}|of ${THE_SCREEN}))?|(?:fly|rush|speed) across ${THE_SCREEN}|(?:run|do|race) (?:a |some |another )?laps?|(?:jump|hop|bounce|leap) (?:from )?(?:side to side|left to right|(?:to|from) one side to the other)|how fast can you (?:run|go|move)`, 'out'],
-  ['race', 'faster|zoom|bolt', 'near'],
+  ['race', 'faster|bolt', 'near'],
   ['bounce', `(?:keep |start )?(?:bounce|jump|hop|leap|bouncing|jumping|hopping)(?: (?:around|about|across|all over|all around|over|through|everywhere|from window to window|window to window|on (?:the|all the|my) windows|on everything|the place|up and down))+(?: (?:on |over )?(?:${THE_SCREEN}|the (?:windows|place|room)))?|bounce|(?:run|fly|play|goof|mess|fool) around(?: (?:on |over )?${THE_SCREEN})?`, 'out'],
   ['jump', A + '(?:jumps?|hops?|leaps?)(?: (?:up|up and down|for joy|once|twice|(?:\\d|two|three|four|five|a few|ten) times|in the air|on the spot|in place))*|bounce up and down|keep jumping|jump(?: jump)+|hop(?: hop)+', 'out'],
   ['jump', '(?:jump|hop|bounce|leap) for (?:me|us|joy)', 'plain'], ['dance', 'dance for (?:me|us)', 'plain'], ['spin', '(?:spin|twirl) for (?:me|us)', 'plain'], ['wave', 'wave (?:at|to) (?:me|us)', 'plain'],
@@ -212,19 +212,19 @@ function peeled(clause, test) {
 const isStrong = (s) => STRONG.some((re) => re.test(s));
 
 /** Where on the screen, when it is he who is to go there. "Go to the top" is about a page as a rule, unless he has just been told where to go. */
-function sideOf(s, near) {
+function sideOf(s, sent) {
   const m = SIDE.exec(s);
-  if (!m) return near ? { up: 'top', down: 'bottom', left: 'left', right: 'right' }[BESIDE.exec(s)?.[1]] || THERE.exec(s)?.[1] : '';
+  if (!m) return sent ? { up: 'top', down: 'bottom', left: 'left', right: 'right' }[BESIDE.exec(s)?.[1]] || THERE.exec(s)?.[1] : '';
   const [, verb, spot, kind, ofScreen] = m, vague = /^(?:top|bottom)$/.test(spot) && !ofScreen && !kind;
-  return near || (!vague && !(/^(?:get|step|slide|move)$/.test(verb) && !ofScreen)) ? spot : '';
+  return sent || (!vague && !(/^(?:get|step|slide|move)$/.test(verb) && !ofScreen)) ? spot : '';
 }
 
 /** One clause. @returns { kind: 'strong' | 'move' | 'chat', … } or null */
-function read(clause, { out, near, napping }) {
+function read(clause, { out, near, sent, napping }) {
   const known = (s) => {
     if (out) {
       const away = AWAY.exec(s);
-      if (away && (near || !(/^(?:move|get|step|slide)$/.test(away[1]) || / one(?: |$)/.test(s)))) return { kind: 'move', what: 'monitor', where: away[2] };
+      if (away && (sent || !(/^(?:move|get|step|slide)$/.test(away[1]) || / one(?: |$)/.test(s)))) return { kind: 'move', what: 'monitor', where: away[2] };
     } else {
       // "Come out on the left monitor", and with a monitor named also "hop to the other screen"
       const at = ELSEWHERE.exec(s), over = at && !/ one(?: |$)/.test(at[0]) && (/^ on/.test(at[0]) ? /^(?:come|jump|hop|leap|climb|get)(?: (?:over|up|down|on|out))*$/ : /^(?:come|jump|hop|leap|climb)(?: (?:over|up|down|on|out))*$/);
@@ -236,7 +236,7 @@ function read(clause, { out, near, napping }) {
     const move = MOVES.find((m) => can[m.sure] && m.re.test(s)) || (come && MOVES.find((m) => m.sure === 'out' && BRINGS.has(m.what) && m.re.test(come)));
     if (move) return { kind: 'move', what: move.what };
     if (out) {
-      const where = sideOf(s, near), name = NAMED.exec(s)?.[1];
+      const where = sideOf(s, sent), name = NAMED.exec(s)?.[1];
       if (where) return { kind: 'move', what: 'side', where };
       if (name && !NO_NAME.test(name)) return { kind: 'move', what: 'perch', name };
     }
@@ -254,6 +254,7 @@ function read(clause, { out, near, napping }) {
 
 /**
  * @param about out: he is on the desktop, near: another move of his came just before and nothing else since,
+ *              sent: and it was about where he is to be, for "left" and "go to the top" are about a page as a rule,
  *              napping: he sleeps out there, refused: he has just said why he stays in his bar
  * @returns null, or { come: he is asked onto the screen, moves: [{ what, where, name }], anyway, where }
  */
@@ -264,7 +265,7 @@ function wish(text, about = {}) {
     const got = [];
     for (const c of list) {
       // Whoever asks him out goes on talking about him: "come out and play", "… and jump".
-      const with_ = got.some((g) => g.kind !== 'chat') ? { ...about, out: true, near: true } : about, it = read(c, with_);
+      const with_ = got.some((g) => g.kind !== 'chat') ? { ...about, out: true, near: true, sent: true } : about, it = read(c, with_);
       if (!it) return null;
       got.push(it);
     }

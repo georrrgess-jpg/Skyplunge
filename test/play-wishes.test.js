@@ -151,8 +151,22 @@ test('what he is to do out there comes along with it, in its order', () => {
 });
 
 test('while he is out he understands his moves, short ones only right after another, and leaves the rest alone', () => {
-  for (const [s, what] of MOVES) assert.equal(wish(s, { out: true, near: true })?.moves[0]?.what, what, s);
+  for (const [s, what] of MOVES) assert.equal(wish(s, { out: true, near: true, sent: true })?.moves[0]?.what, what, s);
+  // Which way to go is about a page or a list, unless he has just been told where to be.
+  for (const s of ['go to the top', 'left', 'up a bit', 'go to the next one', 'to the bottom left', 'move to the right', 'go to the first one']) {
+    assert.equal(wish(s, { out: true, near: true }), null, s);
+    assert.ok(wish(s, { out: true, near: true, sent: true }), s);
+  }
   for (const s of ELSE) assert.equal(wish(s, { out: true }), null, s);
+});
+
+test('the thousands of sentences that Bob’s other parts are tested with stay theirs', () => {
+  const dir = require('node:path').join(__dirname, 'corpus'), said = new Set();
+  const walk = (v) => { if (typeof v === 'string') said.add(v.replace(/^(?:\[[^\]]*\] ?)+/, '')); else if (v && typeof v === 'object') Object.values(v).forEach(walk); };
+  for (const f of require('node:fs').readdirSync(dir)) walk(require(require('node:path').join(dir, f)));
+  assert.ok(said.size > 7000);
+  assert.deepEqual([...said].filter((s) => wish(s)), ['Hide and seek']);
+  assert.ok([...said].filter((s) => wish(s, { out: true })).length < 20);
 });
 
 test('it is understood in a moment, for it runs on every word that is being said', () => {
@@ -180,5 +194,11 @@ test('“again” and “higher” are his only for a while, and not when someth
   b.request('Jump');
   b.talk.emit('state', { state: 'acting' });
   assert.equal(b.talk.play.match('again'), null, 'while he works that is about the work');
+  b.talk.emit('state', { state: 'ready' });
+  b.clock.pass(500);
+  b.request('Do a backflip');
+  assert.equal(b.talk.play.match('left'), null);
+  b.request('Go to the right side');
+  assert.ok(b.talk.play.match('left'));
   b.quit();
 });

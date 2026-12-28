@@ -210,6 +210,11 @@ class Visit {
     return this.now() - (this.movedBy ?? -Infinity) < NEXT_MS && !this.busy;
   }
 
+  /** … and it was about where he is to be: then "left" is as well */
+  get sent() {
+    return this.near && !!this.went;
+  }
+
   /**
    * What they want of him while he is out. @param moves see wishes.js
    * @returns what he says to it, or '' when what he does says enough
@@ -221,6 +226,7 @@ class Visit {
     if (!this.visible || this.closed) return 'I’ll wait until the desktop is clear.';
     this.wake();
     this.movedBy = this.now();
+    this.went = moves.some((m) => ['side', 'monitor', 'perch', 'park', 'here', 'aside'].includes(m.what));
     if (this.held) return 'Let go of me first!';
     const quiet = ['sit', 'park', 'calm', 'aside', 'sleep', 'monitor'], [first, ...rest] = moves;
     if (this.busy && !quiet.includes(first.what)) return 'I’ll finish helping you first.';
