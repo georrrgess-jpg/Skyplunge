@@ -74,6 +74,16 @@ async function one(t, line) {
   b.agent.openBox = async ([, key]) => void b.log.push(`key ctrl+${key}`);
   // Only where they are counted: the menu of a tab takes the whole of a browser, which the tests of the desk have.
   if (scene === 'chrome' && /\btabs\b/.test(text)) b.uia.strip = TABS.map((name, i) => ({ name, x: 100 + i * 200, y: 10, selected: i === 0 }));
+  // A pretend Excel with a small list and a second sheet.
+  if (scene === 'excel' || scene === 'word') {
+    const { PretendCom, excel, word } = require('./pretend-office'), { perform } = require('../src/main/office/jobs'), x = excel(), w = word();
+    const book = x.open([['Item', 'Price', 'Date', 'Twice'], ['Tea', 4, '2026-03-02', '=B2*2'], ['Soap', 2.5, '2026-01-09', ''], ['Tea', 4, '2026-03-02', '']]), front = book.front;
+    book.Worksheets.Add(null, front);
+    Object.assign(book, { front, sel: 'D2' });
+    w.open('Dear Dana, thank you for the letter.', 'Letter.docx', 'C:\\Docs');
+    const com = new PretendCom({ excel: x, word: w });
+    Object.assign(b.ctx.parts.office.inside.office, { on: true, helper: { missing: new Set(), ask: async (j) => structuredClone(perform(com, structuredClone(j))) } });
+  }
   b.input.idle = 0;
   b.input.windows = [FRONT[scene], ...OTHERS.filter((w) => w.id !== FRONT[scene].id), ...(scene === 'word' ? [] : [{ ...FRONT.word, front: false }])].map((w) => ({ ...w }));
   // Windows that really move, a screen and a battery, as every laptop has them, and the files that Bob searches by name.

@@ -10,6 +10,12 @@ const THINGS = { word: 'document|doc|file|letter|page', excel: 'spreadsheet|shee
 const SHEET = '(?:this|the|my) (?:spreadsheet|sheet|table)';
 const NEAT = new RegExp(`^(?:(?:make|get) ${SHEET} (?:to )?(?:look )?(?:nicer?|neat(?:er)?|clean(?:er)?|tidy|tidier|professional|good|better|presentable|pretty|prettier|readable)|(?:tidy|neaten)(?: up)? ${SHEET}(?: up)?|format ${SHEET}(?: (?:nicely|neatly|properly|professionally|well))?|(?:clean|tidy) up the (?:formatting|look)(?: of ${SHEET})?)$`, 'i');
 const TWICE = new RegExp(`^(?:remove|delete|get rid of|take out) (?:all |any )?(?:the )?(?:duplicates?|duplicate(?:d)? (?:rows|entries|lines)|double (?:rows|entries))(?: (?:from|in|of) (?:this|the|my|these) (?:spreadsheet|sheet|table|list|data))?$`, 'i');
+const COLUMN = '(this column|column (?:[a-z]{1,3}|[“"][^“”"]+[”"])|the [\\w ]{2,24} column)';
+const TWICE_IN = new RegExp(`^(?:remove|delete|get rid of|take out) (?:all |any )?(?:the )?(?:duplicates?|duplicate(?:d)? (?:rows|entries|lines|values)|double (?:rows|entries)) (?:in|from|by) ${COLUMN}$`, 'i');
+const HEAD = /^(?:make|turn|set|colou?r|format) (?:the |my )?(?:first|top|header|heading|headings|title)(?: row| line)? (?:to |in |into |as )?(.+)$/i, COLUMN_LOOK = new RegExp(`^(?:make|turn|set|colou?r|format) (?:the )?${COLUMN} (?:to |in |into |as )?(.+)$`, 'i');
+const DOWN_IT = /^(?:(?:auto ?)?fill|copy|drag|pull|extend) (?:(?:this|the|that|it|my)(?: (?:formula|cell|value|one))? )?(?:all the way )?down(?: (?:to the (?:bottom|end|last row)|(?:for|to) (?:the |all (?:the )?)?(?:whole |rest of the )?(?:column|rows|list|table)))?$|^fill (?:the (?:rest of the )?|this )column with (?:this|the) formula$/i;
+const OVER = new RegExp(`^copy (?:the )?${COLUMN} (?:in)?to (?:the )?(?:(?:other|next|second) sheet|sheet (?:called |named )?["“]?([\\w -]{1,31}?)["”]?|["“]?([\\w -]{1,31}?)["”]? sheet|(sheet ?\\d{1,3}))$`, 'i');
+const bareColumn = (s) => s.replace(/^the (.+) column$/i, (all, n) => (/^(?:first|second|third|fourth|fifth|sixth|last|\d+(?:st|nd|rd|th))$/i.test(n) ? `${n} column` : n)).replace(/^column /i, '').replace(/[“”"]/g, '');
 const CLEAN = /^(?:clean(?: up)? (?:this|the|my|these) (?:data|list)(?: up)?|tidy(?: up)? (?:this|the|my) (?:data|list)(?: up)?|(?:remove|delete|get rid of) (?:all )?(?:the )?(?:empty|blank) (?:rows|lines)(?: (?:from|in|of) (?:this|the|my) (?:sheet|table|list|data|spreadsheet))?)$/i;
 const TOTALS = new RegExp(`^(?:(?:add|put|insert|make|give me)(?: me)? (?:a |the )?(?:totals?|sums?)(?: row)?(?: (?:at the bottom|below|underneath|at the end|to (?:this|the) (?:sheet|table|list|data)|(?:of|for) (?:this|the) (?:sheet|table|list|data)))*|total (?:this|it|these|everything|the table|the sheet)(?: up)?)$`, 'i');
 const HOLD = /^(?:freeze|pin|lock) (?:the )?(?:top|first|head(?:er|ing)?s?|title)(?: row| line)?$|^keep the (?:top|first|head(?:er|ing)?)(?: row| line)? (?:in view|visible|on (?:the )?screen)$/i;
@@ -52,6 +58,14 @@ function wishOf(said, app) {
   if (app !== 'excel') return null;
   if (NEAT.test(text)) return { do: 'neat', args: {} };
   if (TWICE.test(text)) return { do: 'clean', args: { twice: true } };
+  const twice = TWICE_IN.exec(text), over = OVER.exec(text), head = HEAD.exec(text), col = !head && COLUMN_LOOK.exec(text);
+  if (twice) return { do: 'clean', args: { twice: true, by: [bareColumn(twice[1])], check: true } };
+  if (over) return { do: 'copycolumn', args: { column: bareColumn(over[1]), to: over[2] || over[3] || over[4] || '' } };
+  if (DOWN_IT.test(text)) return { do: 'filldown', args: {} };
+  if (head || col) {
+    const { looks, unknown } = looksOf((head ? head[1] : col[2]).replace(/\s+and\s+/gi, ', '), app);
+    if (Object.keys(looks).length && !unknown.length) return { do: 'format', args: { at: head ? '#head' : `#column ${bareColumn(col[1])}`, looks } };
+  }
   if (CLEAN.test(text)) return { do: 'clean', args: {} };
   if (TOTALS.test(text)) return { do: 'totals', args: {} };
   if (HOLD.test(text)) return { do: 'hold', args: {} };
@@ -61,6 +75,8 @@ function wishOf(said, app) {
   if (sort && !/\b(?:colou?r|relevance|importance|priority of|how|whether|which|me|hand)\b/i.test(sort[2])) return { do: 'sort', args: { at: '', by: sort[2].split(/\s+and\s+|,\s*/).slice(0, 3).map((column) => ({ column, down: !!(sort[1] || sort[3]) })) } };
   const chart = CHART.exec(text);
   if (chart) return { do: 'chart', args: { at: '', type: (chart[1] || 'column').toLowerCase().replace('donut', 'doughnut') } };
+  const mine = new RegExp(`^(?:(?:what(?:’s|'s| is) the |the )?(sum|total|average|mean|highest|maximum|biggest|largest|lowest|minimum|smallest)(?: number| value)? (?:of|in|for) this column|(sum|total|average|add up)(?: up)? this column(?: up)?)$`, 'i').exec(text);
+  if (mine) return { do: 'total', args: { how: HOW[(mine[1] || mine[2]).toLowerCase()], column: 'this column' } };
   const column = 'column ([a-z]{1,3}|[“"][^“”"]+[”"])';
   // "how many numbers are in column B" asks for a count and names no verb.
   const many = new RegExp(`^how many (?:numbers|values|figures) (?:are (?:there )?)?in (?:the )?${column}$`, 'i').exec(text);

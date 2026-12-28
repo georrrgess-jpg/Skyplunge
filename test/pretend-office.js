@@ -241,7 +241,8 @@ function excel() {
         get FormulaR1C1() {
           return h * w === 1 ? r1c1(cell(r1, c1).f, r1, c1) : Array.from({ length: h }, (_, i) => Array.from({ length: w }, (_x, j) => r1c1(cell(r1 + i, c1 + j).f, r1 + i, c1 + j)));
         },
-        set FormulaR1C1(v) { change(r1, c1, { f: String(v).replace(/R(?:\[(-?\d+)\]|(\d+))?C(?:\[(-?\d+)\]|(\d+))?/g, (_, dr, ar, dc, ac) => `${letters(ac ? +ac : c1 + (+dc || 0))}${ar ? +ar : r1 + (+dr || 0)}`) }); },
+        set FormulaR1C1(v) { each((y, x) => change(y, x, { f: typeof v !== 'string' ? v : v.replace(/R(?:\[(-?\d+)\]|(\d+))?C(?:\[(-?\d+)\]|(\d+))?/g, (_, dr, ar, dc, ac) => `${letters(ac ? +ac : x + (+dc || 0))}${ar ? +ar : y + (+dr || 0)}`) })); },
+        get Value2() { return table((c) => { const v = value(c.f); return v === '' ? null : v; }); },
         AutoFill(to, how) {
           if (how !== 3 || to.r1 !== r1 || to.c1 !== c1) fail('AutoFill method of Range class failed');
           for (let i = r2 + 1; i <= to.r2; i++) for (let j = c1; j <= c2; j++) { const { f, ...look } = cell(r1, j); change(i, j, look); }
