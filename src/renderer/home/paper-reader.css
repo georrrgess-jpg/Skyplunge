@@ -29,7 +29,7 @@
 .stories img { display:block; width:100%; max-height:min(46cqi,420px); object-fit:cover; border-radius:var(--r-1); background:var(--kit-paper-line); }
 .stories figcaption { margin-top:4px; font-size:var(--t-1); color:var(--kit-on-paper-2); }
 .byline { margin-top:auto; display:flex; flex-wrap:wrap; gap:0 var(--gap-3); min-height:34px; align-items:center; font-size:var(--t-1); color:var(--kit-on-paper-2); }
-.paper-page .byline .btn { min-height:0; padding:4px 0; font-size:var(--t-1); color:var(--kit-on-paper-2); background:none; text-align:left; text-decoration:underline; text-underline-offset:3px; overflow-wrap:anywhere; }
+.paper-page .byline .btn { min-height:24px; padding:4px 0; font-size:var(--t-1); color:var(--kit-on-paper-2); background:none; text-align:left; text-decoration:underline; text-underline-offset:3px; overflow-wrap:anywhere; }
 .paper-page .byline .btn:hover { color:var(--kit-on-paper); }
 .print-url { display:none; }
 /* What one can do with a story comes up where the mouse or the keyboard is, at the top, where it covers no link. */
