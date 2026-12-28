@@ -9,7 +9,6 @@
 const { AsyncLocalStorage } = require('node:async_hooks');
 const { plan, isStop, clean } = require('./local');
 const { isQuestion } = require('./quick');
-const { trouble } = require('./talk/troubles');
 const { SEARCH_USD } = require('./openai');
 const { ABOUT_NOW, followsUp, capSearch } = require('./chat');
 const { textTokens } = require('./sight');

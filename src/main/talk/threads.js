@@ -134,6 +134,7 @@ class Threads extends EventEmitter {
   act(id, action, value) {
     const t = this.find(String(id || ''));
     if (!t) return { ok: false, why: 'That is no longer in the list.' };
+    if (action === 'seen') return this.seen(t);
     if (!t.actions.includes(action)) return { ok: false, why: 'That can’t be done with this one.' };
     const does = this.does[t.kind]?.[action];
     if (!does) return { ok: false, why: 'That can’t be done here.' };
@@ -144,6 +145,12 @@ class Threads extends EventEmitter {
       console.error('Threads:', e.message);
       return { ok: false, why: 'That did not work.' };
     }
+  }
+
+  /** Its card was up long enough to be read, or they closed it. He can still be asked to read it out. */
+  seen(t) {
+    if (t.ended && !t.said) this.change(t, { said: true, seen: true });
+    return { ok: true, why: '' };
   }
 
   trim() {

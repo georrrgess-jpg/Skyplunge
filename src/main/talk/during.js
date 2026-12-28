@@ -260,7 +260,7 @@ class During {
 
   /** What a request about the job gets to see of it. @param lately with what was said before */
   state(text, { lately = true } = {}) {
-    const { agent, talk } = this, { steps } = agent, list = (a) => a.filter(Boolean).join('; ');
+    const { agent } = this, { steps } = agent, list = (a) => a.filter(Boolean).join('; ');
     const done = steps ? [...steps.before, ...steps.list.slice(0, steps.at - 1)] : [];
     const own = [
       steps && done.length && `Steps done: ${list(done)}`,

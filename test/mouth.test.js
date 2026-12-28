@@ -49,6 +49,9 @@ test('of several long ones he reads the first, and the rest when they ask for it
   await sleep(40);
   assert.deepEqual(said, [long('Hamlet'), 'Two more are on your screen.']);
   assert.deepEqual(threads.list().map((t) => t.said), [false, false, true, true]);
+  // The bar says that its card was up long enough. That is no reason not to read it out.
+  assert.equal(threads.act(threads.list()[0].id, 'seen').ok, true);
+  assert.equal(threads.list()[0].said, true);
   assert.equal(mouth.all(), `${long('The Berlin Wall')} ${long('Rome')}`, '“read them to me”: oldest first');
   assert.ok(threads.list().every((t) => t.said));
 });

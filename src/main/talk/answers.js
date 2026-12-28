@@ -339,7 +339,7 @@ class Answers {
     const { talk, threads } = this, text = t.late ? `That took too long, so I couldn’t answer “${short(t.ask.replace(/[?.!\s]+$/, ''), 60)}”. Ask me again in a moment.` : trouble(error, { title: short(t.ask.replace(/[?.!\s]+$/, ''), 60), question: true }), now = Date.now();
     threads.end(t, 'failed', { text, actions: ['retry'] });
     // Three questions and one dead line are one piece of news.
-    if (now - (this.failedAt || 0) > 4000) talk.emit('caption', { kind: 'error', text, aside: true, by: t.by, voice: '' });
+    if (now - (this.failedAt || 0) > 4000) talk.emit('caption', { kind: 'error', text, aside: true, by: t.by, voice: '', thread: t.id });
     this.failedAt = now;
   }
 

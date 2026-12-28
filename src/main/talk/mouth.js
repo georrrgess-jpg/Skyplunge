@@ -8,6 +8,7 @@ const { topic } = require('./questions');
 const LOOK_MS = 120; // between two looks at whether it is quiet; only while something waits
 const SHORT = 90; // letters that are read in one go with the next
 const TOGETHER = 240; // and so many in one go at most, about fifteen seconds
+const ASKED_MS = 5 * 60e3; // so long after an answer “read them to me” may be about it, though its card was read
 const CUT_MS = 500; // when no more than this was left to hear, they have heard it
 const COUNT = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'];
 const ends = (s) => (/[.!?…]["”’)]*$/.test(s) ? s : `${s}.`);
@@ -118,12 +119,12 @@ class Mouth {
     this.waiting = this.waiting.filter((x) => !x.again);
   }
 
-  /** "Read them to me": the answers that he has not read out, oldest first, or else the last ones again. @returns one text, or '' */
+  /** "Read them to me": the answers that he has not read out, also those that were up to be read, oldest first, or else the last ones again. @returns one text, or '' */
   all() {
-    const done = this.threads.answers().filter((t) => t.state === 'done' && t.text), left = done.filter((t) => !t.said);
+    const done = this.threads.answers().filter((t) => t.state === 'done' && t.text), left = done.filter((t) => !t.said || (t.seen && Date.now() - t.ended < ASKED_MS));
     const [last] = done, list = (left.length ? left : last?.group ? done.filter((t) => t.group === last.group) : done.slice(0, 1)).toReversed();
     this.waiting = this.waiting.filter((x) => !list.includes(x.thread));
-    for (const t of list) this.threads.change(t, { said: true });
+    for (const t of list) this.threads.change(t, { said: true, seen: false });
     return list.map((t) => {
       const about = list.length > 1 ? topic(t.ask) : '';
       return ends(about && !t.text.toLowerCase().includes(small(about).toLowerCase()) ? `About ${small(about)}: ${t.text}` : t.text);
